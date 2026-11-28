@@ -47,6 +47,7 @@
 // #730: the Health tab (health) holds the facts, the report and its findings: one finding already filed
 // as issue #10 (its link instead of Create issue) and an older refactor proposal listed under its
 // finding; the Refactor tab and its Product Owner ranking are gone (no "prioritizing" mode).
+// #137: --mode filed-closed: that filed finding after its run, issue #10 closed by its merged PR.
 
 const { execFileSync } = require('child_process');
 const fs = require('fs');
@@ -350,6 +351,19 @@ function demoHealth(ws, projectId) {
   demoRefactor(ws, projectId);
 }
 
+// #137: --mode filed-closed is that Health tab after the filed finding's run: issue #10 closed by its
+// merged PR in the synced backlog, so the card says "closed · PR merged" instead of "new" and a stage
+function demoFiledClosed(ws, projectId) {
+  demoHealth(ws, projectId);
+  const file = path.join(ws.backlog, `${projectId}.json`);
+  let data = { projectId, platform: 'github', repo: 'demo/demo-app', syncedAt: '2026-10-03T09:00:00.000Z', issues: [], epics: [] };
+  try { data = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* no synced backlog yet: the one above */ }
+  const closed = { number: 10, title: 'billing.js grows', state: 'CLOSED', url: 'https://github.com/demo/demo-app/issues/10', updatedAt: '2026-10-03T08:00:00.000Z', closedBy: { pullRequest: { number: 11, state: 'MERGED', url: 'https://github.com/demo/demo-app/pull/11' } } };
+  data.issues = [closed, ...(data.issues || []).filter((i) => Number(i.number) !== 10)];
+  fs.mkdirSync(ws.backlog, { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(data, null, 2));
+}
+
 // #357: the proposals made before #730 on the Architecture demo (keyed as the findings they came from,
 // so the Health tab lists them under those findings) and the cadence on with 6 of its runs counted
 function demoRefactor(ws, projectId) {
@@ -419,6 +433,7 @@ function seed({ appDir, args, projects, ws, project }) {
   if (tab === 'health') {
     seedArchitecture({ ...args, tab }, ws, project, { appDir, projects });
     if (!args.mode) demoHealth(ws, project.id);
+    if (args.mode === 'filed-closed') demoFiledClosed(ws, project.id);
     return;
   }
   if (args.tab !== 'conflicts' || args.mode === 'not-git') return;
