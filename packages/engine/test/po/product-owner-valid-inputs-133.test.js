@@ -83,6 +83,11 @@ test('#133 a valid enum value (no_tests: ask) is kept, with no warning about it'
   assert.deepEqual([out.inputs?.no_tests, warningsOf(out).some((w) => w.includes('no_tests'))], ['ask', false]);
 });
 
+test('#133 an old mode: validated on feature.yaml reaches the group as validation: validated, with no warning', () => {
+  const out = normalized(group({ inputs: { mode: 'validated' } }));
+  assert.deepEqual([out.inputs?.validation, out.inputs?.mode, warningsOf(out).some((w) => w.includes('mode'))], ['validated', undefined, false]);
+});
+
 test('#133 ask: the model\'s group with no_tests: true reaches the plan without that input', async (t) => {
   stubModel(t, modelAnswer({ groups: [group({ inputs: { no_tests: true, unit_tests: 'off' } })] }));
   const out = await productOwner.ask(askOptions(t));

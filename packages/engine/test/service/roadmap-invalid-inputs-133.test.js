@@ -33,3 +33,10 @@ test('#133 roadmap:save leaves an item with a valid no_tests (ask) unmarked', as
   const item = await saved(t, 'valid-133', { no_tests: 'ask' });
   assert.deepEqual([item.inputs?.no_tests, (item.inputErrors || []).length], ['ask', 0]);
 });
+
+// the item base-health's addFixItem writes ("Fix the base"), and roadmaps saved before #630: an old
+// `mode: auto` the start moves to `validation`, so nothing is refused
+test('#133 roadmap:save leaves an item with an old mode: auto on feature.yaml unmarked', async (t) => {
+  const item = await saved(t, 'old-mode-133', { mode: 'auto' });
+  assert.deepEqual([item.inputs?.mode, (item.inputErrors || []).length], ['auto', 0]);
+});

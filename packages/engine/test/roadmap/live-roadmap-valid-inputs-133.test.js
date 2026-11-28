@@ -33,3 +33,8 @@ test('#133 refillStages: an input the workflow does not declare is not copied to
 test('#133 refillStages: a valid enum value (no_tests: ask) is kept', () => {
   assert.equal(refilled({ no_tests: 'ask' }).inputs?.no_tests, 'ask');
 });
+
+test('#133 refillStages: an old mode: validated on feature.yaml reaches the item as validation: validated', () => {
+  const { inputs } = refilled({ mode: 'validated' });
+  assert.deepEqual([inputs?.validation, inputs?.mode], ['validated', undefined]);
+});
