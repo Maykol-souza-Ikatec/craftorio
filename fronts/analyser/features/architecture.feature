@@ -602,14 +602,16 @@ Feature: A project's City and Health tabs tell the owner where the code hurts an
     Then the city is in the "Release" mode titled "Release 1.1.1 → 1.1.2"
     And the city's "Release" panel shows only its title row
 
-  # "Create issue and prioritize" waits for the owner's OK (#435, #730, which replaced Send to Refactor): the
-  # click files a `refactor` issue and plans it in a disabled stage at the end of the roadmap, named like
-  # "Refactor (waiting for your OK)". The finding then shows its issue's link and a badge naming the issue
-  # and the stage ("#432 · stage 117, waiting for your OK") where its buttons were. The backlog issues give
-  # the project a synced GitHub backlog; in simulation the issue is never filed with gh. The new/kept
-  # badges follow the interface language (#447).
-  @issue-435 @issue-730
-  Scenario: "Create issue and prioritize" files the finding and plans it in a disabled refactor stage at the end of the roadmap
+  # "Create issue and prioritize" (#435, #730, which replaced Send to Refactor; #132): the click files a
+  # `refactor` issue and puts it on the roadmap ENABLED, in a new stage at the end of the roadmap (where the
+  # cadence puts it), never in a disabled stage named like "Refactor (waiting for your OK)" (#132 retired
+  # the waiting stage). The toast says the issue went on the roadmap ("Created issue #432 and added it to
+  # the roadmap: #432 · stage 117"), with no "waiting for your OK". The finding then shows its issue's link
+  # and a badge naming the issue and the stage ("#432 · stage 117") where its buttons were. The backlog
+  # issues give the project a synced GitHub backlog; in simulation the issue is never filed with gh. The
+  # new/kept badges follow the interface language (#447).
+  @issue-435 @issue-730 @issue-132
+  Scenario: "Create issue and prioritize" files the finding and puts it on the roadmap in an enabled stage at the end
     Given the app is open
     And the workspace has a git project "billing-service" with a JavaScript and a Python file and a saved architecture report with high, medium and low findings
     And the backlog of "billing-service" has the open issue "Change the discount rule" whose body cites "src/billing.js"
@@ -619,12 +621,38 @@ Feature: A project's City and Health tabs tell the owner where the code hurts an
     And I open the project "billing-service" from the Projects screen
     And I open the "Health" project tab
     And I click "Create issue and prioritize" on the Health finding "Billing module changes in every commit"
-    Then the Health finding "Billing module changes in every commit" shows the link to its issue instead of its buttons
-    And the Health finding "Billing module changes in every commit" names its issue and a stage waiting for your OK
+    Then the toast says "added it to the roadmap", without "waiting"
+    And the Health finding "Billing module changes in every commit" shows the link to its issue instead of its buttons
+    And the Health finding "Billing module changes in every commit" names its issue and its roadmap stage, without "waiting"
     When I open "Backlog" in the sidebar
     And I choose the project "billing-service" in the header
     And I open the Roadmap
-    Then the roadmap's last stage comes after "Billing fixes", is disabled, is named like "Refactor (waiting for your OK)" and holds "Billing module changes in every commit"
+    Then the roadmap's last stage comes after "Billing fixes", is enabled, has a name without "waiting" and holds "Billing module changes in every commit"
+
+  # #132 in Português (Brasil): the same click says "Issue #432 criada e adicionada ao roadmap: #432 · etapa
+  # 117", never "aguardando seu OK"; the finding's badge reads "#432 · etapa 117"; the roadmap's new last
+  # stage is enabled and its name is not "Refactor (aguardando seu OK)".
+  @issue-132
+  Scenario: In Português (Brasil), "Create issue and prioritize" puts the issue on the roadmap enabled, never "aguardando seu OK"
+    Given the app is open
+    And the workspace has a git project "billing-service" with a JavaScript and a Python file and a saved architecture report with high, medium and low findings
+    And the backlog of "billing-service" has the open issue "Change the discount rule" whose body cites "src/billing.js"
+    And the backlog of "billing-service" has the open issue "Round the export totals" whose body cites "tools/export.py"
+    And the roadmap of "billing-service" has the planned stage "Billing fixes" with the items "Change the discount rule" and "Round the export totals"
+    When I open "Settings" in the sidebar
+    And I open the "General" settings tab
+    And I choose "Português (Brasil)" as the "Interface" language
+    And I open "Projetos" in the sidebar
+    And I open the project "billing-service" from the Projects screen
+    And I open the "Saúde" project tab
+    And I click "Create issue and prioritize" on the Health finding "Billing module changes in every commit"
+    Then the toast says "adicionada ao roadmap", without "aguardando"
+    And the Health finding "Billing module changes in every commit" shows the link to its issue instead of its buttons
+    And the Health finding "Billing module changes in every commit" names its issue and its roadmap stage, without "aguardando"
+    When I open "Backlog" in the sidebar
+    And I choose the project "billing-service" in the header
+    And I open the Roadmap
+    Then the roadmap's last stage comes after "Billing fixes", is enabled, has a name without "aguardando" and holds "Billing module changes in every commit"
 
   @issue-447
   Scenario: In Português (Brasil) the findings' new and kept badges read "novo" and "mantido"

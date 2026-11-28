@@ -22,8 +22,8 @@
 //   or "architecture-analyze" when the city did not load; "project-city-analyzing" / "architecture-analyzing"
 //   while the run goes on); the Health tab (#project-panel-health) the facts, the report and the findings,
 //   each with "architecture-create-issue" / "architecture-create-issue-prioritize", then once filed the link
-//   "architecture-finding-issue" and the badge "architecture-finding-stage" ("#432 · stage 117, waiting for
-//   your OK"); "architecture-create-issues" files the findings shown that have none yet.
+//   "architecture-finding-issue" and the badge "architecture-finding-stage" ("#432 · stage 117", #132: no
+//   "waiting for your OK"); "architecture-create-issues" files the findings shown that have none yet.
 // - The project city (#373): data-testid="project-city"
 //   (a canvas inside), "project-city-header" (project, "<n> files", "<n> zones", "<n> districts"),
 //   the select labelled "Colour by" and its legend "project-city-legend"; without a plan
@@ -70,11 +70,12 @@
 //   many ("Created 3 issues"). The quality gate "architecture-gate" is one row of
 //   "architecture-gate-chip"; "architecture-limits" is hidden until the ⓘ button "architecture-caveats"
 //   is clicked.
-// - "Create issue and prioritize" waits for the owner's OK (#435, #730): the finding's badge
-//   data-testid="architecture-finding-stage" reads "#432 · stage 117, waiting for your OK". The finding's
-//   new/kept badge is data-testid="architecture-finding-status" (in the interface language). The
-//   roadmap's waiting stage is the last "roadmap-stage", data-disabled="true" with its
-//   "roadmap-stage-disabled" badge, its "Stage name" input "Refactor (waiting for your OK)".
+// - "Create issue and prioritize" (#435, #730, #132): the finding's badge data-testid="architecture-finding-stage"
+//   reads "#432 · stage 117" (pt-BR "#432 · etapa 117"), the toast (data-testid="toast") "Created issue #432 and
+//   added it to the roadmap: …", neither saying "waiting for your OK" / "aguardando seu OK". The finding's
+//   new/kept badge is data-testid="architecture-finding-status" (in the interface language). The issue's
+//   stage is the last "roadmap-stage", enabled: no data-disabled="true", no "roadmap-stage-disabled" badge,
+//   its "Stage name" input without "(waiting for your OK)".
 //
 // The git project is seeded in the scenario's scratch folder after the app opened (like app.steps.js's
 // second project): a repository on main with a .js and a .py file and three commits, the project
@@ -1380,30 +1381,41 @@ Then('the city shows no {string} button for the legend', async ({ e2e }, label) 
   await expect(visible(e2e.window.getByTestId('city-legend-open')), `no "${label}" button`).toHaveCount(0);
 });
 
-// --- "Create issue and prioritize" waits for the owner's OK (#435, #730) ---
+// --- "Create issue and prioritize" puts the issue on the roadmap, enabled (#435, #730, #132) ---
 
-// "#432 · stage 117, waiting for your OK": the issue, the stage, and that it waits for the owner
-const WHERE = /#\d+\s*·\s*stage\s+\d+\s*,\s*waiting for your OK/i;
+// "#432 · stage 117" (pt-BR "#432 · etapa 117"): the issue and its stage. #132: no "waiting for your OK"
+// ("aguardando seu OK") any more: the stage is enabled, it runs with the roadmap.
+const WHERE = /#\d+\s*·\s*(stage|etapa)\s+\d+/i;
 
-Then('the Health finding {string} names its issue and a stage waiting for your OK', async ({ e2e }, title) => {
+// the toast right after the click ("Created issue #432 and added it to the roadmap: #432 · stage 117"),
+// its text holding `text` and never `absent`
+Then('the toast says {string}, without {string}', async ({ e2e }, text, absent) => {
+  const toast = e2e.window.getByTestId('toast').filter({ hasText: text }).first();
+  await expect(toast).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(toast).not.toContainText(absent, { ignoreCase: true });
+});
+
+Then('the Health finding {string} names its issue and its roadmap stage, without {string}', async ({ e2e }, title, absent) => {
   const stage = findingRow(e2e.window, title).getByTestId('architecture-finding-stage');
   await expect(stage).toBeVisible({ timeout: LOAD_TIMEOUT });
   await expect(stage).toHaveText(WHERE);
+  await expect(stage).not.toContainText(absent, { ignoreCase: true });
 });
 
-Then('the roadmap\'s last stage comes after {string}, is disabled, is named like {string} and holds {string}', async ({ e2e }, earlier, name, item) => {
+// #132: the refactor issue's stage is a new last stage, after `earlier`, enabled (no data-disabled="true",
+// no "roadmap-stage-disabled" badge), its "Stage name" input without `absent` ("waiting" / "aguardando")
+Then('the roadmap\'s last stage comes after {string}, is enabled, has a name without {string} and holds {string}', async ({ e2e }, earlier, absent, item) => {
   const page = e2e.window;
   const stages = page.getByTestId('roadmap-stage');
   await expect(stages.first()).toBeVisible({ timeout: LOAD_TIMEOUT });
-  const names = async () => stages.evaluateAll((els) => els.map((el) => el.querySelector('input')?.value || ''));
-  await expect.poll(async () => (await names()).at(-1), { timeout: LOAD_TIMEOUT, message: 'the last stage\'s name' }).toBe(name);
-  const all = await names();
-  expect(all.indexOf(earlier), `the stage "${earlier}"`).toBeGreaterThanOrEqual(0);
-  expect(all.indexOf(earlier), `"${earlier}" comes before the waiting stage`).toBeLessThan(all.length - 1);
   const last = stages.last();
-  await expect(last).toHaveAttribute('data-disabled', 'true');
-  await expect(last.getByTestId('roadmap-stage-disabled')).toHaveText('Disabled');
-  await expect(last.getByTestId('roadmap-item').filter({ hasText: item })).toHaveCount(1);
+  await expect(last.getByTestId('roadmap-item').filter({ hasText: item })).toHaveCount(1, { timeout: LOAD_TIMEOUT });
+  const names = await stages.evaluateAll((els) => els.map((el) => el.querySelector('input')?.value || ''));
+  expect(names.indexOf(earlier), `the stage "${earlier}"`).toBeGreaterThanOrEqual(0);
+  expect(names.indexOf(earlier), `"${earlier}" comes before the refactor issue's stage`).toBeLessThan(names.length - 1);
+  expect(names.at(-1).toLowerCase(), 'the last stage\'s name').not.toContain(absent.toLowerCase());
+  await expect(last).not.toHaveAttribute('data-disabled', 'true');
+  await expect(last.getByTestId('roadmap-stage-disabled')).toHaveCount(0);
 });
 
 // Two reports: the earlier one with the `kept` finding only, the later one (a minute ago) with the
