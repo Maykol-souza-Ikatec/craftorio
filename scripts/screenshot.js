@@ -101,6 +101,8 @@
 //   --refresh <state>  backlog: the Backlog Refresh banner with the project's add time as the baseline
 //                      (#784, #830): fresh (added an hour ago, no merge since: no banner) | onboarded
 //                      (added 3 days ago, 12 merges since); needs the project's folder
+//   --agents <state>   setup: the AIs' state (#122): claude-signed-out (Claude Code saved as the
+//                      orchestrator, signed out; Codex the only ready AI)
 //   --agents-window <agent>  the Agents window (#263) opened from the view on oracle | product-owner |
 //                      supervisor, and captured instead of the main window (--size sizes it: 700x800
 //                      shows the rail collapsed; --click applies inside it, e.g. a rail item)
@@ -212,6 +214,7 @@ function takeLang(argv, a) {
 
 // Options that only store their value under a key, checked by the view or the seed later.
 const VALUE_OPTIONS = {
+  '--agents': 'agents',
   '--agents-window': 'agentsWindow',
   '--budget': 'budget',
   '--cause': 'cause',
