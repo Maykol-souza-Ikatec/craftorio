@@ -24,6 +24,7 @@
 // "Run setup again" is a button of Settings › Agents & CLIs, by its role and name.
 
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { expect } = require('@playwright/test');
 const { Given, When, Then } = require('./fixtures');
@@ -316,4 +317,57 @@ Then('the line about this machine reads in {string}', async ({ e2e }, language) 
   if (language !== 'Português (Brasil)') throw new Error(`unknown language "${language}"`);
   expect(ENGLISH_MACHINE_WORDS.filter((w) => text.includes(w)), `English words left in the machine line "${text}"`).toEqual([]);
   expect(text, 'the machine line names the machine in Portuguese').toMatch(/máquina/i);
+});
+
+// ---- #134: Git with no commit identity ---------------------------------------------------------------------
+// Real Git, its configuration controlled through the launch env: GIT_CONFIG_NOSYSTEM=1 and GIT_CONFIG_GLOBAL at
+// a file of this scenario (empty: no user.name / user.email; or a [user] section), removed when the app closes.
+// setup-git-identity (the developer adds it): the Git row's warning, inside setup-cli-git, which reads
+// "No commit identity" (the commits would not be linked to the user's account) and the two commands
+// `git config --global user.name "…"` and `git config --global user.email "…"`; absent with an identity.
+async function openWithGitConfig(e2e, content) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'craftorio-e2e-gitconfig-'));
+  const config = path.join(dir, 'gitconfig');
+  fs.writeFileSync(config, content);
+  try {
+    await e2e.open({ empty: true, env: { GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: config } });
+  } catch (e) {
+    fs.rmSync(dir, { recursive: true, force: true });
+    throw e;
+  }
+  const close = e2e.close;
+  e2e.close = async () => { await close(); fs.rmSync(dir, { recursive: true, force: true }); };
+}
+
+Given('the app is open on a new workspace where Git has no commit identity', async ({ e2e }) => {
+  await openWithGitConfig(e2e, '');
+});
+
+Given("the app is open on a new workspace where Git's commit identity is {string}, {string}", async ({ e2e }, name, email) => {
+  await openWithGitConfig(e2e, `[user]\n\tname = ${name}\n\temail = ${email}\n`);
+});
+
+const gitIdentityWarning = (page) => cliRow(page, 'Git').getByTestId('setup-git-identity');
+
+Then("the Setup's Git row says {string}", async ({ e2e }, text) => {
+  const warning = gitIdentityWarning(e2e.window);
+  await expect(warning).toBeVisible({ timeout: CHECK_TIMEOUT });
+  await expect(warning).toContainText(text);
+});
+
+// the command as the user copies it: the program and key, then a quoted value to fill in
+Then("the Setup's Git row shows the command {string}", async ({ e2e }, command) => {
+  const warning = gitIdentityWarning(e2e.window);
+  await expect(warning).toBeVisible({ timeout: CHECK_TIMEOUT });
+  const escaped = command.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  await expect(warning).toContainText(new RegExp(`${escaped}\\s+"[^"]+"`));
+});
+
+// once Git is checked (the step's Check again is enabled again)
+Then("the Setup's Git row does not say {string}", async ({ e2e }, text) => {
+  const page = e2e.window;
+  await expect(setup(page).getByTestId('setup-check-again'), 'the CLIs are checked').toBeEnabled({ timeout: CHECK_TIMEOUT });
+  await expect(cliRow(page, 'Git')).toBeVisible();
+  await expect(gitIdentityWarning(page)).toHaveCount(0);
+  await expect(cliRow(page, 'Git')).not.toContainText(text);
 });

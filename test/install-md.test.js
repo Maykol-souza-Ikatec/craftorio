@@ -123,6 +123,14 @@ test('Codex: the handover and the workspace instructions name what its sandbox n
   for (const file of [INSTALL, ORACLE]) assert.match(read(file), /sandbox_workspace_write\.network_access=true/, file);
 });
 
+test('#134 INSTALL.md step 2: checks the Git commit identity, asks the user for it and never guesses it', () => {
+  const text = section('## 2. Check the computer', '## 3A. Get the app').replace(/\s+/g, ' ');
+  for (const command of ['git config user.name', 'git config user.email']) assert.ok(text.includes(command), command);
+  for (const command of ['git config --global user.name', 'git config --global user.email']) assert.ok(text.includes(command), command);
+  assert.match(text, /\*\*ask\*\*.{0,160}\b(name and (the )?email|email and (the )?name)/i,'the session asks the user for the name and email');
+  assert.match(text, /never guess/i, 'the session never guesses the identity');
+});
+
 test('the app is started detached from the session', () => {
   const text = read(INSTALL);
   assert.match(text, /detached from this session/);

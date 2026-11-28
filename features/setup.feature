@@ -92,3 +92,26 @@ Feature: First-run Setup
     And I open "Settings" in the sidebar
     And I open the "Execution" settings tab
     Then the developer mode switch is "on"
+
+  # #134: Git with no commit identity. The app is launched with GIT_CONFIG_NOSYSTEM=1 and GIT_CONFIG_GLOBAL
+  # pointing at a config file of the scenario (HOME is already the scratch folder): an empty one (no
+  # user.name / user.email), or one with a [user] name and email. Real Git answers; the AIs step goes on
+  # through "Continue with simulations only" when the machine has no ready AI CLI.
+  @issue-134
+  Scenario: Without a commit identity the Setup's Git row says so and shows the two commands that set it
+    Given the app is open on a new workspace where Git has no commit identity
+    Then the first-run Setup is open on its "Connect your AIs" step
+    When I go to the Setup's next step
+    Then the first-run Setup is open on its "Version control" step
+    And the Setup's Git row says "No commit identity"
+    And the Setup's Git row shows the command "git config --global user.name"
+    And the Setup's Git row shows the command "git config --global user.email"
+
+  @issue-134
+  Scenario: With a commit identity the Setup's Git row has no identity warning
+    Given the app is open on a new workspace where Git's commit identity is "Ana Lima", "ana.lima@example.com"
+    Then the first-run Setup is open on its "Connect your AIs" step
+    When I go to the Setup's next step
+    Then the first-run Setup is open on its "Version control" step
+    And the Setup reads "Ready" for "Git"
+    And the Setup's Git row does not say "No commit identity"
