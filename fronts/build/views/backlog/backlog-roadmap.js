@@ -82,6 +82,7 @@
     stop: '<rect x="6" y="6" width="12" height="12" rx="1"/>', release: '<circle cx="6" cy="7" r="3"/><circle cx="6" cy="17" r="3"/><path d="M8.5 8.5 20 18M8.5 15.5 20 6"/>', // i18n-ignore
     up: '<path d="M12 19V5M6 11l6-6 6 6"/>', down: '<path d="M12 5v14M6 13l6 6 6-6"/>', note: '<path d="M4 20h4L19 9l-4-4L4 16z"/>', // i18n-ignore
     remove: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>', clear: '<path d="M4 7h16M6 7l1 13h10l1-13"/>', versions: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>', // i18n-ignore
+    openRun: '<path d="M5 12h14M13 6l6 6-6 6"/>', // i18n-ignore
   }).map(([k, d]) => [k, svg(d)]));
   const COMPLEXITY = /^complexity\s*[:=/-]?\s*(\d+)/i;
   // an item's issues (RoadmapModel.itemIssues: an item stored before #163 is its own one issue)
@@ -618,7 +619,19 @@
     const acts = may(r, stage); // with a stage, start is "Run this stage" (#141)
     const e = (id, icon, label, why, attrs, extra = {}) => ({ id, iconHtml: MI[icon], label: t(`backlog_roadmap.${label}`), title: extra.title ?? t(`backlog_roadmap.${label}_tip`), disabledReason: why || '', attrs, ...extra });
     const sep = { divider: true };
+    // #136: "Open run" first, one per item with a run (the chip's data-run: backlog.js's openRun opens it), the one waiting
+    // for the owner, then a running one, first; named after its issue when there are several. None: no entry, no divider.
+    const rank = (x) => (x.waiting ? 0 : x.status === 'running' ? 1 : 2);
+    const withRun = (stage.items || []).filter((x) => x.runId).sort((a, b) => rank(a) - rank(b));
+    const itemName = (x) => { const of = refs(x); return of.length === 1 ? `#${of[0].number} ${brief(of[0].title || '', 32)}`.trim() : numbers(x); };
+    const runs = withRun.map((x) => e('open-run', 'openRun', 'open_run_2', '', `data-run="${esc(x.runId)}" data-workflow="${esc(x.workflowName || '')}"`, {
+      label: withRun.length > 1 ? t('backlog_roadmap.open_run_item', { item: itemName(x) }) : t('backlog_roadmap.open_run_2'),
+      title: t('backlog_roadmap.open_the_run_runid_of_workflow', { runId: x.runId, workflow: x.workflow }),
+      testid: 'roadmap-stage-open-run',
+    }));
     return Menu.menuHtml([
+      ...runs,
+      sep,
       off ? e('enable', 'power', 'enable', '', 'data-rm-toggle-stage data-testid="roadmap-stage-toggle" aria-pressed="true"') : done ? null : e('disable', 'power', 'disable', acts.disable.reason, 'data-rm-toggle-stage data-testid="roadmap-stage-toggle" aria-pressed="false"'),
       e('run', 'run', 'run_this_stage', acts.start.reason, 'data-rm-run-stage'),
       sep,

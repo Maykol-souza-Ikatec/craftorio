@@ -1608,6 +1608,7 @@
   "backlog_roadmap.open_pr": "Open the pull request",
   "backlog_roadmap.open_run": "Open run →",
   "backlog_roadmap.open_run_2": "Open run",
+  "backlog_roadmap.open_run_item": "Open run · {item}",
   "backlog_roadmap.open_the_earlier_run_runid": "Open the earlier run {runId}",
   "backlog_roadmap.open_the_issue": "Open the issue",
   "backlog_roadmap.open_the_project_city_with_the": "Open the project city with the files this item is expected to change",
