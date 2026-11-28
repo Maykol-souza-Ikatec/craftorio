@@ -40,18 +40,13 @@
   const pct = (x) => `${Math.round(x * 100)}%`;
   const theme = () => window.Run3DTheme?.load() || 'dark';
 
-  // #121: the check is cached as its reason ({ e } or null when no context), the text read in the
-  // interface language at each call
+  // #121: the check cached as its reason ({ e }, e null when no context), its text read in the interface language at each call
   function webglProblem() {
-    if (gl == null) {
-      try {
-        const ctx = document.createElement('canvas').getContext('webgl2') || document.createElement('canvas').getContext('webgl');
-        gl = ctx ? '' : { e: null };
-        ctx?.getExtension?.('WEBGL_lose_context')?.loseContext();
-      } catch (e) {
-        gl = { e: e.message };
-      }
-    }
+    if (gl == null) try {
+      const ctx = document.createElement('canvas').getContext('webgl2') || document.createElement('canvas').getContext('webgl');
+      gl = ctx ? '' : { e: null };
+      ctx?.getExtension?.('WEBGL_lose_context')?.loseContext();
+    } catch (e) { gl = { e: e.message }; }
     if (!gl) return '';
     return gl.e == null ? t('project_city.webgl_unavailable') : t('project_city.webgl_unavailable_error', { e: gl.e });
   }
