@@ -66,13 +66,16 @@ const args = (f, extra) => ({
 
 function fakeGh() {
   const calls = [];
+  const bodies = []; // what each --body-file held when gh read it (gh gets the path, not the text)
   const exec = async (cli, a) => {
     calls.push([cli, ...a]);
+    const at = a.indexOf('--body-file');
+    if (at >= 0 && fs.existsSync(a[at + 1])) bodies.push(fs.readFileSync(a[at + 1], 'utf8'));
     if (a.includes('create')) return 'https://github.com/o/r/issues/7\n';
     if (a.includes('label')) return '[]';
     return '';
   };
-  return { calls, exec };
+  return { calls, bodies, exec };
 }
 
 test('#120 a local issue is not updated on a repository added later: a platform issue is created there', async (t) => {
@@ -117,8 +120,9 @@ test('#120 red again after a green check, once the project has a repository: a p
   assert.deepEqual(r3.issues.map((x) => [x.action, x.url]), [['updated', 'https://github.com/o/r/issues/7']]);
   const words2 = gh2.calls.map((c) => c.join(' '));
   assert.ok(!words2.some((w) => / issue reopen /.test(w)), words2.join('\n'));
-  assert.ok(words2.some((w) => w.includes('Still red on the base.')), words2.join('\n'));
-  assert.ok(!words2.some((w) => w.includes('Red again on the base.')), words2.join('\n'));
+  assert.ok(words2.some((w) => / issue comment /.test(w)), words2.join('\n'));
+  assert.ok(gh2.bodies.some((b) => b.includes('Still red on the base.')), gh2.bodies.join('\n---\n'));
+  assert.ok(!gh2.bodies.some((b) => b.includes('Red again on the base.')), gh2.bodies.join('\n---\n'));
 });
 
 test('#120 a local issue updated by later checks gets only their head line, not the report again', async (t) => {
