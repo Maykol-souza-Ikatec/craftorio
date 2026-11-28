@@ -288,7 +288,8 @@ test('#131 near the window\'s bottom with short room above: the stage menu takes
   assert.equal(p.scrollTop, 0, 'its scroll at the top: the first entry shows');
   const first = menu.querySelector('[role="menuitem"]');
   assert.equal(page.doc.activeElement === first, true, 'the first entry has the focus');
-  assert.equal(textOf(first.querySelector('.ui-menu-label')), 'Enable');
+  // st2 is enabled: its menu's first entry is the toggle, "Disable" (#284)
+  assert.equal(textOf(first.querySelector('.ui-menu-label')), 'Disable');
 });
 
 test('#131 short room on both sides, more below: the stage menu takes the side below with its own scroll, within the window', async () => {
