@@ -102,11 +102,16 @@ module.exports = (ctx) => {
         mergedCommit: r.localMerge?.commit || r.outputs?.merged_commit || x.mergedCommit || null,
       };
     };
-    // #133: each workflow's declared inputs, loaded once per draw (null when it cannot be loaded: nothing marked)
+    // #133: each workflow's declared inputs, loaded once per draw, the repository's workflows read once
+    // (projectWorkflowFiles: its git calls); null when it cannot be loaded: nothing marked
     const defs = new Map();
+    let fileOf = null;
     const defsOf = (file) => {
       if (!defs.has(file)) {
-        try { defs.set(file, loadWorkflow(ctx.projectWorkflowFile(path.basename(String(projectId)), file)).inputs || {}); } catch { defs.set(file, null); }
+        try {
+          fileOf = fileOf || ctx.projectWorkflowFiles(path.basename(String(projectId)));
+          defs.set(file, loadWorkflow(fileOf(file)).inputs || {});
+        } catch { defs.set(file, null); }
       }
       return defs.get(file);
     };

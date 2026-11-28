@@ -17,7 +17,10 @@
 
 const { itemIssues } = require('../backlog/backlog');
 const roadmaps = require('./roadmap');
-const { validGroupInputs } = require('../po/po-chosen-inputs');
+const {
+  validGroupInputs,
+  workflowInputs,
+} = require('../po/po-chosen-inputs');
 const {
   itemRuns,
   unfinishedItems,
@@ -100,7 +103,7 @@ const refillNote = (at, costUsd) => `Added by the live roadmap at ${clock(at)}, 
  * (po-chosen-inputs validGroupInputs); without them, or for a workflow not listed, the inputs as given.
  */
 function refillStages(answer, { allowed, maxStages = DEFAULTS.maxStages, maxGroup = Infinity, mock = false, origin = '', note = '', workflows = [] } = {}) {
-  const inputsOf = (g) => validGroupInputs(g.inputs || {}, workflows.find((w) => w.file === g.workflow)?.inputs, g.workflow).inputs;
+  const inputsOf = (g) => validGroupInputs(g.inputs || {}, workflowInputs(workflows, g.workflow), g.workflow).inputs;
   const enrich = new Set((answer?.enrich || []).map((e) => Number(e?.issue)));
   const seen = new Set();
   const groups = [];

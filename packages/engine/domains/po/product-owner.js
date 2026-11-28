@@ -380,7 +380,7 @@ function normalizeAnswer(answer, { issues, history, workflows, epics: epicList =
   const fallback = files.length ? DefaultWorkflow.resolve(defaultWorkflow, files).file : '';
   const chosen = workflow && files.includes(workflow) ? workflow : null;
   const chosenInputs = chosen && inputs && typeof inputs === 'object' && !Array.isArray(inputs) ? inputs : {};
-  const inputsOf = (file) => (workflows || []).find((w) => w.file === file)?.inputs;
+  const inputsOf = (file) => poChosen.workflowInputs(workflows, file);
   // #90: the reviews of outside issues; a suspected one, or one with no review, is in no group (po-outside.js)
   const outside = poOutside.normalizeReviews(answer.reviews, byNumber);
   const { reviews } = outside;
@@ -548,7 +548,7 @@ function packGroups(groups, cap, { issues, history }) {
 const CHEAP_MODEL = 'claude-sonnet-5-5';
 const CHEAP_EFFORT = 'medium';
 function costInputs(g, step, workflows) {
-  const declared = (workflows || []).find((w) => w.file === g.workflow)?.inputs || {};
+  const declared = poChosen.workflowInputs(workflows, g.workflow) || {};
   const allowed = (k, v) => !!declared[k] && (!Array.isArray(declared[k].enum) || declared[k].enum.map(String).includes(v));
   const want = { unit_tests: step.unitTests, e2e_tests: step.e2eTests, screenshots: step.screenshots };
   const set = {};

@@ -7,9 +7,12 @@
 // - groupInputs(model, owner, defs, runDefaults): a group's inputs: the model's through that filter, the
 //   options the owner sent (they win) only against the workflow's defaults: they are the owner's choice.
 // - validGroupInputs(inputs, defs, file): #133: the model's inputs a run's start would take → { inputs,
-//   dropped }: an input `defs` (the workflow's, when known) does not declare, or whose value the start
-//   refuses (run-inputs `refusal`), is left out with one line in `dropped` saying why. The PO's groups
-//   (po-kinds.js) and the live roadmap's refill (domains/roadmap/live-roadmap.js) apply it.
+//   dropped }: the inputs under the names the start reads (run-inputs `startNames`: an old `mode: auto |
+//   validated` becomes `validation`, a `was:` name its new one), then an input `defs` (the workflow's,
+//   when known) does not declare, or whose value the start refuses (run-inputs `refusal`), is left out
+//   with one line in `dropped` saying why. The PO's groups (po-kinds.js) and the live roadmap's refill
+//   (domains/roadmap/live-roadmap.js) apply it.
+// - workflowInputs(workflows, file): the declared inputs of one workflow of a [{ file, inputs }] list.
 // - inputsLine(defs): #133: a workflow's inputs for a plan turn's prompt, each enum with its values.
 // - reasonsField(raw): a group's `inputReasons` from the answer's `input_reasons`, the one-line reason of
 //   each decision; a reason may outlive its input (one equal to the project's value is not stored).
@@ -27,7 +30,12 @@
 
 const fs = require('fs');
 const { costApplies } = require('@craftorio/shared/po-calibration');
-const { blank, chosen: chosenInputs, refusal } = require('@craftorio/shared/run-inputs');
+const {
+  blank,
+  chosen: chosenInputs,
+  refusal,
+  startNames,
+} = require('@craftorio/shared/run-inputs');
 
 const REGISTER = /regist(rar|re|er)|file an issue/i;
 // what the prompt names of the project's run defaults, in this order
@@ -43,13 +51,18 @@ function groupInputs(model, owner, defs, runDefaults) {
 function validGroupInputs(inputs, defs, file = 'the workflow') {
   const kept = {};
   const dropped = [];
-  for (const [k, v] of Object.entries(inputs && typeof inputs === 'object' && !Array.isArray(inputs) ? inputs : {})) {
+  const given = inputs && typeof inputs === 'object' && !Array.isArray(inputs) ? inputs : {};
+  // under the names the start reads first: an old `mode: auto | validated`, an input's `was:` name
+  for (const [k, v] of Object.entries(defs ? startNames(defs, given) : given)) {
     const refused = defs && (Object.prototype.hasOwnProperty.call(defs, k) ? refusal(k, defs[k], v) : `${file} does not declare it`);
     if (!refused) kept[k] = v;
     else dropped.push(`Input "${k}" dropped: ${defs[k] ? `the plan set ${JSON.stringify(v)}; ${refused.replace(/^Input "[^"]*" /, '')}` : refused}`);
   }
   return { inputs: kept, dropped };
 }
+
+/** The declared inputs of `file` among `workflows` ([{ file, inputs }]), or undefined when it is not listed. */
+const workflowInputs = (workflows, file) => (workflows || []).find((w) => w.file === file)?.inputs;
 
 /** A workflow's inputs for the prompt: `a, no_tests (continue | ask), b` (see the header). */
 const inputsLine = (defs) => Object.entries(defs || {}).map(([k, d]) => (Array.isArray(d?.enum) ? `${k} (${d.enum.join(' | ')})` : k)).join(', ');
@@ -124,4 +137,5 @@ module.exports = {
   runDefaultsSection,
   turnMode,
   validGroupInputs,
+  workflowInputs,
 };

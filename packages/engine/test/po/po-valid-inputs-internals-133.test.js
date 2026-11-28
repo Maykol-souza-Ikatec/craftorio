@@ -54,6 +54,27 @@ test('#133 validGroupInputs: says why each input was dropped', () => {
   });
 });
 
+// feature's shape (#630): `mode` names local | remote, an old `mode: auto | validated` is `validation`;
+// `cleanup` was `tidy` before a rename (#631)
+const FEATURE = {
+  mode: { enum: ['local', 'remote', 'fork'], default: 'local' },
+  validation: { enum: ['auto', 'validated'], default: 'auto' },
+  cleanup: { enum: ['yes', 'no'], was: 'tidy', default: 'yes' },
+};
+
+test('#133 inputErrors: an old mode: auto on a workflow with validation is not refused (the start moves it)', () => {
+  assert.deepEqual([inputErrors({ mode: 'auto' }, FEATURE), inputErrors({ mode: 'validated' }, FEATURE)], [[], []]);
+  assert.deepEqual(methods.resolveInputs.call({ wf: { inputs: FEATURE } }, { mode: 'validated' }), { mode: 'local', validation: 'validated', cleanup: 'yes' });
+});
+
+test('#133 inputErrors: an input given by its was: name is judged under its new one', () => {
+  assert.deepEqual([inputErrors({ tidy: 'no' }, FEATURE), inputErrors({ tidy: 'maybe' }, FEATURE)], [[], ['Input "cleanup" must be one of yes, no']]);
+});
+
+test('#133 validGroupInputs: an old mode and a was: name reach the item under the names the start reads', () => {
+  assert.deepEqual(validGroupInputs({ mode: 'validated', tidy: 'no' }, FEATURE, 'feature.yaml'), { inputs: { validation: 'validated', cleanup: 'no' }, dropped: [] });
+});
+
 test('#133 inputsLine: each enum input with its values', () => {
   assert.equal(inputsLine({ task: {}, no_tests: DEFS.no_tests }), 'task, no_tests (continue | ask)');
 });

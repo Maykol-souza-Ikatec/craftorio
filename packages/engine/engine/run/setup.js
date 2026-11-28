@@ -12,16 +12,12 @@ const path = require('path');
 const { checkAttachments, storeAttachments } = require('../providers');
 const { resolveSkill } = require('../../domains/agents/skills');
 const { displayName } = require('@craftorio/shared/display-name');
-const DefaultWorkflow = require('@craftorio/shared/default-workflow');
-const { keptOption } = require('@craftorio/shared/run-inputs');
+const {
+  startNames,
+  startValue,
+} = require('@craftorio/shared/run-inputs');
 const { inputsRead, render } = require('./templates');
-const { MACHINE_STEP_TYPES, toBoolean } = require('./load');
-
-// #630: a workflow with `validation` (feature) reads an old `mode: auto | validated` as it
-function oldValidation(inputs, given) {
-  if (!inputs.validation || inputs.mode?.enum?.includes(given.mode)) return given;
-  return DefaultWorkflow.oldValidation(given);
-}
+const { MACHINE_STEP_TYPES } = require('./load');
 
 // `required_unless: <other input>` (#648, issue's request or spec): one of the two must be given
 function checkRequiredUnless(inputs, out) {
@@ -35,11 +31,10 @@ function checkRequiredUnless(inputs, out) {
 // Each input's value as the run gets it, before its checks: what was given, else its default. Also what says
 // a run is local before it starts (#805, service/areas/local-push.js localRunTarget).
 function inputValues(inputs, raw) {
-  const given = oldValidation(inputs, raw);
+  // #630 an old `mode: auto | validated`, #631 an input's `was:` old name (an old run's or a saved pipeline's inputs)
+  const given = startNames(inputs, raw);
   return Object.fromEntries(Object.entries(inputs).map(([k, def]) => {
-    let v = given[k];
-    // #631: `was: <old name>`, the input's name before a rename (an old run's or a saved pipeline's inputs)
-    if ((v === undefined || v === '') && def.was) v = given[def.was];
+    const v = given[k];
     return [k, v === undefined || v === '' ? def.default : v];
   }));
 }
@@ -51,14 +46,9 @@ const methods = {
     for (const [k, def] of Object.entries(this.wf.inputs || {})) {
       let v = values[k];
       if (def.required && (v === undefined || v === '')) throw new Error(`Required input not provided: ${k}`);
-      // a yes/no: a boolean, or its text from a form, the CLI or inputs saved before it was one ("true"/"false")
-      if (def.type === 'boolean' && v !== undefined) v = toBoolean(k, v);
-      // `multiple: true` (#340, e.g. language "js,rust"): one or more enum values, comma-separated, main one first
-      if (def.enum && def.multiple && v !== undefined) {
-        const items = [...new Set(String(v).split(',').map((x) => x.trim()).filter(Boolean))];
-        if (!items.length || items.some((x) => !def.enum.includes(x))) throw new Error(`Input "${k}" must be one or more of ${def.enum.join(', ')}, comma-separated`);
-        v = items.join(',');
-      } else if (def.enum && v !== undefined && !def.enum.includes(v) && !keptOption(def, v)) throw new Error(`Input "${k}" must be one of ${def.enum.join(', ')}`);
+      // a yes/no (a boolean, or its text from a form, the CLI or inputs saved before it was one), a
+      // `multiple` enum, an enum: the one rule the roadmap and the PO's plan check with (#133, run-inputs)
+      v = startValue(k, def, v);
       if (def.type === 'run') v = this.resolveRunInput(k, v);
       // a list typed in a form arrives as text: one item per line or comma
       if (def.type === 'array' && typeof v === 'string') v = v.split(/[\n,]/).map((x) => x.trim()).filter(Boolean);

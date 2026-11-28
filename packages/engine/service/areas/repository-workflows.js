@@ -108,22 +108,32 @@ module.exports = (ctx) => {
     return true;
   }
 
-  // The repository workflow a run of `file` in this project means, or null (the workspace's)
-  function repositoryWorkflow(projectId, file) {
-    const { items } = repositoryWorkflows(projectId);
+  // the one of `items` (repositoryWorkflows' list) a run of `file` means, or null
+  function itemOf(items, file) {
     const entry = repositoryEntry(items.map((w) => w.entry), path.basename(String(file || '')));
     return items.find((w) => w.entry === entry) || null;
+  }
+
+  // The repository workflow a run of `file` in this project means, or null (the workspace's)
+  const repositoryWorkflow = (projectId, file) => itemOf(repositoryWorkflows(projectId).items, file);
+
+  // #133: projectWorkflowFile for several files of one project, the repository's workflows read once
+  // (its git calls), on the first lookup: a screen that looks up each item's workflow in one draw
+  function projectWorkflowFiles(projectId) {
+    let items = null;
+    return (file) => {
+      if (projectId && !items) items = repositoryWorkflows(projectId).items;
+      const repo = projectId ? itemOf(items, file) : null;
+      if (!repo) return ctx.workflowPath(file).file;
+      const edited = editedWorkspaceCopy([file, repo.file], ctx.workflowDirs());
+      return edited && !projectOf(projectId)?.preferRepositoryWorkflows ? path.join(ctx.ws.workflows, edited) : repo.path;
+    };
   }
 
   // The file to read `file`'s inputs and metadata from for a project, as a run of it finds it
   // (runs.js runWorkflowFile, without its acceptance check: the run refuses that when it starts): a
   // workflow only the repository declares has no workspace copy, so ctx.workflowPath cannot find it
-  function projectWorkflowFile(projectId, file) {
-    const repo = projectId ? repositoryWorkflow(projectId, file) : null;
-    if (!repo) return ctx.workflowPath(file).file;
-    const edited = editedWorkspaceCopy([file, repo.file], ctx.workflowDirs());
-    return edited && !projectOf(projectId)?.preferRepositoryWorkflows ? path.join(ctx.ws.workflows, edited) : repo.path;
-  }
+  const projectWorkflowFile = (projectId, file) => projectWorkflowFiles(projectId)(file);
 
   return {
     acceptWorkflow,
@@ -131,6 +141,7 @@ module.exports = (ctx) => {
     headManifest,
     isRepositoryCopy,
     projectWorkflowFile,
+    projectWorkflowFiles,
     repositoryWorkflow,
     repositoryWorkflows,
   };

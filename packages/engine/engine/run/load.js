@@ -46,14 +46,9 @@ const renderFileList = (v, scope) => [...new Set([v ?? []].flat()
   .map((f) => f.trim().replace(/\\/g, '/').replace(/^\.\//, ''))
   .filter(Boolean))];
 
-// A `type: boolean` input's value: true/false, or their text ("true", "yes", "1" / "false", "no", "0", "").
-function toBoolean(key, v) {
-  if (typeof v === 'boolean') return v;
-  const s = String(v).trim().toLowerCase();
-  if (['true', 'yes', 'on', '1'].includes(s)) return true;
-  if (['false', 'no', 'off', '0', ''].includes(s)) return false;
-  throw new Error(`Input "${key}" must be true or false`);
-}
+// A `type: boolean` input's value: true/false, or their text ("true", "yes", "1" / "false", "no", "0", ""),
+// the rule the roadmap and the PO's plan check with too (#133)
+const { toBoolean } = require('@craftorio/shared/run-inputs');
 
 // #262: `fallbacks` on an agent or in `defaults` (and Settings' providers.<p>.fallbacks): the ordered
 // "<provider>:<model>" entries a turn moves on to when its provider is out of credits

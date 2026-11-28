@@ -17,10 +17,15 @@
 //   `sources[key]` says which one; what the item or the owner set for a key the workflow lacks stays;
 // - chosen(inputs, defs, project): the inputs worth saving on an item: never a blank one, never one equal
 //   to what is shown anyway; an input the workflow does not declare stays;
-// - refusal(k, def, v): #133: what a run's start would say of the value `v` of input `k`, in the words of
-//   packages/engine/engine/run/setup.js resolveInputs (an enum compared strictly, a `multiple` enum, a
-//   boolean), or null when the start takes it; a blank value: null (the start puts the default there);
-// - inputErrors(inputs, defs): #133: one such line per given input the workflow declares and would refuse;
+// - toBoolean(k, v), startValue(k, def, v), startNames(defs, given): the start's own rules, which
+//   packages/engine/engine/run/setup.js resolveInputs applies: a yes/no's value, a value checked against the
+//   input (an enum compared strictly, a `multiple` enum, a boolean; throws the start's words), the given
+//   inputs under the names it reads (#630 an old `mode: auto | validated` moved to `validation`, #631 an
+//   input given by its `was:` old name);
+// - refusal(k, def, v): #133: what the start would say of the value `v` of input `k` (startValue's
+//   words), or null when it takes it; a blank value: null (the start puts the default there);
+// - inputErrors(inputs, defs): #133: one such line per given input (after startNames) the workflow
+//   declares and would refuse;
 // - checksOff(command): #50: that check_command turns the rule checks off (`off`, any case);
 // - withAliases(defaults): the defaults with release.yaml's names added, for the run dialog's fields.
 // Browser: window.RunInputs; Node: module.exports.
@@ -89,23 +94,56 @@
     return out;
   }
 
-  // what packages/engine/engine/run/load.js toBoolean takes of a `type: boolean` input, as text
-  const BOOLEAN_WORDS = ['true', 'yes', 'on', '1', 'false', 'no', 'off', '0', ''];
+  const TRUE_WORDS = ['true', 'yes', 'on', '1'];
+  const FALSE_WORDS = ['false', 'no', 'off', '0', ''];
+
+  /** A `type: boolean` input's value: true/false, or their text; anything else throws the start's words. */
+  function toBoolean(key, v) {
+    if (typeof v === 'boolean') return v;
+    const s = String(v).trim().toLowerCase();
+    if (TRUE_WORDS.includes(s)) return true;
+    if (FALSE_WORDS.includes(s)) return false;
+    throw new Error(`Input "${key}" must be true or false`);
+  }
+
+  /** What a run's start makes of value `v` of input `k` (a yes/no, a `multiple` enum, an enum), or throws its words. */
+  function startValue(k, def, v) {
+    if (def.type === 'boolean' && v !== undefined) v = toBoolean(k, v);
+    // `multiple: true` (#340, e.g. language "js,rust"): one or more enum values, comma-separated, main one first
+    if (def.enum && def.multiple && v !== undefined) {
+      const items = [...new Set(String(v).split(',').map((x) => x.trim()).filter(Boolean))];
+      if (!items.length || items.some((x) => !def.enum.includes(x))) throw new Error(`Input "${k}" must be one or more of ${def.enum.join(', ')}, comma-separated`);
+      return items.join(',');
+    }
+    if (def.enum && v !== undefined && !def.enum.includes(v) && !keptOption(def, v)) throw new Error(`Input "${k}" must be one of ${def.enum.join(', ')}`);
+    return v;
+  }
+
+  // window.DefaultWorkflow in the browser (loaded before what calls startNames there)
+  const defaultWorkflow = () => (typeof module === 'object' && module.exports ? require('./default-workflow') : root.DefaultWorkflow);
+
+  /** The given inputs under the names the start reads (see the header). */
+  function startNames(defs, given) {
+    let out = given || {};
+    // #630: a workflow with `validation` (feature) reads an old `mode: auto | validated` as it
+    if (defs?.validation && !defs.mode?.enum?.includes(out.mode)) out = defaultWorkflow().oldValidation(out);
+    for (const [k, def] of Object.entries(defs || {})) {
+      if (!def?.was || !(def.was in out) || (out[k] !== undefined && out[k] !== '')) continue;
+      // #631: `was: <old name>`, the input's name before a rename
+      const { [def.was]: old, ...rest } = out;
+      out = { ...(defs[def.was] ? out : rest), [k]: old };
+    }
+    return out;
+  }
 
   /** What a run's start would refuse of this value, or null (see the header). */
   function refusal(k, def, v) {
     if (blank(v) || !def) return null;
-    if (def.type === 'boolean' && typeof v !== 'boolean' && !BOOLEAN_WORDS.includes(String(v).trim().toLowerCase())) return `Input "${k}" must be true or false`;
-    if (!Array.isArray(def.enum)) return null;
-    if (def.multiple) {
-      const items = String(v).split(',').map((x) => x.trim()).filter(Boolean);
-      return !items.length || items.some((x) => !def.enum.includes(x)) ? `Input "${k}" must be one or more of ${def.enum.join(', ')}, comma-separated` : null;
-    }
-    return def.enum.includes(v) || keptOption(def, v) ? null : `Input "${k}" must be one of ${def.enum.join(', ')}`;
+    try { startValue(k, def, v); return null; } catch (e) { return e.message; }
   }
 
-  /** The refusals of the given inputs the workflow declares (see the header). */
-  const inputErrors = (inputs, defs) => Object.entries(inputs || {}).map(([k, v]) => refusal(k, defs?.[k], v)).filter(Boolean);
+  /** The refusals of the given inputs the workflow declares, under the start's names (see the header). */
+  const inputErrors = (inputs, defs) => Object.entries(startNames(defs, inputs)).map(([k, v]) => refusal(k, defs?.[k], v)).filter(Boolean);
 
   function withAliases(defaults) {
     if (!defaults) return defaults;
@@ -127,6 +165,9 @@
     resolveRunInputs,
     sameValue,
     shownDefault,
+    startNames,
+    startValue,
+    toBoolean,
     withAliases,
   };
   if (typeof module === 'object' && module.exports) module.exports = api;
