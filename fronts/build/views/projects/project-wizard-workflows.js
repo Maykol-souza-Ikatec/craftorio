@@ -333,7 +333,18 @@
       };
       const tiles = `<div class="wizard-kind-tiles" role="group" aria-label="${esc(t('ways_of_working.f_kind'))}">${kinds.map(tile).join('')}</div>`;
       const mark = detected && !cur().kind && cur().model.source !== 'new' ? `<span class="small muted" data-testid="wizard-kind-detected">${esc(t('onboarding.kind_detected', { kind: t(labels[detected]) }))}</span>` : '';
-      return `<div class="field wizard-kind-field"><span class="wizard-question-title">${esc(t('ways_of_working.f_kind'))}${mark ? ' ' : ''}${mark}</span><span class="wizard-kind-select">${control}</span>${tiles}</div>`;
+      return `<div class="field wizard-kind-field"><span class="wizard-question-title">${esc(t('ways_of_working.f_kind'))}${mark ? ' ' : ''}${mark}</span><span class="wizard-kind-select">${control}</span>${tiles}${detectResult(detected, labels)}</div>`;
+    }
+
+    // #122: "Detect from the files" clicked (cur().detectAsked): what it found, the kind, else the languages the
+    // facts job read (review.facts, the languages block's source), else that nothing was found
+    function detectResult(detected, labels) {
+      if (!cur().detectAsked || cur().kind) return '';
+      const languages = (cur().review?.facts?.model?.languages || []).map((l) => l.language).filter(Boolean).slice(0, 3);
+      const text = detected ? t('onboarding.kind_detected', { kind: t(labels[detected]) })
+        : languages.length ? t('onboarding.kind_detect_found', { languages: languages.join(', ') })
+          : t('onboarding.kind_detect_nothing');
+      return `<span class="small muted" data-testid="wizard-kind-detect-result" role="status">${esc(text)}</span>`;
     }
 
     const recordOf = (pid) => (typeof state === 'object' && state?.projects?.find?.((p) => p.id === pid)) || null;

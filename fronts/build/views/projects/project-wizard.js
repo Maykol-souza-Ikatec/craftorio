@@ -189,6 +189,10 @@
 
   // the provider: read from the URL, else the one picked on the toggle (GitHub by default)
   const pickedProvider = () => platformOfRepo(cur.model.repository)?.id || cur.provider || window.Platforms?.DEFAULT_PLATFORM || providers()[0];
+  // #122: a local path (file://, a drive, /, \\, ~ or .) is on no platform: no tile is lit for it (the short
+  // `owner/repo` form stays on the picked provider)
+  const localRepo = (url) => { const u = String(url || '').trim(); return !!u && !M.isGitUrl(u) && /^(file:\/\/|[A-Za-z]:[\\/]|[/\\~.])/i.test(u); };
+  const litProvider = () => (localRepo(cur.model.repository) ? null : pickedProvider());
 
   // the platform's own mark (the Setup's logos, setup.js), else its initial
   const providerLogo = (id) => window.SetupRows?.LOGOS?.[platformById(id)?.cli || ''] || esc((platformById(id)?.label || id).slice(0, 1));
@@ -203,7 +207,7 @@
   // mock-2's GitHub / GitLab toggle as two tiles (logo, name, the CLI's sign-in): it follows the URL as it is
   // typed (onInput) and picks the hint
   function providerToggle() {
-    const on = pickedProvider();
+    const on = litProvider();
     const b = (id) => `<button type="button" class="wizard-provider-tile${on === id ? ' active' : ''}" id="wizard-provider-${id}" data-act="provider" data-provider="${id}" aria-pressed="${on === id}">
           <span class="wizard-tile-icon wizard-provider-logo" data-logo="${esc(platformById(id)?.cli || id)}" aria-hidden="true">${providerLogo(id)}</span>
           <span class="wizard-tile-title">${esc(platformById(id)?.label || id)}</span>
@@ -791,7 +795,8 @@
   function onTileClick(act, e) {
     const tile = e.target.closest('[data-act]');
     if (act === 'workflow-pick') cur.workflows = { ...cur.workflows, [tile.dataset.kind]: tile.dataset.value };
-    else if (act === 'pick-kind') cur.kind = tile.dataset.value;
+    // #122: "Detect from the files" (no value) shows what the files gave (kindField's detect result)
+    else if (act === 'pick-kind') { cur.kind = tile.dataset.value; cur.detectAsked = !tile.dataset.value; }
     else return false;
     render();
     return true;
@@ -857,7 +862,9 @@
     if (e.target?.dataset?.testid === 'wizard-workflow-select') { cur.workflows = { ...cur.workflows, [e.target.dataset.workflowKind]: String(e.target.value || '') }; return; }
     if (workModel.onInput(e)) { render(); return; } // #633: the work model's radios
     if (onCreateInput(e, id)) return;
-    if (id === 'wizard-repo-filter') { cur.repoFilter = String(e.target.value || ''); repoSlot(); return; } // the list only: the caret stays
+    // the list only: the caret stays; #122: the blur's change repeats the last input, and a redraw then would drop
+    // the click on the repository whose press blurred the filter
+    if (id === 'wizard-repo-filter') { const value = String(e.target.value || ''); if (value !== (cur.repoFilter || '')) { cur.repoFilter = value; repoSlot(); } return; }
     if (id !== 'wizard-repo' && id !== 'wizard-name') return;
     const value = String(e.target.value || '');
     cur.model = { ...cur.model, [id === 'wizard-repo' ? 'repository' : 'name']: value };
@@ -875,7 +882,7 @@
   // what follows the URL or the name typed, in place
   function afterRepoInput() {
     // the provider toggle follows the URL (its buttons keep their place: the caret stays)
-    const on = pickedProvider();
+    const on = litProvider(); // #122: none for a local path
     for (const id of providers()) {
       const b = document.getElementById(`wizard-provider-${id}`);
       b?.setAttribute?.('aria-pressed', String(on === id));

@@ -13,7 +13,7 @@
 //   #97: the step asks which AI is the orchestrator: the Claude Code and Codex cards carry a "Use as orchestrator"
 //   radio (one group, off while that CLI is missing or signed out; Grok Build none), saved at once as
 //   settings.orchestratorProvider (the only ready AI is the default, saved once the CLIs are checked, and again
-//   by Finish), the workflows read again (their requirements follow it); the chosen card reads
+//   by Finish, only while nothing was chosen: #122, a fallback shown never replaces the owner's choice), the workflows read again (their requirements follow it); the chosen card reads
 //   Required (SetupModel.requiredTools) and the missing note names it. #111: the Codex card warns
 //   (setup-codex-models-warning, SetupModel.codexModelsWarning) when its account lacks the models Codex runs on and
 //   names the ones used instead; with no usable model its radio is off and it is never the default.
@@ -279,8 +279,9 @@
     if (onTools()) render();
     setup.tools = await loadCliStatus();
     if (!setup.open) return;
-    // #97: the only ready AI shown as the orchestrator is saved as one (a Skip or Esc then keeps it too)
-    if (orchestrator() !== savedOrchestrator()) await saveOrchestrator(orchestrator(), { focus: false });
+    // #97: the only ready AI shown as the orchestrator is saved as one (a Skip or Esc then keeps it too);
+    // #122: only when nothing was chosen: a fallback never replaces the owner's choice, which comes back once ready
+    if (!state.settings?.orchestratorProvider && orchestrator() !== savedOrchestrator()) await saveOrchestrator(orchestrator(), { focus: false });
     else render();
   }
 
@@ -384,8 +385,9 @@
   // #643: settings.hiddenWorkflows is never written here, an older workspace keeps what it hides
   async function finish() {
     try {
-      // #97: the orchestrator shown (the only ready AI when nothing was chosen) is the one the runs use
-      state.settings = await api.setSettings({ setupDone: true, orchestratorProvider: orchestrator() });
+      // #97: the orchestrator shown (the only ready AI when nothing was chosen) is the one the runs use;
+      // #122: a saved choice stays, even while a fallback is shown
+      state.settings = await api.setSettings({ setupDone: true, orchestratorProvider: state.settings?.orchestratorProvider || orchestrator() });
     } catch (e) { showToast(t('setup.save_setup_failed'), errMsg(e)); return; }
     close();
     // #846: the onboarding opened from here finished on its project's page, its analysis maybe still running

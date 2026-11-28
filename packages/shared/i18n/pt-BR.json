@@ -4003,6 +4003,8 @@
   "onboarding.job_status_skipped": "pulado",
   "onboarding.job_status_waiting": "aguardando",
   "onboarding.kind_detect": "Detectar pelos arquivos",
+  "onboarding.kind_detect_found": "Encontrado nos arquivos: {languages}. Escolha o tipo que combina, ou mantenha a detecção.",
+  "onboarding.kind_detect_nothing": "Nenhum tipo de projeto detectado nos arquivos: escolha um.",
   "onboarding.kind_detected": "Detectado: {kind}",
   "onboarding.name_label": "Nome do projeto",
   "onboarding.name_placeholder_import": "Vem do repositório que você escolher abaixo",

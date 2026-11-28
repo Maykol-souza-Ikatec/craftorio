@@ -4003,6 +4003,8 @@
   "onboarding.job_status_skipped": "skipped",
   "onboarding.job_status_waiting": "waiting",
   "onboarding.kind_detect": "Detect from the files",
+  "onboarding.kind_detect_found": "Found in the files: {languages}. Pick the kind that fits, or keep detecting.",
+  "onboarding.kind_detect_nothing": "No project kind detected in the files: pick one.",
   "onboarding.kind_detected": "Detected: {kind}",
   "onboarding.name_label": "Project name",
   "onboarding.name_placeholder_import": "Comes from the repository you pick below",
