@@ -85,9 +85,12 @@ function closeLocalIssue(dir, projectId, number, closedBy = null) {
   return patchLocalIssue(dir, projectId, number, (i) => ({ ...i, state: 'closed', closedAt: new Date().toISOString(), ...(closedBy ? { closedBy } : {}) }));
 }
 
-/** #120: opens a closed issue again (a test red again on the base after its fix), without its close record. */
+// Open again: without what closed it and without the `archived` label (restore and #120's reopen share it)
+const openedAgain = ({ closedAt: _closed, closedBy: _by, ...i }) => ({ ...i, state: 'open', labels: (i.labels || []).filter((l) => !sameLabel(l, ARCHIVED_LABEL)) });
+
+/** #120: opens a closed issue again (a test red again on the base after its fix), as a restore does. */
 function reopenLocalIssue(dir, projectId, number) {
-  return patchLocalIssue(dir, projectId, number, ({ closedAt, closedBy, ...i }) => ({ ...i, state: 'open' }));
+  return patchLocalIssue(dir, projectId, number, openedAgain);
 }
 
 /**
@@ -133,10 +136,7 @@ function archiveLocalIssues(dir, projectId, { numbers, issues = [] }) {
 
 /** Restore: open again, without the `archived` label and what closed it. */
 function restoreLocalIssues(dir, projectId, { numbers }) {
-  return eachIssue(dir, projectId, numbers, (number) => patchLocalIssue(dir, projectId, number, (i) => {
-    const { closedAt: _closed, closedBy: _by, ...rest } = i;
-    return { ...rest, state: 'open', labels: (i.labels || []).filter((l) => !sameLabel(l, ARCHIVED_LABEL)) };
-  }));
+  return eachIssue(dir, projectId, numbers, (number) => patchLocalIssue(dir, projectId, number, openedAgain));
 }
 
 /**

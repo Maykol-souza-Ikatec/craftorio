@@ -162,15 +162,19 @@ async function fileIssue(ws, projectId, group, { platform, repo, exec, local, ..
   const { entries } = group;
   const title = groupTitle(group);
   const test = group.file || entries[0].test;
-  const known = [...new Map(entries.filter((e) => e.issue?.number).map((e) => [e.issue.number, e.issue])).values()];
+  // only an issue of the current target counts (a local one has no url, a platform one has one, as
+  // local-backlog.js closeMergedLocalIssues reads them): a local issue of a project that got a
+  // repository since is never commented on the repository's issue of the same number
+  const ours = (e) => !!e.issue?.number && !e.issue.url === !!local;
+  const known = [...new Map(entries.filter(ours).map((e) => [e.issue.number, e.issue])).values()];
   if (known.length) {
     const [open] = known;
-    const added = entries.filter((e) => !e.issue?.number).map((e) => e.test);
+    const added = entries.filter((e) => !ours(e)).map((e) => e.test);
     let reopened = false;
     for (const issue of known) {
       const n = String(issue.number);
       // red again after a green check: the issue (closed with its fix, most likely) is reopened
-      const reopen = entries.some((e) => e.reopen && e.issue?.number === issue.number);
+      const reopen = entries.some((e) => e.reopen && ours(e) && e.issue.number === issue.number);
       if (reopen && local) {
         localBacklog.reopenLocalIssue(localDir, projectId, issue.number);
         reopened = true;
@@ -180,14 +184,15 @@ async function fileIssue(ws, projectId, group, { platform, repo, exec, local, ..
         reopened = true;
       }
       const head = `${reopen ? 'Red again on the base.' : 'Still red on the base.'} Last seen: ${at}.${added.length ? `\n\nNewly red: ${added.join('; ')}` : ''}`;
+      // a local issue has no comments: only the head line is appended to its body, which keeps the first report
       if (local) {
-        await localBacklog.localSaveCommand({ dir: localDir, projectId, number: issue.number, mode: 'comment', text: `${head}\n\n${text}` }).run();
+        await localBacklog.localSaveCommand({ dir: localDir, projectId, number: issue.number, mode: 'comment', text: head }).run();
         continue;
       }
       const c = p.issueSaveCommand({ target, n, mode: 'comment', file, text: `${head}\n\n${text}` });
       await exec(c.cli, c.args);
     }
-    for (const e of entries) { if (!e.issue?.number) e.issue = open; delete e.reopen; }
+    for (const e of entries) { if (!ours(e)) e.issue = open; delete e.reopen; }
     return { url: open.url, number: open.number, action: reopened ? 'reopened' : 'updated', test, title };
   }
   if (local) {
@@ -462,7 +467,7 @@ function runBaseCheck(ws, opts) {
       checked('red');
       writeStore(ws, projectId, store);
       // #120: a red check that files nothing says why, in the server log
-      if (onRed !== 'off' && !canReport({ ...opts, onRed })) log('warn', `base check: ${entries.length} failure(s) red at ${short(info.commit)}, nothing filed: no platform, repository or CLI to file on`);
+      if (onRed !== 'off' && !canReport({ ...opts, onRed })) log('warn', `base check: ${entries.length} failure(s) red at ${short(info.commit)}, nothing filed: no platform with an issue CLI and no local backlog to file on`);
       const out = await report(ws, projectId, entries, { ...opts, onRed, commit: info.commit, lastGreen: store.lastGreen?.commit, logFile, logText: result.log });
       writeStore(ws, projectId, store);
       return { status: 'red', commit: info.commit, ...out };
