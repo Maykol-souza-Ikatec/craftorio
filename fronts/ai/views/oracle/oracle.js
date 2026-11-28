@@ -413,7 +413,7 @@
     return `<div class="sup-wmsg oracle-msg oracle-card${v.fromContent ? ' from-content' : ''}" data-oracle-card="${esc(a.id)}">
       <div class="sup-wmsg-meta oracle-meta">${avatar('xs')} ${t('oracle.oracle')} ${esc(time(m.ts))}</div>
       <div class="oracle-card-head"><span class="oracle-card-title" title="${esc(a.title)}">${esc(a.title)}</span><span class="pill pill-${esc(v.pill)}">${esc(v.label)}</span></div>
-      <dl class="oracle-card-fields small">${field('Change', a.change)}${field('Where', a.where)}${field('Backup', a.backup)}${field('Why', a.why)}</dl>
+      <dl class="oracle-card-fields small">${field(esc(t('oracle.card_change')), a.change)}${field(esc(t('oracle.card_where')), a.where)}${field(esc(t('oracle.card_backup')), a.backup)}${field(esc(t('oracle.card_why')), a.why)}</dl>
       <div class="oracle-card-from small${v.fromContent ? ' warn' : ' muted'}">${v.auto ? `<span class="badge warn">${t('oracle.night_watch')}</span> ${t('oracle.done_without_asking')} ` : ''}${esc(v.requester)}</div>
       ${a.result ? `<div class="oracle-card-result small${a.result.ok ? '' : ' error'}">${esc(a.result.text)}</div>` : ''}
       ${v.canDo || v.canUndo ? `<div class="row oracle-card-actions">

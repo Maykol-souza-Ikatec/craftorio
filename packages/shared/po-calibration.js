@@ -83,7 +83,8 @@
   const escape = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const node = typeof module === 'object' && module.exports;
   // the catalog's helper (#330), at call time: the screens show the steps in the interface language;
-  // the prompts (promptSection, costPromptSection, plannedFor's plan names) ask for 'en'
+  // the prompts (promptSection, costPromptSection) ask for 'en', except the step names they ask the
+  // summary to quote, which follow the agents' language (#121)
   const t = (...a) => (node ? require('./i18n') : root.I18n)?.t(...a) ?? a[0];
 
   /**
@@ -184,15 +185,18 @@
     ],
   });
 
-  /** The prompt's section: the calibration the owner set and the parameters to follow. */
-  function promptSection(value) {
+  /**
+   * The prompt's section: the calibration the owner set and the parameters to follow. #121: the name
+   * the summary quotes is in `lang` (the agents' language; English when omitted).
+   */
+  function promptSection(value, lang = 'en') {
     const s = calibration.step(value);
     return [
       `## Calibration: ${calibration.label(value, 'en')}`,
       `The owner calibrated the Product Owner between Speed (1) and Quality (5). Plan with these parameters; they replace the skill's defaults for the same points (parallel runs per stage, the group size, the mode of UI issues, the placement):`,
       ...calibration.params(value, 'en').map(([k, v]) => `- ${k}: ${v}`),
       `What this step prioritises: ${s.summary}`,
-      `Start the summary by saying which calibration you planned with ("Planned for ${s.name}").`,
+      `Start the summary by saying which calibration you planned with ("Planned for ${calibration.nameOf(value, lang)}").`,
     ].join('\n');
   }
 
@@ -205,8 +209,8 @@
     return c.level === 3 ? calibration.step(level).maxComplexity : c.maxComplexity;
   }
 
-  /** #205: the prompt's Cost section: the step and what it sets on the groups. */
-  function costPromptSection(value, level = DEFAULT) {
+  /** #205: the prompt's Cost section: the step and what it sets on the groups (#121: the quoted names in `lang`). */
+  function costPromptSection(value, level = DEFAULT, lang = 'en') {
     const s = cost.step(value);
     return [
       `## Cost: ${cost.label(value, 'en')}`,
@@ -216,7 +220,7 @@
       ...(s.pack ? ['Prefer grouping issues of the same area or files into one run over separate runs, and say it in the group\'s reason ("grouped to pay the run overhead once").'] : []),
       `The orchestrator sets the groups' test, screenshot and agent inputs from this step: do not set them yourself.`,
       `What this step prioritises: ${s.summary}`,
-      `Start the summary with both steps ("Planned for ${calibration.step(level).name} · ${s.name}").`,
+      `Start the summary with both steps ("Planned for ${plannedFor(level, value, lang)}").`,
     ].join('\n');
   }
 

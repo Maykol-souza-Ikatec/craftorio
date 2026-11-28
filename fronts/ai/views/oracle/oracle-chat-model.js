@@ -98,9 +98,10 @@
     const tokens = tokenTotal(m.tokens);
     return [
       m.ts ? fmtTime(m.ts) : '',
-      m.simulated ? 'simulated' : m.model || '',
+      // #121: in the interface language
+      m.simulated ? t('oracle_chat_model.simulated') : m.model || '',
       fmtCost(m.costUsd || 0),
-      `${tokens.toLocaleString('en-US')} tokens`,
+      t('oracle_chat_model.tokens_n', { n: tokens.toLocaleString('en-US') }),
     ].filter(Boolean);
   }
 
@@ -108,7 +109,8 @@
   // status → pill (the shared status pill: .pill.pill-<pill>); its label oracle_chat_model.status_<status>, read at
   // the call so it follows the interface language (#41)
   const ACTION_STATUS = { proposed: 'cancelled', running: 'running', done: 'success', failed: 'failed', dismissed: 'idle', undone: 'idle' };
-  const DELEGATES = { analyzer: 'Analyzer', checker: 'Checker', 'issue-draft': 'Product Owner (issue draft)', 'product-owner': 'Product Owner', supervisor: 'Supervisor' };
+  // the agents the Oracle delegates to: their names oracle_chat_model.delegate_<id> (#121), read at the call
+  const DELEGATES = { analyzer: 'analyzer', checker: 'checker', 'issue-draft': 'issue_draft', 'product-owner': 'product_owner', supervisor: 'supervisor' };
 
   /**
    * An action card's view: its status badge, who asked for it, and which buttons it shows.
@@ -124,9 +126,10 @@
       pill: preview && status === 'done' ? 'idle' : pill,
       auto: !!action.result?.auto,
       fromContent: action.requestedBy === 'content',
-      requester: action.requestedBy === 'owner' ? 'You asked for it'
-        : action.requestedBy === 'content' ? `Requested by content the Oracle read${action.source ? ` (${action.source})` : ''}: check it before you click`
-          : 'The Oracle\'s proposal',
+      // #121: in the interface language
+      requester: action.requestedBy === 'owner' ? t('oracle_chat_model.requester_owner')
+        : action.requestedBy === 'content' ? t(action.source ? 'oracle_chat_model.requester_content_source' : 'oracle_chat_model.requester_content', { source: action.source })
+          : t('oracle_chat_model.requester_oracle'),
       canDo: status === 'proposed' && !unavailable,
       canDismiss: status === 'proposed' && !unavailable,
       canUndo: status === 'done' && !!action.result?.undoable && !unavailable,
@@ -135,7 +138,8 @@
 
   /** A delegation's meta parts: the agent asked · cost · time (the cost before the long time). */
   function delegationParts(m, { fmtTime = (t) => t, fmtCost = (n) => `$${Number(n).toFixed(4)}` } = {}) {
-    return [`Asked the ${DELEGATES[m.to] || m.to || 'agent'}`, fmtCost(m.costUsd || 0), m.ts ? fmtTime(m.ts) : ''].filter(Boolean);
+    const agent = DELEGATES[m.to] ? t(`oracle_chat_model.delegate_${DELEGATES[m.to]}`) : m.to || t('oracle_chat_model.delegate_agent');
+    return [t('oracle_chat_model.asked_the_agent', { agent }), fmtCost(m.costUsd || 0), m.ts ? fmtTime(m.ts) : ''].filter(Boolean);
   }
 
   /** The Night watch's view from oracle:state's nightWatch ({ on, until, active, selfHealing }); #278: under Self-healing it is on with no end time, and turned off in Settings. */

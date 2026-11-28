@@ -779,7 +779,8 @@ ${partial}` : ''}`, error: true });
       const end = begin('wake');
       try {
         if (lastUnanswered()) post({ role: 'system', kind: 'unanswered', text: 'The previous question got no answer (the app closed during the turn).' });
-        post({ role: 'system', kind: 'wake', text: `Woken by ${list.length} run event${list.length === 1 ? '' : 's'}.`, events: list, runIds });
+        // #121: the feed's line in the interface language (the events stay as the Oracle read them)
+        post({ role: 'system', kind: 'wake', text: I18n.t('oracle.woken_by_count', { count: list.length }), events: list, runIds });
         let message;
         try {
           message = await exchange({ text: `${WAKE_RULES}${found.length ? ` ${FINDING_RULES}` : ''}\n\n[Run events]\n${list.map((l) => `- ${l}`).join('\n')}`, heading: 'Run events (a wake-up)', mock, wake: list, extra: { wake: true, runIds }, timeoutMs: WAKE_TIMEOUT_MS });

@@ -6,6 +6,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const I18n = require('@craftorio/shared/i18n');
 const backlog = require('../../domains/backlog/backlog');
 const pipelines = require('../../domains/workflow/pipelines');
 const { readManifest } = require('../../domains/project/project-manifest');
@@ -38,7 +39,8 @@ module.exports = (ctx) => {
   }
 
   function setWorkspace(next) {
-    if (ctx.isRunning()) throw new Error('Cannot change the workspace while workflows are running.');
+    // #121: Settings › General shows it: the interface language
+    if (ctx.isRunning()) throw new Error(I18n.t('dialog.workspace_busy'));
     ws = next;
     seedDefaults();
     // the OS notifications follow its interface language (#329, areas/interface-language.js)

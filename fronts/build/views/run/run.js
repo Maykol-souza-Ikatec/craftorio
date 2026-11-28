@@ -489,8 +489,10 @@ async function resumePausedRun(r) {
   const at = o?.paused ? RunProgress.pauseLabel({ state: 'paused', ...o.paused }) : RunProgress.pauseLabel(r.pause);
   const turns = o?.paused?.turns || [];
   const names = { ...(r.display?.agents || {}), ...(r.agentNames || {}) };
-  const cont = turns.length ? ` ${SessionCache.continueText(turns, (a) => names[a] || a)}.` : '';
-  if (!(await confirmDialog(t('run.resume_the_paused_run'), `${at}. Resume continues there: no finished turn runs again.${cont}`, t('run.resume')))) return;
+  // #121: in the interface language, with the gate card's catalog keys (gate-panel.js)
+  const text = (key, en) => I18n.translated(`phone_page.turn_${key}`, en);
+  const cont = turns.length ? ` ${SessionCache.continueText(turns, (a) => names[a] || a, text)}.` : '';
+  if (!(await confirmDialog(t('run.resume_the_paused_run'), `${at}. ${t('run.resume_continues_there')}${cont}`, t('run.resume')))) return;
   const { runId } = await api.resumeRun(r.id);
   showRun(runId, { running: true });
 }

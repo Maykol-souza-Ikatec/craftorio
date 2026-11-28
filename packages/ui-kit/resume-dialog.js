@@ -74,7 +74,9 @@ function resumeEffects(o, stepId) {
 function resumeLimitNote(o) {
   if (!o.limit) return '';
   const after = o.providerLimit ? t('resume_dialog.the_providers_limit_has_to_have_reset') : t('resume_dialog.the_resumed_run_counts_its_limits');
-  const turns = o.turns?.length ? ` ${esc(SessionCache.continueText(o.turns, (agent) => resumeStepName(null, agent)))}.` : '';
+  // #121: the Continue line in the interface language, with the gate card's catalog keys (gate-panel.js)
+  const text = (key, en) => I18n.translated(`phone_page.turn_${key}`, en);
+  const turns = o.turns?.length ? ` ${esc(SessionCache.continueText(o.turns, (agent) => resumeStepName(null, agent), text))}.` : '';
   return `<div class="muted small" data-testid="resume-limit-note">${t('resume_dialog.the_run_stopped_at_its_limit')}<span class="mono">${esc(o.limit)}</span>${after}${turns}</div>`;
 }
 

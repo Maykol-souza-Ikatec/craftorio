@@ -1640,8 +1640,9 @@ async function callAgent({ mode = 'plan', question = '', report, previous = [], 
   const prompt = [
     ...skills.map(skillPrompt),
     turn.rules,
-    planMode ? poCalibration.promptSection(calibration ?? agent?.calibration) : '',
-    planMode && !costOff ? poCalibration.costPromptSection(cost ?? agent?.cost, poCalibration.clamp(calibration ?? agent?.calibration)) : '',
+    // #121: the step names the summary quotes are in the agents' language
+    planMode ? poCalibration.promptSection(calibration ?? agent?.calibration, Language.agentsLanguage({ language })) : '',
+    planMode && !costOff ? poCalibration.costPromptSection(cost ?? agent?.cost, poCalibration.clamp(calibration ?? agent?.calibration), Language.agentsLanguage({ language })) : '',
     planMode && workflow ? workflowSection(workflow, costOff) : '',
     kindsSection(workflowKinds, planMode),
     poChosen.runDefaultsSection(runDefaults, mode),

@@ -486,7 +486,7 @@ ipc.handle('dialog:pickFolder', async () => {
 });
 
 ipc.handle('workspace:change', async () => {
-  if (service.isRunning()) throw new Error('Cannot change the workspace while workflows are running.');
+  if (service.isRunning()) throw new Error(t('dialog.workspace_busy')); // #121: the interface language
   const dir = await pickWorkspaceDir(win);
   if (dir) service.setWorkspace(workspace.setupWorkspace(dir, { check: true, persist: registerWorkspace }));
   // the endpoint follows the workspace (its own setting, its own control/ folder)

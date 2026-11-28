@@ -32,7 +32,7 @@
   // #450's switches (fronts/analyser/poc/city-modes.html's icons: a tree and a lamp, a sun's rays): the flag, its test id and label key, its icon
   const FLAGS = { cityLife: ['life', 'city_life', '<path d="M5 14V9M5 9a3.2 3.2 0 1 1 0-6.4A3.2 3.2 0 0 1 5 9zM11 14V5M11 5l-2.2 1.2M11 5l2.2 1.2M8.8 2.6h4.4"/>'], glow: ['glow', 'glow', '<circle cx="8" cy="8" r="2.6"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4"/>'] }; // i18n-ignore
   let bundle = null; // the bundle's load, once
-  let gl = null; // why WebGL cannot draw here ('' = it can), checked once
+  let gl = null; // why WebGL cannot draw here ('' = it can, else { e }), checked once
   let shown = null; // the city on screen (the overlay API's)
   const layers = new Map(); // the overlay's layers, by name, in the order they were set
 
@@ -40,16 +40,20 @@
   const pct = (x) => `${Math.round(x * 100)}%`;
   const theme = () => window.Run3DTheme?.load() || 'dark';
 
+  // #121: the check is cached as its reason ({ e } or null when no context), the text read in the
+  // interface language at each call
   function webglProblem() {
-    if (gl != null) return gl;
-    try {
-      const ctx = document.createElement('canvas').getContext('webgl2') || document.createElement('canvas').getContext('webgl');
-      gl = ctx ? '' : 'WebGL is not available in this window, so the city cannot be drawn.';
-      ctx?.getExtension?.('WEBGL_lose_context')?.loseContext();
-    } catch (e) {
-      gl = `WebGL is not available in this window: ${e.message}`;
+    if (gl == null) {
+      try {
+        const ctx = document.createElement('canvas').getContext('webgl2') || document.createElement('canvas').getContext('webgl');
+        gl = ctx ? '' : { e: null };
+        ctx?.getExtension?.('WEBGL_lose_context')?.loseContext();
+      } catch (e) {
+        gl = { e: e.message };
+      }
     }
-    return gl;
+    if (!gl) return '';
+    return gl.e == null ? t('project_city.webgl_unavailable') : t('project_city.webgl_unavailable_error', { e: gl.e });
   }
 
   function loadBundle() {

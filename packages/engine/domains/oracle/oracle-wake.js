@@ -21,6 +21,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const I18n = require('@craftorio/shared/i18n');
 
 const BATCH_MS = 30e3;
 const WAKE_KINDS = [
@@ -113,20 +114,25 @@ const ROUTINE_DECISIONS = new Set(['resume', 'retry']);
 function routineNotice(ev, kind, { nightWatch = false } = {}) {
   const run = ev.run_id || '?';
   const of = (status, text, costUsd = null) => ({ runId: run, status, costUsd, text });
+  // #121: the notice is shown in the Oracle's feed, so it is in the interface language (the engine's I18n
+  // follows it, service/areas/interface-language.js); a status is the status pill's word, raw in English
+  const say = (key, params) => I18n.t(`oracle_wake.${key}`, { run, ...params });
+  const at = ev.step_id ? '_at' : '';
   if (nightWatch && kind === 'interrupted' && ev.type !== 'run.elsewhere') return null;
   if (nightWatch && kind === 'finished' && ev.status === 'failed') return null;
   if (kind === 'finished') {
     const cost = Number(ev.summary?.cost_usd ?? ev.summary?.costUsd ?? ev.cost_usd) || 0;
-    return of(ev.status || 'finished', `Run ${run} finished ${ev.status || '?'}, cost ${money(cost)}${ev.error ? ` (${clip(ev.error, 200)})` : ''}.`, cost);
+    const status = ev.status ? I18n.translated(`status_pill.status_${ev.status}`, ev.status) : '?';
+    return of(ev.status || 'finished', say('run_finished', { status, cost: money(cost), error: ev.error ? ` (${clip(ev.error, 200)})` : '' }), cost);
   }
   if (kind === 'interrupted') {
-    if (ev.type === 'run.elsewhere') return of('elsewhere', `Run ${run} is in progress in another app process.`);
-    if (ev.type === 'log') return of('interrupted', `Run ${run}: an agent was interrupted${ev.step_id ? ` at ${ev.step_id}` : ''}.`);
-    return of('interrupted', `Run ${run} was interrupted (the app closed while it ran).`);
+    if (ev.type === 'run.elsewhere') return of('elsewhere', say('run_elsewhere'));
+    if (ev.type === 'log') return of('interrupted', say(`agent_interrupted${at}`, { step: ev.step_id }));
+    return of('interrupted', say('run_interrupted'));
   }
   const action = String(ev.action || ev.decision || '');
   if (ev.type === 'supervisor.decision' && ROUTINE_DECISIONS.has(action)) {
-    return of(action, `Run ${run}: the supervisor decided ${action}${ev.step_id ? ` at ${ev.step_id}` : ''}; nothing for you to do.`);
+    return of(action, say(`supervisor_decided${at}`, { action, step: ev.step_id }));
   }
   return null;
 }
