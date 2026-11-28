@@ -73,3 +73,62 @@ test('#122 Setup: Claude Code signed in again after a fallback: Claude Code is t
   assert.equal(saved().orchestratorProvider, 'claude', 'the saved setting is the owner\'s choice');
   assert.equal(String(app.run('state.settings.orchestratorProvider')), 'claude');
 });
+
+// ---- review round 1 (commit 825f2bbd): the radios while the saved choice is signed out, a fresh workspace's null,
+// and Finish ------------------------------------------------------------------------------------------------------
+
+const radioOf = (app, id) => H.findEl(body(app), (e) => e.name === 'input' && e.attrs.type === 'radio' && e.attrs.name === 'orchestrator' && e.attrs['data-testid'] === `setup-orchestrator-${id}`);
+
+// The owner picks a radio: its change event on the radio and its holders, as the #97 test does
+async function chooseRadio(app, id) {
+  const target = app.el(`[data-testid="setup-orchestrator-${id}"]`);
+  Object.assign(target, { tagName: 'INPUT', type: 'radio', name: 'orchestrator', value: id, checked: true });
+  Object.assign(target.attrs, { type: 'radio', name: 'orchestrator', value: id, 'data-testid': `setup-orchestrator-${id}` });
+  target.dataset.testid = `setup-orchestrator-${id}`;
+  const ev = { type: 'change', target, currentTarget: target, stopPropagation() {}, preventDefault() {} };
+  for (const node of [target, app.el('#setup-modal #setup-body'), app.el('#setup-modal')]) {
+    ev.currentTarget = node;
+    for (const fn of node.listeners.change || []) await fn(ev);
+  }
+  await app.settle(10);
+}
+
+test('#122 Setup: Claude Code saved and signed out, Codex ready: the Claude Code radio stays checked (disabled), the Codex one is clickable', { timeout: 30000 }, async () => {
+  const { app } = await openSetup({ claude: SIGNED_OUT('claude', 'Claude Code'), settings: { orchestratorProvider: 'claude' } });
+  const claude = radioOf(app, 'claude');
+  const codex = radioOf(app, 'codex');
+  assert.ok(claude && codex, 'both orchestrator radios are drawn');
+  assert.deepEqual(checkedOrchestrator(app), ['claude'], 'the saved choice is the checked radio');
+  assert.equal('disabled' in claude.attrs, true, 'signed-out Claude Code: its radio is disabled');
+  assert.equal('disabled' in codex.attrs, false, 'ready Codex: its radio can be clicked');
+});
+
+test('#122 Setup: Claude Code saved and signed out: choosing the Codex radio saves codex (an explicit choice)', { timeout: 30000 }, async () => {
+  const { app, saved } = await openSetup({ claude: SIGNED_OUT('claude', 'Claude Code'), settings: { orchestratorProvider: 'claude' } });
+  assert.deepEqual(orchestratorSaves(app), [], 'nothing saved before the click');
+  await chooseRadio(app, 'codex');
+  assert.deepEqual(orchestratorSaves(app), ['codex'], `setSettings calls: ${JSON.stringify(app.callsTo('setSettings'))}`);
+  assert.equal(saved().orchestratorProvider, 'codex');
+});
+
+test('#122 Setup: a fresh workspace (orchestratorProvider null) with only Codex ready saves codex', { timeout: 30000 }, async () => {
+  const { app, saved } = await openSetup({ claude: SIGNED_OUT('claude', 'Claude Code'), settings: { orchestratorProvider: null } });
+  assert.deepEqual(orchestratorSaves(app), ['codex'], `setSettings calls: ${JSON.stringify(app.callsTo('setSettings'))}`);
+  assert.equal(saved().orchestratorProvider, 'codex');
+  assert.deepEqual(checkedOrchestrator(app), ['codex']);
+});
+
+test('#122 Setup: Finish with Claude Code saved and signed out keeps claude saved, never the Codex fallback', { timeout: 30000 }, async () => {
+  const { app, saved } = await openSetup({ claude: SIGNED_OUT('claude', 'Claude Code'), settings: { orchestratorProvider: 'claude', setupDone: false } });
+  app.run('openDrawer = async () => {};');
+  await app.run('window.Setup.open("first-project")');
+  await app.settle(20);
+  const next = app.el('#setup-modal #btn-setup-next');
+  assert.equal(typeof next.onclick, 'function', 'the Setup\'s Finish button has its handler');
+  await next.onclick();
+  await app.settle(20);
+  const finishes = app.callsTo('setSettings').map(([patch]) => patch || {}).filter((p) => p.setupDone === true);
+  assert.equal(finishes.length >= 1, true, `Finish saved the setup: ${JSON.stringify(app.callsTo('setSettings'))}`);
+  assert.deepEqual(finishes.map((p) => String(p.orchestratorProvider)), ['claude']);
+  assert.equal(saved().orchestratorProvider, 'claude');
+});
