@@ -79,7 +79,7 @@ function fakeCargo(t) {
 }
 
 // a git repository on main with a Cargo.toml and a GitHub origin
-function rustRepo(t) {
+function rustRepo(t, { origin = true } = {}) {
   const dir = tmp(t, 'bh120-repo-');
   const cfg = path.join(tmp(t, 'bh120-gitcfg-'), 'config');
   fs.writeFileSync(cfg, '');
@@ -91,16 +91,16 @@ function rustRepo(t) {
   git('init', '-q');
   git('add', '.');
   git('commit', '-q', '-m', 'base');
-  git('remote', 'add', 'origin', 'https://github.com/o/rust-calc.git');
+  if (origin) git('remote', 'add', 'origin', 'https://github.com/o/rust-calc.git');
   return dir;
 }
 
-async function setup(t, onRed) {
+async function setup(t, onRed, { origin = true } = {}) {
   fakeCargo(t);
   const { service, api } = makeService(t);
   process.env.CRAFTORIO_LOCKS_DIR = tmp(t, 'bh120-locks-');
   api['settings:set']({ baseCheck: { onRed } });
-  const project = await api['projects:create']({ name: 'rust-calc', folder: rustRepo(t) });
+  const project = await api['projects:create']({ name: 'rust-calc', folder: rustRepo(t, { origin }) });
   const area = loadArea()({ ws: service.workspace(), active: new Map(), isReleaseRun: () => false, notify: () => {}, events: { emit: () => {} } });
   const ws = service.workspace();
   // the issue bodies the base health wrote for the project
@@ -147,4 +147,40 @@ test('#120 a run whose cargo round counted the failure as pre-existing reaches t
   assert.equal(bodies().filter(namesRed).length, 1, 'one issue body, naming the cargo test');
   const known = loadHealth().knownFailures(ws.root, project.id).filter((x) => namesRed(x.test));
   assert.equal(known.length, 1, 'one known failure for the cargo test');
+});
+
+// review round 1: a project created from a git folder with no origin files into its local backlog
+// (issueTarget local), through the service's own wiring; a local issue has a number and no url, which
+// the simulated CLI never gives (it returns ''), so a number proves the local backlog filed it
+const localIssues = (ws, project) => require('../../domains/backlog/local-backlog').readLocalIssues(path.join(ws.root, 'backlog'), project.id);
+
+for (const onRed of ['issue', 'fix']) {
+  test(`#120 service base check on a Rust project with no repository, set to '${onRed}': the cargo failure goes to the local backlog`, async (t) => {
+    const { area, project, ws, fixStages } = await setup(t, onRed, { origin: false });
+    const r = await area.afterBaseMerge({ projectId: project.id, runId: 'run-120', mock: false }, { base: 'main', tested: 'merge' });
+    assert.equal(r.status, 'red', `the check: ${JSON.stringify({ status: r.status, error: r.error })}`);
+    assert.equal((r.issues || []).length, 1, `one issue filed: ${JSON.stringify(r.issues)}`);
+    assert.equal(r.issues[0].url, null, 'a local issue has no url');
+    const list = localIssues(ws, project) || [];
+    assert.equal(list.length, 1, 'one local issue');
+    assert.equal(Number.isInteger(list[0].number) && list[0].number > 0, true, `a local number: ${JSON.stringify(list[0].number)}`);
+    assert.equal(namesRed(list[0].title) || namesRed(list[0].body), true, 'the local issue names the cargo test');
+    assert.equal(fixStages(), onRed === 'fix' ? 1 : 0, `'${onRed}': fix item stages`);
+  });
+}
+
+test('#120 runs of a Rust project with no repository: two runs file one local issue naming the cargo test, a third updates it', async (t) => {
+  const { area, project, ws } = await setup(t, 'issue', { origin: false });
+  const ev = { type: 'step.finished', step_id: 'suite', output: { status: 'pass', preexisting_failures: [{ test: RED, file: '', reason: 'fails on the base too (abc12345): left: 3' }], base_check: { commit: 'abc1234def5678' } } };
+  await area.afterStepFinished({ projectId: project.id, runId: 'run-1', mock: false }, ev);
+  const second = await area.afterStepFinished({ projectId: project.id, runId: 'run-2', mock: false }, ev);
+  assert.deepEqual((second?.issues || []).map((x) => [x.action, x.url]), [['created', null]], JSON.stringify(second));
+  const [issue] = localIssues(ws, project);
+  assert.equal(namesRed(issue.title), true, `the local issue's title names the cargo test: ${issue.title}`);
+  const third = await area.afterStepFinished({ projectId: project.id, runId: 'run-3', mock: false }, ev);
+  assert.deepEqual((third?.issues || []).map((x) => [x.action, x.url]), [['updated', null]], JSON.stringify(third));
+  const list = localIssues(ws, project);
+  assert.equal(list.length, 1, 'still one local issue');
+  assert.equal(list[0].number, issue.number);
+  assert.equal(list[0].body.split('Still red on the base.').length - 1, 1, 'the update is appended to it');
 });

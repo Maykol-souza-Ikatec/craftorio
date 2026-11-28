@@ -95,6 +95,18 @@ test('#405 roadmap with one known base failure: one base-failures line counting 
   assert.ok(block.includes('data-testid="base-failures-link"'), 'the line holds its link');
 });
 
+test('#120 a known failure filed into the local backlog (number, no url) shows #n without a link; a platform issue keeps its link', () => {
+  const localFailure = { ...FAILURE, test: 'tests::legacy_rounding', file: '', issue: { number: 7, url: null } };
+  const html = loadRoadmap().html(data([localFailure, { ...FAILURE, issue: { number: 501, url: 'https://github.com/o/r/issues/501' } }]), () => {});
+  const at = html.indexOf('data-testid="base-failures"');
+  const items = html.slice(at).split('<li>').slice(1).map((li) => li.split('</li>')[0]);
+  assert.equal(items.length, 2);
+  assert.match(text(items[0]), /tests::legacy_rounding/);
+  assert.match(text(items[0]), /#7\b/, 'the local issue number is shown');
+  assert.equal(items[0].includes('<a '), false, 'no link for a local issue');
+  assert.match(items[1], /<a href="https:\/\/github\.com\/o\/r\/issues\/501"[^>]*>#501<\/a>/);
+});
+
 test('#405 roadmap with no known base failures (empty or missing): no base-failures line', () => {
   for (const list of [[], undefined]) {
     const html = loadRoadmap().html(data(list), () => {});
