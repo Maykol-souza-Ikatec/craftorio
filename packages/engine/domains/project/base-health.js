@@ -189,7 +189,11 @@ async function fileIssue(ws, projectId, group, { platform, repo, exec, local, ..
         await localBacklog.localSaveCommand({ dir: localDir, projectId, number: issue.number, mode: 'comment', text: head }).run();
         continue;
       }
-      const c = p.issueSaveCommand({ target, n, mode: 'comment', file, text: `${head}\n\n${text}` });
+      // gh reads the comment from a file: its own one, with the head line (the issue file keeps the report)
+      const comment = `${head}\n\n${text}`;
+      const commentFile = path.join(dir, `${stamp(at)}-comment-${n}.md`);
+      fs.writeFileSync(commentFile, comment);
+      const c = p.issueSaveCommand({ target, n, mode: 'comment', file: commentFile, text: comment });
       await exec(c.cli, c.args);
     }
     for (const e of entries) { if (!ours(e)) e.issue = open; delete e.reopen; }
@@ -197,7 +201,8 @@ async function fileIssue(ws, projectId, group, { platform, repo, exec, local, ..
   }
   if (local) {
     const number = Number(await localBacklog.localCreateCommand({ dir: localDir, projectId, title: title.slice(0, 200), labels: ['bug'], text }).run());
-    for (const e of entries) e.issue = { url: null, number };
+    // a new issue is not reopened: the next check says "still red", not "red again"
+    for (const e of entries) { e.issue = { url: null, number }; delete e.reopen; }
     return { url: null, number, action: 'created', test, title };
   }
   // the bug label when the repository has it (GitLab creates a missing one itself)
@@ -218,7 +223,7 @@ async function fileIssue(ws, projectId, group, { platform, repo, exec, local, ..
     if (!found) throw e;
     ({ url, number } = found);
   }
-  for (const e of entries) e.issue = url ? { url, number } : null;
+  for (const e of entries) { e.issue = url ? { url, number } : null; delete e.reopen; }
   return { url, number, action: 'created', test, title };
 }
 
