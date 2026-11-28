@@ -54,12 +54,14 @@ test('an invalid settings.json reads as no saved keys, the defaults still apply'
 
 // #97 (acceptance, written before the code): the orchestrator AI chosen in the Setup, settings.orchestratorProvider,
 // 'claude' | 'codex'; a workspace without it runs on Claude Code, as before.
+// #122: unset is null (the Setup tells "nothing chosen" from "Claude Code chosen"), read as Claude Code by orchestratorOf
 test('#97 orchestratorProvider defaults to claude, with no settings.json and with one saved before it existed', (t) => {
-  assert.equal(settings.DEFAULT_SETTINGS.orchestratorProvider, 'claude');
+  const { orchestratorOf } = require('@craftorio/shared/orchestrator-models');
+  assert.equal(settings.DEFAULT_SETTINGS.orchestratorProvider, null);
   const ws = tmpWs(t);
-  assert.equal(settings.readSettings(ws).orchestratorProvider, 'claude');
+  assert.equal(orchestratorOf(settings.readSettings(ws).orchestratorProvider), 'claude');
   fs.writeFileSync(ws.settings, JSON.stringify({ setupDone: true, idleWarningMinutes: 7 }));
-  assert.equal(settings.readSettings(ws).orchestratorProvider, 'claude');
+  assert.equal(orchestratorOf(settings.readSettings(ws).orchestratorProvider), 'claude');
 });
 
 test('#97 a chosen orchestratorProvider (codex) is written to settings.json and read back', (t) => {

@@ -151,8 +151,8 @@ the left, the step's action on the right.
    its size cap): the project's name is the step's title (`#project-wizard-title`, with where it comes from), then
    two columns. At the left the project (`wizard-review-project`): its code (#781 the Health tab's language bar,
    `wizard-review-languages`), its kind as tiles (`wizard-kind-tile`, the picked one `aria-pressed`; it opens on the
-   kind the analysis found, marked `wizard-kind-detected`, "Detect from the files" only while no kind is known; the
-   select `wizard-kind-select` stays in the DOM, not shown) and its workflows, with the short acceptance notice
+   kind the analysis found, marked `wizard-kind-detected`, "Detect from the files" only while no kind is known;
+   #122: picked, `wizard-kind-detect-result` shows `projects:inputHints`' `detectedKind`, none, or unreadable; the select `wizard-kind-select` stays in the DOM, not shown) and its workflows, with the short acceptance notice
    when the default awaits it. At the right what the analyses found: the city (`wizard-review-city`, a strip, with
    Finish and open the city, `wizard-open-city`), the findings (`wizard-review-findings`, #730: the Oracle's report
    from the project map run, one line each, the list scrolls inside its block), the backlog (#781: the activity

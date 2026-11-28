@@ -13,7 +13,7 @@
 //   #97: the step asks which AI is the orchestrator: the Claude Code and Codex cards carry a "Use as orchestrator"
 //   radio (one group, off while that CLI is missing or signed out; Grok Build none), saved at once as
 //   settings.orchestratorProvider (the only ready AI is the default, saved once the CLIs are checked, and again
-//   by Finish, only while nothing was chosen: #122, a fallback shown never replaces the owner's choice), the workflows read again (their requirements follow it); the chosen card reads
+//   by Finish, only while nothing was chosen, settings' null: #122, a saved choice signed out stays checked and saved), the workflows read again (their requirements follow it); the chosen card reads
 //   Required (SetupModel.requiredTools) and the missing note names it. #111: the Codex card warns
 //   (setup-codex-models-warning, SetupModel.codexModelsWarning) when its account lacks the models Codex runs on and
 //   names the ones used instead; with no usable model its radio is off and it is never the default.
@@ -126,13 +126,16 @@
 
   // ---------- Agents ----------
   const statesOf = () => Object.fromEntries((setup.tools || []).map((t) => [t.id, window.SetupModel.statusBadge(t).state]));
-  // #97: the CLIs that can lead a run (Grok Build cannot) and the saved one (claude by default):
+  // #97: the CLIs that can lead a run (Grok Build cannot) and the saved one (claude when unset):
   // packages/shared/orchestrator-models.js
   const Orch = () => window.OrchestratorModels;
   const savedOrchestrator = () => Orch().orchestratorOf(state.settings?.orchestratorProvider);
-  // the Setup's orchestrator: the saved one, unless it is not ready and the other one is the only one ready
+  // the Setup's orchestrator: the saved one; #122: nothing saved yet (null), the only ready one when the default
+  // (Claude Code) is not ready. A saved choice not ready stays checked (disabled): the other radio stays clickable,
+  // an explicit choice, and the cards never say Codex leads while the runs go to the saved Claude Code
   function orchestrator() {
     const saved = savedOrchestrator();
+    if (state.settings?.orchestratorProvider) return saved;
     const states = statesOf();
     const ready = Orch().ORCHESTRATORS.filter((id) => states[id] === 'ready' && choosable((setup.tools || []).find((x) => x.id === id)));
     return ready.length === 1 && !ready.includes(saved) ? ready[0] : saved;

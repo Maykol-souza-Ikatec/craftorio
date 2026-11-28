@@ -87,7 +87,7 @@
   // review's: review { backlog, city, facts, report } (undefined: not read yet), reading, filing (the finding
   // whose issue is being filed), idea }
   let cur = null;
-  const freshReview = () => ({ review: {}, reading: new Set(), filing: null, idea: '', interview: null, backlogProgress: null, backlogError: null });
+  const freshReview = () => ({ review: {}, reading: new Set(), filing: null, idea: '', interview: null, backlogProgress: null, backlogError: null, detect: null });
   let opener = null; // the element that had the focus when the wizard opened
   const names = new Map(); // projectId → the name typed in the wizard (the event carries no name)
   const states = new Map(); // projectId → the engine's last state, in arrival order
@@ -795,11 +795,23 @@
   function onTileClick(act, e) {
     const tile = e.target.closest('[data-act]');
     if (act === 'workflow-pick') cur.workflows = { ...cur.workflows, [tile.dataset.kind]: tile.dataset.value };
-    // #122: "Detect from the files" (no value) shows what the files gave (kindField's detect result)
-    else if (act === 'pick-kind') { cur.kind = tile.dataset.value; cur.detectAsked = !tile.dataset.value; }
+    else if (act === 'pick-kind') pickKind(tile.dataset.value);
     else return false;
     render();
     return true;
+  }
+
+  // #122: the review's kind picked (a tile or its select); "Detect from the files" (no value) reads what the files
+  // say now, as the Project page does (projects:inputHints' detectedKind: null none, '' unreadable), shown by
+  // kindField's detect result (reading meanwhile); a kind picked meanwhile wins
+  function pickKind(value) {
+    const c = cur;
+    c.kind = value || '';
+    c.detect = value ? null : { loading: true };
+    if (value) return;
+    new Promise((resolve) => resolve(api.projectInputHints?.(c.projectId)))
+      .then((hints) => (hints && hints.detectedKind === null ? null : hints?.detectedKind || ''), () => '')
+      .then((kind) => { if (cur === c && c.detect?.loading) { c.detect = { kind }; render(); } });
   }
 
   // the clicks that leave the wizard: Finish, Open the city, and (#40) the default awaiting acceptance,
@@ -857,7 +869,7 @@
     const id = e.target?.id || e.target?.dataset?.testid;
     if (!cur) return;
     if (id === 'wizard-review-idea') { cur.idea = String(e.target.value || ''); return; }
-    if (e.target?.dataset?.testid === 'wizard-kind-select') { cur.kind = String(e.target.value || ''); render(); root.querySelector('[data-testid="wizard-kind-select"]')?.focus?.(); return; } // #735; #781: "Detected" goes at once
+    if (e.target?.dataset?.testid === 'wizard-kind-select') { pickKind(String(e.target.value || '')); render(); root.querySelector('[data-testid="wizard-kind-select"]')?.focus?.(); return; } // #735; #781: "Detected" goes at once
     // #630: the owner's pick of a suggested workflow's variant (kept across renders)
     if (e.target?.dataset?.testid === 'wizard-workflow-select') { cur.workflows = { ...cur.workflows, [e.target.dataset.workflowKind]: String(e.target.value || '') }; return; }
     if (workModel.onInput(e)) { render(); return; } // #633: the work model's radios

@@ -106,7 +106,9 @@ const DEFAULT_SETTINGS = {
   setupDone: false,
   // #97: the AI that leads a run, chosen in the Setup's AIs step or Settings › Agents & CLIs: 'claude' |
   // 'codex'; the default workflows (feature, fix, release) run on its models (packages/shared/orchestrator-models.js)
-  orchestratorProvider: 'claude',
+  // #122: null until the owner (or the Setup's only-ready default) picks one, read as Claude Code (orchestratorOf):
+  // the Setup tells "nothing chosen" (the only ready AI is saved) from "Claude Code chosen" (kept when signed out)
+  orchestratorProvider: null,
   // workflow ids (file names without .yaml) the Setup's Workflows step left unpicked: not offered by
   // Start (Home's Run a workflow opens it), shown again by Workflows › Definitions › Show in Start
   hiddenWorkflows: [],
