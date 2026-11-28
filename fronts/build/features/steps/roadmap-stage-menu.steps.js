@@ -1,4 +1,4 @@
-// Steps of fronts/build/features/roadmap.feature's #748 scenarios: a stage's ⋮ menu that opens at once,
+// Steps of fronts/build/features/roadmap.feature's #748 and #131 scenarios (#131 at the end): a stage's ⋮ menu that opens at once,
 // in place (the roadmap not drawn again, the page not moved), its entries in groups divided by lines, no
 // explanation line inside it, and its last entry "Remove from roadmap" (asks first, naming the stage and
 // its items; refused while one of its items runs or waits at a gate). Seeds through the demo workspace's
@@ -233,4 +233,104 @@ When('I try {string} in the stage actions menu', async ({ e2e }, name) => {
 
 Then('no confirm dialog opens', async ({ e2e }) => {
   await expect(confirmModal(e2e.window)).toBeHidden();
+});
+
+// ---- #131: the menu whole inside the window; the "Disabled" badge as a button ----------------------------
+// What the screen exposes (new for #131):
+// - the stage's menu is placed in the window (position: fixed): below its ⋮ button, else above it, never under
+//   the app's header (<header class="topbar">, role banner) nor past the window's bottom; when neither side holds
+//   it, it scrolls inside the window, its first entry visible.
+// - a disabled stage's badge data-testid="roadmap-stage-disabled" (exists, #284) is a <button> (data-rm-toggle-stage),
+//   its text "Disabled", its accessible name "Enable stage N" (pt-BR "Ativar a etapa N"); in the Tab order; Enter,
+//   Space or a click enable the stage as the menu's "Enable" does (the "Enabled stage N" toast with Undo).
+
+const disabledBadge = (page, n) => stage(page, n).getByTestId('roadmap-stage-disabled');
+const windowHeight = (page) => page.evaluate(() => window.innerHeight);
+const headerBottom = async (page) => {
+  const box = await page.getByRole('banner').first().boundingBox();
+  expect(box, "the app's header").toBeTruthy();
+  return box.y + box.height;
+};
+
+// scrolls the roadmap's scrolling list so stage n's ⋮ button ends a few pixels above the window's bottom
+When('I scroll the roadmap so the ⋮ button of stage {int} sits at the bottom of the window', async ({ e2e }, n) => {
+  const page = e2e.window;
+  const button = stageMenuButton(page, n);
+  await expect(button).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(async () => {
+    await button.evaluate((el) => {
+      const scrolls = (x) => x.scrollHeight > x.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(x).overflowY);
+      let box = el.parentElement;
+      while (box && !scrolls(box)) box = box.parentElement;
+      const scroller = box || document.scrollingElement;
+      scroller.scrollTop += el.getBoundingClientRect().bottom - (window.innerHeight - 12);
+    });
+    const box = await button.boundingBox();
+    const height = await windowHeight(page);
+    expect(box, `the ⋮ button of stage ${n}`).toBeTruthy();
+    expect(box.y + box.height, `the ⋮ button of stage ${n} ends inside the window (${height}px)`).toBeLessThanOrEqual(height);
+    expect(box.y + box.height, `the ⋮ button of stage ${n} sits in the window's last 80px (${height}px)`).toBeGreaterThan(height - 80);
+  }).toPass({ timeout: LOAD_TIMEOUT });
+});
+
+// the menu's box: under the header's bottom, above the window's bottom (1px for rounding)
+Then("the stage actions menu lies whole inside the window, below the app's header", async ({ e2e }) => {
+  const page = e2e.window;
+  const menu = stageMenu(page);
+  await expect(menu).toBeVisible();
+  const [box, top, height] = [await menu.boundingBox(), await headerBottom(page), await windowHeight(page)];
+  expect(box, 'the stage actions menu').toBeTruthy();
+  expect(box.y, `the menu's top (${box.y}px) is below the app's header (${top}px)`).toBeGreaterThanOrEqual(top - 1);
+  expect(box.y + box.height, `the menu's bottom (${box.y + box.height}px) is inside the window (${height}px)`).toBeLessThanOrEqual(height + 1);
+});
+
+// its first entry: inside the menu's visible box and the window, and nothing over its middle (the header, the clip)
+Then("the stage actions menu's first entry is fully visible", async ({ e2e }) => {
+  const page = e2e.window;
+  const first = stageMenu(page).getByRole('menuitem').first();
+  await expect(first).toBeVisible();
+  await expect(first).toBeInViewport({ ratio: 1 });
+  const seen = await first.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    const m = el.closest('[role="menu"]').getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return { inMenu: r.top >= m.top - 1 && r.bottom <= m.bottom + 1, onTop: !!hit && (hit === el || el.contains(hit)) };
+  });
+  expect(seen.inMenu, 'the first entry is not cut by the menu\'s own scroll').toBe(true);
+  expect(seen.onTop, 'nothing covers the first entry').toBe(true);
+  const [box, top] = [await first.boundingBox(), await headerBottom(page)];
+  expect(box.y, `the first entry (${box.y}px) is below the app's header (${top}px)`).toBeGreaterThanOrEqual(top - 1);
+});
+
+Then('the {string} badge of stage {int} is a button named {string}', async ({ e2e }, text, n, name) => {
+  const badge = disabledBadge(e2e.window, n);
+  await expect(badge).toHaveText(text, { timeout: LOAD_TIMEOUT });
+  await expect(badge).toHaveRole('button');
+  await expect(badge).toHaveAccessibleName(name);
+  await expect(badge).toBeEnabled();
+  await expect(stage(e2e.window, n).getByRole('button', { name, exact: true })).toHaveAttribute('data-testid', 'roadmap-stage-disabled');
+});
+
+When('I click the {string} badge of stage {int}', async ({ e2e }, text, n) => {
+  const badge = disabledBadge(e2e.window, n);
+  await expect(badge).toHaveText(text, { timeout: LOAD_TIMEOUT });
+  await badge.click();
+});
+
+// from the stage's ⋮ button, Shift+Tab back along the stage's head until the badge has the focus (a <span> never would)
+When('I reach the {string} badge of stage {int} with the Tab key', async ({ e2e }, text, n) => {
+  const page = e2e.window;
+  const badge = disabledBadge(page, n);
+  await expect(badge).toHaveText(text, { timeout: LOAD_TIMEOUT });
+  await stageMenuButton(page, n).focus();
+  for (let k = 0; k < 15 && !(await badge.evaluate((el) => el === document.activeElement)); k += 1) await page.keyboard.press('Shift+Tab');
+  await expect(badge, `the "${text}" badge of stage ${n} takes the focus with the Tab key`).toBeFocused();
+});
+
+When('I press {word} on the {string} badge of stage {int}', async ({ e2e }, key, text, n) => {
+  expect(['Enter', 'Space'], `a key the badge answers, not "${key}"`).toContain(key);
+  const badge = disabledBadge(e2e.window, n);
+  await expect(badge).toHaveText(text);
+  await expect(badge).toBeFocused();
+  await e2e.window.keyboard.press(key);
 });

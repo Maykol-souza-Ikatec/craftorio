@@ -860,6 +860,61 @@ Feature: Roadmap statuses, done items, filters and run timers
     And stage 2 is the stage "Tonight"
     And the roadmap shows the item "Keyboard focus is lost after closing a dialog"
 
+  # ---- #131: the stage's ⋮ menu whole inside the window; the "Disabled" badge enables the stage ----------
+  # The window is the app's smallest height (700 px); the demo's 5 stages and 6 planned ones added after
+  # them make the roadmap scroll. A stage's menu opens below its ⋮ button, or above it when there is no
+  # room, and never under the app's header nor past the window's bottom; when neither side holds it, it
+  # scrolls, its first entry visible. Stage 3 "Reports and health" is planned and idle, so it can be
+  # disabled (#284). The "Disabled" badge of a disabled stage is a button (still
+  # data-testid="roadmap-stage-disabled", its text "Disabled"), named "Enable stage N" ("Ativar a etapa N"
+  # in pt-BR), doing what the menu's "Enable" does, with the same "Enabled stage N" toast and its Undo.
+
+  @issue-131
+  Scenario: A stage's ⋮ menu opened at the bottom of a short window shows whole inside it, its first entry visible
+    Given the app is open in a 1400x700 window
+    And the roadmap ends with 6 planned stages of one item each
+    When I open "Backlog" in the sidebar
+    And I open the Roadmap
+    And I scroll the roadmap down to stage 8
+    And I scroll the roadmap so the ⋮ button of stage 8 sits at the bottom of the window
+    And I open the stage actions menu of stage 8
+    Then the stage actions menu of stage 8 is open
+    And the stage actions menu lies whole inside the window, below the app's header
+    And the stage actions menu's first entry is fully visible
+
+  @issue-131
+  Scenario: Clicking the "Disabled" badge of a disabled stage enables it, and Undo disables it again
+    Given the app is open
+    When I open "Backlog" in the sidebar
+    And I open the Roadmap
+    And I open the stage actions menu of stage 3
+    And I choose "Disable" in the stage actions menu
+    Then stage 3 is shown as disabled
+    And the "Disabled" badge of stage 3 is a button named "Enable stage 3"
+    When I click the "Disabled" badge of stage 3
+    Then stage 3 is not shown as disabled
+    And a toast says "Enabled stage 3" with an "Undo" button
+    When I click "Undo" in the toast
+    Then stage 3 is shown as disabled
+
+  @issue-131
+  Scenario: The "Disabled" badge is reached with Tab and enables the stage with Enter or Space
+    Given the app is open
+    When I open "Backlog" in the sidebar
+    And I open the Roadmap
+    And I open the stage actions menu of stage 3
+    And I choose "Disable" in the stage actions menu
+    Then stage 3 is shown as disabled
+    When I reach the "Disabled" badge of stage 3 with the Tab key
+    And I press Enter on the "Disabled" badge of stage 3
+    Then stage 3 is not shown as disabled
+    And a toast says "Enabled stage 3" with an "Undo" button
+    When I click "Undo" in the toast
+    Then stage 3 is shown as disabled
+    When I reach the "Disabled" badge of stage 3 with the Tab key
+    And I press Space on the "Disabled" badge of stage 3
+    Then stage 3 is not shown as disabled
+
   # ---- #750: the Roadmap header in four bands -------------------------------------------------------------
   # One card with four bands, separated by dividers: the state and the actions; the numbers (Stages, Left,
   # Forecast, Spent); the activity, only while a background task (the base check) runs; the view and its
