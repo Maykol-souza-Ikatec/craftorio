@@ -33,11 +33,18 @@ the executable from anywhere else, an older repository included.
 | Claude Code, 2.1.277 or newer | both | `claude --version` |
 | Git | B (the app's projects need it too, later) | `git --version` |
 | Node.js 24 or newer | B | `node --version` |
+| Git commit identity | both (the agents commit with it) | `git config user.name` and `git config user.email` |
 
 Optional: Codex CLI (`codex --version`) for the workflows that use it; GitHub CLI or GitLab CLI for issues and pull
 requests.
 
 List what is missing with its official install page, and **ask** before installing anything.
+
+The commit identity is missing when `git config user.email` prints nothing or a machine address (ending in `.local`
+or `@localhost`): Git would make one up, GitHub would link the commits to no account, and a service that checks the
+author (a preview deploy) would refuse them. Then **ask** the user for the name and email to commit with (the email
+of their GitHub or GitLab account, or its noreply address), never guess them, and set them with
+`git config --global user.name "…"` and `git config --global user.email "…"`.
 
 ## 3A. Get the app
 

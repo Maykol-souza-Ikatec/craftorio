@@ -52,6 +52,10 @@ const notifier = require('../../domains/workspace/notifications');
 const nightLimits = require('../../domains/night/night-limits');
 const machineProfile = require('../../domains/machine/machine-profile');
 const {
+  commitIdentity,
+  identityNotice,
+} = require('../../domains/machine/git-identity');
+const {
   clientError,
   num,
 } = require('../common');
@@ -475,6 +479,7 @@ module.exports = (ctx) => {
         console.warn(msg);
         notices.push({ level: 'warn', message: msg });
       }
+      await warnGitIdentity({ mock, inputs, project }, notices);
       run = new WorkflowRun({
         // #630: an old workflow name brings its variant's inputs, under the run's own (an old
         // `mode: validated` is the validation, so the alias's mode stays)
@@ -722,6 +727,19 @@ module.exports = (ctx) => {
     watchStrayProcesses,
   };
 };
+
+// #134: a real run's agents commit with the project's effective Git identity: a start notice before the first
+// commit when it is missing or a machine address (Git would make up `<user>@<host>.local`). Warns, never refuses:
+// the run's own merges already fall back to an identity of their own (worktree.js identityArgs). A simulated
+// run commits nothing of the owner's: no check.
+async function warnGitIdentity({ mock, inputs, project }, notices) {
+  const dir = inputs?.repo_path || project?.folder;
+  if (mock || !dir || !fs.existsSync(dir)) return;
+  const notice = identityNotice(await commitIdentity(dir));
+  if (!notice) return;
+  console.warn(notice.message);
+  notices.push(notice);
+}
 
 // #809: the WorkflowRun `probe` option. A `pr_monitor` read is run-pr.js fetchPrMonitor (gh/glab, no LLM,
 // the card's CI, review, conflicts, comments and result), through host.readPrJson when the host gives one

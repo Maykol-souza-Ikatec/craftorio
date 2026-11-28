@@ -4,8 +4,14 @@
 // (packages/engine/domains/cli/claude-auth.js), never by running it; a failed probe returns its last output lines (`output`).
 // accountStatus (#312): a provider account's folder, signed in or not, with its login command.
 // #111: an installed CLI that caches its model list (Codex) lists the account's models (`models`, slugs).
+// #134: git's entry carries the global commit identity (`identity`) and, when it is missing or a machine
+// address, the two commands that set it (`identityCommands`, packages/engine/domains/machine/git-identity.js).
 
 const { resolveCommandAsync } = require('../../engine/providers');
+const {
+  IDENTITY_COMMANDS,
+  commitIdentity,
+} = require('../../domains/machine/git-identity');
 const {
   claudeAccount,
   claudeSignedIn,
@@ -81,6 +87,11 @@ module.exports = () => {
       } else if (t.signedIn && v.ok) {
         out.connected = t.signedIn();
         out.account = out.connected ? t.account() : null;
+      }
+      // #134: Git's global commit identity, with the two commands that set it when it is missing or a machine address
+      if (t.id === 'git' && v.ok) {
+        out.identity = await commitIdentity(null, { global: true });
+        if (out.identity.problem) out.identityCommands = [...IDENTITY_COMMANDS];
       }
       return out;
     }));

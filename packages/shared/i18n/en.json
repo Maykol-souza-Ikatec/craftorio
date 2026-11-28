@@ -6500,6 +6500,7 @@
   "setup.come_back": "You can go on and come back later from Settings › Agents &amp; CLIs.",
   "setup.finish": "Finish",
   "setup.forge": "GitHub or GitLab CLI",
+  "setup.git_identity_missing": "No commit identity: the commits would not be linked to your GitHub or GitLab account. Set the email of that account (or its noreply address):",
   "setup.install": "▶ Install",
   "setup.install_hint": "Install: {hint}",
   "setup.install_text.gh": "install the GitHub CLI with your distribution's package manager (e.g. sudo apt install gh, sudo dnf install gh); see https://cli.github.com",

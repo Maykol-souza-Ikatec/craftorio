@@ -40,6 +40,10 @@ body.setup-open .term-dock { z-index: 11; }
 /* #111: the Codex account lacks the orchestrator's models (also Settings › Agents & CLIs' orchestrator box) */
 .setup-models-warn { margin: 0; color: var(--amber); font-size: 12px; line-height: 1.4; text-align: center; overflow-wrap: anywhere; }
 .s-label .setup-models-warn { text-align: left; }
+/* #134: Git has no commit identity: the sentence, then the two commands that set it */
+.setup-git-identity { display: flex; flex-direction: column; gap: 6px; grid-column: 1 / -1; margin-top: 12px; }
+.setup-git-identity p { margin: 0; }
+.setup-identity-cmd { display: block; padding: 6px 10px; border-radius: 6px; background: var(--panel); border: 1px solid var(--border); color: var(--text); font-family: var(--mono); font-size: 11px; text-align: left; user-select: all; }
 .setup-tool-grow { flex: 1; }
 .setup-tool .btn { width: 100%; margin-top: 0; padding: 7px 14px; font-size: 13px; }
 /* #97 the orchestrator choice: the chosen AI card framed in the accent, its "Use as orchestrator" radio at the

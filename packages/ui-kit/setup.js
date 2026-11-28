@@ -144,6 +144,13 @@
     const warning = window.SetupModel.codexModelsWarning(tool);
     return warning ? `<p class="setup-models-warn" role="note" data-testid="${esc(testid)}">${esc(warning.text)}</p>` : '';
   }
+  // #134: Git's row/card when Git has no commit identity (or a machine address): the commits would not be
+  // linked to the user's account; the two commands that set it (env:details' identityCommands)
+  function identityWarning(tool) {
+    if (tool.id !== 'git' || !tool.identity?.problem) return '';
+    const commands = (tool.identityCommands || []).map((c) => `<span class="setup-identity-cmd" translate="no">${esc(c)}</span>`).join('');
+    return `<div class="setup-models-warn setup-git-identity" role="note" data-testid="setup-git-identity"><p>${esc(t('setup.git_identity_missing'))}</p>${commands}</div>`;
+  }
   // One AI card's "Use as orchestrator" radio (also Settings › Agents & CLIs', window.SetupRows): one group
   // (name="orchestrator"; Settings' radios sit in their own <form>, another group), off until that CLI is
   // installed and signed in (#111: and offers a model to run on); `testid`: the label's own test id
@@ -195,6 +202,7 @@
           <span><span class="badge${need === t('setup.required') ? ' setup-required' : ''}">${esc(need)}</span>${detail ? ` <span title="${esc(detail)}">${esc(detail)}</span>` : ''}</span>
           ${command ? `<code class="setup-cmd" title="${esc(command)}">${esc(command)}</code>` : ''}
           ${tool.output && badge.state !== 'ready' ? `<pre class="setup-out" data-testid="setup-cli-output">${esc(tool.output)}</pre>` : ''}
+          ${identityWarning(tool)}
         </div>
         <div class="s-ctrl">
           <span class="conn setup-conn ${badge.state === 'ready' ? 'on' : 'off'}" data-state="${badge.state}"><span class="conn-dot"></span>${esc(badge.label)}</span>
@@ -227,6 +235,7 @@
         ${tool.output && badge.state !== 'ready' ? `<pre class="setup-out" data-testid="setup-cli-output">${esc(tool.output)}</pre>` : ''}
         ${tool.checking ? '' : actionButton(tool)}
         ${modelsWarning(tool, 'setup-codex-models-warning')}
+        ${identityWarning(tool)}
         ${orchestratorRadio(tool, chosen)}
       </div>`;
   }

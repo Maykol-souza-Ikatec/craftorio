@@ -6500,6 +6500,7 @@
   "setup.come_back": "Você pode seguir e voltar depois em Configurações › Agentes &amp; CLIs.",
   "setup.finish": "Concluir",
   "setup.forge": "CLI do GitHub ou do GitLab",
+  "setup.git_identity_missing": "Sem identidade de commit: os commits não ficariam ligados à sua conta do GitHub ou do GitLab. Defina o email dessa conta (ou o endereço noreply dela):",
   "setup.install": "▶ Instalar",
   "setup.install_hint": "Instalar: {hint}",
   "setup.install_text.gh": "instale o GitHub CLI com o gerenciador de pacotes da sua distribuição (por exemplo, sudo apt install gh, sudo dnf install gh); veja https://cli.github.com",
