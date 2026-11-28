@@ -125,6 +125,10 @@ function demoRoadmap(ws, projectId, live = 'off', budget = null, more = null) {
       ...(more === 'test' ? [{ id: 'stage-work-items', name: 'Work items', note: '', items: WORK_ITEMS.map((w, i) => item(`work-item-${w.item}`, 'feature.yaml', [[11, 16][i]], {
         status: 'done', inputs: { language: 'js', mode: 'auto', item: w.item },
       })) }] : []),
+      // #133 (--roadmap inputs): a planned item whose no_tests (feature.yaml: continue | ask) the start would refuse
+      ...(more === 'inputs' ? [{ id: 'stage-inputs', name: 'Docs', note: '', items: [item('item-inputs', 'feature.yaml', [16], {
+        inputs: { no_tests: true }, reason: 'A README on its own.',
+      })] }] : []),
     ],
   }, null, 2));
   // (the settings file directly: this runs before the app's code is loaded, maybe from another --ref)

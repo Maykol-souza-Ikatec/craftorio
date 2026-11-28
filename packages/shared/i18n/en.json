@@ -1515,6 +1515,7 @@
   "backlog_roadmap.hide_n": "Hide {n}",
   "backlog_roadmap.in_epic_name": "in epic {name}",
   "backlog_roadmap.in_the_range": " in the {range}",
+  "backlog_roadmap.input_refused": "Will not start: {errors}. Edit the item's inputs.",
   "backlog_roadmap.inputs_label": "Inputs",
   "backlog_roadmap.issue": "issue",
   "backlog_roadmap.issues_count": { "one": "{count} issue", "other": "{count} issues" },

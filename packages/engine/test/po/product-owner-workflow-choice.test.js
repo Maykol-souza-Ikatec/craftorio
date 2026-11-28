@@ -30,8 +30,9 @@ const TEST_INPUTS = {
   screenshots: { enum: ['off', 'changed', 'all'], default: 'all' },
 };
 const WORKFLOWS = [
-  { file: AI_DEV, name: 'ai-development-local-hero', inputs: { task: {}, ...TEST_INPUTS } },
-  { file: SW_DEV, name: 'software-development-local-hero', inputs: { task: {}, ...TEST_INPUTS } },
+  // #133: a plan keeps only the inputs its workflow declares, so both declare the `mode` the groups set
+  { file: AI_DEV, name: 'ai-development-local-hero', inputs: { task: {}, mode: {}, ...TEST_INPUTS } },
+  { file: SW_DEV, name: 'software-development-local-hero', inputs: { task: {}, mode: {}, ...TEST_INPUTS } },
   { file: 'test-backfill.yaml', name: 'test-backfill', inputs: { task: {} } },
 ];
 const ISSUES = [

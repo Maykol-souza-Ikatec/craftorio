@@ -78,6 +78,7 @@ module.exports = (ctx) => {
     if (!picks.length) { record(projectId, { status: 'empty', message: nothing }, p); return false; }
     // #235: the workflow and options last chosen in the Product Owner's drawer for this project
     const chosen = productOwner.lastWorkflow(ws.backlog, projectId);
+    const offered = productOwnerWorkflows(ctx, p, chosen?.workflow);
     const out = await productOwner.ask({
       backlogDir: ws.backlog,
       projectId,
@@ -88,7 +89,7 @@ module.exports = (ctx) => {
       data,
       activeRuns: ctx.activeRuns().filter((r) => r.projectId === projectId),
       runs: runs.runsForProject(runs.listRuns(ws.runs), p),
-      ...productOwnerWorkflows(ctx, p, chosen?.workflow), // #790, #791: the project's workflows, its default and its kinds
+      ...offered, // #790, #791: the project's workflows, its default and its kinds
       folder: p.folder,
       agent: agents.readAgent(ws.agents, agents.PRODUCT_OWNER_ID),
       skillsDirs: [ws.skills, ctx.BUNDLED_SKILLS_DIR],
@@ -111,6 +112,7 @@ module.exports = (ctx) => {
     const at = new Date();
     const stages = live.refillStages(message.answer, {
       allowed: new Set(picks.map((i) => i.number)), maxStages: opts.maxStages, maxGroup, mock: simulated, origin: message.ts || '', note: live.refillNote(at, costUsd),
+      workflows: offered.workflows, // #133: only the inputs each item's workflow takes
     });
     // the owner may have turned live off, paused or stopped the roadmap while the Product Owner answered
     const now = roadmaps.readRoadmap(ws.backlog, projectId);

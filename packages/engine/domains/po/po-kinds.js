@@ -7,7 +7,8 @@
 // projects.workflowForKind; refactor uses the Feature entry; the owner's chosen workflow still wins, and a
 // kind's input wins over the model's), suggesting no issue of another kind. kindsSection: what a plan
 // turn's prompt says of them. The workflows offered are only the project's
-// (DefaultWorkflow.projectWorkflows, #790).
+// (DefaultWorkflow.projectWorkflows, #790). #133: a model's input the group's workflow would refuse at the
+// start is dropped (po-chosen-inputs validGroupInputs) and named in the group's `warnings`.
 
 const DefaultWorkflow = require('@craftorio/shared/default-workflow');
 const poChosen = require('./po-chosen-inputs');
@@ -71,9 +72,10 @@ function workflowOf(g, kind, plan) {
   const { chosen, chosenInputs, fallback, files, inputsOf, runDefaults, workflowKinds } = plan;
   const { file: own, inputs: ownInputs } = DefaultWorkflow.kindTarget(entryOf(kind, workflowKinds), files);
   const file = chosen || own || (files.includes(g.workflow) ? g.workflow : fallback);
-  const given = g.inputs && typeof g.inputs === 'object' && !Array.isArray(g.inputs) ? g.inputs : {};
+  const defs = inputsOf(file);
+  const { inputs: given, dropped } = poChosen.validGroupInputs(g.inputs, defs, file); // #133: what the start would refuse
   const fromKind = file && own === file ? ownInputs : null;
-  return { workflow: file, inputs: poChosen.groupInputs({ ...given, ...fromKind }, chosenInputs, inputsOf(file), runDefaults) };
+  return { workflow: file, inputs: poChosen.groupInputs({ ...given, ...fromKind }, chosenInputs, defs, runDefaults), dropped };
 }
 
 /**
@@ -91,20 +93,21 @@ function kindGroups(g, n, plan) {
   return parts.map(({ kind, part }) => {
     const suggested = suggestedOf(g, kind, nums, plan);
     const size = sizeOf(part);
+    const { dropped, ...target } = workflowOf(g, kind, plan);
     return {
       name: String(g.name || `Group ${n + 1}`),
       issues: part,
       kind,
       kindReason: part.map((x) => kindsOf.get(x).reason).find(Boolean) || '',
       kindReasons: part.map((x) => { const { kind: _k, ...why } = kindsOf.get(x); return { issue: x, ...why }; }),
-      ...workflowOf(g, kind, plan),
+      ...target,
       reason: String(g.reason || ''),
       ...(g.mode_reason ? { modeReason: String(g.mode_reason) } : {}),
       ...poChosen.reasonsField(g.input_reasons),
       files: (g.files || []).map(String).slice(0, 20),
       stage: Number.isInteger(g.stage) && g.stage > 0 ? g.stage : n + 1,
       ...size,
-      warnings: [...new Set([...size.warnings, ...(g.warnings || []).map(String)])],
+      warnings: [...new Set([...size.warnings, ...(g.warnings || []).map(String), ...dropped])],
       ...(suggested.length ? { suggested } : {}),
       ...simulatedField(g, part, plan),
     };

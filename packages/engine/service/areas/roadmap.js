@@ -18,6 +18,8 @@
 // from its parent's branch (stackInputs) and its card names it (`stackedOn`).
 // Memory (#128): a real start the memory guard holds leaves `memoryHold` (the reason) on the view and one
 // notification per wait; the runs area's timer dispatches again and the start clears it.
+// Inputs (#133): a planned or failed item whose inputs its workflow's start would refuse carries
+// `inputErrors` on the view (run-inputs inputErrors, resolveInputs' words); the file is not changed.
 
 const fs = require('fs');
 const path = require('path');
@@ -36,6 +38,7 @@ const chain = require('@craftorio/shared/chain-model');
 const DocModel = require('@craftorio/shared/doc-model');
 const RoadmapModel = require('@craftorio/shared/roadmap-model');
 const RunProgress = require('@craftorio/shared/run-progress-model');
+const { inputErrors } = require('@craftorio/shared/run-inputs');
 const { clientError } = require('../common');
 
 module.exports = (ctx) => {
@@ -99,6 +102,14 @@ module.exports = (ctx) => {
         mergedCommit: r.localMerge?.commit || r.outputs?.merged_commit || x.mergedCommit || null,
       };
     };
+    // #133: each workflow's declared inputs, loaded once per draw (null when it cannot be loaded: nothing marked)
+    const defs = new Map();
+    const defsOf = (file) => {
+      if (!defs.has(file)) {
+        try { defs.set(file, loadWorkflow(ctx.projectWorkflowFile(path.basename(String(projectId)), file)).inputs || {}); } catch { defs.set(file, null); }
+      }
+      return defs.get(file);
+    };
     const prices = workspace.readSettings(ctx.ws).prices || {};
     const folder = projectFolder(projectId); // #702: the project's folder, once, for sdlcOf
     // the backlog's issues: their complexity:n labels scale each item's estimate (#215)
@@ -122,7 +133,9 @@ module.exports = (ctx) => {
           const mode = x.status === 'waiting_merge' ? { effectiveMode: itemMode(projectId, x) } : {};
           // #702: the work item (docs/work/<item>/) and its plan's status, for Start Test on a built plan
           const sdlc = sdlcOf(folder, x);
-          return { ...x, ...(waiting ? { waiting: true } : {}), ...(run ? { run } : {}), ...(run?.tested ? { tested: run.tested } : {}), ...(earlier.length ? { runHistory: earlier } : {}), ...stackedOn, ...mode, ...(sdlc ? { sdlc } : {}) };
+          // #133: what the item's start would refuse of its inputs, shown before it starts
+          const refused = ['planned', 'failed'].includes(x.status) && x.inputs && x.workflow ? inputErrors(x.inputs, defsOf(x.workflow)) : [];
+          return { ...x, ...(waiting ? { waiting: true } : {}), ...(run ? { run } : {}), ...(run?.tested ? { tested: run.tested } : {}), ...(earlier.length ? { runHistory: earlier } : {}), ...stackedOn, ...mode, ...(sdlc ? { sdlc } : {}), ...(refused.length ? { inputErrors: refused } : {}) };
         }),
       })),
     }, list, { issues: known, prices });

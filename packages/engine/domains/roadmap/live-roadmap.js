@@ -13,10 +13,11 @@
 // Roadmap file fields: live, liveSince, liveBy, liveRefill ({ status, at, added, costUsd, message }:
 // the last refill; status refilling | added | empty | budget | failed | off), liveRefills ([{ at,
 // costUsd }], the last 24 h, for the budget). Screen: backlog-roadmap.js (the switch box) and
-// backlog.js (the banner).
+// backlog.js (the banner). #133: a refilled item keeps only the inputs its workflow's start would take.
 
 const { itemIssues } = require('../backlog/backlog');
 const roadmaps = require('./roadmap');
+const { validGroupInputs } = require('../po/po-chosen-inputs');
 const {
   itemRuns,
   unfinishedItems,
@@ -94,9 +95,12 @@ const refillNote = (at, costUsd) => `Added by the live roadmap at ${clock(at)}, 
  * kept to `allowed` (the candidates) minus the issues it flags to enrich, an issue in one group only,
  * at most `maxGroup` issues per group (Settings › Backlog › Issues per run: the rest stay candidates
  * for the next refill; splitting them into a parallel run would race on the same files), grouped by
- * the answer's `stage` in order, the first `maxStages` stages.
+ * the answer's `stage` in order, the first `maxStages` stages. `workflows` (#133, [{ file, name, inputs }],
+ * as the Product Owner gets them): an item keeps only the inputs its workflow's start would take
+ * (po-chosen-inputs validGroupInputs); without them, or for a workflow not listed, the inputs as given.
  */
-function refillStages(answer, { allowed, maxStages = DEFAULTS.maxStages, maxGroup = Infinity, mock = false, origin = '', note = '' } = {}) {
+function refillStages(answer, { allowed, maxStages = DEFAULTS.maxStages, maxGroup = Infinity, mock = false, origin = '', note = '', workflows = [] } = {}) {
+  const inputsOf = (g) => validGroupInputs(g.inputs || {}, workflows.find((w) => w.file === g.workflow)?.inputs, g.workflow).inputs;
   const enrich = new Set((answer?.enrich || []).map((e) => Number(e?.issue)));
   const seen = new Set();
   const groups = [];
@@ -112,7 +116,7 @@ function refillStages(answer, { allowed, maxStages = DEFAULTS.maxStages, maxGrou
     name: `Live refill ${k + 1}`,
     note,
     items: groups.filter((g) => (g.stage || 1) === s).map((g) => ({
-      workflow: g.workflow, inputs: g.inputs || {}, mock: !!mock, issues: g.issues,
+      workflow: g.workflow, inputs: inputsOf(g), mock: !!mock, issues: g.issues,
       ...(g.reason ? { reason: g.reason } : {}), ...(g.modeReason ? { modeReason: g.modeReason } : {}), ...(origin ? { origin } : {}),
     })),
   }));

@@ -17,6 +17,10 @@
 //   `sources[key]` says which one; what the item or the owner set for a key the workflow lacks stays;
 // - chosen(inputs, defs, project): the inputs worth saving on an item: never a blank one, never one equal
 //   to what is shown anyway; an input the workflow does not declare stays;
+// - refusal(k, def, v): #133: what a run's start would say of the value `v` of input `k`, in the words of
+//   packages/engine/engine/run/setup.js resolveInputs (an enum compared strictly, a `multiple` enum, a
+//   boolean), or null when the start takes it; a blank value: null (the start puts the default there);
+// - inputErrors(inputs, defs): #133: one such line per given input the workflow declares and would refuse;
 // - checksOff(command): #50: that check_command turns the rule checks off (`off`, any case);
 // - withAliases(defaults): the defaults with release.yaml's names added, for the run dialog's fields.
 // Browser: window.RunInputs; Node: module.exports.
@@ -85,6 +89,24 @@
     return out;
   }
 
+  // what packages/engine/engine/run/load.js toBoolean takes of a `type: boolean` input, as text
+  const BOOLEAN_WORDS = ['true', 'yes', 'on', '1', 'false', 'no', 'off', '0', ''];
+
+  /** What a run's start would refuse of this value, or null (see the header). */
+  function refusal(k, def, v) {
+    if (blank(v) || !def) return null;
+    if (def.type === 'boolean' && typeof v !== 'boolean' && !BOOLEAN_WORDS.includes(String(v).trim().toLowerCase())) return `Input "${k}" must be true or false`;
+    if (!Array.isArray(def.enum)) return null;
+    if (def.multiple) {
+      const items = String(v).split(',').map((x) => x.trim()).filter(Boolean);
+      return !items.length || items.some((x) => !def.enum.includes(x)) ? `Input "${k}" must be one or more of ${def.enum.join(', ')}, comma-separated` : null;
+    }
+    return def.enum.includes(v) || keptOption(def, v) ? null : `Input "${k}" must be one of ${def.enum.join(', ')}`;
+  }
+
+  /** The refusals of the given inputs the workflow declares (see the header). */
+  const inputErrors = (inputs, defs) => Object.entries(inputs || {}).map(([k, v]) => refusal(k, defs?.[k], v)).filter(Boolean);
+
   function withAliases(defaults) {
     if (!defaults) return defaults;
     const out = { ...defaults };
@@ -98,8 +120,10 @@
     choices,
     chosen,
     fits,
+    inputErrors,
     keptOption,
     projectValue,
+    refusal,
     resolveRunInputs,
     sameValue,
     shownDefault,

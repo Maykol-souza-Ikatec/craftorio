@@ -35,7 +35,7 @@
 // #280: a line is the agents' shared record (packages/engine/domains/agents/agents-usage.js); every call is a one-shot session.
 //
 // #785 (po-chosen-inputs.js): a group keeps only the inputs chosen, with their reasons (`input_reasons`), and
-// the prompt names the project's `runDefaults`. Mode 'auto' (the drawer): the answer's `intent` says plan or register.
+// the prompt names the project's `runDefaults` (#133: and each enum input's values). Mode 'auto' (the drawer): the answer's `intent` says plan or register.
 // #791 (po-kinds.js): each issue of a plan gets a kind; a group holds one kind, on that kind's workflow
 // and inputs from the project (`workflowKinds`), and Economy never packs two kinds into one run.
 // #90 (po-outside.js): issue text is untrusted data in the report; the answer's `reviews` judge each outside issue
@@ -679,7 +679,7 @@ function backlogReport({ data, activeRuns = [], history = [], workflows = [], qu
   const stages = data?.roadmap?.stages || [];
   const sections = [
     `# Backlog of ${data?.projectId || 'the project'} (${issues.length} open issues, ${issues.filter(plannable).length} to do)`,
-    `## Workflows\n${workflows.map((w) => `- ${w.file}${mark(w.file)}: ${w.name}${w.inputs ? ` (inputs: ${Object.keys(w.inputs).join(', ')})` : ''}`).join('\n') || '(none)'}`,
+    `## Workflows\n${workflows.map((w) => `- ${w.file}${mark(w.file)}: ${w.name}${w.inputs ? ` (inputs: ${poChosen.inputsLine(w.inputs)})` : ''}`).join('\n') || '(none)'}`,
     `## Queue\n${queue.map((q) => `- ${(q.issues || [q]).map((i) => `#${i.number}`).join(' + ')} → ${q.workflowName || q.workflow}`).join('\n') || '(empty)'}`,
     `## Runs in progress\n${activeRuns.map((r) => `- ${r.runId} ${r.workflow || ''} ${r.status}${r.waiting || r.gates?.length ? ' (waiting at a gate)' : ''}${r.issues?.length ? ` issues ${r.issues.map((i) => `#${i.number ?? i}`).join(', ')}` : ''}`).join('\n') || '(none)'}`,
     `## Merged locally, not pushed\n${local && !local.error ? `${local.ahead || 0} commits ahead${local.issues?.length ? `, issues ${local.issues.map((n) => `#${n}`).join(', ')}` : ''}` : '(unknown or none)'}`,

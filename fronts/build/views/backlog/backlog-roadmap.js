@@ -3,7 +3,7 @@
 // when the previous one has finished and merged; the bar names the base's known failures (#405, packages/engine/domains/project/base-health.js). A stage's items are lanes (the stage block's
 // redesign of 2026-11-27, proposal C; one card per item before it, #282): one group per workflow and ending (lanesHtml), the workflow's stations as columns named once, one row per item (rowHtml).
 // A row: its issues' titles (what leads: one issue on up to two lines, several as their count then a line each, linked, #110), one muted line when there is something to say (its
-// status when no station says it, #266: Planned, Skipped, "Failed to start"; who works; the fix round; the attempt), its error, then what the owner must do (Move on, Retry / Skip,
+// status when no station says it, #266: Planned, Skipped, "Failed to start"; who works; the fix round; the attempt), its error, an input its start would refuse (#133), then what the owner must do (Move on, Retry / Skip,
 // Resume run) | its lane (RunProgress.pipeline: a glyph per station, not reached, not run, the Validated mode's "Your check" gate, sent back, done; the station the run is at is a
 // pill that opens the run there; a merged run's last station, Merge or Open PR (#792), is done and names the merged commit, #614) | Progress (backlog-roadmap-meters.js: a ring with
 // the estimated percent, then two bars, cost and time, filled to what is spent of the estimate) | the control that opens the row. The open row (panelHtml): cost, time and progress
@@ -538,11 +538,13 @@
     const count = 1 < issues.length ? `<span class="rm-issues-foot muted" data-testid="roadmap-issues-foot">${plural(issues.length, 'backlog_roadmap.issues_count')}</span>` : '';
     const error = x.error ? `<div class="small rm-error ${x.status === 'failed' || refused ? 'error' : 'muted'}${r.pausedBy === x.id ? ' rm-error-paused' : ''}" title="${esc(x.error)}">${esc(x.error)}${refused
       ? `<div class="rm-error-hint muted">${t('backlog_roadmap.retry_starts_it_again_when_an')}</div>` : ''}</div>` : '';
+    const refusedInputs = x.inputErrors?.length ? t('backlog_roadmap.input_refused', { errors: x.inputErrors.join('; ') }) : ''; // #133: before the start refuses them
+    const inputWarning = refusedInputs ? `<div class="small rm-error warn-text" data-testid="roadmap-item-input-warning" title="${esc(refusedInputs)}">${esc(refusedInputs)}</div>` : '';
     // the row carries its status id (E2E steps count the planned, done, running and skipped rows)
     return `
       <div class="rm-item${e.off ? ' rm-item-off' : ''} rm-${esc(status)}" data-testid="roadmap-item" data-status="${esc(status)}" data-item="${esc(x.id)}" data-stage="${s}"${open ? ' data-open' : ''}${locked || editingNow ? '' : ' draggable="true" data-drag-item'}>
         <div class="rm-row">
-          <div class="rm-cell-run">${count}<ul class="rm-titles${1 < issues.length ? '' : ' one'}">${titles}</ul>${noteHtml(e, sid)}${error}${ownerActionsHtml(x, r)}</div>
+          <div class="rm-cell-run">${count}<ul class="rm-titles${1 < issues.length ? '' : ' one'}">${titles}</ul>${noteHtml(e, sid)}${error}${inputWarning}${ownerActionsHtml(x, r)}</div>
           ${laneHtml(x, v, e.sts, cols, sid)}
           ${progressCellHtml(x, v)}
           <button type="button" class="rm-open" data-rm-open data-testid="roadmap-item-toggle" aria-expanded="${open}" aria-label="${t('backlog_roadmap.run_details')}" title="${t('backlog_roadmap.run_details')}">${LI.open}</button>

@@ -178,6 +178,7 @@ module.exports = (ctx) => {
     const data = ctx.withIssueRuns(backlog.readBacklog(ws.backlog, p.id));
     if (!data) throw new Error('sync the backlog first: the Product Owner reads the synced issues');
     const maxGroup = settings.backlogMaxGroup || workspace.DEFAULT_SETTINGS.backlogMaxGroup;
+    const offered = productOwnerWorkflows(ctx, p);
     const out = await productOwner.ask({
       backlogDir: ws.backlog,
       projectId: p.id,
@@ -190,7 +191,7 @@ module.exports = (ctx) => {
       data,
       activeRuns: ctx.activeRuns().filter((r) => r.projectId === p.id),
       runs: runs.runsForProject(runs.listRuns(ws.runs), p),
-      ...productOwnerWorkflows(ctx, p), // #790, #791: the project's workflows, its default and its kinds
+      ...offered, // #790, #791: the project's workflows, its default and its kinds
       folder: p.folder,
       agent: agents.readAgent(ws.agents, agents.PRODUCT_OWNER_ID),
       skillsDirs: [ws.skills, ctx.BUNDLED_SKILLS_DIR],
@@ -206,7 +207,7 @@ module.exports = (ctx) => {
     const message = out.message || {};
     if (message.error) throw new Error(`the Product Owner could not answer: ${message.text}`);
     const note = `Proposed by the Product Owner after run ${prev.runId} (${prev.workflow}).`;
-    const stages = live.refillStages(message.answer, { allowed: new Set(numbers), maxStages: PO_MAX_STAGES, maxGroup, mock: simulated, origin: message.ts || '', note });
+    const stages = live.refillStages(message.answer, { allowed: new Set(numbers), maxStages: PO_MAX_STAGES, maxGroup, mock: simulated, origin: message.ts || '', note, workflows: offered.workflows }); // #133
     if (!stages.length) {
       write(prev.runDir, { state: 'done', reason: 'The Product Owner placed none of the issues.' });
       return null;
