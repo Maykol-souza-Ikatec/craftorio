@@ -170,8 +170,9 @@ test('#136 a click on "Open run" opens that item\'s run, as the card\'s chip doe
 
 test('#136 the menu\'s "Open run" opens the same run as the row\'s "Open run" chip', async () => {
   const page = loadPage(three(stage('st2', [it('b', 'running', 2)])));
-  const chip = page.doc.querySelector('#bl-list [data-testid="run-chip"]');
-  assert.equal(chip === null, false, 'the harness: the row draws its chip');
+  // the chip of the menu's own stage (stage 1 also has a run: its chip comes first in the page)
+  const chip = page.doc.querySelector('#bl-list [data-testid="roadmap-stage"][data-stage="1"] [data-testid="run-chip"]');
+  assert.equal(chip === null, false, 'the harness: the stage\'s row draws its chip');
   const chipRun = String(chip.getAttribute('data-run'));
   const chipWorkflow = String(chip.getAttribute('data-workflow') || '');
   const menu = await openStageMenu(page, 1);
@@ -256,4 +257,50 @@ test('#136 a disabled stage with no run: its menu starts with Enable, no "Abrir 
   const menu = await openStageMenu(page, 1);
   assert.equal(openRunEntries(menu).length, 0);
   assert.equal(rows(menu)[0], 'Ativar');
+});
+
+// ---------- several runs: secondary cases (review round) ----------
+
+test('#136 several runs: an item with several issues is named by its numbers ("Open run · #2, #3")', async () => {
+  const multi = it('b', 'failed', 2, { issues: [H.ref(2, 'First part'), H.ref(3, 'Second part')] });
+  const page = loadPage(three(stage('st2', [waitingIt('c', 4), multi])));
+  const menu = await openStageMenu(page, 1);
+  assert.deepEqual(openRunEntries(menu).map(labelOf), ['Open run · #4 Issue 4', 'Open run · #2, #3']);
+});
+
+test('#136 several runs: a long issue title is shortened with an ellipsis', async () => {
+  const title = 'A very long issue title that goes well past what a menu entry can show';
+  const long = it('b', 'failed', 2, { issues: [H.ref(2, title)] });
+  const page = loadPage(three(stage('st2', [long, it('c', 'done', 3)])));
+  const menu = await openStageMenu(page, 1);
+  const label = openRunEntries(menu).map(labelOf).find((l) => l.includes('#2')) || '';
+  assert.match(label, /^Open run · #2 A very long issue title/);
+  assert.equal(label.endsWith('…'), true, label);
+  assert.equal(label.includes(title), false, 'not the whole title');
+});
+
+test('#136 several runs: the waiting one first, then the others in the stage\'s order', async () => {
+  const page = loadPage(three(stage('st2', [it('b', 'failed', 2), it('c', 'done', 3), waitingIt('d', 4), it('e', 'planned', 5)])));
+  const menu = await openStageMenu(page, 1);
+  const order = openRunEntries(menu).map((el) => (labelOf(el).match(/#(\d+)/) || [])[1]);
+  assert.deepEqual(order, ['4', '2', '3']);
+});
+
+test('#136 several runs: an item waiting for its merge (waiting_merge, waiting) comes first', async () => {
+  const merge = it('c', 'waiting_merge', 3, { waiting: true });
+  const page = loadPage(three(stage('st2', [it('b', 'running', 2), merge])));
+  const menu = await openStageMenu(page, 1);
+  const order = openRunEntries(menu).map((el) => (labelOf(el).match(/#(\d+)/) || [])[1]);
+  assert.deepEqual(order, ['3', '2']);
+});
+
+test('#136 a redraw with the menu open keeps its "Open run" entries first', async () => {
+  const page = loadPage(three(stage('st2', [it('b', 'failed', 2), waitingIt('c', 3)])));
+  await openStageMenu(page, 1);
+  page.ctx.render();
+  await page.done();
+  const menus = openMenus(page.doc);
+  assert.equal(menus.length, 1, 'the menu is still open after the redraw');
+  const r = rows(menus[0]);
+  assert.deepEqual(r.slice(0, 4), ['Open run · #3 Issue 3', 'Open run · #2 Issue 2', '|', 'Disable'], r.join(', '));
 });
