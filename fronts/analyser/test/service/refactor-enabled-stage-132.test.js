@@ -182,6 +182,33 @@ test('#132 a roadmap whose stages are done: the refactor issue goes in a new ena
   assert.equal(r.state, 'planned', 'an enabled stage added to a done roadmap: it waits for Start (#654)');
 });
 
+// a done roadmap with a stage the owner disabled by hand (#284) still holding a planned item, between two done
+// stages: the refactor issue never joins a finished stage; it goes in a new enabled stage at the end (review #132)
+const doneAroundDisabled = () => [
+  { id: 's1', name: 'One', note: '', items: [item(5, 'done')] },
+  { id: 's2', name: 'Two', note: '', disabled: true, items: [item(6, 'planned')] },
+  { id: 's3', name: 'Three', note: '', items: [item(8, 'done')] },
+];
+
+for (const [entry, act, n] of [
+  ['Add to roadmap now', (w) => w.addNow(7), 7],
+  ['Create issue and prioritize', (w) => w.prioritize(0), FIRST_ISSUE],
+]) {
+  test(`#132 ${entry} on a done roadmap with a hand-disabled stage in the middle: a new enabled stage at the end, the roadmap waits for Start`, async (t) => {
+    const w = await setup(t);
+    w.writeRoadmap('done', doneAroundDisabled());
+    await act(w);
+    const r = w.roadmap();
+    assert.equal(r.stages.length, 4, 'one new stage');
+    assert.deepEqual(r.stages.slice(0, 3).map((s) => s.id), ['s1', 's2', 's3'], 'the stages before are kept');
+    assert.deepEqual(r.stages[2].items.map((x) => x.number), [8], 'the done stage is not joined');
+    assert.equal(assertEnabledStage(r, n), 3, 'appended at the end');
+    assert.equal(r.stages[1].disabled, true, 'the hand-disabled stage stays disabled (#284)');
+    assertRefactorItem(r, n);
+    assert.equal(r.state, 'planned', 'the done roadmap waits for Start (#654)');
+  });
+}
+
 test('#132 a roadmap with a planned stage: Create issue and prioritize lands in an enabled stage, no stage gets disabled', async (t) => {
   const w = await setup(t);
   w.writeRoadmap('paused', [

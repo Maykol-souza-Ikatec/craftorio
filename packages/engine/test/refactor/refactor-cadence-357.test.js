@@ -169,6 +169,13 @@ test('#357 placeRefactor on an empty roadmap is a new first stage', () => {
   assert.deepEqual(placeRefactor({ roadmap: roadmapOf(), files: ['src/a.js'], conflictMap: null }), { stage: 0 });
 });
 
+test('#132 placeRefactor never joins a finished stage after a hand-disabled one still holding a planned item: a new stage at the end', () => {
+  const { placeRefactor } = load();
+  const roadmap = roadmapOf([item('i1', 1, 'done')], [item('i2', 2, 'planned')], [item('i3', 3, 'done')]);
+  roadmap.stages[1].disabled = true;
+  assert.deepEqual(placeRefactor({ roadmap, files: ['src/a.js'], conflictMap: null }), { stage: 3 });
+});
+
 // #555: a release is an entry of roadmap.stages between stages (no items of its own); a refactor never goes into it
 const withRelease = (roadmap, at) => ({ stages: [...roadmap.stages.slice(0, at), { kind: 'release', id: 'rel-1', name: 'v1.4', items: [] }, ...roadmap.stages.slice(at)] });
 
