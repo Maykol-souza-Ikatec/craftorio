@@ -79,7 +79,7 @@ async function overviewOf(project, { manifest = null, lang = 'en' } = {}) {
   await app.boot();
   app.sandbox.confirm = () => true; // a Remove that asks first is answered yes
   if (lang !== 'en') app.sandbox.I18n.setLanguage(lang);
-  app.run('openProjectView("p1")');
+  app.run('openProjectView("p1", { tab: "settings" })'); // the project screen's tabs: the workflows are on Settings
   await app.settle(30);
   return app;
 }

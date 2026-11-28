@@ -932,6 +932,7 @@ Feature: Bring a project in with a guided wizard
     And the workspace has a just-onboarded "backend" project "code-22" whose Feature workflow is "Local merge · code first"
     When I open "Projects" in the sidebar
     And I open the project "code-22" from the Projects screen
+    And I open the "Settings" project tab
     Then the project's Workflows block shows exactly the card "feature"
     And the workflow card "feature" does not say "Tests first"
 
@@ -987,6 +988,7 @@ Feature: Bring a project in with a guided wizard
     And I change the project's kind to "Frontend" in the interview's profile
     Then the toast says "Saved the project's run defaults"
     When I close the interview
+    And I open the "Summary" project tab
     Then the Next steps card still lists the screenshots step
 
   # #76: creating a project without a repository wrote an error in the log (the wizard asked for the workflows

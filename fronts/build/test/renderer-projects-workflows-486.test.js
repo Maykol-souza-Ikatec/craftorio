@@ -6,7 +6,7 @@
 // step 3 suggests the workflows: project-wizard tests); the tests of that block went with it.
 //
 // The contract assumed here:
-// - the block carries data-testid="project-workflows-block" inside the project page's data-testid="project-overview";
+// - the block carries data-testid="project-workflows-block" inside the project page's Settings tab (data-testid="project-settings-panel"; the Overview's before the project screen's tabs);
 // - a manifest with errors shows them in data-testid="project-workflows-manifest-errors".
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -53,9 +53,9 @@ const errorsBox = (markup) => H.findEl(markup, (e) => e.attrs['data-testid'] ===
 test('#486 the project\'s page (Overview): a manifest with errors shows them in the Workflows block', async () => {
   const app = page({ manifest: (target) => (target?.folder ? BAD_MANIFEST : null) });
   await app.boot();
-  app.run('openProjectView("p1")');
+  app.run('openProjectView("p1", { tab: "settings" })'); // the project screen's tabs: the workflows are on Settings
   await app.settle(20);
-  const box = errorsBox(region(app, 'project-overview'));
+  const box = errorsBox(region(app, 'project-settings-panel'));
   assert.ok(box, 'the Overview has data-testid="project-workflows-manifest-errors"');
   assert.match(H.visibleText(box.inner), /not valid YAML/);
 });

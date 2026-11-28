@@ -67,6 +67,12 @@ const shownEl = (e) => !('hidden' in e.attrs) && !String(e.attrs.class || '').sp
 const card = (app) => H.findEl(pageMarkup(app, { defs: false }), (e) => e.attrs['data-testid'] === 'project-next-steps' && shownEl(e));
 const entry = (app) => H.findEl(card(app)?.outer || '', (e) => e.attrs['data-testid'] === 'next-step-accept-workflows');
 const notice = (app) => H.findEl(pageMarkup(app, { defs: false }), (e) => e.attrs['data-testid'] === 'project-default-awaiting-acceptance' && shownEl(e));
+// the project screen's tabs: the workflow set (and its notice) is on the Settings tab
+async function settingsTab(app) {
+  app.run(`openProjectView(${JSON.stringify(PID)}, { tab: 'settings' })`);
+  await app.settle(30);
+  return app;
+}
 
 test('#40 Next steps: a repository default awaiting acceptance adds "Accept the repository\'s workflows"', { timeout: 30000 }, async () => {
   const app = await projectPage();
@@ -90,21 +96,21 @@ test('#40 Next steps: once the repository default is accepted, the accept entry 
 });
 
 test('#40 project page: a default awaiting acceptance says it must be reviewed and accepted before it runs, naming it', { timeout: 30000 }, async () => {
-  const app = await projectPage();
+  const app = await settingsTab(await projectPage());
   const el = notice(app);
   assert.equal(el === null, false, 'project-default-awaiting-acceptance is shown');
   assert.equal(H.visibleText(el.inner).includes(REPO_WF), true, H.visibleText(el.inner));
 });
 
 test('#40 project page: the awaiting-acceptance notice leads to Workflows › Definitions', { timeout: 30000 }, async () => {
-  const app = await projectPage();
+  const app = await settingsTab(await projectPage());
   const el = notice(app);
   assert.equal(el === null, false, 'project-default-awaiting-acceptance is shown');
   assert.match(el.outer, /definitions/i, el.outer);
 });
 
 test('#40 project page: an accepted default shows no awaiting-acceptance notice', { timeout: 30000 }, async () => {
-  const app = await projectPage({ accepted: true });
+  const app = await settingsTab(await projectPage({ accepted: true }));
   assert.equal(notice(app), null);
 });
 

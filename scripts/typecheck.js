@@ -167,6 +167,7 @@ const UNCHECKED = [
   'fronts/analyser/views/project/project-health.js',
   'fronts/analyser/views/project/project-seeds.js',
   'fronts/analyser/views/project/project-settings.js',
+  'fronts/analyser/views/project/project-summary.js',
   'fronts/analyser/views/project/project-ways-of-working.js',
   'fronts/analyser/views/project/project.js',
   'fronts/build/build-home.js',

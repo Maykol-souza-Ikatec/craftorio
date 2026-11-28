@@ -12,8 +12,10 @@
 // - data-testid="project-page": a project's page, its name in a heading; its tabs are a
 //   role="tablist" (named in the interface language, "Project" or "Projeto"), each a role="tab" with
 //   aria-selected;
-// - data-testid="project-overview": the Overview tab (folder, repository, unpushed commits, runs);
-// - data-testid="project-conflict-map": the Conflict map tab (its state says when the folder is not a
+// - data-testid="project-overview": the Summary tab (since the project screen's tabs; its Project card holds the
+//   folder, repository and unpushed commits);
+// - data-testid="project-code-city" / "project-code-conflicts": the Code tab's two view buttons (aria-pressed);
+// - data-testid="project-conflict-map": the Conflict map (its state says when the folder is not a
 //   git repository);
 // - data-testid="project-architecture-empty" / "project-refactor-empty": the empty states of the
 //   Architecture and Refactor tabs;
@@ -66,20 +68,37 @@ Then('the project page of {string} is open', async ({ e2e }, name) => {
   await expect(page.getByRole('heading', { name, exact: true }).first()).toBeVisible();
 });
 
-Then('the project page of {string} has the tabs {string}, {string}, {string} and {string}', async ({ e2e }, name, a, b, c, d) => {
+// the project screen's tabs: six of them (a tab may carry a count after its name, the Reports tab's)
+Then('the project page of {string} has the tabs {string}, {string}, {string}, {string}, {string} and {string}', async ({ e2e }, name, a, b, c, d, f, g) => {
   const page = projectPage(e2e.window);
   await expect(page).toBeVisible({ timeout: LOAD_TIMEOUT });
   await expect(page.getByRole('heading', { name, exact: true }).first()).toBeVisible();
   const tabs = projectTabs(e2e.window).getByRole('tab');
-  await expect(tabs).toHaveText([a, b, c, d].map((t) => new RegExp(`^\\s*${escapeRe(t)}\\s*$`)));
+  await expect(tabs).toHaveText([a, b, c, d, f, g].map((t) => new RegExp(`^\\s*${escapeRe(t)}(\\s*\\d+)?\\s*$`)));
 });
 
+// The City and the Conflict map are the Code tab's two views (data-pv-code="city" | "conflicts", aria-pressed):
+// "I open the "City" project tab" opens the Code tab on that view, in either language
+const CODE_VIEWS = { City: 'city', Cidade: 'city', 'Conflict map': 'conflicts', 'Mapa de conflitos': 'conflicts' };
 When('I open the {string} project tab', async ({ e2e }, name) => {
-  await projectTab(e2e.window, name).click();
+  const view = CODE_VIEWS[name];
+  if (!view) { await projectTab(e2e.window, name).click(); return; }
+  await projectPage(e2e.window).getByTestId('project-tab-code').click();
+  await projectPage(e2e.window).getByTestId(`project-code-${view}`).click();
 });
 
+// a Code view's name ("City", "Conflict map") reads as the Code tab selected on that view
 Then('the project tab {string} is selected', async ({ e2e }, name) => {
-  await expect(projectTab(e2e.window, name)).toHaveAttribute('aria-selected', 'true', { timeout: LOAD_TIMEOUT });
+  const view = CODE_VIEWS[name];
+  const tab = view ? projectPage(e2e.window).getByTestId('project-tab-code') : projectTab(e2e.window, name);
+  await expect(tab).toHaveAttribute('aria-selected', 'true', { timeout: LOAD_TIMEOUT });
+  if (view) await expect(projectPage(e2e.window).getByTestId(`project-code-${view}`)).toHaveAttribute('aria-pressed', 'true', { timeout: LOAD_TIMEOUT });
+});
+
+Then('the Code tab shows its {string}', async ({ e2e }, name) => {
+  const view = CODE_VIEWS[name];
+  if (!view) throw new Error(`unknown Code view "${name}": one of ${Object.keys(CODE_VIEWS).join(', ')}`);
+  await expect(projectPage(e2e.window).getByTestId(`project-code-${view}`)).toHaveAttribute('aria-pressed', 'true', { timeout: LOAD_TIMEOUT });
 });
 
 Then('the Overview shows the repository {string} and {int} commits not pushed', async ({ e2e }, repo, n) => {

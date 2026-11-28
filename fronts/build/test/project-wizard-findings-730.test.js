@@ -246,5 +246,5 @@ test('#730 "Open the city" lands on the project\'s City tab', { timeout: 20000 }
   await app.settle(30);
   assert.equal(String(app.state().view), 'project');
   assert.equal(String(app.state().pv?.id), PID);
-  assert.equal(String(app.state().pv?.tab), 'city', 'on its City tab');
+  assert.deepEqual([String(app.state().pv?.tab), String(app.state().pv?.codeView)], ['code', 'city'], 'on its City, the Code tab first view');
 });

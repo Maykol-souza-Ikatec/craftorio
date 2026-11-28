@@ -1,6 +1,8 @@
-// Steps of #730: a project's page has the tabs Overview · City · Health · Conflict map (pt-BR Visão geral ·
-// Cidade · Saúde · Mapa de conflitos), no Architecture tab (its Facts | City switch gone) and no Refactor tab;
-// the Health tab shows the git facts, the Oracle's latest report and its findings, each filed from there.
+// Steps of #730, as the project screen's tabs changed it: a project's page has the tabs Summary · Runs · Code ·
+// Quality · Reports · Settings (pt-BR Resumo · Execuções · Código · Qualidade · Relatórios · Configurações), no
+// Architecture tab (its Facts | City switch gone) and no Refactor tab; the Quality tab (#730's Health, the
+// "Health" of these steps' names) shows the Oracle's latest report and its findings, each filed from there,
+// and the git facts folded below them.
 // Scenarios: fronts/build/features/projects.feature and fronts/analyser/features/architecture.feature (@issue-730).
 // Opening the project, its tabs ("I open the {string} project tab", "the project tab {string} is selected") and
 // the seeded git project with its report and synced backlog are projects.steps.js's and architecture.steps.js's.
@@ -8,20 +10,20 @@
 //
 // What the screens expose (the renderer's contract for these steps, fronts/analyser/views/project/; the same
 // test ids as the unit acceptance tests fronts/analyser/test/project-health-730.test.js and project-tabs-730):
-// - the project page's tablist (role="tablist"): its role="tab" buttons carry data-testid="project-tab-overview",
-//   "project-tab-city", "project-tab-health", "project-tab-conflicts" (data-pv-tab overview | city | health |
-//   conflicts, panels #project-panel-<id>);
-// - #project-panel-city: the City tab (the project city of #373), with no "architecture-mode-facts" /
+// - the project page's tablist (role="tablist"): its role="tab" buttons carry data-testid="project-tab-<id>"
+//   (data-pv-tab summary | runs | code | quality | reports | settings, panels #project-panel-<id>);
+// - #project-panel-city: the Code tab's City (the project city of #373), with no "architecture-mode-facts" /
 //   "architecture-mode-city" switch;
-// - #project-panel-health: the Health tab. It holds, top to bottom: data-testid="architecture-facts" (the git
-//   facts: the hotspot table with each file's path), data-testid="architecture-report" (the Oracle's latest
+// - #project-panel-health: inside the Quality tab. It holds, top to bottom: data-testid="architecture-report" (the Oracle's latest
 //   report: "architecture-report-summary", and one "architecture-verdict" per area, its name and its verdict),
 //   then one data-testid="architecture-finding" per finding (its title). A finding not filed yet has two
 //   buttons: data-testid="architecture-create-issue" ("Create issue": files a `refactor` issue on GitHub /
 //   GitLab) and "architecture-create-issue-prioritize" ("Create issue and prioritize": the same, then a
 //   planned roadmap item). Once filed, both buttons are gone and data-testid="architecture-finding-issue"
 //   (a link, "#<number>"; "architecture-finding-stage" the roadmap stage when prioritized) takes their place.
-//   "Create issues" (data-testid="architecture-create-issues") files the findings shown.
+//   "Create issues" (data-testid="architecture-create-issues") files the findings shown. Below them,
+//   data-testid="architecture-git-numbers" (a <details>, folded) holds data-testid="architecture-facts" (the
+//   git facts: the hotspot table with each file's path).
 // In simulation the issue is filed into the synced backlog (<workspace>/backlog/<project id>.json) with the
 // next free number, its labels kept (packages/engine/domains/discovery/discovery-commit.js simulatedExec).
 
@@ -47,10 +49,11 @@ const buttonId = (label) => {
 
 // ---- the project page's tabs ------------------------------------------------------------------------------
 
-Then("the project page's tabs are {string}, {string}, {string} and {string}, in this order", async ({ e2e }, a, b, c, d) => {
+// the project screen's tabs: six of them
+Then("the project page's tabs are {string}, {string}, {string}, {string}, {string} and {string}, in this order", async ({ e2e }, a, b, c, d, f, g) => {
   const tabs = projectTabs(e2e.window).getByRole('tab');
-  await expect(tabs).toHaveCount(4, { timeout: LOAD_TIMEOUT });
-  const ids = [a, b, c, d];
+  await expect(tabs).toHaveCount(6, { timeout: LOAD_TIMEOUT });
+  const ids = [a, b, c, d, f, g];
   for (let i = 0; i < ids.length; i += 1) {
     await expect(tabs.nth(i), `tab ${i + 1}`).toHaveAttribute('data-testid', ids[i]);
   }
@@ -73,16 +76,21 @@ Then('the City tab has no Facts and City switch', async ({ e2e }) => {
 
 // ---- the Health tab --------------------------------------------------------------------------------------
 
-Then("the Health tab shows the git facts of {string} and {string} above the Oracle's report", async ({ e2e }, a, b) => {
+// the project screen's tabs: the report leads, the git facts are folded below it under "Git numbers"
+Then("the Health tab shows the Oracle's report above the git facts of {string} and {string}, folded until opened", async ({ e2e }, a, b) => {
   const page = e2e.window;
+  const git = health(page).getByTestId('architecture-git-numbers');
   const facts = health(page).getByTestId('architecture-facts');
   const report = health(page).getByTestId('architecture-report');
+  await expect(report).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(git).toBeVisible();
+  await expect(facts).toBeHidden();
+  await git.locator(':scope > summary').click();
   await expect(facts).toBeVisible({ timeout: LOAD_TIMEOUT });
   for (const file of [a, b]) await expect(facts, `the facts' "${file}"`).toContainText(file, { timeout: LOAD_TIMEOUT });
-  await expect(report).toBeVisible();
   const factsBox = await facts.boundingBox();
   const reportBox = await report.boundingBox();
-  expect(factsBox.y, 'the git facts come above the report').toBeLessThan(reportBox.y);
+  expect(reportBox.y, 'the report comes above the git facts').toBeLessThan(factsBox.y);
 });
 
 Then('the Health tab shows the report summary {string} with a verdict for the areas {string} and {string}', async ({ e2e }, summary, a, b) => {

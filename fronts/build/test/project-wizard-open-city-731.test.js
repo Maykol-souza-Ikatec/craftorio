@@ -151,5 +151,5 @@ test('#731 #730 "Open the city" finishes the wizard and lands on the project\'s 
   assert.equal(wizardClosed(app), true, 'the wizard closed');
   assert.equal(String(app.state().view), 'project', 'the project page is open');
   assert.equal(String(app.state().pv?.id), PID, 'on the new project');
-  assert.equal(String(app.state().pv?.tab), 'city', 'on its City tab');
+  assert.deepEqual([String(app.state().pv?.tab), String(app.state().pv?.codeView)], ['code', 'city'], 'on its City, the Code tab first view');
 });

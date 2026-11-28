@@ -38,7 +38,7 @@ async function overview({ repository = async () => plain(REPOSITORY) } = {}) {
       envDetails: async () => [],
     },
   });
-  page.run('openProjectView("p1")');
+  page.run('openProjectView("p1", { tab: "settings" })'); // the project screen's tabs: the workflows are on Settings
   await settle(40);
   return { page, asked };
 }

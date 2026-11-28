@@ -1,25 +1,30 @@
 /* global api */
-// A project's page (Projects › a project, #354): its name, then the tabs Overview (its folder,
-// repository and unpushed commits, #741: its Project settings, the one editor of the project's fields,
-// project-settings.js, opened by a Projects card's Edit; its workflow set and default, projects/project-workflows.js #486,
-// and its runs in the shared run list, run-list.js: paged with an
-// infinite scroll, filters and search answered by the service, #200), City (project-architecture.js,
-// #373: the project's 3D city and its Analyze), Health (project-health.js, #730: the git facts, the
-// Oracle's report and its findings, each of which becomes an issue; the Seeds section below it,
-// project-seeds.js, #360) and Conflict map (project-conflict-map.js), in this order (#730: no
-// Architecture or Refactor tab any more; a tab remembered as one of them opens the Overview). The
-// selected tab is remembered per project. The page is the header's project: opening
+// A project's page (Projects › a project, #354): its name, Open folder and Start workflow, then the tabs by
+// subject (the owner's redesign of 2026-11-28, proposal B with C's panel), in this order:
+// - Summary (project-summary.js): the Next steps card below, then a card per tab, each with its "Open";
+// - Runs: the project's runs in the shared run list (run-list.js: paged with an infinite scroll, filters and
+//   search answered by the service, #200);
+// - Code: the City (project-architecture.js, #373: the 3D city and its Analyze) and the Conflict map
+//   (project-conflict-map.js), one at a time behind a two-button switch (data-pv-code, remembered per project);
+// - Quality (project-health.js, #730's Health tab: the Oracle's findings, each of which becomes an issue, with
+//   the git facts folded below);
+// - Reports (project-seeds.js, #360: the analysis seeds, once at the end of the Health tab);
+// - Settings: the Project settings (project-settings.js, #741, the one editor of the project's fields, open
+//   here), the Ways of working interview (project-ways-of-working.js, #487), the workflow set and default
+//   (projects/project-workflows.js, #486) and the platform triggers (#568).
+// A tab remembered or asked for by its old name opens its new home: overview → Summary, city and conflicts →
+// Code on that view, health → Quality (#730's architecture and refactor → Summary). The selected tab is
+// remembered per project. The page is the header's project: opening
 // one makes it the app's project, and choosing another in the header switches the page to it.
-// No sidebar entry of its own: Projects stays lit (`menu`). The header's "Ways of working" opens the
-// interview drawer (project-ways-of-working.js, #487). After the new-project wizard's Finish (#642, spec
-// R11) the Overview leads with the Next steps card (project-next-steps, as mock-7 of
+// No sidebar entry of its own: Projects stays lit (`menu`). After the new-project wizard's Finish (#642, spec
+// R11) the Summary leads with the Next steps card (project-next-steps, as mock-7 of
 // docs/work/first-project-onboarding/images, #669: "<name> is ready · <n> workflows" in its head (the count only
 // for a project with its own workflow set), then a grid of entries:
 // next-step-po-issue (#744) → the Product Owner's chat in issue mode on the project (Actions openPoIssue),
 // done with the filed issue's link once one was filed through it (localStorage craftorio.nextStepsPoIssue),
 // next-step-refactors (#744: left out when the project has no proposal), the project's proposals with a checkbox each and "File and add <n>" (the checked ones
 // filed and added to the roadmap, then the Roadmap), next-step-idea → the Inbox, next-step-cadence's "Turn on"
-// → the Health tab, where the findings become issues (#730; it does not turn anything on itself), and
+// → the Quality tab, where the findings become issues (#730; it does not turn anything on itself), and
 // next-step-release-ci / next-step-screenshots shown disabled (later phases), their reason in the button's
 // tooltip and a line (#744); #22: the idea step shows next-step-idea-done instead of its button once the
 // project's Inbox has a card (api.listDiscoveryCards, read once per page), and the screenshots step is
@@ -36,9 +41,23 @@
 // (view-registry.js); uses app.js globals ($, esc, state, api, errMsg, showView, openDrawer,
 // noteRunMeta) and showProjects (views/projects/projects.js).
 
-// [id, i18n key of its label]
-const PV_TABS = [['overview', 'project.overview'], ['city', 'project.city'], ['health', 'project.health'], ['conflicts', 'project.conflict_map']];
+// [id, i18n key of its label]; each tab is data-testid="project-tab-<id>": project-tab-summary, project-tab-runs,
+// project-tab-code, project-tab-quality, project-tab-reports, project-tab-settings
+const PV_TABS = [['summary', 'project.tab_summary'], ['runs', 'project.tab_runs'], ['code', 'project.tab_code'], ['quality', 'project.tab_quality'], ['reports', 'project.tab_reports'], ['settings', 'project.tab_settings']];
 const PV_TABS_KEY = 'craftorio.projectTabs';
+// the Code tab's two views: [id, i18n key of its label]
+const PV_CODE_VIEWS = [['city', 'project.city'], ['conflicts', 'project.conflict_map']];
+const PV_CODE_KEY = 'craftorio.projectCodeView';
+// a tab's old name → [its tab, the Code view it opens]
+const PV_TAB_ALIASES = { overview: ['summary'], city: ['code', 'city'], conflicts: ['code', 'conflicts'], health: ['quality'] };
+
+// a tab asked for or remembered, by its name or an old one → { tab, code } (code: the Code view it names, or null);
+// anything else → the Summary
+function resolveProjectTab(name) {
+  if (PV_TABS.some(([id]) => id === name)) return { tab: name, code: null };
+  const [tab, code = null] = PV_TAB_ALIASES[name] || ['summary'];
+  return { tab, code };
+}
 
 // a map per project kept in localStorage under `key`: { <projectId>: <value> }
 function pvStored(key) {
@@ -250,30 +269,45 @@ function onNextStepClick(step) {
   }
   else if (step === 'idea') showView('inbox');
   else if (step === 'cadence' && state.pv) {
-    state.pv.tab = 'health';
-    rememberProjectTab(state.pv.id, state.pv.tab);
+    selectProjectTab(state.pv, 'quality');
     renderProjectView();
   }
 }
 
+// the page `pv` on tab `name` (its own name or an old one), remembered per project; an old name of a Code
+// view opens it
+function selectProjectTab(pv, name) {
+  const { tab, code } = resolveProjectTab(name);
+  pv.tab = tab;
+  rememberProjectTab(pv.id, tab);
+  if (code) selectCodeView(pv, code);
+}
+
+function selectCodeView(pv, view) {
+  pv.codeView = PV_CODE_VIEWS.some(([id]) => id === view) ? view : 'city';
+  pvRemember(PV_CODE_KEY, pv.id, pv.codeView);
+}
+
 function newProjectPage(id) {
-  const tab = projectTabs()[id];
+  const { tab, code } = resolveProjectTab(projectTabs()[id]);
+  const savedCode = pvStored(PV_CODE_KEY)[id];
   return {
     id, project: state.projects.find((p) => p.id === id) || null, runs: null, error: null, filter: 'all', showSim: false, q: '', expanded: new Set(), msgs: new Map(),
     nextStepProposals: undefined, nextStepIdeas: undefined, nextStepDeps: undefined, nextStepAwaiting: undefined, nextStepKind: undefined, nextStepKindRead: null, nextStepPicked: new Set(),
-    tab: PV_TABS.some(([t]) => t === tab) ? tab : 'overview',
+    tab, codeView: code || (PV_CODE_VIEWS.some(([v]) => v === savedCode) ? savedCode : 'city'), reloadSummary: false,
   };
 }
 
-// tab: open the page on this tab (the Conflict map links); nextSteps: show the Next steps card (the
-// wizard's Finish, #642); while the card is open the page opens on the Overview that leads with it;
-// settings: the Overview with its Project settings open (#741: a Projects card's Edit)
+// tab: open the page on this tab, by its name or an old one (the Conflict map links ask for 'conflicts', the
+// city's "Open in Facts" for 'health'); nextSteps: show the Next steps card (the wizard's Finish, #642); while
+// the card is open the page opens on the Summary that leads with it; settings: the Settings tab with its
+// Project settings open (#741: a Projects card's Edit)
 function openProjectView(id, { tab = null, nextSteps: withNextSteps = false, settings = false } = {}) {
   if (withNextSteps) rememberNextSteps(id, 'open');
   if (state.pv?.id !== id) state.pv = newProjectPage(id);
-  if (settings) { tab = 'overview'; state.pv.openSettings = true; }
-  if (!tab && nextSteps()[id] === 'open') tab = 'overview';
-  if (tab) { state.pv.tab = tab; rememberProjectTab(id, tab); }
+  if (settings) { tab = 'settings'; state.pv.openSettings = true; }
+  if (!tab && nextSteps()[id] === 'open') tab = 'summary';
+  if (tab) selectProjectTab(state.pv, tab);
   // the header's project follows the page (the page is drawn right after)
   window.CurrentProject?.set(id, { redraw: false });
   showView('project');
@@ -322,56 +356,92 @@ function renderProjectView() {
     </div>
     <div class="row">
       <button class="btn ghost" id="pv-open-folder" ${p?.exists ? '' : 'disabled'}>${t('project.open_folder')}</button>
-      <button class="btn ghost" id="pv-ways-of-working" data-testid="project-ways-of-working" ${p?.exists ? '' : 'disabled'}>${t('project.ways_of_working')}</button>
-      <button class="btn ghost" id="pv-mockups" data-testid="project-mockups" title="${esc(t('mockups.overview_link_title'))}">${t('mockups.overview_link')}</button>
       <button class="btn primary" id="pv-start">${t('project.start_workflow')}</button>
     </div>`;
   $('#pv-open-folder').onclick = () => p && api.openPath(p.folder);
-  // #625 (D1): the Overview's door to Plan & Design › Mockups, for this page's project
-  $('#pv-mockups').onclick = () => {
-    if (window.CurrentProject?.get?.() !== pv.id) window.CurrentProject?.set?.(pv.id, { redraw: false });
-    showView('mockups');
-  };
-  // #487: the interview drawer (project-ways-of-working.js)
-  $('#pv-ways-of-working').onclick = () => p && window.ProjectWaysOfWorking?.open(p);
   $('#pv-start').onclick = () => openDrawer({ project: pv.id });
+  // a tab's count of what waits for the owner (the Reports tab: the seeds to update, from the Summary's read)
+  // (the tab keeps its name for assistive tech and role queries: the count says it in its tooltip)
+  const count = (id) => (id === 'reports' && pv.staleReports ? ` <span class="badge warn pv-tab-count" data-testid="project-tab-count-${id}" aria-hidden="true" title="${esc(t('project_summary.reports_stale', { count: pv.staleReports }))}">${pv.staleReports}</span>` : '');
   $('#project-tabs').innerHTML = PV_TABS.map(([id, label]) =>
-    `<button type="button" class="tab${pv.tab === id ? ' active' : ''}" role="tab" data-pv-tab="${id}" data-testid="project-tab-${id}" aria-selected="${pv.tab === id}" aria-controls="project-panel-${id}">${t(label)}</button>`).join('');
+    `<button type="button" class="tab${pv.tab === id ? ' active' : ''}" role="tab" data-pv-tab="${id}" data-testid="project-tab-${id}" aria-selected="${pv.tab === id}" aria-controls="project-panel-${id}">${t(label)}${count(id)}</button>`).join('');
   for (const [id] of PV_TABS) $(`#project-panel-${id}`).classList.toggle('hidden', pv.tab !== id);
-  if (pv.tab === 'conflicts') window.ProjectConflictMap?.show(pv.id, $('#project-conflicts'));
-  if (pv.tab === 'city') window.ProjectArchitecture?.show(pv.id, $('#project-city'));
-  if (pv.tab === 'health') {
-    window.ProjectHealth?.show(pv.id, $('#project-health'));
-    window.ProjectSeeds?.show(pv.id, $('#project-seeds'));
-  }
-  if (pv.tab !== 'overview') return;
-  loadNextStepProposals(pv);
-  loadNextStepIdeas(pv);
-  loadNextStepDeps(pv);
-  loadNextStepAwaiting(pv);
-  loadNextStepKind(pv);
-  $('#project-next-steps-box').innerHTML = nextStepsMarkup(pv);
-  $('#project-info').innerHTML = `
-    <dl class="kv">
-      <dt>${t('project.folder')}</dt><dd class="${p && !p.exists ? 'warn-text' : ''}">${esc(p?.folder || '—')}${p && !p.exists ? t('project.not_found') : ''}</dd>
-      <dt>${t('project.repository')}</dt><dd>${esc(p?.repo || '—')}</dd>
-      ${pv.local?.ahead > 0 ? `<dt>${t('project.not_pushed')}</dt><dd class="warn-text">${t(pv.local.issues?.length ? 'project.commits_on_local_base_closes' : 'project.commits_on_local_base', { count: pv.local.ahead, base: esc(pv.local.base), issues: esc((pv.local.issues || []).map((n) => `#${n}`).join(', ')) })}</dd>` : ''}
-    </dl>`;
-  // #741: the one editor of the project's own fields (project-settings.js)
-  window.ProjectSettings?.show(p, $('#project-settings-box'), { open: !!pv.openSettings });
-  pv.openSettings = false;
-  // #486: the project's workflow set and default, edited here (project-workflows.js)
-  window.ProjectWorkflows?.showPage(p, $('#project-workflows'));
-  // #568: the repository's platform triggers, their switch, last event and runs (project-triggers.js)
-  window.ProjectTriggers?.show(p, $('#project-triggers'));
-  renderRunList(pv, {
-    prefix: 'project', box: '#project-runs', empty: t('project.no_workflows_have_run_in_this'),
-    start: () => openDrawer({ project: pv.id }), rerender: renderProjectView,
-    reload: () => loadProjectRuns(), loadMore: () => loadProjectRuns('more'),
-  });
+  PROJECT_TAB_PAINTERS[pv.tab]?.(pv, p);
 }
 
-// the page's delegated clicks: the Next steps card, a tab, then the Conflict map tab's controls and rows
+// each tab's painter, called when it is on screen (the page redraws on run events: each one is cheap)
+const PROJECT_TAB_PAINTERS = {
+  summary(pv) {
+    loadNextStepProposals(pv);
+    loadNextStepIdeas(pv);
+    loadNextStepDeps(pv);
+    loadNextStepAwaiting(pv);
+    loadNextStepKind(pv);
+    $('#project-next-steps-box').innerHTML = nextStepsMarkup(pv);
+    window.ProjectSummary?.onData(noteSummaryData);
+    window.ProjectSummary?.show(pv, $('#project-summary-box'), { reload: pv.reloadSummary });
+    pv.reloadSummary = false;
+  },
+  runs(pv) {
+    renderRunList(pv, {
+      prefix: 'project', box: '#project-runs', empty: t('project.no_workflows_have_run_in_this'),
+      start: () => openDrawer({ project: pv.id }), rerender: renderProjectView,
+      reload: () => loadProjectRuns(), loadMore: () => loadProjectRuns('more'),
+    });
+  },
+  code(pv) {
+    $('#project-code-switch').innerHTML = PV_CODE_VIEWS.map(([id, label]) =>
+      `<button type="button" class="${pv.codeView === id ? 'active' : ''}" data-pv-code="${id}" data-testid="project-code-${id}" aria-pressed="${pv.codeView === id}">${t(label)}</button>`).join('');
+    for (const [id] of PV_CODE_VIEWS) $(`#project-panel-${id}`).classList.toggle('hidden', pv.codeView !== id);
+    if (pv.codeView === 'conflicts') window.ProjectConflictMap?.show(pv.id, $('#project-conflicts'));
+    else window.ProjectArchitecture?.show(pv.id, $('#project-city'));
+  },
+  quality(pv) { window.ProjectHealth?.show(pv.id, $('#project-health')); },
+  reports(pv) { window.ProjectSeeds?.show(pv.id, $('#project-seeds')); },
+  settings(pv, p) {
+    // #741: the one editor of the project's own fields (project-settings.js), open the first time the tab shows
+    window.ProjectSettings?.show(p, $('#project-settings-box'), { open: !!pv.openSettings || !pv.settingsShown });
+    pv.openSettings = false;
+    pv.settingsShown = true;
+    // #487: the Ways of working interview (project-ways-of-working.js)
+    const wow = $('#pv-ways-of-working');
+    wow.disabled = !p?.exists;
+    wow.onclick = () => p && window.ProjectWaysOfWorking?.open(p);
+    // #486: the project's workflow set and default, edited here (project-workflows.js)
+    window.ProjectWorkflows?.showPage(p, $('#project-workflows'));
+    // #568: the repository's platform triggers, their switch, last event and runs (project-triggers.js)
+    window.ProjectTriggers?.show(p, $('#project-triggers'));
+  },
+};
+
+// the Summary's reads tell the Reports tab's count
+function noteSummaryData({ id, stale }) {
+  if (state.pv?.id !== id || state.pv.staleReports === stale) return;
+  state.pv.staleReports = stale;
+  if (state.view === 'project') renderProjectView();
+}
+
+// a click that moves the page: a tab, a Summary card's Open (data-pv-goto="<tab>[:<code view>]") or the Code
+// tab's switch; true when it was one
+function onProjectNavClick(e) {
+  const pv = state.pv;
+  if (!pv) return false;
+  const tab = e.target.closest('[data-pv-tab]');
+  const go = e.target.closest('[data-pv-goto]');
+  const code = e.target.closest('[data-pv-code]');
+  if (tab) selectProjectTab(pv, tab.dataset.pvTab);
+  else if (go) {
+    const [to, view] = go.dataset.pvGoto.split(':');
+    selectProjectTab(pv, to);
+    if (view) selectCodeView(pv, view);
+  }
+  else if (code) selectCodeView(pv, code.dataset.pvCode);
+  else return false;
+  renderProjectView();
+  return true;
+}
+
+// the page's delegated clicks: the Next steps card, the tabs and the Summary's doors, then each tab's own
 function onProjectPageClick(e) {
   // a proposal's checkbox of the card: its count on File and add (the box keeps its own checked state)
   const pick = e.target.closest('[data-next-refactor]');
@@ -390,13 +460,8 @@ function onProjectPageClick(e) {
     renderProjectView();
     return;
   }
-  const tab = e.target.closest('[data-pv-tab]');
-  if (tab && state.pv) {
-    state.pv.tab = tab.dataset.pvTab;
-    rememberProjectTab(state.pv.id, state.pv.tab);
-    renderProjectView();
-    return;
-  }
+  if (onProjectNavClick(e)) return;
+  if (window.ProjectSummary?.onClick(e)) return;
   if (window.ProjectWorkflows?.onClick(e)) return;
   if (!window.ProjectArchitecture?.onClick(e) && !window.ProjectHealth?.onClick(e) && !window.ProjectSeeds?.onClick(e)) window.ProjectConflictMap?.onClick(e);
 }
@@ -409,12 +474,11 @@ registerView({
         <button id="btn-project-back" class="link-btn back-link" type="button">${t('project.projects')}</button>
         <div id="project-head" class="page-head"></div>
         <div id="project-tabs" class="tabs page-tabs" role="tablist" aria-label="${t('project.project')}"></div>
-        <div id="project-panel-overview" role="tabpanel" aria-label="${t('project.overview')}" data-testid="project-overview">
+        <div id="project-panel-summary" role="tabpanel" aria-label="${t('project.tab_summary')}" data-testid="project-overview">
           <div id="project-next-steps-box"></div>
-          <div id="project-info" class="pr-head-info"></div>
-          <div id="project-settings-box"></div>
-          <div id="project-workflows"></div>
-          <div id="project-triggers"></div>
+          <div id="project-summary-box"></div>
+        </div>
+        <div id="project-panel-runs" class="hidden" role="tabpanel" aria-label="${t('project.tab_runs')}" data-testid="project-runs-panel">
           <div class="pr-toolbar">
             <div id="project-run-filters" class="chips"></div>
             <span class="spacer"></span>
@@ -425,15 +489,31 @@ registerView({
           <p id="project-runs-error" class="error small"></p>
           <div id="project-runs" class="pr-list"></div>
         </div>
-        <div id="project-panel-city" class="hidden" role="tabpanel" aria-label="${t('project.city')}" data-testid="project-city">
-          <div id="project-city"></div>
+        <div id="project-panel-code" class="hidden" role="tabpanel" aria-label="${t('project.tab_code')}" data-testid="project-code-panel">
+          <div id="project-code-switch" class="seg pv-code-switch" role="group" aria-label="${t('project.code_view')}"></div>
+          <div id="project-panel-city" data-testid="project-city">
+            <div id="project-city"></div>
+          </div>
+          <div id="project-panel-conflicts" class="hidden" data-testid="project-conflict-map">
+            <div id="project-conflicts"></div>
+          </div>
         </div>
-        <div id="project-panel-health" class="hidden" role="tabpanel" aria-label="${t('project.health')}" data-testid="project-health-panel">
-          <div id="project-health"></div>
+        <div id="project-panel-quality" class="hidden" role="tabpanel" aria-label="${t('project.tab_quality')}">
+          <div id="project-panel-health" data-testid="project-health-panel">
+            <div id="project-health"></div>
+          </div>
+        </div>
+        <div id="project-panel-reports" class="hidden" role="tabpanel" aria-label="${t('project.tab_reports')}" data-testid="project-reports-panel">
           <div id="project-seeds"></div>
         </div>
-        <div id="project-panel-conflicts" class="hidden" role="tabpanel" aria-label="${t('project.conflict_map')}" data-testid="project-conflict-map">
-          <div id="project-conflicts"></div>
+        <div id="project-panel-settings" class="hidden" role="tabpanel" aria-label="${t('project.tab_settings')}" data-testid="project-settings-panel">
+          <div id="project-settings-box"></div>
+          <section class="card pv-wow" data-testid="project-ways-of-working-section">
+            <div class="pv-wow-text"><h3>${t('project.ways_of_working')}</h3><p class="small muted">${t('project.ways_of_working_lead')}</p></div>
+            <button type="button" class="btn" id="pv-ways-of-working" data-testid="project-ways-of-working">${t('project.ways_of_working_open')}</button>
+          </section>
+          <div id="project-workflows"></div>
+          <div id="project-triggers"></div>
         </div>
       </section>`,
   mount() {
@@ -461,6 +541,7 @@ registerView({
       state.pv.nextStepIdeas = undefined; // #22: the Inbox read again on the way back
       state.pv.nextStepKindRead = null; // #75: and the kind (a user interface may have been added)
       state.pv.nextStepAwaiting = undefined; // #40: and the acceptance (accepted on Definitions meanwhile)
+      state.pv.reloadSummary = true; // the Summary's cards read again (a report or a finding may have moved)
     }
     renderProjectView();
     loadProjectRuns(state.pv?.runs ? 'refresh' : 'reset');

@@ -302,6 +302,9 @@ test('#729 after Finish, the project page shows the three cards with the variant
   await pickVariant(app, 'ci', 'pr+release');
   await finish(app);
   await app.settle(30);
+  // the project screen's tabs: the workflows are on the Settings tab
+  app.run(`openProjectView(${JSON.stringify(PID)}, { tab: 'settings' })`);
+  await app.settle(30);
   const cards = cardsOn(app);
   assert.deepEqual(cards.map((c) => c.id), ['feature', 'fix', 'release'], 'one card per workflow picked');
   const feature = cards.find((c) => c.id === 'feature').text;

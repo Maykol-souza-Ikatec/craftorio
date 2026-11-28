@@ -1,14 +1,15 @@
 Feature: Projects, a screen of the menu with a page per project
   Projects is back in the menu (Code & Build, before Backlog) and is no longer a page of Settings.
-  The Projects screen lists the project cards; a card opens the project's page, whose tabs are
-  Overview (folder, repository, unpushed commits, runs), City, Health and Conflict map (the files most
-  runs edit), since #730. The Roadmap and Analytics › Performance no longer draw a conflict map of
-  their own: a one-line link leads to the project's Conflict map tab.
+  The Projects screen lists the project cards; a card opens the project's page, whose tabs are, since the
+  project screen's tabs (the owner's redesign of 2026-11-28), Summary (a card per tab, the folder, repository
+  and unpushed commits among them), Runs, Code (the City and the Conflict map, the files most runs edit, one
+  at a time), Quality, Reports and Settings. The Roadmap and Analytics › Performance no longer draw a conflict
+  map of their own: a one-line link leads to the project's Conflict map.
   The demo project "demo-app" (features/support/app.js) points to github.com/example/demo-app, has 2
   commits not pushed on its local main, and its folder is a plain folder, not a git repository.
 
   @issue-354
-  Scenario: Projects opens from the menu, and a project's page has the Overview, City, Health and Conflict map tabs
+  Scenario: Projects opens from the menu, and a project's page has the Summary, Runs, Code, Quality, Reports and Settings tabs
     Given the app is open
     Then "Backlog" comes right after "Projects" in the sidebar
     When I open "Settings" in the sidebar
@@ -17,11 +18,12 @@ Feature: Projects, a screen of the menu with a page per project
     Then the Projects screen offers "Open folder" and "New project"
     And the Projects screen lists the project "demo-app"
     When I open the project "demo-app" from the Projects screen
-    Then the project page of "demo-app" has the tabs "Overview", "City", "Health" and "Conflict map"
-    And the project tab "Overview" is selected
+    Then the project page of "demo-app" has the tabs "Summary", "Runs", "Code", "Quality", "Reports" and "Settings"
+    And the project tab "Summary" is selected
     And the Overview shows the repository "https://github.com/example/demo-app" and 2 commits not pushed
     When I open the "Conflict map" project tab
-    Then the project tab "Conflict map" is selected
+    Then the project tab "Code" is selected
+    And the Code tab shows its "Conflict map"
     And the Conflict map tab says the project folder is not a git repository
 
   @issue-354
@@ -36,28 +38,31 @@ Feature: Projects, a screen of the menu with a page per project
     And the Roadmap draws no Conflict map panel
     When I follow the link "Conflict map: in Projects › demo-app"
     Then the project page of "demo-app" is open
-    And the project tab "Conflict map" is selected
+    And the project tab "Code" is selected
+    And the Code tab shows its "Conflict map"
 
   # #486's scenarios of the project dialog's Create mode (its Workflows block) are gone with that dialog (#741):
   # creating a project is the new-project wizard only, whose workflows step onboarding.feature covers; the
   # project's Overview cards are project-workflows-729.feature's.
 
-  # #730: a project's page has the tabs Visão geral · Cidade · Saúde · Mapa de conflitos (Overview, City, Health,
-  # Conflict map), in this order. The Architecture tab and its Fatos | Cidade switch are gone (the City is a tab
-  # of its own, the facts are on Health), and so is the Refactor tab (the findings are filed from Health).
+  # #730, then the project screen's tabs: a project's page has the tabs Resumo · Execuções · Código · Qualidade ·
+  # Relatórios · Configurações, in this order. The Architecture tab and its Fatos | Cidade switch are gone (the
+  # City is the Code tab's first view, the facts are on Quality), and so is the Refactor tab (the findings are
+  # filed from Quality).
   @issue-730
-  Scenario: In Português (Brasil) a project's page has the tabs Visão geral, Cidade, Saúde and Mapa de conflitos in this order, and no Refatoração
+  Scenario: In Português (Brasil) a project's page has the tabs Resumo, Execuções, Código, Qualidade, Relatórios and Configurações in this order, and no Refatoração
     Given the app is open
     When I open "Settings" in the sidebar
     And I open the "General" settings tab
     And I choose "Português (Brasil)" as the "Interface" language
     And I open "Projetos" in the sidebar
     And I open the project "demo-app" from the Projects screen
-    Then the project page of "demo-app" has the tabs "Visão geral", "Cidade", "Saúde" and "Mapa de conflitos"
-    And the project page's tabs are "project-tab-overview", "project-tab-city", "project-tab-health" and "project-tab-conflicts", in this order
+    Then the project page of "demo-app" has the tabs "Resumo", "Execuções", "Código", "Qualidade", "Relatórios" and "Configurações"
+    And the project page's tabs are "project-tab-summary", "project-tab-runs", "project-tab-code", "project-tab-quality", "project-tab-reports" and "project-tab-settings", in this order
     And the project page has no "Refatoração" tab and no "Arquitetura" tab
     When I open the "Cidade" project tab
-    Then the project tab "Cidade" is selected
+    Then the project tab "Código" is selected
+    And the Code tab shows its "Cidade"
     And the City tab has no Facts and City switch
 
   # #741: an onboarding closed before Finish is not lost. The project's card says "Onboarding not finished"

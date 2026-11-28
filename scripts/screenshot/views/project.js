@@ -511,7 +511,11 @@ async function afterOpen({ args, click, js, project }) {
   // the tab's first read never ends: its loading state stays on screen
   if (tab === 'conflicts' && args.mode === 'loading') stubChannel('analytics:performance', () => new Promise(() => {}));
   const architecture = (tab === 'city' || tab === 'health') && stubArchitecture(args.mode);
-  await click(`[data-pv-tab="${tab}"]`);
+  // the project screen's tabs: an old tab name opens its new home (city / conflicts → Code, health → Quality,
+  // overview → Summary), and the seeds modes the Reports tab; a new name (--tab summary | runs | code | quality |
+  // reports | settings) opens that tab
+  const target = args.mode?.startsWith('seeds') ? 'reports' : tab;
+  await js(`openProjectView(${JSON.stringify(project.id)}, { tab: ${JSON.stringify(target)} })`);
   if (architecture) await showArchitecture({ mode: args.mode, click, js, project, ...architecture });
 }
 

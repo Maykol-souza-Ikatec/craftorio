@@ -4,7 +4,7 @@
 //
 // What the screens expose (the renderer's contract for these steps), skills/ui-conventions:
 // - data-testid="project-workflows-block": the Workflows block of the project's Overview
-//   (data-testid="project-overview"; the project dialog is gone, #741);
+//   (data-testid="project-settings-panel", the Settings tab since the project screen's tabs; the project dialog is gone, #741);
 // - #741: the project dialog's Create mode (its categories, hints and "Create one for this project") is gone:
 //   creating a project is the new-project wizard only; the steps of that mode below fail with that reason;
 // - data-testid="project-default-workflow": in the Overview's block, the project's default workflow's name.
@@ -23,7 +23,8 @@ const LOAD_TIMEOUT = 30000;
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const visible = (locator) => locator.filter({ visible: true });
 
-const projectOverview = (page) => visible(page.getByTestId('project-page')).first().getByTestId('project-overview').first();
+// the project screen's tabs: the Workflows block is on the Settings tab (the Overview's until then)
+const projectOverview = (page) => visible(page.getByTestId('project-page')).first().getByTestId('project-settings-panel').first();
 const blockIn = (scope) => scope.getByTestId('project-workflows-block').first();
 const overviewBlock = (page) => blockIn(projectOverview(page));
 // the scenario's scratch folder (the workspace is <scratch>/workspace)
@@ -276,6 +277,8 @@ Given('the demo project\'s folder is a git repository where one author commits s
 When('I open the Ways of working interview', async ({ e2e }) => {
   const page = projectPageOf(e2e.window);
   await expect(page).toBeVisible({ timeout: LOAD_TIMEOUT });
+  // the project screen's tabs: the interview's button is on the Settings tab
+  await page.getByTestId('project-tab-settings').click();
   await page.getByTestId('project-ways-of-working').first().click();
   await expect(interview(e2e.window)).toBeVisible({ timeout: LOAD_TIMEOUT });
 });

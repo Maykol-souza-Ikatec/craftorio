@@ -34,7 +34,7 @@ async function overview(project, { manifest = null } = {}) {
       envDetails: async () => [],
     },
   });
-  page.run('openProjectView("p1")');
+  page.run('openProjectView("p1", { tab: "settings" })'); // the project screen's tabs: the workflows are on Settings
   await settle(40);
   assert.equal(page.$('[data-testid="project-workflows-block"]') === null, false, 'the Workflows block is drawn');
   return page;

@@ -33,7 +33,7 @@ const PROJECTS = [
   { id: 'p1', name: 'Project One', repo: 'https://github.com/o/one', folder: 'C:/work/one', exists: true, isGit: true },
   { id: 'p2', name: 'Project Two', repo: 'https://github.com/o/two', folder: 'C:/work/two', exists: true, isGit: true },
 ];
-const TAB_LABELS = ['Overview', 'City', 'Health', 'Conflict map']; // #730
+const TAB_LABELS = ['Summary', 'Runs', 'Code', 'Quality', 'Reports', 'Settings']; // #730, then the project screen's tabs
 
 function page({ projects = PROJECTS, storage = {}, api = {} } = {}) {
   return loadApp({
@@ -202,15 +202,15 @@ test('#354 a click on a card opens that project\'s page, and it becomes the head
 
 // ---- a project's page ---------------------------------------------------------------------------
 
-test('#354 #730 a project\'s page has the tabs Overview, City, Health and Conflict map, Overview selected', async () => {
+test('#354 #730 a project\'s page has the tabs Summary, Runs, Code, Quality, Reports and Settings, Summary selected', async () => {
   const app = page();
   await app.boot();
   await openProject(app, 'p1');
   assert.deepEqual([...new Set(tabs(app).map((t) => t.label))], TAB_LABELS);
-  assert.deepEqual(selectedTabs(app), ['Overview']);
+  assert.deepEqual(selectedTabs(app), ['Summary']);
 });
 
-test('#354 the Overview tab shows the project\'s folder, repository and unpushed commits', async () => {
+test('#354 the Summary tab shows the project\'s folder, repository and unpushed commits', async () => {
   const app = page();
   await app.boot();
   await openProject(app, 'p1');
@@ -224,30 +224,30 @@ test('#354 a click on a tab selects it', async () => {
   const app = page();
   await app.boot();
   await openProject(app, 'p1');
-  await selectTab(app, 'Health');
-  assert.deepEqual(selectedTabs(app), ['Health']);
+  await selectTab(app, 'Quality');
+  assert.deepEqual(selectedTabs(app), ['Quality']);
 });
 
 test('#354 the selected tab is remembered per project', async () => {
   const app = page();
   await app.boot();
   await openProject(app, 'p1');
-  await selectTab(app, 'Conflict map');
+  await selectTab(app, 'Code');
   await openProject(app, 'p2');
   const p2 = selectedTabs(app);
   await openProject(app, 'p1');
-  assert.deepEqual([p2, selectedTabs(app)], [['Overview'], ['Conflict map']]);
+  assert.deepEqual([p2, selectedTabs(app)], [['Summary'], ['Code']]);
 });
 
 test('#354 the selected tab of a project is still selected in the next window', async () => {
   const app = page();
   await app.boot();
   await openProject(app, 'p1');
-  await selectTab(app, 'Health');
+  await selectTab(app, 'Quality');
   const next = page({ storage: Object.fromEntries(app.sandbox.localStorage.store) });
   await next.boot();
   await openProject(next, 'p1');
-  assert.deepEqual(selectedTabs(next), ['Health']);
+  assert.deepEqual(selectedTabs(next), ['Quality']);
 });
 
 test('#354 choosing another project in the header switches the open project page to it', async () => {
@@ -262,11 +262,11 @@ test('#354 choosing another project in the header switches the open project page
   assert.equal(app.callsTo('listProjectRuns').at(-1)[0], 'p2');
 });
 
-test('#354 #730 the Health tab of a project with no report says it was never analysed (no Refactor tab)', async () => {
+test('#354 #730 the Quality tab (#730\'s Health) of a project with no report says it was never analysed (no Refactor tab)', async () => {
   const app = page({ api: { architectureFacts: async () => ({ state: 'ok', model: null }), architectureReport: async () => ({ report: null, findings: [] }), listArchitectureReports: async () => [] } });
   await app.boot();
   await openProject(app, 'p1');
   assert.equal(tabs(app).some((t) => t.label === 'Refactor'), false);
-  await selectTab(app, 'Health');
+  await selectTab(app, 'Quality');
   assert.ok(region(app, 'architecture-state-never'), 'the never-analysed state');
 });

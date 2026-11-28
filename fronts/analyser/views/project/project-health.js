@@ -1,18 +1,21 @@
-// A project's Health tab (#730: the git facts and the Oracle's findings, in place of the Architecture
-// tab's Facts and of the Refactor tab), written for a human reader (#386, the pure parts in
+// A project's Quality tab (#730's Health tab; the project screen's tabs put the findings first and fold the
+// git facts below them: the files to refactor lead, each with its problem and proposal open, "Titles only"
+// folds them all), written for a human reader (#386, the pure parts in
 // packages/shared/architecture-facts-view.js). A lead row answers "how is this project?" (the report's
 // verdict in one line, the top 3 risks with their 0-100 score, the Danger Zone count, the languages as
-// GitHub's bar and legend). Then, on top, the git facts (architecture:facts, free, no model; numbers
+// GitHub's bar and legend). Then the Oracle's report and its findings (below), then the git facts folded
+// under "Git numbers" (data-testid="architecture-git-numbers", open on demand or for a City card's file;
+// architecture:facts, free, no model; numbers
 // from packages/shared/architecture-model.js), titled with an ⓘ that opens what the numbers cannot
 // tell: the commit, window, mass changes and shallow clone, the project's own quality gate as one row of
 // chips, the exclusions in one line (editable, architecture:setExclude), the complexity in one line
 // whose "How to measure" names the code languages not measured and how to install lizard (#385), the
 // hotspot table (file, lines, commits, rank, top co-changing file; complexity, worst function and
 // quadrant when measured, "—" for a file not measured, never 0), the Danger Zone scatter, its formula
-// and the monthly frames on demand. Below them the latest Oracle report (or the one picked): its summary,
+// and the monthly frames on demand. The report is the latest Oracle report (or the one picked): its summary,
 // the verdict per area as chips (data-testid="architecture-verdict"), the findings ranked by score, one
-// line each (score on a bar coloured by severity, target, one sentence, new / kept) with "Read more" for
-// the evidence and the refactor, filters by severity and new / kept with their counts, the gone ones
+// line each (score on a bar coloured by severity, target, one sentence, new / kept) then its Problem (the
+// evidence) and Proposal (the refactor), "Read less" / "Read more" folding one, filters by severity and new / kept with their counts, the gone ones
 // folded. A finding becomes an issue (#730, architecture:createIssue): "Create issue" files a refactor
 // issue with the finding's text, files and evidence; "Create issue and prioritize" also adds it to the
 // roadmap, enabled (#132); once filed the finding shows its issue's link and its stage instead of
@@ -86,11 +89,15 @@
     return `<div class="small muted arch-finding-proposal" data-testid="architecture-finding-proposal">${t('project_architecture.finding_proposal')} <span title="${esc(p.title)}">${esc(p.title)}</span> <span class="badge">${esc(p.status || '')}</span>${issue}</div>`;
   }
 
+  // a finding's details are open unless the owner folded them: one by one ("Read less"), or all with
+  // "Titles only" (then "Read more" opens one)
+  const isOpen = (key) => (cur.titlesOnly ? cur.expanded.has(key) : !cur.folded.has(key));
+
   // a finding: one line (its score on a bar coloured by its severity, its target, one sentence,
-  // new / kept), "Read more" opens the evidence and the refactor
+  // new / kept), then the problem (the evidence) and the proposal (the refactor) side by side
   function findingHtml(f, key) {
     const gone = f.status === 'gone';
-    const open = cur.expanded.has(key);
+    const open = isOpen(key);
     const files = (f.files || []).map((x) => `<span class="mono" title="${esc(x.path)}">${esc(x.lines ? `${x.path}:${x.lines}` : x.path)}</span>`).join(', ');
     return `<li class="arch-finding arch-row ${severityClass(f.severity)}${gone ? ' arch-gone' : ''}" data-testid="${gone ? 'architecture-finding-gone' : 'architecture-finding'}">
       <span class="arch-score" data-testid="architecture-finding-score" title="${esc(`${f.severity || 'no'} severity. ${ArchitectureFactsView.SCORE_FORMULA}`)}">${f.score}</span>
@@ -102,8 +109,10 @@
         ${proposalHtml(f.proposal)}
         <div class="arch-finding-details small${open ? '' : ' hidden'}" data-testid="architecture-finding-details">
           <div class="row"><span class="badge${f.severity === 'high' ? ' warn' : ''}">${esc(ArchitectureFactsView.severityLabel(f.severity))}</span><span class="badge mono">${esc(f.kind)}</span>${files}</div>
-          <p class="muted">${esc(f.evidence)}</p>
-          <p><b>${t('project_architecture.refactor')}</b> ${esc(f.refactor)}</p>
+          <div class="arch-finding-pair">
+            <div class="arch-finding-part arch-problem" data-testid="architecture-finding-problem"><b>${t('project_architecture.problem')}</b><p>${esc(f.evidence)}</p></div>
+            <div class="arch-finding-part arch-proposal" data-testid="architecture-finding-refactor"><b>${t('project_architecture.proposal')}</b><p>${esc(f.refactor)}</p></div>
+          </div>
         </div>
       </div>
     </li>`;
@@ -126,6 +135,7 @@
       <div class="seg" role="group" aria-label="${t('project_architecture.filter_by_severity')}">${b('', 'all', all.length)}${['high', 'medium', 'low'].map((k) => b('severity', k, counts.severity[k])).join('')}</div>
       <div class="seg" role="group" aria-label="${t('project_architecture.filter_by_new_or_kept')}">${['new', 'kept'].map((k) => b('status', k, counts.status[k])).join('')}</div>
       <span class="spacer"></span>
+      <button type="button" class="btn sm ghost" data-testid="architecture-titles-only" data-arch-titles aria-pressed="${!!cur.titlesOnly}">${t(cur.titlesOnly ? 'project_architecture.show_problem_and_proposal' : 'project_architecture.titles_only')}</button>
       <button type="button" class="btn sm" data-testid="architecture-create-issues" data-arch-create-all ${left && !cur.creating ? '' : 'disabled'} title="${esc(title)}">${t('project_architecture.create_issues')}</button>
     </div>`;
   }
@@ -339,7 +349,18 @@
     const noCommits = cur.facts.state === 'no-commits' ? `<div class="empty-state" data-testid="architecture-state-no-commits"><b>${t('project_architecture.no_commits_in_this_range')}</b><p class="muted">${t('project_architecture.widen_the_from_to_range_churn')}</p></div>` : '';
     const model = cur.facts.model;
     const lead = model || cur.view?.report ? overviewHtml(model) : '';
-    return `${controlsHtml()}${lead}${noCommits}${factsHeadHtml()}${model ? factsHtml() : ''}${stateHtml()}${rerunHtml()}`;
+    return `${controlsHtml()}${lead}${noCommits}${stateHtml()}${gitNumbersHtml(model)}${rerunHtml()}`;
+  }
+
+  // the git facts below the findings, folded under one line ("Git numbers" with the commits and files
+  // counted); open when the owner opened it or a City card asked for a file's row
+  function gitNumbersHtml(model) {
+    const open = cur.gitOpen || !!cur.focusFile;
+    const line = model ? `${plural(model.commits || 0, 'project_architecture.commits_count')} · ${plural((model.files || []).length, 'project_architecture.git_numbers_files')}` : '';
+    return `<details class="card arch-git" data-testid="architecture-git-numbers"${open ? ' open' : ''}>
+      <summary data-arch-git><b>${t('project_architecture.git_numbers')}</b> <span class="small muted">${esc(line)}</span></summary>
+      ${factsHeadHtml()}${model ? factsHtml() : ''}
+    </details>`;
   }
 
   function render() {
@@ -440,7 +461,16 @@
   }
 
   function toggleMore(key) {
-    if (!cur.expanded.delete(key)) cur.expanded.add(key);
+    const set = cur.titlesOnly ? cur.expanded : cur.folded;
+    if (!set.delete(key)) set.add(key);
+    render();
+  }
+
+  // "Titles only" folds every finding's problem and proposal; again opens them all
+  function toggleTitles() {
+    cur.titlesOnly = !cur.titlesOnly;
+    cur.expanded.clear();
+    cur.folded.clear();
     render();
   }
 
@@ -467,7 +497,7 @@
   function show(id, box) {
     if (cur?.id !== id) {
       cur = { id, box, facts: null, view: null, reports: [], estimate: null, error: null, loadError: null, loading: false, reportId: null, since: '', until: '', includeMass: true, editing: false, seq: 0,
-        filter: { severity: null, status: null }, expanded: new Set(), caveats: false, creating: false, rerunning: false, focusFile: null };
+        filter: { severity: null, status: null }, expanded: new Set(), folded: new Set(), titlesOnly: false, gitOpen: false, caveats: false, creating: false, rerunning: false, focusFile: null };
     }
     if (pendingFocus?.id === id) { cur.focusFile = pendingFocus.file; pendingFocus = null; }
     cur.box = box;
@@ -485,6 +515,14 @@
     if (filter) return () => setFilter(filter.dataset.archFilter);
     const more = e.target.closest('[data-arch-more]');
     if (more) return () => toggleMore(more.dataset.archMore);
+    if (e.target.closest('[data-arch-titles]')) return toggleTitles;
+    // the git numbers' summary: the browser folds it, the next draw keeps the owner's choice
+    if (e.target.closest('[data-arch-git]')) {
+      return () => {
+        cur.gitOpen = !e.target.closest('details')?.open;
+        if (!cur.gitOpen) cur.focusFile = null;
+      };
+    }
     if (e.target.closest('[data-arch-caveats]')) return () => { cur.caveats = !cur.caveats; render(); };
     if (e.target.closest('[data-arch-refresh]')) return () => load(true);
     if (e.target.closest('[data-arch-exclude-edit]')) return () => { cur.editing = true; render(); };
@@ -512,6 +550,7 @@
     else if (el.matches('[data-arch-report]')) {
       cur.reportId = el.value || null;
       cur.expanded.clear();
+      cur.folded.clear();
     }
     else return false;
     load();

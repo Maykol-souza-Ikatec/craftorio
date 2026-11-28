@@ -130,14 +130,16 @@ async function openHealth(t, opts, lang = 'en') {
 
 // ---- the layout -------------------------------------------------------------------------------------
 
-test('#730 Health shows the git facts on top and the Oracle\'s report below them', async (t) => {
+// the project screen's tabs turned #730's order: the files to refactor lead, the git facts fold below them
+test('Quality shows the Oracle\'s report first and the git facts below it, folded under "Git numbers"', async (t) => {
   const w = await openHealth(t);
   const order = Array.from(w.box.querySelectorAll('[data-testid]')).map((el) => el.getAttribute('data-testid'));
   const facts = order.indexOf('architecture-facts');
   const report = order.indexOf('architecture-report');
   assert.equal(facts >= 0, true, 'the git facts (data-testid="architecture-facts")');
   assert.equal(report >= 0, true, 'the Oracle\'s report (data-testid="architecture-report")');
-  assert.equal(facts < report, true, `the facts come first: facts at ${facts}, report at ${report}`);
+  assert.equal(report < facts, true, `the report comes first: report at ${report}, facts at ${facts}`);
+  assert.equal(q(w.box, 'architecture-facts').closest('details')?.getAttribute('data-testid'), 'architecture-git-numbers', 'folded under Git numbers');
 });
 
 test('#730 Health\'s report shows its summary and the verdict per area', async (t) => {
