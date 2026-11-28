@@ -139,8 +139,36 @@
 .pr-monitor-label { color: var(--muted); }
 .pr-monitor-value { justify-self: start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pr-monitor-error { color: var(--amber); margin: 0; }
-/* #810: Merge / Merge ignoring protection / Close under the card's lines */
-.pr-monitor-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+/* The card redesign (2026-11-28, proposal B; also the PRs screen's entries): the Result as a band in the state's
+   colour, the other lines as tiles side by side (they wrap on a narrow card), each with its icon */
+.pr-monitor { --pr-ok-bg: #15281e; --pr-ok-bd: #2c5a3c; --pr-ok: #86e3a6; --pr-bad-bg: #2d1618; --pr-bad-bd: #6b2c31; --pr-bad: #ff9d9d;
+  --pr-warn-bg: #2c2412; --pr-warn-bd: #6b5420; --pr-warn: #f5c46b; --pr-wait-bg: #172036; --pr-wait-bd: #2f4580; --pr-wait: #a9bcff;
+  --pr-idle-bg: var(--panel-2); --pr-idle-bd: #2b303c; --pr-idle: #c3c8d4; }
+.pr-monitor-at { margin-left: auto; }
+.pr-icon { flex: none; }
+.pr-verdict { display: flex; align-items: center; gap: 10px; border: 1px solid var(--pr-tone-bd); background: var(--pr-tone-bg); color: var(--pr-tone); border-radius: 8px; padding: 8px 12px; }
+.pr-verdict-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1 1 auto; }
+.pr-verdict-title { font-size: 14px; font-weight: 600; }
+.pr-verdict-sub { font-size: 12px; color: var(--text); overflow-wrap: anywhere; }
+.pr-verdict .pr-open-link { flex: none; }
+.pr-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 6px; }
+.pr-tile { display: flex; flex-direction: column; gap: 3px; min-width: 0; border: 1px solid var(--pr-tone-bd); background: var(--pr-tone-bg); border-radius: 8px; padding: 7px 10px; }
+.pr-tile-label { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--pr-tone); }
+.pr-tile-value { font-size: 12px; font-weight: 600; color: var(--text); overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.tone-ok { --pr-tone: var(--pr-ok); --pr-tone-bg: var(--pr-ok-bg); --pr-tone-bd: var(--pr-ok-bd); }
+.tone-bad { --pr-tone: var(--pr-bad); --pr-tone-bg: var(--pr-bad-bg); --pr-tone-bd: var(--pr-bad-bd); }
+.tone-warn { --pr-tone: var(--pr-warn); --pr-tone-bg: var(--pr-warn-bg); --pr-tone-bd: var(--pr-warn-bd); }
+.tone-wait { --pr-tone: var(--pr-wait); --pr-tone-bg: var(--pr-wait-bg); --pr-tone-bd: var(--pr-wait-bd); }
+.tone-idle { --pr-tone: var(--pr-idle); --pr-tone-bg: var(--pr-idle-bg); --pr-tone-bd: var(--pr-idle-bd); }
+/* #810: Merge / Merge ignoring protection / Close under the card's lines; the redesign: Open on GitHub / GitLab
+   after the merge buttons, Close quiet at the row's end */
+.pr-monitor-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.pr-monitor-actions .btn, .pr-open-link { display: inline-flex; align-items: center; gap: 6px; }
+.pr-open-link { text-decoration: none; }
+.pr-actions-gap { flex: 1 1 auto; }
+.pr-btn-warn { color: var(--pr-warn); border-color: var(--pr-warn-bd); }
+.pr-btn-close { color: var(--muted); }
+.pr-merging { cursor: progress; }
 /* #811: the PR's requests, the note and Ask for a fix, then the fix rounds */
 .pr-fix { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--border); padding-top: 8px; }
 .pr-request-list, .pr-fix-rounds { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
@@ -151,5 +179,4 @@
 .pr-request-body, .pr-fix-sent { padding-left: 24px; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .pr-fix-ask { display: flex; gap: 8px; align-items: flex-end; }
 .pr-fix-note { flex: 1; min-height: 32px; font-size: 12px; resize: vertical; }
-.rm-pr-card { padding: 6px 8px; gap: 4px; margin-top: 6px; }
-.rm-pr-card .pr-monitor-line { grid-template-columns: 76px minmax(0, 1fr); font-size: 11px; }
+.rm-pr-card { padding: 10px 12px; gap: 8px; margin-top: 8px; max-width: 640px; }

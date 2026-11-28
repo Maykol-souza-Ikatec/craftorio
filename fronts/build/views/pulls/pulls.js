@@ -69,30 +69,30 @@
 
   // ---- the screen ----------------------------------------------------------------------------
 
-  // the card's buttons, with the same test ids as the run's card; a click is this screen's (data-pull-action)
+  // the card's buttons, with the same test ids as the run's card, and "Open on GitHub / GitLab"; a click is this
+  // screen's (data-pull-action): the merge happens here, in the entry
   function buttonsHtml(pull) {
     const list = window.PrCard.buttons(pull.mergeOptions, { state: pull.state }).filter((b) => ACTIONS[b.id]);
-    if (!list.length) return '';
-    const row = list.map((b) => `<button type="button" class="btn sm ${b.id === 'merge' ? 'primary' : 'ghost'}" data-testid="${ACTIONS[b.id]}" data-pull-action="${esc(b.id)}" data-url="${esc(pull.url)}" data-number="${esc(pull.number)}"${b.confirm ? ` data-confirm="${esc(b.confirm)}"` : ''} title="${esc(b.confirm || b.label)}">${esc(b.label)}</button>`).join('');
-    return `<div class="pr-monitor-actions pulls-actions" role="group" aria-label="${esc(t('pr_card.actions'))}">${row}</div>`;
+    return window.PrCard.rowHtml(list, pull.url, (b) => ` data-pull-action="${esc(b.id)}" data-url="${esc(pull.url)}" data-number="${esc(pull.number)}"`, 'pulls-actions');
   }
 
-  // one pull request: its number and title lead, then the PR card's lines (not the comments: the list does not read
-  // them), what blocks the merge and its buttons
+  // one pull request: its number and title lead, then the PR card as on the run and the Roadmap (the card redesign:
+  // the Result band, what blocks the merge in it, the lines as tiles, not the comments: the list does not read them)
+  // and its buttons
   function entryHtml(pull) {
-    const lines = window.PrCard.lines(pull).filter((l) => l.key !== 'comments').map((l) => window.PrCard.lineHtml(l, `pr-monitor-${l.key}`)).join('');
-    const blocked = window.PrCard.blocked(pull);
+    const lines = window.PrCard.lines(pull).filter((l) => l.key !== 'comments');
+    const v = window.PrCard.verdict(pull, { state: pull.state });
+    const body = window.PrCard.bodyHtml(lines, v, { testid: (key) => `pr-monitor-${key}`, blocked: window.PrCard.blocked(pull), url: pull.url });
     const run = pull.runId ? `<button type="button" class="btn sm ghost pulls-run-link" data-testid="pulls-run-link" data-run="${esc(pull.runId)}">${esc(t('pulls.open_run'))}</button>` : '';
     const position = pull.stack ? `<span class="badge pulls-stack-pos">${esc(t('pulls.stack_position', pull.stack))}</span>` : '';
     return `<article class="pulls-entry pr-monitor" data-testid="pulls-entry" data-number="${esc(pull.number)}">
       <div class="pulls-entry-head">
-        <a class="mono pulls-number" href="${esc(pull.url)}" target="_blank" rel="noopener" title="${esc(pull.url)}">#${esc(pull.number)}</a>
-        <b class="pulls-title" title="${esc(pull.title)}">${esc(pull.title)}</b>${position}
+        <a class="mono pulls-number" href="${esc(pull.url)}" target="_blank" rel="noopener" title="${esc(pull.url)}">${esc(window.PrCard.kindOf(pull.url) === 'MR' ? '!' : '#')}${esc(pull.number)}</a>
+        <b class="pulls-title" title="${esc(pull.title)}">${esc(pull.title)}</b>${position}${run}
       </div>
       <div class="muted small pulls-meta"><span>${esc(t('pulls.by', { author: pull.author || '?' }))}</span> <span class="mono" title="${esc(`${pull.head} → ${pull.base}`)}">${esc(pull.head)} → ${esc(pull.base)}</span></div>
-      <div class="pr-monitor-lines">${lines}</div>
-      ${blocked ? `<div class="small muted" data-testid="pr-merge-blocked">${esc(t('pr_card.merge_blocked', { what: blocked }))}</div>` : ''}
-      <div class="pulls-entry-actions">${buttonsHtml(pull)}${run}</div>
+      ${body}
+      ${v.ended ? '' : `<div class="pulls-entry-actions">${buttonsHtml(pull)}</div>`}
     </article>`;
   }
 
@@ -147,7 +147,7 @@
     if (confirm && !(await confirmDialog(btn.textContent, confirm, btn.textContent))) return;
     const projectId = window.CurrentProject?.get();
     pv.busy = true;
-    btn.disabled = true;
+    const restore = window.PrCard.setMerging(btn);
     try {
       const r = action === 'close' ? await api.closePullRequest(projectId, url) : await api.mergePullRequest(projectId, url, action === 'merge_admin');
       const done = action === 'close' ? r?.closed : r?.merged;
@@ -157,7 +157,7 @@
       showToast(t('pulls.action_failed', { number, error: errMsg(e) }));
     } finally {
       pv.busy = false;
-      btn.disabled = false;
+      restore();
     }
     await read();
   }

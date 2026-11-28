@@ -134,12 +134,13 @@ test('#812 the screen reads again every few minutes, not in a tight loop', async
   assert.equal(minutes.length > 0, true, `a 1 to 15 minute timer, saw ${JSON.stringify(timers)}`);
 });
 
+// the PR card since its redesign (2026-11-28): the Result band (pr-verdict) and the lines' tiles (pr-tile)
 test('#812 an entry of a run is its PR card with a link to the run; a PR with no run has no link and no Ask for a fix', async () => {
   const html = screen(await openPulls());
   const ofRun = entryHtml(html, 1);
   const noRun = entryHtml(html, 10);
   assert.deepEqual(
-    [tagsOf(ofRun, 'pulls-run-link').map((l) => attr(l.tag, 'data-run')), ofRun.includes('pr-monitor-line'), tagsOf(noRun, 'pulls-run-link').length, buttons(noRun)],
+    [tagsOf(ofRun, 'pulls-run-link').map((l) => attr(l.tag, 'data-run')), ofRun.includes('pr-tile') && ofRun.includes('pr-verdict'), tagsOf(noRun, 'pulls-run-link').length, buttons(noRun)],
     [['r1'], true, 0, ['pr-merge', 'pr-close']],
   );
 });

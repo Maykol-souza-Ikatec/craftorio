@@ -218,9 +218,7 @@
 .session-card .metric.next-turn { white-space: normal; min-width: 0; }
 .session-card { min-width: 0; }
 .session-card .badges { margin-top: 4px; }
-/* the PR monitor's card (#809) as a band across the screen: its lines side by side */
+/* the PR monitor's card (#809) across the screen: since the card redesign (2026-11-28) the Result band over the
+   lines' tiles, as on the Roadmap and the PRs screen, up to a readable width */
 #run-pr-monitor { flex: none; padding: 10px 16px; border-bottom: 1px solid var(--border); }
-#run-pr-monitor .pr-monitor { max-width: none; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px 20px; }
-#run-pr-monitor .pr-monitor-lines { display: flex; flex-wrap: wrap; gap: 6px 18px; }
-#run-pr-monitor .pr-monitor-line { display: inline-flex; gap: 6px; }
-#run-pr-monitor .pr-fix, #run-pr-monitor .pr-monitor-actions, #run-pr-monitor .pr-monitor-error { flex-basis: 100%; }
+#run-pr-monitor .pr-monitor { max-width: 760px; }

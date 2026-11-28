@@ -19,13 +19,15 @@
   function html(card, { item = '', runId = '' } = {}) {
     const n = card.number ? `#${card.number}` : t('pr_card.open_pr');
     const link = card.url ? `<a class="pr-monitor-link mono" data-testid="pr-monitor-link" href="${esc(card.url)}" target="_blank" rel="noopener" title="${esc(card.url)}">${esc(n)}</a>` : '';
-    const lines = (card.lines || []).map((l) => root.PrCard.lineHtml(l, `pr-monitor-${l.key}`)).join('');
+    // the card redesign (proposal B): the Result band, the other lines as tiles (PrCard.bodyHtml)
+    const v = root.PrCard.verdict(card.pr || {}, { fork: !!card.fork, state: card.state, fixes: card.fixes });
+    const body = root.PrCard.bodyHtml(card.lines || [], v, { testid: (key) => `pr-monitor-${key}`, blocked: card.blocked || '', url: card.url });
     const at = card.checkedAt ? t('pr_card.checked_at', { time: timeOf(card.checkedAt) }) : t('pr_card.not_read');
     const error = card.error ? `<p class="pr-monitor-error small" data-testid="pr-monitor-read-error" role="status">${esc(t('pr_card.read_failed', { error: card.error, time: timeOf(card.checkedAt) || '—' }))}</p>` : '';
-    const actions = root.PrCard.actionsHtml(card, { runId });
+    const actions = v.ended ? '' : root.PrCard.actionsHtml({ ...card, blocked: '' }, { runId });
     return `<div class="pr-monitor" data-testid="pr-monitor-card"${item ? ` data-item="${esc(item)}"` : ''}>
-      <div class="pr-monitor-head"><b>${esc(root.PrCard.title(card.state))}</b>${link}<span class="muted small" data-testid="pr-monitor-read-at">${esc(at)}</span></div>
-      <div class="pr-monitor-lines">${lines}</div>${error}${actions}${fixHtml(card, { runId })}</div>`;
+      <div class="pr-monitor-head"><b>${esc(root.PrCard.title(card.state))}</b>${link}<span class="pr-monitor-at muted small" data-testid="pr-monitor-read-at">${esc(at)}</span></div>
+      ${body}${error}${actions}${fixHtml(card, { runId })}</div>`;
   }
 
   // #811: what the owner picked and wrote for the next fix, per run: the card redraws on every read, the
@@ -122,7 +124,7 @@
     const requests = root.PrCard.requests(ev?.requests);
     const fixes = fixEvents.reduce((list, f) => root.PrCard.foldFix(list, f), []);
     box.innerHTML = ev ? html({
-      url: ev.url, number: ev.number, state, lines: root.PrCard.lines(ev, { fork: !!ev.fork }), checkedAt: ev.checked_at, error: ev.error,
+      url: ev.url, number: ev.number, state, pr: ev, fork: !!ev.fork, lines: root.PrCard.lines(ev, { fork: !!ev.fork }), checkedAt: ev.checked_at, error: ev.error,
       requests, fixes, fixLimit: root.PrCard.fixLimit(fixes),
       buttons: root.PrCard.buttons(ev.merge_options, { fork: !!ev.fork, state, requests, fixes }), blocked: merged ? '' : root.PrCard.blocked(ev),
       mergeError: ended ? null : ev.merge_error || (merge ? merge.error || t('pr_card.merge_refused') : null),
@@ -142,8 +144,9 @@
       const yes = action === 'close' ? t('pr_card.close_confirm_yes') : t('pr_card.merge_admin_confirm_yes');
       if (!await confirmDialog(b.textContent, b.dataset.confirm, yes)) return;
     }
-    const group = b.closest('.pr-monitor-actions')?.querySelectorAll('button') || [b];
-    group.forEach((x) => { x.disabled = true; });
+    // the merge happens here, in the card: its button says "Merging…" until the service answers (the card then
+    // redraws on the event: merged, or the refusal's message)
+    const done = root.PrCard.setMerging(b);
     try {
       const r = action === 'close' ? await api.closeRunPr(runId) : await api.mergeRunPr(runId, action === 'merge_admin');
       if (r && r.merged === false && r.error) showToast(t('pr_card.merge_failed', { error: r.error }));
@@ -151,7 +154,7 @@
     } catch (err) {
       showToast(t('pr_card.action_failed'), errMsg(err));
     } finally {
-      group.forEach((x) => { x.disabled = false; });
+      done();
     }
   }
   if (typeof document !== 'undefined') {
