@@ -1,5 +1,6 @@
 // The desktop app's user data folder before the rename to Craftorio (T3). Electron names the folder
-// after the app (%APPDATA%\craftorio, ~/Library/Application Support/craftorio, ~/.config/craftorio);
+// after the app (%APPDATA%\Craftorio, ~/Library/Application Support/Craftorio, ~/.config/Craftorio: the
+// root package.json's productName and main.js's app.setName, #135);
 // an install from before the rename has its sign-in, its engine connection, its secrets, its window
 // state and its speech models in the folder named multiagent-orchestrator next to it. On the first
 // launch whose folder holds none of the app's own files (Electron creates the folder, and Chromium

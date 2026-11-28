@@ -71,6 +71,10 @@ const mainLog = require('@craftorio/engine/domains/workspace/main-log');
 // the last lines of this process's console, for a finding's context (#361)
 mainLog.capture();
 
+// The app's name for the menu, the About panel and notifications, on every platform (#135): run from
+// source, Electron would otherwise say "Electron". The macOS Dock label comes from scripts/dev-macos-name.js.
+app.setName('Craftorio');
+
 // The packaged app doesn't accept Chromium's remote debugging switches (the Node inspector is
 // already disabled by a fuse, see apps/desktop/scripts/package.js)
 if (app.isPackaged && ['remote-debugging-port', 'remote-debugging-pipe'].some((s) => app.commandLine.hasSwitch(s))) {
