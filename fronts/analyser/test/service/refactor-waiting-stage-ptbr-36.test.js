@@ -3,6 +3,7 @@
 // interface language. Expected: a waiting stage created while the interface is pt-BR is named
 // "Refactor (aguardando seu OK)"; in English it keeps its name; enabling a waiting stage still drops the suffix, in
 // both languages and for a stage created before the change (the English suffix), whatever the interface is now.
+// #132: no waiting stage is created any more; the suffix is only dropped from stages saved before.
 //
 // The interface language reaches the service through Settings › General › Language › Interface (settings:set
 // { language: { interface } }, packages/engine/service/areas/interface-language.js sets the shared I18n), the way the
@@ -43,13 +44,12 @@ async function setup(t, lang) {
 }
 const disabledNames = (r) => r.stages.filter((s) => s.disabled).map((s) => s.name);
 
-test('#36 pt-BR: the waiting refactor stage is named "Refactor (aguardando seu OK)"', async (t) => {
-  assert.deepEqual(disabledNames(await setup(t, 'pt-BR')), [PT_NAME]);
-});
-
-test('#36 English unchanged: the waiting refactor stage is named "Refactor (waiting for your OK)"', async (t) => {
-  assert.deepEqual(disabledNames(await setup(t, 'en')), [EN_NAME]);
-});
+// #132: no waiting stage is created any more, in either language (stages saved before keep their name)
+for (const lang of ['pt-BR', 'en']) {
+  test(`#36 #132 ${lang}: Create issue and prioritize creates no disabled stage`, async (t) => {
+    assert.deepEqual(disabledNames(await setup(t, lang)), []);
+  });
+}
 
 // ---- enabling drops the suffix --------------------------------------------------------------------------------
 const item = (id, number) => ({ id, workflow: 'refactor.yaml', number, title: `Issue ${number}`, status: 'planned', files: [] });

@@ -15,7 +15,7 @@
 // the evidence and the refactor, filters by severity and new / kept with their counts, the gone ones
 // folded. A finding becomes an issue (#730, architecture:createIssue): "Create issue" files a refactor
 // issue with the finding's text, files and evidence; "Create issue and prioritize" also adds it to the
-// roadmap's waiting stage (#435); once filed the finding shows its issue's link and its stage instead of
+// roadmap, enabled (#132); once filed the finding shows its issue's link and its stage instead of
 // the buttons. "Create issues" files the findings shown (the filters' selection), one after the other,
 // not prioritized. A finding's Refactor proposal of before #730 stays readable under it.
 // Last, "Run the report again" (architecture:analyze, the Oracle's turn only, the city is the City

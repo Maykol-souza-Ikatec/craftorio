@@ -53,8 +53,8 @@
 // running one waits for it (#697, `waitsFor`): nothing of it starts until that stage is finished.
 // Stack (#807, roadmap-stack.js): the next stage starts from the branch of an item that waits for its PR's merge.
 // Main stays green (#405, packages/engine/domains/project/base-health.js): a red test on the base puts a fix item in a new stage before the current one (`insertFrontStage`).
-// The waiting refactor stage (#435): a disabled stage marked `waiting` (Send to Refactor's items,
-// packages/engine/fronts/analyser/channels/refactor.js) stays last: `propose` adds its stages before it, and so does
+// The waiting refactor stage (#435): a disabled stage marked `waiting` (saved before #132, when
+// packages/engine/fronts/analyser/channels/refactor.js planned Send to Refactor there) stays last: `propose` adds its stages before it, and so does
 // `cleanStages` with the stages a save adds after it (the owner's add stage). Enabled, it loses
 // the marker and becomes a plain stage.
 // Screen: fronts/build/views/backlog/backlog-roadmap.js; channels: packages/engine/service/channels/roadmap.js.
@@ -470,8 +470,8 @@ function insertFrontStage(dir, projectId, raw) {
  * one of its runs is in progress), else the stages are added at the end, without the issues the
  * roadmap already plans (listed in `dropped`). Adding never pauses (#654): a running roadmap keeps
  * running and the new stages run in their turn; a planned or paused one keeps its state, its scope,
- * pausedBy and error; a done one becomes planned (nothing starts until Start). `keepRunning` (the
- * analyser's waiting refactor stage, #435): a done roadmap stays done too.
+ * pausedBy and error; a done one becomes planned (nothing starts until Start). `keepRunning` (once the
+ * analyser's waiting refactor stage, #435; unused there since #132): a done roadmap stays done too.
  * @param {string} dir
  * @param {string} projectId
  * @param {{ stages: object[], note?: string } | object[]} proposal

@@ -1,5 +1,5 @@
 // #642: refactor:addToRoadmap with `file` (the onboarding's review) files a proposal without an issue
-// first, as Send to Refactor does (ctx.planRefactor), then plans it in the waiting stage; without
+// first, as Send to Refactor does (ctx.planRefactor), then plans it enabled (#132); without
 // `file` it still refuses one; with `file` and a backlog never read it syncs it first (simulated: empty),
 // and says to sync when that fails (no repository).
 // Through makeService (simulation only): the host's fileIssue stands in for gh/glab.
@@ -30,12 +30,12 @@ async function setup(t, { synced = true, repo } = {}) {
 
 const numbers = (r) => r.stages.flatMap((s) => s.items.flatMap((x) => (x.issues || []).map((i) => Number(i.number))));
 
-test('#642 refactor:addToRoadmap with file files the issue first and plans it, waiting', async (t) => {
+test('#642 refactor:addToRoadmap with file files the issue first and plans it, enabled (#132)', async (t) => {
   const w = await setup(t);
   const out = await w.api['refactor:addToRoadmap']({ projectId: w.projectId, id: w.proposal.id, file: true });
   assert.equal(w.drafts.length, 1, 'one issue filed');
   assert.equal(out.proposal.issue, 77);
-  assert.equal(out.waiting, true, 'planned in the waiting stage: nothing starts');
+  assert.equal(out.waiting, false, 'planned in an enabled stage (#132)');
   assert.deepEqual(numbers(roadmaps.readRoadmap(w.ws.backlog, w.projectId)), [77]);
 });
 
@@ -50,7 +50,7 @@ test('#642 refactor:addToRoadmap with file and a backlog never synced syncs it, 
   const out = await w.api['refactor:addToRoadmap']({ projectId: w.projectId, id: w.proposal.id, file: true });
   assert.ok(fs.existsSync(path.join(w.ws.backlog, `${w.projectId}.json`)), 'the backlog is synced (simulated: empty)');
   assert.equal(w.drafts.length, 1, 'one issue filed');
-  assert.equal(out.waiting, true);
+  assert.equal(out.waiting, false);
 });
 
 test('#642 refactor:addToRoadmap with file and a backlog that cannot be synced asks to sync it first', async (t) => {

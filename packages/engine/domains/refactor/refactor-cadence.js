@@ -3,10 +3,11 @@
 // unfinished one), how many runs until the next refactor, which proposal is picked (the top ranked
 // one with an issue and no unfinished roadmap item) and the roadmap stage it goes to (the Product
 // Owner's placement rules: the earliest stage after every stage holding an item that shares a file
-// with it, or that touches a file the conflict map records merge conflicts on as it does). #435: Send
-// to Refactor and Add to roadmap now plan in the waiting stage (placeWaiting: a disabled stage at the
-// end, an item that already changes the same file joined), "run it now" after the stage in progress
-// (placeRunNow); the cadence keeps placeRefactor. The service
+// with it, or that touches a file the conflict map records merge conflicts on as it does). #132: Send
+// to Refactor, Add to roadmap now and a finding's Create issue and prioritize plan where placeRefactor
+// puts it, enabled, like the cadence; "run it now" after the stage in progress (placeRunNow). The
+// disabled waiting stage of #435 is only recognised on roadmaps saved before (isWaitingStage,
+// dropWaitingSuffix): nothing creates one any more. The service
 // (packages/engine/fronts/analyser/channels/refactor.js) stores the cadence and adds the item through packages/engine/domains/roadmap/roadmap.js.
 
 'use strict';
@@ -93,14 +94,13 @@ function placeRunNow({ roadmap, files, conflictMap = null }) {
   return { stage };
 }
 
-// #435: the stage Send to Refactor plans in, disabled until the owner enables it; its name's suffix
-// (packages/engine/domains/roadmap/roadmap.js drops it once the stage is enabled)
+// #435 (legacy since #132): the stage Send to Refactor planned in, disabled until the owner enabled it; its
+// name's suffix (packages/engine/domains/roadmap/roadmap.js drops it once the stage is enabled)
 const WAITING_SUFFIX = '(waiting for your OK)';
 const WAITING_STAGE_NAME = `Refactor ${WAITING_SUFFIX}`;
-// #36: the stage is named in the interface language when it is created (refactor_cadence.waiting_suffix); every
-// language's suffix, and the English one of a stage created before, is recognized and dropped whatever the language now
+// #36: such a stage was named in the interface language (refactor_cadence.waiting_suffix); every language's
+// suffix, and the English one, is recognized and dropped whatever the language now
 const SUFFIX_KEY = 'refactor_cadence.waiting_suffix';
-const waitingStageName = () => `Refactor ${I18n.t(SUFFIX_KEY)}`;
 const waitingSuffixes = () => [...new Set([WAITING_SUFFIX, ...I18n.languages().map((l) => I18n.t(SUFFIX_KEY, {}, l))])].map((s) => s.toLowerCase());
 
 /** Whether stage `s` (or an issueStages entry) is the refactor stage waiting for the owner: disabled, marked or named so. */
@@ -111,20 +111,6 @@ function dropWaitingSuffix(name) {
   const text = String(name || '');
   const suffix = waitingSuffixes().find((x) => text.toLowerCase().endsWith(x));
   return suffix ? text.slice(0, -suffix.length).trimEnd() : text;
-}
-
-/**
- * #435 where Send to Refactor plans: the last waiting stage, wherever it is ({ stage }, else
- * stages.length: a new one at the end) and, in it, the unfinished item that already changes one of
- * `files` (`item`, -1 for none: a new item). The items carry their `files` (refactor-priority withFiles).
- */
-function placeWaiting({ roadmap, files }) {
-  const stages = roadmap?.stages || [];
-  const at = stages.findLastIndex(isWaitingStage);
-  if (at < 0) return { stage: stages.length, item: -1 };
-  const mine = new Set((files || []).map(pathOf).filter(Boolean));
-  const item = (stages[at].items || []).findIndex((x) => !RoadmapModel.isFinished(x) && (x.files || []).map(pathOf).some((f) => mine.has(f)));
-  return { stage: at, item };
 }
 
 /**
@@ -159,11 +145,9 @@ module.exports = {
   pickNext,
   placeRefactor,
   placeRunNow,
-  placeWaiting,
   runsUntilNext,
   unfinishedNumbers,
   WAITING_STAGE_NAME,
   WAITING_SUFFIX,
-  waitingStageName,
   withIssueStatus,
 };

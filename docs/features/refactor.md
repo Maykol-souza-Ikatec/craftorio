@@ -51,8 +51,8 @@ more: the finding is the diagnosis and the issue is what gets worked on.
   workflow (`runDraft` of `packages/engine/domains/refactor/refactor-issues.js`). The finding then shows
   the issue's link instead of the button; a finding already filed is not filed again. **Create issues**
   files the selected findings the same way.
-- **Create issue and prioritize**: the same, then the issue is planned as a roadmap item in the waiting
-  stage below; the finding shows its stage too.
+- **Create issue and prioritize**: the same, then the issue is planned as a roadmap item, enabled, as
+  below; the finding shows its stage too.
 - **Older proposals** (`<workspace>/refactor/<project>/proposals.json`, made before #730) stay
   readable, listed under the finding they came from, with their issue when they have one. The store,
   the cadence and the success-on-the-map records below keep working for them; nothing new is added to
@@ -60,22 +60,23 @@ more: the finding is the diagnosis and the issue is what gets worked on.
 
 The rest of this section describes the #357/#435 rules the issue path reuses:
 
-- **The waiting stage** (#435): Create issue and prioritize (the Health tab) files the issue and plans an item on the Refactor workflow in a disabled stage at the end of the
-  roadmap, "Refactor (waiting for your OK)", created when there is none; the proposal records its
-  `before` score. Nothing runs until the owner enables that stage: enabling it is the authorization.
-  Later sends join it while it is disabled; once it is enabled, the next send opens a new waiting
-  stage at the end. Stages the Product Owner or the cadence add go before it, so it stays last. A
-  proposal on a file an item of the stage already changes joins that item (one run). Each row
-  names its issue and stage ("#432 · stage 117, waiting for your OK"). Without a synced backlog the
-  send only creates the proposal.
-- **Add to roadmap now**: one item on the Refactor workflow in the waiting stage, as above. **Run
-  now** plans it instead by the Product Owner's rules (the earliest stage that shares no file with
-  it, never before an item it conflicts with), and never inside the stage in progress: at the
-  earliest the stage after it, enabled.
+- **Enabled, like any other item** (#132): Create issue and prioritize (the Health tab), Send to
+  Refactor and Add to roadmap now plan an item on the Refactor workflow by the Product Owner's
+  rules (the earliest stage that shares no file with it, never before an item it conflicts with,
+  never in a finished, disabled or release stage), else in a new enabled "Refactor" stage at the
+  end; the proposal records its `before` score. A running roadmap reaches it in its turn; a done
+  one becomes planned and waits for Start. Each row names its issue and stage ("#432 · stage 117").
+  The owner can still disable any stage by hand (#284). Without a synced backlog the send only
+  creates the proposal.
+- **Stages saved as waiting before #132**: the disabled "Refactor (waiting for your OK)" stage of
+  #435 is no longer created. One already saved stays as it is, disabled and last (new items and
+  stages go before it); enabling it runs it and drops the suffix from its name.
+- **Run now** plans it after the stage in progress, never inside it: at the earliest the stage
+  after it, enabled.
 - **Dismiss** asks a reason; dismissed proposals stay under the **Dismissed** filter.
 - **The cadence** "Add a refactor to the roadmap every X runs" (off by default, X from 3 to 50):
   after every X finished real runs of the project, the top ranked proposal that has an issue and no
-  unfinished roadmap item joins the roadmap by those rules (not in the waiting stage). With none ready, nothing is added and the
+  unfinished roadmap item joins the roadmap by those rules. With none ready, nothing is added and the
   tab says "Nothing ready to add: prioritize or file a proposal". The item counts in the budget cap
   like any other, and nothing answers a gate.
 - **Success on the map**: when a refactor joins the roadmap its target's quadrant and Danger Zone

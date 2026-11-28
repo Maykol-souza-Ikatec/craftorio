@@ -6,7 +6,7 @@
 // project's real finished runs since), the cost estimate from the last real analyses, the
 // project's exclude list, and "Create issue" (#730, architecture:createIssue): a finding becomes a
 // `refactor` issue (packages/engine/fronts/analyser/channels/refactor.js ctx.fileFinding), with `prioritize` also
-// planned in the roadmap's disabled stage waiting for the owner's OK (#435); the report says where each
+// planned in the roadmap, enabled (#132); the report says where each
 // filed finding went (`filed`: its issue and stage) and the Refactor proposal it became before #730
 // (`proposal`, packages/engine/domains/refactor/refactor-proposals.js, read only).
 // #74: architecture:estimate with `others` (the import wizard) falls back to the other projects' analyses when the
@@ -172,7 +172,7 @@ module.exports = (ctx) => {
   const runsSince = (p, date) => runs.runsForProject(runs.listRuns(ctx.ws.runs), p)
     .filter((r) => !r.mock && r.finishedAt && Date.parse(r.finishedAt) > Date.parse(date)).length;
 
-  // #435/#730: where a filed finding went: its issue and its roadmap stage (1-based, `waiting` for the owner's OK), null before its issue
+  // #435/#730: where a filed finding went: its issue and its roadmap stage (1-based, `waiting`: a waiting stage saved before #132), null before its issue
   const stagesOf = (p) => roadmaps.issueStages(roadmaps.readRoadmap(ctx.ws.backlog, p.id));
   const filedAt = (x, stages) => {
     if (!x?.issue) return null;
@@ -243,7 +243,7 @@ module.exports = (ctx) => {
 
   // #730: a finding becomes a `refactor` issue (ctx.fileFinding, channels/refactor.js), recorded by its
   // findingKey; a finding filed already is not filed again. `prioritize`: the issue is also planned in the
-  // roadmap's waiting stage (ctx.planFinding, #435: nothing starts before the owner's OK)
+  // roadmap, enabled (ctx.planFinding, #132: a running roadmap reaches it in its turn)
   async function createIssue({ projectId, reportId, findingIndex, prioritize = false }) {
     const p = projectOf(projectId);
     const saved = arch.listReports(root(), p.id).find((r) => r.id === reportId);

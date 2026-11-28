@@ -4,20 +4,20 @@
 // (packages/engine/domains/refactor/refactor-priority.js: one read-only turn, simulated under `mock` or CRAFTORIO_SIMULATION_ONLY,
 // one at a time per project) saved on the proposals; Dismiss with a reason; "File as issue"
 // (packages/engine/domains/refactor/refactor-issues.js: the `refactor` label, a preview in simulation, never gh/glab; host.fileIssue
-// stands in for gh/glab when given, #435); "Add to roadmap now" on the Refactor workflow, in the
-// disabled stage at the end waiting for the owner's OK (#435, packages/engine/domains/refactor/refactor-cadence.js placeWaiting:
-// enabling it is the owner's authorization), or with `runNow` after the stage in progress
+// stands in for gh/glab when given, #435); "Add to roadmap now" on the Refactor workflow, enabled, where
+// the cadence puts it (#132, packages/engine/domains/refactor/refactor-cadence.js placeRefactor: a running roadmap
+// reaches it in its turn; no disabled waiting stage any more), or with `runNow` after the stage in progress
 // (placeRunNow), written through packages/engine/domains/roadmap/roadmap.js, the target's Danger Zone score kept on the proposal
 // (`before`). ctx.planRefactor (#435) is the Architecture tab's Send to Refactor: it files the issue
 // and plans it the same way (in a simulation without host.fileIssue, a simulated issue in the synced
 // backlog); refactor:addToRoadmap with `file` (#642, the onboarding's review) files the same way first.
 // #730: ctx.fileFinding / ctx.planFinding file a finding of the Oracle's report as an issue (no proposal) and
-// plan it in that waiting stage (architecture:createIssue, the Health tab); the proposals made before stay.
+// plan it the same way (architecture:createIssue, the Health tab); the proposals made before stay.
 // #105: a project with no repository files the finding as a local issue (the local backlog).
 // The cadence ("Add a refactor to the roadmap every X runs", <workspace>/refactor/<project id>/
 // cadence.json { on, every, since }) listens to run:event: after every X real finished runs of the
 // project since it was turned on (or since its last item) the top ranked proposal with an issue and
-// no unfinished item joins the roadmap where placeRefactor puts it (never in the waiting stage). A finished refactor run records the proposal's
+// no unfinished item joins the roadmap where placeRefactor puts it. A finished refactor run records the proposal's
 // `outcome` (packages/engine/fronts/analyser/domains/refactor-outcome.js). It never answers a gate: an item counts in the budget cap
 // like any other. No model call outside refactor:prioritize.
 
@@ -144,12 +144,11 @@ module.exports = (ctx) => {
   // ---- the roadmap item --------------------------------------------------------------------------
   /**
    * Adds `proposal` (with an issue) to the roadmap on the Refactor workflow; records its `before`.
-   * `mode` (#435): 'waiting' (Send to Refactor, Add to roadmap now) plans it in the disabled stage at
-   * the end that waits for the owner's OK (placeWaiting: created when the last stage is not one, an
-   * item that already changes the same file takes the issue: one run); 'runNow' after the stage in
-   * progress (placeRunNow); 'cadence' where placeRefactor puts it (a new stage goes before the waiting one).
+   * `mode`: 'cadence' (#132, the default: Send to Refactor, Add to roadmap now, the cadence) where
+   * placeRefactor puts it, enabled (a new 'Refactor' stage at the end, before a waiting stage saved
+   * before #132); 'runNow' (#435) after the stage in progress (placeRunNow).
    */
-  async function addToRoadmap(p, proposal, { mode = 'waiting' } = {}) {
+  async function addToRoadmap(p, proposal, { mode = 'cadence' } = {}) {
     if (!proposal.issue) throw clientError('File the proposal as an issue first: a roadmap item runs an issue.');
     const reason = proposal.rankReason || `Refactor: ${proposal.title || proposal.improvement || proposal.target}`;
     const { stage, waiting, before, target } = await planIssue(p, { number: Number(proposal.issue), files: filesOf(proposal), reason }, { mode });
@@ -161,7 +160,7 @@ module.exports = (ctx) => {
    * Plans issue `number` on the Refactor workflow (addToRoadmap's `mode`); the core of addToRoadmap, also
    * a finding's "Create issue and prioritize" (#730, no proposal): { stage, waiting, before, target }.
    */
-  async function planIssue(p, { number, files, reason }, { mode = 'waiting' } = {}) {
+  async function planIssue(p, { number, files, reason }, { mode = 'cadence' } = {}) {
     const inRoadmap = (roadmap) => {
       // unfinished as pickNext reads it: a failed and parked item is finished, so the cadence can add it again
       if (!cadenceRules.unfinishedNumbers(roadmap).has(number)) return;
@@ -181,18 +180,7 @@ module.exports = (ctx) => {
     const issues = syncedIssues(p.id);
     const write = { issues, alive: ctx.runAlive };
     asClient(() => {
-      if (mode === 'waiting') {
-        const at = cadenceRules.placeWaiting({ roadmap: enriched, files });
-        if (at.stage >= roadmap.stages.length) {
-          // a disabled stage runs nothing: a running roadmap goes on with its other stages (#36: named in the interface language)
-          roadmaps.propose(ctx.ws.backlog, p.id, { stages: [{ name: cadenceRules.waitingStageName(), disabled: true, waiting: true, items: [item] }] }, { ...write, keepRunning: true });
-          return;
-        }
-        const join = (x) => ({ ...x, issues: [...(x.issues || []), { number }] });
-        const stages = roadmap.stages.map((s, n) => (n !== at.stage ? s : { ...s, items: at.item < 0 ? [...s.items, item] : s.items.map((x, k) => (k === at.item ? join(x) : x)) }));
-        roadmaps.saveStages(ctx.ws.backlog, p.id, stages, write);
-        return;
-      }
+      // #132: enabled, like any other item (placeRefactor skips disabled stages, a waiting one saved before too)
       const place = mode === 'runNow' ? cadenceRules.placeRunNow : cadenceRules.placeRefactor;
       const { stage } = place({ roadmap: enriched, files, conflictMap: conflictMaps.readConflictMap(ctx.ws.backlog, p.id) });
       if (stage >= roadmap.stages.length) {
@@ -243,7 +231,7 @@ module.exports = (ctx) => {
 
   /**
    * #435 Send to Refactor: files `proposal` as an issue when it has none (as File as issue does; a
-   * simulation without a host filer files a simulated one) and plans it in the waiting stage. Without
+   * simulation without a host filer files a simulated one) and plans it enabled (#132). Without
    * a synced backlog the proposal stays as it is (the tab files it later). The stored proposal.
    */
   async function planRefactor(projectId, proposal) {
@@ -301,11 +289,11 @@ module.exports = (ctx) => {
   }
   ctx.fileFinding = fileFinding;
 
-  // #730 Create issue and prioritize: the finding's issue planned as addToRoadmap plans a proposal, in the
-  // disabled stage waiting for the owner's OK (#435): nothing starts → { stage, waiting }
+  // #730 Create issue and prioritize: the finding's issue planned as addToRoadmap plans a proposal, enabled
+  // where the cadence puts it (#132) → { stage, waiting } (waiting: only a stage saved so before #132)
   async function planFinding(projectId, finding, issue) {
     const p = projectOf(projectId);
-    const { stage, waiting } = await planIssue(p, { number: Number(issue), files: filesOf(finding), reason: `Refactor: ${finding.title || finding.kind}` }, { mode: 'waiting' });
+    const { stage, waiting } = await planIssue(p, { number: Number(issue), files: filesOf(finding), reason: `Refactor: ${finding.title || finding.kind}` });
     return { stage, waiting };
   }
   ctx.planFinding = planFinding;
@@ -437,7 +425,7 @@ module.exports = (ctx) => {
         if (file && !proposalOf(p, id).issue) await syncedFirst(p);
         const proposal = file ? await fileFirst(p, proposalOf(p, id)) : proposalOf(p, id);
         if (file && !proposal.issue) throw clientError('Sync the backlog first: the issue is filed in the synced repository.');
-        return addToRoadmap(p, proposal, { mode: runNow ? 'runNow' : 'waiting' });
+        return addToRoadmap(p, proposal, { mode: runNow ? 'runNow' : 'cadence' });
       },
     },
     {
