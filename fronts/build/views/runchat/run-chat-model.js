@@ -34,6 +34,11 @@
   providerType.short = (provider, model = '') => cliOf(provider, model)?.short || '';
   const baseStep = (id) => String(id || '').split(':')[0];
   const subStep = (id) => String(id || '').split(':')[1] || null;
+  // the PR card redesign (2026-11-28): the read's statuses, for the Result band (PrCard.verdict); a failed read keeps
+  // the last ones, as it keeps the last lines
+  function keepStatuses(card, ev, lines) {
+    if (lines.length) card.pr = { ci: ev.ci, review: ev.review, conflicts: ev.conflicts, comments: ev.comments, result: ev.result };
+  }
   const MAX_ACTIVITY = 200; // per turn
   const MAX_TEXT = 4000; // per activity entry
 
@@ -500,6 +505,7 @@
         state: ev.state || card.state || null, fork: !!ev.fork, error: ev.error || null,
         checkedAt: ev.checked_at || card.checkedAt, lines: lines.length ? lines : card.lines,
       });
+      keepStatuses(card, ev, lines);
       // #810: Merge / Merge ignoring protection / Close from the read's merge_options, and what blocks the merge
       // (a failed read keeps the last choices, as it keeps the last lines)
       card.mergeOptions = ev.merge_options || (ev.error ? card.mergeOptions : null) || null;

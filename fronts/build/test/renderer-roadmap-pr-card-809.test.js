@@ -34,11 +34,12 @@ function render(items) {
 }
 const byTestId = (html, id) => H.findEl(html, (e) => e.attrs['data-testid'] === id);
 
+// since the card redesign (2026-11-28) the Result line leads, as the band over the other four
 test('#809 roadmap: an item in the PR monitor waits for merge and shows the PR card with its five lines', () => {
   const box = H.itemEl(render([waitingItem(monitorPr())]), 'a');
   const card = byTestId(box.outer, 'roadmap-item-pr-card');
   const lines = card ? H.findAll(card.outer, (e) => e.attrs['data-testid'] === 'pr-card-line').map((e) => e.attrs['data-line']) : [];
-  assert.deepEqual([box.attrs['data-status'], card === null, lines], ['waiting_merge', false, ['ci', 'review', 'conflicts', 'comments', 'result']]);
+  assert.deepEqual([box.attrs['data-status'], card === null, lines], ['waiting_merge', false, ['result', 'ci', 'review', 'conflicts', 'comments']]);
 });
 
 test('#809 roadmap: the card names the failing job and keeps the link to the PR', () => {

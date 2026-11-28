@@ -1,7 +1,7 @@
 // The PR monitor's card (#809): the five lines a run waiting for its PR/MR's merge shows (the run chat,
 // the Run screen and the Roadmap item), from the engine's `pr.monitor` event (run/transitions.js
 // pollPrMonitor; its fields are run-pr.js fetchPrMonitor's). One text per line, from the i18n catalog:
-// - lines(pr, { fork }) → [{ key, label, text, tone (ok | bad | wait | idle: its badge) }], keys in order ci, review, conflicts, comments, result;
+// - lines(pr, { fork }) → [{ key, label, text, tone (ok | bad | wait | warn | idle: its badge) }], keys in order ci, review, conflicts, comments, result;
 //   Result reads "Ready to merge" or what blocks the merge (the engine's words), and in Fork + PR it
 //   says the PR waits for the maintainers. [] when the PR was never read.
 // - lineHtml(line, testid) → one line's HTML, a label and its badge (TONE_PILL: the tone's pill class), the
@@ -12,6 +12,10 @@
 // - requests(list), fixLimit(fixes), tokensText(n), FIX_ROUNDS (#811): the PR's requests on the card (only a
 //   trusted one is selectable), Ask for a fix (a button of buttons()), the limit of fix rounds and their tokens.
 // - fmtK(n) (#811): a token count, 1.2k past a thousand (the shared copy; older views keep their own for now).
+// - The card redesign (2026-11-28, proposal B): verdict(pr, …) → the Result band's state; bodyHtml(lines, verdict, …)
+//   → the band and the other lines as tiles (tileHtml); rowHtml / openLinkHtml → the buttons' row with "Open on
+//   GitHub / GitLab" and Close at its end; setMerging(button) → "Merging…" while a merge runs, in the card itself.
+//   The run's card, the Roadmap's and the PRs screen's entries draw it the same way.
 // Browser: window.PrCard; Node: module.exports.
 (function (root) {
   const tr = () => (typeof module === 'object' && module.exports ? require('./i18n').t : root.I18n?.t || root.t);
@@ -36,12 +40,12 @@
     return what ? `${t('pr_card.waits_for_maintainers')} · ${what}` : t('pr_card.waits_for_maintainers');
   }
 
-  // the line's badge: ok (green), bad (red), wait (in progress), idle (nothing to say)
+  // the line's badge: ok (green), bad (red), wait (in progress), warn (asks for you: amber), idle (nothing to say)
   const TONES = {
     ci: (c) => ({ passed: 'ok', failed: 'bad', running: 'wait', manual: 'wait' })[c?.status] || 'idle',
-    review: (r) => ({ approved: 'ok', changes_requested: 'bad', required: 'wait' })[r?.status] || 'idle',
+    review: (r) => ({ approved: 'ok', changes_requested: 'warn', required: 'warn' })[r?.status] || 'idle',
     conflicts: (c) => (c?.status === 'base' ? 'bad' : 'ok'),
-    comments: (c) => (Number(c?.unanswered) ? 'wait' : 'ok'),
+    comments: (c) => (Number(c?.unanswered) ? 'warn' : 'ok'),
     result: (r) => (r?.ready ? 'ok' : 'wait'),
   };
 
@@ -55,7 +59,7 @@
     }));
   }
 
-  const TONE_PILL = { ok: 'pill-success', bad: 'pill-failed', wait: 'pill-running', idle: 'pill-idle' };
+  const TONE_PILL = { ok: 'pill-success', bad: 'pill-failed', wait: 'pill-running', warn: 'pill-paused', idle: 'pill-idle' };
 
   function lineHtml(l, testid) {
     return `<div class="pr-monitor-line" data-testid="${esc(testid)}" data-line="${esc(l.key)}"><span class="pr-monitor-label">${esc(l.label)}</span><span class="pill ${TONE_PILL[l.tone] || 'pill-idle'} pr-monitor-value" title="${esc(l.text)}">${esc(l.text)}</span></div>`;
@@ -134,17 +138,108 @@
     return o && !ended(pr.state) ? blockerText(o.blockers) : '';
   };
 
+  // ---- the card's look (the PR card redesign, 2026-11-28, the owner's Claude Design proposal B) ----------------
+  // The Result line leads as a band in the state's colour (verdict), the other lines sit side by side as tiles,
+  // each with its icon; the buttons' row carries "Open on GitHub / GitLab" and Close sits apart at its end.
+  const ICONS = {
+    ok: 'M5 12l5 5L20 7', bad: 'M6 6l12 12M18 6L6 18', idle: 'M6 12h12', wait: 'M12 7v5l3 2M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18',
+    warn: 'M12 9v4M12 16.5v.5M12 3l10 18H2z', merge: 'M6 3v18M6 7c0 5 5 7 10 7M18 12a2 2 0 1 0 0 4a2 2 0 1 0 0-4',
+    open: 'M14 4h6v6M20 4l-9 9M18 14v5H5V6h5', fix: 'M14.5 5.5a4 4 0 0 0 5 5L11 19a2 2 0 0 1-3-3l8.5-8.5a4 4 0 0 0-2-2z',
+    users: 'M9 11a4 4 0 1 0 0-8a4 4 0 1 0 0 8M2 21a7 7 0 0 1 14 0M17 3a4 4 0 0 1 0 8M22 21a7 7 0 0 0-4-6.3',
+  };
+  const icon = (name, size = 14) => `<svg class="pr-icon" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICONS[name] || ICONS.idle}"></path></svg>`;
+
+  // the platform a PR/MR's link points at: GitLab (an MR) or GitHub (a PR, the default)
+  const isGitlab = (url) => /gitlab/i.test(String(url || '')) || /\/-\/merge_requests\//.test(String(url || ''));
+  const platformName = (url) => (isGitlab(url) ? 'GitLab' : 'GitHub');
+  const kindOf = (url) => (isGitlab(url) ? 'MR' : 'PR');
+
+  // the band's state from the PR's lines: merged and closed end it; then a fork waits for the maintainers, a ready
+  // PR is green, a fix round in progress, something failed (red), changes asked, CI still running, approvals missing
+  function verdict(pr, { fork = false, state = pr?.state, fixes = [] } = {}) {
+    if (state === 'merged') return { tone: 'ok', icon: 'merge', title: t('pr_card.title_merged'), ended: true };
+    if (state === 'closed') return { tone: 'idle', icon: 'bad', title: t('pr_card.title_closed'), ended: true };
+    const tone = (key) => TONES[key](pr?.[key]);
+    if (fork) return { tone: 'idle', icon: 'users', title: t('pr_card.waits_for_maintainers') };
+    if (pr?.result?.ready) return { tone: 'ok', icon: 'ok', title: t('pr_card.ready_to_merge'), sub: t('pr_card.verdict.ready_sub') };
+    const fixing = (fixes || []).find((f) => f?.status === 'requested');
+    if (fixing) return { tone: 'wait', icon: 'fix', title: t('pr_card.verdict.fixing'), sub: t('pr_card.fix_round', { round: fixing.round, max: FIX_ROUNDS }) };
+    if (['ci', 'conflicts'].some((k) => tone(k) === 'bad')) return { tone: 'bad', icon: 'warn', title: t('pr_card.verdict.blocked') };
+    if (pr?.review?.status === 'changes_requested') return { tone: 'warn', icon: 'warn', title: t('pr_card.verdict.changes') };
+    if (tone('ci') === 'wait') return { tone: 'wait', icon: 'wait', title: t('pr_card.verdict.waiting_ci') };
+    if (pr?.review?.status === 'required') return { tone: 'warn', icon: 'warn', title: t('pr_card.verdict.approval') };
+    return { tone: 'bad', icon: 'warn', title: t('pr_card.verdict.blocked') };
+  }
+
+  // one line as a tile: its icon (the tone's), its label and its text
+  function tileHtml(l, testid) {
+    return `<div class="pr-tile tone-${esc(l.tone)}" data-testid="${esc(testid)}" data-line="${esc(l.key)}"><span class="pr-tile-label">${icon(l.tone)}${esc(l.label)}</span><b class="pr-tile-value" title="${esc(l.text)}">${esc(l.text)}</b></div>`;
+  }
+
+  // The card's body: the band (the Result line: the verdict's title over what blocks the merge or the engine's
+  // words) and the other lines as tiles. `testid(key)`: each line's test id; `blocked`: what blocks the merge in the
+  // catalog's words (data-testid pr-merge-blocked on it). The line's label (Result) stays for a screen reader. An
+  // ended PR: the band alone, with the link to open it.
+  function bodyHtml(lineList, v, { testid = () => 'pr-card-line', blocked: why = '', url = '' } = {}) {
+    const result = (lineList || []).find((l) => l.key === 'result');
+    const sub = v.ended ? '' : why ? `<span class="pr-verdict-sub" data-testid="pr-merge-blocked">${esc(why)}</span>`
+      : (v.sub || (result && result.text !== v.title ? result.text : '')) ? `<span class="pr-verdict-sub">${esc(v.sub || result.text)}</span>` : '';
+    const open = v.ended ? openLinkHtml(url) : '';
+    const band = `<div class="pr-verdict tone-${esc(v.tone)}" role="status" data-testid="${esc(testid('result'))}" data-line="result">${icon(v.icon, 20)}<div class="pr-verdict-text">${result ? `<span class="sr-only">${esc(result.label)}: </span>` : ''}<b class="pr-verdict-title">${esc(v.title)}</b>${sub}</div>${open}</div>`;
+    if (v.ended) return band;
+    const tiles = (lineList || []).filter((l) => l.key !== 'result').map((l) => tileHtml(l, testid(l.key))).join('');
+    return `${band}<div class="pr-tiles">${tiles}</div>`;
+  }
+
+  // "Open on GitHub" / "Open on GitLab": the PR/MR in the browser
+  const openLinkHtml = (url) => (url ? `<a class="btn sm pr-open-link" data-testid="pr-open-link" href="${esc(url)}" target="_blank" rel="noopener" title="${esc(url)}">${esc(t('pr_card.open_on', { platform: platformName(url) }))}${icon('open')}</a>` : '');
+
+  // one button of the row: Merge (the accent one, its icon), Merge ignoring protection (amber), Close (quiet, apart)
+  function buttonHtml(b, attrs, url = '') {
+    const label = b.id === 'close' && url ? t('pr_card.close_kind', { kind: kindOf(url) }) : b.label;
+    const cls = b.id === 'merge' ? 'primary' : b.id === 'merge_admin' ? 'ghost pr-btn-warn' : 'ghost pr-btn-close';
+    return `<button type="button" class="btn sm ${cls}" data-testid="${TESTIDS[b.id]}"${attrs}${b.confirm ? ` data-confirm="${esc(b.confirm)}"` : ''} title="${esc(b.confirm || label)}">${b.id === 'merge' ? icon('merge') : ''}${esc(label)}</button>`;
+  }
+  // the row: the merge buttons, Open on GitHub / GitLab, then Close at the end; `attrs(b)`: the button's own data-*
+  function rowHtml(list, url, attrs, cls = '') {
+    const main = list.filter((b) => b.id !== 'close').map((b) => buttonHtml(b, attrs(b))).join('');
+    const close = list.filter((b) => b.id === 'close').map((b) => buttonHtml(b, attrs(b), url)).join('');
+    const open = openLinkHtml(url);
+    if (!main && !close && !open) return '';
+    return `<div class="pr-monitor-actions${cls ? ` ${cls}` : ''}" role="group" aria-label="${esc(t('pr_card.actions'))}">${main}${open}${close ? `<span class="pr-actions-gap"></span>${close}` : ''}</div>`;
+  }
+
+  // while a merge runs: its button says so and every button of its row waits
+  function setMerging(btn) {
+    const group = btn.closest?.('.pr-monitor-actions')?.querySelectorAll?.('button') || [btn];
+    group.forEach((x) => { x.disabled = true; });
+    if (/merge/.test(btn.dataset?.prAction || btn.dataset?.pullAction || '')) {
+      btn.dataset.label = btn.innerHTML;
+      btn.classList.add('pr-merging');
+      btn.setAttribute('aria-busy', 'true');
+      btn.textContent = t('pr_card.merging');
+    }
+    return () => {
+      group.forEach((x) => { x.disabled = false; });
+      if (btn.dataset?.label != null) { btn.innerHTML = btn.dataset.label; delete btn.dataset.label; }
+      btn.classList.remove('pr-merging');
+      btn.removeAttribute('aria-busy');
+    };
+  }
+
   const TESTIDS = { merge: 'pr-merge', merge_admin: 'pr-merge-admin', close: 'pr-close' };
   // the buttons' row, what blocks the merge and the last failed merge's message (one HTML for the run's card and
-  // the Roadmap's); a click is handled by pr-monitor-card.js (data-pr-action, data-run, data-confirm). No buttons
-  // without the run they act on (a past run's card)
-  function actionsHtml({ buttons: list = [], blocked: why = '', mergeError = null, closeError = null } = {}, { runId = '' } = {}) {
+  // the Roadmap's); a click is handled by pr-monitor-card.js (data-pr-action, data-run, data-confirm). No merge or
+  // close without the run they act on (a past run's card); Open on GitHub / GitLab always. `blocked` is drawn here
+  // only when the card has no band (the band shows it, bodyHtml)
+  function actionsHtml({ buttons: list = [], blocked: why = '', mergeError = null, closeError = null, url = '' } = {}, { runId = '' } = {}) {
     // #811: Ask for a fix sits with the requests it sends (pr-monitor-card.js fixHtml), not in this row
-    const row = (runId ? list || [] : []).filter((b) => b.id !== 'ask_fix').map((b) => `<button type="button" class="btn sm ${b.id === 'merge' ? 'primary' : 'ghost'}" data-testid="${TESTIDS[b.id]}" data-pr-action="${esc(b.id)}" data-run="${esc(runId)}"${b.confirm ? ` data-confirm="${esc(b.confirm)}"` : ''} title="${esc(b.confirm || b.label)}">${esc(b.label)}</button>`).join('');
+    const shown = (runId ? list || [] : []).filter((b) => b.id !== 'ask_fix');
+    const row = rowHtml(shown, url, (b) => ` data-pr-action="${esc(b.id)}" data-run="${esc(runId)}"`);
     const blockedLine = why ? `<div class="small muted" data-testid="pr-merge-blocked">${esc(t('pr_card.merge_blocked', { what: why }))}</div>` : '';
     const error = (mergeError ? `<div class="small warn-text" data-testid="pr-merge-error" role="status">${esc(t('pr_card.merge_failed', { error: mergeError }))}</div>` : '')
       + (closeError ? `<div class="small warn-text" data-testid="pr-close-error" role="status">${esc(t('pr_card.close_failed', { error: closeError }))}</div>` : '');
-    return blockedLine + error + (row ? `<div class="pr-monitor-actions" role="group" aria-label="${esc(t('pr_card.actions'))}">${row}</div>` : '');
+    return blockedLine + error + row;
   }
 
   const api = {
@@ -153,17 +248,25 @@
     TONE_PILL,
     actionsHtml,
     blocked,
+    bodyHtml,
     buttons,
     ended,
     fixLimit,
     fmtK,
     foldFix,
+    kindOf,
     lineHtml,
     lines,
+    openLinkHtml,
+    platformName,
     requestText,
     requests,
+    rowHtml,
+    setMerging,
+    tileHtml,
     title,
     tokensText,
+    verdict,
   };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.PrCard = api;
