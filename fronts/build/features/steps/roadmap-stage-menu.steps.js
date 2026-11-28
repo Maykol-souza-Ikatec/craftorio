@@ -334,3 +334,43 @@ When('I press {word} on the {string} badge of stage {int}', async ({ e2e }, key,
   await expect(badge).toBeFocused();
   await e2e.window.keyboard.press(key);
 });
+
+// ---- #136: "Open run" first in a stage's menu ------------------------------------------------------------
+// What the screen exposes (new for #136):
+// - when the stage's items have a run, the menu's first group holds one entry per run, data-testid=
+//   "roadmap-stage-open-run": "Open run" for a single run ("Abrir execução" in pt-BR), "Open run · #<n>
+//   <short title>" for several (the one waiting for the owner, or running, first); a separator follows it,
+//   then Disable/Enable. Choosing one opens that run's Run screen (as the row's run chip does) and closes the menu.
+// - a stage whose items have no run shows no such entry: the menu starts with Disable/Enable.
+
+// the first group (up to the first separator) holds only this entry, the run's entry
+Then('the stage actions menu starts with {string}, divided by a line from the other entries', async ({ e2e }, name) => {
+  const menu = stageMenu(e2e.window);
+  await expect(menu).toBeVisible();
+  const first = menu.getByRole('menuitem').first();
+  await expect(first).toHaveAccessibleName(name);
+  await expect(first).toHaveAttribute('data-testid', 'roadmap-stage-open-run');
+  await expect(menu.getByTestId('roadmap-stage-open-run')).toHaveCount(1);
+  const groups = await groupsOf(menu);
+  expect(groups.length, 'the menu has entries after the line').toBeGreaterThan(1);
+  expect(groups[0], `the menu's first group is "${name}" alone`).toEqual([name]);
+});
+
+Then("the stage actions menu's first entry is {string}", async ({ e2e }, name) => {
+  const menu = stageMenu(e2e.window);
+  await expect(menu).toBeVisible();
+  await expect(menu.getByRole('menuitem').first()).toHaveAccessibleName(name);
+});
+
+Then('the stage actions menu offers no entry to open a run', async ({ e2e }) => {
+  const menu = stageMenu(e2e.window);
+  await expect(menu).toBeVisible();
+  await expect(menu.getByTestId('roadmap-stage-open-run')).toHaveCount(0);
+  await expect(menu.getByRole('menuitem', { name: /^Open run/ })).toHaveCount(0);
+});
+
+Then('the stage actions menu of stage {int} is closed', async ({ e2e }, n) => {
+  const page = e2e.window;
+  await expect(page.getByRole('menu').filter({ visible: true })).toHaveCount(0);
+  if (await stageMenuButton(page, n).count()) await expect(stageMenuButton(page, n)).not.toHaveAttribute('aria-expanded', 'true');
+});

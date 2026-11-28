@@ -915,6 +915,45 @@ Feature: Roadmap statuses, done items, filters and run timers
     And I press Space on the "Disabled" badge of stage 3
     Then stage 3 is not shown as disabled
 
+  # ---- #136: "Open run" first in a stage's ⋮ menu ---------------------------------------------------------
+  # Stage 1 "Stability first" holds one done item (#11) whose run 20260118-120000-demo0011 is months old
+  # (the E2E seed writes its summary, demoLocalMerge): its menu starts with "Open run" alone, then a line,
+  # then Disable/Enable. The date filter is set to "Total" so the months-old stage is shown. Stage 3
+  # "Reports and health" is planned and none of its items has a run: its menu starts with "Disable".
+
+  @issue-136
+  Scenario: A stage with a run offers "Open run" first in its ⋮ menu, which opens that run and closes the menu
+    Given the app is open
+    When I open "Backlog" in the sidebar
+    And I open the Roadmap
+    And I set the roadmap's date filter to "Total"
+    And I open the stage actions menu of stage 1
+    Then the stage actions menu starts with "Open run", divided by a line from the other entries
+    When I choose "Open run" in the stage actions menu
+    Then the run screen shows the run "demo0011"
+    And the stage actions menu of stage 1 is closed
+
+  @issue-136
+  Scenario: A stage whose items have no run offers no "Open run", its ⋮ menu starts with Disable
+    Given the app is open
+    When I open "Backlog" in the sidebar
+    And I open the Roadmap
+    And I open the stage actions menu of stage 3
+    Then the stage actions menu offers no entry to open a run
+    And the stage actions menu's first entry is "Disable"
+
+  @issue-136
+  Scenario: Opened with the keyboard, a stage's ⋮ menu focuses "Open run" first and Escape gives the focus back to ⋮
+    Given the app is open
+    When I open "Backlog" in the sidebar
+    And I open the Roadmap
+    And I set the roadmap's date filter to "Total"
+    And I open the stage actions menu of stage 1 with the keyboard
+    Then the stage actions menu starts with "Open run", divided by a line from the other entries
+    And the stage actions menu's first entry is focused
+    When I press Escape
+    Then the stage actions menu of stage 1 is closed, its ⋮ button focused
+
   # ---- #750: the Roadmap header in four bands -------------------------------------------------------------
   # One card with four bands, separated by dividers: the state and the actions; the numbers (Stages, Left,
   # Forecast, Spent); the activity, only while a background task (the base check) runs; the view and its

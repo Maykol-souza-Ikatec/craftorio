@@ -226,6 +226,7 @@ test('#748 a running stage\'s menu (with a note): Disable and Edit note in the s
   const page = loadPage(three(stage('st2', [it('b', 'running', 2), it('c', 'planned', 3)], { note: 'Why here' }), 'running'));
   const menu = await openStageMenu(page, 1);
   assert.deepEqual(rows(menu), [
+    'Open run', '|', // #136: its running item's run first
     'Disable', 'Run this stage', '|', 'Stop when finished', 'Stop now', '|', 'Release after this stage', '|',
     'Move up', 'Move down', '|', 'Show the stage on the map', 'Edit note', '|', 'Remove from roadmap',
   ]);
@@ -248,7 +249,7 @@ test('#748 a running stage\'s menu in Brazilian Portuguese: Desativar, Editar no
   const page = loadPage(three(stage('st2', [it('b', 'running', 2)], { note: 'Por quê' }), 'running'));
   const menu = await openStageMenu(page, 1);
   const labels = rows(menu);
-  assert.equal(labels[0], 'Desativar');
+  assert.deepEqual(labels.slice(0, 3), ['Abrir execução', '|', 'Desativar']); // #136: its running item's run first
   assert.equal(labels.includes('Editar nota'), true);
 });
 
