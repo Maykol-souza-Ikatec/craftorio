@@ -4,7 +4,7 @@
 // to it; demoConflictMap, also on views/project.js), the release run of --release (#291), the Product
 // Owner's conversation, a Backlog Refresh run, the committed cards (views/discovery.js), an issue
 // enriched by Write & Review (demoEnrichRun, also on Artifacts and Duo), the tests known to fail on
-// the base (#405, demoBaseFailures), two outside issues with the PO's verdicts (#90, helpers.js
+// the base (#405, demoBaseFailures; #120 one filed locally), two outside issues with the PO's verdicts (#90, helpers.js
 // demoOutsideIssues) and the project's package.json. Opens the Backlog, or the Roadmap screen in its roadmap mode (views/roadmap.js).
 
 const fs = require('fs');
@@ -219,6 +219,8 @@ function demoBaseFailures(ws, projectId) {
     failures: [
       { test: 'splits a long run into resumable parts', file: 'test/slow/engine-run-split-250.slow.test.js', first_seen: at(13), last_seen: at(1), runs: ['20261015-011200-aa11', '20261015-093000-bb22'], issue: { number: 412, url: `${DEMO_REPO}/issues/412` } },
       { test: 'rule names stay sorted', file: 'test/workflow-rules-352.test.js', first_seen: at(3), last_seen: at(3), runs: ['20261015-113000-cc33'], issue: null },
+      // #120: a cargo failure filed into the local backlog (a local issue has a number, no url)
+      { test: 'tests::divides_by_zero', file: 'src/lib.rs', first_seen: at(2), last_seen: at(1), runs: ['20261015-120000-dd44'], issue: { number: 7, url: null } },
     ],
   }, null, 2));
 }
