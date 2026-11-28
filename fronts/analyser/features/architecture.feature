@@ -807,6 +807,60 @@ Feature: A project's City and Health tabs tell the owner where the code hurts an
     And the City tab offers the "Analyze this project" button
     And the City tab's analysis button is primary
 
+  # #137: the Health tab's Refresh (top) fetches the project's remote, fast-forwards its default branch, recomputes the
+  # facts and runs the report again: a real-model turn, so it shows its estimate as "Run the report again" does (the
+  # saved report's real cost gives ≈ US$ 0.42); in simulation the new report is the simulated one. The remote is a bare
+  # repository next to the checkout with one commit the checkout does not have yet.
+  @issue-137
+  Scenario: Refresh shows its estimate, brings the checkout up to its remote and runs the report again
+    Given the app is open
+    And the workspace has a git project "billing-service" with a JavaScript and a Python file and a saved architecture report
+    And the remote of "billing-service" has a commit the checkout does not have yet
+    When I open "Projects" in the sidebar
+    And I open the project "billing-service" from the Projects screen
+    And I open the "Health" project tab
+    Then the Health tab's Refresh button shows its cost estimate or says there is none yet
+    When I click Refresh on the Health tab
+    Then the checkout of "billing-service" is fast-forwarded to the commit of its remote
+    And the Health tab shows a new simulated report at the commit of the remote of "billing-service"
+
+  # #137: a checkout that cannot be fast-forwarded (here: an uncommitted change) is left as it is; the tab says why
+  # and which commit it analyzes.
+  @issue-137
+  Scenario: Refresh on a checkout with uncommitted changes says it cannot fast-forward and which commit it analyzes
+    Given the app is open
+    And the workspace has a git project "billing-service" with a JavaScript and a Python file and a saved architecture report
+    And the remote of "billing-service" has a commit the checkout does not have yet
+    And the checkout of "billing-service" has an uncommitted change
+    When I open "Projects" in the sidebar
+    And I open the project "billing-service" from the Projects screen
+    And I open the "Health" project tab
+    And I click Refresh on the Health tab
+    Then the Health tab says the checkout of "billing-service" could not be fast-forwarded because of uncommitted changes, and analyzes its own commit
+    And the checkout of "billing-service" is still at its own commit with its uncommitted change
+
+  # #137: a finding filed with "Create issue and prioritize" shows "new" and "#<n> · stage <n>"; once its issue is
+  # closed by a merged pull request (in the synced backlog, as a sync would bring it), the finding shows that state
+  # instead, until the next report.
+  @issue-137
+  Scenario: A filed finding whose issue is closed and pull request merged shows that instead of "new" and its stage
+    Given the app is open
+    And the workspace has a git project "billing-service" with a JavaScript and a Python file and a saved architecture report with high, medium and low findings
+    And the backlog of "billing-service" has the open issue "Change the discount rule" whose body cites "src/billing.js"
+    And the backlog of "billing-service" has the open issue "Round the export totals" whose body cites "tools/export.py"
+    And the roadmap of "billing-service" has the planned stage "Billing fixes" with the items "Change the discount rule" and "Round the export totals"
+    When I open "Projects" in the sidebar
+    And I open the project "billing-service" from the Projects screen
+    And I open the "Health" project tab
+    And I click "Create issue and prioritize" on the Health finding "Billing module changes in every commit"
+    Then the Health finding "Billing module changes in every commit" names its issue and its roadmap stage, without "waiting"
+    And the status badge of the finding "Billing module changes in every commit" reads "new"
+    When the issue of the finding "Billing module changes in every commit" of "billing-service" is closed and its pull request merged
+    And I open "Projects" in the sidebar
+    And I open the project "billing-service" from the Projects screen
+    And I open the "Health" project tab
+    Then the Health finding "Billing module changes in every commit" shows its issue closed and its pull request merged, instead of "new" and its stage
+
   # #847: with the interface in Português (Brasil) the Health tab's facts read in Portuguese: the excluded files'
   # line (nothing excluded in this project), the complexity line (JavaScript measured inside the app, Python not
   # without lizard, as in the #385 scenarios: skipped on a machine with lizard) and the quality gate's chips (no

@@ -1621,3 +1621,134 @@ Then('the city says {string} with the analysis button next to it', async ({ e2e 
   await expect(note).toContainText(reason, { timeout: LOAD_TIMEOUT });
   await expect(note.getByTestId('project-city-analyze')).toBeVisible();
 });
+
+// ---------- Refresh pulls, recomputes and runs the report again; a filed finding's issue state (#137) ----------
+// Acceptance tests, written before the code. What the Health tab exposes (fronts/analyser/views/project/project-health.js):
+// - data-testid="architecture-refresh": the top Refresh button (data-arch-refresh). A click fetches the project's
+//   remote, fast-forwards its default branch, recomputes the git facts and runs the report again (the Oracle's
+//   turn, simulated in simulation), so it shows its estimate as "Run the report again" does:
+//   data-testid="architecture-refresh-estimate" inside it ("≈ US$ 0.42", or "no estimate yet");
+// - data-testid="architecture-report-head": the report's meta row ("Analysed <date> at <commit>", the
+//   "simulated" badge of a simulated report); the report picker data-testid="architecture-report-picker" gets the
+//   new report as one more option;
+// - data-testid="architecture-update-note": when the checkout cannot be fast-forwarded (uncommitted changes, another
+//   branch checked out, diverged from its remote), why, and which commit the tab analyzes (its short sha);
+// - data-testid="architecture-finding-closed" on a filed finding: its issue closed / its PR merged, in place of
+//   the "new" badge (architecture-finding-status) and the "#44 · stage 2" badge (architecture-finding-stage), until
+//   the next report. The state is read from the project's synced backlog (<workspace>/backlog/<id>.json): the issue's
+//   state "closed" and `closedBy.pullRequest` { number, url, state: "merged", mergedAt } (also in its
+//   `pullRequests`), and its roadmap item (<id>.roadmap.json) done with the PR in `knownPullRequests`.
+// The remote is a bare repository in the scenario's scratch folder (repos/<name>-origin.git), set as the
+// checkout's `origin` with main tracking origin/main; its new commit is pushed from a second clone.
+
+const refreshButton = (page) => byId(page, 'architecture-refresh');
+const remotes137 = new WeakMap(); // e2e → { [project name]: { remote commit, local commit } }
+const remoteOf = (e2e, name) => {
+  const r = (remotes137.get(e2e) || {})[name];
+  if (!r) throw new Error(`no remote seeded for "${name}"`);
+  return r;
+};
+
+Given('the remote of {string} has a commit the checkout does not have yet', async ({ e2e }, name) => {
+  const folder = projectOf(e2e, name).folder;
+  const bare = `${folder}-origin.git`;
+  const work = `${folder}-work`;
+  git(folder, ['clone', '-q', '--bare', folder, bare]);
+  git(folder, ['remote', 'add', 'origin', bare]);
+  git(folder, ['fetch', '-q', 'origin']);
+  git(folder, ['branch', '-q', '--set-upstream-to=origin/main', 'main']);
+  git(folder, ['clone', '-q', bare, work]);
+  commitFiles(work, 'Grow billing on the remote', '2026-09-22T10:00:00Z', { 'src/billing.js': jsBody(45) });
+  git(work, ['push', '-q', 'origin', 'main']);
+  const seeded = remotes137.get(e2e) || {};
+  seeded[name] = { remote: git(work, ['rev-parse', 'HEAD']), local: git(folder, ['rev-parse', 'HEAD']) };
+  remotes137.set(e2e, seeded);
+});
+
+Given('the checkout of {string} has an uncommitted change', async ({ e2e }, name) => {
+  const folder = projectOf(e2e, name).folder;
+  fs.writeFileSync(path.join(folder, 'src', 'billing.js'), jsBody(33));
+  expect(git(folder, ['status', '--porcelain']), 'the checkout has an uncommitted change').not.toBe('');
+});
+
+Then('the Health tab\'s Refresh button shows its cost estimate or says there is none yet', async ({ e2e }) => {
+  const button = refreshButton(e2e.window);
+  await expect(button).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(button).toHaveRole('button');
+  await expect(button).toHaveAccessibleName(/refresh/i);
+  await expect(button).toBeEnabled({ timeout: LOAD_TIMEOUT });
+  const estimate = button.getByTestId('architecture-refresh-estimate');
+  await expect(estimate).toHaveText(/≈\s*US\$\s*\d|no estimate yet/i, { timeout: LOAD_TIMEOUT });
+});
+
+When('I click Refresh on the Health tab', async ({ e2e }) => {
+  const button = refreshButton(e2e.window);
+  await expect(button).toBeEnabled({ timeout: LOAD_TIMEOUT });
+  await button.click();
+});
+
+Then('the checkout of {string} is fast-forwarded to the commit of its remote', async ({ e2e }, name) => {
+  const folder = projectOf(e2e, name).folder;
+  const { remote } = remoteOf(e2e, name);
+  await expect.poll(() => git(folder, ['rev-parse', 'HEAD']), { timeout: ANALYSIS_TIMEOUT, message: `the checkout of "${name}" at its remote's ${remote.slice(0, 7)}` }).toBe(remote);
+});
+
+Then('the Health tab shows a new simulated report at the commit of the remote of {string}', async ({ e2e }, name) => {
+  const { remote } = remoteOf(e2e, name);
+  const picker = byId(e2e.window, 'architecture-report-picker');
+  await expect(picker.locator('option'), 'the saved report and the new one').toHaveCount(2, { timeout: ANALYSIS_TIMEOUT });
+  const head = byId(e2e.window, 'architecture-report-head');
+  await expect(head).toContainText(remote.slice(0, 7), { timeout: ANALYSIS_TIMEOUT });
+  await expect(head).toContainText(/simulated/i);
+});
+
+Then('the Health tab says the checkout of {string} could not be fast-forwarded because of uncommitted changes, and analyzes its own commit', async ({ e2e }, name) => {
+  const { local } = remoteOf(e2e, name);
+  const note = byId(e2e.window, 'architecture-update-note');
+  await expect(note).toBeVisible({ timeout: ANALYSIS_TIMEOUT });
+  await expect(note).toContainText(/uncommitted/i);
+  await expect(note, 'the commit the tab analyzes').toContainText(local.slice(0, 7));
+});
+
+Then('the checkout of {string} is still at its own commit with its uncommitted change', async ({ e2e }, name) => {
+  const folder = projectOf(e2e, name).folder;
+  const { local } = remoteOf(e2e, name);
+  expect(git(folder, ['rev-parse', 'HEAD']), 'the checkout was not moved').toBe(local);
+  expect(git(folder, ['status', '--porcelain']), 'the uncommitted change is kept').toMatch(/src\/billing\.js/);
+});
+
+// the issue filed for the finding (its title holds the finding's title) is closed by its merged PR #<n+1>
+When('the issue of the finding {string} of {string} is closed and its pull request merged', async ({ e2e }, title, name) => {
+  const project = projectOf(e2e, name);
+  const file = path.join(backlogDir(e2e), `${project.id}.json`);
+  const data = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const issue = data.issues.find((i) => String(i.title || '').includes(title));
+  if (!issue) throw new Error(`no issue filed for "${title}" in the backlog of "${name}"`);
+  const now = new Date().toISOString();
+  const number = data.issues.reduce((n, i) => Math.max(n, i.number), 0) + 1;
+  const pr = { number, title: `Refactor: ${title}`, url: `${repoOf(name)}/pull/${number}`, draft: false, state: 'merged', mergedAt: now };
+  Object.assign(issue, { state: 'closed', closedAt: now, updatedAt: now, closedBy: { pullRequest: pr }, pullRequests: [pr] });
+  fs.writeFileSync(file, JSON.stringify(data, null, 2));
+  const roadmapFile = path.join(backlogDir(e2e), `${project.id}.roadmap.json`);
+  if (fs.existsSync(roadmapFile)) {
+    const roadmap = JSON.parse(fs.readFileSync(roadmapFile, 'utf8'));
+    for (const item of (roadmap.stages || []).flatMap((s) => s.items || [])) {
+      if (item.number === issue.number) Object.assign(item, { status: 'done', knownPullRequests: [...new Set([...(item.knownPullRequests || []), pr.url])] });
+    }
+    fs.writeFileSync(roadmapFile, JSON.stringify(roadmap, null, 2));
+  }
+  await e2e.window.reload();
+  await e2e.window.waitForLoadState('domcontentloaded');
+});
+
+Then('the Health finding {string} shows its issue closed and its pull request merged, instead of "new" and its stage', async ({ e2e }, title) => {
+  const row = findingRow(e2e.window, title);
+  await expect(row).toBeVisible({ timeout: LOAD_TIMEOUT });
+  const state = row.getByTestId('architecture-finding-closed');
+  await expect(state).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(state).toContainText(/closed/i);
+  await expect(state).toContainText(/merged/i);
+  await expect(row.getByTestId('architecture-finding-issue'), 'the issue is still linked').toContainText(/#\d+/);
+  await expect(row.getByTestId('architecture-finding-stage'), 'no "#<n> · stage <n>" badge').toHaveCount(0);
+  await expect(row.getByTestId('architecture-finding-status').filter({ hasText: /^\s*new\s*$/i }), 'no "new" badge').toHaveCount(0);
+});
