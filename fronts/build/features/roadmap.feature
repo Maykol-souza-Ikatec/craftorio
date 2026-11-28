@@ -927,6 +927,7 @@ Feature: Roadmap statuses, done items, filters and run timers
     When I open "Backlog" in the sidebar
     And I open the Roadmap
     And I set the roadmap's date filter to "Total"
+    And I switch the roadmap to "All"
     And I open the stage actions menu of stage 1
     Then the stage actions menu starts with "Open run", divided by a line from the other entries
     When I choose "Open run" in the stage actions menu
@@ -948,6 +949,7 @@ Feature: Roadmap statuses, done items, filters and run timers
     When I open "Backlog" in the sidebar
     And I open the Roadmap
     And I set the roadmap's date filter to "Total"
+    And I switch the roadmap to "All"
     And I open the stage actions menu of stage 1 with the keyboard
     Then the stage actions menu starts with "Open run", divided by a line from the other entries
     And the stage actions menu's first entry is focused
