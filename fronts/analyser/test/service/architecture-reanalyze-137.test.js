@@ -49,8 +49,9 @@ function fakeOracle() {
   const o = {
     turns: 0,
     refusal: null,
+    delayMs: 0, // a slow turn, to keep an analysis running
     budgetRefusal: () => o.refusal,
-    oneTurn: async () => { o.turns++; return { text: JSON.stringify(REPORT), costUsd: 0.2, tokens: { input: 100, output: 20 } }; },
+    oneTurn: async () => { o.turns++; if (o.delayMs) await new Promise((r) => setTimeout(r, o.delayMs)); return { text: JSON.stringify(REPORT), costUsd: 0.2, tokens: { input: 100, output: 20 } }; },
   };
   return o;
 }
@@ -68,21 +69,26 @@ function setup(t, { real = false } = {}) {
   // the findings filed from the Architecture tab before (#730)
   for (const n of FILED) arch.recordFiled(archRoot, PROJECT, `oversized-unit:src/f${n}.js`, { issue: n, issueUrl: ISSUE_URL(n), reportId: 'r0', files: [{ path: `src/f${n}.js` }], at: '2026-11-01T00:00:00.000Z' });
   const oracle = fakeOracle();
-  const prStates = new Map();
+  const prStates = new Map(); // the PR's state on the platform (ctx.refreshPr reads it)
+  const cachedStates = new Map(); // the PR cache's state when it differs (ctx.withPrState reads it)
   const events = new EventEmitter();
-  const withPrState = (pr) => ({ ...pr, state: prStates.get(pr?.url) || 'unknown', detail: prStates.get(pr?.url) || 'unknown', checkedAt: new Date().toISOString() });
+  const stateOf = (url, cached) => (cached && cachedStates.has(url) ? cachedStates.get(url) : prStates.get(url)) || 'unknown';
+  const withPrState = (pr) => ({ ...pr, state: stateOf(pr?.url, true), detail: stateOf(pr?.url, true), checkedAt: new Date().toISOString() });
   const ctx = {
     ws, events, host: { appVersion: '9.9.9', isPackaged: false }, active: new Map(),
     oracleService: () => oracle, notify: () => {}, liveRun: () => null,
-    withPrState, refreshPr: async (pr) => withPrState(pr),
+    withPrState, refreshPr: async (pr) => ({ ...pr, state: stateOf(pr?.url, false), checkedAt: new Date().toISOString() }),
   };
-  // built for its listener (the channels themselves are not called here)
-  require('@craftorio/engine/fronts/analyser/channels/architecture')(ctx);
+  // built for its listener; `channels` for a test that also calls architecture:analyze itself
+  const channels = require('@craftorio/engine/fronts/analyser/channels/architecture')(ctx);
+  const channel = (name) => channels.find((c) => c.channel === name).fn;
   t.after(() => { events.removeAllListeners(); ctx.ws = null; });
   const reports = () => arch.listReports(archRoot, PROJECT);
   let seq = 0;
   // a run of `issue` that ended: written as the engine leaves it, then its workflow.finished pushed
-  function endRun({ issue = FILED[0], status = 'success', mock = false, merged = true } = {}) {
+  // mergeEvent false: merged on the platform (the PR monitor's path), no merge in the run's events; cached: the PR
+  // cache's stale state then
+  function endRun({ issue = FILED[0], status = 'success', mock = false, merged = true, mergeEvent = merged, cached = null } = {}) {
     const runId = `20261128-1200${String(++seq).padStart(2, '0')}-r137${seq}`;
     const dir = path.join(ws.runs, runId);
     fs.mkdirSync(dir, { recursive: true });
@@ -90,10 +96,11 @@ function setup(t, { real = false } = {}) {
     const at = new Date().toISOString();
     const started = new Date(Date.now() - 60000).toISOString();
     prStates.set(PR_URL(prNumber), merged ? 'merged' : 'open');
+    if (cached) cachedStates.set(PR_URL(prNumber), cached);
     const evs = [
       { type: 'workflow.started', ts: started, run_id: runId, workflow: 'refactor', project_id: PROJECT, inputs: { issue: String(issue), repo_path: repo.folder } },
       { type: 'step.finished', ts: at, run_id: runId, step_id: 'open_pr', status: 'success', output: { pr_url: PR_URL(prNumber), pr_number: prNumber } },
-      ...(merged ? [{ type: 'pr.merge', ts: at, run_id: runId, merged: true, pr_url: PR_URL(prNumber) }] : []),
+      ...(mergeEvent ? [{ type: 'pr.merge', ts: at, run_id: runId, merged: true, pr_url: PR_URL(prNumber) }] : []),
       { type: 'workflow.finished', ts: at, run_id: runId, status },
     ];
     fs.writeFileSync(path.join(dir, 'events.jsonl'), evs.map((e) => JSON.stringify(e)).join('\n') + '\n');
@@ -105,7 +112,7 @@ function setup(t, { real = false } = {}) {
     events.emit('run:event', { type: 'workflow.finished', run_id: runId, status, summary });
     return runId;
   }
-  return { ws, repo, oracle, reports, endRun };
+  return { ws, repo, oracle, reports, endRun, channel };
 }
 
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -190,6 +197,43 @@ test('#137 the Oracle\'s daily budget refuses the report: no turn, no report; wi
   assert.equal(await until(() => w.reports().length === 1), true, 'within budget the report runs');
   assert.equal(w.oracle.turns, 1);
   assert.equal(w.reports()[0].head?.commit, merged);
+});
+
+test('#137 a run merged on the platform with no merge in its events re-analyzes once the PR is read as merged', async (t) => {
+  const w = setup(t, { real: true });
+  const merged = w.repo.advance();
+  // the PR monitor's path: merged on GitHub, no pr.merge event, the PR cache still says ready
+  w.endRun({ issue: FILED[0], mergeEvent: false, cached: 'ready' });
+  assert.equal(await until(() => w.reports().length > 0), true, 'the PR read when the quiet period ends is merged: a report');
+  assert.equal(w.oracle.turns, 1);
+  assert.equal(w.reports()[0].head?.commit, merged);
+});
+
+test('#137 a merged run that ends while an analysis is running gets its report after that analysis', async (t) => {
+  const w = setup(t, { real: true });
+  w.oracle.delayMs = 5000; // the analysis started by hand outlasts the quiet period
+  const merged = w.repo.advance();
+  w.endRun({ issue: FILED[0] });
+  await pause(500);
+  const byHand = w.channel('architecture:analyze')({ projectId: PROJECT, mock: false });
+  const first = await byHand;
+  assert.ok(first.report, 'the analysis started by hand saved its report');
+  assert.equal(await until(() => w.oracle.turns === 2, 20000), true, 'the re-analysis waited for it and ran after');
+  assert.equal(await until(() => w.reports().length === 2, 20000), true, 'two reports: the one by hand, then the re-analysis');
+  assert.equal(w.reports()[0].head?.commit, merged);
+});
+
+test('#137 a re-analysis refused by the Oracle\'s budget is logged with its project', async (t) => {
+  const warnings = [];
+  t.mock.method(console, 'warn', (...args) => { warnings.push(args.map(String).join(' ')); });
+  const w = setup(t, { real: true });
+  w.oracle.refusal = { reason: 'budget', text: 'The Oracle\'s daily budget is spent.' };
+  w.repo.advance();
+  w.endRun({ issue: FILED[0] });
+  assert.equal(await until(() => warnings.some((s) => s.includes(PROJECT))), true, `a warning names the project: ${JSON.stringify(warnings)}`);
+  assert.equal(warnings.some((s) => s.includes(PROJECT) && /budget/i.test(s)), true, 'and says the budget refused it');
+  assert.equal(w.oracle.turns, 0);
+  assert.equal(w.reports().length, 0);
 });
 
 test('#137 under CRAFTORIO_SIMULATION_ONLY the report after a merged run is the simulated one: no model, no cost', async (t) => {

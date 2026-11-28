@@ -156,6 +156,33 @@ test('#137 architecture:report says a filed finding\'s issue is closed and its P
   assert.equal(open?.stage, 2, 'an open issue keeps its stage');
 });
 
+test('#137 architecture:report reads a filed finding\'s PR from the synced backlog: ready, failing and draft are open, unknown is no state', async (t) => {
+  const { service, api, projectId } = await setup(t);
+  const ws = service.workspace();
+  const URL_OF = (n) => `https://github.com/o/r/issues/${n}`;
+  const archRoot = path.join(ws.root, 'architecture');
+  // issue → the states of its PRs in the synced backlog, and the prState the card gets
+  const cases = [[440, ['ready'], 'open'], [441, ['failing'], 'open'], [442, ['draft'], 'open'], [443, ['unknown'], null], [444, ['failing', 'merged'], 'merged'], [445, ['closed'], 'closed']];
+  const finding = (n) => ({ kind: 'oversized-unit', title: `src/f${n}.js is busy`, severity: 'high', files: [{ path: `src/f${n}.js`, lines: '1' }], evidence: 'Busy.', refactor: 'Split it.' });
+  const reportId = arch.saveReport(archRoot, projectId, {
+    date: '2026-11-01T10:00:00.000Z', head: null, branch: 'main', costUsd: 0, simulated: true,
+    report: { summary: 'A small app.', areas: [], findings: cases.map(([n]) => finding(n)) },
+  }).id;
+  for (const [n] of cases) arch.recordFiled(archRoot, projectId, arch.findingKey(finding(n)), { issue: n, issueUrl: URL_OF(n), reportId, files: [{ path: `src/f${n}.js` }], at: '2026-11-01T11:00:00.000Z' });
+  fs.mkdirSync(ws.backlog, { recursive: true });
+  const issues = cases.map(([n, states]) => ({
+    number: n, title: `Issue ${n}`, state: 'open', url: URL_OF(n), body: '', labels: ['refactor'], assignees: [], tasks: { done: 0, total: 0 },
+    pullRequests: states.map((state, i) => ({ number: 100 + n * 10 + i, url: `https://github.com/o/r/pull/${100 + n * 10 + i}`, title: 'PR', draft: state === 'draft', state })),
+  }));
+  fs.writeFileSync(path.join(ws.backlog, `${projectId}.json`), JSON.stringify({ projectId, platform: 'github', repo: 'https://github.com/o/r', issues }));
+  const view = await api['architecture:report']({ projectId, reportId });
+  for (const [n, , want] of cases) {
+    const filed = view.findings.find((f) => f.files[0].path === `src/f${n}.js`).filed;
+    assert.equal(filed?.issue, n);
+    assert.equal(filed?.prState ?? null, want, `#${n}'s PR state`);
+  }
+});
+
 test('#137 main diverged from its remote: not updated, the answer says so and names the commit analyzed', async (t) => {
   const { api, repo, projectId } = await setup(t);
   repo.advance();

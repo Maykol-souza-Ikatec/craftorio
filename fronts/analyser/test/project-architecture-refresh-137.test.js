@@ -50,19 +50,20 @@ const FINDINGS = [
 ];
 
 // filedOf(i) → the finding's `filed` or null
-function reportView(filedOf) {
+// statusOf(i) → the finding's new / kept status
+function reportView(filedOf, statusOf = () => 'new') {
   return {
     report: { id: 'r1', date: '2026-10-10T13:00:00Z', head: { commit: OLD }, simulated: true, report: { summary: 'A small app.', areas: [], findings: FINDINGS } },
     previousId: null, gone: [], runsSince: 0, running: null,
-    findings: FINDINGS.map((f, i) => ({ ...f, status: 'new', filed: filedOf(i), proposal: null })),
+    findings: FINDINGS.map((f, i) => ({ ...f, status: statusOf(i), filed: filedOf(i), proposal: null })),
   };
 }
 
-function loadWindow({ estimate = { usd: 0.42, basis: 3 }, analyzeAnswer = null, filedOf = () => null } = {}) {
+function loadWindow({ estimate = { usd: 0.42, basis: 3 }, analyzeAnswer = null, filedOf = () => null, statusOf } = {}) {
   const calls = { analyze: [], facts: [] };
   const api = {
     architectureFacts: async (projectId, opts) => { calls.facts.push(JSON.stringify(opts || {})); return { state: 'ok', model: makeModel(), exclude: [], gate: [] }; },
-    architectureReport: async () => JSON.parse(JSON.stringify(reportView(filedOf))),
+    architectureReport: async () => JSON.parse(JSON.stringify(reportView(filedOf, statusOf))),
     listArchitectureReports: async () => [{ id: 'r1', date: '2026-10-10T13:00:00Z', findings: 2, simulated: true }],
     architectureEstimate: async () => ({ estimate }),
     analyzeArchitecture: async (projectId, opts) => {
@@ -175,4 +176,25 @@ test('#137 a filed finding whose issue is closed and PR merged shows so, not "ne
   const open = findingOf(box, 'src/util.js');
   assert.equal(q(open, 'architecture-finding-closed'), null, 'an open issue is not marked closed');
   assert.ok(q(open, 'architecture-finding-stage'), 'an open issue keeps its stage');
+});
+
+test('#137 a closed filed finding seen again by a later report keeps its "kept" badge next to the closed marker', async () => {
+  const filedOf = (i) => (i === 0 ? { issue: 432, issueUrl: URL_OF(432), stage: 2, waiting: false, issueState: 'closed', prState: 'merged' } : null);
+  const { box } = await shown({ filedOf, statusOf: () => 'kept' });
+  const done = findingOf(box, 'src/app.js');
+  assert.ok(q(done, 'architecture-finding-closed'), 'the card marks the issue closed');
+  const status = q(done, 'architecture-finding-status');
+  assert.equal(status === null, false, 'the status badge is still drawn');
+  assert.equal(text(status), 'kept');
+  assert.equal(q(done, 'architecture-finding-stage'), null, 'no stage badge');
+});
+
+test('#137 a filed finding whose issue is closed but whose PR state is unknown shows it closed', async () => {
+  const filedOf = (i) => (i === 0 ? { issue: 432, issueUrl: URL_OF(432), stage: 2, waiting: false, issueState: 'closed', prState: null } : null);
+  const { box } = await shown({ filedOf });
+  const done = findingOf(box, 'src/app.js');
+  const marker = q(done, 'architecture-finding-closed');
+  assert.equal(marker === null, false, 'the card marks the issue closed');
+  assert.match(text(marker), /closed/i);
+  assert.equal(q(done, 'architecture-finding-stage'), null, 'no stage badge');
 });
