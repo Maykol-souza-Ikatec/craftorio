@@ -74,6 +74,11 @@ mainLog.capture();
 // The app's name for the menu, the About panel and notifications, on every platform (#135): run from
 // source, Electron would otherwise say "Electron". The macOS Dock label comes from scripts/dev-macos-name.js.
 app.setName('Craftorio');
+// The user data folder keeps the name it always had (<appData>/craftorio): Electron names it after the
+// app, and on Linux "Craftorio" would be a new, empty folder (sign-in, engine connection, secrets, speech
+// models left behind; the engine's speech.js fallback also expects craftorio). Same folder on Windows
+// and macOS, whose file systems ignore case. The overrides below (CRAFTORIO_USER_DATA, scratch) still win.
+app.setPath('userData', path.join(app.getPath('appData'), 'craftorio'));
 
 // The packaged app doesn't accept Chromium's remote debugging switches (the Node inspector is
 // already disabled by a fuse, see apps/desktop/scripts/package.js)

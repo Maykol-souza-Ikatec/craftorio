@@ -1,6 +1,7 @@
-// The desktop app's user data folder before the rename to Craftorio (T3). Electron names the folder
-// after the app (%APPDATA%\Craftorio, ~/Library/Application Support/Craftorio, ~/.config/Craftorio: the
-// root package.json's productName and main.js's app.setName, #135);
+// The desktop app's user data folder before the rename to Craftorio (T3). The folder is
+// <appData>/craftorio (%APPDATA%\craftorio, ~/Library/Application Support/craftorio, ~/.config/craftorio),
+// pinned by main.js since the app's name became "Craftorio" (#135: productName and app.setName), so an
+// install keeps its folder;
 // an install from before the rename has its sign-in, its engine connection, its secrets, its window
 // state and its speech models in the folder named multiagent-orchestrator next to it. On the first
 // launch whose folder holds none of the app's own files (Electron creates the folder, and Chromium
@@ -12,7 +13,10 @@
 // folder (requestSingleInstanceLock does), never for a throwaway user data folder.
 // On macOS the secrets and the account are encrypted with a keychain entry named after the app: the
 // new name cannot read them, so that user signs in and enters the secrets again (Windows' DPAPI is
-// per user, not per app: nothing to enter again there).
+// per user, not per app: nothing to enter again there). #135 changed the app's name from "craftorio"
+// to "Craftorio" (the user data folder stays): if macOS's keychain entry follows the name and its lookup
+// is case-sensitive, an update asks to sign in and enter the secrets again. To check on a Mac before
+// the release: sign in, update, see whether the session survives.
 //   migrateLegacyUserData({ userData }) → the old folder copied, or null
 const fs = require('fs');
 const path = require('path');

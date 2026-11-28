@@ -49,5 +49,10 @@ module.exports = {
 };
 
 if (require.main === module) {
-  if (run()) console.log(`dev-macos-name: the local Electron bundle is now named ${NAME} (#135)`);
+  // a cosmetic label never stops `npm start`: a read-only node_modules only warns
+  try {
+    if (run()) console.log(`dev-macos-name: the local Electron bundle is now named ${NAME} (#135)`);
+  } catch (err) {
+    console.warn(`dev-macos-name: could not rename the local Electron bundle (${err.code || err.message}); the Dock keeps saying Electron`);
+  }
 }
