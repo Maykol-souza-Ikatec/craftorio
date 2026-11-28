@@ -23,6 +23,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const CityImpact = require('@craftorio/shared/city-impact');
 const agentsMod = require('@craftorio/engine/domains/agents/agents');
 const arch = require('@craftorio/engine/domains/oracle/oracle-architecture');
 const backlog = require('@craftorio/engine/domains/backlog/backlog');
@@ -135,6 +136,11 @@ module.exports = (ctx) => {
   const plannedFiles = (id) => {
     const out = priority.plannedFiles({ refactorRoot: root(), backlogDir: ctx.ws.backlog, projectId: id });
     for (const [n, files] of ctx.filedFiles?.(id) || []) if (!out.has(n)) out.set(n, files);
+    // #132: an issue nobody planned files for changes what its body cites (CityImpact.citedPaths), so placeRefactor sees the clash
+    for (const i of syncedIssues(id)) {
+      const cited = out.has(Number(i.number)) ? [] : CityImpact.citedPaths(i.body);
+      if (cited.length) out.set(Number(i.number), cited);
+    }
     return out;
   };
   const { filesOf } = cadenceRules;
