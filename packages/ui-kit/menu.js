@@ -15,7 +15,9 @@
 //   outside the menu and its `anchor` (the button that opened it, or a function returning it) calls
 //   onClose('outside'), once (a target already gone from the page is ignored). ENTRY: the entries' selector. close() removes the
 //   listeners; a screen that redraws an open menu binds the new element again. The look is menu.css.
-//   #131: a scroll of the page (outside the menu) calls onClose('scroll'): a placed menu does not follow its button.
+//   #131: a scroll that can move the anchor (the document or a container of the anchor) calls onClose('scroll'), a
+//   resize of the window onClose('resize'): a placed menu does not follow its button. The keys keep the focused entry
+//   inside a cut menu's own scroll.
 // - place(menuEl, anchorEl, { gap }) (#131): puts an open menu in the window (position: fixed, the rule of
 //   run-list.js's placePopover): below its anchor, right-aligned with it, above it when there is no room below,
 //   never under the app's header (header.topbar) nor past the window's bottom; when neither side has room, the larger
@@ -52,6 +54,7 @@
 
   function bindMenu(menu, { onPick, onClose, anchor } = {}) {
     const doc = menu.ownerDocument || root.document;
+    const win = doc.defaultView || root;
     let open = true;
     const entries = () => [...menu.querySelectorAll(ENTRY)];
     const refused = (el) => el.getAttribute('aria-disabled') === 'true';
@@ -62,7 +65,7 @@
       const to = { ArrowDown: at + 1, ArrowUp: at < 0 ? -1 : at - 1, Home: 0, End: -1 }[e.key];
       if (to !== undefined) {
         e.preventDefault();
-        if (list.length) list[(to + list.length) % list.length].focus({ preventScroll: true });
+        if (list.length) reveal(list[(to + list.length) % list.length]);
       } else if (e.key === 'Escape') {
         e.preventDefault();
         finish('escape');
@@ -71,15 +74,33 @@
         entryOf(e.target).click();
       }
     };
+    // focus an entry without scrolling the page, then scroll the menu's own box (#131: a cut menu) to show it
+    function reveal(el) {
+      el.focus({ preventScroll: true });
+      const top = el.offsetTop || 0;
+      const bottom = top + (el.offsetHeight || 0);
+      const box = menu.clientHeight || 0;
+      if (!box) return;
+      if (top < menu.scrollTop) menu.scrollTop = top;
+      else if (bottom > menu.scrollTop + box) menu.scrollTop = bottom - box;
+    }
     const onClick = (e) => { const el = entryOf(e.target); if (el && !refused(el)) onPick?.(el.getAttribute('data-menu-id')); };
+    const anchorEl = () => (typeof anchor === 'function' ? anchor() : anchor);
     const inside = (target) => {
-      const a = typeof anchor === 'function' ? anchor() : anchor;
+      const a = anchorEl();
       return menu.contains(target) || !!(a && a.contains(target));
     };
     // a target no longer in the page (the click that opened the menu redrew the screen, its button gone) is not outside
     const onDoc = (e) => { if (e.target?.isConnected !== false && !inside(e.target)) finish('outside'); };
-    // #131: the page scrolled (a scroll does not bubble: heard in capture); the menu's own scroll keeps it open
-    const onScroll = (e) => { if (!(e.target && e.target !== doc && menu.contains(e.target))) finish('scroll'); };
+    // #131: a scroll that can move the menu's button (a scroll does not bubble: heard in capture) closes it: the
+    // document's or one of the button's containers; a log scrolling elsewhere (a live run, the PO's feed) and the menu's
+    // own scroll keep it open
+    const onScroll = (e) => {
+      const t = e.target;
+      const a = anchorEl();
+      if (!t || t === doc || t === doc.documentElement || t === doc.body || t === win || (a && t.contains?.(a))) finish('scroll');
+    };
+    const onResize = () => finish('resize'); // a placed (fixed) menu would stay at its old place
     function close() {
       open = false;
       menu.removeEventListener('keydown', onKey);
@@ -87,6 +108,7 @@
       doc.removeEventListener('mousedown', onDoc);
       doc.removeEventListener('click', onDoc);
       doc.removeEventListener('scroll', onScroll, true);
+      win?.removeEventListener?.('resize', onResize);
     }
     function finish(why) {
       if (!open) return;
@@ -98,6 +120,7 @@
     doc.addEventListener('mousedown', onDoc);
     doc.addEventListener('click', onDoc);
     doc.addEventListener('scroll', onScroll, true);
+    win?.addEventListener?.('resize', onResize);
     return { close };
   }
 

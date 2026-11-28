@@ -1486,7 +1486,7 @@
   "backlog_roadmap.edited_the_inputs_of_item": "Edited the inputs of {item}",
   "backlog_roadmap.enable": "Enable",
   "backlog_roadmap.enable_stage_n": "Enable stage {stage}",
-  "backlog_roadmap.enable_tip":"Run this stage with the roadmap again, in its turn",
+  "backlog_roadmap.enable_tip": "Run this stage with the roadmap again, in its turn",
   "backlog_roadmap.enabled_stage_n": "Enabled stage {stage}",
   "backlog_roadmap.ending_default_fork": "The default development workflow ({file}) opens its PR/MR from a fork.",
   "backlog_roadmap.ending_default_local": "The default development workflow ({file}) merges locally.",

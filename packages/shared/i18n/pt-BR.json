@@ -1486,7 +1486,7 @@
   "backlog_roadmap.edited_the_inputs_of_item": "Editou as entradas de {item}",
   "backlog_roadmap.enable": "Ativar",
   "backlog_roadmap.enable_stage_n": "Ativar a etapa {stage}",
-  "backlog_roadmap.enable_tip":"Executar esta etapa com o roadmap de novo, na vez dela",
+  "backlog_roadmap.enable_tip": "Executar esta etapa com o roadmap de novo, na vez dela",
   "backlog_roadmap.enabled_stage_n": "Etapa {stage} ativada",
   "backlog_roadmap.ending_default_fork": "O workflow de desenvolvimento padrão ({file}) abre o PR/MR a partir de um fork.",
   "backlog_roadmap.ending_default_local": "O workflow de desenvolvimento padrão ({file}) faz o merge local.",
