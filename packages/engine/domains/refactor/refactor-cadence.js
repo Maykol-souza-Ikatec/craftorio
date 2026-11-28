@@ -78,7 +78,8 @@ function placeRefactor({ roadmap, files, conflictMap = null }) {
   const stages = roadmap?.stages || [];
   let last = -1;
   stages.forEach((s, n) => { if ((s.items || []).some((x) => clashes(x, mine, hubs))) last = n; });
-  const open = stages.findIndex((s) => (s.items || []).some((x) => !RoadmapModel.isFinished(x)));
+  // #132: a disabled stage's open item (#284) does not keep the finished stages after it open
+  const open = stages.findIndex((s) => !notForItems(s) && (s.items || []).some((x) => !RoadmapModel.isFinished(x)));
   let stage = Math.max(last + 1, open < 0 ? stages.length : open);
   while (stage < stages.length && notForItems(stages[stage])) stage++;
   return { stage };
