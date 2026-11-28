@@ -818,7 +818,7 @@ Feature: A project's City and Health tabs tell the owner where the code hurts an
     And the remote of "billing-service" has a commit the checkout does not have yet
     When I open "Projects" in the sidebar
     And I open the project "billing-service" from the Projects screen
-    And I open the "Health" project tab
+    And I open the "Quality" project tab
     Then the Health tab's Refresh button shows its cost estimate or says there is none yet
     When I click Refresh on the Health tab
     Then the checkout of "billing-service" is fast-forwarded to the commit of its remote
@@ -834,7 +834,7 @@ Feature: A project's City and Health tabs tell the owner where the code hurts an
     And the checkout of "billing-service" has an uncommitted change
     When I open "Projects" in the sidebar
     And I open the project "billing-service" from the Projects screen
-    And I open the "Health" project tab
+    And I open the "Quality" project tab
     And I click Refresh on the Health tab
     Then the Health tab says the checkout of "billing-service" could not be fast-forwarded because of uncommitted changes, and analyzes its own commit
     And the checkout of "billing-service" is still at its own commit with its uncommitted change
@@ -851,14 +851,14 @@ Feature: A project's City and Health tabs tell the owner where the code hurts an
     And the roadmap of "billing-service" has the planned stage "Billing fixes" with the items "Change the discount rule" and "Round the export totals"
     When I open "Projects" in the sidebar
     And I open the project "billing-service" from the Projects screen
-    And I open the "Health" project tab
+    And I open the "Quality" project tab
     And I click "Create issue and prioritize" on the Health finding "Billing module changes in every commit"
     Then the Health finding "Billing module changes in every commit" names its issue and its roadmap stage, without "waiting"
     And the status badge of the finding "Billing module changes in every commit" reads "new"
     When the issue of the finding "Billing module changes in every commit" of "billing-service" is closed and its pull request merged
     And I open "Projects" in the sidebar
     And I open the project "billing-service" from the Projects screen
-    And I open the "Health" project tab
+    And I open the "Quality" project tab
     Then the Health finding "Billing module changes in every commit" shows its issue closed and its pull request merged, instead of "new" and its stage
 
   # #847: with the interface in Português (Brasil) the Health tab's facts read in Portuguese: the excluded files'
