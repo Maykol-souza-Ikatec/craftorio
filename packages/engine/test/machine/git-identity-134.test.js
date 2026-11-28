@@ -139,6 +139,46 @@ test('#134 commitIdentity: the env option reaches the git process (merged over p
   assert.equal(identity.problem, null);
 });
 
+// #134 (test writer, after the code): an identity kept in a file the global config includes ([include] path=…, a
+// common dotfiles layout) is the identity Git commits with, so it is no "missing" one, for the Setup's global read too
+function includedIdentity(t) {
+  const env = isolatedGitEnv(t);
+  const included = path.join(env.HOME, 'identity.gitconfig');
+  fs.writeFileSync(included, '[user]\n\tname = Eduardo Galbiati\n\temail = eduardo@example.com\n');
+  fs.writeFileSync(env.GIT_CONFIG_GLOBAL, `[include]\n\tpath = ${included.replace(/\\/g, '/')}\n`);
+  withEnv(t, env);
+}
+
+test('#134 commitIdentity: an identity from a file the global config includes counts (in a repository)', { skip: !gitInstalled && 'git is not installed', timeout: 30000 }, async (t) => {
+  includedIdentity(t);
+  const dir = repo(t);
+  const { commitIdentity } = load();
+  assert.deepEqual(plain(await commitIdentity(dir)), { name: 'Eduardo Galbiati', email: 'eduardo@example.com', problem: null });
+});
+
+test('#134 commitIdentity: an identity from a file the global config includes counts (global only, the Setup)', { skip: !gitInstalled && 'git is not installed', timeout: 30000 }, async (t) => {
+  includedIdentity(t);
+  const { commitIdentity } = load();
+  assert.deepEqual(plain(await commitIdentity(null, { global: true })), { name: 'Eduardo Galbiati', email: 'eduardo@example.com', problem: null });
+});
+
+test('#134 commitIdentity: global only ignores the repository\'s local identity', { skip: !gitInstalled && 'git is not installed', timeout: 30000 }, async (t) => {
+  isolateGit(t);
+  const dir = repo(t);
+  execFileSync('git', ['-C', dir, 'config', 'user.email', 'eduardo@example.com'], { stdio: 'ignore', windowsHide: true });
+  const { commitIdentity } = load();
+  const identity = plain(await commitIdentity(dir, { global: true }));
+  assert.equal(identity.email, null);
+  assert.equal(identity.problem, 'missing');
+});
+
+test('#134 isMachineEmail: surrounding spaces and upper case do not hide a machine address', () => {
+  const { isMachineEmail } = load();
+  assert.equal(isMachineEmail('  eduardo@HOST.LOCAL  '), true);
+  assert.equal(isMachineEmail('eduardo@LocalHost'), true);
+  assert.equal(isMachineEmail('   '), true);
+});
+
 test('#134 identityNotice: no notice when the identity is fine', () => {
   const { identityNotice } = load();
   assert.equal(identityNotice({ name: 'Eduardo', email: 'eduardo@example.com', problem: null }), null);

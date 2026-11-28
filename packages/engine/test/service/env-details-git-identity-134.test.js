@@ -73,6 +73,16 @@ test('#134 envDetails: without user.email the git entry reports problem "missing
   assert.ok(commands[1].startsWith('git config --global user.email'), commands[1]);
 });
 
+test('#134 envDetails: a global machine email (.local) gives problem "machine" and the two fix commands', { skip, timeout: 30000 }, async (t) => {
+  const git = await gitEntry(t, { name: 'Eduardo', email: 'eduardo@MacBook-Pro.local' });
+  assert.equal(git.identity?.email, 'eduardo@MacBook-Pro.local');
+  assert.equal(git.identity?.problem, 'machine');
+  const commands = Array.isArray(git.identityCommands) ? [...git.identityCommands] : [];
+  assert.equal(commands.length, 2);
+  assert.ok(String(commands[0]).startsWith('git config --global user.name'), commands[0]);
+  assert.ok(String(commands[1]).startsWith('git config --global user.email'), commands[1]);
+});
+
 test('#134 envDetails: with a good global identity the git entry gives it, no problem and no fix commands', { skip, timeout: 30000 }, async (t) => {
   const git = await gitEntry(t, { name: 'Eduardo Galbiati', email: 'eduardo@example.com' });
   assert.equal(git.identity?.email, 'eduardo@example.com');
