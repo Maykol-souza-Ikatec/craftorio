@@ -1,12 +1,16 @@
 /* global api */
-// The Seeds section of a project's Architecture tab (#360): one row per analysis seed (seeds:list)
+// The Reports tab of a project's page (#360 Seeds; a tab of its own since the project screen's new tabs, no
+// longer the end of the Health tab): a head with "Update the stale ones (n)" (never run, failed, or commits
+// since the last run) and "Run all" (both add the estimates up, ask once when a real model is called, then run
+// the seeds one after the other), then a card per analysis seed (seeds:list) in a grid,
 // led by its name and status (Never run, Running with the Oracle's progress, Stale with the commits
 // since its last run, Up to date, Tool available (runs free), or the last run's error), its last
 // run's date and cost, and the actions Run (after the cost estimate; a real model cost asks first),
 // Open result, History, Tool command (record the deterministic tool once it exists) and "Make it a
 // tool" (seeds:makeTool: the Product Owner's issue, a preview in simulation). A result page is shown
 // in a sandboxed frame (no script, no same-origin, no top navigation) whose srcdoc starts with a CSP
-// that blocks the network. Mounted by project.js below the Architecture tab (#project-seeds); uses
+// that blocks the network. Mounted by project.js in the Reports tab (#project-seeds); the Summary's Reports card
+// reads statusOf / isStale. Uses
 // app.js globals (api, state, esc, errMsg, fmtUsd, showToast).
 
 (function () {
@@ -27,8 +31,8 @@
   const costText =(r) => (r.simulated ? t('project_seeds.cost_simulated') : r.source === 'tool' || r.costUsd === 0 ? t('project_seeds.cost_free') : r.costUsd == null ? t('project_seeds.cost_unknown') : fmtUsd(r.costUsd));
 
   // the row's status: [text, badge class]
-  function statusOf(row) {
-    if (cur.running.has(row.id) || row.running) {
+  function statusOf(row, running = !!cur?.running?.has(row.id)) {
+    if (running || row.running) {
       const last = row.running?.last;
       return [`${t(row.tool ? 'project_seeds.status_running_tool' : 'project_seeds.status_running_oracle')}${last ? ` · ${last}` : '…'}`, 'live'];
     }
@@ -39,6 +43,9 @@
     return [t('project_seeds.status_up_to_date'), 'cat-monitor'];
   }
 
+  // a seed to update: never run, failed, or commits since its last run (a tool is free and stays out)
+  const isStale = (row) => !row.tool && (!row.lastRun || !!row.error || row.commitsSince > 0);
+
   function rowHtml(row) {
     const [status, cls] = statusOf(row);
     const id = esc(row.id);
@@ -46,15 +53,10 @@
     const history = cur.history.get(row.id);
     const note = cur.notes.get(row.id);
     const editing = cur.editing === row.id;
-    return `<li class="arch-finding seed-row" data-testid="seed-${id}">
-      <div class="row arch-finding-head">
+    return `<li class="seed-row seed-card" data-testid="seed-${id}">
+      <div class="row seed-head">
         <b class="seed-name">${esc(row.name)}</b>
         <span class="badge ${cls}" data-testid="seed-status-${id}">${esc(status)}</span>
-        <span class="spacer"></span>
-        <button type="button" class="btn sm primary" data-seed-run="${id}" data-testid="seed-run-${id}" ${busy ? 'disabled' : ''}>${t('project_seeds.run')}</button>
-        <button type="button" class="btn sm ghost" data-seed-open="${id}" data-testid="seed-open-${id}" ${row.lastRun ? '' : 'disabled'}>${t('project_seeds.open_result')}</button>
-        <button type="button" class="btn sm ghost" data-seed-history="${id}" data-testid="seed-history-${id}" aria-expanded="${!!history}">${t('project_seeds.history')}</button>
-        <button type="button" class="btn sm ghost" data-seed-make-tool="${id}" data-testid="seed-make-tool-${id}">${t('project_seeds.make_it_a_tool')}</button>
       </div>
       <div class="small muted seed-summary" title="${esc(seedText(row, 'summary'))}">${esc(seedText(row, 'summary'))}</div>
       <div class="small muted">${row.lastRun ? t('project_seeds.last_run_date_lastrun', { date: esc(shortDate(row.lastRun.date)), lastRun: esc(costText(row.lastRun)) }) : t('project_seeds.cost_amount', { cost: row.cost ? esc(seedText(row, 'cost')) : t('project_seeds.one_oracle_turn') })}
@@ -66,7 +68,26 @@
       </div>` : ''}
       ${note ? `<div class="small" role="status" data-testid="seed-note-${id}">${note}</div>` : ''}
       ${history ? `<ul class="seed-history" data-testid="seed-history-list-${id}">${history.length ? history.map((h) => `<li class="row small"><span>${esc(shortDate(h.date))}</span><span class="badge">${esc(h.source)}</span><span class="muted">${esc(costText(h))}</span><button type="button" class="link-btn" data-seed-open="${id}" data-seed-date="${esc(h.date)}">${t('project_seeds.open')}</button></li>`).join('') : `<li class="small muted">${t('project_seeds.no_run_yet')}</li>`}</ul>` : ''}
+      <div class="row seed-actions">
+        <button type="button" class="btn sm ${isStale(row) ? 'primary' : ''}" data-seed-run="${id}" data-testid="seed-run-${id}" ${busy || cur.batch ? 'disabled' : ''}>${t('project_seeds.run')}</button>
+        <button type="button" class="btn sm" data-seed-open="${id}" data-testid="seed-open-${id}" ${row.lastRun ? '' : 'disabled'}>${t('project_seeds.open_result')}</button>
+        <button type="button" class="btn sm ghost" data-seed-history="${id}" data-testid="seed-history-${id}" aria-expanded="${!!history}">${t('project_seeds.history')}</button>
+        <button type="button" class="btn sm ghost" data-seed-make-tool="${id}" data-testid="seed-make-tool-${id}">${t('project_seeds.make_it_a_tool')}</button>
+      </div>
     </li>`;
+  }
+
+  // the tab's head: what the reports are, "Update the stale ones (n)" and "Run all"
+  function toolbarHtml() {
+    const rows = cur.rows || [];
+    const busy = cur.batch || rows.some((r) => cur.running.has(r.id) || r.running);
+    const stale = rows.filter(isStale).length;
+    return `<div class="row seed-toolbar">
+      <p class="muted small seed-lead">${t('project_seeds.reports_lead')}</p>
+      <span class="spacer"></span>
+      <button type="button" class="btn" data-seed-run-stale data-testid="seed-run-stale" ${busy || !stale ? 'disabled' : ''}>${t('project_seeds.run_stale', { count: stale })}</button>
+      <button type="button" class="btn primary" data-seed-run-all data-testid="seed-run-all" ${busy || !rows.length ? 'disabled' : ''}>${t(cur.batch ? 'project_seeds.running_all' : 'project_seeds.run_all')}</button>
+    </div>`;
   }
 
   function frameHtml() {
@@ -86,11 +107,11 @@
       ? `<div class="usage-unavailable" role="alert">${t('project_seeds.could_not_read_the_seeds')} ${esc(cur.error)}</div>`
       : !cur.rows ? `<p class="small muted" role="status">${t('project_seeds.loading_the_seeds')}</p>`
         : !cur.rows.length ? `<div class="empty-state"><b>${t('project_seeds.no_analysis_seed')}</b><p class="muted">${t('project_seeds.add_one_under_the_workspace_s')}</p></div>`
-          : `<ul class="arch-findings">${cur.rows.map(rowHtml).join('')}</ul>`;
+          : `<ul class="seed-grid" data-testid="seed-grid">${cur.rows.map(rowHtml).join('')}</ul>`;
     // the tool command being typed survives a re-render
     const draft = cur.editing ? cur.box.querySelector(`[data-seed-tool-input="${cur.editing}"]`)?.value : undefined;
     cur.box.innerHTML = `<section class="seeds" data-testid="seeds-section" aria-label="${t('project_seeds.seeds')}">
-      <h3 class="arch-sub">${t('project_seeds.seeds')} <span class="muted small">${t('project_seeds.analyses_the_oracle_runs_read_only')}</span></h3>
+      ${toolbarHtml()}
       ${body}
       ${frameHtml()}
     </section>`;
@@ -104,7 +125,7 @@
     for (const row of cur.rows || []) {
       const badge = cur.box.querySelector(`[data-testid="seed-status-${row.id}"]`);
       const btn = cur.box.querySelector(`[data-seed-run="${row.id}"]`);
-      if (!badge || !btn) { render(); return; }
+      if (!badge || !btn || cur.batch) { render(); return; }
       const [status, cls] = statusOf(row);
       badge.textContent = status;
       badge.className = `badge ${cls}`.trim();
@@ -151,6 +172,35 @@
       const known = estimate?.costUsd != null;
       if (!confirm(t(known ? 'project_seeds.confirm_run_cost' : 'project_seeds.confirm_run_cost_unknown', { seedId, cost: known ? fmtUsd(estimate.costUsd) : '' }))) return;
     }
+    await start(seedId);
+  }
+
+  // Run all / Update the stale ones: the estimates added up and asked once (one with no earlier run makes the
+  // total unknown), then the seeds one after the other
+  async function runMany(ids) {
+    const c = cur;
+    const todo = ids.filter((id) => !c.running.has(id));
+    if (!todo.length || c.batch) return;
+    let estimates;
+    try { estimates = await Promise.all(todo.map((seedId) => api.seedEstimate({ projectId: c.id, seedId }))); } catch (e) { showToast(t('project_seeds.could_not_estimate_the_seed_s', { e: errMsg(e) })); return; }
+    const paid = estimates.filter((e) => !e?.free);
+    if (paid.length && !state.simulationOnly) {
+      const usd = paid.reduce((s, e) => s + (Number(e?.costUsd) || 0), 0);
+      const unknown = paid.some((e) => e?.costUsd == null);
+      if (!confirm(t(unknown ? 'project_seeds.confirm_run_many_unknown' : 'project_seeds.confirm_run_many', { count: todo.length, paid: paid.length, cost: fmtUsd(usd) }))) return;
+    }
+    c.batch = true;
+    render();
+    for (const seedId of todo) {
+      if (cur !== c) return;
+      await start(seedId);
+    }
+    c.batch = false;
+    if (cur === c) render();
+  }
+
+  async function start(seedId) {
+    const c = cur;
     c.running.add(seedId);
     c.notes.delete(seedId);
     render();
@@ -231,7 +281,7 @@
   async function show(id, box) {
     if (cur?.id !== id) {
       if (cur?.timer) clearTimeout(cur.timer);
-      cur = { id, box, rows: null, error: null, running: new Set(), history: new Map(), notes: new Map(), editing: null, open: null, timer: null };
+      cur = { id, box, rows: null, error: null, running: new Set(), history: new Map(), notes: new Map(), editing: null, open: null, timer: null, batch: false };
     }
     cur.box = box;
     render();
@@ -244,6 +294,8 @@
     const pick = (attr) => t.closest(`[${attr}]`)?.getAttribute(attr);
     let id;
     if ((id = pick('data-seed-run'))) return () => run(id);
+    if (t.closest('[data-seed-run-all]')) return () => runMany((cur.rows || []).map((r) => r.id));
+    if (t.closest('[data-seed-run-stale]')) return () => runMany((cur.rows || []).filter(isStale).map((r) => r.id));
     if ((id = pick('data-seed-open'))) {
       const date = t.closest('[data-seed-date]')?.getAttribute('data-seed-date') || null;
       return () => open(id, date);
@@ -267,7 +319,9 @@
   }
 
   window.ProjectSeeds = {
+    isStale,
     onClick,
     show,
+    statusOf: (row) => statusOf(row, false),
   };
 })();

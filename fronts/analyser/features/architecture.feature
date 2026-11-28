@@ -37,8 +37,8 @@ Feature: A project's City and Health tabs tell the owner where the code hurts an
     Given the app is open
     When I open "Projects" in the sidebar
     And I open the project "demo-app" from the Projects screen
-    And I open the "Health" project tab
-    Then the project tab "Health" is selected
+    And I open the "Quality" project tab
+    Then the project tab "Quality" is selected
     And the Health tab says the project folder is not a git repository
     And the Health tab offers no "Analyze this project" button
 
@@ -48,10 +48,10 @@ Feature: A project's City and Health tabs tell the owner where the code hurts an
     And the workspace has a git project "billing-service" with a JavaScript and a Python file and a saved architecture report
     When I open "Projects" in the sidebar
     And I open the project "billing-service" from the Projects screen
-    And I open the "Health" project tab
+    And I open the "Quality" project tab
     Then the Health tab shows the report summary "Billing rules are split between the API and the export script."
     And the Health tab lists the finding "Discount rule duplicated in the API and the export" marked "new" with a "Create issue" control
-    And the Health hotspot table lists "src/billing.js" and "tools/export.py" above the report summary
+    And the Health hotspot table lists "src/billing.js" and "tools/export.py" below the report summary
     And the Health tab says what the numbers cannot tell
 
   # #730: the run starts on the City; the Health tab reads the saved report the first time it is opened.
@@ -68,7 +68,7 @@ Feature: A project's City and Health tabs tell the owner where the code hurts an
     And the City tab shows the analysis running
     And the project map run waits at no gate
     And the City tab no longer shows the analysis running
-    When I open the "Health" project tab
+    When I open the "Quality" project tab
     Then the Health tab shows a report summary
 
   @issue-372 @issue-381
@@ -321,7 +321,7 @@ Feature: A project's City and Health tabs tell the owner where the code hurts an
     And the workspace has a git project "billing-service" with a JavaScript and a Python file and no architecture report
     When I open "Projects" in the sidebar
     And I open the project "billing-service" from the Projects screen
-    And I open the "Health" project tab
+    And I open the "Quality" project tab
     Then the Health hotspot table shows a measured complexity for "src/billing.js"
 
   @issue-385
@@ -331,7 +331,7 @@ Feature: A project's City and Health tabs tell the owner where the code hurts an
     And the workspace has a git project "billing-service" with a JavaScript and a Python file and no architecture report
     When I open "Projects" in the sidebar
     And I open the project "billing-service" from the Projects screen
-    And I open the "Health" project tab
+    And I open the "Quality" project tab
     Then the Health tab lists "Python" as the only language whose complexity is not measured
     And the Health tab says how to measure it with "pip install lizard", which needs Python
     And the Health hotspot table shows the complexity of "tools/export.py" as not measured, not zero
@@ -342,7 +342,7 @@ Feature: A project's City and Health tabs tell the owner where the code hurts an
     And the workspace has a git project "billing-service" with a JavaScript and a Python file and a saved architecture report with high, medium and low findings
     When I open "Projects" in the sidebar
     And I open the project "billing-service" from the Projects screen
-    And I open the "Health" project tab
+    And I open the "Quality" project tab
     Then the Health tab leads with a one-line verdict above the findings
     And the summary shows at most 3 risk cards, each with a score from 0 to 100
     And the summary shows how many files are in the Danger Zone
@@ -352,16 +352,17 @@ Feature: A project's City and Health tabs tell the owner where the code hurts an
     Then the Health tab shows what the numbers cannot tell
 
   @issue-386
-  Scenario: A finding shows one line and opens its details on demand
+  # the project screen's tabs: the owner wants the problem and the proposal in sight, no longer behind "Read more"
+  Scenario: A finding shows one line with its problem and proposal open, and folds on demand
     Given the app is open
     And the workspace has a git project "billing-service" with a JavaScript and a Python file and a saved architecture report with high, medium and low findings
     When I open "Projects" in the sidebar
     And I open the project "billing-service" from the Projects screen
-    And I open the "Health" project tab
+    And I open the "Quality" project tab
     Then the finding "Discount rule duplicated in the API and the export" shows a score and a one-line summary
-    And the details of the finding "Discount rule duplicated in the API and the export" are hidden
-    When I click "Read more" on the finding "Discount rule duplicated in the API and the export"
-    Then the details of the finding "Discount rule duplicated in the API and the export" show its evidence and its refactor
+    And the details of the finding "Discount rule duplicated in the API and the export" show its evidence and its refactor
+    When I click "Read less" on the finding "Discount rule duplicated in the API and the export"
+    Then the details of the finding "Discount rule duplicated in the API and the export" are hidden
     When I filter the findings by "high" severity
     Then the Health tab lists only the 2 high-severity findings
 
@@ -374,7 +375,7 @@ Feature: A project's City and Health tabs tell the owner where the code hurts an
     And the backlog of "billing-service" has the open issue "Change the discount rule" whose body cites "src/billing.js"
     When I open "Projects" in the sidebar
     And I open the project "billing-service" from the Projects screen
-    And I open the "Health" project tab
+    And I open the "Quality" project tab
     And I click "Create issue" on the Health finding "Billing module changes in every commit"
     Then the Health finding "Billing module changes in every commit" shows the link to its issue instead of its buttons
     When I create the issues of all the findings of the Health tab
@@ -619,7 +620,7 @@ Feature: A project's City and Health tabs tell the owner where the code hurts an
     And the roadmap of "billing-service" has the planned stage "Billing fixes" with the items "Change the discount rule" and "Round the export totals"
     When I open "Projects" in the sidebar
     And I open the project "billing-service" from the Projects screen
-    And I open the "Health" project tab
+    And I open the "Quality" project tab
     And I click "Create issue and prioritize" on the Health finding "Billing module changes in every commit"
     Then the toast says "added it to the roadmap", without "waiting"
     And the Health finding "Billing module changes in every commit" shows the link to its issue instead of its buttons
@@ -644,7 +645,7 @@ Feature: A project's City and Health tabs tell the owner where the code hurts an
     And I choose "Português (Brasil)" as the "Interface" language
     And I open "Projetos" in the sidebar
     And I open the project "billing-service" from the Projects screen
-    And I open the "Saúde" project tab
+    And I open the "Qualidade" project tab
     And I click "Create issue and prioritize" on the Health finding "Billing module changes in every commit"
     Then the toast says "adicionada ao roadmap", without "aguardando"
     And the Health finding "Billing module changes in every commit" shows the link to its issue instead of its buttons
@@ -663,7 +664,7 @@ Feature: A project's City and Health tabs tell the owner where the code hurts an
     And I choose "Português (Brasil)" as the "Interface" language
     And I open "Projetos" in the sidebar
     And I open the project "billing-service" from the Projects screen
-    And I open the "Saúde" project tab
+    And I open the "Qualidade" project tab
     Then the status badge of the finding "Billing module changes in every commit" reads "novo"
     And the status badge of the finding "Discount rule duplicated in the API and the export" reads "mantido"
 
@@ -708,7 +709,7 @@ Feature: A project's City and Health tabs tell the owner where the code hurts an
     And the city offers "Analisar este projeto" with a cost estimate in US$
     When the folder of the project "billing-service" is gone from this machine
     And I click "Analisar este projeto" on the city
-    Then the city says the analysis failed with "O projeto não tem pasta nesta máquina", to clone the project again or to point its folder from the "Visão geral" tab
+    Then the city says the analysis failed with "O projeto não tem pasta nesta máquina", to clone the project again or to point its folder from the "Configurações" tab
     And the city's retry shows no cost estimate in US$
 
   # #730: the Health tab (Saúde) takes over the Architecture tab's facts and the Refactor tab: the git facts on
@@ -724,9 +725,9 @@ Feature: A project's City and Health tabs tell the owner where the code hurts an
     And the backlog of "billing-service" has the open issue "Change the discount rule" whose body cites "src/billing.js"
     When I open "Projects" in the sidebar
     And I open the project "billing-service" from the Projects screen
-    And I open the "Health" project tab
-    Then the project tab "Health" is selected
-    And the Health tab shows the git facts of "src/billing.js" and "tools/export.py" above the Oracle's report
+    And I open the "Quality" project tab
+    Then the project tab "Quality" is selected
+    And the Health tab shows the Oracle's report above the git facts of "src/billing.js" and "tools/export.py", folded until opened
     And the Health tab shows the report summary "Billing rules are split between the API and the export script." with a verdict for the areas "src" and "tools"
     And the Health finding "Billing module changes in every commit" offers "Create issue" and "Create issue and prioritize"
     When I click "Create issue" on the Health finding "Billing module changes in every commit"
@@ -820,7 +821,7 @@ Feature: A project's City and Health tabs tell the owner where the code hurts an
     And I choose "Português (Brasil)" as the "Interface" language
     And I open "Projetos" in the sidebar
     And I open the project "billing-service" from the Projects screen
-    And I open the "Saúde" project tab
+    And I open the "Qualidade" project tab
     Then the Health tab shows none of these English texts:
       | Excluídos: nothing                                           |
       | Complexity: measured for JavaScript; not measured for Python |

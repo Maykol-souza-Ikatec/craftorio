@@ -177,6 +177,15 @@ async function open(opts) {
   return w;
 }
 
+// the project screen's tabs: the git facts sit folded under "Git numbers" below the findings; the owner opens
+// them (the mini DOM does not toggle a <details> itself)
+function openGit(w) {
+  const git = q(w.box, 'architecture-git-numbers');
+  assert.ok(git, 'the Git numbers section');
+  w.click(git.querySelector('summary'));
+  git.setAttribute('open', '');
+}
+
 // ---------- the lead row ----------
 
 test('#386 the lead row: the verdict in one line, the top 3 risks with their scores highest first, the Danger Zone count, the languages bar', async () => {
@@ -226,23 +235,55 @@ test('#386 each finding is one line: its target, its 0-100 score (formula in the
   assert.match(visibleText(findingOf(w.box, 'src/billing.js')), /\bkept\b/i, 'kept stays a badge');
 });
 
-test('#386 a finding\'s evidence and refactor are hidden until "Read more"', async () => {
+// the project screen's tabs: the owner missed the problem and the proposal behind "Read more"; they are open now
+test('a finding shows its problem (the evidence) and its proposal (the refactor) at once; "Read less" folds that one', async () => {
   const w = await open();
   const row = findingOf(w.box, 'src/export.js');
-  const before = visibleText(row);
-  assert.equal(before.includes('Evidence detail 2'), false, `the evidence is not shown: ${before}`);
-  assert.equal(before.includes('Refactor plan 2'), false, 'the refactor is not shown');
-  assert.equal(shown(q(row, 'architecture-finding-details'), row), false, 'the details are absent or hidden');
-  const more = q(row, 'architecture-finding-more');
+  const details = q(row, 'architecture-finding-details');
+  assert.ok(shown(details, w.box), 'the details are shown');
+  assert.ok(visibleText(q(details, 'architecture-finding-problem')).includes('Evidence detail 2'), 'the problem');
+  assert.ok(visibleText(q(details, 'architecture-finding-refactor')).includes('Refactor plan 2'), 'the proposal');
+  assert.match(visibleText(q(details, 'architecture-finding-problem')), /Problem/);
+  assert.match(visibleText(q(details, 'architecture-finding-refactor')), /Proposal/);
+  const less = q(row, 'architecture-finding-more');
+  assert.match(text(less), /Read less/i);
+  w.click(less);
+  await settle();
+  assert.equal(shown(q(findingOf(w.box, 'src/export.js'), 'architecture-finding-details'), w.box), false, 'that one folds');
+  assert.ok(visibleText(findingOf(w.box, 'src/report.js')).includes('Evidence detail 1'), 'the others stay open');
+});
+
+test('"Titles only" folds every finding\'s problem and proposal, "Read more" opens one, and the button opens them all again', async () => {
+  const w = await open();
+  const titles = q(w.box, 'architecture-titles-only');
+  assert.match(text(titles), /Titles only/);
+  w.click(titles);
+  await settle();
+  assert.deepEqual(qa(w.box, 'architecture-finding').filter((r) => shown(q(r, 'architecture-finding-details'), w.box)).length, 0, 'all folded');
+  const more = q(findingOf(w.box, 'src/export.js'), 'architecture-finding-more');
   assert.match(text(more), /Read more/i);
   w.click(more);
   await settle();
-  const after = findingOf(w.box, 'src/export.js');
-  const details = q(after, 'architecture-finding-details');
-  assert.ok(shown(details, w.box), 'the details are shown');
-  assert.ok(visibleText(details).includes('Evidence detail 2'), 'the evidence');
-  assert.ok(visibleText(details).includes('Refactor plan 2'), 'the suggested refactor');
-  assert.equal(visibleText(findingOf(w.box, 'src/report.js')).includes('Evidence detail 1'), false, 'only that finding opens');
+  assert.ok(visibleText(findingOf(w.box, 'src/export.js')).includes('Evidence detail 2'), 'that one opens');
+  assert.equal(visibleText(findingOf(w.box, 'src/report.js')).includes('Evidence detail 1'), false, 'only that one');
+  const again = q(w.box, 'architecture-titles-only');
+  assert.match(text(again), /Show problem and proposal/);
+  w.click(again);
+  await settle();
+  assert.ok(visibleText(findingOf(w.box, 'src/report.js')).includes('Evidence detail 1'), 'all open again');
+});
+
+test('the git facts sit folded under "Git numbers" below the findings, with the commits and files counted', async () => {
+  const w = await open();
+  const git = q(w.box, 'architecture-git-numbers');
+  assert.ok(git, 'the section');
+  assert.equal(git.hasAttribute('open'), false, 'folded');
+  assert.match(visibleText(git), /Git numbers/);
+  const all = visibleText(w.box);
+  assert.ok(all.indexOf('Git numbers') > all.indexOf('Evidence detail'), 'below the findings');
+  assert.equal(visibleText(w.box).includes('Exclude more paths'), false, 'the facts are folded');
+  openGit(w);
+  assert.ok(visibleText(w.box).includes('Exclude more paths'), 'opened');
 });
 
 test('#386 filters by severity and by new / kept carry their counts', async () => {
@@ -306,14 +347,14 @@ test('#386 clicking an active filter turns it off, "All" clears both filters', a
   assert.equal(q(w.box, 'architecture-filter-kept').getAttribute('aria-pressed'), 'false');
 });
 
-test('#386 another report from the picker closes every open "Read more" and keeps the filter', async () => {
+test('#386 another report from the picker opens every folded finding again and keeps the filter', async () => {
   const reports = [{ id: 'r1', date: '2026-10-10T13:00:00Z', findings: 5, simulated: true }, { id: 'r0', date: '2026-10-01T13:00:00Z', findings: 4, simulated: true }];
   const w = await open({ reports });
   w.click(q(findingOf(w.box, 'src/report.js'), 'architecture-finding-more'));
   await settle();
   w.click(q(w.box, 'architecture-filter-high'));
   await settle();
-  assert.ok(shown(q(findingOf(w.box, 'src/report.js'), 'architecture-finding-details'), w.box), 'opened before the switch');
+  assert.equal(shown(q(findingOf(w.box, 'src/report.js'), 'architecture-finding-details'), w.box), false, 'folded before the switch');
   const picker = q(w.box, 'architecture-report-picker');
   assert.ok(picker, 'the report picker');
   picker.value = 'r0';
@@ -322,7 +363,7 @@ test('#386 another report from the picker closes every open "Read more" and keep
   assert.equal(w.calls.report.at(-1), 'r0', 'the picked report is read');
   assert.equal(shownFindings(w.box).length, 2, 'the high filter stays');
   const row = findingOf(w.box, 'src/report.js');
-  assert.equal(shown(q(row, 'architecture-finding-details'), row), false, 'the details are closed');
+  assert.ok(shown(q(row, 'architecture-finding-details'), w.box), 'the details are open again');
 });
 
 test('#386 a finding with no files shows its kind as target and scores from its severity alone', async () => {
@@ -367,6 +408,7 @@ test('#386 the languages legend: one entry per language with its share to one de
 
 test('#386 the exclusions are one muted line, "Excluded: lock files 2 · tests 688", with "Exclude more paths"', async () => {
   const w = await open();
+  openGit(w);
   assert.ok(visibleText(w.box).includes('Excluded: lock files 2 · tests 688'), visibleText(w.box).slice(0, 2000));
   const edit = q(w.box, 'architecture-exclude-edit');
   assert.match(text(edit), /Exclude more paths/);
@@ -378,6 +420,7 @@ test('#386 the exclusions are one muted line, "Excluded: lock files 2 · tests 6
 
 test('#386 the complexity note is one short line naming what is measured and what is not', async () => {
   const w = await open();
+  openGit(w);
   const all = visibleText(w.box);
   const at = all.indexOf('Complexity: measured for JavaScript');
   assert.ok(at >= 0, 'the line is there');
@@ -408,6 +451,7 @@ test('#386 the quality gate is one row of three chips, ✓ with its value when m
 
 test('#386 the caveats sit behind an ⓘ next to the facts\' title, not on the page until opened', async () => {
   const w = await open();
+  openGit(w);
   assert.equal(visibleText(w.box).includes('Churn says nothing about bugs'), false, 'not printed on the page');
   const button = q(w.box, 'architecture-caveats');
   assert.ok(button, 'the ⓘ');

@@ -105,6 +105,14 @@ const tab = (page) => {
   return visible(panels).or(panels.filter({ has: page.locator('[data-testid="project-city"].expanded') })).last();
 };
 const byId = (page, id) => visible(tab(page).getByTestId(id)).first();
+// the project screen's tabs: the Quality tab's git facts are folded under "Git numbers" below the findings;
+// the steps that read them open it first (once: a second click would fold it again)
+async function openGitNumbers(page) {
+  const git = visible(tab(page).getByTestId('architecture-git-numbers')).first();
+  await expect(git).toBeVisible({ timeout: LOAD_TIMEOUT });
+  if ((await git.getAttribute('open')) === null) await git.locator(':scope > summary').click();
+  await expect(git).toHaveAttribute('open', '');
+}
 // #730: the City's action is the city's own button, or the tab's when the city did not load
 const analyzeButton = (page) => visible(tab(page).locator('[data-testid="architecture-analyze"], [data-testid="project-city-analyze"]')).first();
 const analyzing = (page) => visible(tab(page).locator('[data-testid="architecture-analyzing"], [data-testid="project-city-analyzing"]'));
@@ -472,15 +480,16 @@ Then('the Health tab lists the finding {string} marked {string} with a {string} 
   await expect(create).toHaveText(new RegExp(`^\\s*${escapeRe(control)}\\s*$`, 'i'));
 });
 
-// #730: the git facts lead the Health tab, the Oracle's report comes below them
-Then('the Health hotspot table lists {string} and {string} above the report summary', async ({ e2e }, a, b) => {
+// the project screen's tabs: the Oracle's report leads the Quality tab, the git facts are folded below it
+Then('the Health hotspot table lists {string} and {string} below the report summary', async ({ e2e }, a, b) => {
   const page = e2e.window;
+  await openGitNumbers(page);
   const hotspots = byId(page, 'architecture-hotspots');
   await expect(hotspots).toBeVisible({ timeout: LOAD_TIMEOUT });
   for (const file of [a, b]) await expect(hotspots, `the hotspot table's "${file}"`).toContainText(file, { timeout: LOAD_TIMEOUT });
   const summaryBox = await byId(page, 'architecture-report-summary').boundingBox();
   const tableBox = await hotspots.boundingBox();
-  expect(tableBox.y, 'the hotspot table comes above the report summary').toBeLessThan(summaryBox.y);
+  expect(summaryBox.y, 'the report summary comes above the hotspot table').toBeLessThan(tableBox.y);
 });
 
 Then('the Health tab says what the numbers cannot tell', async ({ e2e }) => {
@@ -900,6 +909,7 @@ Given('the complexity tool lizard is not installed on this machine', async ({ $t
 
 // the cell of the hotspot table's `column` on the row of `file`
 async function hotspotCell(page, file, column) {
+  await openGitNumbers(page);
   const table = byId(page, 'architecture-hotspots');
   await expect(table).toBeVisible({ timeout: LOAD_TIMEOUT });
   const header = table.getByRole('columnheader', { name: column, exact: true });
@@ -926,12 +936,14 @@ Then('the Health hotspot table shows the complexity of {string} as not measured,
 });
 
 Then('the Health tab lists {string} as the only language whose complexity is not measured', async ({ e2e }, language) => {
+  await openGitNumbers(e2e.window);
   const note = byId(e2e.window, 'architecture-measure-note');
   await expect(note).toBeVisible({ timeout: LOAD_TIMEOUT });
   await expect(note.getByTestId('architecture-unmeasured-language')).toHaveText([new RegExp(`^\\s*${escapeRe(language)}\\s*$`, 'i')]);
 });
 
 Then('the Health tab says how to measure it with {string}, which needs Python', async ({ e2e }, command) => {
+  await openGitNumbers(e2e.window);
   const note = byId(e2e.window, 'architecture-measure-note');
   await expect(note).toBeVisible({ timeout: LOAD_TIMEOUT });
   await expect(note).toContainText(command);
@@ -1003,11 +1015,13 @@ Then('the summary shows a languages bar whose legend gives {string} and {string}
 });
 
 Then('the Health tab keeps what the numbers cannot tell out of sight', async ({ e2e }) => {
+  await openGitNumbers(e2e.window);
   await expect(byId(e2e.window, 'architecture-caveats')).toBeVisible({ timeout: LOAD_TIMEOUT });
   await expect(visible(tab(e2e.window).getByTestId('architecture-limits'))).toHaveCount(0);
 });
 
 When('I open the caveats of the Health tab', async ({ e2e }) => {
+  await openGitNumbers(e2e.window);
   const button = byId(e2e.window, 'architecture-caveats');
   await expect(button).toHaveRole('button');
   await button.click();
@@ -1329,6 +1343,7 @@ Then('the Health tab shows none of these English texts:', async ({ e2e }, table)
   const health = byId(e2e.window, 'project-health');
   await expect(health).toBeVisible({ timeout: LOAD_TIMEOUT });
   // the facts read from git are on screen (their complexity line among them) before the texts are looked for
+  await openGitNumbers(e2e.window);
   await expect(byId(e2e.window, 'architecture-facts')).toBeVisible({ timeout: LOAD_TIMEOUT });
   await expect(byId(e2e.window, 'architecture-complexity')).toBeVisible({ timeout: LOAD_TIMEOUT });
   const texts = tableTexts(table);

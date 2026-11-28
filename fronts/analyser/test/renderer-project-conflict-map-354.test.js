@@ -79,15 +79,19 @@ function page({ performance = async () => perf(), conflictMap = CONFLICT_MAP, ba
   });
 }
 
-// the project page of p1 on its Conflict map tab
+// the project page of p1 on its Conflict map (the project screen's tabs: the Code tab, its "Conflict map" view)
 async function conflictTab(opts) {
   const app = page(opts);
   await app.boot();
   app.run("openProjectView('p1')");
   await app.settle(10);
-  const tab = tabsOf(region(app, 'project-page')).find((t) => t.label === 'Conflict map');
-  assert.ok(tab, 'the project page has no "Conflict map" tab (role="tab")');
+  const tab = tabsOf(region(app, 'project-page')).find((t) => t.label === 'Code');
+  assert.ok(tab, 'the project page has no "Code" tab (role="tab")');
   await clickRendered(app, tab.el);
+  await app.settle(10);
+  const view = H.findEl(region(app, 'project-page'), (e) => e.attrs['data-pv-code'] === 'conflicts');
+  assert.ok(view, 'the Code tab has no "Conflict map" view button');
+  await clickRendered(app, view);
   await app.settle(10);
   return app;
 }
@@ -300,5 +304,7 @@ test('#354 the link "Conflict map: in Projects › <project>" opens the project\
   await clickRendered(app, link, ['#view-analytics', '#an-body']);
   assert.equal(app.state().view, 'project');
   const selected = [...new Set(tabsOf(region(app, 'project-page')).filter((t) => t.selected).map((t) => t.label))];
-  assert.deepEqual(selected, ['Conflict map']);
+  // the project screen's tabs: the Conflict map is the Code tab's second view
+  assert.deepEqual(selected, ['Code']);
+  assert.equal(app.state().pv.codeView, 'conflicts');
 });

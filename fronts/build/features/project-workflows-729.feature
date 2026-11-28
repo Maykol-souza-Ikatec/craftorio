@@ -1,5 +1,5 @@
-Feature: A project's workflows, as cards on its Overview
-  The Workflows block of a project's Overview (Projects › <project> › Overview) shows only the
+Feature: A project's workflows, as cards on its Settings tab
+  The Workflows block of a project's Settings tab (Projects › <project> › Settings; its Overview until the project screen's tabs) shows only the
   workflows added to the project, one card each (name, category, variant, a short description, a
   "Default" badge on the project's default, and the actions "Make default" and "Remove"), instead of
   every installed workflow as a checkbox. "+ Add a workflow" opens a dialog with the installed
@@ -15,6 +15,7 @@ Feature: A project's workflows, as cards on its Overview
     And the demo project has the workflows "feature" and "fix", with "feature" as its default
     When I open "Projects" in the sidebar
     And I open the project "demo-app" from the Projects screen
+    And I open the "Settings" project tab
     Then the project's Workflows block shows exactly the cards "feature" and "fix"
     And the project's Workflows block lists no workflow as a checkbox
     And the workflow card "feature" has the "Default" badge
@@ -28,6 +29,7 @@ Feature: A project's workflows, as cards on its Overview
     And the demo project has the workflows "feature" and "fix", with "feature" as its default
     When I open "Projects" in the sidebar
     And I open the project "demo-app" from the Projects screen
+    And I open the "Settings" project tab
     And I click "+ Add a workflow" in the project's Workflows block
     Then the add-a-workflow dialog offers "issue" and "refactor"
     And the add-a-workflow dialog does not offer "feature" or "fix"
@@ -41,6 +43,7 @@ Feature: A project's workflows, as cards on its Overview
     When I reload the app
     And I open "Projects" in the sidebar
     And I open the project "demo-app" from the Projects screen
+    And I open the "Settings" project tab
     Then the project's Workflows block shows exactly the cards "feature", "fix" and "refactor"
 
   @issue-729
@@ -49,6 +52,7 @@ Feature: A project's workflows, as cards on its Overview
     And the demo project has no workflow
     When I open "Projects" in the sidebar
     And I open the project "demo-app" from the Projects screen
+    And I open the "Settings" project tab
     Then the project's Workflows block says "No workflow yet"
     And the project's Workflows block shows no workflow card
     And the project's Workflows block offers "+ Add a workflow"
