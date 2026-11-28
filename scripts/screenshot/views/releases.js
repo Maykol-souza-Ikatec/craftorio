@@ -14,7 +14,11 @@ const { DEMO_ISSUES, DEMO_REPO, writeEvents } = require('../helpers');
 function demoLocalMerge(ws, projectId) {
   const runId = '20260118-120000-demo0011';
   const commit = 'b7e4c2a91f0d3e5a6c8b9d0e1f2a3b4c5d6e7f80';
-  fs.mkdirSync(path.join(ws.runs, runId), { recursive: true });
+  // its start and end events too (#136): a past run with no events opens the Runs list, not the Run screen
+  writeEvents(path.join(ws.runs, runId), runId, [
+    { ts: '2026-01-18T12:00:00.000Z', type: 'workflow.started', workflow: 'software-development-local-hero', file: 'software-development-local-hero.yaml', project_id: projectId, mock: false, inputs: {} },
+    { ts: '2026-01-18T12:40:00.000Z', type: 'workflow.finished', status: 'success', error: null },
+  ]);
   fs.writeFileSync(path.join(ws.runs, runId, 'summary.json'), JSON.stringify({
     run_id: runId, workflow: 'software-development-local-hero', project_id: projectId, status: 'success', mock: false,
     started_at: '2026-01-18T12:00:00.000Z', finished_at: '2026-01-18T12:40:00.000Z', duration_ms: 2400000,
