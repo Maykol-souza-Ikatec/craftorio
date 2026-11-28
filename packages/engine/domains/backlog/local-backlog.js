@@ -85,6 +85,11 @@ function closeLocalIssue(dir, projectId, number, closedBy = null) {
   return patchLocalIssue(dir, projectId, number, (i) => ({ ...i, state: 'closed', closedAt: new Date().toISOString(), ...(closedBy ? { closedBy } : {}) }));
 }
 
+/** #120: opens a closed issue again (a test red again on the base after its fix), without its close record. */
+function reopenLocalIssue(dir, projectId, number) {
+  return patchLocalIssue(dir, projectId, number, ({ closedAt, closedBy, ...i }) => ({ ...i, state: 'open' }));
+}
+
 /**
  * #73: closes the open local issues among `refs` (a run's issues, backlog.js runIssues) and answers their numbers.
  * A ref with a url is the platform's issue, even when a local one has its number; an earlier number of a renumbered
@@ -268,6 +273,7 @@ module.exports = {
   removeLocalIssues,
   renumberedFrom,
   renumberLocalIssues,
+  reopenLocalIssue,
   restoreLocalIssues,
   updateLocalIssue,
 };

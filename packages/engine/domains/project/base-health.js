@@ -25,6 +25,9 @@
 //   re-run") and kept as a flaky sighting. #78: a second round that throws or errors (timed out, did
 //   not start) confirms nothing: its tests stay sightings without confirmed_at, nothing is filed and
 //   the check is `error` (inconclusive). A `gh issue create` that errors looks the issue up by title.
+// - #120: a project with no platform repository (a local folder) files into its local backlog (#35:
+//   created, updated, reopened there; nothing leaves the machine); a red check that can file nothing
+//   (no platform, repository or CLI) says so in the server log instead of staying silent.
 // - knownFailures: what the Roadmap shows ("N known failures on the base", backlog:get baseFailures).
 // Store: <workspace>/backlog/base-health/<project id>.json ({ failures, lastGreen, lastCheck, flaky }: #598,
 // lastCheck { commit, at, status green | red | error | no_tests } is the last check that reached the base's
@@ -36,6 +39,7 @@
 const fs = require('fs');
 const path = require('path');
 const issues = require('../backlog/issues');
+const localBacklog = require('../backlog/local-backlog');
 const roadmaps = require('../roadmap/roadmap');
 const { LOCAL } = require('@craftorio/shared/default-workflow');
 const {
@@ -143,9 +147,12 @@ async function issueByTitle(p, target, title, exec) {
 // Files the group's bug issue, or updates the ones its entries have (a comment naming the tests
 // new to the group) → { url, number, action, test, title }; the entries without an issue get the
 // first one. A store from before #695 holds one issue per test: each of them is still updated.
-async function fileIssue(ws, projectId, group, { platform, repo, exec, ...ctx }) {
-  const p = issues.adapterOf(platform);
-  const target = issues.cliTargetOrName(platform, repo);
+// #120: `local` (a project with no platform repository, e.g. a local folder) files into the project's
+// local backlog (#35, local-backlog.js) instead: nothing leaves the machine, no CLI runs.
+async function fileIssue(ws, projectId, group, { platform, repo, exec, local, ...ctx }) {
+  const p = local ? null : issues.adapterOf(platform);
+  const target = local ? null : issues.cliTargetOrName(platform, repo);
+  const localDir = path.join(ws, 'backlog');
   const at = new Date().toISOString();
   const dir = path.join(storeDir(ws), slug(projectId));
   fs.mkdirSync(dir, { recursive: true });
@@ -164,17 +171,29 @@ async function fileIssue(ws, projectId, group, { platform, repo, exec, ...ctx })
       const n = String(issue.number);
       // red again after a green check: the issue (closed with its fix, most likely) is reopened
       const reopen = entries.some((e) => e.reopen && e.issue?.number === issue.number);
-      if (reopen) {
+      if (reopen && local) {
+        localBacklog.reopenLocalIssue(localDir, projectId, issue.number);
+        reopened = true;
+      } else if (reopen) {
         const r = p.issueReopenCommand(target, n);
         await Promise.resolve(exec(r.cli, r.args)).catch(() => { /* already open */ });
         reopened = true;
       }
       const head = `${reopen ? 'Red again on the base.' : 'Still red on the base.'} Last seen: ${at}.${added.length ? `\n\nNewly red: ${added.join('; ')}` : ''}`;
+      if (local) {
+        await localBacklog.localSaveCommand({ dir: localDir, projectId, number: issue.number, mode: 'comment', text: `${head}\n\n${text}` }).run();
+        continue;
+      }
       const c = p.issueSaveCommand({ target, n, mode: 'comment', file, text: `${head}\n\n${text}` });
       await exec(c.cli, c.args);
     }
     for (const e of entries) { if (!e.issue?.number) e.issue = open; delete e.reopen; }
     return { url: open.url, number: open.number, action: reopened ? 'reopened' : 'updated', test, title };
+  }
+  if (local) {
+    const number = Number(await localBacklog.localCreateCommand({ dir: localDir, projectId, title: title.slice(0, 200), labels: ['bug'], text }).run());
+    for (const e of entries) e.issue = { url: null, number };
+    return { url: null, number, action: 'created', test, title };
   }
   // the bug label when the repository has it (GitLab creates a missing one itself)
   let labels = ['bug'];
@@ -214,8 +233,10 @@ function addFixItem(ws, projectId, filed, workflow, liveRunForIssues) {
   return stage?.items[0] || null;
 }
 
-// Whether `opts` can file issues (setting not off, a platform, a repository and a way to run its CLI)
-const canReport = (opts) => (opts.onRed || 'fix') !== 'off' && !!opts.exec && !!opts.platform && !!(opts.ghRepo || opts.repo) && !!issues.adapterOf(opts.platform);
+// Whether `opts` can file issues (setting not off, a platform, a repository and a way to run its CLI;
+// #120: or `local`, the project's local backlog)
+const canReport = (opts) => (opts.onRed || 'fix') !== 'off'
+  && (!!opts.local || (!!opts.exec && !!opts.platform && !!(opts.ghRepo || opts.repo) && !!issues.adapterOf(opts.platform)));
 
 // Files (or updates) the issues of `entries`, one per cause (#695), and, with onRed 'fix', a fix
 // item for them (none when the roadmap plans their issues already)
@@ -440,6 +461,8 @@ function runBaseCheck(ws, opts) {
       const entries = failures.map((f) => Object.assign(upsert(store, f, at, info.commit), { base_check: { at, commit: info.commit, trigger: opts.trigger || 'merge' }, confirmed_at: at }));
       checked('red');
       writeStore(ws, projectId, store);
+      // #120: a red check that files nothing says why, in the server log
+      if (onRed !== 'off' && !canReport({ ...opts, onRed })) log('warn', `base check: ${entries.length} failure(s) red at ${short(info.commit)}, nothing filed: no platform, repository or CLI to file on`);
       const out = await report(ws, projectId, entries, { ...opts, onRed, commit: info.commit, lastGreen: store.lastGreen?.commit, logFile, logText: result.log });
       writeStore(ws, projectId, store);
       return { status: 'red', commit: info.commit, ...out };

@@ -7,7 +7,8 @@
 // when the merge was "not tested green". A check with nothing new since the last green one is
 // `skipped` and the base reads green at that commit. A check deferred while a release run held the base runs when a run of the
 // project ends and nothing holds it any more (afterBaseReleased). Both read Settings › Execution
-// baseCheck.onRed each time, and file through the project's synced platform and repository. A red
+// baseCheck.onRed each time, and file through the project's synced platform and repository (#120: a
+// project with no repository, into its local backlog). A red
 // or failed check is a notice. #598: the check's checkout gets its dependencies before the suite (the
 // shared cache, else the project's own install, both in the check's log); a check that could not run
 // (`error`: the install failed, no test command, the runner crashed) is one engine log line naming the
@@ -64,13 +65,16 @@ module.exports = (ctx) => {
     const project = projects.listProjects(ctx.ws.projects).find((p) => p.id === projectId);
     return DefaultWorkflow.resolve(projects.projectDefaultWorkflow(project), projectListing(ctx, project).filter((w) => w.inputs?.task).map((w) => w.file)).file;
   }
-  // where an issue goes: the synced backlog's platform and repository (else the project's); none in simulation
+  // where an issue goes: the synced backlog's platform and repository (else the project's); none in simulation.
+  // #120: a project with no repository (a local folder) files into its local backlog (`local`)
   function issueTarget(projectId) {
     const data = backlog.readBacklog(ctx.ws.backlog, projectId);
     const proj = projects.listProjects(ctx.ws.projects).find((p) => p.id === projectId);
+    const repo = data?.repo || proj?.repo;
     return {
       platform: data?.platform || workspace.readSettings(ctx.ws).backlogPlatform || backlog.DEFAULT_PLATFORM,
-      repo: data?.repo || proj?.repo,
+      repo,
+      local: !!proj && !repo,
       exec: simulation.simulationOnly() ? async () => '' : backlog.execCli,
     };
   }
@@ -290,7 +294,7 @@ module.exports = (ctx) => {
       log: serverLog,
       load,
       liveRunForIssues: (list) => ctx.liveRunForIssues?.(list) || null,
-      ...(({ platform, repo, exec }) => ({ platform, ghRepo: repo, exec }))(issueTarget(project.id)),
+      ...(({ platform, repo, exec, local }) => ({ platform, ghRepo: repo, exec, local }))(issueTarget(project.id)),
     });
     check.then((r) => {
       if (r.status === 'deferred') pending.set(project.id, { base, trigger });
