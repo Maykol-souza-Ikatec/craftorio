@@ -1,5 +1,5 @@
 {
- "hash": "c218e18cf52b",
+ "hash": "3a48bd9aa8ed",
  "entries": [
   {
    "send": "agents-window:agent",
@@ -886,7 +886,6 @@
               "diverged",
               "dirty",
               "fetch-failed",
-              "no-remote",
               "not-git",
               "not-moved",
               "other-branch"

@@ -56,6 +56,7 @@ const proposals = require('@craftorio/engine/domains/refactor/refactor-proposals
 const { numbersOf } = require('@craftorio/engine/domains/refactor/refactor-priority');
 const roadmaps = require('@craftorio/engine/domains/roadmap/roadmap');
 const runs = require('@craftorio/engine/domains/run/runs');
+const { PR_STATES } = require('@craftorio/engine/domains/run/run-pr');
 const releaseCity = require('@craftorio/engine/domains/releases/release-city');
 const { isWaitingStage } = require('@craftorio/engine/domains/refactor/refactor-cadence');
 const seedRuns = require('@craftorio/engine/service/seed-runs');
@@ -122,7 +123,13 @@ const UPDATED = shape({
   reason: nullable({ type: 'string', enum: UPDATE_REASONS }), text: nullable(STRING),
 }, ['ok']);
 const REANALYZE_QUIET_MS = 2500;
-const PR_STATES = ['closed', 'merged', 'open'];
+// #137: a PR's state as a filed finding's card says it: merged, closed, or open for any other state run-pr.js
+// reads (draft, ready, failing...); null when unknown
+const cardPrState = (state) => {
+  const s = String(state || '').toLowerCase();
+  if (s === 'merged' || s === 'closed') return s;
+  return s && s !== 'unknown' && PR_STATES.includes(s) ? 'open' : null;
+};
 
 // A run's worktree (its root) and the folder its agents work in (the project's folder inside it);
 // without a worktree (mock run, worktrees off, not git) they work in the run's repo_path input or
@@ -200,18 +207,30 @@ module.exports = (ctx) => {
     return { stages: roadmaps.issueStages(roadmap), items, issues };
   };
   const NO_PLACES = { stages: new Map(), items: new Map(), issues: new Map() };
-  // #137: the state of the PR of an issue: its roadmap run merged it, else that run's PR state; else the synced backlog's PRs
+  // #137: a run's PR and its state (cardPrState): 'merged' when its events show the merge (roadmap-status.js
+  // mergedPullRequest), else the PR cache's state; { state: null, pr: null } with no PR
+  const runPrRead = (runId, mock) => {
+    const id = path.basename(String(runId || ''));
+    if (!id) return { state: null, pr: null };
+    if (roadmaps.mergedPullRequest(path.join(ctx.ws.runs, id))) return { state: 'merged', pr: null };
+    const pr = runs.runPr(ctx.ws.runs, id);
+    return { state: pr ? cardPrState(ctx.withPrState?.(pr, mock)?.state) : null, pr };
+  };
+  // the same, the PR read now when the events do not show the merge: the PR monitor ends a run merged on GitHub
+  // without a merge event, before the cache knows
+  async function runPrStateNow(runId, mock) {
+    const { state, pr } = runPrRead(runId, mock);
+    if (state === 'merged' || !pr || !ctx.refreshPr) return state;
+    return cardPrState((await ctx.refreshPr(pr, { maxAgeMs: 0 }))?.state);
+  }
+  // #137: the state of the PR of an issue: its roadmap run's PR, else the synced backlog's PRs
   const prStateOf = (placed, issue, places) => {
     const item = placed?.itemId ? places.items.get(placed.itemId) : null;
     const runId = item?.runId || (item?.runs || []).slice(-1)[0] || null;
-    if (runId) {
-      if (roadmaps.mergedPullRequest(path.join(ctx.ws.runs, path.basename(String(runId))))) return 'merged';
-      const pr = runs.runPr(ctx.ws.runs, runId);
-      const state = pr ? String(ctx.withPrState?.(pr, item.mock)?.state || '').toLowerCase() : '';
-      if (PR_STATES.includes(state)) return state;
-    }
-    const prs = [issue?.closedBy?.pullRequest, ...(issue?.pullRequests || [])].filter(Boolean).map((x) => String(x.state || '').toLowerCase());
-    return prs.includes('merged') ? 'merged' : prs.find((s) => PR_STATES.includes(s)) || null;
+    const state = runId ? runPrRead(runId, item.mock).state : null;
+    if (state) return state;
+    const prs = [issue?.closedBy?.pullRequest, ...(issue?.pullRequests || [])].filter(Boolean).map((x) => cardPrState(x.state));
+    return prs.includes('merged') ? 'merged' : prs.find(Boolean) || null;
   };
   const filedAt = (x, places) => {
     if (!x?.issue) return null;
@@ -306,35 +325,40 @@ module.exports = (ctx) => {
   }
 
   // #137: a real run of a filed finding's issue that ended with its PR merged: update main and report again,
-  // once after the last of several runs ending close together (a quiet period per project)
-  const pendingReports = new Map(); // project id → timer
-  function mergedFiledRun(summary) {
+  // once after the last of several runs ending close together (a quiet period per project). Whether a PR merged is
+  // decided when the quiet period ends, the PR read then (runPrStateNow)
+  const pendingReports = new Map(); // project id → { timer, runIds }
+  function filedRun(summary) {
     const numbers = [...numbersOf(summary.issues), Number(summary.inputs?.issue)].filter(Boolean);
     const filed = new Set(Object.values(arch.readFiled(root(), summary.project_id)).map((r) => Number(r?.issue)).filter(Boolean));
-    if (!numbers.some((n) => filed.has(n))) return false;
-    const runId = path.basename(String(summary.run_id || ''));
-    if (!runId) return false;
-    if (roadmaps.mergedPullRequest(path.join(ctx.ws.runs, runId))) return true;
-    const pr = runs.runPr(ctx.ws.runs, runId);
-    return !!pr && ctx.withPrState?.(pr, false)?.state === 'merged';
+    return numbers.some((n) => filed.has(n));
   }
-  function scheduleReport(projectId) {
-    clearTimeout(pendingReports.get(projectId));
-    const t = setTimeout(() => {
+  async function reanalyze(projectId, runIds) {
+    if (!ctx.ws) return; // the workspace closed meanwhile
+    const states = await Promise.all(runIds.map((id) => runPrStateNow(id, false).catch(() => null)));
+    if (runIds.length && !states.includes('merged')) return; // no PR merged: nothing changed on main for the report
+    const out = await analyze({ projectId, mock: false });
+    if (out.refused?.reason === 'busy') scheduleReport(projectId, []);
+    else if (out.refused) console.warn(`Architecture re-analysis of ${projectId} refused: ${out.refused.text || out.refused.reason}`);
+  }
+  // runIds: the merged-or-not runs to check; [] for a report already decided (one that waited for a busy analysis)
+  function scheduleReport(projectId, runIds) {
+    const pending = pendingReports.get(projectId);
+    clearTimeout(pending?.timer);
+    // a report already decided stays decided ([]); else every run that ended in the quiet period is checked
+    const ids = !pending ? runIds : pending.runIds.length && runIds.length ? [...pending.runIds, ...runIds] : [];
+    const timer = setTimeout(() => {
       pendingReports.delete(projectId);
-      if (!ctx.ws) return; // the workspace closed meanwhile
-      analyze({ projectId, mock: false })
-        .then((out) => { if (out.refused?.reason === 'busy') scheduleReport(projectId); })
-        .catch((e) => console.error('Architecture re-analysis:', e.message));
+      reanalyze(projectId, ids).catch((e) => console.error('Architecture re-analysis:', e.message));
     }, REANALYZE_QUIET_MS);
-    t.unref?.();
-    pendingReports.set(projectId, t);
+    timer.unref?.();
+    pendingReports.set(projectId, { timer, runIds: ids });
   }
   function onRunFinished(ev) {
     const summary = ev?.type === 'workflow.finished' ? ev.summary : null;
-    if (!summary || summary.mock || summary.status !== 'success' || !summary.project_id || !ctx.ws) return;
+    if (!summary || summary.mock || summary.status !== 'success' || !summary.project_id || !summary.run_id || !ctx.ws) return;
     try {
-      if (mergedFiledRun(summary)) scheduleReport(summary.project_id);
+      if (filedRun(summary)) scheduleReport(summary.project_id, [summary.run_id]);
     } catch (e) {
       console.error('Architecture re-analysis:', e.message);
     }

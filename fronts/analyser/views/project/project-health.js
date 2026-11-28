@@ -26,7 +26,8 @@
 // #137: the top Refresh runs the report too (architecture:analyze fetches and fast-forwards the default branch
 // first), then reads the facts again; it carries the same estimate. When the branch could not be fast-forwarded a
 // note says why and which commit was analyzed (architecture-update-note). A filed finding whose issue closed or
-// whose PR merged says so (architecture-finding-closed) in place of "new" and its stage, until the next report.
+// whose PR merged says so (architecture-finding-closed) in place of "new" and its stage; a finding still in the
+// next report shows its status again (kept) next to it.
 // Controls: the report picker, the From / To range and the mass-change toggle. States: not a git
 // repository, no commits in the range, never analysed, a report (with "N runs since this analysis") and
 // an error with its message. The city's "Open in Facts" opens this tab with its hotspot row marked
@@ -117,7 +118,7 @@
       <div class="arch-finding-body">
         <div class="arch-finding-line"><span class="mono arch-target" title="${esc(filePaths(f))}">${esc(target(f))}</span>
           <span class="arch-finding-summary" data-testid="architecture-finding-summary" title="${esc(f.title || '')}">${esc(findingSummary(f))}</span>
-          ${closedText(f.filed) ? '' : `<span class="badge${f.status === 'new' ? ' live' : ''}" data-testid="architecture-finding-status">${statusLabel(f.status)}</span>`}
+          ${f.status === 'new' && closedText(f.filed) ? '' : `<span class="badge${f.status === 'new' ? ' live' : ''}" data-testid="architecture-finding-status">${statusLabel(f.status)}</span>`}
           <button type="button" class="link-btn" data-testid="architecture-finding-more" data-arch-more="${esc(key)}" aria-expanded="${open}">${open ? t('project_architecture.read_less') : t('project_architecture.read_more')}</button>${gone ? '' : issueHtml(f)}</div>
         ${proposalHtml(f.proposal)}
         <div class="arch-finding-details small${open ? '' : ' hidden'}" data-testid="architecture-finding-details">
@@ -184,11 +185,11 @@
     return `<div class="empty-state" data-testid="architecture-state-never"><b>${t('project_architecture.never_analysed')}</b><p class="muted">${t('project_architecture.the_facts_above_come_from_git')}</p></div>`;
   }
 
-  // "Run the report again": the Oracle's turn on the saved city, with its estimate (#730)
   // the report's estimate (architecture:estimate), on "Run the report again" and on Refresh (#137)
   const estimateText = () => (cur.estimate ? `≈ US$ ${Number(cur.estimate.usd).toFixed(2)}` : t('project_architecture.no_estimate_yet'));
   const estimateTitle = (fallback = 'project_architecture.rerun_title') => (cur.estimate ? t('project_architecture.estimate_oracle', { count: cur.estimate.basis, usd: Number(cur.estimate.usd).toFixed(2) }) : t(fallback));
 
+  // "Run the report again": the Oracle's turn on the saved city, with its estimate (#730)
   function rerunHtml() {
     const estimate = estimateText();
     const title = estimateTitle('project_architecture.rerun_title');

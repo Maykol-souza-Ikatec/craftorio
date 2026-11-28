@@ -340,7 +340,14 @@ own `decisions.tsv`). Dates are the issue's (or the owner session's) date.
   pure core in `packages/shared/`; complexity comes only from a real tool, never a regex; the analysis is
   the Oracle's, on demand, in its daily budget. What the Oracle finds becomes an issue from the Health tab
   (#730, above). Why: a parser per language cannot be the base when a project can be
-  in any language, or several. (#574, 2026-10-26) Which docs and rules the agents use is a script,
+  in any language, or several. (#137, 2026-11-28) Every report first fast-forwards the project's default
+  branch to its remote (only a clean checkout of that branch, simply behind; otherwise it says why and which
+  commit it analyzes). The tab's Refresh runs the report, with its estimate, and "Run the report again" stays
+  as a second button doing the same, so nothing the owner already uses moves. Besides on demand, the report
+  runs once by itself after a real run of an issue filed from a finding ends with its PR merged (one report
+  after the last of several runs ending close together; no setting to turn it off), in the Oracle's daily
+  budget; simulated runs get the simulated report. Why: after a merge the tab showed the old report on the
+  old main, and the findings the merge fixed stayed on screen. (#574, 2026-10-26) Which docs and rules the agents use is a script,
   `scripts/docs-usage.js` (`npm run docs:usage`), not a seed, and the `run-retrospective` workflow
   does not take its report as an input. Why: the questions are countable from the run folders, so
   no model is needed; the retrospective reads one run, the report aggregates a period. (#367, same
