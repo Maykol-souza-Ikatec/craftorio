@@ -80,3 +80,29 @@ Feature: Roadmap item inputs in Edit and on the card
     And the roadmap no longer shows the item "Planned item 1001"
     And the roadmap file has no item "Planned item 1001"
     And "High" is selected for "Developer effort"
+
+  # ---- #133: an input value the item's workflow would refuse is marked before the item starts -------
+  # The Product Owner's plan wrote the item's inputs as the model gave them; the Feature workflow takes
+  # "no_tests" as continue or ask only. Until #133 a refused value showed only when the item started
+  # ("Could not start #1001: Input "no_tests" must be one of continue, ask", the roadmap paused).
+
+  @issue-133
+  Scenario: A planned roadmap item with an input value its workflow does not accept shows a warning before it starts
+    Given the app is open
+    And the roadmap has a stage of 2 planned items
+    And the roadmap item "Planned item 1001" runs the workflow "feature" with the input "no_tests" set to true
+    When I open "Backlog" in the sidebar
+    And I open the Roadmap
+    Then the roadmap item "Planned item 1001" warns that its input "no_tests" must be one of "continue" and "ask"
+    And the roadmap item "Planned item 1001" has not tried to start
+
+  @issue-133
+  Scenario: A planned roadmap item whose inputs its workflow accepts shows no input warning
+    Given the app is open
+    And the roadmap has a stage of 2 planned items
+    And the roadmap item "Planned item 1001" runs the workflow "feature" with the input "no_tests" set to "ask"
+    And the roadmap item "Planned item 1002" runs the workflow "feature" with the input "no_tests" set to true
+    When I open "Backlog" in the sidebar
+    And I open the Roadmap
+    Then the roadmap item "Planned item 1002" warns that its input "no_tests" must be one of "continue" and "ask"
+    And the roadmap item "Planned item 1001" shows no input warning

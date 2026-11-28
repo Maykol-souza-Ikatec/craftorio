@@ -103,6 +103,60 @@ When('the stage of the roadmap item {string} is removed outside the app', async 
   });
 });
 
+// ---- #133: an input value the item's workflow would refuse, marked before the item starts -------------
+// The seed writes the item as the Product Owner's plan leaves it (the roadmap file, which the app follows):
+// its workflow and its inputs as the model gave them (`true` a JSON boolean, any other value a string),
+// next to the language and mode a plan sets. The roadmap marks such an item whatever wrote the file.
+// What the screen exposes (NEW with #133), inside the item's row (data-testid="roadmap-item"), visible
+// without opening the row: data-testid="roadmap-item-input-warning", its text naming the input (its key
+// "no_tests" or its label "A project with no tests") and the values the workflow accepts ("continue",
+// "ask"); none on an item whose inputs its workflow accepts. The item stays planned: no "Failed to start".
+
+function setItemInput(e2e, title, name, key, value) {
+  editRoadmap(e2e, (r) => {
+    const item = findItem(r, title);
+    expect(item, `a roadmap item "${title}"`).toBeTruthy();
+    Object.assign(item, { workflow: `${name}.yaml`, workflowName: name, inputs: { language: 'js', mode: 'local', [key]: value } });
+  });
+}
+
+Given('the roadmap item {string} runs the workflow {string} with the input {string} set to true', async ({ e2e }, title, name, key) => {
+  setItemInput(e2e, title, name, key, true);
+});
+
+Given('the roadmap item {string} runs the workflow {string} with the input {string} set to {string}', async ({ e2e }, title, name, key, value) => {
+  setItemInput(e2e, title, name, key, value);
+});
+
+const INPUT_LABELS = { no_tests: 'A project with no tests' };
+
+Then('the roadmap item {string} warns that its input {string} must be one of {string} and {string}', async ({ e2e }, title, key, first, second) => {
+  const item = roadmapItem(e2e.window, title);
+  await expect(item).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await item.scrollIntoViewIfNeeded();
+  const warning = item.getByTestId('roadmap-item-input-warning');
+  await expect(warning.first()).toBeVisible({ timeout: LOAD_TIMEOUT });
+  const names = [key, INPUT_LABELS[key]].filter(Boolean).map(escapeRe).join('|');
+  await expect(warning.first()).toContainText(new RegExp(names, 'i'));
+  await expect(warning.first()).toContainText(new RegExp(`\\b${escapeRe(first)}\\b`, 'i'));
+  await expect(warning.first()).toContainText(new RegExp(`\\b${escapeRe(second)}\\b`, 'i'));
+});
+
+Then('the roadmap item {string} has not tried to start', async ({ e2e }, title) => {
+  const item = roadmapItem(e2e.window, title);
+  await expect(item).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(item).not.toContainText(/Failed to start|Could not start/i);
+  const r = readRoadmap(e2e);
+  expect(findItem(r, title)?.status, `the roadmap item "${title}" in the file`).toBe('planned');
+  expect(findItem(r, title)?.error || null).toBeNull();
+});
+
+Then('the roadmap item {string} shows no input warning', async ({ e2e }, title) => {
+  const item = roadmapItem(e2e.window, title);
+  await expect(item).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(item.getByTestId('roadmap-item-input-warning')).toHaveCount(0);
+});
+
 // Save pressed; the form may stay open (a refused save keeps its values)
 When('I try to save the inputs of the roadmap item {string}', async ({ e2e }, title) => {
   await editForm(e2e.window, title).getByRole('button', { name: 'Save', exact: true }).click();
