@@ -22,7 +22,8 @@ const isMachineEmail = (email) => {
 
 // one `git config <key>` in cwd: its value, or null when unset (git config exits 1) or git fails
 const configValue = (cwd, key, env, global) => new Promise((resolve) => {
-  const args = ['config', ...(global ? ['--global'] : []), key];
+  // --global alone ignores [include] path=…; --includes follows it like the default lookup does
+  const args = ['config', ...(global ? ['--global', '--includes'] : []), key];
   execFile('git', args, { ...(cwd ? { cwd } : {}), env: { ...process.env, ...env }, windowsHide: true, timeout: 10000 }, (err, stdout) => {
     const value = String(stdout || '').trim();
     resolve(err || !value ? null : value);
