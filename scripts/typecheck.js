@@ -46,6 +46,7 @@ const CHECKED = [
   'packages/engine/domains/machine/git-identity.js',
   'packages/engine/domains/po/po-mock-epics.js',
   'packages/engine/domains/po/po-outside.js',
+  'packages/engine/domains/project/default-branch-update.js',
   'packages/engine/domains/project/folder-import.js',
   'packages/engine/domains/project/project-map.js',
   'packages/engine/domains/roadmap/roadmap-status.js',

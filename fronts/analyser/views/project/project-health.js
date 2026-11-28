@@ -23,6 +23,10 @@
 // not prioritized. A finding's Refactor proposal of before #730 stays readable under it.
 // Last, "Run the report again" (architecture:analyze, the Oracle's turn only, the city is the City
 // tab's) with its estimate (architecture:estimate, past real analyses).
+// #137: the top Refresh runs the report too (architecture:analyze fetches and fast-forwards the default branch
+// first), then reads the facts again; it carries the same estimate. When the branch could not be fast-forwarded a
+// note says why and which commit was analyzed (architecture-update-note). A filed finding whose issue closed or
+// whose PR merged says so (architecture-finding-closed) in place of "new" and its stage, until the next report.
 // Controls: the report picker, the From / To range and the mass-change toggle. States: not a git
 // repository, no commits in the range, never analysed, a report (with "N runs since this analysis") and
 // an error with its message. The city's "Open in Facts" opens this tab with its hotspot row marked
@@ -40,7 +44,7 @@
     'Churn says nothing about bugs unless it is joined with fix commits: a busy file is not a buggy file.',
   ];
   // the project on screen: { id, box, facts, view, reports, estimate, error, loadError, loading, reportId, since, until, includeMass,
-  // editing, seq, filter, expanded, caveats, creating (a Create issue in flight), rerunning, focusFile (a City card's file) }
+  // editing, seq, filter, expanded, caveats, creating (a Create issue in flight), rerunning, focusFile (a City card's file), updated (#137: the last report's default branch update) }
   let cur = null;
   let pendingFocus = null; // { id, file }: the file the city's "Open in Facts" asked to mark
 
@@ -64,6 +68,13 @@
   const statusLabel = (s) => ({ gone: t('project_architecture.status_gone'), kept: t('project_architecture.status_kept'), new: t('project_architecture.status_new') })[s] ?? esc(s || '');
   // where a filed finding is on the roadmap (#435): its stage, '' when not prioritized
   const stageText = (filed) => (filed?.stage == null ? '' : t(filed.waiting ? 'common.refactor_where_waiting' : 'common.refactor_where', { issue: filed.issue, stage: filed.stage }));
+  // #137: a filed finding whose issue closed or whose PR merged: that state, '' while it is open
+  const closedText = (filed) => {
+    const closed = filed?.issueState === 'closed';
+    const merged = filed?.prState === 'merged';
+    if (closed && merged) return t('project_architecture.finding_closed_merged');
+    return closed ? t('project_architecture.finding_closed') : merged ? t('project_architecture.finding_pr_merged') : '';
+  };
 
   // Create issue / Create issue and prioritize; once filed, the issue's link and its stage (#730)
   function issueHtml(f) {
@@ -75,6 +86,8 @@
     const n = `#${f.filed.issue}`;
     const link = f.filed.issueUrl ? `<a class="small arch-sent-where" data-testid="architecture-finding-issue" href="${esc(f.filed.issueUrl)}" target="_blank" rel="noopener">${esc(n)}</a>`
       : `<span class="small arch-sent-where" data-testid="architecture-finding-issue">${esc(n)}</span>`;
+    const closed = closedText(f.filed);
+    if (closed) return `${link}<span class="badge" data-testid="architecture-finding-closed" title="${esc(t('project_architecture.finding_closed_title'))}">${esc(closed)}</span>`;
     const stage = stageText(f.filed);
     return link + (stage ? `<span class="badge" data-testid="architecture-finding-stage" title="${esc(stage)}">${esc(stage)}</span>` : '');
   }
@@ -104,7 +117,7 @@
       <div class="arch-finding-body">
         <div class="arch-finding-line"><span class="mono arch-target" title="${esc(filePaths(f))}">${esc(target(f))}</span>
           <span class="arch-finding-summary" data-testid="architecture-finding-summary" title="${esc(f.title || '')}">${esc(findingSummary(f))}</span>
-          <span class="badge${f.status === 'new' ? ' live' : ''}" data-testid="architecture-finding-status">${statusLabel(f.status)}</span>
+          ${closedText(f.filed) ? '' : `<span class="badge${f.status === 'new' ? ' live' : ''}" data-testid="architecture-finding-status">${statusLabel(f.status)}</span>`}
           <button type="button" class="link-btn" data-testid="architecture-finding-more" data-arch-more="${esc(key)}" aria-expanded="${open}">${open ? t('project_architecture.read_less') : t('project_architecture.read_more')}</button>${gone ? '' : issueHtml(f)}</div>
         ${proposalHtml(f.proposal)}
         <div class="arch-finding-details small${open ? '' : ' hidden'}" data-testid="architecture-finding-details">
@@ -144,7 +157,7 @@
     const cost = saved.simulated ? `<span class="badge p-mock">${t('project_architecture.simulated')}</span>` : saved.costUsd != null ? `<span class="badge" title="${t('project_architecture.the_real_cost_of_this_analysis')}">${esc(fmtUsd(saved.costUsd))}</span>` : '';
     const tokens = saved.tokens && Object.keys(saved.tokens).length ? `<span class="badge" title="${t('project_architecture.tokens_tokens', { tokens: esc(JSON.stringify(saved.tokens)) })}">${fmtNum(Object.values(saved.tokens).reduce((s, n) => s + (Number(n) || 0), 0))} ${t('project_architecture.tokens')}</span>` : '';
     const since = view.runsSince ? `<span class="badge${STALE_RUNS <= view.runsSince ? ' warn' : ''}" data-testid="architecture-runs-since">${plural(view.runsSince, 'project_architecture.runs_since_this_analysis')}</span>` : '';
-    return `<div class="row small muted arch-meta">${t('project_architecture.analysed_date_at', { date: esc(day(saved.date)) })} ${esc(short(saved.head?.commit))} ${cost}${tokens}${since}</div>`;
+    return `<div class="row small muted arch-meta" data-testid="architecture-report-head">${t('project_architecture.analysed_date_at', { date: esc(day(saved.date)) })} ${esc(short(saved.head?.commit))} ${cost}${tokens}${since}</div>`;
   }
 
   function reportHtml() {
@@ -172,10 +185,13 @@
   }
 
   // "Run the report again": the Oracle's turn on the saved city, with its estimate (#730)
+  // the report's estimate (architecture:estimate), on "Run the report again" and on Refresh (#137)
+  const estimateText = () => (cur.estimate ? `≈ US$ ${Number(cur.estimate.usd).toFixed(2)}` : t('project_architecture.no_estimate_yet'));
+  const estimateTitle = (fallback = 'project_architecture.rerun_title') => (cur.estimate ? t('project_architecture.estimate_oracle', { count: cur.estimate.basis, usd: Number(cur.estimate.usd).toFixed(2) }) : t(fallback));
+
   function rerunHtml() {
-    const e = cur.estimate;
-    const estimate = e ? `≈ US$ ${Number(e.usd).toFixed(2)}` : t('project_architecture.no_estimate_yet');
-    const title = e ? t('project_architecture.estimate_oracle', { count: e.basis, usd: Number(e.usd).toFixed(2) }) : t('project_architecture.rerun_title');
+    const estimate = estimateText();
+    const title = estimateTitle('project_architecture.rerun_title');
     const error = cur.error ? `<div class="usage-unavailable" role="alert" data-testid="architecture-state-error">${esc(cur.error)}</div>` : '';
     return `<section class="arch-action" data-testid="architecture-rerun">
       <div class="row"><button type="button" class="btn" data-testid="architecture-rerun-report" data-arch-rerun ${cur.rerunning ? 'disabled' : ''} title="${esc(title)}">${t(cur.rerunning ? 'project_architecture.rerunning' : 'project_architecture.rerun_report')} <span class="arch-estimate" data-testid="architecture-rerun-estimate">${esc(estimate)}</span></button></div>
@@ -227,8 +243,17 @@
       ${picker}
       ${window.DateRange.fields({ testid: 'architecture-date-range', from: cur.since || '', to: cur.until || '', fromAttrs: 'data-arch-since', toAttrs: 'data-arch-until' })}
       <label class="check small" title="${t('project_architecture.commits_that_touched_more_than_25')}"><input type="checkbox" data-arch-mass ${cur.includeMass ? 'checked' : ''} /><span>${t('project_architecture.count_mass_changes')}</span></label>
-      <button type="button" class="btn" data-arch-refresh ${cur.loading ? 'disabled' : ''}>${t('project_architecture.refresh')}</button>
-    </div>`;
+      <button type="button" class="btn" data-testid="architecture-refresh" data-arch-refresh ${cur.loading || cur.rerunning ? 'disabled' : ''} title="${esc(cur.estimate ? `${t('project_architecture.refresh_title')}. ${estimateTitle()}` : t('project_architecture.refresh_title'))}">${t('project_architecture.refresh')} <span class="arch-estimate" data-testid="architecture-refresh-estimate">${esc(estimateText())}</span></button>
+    </div>${updateNoteHtml()}`;
+  }
+
+  // #137: the default branch could not be fast-forwarded before the report: why, and the commit analyzed
+  function updateNoteHtml() {
+    const u = cur.updated;
+    if (!u || u.ok) return '';
+    const key = { dirty: 'update_note_dirty', diverged: 'update_note_diverged', 'other-branch': 'update_note_other_branch' }[u.reason] || 'update_note_failed';
+    const text = t(`project_architecture.${key}`, { branch: esc(u.branch || 'main'), commit: `<span class="mono">${esc(String(u.commit || '').slice(0, 7))}</span>` });
+    return `<div class="small muted arch-update-note" role="status" data-testid="architecture-update-note" title="${esc(u.text || '')}">${text}</div>`;
   }
 
   // ---------- the git facts ----------
@@ -436,20 +461,23 @@
     if (cur === c) render();
   }
 
-  // the Oracle's report again (architecture:analyze), then the tab read again
+  // the Oracle's report again (architecture:analyze, #137: the default branch fast-forwarded first), then the tab
+  // read again with the facts computed again: "Run the report again" and Refresh alike
   async function rerun() {
     const c = cur;
     if (!c || c.rerunning) return;
-    Object.assign(c, { rerunning: true, error: null });
+    Object.assign(c, { rerunning: true, error: null, updated: null });
     render();
     try {
-      await api.analyzeArchitecture(c.id, { mock: !!(typeof state !== 'undefined' && state.simulationOnly) });
+      const out = await api.analyzeArchitecture(c.id, { mock: !!(typeof state !== 'undefined' && state.simulationOnly) });
+      c.updated = out?.updated || null;
+      if (out?.refused) c.error = out.refused.text || null;
       c.reportId = null;
     } catch (e) {
       c.error = errMsg(e);
     }
     c.rerunning = false;
-    if (cur === c) load();
+    if (cur === c) load(true);
   }
 
   // a filter button: "all" clears both, another toggles its own
@@ -497,7 +525,7 @@
   function show(id, box) {
     if (cur?.id !== id) {
       cur = { id, box, facts: null, view: null, reports: [], estimate: null, error: null, loadError: null, loading: false, reportId: null, since: '', until: '', includeMass: true, editing: false, seq: 0,
-        filter: { severity: null, status: null }, expanded: new Set(), folded: new Set(), titlesOnly: false, gitOpen: false, caveats: false, creating: false, rerunning: false, focusFile: null };
+        filter: { severity: null, status: null }, expanded: new Set(), folded: new Set(), titlesOnly: false, gitOpen: false, caveats: false, creating: false, rerunning: false, focusFile: null, updated: null };
     }
     if (pendingFocus?.id === id) { cur.focusFile = pendingFocus.file; pendingFocus = null; }
     cur.box = box;
@@ -524,7 +552,7 @@
       };
     }
     if (e.target.closest('[data-arch-caveats]')) return () => { cur.caveats = !cur.caveats; render(); };
-    if (e.target.closest('[data-arch-refresh]')) return () => load(true);
+    if (e.target.closest('[data-arch-refresh]')) return rerun; // #137: Refresh runs the report again
     if (e.target.closest('[data-arch-exclude-edit]')) return () => { cur.editing = true; render(); };
     if (e.target.closest('[data-arch-exclude-cancel]')) return () => { cur.editing = false; render(); };
     if (e.target.closest('[data-arch-exclude-save]')) return saveExclude;

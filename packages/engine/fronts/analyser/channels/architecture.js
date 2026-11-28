@@ -35,14 +35,25 @@
 // `from` (the previous tag by default), what changed up to `to` (the newest tag by default) and the
 // release's commits (packages/engine/domains/releases/release-city.js), the tags for the two-tag picker (the latest commits when
 // the project has no tag) and the saved plan (where an added file is drawn). Read-only git, no model call.
+// #137: architecture:analyze (the tab's Refresh and "Run the report again") first fetches and fast-forwards the
+// project's default branch (packages/engine/domains/project/default-branch-update.js) and answers `updated`: what
+// happened to it and the commit analyzed. A real run of an issue filed from a finding (filed.json) that ends with
+// its PR merged starts the report again, once after the last of several (a quiet period), within the Oracle's
+// budget; a filed finding says when its issue closed (`issueState`) and its PR merged (`prState`).
 
 const fs = require('fs');
 const path = require('path');
 const agents = require('@craftorio/engine/domains/agents/agents');
 const arch = require('@craftorio/engine/domains/oracle/oracle-architecture');
+const backlog = require('@craftorio/engine/domains/backlog/backlog');
 const facts = require('@craftorio/engine/domains/project/architecture-facts');
+const {
+  REASONS: UPDATE_REASONS,
+  updateDefaultBranch,
+} = require('@craftorio/engine/domains/project/default-branch-update');
 const projects = require('@craftorio/engine/domains/project/projects');
 const proposals = require('@craftorio/engine/domains/refactor/refactor-proposals');
+const { numbersOf } = require('@craftorio/engine/domains/refactor/refactor-priority');
 const roadmaps = require('@craftorio/engine/domains/roadmap/roadmap');
 const runs = require('@craftorio/engine/domains/run/runs');
 const releaseCity = require('@craftorio/engine/domains/releases/release-city');
@@ -105,6 +116,13 @@ const PROGRESS_TEXT = 160;
 // #374: each run in progress's trail colour on the city, in the order the runs started
 const RUN_COLOURS = ['#e4572e', '#4c9be8', '#3fb68b', '#f2a541', '#9b6ef3', '#e05297'];
 const DIRTY_TIMEOUT_MS = 10e3;
+// #137: the default branch brought up to its remote before a report, and the report started after a merged run
+const UPDATED = shape({
+  ok: { type: 'boolean' }, branch: nullable(STRING), from: nullable(STRING), to: nullable(STRING), commit: nullable(STRING),
+  reason: nullable({ type: 'string', enum: UPDATE_REASONS }), text: nullable(STRING),
+}, ['ok']);
+const REANALYZE_QUIET_MS = 2500;
+const PR_STATES = ['closed', 'merged', 'open'];
 
 // A run's worktree (its root) and the folder its agents work in (the project's folder inside it);
 // without a worktree (mock run, worktrees off, not git) they work in the run's repo_path input or
@@ -174,13 +192,37 @@ module.exports = (ctx) => {
 
   // #435/#730: where a filed finding went: its issue and its roadmap stage (1-based, `waiting`: a waiting stage saved before #132), null before its issue
   const stagesOf = (p) => roadmaps.issueStages(roadmaps.readRoadmap(ctx.ws.backlog, p.id));
-  const filedAt = (x, stages) => {
+  // #137: what a filed finding's card follows, read once per view: the roadmap's stages and items, the synced backlog's issues
+  const placesOf = (p) => {
+    const roadmap = roadmaps.readRoadmap(ctx.ws.backlog, p.id);
+    const items = new Map((roadmap.stages || []).flatMap((s) => s.items || []).map((x) => [x.id, x]));
+    const issues = new Map((backlog.readBacklog(ctx.ws.backlog, p.id)?.issues || []).map((i) => [Number(i.number), i]));
+    return { stages: roadmaps.issueStages(roadmap), items, issues };
+  };
+  const NO_PLACES = { stages: new Map(), items: new Map(), issues: new Map() };
+  // #137: the state of the PR of an issue: its roadmap run merged it, else that run's PR state; else the synced backlog's PRs
+  const prStateOf = (placed, issue, places) => {
+    const item = placed?.itemId ? places.items.get(placed.itemId) : null;
+    const runId = item?.runId || (item?.runs || []).slice(-1)[0] || null;
+    if (runId) {
+      if (roadmaps.mergedPullRequest(path.join(ctx.ws.runs, path.basename(String(runId))))) return 'merged';
+      const pr = runs.runPr(ctx.ws.runs, runId);
+      const state = pr ? String(ctx.withPrState?.(pr, item.mock)?.state || '').toLowerCase() : '';
+      if (PR_STATES.includes(state)) return state;
+    }
+    const prs = [issue?.closedBy?.pullRequest, ...(issue?.pullRequests || [])].filter(Boolean).map((x) => String(x.state || '').toLowerCase());
+    return prs.includes('merged') ? 'merged' : prs.find((s) => PR_STATES.includes(s)) || null;
+  };
+  const filedAt = (x, places) => {
     if (!x?.issue) return null;
-    const placed = stages.get(Number(x.issue));
-    return { issue: Number(x.issue), issueUrl: x.issueUrl || null, stage: placed?.stage || null, waiting: isWaitingStage(placed) };
+    const n = Number(x.issue);
+    const placed = places.stages.get(n);
+    const issue = places.issues.get(n) || null;
+    const issueState = issue?.state ? String(issue.state).toLowerCase() : null;
+    return { issue: n, issueUrl: x.issueUrl || null, stage: placed?.stage || null, waiting: isWaitingStage(placed), issueState, prState: prStateOf(placed, issue, places) };
   };
   // #730: a Refactor proposal made from a finding before #730, readable under it
-  const proposalView = (x, stages) => (x ? { id: x.id, title: x.title || null, status: x.status || null, issue: x.issue ?? null, issueUrl: x.issueUrl || null, where: filedAt(x, stages) } : null);
+  const proposalView = (x, places) => (x ? { id: x.id, title: x.title || null, status: x.status || null, issue: x.issue ?? null, issueUrl: x.issueUrl || null, where: filedAt(x, places) } : null);
 
   // the mean cost of the last real analyses; #74: the other projects' too under `others`
   function estimate({ projectId, others = false }) {
@@ -202,12 +244,12 @@ module.exports = (ctx) => {
     // `filed` (#730): the finding's issue and its roadmap stage; `proposal`: the proposal it became before #730
     const filed = arch.readFiled(root(), p.id);
     const old = new Map(proposals.listProposals(refactorRoot(), p.id).filter((x) => x.source === 'architecture').map((x) => [x.key, x]));
-    const stages = Object.keys(filed).length || old.size ? stagesOf(p) : new Map();
+    const places = Object.keys(filed).length || old.size ? placesOf(p) : NO_PLACES;
     return {
       report: saved, previousId: previous ? previous.id : null, gone: marked.gone,
       findings: marked.findings.map((f) => {
         const key = arch.findingKey(f);
-        return { ...f, filed: filedAt(filed[key], stages), proposal: proposalView(old.get(key), stages) };
+        return { ...f, filed: filedAt(filed[key], places), proposal: proposalView(old.get(key), places) };
       }),
       runsSince: saved ? runsSince(p, saved.date) : null,
       running: running && running.projectId === p.id ? { ...running } : null,
@@ -219,8 +261,11 @@ module.exports = (ctx) => {
     if (running) return { refused: { reason: 'busy', text: `An architecture analysis is already running (${running.projectId}, since ${running.since}).` }, report: null };
     running = { projectId: p.id, since: new Date().toISOString(), items: 0, last: null };
     try {
-      const { state, model } = await readFacts(p, opts);
+      // #137: the default branch brought up to its remote first; the report analyzes it as it then is
+      const updated = await updateDefaultBranch(p.folder).catch((e) => ({ ok: false, branch: null, from: null, to: null, commit: null, reason: 'fetch-failed', text: e.message.split('\n')[0] }));
+      const { state, model } = await readFacts(p, { ...opts, refresh: opts.refresh || updated.from !== updated.to });
       if (state !== 'ok') throw clientError(state === 'not-git' ? 'The project folder is not a git repository: there is nothing to analyse.' : 'No commit in the range: there is nothing to analyse.');
+      if (model.head?.commit) updated.commit = model.head.commit;
       const onItem = (it) => {
         running.items++;
         running.last = String((it && (it.text || it.name || it.kind)) || '').slice(0, PROGRESS_TEXT) || null;
@@ -230,12 +275,12 @@ module.exports = (ctx) => {
         project: p, model, mock: simulated, onItem,
         oracle: simulated ? null : ctx.oracleService(), agent: agents.readAgent(ctx.ws.agents, agents.ORACLE_ID),
       });
-      if (out.refused) return { refused: out.refused, report: null };
+      if (out.refused) return { refused: out.refused, report: null, updated };
       const saved = arch.saveReport(root(), p.id, {
         date: new Date().toISOString(), head: model.head, branch: model.branch,
         costUsd: out.costUsd, tokens: out.tokens, simulated: out.simulated, report: out.report,
       });
-      return { report: saved };
+      return { report: saved, updated };
     } finally {
       running = null;
     }
@@ -257,8 +302,44 @@ module.exports = (ctx) => {
       record = arch.recordFiled(root(), p.id, key, { issue: out.issue, issueUrl: out.issueUrl, reportId, files: (finding.files || []).slice(), at: new Date().toISOString() });
     }
     if (prioritize && !stagesOf(p).has(Number(record.issue))) await ctx.planFinding(p.id, finding, record.issue);
-    return { filed: filedAt(record, stagesOf(p)) };
+    return { filed: filedAt(record, placesOf(p)) };
   }
+
+  // #137: a real run of a filed finding's issue that ended with its PR merged: update main and report again,
+  // once after the last of several runs ending close together (a quiet period per project)
+  const pendingReports = new Map(); // project id → timer
+  function mergedFiledRun(summary) {
+    const numbers = [...numbersOf(summary.issues), Number(summary.inputs?.issue)].filter(Boolean);
+    const filed = new Set(Object.values(arch.readFiled(root(), summary.project_id)).map((r) => Number(r?.issue)).filter(Boolean));
+    if (!numbers.some((n) => filed.has(n))) return false;
+    const runId = path.basename(String(summary.run_id || ''));
+    if (!runId) return false;
+    if (roadmaps.mergedPullRequest(path.join(ctx.ws.runs, runId))) return true;
+    const pr = runs.runPr(ctx.ws.runs, runId);
+    return !!pr && ctx.withPrState?.(pr, false)?.state === 'merged';
+  }
+  function scheduleReport(projectId) {
+    clearTimeout(pendingReports.get(projectId));
+    const t = setTimeout(() => {
+      pendingReports.delete(projectId);
+      if (!ctx.ws) return; // the workspace closed meanwhile
+      analyze({ projectId, mock: false })
+        .then((out) => { if (out.refused?.reason === 'busy') scheduleReport(projectId); })
+        .catch((e) => console.error('Architecture re-analysis:', e.message));
+    }, REANALYZE_QUIET_MS);
+    t.unref?.();
+    pendingReports.set(projectId, t);
+  }
+  function onRunFinished(ev) {
+    const summary = ev?.type === 'workflow.finished' ? ev.summary : null;
+    if (!summary || summary.mock || summary.status !== 'success' || !summary.project_id || !ctx.ws) return;
+    try {
+      if (mergedFiledRun(summary)) scheduleReport(summary.project_id);
+    } catch (e) {
+      console.error('Architecture re-analysis:', e.message);
+    }
+  }
+  ctx.events?.on?.('run:event', onRunFinished);
 
   // #730 the files each filed finding's issue will change (Map number → files): the roadmap's planner
   // (channels/refactor.js plannedFiles) joins a later item on the same file to it (#435)
@@ -393,7 +474,7 @@ module.exports = (ctx) => {
       channel: 'architecture:analyze',
       method: 'analyzeArchitecture',
       params: ['projectId', '...opts'],
-      schema: { params: args({ projectId: PROJECT_ID, mock: FLAG, ...WINDOW }, ['projectId']), result: shape({ report: nullable(OBJECT), refused: OBJECT }, ['report']) },
+      schema: { params: args({ projectId: PROJECT_ID, mock: FLAG, ...WINDOW }, ['projectId']), result: shape({ report: nullable(OBJECT), refused: OBJECT, updated: nullable(UPDATED) }, ['report']) },
       fn: analyze,
     },
     {

@@ -184,6 +184,7 @@ async function runPriorityTurn({ data, folder, agent, skillsDirs, resolveCommand
 module.exports = {
   mockPriority,
   normalizeRanking,
+  numbersOf,
   plannedFiles,
   prioritize,
   PRIORITY_SCHEMA,
