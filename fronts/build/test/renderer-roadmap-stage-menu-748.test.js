@@ -237,7 +237,7 @@ test('#748 a disabled stage\'s menu in Brazilian Portuguese', async (t) => {
   const page = loadPage(three(stage('st2', [it('b', 'planned', 2)], { disabled: true })));
   const menu = await openStageMenu(page, 1);
   assert.deepEqual(rows(menu), [
-    'Ativar', 'Executar esta etapa', '|', 'Parar após finalizar', 'Parar agora', '|', 'Release após esse stage', '|',
+    'Ativar', 'Executar esta etapa', '|', 'Parar após finalizar', 'Parar agora', '|', 'Release após esta etapa', '|', // #131
     'Mover para cima', 'Mover para baixo', '|', 'Mostrar a etapa no mapa', 'Adicionar nota', '|', 'Remover do roadmap',
   ]);
 });

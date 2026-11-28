@@ -1,12 +1,13 @@
-/* #748: the app's menu (menu.js): a panel under its button (or above it, .up, near the window's
-   bottom), entries with a fixed icon column so every label starts at the same x, a divider between
+/* #748: the app's menu (menu.js): a panel under its button (#131: Menu.place puts it in the window,
+   fixed, above its button when there is no room, scrolling on its own when neither side fits),
+   entries with a fixed icon column so every label starts at the same x, a divider between
    groups, a refused entry dimmed (its reason in its tooltip), a danger entry in red. */
 .ui-menu {
   position: absolute; top: calc(100% + 4px); right: 0; z-index: 20; min-width: 220px; max-width: 320px;
-  display: flex; flex-direction: column; gap: 2px;
+  display: flex; flex-direction: column; gap: 2px; overflow-y: auto; overscroll-behavior: contain;
   padding: 6px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 12px 32px rgba(0,0,0,.4);
 }
-.ui-menu.up { top: auto; bottom: calc(100% + 4px); }
+.ui-menu > * { flex-shrink: 0; }
 .ui-menu-item {
   display: grid; grid-template-columns: 16px 1fr; align-items: center; gap: 8px; width: 100%; min-height: 28px;
   padding: 4px 8px; border: 0; border-radius: 6px; background: transparent; color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer;

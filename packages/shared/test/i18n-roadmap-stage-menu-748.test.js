@@ -12,7 +12,7 @@ const LABELS = [
   ['Disable', 'Desativar'],
   ['Stop when finished', 'Parar após finalizar'],
   ['Stop now', 'Parar agora'],
-  ['Release after this stage', 'Release após esse stage'],
+  ['Release after this stage', 'Release após esta etapa'], // #131
   ['Move up', 'Mover para cima'],
   ['Move down', 'Mover para baixo'],
   ['Add note', 'Adicionar nota'],

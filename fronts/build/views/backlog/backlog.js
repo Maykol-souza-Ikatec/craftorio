@@ -897,10 +897,10 @@
       { id: 'archive', label: t('backlog.archive'), title: t('backlog.close_it_as_not_planned_on'), disabledReason: archiveBlockReason(i), testid: 'backlog-archive', attrs: `data-archive="${n}"` },
     ], { className: 'bl-menu', label }) : ''}</span>`;
   }
-  let issueMenuBinding = null; // #748: the open card menu's keys and outside click (Menu.bindMenu), bound after the render
+  let issueMenuBinding = null; // #748: the open card menu's keys and outside click (Menu.bindMenu), bound after the render; #131: placed in the window (Menu.place)
   function bindIssueMenu() {
     issueMenuBinding?.close(); const el = bl.menu == null ? null : $b('#bl-list').querySelector('.bl-menu[role="menu"]');
-    issueMenuBinding = el ? Menu.bindMenu(el, { anchor: el.previousElementSibling, onClose: () => { if (bl.menu != null) { bl.menu = null; render(); } } }) : null; el?.querySelector('[role="menuitem"]')?.focus({ preventScroll: true });
+    if (el) Menu.place(el, el.previousElementSibling); issueMenuBinding = el ? Menu.bindMenu(el, { anchor: el.previousElementSibling, onClose: () => { if (bl.menu != null) { bl.menu = null; render(); } } }) : null; el?.querySelector('[role="menuitem"]')?.focus({ preventScroll: true });
   }
 
   // Filed from a discovery card (#258, the service's `discoveryCard`): the card's title; a click opens

@@ -15,6 +15,11 @@
 //   outside the menu and its `anchor` (the button that opened it, or a function returning it) calls
 //   onClose('outside'), once (a target already gone from the page is ignored). ENTRY: the entries' selector. close() removes the
 //   listeners; a screen that redraws an open menu binds the new element again. The look is menu.css.
+//   #131: a scroll of the page (outside the menu) calls onClose('scroll'): a placed menu does not follow its button.
+// - place(menuEl, anchorEl, { gap }) (#131): puts an open menu in the window (position: fixed, the rule of
+//   run-list.js's placePopover): below its anchor, right-aligned with it, above it when there is no room below,
+//   never under the app's header (header.topbar) nor past the window's bottom; when neither side has room, the larger
+//   side with its own scroll (an inline max-height), scrolled to its first entry.
 // Browser: window.Menu; Node: module.exports.
 // load: early (the views draw their menus with it)
 (function (root) {
@@ -73,12 +78,15 @@
     };
     // a target no longer in the page (the click that opened the menu redrew the screen, its button gone) is not outside
     const onDoc = (e) => { if (e.target?.isConnected !== false && !inside(e.target)) finish('outside'); };
+    // #131: the page scrolled (a scroll does not bubble: heard in capture); the menu's own scroll keeps it open
+    const onScroll = (e) => { if (!(e.target && e.target !== doc && menu.contains(e.target))) finish('scroll'); };
     function close() {
       open = false;
       menu.removeEventListener('keydown', onKey);
       menu.removeEventListener('click', onClick);
       doc.removeEventListener('mousedown', onDoc);
       doc.removeEventListener('click', onDoc);
+      doc.removeEventListener('scroll', onScroll, true);
     }
     function finish(why) {
       if (!open) return;
@@ -89,13 +97,39 @@
     menu.addEventListener('click', onClick);
     doc.addEventListener('mousedown', onDoc);
     doc.addEventListener('click', onDoc);
+    doc.addEventListener('scroll', onScroll, true);
     return { close };
+  }
+
+  const EDGE = 6; // px kept free at the window's edges (run-list.js's POP_EDGE)
+  function place(menu, anchor, { gap = 4 } = {}) {
+    if (!menu || !anchor?.getBoundingClientRect) return;
+    const doc = menu.ownerDocument || root.document;
+    const win = doc.defaultView || root;
+    Object.assign(menu.style, { position: 'fixed', right: 'auto', bottom: 'auto', maxHeight: '', overflowY: '' });
+    const a = anchor.getBoundingClientRect();
+    const h = menu.scrollHeight || menu.getBoundingClientRect().height;
+    const w = menu.offsetWidth || menu.getBoundingClientRect().width;
+    const vw = doc.documentElement?.clientWidth || win.innerWidth;
+    const vh = doc.documentElement?.clientHeight || win.innerHeight;
+    const topLimit = Math.max(EDGE, doc.querySelector?.('header.topbar')?.getBoundingClientRect().bottom || 0);
+    const [below, above] = [vh - EDGE - (a.bottom + gap), a.top - gap - topLimit];
+    let top;
+    if (h <= below) top = a.bottom + gap;
+    else if (h <= above) top = a.top - gap - h;
+    else if (above > below) { top = a.top - gap - above; menu.style.maxHeight = `${above}px`; }
+    else { top = a.bottom + gap; menu.style.maxHeight = `${Math.max(0, below)}px`; }
+    if (menu.style.maxHeight) menu.style.overflowY = 'auto';
+    menu.style.top = `${Math.round(top)}px`;
+    menu.style.left = `${Math.round(Math.max(EDGE, Math.min(a.right - w, vw - EDGE - w)))}px`;
+    menu.scrollTop = 0;
   }
 
   const api = {
     ENTRY,
     bindMenu,
     menuHtml,
+    place,
   };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.Menu = api;

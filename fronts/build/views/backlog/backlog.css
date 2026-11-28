@@ -533,6 +533,13 @@ select.po-wf { width: auto; max-width: 220px; padding: 3px 6px; font-size: 12px;
 .rm-head-stat:first-child { order: 4; }
 .rm-head-stat strong { font-weight: 600; }
 .rm-stage-head .badge.rm-estimate { padding: 0; border: 0; background: none; font-family: inherit; color: var(--muted); }
+/* #131: the "Disabled" badge is a button that turns the stage on: its look at rest, "· Enable" and the power icon on hover / focus */
+button.rm-disabled-badge { display: inline-flex; align-items: center; gap: 4px; font-family: var(--mono); line-height: inherit; cursor: pointer; }
+button.rm-disabled-badge .rm-disabled-icon { display: none; }
+button.rm-disabled-badge .rm-disabled-icon svg { width: 12px; height: 12px; }
+button.rm-disabled-badge:hover .rm-disabled-icon, button.rm-disabled-badge:focus-visible .rm-disabled-icon { display: inline-flex; }
+button.rm-disabled-badge:hover::after, button.rm-disabled-badge:focus-visible::after { content: '· ' attr(data-enable); }
+button.rm-disabled-badge:focus-visible { outline: var(--focus-ring); outline-offset: 1px; }
 [data-testid="roadmap-merge-wait-notice"] { padding-left: 0; padding-right: 0; }
 
 /* ---------- The lanes (the stage block's redesign of 2026-11-27, proposal C; backlog-roadmap.js lanesHtml) ----------

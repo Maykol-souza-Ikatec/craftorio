@@ -680,7 +680,8 @@
     const stateBadge = s === scoped ? `<span class="badge ${r.state === 'running' ? 'live' : 'warn'}">${r.state === 'running' ? t('backlog_roadmap.running_this_stage_only') : t('backlog_roadmap.this_stage_only_paused')}</span>`
       : s === current ? `<span class="badge live" data-testid="roadmap-stage-current">${t('backlog_roadmap.current')}</span>`
         : s === next ? `<span class="badge" data-testid="roadmap-stage-next">${t('backlog_roadmap.next')}</span>${waitsBadge(next, current)}` : done ? `<span class="badge" data-status="done">${t('backlog_roadmap.done_2')}</span>` : '';
-    const offBadge = off ? `<span class="badge warn rm-disabled-badge" data-testid="roadmap-stage-disabled" title="${t('backlog_roadmap.skipped_while_the_roadmap_runs_it')}">${t('backlog_roadmap.disabled')}</span>` : '';
+    // #131: the badge turns the stage on (the menu's Enable, toggleStage: saved at once, Undo in its toast); "· Enable" on hover / focus is CSS
+    const offBadge = off ? `<button type="button" class="badge warn rm-disabled-badge" data-rm-toggle-stage data-testid="roadmap-stage-disabled" aria-label="${t('backlog_roadmap.enable_stage_n', { stage: s + 1 })}" title="${t('backlog_roadmap.enable_tip')}" data-enable="${t('backlog_roadmap.enable')}"><span class="rm-disabled-icon" aria-hidden="true">${MI.power}</span>${t('backlog_roadmap.disabled')}</button>` : '';
     return `
       <section class="rm-stage${s === current ? ' current' : ''}${s === scoped ? ' scoped' : ''}${done ? ' finished' : ''}${off ? ' disabled' : ''}" data-stage="${s}" data-drop-stage="${s}" data-testid="roadmap-stage"${off ? ' data-disabled="true"' : ''}${s === current ? ' data-current="true"' : ''}>
         <div class="rm-stage-head">
@@ -1443,7 +1444,7 @@
   const focusMenu = (sel, wrap = '.rm-menu-wrap') => /** @type {HTMLElement | null} */ (document.querySelector(`#bl-list ${wrap} ${sel}`))?.focus({ preventScroll: true });
   const stageButtonOf = (id) => [.../** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll?.('#bl-list [data-rm-stage-menu]') || [])].find((b) => b.dataset.rmStageMenu === id) || null;
   // #748: the stage menu opens and closes in the page, never by a redraw (scroll, paged cards, the stage stay put);
-  // without its button in the page, the next draw shows it open; near the window's bottom it opens upward
+  // without its button in the page, the next draw shows it open; #131: placed in the window (Menu.place), a scroll closes it
   function openStageMenu(r, id) {
     const [btn, s] = [stageButtonOf(id), r.stages.findIndex((st) => st.id === id)];
     stageMenu = id;
@@ -1452,8 +1453,7 @@
     if (!wrap.querySelector('.rm-stage-menu')) wrap.insertAdjacentHTML('beforeend', stageMenuBody(r.stages[s], s, r.stages.length, r, !RoadmapModel.hasUnfinished(r.stages[s])));
     const menu = /** @type {HTMLElement} */ (wrap.querySelector('.rm-stage-menu'));
     btn.setAttribute('aria-expanded', 'true');
-    const box = menu.getBoundingClientRect?.();
-    if (box && window.innerHeight && box.bottom > window.innerHeight) menu.classList.add('up');
+    Menu.place(menu, btn);
     stageBinding = Menu.bindMenu(menu, { anchor: btn, onClose: (why) => closeStageMenu(why === 'escape') });
     /** @type {HTMLElement | null} */ (menu.querySelector('[role="menuitem"]'))?.focus({ preventScroll: true });
   }
@@ -1488,8 +1488,10 @@
   function bindMenus(list, rerender) {
     [barBinding, stageBinding].forEach((b) => b?.close());
     const bar = (menuOpen || pauseOpen) ? list?.querySelector?.(`${pauseOpen ? '.rm-pause-wrap' : '.rm-menu-wrap'} > .ui-menu`) : null;
+    if (bar) Menu.place(bar, list.querySelector(pauseOpen ? '[data-rm="pause"]' : '[data-rm-menu]')); // #131: in the window too
     barBinding = bar ? Menu.bindMenu(bar, { anchor: list, onClose: (why) => { const pause = pauseOpen; [menuOpen, pauseOpen] = [false, false]; rerender(); if (why === 'escape') focusBarButton(pause); } }) : null;
     const [menu, btn, at] = stageMenu == null ? [] : [list?.querySelector?.('.rm-stage-menu:not([hidden])'), stageButtonOf(stageMenu), document.activeElement];
+    if (menu && btn) Menu.place(menu, btn);
     stageBinding = menu && btn ? Menu.bindMenu(menu, { anchor: btn, onClose: (why) => closeStageMenu(why === 'escape') }) : null;
     if (stageBinding && (!at || at === document.body || at.isConnected === false)) menu.querySelector('[role="menuitem"]')?.focus({ preventScroll: true });
   }
