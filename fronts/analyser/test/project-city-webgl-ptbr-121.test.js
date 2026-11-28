@@ -72,6 +72,36 @@ test('#121 pt-BR: the City view without WebGL does not say "WebGL is not availab
   assert.equal(/is not available in this window|cannot be drawn/.test(shown), false, shown.slice(0, 400));
 });
 
+// one city in an already loaded window (the WebGL check is made once per window)
+async function shownIn(w) {
+  const city = w.ProjectCity.create({ projectId: 'p1', name: 'fixture-app', onAnalyze: () => {} });
+  w.document.body.appendChild(city.el);
+  city.update({ facts: { state: 'ok', model: facts() } });
+  await settle();
+  const shown = text(city.el);
+  city.destroy();
+  return shown;
+}
+
+test('#121 pt-BR: when making a WebGL context throws, the City says so in Portuguese with the browser\'s reason', async () => {
+  I18n.setLanguage('pt-BR');
+  const w = load({ state: 'ok', ...buildCity({ plan: null, facts: facts() }) });
+  w.Element.prototype.getContext = () => { throw new Error('GPU-121 blocked'); };
+  const shown = await shownIn(w);
+  assert.equal(shown.includes('GPU-121 blocked'), true, shown.slice(0, 400));
+  assert.equal(/is not available in this window/.test(shown), false, shown.slice(0, 400));
+});
+
+test('#121 the WebGL warning follows a language change made after the first check', async () => {
+  I18n.setLanguage('pt-BR');
+  const w = load({ state: 'ok', ...buildCity({ plan: null, facts: facts() }) });
+  const first = await shownIn(w);
+  assert.equal(/cannot be drawn/.test(first), false, first.slice(0, 400));
+  I18n.setLanguage('en');
+  const second = await shownIn(w);
+  assert.match(second, /WebGL is not available in this window, so the city cannot be drawn\./);
+});
+
 test('#121 guard: in English the City view without WebGL says the city cannot be drawn', async () => {
   assert.match(await cityText('en'), /WebGL is not available in this window, so the city cannot be drawn\./);
 });

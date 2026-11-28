@@ -30,6 +30,17 @@ test('#121 pt-BR: with a Cost step, the plan prompt does not ask for "Planned fo
   assert.equal(line.includes('Speed-leaning'), false, line);
 });
 
+test('#121 pt-BR: the Cost section quotes both steps\' Portuguese names ("Mais para Velocidade · Equilibrado")', () => {
+  I18n.setLanguage('pt-BR');
+  const line = summaryLine(PoCalibration.costPromptSection(3, 2, 'pt-BR'));
+  assert.equal(line.includes('Mais para Velocidade · Equilibrado'), true, line);
+  assert.equal(line.includes('Balanced'), false, line);
+});
+
+test('#121 guard: in English the Cost section quotes "Speed-leaning · Balanced"', () => {
+  assert.match(summaryLine(PoCalibration.costPromptSection(3, 2)), /Planned for Speed-leaning · Balanced/);
+});
+
 test('#121 guard: in English the plan prompt asks for "Planned for Speed-leaning"', () => {
   assert.match(summaryLine(PoCalibration.promptSection(2)), /Planned for Speed-leaning/);
   assert.match(summaryLine(PoCalibration.promptSection(2, 'en')), /Planned for Speed-leaning/);
