@@ -162,7 +162,8 @@ module.exports = (ctx) => {
 
   // #158: a filed record with its place (issue, stage, PR) when it has an issue, its where / visibility / advisory kept
   const placed = (place, filed) => ({ ...filed, ...(place(filed) || {}) });
-  const onGitHub = (p) => projectPlatform(p)?.id === 'github';
+  // the platforms whose adapter can draft a private security advisory (GitHub today)
+  const onGitHub = (p) => typeof projectPlatform(p)?.advisoryCreateCommand === 'function';
 
   // #158: the repository's visibility, 'public' | 'private' | 'internal' | 'unknown' (unknown counts as public):
   // host.repoVisibility (tests, UI checks), else the platform's CLI (never in a simulation); cached with the project

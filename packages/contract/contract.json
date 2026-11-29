@@ -1,5 +1,5 @@
 {
- "hash": "7583d1ccad0e",
+ "hash": "ea2571f54cf1",
  "entries": [
   {
    "send": "agents-window:agent",
@@ -14847,6 +14847,9 @@
       },
       "ran": {
        "type": "boolean"
+      },
+      "advisory": {
+       "type": "boolean"
       }
      },
      "required": [
@@ -14882,6 +14885,12 @@
        "description": "A finding of the Security tab (security:findings)."
       },
       "prioritize": {
+       "type": [
+        "boolean",
+        "null"
+       ]
+      },
+      "advisory": {
        "type": [
         "boolean",
         "null"
@@ -15116,6 +15125,9 @@
       },
       "ran": {
        "type": "boolean"
+      },
+      "advisory": {
+       "type": "boolean"
       }
      },
      "required": [
@@ -15335,6 +15347,9 @@
        ]
       },
       "ran": {
+       "type": "boolean"
+      },
+      "advisory": {
        "type": "boolean"
       }
      },
