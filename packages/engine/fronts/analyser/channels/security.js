@@ -19,12 +19,15 @@
 //   an hour), unknown counting as public: public/unknown → a local issue (ctx.fileSecurityLocalIssue, never pushed),
 //   private/internal → the platform's issue as before. `advisory` (GitHub): a private security advisory draft
 //   instead (host.fileSecurityAdvisory, else gh api), a client error when the account lacks the permission. The
-//   finding's `filed` says where (`where`: local, advisory, platform) and why (`visibility`).
+//   finding's `filed` says where (`where`: local, advisory, platform) and why (`visibility`); a local issue the
+//   sync renumbered is read at its current number (local-backlog.js renumberedFrom).
 // - security:acceptRisk / security:reopen: the owner's accepted risk, with a reason and a number of days.
 // A secret's value never reaches a finding: gitleaks redacts its report and the platform's secret alerts are
 // read without their `secret` field. Stored under <workspace>/security/<project id>/.
 
 const path = require('path');
+const backlog = require('@craftorio/engine/domains/backlog/backlog');
+const localBacklog = require('@craftorio/engine/domains/backlog/local-backlog');
 const findings = require('@craftorio/engine/domains/security/security-findings');
 const issues = require('@craftorio/engine/domains/security/security-issue');
 const securityRun = require('@craftorio/engine/domains/security/security-run');
@@ -32,7 +35,10 @@ const tools = require('@craftorio/engine/domains/security/security-tools');
 const installs = require('@craftorio/engine/domains/machine/install-commands');
 const projects = require('@craftorio/engine/domains/project/projects');
 const runPr = require('@craftorio/engine/domains/run/run-pr');
-const { projectPlatform } = require('@craftorio/shared/platforms');
+const {
+  knownVisibility,
+  projectPlatform,
+} = require('@craftorio/shared/platforms');
 const seedRuns = require('@craftorio/engine/service/seed-runs');
 const simulation = require('@craftorio/engine/engine/simulation');
 const { clientError } = require('@craftorio/engine/service/common');
@@ -151,10 +157,23 @@ module.exports = (ctx) => {
   // a filed finding's issue closed, or its PR merged
   const done = (place) => place?.issueState === 'closed' || place?.prState === 'merged';
 
+  // #158: a local issue the sync renumbered (local-backlog.js renumberLocalIssues) stays its finding's: a filed
+  // record's number → the issue's current one (service/areas/backlog.js does the same for runs and cards)
+  function currentNumber(p) {
+    const moved = localBacklog.renumberedFrom(backlog.readBacklog(ctx.ws.backlog, p.id)?.issues);
+    return (filed) => (filed?.where === 'local' && !filed.issueUrl && moved.has(Number(filed.issue)) ? { ...filed, issue: moved.get(Number(filed.issue)) } : filed);
+  }
+  // the place of a project's filed records (ctx.filedPlace), each read at its issue's current number
+  function placeOf(p) {
+    const place = ctx.filedPlace?.(p.id) || ((x) => x);
+    const current = currentNumber(p);
+    return (filed) => place(current(filed));
+  }
+
   function read({ projectId }) {
     const p = projectOf(projectId);
     const state = findings.readState(root(), p.id);
-    const filedOf = Object.values(state.findings).some((f) => f.filed) ? ctx.filedPlace?.(p.id) || ((x) => x) : (x) => x;
+    const filedOf = Object.values(state.findings).some((f) => f.filed) ? placeOf(p) : (x) => x;
     if (findings.noteDone(state, (filed) => done(filedOf(filed)))) findings.writeState(root(), p.id, state);
     const { findings: list, counts } = findings.view(state, { filedOf: (filed) => ({ ...placed(filedOf, filed), at: filed.at, doneAt: filed.doneAt || null }) });
     return { findings: list, counts, lastRun: lastRunOf(state), ran: Object.keys(state.tools).length > 0, advisory: onGitHub(p) };
@@ -177,7 +196,7 @@ module.exports = (ctx) => {
       if (ctx.host?.repoVisibility) value = await ctx.host.repoVisibility(p);
       else if (!simulated()) value = await runPr.readRepoVisibility(p);
     } catch { value = null; }
-    const known = ['public', 'private', 'internal'].includes(value) ? value : null;
+    const known = knownVisibility(value);
     const record = { value: known || 'unknown', repo: p.repo || null, at: new Date().toISOString() };
     visibilities.set(p.id, record);
     if (known) {
@@ -201,12 +220,16 @@ module.exports = (ctx) => {
     return { advisoryUrl: out?.url || null };
   }
 
-  // #158: where a group's issue goes → the filed record ({ issue, issueUrl, where, visibility, advisoryUrl? })
+  // #158: where a group's issue goes → the filed record ({ issue, issueUrl, where, visibility, advisoryUrl? }).
+  // The platform's issue goes to the synced backlog's repository (refactor-issues.js issueDraft): one that is not
+  // the project's (the repository changed, no sync since) has an unread visibility, so the issue stays local
   async function fileGroup(p, asked, group, advisory) {
-    const visibility = await visibilityOf(p);
-    if (advisory) return { issue: null, issueUrl: null, where: 'advisory', visibility, ...(await fileAdvisory(p, group)) };
+    const read = await visibilityOf(p);
+    const synced = backlog.readBacklog(ctx.ws.backlog, p.id)?.repo || null;
+    const visibility = synced && synced !== p.repo ? 'unknown' : read;
+    if (advisory) return { issue: null, issueUrl: null, where: 'advisory', visibility: read, ...(await fileAdvisory(p, group)) };
     const issue = issues.issueOf(group);
-    if (visibility === 'private' || visibility === 'internal') {
+    if (visibility !== 'unknown' && visibility !== 'public') {
       const out = await ctx.fileSecurityIssue(p.id, { id: asked.id, ...issue });
       return { issue: out.issue, issueUrl: out.issueUrl, where: 'platform', visibility };
     }
@@ -235,6 +258,7 @@ module.exports = (ctx) => {
         findings.setFiled(now, ids.filter((id) => now.findings[id]), filed);
         findings.writeState(root(), p.id, now);
       }
+      filed = currentNumber(p)(filed);
       const place = ctx.filedPlace?.(p.id) || ((x) => x);
       // an advisory has no issue to plan
       if (prioritize && filed.issue && !place(filed)?.stage) {

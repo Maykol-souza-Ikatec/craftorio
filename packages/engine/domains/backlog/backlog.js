@@ -54,6 +54,7 @@ const {
   fetchIssues,
   issueCreateCommand,
   issueFields,
+  isPrivateSecurityIssue,
   itemIssues,
   parseRepoUrl,
   platformOfHost,
@@ -151,11 +152,14 @@ function readCache(dir, projectId) {
 /**
  * The last sync of a project, or null. #35: with the local backlog's issues (local-backlog.js) after the synced
  * ones; a project with local issues and no sync (no repository, or one added later) answers its local backlog.
+ * #158: a local issue of a Security finding carries `privateSecurity: true` (issues.js isPrivateSecurityIssue).
  */
 function readBacklog(dir, projectId) {
   const cache = withOutside(readCache(dir, projectId), readOutside(dir, projectId));
-  const own = localIssues.readLocalIssues(dir, projectId);
-  if (!own) return cache;
+  const read = localIssues.readLocalIssues(dir, projectId);
+  if (!read) return cache;
+  // #158: a private security issue says so (`privateSecurity`): the Backlog never offers to file it on the platform
+  const own = read.map((i) => (isPrivateSecurityIssue(i) ? { ...i, privateSecurity: true } : i));
   if (!cache) return localIssues.localBacklog(projectId, own);
   return { ...cache, issues: [...(cache.issues || []), ...own] };
 }
@@ -686,9 +690,10 @@ const outsideNotice = (i) => (i.outside === true
 
 // #158: a private security issue (local, labelled `security`: a finding of a public repository) must not disclose
 // the vulnerability in the public history before the release
-const securityNotice = (i) => (i && !i.url && (i.labels || []).some((l) => sameLabel(l, 'security'))
-  ? 'This is a private security issue: write your commit messages and the PR/MR description without the vulnerability\'s details '
-    + '(no CVE id, no description of the flaw, only the change itself, like "Update lodash to 4.17.21").\n\n'
+const securityNotice = (i) => (isPrivateSecurityIssue(i)
+  ? 'This is a private security issue: write your commit messages, the branch name and the PR/MR title and description '
+    + 'without the vulnerability\'s details (no CVE id, no description of the flaw, not this issue\'s title: only the change '
+    + 'itself, like "Update lodash to 4.17.21").\n\n'
   : '');
 
 // #90: an outside issue the owner has not approved never reaches a run

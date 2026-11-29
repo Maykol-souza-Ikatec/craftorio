@@ -21,7 +21,12 @@ const { MAX_FIX_ROUNDS } = require('../../engine/run/pr-fix');
 const { execShim } = require('../machine/shell');
 const github = require('@craftorio/shared/platforms/github');
 const gitlab = require('@craftorio/shared/platforms/gitlab');
-const { parseRepoUrl, projectPlatform, resolvePlatform } = require('@craftorio/shared/platforms');
+const {
+  knownVisibility,
+  parseRepoUrl,
+  projectPlatform,
+  resolvePlatform,
+} = require('@craftorio/shared/platforms');
 
 // ---- the PR of a run ---------------------------------------------------------------------------
 // One step output → { number, url } or null.
@@ -328,7 +333,7 @@ async function readRepoVisibility(project, { reader = readJson } = {}) {
   const p = target && projectPlatform(project);
   if (!p?.parseVisibility) return null;
   const c = p.repoInfoCommand(target.path);
-  return p.parseVisibility(await reader(c.cli, [...c.args, ...p.apiHostArgs({ host: target.host })]).catch(() => null)) || null;
+  return knownVisibility(p.parseVisibility(await reader(c.cli, [...c.args, ...p.apiHostArgs({ host: target.host })]).catch(() => null)));
 }
 
 // #158: a private security advisory draft on the project's GitHub repository (`draft`: security-issue.js advisoryOf,

@@ -6,7 +6,8 @@
 // - issueCreateCommand, repoLabels: filing an issue (the Product Owner's Create, the epics);
 //   #90: each synced issue carries its author's association and `outside` (issue-author.js withAuthors);
 // - issueFields, itemIssues, withSyncedText: the read-only copies queue and roadmap items keep (#168);
-// - ARCHIVED_COLOR, sameLabel: the `archived` label of the synced and the local archive (#238, #35).
+// - ARCHIVED_COLOR, sameLabel: the `archived` label of the synced and the local archive (#238, #35);
+// - isPrivateSecurityIssue: a local issue of a Security finding (#158), never pushed, its run's commits neutral.
 // The commands and JSON of each platform come from its adapter (packages/shared/platforms/, #351):
 // adapterOf (the adapter of a syncing platform, or null), runCommand ({ cli, args } with an exec),
 // commandDisplay (a command as a preview shows it).
@@ -15,6 +16,7 @@ const { resolveCommand } = require('../../engine/providers');
 const { execShim } = require('../machine/shell');
 const Platforms = require('@craftorio/shared/platforms');
 const { trustFields, withAuthors } = require('./issue-author');
+const { LABEL: SECURITY_LABEL } = require('../security/security-issue');
 
 // the backlog's platforms: the adapters, and Bitbucket (no sync yet)
 const PLATFORMS = {
@@ -40,6 +42,10 @@ function taskProgress(body) {
 // shared by the synced archive (backlog.js) and the local one (local-backlog.js, #35).
 const ARCHIVED_COLOR = 'ededed';
 const sameLabel = (l, name) => String(l?.name ?? l).toLowerCase() === name;
+// #158: a private security issue: a local one (no URL) labelled `security` (security-issue.js LABEL), a finding of a
+// public repository; it is never pushed to the platform (local-backlog.js fileLocalIssues) and its run's commits stay
+// neutral (backlog.js securityNotice)
+const isPrivateSecurityIssue = (i) => !!i && !i.url && (i.labels || []).some((l) => sameLabel(l, SECURITY_LABEL));
 
 // The platform's issues (the adapter's parseIssue) with their task progress.
 function normalize(adapter, raw) {
@@ -214,6 +220,7 @@ module.exports = {
   fetchIssues,
   issueCreateCommand,
   issueFields,
+  isPrivateSecurityIssue,
   itemIssues,
   MAX_ISSUES,
   parseRepoUrl,

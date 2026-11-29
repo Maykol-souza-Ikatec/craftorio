@@ -212,8 +212,9 @@
       const levels = [perms.project_access, perms.group_access].map((a) => Number(a?.access_level) || 0);
       return Math.max(...levels) >= gitlab.WRITE_LEVEL;
     },
-    // #158: `glab api projects/<path>` → 'public' | 'private' | 'internal', null when the answer has none
-    parseVisibility: (info) => (['public', 'private', 'internal'].includes(info?.visibility) ? info.visibility : null),
+    // #158: `glab api projects/<path>` → its visibility as GitLab writes it (index.js knownVisibility keeps the known
+    // ones), null when the answer has none
+    parseVisibility: (info) => (info?.visibility ? String(info.visibility) : null),
     // #810: whether the account may merge from the app (unknown: yes, the platform refuses otherwise); never a
     // bypass (requestMergeCommand has no admin form)
     parseMergeRights: (info) => ({ canMerge: gitlab.parsePush(info) !== false, canBypass: false }),

@@ -96,6 +96,12 @@ function issueOf(findings) {
 
 // #158: OSV's ecosystem names → GitHub's advisory ecosystems
 const GH_ECOSYSTEMS = { npm: 'npm', pypi: 'pip', go: 'go', 'crates.io': 'rust', maven: 'maven', nuget: 'nuget', rubygems: 'rubygems', packagist: 'composer', pub: 'pub', hex: 'erlang', swifturl: 'swift' };
+// a finding of the platform's alerts already names GitHub's ecosystem (security-parsers.js): kept as it is
+const GH_OWN = new Set([...Object.values(GH_ECOSYSTEMS), 'actions']);
+const ghEcosystem = (name) => {
+  const key = String(name || 'npm').toLowerCase();
+  return GH_ECOSYSTEMS[key] || (GH_OWN.has(key) ? key : 'other');
+};
 
 /**
  * #158: a private security advisory draft of a group of findings (GitHub's POST repos/{owner}/{repo}/security-advisories
@@ -106,7 +112,7 @@ function advisoryOf(findings) {
   const f = findings[0];
   const cve = findings.map(mainId).find((id) => id.startsWith('CVE-')) || null;
   const vulnerabilities = f.kind === 'dependency' && f.package
-    ? [{ package: { ecosystem: GH_ECOSYSTEMS[String(f.ecosystem || 'npm').toLowerCase()] || 'other', name: f.package }, vulnerable_version_range: f.version ? `<= ${f.version}` : null, patched_versions: f.fixedIn || null }]
+    ? [{ package: { ecosystem: ghEcosystem(f.ecosystem), name: f.package }, vulnerable_version_range: f.version ? `<= ${f.version}` : null, patched_versions: f.fixedIn || null }]
     : [];
   return { summary: issueTitle(findings), description: issueText(findings), severity: f.severity || 'medium', cve_id: cve, vulnerabilities };
 }

@@ -15,6 +15,7 @@ const {
   ARCHIVED_COLOR,
   execCli,
   issueCreateCommand,
+  isPrivateSecurityIssue,
   sameLabel,
   taskProgress,
 } = require('./issues');
@@ -212,7 +213,7 @@ function removeLocalIssues(dir, projectId, numbers) {
 async function fileLocalIssues({ dir, projectId, platform, repo, preview = true, exec = execCli }) {
   if (!repo) throw new Error('Add a repository in Projects › Edit first: the local issues are filed there.');
   // #158: a private security issue (a finding of a public repository) is never pushed to the platform
-  const open = (readLocalIssues(dir, projectId) || []).filter((i) => i.state === 'open' && !(i.labels || []).some((l) => sameLabel(l, 'security')));
+  const open = (readLocalIssues(dir, projectId) || []).filter((i) => i.state === 'open' && !isPrivateSecurityIssue(i));
   const file = path.join(dir, `${path.basename(String(projectId))}.file-local.md`);
   const issues = [];
   const filed = [];

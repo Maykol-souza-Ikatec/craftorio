@@ -62,7 +62,10 @@ const {
   newProjectFolderName,
   slugify,
 } = require('@craftorio/shared/onboarding-model');
-const { findPlatform } = require('@craftorio/shared/platforms');
+const {
+  findPlatform,
+  knownVisibility,
+} = require('@craftorio/shared/platforms');
 // #735: the kinds and the keys a project's run defaults may override (read at call time: no load cycle)
 const runDefaultsModule = () => require('./project-run-defaults');
 
@@ -326,7 +329,7 @@ function updateProject(dir, id, patch) {
 function patchVisibility(next, patch) {
   if (patch.repoVisibility === undefined) return;
   const v = patch.repoVisibility;
-  next.repoVisibility = v && ['public', 'private', 'internal'].includes(v.value) ? { value: v.value, repo: v.repo ? String(v.repo) : null, at: String(v.at || new Date().toISOString()) } : null;
+  next.repoVisibility = v && knownVisibility(v.value) ? { value: knownVisibility(v.value), repo: v.repo ? String(v.repo) : null, at: String(v.at || new Date().toISOString()) } : null;
 }
 
 // updateProject's workflows. #486: the project's set ({ name, origin, category? }) and its default for new
