@@ -4,8 +4,8 @@ description: The checklist the developer runs on its own diff before its last me
 summary: "Before handing over: the reuse pass on the diff, and each task of the issue mapped to the files of the diff (`left_out` otherwise)"
 used_by: "developer"
 # the one reuse pass text (shared with code-review), read from its folder: inline it would push the
-# develop prompt over its 40K bound (#418)
-reads: [reuse-pass]
+# develop prompt over its 40K bound (#418); bug-diagnosis too, for fix turns (#123: 36K margin)
+reads: [reuse-pass, bug-diagnosis]
 ---
 
 # Developer self-review
@@ -18,3 +18,6 @@ Before your last message, the reviewer's two checks on your diff:
    your diff that answer it. A task with no file goes to `left_out` with its reason, never "done"
    (tasks of another step follow your prompt's `left_out` rule). Your summary never claims a task
    the diff does not touch.
+
+A fix of something broken (a failing test, check or build, a delegated fix) follows the
+`bug-diagnosis` skill: read it from its folder below before the first change.

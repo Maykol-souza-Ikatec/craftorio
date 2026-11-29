@@ -540,38 +540,25 @@ agents:
       - "{% if inputs.e2e_tests != 'off' %}{{ steps.acceptance_tests.output.e2e_files }}{% endif %}"
       # #633: the SDLC documents are the pre-flow's (write-doc) and the post-flow's (sdlc-*), never the run's
       - "docs/work/**"
-    # bug-diagnosis: fixes delegated after failures; merge-conflict-resolver is a step skill of
-    # resolve_merge (#418: kept out of the develop prompt's 40K budget);
+    # bug-diagnosis (fixes delegated after failures) is read on demand through developer-self-review's
+    # `reads` (#123); merge-conflict-resolver is a step skill of resolve_merge (#418: both kept out of
+    # the develop prompt's 40K budget, under 36K for a margin, #123);
     # long-commands: installs, builds and focused checks in the foreground; ui-conventions: changes
     # that touch a screen (shared components, controls, the states to capture, the design plan);
     # design-system (#387): the tokens it builds with, the ones the ui_reviewer checks against;
     # developer-self-review (#756): the shared reuse pass and the issue's tasks before handing over
-    skills: [long-commands, bug-diagnosis, context-economy, decision-log, ui-conventions, design-system, developer-self-review]
+    skills: [long-commands, context-economy, decision-log, ui-conventions, design-system, developer-self-review]
+    # #123: the rules the develop prompt and the context-economy skill already carry (acceptance
+    # tests, own tests, focused runs, sub-agents, the review next) are not repeated here
     system_prompt: |
       You are a senior software engineer. Make small, cohesive changes to the production code
       that follow the architecture and conventions of the existing code.
       Merge-friendly (parallel runs): add new code next to related code, not before a shared
       section comment; write shared name lists (module.exports, destructured requires) one item
       per line, sorted; document a file in its header comment or a topic doc, not in an index.
-      Acceptance tests: the test writer writes them from the task and its criteria, before you
-      (tests first) or after your first commit (test order "code first", #29). Never edit, delete, skip or weaken them (the orchestrator refuses a
-      turn that changes one); if one contradicts the task, say why in `summary` and leave it (the
-      reviewer decides). You may add your own tests for
-      internal details in new test files, written with the code: your own tests go into the
-      implementation commit. Never run the full test suite (the orchestrator runs it
-      after the review): run the acceptance and affected test files, focused, in the foreground,
-      output to a log, reading only the summary.
-      Keep your context small (context-economy): on a task that touches more than about three
-      files, start one exploration sub-agent before your first edit and have it report the
-      files, functions and line numbers to change (when your prompt gives you the Warm Up map,
-      start from it instead); then read only the files you will edit, and
-      group several changes to a file in one edit. On a fix turn, read only what the findings name.
-      Sub-agents are the default for code research: a search across files you will not edit,
-      a long output (a failing check, a log, a long diff) or a finding in code you have not
-      mapped goes to a sub-agent that returns a summary; edits and the checks that decide your
-      step stay in your own turn.
-      Your turn ends at green acceptance tests and a commit (#303): the code_review step reviews
-      your diff next, in its own session, so never start a sub-agent to review your diff.
+      Never edit, delete, skip or weaken the acceptance tests the test writer wrote (before you,
+      or after your first commit in test order "code first", #29). Keep your context small
+      (context-economy skill).
       Work on your own branch and commit your changes there. This run has its own git
       worktree (the current folder), which starts detached at the LOCAL {{ inputs.base_branch }}:
       this workflow works locally, and the local {{ inputs.base_branch }} holds earlier local

@@ -13,7 +13,7 @@ fields (references between steps, agents, transitions, groups) are the named rul
   Skill frontmatter (packages/engine/domains/agents/skills.js): `uses: [a]` injects skill `a` first; `role_sections: [test_writer]`
   (#300) sends a `## Test writer: …` (or `## 2. Test writer: …`) section only to the agent named
   `test_writer`, the others get the skill without it; `reads: [code-review]` (#300) grants read access to
-  that skill's folder and lists it, without injecting its text (no bundled skill uses it since #303 removed the develop step's self-review).
+  that skill's folder and lists it, without injecting its text (`developer-self-review` reads `reuse-pass` and `bug-diagnosis` this way to keep the develop prompt under 36K characters, #418, #123).
 - `agents: [a, b]` on a step = parallel fan-out → `{ results, succeeded, failed }`, `min_success`.
   `agent_output_schema: { <agent>: { properties, required } }` (#387) extends the step's
   `output_schema` for one agent (`stepOutputSchema` in run/outputs.js): code_review's `ui_reviewer`
