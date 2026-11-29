@@ -117,17 +117,6 @@ Then('{int} findings of {string} show the same issue', async ({ e2e }, count, ta
   await expect(finding(e2e.window, target).getByTestId('security-create-issue')).toHaveCount(0);
 });
 
-// #159: "Fix all without a major upgrade" (data-testid="security-fix-all-no-major") plans one roadmap item on the
-// Security workflow for every open finding that needs no major upgrade
-When('I fix all the findings without a major upgrade', async ({ e2e }) => {
-  const button = section(e2e.window).getByTestId('security-fix-all-no-major');
-  await expect(button).toBeEnabled({ timeout: LOAD_TIMEOUT });
-  await expect(button).toHaveText(/fix all without a major upgrade/i);
-  await button.click();
-  // planned: the findings it took show their issue on a roadmap stage
-  await expect(finding(e2e.window, 'minimist').first().getByTestId('security-finding-stage')).toBeVisible({ timeout: RUN_TIMEOUT });
-});
-
 // #159: on the Roadmap, a Security item lists its findings in its row (data-testid="roadmap-item-findings", one
 // data-testid="roadmap-item-finding" each, "<package> <version>" like the Security tab); its workflow's group names
 // the workflow (data-testid="roadmap-workflow-name", features/support/roadmap-row.js)
