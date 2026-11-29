@@ -1,8 +1,9 @@
 // Projects: each project is a JSON file in <workspace>/projects/<id>.json pointing to
 // a local folder (required) and, optionally, to a git repository.
 // With no folder given, a project with a repository is cloned into <workspace>/repos/<owner>-<repo>
-// (the same place git URLs given as repo_path go); one without a repository gets an empty
-// <workspace>/projects/<id>/.
+// (the same place git URLs given as repo_path go); #99: a new project of the wizard (fresh, with reposDir) gets
+// an empty <workspace>/repos/<id>/, like an import; one without a repository and no reposDir an empty
+// <workspace>/projects/<id>/ (the layout of the new projects made before #99, whose records keep that folder).
 // #486: a project keeps its workflow set (`workflows: [{ name, origin, category? }]`) and its
 // `defaultWorkflow` (a name); projectManifest reads a repository's `.craftorio/project.yaml` before
 // the project is created. #790: the default comes from the project and its manifest only
@@ -150,7 +151,8 @@ async function prepareFolder(folder, { repo, cloned, fresh, git }) {
     fs.mkdirSync(path.dirname(folder), { recursive: true });
     return repo;
   }
-  if (fresh && notEmpty(folder)) throw new Error(`The folder ${folder} is not empty; a new project needs an empty folder.`);
+  // #99: also the clash with an imported project's clone in repos/<slug>, refused before anything is written
+  if (fresh && notEmpty(folder)) throw new Error(`The folder ${folder} is not empty; a new project needs an empty folder. Choose another name.`);
   fs.mkdirSync(folder, { recursive: true });
   if (!repo && isDir(path.join(folder, '.git'))) return git(['remote', 'get-url', 'origin'], folder).then((s) => s.trim() || null, () => null);
   return repo;
@@ -207,7 +209,8 @@ async function createProject(dir, data, /** @type {{ git?: typeof execGit, repos
   const { source } = resolved;
   let { repo } = resolved;
   const from = source || repo;
-  const folder = projectFolder(data.folder, { from, reposDir, fallback: path.join(dir, id), fromFiles });
+  // #99: a new project's repository in reposDir, like an import; its record stays <dir>/<id>.json
+  const folder = projectFolder(data.folder, { from, reposDir, fallback: path.join(fresh && reposDir ? reposDir : dir, id), fromFiles });
 
   const cloned = !!from && (fromFiles || !isDir(path.join(folder, '.git')));
   const prepared = await prepareFolder(folder, { repo: from, cloned, fresh, git });
@@ -509,7 +512,7 @@ function removeProject(dir, id) {
 
 /**
  * #742: whether `folder` is one the app made: a folder strictly inside one of `roots` (<workspace>/repos/, the
- * clones; <workspace>/projects/, the new projects' folders), never a root itself nor a path escaping it.
+ * clones and, #99, the new projects' folders; <workspace>/projects/, the new projects' folders made before #99), never a root itself nor a path escaping it.
  */
 function ownedFolder(folder, roots) {
   if (!folder) return false;

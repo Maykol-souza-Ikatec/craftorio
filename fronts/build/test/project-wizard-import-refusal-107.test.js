@@ -134,9 +134,9 @@ test('#108 Back to the create step after creating shows the project\'s own folde
   await W.typeInto(app, `#${field.attrs.id}`, 'Lista Tarefas');
   await W.press(app, 'wizard-next');
   assert.notEqual(W.currentStep(app), 'repository', 'the project was created');
-  projects.push({ id: 'lista-tarefas-2', name: 'Lista Tarefas', folder: '/ws/projects/lista-tarefas-2', repo: null, status: 'ready' });
+  projects.push({ id: 'lista-tarefas-2', name: 'Lista Tarefas', folder: '/ws/repos/lista-tarefas-2', repo: null, status: 'ready' });
   await W.press(app, 'wizard-back');
   const folder = W.byTestId(W.wizardMarkup(app), 'wizard-new-folder');
   const shown = String(W.existing(app, 'wizard-new-folder')?.textContent || '').trim() || H.visibleText(folder?.inner || '');
-  assert.match(shown, /projects[\\/]lista-tarefas-2$/, `the folder line: ${shown}`);
+  assert.match(shown, /repos[\\/]lista-tarefas-2$/, `the folder line (#99: in repos/): ${shown}`);
 });

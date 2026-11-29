@@ -78,8 +78,8 @@ the workspace folder.
   from Settings into `%APPDATA%\<app>\speech-models` (Electron's userData; the engine server uses
   `%APPDATA%\craftorio\speech-models`). Tests use a fake CLI, never the real one.
 - Workspace: `%USERPROFILE%\craftorio-workspace` (registry `HKCU\Software\Craftorio\WorkspacePath`,
-  overridable with `CRAFTORIO_WORKSPACE`). Layout: `runs/`, `repos/` (git checkouts, `<owner>-<repo>`),
-  `worktrees/` (one git worktree per run, `<run_id>`), `backlog/` (issue sync per project), `projects/` (`<id>.json`),
+  overridable with `CRAFTORIO_WORKSPACE`). Layout: `runs/`, `repos/` (git checkouts, `<owner>-<repo>`; #99: new projects' repositories, `<slug>`),
+  `worktrees/` (one git worktree per run, `<run_id>`), `backlog/` (issue sync per project), `projects/` (`<id>.json`, the project's `folder` the only source of its code folder; new projects made before #99 keep theirs here, no migration),
   `skills/`, `agents/` (`<id>.json`), `settings.json`. The owner's project `craftorio`
   points at `repos/eduardogalbiati-craftorio` (SSH remote; the repository is public, MIT).
 - **Developing while runs are active**: pulling or merging changes the sources (`packages/`, `apps/`) under the running app.

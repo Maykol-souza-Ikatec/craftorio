@@ -812,7 +812,9 @@ function createOnboarding({ projectsDir, reposDir, git = execGit, cli = machineC
   }
 
   /**
-   * #632 (spec R4): creates a new project in <projectsDir>/<slug> (an empty or new folder): its local
+   * #632 (spec R4): creates a new project, #99: its repository in <reposDir>/<slug> like an import (an empty or
+   * new folder; a non-empty one, an imported clone of that name, is refused before anything is written), its
+   * record in <projectsDir>/<slug>.json: its local
    * repository (initRepository); then, only when asked and its CLI is signed in, its private remote. Nothing
    * is cloned and no facts are read (an empty repository); the state is ready at once, with the answers as
    * its profile, and is pushed before the remote is asked. A failed local repository removes the project; a
@@ -825,7 +827,7 @@ function createOnboarding({ projectsDir, reposDir, git = execGit, cli = machineC
     if (provider && !Platforms.findPlatform(provider)?.cli) throw clientError(`No CLI creates repositories on ${provider}.`);
     const profile = { ...cleanAnswers(answers), tests: 'unit' };
     // #57: the kind answered is the owner's pick, saved on the project (runDefaultsWith reads it first)
-    const p = await projects.createProject(projectsDir, { name, kind: profile.kind }, { git, fresh: true }).catch((e) => { throw clientError(String(e?.message || e)); });
+    const p = await projects.createProject(projectsDir, { name, kind: profile.kind }, { git, reposDir, fresh: true }).catch((e) => { throw clientError(String(e?.message || e)); });
     projects.updateProject(projectsDir, p.id, { onboarding: { step: 'repository', picks: {}, finished: false } });
     const folder = p.folder;
     try {

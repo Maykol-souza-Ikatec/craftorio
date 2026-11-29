@@ -110,8 +110,8 @@ the left, the step's action on the right.
    what it starts with (`wizard-new-starts` radios: README and .gitignore with a first commit on `main`, or
    Empty, `git init` only), the private remote's checkbox (`wizard-new-remote`, unchecked, disabled without a
    signed-in gh / glab) with its platform (`wizard-new-remote-provider`) and hint (`wizard-new-remote-hint`),
-   and the folder `<workspace>/projects/<folder>` (`wizard-new-folder`, #108: `newProjectFolderName`, the rule
-   `createProject` uses, over `projects:list`: `<slug>` or the first free `<slug>-2`…). Empty: `wizard-name-required`.
+   and the folder `<workspace>/repos/<folder>` (`wizard-new-folder`, #99; #108: `newProjectFolderName`, `<slug>` or `<slug>-2`…).
+   Empty: `wizard-name-required`. #99: taken by an import's clone (a listed `folder`, or refused at Next): `wizard-new-folder-taken`.
    On the right the four questions (`wizard-question` `data-question="mode | ci | release | kind"`, one
    `wizard-chip` per answer, `CREATE_ANSWERS` / `CREATE_DEFAULTS`). #57: `kind` (default frontend) is saved
    on the project: the review's Project kind opens on it, never on "Detect from the files". Next calls

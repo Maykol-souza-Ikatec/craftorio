@@ -4018,6 +4018,7 @@
   "onboarding.new_empty": "Empty",
   "onboarding.new_empty_text": "No commits yet.",
   "onboarding.new_folder_label": "The project goes to",
+  "onboarding.new_folder_taken": "{folder} already holds an imported project's repository. Choose another name.",
   "onboarding.new_kind": "What you are building",
   "onboarding.new_mode": "How changes reach main",
   "onboarding.new_mode_local": "Local merge, then push main",

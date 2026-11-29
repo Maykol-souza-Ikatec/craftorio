@@ -5,9 +5,9 @@ order: 100
 <!-- section:workspace-tree -->
 <workspace>/
   runs/      logs of each run (see Observability)
-  repos/     cloned repositories
+  repos/     project repositories: the imported ones' clones and the new projects' repositories (#99)
   worktrees/ one git worktree per run (<run_id>), see "A git worktree per run"
-  projects/  projects (one .json per project)
+  projects/  projects (one .json per project, its folder recorded in it; a new project made before #99 keeps its repository here)
   skills/    skills (one folder with SKILL.md per skill)
   backlog/   last issue sync of each project (one .json per project; <id>.po.jsonl = the Product Owner's conversation)
   agents/    user-defined agents (one .json per agent; supervisor.json = the supervisor's look, product-owner.json = the Product Owner's look, model, effort, Speed ↔ Quality calibration and Economy ↔ Generous cost)

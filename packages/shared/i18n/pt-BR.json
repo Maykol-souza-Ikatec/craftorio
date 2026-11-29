@@ -4018,6 +4018,7 @@
   "onboarding.new_empty": "Vazio",
   "onboarding.new_empty_text": "Ainda sem commits.",
   "onboarding.new_folder_label": "O projeto fica em",
+  "onboarding.new_folder_taken": "{folder} já guarda o repositório de um projeto importado. Escolha outro nome.",
   "onboarding.new_kind": "O que você está construindo",
   "onboarding.new_mode": "Como as mudanças chegam na main",
   "onboarding.new_mode_local": "Merge local, depois push da main",

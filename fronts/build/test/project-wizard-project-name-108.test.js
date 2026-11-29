@@ -187,6 +187,6 @@ test('#108 create step: "Lista de Tarefas!" shows the folder name lista-de-taref
   const app = await atCreate();
   await typeName(app, 'Lista de Tarefas!');
   const shown = liveText(app, 'wizard-new-folder');
-  assert.match(shown, /projects[\\/]lista-de-tarefas$/, `the folder line: ${shown}`);
+  assert.match(shown, /repos[\\/]lista-de-tarefas$/, `the folder line (#99: in repos/): ${shown}`);
   assert.equal(shown.includes('Lista de Tarefas!'), false, `the name typed is not the folder: ${shown}`);
 });

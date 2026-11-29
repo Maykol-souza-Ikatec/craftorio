@@ -335,7 +335,8 @@ test('#632 ctx.onboardingCreate creates the project in the open workspace', asyn
   assert.equal(typeof helpers.onboardingCreate, 'function', 'ctx.onboardingCreate');
   const s = await helpers.onboardingCreate({ name: 'Field Notes', starts: 'empty', remote: null, answers: { ...ANSWERS } });
   assert.equal(s.projectId, 'field-notes');
-  assert.equal(fs.existsSync(path.join(ws.projects, 'field-notes', '.git')), true);
+  // #99: the new project's repository in repos/, like an import
+  assert.equal(fs.existsSync(path.join(ws.repos, 'field-notes', '.git')), true);
 });
 
 test('#632 channel onboarding:create is createOnboarding(data), calling ctx.onboardingCreate with the data', async () => {

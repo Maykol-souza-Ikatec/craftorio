@@ -30,7 +30,8 @@
 //   the one rule of repoNameFromUrl and the engine's (engine/push-access.js, domains/workspace/workspace.js);
 // - #632 "Create new project" (source 'new'): its repository step needs only the name; CREATE_ANSWERS
 //   (mode / ci / release, #57: kind, each field's values) and CREATE_DEFAULTS are its questions, slugify(name)
-//   the new project's id and folder name (<workspace>/projects/<slug>). #108: newProjectFolderName(name, taken)
+//   the new project's id and folder name (#99: its repository <workspace>/repos/<slug>, like an import; its
+//   record <workspace>/projects/<slug>.json). #108: newProjectFolderName(name, taken)
 //   the folder it really gets (<slug>-2… when taken), nameRequired(state) the key of the "name required" line.
 // - #738 forkSuggestion({ repo, push }): the "no push access" notice (Create a fork / Work locally), null
 //   unless push === false.
