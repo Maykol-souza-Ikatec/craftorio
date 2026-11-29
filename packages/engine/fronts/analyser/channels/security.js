@@ -309,7 +309,8 @@ module.exports = (ctx) => {
       const numbers = [];
       for (const key of [...new Set(list.map((f) => f.group))]) {
         const group = list.filter((f) => f.group === key);
-        let filed = group.find((f) => f.filed?.issue)?.filed || null;
+        // a group filed already (an issue, or a private advisory with no issue) keeps its record
+        let filed = group.find((f) => f.filed?.issue || f.filed?.advisoryUrl)?.filed || null;
         if (!filed) {
           filed = await fileGroup(p, group[0], group, false);
           const now = findings.readState(root(), p.id);
