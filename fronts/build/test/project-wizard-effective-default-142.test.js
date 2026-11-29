@@ -21,6 +21,47 @@ const analyzed = {
   jobs: jobs({ clone: { status: 'done' }, facts: { status: 'done' }, profile: { status: 'done', profile }, projectMap: { status: 'done' }, ranking: { status: 'done' } }),
 };
 
+const NOTICE = 'wizard-default-awaiting-acceptance';
+// step 3 with the app's choice on (Also use the app's workflows, Define manually) for `entries`, the manifest's
+// default the remote hero, the way of working Local
+async function manualRows(entries) {
+  const app = await W.atAnalysis({
+    api: {
+      listProjects: async () => [clone(RECORD)],
+      listWorkflows: async (opts = {}) => clone(opts?.projectId === PID && opts.repositoryOnly ? entries : []),
+      projectManifest: async () => clone(MANIFEST),
+      onboardingStatus: async () => clone(analyzed),
+      updateProject: async (id, patch) => ({ ...clone(RECORD), ...JSON.parse(JSON.stringify(patch)) }),
+      getBacklog: async () => ({ issues: [] }),
+      backlogProgress: async () => null,
+    },
+  });
+  await app.settle(20);
+  await W.emit(app, analyzed);
+  await W.press(app, 'wizard-also-app-workflows');
+  await W.press(app, 'wizard-workflows-choice-manual');
+  await app.settle(10);
+  return app;
+}
+const defaultRowOf = (app) => H.findEl(W.wizardMarkup(app), (e) => e.attrs['data-testid'] === 'wizard-workflow' && e.attrs['data-kind'] === 'default');
+const selectedOf = (row) => (String(row?.inner || '').match(/<option value="([^"]*)" selected/) || [])[1];
+
+test('#142 #40\'s notice speaks of the effective default: the local hero not accepted, the manifest\'s remote hero accepted', { timeout: 30000 }, async () => {
+  const app = await manualRows([{ ...entry(LOCAL_HERO), accepted: false, trusted: false }, entry(REMOTE_HERO)]);
+  const row = defaultRowOf(app);
+  assert.equal(row === null, false, 'the Default row shows');
+  assert.equal(selectedOf(row), LOCAL_HERO, 'the row selects the local hero');
+  const notices = H.findAll(W.wizardMarkup(app), (e) => e.attrs['data-testid'] === NOTICE);
+  assert.equal(notices.length, 1, 'the notice shows once: the effective default waits for acceptance');
+  assert.equal(W.byTestId(row.outer, NOTICE) === null, false, 'inside the Default row, named by its select');
+});
+
+test('#142 no #40 notice when the effective default is accepted, even if the manifest\'s default is not', { timeout: 30000 }, async () => {
+  const app = await manualRows([entry(LOCAL_HERO), { ...entry(REMOTE_HERO), accepted: false, trusted: false }]);
+  assert.equal(selectedOf(defaultRowOf(app)), LOCAL_HERO, 'the row selects the local hero');
+  assert.equal(W.byTestId(W.wizardMarkup(app), NOTICE), null, 'no notice about the remote hero');
+});
+
 test('#142 the Default row selects the default Finish saves (the way of working\'s hero before the manifest\'s default)', { timeout: 30000 }, async () => {
   const app = await W.atAnalysis({
     api: {

@@ -76,3 +76,36 @@ test('#142 the catalogs have step 3\'s new words in English and pt-BR', () => {
   assert.equal(pt.includes('Usar também os do app'), true, 'pt-BR "Usar também os do app"');
   assert.equal(pt.includes('Revisar e aceitar'), true, 'pt-BR "Revisar e aceitar" (kept)');
 });
+
+// review round 2: the listing (api.listWorkflows({ repositoryOnly })) also carries the manifest's error entry
+// (packages/engine/service/areas/workflows.js: file 'project.yaml', origin 'repository', no `accepted`, an `error`)
+const MANIFEST_ERROR = { file: 'project.yaml', name: '.craftorio/project.yaml', origin: 'repository', projectId: 'p1', error: 'bad yaml', steps: [] };
+
+test('#142 repoWorkflowEntries: the real workflow entries only, not the manifest\'s error entry nor the app\'s', () => {
+  const M = loadModel();
+  const list = [MANIFEST_ERROR, ...TWO, { file: 'feature.yaml', name: 'feature', origin: 'bundled' }];
+  assert.deepEqual(M.repoWorkflowEntries(list).map((e) => e.file), [`${LOCAL_HERO}.yaml`, `${REMOTE_HERO}.yaml`]);
+  assert.deepEqual(M.repoWorkflowEntries(undefined), []);
+  assert.deepEqual(M.repoWorkflowEntries(null), []);
+});
+
+test('#142 repoDefaultWorkflow: the manifest\'s error entry is never the default', () => {
+  const M = loadModel();
+  assert.equal(M.repoDefaultWorkflow([MANIFEST_ERROR], 'local'), null);
+  assert.equal(M.repoDefaultWorkflow([MANIFEST_ERROR, entry(REMOTE_HERO, true)], 'local'), REMOTE_HERO);
+});
+
+test('#142 repoWorkflowName: the file\'s basename without .yaml, whatever the YAML\'s metadata.name says', () => {
+  const M = loadModel();
+  assert.equal(M.repoWorkflowName({ file: 'ai-development-local-hero.yaml', name: 'AI Development (local hero)' }), LOCAL_HERO);
+  assert.equal(M.repoWorkflowName({ file: 'workflows/remote.yml', name: 'x' }), 'remote');
+  assert.equal(M.repoWorkflowName({ name: 'only-a-name' }), 'only-a-name');
+  assert.equal(M.repoWorkflowName({ file: 'Ação.yaml' }), 'Ação');
+});
+
+test('#142 repoDefaultWorkflow: named by the file when metadata.name differs', () => {
+  const M = loadModel();
+  const odd = [entry('Local Hero', true, `${LOCAL_HERO}.yaml`), entry('Remote Hero', true, `${REMOTE_HERO}.yaml`)];
+  assert.equal(M.repoDefaultWorkflow(odd, 'local'), LOCAL_HERO);
+  assert.equal(M.repoDefaultWorkflow(odd, 'remote'), REMOTE_HERO);
+});

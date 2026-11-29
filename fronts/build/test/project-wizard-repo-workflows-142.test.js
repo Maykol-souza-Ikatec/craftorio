@@ -69,15 +69,16 @@ const analyzedOf = (mode) => {
 };
 
 // The wizard on step 3 for a repository whose own workflows are `entries`, the interface in `lang`
-async function atStep3({ entries = TWO, lang = 'en', mode = 'local' } = {}) {
+async function atStep3({ entries = TWO, lang = 'en', mode = 'local', manifest = manifestOf(entries.filter((e) => !e.error)), api = {} } = {}) {
   const app = await W.atAnalysis({
     api: {
+      ...api,
       listProjects: async () => [clone(RECORD)],
       listWorkflows: async (opts = {}) => {
         if (opts?.projectId !== PID) return clone(WORKSPACE);
         return clone(opts.repositoryOnly ? entries : [...WORKSPACE, ...entries]);
       },
-      projectManifest: async () => clone(manifestOf(entries)),
+      projectManifest: async () => clone(manifest),
       onboardingStatus: async () => clone(analyzedOf(mode)),
       analyzeOnboarding: async (id) => ({ ...clone(profiledOf(mode)), projectId: id }),
       updateProject: async (id, patch) => ({ ...clone(RECORD), ...JSON.parse(JSON.stringify(patch)) }),
@@ -238,6 +239,81 @@ test('#142 Finish in Remote PR: the repository\'s remote hero is the default', {
   await toReview(app, 'remote');
   const patch = await finish(app);
   assert.equal(patch.defaultWorkflow, REMOTE_HERO);
+});
+
+// ---- review round 2: the listing's odd entries, the names, the resumed checkbox ---------------------------------
+
+// the listing (api.listWorkflows({ repositoryOnly })) also carries the manifest's error entry (packages/engine/
+// service/areas/workflows.js: file 'project.yaml', origin 'repository', no `accepted`, an `error`): no workflow
+const MANIFEST_ERROR = { file: 'project.yaml', name: '.craftorio/project.yaml', origin: 'repository', projectId: PID, error: 'bad yaml', steps: [] };
+
+test('#142 the manifest\'s error entry is no workflow: not on step 3, not on the review, not saved, not the default', { timeout: 30000 }, async () => {
+  const app = await atStep3({ entries: [MANIFEST_ERROR, ...TWO] });
+  assert.deepEqual(repoRows(app).map((r) => String(r.attrs['data-file'])).sort(), [`${LOCAL_HERO}.yaml`, `${REMOTE_HERO}.yaml`], 'step 3');
+  await toReview(app);
+  const card = W.byTestId(markup(app), 'wizard-review-project');
+  assert.deepEqual(all(card?.outer || '', 'wizard-review-workflow').map((e) => String(e.attrs['data-file'])).sort(), [`${LOCAL_HERO}.yaml`, `${REMOTE_HERO}.yaml`], 'the review');
+  const patch = await finish(app);
+  const names = (patch.workflows || []).map((w) => String(w?.name || '')).sort();
+  assert.deepEqual(names, [LOCAL_HERO, REMOTE_HERO], 'saved: the two workflows only');
+  assert.equal(patch.defaultWorkflow, LOCAL_HERO);
+});
+
+test('#142 a repository with only the manifest\'s error entry: the wizard asks the app\'s choice as today', { timeout: 30000 }, async () => {
+  const app = await atStep3({ entries: [MANIFEST_ERROR], manifest: null });
+  assert.equal(W.byTestId(markup(app), 'wizard-repo-workflows'), null, 'no Repository workflows');
+  assert.equal(W.byTestId(markup(app), 'wizard-workflows-choice-manual') === null, false, 'Define manually');
+});
+
+test('#142 a workflow whose metadata.name differs from its file shows and is saved by its file\'s name', { timeout: 30000 }, async () => {
+  const odd = [{ ...repoEntry(LOCAL_HERO, true), name: 'AI Development (local hero)' }, { ...repoEntry(REMOTE_HERO, false), name: 'AI Development (remote hero)' }];
+  const app = await atStep3({ entries: odd, manifest: manifestOf(TWO) });
+  assert.equal(textOf(rowOf(app, LOCAL_HERO)).includes(LOCAL_HERO), true, textOf(rowOf(app, LOCAL_HERO)));
+  await toReview(app);
+  const card = W.byTestId(markup(app), 'wizard-review-project');
+  const local = all(card?.outer || '', 'wizard-review-workflow').find((e) => e.attrs['data-file'] === `${LOCAL_HERO}.yaml`);
+  assert.equal(textOf(local).includes(LOCAL_HERO), true, textOf(local));
+  const patch = await finish(app);
+  assert.deepEqual((patch.workflows || []).map((w) => w?.name).sort(), [LOCAL_HERO, REMOTE_HERO]);
+  assert.equal(patch.defaultWorkflow, LOCAL_HERO);
+});
+
+test('#142 "Also use the app\'s workflows" turned on is saved with the wizard before Review and accept closes it', { timeout: 30000 }, async () => {
+  const app = await atStep3({ api: { saveOnboardingWizard: async () => ({}) } });
+  await W.press(app, 'wizard-also-app-workflows');
+  assert.equal(isOn(toggleOf(app)), true, 'checked');
+  await W.clickRendered(app, reviewAcceptOf(rowOf(app, REMOTE_HERO)), ['#project-wizard']);
+  await app.settle(20);
+  const last = JSON.parse(JSON.stringify(app.callsTo('saveOnboardingWizard').at(-1)?.[0] || {}));
+  assert.equal(last.picks?.alsoApp, true, `the last saved picks: ${JSON.stringify(last.picks)}`);
+});
+
+test('#142 a resumed onboarding brings "Also use the app\'s workflows" back on, with the app\'s choice under the repository\'s', { timeout: 30000 }, async () => {
+  const record = { ...RECORD, onboarding: { finished: false, step: 'analysis' } };
+  const status = { ...analyzedOf('local'), wizard: { step: 'analysis', picks: { source: 'import', repository: W.REPO, name: W.NAME, alsoApp: true }, finished: false } };
+  const app = W.page({
+    api: {
+      getSettings: async () => ({ setupDone: true }),
+      listProjects: async () => [clone(record)],
+      listProjectRuns: async () => ({ runs: [], project: clone(record), local: null }),
+      listWorkflows: async (opts = {}) => clone(opts?.projectId === PID && opts.repositoryOnly ? TWO : WORKSPACE),
+      projectManifest: async () => clone(manifestOf(TWO)),
+      onboardingStatus: async () => clone(status),
+      saveOnboardingWizard: async (data) => ({ ...clone(status), wizard: { step: data?.step, picks: clone(data?.picks), finished: false } }),
+      getBacklog: async () => ({ issues: [] }),
+      backlogProgress: async () => null,
+    },
+  });
+  await app.boot();
+  W.wizard(app).open({ projectId: PID });
+  await app.settle(30);
+  assert.equal(W.currentStep(app), 'analysis', 'resumed on step 3');
+  assert.equal(repoRows(app).length, 2, 'the repository workflows');
+  const el = toggleOf(app);
+  assert.equal(el === null, false, 'the checkbox');
+  assert.equal(isOn(el), true, 'back on');
+  const asked = W.byTestId(markup(app), 'wizard-workflows-choice-manual') !== null || appRows(app) > 0;
+  assert.equal(asked, true, 'the app\'s choice shows');
 });
 
 // ---- a repository with no workflow of its own: as today ------------------------------------------------------
