@@ -1,5 +1,5 @@
 {
- "hash": "1ebe8b28f079",
+ "hash": "70e11e03954a",
  "entries": [
   {
    "send": "agents-window:agent",
@@ -257,6 +257,61 @@
        "type": "null"
       }
      ]
+    }
+   }
+  },
+  {
+   "channel": "app-update:release-check",
+   "method": "releaseCheck",
+   "params": [
+    "fresh"
+   ],
+   "schema": {
+    "params": {
+     "type": "object",
+     "properties": {
+      "fresh": {
+       "type": [
+        "boolean",
+        "null"
+       ]
+      }
+     }
+    },
+    "result": {
+     "type": "object"
+    }
+   }
+  },
+  {
+   "channel": "app-update:release-state",
+   "method": "releaseState",
+   "schema": {
+    "result": {
+     "type": "object"
+    }
+   }
+  },
+  {
+   "channel": "app-update:release-update",
+   "method": "releaseUpdate",
+   "params": [
+    "interruptRuns"
+   ],
+   "schema": {
+    "params": {
+     "type": "object",
+     "properties": {
+      "interruptRuns": {
+       "type": [
+        "boolean",
+        "null"
+       ]
+      }
+     }
+    },
+    "result": {
+     "type": "object"
     }
    }
   },

@@ -5,9 +5,15 @@
 // only on a lockfile change and the restart through the host (apps/desktop/host/main.js, as app:relaunch does);
 // and, at the start of the new process, the intent read before the roadmap dispatch
 // (appUpdateAfterRestart). Never in simulation-only mode, never without a host that can restart.
+// #171: the stable branch's release check (domains/workspace/release-check.js): at start
+// (watchReleases, from setWorkspace) and once a day, recorded as settings.releaseCheck.lastCheck for
+// Settings › About (releaseState); the window's banner reads it (releaseCheck); Update now
+// (releaseUpdate) fast-forwards to origin/stable and restarts. In simulation-only mode only the E2E
+// hook CRAFTORIO_E2E_RELEASE_CHECK answers at start, and Update now is refused.
 
 const path = require('path');
 const appUpdate = require('../../domains/workspace/app-update');
+const releaseCheckModel = require('../../domains/workspace/release-check');
 const { resolveCommand } = require('../../engine/providers');
 const notifier = require('../../domains/workspace/notifications');
 const projects = require('../../domains/project/projects');
@@ -21,6 +27,8 @@ const { appRoot } = require('../../domains/workspace/app-root');
 
 const APP_DIR = appRoot();
 const SOURCE_TTL_MS = 15000;
+const RELEASE_FRESH_MS = 10 * 60 * 1000;
+const RELEASE_TICK_MS = 60 * 60 * 1000;
 
 // `npm install` in the app folder (not `npm ci`: the running Electron's files stay in place)
 function npmInstall({ cwd }) {
@@ -154,6 +162,77 @@ module.exports = (ctx) => {
     return res;
   }
 
+  // ---- the stable branch's release check (#171, domains/workspace/release-check.js) ----------------
+
+  let releaseTimer = null;
+  let releasing = null; // the check in progress
+  let latestRelease = null; // { at, result }: the window's banner reads it without checking again
+
+  const releaseSettings = () => (ctx.ws ? workspace.readSettings(ctx.ws).releaseCheck || {} : {});
+
+  // Checks now (one check at a time) and records it as the last check; `fresh: false` (the window
+  // as it loads) takes a check of the last RELEASE_FRESH_MS
+  function releaseCheck({ fresh = true } = {}) {
+    if (releasing) return releasing;
+    if (!fresh && latestRelease && Date.now() - latestRelease.at < RELEASE_FRESH_MS) return Promise.resolve(latestRelease.result);
+    const rc = releaseSettings();
+    releasing = releaseCheckModel.checkRelease({
+      appDir: appDir(),
+      packaged: !!host.isPackaged,
+      enabled: rc.enabled,
+      currentVersion: host.appVersion,
+      simulated: simulation.e2eReleaseCheck(),
+    }).then((result) => {
+      const at = Date.now();
+      latestRelease = { at, result };
+      // an off check is not a check: the last one stays
+      if (ctx.ws && result.status !== 'off') {
+        const lastCheck = { at, status: result.status, version: result.version || null };
+        workspace.writeSettings(ctx.ws, { releaseCheck: { ...releaseSettings(), lastCheck } });
+      }
+      return result;
+    }).finally(() => { releasing = null; });
+    return releasing;
+  }
+
+  // What Settings › About shows, without checking again: the switch in force and the last check
+  async function releaseState() {
+    const rc = releaseSettings();
+    const hook = simulation.e2eReleaseCheck();
+    const enabled = rc.enabled ?? (host.isPackaged || releaseCheckModel.defaultEnabled(hook ? (hook.branch || 'stable') : await releaseCheckModel.branchOf(appDir())));
+    return { enabled, lastCheck: rc.lastCheck || null, packaged: !!host.isPackaged };
+  }
+
+  // Update now: the runs in progress are interrupted only when the owner confirmed it (prepareRestart),
+  // then the fast-forward, the install and the restart
+  async function releaseUpdate({ interruptRuns = false } = {}) {
+    simulation.refuseReal('an app update');
+    if (!host.relaunch) throw new Error('This app cannot restart itself: update it by hand.');
+    if (host.isPackaged) throw new Error('The packaged app updates with a new install.');
+    if (cycle) throw new Error('The app is already updating.');
+    ctx.prepareRestart({ interruptRuns }); // throws while runs are in progress and not confirmed
+    return releaseCheckModel.updateFromStable({ appDir: appDir(), install: npmInstall, relaunch: () => host.relaunch() });
+  }
+
+  // At start (areas/workspace.js setWorkspace) and once a day; never in an automated check, unless
+  // the E2E hook answers in place of git
+  function watchReleases() {
+    stopReleaseWatch();
+    if (simulation.simulationOnly() && !simulation.e2eReleaseCheck()) return;
+    const check = () => releaseCheck().catch((e) => console.error('release check:', e.message));
+    const tick = () => {
+      if (ctx.ws && releaseCheckModel.checkDue({ lastCheckAt: releaseSettings().lastCheck?.at })) check();
+    };
+    check();
+    releaseTimer = setInterval(tick, RELEASE_TICK_MS);
+    releaseTimer.unref?.();
+  }
+
+  function stopReleaseWatch() {
+    if (releaseTimer) clearInterval(releaseTimer);
+    releaseTimer = null;
+  }
+
   return {
     appUpdateAfterRestart,
     appUpdateBack,
@@ -161,5 +240,10 @@ module.exports = (ctx) => {
     appUpdateFailed: () => (ctx.ws ? appUpdate.failedUpdate(ctx.ws.root) : null),
     appUpdateState,
     dismissAppUpdate: () => { if (ctx.ws) appUpdate.dismissFailedUpdate(ctx.ws.root); return true; },
+    releaseCheck,
+    releaseState,
+    releaseUpdate,
+    stopReleaseWatch,
+    watchReleases,
   };
 };

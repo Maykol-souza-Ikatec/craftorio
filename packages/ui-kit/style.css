@@ -853,6 +853,11 @@ body.resizing-dock .term-body { pointer-events: none; }
 .code-banner-run { display: inline-flex; align-items: center; gap: 6px; }
 /* #279: a failed app update, under the code banner when both show */
 .code-banner.app-update-banner { top: 116px; border-color: rgba(248,113,113,.6); }
+/* #171: a new release of the stable branch (release-banner.js), below the others when they show */
+.code-banner.release-banner { top: auto; bottom: 20px; border-color: rgba(124,156,255,.55); }
+.release-banner-text { display: flex; flex-direction: column; gap: 4px; flex: 1 1 320px; min-width: 0; }
+.release-banner-title { font-size: 13px; }
+.release-banner-changelog { font-size: 12px; color: var(--muted); white-space: pre-wrap; max-height: 160px; overflow: auto; }
 /* #339: the engine speaks another contract than this page (apps/desktop/renderer/api-http.js), above the others */
 .code-banner.version-skew-banner { z-index: 61; border-color: rgba(248,113,113,.6); }
 #confirm-message { white-space: pre-line; }

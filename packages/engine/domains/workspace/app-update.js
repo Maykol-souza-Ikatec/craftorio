@@ -7,7 +7,8 @@
 // The source is always the clone's local main (never the network). The update is refused, with
 // nothing changed, when the app folder has uncommitted changes or the history is not a fast-forward.
 // Dependencies are installed only when package-lock.json changed; a failed install puts the app
-// folder back on the previous commit.
+// folder back on the previous commit. The fast-forward (fastForward) is shared with the stable
+// release check (#171, release-check.js), whose source is `origin stable`.
 //
 // The intent, <workspace>/oracle/app-update.json { from, to, subjects, roadmaps, appDir, at }, is
 // written just before the restart. The new process reads it at start (afterRestart): within
@@ -30,8 +31,8 @@ const REASON_NO_PROJECT = "no project of this workspace is this app's repository
 const short = (sha) => String(sha || '').slice(0, 7);
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-function git(cwd, args) {
-  return execFileSync('git', args, { cwd, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true }).toString().trim();
+function git(cwd, args, opts) {
+  return execFileSync('git', args, { cwd, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, ...opts }).toString().trim();
 }
 
 function tryGit(cwd, args) {
@@ -88,21 +89,39 @@ function findSource({ appDir, isPackaged = false, projects = [] } = {}) {
  * package-lock.json changed; when it throws, the folder goes back to `from`.
  */
 async function applyUpdate({ appDir, sourceDir, install }) {
+  const unclean = refuseUnclean(appDir);
+  if (unclean) return unclean;
+  const main = mainOf(sourceDir);
+  if (!main) return { ok: false, reason: 'the source clone has no local main' };
+  return fastForward({ appDir, fetchArgs: [path.resolve(sourceDir), main.ref], install });
+}
+
+// A refusal when the app folder is not a clean git checkout (uncommitted changes), else null.
+function refuseUnclean(appDir) {
   const dirty = tryGit(appDir, ['status', '--porcelain', '--untracked-files=no']);
   if (dirty === null) return { ok: false, reason: 'the app folder is not a git checkout' };
   if (dirty) return { ok: false, reason: 'the app folder has uncommitted changes' };
-  const main = mainOf(sourceDir);
-  if (!main) return { ok: false, reason: 'the source clone has no local main' };
+  return null;
+}
+
+/**
+ * The update itself, shared by applyUpdate (a clone's local main) and the stable release check
+ * (#171, release-check.js: `origin stable`): fetches `fetchArgs`, refuses what is not a
+ * fast-forward, fast-forwards, installs only when package-lock.json changed, back to `from` when
+ * the install fails. Same result as applyUpdate. `source` names the source in the reasons;
+ * `timeout` (ms) bounds the fetch (the network).
+ */
+async function fastForward({ appDir, fetchArgs, install, source = 'the source clone', sourceMain = "the source's main", timeout }) {
   const from = git(appDir, ['rev-parse', 'HEAD']);
   try {
-    git(appDir, ['fetch', '--no-tags', '--quiet', path.resolve(sourceDir), main.ref]);
+    git(appDir, ['fetch', '--no-tags', '--quiet', ...fetchArgs], timeout ? { timeout, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } } : undefined);
   } catch (e) {
-    return { ok: false, reason: `the app folder could not read the source clone (${firstLine(e)})` };
+    return { ok: false, reason: `the app folder could not read ${source} (${firstLine(e)})` };
   }
   const to = git(appDir, ['rev-parse', 'FETCH_HEAD']);
   if (to === from) return { ok: false, reason: 'the app is already up to date' };
   if (tryGit(appDir, ['merge-base', '--is-ancestor', from, to]) === null) {
-    return { ok: false, reason: `the update is not a fast-forward: the app folder has commits that the source's main does not have (${short(from)})` };
+    return { ok: false, reason: `the update is not a fast-forward: the app folder has commits that ${sourceMain} does not have (${short(from)})` };
   }
   const subjects = git(appDir, ['log', '--format=%s', `${from}..${to}`]).split('\n').filter(Boolean);
   const lockChanged = tryGit(appDir, ['diff', '--quiet', from, to, '--', 'package-lock.json']) === null;
@@ -128,9 +147,8 @@ async function applyUpdate({ appDir, sourceDir, install }) {
  * as applyUpdate; `subjects` are the commits taken out.
  */
 async function goBack({ appDir, to, install }) {
-  const dirty = tryGit(appDir, ['status', '--porcelain', '--untracked-files=no']);
-  if (dirty === null) return { ok: false, reason: 'the app folder is not a git checkout' };
-  if (dirty) return { ok: false, reason: 'the app folder has uncommitted changes' };
+  const unclean = refuseUnclean(appDir);
+  if (unclean) return unclean;
   const from = git(appDir, ['rev-parse', 'HEAD']);
   const target = tryGit(appDir, ['rev-parse', '--verify', '--quiet', `${to}^{commit}`]);
   if (!target) return { ok: false, reason: `the app folder does not know the commit ${short(to)}` };
@@ -279,12 +297,15 @@ module.exports = {
   applyUpdate,
   dismissFailedUpdate,
   failedUpdate,
+  fastForward,
   findSource,
+  firstLine,
   goBack,
   intentFile,
   normalizeUrl,
   PAUSE_REASON,
   readIntent,
+  refuseUnclean,
   runUpdateCycle,
   updateDue,
   writeIntent,

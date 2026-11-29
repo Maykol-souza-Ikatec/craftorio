@@ -51,6 +51,17 @@ function e2eOnboardingCosts(env = process.env) {
   } catch { return null; }
 }
 
+// #171: the E2E hook of the stable release check (features/steps/release-update.steps.js):
+// CRAFTORIO_E2E_RELEASE_CHECK=<JSON { branch, version, changelog }>, the checkout's branch and what origin/stable
+// carries, answered with no git (domains/workspace/release-check.js checkSimulated); null otherwise
+function e2eReleaseCheck(env = process.env) {
+  if (!simulationOnly(env) || !env.CRAFTORIO_E2E_RELEASE_CHECK) return null;
+  try {
+    const answer = JSON.parse(env.CRAFTORIO_E2E_RELEASE_CHECK);
+    return answer && typeof answer === 'object' ? answer : null;
+  } catch { return null; }
+}
+
 // #79: the E2E hook of a simulated run (features/steps/79-84-import-push-and-kind.steps.js):
 // CRAFTORIO_E2E_CI_NO_PR=<reason> makes the CI step (fragments/pr-pipeline.yaml `ci`) answer that it opened no
 // pull request, failed for an infra reason with <reason> as its log (providers.js mockAnswer); null otherwise
@@ -71,6 +82,7 @@ module.exports = {
   e2eCiNoPr,
   e2eGitPush,
   e2eOnboardingCosts,
+  e2eReleaseCheck,
   e2eSuiteDelay,
   ENV,
   missingIds,

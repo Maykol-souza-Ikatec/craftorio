@@ -608,6 +608,22 @@ async function renderAbout() {
     : '';
   $('#set-about').innerHTML = sandbox + [[t('settings.about.version'), i.version], ['Electron', i.electron], ['Node', i.node], [t('settings.about.workflows'), i.workflowsDir]].map(([k, v]) =>
     `<div class="s-row"><div class="s-label"><b>${esc(k)}</b></div><div class="s-ctrl mono small">${esc(v)}</div></div>`).join('');
+  await renderReleaseCheck();
+}
+
+// #171: the release check's switch and last check (settings-release.js), under the version
+async function renderReleaseCheck() {
+  if (typeof api.releaseState !== 'function' || !window.SettingsRelease) return;
+  let s;
+  try { s = await api.releaseState(); } catch { return; } // an older main process: no row
+  $('#set-about').insertAdjacentHTML('beforeend', window.SettingsRelease.html(s, { t, when: dateOf }));
+  $('#set-release-check').onchange = async (e) => {
+    try {
+      // read again: the engine records each check (lastCheck) and Later (dismissed) in the same object
+      const rc = (await api.getSettings()).releaseCheck || {};
+      state.settings = await api.setSettings({ releaseCheck: { ...rc, enabled: e.target.checked } });
+    } catch (err) { showToast(t('settings.release.title'), errMsg(err)); }
+  };
 }
 
 async function changeWorkspace() {

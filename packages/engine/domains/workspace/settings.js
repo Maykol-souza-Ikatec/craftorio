@@ -124,6 +124,10 @@ const DEFAULT_SETTINGS = {
   // chosen: the computer's language when it has a catalog, else English. #110: `issues` follows the interface by
   // default too (it was English)
   language: { agents: 'interface', issues: 'interface' },
+  // #171: the stable branch's release check (packages/engine/domains/workspace/release-check.js): `enabled`
+  // null = the branch's default (on for `stable`), `dismissed` the version Later hid the banner for,
+  // `lastCheck` { at, status, version } shown in Settings › About
+  releaseCheck: { enabled: null, dismissed: null, lastCheck: null },
 };
 
 // settings.json as saved: null when there is none, {} when it is not valid JSON

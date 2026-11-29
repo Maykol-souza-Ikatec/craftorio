@@ -72,6 +72,7 @@ const CHECKED = [
   'packages/engine/domains/supervisor/supervisor-tools.js',
   'packages/engine/domains/usage/cost-estimate.js',
   'packages/engine/domains/workflow/workflow-compose.js',
+  'packages/engine/domains/workspace/release-check.js',
   'packages/engine/engine/check-findings.js',
   'packages/engine/engine/check-tools.js',
   'packages/engine/engine/expected-files.js',
@@ -124,6 +125,8 @@ const CHECKED = [
   'packages/shared/tool-labels.js',
   'packages/shared/types.js',
   'packages/shared/ui-files.js',
+  'packages/ui-kit/release-banner.js',
+  'packages/ui-kit/views/settings/settings-release.js',
 ];
 
 // files the owner wants checked next (sorted, one per line); a file leaves this list when it opts in

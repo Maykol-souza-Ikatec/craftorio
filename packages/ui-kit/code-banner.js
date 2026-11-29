@@ -2,7 +2,8 @@
 // The code banner (#83): the code on disk changed while the app runs, with a safe restart (it
 // lists the runs in progress first); after a restart, the runs it interrupted, each with Resume.
 // initCodeBanner() runs from app.js's init(), once the runs in progress are known. Also the banner of
-// an app update whose new code did not start (#279, checkFailedAppUpdate).
+// an app update whose new code did not start (#279, checkFailedAppUpdate), and the stable branch's
+// "new version" banner (#171, checkRelease, drawn by release-banner.js).
 
 // The code changed on disk while the app runs (#83): a pull or a merge updated src/ and a reload
 // (Ctrl+R) runs the new UI against the old main process (or server), where new channels are
@@ -102,8 +103,58 @@ async function checkFailedAppUpdate() {
   };
 }
 
+// #171: a new release of the stable branch (api.releaseCheck, release-banner.js): its version and
+// CHANGELOG entry, Update now (the runs in progress listed first, as restartApp does) and Later (hidden
+// until the next version: settings.releaseCheck.dismissed). Checked when the window loads; a failed
+// check says nothing.
+async function checkRelease() {
+  const box = $('#release-banner');
+  if (!box || typeof api.releaseCheck !== 'function' || !window.ReleaseBanner) return;
+  let r = null;
+  let rc = {};
+  try {
+    r = await api.releaseCheck(false);
+    rc = (await api.getSettings()).releaseCheck || {};
+  } catch { return; }
+  if (!window.ReleaseBanner.due(r, rc.dismissed)) { box.innerHTML = ''; return; }
+  box.innerHTML = window.ReleaseBanner.html(r, { t });
+  box.querySelector('[data-release="later"]').onclick = async () => {
+    box.innerHTML = '';
+    try {
+      const cur = (await api.getSettings()).releaseCheck || {};
+      await api.setSettings({ releaseCheck: { ...cur, dismissed: r.version } });
+    } catch (e) { showToast(t('release.later'), errMsg(e)); }
+  };
+  const update = box.querySelector('[data-release="update"]');
+  if (update) update.onclick = () => updateRelease(update);
+}
+
+async function updateRelease(button) {
+  let runs = [];
+  try { runs = await api.listActiveRuns(); } catch { /* main still refuses with runs in progress */ }
+  if (runs.length) {
+    const lines = runs.map((r) => `• ${r.workflow} (${r.runId}): ${r.waiting ? t('code_banner.waiting_for_approval') : runningStepsOf(r.runId) || t('code_banner.in_progress')}`);
+    const ok = await confirmDialog(t('code_banner.restart_and_interrupt_runs'),
+      t('code_banner.runs_in_progress_will_be_interrupted_list', { count: runs.length, lines: lines.join('\n') }), t('release.update_now'));
+    if (!ok) return;
+  }
+  try { localStorage.setItem(RESTART_KEY, JSON.stringify(runs.map((r) => ({ runId: r.runId, workflow: r.workflow })))); } catch { /* storage unavailable */ }
+  button.disabled = true;
+  let res = null;
+  try {
+    res = await api.releaseUpdate(runs.length > 0);
+  } catch (e) {
+    res = { ok: false, reason: errMsg(e) };
+  }
+  if (res?.ok) return; // the app restarts
+  button.disabled = false;
+  try { localStorage.removeItem(RESTART_KEY); } catch { /* storage unavailable */ }
+  showToast(t('release.update_refused'), res?.reason || '');
+}
+
 function initCodeBanner() {
   checkFailedAppUpdate();
+  checkRelease();
   $('#code-banner').onclick = (e) => {
     const b = e.target.closest('[data-code]');
     if (!b) return;
