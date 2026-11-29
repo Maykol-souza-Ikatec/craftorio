@@ -1,3 +1,4 @@
+// @ts-check
 // #159 Security findings on a roadmap item: the Security tab's findings a security.yaml item fixes, kept on the
 // item ([{ id, label }], roadmap.js cleanItem) so its row on the Roadmap lists them; an edit without findings keeps
 // the stored ones.

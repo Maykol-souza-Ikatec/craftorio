@@ -45,6 +45,10 @@ const ENGINE_ROOT_UTILITIES = [
   'packages/engine/domains/machine/shell.js',
   'packages/engine/domains/project/npm-workspaces.js',
   'packages/engine/domains/run/run-owner.js',
+  'packages/engine/domains/security/security-findings.js',
+  'packages/engine/domains/security/security-parsers.js',
+  'packages/engine/domains/security/security-tools.js',
+  'packages/engine/domains/security/security-workflow.js',
   'packages/engine/domains/session/app-sessions.js',
   'packages/engine/domains/session/session-cache.js',
   'packages/engine/domains/workspace/app-root.js',
@@ -128,6 +132,7 @@ function areaOf(file) {
 // direction moves the shared code down instead (docs/agents/code-map.md, "Where a new module goes").
 const EXCEPTIONS = [
   { from: 'packages/engine/engine/machine-actions.js', to: 'packages/engine/domains/releases/releases.js', reason: 'the real machine adapter (#353) writes the release version (writeReleaseVersion) and pushes and tags the local base for a transition\'s `ship: { tag }` (shipRelease), or only pushes it for a Local run\'s push_main (#861, pushBase re-exported there)' },
+  { from: 'packages/engine/engine/machine-actions.js', to: 'packages/engine/domains/security/security-run.js', reason: 'the real machine adapter runs the security tools again for a `type: security_rerun` step (#159) with the Security tab\'s runners (runTool), and the simulated one reads their recorded outputs with the same parsers (recordedRun); security-run.js resolves the CLIs through engine/providers.js' },
   { from: 'packages/engine/engine/run/costs.js', to: 'packages/engine/domains/night/night-limits.js', reason: 'the night\'s cost and run limits (#337) are checked at each turn; night-limits.js also reads the night watch\'s log and the run loader' },
   { from: 'packages/engine/engine/run/costs.js', to: 'packages/engine/domains/usage/usage.js', reason: 'the cost limits read the usage ledger of earlier runs (usage.js reads the runs list)' },
   { from: 'packages/engine/engine/run/project-map-steps.js', to: 'packages/engine/domains/project/project-map.js', reason: 'the project map\'s machine steps (#372) read the project\'s city with its git facts (packages/engine/domains/project/architecture-facts.js readCity) and save its plan in the workspace (packages/engine/domains/oracle/oracle-architecture.js writePlan), as the Architecture tab\'s channels do' },
