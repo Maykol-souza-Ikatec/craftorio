@@ -237,6 +237,61 @@ Feature: Backlog Product Owner
     And the item editor shows "Fork + PR" for "Modo", marked "do projeto"
     And the item editor shows "Desligado" for "Capturas de tela", marked "do projeto"
 
+  # #162: an issue with no complexity label counts as the Product Owner's own estimate from its content (a
+  # title-only issue is small), never as 3 each; size warnings are in the interface language and are warnings
+  # (a note), never a block. The simulated plan groups issues sharing a label ("ui") up to the strategy's cap
+  # (Mais para Velocidade, the default: 6), so three small "ui" issues make one run. An issue labelled
+  # complexity:8 alone is over that cap: it can still go to the roadmap, with "Colocar no roadmap mesmo assim".
+  @issue-162
+  Scenario: Three small unlabeled issues make one run with no size warning, and it goes to the roadmap
+    Given the app is open
+    And the workspace has a second project "receitas" whose backlog has the open issue "Trocar o texto do botão Salvar"
+    And the backlog of "receitas" has the issues:
+      | title                            | state | labels |
+      | Trocar o texto do botão Salvar   | open  | ui     |
+      | Corrigir o alinhamento do rodapé | open  | ui     |
+      | Mostrar o ícone de carregamento  | open  | ui     |
+    When I open "Settings" in the sidebar
+    And I open the "General" settings tab
+    And I choose "Português (Brasil)" as the "Interface" language
+    And I open "Backlog" in the sidebar
+    And I choose the project "receitas" in the header
+    And I open the Product Owner
+    And I click the suggested question "Analisar o backlog e propor runs"
+    Then the Product Owner answers
+    And the Product Owner recommends one run holding "Trocar o texto do botão Salvar", "Corrigir o alinhamento do rodapé" and "Mostrar o ícone de carregamento"
+    And the recommendation shows no size warning
+    And the recommendation's "Colocar no roadmap" button is enabled and does not look disabled
+    When I put the recommendation on the roadmap with "Colocar no roadmap"
+    Then the roadmap of "receitas" plans the issue "Trocar o texto do botão Salvar"
+    And the roadmap of "receitas" plans the issue "Corrigir o alinhamento do rodapé"
+    And the roadmap of "receitas" plans the issue "Mostrar o ícone de carregamento"
+
+  @issue-162
+  Scenario: A run over the strategy's cap shows a Portuguese warning and still goes to the roadmap "mesmo assim"
+    Given the app is open
+    And the workspace has a second project "receitas" whose backlog has the open issue "Reescrever a busca de receitas"
+    And the backlog of "receitas" has the issues:
+      | title                          | state | labels       |
+      | Reescrever a busca de receitas | open  | complexity:8 |
+    When I open "Settings" in the sidebar
+    And I open the "General" settings tab
+    And I choose "Português (Brasil)" as the "Interface" language
+    And I open "Backlog" in the sidebar
+    And I choose the project "receitas" in the header
+    And I open the Product Owner
+    And I click the suggested question "Analisar o backlog e propor runs"
+    Then the Product Owner answers
+    And the recommendation's warning says "Complexidade 8: acima de 6"
+    And the recommendation's warning shows none of these English texts:
+      | text          |
+      | Complexity    |
+      | Split it      |
+      | context limit |
+    And the recommendation's "Colocar no roadmap mesmo assim" button is enabled and does not look disabled
+    When I put the recommendation on the roadmap with "Colocar no roadmap mesmo assim"
+    Then the roadmap of "receitas" plans the issue "Reescrever a busca de receitas"
+
   # #26: the question box belongs to the project's conversation. Text typed in the demo project's box
   # and not sent is not shown in another project's box, so it is never glued in front of that
   # project's question; after a failed turn the text stays in the same project's box. The second

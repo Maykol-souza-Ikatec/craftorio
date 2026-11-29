@@ -17,9 +17,12 @@
 // In the Roadmap item editor (group "Editar as entradas deste item"):
 // - input-<input key> (exists): the control; workflow-input-source-<input key>: its source label.
 
+const fs = require('fs');
+const path = require('path');
 const { expect } = require('@playwright/test');
 const { When, Then } = require('../../../../features/steps/fixtures');
 
+const root = path.join(__dirname, '..', '..', '..', '..');
 const LOAD_TIMEOUT = 30000;
 
 const poDrawer = (page) => page.getByRole('complementary', { name: 'Product Owner', exact: true });
@@ -130,6 +133,66 @@ When('I put the recommendation on the roadmap with {string}', async ({ e2e }, na
   const button = poDrawer(e2e.window).getByRole('button', { name, exact: true });
   await button.click();
   await expect(button).toBeDisabled({ timeout: LOAD_TIMEOUT });
+});
+
+// ---- #162: a recommendation's size: the PO's own estimate, warnings that never block -------------------
+// What the screen exposes: on a recommendation (po-recommendation), its warnings box po-group-warning (role
+// "note"), in the interface language; its roadmap button "Colocar no roadmap", or "Colocar no roadmap mesmo
+// assim" for a group over the strategy's cap. The backlogs are written by project-workflow-kinds.steps.js'
+// "the backlog of {string} has the issues:".
+
+const recommendations = (page) => poDrawer(page).getByTestId('po-recommendation');
+const groupWarning = (page) => recommendations(page).getByTestId('po-group-warning');
+
+Then('the Product Owner recommends one run holding {string}, {string} and {string}', async ({ e2e }, a, b, c) => {
+  const page = e2e.window;
+  await expect(recommendations(page).first()).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(recommendations(page)).toHaveCount(1);
+  for (const title of [a, b, c]) await expect(recommendations(page).getByTitle(title, { exact: true }), `the issue "${title}" in the run`).toBeVisible();
+});
+
+Then('the recommendation shows no size warning', async ({ e2e }) => {
+  const page = e2e.window;
+  await expect(recommendations(page).first()).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(groupWarning(page)).toHaveCount(0);
+  await expect(recommendations(page).getByRole('note')).toHaveCount(0);
+});
+
+Then("the recommendation's warning says {string}", async ({ e2e }, text) => {
+  const warning = groupWarning(e2e.window);
+  await expect(warning).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(warning).toHaveRole('note');
+  await expect(warning).toContainText(text);
+});
+
+Then("the recommendation's warning shows none of these English texts:", async ({ e2e }, table) => {
+  const warning = groupWarning(e2e.window);
+  await expect(warning).toBeVisible({ timeout: LOAD_TIMEOUT });
+  for (const { text } of table.hashes()) await expect(warning, `"${text}"`).not.toContainText(text);
+});
+
+// enabled, and drawn as a button that can be clicked: not faded, no "not allowed" cursor
+Then("the recommendation's {string} button is enabled and does not look disabled", async ({ e2e }, name) => {
+  const button = recommendations(e2e.window).getByRole('button', { name, exact: true });
+  await expect(button).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(button).toBeEnabled();
+  await expect(button).not.toHaveAttribute('aria-disabled', 'true');
+  await expect(button).toHaveCSS('opacity', '1');
+  await expect(button).not.toHaveCSS('cursor', 'not-allowed');
+});
+
+// the project's roadmap file plans the issue (by its title in the project's synced backlog)
+Then('the roadmap of {string} plans the issue {string}', async ({ e2e }, name, title) => {
+  const engine = (...p) => require(path.join(root, 'packages', 'engine', ...p));
+  const ws = engine('domains', 'workspace', 'workspace').setupWorkspace(path.join(e2e.scratch, 'workspace'), { persist: false });
+  const project = engine('domains', 'project', 'projects').listProjects(ws.projects).find((p) => p.name === name);
+  expect(project, `the project "${name}"`).toBeTruthy();
+  const backlog = JSON.parse(fs.readFileSync(path.join(ws.backlog, `${project.id}.json`), 'utf8'));
+  const issue = backlog.issues.find((i) => i.title === title);
+  expect(issue, `the issue "${title}" in the backlog of "${name}"`).toBeTruthy();
+  const roadmaps = engine('domains', 'roadmap', 'roadmap');
+  await expect.poll(() => [...roadmaps.issueStages(roadmaps.readRoadmap(ws.backlog, project.id)).keys()].map(Number),
+    { message: `#${issue.number} "${title}" on the roadmap of "${name}"`, timeout: LOAD_TIMEOUT }).toContain(Number(issue.number));
 });
 
 When('I close the Product Owner', async ({ e2e }) => {
