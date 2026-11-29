@@ -128,6 +128,12 @@ span.po-applied { cursor: default; }
 .po-suggested { display: grid; gap: 2px; }
 .po-suggested .check { min-width: 0; }
 .po-suggested .check > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Reorganize the roadmap (#160): backlog-po-reorganize.js, the roadmap before and after side by side */
+.po-reorg-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.po-reorg-stage { margin-top: 6px; padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--radius); }
+.po-reorg-stage[data-change="removed"] { opacity: 0.55; border-style: dashed; }
+.po-reorg-item { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px; padding: 4px 0; }
+.po-reorg-issue { display: block; width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Split what is too big (#124) and epics (#138): backlog-po-proposals.js */
 .po-split-title { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .po-children { margin: 0; padding-left: 18px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }

@@ -24,8 +24,12 @@ function read(file) {
   try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; }
 }
 
-/** Keeps `stages` (the roadmap before an edit) with the edit's label; the oldest beyond 20 go. */
-function saveVersion(workspace, projectId, stages, label) {
+/**
+ * Keeps `stages` (the roadmap before an edit) with the edit's label; the oldest beyond 20 go.
+ * #160 `after`: the stages the edit left (a reorganization), so Restore takes back what it added
+ * and has not started, like Undo, instead of keeping it next to the items it merged.
+ */
+function saveVersion(workspace, projectId, stages, label, after = null) {
   const dir = historyDir(workspace, projectId);
   fs.mkdirSync(dir, { recursive: true });
   const at = new Date();
@@ -33,7 +37,7 @@ function saveVersion(workspace, projectId, stages, label) {
   const last = names(dir).at(-1) || '';
   const n = last.startsWith(`${stamp}-`) ? Number(last.slice(14, 18)) + 1 : 0;
   const id = `${stamp}-${String(n).padStart(4, '0')}`;
-  writeJsonSafe(path.join(dir, `${id}.json`), { at: at.toISOString(), label: String(label || 'Edited the roadmap'), stages: Array.isArray(stages) ? stages : [] });
+  writeJsonSafe(path.join(dir, `${id}.json`), { at: at.toISOString(), label: String(label || 'Edited the roadmap'), stages: Array.isArray(stages) ? stages : [], ...(Array.isArray(after) ? { after } : {}) });
   for (const old of names(dir).slice(0, -KEEP)) fs.rmSync(path.join(dir, old), { force: true });
   return id;
 }
@@ -55,7 +59,7 @@ function restoreVersion(workspace, projectId, id, currentStages) {
   const file = `${String(id)}.json`;
   const version = NAME.test(file) ? read(path.join(historyDir(workspace, projectId), file)) : null;
   if (!version || !Array.isArray(version.stages)) return { ok: false, reason: 'This version is no longer kept.' };
-  return undoEdit(currentStages, { before: version.stages, after: null, label: version.label });
+  return undoEdit(currentStages, { before: version.stages, after: Array.isArray(version.after) ? version.after : null, label: version.label });
 }
 
 module.exports = {

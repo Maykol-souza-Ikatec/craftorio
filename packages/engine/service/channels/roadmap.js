@@ -49,18 +49,19 @@ module.exports = (ctx) => {
   const lastEdit = new Map(); // project id → the edit Undo takes back
   let edits = 0;
   // a history that cannot be written never blocks the edit itself
-  const keep = (id, stages, label) => {
-    try { history.saveVersion(workspace(), id, stages, label); } catch (e) { console.error('roadmap history:', id, e.message); }
+  const keep = (id, stages, label, after = null) => {
+    try { history.saveVersion(workspace(), id, stages, label, after); } catch (e) { console.error('roadmap history:', id, e.message); }
   };
   // After an owner edit: the version before it is kept and the edit becomes the one to undo
   // (`undoable: false`: kept only, e.g. the queue moved in, which Undo could not give back).
   // → { id, label } for the screen's toast, or null when there is nothing to undo.
   // `paused` (#399, a stage pause, which changes the roadmap's state only): recorded although the
   // stages did not change; its Undo resumes the roadmap as it ran before ({ stage, simulated, scope }).
-  function edited(id, before, label, /** @type {{ undoable?: boolean, paused?: { stage: string, simulated: boolean, scope: any } | null }} */ { undoable = true, paused = null } = {}) {
+  // #160 `keepAfter`: the version keeps the stages after the edit too (roadmap-history.js saveVersion).
+  function edited(id, before, label, /** @type {{ undoable?: boolean, keepAfter?: boolean, paused?: { stage: string, simulated: boolean, scope: any } | null }} */ { undoable = true, keepAfter = false, paused = null } = {}) {
     const after = stagesOf(id);
     if (!paused && JSON.stringify(before) === JSON.stringify(after)) return null;
-    keep(id, before, label);
+    keep(id, before, label, keepAfter ? after : null);
     if (!undoable) return null;
     edits += 1;
     const edit = { id: `${Date.now()}-${edits}`, ...undo.recordEdit(before, after, label), ...(paused ? { paused } : {}) };
@@ -192,7 +193,7 @@ module.exports = (ctx) => {
         const id = project(projectId);
         const before = stagesOf(id);
         roadmaps.reorganize(ctx.ws.backlog, id, arrangement, { issues: synced(projectId), alive: ctx.runAlive });
-        const edit = edited(id, before, 'Reorganized the roadmap');
+        const edit = edited(id, before, 'Reorganized the roadmap', { keepAfter: true });
         await ctx.dispatchRoadmaps();
         return withEdit(projectId, edit);
       },

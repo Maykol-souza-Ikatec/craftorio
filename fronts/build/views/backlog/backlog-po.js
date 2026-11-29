@@ -56,8 +56,7 @@
 // decides whether it plans or registers, and each recommendation's workflow and inputs. The Cost chip
 // shows only where the Cost axis applies to the default workflow (PoCalibration.costApplies). The header
 // (#po-for) names the project. "Back to planning" (#btn-po-plan) leaves Register an issue.
-// #791 (backlog-po-kinds.js): a recommendation's kind, the plan by kind and Feature | Fix | Outro; the other
-// pickers of the drawer offer only the project's workflows (DefaultWorkflow.projectWorkflows).
+// #791 (backlog-po-kinds.js): kinds, Feature | Fix | Outro, pickers of the project's workflows. #160: backlog-po-reorganize.js.
 // The conversation, the text box, Ask and the working line go through the agents' shared chat (#274,
 // agent-chat.js, adopting #po-chat's markup): the box empties as soon as Ask is clicked and gets the
 // question back when it fails; the pills (#po-chips, its 'pills' slot) and BacklogPO.ask send through it.
@@ -74,6 +73,7 @@
     'backlog_po.suggest_too_big_or_unclear',
     'backlog_po.suggest_too_big_for_one_run',
     'backlog_po.suggest_organize_into_epics',
+    'backlog_po.suggest_reorganize_the_roadmap',
   ];
   // the workflow a filed issue is planned or assigned with: the project's default workflow (#195,
   // #790) unless picked in the select next to Create + roadmap (per draft)
@@ -604,7 +604,7 @@
     return `<div class="sup-wmsg po-msg${msg.error ? ' error' : ''}" data-msg="${m}"><div class="sup-wmsg-meta">${meta}</div>
       <div class="md md-compact">${msg.error ? esc(msg.text) : markdownHtml(msg.text || '')}</div>
       ${msg.invalid ? `<p class="small muted">${t(msg.mode === 'issue' ? 'backlog_po.the_answer_had_no_valid_draft' : 'backlog_po.the_answer_had_no_valid_proposal', { invalid: esc(msg.invalid) })}</p>` : ''}
-      ${answerHtml(msg.answer, m)}${issueHtml(msg.issue, m)}</div>`;
+      ${msg.mode === 'reorganize' ? window.BacklogPoReorganize.html(msg, m, proposalsCtx()) : answerHtml(msg.answer, m)}${issueHtml(msg.issue, m)}</div>`;
   }
 
   // Whether the conversation is scrolled to its end (or near it).
@@ -922,7 +922,7 @@
     const run = e.target.closest('[data-po-run]');
     if (run) { if (!window.AgentsWindow?.toMainWindow?.('product-owner:run', run.dataset.poRun)) openRun(run.dataset.poRun); return; }
     // a split's or an epic's buttons (#124, #138)
-    if (window.BacklogPoProposals.onClick(e, proposalsCtx())) return;
+    if (window.BacklogPoProposals.onClick(e, proposalsCtx()) || window.BacklogPoReorganize.onClick(e, proposalsCtx())) return;
     const epic = e.target.closest('[data-po-epic]');
     if (epic) { po.placeEpic[Number(epic.closest('[data-msg]').dataset.msg)] = epic.checked; return; }
     // a suggested extra issue kept in (or out of) its group (#169)

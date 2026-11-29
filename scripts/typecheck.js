@@ -199,6 +199,7 @@ const UNCHECKED = [
   'fronts/build/views/backlog/backlog-po-kinds.js',
   'fronts/build/views/backlog/backlog-po-options.js',
   'fronts/build/views/backlog/backlog-po-proposals.js',
+  'fronts/build/views/backlog/backlog-po-reorganize.js',
   'fronts/build/views/backlog/backlog-po-settings-panel.js',
   'fronts/build/views/backlog/backlog-po-settings.js',
   'fronts/build/views/backlog/backlog-po.js',

@@ -1,0 +1,146 @@
+// Backlog › Product Owner: the "Reorganize the roadmap" answer (#160, a message of mode 'reorganize',
+// packages/engine/domains/po/po-reorganize.js), drawn inside the drawer by backlog-po.js (`ctx`: { messages,
+// projectId, busy, issueOf, render }).
+// It shows the roadmap before (the Backlog's roadmap as the answer first showed, kept per message) and after:
+// the held stages (an item that has started: running, waiting, done, failed, parked) stay in place and
+// unchanged; the stages holding only planned items take the answer's stages in order, the others go
+// (data-change="removed"); each item says whether it is merged, moved or unchanged, and a merged item the
+// workflow it keeps and why. Apply sends the arrangement (`arrangementOf`: a group that is exactly one planned
+// item keeps its id, a merge is a new item, the k-th stage takes the k-th planned stage's id) to
+// api.reorganizeRoadmap in one save, then a toast with Undo (api.undoRoadmap, as backlog-roadmap.js undoToast);
+// "Restore an earlier version" also has it. Nothing planned: only the note, no Apply.
+// Uses app.js globals (esc, t, errMsg, state) and window.RoadmapModel, window.StatusPill, window.BacklogPoOptions.
+/* global api */
+(() => {
+  const snapshots = new Map(); // message ts → the roadmap's stages when the answer was first drawn
+  const applied = new Map(); // message ts → the edit its Apply made (Undo in the toast)
+  const notes = new Map(); // message ts → { text, error }
+  const actions = () => window.BacklogActions;
+  const keyOf = (msg) => String(msg?.ts || '');
+  const refs = (x) => window.RoadmapModel.itemIssues(x);
+  const stagesOf = (roadmap) => (roadmap?.stages || []).filter((s) => !window.RoadmapModel.isRelease(s));
+  // as po-reorganize.js plannedItems: what a reorganization may change
+  const isPlanned = (x, s) => !s.disabled && (x.status || 'planned') === 'planned' && !x.runId && !window.RoadmapModel.isFinished(x);
+  const heldStage = (s) => !!s.disabled || (s.items || []).some((x) => !isPlanned(x, s));
+
+  function before(msg) {
+    const key = keyOf(msg);
+    if (!snapshots.has(key)) snapshots.set(key, JSON.parse(JSON.stringify(stagesOf(actions()?.data()?.roadmap))));
+    return snapshots.get(key);
+  }
+
+  // the answer's groups by stage, in order: [[group, ...], ...]
+  function wantedStages(groups) {
+    const order = [...new Set(groups.map((g) => g.stage))].sort((a, b) => a - b);
+    return order.map((n) => groups.filter((g) => g.stage === n));
+  }
+
+  /** The arrangement roadmap:reorganize takes, from the stages before and the answer's groups. */
+  function arrangementOf(stages, groups) {
+    const slots = stages.filter((s) => !heldStage(s));
+    return {
+      stages: wantedStages(groups).map((list, k) => ({
+        ...(slots[k] ? { id: slots[k].id, name: slots[k].name || '' } : { name: list[0].name || '' }),
+        items: list.map((g) => ({
+          ...(g.itemId ? { id: g.itemId } : {}), workflow: g.workflow, issues: g.issues, reason: g.reason || '',
+          ...(g.inputs && Object.keys(g.inputs).length ? { inputs: g.inputs } : {}),
+        })),
+      })),
+    };
+  }
+
+  const titleOf = (n, stages, ctx) => ctx.issueOf?.(n)?.title || stages.flatMap((s) => s.items || []).flatMap(refs).find((i) => i.number === n)?.title || '';
+  const issueLine = (n, stages, ctx) => `<span class="po-reorg-issue" title="${esc(`#${n} ${titleOf(n, stages, ctx)}`)}"><span class="mono muted">#${n}</span> ${esc(titleOf(n, stages, ctx))}</span>`;
+  const statusBadge = (status) => `<span class="badge">${esc(window.StatusPill.statusLabel(status || 'planned'))}</span>`;
+  const workflowName = (file) => window.BacklogPoOptions.workflowTitle((state.workflows || []).find((w) => w.file === file) || null, file, state.workflows);
+
+  function itemHtml(x, stages, ctx, change = '') {
+    return `<div class="po-reorg-item" data-testid="po-reorganize-item" data-status="${esc(x.status || 'planned')}"${change ? ` data-change="${change}"` : ''}>
+      ${statusBadge(x.status)}${change && change !== 'unchanged' ? ` <span class="badge">${t(`backlog_po_reorganize.${change}`)}</span>` : ''}
+      <span class="muted small">${esc(workflowName(x.workflow))}</span>${refs(x).map((i) => issueLine(i.number, stages, ctx)).join('')}</div>`;
+  }
+  const stageHtml = (n, s, body, change = '') => `<div class="po-reorg-stage" data-testid="po-reorganize-stage"${change ? ` data-change="${change}"` : ''}>
+      <div class="sup-h">${t('backlog_po_reorganize.stage', { n })}${s?.name ? ` · ${esc(s.name)}` : ''}${change === 'removed' ? ` <span class="badge">${t('backlog_po_reorganize.removed')}</span>` : ''}</div>${body}</div>`;
+
+  function groupHtml(g, slot, stages, ctx) {
+    const home = stages.findIndex((s) => (s.items || []).some((x) => x.id === g.itemId));
+    const change = !g.itemId ? 'merged' : slot && stages[home]?.id === slot.id ? 'unchanged' : 'moved';
+    const kept = g.workflowReason ? `<div class="small" data-testid="po-reorganize-workflow">${t('backlog_po_reorganize.keeps_workflow', { workflow: esc(workflowName(g.workflow)) })} <span class="muted">${esc(g.workflowReason)}</span></div>` : '';
+    return `<div class="po-reorg-item" data-testid="po-reorganize-item" data-status="planned" data-change="${change}">
+      ${statusBadge('planned')}${change !== 'unchanged' ? ` <span class="badge">${t(`backlog_po_reorganize.${change}`)}</span>` : ''}
+      <span class="muted small">${esc(workflowName(g.workflow))}</span>${g.issues.map((n) => issueLine(n, stages, ctx)).join('')}${kept}</div>`;
+  }
+
+  function afterHtml(stages, groups, left, ctx) {
+    const wanted = wantedStages(groups);
+    const out = [];
+    let next = 0;
+    stages.forEach((s) => {
+      if (heldStage(s)) out.push([s, (s.items || []).filter((x) => !isPlanned(x, s)).map((x) => itemHtml(x, stages, ctx, 'unchanged')).join(''), '']);
+      else if (next < wanted.length) out.push([s, wanted[next++].map((g) => groupHtml(g, s, stages, ctx)).join(''), '']);
+      else out.push([s, '', 'removed']);
+    });
+    for (; next < wanted.length; next++) out.push([{ name: wanted[next][0].name }, wanted[next].map((g) => groupHtml(g, null, stages, ctx)).join(''), '']);
+    let n = 0;
+    const html = out.map(([s, body, change]) => stageHtml(change === 'removed' ? '–' : ++n, s, body, change)).join('');
+    const goes = left.length ? `<div class="po-reorg-left" data-change="removed"><span class="muted small">${t('backlog_po_reorganize.leaves_the_roadmap')}</span>${left.map((x) => issueLine(x, stages, ctx)).join('')}</div>` : '';
+    return html + goes;
+  }
+
+  /** The proposal of a reorganize message (see the header). */
+  function html(msg, m, ctx) {
+    const a = msg?.answer;
+    if (!a) return '';
+    if (a.nothingPlanned || !a.groups?.length) return `<p class="small muted" data-testid="po-reorganize-empty">${t('backlog_po_reorganize.nothing_planned')}</p>`;
+    const stages = before(msg);
+    const done = applied.has(keyOf(msg));
+    const note = notes.get(keyOf(msg));
+    const off = ctx.busy || done ? ' disabled' : '';
+    const beforeHtml = stages.map((s, k) => stageHtml(k + 1, s, (s.items || []).map((x) => itemHtml(x, stages, ctx)).join(''))).join('');
+    const warnings = a.groups.flatMap((g) => g.warnings || []);
+    return `<div class="po-sec po-reorg" data-testid="po-reorganize" data-reorganize="${m}">
+      <div class="po-reorg-cols">
+        <div class="po-reorg-col" data-testid="po-reorganize-before"><div class="sup-h">${t('backlog_po_reorganize.before')}</div>${beforeHtml}</div>
+        <div class="po-reorg-col" data-testid="po-reorganize-after"><div class="sup-h">${t('backlog_po_reorganize.after')}</div>${afterHtml(stages, a.groups, a.left || [], ctx)}</div>
+      </div>
+      ${warnings.length ? `<div class="callout warn small">${warnings.map((w) => `<div>${esc(w)}</div>`).join('')}</div>` : ''}
+      <div class="row"><button class="btn sm primary" type="button" data-testid="po-reorganize-apply" data-reorganize-apply${off}>${t('backlog_po_reorganize.apply')}</button>
+        ${done ? `<span class="badge">${t('backlog_po_reorganize.applied')}</span>` : ''}${note ? `<span class="small ${note.error ? 'error' : 'muted'}">${esc(note.text)}</span>` : ''}</div>
+    </div>`;
+  }
+
+  async function apply(ctx, msg) {
+    const key = keyOf(msg);
+    try {
+      const out = await api.reorganizeRoadmap(ctx.projectId, arrangementOf(before(msg), msg.answer.groups));
+      applied.set(key, out?.edit || {});
+      notes.delete(key);
+      actions().showRoadmap(out);
+      const run = async () => {
+        const back = await api.undoRoadmap(ctx.projectId, out.edit.id);
+        applied.delete(key);
+        actions().showRoadmap(back);
+        ctx.render();
+      };
+      window.showToast?.(t('backlog_po_reorganize.roadmap_reorganized'), '', null, null, out?.edit?.id ? { action: { label: t('common.undo'), run } } : {});
+    } catch (e) {
+      notes.set(key, { text: errMsg(e), error: true });
+    }
+    ctx.render();
+  }
+
+  /** The Apply button's click; true when it was one. */
+  function onClick(e, ctx) {
+    const b = e.target.closest('[data-reorganize-apply]');
+    if (!b) return false;
+    const msg = ctx.messages[Number(b.closest('[data-msg]')?.dataset.msg)];
+    if (msg?.answer?.groups?.length && !ctx.busy && !applied.has(keyOf(msg))) apply(ctx, msg);
+    return true;
+  }
+
+  window.BacklogPoReorganize = {
+    arrangementOf,
+    html,
+    onClick,
+  };
+})();
