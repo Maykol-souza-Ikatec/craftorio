@@ -1133,8 +1133,7 @@
 
   // #35: issues created before the project had a repository stay local until the owner files them: an info alert
   // with "File on <platform>…", which shows backlog:file-local's preview (each issue and its command) in the confirm
-  // modal and files only on its Yes (the engine refuses a real filing in simulation-only). #158: a private security
-  // issue (`privateSecurity`, backlog.js readBacklog) is never filed there, so it is not counted.
+  // modal and files only on its Yes (the engine refuses a real filing in simulation-only); #158: not `privateSecurity`.
   function fileLocalAlert() {
     const p = project();
     const open = (bl.data?.issues || []).filter((i) => i.local && i.state === 'open' && !i.privateSecurity);
