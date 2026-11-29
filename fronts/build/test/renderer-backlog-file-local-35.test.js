@@ -47,6 +47,21 @@ test('#35 a Backlog with no local issue left shows no File on <platform> alert',
   assert.equal(fileButton(page) === null, true);
 });
 
+test('#158 a private security issue (local, labelled security) is not offered to be filed on the platform', async () => {
+  const privateOnly = backlogWith([
+    issue(8, 'Security: upgrade lodash', { url: null, local: true, labels: [{ name: 'security' }], privateSecurity: true }),
+    issue(1, 'Platform issue', { url: `${REPO}/issues/1` }),
+  ]);
+  const page = await screen(privateOnly);
+  assert.equal(fileButton(page) === null, true, 'no File on GitHub… alert for a private security issue alone');
+  const both = backlogWith([...privateOnly.issues, issue(7, 'Bolo de fubá', { url: null, local: true })]);
+  const page2 = await screen(both);
+  assert.equal(fileButton(page2) === null, false);
+  const text = String(textOf(page2.$('body')) || '');
+  assert.equal(text.includes('1 issue was created before the repository'), true, 'only the regular local issue is counted');
+  assert.equal(text.includes('2 issues were created before the repository'), false);
+});
+
 test('#35 File on <platform>… lists each local issue with its command, and Cancel files nothing', async () => {
   const page = await screen(LOCAL_OPEN);
   fileButton(page).click();

@@ -25,6 +25,17 @@ test('#158 a local security issue: the run\'s task asks for commit messages and 
   assert.match(said, /\b(do not|don't|never|without|no)\b/i);
 });
 
+test('#158 a group item with a local security issue: its section of the task carries the neutral-commit instruction', () => {
+  const security = { ...localIssue([{ name: 'security', color: null }]), number: 3 };
+  const regular = { number: 4, title: 'Dark mode', url: null, body: 'Add a toggle to Settings.', labels: [{ name: 'bug', color: null }] };
+  const { task } = backlog.runInputs({ title: 'Stage work', inputs: {}, issues: [security, regular] }, WF, '/work/demo');
+  const sections = String(task).split(/^## \d+\. /m).slice(1);
+  assert.equal(sections.length, 2, task);
+  const of = (n) => sections.find((s) => s.startsWith(`#${n} `)) || '';
+  assert.notEqual(neutralSentence(of(3)), '', 'the security issue\'s section asks for neutral commits and PR text');
+  assert.equal(neutralSentence(of(4)), '', 'the regular issue\'s section does not');
+});
+
 test('#158 a regular local issue: no such instruction in its task', () => {
   const { task } = backlog.runInputs({ ...localIssue([{ name: 'bug', color: null }]), title: 'Dark mode', body: 'Add a toggle to Settings.' }, WF, '/work/demo');
   assert.equal(neutralSentence(task), '');

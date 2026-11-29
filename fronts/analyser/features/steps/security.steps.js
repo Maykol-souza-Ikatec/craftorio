@@ -100,7 +100,7 @@ Then('the finding {string} does not link to an issue on the platform', async ({ 
   const row = finding(e2e.window, target).first();
   await expect(row.getByTestId('security-finding-issue')).toBeVisible({ timeout: RUN_TIMEOUT });
   // a platform issue is a link to its URL; a local issue has none
-  await expect(row.locator('a[data-testid="security-finding-issue"]')).toHaveCount(0);
+  await expect(row.getByRole('link', { name: /^#\d+$/ })).toHaveCount(0);
 });
 
 Then('the finding {string} shows its issue on a roadmap stage', async ({ e2e }, target) => {
