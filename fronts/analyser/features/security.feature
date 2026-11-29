@@ -132,3 +132,50 @@ Feature: The Security tab runs security tools on a project and turns their findi
     And the roadmap item of the finding "minimist 1.2.5" is on the workflow "Security"
     And the roadmap item of the finding "minimist 1.2.5" lists the findings "axios 0.21.1" and "lodash 4.17.20"
     And the roadmap item of the finding "minimist 1.2.5" does not list the finding "cookie 0.4.0"
+
+  # #169: after a PR merge the project's local main stays behind origin/main, and a scan read the clone as it was:
+  # every tool said it was up to date. The project's main is pushed to a remote (a bare repository in the scenario's
+  # scratch folder); after the tools ran, the remote's main gets 3 commits (merged elsewhere, already fetched by the
+  # clone). npm audit, OSV-Scanner and gitleaks read the clone's commit, so all three are behind the remote; the
+  # platform alerts do not apply (no GitHub repository). "Update the stale ones" brings main up to the remote first.
+  @issue-169
+  Scenario: Tools whose last scan is behind the remote are stale, and Update the stale ones brings main up to it first
+    Given the app is open
+    And the workspace has a git project "billing-service" with a JavaScript and a Python file and no architecture report
+    And the project "billing-service" has a package-lock.json
+    And the project "billing-service" has its main pushed to a remote
+    When I open "Projects" in the sidebar
+    And I open the project "billing-service" from the Projects screen
+    And I open the "Security" project tab
+    And I run all the security tools
+    And the remote of the project "billing-service" gets 3 new commits on main
+    And I reload the app
+    And I open "Projects" in the sidebar
+    And I open the project "billing-service" from the Projects screen
+    And I open the "Security" project tab
+    Then the Security tab shows the tool "npm-audit" as stale, "3 commits on the remote since then"
+    And the Security tab shows the tool "gitleaks" as stale, "3 commits on the remote since then"
+    And the Security tab offers "Update the stale ones (3)"
+    When I update the stale security tools
+    Then the main of the project "billing-service" is at its remote's main
+    And the Security tab shows the tool "npm-audit" as up to date
+    And the Security tab shows the tool "gitleaks" as up to date
+    And the Security tab offers "Update the stale ones (0)"
+
+  # #169: a clone with uncommitted changes cannot be fast-forwarded: the tools still run, on the commit the clone is
+  # at, and the tab says why main was not brought up to the remote and which commit the tools read.
+  @issue-169
+  Scenario: When the project's main cannot be brought up to the remote, Run all says why and names the commit the tools read
+    Given the app is open
+    And the workspace has a git project "billing-service" with a JavaScript and a Python file and no architecture report
+    And the project "billing-service" has a package-lock.json
+    And the project "billing-service" has its main pushed to a remote
+    And the remote of the project "billing-service" gets 2 new commits on main
+    And the project "billing-service" has an uncommitted change to "src/billing.js"
+    When I open "Projects" in the sidebar
+    And I open the project "billing-service" from the Projects screen
+    And I open the "Security" project tab
+    And I run all the security tools
+    Then the Security tab says main could not be brought up to the remote because of uncommitted changes
+    And the Security tab names the commit of the project "billing-service" the tools read
+    And the main of the project "billing-service" is still 2 commits behind its remote
