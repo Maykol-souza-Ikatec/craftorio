@@ -4,8 +4,9 @@
 // to <workspace>/repos/<name>, like an import's (its record stays in projects/). window.ProjectWizardNewFolder({ cur })
 // gives the wizard, over its state (`cur()`: projectId, model, taken, takenFolders, refusedFolder):
 // - name() / path(): the folder it really gets (#108: <slug>-2… when a project holds the slug; a resumed project
-//   keeps its id), and the line wizard-new-folder shows;
-// - remember(list): the listed projects' ids and folders (api.listProjects at open);
+//   keeps its id), and the line wizard-new-folder shows; a resumed project's line is its record's folder
+//   (a project made before #99 stays in projects/<id>), never rebuilt from the slug;
+// - remember(list): the listed projects' ids and folders (api.listProjects at open), by id too (recordFolders);
 // - taken() / takenText(): the folder already holds an imported project's clone (a listed project's folder
 //   …/repos/<name>), or the engine refused it at Next: wizard-new-folder-taken names it and Next stays off;
 // - refused(message): true when a create error is the engine's refusal of that folder (it is remembered);
@@ -20,11 +21,14 @@
   window.ProjectWizardNewFolder = function ({ cur }) {
     const M = window.OnboardingModel;
     const name = () => cur().projectId || M.newProjectFolderName(cur().model.name, cur().taken);
-    const path = () => `<workspace>/repos/${name()}`; // i18n-ignore
+    // a resumed project shows its record's folder (a pre-#99 one is in projects/), never one rebuilt from the slug
+    const recorded = () => (cur().projectId && cur().recordFolders?.[cur().projectId]) || '';
+    const path = () => recorded() || `<workspace>/repos/${name()}`; // i18n-ignore
     /** @param {Array<{ id: string, folder?: string }>} list */
     function remember(list) {
       cur().taken = list.map((p) => p.id);
       cur().takenFolders = list.map((p) => p.folder).filter(Boolean);
+      cur().recordFolders = Object.fromEntries(list.filter((p) => p.folder).map((p) => [p.id, p.folder]));
     }
     function taken() {
       const c = cur();
