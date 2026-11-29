@@ -66,6 +66,8 @@ function loadWindow({ runSeed, page = '<html><body><h1>Dependency map</h1></body
 
 const settle = async () => { for (let i = 0; i < 10; i++) await new Promise((r) => setImmediate(r)); };
 const q = (box, id) => box.querySelector(`[data-testid="${id}"]`);
+// #139: the result opens in a modal on document.body, outside the section's box
+const frameOf = (box) => box.ownerDocument.querySelector('[data-testid="seed-frame"]');
 const text = (el) => String(el?.textContent ?? '').replace(/\s+/g, ' ').trim();
 const toolInput = (box, id) => box.querySelector(`[data-seed-tool-input="${id}"]`);
 
@@ -87,7 +89,7 @@ test('#360 a poll while a seed runs keeps a half-typed tool command and the open
   w.click(q(w.box, 'seed-run-churn-complexity'));
   await settle();
   assert.match(text(q(w.box, 'seed-status-churn-complexity')), /Running/);
-  const frame = q(w.box, 'seed-frame');
+  const frame = frameOf(w.box);
   const input = toolInput(w.box, 'churn-complexity');
   assert.equal(frame === null, false, 'the result frame is open');
   assert.equal(input === null, false, 'the tool form is open');
@@ -96,8 +98,8 @@ test('#360 a poll while a seed runs keeps a half-typed tool command and the open
 
   w.timers.shift()();
   await settle();
-  assert.equal(q(w.box, 'seed-frame') === frame, true, 'the same frame element after the poll');
-  assert.equal(q(w.box, 'seed-frame').getAttribute('srcdoc'), srcdoc, 'the frame\'s srcdoc is not set again');
+  assert.equal(frameOf(w.box) === frame, true, 'the same frame element after the poll');
+  assert.equal(frameOf(w.box).getAttribute('srcdoc'), srcdoc, 'the frame\'s srcdoc is not set again');
   assert.equal(toolInput(w.box, 'churn-complexity') === input, true, 'the same input element after the poll');
   assert.equal(toolInput(w.box, 'churn-complexity').value, 'node tools/chu');
   assert.match(text(q(w.box, 'seed-status-churn-complexity')), /Running/);
@@ -112,7 +114,7 @@ test('#360 an opened result renders in standards mode: one doctype, first, then 
   const w = await shown({ runSeed: async () => ({}), page: '<!DOCTYPE html>\n<html><body><h1>Map</h1></body></html>' });
   w.click(q(w.box, 'seed-open-dependency-map'));
   await settle();
-  const srcdoc = String(q(w.box, 'seed-frame')?.getAttribute('srcdoc') || '');
+  const srcdoc = String(frameOf(w.box)?.getAttribute('srcdoc') || '');
   assert.match(srcdoc, /^<!doctype html>/i);
   assert.equal((srcdoc.match(/<!doctype/gi) || []).length, 1, 'the page\'s own doctype is dropped');
   assert.equal(srcdoc.indexOf('Content-Security-Policy') < srcdoc.indexOf('<h1>'), true, 'the CSP comes before the page');

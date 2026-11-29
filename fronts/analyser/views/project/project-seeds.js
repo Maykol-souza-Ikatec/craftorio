@@ -7,16 +7,20 @@
 // since its last run, Up to date, Tool available (runs free), or the last run's error), its last
 // run's date and cost, and the actions Run (after the cost estimate; a real model cost asks first),
 // Open result, History, Tool command (record the deterministic tool once it exists) and "Make it a
-// tool" (seeds:makeTool: the Product Owner's issue, a preview in simulation). A result page is shown
+// tool" (seeds:makeTool: the Product Owner's issue, a preview in simulation). Open result and a History
+// entry's Open show the result page in a full-screen modal (#139, seed-result-modal on document.body:
+// role="dialog" labelled by the report's name, its date and Close; its loading and read error inside it),
 // in a sandboxed frame (no script, no same-origin, no top navigation) whose srcdoc starts with a CSP
-// that blocks the network. Mounted by project.js in the Reports tab (#project-seeds); the Summary's Reports card
+// that blocks the network. Close, Esc and the backdrop close it and give the focus back to the button that
+// opened it; Tab stays inside; the tab under it is never re-rendered by it. Mounted by project.js in the Reports tab (#project-seeds); the Summary's Reports card
 // reads statusOf / isStale. Uses
 // app.js globals (api, state, esc, errMsg, fmtUsd, showToast).
 
 (function () {
   const RESULT_CSP = '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data:">';
   const POLL_MS = 3000;
-  let cur = null; // { id, box, rows, error, running: Set, history: Map, notes: Map, editing, open, timer }
+  let cur = null; // { id, box, rows, error, running: Set, history: Map, notes: Map, editing, timer }
+  let modal = null; // the open result (#139): { el, c, seedId, date, name, html, error, opener, selector }
 
   const shortDate = (d) => {
     const iso = String(d || '').replace(/^(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z.*$/, '$1T$2:$3:$4.$5Z');
@@ -90,15 +94,66 @@
     </div>`;
   }
 
-  function frameHtml() {
-    const o = cur.open;
-    if (!o) return '';
-    if (o.error) return `<div class="usage-unavailable" role="alert">${t('project_seeds.could_not_open_the_result')} ${esc(o.error)}</div>`;
-    if (!o.html) return `<p class="small muted" role="status">${t('project_seeds.opening_the_result')}</p>`;
-    return `<div class="seed-result" data-testid="seed-result">
-      <div class="row arch-finding-head"><b>${esc(o.name)}</b><span class="muted small">${esc(shortDate(o.date))}</span><span class="spacer"></span><button type="button" class="btn sm ghost" data-seed-close>${t('common.close')}</button></div>
-      <iframe class="seed-frame" data-testid="seed-frame" title="${t('project_seeds.name_result', { name: esc(o.name) })}" sandbox="" referrerpolicy="no-referrer" srcdoc="${esc(framed(o.html))}"></iframe>
+  // the modal's body: the read error, the loading line, or the sandboxed frame
+  function frameHtml(o) {
+    if (o.error) return `<div class="usage-unavailable seed-modal-note" role="alert">${t('project_seeds.could_not_open_the_result')} ${esc(o.error)}</div>`;
+    if (o.html == null) return `<p class="small muted seed-modal-note" role="status">${t('project_seeds.opening_the_result')}</p>`;
+    return `<iframe class="seed-frame" data-testid="seed-frame" title="${t('project_seeds.name_result', { name: esc(o.name) })}" sandbox="" referrerpolicy="no-referrer" srcdoc="${esc(framed(o.html))}"></iframe>`;
+  }
+
+  // Tab and Shift+Tab stay inside the modal (as image-viewer.js; the frame is a stop too)
+  function trapFocus(e) {
+    const list = [...modal.el.querySelectorAll('button:not([disabled]), iframe')];
+    if (!list.length) return;
+    const i = list.indexOf(document.activeElement);
+    const next = e.shiftKey ? (i <= 0 ? list.length - 1 : i - 1) : (i + 1) % list.length;
+    e.preventDefault();
+    list[next].focus({ preventScroll: true });
+  }
+
+  // Esc closes the modal before the screen under it sees the key
+  function onModalKey(e) {
+    if (!modal) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      closeModal();
+    } else if (e.key === 'Tab') trapFocus(e);
+  }
+
+  /** Closes the result modal; the focus goes back to the button that opened it (or the same one, drawn again). */
+  function closeModal() {
+    if (!modal) return;
+    const { el, c, opener, selector } = modal;
+    modal = null;
+    el.remove();
+    document.removeEventListener('keydown', onModalKey, true);
+    const back = opener?.isConnected ? opener : c.box?.querySelector(selector);
+    if (back && typeof back.focus === 'function') back.focus({ preventScroll: true });
+  }
+
+  // the modal over the whole window: a head with the name, the date and Close, then the body
+  function openModal(o) {
+    const el = document.createElement('div');
+    el.className = 'seed-modal';
+    el.setAttribute('data-testid', 'seed-result-modal');
+    const labelId = `seed-result-title-${String(o.seedId).replace(/[^\w-]/g, '_')}`;
+    el.innerHTML = `<div class="seed-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="${esc(labelId)}">
+      <div class="seed-modal-bar">
+        <b class="seed-modal-title" id="${esc(labelId)}" title="${esc(o.name)}">${esc(o.name)}</b>
+        <span class="muted small mono">${esc(shortDate(o.date))}</span>
+        <span class="spacer"></span>
+        <button type="button" class="btn sm" data-seed-modal-close data-testid="seed-result-close">${t('common.close')}</button>
+      </div>
+      <div class="seed-modal-body" data-seed-modal-body>${frameHtml(o)}</div>
     </div>`;
+    el.addEventListener('click', (e) => {
+      if (e.target === el || e.target.closest('[data-seed-modal-close]')) closeModal();
+    });
+    document.body.appendChild(el);
+    document.addEventListener('keydown', onModalKey, true);
+    modal = { ...o, el };
+    el.querySelector('[data-seed-modal-close]').focus({ preventScroll: true });
   }
 
   function render() {
@@ -113,13 +168,12 @@
     cur.box.innerHTML = `<section class="seeds" data-testid="seeds-section" aria-label="${t('project_seeds.seeds')}">
       ${toolbarHtml()}
       ${body}
-      ${frameHtml()}
     </section>`;
     const input = draft != null && cur.box.querySelector(`[data-seed-tool-input="${cur.editing}"]`);
     if (input) input.value = draft;
   }
 
-  // a poll's update: only the status badges and Run buttons (an open result or a typed command stays);
+  // a poll's update: only the status badges and Run buttons (a typed command stays);
   // the whole section when a row is missing
   function patchRows() {
     for (const row of cur.rows || []) {
@@ -219,22 +273,29 @@
     await load();
   }
 
+  // the result of `seedId` (its last run, or the History entry's `date`) in the modal: loading at once, then
+  // the frame or the error in its body; the tab is not re-rendered
   async function open(seedId, date) {
     const c = cur;
     const row = rowOf(seedId);
     const at = date || row?.lastRun?.date;
     if (!at) return;
-    c.open = { seedId, date: at, name: row?.name || seedId, html: null, error: null };
-    render();
+    const opener = document.activeElement;
+    const selector = date
+      ? `[data-seed-open="${seedId}"][data-seed-date="${date}"]`
+      : `[data-testid="seed-open-${seedId}"]`;
+    closeModal();
+    openModal({ c, seedId, date: at, name: row?.name || seedId, html: null, error: null, opener, selector });
+    const mine = modal;
     try {
       const out = await api.seedResult({ projectId: c.id, seedId, date: at });
-      if (cur !== c || c.open?.date !== at) return;
-      c.open.html = String(out?.html || '');
+      if (modal !== mine) return;
+      mine.html = String(out?.html || '');
     } catch (e) {
-      if (cur !== c) return;
-      c.open.error = errMsg(e);
+      if (modal !== mine) return;
+      mine.error = errMsg(e);
     }
-    render();
+    mine.el.querySelector('[data-seed-modal-body]').innerHTML = frameHtml(mine);
   }
 
   async function toggleHistory(seedId) {
@@ -281,7 +342,8 @@
   async function show(id, box) {
     if (cur?.id !== id) {
       if (cur?.timer) clearTimeout(cur.timer);
-      cur = { id, box, rows: null, error: null, running: new Set(), history: new Map(), notes: new Map(), editing: null, open: null, timer: null, batch: false };
+      closeModal();
+      cur = { id, box, rows: null, error: null, running: new Set(), history: new Map(), notes: new Map(), editing: null, timer: null, batch: false };
     }
     cur.box = box;
     render();
@@ -305,7 +367,6 @@
     if ((id = pick('data-seed-tool-edit'))) return () => { cur.editing = id; render(); };
     if ((id = pick('data-seed-tool-save'))) return () => saveTool(id);
     if (pick('data-seed-tool-cancel') != null) return () => { cur.editing = null; render(); };
-    if (t.closest('[data-seed-close]')) return () => { cur.open = null; render(); };
     return null;
   }
 
