@@ -125,11 +125,11 @@ the left, the step's action on the right.
      (`wizard-workflows-choice-manual`, nothing runs). Nothing else: the jobs already done are not listed.
    - `analyzing` (the profile job runs): the progress (`wizard-cost`: `wizard-progress`, a bar of the jobs ended;
      the job rows with their status, an "AI" badge `wizard-job-paid` on one that will call a model, the total
-     `wizard-cost-total`) and the analysis' phases (`wizard-workflows-analyzing`, #781,
-     `project-wizard-activity.js`: `wizard-phase-git`, `-files`, `-oracle`, read from `workflows:interviewState`).
-     The rows are in the DOM (`wizard-workflows-rows` `aria-busy`, inert), not shown. A failed job's row reads the
-     reason (`wizard-job-error-<id>`) with Retry (`wizard-job-retry-<id>`, `api.retryOnboarding`); the rows also
-     show in any state while a job failed.
+     `wizard-cost-total`; running: spinner and elapsed time, ended: time and cost, `wizard-job-time-<id>`), then (also under the bar alone)
+     #140's read-only terminal (`wizard-analysis-terminal`, `project-wizard-terminal.js`, open, `-toggle` collapses it) following
+     `onboarding:log-tail` (`<projects>/onboarding/<id>.log`, masked, `packages/engine/service/project-onboarding-log.js`); a failure keeps it open.
+     The rows are in the DOM (`wizard-workflows-rows` `aria-busy`, inert), not shown. A failed job's row reads the reason
+     (`wizard-job-error-<id>`) with Retry (`wizard-job-retry-<id>`, `api.retryOnboarding`), in any state.
    - `failed`: the profile's reason with Retry (`wizard-workflows-retry`) and Define manually
      (`wizard-workflows-failed`), over the job rows.
    - `analyzed` / `manual`: the workflows on the whole width. Each row (`wizard-workflow` `data-kind`) offers its

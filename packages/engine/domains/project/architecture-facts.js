@@ -367,9 +367,9 @@ async function changedSince(folder, since) {
 }
 
 module.exports = {
-  LOG_ARGS,
   changedSince,
   defaultBranch,
+  LOG_ARGS,
   parseLizard,
   readCity,
   readFacts,
