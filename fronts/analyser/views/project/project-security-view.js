@@ -8,7 +8,7 @@
 // - tools(m): the tools in one line of chips, or (open) a table grouped by category with each one's state,
 //   last run and action;
 // - findings(m): the filters (severity, state, tool), "Create issues (n)", "Fix all without a major upgrade"
-//   (#159, when an open finding needs no major upgrade: withoutMajor) and a row per finding: the CVSS in the
+//   (#159, when the view's counts.withoutMajor says one can be planned) and a row per finding: the CVSS in the
 //   coloured block (an icon for a secret or a code finding), what it is, its ids, the fixed version, the tools
 //   that found it, then Create issue / Create issue and prioritize, or where its issue is; open, the problem
 //   and the suggested fix, the dependency path, the references and "Accept the risk" with a reason and a term.
@@ -210,18 +210,14 @@
     const seen = new Set();
     return shown(findings, filter).filter((f) => isOpen(f) && !f.filed && !seen.has(f.group) && seen.add(f.group));
   }
-  /** #159: the open dependency findings fixed without a major upgrade (security-workflow.js withoutMajor, a malicious package left out). */
-  function withoutMajor(findings) {
-    return (findings || []).filter((f) => f.kind === 'dependency' && isOpen(f) && f.fixedIn && f.major === false && !(f.ids || []).some((id) => /^MAL-/i.test(id)));
-  }
-
   function filters(m) {
     const all = m.view.findings || [];
     const f = m.filter;
     const inStateList = all.filter((x) => inState(x, f.state));
     const seg = (attr, value, label, n, on) => `<button type="button" class="${on ? 'active' : ''}" ${attr}="${value}" aria-pressed="${on}">${label} <span class="mono small">${n}</span></button>`;
     const left = toFile(all, f).length;
-    const fixable = withoutMajor(all).length;
+    // #159: the engine's count (security-findings.js withoutMajor), the rule security:fixAllWithoutMajor plans with
+    const fixable = Number(m.view.counts?.withoutMajor) || 0;
     const used = [...new Set(all.flatMap((x) => x.tools || []))];
     return `<div class="row psec-filters">
       <div class="seg sm" role="group" aria-label="${k('filter_severity')}" data-testid="security-filter-severity">
@@ -408,6 +404,5 @@
     toFile,
     toolbar,
     tools,
-    withoutMajor,
   };
 })();

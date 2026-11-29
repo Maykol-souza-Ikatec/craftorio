@@ -3,7 +3,8 @@
 // security-parsers.js; meta: { head, simulated, skipped }). Free and deterministic: no agent, no model.
 // - npm-audit: `npm audit --json` (`pnpm audit --json` with a pnpm lock), read with the lock file;
 // - osv-scanner: `osv-scanner --format json --recursive .`;
-// - gitleaks: the whole history through engine/secret-scan.js (redacted: a value never leaves gitleaks);
+// - gitleaks: the whole history through engine/secret-scan.js (redacted: a value never leaves gitleaks); #159
+//   `checkout`: the checkout's files as they are now (a Security run's final check);
 // - platform-alerts: GitHub's Dependabot, code scanning and secret scanning alerts through `gh api`. A feed the
 //   repository has turned off is skipped (meta.skipped), the others still answer; the secret scanning feed is
 //   read through a --jq filter that leaves the secret itself out.
@@ -94,11 +95,12 @@ async function osvScanner({ project, find, exec, signal }) {
   return { raws: parsers.parseOsv(report, project.folder) };
 }
 
-async function gitleaks({ project, find, signal }) {
+async function gitleaks({ project, find, signal, checkout = null }) {
   const found = await find('gitleaks');
   if (!found) throw notInstalled('gitleaks');
-  const range = await secretScan.commitRange(project.folder, { since: '' });
-  const out = await secretScan.scanSecrets({ dir: project.folder, file: found.file, range, signal });
+  const out = checkout
+    ? await secretScan.scanFolder({ dir: project.folder, file: found.file, target: checkout.target || '', signal })
+    : await secretScan.scanSecrets({ dir: project.folder, file: found.file, range: await secretScan.commitRange(project.folder, { since: '' }), signal });
   if (out.status === 'error' || (out.status === 'fail' && !out.findings.length)) throw new Error(out.message);
   return { raws: parsers.parseGitleaks(out.findings) };
 }
@@ -162,13 +164,14 @@ function recordedRun(toolId, rec) {
 }
 
 /**
- * Runs tool `toolId` on `project` ({ folder, repo }). `detected`: security-tools.js detect(project).
+ * Runs tool `toolId` on `project` ({ folder, repo }). `detected`: security-tools.js detect(project). #159
+ * `checkout` ({ target }: a file or folder, '' = all): gitleaks reads the checkout's files as they are now, not the history.
  * @returns {Promise<{ raws: object[], meta: { simulated: boolean, skipped?: string[] } }>}
  */
-async function runTool(toolId, { project, detected, find = findCli, exec = execCli, simulated = false, signal = undefined }) {
+async function runTool(toolId, { project, detected, find = findCli, exec = execCli, simulated = false, signal = undefined, checkout = null }) {
   const run = RUNNERS[toolId];
   if (!run) throw new Error(`The tool ${toolId} does not run yet.`);
-  const out = simulated ? await simulatedRun(toolId, { detected }) : await run({ project, detected, find, exec, signal });
+  const out = simulated ? await simulatedRun(toolId, { detected }) : await run({ project, detected, find, exec, signal, checkout });
   return { raws: out.raws, meta: { ...(out.meta || {}), simulated } };
 }
 

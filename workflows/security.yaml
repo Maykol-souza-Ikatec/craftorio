@@ -13,13 +13,16 @@
 #                    └─ malicious         ─► remove_malicious ────────────────────────────┤
 #                                                                                         ▼
 #   final_check (type security_rerun: the finding's tool + npm-audit + osv-scanner, no agent)
-#     ├─ still reported: back to the kind's fixer twice, then still_reported (you)
+#     ├─ still reported, or new vulnerabilities: back to the kind's fixer twice, then still_reported (you)
+#     ├─ unproven (platform alerts, not the checkout) ─► unproven_gate (you) ─► code_review
 #     └─ gone ─► code_review (review_model) ─► suite ─┬─ secret: rotation_gate ─► history_gate ─┬─ keep ───────────┐
 #                                                     │                                         └─ rewrite ─► rewrite_history ─┤
 #                                                     └──────────────────────────────────────────────────────────────────────────┤
 #                                     Local: merge: local ─► push_main ─► end · Remote / Fork + PR: ci ─► pr_monitor ─► end
 #   - The proof is the tool itself: confirm_finding runs it before the fix (what it reports is in the fixer's
-#     prompt), final_check after it; the run goes on only once the tool no longer reports the finding.
+#     prompt), final_check after it; the run goes on only once the tool no longer reports the finding and the
+#     scanners report nothing confirm_finding did not. gitleaks reads the checkout's files, not the history
+#     (the history is history_gate's).
 #   - Models: dependency_model (Sonnet) for the dependency and malicious-package branches, code_model (Opus) for
 #     code findings and secrets, review_model (Opus) for the review.
 #   - A major upgrade is tried on a branch of its own; its tests run (major_tests) and major_gate asks with the
@@ -161,6 +164,11 @@ inputs:
     type: array
     default: []
     description: "The ids of the findings this run fixes (one per line)."
+  ids:
+    label: "Advisory ids"
+    type: array
+    default: []
+    description: "The public ids of the vulnerabilities this run fixes (CVE, GHSA; one per line): the final check matches the package and one of them."
   dependency_model:
     label: "Dependency model"
     type: string
@@ -455,15 +463,20 @@ steps:
       - when: "true"
         goto: final_check
 
-  # The finding's tool plus the dependency scanners on the change, no agent. Still reported: back to the kind's
-  # fixer at most twice (a pass resets the count), then you.
+  # The finding's tool plus the dependency scanners on the change, no agent. Still reported, or a vulnerability
+  # confirm_finding did not see (the baseline: what an upgrade brought): back to the kind's fixer at most twice (a
+  # pass resets the count), then you. A tool that reads the platform's alerts, not the checkout (a code finding of
+  # platform-alerts): unproven, straight to unproven_gate.
   - id: final_check
     type: security_rerun
     display: Final check
     scanners: [npm-audit, osv-scanner]
+    baseline: confirm_finding
     transitions:
       - when: "output.status == 'error'"
         goto: still_reported
+      - when: "output.status == 'unproven'"
+        goto: unproven_gate
       - when: "output.status == 'fail' and (vars.security_returns or 0) | int < 2 and inputs.kind == 'dependency' and inputs.major"
         goto: try_major
         set: { security_returns: "{{ (vars.security_returns or 0) | int + 1 }}" }
@@ -530,6 +543,27 @@ steps:
         set: { security_returns: "0" }
         max_visits: 3
         on_exhausted: end
+
+  # The finding's tool reads the platform (its alerts on the default branch), so nothing on this checkout proves
+  # the fix: the platform's next scan does, after the change is pushed.
+  - id: unproven_gate
+    type: human_approval
+    kind: decision
+    display: Not provable here
+    message: |
+      {{ steps.final_check.output.message }}
+      The scanners found nothing new{% if steps.final_check.output.failed %} (could not run: {% for f in steps.final_check.output.failed %}{{ f.tool }} {% endfor %}){% endif %}. The fixer's change: {{ (steps.fix_code.output or {}).summary }}
+      Go on: the review and the suite run, then the change lands; the platform's scan of the pushed change closes the alert (the Security tab's next run of {{ inputs.tool }} shows it). Stop: the run ends as failed; nothing lands.
+    choices:
+      - { id: go_on, label: "Go on without the proof", help: "The review and the suite decide; the platform's scan proves it after the push." }
+      - { id: stop, label: "Stop the run as failed", help: "Nothing lands; the branch keeps the work." }
+    transitions:
+      - when: "choice == 'stop'"
+        goto: end
+        status: failed
+      - when: "true"
+        goto: code_review
+        set: { security_returns: "0" }
 
   - id: code_review
     fragment: dev-pipeline
@@ -730,7 +764,7 @@ groups:
   - name: Fix
     steps: [confirm_finding, fix_dependency, try_major, major_tests, major_gate, fix_code, fix_secret, remove_malicious]
   - name: Check
-    steps: [final_check, still_reported, code_review, suite, verify_failed]
+    steps: [final_check, still_reported, unproven_gate, code_review, suite, verify_failed]
   - name: Secret
     steps: [rotation_gate, history_gate, rewrite_history]
   - name: Merge

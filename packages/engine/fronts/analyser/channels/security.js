@@ -15,8 +15,10 @@
 //   finding the same fix closes (one issue for them); `prioritize` also plans it on the Security workflow
 //   (#159, workflows/security.yaml: ctx.fileSecurityIssue / ctx.planSecurityIssue of channels/refactor.js), the
 //   group's data as the run's inputs (security-workflow.js runInputsOf) and its findings on the item. Never a gate crossed.
-// - security:fixAllWithoutMajor (#159): every open dependency finding fixed without a major upgrade
-//   (security-workflow.js withoutMajor), one issue per group, ONE roadmap item on the Security workflow → { ids, stage, issues }.
+// - security:fixAllWithoutMajor (#159): every open dependency finding fixed without a major upgrade and not yet on
+//   the roadmap (security-findings.js withoutMajor, also the view's counts.withoutMajor the button reads), one issue
+//   per group, ONE roadmap item on the Security workflow → { ids, stage, issues }. The item's inputs add the
+//   group's advisory ids (`ids`), which the run's final check matches with the package.
 //   #158: a finding of a public repository is never a public issue. The repository's visibility is read first
 //   (host.repoVisibility, else the platform's CLI through run-pr.js readRepoVisibility; cached with the project,
 //   an hour), unknown counting as public: public/unknown → a local issue (ctx.fileSecurityLocalIssue, never pushed),
@@ -70,7 +72,7 @@ const TOOL = shape({
   simulated: BOOL, skipped: listOf(STRING),
 }, ['id', 'name', 'category', 'phase', 'soon', 'applies', 'state']);
 const COUNTS = shape({
-  open: INT, new: INT, filed: INT, accepted: INT, fixed: INT, fixedRecently: INT, severity: OBJECT, worst: nullable(STRING),
+  open: INT, new: INT, filed: INT, accepted: INT, fixed: INT, fixedRecently: INT, severity: OBJECT, worst: nullable(STRING), withoutMajor: INT,
 }, ['open', 'new', 'filed', 'accepted', 'fixed', 'fixedRecently', 'severity', 'worst']);
 const FINDING = shape({
   id: STRING, kind: STRING, severity: STRING, cvss: nullable(NUMBER), title: STRING, package: STRING, version: STRING, ids: listOf(STRING),
@@ -178,12 +180,17 @@ module.exports = (ctx) => {
     return (filed) => place(current(filed));
   }
 
+  // the store's view with each filed finding's place (its stage, issue and PR state)
+  function placedView(p, state) {
+    const filedOf = Object.values(state.findings).some((f) => f.filed) ? placeOf(p) : (x) => x;
+    if (findings.noteDone(state, (filed) => done(filedOf(filed)))) findings.writeState(root(), p.id, state);
+    return findings.view(state, { filedOf: (filed) => ({ ...placed(filedOf, filed), at: filed.at, doneAt: filed.doneAt || null }) });
+  }
+
   function read({ projectId }) {
     const p = projectOf(projectId);
     const state = findings.readState(root(), p.id);
-    const filedOf = Object.values(state.findings).some((f) => f.filed) ? placeOf(p) : (x) => x;
-    if (findings.noteDone(state, (filed) => done(filedOf(filed)))) findings.writeState(root(), p.id, state);
-    const { findings: list, counts } = findings.view(state, { filedOf: (filed) => ({ ...placed(filedOf, filed), at: filed.at, doneAt: filed.doneAt || null }) });
+    const { findings: list, counts } = placedView(p, state);
     return { findings: list, counts, lastRun: lastRunOf(state), ran: Object.keys(state.tools).length > 0, advisory: onGitHub(p) };
   }
 
@@ -284,18 +291,19 @@ module.exports = (ctx) => {
     numbers,
     files: issues.issueOf(group).files,
     reason,
-    inputs: securityWorkflow.runInputsOf(group),
+    inputs: { ...securityWorkflow.runInputsOf(group), ids: securityWorkflow.advisoryIdsOf(group) },
     findings: group.map((f) => ({ id: f.id, label: issues.findingLabel(f) })),
   });
 
   // #159 "Fix all without a major upgrade": every open dependency finding a non-major upgrade fixes, one issue per
-  // group (as createIssue files it, where #158 says) and ONE roadmap item on the Security workflow for them all
+  // group (as createIssue files it, where #158 says) and ONE roadmap item on the Security workflow for them all; a
+  // group already on the roadmap (its issue has a stage) is left out, as createIssue does not plan it twice
   async function fixAllWithoutMajor({ projectId }) {
     const p = projectOf(projectId);
     if (filing.has(p.id)) throw clientError('An issue of this project is being filed: try again in a moment.');
     filing.add(p.id);
     try {
-      const list = securityWorkflow.withoutMajor(findings.view(findings.readState(root(), p.id)).findings);
+      const list = securityWorkflow.withoutMajor(placedView(p, findings.readState(root(), p.id)).findings);
       if (!list.length) throw clientError('No open finding is fixed without a major upgrade.');
       const current = currentNumber(p);
       const numbers = [];

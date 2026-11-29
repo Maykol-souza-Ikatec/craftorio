@@ -224,6 +224,32 @@ async function scanSecrets({ dir, file, range, env, signal }) {
   }
 }
 
+/**
+ * #159: gitleaks on the files of the checkout as they are now (`gitleaks dir`, not the history): `target` a file or
+ * folder relative to `dir` ('' = the whole checkout). The Security workflow's final check reads it, as the old
+ * commits keep a secret the fix removed (the history is the history gate's). A finding's `file` is relative to `dir`.
+ * @param {{ dir: string, file: string, target?: string, env?: object, signal?: AbortSignal }} what
+ * @returns {Promise<{ status: 'pass' | 'fail' | 'error', findings: Finding[], message: string }>}
+ */
+async function scanFolder({ dir, file, target = '', env, signal }) {
+  if (target && !fs.existsSync(path.resolve(dir, target))) return { status: 'pass', findings: [], message: `${target} is gone: no secret in it.` };
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'secret-scan-'));
+  const report = path.join(tmp, 'report.json');
+  try {
+    const ended = await runGitleaks(file, [
+      'dir', '--redact', '--ignore-gitleaks-allow', '--no-banner', '--no-color', '--report-format=json',
+      `--report-path=${report}`, `--exit-code=${FOUND_EXIT_CODE}`, target || '.',
+    ], { cwd: dir, env, signal });
+    const found = readReport(report);
+    const findings = (found || []).map((f) => ({ ...f, file: path.relative(dir, path.resolve(dir, f.file)).split(path.sep).join('/') }));
+    if (ended.code === 0 && found && !found.length) return { status: 'pass', findings: [], message: 'No secret found in the files.' };
+    if (ended.code === FOUND_EXIT_CODE && findings.length) return { status: 'fail', findings, message: `${findings.length} finding(s) in the files.` };
+    return { status: 'error', findings: [], message: `${NOT_SCANNED}: gitleaks failed (${errorLine(ended)}).` };
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
 module.exports = {
   commitCount,
   commitRange,
@@ -234,5 +260,6 @@ module.exports = {
   notInstalledKey,
   notInstalledMessage,
   reviewPrompt,
+  scanFolder,
   scanSecrets,
 };

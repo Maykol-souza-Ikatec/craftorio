@@ -161,10 +161,11 @@ function real() {
     writeProductVersion: ({ passthrough = [], ...opts }) => writeProductVersion({ ...opts, mock: false, run: (cmd, o) => runCommand(cmd, { ...o, passthrough }) }),
     writeReleaseVersion: (opts) => writeReleaseVersion({ ...opts, mock: false }),
     provider: (agent, providers) => providers?.[agent.provider],
-    // #159 `type: security_rerun`: the security tools run again on the checkout → { <tool id>: { raws } | { error, not_installed? } }
-    securityRerun: ({ tools, folder, repo, signal }) => rerunTools(tools, (toolId) => {
+    // #159 `type: security_rerun`: the security tools run again on the checkout → { <tool id>: { raws } | { error, not_installed? } };
+    // gitleaks reads the checkout's files as they are now (`target`: the finding's file), not the history
+    securityRerun: ({ tools, folder, repo, target = '', signal }) => rerunTools(tools, (toolId) => {
       const project = { folder, repo };
-      return securityRun.runTool(toolId, { project, detected: securityTools.detect(project), signal });
+      return securityRun.runTool(toolId, { project, detected: securityTools.detect(project), signal, checkout: { target } });
     }),
     // #414: the run's temp folder (<run>/tmp), created → its path
     runTmp(runDir) {
@@ -231,11 +232,15 @@ function simulated({ sequences = null } = {}) {
     writeReleaseVersion: (opts) => writeReleaseVersion({ ...opts, mock: true }),
     provider: () => ({ type: 'mock' }),
     // #159: nothing runs; the recorded outputs of visit `visit` (mockSequences.security_rerun: { <step>: [recording
-    // per visit] }, the last one repeats; none: every tool clean) read by the Security tab's parsers
-    securityRerun({ tools, stepId, visit = 1 }) {
+    // per visit] }, the last one repeats; none: every tool clean, marked `unrecorded` so nothing is compared with it)
+    // read by the Security tab's parsers
+    async securityRerun({ tools, stepId, visit = 1 }) {
       const seq = sequences?.security_rerun?.[stepId];
-      const recording = Array.isArray(seq) && seq.length ? seq[Math.min(Math.max(visit, 1), seq.length) - 1] : {};
-      return rerunTools(tools, async (toolId) => securityRun.recordedRun(toolId, recording));
+      const recorded = Array.isArray(seq) && seq.length > 0;
+      const recording = recorded ? seq[Math.min(Math.max(visit, 1), seq.length) - 1] : {};
+      const out = await rerunTools(tools, async (toolId) => securityRun.recordedRun(toolId, recording));
+      if (!recorded) for (const answer of Object.values(out)) answer.unrecorded = true;
+      return out;
     },
     // #414: no temp folder (a mock run changes nothing on disk it did not before)
     runTmp: () => null,

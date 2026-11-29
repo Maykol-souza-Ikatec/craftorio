@@ -4,28 +4,38 @@
 // - runInputsOf(group): the view findings (security-findings.js view) one fix closes → the run's inputs { tool,
 //   kind, package, fixed_version, rule, file, group, major, findings }. `tool` is the leading tool (tools[0]), a
 //   dependency with a MAL- id is `malicious`, a field the kind has not is ''. Several packages (the tab's "Fix all
-//   without a major upgrade") are space-separated in `package`, each `fixed_version` as `<package>@<version>`.
-//   A secret's value never is an input: only its file and its rule.
-// - withoutMajor(findings): the open dependency findings whose fixed version is not a major upgrade (never a
-//   malicious package: it is removed, not upgraded).
+//   without a major upgrade") are space-separated in `package`, each `fixed_version` as `<package>@<version>`; a
+//   package fixed at several versions takes the highest. A secret's value never is an input: only its file and rule.
+// - advisoryIdsOf(group): the group's public ids (CVE, GHSA...), the run's `ids` input.
+// - withoutMajor(findings): security-findings.js's (one rule for the tab's button and its channel).
 // - stillReported(inputs, raws): the raw findings (security-parsers.js) of the tools run again that are still the
-//   run's finding: a dependency or a malicious package by package (the ids are the store's, not the raws'), a
-//   secret by file (and line when given), a code finding by rule and file.
+//   run's finding: a dependency or a malicious package by package and one of its `ids` (security-findings.js
+//   sameDependency; by package alone when the run has no ids), a secret by file (and line when given), a code
+//   finding by rule and file.
+// - seenOf(raws) / newOf(raws, seen): the dependency vulnerabilities the scanners report as `<package>#<id>` keys,
+//   and the raws whose keys were not seen before the fix (what an upgrade brought).
+// - proofToolOf(inputs): the tool that proves the finding on the run's checkout: the finding's own, but for one
+//   that reads the platform (platform-alerts: the default branch's open alerts, not the checkout): a secret then
+//   is checked with gitleaks, a dependency with the scanners alone, a code finding with none (unproven until the
+//   platform scans the pushed change).
 // - acceptedRiskOf(summary): a finished run's outputs.accepted_risk (the owner's reason at major_gate) and its
 //   `findings` input → { reason, ids }, or null; the Security channel marks those findings accepted with it.
 
 'use strict';
 
-const { packageKey } = require('./security-findings');
+const { isMalicious, packageKey, sameDependency, withoutMajor } = require('./security-findings');
+const { compareVersions } = require('./security-parsers');
 
 const KINDS = ['code', 'dependency', 'malicious', 'secret'];
-const OPEN = new Set(['new', 'known']);
 // the group of a "Fix all without a major upgrade" (several upgrades in one run)
 const SEVERAL = 'without-major';
+// the tools that read the platform's alerts, not the checkout
+const PLATFORM_TOOLS = new Set(['platform-alerts']);
+const MAX_SEEN = 2000;
 
-const malicious = (f) => f.kind === 'dependency' && (f.ids || []).some((id) => /^MAL-/i.test(String(id)));
-const kindOf = (f) => (malicious(f) ? 'malicious' : KINDS.includes(f.kind) ? f.kind : 'code');
+const kindOf = (f) => (isMalicious(f) ? 'malicious' : KINDS.includes(f.kind) ? f.kind : 'code');
 const unique = (list) => [...new Set(list.filter(Boolean))];
+const highest = (versions) => versions.reduce((best, v) => (!best || compareVersions(v, best) > 0 ? v : best), '');
 
 /**
  * The run's inputs for the findings of `group` (one fix, or several upgrades together).
@@ -38,12 +48,13 @@ function runInputsOf(group) {
   const kind = kindOf(lead);
   const onPackage = kind === 'dependency' || kind === 'malicious';
   const packages = onPackage ? unique(list.map((f) => f.package)) : [];
-  const fixes = unique(list.map((f) => (f.fixedIn ? `${f.package}@${f.fixedIn}` : '')));
+  const fixedOf = (name) => highest(list.filter((f) => f.package === name && f.fixedIn).map((f) => String(f.fixedIn)));
+  const fixes = packages.filter(fixedOf).map((name) => `${name}@${fixedOf(name)}`);
   return {
     tool: (lead.tools || [])[0] || '',
     kind,
     package: packages.join(' '),
-    fixed_version: packages.length > 1 ? fixes.join(' ') : (onPackage && lead.fixedIn) || '',
+    fixed_version: packages.length > 1 ? fixes.join(' ') : (packages[0] && fixedOf(packages[0])) || '',
     rule: onPackage ? '' : lead.rule || '',
     file: onPackage ? '' : lead.file || '',
     group: unique(list.map((f) => f.group)).length > 1 ? SEVERAL : lead.group || '',
@@ -52,9 +63,19 @@ function runInputsOf(group) {
   };
 }
 
-/** The open dependency findings a fix without a major upgrade closes. @param {any[]} findings */
-function withoutMajor(findings) {
-  return (findings || []).filter((f) => f.kind === 'dependency' && !malicious(f) && OPEN.has(f.state) && f.fixedIn && f.major === false);
+/** The group's public ids (CVE, GHSA, OSV...): the run's `ids` input. @param {any[]} group */
+function advisoryIdsOf(group) {
+  return unique((group || []).flatMap((f) => (f?.kind === 'dependency' ? f.ids || [] : [])).map(String));
+}
+
+// the run's array inputs (`findings`, `ids`): an array, or the same values as text (JSON, spaces or commas)
+function listOf(value) {
+  if (Array.isArray(value)) return unique(value.map(String));
+  const text = String(value || '').trim();
+  if (text.startsWith('[')) {
+    try { return listOf(JSON.parse(text)); } catch { /* not JSON: split it */ }
+  }
+  return unique(text.split(/[\s,]+/));
 }
 
 /**
@@ -64,8 +85,11 @@ function stillReported(inputs, raws) {
   const kind = String(inputs?.kind || '');
   const list = Array.isArray(raws) ? raws : [];
   if (kind === 'dependency' || kind === 'malicious') {
-    const keys = new Set(String(inputs.package || '').split(/[\s,]+/).filter(Boolean).map(packageKey));
-    return list.filter((r) => r.kind === 'dependency' && keys.has(packageKey(r.package)));
+    const names = String(inputs.package || '').split(/[\s,]+/).filter(Boolean);
+    const keys = new Set(names.map(packageKey));
+    const ids = listOf(inputs.ids);
+    if (!ids.length) return list.filter((r) => r.kind === 'dependency' && keys.has(packageKey(r.package)));
+    return list.filter((r) => r.kind === 'dependency' && names.some((name) => sameDependency({ package: name, ids }, r)));
   }
   const file = String(inputs?.file || '');
   if (kind === 'secret') {
@@ -75,14 +99,25 @@ function stillReported(inputs, raws) {
   return list.filter((r) => r.kind === 'code' && r.rule === String(inputs?.rule || '') && r.file === file);
 }
 
-// the run's `findings` input: the array runInputsOf gives, or the same ids as text (JSON, spaces or commas)
-function findingIdsOf(value) {
-  if (Array.isArray(value)) return unique(value.map(String));
-  const text = String(value || '').trim();
-  if (text.startsWith('[')) {
-    try { return findingIdsOf(JSON.parse(text)); } catch { /* not JSON: split it */ }
-  }
-  return unique(text.split(/[\s,]+/));
+// a dependency raw's keys, one per id
+const keysOf = (r) => (r.kind === 'dependency' ? (r.ids || []).map((id) => `${packageKey(r.package)}#${id}`) : []);
+
+/** The dependency vulnerabilities `raws` report, as keys. @param {any[]} raws */
+function seenOf(raws) {
+  return unique((raws || []).flatMap(keysOf)).slice(0, MAX_SEEN);
+}
+
+/** The dependency raws none of whose keys was in `seen` (reported before the fix). @param {any[]} raws @param {string[]} seen */
+function newOf(raws, seen) {
+  const before = new Set(seen || []);
+  return (raws || []).filter((r) => r.kind === 'dependency' && keysOf(r).length && !keysOf(r).some((k) => before.has(k)));
+}
+
+/** The tool that proves the finding on the checkout, '' when none can. @param {Record<string, any>} inputs */
+function proofToolOf(inputs) {
+  const tool = String(inputs?.tool || '').trim();
+  if (!PLATFORM_TOOLS.has(tool)) return tool;
+  return String(inputs?.kind || '') === 'secret' ? 'gitleaks' : '';
 }
 
 /**
@@ -93,13 +128,17 @@ function findingIdsOf(value) {
 function acceptedRiskOf(summary) {
   const reason = String(summary?.outputs?.accepted_risk || '').trim();
   if (!reason) return null;
-  const ids = findingIdsOf(summary?.inputs?.findings);
+  const ids = listOf(summary?.inputs?.findings);
   return ids.length ? { reason, ids } : null;
 }
 
 module.exports = {
   acceptedRiskOf,
+  advisoryIdsOf,
+  newOf,
+  proofToolOf,
   runInputsOf,
+  seenOf,
   stillReported,
   withoutMajor,
 };
