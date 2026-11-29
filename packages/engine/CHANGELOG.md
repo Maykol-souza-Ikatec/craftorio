@@ -1,5 +1,46 @@
 # @craftorio/engine
 
+## 1.3.0
+
+### Minor Changes
+
+- The engine side of the 2026-11-28 roadmap: the memory guard measures right on macOS and is off by default (#128,
+  #129); a fork import waits for its clone and says so (#126); the refactor workflow follows the project's way of
+  working (#130) and a refactor issue joins the roadmap enabled (#132); the Product Owner's plan keeps only inputs its
+  workflow accepts (#133); Git's commit identity is checked before a real run commits (#134); Architecture's Refresh
+  pulls main and a refactor finding's run re-analyzes when it ends (#137); a new project's repository lives in repos/
+  (#99); a workspaces monorepo or an Electron app is detected as full-stack (#141); a project's repository workflows
+  are its defaults (#142); the login shell's PATH is read in a session of its own, so the engine is never stopped by
+  the terminal it was started from.
+
+### Patch Changes
+
+- ed1e899: Home follows the owner's redesign. "What needs you" leads, with chips counting what waits and what failed, the robot of
+  who asks and one button per row, and it now also lists a PR that needs the owner (Open PRs), a new production error
+  (Diagnose) and the day's budget at 80 % or more (Open Usage). The flow reads as the Roadmap's stations, every stage's
+  whole name, the running stage in blue and the one to push in amber. Three blocks show only while they have something:
+  Now (the project's runs in progress), Roadmap (the current stage as a bar) and Next release (what merged locally, with
+  the release checks). "Last watch" (the last run of the Night watch, by day or by night, kept for a week, its figures in
+  the interface language) sits beside "Last 24 hours", which replaces "Today" and drops the next roadmap stage. The
+  Oracle stays docked, smaller, with a one-line introduction; its field and Send follow the interface language; under
+  860 px it goes below Home's content. Nothing in Home has a fixed width any more.
+- 0ed6298: The Run screen follows the owner's redesign. Its tab row leads with the run's title, its workflow and Simulated, and a
+  live run at a human gate reads "Waiting for you" there, as the run chat and the Roadmap say it. At most two of the run's
+  actions show as buttons, the one its state calls for first (Review changes, Resume from step…, Save to issue); the others
+  are in the row's ⋮ menu. Under the row, the run's stations as the Roadmap's lanes draw them, and its time and cost. A
+  failed run's banner says where it stopped and offers Resume from step… and Ask the supervisor. A gate's answers are cards
+  that say what each one does, and the request field of "Ask for changes" opens only when that answer is clicked, with
+  Cancel and Send; the developer's check reads in Portuguese (the engine passes a gate field's label_key and
+  placeholder_key on). The Workflow panel shows three inputs and folds the others under "Inputs (n)", the sessions' numbers
+  fit on one line, and the PR monitor's card is a band across the screen. In the run chat every message sits on the left,
+  the orchestrator's plain lines fold into one closed line ("Orchestrator · N events"), a failed run says it once with
+  Resume from step… as its button, and the times and the folded summaries meet the contrast and target-size checks.
+- Updated dependencies [ed1e899]
+- Updated dependencies [11cdea1]
+- Updated dependencies [51c59ed]
+- Updated dependencies [0ed6298]
+  - @craftorio/shared@1.3.0
+
 ## 1.2.1
 
 ### Patch Changes

@@ -6,6 +6,34 @@ translation: CHANGELOG.pt-BR.md
 
 Every release of the app, newest first. Items link to their SDLC documents; `#123` links to the issue.
 
+## [1.2.0] - 2026-11-29
+
+> Redesigned Run, Home, Project and PR screens, a live terminal for a new project's analysis, a project's own workflows as its defaults, and the problems found testing on macOS.
+
+### Added
+- **The wizard's analysis shows a live terminal** of what it runs, with each phase's time and cost (#140).
+- **A project whose repository has its own workflows uses them**; the wizard asks the app's choice only when it has none (#142).
+- The Roadmap stage's menu opens the stage's run from its first entry, and a disabled stage turns on from its badge (#136, #131).
+- Architecture's Refresh pulls main first, and a refactor finding's run re-analyzes when it ends (#137).
+- The Setup and a real run's start warn when Git has no commit identity (#134).
+
+### Changed
+- **New Run screen**: one header for Details, gate answers as cards, a lighter chat.
+- **New Home**: what needs you first, the flow as stations, the last watch beside the last 24 hours.
+- **New Project screen tabs**: Summary, Runs, Code, Quality, Reports and Settings; a report opens full screen (#139).
+- **New PR card** in the Roadmap item, the run and the PRs screen: a result band, its checks as tiles, merge in the card.
+- A refactor issue joins the roadmap enabled, and the refactor workflow follows the project's way of working (#132, #130).
+- The memory guard is off by default (#129).
+- **Accept your repository workflows again**: the hero workflows changed.
+
+### Fixed
+- macOS: the memory guard measures right (#128), the app is named Craftorio in the Dock and the menu (#135), a fork import says it waits for its clone (#126), and the wizard's step 3 has its back arrow (#127).
+- A workspaces monorepo or an Electron app is detected as full-stack, not frontend (#141).
+- The Product Owner's plan keeps only inputs its workflow accepts, so the roadmap no longer pauses on one (#133).
+- The Roadmap's stage menu opens whole inside the window (#131); English left in pt-BR (#121); the wizard and Setup details (#122).
+- Rust failures already on the base are filed as red on the base (#120); a new project's repository lives in repos/ (#99).
+- The engine is never stopped by the terminal it was started from (the login shell's PATH is read in a session of its own).
+
 ## [1.1.1] - 2026-11-28
 
 > A lighter Roadmap, runs that survive a recovery, and the Docs screen offering only what an item still needs.

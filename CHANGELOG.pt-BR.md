@@ -6,6 +6,34 @@ source: CHANGELOG.md (English)
 
 Todas as releases do app, da mais nova para a mais antiga. Os itens levam aos seus documentos do SDLC; `#123` leva à issue.
 
+## [1.2.0] - 2026-11-29
+
+> Telas de Execução, Início, Projeto e PR redesenhadas, um terminal ao vivo na análise de um projeto novo, os workflows do próprio repositório como padrão, e os problemas encontrados testando no macOS.
+
+### Adicionado
+- **A análise do assistente mostra um terminal ao vivo** do que está rodando, com o tempo e o custo de cada etapa (#140).
+- **Um projeto cujo repositório tem workflows próprios usa esses workflows**; o assistente só pergunta a escolha do app quando não há nenhum (#142).
+- O menu da etapa no Roadmap abre a execução da etapa pela primeira opção, e uma etapa desativada se ativa pelo selo (#136, #131).
+- O Refresh da Arquitetura atualiza a main antes, e a run de um achado de refactor reanalisa quando termina (#137).
+- O Setup e o início de uma run real avisam quando o Git não tem identidade de commit (#134).
+
+### Alterado
+- **Nova tela de Execução**: um cabeçalho só nos Detalhes, as respostas dos gates em cards, um chat mais leve.
+- **Novo Início**: o que precisa de você primeiro, o fluxo em estações, a última vigília ao lado das últimas 24 horas.
+- **Novas abas da tela de Projeto**: Resumo, Execuções, Código, Qualidade, Relatórios e Configurações; um relatório abre em tela cheia (#139).
+- **Novo cartão de PR** no item do Roadmap, na execução e na tela de PRs: uma faixa de resultado, as verificações em blocos, o merge no cartão.
+- Uma issue de refactor entra ativada no roadmap, e o workflow de refactor segue o modo de trabalho do projeto (#132, #130).
+- O guarda de memória vem desligado por padrão (#129).
+- **Aceite de novo os workflows do repositório**: os workflows hero mudaram.
+
+### Corrigido
+- macOS: o guarda de memória mede certo (#128), o app se chama Craftorio no Dock e no menu (#135), a importação por fork avisa que espera o clone (#126), e a etapa 3 do assistente tem a seta de voltar (#127).
+- Um monorepo com workspaces ou um app Electron é detectado como full-stack, não frontend (#141).
+- O plano do Product Owner guarda só entradas que o workflow aceita, e o roadmap não para mais por isso (#133).
+- O menu da etapa do Roadmap abre inteiro dentro da janela (#131); textos em inglês que sobravam no pt-BR (#121); detalhes do assistente e do Setup (#122).
+- Falhas do Rust que já existem na base viram "base vermelha" (#120); o repositório de um projeto novo fica em repos/ (#99).
+- O engine nunca é pausado pelo terminal de onde foi iniciado (o PATH do shell de login é lido numa sessão própria).
+
 ## [1.1.1] - 2026-11-28
 
 > Um Roadmap mais leve, runs que resistem a uma recuperação, e a tela de Docs oferecendo só o que o item ainda precisa.
