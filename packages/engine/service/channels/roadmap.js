@@ -182,8 +182,9 @@ module.exports = (ctx) => {
         return { ...withEdit(projectId, edit), dropped, awaitingOwner: awaitingOwner || [] };
       },
     },
-    // #160 the Product Owner's reorganization ({ stages: [{ id?, name?, items: [{ id?, workflow, issues, ... }] }] }):
-    // only the planned items change (roadmap-reorganize.js), in one save; never refused for a live run, refused with nothing planned
+    // #160 the Product Owner's reorganization ({ seen?, stages: [{ id?, name?, items: [{ id?, workflow, issues, ... }] }] }):
+    // only the planned items change (roadmap-reorganize.js), in one save; never refused for a live run, refused with nothing
+    // planned or when an item was planned since the proposal (`seen`); the project's workflows name and check a new workflow (#133)
     {
       channel: 'roadmap:reorganize',
       method: 'reorganizeRoadmap',
@@ -192,7 +193,8 @@ module.exports = (ctx) => {
       fn: async ({ projectId, arrangement }) => {
         const id = project(projectId);
         const before = stagesOf(id);
-        roadmaps.reorganize(ctx.ws.backlog, id, arrangement, { issues: synced(projectId), alive: ctx.runAlive });
+        const workflows = (ctx.listWorkflows?.({ projectId: id }) || []).filter((w) => !w.error);
+        roadmaps.reorganize(ctx.ws.backlog, id, arrangement, { issues: synced(projectId), alive: ctx.runAlive, workflows });
         const edit = edited(id, before, 'Reorganized the roadmap', { keepAfter: true });
         await ctx.dispatchRoadmaps();
         return withEdit(projectId, edit);

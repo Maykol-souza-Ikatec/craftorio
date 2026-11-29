@@ -19,7 +19,8 @@
 // - runDefaultsSection(runDefaults, mode): a plan turn's prompt section on the project's configuration.
 // - turnMode(mode, ...): what an 'auto' question (the drawer) is before the turn: a draft still open is
 //   revised ('issue'); a question asking to reorganize or regroup the roadmap is 'reorganize' (#160, real or
-//   simulated); simulated, the scenario or the message tells; else it stays 'auto'.
+//   simulated) only when the roadmap has planned items (`planned`; the drawer's pill sends 'reorganize'
+//   itself); simulated, the scenario or the message tells; else it stays 'auto'.
 // - autoTurn(plan, issue): the real 'auto' turn: the plan's and the issue's rules, an answer of either
 //   shape, `intent` saying which (no intent is a plan).
 // - costOff(chosen, workflows, byDefault): no Cost step for a plan (#235): the workflow sent with the
@@ -92,10 +93,10 @@ function runDefaultsSection(runDefaults, mode = 'plan') {
 const INTENT_RULE = 'Decide from the owner\'s message what they want and say it in `intent`: `register` when they report a problem or describe one piece of work to file as an issue (answer with the fields of the issue rules below: `reply`, `questions`, `draft`...), `plan` for anything about the backlog, its order or its issues (answer with the plan\'s fields: `summary`, `groups`...). Follow only the rules of that intent.';
 
 /** The mode of a turn (see the header); `scenarioMode`: the mode of the simulated scenario forced, if any. */
-function turnMode(mode, { draftOpen, mock, scenarioMode, question }) {
+function turnMode(mode, { draftOpen, mock, scenarioMode, question, planned = false }) {
   if (mode !== 'auto') return mode;
   if (draftOpen) return 'issue';
-  if (REORGANIZE.test(String(question || ''))) return 'reorganize';
+  if (planned && REORGANIZE.test(String(question || ''))) return 'reorganize';
   if (!mock) return 'auto';
   return scenarioMode ?? (REGISTER.test(String(question || '')) ? 'issue' : 'plan');
 }

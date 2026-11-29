@@ -9,7 +9,9 @@
 // workflow it keeps and why. Apply sends the arrangement (`arrangementOf`: a group that is exactly one planned
 // item keeps its id, a merge is a new item, the k-th stage takes the k-th planned stage's id) to
 // api.reorganizeRoadmap in one save, then a toast with Undo (api.undoRoadmap, as backlog-roadmap.js undoToast);
-// "Restore an earlier version" also has it. Nothing planned: only the note, no Apply.
+// "Restore an earlier version" also has it. Nothing planned: only the note (backlog-po.js leaves out the
+// message's own text then), no Apply; an answer without a valid group: nothing beyond the message.
+// Apply sends `seen` (the planned items drawn): the engine refuses it when one was planned since.
 // Uses app.js globals (esc, t, errMsg, state) and window.RoadmapModel, window.StatusPill, window.BacklogPoOptions.
 /* global api */
 (() => {
@@ -20,9 +22,11 @@
   const keyOf = (msg) => String(msg?.ts || '');
   const refs = (x) => window.RoadmapModel.itemIssues(x);
   const stagesOf = (roadmap) => (roadmap?.stages || []).filter((s) => !window.RoadmapModel.isRelease(s));
-  // as po-reorganize.js plannedItems: what a reorganization may change
-  const isPlanned = (x, s) => !s.disabled && (x.status || 'planned') === 'planned' && !x.runId && !window.RoadmapModel.isFinished(x);
+  // what a reorganization may change: the engine's and the Product Owner's rule (#349: one copy)
+  const isPlanned = (x, s) => window.RoadmapModel.reorganizable(x, s);
   const heldStage = (s) => !!s.disabled || (s.items || []).some((x) => !isPlanned(x, s));
+  // the screen still shows the project the answer was applied on (as backlog-roadmap.js undoToast)
+  const sameProject = (ctx) => actions()?.projectId?.() === ctx.projectId;
 
   function before(msg) {
     const key = keyOf(msg);
@@ -36,10 +40,14 @@
     return order.map((n) => groups.filter((g) => g.stage === n));
   }
 
-  /** The arrangement roadmap:reorganize takes, from the stages before and the answer's groups. */
+  /**
+   * The arrangement roadmap:reorganize takes, from the stages before and the answer's groups; `seen`: the
+   * planned items the proposal was drawn from (the engine refuses it when one was planned since).
+   */
   function arrangementOf(stages, groups) {
     const slots = stages.filter((s) => !heldStage(s));
     return {
+      seen: stages.flatMap((s) => (s.items || []).filter((x) => isPlanned(x, s)).map((x) => x.id)),
       stages: wantedStages(groups).map((list, k) => ({
         ...(slots[k] ? { id: slots[k].id, name: slots[k].name || '' } : { name: list[0].name || '' }),
         items: list.map((g) => ({
@@ -92,7 +100,8 @@
   function html(msg, m, ctx) {
     const a = msg?.answer;
     if (!a) return '';
-    if (a.nothingPlanned || !a.groups?.length) return `<p class="small muted" data-testid="po-reorganize-empty">${t('backlog_po_reorganize.nothing_planned')}</p>`;
+    if (a.nothingPlanned) return `<p class="small muted" data-testid="po-reorganize-empty">${t('backlog_po_reorganize.nothing_planned')}</p>`;
+    if (!a.groups?.length) return ''; // no valid group: the message's text (and its invalid note) say why
     const stages = before(msg);
     const done = applied.has(keyOf(msg));
     const note = notes.get(keyOf(msg));
@@ -116,10 +125,11 @@
       const out = await api.reorganizeRoadmap(ctx.projectId, arrangementOf(before(msg), msg.answer.groups));
       applied.set(key, out?.edit || {});
       notes.delete(key);
-      actions().showRoadmap(out);
+      if (sameProject(ctx)) actions().showRoadmap(out);
       const run = async () => {
         const back = await api.undoRoadmap(ctx.projectId, out.edit.id);
         applied.delete(key);
+        if (!sameProject(ctx)) return; // the screen moved to another project meanwhile: its data stays, the undo was done
         actions().showRoadmap(back);
         ctx.render();
       };

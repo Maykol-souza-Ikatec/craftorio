@@ -73,6 +73,7 @@
     'backlog_po.suggest_too_big_for_one_run',
     'backlog_po.suggest_organize_into_epics',
   ];
+  const ASK_MODES = { 'backlog_po.suggest_reorganize_the_roadmap': 'reorganize' }; // #160: a suggestion asked in its own mode
   const moreQuestions = () => [...MORE_QUESTIONS, ...(window.BacklogActions?.data?.()?.roadmap?.stages?.length ? ['backlog_po.suggest_reorganize_the_roadmap'] : [])]; // #160: once the roadmap has stages
   // the workflow a filed issue is planned or assigned with: the project's default workflow (#195,
   // #790) unless picked in the select next to Create + roadmap (per draft)
@@ -85,7 +86,7 @@
   // unread: an answer the owner has not seen yet (#149); scenario: the simulated answer forced (#148)
   // window (#263): the conversation is shown in the Agents window's pane too; unreadCount: its badge
   // edits (#785): `${m}:${n}` → the owner's changes to a recommendation (backlog-po-options.js); runDefaults: the project's
-  const po = { open: false, busy: false, projectId: null, messages: [], pending: null, error: null, notes: {}, mode: 'plan', files: [], placeEpic: {}, attached: [], extras: {}, unread: false, unreadCount: 0, scenario: '', live: null, liveIn: null, elsewhere: false, since: 0, notice: '', window: false, moreSuggestions: false, leftDraft: false, runDefaults: null, edits: {} };
+  const po = { open: false, busy: false, projectId: null, messages: [], pending: null, error: null, notes: {}, mode: 'plan', files: [], placeEpic: {}, attached: [], extras: {}, unread: false, unreadCount: 0, scenario: '', live: null, liveIn: null, elsewhere: false, since: 0, notice: '', window: false, moreSuggestions: false, leftDraft: false, runDefaults: null, edits: {}, askMode: null };
   let winChat = null; // the Agents window's chat of this conversation (#263), while its pane shows it
   const NO_PROJECT = 'Choose a project in the Backlog first: the Product Owner plans for the project of the Backlog\'s project select.';
   const $p = (sel) => document.querySelector(sel);
@@ -228,6 +229,8 @@
 
   async function ask(question) {
     const q = String(question || '').trim();
+    const askMode = po.askMode; // #160: the pill's mode, for this question only
+    po.askMode = null;
     // #234: no silent no-op when no project is selected
     if (q && !po.busy && !po.projectId) showNotice(NO_PROJECT);
     if (!q || po.busy || !po.projectId) return;
@@ -243,6 +246,8 @@
     if (mode === 'plan') window.BacklogPoSettings?.clearOverride();
     // #785: no toggle: the PO decides from the message, unless the owner just left an open draft
     if (mode === 'plan' && !(po.leftDraft && openDraftIndex() >= 0)) mode = 'auto';
+    // #160: a suggestion asked in its own mode (the reorganize pill), for this question only
+    if (mode === 'auto' && askMode) mode = askMode;
     Object.assign(po, { busy: true, pending: q, error: null, notice: '', since: Date.now(), live: window.LiveTurn.create({ agent: t('backlog_po.product_owner') }) });
     // #234: the question and the live turn in view, whatever the scroll position was
     render({ scroll: 'end' });
@@ -602,7 +607,7 @@
     msg = simulatedMeta(msg);
     const meta = `Product Owner · ${esc(time)}${msg.model ? ` · ${esc(msg.model)}` : ''} · ${esc(fmtCost(msg.costUsd || 0))}${calib}${msg.stopped ? ` <span class="badge warn" title="${t('backlog_po.you_stopped_this_turn_the_answer')}">${t('backlog_po.stopped')}</span>` : ''}`;
     return `<div class="sup-wmsg po-msg${msg.error ? ' error' : ''}" data-msg="${m}"><div class="sup-wmsg-meta">${meta}</div>
-      <div class="md md-compact">${msg.error ? esc(msg.text) : markdownHtml(msg.text || '')}</div>
+      ${msg.mode === 'reorganize' && msg.answer?.nothingPlanned ? '' : `<div class="md md-compact">${msg.error ? esc(msg.text) : markdownHtml(msg.text || '')}</div>`}
       ${msg.invalid ? `<p class="small muted">${t(msg.mode === 'issue' ? 'backlog_po.the_answer_had_no_valid_draft' : 'backlog_po.the_answer_had_no_valid_proposal', { invalid: esc(msg.invalid) })}</p>` : ''}
       ${proposalHtml(msg, m)}${issueHtml(msg.issue, m)}</div>`;
   }
@@ -646,7 +651,8 @@
     // #234: locked while a question is in flight (the text box stays free). Drawn before the chat's
     // update, so the chat locks them too while its send is still in flight after ask() has ended
     const off = po.busy ? ' disabled' : '';
-    const chip = (key) => `<button class="chip" type="button" data-testid="po-pill" data-q="${esc(t(key))}"${off}>${esc(t(key))}</button>`;
+    // #160: the reorganize suggestion asks in mode 'reorganize' itself (data-ask), whatever the roadmap holds
+    const chip = (key) => `<button class="chip" type="button" data-testid="po-pill" data-q="${esc(t(key))}"${ASK_MODES[key] ? ` data-ask="${ASK_MODES[key]}"` : ''}${off}>${esc(t(key))}</button>`;
     $p('#po-chips').innerHTML = issueMode ? '' : [...MAIN_QUESTIONS.map(chip),
       `<button class="chip" type="button" data-testid="po-pill" data-mode="issue"${off} title="${t('backlog_po.describe_an_issue_the_product_owner')}">${t('backlog.register_an_issue')}</button>`,
       ...(po.moreSuggestions ? moreQuestions().map(chip) : [`<button class="chip" type="button" data-testid="po-suggestion-more" data-more${off}>${t('backlog_po.suggestions_more')}</button>`])].join('');
@@ -905,7 +911,10 @@
   $p('#po-chips').onclick = (e) => {
     const c = e.target.closest('[data-q], [data-mode], [data-more]');
     if (c?.dataset.mode) setMode(c.dataset.mode);
-    else if (c && 'more' in c.dataset) { if (!po.busy) { po.moreSuggestions = true; render(); } } else if (c) chat.ask(c.dataset.q);
+    else if (c && 'more' in c.dataset) { if (!po.busy) { po.moreSuggestions = true; render(); } } else if (c) {
+      if (!po.busy) po.askMode = c.dataset.ask || null; // #160: read (and cleared) by ask()
+      chat.ask(c.dataset.q);
+    }
   };
   const DRAFT_ACTS = ['append', 'comment', 'create', 'create-assign', 'create-roadmap', 'discard', 'revise'];
   // an applied group's badge (#140): the Roadmap at its stage, or its run; the drawer gives way

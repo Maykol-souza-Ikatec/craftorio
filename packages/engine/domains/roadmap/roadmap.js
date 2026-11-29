@@ -71,9 +71,11 @@ const {
   isRelease,
   ITEM_STATES,
   pendingRelease,
+  refNumber,
   releaseEntries,
   stageNumber,
   STATES,
+  testsLater,
   waitsFor,
 } = require('@craftorio/shared/roadmap-model');
 const { writeJsonSafe } = require('../workspace/state-file');
@@ -98,9 +100,6 @@ const {
 
 /** @typedef {import('@craftorio/shared/types').Roadmap} Roadmap */
 /** @typedef {((runId: string) => any) | null} Alive `alive(runId)`: as for `runIsAlive` */
-
-// #205: a test-backfill item (#631: or test-batch.yaml, its old alias) tests the issues the items before it implemented
-const testsLater = (item) => ['test-backfill.yaml', 'test-batch.yaml'].includes(path.basename(String(item?.workflow || '')));
 
 const roadmapFile = (dir, projectId) => path.join(dir, `${path.basename(String(projectId))}.roadmap.json`);
 /** @returns {Roadmap} */
@@ -225,7 +224,7 @@ const findStage = (roadmap, stageId) => roadmap.stages.find((s) => s.id === stag
 
 // One issue of an item, from a number, an issue of the synced backlog or an item's issue.
 function issueOf(ref, known) {
-  const number = Number(typeof ref === 'object' ? ref?.number : ref);
+  const number = refNumber(ref);
   if (!Number.isInteger(number) || number <= 0) throw new Error(`Not an issue number: ${JSON.stringify(ref)}`);
   const synced = known.get(number);
   const src = { ...(typeof ref === 'object' ? ref : {}), ...(synced || {}) };
@@ -477,7 +476,6 @@ function propose(dir, projectId, proposal, { replace = false, issues = [], alive
   // #238: archived issues are left out of a proposal, #90: unapproved outside ones too (awaitingOwner); the rest is kept
   const awaitingOwner = issueAuthor.proposalAwaitingOwner(proposal, issues);
   const archived = new Set([...(issues || []).filter(isArchived).map((i) => i.number), ...awaitingOwner]);
-  const refNumber = (i) => Number(typeof i === 'object' ? i?.number : i);
   const stages = (Array.isArray(proposal) ? proposal : proposal?.stages || []).map((s) => ({
     ...s,
     items: (s?.items || []).map((x) => {
@@ -496,8 +494,8 @@ function propose(dir, projectId, proposal, { replace = false, issues = [], alive
       ...s, id: null,
       items: (s?.items || []).map((x) => {
         const refs = Array.isArray(x?.issues) && x.issues.length ? x.issues : x?.number ? [x] : [];
-        const keep = refs.filter((i) => !have.has(Number(typeof i === 'object' ? i.number : i)));
-        dropped = dropped.concat(refs.filter((i) => !keep.includes(i)).map((i) => Number(typeof i === 'object' ? i.number : i)));
+        const keep = refs.filter((i) => !have.has(refNumber(i)));
+        dropped = dropped.concat(refs.filter((i) => !keep.includes(i)).map(refNumber));
         return { ...x, id: null, number: undefined, issues: keep };
       }).filter((x) => x.issues.length),
     }));
@@ -512,8 +510,12 @@ function propose(dir, projectId, proposal, { replace = false, issues = [], alive
   return { roadmap, dropped, awaitingOwner };
 }
 
-/** #160: the Product Owner's arrangement of the planned items (roadmap-reorganize.js) in one write; never refused for a live run, the state is kept. */
-const reorganize = (dir, projectId, arrangement, { issues = [], alive = null } = {}) => updateRoadmap(dir, projectId, (r) => ({ ...r, stages: cleanStages(reorganized(r, arrangement, { testsLater }), { issues, previous: r, alive }) }));
+/**
+ * #160: the Product Owner's arrangement of the planned items (roadmap-reorganize.js) in one write; never
+ * refused for a live run, the state is kept. `workflows`: the project's ([{ file, name, inputs }]), to name
+ * an item's new workflow and check its inputs (#133).
+ */
+const reorganize = (dir, projectId, arrangement, { issues = [], alive = null, workflows = null } = {}) => updateRoadmap(dir, projectId, (r) => ({ ...r, stages: cleanStages(reorganized(r, arrangement, { workflows }), { issues, previous: r, alive }) }));
 
 /** Takes issues out of the items not finished and not running (they were assigned elsewhere); empty items and stages go. */
 function dropIssues(dir, projectId, numbers, { alive = null } = {}) {

@@ -1382,7 +1382,7 @@ async function ask(/** @type {Record<string, any>} */ { backlogDir, projectId, r
   if (!q) throw new Error('Ask a question.');
   const byDefault = DefaultWorkflow.resolve(defaultWorkflow, (workflows || []).map((w) => w.file)).file;
   const previous = readConversation(backlogDir, projectId);
-  const turnMode = poChosen.turnMode(mode, { draftOpen: !!currentDraft(previous), mock, scenarioMode: MOCK_SCENARIOS[scenario], question: q });
+  const turnMode = poChosen.turnMode(mode, { draftOpen: !!currentDraft(previous), mock, scenarioMode: MOCK_SCENARIOS[scenario], question: q, planned: poReorganize.plannedItems(data?.roadmap).length > 0 });
   let issueMode = turnMode === 'issue';
   const reorganizeMode = turnMode === 'reorganize';
   const nothingPlanned = poReorganize.nothingToDo(turnMode, data); // #160: answered without a model call
@@ -1473,7 +1473,7 @@ async function ask(/** @type {Record<string, any>} */ { backlogDir, projectId, r
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, `${message.ts.replace(/[:.]/g, '-')}.md`), `${String(analysis || '').trim()}\n\n\`\`\`json\n${JSON.stringify(raw, null, 2)}\n\`\`\`\n`);
   } else if (reorganizeMode) {
-    const answer = poReorganize.normalize(raw, { data, workflows, defaultWorkflow: byDefault });
+    const answer = poReorganize.normalize(raw, { data, workflows, defaultWorkflow: byDefault, runDefaults });
     message = appendMessage(backlogDir, projectId, { role: 'po', ...tag, text: answer.summary, answer, model, costUsd, ...(invalid ? { invalid } : {}) });
   } else {
     // #670: a question naming a spec: its issues (the model's, or one per phase when simulated) and their mockup coverage
@@ -1641,7 +1641,7 @@ async function callAgent({ mode = 'plan', question = '', report, previous = [], 
     planMode && workflow ? workflowSection(workflow, costOff) : '',
     kindsSection(workflowKinds, planMode),
     poChosen.runDefaultsSection(runDefaults, mode),
-    selection.length ? SELECTION_RULES : '',
+    selection.length && mode !== 'reorganize' ? SELECTION_RULES : '', // #160: a reorganize turn's report names the attached issues itself
     mockupsFor(mode, folder, question),
     report,
     issueMode ? issueContext(previous) : planMode ? previousExchanges(previous) : '',

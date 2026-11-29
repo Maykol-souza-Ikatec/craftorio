@@ -199,6 +199,21 @@
   /** #196: an item that could not start (an error and no run), not finished. */
   const refusedStart = (item) => !!item && !item.runId && !!item.error && !isFinished(item);
 
+  /** #205: a test-backfill item (#631: or test-batch.yaml, its old alias) tests the issues the items before it implemented. */
+  const testsLater = (item) => ['test-backfill.yaml', 'test-batch.yaml'].includes(String(item?.workflow || '').split(/[\\/]/).pop());
+
+  /** An issue reference's number: a number, or an issue's `number`. */
+  const refNumber = (ref) => Number(typeof ref === 'object' ? ref?.number : ref);
+
+  /**
+   * #160: whether a reorganization may change an item: planned (the file's status, or the view's), no run,
+   * not finished, not refused at its start (#196), not a test-backfill item, in an enabled stage. The
+   * engine (roadmap-reorganize.js), the Product Owner's turn (po-reorganize.js) and the drawer's
+   * before/after (backlog-po-reorganize.js) all ask this.
+   */
+  const reorganizable = (item, stage) => !!item && !stage?.disabled && (item.status || 'planned') === 'planned'
+    && !item.runId && !isFinished(item) && !refusedStart(item) && !testsLater(item);
+
   const yes = () => ({ allowed: true, reason: '' });
   const no = (reason) => ({ allowed: false, reason });
 
@@ -584,9 +599,11 @@
     pausingAfterStage,
     pendingRelease,
     pillStatus,
+    refNumber,
     refusedStart,
     releaseEntries,
     releaseView,
+    reorganizable,
     runningStage,
     scopedStage,
     stackDepth,
@@ -595,6 +612,7 @@
     stageCount,
     stageNumber,
     stageProgress,
+    testsLater,
     unfinishedItems,
     unfoldReleases,
     waitsFor,

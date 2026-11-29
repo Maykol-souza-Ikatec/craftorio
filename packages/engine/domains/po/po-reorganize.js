@@ -4,16 +4,17 @@
 // roadmap the drawer sent (`data.roadmap`, the view: statuses as the runs say) and answers a new arrangement
 // of the planned items only; the drawer shows it before/after (fronts/build/views/backlog/backlog-po-reorganize.js)
 // and Apply sends it to roadmap:reorganize (domains/roadmap/roadmap-reorganize.js).
-// - plannedItems(roadmap): the items it may change: planned, no run, not finished, not a test-backfill
-//   item, not in a disabled stage.
+// - plannedItems(roadmap): the items it may change (RoadmapModel.reorganizable, the engine's and the drawer's rule).
 // - TURN: the turn's skill, rules, schema (REORGANIZE_SCHEMA: groups like a plan's, `stage` the order) and
 //   step id. Not the plan's ANSWER_SCHEMA (conflicts, enrich...): a reorganization plans nothing new.
-// - report({ data, workflows }): the prompt's roadmap, stage by stage, held items marked, then the planned ones.
+// - report({ data, workflows, selection }): the prompt's roadmap, stage by stage, held items marked, then the
+//   planned ones; the issues the owner attached (#169) named as the ones to rearrange, the others stay where
+//   they are (product-owner.js sends no SELECTION_RULES to this turn).
 // - normalize(raw, ...): the model's groups kept to the planned issues (each in one group), a known workflow,
 //   stages numbered 1..n in order; `itemId` when a group is exactly one planned item (a move), `sources` the
 //   planned items it takes; `workflowReason` when its issues sat on different workflows (the model's
-//   `workflow_reason`, else a line naming the one kept); #133: inputs the workflow would refuse are dropped
-//   and named in `warnings`. Planned issues no group places go (`left`: the before/after shows them).
+//   `workflow_reason`, else a line naming the one kept); the inputs through groupInputs (#785: never one equal
+//   to the project's default), then #133: inputs the workflow would refuse are dropped and named in `warnings`. Planned issues no group places go (`left`: the before/after shows them).
 // - mock({ data, calibration, cost }): the simulated answer: the planned issues merged in roadmap order, one
 //   group while the strategy's cap allows (poCalibration.groupCap; an issue without a complexity counts 1),
 //   on the workflow most of them were planned on. Nothing planned: `nothingPlanned`, no group (never a model call).
@@ -21,19 +22,18 @@
 const path = require('path');
 const DefaultWorkflow = require('@craftorio/shared/default-workflow');
 const poCalibration = require('@craftorio/shared/po-calibration');
-const { isFinished, isRelease } = require('@craftorio/shared/roadmap-model');
+const { isRelease, reorganizable } = require('@craftorio/shared/roadmap-model');
 const { itemIssues } = require('../backlog/issues');
-const { testsLater } = require('../roadmap/roadmap');
 const { complexityOf } = require('./po-size');
-const { validGroupInputs, workflowInputs } = require('./po-chosen-inputs');
+const { groupInputs, validGroupInputs, workflowInputs } = require('./po-chosen-inputs');
 
 const NOTHING_PLANNED = 'Nothing is planned on the roadmap: there is nothing to reorganize. Running, waiting, done, failed and parked items stay where they are.';
 
 /** The items a reorganization may change, in roadmap order: [{ item, stage, n }] (n: the stage's number). */
 function plannedItems(roadmap) {
-  return (roadmap?.stages || []).filter((s) => !isRelease(s)).flatMap((s, k) => (s.disabled ? [] : (s.items || [])
-    .filter((x) => (x.status || 'planned') === 'planned' && !x.runId && !isFinished(x) && !testsLater(x))
-    .map((item) => ({ item, stage: s, n: k + 1 }))));
+  return (roadmap?.stages || []).filter((s) => !isRelease(s)).flatMap((s, k) => (s.items || [])
+    .filter((x) => reorganizable(x, s))
+    .map((item) => ({ item, stage: s, n: k + 1 })));
 }
 
 const numbersOf = (item) => itemIssues(item).map((i) => i.number);
@@ -73,9 +73,11 @@ const RULES = [
 ].join('\n');
 
 /** The prompt's roadmap (see the header). */
-function report({ data, workflows }) {
+function report({ data, workflows, selection = [] }) {
   const planned = plannedItems(data?.roadmap);
   const ids = new Set(planned.map((p) => p.item.id));
+  const plannedNumbers = new Set(planned.flatMap((p) => numbersOf(p.item)));
+  const attached = (selection || []).map(Number).filter((n) => plannedNumbers.has(n));
   const stages = (data?.roadmap?.stages || []).filter((s) => !isRelease(s)).map((s, k) => [
     `### Stage ${k + 1}${s.name ? ` "${s.name}"` : ''}${s.disabled ? ' (disabled: held)' : ''}`,
     ...(s.items || []).map((x) => `- ${ids.has(x.id) ? 'planned' : `${x.status || 'planned'}, held`} · \`${x.workflow}\` · ${numbersOf(x).map((n) => issueLine(n, data, x)).join(', ')}`),
@@ -83,6 +85,7 @@ function report({ data, workflows }) {
   return [
     `## The roadmap (${data?.roadmap?.state || 'planned'})\n${stages.join('\n\n') || '(empty)'}`,
     `## Planned items you reorganize\n${planned.map((p) => `- stage ${p.n}, \`${p.item.workflow}\`: ${numbersOf(p.item).map((n) => issueLine(n, data, p.item)).join(', ')}`).join('\n')}`,
+    ...(attached.length ? [`## Issues the owner attached\nThe question is about these planned issues: rearrange them; keep every other planned issue in a group as it is planned now (its issues, its workflow, its stage).\n${attached.map((n) => `- ${issueLine(n, data, planned.find((p) => numbersOf(p.item).includes(n))?.item)}`).join('\n')}`] : []),
     `## Workflows\n${(workflows || []).map((w) => `- \`${w.file}\`: ${w.name || w.file}`).join('\n')}`,
   ].join('\n\n');
 }
@@ -98,7 +101,7 @@ function sourcesOf(issues, planned) {
 const keptLine = (workflow, from) => `Keeps ${workflow}: its issues were planned on ${from.join(', ')}, and one run takes one workflow.`;
 
 /** The model's answer kept to the planned issues (see the header). */
-function normalize(raw, { data, workflows = [], defaultWorkflow = null }) {
+function normalize(raw, { data, workflows = [], defaultWorkflow = null, runDefaults = null }) {
   const planned = plannedItems(data?.roadmap);
   if (!planned.length) return { summary: NOTHING_PLANNED, groups: [], nothingPlanned: true };
   const open = new Set(planned.flatMap((p) => numbersOf(p.item)));
@@ -110,7 +113,9 @@ function normalize(raw, { data, workflows = [], defaultWorkflow = null }) {
     const { sources, itemId, workflows: from } = sourcesOf(issues, planned);
     const asked = path.basename(String(g.workflow || ''));
     const workflow = !files.length || files.includes(asked) ? asked || sources[0]?.workflow : fallback;
-    const { inputs, dropped } = validGroupInputs(g.inputs, workflowInputs(workflows, workflow), workflow);
+    const defs = workflowInputs(workflows, workflow);
+    const model = g.inputs && typeof g.inputs === 'object' && !Array.isArray(g.inputs) ? g.inputs : {};
+    const { inputs, dropped } = validGroupInputs(groupInputs(model, {}, defs, runDefaults), defs, workflow);
     const why = String(g.workflow_reason || '').trim() || (from.length > 1 || (from.length && from[0] !== workflow) ? keptLine(workflow, from) : '');
     return {
       name: String(g.name || '').trim(), issues, workflow, stage: Number.isInteger(g.stage) && g.stage > 0 ? g.stage : k + 1, reason: String(g.reason || '').trim(),
