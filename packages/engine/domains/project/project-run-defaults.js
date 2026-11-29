@@ -11,7 +11,8 @@
 //   test_command, check_command, check_commands (#50: no workflow input, what the check runs without a
 //   check_command: the `check` script, else the linter and type checker found in the folder) and
 //   check_rewrites (those it does not run because they rewrite files: { name, why }), e2e_tests, e2e_command, ui_folders, screenshots, steps_folders and
-//   the project's kind (backend / frontend / full-stack; #84: docs, no code). No Node assumption: an `npm …` command only
+//   the project's kind (backend / frontend / full-stack; #84: docs, no code; #141: npm workspaces' package.json
+//   read too, a desktop shell (electron, tauri, nw) or a main/bin entry starting a Node http server is a server). No Node assumption: an `npm …` command only
 //   when the project's package.json has that script; no E2E unless an E2E suite was found (and the
 //   profile does not say unit tests only). A backend project gets no UI default: ui_folders [],
 //   screenshots off, e2e_tests off, steps_folders []. #80: pages at the root give the UI folder './'
@@ -67,6 +68,47 @@ const MAX_DEPTH = 4;
 const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };
 const isDir = (p) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } };
 const exists = (folder, rel) => { try { return fs.existsSync(path.join(folder, rel)); } catch { return false; } };
+const readText = (file) => { try { return fs.readFileSync(file, 'utf8'); } catch { return ''; } };
+
+// #141: desktop shells: their main process is the project's server side
+const DESKTOP_DEPS = [
+  '@tauri-apps/api',
+  'electron',
+  'nw',
+];
+// #141: an entry file that starts a Node http server: a createServer call and the http / https module
+const CREATE_SERVER = /\bcreateServer\s*\(/;
+const HTTP_MODULE = /['"](?:node:)?https?['"]/;
+
+// #141: the folders of the root package.json's npm workspaces (an array or { packages }); `<dir>/*` lists
+// <dir>'s subfolders, a plain path is that folder, other globs are skipped; only folders inside the project
+function workspaceDirs(folder, pkg) {
+  const globs = Array.isArray(pkg?.workspaces) ? pkg.workspaces : Array.isArray(pkg?.workspaces?.packages) ? pkg.workspaces.packages : [];
+  const dirs = [];
+  for (const raw of globs) {
+    const glob = String(raw || '').replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '');
+    if (!glob || glob.split('/').includes('..')) continue;
+    if (/^[^*?]+\/\*$/.test(glob)) {
+      const base = path.join(folder, glob.slice(0, -2));
+      let entries = [];
+      try { entries = fs.readdirSync(base, { withFileTypes: true }); } catch { /* no such folder */ }
+      for (const e of entries) if (e.isDirectory() && !e.name.startsWith('.') && e.name !== 'node_modules') dirs.push(path.join(base, e.name));
+    } else if (!/[*?{[]/.test(glob) && isDir(path.join(folder, glob))) {
+      dirs.push(path.join(folder, glob));
+    }
+  }
+  return dirs;
+}
+
+// #141: whether a package's `main` or `bin` entry starts a Node http server: a static read of the entry file
+// only (never required nor run, its own requires not followed)
+function startsHttpServer(dir, pkg) {
+  const bin = typeof pkg?.bin === 'string' ? [pkg.bin] : Object.values(pkg?.bin && typeof pkg.bin === 'object' ? pkg.bin : {});
+  return [pkg?.main, ...bin].filter((e) => typeof e === 'string' && e).some((entry) => {
+    const text = readText(path.join(dir, entry));
+    return CREATE_SERVER.test(text) && HTTP_MODULE.test(text);
+  });
+}
 
 /** #630: the package.json script that runs the E2E suite (e2e, test:e2e...), as `npm run <name>`, or null. */
 function detectE2eCommand(folder) {
@@ -133,15 +175,21 @@ function isEmptyProject(folder) {
  * What the project's files tell for its runs: { node, webFramework, server, uiFolders, e2eCommand,
  * e2eSuite, stepsFolders, kind }. #84: kind docs when it holds no code (documents only). #57: kind null
  * (undecided) for an empty project (isEmptyProject): its first change decides whether it has screens.
+ * #141: server and webFramework read the npm workspaces' package.json too; a desktop shell (DESKTOP_DEPS) and a
+ * `main` / `bin` entry that starts a Node http server (startsHttpServer, a static read) make a server.
  */
 function projectFacts(folder) {
   if (!folder || !isDir(folder)) return { node: false, webFramework: false, server: false, uiFolders: [], e2eCommand: null, e2eSuite: false, stepsFolders: [], kind: 'backend' };
   const pkg = readJson(path.join(folder, 'package.json'));
-  const deps = Object.keys({ ...pkg?.dependencies, ...pkg?.devDependencies });
+  // #141: the root and its npm workspaces, their dependencies read as if they were the root's
+  const packages = [{ dir: folder, json: pkg }, ...workspaceDirs(folder, pkg).map((dir) => ({ dir, json: readJson(path.join(dir, 'package.json')) }))].filter((p) => p.json);
+  const deps = packages.flatMap((p) => Object.keys({ ...p.json.dependencies, ...p.json.devDependencies }));
   const webFramework = deps.some((d) => WEB_DEPS.includes(d));
-  // another toolchain than Node (Cargo, Go, Maven...) is a service; so is a Node server framework
+  // another toolchain than Node (Cargo, Go, Maven...) is a service; so is a Node server framework, a desktop
+  // shell (#141) and a `main` / `bin` entry that starts a Node http server (#141)
   const otherToolchain = String(detectLanguage(folder) || '').split(',').some((l) => l && l !== 'js');
-  const server = otherToolchain || deps.some((d) => SERVER_DEPS.includes(d)) || ['server', 'api'].some((d) => isDir(path.join(folder, d)));
+  const server = otherToolchain || deps.some((d) => SERVER_DEPS.includes(d) || DESKTOP_DEPS.includes(d))
+    || packages.some((p) => startsHttpServer(p.dir, p.json)) || ['server', 'api'].some((d) => isDir(path.join(folder, d)));
   const ui = uiFolders(folder);
   const e2eCommand = detectE2eCommand(folder);
   const e2eSuite = !!e2eCommand || E2E_CONFIGS.some((f) => exists(folder, f));
