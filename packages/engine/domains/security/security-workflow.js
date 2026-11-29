@@ -11,6 +11,8 @@
 // - stillReported(inputs, raws): the raw findings (security-parsers.js) of the tools run again that are still the
 //   run's finding: a dependency or a malicious package by package (the ids are the store's, not the raws'), a
 //   secret by file (and line when given), a code finding by rule and file.
+// - acceptedRiskOf(summary): a finished run's outputs.accepted_risk (the owner's reason at major_gate) and its
+//   `findings` input → { reason, ids }, or null; the Security channel marks those findings accepted with it.
 
 'use strict';
 
@@ -73,7 +75,30 @@ function stillReported(inputs, raws) {
   return list.filter((r) => r.kind === 'code' && r.rule === String(inputs?.rule || '') && r.file === file);
 }
 
+// the run's `findings` input: the array runInputsOf gives, or the same ids as text (JSON, spaces or commas)
+function findingIdsOf(value) {
+  if (Array.isArray(value)) return unique(value.map(String));
+  const text = String(value || '').trim();
+  if (text.startsWith('[')) {
+    try { return findingIdsOf(JSON.parse(text)); } catch { /* not JSON: split it */ }
+  }
+  return unique(text.split(/[\s,]+/));
+}
+
+/**
+ * A finished Security run whose owner accepted the risk at major_gate → { reason, ids } (the findings to mark
+ * accepted, security-findings.js acceptRisk); null for any other run.
+ * @param {any} summary the workflow.finished summary
+ */
+function acceptedRiskOf(summary) {
+  const reason = String(summary?.outputs?.accepted_risk || '').trim();
+  if (!reason) return null;
+  const ids = findingIdsOf(summary?.inputs?.findings);
+  return ids.length ? { reason, ids } : null;
+}
+
 module.exports = {
+  acceptedRiskOf,
   runInputsOf,
   stillReported,
   withoutMajor,

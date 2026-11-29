@@ -25,6 +25,8 @@
 //   finding's `filed` says where (`where`: local, advisory, platform) and why (`visibility`); a local issue the
 //   sync renumbered is read at its current number (local-backlog.js renumberedFrom).
 // - security:acceptRisk / security:reopen: the owner's accepted risk, with a reason and a number of days.
+//   A finished Security run whose owner accepted the risk at major_gate (outputs.accepted_risk) marks its
+//   findings accepted the same way, for 90 days (#159, run:event listener).
 // A secret's value never reaches a finding: gitleaks redacts its report and the platform's secret alerts are
 // read without their `secret` field. Stored under <workspace>/security/<project id>/.
 
@@ -52,6 +54,8 @@ const { args, listOf, nullable, shape } = schemas;
 const { BOOL, FLAG, INT, NUMBER, OBJECT, PROJECT_ID, STRING } = schemas;
 
 const DAY = 864e5;
+// #159: how long a risk the owner accepted at a Security run's major_gate stays accepted
+const RUN_ACCEPTED_DAYS = 90;
 const MAX_DAYS = 365;
 const ALERTS_STALE_MS = DAY;
 // #158: how long a repository's visibility read stays good (a private repository made public must not keep filing publicly)
@@ -323,6 +327,26 @@ module.exports = (ctx) => {
     findings.writeState(root(), p.id, state);
     return read({ projectId: p.id });
   }
+
+  // #159: a Security run whose owner accepted the risk at major_gate marks its findings accepted with the reason
+  // (for RUN_ACCEPTED_DAYS; the tab's "Reopen" or the term ends it), like the tab's own "Accept the risk"
+  function onRunFinished(ev) {
+    const summary = ev?.type === 'workflow.finished' ? ev.summary : null;
+    if (!summary || summary.mock || !summary.project_id || !ctx.ws) return;
+    const accepted = securityWorkflow.acceptedRiskOf(summary);
+    if (!accepted) return;
+    try {
+      const p = projectOf(summary.project_id);
+      const state = findings.readState(root(), p.id);
+      const until = new Date(Date.now() + RUN_ACCEPTED_DAYS * DAY);
+      const known = accepted.ids.filter((id) => state.findings[id]);
+      for (const id of known) findings.acceptRisk(state, id, { reason: accepted.reason, until });
+      if (known.length) findings.writeState(root(), p.id, state);
+    } catch (e) {
+      console.error('Security accepted risk:', e.message);
+    }
+  }
+  ctx.events?.on?.('run:event', onRunFinished);
 
   const ON_PROJECT = args({ projectId: PROJECT_ID }, ['projectId']);
   const ON_FINDING = (more = {}, required = []) => args({ projectId: PROJECT_ID, findingId: FINDING_ID, ...more }, ['projectId', 'findingId', ...required]);
