@@ -1694,8 +1694,8 @@ steps:
       - {{ g.requirement }}: {{ g.reason }}{% endfor %}
       The rest is on branch `{{ steps.develop.output.branch }}`; the code review has not run yet.
     choices:
-      - { id: continue, label: "Continue without them", help: "Accepts the gaps: the run goes on to the review and the tests with what was done." }
-      - { id: stop,     label: "Stop the run as failed (branch kept to resume)", help: "Ends the run as failed; nothing is merged and its branch keeps the work to resume it." }
+      - { id: continue, label: "Continue without them", label_key: engine.continue_without_them, help: "Accepts the gaps: the run goes on to the review and the tests with what was done.", help_key: engine.requirements_left_out_continue_help }
+      - { id: stop,     label: "Stop the run as failed (branch kept to resume)", label_key: engine.merge_blocked_stop, help: "Ends the run as failed; nothing is merged and its branch keeps the work to resume it.", help_key: engine.merge_blocked_stop_help }
     transitions:
       # nothing committed yet: the developer commits the rest first
       - when: "choice == 'continue' and not (steps.develop.output.committed or steps.develop.output.no_change)"
@@ -1734,8 +1734,8 @@ steps:
       - {{ i.issue }}: {{ i.summary }}{% endif %}{% endfor %}
       The other issues are done on branch `{{ steps.develop.output.branch }}`.
     choices:
-      - { id: continue, label: "Continue without them", help: "The run goes on with the issues that are done; the others stay open." }
-      - { id: stop,     label: "Stop the run as failed (branch kept to resume)", help: "Ends the run as failed; nothing is merged and its branch keeps the work to resume it." }
+      - { id: continue, label: "Continue without them", label_key: engine.continue_without_them, help: "The run goes on with the issues that are done; the others stay open.", help_key: engine.issue_not_done_continue_help }
+      - { id: stop,     label: "Stop the run as failed (branch kept to resume)", label_key: engine.merge_blocked_stop, help: "Ends the run as failed; nothing is merged and its branch keeps the work to resume it.", help_key: engine.merge_blocked_stop_help }
     transitions:
       - when: "choice == 'continue' and inputs.validation == 'validated' and vars.owner_validated != 'yes' and inputs.screenshots != 'off'"
         goto: developer_screenshots
@@ -2365,8 +2365,8 @@ steps:
   - id: check_failed
     fragment: check-pipeline
     choices:
-      - { id: continue, label: "Continue to the review anyway", help: "The review and the suite run; the change is reported as not passing the rule checks." }
-      - { id: stop,     label: "Stop the run as failed (branch kept to resume)", help: "Ends the run as failed; nothing is merged and its branch keeps the work to resume it." }
+      - { id: continue, label: "Continue to the review anyway", label_key: engine.check_failed_continue, help: "The review and the suite run; the change is reported as not passing the rule checks.", help_key: engine.check_failed_continue_help }
+      - { id: stop,     label: "Stop the run as failed (branch kept to resume)", label_key: engine.merge_blocked_stop, help: "Ends the run as failed; nothing is merged and its branch keeps the work to resume it.", help_key: engine.merge_blocked_stop_help }
     transitions:
       - when: "choice == 'stop'"
         goto: end
@@ -2534,9 +2534,9 @@ steps:
       Building again only helps once the environment is fixed (e.g. the process holding a file
       of the worktree is stopped: the orchestrator stops the ones started from the worktree).
     choices:
-      - { id: continue, label: "Continue to verification anyway", help: "The verification runs with the build still failing; the change may be merged without a green build." }
-      - { id: retry,    label: "Build again (I fixed the environment)", help: "Runs the build again; useful only after you fixed what blocked it." }
-      - { id: stop,     label: "Stop the run as failed (branch kept to resume)", help: "Ends the run as failed; nothing is merged and its branch keeps the work to resume it." }
+      - { id: continue, label: "Continue to verification anyway", label_key: engine.build_failed_continue, help: "The verification runs with the build still failing; the change may be merged without a green build.", help_key: engine.build_failed_continue_help }
+      - { id: retry,    label: "Build again (I fixed the environment)", label_key: engine.build_failed_retry, help: "Runs the build again; useful only after you fixed what blocked it.", help_key: engine.build_failed_retry_help }
+      - { id: stop,     label: "Stop the run as failed (branch kept to resume)", label_key: engine.merge_blocked_stop, help: "Ends the run as failed; nothing is merged and its branch keeps the work to resume it.", help_key: engine.merge_blocked_stop_help }
     transitions:
       - when: "choice == 'continue'"
         goto: evidence

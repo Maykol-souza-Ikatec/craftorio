@@ -372,6 +372,17 @@ steps:
     display: Major upgrade
     feedback:
       label: Your reason (required to accept the risk)
+      label_key: engine.security_major_gate_feedback
+    # #165: the message in the interface language (the catalog's text with the run's values)
+    message_key: engine.security_major_gate_message
+    message_params:
+      package: "{{ inputs.package }}"
+      fixed_version: "{{ inputs.fixed_version }}"
+      branch: "{{ steps.try_major.output.branch }}"
+      changelog: "{{ steps.try_major.output.changelog or '-' }}"
+      status: "{{ steps.major_tests.output.status }}"
+      failed: "{{ steps.major_tests.output.failed or 0 }}"
+      tests: "{{ steps.major_tests.output.message }}"
     message: |
       Only a major upgrade of `{{ inputs.package }}` (to {{ inputs.fixed_version }}) fixes the finding. The run tried it on branch `{{ steps.try_major.output.branch }}`.
       Changelog (breaking changes): {{ steps.try_major.output.changelog or 'none listed' }}
@@ -379,8 +390,8 @@ steps:
       Take the major upgrade: it is merged into the run's branch as the fix, then the final check, the review and the suite run (failing tests go back to the developer).
       Accept the risk: nothing of the upgrade lands; give your reason, the finding is marked accepted with it.
     choices:
-      - { id: take_major, label: "Take the major upgrade", help: "The upgrade becomes the fix; the failing tests go back to the developer." }
-      - { id: accept_risk, label: "Accept the risk", help: "Nothing lands; the finding is marked accepted with your reason.", feedback_required: true }
+      - { id: take_major, label: "Take the major upgrade", label_key: engine.security_major_gate_take_major, help: "The upgrade becomes the fix; the failing tests go back to the developer.", help_key: engine.security_major_gate_take_major_help }
+      - { id: accept_risk, label: "Accept the risk", label_key: engine.security_major_gate_accept_risk, help: "Nothing lands; the finding is marked accepted with your reason.", help_key: engine.security_major_gate_accept_risk_help, feedback_required: true }
     transitions:
       - when: "choice == 'accept_risk'"
         goto: end
@@ -503,15 +514,21 @@ steps:
     type: human_approval
     kind: decision
     display: Still reported
+    message_key: engine.security_still_reported_message
+    message_params:
+      message: "{{ steps.final_check.output.message }}"
+      still: |-
+        {% for s in steps.final_check.output.still %}- {{ s.tool }}: {{ s.package or s.rule }} {{ s.version }} {{ s.file }}
+        {% endfor %}
     message: |
       {% if steps.final_check.output.status == 'error' %}The final check could not prove the finding gone: {{ steps.final_check.output.message }}{% else %}The finding is still reported after the developer's rounds: {{ steps.final_check.output.message }}{% endif %}
       {% for s in steps.final_check.output.still %}- {{ s.tool }}: {{ s.package or s.rule }} {{ s.version }} {{ s.file }}
       {% endfor %}
       Try again: the developer gets another round, then the final check runs again. Check again: the tools run again as they are (e.g. after you installed one). Stop: the run ends as failed; nothing lands and its branch keeps the work.
     choices:
-      - { id: retry, label: "Try again", help: "Another round of the developer, then the final check." }
-      - { id: recheck, label: "Check again", help: "Run the tools again without a new round." }
-      - { id: stop, label: "Stop the run as failed", help: "Nothing lands; the branch keeps the work to resume it." }
+      - { id: retry, label: "Try again", label_key: engine.check_environment_retry, help: "Another round of the developer, then the final check.", help_key: engine.security_still_reported_retry_help }
+      - { id: recheck, label: "Check again", label_key: engine.security_still_reported_recheck, help: "Run the tools again without a new round.", help_key: engine.security_still_reported_recheck_help }
+      - { id: stop, label: "Stop the run as failed", label_key: engine.check_environment_stop, help: "Nothing lands; the branch keeps the work to resume it.", help_key: engine.security_still_reported_stop_help }
     transitions:
       - when: "choice == 'stop'"
         goto: end
@@ -550,13 +567,19 @@ steps:
     type: human_approval
     kind: decision
     display: Not provable here
+    message_key: engine.security_unproven_gate_message
+    message_params:
+      message: "{{ steps.final_check.output.message }}"
+      failed: "{% for f in steps.final_check.output.failed %}{{ f.tool }} {% else %}-{% endfor %}"
+      summary: "{{ (steps.fix_code.output or {}).summary }}"
+      tool: "{{ inputs.tool }}"
     message: |
       {{ steps.final_check.output.message }}
       The scanners found nothing new{% if steps.final_check.output.failed %} (could not run: {% for f in steps.final_check.output.failed %}{{ f.tool }} {% endfor %}){% endif %}. The fixer's change: {{ (steps.fix_code.output or {}).summary }}
       Go on: the review and the suite run, then the change lands; the platform's scan of the pushed change closes the alert (the Security tab's next run of {{ inputs.tool }} shows it). Stop: the run ends as failed; nothing lands.
     choices:
-      - { id: go_on, label: "Go on without the proof", help: "The review and the suite decide; the platform's scan proves it after the push." }
-      - { id: stop, label: "Stop the run as failed", help: "Nothing lands; the branch keeps the work." }
+      - { id: go_on, label: "Go on without the proof", label_key: engine.security_unproven_gate_go_on, help: "The review and the suite decide; the platform's scan proves it after the push.", help_key: engine.security_unproven_gate_go_on_help }
+      - { id: stop, label: "Stop the run as failed", label_key: engine.check_environment_stop, help: "Nothing lands; the branch keeps the work.", help_key: engine.security_gate_stop_help }
     transitions:
       - when: "choice == 'stop'"
         goto: end
@@ -672,6 +695,12 @@ steps:
     type: human_approval
     kind: decision
     display: Rotate the secret
+    message_key: engine.security_rotation_gate_message
+    message_params:
+      tool: "{{ inputs.tool }}"
+      file: "{{ inputs.file }}"
+      rule: "{{ inputs.rule }}"
+      summary: "{{ steps.fix_secret.output.summary }}"
     message: |
       The secret found by {{ inputs.tool }} in `{{ inputs.file }}` ({{ inputs.rule }}) is out of the code: {{ steps.fix_secret.output.summary }}
       It stays valid and in the git history until you act. Before going on:
@@ -680,8 +709,8 @@ steps:
       3. Check the provider's access logs for use of the old key since it was committed.
       Done: the run goes on (the next gate proposes cleaning the history). Stop: the run ends as failed; nothing lands.
     choices:
-      - { id: rotated, label: "I revoked and rotated it", help: "Go on; the next gate asks about the history." }
-      - { id: stop, label: "Stop the run as failed", help: "Nothing lands; the branch keeps the work." }
+      - { id: rotated, label: "I revoked and rotated it", label_key: engine.security_rotation_gate_rotated, help: "Go on; the next gate asks about the history.", help_key: engine.security_rotation_gate_rotated_help }
+      - { id: stop, label: "Stop the run as failed", label_key: engine.check_environment_stop, help: "Nothing lands; the branch keeps the work.", help_key: engine.security_gate_stop_help }
     transitions:
       - when: "choice == 'stop'"
         goto: end
@@ -694,6 +723,9 @@ steps:
     type: human_approval
     kind: decision
     display: Rewrite the history?
+    message_key: engine.security_history_gate_message
+    message_params:
+      file: "{{ inputs.file }}"
     message: |
       The old value is still in the git history of `{{ inputs.file }}`. Rewriting the history with `git filter-repo` removes it from every commit, with these consequences:
       - every commit after the first one that had the secret gets a new hash (tags, links to commits and open pull requests point to the old ones);
@@ -702,8 +734,8 @@ steps:
       Once the key is revoked the old value is useless, so keeping the history is a valid choice.
       Keep the history: the fix lands as usual. Rewrite: the run prepares the rewritten history in a copy and gives you the commands; then the fix lands.
     choices:
-      - { id: keep, label: "Keep the history", help: "The fix lands; nothing is rewritten." }
-      - { id: rewrite, label: "Rewrite the history", help: "git filter-repo in a copy of the repository; you force-push it yourself." }
+      - { id: keep, label: "Keep the history", label_key: engine.security_history_gate_keep, help: "The fix lands; nothing is rewritten.", help_key: engine.security_history_gate_keep_help }
+      - { id: rewrite, label: "Rewrite the history", label_key: engine.security_history_gate_rewrite, help: "git filter-repo in a copy of the repository; you force-push it yourself.", help_key: engine.security_history_gate_rewrite_help }
     transitions:
       - when: "choice == 'rewrite'"
         goto: rewrite_history

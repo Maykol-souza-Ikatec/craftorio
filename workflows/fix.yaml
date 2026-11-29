@@ -394,8 +394,8 @@ steps:
   - id: check_failed
     fragment: check-pipeline
     choices:
-      - { id: continue, label: "Continue to the review anyway", help: "The review and the suite run; the change is reported as not passing the rule checks." }
-      - { id: stop,     label: "Stop the run as failed (branch kept to resume)", help: "Ends the run as failed; nothing is merged and its branch keeps the work to resume it." }
+      - { id: continue, label: "Continue to the review anyway", label_key: engine.check_failed_continue, help: "The review and the suite run; the change is reported as not passing the rule checks.", help_key: engine.check_failed_continue_help }
+      - { id: stop,     label: "Stop the run as failed (branch kept to resume)", label_key: engine.merge_blocked_stop, help: "Ends the run as failed; nothing is merged and its branch keeps the work to resume it.", help_key: engine.merge_blocked_stop_help }
     transitions:
       - when: "choice == 'stop'"
         goto: end

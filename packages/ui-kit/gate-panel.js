@@ -102,8 +102,9 @@ function gateAnswers(g) {
     ];
   }
   // #30: a choice whose workflow names a catalog key (`label_key`) reads it in the interface language
-  // (the YAML label is the English fallback the engine renders); #36: its help the same way (`help_key`)
-  return g.choices.map((c) => ({ ...c, label: c.label_key ? t(c.label_key) : c.label, key: String(c.id), help: c.help_key ? t(c.help_key) : c.help || '' }));
+  // (the YAML label is the English fallback the engine renders); #36: its help the same way (`help_key`);
+  // #165: with the run's values the engine rendered for them (label_params, help_params)
+  return g.choices.map((c) => ({ ...c, label: c.label_key ? t(c.label_key, c.label_params) : c.label, key: String(c.id), help: c.help_key ? t(c.help_key, c.help_params) : c.help || '' }));
 }
 
 // #30: a check_environment gate's cause (`environment` on the gate: { reason, dir, command, manager?,
@@ -122,7 +123,7 @@ window.gateEnvironmentText = gateEnvironmentText;
 // #124: a gate answer's label in the interface language, from what the engine recorded with it
 // (label: the button's own text, label_key: its catalog key); an event without them (an older run)
 // tries the bundled gates' engine.<step>_<answer> key, else shows the answer's id.
-const gateAnswerText = (step, answer, rec = {}) => I18n.translated(rec.label_key || `engine.${step}_${answer}`, rec.label || '') || String(answer ?? '');
+const gateAnswerText = (step, answer, rec = {}) => I18n.translated(rec.label_key || `engine.${step}_${answer}`, rec.label || '', rec.label_params) || String(answer ?? '');
 
 // #124: the answer the supervisor on call would have taken, held back for the owner (it is not the
 // gate's recommended one and it merges or pushes), shown under the workflow's recommendation
@@ -381,7 +382,7 @@ window.mountGateScenarios = mountGateScenarios;
 // answers: the same choice with intent save_to_issue (the Save to issue preview opens when the run ends).
 function gateChoices(gate) {
   // #30: label_key read in the interface language, as gateAnswers does
-  const choices = gate.choices?.map((c) => (c.label_key ? { ...c, label: t(c.label_key) } : c)) || [{ id: true, label: gate.approve?.label || t('common.approve') }, { id: false, label: gate.reject?.label || t('gate_panel.reject') }];
+  const choices = gate.choices?.map((c) => (c.label_key ? { ...c, label: t(c.label_key, c.label_params) } : c)) || [{ id: true, label: gate.approve?.label || t('common.approve') }, { id: false, label: gate.reject?.label || t('gate_panel.reject') }];
   const save = gate.save_to_issue;
   const at = save?.issue ? choices.findIndex((c) => String(c.id) === String(save.choice)) : -1;
   if (at < 0) return choices;

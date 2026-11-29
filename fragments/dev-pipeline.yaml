@@ -88,6 +88,7 @@ steps:
     display: Your approval
     feedback:
       label: Your note (sent back to the developer when you reject)
+      label_key: engine.validate_feedback
     message: |
       Branch `{{ steps.develop.output.branch }}`: {{ steps.develop.output.summary }}
       Verification: {{ steps.verify_change.output.verdict }} ({{ steps.verify_change.output.claim }})

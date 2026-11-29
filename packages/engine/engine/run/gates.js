@@ -7,6 +7,8 @@
 // (`syncGateClock`, #416; a gate a recovery asks again keeps its first requested_at, #10), and an
 // answer given while the run is over a limit stops the run at the gate before it is taken. Automation never crosses a gate:
 // `kind: escalation` only lets the supervisor on call try first (packages/engine/engine/run/supervision.js).
+// #165: a gate's message reads in the interface language with `message_key` + `message_params` (gateMessage), a
+// choice's label and help with `label_key`/`help_key` and their `label_params`/`help_params` (the run's values).
 
 'use strict';
 
@@ -114,26 +116,29 @@ const methods = {
     // #368: a run pausing after its current turn asks nothing more (a gate is never answered by a pause)
     if (this.pausing) return Promise.reject(pausedError());
     const id = `a${++this.nApproval}`;
-    let message = (step.raw ? String(step.message).trim() : render(step.message, this.ctx).trim()) + diagnosisText(diagnosis);
+    let message = this.gateMessage(step) + diagnosisText(diagnosis);
     // `report:` (#290): a Markdown document (e.g. the release summary) that leads the message; the
     // screens render it apart (the event's `report`), '' leaves the message as it is
     const report = this.gateText(step, step.report);
     if (report) message = `${report}\n\n${message}`;
     const choices = step.choices ? step.choices.map((c) => {
-      const { label, label_key: labelKey } = this.gateAnswerLabel(step, c.id);
+      const { label, label_key: labelKey, label_params: labelParams } = this.gateAnswerLabel(step, c.id);
       const help = c.help ? this.gateText(step, c.help) : '';
       // #70: a help_key may be a template too (the help of one choice depends on what happened)
       const helpKey = c.help_key ? render(c.help_key, this.ctx).trim() : '';
+      const helpParams = helpKey ? this.gateParams(c.help_params) : null;
       return {
         id: c.id,
         // #30: the catalog key the screens translate the label with (the YAML label stays the English fallback);
         // #70: the record already reads in the interface language, for what does not know the keys (the
         // recommendation's label, the phone)
-        label: labelKey ? I18n.translated(labelKey, label) : label,
+        label: labelKey ? I18n.translated(labelKey, label, labelParams) : label,
         ...(labelKey ? { label_key: labelKey } : {}),
+        ...(labelParams ? { label_params: labelParams } : {}), // #165: the run's values the key's text names
         ...(helpKey ? { help_key: helpKey } : {}), // #36: the help's key, as label_key
+        ...(helpParams ? { help_params: helpParams } : {}),
         ...(c.feedback_required ? { feedback_required: true } : {}),
-        ...(c.help ? { help: helpKey ? I18n.translated(helpKey, help) : help } : {}),
+        ...(c.help ? { help: helpKey ? I18n.translated(helpKey, help, helpParams || undefined) : help } : {}),
       };
     }) : null;
     // an Approve / Reject gate: what its buttons say and do (#213)
@@ -262,12 +267,34 @@ const methods = {
     }
   },
 
+  // #165: a gate's message in the interface language. Its `message`, rendered (raw for the engine's own gates);
+  // with `message_key`, the key's catalog text with `message_params` (name → template) rendered with the run's
+  // values, through I18n.translated: English keeps the gate's own message, a key no catalog has falls back to it.
+  gateMessage(step) {
+    const own = step.raw ? String(step.message).trim() : render(step.message, this.ctx).trim();
+    if (!step.message_key || step.raw) return own;
+    return I18n.translated(String(step.message_key), own, this.gateParams(step.message_params) || {});
+  },
+
+  // #165: a gate's `*_params` map (name → template), each value rendered with the run's values; null without one
+  /** @returns {Record<string, string> | null} */
+  gateParams(params) {
+    if (!params || typeof params !== 'object') return null;
+    return Object.fromEntries(Object.entries(params).map(([k, v]) => [k, render(String(v ?? ''), this.ctx).trim()]));
+  },
+
   // #124: an answer's label as the gate's button names it: { label } (the workflow's own text, English for
   // the bundled ones) and { label_key } when a catalog key translates it; a choice id, or approve / reject.
-  /** @returns {{ label: string, label_key?: string }} */
+  // #165: a label_key may be a template (the label depends on what happened), and `label_params` names the run's
+  // values its text shows ({ label_params } rendered, for the screens' t(label_key, label_params)).
+  /** @returns {{ label: string, label_key?: string, label_params?: Record<string, string> }} */
   gateAnswerLabel(step, answer) {
     const c = (step.choices || []).find((x) => x.id === answer);
-    if (c) return { label: render(c.label, this.ctx), ...(c.label_key ? { label_key: String(c.label_key) } : {}) };
+    if (c) {
+      const key = c.label_key ? render(String(c.label_key), this.ctx).trim() : '';
+      const params = key ? this.gateParams(c.label_params) : null;
+      return { label: render(c.label, this.ctx), ...(key ? { label_key: key } : {}), ...(params ? { label_params: params } : {}) };
+    }
     const yes = answer === 'approve';
     const own = this.gateText(step, yes ? step.approve_label : step.reject_label);
     const key = yes ? 'common.approve' : 'gate_panel.reject';

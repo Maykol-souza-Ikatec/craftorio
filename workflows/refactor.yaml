@@ -390,8 +390,8 @@ steps:
       {% endif %}
       No refactor starts without pinned behaviour.
     choices:
-      - { id: retry, label: "One more round of the test writer", help: "The test writer pins the behaviour again; the green check runs after it." }
-      - { id: stop,  label: "Stop the run as failed (branch kept to resume)", help: "Ends the run as failed; no refactor starts and its branch keeps the work." }
+      - { id: retry, label: "One more round of the test writer", label_key: engine.pin_failed_retry, help: "The test writer pins the behaviour again; the green check runs after it.", help_key: engine.pin_failed_retry_help }
+      - { id: stop,  label: "Stop the run as failed (branch kept to resume)", label_key: engine.merge_blocked_stop, help: "Ends the run as failed; no refactor starts and its branch keeps the work.", help_key: engine.pin_failed_stop_help }
     transitions:
       - when: "choice == 'retry'"
         goto: pin_behaviour
@@ -498,8 +498,8 @@ steps:
   - id: check_failed
     fragment: check-pipeline
     choices:
-      - { id: continue, label: "Continue to the suite anyway", help: "The suite, the build and the review run; the change is reported as not passing the rule checks." }
-      - { id: stop,     label: "Stop the run as failed (branch kept to resume)", help: "Ends the run as failed; nothing is merged and its branch keeps the work to resume it." }
+      - { id: continue, label: "Continue to the suite anyway", label_key: engine.refactor_check_failed_continue, help: "The suite, the build and the review run; the change is reported as not passing the rule checks.", help_key: engine.refactor_check_failed_continue_help }
+      - { id: stop,     label: "Stop the run as failed (branch kept to resume)", label_key: engine.merge_blocked_stop, help: "Ends the run as failed; nothing is merged and its branch keeps the work to resume it.", help_key: engine.merge_blocked_stop_help }
     transitions:
       - when: "choice == 'stop'"
         goto: end
@@ -595,9 +595,9 @@ steps:
       {% if steps.build.output.build_status == 'success' %}The build passes but the dependency audit blocks it (a refactor upgrades no dependency):{% else %}The build is still failing:{% endif %}
       {{ steps.build.output.report }}
     choices:
-      - { id: continue, label: "Continue to the review anyway", help: "The review runs with the build or the audit still failing." }
-      - { id: retry,    label: "Build again (I fixed the environment)", help: "Runs the build again; useful only after you fixed what blocked it." }
-      - { id: stop,     label: "Stop the run as failed (branch kept to resume)", help: "Ends the run as failed; nothing is merged and its branch keeps the work." }
+      - { id: continue, label: "Continue to the review anyway", label_key: engine.check_failed_continue, help: "The review runs with the build or the audit still failing.", help_key: engine.refactor_build_failed_continue_help }
+      - { id: retry,    label: "Build again (I fixed the environment)", label_key: engine.build_failed_retry, help: "Runs the build again; useful only after you fixed what blocked it.", help_key: engine.build_failed_retry_help }
+      - { id: stop,     label: "Stop the run as failed (branch kept to resume)", label_key: engine.merge_blocked_stop, help: "Ends the run as failed; nothing is merged and its branch keeps the work.", help_key: engine.refactor_stop_help }
     transitions:
       - when: "choice == 'continue'"
         goto: review

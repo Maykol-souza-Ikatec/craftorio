@@ -540,8 +540,8 @@ steps:
       Hold: end the run; nothing is pushed or tagged{% if branch_has %} (the branch keeps {{ branch_has }}: resume the run from this gate to ship it later){% endif %}.
     diff_base: "{{ inputs.base_branch }}"
     choices:
-      - { id: ship, label: Ship, help: "Pushes the local {{ inputs.base_branch }} to origin and tags it; the release's issues become Released." }
-      - { id: hold, label: Hold, help: "Ends the run: nothing is pushed or tagged. Stages after the roadmap's cut line keep waiting." }
+      - { id: ship, label: Ship, label_key: engine.release_ship_ship, help: "Pushes the local {{ inputs.base_branch }} to origin and tags it; the release's issues become Released.", help_key: engine.release_ship_ship_help, help_params: { base: "{{ inputs.base_branch }}" } }
+      - { id: hold, label: Hold, label_key: releases.hold, help: "Ends the run: nothing is pushed or tagged. Stages after the roadmap's cut line keep waiting.", help_key: engine.release_ship_hold_help }
     transitions:
       # the worktree has commits the local base has not (a fix of any round): they are what the
       # suites passed on, so they merge before the push
@@ -577,8 +577,8 @@ steps:
       Try again: {% if worktree_dir | git_commits(inputs.base_branch) %}merge the run's branch ({{ (['the version commit, ' ~ steps.version.output.change] if steps.version.output.written else []).concat(['the fix'] if steps.fix.visits else []) | join(' and ') or 'its commits' }}) into the local {{ inputs.base_branch }}, {% endif %}push the local {{ inputs.base_branch }} and the tag again (what already went out is kept){% if inputs.build_command %}, then the build{% endif %}.
       Stop: end the run as failed; what was not pushed stays local.
     choices:
-      - { id: retry, label: "Try again", help: "Runs Ship again; safe to repeat: a push or a tag already on origin is left as it is." }
-      - { id: stop,  label: "Stop the run as failed", help: "Ends the run as failed; nothing more is pushed." }
+      - { id: retry, label: "Try again", label_key: engine.check_environment_retry, help: "Runs Ship again; safe to repeat: a push or a tag already on origin is left as it is.", help_key: engine.release_ship_failed_retry_help }
+      - { id: stop,  label: "Stop the run as failed", label_key: engine.check_environment_stop, help: "Ends the run as failed; nothing more is pushed.", help_key: engine.release_ship_failed_stop_help }
     transitions:
       # the fix is not merged yet (the merge itself failed)
       - when: "choice == 'retry' and inputs.release_ci == 'wait' and (worktree_dir | git_commits(inputs.base_branch))"

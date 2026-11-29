@@ -167,7 +167,7 @@ steps:
 
       {{ (steps.repository.output.findings | join('\n')) or steps.repository.output.message }}
     choices:
-      - { id: done, label: "End the run" }
+      - { id: done, label: "End the run", label_key: engine.backlog_refresh_done }
     transitions:
       - when: "true"
         goto: end
@@ -260,8 +260,8 @@ steps:
 
       {{ steps.review.output.report }}
     choices:
-      - { id: apply, label: "Apply: close the issues proposed for closing" }
-      - { id: skip,  label: "Skip: close nothing" }
+      - { id: apply, label: "Apply: close the issues proposed for closing", label_key: engine.backlog_refresh_scope_apply }
+      - { id: skip,  label: "Skip: close nothing", label_key: engine.backlog_refresh_scope_skip }
     transitions:
       - when: "choice == 'apply'"
         action: "node \"{{ skill_dir('backlog-refresh') }}/apply.js\" --platform {{ inputs.git_platform }} --mode scope --file \"{{ run_dir }}/refresh.json\" --project {{ inputs.project_path | shell_quote }} --run-id {{ run_id }}"
@@ -276,7 +276,7 @@ steps:
       Applying the refresh failed for some issues (the others were applied; applied-*.json in the run folder says which):
       {{ action_error.message if action_error else 'unknown error' }}
     choices:
-      - { id: done, label: "End the run" }
+      - { id: done, label: "End the run", label_key: engine.backlog_refresh_done }
     transitions:
       - when: "true"
         goto: end

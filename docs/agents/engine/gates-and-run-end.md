@@ -22,6 +22,12 @@ Human gates (feedback, choices, summaries), the supervisor, refused tool calls, 
   `{% filter translated('engine.key', { name: value }) %}English{% endfilter %}`: the YAML's text in English, the
   key's in another language, as of when the gate opened. A `recommend:` keeps its `<answer>: ` outside the filter.
   Reports and a test's output (`suite_failures`, `suite_lines`) stay as the step wrote them.
+  #165: a whole message can come from the catalog instead: `message_key` + `message_params` (name → template,
+  rendered with the run's values) give the key's text in another language; English, and a key no catalog has, keep
+  the rendered `message`. A choice's `label_key` may be a template too, and `label_params` / `help_params` carry the
+  run's values its text names (the record keeps them, the screens call `t(key, params)`). The feedback field takes
+  `label_key` / `placeholder_key`. `workflow-catalog-keys-165.test.js` fails when a bundled workflow has a step,
+  input, choice, help, feedback or message without its key in every catalog.
 - Gate summaries (#213): every gate's card shows a short summary first, the message collapsed in
   its Details. A workflow declares it per gate, all templates rendered with the run's context:
   `summary:` (Markdown; its first line is "What happened", the next lines the status per issue,

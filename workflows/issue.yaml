@@ -422,7 +422,9 @@ steps:
     type: human_approval
     feedback:
       label: Your note (needed to revise; optional otherwise)
+      label_key: engine.issue_review_feedback
       placeholder: "e.g. Split the badges from the button; the owner decided: no new step type."
+      placeholder_key: engine.issue_review_feedback_placeholder
     message: |
       {% if inputs.mode == 'auto' and steps.review.visits == 1 %}Automatic mode stopped here: the writer found an existing issue (#{{ steps.write.output.existing_issue }}) this may duplicate, and nothing is added to an existing issue without you.
       {% endif %}Impact {{ steps.analyze.output.impact.score }}/5: {{ steps.analyze.output.impact.reason }}
@@ -444,11 +446,12 @@ steps:
       {% endif %}{% if steps.write.visits > (inputs.max_revisions | int) %}No revision rounds left.
       {% endif %}What do you want to do?
     choices:
-      - { id: create,        label: "Create {% if steps.write.output.issues | length > 1 %}the {{ steps.write.output.issues | length }} issues{% else %}the issue{% endif %}" }
-      - { id: create_assign, label: "Create and plan {{ inputs.assign_workflow }} (Roadmap)", then: { action: queue, workflow: "{{ inputs.assign_workflow }}" } }
-      - { id: revise,        label: "Revise: send my note to the writer", feedback_required: true }
-      - { id: add_to,        label: "Add to {% if steps.write.output.existing_issue %}#{{ steps.write.output.existing_issue }}{% else %}an existing issue (#n in your note){% endif %} instead" }
-      - { id: discard,       label: "Discard" }
+      # #165: label_key templates pick the key; label_params carry the run's values its text shows
+      - { id: create,        label: "Create {% if steps.write.output.issues | length > 1 %}the {{ steps.write.output.issues | length }} issues{% else %}the issue{% endif %}", label_key: "engine.issue_review_create{{ '_many' if (steps.write.output.issues | length) > 1 else '' }}", label_params: { count: "{{ steps.write.output.issues | length }}" } }
+      - { id: create_assign, label: "Create and plan {{ inputs.assign_workflow }} (Roadmap)", label_key: engine.issue_review_create_assign, label_params: { workflow: "{{ inputs.assign_workflow }}" }, then: { action: queue, workflow: "{{ inputs.assign_workflow }}" } }
+      - { id: revise,        label: "Revise: send my note to the writer", label_key: engine.issue_review_revise, feedback_required: true }
+      - { id: add_to,        label: "Add to {% if steps.write.output.existing_issue %}#{{ steps.write.output.existing_issue }}{% else %}an existing issue (#n in your note){% endif %} instead", label_key: "engine.issue_review_add_to{{ '' if steps.write.output.existing_issue else '_note' }}", label_params: { issue: "{{ steps.write.output.existing_issue }}" } }
+      - { id: discard,       label: "Discard", label_key: inbox.discard }
     transitions:
       - when: "choice == 'revise'"
         goto: write

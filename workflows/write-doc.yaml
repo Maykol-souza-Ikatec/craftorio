@@ -375,8 +375,8 @@ steps:
         translation_text: { type: string }
         reply:            { type: string }
     choices:
-      - { id: send_to_review, label: "Send to review", help: "The reviewer reads the changes you have not reviewed yet and anchors its notes to the sections." }
-      - { id: stop, label: "Stop without review", help: "Ends the run; its commits stay on the run's branch write-doc/<item>-<document>-<run>, not merged." }
+      - { id: send_to_review, label: "Send to review", label_key: docs.send_to_review, help: "The reviewer reads the changes you have not reviewed yet and anchors its notes to the sections.", help_key: engine.write_doc_edit_send_to_review_help }
+      - { id: stop, label: "Stop without review", label_key: engine.write_doc_edit_stop, help: "Ends the run; its commits stay on the run's branch write-doc/<item>-<document>-<run>, not merged.", help_key: engine.write_doc_edit_stop_help }
     transitions:
       - when: "choice == 'send_to_review'"
         goto: review
@@ -416,9 +416,10 @@ steps:
       The reviewer scored the {{ inputs.document }} {{ steps.review.output.score }}/10: {{ steps.review.output.summary }}
       {% if inputs.document == 'spec' %}Sign off the spec{% elif inputs.document == 'plan' %}Accept the plan{% else %}Accept the intent{% endif %}, or send it back to the edit with the notes.
     choices:
-      - { id: accept, label: "{% if inputs.document == 'spec' %}Sign off spec{% elif inputs.document == 'plan' %}Accept plan{% else %}Accept intent{% endif %}" }
-      - { id: revise, label: "Back to the edit" }
-      - { id: stop,   label: "Stop without accepting", help: "Ends the run; its commits stay on the run's branch, not merged." }
+      # #165: the label_key template picks the document's key (its base, engine.write_doc_approval_accept, is the intent's)
+      - { id: accept, label: "{% if inputs.document == 'spec' %}Sign off spec{% elif inputs.document == 'plan' %}Accept plan{% else %}Accept intent{% endif %}", label_key: "engine.write_doc_approval_accept{{ '_spec' if inputs.document == 'spec' else ('_plan' if inputs.document == 'plan' else '') }}" }
+      - { id: revise, label: "Back to the edit", label_key: engine.write_doc_approval_revise }
+      - { id: stop,   label: "Stop without accepting", label_key: engine.write_doc_approval_stop, help: "Ends the run; its commits stay on the run's branch, not merged.", help_key: engine.write_doc_approval_stop_help }
     transitions:
       # #651: an accepted plan goes on to file its steps as issues
       - when: "choice == 'accept' and inputs.document == 'plan'"
