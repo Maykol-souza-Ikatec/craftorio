@@ -47,18 +47,26 @@ async function showCodeBanner() {
 }
 window.showCodeBanner = showCodeBanner;
 
-// Warns with the runs in progress (and the step each is on), then restarts: main refuses again if
-// a run started meanwhile and the user did not confirm it.
-async function restartApp() {
+// The runs in progress (and the step each is on), confirmed with `confirmLabel` before a restart: the
+// runs (recorded under RESTART_KEY for Resume after it), or null when the user cancelled. Main
+// refuses again if a run started meanwhile and the user did not confirm it.
+async function confirmInterruptRuns(confirmLabel) {
   let runs = [];
   try { runs = await api.listActiveRuns(); } catch { /* main still refuses with runs in progress */ }
   if (runs.length) {
     const lines = runs.map((r) => `• ${r.workflow} (${r.runId}): ${r.waiting ? t('code_banner.waiting_for_approval') : runningStepsOf(r.runId) || t('code_banner.in_progress')}`);
     const ok = await confirmDialog(t('code_banner.restart_and_interrupt_runs'),
-      t('code_banner.runs_in_progress_will_be_interrupted_list', { count: runs.length, lines: lines.join('\n') }), t('code_banner.restart'));
-    if (!ok) return;
+      t('code_banner.runs_in_progress_will_be_interrupted_list', { count: runs.length, lines: lines.join('\n') }), confirmLabel);
+    if (!ok) return null;
   }
   try { localStorage.setItem(RESTART_KEY, JSON.stringify(runs.map((r) => ({ runId: r.runId, workflow: r.workflow })))); } catch { /* storage unavailable */ }
+  return runs;
+}
+
+// Warns with the runs in progress, then restarts.
+async function restartApp() {
+  const runs = await confirmInterruptRuns(t('code_banner.restart'));
+  if (!runs) return;
   try {
     await api.relaunchApp(runs.length > 0);
   } catch (e) {
@@ -105,19 +113,24 @@ async function checkFailedAppUpdate() {
 
 // #171: a new release of the stable branch (api.releaseCheck, release-banner.js): its version and
 // CHANGELOG entry, Update now (the runs in progress listed first, as restartApp does) and Later (hidden
-// until the next version: settings.releaseCheck.dismissed). Checked when the window loads; a failed
-// check says nothing.
+// until the next version: settings.releaseCheck.dismissed). Checked when the window loads, redrawn by
+// each check the engine pushes ('release:changed': the daily check, the Settings switch); a failed
+// check says nothing. Update now only where the app can restart itself (as the code banner).
 async function checkRelease() {
-  const box = $('#release-banner');
-  if (!box || typeof api.releaseCheck !== 'function' || !window.ReleaseBanner) return;
+  if (typeof api.releaseCheck !== 'function') return;
   let r = null;
+  try { r = await api.releaseCheck(false); } catch { return; }
+  await drawRelease(r);
+}
+
+async function drawRelease(r) {
+  const box = $('#release-banner');
+  if (!box || !window.ReleaseBanner) return;
   let rc = {};
-  try {
-    r = await api.releaseCheck(false);
-    rc = (await api.getSettings()).releaseCheck || {};
-  } catch { return; }
+  try { rc = (await api.getSettings()).releaseCheck || {}; } catch { return; }
   if (!window.ReleaseBanner.due(r, rc.dismissed)) { box.innerHTML = ''; return; }
-  box.innerHTML = window.ReleaseBanner.html(r, { t });
+  const canUpdate = api.platform !== 'browser' && typeof api.relaunchApp === 'function';
+  box.innerHTML = window.ReleaseBanner.html(r, { t, canUpdate });
   box.querySelector('[data-release="later"]').onclick = async () => {
     box.innerHTML = '';
     try {
@@ -130,15 +143,8 @@ async function checkRelease() {
 }
 
 async function updateRelease(button) {
-  let runs = [];
-  try { runs = await api.listActiveRuns(); } catch { /* main still refuses with runs in progress */ }
-  if (runs.length) {
-    const lines = runs.map((r) => `• ${r.workflow} (${r.runId}): ${r.waiting ? t('code_banner.waiting_for_approval') : runningStepsOf(r.runId) || t('code_banner.in_progress')}`);
-    const ok = await confirmDialog(t('code_banner.restart_and_interrupt_runs'),
-      t('code_banner.runs_in_progress_will_be_interrupted_list', { count: runs.length, lines: lines.join('\n') }), t('release.update_now'));
-    if (!ok) return;
-  }
-  try { localStorage.setItem(RESTART_KEY, JSON.stringify(runs.map((r) => ({ runId: r.runId, workflow: r.workflow })))); } catch { /* storage unavailable */ }
+  const runs = await confirmInterruptRuns(t('release.update_now'));
+  if (!runs) return;
   button.disabled = true;
   let res = null;
   try {
@@ -155,6 +161,7 @@ async function updateRelease(button) {
 function initCodeBanner() {
   checkFailedAppUpdate();
   checkRelease();
+  api.onReleaseChanged?.((r) => { drawRelease(r); });
   $('#code-banner').onclick = (e) => {
     const b = e.target.closest('[data-code]');
     if (!b) return;

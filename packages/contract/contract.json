@@ -1,5 +1,5 @@
 {
- "hash": "70e11e03954a",
+ "hash": "226f0a170905",
  "entries": [
   {
    "send": "agents-window:agent",
@@ -12554,6 +12554,10 @@
      ]
     }
    }
+  },
+  {
+   "event": "release:changed",
+   "method": "onReleaseChanged"
   },
   {
    "channel": "releases:hold",

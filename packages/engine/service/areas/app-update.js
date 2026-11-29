@@ -49,6 +49,7 @@ function npmInstall({ cwd }) {
 module.exports = (ctx) => {
   const { host } = ctx;
   let cycle = null; // the cycle in progress
+  let releaseUpdating = null; // the stable release's Update now in progress (#171)
   let cached = null; // { root, at, source }
   const appDir = () => host.appDir || APP_DIR;
   const notice = (n) => ctx.notify(notifier.oracleNotice({ ...n, ok: n.ok !== false }));
@@ -67,8 +68,8 @@ module.exports = (ctx) => {
   function appUpdateState({ fresh = true } = {}) {
     const s = appUpdateSource({ fresh });
     return s.ok
-      ? { applies: true, project: s.project, short: s.short, behind: s.behind, updating: !!cycle }
-      : { applies: false, reason: s.reason, updating: !!cycle };
+      ? { applies: true, project: s.project, short: s.short, behind: s.behind, updating: !!(cycle || releaseUpdating) }
+      : { applies: false, reason: s.reason, updating: !!(cycle || releaseUpdating) };
   }
 
   // nothing new starts: the running roadmaps pause with the reason (the only planned work, #446)
@@ -95,7 +96,7 @@ module.exports = (ctx) => {
   }
 
   function startCycle({ sourceDir = null, apply } = {}) {
-    if (cycle) throw new Error('The app is already updating.');
+    if (cycle || releaseUpdating) throw new Error('The app is already updating.');
     if (!host.relaunch) throw new Error('This app cannot restart itself: update it by hand.');
     simulation.refuseReal('an app update');
     let paused = [];
@@ -128,7 +129,7 @@ module.exports = (ctx) => {
   // Called by the roadmap (areas/roadmap.js advanceRoadmap) with { type: 'stage-done' }: true when
   // the cycle started (the caller starts nothing more).
   function appUpdateEvent(event) {
-    if (cycle || !ctx.ws || !host.relaunch || simulation.simulationOnly()) return false;
+    if (cycle || releaseUpdating || !ctx.ws || !host.relaunch || simulation.simulationOnly()) return false;
     const o = workspace.readSettings(ctx.ws).oracle || {};
     const due = (behind) => appUpdate.updateDue({ selfHealing: o.selfHealing === true, on: o.appUpdate === true, event, behind });
     if (!due(1)) return false;
@@ -171,11 +172,13 @@ module.exports = (ctx) => {
   const releaseSettings = () => (ctx.ws ? workspace.readSettings(ctx.ws).releaseCheck || {} : {});
 
   // Checks now (one check at a time) and records it as the last check; `fresh: false` (the window
-  // as it loads) takes a check of the last RELEASE_FRESH_MS
+  // as it loads) takes a check of the last RELEASE_FRESH_MS made with the same switch. Every check
+  // that did not fail is pushed as 'release:changed' (the banner redraws: the daily check finds a
+  // release while the app stays open, the switch turned on or off).
   function releaseCheck({ fresh = true } = {}) {
     if (releasing) return releasing;
-    if (!fresh && latestRelease && Date.now() - latestRelease.at < RELEASE_FRESH_MS) return Promise.resolve(latestRelease.result);
     const rc = releaseSettings();
+    if (!fresh && latestRelease && latestRelease.enabled === rc.enabled && Date.now() - latestRelease.at < RELEASE_FRESH_MS) return Promise.resolve(latestRelease.result);
     releasing = releaseCheckModel.checkRelease({
       appDir: appDir(),
       packaged: !!host.isPackaged,
@@ -184,11 +187,14 @@ module.exports = (ctx) => {
       simulated: simulation.e2eReleaseCheck(),
     }).then((result) => {
       const at = Date.now();
-      latestRelease = { at, result };
+      latestRelease = { at, result, enabled: rc.enabled };
       // an off check is not a check: the last one stays
       if (ctx.ws && result.status !== 'off') {
         const lastCheck = { at, status: result.status, version: result.version || null };
         workspace.writeSettings(ctx.ws, { releaseCheck: { ...releaseSettings(), lastCheck } });
+      }
+      if (result.status !== 'error') {
+        try { ctx.events.emit('release:changed', result); } catch (e) { console.error('release:changed:', e.message); }
       }
       return result;
     }).finally(() => { releasing = null; });
@@ -204,14 +210,23 @@ module.exports = (ctx) => {
   }
 
   // Update now: the runs in progress are interrupted only when the owner confirmed it (prepareRestart),
-  // then the fast-forward, the install and the restart
+  // then the fast-forward, the install and the restart. One update at a time (nor a #279 cycle);
+  // a run that started during the install, which the owner never confirmed, holds the restart back.
   async function releaseUpdate({ interruptRuns = false } = {}) {
     simulation.refuseReal('an app update');
     if (!host.relaunch) throw new Error('This app cannot restart itself: update it by hand.');
     if (host.isPackaged) throw new Error('The packaged app updates with a new install.');
-    if (cycle) throw new Error('The app is already updating.');
-    ctx.prepareRestart({ interruptRuns }); // throws while runs are in progress and not confirmed
-    return releaseCheckModel.updateFromStable({ appDir: appDir(), install: npmInstall, relaunch: () => host.relaunch() });
+    if (cycle || releaseUpdating) throw new Error('The app is already updating.');
+    // throws while runs are in progress and not confirmed
+    const confirmed = new Set(ctx.prepareRestart({ interruptRuns }).interrupted.map((r) => r.runId));
+    const relaunch = () => {
+      const started = ctx.prepareRestart({ interruptRuns: true }).interrupted.filter((r) => !confirmed.has(r.runId));
+      if (started.length) throw new Error(`${started.map((r) => r.runId).join(', ')} started during the update`);
+      host.relaunch();
+    };
+    releaseUpdating = releaseCheckModel.updateFromStable({ appDir: appDir(), install: npmInstall, relaunch })
+      .finally(() => { releaseUpdating = null; });
+    return releaseUpdating;
   }
 
   // At start (areas/workspace.js setWorkspace) and once a day; never in an automated check, unless

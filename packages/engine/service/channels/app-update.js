@@ -19,5 +19,6 @@ module.exports = (ctx) => [
   { channel: 'app-update:release-check', method: 'releaseCheck', params: ['fresh'], schema: { params: args({ fresh: FLAG }), result: OBJECT }, fn: ({ fresh } = {}) => ctx.releaseCheck({ fresh: fresh !== false }) },
   { channel: 'app-update:release-state', method: 'releaseState', schema: { result: OBJECT }, fn: () => ctx.releaseState() },
   { channel: 'app-update:release-update', method: 'releaseUpdate', params: ['interruptRuns'], schema: { params: args({ interruptRuns: FLAG }), result: OBJECT }, fn: ({ interruptRuns } = {}) => ctx.releaseUpdate({ interruptRuns: interruptRuns === true }) },
+  { event: 'release:changed', method: 'onReleaseChanged' },
   { channel: 'app-update:state', method: 'appUpdateState', params: ['fresh'], schema: { params: args({ fresh: FLAG }), result: OBJECT }, fn: ({ fresh } = {}) => ctx.appUpdateState({ fresh: fresh !== false }) },
 ];

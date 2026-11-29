@@ -120,7 +120,7 @@ async function updateFromStable({ appDir, install, relaunch }) {
   try {
     const unclean = appUpdate.refuseUnclean(appDir);
     if (unclean) return unclean;
-    const res = await appUpdate.fastForward({ appDir, fetchArgs: ['origin', STABLE], install, source: 'origin/stable', sourceMain: 'origin/stable', timeout: FETCH_TIMEOUT_MS });
+    const res = await appUpdate.fastForward({ appDir, fetchArgs: ['origin', STABLE], install, source: 'origin/stable', sourceMain: 'origin/stable', fetch: (args) => git(appDir, args, FETCH_TIMEOUT_MS) });
     if (!res.ok) return res;
     const version = versionOf(await git(appDir, ['show', `${res.to}:package.json`]).catch(() => ''));
     try {

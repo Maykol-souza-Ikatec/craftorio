@@ -109,12 +109,17 @@ function refuseUnclean(appDir) {
  * (#171, release-check.js: `origin stable`): fetches `fetchArgs`, refuses what is not a
  * fast-forward, fast-forwards, installs only when package-lock.json changed, back to `from` when
  * the install fails. Same result as applyUpdate. `source` names the source in the reasons;
- * `timeout` (ms) bounds the fetch (the network).
+ * `fetch(args)` (async) replaces the synchronous fetch, for a fetch over the network that must not
+ * hold the main process (release-check.js).
+ * @param {{ appDir: string, fetchArgs: string[], install: (o: { cwd: string }) => Promise<unknown>,
+ *   source?: string, sourceMain?: string, fetch?: ((args: string[]) => Promise<unknown>) | null }} opts
  */
-async function fastForward({ appDir, fetchArgs, install, source = 'the source clone', sourceMain = "the source's main", timeout }) {
+async function fastForward({ appDir, fetchArgs, install, source = 'the source clone', sourceMain = "the source's main", fetch = null }) {
   const from = git(appDir, ['rev-parse', 'HEAD']);
+  const args = ['fetch', '--no-tags', '--quiet', ...fetchArgs];
   try {
-    git(appDir, ['fetch', '--no-tags', '--quiet', ...fetchArgs], timeout ? { timeout, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } } : undefined);
+    if (fetch) await fetch(args);
+    else git(appDir, args);
   } catch (e) {
     return { ok: false, reason: `the app folder could not read ${source} (${firstLine(e)})` };
   }
