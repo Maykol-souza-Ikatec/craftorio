@@ -24,6 +24,9 @@
 // on Continue, the review shows it running, without the "skipped" banner
 // --review awaiting (with --mode analysis or review, #40): the repository's own default workflow
 // (.multiagent/workflows/team-feature.yaml) is not accepted: step 3 and the review show wizard-default-awaiting-acceptance
+// --review repo-workflows (with --mode analysis or review, #142): the repository brings two workflows of its own,
+// none accepted: step 3 shows wizard-repo-workflows (Review and accept on each, "Also use the app's workflows" off)
+// instead of the app's choice, and the review's Workflows card lists them as needing acceptance
 // --review issues-off (with --mode review, #845): a repository with Issues turned off, its Backlog card says so,
 // no Retry (the simulation-only hook CRAFTORIO_E2E_ISSUES_FAIL answers the issue read as gh does)
 // --review running (with --mode review, #852): the project map still running, City and Findings with the same
@@ -68,8 +71,24 @@ workflows:
 const AWAITING_MANIFEST = SAMPLE_MANIFEST.replace('default: feature', 'default: team-feature')
   .replace('workflows:\n', 'workflows:\n  - name: team-feature\n    file: workflows/team-feature.yaml\n    category: solo\n');
 
+// #142 (--review repo-workflows): the repository brings two workflows of its own (copies of the bundled
+// feature.yaml), no default and nothing accepted at HEAD: step 3 shows them, each with Review and accept
+const REPO_WORKFLOWS = ['ai-development-local-hero', 'ai-development-remote-hero'];
+const REPO_WORKFLOWS_MANIFEST = `version: 1
+requires: ">=1.1"
+workflows:
+${REPO_WORKFLOWS.map((name) => `  - name: ${name}\n    file: workflows/${name}.yaml\n    category: solo\n`).join('')}`;
+// the --review seeds whose repository has workflows of its own
+const REPO_SEEDS = ['awaiting', 'repo-workflows'];
+
+// the repository's own workflow files (each a copy of the bundled feature.yaml)
+function copyWorkflows(folder, names) {
+  fs.mkdirSync(path.join(folder, '.multiagent', 'workflows'), { recursive: true });
+  for (const name of names) fs.copyFileSync(path.join(__dirname, '..', '..', '..', 'workflows', 'feature.yaml'), path.join(folder, '.multiagent', 'workflows', `${name}.yaml`));
+}
+
 // a git repository with a few source files and some history on one of them (the analyses score it)
-function sampleRepository(folder, { awaiting = false } = {}) {
+function sampleRepository(folder, { awaiting = false, repoWorkflows = false } = {}) {
   fs.mkdirSync(path.join(folder, 'src'), { recursive: true });
   const config = path.join(path.dirname(folder), 'empty.gitconfig');
   fs.writeFileSync(config, '');
@@ -81,11 +100,10 @@ function sampleRepository(folder, { awaiting = false } = {}) {
   fs.writeFileSync(path.join(folder, 'src', 'router.js'), router(0));
   fs.writeFileSync(path.join(folder, 'src', 'util.js'), 'const add = (a, b) => a + b;\nmodule.exports = { add };\n');
   fs.mkdirSync(path.join(folder, '.multiagent'), { recursive: true });
-  fs.writeFileSync(path.join(folder, '.multiagent', 'project.yaml'), awaiting ? AWAITING_MANIFEST : SAMPLE_MANIFEST);
-  if (awaiting) {
-    fs.mkdirSync(path.join(folder, '.multiagent', 'workflows'), { recursive: true });
-    fs.copyFileSync(path.join(__dirname, '..', '..', '..', 'workflows', 'feature.yaml'), path.join(folder, '.multiagent', 'workflows', 'team-feature.yaml'));
-  }
+  const manifest = repoWorkflows ? REPO_WORKFLOWS_MANIFEST : awaiting ? AWAITING_MANIFEST : SAMPLE_MANIFEST;
+  fs.writeFileSync(path.join(folder, '.multiagent', 'project.yaml'), manifest);
+  if (awaiting) copyWorkflows(folder, ['team-feature']);
+  if (repoWorkflows) copyWorkflows(folder, REPO_WORKFLOWS);
   git(['init', '-q', '-b', 'main']);
   git(['add', '-A']);
   git(['commit', '-q', '-m', 'First commit']);
@@ -110,7 +128,7 @@ function seed({ args, ws, project, projects, workspace }) {
   if (['analysis', 'review'].includes(args.mode)) {
     const folder = path.join(ws.root, 'onboarding-demo', 'billing-api');
     fs.rmSync(folder, { recursive: true, force: true });
-    reachableRepo = sampleRepository(folder, { awaiting: args.review === 'awaiting' });
+    reachableRepo = sampleRepository(folder, { awaiting: args.review === 'awaiting', repoWorkflows: args.review === 'repo-workflows' });
     process.env.CRAFTORIO_E2E_ONBOARDING_COSTS = JSON.stringify({ profile: 0.42, projectMap: 0.74 }); // #74
   }
 }
@@ -240,7 +258,22 @@ async function open({ args, click, js, pause, win }) {
   }
   await waitFor(js, '[data-testid="wizard-cost"] [data-testid="wizard-cost-total"]', IMPORT_WAIT_MS);
   await pause(1000); // the project map's estimate
+  await toReview({ args, click, js, mode, pause, win });
+}
+
+// step 3 (the workflows column) to the review step, as --mode and --review ask
+async function toReview({ args, click, js, mode, pause, win }) {
+  // #142: a repository with workflows of its own: step 3 shows them (wizard-repo-workflows), the app's choice
+  // (Analyze the repository, Define manually) is not asked, so the review follows Continue at once
+  const repoSeed = REPO_SEEDS.includes(args.review);
+  if (repoSeed) await waitFor(js, '[data-testid="wizard-repo-workflows"]', 5000);
   if (mode === 'analysis') return;
+  if (repoSeed) {
+    await click('[data-testid="wizard-next"]');
+    await waitFor(js, '[data-testid="wizard-review"]', 5000);
+    await pause(1500); // the review's reads
+    return;
+  }
   // #725: the workflows column's Analyze the repository starts the analysis; Continue is always there,
   // the review is captured when every analysis ended
   if (args.review === 'manual') {
@@ -277,7 +310,14 @@ module.exports = {
   options: {
     cause: ['no-access', 'not-found'],
     fork: ['failed', 'suggested', 'waiting'],
-    review: ['awaiting', 'issues-off', 'manual', 'no-push', 'running'],
+    review: [
+      'awaiting',
+      'issues-off',
+      'manual',
+      'no-push',
+      'repo-workflows',
+      'running',
+    ],
     source: ['new'],
   },
   sampleRepository,
