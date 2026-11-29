@@ -187,7 +187,7 @@ orchestrator:
   limits:
     max_total_duration: 6h
     max_total_cost_usd: 60
-    max_total_context: 40M
+    max_total_context: 60M
 
 # -----------------------------------------------------------------------------
 agents:

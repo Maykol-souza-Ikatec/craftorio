@@ -77,7 +77,7 @@
 #     concurrent runs go one at a time. At most 3 rounds; only what the developer can't fix (e.g.
 #     uncommitted changes in the checkout where <base> is checked out: the user's) or running out
 #     of rounds stops at merge_blocked.
-#   - orchestrator.limits.max_total_context: past 40M tokens of context the run pauses before its
+#   - orchestrator.limits.max_total_context: past 60M tokens of context the run pauses before its
 #     next agent turn; Continue allows another 40M, Stop ends it (branch kept).
 #   - Commits end with "Closes #<n>" for the run's issues: GitHub closes them when you push <base>.
 # Push whenever you want: `git push origin <base>` from the repository.
@@ -465,7 +465,7 @@ orchestrator:
     max_total_cost_usd: 120
     # context the agents read (input + cache), summed over every turn: past it the run pauses
     # before the next agent turn until you choose Continue (another 40M) or Stop
-    max_total_context: 40M
+    max_total_context: 60M
 
 # -----------------------------------------------------------------------------
 # Agents. `capabilities` is what each agent may use; the engine turns it into each CLI's flags
