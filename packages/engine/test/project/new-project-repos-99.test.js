@@ -112,3 +112,14 @@ test('#99 an old-layout project lists with that folder', (t) => {
   const listed = projects.listProjects(projectsDir).map((p) => [p.id, path.resolve(p.folder || '')]);
   assert.deepEqual(listed, [[old.id, path.resolve(old.folder)]]);
 });
+
+// ---- projects:create (not fresh) with reposDir, no folder and no repository ---------------------------------
+// The channel projects:create always passes reposDir; only the wizard's new project (fresh) goes to repos/. A
+// project with neither folder nor repository keeps the documented empty <projectsDir>/<id>/ (projects.js header).
+
+test('#99 createProject (not fresh, reposDir, no folder nor repo): its folder is <projectsDir>/<slug>', async (t) => {
+  const { projectsDir, reposDir } = workspace(t);
+  const p = await projects.createProject(projectsDir, { name: 'Plain Notes' }, { reposDir });
+  assert.equal(path.resolve(p.folder), path.resolve(projectsDir, 'plain-notes'));
+  assert.equal(fs.existsSync(path.join(reposDir, 'plain-notes')), false);
+});
