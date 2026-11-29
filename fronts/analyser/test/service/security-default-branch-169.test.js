@@ -68,7 +68,7 @@ async function setup(t) {
   const lastRunOf = (toolId) => saved(toolId).lastRun || null;
   let seq = 0;
   // a Security run that ended: written as the engine leaves it, then its workflow.finished pushed
-  function endRun({ findingIds, status = 'success', mock = false, merged = true, mergeCommit = null }) {
+  function endRun({ findingIds, status = 'success', mock = false, merged = true, mergeCommit = null, pr = true }) {
     const runId = `20261129-1200${String(++seq).padStart(2, '0')}-sec169r${seq}`;
     const dir = path.join(ws.runs, runId);
     fs.mkdirSync(dir, { recursive: true });
@@ -83,8 +83,8 @@ async function setup(t) {
     };
     const evs = [
       { type: 'workflow.started', ts: started, run_id: runId, workflow: 'security', file: 'security.yaml', project_id: projectId, inputs, mock, run_dir: dir },
-      { type: 'step.finished', ts: at, run_id: runId, step_id: 'open_pr', status: 'success', output: { pr_url: PR_URL(prNumber), pr_number: prNumber } },
-      ...(merged ? [{ type: 'pr.merge', ts: at, run_id: runId, merged: true, pr_url: PR_URL(prNumber) }] : []),
+      ...(pr ? [{ type: 'step.finished', ts: at, run_id: runId, step_id: 'open_pr', status: 'success', output: { pr_url: PR_URL(prNumber), pr_number: prNumber } }] : []),
+      ...(merged && pr ? [{ type: 'pr.merge', ts: at, run_id: runId, merged: true, pr_url: PR_URL(prNumber) }] : []),
       { type: 'workflow.finished', ts: at, run_id: runId, status, summary },
     ];
     fs.writeFileSync(path.join(dir, 'events.jsonl'), evs.map((e) => JSON.stringify(e)).join('\n') + '\n');
@@ -226,4 +226,32 @@ test('#169 a failed or simulated Security run starts no scan; a real merged one 
   w.endRun({ findingIds: [target.id], mergeCommit: merged });
   const [tool] = target.tools;
   assert.equal(await until(() => w.headOf(tool) === merged), true, 'a real merged run starts the scan');
+});
+
+test('#169 a successful Security run with no PR (accepted risk, Local mode) or a PR still open starts no scan', async (t) => {
+  const w = await setup(t);
+  const { ran, target, before } = await scanned(w);
+  await pause(20);
+  const merged = w.repo.advance();
+  w.endRun({ findingIds: [target.id], merged: false, pr: false });
+  w.endRun({ findingIds: [target.id], merged: false });
+  await pause(QUIET_MS);
+  assert.equal(w.repo.sha('main'), w.repo.start, 'main was not moved');
+  for (const id of ran) assert.equal(w.lastRunOf(id), before[id], `${id}: no scan without a merged PR`);
+  w.endRun({ findingIds: [target.id], mergeCommit: merged });
+  const [tool] = target.tools;
+  assert.equal(await until(() => w.headOf(tool) === merged), true, 'a merged run then does');
+});
+
+test('#169 security:run on a folder without git answers update null and the tools still run', async (t) => {
+  const os = require('os');
+  const { api } = makeService(t, { repoVisibility: async () => 'private' });
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'sec169-nogit-'));
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(folder, 'package-lock.json'), '{"lockfileVersion":3,"packages":{}}\n');
+  fs.writeFileSync(path.join(folder, 'package.json'), '{"name":"nogit"}\n');
+  const p = await api['projects:create']({ name: 'sec169-nogit', folder });
+  const out = await api['security:run']({ projectId: p.id });
+  assert.equal(out.update === null, true, `no update for a folder without git: ${JSON.stringify(out.update)}`);
+  assert.equal(okIds(out).includes('npm-audit'), true, `the tools still ran: ${JSON.stringify(out.ran)}`);
 });

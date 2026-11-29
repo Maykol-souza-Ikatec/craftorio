@@ -75,4 +75,36 @@ test('#169 Run all that updated main says nothing more (no toast)', async () => 
   w.click(w.box.querySelector('[data-testid="security-run-all"]'));
   await settle();
   assert.equal(w.toasts.length, 0);
+  assert.equal(w.box.querySelector('[data-testid="security-update-note"]') === null, true, 'no note when main was updated');
+});
+
+test('#169 Run all with no update (a folder without git) shows no note', async () => {
+  const w = loadWindow({ update: null });
+  await w.PS.show('p1', w.box);
+  await settle();
+  w.click(w.box.querySelector('[data-testid="security-run-all"]'));
+  await settle();
+  assert.equal(w.calls.length, 1, 'security:run was called');
+  assert.equal(w.box.querySelector('[data-testid="security-update-note"]') === null, true);
+  assert.equal(w.toasts.length, 0);
+});
+
+test('#169 an open tab follows a scan the service started and reads the findings again when it ends', async () => {
+  const w = loadWindow();
+  const { api } = w.sandbox;
+  const tools = api.securityTools;
+  const findings = api.securityFindings;
+  let running = true;
+  let findingReads = 0;
+  api.securityTools = async (opts) => ({ ...(await tools(opts)), running });
+  api.securityFindings = async (opts) => { findingReads++; return findings(opts); };
+  await w.PS.show('p1', w.box);
+  await settle();
+  const first = findingReads;
+  assert.equal(first >= 1, true, 'the findings were read when the tab opened');
+  running = false; // the service's scan ends, with no click on this tab
+  await new Promise((r) => setTimeout(r, 2600)); // one poll (2 s)
+  await settle();
+  assert.equal(findingReads > first, true, `the findings were read again after the scan: ${first} → ${findingReads}`);
+  assert.equal(w.calls.length, 0, 'the tab started no run itself');
 });
