@@ -54,8 +54,7 @@
 // so (#po-notice). #785: nothing is chosen before the answer: three suggestions in the interface's language
 // ("+ opções" shows the others), no workflow and no options; a question goes as mode 'auto' and the PO
 // decides whether it plans or registers, and each recommendation's workflow and inputs. The Cost chip
-// shows only where the Cost axis applies to the default workflow (PoCalibration.costApplies). The header
-// (#po-for) names the project. "Back to planning" (#btn-po-plan) leaves Register an issue.
+// shows only where the Cost axis applies (PoCalibration.costApplies). #po-for names the project; #btn-po-plan leaves Register an issue.
 // #791 (backlog-po-kinds.js): kinds, Feature | Fix | Outro, pickers of the project's workflows. #160: backlog-po-reorganize.js.
 // The conversation, the text box, Ask and the working line go through the agents' shared chat (#274,
 // agent-chat.js, adopting #po-chat's markup): the box empties as soon as Ask is clicked and gets the
@@ -73,8 +72,8 @@
     'backlog_po.suggest_too_big_or_unclear',
     'backlog_po.suggest_too_big_for_one_run',
     'backlog_po.suggest_organize_into_epics',
-    'backlog_po.suggest_reorganize_the_roadmap',
   ];
+  const moreQuestions = () => [...MORE_QUESTIONS, ...(window.BacklogActions?.data?.()?.roadmap?.stages?.length ? ['backlog_po.suggest_reorganize_the_roadmap'] : [])]; // #160: once the roadmap has stages
   // the workflow a filed issue is planned or assigned with: the project's default workflow (#195,
   // #790) unless picked in the select next to Create + roadmap (per draft)
   const draftWorkflow = new Map(); // message index → the workflow picked
@@ -584,6 +583,7 @@
   }
 
   const simulatedMeta = (msg) => (msg.model === 'simulated' ? { ...msg, model: t('backlog_po.simulated') } : msg); // #41: the meta in the interface language
+  const proposalHtml = (msg, m) => (msg.mode === 'reorganize' ? window.BacklogPoReorganize.html(msg, m, proposalsCtx()) : answerHtml(msg.answer, m)); // #160
   function messageHtml(msg, m) {
     const time = msg.ts ? new Date(msg.ts).toLocaleTimeString(undefined, { timeZone: typeof TimeZone !== 'undefined' ? TimeZone.current() : undefined }) : '';
     // #240: another agent's request and its result, one card (agent-request.js)
@@ -604,7 +604,7 @@
     return `<div class="sup-wmsg po-msg${msg.error ? ' error' : ''}" data-msg="${m}"><div class="sup-wmsg-meta">${meta}</div>
       <div class="md md-compact">${msg.error ? esc(msg.text) : markdownHtml(msg.text || '')}</div>
       ${msg.invalid ? `<p class="small muted">${t(msg.mode === 'issue' ? 'backlog_po.the_answer_had_no_valid_draft' : 'backlog_po.the_answer_had_no_valid_proposal', { invalid: esc(msg.invalid) })}</p>` : ''}
-      ${msg.mode === 'reorganize' ? window.BacklogPoReorganize.html(msg, m, proposalsCtx()) : answerHtml(msg.answer, m)}${issueHtml(msg.issue, m)}</div>`;
+      ${proposalHtml(msg, m)}${issueHtml(msg.issue, m)}</div>`;
   }
 
   // Whether the conversation is scrolled to its end (or near it).
@@ -649,7 +649,7 @@
     const chip = (key) => `<button class="chip" type="button" data-testid="po-pill" data-q="${esc(t(key))}"${off}>${esc(t(key))}</button>`;
     $p('#po-chips').innerHTML = issueMode ? '' : [...MAIN_QUESTIONS.map(chip),
       `<button class="chip" type="button" data-testid="po-pill" data-mode="issue"${off} title="${t('backlog_po.describe_an_issue_the_product_owner')}">${t('backlog.register_an_issue')}</button>`,
-      ...(po.moreSuggestions ? MORE_QUESTIONS.map(chip) : [`<button class="chip" type="button" data-testid="po-suggestion-more" data-more${off}>${t('backlog_po.suggestions_more')}</button>`])].join('');
+      ...(po.moreSuggestions ? moreQuestions().map(chip) : [`<button class="chip" type="button" data-testid="po-suggestion-more" data-more${off}>${t('backlog_po.suggestions_more')}</button>`])].join('');
     $p('#po-chips').classList.toggle('hidden', issueMode);
     // #274: the messages, the question in flight, the live turn and the error, through the shared chat
     chat.update({ messages: po.messages, live: po.live, error: chatError(po.error), busy: po.busy, turn: turnFor(chat) });

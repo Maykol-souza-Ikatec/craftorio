@@ -1,3 +1,4 @@
+// @ts-check
 // Backlog › Product Owner: the "Reorganize the roadmap" answer (#160, a message of mode 'reorganize',
 // packages/engine/domains/po/po-reorganize.js), drawn inside the drawer by backlog-po.js (`ctx`: { messages,
 // projectId, busy, issueOf, render }).

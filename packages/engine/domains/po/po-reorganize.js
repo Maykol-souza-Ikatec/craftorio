@@ -151,6 +151,10 @@ function mock({ data, calibration = null, cost = null }) {
   return { summary: `Simulated: ${planned.length} planned item(s) rearranged into ${groups.length} item(s); what has started stays where it is.`, groups };
 }
 
+// in ask(): a reorganize turn with nothing planned is answered without a model call; its messages' tag
+const nothingToDo = (mode, data) => mode === 'reorganize' && !plannedItems(data?.roadmap).length;
+const tagOf = (mode) => (mode === 'reorganize' ? { mode: 'reorganize' } : {});
+
 const TURN = {
   skills: ['backlog-product-owner'], rules: RULES, schema: REORGANIZE_SCHEMA, stepId: 'product-owner-reorganize',
   fallback: (prose) => ({ summary: prose, groups: [] }),
@@ -159,8 +163,10 @@ const TURN = {
 module.exports = {
   mock,
   normalize,
+  nothingToDo,
   plannedItems,
-  report,
   REORGANIZE_SCHEMA,
+  report,
+  tagOf,
   TURN,
 };
