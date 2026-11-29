@@ -84,8 +84,7 @@ test('#170 suggestPackages: the dependencies package names its ecosystem and its
   const npm = onlyPackageOf(suggestPackages(list), f.axios);
   assert.equal(npm.ecosystem, 'npm');
   assert.deepEqual([...(npm.packages || [])].sort(), ['axios', 'lodash', 'minimist']);
-  assert.match(npm.title, /3 npm packages/);
-  assert.match(npm.title, /4 findings/);
+  assert.equal(npm.title, '3 npm packages · 4 findings');
 });
 
 test('#170 suggestPackages: each major upgrade on its own package, its findings together ("next 13 → 15 · 2 findings")', () => {
@@ -95,9 +94,7 @@ test('#170 suggestPackages: each major upgrade on its own package, its findings 
   const next = onlyPackageOf(packages, f.next1);
   assert.equal(next.kind, 'major');
   assert.deepEqual([...next.findingIds].sort(), ids(f.next1, f.next2));
-  assert.match(next.title, /next/);
-  assert.match(next.title, /13/);
-  assert.match(next.title, /15/);
+  assert.equal(next.title, 'next 13 → 15 · 2 findings');
   const cookie = onlyPackageOf(packages, f.cookie);
   assert.equal(cookie.kind, 'major');
   assert.deepEqual(cookie.findingIds, [f.cookie.id]);

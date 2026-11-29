@@ -185,11 +185,28 @@ test('#170 the findings of a prioritized package show its issue and roadmap stag
   assert.ok(Number(same[0].filed?.stage) >= 1, 'the package shows its roadmap stage');
 });
 
+// a later scan of osv-scanner reports the demo's packages plus `extra` (osv package entries), so a security:run of
+// npm audit keeps them
+function addOsvPackages(s, extra) {
+  const demo = demoOutputs();
+  const osv = { results: [{ ...demo.osv.results[0], packages: [...demo.osv.results[0].packages, ...extra] }] };
+  const root = path.join(s.ws.root, 'security');
+  const state = store.readState(root, s.projectId);
+  store.applyRun(state, { toolId: 'osv-scanner', raws: parsers.parseOsv(osv), runStamp: new Date().toISOString() });
+  store.writeState(root, s.projectId, state);
+}
+
+// a malicious package as osv-scanner reports it (a MAL- advisory, no fixed version)
+const maliciousOsv = (name, id) => ({
+  package: { name, version: '1.0.0', ecosystem: 'npm' },
+  vulnerabilities: [{ id, summary: `Malicious code in ${name} (npm)`, affected: [{ ranges: [{ type: 'SEMVER', events: [{ introduced: '0' }] }] }] }],
+  groups: [{ ids: [id], aliases: [id], max_severity: '' }],
+});
+
 // a later scan reports a new non-major npm advisory (semver 7.5.0 → 7.5.2): written as osv-scanner's report, so a
 // security:run of npm audit keeps it
 function addNewNpmFinding(s) {
-  const demo = demoOutputs();
-  const semver = {
+  addOsvPackages(s, [{
     package: { name: 'semver', version: '7.5.0', ecosystem: 'npm' },
     vulnerabilities: [{
       id: 'GHSA-c2qf-rxjj-qqgw', aliases: ['CVE-2022-25883'], summary: 'semver vulnerable to Regular Expression Denial of Service', database_specific: { severity: 'MODERATE' },
@@ -197,12 +214,7 @@ function addNewNpmFinding(s) {
       references: [{ type: 'ADVISORY', url: 'https://nvd.nist.gov/vuln/detail/CVE-2022-25883' }],
     }],
     groups: [{ ids: ['GHSA-c2qf-rxjj-qqgw'], aliases: ['GHSA-c2qf-rxjj-qqgw', 'CVE-2022-25883'], max_severity: '5.3' }],
-  };
-  const osv = { results: [{ ...demo.osv.results[0], packages: [...demo.osv.results[0].packages, semver] }] };
-  const root = path.join(s.ws.root, 'security');
-  const state = store.readState(root, s.projectId);
-  store.applyRun(state, { toolId: 'osv-scanner', raws: parsers.parseOsv(osv), runStamp: new Date().toISOString() });
-  store.writeState(root, s.projectId, state);
+  }]);
 }
 
 test('#170 a new finding that fits a prioritized package not started joins its issue and item, no new package', async (t) => {
@@ -227,4 +239,121 @@ test('#170 a new finding that fits a prioritized package not started joins its i
   assert.ok(planned[0].inputs.findings.includes(semver.id), 'the item runs it too');
   const filed = (await s.call('security:findings')).findings.find((f) => f.id === semver.id).filed;
   assert.equal(filed?.issue, local[0].number, 'the new finding shows the package\'s issue');
+});
+
+// --- review of #170: the cases the acceptance tests left open ---
+
+const itemOfIssue = (s, number) => s.items().filter((x) => (x.issues || []).some((i) => Number(i.number) === Number(number)));
+
+test('#170 a package made by hand with a malicious package and another dependency is refused: no issue, no item', async (t) => {
+  const s = await setup(t);
+  addOsvPackages(s, [maliciousOsv('evil-pkg', 'MAL-2024-1234')]);
+  const list = (await s.call('security:findings')).findings;
+  const [evil] = byPackage(list, 'evil-pkg');
+  const [axios] = byPackage(list, 'axios');
+  assert.ok(evil && axios, 'the malicious package and axios are open findings');
+  await assert.rejects(s.call('security:createPackageIssue', { findingIds: [evil.id, axios.id] }), /malicious|kind/i);
+  assert.equal(s.localIssues().length, 0, 'no issue filed');
+  assert.equal(s.items().length, 0, 'no roadmap item');
+  const after = (await s.call('security:findings')).findings;
+  assert.deepEqual([evil.id, axios.id].map((id) => after.find((f) => f.id === id).filed), [null, null]);
+});
+
+test('#170 a package made by hand with two malicious packages is refused: each is removed alone', async (t) => {
+  const s = await setup(t);
+  addOsvPackages(s, [maliciousOsv('evil-pkg', 'MAL-2024-1234'), maliciousOsv('flatmap-stream', 'MAL-2018-0001')]);
+  const list = (await s.call('security:findings')).findings;
+  const evils = [...byPackage(list, 'evil-pkg'), ...byPackage(list, 'flatmap-stream')];
+  assert.equal(evils.length, 2);
+  await assert.rejects(s.call('security:createPackageIssue', { findingIds: idsOf(evils) }), /malicious/i);
+  assert.equal(s.localIssues().length, 0, 'no issue filed');
+  assert.equal(s.items().length, 0, 'no roadmap item');
+  const { packages } = await s.call('security:packages');
+  for (const e of evils) assert.deepEqual(packageHolding(packages, e.id).map((p) => [p.kind, p.findingIds.length]), [['malicious', 1]], 'each malicious package suggested alone');
+  assert.equal(packages[0].kind, 'malicious', 'malicious packages first');
+});
+
+// a package filed whose planning failed: its issue is there, its roadmap item is not
+async function filedNotPlanned(t) {
+  const s = await setup(t);
+  const { packages } = await s.call('security:packages');
+  const npm = packageHolding(packages, byPackage(s.findings, 'axios')[0].id)[0];
+  await s.call('security:createPackageIssue', { packageId: npm.id, findingIds: npm.findingIds });
+  roadmaps.clearRoadmap(s.ws.backlog, s.projectId);
+  assert.equal(s.items().length, 0, 'the item is gone');
+  return { s, npm, issue: s.localIssues()[0].number };
+}
+
+test('#170 Create issue and prioritize again on a package filed without an item plans that issue with all its findings, no new issue', async (t) => {
+  const { s, npm, issue } = await filedNotPlanned(t);
+  const out = await s.call('security:createPackageIssue', { packageId: npm.id, findingIds: npm.findingIds });
+  assert.equal(out.filed?.issue, issue, 'the package\'s issue');
+  assert.deepEqual([...out.ids].sort(), [...npm.findingIds].sort());
+  assert.equal(s.localIssues().length, 1, 'no new issue');
+  const items = s.items();
+  assert.equal(items.length, 1, 'one item');
+  assert.equal(itemOfIssue(s, issue).length, 1, 'the item runs the package\'s issue');
+  assert.deepEqual([...items[0].inputs.findings].sort(), [...npm.findingIds].sort(), 'with every finding of the package');
+});
+
+test('#170 Prioritize on one finding of a package filed without an item plans every finding filed as that issue', async (t) => {
+  const { s, npm, issue } = await filedNotPlanned(t);
+  const [minimist] = byPackage(s.findings, 'minimist');
+  await s.call('security:createIssue', { findingId: minimist.id, prioritize: true });
+  assert.equal(s.localIssues().length, 1, 'no new issue');
+  const items = itemOfIssue(s, issue);
+  assert.equal(items.length, 1, 'one item for the package\'s issue');
+  assert.deepEqual([...items[0].inputs.findings].sort(), [...npm.findingIds].sort(), 'every finding of the package, not only minimist\'s group');
+});
+
+test('#170 security:packages: a prioritized package and a suggested one of the same rule side by side, with different ids', async (t) => {
+  const s = await setup(t);
+  const { packages } = await s.call('security:packages');
+  const [axios] = byPackage(s.findings, 'axios');
+  const npm = packageHolding(packages, axios.id)[0];
+  const chosen = npm.findingIds.filter((id) => id !== axios.id);
+  await s.call('security:createPackageIssue', { packageId: npm.id, findingIds: chosen });
+  const after = (await s.call('security:packages')).packages;
+  const prioritized = packageHolding(after, chosen[0]);
+  const suggested = packageHolding(after, axios.id);
+  assert.equal(prioritized.length, 1);
+  assert.equal(suggested.length, 1);
+  assert.deepEqual([...prioritized[0].findingIds].sort(), [...chosen].sort());
+  assert.deepEqual(suggested[0].findingIds, [axios.id]);
+  assert.notEqual(prioritized[0].id, suggested[0].id, 'two packages, two ids');
+  assert.equal(prioritized[0].suggestedId, npm.id, 'the prioritized package keeps the suggested id it came from');
+  assert.equal(suggested[0].id, npm.id, 'the suggested one keeps the rule\'s id');
+  assert.equal(prioritized[0].filed?.issue, s.localIssues()[0].number);
+  assert.equal(suggested[0].filed ?? null, null);
+  assert.equal(new Set(after.map((p) => p.id)).size, after.length, 'every package id is unique');
+});
+
+test('#170 a new finding joins the planned package of its rule, not the one of the same rule whose run started', async (t) => {
+  const s = await setup(t);
+  const { packages } = await s.call('security:packages');
+  const [axios] = byPackage(s.findings, 'axios');
+  const npm = packageHolding(packages, axios.id)[0];
+  const first = npm.findingIds.filter((id) => id !== axios.id);
+  await s.call('security:createPackageIssue', { packageId: npm.id, findingIds: first });
+  const firstIssue = s.localIssues()[0].number;
+  await s.call('security:createPackageIssue', { packageId: npm.id, findingIds: [axios.id] });
+  const secondIssue = s.localIssues().map((i) => i.number).find((n) => n !== firstIssue);
+  assert.ok(secondIssue, 'two package issues');
+  // the first package's run started
+  roadmaps.updateRoadmap(s.ws.backlog, s.projectId, (r) => ({
+    ...r,
+    stages: r.stages.map((st) => ({ ...st, items: (st.items || []).map((x) => ((x.issues || []).some((i) => Number(i.number) === firstIssue) ? { ...x, runId: 'run-started-170' } : x)) })),
+  }));
+  assert.equal(itemOfIssue(s, firstIssue)[0]?.runId, 'run-started-170', 'the first package\'s item has its run');
+  addNewNpmFinding(s);
+  await s.call('security:run', { toolIds: ['npm-audit'] });
+  await s.call('security:packages');
+  const [semver] = byPackage((await s.call('security:findings')).findings, 'semver');
+  assert.ok(semver, 'the new finding is in the store');
+  assert.equal(semver.filed?.issue, secondIssue, 'it joined the planned package\'s issue');
+  const [second] = itemOfIssue(s, secondIssue);
+  assert.ok(second.inputs.findings.includes(semver.id), 'the planned item runs it');
+  const [started] = itemOfIssue(s, firstIssue);
+  assert.equal(started.inputs.findings.includes(semver.id), false, 'the started run is left alone');
+  assert.equal(s.localIssues().length, 2, 'no new issue');
 });

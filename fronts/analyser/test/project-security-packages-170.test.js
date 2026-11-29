@@ -54,7 +54,12 @@ function loadWindow(opts) {
   const { api, calls } = service(opts);
   // the helper's findings view reads this same store object
   const state = opts?.state || null;
-  api.securityPackages = async (o) => { calls.push(['packages', o]); return { packages: state ? packagesOf(state) : [] }; };
+  const toasts = [];
+  api.securityPackages = async (o) => {
+    calls.push(['packages', o]);
+    if (opts?.packagesFail) throw new Error(opts.packagesFail);
+    return { packages: state ? packagesOf(state) : [] };
+  };
   api.createSecurityPackageIssue = async (o) => {
     calls.push(['createPackageIssue', o]);
     for (const id of o.findingIds) state.findings[id].filed = { issue: ISSUE, issueUrl: null, stage: STAGE, where: 'local', visibility: 'public', at: '2026-11-29T10:00:00.000Z' };
@@ -64,7 +69,7 @@ function loadWindow(opts) {
     console, setTimeout, clearTimeout, queueMicrotask, Promise,
     api, Select,
     esc: (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]),
-    errMsg: (e) => String(e?.message || e), showToast: () => {},
+    errMsg: (e) => String(e?.message || e), showToast: (...args) => { toasts.push(args.map(String).join(' | ')); },
     dateOf: (iso) => String(iso).slice(0, 16).replace('T', ' '), fmtRelative: () => '48 min ago', uiLocale: () => 'en-US',
   };
   const dom = createDom({ window: sandbox });
@@ -78,7 +83,7 @@ function loadWindow(opts) {
   const box = dom.document.createElement('div');
   dom.document.body.appendChild(box);
   const fire = (el) => el.dispatchEvent(new dom.classes.MouseEvent('click', { bubbles: true, cancelable: true }));
-  return { PS, box, calls, fire };
+  return { PS, box, calls, fire, toasts };
 }
 
 const settle = async () => { for (let i = 0; i < 30; i++) await new Promise((r) => setImmediate(r)); };
@@ -222,4 +227,16 @@ test('#170 "Create issue and prioritize the package" is translated in en and pt-
   assert.ok(key, 'the en key');
   assert.equal(typeof pt[key], 'string');
   assert.ok(pt[key] && pt[key] !== en[key], 'pt-BR has its own words');
+});
+
+test('#170 a read of the packages that fails says so in a toast and the findings stay on the tab', async () => {
+  const state = demoState();
+  const w = loadWindow({ state, packagesFail: 'disk full' });
+  await w.PS.show('p1', w.box);
+  await settle();
+  const toast = w.toasts.find((m) => /Could not read the packages of findings/.test(m));
+  assert.ok(toast, `a toast says the packages could not be read (toasts: ${JSON.stringify(w.toasts)})`);
+  assert.match(toast, /disk full/, 'with the error');
+  assert.equal(w.box.querySelectorAll('[data-testid="security-package"]').length, 0, 'no package shown');
+  assert.equal(w.box.querySelectorAll('[data-testid="security-finding"]').length, store.view(state).findings.length, 'every finding still on the tab');
 });
