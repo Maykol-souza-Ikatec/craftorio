@@ -2,7 +2,7 @@
 item: modular-monolith
 issue: "#172"
 stage: plan
-status: proposed          # waits for the product owner's Accept intent
+status: accepted          # accepted by the product owner on 2026-11-29, open questions as recommended
 author: Claude (Code session), from the owner's request and the study of 2026-11-29
 approver: Eduardo Galbiati (product owner)
 date: 2026-11-29
@@ -53,12 +53,16 @@ Why now: the roadmap runs several runs a day on this repository, and each new do
 
 **D1. Do the files move on disk, or only in the map?**
 **Recommended:** only in the map at first (`packages/engine/modules.json`). Moving 348 files would conflict with every open run; folders follow later, module by module, when a module is converted.
+**Decided (owner, 2026-11-29):** as recommended.
 
 **D2. Where does the whole suite block?**
 **Recommended:** at the release tag, as today. At night it files an issue naming the run that merged the change, and does not block the roadmap.
+**Decided (owner, 2026-11-29):** as recommended.
 
 **D3. Do the other workspaces follow?**
 **Recommended:** after the last measurement. The study estimates the suite at 115 s per run if the same rule covered them, against 263 s for the engine alone, so it is worth an item of its own once this one has proved the method.
+**Decided (owner, 2026-11-29):** as recommended.
 
 **D4. How large may a module be?**
 **Recommended:** at most 30 source files and 150 test files requiring it directly; `run` (41 files) and `service` (103) are split in the last step.
+**Decided (owner, 2026-11-29):** as recommended.

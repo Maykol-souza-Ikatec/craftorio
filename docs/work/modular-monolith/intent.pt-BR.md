@@ -2,7 +2,7 @@
 item: modular-monolith
 issue: "#172"
 stage: plan
-status: proposed          # aguarda o Aceitar intent do product owner
+status: accepted          # aceito pelo product owner em 29/11/2026, questões em aberto conforme a recomendação
 author: Claude (sessão do Code), a partir do pedido do dono e do estudo de 29/11/2026
 approver: Eduardo Galbiati (product owner)
 date: 2026-11-29
@@ -53,12 +53,16 @@ Por que agora: o roadmap roda vários runs por dia neste repositório, e cada do
 
 **D1. Os arquivos mudam de lugar no disco, ou só no mapa?**
 **Recommended:** só no mapa, no começo (`packages/engine/modules.json`). Mover 348 arquivos conflitaria com todo run aberto; as pastas acompanham depois, módulo a módulo, quando um módulo é convertido.
+**Decidido (dono, 29/11/2026):** conforme a recomendação.
 
 **D2. Onde a suíte inteira bloqueia?**
 **Recommended:** na tag de release, como hoje. À noite ela abre uma issue com o run que fez o merge da mudança, e não bloqueia o roadmap.
+**Decidido (dono, 29/11/2026):** conforme a recomendação.
 
 **D3. Os outros workspaces seguem?**
 **Recommended:** depois da última medição. O estudo estima a suíte em 115 s por run se a mesma regra valesse para eles, contra 263 s só no engine, então vale um item próprio depois que este provar o método.
+**Decidido (dono, 29/11/2026):** conforme a recomendação.
 
 **D4. Que tamanho um módulo pode ter?**
 **Recommended:** no máximo 30 arquivos de código e 150 arquivos de teste que o importam diretamente; `run` (41 arquivos) e `service` (103) são divididos no último passo.
+**Decidido (dono, 29/11/2026):** conforme a recomendação.
