@@ -460,7 +460,7 @@
     // analysis (analyzing: the bar, the jobs and their cost, #140 the analysis terminal under them); then the workflows on the whole width
     // with the work model under them (analyzed, manual). The jobs also show while one of them failed (reason, Retry)
     const at = column.state();
-    const rows = at === 'analyzed' || at === 'manual';
+    const rows = ['analyzed', 'manual', 'repository'].includes(at); // #142: the repository's own workflows too
     return `<div class="wizard-analysis" data-state="${at}">
         <div class="wizard-analysis-head">${column.backArrow()}<h2 id="project-wizard-title">${esc(t(column.sourceKey('onboarding.analyze_title'), { name: cur.model.name }))}</h2></div>
         ${at === 'analyzing' ? `<p class="muted">${esc(t(column.sourceKey('onboarding.read_only')))}</p>` : ''}
@@ -792,7 +792,7 @@
     const tile = e.target.closest('[data-act]');
     if (act === 'workflow-pick') cur.workflows = { ...cur.workflows, [tile.dataset.kind]: tile.dataset.value };
     else if (act === 'pick-kind') pickKind(tile.dataset.value);
-    else return false;
+    else return column.onClick(act); // #142: step 3's column's own (Also use the app's workflows)
     render();
     return true;
   }
@@ -852,7 +852,7 @@
     else if (act === 'retry') { cur.onboarding = null; await next(); } // #107: a refused import, started again
     else if (act === 'edit-repo') {
       // a new import from the same fields; the failed one stays in the tray with its Retry
-      cur = { ...cur, projectId: null, onboarding: null, estimate: undefined, profileEstimate: undefined, estimatedAt: undefined, workflowsMode: undefined, manifest: undefined, manifestFor: undefined, repoWorkflows: undefined, ...freshReview() };
+      cur = { ...cur, projectId: null, onboarding: null, estimate: undefined, profileEstimate: undefined, estimatedAt: undefined, workflowsMode: undefined, manifest: undefined, manifestFor: undefined, repoWorkflows: undefined, alsoApp: false, ...freshReview() };
       render();
       document.getElementById('wizard-repo')?.focus?.();
     }
@@ -938,7 +938,7 @@
       document.body.appendChild(root);
     }
     // Import is selected when the wizard opens (mock-1); #632: the create step's choices start at mock-3's
-    cur = { model: { ...M.initialState(), source: 'import' }, projectId: null, onboarding: null, estimate: undefined, profileEstimate: undefined, estimatedAt: undefined, busy: false, accounts: undefined, repos: {}, starts: 'readme', remote: false, remoteProvider: null, answers: { ...M.CREATE_DEFAULTS }, workflowsMode: undefined, workModel: undefined, nameTyped: false, ...freshReview() };
+    cur = { model: { ...M.initialState(), source: 'import' }, projectId: null, onboarding: null, estimate: undefined, profileEstimate: undefined, estimatedAt: undefined, busy: false, accounts: undefined, repos: {}, starts: 'readme', remote: false, remoteProvider: null, answers: { ...M.CREATE_DEFAULTS }, workflowsMode: undefined, workModel: undefined, nameTyped: false, alsoApp: false, ...freshReview() };
     root.hidden = false;
     render();
     tray.refresh(); // #724: hidden while the wizard is open

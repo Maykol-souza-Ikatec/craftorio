@@ -34,6 +34,8 @@
 //   unless push === false.
 // - #633 WORK_MODELS (light / standard / full, spec R9) and DEFAULT_WORK_MODEL ('light', #851): how work on
 //   a project is documented, step 3's work model section and the project record's workModel.
+// - #142 repoDefaultWorkflow(entries, mode): the project's default among the repository's own workflows
+//   (.craftorio/workflows) for step 3's way of working, null when the repository has none.
 // #726: every text is an i18n key, never English: the choices' and PROFILE_LABELS' labels are keys
 // (onboarding.choice_* / onboarding.profile_*), a reason is a key or { key, params } whose params are keys
 // or { key, params } too (onboarding.why_*), profileLine an array of keys; the interface resolves them
@@ -139,6 +141,21 @@
   const choicesOf = (kind) => Object.entries(CHOICES[kind]).map(([value, label]) => ({ value, label }));
   // #738: the fork-* variants only for a Fork + PR profile; the local/remote ones for the others
   const variantChoicesOf = (kind, mode) => choicesOf(kind).filter((c) => (mode === 'fork') === c.value.startsWith('fork-'));
+
+  // #142: the project's default among the repository's own workflows (entries with origin 'repository', accepted or
+  // not: one not accepted runs once accepted): the one whose name carries the way of working's token (local /
+  // remote; fork looks for fork, then remote), else the first by name; null without any (today's default applies)
+  function repoDefaultWorkflow(entries, mode) {
+    const names = (Array.isArray(entries) ? entries : [])
+      .filter((e) => e?.origin === 'repository')
+      .map((e) => String(e.name || e.file || '').replace(/^.*[\\/]/, '').replace(/\.ya?ml$/i, ''))
+      .filter(Boolean)
+      .sort();
+    if (!names.length) return null;
+    const has = (token) => names.find((n) => new RegExp(`(^|[-_])${token}([-_]|$)`).test(n));
+    const tokens = mode === 'fork' ? ['fork', 'remote'] : PROFILE.mode.includes(mode) ? [mode] : [];
+    return tokens.map(has).find(Boolean) || names[0];
+  }
 
   // feature, fix and release, always (spec D9), each with its reason from the profile's rules (R7);
   // an empty or unknown profile gets the default profile's, with defaulted: true
@@ -299,6 +316,7 @@
     newProjectFolderName,
     next,
     profileLine,
+    repoDefaultWorkflow,
     repoNameFromUrl,
     skipAnalysis,
     slugify,

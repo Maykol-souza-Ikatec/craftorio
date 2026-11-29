@@ -14,6 +14,8 @@
 //   inside the Default row (data-kind="default", in its hint's place), one short sentence, the workflow named by the
 //   row's own select; a default with no manifest row (the record's) gets it under the rows, naming the workflow; it
 //   comes with the rows (not while the two choices show).
+// - #142: a repository with workflows of its own shows them alone on step 3; these tests turn on "Also use the app's
+//   workflows" (wizard-also-app-workflows) first, which brings back the app's choice with the Default row and the notice.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const H = require('@craftorio/ui-kit/test/page-pieces');
@@ -58,7 +60,11 @@ async function atWorkflows({ accepted = false, lang = 'en', manifest = MANIFEST,
     },
     record: (a) => { if (lang !== 'en') a.sandbox.I18n.setLanguage(lang); },
   });
-  if (!analyze) { await app.settle(20); return app; }
+  await app.settle(20);
+  // #142: a repository with workflows of its own shows them alone; the app's choice (and its Default row) comes back
+  // with "Also use the app's workflows"
+  await W.press(app, 'wizard-also-app-workflows');
+  if (!analyze) return app;
   await W.press(app, 'wizard-workflows-choice-analyze');
   await W.emit(app, PROFILED);
   await app.settle(20);

@@ -32,6 +32,11 @@
 // - #790 loadManifest(): reads cur.manifest for the Default row; pickedDefault(workflows): Finish's default.
 // - #40 awaitingNotice(): wizard-default-awaiting-acceptance (step 3 and the review) while the project's default is a
 //   repository workflow refused until accepted (cur.repoWorkflows, read by loadManifest), with Review and accept (data-act="review-accept").
+// - #142 a repository with workflows of its own (repoEntries(): cur.repoWorkflows, origin 'repository'): step 3 shows
+//   them alone (data-state "repository", wizard-repo-workflows: one wizard-repo-workflow data-file data-accepted
+//   each, Review and accept on one not accepted), nothing of the app's asked; the wizard-also-app-workflows
+//   checkbox (cur.alsoApp, off by default, onClick) brings the app's choice back under them. pickedWorkflows() then
+//   saves the repository's (the app's too with the checkbox), pickedDefault() OnboardingModel.repoDefaultWorkflow.
 // - #127 backArrow(): wizard-workflows-back (data-act="workflows-choose"), before step 3's heading on the rows
 //   (manual, analyzed): back to the two ways in, nothing started, the picks kept; none for a new project.
 // - #726 textOf(x): the model's i18n keys (a key, { key, params }, an array) in the interface's language: the
@@ -153,9 +158,49 @@
     // suggests it and its selector on the profile's pick (#630); the owner's pick stays (cur.workflows)
     const workflowChoices = () => [...M.suggestWorkflows(profileOf()).suggestions, M.ciChoice(profileOf())];
 
+    // #142: the repository's own workflows (.craftorio/workflows, cur.repoWorkflows read by loadManifest); only
+    // origin 'repository' entries count (a listing may carry the app's too)
+    const repoEntries = () => (Array.isArray(cur().repoWorkflows) ? cur().repoWorkflows : []).filter((w) => w?.origin === 'repository');
+    const bareName = (e) => String(e?.name || e?.file || '').replace(/^.*[\\/]/, '').replace(/\.ya?ml$/i, '');
+    // #142: the app's workflow choice is asked only without repository workflows, or with "Also use the app's workflows"
+    const askApp = () => !repoEntries().length || !!cur().alsoApp;
+
+    // #142: wizard-repo-workflows, the repository's workflows as the project's: one row each with its acceptance
+    // (Review and accept on one not accepted: Workflows › Definitions at its file, data-act="review-accept"), then
+    // the "Also use the app's workflows" checkbox (off by default)
+    function repoSection() {
+      const row = (entry) => {
+        const accepted = !window.refusedUntilAccepted?.(entry);
+        const action = accepted ? ''
+          : `<button type="button" class="btn sm" data-act="review-accept" data-file="${esc(entry.file)}">${esc(t('onboarding.review_and_accept'))}</button>`;
+        return `<li class="card wizard-workflow wizard-repo-workflow fit-box" data-testid="wizard-repo-workflow" data-file="${esc(entry.file)}" data-accepted="${accepted}">
+            <strong class="mono text-cut" title="${esc(entry.file)}">${esc(bareName(entry))}</strong>
+            <span class="badge${accepted ? '' : ' warn'}">${esc(t(accepted ? 'onboarding.repo_workflow_accepted' : 'onboarding.repo_workflow_needs_review'))}</span>${action}
+          </li>`;
+      };
+      return `<section class="wizard-repo-workflows" data-testid="wizard-repo-workflows">
+          <h3 class="wizard-question-title">${esc(t('onboarding.repo_workflows_title'))}</h3>
+          <ul class="wizard-workflows">${repoEntries().map(row).join('')}</ul>
+          <label class="small wizard-also-app"><input type="checkbox" id="wizard-also-app-workflows" data-testid="wizard-also-app-workflows" data-act="also-app-workflows"${cur().alsoApp ? ' checked' : ''}> ${esc(t('onboarding.repo_workflows_also_app'))}</label>
+        </section>`;
+    }
+
+    // #142: step 3's clicks of its own: the "Also use the app's workflows" checkbox
+    function onClick(act) {
+      if (act !== 'also-app-workflows') return false;
+      cur().alsoApp = !cur().alsoApp;
+      renderSoon();
+      return true;
+    }
+
     // #729: step 3's picks as the project's workflows: feature, fix and release with their variant (the
-    // owner's pick, else the profile's suggestion), the CI pick on release
+    // owner's pick, else the profile's suggestion), the CI pick on release; #142: the repository's own first,
+    // the app's only with "Also use the app's workflows"
     function pickedWorkflows() {
+      const repo = repoEntries().map((e) => ({ name: bareName(e), origin: 'repository', category: e.category || 'build' }));
+      return askApp() ? [...repo, ...appWorkflows()] : repo;
+    }
+    function appWorkflows() {
       const all = workflowChoices();
       const pick = (kind) => cur().workflows?.[kind] || all.find((x) => x.id === kind)?.value || '';
       // the category from the installed workflow's YAML (the app's state.workflows) when known, 'build' else
@@ -171,7 +216,8 @@
     const unasked = () => cur().workflowsMode === 'analyze' && !cur().busy && cur().onboarding?.status === 'ready'
       && jobOf('profile').status === 'waiting' && !!jobOf('profile').profile;
     const columnMode = () => (unasked() ? undefined : cur().workflowsMode || (cur().model.source === 'new' ? 'analyze' : undefined));
-    const columnState = () => M.workflowsColumnState({ mode: columnMode(), profileJob: { ...jobOf('profile'), profile: profileOf() } });
+    // #142: 'repository' while the repository's workflows stand alone (nothing of the app's asked)
+    const columnState = () => (askApp() ? M.workflowsColumnState({ mode: columnMode(), profileJob: { ...jobOf('profile'), profile: profileOf() } }) : 'repository');
 
     // one of the two ways in (Analyze the repository / Define manually): a card with its hint, or a plain
     // button (`inline`, beside Retry); #851: Analyze the repository is the recommended one
@@ -198,6 +244,7 @@
     function workflowsColumn() {
       const name = cur().model.name;
       const at = columnState();
+      if (at === 'repository') return repoColumn();
       const all = workflowChoices();
       const busy = at === 'analyzing';
       const select = (kind, choices, value) => {
@@ -271,8 +318,16 @@
         body = `${busy ? '' : wayOfWorking()}<div class="wizard-workflows-scroll"><div class="wizard-workflows-stage">${list}${overlay}</div>${notice && !cur().manifest?.default ? awaitingNotice('short') : ''}</div>${analyze}`;
         notice = '';
       }
-      return `<div class="wizard-column wizard-workflows-column" data-testid="wizard-workflows-column" data-state="${at}">${head}${body}${notice}
+      // #142: the repository's workflows lead; the app's choice follows only with "Also use the app's workflows"
+      const repo = repoEntries().length ? repoSection() : '';
+      return `<div class="wizard-column wizard-workflows-column" data-testid="wizard-workflows-column" data-state="${at}">${repo}${head}${body}${notice}
         <p class="muted small">${esc(t('onboarding.workflows_more'))}</p></div>`;
+    }
+
+    // #142: the repository's workflows alone (nothing of the app's asked): the way of working, then the section
+    function repoColumn() {
+      return `<div class="wizard-column wizard-workflows-column" data-testid="wizard-workflows-column" data-state="repository">
+          <h3 class="sr-only">${esc(t('onboarding.workflows_title'))}</h3>${wayOfWorking()}${repoSection()}</div>`;
     }
 
     // #40: the project's default (the Default row's pick, the manifest's, the record's) when it is one of the
@@ -378,21 +433,27 @@
     // `default`, else what the clone saved on the record (its manifest's default), else the first build
     // workflow; #791: the Feature and Fix picks stay in `workflows` with their variant
     // (projects.workflowForKind resolves them), a clone's manifest map stays on the record untouched
+    // #142: a repository with workflows of its own gives its default for step 3's way of working (the local hero in
+    // local, the remote hero in Remote PR) after the owner's pick and the manifest's `default`
     function pickedDefault(workflows) {
-      return cur().workflows?.default || cur().manifest?.default || recordOf(cur().projectId)?.defaultWorkflow || DefaultWorkflow.firstBuild(workflows) || 'feature';
+      return cur().workflows?.default || cur().manifest?.default || M.repoDefaultWorkflow(repoEntries(), wayOf())
+        || recordOf(cur().projectId)?.defaultWorkflow || DefaultWorkflow.firstBuild(workflows) || 'feature';
     }
 
     return {
+      askApp,
       awaitingNotice,
       backArrow,
-      // #100: the workflows are defined once their rows show (by hand, or the analysis asked for)
-      defined: () => !['choose', 'failed'].includes(columnState()),
+      // #100: the workflows are defined once their rows show (by hand, or the analysis asked for); #142: a
+      // repository's own workflows are defined already
+      defined: () => repoEntries().length > 0 ||!['choose', 'failed'].includes(columnState()),
       state: () => columnState(),
       cliWarning,
       forkNotice,
       forkPending,
       jobReason,
       loadManifest,
+      onClick,
       pickedDefault,
       kindField,
       pickedWorkflows,
@@ -400,6 +461,8 @@
       profileSourceKey,
       pushNotice,
       recommended,
+      repoEntries,
+      repoName: bareName,
       sourceKey,
       textOf,
       workflowChoices,

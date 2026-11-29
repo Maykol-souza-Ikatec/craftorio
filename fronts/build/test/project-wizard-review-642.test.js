@@ -373,9 +373,22 @@ const awaiting = (accepted) => ({
     : []),
 });
 const notices = (html) => H.findAll(html, (e) => e.attrs['data-testid'] === 'wizard-default-awaiting-acceptance');
+// #142: a repository with workflows of its own shows them alone on step 3; "Also use the app's workflows" brings back
+// the app's choice (and #40's notice on the review)
+async function reviewWithApp(opts) {
+  const app = await atAnalysis(opts);
+  await app.settle(20);
+  await press(app, 'wizard-also-app-workflows');
+  await press(app, 'wizard-workflows-choice-analyze');
+  await emit(app, ANALYZED);
+  await press(app, 'wizard-next');
+  assert.equal(currentStep(app), 'review');
+  await app.settle(20);
+  return app;
+}
 
 test('visual layout: a default awaiting acceptance is said once on the review, short, inside the project block with Review and accept', { timeout: 20000 }, async () => {
-  const app = await reviewDone({ api: awaiting(false) });
+  const app = await reviewWithApp({ api: awaiting(false) });
   const all = notices(section(app, 'wizard-review').outer);
   assert.equal(all.length, 1, 'one wizard-default-awaiting-acceptance on the review');
   const inBlock = notices(projectBlock(app).outer);
@@ -390,6 +403,6 @@ test('visual layout: a default awaiting acceptance is said once on the review, s
 });
 
 test('visual layout: an accepted default says nothing on the review', { timeout: 20000 }, async () => {
-  const app = await reviewDone({ api: awaiting(true) });
+  const app = await reviewWithApp({ api: awaiting(true) });
   assert.equal(notices(section(app, 'wizard-review').outer).length, 0);
 });

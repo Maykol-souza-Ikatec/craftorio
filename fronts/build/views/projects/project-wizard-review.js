@@ -5,7 +5,9 @@
 // - reviewStep(): wizard-review: the title row (the project's name, where it comes from), then two columns: the
 //   project (wizard-review-project: its code, its kind as tiles, its workflows) and what the analyses found
 //   (wizard-review-city with wizard-open-city, wizard-review-findings, wizard-review-backlog, the costs), then the
-//   idea for the Inbox on one line (wizard-review-idea);
+//   idea for the Inbox on one line (wizard-review-idea); #142: a repository's own workflows in the project card,
+//   one wizard-review-workflow data-file data-accepted each (Accepted / Needs review), the app's chips only with
+//   "Also use the app's workflows" (column.askApp());
 // - sectionState(job, read): ready, failed / skipped, later or pending;
 // - createIssue(index, prioritize): #730 files the finding's issue, its row then shows the issue's link.
 // Uses app.js globals (api, errMsg, esc, showToast, state, t), window.OnboardingModel and window.ArchitectureFactsView.
@@ -111,10 +113,20 @@
       const how = chips.length ? `<div class="wizard-chips">${chips.map((c) => `<span class="wizard-chip">${esc(c)}</span>`).join('')}</div>`
         : said ? `<p class="muted small">${esc(said)}</p>` : '';
       const flows = M.suggestWorkflows(null).suggestions.map((s) => `<span class="wizard-chip accent text-cut" title="${esc(s.id)}">${esc(s.id)}</span>`).join('');
+      // #142: the repository's own workflows, each accepted or still needing review; the app's chips (and #40's
+      // notice) only when the app's are used too
+      const repo = column.repoEntries().map((e) => {
+        const accepted = !window.refusedUntilAccepted?.(e);
+        const name = column.repoName(e);
+        return `<li class="wizard-review-finding fit-box" data-testid="wizard-review-workflow" data-file="${esc(e.file)}" data-accepted="${accepted}">
+            <span class="mono text-cut" title="${esc(e.file)}">${esc(name)}</span>
+            <span class="badge${accepted ? '' : ' warn'}">${esc(t(accepted ? 'onboarding.repo_workflow_accepted' : 'onboarding.repo_workflow_needs_review'))}</span></li>`;
+      }).join('');
+      const app = column.askApp() ? `<div class="wizard-chips">${flows}</div>${column.awaitingNotice('short')}` : '';
       return `<section class="wizard-review-section wizard-review-project" data-testid="wizard-review-project">
           <div class="wizard-review-well"><h4>${esc(t('onboarding.review_how', { name }))}</h4>${how}${languages}</div>
           ${kindField()}
-          <div class="wizard-review-well"><h4>${esc(t('onboarding.review_workflows'))}</h4><div class="wizard-chips">${flows}</div>${column.awaitingNotice('short')}</div>
+          <div class="wizard-review-well"><h4>${esc(t('onboarding.review_workflows'))}</h4>${repo ? `<ul class="wizard-review-list">${repo}</ul>` : ''}${app}</div>
         </section>`;
     }
 
