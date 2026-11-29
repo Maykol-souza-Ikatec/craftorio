@@ -1609,6 +1609,13 @@ function mockupsFor(mode, folder, question) {
   return ['auto', 'issue', 'plan'].includes(mode) ? poMockups.mockupSection({ folder, question }) : '';
 }
 
+// #160: a reorganize turn's report names the attached issues itself (no "these issues only" rules)
+const selectionRules = (selection, mode) => (selection.length && mode !== 'reorganize' ? SELECTION_RULES : '');
+const questionSection = (mode, question) => {
+  if (mode === 'issue') return `## The owner's new message\n${question}`;
+  return ['auto', 'plan', 'reorganize'].includes(mode) ? `## The owner's question\n${question}` : '';
+};
+
 async function callAgent({ mode = 'plan', question = '', report, previous = [], attachments = [], selection = [], folder, agent, skillsDirs, resolveCommand, onItem = () => {}, signal = null, calibration = null, cost = null, workflow = null, costOff = false, timeZone = null, language = null, runDefaults = null, workflowKinds }) {
   // the run modules, not engine/workflow: the engine reaches this module through refactor-priority (#378)
   const { extractJson, validateSchema } = require('../../engine/run/outputs');
@@ -1641,13 +1648,13 @@ async function callAgent({ mode = 'plan', question = '', report, previous = [], 
     planMode && workflow ? workflowSection(workflow, costOff) : '',
     kindsSection(workflowKinds, planMode),
     poChosen.runDefaultsSection(runDefaults, mode),
-    selection.length && mode !== 'reorganize' ? SELECTION_RULES : '', // #160: a reorganize turn's report names the attached issues itself
+    selectionRules(selection, mode),
     mockupsFor(mode, folder, question),
     report,
     issueMode ? issueContext(previous) : planMode ? previousExchanges(previous) : '',
     timeZone ? `## The owner's time\n${TimeZone.nowLine(timeZone)}` : '',
     Language.languageLine({ language }), // #327: once per turn, English when unset
-    issueMode ? `## The owner's new message\n${question}` : ['auto', 'plan', 'reorganize'].includes(mode) ? `## The owner's question\n${question}` : '',
+    questionSection(mode, question),
     others.length ? `## Files the owner attached (read them)\n${others.map((f) => `- ${f}`).join('\n')}` : '',
     `\n---\nAt the end of your response you MUST include a \`\`\`json block with an object that validates against this JSON Schema:\n\`\`\`json\n${JSON.stringify(schema, null, 2)}\n\`\`\``,
   ].filter(Boolean).join('\n\n');

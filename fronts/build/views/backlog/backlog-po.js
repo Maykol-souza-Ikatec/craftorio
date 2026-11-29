@@ -601,9 +601,9 @@
     msg = simulatedMeta(msg);
     const meta = `Product Owner · ${esc(time)}${msg.model ? ` · ${esc(msg.model)}` : ''} · ${esc(fmtCost(msg.costUsd || 0))}${calib}${msg.stopped ? ` <span class="badge warn" title="${t('backlog_po.you_stopped_this_turn_the_answer')}">${t('backlog_po.stopped')}</span>` : ''}`;
     return `<div class="sup-wmsg po-msg${msg.error ? ' error' : ''}" data-msg="${m}"><div class="sup-wmsg-meta">${meta}</div>
-      ${window.BacklogPoReorganize.hidesText(msg) ? '' : `<div class="md md-compact">${msg.error ? esc(msg.text) : markdownHtml(msg.text || '')}</div>`}
+      ${window.BacklogPoReorganize?.hidesText(msg) ? '' : `<div class="md md-compact">${msg.error ? esc(msg.text) : markdownHtml(msg.text || '')}</div>`}
       ${msg.invalid ? `<p class="small muted">${t(msg.mode === 'issue' ? 'backlog_po.the_answer_had_no_valid_draft' : 'backlog_po.the_answer_had_no_valid_proposal', { invalid: esc(msg.invalid) })}</p>` : ''}
-      ${msg.mode === 'reorganize' ? window.BacklogPoReorganize.html(msg, m, proposalsCtx()) : answerHtml(msg.answer, m)}${issueHtml(msg.issue, m)}</div>`;
+      ${msg.mode === 'reorganize' ? window.BacklogPoReorganize?.html(msg, m, proposalsCtx()) : answerHtml(msg.answer, m)}${issueHtml(msg.issue, m)}</div>`;
   }
 
   // Whether the conversation is scrolled to its end (or near it).
@@ -922,7 +922,7 @@
     const run = e.target.closest('[data-po-run]');
     if (run) { if (!window.AgentsWindow?.toMainWindow?.('product-owner:run', run.dataset.poRun)) openRun(run.dataset.poRun); return; }
     // a split's or an epic's buttons (#124, #138)
-    if (window.BacklogPoProposals.onClick(e, proposalsCtx()) || window.BacklogPoReorganize.onClick(e, proposalsCtx())) return;
+    if (window.BacklogPoProposals.onClick(e, proposalsCtx()) || window.BacklogPoReorganize?.onClick(e, proposalsCtx())) return;
     const epic = e.target.closest('[data-po-epic]');
     if (epic) { po.placeEpic[Number(epic.closest('[data-msg]').dataset.msg)] = epic.checked; return; }
     // a suggested extra issue kept in (or out of) its group (#169)
