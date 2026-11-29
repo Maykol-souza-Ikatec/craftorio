@@ -39,3 +39,6 @@ a93079ac3758613897905365426c747a6fb805f7:test/recorder-baseline-redact-475.test.
 
 # A git commit id (40 hex) in a recorded run's summary, which the Sourcegraph rule reads as a token
 1224d0bf9410db38be62a2246e219df9773f4368:poc/run-3d.html:sourcegraph-access-token:729
+
+# A made-up token shape (readable "C0mmitT0ken...AbCdEf...") the #140 test feeds the onboarding log to check it is masked
+packages/engine/test/project-onboarding-analysis-log-140.test.js:generic-api-key:40
