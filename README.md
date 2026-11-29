@@ -1017,9 +1017,12 @@ compatible upgrades of one package manager together, each major upgrade alone, c
 same rule or folder together, each secret alone, a malicious package alone and first. **Create issue
 and prioritize the package** files one issue listing every finding and its fix and plans one item;
 findings can be unchecked from a package, a package can be made by hand from the list, and a new
-finding that fits a package planned and not started joins it. The findings' data are the run's
-inputs (`tool`, `kind`, `package`, `fixed_version`, `rule`, `file`, `group`, `findings`; several
-packages, rules or files space-separated) and the roadmap row lists the findings.
+finding that fits a package planned and not started joins it (its roadmap item and record; a local
+issue's text is written again, a platform issue keeps its text: there is no edit command yet). A
+package holds one kind of finding: a malicious package or a secret never shares one. The findings'
+data are the run's inputs (`tool`, `kind`, `package`, `fixed_version`, `rule`, `file`, `group`,
+`findings`; several packages, rules or files space-separated; a code package's rule + file pairs in
+`places`, which the final check matches) and the roadmap row lists the findings.
 
 - **A branch per kind**: `dependency` (an upgrade within the policy, no major, the lock file
   regenerated; skill `dependency-audit-policy`), `code` (the tool's rule hit is the proof, a test

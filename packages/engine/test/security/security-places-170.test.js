@@ -30,9 +30,9 @@ test('#170 a run without places matches its whole file text (spaces in the name)
   assert.equal(stillReported({ kind: 'code', rule: 'js/xss js/sql', file: 'x.js My App/a.js' }, raws).length, 0);
 });
 
-test('#170 places are empty for a dependency package', () => {
+test('#170 a dependency package carries no places (its inputs stay as #159 planned them)', () => {
   const dep = { id: 'd', kind: 'dependency', package: 'axios', fixedIn: '0.21.2', ids: ['CVE-1'], tools: ['npm-audit'], state: 'new' };
-  assert.deepEqual(runInputsOf([dep]).places, []);
+  assert.equal('places' in runInputsOf([dep]), false);
 });
 
 test('#170 kindOf: a dependency with a MAL- id is malicious, another dependency is not', () => {

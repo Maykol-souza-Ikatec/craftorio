@@ -1,5 +1,5 @@
 {
- "hash": "952702efdfde",
+ "hash": "a333a7200030",
  "entries": [
   {
    "send": "agents-window:agent",
@@ -15359,6 +15359,16 @@
           "items": {
            "type": "string"
           }
+         },
+         "suggestedId": {
+          "oneOf": [
+           {
+            "type": "string"
+           },
+           {
+            "type": "null"
+           }
+          ]
          },
          "filed": {
           "oneOf": [

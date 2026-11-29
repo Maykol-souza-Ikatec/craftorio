@@ -71,7 +71,7 @@ function runInputsOf(group) {
     group: unique(list.map((f) => f.group)).length > 1 ? PACKAGE : lead.group || '',
     major: list.some((f) => f.major === true),
     findings: list.map((f) => f.id),
-    places: kind === 'code' ? unique(places.map(placeOf)) : [],
+    ...(kind === 'code' ? { places: unique(places.map(placeOf)) } : {}),
   };
 }
 
