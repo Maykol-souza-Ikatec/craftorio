@@ -1,6 +1,7 @@
 // #154: the Security tab's service channels, through makeService (simulation only: no tool is started, the
 // recorded outputs of security-demo.js are read; the host's fileIssue stands in for gh/glab). The project is a
-// scratch git repository with a package-lock.json, a GitHub repository URL and a synced backlog.
+// scratch git repository with a package-lock.json, a GitHub repository URL and a synced backlog; the host says the
+// repository is private (#158 repoVisibility), so security:createIssue files on the platform.
 // - security:tools lists every tool: the phase 1 ones that apply are "never" run, the later phases' "soon",
 //   one whose marker the project lacks "not_applicable"; a CLI the E2E hook hides is "not_installed" with its
 //   install command or prose; a commit after a run makes its tools stale;
@@ -30,7 +31,8 @@ async function setup(t) {
     const number = next++;
     return { number, url: `${REPO}/issues/${number}` };
   };
-  const { service, api } = makeService(t, { fileIssue });
+  // #158: a private repository, so a finding is filed on the platform (a public or unknown one goes to the local backlog)
+  const { service, api } = makeService(t, { fileIssue, repoVisibility: async () => 'private' });
   const ws = service.workspace();
   const { dir } = gitRepo(t);
   fs.writeFileSync(path.join(dir, 'package-lock.json'), '{"lockfileVersion":3,"packages":{}}\n');

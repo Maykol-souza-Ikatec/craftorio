@@ -63,3 +63,31 @@ Feature: The Security tab runs security tools on a project and turns their findi
     Then the Security tab lists the tool "osv-scanner" as "Not installed"
     When I run all the security tools
     Then the Security tab shows 5 findings
+
+  # #158: a finding of a public repository, or of one whose visibility cannot be read (the simulated workspace
+  # has no platform to ask), is filed in the project's local backlog, never on the platform.
+  @issue-158
+  Scenario: Create issue on a repository whose visibility is unknown files a local issue and says why
+    Given the app is open
+    And the workspace has a git project "billing-service" with a JavaScript and a Python file and no architecture report
+    And the project "billing-service" has a package-lock.json
+    When I open "Projects" in the sidebar
+    And I open the project "billing-service" from the Projects screen
+    And I open the "Security" project tab
+    And I run all the security tools
+    And I create an issue for the finding "minimist 1.2.5"
+    Then the finding "minimist 1.2.5" says it was filed as a local issue because the repository is public
+    And the finding "minimist 1.2.5" does not link to an issue on the platform
+
+  @issue-158
+  Scenario: Create issue and prioritize on a public repository files a local issue on the roadmap
+    Given the app is open
+    And the workspace has a git project "billing-service" with a JavaScript and a Python file and no architecture report
+    And the project "billing-service" has a package-lock.json
+    When I open "Projects" in the sidebar
+    And I open the project "billing-service" from the Projects screen
+    And I open the "Security" project tab
+    And I run all the security tools
+    And I create and prioritize an issue for the finding "minimist 1.2.5"
+    Then the finding "minimist 1.2.5" says it was filed as a local issue because the repository is public
+    And the finding "minimist 1.2.5" shows its issue on a roadmap stage

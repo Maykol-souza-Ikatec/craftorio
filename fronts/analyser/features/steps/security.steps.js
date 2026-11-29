@@ -80,6 +80,35 @@ When('I create an issue for the finding {string}', async ({ e2e }, target) => {
   await button.click();
 });
 
+When('I create and prioritize an issue for the finding {string}', async ({ e2e }, target) => {
+  const button = finding(e2e.window, target).first().getByTestId('security-create-issue-prioritize');
+  await expect(button).toBeEnabled({ timeout: LOAD_TIMEOUT });
+  await button.click();
+});
+
+// #158: where the finding was filed (local issue, advisory, platform issue) and why, in "security-filed-where";
+// regexes so the translation's wording may vary
+Then('the finding {string} says it was filed as a local issue because the repository is public', async ({ e2e }, target) => {
+  const where = finding(e2e.window, target).first().getByTestId('security-filed-where');
+  await expect(where).toBeVisible({ timeout: RUN_TIMEOUT });
+  await expect(where).toHaveText(/local issue/i);
+  await expect(where).toHaveText(/public|visibility/i);
+  await expect(where).not.toHaveText(/advisory/i);
+});
+
+Then('the finding {string} does not link to an issue on the platform', async ({ e2e }, target) => {
+  const row = finding(e2e.window, target).first();
+  await expect(row.getByTestId('security-finding-issue')).toBeVisible({ timeout: RUN_TIMEOUT });
+  // a platform issue is a link to its URL; a local issue has none
+  await expect(row.locator('a[data-testid="security-finding-issue"]')).toHaveCount(0);
+});
+
+Then('the finding {string} shows its issue on a roadmap stage', async ({ e2e }, target) => {
+  const row = finding(e2e.window, target).first();
+  await expect(row.getByTestId('security-finding-stage')).toHaveText(/roadmap stage/i, { timeout: RUN_TIMEOUT });
+  await expect(row.getByTestId('security-prioritize')).toHaveCount(0);
+});
+
 Then('{int} findings of {string} show the same issue', async ({ e2e }, count, target) => {
   const issues = finding(e2e.window, target).getByTestId('security-finding-issue');
   await expect(issues).toHaveCount(count, { timeout: RUN_TIMEOUT });
