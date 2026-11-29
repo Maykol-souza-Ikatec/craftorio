@@ -30,6 +30,8 @@
 // are gone: re-recorded, two runs gave 397 events.
 // #110: the secret scan's output names its catalog key (message_key, message_params) beside the
 // English message, so the run screens show it in the interface language.
+// #123: bug-diagnosis is read on demand (developer-self-review's `reads`), no longer an inline skill
+// of the developer: one "skill loaded" log less in develop: 396.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
