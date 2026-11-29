@@ -4,7 +4,8 @@
 // same sandboxed frame as before (sandbox="", no-referrer, a CSP with default-src 'none'); Close, Esc and
 // the backdrop close it and give the focus back to the button that opened it, the tab under it unchanged
 // (an open History list stays open); the modal says it is loading, and shows a read error with Close; the
-// focus moves inside it and Tab stays inside.
+// focus moves inside it and Tab stays inside; the rest of the window is inert while it is open (the mark taken
+// off on Close, Esc, the backdrop and a project switch; an element inert before stays inert).
 // Test ids the change adds: seed-result-modal (the full-window backdrop) and seed-result-close (Close).
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -222,6 +223,62 @@ test('#139 an error to read the result shows in the modal with Close', async () 
   await settle();
   assert.equal(dialogOf(w) === null, true, 'closed');
   assert.equal(focusedTestId(w), 'seed-open-dependency-map');
+});
+
+// #139 review: the rest of the window is inert while the modal is open, so a Tab leaving the sandboxed frame
+// cannot land on a control of the app under it; closing gives it back, and what was already inert stays so
+const isInert = (el) => !!el?.hasAttribute?.('inert');
+
+test('#139 while the modal is open the rest of the window is inert, the modal is not', async () => {
+  const w = await shown();
+  await openResult(w);
+  const backdrop = byId(w, 'seed-result-modal');
+  assert.equal(isInert(w.box), true, 'the Reports tab under the modal is inert');
+  assert.equal(isInert(backdrop), false, 'the modal itself is not inert');
+  assert.equal(isInert(dialogOf(w)), false, 'the dialog is not inert');
+});
+
+for (const [how, closeIt] of [
+  ['Esc', (w) => w.dom.keydown(w.doc.activeElement || w.doc.body, 'Escape')],
+  ['Close', (w) => w.click(byId(w, 'seed-result-close'))],
+  ['the backdrop', (w) => w.click(byId(w, 'seed-result-modal'))],
+]) {
+  test(`#139 closing with ${how} takes the inert mark off the window`, async () => {
+    const w = await shown();
+    await openResult(w);
+    assert.equal(isInert(w.box), true, 'inert while open');
+    closeIt(w);
+    await settle();
+    assert.equal(dialogOf(w) === null, true, 'closed');
+    assert.equal(isInert(w.box), false, 'the Reports tab is usable again');
+    assert.equal(focusedTestId(w), 'seed-open-dependency-map', 'focus back on Open result');
+  });
+}
+
+test('#139 switching to another project closes the modal and takes the inert mark off', async () => {
+  const w = await shown();
+  await openResult(w);
+  assert.equal(dialogOf(w) === null, false, 'open');
+  await w.PS.show('p2', w.box);
+  await settle();
+  assert.equal(dialogOf(w) === null, true, 'the modal is gone with the other project');
+  assert.equal(byId(w, 'seed-result-modal') === null, true, 'no backdrop left');
+  assert.equal(isInert(w.box), false, 'the tab is not inert');
+});
+
+test('#139 an element already inert before the modal opened stays inert after it closes', async () => {
+  const w = await shown();
+  const other = w.doc.createElement('div');
+  other.setAttribute('data-testid', 'already-inert');
+  other.setAttribute('inert', '');
+  w.doc.body.appendChild(other);
+  await openResult(w);
+  assert.equal(isInert(other), true, 'inert while open');
+  w.dom.keydown(w.doc.activeElement || w.doc.body, 'Escape');
+  await settle();
+  assert.equal(dialogOf(w) === null, true, 'closed');
+  assert.equal(isInert(other), true, 'still inert: the modal only clears what it marked');
+  assert.equal(isInert(w.box), false, 'the tab it marked is cleared');
 });
 
 test('#139 Tab from the modal\'s last focusable control stays inside it', async () => {
