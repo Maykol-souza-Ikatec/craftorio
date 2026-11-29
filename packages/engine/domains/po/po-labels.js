@@ -1,3 +1,4 @@
+// @ts-check
 // #162: the Product Owner's estimates written as `complexity:n` labels when the owner puts its plan on the
 // roadmap (service/channels/roadmap.js: roadmap:propose for "Add all", roadmap:save for one group). Each item
 // may carry `estimated: [{ issue, complexity }]` (po-size.js sizeGroup); an issue that already has a complexity
@@ -33,6 +34,9 @@ function estimatesOfStages(stages) {
  * Labels each estimated issue of `stages` with its estimate. `issues`: the Backlog's (local and synced);
  * `platform`/`repo`/`exec`: where a platform issue's label goes (no exec: platform issues are skipped).
  * Answers the labelled numbers.
+ * @param {{ dir: string, projectId: string, stages: any[], issues?: any[], platform?: string | null, repo?: string | null,
+ *   exec?: ((cli: string, args: string[]) => Promise<any>) | null }} opts
+ * @returns {Promise<number[]>}
  */
 async function labelEstimates({ dir, projectId, stages, issues = [], platform = null, repo = null, exec = null }) {
   const known = new Map((issues || []).map((i) => [i.number, i]));
@@ -49,7 +53,9 @@ async function labelEstimates({ dir, projectId, stages, issues = [], platform = 
         const synced = known.get(issue);
         if (!synced || complexityOf(synced) != null || !exec || !platform || !repo) continue;
         const target = cliTarget(platform, repo);
-        const command = adapterOf(platform).issueLabelCommand({ target, n: String(issue), label, add: true });
+        const adapter = adapterOf(platform);
+        if (!adapter) continue;
+        const command = adapter.issueLabelCommand({ target, n: String(issue), label, add: true });
         await runCommand(exec, command);
         backlog.updateCachedIssue(dir, projectId, { ...synced, labels: [...(synced.labels || []), { name: label, color: null }] });
       }

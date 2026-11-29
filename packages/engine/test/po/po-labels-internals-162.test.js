@@ -24,7 +24,8 @@ test('#162 labelEstimates: a platform issue gets complexity:n through exec; a la
   const exec = async (cli, args) => { calls.push([cli, ...args]); return ''; };
   const issues = [{ number: 7, labels: [] }, { number: 8, labels: [{ name: 'complexity:2' }] }];
   const stages = [{ items: [{ estimated: [{ issue: 7, complexity: 1 }, { issue: 8, complexity: 1 }] }] }];
-  const done = await poLabels.labelEstimates({ dir, projectId: 'p', stages, issues, platform: 'github', repo: 'o/r', exec });
-  const none = await poLabels.labelEstimates({ dir, projectId: 'p', stages, issues, platform: 'github', repo: 'o/r', exec: null });
+  const repo = 'https://github.com/o/r';
+  const done = await poLabels.labelEstimates({ dir, projectId: 'p', stages, issues, platform: 'github', repo, exec });
+  const none = await poLabels.labelEstimates({ dir, projectId: 'p', stages, issues, platform: 'github', repo, exec: null });
   assert.deepEqual([done, calls.length, calls[0].includes('complexity:1'), none], [[7], 1, true, []]);
 });

@@ -1,3 +1,4 @@
+// @ts-check
 // A Product Owner group's size (product-owner.js normalizeAnswer, packGroups, testBatchStages): the sum of its
 // issues' complexity, the estimate from past runs and the size warnings, in the interface language.
 // #162: an issue without a `complexity:n` label counts as the Product Owner's own estimate from its content
@@ -45,7 +46,7 @@ function estimate(complexity, history) {
 
 /** The complexity from which a group warns about the context limit, for a workflow's `max_total_context`. */
 function contextWarnAt(limit) {
-  const tokens = parseTokens(limit) || parseTokens(DEFAULT_CONTEXT);
+  const tokens = parseTokens(limit) || parseTokens(DEFAULT_CONTEXT) || CONTEXT_WARN_LIMIT;
   return Math.ceil((CONTEXT_WARN_AT * tokens) / CONTEXT_WARN_LIMIT);
 }
 
@@ -68,6 +69,10 @@ function estimatesOf(list) {
 /**
  * Size of a group: complexity sum, estimate and the size warnings. `estimates`: issue → the PO's estimate
  * (a Map, or the answer's list); `contextLimit`: the workflow's `max_total_context`.
+ * @param {number[]} numbers
+ * @param {any[]} issues
+ * @param {any} history
+ * @param {{ estimates?: any, contextLimit?: string | number | null }} [opts]
  */
 function sizeGroup(numbers, issues, history, { estimates = null, contextLimit = DEFAULT_CONTEXT } = {}) {
   const byNumber = new Map((issues || []).map((i) => [i.number, i]));
