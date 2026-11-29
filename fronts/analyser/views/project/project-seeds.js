@@ -12,7 +12,8 @@
 // role="dialog" labelled by the report's name, its date and Close; its loading and read error inside it),
 // in a sandboxed frame (no script, no same-origin, no top navigation) whose srcdoc starts with a CSP
 // that blocks the network. Close, Esc and the backdrop close it and give the focus back to the button that
-// opened it; Tab stays inside; the tab under it is never re-rendered by it. Mounted by project.js in the Reports tab (#project-seeds); the Summary's Reports card
+// opened it; Tab stays inside (the rest of document.body is inert while it is open; Esc pressed with the focus
+// inside the sandboxed frame never reaches the app: Tab out of it or click first); the tab under it is never re-rendered by it. Mounted by project.js in the Reports tab (#project-seeds); the Summary's Reports card
 // reads statusOf / isStale. Uses
 // app.js globals (api, state, esc, errMsg, fmtUsd, showToast).
 
@@ -117,23 +118,34 @@
     if (e.key === 'Escape') {
       e.preventDefault();
       e.stopImmediatePropagation();
-      closeModal();
+      closeResultModal();
     } else if (e.key === 'Tab') trapFocus(e);
   }
 
+  // The rest of the window is inert while the modal is open: the keys pressed inside the sandboxed frame go to
+  // its own document (another origin, so onModalKey never sees them), and a Tab leaving the frame can then only
+  // land back on Close, not on a control of the app hidden under the modal. Esc pressed with the focus inside
+  // the frame cannot be caught with sandbox="" (kept as it is): Tab out of it, or a click, then Esc.
+  function inertOthers(el) {
+    const marked = [...document.body.children].filter((n) => n !== el && !n.hasAttribute('inert'));
+    for (const n of marked) n.setAttribute('inert', '');
+    return marked;
+  }
+
   /** Closes the result modal; the focus goes back to the button that opened it (or the same one, drawn again). */
-  function closeModal() {
+  function closeResultModal() {
     if (!modal) return;
-    const { el, c, opener, selector } = modal;
+    const { el, c, opener, selector, inert } = modal;
     modal = null;
     el.remove();
+    for (const n of inert || []) n.removeAttribute('inert');
     document.removeEventListener('keydown', onModalKey, true);
     const back = opener?.isConnected ? opener : c.box?.querySelector(selector);
     if (back && typeof back.focus === 'function') back.focus({ preventScroll: true });
   }
 
   // the modal over the whole window: a head with the name, the date and Close, then the body
-  function openModal(o) {
+  function openResultModal(o) {
     const el = document.createElement('div');
     el.className = 'seed-modal';
     el.setAttribute('data-testid', 'seed-result-modal');
@@ -148,11 +160,11 @@
       <div class="seed-modal-body" data-seed-modal-body>${frameHtml(o)}</div>
     </div>`;
     el.addEventListener('click', (e) => {
-      if (e.target === el || e.target.closest('[data-seed-modal-close]')) closeModal();
+      if (e.target === el || e.target.closest('[data-seed-modal-close]')) closeResultModal();
     });
     document.body.appendChild(el);
     document.addEventListener('keydown', onModalKey, true);
-    modal = { ...o, el };
+    modal = { ...o, el, inert: inertOthers(el) };
     el.querySelector('[data-seed-modal-close]').focus({ preventScroll: true });
   }
 
@@ -284,8 +296,8 @@
     const selector = date
       ? `[data-seed-open="${seedId}"][data-seed-date="${date}"]`
       : `[data-testid="seed-open-${seedId}"]`;
-    closeModal();
-    openModal({ c, seedId, date: at, name: row?.name || seedId, html: null, error: null, opener, selector });
+    closeResultModal();
+    openResultModal({ c, seedId, date: at, name: row?.name || seedId, html: null, error: null, opener, selector });
     const mine = modal;
     try {
       const out = await api.seedResult({ projectId: c.id, seedId, date: at });
@@ -342,7 +354,7 @@
   async function show(id, box) {
     if (cur?.id !== id) {
       if (cur?.timer) clearTimeout(cur.timer);
-      closeModal();
+      closeResultModal();
       cur = { id, box, rows: null, error: null, running: new Set(), history: new Map(), notes: new Map(), editing: null, timer: null, batch: false };
     }
     cur.box = box;
