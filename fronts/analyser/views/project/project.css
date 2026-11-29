@@ -272,7 +272,7 @@
 .psec-filters > .spacer { display: none; }
 .psec-list { padding: 12px 14px 14px; }
 .psec-stale { opacity: .6; }
-.psec-busy-note, .psec-none { margin: 0; padding: 12px 14px 0; }
+.psec-busy-note, .psec-none, .psec-update-note { margin: 0; padding: 12px 14px 0; }
 .psec-none { padding-bottom: 14px; }
 .psec-finding { background: var(--bg); }
 .psec-finding.psec-done { opacity: .85; }

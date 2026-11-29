@@ -1,5 +1,7 @@
 // @ts-check
-// #137: the project's default branch brought up to its remote before the Architecture report reads it.
+// #137: the project's default branch brought up to its remote before the Architecture report reads it; #169: before
+// the Security tab's tools run too, and when the app reads a run's PR merged (service/areas/run-meta.js).
+// Two calls on the same folder at once share one update (they would fight over git's locks).
 // updateDefaultBranch(folder) takes the branch the report analyzes (architecture-facts.js defaultBranch), compares
 // it with origin (engine/worktree.js checkLocalBase, which fetches) and fast-forwards it (fastForwardBase) when it
 // is simply behind, checked out and clean (tracked files). A branch with nothing to bring (equal, only ahead, no
@@ -22,9 +24,18 @@ const REASONS = ['diverged', 'dirty', 'fetch-failed', 'not-git', 'not-moved', 'o
 const short = (sha) => (sha ? String(sha).slice(0, 7) : 'no commit');
 const commits = (n) => `${n} commit${n === 1 ? '' : 's'}`;
 
+// #169: the updates in flight, repository root → its promise
+const inFlight = new Map();
+
 async function updateDefaultBranch(folder) {
   const root = await repoRoot(folder);
   if (!root) return { ok: false, branch: null, from: null, to: null, commit: null, reason: 'not-git', text: 'The project folder is not a git repository.' };
+  const key = String(root);
+  if (!inFlight.has(key)) inFlight.set(key, updateRoot(root).finally(() => inFlight.delete(key)));
+  return { ...(await inFlight.get(key)) };
+}
+
+async function updateRoot(root) {
   const target = await defaultBranch(root);
   const branch = target?.branch || null;
   const tip = () => (target ? tryGit(['rev-parse', '--verify', '--quiet', `${target.ref}^{commit}`], root) : null);

@@ -5494,6 +5494,7 @@
   "project_security.state_soon": "em breve · fase {phase}",
   "project_security.state_stale": "Desatualizada",
   "project_security.state_stale_commits": { "one": "Desatualizada · {count} commit desde então", "other": "Desatualizada · {count} commits desde então" },
+  "project_security.state_stale_remote_commits": { "one": "Desatualizada · {count} commit no remoto desde então", "other": "Desatualizada · {count} commits no remoto desde então" },
   "project_security.suggested_by": "Sugerida por",
   "project_security.suggested_fix": "Correção sugerida",
   "project_security.suggested_git": "repositório git",
@@ -5526,6 +5527,10 @@
   "project_security.tools_soon": { "one": "{count} em breve", "other": "{count} em breve" },
   "project_security.tools_stale": { "one": "{count} desatualizada", "other": "{count} desatualizadas" },
   "project_security.try_again": "Tentar de novo",
+  "project_security.update_note_dirty": "O checkout tem mudanças não commitadas, então {branch} não foi atualizada pelo remoto. As ferramentas leram {commit}.",
+  "project_security.update_note_diverged": "A {branch} local divergiu do remoto, então não foi atualizada. As ferramentas leram {commit}.",
+  "project_security.update_note_failed": "Não foi possível atualizar {branch} pelo remoto. As ferramentas leram {commit}.",
+  "project_security.update_note_other_branch": "Outra branch está em checkout, então {branch} não foi atualizada pelo remoto. As ferramentas leram {commit}.",
 
   "project_seeds.add_one_under_the_workspace_s": "Adicione uma na pasta seeds/ do workspace (seeds/&lt;name&gt;/seed.md).",
   "project_seeds.analyses_the_oracle_runs_read_only": "análises que o Oracle executa em modo somente leitura neste projeto",

@@ -5494,6 +5494,7 @@
   "project_security.state_soon": "soon · phase {phase}",
   "project_security.state_stale": "Stale",
   "project_security.state_stale_commits": { "one": "Stale · {count} commit since", "other": "Stale · {count} commits since" },
+  "project_security.state_stale_remote_commits": { "one": "Stale · {count} commit on the remote since then", "other": "Stale · {count} commits on the remote since then" },
   "project_security.suggested_by": "Suggested by",
   "project_security.suggested_fix": "Suggested fix",
   "project_security.suggested_git": "git repository",
@@ -5526,6 +5527,10 @@
   "project_security.tools_soon": { "one": "{count} soon", "other": "{count} soon" },
   "project_security.tools_stale": { "one": "{count} stale", "other": "{count} stale" },
   "project_security.try_again": "Try again",
+  "project_security.update_note_dirty": "The checkout has uncommitted changes, so {branch} was not updated from its remote. The tools read {commit}.",
+  "project_security.update_note_diverged": "The local {branch} has diverged from its remote, so it was not updated. The tools read {commit}.",
+  "project_security.update_note_failed": "{branch} could not be updated from its remote. The tools read {commit}.",
+  "project_security.update_note_other_branch": "Another branch is checked out, so {branch} was not updated from its remote. The tools read {commit}.",
 
   "project_seeds.add_one_under_the_workspace_s": "Add one under the workspace's seeds/ folder (seeds/&lt;name&gt;/seed.md).",
   "project_seeds.analyses_the_oracle_runs_read_only": "analyses the Oracle runs read-only on this project",

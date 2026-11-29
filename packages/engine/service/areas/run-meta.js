@@ -3,8 +3,12 @@
 // finished runs when a list shows them (runs:prState). A change is pushed as { runId, pr } or
 // { runId, title, customTitle }. A simulated run's PR is not real: never read (unless
 // host.readPrJson stands in for gh/glab).
+// #169: the first time a run's PR is read merged, the run's project's default branch is brought up to its remote
+// (domains/project/default-branch-update.js, #137's rules), in the background: every tab then reads the merged code.
 
 const path = require('path');
+const { updateDefaultBranch } = require('../../domains/project/default-branch-update');
+const projects = require('../../domains/project/projects');
 const runs = require('../../domains/run/runs');
 const runPr = require('../../domains/run/run-pr');
 
@@ -26,9 +30,20 @@ module.exports = (ctx) => {
   // #797: a PR read through the same cache the lists use (areas/roadmap.js: the PRs its items wait for)
   const refreshPr = (pr, options) => prs.refresh(pr, options);
 
+  // #169: a run's PR read merged → its project's default branch follows (once per PR), never for a simulated run
+  const followed = new Set(); // PR urls
+  function followMain(pr, projectId, mock) {
+    if (pr?.state !== 'merged' || !projectId || mock || followed.has(pr.url)) return pr;
+    followed.add(pr.url);
+    let folder = null;
+    try { folder = projects.readProject(ctx.ws.projects, projectId)?.folder || null; } catch { folder = null; }
+    if (folder) updateDefaultBranch(folder).catch((e) => console.error('run PR merged: the default branch was not updated:', e.message));
+    return pr;
+  }
+
   async function refreshLivePr(run, maxAgeMs) {
     if (!run.pr) return;
-    const pr = unreadPr(run.mock) ? withPrState(run.pr, true) : await prs.refresh(run.pr, { maxAgeMs });
+    const pr = unreadPr(run.mock) ? withPrState(run.pr, true) : followMain(await prs.refresh(run.pr, { maxAgeMs }), run.projectId, run.mock);
     const key = `${pr.url} ${pr.state}`;
     if (prSeen.get(run.runId) === key) return;
     prSeen.set(run.runId, key);
@@ -48,9 +63,9 @@ module.exports = (ctx) => {
   async function runPrState({ runId }) {
     const id = path.basename(ctx.runFolder(runId));
     const run = ctx.active.get(id);
-    const r = run ? { pr: run.pr, mock: run.mock } : runs.readRun(ctx.ws.runs, id);
+    const r = run ? { pr: run.pr, mock: run.mock, projectId: run.projectId } : runs.readRun(ctx.ws.runs, id);
     if (!r?.pr) return null;
-    return unreadPr(r.mock) ? withPrState(r.pr, true) : prs.refresh(r.pr);
+    return unreadPr(r.mock) ? withPrState(r.pr, true) : followMain(await prs.refresh(r.pr), r.projectId, r.mock);
   }
 
   // The owner's title for a run (empty: back to the default), in runs/<id>/meta.json: events.jsonl

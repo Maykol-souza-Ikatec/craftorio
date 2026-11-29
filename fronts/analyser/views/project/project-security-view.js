@@ -57,7 +57,8 @@
       case 'running': return [k('state_running'), 'live'];
       case 'queued': return [k('state_queued'), ''];
       case 'failed': return [k('state_failed'), 'psec-failed'];
-      case 'stale': return [row.commitsSince ? plural(row.commitsSince, 'state_stale_commits') : k('state_stale'), 'warn'];
+      // #169: the commits on the remote lead (the local main behind its remote has no new commit of its own)
+      case 'stale': return [row.remoteCommitsSince ? plural(row.remoteCommitsSince, 'state_stale_remote_commits') : row.commitsSince ? plural(row.commitsSince, 'state_stale_commits') : k('state_stale'), 'warn'];
       case 'ok': return [k('state_ok'), 'cat-monitor'];
       default: return [k(row.id === 'platform-alerts' ? 'state_never_synced' : 'state_never'), ''];
     }
@@ -388,6 +389,15 @@
     </section>`;
   }
 
+  // #169: security:run could not bring the default branch up to its remote: why, and the commit the tools read
+  // (the same reasons as the Architecture report's note, project-health.js updateNoteHtml)
+  function updateNote(update) {
+    if (!update || update.ok) return '';
+    const key = { dirty: 'update_note_dirty', diverged: 'update_note_diverged', 'other-branch': 'update_note_other_branch' }[update.reason] || 'update_note_failed';
+    const text = k(key, { branch: esc(update.branch || 'main'), commit: `<span class="mono">${esc(String(update.commit || '').slice(0, 7))}</span>` });
+    return `<div class="small muted psec-update-note" role="status" data-testid="security-update-note" title="${esc(update.text || '')}">${text}</div>`;
+  }
+
   window.ProjectSecurityView = {
     countTone,
     findings,
@@ -404,5 +414,6 @@
     toFile,
     toolbar,
     tools,
+    updateNote,
   };
 })();

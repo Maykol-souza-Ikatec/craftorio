@@ -24,7 +24,7 @@
 (function () {
   const POLL_MS = 2000;
   const V = () => window.ProjectSecurityView;
-  let cur = null; // { id, box, tools, view, error, busy, creating, toolsOpen, filter, open: Set, risk, timer }
+  let cur = null; // { id, box, tools, view, error, busy, creating, toolsOpen, filter, open: Set, risk, timer, update }
   let onDataCb = null;
 
   const model = () => ({
@@ -36,8 +36,10 @@
     if (cur.error) return `<div class="usage-unavailable" role="alert">${t('project_security.could_not_read')} ${esc(cur.error)}</div>`;
     if (!cur.tools || !cur.view) return `<p class="small muted" role="status">${t('project_security.loading')}</p>`;
     const m = model();
-    if (!m.ran && !m.busy) return `${V().toolbar(m)}${V().first(m)}`;
-    return `${V().toolbar(m)}${V().tiles(cur.view.counts)}${V().tools({ ...m, toolsOpen: m.toolsOpen || m.busy })}${V().findings(m)}`;
+    // #169: the last run's note when it could not update the default branch
+    const note = V().updateNote(cur.update);
+    if (!m.ran && !m.busy) return `${V().toolbar(m)}${note}${V().first(m)}`;
+    return `${V().toolbar(m)}${note}${V().tiles(cur.view.counts)}${V().tools({ ...m, toolsOpen: m.toolsOpen || m.busy })}${V().findings(m)}`;
   }
 
   function render() {
@@ -80,10 +82,12 @@
     const c = cur;
     if (c.busy) return;
     c.busy = true;
+    c.update = null;
     render();
     poll();
     try {
       const out = await api.runSecurityTools({ projectId: c.id, toolIds });
+      c.update = out?.update || null;
       const failed = (out?.ran || []).filter((r) => r.status === 'failed');
       if (failed.length) showToast(t('project_security.some_failed', { count: failed.length }), failed[0].error || '');
     } catch (e) {

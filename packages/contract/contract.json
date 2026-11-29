@@ -1,5 +1,5 @@
 {
- "hash": "dbf653719ffa",
+ "hash": "7f55066570a4",
  "entries": [
   {
    "send": "agents-window:agent",
@@ -15592,6 +15592,16 @@
         "severity",
         "worst"
        ]
+      },
+      "update": {
+       "oneOf": [
+        {
+         "type": "object"
+        },
+        {
+         "type": "null"
+        }
+       ]
       }
      },
      "required": [
@@ -15755,6 +15765,16 @@
           ]
          },
          "commitsSince": {
+          "oneOf": [
+           {
+            "type": "integer"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "remoteCommitsSince": {
           "oneOf": [
            {
             "type": "integer"

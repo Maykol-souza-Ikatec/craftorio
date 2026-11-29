@@ -4,9 +4,12 @@
 // - security:tools: a row per tool (packages/engine/domains/security/security-tools.js): whether it applies and
 //   what suggested it, whether its CLI is installed (with its install command, domains/machine/install-commands.js),
 //   its state (soon, not_installed, never, ok, stale: commits since its run, running, failed), its last run.
+//   #169: stale counts the commits on origin/<default branch> after its run too (`remoteCommitsSince`, no fetch).
 // - security:run: the tools asked for (default: every one that applies and is installed), one after the other
 //   (domains/security/security-run.js), merged into the project's findings (security-findings.js: the same
-//   vulnerability from two tools is one finding). One run per project at a time. In a simulation
+//   vulnerability from two tools is one finding). #169: the default branch is brought up to its remote first
+//   (domains/project/default-branch-update.js, #137's rules); the result's `update` says what it did and names the
+//   commit the tools read. One run per project at a time. In a simulation
 //   (CRAFTORIO_SIMULATION_ONLY) nothing is started: the recorded outputs of security-demo.js are read.
 // - security:findings: the findings with their state (new, known, fixed, accepted) and counts; a filed finding
 //   carries where its issue is (ctx.filedPlace of channels/architecture.js: stage, issue and PR state) and is
@@ -29,6 +32,9 @@
 // - security:acceptRisk / security:reopen: the owner's accepted risk, with a reason and a number of days.
 //   A finished Security run whose owner accepted the risk at major_gate (outputs.accepted_risk) marks its
 //   findings accepted the same way, for 90 days (#159, run:event listener).
+// - #169: a real Security run that ended in success with its PR merged (its events' pr.merge, or the PR read
+//   merged) runs again the tools of the findings in its inputs, once per run, on the default branch updated first:
+//   free tools, no question. A run already in progress on the project is waited for.
 // A secret's value never reaches a finding: gitleaks redacts its report and the platform's secret alerts are
 // read without their `secret` field. Stored under <workspace>/security/<project id>/.
 
@@ -41,8 +47,12 @@ const securityRun = require('@craftorio/engine/domains/security/security-run');
 const securityWorkflow = require('@craftorio/engine/domains/security/security-workflow');
 const tools = require('@craftorio/engine/domains/security/security-tools');
 const installs = require('@craftorio/engine/domains/machine/install-commands');
+const { defaultBranch } = require('@craftorio/engine/domains/project/architecture-facts');
+const { updateDefaultBranch } = require('@craftorio/engine/domains/project/default-branch-update');
 const projects = require('@craftorio/engine/domains/project/projects');
+const { mergedPullRequest } = require('@craftorio/engine/domains/roadmap/roadmap-status');
 const runPr = require('@craftorio/engine/domains/run/run-pr');
+const runs = require('@craftorio/engine/domains/run/runs');
 const {
   knownVisibility,
   projectPlatform,
@@ -62,13 +72,16 @@ const MAX_DAYS = 365;
 const ALERTS_STALE_MS = DAY;
 // #158: how long a repository's visibility read stays good (a private repository made public must not keep filing publicly)
 const VISIBILITY_TTL_MS = 36e5;
+// #169: how long the scan after a merged run waits for a Security run already in progress on the project
+const RESCAN_WAIT_MS = 10 * 60e3;
+const RESCAN_POLL_MS = 1000;
 const FINDING_ID = { type: 'string', pattern: '^[a-f0-9]{16}$', title: 'finding id', description: 'A finding of the Security tab (security:findings).' };
 const TOOL_ID = { type: 'string', enum: tools.TOOLS.map((t) => t.id), description: 'A security tool (security:tools).' };
 const TOOL = shape({
   id: STRING, name: STRING, category: STRING, phase: INT, soon: BOOL, applies: BOOL, suggestedBy: nullable(STRING), cli: nullable(STRING),
   installed: nullable(BOOL), installCommand: nullable(STRING), installText: nullable(STRING), installTextKey: nullable(STRING),
   state: { type: 'string', enum: ['soon', 'not_applicable', 'not_installed', 'never', 'ok', 'stale', 'running', 'queued', 'failed'] },
-  lastRun: nullable(STRING), durationMs: nullable(NUMBER), count: nullable(INT), commitsSince: nullable(INT), error: nullable(STRING),
+  lastRun: nullable(STRING), durationMs: nullable(NUMBER), count: nullable(INT), commitsSince: nullable(INT), remoteCommitsSince: nullable(INT), error: nullable(STRING),
   simulated: BOOL, skipped: listOf(STRING),
 }, ['id', 'name', 'category', 'phase', 'soon', 'applies', 'state']);
 const COUNTS = shape({
@@ -95,15 +108,29 @@ module.exports = (ctx) => {
     return !!(await securityRun.findCli(cli));
   }
 
-  async function staleOf(p, tool, saved) {
+  // #169: the commits on `remoteRef` (origin/<default branch>, as last fetched) after `head`, or null when not known
+  async function remoteCommitsSince(p, head, remoteRef) {
+    if (!head || !remoteRef) return null;
+    const n = await seedRuns.git(p.folder, ['rev-list', '--count', `${head}..${remoteRef}`]);
+    return n != null && /^\d+$/.test(n) ? Number(n) : null;
+  }
+
+  async function staleOf(p, tool, saved, remoteRef) {
     if (!saved?.lastRun) return { commitsSince: null, stale: false };
     if (tool.id === 'platform-alerts') return { commitsSince: null, stale: Date.now() - Date.parse(saved.lastRun) > ALERTS_STALE_MS };
     const commitsSince = await seedRuns.commitsSince(p, saved.head);
-    return { commitsSince, stale: (commitsSince || 0) > 0 };
+    const remote = await remoteCommitsSince(p, saved.head, remoteRef);
+    return { commitsSince, remoteCommitsSince: remote, stale: (commitsSince || 0) > 0 || (remote || 0) > 0 };
+  }
+
+  // #169: the remote ref of the project's default branch (refs/remotes/origin/<branch>), or null
+  async function remoteRefOf(p) {
+    const target = await defaultBranch(p.folder).catch(() => null);
+    return target?.branch ? `refs/remotes/origin/${target.branch}` : null;
   }
 
   // what the service knows of a tool that runs here (security-tools.js rowOf draws its state from it)
-  async function toolRow(p, detected, tool, state) {
+  async function toolRow(p, detected, tool, state, remoteRef) {
     if (tool.soon || !tool.applies) return tools.rowOf(tool);
     const saved = state.tools[tool.id] || null;
     const cli = securityRun.cliOf(tool.id, detected);
@@ -111,14 +138,15 @@ module.exports = (ctx) => {
     const job = run?.current === tool.id ? 'running' : run?.queue.includes(tool.id) ? 'queued' : null;
     if (job) return tools.rowOf(tool, { cli, saved, job });
     if (!(await installedOf(cli))) return tools.rowOf(tool, { cli, saved, installed: false, install: { command: installs.installCommand(cli), text: installs.installHint(cli), textKey: installs.installHintKey(cli) } });
-    return tools.rowOf(tool, { cli, saved, ...(await staleOf(p, tool, saved)) });
+    return tools.rowOf(tool, { cli, saved, ...(await staleOf(p, tool, saved, remoteRef)) });
   }
 
   async function list({ projectId }) {
     const p = projectOf(projectId);
     const detected = tools.detect(p);
     const state = findings.readState(root(), p.id);
-    const rows = await Promise.all(tools.toolsFor(detected).map((tool) => toolRow(p, detected, tool, state)));
+    const remoteRef = await remoteRefOf(p);
+    const rows = await Promise.all(tools.toolsFor(detected).map((tool) => toolRow(p, detected, tool, state, remoteRef)));
     return { tools: rows, running: running.has(p.id), lastRun: lastRunOf(state) };
   }
 
@@ -138,8 +166,12 @@ module.exports = (ctx) => {
     running.set(p.id, job);
     const runStamp = new Date().toISOString();
     const ran = [];
+    let update = null;
     try {
+      // #169: the default branch brought up to its remote first (#137's rules); the tools read the checkout as it then is
+      update = await updateDefaultBranch(p.folder).catch((e) => ({ ok: false, branch: null, from: null, to: null, commit: null, reason: 'fetch-failed', text: e.message.split('\n')[0] }));
       const head = await seedRuns.git(p.folder, ['rev-parse', 'HEAD']);
+      update.commit = head;
       for (const tool of asked) {
         job.current = tool.id;
         job.queue = job.queue.filter((id) => id !== tool.id);
@@ -161,7 +193,7 @@ module.exports = (ctx) => {
     } finally {
       running.delete(p.id);
     }
-    return { ran, counts: findings.view(findings.readState(root(), p.id)).counts };
+    return { ran, counts: findings.view(findings.readState(root(), p.id)).counts, update };
   }
 
   // a filed finding's issue closed, or its PR merged
@@ -342,6 +374,7 @@ module.exports = (ctx) => {
   function onRunFinished(ev) {
     const summary = ev?.type === 'workflow.finished' ? ev.summary : null;
     if (!summary || summary.mock || !summary.project_id || !ctx.ws) return;
+    rescanAfterMerge(summary).catch((e) => console.error('Security scan after a merged run:', e.message));
     const accepted = securityWorkflow.acceptedRiskOf(summary);
     if (!accepted) return;
     try {
@@ -355,6 +388,36 @@ module.exports = (ctx) => {
       console.error('Security accepted risk:', e.message);
     }
   }
+  // #169: whether a finished run's PR merged: its events say so (pr.merge, gh pr merge), else its PR read now
+  async function prMerged(runId) {
+    const dir = path.join(ctx.ws.runs, path.basename(runId));
+    if (mergedPullRequest(dir)) return true;
+    const pr = runs.readRun(ctx.ws.runs, path.basename(runId))?.pr;
+    if (!pr || !ctx.refreshPr) return false;
+    return (await ctx.refreshPr(pr, { maxAgeMs: 0 }))?.state === 'merged';
+  }
+
+  // #169: a merged Security run → its findings' tools run again (once per run) on the default branch updated
+  // first (run() does it), after a run already in progress on the project
+  const rescanned = new Set(); // run ids
+  async function rescanAfterMerge(summary) {
+    if (summary.workflow !== 'security' || summary.status !== 'success' || !summary.run_id || rescanned.has(summary.run_id)) return;
+    rescanned.add(summary.run_id);
+    if (!(await prMerged(summary.run_id))) return;
+    const p = projectOf(summary.project_id);
+    const ids = securityWorkflow.listOf(summary.inputs?.findings);
+    const saved = findings.readState(root(), p.id).findings;
+    const toolIds = [...new Set(ids.flatMap((id) => saved[id]?.tools || []))];
+    if (!toolIds.length) return;
+    for (const end = Date.now() + RESCAN_WAIT_MS; running.has(p.id);) {
+      if (Date.now() > end) throw new Error(`the tools of ${p.id} were still running`);
+      await new Promise((r) => setTimeout(r, RESCAN_POLL_MS));
+    }
+    const applying = new Set(tools.toolsFor(tools.detect(p)).filter((t) => !t.soon && t.applies).map((t) => t.id));
+    const asked = toolIds.filter((id) => applying.has(id));
+    if (asked.length) await run({ projectId: p.id, toolIds: asked });
+  }
+
   ctx.events?.on?.('run:event', onRunFinished);
 
   const ON_PROJECT = args({ projectId: PROJECT_ID }, ['projectId']);
@@ -373,7 +436,7 @@ module.exports = (ctx) => {
       params: ['...opts'],
       schema: {
         params: args({ projectId: PROJECT_ID, toolIds: nullable(listOf(TOOL_ID)) }, ['projectId']),
-        result: shape({ ran: listOf(shape({ id: STRING, status: STRING, count: nullable(INT), error: nullable(STRING) }, ['id', 'status'])), counts: COUNTS }, ['ran', 'counts']),
+        result: shape({ ran: listOf(shape({ id: STRING, status: STRING, count: nullable(INT), error: nullable(STRING) }, ['id', 'status'])), counts: COUNTS, update: nullable(OBJECT) }, ['ran', 'counts']),
       },
       fn: run,
     },

@@ -146,14 +146,14 @@ function toolsFor(detected) {
  * A tool's row as the tab reads it: toolsFor's row with its state (soon, not_applicable, running, queued,
  * not_installed, failed, never, stale, ok), its last run and how to install a missing CLI.
  * `facts`: { cli, saved (the store's entry of the tool), installed, job ('running' | 'queued' | null),
- * commitsSince, stale, install: { command, text, textKey } }.
+ * commitsSince, remoteCommitsSince (#169: on origin/<default branch>), stale, install: { command, text, textKey } }.
  * @param {any} tool
- * @param {{ cli?: string | null, saved?: any, installed?: boolean, job?: string | null, commitsSince?: number | null, stale?: boolean, install?: { command?: string | null, text?: string | null, textKey?: string | null } }} [facts]
+ * @param {{ cli?: string | null, saved?: any, installed?: boolean, job?: string | null, commitsSince?: number | null, remoteCommitsSince?: number | null, stale?: boolean, install?: { command?: string | null, text?: string | null, textKey?: string | null } }} [facts]
  */
-function rowOf(tool, { cli = tool.cli, saved = null, installed = true, job = null, commitsSince = null, stale = false, install = {} } = {}) {
+function rowOf(tool, { cli = tool.cli, saved = null, installed = true, job = null, commitsSince = null, remoteCommitsSince = null, stale = false, install = {} } = {}) {
   const row = {
     ...tool, cli, installed: null, installCommand: null, installText: null, installTextKey: null,
-    lastRun: saved?.lastRun || null, durationMs: saved?.durationMs ?? null, count: saved?.count ?? null, commitsSince: null,
+    lastRun: saved?.lastRun || null, durationMs: saved?.durationMs ?? null, count: saved?.count ?? null, commitsSince: null, remoteCommitsSince: null,
     error: saved?.status === 'failed' ? saved.error || 'failed' : null, simulated: !!saved?.simulated, skipped: saved?.skipped || [],
   };
   if (tool.soon) return { ...row, state: 'soon' };
@@ -162,7 +162,7 @@ function rowOf(tool, { cli = tool.cli, saved = null, installed = true, job = nul
   if (!installed) return { ...row, installed: false, state: 'not_installed', installCommand: install.command || null, installText: install.command ? null : install.text || null, installTextKey: install.command ? null : install.textKey || null };
   if (row.error) return { ...row, installed: true, state: 'failed' };
   if (!row.lastRun) return { ...row, installed: true, state: 'never' };
-  return { ...row, installed: true, commitsSince, state: stale ? 'stale' : 'ok' };
+  return { ...row, installed: true, commitsSince, remoteCommitsSince, state: stale ? 'stale' : 'ok' };
 }
 
 /** The tool of `id`, or null. */

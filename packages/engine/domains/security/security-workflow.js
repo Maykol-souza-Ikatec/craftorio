@@ -20,6 +20,8 @@
 //   platform scans the pushed change).
 // - acceptedRiskOf(summary): a finished run's outputs.accepted_risk (the owner's reason at major_gate) and its
 //   `findings` input → { reason, ids }, or null; the Security channel marks those findings accepted with it.
+// - listOf(value): a run's array input (`findings`, `ids`) as a list, from an array or text (#169: the findings a
+//   merged Security run scans again).
 
 'use strict';
 
@@ -140,6 +142,7 @@ function acceptedRiskOf(summary) {
 module.exports = {
   acceptedRiskOf,
   advisoryIdsOf,
+  listOf,
   newOf,
   proofToolOf,
   runInputsOf,
