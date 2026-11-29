@@ -112,6 +112,13 @@ function assertOwnPackages(wt) {
 }
 const ensure = (workDir, cacheDir, run, extra = {}) => depsCache.ensureDeps({ workDir, cacheDir, project: 'mono', env: {}, run, ...extra });
 
+test('#141 detect: a workspaces glob the cache does not expand (packages/**) keeps the project not cached', (t) => {
+  const dir = wsProject(tmpDir(t, 'ws-glob-'));
+  fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'mono', version: '1.0.0', private: true, workspaces: ['apps/*', 'packages/**'] }));
+  const d = depsCache.detect(dir);
+  assert.match(String(d?.notCached), /workspaces globs/);
+});
+
 test('#599 detect: an npm workspaces monorepo is cached (no notCached reason)', (t) => {
   const dir = wsProject(tmpDir(t, 'ws-detect-'));
   const d = depsCache.detect(dir);

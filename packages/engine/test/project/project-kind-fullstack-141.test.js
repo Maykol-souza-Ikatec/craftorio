@@ -118,6 +118,48 @@ test('#141 a workspace whose `bin` starts a node:http server is a server', (t) =
   assert.equal(f.kind, 'full-stack');
 });
 
+test('#141 a `bin` given as a string that starts an http server is a server', (t) => {
+  const dir = repo(t, {
+    'package.json': { name: 'tool', bin: 'cli.js' },
+    'cli.js': "#!/usr/bin/env node\nconst http = require('node:http');\nhttp.createServer(() => {}).listen(8080);\n",
+    'web/index.html': '<!doctype html>\n',
+  });
+  assert.equal(facts(dir).server, true);
+  assert.equal(facts(dir).kind, 'full-stack');
+});
+
+for (const mod of ['https', 'node:https']) {
+  test(`#141 a \`main\` that starts an ${mod} server is a server`, (t) => {
+    const dir = repo(t, {
+      'package.json': { name: 'site', main: 'server.js' },
+      'server.js': `const https = require('${mod}');\nhttps.createServer({}, () => {}).listen(8443);\n`,
+      'public/index.html': '<!doctype html>\n',
+    });
+    assert.equal(facts(dir).server, true);
+  });
+}
+
+test('#141 a `main` that only starts a net (TCP) server, no http module, is not a server', (t) => {
+  const dir = repo(t, {
+    'package.json': { name: 'widget', main: 'index.js', dependencies: { react: '^18.0.0' } },
+    'index.js': "const net = require('net');\nnet.createServer(() => {}).listen(9000);\n",
+    'src/App.jsx': 'export default () => null;\n',
+  });
+  const f = facts(dir);
+  assert.equal(f.server, false);
+  assert.equal(f.kind, 'frontend');
+});
+
+test('#141 an Electron app with no UI folder stays backend', (t) => {
+  const dir = repo(t, {
+    'package.json': { name: 'tray', main: 'main.js', devDependencies: { electron: '^45.0.0' } },
+    'main.js': "const { app } = require('electron');\n",
+  });
+  const f = facts(dir);
+  assert.equal(f.server, true);
+  assert.equal(f.kind, 'backend');
+});
+
 test('#141 a `main` entry with no http server does not make a server (guard)', (t) => {
   const dir = repo(t, {
     'package.json': { name: 'widget', main: 'index.js', dependencies: { react: '^18.0.0' } },

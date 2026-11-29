@@ -340,6 +340,18 @@ test('suggestConfig: a monorepo\'s apps (package.json workspaces), each its own 
   assert.deepEqual(s.apps.map((a) => a.cwd), ['apps/api', 'apps/web']);
 });
 
+test('suggestConfig: workspaces that expand to no folder fall back to apps/* and the root\'s sub-folders (#141)', (t) => {
+  for (const workspaces of [['*'], ['libs/*']]) {
+    const dir = tmp(t);
+    writePkg(dir, { workspaces });
+    fs.mkdirSync(path.join(dir, 'apps', 'web'), { recursive: true });
+    writePkg(path.join(dir, 'apps', 'web'), { scripts: { start: 'node server.js' } });
+    const s = lp.suggestConfig(dir);
+    assert.equal(s?.cwd, 'apps/web', `workspaces ${JSON.stringify(workspaces)}`);
+    assert.equal(s?.command, 'npm start');
+  }
+});
+
 test('suggestConfig: this repository suggests npm ci / npm start with no URL', () => {
   assert.deepEqual(lp.suggestConfig(path.join(__dirname, '..', '..', '..', '..')), { install: 'npm ci', command: 'npm start', url: null, from: 'package.json (scripts.start)' });
 });
