@@ -1,13 +1,11 @@
-// #159: a finding (or the group one upgrade fixes) as the inputs of a run of workflows/security.yaml, the
-// findings "Fix all without a major upgrade" takes, and whether the tools run again still report a finding.
+// #159: a finding (or the group one upgrade fixes) as the inputs of a run of workflows/security.yaml, and
+// whether the tools run again still report a finding (#170 removed withoutMajor with "Fix all").
 // Acceptance tests written before the code: the module is required inside each test.
 // Contract: packages/engine/domains/security/security-workflow.js
 // - runInputsOf(group): `group` = the view findings (security-findings.js view) one fix closes (same `group`) →
 //   { tool, kind, package, fixed_version, rule, file, group, major, findings }: `tool` the leading tool (tools[0]),
 //   `kind` dependency | code | secret | malicious (a dependency finding with a MAL- id is malicious), `findings`
 //   the group's finding ids, '' for a field the kind has not, `major` a boolean.
-// - withoutMajor(findings): the open (new / known) dependency findings with a fixed version that is not a
-//   major upgrade; never a secret, a code finding, an accepted or fixed one, nor one with no fixed version.
 // - stillReported(inputs, raws): the raw findings (security-parsers.js) of the tools run again that are still
 //   the run's finding: a dependency by package and one of its ids, a secret by file (and line), a code finding
 //   by rule and file.
@@ -79,19 +77,6 @@ test('#159 runInputsOf: a dependency finding with a MAL- id is a malicious packa
   assert.deepEqual([inputs.kind, inputs.package], ['malicious', 'evil-pkg']);
 });
 
-test('#159 withoutMajor: the open dependency findings whose fix is not a major upgrade', () => {
-  const { findings } = demoView();
-  const picked = sw().withoutMajor(findings).map((f) => f.package).sort();
-  assert.deepEqual(picked, ['axios', 'lodash', 'lodash', 'minimist']);
-});
-
-test('#159 withoutMajor: an accepted finding is left out', () => {
-  const { state } = demoView();
-  const axios = store.view(state, { now: NOW }).findings.find((f) => f.package === 'axios');
-  store.acceptRisk(state, axios.id, { reason: 'Not reachable', until: new Date(NOW.getTime() + 30 * 864e5), now: NOW });
-  const picked = sw().withoutMajor(store.view(state, { now: NOW }).findings).map((f) => f.package);
-  assert.equal(picked.includes('axios'), false);
-});
 
 test('#159 stillReported: the tools run again still name the dependency, or no longer do', () => {
   const { findings } = demoView();

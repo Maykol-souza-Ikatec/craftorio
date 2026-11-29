@@ -269,7 +269,21 @@
 .psec-filters { gap: 8px; flex-wrap: wrap; align-items: center; padding: 12px 14px; border-bottom: 1px solid var(--border); }
 .psec-filters select { width: 176px; min-width: 0; }
 .psec-filters > .btn { margin-left: auto; }
+.psec-filters > .btn + .btn { margin-left: 0; }
 .psec-filters > .spacer { display: none; }
+/* #170 the suggested packages above the findings */
+.psec-packages { padding: 0; gap: 0; }
+.psec-packages-head { gap: 8px; align-items: baseline; padding: 12px 14px; border-bottom: 1px solid var(--border); }
+.psec-package-list, .psec-package-findings { list-style: none; margin: 0; padding: 0; }
+.psec-package { display: grid; gap: 6px; padding: 10px 14px; border-bottom: 1px solid var(--border); }
+.psec-package:last-child { border-bottom: 0; }
+.psec-package-head { gap: 8px; align-items: center; min-width: 0; }
+.psec-package-subject { flex: 0 1 auto; max-width: 40%; }
+.psec-package-findings { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.psec-package-finding { display: flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
+.psec-package-pick { display: flex; align-items: center; gap: 6px; min-width: 0; cursor: pointer; }
+.psec-package-pick input, .psec-select { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
+.psec-package-pick input:focus-visible, .psec-select:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 .psec-list { padding: 12px 14px 14px; }
 .psec-stale { opacity: .6; }
 .psec-busy-note, .psec-none, .psec-update-note { margin: 0; padding: 12px 14px 0; }

@@ -38,8 +38,9 @@ const { createServer } = require('../../server');
 // backlog:close-issue and backlog:file-local for the local backlog of a project with no remote;
 // #74: architecture:estimate takes `others`; #49: cli-setup:start's `id` names gitleaks; #79: onboarding:setup-git
 // and the onboarding state's pushCheck; #57: onboarding:create's answers.kind; #160: roadmap:reorganize;
-// #169: security:run answers `update`, security:tools' rows `remoteCommitsSince`).
-const MAIN_CONTRACT = '226f0a170905';
+// #169: security:run answers `update`, security:tools' rows `remoteCommitsSince`; #170: security:packages and
+// security:createPackageIssue, security:fixAllWithoutMajor removed).
+const MAIN_CONTRACT = '952702efdfde';
 const TOKEN = 'test-token-0123456789';
 
 const CHANNEL = (id) => `// the ${id} front's channel\nmodule.exports = (ctx) => [{ channel: '${id}:ping', method: '${id}Ping', schema: { result: { type: 'object' } }, fn: () => ({ pong: ctx.${id}Word() }) }];\n`;

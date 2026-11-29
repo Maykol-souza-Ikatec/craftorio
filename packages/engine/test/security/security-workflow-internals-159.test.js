@@ -1,11 +1,10 @@
-// #159 internals of the Security workflow's helpers (security-workflow.js, security-findings.js withoutMajor) and
-// of the final check (security-rerun-step.js securityRerun), past the acceptance tests: a dependency matched by
-// package + id, the highest fixed version per package, new vulnerabilities against the baseline, the platform's
-// code finding left unproven, the groups already planned left out of "Fix all". Pure functions and a fake machine.
+// #159 internals of the Security workflow's helpers (security-workflow.js) and of the final check
+// (security-rerun-step.js securityRerun), past the acceptance tests: a dependency matched by package + id, the
+// highest fixed version per package, new vulnerabilities against the baseline, the platform's code finding left
+// unproven. Pure functions and a fake machine.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { newOf, proofToolOf, runInputsOf, seenOf, stillReported } = require('../../domains/security/security-workflow');
-const { withoutMajor } = require('../../domains/security/security-findings');
 const { methods } = require('../../engine/run/security-rerun-step');
 
 const dep = (pkg, version, ids, extra = {}) => ({ kind: 'dependency', package: pkg, version, ids, ...extra });
@@ -24,7 +23,7 @@ test('#159 runInputsOf: the highest fixed version of each package', () => {
   ];
   const inputs = runInputsOf(group);
   assert.equal(inputs.fixed_version, '4.17.23');
-  assert.equal(inputs.group, 'without-major');
+  assert.equal(inputs.group, 'package');
 });
 
 test('#159 newOf: only the dependency raws none of whose keys the baseline saw', () => {
@@ -38,16 +37,6 @@ test('#159 proofToolOf: gitleaks for a platform\'s secret, none for its code fin
   assert.equal(proofToolOf({ tool: 'npm-audit', kind: 'dependency' }), 'npm-audit');
   assert.equal(proofToolOf({ tool: 'platform-alerts', kind: 'secret' }), 'gitleaks');
   assert.equal(proofToolOf({ tool: 'platform-alerts', kind: 'code' }), '');
-});
-
-test('#159 withoutMajor leaves out the groups already planned', () => {
-  const list = [
-    dep('lodash', '1', ['A'], { state: 'new', fixedIn: '2', major: false, group: 'g1', filed: { stage: 's1' } }),
-    dep('lodash', '1', ['B'], { state: 'known', fixedIn: '2', major: false, group: 'g1' }),
-    dep('axios', '1', ['C'], { state: 'new', fixedIn: '1.1', major: false, group: 'g2' }),
-    dep('react', '1', ['D'], { state: 'new', fixedIn: '2', major: true, group: 'g3' }),
-  ];
-  assert.deepEqual(withoutMajor(list).map((f) => f.package), ['axios']);
 });
 
 test('#159 scanFolder: a target file the fix removed has no secret, gitleaks not even started', async () => {

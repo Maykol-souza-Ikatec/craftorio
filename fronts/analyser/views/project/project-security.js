@@ -12,8 +12,10 @@
 //   (command-hint.js, data-run-command); the tools are read again when that terminal ends.
 // - Create issue / Create issue and prioritize / Prioritize: security:createIssue (the findings one fix
 //   closes go into one issue); "Create issues (n)": every finding shown without an issue, not prioritized.
-//   #159: prioritized on the Security workflow; "Fix all without a major upgrade": security:fixAllWithoutMajor,
-//   one roadmap item for every open finding a non-major upgrade fixes.
+//   #159: prioritized on the Security workflow.
+// - #170 packages (security:packages) above the findings: "Create issue and prioritize the package":
+//   security:createPackageIssue (one issue, one roadmap item, the findings still checked); a finding unchecked in a
+//   package stays out; the findings selected in the list ("Make a package") become a package made by hand.
 //   #158: on a public repository the issue is a local one; "Advisory" (GitHub) files a private security advisory
 //   draft instead; the card says where it went and why (project-security-view.js filedWhere).
 // - Details: the problem, the suggested fix and "Accept the risk" (a reason and a term: security:acceptRisk;
@@ -24,12 +26,15 @@
 (function () {
   const POLL_MS = 2000;
   const V = () => window.ProjectSecurityView;
-  let cur = null; // { id, box, tools, view, error, busy, creating, toolsOpen, filter, open: Set, risk, timer, update }
+  // { id, box, tools, view, packages, error, busy, creating, toolsOpen, filter, open: Set, risk, timer, update,
+  //   unselected: Map<package key, Set<finding id>>, selected: Set<finding id>, made: finding ids }
+  let cur = null;
   let onDataCb = null;
 
   const model = () => ({
     tools: cur.tools?.tools || [], lastRun: cur.view?.lastRun || null, ran: !!cur.view?.ran, view: cur.view,
     busy: cur.busy || !!cur.tools?.running, creating: cur.creating, toolsOpen: cur.toolsOpen, filter: cur.filter, open: cur.open, risk: cur.risk,
+    packages: cur.packages, unselected: cur.unselected, selected: cur.selected, made: cur.made,
   });
 
   function bodyHtml() {
@@ -39,7 +44,7 @@
     // #169: the last run's note when it could not update the default branch
     const note = V().updateNote(cur.update);
     if (!m.ran && !m.busy) return `${V().toolbar(m)}${note}${V().first(m)}`;
-    return `${V().toolbar(m)}${note}${V().tiles(cur.view.counts)}${V().tools({ ...m, toolsOpen: m.toolsOpen || m.busy })}${V().findings(m)}`;
+    return `${V().toolbar(m)}${note}${V().tiles(cur.view.counts)}${V().tools({ ...m, toolsOpen: m.toolsOpen || m.busy })}${V().packages(m)}${V().findings(m)}`;
   }
 
   function render() {
@@ -55,9 +60,15 @@
   async function load({ toolsOnly = false } = {}) {
     const c = cur;
     try {
-      const [tools, view] = await Promise.all([api.securityTools({ projectId: c.id }), toolsOnly && c.view ? c.view : api.securityFindings({ projectId: c.id })]);
+      // #170: the packages with the findings; a service without them still shows the findings
+      const packagesOf = () => (typeof api.securityPackages === 'function' ? api.securityPackages({ projectId: c.id }).then((r) => r?.packages || []).catch(() => []) : []);
+      const [tools, view, packages] = await Promise.all([
+        api.securityTools({ projectId: c.id }),
+        toolsOnly && c.view ? c.view : api.securityFindings({ projectId: c.id }),
+        toolsOnly && c.view ? c.packages : packagesOf(),
+      ]);
       if (cur !== c) return;
-      Object.assign(c, { tools, view, error: null });
+      Object.assign(c, { tools, view, packages: packages || [], error: null });
       told(c);
     } catch (e) {
       if (cur !== c) return;
@@ -147,21 +158,48 @@
     if (cur === c) await load();
   }
 
-  // #159 "Fix all without a major upgrade": one roadmap item on the Security workflow for every such finding
-  async function fixAll() {
+  // #170 the findings of a package still checked (the package made by hand: its own list)
+  function packageIds(c, key) {
+    const ids = key === V().MADE ? c.made : (c.packages.find((p) => p.id === key)?.findingIds || []);
+    const off = c.unselected.get(key) || new Set();
+    return ids.filter((id) => !off.has(id));
+  }
+
+  // #170 "Create issue and prioritize the package": one issue and one Security roadmap item for its checked findings
+  async function createPackage(key) {
     const c = cur;
     if (c.creating) return;
+    const findingIds = packageIds(c, key);
+    if (!findingIds.length) return;
+    const made = key === V().MADE;
     c.creating = true;
     render();
     try {
-      const out = await api.fixAllSecurityWithoutMajor({ projectId: c.id });
-      showToast(t('project_security.fix_all_planned', { count: (out?.issues || []).length }));
+      const { filed } = await api.createSecurityPackageIssue({ projectId: c.id, packageId: made ? null : key, findingIds });
+      c.unselected.delete(key);
+      if (made) c.made = [];
+      showToast(t('project_security.package_created', { issue: filed?.issue ?? '' }));
     } catch (e) {
-      showToast(t('project_security.could_not_fix_all'), errMsg(e));
+      showToast(t('project_security.could_not_create_issue'), errMsg(e));
     } finally {
       c.creating = false;
     }
     if (cur === c) await load();
+  }
+
+  // #170 "Make a package": the findings selected in the list, shown as a package made by hand
+  function makePackage() {
+    const open = new Set((cur.view?.findings || []).filter((f) => (f.state === 'new' || f.state === 'known') && !f.filed).map((f) => f.id));
+    const ids = [...cur.selected].filter((id) => open.has(id));
+    if (!ids.length) return;
+    cur.made = ids;
+    cur.unselected.delete(V().MADE);
+    cur.selected = new Set();
+    render();
+  }
+
+  function toggleIn(set, id, on) {
+    if (on) set.add(id); else set.delete(id);
   }
 
   async function saveRisk(findingId) {
@@ -205,7 +243,11 @@
   async function show(id, box) {
     if (cur?.id !== id) {
       if (cur?.timer) clearTimeout(cur.timer);
-      cur = { id, box, tools: null, view: null, error: null, busy: false, creating: false, toolsOpen: false, filter: { severity: 'all', state: 'open', tool: 'all' }, open: new Set(), risk: null, timer: null };
+      cur = {
+        id, box, tools: null, view: null, packages: [], error: null, busy: false, creating: false, toolsOpen: false,
+        filter: { severity: 'all', state: 'open', tool: 'all' }, open: new Set(), risk: null, timer: null,
+        unselected: new Map(), selected: new Set(), made: [],
+      };
     }
     cur.box = box;
     render();
@@ -225,7 +267,8 @@
     if ((v = pick('data-psec-sev'))) return () => setFilter({ severity: v });
     if ((v = pick('data-psec-state'))) return () => setFilter({ state: v });
     if (el.closest('[data-psec-create-all]')) return () => createAll();
-    if (el.closest('[data-psec-fix-all]')) return () => fixAll();
+    if ((v = pick('data-psec-package-create'))) return () => createPackage(v);
+    if (el.closest('[data-psec-package-make]')) return () => makePackage();
     if ((v = pick('data-psec-create'))) {
       const { dataset } = el.closest('[data-psec-create]');
       return () => createIssue(v, dataset.prioritize !== undefined, dataset.advisory !== undefined);
@@ -246,10 +289,25 @@
     return !!action;
   }
 
-  /** A change inside the tab (the tool filter); true when it was the tab's. */
+  /** A change inside the tab (the tool filter, #170 a package's or a row's checkbox); true when it was the tab's. */
   function onChange(e) {
-    if (!cur?.box?.contains(e.target) || !e.target.closest?.('[data-psec-tool]')) return false;
-    setFilter({ tool: e.target.value || 'all' });
+    const el = e.target;
+    if (!cur?.box?.contains(el)) return false;
+    let v;
+    if ((v = el.getAttribute?.('data-psec-package-pick'))) {
+      const key = el.getAttribute('data-psec-package');
+      if (!cur.unselected.has(key)) cur.unselected.set(key, new Set());
+      toggleIn(cur.unselected.get(key), v, !el.checked);
+      render();
+      return true;
+    }
+    if ((v = el.getAttribute?.('data-psec-select'))) {
+      toggleIn(cur.selected, v, !!el.checked);
+      render();
+      return true;
+    }
+    if (!el.closest?.('[data-psec-tool]')) return false;
+    setFilter({ tool: el.value || 'all' });
     return true;
   }
 

@@ -65,6 +65,7 @@ const CHECKED = [
   'packages/engine/domains/security/security-demo.js',
   'packages/engine/domains/security/security-findings.js',
   'packages/engine/domains/security/security-issue.js',
+  'packages/engine/domains/security/security-packages.js',
   'packages/engine/domains/security/security-parsers.js',
   'packages/engine/domains/security/security-run.js',
   'packages/engine/domains/security/security-tools.js',

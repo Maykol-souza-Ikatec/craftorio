@@ -5,9 +5,7 @@
 // - security:createIssue with `prioritize` plans the group's issue on `security.yaml` (no longer the project's
 //   Fix workflow): the roadmap item's `inputs` carry the finding's data (security-workflow.js runInputsOf:
 //   tool, kind, package, fixed_version, rule, file, group, major, findings), one item for the group.
-// - security:fixAllWithoutMajor { projectId } (method fixAllSecurityWithoutMajor): ONE roadmap item on
-//   `security.yaml` for every open finding whose fix is not a major upgrade (security-workflow.js withoutMajor),
-//   its inputs.findings their ids; a major upgrade is left out. Result { ids, stage, issues }.
+// (#170 removed security:fixAllWithoutMajor: packages replace it, security-package-issue-170.test.js.)
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -18,18 +16,13 @@ const { makeService, gitRepo, roadmapIssue } = require('@craftorio/engine/test/s
 const FIRST_ISSUE = 500;
 const REPO = 'https://github.com/acme/demo-app';
 
-const ADVISORY_URL = `${REPO}/security/advisories/GHSA-abcd-efgh-ijkl`;
-
-// `advisory`: also give the host a fileSecurityAdvisory hook (#158), as security-private-158.test.js does
-async function setup(t, { advisory = false } = {}) {
+async function setup(t) {
   let next = FIRST_ISSUE;
   const fileIssue = async () => {
     const number = next++;
     return { number, url: `${REPO}/issues/${number}` };
   };
-  const hooks = { fileIssue, repoVisibility: async () => 'private' };
-  if (advisory) hooks.fileSecurityAdvisory = async () => ({ url: ADVISORY_URL, id: 'GHSA-abcd-efgh-ijkl' });
-  const { service, api } = makeService(t, hooks);
+  const { service, api } = makeService(t, { fileIssue, repoVisibility: async () => 'private' });
   const ws = service.workspace();
   const { dir } = gitRepo(t);
   fs.writeFileSync(path.join(dir, 'package-lock.json'), '{"lockfileVersion":3,"packages":{}}\n');
@@ -46,7 +39,6 @@ async function setup(t, { advisory = false } = {}) {
 }
 
 const byPackage = (list, name) => list.filter((f) => f.package === name);
-const nonMajor = (list) => list.filter((f) => f.kind === 'dependency' && f.fixedIn && f.major === false && (f.state === 'new' || f.state === 'known'));
 
 test('#159 Create issue and prioritize plans the issue on security.yaml with the finding\'s data as inputs', async (t) => {
   const { call, findings, items } = await setup(t);
@@ -81,63 +73,3 @@ test('#159 Create issue and prioritize: a secret is planned with its kind and fi
   assert.deepEqual([item.inputs.kind, item.inputs.file], ['secret', 'config/payments.js']);
 });
 
-test('#159 security:fixAllWithoutMajor declares its schema', (t) => {
-  const { service } = makeService(t);
-  const entry = service.manifest.find((e) => e.channel === 'security:fixAllWithoutMajor');
-  assert.ok(entry, 'the channel exists');
-  assert.ok(entry.schema?.params && entry.schema?.result);
-});
-
-test('#159 Fix all without a major upgrade plans ONE item on security.yaml with every non-major finding', async (t) => {
-  const { call, findings, items } = await setup(t);
-  const expected = nonMajor(findings).map((f) => f.id).sort();
-  assert.equal(expected.length, 4, 'axios, lodash x2, minimist');
-  const out = await call('security:fixAllWithoutMajor');
-  assert.deepEqual([...out.ids].sort(), expected);
-  const planned = items();
-  assert.equal(planned.length, 1, 'one roadmap item');
-  assert.equal(planned[0].workflow, 'security.yaml');
-  assert.deepEqual([...planned[0].inputs.findings].sort(), expected);
-  assert.equal(planned[0].inputs.major, false);
-});
-
-test('#159 Fix all without a major upgrade leaves the major upgrade, the secret and the code finding out', async (t) => {
-  const { call, findings, items } = await setup(t);
-  await call('security:fixAllWithoutMajor');
-  const ids = items()[0].inputs.findings;
-  const [cookie] = byPackage(findings, 'cookie');
-  assert.equal(ids.includes(cookie.id), false, 'cookie needs a major upgrade');
-  for (const f of findings.filter((x) => x.kind !== 'dependency')) assert.equal(ids.includes(f.id), false, f.kind);
-});
-
-test('#159 Fix all without a major upgrade marks the findings filed, so the tab shows where they went', async (t) => {
-  const { call, findings } = await setup(t);
-  await call('security:fixAllWithoutMajor');
-  const after = (await call('security:findings')).findings;
-  for (const f of nonMajor(findings)) assert.ok(after.find((x) => x.id === f.id).filed?.issue, `${f.package} filed`);
-  assert.equal(byPackage(after, 'cookie')[0].filed, null);
-});
-
-test('#159 Fix all without a major upgrade leaves out a group Create issue and prioritize already planned', async (t) => {
-  const { call, findings, items } = await setup(t);
-  const [axios] = byPackage(findings, 'axios');
-  await call('security:createIssue', { findingId: axios.id, prioritize: true });
-  const out = await call('security:fixAllWithoutMajor');
-  assert.equal(out.ids.includes(axios.id), false, 'axios is already on the roadmap');
-  const expected = nonMajor(findings).filter((f) => f.package !== 'axios').map((f) => f.id).sort();
-  assert.deepEqual([...out.ids].sort(), expected);
-  const planned = items();
-  assert.equal(planned.length, 2, 'the prioritized item and the Fix all item');
-  const withAxios = planned.filter((x) => (x.inputs.findings || []).includes(axios.id));
-  assert.equal(withAxios.length, 1, 'axios planned once');
-});
-
-test('#159 Fix all without a major upgrade keeps a group\'s security advisory in the store', async (t) => {
-  const { call, findings } = await setup(t, { advisory: true });
-  const lodash = byPackage(findings, 'lodash');
-  const filed = await call('security:createIssue', { findingId: lodash[0].id, advisory: true });
-  assert.equal(filed.filed.advisoryUrl, ADVISORY_URL);
-  await call('security:fixAllWithoutMajor');
-  const after = byPackage((await call('security:findings')).findings, 'lodash');
-  assert.deepEqual(after.map((f) => f.filed?.advisoryUrl || null), [ADVISORY_URL, ADVISORY_URL], 'the advisory is not lost');
-});

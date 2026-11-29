@@ -204,6 +204,10 @@ function reopen(state, id) {
  * repository's, the why) are kept when given; an advisory has no issue, its `advisoryUrl` instead. #170: `packageId`
  * (security-packages.js) names the suggested package filed as one issue; `at` an earlier filing's time (a finding
  * that joins a package keeps the package's).
+ * @param {any} state
+ * @param {string[]} ids
+ * @param {{ issue: any, issueUrl?: string | null, where?: string | null, visibility?: string | null,
+ *   advisoryUrl?: string | null, packageId?: string | null, at?: string | null, now?: Date }} filed
  */
 function setFiled(state, ids, { issue, issueUrl = null, where = null, visibility = null, advisoryUrl = null, packageId = null, at = null, now = new Date() }) {
   const more = { ...(where ? { where } : {}), ...(visibility ? { visibility } : {}), ...(advisoryUrl ? { advisoryUrl } : {}), ...(packageId ? { packageId } : {}) };

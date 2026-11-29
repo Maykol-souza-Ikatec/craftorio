@@ -1,5 +1,5 @@
 {
- "hash": "226f0a170905",
+ "hash": "952702efdfde",
  "entries": [
   {
    "send": "agents-window:agent",
@@ -14914,9 +14914,6 @@
            "type": "null"
           }
          ]
-        },
-        "withoutMajor": {
-         "type": "integer"
         }
        },
        "required": [
@@ -14995,6 +14992,72 @@
      "required": [
       "projectId",
       "findingId"
+     ]
+    },
+    "result": {
+     "type": "object",
+     "properties": {
+      "filed": {
+       "type": "object"
+      },
+      "ids": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      }
+     },
+     "required": [
+      "filed",
+      "ids"
+     ]
+    }
+   }
+  },
+  {
+   "channel": "security:createPackageIssue",
+   "method": "createSecurityPackageIssue",
+   "params": [
+    "...opts"
+   ],
+   "schema": {
+    "params": {
+     "type": "object",
+     "properties": {
+      "projectId": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 200,
+       "pattern": "^(?!\\.\\.?$)[^\\\\/\\u0000]+$",
+       "title": "project id",
+       "description": "A project id (projects/<projectId>.json)."
+      },
+      "findingIds": {
+       "type": "array",
+       "items": {
+        "type": "string",
+        "pattern": "^[a-f0-9]{16}$",
+        "title": "finding id",
+        "description": "A finding of the Security tab (security:findings)."
+       },
+       "minItems": 1,
+       "maxItems": 500
+      },
+      "packageId": {
+       "oneOf": [
+        {
+         "type": "string",
+         "maxLength": 200
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
+     "required": [
+      "projectId",
+      "findingIds"
      ]
     },
     "result": {
@@ -15195,9 +15258,6 @@
            "type": "null"
           }
          ]
-        },
-        "withoutMajor": {
-         "type": "integer"
         }
        },
        "required": [
@@ -15237,8 +15297,8 @@
    }
   },
   {
-   "channel": "security:fixAllWithoutMajor",
-   "method": "fixAllSecurityWithoutMajor",
+   "channel": "security:packages",
+   "method": "securityPackages",
    "params": [
     "...opts"
    ],
@@ -15262,26 +15322,69 @@
     "result": {
      "type": "object",
      "properties": {
-      "ids": {
+      "packages": {
        "type": "array",
        "items": {
-        "type": "string"
-       }
-      },
-      "stage": {
-       "type": "integer"
-      },
-      "issues": {
-       "type": "array",
-       "items": {
-        "type": "integer"
+        "type": "object",
+        "properties": {
+         "id": {
+          "type": "string"
+         },
+         "kind": {
+          "type": "string"
+         },
+         "title": {
+          "type": "string"
+         },
+         "findingIds": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "count": {
+          "type": "integer"
+         },
+         "tools": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "ecosystem": {
+          "type": "string"
+         },
+         "packages": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "filed": {
+          "oneOf": [
+           {
+            "type": "object"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         }
+        },
+        "required": [
+         "id",
+         "kind",
+         "title",
+         "findingIds",
+         "count",
+         "tools",
+         "filed"
+        ]
        }
       }
      },
      "required": [
-      "ids",
-      "stage",
-      "issues"
+      "packages"
      ]
     }
    }
@@ -15471,9 +15574,6 @@
            "type": "null"
           }
          ]
-        },
-        "withoutMajor": {
-         "type": "integer"
         }
        },
        "required": [
@@ -15636,9 +15736,6 @@
            "type": "null"
           }
          ]
-        },
-        "withoutMajor": {
-         "type": "integer"
         }
        },
        "required": [

@@ -8,9 +8,14 @@ order: 172
 Code & Build (#159). A security finding from the Security tab to the merge, proved by the tool that
 found it: the run is done when the same tool no longer reports the finding. The Security tab's
 **Create issue and prioritize** plans one item per group (the findings one upgrade fixes, e.g. three
-CVEs of one package) and **Fix all without a major upgrade** plans one item for all of them; the
-finding's data are the run's inputs (`tool`, `kind`, `package`, `fixed_version`, `rule`, `file`,
-`group`, `findings`) and the roadmap row lists the findings.
+CVEs of one package). Above the findings the tab suggests **packages** by rule, no model (#170): the
+compatible upgrades of one package manager together, each major upgrade alone, code findings of the
+same rule or folder together, each secret alone, a malicious package alone and first. **Create issue
+and prioritize the package** files one issue listing every finding and its fix and plans one item;
+findings can be unchecked from a package, a package can be made by hand from the list, and a new
+finding that fits a package planned and not started joins it. The findings' data are the run's
+inputs (`tool`, `kind`, `package`, `fixed_version`, `rule`, `file`, `group`, `findings`; several
+packages, rules or files space-separated) and the roadmap row lists the findings.
 
 - **A branch per kind**: `dependency` (an upgrade within the policy, no major, the lock file
   regenerated; skill `dependency-audit-policy`), `code` (the tool's rule hit is the proof, a test

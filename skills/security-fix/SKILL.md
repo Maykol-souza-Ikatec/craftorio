@@ -20,8 +20,8 @@ Work unattended: record an assumption and go on; never ask. Never push.
   ecosystem's override for a transitive dependency.
 - Regenerate the lock file with the project's own package manager (`npm install`, `pnpm install`,
   `yarn install`, `pip-compile`, `go get`...); never edit a lock file by hand.
-- A group (several advisories of one package, or "fix all without a major upgrade"): one upgrade per
-  package, all in the same branch.
+- A group or a package (several advisories, several packages of one package manager): one upgrade per
+  package, all in the same branch and one lock file regeneration.
 - Adapt the code only where the upgrade obviously requires it; run the focused tests.
 - A major upgrade (the input `major`): the run's branch is the upgrade's own branch. Upgrade, adapt what
   obviously breaks, and list the breaking changes from the package's changelog in your answer: the owner
