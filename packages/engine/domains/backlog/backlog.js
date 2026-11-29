@@ -482,6 +482,7 @@ function updateCachedIssue(dir, projectId, issue) {
 
 const notAnIssue = (n) => (Number.isInteger(n) && n > 0 ? null : `Not an issue number: ${n}`);
 
+/** Replaces issue `number` of the cache with `fn(the cached issue)`, read at that moment (nothing without one). */
 function patchCachedIssue(dir, projectId, number, fn) {
   const issue = dir && projectId ? readCache(dir, projectId)?.issues?.find((i) => i.number === number) : null;
   if (issue) updateCachedIssue(dir, projectId, fn(issue));
@@ -844,6 +845,7 @@ module.exports = {
   localCreateCommand: localIssues.localCreateCommand,
   localSaveCommand: localIssues.localSaveCommand,
   outsideRunNotice,
+  patchCachedIssue,
   prCommentCommand,
   projectBacklog,
   readIssueSaves,

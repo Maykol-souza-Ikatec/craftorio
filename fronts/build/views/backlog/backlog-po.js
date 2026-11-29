@@ -706,7 +706,7 @@
     const m = Number(box.dataset.msg);
     const given = po.messages[m]?.answer;
     if (!given) return;
-    const answer = { ...given, groups: given.groups.map((g, n) => withEdits(g, `${m}:${n}`)) };
+    const answer = { ...given, groups: given.groups.map((g, n) => withEdits(po.messages[m].model === 'simulated' ? { ...g, estimated: undefined } : g, `${m}:${n}`)) }; // #162: made-up estimates never become labels
     // the items remember this answer: its groups show "In roadmap", issues planned before "Already in the roadmap" (#140)
     const origin = po.messages[m].ts;
     if (act === 'roadmap-all') {

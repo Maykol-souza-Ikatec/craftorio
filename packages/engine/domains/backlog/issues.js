@@ -3,7 +3,7 @@
 // - PLATFORMS, parseRepoUrl, platformOfHost, cliTarget (cliTargetOrName: an owner/name too): a repository URL read for gh (GitHub) / glab (GitLab);
 // - execCli: runs a platform CLI; fetchIssues / fetchIssue: the issues, normalized (taskProgress); a repository
 //   with Issues turned off rejects with `issuesDisabled: true` on the error (#845, the adapter's issuesDisabled);
-// - issueCreateCommand, repoLabels: filing an issue (the Product Owner's Create, the epics);
+// - issueCreateCommand, repoLabels, ensureLabel (a missing label created first): filing or labelling an issue;
 //   #90: each synced issue carries its author's association and `outside` (issue-author.js withAuthors);
 // - issueFields, itemIssues, withSyncedText: the read-only copies queue and roadmap items keep (#168);
 // - ARCHIVED_COLOR, sameLabel: the `archived` label of the synced and the local archive (#238, #35);
@@ -184,6 +184,24 @@ async function repoLabels({ platform, repo, exec = execCli }) {
   return p.parseLabelNames(await runCommand(exec, p.labelListCommand(cliTarget(platform, repo))));
 }
 
+/**
+ * Creates label `label` ({ name, color, description }) when the repository lacks it (a platform that reads labels;
+ * GitLab creates a missing label itself). `known`: the repository's label names already read (else read here).
+ * Answers the label names known after it.
+ * @param {{ platform: string, repo: string, label: { name: string, color?: string, description?: string },
+ *   exec?: (cli: string, args: string[]) => Promise<any>, known?: string[] | null }} opts
+ * @returns {Promise<string[] | null>}
+ */
+async function ensureLabel({ platform, repo, label, exec = execCli, known = undefined }) {
+  const p = adapterOf(platform);
+  if (!p?.readsLabels) return null;
+  const names = known === undefined ? await repoLabels({ platform, repo, exec }) : known;
+  if ((names || []).some((n) => sameLabel(n, String(label.name).toLowerCase()))) return names;
+  const c = p.labelCreateCommand({ target: cliTarget(platform, repo), name: label.name, color: label.color, description: label.description, force: true });
+  if (c) await runCommand(exec, c);
+  return [...(names || []), label.name];
+}
+
 /** One issue, read again from the platform (same shape as fetchIssues). */
 async function fetchIssue({ platform, repo, number, exec = execCli }) {
   const target = cliTarget(platform, repo);
@@ -215,6 +233,7 @@ module.exports = {
   cliTargetOrName,
   commandDisplay,
   DEFAULT_PLATFORM,
+  ensureLabel,
   execCli,
   fetchIssue,
   fetchIssues,

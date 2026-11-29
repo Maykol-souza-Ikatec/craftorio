@@ -6,9 +6,10 @@
 // the files an issue touches). The context is bounded: issue bodies are clipped unless the question
 // names the issue, the whole report is capped (MAX_REPORT), and only the last exchanges of the
 // conversation are repeated. The answer is structured (ANSWER_SCHEMA); sizes, estimates and size
-// warnings are computed here from the issues' `complexity:n` labels and past runs, not left to the
-// model. It never edits issues, never starts runs and never answers a gate: the Backlog's Assign and
-// Add to roadmap buttons apply a proposal only on the owner's click.
+// warnings are computed here from the issues' `complexity:n` labels (#162: else the answer's own
+// estimate from the issue's content, po-size.js) and past runs, not left to the model. It never starts
+// runs and never answers a gate: the Backlog's Assign and Add to roadmap buttons apply a proposal only
+// on the owner's click; putting a plan on the roadmap writes its estimates as `complexity:n` labels (po-labels.js).
 // Simulated (developer mode, CRAFTORIO_SIMULATION_ONLY): mockAnswer builds the answer from the
 // backlog itself, with no model call and no cost.
 // Calibration (#189, apps/desktop/renderer/po-calibration.js): a plan question is planned with the agent's saved
@@ -567,7 +568,7 @@ function testBatchStages(groups, { issues, history, workflows }) {
     const nums = [...new Set(of.filter(untested).flatMap((g) => g.issues))];
     next += 1;
     if (!nums.length) continue;
-    const size = sizeGroup(nums, issues, history);
+    const size = sizeGroup(nums, issues, history, { estimates: of.flatMap((g) => g.estimated || []), contextLimit: contextLimitOf(workflows, TEST_BACKFILL) });
     out.push({
       name: `Test backfill (stage ${next - 1})`, issues: nums, workflow: TEST_BACKFILL, inputs: {},
       reason: 'Economy: these issues ran with their existing tests only; one test writer session writes their unit tests together, after their stage.',

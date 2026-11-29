@@ -12,7 +12,7 @@ const fs = require('fs');
 const path = require('path');
 const backlog = require('../backlog/backlog');
 const proposals = require('./refactor-proposals');
-const { adapterOf, cliTarget } = require('../backlog/issues');
+const { ensureLabel } = require('../backlog/issues');
 const { filesOf } = require('./refactor-cadence');
 
 const LABEL = 'refactor';
@@ -54,15 +54,6 @@ function issueDraft({ root, project, proposal, data, now = new Date(), issue = n
   return { platform, repo, title, body, file, command, label };
 }
 
-async function ensureLabel({ platform, repo, run, label = REFACTOR_LABEL }) {
-  const a = adapterOf(platform);
-  if (!a?.readsLabels) return; // GitLab creates a missing label on filing
-  const known = await backlog.repoLabels({ platform, repo });
-  if ((known || []).some((n) => n.toLowerCase() === label.name.toLowerCase())) return;
-  const c = a.labelCreateCommand({ target: cliTarget(platform, repo), name: label.name, color: label.color, description: label.description, force: true });
-  if (c) await run(c);
-}
-
 /**
  * Files `draft` (issueDraft's) with gh/glab and syncs the backlog: { number, url }. Never in a
  * simulation. Throws when the issue's number cannot be read. #730: a finding filed from the Health tab
@@ -70,7 +61,7 @@ async function ensureLabel({ platform, repo, run, label = REFACTOR_LABEL }) {
  */
 async function runDraft({ backlogDir, project, draft }) {
   const run = (c) => backlog.execCli(c.cli, c.args);
-  await ensureLabel({ platform: draft.platform, repo: draft.repo, run, label: draft.label });
+  await ensureLabel({ platform: draft.platform, repo: draft.repo, label: draft.label || REFACTOR_LABEL });
   fs.mkdirSync(path.dirname(draft.file), { recursive: true });
   fs.writeFileSync(draft.file, draft.body);
   const url = String(await run(draft.command) || '').match(/https?:\/\/\S+/)?.[0] || null;

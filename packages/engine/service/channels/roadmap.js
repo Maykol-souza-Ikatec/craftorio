@@ -69,13 +69,14 @@ module.exports = (ctx) => {
   }
   const withEdit = (projectId, edit) => ({ ...current(projectId), ...(edit ? { edit } : {}) });
   // #162: the Product Owner's estimates of the items put on the roadmap become `complexity:n` labels
-  // (po-labels.js; never a platform CLI in simulation-only); a failure never blocks the edit
-  const labelEstimates = async (projectId, stages) => {
+  // (po-labels.js; never a platform CLI in simulation-only). Local issues are labelled before this returns;
+  // the platform calls go on after the answer (never awaited) and a failure never blocks the edit.
+  // `leftOut`: the issues the roadmap did not plan (roadmap:propose's dropped and awaitingOwner).
+  const labelEstimates = (projectId, stages, leftOut = []) => {
     const data = backlog.readBacklog(ctx.ws.backlog, project(projectId));
     const exec = simulation.simulationOnly() ? null : backlog.execCli;
-    try {
-      await poLabels.labelEstimates({ dir: ctx.ws.backlog, projectId: project(projectId), stages, issues: data?.issues || [], platform: data?.platform, repo: data?.repo, exec });
-    } catch (e) { console.error('complexity labels:', projectId, e.message); }
+    poLabels.labelEstimates({ dir: ctx.ws.backlog, projectId: project(projectId), stages, leftOut, issues: data?.issues || [], platform: data?.platform, repo: data?.repo, exec })
+      .catch((e) => console.error('complexity labels:', projectId, e.message));
   };
   // the stored stages with each item's status as its run says (the file keeps an item with a run as
   // planned): Undo and Restore never change an item that is running or done
@@ -117,7 +118,7 @@ module.exports = (ctx) => {
         const before = stored.stages;
         roadmaps.saveStages(ctx.ws.backlog, id, edit.stages, { issues: synced(projectId), alive: ctx.runAlive });
         const done = edited(id, before, String(label || 'Edited the roadmap'));
-        await labelEstimates(projectId, edit.stages);
+        labelEstimates(projectId, edit.stages);
         await ctx.dispatchRoadmaps();
         return withEdit(projectId, done);
       },
@@ -175,7 +176,7 @@ module.exports = (ctx) => {
         const before = stagesOf(project(projectId));
         // #90 awaitingOwner: unapproved outside issues left out of the proposal, said on the screen
         const { dropped, awaitingOwner } = roadmaps.propose(ctx.ws.backlog, project(projectId), proposal, { replace: !!replace, issues: synced(projectId), alive: ctx.runAlive });
-        await labelEstimates(projectId, proposal?.stages);
+        labelEstimates(projectId, proposal?.stages, [...(dropped || []), ...(awaitingOwner || [])]);
         const edit = edited(project(projectId), before, replace ? 'Replaced the roadmap' : 'Added a proposal to the roadmap', { undoable: !!replace });
         return { ...withEdit(projectId, edit), dropped, awaitingOwner: awaitingOwner || [] };
       },
