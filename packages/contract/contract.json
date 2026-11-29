@@ -1,5 +1,5 @@
 {
- "hash": "7f55066570a4",
+ "hash": "1ebe8b28f079",
  "entries": [
   {
    "send": "agents-window:agent",
@@ -15596,7 +15596,83 @@
       "update": {
        "oneOf": [
         {
-         "type": "object"
+         "type": "object",
+         "properties": {
+          "ok": {
+           "type": "boolean"
+          },
+          "branch": {
+           "oneOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "from": {
+           "oneOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "to": {
+           "oneOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "commit": {
+           "oneOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "reason": {
+           "oneOf": [
+            {
+             "type": "string",
+             "enum": [
+              "diverged",
+              "dirty",
+              "fetch-failed",
+              "not-git",
+              "not-moved",
+              "other-branch"
+             ]
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "text": {
+           "oneOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          }
+         },
+         "required": [
+          "ok"
+         ]
         },
         {
          "type": "null"

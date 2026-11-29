@@ -66,14 +66,18 @@
     render();
   }
 
-  // while the tools run, their rows are read again
+  // while the tools run, their rows are read again; #169: a scan the service started (after a merged Security run)
+  // too, the findings read again when it ends
+  const scanning = (c) => c.busy || !!c.tools?.running;
   function poll() {
-    if (cur.timer || !cur.busy) return;
+    if (cur.timer || !scanning(cur)) return;
     const c = cur;
     c.timer = setTimeout(async () => {
       c.timer = null;
-      if (cur !== c || !c.busy) return;
+      if (cur !== c || !scanning(c)) return;
+      const outside = !c.busy;
       await load({ toolsOnly: true });
+      if (cur === c && outside && !scanning(c)) await load();
       poll();
     }, POLL_MS);
   }
@@ -206,6 +210,7 @@
     cur.box = box;
     render();
     await load();
+    if (cur?.id === id) poll();
   }
 
   // a click → its action, or null

@@ -4,12 +4,12 @@
 // - security:tools: a row per tool (packages/engine/domains/security/security-tools.js): whether it applies and
 //   what suggested it, whether its CLI is installed (with its install command, domains/machine/install-commands.js),
 //   its state (soon, not_installed, never, ok, stale: commits since its run, running, failed), its last run.
-//   #169: stale counts the commits on origin/<default branch> after its run too (`remoteCommitsSince`, no fetch).
+//   #169: stale counts the commits on origin/<default branch> after its run too (`remoteCommitsSince`: seed-runs.js commitsSince on the remote ref, no fetch).
 // - security:run: the tools asked for (default: every one that applies and is installed), one after the other
 //   (domains/security/security-run.js), merged into the project's findings (security-findings.js: the same
 //   vulnerability from two tools is one finding). #169: the default branch is brought up to its remote first
 //   (domains/project/default-branch-update.js, #137's rules); the result's `update` says what it did and names the
-//   commit the tools read. One run per project at a time. In a simulation
+//   commit the tools read (null for a folder that is not a repository). One run per project at a time. In a simulation
 //   (CRAFTORIO_SIMULATION_ONLY) nothing is started: the recorded outputs of security-demo.js are read.
 // - security:findings: the findings with their state (new, known, fixed, accepted) and counts; a filed finding
 //   carries where its issue is (ctx.filedPlace of channels/architecture.js: stage, issue and PR state) and is
@@ -32,8 +32,8 @@
 // - security:acceptRisk / security:reopen: the owner's accepted risk, with a reason and a number of days.
 //   A finished Security run whose owner accepted the risk at major_gate (outputs.accepted_risk) marks its
 //   findings accepted the same way, for 90 days (#159, run:event listener).
-// - #169: a real Security run that ended in success with its PR merged (its events' pr.merge, or the PR read
-//   merged) runs again the tools of the findings in its inputs, once per run, on the default branch updated first:
+// - #169: a real Security run that ended in success with its PR merged (ctx.runPrStateNow of channels/architecture.js:
+//   its events' merge, or the PR read now) runs again the tools of the findings in its inputs, once per run, on the default branch updated first:
 //   free tools, no question. A run already in progress on the project is waited for.
 // A secret's value never reaches a finding: gitleaks redacts its report and the platform's secret alerts are
 // read without their `secret` field. Stored under <workspace>/security/<project id>/.
@@ -50,9 +50,7 @@ const installs = require('@craftorio/engine/domains/machine/install-commands');
 const { defaultBranch } = require('@craftorio/engine/domains/project/architecture-facts');
 const { updateDefaultBranch } = require('@craftorio/engine/domains/project/default-branch-update');
 const projects = require('@craftorio/engine/domains/project/projects');
-const { mergedPullRequest } = require('@craftorio/engine/domains/roadmap/roadmap-status');
 const runPr = require('@craftorio/engine/domains/run/run-pr');
-const runs = require('@craftorio/engine/domains/run/runs');
 const {
   knownVisibility,
   projectPlatform,
@@ -63,7 +61,7 @@ const { clientError } = require('@craftorio/engine/service/common');
 const schemas = require('@craftorio/engine/service/schemas');
 
 const { args, listOf, nullable, shape } = schemas;
-const { BOOL, FLAG, INT, NUMBER, OBJECT, PROJECT_ID, STRING } = schemas;
+const { BOOL, DEFAULT_BRANCH_UPDATE, FLAG, INT, NUMBER, OBJECT, PROJECT_ID, STRING } = schemas;
 
 const DAY = 864e5;
 // #159: how long a risk the owner accepted at a Security run's major_gate stays accepted
@@ -108,18 +106,12 @@ module.exports = (ctx) => {
     return !!(await securityRun.findCli(cli));
   }
 
-  // #169: the commits on `remoteRef` (origin/<default branch>, as last fetched) after `head`, or null when not known
-  async function remoteCommitsSince(p, head, remoteRef) {
-    if (!head || !remoteRef) return null;
-    const n = await seedRuns.git(p.folder, ['rev-list', '--count', `${head}..${remoteRef}`]);
-    return n != null && /^\d+$/.test(n) ? Number(n) : null;
-  }
-
+  // #169: stale also counts the commits on origin/<default branch> (as last fetched) after the tool's head
   async function staleOf(p, tool, saved, remoteRef) {
     if (!saved?.lastRun) return { commitsSince: null, stale: false };
     if (tool.id === 'platform-alerts') return { commitsSince: null, stale: Date.now() - Date.parse(saved.lastRun) > ALERTS_STALE_MS };
     const commitsSince = await seedRuns.commitsSince(p, saved.head);
-    const remote = await remoteCommitsSince(p, saved.head, remoteRef);
+    const remote = await seedRuns.commitsSince(p, saved.head, remoteRef);
     return { commitsSince, remoteCommitsSince: remote, stale: (commitsSince || 0) > 0 || (remote || 0) > 0 };
   }
 
@@ -169,9 +161,10 @@ module.exports = (ctx) => {
     let update = null;
     try {
       // #169: the default branch brought up to its remote first (#137's rules); the tools read the checkout as it then is
-      update = await updateDefaultBranch(p.folder).catch((e) => ({ ok: false, branch: null, from: null, to: null, commit: null, reason: 'fetch-failed', text: e.message.split('\n')[0] }));
+      // (a folder that is not a repository has no branch to update and nothing to say)
+      update = await updateDefaultBranch(p.folder);
       const head = await seedRuns.git(p.folder, ['rev-parse', 'HEAD']);
-      update.commit = head;
+      update = update.reason === 'not-git' ? null : { ...update, commit: head };
       for (const tool of asked) {
         job.current = tool.id;
         job.queue = job.queue.filter((id) => id !== tool.id);
@@ -388,22 +381,13 @@ module.exports = (ctx) => {
       console.error('Security accepted risk:', e.message);
     }
   }
-  // #169: whether a finished run's PR merged: its events say so (pr.merge, gh pr merge), else its PR read now
-  async function prMerged(runId) {
-    const dir = path.join(ctx.ws.runs, path.basename(runId));
-    if (mergedPullRequest(dir)) return true;
-    const pr = runs.readRun(ctx.ws.runs, path.basename(runId))?.pr;
-    if (!pr || !ctx.refreshPr) return false;
-    return (await ctx.refreshPr(pr, { maxAgeMs: 0 }))?.state === 'merged';
-  }
-
-  // #169: a merged Security run → its findings' tools run again (once per run) on the default branch updated
+  // #169: a merged Security run (its PR as the Architecture report reads it: ctx.runPrStateNow of channels/architecture.js) → its findings' tools run again (once per run) on the default branch updated
   // first (run() does it), after a run already in progress on the project
   const rescanned = new Set(); // run ids
   async function rescanAfterMerge(summary) {
     if (summary.workflow !== 'security' || summary.status !== 'success' || !summary.run_id || rescanned.has(summary.run_id)) return;
     rescanned.add(summary.run_id);
-    if (!(await prMerged(summary.run_id))) return;
+    if ((await ctx.runPrStateNow?.(summary.run_id, false)) !== 'merged') return;
     const p = projectOf(summary.project_id);
     const ids = securityWorkflow.listOf(summary.inputs?.findings);
     const saved = findings.readState(root(), p.id).findings;
@@ -436,7 +420,7 @@ module.exports = (ctx) => {
       params: ['...opts'],
       schema: {
         params: args({ projectId: PROJECT_ID, toolIds: nullable(listOf(TOOL_ID)) }, ['projectId']),
-        result: shape({ ran: listOf(shape({ id: STRING, status: STRING, count: nullable(INT), error: nullable(STRING) }, ['id', 'status'])), counts: COUNTS, update: nullable(OBJECT) }, ['ran', 'counts']),
+        result: shape({ ran: listOf(shape({ id: STRING, status: STRING, count: nullable(INT), error: nullable(STRING) }, ['id', 'status'])), counts: COUNTS, update: nullable(DEFAULT_BRANCH_UPDATE) }, ['ran', 'counts']),
       },
       fn: run,
     },

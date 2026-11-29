@@ -42,10 +42,10 @@ const git = (folder, argv) => new Promise((resolve) => {
   execFile('git', argv, { cwd: folder, timeout: GIT_TIMEOUT_MS, windowsHide: true }, (err, out) => resolve(err ? null : String(out).trim()));
 });
 
-/** The commits on the project's HEAD after `head` (a seed run's, an analysis' commit), or null when not known. */
-async function commitsSince(p, head) {
-  if (!head) return null; // not p.isGit: a worktree's or a submodule's .git is a file, and git reads those too
-  const n = await git(p.folder, ['rev-list', '--count', `${head}..HEAD`]);
+/** The commits on the project's HEAD (#169: or on `ref`, e.g. origin's default branch) after `head` (a seed run's, an analysis' commit), or null when not known. */
+async function commitsSince(p, head, ref = 'HEAD') {
+  if (!head || !ref) return null; // not p.isGit: a worktree's or a submodule's .git is a file, and git reads those too
+  const n = await git(p.folder, ['rev-list', '--count', `${head}..${ref}`]);
   return n != null && /^\d+$/.test(n) ? Number(n) : null;
 }
 

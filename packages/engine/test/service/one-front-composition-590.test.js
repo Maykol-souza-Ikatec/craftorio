@@ -39,7 +39,7 @@ const { createServer } = require('../../server');
 // #74: architecture:estimate takes `others`; #49: cli-setup:start's `id` names gitleaks; #79: onboarding:setup-git
 // and the onboarding state's pushCheck; #57: onboarding:create's answers.kind; #160: roadmap:reorganize;
 // #169: security:run answers `update`, security:tools' rows `remoteCommitsSince`).
-const MAIN_CONTRACT = '7f55066570a4';
+const MAIN_CONTRACT = '1ebe8b28f079';
 const TOKEN = 'test-token-0123456789';
 
 const CHANNEL = (id) => `// the ${id} front's channel\nmodule.exports = (ctx) => [{ channel: '${id}:ping', method: '${id}Ping', schema: { result: { type: 'object' } }, fn: () => ({ pong: ctx.${id}Word() }) }];\n`;

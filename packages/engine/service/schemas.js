@@ -7,6 +7,8 @@
 
 'use strict';
 
+const { REASONS: UPDATE_REASONS } = require('../domains/project/default-branch-update');
+
 // A file name: not empty, no separator or NUL, not `.` or `..`. `title` names it in a refusal
 // ("projectId: not a valid project id").
 const NAME_PATTERN = '^(?!\\.\\.?$)[^\\\\/\\u0000]+$';
@@ -60,6 +62,11 @@ const STARTED = shape({ runId: RUN_ID, runDir: STRING }, ['runId']);
 const STARTED_OR_KEPT = described(shape({ runId: RUN_ID, runDir: STRING, confirm: STRING, kept: OBJECT, baseCheck: OBJECT }), 'A started run { runId, runDir } (baseCheck: it went on from a local base behind origin or diverged), the kept-work question { confirm, kept, runId }, or the base question { confirm, baseCheck }.');
 // #805: what a person chose for a local base behind origin
 const BASE_CHOICE = nullable({ type: 'string', enum: ['continue', 'update'], description: 'update: fast-forward the local base first; continue: go on from it as it is. None: a base behind origin or diverged is asked about.' });
+// #137/#169: the project's default branch brought up to its remote (domains/project/default-branch-update.js)
+const DEFAULT_BRANCH_UPDATE = shape({
+  ok: BOOL, branch: nullable(STRING), from: nullable(STRING), to: nullable(STRING), commit: nullable(STRING),
+  reason: nullable({ type: 'string', enum: UPDATE_REASONS }), text: nullable(STRING),
+}, ['ok']);
 // The Backlog of a project (backlog/<project>.json with each issue's runs and its roadmap), null
 // before the first sync
 const BACKLOG = described({ type: ['object', 'null'] }, 'The Backlog: issues with their runs, the queue, the roadmap (null before the first sync).');
@@ -78,6 +85,7 @@ module.exports = {
   BASE_CHOICE,
   BOOL,
   CARD_ID,
+  DEFAULT_BRANCH_UPDATE,
   described,
   FLAG,
   GATE_ID,

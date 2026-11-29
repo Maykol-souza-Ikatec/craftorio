@@ -8,7 +8,9 @@
 // remote) is fine as it is. Anything else leaves the checkout exactly as it is (never a reset, a stash or a
 // checkout) and says why, naming the commit the report analyzes: the local branch. Result:
 // { ok, branch, from, to, commit, reason, text } with reason null (ok) | 'not-git' | 'other-branch' | 'dirty' |
-// 'fetch-failed' | 'diverged' | 'not-moved'.
+// 'fetch-failed' | 'diverged' | 'not-moved'; git failing on the way is 'fetch-failed' too (never a rejection).
+// hasCommit(folder, sha) (#169): whether the local default branch already contains `sha` (no network): a merge
+// already brought needs no update.
 
 const {
   checkLocalBase,
@@ -31,8 +33,19 @@ async function updateDefaultBranch(folder) {
   const root = await repoRoot(folder);
   if (!root) return { ok: false, branch: null, from: null, to: null, commit: null, reason: 'not-git', text: 'The project folder is not a git repository.' };
   const key = String(root);
-  if (!inFlight.has(key)) inFlight.set(key, updateRoot(root).finally(() => inFlight.delete(key)));
+  if (!inFlight.has(key)) {
+    const failed = (e) => ({ ok: false, branch: null, from: null, to: null, commit: null, reason: 'fetch-failed', text: String(e?.message || e).split('\n')[0] });
+    inFlight.set(key, updateRoot(root).catch(failed).finally(() => inFlight.delete(key)));
+  }
   return { ...(await inFlight.get(key)) };
+}
+
+async function hasCommit(folder, sha) {
+  if (!sha) return false;
+  const root = await repoRoot(folder);
+  const target = root ? await defaultBranch(root).catch(() => null) : null;
+  if (!target || target.ref !== `refs/heads/${target.branch}`) return false;
+  return (await tryGit(['merge-base', '--is-ancestor', String(sha), target.ref], root)) !== null;
 }
 
 async function updateRoot(root) {
@@ -65,6 +78,7 @@ async function updateRoot(root) {
 }
 
 module.exports = {
+  hasCommit,
   REASONS,
   updateDefaultBranch,
 };

@@ -47,10 +47,7 @@ const agents = require('@craftorio/engine/domains/agents/agents');
 const arch = require('@craftorio/engine/domains/oracle/oracle-architecture');
 const backlog = require('@craftorio/engine/domains/backlog/backlog');
 const facts = require('@craftorio/engine/domains/project/architecture-facts');
-const {
-  REASONS: UPDATE_REASONS,
-  updateDefaultBranch,
-} = require('@craftorio/engine/domains/project/default-branch-update');
+const { updateDefaultBranch } = require('@craftorio/engine/domains/project/default-branch-update');
 const projects = require('@craftorio/engine/domains/project/projects');
 const proposals = require('@craftorio/engine/domains/refactor/refactor-proposals');
 const { numbersOf } = require('@craftorio/engine/domains/refactor/refactor-priority');
@@ -74,6 +71,7 @@ const { clientError, requireId } = require('@craftorio/engine/service/common');
 const {
   ANY,
   args,
+  DEFAULT_BRANCH_UPDATE: UPDATED,
   FLAG,
   INT,
   listOf,
@@ -117,11 +115,7 @@ const PROGRESS_TEXT = 160;
 // #374: each run in progress's trail colour on the city, in the order the runs started
 const RUN_COLOURS = ['#e4572e', '#4c9be8', '#3fb68b', '#f2a541', '#9b6ef3', '#e05297'];
 const DIRTY_TIMEOUT_MS = 10e3;
-// #137: the default branch brought up to its remote before a report, and the report started after a merged run
-const UPDATED = shape({
-  ok: { type: 'boolean' }, branch: nullable(STRING), from: nullable(STRING), to: nullable(STRING), commit: nullable(STRING),
-  reason: nullable({ type: 'string', enum: UPDATE_REASONS }), text: nullable(STRING),
-}, ['ok']);
+// #137: the report started after a merged run (the default branch's update: service/schemas.js DEFAULT_BRANCH_UPDATE)
 const REANALYZE_QUIET_MS = 2500;
 // #137: a PR's state as a filed finding's card says it: merged, closed, or open for any other state run-pr.js
 // reads (draft, ready, failing...); null when unknown
@@ -223,6 +217,8 @@ module.exports = (ctx) => {
     if (state === 'merged' || !pr || !ctx.refreshPr) return state;
     return cardPrState((await ctx.refreshPr(pr, { maxAgeMs: 0 }))?.state);
   }
+  // #169: the same decision for the Security tab's scan after a merged run (channels/security.js rescanAfterMerge)
+  ctx.runPrStateNow = runPrStateNow;
   // #137: the state of the PR of an issue: its roadmap run's PR, else the synced backlog's PRs
   const prStateOf = (placed, issue, places) => {
     const item = placed?.itemId ? places.items.get(placed.itemId) : null;
@@ -287,7 +283,7 @@ module.exports = (ctx) => {
     running = { projectId: p.id, since: new Date().toISOString(), items: 0, last: null };
     try {
       // #137: the default branch brought up to its remote first; the report analyzes it as it then is
-      const updated = await updateDefaultBranch(p.folder).catch((e) => ({ ok: false, branch: null, from: null, to: null, commit: null, reason: 'fetch-failed', text: e.message.split('\n')[0] }));
+      const updated = await updateDefaultBranch(p.folder);
       const { state, model } = await readFacts(p, { ...opts, refresh: opts.refresh || updated.from !== updated.to });
       if (state !== 'ok') throw clientError(state === 'not-git' ? 'The project folder is not a git repository: there is nothing to analyse.' : 'No commit in the range: there is nothing to analyse.');
       if (model.head?.commit) updated.commit = model.head.commit;
