@@ -34,11 +34,12 @@ const section = (page) => visible(projectPage(page).getByTestId('security-sectio
 const findings = (page) => section(page).getByTestId('security-finding');
 const finding = (page, target) => findings(page).filter({ hasText: target });
 const packages = (page) => section(page).getByTestId('security-package');
-const packageFinding = (page, target) => section(page).getByTestId('security-package-finding').filter({ hasText: target });
-const packageOf = (page, target) => packages(page).filter({ has: packageFinding(page, target) });
+// a `has:` locator is relative to the package element: it must not start from the page
+const innerFinding = (page, target) => page.getByTestId('security-package-finding').filter({ hasText: target });
+const packageOf = (page, target) => packages(page).filter({ has: innerFinding(page, target) });
 // the package of a finding that also holds the other findings named
 const packageHolding = (page, target, others) =>
-  others.reduce((loc, other) => loc.filter({ has: packageFinding(page, other) }), packageOf(page, target));
+  others.reduce((loc, other) => loc.filter({ has: innerFinding(page, other) }), packageOf(page, target));
 
 Then('the Security tab suggests {int} packages above the findings', async ({ e2e }, count) => {
   const page = e2e.window;
