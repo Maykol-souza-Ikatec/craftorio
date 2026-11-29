@@ -42,6 +42,43 @@ test('#162 roadmap:propose labels an estimated local issue with its estimate (co
   assert.deepEqual(complexityLabels(labelsOf(ws, p.id, a.number)), ['complexity:1']);
 });
 
+test('#162 roadmap:save (a group\'s "Put on the roadmap") labels an estimated local issue with its estimate', async (t) => {
+  const { api, ws, p } = await localProject(t, 'save');
+  const a = localBacklog.createLocalIssue(ws.backlog, p.id, { title: 'Fix the footer alignment', body: 'One CSS rule.' });
+
+  await api['roadmap:save']({ projectId: p.id, stages: [{ name: '', note: '', items: [{ workflow: 'feature.yaml', inputs: {}, mock: true, issues: [a.number], estimated: [{ issue: a.number, complexity: 2 }] }] }] });
+
+  assert.deepEqual(complexityLabels(labelsOf(ws, p.id, a.number)), ['complexity:2']);
+});
+
+test('#162 roadmap:save labels only the issues an item plans (an estimate for another issue is ignored)', async (t) => {
+  const { api, ws, p } = await localProject(t, 'save-other');
+  const a = localBacklog.createLocalIssue(ws.backlog, p.id, { title: 'Planned', body: 'x' });
+  const b = localBacklog.createLocalIssue(ws.backlog, p.id, { title: 'Not planned', body: 'y' });
+
+  await api['roadmap:save']({ projectId: p.id, stages: [{ name: '', note: '', items: [{ workflow: 'feature.yaml', inputs: {}, mock: true, issues: [a.number], estimated: [{ issue: a.number, complexity: 1 }, { issue: b.number, complexity: 3 }] }] }] });
+
+  assert.deepEqual(
+    [complexityLabels(labelsOf(ws, p.id, a.number)), complexityLabels(labelsOf(ws, p.id, b.number))],
+    [['complexity:1'], []],
+  );
+});
+
+test('#162 roadmap:propose leaves an issue it drops (already planned) without a label', async (t) => {
+  const { api, ws, p } = await localProject(t, 'dropped');
+  const a = localBacklog.createLocalIssue(ws.backlog, p.id, { title: 'Already planned', body: 'x' });
+  const b = localBacklog.createLocalIssue(ws.backlog, p.id, { title: 'New', body: 'y' });
+  await api['roadmap:propose']({ projectId: p.id, proposal: proposalOf([a.number], undefined) });
+
+  const out = await api['roadmap:propose']({ projectId: p.id, proposal: proposalOf([a.number, b.number], [{ issue: a.number, complexity: 1 }, { issue: b.number, complexity: 2 }]) });
+
+  const dropped = (out.dropped || []).map((d) => Number(d?.number ?? d));
+  assert.deepEqual(
+    [dropped.includes(a.number), complexityLabels(labelsOf(ws, p.id, a.number)), complexityLabels(labelsOf(ws, p.id, b.number))],
+    [true, [], ['complexity:2']],
+  );
+});
+
 test('#162 roadmap:propose leaves an existing complexity label as it is (complexity:4 stays), and labels the other issue', async (t) => {
   const { api, ws, p } = await localProject(t, 'keep');
   const a = localBacklog.createLocalIssue(ws.backlog, p.id, { title: 'Sized already', body: 'x', labels: ['complexity:4'] });

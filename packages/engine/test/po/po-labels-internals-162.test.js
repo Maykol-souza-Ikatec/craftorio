@@ -36,3 +36,38 @@ test('#162 labelEstimates: a platform issue gets complexity:n through exec, its 
   const kinds = calls.map((c) => `${c[1]} ${c[2]}`);
   assert.deepEqual([done, kinds, none], [[7, 6], ['label list', 'label create', 'issue edit', 'issue edit'], []]);
 });
+
+test('#162 labelEstimates on GitLab: the issue is updated with complexity:n, no label listed or created first', async (t) => {
+  const dir = tmp(t);
+  const calls = [];
+  const exec = async (cli, args) => { calls.push([cli, ...args]); return ''; };
+  const stages = [{ items: [{ issues: [4], estimated: [{ issue: 4, complexity: 1 }] }] }];
+  const done = await poLabels.labelEstimates({ dir, projectId: 'p', stages, issues: [{ number: 4, labels: [] }], platform: 'gitlab', repo: 'https://gitlab.com/o/r', exec });
+  assert.deepEqual(
+    [done, calls.length, calls.some((c) => c[1] === 'label'), calls.every((c) => c.join(' ').includes('complexity:1'))],
+    [[4], 1, false, true],
+    JSON.stringify(calls),
+  );
+});
+
+test('#162 ensureLabel: a label the repository already has (other case) is not created again; a missing one is', async () => {
+  const { ensureLabel } = require('../../domains/backlog/issues');
+  const calls = [];
+  const exec = async (cli, args) => { calls.push([cli, ...args]); return args[0] === 'label' && args[1] === 'list' ? '[{"name":"Complexity:1"}]' : ''; };
+  const repo = 'https://github.com/o/r';
+  await ensureLabel({ platform: 'github', repo, label: { name: 'complexity:1' }, exec });
+  const afterExisting = calls.map((c) => `${c[1]} ${c[2]}`);
+  calls.length = 0;
+  const names = await ensureLabel({ platform: 'github', repo, label: { name: 'complexity:2' }, exec });
+  const afterMissing = calls.map((c) => `${c[1]} ${c[2]}`);
+  assert.deepEqual([afterExisting, afterMissing, names], [['label list'], ['label list', 'label create'], ['Complexity:1', 'complexity:2']]);
+});
+
+test('#162 ensureLabel with the names already read (known) lists nothing; GitLab answers null without a call', async () => {
+  const { ensureLabel } = require('../../domains/backlog/issues');
+  const calls = [];
+  const exec = async (cli, args) => { calls.push([cli, ...args]); return ''; };
+  const known = await ensureLabel({ platform: 'github', repo: 'https://github.com/o/r', label: { name: 'complexity:3' }, exec, known: ['complexity:3'] });
+  const gitlab = await ensureLabel({ platform: 'gitlab', repo: 'https://gitlab.com/o/r', label: { name: 'complexity:3' }, exec });
+  assert.deepEqual([known, gitlab, calls.length], [['complexity:3'], null, 0]);
+});
