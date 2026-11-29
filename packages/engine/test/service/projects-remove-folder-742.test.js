@@ -243,6 +243,18 @@ test('#742 the removed project\'s onboarding state goes', async (t) => {
   assert.match(after, /No onboarding/);
 });
 
+// #140: the onboarding's analysis log (<workspace>/projects/onboarding/<id>.log) is the project's data too
+test('#140 the removed project\'s onboarding analysis log goes; another project\'s stays', async (t) => {
+  const { api, ws } = service(t);
+  const gone = await repoProject(t, api, ws, 'Widgets', 'acme-widgets');
+  const kept = await repoProject(t, api, ws, 'Gadgets', 'acme-gadgets');
+  const logOf = (id) => path.join(ws.projects, 'onboarding', `${id}.log`);
+  fs.mkdirSync(path.join(ws.projects, 'onboarding'), { recursive: true });
+  for (const p of [gone, kept]) fs.writeFileSync(logOf(p.id), '[2026-11-28T12:00:00.000Z] ▶ Clone started\n');
+  await api['projects:remove']({ id: gone.id, deleteFolder: true });
+  assert.deepEqual([fs.existsSync(logOf(gone.id)), fs.existsSync(logOf(kept.id))], [false, true]);
+});
+
 test('#742 the runs\' history of a removed project stays', async (t) => {
   const { api, ws } = service(t);
   const p = await repoProject(t, api, ws);

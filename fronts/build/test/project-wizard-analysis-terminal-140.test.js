@@ -206,6 +206,91 @@ test('#140 in pt-BR neither "Lendo o histórico do git", "Lendo os arquivos" nor
   }
 });
 
+// ---- review round 1: reads never redraw the step, collapsed reads nothing, the bar alone, the owner's clock ---
+
+// the analysis asked and its profile done, the project map still running: step 3 shows the bar (no cards)
+const MAP_RUNNING = {
+  projectId: PID, status: 'analyzed', cli: W.CLI_OK, logPath: LOG,
+  jobs: W.jobs({ clone: CLONE_DONE, facts: FACTS_DONE, profile: { status: 'done', startedAt: ago(90000), endedAt: ago(60000), durationMs: 30000, costUsd: 0.42 }, projectMap: { status: 'running', startedAt: ago(45000) } }),
+};
+
+// api.onboardingLogTail held: each call waits until answer(text) resolves every pending one
+function heldTail() {
+  const calls = [];
+  const pending = [];
+  return {
+    calls,
+    api: { onboardingLogTail: (...args) => { calls.push(args); return new Promise((resolve) => pending.push(resolve)); } },
+    answer(text) { for (const resolve of pending.splice(0)) resolve({ text, size: text.length }); },
+  };
+}
+
+async function step3With(state, api) {
+  const app = W.page({ start: W.CLONING, api: { analyzeOnboarding: async (id) => ({ ...clone(state), projectId: id }), ...api } });
+  fixClock(app);
+  await app.boot();
+  W.wizard(app).open();
+  await app.settle(10);
+  await W.toRepository(app);
+  await W.typeInto(app, '#wizard-repo', W.REPO);
+  await W.typeInto(app, '#wizard-name', W.NAME);
+  await press(app, 'wizard-next');
+  await emit(app, W.CLONING);
+  await emit(app, W.READY);
+  if (W.currentStep(app) !== 'analysis') await press(app, 'wizard-next');
+  await press(app, 'wizard-workflows-choice-analyze');
+  await emit(app, state);
+  return app;
+}
+// the terminal's lines as painted in place (the node itself, not the step's last drawn markup)
+const termText = (app) => textOf(app.el('#wizard-analysis-terminal')?.innerHTML);
+
+test('#140 with only the bar on the screen (analyzed, the project map still running), the terminal shows, open', { timeout: 30000 }, async () => {
+  const app = await step3With(MAP_RUNNING, heldTail().api);
+  assertTerminalOpen(app, 'analyzed, project map running');
+  assert.equal(terminal(app).attrs['data-log-path'], LOG);
+});
+
+test('#140 the log\'s answer fills the terminal in place: the step is not drawn again', { timeout: 30000 }, async () => {
+  const tail = heldTail();
+  const app = await step3With(MAP_RUNNING, tail.api);
+  assert.equal(tail.calls.length > 0, true, 'the terminal asked for the log (api.onboardingLogTail)');
+  assert.equal(JSON.stringify(tail.calls[0]).includes(PID), true, 'by the project id');
+  const writes = W.recordWizard(app);
+  tail.answer('[2026-11-28T11:59:30.000Z] ▶ City and architecture started\n');
+  await app.settle(20);
+  assert.equal(writes.length, 1, 'no write into #project-wizard after the log answered');
+  assert.equal(termText(app).includes('City and architecture started'), true, termText(app));
+});
+
+test('#140 collapsed, the terminal reads nothing; opened, it shows the lines written meanwhile', { timeout: 30000 }, async () => {
+  const tail = heldTail();
+  const app = await step3With(MAP_RUNNING, tail.api);
+  tail.answer('[2026-11-28T11:59:30.000Z] ▶ City and architecture started\n');
+  await app.settle(10);
+  await press(app, 'wizard-analysis-terminal-toggle');
+  const asked = tail.calls.length;
+  await emit(app, MAP_RUNNING);
+  await app.settle(20);
+  assert.equal(tail.calls.length, asked, 'no log read while the terminal is collapsed');
+  await press(app, 'wizard-analysis-terminal-toggle');
+  assert.equal(tail.calls.length > asked, true, 'opened: the log is read again');
+  tail.answer('[2026-11-28T11:59:30.000Z] ▶ City and architecture started\n[2026-11-28T11:59:50.000Z]   · City and architecture: Reading src/core/c1.js\n');
+  await app.settle(20);
+  assert.equal(termText(app).includes('Reading src/core/c1.js'), true, termText(app));
+});
+
+test('#140 each line\'s clock is in the workspace\'s time zone (#273)', { timeout: 30000 }, async () => {
+  const tail = heldTail();
+  const app = await step3With(MAP_RUNNING, { ...tail.api, getSettings: async () => ({ timeZone: 'Asia/Tokyo' }) });
+  tail.answer('[2026-10-05T01:14:00.000Z] ▶ Clone started\n');
+  await app.settle(20);
+  const text = termText(app);
+  assert.equal(text.includes('Clone started'), true, text);
+  assert.match(text, /10:14/, 'the 01:14Z line reads 10:14 in Tokyo');
+  assert.equal(text.includes('2026-10-05T01:14'), false, 'not the raw ISO stamp');
+});
+
 // ---- unchanged -----------------------------------------------------------------------------------------
 
 test('#140 unchanged (#725): Continue stays enabled while the analysis runs', { timeout: 30000 }, async () => {
