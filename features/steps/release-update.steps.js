@@ -59,9 +59,16 @@ When('I choose {string} on the release banner', async ({ e2e }, name) => {
 });
 
 Then('no release banner shows', async ({ e2e }) => {
-  // the app has drawn (the sidebar's Home shows) and its start check had time to answer before the absence counts
+  // the app has drawn (the sidebar's Home shows) and the window's check has answered before the absence
+  // counts: the same check the banner makes (releaseCheck(false): the check in progress or its cached
+  // answer), then the settings it reads to draw, both answered in order after the banner's own calls
   await expect(e2e.window.getByRole('navigation').getByRole('button', { name: /^Home/ })).toBeVisible({ timeout: LOAD_TIMEOUT });
-  await e2e.window.waitForTimeout(2000);
+  const answered = await e2e.window.evaluate(async () => {
+    const r = await window.api.releaseCheck(false);
+    await window.api.getSettings();
+    return r?.status || '';
+  });
+  expect(answered).not.toBe('');
   await expect(banner(e2e.window)).toHaveCount(0);
 });
 
