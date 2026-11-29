@@ -11,7 +11,8 @@
 // api.reorganizeRoadmap in one save, then a toast with Undo (api.undoRoadmap, as backlog-roadmap.js undoToast);
 // "Restore an earlier version" also has it. Nothing planned: only the note (backlog-po.js leaves out the
 // message's own text then), no Apply; an answer without a valid group: nothing beyond the message.
-// Apply sends `seen` (the planned items drawn): the engine refuses it when one was planned since.
+// Apply sends `seen` (the planned items the Product Owner read, the answer's): the engine refuses it when one
+// was planned since. One Apply at a time per message (`pending`, a double click sends one).
 // Uses app.js globals (esc, t, errMsg, state) and window.RoadmapModel, window.StatusPill, window.BacklogPoOptions.
 /* global api */
 (() => {
@@ -24,7 +25,9 @@
   const stagesOf = (roadmap) => (roadmap?.stages || []).filter((s) => !window.RoadmapModel.isRelease(s));
   // what a reorganization may change: the engine's and the Product Owner's rule (#349: one copy)
   const isPlanned = (x, s) => window.RoadmapModel.reorganizable(x, s);
-  const heldStage = (s) => !!s.disabled || (s.items || []).some((x) => !isPlanned(x, s));
+  // the places the answer's stages take, as the engine places them (RoadmapModel.reorganizeLayout)
+  const layout = (stages, count) => window.RoadmapModel.reorganizeLayout(stages, count);
+  const pending = new Set(); // the message ts whose Apply is on its way
   // the screen still shows the project the answer was applied on (as backlog-roadmap.js undoToast)
   const sameProject = (ctx) => actions()?.projectId?.() === ctx.projectId;
 
@@ -42,13 +45,15 @@
 
   /**
    * The arrangement roadmap:reorganize takes, from the stages before and the answer's groups; `seen`: the
-   * planned items the proposal was drawn from (the engine refuses it when one was planned since).
+   * planned items the Product Owner read (the answer's `seen`; an older answer: the ones drawn), so the
+   * engine refuses it when one was planned since.
    */
-  function arrangementOf(stages, groups) {
-    const slots = stages.filter((s) => !heldStage(s));
+  function arrangementOf(stages, groups, seen = null) {
+    const wanted = wantedStages(groups);
+    const slots = layout(stages, wanted.length).filter((e) => e.stage && e.wanted >= 0).map((e) => e.stage);
     return {
-      seen: stages.flatMap((s) => (s.items || []).filter((x) => isPlanned(x, s)).map((x) => x.id)),
-      stages: wantedStages(groups).map((list, k) => ({
+      seen: Array.isArray(seen) ? seen : stages.flatMap((s) => (s.items || []).filter((x) => isPlanned(x, s)).map((x) => x.id)),
+      stages: wanted.map((list, k) => ({
         ...(slots[k] ? { id: slots[k].id, name: slots[k].name || '' } : { name: list[0].name || '' }),
         items: list.map((g) => ({
           ...(g.itemId ? { id: g.itemId } : {}), workflow: g.workflow, issues: g.issues, reason: g.reason || '',
@@ -82,14 +87,12 @@
 
   function afterHtml(stages, groups, left, ctx) {
     const wanted = wantedStages(groups);
-    const out = [];
-    let next = 0;
-    stages.forEach((s) => {
-      if (heldStage(s)) out.push([s, (s.items || []).filter((x) => !isPlanned(x, s)).map((x) => itemHtml(x, stages, ctx, 'unchanged')).join(''), '']);
-      else if (next < wanted.length) out.push([s, wanted[next++].map((g) => groupHtml(g, s, stages, ctx)).join(''), '']);
-      else out.push([s, '', 'removed']);
+    const out = layout(stages, wanted.length).map((e) => {
+      if (e.held) return [e.stage, (e.stage.items || []).filter((x) => !isPlanned(x, e.stage)).map((x) => itemHtml(x, stages, ctx, 'unchanged')).join(''), ''];
+      if (e.removed) return [e.stage, '', 'removed'];
+      const list = wanted[e.wanted];
+      return [e.stage || { name: list[0].name }, list.map((g) => groupHtml(g, e.stage || null, stages, ctx)).join(''), ''];
     });
-    for (; next < wanted.length; next++) out.push([{ name: wanted[next][0].name }, wanted[next].map((g) => groupHtml(g, null, stages, ctx)).join(''), '']);
     let n = 0;
     const html = out.map(([s, body, change]) => stageHtml(change === 'removed' ? '–' : ++n, s, body, change)).join('');
     const goes = left.length ? `<div class="po-reorg-left" data-change="removed"><span class="muted small">${t('backlog_po_reorganize.leaves_the_roadmap')}</span>${left.map((x) => issueLine(x, stages, ctx)).join('')}</div>` : '';
@@ -105,7 +108,7 @@
     const stages = before(msg);
     const done = applied.has(keyOf(msg));
     const note = notes.get(keyOf(msg));
-    const off = ctx.busy || done ? ' disabled' : '';
+    const off = ctx.busy || done || pending.has(keyOf(msg)) ? ' disabled' : '';
     const beforeHtml = stages.map((s, k) => stageHtml(k + 1, s, (s.items || []).map((x) => itemHtml(x, stages, ctx)).join(''))).join('');
     const warnings = a.groups.flatMap((g) => g.warnings || []);
     return `<div class="po-sec po-reorg" data-testid="po-reorganize" data-reorganize="${m}">
@@ -121,8 +124,10 @@
 
   async function apply(ctx, msg) {
     const key = keyOf(msg);
+    pending.add(key);
+    ctx.render();
     try {
-      const out = await api.reorganizeRoadmap(ctx.projectId, arrangementOf(before(msg), msg.answer.groups));
+      const out = await api.reorganizeRoadmap(ctx.projectId, arrangementOf(before(msg), msg.answer.groups, msg.answer.seen));
       applied.set(key, out?.edit || {});
       notes.delete(key);
       if (sameProject(ctx)) actions().showRoadmap(out);
@@ -137,6 +142,7 @@
     } catch (e) {
       notes.set(key, { text: errMsg(e), error: true });
     }
+    pending.delete(key);
     ctx.render();
   }
 
@@ -145,7 +151,7 @@
     const b = e.target.closest('[data-reorganize-apply]');
     if (!b) return false;
     const msg = ctx.messages[Number(b.closest('[data-msg]')?.dataset.msg)];
-    if (msg?.answer?.groups?.length && !ctx.busy && !applied.has(keyOf(msg))) apply(ctx, msg);
+    if (msg?.answer?.groups?.length && !ctx.busy && !applied.has(keyOf(msg)) && !pending.has(keyOf(msg))) apply(ctx, msg);
     return true;
   }
 

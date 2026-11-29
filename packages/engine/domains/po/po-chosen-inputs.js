@@ -19,7 +19,8 @@
 // - runDefaultsSection(runDefaults, mode): a plan turn's prompt section on the project's configuration.
 // - turnMode(mode, ...): what an 'auto' question (the drawer) is before the turn: a draft still open is
 //   revised ('issue'); a question asking to reorganize or regroup the roadmap is 'reorganize' (#160, real or
-//   simulated) only when the roadmap has planned items (`planned`; the drawer's pill sends 'reorganize'
+//   simulated) only when the roadmap has planned items and every attached issue is one of them (`planned`,
+//   po-reorganize.js turnPlanned; the drawer's pill sends 'reorganize'
 //   itself); simulated, the scenario or the message tells; else it stays 'auto'.
 // - autoTurn(plan, issue): the real 'auto' turn: the plan's and the issue's rules, an answer of either
 //   shape, `intent` saying which (no intent is a plan).

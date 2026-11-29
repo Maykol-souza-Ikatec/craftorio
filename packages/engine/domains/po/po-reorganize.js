@@ -15,6 +15,9 @@
 //   planned items it takes; `workflowReason` when its issues sat on different workflows (the model's
 //   `workflow_reason`, else a line naming the one kept); the inputs through groupInputs (#785: never one equal
 //   to the project's default), then #133: inputs the workflow would refuse are dropped and named in `warnings`. Planned issues no group places go (`left`: the before/after shows them).
+//   `seen`: the ids of the planned items the turn read (the drawer's Apply sends them).
+// - turnPlanned(data, selection): whether an 'auto' question may become a reorganize turn: something is
+//   planned and every attached issue the backlog knows is planned (attached issues off the roadmap: a plan turn plans them).
 // - mock({ data, calibration, cost }): the simulated answer: the planned issues merged in roadmap order, one
 //   group while the strategy's cap allows (poCalibration.groupCap; an issue without a complexity counts 1),
 //   on the workflow most of them were planned on. Nothing planned: `nothingPlanned`, no group (never a model call).
@@ -125,7 +128,8 @@ function normalize(raw, { data, workflows = [], defaultWorkflow = null, runDefau
   // stages numbered 1..n in the model's order
   const order = [...new Set(kept.map((g) => g.stage))].sort((a, b) => a - b);
   const groups = kept.map((g) => ({ ...g, stage: order.indexOf(g.stage) + 1 })).sort((a, b) => a.stage - b.stage);
-  return { summary: String(raw?.summary || '').trim(), groups, ...(open.size ? { left: [...open] } : {}) };
+  // `seen`: the planned items this turn read; Apply sends them (the engine refuses one planned since)
+  return { summary: String(raw?.summary || '').trim(), groups, seen: planned.map((p) => p.item.id), ...(open.size ? { left: [...open] } : {}) };
 }
 
 /** The simulated answer (see the header), in the shape the model answers. */
@@ -159,6 +163,12 @@ function mock({ data, calibration = null, cost = null }) {
 // in ask(): a reorganize turn with nothing planned is answered without a model call; its messages' tag
 const nothingToDo = (mode, data) => mode === 'reorganize' && !plannedItems(data?.roadmap).length;
 const tagOf = (mode) => (mode === 'reorganize' ? { mode: 'reorganize' } : {});
+// in ask(): turnMode's `planned` (see the header)
+function turnPlanned(data, selection = []) {
+  const numbers = new Set(plannedItems(data?.roadmap).flatMap((p) => numbersOf(p.item)));
+  const known = new Set((data?.issues || []).map((i) => i.number));
+  return numbers.size > 0 && (selection || []).map(Number).filter((n) => known.has(n)).every((n) => numbers.has(n));
+}
 
 const TURN = {
   skills: ['backlog-product-owner'], rules: RULES, schema: REORGANIZE_SCHEMA, stepId: 'product-owner-reorganize',
@@ -174,4 +184,5 @@ module.exports = {
   report,
   tagOf,
   TURN,
+  turnPlanned,
 };

@@ -583,6 +583,7 @@
   }
 
   const simulatedMeta = (msg) => (msg.model === 'simulated' ? { ...msg, model: t('backlog_po.simulated') } : msg); // #41: the meta in the interface language
+  const answerOf = (msg, m) => (msg.mode === 'reorganize' ? window.BacklogPoReorganize?.html(msg, m, proposalsCtx()) ?? '' : answerHtml(msg.answer, m)); // #160
   const timeOf = (msg) => (msg.ts ? new Date(msg.ts).toLocaleTimeString(undefined, { timeZone: typeof TimeZone !== 'undefined' ? TimeZone.current() : undefined }) : '');
   function messageHtml(msg, m) {
     const time = timeOf(msg);
@@ -595,15 +596,14 @@
         .map((name) => ` · <span class="badge" title="${t('backlog_po.for_this_question_only_the_saved')}">${t('backlog_po.for')} ${esc(name)}</span>`).join('');
       return `<div class="sup-wmsg user" data-testid="po-message-you"><div class="sup-wmsg-meta">${t('backlog_po.you')} ${esc(time)}${once}</div><div>${esc(msg.text)}</div>${files ? `<div class="po-files">${files}</div>` : ''}</div>`;
     }
-    // #189: the calibration it planned with (marked when for this question only), #205: and the Cost step ("Speed · Economy")
-    const once = msg.calibrationOverride || msg.costOverride;
+    const once = msg.calibrationOverride || msg.costOverride; // #189: the calibration it planned with (marked when for this question only), #205: and the Cost step
     const calib = msg.calibration ? ` <span class="badge" title="${esc(`${once ? 'For this question only. ' : ''}${window.PoCalibration.tooltip(msg.calibration)}${msg.cost ? `\n\n${window.PoCalibration.cost.tooltip(msg.cost)}` : ''}`)}">${t('backlog_po.planned_for')} ${esc(window.PoCalibration.plannedFor(msg.calibration, msg.cost ?? null))}${once ? t('backlog_po.this_question') : ''}</span>` : '';
     msg = simulatedMeta(msg);
     const meta = `Product Owner · ${esc(time)}${msg.model ? ` · ${esc(msg.model)}` : ''} · ${esc(fmtCost(msg.costUsd || 0))}${calib}${msg.stopped ? ` <span class="badge warn" title="${t('backlog_po.you_stopped_this_turn_the_answer')}">${t('backlog_po.stopped')}</span>` : ''}`;
     return `<div class="sup-wmsg po-msg${msg.error ? ' error' : ''}" data-msg="${m}"><div class="sup-wmsg-meta">${meta}</div>
       ${window.BacklogPoReorganize?.hidesText(msg) ? '' : `<div class="md md-compact">${msg.error ? esc(msg.text) : markdownHtml(msg.text || '')}</div>`}
       ${msg.invalid ? `<p class="small muted">${t(msg.mode === 'issue' ? 'backlog_po.the_answer_had_no_valid_draft' : 'backlog_po.the_answer_had_no_valid_proposal', { invalid: esc(msg.invalid) })}</p>` : ''}
-      ${msg.mode === 'reorganize' ? window.BacklogPoReorganize?.html(msg, m, proposalsCtx()) : answerHtml(msg.answer, m)}${issueHtml(msg.issue, m)}</div>`;
+      ${answerOf(msg, m)}${issueHtml(msg.issue, m)}</div>`;
   }
 
   // Whether the conversation is scrolled to its end (or near it).

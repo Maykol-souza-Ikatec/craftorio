@@ -214,6 +214,29 @@
   const reorganizable = (item, stage) => !!item && !stage?.disabled && (item.status || 'planned') === 'planned'
     && !item.runId && !isFinished(item) && !refusedStart(item) && !testsLater(item);
 
+  /**
+   * #160: where a reorganization's `count` stages go, for the engine and the drawer's "after" alike: one
+   * entry per place, in order: `{ stage, held }` (a release, a disabled stage or one holding an item it may
+   * not change: stays at its index), `{ stage, wanted: k }` (a stage of planned items only: takes the k-th
+   * stage), `{ stage, removed }` (a slot left over: goes), `{ wanted: k }` (a new stage: at the end, before
+   * the refactor stage waiting for the owner's OK, #435).
+   */
+  /** @returns {Array<{ stage?: any, held?: boolean, wanted: number, removed?: boolean }>} (`wanted` -1 when held or removed) */
+  function reorganizeLayout(stages, count) {
+    /** @type {Array<{ stage?: any, held?: boolean, wanted: number, removed?: boolean }>} */
+    const out = [];
+    let next = 0;
+    for (const stage of stages || []) {
+      if (isRelease(stage) || stage.disabled || (stage.items || []).some((x) => !reorganizable(x, stage))) out.push({ stage, held: true, wanted: -1 });
+      else if (next < count) out.push({ stage, wanted: next++ });
+      else out.push({ stage, removed: true, wanted: -1 });
+    }
+    const last = out.filter((e) => !e.removed).pop();
+    const at = last?.stage?.disabled && last.stage.waiting ? out.indexOf(last) : out.length;
+    out.splice(at, 0, ...Array.from({ length: Math.max(0, count - next) }, (_, j) => ({ wanted: next + j })));
+    return out;
+  }
+
   const yes = () => ({ allowed: true, reason: '' });
   const no = (reason) => ({ allowed: false, reason });
 
@@ -604,6 +627,7 @@
     releaseEntries,
     releaseView,
     reorganizable,
+    reorganizeLayout,
     runningStage,
     scopedStage,
     stackDepth,

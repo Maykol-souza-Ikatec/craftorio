@@ -15,7 +15,8 @@
 //   without one is new (a merge: one item, one run, taking the inputs of a source item on its workflow,
 //   mock when a source was); a planned item the arrangement leaves out goes. The issues of a held item
 //   that counts for uniqueness (not finished, not a test-backfill item: roadmap.js assertUnique) are
-//   left out of every item.
+//   left out of every item, and so is an issue no planned item has (one taken off the roadmap since).
+// - the places: RoadmapModel.reorganizeLayout, the drawer's "after" asks it too.
 // - `seen`: the planned item ids the proposal was drawn from; an item planned since (an Assign, the live
 //   roadmap's refill, a base fix) refuses the arrangement, which would drop it.
 // - `workflows` ([{ file, name, inputs }], the project's): an item on another workflow than its source's
@@ -28,6 +29,7 @@ const {
   isRelease,
   refNumber,
   reorganizable,
+  reorganizeLayout,
   testsLater,
 } = require('@craftorio/shared/roadmap-model');
 const { itemIssues } = require('../backlog/issues');
@@ -52,15 +54,17 @@ function reorganized(roadmap, arrangement, { workflows = null } = {}) {
   const plannedItems = new Map(planned.map(({ item }) => [item.id, item]));
   const issues = new Map(planned.flatMap(({ item }) => itemIssues(item).map((i) => [i.number, i])));
   const heldIssues = new Set(stagesIn.flatMap((s) => (s.items || []).filter((x) => held(x, s) && !isFinished(x) && !testsLater(x)).flatMap((x) => itemIssues(x).map((i) => i.number))));
-  const heldStages = new Set((roadmap.stages || []).filter((s) => isRelease(s) || s.disabled || (s.items || []).some((x) => held(x, s))).map((s) => s.id));
+  const layout = (count) => reorganizeLayout(roadmap.stages, count);
+  const heldStages = new Set(layout(0).filter((e) => e.held).map((e) => e.stage.id));
   const stored = new Map(stagesIn.map((s) => [s.id, s]));
   const known = (file) => (workflows || []).find((w) => w.file === file) || null;
   // an id named twice keeps its item or stage once; the second is new
   const used = new Set();
   const once = (id) => (id && !used.has(id) ? (used.add(id), id) : null);
   const item = (raw) => {
-    const refs = (Array.isArray(raw?.issues) ? raw.issues : []).filter((r) => !heldIssues.has(refNumber(r)));
-    const list = [...new Map(refs.map((r) => [refNumber(r), issues.get(refNumber(r)) || r])).values()];
+    // only the issues of planned items: never one held, nor one taken off the roadmap since the proposal
+    const refs = (Array.isArray(raw?.issues) ? raw.issues : []).filter((r) => issues.has(refNumber(r)) && !heldIssues.has(refNumber(r)));
+    const list = [...new Map(refs.map((r) => [refNumber(r), issues.get(refNumber(r))])).values()];
     if (!list.length) return null;
     const old = plannedItems.has(raw.id) && once(raw.id) ? plannedItems.get(raw.id) : null;
     const workflow = path.basename(String(raw.workflow || old?.workflow || ''));
@@ -84,18 +88,11 @@ function reorganized(roadmap, arrangement, { workflows = null } = {}) {
       items: (s?.items || []).map(item).filter(Boolean),
     };
   });
-  const out = [];
-  let next = 0;
-  for (const s of roadmap.stages || []) {
-    if (isRelease(s)) out.push(s);
-    else if (heldStages.has(s.id)) out.push({ ...s, items: (s.items || []).filter((x) => held(x, s)) });
-    else if (next < wanted.length) out.push(wanted[next++]);
-  }
-  // #435: the refactor stage waiting for the owner's OK stays last
-  const last = out[out.length - 1];
-  const at = last && last.disabled && last.waiting ? out.length - 1 : out.length;
-  out.splice(at, 0, ...wanted.slice(next));
-  return out;
+  // RoadmapModel.reorganizeLayout: the same places the drawer's "after" draws (#435: before the waiting refactor stage)
+  return layout(wanted.length).filter((e) => !e.removed).map((e) => {
+    if (!e.held) return wanted[e.wanted];
+    return isRelease(e.stage) ? e.stage : { ...e.stage, items: (e.stage.items || []).filter((x) => held(x, e.stage)) };
+  });
 }
 
 module.exports = {

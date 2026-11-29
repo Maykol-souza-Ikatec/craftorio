@@ -1382,7 +1382,7 @@ async function ask(/** @type {Record<string, any>} */ { backlogDir, projectId, r
   if (!q) throw new Error('Ask a question.');
   const byDefault = DefaultWorkflow.resolve(defaultWorkflow, (workflows || []).map((w) => w.file)).file;
   const previous = readConversation(backlogDir, projectId);
-  const turnMode = poChosen.turnMode(mode, { draftOpen: !!currentDraft(previous), mock, scenarioMode: MOCK_SCENARIOS[scenario], question: q, planned: poReorganize.plannedItems(data?.roadmap).length > 0 });
+  const turnMode = poChosen.turnMode(mode, { draftOpen: !!currentDraft(previous), mock, scenarioMode: MOCK_SCENARIOS[scenario], question: q, planned: poReorganize.turnPlanned(data, selection) });
   let issueMode = turnMode === 'issue';
   const reorganizeMode = turnMode === 'reorganize';
   const nothingPlanned = poReorganize.nothingToDo(turnMode, data); // #160: answered without a model call
@@ -1415,7 +1415,7 @@ async function ask(/** @type {Record<string, any>} */ { backlogDir, projectId, r
   const questionsLeft = MAX_QUESTIONS - questionsAsked(previous);
   let raw;
   let costUsd = 0;
-  let model = 'simulated';
+  let model = mock ? 'simulated' : null; // #160: nothing to reorganize in a real project: no model, nothing simulated
   let invalid = null;
   let analysis = '';
   // #180: the prose written so far, kept when the turn fails or is stopped
@@ -1430,8 +1430,8 @@ async function ask(/** @type {Record<string, any>} */ { backlogDir, projectId, r
       try {
         ({ raw, analysis } = simulatedTurn({ turnMode, scenario, data, question: q, previous, files, workflow: chosen || byDefault, selection: selected, calibration: level, cost: costLevel, language, backlogDir, projectId }));
       } catch (e) { failure = e; }
-      // #180: with a live view, the simulated turn streams fake steps and its text first
-      if (onItem) {
+      // #180: with a live view, the simulated turn streams fake steps and its text first (never in a real project)
+      if (onItem && mock) {
         await mockSteps(seen, {
           steps: MOCK_STEPS, signal, json: failure ? null : { simulated: true },
           text: failure ? 'Simulated: the answer had started when the error came.' : raw.summary || raw.reply || '',
@@ -1446,7 +1446,8 @@ async function ask(/** @type {Record<string, any>} */ { backlogDir, projectId, r
       const mapOf = ['issue', 'reorganize'].includes(turnMode) ? null : { backlogDir, projectId, runs, repo: folder, store: storeFor(runsDir) };
       ({ raw, costUsd, model, invalid, tokens, sessionId, text: analysis } = await withConflictMap(mapOf, (conflictMap) => callAgent({
         mode: turnMode, question: q, report: reportOf(turnMode)({ data, activeRuns, history, workflows, question: q, selection: selected, conflictMap, defaultWorkflow: byDefault, workflow: chosen }),
-        previous, attachments: files, selection: selected, folder, agent: issueMode ? ISSUE_AGENT : agent, skillsDirs, resolveCommand, onItem: seen, signal, calibration: level, cost: costLevel, workflow: chosen, costOff, timeZone, language, runDefaults, workflowKinds,
+        // #160: a reorganize turn's report names the attached issues itself (no "these issues only" rules)
+        previous, attachments: files, selection: reorganizeMode ? [] : selected, folder, agent: issueMode ? ISSUE_AGENT : agent, skillsDirs, resolveCommand, onItem: seen, signal, calibration: level, cost: costLevel, workflow: chosen, costOff, timeZone, language, runDefaults, workflowKinds,
       })));
       recordUsage(backlogDir, { projectId, model, tokens, costUsd, sessionId });
     }
@@ -1474,7 +1475,7 @@ async function ask(/** @type {Record<string, any>} */ { backlogDir, projectId, r
     fs.writeFileSync(path.join(dir, `${message.ts.replace(/[:.]/g, '-')}.md`), `${String(analysis || '').trim()}\n\n\`\`\`json\n${JSON.stringify(raw, null, 2)}\n\`\`\`\n`);
   } else if (reorganizeMode) {
     const answer = poReorganize.normalize(raw, { data, workflows, defaultWorkflow: byDefault, runDefaults });
-    message = appendMessage(backlogDir, projectId, { role: 'po', ...tag, text: answer.summary, answer, model, costUsd, ...(invalid ? { invalid } : {}) });
+    message = appendMessage(backlogDir, projectId, { role: 'po', ...tag, text: answer.summary, answer, ...(model ? { model } : {}), costUsd, ...(invalid ? { invalid } : {}) });
   } else {
     // #670: a question naming a spec: its issues (the model's, or one per phase when simulated) and their mockup coverage
     const spec = poMockups.specProposal({ folder, question: q, issues: raw?.spec?.issues, mock: !!mock });
@@ -1609,8 +1610,6 @@ function mockupsFor(mode, folder, question) {
   return ['auto', 'issue', 'plan'].includes(mode) ? poMockups.mockupSection({ folder, question }) : '';
 }
 
-// #160: a reorganize turn's report names the attached issues itself (no "these issues only" rules)
-const selectionRules = (selection, mode) => (selection.length && mode !== 'reorganize' ? SELECTION_RULES : '');
 const questionSection = (mode, question) => {
   if (mode === 'issue') return `## The owner's new message\n${question}`;
   return ['auto', 'plan', 'reorganize'].includes(mode) ? `## The owner's question\n${question}` : '';
@@ -1648,7 +1647,7 @@ async function callAgent({ mode = 'plan', question = '', report, previous = [], 
     planMode && workflow ? workflowSection(workflow, costOff) : '',
     kindsSection(workflowKinds, planMode),
     poChosen.runDefaultsSection(runDefaults, mode),
-    selectionRules(selection, mode),
+    selection.length ? SELECTION_RULES : '',
     mockupsFor(mode, folder, question),
     report,
     issueMode ? issueContext(previous) : planMode ? previousExchanges(previous) : '',
