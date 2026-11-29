@@ -111,6 +111,8 @@ function loadModule() {
   sandbox.document = dom.document;
   Object.assign(sandbox, dom.classes);
   vm.createContext(withI18n(sandbox));
+  // live-turn.js words a tool call through tool-labels.js (#140), loaded by the page beside it
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'packages', 'shared', 'tool-labels.js'), 'utf8'), sandbox, { filename: 'tool-labels.js' });
   vm.runInContext(fs.readFileSync(path.join(RENDERER, 'live-turn.js'), 'utf8'), sandbox, { filename: 'live-turn.js' });
   vm.runInContext(fs.readFileSync(MODULE, 'utf8'), sandbox, { filename: 'agent-chat.js' });
   assert.equal(typeof sandbox.AgentChat?.create, 'function', 'agent-chat.js sets window.AgentChat with a create function');

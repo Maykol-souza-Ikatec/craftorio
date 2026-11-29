@@ -299,6 +299,8 @@ module.exports = {
   'onboarding:inspect-folder': { arg: { folder: UNREACHABLE_REPO }, invalid: { arg: { folder: 42 } } },
   // #30: npm ci in the clone; an onboarding with nothing to install answers its state, never rejects
   'onboarding:install-deps': { setup: onboarding, arg: ({ projectId }) => ({ projectId }), invalid: BAD_PROJECT },
+  // #140: the end of the onboarding's analysis log (the wizard's step 3 terminal); { text, size }
+  'onboarding:log-tail': { setup: onboarding, arg: ({ projectId }) => ({ projectId }), invalid: { arg: { projectId: 'p', bytes: 'many' } } },
   'onboarding:fork': { setup: onboarding, arg: ({ projectId }) => ({ projectId }), status: 400, invalid: BAD_PROJECT },
   'onboarding:retry': { setup: onboarding, arg: ({ projectId }) => ({ projectId }), invalid: BAD_PROJECT },
   // #741: the wizard's step and picks saved with the project
