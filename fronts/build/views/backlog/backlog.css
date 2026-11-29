@@ -71,6 +71,8 @@
 .po-issue:hover { border-color: #2DD4BF; }
 .po-list a:not(.po-issue) { color: #2DD4BF; }
 .po-group-actions { flex-wrap: wrap; margin-top: 2px; }
+/* #162: an enabled action reads as one, whatever the warnings above it say */
+.po-group-actions .btn:not(:disabled) { opacity: 1; cursor: pointer; }
 /* a group already in the roadmap or assigned (#140): dimmed, still readable and selectable */
 .po-group.applied { border-left-color: var(--border); background: transparent; color: var(--muted); }
 .po-group.applied .po-issue { color: var(--muted); }

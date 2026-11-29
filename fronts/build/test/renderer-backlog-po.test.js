@@ -286,7 +286,7 @@ test('apply: Add all to the roadmap plans every group as a stage, ordered by its
   const fn = /async function apply\(act, el\)[\s\S]*?\n  \}/.exec(src)[0];
   assert.match(fn, /const origin = po\.messages\[m\]\.ts;/);
   assert.match(fn, /const stages = \[\.\.\.new Set\(answer\.groups\.map\(\(g\) => g\.stage\)\)\]\.sort\(\(a, b\) => a - b\)/);
-  assert.match(fn, /items: answer\.groups\.map\(\(g, n\) => \(\{ g, n \}\)\)\.filter\(\(\{ g \}\) => g\.stage === s\)\.map\(\(\{ g, n \}\) => \(\{ workflow: g\.workflow, issues: withExtras\(g\.issues, `\$\{m\}:\$\{n\}`\), inputs: g\.inputs, mock: !!state\.simulationOnly, reason: g\.reason, modeReason: g\.modeReason, origin, \.\.\.\(g\.cost \? \{ cost: g\.cost \} : \{\}\) \}\)\)/);
+  assert.match(fn, /items: answer\.groups\.map\(\(g, n\) => \(\{ g, n \}\)\)\.filter\(\(\{ g \}\) => g\.stage === s\)\.map\(\(\{ g, n \}\) => \(\{ workflow: g\.workflow, issues: withExtras\(g\.issues, `\$\{m\}:\$\{n\}`\), inputs: g\.inputs, mock: !!state\.simulationOnly, reason: g\.reason, modeReason: g\.modeReason, origin, \.\.\.\(g\.cost \? \{ cost: g\.cost \} : \{\}\), \.\.\.\(g\.estimated\?\.length \? \{ estimated: g\.estimated \} : \{\}\) \}\)\)/);
   assert.match(fn, /await api\.proposeRoadmap\(po\.projectId, \{ stages \}, false\);/);
 });
 

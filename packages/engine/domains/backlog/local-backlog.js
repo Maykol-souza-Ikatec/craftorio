@@ -81,6 +81,11 @@ function updateLocalIssue(dir, projectId, number, { title, body } = {}) {
   }));
 }
 
+/** #162: adds the label `name` to a local issue (kept as it is when it already has it). */
+function labelLocalIssue(dir, projectId, number, name) {
+  return patchLocalIssue(dir, projectId, number, (i) => (labelsOf(i.labels).some((l) => sameLabel(l, name)) ? i : { ...i, labels: [...labelsOf(i.labels), { name, color: null }] }));
+}
+
 /** Closes an issue; #73 `closedBy`: { runId, commit } of the run whose local merge closed it (null: a person did). */
 function closeLocalIssue(dir, projectId, number, closedBy = null) {
   return patchLocalIssue(dir, projectId, number, (i) => ({ ...i, state: 'closed', closedAt: new Date().toISOString(), ...(closedBy ? { closedBy } : {}) }));
@@ -267,6 +272,7 @@ module.exports = {
   fileLocalIssues,
   fileRunDrafts,
   isLocal,
+  labelLocalIssue,
   labelsOf,
   localBacklog,
   localCreateCommand,

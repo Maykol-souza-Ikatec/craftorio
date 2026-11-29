@@ -348,7 +348,7 @@
       : g.estimate
       ? `${time}≈ $${Number(g.estimate.costUsd).toFixed(2)} <span class="muted">${t('backlog_po.estimate_from_basis', { basis: esc(g.estimate.basis) })}</span>`
       : `<span class="muted">${t('backlog_po.no_past_run_to_estimate_from')}</span>`;
-    return `complexity ${g.complexity}${g.guessed ? ` <span class="muted" title="${t('backlog_po.some_issues_have_no_complexity_n')}">${t('backlog_po.some_guessed')}</span>` : ''} · ${est}`;
+    return `complexity ${g.complexity}${g.estimated?.length ? ` <span class="muted" title="${esc(t('backlog_po.estimated_by_the_po', { list: g.estimated.map((e) => `#${e.issue}: ${e.complexity}`).join(', ') }))}">(${g.estimated.map((e) => `#${e.issue}: ${e.complexity}`).join(', ')})</span>` : ''}${g.guessed ? ` <span class="muted" title="${t('backlog_po.some_issues_have_no_complexity_n')}">${t('backlog_po.some_guessed')}</span>` : ''} · ${est}`;
   };
 
   // ---- a group already applied (#140): derived from the Backlog's data (its issues' roadmap place,
@@ -448,13 +448,13 @@
           <dt>${t('backlog_po.estimate')}</dt><dd class="po-size">${sizeText(g)}</dd>
           ${g.cost ? `<dt>${t('backlog_po.cost')}</dt><dd>${costHtml(g)}</dd>` : ''}
         </dl>
-        ${g.warnings?.length ? `<div class="po-callout warn small" role="note">${g.warnings.map((w) => `<div>⚠ ${esc(w)}</div>`).join('')}</div>` : ''}
+        ${g.warnings?.length ? `<div class="po-callout warn small" role="note" data-testid="po-group-warning">${g.warnings.map((w) => `<div>⚠ ${esc(w)}</div>`).join('')}</div>` : ''}
         ${suggestedHtml(g, key, done)}
         <div class="row po-group-actions">
           <button class="btn sm primary" type="button" data-po-act="assign"${off || ` title="${t('backlog_po.open_the_assign_dialog_with_these')}"`}>${t('backlog_po.assign')}</button>
           ${st.kind === 'partly'
-            ? `<button class="btn sm ghost" type="button" data-po-act="roadmap" title="${esc(`Plan ${st.rest.map((x) => `#${x}`).join(', ')} as a new stage at the end of the roadmap`)}">${t('backlog_po.add_the_rest')}</button>`
-            : `<button class="btn sm ghost" type="button" data-po-act="roadmap"${off || ` title="${t('backlog_po.plan_this_group_as_a_new')}"`}>${t('backlog_po.add_to_roadmap')}</button>`}
+            ? `<button class="btn sm" type="button" data-po-act="roadmap" title="${esc(`Plan ${st.rest.map((x) => `#${x}`).join(', ')} as a new stage at the end of the roadmap`)}">${t('backlog_po.add_the_rest')}</button>`
+            : `<button class="btn sm" type="button" data-po-act="roadmap"${off || ` title="${t('backlog_po.plan_this_group_as_a_new')}"`}>${t(g.overCap ? 'backlog_po.add_to_roadmap_anyway' : 'backlog_po.add_to_roadmap')}</button>`}
           ${po.notes[key] ? `<span class="small ${po.notes[key].error ? 'error' : 'muted'}">${esc(po.notes[key].text)}</span>` : ''}
         </div>
       </div>`;
@@ -713,7 +713,7 @@
       const stages = [...new Set(answer.groups.map((g) => g.stage))].sort((a, b) => a - b).map((s) => ({
         name: `Stage ${s} (Product Owner)`,
         note: '',
-        items: answer.groups.map((g, n) => ({ g, n })).filter(({ g }) => g.stage === s).map(({ g, n }) => ({ workflow: g.workflow, issues: withExtras(g.issues, `${m}:${n}`), inputs: g.inputs, mock: !!state.simulationOnly, reason: g.reason, modeReason: g.modeReason, origin, ...(g.cost ? { cost: g.cost } : {}) })),
+        items: answer.groups.map((g, n) => ({ g, n })).filter(({ g }) => g.stage === s).map(({ g, n }) => ({ workflow: g.workflow, issues: withExtras(g.issues, `${m}:${n}`), inputs: g.inputs, mock: !!state.simulationOnly, reason: g.reason, modeReason: g.modeReason, origin, ...(g.cost ? { cost: g.cost } : {}), ...(g.estimated?.length ? { estimated: g.estimated } : {}) })),
       }));
       try {
         const out = await api.proposeRoadmap(po.projectId, { stages }, false);

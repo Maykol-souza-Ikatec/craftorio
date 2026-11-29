@@ -622,14 +622,14 @@
     return skipped;
   }
 
-  async function roadmapGroup({ issues, workflow, inputs, reason, modeReason, origin, cost }) {
+  async function roadmapGroup({ issues, workflow, inputs, reason, modeReason, origin, cost, estimated }) {
     // (#253: an epic is left out, like an issue that is not synced)
     const list = issues.map((n) => (bl.data?.issues || []).find((i) => i.number === n)).filter((i) => i && !i.isEpic);
     const skipped = issues.filter((n) => !list.some((i) => i.number === n));
     if (!list.length) return skipped;
     const wf = (await projectWorkflows(bl.projectId)).find((w) => w.file === workflow);
     await window.BacklogRoadmap.addStage(roadmapCtx(), bl.data, {
-      issues: list, workflow, workflowName: wf?.name || workflow, inputs: inputs || {}, mock: !!state.simulationOnly, group: list.length > 1, reason, modeReason, origin, cost,
+      issues: list, workflow, workflowName: wf?.name || workflow, inputs: inputs || {}, mock: !!state.simulationOnly, group: list.length > 1, reason, modeReason, origin, cost, estimated, // #162: labelled on save
     });
     showRoadmap();
     return skipped;

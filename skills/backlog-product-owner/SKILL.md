@@ -73,8 +73,9 @@ An issue that only changes tests (splitting or moving a test file) never runs al
 may not edit tests, so its run would have nothing to do. Group it with the production issue whose
 code those tests cover.
 
-Keep a group small: the sum of complexities at most 6. A group of complexity 7 already hit the
-context limit, and grouped runs hit the test step's time budget. Prefer two stages to one oversized run.
+Keep a group small: the sum of complexities at most 6. A group of complexity 7 already hit a
+context limit of 40M tokens (the warning scales with the workflow's `max_total_context`: about 11
+at 60M), and grouped runs hit the test step's time budget. Prefer two stages to one oversized run.
 
 ## Keep apart what conflicts
 
@@ -177,8 +178,9 @@ roadmap every X runs, on the Refactor workflow: it never answers a gate.
 - epic trackers (an issue whose parts are other issues);
 - issues already **merged locally**: their work is done and they close when the owner pushes;
 - issues with a run in progress, queued, or already planned in the roadmap;
-- issues with no `complexity:n` label: plan them only if the rest is clear, and say the label is
-  missing (they count as 3).
+- issues with no `complexity:n` label are not left out for it: estimate each from its content (1 to 5)
+  in the group's `complexity_estimates`; the group is sized with your estimate (3 only when you give none) and the
+  owner's Apply writes it as the issue's `complexity:n` label.
 
 ## Work left by an ended run
 
