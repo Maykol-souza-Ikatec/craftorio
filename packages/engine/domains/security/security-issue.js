@@ -19,6 +19,9 @@ const toolNames = (findings) => [...new Set(findings.flatMap((f) => f.tools || [
 const publicIds = (f) => (f.ids || []).filter((id) => !/^ALERT-/.test(id));
 const mainId = (f) => publicIds(f).find((id) => id.startsWith('CVE-')) || publicIds(f).find((id) => id.startsWith('GHSA-')) || publicIds(f)[0] || '';
 const place = (f) => `${f.file}${f.line ? `:${f.line}` : ''}`;
+// #159: a finding in a few words, as the Security tab names it ("lodash 4.17.20", "config/a.js:3", "js/xss src/a.js:9"):
+// the roadmap item of a Security run lists its findings with it
+const findingLabel = (f) => (f.kind === 'dependency' ? `${f.package}${f.version ? ` ${f.version}` : ''}` : f.kind === 'secret' ? place(f) : `${f.rule ? `${f.rule} ` : ''}${place(f)}`).trim();
 const short = (commit) => String(commit || '').slice(0, 12);
 const cap = (text) => String(text).slice(0, 200);
 
@@ -119,6 +122,7 @@ function advisoryOf(findings) {
 
 module.exports = {
   advisoryOf,
+  findingLabel,
   fixLine,
   issueOf,
   issueText,

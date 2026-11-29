@@ -1,0 +1,763 @@
+# =============================================================================
+# Workflow: Security (#159)
+# Fixes one security finding (or one group of findings one upgrade fixes) and proves it with the same tool.
+# The Security tab plans it ("Create issue and prioritize", "Fix all without a major upgrade",
+# packages/engine/fronts/analyser/channels/security.js) with the finding's data as the run's inputs
+# (packages/engine/domains/security/security-workflow.js runInputsOf).
+#
+#   confirm_finding ─┬─ dependency        ─► fix_dependency ──────────────────────────────┐
+#   (the tool, once, ├─ dependency, major ─► try_major ─► major_tests ─► major_gate ─┬─────┤ take_major
+#    then the kind)  │                                                  accept_risk ─┴─► end (nothing lands)
+#                    ├─ code              ─► fix_code ────────────────────────────────────┤
+#                    ├─ secret            ─► fix_secret ──────────────────────────────────┤
+#                    └─ malicious         ─► remove_malicious ────────────────────────────┤
+#                                                                                         ▼
+#   final_check (type security_rerun: the finding's tool + npm-audit + osv-scanner, no agent)
+#     ├─ still reported: back to the kind's fixer twice, then still_reported (you)
+#     └─ gone ─► code_review (review_model) ─► suite ─┬─ secret: rotation_gate ─► history_gate ─┬─ keep ───────────┐
+#                                                     │                                         └─ rewrite ─► rewrite_history ─┤
+#                                                     └──────────────────────────────────────────────────────────────────────────┤
+#                                     Local: merge: local ─► push_main ─► end · Remote / Fork + PR: ci ─► pr_monitor ─► end
+#   - The proof is the tool itself: confirm_finding runs it before the fix (what it reports is in the fixer's
+#     prompt), final_check after it; the run goes on only once the tool no longer reports the finding.
+#   - Models: dependency_model (Sonnet) for the dependency and malicious-package branches, code_model (Opus) for
+#     code findings and secrets, review_model (Opus) for the review.
+#   - A major upgrade is tried on a branch of its own; its tests run (major_tests) and major_gate asks with the
+#     changelog and the failing tests: take it (merged into the run's branch, then the final check), or accept
+#     the risk with a reason (outputs.accepted_risk; the Security tab marks the finding accepted).
+#   - A leaked secret: replaced by an environment variable or the secret store; rotation_gate gives the revoke
+#     and rotate steps; history_gate proposes `git filter-repo` with its consequences, and rewrite_history runs
+#     only on its `rewrite`. The run never force-pushes.
+#   - Mode as fix.yaml (#130): Local, Remote PR, Fork + PR; a public repository's run writes neutral commit
+#     messages (#158, the run's issue is a security one).
+#   - The end suggests a patch release (outputs.patch_release); the owner decides when to publish it.
+# =============================================================================
+apiVersion: craftorio/v1
+kind: Workflow
+
+metadata:
+  name: security
+  version: 0.1.0
+  description: "Fixes a security finding (a dependency, a code finding, a leaked secret, a malicious package) and proves it with the tool that found it plus the dependency scanners. A major upgrade is tried apart and you decide; a leaked secret stops at the rotation and history gates. Local mode: merged and pushed. Remote mode: a pull request and its CI. Suggests a patch release."
+  tags: [security, fix, review, test, local, remote, worktree]
+  category: build
+
+inputs:
+  task:
+    label: "Task"
+    type: string
+    required: true
+    description: The security finding to fix.
+  issue:
+    label: "Issue"
+    type: string
+    default: ""
+    description: "URL of the issue this run fixes (set by the Security tab and the Backlog screen)."
+  issues:
+    label: "Issues"
+    type: array
+    default: []
+    description: "URLs of the issues this run fixes together, in one branch (Fix all without a major upgrade; one per line)."
+  repo_path:
+    label: "Repository"
+    type: string
+    required: true
+    description: Local repository path (a git repository).
+  base_branch:
+    label: "Base branch"
+    type: string
+    default: main
+    description: The branch the work starts from and lands on.
+  mode:
+    label: "Mode"
+    type: string
+    enum: [local, remote, fork]
+    default: local
+    options: { local: "Local", remote: "Remote (pull request)", fork: "Fork + PR" }
+    description: "Local: merged into the local base branch, then the run pushes it (push main). Remote: the run pushes its branch, opens a pull request and waits for its CI; the team merges it on the platform. Fork + PR (no push access to the original): the run pushes its branch to your fork (origin) and opens the pull request against the original (upstream); the maintainers merge it."
+  parent_branch:
+    label: "Parent branch"
+    type: string
+    default: ""
+    show_if: "mode != 'local'"
+    description: "Fork + PR: the branch on your fork this run starts from. Remote (a stacked roadmap stage): the previous stage's branch, also the pull request's base. Empty: the default branch."
+  depends_on:
+    label: "Depends on"
+    type: string
+    default: ""
+    show_if: "mode == 'fork'"
+    description: "Fork + PR: the earlier pull request this one depends on (e.g. #12), written in the pull request's body."
+  parent_pr:
+    label: "Parent pull request"
+    type: string
+    default: ""
+    show_if: "mode != 'local'"
+    description: "Fork + PR: the URL of the earlier pull request to wait for. Remote (stacked): the pull request this one builds on."
+  git_platform:
+    label: "Git platform"
+    type: string
+    enum: [gh, gl]
+    default: gh
+    options: { gh: GitHub, gl: GitLab }
+    show_if: "mode != 'local'"
+    description: "Where Remote and Fork + PR modes open the pull request (merge request on GitLab)."
+  test_command:
+    type: string
+    default: ""
+    label: Test command
+    description: "The project's whole-suite command (e.g. npm test, cargo test). Empty: found from the project's files."
+  no_tests:
+    type: string
+    enum: [continue, ask]
+    default: continue
+    label: A project with no tests
+    options: { continue: Continue, ask: Ask }
+    description: "When the project has no test command and no test file. Continue: the run goes on, reported as not tested. Ask: the verify_failed gate waits for you."
+  # the finding's data (security-workflow.js runInputsOf); a secret's value is never an input
+  tool:
+    label: "Tool"
+    type: string
+    default: ""
+    description: "The tool that reported the finding (npm-audit, osv-scanner, gitleaks, platform-alerts...): the final check runs it again."
+  kind:
+    label: "Kind"
+    type: string
+    enum: [dependency, code, secret, malicious]
+    default: dependency
+    options: { dependency: "Dependency", code: "Code finding", secret: "Leaked secret", malicious: "Malicious package" }
+    description: "What the finding is: each kind takes its own branch."
+  package:
+    label: "Package"
+    type: string
+    default: ""
+    description: "The vulnerable or malicious package (a dependency finding)."
+  fixed_version:
+    label: "Fixed version"
+    type: string
+    default: ""
+    description: "The first version that fixes it (a dependency finding)."
+  rule:
+    label: "Rule"
+    type: string
+    default: ""
+    description: "The tool's rule (a code finding or a secret's kind)."
+  file:
+    label: "File"
+    type: string
+    default: ""
+    description: "The file the finding is in (a code finding or a secret)."
+  group:
+    label: "Group"
+    type: string
+    default: ""
+    description: "The findings one change fixes together (e.g. upgrade:lodash@4.17.21)."
+  major:
+    label: "Major upgrade"
+    type: boolean
+    default: false
+    description: "Only a major upgrade fixes it: the run tries it on a branch of its own and asks you with the results."
+  findings:
+    label: "Findings"
+    type: array
+    default: []
+    description: "The ids of the findings this run fixes (one per line)."
+  dependency_model:
+    label: "Dependency model"
+    type: string
+    default: claude-sonnet-5-5
+    description: "The model of the dependency and malicious-package branches (mechanical work)."
+  code_model:
+    label: "Code model"
+    type: string
+    default: claude-opus-5-5
+    description: "The model of the code-finding and secret branches."
+  review_model:
+    label: "Review model"
+    type: string
+    default: claude-opus-5-5
+    description: "The model of the code review."
+
+providers:
+  claude:
+    type: claude-code
+    command: claude
+    args: ["-p", "--output-format", "stream-json", "--verbose", "--model", "{{ model }}"]
+    effort_args: ["--effort", "{{ effort }}"]
+    resume_args: ["--resume", "{{ session_id }}"]
+    skill_args: ["--add-dir", "{{ skill_dir }}"]
+
+x-tools:
+  toolchains: &toolchains [bash:git, bash:npm, bash:npx, bash:node, bash:pnpm, bash:yarn, bash:python, bash:python3, bash:py, bash:pip, bash:pytest, bash:go, bash:mvn, bash:gradle, bash:dotnet, bash:cargo]
+  vcs: &vcs [bash:git, bash:gh, bash:glab]
+
+defaults:
+  fresh_after_idle: 55m
+  working_dir: "{{ worktree_dir }}"
+  timeout: 30m
+  max_context: 150k
+  retry:
+    max_attempts: 2
+    backoff: exponential
+    initial_delay: 10s
+
+orchestrator:
+  provider: claude
+  model: claude-sonnet-5-5
+  worktree:
+    repo: "{{ inputs.repo_path }}"
+    base: "{{ inputs.base_branch }}"
+    remote: "{{ inputs.mode != 'local' }}"
+    fork: "{{ inputs.mode == 'fork' }}"
+  supervisor:
+    enabled: true
+    on_call: true
+    max_interventions: 2
+    max_cost_usd: 5
+  limits:
+    max_total_duration: 8h
+    max_total_cost_usd: 40
+
+agents:
+  dependency_fixer:
+    provider: claude
+    model: "{{ inputs.dependency_model }}"
+    effort: medium
+    session: persistent
+    capabilities: { tools: [*toolchains, edit, read, write], web: false }
+    protect_files:
+      - "docs/work/**"
+    skills: [security-fix, dependency-audit-policy]
+    system_prompt: |
+      You are the security fixer for dependencies. Follow the security-fix skill for the finding's kind and the
+      dependency-audit-policy skill for every upgrade. Work on the run's branch, commit, never push, never write
+      under docs/work/.
+  code_fixer:
+    provider: claude
+    model: "{{ inputs.code_model }}"
+    effort: high
+    session: persistent
+    capabilities: { tools: [*toolchains, edit, read, write], web: false }
+    protect_files:
+      - "docs/work/**"
+    skills: [security-fix]
+    system_prompt: |
+      You are the security fixer for code findings and leaked secrets. Follow the security-fix skill for the
+      finding's kind. Work on the run's branch, commit, never push, never write under docs/work/. Never print,
+      log or commit a secret's value.
+  reviewer:
+    provider: claude
+    model: "{{ inputs.review_model }}"
+    effort: medium
+    session: persistent
+    capabilities: { tools: [read, bash:git], web: false }
+    skills: [code-review]
+    system_prompt: |
+      You are the code reviewer of a security fix. Follow the code-review skill; you change nothing. Read the
+      project's REVIEW.md (repository root) when it exists and apply its rules.
+  ci_pusher:
+    provider: claude
+    model: claude-sonnet-5-5
+    session: handoff
+    capabilities: { tools: [read, *vcs], web: false }
+    skills: ["ci-pipeline-{{ inputs.git_platform }}"]
+    system_prompt: |
+      You are the CI Pusher. You push the branch, make sure a PR/MR is open and watch CI until it
+      passes. You do not fix code and you do not merge.
+
+steps:
+  # The proof before the fix: the finding's tool on the base (its rule hit, its package), then the kind's branch.
+  # The routing reads only the inputs; what the tool said goes into the fixer's prompt.
+  - id: confirm_finding
+    type: security_rerun
+    display: Confirm the finding
+    transitions:
+      - when: "inputs.kind == 'dependency' and inputs.major"
+        goto: try_major
+      - when: "inputs.kind == 'dependency'"
+        goto: fix_dependency
+      - when: "inputs.kind == 'code'"
+        goto: fix_code
+      - when: "inputs.kind == 'secret'"
+        goto: fix_secret
+      - when: "true"
+        goto: remove_malicious
+
+  - id: fix_dependency
+    agent: dependency_fixer
+    display: Upgrade the dependency
+    prompt: |
+      {% if steps.fix_dependency.visits == 1 %}Fix this dependency finding on the run's branch (based on `{{ inputs.base_branch }}`):
+      <task>
+      {{ inputs.task }}
+      </task>
+      Package `{{ inputs.package }}`, fixed in `{{ inputs.fixed_version }}`, reported by {{ inputs.tool }} (findings: {{ inputs.findings | join(', ') }}).
+      {% if inputs.issues | length > 1 %}This run fixes several groups of findings together (issues: {{ inputs.issues | join(', ') }}): upgrade each package to its fixed version.
+      {% endif %}{% if steps.confirm_finding.output %}Before the fix: {{ steps.confirm_finding.output.message }}
+      {% endif %}{% else %}Back on your upgrade:
+      {% if previous_step in ['final_check', 'still_reported'] %}The final check still reports the finding: {{ steps.final_check.output.message }}
+      {% for s in steps.final_check.output.still %}- {{ s.tool }}: {{ s.package or s.rule }} {{ s.version }} {{ s.file }}
+      {% endfor %}{% elif steps.code_review.output and not steps.code_review.output.approved %}The reviewer asked for changes:
+      {% for f in steps.code_review.output.findings %}- {{ f }}
+      {% endfor %}{% elif steps.suite.output and steps.suite.output.status not in ['pass', 'not_run'] %}The test suite failed: {{ steps.suite.output.message }}
+      {% endif %}Fix it.{% endif %}
+      Upgrade within the dependency-audit-policy skill (no major version), regenerate the lock file with the
+      project's own package manager, run the focused tests, commit on the branch and answer with the branch, a
+      short summary and the files you changed. Never push.
+    output_schema: &fix_output
+      type: object
+      required: [branch, summary, files_changed]
+      properties:
+        branch:        { type: string }
+        summary:       { type: string }
+        files_changed: { type: array, items: { type: string } }
+    transitions:
+      - when: "true"
+        goto: final_check
+
+  # A major upgrade, on a branch of its own: a major run's branch holds only the upgrade, and nothing of it lands
+  # unless major_gate's take_major.
+  - id: try_major
+    agent: dependency_fixer
+    display: Try the major upgrade
+    prompt: |
+      {% if steps.try_major.visits == 1 %}Only a major upgrade fixes this finding:
+      <task>
+      {{ inputs.task }}
+      </task>
+      Package `{{ inputs.package }}`, fixed in `{{ inputs.fixed_version }}` (a major version), reported by {{ inputs.tool }}.
+      {% else %}Back on the major upgrade:
+      {% if previous_step in ['final_check', 'still_reported'] %}The final check still reports the finding: {{ steps.final_check.output.message }}
+      {% for s in steps.final_check.output.still %}- {{ s.tool }}: {{ s.package or s.rule }} {{ s.version }} {{ s.file }}
+      {% endfor %}{% elif steps.code_review.output and not steps.code_review.output.approved %}The reviewer asked for changes:
+      {% for f in steps.code_review.output.findings %}- {{ f }}
+      {% endfor %}{% elif steps.suite.output and steps.suite.output.status not in ['pass', 'not_run'] %}The test suite failed: {{ steps.suite.output.message }}
+      {% endif %}Fix it.{% endif %}
+      This run's branch is the major upgrade's own branch: nothing of it lands unless the owner takes the
+      upgrade at the next gate. Upgrade the package to `{{ inputs.fixed_version }}`, regenerate the lock file,
+      adapt what the upgrade obviously breaks, run the focused tests and commit on the branch. Read the package's changelog between the two versions and list its breaking
+      changes. Answer with the branch, a summary, the files you changed and `changelog` (the breaking changes, one
+      per line, with the changelog's link). Never push.
+    output_schema:
+      type: object
+      required: [branch, summary, files_changed, changelog]
+      properties:
+        branch:        { type: string }
+        summary:       { type: string }
+        files_changed: { type: array, items: { type: string } }
+        changelog:     { type: string }
+    transitions:
+      - when: "true"
+        goto: major_tests
+
+  - id: major_tests
+    type: suite
+    display: Major upgrade tests
+    scope: full
+    command: "{{ inputs.test_command }}"
+    transitions:
+      - when: "true"
+        goto: major_gate
+
+  - id: major_gate
+    type: human_approval
+    kind: decision
+    display: Major upgrade
+    feedback:
+      label: Your reason (required to accept the risk)
+    message: |
+      Only a major upgrade of `{{ inputs.package }}` (to {{ inputs.fixed_version }}) fixes the finding. The run tried it on branch `{{ steps.try_major.output.branch }}`.
+      Changelog (breaking changes): {{ steps.try_major.output.changelog or 'none listed' }}
+      Tests on that branch: {{ steps.major_tests.output.status }}{% if steps.major_tests.output.failed %}, {{ steps.major_tests.output.failed }} failing{% endif %}. {{ steps.major_tests.output.message }}
+      Take the major upgrade: it is merged into the run's branch as the fix, then the final check, the review and the suite run (failing tests go back to the developer).
+      Accept the risk: nothing of the upgrade lands; give your reason, the finding is marked accepted with it.
+    choices:
+      - { id: take_major, label: "Take the major upgrade", help: "The upgrade becomes the fix; the failing tests go back to the developer." }
+      - { id: accept_risk, label: "Accept the risk", help: "Nothing lands; the finding is marked accepted with your reason.", feedback_required: true }
+    transitions:
+      - when: "choice == 'accept_risk'"
+        goto: end
+      - when: "true"
+        goto: final_check
+
+  - id: fix_code
+    agent: code_fixer
+    display: Fix the code finding
+    prompt: |
+      {% if steps.fix_code.visits == 1 %}Fix this code finding on the run's branch (based on `{{ inputs.base_branch }}`):
+      <task>
+      {{ inputs.task }}
+      </task>
+      Rule `{{ inputs.rule }}` of {{ inputs.tool }} in `{{ inputs.file }}`.
+      {% if steps.confirm_finding.output %}Before the fix: {{ steps.confirm_finding.output.message }}
+      {% endif %}{% else %}Back on your fix:
+      {% if previous_step in ['final_check', 'still_reported'] %}The final check still reports the finding: {{ steps.final_check.output.message }}
+      {% for s in steps.final_check.output.still %}- {{ s.tool }}: {{ s.package or s.rule }} {{ s.version }} {{ s.file }}
+      {% endfor %}{% elif steps.code_review.output and not steps.code_review.output.approved %}The reviewer asked for changes:
+      {% for f in steps.code_review.output.findings %}- {{ f }}
+      {% endfor %}{% elif steps.suite.output and steps.suite.output.status not in ['pass', 'not_run'] %}The test suite failed: {{ steps.suite.output.message }}
+      {% endif %}Fix it.{% endif %}
+      The tool's rule hit is the proof: the final check runs the tool again. When the finding can be exploited
+      by a test (an injection, a path traversal), write that test first and keep it; when it cannot (a
+      configuration), say so and go on. Fix the root cause, run the focused tests, commit on the branch and answer
+      with the branch, a short summary and the files you changed. Never push.
+    output_schema: *fix_output
+    transitions:
+      - when: "true"
+        goto: final_check
+
+  - id: fix_secret
+    agent: code_fixer
+    display: Remove the secret
+    prompt: |
+      {% if steps.fix_secret.visits == 1 %}A secret leaked in the code:
+      <task>
+      {{ inputs.task }}
+      </task>
+      Reported by {{ inputs.tool }} in `{{ inputs.file }}` (rule `{{ inputs.rule }}`).
+      {% else %}Back on the secret:
+      {% if previous_step in ['final_check', 'still_reported'] %}The final check still reports the finding: {{ steps.final_check.output.message }}
+      {% for s in steps.final_check.output.still %}- {{ s.tool }}: {{ s.package or s.rule }} {{ s.version }} {{ s.file }}
+      {% endfor %}{% elif steps.code_review.output and not steps.code_review.output.approved %}The reviewer asked for changes:
+      {% for f in steps.code_review.output.findings %}- {{ f }}
+      {% endfor %}{% elif steps.suite.output and steps.suite.output.status not in ['pass', 'not_run'] %}The test suite failed: {{ steps.suite.output.message }}
+      {% endif %}Fix it.{% endif %}
+      Replace the secret with an environment variable (or the project's secret store when it has one), document
+      the variable where the project documents its configuration, never print or commit the value, commit on the
+      branch and answer with the branch, a short summary and the files you changed. The history keeps the old
+      value: the run asks the owner to revoke and rotate it, then proposes rewriting the history. Never push.
+    output_schema: *fix_output
+    transitions:
+      - when: "true"
+        goto: final_check
+
+  - id: remove_malicious
+    agent: dependency_fixer
+    display: Remove the malicious package
+    prompt: |
+      {% if steps.remove_malicious.visits == 1 %}A malicious package is in the project:
+      <task>
+      {{ inputs.task }}
+      </task>
+      Package `{{ inputs.package }}`, reported by {{ inputs.tool }}.
+      {% else %}Back on the removal:
+      {% if previous_step in ['final_check', 'still_reported'] %}The final check still reports the finding: {{ steps.final_check.output.message }}
+      {% for s in steps.final_check.output.still %}- {{ s.tool }}: {{ s.package or s.rule }} {{ s.version }} {{ s.file }}
+      {% endfor %}{% elif steps.code_review.output and not steps.code_review.output.approved %}The reviewer asked for changes:
+      {% for f in steps.code_review.output.findings %}- {{ f }}
+      {% endfor %}{% elif steps.suite.output and steps.suite.output.status not in ['pass', 'not_run'] %}The test suite failed: {{ steps.suite.output.message }}
+      {% endif %}Fix it.{% endif %}
+      Remove it (and any code that uses it), regenerate the lock file and check that no other entry of the lock
+      file still pulls it. Read its install scripts (preinstall, install, postinstall) in the lock file or the
+      registry metadata and report what they ran or could run. Commit on the branch and answer with the branch,
+      a short summary (with the install scripts' report) and the files you changed. Never push.
+    output_schema: *fix_output
+    transitions:
+      - when: "true"
+        goto: final_check
+
+  # The finding's tool plus the dependency scanners on the change, no agent. Still reported: back to the kind's
+  # fixer at most twice (a pass resets the count), then you.
+  - id: final_check
+    type: security_rerun
+    display: Final check
+    scanners: [npm-audit, osv-scanner]
+    transitions:
+      - when: "output.status == 'error'"
+        goto: still_reported
+      - when: "output.status == 'fail' and (vars.security_returns or 0) | int < 2 and inputs.kind == 'dependency' and inputs.major"
+        goto: try_major
+        set: { security_returns: "{{ (vars.security_returns or 0) | int + 1 }}" }
+      - when: "output.status == 'fail' and (vars.security_returns or 0) | int < 2 and inputs.kind == 'dependency'"
+        goto: fix_dependency
+        set: { security_returns: "{{ (vars.security_returns or 0) | int + 1 }}" }
+      - when: "output.status == 'fail' and (vars.security_returns or 0) | int < 2 and inputs.kind == 'code'"
+        goto: fix_code
+        set: { security_returns: "{{ (vars.security_returns or 0) | int + 1 }}" }
+      - when: "output.status == 'fail' and (vars.security_returns or 0) | int < 2 and inputs.kind == 'secret'"
+        goto: fix_secret
+        set: { security_returns: "{{ (vars.security_returns or 0) | int + 1 }}" }
+      - when: "output.status == 'fail' and (vars.security_returns or 0) | int < 2"
+        goto: remove_malicious
+        set: { security_returns: "{{ (vars.security_returns or 0) | int + 1 }}" }
+      - when: "output.status == 'fail'"
+        goto: still_reported
+      - when: "true"
+        goto: code_review
+        set: { security_returns: "0" }
+
+  # Still reported after the developer's returns (or the tool could not run): only you decide.
+  - id: still_reported
+    type: human_approval
+    kind: decision
+    display: Still reported
+    message: |
+      {% if steps.final_check.output.status == 'error' %}The final check could not prove the finding gone: {{ steps.final_check.output.message }}{% else %}The finding is still reported after the developer's rounds: {{ steps.final_check.output.message }}{% endif %}
+      {% for s in steps.final_check.output.still %}- {{ s.tool }}: {{ s.package or s.rule }} {{ s.version }} {{ s.file }}
+      {% endfor %}
+      Try again: the developer gets another round, then the final check runs again. Check again: the tools run again as they are (e.g. after you installed one). Stop: the run ends as failed; nothing lands and its branch keeps the work.
+    choices:
+      - { id: retry, label: "Try again", help: "Another round of the developer, then the final check." }
+      - { id: recheck, label: "Check again", help: "Run the tools again without a new round." }
+      - { id: stop, label: "Stop the run as failed", help: "Nothing lands; the branch keeps the work to resume it." }
+    transitions:
+      - when: "choice == 'stop'"
+        goto: end
+        status: failed
+      - when: "choice == 'recheck'"
+        goto: final_check
+      - when: "inputs.kind == 'dependency' and inputs.major"
+        goto: try_major
+        set: { security_returns: "0" }
+        max_visits: 3
+        on_exhausted: end
+      - when: "inputs.kind == 'dependency'"
+        goto: fix_dependency
+        set: { security_returns: "0" }
+        max_visits: 3
+        on_exhausted: end
+      - when: "inputs.kind == 'code'"
+        goto: fix_code
+        set: { security_returns: "0" }
+        max_visits: 3
+        on_exhausted: end
+      - when: "inputs.kind == 'secret'"
+        goto: fix_secret
+        set: { security_returns: "0" }
+        max_visits: 3
+        on_exhausted: end
+      - when: "true"
+        goto: remove_malicious
+        set: { security_returns: "0" }
+        max_visits: 3
+        on_exhausted: end
+
+  - id: code_review
+    fragment: dev-pipeline
+    agent: reviewer
+    prompt: |
+      Review the security fix on the run's branch against `{{ inputs.base_branch }}` (`git diff {{ inputs.base_branch }}...HEAD`):
+      <task>
+      {{ inputs.task }}
+      </task>
+      Final check: {{ steps.final_check.output.message }}
+      Check that it removes the finding's cause (not only what the tool matches), follows the project's
+      conventions, adds no new vulnerability and never contains a secret's value. Answer approved: true when it
+      can go on; otherwise approved: false with one finding per line (file:line and what to change). Change
+      nothing yourself.
+    transitions:
+      - when: "output.approved and no_test_command and inputs.no_tests != 'ask' and inputs.kind == 'secret'"
+        goto: rotation_gate
+        set: { tested: "no test command" }
+      - when: "output.approved and no_test_command and inputs.no_tests != 'ask' and inputs.mode != 'local'"
+        goto: ci
+        set: { tested: "no test command" }
+      - when: "output.approved and no_test_command and inputs.no_tests != 'ask'"
+        merge: local
+        goto: push_main
+        on_error: resolve_merge
+        set: { tested: "no test command" }
+      - when: "output.approved"
+        goto: suite
+      - when: "inputs.kind == 'dependency' and inputs.major"
+        goto: try_major
+        max_visits: 2
+        on_exhausted: verify_failed
+      - when: "inputs.kind == 'dependency'"
+        goto: fix_dependency
+        max_visits: 2
+        on_exhausted: verify_failed
+      - when: "inputs.kind == 'code'"
+        goto: fix_code
+        max_visits: 2
+        on_exhausted: verify_failed
+      - when: "inputs.kind == 'secret'"
+        goto: fix_secret
+        max_visits: 2
+        on_exhausted: verify_failed
+      - when: "true"
+        goto: remove_malicious
+        max_visits: 2
+        on_exhausted: verify_failed
+
+  - id: suite
+    fragment: dev-pipeline
+    command: "{{ inputs.test_command }}"
+    transitions:
+      - when: "(output.status == 'pass' or (output.status == 'not_run' and (output.no_command or inputs.no_tests != 'ask'))) and inputs.kind == 'secret'"
+        goto: rotation_gate
+        set: { tested: "{{ '' if output.status == 'pass' else ('no test command' if output.no_command else 'no tests') }}" }
+      - when: "(output.status == 'pass' or (output.status == 'not_run' and (output.no_command or inputs.no_tests != 'ask'))) and inputs.mode != 'local'"
+        goto: ci
+        set: { tested: "{{ '' if output.status == 'pass' else ('no test command' if output.no_command else 'no tests') }}" }
+      - when: "output.status == 'pass' or (output.status == 'not_run' and (output.no_command or inputs.no_tests != 'ask'))"
+        merge: local
+        goto: push_main
+        on_error: resolve_merge
+        set: { tested: "{{ '' if output.status == 'pass' else ('no test command' if output.no_command else 'no tests') }}" }
+      - when: "output.status in ['not_run', 'blocked']"
+        goto: verify_failed
+      - when: "inputs.kind == 'dependency' and inputs.major"
+        goto: try_major
+        max_visits: 2
+        on_exhausted: verify_failed
+      - when: "inputs.kind == 'dependency'"
+        goto: fix_dependency
+        max_visits: 2
+        on_exhausted: verify_failed
+      - when: "inputs.kind == 'code'"
+        goto: fix_code
+        max_visits: 2
+        on_exhausted: verify_failed
+      - when: "inputs.kind == 'secret'"
+        goto: fix_secret
+        max_visits: 2
+        on_exhausted: verify_failed
+      - when: "true"
+        goto: remove_malicious
+        max_visits: 2
+        on_exhausted: verify_failed
+
+  - id: verify_failed
+    fragment: dev-pipeline
+    transitions:
+      - when: "approved and inputs.kind == 'secret'"
+        goto: rotation_gate
+      - when: "approved and inputs.mode != 'local'"
+        goto: ci
+      - when: "approved"
+        merge: local
+        goto: push_main
+        on_error: resolve_merge
+      - when: "rejected"
+        goto: end
+        status: failed
+
+  # ============================ LEAKED SECRET ================================
+  # The code no longer has it, but the history and every copy of the key still do: the owner revokes it.
+  - id: rotation_gate
+    type: human_approval
+    kind: decision
+    display: Rotate the secret
+    message: |
+      The secret found by {{ inputs.tool }} in `{{ inputs.file }}` ({{ inputs.rule }}) is out of the code: {{ steps.fix_secret.output.summary }}
+      It stays valid and in the git history until you act. Before going on:
+      1. Revoke the key where it was issued (the provider's console or API), so the leaked value stops working.
+      2. Rotate it: create a new key and put it in the environment variable or the secret store the fix reads, on every machine and deployment that runs the project.
+      3. Check the provider's access logs for use of the old key since it was committed.
+      Done: the run goes on (the next gate proposes cleaning the history). Stop: the run ends as failed; nothing lands.
+    choices:
+      - { id: rotated, label: "I revoked and rotated it", help: "Go on; the next gate asks about the history." }
+      - { id: stop, label: "Stop the run as failed", help: "Nothing lands; the branch keeps the work." }
+    transitions:
+      - when: "choice == 'stop'"
+        goto: end
+        status: failed
+      - when: "true"
+        goto: history_gate
+
+  # Rewriting the history is never automatic: it runs only on `rewrite`, and the run never force-pushes.
+  - id: history_gate
+    type: human_approval
+    kind: decision
+    display: Rewrite the history?
+    message: |
+      The old value is still in the git history of `{{ inputs.file }}`. Rewriting the history with `git filter-repo` removes it from every commit, with these consequences:
+      - every commit after the first one that had the secret gets a new hash (tags, links to commits and open pull requests point to the old ones);
+      - the rewritten history has to be published with a force push, which you do yourself: the run never pushes it;
+      - every collaborator and every clone must re-clone (or hard-reset) afterwards, or the old history comes back with their next push.
+      Once the key is revoked the old value is useless, so keeping the history is a valid choice.
+      Keep the history: the fix lands as usual. Rewrite: the run prepares the rewritten history in a copy and gives you the commands; then the fix lands.
+    choices:
+      - { id: keep, label: "Keep the history", help: "The fix lands; nothing is rewritten." }
+      - { id: rewrite, label: "Rewrite the history", help: "git filter-repo in a copy of the repository; you force-push it yourself." }
+    transitions:
+      - when: "choice == 'rewrite'"
+        goto: rewrite_history
+      - when: "inputs.mode != 'local'"
+        goto: ci
+      - when: "true"
+        merge: local
+        goto: push_main
+        on_error: resolve_merge
+
+  - id: rewrite_history
+    agent: code_fixer
+    display: Rewrite the history
+    prompt: |
+      The owner said yes to rewriting the history (history_gate). Remove the leaked secret of `{{ inputs.file }}`
+      from every commit, without touching the repository itself:
+      1. `git clone --mirror {{ inputs.repo_path }} {{ run_dir }}/history-rewrite.git`;
+      2. in that copy, `git filter-repo --replace-text <file>` with the old value replaced by `***REMOVED***`
+         (write the replacement file under {{ run_dir }} and delete it afterwards; never print the value);
+      3. check that no commit of the copy still has it (gitleaks or `git log -p -S`).
+      Never push, never force-push, never change {{ inputs.repo_path }}. Answer with the copy's folder, the exact
+      commands the owner runs to publish it (the force push of each branch and tag) and the reminder that every
+      collaborator must re-clone. `git filter-repo` missing: say how to install it and change nothing.
+    output_schema:
+      type: object
+      required: [summary, folder, commands]
+      properties:
+        summary:  { type: string }
+        folder:   { type: string }
+        commands: { type: array, items: { type: string } }
+    transitions:
+      - when: "inputs.mode != 'local'"
+        goto: ci
+      - when: "true"
+        merge: local
+        goto: push_main
+        on_error: resolve_merge
+
+  # ============================ LOCAL MODE ===================================
+  - id: resolve_merge
+    fragment: local-merge-pipeline
+    agent: code_fixer
+  - id: merge_blocked
+    fragment: local-merge-pipeline
+  - id: push_main
+    fragment: local-merge-pipeline
+
+  # ============================ REMOTE MODE ==================================
+  - id: ci
+    fragment: pr-pipeline
+    agent: ci_pusher
+  - id: ci_failed
+    fragment: pr-pipeline
+  - id: pr_monitor
+    fragment: pr-pipeline
+
+groups:
+  - name: Fix
+    steps: [confirm_finding, fix_dependency, try_major, major_tests, major_gate, fix_code, fix_secret, remove_malicious]
+  - name: Check
+    steps: [final_check, still_reported, code_review, suite, verify_failed]
+  - name: Secret
+    steps: [rotation_gate, history_gate, rewrite_history]
+  - name: Merge
+    steps: [resolve_merge, merge_blocked, push_main, ci, ci_failed, pr_monitor]
+
+outputs:
+  branch:
+    type: string
+    description: The branch the fix is on.
+    value: "{{ (steps.fix_dependency.output or steps.try_major.output or steps.fix_code.output or steps.fix_secret.output or steps.remove_malicious.output or {}).branch or '' }}"
+  merged_commit:
+    type: string
+    description: The commit the run merged into the local base branch (merge local). Empty when nothing was merged.
+    value: "{{ run.local_merge.commit if run.local_merge else '' }}"
+  issues:
+    type: array
+    description: "The issues the run implemented (number, url, title)."
+    value: "{{ run.issues | to_json }}"
+  pr_url:
+    type: string
+    description: The PR/MR the remote mode opened; empty in local mode.
+    value: "{{ steps.ci.output.pr_url if steps.ci.output and steps.ci.output.pr_url else '' }}"
+  accepted_risk:
+    type: string
+    description: "The owner's reason when they accepted the risk at major_gate (the finding is marked accepted with it); empty otherwise."
+    value: "{{ steps.major_gate.output.feedback if steps.major_gate.output and steps.major_gate.output.choice == 'accept_risk' else '' }}"
+  patch_release:
+    type: string
+    description: "The suggested patch release once the fix landed; the owner decides when to publish it."
+    value: "{{ ('Suggested: a patch release (e.g. 1.2.0 to 1.2.1) with the security fix of ' ~ (inputs.package or inputs.rule or inputs.file or inputs.group) ~ '. You decide when to publish it (the release workflow).') if (run.local_merge or (steps.ci.output and steps.ci.output.pr_url)) else '' }}"

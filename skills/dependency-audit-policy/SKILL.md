@@ -45,6 +45,23 @@ for a transitive dependency. Never upgrade across a major version, and never cha
 change did not touch, unless the task asks for it. When only a major upgrade fixes it, report it with
 that fix and change nothing.
 
+## A security fix (the Security workflow, #159)
+
+When the task is to fix a reported vulnerability (`workflows/security.yaml`), the rules above still hold,
+with these for the fix itself:
+
+- **Within the policy first**: the fixed version when it is a patch or minor upgrade, the lock file
+  regenerated with the project's own package manager (never edited by hand), one upgrade for every
+  finding it fixes (a group: e.g. three advisories of one package).
+- **A major upgrade is never taken silently**: when only a major upgrade fixes it, the run tries it on a
+  branch of its own, runs the tests and stops at a gate with the package's changelog (its breaking
+  changes) and the failing tests. The owner decides: take the major upgrade (it lands as the fix), or
+  accept the risk with a reason (nothing lands; the finding is marked accepted with that reason).
+- **Proof**: the tool that reported it no longer reports it, and the dependency scanners report no new
+  vulnerability the upgrade brought.
+- **After it lands**: suggest a patch release (e.g. 1.2.0 to 1.2.1) with the fix; the owner decides when to
+  publish it.
+
 ## Exit codes are not build failures
 
 Audit tools exit non-zero when they find vulnerabilities. Only a failure to install, compile or
