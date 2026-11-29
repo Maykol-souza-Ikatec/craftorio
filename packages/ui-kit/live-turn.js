@@ -27,44 +27,10 @@
     return { agent, turnId: null, startedAt: now, lastAt: now, status: 'starting', steps: [], texts: [], thinking: false, stepsOpen: true };
   }
 
-  const cut = (s, n) => { const t = String(s || '').replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
-  // a path's last segments: what the owner recognises (the whole path is the step's tooltip)
-  const shortPath = (p) => String(p || '').split(/[\\/]+/).filter(Boolean).slice(-3).join('/');
-
-  // A shell command as an activity: gh/glab and git read as what they do.
-  function commandLabel(command) {
-    const c = String(command || '').trim();
-    const cli = c.match(/^(gh|glab)\s+(issue|pr|mr|api|repo|run)\b(?:\s+(\w+))?(?:\s+#?(\d+))?/);
-    if (cli) {
-      const [, tool, what, verb, n] = cli;
-      if (what === 'api') return t('live_turn.calling_the_platform_api', { tool });
-      if (n) return t(`live_turn.reading_one_${what}`, { n, tool });
-      if (verb === 'list') return t(`live_turn.listing_${what}`, { tool });
-      return t(`live_turn.reading_${what}`, { tool });
-    }
-    const git = c.match(/^git\s+(log|diff|show|status|blame|grep)\b/);
-    if (git) return t(`live_turn.git_${git[1]}`);
-    return t('live_turn.running_command', { command: cut(c, 60) });
-  }
-
+  // #140: a tool call in words, shared with the engine's onboarding log (packages/shared/tool-labels.js)
+  const Labels = typeof module === 'object' && module.exports ? require('@craftorio/shared/tool-labels') : root.ToolLabels;
   /** What a tool call does, as the activity line says it. */
-  function stepLabel({ name = '', input = {} } = {}) {
-    const i = input || {};
-    const mcp = String(name).match(/^mcp__[^_]+(?:_[^_]+)*?__(.+)$/);
-    if (mcp) return t('live_turn.reading_the_app_data', { what: mcp[1].replace(/_/g, ' ') });
-    switch (name) {
-      case 'Read': return t('live_turn.reading_what', { what: shortPath(i.file_path || i.path) || t('live_turn.a_file') });
-      case 'Grep': return i.pattern ? t('live_turn.searching_the_code_for', { pattern: cut(i.pattern, 50) }) : t('live_turn.searching_the_code');
-      case 'Glob': return i.pattern ? t('live_turn.listing_files_pattern', { pattern: cut(i.pattern, 50) }) : t('live_turn.listing_files');
-      case 'LS': return t('live_turn.listing_what', { what: shortPath(i.path) || t('live_turn.a_folder') });
-      case 'Bash': case 'shell': return commandLabel(i.command);
-      case 'WebFetch': return t('live_turn.reading_what', { what: cut(i.url, 60) || t('live_turn.a_web_page') });
-      case 'WebSearch': return i.query ? t('live_turn.searching_the_web_for', { query: cut(i.query, 50) }) : t('live_turn.searching_the_web');
-      case 'Task': case 'Agent': return i.description ? t('live_turn.asking_a_sub_agent_about', { what: cut(i.description, 50) }) : t('live_turn.asking_a_sub_agent');
-      case 'TodoWrite': return t('live_turn.updating_its_plan');
-      default: return t('live_turn.using_tool', { tool: name || t('live_turn.a_tool') });
-    }
-  }
+  const stepLabel = (call) => Labels.stepLabel(call);
   // the tooltip: the whole path, pattern or command
   const stepDetail = ({ input = {} } = {}) => String(input?.file_path || input?.path || input?.command || input?.pattern || input?.url || input?.query || '');
 

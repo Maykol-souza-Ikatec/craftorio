@@ -6,11 +6,13 @@
 // #741: onboarding:save-wizard / onboarding:finish keep the wizard's step and picks with the project.
 // #30: onboarding:install-deps installs a clone's missing dependencies (the project page's Next steps).
 // #98: onboarding:inspect-folder says what a folder picked in the wizard is (a repository is cloned, a plain one copied).
+// #140: onboarding:log-tail reads the end of a project's analysis log (the wizard's step 3 terminal).
 
 const {
   args,
   described,
   listOf,
+  NUMBER,
   OBJECT,
   OPTIONS,
   PROJECT_ID,
@@ -33,6 +35,9 @@ module.exports = (ctx) => [
   // #98: what a picked folder is: repository | empty-repository | plain | missing | unreadable (no workspace needed)
   { channel: 'onboarding:inspect-folder', method: 'inspectOnboardingFolder', params: ['folder'], schema: { params: args({ folder: text(2000, 'The folder: a path or its file:// URL.') }, ['folder']), result: shape({ state: STRING }, ['state']) }, fn: (opts) => ctx.onboardingInspectFolder(opts) },
   { channel: 'onboarding:status', method: 'onboardingStatus', params: ['projectId'], schema: { params: ON_PROJECT, result: OBJECT }, fn: (opts) => ctx.onboardingStatus(opts) },
+  // #140: the end of the project's analysis log (the state's logPath, found by the project: never a path from the
+  // caller) for the wizard's step 3 terminal: { text, size }; '' before anything is written
+  { channel: 'onboarding:log-tail', method: 'onboardingLogTail', params: ['projectId', '...opts'], schema: { params: args({ projectId: PROJECT_ID, bytes: NUMBER }, ['projectId']), result: shape({ text: STRING, size: NUMBER }) }, fn: (opts) => ctx.onboardingLogTail(opts) },
   // the paid part (the project map: the city plan and the Oracle's report), only on the owner's click
   { channel: 'onboarding:analyze', method: 'analyzeOnboarding', params: ['projectId'], schema: { params: ON_PROJECT, result: OBJECT }, fn: (opts) => ctx.onboardingAnalyze(opts) },
   // the signed-in account's repositories as gh / glab list them ([] when signed out)

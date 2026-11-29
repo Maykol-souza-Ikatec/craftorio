@@ -9,6 +9,8 @@
 //   (ELECTRON_RUN_AS_NODE=1):  <electron> packages/engine/domains/session/session-tail.js <runDir> <sessionId>
 // followFile (#465) follows a plain log instead (a machine step's output), printed as it is:
 // the script's `<runDir> --file <path in the run folder>`.
+// logTail(file, bytes) (#795, #140): a log's last bytes from its first whole line → { text, size } (runs:logTail,
+// onboarding:log-tail).
 
 const fs = require('fs');
 const path = require('path');
@@ -158,7 +160,27 @@ function followFile(file, write) {
   return () => clearInterval(timer);
 }
 
-module.exports = { followFile, followSession };
+// #795 (moved here by #140: the onboarding's analysis log reads it too): the last `bytes` (8 KB by default, 64 KB at most) of a log file, from its first whole line
+const TAIL_BYTES = 8192;
+function logTail(file, bytes) {
+  const want = Math.min(Math.max(Number(bytes) || TAIL_BYTES, 256), 65536);
+  let fd;
+  try { fd = fs.openSync(file, 'r'); } catch { return { text: '', size: 0 }; }
+  try {
+    const size = fs.fstatSync(fd).size;
+    const start = Math.max(0, size - want);
+    const buf = Buffer.alloc(size - start);
+    fs.readSync(fd, buf, 0, buf.length, start);
+    const text = buf.toString('utf8');
+    return { text: start > 0 ? text.slice(text.indexOf('\n') + 1) : text, size };
+  } finally { fs.closeSync(fd); }
+}
+
+module.exports = {
+  followFile,
+  followSession,
+  logTail,
+};
 
 if (require.main === module) {
   const [runDir, sessionId, rel] = process.argv.slice(2);

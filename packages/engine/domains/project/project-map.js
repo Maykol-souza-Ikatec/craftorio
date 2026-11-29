@@ -246,9 +246,10 @@ function planPrompt(f, { project = null, previous = null, report = '', round = 0
  * rounds, simulated }. A simulation (`mock`) saves providers.js's MOCK_CITY_PLAN. Throws when the Oracle
  * refuses (`refused`) or the plan still fails the validation after `rounds` rounds, with the problems.
  * `skillsDirs`: where the project-map skill is looked up, the workspace's skills first, then the bundled ones.
- * @param {{ folder: string, archRoot: string, projectId: string, mock: boolean, oracle: any, agent: any, rounds?: number, skillsDirs?: string[] }} where
+ * #140: `onItem` gets each turn's items (the onboarding's analysis log), as analyzeMap's.
+ * @param {{ folder: string, archRoot: string, projectId: string, mock: boolean, oracle: any, agent: any, rounds?: number, skillsDirs?: string[], onItem?: Function|null }} where
  */
-async function drawMap({ folder, archRoot, projectId, mock, oracle, agent, rounds = 2, skillsDirs = [] }) {
+async function drawMap({ folder, archRoot, projectId, mock, oracle, agent, rounds = 2, skillsDirs = [], onItem = null }) {
   if (!mock && !oracle) throw new Error('The Oracle is not available to this run: the city plan needs the app service.');
   const f = await mapFacts({ folder, archRoot, projectId });
   const project = projectOf(archRoot, projectId);
@@ -264,7 +265,7 @@ async function drawMap({ folder, archRoot, projectId, mock, oracle, agent, round
     } else {
       const refused = oracle.budgetRefusal();
       if (refused) throw Object.assign(new Error(`The Oracle refused the city plan: ${refused.text}`), { refused: true });
-      const res = await oracle.oneTurn({ prompt: planPrompt(f, { project, previous, report: v?.report, round: round - 1, skill }), model: agent?.model, effort: agent?.effort, startReason: 'architecture' });
+      const res = await oracle.oneTurn({ prompt: planPrompt(f, { project, previous, report: v?.report, round: round - 1, skill }), model: agent?.model, effort: agent?.effort, onItem, startReason: 'architecture' });
       if (res.costUsd != null && Number.isFinite(Number(res.costUsd))) cost = (cost || 0) + Number(res.costUsd);
       tokens.input += Number(res.tokens?.input) || 0;
       tokens.output += Number(res.tokens?.output) || 0;

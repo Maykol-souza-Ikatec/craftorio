@@ -5,6 +5,7 @@
 // through the shell, else one Oracle turn read-only in its daily budget (packages/engine/domains/oracle/oracle-seeds.js),
 // simulated under mock or CRAFTORIO_SIMULATION_ONLY; saved under <workspace>/architecture/. The
 // state lives per service context (a WeakMap on ctx), read at call time.
+// #140: runSeed's `onItem` also gets each item of the turn (the onboarding's analysis log follows it).
 // estimateSeed (#74): what a seed's run may cost, one rule for seeds:estimate and the interview's estimate.
 // runDefaultsOf (#735): a project's run defaults over its last ways-of-working profile, for the run
 // dialog's hints, the Backlog's queue and the Roadmap; withProjectDefaults, a run's inputs over them.
@@ -126,7 +127,7 @@ function runState(ctx, p, seedId) {
  * Runs `seed` on project `p` → oracleSeeds.runSeed's answer ({ date, source, costUsd, simulated }, or
  * { refused }: busy when the same seed already runs on the project, or the Oracle's budget).
  */
-async function runSeed(ctx, { project: p, seed, mock }) {
+async function runSeed(ctx, { project: p, seed, mock, onItem: follow = null }) {
   const { running, errors } = stateOf(ctx);
   const k = key(p, seed.id);
   if (running.has(k)) return { refused: { reason: 'busy', text: `The seed ${seed.id} is already running on this project (since ${running.get(k).since}).` } };
@@ -143,6 +144,8 @@ async function runSeed(ctx, { project: p, seed, mock }) {
       if (reading) now.last = String(reading).slice(0, PROGRESS_TEXT);
       // #110: the tool call itself, so the wizard words it (LiveTurn.stepLabel) without guessing it from `last`
       if (reading) now.tool = it.kind === 'tool_call' ? toolOfItem(it) : null;
+      // #140: the caller's own follower (the onboarding's analysis log); its error never stops the turn
+      if (typeof follow === 'function') { try { follow(it); } catch { /* the log only */ } }
     };
     return await oracleSeeds.runSeed({
       root: seedsRoot(ctx), project: p, seed, mock: simulated, head, onItem,

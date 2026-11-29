@@ -2,9 +2,9 @@
 // events, answering a gate and resuming a run from a step. Several runs can be in progress (Settings ›
 // Execution › Concurrent runs): the channels that act on one take its runId.
 
-const fs = require('fs');
 const backlog = require('../../domains/backlog/backlog');
 const runs = require('../../domains/run/runs');
+const { logTail } = require('../../domains/session/session-tail');
 const { withProjectDefaults } = require('../seed-runs');
 const {
   clientError,
@@ -36,22 +36,6 @@ const {
   text,
   WORKFLOW_FILE,
 } = require('../schemas');
-
-// #795: the last `bytes` (8 KB by default, 64 KB at most) of a log file, from its first whole line
-const TAIL_BYTES = 8192;
-function logTail(file, bytes) {
-  const want = Math.min(Math.max(Number(bytes) || TAIL_BYTES, 256), 65536);
-  let fd;
-  try { fd = fs.openSync(file, 'r'); } catch { return { text: '', size: 0 }; }
-  try {
-    const size = fs.fstatSync(fd).size;
-    const start = Math.max(0, size - want);
-    const buf = Buffer.alloc(size - start);
-    fs.readSync(fd, buf, 0, buf.length, start);
-    const text = buf.toString('utf8');
-    return { text: start > 0 ? text.slice(text.indexOf('\n') + 1) : text, size };
-  } finally { fs.closeSync(fd); }
-}
 
 // a run's title as the lists show it (run-meta setRunTitle, pushed on run:meta)
 const TITLE = shape({ runId: RUN_ID, title: STRING, customTitle: ANY }, ['runId']);

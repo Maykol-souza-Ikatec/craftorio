@@ -21,6 +21,7 @@
 // #74: workflowInterview({ free: true }), the onboarding's read after the clone, never calls a model: with a field
 // left open it saves no run and answers git's profile with needsOracle: true (or the project's last real answer,
 // with its cost); workflowInterviewEstimate says what the interview may cost before it runs. Both say costUsd.
+// #140: workflowInterview({ onItem }) gets the Oracle turn's items (the onboarding's analysis log).
 // #844: the free profile tells the truth: authors are people (identities with one name or one e-mail merged),
 // the mode is weighed by who merges (outside pull requests merged by an owner who pushes straight to main are a
 // local flow), and a repository with no test command and no test file has tests 'none'.
@@ -214,7 +215,7 @@ module.exports = (ctx) => {
    * Runs the analysis → { profile, evidence, questions, simulated, costUsd }, or { refused } (busy, or the Oracle's
    * budget). #74 `free`: no model is called; { ..., needsOracle: true } when the profile waits for one.
    */
-  async function workflowInterview({ projectId, free: freeOnly = false }) {
+  async function workflowInterview({ projectId, free: freeOnly = false, onItem = null }) {
     const p = projectOf(projectId);
     const seed = seeds.readSeed(ctx.ws.seeds, SEED_ID);
     if (!seed) throw clientError(`The analysis seed ${SEED_ID} is missing from the workspace.`);
@@ -234,7 +235,7 @@ module.exports = (ctx) => {
       }
       const ask = leftOpen(free);
       at.oracle = { status: ask ? 'running' : 'not-needed' };
-      const out = await seedRuns.runSeed(ctx, { project: p, seed, mock: !ask });
+      const out = await seedRuns.runSeed(ctx, { project: p, seed, mock: !ask, onItem });
       if (out.refused) {
         at.oracle = { status: 'failed' };
         return { refused: out.refused };
