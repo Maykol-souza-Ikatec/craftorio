@@ -72,20 +72,23 @@ for (const reason of ['This project has no repository. Add one in Projects to sy
   });
 }
 
-test('#781 a wizard resumed on a running analysis follows the interview at once', { timeout: 20000 }, async () => {
+// #140: the Oracle's line gave way to the analysis terminal, which a resumed wizard follows at once
+test('#781 #140 a wizard resumed on a running analysis follows its log at once', { timeout: 20000 }, async () => {
   const running = {
     projectId: PID,
     status: 'analyzing',
     cli: { provider: 'github', status: 'ok' },
-    jobs: W.jobs({ clone: { status: 'done' }, facts: { status: 'done' }, profile: { status: 'running' } }),
+    logPath: '/ws/projects/onboarding/p.log',
+    jobs: W.jobs({ clone: { status: 'done' }, facts: { status: 'done' }, profile: { status: 'running', startedAt: new Date(Date.now() - 5000).toISOString() } }),
     wizard: { step: 'analysis', picks: { workflowsMode: 'analyze' }, finished: false },
   };
-  const since = new Date(Date.now() - 5000).toISOString();
-  const interview = { running: { since, items: 2, last: 'Read Cargo.toml' }, error: null, phases: { git: { status: 'done' }, files: { status: 'done' }, oracle: { status: 'running', since, reading: 'Read Cargo.toml' } } };
-  const app = W.page({ api: { onboardingStatus: async () => W.clone(running), workflowInterviewState: async () => W.clone(interview), architectureEstimate: async () => null } });
+  const text = '[2026-11-28T10:00:00.000Z] Ways of working: Reading Cargo.toml\n';
+  const app = W.page({ api: { onboardingStatus: async () => W.clone(running), onboardingLogTail: async () => ({ text, size: text.length }), architectureEstimate: async () => null } });
   await app.boot();
   W.wizard(app).open({ projectId: PID });
   await app.settle(20);
-  assert.equal(app.callsTo('workflowInterviewState').length > 0, true, 'the interview is read with no onboarding:changed');
-  assert.equal(H.visibleText(byTestId(wizardMarkup(app), 'wizard-phase-oracle')?.inner || '').includes('Read Cargo.toml'), true, 'what the Oracle reads');
+  assert.equal(app.callsTo('onboardingLogTail').length > 0, true, 'the log is read with no onboarding:changed');
+  assert.equal(byTestId(wizardMarkup(app), 'wizard-phase-oracle'), null, 'no loose Oracle line');
+  // the lines themselves are written in place (the page's fake DOM does not keep them): the E2E reads them
+  assert.equal(byTestId(wizardMarkup(app), 'wizard-analysis-terminal')?.attrs['data-log-path'], running.logPath, 'the terminal follows the log');
 });

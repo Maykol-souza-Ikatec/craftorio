@@ -11,7 +11,7 @@
 //     data-testid="wizard-workflows-choice-manual" ("Define manually"): the two choices before any pick; no
 //     data-testid="wizard-workflow" row is shown before a pick;
 //   - data-testid="wizard-workflows-analyzing": the overlay while the profile job runs after Analyze, holding
-//     the analysis' activity lines (#781: wizard-analysis-phases, no spinner; project-wizard-phases-781.test.js);
+//     no spinner (#140: the activity is the analysis terminal's, not the overlay's);
 //     the rows are drawn under it, not interactive (each row's select disabled, or the rows / their list inert or
 //     aria-disabled="true");
 //   - once the profile job is done: the rows with the profile's picks, each reason "Why ..." (never
@@ -218,13 +218,13 @@ test('#725 the workflows column starts with two choices, Analyze the repository 
 
 // ---- 2. analyzing, then the profile's picks -----------------------------------------------------
 
-test('#725 #781 Analyze the repository: the rows are dimmed under an overlay holding the analysis\' activity lines', { timeout: 20000 }, async () => {
+test('#725 #140 Analyze the repository: the rows are dimmed under an overlay (the activity is the terminal\'s, #140)', { timeout: 20000 }, async () => {
   const app = await atAnalysis();
   await press(app, 'wizard-workflows-choice-analyze');
   await emit(app, PROFILING);
   const overlay = byTestId(wizardMarkup(app), 'wizard-workflows-analyzing');
   assert.equal(overlay === null, false, 'data-testid="wizard-workflows-analyzing"');
-  assert.equal(byTestId(overlay.outer, 'wizard-analysis-phases') === null, false, 'the activity lines in the overlay');
+  assert.equal(byTestId(overlay.outer, 'wizard-analysis-phases'), null, 'no activity lines in the overlay (#140)');
   assertDimmed(app);
 });
 

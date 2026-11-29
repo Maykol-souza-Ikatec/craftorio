@@ -84,7 +84,9 @@
         .then((r) => {
           if (n !== reads || cur() !== c || typeof r?.text !== 'string' || r.text === c.terminalText) return;
           c.terminalText = r.text;
-          if (isOpen()) paint();
+          if (!isOpen()) return;
+          if (node()) paint(); // in place: the step's controls keep their focus
+          else renderSoon(); // not drawn yet: the step draws it with the lines
         })
         .catch(() => {}); // the lines stay as they are, the next read tells
     }

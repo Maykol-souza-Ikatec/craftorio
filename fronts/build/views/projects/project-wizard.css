@@ -131,8 +131,14 @@
 .wizard-workflows-stage { position: relative; }
 .wizard-workflows[aria-busy="true"] { opacity: .45; pointer-events: none; user-select: none; }
 .wizard-workflows-analyzing { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; padding: 12px; background: color-mix(in srgb, var(--bg) 88%, transparent); border-radius: var(--radius); }
-/* #781: the analysis' phases, one activity line each */
-.wizard-analysis-phases { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+/* #140: the analysis terminal under the phase rows (read-only lines of the analysis log) and each phase's clock */
+.wizard-analysis-term { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; margin-top: 6px; }
+.wizard-analysis-terminal { align-self: stretch; max-height: 220px; overflow: auto; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); font-family: var(--mono); font-size: 11px; line-height: 16px; color: var(--text); }
+.wizard-analysis-terminal[hidden] { display: none; }
+.wizard-analysis-terminal:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.wizard-term-line { white-space: pre-wrap; overflow-wrap: anywhere; }
+.wizard-term-clock { color: var(--muted); }
+.wizard-job-time { font-family: var(--mono); font-size: 11px; white-space: nowrap; }
 .wizard-review-languages { min-width: 0; }
 /* #633: step 3's work model (mock-5), under the analyses and workflows: the radios, and where the files live */
 .wizard-work-model { padding-top: 16px; border-top: 1px solid var(--border); }
@@ -462,7 +468,6 @@ p.wizard-cost-total-row [data-testid="wizard-cost-unknown"] { display: block; }
 .wizard-analysis .wizard-workflow select { max-width: none; }
 .wizard-analysis .wizard-workflow-reason { margin: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .wizard-analysis .wizard-workflows-column[data-state="manual"] .wizard-workflow[data-kind="default"] .wizard-workflow-reason { display: -webkit-box; }
-.wizard-analysis .wizard-workflows-column[data-state="analyzed"] .wizard-analysis-phases { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .wizard-analysis .wizard-work-model { margin-top: auto; }
 .wizard-analysis[data-state="choose"] .wizard-workflows-column > p.muted.small:last-child { display: none; }
 .wizard-analysis .wizard-workflows-scroll .wizard-workflow { padding: 3px 0; }
@@ -472,7 +477,6 @@ p.wizard-cost-total-row [data-testid="wizard-cost-unknown"] { display: block; }
 /* step 3, less on the screen: the ended activity lines are not shown with the rows; the Default row carries its
    acceptance notice; the reasons are quiet text in a wider column; once defined by hand, Analyze with AI is a link;
    the work model has one small title; the way of working is a plain value; a finished clone leaves the footer */
-.wizard-analysis .wizard-workflows-column[data-state="analyzed"] .wizard-analysis-phases { display: none; }
 .wizard-analysis .wizard-workflow p.wizard-default-awaiting { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0; padding: 0; border: 0; background: none; }
 .wizard-analysis .wizard-workflow p.wizard-default-awaiting > span { color: var(--orange); }
 .wizard-analysis .wizard-workflow p.wizard-default-awaiting .btn { min-height: 28px; }

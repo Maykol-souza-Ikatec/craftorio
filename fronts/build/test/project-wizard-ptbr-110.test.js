@@ -1,12 +1,11 @@
 // #110 acceptance, written before the code: the new-project wizard (fronts/build/views/projects/project-wizard.js) in
 // the pt-BR interface.
-// - the analysis' Oracle line (wizard-phase-oracle, step 3) shows what the Oracle reads as the engine recorded it
-//   (seed-runs.js readingOf: a tool call's name and target), so an MCP tool shows raw: "mcp__orchestrator__list_runs".
-//   It must read as a label, in the interface language;
+// - step 3 never shows an MCP tool's raw name ("mcp__orchestrator__list_runs"); since #140 the Oracle's line is gone and
+//   the analysis terminal shows the engine's worded log;
 // - the push notice after a GitLab import (wizard-push-notice, #79) shows the engine's English fix line
 //   (engine/push-access.js checkPushAccess: "Configure a git credential helper for gitlab.com, or set the remote to its
 //   SSH URL."). What git said (its reason line) is not translated.
-// On the real page through project-wizard-helpers.js, as project-wizard-phases-781.test.js drives it.
+// On the real page through project-wizard-helpers.js.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const H = require('@craftorio/ui-kit/test/page-pieces');
@@ -29,14 +28,17 @@ const oracleReading = (reading) => ({
 
 const lineText = (app, id) => H.visibleText(byTestId(wizardMarkup(app), id)?.inner || '');
 
-test('#110 wizard in pt-BR: the Oracle\'s line never shows an MCP tool\'s raw name', { timeout: 20000 }, async () => {
+// #140: the Oracle's line left step 3 (the analysis terminal shows the engine's worded log); the step still never shows
+// an MCP tool's raw name, whatever the interview state says
+test('#110 #140 wizard in pt-BR: step 3 never shows an MCP tool\'s raw name', { timeout: 20000 }, async () => {
   const app = await W.atAnalysis({ api: { workflowInterviewState: async () => clone(oracleReading(RAW_TOOL)) } });
   app.sandbox.I18n.setLanguage('pt-BR');
   await press(app, 'wizard-workflows-choice-analyze');
   await emit(app, PROFILING);
-  const line = lineText(app, 'wizard-phase-oracle');
-  assert.notEqual(line, '', 'the Oracle line is drawn');
-  assert.equal(/mcp__|list_runs|orchestrator__/.test(line), false, line);
+  const text = H.visibleText(wizardMarkup(app));
+  assert.notEqual(text, '', 'step 3 is drawn');
+  assert.equal(byTestId(wizardMarkup(app), 'wizard-phase-oracle'), null, 'no loose Oracle line (#140)');
+  assert.equal(/mcp__|list_runs|orchestrator__/.test(text), false, text);
 });
 
 // the engine's push check of a GitLab clone over HTTPS without git credentials

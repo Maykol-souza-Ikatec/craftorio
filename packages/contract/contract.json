@@ -1,5 +1,5 @@
 {
- "hash": "3a48bd9aa8ed",
+ "hash": "a8388a8527e7",
  "entries": [
   {
    "send": "agents-window:agent",
@@ -9442,6 +9442,46 @@
     },
     "result": {
      "type": "object"
+    }
+   }
+  },
+  {
+   "channel": "onboarding:log-tail",
+   "method": "onboardingLogTail",
+   "params": [
+    "projectId",
+    "...opts"
+   ],
+   "schema": {
+    "params": {
+     "type": "object",
+     "properties": {
+      "projectId": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 200,
+       "pattern": "^(?!\\.\\.?$)[^\\\\/\\u0000]+$",
+       "title": "project id",
+       "description": "A project id (projects/<projectId>.json)."
+      },
+      "bytes": {
+       "type": "number"
+      }
+     },
+     "required": [
+      "projectId"
+     ]
+    },
+    "result": {
+     "type": "object",
+     "properties": {
+      "text": {
+       "type": "string"
+      },
+      "size": {
+       "type": "number"
+      }
+     }
     }
    }
   },

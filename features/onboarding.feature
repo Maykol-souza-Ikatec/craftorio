@@ -294,7 +294,7 @@ Feature: Bring a project in with a guided wizard
   # analyzing look stays on screen for its baseline (@visual: the screenshot lane). #781: the notice with its
   # spinner became the analysis phases, one activity line each.
   @issue-725 @visual
-  Scenario: Analyzing the repository shows the analysis phases over the waiting workflows, and Continue unlocks once the analysis is asked for
+  Scenario: Analyzing the repository hides the waiting workflows under the analyzing overlay, and Continue unlocks once the analysis is asked for
     Given the app is open while the "ways of working" analysis keeps running
     And a local git repository with some code is ready to import
     When I open the project wizard
@@ -305,7 +305,7 @@ Feature: Bring a project in with a guided wizard
     And the wizard's suggested workflows offer "Analyze with AI" and "Define manually" and no workflow yet
     And the wizard does not let me continue before the workflows are defined
     When I choose "Analyze with AI" in the wizard's suggested workflows
-    Then the wizard's suggested workflows wait, not shown, under the analysis phases, with no spinner
+    Then the wizard's suggested workflows wait, not shown, under the analyzing overlay, with no spinner
     And the wizard lets me continue to the review
     And the wizard's suggested workflows look like the baseline "onboarding-analysis-analyzing.png"
 
@@ -710,24 +710,8 @@ Feature: Bring a project in with a guided wizard
     And the wizard has the "Light" work model picked
     And the "Standard" work model cannot be picked yet, marked "Coming soon"
 
-  # #781: the analysis says what it is doing and what it found, one activity line per phase. The sample
-  # repository has 4 commits and JavaScript files. The simulated analysis makes no model call
-  # (CRAFTORIO_SIMULATION_ONLY=1), so the Oracle's phase reads "not needed". The line of a phase while it runs
-  # (the Oracle's reading and elapsed time) needs a held turn: the unit tests cover it.
-  @issue-781
-  Scenario: Step 3's analysis phases end done with what they found, and Continue stays available
-    Given the app is open
-    And a local git repository with some code is ready to import
-    When I open the project wizard
-    And I choose to import a repository in the wizard
-    And I enter the local repository and the project name "phases-781"
-    And I go to the next step of the wizard
-    Then the wizard is on its "analysis" step
-    When I start the analysis in the wizard
-    Then the wizard's "git history" analysis phase ends done saying "4 commits"
-    And the wizard's "files" analysis phase ends done saying "JavaScript"
-    And the wizard's "Oracle" analysis phase ends skipped saying "not needed"
-    And the wizard lets me continue to the review
+  # #781's three activity lines of step 3 (git history, files, Oracle) gave way to the analysis terminal (#140):
+  # features/140-project-wizard-analysis-terminal.feature follows the analysis there.
 
   # #781: the review's project card shows the languages as the Health tab does, and the Project type opens on
   # the kind the analysis detected (the sample repository has no UI: backend). A local repository has no

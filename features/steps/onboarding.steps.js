@@ -715,8 +715,8 @@ Then("the workspace's {string} has no remote", async ({ e2e }, rel) => {
 // - wizard-workflows-choice-analyze / wizard-workflows-choice-manual: the two choices, buttons named
 //   "Analyze the repository" / "Define manually", shown until one is chosen (no row before);
 // - wizard-workflows-rows: the rows' list (the wizard-workflow rows of #630), aria-busy="true" while dimmed;
-// - wizard-workflows-analyzing (#781): the role="status" wrapper over the dimmed rows, holding
-//   wizard-analysis-phases and its three activity lines (no spinner in the column);
+// - wizard-workflows-analyzing (#781): the role="status" wrapper over the dimmed rows (no spinner in the column; its
+//   activity lines gave way to the analysis terminal, #140);
 // - a failed job's row of the left column (data-part="<job>", as the cost's parts) holds
 //   wizard-job-error-<job> (the reason under its title) and wizard-job-retry-<job> (Retry:
 //   api.retryOnboarding(projectId)); its amount reads "—";
@@ -776,27 +776,15 @@ When("I choose {string} in the wizard's suggested workflows", async ({ e2e }, la
   await choice.click();
 });
 
-// #781: the "ways of working" job is held before it reads anything, so the git history's line runs and the
-// other two wait (OnboardingModel.analysisPhases: a running job with no interview yet)
 // While the profile job runs (wizard-analysis data-state="analyzing") the rows wait in the DOM (aria-busy, inert),
-// not shown: the column shows the analysis phases, and wizard-cost the progress and the jobs
-Then("the wizard's suggested workflows wait, not shown, under the analysis phases, with no spinner", async ({ e2e }) => {
+// not shown, under the role="status" overlay; wizard-cost shows the progress and the jobs (#140: what runs is the
+// analysis terminal's, under the jobs; the overlay's activity lines of #781 are gone)
+Then("the wizard's suggested workflows wait, not shown, under the analyzing overlay, with no spinner", async ({ e2e }) => {
   const column = workflowsColumn(e2e.window);
   await expect(column).toHaveAttribute('data-state', 'analyzing');
   const analyzing = column.getByTestId('wizard-workflows-analyzing');
-  await expect(analyzing).toBeVisible();
   await expect(analyzing).toHaveRole('status');
-  const phases = analyzing.getByTestId('wizard-analysis-phases');
-  await expect(phases).toBeVisible();
-  const git = phases.getByTestId('wizard-phase-git');
-  await expect(git).toHaveAttribute('data-state', 'running');
-  await expect(git).toContainText(/git history/i);
-  const files = phases.getByTestId('wizard-phase-files');
-  await expect(files).toHaveAttribute('data-state', 'pending');
-  await expect(files).toContainText(/files/i);
-  const oracle = phases.getByTestId('wizard-phase-oracle');
-  await expect(oracle).toHaveAttribute('data-state', 'pending');
-  await expect(oracle).toContainText(/Oracle/);
+  await expect(analyzing.getByTestId('wizard-analysis-phases'), 'no activity lines in the overlay (#140)').toHaveCount(0);
   await expect(column.locator('.spinner'), 'no spinner in the column').toHaveCount(0);
   const rows = column.getByTestId('wizard-workflows-rows');
   await expect(rows).toHaveCount(1);
@@ -1509,27 +1497,12 @@ Then("the wizard's work model looks like the baseline {string}", async ({ e2e },
 // ---- #781: the analysis says what it is doing and what it found -------------------------------------------------
 // Acceptance tests, written before the code. What the screens expose (ActivityLine, packages/ui-kit/activity-line.js:
 // its root carries data-state = pending | running | done | failed | skipped and the line's test id; done starts with ✓):
-// - step 3: wizard-analysis-phases holds wizard-phase-git, wizard-phase-files and wizard-phase-oracle, shown while
-//   analyzing and, once the analysis ran in this wizard, after it;
+// - step 3's activity lines gave way to the analysis terminal (#140, its own steps file);
 // - step 4: wizard-review-languages in the project card holds the Health tab's language bar
 //   (architecture-languages-bar, architecture-language-segment, architecture-language-legend,
 //   architecture-language-entry, the text "JavaScript 74.3%"; ordered by share, Other last);
 // - wizard-kind-select opens on the detected kind, with no "Detect from the files" option, and
 //   wizard-kind-detected says "Detected: <kind>"; wizard-review-backlog-activity: the Backlog card's line.
-
-const ANALYSIS_PHASE = { 'git history': 'wizard-phase-git', files: 'wizard-phase-files', Oracle: 'wizard-phase-oracle' };
-const analysisPhase = (page, words) => {
-  const id = ANALYSIS_PHASE[words];
-  if (!id) throw new Error(`unknown analysis phase "${words}": one of ${Object.keys(ANALYSIS_PHASE).join(', ')}`);
-  return wizard(page).getByTestId('wizard-analysis-phases').getByTestId(id);
-};
-
-Then("the wizard's {string} analysis phase ends {word} saying {string}", async ({ e2e }, words, state, text) => {
-  const line = analysisPhase(e2e.window, words);
-  await expect(line).toHaveAttribute('data-state', state, { timeout: ANALYSIS_TIMEOUT });
-  await expect(line).toContainText(new RegExp(escapeRe(text), 'i'));
-  if (state === 'done') await expect(line, 'a done line has its check').toContainText('✓');
-});
 
 Then("the review's project card shows the language bar led by {string}, its legend ordered by share", async ({ e2e }, language) => {
   const languages = review(e2e.window).getByTestId('wizard-review-languages');
