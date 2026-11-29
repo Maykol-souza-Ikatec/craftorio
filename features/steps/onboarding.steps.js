@@ -2192,7 +2192,8 @@ Then("the wizard's import error does not read {string}", async ({ e2e }, text) =
 Then('the Projects screen does not list the project {string}', async ({ e2e }, name) => {
   const screen = e2e.window.getByTestId('projects-screen').filter({ visible: true }).first();
   await expect(screen.getByTestId('project-card').filter({ hasText: 'demo-app' }).first()).toBeVisible({ timeout: LOAD_TIMEOUT });
-  await expect(screen.getByTestId('project-card').filter({ hasText: name })).toHaveCount(0);
+  // by the card's title: another project's folder line may hold the name ("repos/notes-99")
+  await expect(screen.getByTestId('project-card').filter({ has: e2e.window.locator('.card-title', { hasText: name }) })).toHaveCount(0);
 });
 
 // ---- #108: Create new project's name: required, and the folder it really gets ---------------------------------------
