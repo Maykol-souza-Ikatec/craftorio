@@ -39,6 +39,7 @@
 // the prompt names the project's `runDefaults` (#133: and each enum input's values). Mode 'auto' (the drawer): the answer's `intent` says plan or register.
 // #791 (po-kinds.js): each issue of a plan gets a kind; a group holds one kind, on that kind's workflow
 // and inputs from the project (`workflowKinds`), and Economy never packs two kinds into one run.
+// #160 (po-reorganize.js, mode 'reorganize'): the planned items of the roadmap rearranged (merged, moved, stages reordered).
 // #90 (po-outside.js): issue text is untrusted data in the report; the answer's `reviews` judge each outside issue
 // (well written, injection suspected, the lines), recorded with the backlog; a suspected one is in no group.
 // Registering an issue (#117, mode 'issue'): the same conversation drafts an issue with the owner,
@@ -96,6 +97,7 @@ const poSplit = require('./po-split');
 const poMockups = require('./po-mockups');
 const poChosen = require('./po-chosen-inputs');
 const poOutside = require('./po-outside');
+const poReorganize = require('./po-reorganize');
 const { mockEpics } = require('./po-mock-epics');
 const {
   kindGroups,
@@ -1382,6 +1384,8 @@ async function ask(/** @type {Record<string, any>} */ { backlogDir, projectId, r
   const previous = readConversation(backlogDir, projectId);
   const turnMode = poChosen.turnMode(mode, { draftOpen: !!currentDraft(previous), mock, scenarioMode: MOCK_SCENARIOS[scenario], question: q });
   let issueMode = turnMode === 'issue';
+  const reorganizeMode = turnMode === 'reorganize'; // #160: nothing planned is answered without a model call
+  const nothingPlanned = reorganizeMode && !poReorganize.plannedItems(data?.roadmap).length;
   const chosenWf = issueMode || !workflow ? null : (workflows || []).find((w) => w.file === workflow) || null;
   const chosen = chosenWf?.file || null;
   const costOff = poChosen.costOff(chosenWf, workflows, byDefault);
@@ -1403,7 +1407,7 @@ async function ask(/** @type {Record<string, any>} */ { backlogDir, projectId, r
   const where = { backlogDir, projectId, runsDir };
   let thread = issueMode ? threadOf(previous, projectId) : null;
   // #240: a plan question another agent sent (handleRequest): its messages carry the request
-  let tag = issueMode ? { mode: 'issue', thread } : request ? { request } : {};
+  let tag = issueMode ? { mode: 'issue', thread } : reorganizeMode ? { mode: 'reorganize' } : request ? { request } : {};
   const record = (message) => (issueMode ? recordIssueMessage(where, message) : appendMessage(backlogDir, projectId, message));
   const staged = issueMode ? (attachments || []).filter((f) => isAttachment(backlogDir, projectId, f)).map((f) => path.resolve(f)) : [];
   const files = moveAttachments(where, thread, staged);
@@ -1421,11 +1425,14 @@ async function ask(/** @type {Record<string, any>} */ { backlogDir, projectId, r
     onItem?.(item);
   };
   try {
-    if (mock) {
+    if (mock || nothingPlanned) {
       let failure = null;
       try {
         // a scenario of the other mode is ignored (the default simulated answer)
-        if (scenario && (MOCK_SCENARIOS[scenario] ?? turnMode) === turnMode) {
+        if (reorganizeMode) {
+          raw = poReorganize.mock({ data, calibration: level, cost: costLevel });
+          analysis = nothingPlanned ? 'Nothing planned: no model was called.' : 'Simulated: no model was called, no code was read.';
+        } else if (scenario && (MOCK_SCENARIOS[scenario] ?? turnMode) === turnMode) {
           raw = mockScenario(scenario, { data, question: q, previous, files, workflow: chosen || byDefault });
           analysis = `Simulated (scenario "${scenario}"): no model was called, no code was read.`;
         } else {
@@ -1447,9 +1454,9 @@ async function ask(/** @type {Record<string, any>} */ { backlogDir, projectId, r
       let tokens;
       let sessionId;
       // #150 / #526: the saved conflict map, a few seconds' wait at most; built in the background when missing
-      const mapOf = issueMode ? null : { backlogDir, projectId, runs, repo: folder, store: storeFor(runsDir) };
+      const mapOf = issueMode || reorganizeMode ? null : { backlogDir, projectId, runs, repo: folder, store: storeFor(runsDir) };
       ({ raw, costUsd, model, invalid, tokens, sessionId, text: analysis } = await withConflictMap(mapOf, (conflictMap) => callAgent({
-        mode: turnMode, question: q, report: (turnMode === 'plan' ? backlogReport : issueReport)({ data, activeRuns, history, workflows, question: q, selection: selected, conflictMap, defaultWorkflow: byDefault, workflow: chosen }),
+        mode: turnMode, question: q, report: (reorganizeMode ? poReorganize.report : turnMode === 'plan' ? backlogReport : issueReport)({ data, activeRuns, history, workflows, question: q, selection: selected, conflictMap, defaultWorkflow: byDefault, workflow: chosen }),
         previous, attachments: files, selection: selected, folder, agent: issueMode ? ISSUE_AGENT : agent, skillsDirs, resolveCommand, onItem: seen, signal, calibration: level, cost: costLevel, workflow: chosen, costOff, timeZone, language, runDefaults, workflowKinds,
       })));
       recordUsage(backlogDir, { projectId, model, tokens, costUsd, sessionId });
@@ -1476,6 +1483,9 @@ async function ask(/** @type {Record<string, any>} */ { backlogDir, projectId, r
     const dir = path.join(threadDir(where, thread), 'analysis');
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, `${message.ts.replace(/[:.]/g, '-')}.md`), `${String(analysis || '').trim()}\n\n\`\`\`json\n${JSON.stringify(raw, null, 2)}\n\`\`\`\n`);
+  } else if (reorganizeMode) {
+    const answer = poReorganize.normalize(raw, { data, workflows, defaultWorkflow: byDefault });
+    message = appendMessage(backlogDir, projectId, { role: 'po', ...tag, text: answer.summary, answer, model, costUsd, ...(invalid ? { invalid } : {}) });
   } else {
     // #670: a question naming a spec: its issues (the model's, or one per phase when simulated) and their mockup coverage
     const spec = poMockups.specProposal({ folder, question: q, issues: raw?.spec?.issues, mock: !!mock });
@@ -1559,6 +1569,7 @@ const TURNS = {
   },
 };
 TURNS.auto = poChosen.autoTurn(TURNS.plan, TURNS.issue);
+TURNS.reorganize = poReorganize.TURN; // #160
 
 // One read-only Claude Code turn in the project folder. An answer that does not validate is kept as
 // prose (no second call: one call per question). Mode 'issue': the issue skills, ISSUE_SCHEMA, and
@@ -1626,7 +1637,7 @@ async function callAgent({ mode = 'plan', question = '', report, previous = [], 
     issueMode ? issueContext(previous) : planMode ? previousExchanges(previous) : '',
     timeZone ? `## The owner's time\n${TimeZone.nowLine(timeZone)}` : '',
     Language.languageLine({ language }), // #327: once per turn, English when unset
-    issueMode ? `## The owner's new message\n${question}` : planMode ? `## The owner's question\n${question}` : '',
+    issueMode ? `## The owner's new message\n${question}` : planMode || mode === 'reorganize' ? `## The owner's question\n${question}` : '',
     others.length ? `## Files the owner attached (read them)\n${others.map((f) => `- ${f}`).join('\n')}` : '',
     `\n---\nAt the end of your response you MUST include a \`\`\`json block with an object that validates against this JSON Schema:\n\`\`\`json\n${JSON.stringify(schema, null, 2)}\n\`\`\``,
   ].filter(Boolean).join('\n\n');

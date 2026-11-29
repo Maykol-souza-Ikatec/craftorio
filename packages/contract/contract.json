@@ -1,5 +1,5 @@
 {
- "hash": "009dd0d52a00",
+ "hash": "dbf653719ffa",
  "entries": [
   {
    "send": "agents-window:agent",
@@ -13390,6 +13390,39 @@
      },
      "required": [
       "projectId"
+     ]
+    },
+    "result": {
+     "type": "object"
+    }
+   }
+  },
+  {
+   "channel": "roadmap:reorganize",
+   "method": "reorganizeRoadmap",
+   "params": [
+    "projectId",
+    "arrangement"
+   ],
+   "schema": {
+    "params": {
+     "type": "object",
+     "properties": {
+      "projectId": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 200,
+       "pattern": "^(?!\\.\\.?$)[^\\\\/\\u0000]+$",
+       "title": "project id",
+       "description": "A project id (projects/<projectId>.json)."
+      },
+      "arrangement": {
+       "type": "object"
+      }
+     },
+     "required": [
+      "projectId",
+      "arrangement"
      ]
     },
     "result": {

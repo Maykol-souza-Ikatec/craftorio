@@ -2,9 +2,9 @@
 // Backlog roadmap (packages/engine/domains/roadmap/roadmap.js): ordered stages of runs per project, each stage after the
 // previous one merged. Every channel returns the Backlog (withIssueRuns), whose `roadmap` the
 // screen shows (apps/desktop/renderer/backlog-roadmap.js); the service's dispatchRoadmaps runs it.
-// #281: an owner edit (save, propose, clear, restore) first keeps the stages as they were
+// #281: an owner edit (save, propose, reorganize, clear, restore) first keeps the stages as they were
 // (packages/engine/domains/roadmap/roadmap-history.js: backlog/<project>.roadmap.history/, the last 20). A save, a proposal that
-// replaces the roadmap, Clear and a restore answer with `edit` ({ id, label }): the last such edit of
+// replaces the roadmap, a reorganization (#160), Clear and a restore answer with `edit` ({ id, label }): the last such edit of
 // a project is the one roadmap:undo takes back (packages/engine/domains/roadmap/roadmap-undo.js), kept in memory until the next
 // one. roadmap:versions lists the kept versions and roadmap:restore-version puts one back; both
 // follow Undo's rule and never stop a run.
@@ -179,6 +179,22 @@ module.exports = (ctx) => {
         labelEstimates(projectId, proposal?.stages, [...(dropped || []), ...(awaitingOwner || [])]);
         const edit = edited(project(projectId), before, replace ? 'Replaced the roadmap' : 'Added a proposal to the roadmap', { undoable: !!replace });
         return { ...withEdit(projectId, edit), dropped, awaitingOwner: awaitingOwner || [] };
+      },
+    },
+    // #160 the Product Owner's reorganization ({ stages: [{ id?, name?, items: [{ id?, workflow, issues, ... }] }] }):
+    // only the planned items change (roadmap-reorganize.js), in one save; never refused for a live run, refused with nothing planned
+    {
+      channel: 'roadmap:reorganize',
+      method: 'reorganizeRoadmap',
+      params: ['projectId', 'arrangement'],
+      schema: { params: args({ projectId: PROJECT_ID, arrangement: OBJECT }, ['projectId', 'arrangement']), result: OBJECT },
+      fn: async ({ projectId, arrangement }) => {
+        const id = project(projectId);
+        const before = stagesOf(id);
+        roadmaps.reorganize(ctx.ws.backlog, id, arrangement, { issues: synced(projectId), alive: ctx.runAlive });
+        const edit = edited(id, before, 'Reorganized the roadmap');
+        await ctx.dispatchRoadmaps();
+        return withEdit(projectId, edit);
       },
     },
     // simulated: every item runs as a simulation (mock runs), whatever its own setting; stage: a

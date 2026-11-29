@@ -18,7 +18,8 @@
 //   each decision; a reason may outlive its input (one equal to the project's value is not stored).
 // - runDefaultsSection(runDefaults, mode): a plan turn's prompt section on the project's configuration.
 // - turnMode(mode, ...): what an 'auto' question (the drawer) is before the turn: a draft still open is
-//   revised ('issue'); simulated, the scenario or the message tells; else it stays 'auto'.
+//   revised ('issue'); a question asking to reorganize or regroup the roadmap is 'reorganize' (#160, real or
+//   simulated); simulated, the scenario or the message tells; else it stays 'auto'.
 // - autoTurn(plan, issue): the real 'auto' turn: the plan's and the issue's rules, an answer of either
 //   shape, `intent` saying which (no intent is a plan).
 // - costOff(chosen, workflows, byDefault): no Cost step for a plan (#235): the workflow sent with the
@@ -38,6 +39,8 @@ const {
 } = require('@craftorio/shared/run-inputs');
 
 const REGISTER = /regist(rar|re|er)|file an issue/i;
+// #160: a question that asks to rearrange the roadmap ("Reorganize the roadmap", "Group these issues", pt-BR too)
+const REORGANIZE = /reorgani[sz]|regroup|group these|agrup/i;
 // what the prompt names of the project's run defaults, in this order
 const PROMPT_KEYS = ['kind', 'variant', 'mode', 'test_order', 'language', 'e2e_tests', 'screenshots', 'test_command', 'check_command', 'e2e_command'];
 
@@ -92,6 +95,7 @@ const INTENT_RULE = 'Decide from the owner\'s message what they want and say it 
 function turnMode(mode, { draftOpen, mock, scenarioMode, question }) {
   if (mode !== 'auto') return mode;
   if (draftOpen) return 'issue';
+  if (REORGANIZE.test(String(question || ''))) return 'reorganize';
   if (!mock) return 'auto';
   return scenarioMode ?? (REGISTER.test(String(question || '')) ? 'issue' : 'plan');
 }

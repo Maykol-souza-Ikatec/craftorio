@@ -278,8 +278,8 @@ module.exports = (ctx) => {
           out = await productOwner.ask({
             ...base,
             question,
-            // #785: 'auto', the drawer: the Product Owner decides whether it plans or registers
-            mode: ['auto', 'issue'].includes(mode) ? mode : 'plan',
+            // #785: 'auto', the drawer: the Product Owner decides whether it plans or registers; #160: 'reorganize' the roadmap
+            mode: ['auto', 'issue', 'reorganize'].includes(mode) ? mode : 'plan',
             attachments: Array.isArray(attachments) ? attachments : [],
             // #169: the Backlog's selection sent to the Product Owner (plan mode)
             selection: Array.isArray(issues) ? issues : [],

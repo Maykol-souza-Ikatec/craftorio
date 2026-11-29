@@ -10,24 +10,21 @@
 // PR is open waits for its merge and holds its stage (roadmap-status.js). A failed, cancelled or interrupted
 // run pauses the roadmap at its stage (`pausedBy`): the owner resumes the run (#100, `adoptResumed`),
 // retries or skips the item, or stops the roadmap; nothing is skipped or approved by itself.
-// `advance` is the pure sequencing step; the service's `dispatchRoadmaps` applies it after each run
-// and when a workspace opens (a restart continues where it was). `propose` takes the Product
-// Owner's "Build a roadmap" answer (#105) as planned stages; only Start (`state: running`) runs them.
-// Run this stage (#141, `scope: { stage: <id> }`): only that stage's items start, in any order; when
-// they are all finished the roadmap pauses ("Stage N done") with the scope cleared, so Start then
-// runs the whole roadmap from its first unfinished stage. The bar's "Pause after this stage" (#391,
-// `pauseAfterStage`) sets the same scope on the current stage, with `pauseAfter: true`.
-// The items' issue texts are read-only copies (#168): each sync refreshes the items not started yet
-// (`refreshCopies`), and the service reads the issues again right before a start (an item whose
-// issues are all closed then is skipped, `skipClosed`).
-// Live roadmap (#164, `live`, packages/engine/domains/roadmap/live-roadmap.js): when the last stage of a live roadmap ends,
-// `advance` asks for a refill (`refill: true`) instead of ending it; the service adds the Product
-// Owner's next stages (`propose` keeps a running roadmap running, #654) and the roadmap goes on.
-// Cost (#205, #206): an item keeps the Product Owner's Cost choices (`cost`: the step, the inputs it
-// set, the grouping); a test-batch item (`testsLater`) tests the issues of the stage before it, so it
-// may name issues another item holds and runs even when they are closed. The budget cap (packages/engine/domains/usage/budget.js)
-// pauses a roadmap before a start (`budget`: the period, spent, cap and next stage); "Resume anyway"
-// records `budgetWaived` (the day or night it covers) and Start clears the pause.
+// `advance` is the pure sequencing step; the service's `dispatchRoadmaps` applies it after each run and when a
+// workspace opens (a restart continues where it was). `propose` takes the Product Owner's "Build a roadmap"
+// answer (#105) as planned stages; only Start (`state: running`) runs them. `reorganize` (#160,
+// roadmap-reorganize.js) rewrites only the planned items as the Product Owner rearranged them.
+// Run this stage (#141, `scope: { stage: <id> }`): only that stage's items start, in any order; when they are
+// all finished the roadmap pauses ("Stage N done") with the scope cleared, so Start then runs the whole roadmap
+// from its first unfinished stage. "Pause after this stage" (#391, `pauseAfterStage`): the same, `pauseAfter: true`.
+// The items' issue texts are read-only copies (#168): each sync refreshes the items not started yet (`refreshCopies`),
+// and the service reads the issues again right before a start (all closed: skipped, `skipClosed`).
+// Live roadmap (#164, `live`, live-roadmap.js): when the last stage of a live roadmap ends, `advance` asks for a
+// refill (`refill: true`); the service adds the Product Owner's next stages (#654: a running one keeps running).
+// Cost (#205, #206): an item keeps the Product Owner's Cost choices (`cost`: the step, the inputs it set, the
+// grouping); a test-batch item (`testsLater`) tests the issues of the stage before it, so it may name issues another
+// item holds and runs even when they are closed. The budget cap (domains/usage/budget.js) pauses a roadmap before a
+// start (`budget`); "Resume anyway" records `budgetWaived` (the day or night it covers) and Start clears the pause.
 // Cut lines (#260, packages/engine/domains/releases/releases.js): a release is its own entry of the ordered list (#555,
 // `{ kind: 'release', id, name, status?, runId?, shippedAt?, items: [] }` between two stages, "Release
 // here"); moving, disabling, emptying or removing a stage leaves it where it is. When every enabled
@@ -42,10 +39,9 @@
 // Stale edits (#287): every write reads and writes the file in one synchronous step (`updateRoadmap`),
 // so the service's writers never interleave; `readRoadmapAt` gives back the stages a screen read, by
 // their `updatedAt`, for a save based on that read (packages/engine/domains/roadmap/roadmap-merge.js).
-// Rules and writes (#349): the rules (the states, what is finished, the current stage, which owner
-// action applies) are packages/shared/roadmap-model.js, pure and shared with the screens; this module is
-// the only writer of a roadmap's `state`, `pausedBy`, `scope` and item statuses (other modules ask
-// it: `pauseRoadmap`, `finishRoadmap`).
+// Rules and writes (#349): the rules (the states, what is finished, the current stage, which owner action
+// applies) are packages/shared/roadmap-model.js, pure and shared with the screens; this module is the only
+// writer of a roadmap's `state`, `pausedBy`, `scope` and item statuses (`pauseRoadmap`, `finishRoadmap`).
 // Move on (#395): an item whose run waits at a human gate is parked (`itemAction` park, or the stage's
 // `parkStage`): it counts as finished, the next stage starts and the run keeps waiting at its gate,
 // the owner's to answer. Answered later, the item takes the run's outcome (done, or failed without
@@ -53,10 +49,9 @@
 // running one waits for it (#697, `waitsFor`): nothing of it starts until that stage is finished.
 // Stack (#807, roadmap-stack.js): the next stage starts from the branch of an item that waits for its PR's merge.
 // Main stays green (#405, packages/engine/domains/project/base-health.js): a red test on the base puts a fix item in a new stage before the current one (`insertFrontStage`).
-// The waiting refactor stage (#435): a disabled stage marked `waiting` (saved before #132, when
-// packages/engine/fronts/analyser/channels/refactor.js planned Send to Refactor there) stays last: `propose` adds its stages before it, and so does
-// `cleanStages` with the stages a save adds after it (the owner's add stage). Enabled, it loses
-// the marker and becomes a plain stage.
+// The waiting refactor stage (#435): a disabled stage marked `waiting` (saved before #132, when the analyser's
+// refactor channel planned Send to Refactor there) stays last: `propose` adds its stages before it, and so does
+// `cleanStages` with the stages a save adds after it. Enabled, it loses the marker and becomes a plain stage.
 // Screen: fronts/build/views/backlog/backlog-roadmap.js; channels: packages/engine/service/channels/roadmap.js.
 
 const fs = require('fs');
@@ -89,6 +84,7 @@ const {
   forgetGoneParents,
 } = require('./roadmap-dependency');
 const { findingsField } = require('./roadmap-findings');
+const { reorganized } = require('./roadmap-reorganize');
 const {
   stackBase,
   stackOn,
@@ -515,6 +511,9 @@ function propose(dir, projectId, proposal, { replace = false, issues = [], alive
   });
   return { roadmap, dropped, awaitingOwner };
 }
+
+/** #160: the Product Owner's arrangement of the planned items (roadmap-reorganize.js) in one write; never refused for a live run, the state is kept. */
+const reorganize = (dir, projectId, arrangement, { issues = [], alive = null } = {}) => updateRoadmap(dir, projectId, (r) => ({ ...r, stages: cleanStages(reorganized(r, arrangement, { testsLater }), { issues, previous: r, alive }) }));
 
 /** Takes issues out of the items not finished and not running (they were assigned elsewhere); empty items and stages go. */
 function dropIssues(dir, projectId, numbers, { alive = null } = {}) {
@@ -981,6 +980,7 @@ module.exports = {
   readRoadmap,
   readRoadmapAt,
   refreshCopies,
+  reorganize,
   restoreStages,
   roadmapProjects,
   saveStages,
