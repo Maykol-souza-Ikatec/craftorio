@@ -13,8 +13,7 @@
 //   owner's decision of 2026-11-29: fixed at the merge, without waiting for the next run).
 // - view: the findings as the tab reads them, each with its state (new: first seen in the last run; known;
 //   fixed; accepted), sorted by severity, and the counts.
-// - withoutMajor (#159): the findings the tab's "Fix all without a major upgrade" plans (its count in the view's
-//   counts, so the button and the channel read one rule); sameDependency: a package and a shared CVE / GHSA id.
+// - isMalicious (#159): a dependency with a MAL- id; sameDependency: a package and a shared CVE / GHSA id.
 // Fixed findings leave the store after KEEP_FIXED_DAYS. No process, no network: only the store's file.
 
 'use strict';
@@ -202,11 +201,13 @@ function reopen(state, id) {
 
 /**
  * Findings `ids` were filed as `issue`. #158: `where` ('local' | 'advisory' | 'platform') and `visibility` (the
- * repository's, the why) are kept when given; an advisory has no issue, its `advisoryUrl` instead.
+ * repository's, the why) are kept when given; an advisory has no issue, its `advisoryUrl` instead. #170: `packageId`
+ * (security-packages.js) names the suggested package filed as one issue; `at` an earlier filing's time (a finding
+ * that joins a package keeps the package's).
  */
-function setFiled(state, ids, { issue, issueUrl = null, where = null, visibility = null, advisoryUrl = null, now = new Date() }) {
-  const more = { ...(where ? { where } : {}), ...(visibility ? { visibility } : {}), ...(advisoryUrl ? { advisoryUrl } : {}) };
-  for (const id of ids) findingOf(state, id).filed = { issue: issue == null ? null : Number(issue), issueUrl, ...more, at: now.toISOString() };
+function setFiled(state, ids, { issue, issueUrl = null, where = null, visibility = null, advisoryUrl = null, packageId = null, at = null, now = new Date() }) {
+  const more = { ...(where ? { where } : {}), ...(visibility ? { visibility } : {}), ...(advisoryUrl ? { advisoryUrl } : {}), ...(packageId ? { packageId } : {}) };
+  for (const id of ids) findingOf(state, id).filed = { issue: issue == null ? null : Number(issue), issueUrl, ...more, at: at || now.toISOString() };
   return state;
 }
 
@@ -242,19 +243,9 @@ function stateOf(f, state, now = new Date()) {
 const isMalicious = (f) => f.kind === 'dependency' && (f.ids || []).some((id) => /^MAL-/i.test(String(id)));
 
 /**
- * #159 "Fix all without a major upgrade": the open dependency findings (view findings) whose fixed version is not a
- * major upgrade, never a malicious package, nor a group already on the roadmap (a finding's filed.stage).
- * @param {any[]} list
- */
-function withoutMajor(list) {
-  const planned = new Set((list || []).filter((f) => f.filed?.stage).map((f) => f.group));
-  return (list || []).filter((f) => f.kind === 'dependency' && !isMalicious(f) && (f.state === 'new' || f.state === 'known') && f.fixedIn && f.major === false && !planned.has(f.group));
-}
-
-/**
  * The findings as the tab reads them → { findings, counts }. Each finding: its fields, `state`, `group` (the fix it
  * shares), `fixedDate` and `acceptedExpired` (its accepted risk ended at its date). `filedOf(filed)` adds where
- * a filed finding's issue is (its stage, its issue's and PR's state). counts.withoutMajor: withoutMajor's count.
+ * a filed finding's issue is (its stage, its issue's and PR's state).
  */
 function view(state, { now = new Date(), filedOf = (x) => x } = {}) {
   const recent = now.getTime() - RECENT_FIXED_DAYS * DAY;
@@ -281,7 +272,6 @@ function view(state, { now = new Date(), filedOf = (x) => x } = {}) {
     fixedRecently: findings.filter((f) => f.state === 'fixed' && Date.parse(f.fixedDate || '') > recent).length,
     severity: Object.fromEntries(SEVERITIES.map((s) => [s, open.filter((f) => f.severity === s).length])),
     worst: open.length ? open[0].severity : null,
-    withoutMajor: withoutMajor(findings).length,
   };
   return { findings, counts };
 }
@@ -301,6 +291,5 @@ module.exports = {
   setFiled,
   stateOf,
   view,
-  withoutMajor,
   writeState,
 };

@@ -1,8 +1,8 @@
 # =============================================================================
 # Workflow: Security (#159)
-# Fixes one security finding (or one group of findings one upgrade fixes) and proves it with the same tool.
-# The Security tab plans it ("Create issue and prioritize", "Fix all without a major upgrade",
-# packages/engine/fronts/analyser/channels/security.js) with the finding's data as the run's inputs
+# Fixes one security finding (or one package of findings, #170: several upgrades, several code findings) and proves it with the same tool.
+# The Security tab plans it ("Create issue and prioritize", "Create issue and prioritize the package" for a package
+# of findings, #170: packages/engine/fronts/analyser/channels/security.js) with the finding's data as the run's inputs
 # (packages/engine/domains/security/security-workflow.js runInputsOf).
 #
 #   confirm_finding ─┬─ dependency        ─► fix_dependency ──────────────────────────────┐
@@ -64,7 +64,7 @@ inputs:
     label: "Issues"
     type: array
     default: []
-    description: "URLs of the issues this run fixes together, in one branch (Fix all without a major upgrade; one per line)."
+    description: "URLs of the issues this run fixes together, in one branch (one per line)."
   repo_path:
     label: "Repository"
     type: string
@@ -137,22 +137,22 @@ inputs:
     label: "Package"
     type: string
     default: ""
-    description: "The vulnerable or malicious package (a dependency finding)."
+    description: "The vulnerable or malicious package (a dependency finding); one or more, space-separated."
   fixed_version:
     label: "Fixed version"
     type: string
     default: ""
-    description: "The first version that fixes it (a dependency finding)."
+    description: "The first version that fixes it (a dependency finding); several packages: one <package>@<version> each, space-separated."
   rule:
     label: "Rule"
     type: string
     default: ""
-    description: "The tool's rule (a code finding or a secret's kind)."
+    description: "The tool's rule (a code finding or a secret's kind); one or more, space-separated."
   file:
     label: "File"
     type: string
     default: ""
-    description: "The file the finding is in (a code finding or a secret)."
+    description: "The file the finding is in (a code finding or a secret); one or more, space-separated."
   group:
     label: "Group"
     type: string
@@ -303,8 +303,8 @@ steps:
       {{ inputs.task }}
       </task>
       Package `{{ inputs.package }}`, fixed in `{{ inputs.fixed_version }}`, reported by {{ inputs.tool }} (findings: {{ inputs.findings | join(', ') }}).
-      {% if inputs.issues | length > 1 %}This run fixes several groups of findings together (issues: {{ inputs.issues | join(', ') }}): upgrade each package to its fixed version.
-      {% endif %}{% if steps.confirm_finding.output %}Before the fix: {{ steps.confirm_finding.output.message }}
+      Upgrade each package to its fixed version (several packages: `fixed_version` lists them as `<package>@<version>`) in this one run, with one lock file regeneration, so every finding of the package is gone at the final check.
+      {% if steps.confirm_finding.output %}Before the fix: {{ steps.confirm_finding.output.message }}
       {% endif %}{% else %}Back on your upgrade:
       {% if previous_step in ['final_check', 'still_reported'] %}The final check failed: {{ steps.final_check.output.message }}
       {% if steps.final_check.output.still | length %}Still reported:
@@ -428,6 +428,7 @@ steps:
       {{ inputs.task }}
       </task>
       Rule `{{ inputs.rule }}` of {{ inputs.tool }} in `{{ inputs.file }}`.
+      Fix every finding of the package ({{ inputs.findings | join(', ') }}): each rule named above, in each file named above.
       {% if steps.confirm_finding.output %}Before the fix: {{ steps.confirm_finding.output.message }}
       {% endif %}{% else %}Back on your fix:
       {% if previous_step in ['final_check', 'still_reported'] %}The final check failed: {{ steps.final_check.output.message }}

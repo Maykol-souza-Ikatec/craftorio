@@ -172,7 +172,7 @@ module.exports = (ctx) => {
   /**
    * Plans issue `number` on the Refactor workflow (addToRoadmap's `mode`); the core of addToRoadmap, also
    * a finding's "Create issue and prioritize" (#730, no proposal): { stage, waiting, before, target }.
-   * #159: `numbers` plans several issues as one item (the Security tab's "Fix all without a major upgrade");
+   * #159: `numbers` plans several issues as one item;
    * `findings` ([{ id, label }]) are kept on the item for its row.
    */
   async function planIssue(p, { number, numbers = [number], files, reason, findings = null }, { mode = 'cadence', on = REFACTOR_ITEM } = {}) {
@@ -335,6 +335,19 @@ module.exports = (ctx) => {
     const on = { workflow: SECURITY_WORKFLOW, workflowName: security.name || SECURITY_WORKFLOW, stageName: 'Security', inputs: { ...way, ...inputs }, score: false };
     const { stage, waiting } = await planIssue(p, { numbers: numbers.map(Number), files, reason, findings }, { on });
     return { stage, waiting };
+  };
+  // #170: a new finding joins a prioritized Security package: the item of issue `number` takes the package's new
+  // inputs, files' findings and labels, only while it is planned and its run never started → whether it changed
+  ctx.joinSecurityItem = (projectId, { number, inputs, findings }) => {
+    const p = projectOf(projectId);
+    const roadmap = roadmapOf(p.id);
+    const held = (x) => x.workflow === SECURITY_WORKFLOW && (x.issues || []).some((i) => Number(i.number) === Number(number));
+    const item = roadmap.stages.flatMap((s) => s.items || []).find(held);
+    if (!item || item.status !== 'planned' || item.runId || (item.runs || []).length) return false;
+    const stages = roadmap.stages.map((s) => (!s.items ? s : { ...s, items: s.items.map((x) => (x.id === item.id ? { ...x, inputs: { ...x.inputs, ...inputs }, findings } : x)) }));
+    // (the edited item keeps its id, so cleanItem keeps its run state)
+    asClient(() => roadmaps.saveStages(ctx.ws.backlog, p.id, stages, { issues: syncedIssues(p.id), alive: ctx.runAlive }));
+    return true;
   };
 
   // #730 Create issue and prioritize: the finding's issue planned as addToRoadmap plans a proposal, enabled

@@ -18,10 +18,16 @@
 //   finding the same fix closes (one issue for them); `prioritize` also plans it on the Security workflow
 //   (#159, workflows/security.yaml: ctx.fileSecurityIssue / ctx.planSecurityIssue of channels/refactor.js), the
 //   group's data as the run's inputs (security-workflow.js runInputsOf) and its findings on the item. Never a gate crossed.
-// - security:fixAllWithoutMajor (#159): every open dependency finding fixed without a major upgrade and not yet on
-//   the roadmap (security-findings.js withoutMajor, also the view's counts.withoutMajor the button reads), one issue
-//   per group, ONE roadmap item on the Security workflow → { ids, stage, issues }. The item's inputs add the
-//   group's advisory ids (`ids`), which the run's final check matches with the package.
+//   The item's inputs add the group's advisory ids (`ids`), which the run's final check matches with the package.
+// - security:packages (#170): the packages of the open findings (security-packages.js suggestPackages: the non-major
+//   upgrades of an ecosystem together, each major upgrade, code by rule or folder, each secret, a malicious package
+//   first); a prioritized package (its findings filed as one issue) carries `filed`, its place.
+// - security:createPackageIssue (#170): the findings asked (a suggested package's, some maybe unselected, or a
+//   package made by hand) filed as ONE issue (where #158 says) and planned as ONE item on the Security workflow with
+//   all of them; no Product Owner call (#161), no issue per finding. The record keeps the suggested `packageId`: a
+//   new open finding first seen after it that fits the same package joins its issue (a local issue's text is written
+//   again) and item (ctx.joinSecurityItem of channels/refactor.js: only while it is planned and never started), after
+//   a security:run and on security:packages.
 //   #158: a finding of a public repository is never a public issue. The repository's visibility is read first
 //   (host.repoVisibility, else the platform's CLI through run-pr.js readRepoVisibility; cached with the project,
 //   an hour), unknown counting as public: public/unknown → a local issue (ctx.fileSecurityLocalIssue, never pushed),
@@ -43,6 +49,7 @@ const backlog = require('@craftorio/engine/domains/backlog/backlog');
 const localBacklog = require('@craftorio/engine/domains/backlog/local-backlog');
 const findings = require('@craftorio/engine/domains/security/security-findings');
 const issues = require('@craftorio/engine/domains/security/security-issue');
+const securityPackages = require('@craftorio/engine/domains/security/security-packages');
 const securityRun = require('@craftorio/engine/domains/security/security-run');
 const securityWorkflow = require('@craftorio/engine/domains/security/security-workflow');
 const tools = require('@craftorio/engine/domains/security/security-tools');
@@ -83,8 +90,14 @@ const TOOL = shape({
   simulated: BOOL, skipped: listOf(STRING),
 }, ['id', 'name', 'category', 'phase', 'soon', 'applies', 'state']);
 const COUNTS = shape({
-  open: INT, new: INT, filed: INT, accepted: INT, fixed: INT, fixedRecently: INT, severity: OBJECT, worst: nullable(STRING), withoutMajor: INT,
+  open: INT, new: INT, filed: INT, accepted: INT, fixed: INT, fixedRecently: INT, severity: OBJECT, worst: nullable(STRING),
 }, ['open', 'new', 'filed', 'accepted', 'fixed', 'fixedRecently', 'severity', 'worst']);
+// #170: a package of findings (security-packages.js), `filed` once it is prioritized
+const PACKAGE = shape({
+  id: STRING, kind: STRING, title: STRING, findingIds: listOf(STRING), count: INT, tools: listOf(STRING), ecosystem: STRING, packages: listOf(STRING), filed: nullable(OBJECT),
+}, ['id', 'kind', 'title', 'findingIds', 'count', 'tools', 'filed']);
+// #170: the most findings one package files
+const MAX_PACKAGE = 500;
 const FINDING = shape({
   id: STRING, kind: STRING, severity: STRING, cvss: nullable(NUMBER), title: STRING, package: STRING, version: STRING, ids: listOf(STRING),
   rule: STRING, file: STRING, line: INT, commit: STRING, fixedIn: nullable(STRING), major: nullable(BOOL), path: listOf(STRING),
@@ -186,11 +199,14 @@ module.exports = (ctx) => {
     } finally {
       running.delete(p.id);
     }
+    // #170: a new finding that fits a prioritized package not started joins it
+    try { await joinPackages(p); } catch (e) { console.error('Security packages:', e.message); }
     return { ran, counts: findings.view(findings.readState(root(), p.id)).counts, update };
   }
 
+  const isOpen = (f) => f.state === 'new' || f.state === 'known';
   // a filed finding's issue closed, or its PR merged
-  const done = (place) => place?.issueState === 'closed' || place?.prState === 'merged';
+  const done =(place) => place?.issueState === 'closed' || place?.prState === 'merged';
 
   // #158: a local issue the sync renumbered (local-backlog.js renumberLocalIssues) stays its finding's: a filed
   // record's number → the issue's current one (service/areas/backlog.js does the same for runs and cards)
@@ -320,37 +336,95 @@ module.exports = (ctx) => {
     findings: group.map((f) => ({ id: f.id, label: issues.findingLabel(f) })),
   });
 
-  // #159 "Fix all without a major upgrade": every open dependency finding a non-major upgrade fixes, one issue per
-  // group (as createIssue files it, where #158 says) and ONE roadmap item on the Security workflow for them all; a
-  // group already on the roadmap (its issue has a stage) is left out, as createIssue does not plan it twice
-  async function fixAllWithoutMajor({ projectId }) {
+  // #170: a package's findings are of one family (the run's branch): dependencies, code, or one secret
+  const familyOf = (f) => (f.kind === 'dependency' ? 'dependency' : f.kind === 'secret' ? 'secret' : 'code');
+  const unique = (list) => [...new Set(list.filter(Boolean))];
+
+  // #170 Create issue and prioritize the package: the findings asked (a suggested package's, some maybe unselected,
+  // or a package made by hand: no packageId) filed as ONE issue where #158 says and planned as ONE item on the
+  // Security workflow with all of them as its inputs; no Product Owner, no issue per finding
+  async function createPackageIssue({ projectId, findingIds, packageId = null }) {
     const p = projectOf(projectId);
     if (filing.has(p.id)) throw clientError('An issue of this project is being filed: try again in a moment.');
     filing.add(p.id);
     try {
-      const list = securityWorkflow.withoutMajor(placedView(p, findings.readState(root(), p.id)).findings);
-      if (!list.length) throw clientError('No open finding is fixed without a major upgrade.');
-      const current = currentNumber(p);
-      const numbers = [];
-      for (const key of [...new Set(list.map((f) => f.group))]) {
-        const group = list.filter((f) => f.group === key);
-        // a group filed already (an issue, or a private advisory with no issue) keeps its record
-        let filed = group.find((f) => f.filed?.issue || f.filed?.advisoryUrl)?.filed || null;
-        if (!filed) {
-          filed = await fileGroup(p, group[0], group, false);
-          const now = findings.readState(root(), p.id);
-          findings.setFiled(now, group.map((f) => f.id).filter((id) => now.findings[id]), filed);
-          findings.writeState(root(), p.id, now);
-        }
-        const issue = current(filed)?.issue;
-        if (issue && !numbers.includes(Number(issue))) numbers.push(Number(issue));
-      }
-      if (!numbers.length) throw clientError('The findings were filed but no issue can be planned.');
-      const { stage } = await ctx.planSecurityIssue(p.id, planOf(numbers, list, `Security: ${list.length} findings fixed without a major upgrade`));
-      return { ids: list.map((f) => f.id), stage, issues: numbers };
+      const list = findings.view(findings.readState(root(), p.id)).findings;
+      const byId = new Map(list.map((f) => [f.id, f]));
+      const asked = unique((findingIds || []).map(String));
+      const unknown = asked.find((id) => !byId.has(id));
+      if (unknown) throw clientError(`Unknown finding: ${unknown}`);
+      const group = asked.map((id) => byId.get(id)).filter((f) => isOpen(f) && !f.filed);
+      if (!group.length) throw clientError('No finding left to file: the findings asked are filed, fixed or accepted already.');
+      if (unique(group.map(familyOf)).length > 1) throw clientError('A package holds one kind of finding (dependencies, code or a secret): make one package per kind.');
+      if (group.filter((f) => f.kind === 'secret').length > 1) throw clientError('Each secret is a package of its own: each needs its own rotation.');
+      const filed = await fileGroup(p, group[0], group, false);
+      const ids = group.map((f) => f.id);
+      const now = findings.readState(root(), p.id);
+      findings.setFiled(now, ids.filter((id) => now.findings[id]), { ...filed, packageId: packageId || null });
+      findings.writeState(root(), p.id, now);
+      const current = currentNumber(p)(filed);
+      if (current.issue) await ctx.planSecurityIssue(p.id, planOf([current.issue], group, issues.issueTitle(group)));
+      return { ids, filed: placed(ctx.filedPlace?.(p.id) || ((x) => x), current) };
     } finally {
       filing.delete(p.id);
     }
+  }
+
+  // #170: an open finding filed nowhere yet, first seen after a prioritized package was filed and fitting its rule
+  // (the same suggested package id), joins that package's issue and item while its run has not started
+  async function joinPackages(p) {
+    const state = findings.readState(root(), p.id);
+    const open = placedView(p, state).findings.filter(isOpen);
+    const byId = new Map(open.map((f) => [f.id, f]));
+    for (const pkg of securityPackages.suggestPackages(open)) {
+      const members = pkg.findingIds.map((id) => byId.get(id));
+      const lead = members.find((f) => f.filed?.packageId === pkg.id && f.filed.issue && f.filed.stage);
+      const joining = lead ? members.filter((f) => !f.filed && String(f.firstSeen || '') >= String(lead.filed.at || '')) : [];
+      if (!joining.length) continue;
+      const raw = state.findings[lead.id].filed;
+      const filedTogether = open.filter((f) => f.filed?.packageId === pkg.id && f.filed.issue === lead.filed.issue);
+      const all = [...filedTogether, ...joining];
+      const plan = planOf([lead.filed.issue], all, '');
+      if (!ctx.joinSecurityItem?.(p.id, { number: lead.filed.issue, inputs: plan.inputs, findings: plan.findings })) continue;
+      const now = findings.readState(root(), p.id);
+      findings.setFiled(now, joining.map((f) => f.id).filter((id) => now.findings[id]), { ...raw });
+      findings.writeState(root(), p.id, now);
+      // a platform's issue has no edit command here: only its roadmap item takes the new finding
+      if (raw.where === 'local') {
+        const issue = issues.issueOf(all);
+        try { localBacklog.updateLocalIssue(ctx.ws.backlog, p.id, lead.filed.issue, { title: issue.title, body: issue.text }); } catch (e) { console.error('Security package issue:', e.message); }
+      }
+    }
+  }
+
+  // #170: the packages of the open findings: a prioritized package (its findings filed as one issue) as it was
+  // filed, with its place (`filed`); the others as security-packages.js suggests them; a malicious package first
+  async function packagesOf({ projectId }) {
+    const p = projectOf(projectId);
+    await joinPackages(p);
+    const open = placedView(p, findings.readState(root(), p.id)).findings.filter(isOpen);
+    const keyOf = (filed) => (filed.issue ? `${filed.packageId || ''}#${filed.where || ''}#${filed.issue}` : filed.advisoryUrl || '');
+    const filedGroups = new Map();
+    for (const f of open.filter((x) => x.filed && keyOf(x.filed))) filedGroups.set(keyOf(f.filed), [...(filedGroups.get(keyOf(f.filed)) || []), f]);
+    const prioritized = [...filedGroups.values()].map((members) => {
+      const filed = members[0].filed;
+      const [one, ...more] = securityPackages.suggestPackages(members);
+      const alike = one && !more.length ? one : null;
+      const kind = filed.packageId ? String(filed.packageId).split(':')[0] : alike?.kind || 'manual';
+      return {
+        ...(alike || {}),
+        id: filed.packageId || `issue:${filed.issue || filed.advisoryUrl}`,
+        kind,
+        title: alike?.title || `${members.length} findings`,
+        findingIds: members.map((f) => f.id),
+        count: members.length,
+        tools: unique(members.flatMap((f) => f.tools || [])),
+        filed,
+      };
+    });
+    const suggested = securityPackages.suggestPackages(open.filter((f) => !f.filed || !keyOf(f.filed))).map((x) => ({ ...x, filed: null }));
+    const order = (kind) => { const i = securityPackages.KIND_ORDER.indexOf(kind); return i < 0 ? securityPackages.KIND_ORDER.length : i; };
+    return { packages: [...prioritized, ...suggested].sort((a, b) => order(a.kind) - order(b.kind)) };
   }
 
   // a change to one finding of the store → what the tab reads again
@@ -439,11 +513,21 @@ module.exports = (ctx) => {
       fn: createIssue,
     },
     {
-      channel: 'security:fixAllWithoutMajor',
-      method: 'fixAllSecurityWithoutMajor',
+      channel: 'security:packages',
+      method: 'securityPackages',
       params: ['...opts'],
-      schema: { params: ON_PROJECT, result: shape({ ids: listOf(STRING), stage: INT, issues: listOf(INT) }, ['ids', 'stage', 'issues']) },
-      fn: fixAllWithoutMajor,
+      schema: { params: ON_PROJECT, result: shape({ packages: listOf(PACKAGE) }, ['packages']) },
+      fn: packagesOf,
+    },
+    {
+      channel: 'security:createPackageIssue',
+      method: 'createSecurityPackageIssue',
+      params: ['...opts'],
+      schema: {
+        params: args({ projectId: PROJECT_ID, findingIds: { ...listOf(FINDING_ID), minItems: 1, maxItems: MAX_PACKAGE }, packageId: nullable({ ...STRING, maxLength: 200 }) }, ['projectId', 'findingIds']),
+        result: shape({ filed: OBJECT, ids: listOf(STRING) }, ['filed', 'ids']),
+      },
+      fn: createPackageIssue,
     },
     {
       channel: 'security:acceptRisk',

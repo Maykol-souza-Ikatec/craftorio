@@ -5,9 +5,14 @@
 // ("upgrade lodash 4.17.20 → 4.17.21, no major upgrade"), the dependency path, the tools that found it and
 // the references; a fix that needs a major upgrade says so and points to the dependency policy
 // (skills/dependency-audit-policy: never a major upgrade on its own). A secret's issue names its rule, file,
-// line and commit, never a value, and says so to whoever works on it. Pure: no file, no process.
+// line and commit, never a value, and says so to whoever works on it. #170: a package of findings (several
+// dependency packages, several code places; security-packages.js) is one issue too: its suggested fix has one line
+// per package (its highest fixed version) or per place, its title names the packages or the files.
+// Pure: no file, no process.
 
 'use strict';
+
+const { compareVersions } = require('./security-parsers');
 
 const LABEL = 'security';
 const LABEL_COLOR = 'B60205';
@@ -25,8 +30,24 @@ const findingLabel = (f) => (f.kind === 'dependency' ? `${f.package}${f.version 
 const short = (commit) => String(commit || '').slice(0, 12);
 const cap = (text) => String(text).slice(0, 200);
 
-/** The suggested fix of a group of findings, one line. */
+// #170: the findings of a package by what one fix line closes (a dependency package, a code place), in order
+function fixParts(findings) {
+  const keyOf = (f) => (f.kind === 'dependency' ? `dep:${f.package}` : f.kind === 'secret' ? `secret:${f.id}` : `code:${place(f)}:${f.rule}`);
+  const parts = new Map();
+  for (const f of findings) parts.set(keyOf(f), [...(parts.get(keyOf(f)) || []), f]);
+  return [...parts.values()];
+}
+// a package's findings with the highest fixed version first (the one line names the version that fixes them all)
+const byFix = (list) => [...list].sort((a, b) => (a.fixedIn && b.fixedIn ? compareVersions(String(b.fixedIn), String(a.fixedIn)) : a.fixedIn ? -1 : b.fixedIn ? 1 : 0));
+
+/** The suggested fix of a group of findings: one line, or (#170, a package) one line per package or place. */
 function fixLine(findings) {
+  const parts = fixParts(findings);
+  if (parts.length === 1) return fixOf(byFix(parts[0]));
+  return parts.map((part) => `- ${fixOf(byFix(part))}`).join('\n');
+}
+
+function fixOf(findings) {
   const f = findings[0];
   if (f.kind === 'dependency') {
     if (!f.fixedIn) return `No fixed version of \`${f.package}\` is published yet: replace it, or accept the risk with a reason.`;
@@ -43,6 +64,14 @@ function fixLine(findings) {
 /** The issue's title of a group of findings. */
 function issueTitle(findings) {
   const f = findings[0];
+  const parts = fixParts(findings);
+  if (parts.length > 1) {
+    // #170: a package of several dependencies or places
+    const names = [...new Set(findings.map((x) => x.package))];
+    if (findings.every((x) => x.kind === 'dependency')) return cap(`Security: upgrade ${names.length} packages (${names.join(', ')})`);
+    const files = [...new Set(findings.map((x) => x.file).filter(Boolean))];
+    return cap(`Security: ${findings.length} findings in ${files.join(', ')}`);
+  }
   if (f.kind === 'dependency') {
     const ids = findings.map(mainId).filter(Boolean);
     const what = f.fixedIn ? `upgrade ${f.package} ${f.version ? `${f.version} → ` : 'to '}${f.fixedIn}` : `${f.package}${f.version ? ` ${f.version}` : ''} has no fixed version`;
@@ -68,8 +97,11 @@ function issueText(findings) {
   const check = f.kind === 'dependency'
     ? `- [ ] The Security tab no longer reports ${findings.map(mainId).filter(Boolean).join(', ') || 'it'} after a new run`
     : '- [ ] The Security tab no longer reports it after a new run';
+  const several = fixParts(findings).length > 1;
   const tasks = f.kind === 'dependency'
-    ? '- [ ] Upgrade the package and update the lock file\n- [ ] Run the tests'
+    ? `- [ ] Upgrade ${several ? 'each package' : 'the package'} and update the lock file${several ? ' once' : ''}\n- [ ] Run the tests`
+    : several && f.kind !== 'secret'
+      ? '- [ ] Fix each finding\n- [ ] Add a test that pins each fix'
     : f.kind === 'secret'
       ? '- [ ] Revoke and replace the credential\n- [ ] Remove it from the code (and from the history when the policy asks for it)'
       : '- [ ] Fix the code\n- [ ] Add a test that pins the fix';

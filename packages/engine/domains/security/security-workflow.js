@@ -3,15 +3,16 @@
 // and what the run's final check (`type: security_rerun`, engine/run/security-rerun-step.js) reads.
 // - runInputsOf(group): the view findings (security-findings.js view) one fix closes → the run's inputs { tool,
 //   kind, package, fixed_version, rule, file, group, major, findings }. `tool` is the leading tool (tools[0]), a
-//   dependency with a MAL- id is `malicious`, a field the kind has not is ''. Several packages (the tab's "Fix all
-//   without a major upgrade") are space-separated in `package`, each `fixed_version` as `<package>@<version>`; a
-//   package fixed at several versions takes the highest. A secret's value never is an input: only its file and rule.
+//   dependency with a MAL- id is `malicious`, a field the kind has not is ''. Several packages (#170: a package of
+//   findings, security-packages.js) are space-separated in `package`, each `fixed_version` as `<package>@<version>`; a
+//   package fixed at several versions takes the highest. A code package's rules and files are space-separated in
+//   `rule` and `file`; `group` is 'package' when the findings share no fix. A secret's value never is an input: only
+//   its file and rule.
 // - advisoryIdsOf(group): the group's public ids (CVE, GHSA...), the run's `ids` input.
-// - withoutMajor(findings): security-findings.js's (one rule for the tab's button and its channel).
 // - stillReported(inputs, raws): the raw findings (security-parsers.js) of the tools run again that are still the
 //   run's finding: a dependency or a malicious package by package and one of its `ids` (security-findings.js
 //   sameDependency; by package alone when the run has no ids), a secret by file (and line when given), a code
-//   finding by rule and file.
+//   finding by one of the rules and one of the files.
 // - seenOf(raws) / newOf(raws, seen): the dependency vulnerabilities the scanners report as `<package>#<id>` keys,
 //   and the raws whose keys were not seen before the fix (what an upgrade brought).
 // - proofToolOf(inputs): the tool that proves the finding on the run's checkout: the finding's own, but for one
@@ -29,13 +30,12 @@ const {
   isMalicious,
   packageKey,
   sameDependency,
-  withoutMajor,
 } = require('./security-findings');
 const { compareVersions } = require('./security-parsers');
 
 const KINDS = ['code', 'dependency', 'malicious', 'secret'];
-// the group of a "Fix all without a major upgrade" (several upgrades in one run)
-const SEVERAL = 'without-major';
+// #170: the group of a package of findings (several fixes in one run)
+const PACKAGE = 'package';
 // the tools that read the platform's alerts, not the checkout
 const PLATFORM_TOOLS = new Set(['platform-alerts']);
 const MAX_SEEN = 2000;
@@ -57,14 +57,16 @@ function runInputsOf(group) {
   const packages = onPackage ? unique(list.map((f) => f.package)) : [];
   const fixedOf = (name) => highest(list.filter((f) => f.package === name && f.fixedIn).map((f) => String(f.fixedIn)));
   const fixes = packages.filter(fixedOf).map((name) => `${name}@${fixedOf(name)}`);
+  // #170: a code package carries each of its rules and files; a secret only its own (one rotation per run)
+  const places = kind === 'code' ? list.filter((f) => kindOf(f) === 'code') : [lead];
   return {
     tool: (lead.tools || [])[0] || '',
     kind,
     package: packages.join(' '),
     fixed_version: packages.length > 1 ? fixes.join(' ') : (packages[0] && fixedOf(packages[0])) || '',
-    rule: onPackage ? '' : lead.rule || '',
-    file: onPackage ? '' : lead.file || '',
-    group: unique(list.map((f) => f.group)).length > 1 ? SEVERAL : lead.group || '',
+    rule: onPackage ? '' : unique(places.map((f) => f.rule)).join(' '),
+    file: onPackage ? '' : unique(places.map((f) => f.file)).join(' '),
+    group: unique(list.map((f) => f.group)).length > 1 ? PACKAGE : lead.group || '',
     major: list.some((f) => f.major === true),
     findings: list.map((f) => f.id),
   };
@@ -103,7 +105,10 @@ function stillReported(inputs, raws) {
     const line = Number(inputs.line) || 0;
     return list.filter((r) => r.kind === 'secret' && r.file === file && (!line || r.line === line));
   }
-  return list.filter((r) => r.kind === 'code' && r.rule === String(inputs?.rule || '') && r.file === file);
+  // #170: a code package: any of its rules in any of its files
+  const rules = String(inputs?.rule || '').split(/\s+/).filter(Boolean);
+  const files = file.split(/\s+/).filter(Boolean);
+  return list.filter((r) => r.kind === 'code' && rules.includes(r.rule) && files.includes(r.file));
 }
 
 // a dependency raw's keys, one per id
@@ -148,5 +153,4 @@ module.exports = {
   runInputsOf,
   seenOf,
   stillReported,
-  withoutMajor,
 };
