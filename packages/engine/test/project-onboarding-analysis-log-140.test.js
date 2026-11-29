@@ -28,6 +28,10 @@ const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const { EventEmitter } = require('events');
+// Windows runners set core.autocrlf=true globally: every git this test's process starts (the code under test's and
+// the checks') reads the files the same way, or a clean checkout shows as modified
+Object.assign(process.env, { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'core.autocrlf', GIT_CONFIG_VALUE_0: 'false' });
+
 
 // the machine slot the paid jobs take: a folder of this file, never the machine's
 process.env.CRAFTORIO_LOCKS_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'log140-locks-'));

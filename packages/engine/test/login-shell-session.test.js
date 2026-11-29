@@ -15,11 +15,12 @@ test('the login shell runs as the leader of its own session, and its PATH is mer
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'login-shell-session-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const shell = path.join(dir, 'fake-shell');
-  // `ps -o sid=` of its own pid: equal to $$ only when it runs in a session of its own (setsid)
+  // `ps -o pgid=` of its own pid: equal to $$ when it was started detached (setsid makes it the leader of a new
+  // session and process group); macOS's ps has no `sid` column, both have `pgid`
   fs.writeFileSync(shell, [
     '#!/bin/sh',
-    'sid=$(ps -o sid= -p $$ | tr -d " ")',
-    'if [ "$sid" = "$$" ]; then where=own-session; else where=shared-session; fi',
+    'pg=$(ps -o pgid= -p $$ | tr -d " ")',
+    'if [ "$pg" = "$$" ]; then where=own-session; else where=shared-session; fi',
     `printf '__CRAFTORIO_PATH__/fake/%s__CRAFTORIO_PATH__' "$where"`,
     '',
   ].join('\n'), { mode: 0o755 });

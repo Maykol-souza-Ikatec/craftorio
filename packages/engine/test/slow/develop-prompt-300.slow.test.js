@@ -115,7 +115,9 @@ test('develop prompt (#123): stays under 36K characters (10% margin under 40K) w
   const canonical = canonicalPrompt(develop.prompt, runsDir);
   // every machine-dependent path was replaced: what is left does not depend on this checkout
   assert.equal(canonical.includes(fwd(CHECKOUT)) || canonical.includes(CHECKOUT), false, 'no path of this checkout is left in the measured prompt');
-  assert.equal(canonical.includes(fwd(os.tmpdir())) || canonical.includes(os.tmpdir()), false, 'no path of this machine\'s temp folder is left in the measured prompt');
+  // a path under the temp folder (the folder and a separator): the prompt's own words "never to /tmp" are not one
+  const tmpPath = [`${fwd(os.tmpdir())}/`, `${os.tmpdir()}${path.sep}`];
+  assert.equal(tmpPath.some((p) => canonical.includes(p)), false, 'no path of this machine\'s temp folder is left in the measured prompt');
   assert.ok(canonical.length < 36000, `the develop prompt stays under 36K characters with a long run folder (got ${canonical.length}, raw ${develop.prompt.length})`);
 });
 

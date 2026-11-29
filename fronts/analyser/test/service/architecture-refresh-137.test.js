@@ -28,6 +28,10 @@ const path = require('path');
 const arch = require('@craftorio/engine/domains/oracle/oracle-architecture');
 const { makeService } = require('@craftorio/engine/test/service/helpers');
 const { behindRemote } = require('./behind-remote-137');
+// Windows runners set core.autocrlf=true globally: every git this test's process starts (the code under test's and
+// the checks') reads the files the same way, or a clean checkout shows as modified
+Object.assign(process.env, { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'core.autocrlf', GIT_CONFIG_VALUE_0: 'false' });
+
 
 async function setup(t) {
   const { service, api } = makeService(t);
