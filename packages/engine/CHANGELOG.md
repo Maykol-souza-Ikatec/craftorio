@@ -1,5 +1,68 @@
 # @craftorio/engine
 
+## 1.4.0
+
+### Minor Changes
+
+- 9ac413b: The Security tab suggests packages of findings (#170), by rule and without a model: the compatible upgrades of one
+  package manager together, each major upgrade alone, code findings of the same rule or folder together, each secret
+  alone, a malicious package alone and first. "Create issue and prioritize the package" files one issue listing every
+  finding and its fix (local on a public repository, #158) and plans one Security run for all of them, with no Product
+  Owner call. Findings can be unchecked from a package, a package can be made by hand from the list, and a new finding
+  that fits a package planned and not started joins it. New channels `security:packages` and
+  `security:createPackageIssue`; "Fix all without a major upgrade" and `security:fixAllWithoutMajor` are removed.
+- 2eca82e: A security finding of a public repository is never filed as a public issue (#158). Before filing, the Security tab
+  reads the repository's visibility from its platform (cached with the project; unknown counts as public). On a public
+  repository "Create issue" files a local issue, labelled `security`, that the roadmap plans and the runs work on like any
+  other but that is never pushed; a private repository files the platform's issue as before. On GitHub "Create advisory"
+  drafts a private security advisory with the finding's details instead. A run of a local security issue is asked to keep
+  its commit messages and PR description free of the vulnerability's details, and the finding's card says where it was
+  filed and why.
+- b754a58: A project's page gets a Security tab, between Quality and Reports (#154, phase 1 of #153). It runs security tools on
+  the project, free and without AI: npm audit (pnpm audit with a pnpm lock), OSV-Scanner, gitleaks on the whole git
+  history and GitHub's alerts (Dependabot, code scanning, secret scanning). The tools that fit the project are picked from
+  its files, each with its state (not installed, with Install behind the run-command confirmation; never run; up to date;
+  stale after new commits; running; failed) and "Run all". Their results become findings: the same vulnerability named by
+  two tools is one finding, with its severity, CVSS, CVE, the fixed version, the dependency path and the tools that found
+  it. A finding is new, known, fixed (no tool reports it any more, or its issue closed or its pull request merged) or has
+  an accepted risk (a reason and a term of 30 to 365 days; it comes back at the end of the term or when its severity
+  rises). "Create issue" and "Create issue and prioritize" file it with the suggested fix, labelled `security`; findings
+  one upgrade fixes share an issue, planned on the project's Fix workflow. The Summary gains a Security card and the tab a
+  count of its open findings. A secret's value never reaches the screen, the store or an issue. The tools of the next
+  phases (Semgrep, Trivy, zizmor, Electronegativity, OpenSSF Scorecard, licenses, OWASP ZAP) are listed as coming.
+  Severities now have four levels, in the same colours on the Quality tab: critical red, high orange, medium yellow, low
+  blue.
+- 862096d: A dedicated Security workflow (`security.yaml`, #159) fixes a security finding and proves it with the tool that found
+  it: a branch per kind (dependency, code, secret, malicious package), a final check that runs the finding's tool and the
+  dependency scanners again, a major upgrade tried on its own branch before a gate, separate gates for a secret's rotation
+  and for rewriting the history, and a patch release suggested at the end. The Security tab's "Create issue and
+  prioritize" plans on it with the finding's group as the run's inputs, "Fix all without a major upgrade" plans one item
+  for all of them, and the roadmap row lists the item's findings.
+- 03f78be: An install on the `stable` branch is told when a new release is out and can update in one click (#171). At start and
+  once a day the app compares its `HEAD` with `origin/stable` (`git ls-remote`, no API, no account); a failed check
+  (offline) says nothing. A new release shows "New version X.Y.Z available" with that version's CHANGELOG entry,
+  Update now and Later (hidden until the next version). Update now lists the runs in progress first, then fetches,
+  fast-forwards to `origin/stable`, runs `npm install` when the lock file changed and restarts; it is refused with the
+  reason when the checkout has local changes or is not a fast-forward, and goes back to the previous commit when the
+  install fails. On `main` the check is off by default; a packaged app links to the new release's download instead.
+  Settings › About has the check's switch and the last check's time and result. New channels:
+  `app-update:release-check`, `app-update:release-state`, `app-update:release-update`.
+
+### Patch Changes
+
+- 65ef578: The Security tab reads the merged code (#169). Run, Run all and Update the stale ones bring the project's default
+  branch up to its remote first; when it cannot be fast-forwarded (uncommitted changes, another branch, diverged) the tab
+  says why and names the commit the tools read. A tool is stale when its commit is behind the remote too ("N commits on
+  the remote since then"). A Security run that ends with its PR merged runs that finding's tools again, and the app
+  fast-forwards the default branch whenever it reads a run's PR merged. `security:run` answers the update with the same
+  shape as `architecture:analyze` (`DEFAULT_BRANCH_UPDATE`).
+- Updated dependencies [9ac413b]
+- Updated dependencies [2eca82e]
+- Updated dependencies [b754a58]
+- Updated dependencies [862096d]
+- Updated dependencies [03f78be]
+  - @craftorio/shared@1.3.1
+
 ## 1.3.0
 
 ### Minor Changes

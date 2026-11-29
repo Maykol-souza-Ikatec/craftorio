@@ -6,6 +6,29 @@ translation: CHANGELOG.pt-BR.md
 
 Every release of the app, newest first. Items link to their SDLC documents; `#123` links to the issue.
 
+## [1.4.0] - 2026-11-29
+
+> A Security tab with its own workflow, a Product Owner that reorganizes the roadmap, and installs from source that follow the releases. The app's number jumps to the engine's (1.4.0); from here each keeps its own.
+
+### Added
+- **Security tab** on the Project screen: npm audit, OSV-Scanner, gitleaks on the whole history and the platform's alerts as one list of findings, deduplicated, with their state (new, known, fixed, risk accepted) (#154).
+- **Fix packages**: the tab groups findings by rule (the compatible upgrades together, each major upgrade alone, code findings by area, each secret alone, malicious packages first); a package becomes one issue and one run (#170).
+- **Security workflow**: fixes a package and proves it with the same tools; a major upgrade is tried on its own branch and shown at a gate, and once taken it is not asked again; a leaked secret is removed and its rotation and history rewrite stop at gates (#159, #167).
+- **The Product Owner reorganizes the planned roadmap**: merges, moves and reorders planned items, with before and after and Undo (#160).
+- **A new release is announced** to an install on the `stable` branch, with "Update now" (#171).
+
+### Changed
+- **Install from source clones the `stable` branch**, which follows the latest release; `main` is the work in progress.
+- A security finding of a public repository is filed privately, and its runs write neutral commit messages (#158).
+- The Security tab updates main before a scan, and a tool behind the remote reads as stale (#169).
+- The Product Owner sizes an unlabeled issue by its own estimate, labels it, and its warnings never block (#162).
+- Runs pause at 60M tokens of context by default, not 40M.
+- **Accept your repository workflows again**: the hero workflows changed.
+
+### Fixed
+- The Security workflow reads in the interface language (#165).
+- Tests that failed only on the CI runners (Linux, macOS and Windows).
+
 ## [1.2.0] - 2026-11-29
 
 > Redesigned Run, Home, Project and PR screens, a live terminal for a new project's analysis, a project's own workflows as its defaults, and the problems found testing on macOS.

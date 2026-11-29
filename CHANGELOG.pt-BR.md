@@ -6,6 +6,29 @@ source: CHANGELOG.md (English)
 
 Todas as releases do app, da mais nova para a mais antiga. Os itens levam aos seus documentos do SDLC; `#123` leva à issue.
 
+## [1.4.0] - 2026-11-29
+
+> Uma aba de Segurança com workflow próprio, um Product Owner que reorganiza o roadmap, e instalações pelo código-fonte que acompanham as releases. O número do app pula para o do engine (1.4.0); daqui em diante cada um segue o seu.
+
+### Adicionado
+- **Aba de Segurança** na tela de Projeto: npm audit, OSV-Scanner, gitleaks no histórico inteiro e os alertas da plataforma numa lista só de achados, sem repetição, com o estado de cada um (novo, conhecido, corrigido, risco aceito) (#154).
+- **Pacotes de correção**: a aba agrupa os achados por regra (as atualizações compatíveis juntas, cada versão maior sozinha, achados de código por área, cada segredo sozinho, pacotes maliciosos primeiro); um pacote vira uma issue e uma run (#170).
+- **Workflow Security**: corrige um pacote e prova com as mesmas ferramentas; uma versão maior é testada numa branch própria e mostrada num gate, e depois de aceita não é perguntada de novo; um segredo vazado é removido, e a troca da chave e a reescrita do histórico param em gates (#159, #167).
+- **O Product Owner reorganiza o roadmap planejado**: junta, move e reordena itens planejados, com antes e depois e Desfazer (#160).
+- **Aviso de versão nova** para quem instalou pela branch `stable`, com "Atualizar agora" (#171).
+
+### Alterado
+- **A instalação pelo código-fonte clona a branch `stable`**, que acompanha a última release; a `main` é o trabalho em andamento.
+- Um achado de segurança de um repositório público vira issue privada, e as runs dele escrevem commits neutros (#158).
+- A aba de Segurança atualiza a main antes de examinar, e uma ferramenta atrás do remoto aparece como desatualizada (#169).
+- O Product Owner mede uma issue sem rótulo pela própria estimativa, grava o rótulo, e os avisos dele nunca bloqueiam (#162).
+- As runs param em 60M tokens de contexto por padrão, não mais 40M.
+- **Aceite de novo os workflows do repositório**: os workflows hero mudaram.
+
+### Corrigido
+- O workflow Security aparece no idioma da interface (#165).
+- Testes que falhavam só nas máquinas do CI (Linux, macOS e Windows).
+
 ## [1.2.0] - 2026-11-29
 
 > Telas de Execução, Início, Projeto e PR redesenhadas, um terminal ao vivo na análise de um projeto novo, os workflows do próprio repositório como padrão, e os problemas encontrados testando no macOS.
