@@ -505,6 +505,12 @@
   // A row waiting for the owner is tinted amber, a done row is dimmed. `e`: { x, s (its stage's index), n (its place in the
   // stage), v (runView), sts (stationsOf), off (#284: its stage is disabled), badge (grouped by epic: its stage) }.
   const openRows = new Set();
+  // #159: a Security item's findings ("<package> <version>", like the Security tab), one small line each, cut with "…"
+  function findingsHtml(x) {
+    const list = Array.isArray(x.findings) ? x.findings : [];
+    return list.length ? `<ul class="rm-findings" data-testid="roadmap-item-findings">${list.map((f) => `<li data-testid="roadmap-item-finding" title="${esc(f.label || f.id)}">${esc(f.label || f.id)}</li>`).join('')}</ul>` : '';
+  }
+
   // The row's one muted line: its status when no station says it (Planned, Done, Skipped, "Failed to start", #266: a label, never
   // an id), who works at the station, the fix round (#272: "Review asked for fixes · round 2", the same run), what a gate asks,
   // the attempt when the item ran before (#384: "attempt 2"; its earlier runs are in the open row)
@@ -544,7 +550,7 @@
     return `
       <div class="rm-item${e.off ? ' rm-item-off' : ''} rm-${esc(status)}" data-testid="roadmap-item" data-status="${esc(status)}" data-item="${esc(x.id)}" data-stage="${s}"${open ? ' data-open' : ''}${locked || editingNow ? '' : ' draggable="true" data-drag-item'}>
         <div class="rm-row">
-          <div class="rm-cell-run">${count}<ul class="rm-titles${1 < issues.length ? '' : ' one'}">${titles}</ul>${noteHtml(e, sid)}${error}${inputWarning}${ownerActionsHtml(x, r)}</div>
+          <div class="rm-cell-run">${count}<ul class="rm-titles${1 < issues.length ? '' : ' one'}">${titles}</ul>${findingsHtml(x)}${noteHtml(e, sid)}${error}${inputWarning}${ownerActionsHtml(x, r)}</div>
           ${laneHtml(x, v, e.sts, cols, sid)}
           ${progressCellHtml(x, v)}
           <button type="button" class="rm-open" data-rm-open data-testid="roadmap-item-toggle" aria-expanded="${open}" aria-label="${t('backlog_roadmap.run_details')}" title="${t('backlog_roadmap.run_details')}">${LI.open}</button>

@@ -88,6 +88,7 @@ const {
   dependsOnField,
   forgetGoneParents,
 } = require('./roadmap-dependency');
+const { findingsField } = require('./roadmap-findings');
 const {
   stackBase,
   stackOn,
@@ -102,8 +103,7 @@ const {
 /** @typedef {import('@craftorio/shared/types').Roadmap} Roadmap */
 /** @typedef {((runId: string) => any) | null} Alive `alive(runId)`: as for `runIsAlive` */
 
-// #205: a test-backfill item tests the issues the items before it implemented (#631: and an item
-// saved with the old name test-batch.yaml, its alias)
+// #205: a test-backfill item (#631: or test-batch.yaml, its old alias) tests the issues the items before it implemented
 const testsLater = (item) => ['test-backfill.yaml', 'test-batch.yaml'].includes(path.basename(String(item?.workflow || '')));
 
 const roadmapFile = (dir, projectId) => path.join(dir, `${path.basename(String(projectId))}.roadmap.json`);
@@ -289,25 +289,15 @@ function cleanItem(raw, known, previous) {
   const cost = raw.cost && typeof raw.cost === 'object' ? raw.cost : old?.cost || null;
   // #262: the provider / model / effort per agent chosen for the item's run (its Edit's Agents)
   const agentOverrides = raw.agentOverrides && typeof raw.agentOverrides === 'object' && Object.keys(raw.agentOverrides).length ? raw.agentOverrides : null;
-  // #159: the Security tab's findings a security.yaml item fixes ([{ id, label }]), shown on its row
-  const findings = cleanFindings(raw.findings) || cleanFindings(old?.findings);
   return {
     id: old ? old.id : newId('item'), workflow, workflowName: raw.workflowName || old?.workflowName || workflow,
     inputs: Object.fromEntries(Object.entries(raw.inputs && typeof raw.inputs === 'object' ? raw.inputs : {}).filter(([, v]) => typeof v !== 'string' || v.trim())), mock: !!raw.mock, // #785: never a blank input
     ...(reason ? { reason } : {}), ...(modeReason ? { modeReason } : {}), ...(origin ? { origin } : {}), ...(source ? { source } : {}), ...(then ? { then } : {}), ...(cost ? { cost } : {}),
-    // #738: the earlier item this one builds on (a split implementation, roadmap-dependency.js)
-    ...(agentOverrides ? { agentOverrides } : {}), ...dependsOnField(raw, old), ...stacksOnField(raw, old), // #807: the item it stacks on
-    ...(findings ? { findings } : {}),
+    // #738: the earlier item this one builds on (roadmap-dependency.js), #807: the item it stacks on, #159: its Security findings
+    ...(agentOverrides ? { agentOverrides } : {}), ...dependsOnField(raw, old), ...stacksOnField(raw, old), ...findingsField(raw, old),
     ...issues[0], issues,
     ...runState(state),
   };
-}
-
-// #159: an item's findings, each { id, label } with a label (null when none)
-function cleanFindings(list) {
-  if (!Array.isArray(list)) return null;
-  const clean = list.filter((f) => f && typeof f === 'object' && f.id).map((f) => ({ id: String(f.id), label: String(f.label || f.id).slice(0, 200) }));
-  return clean.length ? clean : null;
 }
 
 // The run-related fields an edited item keeps from the stored one (cleanItem)
