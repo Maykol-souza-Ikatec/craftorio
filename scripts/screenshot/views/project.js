@@ -54,7 +54,9 @@
 // --click "[data-testid=security-tools-toggle]". Its states, --mode: security-first (no tool has run: the
 // tools that apply as cards), security-missing (the same, OSV-Scanner not installed: Install), security-filed
 // (findings with an issue, on the roadmap and off it, one fixed by its merged PR, one with an accepted risk),
-// security-empty (a run that found nothing), security-running (Run all in progress). The Summary's Security card: --tab overview --mode security.
+// security-empty (a run that found nothing), security-running (Run all in progress), security-behind (#169:
+// main behind its remote, every tool "3 commits on the remote since then"), security-not-updated (#169: a Run
+// all that could not update main, uncommitted changes, with the commit the tools read). The Summary's Security card: --tab overview --mode security.
 
 const { execFileSync } = require('child_process');
 const fs = require('fs');
@@ -401,7 +403,16 @@ function demoRefactor(ws, projectId) {
 
 // #154: the Security tab's demo: the files that suggest each tool, then the store as a run on the recorded
 // outputs leaves it (the engine's own merge), with the mode's issues, fix and accepted risk
-const SECURITY_MODES = ['security', 'security-empty', 'security-filed', 'security-first', 'security-missing', 'security-running'];
+const SECURITY_MODES = [
+  'security',
+  'security-behind',
+  'security-empty',
+  'security-filed',
+  'security-first',
+  'security-missing',
+  'security-not-updated',
+  'security-running',
+];
 function seedSecurity(args, ws, project) {
   const findings = require('@craftorio/engine/domains/security/security-findings');
   const parsers = require('@craftorio/engine/domains/security/security-parsers');
@@ -601,11 +612,20 @@ function stubSecurity(mode) {
       const saved = state.tools[tool.id] || null;
       if (started && JOBS[tool.id]) return tools.rowOf(tool, { saved, job: JOBS[tool.id] });
       if (mode === 'security-missing' && tool.id === 'osv-scanner') return tools.rowOf(tool, { saved, installed: false, install: { command: 'brew install osv-scanner' } });
+      // #169: the clone's main behind its remote (a run's PR merged on the platform): no local commit, 3 on the remote
+      if (mode === 'security-behind' && saved) return tools.rowOf(tool, { saved, commitsSince: 0, remoteCommitsSince: 3, stale: true });
       return tools.rowOf(tool, { saved });
     });
     return { tools: rows, running: started, lastRun: Object.values(state.tools).map((x) => x.lastRun).filter(Boolean).sort().pop() || null };
   });
   if (mode === 'security-running') stubChannel('security:run', () => { started = true; return new Promise(() => {}); });
+  // #169: a Run all on a clone with uncommitted changes: main left as it is, the tools read its own commit
+  if (mode === 'security-not-updated') {
+    stubChannel('security:run', () => {
+      const commit = execFileSync('git', ['-C', securityDemo.project.folder, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+      return { ran: [], update: { ok: false, updated: false, branch: 'main', commit, reason: 'dirty', text: 'main has uncommitted changes' } };
+    });
+  }
 }
 
 async function afterOpen({ args, click, js, project }) {
@@ -614,7 +634,7 @@ async function afterOpen({ args, click, js, project }) {
   if (!args.tab) return;
   if (args.tab === 'security') {
     await js(`openProjectView(${JSON.stringify(project.id)}, { tab: 'security' })`);
-    if (args.mode === 'security-running') await click('[data-testid="security-run-all"]');
+    if (args.mode === 'security-running' || args.mode === 'security-not-updated') await click('[data-testid="security-run-all"]');
     return;
   }
   const tab = tabOf(args);
