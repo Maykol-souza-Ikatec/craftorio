@@ -152,6 +152,8 @@ module.exports = (ctx) => {
         outputs: wf.outputs || {},
         // how its work lands (#195): local (no push), remote (a branch and a PR/MR) or none
         merge: mergeOf(wf),
+        // #162: the run's context budget ('60M'), the Product Owner's size warning threshold
+        ...(wf.orchestrator?.limits?.max_total_context != null ? { max_total_context: resolve(wf.orchestrator.limits.max_total_context) } : {}),
         // #319: the CLIs it needs with its default inputs ({ clis, forge }), for Setup and Start
         requirements: workflowRequirements(wf),
         // #282: the stations of the roadmap card's pipeline (RunProgress.workflowStations)

@@ -92,8 +92,9 @@ function kindGroups(g, n, plan) {
   const parts = DefaultWorkflow.KINDS.map((kind) => ({ kind, part: nums.filter((x) => kindsOf.get(x).kind === kind) })).filter((p) => p.part.length);
   return parts.map(({ kind, part }) => {
     const suggested = suggestedOf(g, kind, nums, plan);
-    const size = sizeOf(part);
     const { dropped, ...target } = workflowOf(g, kind, plan);
+    // #162: the PO's own estimates of the unlabeled issues; the context warning at the workflow's limit
+    const size = sizeOf(part, { estimates: g.complexity_estimates, workflow: target.workflow });
     return {
       name: String(g.name || `Group ${n + 1}`),
       issues: part,

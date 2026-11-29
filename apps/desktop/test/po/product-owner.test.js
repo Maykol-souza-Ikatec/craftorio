@@ -631,7 +631,7 @@ test('#273 filing "Add to #n" dates its "## Update" section in the owner\'s zone
 
 test('sizeGroup warns at a complexity known to hit the context limit, and at a lower one for several issues', () => {
   assert.deepEqual(productOwner.sizeGroup([1], ISSUES, []).warnings, []); // complexity 2 alone: no warning
-  const overContext = productOwner.sizeGroup([1, 2], ISSUES, []); // complexity 7: a group this size hit the context limit
+  const overContext = productOwner.sizeGroup([1, 2], ISSUES, [], { contextLimit: '40M' }); // complexity 7: a group this size hit the 40M context limit (#162: the threshold scales with it)
   assert.match(overContext.warnings[0], /context limit/);
   const testTime = productOwner.sizeGroup([1, 3], ISSUES, []); // complexity 5 (2 + guessed 3), two issues: below the context cap
   assert.match(testTime.warnings[0], /test step may exceed its time budget/);

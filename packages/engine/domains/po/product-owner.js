@@ -101,6 +101,13 @@ const {
   kindOf,
   kindsSection,
 } = require('./po-kinds');
+const {
+  complexityOf,
+  contextLimitOf,
+  estimate,
+  mockEstimate,
+  sizeGroup,
+} = require('./po-size'); // #162: a group's size, the PO's own estimates, the context warning per workflow
 const poFileIssues = require('./po-file-issues');
 const { decongestIssue } = poFileIssues;
 const { draftCommand } = require('./po-draft-command');
@@ -127,10 +134,6 @@ const CONFLICT_MAP_FILES = 15;
 const CONFLICT_MAP_LINES = 10;
 const CONFLICT_MAP_CAP = 4000;
 const PREVIOUS_EXCHANGES = 3;
-// Past evidence (30 Sep 2026): a group of complexity 7 hit the context limit, grouped runs hit the test time budget.
-const CONTEXT_WARN_AT = 7;
-const TEST_TIME_WARN_AT = 5;
-const DEFAULT_COMPLEXITY = 3;
 // how to enrich an issue: the README's Write doc section (#648: the Backlog's Enrich starts write-doc)
 const ENRICH_GUIDE = 'https://github.com/eduardogalbiati/craftorio#write-doc-workflowswrite-docyaml';
 
@@ -170,6 +173,8 @@ const ANSWER_SCHEMA = {
               properties: { issue: { type: 'integer' }, kind: { type: 'string', enum: [...DefaultWorkflow.KINDS] }, reason: { type: 'string' } },
             },
           },
+          // #162: the PO's complexity estimate of each issue without a complexity:n label, from its content
+          complexity_estimates: { type: 'array', items: { type: 'object', required: ['issue', 'complexity'], properties: { issue: { type: 'integer' }, complexity: { type: 'integer' } } } },
         },
       },
     },
@@ -259,6 +264,7 @@ const RULES = [
   'Use only issue numbers and workflow files listed in the report. Leave a list empty when the question is not about it.',
   'Classify each issue (`issue_kinds`: feature, fix or refactor, with a one-line reason; a `bug` label suggests fix and a `refactor` label suggests refactor, the content decides when a label is missing or wrong) and never put two kinds in one group: a Fix and a Feature never share a run. A group gets its kind\'s workflow and inputs (the section "The project\'s workflow of each kind of issue"), else the default workflow (marked "(default)" in the report\'s Workflows), unless an issue needs another one; then say why in the group\'s `reason`.',
   'A group\'s `inputs` hold only what it needs different from the project\'s run defaults and the workflow\'s defaults: never repeat a default, never an empty string. Give each decision that matters a one-line reason in `input_reasons` ({ input: reason }), also for a default worth saying. When the workflow has a `validation` input, set `validated` for a change the owner can try in the app (a screen, a dialog, a visible behaviour) and say why in `mode_reason`; the engine, refactors, docs and tests stay at `auto`, its default.',
+  'Estimate each grouped issue that has no `complexity:n` label in its group\'s `complexity_estimates` (1 a one-line change, 2-3 a usual issue, 5 or more a large one), from its content and the code it touches: the engine sizes the group with it (3 when you give none).',
   'Split what is too big (`splits`): for an issue the report marks with split signals, propose 2-4 child issues. Each child has a title, the numbers of the parent\'s tasks it takes (every task in exactly one child, none dropped or invented), its complexity and its `stage` (children of one stage can run together). Say whether the parent becomes an umbrella linking its children or is closed in favour of them. Never split an issue without signals.',
   'Conflict map (the report\'s conflict-map section, when it has one): two groups expected to touch the same hot file or hot line go to different stages, or into one group when they belong together; every conflict you report names the hot file that causes it in `files`. List each hot spot (marked "hot") in `decongest` with a fix in the repository\'s terms (one item per line, sorted; a per-feature file plus a generated aggregate; a split by screen or module) and its `runs` and `of`.',
   'Shared test files count too: two groups of one stage that add scenarios to the same `.feature` file (or tests to the same test file) conflict in it at the merge, like a shared source file: put them in different stages or one group, and name that file in the conflict\'s `files`.',
@@ -277,15 +283,6 @@ const SELECTION_RULES = [
 // `more`: the cut's note; a prompt keeps the English, a text the owner reads passes the interface language's (#41)
 const clip = (s, n, more = (count) => `… (${count} more characters)`) => { s = String(s ?? '').trim(); return s.length > n ? `${s.slice(0, n)}${more(s.length - n)}` : s; };
 const minutes = (ms) => Math.round((ms || 0) / 60e3);
-
-/** The complexity of an issue from its `complexity:n` label (null when it has none). */
-function complexityOf(issue) {
-  for (const l of issue?.labels || []) {
-    const m = String(l?.name ?? l).match(/^complexity\s*[:=/-]?\s*(\d+)/i);
-    if (m) return Number(m[1]);
-  }
-  return null;
-}
 
 // Whether a run hit the context limit (the engine's "context limit: ..." logs) or a test step ran out
 // of time (a timeout on a step whose id names tests): a split signal for issues of its size (#124).
@@ -328,34 +325,6 @@ function runHistory(runs, issues) {
 }
 
 /**
- * Time and cost of a group of `complexity`, from past runs of a similar size (±2), else from every
- * past run with a known complexity; null when there are none. Always an estimate.
- */
-function estimate(complexity, history) {
-  const sized = (history || []).filter((h) => h.complexity && h.status === 'success');
-  const near = sized.filter((h) => Math.abs(h.complexity - complexity) <= 2);
-  const base = near.length ? near : sized;
-  if (!base.length) return null;
-  const perPoint = (k) => base.reduce((a, h) => a + h[k] / h.complexity, 0) / base.length;
-  return {
-    minutes: Math.round(perPoint('agentMinutes') * complexity),
-    costUsd: Math.round(perPoint('costUsd') * complexity * 100) / 100,
-    basis: `${base.length} past run${base.length > 1 ? 's' : ''}${near.length ? ` of complexity ${complexity - 2} to ${complexity + 2}` : ' of any size'}`,
-  };
-}
-
-/** Size of a group: complexity sum, estimate and the size warnings. */
-function sizeGroup(numbers, issues, history) {
-  const byNumber = new Map((issues || []).map((i) => [i.number, i]));
-  const known = numbers.map((n) => complexityOf(byNumber.get(n)));
-  const complexity = known.reduce((a, c) => a + (c ?? DEFAULT_COMPLEXITY), 0);
-  const warnings = [];
-  if (complexity >= CONTEXT_WARN_AT) warnings.push(`Complexity ${complexity}: likely to hit the context limit (a group of complexity 7 did). Split it.`);
-  else if (numbers.length > 1 && complexity >= TEST_TIME_WARN_AT) warnings.push(`Complexity ${complexity} in one run: the test step may exceed its time budget.`);
-  return { complexity, guessed: known.some((c) => c == null), estimate: estimate(complexity, history), warnings };
-}
-
-/**
  * Keeps an answer to what exists (issue numbers of the backlog, workflow files) and adds each
  * group's size. Groups left with no issue are dropped.
  * With a `selection` (#169): a group keeps only the open attached issues; another open issue it names
@@ -388,7 +357,7 @@ function normalizeAnswer(answer, { issues, history, workflows, epics: epicList =
   const isOpen = (n) => byNumber.get(n)?.state === 'open';
   const attached = new Set(keep(selection));
   const closed = [...attached].filter((n) => !isOpen(n));
-  const plan = { attached, byNumber, chosen, chosenInputs, fallback, files, inputsOf, isOpen, keep, mock, runDefaults, sizeOf: (part) => sizeGroup(part, issues, history), workflowKinds };
+  const plan = { attached, byNumber, chosen, chosenInputs, fallback, files, inputsOf, isOpen, keep, mock, runDefaults, sizeOf: (part, { estimates, workflow: wf } = {}) => sizeGroup(part, issues, history, { estimates, contextLimit: contextLimitOf(workflows, wf) }), workflowKinds };
   const groups = (answer.groups || []).flatMap((g, n) => kindGroups(g, n, plan));
   const level = calibration == null ? null : poCalibration.clamp(calibration);
   const costOff = !!chosen && !poCalibration.costApplies((workflows || []).find((w) => w.file === chosen));
@@ -466,7 +435,8 @@ function calibrateGroups(groups, step) {
     of.forEach((g, n) => {
       // #110: in the interface language, the step's name too (step.name: its catalog name, po-calibration.js nameOf)
       const over = g.complexity > step.maxComplexity ? [I18n.t('po.group_over_cap', { complexity: g.complexity, max: step.maxComplexity, name: step.name })] : [];
-      out.push({ ...g, stage: next + Math.floor(n / per), warnings: [...new Set([...g.warnings, ...over])] });
+      // #162: over the cap is a warning, never a block: the drawer offers "Add to roadmap anyway"
+      out.push({ ...g, stage: next + Math.floor(n / per), warnings: [...new Set([...g.warnings, ...over])], ...(over.length ? { overCap: true } : {}) });
     });
     next += Math.ceil(of.length / per);
   }
@@ -481,7 +451,7 @@ function costedGroups(groups, { level, costLevel, issues, history, workflows, ru
   const costStep = costLevel ? poCalibration.cost.step(costLevel) : null;
   if (costStep) {
     const cap = poCalibration.groupCap(level ?? poCalibration.DEFAULT, costLevel);
-    if (costStep.pack) out = packGroups(out, cap, { issues, history });
+    if (costStep.pack) out = packGroups(out, cap, { issues, history, workflows });
     // #235: a tests-first workflow's test inputs are not the Cost step's to set
     out = out.map((g) => (poCalibration.testsFirst((workflows || []).find((w) => w.file === g.workflow) || { file: g.workflow }) ? g : { ...g, ...costInputs(g, costStep, workflows) }));
     const base = level ? poCalibration.step(level) : { maxRuns: null };
@@ -517,7 +487,7 @@ const PACKED = 'Grouped to pay the run overhead once (same area or files).';
  * the sum of their complexity stays within `cap`; the packed group's reason says so (PACKED).
  * #791: never two kinds in one run, even on one workflow.
  */
-function packGroups(groups, cap, { issues, history }) {
+function packGroups(groups, cap, { issues, history, workflows = null }) {
   const byNumber = new Map((issues || []).map((i) => [i.number, i]));
   const out = [];
   for (const g of groups) {
@@ -526,8 +496,10 @@ function packGroups(groups, cap, { issues, history }) {
       && h.complexity + g.complexity <= cap && [...areasOf(h, byNumber)].some((a) => areas.has(a)));
     if (!into) { out.push(g); continue; }
     const nums = [...into.issues, ...g.issues];
-    const size = sizeGroup(nums, issues, history);
-    const own = (x) => (x.warnings || []).filter((w) => !/^Complexity \d+/.test(w));
+    // #162: the PO's estimates of both groups; a group's own warnings are those its size did not give
+    const sizeOf = (list, of) => sizeGroup(list, issues, history, { estimates: of.flatMap((x) => x.estimated || []), contextLimit: contextLimitOf(workflows, into.workflow) });
+    const size = sizeOf(nums, [into, g]);
+    const own = (x) => { const sized = sizeOf(x.issues, [x]).warnings; return (x.warnings || []).filter((w) => !sized.includes(w)); };
     Object.assign(into, {
       issues: nums, kindReasons: [...(into.kindReasons || []), ...(g.kindReasons || [])],
       inputs: { ...g.inputs, ...into.inputs },
@@ -738,7 +710,7 @@ function mockAnswer({ data, question = '', selection = [], calibration = poCalib
   const kindIn = (n) => kindOf(todo.find((i) => i.number === n));
   const groups = [];
   for (const i of others) {
-    const c = complexityOf(i) ?? DEFAULT_COMPLEXITY;
+    const c = complexityOf(i) ?? mockEstimate(i); // #162: the simulated estimate from the content
     const { kind } = kindOf(i);
     const g = topic(i) ? groups.find((x) => x.topic === topic(i) && x.kind === kind && x.size + c <= step.maxComplexity)
       : costStep?.pack && groups.find((x) => x.packed && x.kind === kind && x.size + c <= step.maxComplexity);
@@ -756,6 +728,7 @@ function mockAnswer({ data, question = '', selection = [], calibration = poCalib
     stage,
     suggested: suggest(g.issues),
     issue_kinds: g.issues.map((n) => (g.refactor ? { issue: n, kind: 'refactor', reason: 'The title says it is a repo-wide refactor or reformat.', reasonKey: 'po.kind.reason_title_refactor' } : { issue: n, ...kindIn(n) })),
+    complexity_estimates: todo.filter((i) => g.issues.includes(i.number) && complexityOf(i) == null).map((i) => ({ issue: i.number, complexity: mockEstimate(i) })),
   });
   const splits = todo.map((i) => poSplit.proposeSplit(i, { complexity: complexityOf(i) })).filter(Boolean);
   const epicPlan = attached.size ? { place: [], create: [], merge: [], split: [] } : mockEpics(data);
