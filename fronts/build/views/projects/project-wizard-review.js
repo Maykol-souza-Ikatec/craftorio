@@ -116,11 +116,9 @@
       // #142: the repository's own workflows, each accepted or still needing review; the app's chips (and #40's
       // notice) only when the app's are used too
       const repo = column.repoEntries().map((e) => {
-        const accepted = !window.refusedUntilAccepted?.(e);
-        const name = column.repoName(e);
-        return `<li class="wizard-review-finding fit-box" data-testid="wizard-review-workflow" data-file="${esc(e.file)}" data-accepted="${accepted}">
-            <span class="mono text-cut" title="${esc(e.file)}">${esc(name)}</span>
-            <span class="badge${accepted ? '' : ' warn'}">${esc(t(accepted ? 'onboarding.repo_workflow_accepted' : 'onboarding.repo_workflow_needs_review'))}</span></li>`;
+        return `<li class="wizard-review-finding fit-box" data-testid="wizard-review-workflow" data-file="${esc(e.file)}" data-accepted="${column.repoAccepted(e)}">
+            <span class="mono text-cut" title="${esc(e.file)}">${esc(column.repoName(e))}</span>
+            ${column.repoBadge(e)}</li>`;
       }).join('');
       const app = column.askApp() ? `<div class="wizard-chips">${flows}</div>${column.awaitingNotice('short')}` : '';
       return `<section class="wizard-review-section wizard-review-project" data-testid="wizard-review-project">

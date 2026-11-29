@@ -158,10 +158,13 @@
     // suggests it and its selector on the profile's pick (#630); the owner's pick stays (cur.workflows)
     const workflowChoices = () => [...M.suggestWorkflows(profileOf()).suggestions, M.ciChoice(profileOf())];
 
-    // #142: the repository's own workflows (.craftorio/workflows, cur.repoWorkflows read by loadManifest); only
-    // origin 'repository' entries count (a listing may carry the app's too)
-    const repoEntries = () => (Array.isArray(cur().repoWorkflows) ? cur().repoWorkflows : []).filter((w) => w?.origin === 'repository');
-    const bareName = (e) => String(e?.name || e?.file || '').replace(/^.*[\\/]/, '').replace(/\.ya?ml$/i, '');
+    // #142: the repository's own workflows (.craftorio/workflows, cur.repoWorkflows read by loadManifest): the real
+    // workflow entries only (M.repoWorkflowEntries: not the manifest's error entry), named by their file
+    const repoEntries = () => M.repoWorkflowEntries(cur().repoWorkflows);
+    const bareName = M.repoWorkflowName;
+    // #142: an entry's acceptance badge (Accepted / Needs review), step 3's rows and the review's share it
+    const repoAccepted = (entry) => !window.refusedUntilAccepted?.(entry);
+    const repoBadge = (entry) => `<span class="badge${repoAccepted(entry) ? '' : ' warn'}">${esc(t(repoAccepted(entry) ? 'onboarding.repo_workflow_accepted' : 'onboarding.repo_workflow_needs_review'))}</span>`;
     // #142: the app's workflow choice is asked only without repository workflows, or with "Also use the app's workflows"
     const askApp = () => !repoEntries().length || !!cur().alsoApp;
 
@@ -170,12 +173,12 @@
     // the "Also use the app's workflows" checkbox (off by default)
     function repoSection() {
       const row = (entry) => {
-        const accepted = !window.refusedUntilAccepted?.(entry);
+        const accepted = repoAccepted(entry);
         const action = accepted ? ''
           : `<button type="button" class="btn sm" data-act="review-accept" data-file="${esc(entry.file)}">${esc(t('onboarding.review_and_accept'))}</button>`;
         return `<li class="card wizard-workflow wizard-repo-workflow fit-box" data-testid="wizard-repo-workflow" data-file="${esc(entry.file)}" data-accepted="${accepted}">
             <strong class="mono text-cut" title="${esc(entry.file)}">${esc(bareName(entry))}</strong>
-            <span class="badge${accepted ? '' : ' warn'}">${esc(t(accepted ? 'onboarding.repo_workflow_accepted' : 'onboarding.repo_workflow_needs_review'))}</span>${action}
+            ${repoBadge(entry)}${action}
           </li>`;
       };
       return `<section class="wizard-repo-workflows" data-testid="wizard-repo-workflows">
@@ -433,10 +436,11 @@
     // `default`, else what the clone saved on the record (its manifest's default), else the first build
     // workflow; #791: the Feature and Fix picks stay in `workflows` with their variant
     // (projects.workflowForKind resolves them), a clone's manifest map stays on the record untouched
-    // #142: a repository with workflows of its own gives its default for step 3's way of working (the local hero in
-    // local, the remote hero in Remote PR) after the owner's pick and the manifest's `default`
+    // #142: a repository with workflows of its own gives its default for step 3's way of working: the one of that
+    // way of working (the local hero in local, the remote hero in Remote PR) before the manifest's `default` (the
+    // owner's decision: the default follows step 3), else the manifest's, else the repository's first
     function pickedDefault(workflows) {
-      return cur().workflows?.default || cur().manifest?.default || M.repoDefaultWorkflow(repoEntries(), wayOf())
+      return cur().workflows?.default || M.repoModeWorkflow(repoEntries(), wayOf()) || cur().manifest?.default || M.repoDefaultWorkflow(repoEntries(), wayOf())
         || recordOf(cur().projectId)?.defaultWorkflow || DefaultWorkflow.firstBuild(workflows) || 'feature';
     }
 
@@ -461,6 +465,8 @@
       profileSourceKey,
       pushNotice,
       recommended,
+      repoAccepted,
+      repoBadge,
       repoEntries,
       repoName: bareName,
       sourceKey,

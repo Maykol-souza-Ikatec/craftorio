@@ -1,8 +1,8 @@
 Feature: A repository's own default workflow says it awaits the owner's acceptance
   A repository whose .craftorio/ manifest makes its own copy of a workflow the project's default (as this repository
   does with ai-development-remote-hero) cannot run it until the owner accepts it on the Definitions page. The
-  wizard's step 3 ("Análise e workflows") and step 4 ("Revisão") say the default must be reviewed and accepted before
-  it runs, with "Review and accept" ("Revisar e aceitar") leading to Definitions; the project page's Next steps show
+  wizard's step 3 ("Análise e workflows") shows it not accepted yet with "Review and accept" ("Revisar e aceitar")
+  leading to Definitions, and step 4 ("Revisão") says it still needs review (#142); the project page's Next steps show
   "Accept the repository's workflows" ("Aceitar os workflows do repositório") until it is accepted; Start workflow
   ("Iniciar workflow") says the default awaits acceptance, links to Definitions and opens on the project's bundled
   Feature workflow, never on the last workflow another project used; the Backlog's Assign dialog marks the workflow
@@ -17,12 +17,11 @@ Feature: A repository's own default workflow says it awaits the owner's acceptan
     And I enter the local repository and the project name "hero-40"
     And I go to the next step of the wizard
     Then the wizard is on its "analysis" step
-    # step 3 says it with the workflows' rows, in the Default row (not on its two choices)
-    When I choose "Define manually" in the wizard's suggested workflows
-    Then the wizard says the default workflow "ai-development-remote-hero" must be reviewed and accepted before it runs, offering "Review and accept"
+    # #142: a repository with workflows of its own shows them on step 3, each not accepted one with "Review and accept"
+    And the wizard shows the repository workflow "ai-development-remote-hero" as not accepted yet, offering "Review and accept"
     When I go to the next step of the wizard
     Then the wizard is on its "review" step
-    And the wizard says the default workflow "ai-development-remote-hero" must be reviewed and accepted before it runs, offering "Review and accept"
+    And the review's Workflows card says "ai-development-remote-hero" still needs review
 
   # The workspace's last workflow is set to test-backfill, so opening on it would be another project's choice
   @issue-40
@@ -34,7 +33,9 @@ Feature: A repository's own default workflow says it awaits the owner's acceptan
     And I choose to import a repository in the wizard
     And I enter the local repository and the project name "hero-start-40"
     And I go to the next step of the wizard
-    And I define the workflows manually and continue, leaving the analysis for later
+    # #142: the repository's own workflows are the project's: step 3 goes on without the app's choice
+    Then the wizard shows the repository workflow "ai-development-remote-hero" as not accepted yet, offering "Review and accept"
+    When I go to the next step of the wizard
     Then the wizard is on its "review" step
     When I finish the wizard
     Then the project page of "hero-start-40" is open

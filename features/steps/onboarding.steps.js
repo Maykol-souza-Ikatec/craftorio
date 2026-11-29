@@ -1733,6 +1733,15 @@ Then("the wizard says the default workflow {string} must be reviewed and accepte
   await expect(action.first()).toBeVisible();
 });
 
+// #142: a repository with workflows of its own lists them in the review's project card (wizard-review-workflow,
+// data-file the workflow's file), each saying it is accepted or still needs review
+Then("the review's Workflows card says {string} still needs review", async ({ e2e }, name) => {
+  const entry = review(e2e.window).locator(`[data-testid="wizard-review-workflow"][data-file="${name}.yaml"]`);
+  await expect(entry).toHaveAttribute('data-accepted', 'false', { timeout: LOAD_TIMEOUT });
+  await expect(entry).toContainText(name);
+  await expect(entry).toContainText(/review/i);
+});
+
 Then("the Next steps card asks to accept the repository's workflows", async ({ e2e }) => {
   const entry = nextSteps(e2e.window).getByTestId('next-step-accept-workflows');
   await expect(entry).toBeVisible({ timeout: LOAD_TIMEOUT });

@@ -35,7 +35,9 @@
 // - #633 WORK_MODELS (light / standard / full, spec R9) and DEFAULT_WORK_MODEL ('light', #851): how work on
 //   a project is documented, step 3's work model section and the project record's workModel.
 // - #142 repoDefaultWorkflow(entries, mode): the project's default among the repository's own workflows
-//   (.craftorio/workflows) for step 3's way of working, null when the repository has none.
+//   (.craftorio/workflows) for step 3's way of working, null when the repository has none; repoModeWorkflow the
+//   one of that way of working only; repoWorkflowEntries (the listing's real workflow entries, not the manifest's
+//   error entry) and repoWorkflowName (the file's basename) are the one rule the wizard and the review share.
 // #726: every text is an i18n key, never English: the choices' and PROFILE_LABELS' labels are keys
 // (onboarding.choice_* / onboarding.profile_*), a reason is a key or { key, params } whose params are keys
 // or { key, params } too (onboarding.why_*), profileLine an array of keys; the interface resolves them
@@ -146,15 +148,22 @@
   // not: one not accepted runs once accepted): the one whose name carries the way of working's token (local /
   // remote; fork looks for fork, then remote), else the first by name; null without any (today's default applies)
   function repoDefaultWorkflow(entries, mode) {
-    const names = (Array.isArray(entries) ? entries : [])
-      .filter((e) => e?.origin === 'repository')
-      .map((e) => String(e.name || e.file || '').replace(/^.*[\\/]/, '').replace(/\.ya?ml$/i, ''))
-      .filter(Boolean)
-      .sort();
-    if (!names.length) return null;
+    return repoModeWorkflow(entries, mode) || repoNames(entries)[0] || null;
+  }
+  // #142: the repository's own workflow entries among a listing (api.listWorkflows({ repositoryOnly })): origin
+  // 'repository' with a boolean `accepted`; a manifest error entry (.craftorio/project.yaml) has none and is no workflow
+  const repoWorkflowEntries = (list) => (Array.isArray(list) ? list : []).filter((e) => e?.origin === 'repository' && typeof e.accepted === 'boolean');
+  // #142: a repository workflow's name as the engine resolves it: its file's basename without .yaml (the YAML's
+  // metadata.name may differ), the listed name only without a file
+  const repoWorkflowName = (e) => String(e?.file || e?.name || '').replace(/^.*[\\/]/, '').replace(/\.ya?ml$/i, '');
+  const repoNames = (entries) => repoWorkflowEntries(entries).map(repoWorkflowName).filter(Boolean).sort();
+  // #142: the repository workflow whose name carries the way of working's token (local / remote; fork looks for
+  // fork, then remote), else null
+  function repoModeWorkflow(entries, mode) {
+    const names = repoNames(entries);
     const has = (token) => names.find((n) => new RegExp(`(^|[-_])${token}([-_]|$)`).test(n));
     const tokens = mode === 'fork' ? ['fork', 'remote'] : PROFILE.mode.includes(mode) ? [mode] : [];
-    return tokens.map(has).find(Boolean) || names[0];
+    return tokens.map(has).find(Boolean) || null;
   }
 
   // feature, fix and release, always (spec D9), each with its reason from the profile's rules (R7);
@@ -317,6 +326,9 @@
     next,
     profileLine,
     repoDefaultWorkflow,
+    repoModeWorkflow,
+    repoWorkflowEntries,
+    repoWorkflowName,
     repoNameFromUrl,
     skipAnalysis,
     slugify,

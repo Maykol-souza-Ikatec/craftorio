@@ -8,6 +8,15 @@ appears once, in its latest form, naming what it replaced. The hard rules of
 [AGENTS.md](../../AGENTS.md) are not repeated here. This is not the `decision-log` skill (a run's
 own `decisions.tsv`). Dates are the issue's (or the owner session's) date.
 
+- **2026-11-28** (#142): a project whose repository has its own workflows (`.craftorio/workflows/*.yaml`)
+  uses them by default: the wizard's step 3 shows them ("Repository workflows") instead of asking which
+  of the app's workflows to use; the app's stay an option ("Also use the app's workflows", off by
+  default). Each one not accepted shows "Review and accept" in place and the review says which are
+  accepted; the roadmap never starts one before it is accepted. The project's default is the
+  repository's workflow of step 3's way of working (the local hero in Local, the remote hero in Remote
+  PR), before the manifest's `default`. A repository without workflows of its own: asked as before.
+  Why: the owner's decision (2026-11-28); importing a repository that brings its workflows still
+  asked which of the app's to use, and only listed the repository's as waiting for acceptance.
 - **2026-11-28** (#130): the `refactor` workflow follows the way of working chosen in the new-project
   wizard, like `feature` and `fix` (input `mode` from the project's run defaults): Local merges into
   the local base, Remote pushes the branch, opens a pull request and waits for its CI, Fork + PR opens
@@ -218,7 +227,7 @@ own `decisions.tsv`). Dates are the issue's (or the owner session's) date.
   text (settings' `trustedFiles`, like Run App's confirmation). Skills and seeds have no import or
   save flow in the app yet, so only the notice covers them. Why: a downloaded workflow could run a
   command an agent's output (or its own template) chose.
-- **2026-10-15** (#404, #396, #395): #404: the developer finds the repository's rule check failures in its own turn,
+  #404, #396, #395 (2026-10-15): #404: the developer finds the repository's rule check failures in its own turn,
   before the suite. `npm run check` runs the fast rule checks (lists, layers, file sizes, code
   health, decisions log, docs, types, the Oracle's capabilities) with the same code the rule tests
   call; the developer runs the project's check command before its final answer, and in AI

@@ -23,7 +23,8 @@
 // --review manual (with --mode review, #20): Define manually then Continue, no Analyze click: the city starts
 // on Continue, the review shows it running, without the "skipped" banner
 // --review awaiting (with --mode analysis or review, #40): the repository's own default workflow
-// (.multiagent/workflows/team-feature.yaml) is not accepted: step 3 and the review show wizard-default-awaiting-acceptance
+// (.multiagent/workflows/team-feature.yaml) is not accepted: with "Also use the app's workflows" ticked and Define
+// manually (#142), step 3 and the review show wizard-default-awaiting-acceptance beside wizard-repo-workflows
 // --review repo-workflows (with --mode analysis or review, #142): the repository brings two workflows of its own,
 // none accepted: step 3 shows wizard-repo-workflows (Review and accept on each, "Also use the app's workflows" off)
 // instead of the app's choice, and the review's Workflows card lists them as needing acceptance
@@ -267,6 +268,14 @@ async function toReview({ args, click, js, mode, pause, win }) {
   // (Analyze the repository, Define manually) is not asked, so the review follows Continue at once
   const repoSeed = REPO_SEEDS.includes(args.review);
   if (repoSeed) await waitFor(js, '[data-testid="wizard-repo-workflows"]', 5000);
+  if (args.review === 'awaiting') {
+    // #40: "Also use the app's workflows" brings back the app's choice; Define manually shows the Default row with
+    // wizard-default-awaiting-acceptance (the review repeats it under the project's workflows)
+    await click('[data-testid="wizard-also-app-workflows"]');
+    await waitFor(js, '[data-testid="wizard-workflows-choice-manual"]', 5000);
+    await click('[data-testid="wizard-workflows-choice-manual"]');
+    await waitFor(js, '[data-testid="wizard-default-awaiting-acceptance"]', 5000);
+  }
   if (mode === 'analysis') return;
   if (repoSeed) {
     await click('[data-testid="wizard-next"]');
@@ -304,7 +313,8 @@ module.exports = {
   open,
   // #845: the review of a repository with Issues turned off; #852: the review with the project map still running;
   // #79: the review of a clone that cannot push (its push notice and setup-git button)
-  // #40: a repository whose own default workflow awaits acceptance (with --mode analysis or review)
+  // #40: a repository whose own default workflow awaits acceptance (with --mode analysis or review; the app's
+  // workflows used too, #142); #142 repo-workflows: a repository with two workflows of its own
   // #107: the cause of a refused import (with --mode access-error); #108: Create new project's step 2 (with --mode repository)
   // #126: the fork notice while the clone runs (with --mode cloning)
   options: {
