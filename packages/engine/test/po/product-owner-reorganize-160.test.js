@@ -117,6 +117,34 @@ test('#160 #133 a group input its workflow would refuse is dropped and named in 
   assert.ok((g?.warnings || []).some((w) => String(w).includes('no_tests')), 'a warning names the dropped input');
 });
 
+test('#160 a real reorganize turn with nothing planned answers without calling the model or streaming simulated steps', async (t) => {
+  const providers = require('../../engine/providers');
+  const original = providers.runTurn;
+  t.after(() => { providers.runTurn = original; });
+  let calls = 0;
+  providers.runTurn = async () => { calls += 1; return { text: '{}', costUsd: 0, usage: {} }; };
+  const items = [];
+  const held = { ...DATA, roadmap: { state: 'running', stages: [DATA.roadmap.stages[0], { id: 's1', name: 'Now', items: [item(4, 'running')] }] } };
+  const out = await productOwner.ask(options(t, { data: held, onItem: (x) => items.push(x?.kind || 'item') }));
+  assert.equal(calls, 0);
+  assert.equal(out.message.mode, 'reorganize');
+  assert.equal(out.message.answer?.nothingPlanned, true);
+  assert.equal('model' in out.message, false, 'a real project records no model for an answer no model gave');
+  assert.equal(items.length, 0, 'no simulated step in a real project');
+});
+
+test('#160 a free "group these issues" question is a reorganize turn when every attached issue is planned', async (t) => {
+  const out = await productOwner.ask(options(t, { mode: 'auto', mock: true, question: 'Group these issues', selection: [1, 2] }));
+  assert.equal(out.message.mode, 'reorganize');
+});
+
+test('#160 a free "group these issues" question with an attached issue off the roadmap stays a plan turn', async (t) => {
+  const data = { ...DATA, issues: [...DATA.issues, issue(6)] };
+  const out = await productOwner.ask(options(t, { data, mode: 'auto', mock: true, question: 'Group these issues', selection: [1, 6] }));
+  assert.notEqual(out.message.mode, 'reorganize');
+  assert.equal(Array.isArray(out.message.answer?.groups), true, 'a plan answer');
+});
+
 test('#160 the simulated reorganize answer arranges exactly the planned issues, with no model call', async (t) => {
   const out = await productOwner.ask(options(t, { mock: true }));
   assert.equal(out.message.mode, 'reorganize');
