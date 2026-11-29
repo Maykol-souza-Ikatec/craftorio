@@ -6,7 +6,7 @@
 checks them and asks before installing what is missing):
 
 ```
-Clone https://github.com/eduardogalbiati/craftorio and install Craftorio from the source code following its INSTALL.md
+Clone the stable branch of https://github.com/eduardogalbiati/craftorio and install Craftorio from the source code following its INSTALL.md
 ```
 
 **Or the app (the executable).** The builds are not signed yet, so Windows and macOS warn once when it first opens

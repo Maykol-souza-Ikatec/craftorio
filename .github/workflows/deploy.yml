@@ -179,6 +179,13 @@ jobs:
           gh release create "$TAG" assets/* \
             --verify-tag --title "$TAG" --generate-notes --notes-file "$RUNNER_TEMP/sha256-notes.md" --latest
           echo "Release published: $TAG"
+      # `stable` follows the latest release (owner 2026-11-29): the install guide clones it, so an install from
+      # source gets the released code, never main's work in progress; `git pull` there brings the next release.
+      # A fast-forward only (the branch ruleset forbids a force push): a tag moved back to an older commit warns.
+      - name: Move stable to this release
+        if: github.ref_type == 'tag'
+        run: |
+          git push origin "${GITHUB_SHA}:refs/heads/stable" || echo "::warning::stable was not moved to ${{ github.ref_name }} (not a fast-forward of stable): move it by hand"
       - name: Publish release candidate
         if: github.ref_type != 'tag'
         env:

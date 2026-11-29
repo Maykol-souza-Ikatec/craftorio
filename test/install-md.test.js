@@ -103,7 +103,9 @@ test('INSTALL.md: ends with the handover of the workspace folder, the new sessio
 test('the README offers the source code (recommended while the builds are not signed) and the app with no clone', () => {
   const readme = read('README.md');
   assert.match(readme, /Install the Craftorio app \(the executable\) following https:\/\/github\.com\/eduardogalbiati\/craftorio\/blob\/main\/INSTALL\.md/);
-  assert.match(readme, /Clone https:\/\/github\.com\/eduardogalbiati\/craftorio and install Craftorio from the source code following its INSTALL\.md/);
+  // the stable branch: the latest release, never main's work in progress (owner 2026-11-29)
+  assert.match(readme, /Clone the stable branch of https:\/\/github\.com\/eduardogalbiati\/craftorio and install Craftorio from the source code following its INSTALL\.md/);
+  assert.match(read(INSTALL), /git clone --branch stable https:\/\/github\.com\/eduardogalbiati\/craftorio\.git/);
   const text = read(INSTALL);
   assert.match(text, /The app \(A\) needs no clone/);
   assert.match(text, /recommend B while the app's builds are not signed/);

@@ -82,11 +82,15 @@ folder and stays.
 **Ask** where to put it. If the folder already has Craftorio, use it as it is: do not pull, reset or switch
 branches without asking.
 
+The `stable` branch is the latest release; `main` is the work in progress between releases. Clone `stable`:
+
 ```
-git clone https://github.com/eduardogalbiati/craftorio.git <folder>
+git clone --branch stable https://github.com/eduardogalbiati/craftorio.git <folder>
 cd <folder>
 npm install
 ```
+
+To update later, in that folder: `git pull` (on `stable`, it brings the next release), then `npm install`.
 
 ## 4. The workspace
 
