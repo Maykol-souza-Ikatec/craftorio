@@ -293,10 +293,11 @@ test('#632 create step: the hint names the repository <account>/<slug> (eduardo/
   assert.match(liveText(app, 'wizard-new-remote-hint'), /eduardo\/field-notes/);
 });
 
-test('#632 create step: the folder line reads <workspace>/projects/field-notes', { timeout: 20000 }, async () => {
+// #99: a new project's repository goes to repos/, as an imported one's
+test('#632 create step: the folder line reads <workspace>/repos/field-notes', { timeout: 20000 }, async () => {
   const app = await atCreate();
   await typeName(app, NAME);
-  assert.match(liveText(app, 'wizard-new-folder'), /<workspace>\/projects\/field-notes\b/);
+  assert.match(liveText(app, 'wizard-new-folder'), /<workspace>\/repos\/field-notes\b/);
 });
 
 test('#632 create step: "How will you work on it?" asks how changes reach main, CI and how you release', { timeout: 20000 }, async () => {

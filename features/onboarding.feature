@@ -234,7 +234,7 @@ Feature: Bring a project in with a guided wizard
     And I can change the suggested "ci" workflow
 
   # #632: Create new project follows docs/work/first-project-onboarding/images/mock-3.jpg (spec R4, D5 B):
-  # a git repository in <workspace>/projects/<name> with a README, a .gitignore and a first commit on main,
+  # a git repository in <workspace>/repos/<name> (#99) with a README, a .gitignore and a first commit on main,
   # three questions with their defaults, then the Analysis & workflows step. The simulated E2E app has no
   # GitHub / GitLab CLI signed in, so the private repository option cannot be ticked there.
   @issue-632
@@ -249,10 +249,10 @@ Feature: Bring a project in with a guided wizard
     And the wizard asks "How you release" with "Milestones (tags)" chosen
     And the wizard asks "What you are building" with "Full-stack" chosen
     When I name the new project "Field Notes"
-    Then the new project will be created in "projects/field-notes" of the workspace
+    Then the new project will be created in "repos/field-notes" of the workspace
     When I go to the next step of the wizard
     Then the wizard is on its "analysis" step
-    And the workspace's "projects/field-notes" is a git repository with "README.md" and ".gitignore" committed on main
+    And the workspace's "repos/field-notes" is a git repository with "README.md" and ".gitignore" committed on main
     When I close the project wizard
     And I open "Projects" in the sidebar
     Then the Projects screen lists the project "Field Notes"
@@ -266,8 +266,8 @@ Feature: Bring a project in with a guided wizard
     When I name the new project "Local Only"
     And I go to the next step of the wizard
     Then the wizard is on its "analysis" step
-    And the workspace's "projects/local-only" is a git repository with "README.md" and ".gitignore" committed on main
-    And the workspace's "projects/local-only" has no remote
+    And the workspace's "repos/local-only" is a git repository with "README.md" and ".gitignore" committed on main
+    And the workspace's "repos/local-only" has no remote
 
   @issue-632
   Scenario: An empty project with other answers needs a name first, then is created with git init only
@@ -285,7 +285,7 @@ Feature: Bring a project in with a guided wizard
     When I name the new project "Blank Slate"
     And I go to the next step of the wizard
     Then the wizard is on its "analysis" step
-    And the workspace's "projects/blank-slate" is a git repository with no commit
+    And the workspace's "repos/blank-slate" is a git repository with no commit
 
   # #725: step 3's right column "Suggested workflows" starts with two choices, Analyze the repository or
   # Define manually; no workflow row before one is chosen. The footer's Continue to the review works at

@@ -54,7 +54,8 @@ Feature: The project wizard's step 2 says why an import failed, and where a new 
     When I name the new project "rascunho"
     Then the wizard no longer says that a project name is required
 
-  # The existing project "lista-tarefas" holds <workspace>/projects/lista-tarefas
+  # The existing project "lista-tarefas" holds the id "lista-tarefas"; since #99 a created project's repository
+  # goes to <workspace>/repos/<slug>
   @issue-108
   Scenario: A name already taken by a project shows, before Next, the numbered folder the new project really gets
     Given the app is open
@@ -62,10 +63,10 @@ Feature: The project wizard's step 2 says why an import failed, and where a new 
     When I open the project wizard
     And I choose to create a new project in the wizard
     And I name the new project "lista-tarefas"
-    Then the new project will be created in "projects/lista-tarefas-2" of the workspace
+    Then the new project will be created in "repos/lista-tarefas-2" of the workspace
     When I go to the next step of the wizard
     Then the wizard is on its "analysis" step
-    And the workspace's "projects/lista-tarefas-2" is a git repository with "README.md" and ".gitignore" committed on main
+    And the workspace's "repos/lista-tarefas-2" is a git repository with "README.md" and ".gitignore" committed on main
 
   @issue-108
   Scenario: A name that is not a folder name as typed shows the folder name it becomes
@@ -73,4 +74,36 @@ Feature: The project wizard's step 2 says why an import failed, and where a new 
     When I open the project wizard
     And I choose to create a new project in the wizard
     And I name the new project "Lista de Compras!"
-    Then the new project will be created in "projects/lista-de-compras" of the workspace
+    Then the new project will be created in "repos/lista-de-compras" of the workspace
+
+  # #99: a created project's repository goes where an imported one's does, <workspace>/repos/<slug>
+  @issue-99
+  Scenario: Creating a new project says its repository goes to repos/<name> of the workspace, as an imported one does
+    Given the app is open
+    When I open the project wizard
+    And I choose to create a new project in the wizard
+    And I name the new project "caderno-99"
+    Then the new project will be created in "repos/caderno-99" of the workspace
+    And the new project will not be created in "projects/caderno-99" of the workspace
+    When I go to the next step of the wizard
+    Then the wizard is on its "analysis" step
+    And the workspace's "repos/caderno-99" is a git repository with "README.md" and ".gitignore" committed on main
+    And the workspace has no folder "projects/caderno-99"
+
+  # The imported project "Shared notes" was cloned into <workspace>/repos/notes-99: its name differs from the folder,
+  # so "notes-99" is free as a project id, but its folder under repos/ is not
+  @issue-99
+  Scenario: Creating a project whose folder under repos/ already holds an imported project's repository is refused, naming that folder
+    Given the app is open
+    And the workspace has a project "Shared notes" imported into the folder "repos/notes-99"
+    When I open the project wizard
+    And I choose to create a new project in the wizard
+    And I name the new project "notes-99"
+    And I try to go to the next step of the wizard
+    Then the wizard says the new project's folder "repos/notes-99" is already taken
+    And the wizard is on its "repository" step
+    And the workspace's "repos/notes-99" still holds only the imported repository
+    And the workspace has no folder "projects/notes-99"
+    When I close the project wizard
+    And I open "Projects" in the sidebar
+    Then the Projects screen does not list the project "notes-99"

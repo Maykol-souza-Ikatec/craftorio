@@ -8,8 +8,8 @@
 //   empty or blank; once a name is typed it is gone (removed, `hidden`, or empty). Next stays disabled meanwhile.
 // - repeated name: the folder line data-testid="wizard-new-folder" ends with the folder the project will get,
 //   OnboardingModel.newProjectFolderName(name, <the ids of api.listProjects>): with a project "lista-tarefas"
-//   already there, "Lista Tarefas" reads …/projects/lista-tarefas-2, before Next.
-// - slug: "Lista de Tarefas!" reads …/projects/lista-de-tarefas (the folder name, never the name typed).
+//   already there, "Lista Tarefas" reads …/repos/lista-tarefas-2, before Next (#99: repos/).
+// - slug: "Lista de Tarefas!" reads …/repos/lista-de-tarefas (the folder name, never the name typed).
 // The folder line may be updated in place (its #id's textContent) or drawn again: both are read.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -166,18 +166,19 @@ test('#108 create step: once a name is typed the required line is gone and Next 
 
 // ---- (b) repeated: the folder the project will get ----------------------------------------------------
 
-test('#108 create step: a repeated name shows the folder it will get, …/projects/lista-tarefas-2', { timeout: 20000 }, async () => {
+// #99: a new project's folder is under repos/, as an imported one's
+test('#108 create step: a repeated name shows the folder it will get, …/repos/lista-tarefas-2', { timeout: 20000 }, async () => {
   const app = await atCreate({ projects: [EXISTING] });
   await typeName(app, 'Lista Tarefas');
   const shown = liveText(app, 'wizard-new-folder');
-  assert.match(shown, /projects[\\/]lista-tarefas-2$/, `the folder line: ${shown}`);
+  assert.match(shown, /repos[\\/]lista-tarefas-2$/, `the folder line: ${shown}`);
 });
 
-test('#108 create step: a free name shows its own folder, …/projects/lista-tarefas', { timeout: 20000 }, async () => {
+test('#108 create step: a free name shows its own folder, …/repos/lista-tarefas', { timeout: 20000 }, async () => {
   const app = await atCreate({ projects: [] });
   await typeName(app, 'Lista Tarefas');
   const shown = liveText(app, 'wizard-new-folder');
-  assert.match(shown, /projects[\\/]lista-tarefas$/, `the folder line: ${shown}`);
+  assert.match(shown, /repos[\\/]lista-tarefas$/, `the folder line: ${shown}`);
 });
 
 // ---- (c) slug: the folder name, not the name typed -----------------------------------------------------

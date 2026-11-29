@@ -157,11 +157,12 @@ test('#632 repoCreateCommand never asks for a public repository (neither gh nor 
 
 // ---- create: the local repository -----------------------------------------------------------------
 
-test('#632 create: the project "Field Notes" is field-notes, its folder <projectsDir>/field-notes', async (t) => {
+// #99: a new project's repository goes to <reposDir>/<slug>, as an imported one does
+test('#632 create: the project "Field Notes" is field-notes, its folder <reposDir>/field-notes', async (t) => {
   const { ob, projectsDir } = setup(t);
   const s = await create(ob);
   assert.equal(s.projectId, 'field-notes');
-  assert.equal(path.resolve(folderOf(projectsDir, 'field-notes')), path.resolve(projectsDir, 'field-notes'));
+  assert.equal(path.resolve(folderOf(projectsDir, 'field-notes')), path.resolve(projectsDir, '..', 'repos', 'field-notes'));
 });
 
 test('#632 create (README and .gitignore): the folder is a git repository on branch main', async (t) => {
@@ -365,12 +366,13 @@ test('#632 createProject with fresh refuses a non-empty folder and writes no pro
   assert.deepEqual(fs.readdirSync(folder), ['notes.txt']);
 });
 
-test('#632 create() into a non-empty <projects>/<slug> is a client error and leaves the folder as it was', async (t) => {
+// #99: the new project's folder is <repos>/<slug>; the refusal names that folder
+test('#632 create() into a non-empty <repos>/<slug> is a client error and leaves the folder as it was', async (t) => {
   const { ob, projectsDir } = setup(t);
-  const folder = path.join(projectsDir, 'field-notes');
+  const folder = path.join(projectsDir, '..', 'repos', 'field-notes');
   fs.mkdirSync(folder, { recursive: true });
   fs.writeFileSync(path.join(folder, 'notes.txt'), 'mine');
-  await assert.rejects(create(ob), (e) => e.status === 400 && /not empty/.test(e.message));
+  await assert.rejects(create(ob), (e) => e.status === 400 && /repos[\\/]field-notes/.test(e.message));
   assert.deepEqual(projects.listProjects(projectsDir).map((p) => p.id), []);
   assert.deepEqual(fs.readdirSync(folder), ['notes.txt']);
   assert.equal(fs.existsSync(path.join(folder, '.git')), false);

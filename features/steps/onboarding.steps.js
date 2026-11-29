@@ -615,7 +615,7 @@ Then('the wizard shows the ways of working profile', async ({ e2e }) => {
 // - wizard-new-name: the project name; wizard-new-starts: the "Starts with" radios (value readme | empty),
 //   named "README and .gitignore" / "Empty"; wizard-new-remote: "Also create a private repository on …"
 //   (disabled with no gh / glab signed in, as in the simulated E2E app); wizard-new-remote-provider;
-//   wizard-new-folder: the folder line "<workspace>/projects/<slug>";
+//   wizard-new-folder: the folder line "<workspace>/repos/<slug>" (#99; "<workspace>/projects/<slug>" before);
 // - data-testid="wizard-question" data-question="mode|ci|release": a question group, its title ("Where
 //   changes land", "CI", "How you release") and its chips (class wizard-chip, role button, the chosen one
 //   aria-pressed="true"), each chip reading its label first ("Local: merge here, push main").
@@ -2232,4 +2232,63 @@ Then('the wizard says under the project name that a name is required', async ({ 
 
 Then('the wizard no longer says that a project name is required', async ({ e2e }) => {
   await expect(nameRequired(e2e.window)).toBeHidden();
+});
+
+// ---- #99: a created project's repository goes to <workspace>/repos/<slug>, like an imported one ----------------------
+// What the screen exposes: wizard-new-folder (exists) reads "<workspace>/repos/<slug>" (no longer projects/<slug>);
+// data-testid="wizard-new-folder-taken" (to be added by #99), on the create step, the refusal of a name whose
+// folder <workspace>/repos/<slug> already exists (an imported project's clone), naming that folder; shown at the
+// latest when Next is pressed, and nothing is written (no project, no folder, the existing clone untouched).
+const folderTaken = (page) => wizard(page).getByTestId('wizard-new-folder-taken');
+
+Then('the new project will not be created in {string} of the workspace', async ({ e2e }, rel) => {
+  const tail = rel.split('/').map(escapeRe).join('[\\\\/]');
+  const line = wizard(e2e.window).getByTestId('wizard-new-folder');
+  await expect(line).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(line).not.toContainText(new RegExp(`${tail}\\s*$`));
+});
+
+// an imported project: a git repository (one commit) cloned into <workspace>/<rel>, recorded with the engine's own
+// functions as a project with that folder and a GitHub URL, then the app reloads to read the project list again.
+// Its name differs from the folder, so the folder's name is still free as a new project's id.
+Given('the workspace has a project {string} imported into the folder {string}', async ({ e2e }, name, rel) => {
+  const folder = workspaceFolder(e2e, rel);
+  const slug = rel.split('/').pop();
+  fs.mkdirSync(folder, { recursive: true });
+  fs.writeFileSync(path.join(folder, 'README.md'), `# ${name}\n`);
+  gitIn(e2e, folder, ['init', '-q', '-b', 'main']);
+  gitIn(e2e, folder, ['add', '-A']);
+  gitIn(e2e, folder, ['-c', 'user.name=E2E', '-c', 'user.email=e2e@example.com', 'commit', '-q', '-m', 'First commit']);
+  e2e.importedHead = { folder, head: gitIn(e2e, folder, ['rev-parse', 'HEAD']) };
+  const projects = require('@craftorio/engine/domains/project/projects');
+  const ws = require('@craftorio/engine/domains/workspace/workspace').setupWorkspace(path.join(e2e.scratch, 'workspace'), { persist: false });
+  await projects.createProject(ws.projects, { name, folder, repo: `https://github.com/example/${slug}`, description: 'An imported project (simulated data)' });
+  await e2e.window.reload();
+  await e2e.window.waitForLoadState('domcontentloaded');
+});
+
+// presses Next only when it is enabled: a refusal may already be shown (and Next disabled) before it
+When('I try to go to the next step of the wizard', async ({ e2e }) => {
+  const next = wizard(e2e.window).getByTestId('wizard-next');
+  await expect(next).toBeVisible({ timeout: LOAD_TIMEOUT });
+  if (await next.isEnabled()) await next.click();
+});
+
+Then("the wizard says the new project's folder {string} is already taken", async ({ e2e }, rel) => {
+  const line = folderTaken(e2e.window);
+  await expect(line).toBeVisible({ timeout: LOAD_TIMEOUT });
+  const tail = rel.split('/').map(escapeRe).join('[\\\\/]');
+  await expect(line).toContainText(new RegExp(`${tail}(?![\\w.-])`));
+});
+
+Then("the workspace's {string} still holds only the imported repository", async ({ e2e }, rel) => {
+  const folder = workspaceFolder(e2e, rel);
+  if (!e2e.importedHead || e2e.importedHead.folder !== folder) throw new Error(`no imported project in ${rel}: use "the workspace has a project {string} imported into the folder {string}" first`);
+  expect(gitIn(e2e, folder, ['rev-parse', 'HEAD']), 'the imported commit is still the head').toBe(e2e.importedHead.head);
+  expect(gitIn(e2e, folder, ['status', '--porcelain']), 'nothing written in the clone').toBe('');
+  expect(fs.readdirSync(folder).sort(), 'the clone\'s files').toEqual(['.git', 'README.md']);
+});
+
+Then('the workspace has no folder {string}', async ({ e2e }, rel) => {
+  expect(fs.existsSync(workspaceFolder(e2e, rel)), `${rel} exists`).toBe(false);
 });
