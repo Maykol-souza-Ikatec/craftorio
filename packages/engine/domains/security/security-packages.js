@@ -17,7 +17,8 @@
 
 const path = require('path');
 const { isMalicious, packageKey } = require('./security-findings');
-const { compareVersions, SEVERITIES } = require('./security-parsers');
+const { majorOf, SEVERITIES } = require('./security-parsers');
+const { highest } = require('./security-workflow');
 
 // the order the packages are shown in: a malicious package first
 const KIND_ORDER = ['malicious', 'dependencies', 'major', 'unfixed', 'code', 'secret'];
@@ -29,12 +30,6 @@ const rank = (severity) => { const i = SEVERITIES.indexOf(severity); return i < 
 const worst = (list) => Math.min(...list.map((f) => rank(f.severity)));
 const ecosystemOf = (f) => String(f.ecosystem || 'npm');
 const folderOf = (file) => `${path.posix.dirname(String(file || '').replace(/\\/g, '/'))}/`;
-const highest = (versions) => versions.reduce((best, v) => (!best || compareVersions(v, best) > 0 ? v : best), '');
-// a version's major part ("13.5.0" → "13"; below 1.0 the minor is the major: "0.4.0" → "0.4")
-const majorOf = (version) => {
-  const parts = String(version || '').replace(/^v/, '').split('.');
-  return parts[0] === '0' && parts.length > 1 ? `${parts[0]}.${parts[1]}` : parts[0];
-};
 
 function packageOf(id, kind, list, title, more = {}) {
   const findingIds = list.map((f) => f.id);
@@ -93,8 +88,8 @@ function suggestPackages(findings) {
   for (const list of groupBy(safe.filter((f) => f.fixedIn && f.major !== false), (f) => `${ecosystemOf(f)}:${packageKey(f.package)}`).values()) {
     const f = list[0];
     const to = highest(list.map((x) => String(x.fixedIn)));
-    const from = f.version ? `${majorOf(f.version)} → ` : 'to ';
-    out.push(packageOf(`major:${ecosystemOf(f)}:${packageKey(f.package)}`, 'major', list, `${f.package} ${from}${majorOf(to)} · ${plural(list.length, 'finding')}`, { ecosystem: ecosystemOf(f), packages: [f.package] }));
+    const from = f.version ? `${majorOf(f.version) || f.version} → ` : 'to ';
+    out.push(packageOf(`major:${ecosystemOf(f)}:${packageKey(f.package)}`, 'major', list, `${f.package} ${from}${majorOf(to) || to} ·${plural(list.length, 'finding')}`, { ecosystem: ecosystemOf(f), packages: [f.package] }));
   }
   for (const list of groupBy(safe.filter((f) => !f.fixedIn), (f) => `${ecosystemOf(f)}:${packageKey(f.package)}`).values()) {
     const f = list[0];

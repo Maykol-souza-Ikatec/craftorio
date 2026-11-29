@@ -60,8 +60,11 @@
   async function load({ toolsOnly = false } = {}) {
     const c = cur;
     try {
-      // #170: the packages with the findings; a service without them still shows the findings
-      const packagesOf = () => (typeof api.securityPackages === 'function' ? api.securityPackages({ projectId: c.id }).then((r) => r?.packages || []).catch(() => []) : []);
+      // #170: the packages with the findings; a service without them still shows the findings, a read that fails
+      // says so in a toast (the findings stay)
+      const packagesOf = () => (typeof api.securityPackages === 'function'
+        ? api.securityPackages({ projectId: c.id }).then((r) => r?.packages || []).catch((e) => { showToast(t('project_security.could_not_read_packages'), errMsg(e)); return []; })
+        : []);
       const [tools, view, packages] = await Promise.all([
         api.securityTools({ projectId: c.id }),
         toolsOnly && c.view ? c.view : api.securityFindings({ projectId: c.id }),

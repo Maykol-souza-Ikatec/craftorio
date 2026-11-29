@@ -173,6 +173,11 @@ inputs:
     type: array
     default: []
     description: "The public ids of the vulnerabilities this run fixes (CVE, GHSA; one per line): the final check matches the package and one of them."
+  places:
+    label: "Places"
+    type: array
+    default: []
+    description: "A code package's findings as <rule>|<file> (one per line): the final check matches each pair."
   dependency_model:
     label: "Dependency model"
     type: string
@@ -340,6 +345,7 @@ steps:
       {{ inputs.task }}
       </task>
       Package `{{ inputs.package }}`, fixed in `{{ inputs.fixed_version }}` (a major version), reported by {{ inputs.tool }}.
+      Several packages (a package of findings): `fixed_version` lists each as `<package>@<version>`; upgrade them all in this one run, with one lock file regeneration, and answer `version` with the major upgrade's package version.
       {% else %}Back on the major upgrade:
       {% if previous_step in ['final_check', 'still_reported'] %}The final check failed: {{ steps.final_check.output.message }}
       {% if steps.final_check.output.still | length %}Still reported:

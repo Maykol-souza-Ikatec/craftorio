@@ -6,13 +6,15 @@
 //   dependency with a MAL- id is `malicious`, a field the kind has not is ''. Several packages (#170: a package of
 //   findings, security-packages.js) are space-separated in `package`, each `fixed_version` as `<package>@<version>`; a
 //   package fixed at several versions takes the highest. A code package's rules and files are space-separated in
-//   `rule` and `file`; `group` is 'package' when the findings share no fix. A secret's value never is an input: only
-//   its file and rule.
+//   `rule` and `file`, and each rule + file pair in `places` (`<rule>|<file>`); `group` is 'package' when the
+//   findings share no fix. A secret's value never is an input: only its file and rule.
+// - kindOf(finding): the run's branch of a finding ('malicious' | 'dependency' | 'code' | 'secret'); a package holds
+//   one kind (#170). highest(versions): the highest version of a list.
 // - advisoryIdsOf(group): the group's public ids (CVE, GHSA...), the run's `ids` input.
 // - stillReported(inputs, raws): the raw findings (security-parsers.js) of the tools run again that are still the
 //   run's finding: a dependency or a malicious package by package and one of its `ids` (security-findings.js
 //   sameDependency; by package alone when the run has no ids), a secret by file (and line when given), a code
-//   finding by one of the rules and one of the files.
+//   finding by one of its `places` (a run planned before #170's places: one of the rules and one of the files).
 // - seenOf(raws) / newOf(raws, seen): the dependency vulnerabilities the scanners report as `<package>#<id>` keys,
 //   and the raws whose keys were not seen before the fix (what an upgrade brought).
 // - proofToolOf(inputs): the tool that proves the finding on the run's checkout: the finding's own, but for one
@@ -69,8 +71,13 @@ function runInputsOf(group) {
     group: unique(list.map((f) => f.group)).length > 1 ? PACKAGE : lead.group || '',
     major: list.some((f) => f.major === true),
     findings: list.map((f) => f.id),
+    places: kind === 'code' ? unique(places.map(placeOf)) : [],
   };
 }
+
+// #170: a code finding's place, `<rule>|<file>` (the file whole, spaces kept): the final check matches each pair
+const placeOf = (f) => `${f.rule || ''}|${f.file || ''}`;
+const placesOf = (value) => (Array.isArray(value) ? value : String(value || '').trim().startsWith('[') ? listOf(value) : []).map(String);
 
 /** The group's public ids (CVE, GHSA, OSV...): the run's `ids` input. @param {any[]} group */
 function advisoryIdsOf(group) {
@@ -105,9 +112,13 @@ function stillReported(inputs, raws) {
     const line = Number(inputs.line) || 0;
     return list.filter((r) => r.kind === 'secret' && r.file === file && (!line || r.line === line));
   }
-  // #170: a code package: any of its rules in any of its files
-  const rules = String(inputs?.rule || '').split(/\s+/).filter(Boolean);
-  const files = file.split(/\s+/).filter(Boolean);
+  // #170: a code package: each of its rule + file pairs (`places`); a run planned before them: the rules and the
+  // files as text (the whole text too, a file name with spaces)
+  const places = new Set(placesOf(inputs?.places));
+  if (places.size) return list.filter((r) => r.kind === 'code' && places.has(placeOf(r)));
+  const rule = String(inputs?.rule || '');
+  const rules = [rule, ...rule.split(/\s+/)].filter(Boolean);
+  const files = [file, ...file.split(/\s+/)].filter(Boolean);
   return list.filter((r) => r.kind === 'code' && rules.includes(r.rule) && files.includes(r.file));
 }
 
@@ -147,6 +158,8 @@ function acceptedRiskOf(summary) {
 module.exports = {
   acceptedRiskOf,
   advisoryIdsOf,
+  highest,
+  kindOf,
   listOf,
   newOf,
   proofToolOf,

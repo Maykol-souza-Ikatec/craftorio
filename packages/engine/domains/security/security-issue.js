@@ -12,7 +12,7 @@
 
 'use strict';
 
-const { compareVersions } = require('./security-parsers');
+const { highest } = require('./security-workflow');
 
 const LABEL = 'security';
 const LABEL_COLOR = 'B60205';
@@ -38,7 +38,11 @@ function fixParts(findings) {
   return [...parts.values()];
 }
 // a package's findings with the highest fixed version first (the one line names the version that fixes them all)
-const byFix = (list) => [...list].sort((a, b) => (a.fixedIn && b.fixedIn ? compareVersions(String(b.fixedIn), String(a.fixedIn)) : a.fixedIn ? -1 : b.fixedIn ? 1 : 0));
+const byFix = (list) => {
+  const top = highest(list.filter((f) => f.fixedIn).map((f) => String(f.fixedIn)));
+  const first = list.find((f) => f.fixedIn && String(f.fixedIn) === top);
+  return first ? [first, ...list.filter((f) => f !== first)] : [...list];
+};
 
 /** The suggested fix of a group of findings: one line, or (#170, a package) one line per package or place. */
 function fixLine(findings) {
