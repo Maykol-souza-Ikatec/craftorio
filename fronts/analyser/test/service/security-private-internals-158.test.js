@@ -72,7 +72,8 @@ test('#158 one predicate: a local issue labelled security is private; readBacklo
   localBacklog.createLocalIssue(dir, 'demo', { title: 'Security: upgrade lodash', labels: ['security'] });
   localBacklog.createLocalIssue(dir, 'demo', { title: 'A regular one' });
   const read = backlog.readBacklog(dir, 'demo').issues;
-  assert.deepEqual(read.map((i) => !!i.privateSecurity), [true, false]);
+  const marked = Object.fromEntries(read.map((i) => [i.title, !!i.privateSecurity]));
+  assert.deepEqual(marked, { 'Security: upgrade lodash': true, 'A regular one': false });
   const out = await localBacklog.fileLocalIssues({ dir, projectId: 'demo', platform: 'github', repo: REPO, preview: true });
   assert.deepEqual(out.issues.map((i) => i.title), ['A regular one']);
 });
