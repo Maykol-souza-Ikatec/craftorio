@@ -57,6 +57,62 @@ test('#159 scanFolder: a target file the fix removed has no secret, gitleaks not
   assert.deepEqual(out.findings, []);
 });
 
+// a fake gitleaks (a node script first given as the binary): logs its arguments, reports `found` (each File as
+// gitleaks prints it: absolute, under the folder it scanned) to --report-path and exits with --exit-code
+function fakeGitleaks(t, found) {
+  const fs = require('fs');
+  const os = require('os');
+  const path = require('path');
+  const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'scanfolder-159-')));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const project = path.join(dir, 'project');
+  fs.mkdirSync(path.join(project, 'config'), { recursive: true });
+  fs.writeFileSync(path.join(project, 'config', 'payments.js'), 'module.exports = { key: process.env.KEY };\n');
+  const log = path.join(dir, 'args.json');
+  const bin = path.join(dir, 'gitleaks');
+  const body = (settings) => {
+    const fs = require('fs');
+    const path = require('path');
+    const args = process.argv.slice(2);
+    fs.writeFileSync(settings.log, JSON.stringify({ args, cwd: process.cwd() }));
+    const value = (name) => (args.find((a) => a.startsWith(`--${name}=`)) || '').slice(name.length + 3);
+    const report = settings.found.map((f) => ({ RuleID: f.rule, File: path.resolve(process.cwd(), f.file), StartLine: f.line, Commit: '' }));
+    fs.writeFileSync(value('report-path'), JSON.stringify(report));
+    process.exit(report.length ? Number(value('exit-code')) : 0);
+  };
+  fs.writeFileSync(bin, `#!/usr/bin/env node\n(${body.toString()})(${JSON.stringify({ log, found })});\n`, { mode: 0o755 });
+  return { bin, project, call: () => JSON.parse(fs.readFileSync(log, 'utf8')) };
+}
+
+test('#159 scanFolder: gitleaks dir on the target file, redacted, the finding\'s file made relative to the folder', { skip: process.platform === 'win32' && 'a shebang script as the binary' }, async (t) => {
+  const { scanFolder } = require('../../engine/secret-scan');
+  const fake = fakeGitleaks(t, [{ rule: 'stripe-access-token', file: 'config/payments.js', line: 3 }]);
+  const out = await scanFolder({ dir: fake.project, file: fake.bin, target: 'config/payments.js' });
+  assert.equal(out.status, 'fail', out.message);
+  assert.deepEqual(out.findings.map((f) => [f.rule, f.file, f.line]), [['stripe-access-token', 'config/payments.js', 3]]);
+  const { args } = fake.call();
+  assert.equal(args[0], 'dir', 'the files as they are, not the history');
+  assert.equal(args.includes('--redact'), true);
+  assert.equal(args.some((a) => a.startsWith('--log-opts')), false);
+  assert.equal(args.at(-1), 'config/payments.js');
+});
+
+test('#159 scanFolder: no target scans the whole checkout, an empty report passes', { skip: process.platform === 'win32' && 'a shebang script as the binary' }, async (t) => {
+  const { scanFolder } = require('../../engine/secret-scan');
+  const fake = fakeGitleaks(t, []);
+  const out = await scanFolder({ dir: fake.project, file: fake.bin });
+  assert.equal(out.status, 'pass', out.message);
+  assert.deepEqual(out.findings, []);
+  assert.equal(fake.call().args.at(-1), '.');
+});
+
+test('#159 stillReported: a Dependabot-only dependency is matched by the scanners\' raws through its public ids', () => {
+  const inputs = { tool: 'platform-alerts', kind: 'dependency', package: 'lodash', ids: ['GHSA-35jh-r3h4-6jhm'] };
+  const raws = [dep('lodash', '4.17.20', ['GHSA-35jh-r3h4-6jhm', 'CVE-2021-23337'], { tool: 'npm-audit' }), dep('lodash', '4.17.20', ['GHSA-other'], { tool: 'osv-scanner' })];
+  assert.deepEqual(stillReported(inputs, raws), [raws[0]]);
+  assert.deepEqual(stillReported(inputs, []), []);
+});
+
 function fakeRun(inputs, answers, { baseline = null } = {}) {
   const calls = [];
   return {
@@ -92,4 +148,17 @@ test('#159 securityRerun: a vulnerability the baseline did not see fails the che
   const unrecorded = { 'npm-audit': { raws: answers['npm-audit'].raws, unrecorded: true }, 'osv-scanner': { raws: [], unrecorded: true } };
   const skipped = await fakeRun(inputs, unrecorded, { baseline }).securityRerun({ id: 'final_check', baseline: 'confirm_finding' }, { visits: 1 });
   assert.equal(skipped.status, 'pass');
+});
+
+test('#159 securityRerun: a Dependabot-only dependency no scanner saw before the fix is still reported, not new', async () => {
+  const inputs = { tool: 'platform-alerts', kind: 'dependency', package: 'lodash', ids: ['GHSA-35jh-r3h4-6jhm'] };
+  const baseline = { 'npm-audit': [], 'osv-scanner': [] };
+  const reported = { 'npm-audit': { raws: [dep('lodash', '4.17.20', ['GHSA-35jh-r3h4-6jhm'])] }, 'osv-scanner': { raws: [] } };
+  const still = fakeRun(inputs, reported, { baseline });
+  const out = await still.securityRerun({ id: 'final_check', baseline: 'confirm_finding' }, { visits: 1 });
+  assert.deepEqual(still.calls[0].tools, ['npm-audit', 'osv-scanner'], 'the platform is not run again, the scanners are');
+  assert.equal(out.status, 'fail');
+  assert.deepEqual([out.still.length, out.new.length, out.message_key], [1, 0, 'engine.security_rerun_still']);
+  const gone = await fakeRun(inputs, { 'npm-audit': { raws: [] }, 'osv-scanner': { raws: [] } }, { baseline }).securityRerun({ id: 'final_check', baseline: 'confirm_finding' }, { visits: 1 });
+  assert.equal(gone.status, 'pass', 'a dependency is proven by the scanners, never left unproven');
 });

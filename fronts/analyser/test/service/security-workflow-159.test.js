@@ -18,13 +18,18 @@ const { makeService, gitRepo, roadmapIssue } = require('@craftorio/engine/test/s
 const FIRST_ISSUE = 500;
 const REPO = 'https://github.com/acme/demo-app';
 
-async function setup(t) {
+const ADVISORY_URL = `${REPO}/security/advisories/GHSA-abcd-efgh-ijkl`;
+
+// `advisory`: also give the host a fileSecurityAdvisory hook (#158), as security-private-158.test.js does
+async function setup(t, { advisory = false } = {}) {
   let next = FIRST_ISSUE;
   const fileIssue = async () => {
     const number = next++;
     return { number, url: `${REPO}/issues/${number}` };
   };
-  const { service, api } = makeService(t, { fileIssue, repoVisibility: async () => 'private' });
+  const hooks = { fileIssue, repoVisibility: async () => 'private' };
+  if (advisory) hooks.fileSecurityAdvisory = async () => ({ url: ADVISORY_URL, id: 'GHSA-abcd-efgh-ijkl' });
+  const { service, api } = makeService(t, hooks);
   const ws = service.workspace();
   const { dir } = gitRepo(t);
   fs.writeFileSync(path.join(dir, 'package-lock.json'), '{"lockfileVersion":3,"packages":{}}\n');
@@ -111,4 +116,28 @@ test('#159 Fix all without a major upgrade marks the findings filed, so the tab 
   const after = (await call('security:findings')).findings;
   for (const f of nonMajor(findings)) assert.ok(after.find((x) => x.id === f.id).filed?.issue, `${f.package} filed`);
   assert.equal(byPackage(after, 'cookie')[0].filed, null);
+});
+
+test('#159 Fix all without a major upgrade leaves out a group Create issue and prioritize already planned', async (t) => {
+  const { call, findings, items } = await setup(t);
+  const [axios] = byPackage(findings, 'axios');
+  await call('security:createIssue', { findingId: axios.id, prioritize: true });
+  const out = await call('security:fixAllWithoutMajor');
+  assert.equal(out.ids.includes(axios.id), false, 'axios is already on the roadmap');
+  const expected = nonMajor(findings).filter((f) => f.package !== 'axios').map((f) => f.id).sort();
+  assert.deepEqual([...out.ids].sort(), expected);
+  const planned = items();
+  assert.equal(planned.length, 2, 'the prioritized item and the Fix all item');
+  const withAxios = planned.filter((x) => (x.inputs.findings || []).includes(axios.id));
+  assert.equal(withAxios.length, 1, 'axios planned once');
+});
+
+test('#159 Fix all without a major upgrade keeps a group\'s security advisory in the store', async (t) => {
+  const { call, findings } = await setup(t, { advisory: true });
+  const lodash = byPackage(findings, 'lodash');
+  const filed = await call('security:createIssue', { findingId: lodash[0].id, advisory: true });
+  assert.equal(filed.filed.advisoryUrl, ADVISORY_URL);
+  await call('security:fixAllWithoutMajor');
+  const after = byPackage((await call('security:findings')).findings, 'lodash');
+  assert.deepEqual(after.map((f) => f.filed?.advisoryUrl || null), [ADVISORY_URL, ADVISORY_URL], 'the advisory is not lost');
 });
