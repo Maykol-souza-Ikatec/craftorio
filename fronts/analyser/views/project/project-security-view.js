@@ -7,7 +7,8 @@
 // - tiles(counts): the open findings per severity, then new / with an issue / fixed in 30 days;
 // - tools(m): the tools in one line of chips, or (open) a table grouped by category with each one's state,
 //   last run and action;
-// - findings(m): the filters (severity, state, tool), "Create issues (n)" and a row per finding: the CVSS in the
+// - findings(m): the filters (severity, state, tool), "Create issues (n)", "Fix all without a major upgrade"
+//   (#159, when an open finding needs no major upgrade: withoutMajor) and a row per finding: the CVSS in the
 //   coloured block (an icon for a secret or a code finding), what it is, its ids, the fixed version, the tools
 //   that found it, then Create issue / Create issue and prioritize, or where its issue is; open, the problem
 //   and the suggested fix, the dependency path, the references and "Accept the risk" with a reason and a term.
@@ -209,6 +210,10 @@
     const seen = new Set();
     return shown(findings, filter).filter((f) => isOpen(f) && !f.filed && !seen.has(f.group) && seen.add(f.group));
   }
+  /** #159: the open dependency findings fixed without a major upgrade (security-workflow.js withoutMajor, a malicious package left out). */
+  function withoutMajor(findings) {
+    return (findings || []).filter((f) => f.kind === 'dependency' && isOpen(f) && f.fixedIn && f.major === false && !(f.ids || []).some((id) => /^MAL-/i.test(id)));
+  }
 
   function filters(m) {
     const all = m.view.findings || [];
@@ -216,6 +221,7 @@
     const inStateList = all.filter((x) => inState(x, f.state));
     const seg = (attr, value, label, n, on) => `<button type="button" class="${on ? 'active' : ''}" ${attr}="${value}" aria-pressed="${on}">${label} <span class="mono small">${n}</span></button>`;
     const left = toFile(all, f).length;
+    const fixable = withoutMajor(all).length;
     const used = [...new Set(all.flatMap((x) => x.tools || []))];
     return `<div class="row psec-filters">
       <div class="seg sm" role="group" aria-label="${k('filter_severity')}" data-testid="security-filter-severity">
@@ -225,6 +231,7 @@
       ${Select.markup(`data-psec-tool data-testid="security-filter-tool" aria-label="${k('filter_tool')}"`, [['all', k('all_tools')], ...used.map((id) => [id, toolName(id, m.tools)])], f.tool)}
       <span class="spacer"></span>
       <button type="button" class="btn sm" data-psec-create-all data-testid="security-create-issues" ${left && !m.creating ? '' : 'disabled'} title="${esc(left ? plural(left, 'create_issues_title') : k('create_issues_none'))}">${k('create_issues', { count: left })}</button>
+      ${fixable ? `<button type="button" class="btn sm" data-psec-fix-all data-testid="security-fix-all-no-major" ${m.creating ? 'disabled' : ''} title="${esc(plural(fixable, 'fix_all_no_major_title'))}">${k('fix_all_no_major')}</button>` : ''}
     </div>`;
   }
 
@@ -401,5 +408,6 @@
     toFile,
     toolbar,
     tools,
+    withoutMajor,
   };
 })();

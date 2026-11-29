@@ -64,6 +64,8 @@ const { WORKFLOW } = refactorIssues;
 const WORKFLOW_NAME = 'refactor';
 // what a planned refactor runs on; #154: a Security finding's issue runs on the project's Fix workflow instead
 const REFACTOR_ITEM = { workflow: WORKFLOW, workflowName: 'Refactor', stageName: 'Refactor', inputs: null, score: true };
+// #159: the workflow the Security tab plans its findings on
+const SECURITY_WORKFLOW = 'security.yaml';
 // a run's summary.json (what listRuns reads) is written right after its workflow.finished event
 const AFTER_RUN_MS = 1500;
 
@@ -170,13 +172,17 @@ module.exports = (ctx) => {
   /**
    * Plans issue `number` on the Refactor workflow (addToRoadmap's `mode`); the core of addToRoadmap, also
    * a finding's "Create issue and prioritize" (#730, no proposal): { stage, waiting, before, target }.
+   * #159: `numbers` plans several issues as one item (the Security tab's "Fix all without a major upgrade");
+   * `findings` ([{ id, label }]) are kept on the item for its row.
    */
-  async function planIssue(p, { number, files, reason }, { mode = 'cadence', on = REFACTOR_ITEM } = {}) {
+  async function planIssue(p, { number, numbers = [number], files, reason, findings = null }, { mode = 'cadence', on = REFACTOR_ITEM } = {}) {
     const inRoadmap = (roadmap) => {
       // unfinished as pickNext reads it: a failed and parked item is finished, so the cadence can add it again
-      if (!cadenceRules.unfinishedNumbers(roadmap).has(number)) return;
-      const status = roadmaps.issueStages(roadmap).get(number)?.status;
-      throw clientError(`Issue #${number} is in the roadmap already (${status || 'unfinished'}).`);
+      const unfinished = cadenceRules.unfinishedNumbers(roadmap);
+      const taken = numbers.find((n) => unfinished.has(n));
+      if (taken === undefined) return;
+      const status = roadmaps.issueStages(roadmap).get(taken)?.status;
+      throw clientError(`Issue #${taken} is in the roadmap already (${status || 'unfinished'}).`);
     };
     inRoadmap(roadmapOf(p.id));
     // the before score first: reading the facts after the roadmap write raced its file on Windows (EPERM);
@@ -187,7 +193,7 @@ module.exports = (ctx) => {
     inRoadmap(roadmap);
     const planned = plannedFiles(p.id);
     const enriched = { ...roadmap, stages: roadmap.stages.map((s) => ({ ...s, items: s.items.map((x) => withFiles(x, planned)) })) };
-    const item = { workflow: on.workflow, workflowName: on.workflowName, ...(on.inputs ? { inputs: on.inputs } : {}), issues: [{ number }], reason };
+    const item = { workflow: on.workflow, workflowName: on.workflowName, ...(on.inputs ? { inputs: on.inputs } : {}), issues: numbers.map((n) => ({ number: n })), reason, ...(findings ? { findings } : {}) };
     const issues = syncedIssues(p.id);
     const write = { issues, alive: ctx.runAlive };
     asClient(() => {
@@ -202,7 +208,7 @@ module.exports = (ctx) => {
       }
     });
     try { await ctx.dispatchRoadmaps?.(); } catch (e) { console.error('Refactor roadmap:', e.message); }
-    const placed = roadmaps.issueStages(roadmapOf(p.id)).get(number);
+    const placed = roadmaps.issueStages(roadmapOf(p.id)).get(numbers[0]);
     return { stage: placed?.stage || 0, waiting: cadenceRules.isWaitingStage(placed), before, target };
   }
 
@@ -315,13 +321,19 @@ module.exports = (ctx) => {
     const issue = localBacklog.createLocalIssue(ctx.ws.backlog, p.id, { title, body, labels: [label?.name || securityIssues.LABEL], taken });
     return { issue: issue.number, issueUrl: null };
   };
-  ctx.planSecurityIssue = async (projectId, { number, files, reason }) => {
+  // #159: planned on workflows/security.yaml with the finding's data as `inputs` (security-workflow.js runInputsOf),
+  // the project's way of working (#130: mode, platform, checks) taken from its Fix workflow's entry where the
+  // Security workflow declares the same input; `numbers` several issues as one item, `findings` shown on its row
+  ctx.planSecurityIssue = async (projectId, { number, numbers = [number], files, reason, inputs = {}, findings = null }) => {
     const p = projectOf(projectId);
     const listing = (ctx.listWorkflows?.({ projectId: p.id }) || []).filter((w) => !w.error);
+    const security = listing.find((w) => path.basename(String(w.file)) === SECURITY_WORKFLOW);
+    if (!security) throw clientError(`The Security workflow (${SECURITY_WORKFLOW}) is not installed: restore it in the Workflows screen.`);
     const fix = DefaultWorkflow.kindTarget(projects.workflowForKind(p, 'fix'), listing.map((w) => w.file));
-    if (!fix.file) throw clientError('The project has no Fix workflow to run this issue on: set one in its Settings tab.');
-    const on = { workflow: fix.file, workflowName: listing.find((w) => w.file === fix.file)?.name || fix.file, stageName: 'Security', inputs: fix.inputs, score: false };
-    const { stage, waiting } = await planIssue(p, { number: Number(number), files, reason }, { on });
+    const declared = new Set(Object.keys(security.inputs || {}));
+    const way = Object.fromEntries(Object.entries(fix.inputs || {}).filter(([k]) => declared.has(k)));
+    const on = { workflow: SECURITY_WORKFLOW, workflowName: security.name || SECURITY_WORKFLOW, stageName: 'Security', inputs: { ...way, ...inputs }, score: false };
+    const { stage, waiting } = await planIssue(p, { numbers: numbers.map(Number), files, reason, findings }, { on });
     return { stage, waiting };
   };
 

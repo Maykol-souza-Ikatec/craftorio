@@ -385,6 +385,8 @@ module.exports = {
   'security:acceptRisk': { setup: project, arg: ({ projectId }) => ({ projectId, findingId: '0000000000000000', reason: 'Not reachable', days: 30 }), status: 400, invalid: BAD_PROJECT },
   'security:createIssue': { setup: project, arg: ({ projectId }) => ({ projectId, findingId: '0000000000000000' }), status: 400, invalid: BAD_PROJECT },
   'security:findings': { setup: project, arg: ({ projectId }) => ({ projectId }), invalid: BAD_PROJECT },
+  // #159: no finding to fix on the contract project
+  'security:fixAllWithoutMajor': { setup: project, arg: ({ projectId }) => ({ projectId }), status: 400, invalid: BAD_PROJECT },
   'security:reopen': { setup: project, arg: ({ projectId }) => ({ projectId, findingId: '0000000000000000' }), status: 400, invalid: BAD_PROJECT },
   'security:run': { setup: project, arg: ({ projectId }) => ({ projectId }), status: 400, invalid: BAD_PROJECT },
   'security:tools': { setup: project, arg: ({ projectId }) => ({ projectId }), invalid: BAD_PROJECT },

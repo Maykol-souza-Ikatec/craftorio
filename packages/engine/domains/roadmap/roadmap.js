@@ -289,15 +289,25 @@ function cleanItem(raw, known, previous) {
   const cost = raw.cost && typeof raw.cost === 'object' ? raw.cost : old?.cost || null;
   // #262: the provider / model / effort per agent chosen for the item's run (its Edit's Agents)
   const agentOverrides = raw.agentOverrides && typeof raw.agentOverrides === 'object' && Object.keys(raw.agentOverrides).length ? raw.agentOverrides : null;
+  // #159: the Security tab's findings a security.yaml item fixes ([{ id, label }]), shown on its row
+  const findings = cleanFindings(raw.findings) || cleanFindings(old?.findings);
   return {
     id: old ? old.id : newId('item'), workflow, workflowName: raw.workflowName || old?.workflowName || workflow,
     inputs: Object.fromEntries(Object.entries(raw.inputs && typeof raw.inputs === 'object' ? raw.inputs : {}).filter(([, v]) => typeof v !== 'string' || v.trim())), mock: !!raw.mock, // #785: never a blank input
     ...(reason ? { reason } : {}), ...(modeReason ? { modeReason } : {}), ...(origin ? { origin } : {}), ...(source ? { source } : {}), ...(then ? { then } : {}), ...(cost ? { cost } : {}),
     // #738: the earlier item this one builds on (a split implementation, roadmap-dependency.js)
     ...(agentOverrides ? { agentOverrides } : {}), ...dependsOnField(raw, old), ...stacksOnField(raw, old), // #807: the item it stacks on
+    ...(findings ? { findings } : {}),
     ...issues[0], issues,
     ...runState(state),
   };
+}
+
+// #159: an item's findings, each { id, label } with a label (null when none)
+function cleanFindings(list) {
+  if (!Array.isArray(list)) return null;
+  const clean = list.filter((f) => f && typeof f === 'object' && f.id).map((f) => ({ id: String(f.id), label: String(f.label || f.id).slice(0, 200) }));
+  return clean.length ? clean : null;
 }
 
 // The run-related fields an edited item keeps from the stored one (cleanItem)

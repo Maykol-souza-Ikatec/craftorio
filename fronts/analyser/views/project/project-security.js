@@ -12,6 +12,8 @@
 //   (command-hint.js, data-run-command); the tools are read again when that terminal ends.
 // - Create issue / Create issue and prioritize / Prioritize: security:createIssue (the findings one fix
 //   closes go into one issue); "Create issues (n)": every finding shown without an issue, not prioritized.
+//   #159: prioritized on the Security workflow; "Fix all without a major upgrade": security:fixAllWithoutMajor,
+//   one roadmap item for every open finding a non-major upgrade fixes.
 //   #158: on a public repository the issue is a local one; "Advisory" (GitHub) files a private security advisory
 //   draft instead; the card says where it went and why (project-security-view.js filedWhere).
 // - Details: the problem, the suggested fix and "Accept the risk" (a reason and a term: security:acceptRisk;
@@ -137,6 +139,23 @@
     if (cur === c) await load();
   }
 
+  // #159 "Fix all without a major upgrade": one roadmap item on the Security workflow for every such finding
+  async function fixAll() {
+    const c = cur;
+    if (c.creating) return;
+    c.creating = true;
+    render();
+    try {
+      const out = await api.fixAllSecurityWithoutMajor({ projectId: c.id });
+      showToast(t('project_security.fix_all_planned', { count: (out?.issues || []).length }));
+    } catch (e) {
+      showToast(t('project_security.could_not_fix_all'), errMsg(e));
+    } finally {
+      c.creating = false;
+    }
+    if (cur === c) await load();
+  }
+
   async function saveRisk(findingId) {
     const c = cur;
     const reason = String(c.box.querySelector(`[data-psec-reason="${findingId}"]`)?.value || '').trim();
@@ -197,6 +216,7 @@
     if ((v = pick('data-psec-sev'))) return () => setFilter({ severity: v });
     if ((v = pick('data-psec-state'))) return () => setFilter({ state: v });
     if (el.closest('[data-psec-create-all]')) return () => createAll();
+    if (el.closest('[data-psec-fix-all]')) return () => fixAll();
     if ((v = pick('data-psec-create'))) {
       const { dataset } = el.closest('[data-psec-create]');
       return () => createIssue(v, dataset.prioritize !== undefined, dataset.advisory !== undefined);

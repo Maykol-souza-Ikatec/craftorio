@@ -12,8 +12,11 @@
 //   carries where its issue is (ctx.filedPlace of channels/architecture.js: stage, issue and PR state) and is
 //   fixed once its issue closed or its PR merged.
 // - security:createIssue: a finding filed as an issue with its suggested fix (security-issue.js), with every open
-//   finding the same fix closes (one issue for them); `prioritize` also plans it on the project's Fix workflow
-//   (ctx.fileSecurityIssue / ctx.planSecurityIssue of channels/refactor.js). Never a gate crossed.
+//   finding the same fix closes (one issue for them); `prioritize` also plans it on the Security workflow
+//   (#159, workflows/security.yaml: ctx.fileSecurityIssue / ctx.planSecurityIssue of channels/refactor.js), the
+//   group's data as the run's inputs (security-workflow.js runInputsOf) and its findings on the item. Never a gate crossed.
+// - security:fixAllWithoutMajor (#159): every open dependency finding fixed without a major upgrade
+//   (security-workflow.js withoutMajor), one issue per group, ONE roadmap item on the Security workflow → { ids, stage, issues }.
 //   #158: a finding of a public repository is never a public issue. The repository's visibility is read first
 //   (host.repoVisibility, else the platform's CLI through run-pr.js readRepoVisibility; cached with the project,
 //   an hour), unknown counting as public: public/unknown → a local issue (ctx.fileSecurityLocalIssue, never pushed),
@@ -31,6 +34,7 @@ const localBacklog = require('@craftorio/engine/domains/backlog/local-backlog');
 const findings = require('@craftorio/engine/domains/security/security-findings');
 const issues = require('@craftorio/engine/domains/security/security-issue');
 const securityRun = require('@craftorio/engine/domains/security/security-run');
+const securityWorkflow = require('@craftorio/engine/domains/security/security-workflow');
 const tools = require('@craftorio/engine/domains/security/security-tools');
 const installs = require('@craftorio/engine/domains/machine/install-commands');
 const projects = require('@craftorio/engine/domains/project/projects');
@@ -260,11 +264,52 @@ module.exports = (ctx) => {
       }
       filed = currentNumber(p)(filed);
       const place = ctx.filedPlace?.(p.id) || ((x) => x);
-      // an advisory has no issue to plan
+      // an advisory has no issue to plan; #159: the run fixes every finding of the group (the filed ones too)
       if (prioritize && filed.issue && !place(filed)?.stage) {
-        await ctx.planSecurityIssue(p.id, { number: filed.issue, files: issues.issueOf([asked]).files, reason: issues.issueTitle([asked]) });
+        const group = list.filter((f) => f.group === asked.group && (f.id === asked.id || f.state === 'new' || f.state === 'known'));
+        await ctx.planSecurityIssue(p.id, planOf([filed.issue], group, issues.issueTitle([asked])));
       }
       return { filed: placed(ctx.filedPlace?.(p.id) || ((x) => x), filed), ids };
+    } finally {
+      filing.delete(p.id);
+    }
+  }
+
+  // #159: what the Security workflow's item runs: the issues, the findings' files, the run's inputs and the findings' labels
+  const planOf = (numbers, group, reason) => ({
+    numbers,
+    files: issues.issueOf(group).files,
+    reason,
+    inputs: securityWorkflow.runInputsOf(group),
+    findings: group.map((f) => ({ id: f.id, label: issues.findingLabel(f) })),
+  });
+
+  // #159 "Fix all without a major upgrade": every open dependency finding a non-major upgrade fixes, one issue per
+  // group (as createIssue files it, where #158 says) and ONE roadmap item on the Security workflow for them all
+  async function fixAllWithoutMajor({ projectId }) {
+    const p = projectOf(projectId);
+    if (filing.has(p.id)) throw clientError('An issue of this project is being filed: try again in a moment.');
+    filing.add(p.id);
+    try {
+      const list = securityWorkflow.withoutMajor(findings.view(findings.readState(root(), p.id)).findings);
+      if (!list.length) throw clientError('No open finding is fixed without a major upgrade.');
+      const current = currentNumber(p);
+      const numbers = [];
+      for (const key of [...new Set(list.map((f) => f.group))]) {
+        const group = list.filter((f) => f.group === key);
+        let filed = group.find((f) => f.filed?.issue)?.filed || null;
+        if (!filed) {
+          filed = await fileGroup(p, group[0], group, false);
+          const now = findings.readState(root(), p.id);
+          findings.setFiled(now, group.map((f) => f.id).filter((id) => now.findings[id]), filed);
+          findings.writeState(root(), p.id, now);
+        }
+        const issue = current(filed)?.issue;
+        if (issue && !numbers.includes(Number(issue))) numbers.push(Number(issue));
+      }
+      if (!numbers.length) throw clientError('The findings were filed but no issue can be planned.');
+      const { stage } = await ctx.planSecurityIssue(p.id, planOf(numbers, list, `Security: ${list.length} findings fixed without a major upgrade`));
+      return { ids: list.map((f) => f.id), stage, issues: numbers };
     } finally {
       filing.delete(p.id);
     }
@@ -312,6 +357,13 @@ module.exports = (ctx) => {
       params: ['...opts'],
       schema: { params: ON_FINDING({ prioritize: FLAG, advisory: FLAG }), result: shape({ filed: OBJECT, ids: listOf(STRING) }, ['filed', 'ids']) },
       fn: createIssue,
+    },
+    {
+      channel: 'security:fixAllWithoutMajor',
+      method: 'fixAllSecurityWithoutMajor',
+      params: ['...opts'],
+      schema: { params: ON_PROJECT, result: shape({ ids: listOf(STRING), stage: INT, issues: listOf(INT) }, ['ids', 'stage', 'issues']) },
+      fn: fixAllWithoutMajor,
     },
     {
       channel: 'security:acceptRisk',
