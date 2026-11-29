@@ -26,8 +26,12 @@
 #   - Models: dependency_model (Sonnet) for the dependency and malicious-package branches, code_model (Opus) for
 #     code findings and secrets, review_model (Opus) for the review.
 #   - A major upgrade is tried on a branch of its own; its tests run (major_tests) and major_gate asks with the
-#     changelog and the failing tests: take it (merged into the run's branch, then the final check), or accept
-#     the risk with a reason (outputs.accepted_risk; the Security tab marks the finding accepted).
+#     changelog, the version installed and the failing tests: take it (merged into the run's branch, then the final
+#     check), or accept the risk with a reason (outputs.accepted_risk; the Security tab marks the finding accepted).
+#     take_major is remembered (vars.major_taken, #167): a return to try_major (final check, still_reported, review,
+#     suite) goes major_tests ─► final_check without asking again while the package stays on that major; a fix
+#     that needs another major asks major_gate again, and its message says why.
+#   - A return to a fixer lists what the final check reported: still reported and new since the base.
 #   - A leaked secret: replaced by an environment variable or the secret store; rotation_gate gives the revoke
 #     and rotate steps; history_gate proposes `git filter-repo` with its consequences, and rewrite_history runs
 #     only on its `rewrite`. The run never force-pushes.
@@ -302,9 +306,12 @@ steps:
       {% if inputs.issues | length > 1 %}This run fixes several groups of findings together (issues: {{ inputs.issues | join(', ') }}): upgrade each package to its fixed version.
       {% endif %}{% if steps.confirm_finding.output %}Before the fix: {{ steps.confirm_finding.output.message }}
       {% endif %}{% else %}Back on your upgrade:
-      {% if previous_step in ['final_check', 'still_reported'] %}The final check still reports the finding: {{ steps.final_check.output.message }}
-      {% for s in steps.final_check.output.still %}- {{ s.tool }}: {{ s.package or s.rule }} {{ s.version }} {{ s.file }}
-      {% endfor %}{% elif steps.code_review.output and not steps.code_review.output.approved %}The reviewer asked for changes:
+      {% if previous_step in ['final_check', 'still_reported'] %}The final check failed: {{ steps.final_check.output.message }}
+      {% if steps.final_check.output.still | length %}Still reported:
+      {% for s in steps.final_check.output.still %}- {{ s.tool }}: {{ s.package or s.rule }} {{ s.version }} {{ (s.ids or []) | join(', ') }} {{ s.file }}
+      {% endfor %}{% endif %}{% if steps.final_check.output.new | length %}New since the base (vulnerabilities the change brought):
+      {% for s in steps.final_check.output.new %}- {{ s.tool }}: {{ s.package or s.rule }} {{ s.version }} {{ (s.ids or []) | join(', ') }} {{ s.file }}
+      {% endfor %}{% endif %}{% elif steps.code_review.output and not steps.code_review.output.approved %}The reviewer asked for changes:
       {% for f in steps.code_review.output.findings %}- {{ f }}
       {% endfor %}{% elif steps.suite.output and steps.suite.output.status not in ['pass', 'not_run'] %}The test suite failed: {{ steps.suite.output.message }}
       {% endif %}Fix it.{% endif %}
@@ -334,35 +341,45 @@ steps:
       </task>
       Package `{{ inputs.package }}`, fixed in `{{ inputs.fixed_version }}` (a major version), reported by {{ inputs.tool }}.
       {% else %}Back on the major upgrade:
-      {% if previous_step in ['final_check', 'still_reported'] %}The final check still reports the finding: {{ steps.final_check.output.message }}
-      {% for s in steps.final_check.output.still %}- {{ s.tool }}: {{ s.package or s.rule }} {{ s.version }} {{ s.file }}
-      {% endfor %}{% elif steps.code_review.output and not steps.code_review.output.approved %}The reviewer asked for changes:
+      {% if previous_step in ['final_check', 'still_reported'] %}The final check failed: {{ steps.final_check.output.message }}
+      {% if steps.final_check.output.still | length %}Still reported:
+      {% for s in steps.final_check.output.still %}- {{ s.tool }}: {{ s.package or s.rule }} {{ s.version }} {{ (s.ids or []) | join(', ') }} {{ s.file }}
+      {% endfor %}{% endif %}{% if steps.final_check.output.new | length %}New since the base (vulnerabilities the change brought):
+      {% for s in steps.final_check.output.new %}- {{ s.tool }}: {{ s.package or s.rule }} {{ s.version }} {{ (s.ids or []) | join(', ') }} {{ s.file }}
+      {% endfor %}{% endif %}{% elif steps.code_review.output and not steps.code_review.output.approved %}The reviewer asked for changes:
       {% for f in steps.code_review.output.findings %}- {{ f }}
       {% endfor %}{% elif steps.suite.output and steps.suite.output.status not in ['pass', 'not_run'] %}The test suite failed: {{ steps.suite.output.message }}
       {% endif %}Fix it.{% endif %}
       This run's branch is the major upgrade's own branch: nothing of it lands unless the owner takes the
-      upgrade at the next gate. Upgrade the package to `{{ inputs.fixed_version }}`, regenerate the lock file,
+      upgrade (major_gate; once taken, staying on that major needs no new answer, another major asks again).
+      {% if steps.try_major.visits > 1 and previous_step in ['final_check', 'still_reported'] and (steps.final_check.output.new | length) %}The final check found new vulnerabilities on the branch's version: move the package to the lowest version of the same major ({{ steps.try_major.output.version | version_major(inputs.fixed_version) }}) that fixes the finding and brings none of the new ones above{% elif steps.try_major.visits > 1 and steps.try_major.output.version %}The branch has `{{ inputs.package }}` {{ steps.try_major.output.version }}: keep it unless the fix needs another version{% else %}Upgrade the package to `{{ inputs.fixed_version }}`{% endif %}, regenerate the lock file,
       adapt what the upgrade obviously breaks, run the focused tests and commit on the branch. Read the package's changelog between the two versions and list its breaking
-      changes. Answer with the branch, a summary, the files you changed and `changelog` (the breaking changes, one
-      per line, with the changelog's link). Never push.
+      changes. Answer with the branch, a summary, the files you changed, `version` (the version of the package now
+      installed on the branch) and `changelog` (the breaking changes, one per line, with the changelog's link).
+      Never push.
     output_schema:
       type: object
-      required: [branch, summary, files_changed, changelog]
+      required: [branch, summary, files_changed, version, changelog]
       properties:
         branch:        { type: string }
         summary:       { type: string }
         files_changed: { type: array, items: { type: string } }
+        version:       { type: string }
         changelog:     { type: string }
     transitions:
       - when: "true"
         goto: major_tests
 
+  # #167: once the owner took the major (vars.major_taken), a return on the same major goes on to the final check,
+  # failing tests included (the review and the suite send them back to the developer); another major asks again.
   - id: major_tests
     type: suite
     display: Major upgrade tests
     scope: full
     command: "{{ inputs.test_command }}"
     transitions:
+      - when: "vars.major_taken and (steps.try_major.output.version | version_major(inputs.fixed_version)) == vars.major_taken"
+        goto: final_check
       - when: "true"
         goto: major_gate
 
@@ -379,24 +396,28 @@ steps:
       package: "{{ inputs.package }}"
       fixed_version: "{{ inputs.fixed_version }}"
       branch: "{{ steps.try_major.output.branch }}"
+      version: "{{ steps.try_major.output.version or inputs.fixed_version }}"
+      retake: "{% if vars.major_taken %}{% filter translated('engine.security_major_gate_retake', { taken: vars.major_taken, major: steps.try_major.output.version | version_major(inputs.fixed_version) }) %}You took major {{ vars.major_taken }} earlier; the fix now needs major {{ steps.try_major.output.version | version_major(inputs.fixed_version) }}, so the run asks again.{% endfilter %}{% endif %}"
       changelog: "{{ steps.try_major.output.changelog or '-' }}"
       status: "{{ steps.major_tests.output.status }}"
       failed: "{{ steps.major_tests.output.failed or 0 }}"
       tests: "{{ steps.major_tests.output.message }}"
     message: |
-      Only a major upgrade of `{{ inputs.package }}` (to {{ inputs.fixed_version }}) fixes the finding. The run tried it on branch `{{ steps.try_major.output.branch }}`.
+      Only a major upgrade of `{{ inputs.package }}` (to {{ inputs.fixed_version }}) fixes the finding. The run tried it on branch `{{ steps.try_major.output.branch }}` ({{ steps.try_major.output.version or inputs.fixed_version }} installed).{% if vars.major_taken %} You took major {{ vars.major_taken }} earlier; the fix now needs major {{ steps.try_major.output.version | version_major(inputs.fixed_version) }}, so the run asks again.{% endif %}
       Changelog (breaking changes): {{ steps.try_major.output.changelog or 'none listed' }}
       Tests on that branch: {{ steps.major_tests.output.status }}{% if steps.major_tests.output.failed %}, {{ steps.major_tests.output.failed }} failing{% endif %}. {{ steps.major_tests.output.message }}
-      Take the major upgrade: it is merged into the run's branch as the fix, then the final check, the review and the suite run (failing tests go back to the developer).
+      Take the major upgrade: it is merged into the run's branch as the fix, then the final check, the review and the suite run; failing tests go back to the developer, and later rounds on this major go on without asking you again.
       Accept the risk: nothing of the upgrade lands; give your reason, the finding is marked accepted with it.
     choices:
-      - { id: take_major, label: "Take the major upgrade", label_key: engine.security_major_gate_take_major, help: "The upgrade becomes the fix; the failing tests go back to the developer.", help_key: engine.security_major_gate_take_major_help }
+      - { id: take_major, label: "Take the major upgrade", label_key: engine.security_major_gate_take_major, help: "The upgrade becomes the fix; failing tests go back to the developer, without asking you again on this major.", help_key: engine.security_major_gate_take_major_help }
       - { id: accept_risk, label: "Accept the risk", label_key: engine.security_major_gate_accept_risk, help: "Nothing lands; the finding is marked accepted with your reason.", help_key: engine.security_major_gate_accept_risk_help, feedback_required: true }
     transitions:
       - when: "choice == 'accept_risk'"
         goto: end
+      # #167: the major the owner took; major_tests skips this gate while the package stays on it
       - when: "true"
         goto: final_check
+        set: { major_taken: "{{ steps.try_major.output.version | version_major(inputs.fixed_version) }}" }
 
   - id: fix_code
     agent: code_fixer
@@ -409,9 +430,12 @@ steps:
       Rule `{{ inputs.rule }}` of {{ inputs.tool }} in `{{ inputs.file }}`.
       {% if steps.confirm_finding.output %}Before the fix: {{ steps.confirm_finding.output.message }}
       {% endif %}{% else %}Back on your fix:
-      {% if previous_step in ['final_check', 'still_reported'] %}The final check still reports the finding: {{ steps.final_check.output.message }}
-      {% for s in steps.final_check.output.still %}- {{ s.tool }}: {{ s.package or s.rule }} {{ s.version }} {{ s.file }}
-      {% endfor %}{% elif steps.code_review.output and not steps.code_review.output.approved %}The reviewer asked for changes:
+      {% if previous_step in ['final_check', 'still_reported'] %}The final check failed: {{ steps.final_check.output.message }}
+      {% if steps.final_check.output.still | length %}Still reported:
+      {% for s in steps.final_check.output.still %}- {{ s.tool }}: {{ s.package or s.rule }} {{ s.version }} {{ (s.ids or []) | join(', ') }} {{ s.file }}
+      {% endfor %}{% endif %}{% if steps.final_check.output.new | length %}New since the base (vulnerabilities the change brought):
+      {% for s in steps.final_check.output.new %}- {{ s.tool }}: {{ s.package or s.rule }} {{ s.version }} {{ (s.ids or []) | join(', ') }} {{ s.file }}
+      {% endfor %}{% endif %}{% elif steps.code_review.output and not steps.code_review.output.approved %}The reviewer asked for changes:
       {% for f in steps.code_review.output.findings %}- {{ f }}
       {% endfor %}{% elif steps.suite.output and steps.suite.output.status not in ['pass', 'not_run'] %}The test suite failed: {{ steps.suite.output.message }}
       {% endif %}Fix it.{% endif %}
@@ -434,9 +458,12 @@ steps:
       </task>
       Reported by {{ inputs.tool }} in `{{ inputs.file }}` (rule `{{ inputs.rule }}`).
       {% else %}Back on the secret:
-      {% if previous_step in ['final_check', 'still_reported'] %}The final check still reports the finding: {{ steps.final_check.output.message }}
-      {% for s in steps.final_check.output.still %}- {{ s.tool }}: {{ s.package or s.rule }} {{ s.version }} {{ s.file }}
-      {% endfor %}{% elif steps.code_review.output and not steps.code_review.output.approved %}The reviewer asked for changes:
+      {% if previous_step in ['final_check', 'still_reported'] %}The final check failed: {{ steps.final_check.output.message }}
+      {% if steps.final_check.output.still | length %}Still reported:
+      {% for s in steps.final_check.output.still %}- {{ s.tool }}: {{ s.package or s.rule }} {{ s.version }} {{ (s.ids or []) | join(', ') }} {{ s.file }}
+      {% endfor %}{% endif %}{% if steps.final_check.output.new | length %}New since the base (vulnerabilities the change brought):
+      {% for s in steps.final_check.output.new %}- {{ s.tool }}: {{ s.package or s.rule }} {{ s.version }} {{ (s.ids or []) | join(', ') }} {{ s.file }}
+      {% endfor %}{% endif %}{% elif steps.code_review.output and not steps.code_review.output.approved %}The reviewer asked for changes:
       {% for f in steps.code_review.output.findings %}- {{ f }}
       {% endfor %}{% elif steps.suite.output and steps.suite.output.status not in ['pass', 'not_run'] %}The test suite failed: {{ steps.suite.output.message }}
       {% endif %}Fix it.{% endif %}
@@ -459,9 +486,12 @@ steps:
       </task>
       Package `{{ inputs.package }}`, reported by {{ inputs.tool }}.
       {% else %}Back on the removal:
-      {% if previous_step in ['final_check', 'still_reported'] %}The final check still reports the finding: {{ steps.final_check.output.message }}
-      {% for s in steps.final_check.output.still %}- {{ s.tool }}: {{ s.package or s.rule }} {{ s.version }} {{ s.file }}
-      {% endfor %}{% elif steps.code_review.output and not steps.code_review.output.approved %}The reviewer asked for changes:
+      {% if previous_step in ['final_check', 'still_reported'] %}The final check failed: {{ steps.final_check.output.message }}
+      {% if steps.final_check.output.still | length %}Still reported:
+      {% for s in steps.final_check.output.still %}- {{ s.tool }}: {{ s.package or s.rule }} {{ s.version }} {{ (s.ids or []) | join(', ') }} {{ s.file }}
+      {% endfor %}{% endif %}{% if steps.final_check.output.new | length %}New since the base (vulnerabilities the change brought):
+      {% for s in steps.final_check.output.new %}- {{ s.tool }}: {{ s.package or s.rule }} {{ s.version }} {{ (s.ids or []) | join(', ') }} {{ s.file }}
+      {% endfor %}{% endif %}{% elif steps.code_review.output and not steps.code_review.output.approved %}The reviewer asked for changes:
       {% for f in steps.code_review.output.findings %}- {{ f }}
       {% endfor %}{% elif steps.suite.output and steps.suite.output.status not in ['pass', 'not_run'] %}The test suite failed: {{ steps.suite.output.message }}
       {% endif %}Fix it.{% endif %}
@@ -518,12 +548,20 @@ steps:
     message_params:
       message: "{{ steps.final_check.output.message }}"
       still: |-
-        {% for s in steps.final_check.output.still %}- {{ s.tool }}: {{ s.package or s.rule }} {{ s.version }} {{ s.file }}
+        {% for s in steps.final_check.output.still %}- {{ s.tool }}: {{ s.package or s.rule }} {{ s.version }} {{ (s.ids or []) | join(', ') }} {{ s.file }}
+        {% else %}-
+        {% endfor %}
+      new: |-
+        {% for s in steps.final_check.output.new %}- {{ s.tool }}: {{ s.package or s.rule }} {{ s.version }} {{ (s.ids or []) | join(', ') }} {{ s.file }}
+        {% else %}-
         {% endfor %}
     message: |
-      {% if steps.final_check.output.status == 'error' %}The final check could not prove the finding gone: {{ steps.final_check.output.message }}{% else %}The finding is still reported after the developer's rounds: {{ steps.final_check.output.message }}{% endif %}
-      {% for s in steps.final_check.output.still %}- {{ s.tool }}: {{ s.package or s.rule }} {{ s.version }} {{ s.file }}
-      {% endfor %}
+      {% if steps.final_check.output.status == 'error' %}The final check could not prove the finding gone: {{ steps.final_check.output.message }}{% else %}The final check still fails after the developer's rounds: {{ steps.final_check.output.message }}{% endif %}
+      {% if steps.final_check.output.still | length %}Still reported:
+      {% for s in steps.final_check.output.still %}- {{ s.tool }}: {{ s.package or s.rule }} {{ s.version }} {{ (s.ids or []) | join(', ') }} {{ s.file }}
+      {% endfor %}{% endif %}{% if steps.final_check.output.new | length %}New since the base (vulnerabilities the change brought):
+      {% for s in steps.final_check.output.new %}- {{ s.tool }}: {{ s.package or s.rule }} {{ s.version }} {{ (s.ids or []) | join(', ') }} {{ s.file }}
+      {% endfor %}{% endif %}
       Try again: the developer gets another round, then the final check runs again. Check again: the tools run again as they are (e.g. after you installed one). Stop: the run ends as failed; nothing lands and its branch keeps the work.
     choices:
       - { id: retry, label: "Try again", label_key: engine.check_environment_retry, help: "Another round of the developer, then the final check.", help_key: engine.security_still_reported_retry_help }

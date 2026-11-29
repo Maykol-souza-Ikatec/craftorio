@@ -1,7 +1,7 @@
 // @ts-check
 // Templates and expressions of a run (#250, from packages/engine/engine/workflow.js): the nunjucks environment
 // (`render`, autoescape off) with the filters the workflows use (`to_yaml`, `to_json`, `shuffle(seed)`,
-// `clamp(lo, hi)`, `github_repo`, `pr_url`, `shell_quote`, `git_commits`, `git_log_stat`, `git_tags`, `project_version`,
+// `clamp(lo, hi)`, `version_major`, `github_repo`, `pr_url`, `shell_quote`, `git_commits`, `git_log_stat`, `git_tags`, `project_version`,
 // `filed_issues`, `developer_gaps`, `developer_output`, `e2e_scenarios`, `suite_failures`, `missing_test_ids`, `ui_files`, `screen_not_reviewed`, `check_command`, `checks_off`, `expected_docs`, `issue_numbers`,
 // `issue_lines`, `one_line`, `secret_findings`, `secret_review`, `suite_lines`, `tests_plan_text`, `translated`), `evalExpr` for `when:` conditions, and `testsPlan` (the
 // unit/E2E test inputs as the templates read them). Pure: no run state. nunjucks has no sandbox: the
@@ -95,6 +95,16 @@ const UNSAFE_TEMPLATE_NAMES = [
 // A number kept between bounds, e.g. a timeout that grows with the run's issues:
 //   timeout: "{{ (30 + 10 * ((inputs.issues | length) - 1)) | clamp(30, 60) }}m"
 tpl.addFilter('clamp', (v, lo = -Infinity, hi = Infinity) => Math.min(Math.max(Number(v) || 0, lo), hi));
+
+// The major of a version, to compare two versions of a package (#167): a leading `v`, `^`, `~` or `=` is skipped;
+// semver's 0.x counts its minor as the major (0.4 → 0.7 breaks), so "5.0.2" → "5", "0.7.0" → "0.7". A value with
+// no version in it (an agent's answer without one) takes the fallback's major; '' when neither has one.
+//   when: "vars.major_taken and (steps.try_major.output.version | version_major(inputs.fixed_version)) == vars.major_taken"
+tpl.addFilter('version_major', (v, fallback = '') => {
+  const m = String(v ?? '').match(/(\d+)(?:\.(\d+))?/) || String(fallback ?? '').match(/(\d+)(?:\.(\d+))?/);
+  if (!m) return '';
+  return m[1] === '0' && m[2] !== undefined ? `0.${m[2]}` : m[1];
+});
 
 // The commits of a folder's checkout since a base ref, one `<sha> <subject>` per line, for a gate's
 // message: `{{ worktree_dir | git_commits('origin/' ~ inputs.base_branch) }}`. Empty without a
