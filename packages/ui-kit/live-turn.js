@@ -28,9 +28,10 @@
   }
 
   // #140: a tool call in words, shared with the engine's onboarding log (packages/shared/tool-labels.js)
-  const Labels = typeof module === 'object' && module.exports ? require('@craftorio/shared/tool-labels') : root.ToolLabels;
+  // (read when called: the page may load tool-labels.js after this file)
+  const Labels = () => (typeof module === 'object' && module.exports ? require('@craftorio/shared/tool-labels') : root.ToolLabels);
   /** What a tool call does, as the activity line says it. */
-  const stepLabel = (call) => Labels.stepLabel(call);
+  const stepLabel = (call) => Labels().stepLabel(call);
   // the tooltip: the whole path, pattern or command
   const stepDetail = ({ input = {} } = {}) => String(input?.file_path || input?.path || input?.command || input?.pattern || input?.url || input?.query || '');
 

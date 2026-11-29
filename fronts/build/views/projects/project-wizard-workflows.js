@@ -1,15 +1,14 @@
 /* global api, DefaultWorkflow, esc, I18n, state, t */
 // #110: the push notice's fix in the interface language (the check's fixKey); git's reason as it came.
 // #725: the new-project wizard's step 3 right column, "Suggested workflows" (mock-4, #630), split out of
-// project-wizard.js (its size cap). window.ProjectWizardColumn({ costHint, cur, jobOf, phasesHtml }) gives the wizard, over
+// project-wizard.js (its size cap). window.ProjectWizardColumn({ costHint, cur, jobOf }) gives the wizard, over
 // its own state (`cur()`: the onboarding, the model, the owner's picks and cur.workflowsMode):
 // - workflowsColumn(): wizard-workflows-column data-state = OnboardingModel.workflowsColumnState: choose
 //   (wizard-workflows-choice-analyze / -manual, no rows; #74: Analyze says what it may cost, costHint(),
 //   wizard-workflows-choice-cost), analyzing (wizard-workflows-rows aria-busy, inert,
-//   selects disabled, under wizard-workflows-analyzing with the analysis' activity lines, #781 phasesHtml(),
-//   project-wizard-activity.js), failed (wizard-workflows-failed: an ActivityLine with the reason and
-//   wizard-workflows-retry, then Define manually), analyzed (the lines ended when the analysis ran in this wizard,
-//   the rows with the profile's reasons, wizard-workflow-reason) and manual (the rows editable, no reason, Analyze
+//   selects disabled, under wizard-workflows-analyzing; #140: what runs is in the analysis terminal,
+//   project-wizard-terminal.js), failed (wizard-workflows-failed: an ActivityLine with the reason and
+//   wizard-workflows-retry, then Define manually), analyzed (the rows with the profile's reasons, wizard-workflow-reason) and manual (the rows editable, no reason, Analyze
 //   still offered). Each row: wizard-workflow data-kind with wizard-workflow-select (select.js, #383).
 //   #790: a repository whose manifest declares a `default` gets one more row, data-kind="default", offering
 //   the manifest's workflows on that default (cur.manifest, read by project-wizard.js; the owner's pick in
@@ -42,7 +41,7 @@
 (function () {
   const WORKFLOW_KINDS = ['feature', 'fix', 'release', 'ci'];
 
-  window.ProjectWizardColumn = function ({ costHint, cur, icons, jobOf, phasesHtml, renderSoon }) {
+  window.ProjectWizardColumn = function ({ costHint, cur, icons, jobOf, renderSoon }) {
     const M = window.OnboardingModel;
     const jobReason = (job) => {
       const reason = job?.reason || job?.error || t('onboarding.no_reason');
@@ -265,12 +264,11 @@
           </div>`;
       } else {
         const list = `<ul class="wizard-workflows" data-testid="wizard-workflows-rows"${busy ? ' aria-busy="true" aria-disabled="true" inert' : ''}>${defaultRow()}${WORKFLOW_KINDS.map(row).join('')}</ul>`;
-        const overlay = busy ? `<div class="wizard-workflows-analyzing" data-testid="wizard-workflows-analyzing" role="status">${phasesHtml()}</div>` : '';
-        // #781: once analyzed in this wizard the lines stay, ended, with what they found (a new project's rows have no analysis)
-        const ended = at === 'analyzed' && cur().workflowsMode === 'analyze' ? phasesHtml() : '';
+        // #140: the overlay only covers the rows while they wait; what runs is said by the analysis terminal
+        const overlay = busy ? `<div class="wizard-workflows-analyzing" data-testid="wizard-workflows-analyzing" role="status"></div>` : '';
         // Define manually keeps Analyze the repository on offer
         const analyze = at === 'manual' ? `<div class="wizard-workflows-choices compact">${choiceButton('analyze')}</div>` : '';
-        body = `${ended}${busy ? '' : wayOfWorking()}<div class="wizard-workflows-scroll"><div class="wizard-workflows-stage">${list}${overlay}</div>${notice && !cur().manifest?.default ? awaitingNotice('short') : ''}</div>${analyze}`;
+        body = `${busy ? '' : wayOfWorking()}<div class="wizard-workflows-scroll"><div class="wizard-workflows-stage">${list}${overlay}</div>${notice && !cur().manifest?.default ? awaitingNotice('short') : ''}</div>${analyze}`;
         notice = '';
       }
       return `<div class="wizard-column wizard-workflows-column" data-testid="wizard-workflows-column" data-state="${at}">${head}${body}${notice}

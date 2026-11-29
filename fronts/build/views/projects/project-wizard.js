@@ -27,7 +27,7 @@
 //   wizard-workflows-choice-analyze / -manual; analyzing, the progress in wizard-cost (wizard-progress, the jobs with
 //   wizard-job-paid on one that will call a model, wizard-cost-total, data-part="profile" | "projectMap", #74,
 //   project-wizard-costs.js; a failed job reads its reason wizard-job-error-<id> with wizard-job-retry-<id>,
-//   api.retryOnboarding) and #781 the activity lines (project-wizard-activity.js); analyzed / manual, the workflows on
+//   api.retryOnboarding) and #140 the analysis terminal under the jobs (project-wizard-terminal.js); analyzed / manual, the workflows on
 //   the whole width (wizard-workflows-column, #725, project-wizard-workflows.js: each row's choices as
 //   wizard-workflow-tile) over the work model (project-wizard-work-model.js); wizard-clone-progress in the footer
 //   (data-status = the clone job's status, wizard-spinner while it runs))
@@ -107,8 +107,9 @@
   // #738: the fork notice's two choices, each one engine call; the answer moves on to analysis
   // #79: push-fix, the push notice's setup-git button
   const FORK_CALLS = { 'fork-create': 'forkOnboarding', 'push-fix': 'setupGitOnboarding', 'work-locally': 'workLocallyOnboarding' };
-  const activity = window.ProjectWizardActivity({ cur: () => cur, jobOf: (id) => jobOf(id), loadReview: () => loadReview(), platformLabel: (id) => platformById(id)?.label || id, renderSoon: () => renderSoon() }); // #781
-  const column = window.ProjectWizardColumn({ cur: () => cur, jobOf: (id) => jobOf(id), costHint: () => costs.estimateText(), icons: () => ANSWER_ICON, phasesHtml: activity.analysisPhases, renderSoon: () => renderSoon() });
+  const activity = window.ProjectWizardActivity({ cur: () => cur, loadReview: () => loadReview(), platformLabel: (id) => platformById(id)?.label || id, renderSoon: () => renderSoon() }); // #781
+  const terminal = window.ProjectWizardTerminal({ cur: () => cur, jobOf: (id) => jobOf(id), jobs: JOBS, renderSoon: () => renderSoon() }); // #140
+  const column = window.ProjectWizardColumn({ cur: () => cur, jobOf: (id) => jobOf(id), costHint: () => costs.estimateText(), icons: () => ANSWER_ICON, renderSoon: () => renderSoon() });
   const workModel = window.ProjectWizardWorkModel({ cur: () => cur, recommended: column.recommended }); // #633: step 3's work model section
   const localFolder = window.ProjectWizardFolder({ cur: () => cur, render: () => render() }); // #98: what the picked folder is
   const resume = window.ProjectWizardResume({ close: () => close(), cur: () => cur, names, remember: (s) => remember(s), render: () => render(), toAnalysis: () => toAnalysis() });
@@ -147,7 +148,7 @@
     root: () => root,
   });
   const retryButton = (id) => `<button type="button" class="btn sm" data-act="retry" data-testid="wizard-job-retry-${id}">${esc(t('onboarding.retry'))}</button>`;
-  const costs = window.ProjectWizardCosts({ column, cur: () => cur, jobOf: (id) => jobOf(id), jobs: JOBS, money, paid: PAID, renderSoon: () => renderSoon(), retryButton }); // #74
+  const costs = window.ProjectWizardCosts({ column, cur: () => cur, jobOf: (id) => jobOf(id), jobTime: terminal.jobTime, jobs: JOBS, money, paid: PAID, renderSoon: () => renderSoon(), retryButton }); // #74
 
   function stepper() {
     const at = M.STEPS.findIndex((s) => s.id === cur.model.step);
@@ -461,14 +462,14 @@
   function analysisStep() {
     const o = cur.onboarding || {};
     // one screen at a time, by the workflows' state (data-state): the two ways in (choose); the progress of the
-    // analysis (analyzing: the bar, the jobs and their cost, the activity lines); then the workflows on the whole width
+    // analysis (analyzing: the bar, the jobs and their cost, #140 the analysis terminal under them); then the workflows on the whole width
     // with the work model under them (analyzed, manual). The jobs also show while one of them failed (reason, Retry)
     const at = column.state();
     const rows = at === 'analyzed' || at === 'manual';
     return `<div class="wizard-analysis" data-state="${at}">
         <div class="wizard-analysis-head">${column.backArrow()}<h2 id="project-wizard-title">${esc(t(column.sourceKey('onboarding.analyze_title'), { name: cur.model.name }))}</h2></div>
         ${at === 'analyzing' ? `<p class="muted">${esc(t(column.sourceKey('onboarding.read_only')))}</p>` : ''}
-        ${costs.costBlock({ rows: at === 'analyzing' || at === 'failed', running: o.status === 'analyzing' })}
+        ${costs.costBlock({ rows: at === 'analyzing' || at === 'failed', running: o.status === 'analyzing', below: analysisAsked() ? terminal.html() : '' })}
         ${o.status === 'failed' ? errorBlock(o) : ''}
         ${cliWarning(o.cli)}
         ${remoteWarning(o.remote)}
@@ -539,6 +540,7 @@
     const nextBtn = /** @type {HTMLButtonElement | null} */ (showNext ? document.getElementById('wizard-next') : null);
     if (nextBtn) nextBtn.disabled = !(canNext() && !cur.busy);
     resume.save();
+    terminal.scroll(); // #140: the analysis terminal on its last line
   }
 
   // ---- the engine's state ----------------------------------------------------------------------
@@ -576,8 +578,8 @@
       else if (CLONED.includes(state.status)) column.loadManifest(); // #790: the clone's folder may be known now
       if (cur.model.step === 'analysis' && CLONED.includes(state.status)) costs.readEstimates(); // #74: git says now what is left open
       if (cur.model.step === 'review') loadReview(); // an analysis done meanwhile: read what it made
-      activity.followAnalysis(); // #781
       renderSoon();
+      terminal.follow(); // #140
     }
   }
 
@@ -933,7 +935,7 @@
       root.setAttribute('aria-modal', 'true');
       root.setAttribute('aria-labelledby', 'project-wizard-title');
       root.className = 'project-wizard';
-      root.addEventListener('click', (e) => { if (!resume.onClick(e) && !activity.onClick(e)) onClick(e); }); // #741: the "already exists" notice first; #781: the Backlog's Retry
+      root.addEventListener('click', (e) => { if (!resume.onClick(e) && !activity.onClick(e) && !terminal.onClick(e)) onClick(e); }); // #741: the "already exists" notice first; #781: the Backlog's Retry
       root.addEventListener('input', onInput);
       root.addEventListener('change', (e) => { onInput(e); if (cur) resume.save(); }); // #741: a pick made without a render
       root.addEventListener('keydown', onKey);
@@ -954,6 +956,7 @@
   function close() {
     cur = null;
     activity.stop(); // #781
+    terminal.stop(); // #140
     tray.refresh(); // #724: back with what still needs attention
     // #741: the open Projects screen reads its cards again (an onboarding closed before Finish reads "not finished")
     if (state.view === 'projects') window.ProjectsView?.refresh?.().catch(() => {});

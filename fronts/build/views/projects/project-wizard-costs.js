@@ -1,8 +1,10 @@
 /* global api, esc, loadUsageThrottled, t */
 // #74: what the import's analyses cost, split out of project-wizard.js (its size cap). window.ProjectWizardCosts({
-// column, cur, jobOf, jobs, paid, money, renderSoon, retryButton }) gives the wizard, over its own state (`cur()`: the onboarding,
+// column, cur, jobOf, jobTime, jobs, paid, money, renderSoon, retryButton }) gives the wizard, over its own state (`cur()`: the onboarding,
 // estimate and profileEstimate):
-// - costBlock({ rows, running }): step 3's wizard-cost. `running` (the engine analyses): wizard-progress, a bar of
+// - costBlock({ rows, running, below }): step 3's wizard-cost. #140: each row is li.wizard-job[data-job] with its
+//   time (jobTime(id), project-wizard-terminal.js: elapsed while it runs, its duration once ended); `below` (the
+//   analysis terminal) follows the rows when they show. `running` (the engine analyses): wizard-progress, a bar of
 //   the jobs ended and the one running. `rows` (the workflows wait for the analysis, or it failed; also whenever a
 //   job other than the clone failed): one row per job from the clone on (its status, what it reads, its
 //   wizard-amount; data-part on the analyses that may cost: profile, projectMap; wizard-job-paid, "AI", on one
@@ -25,7 +27,7 @@
   const COSTED = ['profile', 'projectMap'];
   const ENDED = ['done', 'failed'];
 
-  window.ProjectWizardCosts = function ({ column, cur, jobOf, jobs, money, paid, renderSoon, retryButton }) {
+  window.ProjectWizardCosts = function ({ column, cur, jobOf, jobTime = () => '', jobs, money, paid, renderSoon, retryButton }) {
     const M = window.OnboardingModel;
     const costText = (n) => (n == null ? t('onboarding.cost_not_known') : money(n));
     const isNew = () => cur().model.source === 'new';
@@ -82,10 +84,10 @@
       // #725: a failed job says why under its title (the full error on hover), with its Retry
       const failed = s === 'failed' && id !== 'clone'
         ? `<span class="small wizard-job-error" data-testid="wizard-job-error-${id}" title="${esc(job.error || job.reason || '')}">${esc(column.jobReason(job))}</span>` : '';
-      return `<li class="wizard-job"${COSTED.includes(id) ? ` data-part="${id}"` : ''}>
+      return `<li class="wizard-job" data-job="${id}"${COSTED.includes(id) ? ` data-part="${id}"` : ''}>
           <span class="${s === 'running' ? 'spinner wizard-job-spinner' : 'wizard-dot'} job-${esc(s)}" role="img" aria-label="${esc(t(`onboarding.job_status_${s}`))}" title="${esc(t(`onboarding.job_status_${s}`))}"></span>
           <span class="wizard-job-text"><strong class="wizard-job-title">${pick}${esc(t(`onboarding.job_${id}`))}</strong><span class="muted small text-cut"${testid} title="${esc(said || line)}">${esc(line)}</span>${failed}</span>
-          <span class="wizard-job-side">${badge}<span class="wizard-amount muted">${esc(shown)}</span></span>${failed ? retryButton(id) : ''}
+          <span class="wizard-job-side">${badge}${jobTime(id)}<span class="wizard-amount muted">${esc(shown)}</span></span>${failed ? retryButton(id) : ''}
         </li>`;
     }
 
@@ -115,7 +117,8 @@
 
     // rows: the jobs, one per line, with their total (while the workflows wait for the analysis, or it failed; also
     // any failed job outside those states); running: the bar. Nothing of it before the analysis is asked for
-    function costBlock({ rows = false, running = false } = {}) {
+    // #140: `below` (the analysis terminal) comes under the rows, only when they show
+    function costBlock({ rows = false, running = false, below = '' } = {}) {
       const ids = isNew() ? jobs : ['clone', ...jobs];
       const list = rows || ids.some((id) => id !== 'clone' && jobOf(id).status === 'failed');
       if (!list && !running) return '';
@@ -125,7 +128,7 @@
         <ul class="wizard-jobs">${ids.map(row).join('')}</ul>
         <p class="wizard-cost-total-row small muted"><span>${esc(t('onboarding.cost_real_models'))}</span>
           <strong class="wizard-amount" data-testid="wizard-cost-total">${esc(totalText())}</strong>${unknownNote()}</p>
-      </div>`;
+      </div>${below}`;
     }
 
     function estimateText() {

@@ -994,19 +994,20 @@ module.exports = (ctx) => {
       facts: ({ projectId, folder }) => projectMap.mapFacts({ folder, archRoot, projectId }),
       // { refused } (an interview already running, the Oracle's budget) fails the job, so Retry runs it again
       // #74: the free read until the analysis is asked for
-      profile: ({ projectId, oracle }) => ctx.workflowInterview({ projectId, free: !oracle }),
+      // #140: onItem writes the Oracle's tool calls to the analysis log
+      profile: ({ projectId, oracle, onItem }) => ctx.workflowInterview({ projectId, free: !oracle, onItem }),
       // #731: the city plan first (the cartographer's turn, validated and saved), then the Oracle's report with
       // both turns' cost: a refused plan never pays the Oracle; after a saved plan and a failed report,
       // Retry runs only the report.
       // #730: the report's findings stay findings (the review and the Health tab file them as issues on a click)
-      projectMap: async ({ projectId, folder }) => {
+      projectMap: async ({ projectId, folder, onItem }) => {
         e2eCityPlan();
         const mock = simulation.simulationOnly();
         const oracle = ctx.oracleService();
         const agent = agents.readAgent(ws.agents, agents.ORACLE_ID);
-        const plan = drawn.get(projectId) || await projectMap.drawMap({ folder, archRoot, projectId, mock, oracle, agent, skillsDirs: [ws.skills, ctx.BUNDLED_SKILLS_DIR] });
+        const plan = drawn.get(projectId) || await projectMap.drawMap({ folder, archRoot, projectId, mock, oracle, agent, onItem, skillsDirs: [ws.skills, ctx.BUNDLED_SKILLS_DIR] });
         drawn.set(projectId, plan);
-        const out = await projectMap.analyzeMap({ folder, archRoot, projectId, mock, oracle, agent, planCostUsd: plan.cost_usd, planTokens: plan.tokens });
+        const out = await projectMap.analyzeMap({ folder, archRoot, projectId, mock, oracle, agent, onItem, planCostUsd: plan.cost_usd, planTokens: plan.tokens });
         drawn.delete(projectId);
         return out;
       },
@@ -1030,6 +1031,8 @@ module.exports = (ctx) => {
     // #98: what a picked folder is (no workspace needed)
     onboardingInspectFolder: (/** @type {{ folder?: string }} */ { folder } = {}) => folderImport.inspectFolder(folder),
     onboardingInstallDeps: ({ projectId }) => onboarding().installDeps(projectId),
+    // #140: the analysis log's tail, resolved from the project id (never a path from the renderer)
+    onboardingLogTail: (/** @type {{ projectId?: string, bytes?: number }} */ { projectId, bytes } = {}) => onboarding().readLog(projectId, bytes),
     onboardingRepos: (/** @type {{ provider?: string }} */ { provider } = {}) => machineRepos(provider),
     onboardingRetry: ({ projectId }) => onboarding().retry(projectId),
     onboardingSaveWizard: (/** @type {{ projectId?: string, step?: string, picks?: any }} */ { projectId, step, picks } = {}) => onboarding().saveWizard(projectId, { step, picks }),
