@@ -189,26 +189,33 @@ function parseOsv(report, root = '') {
       const name = String(pkg.package?.name || '');
       const version = String(pkg.package?.version || '');
       const ecosystem = String(pkg.package?.ecosystem || '').split(':')[0];
-      const groups = pkg.groups || [];
-      for (const vuln of pkg.vulnerabilities || []) {
-        const group = groups.find((g) => (g.ids || []).includes(vuln.id)) || null;
-        const cvss = scoreOf(group?.max_severity);
-        const fixedIn = osvFixed(vuln, { name, version, ecosystem });
+      const vulns = pkg.vulnerabilities || [];
+      // the report groups the entries of one vulnerability (its PYSEC-, GHSA- and GO- records): one finding per
+      // group; an entry in no group stands alone
+      const grouped = new Set((pkg.groups || []).flatMap((g) => g.ids || []));
+      const groups = [...(pkg.groups || []), ...vulns.filter((v) => !grouped.has(v.id)).map((v) => ({ ids: [v.id] }))];
+      for (const group of groups) {
+        const members = vulns.filter((v) => (group.ids || []).includes(v.id));
+        if (!members.length) continue;
+        const cvss = scoreOf(group.max_severity);
+        const word = members.map((v) => v.database_specific?.severity).find(Boolean);
+        const fixedIn = members.map((v) => osvFixed(v, { name, version, ecosystem })).filter(Boolean).sort(compareVersions)[0] || null;
+        const ids = [...(group.ids || []), ...(group.aliases || []), ...members.flatMap((v) => v.aliases || [])];
         out.push({
           ...base('osv-scanner', 'dependency'),
-          severity: vuln.database_specific?.severity ? severityOf(vuln.database_specific.severity) : severityOfScore(cvss) || 'medium',
+          severity: word ? severityOf(word) : severityOfScore(cvss) || 'medium',
           cvss,
-          title: String(vuln.summary || vuln.id || ''),
+          title: String(members.map((v) => v.summary).find(Boolean) || members[0].id || ''),
           package: name,
           version,
           ecosystem,
-          ids: [...new Set([vuln.id, ...(vuln.aliases || []), ...(group?.aliases || [])].filter(Boolean).map((id) => String(id).toUpperCase()))],
+          ids: [...new Set(ids.filter(Boolean).map((id) => String(id).toUpperCase()))],
           file: relativeTo(root, result.source?.path),
           fixedIn,
           major: isMajorUpgrade(version, fixedIn),
           // the report does not say through which package it comes
           path: [],
-          urls: (vuln.references || []).map((r) => String(r?.url || '')).filter((u) => /^https:\/\//.test(u)).slice(0, 3),
+          urls: [...new Set(members.flatMap((v) => (v.references || []).map((r) => String(r?.url || ''))).filter((u) => /^https:\/\//.test(u)))].slice(0, 3),
         });
       }
     }

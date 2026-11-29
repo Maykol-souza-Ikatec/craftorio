@@ -104,6 +104,23 @@ test('an OSV-Scanner report of PyPI, Go, crates.io and Maven packages: ids, seve
   assert.equal(byPackage(raws, 'com.fasterxml.jackson.core:jackson-databind').fixedIn, '2.12.6.1', 'the lowest fixed version above the installed one');
 });
 
+// as OSV-Scanner 2.7.1 answered on a requirements.txt (2026-11-29, a real scan): one vulnerability is two entries
+// (its PYSEC- and its GHSA- record, only the second with a severity word) in one group, and the file comes twice,
+// as written (5.3) and as resolved with its transitive packages (5.3.0)
+test('a real report\'s shape: one finding per group of entries, and 5.3 and 5.3.0 are the same installed version', () => {
+  const entries = [
+    { id: 'PYSEC-2020-96', aliases: ['CVE-2020-1747'], affected: [semver('pyyaml', 'PyPI', '5.3.1')] },
+    { id: 'GHSA-6757-jp84-gxfx', aliases: ['CVE-2020-1747'], summary: 'Improper Input Validation in PyYAML', affected: [semver('pyyaml', 'PyPI', '5.3.1')], database_specific: { severity: 'CRITICAL' } },
+  ];
+  const groups = [{ ids: ['PYSEC-2020-96', 'GHSA-6757-jp84-gxfx'], aliases: ['CVE-2020-1747', 'GHSA-6757-jp84-gxfx', 'PYSEC-2020-96'], max_severity: '9.8' }];
+  const source = (type, version) => ({ source: { path: `${ROOT}/requirements.txt`, type }, packages: [{ package: { name: 'pyyaml', version, ecosystem: 'PyPI' }, vulnerabilities: entries, groups }] });
+  const raws = parsers.parseOsv({ results: [source('lockfile', '5.3'), source('unknown', '5.3.0')] }, ROOT);
+  assert.equal(raws.length, 2, 'one per group and source, not one per entry');
+  assert.deepEqual(pick(raws[0], ['severity', 'cvss', 'title', 'fixedIn', 'ids']), { severity: 'critical', cvss: 9.8, title: 'Improper Input Validation in PyYAML', fixedIn: '5.3.1', ids: ['PYSEC-2020-96', 'GHSA-6757-JP84-GXFX', 'CVE-2020-1747'] });
+  const state = findings.applyRun(findings.emptyState(), { toolId: 'osv-scanner', raws, runStamp: 'run-1' });
+  assert.equal(findings.view(state).findings.length, 1);
+});
+
 test('Dependabot\'s alert of the same package under another spelling is the same finding; the next run keeps it', () => {
   const alert = { number: 4, state: 'open', dependency: { package: { ecosystem: 'pip', name: 'Flask_Cors' }, manifest_path: 'requirements.txt' }, security_advisory: { ghsa_id: 'GHSA-xc3p-ff3m-f46v', cve_id: 'CVE-2020-25032', summary: 'Flask-CORS path traversal', severity: 'high' }, security_vulnerability: { first_patched_version: { identifier: '3.0.9' } } };
   const state = findings.emptyState();

@@ -71,7 +71,8 @@ function sameFinding(f, r) {
   if (f.kind !== r.kind) return false;
   if (r.kind === 'dependency') {
     if (packageKey(f.package) !== packageKey(r.package)) return false;
-    if (f.version && r.version && f.version !== r.version) return false;
+    // 5.3 and 5.3.0 are the same installed version (a lock file's and a resolver's spelling)
+    if (f.version && r.version && compareVersions(f.version, r.version) !== 0) return false;
     return r.ids.some((id) => f.ids.includes(id));
   }
   if (r.kind === 'secret') {
