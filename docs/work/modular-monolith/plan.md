@@ -3,7 +3,7 @@ item: modular-monolith
 issue: "#172 (sub-issues #173 to #180)"
 stage: build
 status: proposed          # waits for the owner (engineer / tech lead)
-spec: spec.md (draft)
+spec: spec.md (signed off)
 date: 2026-11-29
 translation: plan.pt-BR.md
 ---

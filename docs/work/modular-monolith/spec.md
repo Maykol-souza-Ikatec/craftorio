@@ -2,8 +2,8 @@
 item: modular-monolith
 issue: "#172"
 stage: design
-status: draft             # waits for the owner's Sign off spec
-intent: intent.md (proposed)
+status: signed off        # signed off by the owner on 2026-11-29, open questions as recommended
+intent: intent.md (accepted)
 approver: Eduardo Galbiati (product owner, tech lead)
 date: 2026-11-29
 translation: spec.pt-BR.md
@@ -159,6 +159,8 @@ flowchart LR
 
 **D5. Which modules get their entry first?**
 **Recommended:** the leaves (`triggers`, `monitor`, `chat`, `releases`, `security`): few consumers, so the rule is proved cheaply before `workspace` and `run`.
+**Decided (owner, 2026-11-29):** as recommended.
 
 **D6. Does a changed contract hash run the consumers' whole tests?**
 **Recommended:** yes, one level up only (the direct consumers), as in R5.
+**Decided (owner, 2026-11-29):** as recommended.

@@ -3,7 +3,7 @@ item: modular-monolith
 issue: "#172 (sub-issues #173 a #180)"
 stage: build
 status: proposed          # aguarda o dono (engenheiro / tech lead)
-spec: spec.md (draft)
+spec: spec.md (signed off)
 date: 2026-11-29
 source: plan.md (English)
 ---

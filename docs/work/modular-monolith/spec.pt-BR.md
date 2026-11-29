@@ -2,8 +2,8 @@
 item: modular-monolith
 issue: "#172"
 stage: design
-status: draft             # aguarda o Assinar spec do dono
-intent: intent.md (proposed)
+status: signed off        # assinado pelo dono em 29/11/2026, questões em aberto conforme a recomendação
+intent: intent.md (accepted)
 approver: Eduardo Galbiati (product owner, tech lead)
 date: 2026-11-29
 source: spec.md (English)
@@ -159,6 +159,8 @@ flowchart LR
 
 **D5. Quais módulos ganham a entrada primeiro?**
 **Recommended:** as folhas (`triggers`, `monitor`, `chat`, `releases`, `security`): poucos consumidores, então a regra é provada barato antes de `workspace` e `run`.
+**Decidido (dono, 29/11/2026):** conforme a recomendação.
 
 **D6. Um hash de contrato alterado roda os testes inteiros dos consumidores?**
 **Recommended:** sim, só um nível acima (os consumidores diretos), como no R5.
+**Decidido (dono, 29/11/2026):** conforme a recomendação.
