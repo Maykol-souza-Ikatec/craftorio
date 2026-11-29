@@ -443,10 +443,12 @@ function seedSecurity(args, ws, project) {
   const url = (n) => `https://github.com/example/demo-app/issues/${n}`;
   const planned = (roadmaps.readRoadmap(ws.backlog, project.id)?.stages || []).flatMap((s) => s.items || []).find((x) => x.status === 'planned');
   const inRoadmap = Number(planned?.number || planned?.issues?.[0]?.number) || 212;
-  findings.setFiled(state, ids((f) => f.package === 'minimist'), { issue: inRoadmap, issueUrl: url(inRoadmap), now: new Date(Date.now() - 40 * hour) });
-  findings.setFiled(state, ids((f) => f.package === 'lodash'), { issue: 213, issueUrl: url(213), now: new Date(Date.now() - 40 * hour) });
+  // #158: where each went and why: the platform's issue (private repository), a local issue (public repository,
+  // no url), a private security advisory draft (no issue)
+  findings.setFiled(state, ids((f) => f.package === 'minimist'), { issue: inRoadmap, issueUrl: url(inRoadmap), where: 'platform', visibility: 'private', now: new Date(Date.now() - 40 * hour) });
+  findings.setFiled(state, ids((f) => f.package === 'lodash'), { issue: 213, where: 'local', visibility: 'public', now: new Date(Date.now() - 40 * hour) });
   findings.setFiled(state, ids((f) => f.package === 'axios'), { issue: 214, issueUrl: url(214), now: new Date(Date.now() - 40 * hour) });
-  findings.setFiled(state, ids((f) => f.kind === 'secret'), { issue: 215, issueUrl: url(215), now: new Date(Date.now() - 30 * hour) });
+  findings.setFiled(state, ids((f) => f.kind === 'secret'), { issue: null, where: 'advisory', advisoryUrl: 'https://github.com/example/demo-app/security/advisories/GHSA-demo-0001', now: new Date(Date.now() - 30 * hour) });
   findings.noteDone(state, (filed) => filed.issue === 214, new Date(Date.now() - 20 * hour));
   findings.acceptRisk(state, ids((f) => f.package === 'cookie')[0], { reason: 'The cookie names are fixed in the code; none comes from the user.', until: new Date(Date.now() + 89 * 24 * hour), now: new Date(Date.now() - 24 * hour) });
   // the last run no longer finds axios (its PR merged): the others are known
