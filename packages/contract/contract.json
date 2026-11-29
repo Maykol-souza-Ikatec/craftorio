@@ -1,5 +1,5 @@
 {
- "hash": "ea2571f54cf1",
+ "hash": "495465ff25a7",
  "entries": [
   {
    "send": "agents-window:agent",
@@ -15134,6 +15134,56 @@
       "findings",
       "counts",
       "ran"
+     ]
+    }
+   }
+  },
+  {
+   "channel": "security:fixAllWithoutMajor",
+   "method": "fixAllSecurityWithoutMajor",
+   "params": [
+    "...opts"
+   ],
+   "schema": {
+    "params": {
+     "type": "object",
+     "properties": {
+      "projectId": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 200,
+       "pattern": "^(?!\\.\\.?$)[^\\\\/\\u0000]+$",
+       "title": "project id",
+       "description": "A project id (projects/<projectId>.json)."
+      }
+     },
+     "required": [
+      "projectId"
+     ]
+    },
+    "result": {
+     "type": "object",
+     "properties": {
+      "ids": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "stage": {
+       "type": "integer"
+      },
+      "issues": {
+       "type": "array",
+       "items": {
+        "type": "integer"
+       }
+      }
+     },
+     "required": [
+      "ids",
+      "stage",
+      "issues"
      ]
     }
    }

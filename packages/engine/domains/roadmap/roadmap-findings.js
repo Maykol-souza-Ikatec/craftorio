@@ -1,7 +1,7 @@
+// #159 Security findings on a roadmap item: the Security tab's findings a security.yaml item fixes, kept on the
+// item ([{ id, label }], roadmap.js cleanItem) so its row on the Roadmap lists them; an edit without findings keeps
+// the stored ones.
 'use strict';
-
-// #159: the Security tab's findings a security.yaml roadmap item fixes, kept on the item ([{ id, label }]) so its row
-// on the Roadmap lists them; an edit without findings keeps the stored ones.
 
 // The findings as stored: each { id, label } with a label (null when none)
 function cleanFindings(list) {
