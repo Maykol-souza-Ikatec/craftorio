@@ -18,6 +18,7 @@ const { filesOf } = require('./refactor-cadence');
 const LABEL = 'refactor';
 const LABEL_COLOR = '0E8A16';
 const WORKFLOW = 'refactor.yaml';
+const REFACTOR_LABEL = { name: LABEL, color: LABEL_COLOR, description: 'A refactor with the behaviour pinned (the Refactor workflow)' };
 
 /** The issue's body of proposal `x`. */
 function issueText(x) {
@@ -38,25 +39,27 @@ const issueTitle = (x) => `Refactor: ${x.title || x.improvement || x.target}`.sl
 
 /**
  * What filing proposal `proposal` runs, without running it: { platform, repo, title, body, file,
- * command }. `data`: the project's synced backlog (packages/engine/domains/backlog/backlog.js readBacklog). Throws when the
- * platform refuses the command (a client's mistake).
+ * command, label }. `data`: the project's synced backlog (packages/engine/domains/backlog/backlog.js readBacklog). Throws when the
+ * platform refuses the command (a client's mistake). `issue` (#154, a finding of the Security tab): its own
+ * { title, text, label: { name, color, description } } instead of the refactor's.
  */
-function issueDraft({ root, project, proposal, data, now = new Date() }) {
+function issueDraft({ root, project, proposal, data, now = new Date(), issue = null }) {
   const platform = data.platform || backlog.DEFAULT_PLATFORM;
   const repo = data.repo || project.repo;
-  const title = issueTitle(proposal);
-  const body = issueText(proposal);
+  const title = issue?.title || issueTitle(proposal);
+  const body = issue?.text || issueText(proposal);
+  const label = issue?.label || REFACTOR_LABEL;
   const file = path.join(root, path.basename(project.id), 'filed', `${now.toISOString().replace(/[:.]/g, '-')}-${proposal.id}.md`);
-  const command = backlog.issueCreateCommand({ platform, repo, title, labels: [LABEL], file, text: body });
-  return { platform, repo, title, body, file, command };
+  const command = backlog.issueCreateCommand({ platform, repo, title, labels: [label.name], file, text: body });
+  return { platform, repo, title, body, file, command, label };
 }
 
-async function ensureLabel({ platform, repo, run }) {
+async function ensureLabel({ platform, repo, run, label = REFACTOR_LABEL }) {
   const a = adapterOf(platform);
   if (!a?.readsLabels) return; // GitLab creates a missing label on filing
   const known = await backlog.repoLabels({ platform, repo });
-  if ((known || []).some((n) => n.toLowerCase() === LABEL)) return;
-  const c = a.labelCreateCommand({ target: cliTarget(platform, repo), name: LABEL, color: LABEL_COLOR, description: 'A refactor with the behaviour pinned (the Refactor workflow)', force: true });
+  if ((known || []).some((n) => n.toLowerCase() === label.name.toLowerCase())) return;
+  const c = a.labelCreateCommand({ target: cliTarget(platform, repo), name: label.name, color: label.color, description: label.description, force: true });
   if (c) await run(c);
 }
 
@@ -67,7 +70,7 @@ async function ensureLabel({ platform, repo, run }) {
  */
 async function runDraft({ backlogDir, project, draft }) {
   const run = (c) => backlog.execCli(c.cli, c.args);
-  await ensureLabel({ platform: draft.platform, repo: draft.repo, run });
+  await ensureLabel({ platform: draft.platform, repo: draft.repo, run, label: draft.label });
   fs.mkdirSync(path.dirname(draft.file), { recursive: true });
   fs.writeFileSync(draft.file, draft.body);
   const url = String(await run(draft.command) || '').match(/https?:\/\/\S+/)?.[0] || null;

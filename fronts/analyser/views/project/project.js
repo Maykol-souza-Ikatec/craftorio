@@ -8,6 +8,8 @@
 //   (project-conflict-map.js), one at a time behind a two-button switch (data-pv-code, remembered per project);
 // - Quality (project-health.js, #730's Health tab: the Oracle's findings, each of which becomes an issue, with
 //   the git facts folded below);
+// - Security (project-security.js, #154: security tools run on the project, their findings become issues; its
+//   count on the tab is the open findings, coloured by the worst one);
 // - Reports (project-seeds.js, #360: the analysis seeds, once at the end of the Health tab);
 // - Settings: the Project settings (project-settings.js, #741, the one editor of the project's fields, open
 //   here), the Ways of working interview (project-ways-of-working.js, #487), the workflow set and default
@@ -42,8 +44,8 @@
 // noteRunMeta) and showProjects (views/projects/projects.js).
 
 // [id, i18n key of its label]; each tab is data-testid="project-tab-<id>": project-tab-summary, project-tab-runs,
-// project-tab-code, project-tab-quality, project-tab-reports, project-tab-settings
-const PV_TABS = [['summary', 'project.tab_summary'], ['runs', 'project.tab_runs'], ['code', 'project.tab_code'], ['quality', 'project.tab_quality'], ['reports', 'project.tab_reports'], ['settings', 'project.tab_settings']];
+// project-tab-code, project-tab-quality, project-tab-security, project-tab-reports, project-tab-settings
+const PV_TABS = [['summary', 'project.tab_summary'], ['runs', 'project.tab_runs'], ['code', 'project.tab_code'], ['quality', 'project.tab_quality'], ['security', 'project.tab_security'], ['reports', 'project.tab_reports'], ['settings', 'project.tab_settings']];
 const PV_TABS_KEY = 'craftorio.projectTabs';
 // the Code tab's two views: [id, i18n key of its label]
 const PV_CODE_VIEWS = [['city', 'project.city'], ['conflicts', 'project.conflict_map']];
@@ -345,10 +347,7 @@ function loadProjectRunsThrottled() {
   pvTimer = setTimeout(() => { pvTimer = null; if (state.view === 'project') loadProjectRuns('refresh'); }, wait);
 }
 
-function renderProjectView() {
-  const pv = state.pv;
-  if (!pv) return;
-  const p = pv.project;
+function paintProjectHead(pv, p) {
   $('#project-head').innerHTML = `
     <div class="pr-head-info">
       <h1>${esc(p?.name || t('project.project'))}</h1>
@@ -360,11 +359,30 @@ function renderProjectView() {
     </div>`;
   $('#pv-open-folder').onclick = () => p && api.openPath(p.folder);
   $('#pv-start').onclick = () => openDrawer({ project: pv.id });
+}
+
+// the tabs, each with its count of what waits for the owner
+function paintProjectTabs(pv) {
   // a tab's count of what waits for the owner (the Reports tab: the seeds to update, from the Summary's read)
   // (the tab keeps its name for assistive tech and role queries: the count says it in its tooltip)
-  const count = (id) => (id === 'reports' && pv.staleReports ? ` <span class="badge warn pv-tab-count" data-testid="project-tab-count-${id}" aria-hidden="true" title="${esc(t('project_summary.reports_stale', { count: pv.staleReports }))}">${pv.staleReports}</span>` : '');
+  // #154: the Security tab's count is its open findings, in the colour of the worst one
+  // (data-testid: project-tab-count-reports, project-tab-count-security)
+  const badge = (id, n, cls, title) => ` <span class="badge ${cls} pv-tab-count" data-testid="project-tab-count-${id}" aria-hidden="true" title="${esc(title)}">${n}</span>`;
+  const count = (id) => {
+    if (id === 'reports' && pv.staleReports) return badge(id, pv.staleReports, 'warn', t('project_summary.reports_stale', { count: pv.staleReports }));
+    if (id === 'security' && pv.security?.open) return badge(id, pv.security.open, window.ProjectSecurityView?.countTone(pv.security.worst) || 'warn', t('project_security.open_findings', { count: pv.security.open }));
+    return '';
+  };
   $('#project-tabs').innerHTML = PV_TABS.map(([id, label]) =>
     `<button type="button" class="tab${pv.tab === id ? ' active' : ''}" role="tab" data-pv-tab="${id}" data-testid="project-tab-${id}" aria-selected="${pv.tab === id}" aria-controls="project-panel-${id}">${t(label)}${count(id)}</button>`).join('');
+}
+
+function renderProjectView() {
+  const pv = state.pv;
+  if (!pv) return;
+  const p = pv.project;
+  paintProjectHead(pv, p);
+  paintProjectTabs(pv);
   for (const [id] of PV_TABS) $(`#project-panel-${id}`).classList.toggle('hidden', pv.tab !== id);
   PROJECT_TAB_PAINTERS[pv.tab]?.(pv, p);
 }
@@ -397,6 +415,10 @@ const PROJECT_TAB_PAINTERS = {
     else window.ProjectArchitecture?.show(pv.id, $('#project-city'));
   },
   quality(pv) { window.ProjectHealth?.show(pv.id, $('#project-health')); },
+  security(pv) {
+    window.ProjectSecurity?.onData(noteSummaryData);
+    window.ProjectSecurity?.show(pv.id, $('#project-security'));
+  },
   reports(pv) { window.ProjectSeeds?.show(pv.id, $('#project-seeds')); },
   settings(pv, p) {
     // #741: the one editor of the project's own fields (project-settings.js), open the first time the tab shows
@@ -414,11 +436,19 @@ const PROJECT_TAB_PAINTERS = {
   },
 };
 
-// the Summary's reads tell the Reports tab's count
-function noteSummaryData({ id, stale }) {
-  if (state.pv?.id !== id || state.pv.staleReports === stale) return;
-  state.pv.staleReports = stale;
-  if (state.view === 'project') renderProjectView();
+// the Summary's reads tell the Reports tab's count ({ id, stale }); the Summary's and the Security tab's own tell
+// the Security tab's ({ id, open, worst }, #154)
+function noteSummaryData({ id, stale, open, worst }) {
+  const pv = state.pv;
+  if (pv?.id !== id) return;
+  const before = `${pv.staleReports}|${pv.security?.open}|${pv.security?.worst}`;
+  if (stale !== undefined) pv.staleReports = stale;
+  if (open !== undefined) pv.security = { open, worst: worst || null };
+  if (before === `${pv.staleReports}|${pv.security?.open}|${pv.security?.worst}`) return;
+  if (state.view !== 'project') return;
+  // only the tabs: the tab that told it is drawing itself
+  if (pv.tab === 'security') { paintProjectTabs(pv); return; }
+  renderProjectView();
 }
 
 // a click that moves the page: a tab, a Summary card's Open (data-pv-goto="<tab>[:<code view>]") or the Code
@@ -463,7 +493,7 @@ function onProjectPageClick(e) {
   if (onProjectNavClick(e)) return;
   if (window.ProjectSummary?.onClick(e)) return;
   if (window.ProjectWorkflows?.onClick(e)) return;
-  if (!window.ProjectArchitecture?.onClick(e) && !window.ProjectHealth?.onClick(e) && !window.ProjectSeeds?.onClick(e)) window.ProjectConflictMap?.onClick(e);
+  if (!window.ProjectArchitecture?.onClick(e) && !window.ProjectHealth?.onClick(e) && !window.ProjectSecurity?.onClick(e) && !window.ProjectSeeds?.onClick(e)) window.ProjectConflictMap?.onClick(e);
 }
 
 registerView({
@@ -503,6 +533,9 @@ registerView({
             <div id="project-health"></div>
           </div>
         </div>
+        <div id="project-panel-security" class="hidden" role="tabpanel" aria-label="${t('project.tab_security')}" data-testid="project-security-panel">
+          <div id="project-security"></div>
+        </div>
         <div id="project-panel-reports" class="hidden" role="tabpanel" aria-label="${t('project.tab_reports')}" data-testid="project-reports-panel">
           <div id="project-seeds"></div>
         </div>
@@ -520,7 +553,7 @@ registerView({
     // Back: the Projects screen when its front is shipped (the showProjects action), else Home
     $('#btn-project-back').onclick = () => (window.Actions.has('showProjects') ? window.Actions.call('showProjects') : showView('dashboard'));
     $('#view-project').addEventListener('click', onProjectPageClick);
-    $('#view-project').addEventListener('change', (e) => window.ProjectArchitecture?.onChange(e) || window.ProjectHealth?.onChange(e) || window.ProjectConflictMap?.onChange(e));
+    $('#view-project').addEventListener('change', (e) => window.ProjectArchitecture?.onChange(e) || window.ProjectHealth?.onChange(e) || window.ProjectSecurity?.onChange(e) || window.ProjectConflictMap?.onChange(e));
     // a Conflict map row opens from the keyboard too
     $('#view-project').addEventListener('keydown', (e) => {
       if ((e.key === 'Enter' || e.key === ' ') && e.target.closest('[data-pcm-row]')) { e.preventDefault(); window.ProjectConflictMap?.onClick(e); }

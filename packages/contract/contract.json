@@ -1,5 +1,5 @@
 {
- "hash": "a8388a8527e7",
+ "hash": "7583d1ccad0e",
  "entries": [
   {
    "send": "agents-window:agent",
@@ -14619,6 +14619,1089 @@
      },
      "required": [
       "runId"
+     ]
+    }
+   }
+  },
+  {
+   "channel": "security:acceptRisk",
+   "method": "acceptSecurityRisk",
+   "params": [
+    "...opts"
+   ],
+   "schema": {
+    "params": {
+     "type": "object",
+     "properties": {
+      "projectId": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 200,
+       "pattern": "^(?!\\.\\.?$)[^\\\\/\\u0000]+$",
+       "title": "project id",
+       "description": "A project id (projects/<projectId>.json)."
+      },
+      "findingId": {
+       "type": "string",
+       "pattern": "^[a-f0-9]{16}$",
+       "title": "finding id",
+       "description": "A finding of the Security tab (security:findings)."
+      },
+      "reason": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 500,
+       "description": "Why the risk is accepted."
+      },
+      "days": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 365,
+       "description": "For how many days."
+      }
+     },
+     "required": [
+      "projectId",
+      "findingId",
+      "reason",
+      "days"
+     ]
+    },
+    "result": {
+     "type": "object",
+     "properties": {
+      "findings": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "id": {
+          "type": "string"
+         },
+         "kind": {
+          "type": "string"
+         },
+         "severity": {
+          "type": "string"
+         },
+         "cvss": {
+          "oneOf": [
+           {
+            "type": "number"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "title": {
+          "type": "string"
+         },
+         "package": {
+          "type": "string"
+         },
+         "version": {
+          "type": "string"
+         },
+         "ids": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "rule": {
+          "type": "string"
+         },
+         "file": {
+          "type": "string"
+         },
+         "line": {
+          "type": "integer"
+         },
+         "commit": {
+          "type": "string"
+         },
+         "fixedIn": {
+          "oneOf": [
+           {
+            "type": "string"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "major": {
+          "oneOf": [
+           {
+            "type": "boolean"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "path": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "urls": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "tools": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "state": {
+          "type": "string"
+         },
+         "group": {
+          "type": "string"
+         },
+         "filed": {
+          "oneOf": [
+           {
+            "type": "object"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "accepted": {
+          "type": "object"
+         }
+        },
+        "required": [
+         "id",
+         "kind",
+         "severity",
+         "state",
+         "group",
+         "tools"
+        ]
+       }
+      },
+      "counts": {
+       "type": "object",
+       "properties": {
+        "open": {
+         "type": "integer"
+        },
+        "new": {
+         "type": "integer"
+        },
+        "filed": {
+         "type": "integer"
+        },
+        "accepted": {
+         "type": "integer"
+        },
+        "fixed": {
+         "type": "integer"
+        },
+        "fixedRecently": {
+         "type": "integer"
+        },
+        "severity": {
+         "type": "object"
+        },
+        "worst": {
+         "oneOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        }
+       },
+       "required": [
+        "open",
+        "new",
+        "filed",
+        "accepted",
+        "fixed",
+        "fixedRecently",
+        "severity",
+        "worst"
+       ]
+      },
+      "lastRun": {
+       "oneOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "ran": {
+       "type": "boolean"
+      }
+     },
+     "required": [
+      "findings",
+      "counts",
+      "ran"
+     ]
+    }
+   }
+  },
+  {
+   "channel": "security:createIssue",
+   "method": "createSecurityIssue",
+   "params": [
+    "...opts"
+   ],
+   "schema": {
+    "params": {
+     "type": "object",
+     "properties": {
+      "projectId": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 200,
+       "pattern": "^(?!\\.\\.?$)[^\\\\/\\u0000]+$",
+       "title": "project id",
+       "description": "A project id (projects/<projectId>.json)."
+      },
+      "findingId": {
+       "type": "string",
+       "pattern": "^[a-f0-9]{16}$",
+       "title": "finding id",
+       "description": "A finding of the Security tab (security:findings)."
+      },
+      "prioritize": {
+       "type": [
+        "boolean",
+        "null"
+       ]
+      }
+     },
+     "required": [
+      "projectId",
+      "findingId"
+     ]
+    },
+    "result": {
+     "type": "object",
+     "properties": {
+      "filed": {
+       "type": "object"
+      },
+      "ids": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      }
+     },
+     "required": [
+      "filed",
+      "ids"
+     ]
+    }
+   }
+  },
+  {
+   "channel": "security:findings",
+   "method": "securityFindings",
+   "params": [
+    "...opts"
+   ],
+   "schema": {
+    "params": {
+     "type": "object",
+     "properties": {
+      "projectId": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 200,
+       "pattern": "^(?!\\.\\.?$)[^\\\\/\\u0000]+$",
+       "title": "project id",
+       "description": "A project id (projects/<projectId>.json)."
+      }
+     },
+     "required": [
+      "projectId"
+     ]
+    },
+    "result": {
+     "type": "object",
+     "properties": {
+      "findings": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "id": {
+          "type": "string"
+         },
+         "kind": {
+          "type": "string"
+         },
+         "severity": {
+          "type": "string"
+         },
+         "cvss": {
+          "oneOf": [
+           {
+            "type": "number"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "title": {
+          "type": "string"
+         },
+         "package": {
+          "type": "string"
+         },
+         "version": {
+          "type": "string"
+         },
+         "ids": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "rule": {
+          "type": "string"
+         },
+         "file": {
+          "type": "string"
+         },
+         "line": {
+          "type": "integer"
+         },
+         "commit": {
+          "type": "string"
+         },
+         "fixedIn": {
+          "oneOf": [
+           {
+            "type": "string"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "major": {
+          "oneOf": [
+           {
+            "type": "boolean"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "path": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "urls": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "tools": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "state": {
+          "type": "string"
+         },
+         "group": {
+          "type": "string"
+         },
+         "filed": {
+          "oneOf": [
+           {
+            "type": "object"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "accepted": {
+          "type": "object"
+         }
+        },
+        "required": [
+         "id",
+         "kind",
+         "severity",
+         "state",
+         "group",
+         "tools"
+        ]
+       }
+      },
+      "counts": {
+       "type": "object",
+       "properties": {
+        "open": {
+         "type": "integer"
+        },
+        "new": {
+         "type": "integer"
+        },
+        "filed": {
+         "type": "integer"
+        },
+        "accepted": {
+         "type": "integer"
+        },
+        "fixed": {
+         "type": "integer"
+        },
+        "fixedRecently": {
+         "type": "integer"
+        },
+        "severity": {
+         "type": "object"
+        },
+        "worst": {
+         "oneOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        }
+       },
+       "required": [
+        "open",
+        "new",
+        "filed",
+        "accepted",
+        "fixed",
+        "fixedRecently",
+        "severity",
+        "worst"
+       ]
+      },
+      "lastRun": {
+       "oneOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "ran": {
+       "type": "boolean"
+      }
+     },
+     "required": [
+      "findings",
+      "counts",
+      "ran"
+     ]
+    }
+   }
+  },
+  {
+   "channel": "security:reopen",
+   "method": "reopenSecurityFinding",
+   "params": [
+    "...opts"
+   ],
+   "schema": {
+    "params": {
+     "type": "object",
+     "properties": {
+      "projectId": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 200,
+       "pattern": "^(?!\\.\\.?$)[^\\\\/\\u0000]+$",
+       "title": "project id",
+       "description": "A project id (projects/<projectId>.json)."
+      },
+      "findingId": {
+       "type": "string",
+       "pattern": "^[a-f0-9]{16}$",
+       "title": "finding id",
+       "description": "A finding of the Security tab (security:findings)."
+      }
+     },
+     "required": [
+      "projectId",
+      "findingId"
+     ]
+    },
+    "result": {
+     "type": "object",
+     "properties": {
+      "findings": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "id": {
+          "type": "string"
+         },
+         "kind": {
+          "type": "string"
+         },
+         "severity": {
+          "type": "string"
+         },
+         "cvss": {
+          "oneOf": [
+           {
+            "type": "number"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "title": {
+          "type": "string"
+         },
+         "package": {
+          "type": "string"
+         },
+         "version": {
+          "type": "string"
+         },
+         "ids": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "rule": {
+          "type": "string"
+         },
+         "file": {
+          "type": "string"
+         },
+         "line": {
+          "type": "integer"
+         },
+         "commit": {
+          "type": "string"
+         },
+         "fixedIn": {
+          "oneOf": [
+           {
+            "type": "string"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "major": {
+          "oneOf": [
+           {
+            "type": "boolean"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "path": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "urls": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "tools": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "state": {
+          "type": "string"
+         },
+         "group": {
+          "type": "string"
+         },
+         "filed": {
+          "oneOf": [
+           {
+            "type": "object"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "accepted": {
+          "type": "object"
+         }
+        },
+        "required": [
+         "id",
+         "kind",
+         "severity",
+         "state",
+         "group",
+         "tools"
+        ]
+       }
+      },
+      "counts": {
+       "type": "object",
+       "properties": {
+        "open": {
+         "type": "integer"
+        },
+        "new": {
+         "type": "integer"
+        },
+        "filed": {
+         "type": "integer"
+        },
+        "accepted": {
+         "type": "integer"
+        },
+        "fixed": {
+         "type": "integer"
+        },
+        "fixedRecently": {
+         "type": "integer"
+        },
+        "severity": {
+         "type": "object"
+        },
+        "worst": {
+         "oneOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        }
+       },
+       "required": [
+        "open",
+        "new",
+        "filed",
+        "accepted",
+        "fixed",
+        "fixedRecently",
+        "severity",
+        "worst"
+       ]
+      },
+      "lastRun": {
+       "oneOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "ran": {
+       "type": "boolean"
+      }
+     },
+     "required": [
+      "findings",
+      "counts",
+      "ran"
+     ]
+    }
+   }
+  },
+  {
+   "channel": "security:run",
+   "method": "runSecurityTools",
+   "params": [
+    "...opts"
+   ],
+   "schema": {
+    "params": {
+     "type": "object",
+     "properties": {
+      "projectId": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 200,
+       "pattern": "^(?!\\.\\.?$)[^\\\\/\\u0000]+$",
+       "title": "project id",
+       "description": "A project id (projects/<projectId>.json)."
+      },
+      "toolIds": {
+       "oneOf": [
+        {
+         "type": "array",
+         "items": {
+          "type": "string",
+          "enum": [
+           "npm-audit",
+           "osv-scanner",
+           "gitleaks",
+           "platform-alerts",
+           "semgrep",
+           "electronegativity",
+           "trivy",
+           "zizmor",
+           "scorecard",
+           "licenses",
+           "zap-baseline"
+          ],
+          "description": "A security tool (security:tools)."
+         }
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
+     "required": [
+      "projectId"
+     ]
+    },
+    "result": {
+     "type": "object",
+     "properties": {
+      "ran": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "id": {
+          "type": "string"
+         },
+         "status": {
+          "type": "string"
+         },
+         "count": {
+          "oneOf": [
+           {
+            "type": "integer"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "error": {
+          "oneOf": [
+           {
+            "type": "string"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         }
+        },
+        "required": [
+         "id",
+         "status"
+        ]
+       }
+      },
+      "counts": {
+       "type": "object",
+       "properties": {
+        "open": {
+         "type": "integer"
+        },
+        "new": {
+         "type": "integer"
+        },
+        "filed": {
+         "type": "integer"
+        },
+        "accepted": {
+         "type": "integer"
+        },
+        "fixed": {
+         "type": "integer"
+        },
+        "fixedRecently": {
+         "type": "integer"
+        },
+        "severity": {
+         "type": "object"
+        },
+        "worst": {
+         "oneOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        }
+       },
+       "required": [
+        "open",
+        "new",
+        "filed",
+        "accepted",
+        "fixed",
+        "fixedRecently",
+        "severity",
+        "worst"
+       ]
+      }
+     },
+     "required": [
+      "ran",
+      "counts"
+     ]
+    }
+   }
+  },
+  {
+   "channel": "security:tools",
+   "method": "securityTools",
+   "params": [
+    "...opts"
+   ],
+   "schema": {
+    "params": {
+     "type": "object",
+     "properties": {
+      "projectId": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 200,
+       "pattern": "^(?!\\.\\.?$)[^\\\\/\\u0000]+$",
+       "title": "project id",
+       "description": "A project id (projects/<projectId>.json)."
+      }
+     },
+     "required": [
+      "projectId"
+     ]
+    },
+    "result": {
+     "type": "object",
+     "properties": {
+      "tools": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "id": {
+          "type": "string"
+         },
+         "name": {
+          "type": "string"
+         },
+         "category": {
+          "type": "string"
+         },
+         "phase": {
+          "type": "integer"
+         },
+         "soon": {
+          "type": "boolean"
+         },
+         "applies": {
+          "type": "boolean"
+         },
+         "suggestedBy": {
+          "oneOf": [
+           {
+            "type": "string"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "cli": {
+          "oneOf": [
+           {
+            "type": "string"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "installed": {
+          "oneOf": [
+           {
+            "type": "boolean"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "installCommand": {
+          "oneOf": [
+           {
+            "type": "string"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "installText": {
+          "oneOf": [
+           {
+            "type": "string"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "installTextKey": {
+          "oneOf": [
+           {
+            "type": "string"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "state": {
+          "type": "string",
+          "enum": [
+           "soon",
+           "not_applicable",
+           "not_installed",
+           "never",
+           "ok",
+           "stale",
+           "running",
+           "queued",
+           "failed"
+          ]
+         },
+         "lastRun": {
+          "oneOf": [
+           {
+            "type": "string"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "durationMs": {
+          "oneOf": [
+           {
+            "type": "number"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "count": {
+          "oneOf": [
+           {
+            "type": "integer"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "commitsSince": {
+          "oneOf": [
+           {
+            "type": "integer"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "error": {
+          "oneOf": [
+           {
+            "type": "string"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "simulated": {
+          "type": "boolean"
+         },
+         "skipped": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         }
+        },
+        "required": [
+         "id",
+         "name",
+         "category",
+         "phase",
+         "soon",
+         "applies",
+         "state"
+        ]
+       }
+      },
+      "running": {
+       "type": "boolean"
+      },
+      "lastRun": {
+       "oneOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
+     "required": [
+      "tools",
+      "running"
      ]
     }
    }

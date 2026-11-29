@@ -7,7 +7,7 @@
 // (packages/ui-kit/test/renderer-app-harness.js) read through ./project-page-helpers.js, as
 // renderer-project-conflict-map-354.test.js and fronts/build/test/renderer-projects-354.test.js read it.
 // The contract assumed here (new seams of #730):
-// - the tabs are role="tab" buttons with data-pv-tab="summary" | "runs" | "code" | "quality" | "reports" | "settings";
+// - the tabs are role="tab" buttons with data-pv-tab="summary" | "runs" | "code" | "quality" | "security" (#154) | "reports" | "settings";
 //   the Code tab's views are buttons with data-pv-code="city" | "conflicts" and aria-pressed;
 // - the Code tab reads the city (api.architectureCity(projectId)), the Quality tab the facts and the report
 //   (api.architectureFacts(projectId, …), api.architectureReport(projectId, …));
@@ -64,15 +64,15 @@ async function selectTab(app, label) {
 const switchShown = (app) => /data-testid="architecture-mode-(facts|city)"|data-arch-mode=/.test(pageMarkup(app, { defs: true }));
 const projectIdsOf = (app, method) => app.callsTo(method).map((args) => String(args[0]));
 
-test('#730 a project\'s page has the tabs Summary, Runs, Code, Quality, Reports, Settings, in this order', async (t) => {
+test('#730 a project\'s page has the tabs Summary, Runs, Code, Quality, Security, Reports, Settings, in this order', async (t) => {
   const app = await openProject(t);
-  assert.deepEqual(labels(app), ['Summary', 'Runs', 'Code', 'Quality', 'Reports', 'Settings']);
+  assert.deepEqual(labels(app), ['Summary', 'Runs', 'Code', 'Quality', 'Security', 'Reports', 'Settings']);
 });
 
-test('#730 the tabs\' ids are summary, runs, code, quality, reports, settings, in this order', async (t) => {
+test('#730 the tabs\' ids are summary, runs, code, quality, security, reports, settings, in this order', async (t) => {
   const app = await openProject(t);
   const ids = [...new Set(tabs(app).map((x) => x.el.attrs['data-pv-tab']))];
-  assert.deepEqual(ids, ['summary', 'runs', 'code', 'quality', 'reports', 'settings']);
+  assert.deepEqual(ids, ['summary', 'runs', 'code', 'quality', 'security', 'reports', 'settings']);
 });
 
 // the Code tab's switch: City first, Conflict map second, remembered for the project

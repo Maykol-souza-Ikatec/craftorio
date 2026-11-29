@@ -79,11 +79,11 @@ async function selectTab(app, label) {
 
 // ---- the Summary ----------------------------------------------------------------------------------------
 
-test('the Summary has a card per tab: Quality, Reports, Conflict map, Recent runs, City and Project, each with its Open', async () => {
+test('the Summary has a card per tab: Quality, Security, Reports, Conflict map, Recent runs, City and Project, each with its Open', async () => {
   const app = await openProject();
   assert.deepEqual(selected(app), ['Summary']);
   const ids = H.findAll(summary(app), (e) => /^project-summary-open-/.test(e.attrs['data-testid'] || '')).map((e) => e.attrs['data-pv-goto']);
-  assert.deepEqual(ids, ['quality', 'reports', 'code:conflicts', 'runs', 'code:city', 'settings']);
+  assert.deepEqual(ids, ['quality', 'security', 'reports', 'code:conflicts', 'runs', 'code:city', 'settings']);
 });
 
 test('the Summary\'s Quality card: the verdict in one sentence, the top findings with their score, the Danger Zone, open and filed', async () => {

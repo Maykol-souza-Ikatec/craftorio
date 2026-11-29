@@ -11,7 +11,7 @@
 // What the screens expose (the renderer's contract for these steps, fronts/analyser/views/project/; the same
 // test ids as the unit acceptance tests fronts/analyser/test/project-health-730.test.js and project-tabs-730):
 // - the project page's tablist (role="tablist"): its role="tab" buttons carry data-testid="project-tab-<id>"
-//   (data-pv-tab summary | runs | code | quality | reports | settings, panels #project-panel-<id>);
+//   (data-pv-tab summary | runs | code | quality | security | reports | settings, panels #project-panel-<id>);
 // - #project-panel-city: the Code tab's City (the project city of #373), with no "architecture-mode-facts" /
 //   "architecture-mode-city" switch;
 // - #project-panel-health: inside the Quality tab. It holds, top to bottom: data-testid="architecture-report" (the Oracle's latest
@@ -49,11 +49,11 @@ const buttonId = (label) => {
 
 // ---- the project page's tabs ------------------------------------------------------------------------------
 
-// the project screen's tabs: six of them
-Then("the project page's tabs are {string}, {string}, {string}, {string}, {string} and {string}, in this order", async ({ e2e }, a, b, c, d, f, g) => {
+// the project screen's tabs: seven of them (#154 added Security)
+Then("the project page's tabs are {string}, {string}, {string}, {string}, {string}, {string} and {string}, in this order", async ({ e2e }, a, b, c, d, f, g, h) => {
   const tabs = projectTabs(e2e.window).getByRole('tab');
-  await expect(tabs).toHaveCount(6, { timeout: LOAD_TIMEOUT });
-  const ids = [a, b, c, d, f, g];
+  await expect(tabs).toHaveCount(7, { timeout: LOAD_TIMEOUT });
+  const ids = [a, b, c, d, f, g, h];
   for (let i = 0; i < ids.length; i += 1) {
     await expect(tabs.nth(i), `tab ${i + 1}`).toHaveAttribute('data-testid', ids[i]);
   }

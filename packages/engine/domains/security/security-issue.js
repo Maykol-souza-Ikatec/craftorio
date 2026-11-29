@@ -1,0 +1,102 @@
+// @ts-check
+// The issue a Security finding becomes (#154): its title, its text and its label. Findings that one fix closes
+// (two advisories of a package fixed by the same version) are one issue (the owner's decision of 2026-11-29),
+// so issueOf takes a group of findings (security-findings.js fixGroupOf). The text carries the suggested fix
+// ("upgrade lodash 4.17.20 → 4.17.21, no major upgrade"), the dependency path, the tools that found it and
+// the references; a fix that needs a major upgrade says so and points to the dependency policy
+// (skills/dependency-audit-policy: never a major upgrade on its own). A secret's issue names its rule, file,
+// line and commit, never a value, and says so to whoever works on it. Pure: no file, no process.
+
+'use strict';
+
+const LABEL = 'security';
+const LABEL_COLOR = 'B60205';
+const LABEL_DESCRIPTION = 'A finding of the Security tab';
+const TOOL_NAMES = { 'npm-audit': 'npm audit', 'osv-scanner': 'OSV-Scanner', gitleaks: 'gitleaks', 'platform-alerts': 'the platform\'s alerts' };
+
+const toolNames = (findings) => [...new Set(findings.flatMap((f) => f.tools || []))].map((t) => TOOL_NAMES[t] || t);
+const publicIds = (f) => (f.ids || []).filter((id) => /^(CVE|GHSA)-/.test(id));
+const mainId = (f) => publicIds(f).find((id) => id.startsWith('CVE-')) || publicIds(f)[0] || '';
+const place = (f) => `${f.file}${f.line ? `:${f.line}` : ''}`;
+const short = (commit) => String(commit || '').slice(0, 12);
+const cap = (text) => String(text).slice(0, 200);
+
+/** The suggested fix of a group of findings, one line. */
+function fixLine(findings) {
+  const f = findings[0];
+  if (f.kind === 'dependency') {
+    if (!f.fixedIn) return `No fixed version of \`${f.package}\` is published yet: replace it, or accept the risk with a reason.`;
+    const from = f.version ? `${f.version} → ` : 'to ';
+    const top = (f.path || [])[0];
+    const through = top && top !== f.package ? ` (it comes through \`${top}\`: upgrade that one if it pins the old version)` : '';
+    if (f.major) return `Upgrade \`${f.package}\` ${from}${f.fixedIn}${through}. This is a major upgrade: follow the dependency policy (\`skills/dependency-audit-policy\`), never a major upgrade on its own.`;
+    return `Upgrade \`${f.package}\` ${from}${f.fixedIn}, no major upgrade${through}.`;
+  }
+  if (f.kind === 'secret') return 'Revoke and replace the credential first (it stays in the history even after the file changes), then remove it from the code; the secret-triage skill says how.';
+  return `Fix the code at \`${place(f)}\` as the rule \`${f.rule}\` asks.`;
+}
+
+/** The issue's title of a group of findings. */
+function issueTitle(findings) {
+  const f = findings[0];
+  if (f.kind === 'dependency') {
+    const ids = findings.map(mainId).filter(Boolean);
+    const what = f.fixedIn ? `upgrade ${f.package} ${f.version ? `${f.version} → ` : 'to '}${f.fixedIn}` : `${f.package}${f.version ? ` ${f.version}` : ''} has no fixed version`;
+    return cap(`Security: ${what}${ids.length ? ` (${ids.join(', ')})` : ''}`);
+  }
+  if (f.kind === 'secret') return cap(`Security: ${f.rule || f.title || 'a secret'} in ${f.file || 'the repository'}`);
+  return cap(`Security: ${f.rule || f.title} in ${place(f)}`);
+}
+
+function findingLine(f) {
+  const score = f.cvss ? `, CVSS ${f.cvss}` : '';
+  if (f.kind === 'dependency') return `- **${f.package}${f.version ? ` ${f.version}` : ''}**: ${f.title || mainId(f)} (${[...publicIds(f)].join(', ') || 'no public id'}; ${f.severity}${score})`;
+  if (f.kind === 'secret') return `- **${f.rule || f.title}** at \`${place(f)}\`${f.commit ? `, commit \`${short(f.commit)}\`` : ''} (${f.severity})`;
+  return `- **${f.rule}** at \`${place(f)}\`: ${f.title} (${f.severity})`;
+}
+
+/** The issue's text of a group of findings. */
+function issueText(findings) {
+  const f = findings[0];
+  const tools = toolNames(findings);
+  const paths = [...new Set(findings.map((x) => (x.path || []).join(' › ')).filter(Boolean))];
+  const urls = [...new Set(findings.flatMap((x) => x.urls || []))];
+  const check = f.kind === 'dependency'
+    ? `- [ ] The Security tab no longer reports ${findings.map(mainId).filter(Boolean).join(', ') || 'it'} after a new run`
+    : '- [ ] The Security tab no longer reports it after a new run';
+  const tasks = f.kind === 'dependency'
+    ? '- [ ] Upgrade the package and update the lock file\n- [ ] Run the tests'
+    : f.kind === 'secret'
+      ? '- [ ] Revoke and replace the credential\n- [ ] Remove it from the code (and from the history when the policy asks for it)'
+      : '- [ ] Fix the code\n- [ ] Add a test that pins the fix';
+  return [
+    '## Context', `Found by the Security tab (${tools.join(', ') || 'a security tool'}).\n${findings.map(findingLine).join('\n')}`,
+    ...(f.kind === 'dependency' && paths.length ? ['## Dependency path', paths.map((p) => `- ${p}`).join('\n')] : []),
+    '## Suggested fix', fixLine(findings),
+    ...(f.kind === 'secret' ? ['## Never copy the value', 'Do not paste the secret in this issue, a comment, a commit message or a log.'] : []),
+    '## Tasks', tasks,
+    '## Acceptance criteria', `${check}\n- [ ] The tests pass`,
+    ...(urls.length ? ['## References', urls.map((u) => `- ${u}`).join('\n')] : []),
+  ].join('\n\n');
+}
+
+/** The files a group of findings names (what the roadmap's planner reads to keep clashing items apart). */
+function filesOf(findings) {
+  const f = findings[0];
+  if (f.kind === 'dependency') return ['package.json'];
+  return [...new Set(findings.map((x) => x.file).filter(Boolean))];
+}
+
+/** What filing a group of findings needs: { title, text, label, files }. */
+function issueOf(findings) {
+  if (!findings.length) throw new Error('No finding to file.');
+  return { title: issueTitle(findings), text: issueText(findings), label: { name: LABEL, color: LABEL_COLOR, description: LABEL_DESCRIPTION }, files: filesOf(findings) };
+}
+
+module.exports = {
+  fixLine,
+  issueOf,
+  issueText,
+  issueTitle,
+  LABEL,
+};

@@ -240,8 +240,14 @@ module.exports = (ctx) => {
     const issueState = issue?.state ? String(issue.state).toLowerCase() : null;
     return { issue: n, issueUrl: x.issueUrl || null, stage: placed?.stage || null, waiting: isWaitingStage(placed), issueState, prState: prStateOf(placed, issue, places) };
   };
+  // #154: the same for a finding of the Security tab (channels/security.js): the project's places read once,
+  // then each filed record → its issue, stage, issue state and PR state
+  ctx.filedPlace = (projectId) => {
+    const places = placesOf(seedRuns.projectOf(ctx, projectId));
+    return (x) => filedAt(x, places);
+  };
   // #730: a Refactor proposal made from a finding before #730, readable under it
-  const proposalView = (x, places) => (x ? { id: x.id, title: x.title || null, status: x.status || null, issue: x.issue ?? null, issueUrl: x.issueUrl || null, where: filedAt(x, places) } : null);
+  const proposalView =(x, places) => (x ? { id: x.id, title: x.title || null, status: x.status || null, issue: x.issue ?? null, issueUrl: x.issueUrl || null, where: filedAt(x, places) } : null);
 
   // the mean cost of the last real analyses; #74: the other projects' too under `others`
   function estimate({ projectId, others = false }) {

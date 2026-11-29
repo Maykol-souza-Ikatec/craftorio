@@ -3,6 +3,9 @@
 // cards, each the short answer of a tab with its "Open" (data-pv-goto, routed by project.js):
 // - Quality (project-summary-quality): the Oracle report's verdict in one sentence, the top 3 findings with
 //   their score, the Danger Zone count, the findings open and filed (api.architectureReport, architectureFacts);
+// - Security (project-summary-security, #154): the open findings per severity, the 3 worst, how many are new or
+//   have an issue, the last run and the tools to update (ProjectSecurity.summary); before any run, how many
+//   tools apply;
 // - Reports (project-summary-reports): each analysis seed with its status in the Reports tab's words and how many
 //   need an update (api.listSeeds, ProjectSeeds.statusOf / isStale);
 // - Conflicts (project-summary-conflicts): the 3 files most runs edited in the last 30 days, their runs and share,
@@ -59,6 +62,28 @@
     return `<p class="pv-sum-verdict" title="${esc(report.report?.summary || '')}">${esc(ArchitectureFactsView.firstSentence(report.report?.summary || ''))}</p>
       ${risks ? `<ol class="pv-sum-list">${risks}</ol>` : ''}
       <p class="row small muted pv-sum-facts">${facts}</p>`;
+  }
+
+  function securityHtml() {
+    const s = cur.security;
+    const V = window.ProjectSecurityView;
+    if (s === null) return loading();
+    if (!s || !V) return failed();
+    if (!s.ran) return `<p class="small muted" data-testid="project-summary-security-never">${plural(s.tools, 'project_security.summary_never')}</p>`;
+    const c = s.counts;
+    const foot = [
+      c.new ? plural(c.new, 'project_security.summary_new') : '',
+      plural(c.filed, 'project_security.summary_filed'),
+      s.lastRun ? t('project_security.last_run', { date: dateOf(s.lastRun) }) : '',
+    ].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join('');
+    const staleTools = s.staleTools ? `<span class="warn-text">${esc(plural(s.staleTools, 'project_security.stale_tools'))}</span>` : '';
+    if (!c.open) return `<p class="pv-sum-verdict" data-testid="project-summary-security-none">${t('project_security.empty_title')}</p><p class="row small muted pv-sum-facts">${foot}${staleTools}</p>`;
+    const sevs = V.SEVERITIES.filter((sev) => c.severity[sev]).map((sev) => `<span class="psec-sum-sev sev-${sev}"><span class="psec-sq" aria-hidden="true"></span>${c.severity[sev]} ${esc(V.sevLabel(sev).toLowerCase())}</span>`).join('');
+    const top = s.findings.filter((f) => f.state === 'new' || f.state === 'known').slice(0, TOP).map((f) => `<li class="pv-sum-row sev-${esc(f.severity)}"><span class="badge psec-sev">${esc(V.sevLabel(f.severity))}</span>
+        <span class="mono small psec-sum-target">${esc(V.target(f))}</span><span class="small muted text-cut" title="${esc(V.titleOf(f))}">${esc(V.titleOf(f))}</span></li>`).join('');
+    return `<p class="row psec-sum-sevs" data-testid="project-summary-security-counts">${sevs}</p>
+      <ol class="pv-sum-list">${top}</ol>
+      <p class="row small muted pv-sum-facts">${foot}${staleTools}</p>`;
   }
 
   function reportsHtml() {
@@ -119,6 +144,7 @@
     if (!cur?.box) return;
     cur.box.innerHTML = `<div class="pv-sum-grid" data-testid="project-summary">
       ${card('quality', t('project.tab_quality'), 'quality', qualityHtml())}
+      ${card('security', t('project.tab_security'), 'security', securityHtml())}
       ${card('reports', t('project.tab_reports'), 'reports', reportsHtml())}
       ${card('conflicts', t('project.conflict_map'), 'code:conflicts', conflictsHtml(), `<span class="small muted">${t('project_summary.last_30_days')}</span>`)}
       <div class="pv-sum-wide">${card('runs', t('project_summary.recent_runs'), 'runs', runsHtml())}</div>
@@ -149,13 +175,19 @@
       c.conflicts = perf || undefined;
       render();
     });
-    await Promise.all([quality, reports, conflicts]);
+    const security = Promise.resolve(window.ProjectSecurity?.summary(c.id)).then((s) => {
+      if (cur !== c || seq !== c.seq) return;
+      c.security = s || undefined;
+      if (s) onDataCb?.({ id: c.id, open: s.counts.open, worst: s.counts.worst });
+      render();
+    });
+    await Promise.all([quality, reports, conflicts, security]);
   }
 
   /** Draws the Summary of the page `pv` into `box`; reads its answers on a project's first show or when `reload`. */
   function show(pv, box, { reload = false } = {}) {
     if (cur?.id !== pv.id || reload) {
-      cur = { id: pv.id, box, pv, quality: null, reports: null, conflicts: null, seq: cur?.id === pv.id ? cur.seq : 0 };
+      cur = { id: pv.id, box, pv, quality: null, reports: null, conflicts: null, security: null, seq: cur?.id === pv.id ? cur.seq : 0 };
       cur.box = box;
       render();
       load();

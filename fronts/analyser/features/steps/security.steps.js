@@ -1,0 +1,109 @@
+// Steps of fronts/analyser/features/security.feature (#154): the Security tab of a project's page.
+// Opening the project and its tabs are projects.steps.js's and project-health.steps.js's; the seeded git project
+// is architecture.steps.js's. Locators are data-testid and roles only (skills/ui-conventions).
+//
+// What the tab exposes (fronts/analyser/views/project/project-security-view.js): data-testid="security-section";
+// a tool as "security-tool-<id>" (a card before any run, a table row after) or "security-chip-<id>" (the closed
+// line of tools), its status in "security-tool-status-<id>" and data-state; "security-run-all"; the tiles
+// "security-tile-<severity>"; a finding as "security-finding" (data-state, data-severity) with its tools in
+// "security-finding-tools", "security-create-issue", its issue in "security-finding-issue", "security-finding-more"
+// (Details), "security-accept-risk", the form "security-risk-form" with "security-risk-save", and
+// "security-finding-accepted"; the state filter's buttons carry data-psec-state. The tab's count is
+// "project-tab-count-security". A machine without a tool: CRAFTORIO_E2E_CLI_MISSING=<cli> (simulation only).
+
+const fs = require('fs');
+const path = require('path');
+const { expect } = require('@playwright/test');
+const { Given, When, Then } = require('../../../../features/steps/fixtures');
+
+const LOAD_TIMEOUT = 30000;
+const RUN_TIMEOUT = 60000;
+const visible = (locator) => locator.filter({ visible: true });
+const projectPage = (page) => visible(page.getByTestId('project-page')).first();
+const section = (page) => visible(projectPage(page).getByTestId('security-section')).first();
+const findings = (page) => section(page).getByTestId('security-finding');
+const finding = (page, target) => findings(page).filter({ hasText: target });
+const tile = (page, severity) => section(page).getByTestId(`security-tile-${severity}`);
+
+Given('the app is open on a machine without the security tool {string}', async ({ e2e }, cli) => {
+  await e2e.open({ env: { CRAFTORIO_E2E_CLI_MISSING: cli } });
+});
+
+// the lock file is what suggests npm audit and OSV-Scanner
+Given('the project {string} has a package-lock.json', async ({ e2e }, name) => {
+  const folder = path.join(e2e.scratch, 'repos', name);
+  fs.writeFileSync(path.join(folder, 'package.json'), JSON.stringify({ name, private: true }, null, 2));
+  fs.writeFileSync(path.join(folder, 'package-lock.json'), JSON.stringify({ name, lockfileVersion: 3, packages: {} }, null, 2));
+});
+
+Then('the Security tab lists the tool {string} as {string}', async ({ e2e }, id, text) => {
+  await expect(section(e2e.window)).toBeVisible({ timeout: LOAD_TIMEOUT });
+  const tool = section(e2e.window).getByTestId(`security-tool-${id}`);
+  await expect(tool).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(tool).toContainText(text);
+});
+
+When('I run all the security tools', async ({ e2e }) => {
+  const button = section(e2e.window).getByTestId('security-run-all');
+  await expect(button).toBeEnabled({ timeout: LOAD_TIMEOUT });
+  await button.click();
+  // the findings card comes with the run; Run all is back once it ended
+  await expect(section(e2e.window).getByTestId('security-findings')).toBeVisible({ timeout: RUN_TIMEOUT });
+  await expect(section(e2e.window).getByTestId('security-run-all')).toBeEnabled({ timeout: RUN_TIMEOUT });
+});
+
+Then('the Security tab shows {int} findings', async ({ e2e }, count) => {
+  await expect(findings(e2e.window)).toHaveCount(count, { timeout: RUN_TIMEOUT });
+});
+
+Then('the Security tab counts {int} critical, {int} high, {int} medium and {int} low', async ({ e2e }, critical, high, medium, low) => {
+  for (const [severity, n] of [['critical', critical], ['high', high], ['medium', medium], ['low', low]]) {
+    await expect(tile(e2e.window, severity), severity).toContainText(String(n));
+  }
+});
+
+Then("the Security tab's count on its tab is {int}", async ({ e2e }, count) => {
+  await expect(visible(projectPage(e2e.window).getByTestId('project-tab-count-security'))).toHaveText(String(count), { timeout: LOAD_TIMEOUT });
+});
+
+Then('the finding {string} was found by {string}', async ({ e2e }, target, tools) => {
+  await expect(finding(e2e.window, target).first().getByTestId('security-finding-tools')).toHaveText(tools);
+});
+
+Then('the finding {string} is fixed in {string}', async ({ e2e }, target, version) => {
+  await expect(finding(e2e.window, target).first()).toContainText(`Fixed in ${version}`);
+});
+
+When('I create an issue for the finding {string}', async ({ e2e }, target) => {
+  const button = finding(e2e.window, target).first().getByTestId('security-create-issue');
+  await expect(button).toBeEnabled({ timeout: LOAD_TIMEOUT });
+  await button.click();
+});
+
+Then('{int} findings of {string} show the same issue', async ({ e2e }, count, target) => {
+  const issues = finding(e2e.window, target).getByTestId('security-finding-issue');
+  await expect(issues).toHaveCount(count, { timeout: RUN_TIMEOUT });
+  const texts = await issues.allTextContents();
+  expect(new Set(texts.map((t) => t.trim())).size, `the issues shown: ${texts.join(', ')}`).toBe(1);
+  await expect(finding(e2e.window, target).getByTestId('security-create-issue')).toHaveCount(0);
+});
+
+When('I accept the risk of the finding {string} because {string}', async ({ e2e }, target, reason) => {
+  const row = finding(e2e.window, target).first();
+  await row.getByTestId('security-finding-more').click();
+  await row.getByTestId('security-accept-risk').click();
+  const form = row.getByTestId('security-risk-form');
+  await expect(form).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await form.getByRole('textbox').fill(reason);
+  await form.getByTestId('security-risk-save').click();
+});
+
+When('I show the Security findings in the state {string}', async ({ e2e }, state) => {
+  await section(e2e.window).locator(`[data-testid="security-filter-state"] [data-psec-state="${state}"]`).click();
+});
+
+Then('the finding {string} says its risk is accepted', async ({ e2e }, target) => {
+  const row = finding(e2e.window, target).first();
+  await expect(row).toHaveAttribute('data-state', 'accepted');
+  await expect(row.getByTestId('security-finding-accepted')).toBeVisible();
+});

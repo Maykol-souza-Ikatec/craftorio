@@ -48,6 +48,13 @@
 // as issue #10 (its link instead of Create issue) and an older refactor proposal listed under its
 // finding; the Refactor tab and its Product Owner ranking are gone (no "prioritizing" mode).
 // #137: --mode filed-closed: that filed finding after its run, issue #10 closed by its merged PR.
+// #154: the Security tab (security): the demo repository with a lock file, a Dockerfile and CI workflows, its
+// tools run once on the recorded outputs (packages/engine/domains/security/security-demo.js): a finding of each
+// severity, the tools in one line. A finding open: --click "[data-testid=security-finding-more]"; every tool:
+// --click "[data-testid=security-tools-toggle]". Its states, --mode: security-first (no tool has run: the
+// tools that apply as cards), security-missing (the same, OSV-Scanner not installed: Install), security-filed
+// (findings with an issue, on the roadmap and off it, one fixed by its merged PR, one with an accepted risk),
+// security-empty (a run that found nothing), security-running (Run all in progress). The Summary's Security card: --tab overview --mode security.
 
 const { execFileSync } = require('child_process');
 const fs = require('fs');
@@ -392,11 +399,67 @@ function demoRefactor(ws, projectId) {
   fs.writeFileSync(path.join(dir, 'cadence.json'), JSON.stringify({ on: true, every, since }, null, 2));
 }
 
+// #154: the Security tab's demo: the files that suggest each tool, then the store as a run on the recorded
+// outputs leaves it (the engine's own merge), with the mode's issues, fix and accepted risk
+const SECURITY_MODES = ['security', 'security-empty', 'security-filed', 'security-first', 'security-missing', 'security-running'];
+function seedSecurity(args, ws, project) {
+  const findings = require('@craftorio/engine/domains/security/security-findings');
+  const parsers = require('@craftorio/engine/domains/security/security-parsers');
+  const { demoOutputs } = require('@craftorio/engine/domains/security/security-demo');
+  const roadmaps = require('@craftorio/engine/domains/roadmap/roadmap');
+  if (!fs.existsSync(path.join(project.folder, '.git'))) demoArchitectureRepo(project.folder);
+  fs.writeFileSync(path.join(project.folder, 'package.json'), JSON.stringify({ name: 'demo-app', private: true, dependencies: { axios: '0.21.1', express: '4.17.1', lodash: '4.17.20', mkdirp: '0.5.5' } }, null, 2));
+  fs.writeFileSync(path.join(project.folder, 'package-lock.json'), JSON.stringify(demoOutputs().npmLock, null, 2));
+  fs.writeFileSync(path.join(project.folder, 'Dockerfile'), 'FROM node:22-slim\nCOPY . /app\nCMD ["node", "/app/src/api.js"]\n');
+  fs.mkdirSync(path.join(project.folder, '.github', 'workflows'), { recursive: true });
+  fs.writeFileSync(path.join(project.folder, '.github', 'workflows', 'ci.yml'), 'name: CI\non: [push]\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n');
+  securityDemo = { ws, project };
+  if (args.mode === 'security-first' || args.mode === 'security-missing') return;
+  const demo = demoOutputs();
+  const empty = args.mode === 'security-empty';
+  const raws = {
+    'npm-audit': empty ? [] : parsers.parseNpmAudit(demo.npmAudit, demo.npmLock),
+    'osv-scanner': empty ? [] : parsers.parseOsv(demo.osv),
+    gitleaks: empty ? [] : parsers.parseGitleaks(demo.gitleaks),
+    'platform-alerts': empty ? [] : [...parsers.parseDependabot(demo.alerts.dependabot), ...parsers.parseCodeScanning(demo.alerts.codeScanning), ...parsers.parseSecretScanning(demo.alerts.secretScanning)],
+  };
+  const head = execFileSync('git', ['-C', project.folder, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+  const root = path.join(ws.root, 'security');
+  const hour = 36e5;
+  const run = (state, stamp, ago, pick = () => true) => {
+    const now = new Date(Date.now() - ago);
+    for (const [toolId, list] of Object.entries(raws)) findings.applyRun(state, { toolId, raws: list.filter(pick), runStamp: stamp, now, meta: { head, durationMs: toolId === 'gitleaks' ? 31000 : 3000, simulated: true, skipped: [] } });
+    return state;
+  };
+  if (args.mode !== 'security-filed') {
+    // two findings known from an earlier run, the others new in the last one
+    const known = (r) => r.kind === 'secret' || r.package === 'cookie';
+    findings.writeState(root, project.id, run(empty ? findings.emptyState() : run(findings.emptyState(), 'run-1', 26 * hour, known), 'run-2', 2 * hour));
+    return;
+  }
+  const state = run(findings.emptyState(), 'run-1', 50 * hour);
+  const by = (test) => Object.values(state.findings).filter(test);
+  const ids = (test) => by(test).map((f) => f.id);
+  const url = (n) => `https://github.com/example/demo-app/issues/${n}`;
+  const planned = (roadmaps.readRoadmap(ws.backlog, project.id)?.stages || []).flatMap((s) => s.items || []).find((x) => x.status === 'planned');
+  const inRoadmap = Number(planned?.number || planned?.issues?.[0]?.number) || 212;
+  findings.setFiled(state, ids((f) => f.package === 'minimist'), { issue: inRoadmap, issueUrl: url(inRoadmap), now: new Date(Date.now() - 40 * hour) });
+  findings.setFiled(state, ids((f) => f.package === 'lodash'), { issue: 213, issueUrl: url(213), now: new Date(Date.now() - 40 * hour) });
+  findings.setFiled(state, ids((f) => f.package === 'axios'), { issue: 214, issueUrl: url(214), now: new Date(Date.now() - 40 * hour) });
+  findings.setFiled(state, ids((f) => f.kind === 'secret'), { issue: 215, issueUrl: url(215), now: new Date(Date.now() - 30 * hour) });
+  findings.noteDone(state, (filed) => filed.issue === 214, new Date(Date.now() - 20 * hour));
+  findings.acceptRisk(state, ids((f) => f.package === 'cookie')[0], { reason: 'The cookie names are fixed in the code; none comes from the user.', until: new Date(Date.now() + 89 * 24 * hour), now: new Date(Date.now() - 24 * hour) });
+  // the last run no longer finds axios (its PR merged): the others are known
+  findings.writeState(root, project.id, run(state, 'run-2', 2 * hour, (r) => r.package !== 'axios'));
+}
+
 function seed({ appDir, args, projects, ws, project }) {
   demoLocalMerge(ws, project.id);
   demoRoadmap(ws, project.id, args.live, args.budget, args.roadmap);
   demoChildRuns(ws, project.id);
   demoRunHistory(ws, project.id);
+  if (args.tab === 'security' || SECURITY_MODES.includes(args.mode)) seedSecurity(args, ws, project);
+  if (args.tab === 'security') return;
   // #729: --mode workflows gives the Overview's Workflows block the wizard's picks as cards
   if (!args.tab && args.mode === 'workflows') {
     projects.updateProject(ws.projects, project.id, {
@@ -519,9 +582,39 @@ async function showMissingDeps({ args, click, js }) {
   if (args.mode === 'next-steps-deps-failed') await click('[data-testid="next-step-install-deps"] button');
 }
 
+// #154: the Security tab's tools as the capture shows them, whatever this machine has installed: the engine's own
+// rows (security-tools.js) from the demo store, every CLI found but OSV-Scanner in --mode security-missing;
+// --mode security-running: a Run all that never ends, one tool done, one running, the others queued
+let securityDemo = null; // { ws, project } of the seed
+function stubSecurity(mode) {
+  const tools = require('@craftorio/engine/domains/security/security-tools');
+  const findings = require('@craftorio/engine/domains/security/security-findings');
+  const JOBS = { 'osv-scanner': 'running', gitleaks: 'queued', 'platform-alerts': 'queued' };
+  let started = false;
+  stubChannel('security:tools', () => {
+    const { ws, project } = securityDemo;
+    const state = findings.readState(path.join(ws.root, 'security'), project.id);
+    const rows = tools.toolsFor(tools.detect(project)).map((tool) => {
+      if (tool.soon || !tool.applies) return tools.rowOf(tool);
+      const saved = state.tools[tool.id] || null;
+      if (started && JOBS[tool.id]) return tools.rowOf(tool, { saved, job: JOBS[tool.id] });
+      if (mode === 'security-missing' && tool.id === 'osv-scanner') return tools.rowOf(tool, { saved, installed: false, install: { command: 'brew install osv-scanner' } });
+      return tools.rowOf(tool, { saved });
+    });
+    return { tools: rows, running: started, lastRun: Object.values(state.tools).map((x) => x.lastRun).filter(Boolean).sort().pop() || null };
+  });
+  if (mode === 'security-running') stubChannel('security:run', () => { started = true; return new Promise(() => {}); });
+}
+
 async function afterOpen({ args, click, js, project }) {
   if (!args.tab && args.mode?.startsWith('next-steps-deps')) return showMissingDeps({ args, click, js });
+  if (securityDemo) stubSecurity(args.mode);
   if (!args.tab) return;
+  if (args.tab === 'security') {
+    await js(`openProjectView(${JSON.stringify(project.id)}, { tab: 'security' })`);
+    if (args.mode === 'security-running') await click('[data-testid="security-run-all"]');
+    return;
+  }
   const tab = tabOf(args);
   // the tab's first read never ends: its loading state stays on screen
   if (tab === 'conflicts' && args.mode === 'loading') stubChannel('analytics:performance', () => new Promise(() => {}));
@@ -536,9 +629,9 @@ async function afterOpen({ args, click, js, project }) {
 
 module.exports = {
   afterOpen,
-  modes: ['analyzing', 'city', 'city-agents', 'city-issue', 'city-large', 'city-no-folder', 'city-release', 'city-stage', 'city-unmeasured', 'empty', 'error', 'facts-large', 'large', 'loading', 'map-refresh', 'never', 'next-steps', 'next-steps-deps', 'next-steps-deps-failed', 'next-steps-detected', 'next-steps-empty', 'next-steps-no-repo', 'no-folder', 'no-runs', 'not-git', 'seeds', 'seeds-error', 'seeds-running', 'workflows'],
+  modes: ['analyzing', 'security', 'security-empty', 'security-filed', 'security-first', 'security-missing', 'security-running', 'city', 'city-agents', 'city-issue', 'city-large', 'city-no-folder', 'city-release', 'city-stage', 'city-unmeasured', 'empty', 'error', 'facts-large', 'large', 'loading', 'map-refresh', 'never', 'next-steps', 'next-steps-deps', 'next-steps-deps-failed', 'next-steps-detected', 'next-steps-empty', 'next-steps-no-repo', 'no-folder', 'no-runs', 'not-git', 'seeds', 'seeds-error', 'seeds-running', 'workflows'],
   open,
   run: true,
   seed,
-  tabs: ['overview', 'city', 'health', 'conflicts', 'architecture', 'refactor'],
+  tabs: ['overview', 'city', 'health', 'conflicts', 'architecture', 'refactor', 'security'],
 };

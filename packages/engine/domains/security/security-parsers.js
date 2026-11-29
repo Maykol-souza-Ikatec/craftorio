@@ -1,0 +1,289 @@
+// @ts-check
+// The Security tab's parsers (#154): each tool's own output turned into the same raw finding
+// { tool, kind: dependency | secret | code, severity: critical | high | medium | low, cvss, title, package,
+//   version, ids, rule, file, line, commit, fixedIn, major, path, urls }:
+// - parseNpmAudit: `npm audit --json` (report version 2, with the lock file for the installed versions) and
+//   the older `advisories` report (npm 6, `pnpm audit --json`);
+// - parseOsv: `osv-scanner --format json`;
+// - parseGitleaks: the findings of engine/secret-scan.js (rule, file, line, commit: never a value);
+// - parseDependabot, parseCodeScanning, parseSecretScanning: GitHub's alerts as `gh api` answers them. A secret
+//   scanning alert's `secret` is never copied, whatever the caller passes.
+// Pure: nothing here reads a file or starts a process. security-findings.js merges what they return.
+
+'use strict';
+
+const SEVERITIES = ['critical', 'high', 'medium', 'low'];
+const ID_PATTERN = /\b(CVE-\d{4}-\d{4,}|GHSA(?:-[23456789cfghjmpqrvwx]{4}){3})\b/gi;
+
+/** A tool's severity word as one of SEVERITIES ('moderate' is medium, 'info' low); `fallback` when unknown. */
+function severityOf(word, fallback = 'medium') {
+  const s = String(word || '').toLowerCase();
+  if (SEVERITIES.includes(s)) return s;
+  if (s === 'moderate' || s === 'warning') return 'medium';
+  if (s === 'info' || s === 'note' || s === 'informational') return 'low';
+  if (s === 'error') return 'high';
+  return fallback;
+}
+
+/** The severity of a CVSS base score. */
+function severityOfScore(score) {
+  const n = Number(score);
+  if (!Number.isFinite(n) || n <= 0) return null;
+  return n >= 9 ? 'critical' : n >= 7 ? 'high' : n >= 4 ? 'medium' : 'low';
+}
+
+const scoreOf = (x) => (Number.isFinite(Number(x)) && Number(x) > 0 ? Math.round(Number(x) * 10) / 10 : null);
+
+/** The CVE and GHSA ids named in `texts`, upper case, each once. */
+function idsIn(...texts) {
+  const out = new Set();
+  for (const t of texts.flat()) for (const m of String(t || '').matchAll(ID_PATTERN)) out.add(m[1].toUpperCase());
+  return [...out];
+}
+
+// the numbers of a version ("v1.2.3-beta" → [1, 2, 3])
+const parts = (v) => String(v || '').replace(/^[^\d]*/, '').split(/[.+-]/).slice(0, 3).map((n) => parseInt(n, 10)).map((n) => (Number.isFinite(n) ? n : 0));
+
+/** -1, 0 or 1: version `a` against `b` by their first three numbers. */
+function compareVersions(a, b) {
+  const [x, y] = [parts(a), parts(b)];
+  for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0) ? -1 : 1;
+  return 0;
+}
+
+/**
+ * Whether going from `from` to `to` is a breaking upgrade by semver: another major, or another minor of a 0.x.
+ * null when either is unknown.
+ */
+function isMajorUpgrade(from, to) {
+  if (!from || !to) return null;
+  const [a, b] = [parts(from), parts(to)];
+  if (a[0] !== b[0]) return true;
+  return a[0] === 0 && a[1] !== b[1];
+}
+
+// the version that ends a range such as "<4.17.21" or ">=1.0.0 <1.2.6", null for "<=1.2.5" or "*"
+function fixedFromRange(range) {
+  const all = [...String(range || '').matchAll(/<\s*(\d[\w.+-]*)/g)].filter((m) => String(range)[m.index + 1] !== '=');
+  return all.length ? all[all.length - 1][1] : null;
+}
+
+const base = (tool, kind) => ({
+  tool, kind, severity: 'medium', cvss: null, title: '', package: '', version: '', ids: [], rule: '', file: '', line: 0, commit: '',
+  fixedIn: null, major: null, path: [], urls: [],
+});
+
+// ---- npm audit --------------------------------------------------------------------------------
+
+// the chain from a direct dependency down to `name` through the report's `effects`
+function npmPath(vulns, name) {
+  const chain = [name];
+  const seen = new Set(chain);
+  let at = vulns[name];
+  while (at && !at.isDirect) {
+    const up = (at.effects || []).find((n) => vulns[n] && !seen.has(n));
+    if (!up) break;
+    chain.unshift(up);
+    seen.add(up);
+    at = vulns[up];
+  }
+  return chain;
+}
+
+// the installed version of the package at `node` ("node_modules/a/node_modules/b") in a parsed lock file
+const lockedVersion = (lock, node) => String(lock?.packages?.[node]?.version || lock?.dependencies?.[String(node).split('node_modules/').pop() || '']?.version || '');
+
+function npmV2(report, lock) {
+  const vulns = report.vulnerabilities || {};
+  const out = [];
+  for (const entry of Object.values(vulns)) {
+    const version = lockedVersion(lock, (entry.nodes || [])[0]);
+    for (const via of entry.via || []) {
+      if (!via || typeof via !== 'object') continue; // a name: the advisory is on that package's own entry
+      const fixedIn = fixedFromRange(via.range);
+      out.push({
+        ...base('npm-audit', 'dependency'),
+        severity: severityOf(via.severity, severityOf(entry.severity)),
+        cvss: scoreOf(via.cvss?.score),
+        title: String(via.title || ''),
+        package: String(via.name || entry.name || ''),
+        version,
+        ids: idsIn(via.url, via.title),
+        fixedIn,
+        major: entry.fixAvailable && typeof entry.fixAvailable === 'object' && entry.fixAvailable.name === entry.name ? !!entry.fixAvailable.isSemVerMajor : isMajorUpgrade(version, fixedIn),
+        path: npmPath(vulns, entry.name),
+        urls: via.url ? [String(via.url)] : [],
+      });
+    }
+  }
+  return out;
+}
+
+function npmLegacy(report) {
+  return Object.values(report.advisories || {}).map((a) => {
+    const found = (a.findings || [])[0] || {};
+    const version = String(found.version || '');
+    const fixedIn = String(a.patched_versions || '').match(/>=?\s*(\d[\w.+-]*)/)?.[1] || null;
+    return {
+      ...base('npm-audit', 'dependency'),
+      severity: severityOf(a.severity),
+      cvss: scoreOf(a.cvss?.score),
+      title: String(a.title || ''),
+      package: String(a.module_name || ''),
+      version,
+      ids: idsIn(a.cves || [], a.github_advisory_id, a.url),
+      fixedIn,
+      major: isMajorUpgrade(version, fixedIn),
+      path: String((found.paths || [])[0] || a.module_name || '').split('>').map((s) => s.trim().replace(/@[^@/]+$/, '')).filter(Boolean),
+      urls: a.url ? [String(a.url)] : [],
+    };
+  });
+}
+
+/**
+ * The findings of an `npm audit --json` (or `pnpm audit --json`) report. `lock`: the parsed package-lock.json,
+ * for the installed versions the report does not carry. Throws when `report` is not an audit report.
+ * @param {any} report @param {any} [lock]
+ */
+function parseNpmAudit(report, lock = null) {
+  if (report && typeof report.vulnerabilities === 'object' && report.vulnerabilities) return npmV2(report, lock);
+  if (report && typeof report.advisories === 'object' && report.advisories) return npmLegacy(report);
+  throw new Error(report?.error?.summary || report?.message || 'npm audit did not answer with a report');
+}
+
+// ---- OSV-Scanner ------------------------------------------------------------------------------
+
+// the lowest fixed version above the installed one that the advisory names for this package
+function osvFixed(vuln, name, version) {
+  const fixed = (vuln.affected || []).filter((a) => !a.package?.name || a.package.name === name)
+    .flatMap((a) => (a.ranges || []).flatMap((r) => (r.events || []).map((e) => e.fixed))).filter(Boolean).map(String);
+  const above = fixed.filter((f) => !version || compareVersions(f, version) > 0).sort(compareVersions);
+  return above[0] || null;
+}
+
+/**
+ * The findings of an `osv-scanner --format json` report. Throws when `report` has no `results`.
+ * @param {any} report
+ */
+function parseOsv(report) {
+  if (!report || !Array.isArray(report.results)) throw new Error('OSV-Scanner did not answer with a report');
+  const out = [];
+  for (const result of report.results) {
+    for (const pkg of result.packages || []) {
+      const name = String(pkg.package?.name || '');
+      const version = String(pkg.package?.version || '');
+      const groups = pkg.groups || [];
+      for (const vuln of pkg.vulnerabilities || []) {
+        const group = groups.find((g) => (g.ids || []).includes(vuln.id)) || null;
+        const cvss = scoreOf(group?.max_severity);
+        const fixedIn = osvFixed(vuln, name, version);
+        out.push({
+          ...base('osv-scanner', 'dependency'),
+          severity: vuln.database_specific?.severity ? severityOf(vuln.database_specific.severity) : severityOfScore(cvss) || 'medium',
+          cvss,
+          title: String(vuln.summary || vuln.id || ''),
+          package: name,
+          version,
+          ids: idsIn(vuln.id, vuln.aliases || [], group?.aliases || []),
+          fixedIn,
+          major: isMajorUpgrade(version, fixedIn),
+          path: [name],
+          urls: (vuln.references || []).map((r) => String(r?.url || '')).filter((u) => /^https:\/\//.test(u)).slice(0, 3),
+        });
+      }
+    }
+  }
+  return out;
+}
+
+// ---- gitleaks ---------------------------------------------------------------------------------
+
+/**
+ * The findings of a gitleaks scan as engine/secret-scan.js reads them: { rule, file, line, commit }.
+ * @param {{ rule: string, file: string, line: number, commit: string }[]} findings
+ */
+function parseGitleaks(findings) {
+  return (findings || []).map((f) => ({
+    ...base('gitleaks', 'secret'),
+    severity: 'high',
+    rule: String(f.rule || ''),
+    file: String(f.file || ''),
+    line: Number(f.line) || 0,
+    commit: String(f.commit || ''),
+  }));
+}
+
+// ---- GitHub alerts ----------------------------------------------------------------------------
+
+const TOOL_ALERTS = 'platform-alerts';
+const openOnly = (list) => (Array.isArray(list) ? list : []).filter((a) => a && (!a.state || a.state === 'open'));
+
+/** GitHub's Dependabot alerts (GET /repos/{owner}/{repo}/dependabot/alerts). */
+function parseDependabot(alerts) {
+  return openOnly(alerts).map((a) => {
+    const adv = a.security_advisory || {};
+    const name = String(a.dependency?.package?.name || a.security_vulnerability?.package?.name || '');
+    const fixedIn = a.security_vulnerability?.first_patched_version?.identifier || null;
+    return {
+      ...base(TOOL_ALERTS, 'dependency'),
+      severity: severityOf(adv.severity || a.security_vulnerability?.severity),
+      cvss: scoreOf(adv.cvss?.score),
+      title: String(adv.summary || ''),
+      package: name,
+      ids: idsIn(adv.ghsa_id, adv.cve_id, (adv.identifiers || []).map((i) => i?.value)),
+      fixedIn: fixedIn ? String(fixedIn) : null,
+      path: [name],
+      urls: a.html_url ? [String(a.html_url)] : [],
+    };
+  });
+}
+
+/** GitHub's code scanning alerts (GET /repos/{owner}/{repo}/code-scanning/alerts). */
+function parseCodeScanning(alerts) {
+  return openOnly(alerts).map((a) => {
+    const rule = a.rule || {};
+    const at = a.most_recent_instance?.location || {};
+    return {
+      ...base(TOOL_ALERTS, 'code'),
+      severity: rule.security_severity_level ? severityOf(rule.security_severity_level) : severityOf(rule.severity),
+      title: String(rule.description || a.most_recent_instance?.message?.text || rule.id || '').split('\n')[0].slice(0, 200),
+      rule: String(rule.id || ''),
+      file: String(at.path || ''),
+      line: Number(at.start_line) || 0,
+      urls: a.html_url ? [String(a.html_url)] : [],
+    };
+  });
+}
+
+/**
+ * GitHub's secret scanning alerts, each with its first location when read ({ ...alert, location: { path,
+ * start_line, commit_sha } }). The alert's `secret` is never copied.
+ */
+function parseSecretScanning(alerts) {
+  return openOnly(alerts).map((a) => ({
+    ...base(TOOL_ALERTS, 'secret'),
+    severity: 'high',
+    title: String(a.secret_type_display_name || ''),
+    rule: String(a.secret_type || ''),
+    file: String(a.location?.path || ''),
+    line: Number(a.location?.start_line) || 0,
+    commit: String(a.location?.commit_sha || ''),
+    ids: a.number ? [`ALERT-${Number(a.number)}`] : [],
+    urls: a.html_url ? [String(a.html_url)] : [],
+  }));
+}
+
+module.exports = {
+  compareVersions,
+  idsIn,
+  isMajorUpgrade,
+  parseCodeScanning,
+  parseDependabot,
+  parseGitleaks,
+  parseNpmAudit,
+  parseOsv,
+  parseSecretScanning,
+  SEVERITIES,
+  severityOf,
+  severityOfScore,
+};

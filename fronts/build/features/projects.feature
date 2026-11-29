@@ -3,13 +3,13 @@ Feature: Projects, a screen of the menu with a page per project
   The Projects screen lists the project cards; a card opens the project's page, whose tabs are, since the
   project screen's tabs (the owner's redesign of 2026-11-28), Summary (a card per tab, the folder, repository
   and unpushed commits among them), Runs, Code (the City and the Conflict map, the files most runs edit, one
-  at a time), Quality, Reports and Settings. The Roadmap and Analytics › Performance no longer draw a conflict
+  at a time), Quality, Security (#154), Reports and Settings. The Roadmap and Analytics › Performance no longer draw a conflict
   map of their own: a one-line link leads to the project's Conflict map.
   The demo project "demo-app" (features/support/app.js) points to github.com/example/demo-app, has 2
   commits not pushed on its local main, and its folder is a plain folder, not a git repository.
 
   @issue-354
-  Scenario: Projects opens from the menu, and a project's page has the Summary, Runs, Code, Quality, Reports and Settings tabs
+  Scenario: Projects opens from the menu, and a project's page has the Summary, Runs, Code, Quality, Security, Reports and Settings tabs
     Given the app is open
     Then "Backlog" comes right after "Projects" in the sidebar
     When I open "Settings" in the sidebar
@@ -18,7 +18,7 @@ Feature: Projects, a screen of the menu with a page per project
     Then the Projects screen offers "Open folder" and "New project"
     And the Projects screen lists the project "demo-app"
     When I open the project "demo-app" from the Projects screen
-    Then the project page of "demo-app" has the tabs "Summary", "Runs", "Code", "Quality", "Reports" and "Settings"
+    Then the project page of "demo-app" has the tabs "Summary", "Runs", "Code", "Quality", "Security", "Reports" and "Settings"
     And the project tab "Summary" is selected
     And the Overview shows the repository "https://github.com/example/demo-app" and 2 commits not pushed
     When I open the "Conflict map" project tab
@@ -57,8 +57,8 @@ Feature: Projects, a screen of the menu with a page per project
     And I choose "Português (Brasil)" as the "Interface" language
     And I open "Projetos" in the sidebar
     And I open the project "demo-app" from the Projects screen
-    Then the project page of "demo-app" has the tabs "Resumo", "Execuções", "Código", "Qualidade", "Relatórios" and "Configurações"
-    And the project page's tabs are "project-tab-summary", "project-tab-runs", "project-tab-code", "project-tab-quality", "project-tab-reports" and "project-tab-settings", in this order
+    Then the project page of "demo-app" has the tabs "Resumo", "Execuções", "Código", "Qualidade", "Segurança", "Relatórios" and "Configurações"
+    And the project page's tabs are "project-tab-summary", "project-tab-runs", "project-tab-code", "project-tab-quality", "project-tab-security", "project-tab-reports" and "project-tab-settings", in this order
     And the project page has no "Refatoração" tab and no "Arquitetura" tab
     When I open the "Cidade" project tab
     Then the project tab "Código" is selected

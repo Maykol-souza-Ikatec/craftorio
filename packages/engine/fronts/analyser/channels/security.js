@@ -1,0 +1,246 @@
+// @ts-check
+// The Security tab of a project's page (#153, phase 1 #154): security tools run on the project's folder, free
+// and deterministic (no agent, no model), and their results kept as findings that become issues.
+// - security:tools: a row per tool (packages/engine/domains/security/security-tools.js): whether it applies and
+//   what suggested it, whether its CLI is installed (with its install command, domains/machine/install-commands.js),
+//   its state (soon, not_installed, never, ok, stale: commits since its run, running, failed), its last run.
+// - security:run: the tools asked for (default: every one that applies and is installed), one after the other
+//   (domains/security/security-run.js), merged into the project's findings (security-findings.js: the same
+//   vulnerability from two tools is one finding). One run per project at a time. In a simulation
+//   (CRAFTORIO_SIMULATION_ONLY) nothing is started: the recorded outputs of security-demo.js are read.
+// - security:findings: the findings with their state (new, known, fixed, accepted) and counts; a filed finding
+//   carries where its issue is (ctx.filedPlace of channels/architecture.js: stage, issue and PR state) and is
+//   fixed once its issue closed or its PR merged.
+// - security:createIssue: a finding filed as an issue with its suggested fix (security-issue.js), with every open
+//   finding the same fix closes (one issue for them); `prioritize` also plans it on the project's Fix workflow
+//   (ctx.fileSecurityIssue / ctx.planSecurityIssue of channels/refactor.js). Never a gate crossed.
+// - security:acceptRisk / security:reopen: the owner's accepted risk, with a reason and a number of days.
+// A secret's value never reaches a finding: gitleaks redacts its report and the platform's secret alerts are
+// read without their `secret` field. Stored under <workspace>/security/<project id>/.
+
+const path = require('path');
+const findings = require('@craftorio/engine/domains/security/security-findings');
+const issues = require('@craftorio/engine/domains/security/security-issue');
+const securityRun = require('@craftorio/engine/domains/security/security-run');
+const tools = require('@craftorio/engine/domains/security/security-tools');
+const installs = require('@craftorio/engine/domains/machine/install-commands');
+const seedRuns = require('@craftorio/engine/service/seed-runs');
+const simulation = require('@craftorio/engine/engine/simulation');
+const { clientError } = require('@craftorio/engine/service/common');
+const schemas = require('@craftorio/engine/service/schemas');
+
+const { args, listOf, nullable, shape } = schemas;
+const { BOOL, FLAG, INT, NUMBER, OBJECT, PROJECT_ID, STRING } = schemas;
+
+const DAY = 864e5;
+const MAX_DAYS = 365;
+const ALERTS_STALE_MS = DAY;
+const FINDING_ID = { type: 'string', pattern: '^[a-f0-9]{16}$', title: 'finding id', description: 'A finding of the Security tab (security:findings).' };
+const TOOL_ID = { type: 'string', enum: tools.TOOLS.map((t) => t.id), description: 'A security tool (security:tools).' };
+const TOOL = shape({
+  id: STRING, name: STRING, category: STRING, phase: INT, soon: BOOL, applies: BOOL, suggestedBy: nullable(STRING), cli: nullable(STRING),
+  installed: nullable(BOOL), installCommand: nullable(STRING), installText: nullable(STRING), installTextKey: nullable(STRING),
+  state: { type: 'string', enum: ['soon', 'not_applicable', 'not_installed', 'never', 'ok', 'stale', 'running', 'queued', 'failed'] },
+  lastRun: nullable(STRING), durationMs: nullable(NUMBER), count: nullable(INT), commitsSince: nullable(INT), error: nullable(STRING),
+  simulated: BOOL, skipped: listOf(STRING),
+}, ['id', 'name', 'category', 'phase', 'soon', 'applies', 'state']);
+const COUNTS = shape({
+  open: INT, new: INT, filed: INT, accepted: INT, fixed: INT, fixedRecently: INT, severity: OBJECT, worst: nullable(STRING),
+}, ['open', 'new', 'filed', 'accepted', 'fixed', 'fixedRecently', 'severity', 'worst']);
+const FINDING = shape({
+  id: STRING, kind: STRING, severity: STRING, cvss: nullable(NUMBER), title: STRING, package: STRING, version: STRING, ids: listOf(STRING),
+  rule: STRING, file: STRING, line: INT, commit: STRING, fixedIn: nullable(STRING), major: nullable(BOOL), path: listOf(STRING),
+  urls: listOf(STRING), tools: listOf(STRING), state: STRING, group: STRING, filed: nullable(OBJECT), accepted: OBJECT,
+}, ['id', 'kind', 'severity', 'state', 'group', 'tools']);
+const VIEW = shape({ findings: listOf(FINDING), counts: COUNTS, lastRun: nullable(STRING), ran: BOOL }, ['findings', 'counts', 'ran']);
+
+module.exports = (ctx) => {
+  const root = () => path.join(ctx.ws.root, 'security');
+  const projectOf = (projectId) => seedRuns.projectOf(ctx, projectId);
+  const simulated = () => simulation.simulationOnly();
+  // the runs in progress: project id → { queue: tool ids left, current: tool id }
+  const running = new Map();
+
+  // whether a tool's CLI is on this machine; in a simulation every CLI is, but the ones the E2E hook hides
+  async function installedOf(cli) {
+    if (!cli) return true;
+    if (simulated()) return !simulation.missingIds().includes(cli);
+    return !!(await securityRun.findCli(cli));
+  }
+
+  async function staleOf(p, tool, saved) {
+    if (!saved?.lastRun) return { commitsSince: null, stale: false };
+    if (tool.id === 'platform-alerts') return { commitsSince: null, stale: Date.now() - Date.parse(saved.lastRun) > ALERTS_STALE_MS };
+    const commitsSince = await seedRuns.commitsSince(p, saved.head);
+    return { commitsSince, stale: (commitsSince || 0) > 0 };
+  }
+
+  // what the service knows of a tool that runs here (security-tools.js rowOf draws its state from it)
+  async function toolRow(p, detected, tool, state) {
+    if (tool.soon || !tool.applies) return tools.rowOf(tool);
+    const saved = state.tools[tool.id] || null;
+    const cli = securityRun.cliOf(tool.id, detected);
+    const run = running.get(p.id);
+    const job = run?.current === tool.id ? 'running' : run?.queue.includes(tool.id) ? 'queued' : null;
+    if (job) return tools.rowOf(tool, { cli, saved, job });
+    if (!(await installedOf(cli))) return tools.rowOf(tool, { cli, saved, installed: false, install: { command: installs.installCommand(cli), text: installs.installHint(cli), textKey: installs.installHintKey(cli) } });
+    return tools.rowOf(tool, { cli, saved, ...(await staleOf(p, tool, saved)) });
+  }
+
+  async function list({ projectId }) {
+    const p = projectOf(projectId);
+    const detected = tools.detect(p);
+    const state = findings.readState(root(), p.id);
+    const rows = await Promise.all(tools.toolsFor(detected).map((tool) => toolRow(p, detected, tool, state)));
+    return { tools: rows, running: running.has(p.id), lastRun: lastRunOf(state) };
+  }
+
+  // when a tool last ran (the store's `lastRun` is the run's stamp, shared by the tools of a Run all)
+  const lastRunOf = (state) => Object.values(state.tools).map((x) => x.lastRun).filter(Boolean).sort().pop() || null;
+
+  /** @param {{ projectId: string, toolIds?: string[] | null }} opts */
+  async function run({ projectId, toolIds = null }) {
+    const p = projectOf(projectId);
+    if (running.has(p.id)) throw clientError('The security tools of this project are already running.');
+    const detected = tools.detect(p);
+    const rows = tools.toolsFor(detected).filter((t) => !t.soon && t.applies);
+    const asked = Array.isArray(toolIds) && toolIds.length ? rows.filter((t) => toolIds.includes(t.id)) : rows;
+    if (!asked.length) throw clientError('No security tool applies to this project.');
+    /** @type {{ queue: string[], current: string | null }} */
+    const job = { queue: asked.map((t) => t.id), current: null };
+    running.set(p.id, job);
+    const runStamp = new Date().toISOString();
+    const ran = [];
+    try {
+      const head = await seedRuns.git(p.folder, ['rev-parse', 'HEAD']);
+      for (const tool of asked) {
+        job.current = tool.id;
+        job.queue = job.queue.filter((id) => id !== tool.id);
+        const started = Date.now();
+        const meta = () => ({ head, durationMs: Date.now() - started });
+        // the store is read again for each tool: an accepted risk or a filed issue saved meanwhile stays
+        try {
+          const out = await securityRun.runTool(tool.id, { project: p, detected, simulated: simulated() });
+          const state = findings.applyRun(findings.readState(root(), p.id), { toolId: tool.id, raws: out.raws, runStamp, meta: { ...meta(), ...out.meta } });
+          findings.writeState(root(), p.id, state);
+          ran.push({ id: tool.id, status: 'ok', count: out.raws.length, error: null });
+        } catch (e) {
+          if (e.code === 'not_installed') { ran.push({ id: tool.id, status: 'not_installed', count: null, error: null }); continue; }
+          const state = findings.applyFailure(findings.readState(root(), p.id), { toolId: tool.id, error: e.message, meta: meta() });
+          findings.writeState(root(), p.id, state);
+          ran.push({ id: tool.id, status: 'failed', count: null, error: String(e.message || e).slice(0, 500) });
+        }
+      }
+    } finally {
+      running.delete(p.id);
+    }
+    return { ran, counts: findings.view(findings.readState(root(), p.id)).counts };
+  }
+
+  // a filed finding's issue closed, or its PR merged
+  const done = (place) => place?.issueState === 'closed' || place?.prState === 'merged';
+
+  function read({ projectId }) {
+    const p = projectOf(projectId);
+    const state = findings.readState(root(), p.id);
+    const filedOf = Object.values(state.findings).some((f) => f.filed) ? ctx.filedPlace?.(p.id) || ((x) => x) : (x) => x;
+    if (findings.noteDone(state, (filed) => done(filedOf(filed)))) findings.writeState(root(), p.id, state);
+    const { findings: list, counts } = findings.view(state, { filedOf: (filed) => ({ ...filedOf(filed), at: filed.at, doneAt: filed.doneAt || null }) });
+    return { findings: list, counts, lastRun: lastRunOf(state), ran: Object.keys(state.tools).length > 0 };
+  }
+
+  const filing = new Set(); // the projects with an issue being filed: two clicks never file a finding twice
+  async function createIssue({ projectId, findingId, prioritize = false }) {
+    const p = projectOf(projectId);
+    if (filing.has(p.id)) throw clientError('An issue of this project is being filed: try again in a moment.');
+    filing.add(p.id);
+    try {
+      const state = findings.readState(root(), p.id);
+      const list = findings.view(state).findings;
+      const asked = list.find((f) => f.id === findingId);
+      if (!asked) throw clientError(`Unknown finding: ${findingId}`);
+      let filed = asked.filed;
+      let ids = [asked.id];
+      if (!filed) {
+        // one issue for every open finding the same fix closes
+        const group = list.filter((f) => f.group === asked.group && !f.filed && (f.state === 'new' || f.state === 'known' || f.id === asked.id));
+        const issue = issues.issueOf(group);
+        const out = await ctx.fileSecurityIssue(p.id, { id: asked.id, ...issue });
+        ids = group.map((f) => f.id);
+        const now = findings.readState(root(), p.id);
+        findings.setFiled(now, ids.filter((id) => now.findings[id]), { issue: out.issue, issueUrl: out.issueUrl });
+        findings.writeState(root(), p.id, now);
+        filed = { issue: out.issue, issueUrl: out.issueUrl };
+      }
+      const place = ctx.filedPlace?.(p.id) || ((x) => x);
+      if (prioritize && !place(filed)?.stage) {
+        await ctx.planSecurityIssue(p.id, { number: filed.issue, files: issues.issueOf([asked]).files, reason: issues.issueTitle([asked]) });
+      }
+      return { filed: (ctx.filedPlace?.(p.id) || ((x) => x))(filed), ids };
+    } finally {
+      filing.delete(p.id);
+    }
+  }
+
+  // a change to one finding of the store → what the tab reads again
+  function change(projectId, fn) {
+    const p = projectOf(projectId);
+    const state = findings.readState(root(), p.id);
+    try { fn(state); } catch (e) { throw clientError(e.message); }
+    findings.writeState(root(), p.id, state);
+    return read({ projectId: p.id });
+  }
+
+  const ON_PROJECT = args({ projectId: PROJECT_ID }, ['projectId']);
+  const ON_FINDING = (more = {}, required = []) => args({ projectId: PROJECT_ID, findingId: FINDING_ID, ...more }, ['projectId', 'findingId', ...required]);
+  return [
+    {
+      channel: 'security:tools',
+      method: 'securityTools',
+      params: ['...opts'],
+      schema: { params: ON_PROJECT, result: shape({ tools: listOf(TOOL), running: BOOL, lastRun: nullable(STRING) }, ['tools', 'running']) },
+      fn: list,
+    },
+    {
+      channel: 'security:run',
+      method: 'runSecurityTools',
+      params: ['...opts'],
+      schema: {
+        params: args({ projectId: PROJECT_ID, toolIds: nullable(listOf(TOOL_ID)) }, ['projectId']),
+        result: shape({ ran: listOf(shape({ id: STRING, status: STRING, count: nullable(INT), error: nullable(STRING) }, ['id', 'status'])), counts: COUNTS }, ['ran', 'counts']),
+      },
+      fn: run,
+    },
+    {
+      channel: 'security:findings',
+      method: 'securityFindings',
+      params: ['...opts'],
+      schema: { params: ON_PROJECT, result: VIEW },
+      fn: async (opts) => read(opts),
+    },
+    {
+      channel: 'security:createIssue',
+      method: 'createSecurityIssue',
+      params: ['...opts'],
+      schema: { params: ON_FINDING({ prioritize: FLAG }), result: shape({ filed: OBJECT, ids: listOf(STRING) }, ['filed', 'ids']) },
+      fn: createIssue,
+    },
+    {
+      channel: 'security:acceptRisk',
+      method: 'acceptSecurityRisk',
+      params: ['...opts'],
+      schema: {
+        params: ON_FINDING({ reason: { type: 'string', minLength: 1, maxLength: 500, description: 'Why the risk is accepted.' }, days: { type: 'integer', minimum: 1, maximum: MAX_DAYS, description: 'For how many days.' } }, ['reason', 'days']),
+        result: VIEW,
+      },
+      fn: async ({ projectId, findingId, reason, days }) => change(projectId, (state) => findings.acceptRisk(state, findingId, { reason, until: new Date(Date.now() + Number(days) * DAY) })),
+    },
+    {
+      channel: 'security:reopen',
+      method: 'reopenSecurityFinding',
+      params: ['...opts'],
+      schema: { params: ON_FINDING(), result: VIEW },
+      fn: async ({ projectId, findingId }) => change(projectId, (state) => findings.reopen(state, findingId)),
+    },
+  ];
+};

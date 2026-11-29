@@ -1,0 +1,65 @@
+Feature: The Security tab runs security tools on a project and turns their findings into issues
+  The Security tab of a project's page (#154, phase 1 of #153), between Quality and Reports: the security
+  tools that fit the project (npm audit and OSV-Scanner for a package-lock.json, gitleaks for a git repository),
+  each with its state, Run and "Run all", free and without AI. Their results are findings: the same
+  vulnerability named by two tools is one finding, with its severity, the fixed version and the tools that found
+  it; "Create issue" files it with the suggested fix, and findings one upgrade fixes share the issue; a risk can
+  be accepted with a reason and a term. The tools of the later phases are listed as coming.
+  The app runs in simulation: no tool is started, the recorded outputs of each one are read.
+
+  @issue-154
+  Scenario: The tools that fit the project are suggested, then Run all shows their findings
+    Given the app is open
+    And the workspace has a git project "billing-service" with a JavaScript and a Python file and no architecture report
+    And the project "billing-service" has a package-lock.json
+    When I open "Projects" in the sidebar
+    And I open the project "billing-service" from the Projects screen
+    And I open the "Security" project tab
+    Then the Security tab lists the tool "npm-audit" as "Never run"
+    And the Security tab lists the tool "gitleaks" as "Never run"
+    And the Security tab lists the tool "semgrep" as "soon"
+    When I run all the security tools
+    Then the Security tab shows 6 findings
+    And the Security tab counts 1 critical, 3 high, 1 medium and 1 low
+    And the Security tab's count on its tab is 6
+    And the finding "minimist 1.2.5" was found by "npm audit · OSV-Scanner"
+    And the finding "minimist 1.2.5" is fixed in "1.2.6"
+
+  @issue-154
+  Scenario: Create issue files one issue for the findings the same upgrade fixes
+    Given the app is open
+    And the workspace has a git project "billing-service" with a JavaScript and a Python file and no architecture report
+    And the project "billing-service" has a package-lock.json
+    When I open "Projects" in the sidebar
+    And I open the project "billing-service" from the Projects screen
+    And I open the "Security" project tab
+    And I run all the security tools
+    And I create an issue for the finding "lodash 4.17.20"
+    Then 2 findings of "lodash 4.17.20" show the same issue
+
+  @issue-154
+  Scenario: An accepted risk leaves the open findings, with its reason and term
+    Given the app is open
+    And the workspace has a git project "billing-service" with a JavaScript and a Python file and no architecture report
+    And the project "billing-service" has a package-lock.json
+    When I open "Projects" in the sidebar
+    And I open the project "billing-service" from the Projects screen
+    And I open the "Security" project tab
+    And I run all the security tools
+    And I accept the risk of the finding "cookie 0.4.0" because "The cookie names are fixed in the code"
+    Then the Security tab shows 5 findings
+    When I show the Security findings in the state "accepted"
+    Then the Security tab shows 1 findings
+    And the finding "cookie 0.4.0" says its risk is accepted
+
+  @issue-154
+  Scenario: A tool that is not installed offers Install, and the others still run
+    Given the app is open on a machine without the security tool "osv-scanner"
+    And the workspace has a git project "billing-service" with a JavaScript and a Python file and no architecture report
+    And the project "billing-service" has a package-lock.json
+    When I open "Projects" in the sidebar
+    And I open the project "billing-service" from the Projects screen
+    And I open the "Security" project tab
+    Then the Security tab lists the tool "osv-scanner" as "Not installed"
+    When I run all the security tools
+    Then the Security tab shows 5 findings

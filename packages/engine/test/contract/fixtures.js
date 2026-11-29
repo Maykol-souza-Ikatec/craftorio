@@ -381,6 +381,13 @@ module.exports = {
   'run:cancel-pause': onRun({ arg: ({ runId }) => ({ runId }), invalid: BAD_RUN }),
   'run:pause': onRun({ arg: ({ runId }) => ({ runId }), invalid: BAD_RUN }),
   'run:stop': { setup: run, arg: ({ runId }) => ({ runId }), invalid: BAD_RUN },
+  // #154: the Security tab on the contract project (a plain folder: no tool applies, no finding)
+  'security:acceptRisk': { setup: project, arg: ({ projectId }) => ({ projectId, findingId: '0000000000000000', reason: 'Not reachable', days: 30 }), status: 400, invalid: BAD_PROJECT },
+  'security:createIssue': { setup: project, arg: ({ projectId }) => ({ projectId, findingId: '0000000000000000' }), status: 400, invalid: BAD_PROJECT },
+  'security:findings': { setup: project, arg: ({ projectId }) => ({ projectId }), invalid: BAD_PROJECT },
+  'security:reopen': { setup: project, arg: ({ projectId }) => ({ projectId, findingId: '0000000000000000' }), status: 400, invalid: BAD_PROJECT },
+  'security:run': { setup: project, arg: ({ projectId }) => ({ projectId }), status: 400, invalid: BAD_PROJECT },
+  'security:tools': { setup: project, arg: ({ projectId }) => ({ projectId }), invalid: BAD_PROJECT },
   // #360: analysis seeds on the contract project (a plain folder, no git, no repository)
   'seeds:estimate': { setup: project, arg: ({ projectId }) => ({ projectId, seedId: 'churn-complexity' }), invalid: BAD_PROJECT },
   'seeds:history': { setup: project, arg: ({ projectId }) => ({ projectId, seedId: 'churn-complexity' }), invalid: BAD_PROJECT },

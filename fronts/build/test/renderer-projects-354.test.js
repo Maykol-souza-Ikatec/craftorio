@@ -33,7 +33,7 @@ const PROJECTS = [
   { id: 'p1', name: 'Project One', repo: 'https://github.com/o/one', folder: 'C:/work/one', exists: true, isGit: true },
   { id: 'p2', name: 'Project Two', repo: 'https://github.com/o/two', folder: 'C:/work/two', exists: true, isGit: true },
 ];
-const TAB_LABELS = ['Summary', 'Runs', 'Code', 'Quality', 'Reports', 'Settings']; // #730, then the project screen's tabs
+const TAB_LABELS = ['Summary', 'Runs', 'Code', 'Quality', 'Security', 'Reports', 'Settings']; // #730, then the project screen's tabs
 
 function page({ projects = PROJECTS, storage = {}, api = {} } = {}) {
   return loadApp({
@@ -202,7 +202,7 @@ test('#354 a click on a card opens that project\'s page, and it becomes the head
 
 // ---- a project's page ---------------------------------------------------------------------------
 
-test('#354 #730 a project\'s page has the tabs Summary, Runs, Code, Quality, Reports and Settings, Summary selected', async () => {
+test('#354 #730 a project\'s page has the tabs Summary, Runs, Code, Quality, Security, Reports and Settings, Summary selected', async () => {
   const app = page();
   await app.boot();
   await openProject(app, 'p1');

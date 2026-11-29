@@ -1,0 +1,245 @@
+// @ts-check
+/* global api */
+// The Security tab of a project's page (#153, phase 1 #154): security tools run on the project, free and
+// deterministic (no AI cost), and their results as findings that become issues and roadmap items, like the
+// Quality tab's. Reads security:tools and security:findings, draws them with project-security-view.js:
+// before any run the tools that apply as cards; after, the open findings per severity, the tools in a line
+// (opened: every tool with its state) and the findings with their filters (severity, state, tool; kept while
+// the page is open).
+// - Run / Run all / Update the stale ones: security:run; while it runs the tools are read again every
+//   POLL_MS (each one's Running / Queued) and the findings of the earlier run stay, dimmed.
+// - Install (a tool that is not installed): its command behind the run-command confirmation
+//   (command-hint.js, data-run-command); the tools are read again when that terminal ends.
+// - Create issue / Create issue and prioritize / Prioritize: security:createIssue (the findings one fix
+//   closes go into one issue); "Create issues (n)": every finding shown without an issue, not prioritized.
+// - Details: the problem, the suggested fix and "Accept the risk" (a reason and a term: security:acceptRisk;
+//   Reopen: security:reopen).
+// Mounted by project.js in the Security tab (#project-security). onData(cb) tells project.js the tab's
+// count ({ id, open, worst }); summary(id) reads the same for the Summary's card. Uses app.js globals (api,
+// esc, errMsg, showToast, t) and onSuggestedCommandExit (command-hint.js).
+(function () {
+  const POLL_MS = 2000;
+  const V = () => window.ProjectSecurityView;
+  let cur = null; // { id, box, tools, view, error, busy, creating, toolsOpen, filter, open: Set, risk, timer }
+  let onDataCb = null;
+
+  const model = () => ({
+    tools: cur.tools?.tools || [], lastRun: cur.view?.lastRun || null, ran: !!cur.view?.ran, view: cur.view,
+    busy: cur.busy || !!cur.tools?.running, creating: cur.creating, toolsOpen: cur.toolsOpen, filter: cur.filter, open: cur.open, risk: cur.risk,
+  });
+
+  function bodyHtml() {
+    if (cur.error) return `<div class="usage-unavailable" role="alert">${t('project_security.could_not_read')} ${esc(cur.error)}</div>`;
+    if (!cur.tools || !cur.view) return `<p class="small muted" role="status">${t('project_security.loading')}</p>`;
+    const m = model();
+    if (!m.ran && !m.busy) return `${V().toolbar(m)}${V().first(m)}`;
+    return `${V().toolbar(m)}${V().tiles(cur.view.counts)}${V().tools({ ...m, toolsOpen: m.toolsOpen || m.busy })}${V().findings(m)}`;
+  }
+
+  function render() {
+    if (!cur?.box) return;
+    // the reason being typed survives a re-render
+    const typed = cur.risk ? cur.box.querySelector(`[data-psec-reason="${cur.risk.id}"]`)?.value : undefined;
+    if (typed != null) cur.risk.reason = typed;
+    cur.box.innerHTML = `<section class="psec" data-testid="security-section" aria-label="${t('project.tab_security')}">${bodyHtml()}</section>`;
+  }
+
+  const told = (c) => onDataCb?.({ id: c.id, open: c.view?.counts?.open || 0, worst: c.view?.counts?.worst || null, ran: !!c.view?.ran });
+
+  async function load({ toolsOnly = false } = {}) {
+    const c = cur;
+    try {
+      const [tools, view] = await Promise.all([api.securityTools({ projectId: c.id }), toolsOnly && c.view ? c.view : api.securityFindings({ projectId: c.id })]);
+      if (cur !== c) return;
+      Object.assign(c, { tools, view, error: null });
+      told(c);
+    } catch (e) {
+      if (cur !== c) return;
+      c.error = errMsg(e);
+    }
+    render();
+  }
+
+  // while the tools run, their rows are read again
+  function poll() {
+    if (cur.timer || !cur.busy) return;
+    const c = cur;
+    c.timer = setTimeout(async () => {
+      c.timer = null;
+      if (cur !== c || !c.busy) return;
+      await load({ toolsOnly: true });
+      poll();
+    }, POLL_MS);
+  }
+
+  async function run(toolIds) {
+    const c = cur;
+    if (c.busy) return;
+    c.busy = true;
+    render();
+    poll();
+    try {
+      const out = await api.runSecurityTools({ projectId: c.id, toolIds });
+      const failed = (out?.ran || []).filter((r) => r.status === 'failed');
+      if (failed.length) showToast(t('project_security.some_failed', { count: failed.length }), failed[0].error || '');
+    } catch (e) {
+      showToast(t('project_security.could_not_run'), errMsg(e));
+    } finally {
+      c.busy = false;
+    }
+    if (cur === c) await load();
+  }
+
+  const rows = () => cur.tools?.tools || [];
+  const staleIds = () => rows().filter((r) => !r.soon && r.applies && ['stale', 'failed'].includes(r.state)).map((r) => r.id);
+
+  // Create issue (and prioritize) for one finding: the findings its fix closes get the same issue
+  async function createIssue(findingId, prioritize) {
+    const c = cur;
+    if (c.creating) return;
+    c.creating = true;
+    render();
+    try {
+      const { filed } = await api.createSecurityIssue({ projectId: c.id, findingId, prioritize });
+      showToast(t(prioritize ? 'project_security.issue_created_prioritized' : 'project_security.issue_created', { issue: filed.issue }));
+    } catch (e) {
+      showToast(t('project_security.could_not_create_issue'), errMsg(e));
+    } finally {
+      c.creating = false;
+    }
+    if (cur === c) await load();
+  }
+
+  // "Create issues (n)": the findings shown without an issue, one issue per shared fix, not prioritized
+  async function createAll() {
+    const c = cur;
+    if (c.creating) return;
+    const todo = V().toFile(c.view.findings, c.filter);
+    if (!todo.length) return;
+    c.creating = true;
+    render();
+    let made = 0;
+    try {
+      for (const f of todo) {
+        await api.createSecurityIssue({ projectId: c.id, findingId: f.id, prioritize: false });
+        made += 1;
+      }
+      showToast(t('project_security.issues_created', { count: made }));
+    } catch (e) {
+      showToast(t('project_security.could_not_create_issue'), errMsg(e));
+    } finally {
+      c.creating = false;
+    }
+    if (cur === c) await load();
+  }
+
+  async function saveRisk(findingId) {
+    const c = cur;
+    const reason = String(c.box.querySelector(`[data-psec-reason="${findingId}"]`)?.value || '').trim();
+    if (!reason) { c.risk = { ...c.risk, reason, error: t('project_security.risk_needs_reason') }; render(); return; }
+    try {
+      c.view = await api.acceptSecurityRisk({ projectId: c.id, findingId, reason, days: c.risk.days });
+      c.risk = null;
+      c.open.delete(findingId);
+      told(c);
+    } catch (e) {
+      c.risk = { ...c.risk, reason, error: errMsg(e) };
+    }
+    if (cur === c) render();
+  }
+
+  async function reopen(findingId) {
+    const c = cur;
+    try {
+      c.view = await api.reopenSecurityFinding({ projectId: c.id, findingId });
+      told(c);
+    } catch (e) {
+      showToast(t('project_security.could_not_reopen'), errMsg(e));
+    }
+    if (cur === c) render();
+  }
+
+  function setFilter(part) {
+    cur.filter = { ...cur.filter, ...part };
+    render();
+  }
+
+  function toggleMore(id) {
+    if (cur.open.has(id)) cur.open.delete(id); else cur.open.add(id);
+    if (cur.risk?.id === id && !cur.open.has(id)) cur.risk = null;
+    render();
+  }
+
+  /** The Security tab of project `id` in `box`. */
+  async function show(id, box) {
+    if (cur?.id !== id) {
+      if (cur?.timer) clearTimeout(cur.timer);
+      cur = { id, box, tools: null, view: null, error: null, busy: false, creating: false, toolsOpen: false, filter: { severity: 'all', state: 'open', tool: 'all' }, open: new Set(), risk: null, timer: null };
+    }
+    cur.box = box;
+    render();
+    await load();
+  }
+
+  // a click → its action, or null
+  function clickAction(e) {
+    const el = e.target;
+    const pick = (attr) => el.closest(`[${attr}]`)?.getAttribute(attr);
+    let v;
+    if (el.closest('[data-psec-run-all]')) return () => run(null);
+    if (el.closest('[data-psec-run-stale]')) return () => run(staleIds());
+    if ((v = pick('data-psec-run'))) return () => run([v]);
+    if (el.closest('[data-psec-tools-toggle]')) return () => { cur.toolsOpen = !cur.toolsOpen; render(); };
+    if ((v = pick('data-psec-sev'))) return () => setFilter({ severity: v });
+    if ((v = pick('data-psec-state'))) return () => setFilter({ state: v });
+    if (el.closest('[data-psec-create-all]')) return () => createAll();
+    if ((v = pick('data-psec-create'))) return () => createIssue(v, el.closest('[data-psec-create]').dataset.prioritize !== undefined);
+    if ((v = pick('data-psec-more'))) return () => toggleMore(v);
+    if ((v = pick('data-psec-risk'))) return () => { cur.risk = { id: v, reason: '', days: 90, error: null }; render(); };
+    if ((v = pick('data-psec-days'))) return () => { cur.risk = { ...cur.risk, days: Number(v), error: null }; render(); };
+    if (el.closest('[data-psec-risk-cancel]')) return () => { cur.risk = null; render(); };
+    if ((v = pick('data-psec-risk-save'))) return () => saveRisk(v);
+    if ((v = pick('data-psec-reopen'))) return () => reopen(v);
+    return null;
+  }
+
+  /** A click inside the tab runs its action; true when it was one of the tab's. */
+  function onClick(e) {
+    const action = cur?.box?.contains(e.target) ? clickAction(e) : null;
+    if (action) action();
+    return !!action;
+  }
+
+  /** A change inside the tab (the tool filter); true when it was the tab's. */
+  function onChange(e) {
+    if (!cur?.box?.contains(e.target) || !e.target.closest?.('[data-psec-tool]')) return false;
+    setFilter({ tool: e.target.value || 'all' });
+    return true;
+  }
+
+  /** The Summary card's read of project `id`: { counts, findings, ran, lastRun, staleTools }, or undefined when it fails. */
+  async function summary(id) {
+    try {
+      const [view, tools] = await Promise.all([api.securityFindings({ projectId: id }), api.securityTools({ projectId: id })]);
+      const mine = tools.tools.filter((r) => !r.soon && r.applies);
+      return { ...view, tools: mine.length, staleTools: mine.filter((r) => ['stale', 'failed'].includes(r.state)).length };
+    } catch {
+      return undefined;
+    }
+  }
+
+  // an install's terminal ended: the tools are read again (the one just installed is found now)
+  if (typeof onSuggestedCommandExit === 'function') {
+    onSuggestedCommandExit(({ command }) => {
+      if (cur?.box && rows().some((r) => r.installCommand === command)) load({ toolsOnly: true });
+    });
+  }
+
+  window.ProjectSecurity = {
+    onChange,
+    onClick,
+    onData: (cb) => { onDataCb = cb; },
+    show,
+    summary,
+  };
+})();

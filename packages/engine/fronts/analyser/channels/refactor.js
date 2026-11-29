@@ -24,6 +24,7 @@
 const fs = require('fs');
 const path = require('path');
 const CityImpact = require('@craftorio/shared/city-impact');
+const DefaultWorkflow = require('@craftorio/shared/default-workflow');
 const agentsMod = require('@craftorio/engine/domains/agents/agents');
 const arch = require('@craftorio/engine/domains/oracle/oracle-architecture');
 const backlog = require('@craftorio/engine/domains/backlog/backlog');
@@ -59,6 +60,8 @@ const {
 
 const { WORKFLOW } = refactorIssues;
 const WORKFLOW_NAME = 'refactor';
+// what a planned refactor runs on; #154: a Security finding's issue runs on the project's Fix workflow instead
+const REFACTOR_ITEM = { workflow: WORKFLOW, workflowName: 'Refactor', stageName: 'Refactor', inputs: null, score: true };
 // a run's summary.json (what listRuns reads) is written right after its workflow.finished event
 const AFTER_RUN_MS = 1500;
 
@@ -166,7 +169,7 @@ module.exports = (ctx) => {
    * Plans issue `number` on the Refactor workflow (addToRoadmap's `mode`); the core of addToRoadmap, also
    * a finding's "Create issue and prioritize" (#730, no proposal): { stage, waiting, before, target }.
    */
-  async function planIssue(p, { number, files, reason }, { mode = 'cadence' } = {}) {
+  async function planIssue(p, { number, files, reason }, { mode = 'cadence', on = REFACTOR_ITEM } = {}) {
     const inRoadmap = (roadmap) => {
       // unfinished as pickNext reads it: a failed and parked item is finished, so the cadence can add it again
       if (!cadenceRules.unfinishedNumbers(roadmap).has(number)) return;
@@ -177,12 +180,12 @@ module.exports = (ctx) => {
     // the before score first: reading the facts after the roadmap write raced its file on Windows (EPERM);
     // the roadmap is read again after it, so the write starts from the current stages
     const target = files[0];
-    const before = outcomes.fileScore(await modelOf(p), target);
+    const before = on.score ? outcomes.fileScore(await modelOf(p), target) : null;
     const roadmap = roadmapOf(p.id);
     inRoadmap(roadmap);
     const planned = plannedFiles(p.id);
     const enriched = { ...roadmap, stages: roadmap.stages.map((s) => ({ ...s, items: s.items.map((x) => withFiles(x, planned)) })) };
-    const item = { workflow: WORKFLOW, workflowName: 'Refactor', issues: [{ number }], reason };
+    const item = { workflow: on.workflow, workflowName: on.workflowName, ...(on.inputs ? { inputs: on.inputs } : {}), issues: [{ number }], reason };
     const issues = syncedIssues(p.id);
     const write = { issues, alive: ctx.runAlive };
     asClient(() => {
@@ -190,7 +193,7 @@ module.exports = (ctx) => {
       const place = mode === 'runNow' ? cadenceRules.placeRunNow : cadenceRules.placeRefactor;
       const { stage } = place({ roadmap: enriched, files, conflictMap: conflictMaps.readConflictMap(ctx.ws.backlog, p.id) });
       if (stage >= roadmap.stages.length) {
-        roadmaps.propose(ctx.ws.backlog, p.id, { stages: [{ name: 'Refactor', items: [item] }] }, write);
+        roadmaps.propose(ctx.ws.backlog, p.id, { stages: [{ name: on.stageName, items: [item] }] }, write);
       } else {
         const stages = roadmap.stages.map((s, n) => (n === stage ? { ...s, items: [...s.items, item] } : s));
         roadmaps.saveStages(ctx.ws.backlog, p.id, stages, write);
@@ -276,24 +279,40 @@ module.exports = (ctx) => {
    * first; host.fileIssue, else a simulated issue in a simulation, else gh/glab. → { issue, issueUrl }
    */
   async function fileFinding(projectId, finding) {
-    const p = projectOf(projectId);
+    const { kind, title, files, evidence, refactor } = finding;
+    return fileIssueOf(projectOf(projectId), { id: 'finding', kind, title, files, evidence, refactor });
+  }
+  // the core of fileFinding: `proposal` filed as an issue; `issue` ({ title, text, label }, #154): under its own
+  // title, text and label instead of the refactor's, its draft kept under `draftsRoot`
+  async function fileIssueOf(p, proposal, { issue = null, draftsRoot = root() } = {}) {
     await syncedFirst(p);
     const data = backlog.readBacklog(ctx.ws.backlog, p.id);
-    const { kind, title, files, evidence, refactor } = finding;
     // #105: a project with no repository (nor a synced one) files into its local backlog (po-draft-command.js's choice)
     if (!p.repo && !data?.repo) {
-      const proposal = { kind, title, files, evidence, refactor };
-      const n = await backlog.localCreateCommand({ dir: ctx.ws.backlog, projectId: p.id, title: refactorIssues.issueTitle(proposal), labels: [refactorIssues.LABEL], text: refactorIssues.issueText(proposal) }).run();
+      const n = await backlog.localCreateCommand({ dir: ctx.ws.backlog, projectId: p.id, title: issue?.title || refactorIssues.issueTitle(proposal), labels: [issue?.label?.name || refactorIssues.LABEL], text: issue?.text || refactorIssues.issueText(proposal) }).run();
       return { issue: Number(n), issueUrl: null };
     }
-    const draft = asClient(() => refactorIssues.issueDraft({ root: root(), project: p, proposal: { id: 'finding', kind, title, files, evidence, refactor }, data }));
+    const draft = asClient(() => refactorIssues.issueDraft({ root: draftsRoot, project: p, proposal, data, issue }));
     const file = ctx.host?.fileIssue || (simulation.simulationOnly() ? simulatedFiler(p) : (d) => refactorIssues.runDraft({ backlogDir: ctx.ws.backlog, project: p, draft: d }));
     const out = await file(draft);
-    const issue = Number(out?.number) || null;
-    if (!issue) throw new Error('The issue was filed but its number could not be read: sync the backlog and link it.');
-    return { issue, issueUrl: out.url || null };
+    const number = Number(out?.number) || null;
+    if (!number) throw new Error('The issue was filed but its number could not be read: sync the backlog and link it.');
+    return { issue: number, issueUrl: out.url || null };
   }
   ctx.fileFinding = fileFinding;
+
+  // #154 a finding of the Security tab: filed under its own title, text and `security` label ({ issue, issueUrl }),
+  // and planned on the project's Fix workflow, in a "Security" stage when no stage is open ({ stage, waiting })
+  ctx.fileSecurityIssue = (projectId, { id, title, text: body, label }) => fileIssueOf(projectOf(projectId), { id: `security-${id}`, title }, { issue: { title, text: body, label }, draftsRoot: path.join(ctx.ws.root, 'security') });
+  ctx.planSecurityIssue = async (projectId, { number, files, reason }) => {
+    const p = projectOf(projectId);
+    const listing = (ctx.listWorkflows?.({ projectId: p.id }) || []).filter((w) => !w.error);
+    const fix = DefaultWorkflow.kindTarget(projects.workflowForKind(p, 'fix'), listing.map((w) => w.file));
+    if (!fix.file) throw clientError('The project has no Fix workflow to run this issue on: set one in its Settings tab.');
+    const on = { workflow: fix.file, workflowName: listing.find((w) => w.file === fix.file)?.name || fix.file, stageName: 'Security', inputs: fix.inputs, score: false };
+    const { stage, waiting } = await planIssue(p, { number: Number(number), files, reason }, { on });
+    return { stage, waiting };
+  };
 
   // #730 Create issue and prioritize: the finding's issue planned as addToRoadmap plans a proposal, enabled
   // where the cadence puts it (#132) → { stage, waiting } (waiting: only a stage saved so before #132)

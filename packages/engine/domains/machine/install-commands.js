@@ -29,6 +29,7 @@ function installCommands(platform = process.platform, { brew } = {}) {
     git: win ? 'winget install --id Git.Git -e' : mac ? brewOr('brew install git', 'xcode-select --install') : null,
     glab: win ? 'winget install --id GLab.GLab -e' : mac ? brewOr('brew install glab') : null,
     gitleaks: win ? 'winget install --id Gitleaks.Gitleaks -e' : mac ? brewOr('brew install gitleaks') : null,
+    'osv-scanner': win ? 'winget install --id Google.OSVScanner -e' : mac ? brewOr('brew install osv-scanner') : null,
     grok: null,
     'whisper-cli': mac ? brewOr('brew install whisper-cpp') : null,
   };
@@ -40,6 +41,7 @@ const INSTALL_TEXT = {
   gitleaks: 'install gitleaks with your distribution\'s package manager or from https://github.com/gitleaks/gitleaks/releases',
   glab: 'install the GitLab CLI with your distribution\'s package manager or from https://gitlab.com/gitlab-org/cli/-/releases',
   grok: 'install Grok Build from x.ai (it lands in ~/.grok/bin, which must be on the PATH)',
+  'osv-scanner': 'install OSV-Scanner from https://github.com/google/osv-scanner/releases (or: go install github.com/google/osv-scanner/v2/cmd/osv-scanner@latest)',
 };
 
 // #398: macOS without Homebrew: what the one-click install needs, and the official alternative.
@@ -47,6 +49,7 @@ const MAC_NO_BREW_TEXT = {
   gh: 'the one-click install needs Homebrew (https://brew.sh); without it, install the GitHub CLI with the macOS installer from https://cli.github.com',
   gitleaks: 'the one-click install needs Homebrew (https://brew.sh); without it, download gitleaks for macOS from https://github.com/gitleaks/gitleaks/releases',
   glab: 'the one-click install needs Homebrew (https://brew.sh); without it, download the GitLab CLI for macOS from https://gitlab.com/gitlab-org/cli/-/releases',
+  'osv-scanner': 'the one-click install needs Homebrew (https://brew.sh); without it, download OSV-Scanner for macOS from https://github.com/google/osv-scanner/releases',
   'whisper-cli': 'whisper-cli installs with Homebrew: install Homebrew (https://brew.sh), then come back here for the one-click install',
 };
 

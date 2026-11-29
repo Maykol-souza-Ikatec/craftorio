@@ -68,13 +68,13 @@ Then('the project page of {string} is open', async ({ e2e }, name) => {
   await expect(page.getByRole('heading', { name, exact: true }).first()).toBeVisible();
 });
 
-// the project screen's tabs: six of them (a tab may carry a count after its name, the Reports tab's)
-Then('the project page of {string} has the tabs {string}, {string}, {string}, {string}, {string} and {string}', async ({ e2e }, name, a, b, c, d, f, g) => {
+// the project screen's tabs: seven of them (a tab may carry a count after its name: the Security and Reports tabs')
+Then('the project page of {string} has the tabs {string}, {string}, {string}, {string}, {string}, {string} and {string}', async ({ e2e }, name, a, b, c, d, f, g, h) => {
   const page = projectPage(e2e.window);
   await expect(page).toBeVisible({ timeout: LOAD_TIMEOUT });
   await expect(page.getByRole('heading', { name, exact: true }).first()).toBeVisible();
   const tabs = projectTabs(e2e.window).getByRole('tab');
-  await expect(tabs).toHaveText([a, b, c, d, f, g].map((t) => new RegExp(`^\\s*${escapeRe(t)}(\\s*\\d+)?\\s*$`)));
+  await expect(tabs).toHaveText([a, b, c, d, f, g, h].map((t) => new RegExp(`^\\s*${escapeRe(t)}(\\s*\\d+)?\\s*$`)));
 });
 
 // The City and the Conflict map are the Code tab's two views (data-pv-code="city" | "conflicts", aria-pressed):
