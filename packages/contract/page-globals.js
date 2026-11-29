@@ -76,6 +76,7 @@ var api;
 /** @type {PageFunction} */ var ProjectWizardColumn;
 /** @type {PageFunction} */ var ProjectWizardCosts;
 /** @type {PageFunction} */ var ProjectWizardFolder;
+/** @type {PageFunction} */ var ProjectWizardNewFolder;
 /** @type {PageFunction} */ var ProjectWizardRepos;
 /** @type {PageFunction} */ var ProjectWizardReview;
 /** @type {any} */ var SetupRows;

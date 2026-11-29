@@ -46,9 +46,8 @@
 // - #632 Create new project (mock-3, spec R4): its repository step is two columns: the name wizard-new-name,
 //   the radios wizard-new-starts value="readme" (default) | "empty", the box wizard-new-remote (unchecked,
 //   disabled while api.onboardingAccounts reports no gh / glab signed in) with its platform wizard-new-remote-provider and the hint wizard-new-remote-hint (<account>/<slug>), #25/#35 wizard-no-remote-hint (without a repository the issues live in a local backlog), the folder line
-//   wizard-new-folder (#99: <workspace>/repos/<slug>, like an import; wizard-new-folder-taken refuses a name whose
-//   folder there holds an imported project's clone, Next disabled; #108: OnboardingModel.newProjectFolderName, <slug>-2… when a
-//   project holds it), #108 wizard-name-required (the line under an empty name, the field's aria-describedby); then the questions
+//   wizard-new-folder (#99, project-wizard-new-folder.js: <workspace>/repos/<slug> like an import, wizard-new-folder-taken
+//   and Next off when a clone holds it; #108 <slug>-2… when a project holds the slug), #108 wizard-name-required (the line under an empty name, the field's aria-describedby); then the questions
 //   wizard-question data-question="mode" | "ci" | "release" | "kind" (#57: frontend / full-stack / backend,
 //   saved as the project's kind) with their wizard-chip buttons (aria-pressed on the
 //   pick, OnboardingModel.CREATE_ANSWERS / CREATE_DEFAULTS). Next (api.createOnboarding) creates it, ready at
@@ -104,7 +103,7 @@
   // the workflows to be defined, by hand or by the analysis (a new project's rows show at once)
   const canNext = () => (cur.model.step === 'analysis' ? M.canGoNext(cur.model) && column.defined()
     : M.canGoNext(cur.model) && cur.onboarding?.status !== 'failed' && !cur.busy && !(pickedFolder() && localFolder.blocks())
-      && !(cur.model.step === 'repository' && folderTaken()));
+      && !(cur.model.step === 'repository' && newFolder.taken())); // #99: its folder in repos/ is taken
   // #738: the fork notice's two choices, each one engine call; the answer moves on to analysis
   // #79: push-fix, the push notice's setup-git button
   const FORK_CALLS = { 'fork-create': 'forkOnboarding', 'push-fix': 'setupGitOnboarding', 'work-locally': 'workLocallyOnboarding' };
@@ -347,24 +346,12 @@
   const signedIn = () => (cur.accounts || []).filter((a) => a.signedIn && providers().includes(a.provider));
   const remoteProvider = () => cur.remoteProvider || signedIn()[0]?.provider || providers()[0];
   const newSlug = () => M.slugify(cur.model.name);
-  // #108: the folder it really gets, <slug>-2… when a project (cur.taken, api.listProjects at open) holds the slug
-  // a resumed project already has its folder (the taken list holds its own id)
-  // #99: its repository goes to repos/, like an import's (its record stays in projects/)
-  const newFolderName = () => cur.projectId || M.newProjectFolderName(cur.model.name, cur.taken);
-  const newFolder = () => `<workspace>/repos/${newFolderName()}`; // i18n-ignore
-  // #99: the folder already holds an imported project's clone (a listed project's folder …/repos/<name>), or the
-  // engine refused it at Next (cur.refusedFolder): the create is refused before anything is written
-  const endsInRepos = (folder, name) => String(folder || '').replace(/\\/g, '/').toLowerCase().endsWith(`/repos/${name}`.toLowerCase());
-  function folderTaken() {
-    if (cur.projectId || cur.model.source !== 'new' || !cur.model.name.trim()) return false;
-    const name = newFolderName();
-    return cur.refusedFolder === name || (cur.takenFolders || []).some((f) => endsInRepos(f, name));
-  }
+  // #99 (project-wizard-new-folder.js): <workspace>/repos/<name>, #108 <slug>-2…; a folder there already taken
+  const newFolder = window.ProjectWizardNewFolder({ cur: () => cur });
   async function loadTaken() {
     const list = await Promise.resolve(api.listProjects?.()).catch(() => null);
     if (!cur || !Array.isArray(list)) return;
-    cur.taken = list.map((p) => p.id);
-    cur.takenFolders = list.map((p) => p.folder).filter(Boolean);
+    newFolder.remember(list);
     if (cur.model.source === 'new' && cur.model.step === 'repository') refreshCreate();
   }
   // the answer's i18n key: pr+release → onboarding.new_ci_pr_release
@@ -427,8 +414,7 @@
             <input id="wizard-new-name" data-testid="wizard-new-name" type="text" value="${esc(cur.model.name)}" aria-describedby="wizard-name-required wizard-new-folder-taken"${cur.projectId ? ' readonly' : ''}></label>
           <p class="error small" id="wizard-name-required" data-testid="wizard-name-required"${required ? '' : ' hidden'}>${esc(required ? t(required) : '')}</p>
           <div class="wizard-field"><span>${esc(t('onboarding.new_folder_label'))}</span>
-            <p class="mono wizard-work-model-path" id="wizard-new-folder" data-testid="wizard-new-folder" title="${esc(newFolder())}">${esc(newFolder())}</p>
-            <p class="error small" id="wizard-new-folder-taken" data-testid="wizard-new-folder-taken" role="alert"${folderTaken() ? '' : ' hidden'}>${esc(folderTakenText())}</p></div>
+            ${newFolder.html()}</div>
           <fieldset class="wizard-starts"><legend>${esc(t('onboarding.new_starts'))}</legend>${['readme', 'empty'].map(starts).join('')}</fieldset>
           <div class="wizard-remote">
             <label class="wizard-choice"><input type="checkbox" id="wizard-new-remote" data-testid="wizard-new-remote"${cur.remote ? ' checked' : ''}${locked || !signedIn().length ? ' disabled' : ''}>
@@ -464,19 +450,13 @@
     if (box) box.disabled = !!cur.projectId || !signedIn().length;
     const hint = document.getElementById('wizard-new-remote-hint');
     if (hint) hint.textContent = remoteHint();
-    const folder = document.getElementById('wizard-new-folder');
-    if (folder) { folder.textContent = newFolder(); folder.setAttribute?.('title', newFolder()); }
+    newFolder.paint();
     const line = document.getElementById('wizard-name-required');
     const required = !cur.projectId && M.nameRequired(cur.model);
     if (line) { line.hidden = !required; line.textContent = required ? t(required) : ''; }
-    const taken = document.getElementById('wizard-new-folder-taken');
-    if (taken) { taken.hidden = !folderTaken(); taken.textContent = folderTakenText(); }
     const nextBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById('wizard-next'));
-    if (nextBtn) nextBtn.disabled = !canNext();
+    if (nextBtn) nextBtn.disabled = !canNext(); // #99: off while the folder is taken (#108: or the name empty)
   }
-
-  // #99: the refusal names the folder, <workspace>/repos/<name>
-  const folderTakenText = () => (folderTaken() ? t('onboarding.new_folder_taken', { folder: newFolder() }) : '');
 
   function analysisStep() {
     const o = cur.onboarding || {};
@@ -714,10 +694,7 @@
       try {
         begun(await begin(), name);
       } catch (e) {
-        // #99: the engine refused the folder in repos/ (it holds files): the refusal shows under the folder line
-        const folderName = creating ? newFolderName() : '';
-        if (creating && cur && endsInRepos(String(errMsg(e)).split(' is not empty')[0], folderName)) cur.refusedFolder = folderName;
-        else showToast(t(creating ? 'onboarding.new_create_failed' : 'onboarding.start_failed'), errMsg(e));
+        if (!(creating && newFolder.refused(errMsg(e)))) showToast(t(creating ? 'onboarding.new_create_failed' : 'onboarding.start_failed'), errMsg(e));
       } finally {
         if (cur) { cur.busy = false; cur.creating = null; }
         render();
@@ -772,9 +749,7 @@
     else if (id === 'wizard-new-remote-provider') { cur.remoteProvider = String(e.target.value || '') || null; refreshCreate(); }
     else if (id === 'wizard-new-name') {
       cur.model = { ...cur.model, name: String(e.target.value || '') };
-      refreshCreate();
-      const nextBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById('wizard-next'));
-      if (nextBtn) nextBtn.disabled = !canNext();
+      refreshCreate(); // Next too
     }
     else return false;
     return true;

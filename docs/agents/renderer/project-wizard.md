@@ -111,7 +111,7 @@ the left, the step's action on the right.
    Empty, `git init` only), the private remote's checkbox (`wizard-new-remote`, unchecked, disabled without a
    signed-in gh / glab) with its platform (`wizard-new-remote-provider`) and hint (`wizard-new-remote-hint`),
    and the folder `<workspace>/repos/<folder>` (`wizard-new-folder`, #99; #108: `newProjectFolderName`, `<slug>` or `<slug>-2`…).
-   Empty: `wizard-name-required`. #99: taken by an import's clone (a listed `folder`, or refused at Next): `wizard-new-folder-taken`.
+   Empty: `wizard-name-required`. #99: taken by an import's clone (a listed `folder`, or refused at Next): `wizard-new-folder-taken` (`project-wizard-new-folder.js`).
    On the right the four questions (`wizard-question` `data-question="mode | ci | release | kind"`, one
    `wizard-chip` per answer, `CREATE_ANSWERS` / `CREATE_DEFAULTS`). #57: `kind` (default frontend) is saved
    on the project: the review's Project kind opens on it, never on "Detect from the files". Next calls
