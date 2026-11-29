@@ -129,7 +129,21 @@ function demoPoConversation(ws, projectId, po = null) {
   const roadmapQ = { ts: at(170), role: 'user', mode: 'plan', text: 'Build a roadmap' };
   if (po === 'stopped') messages.push(roadmapQ, { ts: at(230), role: 'po', mode: 'plan', costUsd: 0, stopped: true, text: partial });
   if (po === 'failed') messages.push(roadmapQ, { ts: at(230), role: 'po', mode: 'plan', costUsd: 0, error: true, text: `Timed out after 900s\n\nWritten before the error:\n\n${partial}` });
+  // --po reorganize (#160): the last answer rearranges the demo roadmap's planned items (the simulated
+  // answer of po-reorganize.js on the roadmap demoRoadmap wrote): before/after and Apply
+  if (po === 'reorganize') messages.push(...demoReorganize(ws, projectId, at));
   fs.writeFileSync(path.join(ws.backlog, `${projectId}.po.jsonl`), messages.map((m) => JSON.stringify(m)).join('\n') + '\n');
+}
+
+// #160: "Reorganize the roadmap" and its simulated answer on the demo roadmap (no model call)
+function demoReorganize(ws, projectId, at) {
+  const poReorganize = require('@craftorio/engine/domains/po/po-reorganize');
+  const data = { roadmap: JSON.parse(fs.readFileSync(path.join(ws.backlog, `${projectId}.roadmap.json`), 'utf8')), issues: DEMO_ISSUES };
+  const answer = poReorganize.normalize(poReorganize.mock({ data }), { data });
+  return [
+    { ts: at(170), role: 'user', mode: 'reorganize', text: 'Reorganize the roadmap' },
+    { ts: at(200), role: 'po', mode: 'reorganize', model: 'claude-opus-5-5', costUsd: 0.12, text: answer.summary, answer },
+  ];
 }
 
 // An accepted, simulated Write & Review run that enriched #12 (#103): the Backlog card shows
@@ -290,6 +304,6 @@ module.exports = {
   // roadmap card (#282, #284; #395: an item parked at its gate; #797: one waiting for its PR's merge; #128: a start held
   // for memory; #133: an item whose input its workflow refuses), the Product Owner's drawer (#180)
   // (#845: --issues disabled, a repository with Issues turned off)
-  options: { issues: ['disabled'], live: ['off', 'on', 'refilling', 'empty', 'budget'], roadmap: ['inputs', 'memory', 'merge', 'parked', 'states', 'test'], po: ['working', 'writing', 'stopped', 'failed'], project: DEMO_PROJECTS, refresh: ['fresh', 'onboarded'] },
+  options: { issues: ['disabled'], live: ['off', 'on', 'refilling', 'empty', 'budget'], roadmap: ['inputs', 'memory', 'merge', 'parked', 'states', 'test'], po: ['working', 'writing', 'stopped', 'failed', 'reorganize'], project: DEMO_PROJECTS, refresh: ['fresh', 'onboarded'] },
   seed,
 };
