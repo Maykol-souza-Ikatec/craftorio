@@ -417,7 +417,7 @@ function createOnboarding({ projectsDir, reposDir, git = execGit, cli = machineC
   }
 
   // #140: the project's analysis log (project-onboarding-log.js)
-  const { endJob, logPathOf, resetLog, startLine, started, toolLine, waitLine } = createOnboardingLog({ projectsDir, jobOf: (id, name) => states.get(id)?.jobs?.[name], change });
+  const { cloneStarted, cloneStep, endJob, holdClone, logPathOf, resetLog, startLine, started, toolLine, waitLine } = createOnboardingLog({ projectsDir, jobOf: (id, name) => states.get(id)?.jobs?.[name], change });
 
   // a job of the chain: running (with the machine slot when `heavy`), then done or failed → its result, or null;
   // input() is read inside, so a removed project fails the job instead of escaping
@@ -428,7 +428,7 @@ function createOnboarding({ projectsDir, reposDir, git = execGit, cli = machineC
       change(id, {}, { [name]: { status: 'running', ...started() } });
       const given = input();
       startLine(id, name); // #140
-      const result = await jobs[name]({ ...given, onItem: toolLine(id) });
+      const result = await jobs[name]({ ...given, onItem: toolLine(id, name) });
       if (result?.refused) throw Object.assign(new Error(result.refused.text || String(result.refused.reason || result.refused)), { refused: true });
       // #725: a profile job without a profile failed (its Retry runs it again)
       if (name === 'profile' && !result?.profile) throw Object.assign(new Error('The ways of working analysis answered no profile.'), { noProfile: true });
@@ -571,9 +571,8 @@ function createOnboarding({ projectsDir, reposDir, git = execGit, cli = machineC
   function cloning(id) {
     const waiting = Object.fromEntries(JOBS.map((j) => [j, { status: 'waiting' }]));
     change(id, { status: 'cloning', code: undefined, reason: undefined }, { ...waiting, clone: { status: 'running', ...started() } });
-    // #140: the clone's command as run (projects.js cloneJob: the source folder, else the repository)
-    const p = projectOf(id);
-    startLine(id, 'clone', p ? `git clone ${p.source || p.repo} ${p.folder}` : '');
+    // #140: its start line, then the commands the clone job ran (projects.js startClone's onStep)
+    cloneStarted(id);
     follow(id);
   }
 
@@ -598,7 +597,7 @@ function createOnboarding({ projectsDir, reposDir, git = execGit, cli = machineC
     // #107: a repository that cannot be imported creates nothing; the wizard words the cause. #640: a
     // folder of repos/ that already is its clone still imports (offline too)
     if (access && access.status !== 'reachable' && !cloneFolder(repo, reposDir).existing) return refusedImport(access, await refusedCli(repo));
-    const p = await projects.createProject(projectsDir, { name, repo }, { git, reposDir, fromFiles: !!plan });
+    const p = await projects.createProject(projectsDir, { name, repo }, { git, reposDir, fromFiles: !!plan, onStep: cloneStep });
     projects.updateProject(projectsDir, p.id, { onboarding: { step: 'repository', picks: {}, finished: false } });
     // #140: a new analysis log (a project removed then imported again under the same id starts an empty one)
     resetLog(p.id);
@@ -794,7 +793,9 @@ function createOnboarding({ projectsDir, reposDir, git = execGit, cli = machineC
     if (s.status === 'failed') {
       // a project already cloned (its folder was kept) goes on without the access check and the clone
       // (#107: a refused access check never made a project, so there is no access check to run again)
-      if (p.status !== 'ready') await projects.retryClone(projectsDir, projectId, { git });
+      // #140: its commands held until the clone's start line
+      holdClone(projectId);
+      if (p.status !== 'ready') await projects.retryClone(projectsDir, projectId, { git, onStep: cloneStep });
       cloning(projectId);
     } else if (['ready', 'analyzing', 'analyzed'].includes(s.status)) {
       // #725: each part on its own: a failed profile runs again while the paid part still runs, and the

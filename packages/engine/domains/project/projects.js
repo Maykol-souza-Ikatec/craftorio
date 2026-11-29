@@ -91,17 +91,23 @@ function patchMeta(dir, id, patch) {
 
 // #639: the clone job: ends the record in ready (with the clone's manifest when no workflow was checked) or failed.
 // #790: the manifest's `default` is the project's default (a given one wins); #791: its `kinds` map is saved too.
-function startClone(dir, id, { git, defaultWorkflow = null }) {
+// #140: onStep(id, text) hears each step as it runs (the onboarding's analysis log): `$ git clone <url> <folder>`,
+// or the copy of a plain folder; it never fails the clone.
+function startClone(dir, id, { git, defaultWorkflow = null, onStep = null }) {
   const key = jobKey(dir, id);
+  const step = (text) => { try { onStep?.(id, text); } catch { /* the log only */ } };
   const job = (async () => {
     try {
       const p = JSON.parse(fs.readFileSync(metaFile(dir, id), 'utf8'));
       if (p.fromFiles) {
         // #98: a plain folder (or a repository without a commit): a new repository from a copy of its files
-        await commitFolderFiles(fileURLToPath(p.source), p.folder, { git, origin: p.repo || null });
+        const from = fileURLToPath(p.source);
+        step(`Copying the files of ${from} into a new repository at ${p.folder} (one first commit, no git clone)`);
+        await commitFolderFiles(from, p.folder, { git, origin: p.repo || null });
       } else {
         // #79: cloned with the URL runs can push with (SSH when the platform CLI's protocol is ssh); #105: from the folder
         const { url } = await pushableUrl(p.source || p.repo);
+        step(`$ git clone ${url} ${p.folder}`);
         await git(['clone', url, p.folder], path.dirname(p.folder));
       }
       const patch = { status: 'ready', cloneError: null };
@@ -195,9 +201,10 @@ function projectFolder(given, { from, reposDir, fallback, fromFiles }) {
  *   cloneError (#640, the access check refused the repository): the project is saved 'failed' with
  *   that reason and nothing is cloned (retryClone clones it); fresh (#632, a new project): its folder must be
  *   empty or not exist; fromFiles (#98, a file:// plain folder or repository without a commit): the job makes a new
- *   repository from a copy of its files (folder-import.js commitFolderFiles) instead of cloning it
+ *   repository from a copy of its files (folder-import.js commitFolderFiles) instead of cloning it; onStep (#140):
+ *   the clone job's steps as they run (startClone)
  */
-async function createProject(dir, data, /** @type {{ git?: typeof execGit, reposDir?: string | null, cloneError?: string | null, fresh?: boolean, fromFiles?: boolean }} */ { git = execGit, reposDir = null, cloneError = null, fresh = false, fromFiles = false } = {}) {
+async function createProject(dir, data, /** @type {{ git?: typeof execGit, reposDir?: string | null, cloneError?: string | null, fresh?: boolean, fromFiles?: boolean, onStep?: ((id: string, text: string) => void) | null }} */ { git = execGit, reposDir = null, cloneError = null, fresh = false, fromFiles = false, onStep = null } = {}) {
   const name = String(data.name || '').trim();
   if (!name) throw new Error('Enter the project name.');
   fs.mkdirSync(dir, { recursive: true });
@@ -231,19 +238,19 @@ async function createProject(dir, data, /** @type {{ git?: typeof execGit, repos
   const kind = cleanKind(data.kind);
   const project = { name, description: data.description?.trim() || '', folder, repo, ...(source ? { source } : {}), ...(fromFiles && source ? { fromFiles: true } : {}), ...(platform ? { platform } : {}), ...(kind ? { kind } : {}), ...cloneState(cloned, cloneError), ...(localPreview ? { localPreview } : {}), ...(ignoreInstallScripts ? { ignoreInstallScripts } : {}), ...(data.preferRepositoryWorkflows === true ? { preferRepositoryWorkflows: true } : {}), ...(workflows.length ? { workflows } : {}), ...(defaultWorkflow ? { defaultWorkflow } : {}), ...(workflowKinds ? { workflowKinds } : {}), createdAt: new Date().toISOString() };
   fs.writeFileSync(metaFile(dir, id), JSON.stringify(project, null, 2));
-  if (project.status === 'cloning') startClone(dir, id, { git, defaultWorkflow: data.defaultWorkflow });
+  if (project.status === 'cloning') startClone(dir, id, { git, defaultWorkflow: data.defaultWorkflow, onStep });
   return readProject(dir, id);
 }
 
-/** #639: clones a 'failed' project again: removes the partial folder and returns at once as 'cloning'. */
-async function retryClone(dir, id, { git = execGit } = {}) {
+/** #639: clones a 'failed' project again: removes the partial folder and returns at once as 'cloning'. #140: onStep, startClone's. */
+async function retryClone(dir, id, /** @type {{ git?: typeof execGit, onStep?: ((id: string, text: string) => void) | null }} */ { git = execGit, onStep = null } = {}) {
   const p = readProject(dir, id);
   if (p.status !== 'failed') throw new Error('Only a project whose clone failed can retry it.');
   if (!p.source && !p.repo) throw new Error('The project has no repository to clone.');
   fs.rmSync(p.folder, { recursive: true, force: true });
   fs.mkdirSync(path.dirname(p.folder), { recursive: true });
   patchMeta(dir, id, { status: 'cloning', cloneError: null });
-  startClone(dir, id, { git });
+  startClone(dir, id, { git, onStep });
   return readProject(dir, id);
 }
 

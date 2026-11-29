@@ -4,7 +4,7 @@
 // estimate and profileEstimate):
 // - costBlock({ rows, running, below }): step 3's wizard-cost. #140: each row is li.wizard-job[data-job] with its
 //   time (jobTime(id), project-wizard-terminal.js: elapsed while it runs, its duration once ended); `below` (the
-//   analysis terminal) follows the rows when they show. `running` (the engine analyses): wizard-progress, a bar of
+//   analysis terminal) follows the rows, or the bar alone while the analysis runs. `running` (the engine analyses): wizard-progress, a bar of
 //   the jobs ended and the one running. `rows` (the workflows wait for the analysis, or it failed; also whenever a
 //   job other than the clone failed): one row per job from the clone on (its status, what it reads, its
 //   wizard-amount; data-part on the analyses that may cost: profile, projectMap; wizard-job-paid, "AI", on one
@@ -117,12 +117,12 @@
 
     // rows: the jobs, one per line, with their total (while the workflows wait for the analysis, or it failed; also
     // any failed job outside those states); running: the bar. Nothing of it before the analysis is asked for
-    // #140: `below` (the analysis terminal) comes under the rows, only when they show
+    // #140: `below` (the analysis terminal) comes under the rows, or under the bar while the analysis still runs
     function costBlock({ rows = false, running = false, below = '' } = {}) {
       const ids = isNew() ? jobs : ['clone', ...jobs];
       const list = rows || ids.some((id) => id !== 'clone' && jobOf(id).status === 'failed');
       if (!list && !running) return '';
-      if (!list) return `<div class="wizard-cost" data-testid="wizard-cost">${progress(ids, true)}</div>`;
+      if (!list) return `<div class="wizard-cost" data-testid="wizard-cost">${progress(ids, true)}</div>${below}`;
       return `<div class="wizard-cost" data-testid="wizard-cost">
         ${running ? progress(ids) : ''}
         <ul class="wizard-jobs">${ids.map(row).join('')}</ul>

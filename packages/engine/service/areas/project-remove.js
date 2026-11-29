@@ -8,13 +8,14 @@
 // - the folder goes to the system trash (the host's trashItem), else is deleted;
 // - the project's data goes with it: its roadmap (<backlog>/<id>.json, .local.json, .queue.json), its architecture
 //   and refactor folders, its Product Owner chat (<backlog>/<id>.po.jsonl), its record (with its onboarding state,
-//   #741); the runs' history stays.
+//   #741), its onboarding analysis log (#140); the runs' history stays.
 // The delete runs where the engine runs, so the browser and the desktop in remote mode do the same.
 
 const fs = require('fs');
 const path = require('path');
 const projects = require('../../domains/project/projects');
 const { requireId } = require('../common');
+const { onboardingLogPath } = require('../project-onboarding-log');
 
 // the files and folders of a project's own data in the workspace (never the runs)
 function projectData(ws, id) {
@@ -25,6 +26,7 @@ function projectData(ws, id) {
     path.join(arch, base),
     ws.refactor && path.join(ws.refactor, base),
     ws.refactor && path.join(ws.refactor, `${base}.json`),
+    ws.projects && onboardingLogPath(ws.projects, base), // #140: its analysis log
   ].filter(Boolean);
 }
 

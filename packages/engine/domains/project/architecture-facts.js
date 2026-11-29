@@ -54,6 +54,8 @@ const PARSE_BATCH = 25;
 const MAX_BUFFER = 1 << 28;
 const CACHE_SIZE = 20;
 const DEFAULT_BRANCHES = ['main', 'master'];
+// `git log <commit> …`'s options (#140: the onboarding's analysis log shows the command as it runs)
+const LOG_ARGS = ['--no-merges', '-M', '--name-status', '--format=%x01%H %cI'];
 const CI_FILES = /^(\.github\/workflows\/[^/]+\.ya?ml|\.gitlab-ci\.yml|azure-pipelines\.yml|package\.json|Makefile)$/;
 const GATE_INPUTS = {
   complexity: /code-health|complexity|lizard|radon|gocyclo/i,
@@ -287,7 +289,7 @@ async function readsAt(folder, commit, commitKey) {
   const [date, shallow, log, files, revs, attributes] = await Promise.all([
     git(folder, ['show', '-s', '--format=%cI', commit]),
     tryGit(folder, ['rev-parse', '--is-shallow-repository']),
-    git(folder, ['log', commit, '--no-merges', '-M', '--name-status', '--format=%x01%H %cI']),
+    git(folder, ['log', commit, ...LOG_ARGS]),
     filesAt(folder, commit),
     showAt(folder, commit, '.git-blame-ignore-revs'),
     showAt(folder, commit, '.gitattributes'),
@@ -365,6 +367,7 @@ async function changedSince(folder, since) {
 }
 
 module.exports = {
+  LOG_ARGS,
   changedSince,
   defaultBranch,
   parseLizard,

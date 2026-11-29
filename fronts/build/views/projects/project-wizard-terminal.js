@@ -1,4 +1,4 @@
-/* global api, esc, t */
+/* global api, esc, t, timeOf */
 // #140: the wizard's step 3 analysis terminal, split out of project-wizard.js (its size cap).
 // window.ProjectWizardTerminal({ cur, jobOf, jobs, renderSoon }) gives the wizard, over its own state (`cur()`: the onboarding with
 // its logPath, cur().terminalOpen and cur().terminalText):
@@ -8,12 +8,13 @@
 // - jobTime(id): a phase row's wizard-job-time-<id>: m:ss elapsed since startedAt (it moves in place each second)
 //   or its durationMs once ended; '' before it starts;
 // - follow(): reads the log's tail (api.onboardingLogTail, by the project: never a path) at each state change and every
-//   second while a phase runs, writes it in place and scrolls to the last line (the failing one when a phase failed);
+//   second while a phase runs and the terminal is drawn and open, writes it in place and scrolls to the last line (the
+//   failing one when a phase failed); a read never draws the step again (the next draw uses cur().terminalText);
 // - scroll(): the terminal to its last line, after each draw of the step;
 // - onClick(e), before the wizard's: the toggle (cur().terminalOpen, the step drawn again); true when handled;
 // - stop(): the timer, when the wizard closes.
 // Plain text lines, not xterm: the lines stay readable (innerText) and the last one is scrolled into view.
-// Uses app.js globals (api, esc, t) and window.AgentChat.elapsed (m:ss).
+// Uses app.js globals (api, esc, t, timeOf: the owner's time zone) and window.AgentChat.elapsed (m:ss).
 
 (function () {
   const TICK_MS = 1000;
@@ -42,7 +43,8 @@
     function lineHtml(line) {
       const [stamp, iso] = line.match(STAMP) || [];
       const at = iso ? new Date(iso) : null;
-      const clock = at && Number.isFinite(at.getTime()) ? at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '';
+      // #273: in the owner's time zone, as every visible time (app.js timeOf)
+      const clock = at && Number.isFinite(at.getTime()) ? timeOf(iso) : '';
       const rest = stamp ? line.slice(stamp.length) : line;
       return `<div class="wizard-term-line">${clock ? `<span class="wizard-term-clock">${esc(clock)}</span> ` : ''}${esc(rest)}</div>`;
     }
@@ -75,29 +77,29 @@
       scroll();
     }
 
+    // the log's tail into cur().terminalText, painted in place when the terminal is drawn; never draws the step
+    // again (a select, the focus and the scroll of another state stay as they are): the step's next draw uses it
     function read() {
       const c = cur();
       const projectId = c?.projectId;
-      if (!projectId || !logPath() || !api.onboardingLogTail) return;
+      if (!projectId || !logPath() || !isOpen() || !api.onboardingLogTail) return;
       const n = ++reads;
       Promise.resolve().then(() => api.onboardingLogTail(projectId))
         .then((r) => {
           if (n !== reads || cur() !== c || typeof r?.text !== 'string' || r.text === c.terminalText) return;
           c.terminalText = r.text;
-          if (!isOpen()) return;
-          if (node()) paint(); // in place: the step's controls keep their focus
-          else renderSoon(); // not drawn yet: the step draws it with the lines
+          if (isOpen()) paint(); // in place: the step's controls keep their focus
         })
         .catch(() => {}); // the lines stay as they are, the next read tells
     }
 
-    // each second: the running phases' clocks in place, then the log
+    // each second: the running phases' clocks in place, then the log while the terminal is on the screen
     function tick() {
       for (const el of document.querySelectorAll('[data-testid^="wizard-job-time-"][data-started]')) {
         const since = Date.parse(el.getAttribute('data-started'));
         if (Number.isFinite(since)) el.textContent = elapsed(Date.now() - since);
       }
-      follow();
+      follow({ shown: true });
     }
 
     function stop() {
@@ -105,9 +107,11 @@
       timer = null;
     }
 
-    function follow() {
+    // at each state change (the terminal may be drawn by the step's coming draw), and each second (`shown`: only
+    // when the terminal is drawn)
+    function follow({ shown = false } = {}) {
       if (!cur() || !logPath()) { stop(); return; }
-      read();
+      if (!shown || node()) read();
       if (running()) timer ||= setInterval(tick, TICK_MS);
       else stop(); // the read above says how it ended
     }
@@ -118,6 +122,7 @@
       c.terminalOpen = !isOpen();
       renderSoon();
       document.querySelector('[data-testid="wizard-analysis-terminal-toggle"]')?.focus?.();
+      read(); // opened: the lines written while it was collapsed
       return true;
     }
 
