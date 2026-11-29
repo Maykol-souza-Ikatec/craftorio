@@ -44,7 +44,23 @@ async function mockRun(t, { runsPrefix = 'dev-prompt-runs-' } = {}) {
   const agentOf = {};
   for (const e of events) if (e.type === 'session.opened') agentOf[e.session.id] = e.session.agent;
   const turns = events.filter((e) => e.type === 'session.message_sent').map((e) => ({ step: e.step_id, agent: agentOf[e.session_id], prompt: e.prompt }));
-  return { finished: events.find((e) => e.type === 'workflow.finished'), turns };
+  return { finished: events.find((e) => e.type === 'workflow.finished'), turns, runsDir };
+}
+
+// #123: the prompt's length must not depend on where the checkout and the temp folder live (a run's
+// worktree under a long workspace path went red at 40195 characters, a short checkout passed). The
+// checkout's root (skill folders) and the runs folder (logs, evidence, red check log, test map) are
+// replaced by fixed, long canonical paths before measuring, so every machine measures the same prompt.
+const CHECKOUT = path.resolve(__dirname, '..', '..', '..', '..');
+const CANON_CHECKOUT = 'C:/Users/craftorio-developer/projects/craftorio';
+const CANON_RUNS = `C:/Users/craftorio-developer/AppData/Local/Temp/dev-prompt-runs-${'long-folder-name-'.repeat(4)}XXXXXX`;
+const fwd = (p) => p.replace(/\\/g, '/');
+function canonicalPrompt(prompt, runsDir) {
+  let out = prompt;
+  for (const [from, to] of [[runsDir, CANON_RUNS], [CHECKOUT, CANON_CHECKOUT]]) {
+    for (const variant of new Set([from, fwd(from)])) out = out.split(variant).join(to);
+  }
+  return out;
 }
 
 // "## Test writer: ...", "## Developer: ..." (a numbered "## 2. Developer: ..." too) → the role the section is addressed to
@@ -88,13 +104,19 @@ test('develop prompt (#303): no self-review paragraph and no code-review skill; 
 
 // #418: the run folder's path is written into the develop prompt several times (logs, evidence,
 // red check log, test map), so the 40K budget must leave room for a long path, not only for this
-// machine's temp folder (the base went red at 40052 characters on another one)
-test('develop prompt (#418): stays under 40K characters with a long run folder path', { timeout: 120000 }, async (t) => {
-  const { finished, turns } = await mockRun(t, { runsPrefix: `dev-prompt-runs-${'long-folder-name-'.repeat(4)}` });
+// machine's temp folder (the base went red at 40052 characters on another one).
+// #123: measured on the canonical prompt (fixed long checkout and run folder paths, whatever this
+// checkout's own path), it stays under 36K: a 10% margin under the 40K budget.
+test('develop prompt (#123): stays under 36K characters (10% margin under 40K) with a long run folder, whatever the checkout\'s path', { timeout: 120000 }, async (t) => {
+  const { finished, turns, runsDir } = await mockRun(t, { runsPrefix: `dev-prompt-runs-${'long-folder-name-'.repeat(4)}` });
   assert.equal(finished.status, 'success', finished.error);
   const develop = turns.find((x) => x.step === 'develop');
   assert.ok(develop, 'the developer had a turn');
-  assert.ok(develop.prompt.length < 40000, `the develop prompt stays under 40K characters with a long run folder (got ${develop.prompt.length})`);
+  const canonical = canonicalPrompt(develop.prompt, runsDir);
+  // every machine-dependent path was replaced: what is left does not depend on this checkout
+  assert.equal(canonical.includes(fwd(CHECKOUT)) || canonical.includes(CHECKOUT), false, 'no path of this checkout is left in the measured prompt');
+  assert.equal(canonical.includes(fwd(os.tmpdir())) || canonical.includes(os.tmpdir()), false, 'no path of this machine\'s temp folder is left in the measured prompt');
+  assert.ok(canonical.length < 36000, `the develop prompt stays under 36K characters with a long run folder (got ${canonical.length}, raw ${develop.prompt.length})`);
 });
 
 // #756: what the engine really sends (loadSkills expanding `uses`/`reads`, not a test helper): the
