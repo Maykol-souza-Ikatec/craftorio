@@ -89,7 +89,7 @@ function suggestPackages(findings) {
     const f = list[0];
     const to = highest(list.map((x) => String(x.fixedIn)));
     const from = f.version ? `${majorOf(f.version) || f.version} → ` : 'to ';
-    out.push(packageOf(`major:${ecosystemOf(f)}:${packageKey(f.package)}`, 'major', list, `${f.package} ${from}${majorOf(to) || to} ·${plural(list.length, 'finding')}`, { ecosystem: ecosystemOf(f), packages: [f.package] }));
+    out.push(packageOf(`major:${ecosystemOf(f)}:${packageKey(f.package)}`, 'major', list, `${f.package} ${from}${majorOf(to) || to} · ${plural(list.length, 'finding')}`, { ecosystem: ecosystemOf(f), packages: [f.package] }));
   }
   for (const list of groupBy(safe.filter((f) => !f.fixedIn), (f) => `${ecosystemOf(f)}:${packageKey(f.package)}`).values()) {
     const f = list[0];

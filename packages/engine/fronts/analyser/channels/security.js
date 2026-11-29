@@ -403,21 +403,27 @@ module.exports = (ctx) => {
     const byId = new Map(open.map((f) => [f.id, f]));
     for (const pkg of securityPackages.suggestPackages(open)) {
       const members = pkg.findingIds.map((id) => byId.get(id));
-      const lead = members.find((f) => f.filed?.packageId === pkg.id && f.filed.issue && f.filed.stage);
-      const joining = lead ? members.filter((f) => !f.filed && String(f.firstSeen || '') >= String(lead.filed.at || '')) : [];
-      if (!joining.length) continue;
-      const raw = state.findings[lead.id].filed;
-      const filedTogether = open.filter((f) => f.filed?.packageId === pkg.id && f.filed.issue === lead.filed.issue);
-      const all = [...filedTogether, ...joining];
-      const plan = planOf([lead.filed.issue], all, '');
-      if (!ctx.joinSecurityItem?.(p.id, { number: lead.filed.issue, inputs: plan.inputs, findings: plan.findings })) continue;
-      const now = findings.readState(root(), p.id);
-      findings.setFiled(now, joining.map((f) => f.id).filter((id) => now.findings[id]), { ...raw });
-      findings.writeState(root(), p.id, now);
-      // a platform's issue has no edit command here: only its roadmap item takes the new finding
-      if (raw.where === 'local') {
-        const issue = issues.issueOf(all);
-        try { localBacklog.updateLocalIssue(ctx.ws.backlog, p.id, lead.filed.issue, { title: issue.title, body: issue.text }); } catch (e) { console.error('Security package issue:', e.message); }
+      // several prioritized packages may share the suggested id (one per issue): the first whose run has not
+      // started takes the new findings
+      const leads = members.filter((f, i) => f.filed?.packageId === pkg.id && f.filed.issue && f.filed.stage
+        && members.findIndex((g) => g.filed?.packageId === pkg.id && g.filed.issue === f.filed.issue && g.filed.where === f.filed.where) === i);
+      for (const lead of leads) {
+        const joining = members.filter((f) => !f.filed && String(f.firstSeen || '') >= String(lead.filed.at || ''));
+        if (!joining.length) continue;
+        const raw = state.findings[lead.id].filed;
+        const filedTogether = open.filter((f) => f.filed?.packageId === pkg.id && f.filed.issue === lead.filed.issue && f.filed.where === lead.filed.where);
+        const all = [...filedTogether, ...joining];
+        const plan = planOf([lead.filed.issue], all, '');
+        if (!ctx.joinSecurityItem?.(p.id, { number: lead.filed.issue, inputs: plan.inputs, findings: plan.findings })) continue;
+        const now = findings.readState(root(), p.id);
+        findings.setFiled(now, joining.map((f) => f.id).filter((id) => now.findings[id]), { ...raw });
+        findings.writeState(root(), p.id, now);
+        // a platform's issue has no edit command here: only its roadmap item takes the new finding
+        if (raw.where === 'local') {
+          const issue = issues.issueOf(all);
+          try { localBacklog.updateLocalIssue(ctx.ws.backlog, p.id, lead.filed.issue, { title: issue.title, body: issue.text }); } catch (e) { console.error('Security package issue:', e.message); }
+        }
+        break;
       }
     }
   }
