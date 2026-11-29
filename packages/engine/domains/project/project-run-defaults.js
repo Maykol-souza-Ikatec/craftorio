@@ -35,6 +35,7 @@ const path = require('path');
 const oracleSeeds = require('../oracle/oracle-seeds');
 const { checkCommand, checkCommands } = require('../../engine/check-step');
 const { foundChecks } = require('../../engine/check-tools');
+const { workspaceFolders } = require('./npm-workspaces');
 const { detectTestCommand } = require('../../engine/suite-step');
 const {
   NON_UI_DIRS,
@@ -80,24 +81,24 @@ const DESKTOP_DEPS = [
 const CREATE_SERVER = /\bcreateServer\s*\(/;
 const HTTP_MODULE = /['"](?:node:)?https?['"]/;
 
-// #141: the folders of the root package.json's npm workspaces (an array or { packages }); `<dir>/*` lists
-// <dir>'s subfolders, a plain path is that folder, other globs are skipped; only folders inside the project
-function workspaceDirs(folder, pkg) {
-  const globs = Array.isArray(pkg?.workspaces) ? pkg.workspaces : Array.isArray(pkg?.workspaces?.packages) ? pkg.workspaces.packages : [];
-  const dirs = [];
-  for (const raw of globs) {
-    const glob = String(raw || '').replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '');
-    if (!glob || glob.split('/').includes('..')) continue;
-    if (/^[^*?]+\/\*$/.test(glob)) {
-      const base = path.join(folder, glob.slice(0, -2));
-      let entries = [];
-      try { entries = fs.readdirSync(base, { withFileTypes: true }); } catch { /* no such folder */ }
-      for (const e of entries) if (e.isDirectory() && !e.name.startsWith('.') && e.name !== 'node_modules') dirs.push(path.join(base, e.name));
-    } else if (!/[*?{[]/.test(glob) && isDir(path.join(folder, glob))) {
-      dirs.push(path.join(folder, glob));
-    }
+// #141: an entry file larger than this is not read (a bundle, not a hand-written server entry)
+const MAX_ENTRY_BYTES = 512 * 1024;
+// #141: how Node resolves an entry without its extension or naming a folder (`"main": "server"`, `"main": "lib"`)
+const ENTRY_CANDIDATES = ['', '.js', '.cjs', '.mjs', '/index.js', '/index.cjs', '/index.mjs'];
+
+// #141: the text of a package's entry (`main` / `bin`), resolved as Node does (ENTRY_CANDIDATES); '' when it
+// leaves the package's folder, is no regular file or is larger than MAX_ENTRY_BYTES (a FIFO or a device would
+// block the synchronous read)
+function entryText(dir, entry) {
+  for (const suffix of ENTRY_CANDIDATES) {
+    const file = path.resolve(dir, entry + suffix);
+    const rel = path.relative(dir, file);
+    if (rel.startsWith('..') || path.isAbsolute(rel)) return '';
+    let stat;
+    try { stat = fs.statSync(file); } catch { continue; }
+    if (stat.isFile()) return stat.size > MAX_ENTRY_BYTES ? '' : readText(file);
   }
-  return dirs;
+  return '';
 }
 
 // #141: whether a package's `main` or `bin` entry starts a Node http server: a static read of the entry file
@@ -105,7 +106,7 @@ function workspaceDirs(folder, pkg) {
 function startsHttpServer(dir, pkg) {
   const bin = typeof pkg?.bin === 'string' ? [pkg.bin] : Object.values(pkg?.bin && typeof pkg.bin === 'object' ? pkg.bin : {});
   return [pkg?.main, ...bin].filter((e) => typeof e === 'string' && e).some((entry) => {
-    const text = readText(path.join(dir, entry));
+    const text = entryText(dir, entry);
     return CREATE_SERVER.test(text) && HTTP_MODULE.test(text);
   });
 }
@@ -182,7 +183,9 @@ function projectFacts(folder) {
   if (!folder || !isDir(folder)) return { node: false, webFramework: false, server: false, uiFolders: [], e2eCommand: null, e2eSuite: false, stepsFolders: [], kind: 'backend' };
   const pkg = readJson(path.join(folder, 'package.json'));
   // #141: the root and its npm workspaces, their dependencies read as if they were the root's
-  const packages = [{ dir: folder, json: pkg }, ...workspaceDirs(folder, pkg).map((dir) => ({ dir, json: readJson(path.join(dir, 'package.json')) }))].filter((p) => p.json);
+  // (the workspaces' globs expanded tolerantly: one npm-workspaces cannot expand leaves the others read)
+  const workspaces = (workspaceFolders(folder, pkg)?.dirs || []).map((rel) => path.join(folder, rel));
+  const packages = [{ dir: folder, json: pkg }, ...workspaces.map((dir) => ({ dir, json: readJson(path.join(dir, 'package.json')) }))].filter((p) => p.json);
   const deps = packages.flatMap((p) => Object.keys({ ...p.json.dependencies, ...p.json.devDependencies }));
   const webFramework = deps.some((d) => WEB_DEPS.includes(d));
   // another toolchain than Node (Cargo, Go, Maven...) is a service; so is a Node server framework, a desktop

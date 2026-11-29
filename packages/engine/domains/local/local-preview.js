@@ -41,6 +41,7 @@ const isRemote = (repo) => /^([a-z][a-z0-9+.-]*:\/\/|[^@\s/\\]+@[^:\s]+:)/i.test
 
 // The file a repository declares how it runs with (#115), committed by its owner
 const { projectDirName, projectFiles } = require('@craftorio/shared/project-dir');
+const { workspaceFolders } = require('../project/npm-workspaces');
 // T2c: .craftorio/ first, then .multiagent/ (a repository set up before the rename to Craftorio)
 const REPO_FILES = [...projectFiles('local-preview.yaml'), ...projectFiles('local-preview.yml')];
 
@@ -324,18 +325,13 @@ function packageSuggestion(root, rel = '') {
   return { install, command, url, ...(rel ? { cwd: rel } : {}), from: `${rel ? `${rel}/` : ''}package.json (scripts.${script})` };
 }
 
-// A monorepo's apps: the package.json workspaces (`dir/*` or a folder), else apps/*, packages/* and
-// the direct sub-folders, each with a start/dev script. [{ cwd, install, command, url, from }]
+// A monorepo's apps: the package.json workspaces (`dir/*` or a folder, domains/project/npm-workspaces.js), else
+// (no workspaces, or none it expands) apps/*, packages/* and the direct sub-folders, each with a start/dev
+// script. [{ cwd, install, command, url, from }]
 function monorepoApps(dir, pkg) {
   const subdirs = (rel) => { try { return fs.readdirSync(path.join(dir, rel), { withFileTypes: true }).filter((d) => d.isDirectory() && !d.name.startsWith('.') && d.name !== 'node_modules').map((d) => (rel ? `${rel}/${d.name}` : d.name)); } catch { return []; } };
-  const ws = Array.isArray(pkg?.workspaces) ? pkg.workspaces : Array.isArray(pkg?.workspaces?.packages) ? pkg.workspaces.packages : null;
-  const globs = ws || ['apps/*', 'packages/*', '*'];
-  const folders = globs.flatMap((g) => {
-    const clean = String(g).replace(/\\/g, '/').replace(/\/+$/, '');
-    if (clean === '*') return subdirs('');
-    if (clean.endsWith('/*')) return subdirs(clean.slice(0, -2));
-    return clean.includes('*') ? [] : [clean];
-  });
+  const ws = workspaceFolders(dir, pkg);
+  const folders = ws?.dirs.length ? ws.dirs : [...subdirs('apps'), ...subdirs('packages'), ...subdirs('')];
   return [...new Set(folders)].sort().map((rel) => packageSuggestion(dir, rel)).filter(Boolean);
 }
 

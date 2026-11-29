@@ -45,6 +45,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { killTree, OWN_GROUP, resolveCommand } = require('./providers');
 const { samePath: platformSamePath } = require('../domains/machine/platform-paths');
+const { workspaceFolders } = require('../domains/project/npm-workspaces');
 const { runShim } = require('../domains/machine/shell');
 
 // First match wins (npm uses npm-shrinkwrap.json over package-lock.json)
@@ -106,21 +107,10 @@ const DEP_FIELDS = ['dependencies', 'devDependencies', 'optionalDependencies', '
 // #599: the workspace packages the root's `workspaces` names ('<folder>/*' or a folder) → [{ dir, name }]
 // sorted by folder, null for a glob this cache does not expand
 function listWorkspaces(dir, pkg) {
-  const globs = Array.isArray(pkg.workspaces) ? pkg.workspaces : pkg.workspaces?.packages;
-  if (!Array.isArray(globs)) return null;
-  const dirs = [];
-  for (const g of globs) {
-    const rel = String(g).replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '');
-    const star = rel.endsWith('/*');
-    const parent = star ? rel.slice(0, -2) : rel;
-    if (!parent || /[*?!{}[\]]/.test(parent) || parent.split('/').includes('..')) return null;
-    if (!star) { dirs.push(parent); continue; }
-    let list = [];
-    try { list = fs.readdirSync(path.join(dir, parent), { withFileTypes: true }); } catch { /* no such folder */ }
-    for (const e of list) if (e.isDirectory()) dirs.push(`${parent}/${e.name}`);
-  }
+  const ws = workspaceFolders(dir, pkg);
+  if (!ws || ws.unsupported) return null;
   const out = new Map();
-  for (const rel of dirs) {
+  for (const rel of ws.dirs) {
     const name = readJson(path.join(dir, rel, 'package.json'))?.name;
     if (typeof name === 'string' && name) out.set(rel, { dir: rel, name });
   }
