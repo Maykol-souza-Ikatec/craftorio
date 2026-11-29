@@ -21,6 +21,8 @@ const WIDE = 'acts on several runs or schedules (the night watch, resuming runs)
 
 module.exports = [
   { channel: 'app-update:back', reason: NETWORK },
+  { channel: 'app-update:release-check', reason: NETWORK },
+  { channel: 'app-update:release-update', reason: NETWORK },
   { channel: 'approval:resolve', reason: 'answers a human gate: the suite never crosses one, even in simulation' },
   { channel: 'artifacts:read', reason: ATTACHMENT },
   { channel: 'audio:downloadModel', reason: NETWORK },

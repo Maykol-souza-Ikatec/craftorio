@@ -135,6 +135,7 @@ module.exports = {
   'analytics:run': { arg: null, invalid: { arg: 42 } },
   'app-update:dismiss': { arg: null },
   'app-update:failed': { arg: null },
+  'app-update:release-state': { arg: null },
   'app-update:state': { arg: {}, invalid: { arg: { fresh: 'yes' } } },
   'app:codeVersion': { arg: null },
   'app:info': { arg: null },
