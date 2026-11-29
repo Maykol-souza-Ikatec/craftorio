@@ -36,7 +36,8 @@
 //   them alone (data-state "repository", wizard-repo-workflows: one wizard-repo-workflow data-file data-accepted
 //   each, Review and accept on one not accepted), nothing of the app's asked; the wizard-also-app-workflows
 //   checkbox (cur.alsoApp, off by default, onClick) brings the app's choice back under them. pickedWorkflows() then
-//   saves the repository's (the app's too with the checkbox), pickedDefault() OnboardingModel.repoDefaultWorkflow.
+//   saves the repository's (the app's too with the checkbox), pickedDefault() OnboardingModel.repoDefaultWorkflow;
+//   effectiveDefault() is the one default the Default row selects, #40's notice names and Finish saves.
 // - #127 backArrow(): wizard-workflows-back (data-act="workflows-choose"), before step 3's heading on the rows
 //   (manual, analyzed): back to the two ways in, nothing started, the picks kept; none for a new project.
 // - #726 textOf(x): the model's i18n keys (a key, { key, params }, an array) in the interface's language: the
@@ -287,11 +288,12 @@
         const manifest = cur().manifest;
         const bare = (s) => String(s || '').replace(/\.ya?ml$/i, '');
         if (!manifest?.default) return '';
-        const names = [...new Set([bare(manifest.default), ...(manifest.workflows || []).map((w) => bare(w?.name))].filter(Boolean))];
+        const picked = bare(effectiveDefault());
+        const names = [...new Set([picked, bare(manifest.default), ...(manifest.workflows || []).map((w) => bare(w?.name))].filter(Boolean))];
         const attrs = `data-testid="wizard-workflow-select" data-workflow-kind="default" aria-label="${esc(t('onboarding.workflow_default'))}"${busy ? ' disabled' : ''}`;
         return `<li class="card wizard-workflow" data-testid="wizard-workflow" data-kind="default">
           <label class="wizard-workflow-head"><strong>${esc(t('onboarding.workflow_default'))}</strong>
-            ${window.Select.markup(attrs, names.map((n) => [n, n]), bare(cur().workflows?.default) || bare(manifest.default))}</label>
+            ${window.Select.markup(attrs, names.map((n) => [n, n]), picked)}</label>
           ${awaitingNotice('row') || `<p class="muted small wizard-workflow-reason">${esc(t('onboarding.workflow_default_hint'))}</p>`}
         </li>`;
       };
@@ -338,7 +340,7 @@
     // defaultAwaitingAcceptance, workflows-acceptance.js) → { name, entry }, else null
     function awaitingDefault() {
       const bare = (s) => String(s || '').replace(/\.ya?ml$/i, '');
-      const name = bare(cur().workflows?.default) || bare(cur().manifest?.default) || bare(recordOf(cur().projectId)?.defaultWorkflow);
+      const name = bare(effectiveDefault()) || bare(recordOf(cur().projectId)?.defaultWorkflow);
       const entry = name ? window.defaultAwaitingAcceptance?.(name, cur().repoWorkflows) : null;
       return entry ? { name, entry } : null;
     }
@@ -439,8 +441,11 @@
     // #142: a repository with workflows of its own gives its default for step 3's way of working: the one of that
     // way of working (the local hero in local, the remote hero in Remote PR) before the manifest's `default` (the
     // owner's decision: the default follows step 3), else the manifest's, else the repository's first
+    // #142: the one default step 3 shows (the Default row's selected value), #40's notice speaks of and Finish saves:
+    // the owner's pick, else the repository's workflow of step 3's way of working, else the manifest's `default`
+    const effectiveDefault = () => cur().workflows?.default || M.repoModeWorkflow(repoEntries(), wayOf()) || cur().manifest?.default || '';
     function pickedDefault(workflows) {
-      return cur().workflows?.default || M.repoModeWorkflow(repoEntries(), wayOf()) || cur().manifest?.default || M.repoDefaultWorkflow(repoEntries(), wayOf())
+      return effectiveDefault() || M.repoDefaultWorkflow(repoEntries(), wayOf())
         || recordOf(cur().projectId)?.defaultWorkflow || DefaultWorkflow.firstBuild(workflows) || 'feature';
     }
 
