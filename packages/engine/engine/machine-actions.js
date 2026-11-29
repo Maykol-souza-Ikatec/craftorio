@@ -1,6 +1,6 @@
 // The run's machine actions as an injected adapter (#353): what a run does on the machine besides
 // its agent turns (git, `merge: local`, the local base's push (#861), `ship:`, the PR/MR and CI probes, transition actions, the
-// suite's and the test requests' commands, screenshots, the release version, the provider an agent
+// suite's and the test requests' commands, screenshots, the release version, the security tools run again (#159), the provider an agent
 // turn starts). `real()` does it; `simulated({ sequences })` does what a mock run did before (#353:
 // the `this.mock` branches of packages/engine/engine/run/): nothing runs, merges, pushes or captures, probes
 // follow MOCK_PROBES (or mockSequences.probes), `action_errors` fails the first transitions of a step,
@@ -43,6 +43,8 @@ const {
   readStore,
   recordSightings,
 } = require('./base-health-store');
+const securityRun = require('../domains/security/security-run');
+const securityTools = require('../domains/security/security-tools');
 
 // Simulation: probe states per call, per probe (mockSequences.probes: { step: [...] } overrides them).
 // The CI check fails once (the agent triages it), then passes without an agent turn.
@@ -66,6 +68,19 @@ function simulatedMonitor(state) {
     comments: { unanswered: 0 },
     result: { ready: state === 'ready', blockers: running ? ['CI running', 'approvals missing'] : [] },
   };
+}
+
+// #159: each tool's answer, one after the other; a tool that fails or is missing says so and the others still run
+async function rerunTools(toolIds, runOne) {
+  const out = {};
+  for (const toolId of toolIds) {
+    try {
+      out[toolId] = { raws: (await runOne(toolId)).raws };
+    } catch (e) {
+      out[toolId] = { error: String(e?.message || e).slice(0, 500), not_installed: e?.code === 'not_installed' };
+    }
+  }
+  return out;
 }
 
 // The affected tests of a simulated change (scope: affected, run-tests `affected`)
@@ -146,6 +161,11 @@ function real() {
     writeProductVersion: ({ passthrough = [], ...opts }) => writeProductVersion({ ...opts, mock: false, run: (cmd, o) => runCommand(cmd, { ...o, passthrough }) }),
     writeReleaseVersion: (opts) => writeReleaseVersion({ ...opts, mock: false }),
     provider: (agent, providers) => providers?.[agent.provider],
+    // #159 `type: security_rerun`: the security tools run again on the checkout → { <tool id>: { raws } | { error, not_installed? } }
+    securityRerun: ({ tools, folder, repo, signal }) => rerunTools(tools, (toolId) => {
+      const project = { folder, repo };
+      return securityRun.runTool(toolId, { project, detected: securityTools.detect(project), signal });
+    }),
     // #414: the run's temp folder (<run>/tmp), created → its path
     runTmp(runDir) {
       const tmp = path.join(runDir, 'tmp');
@@ -210,6 +230,13 @@ function simulated({ sequences = null } = {}) {
     writeProductVersion: ({ passthrough: _, ...opts }) => writeProductVersion({ ...opts, mock: true }),
     writeReleaseVersion: (opts) => writeReleaseVersion({ ...opts, mock: true }),
     provider: () => ({ type: 'mock' }),
+    // #159: nothing runs; the recorded outputs of visit `visit` (mockSequences.security_rerun: { <step>: [recording
+    // per visit] }, the last one repeats; none: every tool clean) read by the Security tab's parsers
+    securityRerun({ tools, stepId, visit = 1 }) {
+      const seq = sequences?.security_rerun?.[stepId];
+      const recording = Array.isArray(seq) && seq.length ? seq[Math.min(Math.max(visit, 1), seq.length) - 1] : {};
+      return rerunTools(tools, async (toolId) => securityRun.recordedRun(toolId, recording));
+    },
     // #414: no temp folder (a mock run changes nothing on disk it did not before)
     runTmp: () => null,
   };

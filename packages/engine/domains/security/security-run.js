@@ -144,12 +144,21 @@ const RUNNERS = { 'npm-audit': npmAudit, 'osv-scanner': osvScanner, gitleaks, 'p
 async function simulatedRun(toolId, { detected }) {
   const cli = cliOf(toolId, detected);
   if (cli && missingIds().includes(cli)) throw notInstalled(cli);
-  const demo = demoOutputs();
-  if (toolId === 'npm-audit') return { raws: parsers.parseNpmAudit(demo.npmAudit, demo.npmLock) };
-  if (toolId === 'osv-scanner') return { raws: parsers.parseOsv(demo.osv) };
-  if (toolId === 'gitleaks') return { raws: parsers.parseGitleaks(demo.gitleaks) };
-  const a = demo.alerts;
-  return { raws: [...parsers.parseDependabot(a.dependabot), ...parsers.parseCodeScanning(a.codeScanning), ...parsers.parseSecretScanning(a.secretScanning)], meta: { skipped: [] } };
+  return { ...recordedRun(toolId, demoOutputs()), ...(toolId === 'platform-alerts' ? { meta: { skipped: [] } } : {}) };
+}
+
+/**
+ * #159: tool `toolId`'s raw findings in a recording of security-demo.js demoOutputs()'s shape ({ npmAudit, npmLock,
+ * osv, gitleaks, alerts }); a tool the recording lacks reports nothing. → { raws }
+ * @param {string} toolId @param {Record<string, any>} rec
+ */
+function recordedRun(toolId, rec) {
+  const r = rec || {};
+  if (toolId === 'npm-audit') return { raws: r.npmAudit ? parsers.parseNpmAudit(r.npmAudit, r.npmLock) : [] };
+  if (toolId === 'osv-scanner') return { raws: r.osv ? parsers.parseOsv(r.osv) : [] };
+  if (toolId === 'gitleaks') return { raws: parsers.parseGitleaks(r.gitleaks || []) };
+  const a = r.alerts || {};
+  return { raws: [...parsers.parseDependabot(a.dependabot || []), ...parsers.parseCodeScanning(a.codeScanning || []), ...parsers.parseSecretScanning(a.secretScanning || [])] };
 }
 
 /**
@@ -172,5 +181,6 @@ module.exports = {
   cliOf,
   execCli,
   findCli,
+  recordedRun,
   runTool,
 };
