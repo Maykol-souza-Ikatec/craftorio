@@ -33,6 +33,8 @@ const TOOL_ORDER = ['npm-audit', 'osv-scanner', 'gitleaks', 'platform-alerts'];
 const rank = (severity) => { const i = SEVERITIES.indexOf(severity); return i < 0 ? SEVERITIES.length : i; };
 const toolRank = (id) => { const i = TOOL_ORDER.indexOf(id); return i < 0 ? TOOL_ORDER.length : i; };
 const lower = (s) => String(s || '').toLowerCase();
+// a package's name as two tools may spell it (PyPI: Flask_Cors, flask-cors and flask.cors are one package)
+const packageKey = (s) => lower(s).replace(/[-_.]+/g, '-');
 const hash = (text) => crypto.createHash('sha1').update(text).digest('hex').slice(0, 16);
 
 const fileOf = (root, projectId) => path.join(root, path.basename(String(projectId)), 'findings.json');
@@ -68,7 +70,7 @@ const sameCommit = (a, b) => !a || !b || a.startsWith(b) || b.startsWith(a);
 function sameFinding(f, r) {
   if (f.kind !== r.kind) return false;
   if (r.kind === 'dependency') {
-    if (lower(f.package) !== lower(r.package)) return false;
+    if (packageKey(f.package) !== packageKey(r.package)) return false;
     if (f.version && r.version && f.version !== r.version) return false;
     return r.ids.some((id) => f.ids.includes(id));
   }
@@ -101,6 +103,7 @@ function merged(f) {
     cvss: reports.map((r) => r.cvss).filter((n) => n != null).sort((a, b) => b - a)[0] ?? null,
     title: first(reports, (r) => r.title) || '',
     package: first(reports, (r) => r.package) || '',
+    ecosystem: first(reports, (r) => r.ecosystem) || '',
     version,
     ids: [...new Set(reports.flatMap((r) => r.ids))].sort(),
     rule: first(reports, (r) => r.rule) || '',
@@ -212,7 +215,7 @@ function noteDone(state, doneOf, now = new Date()) {
 
 // the upgrade (or other fix) that closes a finding: findings that share it are filed as one issue
 function fixGroupOf(f) {
-  if (f.kind === 'dependency' && f.fixedIn) return `upgrade:${lower(f.package)}@${f.fixedIn}`;
+  if (f.kind === 'dependency' && f.fixedIn) return `upgrade:${packageKey(f.package)}@${f.fixedIn}`;
   return `finding:${f.id}`;
 }
 

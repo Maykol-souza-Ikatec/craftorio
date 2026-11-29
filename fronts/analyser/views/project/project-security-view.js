@@ -33,8 +33,9 @@
   const NAMED = { 'platform-alerts': 'tool_name_platform_alerts', licenses: 'tool_name_licenses' };
   const toolName = (id, tools) => (NAMED[id] ? k(NAMED[id]) : (tools || []).find((x) => x.id === id)?.name || id);
   const sentence = (text) => String(text || '').replace(/^./, (c) => c.toUpperCase());
-  const publicIds = (f) => (f.ids || []).filter((id) => /^(CVE|GHSA)-/.test(id));
-  const mainId = (f) => publicIds(f).find((id) => id.startsWith('CVE-')) || publicIds(f)[0] || f.rule || '';
+  // an advisory's public ids (CVE-, GHSA-, RUSTSEC-, PYSEC-, GO-...), without the platform's own alert numbers
+  const publicIds = (f) => (f.ids || []).filter((id) => !/^ALERT-/.test(id));
+  const mainId = (f) => publicIds(f).find((id) => id.startsWith('CVE-')) || publicIds(f).find((id) => id.startsWith('GHSA-')) || publicIds(f)[0] || f.rule || '';
   const place = (f) => `${f.file}${f.line ? `:${f.line}` : ''}`;
   const target = (f) => (f.kind === 'dependency' ? `${f.package}${f.version ? ` ${f.version}` : ''}` : place(f) || f.rule);
   const titleOf = (f) => (f.kind === 'secret' ? k('secret_title', { rule: f.title || f.rule }) : f.title || mainId(f));
@@ -293,6 +294,7 @@
     const rows = [];
     const row = (shown2, label, html) => { if (shown2) rows.push([label, html]); };
     row(f.kind === 'dependency' && (f.path || []).length, k('dependency_path'), `<span class="mono">${esc((f.path || []).join(' › '))}</span>${(f.path || []).length === 1 ? ` <span class="muted">${k('direct')}</span>` : ''}`);
+    row(f.kind === 'dependency' && f.file, k('declared_in'), `<span class="mono">${esc(f.file)}</span>${f.ecosystem ? ` <span class="muted">${esc(f.ecosystem)}</span>` : ''}`);
     row(f.kind !== 'dependency' && f.commit, k('commit'), `<span class="mono">${esc(String(f.commit).slice(0, 12))}</span>`);
     row(tools, k('found_by'), `${tools}${same}`);
     row(publicIds(f).length > 1, k('ids'), `<span class="mono">${esc(publicIds(f).join(', '))}</span>`);
@@ -317,7 +319,9 @@
     const id = esc(f.id);
     const state = f.state === 'new' ? `<span class="badge live" data-testid="security-finding-state">${k('state_new')}</span>` : f.state === 'known' && !f.filed ? `<span class="badge" data-testid="security-finding-state">${k('state_known')}</span>` : '';
     const tools = (f.tools || []).map((t2) => esc(toolName(t2, m.tools))).join(' · ');
-    const where = f.kind === 'dependency' ? ((f.path || []).length > 1 ? esc(f.path.join(' › ')) : k('direct_dependency')) : f.commit ? k('commit_short', { commit: esc(String(f.commit).slice(0, 7)) }) : '';
+    // a dependency: the path when a tool gave one (npm audit), else the file that names it (go.mod, Cargo.lock...)
+    const depWhere = (f.path || []).length > 1 ? esc(f.path.join(' › ')) : (f.path || []).length === 1 ? k('direct_dependency') : esc(f.file || '');
+    const where = f.kind === 'dependency' ? depWhere : f.commit ? k('commit_short', { commit: esc(String(f.commit).slice(0, 7)) }) : '';
     const sev = f.state === 'fixed' || f.state === 'accepted' ? '' : ` sev-${esc(f.severity)}`;
     return `<li class="arch-finding arch-row psec-finding${sev}${isOpen(f) ? '' : ' psec-done'}" data-testid="security-finding" data-finding="${id}" data-state="${esc(f.state)}" data-severity="${esc(f.severity)}">
       ${scoreHtml(f)}

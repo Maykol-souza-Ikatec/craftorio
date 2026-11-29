@@ -15,8 +15,9 @@ const LABEL_DESCRIPTION = 'A finding of the Security tab';
 const TOOL_NAMES = { 'npm-audit': 'npm audit', 'osv-scanner': 'OSV-Scanner', gitleaks: 'gitleaks', 'platform-alerts': 'the platform\'s alerts' };
 
 const toolNames = (findings) => [...new Set(findings.flatMap((f) => f.tools || []))].map((t) => TOOL_NAMES[t] || t);
-const publicIds = (f) => (f.ids || []).filter((id) => /^(CVE|GHSA)-/.test(id));
-const mainId = (f) => publicIds(f).find((id) => id.startsWith('CVE-')) || publicIds(f)[0] || '';
+// an advisory's public ids (CVE-, GHSA-, RUSTSEC-, PYSEC-, GO-...), without the platform's own alert numbers
+const publicIds = (f) => (f.ids || []).filter((id) => !/^ALERT-/.test(id));
+const mainId = (f) => publicIds(f).find((id) => id.startsWith('CVE-')) || publicIds(f).find((id) => id.startsWith('GHSA-')) || publicIds(f)[0] || '';
 const place = (f) => `${f.file}${f.line ? `:${f.line}` : ''}`;
 const short = (commit) => String(commit || '').slice(0, 12);
 const cap = (text) => String(text).slice(0, 200);
@@ -72,6 +73,7 @@ function issueText(findings) {
   return [
     '## Context', `Found by the Security tab (${tools.join(', ') || 'a security tool'}).\n${findings.map(findingLine).join('\n')}`,
     ...(f.kind === 'dependency' && paths.length ? ['## Dependency path', paths.map((p) => `- ${p}`).join('\n')] : []),
+    ...(f.kind === 'dependency' && filesOf(findings).length ? ['## Where', filesOf(findings).map((x) => `- \`${x}\``).join('\n')] : []),
     '## Suggested fix', fixLine(findings),
     ...(f.kind === 'secret' ? ['## Never copy the value', 'Do not paste the secret in this issue, a comment, a commit message or a log.'] : []),
     '## Tasks', tasks,
@@ -82,8 +84,7 @@ function issueText(findings) {
 
 /** The files a group of findings names (what the roadmap's planner reads to keep clashing items apart). */
 function filesOf(findings) {
-  const f = findings[0];
-  if (f.kind === 'dependency') return ['package.json'];
+  // a dependency: the lock or manifest file that names it (go.mod, requirements.txt, Cargo.lock, package-lock.json...)
   return [...new Set(findings.map((x) => x.file).filter(Boolean))];
 }
 

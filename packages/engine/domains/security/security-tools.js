@@ -37,13 +37,44 @@ const AVAILABLE_PHASE = 1;
 
 // the lock files npm audit reads, and the package manager of each
 const NPM_LOCKS = [['package-lock.json', 'npm'], ['npm-shrinkwrap.json', 'npm'], ['pnpm-lock.yaml', 'pnpm']];
-// the lock files OSV-Scanner knows that are looked for at the project's top folder
+// the lock and manifest files OSV-Scanner reads, by ecosystem: npm, PyPI, crates.io, Go, Maven, Packagist,
+// RubyGems, NuGet, Pub, Hex. A project with only a manifest OSV-Scanner cannot resolve (a pyproject.toml without
+// a lock, a build.gradle without gradle.lockfile, a .csproj without packages.lock.json) is not suggested it.
 const OSV_LOCKS = [
-  'package-lock.json', 'pnpm-lock.yaml', 'yarn.lock', 'requirements.txt', 'poetry.lock', 'Pipfile.lock', 'uv.lock',
-  'Cargo.lock', 'go.mod', 'pom.xml', 'gradle.lockfile', 'composer.lock', 'Gemfile.lock', 'packages.lock.json',
+  'package-lock.json', 'pnpm-lock.yaml', 'yarn.lock', 'requirements.txt', 'poetry.lock', 'Pipfile.lock', 'uv.lock', 'pdm.lock',
+  'Cargo.lock', 'go.mod', 'pom.xml', 'gradle.lockfile', 'buildscript-gradle.lockfile', 'composer.lock', 'Gemfile.lock',
+  'packages.lock.json', 'pubspec.lock', 'mix.lock',
 ];
-const CODE_EXTENSIONS = new Set(['.js', '.jsx', '.ts', '.tsx', '.py', '.go', '.java', '.cs', '.rb', '.php']);
-const CODE_FOLDERS = ['.', 'src', 'lib', 'app'];
+const CODE_EXTENSIONS = new Set(['.js', '.jsx', '.ts', '.tsx', '.py', '.go', '.java', '.kt', '.cs', '.rb', '.php', '.rs', '.c', '.cpp', '.swift', '.scala']);
+const CODE_FOLDERS = ['.', 'src', 'lib', 'app', 'cmd', 'pkg', 'internal'];
+
+// how far below the project's folder a lock file is looked for (a monorepo's services/api/go.mod), and the
+// folders never entered (dependencies, build output, version control)
+const LOCK_DEPTH = 3;
+const MAX_FOLDERS = 400;
+const SKIPPED_FOLDERS = new Set(['node_modules', 'vendor', 'target', 'dist', 'build', 'out', 'venv', '__pycache__', 'bin', 'obj']);
+
+/** The lock files OSV-Scanner knows under `folder`, relative, the top folder's first; at most LOCK_DEPTH folders down. */
+function lockFiles(folder) {
+  const found = [];
+  let visited = 0;
+  let level = [''];
+  for (let depth = 0; depth <= LOCK_DEPTH && level.length && visited < MAX_FOLDERS; depth++) {
+    const next = [];
+    for (const rel of level) {
+      if ((visited += 1) > MAX_FOLDERS) break;
+      let entries = [];
+      try { entries = fs.readdirSync(path.join(folder, rel), { withFileTypes: true }); } catch { continue; }
+      for (const e of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+        const child = rel ? `${rel}/${e.name}` : e.name;
+        if (e.isFile() && OSV_LOCKS.includes(e.name)) found.push(child);
+        else if (e.isDirectory() && !e.name.startsWith('.') && !SKIPPED_FOLDERS.has(e.name)) next.push(child);
+      }
+    }
+    level = next;
+  }
+  return found;
+}
 
 const isFile = (p) => { try { return fs.statSync(p).isFile(); } catch { return false; } };
 const isDir = (p) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } };
@@ -71,7 +102,7 @@ function detect(project) {
     exists: !!top.length,
     npmLock: npmLock ? npmLock[0] : null,
     packageManager: npmLock ? npmLock[1] : null,
-    lockfiles: OSV_LOCKS.filter(has),
+    lockfiles: top.length ? lockFiles(folder) : [],
     git: top.includes('.git'),
     platform: Platforms.projectPlatform(project)?.id || null,
     host: Platforms.parseRepoUrl(project?.repo)?.host || '',

@@ -69,7 +69,7 @@ function fixedFromRange(range) {
 }
 
 const base = (tool, kind) => ({
-  tool, kind, severity: 'medium', cvss: null, title: '', package: '', version: '', ids: [], rule: '', file: '', line: 0, commit: '',
+  tool, kind, severity: 'medium', cvss: null, title: '', package: '', version: '', ecosystem: '', ids: [], rule: '', file: '', line: 0, commit: '',
   fixedIn: null, major: null, path: [], urls: [],
 });
 
@@ -87,13 +87,14 @@ function npmPath(vulns, name) {
     seen.add(up);
     at = vulns[up];
   }
-  return chain;
+  // a chain that never reached a direct dependency says nothing of where the package comes from
+  return at?.isDirect ? chain : [];
 }
 
 // the installed version of the package at `node` ("node_modules/a/node_modules/b") in a parsed lock file
 const lockedVersion = (lock, node) => String(lock?.packages?.[node]?.version || lock?.dependencies?.[String(node).split('node_modules/').pop() || '']?.version || '');
 
-function npmV2(report, lock) {
+function npmV2(report, lock, file) {
   const vulns = report.vulnerabilities || {};
   const out = [];
   for (const entry of Object.values(vulns)) {
@@ -103,6 +104,8 @@ function npmV2(report, lock) {
       const fixedIn = fixedFromRange(via.range);
       out.push({
         ...base('npm-audit', 'dependency'),
+        ecosystem: 'npm',
+        file,
         severity: severityOf(via.severity, severityOf(entry.severity)),
         cvss: scoreOf(via.cvss?.score),
         title: String(via.title || ''),
@@ -119,13 +122,15 @@ function npmV2(report, lock) {
   return out;
 }
 
-function npmLegacy(report) {
+function npmLegacy(report, file) {
   return Object.values(report.advisories || {}).map((a) => {
     const found = (a.findings || [])[0] || {};
     const version = String(found.version || '');
     const fixedIn = String(a.patched_versions || '').match(/>=?\s*(\d[\w.+-]*)/)?.[1] || null;
     return {
       ...base('npm-audit', 'dependency'),
+      ecosystem: 'npm',
+      file,
       severity: severityOf(a.severity),
       cvss: scoreOf(a.cvss?.score),
       title: String(a.title || ''),
@@ -143,40 +148,52 @@ function npmLegacy(report) {
 /**
  * The findings of an `npm audit --json` (or `pnpm audit --json`) report. `lock`: the parsed package-lock.json,
  * for the installed versions the report does not carry. Throws when `report` is not an audit report.
- * @param {any} report @param {any} [lock]
+ * @param {any} report @param {any} [lock] @param {string} [file] the lock file audited
  */
-function parseNpmAudit(report, lock = null) {
-  if (report && typeof report.vulnerabilities === 'object' && report.vulnerabilities) return npmV2(report, lock);
-  if (report && typeof report.advisories === 'object' && report.advisories) return npmLegacy(report);
+function parseNpmAudit(report, lock = null, file = 'package-lock.json') {
+  if (report && typeof report.vulnerabilities === 'object' && report.vulnerabilities) return npmV2(report, lock, file);
+  if (report && typeof report.advisories === 'object' && report.advisories) return npmLegacy(report, file);
   throw new Error(report?.error?.summary || report?.message || 'npm audit did not answer with a report');
 }
 
 // ---- OSV-Scanner ------------------------------------------------------------------------------
 
-// the lowest fixed version above the installed one that the advisory names for this package
-function osvFixed(vuln, name, version) {
-  const fixed = (vuln.affected || []).filter((a) => !a.package?.name || a.package.name === name)
-    .flatMap((a) => (a.ranges || []).flatMap((r) => (r.events || []).map((e) => e.fixed))).filter(Boolean).map(String);
+// the lowest fixed version above the installed one that the advisory names for this package of this ecosystem
+// (PyPI, Go, crates.io, Maven... as well as npm); a GIT range's `fixed` is a commit, never a version
+function osvFixed(vuln, { name, version, ecosystem }) {
+  const mine = (a) => (!a.package?.name || a.package.name === name) && (!ecosystem || !a.package?.ecosystem || String(a.package.ecosystem).split(':')[0] === ecosystem);
+  const fixed = (vuln.affected || []).filter(mine)
+    .flatMap((a) => (a.ranges || []).filter((r) => r.type !== 'GIT').flatMap((r) => (r.events || []).map((e) => e.fixed))).filter(Boolean).map(String);
   const above = fixed.filter((f) => !version || compareVersions(f, version) > 0).sort(compareVersions);
   return above[0] || null;
 }
 
+// a lock file's path as the report names it (absolute), relative to the scanned folder, with forward slashes
+function relativeTo(root, file) {
+  const [r, f] = [String(root || '').replace(/\\/g, '/').replace(/\/+$/, ''), String(file || '').replace(/\\/g, '/')];
+  return r && f.toLowerCase().startsWith(`${r.toLowerCase()}/`) ? f.slice(r.length + 1) : f;
+}
+
 /**
- * The findings of an `osv-scanner --format json` report. Throws when `report` has no `results`.
- * @param {any} report
+ * The findings of an `osv-scanner --format json` report, whatever the ecosystem (npm, PyPI, Go, crates.io,
+ * Maven, Packagist, RubyGems, NuGet...): the advisory's own id and its aliases are the finding's ids
+ * (GHSA-, CVE-, RUSTSEC-, PYSEC-, GO-...), `file` the lock file that names the package (relative to `root`).
+ * Throws when `report` has no `results`.
+ * @param {any} report @param {string} [root] the scanned folder
  */
-function parseOsv(report) {
+function parseOsv(report, root = '') {
   if (!report || !Array.isArray(report.results)) throw new Error('OSV-Scanner did not answer with a report');
   const out = [];
   for (const result of report.results) {
     for (const pkg of result.packages || []) {
       const name = String(pkg.package?.name || '');
       const version = String(pkg.package?.version || '');
+      const ecosystem = String(pkg.package?.ecosystem || '').split(':')[0];
       const groups = pkg.groups || [];
       for (const vuln of pkg.vulnerabilities || []) {
         const group = groups.find((g) => (g.ids || []).includes(vuln.id)) || null;
         const cvss = scoreOf(group?.max_severity);
-        const fixedIn = osvFixed(vuln, name, version);
+        const fixedIn = osvFixed(vuln, { name, version, ecosystem });
         out.push({
           ...base('osv-scanner', 'dependency'),
           severity: vuln.database_specific?.severity ? severityOf(vuln.database_specific.severity) : severityOfScore(cvss) || 'medium',
@@ -184,10 +201,13 @@ function parseOsv(report) {
           title: String(vuln.summary || vuln.id || ''),
           package: name,
           version,
-          ids: idsIn(vuln.id, vuln.aliases || [], group?.aliases || []),
+          ecosystem,
+          ids: [...new Set([vuln.id, ...(vuln.aliases || []), ...(group?.aliases || [])].filter(Boolean).map((id) => String(id).toUpperCase()))],
+          file: relativeTo(root, result.source?.path),
           fixedIn,
           major: isMajorUpgrade(version, fixedIn),
-          path: [name],
+          // the report does not say through which package it comes
+          path: [],
           urls: (vuln.references || []).map((r) => String(r?.url || '')).filter((u) => /^https:\/\//.test(u)).slice(0, 3),
         });
       }
@@ -232,7 +252,8 @@ function parseDependabot(alerts) {
       package: name,
       ids: idsIn(adv.ghsa_id, adv.cve_id, (adv.identifiers || []).map((i) => i?.value)),
       fixedIn: fixedIn ? String(fixedIn) : null,
-      path: [name],
+      ecosystem: String(a.dependency?.package?.ecosystem || ''),
+      file: String(a.dependency?.manifest_path || ''),
       urls: a.html_url ? [String(a.html_url)] : [],
     };
   });

@@ -81,7 +81,7 @@ async function npmAudit({ project, detected, find, exec, signal }) {
   // npm ends with 1 when it found something: the report decides, not the exit code
   if (report === undefined || ended.failed) throw failure(`${cli} audit`, ended);
   const lock = cli === 'npm' && detected.npmLock ? readJsonFile(path.join(project.folder, detected.npmLock)) : null;
-  return { raws: parsers.parseNpmAudit(report, lock) };
+  return { raws: parsers.parseNpmAudit(report, lock, detected.npmLock || '') };
 }
 
 async function osvScanner({ project, find, exec, signal }) {
@@ -91,7 +91,7 @@ async function osvScanner({ project, find, exec, signal }) {
   if (ended.code === OSV_NOTHING) return { raws: [] };
   const report = parseJson(ended.stdout);
   if (ended.failed || ![0, OSV_FOUND].includes(ended.code) || report === undefined) throw failure('OSV-Scanner', ended);
-  return { raws: parsers.parseOsv(report) };
+  return { raws: parsers.parseOsv(report, project.folder) };
 }
 
 async function gitleaks({ project, find, signal }) {
