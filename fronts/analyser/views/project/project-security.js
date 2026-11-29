@@ -12,6 +12,8 @@
 //   (command-hint.js, data-run-command); the tools are read again when that terminal ends.
 // - Create issue / Create issue and prioritize / Prioritize: security:createIssue (the findings one fix
 //   closes go into one issue); "Create issues (n)": every finding shown without an issue, not prioritized.
+//   #158: on a public repository the issue is a local one; "Advisory" (GitHub) files a private security advisory
+//   draft instead; the card says where it went and why (project-security-view.js filedWhere).
 // - Details: the problem, the suggested fix and "Accept the risk" (a reason and a term: security:acceptRisk;
 //   Reopen: security:reopen).
 // Mounted by project.js in the Security tab (#project-security). onData(cb) tells project.js the tab's
@@ -93,15 +95,17 @@
   const rows = () => cur.tools?.tools || [];
   const staleIds = () => rows().filter((r) => !r.soon && r.applies && ['stale', 'failed'].includes(r.state)).map((r) => r.id);
 
-  // Create issue (and prioritize) for one finding: the findings its fix closes get the same issue
-  async function createIssue(findingId, prioritize) {
+  // Create issue (and prioritize) for one finding: the findings its fix closes get the same issue.
+  // #158: `advisory`: a private security advisory draft on GitHub instead of an issue
+  async function createIssue(findingId, prioritize, advisory = false) {
     const c = cur;
     if (c.creating) return;
     c.creating = true;
     render();
     try {
-      const { filed } = await api.createSecurityIssue({ projectId: c.id, findingId, prioritize });
-      showToast(t(prioritize ? 'project_security.issue_created_prioritized' : 'project_security.issue_created', { issue: filed.issue }));
+      const { filed } = await api.createSecurityIssue({ projectId: c.id, findingId, prioritize, ...(advisory ? { advisory: true } : {}) });
+      if (filed.where === 'advisory') showToast(t('project_security.advisory_created'));
+      else showToast(t(prioritize ? 'project_security.issue_created_prioritized' : 'project_security.issue_created', { issue: filed.issue }));
     } catch (e) {
       showToast(t('project_security.could_not_create_issue'), errMsg(e));
     } finally {
@@ -193,7 +197,10 @@
     if ((v = pick('data-psec-sev'))) return () => setFilter({ severity: v });
     if ((v = pick('data-psec-state'))) return () => setFilter({ state: v });
     if (el.closest('[data-psec-create-all]')) return () => createAll();
-    if ((v = pick('data-psec-create'))) return () => createIssue(v, el.closest('[data-psec-create]').dataset.prioritize !== undefined);
+    if ((v = pick('data-psec-create'))) {
+      const { dataset } = el.closest('[data-psec-create]');
+      return () => createIssue(v, dataset.prioritize !== undefined, dataset.advisory !== undefined);
+    }
     if ((v = pick('data-psec-more'))) return () => toggleMore(v);
     if ((v = pick('data-psec-risk'))) return () => { cur.risk = { id: v, reason: '', days: 90, error: null }; render(); };
     if ((v = pick('data-psec-days'))) return () => { cur.risk = { ...cur.risk, days: Number(v), error: null }; render(); };

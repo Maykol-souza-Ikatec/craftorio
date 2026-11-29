@@ -194,9 +194,13 @@ function reopen(state, id) {
   return f;
 }
 
-/** Findings `ids` were filed as `issue`. */
-function setFiled(state, ids, { issue, issueUrl = null, now = new Date() }) {
-  for (const id of ids) findingOf(state, id).filed = { issue: Number(issue), issueUrl, at: now.toISOString() };
+/**
+ * Findings `ids` were filed as `issue`. #158: `where` ('local' | 'advisory' | 'platform') and `visibility` (the
+ * repository's, the why) are kept when given; an advisory has no issue, its `advisoryUrl` instead.
+ */
+function setFiled(state, ids, { issue, issueUrl = null, where = null, visibility = null, advisoryUrl = null, now = new Date() }) {
+  const more = { ...(where ? { where } : {}), ...(visibility ? { visibility } : {}), ...(advisoryUrl ? { advisoryUrl } : {}) };
+  for (const id of ids) findingOf(state, id).filed = { issue: issue == null ? null : Number(issue), issueUrl, ...more, at: now.toISOString() };
   return state;
 }
 

@@ -255,6 +255,20 @@
   const stageText = (filed) => (filed.stage ? k('stage', { stage: filed.stage }) : k('off_roadmap'));
   const issueLink = (filed) => (filed.issueUrl ? `<a class="mono small" href="${esc(filed.issueUrl)}" target="_blank" rel="noopener" data-testid="security-finding-issue">#${filed.issue}</a>` : `<span class="mono small" data-testid="security-finding-issue">#${filed.issue}</span>`);
 
+  // #158: where a finding was filed and why (a local issue: the repository is public or its visibility unknown; an
+  // advisory; the platform's issue: the repository is private); nothing for a record filed before #158
+  const WHERE_KEYS = { local: { public: 'filed_local_public', unknown: 'filed_local_unknown' }, platform: { private: 'filed_platform_private', internal: 'filed_platform_internal' } };
+  function filedWhere(filed) {
+    const key = filed.where === 'advisory' ? 'filed_advisory' : WHERE_KEYS[filed.where]?.[filed.visibility];
+    if (!key) return '';
+    const said = esc(k(key));
+    return `<span class="small muted psec-filed-where" data-testid="security-filed-where" title="${said}">${said}</span>`;
+  }
+  // an advisory's link (it has no issue), else the issue's
+  const filedLink = (filed) => (filed.where === 'advisory'
+    ? (filed.advisoryUrl ? `<a class="small" href="${esc(filed.advisoryUrl)}" target="_blank" rel="noopener" data-testid="security-finding-advisory">${k('advisory_link')}</a>` : '')
+    : issueLink(filed));
+
   // the row's right side: the issue buttons, or where the issue is, or how it ended
   function whereHtml(f, m) {
     const id = esc(f.id);
@@ -264,12 +278,15 @@
     }
     if (f.state === 'fixed') {
       const how = f.filed?.prState === 'merged' ? k('fixed_merged') : f.filed?.issueState === 'closed' ? k('fixed_closed') : k('fixed_gone');
-      return `${f.filed ? issueLink(f.filed) : ''}<span class="badge cat-monitor" data-testid="security-finding-fixed">${how}</span>`;
+      return `${f.filed ? filedLink(f.filed) : ''}<span class="badge cat-monitor" data-testid="security-finding-fixed">${how}</span>`;
     }
+    if (f.filed?.where === 'advisory') return `${filedWhere(f.filed)}${filedLink(f.filed)}`;
     if (f.filed) {
-      return `${issueLink(f.filed)}<span class="badge" data-testid="security-finding-stage" title="${esc(stageText(f.filed))}">${esc(stageText(f.filed))}</span>${f.filed.stage ? '' : `<button type="button" class="btn sm" data-psec-create="${id}" data-prioritize data-testid="security-prioritize" ${busy}>${k('prioritize')}</button>`}`;
+      return `${filedWhere(f.filed)}${issueLink(f.filed)}<span class="badge" data-testid="security-finding-stage" title="${esc(stageText(f.filed))}">${esc(stageText(f.filed))}</span>${f.filed.stage ? '' : `<button type="button" class="btn sm" data-psec-create="${id}" data-prioritize data-testid="security-prioritize" ${busy}>${k('prioritize')}</button>`}`;
     }
-    return `<button type="button" class="btn sm" data-psec-create="${id}" data-testid="security-create-issue" ${busy} title="${esc(k('create_issue_title'))}">${t('project_architecture.create_issue')}</button><button type="button" class="btn sm" data-psec-create="${id}" data-prioritize data-testid="security-create-issue-prioritize" ${busy} title="${esc(t('project_architecture.create_issue_prioritize_title'))}">${t('project_architecture.create_issue_prioritize')}</button>`;
+    // #158: on GitHub, a private security advisory draft instead of an issue
+    const advisory = m.view?.advisory ? `<button type="button" class="btn sm ghost" data-psec-create="${id}" data-advisory data-testid="security-create-advisory" ${busy} title="${esc(k('create_advisory_title'))}">${k('create_advisory')}</button>` : '';
+    return `<button type="button" class="btn sm" data-psec-create="${id}" data-testid="security-create-issue" ${busy} title="${esc(k('create_issue_title'))}">${t('project_architecture.create_issue')}</button><button type="button" class="btn sm" data-psec-create="${id}" data-prioritize data-testid="security-create-issue-prioritize" ${busy} title="${esc(t('project_architecture.create_issue_prioritize_title'))}">${t('project_architecture.create_issue_prioritize')}</button>${advisory}`;
   }
 
   function riskForm(f, m) {

@@ -14,6 +14,12 @@
 // - security:createIssue: a finding filed as an issue with its suggested fix (security-issue.js), with every open
 //   finding the same fix closes (one issue for them); `prioritize` also plans it on the project's Fix workflow
 //   (ctx.fileSecurityIssue / ctx.planSecurityIssue of channels/refactor.js). Never a gate crossed.
+//   #158: a finding of a public repository is never a public issue. The repository's visibility is read first
+//   (host.repoVisibility, else the platform's CLI through run-pr.js readRepoVisibility; cached with the project,
+//   an hour), unknown counting as public: public/unknown → a local issue (ctx.fileSecurityLocalIssue, never pushed),
+//   private/internal → the platform's issue as before. `advisory` (GitHub): a private security advisory draft
+//   instead (host.fileSecurityAdvisory, else gh api), a client error when the account lacks the permission. The
+//   finding's `filed` says where (`where`: local, advisory, platform) and why (`visibility`).
 // - security:acceptRisk / security:reopen: the owner's accepted risk, with a reason and a number of days.
 // A secret's value never reaches a finding: gitleaks redacts its report and the platform's secret alerts are
 // read without their `secret` field. Stored under <workspace>/security/<project id>/.
@@ -24,6 +30,9 @@ const issues = require('@craftorio/engine/domains/security/security-issue');
 const securityRun = require('@craftorio/engine/domains/security/security-run');
 const tools = require('@craftorio/engine/domains/security/security-tools');
 const installs = require('@craftorio/engine/domains/machine/install-commands');
+const projects = require('@craftorio/engine/domains/project/projects');
+const runPr = require('@craftorio/engine/domains/run/run-pr');
+const { projectPlatform } = require('@craftorio/shared/platforms');
 const seedRuns = require('@craftorio/engine/service/seed-runs');
 const simulation = require('@craftorio/engine/engine/simulation');
 const { clientError } = require('@craftorio/engine/service/common');
@@ -35,6 +44,8 @@ const { BOOL, FLAG, INT, NUMBER, OBJECT, PROJECT_ID, STRING } = schemas;
 const DAY = 864e5;
 const MAX_DAYS = 365;
 const ALERTS_STALE_MS = DAY;
+// #158: how long a repository's visibility read stays good (a private repository made public must not keep filing publicly)
+const VISIBILITY_TTL_MS = 36e5;
 const FINDING_ID = { type: 'string', pattern: '^[a-f0-9]{16}$', title: 'finding id', description: 'A finding of the Security tab (security:findings).' };
 const TOOL_ID = { type: 'string', enum: tools.TOOLS.map((t) => t.id), description: 'A security tool (security:tools).' };
 const TOOL = shape({
@@ -52,7 +63,7 @@ const FINDING = shape({
   rule: STRING, file: STRING, line: INT, commit: STRING, fixedIn: nullable(STRING), major: nullable(BOOL), path: listOf(STRING),
   urls: listOf(STRING), tools: listOf(STRING), state: STRING, group: STRING, filed: nullable(OBJECT), accepted: OBJECT,
 }, ['id', 'kind', 'severity', 'state', 'group', 'tools']);
-const VIEW = shape({ findings: listOf(FINDING), counts: COUNTS, lastRun: nullable(STRING), ran: BOOL }, ['findings', 'counts', 'ran']);
+const VIEW = shape({ findings: listOf(FINDING), counts: COUNTS, lastRun: nullable(STRING), ran: BOOL, advisory: BOOL }, ['findings', 'counts', 'ran']);
 
 module.exports = (ctx) => {
   const root = () => path.join(ctx.ws.root, 'security');
@@ -145,12 +156,65 @@ module.exports = (ctx) => {
     const state = findings.readState(root(), p.id);
     const filedOf = Object.values(state.findings).some((f) => f.filed) ? ctx.filedPlace?.(p.id) || ((x) => x) : (x) => x;
     if (findings.noteDone(state, (filed) => done(filedOf(filed)))) findings.writeState(root(), p.id, state);
-    const { findings: list, counts } = findings.view(state, { filedOf: (filed) => ({ ...filedOf(filed), at: filed.at, doneAt: filed.doneAt || null }) });
-    return { findings: list, counts, lastRun: lastRunOf(state), ran: Object.keys(state.tools).length > 0 };
+    const { findings: list, counts } = findings.view(state, { filedOf: (filed) => ({ ...placed(filedOf, filed), at: filed.at, doneAt: filed.doneAt || null }) });
+    return { findings: list, counts, lastRun: lastRunOf(state), ran: Object.keys(state.tools).length > 0, advisory: onGitHub(p) };
+  }
+
+  // #158: a filed record with its place (issue, stage, PR) when it has an issue, its where / visibility / advisory kept
+  const placed = (place, filed) => ({ ...filed, ...(place(filed) || {}) });
+  const onGitHub = (p) => projectPlatform(p)?.id === 'github';
+
+  // #158: the repository's visibility, 'public' | 'private' | 'internal' | 'unknown' (unknown counts as public):
+  // host.repoVisibility (tests, UI checks), else the platform's CLI (never in a simulation); cached with the project
+  const visibilities = new Map(); // project id → { value, repo, at }: an unknown read too, so the CLI is not asked on every click
+  const fresh = (v, p) => v && v.repo === (p.repo || null) && Date.now() - Date.parse(v.at) < VISIBILITY_TTL_MS;
+  async function visibilityOf(p) {
+    const cached = [visibilities.get(p.id), p.repoVisibility].find((v) => fresh(v, p));
+    if (cached) return cached.value;
+    let value = null;
+    try {
+      if (ctx.host?.repoVisibility) value = await ctx.host.repoVisibility(p);
+      else if (!simulated()) value = await runPr.readRepoVisibility(p);
+    } catch { value = null; }
+    const known = ['public', 'private', 'internal'].includes(value) ? value : null;
+    const record = { value: known || 'unknown', repo: p.repo || null, at: new Date().toISOString() };
+    visibilities.set(p.id, record);
+    if (known) {
+      try { projects.updateProject(ctx.ws.projects, p.id, { repoVisibility: record }); } catch (e) { console.error('Security: the repository visibility was not saved:', e.message); }
+    }
+    return record.value;
+  }
+
+  // #158: a private security advisory draft of `group` → { advisoryUrl }; a client error when it cannot be made
+  async function fileAdvisory(p, group) {
+    if (!onGitHub(p)) throw clientError('Private security advisories are a GitHub feature: this repository is not on GitHub.');
+    const draft = issues.advisoryOf(group);
+    let out;
+    try {
+      if (ctx.host?.fileSecurityAdvisory) out = await ctx.host.fileSecurityAdvisory(draft);
+      else if (simulated()) throw new Error('a simulation creates no advisory');
+      else out = await runPr.createAdvisory(p, draft, { file: path.join(root(), path.basename(p.id), 'advisory-draft.json') });
+    } catch (e) {
+      throw clientError(`The security advisory could not be created (${String(e.message || e).slice(0, 300)}): it needs the repository's admin or security manager role. Create a local issue instead.`);
+    }
+    return { advisoryUrl: out?.url || null };
+  }
+
+  // #158: where a group's issue goes → the filed record ({ issue, issueUrl, where, visibility, advisoryUrl? })
+  async function fileGroup(p, asked, group, advisory) {
+    const visibility = await visibilityOf(p);
+    if (advisory) return { issue: null, issueUrl: null, where: 'advisory', visibility, ...(await fileAdvisory(p, group)) };
+    const issue = issues.issueOf(group);
+    if (visibility === 'private' || visibility === 'internal') {
+      const out = await ctx.fileSecurityIssue(p.id, { id: asked.id, ...issue });
+      return { issue: out.issue, issueUrl: out.issueUrl, where: 'platform', visibility };
+    }
+    const out = await ctx.fileSecurityLocalIssue(p.id, issue);
+    return { issue: out.issue, issueUrl: null, where: 'local', visibility };
   }
 
   const filing = new Set(); // the projects with an issue being filed: two clicks never file a finding twice
-  async function createIssue({ projectId, findingId, prioritize = false }) {
+  async function createIssue({ projectId, findingId, prioritize = false, advisory = false }) {
     const p = projectOf(projectId);
     if (filing.has(p.id)) throw clientError('An issue of this project is being filed: try again in a moment.');
     filing.add(p.id);
@@ -164,19 +228,18 @@ module.exports = (ctx) => {
       if (!filed) {
         // one issue for every open finding the same fix closes
         const group = list.filter((f) => f.group === asked.group && !f.filed && (f.state === 'new' || f.state === 'known' || f.id === asked.id));
-        const issue = issues.issueOf(group);
-        const out = await ctx.fileSecurityIssue(p.id, { id: asked.id, ...issue });
+        filed = await fileGroup(p, asked, group, advisory);
         ids = group.map((f) => f.id);
         const now = findings.readState(root(), p.id);
-        findings.setFiled(now, ids.filter((id) => now.findings[id]), { issue: out.issue, issueUrl: out.issueUrl });
+        findings.setFiled(now, ids.filter((id) => now.findings[id]), filed);
         findings.writeState(root(), p.id, now);
-        filed = { issue: out.issue, issueUrl: out.issueUrl };
       }
       const place = ctx.filedPlace?.(p.id) || ((x) => x);
-      if (prioritize && !place(filed)?.stage) {
+      // an advisory has no issue to plan
+      if (prioritize && filed.issue && !place(filed)?.stage) {
         await ctx.planSecurityIssue(p.id, { number: filed.issue, files: issues.issueOf([asked]).files, reason: issues.issueTitle([asked]) });
       }
-      return { filed: (ctx.filedPlace?.(p.id) || ((x) => x))(filed), ids };
+      return { filed: placed(ctx.filedPlace?.(p.id) || ((x) => x), filed), ids };
     } finally {
       filing.delete(p.id);
     }
@@ -222,7 +285,7 @@ module.exports = (ctx) => {
       channel: 'security:createIssue',
       method: 'createSecurityIssue',
       params: ['...opts'],
-      schema: { params: ON_FINDING({ prioritize: FLAG }), result: shape({ filed: OBJECT, ids: listOf(STRING) }, ['filed', 'ids']) },
+      schema: { params: ON_FINDING({ prioritize: FLAG, advisory: FLAG }), result: shape({ filed: OBJECT, ids: listOf(STRING) }, ['filed', 'ids']) },
       fn: createIssue,
     },
     {

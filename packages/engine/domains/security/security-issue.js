@@ -94,7 +94,25 @@ function issueOf(findings) {
   return { title: issueTitle(findings), text: issueText(findings), label: { name: LABEL, color: LABEL_COLOR, description: LABEL_DESCRIPTION }, files: filesOf(findings) };
 }
 
+// #158: OSV's ecosystem names → GitHub's advisory ecosystems
+const GH_ECOSYSTEMS = { npm: 'npm', pypi: 'pip', go: 'go', 'crates.io': 'rust', maven: 'maven', nuget: 'nuget', rubygems: 'rubygems', packagist: 'composer', pub: 'pub', hex: 'erlang', swifturl: 'swift' };
+
+/**
+ * #158: a private security advisory draft of a group of findings (GitHub's POST repos/{owner}/{repo}/security-advisories
+ * body): the issue's title and text, the worst severity, the CVE (the first) and the vulnerable package.
+ */
+function advisoryOf(findings) {
+  if (!findings.length) throw new Error('No finding to file.');
+  const f = findings[0];
+  const cve = findings.map(mainId).find((id) => id.startsWith('CVE-')) || null;
+  const vulnerabilities = f.kind === 'dependency' && f.package
+    ? [{ package: { ecosystem: GH_ECOSYSTEMS[String(f.ecosystem || 'npm').toLowerCase()] || 'other', name: f.package }, vulnerable_version_range: f.version ? `<= ${f.version}` : null, patched_versions: f.fixedIn || null }]
+    : [];
+  return { summary: issueTitle(findings), description: issueText(findings), severity: f.severity || 'medium', cve_id: cve, vulnerabilities };
+}
+
 module.exports = {
+  advisoryOf,
   fixLine,
   issueOf,
   issueText,

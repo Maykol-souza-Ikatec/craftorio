@@ -28,6 +28,7 @@ const DefaultWorkflow = require('@craftorio/shared/default-workflow');
 const agentsMod = require('@craftorio/engine/domains/agents/agents');
 const arch = require('@craftorio/engine/domains/oracle/oracle-architecture');
 const backlog = require('@craftorio/engine/domains/backlog/backlog');
+const localBacklog = require('@craftorio/engine/domains/backlog/local-backlog');
 const cadenceRules = require('@craftorio/engine/domains/refactor/refactor-cadence');
 const commits = require('@craftorio/engine/domains/discovery/discovery-commit');
 const conflictMaps = require('@craftorio/engine/domains/project/conflict-map');
@@ -304,6 +305,15 @@ module.exports = (ctx) => {
   // #154 a finding of the Security tab: filed under its own title, text and `security` label ({ issue, issueUrl }),
   // and planned on the project's Fix workflow, in a "Security" stage when no stage is open ({ stage, waiting })
   ctx.fileSecurityIssue = (projectId, { id, title, text: body, label }) => fileIssueOf(projectOf(projectId), { id: `security-${id}`, title }, { issue: { title, text: body, label }, draftsRoot: path.join(ctx.ws.root, 'security') });
+  // #158: a finding of a public repository: a local issue (never pushed), numbered past the synced ones so the
+  // roadmap and the runs read it like any other ({ issue, issueUrl: null })
+  ctx.fileSecurityLocalIssue = async (projectId, { title, text: body, label }) => {
+    const p = projectOf(projectId);
+    await syncedFirst(p);
+    const taken = (backlog.readBacklog(ctx.ws.backlog, p.id)?.issues || []).filter((i) => !i.local).map((i) => i.number);
+    const issue = localBacklog.createLocalIssue(ctx.ws.backlog, p.id, { title, body, labels: [label?.name || 'security'], taken });
+    return { issue: issue.number, issueUrl: null };
+  };
   ctx.planSecurityIssue = async (projectId, { number, files, reason }) => {
     const p = projectOf(projectId);
     const listing = (ctx.listWorkflows?.({ projectId: p.id }) || []).filter((w) => !w.error);

@@ -315,6 +315,11 @@ function updateProject(dir, id, patch) {
   if (patch.onboarding !== undefined) next.onboarding = cleanOnboarding(patch.onboarding);
   // #633: the work model picked at onboarding (light / standard / full); any other value keeps the previous one
   if (WORK_MODELS.includes(patch.workModel)) next.workModel = patch.workModel;
+  // #158: the repository's visibility read from its platform, { value, repo, at } (read again when the repo changes)
+  if (patch.repoVisibility !== undefined) {
+    const v = patch.repoVisibility;
+    next.repoVisibility = v && ['public', 'private', 'internal'].includes(v.value) ? { value: v.value, repo: v.repo ? String(v.repo) : null, at: String(v.at || new Date().toISOString()) } : null;
+  }
   if (patch.folder !== undefined) moveFolder(next, cur, patch.folder, jobs.has(jobKey(dir, id)));
   fs.writeFileSync(metaFile(dir, id), JSON.stringify(next, null, 2));
   return readProject(dir, id);

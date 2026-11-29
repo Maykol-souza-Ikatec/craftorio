@@ -236,6 +236,10 @@
     repoInfoCommand: (path) => cmd(['api', `repos/${path}`]),
     // `gh api repos/<path>` → permissions.push (true / false), undefined when the answer has none
     parsePush: (info) => info?.permissions?.push,
+    // #158: `gh api repos/<path>` → 'public' | 'private' | 'internal', null when the answer has none
+    parseVisibility: (info) => (['public', 'private', 'internal'].includes(info?.visibility) ? info.visibility : typeof info?.private === 'boolean' ? (info.private ? 'private' : 'public') : null),
+    // #158: a private security advisory draft (its JSON body in `file`); needs the repository's admin or security manager role
+    advisoryCreateCommand: ({ path, file }) => cmd(['api', '--method', 'POST', `repos/${path}/security-advisories`, '--input', file]),
     // #810: whether the account may merge from the app (unknown: yes, the platform refuses otherwise) and
     // bypass the branch protection (`--admin`: a repository admin)
     parseMergeRights: (info) => ({ canMerge: info?.permissions?.push !== false, canBypass: info?.permissions?.admin === true }),

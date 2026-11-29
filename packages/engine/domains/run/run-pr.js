@@ -321,6 +321,31 @@ async function readMergeRights(pr, { reader = readJson } = {}) {
   return p.parseMergeRights(info);
 }
 
+// #158: a project's repository visibility, read through its platform adapter (repoInfoCommand / parseVisibility)
+// → 'public' | 'private' | 'internal', null when it cannot be read (no platform, no CLI, no answer)
+async function readRepoVisibility(project, { reader = readJson } = {}) {
+  const target = parseRepoUrl(project?.repo);
+  const p = target && projectPlatform(project);
+  if (!p?.parseVisibility) return null;
+  const c = p.repoInfoCommand(target.path);
+  return p.parseVisibility(await reader(c.cli, [...c.args, ...p.apiHostArgs({ host: target.host })]).catch(() => null)) || null;
+}
+
+// #158: a private security advisory draft on the project's GitHub repository (`draft`: security-issue.js advisoryOf,
+// written to `file`) → { url, id }; rejects when the platform has none or the account lacks the permission
+async function createAdvisory(project, draft, { file, reader = readJson }) {
+  const target = parseRepoUrl(project?.repo);
+  const p = target && projectPlatform(project);
+  if (!p?.advisoryCreateCommand) throw new Error('Private security advisories are a GitHub feature: this repository is not on GitHub.');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(draft));
+  const c = p.advisoryCreateCommand({ path: target.path, file });
+  try {
+    const out = await reader(c.cli, [...c.args, ...p.apiHostArgs({ host: target.host })]);
+    return { url: out?.html_url || null, id: out?.ghsa_id || null };
+  } finally { fs.rmSync(file, { force: true }); }
+}
+
 // The signed-in account's login on a PR's platform (who merged or closed from the app), null when unread
 async function readLogin(pr, { reader = readJson } = {}) {
   const t = parseTarget(pr?.url);
@@ -579,6 +604,7 @@ function defaultTitle({ issues, task }) {
 module.exports = {
   buildFixRequest,
   closePr,
+  createAdvisory,
   defaultTitle,
   fetchPrMonitor,
   fetchPrState,
@@ -599,6 +625,7 @@ module.exports = {
   readLogin,
   readMergeRights,
   readMeta,
+  readRepoVisibility,
   replyToFixed,
   withRead,
   writeTitle,
