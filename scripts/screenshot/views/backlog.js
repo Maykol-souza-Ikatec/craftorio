@@ -94,7 +94,9 @@ function demoPoConversation(ws, projectId, po = null) {
           inputs: { unit_tests: 'run_existing', e2e_tests: 'write', screenshots: 'off' },
           costEstimate: { usd: 15.8, perPoint: 3.16, complexity: 5, runs: 12, estimated: false, basis: 'Median cost per step and complexity point of the last 12 successful runs of software-development-local-hero.yaml, × complexity 5 (test ×0.35, evidence ×0.5, developer_screenshots off).' },
           cost: { level: 1, name: 'Economy', inputs: { unit_tests: 'run_existing', e2e_tests: 'write', screenshots: 'off' }, grouping: 'Grouped to pay the run overhead once (same area or files).', notAdjustable: ['Agents: not adjustable (the workflow has no model or effort input)'] } },
-        { name: 'Scrollbars and docs', issues: [10, 8], kind: 'fix', kindReason: 'The scrollbars and the docs are wrong today.', workflow: 'fix.yaml', inputs: { mode: 'remote' }, reason: 'Two small fixes the owner can check in the app.', files: ['packages/ui-kit/style.css'], stage: 3, complexity: 1, guessed: true, estimate: null, warnings: [] },
+        // #162: unlabeled issues sized by the Product Owner's own estimate, a group over the strategy's cap
+        // (a warning, never a block: "Put on the roadmap anyway")
+        { name: 'Scrollbars and docs', issues: [10, 8], kind: 'fix', kindReason: 'The scrollbars and the docs are wrong today.', workflow: 'fix.yaml', inputs: { mode: 'remote' }, reason: 'Two small fixes the owner can check in the app.', files: ['packages/ui-kit/style.css'], stage: 3, complexity: 8, guessed: false, estimated: [{ issue: 10, complexity: 3 }, { issue: 8, complexity: 5 }], overCap: true, estimate: null, warnings: ['Complexity 8: above 6, the most a group gets in Lean to Speed. Split it, or put it on the roadmap anyway.'] },
       ],
       conflicts: [], enrich: [],
       // #124: the big issue split along its two areas; #138: #15 placed in an epic, a new one for the UI fixes
