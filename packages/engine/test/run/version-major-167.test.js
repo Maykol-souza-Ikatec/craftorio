@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { render } = require('../../engine/workflow');
-const { isMajorUpgrade, majorOf } = require('../../domains/security/security-parsers');
+const { isMajorUpgrade, majorOf, parseNpmAudit } = require('../../domains/security/security-parsers');
 
 const major = (v, fallback) => render('{{ v | version_major(f) }}', { v, f: fallback });
 
@@ -31,4 +31,22 @@ test('#167 majorOf is the rule isMajorUpgrade compares by', () => {
   assert.equal(isMajorUpgrade('1.2.0', '1.9.0'), false);
   assert.equal(isMajorUpgrade('', '1.0.0'), null);
   assert.equal(isMajorUpgrade('latest', '1.0.0'), null);
+});
+
+test('#167 isMajorUpgrade is unknown (null) for a version that does not start with a number', () => {
+  assert.equal(isMajorUpgrade('file:../x', '1.2.3'), null);
+  assert.equal(isMajorUpgrade('dev-master', '2.0.0'), null);
+  assert.equal(isMajorUpgrade('>=1.2.3', '2.0.0'), null);
+  assert.equal(isMajorUpgrade('1.2.0', 'dev-master'), null);
+});
+
+test('#167 a finding whose installed version does not start with a number has major null', () => {
+  const [finding] = parseNpmAudit({
+    advisories: {
+      1: { module_name: 'left-pad', severity: 'high', title: 'left-pad bug', patched_versions: '>=1.3.0', github_advisory_id: 'GHSA-aaaa-bbbb-cccc', findings: [{ version: 'file:../left-pad', paths: ['left-pad'] }] },
+    },
+  });
+  assert.equal(finding.package, 'left-pad');
+  assert.equal(finding.fixedIn, '1.3.0');
+  assert.equal(finding.major, null);
 });

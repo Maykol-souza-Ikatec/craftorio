@@ -145,6 +145,24 @@ test('#167 a fix that needs another major asks major_gate again, and its message
   assert.match(message, /6\.0\.0/, message);
 });
 
+test('#167 after take_major, a version answer that is not a version (\'express@5.0.2\', \'latest\') asks major_gate again', () => {
+  const wf = load();
+  for (const version of ['express@5.0.2', 'latest']) {
+    const run = afterTakeMajor(wf);
+    assert.equal(run.hop('final_check', { output: NEW_ADVISORIES }), 'try_major');
+    assert.equal(run.hop('try_major', { output: fix(version) }), 'major_tests');
+    assert.equal(run.hop('major_tests', { output: { status: 'pass', failed: 0, message: '12 passed' } }), 'major_gate', version);
+  }
+});
+
+test('#167 after take_major, an empty version answer goes by the requested version\'s major: no second gate', () => {
+  const wf = load();
+  const run = afterTakeMajor(wf);
+  assert.equal(run.hop('final_check', { output: NEW_ADVISORIES }), 'try_major');
+  assert.equal(run.hop('try_major', { output: fix('') }), 'major_tests');
+  assert.equal(run.hop('major_tests', { output: { status: 'pass', failed: 0, message: '12 passed' } }), 'final_check');
+});
+
 test('#167 the first major_gate still asks (nothing taken yet)', () => {
   const wf = load();
   const run = walker(wf, majorInputs(wf));

@@ -33,9 +33,9 @@ const { SECURITY } = require('../support/workflows');
 
 // a simulated Security run goes confirm_finding → try_major → major_tests → major_gate in well under a minute
 const GATE_TIMEOUT = 120000;
-// the English choices of major_gate (workflows/security.yaml before #165), by their id
+// the English choices of major_gate (workflows/security.yaml, help as of #167), by their id
 const MAJOR_CHOICES = {
-  take_major: { label: 'Take the major upgrade', help: 'The upgrade becomes the fix; the failing tests go back to the developer.' },
+  take_major: { label: 'Take the major upgrade', help: 'The upgrade becomes the fix; failing tests go back to the developer, without asking you again on this major.' },
   accept_risk: { label: 'Accept the risk', help: 'Nothing lands; the finding is marked accepted with your reason.' },
 };
 
