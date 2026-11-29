@@ -21,7 +21,7 @@
 //   roadmap's refill, a base fix) refuses the arrangement, which would drop it.
 // - `workflows` ([{ file, name, inputs }], the project's): an item on another workflow than its source's
 //   takes that workflow's name, and its inputs are checked against it (#133: what it would refuse goes).
-// - refused (throws) when nothing is planned.
+// - refused (throws an Error with status 400) when nothing is planned or the roadmap changed since `seen`.
 
 const path = require('path');
 const {
@@ -35,6 +35,9 @@ const {
 const { itemIssues } = require('../backlog/issues');
 const { validGroupInputs, workflowInputs } = require('../po/po-chosen-inputs');
 
+// A refusal of the client's request: status 400, as the channels' clientError (#333), so the server answers a 4xx.
+const refused = (message) => Object.assign(new Error(message), { status: 400 });
+
 /**
  * The new raw stages (see the header): the held stages at their index, the arrangement in the slots.
  * @param {any} roadmap
@@ -45,11 +48,11 @@ function reorganized(roadmap, arrangement, { workflows = null } = {}) {
   const held = (x, stage) => !reorganizable(x, stage);
   const stagesIn = (roadmap?.stages || []).filter((s) => !isRelease(s));
   const planned = stagesIn.flatMap((s) => (s.items || []).filter((x) => !held(x, s)).map((x) => ({ item: x, stage: s })));
-  if (!planned.length) throw new Error('Nothing is planned on this roadmap: only planned items can be reorganized.');
+  if (!planned.length) throw refused('Nothing is planned on this roadmap: only planned items can be reorganized.');
   if (Array.isArray(arrangement?.seen)) {
     const seen = new Set(arrangement.seen.map(String));
     const fresh = planned.filter(({ item }) => !seen.has(String(item.id))).flatMap(({ item }) => itemIssues(item).map((i) => `#${i.number}`));
-    if (fresh.length) throw new Error(`The roadmap changed since this proposal: ${fresh.join(', ')} ${fresh.length > 1 ? 'were' : 'was'} planned since. Ask the Product Owner again.`);
+    if (fresh.length) throw refused(`The roadmap changed since this proposal: ${fresh.join(', ')} ${fresh.length > 1 ? 'were' : 'was'} planned since. Ask the Product Owner again.`);
   }
   const plannedItems = new Map(planned.map(({ item }) => [item.id, item]));
   const issues = new Map(planned.flatMap(({ item }) => itemIssues(item).map((i) => [i.number, i])));
