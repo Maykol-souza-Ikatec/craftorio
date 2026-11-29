@@ -20,6 +20,7 @@ const { checksOff } = require('@craftorio/shared/run-inputs');
 const checkStep = require('../check-step');
 const expectedFiles = require('../expected-files');
 const gateSummary = require('../gate-summary');
+const { majorOf } = require('../../domains/security/security-parsers');
 const { projectVersion } = require('../project-version');
 const scenarios = require('../scenarios');
 const secretScan = require('../secret-scan');
@@ -96,15 +97,11 @@ const UNSAFE_TEMPLATE_NAMES = [
 //   timeout: "{{ (30 + 10 * ((inputs.issues | length) - 1)) | clamp(30, 60) }}m"
 tpl.addFilter('clamp', (v, lo = -Infinity, hi = Infinity) => Math.min(Math.max(Number(v) || 0, lo), hi));
 
-// The major of a version, to compare two versions of a package (#167): a leading `v`, `^`, `~` or `=` is skipped;
-// semver's 0.x counts its minor as the major (0.4 → 0.7 breaks), so "5.0.2" → "5", "0.7.0" → "0.7". A value with
-// no version in it (an agent's answer without one) takes the fallback's major; '' when neither has one.
+// The major of a version, to compare two versions of a package (#167): security-parsers' majorOf, the rule that
+// decides a finding's `major` ("5.0.2" → "5", "0.7.0" → "0.7"). Only an empty value takes the fallback's major; a
+// value that does not start with a version gives '', so a `when:` comparing majors never matches it.
 //   when: "vars.major_taken and (steps.try_major.output.version | version_major(inputs.fixed_version)) == vars.major_taken"
-tpl.addFilter('version_major', (v, fallback = '') => {
-  const m = String(v ?? '').match(/(\d+)(?:\.(\d+))?/) || String(fallback ?? '').match(/(\d+)(?:\.(\d+))?/);
-  if (!m) return '';
-  return m[1] === '0' && m[2] !== undefined ? `0.${m[2]}` : m[1];
-});
+tpl.addFilter('version_major', (v, fallback = '') => majorOf(String(v ?? '').trim() ? v : fallback));
 
 // The commits of a folder's checkout since a base ref, one `<sha> <subject>` per line, for a gate's
 // message: `{{ worktree_dir | git_commits('origin/' ~ inputs.base_branch) }}`. Empty without a

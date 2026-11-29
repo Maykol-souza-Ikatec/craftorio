@@ -52,14 +52,25 @@ function compareVersions(a, b) {
 }
 
 /**
+ * The major of a version by semver (#167): its first number, or `0.<minor>` for a 0.x, whose minor breaks
+ * ("5.0.2" → "5", "v0.7.0" → "0.7"). Only a leading `v`, `^`, `~` or `=` is skipped: '' when the value does not
+ * start with a version ('', "latest", "from 5.0.2 to 6.0.0").
+ */
+function majorOf(version) {
+  const s = String(version ?? '').trim();
+  if (!/^[vV^~=]*\d/.test(s)) return '';
+  const [major, minor] = parts(s);
+  return major === 0 ? `0.${minor || 0}` : String(major);
+}
+
+/**
  * Whether going from `from` to `to` is a breaking upgrade by semver: another major, or another minor of a 0.x.
  * null when either is unknown.
  */
 function isMajorUpgrade(from, to) {
-  if (!from || !to) return null;
-  const [a, b] = [parts(from), parts(to)];
-  if (a[0] !== b[0]) return true;
-  return a[0] === 0 && a[1] !== b[1];
+  const [a, b] = [majorOf(from), majorOf(to)];
+  if (!a || !b) return null;
+  return a !== b;
 }
 
 // the version that ends a range such as "<4.17.21" or ">=1.0.0 <1.2.6", null for "<=1.2.5" or "*"
@@ -305,6 +316,7 @@ module.exports = {
   compareVersions,
   idsIn,
   isMajorUpgrade,
+  majorOf,
   parseCodeScanning,
   parseDependabot,
   parseGitleaks,

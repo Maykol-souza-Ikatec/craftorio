@@ -526,6 +526,8 @@ function mockString(key) {
     failure_report: 'npm test: 1 failure in test/engine.test.js (validateSchema accepts an invalid enum).',
     e2e_note: 'Simulated: the run\'s scenarios written and checked with a dry run; they run at release (E2E release workflow).',
     file: 'src/auth/login.ts',
+    // the Security run's try_major (#167): the version it installed
+    version: '2.0.1',
     summary: 'Simulated implementation of the feature with tests.',
     message: 'Simulated draft: I covered the request and applied the latest notes.',
     document: '# Simulated document\n\n## Summary\n\nThis draft was written by the mock provider.\n\n## Details\n\n- First point\n- Second point\n',
