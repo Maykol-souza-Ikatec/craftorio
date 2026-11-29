@@ -510,11 +510,8 @@ function propose(dir, projectId, proposal, { replace = false, issues = [], alive
   return { roadmap, dropped, awaitingOwner };
 }
 
-/**
- * #160: the Product Owner's arrangement of the planned items (roadmap-reorganize.js) in one write; never
- * refused for a live run, the state is kept. `workflows`: the project's ([{ file, name, inputs }]), to name
- * an item's new workflow and check its inputs (#133).
- */
+// #160: the planned items as the PO arranged them (roadmap-reorganize.js), one write, the state kept (a live run too);
+// `workflows`: the project's ([{ file, name, inputs }]), to name an item's new workflow and check its inputs (#133).
 const reorganize = (dir, projectId, arrangement, { issues = [], alive = null, workflows = null } = {}) => updateRoadmap(dir, projectId, (r) => ({ ...r, stages: cleanStages(reorganized(r, arrangement, { workflows }), { issues, previous: r, alive }) }));
 
 /** Takes issues out of the items not finished and not running (they were assigned elsewhere); empty items and stages go. */

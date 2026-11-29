@@ -48,14 +48,13 @@
 // Calibration (#189, backlog-po-settings.js): the header's chip and settings button; a plan question
 // sends the chip's step for that question only, and each answer shows the step it was planned with.
 // Its button and drawer are part of the Backlog's markup (backlog.js registerView): wired as it loads.
-// While a question is in flight (#234) the pills, "Register an issue…" and Ask/Send are locked (the
-// text box stays free; Enter sends nothing), the log jumps to the question and the live turn, and
-// a working line under the pills (#po-working, an ActivityLine, #781) shows the elapsed time; a click with no project says
-// so (#po-notice). #785: nothing is chosen before the answer: three suggestions in the interface's language
-// ("+ opções" shows the others), no workflow and no options; a question goes as mode 'auto' and the PO
-// decides whether it plans or registers, and each recommendation's workflow and inputs. The Cost chip
-// shows only where the Cost axis applies (PoCalibration.costApplies). #po-for names the project; #btn-po-plan leaves Register an issue.
-// #791 (backlog-po-kinds.js): kinds, Feature | Fix | Outro, pickers of the project's workflows. #160: backlog-po-reorganize.js.
+// While a question is in flight (#234) the pills, "Register an issue…" and Ask/Send are locked (the text box stays
+// free; Enter sends nothing), the log jumps to the question and the live turn, and a working line under the pills
+// (#po-working, an ActivityLine, #781) shows the elapsed time; a click with no project says so (#po-notice). #785:
+// nothing is chosen before the answer: three suggestions in the interface's language ("+ opções" shows the others),
+// no workflow and no options; a question goes as mode 'auto' and the PO decides whether it plans or registers, and
+// each recommendation's workflow and inputs. Cost chip: only where it applies (PoCalibration.costApplies). #po-for
+// names the project; #btn-po-plan leaves Register an issue. #791: backlog-po-kinds.js; #160: backlog-po-reorganize.js.
 // The conversation, the text box, Ask and the working line go through the agents' shared chat (#274,
 // agent-chat.js, adopting #po-chat's markup): the box empties as soon as Ask is clicked and gets the
 // question back when it fails; the pills (#po-chips, its 'pills' slot) and BacklogPO.ask send through it.
@@ -73,8 +72,6 @@
     'backlog_po.suggest_too_big_for_one_run',
     'backlog_po.suggest_organize_into_epics',
   ];
-  const ASK_MODES = { 'backlog_po.suggest_reorganize_the_roadmap': 'reorganize' }; // #160: a suggestion asked in its own mode
-  const moreQuestions = () => [...MORE_QUESTIONS, ...(window.BacklogActions?.data?.()?.roadmap?.stages?.length ? ['backlog_po.suggest_reorganize_the_roadmap'] : [])]; // #160: once the roadmap has stages
   // the workflow a filed issue is planned or assigned with: the project's default workflow (#195,
   // #790) unless picked in the select next to Create + roadmap (per draft)
   const draftWorkflow = new Map(); // message index → the workflow picked
@@ -229,8 +226,7 @@
 
   async function ask(question) {
     const q = String(question || '').trim();
-    const askMode = po.askMode; // #160: the pill's mode, for this question only
-    po.askMode = null;
+    const askMode = po.askMode; po.askMode = null; // #160: the pill's mode, for this question only
     // #234: no silent no-op when no project is selected
     if (q && !po.busy && !po.projectId) showNotice(NO_PROJECT);
     if (!q || po.busy || !po.projectId) return;
@@ -246,8 +242,7 @@
     if (mode === 'plan') window.BacklogPoSettings?.clearOverride();
     // #785: no toggle: the PO decides from the message, unless the owner just left an open draft
     if (mode === 'plan' && !(po.leftDraft && openDraftIndex() >= 0)) mode = 'auto';
-    // #160: a suggestion asked in its own mode (the reorganize pill), for this question only
-    if (mode === 'auto' && askMode) mode = askMode;
+    if (mode === 'auto' && askMode) mode = askMode; // #160: the reorganize pill's own mode
     Object.assign(po, { busy: true, pending: q, error: null, notice: '', since: Date.now(), live: window.LiveTurn.create({ agent: t('backlog_po.product_owner') }) });
     // #234: the question and the live turn in view, whatever the scroll position was
     render({ scroll: 'end' });
@@ -588,9 +583,9 @@
   }
 
   const simulatedMeta = (msg) => (msg.model === 'simulated' ? { ...msg, model: t('backlog_po.simulated') } : msg); // #41: the meta in the interface language
-  const proposalHtml = (msg, m) => (msg.mode === 'reorganize' ? window.BacklogPoReorganize.html(msg, m, proposalsCtx()) : answerHtml(msg.answer, m)); // #160
+  const timeOf = (msg) => (msg.ts ? new Date(msg.ts).toLocaleTimeString(undefined, { timeZone: typeof TimeZone !== 'undefined' ? TimeZone.current() : undefined }) : '');
   function messageHtml(msg, m) {
-    const time = msg.ts ? new Date(msg.ts).toLocaleTimeString(undefined, { timeZone: typeof TimeZone !== 'undefined' ? TimeZone.current() : undefined }) : '';
+    const time = timeOf(msg);
     // #240: another agent's request and its result, one card (agent-request.js)
     if (msg.role === 'request') return window.AgentRequest.cardHtml(msg, po.messages, { testid: 'po-request', owner: 'po', projectId: po.projectId });
     if (window.AgentRequest.inCard(msg)) return '';
@@ -600,16 +595,15 @@
         .map((name) => ` · <span class="badge" title="${t('backlog_po.for_this_question_only_the_saved')}">${t('backlog_po.for')} ${esc(name)}</span>`).join('');
       return `<div class="sup-wmsg user" data-testid="po-message-you"><div class="sup-wmsg-meta">${t('backlog_po.you')} ${esc(time)}${once}</div><div>${esc(msg.text)}</div>${files ? `<div class="po-files">${files}</div>` : ''}</div>`;
     }
-    // #189: the calibration it planned with (marked when it was for this question only)
-    // #205: and the Cost step ("Planned for Speed · Economy")
+    // #189: the calibration it planned with (marked when for this question only), #205: and the Cost step ("Speed · Economy")
     const once = msg.calibrationOverride || msg.costOverride;
     const calib = msg.calibration ? ` <span class="badge" title="${esc(`${once ? 'For this question only. ' : ''}${window.PoCalibration.tooltip(msg.calibration)}${msg.cost ? `\n\n${window.PoCalibration.cost.tooltip(msg.cost)}` : ''}`)}">${t('backlog_po.planned_for')} ${esc(window.PoCalibration.plannedFor(msg.calibration, msg.cost ?? null))}${once ? t('backlog_po.this_question') : ''}</span>` : '';
     msg = simulatedMeta(msg);
     const meta = `Product Owner · ${esc(time)}${msg.model ? ` · ${esc(msg.model)}` : ''} · ${esc(fmtCost(msg.costUsd || 0))}${calib}${msg.stopped ? ` <span class="badge warn" title="${t('backlog_po.you_stopped_this_turn_the_answer')}">${t('backlog_po.stopped')}</span>` : ''}`;
     return `<div class="sup-wmsg po-msg${msg.error ? ' error' : ''}" data-msg="${m}"><div class="sup-wmsg-meta">${meta}</div>
-      ${msg.mode === 'reorganize' && msg.answer?.nothingPlanned ? '' : `<div class="md md-compact">${msg.error ? esc(msg.text) : markdownHtml(msg.text || '')}</div>`}
+      ${window.BacklogPoReorganize.hidesText(msg) ? '' : `<div class="md md-compact">${msg.error ? esc(msg.text) : markdownHtml(msg.text || '')}</div>`}
       ${msg.invalid ? `<p class="small muted">${t(msg.mode === 'issue' ? 'backlog_po.the_answer_had_no_valid_draft' : 'backlog_po.the_answer_had_no_valid_proposal', { invalid: esc(msg.invalid) })}</p>` : ''}
-      ${proposalHtml(msg, m)}${issueHtml(msg.issue, m)}</div>`;
+      ${msg.mode === 'reorganize' ? window.BacklogPoReorganize.html(msg, m, proposalsCtx()) : answerHtml(msg.answer, m)}${issueHtml(msg.issue, m)}</div>`;
   }
 
   // Whether the conversation is scrolled to its end (or near it).
@@ -651,11 +645,11 @@
     // #234: locked while a question is in flight (the text box stays free). Drawn before the chat's
     // update, so the chat locks them too while its send is still in flight after ask() has ended
     const off = po.busy ? ' disabled' : '';
-    // #160: the reorganize suggestion asks in mode 'reorganize' itself (data-ask), whatever the roadmap holds
-    const chip = (key) => `<button class="chip" type="button" data-testid="po-pill" data-q="${esc(t(key))}"${ASK_MODES[key] ? ` data-ask="${ASK_MODES[key]}"` : ''}${off}>${esc(t(key))}</button>`;
+    const askOf = (key) => window.BacklogPoReorganize?.askMode?.(key); // #160: data-ask, the pill's own mode
+    const chip = (key) => `<button class="chip" type="button" data-testid="po-pill" data-q="${esc(t(key))}"${askOf(key) ? ` data-ask="${askOf(key)}"` : ''}${off}>${esc(t(key))}</button>`;
     $p('#po-chips').innerHTML = issueMode ? '' : [...MAIN_QUESTIONS.map(chip),
       `<button class="chip" type="button" data-testid="po-pill" data-mode="issue"${off} title="${t('backlog_po.describe_an_issue_the_product_owner')}">${t('backlog.register_an_issue')}</button>`,
-      ...(po.moreSuggestions ? moreQuestions().map(chip) : [`<button class="chip" type="button" data-testid="po-suggestion-more" data-more${off}>${t('backlog_po.suggestions_more')}</button>`])].join('');
+      ...(po.moreSuggestions ? [...MORE_QUESTIONS, ...(window.BacklogPoReorganize?.suggestions?.() || [])].map(chip) : [`<button class="chip" type="button" data-testid="po-suggestion-more" data-more${off}>${t('backlog_po.suggestions_more')}</button>`])].join('');
     $p('#po-chips').classList.toggle('hidden', issueMode);
     // #274: the messages, the question in flight, the live turn and the error, through the shared chat
     chat.update({ messages: po.messages, live: po.live, error: chatError(po.error), busy: po.busy, turn: turnFor(chat) });
@@ -911,10 +905,7 @@
   $p('#po-chips').onclick = (e) => {
     const c = e.target.closest('[data-q], [data-mode], [data-more]');
     if (c?.dataset.mode) setMode(c.dataset.mode);
-    else if (c && 'more' in c.dataset) { if (!po.busy) { po.moreSuggestions = true; render(); } } else if (c) {
-      if (!po.busy) po.askMode = c.dataset.ask || null; // #160: read (and cleared) by ask()
-      chat.ask(c.dataset.q);
-    }
+    else if (c && 'more' in c.dataset) { if (!po.busy) { po.moreSuggestions = true; render(); } } else if (c) { if (!po.busy) po.askMode = c.dataset.ask || null; chat.ask(c.dataset.q); } // #160: askMode, read by ask()
   };
   const DRAFT_ACTS = ['append', 'comment', 'create', 'create-assign', 'create-roadmap', 'discard', 'revise'];
   // an applied group's badge (#140): the Roadmap at its stage, or its run; the drawer gives way

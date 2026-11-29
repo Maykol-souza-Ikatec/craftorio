@@ -135,10 +135,16 @@ function demoPoConversation(ws, projectId, po = null) {
   fs.writeFileSync(path.join(ws.backlog, `${projectId}.po.jsonl`), messages.map((m) => JSON.stringify(m)).join('\n') + '\n');
 }
 
-// #160: "Reorganize the roadmap" and its simulated answer on the demo roadmap (no model call)
+// #160: "Reorganize the roadmap" and its simulated answer on the demo roadmap (no model call), with the statuses
+// the real turn sees (withStatus: an item that could not start is failed and held); a demo run: its summary's status
 function demoReorganize(ws, projectId, at) {
   const poReorganize = require('@craftorio/engine/domains/po/po-reorganize');
-  const data = { roadmap: JSON.parse(fs.readFileSync(path.join(ws.backlog, `${projectId}.roadmap.json`), 'utf8')), issues: DEMO_ISSUES };
+  const { withStatus } = require('@craftorio/engine/domains/roadmap/roadmap-status');
+  const runOf = (runId) => {
+    try { return { status: JSON.parse(fs.readFileSync(path.join(ws.runs, runId, 'summary.json'), 'utf8')).status || 'running' }; } catch { return { status: 'running' }; }
+  };
+  const stored = JSON.parse(fs.readFileSync(path.join(ws.backlog, `${projectId}.roadmap.json`), 'utf8'));
+  const data = { roadmap: withStatus(stored, runOf), issues: DEMO_ISSUES };
   const answer = poReorganize.normalize(poReorganize.mock({ data }), { data });
   return [
     { ts: at(170), role: 'user', mode: 'reorganize', text: 'Reorganize the roadmap' },

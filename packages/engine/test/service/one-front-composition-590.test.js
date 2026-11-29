@@ -37,7 +37,7 @@ const { createServer } = require('../../server');
 // #568: triggers:status; #30: onboarding:install-deps; #35: backlog:create-issue, backlog:update-issue,
 // backlog:close-issue and backlog:file-local for the local backlog of a project with no remote;
 // #74: architecture:estimate takes `others`; #49: cli-setup:start's `id` names gitleaks; #79: onboarding:setup-git
-// and the onboarding state's pushCheck; #57: onboarding:create's answers.kind).
+// and the onboarding state's pushCheck; #57: onboarding:create's answers.kind; #160: roadmap:reorganize).
 const MAIN_CONTRACT = 'dbf653719ffa';
 const TOKEN = 'test-token-0123456789';
 

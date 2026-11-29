@@ -23,7 +23,13 @@
 // - refused (throws) when nothing is planned.
 
 const path = require('path');
-const { isFinished, isRelease, refNumber, reorganizable, testsLater } = require('@craftorio/shared/roadmap-model');
+const {
+  isFinished,
+  isRelease,
+  refNumber,
+  reorganizable,
+  testsLater,
+} = require('@craftorio/shared/roadmap-model');
 const { itemIssues } = require('../backlog/issues');
 const { validGroupInputs, workflowInputs } = require('../po/po-chosen-inputs');
 

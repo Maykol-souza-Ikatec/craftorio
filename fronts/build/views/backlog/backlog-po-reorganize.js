@@ -149,9 +149,19 @@
     return true;
   }
 
+  // the drawer's "Reorganize the roadmap" suggestion, once the roadmap has stages; its pill asks in mode 'reorganize'
+  const SUGGESTION = 'backlog_po.suggest_reorganize_the_roadmap';
+  const suggestions = () => (actions()?.data?.()?.roadmap?.stages?.length ? [SUGGESTION] : []);
+  const askMode = (key) => (key === SUGGESTION ? 'reorganize' : null);
+  // nothing planned: the note says it, the message's own text is left out
+  const hidesText = (msg) => msg?.mode === 'reorganize' && !!msg.answer?.nothingPlanned;
+
   window.BacklogPoReorganize = {
     arrangementOf,
+    askMode,
+    hidesText,
     html,
     onClick,
+    suggestions,
   };
 })();

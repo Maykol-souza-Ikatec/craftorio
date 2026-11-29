@@ -200,7 +200,7 @@
   const refusedStart = (item) => !!item && !item.runId && !!item.error && !isFinished(item);
 
   /** #205: a test-backfill item (#631: or test-batch.yaml, its old alias) tests the issues the items before it implemented. */
-  const testsLater = (item) => ['test-backfill.yaml', 'test-batch.yaml'].includes(String(item?.workflow || '').split(/[\\/]/).pop());
+  const testsLater = (item) => ['test-backfill.yaml', 'test-batch.yaml'].includes(String(item?.workflow || '').split(/[\\/]/).pop() || '');
 
   /** An issue reference's number: a number, or an issue's `number`. */
   const refNumber = (ref) => Number(typeof ref === 'object' ? ref?.number : ref);
