@@ -230,6 +230,7 @@ const VALUE_OPTIONS = {
   '--review': 'review',
   '--roadmap': 'roadmap',
   '--source': 'source',
+  '--taken': 'taken',
 };
 
 function parseArgs(argv, views = VIEWS) {

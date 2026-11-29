@@ -13,7 +13,8 @@
 //                 not-found), its Retry and Edit; the simulation-only hook CRAFTORIO_E2E_REPO_ACCESS gives git's answer
 // --source new (with --mode repository, #108): Create new project's step 2 with "garden-log" typed while a
 // project holds that folder (projects:list answers it), so the folder line shows garden-log-2; --fill
-// "#wizard-new-name=" shows the required line, --fill "#wizard-new-name=Lista de Tarefas" the slug folder
+// "#wizard-new-name=" shows the required line, --fill "#wizard-new-name=Lista de Tarefas" the slug folder;
+// #99: the line reads <workspace>/repos/<slug>; --taken repos: an import's clone holds repos/garden-log (the refusal)
 //   analysis      a local git repository imported (file://, no network): the jobs and the cost, before the click
 //                 (#74: the simulation-only hook CRAFTORIO_E2E_ONBOARDING_COSTS gives the analyses their amounts)
 //   review        that repository analysed (simulated) and the review step
@@ -156,10 +157,15 @@ function stubRepos() {
 
 // #108 (--source new): a project already holds garden-log, so the wizard (projects:list at open) shows garden-log-2;
 // stubbed once Home shows its empty state, which it keeps
-function stubTakenProject() {
+// #99 (--taken repos): an imported project (another id) already has its clone in repos/garden-log, so the folder
+// line reads <workspace>/repos/garden-log and wizard-new-folder-taken names it (Next stays off)
+function stubTakenProject(taken) {
   const { ipcMain } = require('electron');
+  const list = taken === 'repos'
+    ? [{ id: 'garden-log-import', name: 'garden-log', folder: '/workspace/repos/garden-log' }]
+    : [{ id: 'garden-log', name: 'garden-log' }];
   ipcMain.removeHandler('projects:list');
-  ipcMain.handle('projects:list', () => [{ id: 'garden-log', name: 'garden-log' }]);
+  ipcMain.handle('projects:list', () => list);
 }
 
 // #743 (cloning): onboarding:start answers the clone running for a demo project, as a slow clone does.
@@ -188,7 +194,7 @@ async function open({ args, click, js, pause, win }) {
   if (mode === 'repository') stubRepos();
   if (mode === 'cloning') stubCloning(args.fork);
   await click('.nav-item[data-view="dashboard"]');
-  if (args.source === 'new') stubTakenProject();
+  if (args.source === 'new') stubTakenProject(args.taken);
   await click('[data-testid="home-empty-create-project"]');
   await waitFor(js, '[data-testid="project-wizard"] [data-step="start"][aria-current="step"]', 10000);
   if (mode === 'start') return;
@@ -197,7 +203,7 @@ async function open({ args, click, js, pause, win }) {
     await click('[data-testid="wizard-next"]');
     await waitFor(js, '#wizard-new-name', 5000);
     await typeIn(js, '#wizard-new-name', 'garden-log');
-    await waitFor(js, '[data-testid="wizard-new-folder"][title$="garden-log-2"]', 5000);
+    await waitFor(js, args.taken === 'repos' ? '[data-testid="wizard-new-folder-taken"]:not([hidden])' : '[data-testid="wizard-new-folder"][title$="garden-log-2"]', 5000);
     return;
   }
   if (mode === 'new-workflows') {
