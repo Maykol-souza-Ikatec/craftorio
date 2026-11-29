@@ -11,7 +11,12 @@
 
 'use strict';
 
-const { newOf, proofToolOf, seenOf, stillReported } = require('../../domains/security/security-workflow');
+const {
+  newOf,
+  proofToolOf,
+  seenOf,
+  stillReported,
+} = require('../../domains/security/security-workflow');
 
 const DEFAULT_SCANNERS = ['npm-audit', 'osv-scanner'];
 const MAX_LISTED = 20;
@@ -35,7 +40,6 @@ const methods = {
     const unprovable = !own && !!String(inputs.tool || '').trim() && String(inputs.kind || '') === 'code';
     const scanners = Array.isArray(step.scanners) && step.scanners.length ? step.scanners.map(String) : DEFAULT_SCANNERS;
     const tools = [...new Set([own, ...scanners].filter(Boolean))];
-    const said = (key, params = {}) => ({ message_key: `engine.${key}`, message_params: params });
     if (!tools.length) return { status: 'skipped', message: 'No security tool to run again.', ...said('security_rerun_no_tool') };
     const folder = this.ctx.worktree_dir || String(inputs.repo_path || '');
     const repo = this.machine.simulated ? '' : await this.machine.git(['remote', 'get-url', 'origin'], folder).then((s) => String(s).trim(), () => '');
@@ -52,16 +56,23 @@ const methods = {
     const brought = compared.length ? newOf(compared.flatMap((id) => answers[id].raws).filter((r) => !still.includes(r)), compared.flatMap((id) => before[id])) : [];
     const others = raws.filter((r) => !still.includes(r) && !brought.includes(r)).length;
     const base = { tools, failed, others, seen, still: still.slice(0, MAX_LISTED).map(plain), new: brought.slice(0, MAX_LISTED).map(plain) };
-    const named = brought.slice(0, MAX_LISTED).map((r) => `${r.package}@${r.version} (${(r.ids || []).slice(0, 3).join(', ')})`).join('; ');
-    if (still.length) return { ...base, status: 'fail', message: `The finding is still reported (${still.length} by ${tools.join(', ')}).${named ? ` The change also brought: ${named}.` : ''}`, ...said('security_rerun_still', { count: still.length }) };
-    if (brought.length) return { ...base, status: 'fail', message: `The finding is gone, but the change brought ${brought.length} new vulnerability(ies): ${named}. Fix them in the same change.`, ...said('security_rerun_new', { count: brought.length }) };
-    if (own && answers[own]?.error) return { ...base, status: 'error', message: `${own} could not run again, so nothing proves the finding gone: ${answers[own].error}`, ...said('security_rerun_error', { tool: own }) };
-    if (!own && !unprovable && !answered.length) return { ...base, status: 'error', message: `No scanner could run, so nothing proves the finding gone: ${failed.map((f) => `${f.tool}: ${f.error}`).join('; ')}`, ...said('security_rerun_error', { tool: tools.join(', ') }) };
-    if (unprovable) return { ...base, status: 'unproven', message: `${inputs.tool} reads the platform's alerts of the default branch, not this checkout: only the platform's scan of the pushed change proves the finding gone.`, ...said('security_rerun_unproven', { tool: String(inputs.tool) }) };
-    const extra = others ? ` The scanners report ${others} other finding(s), all already there before the fix.` : '';
-    return { ...base, status: 'pass', message: `${tools.join(', ')} no longer report the finding.${compared.length ? extra : ''}`, ...said('security_rerun_pass') };
+    return { ...base, ...verdictOf({ inputs, tools, own, unprovable, answers, answered, failed, still, brought, others, compared }) };
   },
 };
+
+const said = (key, params = {}) => ({ message_key: `engine.${key}`, message_params: params });
+
+// the final check's status and message from what the tools reported
+function verdictOf({ inputs, tools, own, unprovable, answers, answered, failed, still, brought, others, compared }) {
+  const named = brought.slice(0, MAX_LISTED).map((r) => `${r.package}@${r.version} (${(r.ids || []).slice(0, 3).join(', ')})`).join('; ');
+  if (still.length) return { status: 'fail', message: `The finding is still reported (${still.length} by ${tools.join(', ')}).${named ? ` The change also brought: ${named}.` : ''}`, ...said('security_rerun_still', { count: still.length }) };
+  if (brought.length) return { status: 'fail', message: `The finding is gone, but the change brought ${brought.length} new vulnerability(ies): ${named}. Fix them in the same change.`, ...said('security_rerun_new', { count: brought.length }) };
+  if (own && answers[own]?.error) return { status: 'error', message: `${own} could not run again, so nothing proves the finding gone: ${answers[own].error}`, ...said('security_rerun_error', { tool: own }) };
+  if (!own && !unprovable && !answered.length) return { status: 'error', message: `No scanner could run, so nothing proves the finding gone: ${failed.map((f) => `${f.tool}: ${f.error}`).join('; ')}`, ...said('security_rerun_error', { tool: tools.join(', ') }) };
+  if (unprovable) return { status: 'unproven', message: `${inputs.tool} reads the platform's alerts of the default branch, not this checkout: only the platform's scan of the pushed change proves the finding gone.`, ...said('security_rerun_unproven', { tool: String(inputs.tool) }) };
+  const extra = others ? ` The scanners report ${others} other finding(s), all already there before the fix.` : '';
+  return { status: 'pass', message: `${tools.join(', ')} no longer report the finding.${compared.length ? extra : ''}`, ...said('security_rerun_pass') };
+}
 
 // the fields of a raw finding the output keeps (no report, no long text)
 function plain(r) {

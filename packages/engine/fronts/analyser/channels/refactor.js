@@ -62,7 +62,7 @@ const {
 
 const { WORKFLOW } = refactorIssues;
 const WORKFLOW_NAME = 'refactor';
-// what a planned refactor runs on; #154: a Security finding's issue runs on the project's Fix workflow instead
+// what a planned refactor runs on; #159: a Security finding's issue runs on the Security workflow instead
 const REFACTOR_ITEM = { workflow: WORKFLOW, workflowName: 'Refactor', stageName: 'Refactor', inputs: null, score: true };
 // #159: the workflow the Security tab plans its findings on
 const SECURITY_WORKFLOW = 'security.yaml';
@@ -310,7 +310,7 @@ module.exports = (ctx) => {
   ctx.fileFinding = fileFinding;
 
   // #154 a finding of the Security tab: filed under its own title, text and `security` label ({ issue, issueUrl }),
-  // and planned on the project's Fix workflow, in a "Security" stage when no stage is open ({ stage, waiting })
+  // and planned on the Security workflow (#159, planSecurityIssue below), in a "Security" stage when no stage is open
   ctx.fileSecurityIssue = (projectId, { id, title, text: body, label }) => fileIssueOf(projectOf(projectId), { id: `security-${id}`, title }, { issue: { title, text: body, label }, draftsRoot: path.join(ctx.ws.root, 'security') });
   // #158: a finding of a public repository: a local issue (never pushed), numbered past the synced ones so the
   // roadmap and the runs read it like any other ({ issue, issueUrl: null })

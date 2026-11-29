@@ -1,5 +1,5 @@
 {
- "hash": "495465ff25a7",
+ "hash": "009dd0d52a00",
  "entries": [
   {
    "send": "agents-window:agent",
@@ -14822,6 +14822,9 @@
            "type": "null"
           }
          ]
+        },
+        "withoutMajor": {
+         "type": "integer"
         }
        },
        "required": [
@@ -15100,6 +15103,9 @@
            "type": "null"
           }
          ]
+        },
+        "withoutMajor": {
+         "type": "integer"
         }
        },
        "required": [
@@ -15373,6 +15379,9 @@
            "type": "null"
           }
          ]
+        },
+        "withoutMajor": {
+         "type": "integer"
         }
        },
        "required": [
@@ -15535,6 +15544,9 @@
            "type": "null"
           }
          ]
+        },
+        "withoutMajor": {
+         "type": "integer"
         }
        },
        "required": [

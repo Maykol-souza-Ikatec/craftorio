@@ -95,6 +95,10 @@ async function osvScanner({ project, find, exec, signal }) {
   return { raws: parsers.parseOsv(report, project.folder) };
 }
 
+/**
+ * gitleaks over the history, or (#159 `checkout`) over the checkout's current files only.
+ * @param {{ project: any, find: Function, signal?: AbortSignal, checkout?: { target?: string } | null }} opts
+ */
 async function gitleaks({ project, find, signal, checkout = null }) {
   const found = await find('gitleaks');
   if (!found) throw notInstalled('gitleaks');

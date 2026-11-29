@@ -23,7 +23,12 @@
 
 'use strict';
 
-const { isMalicious, packageKey, sameDependency, withoutMajor } = require('./security-findings');
+const {
+  isMalicious,
+  packageKey,
+  sameDependency,
+  withoutMajor,
+} = require('./security-findings');
 const { compareVersions } = require('./security-parsers');
 
 const KINDS = ['code', 'dependency', 'malicious', 'secret'];
