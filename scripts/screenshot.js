@@ -73,6 +73,8 @@
 //   --keep-awake <s>   off | idle | active | error: the Keep awake switch (#162, Workflows header,
 //                      Settings › Execution, the sidebar's moon-off item); active and error show
 //                      demo states (2 runs, roadmap stage 3/6; a blocker that failed to start)
+//   --stable <state>   settings: the stable release check (#171): update (the "new version" banner with
+//                      its changelog; --tab about: the last check) | current (up to date) | main (off)
 //   --missing-clis     usage, settings: Claude Code, Grok, gh and glab not installed, no speech-to-text
 //                      CLI and gh without the "user" scope (the install commands and their play
 //                      buttons, #147)
@@ -230,6 +232,7 @@ const VALUE_OPTIONS = {
   '--review': 'review',
   '--roadmap': 'roadmap',
   '--source': 'source',
+  '--stable': 'stable',
   '--taken': 'taken',
 };
 

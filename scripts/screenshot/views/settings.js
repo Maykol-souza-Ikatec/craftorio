@@ -5,6 +5,9 @@
 // machine-unknown (the threads cannot be read: today's defaults), machine-suggestion (auto, on, and
 // the memory guard held or stopped runs on 3 days of the last 7: the suggestion and its Apply),
 // workspace-refused (#106: Change… picked a folder with another project's files, the refusal shown).
+// --stable <state> (#171): the stable release check, answered by its simulation hook (no git):
+// update (a newer release out: the banner with its changelog, About's last check "new version"),
+// current (up to date: no banner, About's last check "up to date") or main (a checkout of main: off).
 
 const fs = require('fs');
 const os = require('os');
@@ -36,8 +39,30 @@ function demoMemoryGuard(ws) {
   for (const [id, events] of runs) writeEvents(path.join(ws.runs, id), id, events);
 }
 
+// --stable (#171): the release check's simulation hook (engine/simulation.js e2eReleaseCheck), set
+// before the app loads; the version is a minor above the app's own (Electron's when run as a script),
+// and the last check is recorded so About shows it however soon the window opens
+function demoStableRelease(ws, workspace, state) {
+  let current = '1.2.0';
+  try { current = require('electron').app?.getVersion() || current; } catch { /* plain Node: the seed tests */ }
+  const [major, minor] = current.split('.').map((n) => Number(n) || 0);
+  const version = state === 'update' ? `${major}.${minor + 1}.0` : current;
+  const changelog = [
+    '### Minor changes',
+    '- The app tells a stable install when a new release is out, with Update now and Later',
+    '- Settings › About: the release check on/off and the last check',
+    '### Patch changes',
+    '- The Security tab follows a scan the service started',
+  ].join('\n');
+  process.env.CRAFTORIO_E2E_RELEASE_CHECK = JSON.stringify({ branch: state === 'main' ? 'main' : 'stable', version, changelog });
+  if (state === 'main') return;
+  const lastCheck = { at: Date.now() - 5 * 60e3, status: state, version: state === 'update' ? version : null };
+  workspace.writeSettings(ws, { releaseCheck: { lastCheck } });
+}
+
 function seed({ args, ws, workspace, project }) {
   demoDepsCache(ws, project.id);
+  if (args.stable) demoStableRelease(ws, workspace, args.stable);
   const cr = { enabled: true, max: 3, perProject: null, countSimulations: false };
   if (args.mode === 'machine-manual') workspace.writeSettings(ws, { concurrentRuns: cr, machineProfile: { mode: 'manual', concurrentRuns: 3, testWorkers: 2 } });
   if (args.mode === 'machine-suggestion') {
@@ -82,6 +107,9 @@ module.exports = {
     'machine-unknown',
     'workspace-refused',
   ],
+  options: {
+    stable: ['current', 'main', 'update'],
+  },
   seed,
   tabs: ['general', 'agents', 'execution', 'phone', 'about'],
 };
