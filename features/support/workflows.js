@@ -28,6 +28,14 @@ const FIX = {
   title: 'Fix',
 };
 
+// security.yaml (#159): fixes one security finding; a dependency finding that only a major upgrade fixes
+// stops at its major_gate (#165: read in the interface language)
+const SECURITY = {
+  file: 'security.yaml',
+  name: 'security',
+  title: 'Security',
+};
+
 // feature.yaml's inputs: mode local | remote | fork, validation auto | validated
 const LOCAL = { mode: 'local' };
 const REMOTE = { mode: 'remote' };
@@ -57,6 +65,7 @@ module.exports = {
   FORK,
   LOCAL,
   REMOTE,
+  SECURITY,
   TEST_BACKFILL,
   VALIDATED,
   fileOf,
