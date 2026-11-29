@@ -117,6 +117,59 @@ Then('{int} findings of {string} show the same issue', async ({ e2e }, count, ta
   await expect(finding(e2e.window, target).getByTestId('security-create-issue')).toHaveCount(0);
 });
 
+// #159: "Fix all without a major upgrade" (data-testid="security-fix-all-no-major") plans one roadmap item on the
+// Security workflow for every open finding that needs no major upgrade
+When('I fix all the findings without a major upgrade', async ({ e2e }) => {
+  const button = section(e2e.window).getByTestId('security-fix-all-no-major');
+  await expect(button).toBeEnabled({ timeout: LOAD_TIMEOUT });
+  await expect(button).toHaveText(/fix all without a major upgrade/i);
+  await button.click();
+  // planned: the findings it took show their issue on a roadmap stage
+  await expect(finding(e2e.window, 'minimist').first().getByTestId('security-finding-stage')).toBeVisible({ timeout: RUN_TIMEOUT });
+});
+
+// #159: on the Roadmap, a Security item lists its findings in its row (data-testid="roadmap-item-findings", one
+// data-testid="roadmap-item-finding" each, "<package> <version>" like the Security tab); its workflow's group names
+// the workflow (data-testid="roadmap-workflow-name", features/support/roadmap-row.js)
+const escapeRe = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const roadmapFindings = (page) => page.getByTestId('roadmap-item-finding');
+const roadmapItemOf = (page, target) =>
+  page.getByTestId('roadmap-item').filter({ has: roadmapFindings(page).filter({ hasText: target }) });
+const workflowGroups = (page, name) =>
+  page.getByTestId('roadmap-workflow').filter({ has: page.getByTestId('roadmap-workflow-name').filter({ hasText: new RegExp(`^\\s*${escapeRe(name)}\\s*$`, 'i') }) });
+
+Then('the roadmap has {int} item(s) on the workflow {string}', async ({ e2e }, count, name) => {
+  await expect(workflowGroups(e2e.window, name).first()).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(workflowGroups(e2e.window, name).getByTestId('roadmap-item')).toHaveCount(count);
+});
+
+Then('the roadmap item of the finding {string} is on the workflow {string}', async ({ e2e }, target, name) => {
+  const page = e2e.window;
+  await expect(roadmapItemOf(page, target)).toHaveCount(1, { timeout: LOAD_TIMEOUT });
+  const group = page.getByTestId('roadmap-workflow').filter({ has: roadmapItemOf(page, target) });
+  await expect(group.getByTestId('roadmap-workflow-name')).toHaveText(new RegExp(`^\\s*${escapeRe(name)}\\s*$`, 'i'));
+});
+
+Then('the roadmap item of the finding {string} lists {int} findings', async ({ e2e }, target, count) => {
+  const item = roadmapItemOf(e2e.window, target);
+  await expect(item.getByTestId('roadmap-item-findings')).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(item.getByTestId('roadmap-item-finding')).toHaveCount(count);
+});
+
+Then('the roadmap item of the finding {string} lists the findings {string} and {string}', async ({ e2e }, target, a, b) => {
+  const item = roadmapItemOf(e2e.window, target);
+  await expect(item.getByTestId('roadmap-item-findings')).toBeVisible({ timeout: LOAD_TIMEOUT });
+  for (const other of [a, b]) {
+    await expect(item.getByTestId('roadmap-item-finding').filter({ hasText: other }).first(), other).toBeVisible();
+  }
+});
+
+Then('the roadmap item of the finding {string} does not list the finding {string}', async ({ e2e }, target, other) => {
+  const item = roadmapItemOf(e2e.window, target);
+  await expect(item.getByTestId('roadmap-item-findings')).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(item.getByTestId('roadmap-item-finding').filter({ hasText: other })).toHaveCount(0);
+});
+
 When('I accept the risk of the finding {string} because {string}', async ({ e2e }, target, reason) => {
   const row = finding(e2e.window, target).first();
   await row.getByTestId('security-finding-more').click();

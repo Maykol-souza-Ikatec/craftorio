@@ -145,7 +145,7 @@ test('#154 Create issue and prioritize plans the issue in a Security stage; a cl
   const roadmap = roadmaps.readRoadmap(ws.backlog, projectId);
   const stage = roadmap.stages.find((s) => s.items.some((x) => x.issues.some((i) => Number(i.number) === FIRST_ISSUE)));
   assert.equal(stage.name, 'Security');
-  assert.match(stage.items[0].workflow, /fix/i, 'the project\'s Fix workflow');
+  assert.equal(stage.items[0].workflow, 'security.yaml', 'the Security workflow (#159)');
   writeBacklog([5, 501, 502].map(roadmapIssue).concat([{ ...roadmapIssue(FIRST_ISSUE), state: 'closed' }]));
   const view = await call('security:findings');
   assert.equal(byPackage(view.findings, 'axios')[0].state, 'fixed');

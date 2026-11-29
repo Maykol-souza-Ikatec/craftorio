@@ -1,0 +1,55 @@
+// #159: a whole mock run of workflows/security.yaml for the integration tests (slow/security-*-159.slow.test.js).
+// Registers no test (test/test-suite-layout-305-306.test.js). The workflow is loaded when the run is built
+// (the file is written after the tests: tests first).
+// runSecurity(t, { inputs, mockSequences, answer }) → { events, transitions, visited, gates, finished, repo }
+// - the repository: a copy of the template one (helpers/git-fixture.js), the run in Local mode by default;
+// - mockSequences: the run's (merged over verdict approved and a passing suite); the final check's recorded
+//   tool outputs go in mockSequences.security_rerun.final_check (security-demo.js demoOutputs()'s shape);
+// - answer(ev): what a gate gets: 'stop' stops the run there, { choice, note } or a choice id / boolean;
+//   undefined: the gate's first choice (or approved), as --auto-approve.
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { WorkflowRun } = require('../../engine/workflow');
+const { repoFromTemplate } = require('./git-fixture');
+const { runUntilStall } = require('./run-watch');
+
+const WORKFLOW = path.join(__dirname, '..', '..', '..', '..', 'workflows', 'security.yaml');
+
+async function runSecurity(t, { inputs = {}, mockSequences = {}, answer = () => undefined } = {}) {
+  process.env.CRAFTORIO_MOCK_DELAY_SCALE = '0.02';
+  const repo = repoFromTemplate(t);
+  const runsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'security-159-runs-'));
+  t.after(() => fs.rmSync(runsDir, { recursive: true, force: true, maxRetries: 5 }));
+  const run = new WorkflowRun({
+    file: WORKFLOW,
+    inputs: { task: 'Fix the security finding', repo_path: repo, mode: 'local', check_command: 'node --version', secret_scan: 'off', ...inputs },
+    mock: true,
+    runsDir,
+    mockSequences: { verdict: ['approved'], ...mockSequences, suite: { suite: ['pass'], ...(mockSequences.suite || {}) } },
+  });
+  const events = [];
+  run.on('event', (ev) => {
+    events.push(ev);
+    if (ev.type !== 'approval.requested') return;
+    const said = answer(ev);
+    if (said === 'stop') { setImmediate(() => run.stop()); return; }
+    const choices = ev.choices || [];
+    const choice = said && typeof said === 'object' ? said.choice : said;
+    const value = choice !== undefined ? choice : (choices.length ? choices[0].id : true);
+    setImmediate(() => run.resolveApproval(ev.approval_id, value, 'user', (said && said.note) || ''));
+  });
+  await runUntilStall(run, { stallMs: 15000 }).catch((e) => { events.push({ type: 'test.stalled', error: e.message }); });
+  const transitions = events.filter((e) => e.type === 'step.transition').map((e) => `${e.from}>${e.to}`);
+  return {
+    events, repo, transitions,
+    visited: [...new Set(events.filter((e) => e.type === 'step.started').map((e) => e.step_id))],
+    gates: events.filter((e) => e.type === 'approval.requested'),
+    finished: events.find((e) => e.type === 'workflow.finished') || null,
+    stalled: events.find((e) => e.type === 'test.stalled') || null,
+  };
+}
+
+module.exports = {
+  runSecurity,
+};
