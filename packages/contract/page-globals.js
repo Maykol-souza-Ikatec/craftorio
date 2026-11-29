@@ -81,6 +81,7 @@ var api;
 /** @type {PageFunction} */ var ProjectWizardReview;
 /** @type {any} */ var SetupRows;
 /** @type {PageFunction} */ var ProjectWizardResume;
+/** @type {PageFunction} */ var ProjectWizardTerminal;
 /** @type {PageFunction} */ var ProjectWizardTray;
 /** @type {PageFunction} */ var ProjectWizardWorkModel;
 /** @type {PageObject} */ var ReleaseName;

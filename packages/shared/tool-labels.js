@@ -1,3 +1,4 @@
+// @ts-check
 // A model's tool call in words (#140, moved down from packages/ui-kit/live-turn.js so the engine words them too):
 // - stepLabel({ name, input }): what the call does ("Reading packages/engine/domains/roadmap/roadmap.js", "Searching
 //   the code for dispatchRoadmaps", "Reading the app's data (list runs)"): an MCP tool's raw id never shows;
@@ -7,7 +8,8 @@
 // onboarding analysis log (packages/engine/service/areas/project-onboarding.js) its Oracle turns' tool calls.
 // Browser: window.ToolLabels; Node: module.exports.
 (function (root) {
-  const t = (...a) => (typeof module === 'object' && module.exports ? require('./i18n') : root.I18n)?.t(...a) ?? a[0];
+  /** @type {(key: string, vars?: object) => string} */
+  const t = (key, vars) => (typeof module === 'object' && module.exports ? require('./i18n') : root.I18n)?.t(key, vars) ?? key;
 
   const cut = (s, n) => { const x = String(s || '').replace(/\s+/g, ' ').trim(); return x.length > n ? `${x.slice(0, n - 1)}…` : x; };
   // a path's last segments: what the owner recognises (the whole path is the step's tooltip)
@@ -29,7 +31,7 @@
     return t('live_turn.running_command', { command: cut(c, 60) });
   }
 
-  /** What a tool call does, as the activity line says it. */
+  /** What a tool call does, as the activity line says it. @param {{ name?: string, input?: any }} [call] */
   function stepLabel({ name = '', input = {} } = {}) {
     const i = input || {};
     const mcp = String(name).match(/^mcp__[^_]+(?:_[^_]+)*?__(.+)$/);

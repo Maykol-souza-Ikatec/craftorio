@@ -45,20 +45,13 @@
 // no push permission or push check is read (its runs push to the folder), and with no remote the profile is local.
 // #98: a plain file:// folder (or a repository without a commit) imports as a copy of its files with one first commit
 // (folder-import.js planFolderImport; folderLimitBytes refuses a large one: folder-too-large); inspectFolder answers the wizard.
-// #140: one analysis log per onboarding, <projectsDir>/onboarding/<id>.log (with the project's data, never in the clone;
-// emptied by start), the state's `logPath`, followed read-only by the wizard's step 3 terminal (onboarding:log-tail,
-// logTail): one line per event, `[ISO time] text`: each job's start and end (its name as the phases list says it,
-// onboarding.job_<id>; the end with its time and cost, "free" or "$0.42", or "failed" with the error), the commands
-// (`$ git clone <repo> <folder>`, the facts' `$ git log …`) and the Oracle turns' tool calls in words (shared
-// tool-labels.js stepLabel, never a raw mcp__ id). Every line goes through redact-baseline.js (no token is written).
-// Each job also has startedAt while it runs, endedAt and durationMs once it ended (the wizard's live times).
+// #140: one analysis log per onboarding (service/project-onboarding-log.js), the state's `logPath`, followed by the wizard's
+// step 3 terminal; each job has startedAt while it runs, endedAt and durationMs once it ended (the wizard's live times).
 
 const fs = require('fs');
 const path = require('path');
-const I18n = require('@craftorio/shared/i18n');
 const OnboardingModel = require('@craftorio/shared/onboarding-model');
 const Platforms = require('@craftorio/shared/platforms');
-const ToolLabels = require('@craftorio/shared/tool-labels');
 // #848: the platform the gh E2E hook stands for, the GitHub adapter's own id (#351: no platform literal here)
 const { id: E2E_REPOS_PLATFORM } = require('@craftorio/shared/platforms/github');
 const agents = require('../../domains/agents/agents');
@@ -69,7 +62,7 @@ const folderImport = require('../../domains/project/folder-import');
 const issues = require('../../domains/backlog/issues');
 const projectMap = require('../../domains/project/project-map');
 const projects = require('../../domains/project/projects');
-const { redactBaseline } = require('../../engine/redact-baseline');
+const { createOnboardingLog } = require('../project-onboarding-log');
 const { logTail } = require('../../domains/session/session-tail');
 const seedRuns = require('../seed-runs');
 const simulation = require('../../engine/simulation');
@@ -152,17 +145,6 @@ function failureOf(e) {
   const code = OnboardingModel.FAILURE_CODES.find((c) => FAILURE_TESTS[c](e, error)) || 'failed';
   return { code, ...(code === 'cli-missing' ? { cli: /** @type {RegExpMatchArray} */ (error.match(CLI_MISSING))[1] } : {}), reason: line };
 }
-
-// #140: the analysis log's words: a job's time ("40ms", "1.2s", m:ss from a minute), its cost ("free" when no
-// model was paid, else "$0.42") and its name as the wizard's phases list says it
-const tookText = (ms) => {
-  const n = Math.max(0, Math.round(Number(ms) || 0));
-  if (n < 1000) return `${n}ms`;
-  if (n < 60000) return `${(n / 1000).toFixed(1)}s`;
-  return `${Math.floor(n / 60000)}:${String(Math.floor(n / 1000) % 60).padStart(2, '0')}`;
-};
-const costText = (job) => (!job?.simulated && Number.isFinite(job?.costUsd) && job.costUsd > 0 ? `$${job.costUsd.toFixed(2)}` : 'free');
-const phaseName = (id) => I18n.t(`onboarding.job_${id}`);
 
 // an E2E hook's comma-separated list of names (the environment variable named)
 const listed = (name) => String(process.env[name] || '').split(',').map((s) => s.trim()).filter(Boolean);
@@ -434,40 +416,8 @@ function createOnboarding({ projectsDir, reposDir, git = execGit, cli = machineC
     return Number.isFinite(cost) ? { costUsd: cost } : {};
   }
 
-  // #140: the project's analysis log; each line stamped and redacted, appended (a write that fails never fails
-  // the onboarding: the log only tells what happened)
-  const logPathOf = (id) => path.join(projectsDir, 'onboarding', `${id}.log`);
-  function logLine(id, text) {
-    const at = new Date().toISOString();
-    const lines = String(text).split(/\r?\n/).filter((l) => l.trim()).map((l) => redactBaseline(`[${at}] ${l}`));
-    if (!lines.length) return;
-    try {
-      fs.mkdirSync(path.dirname(logPathOf(id)), { recursive: true });
-      fs.appendFileSync(logPathOf(id), `${lines.join('\n')}\n`);
-    } catch { /* the log only */ }
-  }
-  const resetLog = (id) => { try { fs.rmSync(logPathOf(id), { force: true }); } catch { /* the log only */ } };
-  // an Oracle turn's item: its tool calls in words (never a raw mcp__ id)
-  const toolLine = (id) => (it) => { if (it?.kind === 'tool_call') logLine(id, `  · ${ToolLabels.stepLabel(it)}`); };
-  // a job's clock: startedAt when it starts, endedAt and durationMs when it ends (from its startedAt)
-  const started = () => ({ startedAt: new Date().toISOString() });
-  function ended(id, name) {
-    const at = Date.parse(states.get(id)?.jobs?.[name]?.startedAt);
-    const now = Date.now();
-    return { endedAt: new Date(now).toISOString(), durationMs: Number.isFinite(at) ? Math.max(0, now - at) : 0 };
-  }
-  // a job's end line: its time and cost, or that it failed and why
-  function endLine(id, name, job) {
-    const took = tookText(job.durationMs);
-    if (job.status === 'failed') logLine(id, `✗ ${phaseName(name)} failed after ${took}: ${job.error || job.reason || 'no reason was given.'}`);
-    else logLine(id, `✓ ${phaseName(name)} done in ${took} · ${costText(job)}`);
-  }
-  // a job ended: its state (with its clock) and its end line
-  function endJob(id, name, job) {
-    const value = { ...job, ...ended(id, name) };
-    change(id, {}, { [name]: value });
-    endLine(id, name, value);
-  }
+  // #140: the project's analysis log (project-onboarding-log.js)
+  const { endJob, logPathOf, resetLog, startLine, started, toolLine, waitLine } = createOnboardingLog({ projectsDir, jobOf: (id, name) => states.get(id)?.jobs?.[name], change });
 
   // a job of the chain: running (with the machine slot when `heavy`), then done or failed → its result, or null;
   // input() is read inside, so a removed project fails the job instead of escaping
@@ -477,9 +427,7 @@ function createOnboarding({ projectsDir, reposDir, git = execGit, cli = machineC
       if (heavy) slot = await slots.acquireSlot(SLOT, { dir: slotsDir, pollMs, holder: `onboarding ${id} (${name})`, inherit: '' });
       change(id, {}, { [name]: { status: 'running', ...started() } });
       const given = input();
-      logLine(id, `▶ ${phaseName(name)} started`);
-      // #140: the facts read the history as architecture-facts.js asks git
-      if (name === 'facts') logLine(id, '$ git log --no-merges -M --name-status');
+      startLine(id, name); // #140
       const result = await jobs[name]({ ...given, onItem: toolLine(id) });
       if (result?.refused) throw Object.assign(new Error(result.refused.text || String(result.refused.reason || result.refused)), { refused: true });
       // #725: a profile job without a profile failed (its Retry runs it again)
@@ -490,7 +438,7 @@ function createOnboarding({ projectsDir, reposDir, git = execGit, cli = machineC
       const profile = result?.profile ? withForkMode(withRemoteMode(result.profile, projectOf(id)), states.get(id)?.fork) : null;
       // #74: git's profile, the rest of it paid: it waits for the analysis (startPaid)
       if (result?.needsOracle) {
-        logLine(id, `✓ ${phaseName(name)}: git's part read in ${tookText(ended(id, name).durationMs)} · free; the rest waits for the analysis`);
+        waitLine(id, name);
         change(id, {}, { [name]: { status: 'waiting', profile } });
         return { result };
       }
@@ -583,14 +531,10 @@ function createOnboarding({ projectsDir, reposDir, git = execGit, cli = machineC
       await workOf(id).cli;
       const p = projects.readProject(projectsDir, id);
       if (p.status !== 'ready') {
-        const clone = { status: 'failed', error: p.cloneError || null, ...ended(id, 'clone') };
-        change(id, { status: 'failed', code: 'clone-failed', reason: `The clone failed: ${p.cloneError || 'no reason was given.'}` }, { clone });
-        endLine(id, 'clone', clone);
+        endJob(id, 'clone', { status: 'failed', error: p.cloneError || null }, { status: 'failed', code: 'clone-failed', reason: `The clone failed: ${p.cloneError || 'no reason was given.'}` });
         return;
       }
-      const clone = { status: 'done', ...ended(id, 'clone') };
-      change(id, { status: 'ready', code: undefined, reason: undefined, deps: depsOf(p) }, { clone });
-      endLine(id, 'clone', clone);
+      endJob(id, 'clone', { status: 'done' }, { status: 'ready', code: undefined, reason: undefined, deps: depsOf(p) });
       checkPush(id).catch(() => {});
       startFree(id);
       if (workOf(id).wanted) startPaid(id);
@@ -629,8 +573,7 @@ function createOnboarding({ projectsDir, reposDir, git = execGit, cli = machineC
     change(id, { status: 'cloning', code: undefined, reason: undefined }, { ...waiting, clone: { status: 'running', ...started() } });
     // #140: the clone's command as run (projects.js cloneJob: the source folder, else the repository)
     const p = projectOf(id);
-    logLine(id, `▶ ${phaseName('clone')} started`);
-    if (p) logLine(id, `$ git clone ${p.source || p.repo} ${p.folder}`);
+    startLine(id, 'clone', p ? `git clone ${p.source || p.repo} ${p.folder}` : '');
     follow(id);
   }
 

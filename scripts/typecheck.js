@@ -98,11 +98,13 @@ const CHECKED = [
   'packages/engine/service/areas/runs.js',
   'packages/engine/service/channels/nightwatch.js',
   'packages/engine/service/channels/roadmap.js',
+  'packages/engine/service/project-onboarding-log.js',
   'packages/shared/onboarding-model.js',
   'packages/shared/orchestrator-models.js',
   'packages/shared/platforms/github.js',
   'packages/shared/platforms/gitlab.js',
   'packages/shared/roadmap-model.js',
+  'packages/shared/tool-labels.js',
   'packages/shared/types.js',
   'packages/shared/ui-files.js',
 ];

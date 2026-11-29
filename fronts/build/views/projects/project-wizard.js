@@ -113,18 +113,18 @@
   const workModel = window.ProjectWizardWorkModel({ cur: () => cur, recommended: column.recommended }); // #633: step 3's work model section
   const localFolder = window.ProjectWizardFolder({ cur: () => cur, render: () => render() }); // #98: what the picked folder is
   const resume = window.ProjectWizardResume({ close: () => close(), cur: () => cur, names, remember: (s) => remember(s), render: () => render(), toAnalysis: () => toAnalysis() });
+  // cliWarning … pushNotice: the repository step's notices (CLI missing or signed out; #738 no push access)
   const {
+    cliWarning,
+    forkNotice,
+    forkPending,
     jobReason,
     kindField,
     pickedWorkflows,
     profileOf,
+    pushNotice,
     workflowsColumn,
   } = column;
-  // the repository step's notices (CLI missing or signed out; #738 no push access)
-  const cliWarning = (cli) => column.cliWarning(cli);
-  const forkNotice = (o) => column.forkNotice(o);
-  const forkPending = (o) => column.forkPending(o);
-  const pushNotice = (o) => column.pushNotice(o);
   const failedPaid = (s) => PAID.find((id) => s?.jobs?.[id]?.status === 'failed') || null;
   // #724: the progress tray, hidden while the wizard is open (project-wizard-tray.js)
   const tray = window.ProjectWizardTray({
@@ -141,12 +141,7 @@
     wizardOpen: () => !!cur && !root?.hidden, // #740: hidden while Settings › Agents & CLIs is open
   });
   // #740: the gh / glab error, Open Setup → Settings › Agents & CLIs (project-wizard-cli.js)
-  const { errorBlock, openSetup, titleOf } = window.ProjectWizardCli({
-    cur: () => cur,
-    refresh: (checkAgain) => { tray.refresh(); if (checkAgain) loadAccounts(); },
-    render: () => render(),
-    root: () => root,
-  });
+  const { errorBlock, openSetup, titleOf } = window.ProjectWizardCli({ cur: () => cur, refresh: (checkAgain) => { tray.refresh(); if (checkAgain) loadAccounts(); }, render: () => render(), root: () => root });
   const retryButton = (id) => `<button type="button" class="btn sm" data-act="retry" data-testid="wizard-job-retry-${id}">${esc(t('onboarding.retry'))}</button>`;
   const costs = window.ProjectWizardCosts({ column, cur: () => cur, jobOf: (id) => jobOf(id), jobTime: terminal.jobTime, jobs: JOBS, money, paid: PAID, renderSoon: () => renderSoon(), retryButton }); // #74
 
