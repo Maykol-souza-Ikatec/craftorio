@@ -114,11 +114,11 @@ test('#625 lintMockup finds nothing in markup that only uses declared tokens', (
 
 // ---- estimateCost ------------------------------------------------------------------------------
 
+// generate-screen follows the chosen designer model since #194 (Fable 5.2 by default): mockup-model-194.test.js.
 test('#625 estimateCost gives the D15 table for each action', () => {
   const { estimateCost } = load();
-  assert.deepEqual(['build-kit', 'generate-screen', 'chat-edit', 'review-screen', 'lint'].map((a) => estimateCost(a)), [
+  assert.deepEqual(['build-kit', 'chat-edit', 'review-screen', 'lint'].map((a) => estimateCost(a)), [
     { model: 'opus', min: 1.5, max: 4 },
-    { model: 'opus', min: 0.4, max: 1.2 },
     { model: 'sonnet', min: 0.03, max: 0.3 },
     { model: 'sonnet', min: 0.1, max: 0.4 },
     { model: null, min: 0, max: 0 },

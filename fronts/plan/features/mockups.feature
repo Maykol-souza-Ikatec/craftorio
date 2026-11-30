@@ -172,3 +172,40 @@ Feature: Project mockups in Plan & Design
     When I open "Mockups" in the sidebar
     Then the Mockups gallery card of "Orders dashboard" shows "Failed" with "Try again"
     And the Mockups gallery card of "Orders dashboard" does not show "Drawing…"
+
+  # #194: the New mockup dialog chooses the designer's provider and model (window.ChatModels), Claude Code /
+  # Fable 5.2 by default and recommended for mockups; the estimate follows the chosen model; the choice is
+  # remembered per project and the editor's chat uses the model the screen was made with. The CLIs are
+  # made ready (or missing) by the simulation hooks CRAFTORIO_E2E_CLI_READY / CRAFTORIO_E2E_CLI_MISSING, so
+  # the real machine's CLIs do not matter; the simulated designer calls no model whatever is selected.
+  @issue-194
+  Scenario: New mockup proposes Claude Code with Fable 5.2, recommended for mockups, and its estimate names Fable
+    Given the app is open on a machine where "Claude Code" and "Codex CLI" are ready
+    When I open "Mockups" in the sidebar
+    And I open the New mockup dialog
+    Then the New mockup dialog has the provider "Claude Code" and the model "Fable 5.2" selected
+    And the New mockup dialog recommends "Fable 5.2" for mockups
+    And the New mockup estimate names "Fable"
+
+  @issue-194
+  Scenario: A mockup created with Codex in simulation keeps Codex's model in its chat and for the next mockup
+    Given the app is open on a machine where "Claude Code" and "Codex CLI" are ready
+    When I open "Mockups" in the sidebar
+    And I open the New mockup dialog
+    And I choose the provider "Codex CLI" and the model "gpt-6-luna" in the New mockup dialog
+    Then the New mockup estimate names "Luna" and not "Fable"
+    When I create the mockup "Orders dashboard" from the prompt "A table of the latest orders with an Export button" in the New mockup dialog
+    Then the Mockups gallery shows the mockup "Orders dashboard"
+    When I open the mockup "Orders dashboard" in its editor window
+    Then the mockup editor window shows the canvas
+    And the designer chat's model is "gpt-6-luna"
+    When I open the New mockup dialog
+    Then the New mockup dialog has the provider "Codex CLI" and the model "gpt-6-luna" selected
+    And the New mockup dialog recommends "Fable 5.2" for mockups
+
+  @issue-194
+  Scenario: A CLI that is not installed is offered disabled with the reason
+    Given the app is open on a machine where "Claude Code" and "Codex CLI" are ready and "Grok Build" is not installed
+    When I open "Mockups" in the sidebar
+    And I open the New mockup dialog
+    Then the New mockup dialog offers "Grok Build" disabled because it is not installed

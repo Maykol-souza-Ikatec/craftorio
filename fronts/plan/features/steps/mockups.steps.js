@@ -752,3 +752,114 @@ Then('the designer chat cannot be written in', async ({ e2e }) => {
   await expect.poll(() => fields.count(), { timeout: LOAD_TIMEOUT, message: 'the designer chat has its composer' }).toBeGreaterThan(0);
   for (let i = 0, n = await fields.count(); i < n; i += 1) await expect(fields.nth(i)).toBeDisabled();
 });
+
+// ---- #194 the designer's provider and model ---------------------------------------------------------
+// The New mockup dialog has a provider select and a model select (from window.ChatModels, the provider
+// registry); default Claude Code / Fable 5.2 (claude-fable-5-2), recommended for mockups; the estimate
+// follows the chosen model; the choice is remembered per project; the editor's chat has the same select,
+// on the model the screen was made with. The developer adds these data-testids:
+//   mockups-new-provider     in the dialog, the provider <select> (options: the registry's CLIs, their
+//                            label e.g. "Claude Code", "Codex CLI"); a CLI not installed is a disabled
+//                            <option> whose text or title gives the reason ("not installed")
+//   mockups-new-model        in the dialog, the model <select> (option value: the model id, e.g.
+//                            claude-fable-5-2; text: its name, e.g. "Fable 5.2")
+//   mockups-new-model-hint   in the dialog, the hint naming the recommended model ("Recommended for
+//                            mockups: Fable 5.2"), shown whatever is selected
+//   mockups-new-estimate     the dialog's estimate (#mockups-new-estimate), naming the chosen model
+//   mockups-chat-model       in the editor's chat, the model <select> (same values)
+// A machine with a CLI not installed: CRAFTORIO_E2E_CLI_MISSING (packages/engine/domains/machine/simulated-clis.js).
+
+const CLI_IDS = { 'Claude Code': 'claude', 'Codex CLI': 'codex', 'Grok Build': 'grok' };
+const cliId = (name) => {
+  const id = CLI_IDS[name];
+  if (!id) throw new Error(`unknown AI CLI "${name}" (one of ${Object.keys(CLI_IDS).join(', ')})`);
+  return id;
+};
+const newDialog = (page) => page.getByRole('dialog', { name: /new mockup/i });
+const providerSelect = (page) => newDialog(page).getByTestId('mockups-new-provider');
+const modelSelect = (page) => newDialog(page).getByTestId('mockups-new-model');
+// a select's options as { value, label, title, disabled, selected }
+const optionsOf = (select) => select.locator('option').evaluateAll((els) => els.map((o) => ({
+  value: o.value, label: (o.textContent || '').trim(), title: o.title || '', disabled: o.disabled, selected: o.selected,
+})));
+// an option is the named one when its value is the name, or its text contains it
+const isOption = (o, name) => o.value === name || o.label.toLowerCase().includes(String(name).toLowerCase());
+const selectedOf = async (select) => (await optionsOf(select)).find((o) => o.selected) || null;
+async function chooseOption(select, name, what) {
+  await expect.poll(async () => (await optionsOf(select)).some((o) => isOption(o, name) && !o.disabled),
+    { timeout: LOAD_TIMEOUT, message: `the ${what} "${name}" can be chosen` }).toBe(true);
+  const option = (await optionsOf(select)).find((o) => isOption(o, name) && !o.disabled);
+  await select.selectOption(option.value);
+}
+async function expectSelected(select, name, what) {
+  await expect.poll(async () => {
+    const o = await selectedOf(select);
+    return !!o && isOption(o, name);
+  }, { timeout: LOAD_TIMEOUT, message: `the ${what} "${name}" is selected` }).toBe(true);
+}
+
+Given('the app is open on a machine where {string} and {string} are ready and {string} is not installed', async ({ e2e }, first, second, missing) => {
+  await e2e.open({ env: { CRAFTORIO_E2E_CLI_READY: `${cliId(first)},${cliId(second)}`, CRAFTORIO_E2E_CLI_MISSING: cliId(missing) } });
+});
+
+When('I open the New mockup dialog', async ({ e2e }) => {
+  const page = e2e.window;
+  await expect(view(page)).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await view(page).getByTestId('mockups-new').click();
+  await expect(newDialog(page)).toBeVisible();
+});
+
+Then('the New mockup dialog has the provider {string} and the model {string} selected', async ({ e2e }, provider, model) => {
+  await expect(newDialog(e2e.window)).toBeVisible();
+  await expectSelected(providerSelect(e2e.window), provider, 'provider');
+  await expectSelected(modelSelect(e2e.window), model, 'model');
+});
+
+Then('the New mockup dialog recommends {string} for mockups', async ({ e2e }, model) => {
+  const hint = newDialog(e2e.window).getByTestId('mockups-new-model-hint');
+  await expect(hint).toBeVisible();
+  await expect(hint).toContainText(/recommended for mockups/i);
+  await expect(hint).toContainText(model);
+});
+
+Then('the New mockup estimate names {string}', async ({ e2e }, model) => {
+  const estimate = newDialog(e2e.window).getByTestId('mockups-new-estimate');
+  await expect(estimate).toBeVisible();
+  await expect(estimate).toContainText(new RegExp(escapeRe(model), 'i'));
+});
+
+Then('the New mockup estimate names {string} and not {string}', async ({ e2e }, model, other) => {
+  const estimate = newDialog(e2e.window).getByTestId('mockups-new-estimate');
+  await expect(estimate).toBeVisible();
+  await expect(estimate).toContainText(new RegExp(escapeRe(model), 'i'));
+  await expect(estimate).not.toContainText(new RegExp(escapeRe(other), 'i'));
+});
+
+When('I choose the provider {string} and the model {string} in the New mockup dialog', async ({ e2e }, provider, model) => {
+  await chooseOption(providerSelect(e2e.window), provider, 'provider');
+  await chooseOption(modelSelect(e2e.window), model, 'model');
+});
+
+When('I create the mockup {string} from the prompt {string} in the New mockup dialog', async ({ e2e }, title, prompt) => {
+  const dialog = newDialog(e2e.window);
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('textbox', { name: /title/i }).fill(title);
+  await dialog.getByRole('textbox', { name: /prompt|describe/i }).fill(prompt);
+  await dialog.getByRole('button', { name: /^(create|generate)\b/i }).click();
+  await expect(dialog).toBeHidden({ timeout: LOAD_TIMEOUT });
+});
+
+Then('the New mockup dialog offers {string} disabled because it is not installed', async ({ e2e }, provider) => {
+  const select = providerSelect(e2e.window);
+  await expect(select).toBeVisible();
+  await expect.poll(async () => {
+    const o = (await optionsOf(select)).find((x) => isOption(x, provider));
+    return o ? { disabled: o.disabled, reason: /not installed/i.test(`${o.label} ${o.title}`) } : null;
+  }, { timeout: LOAD_TIMEOUT, message: `the provider "${provider}" is listed, disabled, with the reason` }).toEqual({ disabled: true, reason: true });
+});
+
+Then('the designer chat\'s model is {string}', async ({ e2e }, model) => {
+  const select = mockupWindow(e2e).getByTestId('mockup-chat').getByTestId('mockups-chat-model');
+  await expect(select).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expectSelected(select, model, 'chat model');
+});
