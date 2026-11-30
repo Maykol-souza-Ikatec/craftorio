@@ -221,7 +221,7 @@ test('#183 run chat (gateHtml): the gate card has the Interact with Oracle butto
   const sandbox = gateSandbox({ chat: { live: true, runId: RUN_ID } });
   vm.runInContext(
     'const md = (t) => `<pre>${esc(t)}</pre>`; const clock = () => "10:00";'
-    + 'const stepTag = (s) => `<span class="rc-step">${esc(s)}</span>`;'
+    + 'const stepTag = (s) => `<span class="rc-step">${esc(s)}</span>`; const speakerAvatar = () => "";'
     + `${summary}\n${fn}\nthis.gateHtml = gateHtml;`,
     sandbox,
   );

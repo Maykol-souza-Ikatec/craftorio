@@ -12,13 +12,40 @@
 .pill-warn { background: rgba(250, 204, 21, .12); color: var(--yellow); border-color: rgba(250, 204, 21, .3); }
 .pill-loading, .pill-unknown { background: #222733; color: var(--muted); border-color: var(--border); }
 
-/* agent turns: each agent on its side (alternating in order of appearance), in its own colour */
-.rc-msg { --rc-agent: var(--accent); position: relative; display: flex; gap: 10px; align-items: flex-start; max-width: 88%; align-self: flex-start; animation: duo-in .25s ease-out; }
-.rc-msg .duo-bubble { border-left: 3px solid var(--rc-agent); border-top-left-radius: 4px; flex: 1; }
-.rc-msg.rc-right { align-self: flex-end; flex-direction: row-reverse; }
-.rc-msg.rc-right .duo-bubble { border-left: 1px solid var(--border); border-right: 3px solid var(--rc-agent); border-top-left-radius: 14px; border-top-right-radius: 4px; }
-.rc-msg .duo-meta b { color: var(--rc-agent); }
-.rc-msg .duo-robot { margin-top: 2px; }
+/* #201: THE one mould (the owner's Claude Design proposal, 2026-11-29): every message is an avatar column (48px)
+   and a bubble of the same width (up to 980px), its header the author's name in their colour · chips · state ·
+   time, a left border in the author's colour. The authors' colours: the agent's own, the orchestrator's console
+   grey, the gate's amber, the accent for you, the supervisor's violet. */
+#view-runchat { --rc-orch: #9aa5bd; --rc-ask: #e0a93b; }
+.rc-messages { padding: 24px 28px 8px; }
+.rc-m { --who: var(--accent); position: relative; display: flex; gap: 12px; align-items: flex-start; width: 100%; max-width: 980px; min-width: 0; align-self: flex-start; animation: duo-in .25s ease-out; }
+.rc-m-agent { --who: var(--rc-agent); }
+.rc-m-orchestrator { --who: var(--rc-orch); }
+.rc-m-ask { --who: var(--rc-ask); }
+.rc-m-you { --who: var(--accent); }
+.rc-m-supervisor { --who: var(--supervisor); }
+.rc-av, .rc-m > .rc-who, .rc-m > .duo-robot { flex: none; width: 48px; height: 48px; display: block; }
+.rc-av svg { width: 100%; height: 100%; display: block; }
+.rc-m .duo-robot { width: 48px; height: 48px; }
+.rc-b { flex: 1; min-width: 0; background: var(--panel); border: 1px solid var(--border); border-left: 3px solid var(--who); border-radius: 4px 14px 14px 14px; padding: 10px 14px 12px; display: flex; flex-direction: column; gap: 6px; }
+.rc-b p { margin: 0; }
+.rc-h { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-height: 22px; font-size: 11px; }
+.rc-h .rc-author { color: var(--who); font-size: 12.5px; }
+.rc-h time { margin-left: auto; color: var(--muted); font-family: var(--mono); font-size: 11px; }
+.rc-h .tag { font-family: var(--mono); font-size: 10.5px; padding: 1px 8px; border-radius: 99px; background: var(--panel-2); border: 1px solid var(--border); color: #aab1c2; }
+.rc-txt { font-size: 13.5px; overflow-wrap: anywhere; }
+.rc-txt.strong { font-weight: 600; font-size: 14px; }
+.rc-txt.rc-bad { color: var(--red); }
+.rc-line { font-family: var(--mono); font-size: 12px; color: #c9cdd8; overflow-wrap: anywhere; }
+.rc-line .to { color: var(--accent); }
+.rc-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.rc-actions .btn { flex: none; white-space: nowrap; }
+/* the states: a warning's border amber, a failure's red, a run that ended well green; a question waiting for you
+   framed in amber */
+.rc-m.warn .rc-b { border-left-color: var(--yellow); }
+.rc-m.fail .rc-b { border-left-color: var(--red); }
+.rc-m.ok .rc-b { border-left-color: var(--green); }
+.rc-m-ask.waiting .rc-b { border-color: rgba(224, 169, 59, .55); border-left-color: var(--rc-ask); box-shadow: 0 0 0 3px rgba(250, 204, 21, .07); }
 
 /* the agent's hover card (provider, model, effort, session): hover or focus the robot, or hover its name */
 .rc-who { flex: none; display: block; border-radius: 10px; outline: none; }
@@ -28,7 +55,7 @@
 .rc-msg.rc-right .rc-card { left: auto; right: 0; }
 .rc-msg:has(> .rc-who:hover, > .rc-who:focus-visible, .rc-name:hover) > .rc-card { display: flex; }
 .duo-meta { flex-wrap: wrap; }
-.rc-step { font-size: 10px; font-family: var(--mono); padding: 1px 7px; border-radius: 99px; background: var(--panel-2); border: 1px solid var(--border); color: var(--muted); }
+.rc-step { font-size: 10.5px; font-family: var(--mono); padding: 1px 8px; border-radius: 99px; background: var(--panel-2); border: 1px solid var(--border); color: #aab1c2; }
 .rc-body.md { max-width: none; font-size: 13px; line-height: 1.55; max-height: 520px; overflow: auto; }
 .rc-body.md h1 { font-size: 17px; margin: 4px 0 8px; padding-bottom: 4px; }
 .rc-body.md h2 { font-size: 15px; margin: 14px 0 6px; padding-bottom: 3px; }
@@ -41,6 +68,12 @@
 .rc-more { margin-top: 6px; font-size: 12px; }
 .rc-more summary { cursor: pointer; color: var(--muted); font-size: 11px; font-weight: 600; user-select: none; min-height: 24px; display: flex; align-items: center; } /* a 24px target (redesign 2026-11-28) */
 .rc-more summary:hover { color: var(--text); }
+/* #201: every folded part reads "▸ …", "▾ …" open */
+.rc-more { margin-top: 0; }
+.rc-more > summary { list-style: none; font-size: 11.5px; }
+.rc-more > summary::-webkit-details-marker, .rc-events > summary::-webkit-details-marker { display: none; }
+.rc-more > summary::before, .rc-events > summary::before, .rc-toggle::before { content: '▸'; margin-right: 6px; }
+.rc-more[open] > summary::before, .rc-events[open] > summary::before, .rc-toggle[aria-expanded="true"]::before { content: '▾'; }
 .rc-activity ol { margin: 6px 0 0; padding-left: 20px; max-height: 320px; overflow: auto; display: flex; flex-direction: column; gap: 3px; }
 .rc-activity li { overflow-wrap: anywhere; }
 .rc-activity li .mono { font-size: 11px; }
@@ -48,59 +81,31 @@
 .rc-activity li.think i { color: var(--muted); white-space: pre-wrap; }
 .rc-inputs { display: grid; grid-template-columns: max-content 1fr; gap: 3px 12px; margin: 6px 0 0; font-size: 11px; }
 .rc-inputs dd { margin: 0; overflow-wrap: anywhere; color: var(--muted); }
-.rc-start { display: flex; flex-direction: column; align-items: center; gap: 8px; }
-.rc-start .duo-msg.user { max-width: 86%; }
 
 /* fan-out: the parallel agents side by side */
 .rc-group { align-self: stretch; border: 1px dashed var(--border); border-radius: 14px; padding: 10px 12px 12px; background: rgba(255, 255, 255, .015); }
 .rc-group-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--muted); margin-bottom: 10px; }
 .rc-group-head b { color: var(--rc-agent, var(--text)); }
 .rc-group-body { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; align-items: start; }
-.rc-group-body .rc-msg { max-width: none; }
+.rc-group-body .rc-m { max-width: none; }
 .rc-group-body .rc-body.md { max-height: 380px; }
 
-/* orchestrator lines */
-.rc-sys { align-self: center; display: flex; align-items: baseline; gap: 10px; max-width: 86%; font-size: 11.5px; color: var(--muted); font-family: var(--mono); padding: 2px 10px; }
-/* redesign (2026-11-28): 11px in --muted (4.5:1 on the panels; the 10px at .7 opacity read 3.4:1) */
-.rc-sys time { font-size: 11px; color: var(--muted); }
-.rc-sys.transition span { color: var(--accent); }
-.rc-sys.loop { border-radius: 99px; background: rgba(124, 156, 255, .07); border: 1px solid rgba(124, 156, 255, .25); }
-.rc-sys.loop span { color: var(--accent); }
-.rc-sys.warn span { color: var(--yellow); }
-.rc-sys.error { border-radius: 10px; background: rgba(248, 113, 113, .08); border: 1px solid rgba(248, 113, 113, .35); padding: 4px 12px; }
+/* the orchestrator's plain lines, folded into its message (groupSystemLines, #201): "▸ N events" opens them, each with
+   its time first */
+.rc-sys { display: flex; align-items: baseline; gap: 6px; font-size: 12px; color: #c9cdd8; font-family: var(--mono); overflow-wrap: anywhere; }
+.rc-sys time { flex: none; font-size: 12px; color: var(--muted); }
+.rc-sys time::after { content: ' ·'; }
+.rc-sys .to { color: var(--accent); }
 .rc-sys.error span { color: var(--red); white-space: pre-wrap; }
-.rc-sys.supervisor span { color: var(--supervisor); }
+.rc-events > summary, .rc-toggle { cursor: pointer; display: inline-flex; align-items: center; min-height: 24px; font-size: 11.5px; font-weight: 600; color: var(--muted); background: none; border: 0; padding: 0; font-family: inherit; list-style: none; user-select: none; }
+.rc-events > summary:hover, .rc-toggle:hover { color: var(--text); }
+.rc-events > summary:focus-visible, .rc-toggle:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+.rc-events-body { display: flex; flex-direction: column; gap: 4px; border-left: 2px solid var(--border); padding-left: 12px; margin-top: 4px; }
+.rc-events-msg.fail .rc-events-last { color: var(--red); }
 
-/* redesign (2026-11-28): the orchestrator's plain lines one after another, folded into one closed line
-   (groupSystemLines); open, they read as before, indented under it */
-.rc-events { align-self: stretch; margin-left: 58px; max-width: 900px; }
-.rc-events > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 0 12px; border: 1px dashed var(--border); border-radius: 10px; background: #11141c; color: #c9cdd8; font-size: 12.5px; user-select: none; }
-.rc-events > summary::-webkit-details-marker { display: none; }
-.rc-events > summary::before { content: '▸'; color: var(--muted); }
-.rc-events[open] > summary::before { content: '▾'; }
-.rc-events > summary:hover { border-color: #3a4152; }
-.rc-events > summary:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
-.rc-events-who { font-weight: 600; }
-.rc-events-count { color: var(--muted); }
-.rc-events-last { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
-.rc-events > summary time { flex: none; font-size: 11px; color: var(--muted); }
-.rc-events.failed > summary { border-color: rgba(248, 113, 113, .4); }
-.rc-events.failed .rc-events-last { color: var(--red); }
-.rc-events-body { display: flex; flex-direction: column; gap: 6px; padding: 8px 0 2px 14px; border-left: 2px solid var(--border); margin: 6px 0 0 12px; }
-.rc-events-body .rc-sys { align-self: flex-start; max-width: 100%; }
-/* the end note's Resume from step… (the accent button when the run did not succeed) keeps one line */
-#view-runchat .duo-note .btn { flex: none; white-space: nowrap; }
-
-/* #795: the orchestrator's message for a step with no agent (a suite, a check): centred, mono, a dashed
-   frame coloured by its state, not an agent's bubble; its log tail scrolls in a bounded box */
-.rc-orch { align-self: center; width: min(720px, 92%); min-width: 0; display: flex; flex-direction: column; gap: 4px; padding: 8px 12px; border-radius: 10px; border: 1px dashed var(--border); border-left: 3px solid var(--accent); background: var(--panel-2); font-size: 12px; }
-.rc-orch[data-state="waiting"] { border-left-color: var(--yellow); }
-.rc-orch[data-state="passed"] { border-left-color: var(--green); }
-.rc-orch[data-state="failed"] { border-left-color: var(--red); }
-.rc-orch .duo-meta { align-items: center; gap: 8px; }
-.rc-orch-who { color: var(--muted); font-family: var(--mono); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
-.rc-orch-cmd { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rc-orch-why { color: var(--muted); overflow-wrap: anywhere; }
+/* #795: the orchestrator's message for a step with no agent (a suite, a check), in its mould (#201); its log tail
+   scrolls in a bounded box */
+.rc-orch-cmd { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rc-orch-scope { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rc-orch[data-state="waiting"] .rc-orch-why { color: var(--yellow); }
 .rc-orch[data-state="failed"] .rc-orch-why { color: var(--red); }
@@ -109,24 +114,25 @@
 .rc-orch-log { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .rc-orch-log .link-btn { min-height: 24px; }
 .rc-orch-log [data-orch-log] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rc-orch-tail { margin: 2px 0 0; padding: 8px 10px; border-radius: 8px; background: var(--bg); border: 1px solid var(--border); font-family: var(--mono); font-size: 11px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow: auto; }
+.rc-orch-tail { margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--bg); border: 1px solid var(--border); font-family: var(--mono); font-size: 11px; color: #c9cdd8; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow: auto; }
 
-/* human gates: the full width of the conversation (#181), the message kept at a readable width and
-   the extra room going to the right column (Changed files, From the developer, Run files) */
-.rc-gate { align-self: stretch; width: 100%; min-width: 0; }
-.rc-gate .duo-ask > .rc-body.md, .rc-gate .run-gate-main > .rc-body.md, .rc-gate .run-gate-brief { max-width: 760px; }
-.rc-gate .run-gate-wide { grid-template-columns: minmax(0, 760px) minmax(260px, 1fr); }
-@media (max-width: 1100px) { .rc-gate .run-gate-wide { grid-template-columns: minmax(0, 1fr); } }
-.rc-gate .duo-ask { background: var(--panel); border: 1px solid rgba(250, 204, 21, .45); border-radius: 14px; padding: 10px 14px; box-shadow: 0 0 0 3px rgba(250, 204, 21, .06); }
-.rc-gate .duo-meta b { color: var(--yellow); }
-.rc-gate .rc-body.md { max-height: 360px; margin-bottom: 8px; }
+/* human gates, a question for you in the mould (#201); a gate whose Artifacts panel is open (#108) takes the room
+   it needs on the right (Changed files, From the developer, Run files), the message kept at a readable width */
+.rc-gate.wide { max-width: none; }
+.rc-gate .rc-b > .rc-body.md, .rc-gate .run-gate-main > .rc-body.md, .rc-gate .run-gate-brief { max-width: 760px; }
+.rc-gate .rc-b.run-gate-wide { display: grid; grid-template-columns: minmax(0, 760px) minmax(260px, 1fr); }
+@media (max-width: 1100px) { .rc-gate .rc-b.run-gate-wide { grid-template-columns: minmax(0, 1fr); } }
+.rc-gate .run-gate-main { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.rc-gate .rc-body.md { max-height: 360px; }
 
 /* who is working right now */
-.rc-typing { display: flex; flex-wrap: wrap; gap: 4px 24px; padding: 0 24px 20px; }
+.rc-typing { display: flex; flex-wrap: wrap; gap: 4px 24px; padding: 0 28px 20px; max-width: 1036px; }
 .rc-typing .duo-typing b { color: var(--rc-agent, var(--supervisor)); }
-/* the same sizes as the AI Arena: 132px working alone, 96px when several work at once */
-.rc-typing .duo-robot { width: 96px; height: 96px; }
-.rc-typing .duo-typing:only-child .duo-robot { width: 132px; height: 132px; }
+/* #201: 120px working alone, its robot under the avatar column (-36px); 96px when several work at once */
+.rc-typing .duo-typing { gap: 12px; font-size: 12.5px; }
+.rc-typing .duo-robot { width: 96px; height: 96px; margin-left: -24px; }
+.rc-typing .duo-typing:only-child .duo-robot { width: 120px; height: 120px; margin-left: -36px; }
+.rc-typing .duo-dots { padding: 8px 12px; border-radius: 99px; background: var(--panel-2); gap: 4px; }
 .rc-typing .duo-typing.rc-right { margin-left: auto; flex-direction: row-reverse; }
 
 /* #809: the PR monitor's card (pr-monitor-card.js on the run, backlog-roadmap-pr-card.js on the Roadmap):
@@ -179,4 +185,5 @@
 .pr-request-body, .pr-fix-sent { padding-left: 24px; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .pr-fix-ask { display: flex; gap: 8px; align-items: flex-end; }
 .pr-fix-note { flex: 1; min-height: 32px; font-size: 12px; resize: vertical; }
+.rc-pr .pr-monitor { max-width: none; border: 0; padding: 0; background: none; }
 .rm-pr-card { padding: 10px 12px; gap: 8px; margin-top: 8px; max-width: 640px; }

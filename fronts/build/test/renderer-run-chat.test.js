@@ -120,7 +120,7 @@ test('robot(): the supervisor keeps its own robot, not painted in a role colour'
 // #227: a role chip by the agent's name in a message's header (AgentColors.roleChip)
 test('turnHtml: the message header shows the agent\'s role chip by its name', () => {
   const turnHtml = /function turnHtml\(it\) \{[\s\S]*?\n  \}/.exec(src)[0];
-  const meta = /<div class="duo-meta">[^\n]*/.exec(turnHtml)?.[0] || '';
+  const meta = /<div class="rc-h">[^\n]*/.exec(turnHtml)?.[0] || ''; // #201: the mould's header
   assert.match(meta, /rc-name[\s\S]*roleChip\(/, 'the chip comes right after the name in the header');
 });
 
@@ -142,7 +142,7 @@ test('cardLines(): a simulated session says so next to its provider', () => {
 
 // the redesign (2026-11-28, the owner's choice): every message on the left, whatever side the model gives it
 test('turnHtml: every message sits on the left (rc-left), its robot facing the conversation', () => {
-  assert.match(src, /class="rc-msg rc-left"/);
+  assert.match(src, /class="rc-msg rc-left rc-m rc-m-agent"/); // #201: in the mould
   assert.match(src, /agentAvatar\(\{ \.\.\.it, side: 'left' \}\)/);
   assert.doesNotMatch(src, /rc-\$\{it\.side === 'right' \? 'right' : 'left'\}/);
 });
@@ -164,7 +164,7 @@ test('turnHtml activity: a sub-agent call renders its type and description, tagg
   const [html] = activityExtras([{ kind: 'tool', name: 'Task', input: '{}', subagent: { type: 'Explore', description: 'Map the login flow' } }]);
   assert.match(html, /<li class="rc-subagent">/);
   assert.match(html, /<span class="tag">Explore<\/span> Map the login flow/);
-  assert.match(html, /1 sub-agent</);
+  assert.match(html, /title="1 tool call · 1 sub-agent">What the agent did \(1 action\)</); // #201: the counts in its tooltip
 });
 
 test('turnHtml activity: an ordinary tool call (no subagent) keeps the plain rendering, with its input', () => {
@@ -186,9 +186,10 @@ test('#330 turnHtml activity: the summary counts tool calls and sub-agents in th
     { kind: 'tool', name: 'Task', input: '{}', subagent: { type: 'Explore', description: 'Map it' } },
     { kind: 'tool', name: 'Task', input: '{}', subagent: { type: 'Explore', description: 'Read it' } },
   ];
-  assert.match(activityExtras(calls)[0], /<summary>2 tool calls · 2 sub-agents<\/summary>/);
+  // #201: "What the agent did (N actions)", the counts in its tooltip
+  assert.match(activityExtras(calls)[0], /<summary title="2 tool calls · 2 sub-agents">What the agent did \(2 actions\)<\/summary>/);
   I18n.setLanguage('pt-BR');
-  assert.match(activityExtras(calls)[0], /<summary>2 chamadas de ferramenta · 2 subagentes<\/summary>/);
+  assert.match(activityExtras(calls)[0], /<summary title="2 chamadas de ferramenta · 2 subagentes">O que o agente fez \(2 ações\)<\/summary>/);
 });
 
 // #80: a run's chat always opens scrolled to its latest message, live or past (it used to open a
@@ -223,5 +224,5 @@ test('gateHtml: the choice buttons sit in one .row.gate-choices row, the first o
   assert.match(gateHtml, /<div class="row gate-choices">\$\{buttons\}<\/div>/, 'the buttons share one row, not one per line');
   assert.match(gateHtml, /class="btn sm \$\{!it\.resolved && i === 0 \? 'primary' : ''\}/, 'the first, unresolved choice is the primary one');
   assert.match(gateHtml, /c\.feedback_required \? ' data-needs-text="1"' : ''/, 'feedback_required still marks the choice as needing text');
-  assert.match(gateHtml, /<div class="rc-gate" data-item="\$\{it\.id\}">/, 'the gate card keeps its rc-gate class (full width is runchat.css, not markup)');
+  assert.match(gateHtml, /<div class="rc-gate rc-m rc-m-ask/, 'the gate card keeps its rc-gate class, in the mould (#201: its width is runchat.css, not markup)');
 });

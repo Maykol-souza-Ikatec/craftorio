@@ -3,7 +3,7 @@
 // avatar generators. Animations are CSS classes prefixed with `rb-` (see chat.css), so the SVGs can
 // be inlined in the page without clashing with the app's own class names.
 // Exposes window.Robots = { svg(variant, state, opts), look(variant, state, opts), variantFor(provider, model),
-// plaqueFor(model), fromAppearance(appearance, label), define(name, appearance), emblem(name),
+// plaqueFor(model), fromAppearance(appearance, label), define(name, appearance), emblem(name), speaker(kind),
 // lighten / darken(hex, t), VARIANTS, STATES, ... }.
 (() => {
   const C = Math.cos(Math.PI / 6), S = 0.5;
@@ -447,8 +447,9 @@ ${flip(v.overlay || '')}
   }
 
   // A person standing, facing the viewer, holding a clipboard with a check mark (the human approver).
-  function person(x0, y0, z0) {
-    const skin = '#F1C9A5', shirt = '#4F7CC9', pants = '#2E3A55', hair = '#3A2A22', ol = '#1A1A22';
+  // `look` (#201): the shirt, pants and hair colours, and `sign: 'ask'` for a "?" on the clipboard.
+  function person(x0, y0, z0, look = {}) {
+    const skin = '#F1C9A5', shirt = look.shirt || '#4F7CC9', pants = look.pants || '#2E3A55', hair = look.hair || '#3A2A22', ol = '#1A1A22';
     const o = { outline: ol, shade: .22 };
     let s = '';
     s += box(x0 + 8, y0 + 8, z0, 18, 18, 80, pants, o).svg;
@@ -464,8 +465,40 @@ ${flip(v.overlay || '')}
     // the clipboard, held in front of the chest
     const board = box(x0 + 12, y0 + 34, z0 + 96, 36, 4, 46, '#F4F1EA', { outline: '#6B6358', shade: .1 });
     s += board.svg;
-    s += `<path transform="${board.L}" d="M9 24 L16 32 L28 13" fill="none" stroke="#2F9E5B" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`;
+    s += look.sign === 'ask'
+      ? `<g transform="${board.L}"><text x="18" y="35" font-family="Arial,Helvetica,sans-serif" font-weight="800" font-size="34" fill="#8a5a00" text-anchor="middle">?</text></g>`
+      : `<path transform="${board.L}" d="M9 24 L16 32 L28 13" fill="none" stroke="#2F9E5B" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`;
     return s;
+  }
+
+  // #201: the run chat's speakers that are not agents, in the robots' isometric style.
+  // 'orchestrator': the 3D view's console (its Machine): a cabinet with a screen, a keyboard, an
+  // antenna lamp and three status lights. 'ask' (a question for you): the gate's person, amber shirt,
+  // a "?" on the clipboard. 'you': the same person, blue shirt, the check mark. The people are cut at
+  // the chest, in a square, so they read at an avatar's 48px.
+  function console3d() {
+    const ol = '#12141A', o = { outline: ol, shade: .22 };
+    let s = box(-10, -6, 0, 150, 96, 10, '#2b3247', o).svg;
+    const cab = box(0, 0, 10, 130, 60, 100, '#3d4766', { ...o, gloss: true, glossOp: .14 });
+    s += cab.svg;
+    s += `<g transform="${cab.L}"><rect x="10" y="12" width="110" height="62" rx="6" fill="#090c14" stroke="${ol}" stroke-width="3"/>` +
+      '<rect x="20" y="24" width="52" height="7" rx="3.5" fill="#7c9cff"/><rect x="20" y="38" width="84" height="6" rx="3" fill="#9FB0D0" opacity=".75"/>' +
+      '<rect x="20" y="51" width="64" height="6" rx="3" fill="#9FB0D0" opacity=".45"/><circle cx="106" cy="27" r="6" fill="#7c9cff"/>' +
+      '<rect x="12" y="84" width="60" height="6" rx="3" fill="#8089a0" opacity=".7"/></g>';
+    s += box(20, 64, 10, 90, 22, 8, '#8089a0', o).svg;
+    s += box(14, 22, 110, 8, 8, 20, '#596079', o).svg;
+    s += box(8, 16, 130, 20, 20, 18, '#7c9cff', { ...o, gloss: true, glossOp: .4 }).svg;
+    [['#3DDC97', 64], ['#FFB020', 86], ['#6EA8FF', 108]].forEach(([c, x]) => { s += box(x, 22, 110, 14, 14, 7, c, o).svg; });
+    return s;
+  }
+  function speaker(kind) {
+    const id = `sp${++uid}`;
+    resetBB();
+    if (kind === 'orchestrator') return scene(console3d(), id);
+    const ask = kind === 'ask';
+    const inner = person(0, 0, 0, { shirt: ask ? '#E0A93B' : '#4F7CC9', pants: '#56648a', hair: '#6b4a38', sign: ask ? 'ask' : 'check' });
+    const size = 148, cx = (BB.x0 + BB.x1) / 2, y0 = BB.y0 - 14;
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${f(cx - size / 2)} ${f(y0)} ${size} ${size}" aria-hidden="true" focusable="false">${inner}</svg>`;
   }
 
   // An approval gate, same style as the desks. `reviewer: 'human'` (default): an amber arch with a
@@ -510,5 +543,5 @@ ${flip(v.overlay || '')}
     return scene(s, id);
   }
 
-  window.Robots = { svg, look, lighten, darken, variantFor, plaqueFor, fromAppearance, define, emblem, desk, gate, VARIANTS, STATES, EYE_STYLES, EMBLEMS };
+  window.Robots = { svg, look, lighten, darken, variantFor, plaqueFor, fromAppearance, define, emblem, desk, gate, speaker, VARIANTS, STATES, EYE_STYLES, EMBLEMS };
 })();
