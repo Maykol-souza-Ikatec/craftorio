@@ -6122,6 +6122,7 @@
   "run.turn_s": "turno(s)",
   "run.waiting_for_the_first_turn": "Aguardando o primeiro turno…",
   "run.waiting_for_you_at_gates": "Aguardando você nos gates:",
+  "run.waiting_pr_checks_none": "aguardando os checks da PR (nenhum ainda)",
   "run.watch": "Acompanhar",
   "run.what_its_child_runs_cost_their": "Quanto custaram suas execuções filhas (incluindo as filhas delas), fora do seu custo total",
   "run.what_the_pipeline_does_shown_when": "O que o pipeline faz (mostrado ao iniciá-lo)",

@@ -15,6 +15,7 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 const { sleep } = require('../providers');
 const { parseTarget } = require('../probes');
+const { ciTriggerMethods } = require('../ci-triggers');
 const mergeQueue = require('../merge-queue');
 const { restackOnBase, restackOnParent } = require('../worktree');
 const { evalExpr, render } = require('./templates');
@@ -31,10 +32,8 @@ const PROBE_WHAT = {
   workflow_run: 'the CI run',
   pr_mergeable: 'whether the PR/MR can be merged',
 };
-// A PR/MR with no check registered yet is polled this long after the agent's last turn (the push),
-// then the agent is called to find out why (`wait.grace`).
+// A PR/MR with no check yet is polled this long after the agent's last turn, then the agent is called (`wait.grace`; #184: only with a PR trigger, ciRunsOnPrs).
 const DEFAULT_WAIT_GRACE = '10m';
-
 // Instructions in the style of Claude Code's /goal and /loop. The engine is what actually
 // repeats the step and enforces the limits; the agent only needs to know the contract.
 function goalLoopInstructions(step, st, scope) {
@@ -179,7 +178,7 @@ const methods = {
       return null;
     };
     if (state === 'pending' || state === 'unchanged') action = 'poll';
-    else if (state === 'none') action = Date.now() - (st.lastAgentAt || 0) < parseDuration(grace, 600000) ? 'poll' : 'agent';
+    else if (state === 'none') ({ action, output } = this.noCheckYet(w, st, grace, finishWith)); // #184
     else if (state === 'passed' && w.output) output = finishWith('output');
     // CI cannot run at all (the Actions quota ran out): no agent turn or fix round helps
     else if (state === 'quota_exhausted' && w.infra_output) output = finishWith('infra_output');
@@ -201,7 +200,7 @@ const methods = {
     }
     if (action === 'output') {
       stats.completed++;
-      this.logDecisions('orchestrator', step.id, [['wait', `finished ${step.id} without an agent turn`, `${w.probe}: ${r.detail}`, target, JSON.stringify(state === 'passed' ? w.output : w.infra_output)]]);
+      this.logDecisions('orchestrator', step.id, [['wait', `finished ${step.id} without an agent turn`, `${w.probe}: ${r.detail}`, target, JSON.stringify(w[{ passed: 'output', none: 'no_trigger_output' }[state] || 'infra_output'])]]);
       st.output = output;
       return this.finishStep(step, st, output, { ...this.ctx, output, iteration: st.iteration }, t0, { probe: w.probe });
     }
@@ -756,8 +755,8 @@ const methods = {
 ${r.stderr || r.stdout}`.slice(0, 1500));
   },
 };
-// #811: the fix rounds from the PR monitor live in pr-fix.js (after the literal: `this` stays the run's in each)
-Object.assign(methods, prFixMethods);
+// #811: the fix rounds from the PR monitor live in pr-fix.js, #184 the CI trigger read in ../ci-triggers.js (after the literal: `this` stays the run's in each)
+Object.assign(methods, prFixMethods, ciTriggerMethods);
 
 // #809: how often the PR monitor reads its PR/MR: about once a minute, every 5 minutes once nothing
 // changed for a day (a PR waiting for days is not read 1440 times a day)

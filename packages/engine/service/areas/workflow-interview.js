@@ -37,6 +37,7 @@ const seedRuns = require('../seed-runs');
 const seeds = require('../../domains/seed/seeds');
 const simulation = require('../../engine/simulation');
 const { checkCommand } = require('../../engine/check-step');
+const { ciKindOf } = require('../../engine/ci-triggers');
 const { detectLanguage } = require('../../domains/project/project-inputs');
 const {
   detectE2eCommand,
@@ -58,18 +59,9 @@ const { clientError } = require('../common');
 const { git } = seedRuns;
 const count = (out) => (out == null ? 0 : out.split('\n').filter((l) => l.trim()).length);
 
-const readText = (file) => { try { return fs.readFileSync(file, 'utf8'); } catch { return ''; } };
-
 // #630: what the project's CI checks: none (no CI files), release (main or tags only), pr+release
-// (pull or merge requests too)
-function ciOf(folder) {
-  const dir = path.join(folder, '.github', 'workflows');
-  let text = readText(path.join(folder, '.gitlab-ci.yml'));
-  let found = !!text;
-  try { for (const f of fs.readdirSync(dir)) { found = true; text += readText(path.join(dir, f)); } } catch { /* no GitHub workflows */ }
-  if (!found) return 'none';
-  return /pull_request|merge_request/.test(text) ? 'pr+release' : 'release';
-}
+// (pull or merge requests too); #184: read from the triggers (engine/ci-triggers.js), not from words in the files
+const ciOf = (folder) => ciKindOf(folder);
 
 const str = (v) => (v == null ? '' : String(v).trim());
 // `git shortlog -sne` lines ("  6\tName <e-mail>") → [{ identity, n }]

@@ -78,6 +78,7 @@ const CHECKED = [
   'packages/engine/domains/workspace/release-check.js',
   'packages/engine/engine/check-findings.js',
   'packages/engine/engine/check-tools.js',
+  'packages/engine/engine/ci-triggers.js',
   'packages/engine/engine/expected-files.js',
   'packages/engine/engine/output-lines.js',
   'packages/engine/engine/package-script.js',

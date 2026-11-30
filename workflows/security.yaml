@@ -84,6 +84,16 @@ inputs:
     default: local
     options: { local: "Local", remote: "Remote (pull request)", fork: "Fork + PR" }
     description: "Local: merged into the local base branch, then the run pushes it (push main). Remote: the run pushes its branch, opens a pull request and waits for its CI; the team merges it on the platform. Fork + PR (no push access to the original): the run pushes its branch to your fork (origin) and opens the pull request against the original (upstream); the maintainers merge it."
+  # #184: what the project's CI runs on (the project's run default: the triggers of its CI files, else Ways of
+  # working); none or release: a Remote / Fork + PR run opens the pull request with no CI wait (pr_open)
+  ci:
+    label: "CI on pull requests"
+    type: string
+    enum: [pr+release, release, none]
+    default: pr+release
+    options: { "pr+release": "Runs on pull requests", release: "Main and tags only", none: "No CI" }
+    show_if: "mode != 'local'"
+    description: "Runs on pull requests: the run waits for the pull request's checks. Main and tags only, or No CI: the run opens the pull request, says it was not tested on CI and hands it over with no wait."
   parent_branch:
     label: "Parent branch"
     type: string
@@ -654,6 +664,8 @@ steps:
       - when: "output.approved and no_test_command and inputs.no_tests != 'ask' and inputs.kind == 'secret'"
         goto: rotation_gate
         set: { tested: "no test command" }
+      - when: "output.approved and no_test_command and inputs.no_tests != 'ask' and inputs.mode != 'local' and inputs.ci != 'pr+release'"
+        goto: pr_open
       - when: "output.approved and no_test_command and inputs.no_tests != 'ask' and inputs.mode != 'local'"
         goto: ci
         set: { tested: "no test command" }
@@ -692,6 +704,8 @@ steps:
       - when: "(output.status == 'pass' or (output.status == 'not_run' and (output.no_command or inputs.no_tests != 'ask'))) and inputs.kind == 'secret'"
         goto: rotation_gate
         set: { tested: "{{ '' if output.status == 'pass' else ('no test command' if output.no_command else 'no tests') }}" }
+      - when: "(output.status == 'pass' or (output.status == 'not_run' and (output.no_command or inputs.no_tests != 'ask'))) and inputs.mode != 'local' and inputs.ci != 'pr+release'"
+        goto: pr_open
       - when: "(output.status == 'pass' or (output.status == 'not_run' and (output.no_command or inputs.no_tests != 'ask'))) and inputs.mode != 'local'"
         goto: ci
         set: { tested: "{{ '' if output.status == 'pass' else ('no test command' if output.no_command else 'no tests') }}" }
@@ -728,6 +742,8 @@ steps:
     transitions:
       - when: "approved and inputs.kind == 'secret'"
         goto: rotation_gate
+      - when: "approved and inputs.mode != 'local' and inputs.ci != 'pr+release'"
+        goto: pr_open
       - when: "approved and inputs.mode != 'local'"
         goto: ci
       - when: "approved"
@@ -788,6 +804,8 @@ steps:
     transitions:
       - when: "choice == 'rewrite'"
         goto: rewrite_history
+      - when: "inputs.mode != 'local' and inputs.ci != 'pr+release'"
+        goto: pr_open
       - when: "inputs.mode != 'local'"
         goto: ci
       - when: "true"
@@ -816,6 +834,8 @@ steps:
         folder:   { type: string }
         commands: { type: array, items: { type: string } }
     transitions:
+      - when: "inputs.mode != 'local' and inputs.ci != 'pr+release'"
+        goto: pr_open
       - when: "inputs.mode != 'local'"
         goto: ci
       - when: "true"
@@ -840,6 +860,13 @@ steps:
     fragment: pr-pipeline
   - id: pr_monitor
     fragment: pr-pipeline
+  # #184: the pull request with no CI wait, for a project whose CI does not run on pull requests
+  - id: pr_open
+    fragment: pr-pipeline
+    agent: ci_pusher
+  - id: stack_follow
+    fragment: pr-pipeline
+    agent: ci_pusher
 
 groups:
   - name: Fix
@@ -849,7 +876,7 @@ groups:
   - name: Secret
     steps: [rotation_gate, history_gate, rewrite_history]
   - name: Merge
-    steps: [resolve_merge, merge_blocked, push_main, ci, ci_failed, pr_monitor]
+    steps: [resolve_merge, merge_blocked, push_main, ci, ci_failed, pr_open, stack_follow, pr_monitor]
 
 outputs:
   branch:

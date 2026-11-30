@@ -4,7 +4,9 @@
 # a fix goes to the developer (delegate). pr_monitor (#809) hands the green PR/MR to the team, who merge it on
 # the platform, and ends the run on that merge; #811 a fix the owner asks for from its card goes to the developer and
 # comes back to it. #630: pr_open instead of ci when the project's CI does not run on pull requests (the
-# composed set's ci none or release): it opens the PR/MR with no wait. A step `{ id, fragment: pr-pipeline }`
+# composed set's ci none or release; #184: the bundled workflows' input `ci`): it opens the PR/MR with no wait,
+# its body saying it was not tested on CI. #184: ci itself ends at once, untested, when it sees no check and the
+# worktree has no CI trigger for the PR/MR (wait.no_trigger_output, transitions.js ciRunsOnPrs). A step `{ id, fragment: pr-pipeline }`
 # gets the body under its id; the step's own keys win (packages/engine/engine/run/load.js,
 # expandFragments). Reads the inputs base_branch and issue and the steps develop, ci and pr_open.
 # #130: the developer's branch and summary come from `dev` (`steps | developer_output`, packages/engine/engine/run/templates.js):
@@ -26,7 +28,7 @@ steps:
     display: Pull request and CI
     goal:
       description: "{% set dev = steps | developer_output %}{% set branch = run_branch or dev.branch %}CI green on the PR/MR for branch {{ branch }}"
-      until: "output.ci_status == 'success'"
+      until: "output.ci_status == 'success' or output.ci_status == 'untested'"
       on_exhausted: ci_failed
     loop:
       interval: 1m
@@ -36,6 +38,9 @@ steps:
       target: "{{ steps.ci.output.pr_url }}"
       output: { ci_status: success, failure_log: "" }
       infra_output: { ci_status: failed, failure_class: infra, failure_log: "{{ probe.detail }}" }
+      # #184: no check and no CI trigger for the PR/MR in the worktree (engine/ci-triggers.js): nothing can
+      # come, so the engine ends the step at once (no grace, no agent turn)
+      no_trigger_output: { ci_status: untested, failure_log: "", ci_note: "Not tested on CI: the repository's CI does not run on pull requests" }
       grace: 10m
       # #738 wait and rebase: a split implementation's part 2 waits for its parent's PR to merge upstream
       # (the engine checks it, transitions.js pollParent); empty: no wait
@@ -93,14 +98,18 @@ steps:
       properties:
         pr_url:        { type: string }
         pr_number:     { type: integer }
-        ci_status:     { type: string, enum: [pending, failed, success] }
+        ci_status:     { type: string, enum: [pending, failed, success, untested] }
         failure_log:   { type: string }
         failure_class: { type: string, enum: [code, infra, unknown] }
+        ci_note:       { type: string }
     transitions:
       # #807 a stacked run keeps following its parent until it merges (transitions.js holdForStackParent)
-      - when: "output.ci_status == 'success' and inputs.parent_branch and inputs.mode != 'fork' and not steps.ci.parentMerged"
+      - when: "(output.ci_status == 'success' or output.ci_status == 'untested') and inputs.parent_branch and inputs.mode != 'fork' and not steps.ci.parentMerged"
         goto: ci
       - when: "output.ci_status == 'success'"
+        goto: pr_monitor
+      # #184 the repository's CI does not run on the PR/MR (wait.no_trigger_output): handed over untested
+      - when: "output.ci_status == 'untested'"
         goto: pr_monitor
       - when: "output.ci_status == 'pending'"
         goto: ci
@@ -180,7 +189,8 @@ steps:
       2. Make sure a PR/MR to the base is open (reuse it if it exists; else create one with a short
          title and this summary: {{ dev.summary or inputs.task }}){% if inputs.issue %}, its body
          closing {{ inputs.issue }} with a line `Closes #<number>`{% endif %}.
-      {% endif %}{% endif %}3. Check its mergeability: a conflict with the base → conflict: true with what conflicts in
+      {% endif %}{% endif %}{% if inputs.ci != 'pr+release' %}   The PR/MR body says "Not tested on CI: the repository's CI does not run on pull requests" (#184).
+      {% endif %}3. Check its mergeability: a conflict with the base → conflict: true with what conflicts in
          `detail`. The project's CI does not run on pull requests: do not wait for checks.
       pr_number is the PR number (GitHub) or the MR iid (GitLab).
     output_schema:

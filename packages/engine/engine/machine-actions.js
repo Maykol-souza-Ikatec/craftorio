@@ -21,6 +21,7 @@ const {
 } = require('./worktree');
 const { childEnv, PLATFORM_CLIS } = require('./child-env');
 const { runProbe } = require('./probes');
+const { runsOnPullRequests } = require('./ci-triggers');
 const { resolveCommand } = require('./providers');
 const { execShim } = require('../domains/machine/shell');
 const { captureScreenshots } = require('./screenshot-step');
@@ -114,6 +115,8 @@ function real() {
     transitionFault: () => {},
     runAction: runCommand,
     probe: (args) => runProbe(args),
+    // #184: whether the worktree's CI runs on the branch's PR/MR (its triggers)
+    ciRunsOnPrs: (dir, { branch }) => runsOnPullRequests(dir, { branch }),
     // #810: a merge or close from the app (an adapter's requestMergeCommand / requestCloseCommand { cli, args },
     // no shell) → { exit_code, output }; the platform tokens pass, as for runAction
     prCommand: ({ cli, args }) => new Promise((resolve) => {
@@ -211,6 +214,8 @@ function simulated({ sequences = null } = {}) {
       const state = seq[Math.min(n - 1, seq.length - 1)];
       return Promise.resolve({ state, detail: `(simulated) ${probe}: ${state}`, ...(probe === 'pr_monitor' ? simulatedMonitor(state) : {}) });
     },
+    // #184: the probes are scripted (mockSequences.probes): a PR always gets checks, the grace stays
+    ciRunsOnPrs: () => true,
     // nothing runs: the log says so and the result is `mockResult` (mockSequences.suite)
     runSuite: (opts) => suiteStep.runSuite({ ...opts, mock: true }),
     redCheck: (output, files, { mockResult } = {}) => suiteStep.redCheck(output, files, { mock: true, mockResult }),

@@ -9,6 +9,7 @@
 // estimateProgress (#194): a run's estimated % along its workflow's steps, weighted by the typical
 // time of each step in past runs (typicalStepTimes), for the roadmap card's ring; runClock,
 // clockText and timerTone (#272): the card's run timer.
+// #184: a step polling a PR with no check yet carries `wait` (an i18n key) on its trail entry, its station and the estimate.
 // endingGroups, OPEN_PR and groupName (#792): the group where a run's work lands, named after how the run ends, and its name on screen.
 // Browser: window.RunProgress; Node: module.exports.
 // Loaded before the renderer's files, like every packages/shared/ module (app.js draws its run lists with it).
@@ -48,6 +49,7 @@
     }
   }
 
+  const WAITING_PR_CHECKS_NONE = 'run.waiting_pr_checks_none';
   const HANDLERS = {
     'session.opened'(ev) {
       const s = ev.session || {};
@@ -93,9 +95,20 @@
       entry.status = 'running';
     },
 
+    // #184: a step polling a PR/MR with no check yet says what it waits for (an i18n key)
+    'step.probe'(ev) {
+      const entry = this.visitOf(baseStep(ev.step_id));
+      if (!entry) return false;
+      const wait = ev.probe === 'pr_checks' && ev.state === 'none' && ev.action === 'poll' ? WAITING_PR_CHECKS_NONE : null;
+      if ((entry.wait || null) === wait) return false;
+      if (wait) entry.wait = wait;
+      else delete entry.wait;
+    },
+
     'step.finished'(ev) {
       const entry = this.visitOf(ev.step_id);
       if (!entry) return false;
+      delete entry.wait;
       entry.status = ev.error ? 'failed' : 'done';
       entry.durationMs = ev.duration_ms || 0;
     },
@@ -290,7 +303,9 @@
         else Object.assign(same, { provider: a.provider || same.provider, model: a.model || same.model, steps: [...new Set([...same.steps, ...a.steps])], cost: same.cost + a.cost, durationMs: same.durationMs + a.durationMs });
       }
       const state = i === at ? now : i < at || over ? 'done' : sentBackBy && st.steps.includes(sentBackBy) ? 'back' : st.gate ? 'gate' : 'todo';
-      return { ...st, state, round: Math.max(...mine.map((c) => c.round)), current: i === at ? chips.at(-1).current : null, agents };
+      // #184: the station the run is at says what its step waits for (an i18n key), while it runs
+      const wait = i === at && now === 'running' ? chips.at(-1).steps.at(-1)?.wait || null : null;
+      return { ...st, state, round: Math.max(...mine.map((c) => c.round)), current: i === at ? chips.at(-1).current : null, agents, ...(wait ? { wait } : {}) };
     });
   }
 
@@ -321,6 +336,11 @@
 
   const STOPPED = new Set(['cancelled', 'interrupted', 'paused']);
   const toMs = (ts) => { const t = Date.parse(ts || ''); return Number.isFinite(t) ? t : null; };
+
+  // #184 { wait }: what the current step waits for (an i18n key), only while it runs and names one; else {}
+  function waitOf(state, last) {
+    return state === 'running' && last?.wait ? { wait: last.wait } : {};
+  }
 
   /**
    * A run's estimated progress: the steps done along the expected path, weighted by each step's
@@ -361,7 +381,7 @@
     };
     const again = latest((to, from) => to <= from);
     const back = latest((to, from) => to < from);
-    const out = { state, step: last?.step || null, elapsedMs, basis, total: route.length, ...(keep ? { round, sentBackBy: round > 1 && back >= 0 ? steps[back].step : null } : {}) };
+    const out = { state, step: last?.step || null, ...waitOf(state, last), elapsedMs, basis, total: route.length, ...(keep ? { round, sentBackBy: round > 1 && back >= 0 ? steps[back].step : null } : {}) };
     if (state === 'done') return { ...out, percent: 100, leftMs: 0, done: route.length };
     const at = last ? route.indexOf(last.step) : -1;
     // the steps before the current one on the route; a step off the route: the route steps visited

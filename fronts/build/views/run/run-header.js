@@ -18,7 +18,9 @@ function renderRunTabRow() {
   const waiting = st === 'running' && !v?.past && v?.approvals?.size > 0;
   pill.className = `pill pill-${waiting ? 'warn' : st}`;
   pill.dataset.status = waiting ? 'waiting' : st;
-  pill.textContent = StatusPill.statusLabel(st, { waiting });
+  // #184: a step that names its wait (ci polling a PR with no check yet) says it instead of "Running"
+  const wait = st === 'running' && !waiting && !v?.past ? v?.trail?.steps?.at(-1)?.wait : null;
+  pill.textContent = wait ? t(wait) : StatusPill.statusLabel(st, { waiting });
   $('#run-screen-id').textContent = r?.id || '';
   renderRunControls(r);
   renderRunProgressRow(v);
@@ -74,7 +76,7 @@ function runStationsHtml(v) {
     const pill = RUN_STATION_PILL[st.state];
     const round = st.round > 1 ? ` · ${t('run.round')} ${st.round}` : '';
     const mark = pill
-      ? `<span class="pill ${pill} run-st-pill"><span${st.state === 'running' ? ' class="status-dot"' : ''}>${esc(StatusPill.statusLabel(st.state))}</span></span>`
+      ? `<span class="pill ${pill} run-st-pill"><span${st.state === 'running' ? ' class="status-dot"' : ''}>${esc(st.state === 'running' && st.wait ? t(st.wait) : StatusPill.statusLabel(st.state))}</span></span>`
       : `<span class="run-st-glyph">${RUN_STATION_GLYPH[st.state] ? svg(RUN_STATION_GLYPH[st.state]) : ''}</span>`;
     return `<li class="run-station st-${esc(st.state)}" data-testid="run-station" data-step="${esc(st.name)}" data-state="${esc(st.state)}" title="${esc(`${name}${round}`)}">${mark}<span class="run-st-name">${esc(name)}</span></li>`;
   }).join('');

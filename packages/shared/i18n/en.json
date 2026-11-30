@@ -6122,6 +6122,7 @@
   "run.turn_s": "turn(s)",
   "run.waiting_for_the_first_turn": "Waiting for the first turn…",
   "run.waiting_for_you_at_gates": "Waiting for you at gates:",
+  "run.waiting_pr_checks_none": "waiting for the PR's checks (none yet)",
   "run.watch": "Watch",
   "run.what_its_child_runs_cost_their": "What its child runs cost (their own children included), not in its total cost",
   "run.what_the_pipeline_does_shown_when": "What the pipeline does (shown when you start it)",

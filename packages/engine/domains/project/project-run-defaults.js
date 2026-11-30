@@ -6,6 +6,8 @@
 //   (`project.runDefaults`, edited on the project page), the new-project wizard's picks (#729,
 //   `project.workflows[].variant`: local-* / remote-* / fork-*), the ways-of-working profile (#630,
 //   may be null) and the facts read from the project's files (projectFacts): mode, test_order and
+//   ci (#184: the CI kind its CI files say, engine/ci-triggers.js ciKindOf, else the profile's; the
+//   bundled workflows open the PR with no CI wait when it is not pr+release),
 //   variant (#785: the wizard's pick, `*-code` is code_first, `*-e2e` e2e_first), language (#785:
 //   every detected one, comma-separated), base_branch (the repository's default branch),
 //   test_command, check_command, check_commands (#50: no workflow input, what the check runs without a
@@ -37,6 +39,7 @@ const { checkCommand, checkCommands } = require('../../engine/check-step');
 const { foundChecks } = require('../../engine/check-tools');
 const { workspaceFolders } = require('./npm-workspaces');
 const { detectTestCommand } = require('../../engine/suite-step');
+const { ciKindOf } = require('../../engine/ci-triggers');
 const {
   NON_UI_DIRS,
   UI_FILE,
@@ -214,6 +217,14 @@ function wizardVariant(project) {
 
 const str = (v) => (typeof v === 'string' && v.trim() ? v.trim() : null);
 
+// #184: the CI files read now (a change on the base is seen by the next run), else the Ways of working profile's;
+// null: the workflow's default (pr+release: wait for the PR's checks)
+function ciDefault(folder, profile) {
+  const found = folder ? ciKindOf(folder) : 'none';
+  if (found !== 'none') return found;
+  return PROFILE.ci.includes(profile.ci) ? profile.ci : null;
+}
+
 /** The project's run defaults (see the header); every key always present. */
 async function projectRunDefaults({ project, profile = null } = {}) {
   const folder = project?.folder || null;
@@ -236,6 +247,7 @@ function runDefaultsWith({ project, profile = null, defaultBranch = null } = {})
   const variant = wizardVariant(project);
   const defaults = {
     kind,
+    ci: ciDefault(folder, p),
     variant,
     mode,
     test_order: variantTestOrder(variant),

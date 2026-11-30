@@ -123,7 +123,7 @@ function knownAgents(s, ctx) {
 function waitOnLoop(s, ctx) {
   if (s.wait !== undefined && (!isLooping(s) || s.agents)) fail(ctx, messageOf('steps[].wait'));
 }
-// wait.output / wait.infra_output only apply to the pr_checks and workflow_run probes
+// wait.output / wait.infra_output / wait.no_trigger_output (#184) only apply to the pr_checks and workflow_run probes
 const outputNeedsProbe = (key) => function waitOutputProbe(s, ctx) {
   if (s.wait?.[key] !== undefined && s.wait.probe === 'pr_changes') fail(ctx, messageOf(`steps[].wait.${key}`));
 };
@@ -367,7 +367,7 @@ const STEP_CHECKS = resolveChecks('steps[].', [
   screenshotsFrom, 'folder', 'command', 'timeout', 'scope', 'files', filesWithoutScope, 'expect', expectWithFiles,
   childWorkflow, 'steps', 'renderer', 'issues', 'version', 'product', 'dir', 'branch', 'item', 'stage', 'stage_summary', 'enabled', 'since', 'scanners', 'target', 'action', projectMapFrom, fanOutGoal, knownAgents, editAgent,
   'goal.until', 'wait', waitOnLoop, 'wait.probe', 'wait.target', 'wait.output', outputNeedsProbe('output'),
-  'wait.infra_output', outputNeedsProbe('infra_output'), 'wait.grace', 'wait.parent',
+  'wait.infra_output', outputNeedsProbe('infra_output'), 'wait.no_trigger_output', outputNeedsProbe('no_trigger_output'), 'wait.grace', 'wait.parent',
   'choices', 'full_suite', 'commit_tests', commitTestsSingleAgent, 'base_worktree', baseWorktreeNeedsWorktree,
   'local_preview', 'diff_base', 'save_to_issue', saveToIssueChoice, 'environment', feedbackField,
   'summary', 'recommend', 'approve_label', notWithChoices('approve_label'), 'reject_label', notWithChoices('reject_label'),

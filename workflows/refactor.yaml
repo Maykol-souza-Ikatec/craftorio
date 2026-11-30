@@ -99,6 +99,16 @@ inputs:
     default: local
     options: { local: "Local", remote: "Remote (pull request)", fork: "Fork + PR" }
     description: "Local: merged into the local base branch, then the run pushes it (push main). Remote: the run pushes its branch, opens a pull request and waits for its CI; the team merges it on the platform. Fork + PR (no push access to the original): the run pushes its branch to your fork (origin) and opens the pull request against the original (upstream); the maintainers merge it."
+  # #184: what the project's CI runs on (the project's run default: the triggers of its CI files, else Ways of
+  # working); none or release: a Remote / Fork + PR run opens the pull request with no CI wait (pr_open)
+  ci:
+    label: "CI on pull requests"
+    type: string
+    enum: [pr+release, release, none]
+    default: pr+release
+    options: { "pr+release": "Runs on pull requests", release: "Main and tags only", none: "No CI" }
+    show_if: "mode != 'local'"
+    description: "Runs on pull requests: the run waits for the pull request's checks. Main and tags only, or No CI: the run opens the pull request, says it was not tested on CI and hands it over with no wait."
   # #738 Fork + PR / #807 stacked: set by the roadmap; fragments/pr-pipeline.yaml reads them
   parent_branch:
     label: "Parent branch"
@@ -297,7 +307,7 @@ groups:
   - name: Review
     steps: [review, review_blocked]
   - name: Merge
-    steps: [merge_blocked, ci, ci_failed, pr_monitor]
+    steps: [merge_blocked, ci, ci_failed, pr_open, stack_follow, pr_monitor]
 
 # -----------------------------------------------------------------------------
 steps:
@@ -680,6 +690,8 @@ steps:
           max_iterations: 3
           on_exhausted: review_blocked
       # #130 Remote / Fork + PR: the pull-request half, no local merge
+      - when: "inputs.mode != 'local' and inputs.ci != 'pr+release'"
+        goto: pr_open
       - when: "inputs.mode != 'local'"
         goto: ci
       - when: "true"
@@ -697,6 +709,8 @@ steps:
       {% if inputs.mode == 'local' %}Approve: merge the branch into the local {{ inputs.base_branch }} as it is (nothing is pushed).{% else %}Approve: push the branch and open the pull request{% if inputs.mode == 'fork' %} against the original (upstream){% endif %} as it is; the team merges it.{% endif %} Reject: stop the run as failed (its branch keeps the work).
     diff_base: "{{ inputs.base_branch }}"
     transitions:
+      - when: "approved and inputs.mode != 'local' and inputs.ci != 'pr+release'"
+        goto: pr_open
       - when: "approved and inputs.mode != 'local'"
         goto: ci
       - when: "approved"
@@ -731,6 +745,13 @@ steps:
     fragment: pr-pipeline
   - id: pr_monitor
     fragment: pr-pipeline
+  # #184: the pull request with no CI wait, for a project whose CI does not run on pull requests
+  - id: pr_open
+    fragment: pr-pipeline
+    agent: ci_pusher
+  - id: stack_follow
+    fragment: pr-pipeline
+    agent: ci_pusher
 
 # -----------------------------------------------------------------------------
 # What the run records (summary.json, with its cost) and hands to the next one (#134).

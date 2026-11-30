@@ -198,6 +198,8 @@
     entry('steps[].wait.target', 'all', 'any', 'wait requires "target" (the PR/MR or CI run URL).', { required: true }),
     waitOutput('output'),
     waitOutput('infra_output'),
+    // #184: what the step ends with when it sees no check and the repository's CI has no trigger for the PR/MR
+    waitOutput('no_trigger_output'),
     entry('steps[].wait.grace', 'all', 'duration', 'wait.grace must be a duration such as 10m.'),
     // #738: a PR/MR URL (a template) the step waits to see merged before its own probe (a split implementation's parent)
     entry('steps[].wait.parent', 'all', 'text', 'wait.parent must be a string (a template): the PR/MR URL the step waits to see merged first.', { template: true }),
