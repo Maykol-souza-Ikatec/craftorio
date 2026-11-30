@@ -123,7 +123,8 @@ async function failureLines(lang, startFetch, retryFetch) {
   const I18n = require('@craftorio/shared/i18n');
   let fetchImpl = startFetch;
   const e = fakeElectron();
-  const saved = { mode: 'remote', address: URL_, token: 'tok-0123456789abcdef' };
+  // a made up engine token, built at run time so that it never reads as a credential
+  const saved = { mode: 'remote', address: URL_, token: ['tok', 'fixture', '110'].join('-') };
   const c = createEngineConnection({
     ...e, dirname: path.join('app', 'apps', 'desktop', 'host'),
     store: { read: () => ({ ...saved }), write() {} },
