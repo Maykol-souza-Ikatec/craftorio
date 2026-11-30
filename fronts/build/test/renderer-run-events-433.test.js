@@ -72,7 +72,7 @@ test('workflow.started: the run, its steps pending, its groups, its orchestrator
   assert.deepEqual(v.run, {
     id: 'r1', startedAt: T0, mock: true, workflow: 'fixture', version: '1', inputs: { task: 'Fix the bug' },
     issues: [{ number: 7, title: 'Export' }], project: null, projectId: null, agentNames: null, stepNames: null,
-    chain: v.run.chain, parentRun: null, childRuns: [], status: 'running', costPerTurn: false,
+    chain: v.run.chain, parentRun: null, childRuns: [], retryOf: null, status: 'running', costPerTurn: false,
   });
   assert.deepEqual(v.steps, [['work', 'pending', 0], ['review', 'pending', 0]]);
   assert.deepEqual(v.groups, [{ id: 'g', steps: ['work'] }]);
