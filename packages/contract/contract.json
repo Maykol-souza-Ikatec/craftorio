@@ -1,5 +1,5 @@
 {
- "hash": "23537d669cb5",
+ "hash": "746c4e2ed24b",
  "entries": [
   {
    "send": "agents-window:agent",
@@ -7107,7 +7107,9 @@
     "selection",
     "refs",
     "area",
-    "frame"
+    "frame",
+    "provider",
+    "model"
    ],
    "schema": {
     "params": {
@@ -7155,6 +7157,28 @@
        "oneOf": [
         {
          "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "provider": {
+       "oneOf": [
+        {
+         "type": "string",
+         "maxLength": 100
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "model": {
+       "oneOf": [
+        {
+         "type": "string",
+         "maxLength": 100
         },
         {
          "type": "null"
@@ -7282,7 +7306,9 @@
     "projectId",
     "title",
     "prompt",
-    "source"
+    "source",
+    "provider",
+    "model"
    ],
    "schema": {
     "params": {
@@ -7308,6 +7334,28 @@
        "oneOf": [
         {
          "type": "object"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "provider": {
+       "oneOf": [
+        {
+         "type": "string",
+         "maxLength": 100
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "model": {
+       "oneOf": [
+        {
+         "type": "string",
+         "maxLength": 100
         },
         {
          "type": "null"
@@ -7448,7 +7496,9 @@
    "channel": "mockups:estimate",
    "method": "estimateMockupCost",
    "params": [
-    "action"
+    "action",
+    "provider",
+    "model"
    ],
    "schema": {
     "params": {
@@ -7463,6 +7513,28 @@
         "review-screen",
         "recreate-screen",
         "lint"
+       ]
+      },
+      "provider": {
+       "oneOf": [
+        {
+         "type": "string",
+         "maxLength": 100
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "model": {
+       "oneOf": [
+        {
+         "type": "string",
+         "maxLength": 100
+        },
+        {
+         "type": "null"
+        }
        ]
       }
      },
@@ -8007,7 +8079,9 @@
    "params": [
     "projectId",
     "title",
-    "url"
+    "url",
+    "provider",
+    "model"
    ],
    "schema": {
     "params": {
@@ -8028,6 +8102,28 @@
       "url": {
        "type": "string",
        "maxLength": 2000
+      },
+      "provider": {
+       "oneOf": [
+        {
+         "type": "string",
+         "maxLength": 100
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "model": {
+       "oneOf": [
+        {
+         "type": "string",
+         "maxLength": 100
+        },
+        {
+         "type": "null"
+        }
+       ]
       }
      },
      "required": [

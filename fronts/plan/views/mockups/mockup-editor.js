@@ -37,7 +37,10 @@
 // mockup-cost-estimate, mockup-review-confirm, mockup-review-finding, mockup-start-run, mockup-prepare-issues,
 // mockup-live-link, mockup-live-link-blocked, mockup-components-source, mockup-designer-loader,
 // mockup-designer-open-run, mockup-designer-failed, mockup-designer-retry, mockup-designer-delete,
-// mockup-chat-disabled-reason.
+// mockup-chat-disabled-reason, mockups-chat-model (#194).
+// #194 the chat's head has a model select (every agent CLI's models, window.ChatModels) on the model the
+// screen was made with (mockups:list designer_provider / designer_model, else chat-edit's model); the turn
+// estimate names it and Send passes it to mockups:chat (another model: the designer's session starts fresh).
 // #192 a screen whose first version the designer is still drawing (mockups:list `designer`) shows a large
 // loader instead of the canvas, the chat disabled; a failed run shows Try again (mockups:retry-screen) and
 // Delete (mockups:delete-screen); Open run asks the main window ('mockups:open-run').
@@ -58,6 +61,9 @@
     // #192 designer: the screen's mockups:list `designer` ({ runId, startedAt } while its first version is
     // drawn, `failed` after its run failed), null once drawn; tick: the loader's elapsed-time timer
     designer: null, tick: null, history: [],
+    // #194 provider / model: the chat's designer (the screen's designer_provider / designer_model, else
+    // chat-edit's model for a screen made before #194, until the user picks another in the chat); modelFor: the slug they were read for
+    provider: null, model: null, modelFor: null,
   };
   const frames = () => window.MockupModel.FRAMES;
   const money = (n) => (window.I18n?.formatCost ? window.I18n.formatCost(n) : `$${(Number(n) || 0).toFixed(2)}`);
@@ -199,13 +205,38 @@
     }
   }
 
-  // D15/Q-8: the next turn's estimate and the chat's total, in the chat's head slot
+  // #194 the chat's model select: every agent CLI's models (window.ChatModels), one group per CLI, on ed.model
+  function chatModelSelect() {
+    const groups = Object.values(window.ChatModels?.PROVIDERS || {}).map((p) => {
+      const models = p.key === ed.provider ? (window.ChatModels.modelsWith?.(p.key, ed.model) || p.models) : p.models;
+      const opts = models.map((m) => `<option value="${esc(m)}"${m === ed.model ? ' selected' : ''}>${esc(window.Robots?.plaqueFor?.(m) || m)}</option>`).join('');
+      return `<optgroup label="${esc(p.label)}">${opts}</optgroup>`;
+    }).join('');
+    return `<select id="mockups-chat-model" class="mockup-chat-model" data-testid="mockups-chat-model" aria-label="${esc(t('mockups.designer_model'))}">${groups}</select>`;
+  }
+
+  // D15/Q-8: the next turn's estimate (#194 for the chat's model) and the chat's total, in the chat's head
+  // slot; the model select in its pills slot, above the composer
   function renderCost() {
     const box = ed.chat?.slot?.('head');
     if (!box) return;
-    const e = window.MockupModel.estimateCost('chat-edit');
+    const e = window.MockupModel.estimateCost('chat-edit', { provider: ed.provider, model: ed.model });
     const estimate = t('mockups.estimate', { min: money(e.min), max: money(e.max), model: e.model || '—' });
     box.innerHTML = `<p class="muted small mockup-chat-cost" data-testid="mockup-chat-cost">${esc(t('mockups.chat_cost', { estimate, total: money(ed.totalUsd) }))}</p>`;
+    const pills = ed.chat?.slot?.('pills');
+    if (!pills) return;
+    pills.innerHTML = chatModelSelect();
+    const select = pills.querySelector?.('#mockups-chat-model');
+    if (select) { select.value = ed.model; select.onchange = () => chooseChatModel(select.value); }
+  }
+
+  // #194 another model for the next turns (the designer's session starts fresh, mockups:chat)
+  function chooseChatModel(model) {
+    if (!model) return;
+    const type = window.ChatModels?.typeOf?.(model);
+    ed.model = model;
+    ed.provider = window.ChatModels?.PROVIDERS?.[type]?.key || ed.provider;
+    renderCost();
   }
 
   function renderVersions() {
@@ -466,7 +497,7 @@
             </div>
           </div>`;
       } else {
-        const e = window.MockupModel.estimateCost('generate-screen');
+        const e = window.MockupModel.estimateCost('generate-screen', { provider: ed.provider, model: ed.model });
         box.innerHTML = `
           <div class="mockups-loader" role="status" data-testid="mockup-designer-loader">
             <span class="spinner" aria-hidden="true"></span>
@@ -536,7 +567,14 @@
       ed.screens = Array.isArray(screens) ? screens : [];
       if (ed.flow && !ed.flows.some((f) => f.name === ed.flow.name)) ed.flow = null;
     } catch (e) { errorLine(errMsg(e)); }
-    ed.designer = ed.screens.find((s) => s.slug === slug)?.designer || null;
+    const item = ed.screens.find((s) => s.slug === slug);
+    ed.designer = item?.designer || null;
+    if (ed.modelFor !== slug) {
+      ed.modelFor = slug;
+      // a screen made before #194 (no designer_model) keeps the chat's own default (chat-edit's model)
+      ed.provider = item?.designer_provider || 'claude';
+      ed.model = item?.designer_model || window.MockupModel.estimateCost('chat-edit').model;
+    }
     ed.axe = null; // the new version's axe comes from the canvas
     // #192 a screen still being drawn (or whose run failed) has no canvas yet: the loader or the failure
     if (canvas && !ed.designer) canvas.src = canvasUrl(bust || ed.versions[0]?.commit || '');
@@ -556,7 +594,7 @@
       const ext = (/^data:image\/(\w+)/.exec(a.dataUrl) || [])[1] || 'png';
       refs.push(await api.saveMockupRef(ed.projectId, a.dataUrl, ext));
     }
-    const out = await api.sendMockupChat(ed.projectId, ed.slug, text, ed.selection, refs, null, ed.frame);
+    const out = await api.sendMockupChat(ed.projectId, ed.slug, text, ed.selection, refs, null, ed.frame, ed.provider, ed.model);
     ed.problems = Array.isArray(out?.problems) ? out.problems : [];
     ed.selection = [];
     renderChips();

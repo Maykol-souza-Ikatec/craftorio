@@ -33,6 +33,12 @@
 // #192: a screen the designer is drawing (mockups:list `designer`) shows "Drawing…" in its card; a failed
 // one "Failed" with Try again (mockups:retry-screen) and Delete (asked first, mockups:delete-screen); the
 // editor's 'mockups:open-run' handoff opens the run here.
+// #194: the dialog (both modes) chooses the designer: a provider select (every agent CLI of
+// window.ChatModels; one not installed or not signed in is disabled with SetupModel's reason) and a model
+// select (Claude + Fable 5.2 by default, marked "Recommended for mockups", with a hint); the estimate
+// follows the model; Create / Recreate pass provider and model and remember them per project
+// (localStorage craftorio.mockups.designer). Test ids: mockups-new-provider, mockups-new-model,
+// mockups-new-model-hint, mockups-new-estimate.
 // Registers itself with registerView (view-registry.js); uses app.js globals ($, esc, api, errMsg,
 // openModal, closeModal, showToast, showView), MockupModel (packages/shared/mockup-model.js), CurrentProject.
 (() => {
@@ -40,7 +46,7 @@
   // tab: 'gallery' or 'kit' (#835); dialog: what the New mockup dialog does, 'new' or 'recreate' (#836)
   // #189 active: runs:active's rows (the project's live ui-kit-map run); kitRunIds: the ui-kit-map runs seen;
   // mapEnded: { runId, status, error } of one that finished here (workflow.finished); ticks: the loader's timer
-  const mk = { projectId: null, screens: [], kit: null, seq: 0, busy: false, tab: 'gallery', dialog: 'new', active: [], kitRunIds: new Set(), mapEnded: null, ticks: 0 };
+  const mk = { projectId: null, screens: [], kit: null, seq: 0, busy: false, tab: 'gallery', dialog: 'new', active: [], kitRunIds: new Set(), mapEnded: null, ticks: 0, designer: null, env: [], estimateSeq: 0 };
   // a run's status: stopped without success (RunProgress, packages/shared/run-progress-model.js)
   const runFailed = (status) => !!window.RunProgress?.runFailed?.(status);
   const ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2" /><path d="M3 8h18M8 21h8M12 18v3" /></svg>';
@@ -49,13 +55,71 @@
   const errorLine = (msg) => { const p = $('#mockups-error'); if (p) p.textContent = msg || ''; };
   const money = (n) => (window.I18n?.formatCost ? window.I18n.formatCost(n) : `$${(Number(n) || 0).toFixed(2)}`);
 
-  // D15: the estimate of an action from the service (the page's MockupModel when it has none)
-  async function estimate(action) {
+  // D15: the estimate of an action from the service (the page's MockupModel when it has none);
+  // #194 for the chosen designer { provider, model } when given
+  async function estimate(action, choice = {}) {
+    const { provider = null, model = null } = choice;
     let e = null;
-    try { e = await api.estimateMockupCost?.(action); } catch { e = null; }
-    return e || window.MockupModel?.estimateCost?.(action) || { model: null, min: 0, max: 0 };
+    try { e = await api.estimateMockupCost?.(action, provider, model); } catch { e = null; }
+    return e || window.MockupModel?.estimateCost?.(action, { provider, model }) || { model: null, min: 0, max: 0 };
   }
   const estimateText = (e) => t('mockups.estimate', { min: money(e.min), max: money(e.max), model: e.model || '—' });
+
+  // ---- #194 the designer's provider and model (window.ChatModels, the provider registry) ---------
+  const DESIGNER_LS = 'craftorio.mockups.designer';
+  const recommendedModel = () => window.MockupModel?.DEFAULT_DESIGNER_MODEL || 'claude-fable-5-2';
+  const defaultChoice = () => ({ provider: 'claude', model: recommendedModel() });
+  // a model's readable name (Robots.plaqueFor: claude-fable-5-2 → Fable 5.2)
+  const modelName = (m) => window.Robots?.plaqueFor?.(m) || m;
+  const designerProviders = () => Object.values(window.ChatModels?.PROVIDERS || {});
+  const savedChoices = () => { try { return JSON.parse(localStorage.getItem(DESIGNER_LS) || '{}') || {}; } catch { return {}; } };
+  // the project's last choice, else Claude + Fable (a CLI no longer listed falls back to the default)
+  function designerChoice(projectId) {
+    const c = savedChoices()[projectId];
+    return c && designerProviders().some((p) => p.key === c.provider) && c.model ? { provider: c.provider, model: c.model } : defaultChoice();
+  }
+  function rememberChoice(projectId, choice) {
+    if (!projectId) return;
+    try { localStorage.setItem(DESIGNER_LS, JSON.stringify({ ...savedChoices(), [projectId]: choice })); } catch { /* ignore */ }
+  }
+  // the dialog's two selects: every agent CLI (a CLI not installed or not signed in is disabled with
+  // SetupModel's reason), the chosen CLI's models with Fable marked "Recommended for mockups"
+  function renderDesigner() {
+    const c = mk.designer;
+    const provider = $('#mockups-new-provider');
+    provider.innerHTML = designerProviders().map((p) => {
+      const tool = mk.env.find((x) => x?.id === p.key);
+      const badge = tool && window.SetupModel?.statusBadge ? window.SetupModel.statusBadge(tool) : null;
+      const off = !!badge && (badge.state === 'missing' || badge.state === 'signed-out');
+      const reason = off ? ` disabled title="${esc(badge.label)}"` : '';
+      return `<option value="${esc(p.key)}"${p.key === c.provider ? ' selected' : ''}${reason}>${esc(p.label)}${off ? ` (${esc(badge.label)})` : ''}</option>`;
+    }).join('');
+    provider.value = c.provider;
+    const model = $('#mockups-new-model');
+    const rec = recommendedModel();
+    model.innerHTML = (window.ChatModels?.modelsWith?.(c.provider, c.model) || [c.model]).map((m) => {
+      const mark = m === rec ? ` · ${esc(t('mockups.recommended_for_mockups'))}` : '';
+      return `<option value="${esc(m)}"${m === c.model ? ' selected' : ''}>${esc(modelName(m))}${mark}</option>`;
+    }).join('');
+    model.value = c.model;
+  }
+  // the estimate of the dialog's action for the chosen model (the latest answer wins)
+  async function renderNewEstimate() {
+    const seq = ++mk.estimateSeq;
+    const e = await estimate(mk.dialog === 'recreate' ? 'recreate-screen' : 'generate-screen', mk.designer);
+    if (seq === mk.estimateSeq) $('#mockups-new-estimate').textContent = estimateText(e);
+  }
+  async function onProviderChange() {
+    const key = $('#mockups-new-provider').value;
+    mk.designer = { provider: key, model: (window.ChatModels?.models?.(key) || [])[0] || '' };
+    renderDesigner();
+    await renderNewEstimate();
+  }
+  async function onModelChange() {
+    mk.designer = { ...mk.designer, model: $('#mockups-new-model').value };
+    renderDesigner();
+    await renderNewEstimate();
+  }
 
   // ---- the page ---------------------------------------------------------------------------------
   // poll (the few-second watch): the screen is drawn again only when what it shows changed (the screens'
@@ -338,13 +402,21 @@
     $('#mockups-new-prompt').value = '';
     $('#mockups-new-url').value = '';
     $('#mockups-new-error').textContent = '';
-    $('#mockups-new-estimate').textContent = estimateText(await estimate(recreate ? 'recreate-screen' : 'generate-screen'));
+    // #194 the project's last designer (else Claude + Fable), the CLIs' states, the estimate for it
+    mk.designer = designerChoice(mk.projectId || await currentProjectId());
+    $('#mockups-new-model-hint').textContent = t('mockups.recommended_hint', { model: modelName(recommendedModel()) });
+    renderDesigner();
+    try { mk.env = (await api.envDetails?.()) || []; } catch { mk.env = []; }
+    renderDesigner();
+    await renderNewEstimate();
     openModal('#mockups-new-dialog');
     $('#mockups-new-title').focus({ preventScroll: true });
   }
 
-  async function create({ projectId, title, prompt, source = null }) {
-    const out = await api.createMockupScreen(projectId, title, prompt, source);
+  // #194 the designer is the given { provider, model }, else the project's remembered one
+  async function create({ projectId, title, prompt, source = null, designer = null }) {
+    const d = designer || designerChoice(projectId);
+    const out = await api.createMockupScreen(projectId, title, prompt, source, d.provider, d.model);
     showToast(t('mockups.created', { title }), out?.runId ? t('mockups.designer_started') : '');
     return out;
   }
@@ -358,10 +430,12 @@
     mk.busy = true;
     try {
       const projectId = mk.projectId || await currentProjectId();
+      const designer = { ...(mk.designer || designerChoice(projectId)) };
       if (mk.dialog === 'recreate') {
-        const out = await api.recreateMockupFromApp(projectId, title, $('#mockups-new-url').value.trim());
+        const out = await api.recreateMockupFromApp(projectId, title, $('#mockups-new-url').value.trim(), designer.provider, designer.model);
         showToast(t('mockups.created', { title }), out?.runId ? t('mockups.designer_started') : '');
-      } else await create({ projectId, title, prompt });
+      } else await create({ projectId, title, prompt, designer });
+      rememberChoice(projectId, designer);
       closeModal('#mockups-new-dialog');
       await refresh();
     } catch (x) { $('#mockups-new-error').textContent = errMsg(x); } finally { mk.busy = false; }
@@ -489,7 +563,18 @@
               <input id="mockups-new-url" type="text" maxlength="2000" autocomplete="off" placeholder="${t('mockups.app_page_placeholder')}" />
               <p class="muted small">${t('mockups.recreate_needs_preview')}</p>
             </div>
-            <p id="mockups-new-estimate" class="muted small"></p>
+            <div class="mockups-new-designer">
+              <div class="mockups-new-field">
+                <label for="mockups-new-provider">${t('mockups.designer_cli')}</label>
+                <select id="mockups-new-provider" data-testid="mockups-new-provider"></select>
+              </div>
+              <div class="mockups-new-field">
+                <label for="mockups-new-model">${t('mockups.designer_model')}</label>
+                <select id="mockups-new-model" data-testid="mockups-new-model"></select>
+              </div>
+            </div>
+            <p id="mockups-new-model-hint" class="muted small" data-testid="mockups-new-model-hint">${esc(t('mockups.recommended_hint', { model: modelName(recommendedModel()) }))}</p>
+            <p id="mockups-new-estimate" class="muted small" data-testid="mockups-new-estimate"></p>
             <p id="mockups-new-error" class="error small" role="alert"></p>
             <div class="modal-actions">
               <button type="button" id="btn-mockups-new-cancel" class="btn ghost">${t('common.cancel')}</button>
@@ -532,6 +617,8 @@
       api.onEvent?.(onRunEvent);
       $('#mockups-body').onclick = onBodyClick;
       $('#mockups-new-form').onsubmit = submitNew;
+      $('#mockups-new-provider').onchange = onProviderChange;
+      $('#mockups-new-model').onchange = onModelChange;
       $('#btn-mockups-new-cancel').onclick = () => closeModal('#mockups-new-dialog');
       $('#mockups-export-repo-form').onsubmit = submitExportRepo;
       $('#btn-mockups-export-repo-cancel').onclick = () => closeModal('#mockups-export-repo-dialog');

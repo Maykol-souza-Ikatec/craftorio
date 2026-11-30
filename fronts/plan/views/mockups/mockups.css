@@ -31,6 +31,9 @@
 .mockup-chat-disabled { margin: 0; padding: 6px 10px; }
 .mockups-new-form { display: flex; flex-direction: column; gap: 6px; min-width: 420px; }
 .mockups-new-form textarea { resize: vertical; }
+/* #194 the designer's CLI and model, side by side */
+.mockups-new-designer { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 4px; }
+.mockups-new-designer .mockups-new-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 /* #835 the Gallery / Kit tabs, the Export button and the Kit tab */
 /* #191 the page head and the tabs as the approved proposal: the project's chip, underlined tabs with counts,
    the kit's line under them */
