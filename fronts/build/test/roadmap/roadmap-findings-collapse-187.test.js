@@ -111,6 +111,14 @@ test('#187 labels are escaped, merged lines included', async () => {
   assert.deepEqual(shown(s, 'i1'), [`${evil} ×2`]);
 });
 
+test('#187 a long repeated label keeps the whole label in its line\'s tooltip (the line is cut with "…")', async () => {
+  const long = '@scope/a-very-long-package-name-that-the-row-cuts-with-an-ellipsis 10.20.30-beta.4';
+  const s = await open(data([item('i1', 1, 'Security: upgrade', { findings: findings([long, long, long]) })]));
+  const li = inRow(s, 'i1', 'roadmap-item-finding');
+  assert.equal((li.getAttribute('title') || '').startsWith(long), true, 'the title names the whole label');
+  assert.deepEqual(shown(s, 'i1'), [`${long} ×3`]);
+});
+
 test('#187 a row without findings draws no findings list; its title and error keep their place', async () => {
   const s = await open(data([item('i1', 1, 'Login page', { status: 'failed', error: 'Run r-i1 failed' })]));
   assert.equal(inRow(s, 'i1', 'roadmap-item-findings') === null, true);
