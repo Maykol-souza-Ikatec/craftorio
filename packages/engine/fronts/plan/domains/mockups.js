@@ -107,8 +107,14 @@ function existingScreen(workspace, projectId, slug) {
   if (!has('index.html') && !has('meta.json')) throw new Error(`No mockup screen ${s} in ${projectId}`);
   return { dir, slug: s };
 }
+// #192 a screen with a version (index.html): review and export refuse one the designer is still drawing
+function drawnScreen(workspace, projectId, slug) {
+  const found = existingScreen(workspace, projectId, slug);
+  if (!fs.existsSync(path.join(screenDir(found.dir, found.slug), 'index.html'))) throw new Error(`The designer has not drawn ${found.slug} yet: it has no version.`);
+  return found;
+}
 
-const metaFile = (dir, slug) => path.join(screenDir(dir, slug), 'meta.json');
+const metaFile =(dir, slug) => path.join(screenDir(dir, slug), 'meta.json');
 function readMeta(dir, slug) {
   try { return JSON.parse(fs.readFileSync(metaFile(dir, slug), 'utf8')) || {}; } catch { return {}; }
 }
@@ -324,7 +330,7 @@ function saveCrops(workspace, projectId, { slug, commit: sha, regions = [] } = {
 // element that carries the value when one does) and the given axe violations (kind 'axe'); the layout
 // findings come from the model turn (packages/engine/fronts/plan/channels/mockups.js)
 function reviewScreen(workspace, projectId, { slug, axe = [] } = {}) {
-  const { dir, slug: s } = existingScreen(workspace, projectId, slug);
+  const { dir, slug: s } = drawnScreen(workspace, projectId, slug);
   const html = fs.readFileSync(path.join(screenDir(dir, s), 'index.html'), 'utf8');
   const tags = [...html.matchAll(/<[a-zA-Z][\w-]*\b[^>]*\bdata-mid\s*=\s*["']([^"']+)["'][^>]*>/g)];
   const kit = MockupModel.lintMockup({ html, css: kitComponents(dir), tokens: kitTokens(dir) }).map((p) => {
@@ -635,7 +641,7 @@ function exportZip(workspace, projectId) {
   const dir = ensureProject(workspace, projectId);
   const files = git(dir, ['ls-files', '-z']).split('\0').filter((f) => f && f !== 'index.html');
   const entries = files.map((f) => ({ name: f, data: fs.readFileSync(path.join(dir, ...f.split('/'))) }));
-  const index = exportIndex(projectId, listScreens(workspace, projectId), listFlows(workspace, projectId));
+  const index = exportIndex(projectId, listScreens(workspace, projectId).filter((s) => !s.designer), listFlows(workspace, projectId));
   return zipBuffer([{ name: 'index.html', data: Buffer.from(index, 'utf8') }, ...entries]);
 }
 
@@ -648,7 +654,7 @@ const EXPORT_DIR = 'design/mockups';
 function exportPlan(workspace, projectId, { slugs, kitOfficial = false } = {}) {
   const chosen = [...new Set(Array.isArray(slugs) ? slugs.map(String) : [])];
   if (!chosen.length) throw new Error('Choose at least one screen to export.');
-  for (const s of chosen) existingScreen(workspace, projectId, s);
+  for (const s of chosen) drawnScreen(workspace, projectId, s);
   const dir = ensureProject(workspace, projectId);
   const versioned = git(dir, ['ls-files', '-z']).split('\0').filter(Boolean);
   const screenFiles = chosen.flatMap((s) => versioned.filter((f) => f.startsWith(`${rel('screens', s)}/`)));

@@ -23,6 +23,12 @@
 /* #192 a card being drawn or that failed: the thumb says so in place of the initial */
 .mockups-card-drawing { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
 .mockups-card-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.mockups-thumb-drawing { color: var(--accent); }
+.mockups-thumb-failed { border: 1px dashed color-mix(in srgb, var(--red) 45%, transparent); }
+.mockups-card .badge.failed { color: var(--red); border-color: color-mix(in srgb, var(--red) 35%, transparent); }
+/* #192 the editor's loader in the canvas's place, and the chat's reason while it is locked */
+.mockup-designer { flex: 1; min-height: 0; overflow: auto; padding: 12px; }
+.mockup-chat-disabled { margin: 0; padding: 6px 10px; }
 .mockups-new-form { display: flex; flex-direction: column; gap: 6px; min-width: 420px; }
 .mockups-new-form textarea { resize: vertical; }
 /* #835 the Gallery / Kit tabs, the Export button and the Kit tab */

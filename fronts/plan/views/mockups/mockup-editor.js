@@ -491,11 +491,13 @@
     if (ed.designer?.runId) api.navigateMainWindow?.({ name: 'mockups:open-run', target: { runId: ed.designer.runId } });
   };
   async function retryScreen() {
+    if (ed.retrying) return; // one paid run per click
+    ed.retrying = true;
     try {
       await api.retryMockupScreen(ed.projectId, ed.slug);
       showToast(t('mockups.designer_retried'), ed.slug);
       await load(ed.projectId, ed.slug);
-    } catch (e) { errorLine(errMsg(e)); }
+    } catch (e) { errorLine(errMsg(e)); } finally { ed.retrying = false; }
   }
   // no undo (the folder and the chat go): it asks first, then the window has no screen left to show
   async function deleteScreen() {

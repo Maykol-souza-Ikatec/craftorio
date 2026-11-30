@@ -47,7 +47,8 @@ const kitFonts = require('../domains/kit-fonts');
 const MockupModel = require('@craftorio/shared/mockup-model');
 const localPreview = require('@craftorio/engine/domains/local/local-preview');
 const projects = require('@craftorio/engine/domains/project/projects');
-const runs = require('@craftorio/engine/domains/run/runs');
+const { runEnded } = require('@craftorio/shared/run-progress-model');
+const runs =require('@craftorio/engine/domains/run/runs');
 const simulation = require('@craftorio/engine/engine/simulation');
 const { clientError } = require('@craftorio/engine/service/common');
 const schemas = require('@craftorio/engine/service/schemas');
@@ -161,15 +162,16 @@ module.exports = (ctx) => {
   }
   ctx.events?.on?.('run:event', onRunEvent);
   // #192 a designer run that ended without drawing the screen's first version (its html clears `designer`
-  // first): the screen it was drawing is marked failed; the screen from the run's inputs, else by its runId
+  // first): the screen it was drawing is marked failed, found by its runId (the run has already left the
+  // live runs when workflow.finished is emitted)
   function onDesignerEnd(ev) {
     if (ev?.type !== 'workflow.finished' || !ev.run_id || !ctx.ws?.root) return;
-    const r = ctx.liveRun?.(ev.run_id);
-    const found = r?.inputs?.project_id && r.inputs.mockup_slug ? { projectId: r.inputs.project_id, slug: r.inputs.mockup_slug } : drawnBy(ev.run_id);
+    const found = drawnBy(ev.run_id);
     if (!found) return;
+    const error = ev.error || (ev.status === 'success' ? 'The run ended without a screen.' : null);
     try {
       const d = mockups.listScreens(ctx.ws.root, found.projectId).find((s) => s.slug === found.slug)?.designer;
-      if (d?.runId === ev.run_id && !d.failed) mockups.setDesigner(ctx.ws.root, found.projectId, found.slug, { ...d, failed: true, error: ev.error || ev.status || null });
+      if (d?.runId === ev.run_id && !d.failed) mockups.setDesigner(ctx.ws.root, found.projectId, found.slug, { ...d, failed: true, error });
     } catch (e) { console.error('Mockups:', e.message); }
   }
   ctx.events?.on?.('run:event', onDesignerEnd);
@@ -185,24 +187,27 @@ module.exports = (ctx) => {
     }
     return null;
   }
-  // a run folder's status (null without the runs folder or the run)
+  // a run's status: 'running' while it is live (no read of its events), else its folder's (null without
+  // the runs folder or the run)
   const runStatus = (runId) => {
-    if (!ctx.ws?.runs || !runId) return null;
+    if (!runId) return null;
+    if (ctx.liveRun?.(runId)) return 'running';
+    if (!ctx.ws?.runs) return null;
     try { return runs.readRun(ctx.ws.runs, runId)?.status || null; } catch { return null; }
   };
-  const ENDED = new Set(['failed', 'cancelled', 'interrupted', 'stopped', 'success']);
   // mockups:list: a screen whose designer run ended without its html (an app closed meanwhile, a run of
   // another machine) is failed too
   function listScreens(projectId) {
     return mockups.listScreens(wsRoot(), projectId).map((s) => {
-      if (!s.designer || s.designer.failed || !ENDED.has(runStatus(s.designer.runId))) return s;
+      if (!s.designer || s.designer.failed || !runEnded(runStatus(s.designer.runId))) return s;
       return { ...s, designer: { ...s.designer, failed: true } };
     });
   }
-  // #189 the kit and the project's latest ui-kit-map run (live or ended)
+  // #189 the kit and the project's latest ui-kit-map run (live or ended); a kit with components needs none
   function readKit(projectId) {
     const kit = mockups.readKit(wsRoot(), projectId);
-    if (!kit || !ctx.ws?.runs) return kit;
+    const mapped = Array.isArray(kit?.kit?.components) && kit.kit.components.some((c) => c?.name);
+    if (!kit || mapped || !ctx.ws?.runs) return kit;
     let last = null;
     try { last = runs.listRuns(ctx.ws.runs).find((r) => r.workflow === 'ui-kit-map' && r.projectId === projectId) || null; } catch { last = null; }
     return { ...kit, mapRun: last ? { runId: last.runId, status: last.status, startedAt: last.startedAt, finishedAt: last.finishedAt || null, error: last.error || null } : null };
@@ -257,11 +262,12 @@ module.exports = (ctx) => {
     mockups.setDesigner(wsRoot(), projectId, slug, { runId, startedAt, inputs });
     return runId;
   }
-  // #192 Try again: a new designer run with the inputs of the one that failed
+  // #192 Try again: a new designer run with the inputs of the one that failed (refused while one draws)
   async function retryScreen({ projectId, slug }) {
-    const screen = mockups.listScreens(wsRoot(), projectId).find((s) => s.slug === slug);
+    const screen = listScreens(projectId).find((s) => s.slug === slug);
     if (!screen) throw clientError(`No mockup screen ${slug} in ${projectId}`);
     if (!screen.designer?.inputs) throw clientError('This screen has no designer run to try again.');
+    if (!screen.designer.failed) throw clientError('The designer is still drawing this screen.');
     if (simulation.simulationOnly()) throw clientError('Trying the designer again needs a real run (simulation only).');
     return { runId: await drawScreen(projectId, screen.slug, screen.designer.inputs) };
   }
@@ -322,7 +328,8 @@ module.exports = (ctx) => {
   // #836 Review this screen, on demand only (the editor shows the estimate first): simulated, the free
   // findings at $0; real, one read-only Sonnet turn (../domains/mockup-designer.js reviewTurn), no run
   async function review({ projectId, slug, axe = [] }) {
-    userError(() => mockups.screenHtml(wsRoot(), projectId, slug)); // an unknown screen is refused
+    // an unknown screen is refused, and one the designer has not drawn yet (#192)
+    if (!userError(() => mockups.screenHtml(wsRoot(), projectId, slug))) throw clientError('This screen has no version yet: the designer is still drawing it.');
     return designer.reviewTurn({
       workspace: wsRoot(),
       projectId,

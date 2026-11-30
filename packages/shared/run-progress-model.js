@@ -117,6 +117,9 @@
 
   // The chip of a run's last visited group says how the run stands there.
   const END_STATES = { success: 'done', failed: 'failed', cancelled: 'stopped', interrupted: 'stopped', paused: 'stopped' };
+  // a run's status read from its folder: has it stopped (its END_STATES chip), and without success? (#192, #189)
+  const runEnded = (status) => Object.prototype.hasOwnProperty.call(END_STATES, String(status ?? ''));
+  const runFailed = (status) => runEnded(status) && status !== 'success';
 
   /**
    * Trail steps + the workflow's groups → the chips of the runs list:
@@ -462,6 +465,8 @@
     pipeline,
     progressGroups,
     runClock,
+    runEnded,
+    runFailed,
     startStep,
     timerTone,
     trailOf,

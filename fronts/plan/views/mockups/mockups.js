@@ -41,7 +41,8 @@
   // #189 active: runs:active's rows (the project's live ui-kit-map run); kitRunIds: the ui-kit-map runs seen;
   // mapEnded: { runId, status, error } of one that finished here (workflow.finished); ticks: the loader's timer
   const mk = { projectId: null, screens: [], kit: null, seq: 0, busy: false, tab: 'gallery', dialog: 'new', active: [], kitRunIds: new Set(), mapEnded: null, ticks: 0 };
-  const FAILED = new Set(['failed', 'cancelled', 'interrupted', 'stopped']);
+  // a run's status: stopped without success (RunProgress, packages/shared/run-progress-model.js)
+  const runFailed = (status) => !!window.RunProgress?.runFailed?.(status);
   const ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2" /><path d="M3 8h18M8 21h8M12 18v3" /></svg>';
 
   const currentProjectId = async () => (await (window.CurrentProject?.resolve?.() ?? window.CurrentProject?.get?.())) || null;
@@ -57,8 +58,11 @@
   const estimateText = (e) => t('mockups.estimate', { min: money(e.min), max: money(e.max), model: e.model || '—' });
 
   // ---- the page ---------------------------------------------------------------------------------
-  async function refresh() {
+  // poll (the few-second watch): the screen is drawn again only when what it shows changed (the screens'
+  // designers, the kit's components, its mapping run), so focus, scroll and an action's error stay
+  async function refresh({ poll = false } = {}) {
     const seq = ++mk.seq;
+    const before = poll ? signature() : null;
     const projectId = await currentProjectId();
     let screens = [];
     let kit = null;
@@ -77,8 +81,14 @@
     if (projectId !== mk.projectId) mk.mapEnded = null;
     Object.assign(mk, { projectId, screens: Array.isArray(screens) ? screens : [], kit: kit || null, active: Array.isArray(active) ? active : [] });
     mk.kitEstimate = kitEstimate;
-    errorLine(error);
+    if (poll && before === signature()) return;
+    if (!poll || error) errorLine(error);
     render(kitEstimate);
+  }
+  function signature() {
+    const screens = mk.screens.map((s) => [s.slug, s.title, s.designer?.runId || '', !!s.designer?.failed, !!s.designer]);
+    const m = mappingRun();
+    return JSON.stringify([mk.projectId, screens, componentCount(), mk.kit?.kit?.tokens?.length ?? 0, m?.runId || '', mapFailure()?.status || '']);
   }
 
   function emptyHtml(kitEstimate) {
@@ -120,11 +130,11 @@
   // (built again since, e.g. simulated) does not count
   function mapFailure() {
     if (!mk.kit || componentCount() > 0 || mappingRun()) return null;
-    if (mk.mapEnded && FAILED.has(mk.mapEnded.status)) return mk.mapEnded;
+    if (mk.mapEnded && runFailed(mk.mapEnded.status)) return mk.mapEnded;
     const r = mk.kit.mapRun;
     const builtAt = Date.parse(mk.kit.kit?.builtAt || '');
     const stale = !Number.isNaN(builtAt) && Date.parse(r?.startedAt || '') < builtAt - 60000;
-    return r && FAILED.has(r.status) && !stale ? r : null;
+    return r && runFailed(r.status) && !stale ? r : null;
   }
   const elapsedHtml = (iso) => {
     const at = Date.parse(iso || '');
@@ -157,9 +167,12 @@
     } else if (mapping) {
       body = `${badge('neutral', t('mockups.kit_mapping'))} <span class="muted small">${esc(t('mockups.kit_tokens', { count: tokens }))}</span>`;
     } else if (failure) {
-      body = `${badge('warning', t('mockups.kit_tokens_only'))} <span class="muted small">${esc(t('mockups.kit_tokens', { count: tokens }))}</span>
+      body = `${badge('warn', t('mockups.kit_tokens_only'))} <span class="muted small">${esc(t('mockups.kit_tokens', { count: tokens }))}</span>
          <span class="mockups-kit-warning small" role="alert" data-testid="mockups-kit-warning" title="${esc(failure.error || failure.status || '')}">${t('mockups.kit_map_failed')}
          <button type="button" class="btn sm" data-testid="mockups-kit-retry" data-mockups-build-kit>${t('mockups.kit_retry')}</button></span>`;
+    } else if (!components) {
+      // tokens and no component (a mapping that answered none, or none run): not "Kit ready" (#189)
+      body = `${badge('neutral', t('mockups.kit_tokens_only'))} <span class="muted small">${esc([t('mockups.kit_tokens', { count: tokens }), when].filter(Boolean).join(' · '))}</span>`;
     } else {
       body = `${badge('success', t('mockups.kit_ready'))} <span class="muted small">${esc(facts)}</span>`;
     }
@@ -181,7 +194,7 @@
     if (d && !d.failed) {
       thumb = `<div class="mockups-thumb mockups-thumb-drawing"><span class="mockups-card-drawing" role="status" data-testid="mockup-card-drawing"><span class="spinner" aria-hidden="true"></span><span>${t('mockups.card_drawing')}</span>${elapsedHtml(d.startedAt)}</span></div>`;
     } else if (d?.failed) {
-      thumb = `<div class="mockups-thumb mockups-thumb-failed"><span class="badge danger" data-testid="mockup-card-failed" title="${esc(d.error || '')}">${t('mockups.card_failed')}</span></div>`;
+      thumb = `<div class="mockups-thumb mockups-thumb-failed"><span class="badge failed" data-testid="mockup-card-failed" title="${esc(d.error || '')}">${t('mockups.card_failed')}</span></div>`;
       extra = `<button type="button" class="btn sm" data-testid="mockup-card-retry" data-mockups-retry="${esc(s.slug)}">${t('mockups.try_again')}</button>
         <button type="button" class="btn sm ghost" data-testid="mockup-card-delete" data-mockups-delete="${esc(s.slug)}">${t('mockups.delete_screen')}</button>`;
     }
@@ -236,7 +249,7 @@
       if (!shown) return;
       document.querySelectorAll('[data-mockups-elapsed]').forEach((el) => { el.textContent = fmtDur(Math.max(0, Date.now() - Date.parse(el.dataset.mockupsElapsed))); });
       mk.ticks += 1;
-      if (mk.ticks % 4 === 0) refresh();
+      if (mk.ticks % 4 === 0) refresh({ poll: true });
     }, 1000);
   }
 
@@ -286,11 +299,13 @@
 
   // #192 Try again: a new designer run for a screen whose first version failed; Delete asks first (no undo)
   async function retryScreen(slug) {
+    if (mk.busy) return; // one paid run per click
+    mk.busy = true;
     try {
       await api.retryMockupScreen(mk.projectId, slug);
       showToast(t('mockups.designer_retried'), slug);
       await refresh();
-    } catch (e) { errorLine(errMsg(e)); }
+    } catch (e) { errorLine(errMsg(e)); } finally { mk.busy = false; }
   }
   async function deleteScreen(slug) {
     const title = mk.screens.find((s) => s.slug === slug)?.title || slug;
@@ -354,7 +369,8 @@
 
   // ---- #837 Export to the repository: the chosen screens and the kit, by a mockups-export.yaml PR run ----
   function openExportRepo() {
-    $('#mockups-export-repo-list').innerHTML = mk.screens.map((s) => {
+    // #192 a screen the designer is drawing has no version to export yet
+    $('#mockups-export-repo-list').innerHTML = mk.screens.filter((s) => !s.designer).map((s) => {
       const title = String(s.title || s.slug);
       return `<label class="row mockups-export-repo-screen"><input type="checkbox" data-testid="mockups-export-repo-screen" value="${esc(s.slug)}" checked />`
         + ` <span title="${esc(title)}">${esc(title)}</span> <span class="muted small mono" title="${esc(s.slug)}">${esc(s.slug)}</span></label>`;

@@ -8,7 +8,7 @@ Files only, in `<workspace>/mockups/<project-id>/` (no index.db table yet), writ
 `packages/engine/fronts/plan/domains/mockups.js` through the `mockups:*` channels
 (`packages/engine/fronts/plan/channels/mockups.js`); never next to `__dirname`, never in the project's
 repository (the designer only reads it). The folder is its own local git repository (D10): one commit
-per change (a new screen, a designer turn, a restore, a kit build), so `mockups:versions` is
+per change (a new screen, at its first version when real, #192; a designer turn, a restore, a kit build), so `mockups:versions` is
 `git log` of `screens/<slug>/` and `mockups:restore` writes an older version back as a new commit.
 
 ```
@@ -16,7 +16,7 @@ per change (a new screen, a designer turn, a restore, a kit build), so `mockups:
   .git/                versions (one commit per turn)
   kit/  tokens.css  components.css  components.html  kit.json (sources, lines, fonts, components, inferences)
         fonts.css  fonts/<sha1>.<ext>  the project's fonts copied in (#191)
-  screens/<slug>/  index.html (data-mid on every node)  meta.json { slug, title, source, components, createdAt }
+  screens/<slug>/  index.html (data-mid on every node)  meta.json { slug, title, source, components, createdAt, designer? }
   flows/<flow>.json    { name, links: [{ from: { screen, mid }, to }] } (#835)
   refs/<sha256>.<ext>  pasted reference images, named by their hash
   chat/<slug>.jsonl    the designer chat, one { role, text, payload?, runId?, at } per line
@@ -29,6 +29,21 @@ in the project's folder) with `MOCKUP_CSP` (no network). `kit/tokens.css` comes 
 `kit.json` from a `ui-kit-map` run. Screens come from `MockupModel.draftScreen` when simulated, from a
 `mockup-generate` run (its `html` output) otherwise. Removing the folder removes every mockup of the
 project and its history.
+
+## A screen the designer is drawing (#192) and the kit being mapped (#189)
+
+Real mode, a new screen (`mockups:create-screen`, `mockups:recreate`, a Discovery card) gets no draft
+version: `createScreen` with `html: null` writes only `screens/<slug>/meta.json` with `designer: { runId,
+startedAt, inputs }`, **not committed** (no `index.html`, no version) until the `mockup-generate` run's
+`html` arrives; `saveTurn` then writes `index.html`, clears `designer` and commits both (version 1 is
+the designer's). A run that ends without the html (`workflow.finished` failed, cancelled or success
+without a screen; or, read by `mockups:list`, a run folder that ended while the app was closed) leaves
+`designer.failed: true` with its `error`. `mockups:retry-screen` starts a new run with the same `inputs`
+(refused while one draws); `mockups:delete-screen` removes the folder (one commit when it was versioned)
+and its chat. Review (`reviewScreen`), the .zip's index and Export to the repository skip or refuse a
+screen without a version. Simulated, the draft is still written and committed at once.
+`mockups:kit` adds `mapRun` (`{ runId, status, startedAt, finishedAt, error }`, the project's latest
+`ui-kit-map` run) while the kit has no component, for the screen's loader and its failure warning.
 
 ## Kit map and Promote to kit (#835, D3)
 
