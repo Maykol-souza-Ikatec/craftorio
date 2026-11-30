@@ -43,15 +43,21 @@ function validateWorkflowStep(s, file) {
   }
 }
 
+// The expression of a value that is one whole `{{ expr }}` (trimmed), or null (#190 reuses it at load).
+function wholeExpression(v) {
+  const m = typeof v === 'string' ? WHOLE.exec(v) : null;
+  return m && !m[1].includes('{{') && !m[1].includes('}}') ? m[1].trim() : null;
+}
+
 // A template's value: a whole `{{ expr }}` keeps its type (through to_json), anything else is text.
 // Lists and maps are resolved item by item.
 function resolveValue(v, scope, render) {
   if (Array.isArray(v)) return v.map((x) => resolveValue(x, scope, render));
   if (plain(v)) return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, resolveValue(x, scope, render)]));
   if (typeof v !== 'string') return v;
-  const m = WHOLE.exec(v);
-  if (m && !m[1].includes('{{') && !m[1].includes('}}')) {
-    const text = render(`{{ (${m[1]}) | to_json }}`, scope).trim();
+  const expr = wholeExpression(v);
+  if (expr !== null) {
+    const text = render(`{{ (${expr}) | to_json }}`, scope).trim();
     if (!text || text === 'undefined') return null;
     try { return JSON.parse(text); } catch { return text; }
   }
@@ -204,4 +210,5 @@ module.exports = {
   runWorkflowStep,
   schedule,
   validateWorkflowStep,
+  wholeExpression,
 };

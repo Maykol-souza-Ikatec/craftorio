@@ -18,7 +18,10 @@ const path = require('path');
 const yaml = require('js-yaml');
 const capabilities = require('../capabilities');
 const { PROBES } = require('../probes');
-const { validateWorkflowStep } = require('../workflow-step');
+const {
+  validateWorkflowStep,
+  wholeExpression,
+} = require('../workflow-step');
 const testPaths = require('../test-paths');
 const { bundledDir } = require('../../domains/workspace/app-root');
 const architectureReport = require('@craftorio/shared/architecture-report');
@@ -594,7 +597,10 @@ function silentEfforts(wf) {
 // renders an object as text ("[object Object]") instead of JSON
 function outputsWithoutToJson(wf) {
   return Object.entries(wf.outputs || {})
-    .filter(([, o]) => ['array', 'object'].includes(o?.type) && /^\s*\{\{\s*steps\.[^{}|]*\}\}\s*$/.test(String(o?.value ?? '')))
+    .filter(([, o]) => {
+      const expr = ['array', 'object'].includes(o?.type) ? wholeExpression(o?.value) : null;
+      return !!expr && expr.startsWith('steps.') && !expr.includes('|');
+    })
     .map(([name]) => `the output ${name} renders an object as text: add | to_json to its value`);
 }
 
