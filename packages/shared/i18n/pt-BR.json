@@ -1813,6 +1813,7 @@
   "backlog_roadmap.stat_spent": "Gasto",
   "backlog_roadmap.stat_stages": "Etapas",
   "backlog_roadmap.station_asked_for_fixes": "pediu correções",
+  "backlog_roadmap.station_does_not_apply": "não se aplica",
   "backlog_roadmap.station_done": "concluído",
   "backlog_roadmap.station_failed": "falhou",
   "backlog_roadmap.station_next": "próximo",

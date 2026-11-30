@@ -620,7 +620,7 @@ a.rm-title:hover { text-decoration: underline; }
 /* one accent button per area: Retry on a row is outlined, the roadmap's own Resume stays the filled one */
 .rm-fail-actions .btn.primary { background: transparent; color: var(--accent); border-color: var(--accent); }
 /* a station: the track from the row's first station to its last, one glyph on it. Not reached: a hollow dot; not run:
-   a dashed one; the Validated mode's gate, sent back, done: a 22px circle with its icon; the one the run is at: a pill */
+   a muted dash; does not apply: a faded column; the Validated mode's gate, sent back, done: a 22px circle with its icon; the one the run is at: a pill */
 .rm-station { position: relative; display: flex; align-items: center; justify-content: center; min-width: 0; min-height: 64px; }
 .rm-station::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 2px; margin-top: -1px; background: var(--border); }
 .rm-station.first::before { left: 50%; }
@@ -630,7 +630,10 @@ a.rm-title:hover { text-decoration: underline; }
 .rm-st-glyph { position: relative; box-sizing: border-box; display: grid; place-items: center; width: 10px; height: 10px; border: 2px solid color-mix(in srgb, var(--muted) 60%, var(--border)); border-radius: 50%; background: var(--rm-row); }
 .rm-st-glyph svg { width: 12px; height: 12px; }
 .rm-st-glyph:focus-visible, .rm-st-pill:focus-visible, .rm-open:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
-.rm-station.st-skipped .rm-st-glyph { width: 12px; height: 12px; border-width: 1.5px; border-style: dashed; }
+/* #168: not run (the run went past it) a muted dash on the track, finished with; does not apply a faded column, a thin dash */
+.rm-station.st-skipped .rm-st-glyph { width: 14px; height: 4px; border: 0; border-radius: 2px; background: color-mix(in srgb, var(--muted) 70%, var(--border)); }
+.rm-station.st-na::before { opacity: 0.4; }
+.rm-station.st-na .rm-st-glyph { width: 10px; height: 2px; border: 0; border-radius: 1px; background: var(--border); opacity: 0.8; }
 .rm-station:is(.st-gate, .st-back, .st-done) .rm-st-glyph { width: 22px; height: 22px; border-width: 1px; }
 .rm-station.st-gate .rm-st-glyph { border-color: color-mix(in srgb, var(--amber) 50%, var(--rm-row)); background: color-mix(in srgb, var(--amber) 14%, var(--rm-row)); color: var(--amber); }
 .rm-station.st-back .rm-st-glyph { background: var(--panel); color: var(--text); }

@@ -62,7 +62,7 @@ function runStations(v) {
   const groups = wf?.groups?.length ? wf.groups : v.groups || [];
   const mode = r.inputs?.validation ?? r.inputs?.mode ?? null;
   const status = r.status === 'running' || r.status === 'pending' ? 'running' : r.status;
-  const list = RunProgress.pipeline({ steps, groups, mode, start: RunProgress.startStep({ steps, inputs: wf?.inputs || {}, values: r.inputs || {} }), progress: v.trail?.steps || [], status, merged: r.mergedCommit || null });
+  const list = RunProgress.pipeline({ steps, groups, mode, values: r.inputs || null, start: RunProgress.startStep({ steps, inputs: wf?.inputs || {}, values: r.inputs || {} }), progress: v.trail?.steps || [], status, merged: r.mergedCommit || null });
   return v.approvals?.size && !v.past ? list.map((st) => (st.state === 'running' ? { ...st, state: 'waiting' } : st)) : list;
 }
 function runStationsHtml(v) {

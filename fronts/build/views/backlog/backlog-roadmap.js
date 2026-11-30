@@ -364,13 +364,13 @@
   // ---- the lane (2026-11-27; #282 the pipeline): the workflow's stations, the columns of its group ---------
   // One station per group of the workflow and per step in no group, in the workflow's order (RunProgress.pipeline: fixed
   // stations with a round counter, not the visited trail; the trail stays on the Run screen). A track runs from the row's
-  // first station to its last, and each station draws one glyph by its state: not reached a hollow dot, not run a dashed one,
-  // the Validated mode's gate the owner's icon in amber (where a validated run will stop, before the run starts too), the one
+  // first station to its last, and each station draws one glyph by its state: not reached a hollow dot, not run a muted dash and
+  // one that does not apply a faded column (#168: its card says so, with no would-be agents), the Validated mode's gate the owner's icon in amber (where a validated run will stop, before the run starts too), the one
   // that sent the run back a return arrow, done a green check. The station the run is at is a pill (Running, "Round 2" in a
   // fix round, Waiting for you, Stopped, Failed): the row's status, and a button that opens the run there. Who worked at a
   // station (stationAvatars) shows on hover or focus of its glyph, never always.
   const STATION_ROBOT = { running: 'thinking', waiting: 'waiting', failed: 'error', stopped: 'sleeping' };
-  const stationWord = (state) => t({ done: 'backlog_roadmap.station_done', skipped: 'backlog_roadmap.station_not_run', todo: 'backlog_roadmap.station_not_reached', gate: 'backlog_roadmap.station_waits_for_you', running: 'backlog_roadmap.station_running', waiting: 'backlog_roadmap.station_waiting_for_you', failed: 'backlog_roadmap.station_failed', stopped: 'backlog_roadmap.station_stopped', back: 'backlog_roadmap.station_asked_for_fixes' }[state]);
+  const stationWord = (state) => t({ done: 'backlog_roadmap.station_done', skipped: 'backlog_roadmap.station_not_run', na: 'backlog_roadmap.station_does_not_apply', todo: 'backlog_roadmap.station_not_reached', gate: 'backlog_roadmap.station_waits_for_you', running: 'backlog_roadmap.station_running', waiting: 'backlog_roadmap.station_waiting_for_you', failed: 'backlog_roadmap.station_failed', stopped: 'backlog_roadmap.station_stopped', back: 'backlog_roadmap.station_asked_for_fixes' }[state]);
   function stationsOf(x, v) {
     const wf = wfOf(x);
     const run = v?.run;
@@ -378,19 +378,19 @@
     const steps = wf?.steps?.length ? wf.steps : [...new Map((run?.progress || []).map((e) => [e.step, { id: e.step, type: e.type }])).values()];
     const groups = RunProgress.endingGroups(wf?.groups?.length ? wf.groups : run?.groups || [], itemEnding(x)); // #792
     const status = !run || run.status === 'running' || run.status === 'pending' ? 'running' : run.status;
-    const list = RunProgress.pipeline({ steps, groups, mode: modeOf(x) || null, start: RunProgress.startStep({ steps, inputs: inputDefs(x), values: x.inputs }), progress: run?.progress || [], status, sentBackBy: v?.round ? v.est.sentBackBy : null, merged: run?.mergedCommit || null }); // #614
+    const list = RunProgress.pipeline({ steps, groups, mode: modeOf(x) || null, values: x.inputs || null, start: RunProgress.startStep({ steps, inputs: inputDefs(x), values: x.inputs }), progress: run?.progress || [], status, sentBackBy: v?.round ? v.est.sentBackBy : null, merged: run?.mergedCommit || null }); // #614
     // the roadmap knows the gate before the trail says so
     return x.waiting ? list.map((st) => (st.state === 'running' ? { ...st, state: 'waiting' } : st)) : list;
   }
-  const avatarHtml = (cls, art, tip, card) => `<span class="rp-av${cls}"${tip ? ` tabindex="0" aria-label="${esc(tip)}"` : ' aria-hidden="true"'}>${art}${card ? `<span class="rp-card" role="tooltip">${card}</span>` : ''}</span>`;
+  const avatarHtml = (cls, art, tip, card) => `<span class="rp-av${cls}" data-testid="roadmap-station-agent"${tip ? ` tabindex="0" aria-label="${esc(tip)}"` : ' aria-hidden="true"'}>${art}${card ? `<span class="rp-card" role="tooltip">${card}</span>` : ''}</span>`;
   function stationAvatars(st, x, run) {
     const you = () => avatarHtml(' human', PERSON_SVG, 'You (human gate)', `<span><b>${t('backlog_roadmap.you_human_gate')}</b></span><span class="muted">${t('backlog_roadmap.the_run_waits_here_until_you')}</span>`);
-    if (st.gate) return you();
+    if (st.state === 'skipped' || st.state === 'na') return ''; else if (st.gate) return you(); // #168: not run or does not apply, nobody would work there
     if (st.agents.length) {
-      // who worked there, as the runs list draws them (the same robots and hover cards)
+      // who worked there, as the runs list draws them (the same robots and hover cards; #168: the roadmap's test id)
       const chip = { status: STATION_ROBOT[st.state] ? st.state : 'done' };
       return st.agents.slice(0, 3).map((a) => (typeof progressAvatar === 'function'
-        ? progressAvatar(a, chip, run.agentNames, run.workflow, run.stepNames)
+        ? progressAvatar(a, chip, run.agentNames, run.workflow, run.stepNames).replace('data-testid="progress-agent"', 'data-testid="roadmap-station-agent"')
         : avatarHtml(a.human ? ' human' : a.provider ? '' : ' engine', a.human ? PERSON_SVG : a.provider ? robotAvatar(a.provider, a.model, STATION_ROBOT[st.state] || 'idle', run.workflow, a.agent) : ENGINE_SVG))).join('');
     }
     if (st.human) return you();
@@ -418,7 +418,7 @@
     const run = v?.run || null;
     const round = 1 < st.round ? t('backlog_roadmap.station_round', { round: st.round }) : '';
     const merged = st.merged ? t('backlog_roadmap.merged_commit', { commit: String(st.merged).slice(0, 7) }) : ''; // #614; #236: in its card and its name, never a native title over the card
-    const who = `<span class="rm-st-who" role="tooltip"><b>${esc(name)}</b>${merged ? `<span class="muted">${esc(merged)}</span>` : ''}<span class="rp-avs">${stationAvatars(st, x, run)}</span></span>`;
+    const who = `<span class="rm-st-who" role="tooltip"><b>${esc(name)}</b><span class="muted">${esc(stationWord(st.state))}</span>${merged ? `<span class="muted">${esc(merged)}</span>` : ''}<span class="rp-avs">${stationAvatars(st, x, run)}</span></span>`;
     let glyph = `<span class="rm-st-glyph" role="img" tabindex="0" aria-label="${esc(`${name}: ${stationWord(st.state)}${round}${merged ? `, ${merged}` : ''}`)}">${LI[st.state] || ''}</span>`;
     if (run && AT[st.state]) {
       const at = st.gate ? st.host : st; // a click opens the run there (the gate: at the station that holds it)

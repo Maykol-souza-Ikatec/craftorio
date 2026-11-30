@@ -183,6 +183,28 @@
   // ---- the fixed stations of a workflow's pipeline (#282: the roadmap card's Workflow band) -----------
   // #630: feature's validation mode is the `validation` input (`mode` names local | remote there)
   const MODE_GATE = (mode) => new RegExp(`inputs\\.(?:mode|validation)\\s*==\\s*['"]${String(mode).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}['"]`);
+  // #168: the input guards of a `when`: its `inputs.<name> == '<value>'` terms joined by a top-level `and`
+  // (a term inside parentheses or an `or` guards nothing) → [[name, value]]
+  const GUARD = /^\s*inputs\.(\w+)\s*==\s*['"]([^'"]+)['"]\s*$/;
+  function inputGuards(when) {
+    const terms = [];
+    let depth = 0, from = 0;
+    const text = String(when || '');
+    for (let i = 0; i < text.length; i += 1) {
+      if (text[i] === '(') depth += 1;
+      else if (text[i] === ')') depth -= 1;
+      else if (!depth && /^\sand\s/.test(text.slice(i, i + 5))) { terms.push(text.slice(from, i)); from = i + 5; }
+    }
+    if (/\bor\b/.test(text.replace(/\([^]*\)/g, ''))) return [];
+    return [...terms, text.slice(from)].map((term) => GUARD.exec(term)).filter(Boolean).map((m) => [m[1], m[2]]);
+  }
+  // #168: a station does not apply when every transition into it from outside it is guarded by an input the values do not meet
+  function notApplicable(st, steps, values, first) {
+    if (!values || st.gate || st.steps.includes(first)) return false;
+    const entries = steps.filter((s) => !st.steps.includes(s.id)).flatMap((s) => (s.transitions || []).filter((t) => t?.goto && st.steps.includes(t.goto)));
+    const unmet = (t) => inputGuards(t.when).some(([name, want]) => values[name] != null && String(values[name]) !== want);
+    return entries.length > 0 && entries.every(unmet);
+  }
   // #29: a run that starts at another step (startStep) visits it first: the steps of its station lead
   function startingAt(steps, groups, start) {
     if (!start || steps.findIndex((s) => s.id === start) <= 0) return steps;
@@ -197,9 +219,10 @@
    * asks for that mode (`inputs.mode == 'validated'`) is a station right after the one that holds it
    * (its group, else the step that leads to it).
    * `steps`: [{ id, type, agent, agents, transitions: [{ goto, when }] }], `groups`: [{ name, steps }]
-   * → [{ key, name, grouped, steps: [ids], human?: true, gate?: true, host?: { name, grouped } }]
+   * #168: `values` (the item's inputs): a station every entry of which is guarded by an input they do not meet gets `na`.
+   * → [{ key, name, grouped, steps: [ids], human?: true, gate?: true, na?: true, host?: { name, grouped } }]
    */
-  function workflowStations({ steps: all = [], groups = [], mode = null, start = null } = {}) {
+  function workflowStations({ steps: all = [], groups = [], mode = null, start = null, values = null } = {}) {
     const steps = startingAt(all, groups, start);
     const groupOf = new Map();
     for (const g of groups || []) for (const s of g.steps || []) groupOf.set(s, g.name);
@@ -223,7 +246,7 @@
       st.steps.push(s.id);
       if (!human(s)) st.work += 1;
     }
-    const stations = out.map(({ work, ...st }) => (work ? st : { ...st, human: true }));
+    const stations = out.map(({ work, ...st }) => (work ? st : { ...st, human: true })).map((st) => (notApplicable(st, steps, values, steps[0]?.id) ? { ...st, na: true } : st));
     for (const g of gates) {
       const group = groupOf.get(g.id);
       const hostKey = group != null ? `group:${group}` : byKey.has(`step:${targets.get(g.id)}`) ? `step:${targets.get(g.id)}` : `group:${groupOf.get(targets.get(g.id))}`;
@@ -253,7 +276,7 @@
   /**
    * The stations with what a run did at each (its trail): → the stations, each with
    * state: todo (not reached) | gate (a mode's gate not reached) | done | skipped (the run went past
-   *   it without entering) | running | waiting | failed | stopped | back (it sent the run back to an
+   *   it without entering) | na (#168: does not apply, every entry guarded by an input `values` do not meet) | running | waiting | failed | stopped | back (it sent the run back to an
    *   earlier station: `sentBackBy`, estimateProgress's), round (the times the run entered it), current
    *   (the step it is at, on the station it is at), agents (who worked there, as progressGroups').
    * Without a trail every station is todo (a gate: gate).
@@ -282,9 +305,9 @@
    * workflow's own name in English and for any other name. */
   const i18n = () => (typeof module === 'object' && module.exports ? require('./i18n') : root.I18n);
   const groupName = (name, t) => (name === OPEN_PR ? t('run_list.open_pr') : i18n()?.translated?.(`run_list.group_${String(name ?? '').replace(/[^a-z0-9]+/gi, '_').toLowerCase()}`, name) || name);
-  function trailStations({ steps = [], groups = [], mode = null, start = null, progress = [], status = 'running', sentBackBy = null } = {}) {
-    const stations = workflowStations({ steps, groups, mode, start });
-    const idle = (st) => ({ ...st, state: st.gate ? 'gate' : 'todo', round: 0, current: null, agents: [] });
+  function trailStations({ steps = [], groups = [], mode = null, start = null, values = null, progress = [], status = 'running', sentBackBy = null } = {}) {
+    const stations = workflowStations({ steps, groups, mode, start, values });
+    const idle = (st) => ({ ...st, state: st.na ? 'na' : st.gate ? 'gate' : 'todo', round: 0, current: null, agents: [] });
     const chips = progressGroups(progress, stations.map((st) => ({ name: st.key, steps: st.steps })), status);
     const indexOf = (chip) => stations.findIndex((st) => chip.key === `group:${st.key}`);
     const visits = chips.map(indexOf);
@@ -295,7 +318,7 @@
     const over = now === 'done';
     return stations.map((st, i) => {
       const mine = chips.filter((c, k) => visits[k] === i);
-      if (!mine.length) return { ...idle(st), ...(i < at || over ? { state: 'skipped' } : {}) };
+      if (!mine.length) return { ...idle(st), ...(!st.na && (i < at || over) ? { state: 'skipped' } : {}) };
       const agents = [];
       for (const a of mine.flatMap((c) => c.agents)) {
         const same = agents.find((x) => x.agent === a.agent && !!x.human === !!a.human);
