@@ -232,7 +232,8 @@ function delegatedAgentNames(name, wf) {
   return [...new Set(scopes.map((inputs) => render(name, { inputs, vars: {}, steps: {} }).trim()))];
 }
 function delegateAgent(t, ctx) {
-  if (t.delegate?.agent === undefined) return;
+  if (t.delegate === undefined) return;
+  if (t.delegate?.agent == null || String(t.delegate.agent).trim() === '') throw new Error(`Step "${ctx.step.id}" delegates without an agent.`);
   for (const name of delegatedAgentNames(String(t.delegate.agent), ctx.wf)) {
     if (!ctx.wf.agents[name]) throw new Error(`Step "${ctx.step.id}" delegates to unknown agent "${name}".`);
   }
