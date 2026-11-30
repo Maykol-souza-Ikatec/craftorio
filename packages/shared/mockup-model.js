@@ -58,15 +58,27 @@
     [/haiku/i, 0.15],
   ];
   const PROVIDER_FACTOR = { codex: 0.6, grok: 0.65 };
+  // a CLI in PROVIDER_FACTOR is priced by its id; Claude has no entry, so its models are priced by name
   const modelFactor = (model, provider = null) => {
-    if (provider && provider !== 'claude' && PROVIDER_FACTOR[provider] != null) return PROVIDER_FACTOR[provider];
+    if (provider && PROVIDER_FACTOR[provider] != null) return PROVIDER_FACTOR[provider];
     return (MODEL_FACTOR.find(([re]) => re.test(String(model || ''))) || [null, 1])[1];
   };
-  // #194 the model a designer CLI uses when none was chosen: Claude → Fable 5.2 (the owner's recommendation),
-  // another CLI → its first model (models: the CLI's list, ChatModels.models / the adapter's models)
+  // the provider registry (#348: the only place that knows the CLI names), Node or browser
+  const providers = () => (typeof module === 'object' && module.exports ? require('./providers') : root.Providers);
+  // does this CLI run the default designer model (it lists it, or the registry resolves the model to it)?
+  function runsDefaultModel(providerId, models) {
+    if (models.includes(DEFAULT_DESIGNER_MODEL)) return true;
+    const registry = providers();
+    const owner = registry?.resolve?.(DEFAULT_DESIGNER_MODEL);
+    return !!owner && owner === registry.resolve(providerId);
+  }
+  // #194 the model a designer CLI uses when none was chosen: the CLI that runs Fable 5.2 (Claude) → Fable 5.2
+  // (the owner's recommendation), another CLI → its first model (models: the CLI's list, ChatModels.models /
+  // the adapter's models), Fable when it lists none
   function defaultDesignerModel(providerId, models = []) {
-    if (!providerId || providerId === 'claude') return DEFAULT_DESIGNER_MODEL;
-    return (Array.isArray(models) && models[0]) || DEFAULT_DESIGNER_MODEL;
+    const list = Array.isArray(models) ? models : [];
+    if (!providerId || runsDefaultModel(providerId, list)) return DEFAULT_DESIGNER_MODEL;
+    return list[0] || DEFAULT_DESIGNER_MODEL;
   }
   const cents = (n) => Math.round(n * 100) / 100;
   const SELECTION_KEYS = ['mid', 'selector', 'kit', 'text', 'box', 'html', 'crop'];
