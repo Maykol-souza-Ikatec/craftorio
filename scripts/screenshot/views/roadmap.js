@@ -39,6 +39,19 @@ const MERGE_FILES = ['packages/engine/server/routes.js', 'packages/engine/server
 // memory (channels.js demoMemoryHold)
 // #702 (--roadmap test): the work items of the "Work items" stage, `done` of `total` Progress rows done
 const WORK_ITEMS = [{ item: 'checkout-flow', title: 'Checkout flow', done: 3, total: 3 }, { item: 'saved-searches', title: 'Saved searches', done: 2, total: 4 }];
+// #187 (--roadmap security): run #85's findings, one per advisory (the same package repeats)
+const SECURITY_FINDINGS = [
+  'postcss 8.4.31', 'brace-expansion 1.1.11', 'picomatch 2.3.1', 'nanoid 3.3.6', 'brace-expansion 1.1.11', 'minimatch 3.0.4', 'brace-expansion 1.1.11',
+  'cross-spawn 7.0.3', 'nanoid 3.3.6', 'brace-expansion 1.1.11', 'semver 5.7.1', 'brace-expansion 1.1.11', 'picomatch 2.3.1', 'ws 8.13.0',
+  'nanoid 3.3.6', 'brace-expansion 1.1.11', 'braces 3.0.2', 'brace-expansion 1.1.11', 'nanoid 3.3.6', 'micromatch 4.0.5', 'brace-expansion 1.1.11',
+];
+// a Security fix package with those 21 findings (10 labels once merged): folded to 3 lines behind "Show more (+7)"
+function securityStages(more, item) {
+  return more === 'security' ? [{ id: 'stage-security', name: 'Security', note: '', items: [item('item-security', 'security.yaml', [16], {
+    title: 'Security: upgrade 11 packages (postcss, brace-expansion, picomatch, nanoid, minimatch, cross-spawn, …)', inputs: {},
+    findings: SECURITY_FINDINGS.map((label, i) => ({ id: `GHSA-demo-${i + 1}`, label })),
+  })] }] : [];
+}
 // their docs/work/<item>/plan.md in the project's folder (roadmapView reads it: built at N of N, DocModel.planStatus)
 function demoWorkItems(folder) {
   if (!folder) return;
@@ -129,6 +142,7 @@ function demoRoadmap(ws, projectId, live = 'off', budget = null, more = null) {
       ...(more === 'inputs' ? [{ id: 'stage-inputs', name: 'Docs', note: '', items: [item('item-inputs', 'feature.yaml', [16], {
         inputs: { no_tests: true }, reason: 'A README on its own.',
       })] }] : []),
+      ...securityStages(more, item),
     ],
   }, null, 2));
   // (the settings file directly: this runs before the app's code is loaded, maybe from another --ref)
