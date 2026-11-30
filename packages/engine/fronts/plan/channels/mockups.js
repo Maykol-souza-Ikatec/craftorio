@@ -36,6 +36,10 @@
 // `designer: { runId, startedAt, inputs }` until the run's html becomes version 1; a run that ends without
 // one (workflow.finished, or mockups:list reading a failed/stopped run folder) leaves `failed: true`;
 // mockups:retry-screen (a new run with the same inputs) and mockups:delete-screen.
+// #194 the designer's model: mockups:create-screen / mockups:recreate take `provider` / `model` (default claude /
+// claude-fable-5-2), passed to the mockup-generate run as designer_provider / designer_model (Try again keeps
+// them) and recorded on the screen (mockups:list's designer_provider / designer_model); mockups:chat takes them
+// too (none: the screen's own; another model starts a fresh session); mockups:estimate prices the chosen model.
 // The designer never writes to the project's repository: its runs' outputs are written here, into the
 // mockup folder. The project's repository is only read (the machine step of the kit).
 
@@ -45,6 +49,7 @@ const designer = require('../domains/mockup-designer');
 const mockups = require('../domains/mockups');
 const kitFonts = require('../domains/kit-fonts');
 const MockupModel = require('@craftorio/shared/mockup-model');
+const Providers = require('@craftorio/shared/providers');
 const localPreview = require('@craftorio/engine/domains/local/local-preview');
 const projects = require('@craftorio/engine/domains/project/projects');
 const { runEnded } = require('@craftorio/shared/run-progress-model');
@@ -60,6 +65,8 @@ const KIT_WORKFLOW = 'ui-kit-map.yaml';
 const EXPORT_WORKFLOW = 'mockups-export.yaml';
 const FIGMA_TOKEN_KEY = 'figma:token';
 const SLUG = text(100);
+// #194 a designer CLI (claude, codex, grok) or model id, or none
+const DESIGNER = nullable(text(100));
 const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'build', 'out', 'coverage', 'vendor', '.next']);
 const STYLE_FILE = /\.(css|scss|less)$|^tailwind\.config\.[cm]?[jt]s$|^theme\.[cm]?[jt]s$/i;
 const MAX_FILES = 200;
@@ -71,6 +78,15 @@ const onScreen = (properties = {}, required = []) => args({ projectId: PROJECT_I
 const userError = (fn) => {
   try { return fn(); } catch (e) { throw clientError(e.message); }
 };
+// #194 the designer's CLI and model: the given ones (a CLI id, type or command; else the model's CLI), else
+// claude / Fable 5.2 (MockupModel.DEFAULT_DESIGNER_MODEL); a CLI given without a model takes its first one
+function designerChoice({ provider, model } = {}) {
+  const cli = (k) => { const a = Providers.resolve(k); return a?.cli ? a : null; };
+  const adapter = cli(provider) || cli(model) || Providers.byId('claude');
+  const chosen = String(model || '').trim();
+  const fallback = adapter.id === 'claude' ? MockupModel.DEFAULT_DESIGNER_MODEL : adapter.models?.[0];
+  return { provider: adapter.id, model: chosen || fallback || MockupModel.DEFAULT_DESIGNER_MODEL };
+}
 
 // the project's stylesheets and theme files (relative paths), at most MAX_FILES, read-only
 function styleFiles(folder) {
@@ -233,17 +249,19 @@ module.exports = (ctx) => {
   // a new screen (create-screen and recreate); `simulated` and `inputs` take the screen's name. Simulated:
   // the draft written at once and the simulated designer's chat line. Real (#192): no draft version, the
   // screen records the designer run drawing it (`designer`) until the run's html arrives
-  async function newScreen({ projectId, name, prompt, source, simulated, inputs }) {
+  // #194 `choice`: the designer's { provider, model } (designerChoice), recorded on the screen in both modes
+  async function newScreen({ projectId, name, prompt, source, simulated, inputs, choice }) {
     // #837 the project's real components when it has Storybook, the static kit otherwise (D4)
     const components = mockups.detectStorybook(projectOf(projectId)?.folder).available ? 'storybook' : 'static-kit';
+    const designed = { designerProvider: choice.provider, designerModel: choice.model };
     if (simulation.simulationOnly()) {
       const draft = MockupModel.draftScreen({ title: name, prompt });
-      const { slug, commit } = mockups.createScreen(wsRoot(), projectId, { title: name, html: draft, source, components });
+      const { slug, commit } = mockups.createScreen(wsRoot(), projectId, { title: name, html: draft, source, components, ...designed });
       mockups.appendChat(wsRoot(), projectId, slug, { role: 'assistant', text: simulated });
       return { slug, commit, runId: null };
     }
-    const runInputs = { title: name, ...inputs };
-    const { slug } = mockups.createScreen(wsRoot(), projectId, { title: name, html: null, source, components, designer: { runId: null, startedAt: new Date().toISOString(), inputs: runInputs } });
+    const runInputs = { title: name, ...inputs, designer_provider: choice.provider, designer_model: choice.model };
+    const { slug } = mockups.createScreen(wsRoot(), projectId, { title: name, html: null, source, components, ...designed, designer: { runId: null, startedAt: new Date().toISOString(), inputs: runInputs } });
     const runId = await drawScreen(projectId, slug, runInputs);
     return { slug, commit: null, runId };
   }
@@ -277,13 +295,14 @@ module.exports = (ctx) => {
     return name;
   };
 
-  async function createScreen({ projectId, title, prompt = '', source = null }) {
+  async function createScreen({ projectId, title, prompt = '', source = null, provider = null, model = null }) {
     const name = titleOf(title);
     const origin = source && typeof source === 'object' ? source : { kind: 'prompt' };
     return newScreen({
       projectId,
       name,
       prompt,
+      choice: designerChoice({ provider, model }),
       source: { ...origin, prompt: String(prompt || '') },
       simulated: `Simulated designer: drew "${name}" from the prompt.`,
       inputs: { mode: 'generate', prompt: String(prompt || ''), message: `Generate ${name}` },
@@ -291,17 +310,22 @@ module.exports = (ctx) => {
   }
 
   // one designer turn in its persistent session (D8, ../domains/mockup-designer.js), no workflow run
-  async function chat({ projectId, slug, message, selection = [], refs = [], area = null, frame = null }) {
+  // #194 the turn's model: the one given (the chat's select), else the one the screen was made with
+  async function chat({ projectId, slug, message, selection = [], refs = [], area = null, frame = null, provider = null, model = null }) {
     const versions = mockups.listVersions(wsRoot(), projectId, slug);
     let payload;
     try {
       payload = MockupModel.buildChatMessage({ mockup: slug, version: versions[0]?.commit?.slice(0, 7) || '', frame, selection, area, refs, message });
     } catch (e) { throw clientError(e.message); }
+    const screen = model ? null : mockups.listScreens(wsRoot(), projectId).find((s) => s.slug === slug);
+    const choice = designerChoice(model ? { provider, model } : { provider: screen?.designer_provider, model: screen?.designer_model });
     return designer.designerTurn({
       workspace: wsRoot(),
       projectId,
       slug,
       payload,
+      provider: choice.provider,
+      model: choice.model,
       projectFolder: projectOf(projectId)?.folder || null,
       skillsDirs: [ctx.ws?.skills, ctx.BUNDLED_SKILLS_DIR],
       simulated: simulation.simulationOnly(),
@@ -343,7 +367,7 @@ module.exports = (ctx) => {
   // #836 a screen of the running app recreated with the project's kit: needs Run App / Local preview (the
   // project's localPreview, else the repository's .craftorio/local-preview.yaml); simulated, a draft at
   // once; real, a mockup-generate run in mode 'recreate' with the app's url
-  async function recreate({ projectId, title, url = '' }) {
+  async function recreate({ projectId, title, url = '', provider = null, model = null }) {
     const name = titleOf(title);
     const project = projectOf(projectId);
     const repo = project?.folder ? localPreview.readRepoConfig(project.folder) : null;
@@ -355,6 +379,7 @@ module.exports = (ctx) => {
       name,
       prompt: `Recreated from the running app${appUrl ? ` (${appUrl})` : ''}.`,
       source: { kind: 'running-app', url: appUrl },
+      choice: designerChoice({ provider, model }),
       simulated: `Simulated designer: recreated "${name}" from ${appUrl || 'the running app'}.`,
       inputs: { mode: 'recreate', app_url: appUrl, message: `Recreate ${name} from the running app` },
     });
@@ -447,9 +472,10 @@ module.exports = (ctx) => {
     {
       channel: 'mockups:estimate',
       method: 'estimateMockupCost',
-      params: ['action'],
-      schema: { params: args({ action: { type: 'string', enum: MockupModel.ACTIONS } }, ['action']), result: shape({ model: nullable(STRING), min: { type: 'number' }, max: { type: 'number' } }, ['min', 'max']) },
-      fn: ({ action }) => MockupModel.estimateCost(action),
+      params: ['action', 'provider', 'model'],
+      schema: { params: args({ action: { type: 'string', enum: MockupModel.ACTIONS }, provider: DESIGNER, model: DESIGNER }, ['action']), result: shape({ model: nullable(STRING), min: { type: 'number' }, max: { type: 'number' } }, ['min', 'max']) },
+      // #194 the chosen model's estimate (no model: the action's default, Fable 5.2 for a new screen)
+      fn: ({ action, provider, model }) => MockupModel.estimateCost(action, { provider, model }),
     },
     // the kit's machine step (free) and, real only, the ui-kit-map run for the components
     {
@@ -463,8 +489,8 @@ module.exports = (ctx) => {
     {
       channel: 'mockups:create-screen',
       method: 'createMockupScreen',
-      params: ['projectId', 'title', 'prompt', 'source'],
-      schema: { params: args({ projectId: PROJECT_ID, title: text(200), prompt: text(20000), source: nullable(OBJECT) }, ['projectId', 'title']), result: OBJECT },
+      params: ['projectId', 'title', 'prompt', 'source', 'provider', 'model'],
+      schema: { params: args({ projectId: PROJECT_ID, title: text(200), prompt: text(20000), source: nullable(OBJECT), provider: DESIGNER, model: DESIGNER }, ['projectId', 'title']), result: OBJECT },
       fn: createScreen,
     },
     // a turn's html, one commit whose message has the request; { commit, problems } (the kit lint)
@@ -495,8 +521,8 @@ module.exports = (ctx) => {
     {
       channel: 'mockups:chat',
       method: 'sendMockupChat',
-      params: ['projectId', 'slug', 'message', 'selection', 'refs', 'area', 'frame'],
-      schema: { params: onScreen({ message: text(20000), selection: listOf(OBJECT), refs: listOf(STRING), area: nullable(OBJECT), frame: nullable(STRING) }, ['message']), result: OBJECT },
+      params: ['projectId', 'slug', 'message', 'selection', 'refs', 'area', 'frame', 'provider', 'model'],
+      schema: { params: onScreen({ message: text(20000), selection: listOf(OBJECT), refs: listOf(STRING), area: nullable(OBJECT), frame: nullable(STRING), provider: DESIGNER, model: DESIGNER }, ['message']), result: OBJECT },
       fn: chat,
     },
     // the designer chat of a screen, oldest first
@@ -659,8 +685,8 @@ module.exports = (ctx) => {
     {
       channel: 'mockups:recreate',
       method: 'recreateMockupFromApp',
-      params: ['projectId', 'title', 'url'],
-      schema: { params: args({ projectId: PROJECT_ID, title: text(200), url: text(2000) }, ['projectId', 'title']), result: OBJECT },
+      params: ['projectId', 'title', 'url', 'provider', 'model'],
+      schema: { params: args({ projectId: PROJECT_ID, title: text(200), url: text(2000), provider: DESIGNER, model: DESIGNER }, ['projectId', 'title']), result: OBJECT },
       fn: recreate,
     },
     // #192 Try again: a new designer run for a screen whose first version was never drawn: { runId }

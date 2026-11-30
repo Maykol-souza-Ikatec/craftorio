@@ -10,7 +10,8 @@
 // Each turn's cost goes on the assistant's chat entry (costUsd, Q-8) and in chat/usage.jsonl (agent
 // designer, packages/engine/domains/agents/agents-usage.js). Simulated (CRAFTORIO_SIMULATION_ONLY): the
 // same session bookkeeping, a marked turn and no model call, $0.
-// designerTurn({ workspace, projectId, slug, payload, projectFolder, model, skillsDirs, simulated, now, runTurn })
+// designerTurn({ workspace, projectId, slug, payload, projectFolder, provider, model, skillsDirs, simulated, now, runTurn })
+//   (#194: provider claude | codex | grok, the turn runs on that CLI; the session records provider and model)
 //   → { commit, problems, reply, costUsd, sessionId, startReason, totalUsd }.
 // reviewTurn({ workspace, projectId, slug, axe, projectFolder, model, simulated, runTurn }) → { findings, costUsd,
 //   model } (#836 Review this screen, on demand: never called by a designer turn).
@@ -24,7 +25,8 @@ const mockups = require('./mockups');
 const FRESH_AFTER_IDLE_MS = 55 * 60 * 1000;
 const TIMEOUT_MS = 10 * 60 * 1000;
 const HANDOFF_MESSAGES = 12;
-const DEFAULT_MODEL = MockupModel.estimateCost('chat-edit').model;
+// #194 a turn with no model given uses the designer's default (Fable 5.2); the channel passes the screen's own
+const DEFAULT_MODEL = MockupModel.DEFAULT_DESIGNER_MODEL;
 const RULES = [
   'You are the designer of this project\'s mockups. The current folder is its mockup folder:',
   'kit/ (tokens.css, components.css, kit.json), screens/<slug>/index.html, refs/ (pasted references).',
@@ -58,19 +60,24 @@ function realRunTurn() {
   return require('@craftorio/engine/engine/providers').runTurn;
 }
 
-async function modelTurn({ dir, slug, prompt, sessionId, model, projectFolder, runTurn }) {
-  // an injected runTurn (tests) never reaches a CLI
-  if (!runTurn) require('@craftorio/engine/engine/simulation').refuseReal('the mockup designer\'s CLI (claude)');
-  const { render } = require('@craftorio/engine/engine/workflow');
-  const { providerArgs, dedupeFlags } = require('@craftorio/engine/engine/capabilities');
+// #194 `providerId`: the CLI of the turn (claude, codex, grok: the workflow builder's definitions by id)
+async function modelTurn({ dir, slug, prompt, sessionId, model, projectFolder, runTurn, providerId = 'claude' }) {
   const { PROVIDERS } = require('@craftorio/engine/domains/workflow/workflow-builder');
-  const provider = PROVIDERS.claude;
+  const id = PROVIDERS[providerId] ? providerId : 'claude';
+  const provider = PROVIDERS[id];
+  // an injected runTurn (tests) never reaches a CLI
+  if (!runTurn) require('@craftorio/engine/engine/simulation').refuseReal(`the mockup designer's CLI (${id})`);
+  const { render } = require('@craftorio/engine/engine/workflow');
+  const { normalize, providerArgs, dedupeFlags } = require('@craftorio/engine/engine/capabilities');
   const providers = require('@craftorio/engine/engine/providers');
+  const claude = id === 'claude';
   // #233: a resumed session reports its cumulative cost; the turn costs its own
-  if (sessionId) providers.seedClaudeTotal?.(sessionId, agentsUsage.readLines(path.join(dir, 'chat', 'usage.jsonl')).filter((u) => u.sessionId === sessionId).at(-1)?.cumulativeUsd);
-  const readOnly = ['--tools', 'Read,Glob,Grep', '--allowedTools', 'Read Glob Grep'];
-  const repo = projectFolder && fs.existsSync(projectFolder) ? ['--add-dir', projectFolder] : [];
-  const extraArgs = dedupeFlags([...providerArgs(provider.type, { caps: null, isolated: true }).args, ...readOnly, ...repo], provider.args || []);
+  if (claude && sessionId) providers.seedClaudeTotal?.(sessionId, agentsUsage.readLines(path.join(dir, 'chat', 'usage.jsonl')).filter((u) => u.sessionId === sessionId).at(-1)?.cumulativeUsd);
+  // read-only: Claude's own tool flags; another CLI gets its read-only capability flags
+  const readOnly = claude ? ['--tools', 'Read,Glob,Grep', '--allowedTools', 'Read Glob Grep'] : [];
+  const caps = claude ? null : normalize({ tools: ['read'], web: false });
+  const repo = claude && projectFolder && fs.existsSync(projectFolder) ? ['--add-dir', projectFolder] : [];
+  const extraArgs = dedupeFlags([...providerArgs(provider.type, { caps, isolated: true }).args, ...readOnly, ...repo], provider.args || []);
   return (runTurn || realRunTurn())({
     provider, model, providerSessionId: sessionId, prompt, cwd: dir, extraArgs, timeoutMs: TIMEOUT_MS, render,
     hint: { stepId: 'mockup-designer', visit: 1, agent: 'designer' },
@@ -84,21 +91,21 @@ function simulatedTurn({ html, payload, sessionId }) {
   return { text: `${reply}\n\n\`\`\`html\n${marked}\n\`\`\``, costUsd: 0, usage: {}, providerSessionId: sessionId || `mock-designer-${Date.now().toString(36)}` };
 }
 
-async function designerTurn({ workspace, projectId, slug, payload, projectFolder = null, model = DEFAULT_MODEL, skillsDirs = [], simulated = false, now = Date.now(), runTurn = null }) {
+async function designerTurn({ workspace, projectId, slug, payload, projectFolder = null, provider = 'claude', model = DEFAULT_MODEL, skillsDirs = [], simulated = false, now = Date.now(), runTurn = null }) {
   const dir = mockups.ensureProject(workspace, projectId);
   const history = mockups.readChat(workspace, projectId, slug);
   const st = readSession(dir, slug);
   const idle = st.lastAt != null && now - Number(st.lastAt) > FRESH_AFTER_IDLE_MS;
-  const resume = !!st.sessionId && st.model === model && !idle;
+  const resume = !!st.sessionId && st.model === model && (st.provider || 'claude') === provider && !idle;
   const startReason = resume ? null : !st.sessionId ? 'first' : idle ? 'idle' : 'model-change';
   const message = `## This turn\n${JSON.stringify(payload)}`;
   const prompt = resume ? message : [RULES, skillBody(skillsDirs), handoffNote(history), `The screen: screens/${slug}/index.html`, message].filter(Boolean).join('\n\n');
   mockups.appendChat(workspace, projectId, slug, { role: 'user', text: payload.message, payload });
   const res = simulated
     ? simulatedTurn({ html: mockups.screenHtml(workspace, projectId, slug), payload, sessionId: resume ? st.sessionId : null })
-    : await modelTurn({ dir, slug, prompt, sessionId: resume ? st.sessionId : null, model, projectFolder, runTurn });
+    : await modelTurn({ dir, slug, prompt, sessionId: resume ? st.sessionId : null, model, projectFolder, runTurn, providerId: provider });
   const sessionId = res.providerSessionId || (resume ? st.sessionId : null);
-  writeSession(dir, slug, { sessionId, model, lastAt: now });
+  writeSession(dir, slug, { sessionId, provider, model, lastAt: now });
   const costUsd = res.costUsd == null ? null : Number(res.costUsd) || 0;
   try {
     agentsUsage.appendTurn(path.join(dir, 'chat', 'usage.jsonl'), { agent: 'designer', projectId, model, tokens: res.usage || {}, costUsd, sessionId, startReason, extra: { slug, cumulativeUsd: res.cliTotalCostUsd ?? null } });

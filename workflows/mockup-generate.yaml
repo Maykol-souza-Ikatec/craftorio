@@ -89,16 +89,16 @@ inputs:
     description: Recreate, the page of the running app (Run App / Local preview) to redraw with the project's kit.
   designer_provider:
     label: "Designer CLI"
-    options: { "claude": "Claude", "codex": "Codex" }
+    options: { "claude": "Claude", "codex": "Codex", "grok": "Grok" }
     type: string
-    enum: [claude, codex]
+    enum: [claude, codex, grok]
     default: claude
     description: CLI of the designer.
   designer_model:
     label: "Designer model"
     type: string
     default: ""
-    description: Empty, Opus to generate and Sonnet to edit.
+    description: "Empty: Fable to generate and recreate (#194), Sonnet to edit."
 
 # -----------------------------------------------------------------------------
 providers:
@@ -114,6 +114,12 @@ providers:
     args: ["exec", "--json", "--skip-git-repo-check", "-m", "{{ model }}"]
     resume_args: ["resume", "{{ session_id }}"]
     stdin_arg: "-"
+  grok:
+    type: grok-cli
+    command: grok
+    args: ["--output-format", "streaming-json", "-m", "{{ model }}"]
+    resume_args: ["--resume", "{{ session_id }}"]
+    prompt_file_arg: ["--prompt-file", "{{ prompt_file }}"]
 
 defaults:
   # #320: a persistent agent idle past its prompt cache's lifetime continues fresh from its handoff note
@@ -138,7 +144,7 @@ orchestrator:
 agents:
   designer:
     provider: "{{ inputs.designer_provider }}"
-    model: "{% if inputs.designer_model %}{{ inputs.designer_model }}{% elif inputs.mode == 'edit' %}claude-sonnet-5-5{% else %}claude-opus-5-5{% endif %}"
+    model: "{% if inputs.designer_model %}{{ inputs.designer_model }}{% elif inputs.mode == 'edit' %}claude-sonnet-5-5{% else %}claude-fable-5-2{% endif %}"
     session: persistent   # the turns of one mockup build on each other
     fresh_after_idle: 55m
     skills: [mockup-design]

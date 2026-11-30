@@ -46,6 +46,8 @@
 // (no version, no commit); listScreens lists it with `designer` ({ runId, startedAt, inputs }, `failed` after a
 // failed run); setDesigner(ws, id, slug, designer | null) (meta.json, no commit); the first html (writeScreen)
 // clears it in the same commit; deleteScreen(ws, id, slug) → { slug, commit } (its folder and chat).
+// #194 createScreen(..., { designerProvider, designerModel }) records the CLI and model the screen is made with
+// (meta.json designer_provider / designer_model, kept after `designer` is cleared); listScreens returns them.
 // git and commit are the Documents domain's (./docs.js). Service: packages/engine/fronts/plan/channels/mockups.js.
 
 const crypto = require('crypto');
@@ -137,7 +139,8 @@ const COMPONENTS = ['storybook', 'static-kit'];
 
 // #192 `html: null` (a real designer run draws the first version): only meta.json, with `designer`, and no
 // commit, so the screen has no version until the run's html arrives (writeScreen commits both)
-function createScreen(workspace, projectId, { title, html, source = null, components = 'static-kit', designer = null } = {}) {
+// #194 `designerProvider` / `designerModel`: the CLI and model the screen is made with (kept after `designer` goes)
+function createScreen(workspace, projectId, { title, html, source = null, components = 'static-kit', designer = null, designerProvider = null, designerModel = null } = {}) {
   const dir = ensureProject(workspace, projectId);
   const base = MockupModel.slugify(title);
   let slug = base;
@@ -149,6 +152,8 @@ function createScreen(workspace, projectId, { title, html, source = null, compon
     source,
     components: COMPONENTS.includes(components) ? components : 'static-kit',
     createdAt: new Date().toISOString(),
+    ...(designerProvider ? { designer_provider: String(designerProvider) } : {}),
+    ...(designerModel ? { designer_model: String(designerModel) } : {}),
     ...(designer ? { designer } : {}),
   };
   if (html === null) {
@@ -176,6 +181,8 @@ function listScreens(workspace, projectId) {
         components: meta.components === 'storybook' ? 'storybook' : 'static-kit',
         createdAt: meta.createdAt || null,
         designer: meta.designer || null,
+        designer_provider: meta.designer_provider || null,
+        designer_model: meta.designer_model || null,
       };
     })
     .sort((a, b) => a.slug.localeCompare(b.slug));

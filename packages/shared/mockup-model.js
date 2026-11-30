@@ -21,6 +21,8 @@
 // componentRules(css, component) and rulesCss(rules) (its CSS), formatSampleHtml, tokenMap / resolveToken /
 // tokensUsed(rules, html, tokensCss) (the last declaration wins), kitStates(rules) and stateCss(css) (hover,
 // focus, error shown by classes), colorTokens / fontTokens / spaceTokens (Foundations), pageBackground(tokensCss).
+// #194 the designer's model: DEFAULT_DESIGNER_MODEL (claude-fable-5-2, a new or recreated screen) and
+// estimateCost(action, { provider, model }) (the action's range scaled to the chosen model's assumed price, MODEL_FACTOR).
 // Browser: window.MockupModel; Node: module.exports. The domain is packages/engine/fronts/plan/domains/mockups.js.
 (function (root) {
   'use strict';
@@ -31,16 +33,31 @@
     { id: 'phone-390', label: 'Phone', width: 390 },
   ];
   const DEFAULT_FRAME = 'desktop-1440';
-  // D15: the order of magnitude of each action's cost (not measured yet), its default model (Q-3)
+  // D15: the order of magnitude of each action's cost (not measured yet), its default model (Q-3), the range
+  // in that model's price. #194: a new or recreated screen is drawn by Fable 5.2 by default (the owner's decision).
+  const DEFAULT_DESIGNER_MODEL = 'claude-fable-5-2';
   const COSTS = {
     'build-kit': { model: 'opus', min: 1.5, max: 4 },
-    'generate-screen': { model: 'opus', min: 0.4, max: 1.2 },
+    'generate-screen': { model: DEFAULT_DESIGNER_MODEL, min: 0.3, max: 0.9 },
     'chat-edit': { model: 'sonnet', min: 0.03, max: 0.3 },
     'review-screen': { model: 'sonnet', min: 0.1, max: 0.4 },
     // #836 a screen of the running app recreated with the project's kit (a capture and a generate turn)
-    'recreate-screen': { model: 'opus', min: 0.5, max: 1.5 },
+    'recreate-screen': { model: DEFAULT_DESIGNER_MODEL, min: 0.4, max: 1.1 },
     lint: { model: null, min: 0, max: 0 },
   };
+  // #194 a model's price relative to Opus (1), to scale an action's range to the chosen model. Assumed, not
+  // measured: no published price is known for Fable 5.2 (providers/claude.js PRICES) nor for the other CLIs'
+  // models; a model no entry matches is priced as Opus (the safe side of an estimate).
+  const MODEL_FACTOR = [
+    [/opus/i, 1],
+    [/fable/i, 0.75],
+    [/sonnet/i, 0.5],
+    [/haiku/i, 0.15],
+    [/^gpt-/i, 0.6],
+    [/^grok-/i, 0.65],
+  ];
+  const modelFactor = (model) => (MODEL_FACTOR.find(([re]) => re.test(String(model || ''))) || [null, 1])[1];
+  const cents = (n) => Math.round(n * 100) / 100;
   const SELECTION_KEYS = ['mid', 'selector', 'kit', 'text', 'box', 'html', 'crop'];
   const LARGE_SCRIPT = 2000;
   const GENERIC_FONTS = new Set(['serif', 'sans-serif', 'monospace', 'cursive', 'fantasy', 'system-ui', 'emoji', 'math', 'fangsong', 'inherit', 'initial', 'unset']);
@@ -136,10 +153,13 @@
 
   // ---- cost ---------------------------------------------------------------------------------------
 
-  function estimateCost(action) {
+  // #194 with a model (the one the run will use), the action's range scaled to that model's price
+  function estimateCost(action, { model } = {}) {
     const c = COSTS[action];
     if (!c) throw new Error(`No cost estimate for the mockup action: ${action}`);
-    return { ...c };
+    if (!model || model === c.model || !c.max) return { ...c };
+    const scale = modelFactor(model) / modelFactor(c.model);
+    return { model: String(model), min: cents(c.min * scale), max: cents(c.max * scale) };
   }
 
   // ---- kit tokens (the deterministic machine step) -----------------------------------------------
@@ -472,6 +492,7 @@
     KIT_KINDS,
     COLOR,
     COMMIT,
+    DEFAULT_DESIGNER_MODEL,
     DEFAULT_FRAME,
     FRAMES,
     SLUG,
