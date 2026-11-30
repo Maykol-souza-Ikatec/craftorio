@@ -202,7 +202,47 @@ test('#194 designerTurn runs on the chosen provider\'s CLI with the chosen model
   assert.deepEqual([seen.length, String(p?.type || p || ''), seen[0]?.model ?? null], [1, 'codex-cli', CODEX]);
 });
 
+test('#194 a Codex designer turn is read-only by Codex\'s own flag, without Claude\'s tool flags', async (t) => {
+  const ws = workspace(t);
+  // a project folder that exists: Claude would get --add-dir for it, Codex must not
+  fs.mkdirSync(path.join(ws, 'projects'), { recursive: true });
+  fs.writeFileSync(path.join(ws, 'projects', 'p1.json'), JSON.stringify({ id: 'p1', name: 'P', folder: ws }));
+  const { slug } = load().createScreen(ws, 'p1', { title: 'Home', html: DESIGNED });
+  const seen = [];
+  const runTurn = async (opts) => { seen.push(opts); return { text: 'Done.', costUsd: 0.02, usage: {}, providerSessionId: 's-194' }; };
+  const payload = require('@craftorio/shared/mockup-model').buildChatMessage({ mockup: slug, version: '', message: 'Bigger title' });
+  await loadDesigner().designerTurn({ workspace: ws, projectId: 'p1', slug, payload, provider: 'codex', model: CODEX, simulated: false, runTurn });
+  const args = (seen[0]?.extraArgs || []).map(String);
+  const at = args.indexOf('-s');
+  assert.deepEqual(
+    [at >= 0 ? args[at + 1] : null, args.filter((a) => ['--tools', '--allowedTools', '--add-dir'].includes(a))],
+    ['read-only', []],
+  );
+});
+
+test('#194 a Claude designer turn keeps its read-only tool flags', async (t) => {
+  const ws = workspace(t);
+  const { slug } = load().createScreen(ws, 'p1', { title: 'Home', html: DESIGNED });
+  const seen = [];
+  const runTurn = async (opts) => { seen.push(opts); return { text: 'Done.', costUsd: 0.02, usage: {}, providerSessionId: 's-194' }; };
+  const payload = require('@craftorio/shared/mockup-model').buildChatMessage({ mockup: slug, version: '', message: 'Bigger title' });
+  await loadDesigner().designerTurn({ workspace: ws, projectId: 'p1', slug, payload, provider: 'claude', model: FABLE, simulated: false, runTurn });
+  const args = (seen[0]?.extraArgs || []).map(String);
+  assert.deepEqual([String(seen[0]?.provider?.type), args.includes('--tools'), args.includes('-s')], ['claude-code', true, false]);
+});
+
 // ---- the estimate names the chosen model ----------------------------------------------------------------
+
+test('#194 mockups:estimate with a Codex model and no provider prices it as the Codex CLI the model belongs to', async (t) => {
+  const { call } = channelsFor(workspace(t));
+  const bare = await call('mockups:estimate', { action: 'generate-screen', model: CODEX });
+  const codex = await call('mockups:estimate', { action: 'generate-screen', provider: 'codex', model: CODEX });
+  const opus = await call('mockups:estimate', { action: 'generate-screen', provider: 'claude', model: OPUS });
+  assert.deepEqual(
+    [bare?.model, `${bare?.min}-${bare?.max}`, `${bare?.min}-${bare?.max}` === `${opus?.min}-${opus?.max}`],
+    [CODEX, `${codex?.min}-${codex?.max}`, false],
+  );
+});
 
 test('#194 mockups:estimate of a new screen with no model names claude-fable-5-2', async (t) => {
   const { call } = channelsFor(workspace(t));

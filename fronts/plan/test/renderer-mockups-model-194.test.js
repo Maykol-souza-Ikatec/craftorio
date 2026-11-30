@@ -59,7 +59,8 @@ const PROJECTS = async () => [
 ];
 
 // the Mockups screen of `project`, with `storage` as the page's localStorage
-async function mockups({ project = 'p1', storage = {} } = {}) {
+// (`api` overrides the fake's methods)
+async function mockups({ project = 'p1', storage = {}, api = {} } = {}) {
   const app = loadApp({
     storage: { 'craftorio.currentProject': project, ...storage },
     api: {
@@ -72,6 +73,7 @@ async function mockups({ project = 'p1', storage = {} } = {}) {
       estimateMockupCost: async (...args) => estimateFor(...args),
       createMockupScreen: async () => ({ slug: 'home', commit: null, runId: 'r-194' }),
       recreateMockupFromApp: async () => ({ slug: 'home', commit: null, runId: 'r-194' }),
+      ...api,
     },
   });
   app.sandbox.setInterval = () => 1;
@@ -265,18 +267,21 @@ test('#194 another project still opens on Fable after a choice in the first one'
 // ---- the editor's chat ----------------------------------------------------------------------------------
 
 const VERSION = { commit: 'c41e2a9aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', message: 'home: Generate Home', date: new Date().toISOString() };
-async function editor() {
+const SCREEN = { slug: 'home', title: 'Home', source: { kind: 'prompt' }, components: 'static-kit', createdAt: new Date().toISOString(), designer_provider: 'codex', designer_model: CODEX };
+// the editor window of screen `home` (`api` overrides the fake's methods)
+async function editor({ api = {} } = {}) {
   const app = loadApp({
     storage: { 'craftorio.currentProject': 'p1' },
     api: {
       listProjects: PROJECTS,
       getSettings: async () => ({ lastProject: 'p1' }),
-      listMockups: async () => [{ slug: 'home', title: 'Home', source: { kind: 'prompt' }, components: 'static-kit', createdAt: new Date().toISOString(), designer_provider: 'codex', designer_model: CODEX }],
+      listMockups: async () => [{ ...SCREEN }],
       listMockupVersions: async () => [VERSION],
       readMockupChat: async () => [],
       envDetails: async () => JSON.parse(JSON.stringify(ENV)),
       estimateMockupCost: async (...args) => estimateFor(...args),
       sendMockupChat: async () => ({ commit: null, problems: [], reply: 'Done.', costUsd: 0 }),
+      ...api,
     },
   });
   app.sandbox.location.search = '?window=mockup&project=p1&slug=home';
@@ -322,6 +327,129 @@ test('#194 a chat message sent without changing the model goes with the screen\'
   await app.settle(20);
   const args = strings(app.callsTo('sendMockupChat')[0] || []);
   assert.deepEqual([args.includes('Bigger title'), args.includes(CODEX)], [true, true]);
+});
+
+// ---- review follow-ups: the dialog -----------------------------------------------------------------------
+
+const DESIGNER_LS = 'craftorio.mockups.designer';
+const envWith = (over) => async () => ENV.map((e) => ({ ...e, ...(over[e.id] || {}) }));
+const MISSING = { path: null, connected: false };
+
+test('#194 New mockup opens while the CLIs\' state is still loading; the missing CLI turns disabled when it arrives', async () => {
+  let release;
+  const pending = new Promise((resolve) => { release = resolve; });
+  const app = await mockups({ api: { envDetails: () => pending } });
+  await openNew(app);
+  const before = [optionsOf(app, 'mockups-new-provider').length, valueOf(app, 'mockups-new-model')];
+  release(JSON.parse(JSON.stringify(ENV)));
+  await app.settle(20);
+  assert.deepEqual([...before, providerOption(app, 'grok')?.disabled ?? null], [3, FABLE, true]);
+});
+
+test('#194 choosing Codex then Claude again selects claude-fable-5-2', async () => {
+  const app = await mockups();
+  await openNew(app);
+  await chooseProvider(app, 'codex');
+  await chooseProvider(app, 'claude');
+  assert.deepEqual([isProvider(valueOf(app, 'mockups-new-provider'), 'claude'), valueOf(app, 'mockups-new-model')], [true, FABLE]);
+});
+
+test('#194 with Claude not installed, New mockup opens on the first ready CLI with its default model and estimate', async () => {
+  const app = await mockups({ api: { envDetails: envWith({ claude: MISSING }) } });
+  await openNew(app);
+  assert.deepEqual(
+    [isProvider(valueOf(app, 'mockups-new-provider'), 'codex'), valueOf(app, 'mockups-new-model'), estimateLine(app).includes(CODEX)],
+    [true, CODEX, true],
+  );
+});
+
+test('#194 with Claude not signed in, New mockup opens on the first ready CLI', async () => {
+  const app = await mockups({ api: { envDetails: envWith({ claude: { connected: false } }) } });
+  await openNew(app);
+  assert.deepEqual([isProvider(valueOf(app, 'mockups-new-provider'), 'codex'), valueOf(app, 'mockups-new-model')], [true, CODEX]);
+});
+
+test('#194 a remembered CLI that is no longer installed gives way to the first ready CLI', async () => {
+  const app = await mockups({ storage: { [DESIGNER_LS]: JSON.stringify({ p1: { provider: 'grok', model: 'grok-4.7' } }) } });
+  await openNew(app);
+  assert.deepEqual([isProvider(valueOf(app, 'mockups-new-provider'), 'claude'), valueOf(app, 'mockups-new-model')], [true, FABLE]);
+});
+
+test('#194 with no CLI ready, New mockup keeps the choice as it was', async () => {
+  const app = await mockups({ api: { envDetails: envWith({ claude: MISSING, codex: MISSING, grok: MISSING }) } });
+  await openNew(app);
+  assert.deepEqual([isProvider(valueOf(app, 'mockups-new-provider'), 'claude'), valueOf(app, 'mockups-new-model')], [true, FABLE]);
+});
+
+test('#194 "Mock this card" uses the project\'s remembered choice', async () => {
+  const app = await mockups({ storage: { [DESIGNER_LS]: JSON.stringify({ p1: { provider: 'codex', model: CODEX } }) } });
+  await app.run("MockupsActions.fromCard({ projectId: 'p1', cardId: 'c1', title: 'Checkout', text: 'A checkout page' })");
+  await app.settle(10);
+  const args = strings(app.callsTo('createMockupScreen')[0] || []);
+  assert.deepEqual([args.includes('Checkout'), args.includes(CODEX), args.some((s) => isProvider(s, 'codex'))], [true, true, true]);
+});
+
+test('#194 "Mock this card" with nothing remembered uses claude / claude-fable-5-2', async () => {
+  const app = await mockups();
+  await app.run("MockupsActions.fromCard({ projectId: 'p1', cardId: 'c1', title: 'Checkout', text: 'A checkout page' })");
+  await app.settle(10);
+  const args = strings(app.callsTo('createMockupScreen')[0] || []);
+  assert.deepEqual([args.includes('Checkout'), args.includes(FABLE), args.some((s) => isProvider(s, 'claude'))], [true, true, true]);
+});
+
+// ---- review follow-ups: the editor's chat ----------------------------------------------------------------
+
+async function sendChat(app, message) {
+  const input = app.el('[data-testid="agent-chat-input"]');
+  for (const fn of app.el('[data-agent-chat-form]').listeners.submit || []) {
+    input.value = message;
+    fn({ type: 'submit', preventDefault() {}, stopPropagation() {} });
+  }
+  await app.settle(20);
+  return strings(app.callsTo('sendMockupChat').at(-1) || []);
+}
+const chatModelValue = (app) => String(app.el('#mockups-chat-model').value || chatModelOptions(app).find((o) => o.selected)?.value || '');
+
+test('#194 changing the chat\'s model sends the next turn with that provider and model, and the estimate names it', async () => {
+  const app = await editor();
+  await choose(app, 'mockups-chat-model', OPUS);
+  const head = String(app.el('[data-agent-chat-slot="head"]').innerHTML || '');
+  const args = await sendChat(app, 'Bigger title');
+  assert.deepEqual(
+    [args.includes(OPUS), args.some((s) => isProvider(s, 'claude')), args.includes(CODEX), head.includes(OPUS)],
+    [true, true, false, true],
+  );
+});
+
+// the editor draws its chat before the app's CLI state (state.cliTools) arrives: the select must follow it
+test('#194 the chat\'s model select shows a CLI that is not installed as a disabled group with the reason, once the CLIs\' state arrives', async () => {
+  const app = await editor();
+  const groups = [...editorMarkup(app).matchAll(/<optgroup\b([^>]*)>/g)].map(([, attrs]) => attrs);
+  const grok = groups.find((a) => /grok/i.test(a)) || '';
+  assert.deepEqual([/\bdisabled\b/.test(grok), /not installed/i.test(grok)], [true, true]);
+});
+
+test('#194 a screen made before #194 (no designer_model) chats with the chat-edit model and sends it', async () => {
+  const { designer_provider: _p, designer_model: _m, ...old } = SCREEN;
+  const app = await editor({ api: { listMockups: async () => [{ ...old }] } });
+  const value = chatModelValue(app);
+  const args = await sendChat(app, 'Bigger title');
+  assert.deepEqual([/sonnet/i.test(value), args.includes(value), args.includes(CODEX)], [true, true, false]);
+});
+
+test('#194 a first editor load that fails does not pin the model: the next load reads the screen\'s', async () => {
+  let calls = 0;
+  let show = null;
+  const app = await editor({
+    api: {
+      listMockups: async () => { calls += 1; if (calls === 1) throw new Error('offline'); return [{ ...SCREEN }]; },
+      onMockupsWindowShow: (cb) => { show = cb; },
+    },
+  });
+  show?.({ projectId: 'p1', slug: 'home' });
+  await app.settle(20);
+  const args = await sendChat(app, 'Bigger title');
+  assert.deepEqual([calls >= 2, chatModelValue(app), args.includes(CODEX)], [true, CODEX, true]);
 });
 
 // ---- i18n ------------------------------------------------------------------------------------------------
