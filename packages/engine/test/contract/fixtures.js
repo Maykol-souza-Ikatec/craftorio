@@ -238,6 +238,8 @@ module.exports = {
   'mockups:create-variant': { setup: mockupScreen, arg: ({ projectId }) => ({ projectId, name: 'contract-variant' }), invalid: BAD_PROJECT },
   // #836 the simulated designer's draft: m1 is its <main>; no host: the region is drawn as a placeholder
   'mockups:crops': { setup: mockupScreen, arg: (s) => ({ ...onScreen(s), commit: s.commit, regions: [{ mid: 'm1', box: [0, 0, 100, 40] }] }), invalid: BAD_SCREEN },
+  // #192 Delete: the fixture's own screen
+  'mockups:delete-screen': { setup: mockupScreen, arg: onScreen, invalid: BAD_SCREEN },
   'mockups:estimate': { arg: { action: 'chat-edit' }, invalid: { arg: { action: 'fly' } } },
   'mockups:export': { setup: mockupScreen, arg: ({ projectId }) => ({ projectId }), invalid: BAD_PROJECT },
   // #837 simulated: the export plan, no workflow run
@@ -272,6 +274,8 @@ module.exports = {
   // #836 a fresh project has no Run App / Local preview: the recreate is refused
   'mockups:recreate': { setup: project, arg: ({ projectId }) => ({ projectId, title: 'From the running app' }), status: 400, invalid: BAD_PROJECT },
   'mockups:restore': { setup: editedMockupScreen, arg: (s) => ({ ...onScreen(s), commit: s.commit }), invalid: BAD_SCREEN },
+  // #192 a simulated screen has no designer run to try again: refused
+  'mockups:retry-screen': { setup: mockupScreen, arg: onScreen, status: 400, invalid: BAD_SCREEN },
   // #836 the on-demand review, simulated ($0, the kit lint and the given axe violations)
   'mockups:review': { setup: mockupScreen, arg: (s) => ({ ...onScreen(s), axe: [] }), invalid: BAD_SCREEN },
   'mockups:save-flow': { setup: mockupScreen, arg: ({ projectId }) => ({ projectId, name: 'contract-flow', links: [] }), invalid: BAD_PROJECT },
