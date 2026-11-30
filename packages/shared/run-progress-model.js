@@ -193,16 +193,26 @@
     for (let i = 0; i < text.length; i += 1) {
       if (text[i] === '(') depth += 1;
       else if (text[i] === ')') depth -= 1;
+      else if (!depth && /^\sor\s/.test(text.slice(i, i + 4))) return [];
       else if (!depth && /^\sand\s/.test(text.slice(i, i + 5))) { terms.push(text.slice(from, i)); from = i + 5; }
     }
-    if (/\bor\b/.test(text.replace(/\([^]*\)/g, ''))) return [];
     return [...terms, text.slice(from)].map((term) => GUARD.exec(term)).filter(Boolean).map((m) => [m[1], m[2]]);
   }
-  // #168: a station does not apply when every transition into it from outside it is guarded by an input the values do not meet
-  function notApplicable(st, steps, values, first) {
+  // #168: every way into a step from another: its transitions (goto and their error / exhausted routes,
+  // under the transition's `when`), its own routes (unguarded) and, with no transitions, the next step
+  // of the file → [{ to, when }]
+  function stepEntries(s, i, all) {
+    const own = s.routes || [s.on_error, s.goal?.on_exhausted, s.loop?.on_exhausted, s.check?.on_fail];
+    const out = own.filter((to) => typeof to === 'string').map((to) => ({ to, when: null }));
+    if (!(s.transitions || []).length) return [...out, { to: all[i + 1]?.id, when: null }];
+    for (const t of s.transitions) for (const to of [t?.goto, t?.on_error, t?.on_exhausted, t?.loop?.on_exhausted]) if (typeof to === 'string') out.push({ to, when: t.when });
+    return out;
+  }
+  // #168: a station does not apply when every entry into it from outside it is guarded by an input the values do not meet
+  function notApplicable(st, all, values, first) {
     if (!values || st.gate || st.steps.includes(first)) return false;
-    const entries = steps.filter((s) => !st.steps.includes(s.id)).flatMap((s) => (s.transitions || []).filter((t) => t?.goto && st.steps.includes(t.goto)));
-    const unmet = (t) => inputGuards(t.when).some(([name, want]) => values[name] != null && String(values[name]) !== want);
+    const entries = all.flatMap((s, i) => (st.steps.includes(s.id) ? [] : stepEntries(s, i, all))).filter((e) => st.steps.includes(e.to));
+    const unmet = (e) => inputGuards(e.when).some(([name, want]) => values[name] != null && String(values[name]) !== want);
     return entries.length > 0 && entries.every(unmet);
   }
   // #29: a run that starts at another step (startStep) visits it first: the steps of its station lead
@@ -246,7 +256,7 @@
       st.steps.push(s.id);
       if (!human(s)) st.work += 1;
     }
-    const stations = out.map(({ work, ...st }) => (work ? st : { ...st, human: true })).map((st) => (notApplicable(st, steps, values, steps[0]?.id) ? { ...st, na: true } : st));
+    const stations = out.map(({ work, ...st }) => (work ? st : { ...st, human: true })).map((st) => (notApplicable(st, all, values, steps[0]?.id) ? { ...st, na: true } : st));
     for (const g of gates) {
       const group = groupOf.get(g.id);
       const hostKey = group != null ? `group:${group}` : byKey.has(`step:${targets.get(g.id)}`) ? `step:${targets.get(g.id)}` : `group:${groupOf.get(targets.get(g.id))}`;

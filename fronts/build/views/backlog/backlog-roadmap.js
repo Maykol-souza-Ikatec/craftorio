@@ -385,9 +385,9 @@
   const avatarHtml = (cls, art, tip, card) => `<span class="rp-av${cls}" data-testid="roadmap-station-agent"${tip ? ` tabindex="0" aria-label="${esc(tip)}"` : ' aria-hidden="true"'}>${art}${card ? `<span class="rp-card" role="tooltip">${card}</span>` : ''}</span>`;
   function stationAvatars(st, x, run) {
     const you = () => avatarHtml(' human', PERSON_SVG, 'You (human gate)', `<span><b>${t('backlog_roadmap.you_human_gate')}</b></span><span class="muted">${t('backlog_roadmap.the_run_waits_here_until_you')}</span>`);
-    if (st.state === 'skipped' || st.state === 'na') return ''; else if (st.gate) return you(); // #168: not run or does not apply, nobody would work there
-    if (st.agents.length) {
-      // who worked there, as the runs list draws them (the same robots and hover cards; #168: the roadmap's test id)
+    if (st.state === 'skipped' || st.state === 'na') return ''; // #168: not run or does not apply, nobody would work there
+    if (st.gate) return you();
+    if (st.agents.length) { // who worked there, as the runs list draws them (the same robots and hover cards; #168: the roadmap's test id)
       const chip = { status: STATION_ROBOT[st.state] ? st.state : 'done' };
       return st.agents.slice(0, 3).map((a) => (typeof progressAvatar === 'function'
         ? progressAvatar(a, chip, run.agentNames, run.workflow, run.stepNames).replace('data-testid="progress-agent"', 'data-testid="roadmap-station-agent"')

@@ -173,7 +173,7 @@ Then("the station's card is shown inside the window, with who works there", asyn
   const page = e2e.window;
   const card = page.getByTestId('roadmap-pipeline').getByRole('tooltip').filter({ visible: true }).first();
   await expect(card).toBeVisible();
-  await expect(card.getByTestId('progress-agent').first()).toBeVisible();
+  await expect(card.getByTestId('roadmap-station-agent').first()).toBeVisible(); // #168: the roadmap's own test id
   const box = await card.boundingBox();
   const view = await page.evaluate(() => ({ width: document.documentElement.clientWidth, height: document.documentElement.clientHeight }));
   expect(box).not.toBeNull();

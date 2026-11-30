@@ -188,8 +188,15 @@ module.exports = (ctx) => {
           // `type: workflow` (#174): the child workflow, once or for each item
           ...(s.type === 'workflow' ? { workflow: s.workflow, foreach: s.foreach !== undefined, max_parallel: s.max_parallel ?? null } : {}),
           next: [...new Set((s.transitions || []).map((t) => t.goto).filter(Boolean))],
-          // #282: which transitions a mode turns on (the pipeline's human gate station)
-          transitions: (s.transitions || []).filter((t) => t.goto && /inputs\.mode\b/.test(String(t.when || ''))).map((t) => ({ goto: t.goto, when: String(t.when) })),
+          // #282: which transitions a mode turns on (the pipeline's human gate station); #168: every
+          // transition with its routes, and the step's own routes, so a station's entries are complete
+          transitions: (s.transitions || []).map((t) => ({
+            ...(t.goto ? { goto: t.goto } : {}),
+            ...(t.when != null ? { when: String(t.when) } : {}),
+            ...(t.on_error ? { on_error: t.on_error } : {}),
+            ...(t.on_exhausted || t.loop?.on_exhausted ? { on_exhausted: t.on_exhausted || t.loop.on_exhausted } : {}),
+          })),
+          routes: [s.on_error, s.goal?.on_exhausted, s.loop?.on_exhausted, s.check?.on_fail].filter((r) => typeof r === 'string'),
         })),
       };
     } catch (e) {

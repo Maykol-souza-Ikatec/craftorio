@@ -43,7 +43,8 @@ function renderRunTitle(r) {
 }
 
 // The run's stations (redesign 2026-11-28), the Roadmap lane's (RunProgress.pipeline): one per group of its
-// workflow and per step in no group; a hollow dot not reached, a dashed one not run, a check done, the
+// workflow and per step in no group; a hollow dot not reached, a muted dash not run, a faded thin dash one
+// that does not apply (#168: every entry guarded by an input the run's do not meet), a check done, the
 // Validated mode's gate the owner's icon, a return arrow where the run was sent back; the station the run
 // is at is a pill (Running, Waiting for you, Failed, Stopped). Read-only: the Steps column has the detail.
 // Then the run's time and cost. Hidden for a run without steps to place (an unknown workflow, no trail).

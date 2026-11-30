@@ -630,10 +630,12 @@ a.rm-title:hover { text-decoration: underline; }
 .rm-st-glyph { position: relative; box-sizing: border-box; display: grid; place-items: center; width: 10px; height: 10px; border: 2px solid color-mix(in srgb, var(--muted) 60%, var(--border)); border-radius: 50%; background: var(--rm-row); }
 .rm-st-glyph svg { width: 12px; height: 12px; }
 .rm-st-glyph:focus-visible, .rm-st-pill:focus-visible, .rm-open:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
-/* #168: not run (the run went past it) a muted dash on the track, finished with; does not apply a faded column, a thin dash */
-.rm-station.st-skipped .rm-st-glyph { width: 14px; height: 4px; border: 0; border-radius: 2px; background: color-mix(in srgb, var(--muted) 70%, var(--border)); }
+/* #168: not run (the run went past it) a muted dash on the track, finished with; does not apply a faded column, a thin dash.
+   The dash is drawn in a 16px transparent box, so the pointer still reaches the card that names the state */
+.rm-station:is(.st-skipped, .st-na) .rm-st-glyph { width: 16px; height: 16px; border: 0; border-radius: 0; background: transparent; }
+.rm-station.st-skipped .rm-st-glyph { background: linear-gradient(color-mix(in srgb, var(--muted) 70%, var(--border)), color-mix(in srgb, var(--muted) 70%, var(--border))) center / 14px 4px no-repeat; }
 .rm-station.st-na::before { opacity: 0.4; }
-.rm-station.st-na .rm-st-glyph { width: 10px; height: 2px; border: 0; border-radius: 1px; background: var(--border); opacity: 0.8; }
+.rm-station.st-na .rm-st-glyph { background: linear-gradient(var(--border), var(--border)) center / 10px 2px no-repeat; }
 .rm-station:is(.st-gate, .st-back, .st-done) .rm-st-glyph { width: 22px; height: 22px; border-width: 1px; }
 .rm-station.st-gate .rm-st-glyph { border-color: color-mix(in srgb, var(--amber) 50%, var(--rm-row)); background: color-mix(in srgb, var(--amber) 14%, var(--rm-row)); color: var(--amber); }
 .rm-station.st-back .rm-st-glyph { background: var(--panel); color: var(--text); }
