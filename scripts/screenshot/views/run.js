@@ -4,6 +4,10 @@
 // `live`: no finished run is recorded, the default --wait is longer, --stop-at and --input apply.
 // --workflow backlog-refresh.yaml: the project is a clone of a local folder with no remote (#63), so
 // --stop-at no_platform_repo shows the gate that stops the run before the review.
+// --mode ci-wait (#184): a simulated Remote Feature run whose PR has no check registered yet
+// (mockSequences.probes: every pr_checks poll of the step ci answers none), captured once its Merge
+// station says "waiting for the PR's checks (none yet)"; started with api.startRun, as the E2E steps do,
+// since the Start panel has no probe scenario.
 
 const fs = require('fs');
 const path = require('path');
@@ -23,7 +27,37 @@ function seed({ args, project, ws }) {
   if (args.workflow === 'backlog-refresh.yaml') demoLocalOrigin(ws, project.folder);
 }
 
+// #184: the run polls its PR's checks with none registered; the capture waits for the station's words
+const CI_WAIT_TEXT = "waiting for the PR's checks";
+
+async function openCiWait(page) {
+  const { args, js, pause, project } = page;
+  await js(`
+    await api.setSettings({ developerMode: true });
+    const out = await api.startRun({
+      file: 'feature.yaml', mock: true, projectId: ${JSON.stringify(project.id)},
+      inputs: { task: 'Add a /health endpoint', repo_path: ${JSON.stringify(project.folder)}, mode: 'remote' },
+      mockSequences: { probes: { ci: ['none'] } },
+    });
+    if (!out?.runId) throw new Error('the run did not start: ' + JSON.stringify(out));
+    window.showRun(out.runId, { running: true });`);
+  const approve = setInterval(() => js(`
+    document.querySelector('#run-gates:not(.hidden) .run-gate .run-gate-actions button[data-choice]:not(:disabled), #run-gates:not(.hidden) .run-gate .run-gate-actions button[data-answer="true"]:not(:disabled)')?.click();`).catch(() => {}), 1000);
+  try {
+    let shown = false;
+    for (const end = Date.now() + Math.max(args.wait, 60000); !shown && Date.now() < end;) {
+      await pause(1000);
+      shown = await js(`return [...document.querySelectorAll('[data-testid="run-station"]')].some((s) => s.textContent.includes(${JSON.stringify(CI_WAIT_TEXT)}))`);
+    }
+    if (!shown) throw new Error('the run never waited for its PR\'s checks');
+    await pause(1000);
+  } finally {
+    clearInterval(approve);
+  }
+}
+
 async function open(page) {
+  if (page.args.mode === 'ci-wait') return openCiWait(page);
   const { args, js, pause, project, runDirs } = page;
   // a live simulated run started from the Start panel; gates are approved as they come
   await js(`
@@ -83,6 +117,7 @@ async function open(page) {
 
 module.exports = {
   live: true,
+  modes: ['ci-wait'],
   open,
   seed,
 };
