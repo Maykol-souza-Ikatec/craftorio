@@ -112,7 +112,8 @@ Feature: The Security tab runs security tools on a project and turns their findi
     And I open the Roadmap
     Then the roadmap has 1 item on the workflow "Security"
     And the roadmap item of the finding "lodash 4.17.20" is on the workflow "Security"
-    And the roadmap item of the finding "lodash 4.17.20" lists 2 findings
+    And the roadmap item of the finding "lodash 4.17.20" lists 1 finding line
+    And the roadmap item of the finding "lodash 4.17.20" lists the findings "lodash 4.17.20 ×2" and "lodash 4.17.20"
 
   # #170: above the findings the tab suggests packages of findings by rule. In the demo (no GitHub repository, so
   # no platform alerts) Run all finds 6: minimist 1.2.5, axios 0.21.1 and lodash 4.17.20 (two advisories) fixed
@@ -154,7 +155,7 @@ Feature: The Security tab runs security tools on a project and turns their findi
     And I choose the project "billing-service" in the header
     And I open the Roadmap
     Then the roadmap has 1 item on the workflow "Security"
-    And the roadmap item of the finding "minimist 1.2.5" lists 4 findings
+    And the roadmap item of the finding "minimist 1.2.5" lists 3 finding lines
 
   # #170: a finding unselected from a package stays out of its issue and of its roadmap item; a package can also be
   # made by hand by selecting findings in the list.
@@ -177,7 +178,7 @@ Feature: The Security tab runs security tools on a project and turns their findi
     When I open "Backlog" in the sidebar
     And I choose the project "billing-service" in the header
     And I open the Roadmap
-    Then the roadmap item of the finding "minimist 1.2.5" lists 3 findings
+    Then the roadmap item of the finding "minimist 1.2.5" lists 2 finding lines
     And the roadmap item of the finding "minimist 1.2.5" does not list the finding "axios 0.21.1"
 
   # #169: after a PR merge the project's local main stays behind origin/main, and a scan read the clone as it was:

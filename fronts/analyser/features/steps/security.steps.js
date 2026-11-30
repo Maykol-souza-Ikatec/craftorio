@@ -139,7 +139,8 @@ Then('the roadmap item of the finding {string} is on the workflow {string}', asy
   await expect(group.getByTestId('roadmap-workflow-name')).toHaveText(new RegExp(`^\\s*${escapeRe(name)}\\s*$`, 'i'));
 });
 
-Then('the roadmap item of the finding {string} lists {int} findings', async ({ e2e }, target, count) => {
+// #187: one line per label (package and version), a repeated one with "×<count>" ("lodash 4.17.20 ×2")
+Then('the roadmap item of the finding {string} lists {int} finding line(s)', async ({ e2e }, target, count) => {
   const item = roadmapItemOf(e2e.window, target);
   await expect(item.getByTestId('roadmap-item-findings')).toBeVisible({ timeout: LOAD_TIMEOUT });
   await expect(item.getByTestId('roadmap-item-finding')).toHaveCount(count);
