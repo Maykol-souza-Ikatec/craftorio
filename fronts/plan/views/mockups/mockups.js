@@ -593,11 +593,11 @@
             <div class="mockups-new-designer">
               <div class="mockups-new-field">
                 <label for="mockups-new-provider">${t('mockups.designer_cli')}</label>
-                <select id="mockups-new-provider" data-testid="mockups-new-provider"></select>
+                ${window.Select.markup('id="mockups-new-provider" data-testid="mockups-new-provider"')}
               </div>
               <div class="mockups-new-field">
                 <label for="mockups-new-model">${t('mockups.designer_model')}</label>
-                <select id="mockups-new-model" data-testid="mockups-new-model"></select>
+                ${window.Select.markup('id="mockups-new-model" data-testid="mockups-new-model"')}
               </div>
             </div>
             <p id="mockups-new-model-hint" class="muted small" data-testid="mockups-new-model-hint">${esc(t('mockups.recommended_hint', { model: modelName(recommendedModel()) }))}</p>

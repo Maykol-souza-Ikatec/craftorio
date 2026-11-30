@@ -226,7 +226,7 @@
       const label = badge ? `${p.label} (${badge.label})` : p.label;
       return `<optgroup label="${esc(label)}"${badge ? ` disabled title="${esc(badge.label)}"` : ''}>${opts}</optgroup>`;
     }).join('');
-    return `<select id="mockups-chat-model" class="mockup-chat-model" data-testid="mockups-chat-model" aria-label="${esc(t('mockups.designer_model'))}">${groups}</select>`;
+    return window.Select.markup(`id="mockups-chat-model" class="mockup-chat-model" data-testid="mockups-chat-model" aria-label="${esc(t('mockups.designer_model'))}"`, groups);
   }
 
   // D15/Q-8: the next turn's estimate (#194 for the chat's model) and the chat's total, in the chat's head
