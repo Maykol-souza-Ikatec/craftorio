@@ -21,9 +21,10 @@ const templates = () => require('../../engine/run/templates');
 const loadBundled = (name) => engine().loadWorkflow(path.join(root, 'workflows', `${name}.yaml`));
 const stepOf = (wf, id) => (wf.steps || []).find((s) => String(s.id) === id);
 
-// the run's scope in a mode, after develop and a verified change
+// the run's scope in a mode, after develop and a verified change; `ci` is the input's default (#184: a CI that
+// runs on pull requests, so the run waits for the PR's checks)
 const scope = (mode) => ({
-  inputs: { mode, base_branch: 'main', issue: 'https://github.com/acme/widgets/issues/7', task: 'the task' },
+  inputs: { mode, ci: 'pr+release', base_branch: 'main', issue: 'https://github.com/acme/widgets/issues/7', task: 'the task' },
   steps: { develop: { output: { branch: 'feat-x', summary: 'the summary' } } },
   output: { verdict: 'verified' },
 });

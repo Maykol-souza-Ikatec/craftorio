@@ -72,11 +72,16 @@ test('#71 feature: Continue at test_failed kept by no_tests ask records no tests
 
 test('#71 fix: Approve at verify_failed goes to the verification when nothing ran, and lands the change otherwise', () => {
   const gate = workflow('fix').steps.find((s) => s.id === 'verify_failed');
-  const at = (mode, status, previous_step) => {
-    const ctx = { approved: true, rejected: false, previous_step, inputs: { mode }, vars: { tested: '' }, steps: { suite: { output: status ? { status } : undefined } }, output: {} };
+  // #184: `ci` is the project's CI kind (default pr+release); a CI that does not run on PRs lands with pr_open
+  const at = (mode, status, previous_step, ci = 'pr+release') => {
+    const ctx = { approved: true, rejected: false, previous_step, inputs: { mode, ci }, vars: { tested: '' }, steps: { suite: { output: status ? { status } : undefined } }, output: {} };
     const tr = gate.transitions.find((x) => evalExpr(x.when, ctx));
     return [tr.goto, render(tr.set.tested, ctx).trim()];
   };
+  for (const mode of ['remote', 'fork']) {
+    assert.deepEqual(at(mode, 'not_run', 'code_review', 'release'), ['pr_open', 'no tests']);
+    assert.deepEqual(at(mode, 'fail', 'suite', 'none'), ['pr_open', '']);
+  }
   for (const [mode, land] of [['local', 'push_main'], ['remote', 'ci'], ['fork', 'ci']]) {
     assert.deepEqual(at(mode, 'not_run', 'suite'), ['verify_change', 'no tests']);
     // a gate the run resumed at: never past the verification either

@@ -32,6 +32,7 @@
 // English message, so the run screens show it in the interface language.
 // #123: bug-diagnosis is read on demand (developer-self-review's `reads`), no longer an inline skill
 // of the developer: one "skill loaded" log less in develop: 396.
+// #184: the ci step's schema has an optional `ci_note` (the not-tested-on-CI note), so its simulated answer carries one.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

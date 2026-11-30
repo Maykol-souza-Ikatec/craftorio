@@ -41,7 +41,8 @@ test('feature: the steps outside the block that route into it', () => {
   assert.deepEqual(into.human_review, ['build', 'suite', 'test']);
 });
 
-test('feature: the block leaves only to e2e, ci, push_main, verify_failed and end', () => {
+// #184: a Remote run whose CI does not run on pull requests opens its PR with pr_open instead of waiting in ci
+test('feature: the block leaves only to e2e, ci, pr_open, push_main, verify_failed and end', () => {
   const wf = load('feature');
   const out = new Set();
   for (const id of BLOCK) {
@@ -49,7 +50,7 @@ test('feature: the block leaves only to e2e, ci, push_main, verify_failed and en
     for (const g of gotos(step)) if (!BLOCK.includes(g)) out.add(g);
     for (const c of step.choices || []) if (c.goto && !BLOCK.includes(c.goto)) out.add(c.goto);
   }
-  assert.deepEqual([...out].sort(), ['ci', 'e2e', 'end', 'push_main', 'verify_failed']);
+  assert.deepEqual([...out].sort(), ['ci', 'e2e', 'end', 'pr_open', 'push_main', 'verify_failed']);
 });
 
 test('feature: the test prompt checks pre-existing failures on the local base, not origin/', () => {
