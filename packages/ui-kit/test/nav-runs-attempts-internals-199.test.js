@@ -56,6 +56,31 @@ test('#199 the same, by hand (no retryOf): the success hides the failure of the 
   assert.equal(box.innerHTML, '');
 });
 
+// runInfo (app.js) builds state.runs' run from workflow.started / runs:active: it keeps the run a
+// roadmap Retry replaced when the source names it (camelCase or the event's snake_case), else null
+function runInfoOf(x) {
+  const sandbox = { state: { projects: [{ id: 'ai-memory', name: 'AI Memory', folder: '/p' }] }, ChainModel: require('@craftorio/shared/chain-model') };
+  vm.createContext(sandbox);
+  vm.runInContext(`${take(/const issuesOfRun = [^\n]+/)}\n${take(/function runInfo\(x\) \{[\s\S]*?\n\}/)}\nthis.out = runInfo(${JSON.stringify(x)});`, sandbox);
+  return sandbox.out.retryOf;
+}
+
+test('#199 runInfo keeps retryOf from runs:active (retryOf) and workflow.started (retry_of), null without one', () => {
+  assert.equal(runInfoOf({ runId: 'b', workflow: 'security.yaml', project_id: 'ai-memory', retryOf: 'a' }), 'a');
+  assert.equal(runInfoOf({ run_id: 'b', workflow: 'security.yaml', project_id: 'ai-memory', retry_of: 'a' }), 'a');
+  assert.equal(runInfoOf({ run_id: 'b', workflow: 'security.yaml', project_id: 'ai-memory' }), null);
+});
+
+test('#199 a Retry that failed too keeps one card: the latest failure, attempt 2, the Run item red once', () => {
+  const { renderNavRuns, state, box, item } = load();
+  state.runs.set('a', run('a', { status: 'failed' }));
+  state.runs.set('b', run('b', { status: 'failed', startedAt: T0 + 60000, retryOf: 'a' }));
+  renderNavRuns();
+  assert.equal((box.innerHTML.match(/class="nav-run-item[\s"]/g) || []).length, 1);
+  assert.match(box.innerHTML, /class="nav-run-item st-failed[\s"][^>]*data-run="b"/);
+  assert.match(item.title, /^1 run failed/);
+});
+
 test('#199 the open run is a folded attempt: its folded list is drawn open', () => {
   const { renderNavRuns, state, box } = load();
   state.runs.set('a', run('a', { status: 'failed' }));
