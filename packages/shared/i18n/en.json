@@ -4781,7 +4781,7 @@
   "pr_card.ci": "CI",
   "pr_card.ci.failed": "failed ({jobs})",
   "pr_card.ci.manual": "waits for a manual job",
-  "pr_card.ci.none": "does not run on pull requests",
+  "pr_card.ci.none": "does not run on PRs",
   "pr_card.ci.passed": "passed",
   "pr_card.ci.running": "running",
   "pr_card.close": "Close",
