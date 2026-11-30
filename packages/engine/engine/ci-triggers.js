@@ -148,23 +148,23 @@ function gitlabRunsOnMr(/** @type {any} */ doc, /** @type {string} */ branch = '
   return jobs.some((job) => gitlabJobRuns(job, branch, bases));
 }
 
-// the CI files of the folder: [{ kind: 'github' | 'gitlab', doc }]
+// the CI files of the folder: [{ runsOnPr, doc }], each with the reader of its own format (no platform literal, #351)
 function ciFiles(/** @type {string} */ folder) {
   const out = [];
-  const gitlab = readText(path.join(folder, '.gitlab-ci.yml'));
-  if (gitlab) out.push({ kind: 'gitlab', doc: load(gitlab) });
+  const mrFile = readText(path.join(folder, '.gitlab-ci.yml'));
+  if (mrFile) out.push({ runsOnPr: gitlabRunsOnMr, doc: load(mrFile) });
   const dir = path.join(folder, '.github', 'workflows');
   let names = [];
   try { names = fs.readdirSync(dir).filter((f) => /\.ya?ml$/i.test(f)).sort(); } catch { /* no GitHub workflows */ }
-  for (const f of names) out.push({ kind: 'github', doc: load(readText(path.join(dir, f))) });
+  for (const f of names) out.push({ runsOnPr: githubRunsOnPr, doc: load(readText(path.join(dir, f))) });
   return out;
 }
 
 // the base branches: the repository's default branch when known, else main / master
 const basesOf = (/** @type {string | null | undefined} */ base) => (base ? [base] : BASE_BRANCHES);
 
-const onPr = (/** @type {{ kind: string, doc: any }[]} */ files, /** @type {string} */ branch, /** @type {string[]} */ bases) =>
-  files.some(({ kind, doc }) => doc === INVALID || (kind === 'gitlab' ? gitlabRunsOnMr(doc, branch, bases) : githubRunsOnPr(doc, branch, bases)));
+const onPr = (/** @type {{ runsOnPr: (doc: any, branch: string, bases: string[]) => boolean, doc: any }[]} */ files, /** @type {string} */ branch, /** @type {string[]} */ bases) =>
+  files.some(({ runsOnPr, doc }) => doc === INVALID || runsOnPr(doc, branch, bases));
 
 /** @param {string} folder @param {{ branch?: string, base?: string | null }} [opts] */
 function runsOnPullRequests(folder, { branch = '', base = null } = {}) {

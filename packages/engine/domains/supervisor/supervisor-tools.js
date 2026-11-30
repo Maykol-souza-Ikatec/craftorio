@@ -46,10 +46,12 @@ function supervisorTools(ctx) {
       // Nor the agents' runs_on (#262: the Start drawer's resolved provider/model, already in the agent, pushed them over again).
       // Nor the inputs' descriptions (#340: rust in the language enums pushed them over again): the Start panel's help
       // lines, a quarter of the inputs' payload; read_workflow has them.
+      // Nor the inputs' group and show_if (#184: the ci input pushed them over again): how the Start panel lays a
+      // field out and when it shows it; read_workflow has them.
       // Nor the outputs' value templates (#159: security.yaml pushed them over again): how the engine fills an
       // output, not what it is (its type and description stay); read_workflow has them.
       run: () => JSON.stringify(ctx.listWorkflows().map(({ file, origin, name, version, description, category, tags, inputs, outputs, agents: a, steps }) => (
-        { file, origin, name, version, description, category, tags, inputs: withoutUi(inputs, 'label', 'options', 'description'), outputs: withoutUi(outputs, 'value'), agents: withoutUi(a, 'color', 'runs_on'), steps: (steps || []).map(compactStep) }))),
+        { file, origin, name, version, description, category, tags, inputs: withoutUi(inputs, 'label', 'options', 'description', 'group', 'show_if'), outputs: withoutUi(outputs, 'value'), agents: withoutUi(a, 'color', 'runs_on'), steps: (steps || []).map(compactStep) }))),
     },
     {
       name: 'read_workflow',
