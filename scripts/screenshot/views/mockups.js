@@ -9,7 +9,9 @@
 // --mode gallery (default): the kit and the gallery; new: the same with the New mockup dialog open;
 // empty: nothing seeded, the empty state with the kit's cost estimate; kit: the Kit tab (#191: the
 // catalogue's tree and the overview of fitted samples by kind); kit-detail: one component open (stage and
-// inspector); kit-colors: Foundations › Colours. Compare and variants live in the editor window:
+// inspector); kit-colors: Foundations › Colours; mapping (#189): a tokens-only kit while a live ui-kit-map
+// run maps its components (the large loader); drawing (#192): the gallery with one card the designer is
+// drawing and one it failed to draw. Compare and variants live in the editor window:
 // the @issue-835 scenarios of mockups.feature capture them.
 
 const path = require('path');
@@ -67,9 +69,50 @@ const COMPONENTS = [
   { name: 'Data table', source: 'src/components/Table.jsx:21', html: '<table class="data-table"><tr><th>Order</th><th>Status</th></tr><tr><td>#1042</td><td>Late</td></tr></table>', css: '.data-table { border-collapse: collapse; color: var(--text); font: 13px system-ui; } .data-table td, .data-table th { border-bottom: 1px solid var(--line); padding: 4px 8px; }' },
 ];
 
+// #189 #192 a live run of another machine (events.jsonl and a fresh owner.json heartbeat), as the
+// @issue-189/@issue-192 scenarios seed it: simulated, the app starts no ui-kit-map or mockup-generate run
+function seedLiveRun(ws, project, workflow, stepId, n) {
+  const fs = require('fs');
+  const os = require('os');
+  const now = Date.now();
+  const iso = (minutesAgo) => new Date(now - minutesAgo * 60e3).toISOString();
+  const runId = `${iso(2).replace(/[-:]/g, '').replace('T', '-').slice(0, 15)}-5c0e18${n}0`;
+  const dir = path.join(ws.runs, runId);
+  fs.mkdirSync(dir, { recursive: true });
+  const events = [
+    { ts: iso(2), type: 'workflow.started', workflow, file: `${workflow}.yaml`, project_id: project.id, mock: false, inputs: { project_path: project.folder || '', project_id: project.id } },
+    { ts: iso(2), type: 'step.started', step_id: stepId, step_type: 'agent' },
+  ];
+  fs.writeFileSync(path.join(dir, 'events.jsonl'), `${events.map((e, i) => JSON.stringify({ seq: i + 1, run_id: runId, ...e })).join('\n')}\n`);
+  const owner = { pid: 4242, host: `${os.hostname()}-studio-pc`, role: 'run', started_at: iso(2) };
+  const beat = () => { try { fs.writeFileSync(path.join(dir, 'owner.json'), JSON.stringify({ ...owner, heartbeat_at: new Date().toISOString() })); } catch { /* the scratch workspace is gone */ } };
+  beat();
+  setInterval(beat, 5000).unref?.();
+  return { runId, startedAt: iso(2) };
+}
+
 function seed({ args = {}, appDir, project, ws }) {
   if (args.mode === 'empty') return;
+  const mockups = require(path.join(appDir, 'packages', 'engine', 'fronts', 'plan', 'domains', 'mockups'));
+  const MockupModel = require(path.join(appDir, 'packages', 'shared', 'mockup-model'));
+  if (args.mode === 'mapping') {
+    // #189 the machine step's tokens, the components still being mapped by a live ui-kit-map run
+    mockups.writeKit(ws.root, project.id, {
+      tokensCss: MockupModel.tokensCss(TOKENS),
+      componentsCss: '',
+      kit: { sources: ['src/styles/theme.css'], tokens: TOKENS, fonts: ['Inter'], components: [], inferences: [] },
+    });
+    seedLiveRun(ws, project, 'ui-kit-map', 'components', 1);
+    return;
+  }
   demoMockups(appDir, ws.root, project.id);
+  if (args.mode === 'drawing') {
+    // #192 one screen the designer is drawing (a live mockup-generate run) and one it failed to draw
+    const run = seedLiveRun(ws, project, 'mockup-generate', 'design', 2);
+    const inputs = { prompt: 'Weekly revenue by channel with a date range' };
+    mockups.createScreen(ws.root, project.id, { title: 'Revenue report', html: null, source: { kind: 'prompt' }, designer: { ...run, inputs } });
+    mockups.createScreen(ws.root, project.id, { title: 'Shipping settings', html: null, source: { kind: 'prompt' }, designer: { runId: '20261130-090000-5c0e1899', startedAt: new Date(Date.now() - 30 * 60e3).toISOString(), inputs, failed: true, error: 'The designer stopped: the model answered no html' } });
+  }
 }
 
 async function open({ args, click, pause }) {
@@ -94,7 +137,7 @@ async function open({ args, click, pause }) {
 }
 
 module.exports = {
-  modes: ['gallery', 'new', 'empty', 'kit', 'kit-detail', 'kit-colors'],
+  modes: ['gallery', 'new', 'empty', 'kit', 'kit-detail', 'kit-colors', 'mapping', 'drawing'],
   open,
   seed,
 };
