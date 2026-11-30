@@ -909,65 +909,6 @@ function renderHeader() {
   if (state.view === 'dashboard') renderDashboard();
 }
 
-// The runs the sidebar lists under Run: in progress, or failed/interrupted/paused (they need attention:
-// resume, supervisor, and are otherwise unreachable here), or waiting at a gate. A run that
-// finished leaves the list, even when it is the one shown in the top bar.
-const navRunsList = () => [...state.runs.values()].filter((v) => v.run && (['running', 'failed', 'interrupted', 'paused'].includes(v.run.status) || v.approvals.size));
-// The Run item's dot (#142): what is in progress across runs, not the run shown in the top bar.
-// A gate wins (it needs the owner), then a running run, then a failed/interrupted one still listed.
-function navRunState(list) {
-  const waiting = list.filter((v) => v.approvals.size).length;
-  const running = list.filter((v) => v.run.status === 'running').length;
-  const failed = list.length - list.filter((v) => v.approvals.size || v.run.status === 'running').length;
-  if (waiting) return { status: 'waiting', title: t('app.runs_waiting_for_you', { count: waiting }) };
-  if (running) return { status: 'active', title: t('app.runs_in_progress', { count: running }) };
-  if (failed) return { status: 'failed', title: t('app.runs_failed_open_to_resume', { count: failed }) };
-  return { status: 'idle', title: t('app.no_run_in_progress') };
-}
-
-// The Run menu item and the runs listed under it (navRunsList), even a single one (#113): each
-// row has its status dot, its title (#84) and issues, its workflow and the step it is at or the
-// gate it waits at; the selected run is highlighted. The Run item's dot sums them up (navRunState),
-// a count badge shows when several are listed and the gates badge counts the gates across runs.
-// A run waiting at a gate is listed until the engine no longer lists the gate (loadActiveRuns);
-// clicking it opens the gate in its run. The rows are rebuilt only when their markup changes.
-function renderNavRuns() {
-  const gates = pendingGates().length;
-  const badge = $('#nav-run-gates');
-  badge.classList.toggle('hidden', !gates);
-  badge.textContent = String(gates);
-  badge.title = t('app.approvals_waiting_click_to_review', { count: gates });
-  const list = navRunsList();
-  askPrStates(list.map((v) => v.run));
-  const sum = navRunState(list);
-  const item = $('#nav-run');
-  item.className = `nav-item nav-run st-${sum.status}${state.view === 'run' ? ' active' : ''}${state.run || list.length ? '' : ' hidden'}`;
-  item.title = sum.title;
-  const count = $('#nav-run-count');
-  count.classList.toggle('hidden', list.length < 2);
-  count.textContent = String(list.length);
-  count.title = t('app.length_runs_listed_below', { length: list.length });
-  const box = $('#nav-runs');
-  box.classList.toggle('hidden', !list.length);
-  if (!list.length) { box.innerHTML = ''; box.dataset.html = ''; return; }
-  const html = list.map(({ run: r, approvals, steps }) => {
-    const gate = [...approvals.values()][0];
-    const refs = issueRefs(r);
-    const step = [...steps].filter(([, s]) => s.status === 'running').map(([id]) => id).join(', ');
-    const at = gate ? t('app.waiting_for_you_at', { step: gate.step_id }) : r.status === 'running' ? step || 'starting' : statusLabel(r); // #83
-    const title = gate ? t('app.waiting_for_you_at_title', { run: runLabel(r), step: gate.step_id }) :`${runLabel(r)} — ${statusLabel(r)}${step && r.status === 'running' ? ` at ${step}` : ''}`;
-    return `<button type="button" class="nav-run-item st-${gate ? 'waiting' : runSessionStatus(r.status)}${r.id === state.runId ? ' selected' : ''}" data-run="${esc(r.id)}"${gate ? ' data-gate="1"' : ''} title="${esc(refs ? `${title} · ${refs}` : title)}">
-      <span class="status-dot"></span>
-      <span class="nav-run-text"><span class="nav-run-title">${esc(runTitle(r))}</span><span class="nav-run-sub">${refs ? `<span class="nav-run-issues">${esc(refs)}</span>` : ''}<span class="nav-run-at">${esc(at)}</span></span>${r.workflow || runPr(r) ? `<span class="nav-run-sub">${r.workflow ? `<span class="nav-run-wf">${esc(r.workflow.replace(/\.ya?ml$/i, ''))}</span>` : ''}${prBadge(r, { compact: true })}</span>` : ''}</span>
-      ${approvals.size ? `<span class="nav-gates" title="${t('app.approval_waiting')}">${approvals.size}</span>` : ''}
-    </button>`;
-  }).join('');
-  if (box.dataset.html === html) return;
-  box.dataset.html = html;
-  box.innerHTML = html;
-  box.querySelectorAll('[data-run]').forEach((b) => (b.onclick = () => (b.dataset.gate ? openGateOf(b.dataset.run) : selectRun(b.dataset.run))));
-}
-
 // runId: the run it is about (a click shows it); gate: an approval.requested event to open.
 // Never blocks anything: it hides by itself and its × dismisses it.
 // action (#281): { label, run, done? }, a button inside the toast ("Undo"). toast.js (openToast)
