@@ -396,6 +396,8 @@ module.exports = {
   // #170: one issue for a package; no finding on the contract project
   'security:createPackageIssue': { setup: project, arg: ({ projectId }) => ({ projectId, findingIds: ['0000000000000000'] }), status: 400, invalid: BAD_PROJECT },
   'security:findings': { setup: project, arg: ({ projectId }) => ({ projectId }), invalid: BAD_PROJECT },
+  // #196: never a download here: Semgrep is a later phase's tool, refused before any network
+  'security:installTool': { setup: project, arg: ({ projectId }) => ({ projectId, toolId: 'semgrep' }), status: 400, invalid: BAD_PROJECT },
   'security:packages': { setup: project, arg: ({ projectId }) => ({ projectId }), invalid: BAD_PROJECT },
   'security:reopen': { setup: project, arg: ({ projectId }) => ({ projectId, findingId: '0000000000000000' }), status: 400, invalid: BAD_PROJECT },
   'security:run': { setup: project, arg: ({ projectId }) => ({ projectId }), status: 400, invalid: BAD_PROJECT },
