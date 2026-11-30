@@ -227,3 +227,46 @@ Feature: The Security tab runs security tools on a project and turns their findi
     Then the Security tab says main could not be brought up to the remote because of uncommitted changes
     And the Security tab names the commit of the project "billing-service" the tools read
     And the main of the project "billing-service" is still 2 commits behind its remote
+
+  # #196: on Linux (and macOS without Homebrew) a missing OSV-Scanner or gitleaks only had prose ("Install
+  # OSV-Scanner from https://github.com/google/osv-scanner/releases ..."), no Install button. Now Install downloads
+  # the verified release binary into Craftorio's tools folder. The engine answers as Linux whatever machine runs
+  # the suite (simulation only); the project has only a Cargo.lock, which suggests OSV-Scanner.
+  @issue-196
+  Scenario: On a Linux engine, a missing OSV-Scanner offers Install
+    Given the app is open on a Linux engine without the security tool "osv-scanner"
+    And the workspace has a git project "billing-service" with a JavaScript and a Python file and no architecture report
+    And the project "billing-service" has a Cargo.lock
+    When I open "Projects" in the sidebar
+    And I open the project "billing-service" from the Projects screen
+    And I open the "Security" project tab
+    Then the Security tab lists the tool "osv-scanner" as "Not installed"
+    And the Security tab offers Install on the tool "osv-scanner"
+
+  # #196: the download is simulated under CRAFTORIO_SIMULATION_ONLY (no network): it succeeds and the tool is
+  # found from then on.
+  @issue-196
+  Scenario: Install downloads OSV-Scanner and the tool turns installed
+    Given the app is open on a Linux engine without the security tool "osv-scanner"
+    And the workspace has a git project "billing-service" with a JavaScript and a Python file and no architecture report
+    And the project "billing-service" has a Cargo.lock
+    When I open "Projects" in the sidebar
+    And I open the project "billing-service" from the Projects screen
+    And I open the "Security" project tab
+    And I install the security tool "osv-scanner"
+    Then the Security tab shows the tool "osv-scanner" as installed, ready to run
+    And the Security tab lists the tool "osv-scanner" as "Never run"
+
+  # #196: a failed download (offline, rate limit, checksum mismatch; here the simulated download fails with a
+  # checksum mismatch) keeps the prose with the release link and shows the error.
+  @issue-196
+  Scenario: A failed download keeps the release link and shows the error
+    Given the app is open on a Linux engine without the security tool "osv-scanner", whose download fails with "checksum mismatch"
+    And the workspace has a git project "billing-service" with a JavaScript and a Python file and no architecture report
+    And the project "billing-service" has a Cargo.lock
+    When I open "Projects" in the sidebar
+    And I open the project "billing-service" from the Projects screen
+    And I open the "Security" project tab
+    And I install the security tool "osv-scanner"
+    Then the Security tab shows the error "checksum mismatch" on the tool "osv-scanner"
+    And the tool "osv-scanner" is still not installed and points to "https://github.com/google/osv-scanner/releases"

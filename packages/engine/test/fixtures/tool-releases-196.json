@@ -1,0 +1,34 @@
+{
+  "_comment": "#196: GitHub's 'latest release' answers (GET https://api.github.com/repos/<owner>/<repo>/releases/latest) for OSV-Scanner and gitleaks, recorded and trimmed to the fields a download reads (tag_name, assets[].name, assets[].browser_download_url, assets[].size). No real network: tool-download-196.test.js serves the asset bytes itself.",
+  "osv-scanner": {
+    "url": "https://api.github.com/repos/google/osv-scanner/releases/latest",
+    "html_url": "https://github.com/google/osv-scanner/releases/tag/v2.2.1",
+    "tag_name": "v2.2.1",
+    "name": "v2.2.1",
+    "assets": [
+      { "name": "osv-scanner_darwin_amd64", "size": 38, "browser_download_url": "https://github.com/google/osv-scanner/releases/download/v2.2.1/osv-scanner_darwin_amd64" },
+      { "name": "osv-scanner_darwin_arm64", "size": 38, "browser_download_url": "https://github.com/google/osv-scanner/releases/download/v2.2.1/osv-scanner_darwin_arm64" },
+      { "name": "osv-scanner_linux_amd64", "size": 38, "browser_download_url": "https://github.com/google/osv-scanner/releases/download/v2.2.1/osv-scanner_linux_amd64" },
+      { "name": "osv-scanner_linux_arm64", "size": 38, "browser_download_url": "https://github.com/google/osv-scanner/releases/download/v2.2.1/osv-scanner_linux_arm64" },
+      { "name": "osv-scanner_windows_amd64.exe", "size": 38, "browser_download_url": "https://github.com/google/osv-scanner/releases/download/v2.2.1/osv-scanner_windows_amd64.exe" },
+      { "name": "osv-scanner_windows_arm64.exe", "size": 38, "browser_download_url": "https://github.com/google/osv-scanner/releases/download/v2.2.1/osv-scanner_windows_arm64.exe" },
+      { "name": "osv-scanner_SHA256SUMS", "size": 600, "browser_download_url": "https://github.com/google/osv-scanner/releases/download/v2.2.1/osv-scanner_SHA256SUMS" }
+    ]
+  },
+  "gitleaks": {
+    "url": "https://api.github.com/repos/gitleaks/gitleaks/releases/latest",
+    "html_url": "https://github.com/gitleaks/gitleaks/releases/tag/v8.21.2",
+    "tag_name": "v8.21.2",
+    "name": "v8.21.2",
+    "assets": [
+      { "name": "gitleaks_8.21.2_checksums.txt", "size": 900, "browser_download_url": "https://github.com/gitleaks/gitleaks/releases/download/v8.21.2/gitleaks_8.21.2_checksums.txt" },
+      { "name": "gitleaks_8.21.2_darwin_arm64.tar.gz", "size": 400, "browser_download_url": "https://github.com/gitleaks/gitleaks/releases/download/v8.21.2/gitleaks_8.21.2_darwin_arm64.tar.gz" },
+      { "name": "gitleaks_8.21.2_darwin_x64.tar.gz", "size": 400, "browser_download_url": "https://github.com/gitleaks/gitleaks/releases/download/v8.21.2/gitleaks_8.21.2_darwin_x64.tar.gz" },
+      { "name": "gitleaks_8.21.2_linux_arm64.tar.gz", "size": 400, "browser_download_url": "https://github.com/gitleaks/gitleaks/releases/download/v8.21.2/gitleaks_8.21.2_linux_arm64.tar.gz" },
+      { "name": "gitleaks_8.21.2_linux_armv7.tar.gz", "size": 400, "browser_download_url": "https://github.com/gitleaks/gitleaks/releases/download/v8.21.2/gitleaks_8.21.2_linux_armv7.tar.gz" },
+      { "name": "gitleaks_8.21.2_linux_x32.tar.gz", "size": 400, "browser_download_url": "https://github.com/gitleaks/gitleaks/releases/download/v8.21.2/gitleaks_8.21.2_linux_x32.tar.gz" },
+      { "name": "gitleaks_8.21.2_linux_x64.tar.gz", "size": 400, "browser_download_url": "https://github.com/gitleaks/gitleaks/releases/download/v8.21.2/gitleaks_8.21.2_linux_x64.tar.gz" },
+      { "name": "gitleaks_8.21.2_windows_x64.zip", "size": 400, "browser_download_url": "https://github.com/gitleaks/gitleaks/releases/download/v8.21.2/gitleaks_8.21.2_windows_x64.zip" }
+    ]
+  }
+}
