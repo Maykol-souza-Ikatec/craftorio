@@ -85,6 +85,24 @@ test('#485 workflows:accept refuses a commit that is not the repository\'s', asy
   assert.equal(repoFlowOf(await api['workflows:list']({ projectId: project.id })).accepted, false);
 });
 
+// #188: a repository workflow that does not load (here a delegate to an agent it does not define) is refused when
+// accepted, with the cause (the step and the agent), and nothing is recorded
+test('#188 workflows:accept refuses a repository workflow that delegates to an undefined agent, naming the step and the agent', async (t) => {
+  const flow = `${repoFlow()}    transitions:\n      - when: "output.failed"\n        delegate: { agent: ghost, prompt: "Fix it." }\n        goto: committed\n      - { when: "true", goto: end }\n`;
+  const { api, service, repo, project } = await projectWithRepo(t, { flow });
+  // listed (possibly with its load error): the entry whose file is repo-flow's
+  const anyRepoFlow = (list) => list.find((w) => w.origin === 'repository' && /repo-flow/.test(String(w.file)));
+  const item = anyRepoFlow(await api['workflows:list']({ projectId: project.id }));
+  assert.ok(item, 'repo-flow is listed');
+  await assert.rejects(
+    async () => api['workflows:accept']({ projectId: project.id, file: item.file, commit: item.commit || repo.head() }),
+    (e) => /\bcommitted\b/.test(e.message) && /"ghost"/.test(e.message),
+  );
+  assert.equal(anyRepoFlow(await api['workflows:list']({ projectId: project.id })).accepted === true, false);
+  const file = path.join(service.workspace().projects, `${project.id}.json`);
+  assert.equal(fs.existsSync(file) && fs.readFileSync(file, 'utf8').includes(item.commit), false, 'the commit is not recorded');
+});
+
 test('#485 a malformed manifest is reported and the project keeps the workspace workflows', async (t) => {
   const { api, project } = await projectWithRepo(t, { manifest: 'workflows:\n  name: [unclosed\n' });
   const list = await api['workflows:list']({ projectId: project.id });

@@ -7,6 +7,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { execFileSync } = require('child_process');
+const path = require('path');
 const { demoOutputs } = require('../../domains/security/security-demo');
 const { runSecurity } = require('../helpers/security-run');
 
@@ -58,6 +59,64 @@ test.describe('#188 security run in Remote mode: the PR steps', { concurrency: t
     assert.deepEqual(delegations(events), ['ci delegated to code_fixer']);
     assert.equal(visited.includes('pr_monitor'), true, visited.join(', '));
     assert.equal(finished?.status, 'success', finished?.error);
+  });
+
+  test('#188 a malicious package in Remote mode sends its CI failure to dependency_fixer', LIMIT, async (t) => {
+    const { events, visited, finished, stalled } = await runSecurity(t, {
+      inputs: { tool: 'osv-scanner', kind: 'malicious', major: false, package: 'evil-pkg', fixed_version: '', group: 'finding:3333333333333333', findings: ['3333333333333333'], mode: 'remote' },
+      mockSequences: { security_rerun: { final_check: [withoutLodash()] } },
+    });
+    assert.equal(stalled, null, stalled?.error);
+    assert.equal(visited.includes('remove_malicious'), true, visited.join(', '));
+    assert.deepEqual(branchesNamed(events).filter((b) => !b), []);
+    assert.deepEqual(delegations(events), ['ci delegated to dependency_fixer']);
+    assert.equal(finished?.status, 'success', finished?.error);
+  });
+
+  test('#188 a leaked secret in Remote mode sends its CI failure to code_fixer', LIMIT, async (t) => {
+    const clean = () => ({ ...structuredClone(demoOutputs()), gitleaks: [], alerts: { ...structuredClone(demoOutputs().alerts), secretScanning: [] } });
+    const keep = (ev) => (ev.choices || []).map((c) => c.id).find((id) => id !== 'rewrite');
+    const { events, visited, finished, stalled } = await runSecurity(t, {
+      inputs: { tool: 'gitleaks', kind: 'secret', major: false, package: '', fixed_version: '', rule: 'stripe-access-token', file: 'config/payments.js', group: 'finding:5555555555555555', findings: ['5555555555555555'], mode: 'remote' },
+      mockSequences: { security_rerun: { final_check: [clean()] } },
+      answer: (ev) => (ev.step_id === 'history_gate' ? keep(ev) : undefined),
+    });
+    assert.equal(stalled, null, stalled?.error);
+    assert.equal(visited.includes('fix_secret'), true, visited.join(', '));
+    assert.equal(visited.includes('rewrite_history'), false, 'the history is kept');
+    assert.deepEqual(branchesNamed(events).filter((b) => !b), []);
+    assert.deepEqual(delegations(events), ['ci delegated to code_fixer']);
+    assert.equal(finished?.status, 'success', finished?.error);
+  });
+
+  test('#188 a Remote run that failed at ci, resumed from ci, names the branch that kept its work and reaches pr_monitor', LIMIT, async (t) => {
+    const supervisor = require('../../domains/supervisor/supervisor');
+    // first run: CI cannot run (infra) → ci_failed → rejected: the run ends failed, its worktree retired on a branch
+    const failed = await runSecurity(t, {
+      inputs: { ...LODASH, mode: 'remote' },
+      mockSequences: { security_rerun: { final_check: [withoutLodash()] }, ci_status: ['failed'], failure_class: ['infra'] },
+      worktrees: true,
+      answer: (ev) => (ev.step_id === 'ci_failed' ? false : undefined),
+    });
+    assert.equal(failed.stalled, null, failed.stalled?.error);
+    assert.equal(failed.finished?.status, 'failed', failed.transitions.join(', '));
+    const kept = failed.events.find((e) => e.type === 'worktree.removed')?.branch || '';
+    assert.notEqual(kept, '', 'the failed run kept its work on a branch');
+
+    const spec = supervisor.resumeSpec(path.join(failed.runsDir, failed.runId), 'ci');
+    const resumed = await runSecurity(t, {
+      after: failed,
+      inputs: { ...LODASH, mode: 'remote' },
+      mockSequences: { security_rerun: { final_check: [withoutLodash()] } },
+      worktrees: true,
+      resume: { runId: spec.runId, fromStep: 'ci', steps: spec.steps, sessions: spec.sessions, worktree: spec.worktree },
+    });
+    assert.equal(resumed.stalled, null, resumed.stalled?.error);
+    const named = branchesNamed(resumed.events);
+    assert.ok(named.length >= 1, `ci ran: ${resumed.visited.join(', ')}`);
+    assert.deepEqual([...new Set(named)], [kept], 'every ci prompt names the branch that kept the work');
+    assert.equal(resumed.visited.includes('pr_monitor'), true, resumed.visited.join(', '));
+    assert.equal(resumed.finished?.status, 'success', resumed.finished?.error);
   });
 
   test('#188 in a worktree of its own, the run is on a named branch when ci starts, and the ci prompt names that branch', LIMIT, async (t) => {

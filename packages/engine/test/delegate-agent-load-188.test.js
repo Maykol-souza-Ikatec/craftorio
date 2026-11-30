@@ -54,6 +54,26 @@ test('#188 a transition that delegates to an agent the workflow does not define 
   assert.match(err, /\bwrite\b/, err);
 });
 
+test('#188 a delegate with no agent is refused at load, naming the step (it would fail only at the end of a run)', (t) => {
+  const file = withWorkflow(t, [...HEADER,
+    'agents:',
+    '  writer: { provider: ai, model: m }',
+    'steps:',
+    '  - id: write',
+    '    agent: writer',
+    '    prompt: "Write it."',
+    '    transitions:',
+    '      - when: "output.failed"',
+    '        delegate: { prompt: "Fix it." }',
+    '        goto: write',
+    '      - { when: "true", goto: end }',
+    ''].join('\n'));
+  const err = errorOf(file);
+  assert.notEqual(err, null, 'the workflow must not load');
+  assert.match(err, /\bwrite\b/, err);
+  assert.match(err, /agent/i, err);
+});
+
 test('#188 the same delegation to an agent the workflow defines loads', (t) => {
   const file = withWorkflow(t, [...HEADER,
     'agents:',
