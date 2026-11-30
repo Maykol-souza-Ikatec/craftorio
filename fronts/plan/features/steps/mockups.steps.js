@@ -533,3 +533,221 @@ Then('the mockup editor says the screen uses the static kit because the project 
   await expect(source).toContainText(/static kit/i);
   await expect(source).toContainText(/storybook/i);
 });
+
+// ---- #189 the kit's components being mapped, #192 a screen being drawn ----------------------------
+// The developer adds these data-testids:
+//   mockups-kit-loader           on the Mockups screen, the large centred loader shown while the project's
+//                                ui-kit-map run is live ("Loading the kit's components…"), with a link
+//                                (or a button) "Open run" that opens that run
+//   mockups-kit-badge            in the kit's line (mockups-kit), the badge: "Mapping components" while the
+//                                ui-kit-map run is live, "Kit ready" once it ended with components
+//   mockups-kit-warning          in the kit's line, a tokens-only kit whose ui-kit-map run failed: says the
+//                                components could not be mapped, with a "Retry" button
+//   mockup-card-drawing          in a gallery card (mockups-card), "Drawing…" while the designer draws it
+//   mockup-designer-loader       in the editor window, the loader shown instead of the canvas while the
+//                                designer draws the screen ("The designer is drawing <title>…")
+// A failed drawing shows "Failed" in its card with a "Try again" button (by role).
+// Simulated (CRAFTORIO_SIMULATION_ONLY) the app starts no ui-kit-map or mockup-generate run, so a live run
+// is seeded as a run folder of another machine (events.jsonl, owner.json kept fresh, as
+// fronts/build/features/steps/resumed-runs.steps.js keepAlive); a screen being drawn carries
+// `designer: { runId, startedAt }` in its meta.json. Ending the mapping writes the run's answer as the app
+// does (mockups domain applyKitMap), then the run's workflow.finished and summary.json, and stops its
+// heartbeat: the screen must follow it without a reload.
+
+// "…" or "...", "'" or "’" in the text the app shows
+const looseText = (text) => new RegExp(escapeRe(text).replace(/…/g, '(?:…|\\.\\.\\.)').replace(/'/g, "['’]"), 'i');
+const kitLine = (page) => view(page).getByTestId('mockups-kit');
+const kitLoader = (page) => view(page).getByTestId('mockups-kit-loader');
+
+let seededRunCount = 0;
+
+// a run folder of the scenario's workspace for the project: live (heartbeat of another machine) or ended
+function seedRun(e2e, workflow, inputs, { status = 'running', error = null } = {}) {
+  const os = require('os');
+  seededRunCount += 1;
+  const now = Date.now();
+  const iso = (minutesAgo) => new Date(now - minutesAgo * 60e3).toISOString();
+  const stamp = iso(5).replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
+  const runId = `${stamp}-0e2e19${String(seededRunCount).padStart(2, '0')}`;
+  const dir = path.join(e2e.scratch, 'workspace', 'runs', runId);
+  fs.mkdirSync(dir, { recursive: true });
+  const allInputs = { project_path: e2e.project?.folder || '', project_id: e2e.project.id, ...inputs };
+  const events = [
+    { ts: iso(5), type: 'workflow.started', workflow, file: `${workflow}.yaml`, project_id: e2e.project.id, mock: false, inputs: allInputs },
+    { ts: iso(5), type: 'step.started', step_id: workflow === 'ui-kit-map' ? 'components' : 'design', step_type: 'agent' },
+  ];
+  const writeEvents = () => fs.writeFileSync(path.join(dir, 'events.jsonl'), `${events.map((e, i) => JSON.stringify({ seq: i + 1, run_id: runId, ...e })).join('\n')}\n`);
+  const finish = (final, err = null) => {
+    const end = new Date().toISOString();
+    events.push(
+      { ts: end, type: 'step.finished', step_id: events[1].step_id, ...(err ? { error: err } : {}) },
+      { ts: end, type: 'workflow.finished', status: final, ...(err ? { error: err } : {}) },
+    );
+    writeEvents();
+    fs.writeFileSync(path.join(dir, 'summary.json'), JSON.stringify({
+      run_id: runId, workflow, project_id: e2e.project.id, mock: false, sessions: [], inputs: allInputs,
+      status: final, ...(err ? { error: err } : {}), started_at: iso(5), finished_at: end, duration_ms: Date.now() - (now - 5 * 60e3),
+    }, null, 2));
+  };
+  writeEvents();
+  if (status !== 'running') {
+    finish(status, error);
+    return { runId, end: () => {} };
+  }
+  const owner = { pid: 4242, host: `${os.hostname()}-studio-pc`, role: 'run', started_at: iso(5) };
+  let timer = null;
+  const beat = () => {
+    try { fs.writeFileSync(path.join(dir, 'owner.json'), JSON.stringify({ ...owner, heartbeat_at: new Date().toISOString() })); } catch (e) { if (!timer) throw e; clearInterval(timer); }
+  };
+  beat();
+  timer = setInterval(beat, 5000);
+  timer.unref?.();
+  return {
+    runId,
+    // the run ends: no more heartbeat, its last events and its summary
+    end(final = 'success', err = null) {
+      clearInterval(timer);
+      fs.rmSync(path.join(dir, 'owner.json'), { force: true });
+      finish(final, err);
+    },
+  };
+}
+
+// the kit's machine step done: its tokens, no component yet
+function seedTokensOnlyKit(e2e, token) {
+  const { commit } = mockups().writeKit(path.join(e2e.scratch, 'workspace'), e2e.project.id, {
+    tokensCss: `:root { ${token}: #2563eb; }\n`,
+    componentsCss: '',
+    kit: { sources: ['src/styles.css'], tokens: [{ name: token, value: '#2563eb', file: 'src/styles.css', line: 1 }], fonts: [], components: [], inferences: [] },
+  });
+  expect(commit).toBeTruthy();
+  e2e.kitToken = token;
+}
+
+const kitRunInputs = (e2e) => ({ mockup_dir: mockups().projectDir(path.join(e2e.scratch, 'workspace'), e2e.project.id) });
+
+Given('the project\'s visual kit has the token {string} and its components are being mapped', async ({ e2e }, token) => {
+  seedTokensOnlyKit(e2e, token);
+  e2e.kitRun = seedRun(e2e, 'ui-kit-map', kitRunInputs(e2e));
+});
+
+Given('the project\'s visual kit has the token {string} and the mapping of its components failed', async ({ e2e }, token) => {
+  seedTokensOnlyKit(e2e, token);
+  seedRun(e2e, 'ui-kit-map', kitRunInputs(e2e), { status: 'failed', error: 'The kit mapper timed out' });
+});
+
+Then('the Mockups screen shows the loader {string} with a link to open the run', async ({ e2e }, text) => {
+  const page = e2e.window;
+  await expect(view(page)).toBeVisible({ timeout: LOAD_TIMEOUT });
+  const loader = kitLoader(page);
+  await expect(loader).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(loader).toContainText(looseText(text));
+  await expect(loader.getByRole('link', { name: /open run/i }).or(loader.getByRole('button', { name: /open run/i })).first()).toBeVisible();
+  // large and centred: it takes most of the screen's width and its centre is the screen's centre
+  const box = await loader.boundingBox();
+  const area = await view(page).boundingBox();
+  expect(box && area, 'the loader and the screen are drawn').toBeTruthy();
+  expect(box.width, 'the loader is large').toBeGreaterThanOrEqual(area.width * 0.4);
+  expect(Math.abs((box.x + box.width / 2) - (area.x + area.width / 2)), 'the loader is centred').toBeLessThanOrEqual(area.width * 0.1);
+});
+
+Then('the kit\'s badge reads {string}', async ({ e2e }, text) => {
+  const badge = kitLine(e2e.window).getByTestId('mockups-kit-badge');
+  await expect(badge).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(badge).toHaveText(looseText(text), { timeout: LOAD_TIMEOUT });
+});
+
+When('the mapping of the kit\'s components ends with the component {string}', async ({ e2e }, component) => {
+  expect(e2e.kitRun, 'the kit\'s components are being mapped in this scenario').toBeTruthy();
+  const klass = component.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  const { commit } = mockups().applyKitMap(path.join(e2e.scratch, 'workspace'), e2e.project.id, {
+    components_css: `.${klass} { background: var(${e2e.kitToken}); color: #fff; padding: 8px 16px; border-radius: 6px; }\n`,
+    components: [{ name: component, class: klass, source: 'src/Button.jsx:1' }],
+    inferences: [],
+  });
+  expect(commit).toBeTruthy();
+  e2e.kitRun.end('success');
+});
+
+Then('the Mockups screen no longer shows the kit\'s loader', async ({ e2e }) => {
+  await expect(kitLoader(e2e.window)).toHaveCount(0, { timeout: DESIGNER_TIMEOUT });
+});
+
+Then('the Mockups screen does not show the kit\'s loader', async ({ e2e }) => {
+  await expect(view(e2e.window)).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(kitLine(e2e.window)).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(kitLoader(e2e.window)).toHaveCount(0);
+});
+
+Then('the Mockups screen warns that the kit\'s components could not be mapped and offers {string}', async ({ e2e }, retry) => {
+  const page = e2e.window;
+  await expect(view(page)).toBeVisible({ timeout: LOAD_TIMEOUT });
+  const warning = kitLine(page).getByTestId('mockups-kit-warning');
+  await expect(warning).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(warning).toContainText(/component/i);
+  const button = warning.getByRole('button', { name: new RegExp(`^${escapeRe(retry)}\\b`, 'i') });
+  await expect(button).toBeVisible();
+  await expect(button).toBeEnabled();
+  await expect(kitLine(page).getByTestId('mockups-kit-badge')).not.toHaveText(/kit ready/i);
+});
+
+// a screen with its first draft, marked as being drawn by a designer run (live or failed)
+function seedDrawnScreen(e2e, title, status) {
+  const workspace = path.join(e2e.scratch, 'workspace');
+  const { slug } = mockups().createScreen(workspace, e2e.project.id, { title, html: '', source: { kind: 'prompt' } });
+  expect(slug).toBeTruthy();
+  const run = seedRun(e2e, 'mockup-generate', { mockup_dir: mockups().projectDir(workspace, e2e.project.id), mockup_slug: slug, title, mode: 'generate' },
+    status === 'failed' ? { status: 'failed', error: 'The designer stopped: the model answered no html' } : {});
+  const file = path.join(mockups().projectDir(workspace, e2e.project.id), 'screens', slug, 'meta.json');
+  const meta = JSON.parse(fs.readFileSync(file, 'utf8'));
+  fs.writeFileSync(file, `${JSON.stringify({ ...meta, designer: { runId: run.runId, startedAt: new Date(Date.now() - 5 * 60e3).toISOString() } }, null, 2)}\n`);
+  e2e.seededMockups = { ...(e2e.seededMockups || {}), [title]: { slug } };
+}
+
+Given('the designer is drawing the mockup {string}', async ({ e2e }, title) => {
+  seedDrawnScreen(e2e, title, 'running');
+});
+
+Given('the designer failed to draw the mockup {string}', async ({ e2e }, title) => {
+  seedDrawnScreen(e2e, title, 'failed');
+});
+
+Then('the Mockups gallery card of {string} shows {string}', async ({ e2e }, title, text) => {
+  const item = card(e2e.window, title);
+  await expect(item).toBeVisible({ timeout: LOAD_TIMEOUT });
+  const drawing = item.getByTestId('mockup-card-drawing');
+  await expect(drawing).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(drawing).toContainText(looseText(text));
+});
+
+Then('the Mockups gallery card of {string} shows {string} with {string}', async ({ e2e }, title, status, action) => {
+  const item = card(e2e.window, title);
+  await expect(item).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(item).toContainText(looseText(status), { timeout: LOAD_TIMEOUT });
+  const button = item.getByRole('button', { name: new RegExp(`^${escapeRe(action)}\\b`, 'i') });
+  await expect(button).toBeVisible();
+  await expect(button).toBeEnabled();
+});
+
+Then('the Mockups gallery card of {string} does not show {string}', async ({ e2e }, title, text) => {
+  const item = card(e2e.window, title);
+  await expect(item).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(item.getByTestId('mockup-card-drawing')).toHaveCount(0);
+  await expect(item).not.toContainText(looseText(text));
+});
+
+Then('the mockup editor shows {string} instead of the canvas', async ({ e2e }, text) => {
+  const win = mockupWindow(e2e);
+  const loader = win.getByTestId('mockup-designer-loader');
+  await expect(loader).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(loader).toContainText(looseText(text));
+  await expect(win.getByTestId('mockup-canvas')).toBeHidden();
+});
+
+Then('the designer chat cannot be written in', async ({ e2e }) => {
+  const chat = mockupWindow(e2e).getByTestId('mockup-chat');
+  await expect(chat).toBeVisible({ timeout: LOAD_TIMEOUT });
+  const fields = chat.getByRole('textbox');
+  await expect.poll(() => fields.count(), { timeout: LOAD_TIMEOUT, message: 'the designer chat has its composer' }).toBeGreaterThan(0);
+  for (let i = 0, n = await fields.count(); i < n; i += 1) await expect(fields.nth(i)).toBeDisabled();
+});

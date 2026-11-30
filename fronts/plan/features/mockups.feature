@@ -131,3 +131,44 @@ Feature: Project mockups in Plan & Design
     When I open "Mockups" in the sidebar
     And I open the mockup "Orders dashboard" in its editor window
     Then the mockup editor says the screen uses the static kit because the project has no Storybook
+
+  @issue-189
+  Scenario: While the kit's components are being mapped the Mockups screen shows a loader, then the components without a reload
+    Given the app is open
+    And the project's visual kit has the token "--color-primary" and its components are being mapped
+    When I open "Mockups" in the sidebar
+    Then the Mockups screen shows the loader "Loading the kit's components…" with a link to open the run
+    And the kit's badge reads "Mapping components"
+    When the mapping of the kit's components ends with the component "Button/primary"
+    Then the Mockups screen no longer shows the kit's loader
+    And the kit's badge reads "Kit ready"
+    When I open the Kit tab of the Mockups screen
+    Then the Kit tab lists the component "Button/primary" with a preview
+
+  @issue-189
+  Scenario: A failed mapping of the components leaves the kit with its tokens only, a warning and Retry
+    Given the app is open
+    And the project's visual kit has the token "--color-primary" and the mapping of its components failed
+    When I open "Mockups" in the sidebar
+    Then the Mockups screen warns that the kit's components could not be mapped and offers "Retry"
+    And the Mockups screen does not show the kit's loader
+    When I open the Kit tab of the Mockups screen
+    Then the Kit tab lists the token "--color-primary"
+
+  @issue-192
+  Scenario: A mockup the designer is drawing shows "Drawing…" in the gallery and a loader in its editor
+    Given the app is open
+    And the designer is drawing the mockup "Orders dashboard"
+    When I open "Mockups" in the sidebar
+    Then the Mockups gallery card of "Orders dashboard" shows "Drawing…"
+    When I open the mockup "Orders dashboard" in its editor window
+    Then the mockup editor shows "The designer is drawing Orders dashboard…" instead of the canvas
+    And the designer chat cannot be written in
+
+  @issue-192
+  Scenario: A mockup the designer failed to draw shows "Failed" in the gallery with "Try again"
+    Given the app is open
+    And the designer failed to draw the mockup "Orders dashboard"
+    When I open "Mockups" in the sidebar
+    Then the Mockups gallery card of "Orders dashboard" shows "Failed" with "Try again"
+    And the Mockups gallery card of "Orders dashboard" does not show "Drawing…"
