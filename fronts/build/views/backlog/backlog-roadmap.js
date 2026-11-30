@@ -505,10 +505,34 @@
   // A row waiting for the owner is tinted amber, a done row is dimmed. `e`: { x, s (its stage's index), n (its place in the
   // stage), v (runView), sts (stationsOf), off (#284: its stage is disabled), badge (grouped by epic: its stage) }.
   const openRows = new Set();
-  // #159: a Security item's findings ("<package> <version>", like the Security tab), one small line each, cut with "…"
+  // #159: a Security item's findings ("<package> <version>", like the Security tab), one small line each, cut with "…".
+  // #187: the same label is one line ("×8" when it repeats); past FINDINGS_SHOWN lines the others are drawn hidden behind
+  // "Show more (+n)" (openFindings: the rows whose list is open, remembered across the redraws like openRows)
+  const openFindings = new Set();
+  const FINDINGS_SHOWN = 3;
+  const findingsToggleText = (open, lines) => (open ? t('backlog_roadmap.findings_show_less') : t('backlog_roadmap.findings_show_more', { n: lines - FINDINGS_SHOWN }));
   function findingsHtml(x) {
-    const list = Array.isArray(x.findings) ? x.findings : [];
-    return list.length ? `<ul class="rm-findings" data-testid="roadmap-item-findings">${list.map((f) => `<li data-testid="roadmap-item-finding" title="${esc(f.label || f.id)}">${esc(f.label || f.id)}</li>`).join('')}</ul>` : '';
+    const counts = new Map();
+    for (const f of Array.isArray(x.findings) ? x.findings : []) {
+      const label = f.label || f.id;
+      counts.set(label, (counts.get(label) || 0) + 1);
+    }
+    if (!counts.size) return '';
+    const open = openFindings.has(x.id);
+    const lines = [...counts].map(([label, n], i) => `<li data-testid="roadmap-item-finding" title="${esc(label)}"${!open && FINDINGS_SHOWN <= i ? ' hidden' : ''}>${esc(label)}${1 < n ? ` <span class="rm-finding-count">×${n}</span>` : ''}</li>`);
+    const toggle = FINDINGS_SHOWN < lines.length
+      ? `<button type="button" class="link-btn small rm-findings-more" data-rm-findings="${esc(x.id)}" data-testid="roadmap-item-findings-toggle" aria-expanded="${open}" draggable="false">${esc(findingsToggleText(open, lines.length))}</button>` : '';
+    return `<ul class="rm-findings" data-testid="roadmap-item-findings">${lines.join('')}</ul>${toggle}`;
+  }
+  // #187: a row's findings unfolded or folded in the page (no redraw, as toggleRow), remembered for the next draws
+  function toggleFindings(c, btn) {
+    const id = btn.dataset.rmFindings;
+    const open = !openFindings.delete(id);
+    if (open) openFindings.add(id);
+    const lines = Array.from(btn.closest('[data-item]').querySelectorAll('[data-testid="roadmap-item-finding"]'));
+    lines.forEach((li, i) => { li.hidden = !open && FINDINGS_SHOWN <= i; });
+    btn.setAttribute('aria-expanded', String(open));
+    btn.textContent = findingsToggleText(open, lines.length);
   }
 
   // The row's one muted line: its status when no station says it (Planned, Done, Skipped, "Failed to start", #266: a label, never
@@ -1655,6 +1679,7 @@
     // the pill of the station a run is at (#282) opens the run there
     { selector: '[data-rm-chip]', run: (c, el) => openRunAt(el) },
     { selector: '[data-rm-open]', run: toggleRow }, // a row's open control: its panel, in the page
+    { selector: '[data-rm-findings]', run: toggleFindings }, // #187: a Security row's Show more / Show less (not its panel)
     // a link to an item of the roadmap inside the Roadmap (the paused roadmap's "Show the item" is the page alert's since #270)
     { selector: '[data-rm-goto]', run: (c, el) => showItem(el.dataset.rmGoto) },
     { selector: '[data-rm-release-run]', run: (c, el) => window.showRun(el.dataset.rmReleaseRun) }, // #260: a cut line's release run (#291: the release block's Open run)

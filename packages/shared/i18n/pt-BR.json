@@ -1522,6 +1522,8 @@
   "backlog_roadmap.every_stage_is_removed_runs_in": "Todas as etapas são removidas. As execuções em andamento continuam.",
   "backlog_roadmap.failed_at": "Falhou em {where}",
   "backlog_roadmap.filter_by_each_item_s_last": "Filtrar pela última atividade de cada item (adicionado, início da execução, fim da execução); em Planejados os itens abertos sempre aparecem",
+  "backlog_roadmap.findings_show_less": "Ver menos",
+  "backlog_roadmap.findings_show_more": "Ver mais (+{n})",
   "backlog_roadmap.fixes_count": { "one": "{count} correção", "other": "{count} correções" },
   "backlog_roadmap.follow_the_base_check_log": "Acompanhar o log da suíte da checagem da base",
   "backlog_roadmap.from_runs_past_runs": "De {runs} execuções anteriores",

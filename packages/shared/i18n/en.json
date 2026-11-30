@@ -1522,6 +1522,8 @@
   "backlog_roadmap.every_stage_is_removed_runs_in": "Every stage is removed. Runs in progress go on.",
   "backlog_roadmap.failed_at": "Failed at {where}",
   "backlog_roadmap.filter_by_each_item_s_last": "Filter by each item's last activity (added, its run's start, its run's end); in Planned the open items always show",
+  "backlog_roadmap.findings_show_less": "Show less",
+  "backlog_roadmap.findings_show_more": "Show more (+{n})",
   "backlog_roadmap.fixes_count": { "one": "{count} fix", "other": "{count} fixes" },
   "backlog_roadmap.follow_the_base_check_log": "Follow the base check's suite log",
   "backlog_roadmap.from_runs_past_runs": "From {runs} past runs",

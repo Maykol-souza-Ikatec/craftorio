@@ -604,6 +604,9 @@ button.rm-disabled-badge:focus-visible { outline: var(--focus-ring); outline-off
 /* #159: a Security item's findings under its titles, small and muted, each cut on one line */
 .rm-findings { list-style: none; display: grid; gap: 2px; max-width: 100%; min-width: 0; margin: 0; padding: 0; color: var(--muted); font-size: 11px; font-family: var(--mono); }
 .rm-findings li { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* #187: a repeated finding's count, and the Show more / Show less under the folded list */
+.rm-finding-count { color: var(--muted); font-weight: 600; }
+.rm-findings-more { justify-self: start; align-self: start; padding: 0; min-height: 24px; font-size: 11px; }
 a.rm-title:hover { text-decoration: underline; }
 .rm-item.rm-done .rm-title, .rm-item.rm-skipped .rm-title { color: var(--muted); font-weight: 500; }
 .rm-issues-foot { font-size: 12px; font-weight: 600; }
