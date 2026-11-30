@@ -30,6 +30,12 @@
 // @font-face files; real only, its Google Fonts stylesheets downloaded); mockups:kit-map takes the kit's
 // `background`; mockups:source reads the lines of a kit component's source (file:line or file:a-b, in the
 // project's folder; a promoted one's screen in the mockup folder) for the Kit tab's source viewer.
+// #189: mockups:kit adds `mapRun` ({ runId, status, startedAt, finishedAt, error }, the project's latest
+// ui-kit-map run, null without one): the Mockups screen's "Mapping components" loader and its failure.
+// #192: a real new screen (create-screen, recreate) has no draft version: its meta.json records
+// `designer: { runId, startedAt, inputs }` until the run's html becomes version 1; a run that ends without
+// one (workflow.finished, or mockups:list reading a failed/stopped run folder) leaves `failed: true`;
+// mockups:retry-screen (a new run with the same inputs) and mockups:delete-screen.
 // The designer never writes to the project's repository: its runs' outputs are written here, into the
 // mockup folder. The project's repository is only read (the machine step of the kit).
 
@@ -41,6 +47,7 @@ const kitFonts = require('../domains/kit-fonts');
 const MockupModel = require('@craftorio/shared/mockup-model');
 const localPreview = require('@craftorio/engine/domains/local/local-preview');
 const projects = require('@craftorio/engine/domains/project/projects');
+const runs = require('@craftorio/engine/domains/run/runs');
 const simulation = require('@craftorio/engine/engine/simulation');
 const { clientError } = require('@craftorio/engine/service/common');
 const schemas = require('@craftorio/engine/service/schemas');
@@ -153,6 +160,53 @@ module.exports = (ctx) => {
     } catch (e) { console.error('Mockups:', e.message); }
   }
   ctx.events?.on?.('run:event', onRunEvent);
+  // #192 a designer run that ended without drawing the screen's first version (its html clears `designer`
+  // first): the screen it was drawing is marked failed; the screen from the run's inputs, else by its runId
+  function onDesignerEnd(ev) {
+    if (ev?.type !== 'workflow.finished' || !ev.run_id || !ctx.ws?.root) return;
+    const r = ctx.liveRun?.(ev.run_id);
+    const found = r?.inputs?.project_id && r.inputs.mockup_slug ? { projectId: r.inputs.project_id, slug: r.inputs.mockup_slug } : drawnBy(ev.run_id);
+    if (!found) return;
+    try {
+      const d = mockups.listScreens(ctx.ws.root, found.projectId).find((s) => s.slug === found.slug)?.designer;
+      if (d?.runId === ev.run_id && !d.failed) mockups.setDesigner(ctx.ws.root, found.projectId, found.slug, { ...d, failed: true, error: ev.error || ev.status || null });
+    } catch (e) { console.error('Mockups:', e.message); }
+  }
+  ctx.events?.on?.('run:event', onDesignerEnd);
+  // the screen a designer run draws, by its runId (every project's screens)
+  function drawnBy(runId) {
+    let ids = [];
+    try { ids = fs.readdirSync(path.join(ctx.ws.root, 'mockups')); } catch { return null; }
+    for (const projectId of ids) {
+      let list = [];
+      try { list = mockups.listScreens(ctx.ws.root, projectId); } catch { continue; }
+      const s = list.find((x) => x.designer?.runId === runId);
+      if (s) return { projectId, slug: s.slug };
+    }
+    return null;
+  }
+  // a run folder's status (null without the runs folder or the run)
+  const runStatus = (runId) => {
+    if (!ctx.ws?.runs || !runId) return null;
+    try { return runs.readRun(ctx.ws.runs, runId)?.status || null; } catch { return null; }
+  };
+  const ENDED = new Set(['failed', 'cancelled', 'interrupted', 'stopped', 'success']);
+  // mockups:list: a screen whose designer run ended without its html (an app closed meanwhile, a run of
+  // another machine) is failed too
+  function listScreens(projectId) {
+    return mockups.listScreens(wsRoot(), projectId).map((s) => {
+      if (!s.designer || s.designer.failed || !ENDED.has(runStatus(s.designer.runId))) return s;
+      return { ...s, designer: { ...s.designer, failed: true } };
+    });
+  }
+  // #189 the kit and the project's latest ui-kit-map run (live or ended)
+  function readKit(projectId) {
+    const kit = mockups.readKit(wsRoot(), projectId);
+    if (!kit || !ctx.ws?.runs) return kit;
+    let last = null;
+    try { last = runs.listRuns(ctx.ws.runs).find((r) => r.workflow === 'ui-kit-map' && r.projectId === projectId) || null; } catch { last = null; }
+    return { ...kit, mapRun: last ? { runId: last.runId, status: last.status, startedAt: last.startedAt, finishedAt: last.finishedAt || null, error: last.error || null } : null };
+  }
 
   // a designer run (real only): `mode` generate (a new screen's first version) or edit (a chat turn)
   async function startDesigner(projectId, slug, inputs) {
@@ -171,19 +225,45 @@ module.exports = (ctx) => {
     });
   }
 
-  // a new screen: the draft written at once, then the simulated designer's chat line or a designer run
-  // (create-screen and recreate); `simulated` and `inputs` take the screen's name
+  // a new screen (create-screen and recreate); `simulated` and `inputs` take the screen's name. Simulated:
+  // the draft written at once and the simulated designer's chat line. Real (#192): no draft version, the
+  // screen records the designer run drawing it (`designer`) until the run's html arrives
   async function newScreen({ projectId, name, prompt, source, simulated, inputs }) {
-    const draft = MockupModel.draftScreen({ title: name, prompt });
     // #837 the project's real components when it has Storybook, the static kit otherwise (D4)
     const components = mockups.detectStorybook(projectOf(projectId)?.folder).available ? 'storybook' : 'static-kit';
-    const { slug, commit } = mockups.createScreen(wsRoot(), projectId, { title: name, html: draft, source, components });
     if (simulation.simulationOnly()) {
+      const draft = MockupModel.draftScreen({ title: name, prompt });
+      const { slug, commit } = mockups.createScreen(wsRoot(), projectId, { title: name, html: draft, source, components });
       mockups.appendChat(wsRoot(), projectId, slug, { role: 'assistant', text: simulated });
       return { slug, commit, runId: null };
     }
-    const started = await startDesigner(projectId, slug, { title: name, ...inputs });
-    return { slug, commit, runId: started?.runId || null };
+    const runInputs = { title: name, ...inputs };
+    const { slug } = mockups.createScreen(wsRoot(), projectId, { title: name, html: null, source, components, designer: { runId: null, startedAt: new Date().toISOString(), inputs: runInputs } });
+    const runId = await drawScreen(projectId, slug, runInputs);
+    return { slug, commit: null, runId };
+  }
+  // #192 a designer run drawing a screen's first version, recorded in its meta.json (a run that cannot
+  // start leaves the screen failed, with Try again)
+  async function drawScreen(projectId, slug, inputs) {
+    const startedAt = new Date().toISOString();
+    let started;
+    try {
+      started = await startDesigner(projectId, slug, inputs);
+    } catch (e) {
+      mockups.setDesigner(wsRoot(), projectId, slug, { runId: null, startedAt, inputs, failed: true, error: e.message });
+      throw e;
+    }
+    const runId = started?.runId || null;
+    mockups.setDesigner(wsRoot(), projectId, slug, { runId, startedAt, inputs });
+    return runId;
+  }
+  // #192 Try again: a new designer run with the inputs of the one that failed
+  async function retryScreen({ projectId, slug }) {
+    const screen = mockups.listScreens(wsRoot(), projectId).find((s) => s.slug === slug);
+    if (!screen) throw clientError(`No mockup screen ${slug} in ${projectId}`);
+    if (!screen.designer?.inputs) throw clientError('This screen has no designer run to try again.');
+    if (simulation.simulationOnly()) throw clientError('Trying the designer again needs a real run (simulation only).');
+    return { runId: await drawScreen(projectId, screen.slug, screen.designer.inputs) };
   }
   const titleOf = (title) => {
     const name = String(title || '').trim();
@@ -338,7 +418,7 @@ module.exports = (ctx) => {
       method: 'listMockups',
       params: ['projectId'],
       schema: { params: args({ projectId: PROJECT_ID }, ['projectId']), result: listOf(OBJECT) },
-      fn: ({ projectId }) => mockups.listScreens(wsRoot(), projectId),
+      fn: ({ projectId }) => listScreens(projectId),
     },
     // one screen's html (data-mid on every element)
     {
@@ -348,13 +428,13 @@ module.exports = (ctx) => {
       schema: { params: onScreen(), result: STRING },
       fn: ({ projectId, slug }) => mockups.screenHtml(wsRoot(), projectId, slug),
     },
-    // the visual kit (tokens.css, components.css, kit.json), null before it is built
+    // the visual kit (tokens.css, components.css, kit.json, #189 mapRun), null before it is built
     {
       channel: 'mockups:kit',
       method: 'readMockupKit',
       params: ['projectId'],
       schema: { params: args({ projectId: PROJECT_ID }, ['projectId']), result: nullable(OBJECT) },
-      fn: ({ projectId }) => mockups.readKit(wsRoot(), projectId),
+      fn: ({ projectId }) => readKit(projectId),
     },
     // D15: { model, min, max } (USD) of an action, before it runs
     {
@@ -575,6 +655,22 @@ module.exports = (ctx) => {
       params: ['projectId', 'title', 'url'],
       schema: { params: args({ projectId: PROJECT_ID, title: text(200), url: text(2000) }, ['projectId', 'title']), result: OBJECT },
       fn: recreate,
+    },
+    // #192 Try again: a new designer run for a screen whose first version was never drawn: { runId }
+    {
+      channel: 'mockups:retry-screen',
+      method: 'retryMockupScreen',
+      params: ['projectId', 'slug'],
+      schema: { params: onScreen(), result: OBJECT },
+      fn: retryScreen,
+    },
+    // #192 Delete a screen (its folder, one commit when versioned, and its chat): { slug, commit }
+    {
+      channel: 'mockups:delete-screen',
+      method: 'deleteMockupScreen',
+      params: ['projectId', 'slug'],
+      schema: { params: onScreen(), result: OBJECT },
+      fn: ({ projectId, slug }) => userError(() => mockups.deleteScreen(wsRoot(), projectId, slug)),
     },
     // #837 does the project have Storybook: { available, configDir }
     {

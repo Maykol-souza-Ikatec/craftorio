@@ -23,13 +23,25 @@
 // mockups-open, mockups-new-dialog, mockups-kit, mockups-gallery-tab, mockups-kit-tab, mockups-kit-panel,
 // mockups-kit-token, mockups-kit-component, mockups-kit-preview, mockups-export, mockup-recreate-from-app,
 // mockups-export-repo, mockups-export-repo-dialog, mockups-export-repo-screen, mockups-export-repo-official,
-// mockups-export-repo-submit, mockups-source-dialog (#191; the Kit tab's own ids are in mockups-kit.js).
+// mockups-export-repo-submit, mockups-source-dialog (#191; the Kit tab's own ids are in mockups-kit.js),
+// mockups-kit-badge, mockups-kit-loader, mockups-kit-open-run, mockups-kit-warning, mockups-kit-retry (#189),
+// mockup-card-drawing, mockup-card-failed, mockup-card-retry, mockup-card-delete (#192).
+// #189: while the project's ui-kit-map run maps the kit's components (runs:active, or mockups:kit's mapRun)
+// the badge reads "Mapping components" and a large loader (elapsed time, Open run) replaces the empty
+// gallery and the Kit tab; its end (workflow.finished, or the few-second poll) refreshes the screen; a
+// failed or stopped run leaves "Tokens only" with a warning and Retry (Build again). New mockup stays usable.
+// #192: a screen the designer is drawing (mockups:list `designer`) shows "Drawing…" in its card; a failed
+// one "Failed" with Try again (mockups:retry-screen) and Delete (asked first, mockups:delete-screen); the
+// editor's 'mockups:open-run' handoff opens the run here.
 // Registers itself with registerView (view-registry.js); uses app.js globals ($, esc, api, errMsg,
 // openModal, closeModal, showToast, showView), MockupModel (packages/shared/mockup-model.js), CurrentProject.
 (() => {
   // projectId: the header's; screens: mockups:list's rows; kit: mockups:kit (null before it is built)
   // tab: 'gallery' or 'kit' (#835); dialog: what the New mockup dialog does, 'new' or 'recreate' (#836)
-  const mk = { projectId: null, screens: [], kit: null, seq: 0, busy: false, tab: 'gallery', dialog: 'new' };
+  // #189 active: runs:active's rows (the project's live ui-kit-map run); kitRunIds: the ui-kit-map runs seen;
+  // mapEnded: { runId, status, error } of one that finished here (workflow.finished); ticks: the loader's timer
+  const mk = { projectId: null, screens: [], kit: null, seq: 0, busy: false, tab: 'gallery', dialog: 'new', active: [], kitRunIds: new Set(), mapEnded: null, ticks: 0 };
+  const FAILED = new Set(['failed', 'cancelled', 'interrupted', 'stopped']);
   const ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2" /><path d="M3 8h18M8 21h8M12 18v3" /></svg>';
 
   const currentProjectId = async () => (await (window.CurrentProject?.resolve?.() ?? window.CurrentProject?.get?.())) || null;
@@ -50,16 +62,20 @@
     const projectId = await currentProjectId();
     let screens = [];
     let kit = null;
+    let active = [];
     let error = '';
     if (projectId) {
+      // #189 the live runs: a ui-kit-map run of the project means its components are being mapped
+      const activeRuns = (async () => { try { return (await api.listActiveRuns?.()) || []; } catch { return []; } })();
       try {
-        [screens, kit] = await Promise.all([api.listMockups(projectId), api.readMockupKit?.(projectId) ?? null]);
+        [screens, kit, active] = await Promise.all([api.listMockups(projectId), api.readMockupKit?.(projectId) ?? null, activeRuns]);
         mk.projectName = ((await api.listProjects?.()) || []).find((p) => p?.id === projectId)?.name || projectId;
       } catch (e) { error = errMsg(e); }
     }
     const kitEstimate = await estimate('build-kit');
     if (seq !== mk.seq) return; // a newer refresh answers
-    Object.assign(mk, { projectId, screens: Array.isArray(screens) ? screens : [], kit: kit || null });
+    if (projectId !== mk.projectId) mk.mapEnded = null;
+    Object.assign(mk, { projectId, screens: Array.isArray(screens) ? screens : [], kit: kit || null, active: Array.isArray(active) ? active : [] });
     mk.kitEstimate = kitEstimate;
     errorLine(error);
     render(kitEstimate);
@@ -88,32 +104,95 @@
 
   // the kit's line under the tabs (#191, as the approved proposal): "Kit ready", its components and tokens,
   // when it was mapped, then Map again (its estimate asked first) and the exports; without a kit, Build
+  const componentCount = () => (Array.isArray(mk.kit?.kit?.components) ? mk.kit.kit.components.filter((c) => c?.name).length : 0);
+  const sameProject = (r) => r?.projectId === mk.projectId || r?.inputs?.project_id === mk.projectId;
+  // #189 the project's ui-kit-map run mapping the kit's components ({ runId, startedAt }): the kit has its
+  // tokens, no component yet, and the run is live (runs:active, or mockups:kit's mapRun of another machine)
+  function mappingRun() {
+    if (!mk.kit || componentCount() > 0) return null;
+    const live = mk.active.find((a) => a?.workflow === 'ui-kit-map' && sameProject(a));
+    const recorded = mk.kit.mapRun?.status === 'running' && mk.mapEnded?.runId !== mk.kit.mapRun.runId ? mk.kit.mapRun : null;
+    const run = live || recorded;
+    if (run?.runId) mk.kitRunIds.add(run.runId);
+    return run ? { runId: run.runId, startedAt: run.startedAt } : null;
+  }
+  // #189 the mapping failed or was stopped: the kit keeps its tokens only. A failed run older than the kit
+  // (built again since, e.g. simulated) does not count
+  function mapFailure() {
+    if (!mk.kit || componentCount() > 0 || mappingRun()) return null;
+    if (mk.mapEnded && FAILED.has(mk.mapEnded.status)) return mk.mapEnded;
+    const r = mk.kit.mapRun;
+    const builtAt = Date.parse(mk.kit.kit?.builtAt || '');
+    const stale = !Number.isNaN(builtAt) && Date.parse(r?.startedAt || '') < builtAt - 60000;
+    return r && FAILED.has(r.status) && !stale ? r : null;
+  }
+  const elapsedHtml = (iso) => {
+    const at = Date.parse(iso || '');
+    return Number.isNaN(at) ? '' : `<span class="mono" data-mockups-elapsed="${esc(iso)}">${esc(fmtDur(Math.max(0, Date.now() - at)))}</span>`;
+  };
+  // #189 the large loader in place of the empty gallery / the components list while they are mapped
+  function kitLoaderHtml(run) {
+    return `
+      <div class="mockups-loader" role="status" data-testid="mockups-kit-loader">
+        <span class="spinner" aria-hidden="true"></span>
+        <h2>${t('mockups.kit_loading')}</h2>
+        <p class="muted small">${t('mockups.kit_loading_help')}</p>
+        <p class="muted small">${t('mockups.running_for', { time: elapsedHtml(run.startedAt) || '—' })}</p>
+        <button type="button" class="btn sm" data-testid="mockups-kit-open-run" data-mockups-open-run="${esc(run.runId)}">${t('mockups.open_run')}</button>
+      </div>`;
+  }
+
   function kitHtml(kitEstimate) {
     const tokens = mk.kit?.kit?.tokens?.length ?? 0;
-    const components = Array.isArray(mk.kit?.kit?.components) ? mk.kit.kit.components.filter((c) => c?.name).length : 0;
+    const components = componentCount();
     const when = mappedText(mk.kit?.kit?.mappedAt || mk.kit?.kit?.builtAt);
     const facts = [t('mockups.kit_components', { count: components }), t('mockups.kit_tokens', { count: tokens }), when].filter(Boolean).join(' · ');
-    const body = mk.kit
-      ? `<span class="badge success">${t('mockups.kit_ready')}</span> <span class="muted small">${esc(facts)}</span>`
-      : `<span class="badge neutral">${t('mockups.no_kit')}</span> <span class="muted small">${esc(estimateText(kitEstimate))}</span>
+    const mapping = mappingRun();
+    const failure = mapping ? null : mapFailure();
+    const badge = (tone, label) => `<span class="badge ${tone}" data-testid="mockups-kit-badge">${label}</span>`;
+    let body;
+    if (!mk.kit) {
+      body = `${badge('neutral', t('mockups.no_kit'))} <span class="muted small">${esc(estimateText(kitEstimate))}</span>
          <button type="button" class="btn sm" data-testid="mockups-build-kit" data-mockups-build-kit>${t('mockups.build_the_visual_kit')}</button>`;
+    } else if (mapping) {
+      body = `${badge('neutral', t('mockups.kit_mapping'))} <span class="muted small">${esc(t('mockups.kit_tokens', { count: tokens }))}</span>`;
+    } else if (failure) {
+      body = `${badge('warning', t('mockups.kit_tokens_only'))} <span class="muted small">${esc(t('mockups.kit_tokens', { count: tokens }))}</span>
+         <span class="mockups-kit-warning small" role="alert" data-testid="mockups-kit-warning" title="${esc(failure.error || failure.status || '')}">${t('mockups.kit_map_failed')}
+         <button type="button" class="btn sm" data-testid="mockups-kit-retry" data-mockups-build-kit>${t('mockups.kit_retry')}</button></span>`;
+    } else {
+      body = `${badge('success', t('mockups.kit_ready'))} <span class="muted small">${esc(facts)}</span>`;
+    }
     const exports = mk.screens.length ? `<button type="button" class="btn sm ghost" data-testid="mockups-export" data-mockups-export>${t('mockups.export_zip')}</button>
         <button type="button" class="btn sm ghost" data-testid="mockups-export-repo" data-mockups-export-repo>${t('mockups.export_repo')}</button>` : '';
     const again = mk.kit ? `<button type="button" class="btn sm ghost" data-testid="mockups-map-again" data-mockups-map-again title="${esc(estimateText(kitEstimate || { min: 0, max: 0 }))}">${t('mockups.kit_map_again')}</button>` : '';
     return `<div class="mockups-kit row" data-testid="mockups-kit">${body}${mk.kit || exports ? `<span class="mockups-kit-actions">${exports}${again}</span>` : ''}</div>`;
   }
 
+  // #192 a screen whose first version the designer is drawing shows "Drawing…" and its elapsed time in
+  // place of its initial; one whose run failed shows "Failed" with Try again and Delete
   function cardHtml(s) {
     const title = String(s.title || s.slug);
     const initial = esc(title.trim().charAt(0).toUpperCase() || '?');
+    const d = s.designer || null;
+    let thumb = `<div class="mockups-thumb" aria-hidden="true">${initial}</div>`;
+    let extra = '';
+    const open = `<button type="button" class="btn sm" data-testid="mockups-open" data-mockups-open="${esc(s.slug)}" aria-label="${esc(t('mockups.open_named', { title }))}">${t('mockups.open')}</button>`;
+    if (d && !d.failed) {
+      thumb = `<div class="mockups-thumb mockups-thumb-drawing"><span class="mockups-card-drawing" role="status" data-testid="mockup-card-drawing"><span class="spinner" aria-hidden="true"></span><span>${t('mockups.card_drawing')}</span>${elapsedHtml(d.startedAt)}</span></div>`;
+    } else if (d?.failed) {
+      thumb = `<div class="mockups-thumb mockups-thumb-failed"><span class="badge danger" data-testid="mockup-card-failed" title="${esc(d.error || '')}">${t('mockups.card_failed')}</span></div>`;
+      extra = `<button type="button" class="btn sm" data-testid="mockup-card-retry" data-mockups-retry="${esc(s.slug)}">${t('mockups.try_again')}</button>
+        <button type="button" class="btn sm ghost" data-testid="mockup-card-delete" data-mockups-delete="${esc(s.slug)}">${t('mockups.delete_screen')}</button>`;
+    }
     return `
       <article class="mockups-card" data-testid="mockups-card" data-slug="${esc(s.slug)}">
-        <div class="mockups-thumb" aria-hidden="true">${initial}</div>
+        ${thumb}
         <div class="mockups-card-body">
           <h3 class="mockups-card-title" title="${esc(title)}">${esc(title)}</h3>
           <p class="muted small mono" title="${esc(s.slug)}">${esc(s.slug)}</p>
         </div>
-        <button type="button" class="btn sm" data-testid="mockups-open" data-mockups-open="${esc(s.slug)}" aria-label="${esc(t('mockups.open_named', { title }))}">${t('mockups.open')}</button>
+        ${extra ? `<div class="mockups-card-actions">${extra}${open}</div>` : open}
       </article>`;
   }
 
@@ -130,17 +209,43 @@
     if (!body) return;
     if (!mk.projectId) { body.innerHTML = `<p class="muted">${t('mockups.choose_a_project')}</p>`; return; }
     if (!mk.kit && !mk.screens.length) { body.innerHTML = emptyHtml(kitEstimate); return; }
+    // #189 while the components are mapped: the loader in place of the empty gallery and the Kit tab
+    const mapping = mappingRun();
     const gallery = mk.screens.length
       ? `<div class="mockups-gallery" data-testid="mockups-gallery">${mk.screens.map(cardHtml).join('')}</div>`
-      : `<p class="muted">${t('mockups.no_screens_yet')}</p>`;
-    const panel = mk.tab === 'kit' && mk.kit && window.MockupsKit
-      ? window.MockupsKit.html(mk)
-      : `<div role="tabpanel" id="mockups-gallery-panel" aria-labelledby="mockups-tab-gallery">${gallery}</div>`;
+      : mapping ? kitLoaderHtml(mapping) : `<p class="muted">${t('mockups.no_screens_yet')}</p>`;
+    let panel = `<div role="tabpanel" id="mockups-gallery-panel" aria-labelledby="mockups-tab-gallery">${gallery}</div>`;
+    if (mk.tab === 'kit' && mk.kit && mapping) panel = `<div role="tabpanel" id="mockups-kit-panel" aria-labelledby="mockups-tab-kit" data-testid="mockups-kit-panel">${kitLoaderHtml(mapping)}</div>`;
+    else if (mk.tab === 'kit' && mk.kit && window.MockupsKit) panel = window.MockupsKit.html(mk);
     const project = $('#mockups-project');
     if (project) { project.textContent = mk.projectName || mk.projectId; project.classList.remove('hidden'); }
     body.innerHTML = `${mk.kit ? tabsHtml() : ''}${kitHtml(kitEstimate)}
       ${panel}`;
-    if (mk.tab === 'kit' && mk.kit) window.MockupsKit?.mounted?.();
+    if (mk.tab === 'kit' && mk.kit && !mapping) window.MockupsKit?.mounted?.();
+    watch();
+  }
+
+  // #189/#192 while a kit's components are mapped or a screen is drawn: the elapsed times tick every
+  // second and the screen asks again every few seconds (a run of another machine sends no event here)
+  const waiting = () => !!mappingRun() || mk.screens.some((s) => s.designer && !s.designer.failed);
+  function watch() {
+    if (mk.timer || !waiting()) return;
+    mk.timer = setInterval(() => {
+      const shown = !$('#view-mockups')?.classList.contains('hidden');
+      if (!waiting()) { clearInterval(mk.timer); mk.timer = null; return; }
+      if (!shown) return;
+      document.querySelectorAll('[data-mockups-elapsed]').forEach((el) => { el.textContent = fmtDur(Math.max(0, Date.now() - Date.parse(el.dataset.mockupsElapsed))); });
+      mk.ticks += 1;
+      if (mk.ticks % 4 === 0) refresh();
+    }, 1000);
+  }
+
+  // #189/#192 a ui-kit-map run of the kit or a screen's designer run ended: the screen follows it
+  function onRunEvent(ev) {
+    if (ev?.type !== 'workflow.finished' || !ev.run_id) return;
+    const kitRun = mk.kitRunIds.has(ev.run_id);
+    if (kitRun) mk.mapEnded = { runId: ev.run_id, status: ev.status || 'failed', error: ev.error || null };
+    if (kitRun || mk.screens.some((s) => s.designer?.runId === ev.run_id)) refresh();
   }
 
   // #835 the static .zip export (screens, kit, flows), saved as a file by the page
@@ -162,6 +267,7 @@
   async function buildKit() {
     if (mk.busy || !mk.projectId) return;
     mk.busy = true;
+    mk.mapEnded = null;
     try {
       const out = await api.buildMockupKit(mk.projectId);
       showToast(t('mockups.kit_built'), t('mockups.kit_tokens', { count: out?.tokens ?? 0 }));
@@ -176,6 +282,27 @@
       ? await confirmDialog(t('mockups.kit_map_again'), t('mockups.kit_map_again_confirm', { estimate: estimateText(e) }), t('mockups.kit_map_again'), { tone: 'primary' })
       : true;
     if (ok) await buildKit();
+  }
+
+  // #192 Try again: a new designer run for a screen whose first version failed; Delete asks first (no undo)
+  async function retryScreen(slug) {
+    try {
+      await api.retryMockupScreen(mk.projectId, slug);
+      showToast(t('mockups.designer_retried'), slug);
+      await refresh();
+    } catch (e) { errorLine(errMsg(e)); }
+  }
+  async function deleteScreen(slug) {
+    const title = mk.screens.find((s) => s.slug === slug)?.title || slug;
+    const ok = typeof confirmDialog === 'function'
+      ? await confirmDialog(t('mockups.delete_screen'), t('mockups.delete_screen_confirm', { title }), t('mockups.delete_screen'))
+      : true;
+    if (!ok) return;
+    try {
+      await api.deleteMockupScreen(mk.projectId, slug);
+      showToast(t('mockups.deleted_screen', { title }), slug);
+      await refresh();
+    } catch (e) { errorLine(errMsg(e)); }
   }
 
   async function openEditor(slug) {
@@ -257,6 +384,12 @@
     if (e.target.closest('[data-mockups-map-again]')) return mapAgain();
     if (e.target.closest('[data-mockups-export-repo]')) return openExportRepo();
     if (e.target.closest('[data-mockups-export]')) return exportZip();
+    const run = e.target.closest('[data-mockups-open-run]');
+    if (run) return showRun(run.dataset.mockupsOpenRun);
+    const retry = e.target.closest('[data-mockups-retry]');
+    if (retry) return retryScreen(retry.dataset.mockupsRetry);
+    const del = e.target.closest('[data-mockups-delete]');
+    if (del) return deleteScreen(del.dataset.mockupsDelete);
     const tab = e.target.closest('[data-mockups-tab]');
     if (tab) { mk.tab = tab.dataset.mockupsTab; render(null); $(`#mockups-tab-${mk.tab}`)?.focus({ preventScroll: true }); return undefined; }
     if (mk.tab === 'kit' && e.target.closest('#mockups-kit-panel') && window.MockupsKit?.onClick?.(e, mk, () => render(null))) return undefined;
@@ -378,6 +511,9 @@
       $('#btn-mockups-recreate').onclick = () => openNew('recreate');
       window.AgentsWindow?.onNavigate?.('mockups:start-run', openStartRun);
       window.AgentsWindow?.onNavigate?.('mockups:prepare-issues', openPrepareIssues);
+      // #192 the editor's loader opens the designer's run here
+      window.AgentsWindow?.onNavigate?.('mockups:open-run', (target) => { if (target?.runId) showRun(target.runId); });
+      api.onEvent?.(onRunEvent);
       $('#mockups-body').onclick = onBodyClick;
       $('#mockups-new-form').onsubmit = submitNew;
       $('#btn-mockups-new-cancel').onclick = () => closeModal('#mockups-new-dialog');

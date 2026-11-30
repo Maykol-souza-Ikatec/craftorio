@@ -1,5 +1,5 @@
 {
- "hash": "4808c38fa3cc",
+ "hash": "23537d669cb5",
  "entries": [
   {
    "send": "agents-window:agent",
@@ -7411,6 +7411,40 @@
    }
   },
   {
+   "channel": "mockups:delete-screen",
+   "method": "deleteMockupScreen",
+   "params": [
+    "projectId",
+    "slug"
+   ],
+   "schema": {
+    "params": {
+     "type": "object",
+     "properties": {
+      "projectId": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 200,
+       "pattern": "^(?!\\.\\.?$)[^\\\\/\\u0000]+$",
+       "title": "project id",
+       "description": "A project id (projects/<projectId>.json)."
+      },
+      "slug": {
+       "type": "string",
+       "maxLength": 100
+      }
+     },
+     "required": [
+      "projectId",
+      "slug"
+     ]
+    },
+    "result": {
+     "type": "object"
+    }
+   }
+  },
+  {
    "channel": "mockups:estimate",
    "method": "estimateMockupCost",
    "params": [
@@ -8039,6 +8073,40 @@
       "projectId",
       "slug",
       "commit"
+     ]
+    },
+    "result": {
+     "type": "object"
+    }
+   }
+  },
+  {
+   "channel": "mockups:retry-screen",
+   "method": "retryMockupScreen",
+   "params": [
+    "projectId",
+    "slug"
+   ],
+   "schema": {
+    "params": {
+     "type": "object",
+     "properties": {
+      "projectId": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 200,
+       "pattern": "^(?!\\.\\.?$)[^\\\\/\\u0000]+$",
+       "title": "project id",
+       "description": "A project id (projects/<projectId>.json)."
+      },
+      "slug": {
+       "type": "string",
+       "maxLength": 100
+      }
+     },
+     "required": [
+      "projectId",
+      "slug"
      ]
     },
     "result": {

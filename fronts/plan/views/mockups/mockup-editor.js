@@ -35,7 +35,12 @@
 // a side), mockup-interact, mockup-flows, mockup-flow-select, mockup-flow-new, mockup-link-target,
 // mockup-link, mockup-promote, mockup-attach, mockup-attach-dialog, mockup-review-screen,
 // mockup-cost-estimate, mockup-review-confirm, mockup-review-finding, mockup-start-run, mockup-prepare-issues,
-// mockup-live-link, mockup-live-link-blocked, mockup-components-source.
+// mockup-live-link, mockup-live-link-blocked, mockup-components-source, mockup-designer-loader,
+// mockup-designer-open-run, mockup-designer-failed, mockup-designer-retry, mockup-designer-delete,
+// mockup-chat-disabled-reason.
+// #192 a screen whose first version the designer is still drawing (mockups:list `designer`) shows a large
+// loader instead of the canvas, the chat disabled; a failed run shows Try again (mockups:retry-screen) and
+// Delete (mockups:delete-screen); Open run asks the main window ('mockups:open-run').
 // #837: the components badge says whether the screen uses the project's live Storybook components or the
 // static kit (meta.json `components`); Share a live link stays disabled until the security review (#466–#470).
 // Uses app.js globals at call time (esc, api, errMsg, showToast, fmtCost), AgentChat, MockupModel.
@@ -50,6 +55,9 @@
   const ed = {
     projectId: null, slug: null, frame: null, selection: [], versions: [], problems: [], axe: null, totalUsd: 0, chat: null, root: null,
     variant: 'main', variants: [], screens: [], flows: [], flow: null, mode: 'select', compare: null, dialog: null, attach: null,
+    // #192 designer: the screen's mockups:list `designer` ({ runId, startedAt } while its first version is
+    // drawn, `failed` after its run failed), null once drawn; tick: the loader's elapsed-time timer
+    designer: null, tick: null, history: [],
   };
   const frames = () => window.MockupModel.FRAMES;
   const money = (n) => (window.I18n?.formatCost ? window.I18n.formatCost(n) : `$${(Number(n) || 0).toFixed(2)}`);
@@ -89,6 +97,7 @@
           <div class="mockup-stage">
             <iframe id="mockup-canvas" class="mockup-canvas" data-testid="mockup-canvas" sandbox="allow-scripts" title="${t('mockups.canvas')}"></iframe>
             <div id="mockup-compare" class="mockup-compare hidden" data-testid="mockup-compare"></div>
+            <div id="mockup-designer" class="mockup-designer hidden"></div>
           </div>
           <aside class="mockup-side">
             <details class="mockup-versions-box">
@@ -382,7 +391,11 @@
   function renderChips() {
     const box = ed.chat?.slot?.('compose');
     if (!box) return;
-    box.innerHTML = ed.selection.map((s, i) => `
+    // #192 why the chat cannot be written in while the first version is drawn (or after its run failed)
+    const reason = ed.designer
+      ? `<p class="muted small mockup-chat-disabled" data-testid="mockup-chat-disabled-reason">${t(ed.designer.failed ? 'mockups.chat_disabled_failed' : 'mockups.chat_disabled_drawing')}</p>`
+      : '';
+    box.innerHTML = reason + ed.selection.map((s, i) => `
       <span class="mockup-chip" data-testid="mockup-selection-chip" title="${esc(s.selector || '')}">
         <span class="mono small">${esc(s.kit || s.selector?.split(' > ').pop() || s.mid)}</span>
         <span class="mockup-chip-text">${esc(s.text || '')}</span>
@@ -425,6 +438,77 @@
     el.className = `badge ${live ? 'success' : 'neutral'}`;
   }
 
+  // #192 a screen whose first version the designer is drawing: the large loader (title, elapsed time, the
+  // generate-screen estimate, Open run) in place of the canvas; after a failed run: the message, Try again
+  // and Delete. The chat stays disabled (its reason in the compose slot) until the first version exists.
+  const elapsedText = (iso) => {
+    const at = Date.parse(iso || '');
+    return Number.isNaN(at) ? '—' : fmtDur(Math.max(0, Date.now() - at));
+  };
+  function renderDesigner() {
+    const box = q('#mockup-designer');
+    const canvas = q('#mockup-canvas');
+    const d = ed.designer;
+    if (ed.tick && (!d || d.failed)) { clearInterval(ed.tick); ed.tick = null; }
+    canvas?.classList.toggle('hidden', !!d);
+    if (box) {
+      box.classList.toggle('hidden', !d);
+      const title = esc(ed.screens.find((s) => s.slug === ed.slug)?.title || ed.slug || '');
+      if (!d) box.innerHTML = '';
+      else if (d.failed) {
+        box.innerHTML = `
+          <div class="mockups-loader" role="alert" data-testid="mockup-designer-failed">
+            <h2>${t('mockups.designer_failed', { title })}</h2>
+            ${d.error ? `<p class="muted small" title="${esc(d.error)}">${esc(d.error)}</p>` : ''}
+            <div class="row">
+              <button type="button" class="btn sm primary" data-testid="mockup-designer-retry" data-mockup-retry>${t('mockups.try_again')}</button>
+              <button type="button" class="btn sm ghost" data-testid="mockup-designer-delete" data-mockup-delete>${t('mockups.delete_screen')}</button>
+            </div>
+          </div>`;
+      } else {
+        const e = window.MockupModel.estimateCost('generate-screen');
+        box.innerHTML = `
+          <div class="mockups-loader" role="status" data-testid="mockup-designer-loader">
+            <span class="spinner" aria-hidden="true"></span>
+            <h2>${t('mockups.designer_drawing', { title })}</h2>
+            <p class="muted small">${t('mockups.running_for', { time: `<span class="mono" data-mockup-elapsed>${esc(elapsedText(d.startedAt))}</span>` })}</p>
+            <p class="muted small">${esc(t('mockups.estimate', { min: money(e.min), max: money(e.max), model: e.model || '—' }))}</p>
+            ${d.runId ? `<button type="button" class="btn sm" data-testid="mockup-designer-open-run" data-mockup-open-run>${t('mockups.open_run')}</button>` : ''}
+          </div>`;
+        if (!ed.tick && typeof setInterval === 'function') {
+          ed.tick = setInterval(() => {
+            const el = q('[data-mockup-elapsed]');
+            if (el && ed.designer && !ed.designer.failed) el.textContent = elapsedText(ed.designer.startedAt);
+          }, 1000);
+        }
+      }
+    }
+    ed.chat?.setBusy?.(!!d);
+    renderChips();
+  }
+
+  const openDesignerRun = () => {
+    if (ed.designer?.runId) api.navigateMainWindow?.({ name: 'mockups:open-run', target: { runId: ed.designer.runId } });
+  };
+  async function retryScreen() {
+    try {
+      await api.retryMockupScreen(ed.projectId, ed.slug);
+      showToast(t('mockups.designer_retried'), ed.slug);
+      await load(ed.projectId, ed.slug);
+    } catch (e) { errorLine(errMsg(e)); }
+  }
+  // no undo (the folder and the chat go): it asks first, then the window has no screen left to show
+  async function deleteScreen() {
+    const title = ed.screens.find((s) => s.slug === ed.slug)?.title || ed.slug;
+    const ask = typeof confirmDialog === 'function' ? confirmDialog : (h, message) => Promise.resolve(window.confirm(`${h}\n${message}`));
+    if (!await ask(t('mockups.delete_screen'), t('mockups.delete_screen_confirm', { title }), t('mockups.delete_screen'))) return;
+    try {
+      await api.deleteMockupScreen(ed.projectId, ed.slug);
+      showToast(t('mockups.deleted_screen', { title }), ed.slug);
+      window.close?.();
+    } catch (e) { errorLine(errMsg(e)); }
+  }
+
   async function load(projectId, slug, { bust = null } = {}) {
     ed.projectId = projectId;
     ed.slug = slug;
@@ -442,15 +526,19 @@
       ]);
       ed.versions = Array.isArray(versions) ? versions : [];
       ed.totalUsd = window.MockupModel.chatCostUsd(history);
-      ed.chat?.setMessages(Array.isArray(history) ? history : []);
+      ed.history = Array.isArray(history) ? history : [];
+      ed.chat?.setMessages(ed.history);
       ed.variant = variants?.current || 'main';
       ed.variants = Array.isArray(variants?.variants) ? variants.variants : [];
       ed.flows = Array.isArray(flows) ? flows : [];
       ed.screens = Array.isArray(screens) ? screens : [];
       if (ed.flow && !ed.flows.some((f) => f.name === ed.flow.name)) ed.flow = null;
     } catch (e) { errorLine(errMsg(e)); }
+    ed.designer = ed.screens.find((s) => s.slug === slug)?.designer || null;
     ed.axe = null; // the new version's axe comes from the canvas
-    if (canvas) canvas.src = canvasUrl(bust || ed.versions[0]?.commit || '');
+    // #192 a screen still being drawn (or whose run failed) has no canvas yet: the loader or the failure
+    if (canvas && !ed.designer) canvas.src = canvasUrl(bust || ed.versions[0]?.commit || '');
+    renderDesigner();
     renderHead();
     renderComponentsSource();
     renderCost();
@@ -482,6 +570,9 @@
       placeholder: t('mockups.say_what_to_change'),
       pasteImages: true,
       send: (text, attachments) => send(text, attachments),
+      // #192 nothing to edit before the designer's first version
+      canSend: () => !ed.designer,
+      inputEnabled: () => !ed.designer,
       emptyHtml: () => `<p class="muted small">${t('mockups.select_then_ask')}</p>`,
     });
   }
@@ -596,6 +687,9 @@
       mockupReviewCancel: closeReview,
       mockupStartRun: startRun,
       mockupPrepareIssues: prepareIssues,
+      mockupOpenRun: openDesignerRun,
+      mockupRetry: retryScreen,
+      mockupDelete: deleteScreen,
     };
     const hit = Object.keys(actions).find((k) => e.target.closest(`[data-${k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}]`));
     if (hit) actions[hit]();
@@ -621,6 +715,9 @@
     api.onMockupsWindowShow?.((m) => { if (m?.projectId && m?.slug) load(m.projectId, m.slug); });
     // a real designer run ends: its version is in the folder
     api.onEvent?.((ev) => { if (['workflow.finished', 'run.finished'].includes(ev?.type) && ed.slug) load(ed.projectId, ed.slug, { bust: String(Date.now()) }); });
+    // #273 the chat's message times follow the zone once it is loaded or changed (its controls redrawn too:
+    // the #192 lock while the designer draws holds)
+    window.TimeZone?.onChange?.(() => ed.chat?.setMessages(ed.history));
   }
 
   if (window.document?.addEventListener) {

@@ -42,6 +42,10 @@
 //   it, ONE commit; by fileKey it downloads GET /v1/files/:key, never in simulation;
 // - liveLinkPage(ws, id, slug) → the screen's html with the kit inlined (no link, no script added): the page
 //   the engine server serves on a live link (packages/engine/fronts/plan/areas/mockup-live-links.js).
+// #192 (a new screen waits for the designer): createScreen(..., { html: null, designer }) writes only meta.json
+// (no version, no commit); listScreens lists it with `designer` ({ runId, startedAt, inputs }, `failed` after a
+// failed run); setDesigner(ws, id, slug, designer | null) (meta.json, no commit); the first html (writeScreen)
+// clears it in the same commit; deleteScreen(ws, id, slug) → { slug, commit } (its folder and chat).
 // git and commit are the Documents domain's (./docs.js). Service: packages/engine/fronts/plan/channels/mockups.js.
 
 const crypto = require('crypto');
@@ -95,12 +99,20 @@ function checkSlug(slug, what = 'mockup screen') {
   return s;
 }
 
+// #192 a screen being drawn has its meta.json and no index.html yet
 function existingScreen(workspace, projectId, slug) {
   const s = checkSlug(slug);
   const dir = projectDir(workspace, projectId);
-  if (!fs.existsSync(path.join(screenDir(dir, s), 'index.html'))) throw new Error(`No mockup screen ${s} in ${projectId}`);
+  const has = (f) => fs.existsSync(path.join(screenDir(dir, s), f));
+  if (!has('index.html') && !has('meta.json')) throw new Error(`No mockup screen ${s} in ${projectId}`);
   return { dir, slug: s };
 }
+
+const metaFile = (dir, slug) => path.join(screenDir(dir, slug), 'meta.json');
+function readMeta(dir, slug) {
+  try { return JSON.parse(fs.readFileSync(metaFile(dir, slug), 'utf8')) || {}; } catch { return {}; }
+}
+const isTracked = (dir, relPath) => !!gitOut(dir, ['ls-files', '--', relPath]);
 
 // #837 does the project render its components with Storybook? (pure: no git, a missing folder has none)
 function detectStorybook(folder) {
@@ -117,7 +129,9 @@ function detectStorybook(folder) {
 
 const COMPONENTS = ['storybook', 'static-kit'];
 
-function createScreen(workspace, projectId, { title, html, source = null, components = 'static-kit' } = {}) {
+// #192 `html: null` (a real designer run draws the first version): only meta.json, with `designer`, and no
+// commit, so the screen has no version until the run's html arrives (writeScreen commits both)
+function createScreen(workspace, projectId, { title, html, source = null, components = 'static-kit', designer = null } = {}) {
   const dir = ensureProject(workspace, projectId);
   const base = MockupModel.slugify(title);
   let slug = base;
@@ -129,9 +143,14 @@ function createScreen(workspace, projectId, { title, html, source = null, compon
     source,
     components: COMPONENTS.includes(components) ? components : 'static-kit',
     createdAt: new Date().toISOString(),
+    ...(designer ? { designer } : {}),
   };
+  if (html === null) {
+    writeJson(metaFile(dir, slug), meta);
+    return { slug, commit: null };
+  }
   fs.writeFileSync(path.join(screenDir(dir, slug), 'index.html'), MockupModel.addMids(html || MockupModel.draftScreen({ title })));
-  fs.writeFileSync(path.join(screenDir(dir, slug), 'meta.json'), `${JSON.stringify(meta, null, 2)}\n`);
+  writeJson(metaFile(dir, slug), meta);
   const sha = commit(dir, [rel('screens', slug, 'index.html'), rel('screens', slug, 'meta.json')], `New screen ${slug}: ${meta.title}`);
   return { slug, commit: sha };
 }
@@ -139,25 +158,48 @@ function createScreen(workspace, projectId, { title, html, source = null, compon
 function listScreens(workspace, projectId) {
   const root = path.join(projectDir(workspace, projectId), 'screens');
   if (!fs.existsSync(root)) return [];
+  const has = (name, f) => fs.existsSync(path.join(root, name, f));
   return fs.readdirSync(root, { withFileTypes: true })
-    .filter((e) => e.isDirectory() && SLUG.test(e.name) && fs.existsSync(path.join(root, e.name, 'index.html')))
+    .filter((e) => e.isDirectory() && SLUG.test(e.name) && (has(e.name, 'index.html') || has(e.name, 'meta.json')))
     .map((e) => {
-      let meta = {};
-      try { meta = JSON.parse(fs.readFileSync(path.join(root, e.name, 'meta.json'), 'utf8')); } catch { meta = {}; }
+      const meta = readMeta(path.dirname(root), e.name);
       return {
         slug: e.name,
         title: meta.title || e.name,
         source: meta.source || null,
         components: meta.components === 'storybook' ? 'storybook' : 'static-kit',
         createdAt: meta.createdAt || null,
+        designer: meta.designer || null,
       };
     })
     .sort((a, b) => a.slug.localeCompare(b.slug));
 }
 
+// a screen still being drawn (#192) has no html yet: ''
 function screenHtml(workspace, projectId, slug) {
   const { dir, slug: s } = existingScreen(workspace, projectId, slug);
-  return fs.readFileSync(path.join(screenDir(dir, s), 'index.html'), 'utf8');
+  try { return fs.readFileSync(path.join(screenDir(dir, s), 'index.html'), 'utf8'); } catch { return ''; }
+}
+
+// #192 the designer drawing the screen's first version ({ runId, startedAt, inputs }, `failed: true` after a
+// failed or stopped run) or null once it is drawn; meta.json only, no commit (writeScreen commits it)
+function setDesigner(workspace, projectId, slug, designer) {
+  const { dir, slug: s } = existingScreen(workspace, projectId, slug);
+  const meta = readMeta(dir, s);
+  if (designer) meta.designer = designer;
+  else delete meta.designer;
+  writeJson(metaFile(dir, s), meta);
+  return meta.designer || null;
+}
+
+// #192 Delete a screen (one being drawn or that failed, or any): its folder (one commit when it was
+// versioned) and its chat
+function deleteScreen(workspace, projectId, slug) {
+  const { dir, slug: s } = existingScreen(workspace, projectId, slug);
+  const tracked = isTracked(dir, rel('screens', s));
+  fs.rmSync(screenDir(dir, s), { recursive: true, force: true });
+  fs.rmSync(chatFile(dir, s), { force: true });
+  return { slug: s, commit: tracked ? commit(dir, [rel('screens', s)], `Delete screen ${s}`) : null };
 }
 
 function kitTokens(dir) {
@@ -171,7 +213,15 @@ function writeScreen(dir, slug, html, message) {
   const file = path.join(screenDir(dir, slug), 'index.html');
   const marked = MockupModel.addMids(String(html ?? ''));
   fs.writeFileSync(file, marked);
-  const sha = commit(dir, [rel('screens', slug, 'index.html')], message);
+  // #192 the designer's first version: the drawing state goes with it, in the same commit
+  const meta = readMeta(dir, slug);
+  const files = [rel('screens', slug, 'index.html')];
+  if (fs.existsSync(metaFile(dir, slug)) && (meta.designer || !isTracked(dir, rel('screens', slug, 'meta.json')))) {
+    delete meta.designer;
+    writeJson(metaFile(dir, slug), meta);
+    files.push(rel('screens', slug, 'meta.json'));
+  }
+  const sha = commit(dir, files, message);
   // the kit lint (D11): the screen's own styles against the kit's tokens, no model
   const problems = MockupModel.lintMockup({ html: marked, css: kitComponents(dir), tokens: kitTokens(dir) });
   return { commit: sha, problems };
@@ -692,6 +742,7 @@ module.exports = {
   compareVersions,
   createScreen,
   createVariant,
+  deleteScreen,
   detectStorybook,
   ensureProject,
   exportPlan,
@@ -717,6 +768,7 @@ module.exports = {
   saveTurn,
   screenAt,
   screenHtml,
+  setDesigner,
   switchVariant,
   writeKit,
 };

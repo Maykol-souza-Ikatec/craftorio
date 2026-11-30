@@ -12,6 +12,17 @@
 .mockups-card-title { margin: 0; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mockups-card-body p { margin: 2px 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mockups-card .btn { align-self: flex-start; }
+/* #189 / #192 the large centred loader: the kit's components being mapped (Gallery, Kit tab) and a screen's
+   first version being drawn (the editor's stage) */
+.mockups-loader { box-sizing: border-box; width: max(60%, min(640px, 100%)); min-height: 320px; margin: 24px auto; padding: 24px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; border: 1px dashed var(--border); border-radius: var(--radius); background: var(--panel); }
+.mockups-loader h2 { margin: 0; font-size: 16px; }
+.mockups-loader p { margin: 0; }
+.mockups-loader .spinner { width: 40px; height: 40px; border-width: 4px; }
+.mockups-loader .row { justify-content: center; gap: 8px; }
+.mockups-kit-warning { display: inline-flex; align-items: center; gap: 8px; color: var(--amber); }
+/* #192 a card being drawn or that failed: the thumb says so in place of the initial */
+.mockups-card-drawing { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
+.mockups-card-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .mockups-new-form { display: flex; flex-direction: column; gap: 6px; min-width: 420px; }
 .mockups-new-form textarea { resize: vertical; }
 /* #835 the Gallery / Kit tabs, the Export button and the Kit tab */
