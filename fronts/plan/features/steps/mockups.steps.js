@@ -215,7 +215,8 @@ When('I open the Kit tab of the Mockups screen', async ({ e2e }) => {
 // the Overview (one fitted sample each). Kit-tab ids of #191: mockups-kit-tree-item (a tree entry, its text
 // the entry's name), mockups-kit-detail (a component open), mockups-kit-stage (its sample), mockups-kit-bg
 // and mockups-kit-width (the stage's choices, a button per value, aria-pressed on the chosen one).
-const treeItem = (page, name) => kitPanel(page).getByTestId('mockups-kit-tree-item').filter({ hasText: new RegExp(`^\\s*${name}\\b`, 'i') }).first();
+// an entry's text is its name followed at once by its count ("Colours1"): the name ends where no letter follows
+const treeItem = (page, name) => kitPanel(page).getByTestId('mockups-kit-tree-item').filter({ hasText: new RegExp(`^\\s*${name}(?![a-z])`, 'i') }).first();
 
 Then('the Kit tab lists the token {string}', async ({ e2e }, token) => {
   await treeItem(e2e.window, 'Colours').click();
