@@ -137,3 +137,21 @@ test('#30 runCheck: a missing file of the project\'s own code, deps installed, i
   assert.equal(out.cause.includes('\n'), false, out.cause);
   assert.equal(hasStackFrame(out.cause), false, out.cause);
 });
+
+// Newer npm prints its script banner as `npm notice run name@1.0.0 check` (and the script under it), older
+// npm as `> name@1.0.0 check`: neither is the cause, whichever npm the machine has (the child process is
+// replaced, so the banner is the same on every machine)
+test('#30 runCheck: npm\'s banner, old or new, is never the cause of a rule failure', async (t) => {
+  inLanguage(t, 'en');
+  for (const banner of ['> fixture@1.0.0 check\n> node check.js', 'npm notice run fixture@1.0.0 check\nnpm notice run node check.js']) {
+    const dir = tmpDir(t, { 'package.json': pkg, 'package-lock.json': lock, 'node_modules/.package-lock.json': lock });
+    const run = async ({ logFile }) => {
+      fs.appendFileSync(logFile, `${banner}\nlayers: src/a.js:2 requires src/b.js\n`);
+      return { code: 1, timedOut: false, error: null, running: [] };
+    };
+    const out = await load().runCheck({ dir, command: '', logFile: path.join(tmpDir(t), 'logs', 'check-1.log'), run });
+    assert.equal(out.failure_kind, 'rules');
+    assert.equal(out.cause.includes('layers: src/a.js:2 requires src/b.js'), true, out.cause);
+    assert.equal(out.cause.includes('fixture@1.0.0'), false, out.cause);
+  }
+});
