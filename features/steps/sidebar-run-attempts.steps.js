@@ -77,7 +77,9 @@ function runIdOf(e2e, name) {
 // a feature.yaml run of the item's issues: develop, then its tests failed, an hour ago
 Given('the roadmap item {string} has a run {string} that failed in its tests', async ({ e2e }, title, suffix) => {
   const item = itemOf(e2e, title);
-  const issues = (item.issues || []).map((i) => ({ number: i.number, url: i.url || '', title: i.title || '' }));
+  // a stored item of one issue keeps it on the item itself, with no `issues` list
+  const issues = (item.issues?.length ? item.issues : [item]).filter((i) => i.number)
+    .map((i) => ({ number: i.number, url: i.url || '', title: i.title || '' }));
   expect(issues.length, `the roadmap item "${title}" has issues`).toBeGreaterThan(0);
   const start = Date.now() - 60 * MIN;
   const end = start + 40 * MIN;
