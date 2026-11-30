@@ -55,19 +55,24 @@ const kitRun = () => ({
 });
 
 // the page on the Mockups screen; `world` is what the fake api answers now (a test changes it, then fires an event)
-async function mockups({ kit = TOKENS_ONLY, active = [kitRun()], screens = [] } = {}) {
-  const world = { kit, active, screens };
+// (`api`: more fake api methods; the page's timers are kept in `world.intervals` to tick by hand, as the
+// harness's own setInterval does nothing)
+async function mockups({ kit = TOKENS_ONLY, active = [kitRun()], screens = [], api = {} } = {}) {
+  const world = { kit, active, screens, intervals: [] };
   const app = loadApp({
     storage: { 'craftorio.currentProject': 'p1' },
     api: {
       listProjects: async () => [{ id: 'p1', name: 'Project One', repo: 'https://github.com/o/r', folder: 'C:/repo' }],
       getSettings: async () => ({ lastProject: 'p1' }),
-      listMockups: async () => world.screens,
+      listMockups: async () => JSON.parse(JSON.stringify(world.screens)),
       readMockupKit: async () => (world.kit ? JSON.parse(JSON.stringify(world.kit)) : null),
       listActiveRuns: async () => world.active,
       estimateMockupCost: async (action) => COSTS[action] || COSTS['build-kit'],
+      ...api,
     },
   });
+  app.sandbox.setInterval = (fn, ms) => { world.intervals.push({ fn, ms }); return world.intervals.length; };
+  app.sandbox.clearInterval = () => {};
   await app.boot();
   app.run("showView('mockups')");
   await app.settle(10);
@@ -150,6 +155,75 @@ test('#189 unchanged: a kit with components and no run loads as today, "Kit read
   const { html } = await mockups({ kit: MAPPED, active: [] });
   const line = kitLine(html());
   assert.deepEqual([hasLoader(html()), line.includes('Kit ready'), line.includes('2 components')], [false, true, true]);
+});
+
+// ---- review round 2: the poll, Tokens only, Try again -------------------------------------------------
+
+// the screen's 1 s timer ticked `n` times (every fourth tick asks the channels again)
+async function tick(app, world, n = 4) {
+  const timers = world.intervals.filter((x) => x.ms === 1000);
+  assert.ok(timers.length, 'the screen keeps a 1 s timer while it waits');
+  const fn = timers[timers.length - 1].fn;
+  for (let i = 0; i < n; i += 1) fn();
+  await app.settle(20);
+}
+const MARK = '<!--kept-189-->';
+
+test('#189 a poll that finds the same state does not redraw the screen nor clear its error line', async () => {
+  const { app, world, html } = await mockups();
+  const body = app.el('#mockups-body');
+  body.innerHTML = html() + MARK;
+  app.el('#mockups-error').textContent = 'Kept error 189';
+  await tick(app, world);
+  assert.deepEqual([html().includes(MARK), String(app.el('#mockups-error').textContent)], [true, 'Kept error 189']);
+});
+
+test('#189 a poll that finds the components mapped redraws the screen: no loader, "Kit ready"', async () => {
+  const { app, world, html } = await mockups();
+  app.el('#mockups-body').innerHTML = html() + MARK;
+  Object.assign(world, { kit: MAPPED, active: [] });
+  await tick(app, world);
+  assert.deepEqual([html().includes(MARK), hasLoader(html()), kitLine(html()).includes('Kit ready')], [false, false, true]);
+});
+
+// the kit's badge: its class and its text
+const badgeOf = (html) => {
+  const at = html.indexOf('data-testid="mockups-kit-badge"');
+  if (at < 0) return { cls: '', label: '' };
+  const open = html.lastIndexOf('<', at);
+  const tag = html.slice(open, html.indexOf('>', at) + 1);
+  return { cls: (tag.match(/class="([^"]*)"/) || [])[1] || '', label: text(html.slice(open, html.indexOf('</span>', at))) };
+};
+
+test('#189 a kit with tokens only, no live and no failed run, shows the neutral badge "Tokens only", not "Kit ready"', async () => {
+  const { html } = await mockups({ kit: TOKENS_ONLY, active: [] });
+  const b = badgeOf(html());
+  const line = kitLine(html());
+  assert.deepEqual([
+    b.label, /\bneutral\b/.test(b.cls), line.includes('Kit ready'), hasLoader(html()),
+    html().includes('data-testid="mockups-kit-warning"'), html().includes('data-testid="mockups-kit-retry"'),
+  ], ['Tokens only', true, false, false, false, false]);
+});
+
+test('#192 two quick clicks on a failed card\'s Try again ask for one designer run only', async () => {
+  const calls = [];
+  let release;
+  const { app, world } = await mockups({
+    kit: MAPPED,
+    active: [],
+    screens: [{ slug: 'home', title: 'Home', designer: { runId: 'r-old', startedAt: new Date().toISOString(), failed: true, inputs: { title: 'Home' } } }],
+    api: { retryMockupScreen: (...args) => { calls.push(args); return new Promise((r) => { release = r; }); } },
+  });
+  assert.ok(world.screens.length);
+  const body = app.el('#mockups-body');
+  const click = () => body.onclick({ target: { closest: (sel) => (sel === '[data-mockups-retry]' ? { dataset: { mockupsRetry: 'home' } } : null) } });
+  click();
+  click();
+  await app.settle(10);
+  const during = calls.length;
+  if (release) release({ runId: 'r-new' });
+  await app.settle(10);
+  assert.deepEqual([during, calls[0]?.[1] ?? null], [1, 'home']);
 });
 
 // ---- the texts ----------------------------------------------------------------------------------------

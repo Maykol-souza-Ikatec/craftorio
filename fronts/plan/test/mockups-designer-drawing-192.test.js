@@ -21,6 +21,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const zlib = require('zlib');
 const { EventEmitter } = require('events');
 
 const load = () => require('@craftorio/engine/fronts/plan/domains/mockups');
@@ -61,7 +62,8 @@ function realMode(t) {
 const PREVIEW = { command: 'npm run dev', url: 'http://localhost:5173' };
 
 // the channels on a real ctx: the workspace, its projects folder, a fake run starter whose runs liveRun knows
-function channelsFor(ws, { project = { folder: '' } } = {}) {
+// (`runsDir`: the workspace's runs folder, for the status of a run that left the live runs)
+function channelsFor(ws, { project = { folder: '' }, runsDir = null } = {}) {
   const projectsDir = path.join(ws, 'projects');
   fs.mkdirSync(projectsDir, { recursive: true });
   fs.writeFileSync(path.join(projectsDir, 'p1.json'), JSON.stringify({ name: 'Project One', ...project }, null, 2));
@@ -69,7 +71,7 @@ function channelsFor(ws, { project = { folder: '' } } = {}) {
   const runs = {};
   const events = new EventEmitter();
   const ctx = {
-    ws: { root: ws, projects: projectsDir },
+    ws: { root: ws, projects: projectsDir, ...(runsDir ? { runs: runsDir } : {}) },
     events,
     liveRun: (id) => runs[id] || null,
     startWorkflowRun: async (opts) => {
@@ -94,15 +96,28 @@ const DESIGNED = '<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><
   + '<body><main data-mid="m1"><h1 data-mid="m2">Designer home 192</h1></main></body></html>\n';
 const listed = async (call, slug) => (await call('mockups:list', { projectId: 'p1' })).find((s) => s.slug === slug) || null;
 
-async function realScreen(t, { recreate = false } = {}) {
+async function realScreen(t, { recreate = false, withRuns = false } = {}) {
   const ws = workspace(t);
   realMode(t);
-  const ch = channelsFor(ws, { project: recreate ? { folder: '', localPreview: PREVIEW } : { folder: '' } });
+  const runsDir = withRuns ? path.join(ws, 'runs') : null;
+  if (runsDir) fs.mkdirSync(runsDir, { recursive: true });
+  const ch = channelsFor(ws, { project: recreate ? { folder: '', localPreview: PREVIEW } : { folder: '' }, runsDir });
   const out = recreate
     ? await ch.call('mockups:recreate', { projectId: 'p1', title: 'Home' })
     : await ch.call('mockups:create-screen', { projectId: 'p1', title: 'Home', prompt: 'A landing page with a hero' });
-  return { ws, ...ch, ...out };
+  return { ws, runsDir, ...ch, ...out };
 }
+
+// an ended run's folder in the runs folder (summary.json), as the engine leaves it
+function endedRun(runsDir, runId, { workflow = 'mockup-generate', status = 'failed', projectId = 'p1', at = '2026-11-30T12:00:00.000Z' } = {}) {
+  const dir = path.join(runsDir, runId);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'summary.json'), JSON.stringify({
+    workflow, status, project_id: projectId, started_at: at, finished_at: at, duration_ms: 1, sessions: [],
+  }));
+}
+
+const metaOf = (ws, slug) => JSON.parse(fs.readFileSync(path.join(load().projectDir(ws, 'p1'), 'screens', slug, 'meta.json'), 'utf8'));
 
 // ---- real mode: no placeholder version ----------------------------------------------------------------
 
@@ -184,6 +199,130 @@ test('#192 Delete (mockups:delete-screen) removes a failed screen', async (t) =>
   await emit({ run_id: runId, type: 'workflow.finished', status: 'failed' });
   await call('mockups:delete-screen', { projectId: 'p1', slug });
   assert.equal(await listed(call, slug), null);
+});
+
+// ---- review round 2: Try again guarded, the run's end, undrawn screens ---------------------------------
+
+test('#192 Try again is refused while the designer is still drawing the screen', async (t) => {
+  const { call, slug, started } = await realScreen(t);
+  await assert.rejects(call('mockups:retry-screen', { projectId: 'p1', slug }), /The designer is still drawing this screen\./);
+  assert.equal(started.length, 1);
+});
+
+test('#192 Try again is accepted once the run\'s folder says it failed (the run left the live runs)', async (t) => {
+  const { call, slug, runId, runs, runsDir, started } = await realScreen(t, { withRuns: true });
+  delete runs[runId];
+  endedRun(runsDir, runId, { status: 'failed' });
+  const listedFailed = (await listed(call, slug))?.designer?.failed === true;
+  const again = await call('mockups:retry-screen', { projectId: 'p1', slug });
+  assert.deepEqual([listedFailed, again?.runId ?? null, started.length], [true, 'r-192-2', 2]);
+});
+
+test('#192 a run that ends with success but no html marks the screen failed: "The run ended without a screen."', async (t) => {
+  const { call, emit, slug, runId } = await realScreen(t);
+  await emit({ run_id: runId, type: 'workflow.finished', status: 'success' });
+  const d = (await listed(call, slug))?.designer || null;
+  assert.deepEqual([d?.failed === true, d?.error ?? null, d?.runId ?? null], [true, 'The run ended without a screen.', runId]);
+});
+
+test('#192 a failed run keeps its error in the screen\'s drawing state', async (t) => {
+  const { ws, emit, slug, runId } = await realScreen(t);
+  await emit({ run_id: runId, type: 'workflow.finished', status: 'failed', error: 'The model refused.' });
+  const d = metaOf(ws, slug).designer || {};
+  assert.deepEqual([d.failed === true, d.error ?? null], [true, 'The model refused.']);
+});
+
+test('#192 the end of an old run (before a Try again) does not mark the screen the new run draws', async (t) => {
+  const { call, emit, slug, runId } = await realScreen(t);
+  await emit({ run_id: runId, type: 'workflow.finished', status: 'failed' });
+  const again = await call('mockups:retry-screen', { projectId: 'p1', slug });
+  await emit({ run_id: runId, type: 'workflow.finished', status: 'cancelled' });
+  const d = (await listed(call, slug))?.designer || null;
+  assert.deepEqual([d?.runId ?? null, !!d?.failed], [again.runId, false]);
+});
+
+// a minimal zip reader (as mockups-phase2-835's): the End of Central Directory, then each entry
+function unzip(buf) {
+  let eocd = -1;
+  for (let i = buf.length - 22; i >= 0; i -= 1) if (buf.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
+  if (eocd < 0) throw new Error('No End of Central Directory');
+  const count = buf.readUInt16LE(eocd + 10);
+  let p = buf.readUInt32LE(eocd + 16);
+  const entries = new Map();
+  for (let n = 0; n < count; n += 1) {
+    const method = buf.readUInt16LE(p + 10);
+    const size = buf.readUInt32LE(p + 20);
+    const nameLen = buf.readUInt16LE(p + 28);
+    const extraLen = buf.readUInt16LE(p + 30);
+    const commentLen = buf.readUInt16LE(p + 32);
+    const local = buf.readUInt32LE(p + 42);
+    const name = buf.toString('utf8', p + 46, p + 46 + nameLen);
+    const start = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
+    const raw = buf.subarray(start, start + size);
+    entries.set(name, method === 8 ? zlib.inflateRawSync(raw).toString('utf8') : raw.toString('utf8'));
+    p += 46 + nameLen + extraLen + commentLen;
+  }
+  return entries;
+}
+
+// a drawn screen (Cart) and one the designer is still drawing (Home), straight in the domain
+function drawnAndUndrawn(t) {
+  const ws = workspace(t);
+  const m = load();
+  const cart = m.createScreen(ws, 'p1', { title: 'Cart', html: DESIGNED }).slug;
+  const home = m.createScreen(ws, 'p1', { title: 'Home', html: null, designer: { runId: 'r-1', startedAt: '2026-11-30T12:00:00.000Z', inputs: { title: 'Home' } } }).slug;
+  return { ws, m, cart, home };
+}
+
+test('#192 the .zip export leaves a screen without a version out of its index and its files', async (t) => {
+  const { ws, m, cart, home } = drawnAndUndrawn(t);
+  const entries = unzip(m.exportZip(ws, 'p1'));
+  const index = entries.get('index.html') || '';
+  const linked = (slug) => new RegExp(`screens/${slug}/`).test(index);
+  const files = [...entries.keys()].filter((n) => n.startsWith(`screens/${home}/`));
+  assert.deepEqual([linked(cart), linked(home), files], [true, false, []]);
+});
+
+test('#192 the export to the repository refuses a screen the designer has not drawn yet', async (t) => {
+  const { ws, m, home } = drawnAndUndrawn(t);
+  assert.throws(() => m.exportPlan(ws, 'p1', { slugs: [home] }), /has not drawn .*no version/);
+});
+
+test('#192 the review refuses a screen the designer has not drawn yet (domain)', async (t) => {
+  const { ws, m, home } = drawnAndUndrawn(t);
+  await assert.rejects(async () => m.reviewScreen(ws, 'p1', { slug: home }), /has not drawn .*no version/);
+});
+
+test('#192 mockups:review answers a client error for a screen still being drawn', async (t) => {
+  const { call, slug } = await realScreen(t);
+  await assert.rejects(call('mockups:review', { projectId: 'p1', slug }), (e) => {
+    assert.deepEqual([e.status, /no version yet: the designer is still drawing it/.test(e.message)], [400, true]);
+    return true;
+  });
+});
+
+// ---- #189 mockups:kit and the project's ui-kit-map run ------------------------------------------------
+
+const KIT_TOKENS = ':root { --color-primary: #0b5; }\n';
+function kitChannels(t, { components }) {
+  const ws = workspace(t);
+  const runsDir = path.join(ws, 'runs');
+  fs.mkdirSync(runsDir, { recursive: true });
+  load().writeKit(ws, 'p1', { tokensCss: KIT_TOKENS, componentsCss: '', kit: { tokens: [{ name: '--color-primary', value: '#0b5' }], components } });
+  endedRun(runsDir, 'r-map-1', { workflow: 'ui-kit-map', status: 'failed' });
+  return channelsFor(ws, { runsDir });
+}
+
+test('#189 mockups:kit of a kit with components reads no runs (no mapRun)', async (t) => {
+  const { call } = kitChannels(t, { components: [{ name: 'Button/primary' }] });
+  const kit = await call('mockups:kit', { projectId: 'p1' });
+  assert.deepEqual([!!kit, Object.prototype.hasOwnProperty.call(kit || {}, 'mapRun')], [true, false]);
+});
+
+test('#189 mockups:kit of a kit with tokens only gives the project\'s latest ui-kit-map run', async (t) => {
+  const { call } = kitChannels(t, { components: [] });
+  const kit = await call('mockups:kit', { projectId: 'p1' });
+  assert.deepEqual([kit?.mapRun?.runId ?? null, kit?.mapRun?.status ?? null], ['r-map-1', 'failed']);
 });
 
 // ---- unchanged ----------------------------------------------------------------------------------------

@@ -34,7 +34,8 @@ const loaderText = (app) => {
 };
 
 // the editor window on screen `home`; `world` is what the fake api answers now
-async function editor({ designer = drawing(), versions = [] } = {}) {
+// (`api`: more fake api methods)
+async function editor({ designer = drawing(), versions = [], api = {} } = {}) {
   const world = { designer, versions };
   const app = loadApp({
     storage: { 'craftorio.currentProject': 'p1' },
@@ -45,6 +46,7 @@ async function editor({ designer = drawing(), versions = [] } = {}) {
       listMockupVersions: async () => world.versions,
       readMockupChat: async () => [],
       estimateMockupCost: async () => ({ model: 'opus', min: 0.4, max: 1.2 }),
+      ...api,
     },
   });
   app.sandbox.location.search = '?window=mockup&project=p1&slug=home';
@@ -95,6 +97,22 @@ test('#192 a screen whose designer run failed shows Try again, not the loader no
 test('#192 unchanged: a screen with versions shows its canvas, no loader, the chat free', async () => {
   const { app } = await editor({ designer: null, versions: [VERSION] });
   assert.deepEqual([loaderShown(app), canvasSrc(app).startsWith('mockup://p1/screens/home/index.html'), sendDisabled(app)], [false, true, false]);
+});
+
+test('#192 two quick clicks on the editor\'s Try again ask for one designer run only', async () => {
+  const calls = [];
+  let release;
+  const { app } = await editor({
+    designer: { runId: 'r-192', failed: true, inputs: { title: 'Home' } },
+    api: { retryMockupScreen: (...args) => { calls.push(args); return new Promise((r) => { release = r; }); } },
+  });
+  const click = () => app.click('[data-testid="mockup-designer-retry"]', { dataset: { mockupRetry: '' }, within: ['#mockup-editor-root'] });
+  await Promise.all([click(), click()]);
+  await app.settle(10);
+  const during = calls.length;
+  if (release) release({ runId: 'r-192-2' });
+  await app.settle(10);
+  assert.deepEqual([during, calls[0]?.[1] ?? null], [1, 'home']);
 });
 
 // ---- the gallery card ---------------------------------------------------------------------------------
