@@ -24,6 +24,7 @@ const { bundledDir } = require('../../domains/workspace/app-root');
 const architectureReport = require('@craftorio/shared/architecture-report');
 const chain = require('@craftorio/shared/chain-model');
 const {
+  inputsRead,
   render,
   SHELL_SAFE_FILTERS,
   UNSAFE_TEMPLATE_NAMES,
@@ -214,6 +215,28 @@ function precheck(t, ctx) {
   else if (!ctx.step.check) fail(ctx, 'precheck: true reuses the step\'s check, which it does not have.');
 }
 const transitionRecover = (t, ctx) => recoverSteps(t.recover, t.on_error, 'transition', ctx);
+// #188: a delegation names an agent of the workflow (refused here, not with "Unknown agent" at the end of a run).
+// A template (Security's orchestrator.ci_fix_agent, by inputs.kind) is rendered for every value of each input it
+// reads (its enum or options, else its default).
+function delegatedAgentNames(name, wf) {
+  if (!name.includes('{')) return [name];
+  const valuesOf = (def) => {
+    const listed = Array.isArray(def?.enum) ? def.enum : Object.keys(def?.options || {});
+    return listed.length ? listed : [def?.default ?? ''];
+  };
+  const defaults = Object.fromEntries(Object.entries(wf.inputs || {}).map(([k, def]) => [k, def?.default ?? '']));
+  let scopes = [defaults];
+  for (const input of new Set(inputsRead(name))) {
+    scopes = scopes.flatMap((s) => valuesOf(wf.inputs?.[input]).map((v) => ({ ...s, [input]: v })));
+  }
+  return [...new Set(scopes.map((inputs) => render(name, { inputs, vars: {}, steps: {} }).trim()))];
+}
+function delegateAgent(t, ctx) {
+  if (t.delegate?.agent === undefined) return;
+  for (const name of delegatedAgentNames(String(t.delegate.agent), ctx.wf)) {
+    if (!ctx.wf.agents[name]) throw new Error(`Step "${ctx.step.id}" delegates to unknown agent "${name}".`);
+  }
+}
 function knownTargets(t, ctx) {
   const s = ctx.step;
   for (const target of [t.goto, t.on_exhausted, t.on_error, t.loop?.on_exhausted, s.goal?.on_exhausted, s.loop?.on_exhausted, s.on_error].filter(Boolean)) {
@@ -330,7 +353,7 @@ const AGENT_CHECKS = resolveChecks('agents.*.', [
   'protect_files', agentCapabilities, 'display',
 ]);
 const TRANSITION_CHECKS = resolveChecks('steps[].transitions[].', [
-  precheck, transitionRecover, 'set', knownTargets, 'status', statusEndsRun, 'merge', mergeNeedsWorktree,
+  precheck, transitionRecover, 'set', knownTargets, delegateAgent, 'status', statusEndsRun, 'merge', mergeNeedsWorktree,
   'ship.tag', shipOnHumanGate, shipNeedsWorktree, shellSafeTemplates,
 ]);
 const STEP_CHECKS = resolveChecks('steps[].', [
@@ -384,6 +407,8 @@ function parseWorkflowFile(file) {
 // `{ id, fragment: <name>, ...keys }` becomes the fragment's body for its id under the step's own keys,
 // before the checks. The fragments ship with the app: a workflow copied to the workspace (or to a
 // scratch folder) still finds them.
+// #188: a fragment's fix delegations (`delegate: { agent: developer }`, pr-pipeline) go to the workflow's
+// `orchestrator.ci_fix_agent` when it names one (an agent, or a template on the inputs: Security's fixer by kind).
 const FRAGMENTS_DIR = bundledDir('fragments');
 const fragmentName = (step) => path.basename(String(step.fragment));
 const fragmentFile = (name) => path.join(FRAGMENTS_DIR, `${name}.yaml`);
@@ -391,6 +416,8 @@ const includesFragment = (step) => !!step && typeof step === 'object' && step.fr
 function expandFragments(wf) {
   if (!Array.isArray(wf?.steps)) return;
   const bodies = new Map(); // fragment name → its steps
+  const fixAgent = wf.orchestrator?.ci_fix_agent;
+  const toFixAgent = (t) => (fixAgent && t?.delegate?.agent === 'developer' ? { ...t, delegate: { ...t.delegate, agent: fixAgent } } : t);
   wf.steps = wf.steps.map((step, i) => {
     if (!includesFragment(step)) return step;
     const { fragment, ...own } = step;
@@ -401,7 +428,9 @@ function expandFragments(wf) {
     }
     const body = bodies.get(name)[own.id];
     if (!body || typeof body !== 'object') throw new Error(`steps[${i}].fragment: fragments/${name}.yaml has no step "${own.id}"`);
-    return { ...own, ...body, ...own };
+    const expanded = { ...own, ...body, ...own };
+    if (!own.transitions && Array.isArray(body.transitions)) expanded.transitions = body.transitions.map(toFixAgent);
+    return expanded;
   });
 }
 

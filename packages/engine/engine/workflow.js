@@ -331,6 +331,7 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
       vars: {},
       // how to run the worktree locally ({ install, command, url }) or null; gates' messages show it
       local_preview: null,
+      run_branch: '', // #188: the PR steps' branch (checkout.js ensureRunBranch)
       // folder of a skill (workspace first, then bundled), e.g. to run its script in an action
       skill_dir: (name) => resolveSkill(this.skillsDirs, name).path,
       // the unit / E2E test inputs (#203), one sentence for the gates and the verifier ('' without them)
@@ -761,6 +762,7 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
   async runAgentStep(step, st, agentName) {
     const visit = st.visits;
     const schema = stepOutputSchema(step, agentName);
+    await this.prepareRunBranch(step.prompt, step.goal?.description); // #188: a PR step names the run's branch (checkout.js)
     // evidence_dir: where this visit's screenshots go (#146), <run_dir>/evidence/<step>/round-<visit>
     /** @type {Record<string, any>} */ const scope = { ...this.ctx, iteration: st.iteration, delegate_result: st.delegate_result, agent: agentName, evidence_dir: evidence.roundDir(this.runDir, step.id, visit) };
     // `test_map: true` (#219): the code → tests map of the agent's checkout, as {{ test_map }}

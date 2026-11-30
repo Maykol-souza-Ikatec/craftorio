@@ -12,6 +12,12 @@ Step bodies several workflows share, kept once in `fragments/<name>.yaml` and in
 - The fragments ship with the app: they are read from the app folder (`fragments/`), never from
   the workspace, so a workflow copied to the workspace or a scratch folder still finds them. An
   unknown fragment or a missing step id fails the load (`steps[i].fragment: ...`).
+- #188: a fragment's fix delegations (`delegate: { agent: developer }`) go to the workflow's
+  `orchestrator.ci_fix_agent` when it sets one (an agent name or a template on the inputs: Security's
+  fixer by `inputs.kind`); a delegation to an agent the workflow does not define fails the load
+  (`Step "<id>" delegates to unknown agent "<name>".`, a template checked for each value of the inputs it reads).
+  `pr-pipeline` names the run's branch (`run_branch`, set by checkout.js `ensureRunBranch` before a step or
+  delegation reading it: a detached worktree goes on `run/<run id>`), else the developer's.
 - The supervisor's `read_workflow` returns the workflow's YAML followed by the fragments it
   includes (`fragmentSources`), so the included prompts, schemas and transitions are in its answer.
 

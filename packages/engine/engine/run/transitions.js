@@ -142,15 +142,15 @@ const methods = {
     throw new Error(`No transition matched in step "${step.id}".`);
   },
 
-  // a transition's `delegate:` (finishStep): the agent's turn on the rendered prompt → { agent, text }
+  // a transition's `delegate:` (finishStep) → { agent, text }; #188: a templated agent, run_branch named first (checkout.js)
   async delegateTurn(step, delegate, scope) {
-    this.emitEvent('log', { level: 'info', message: `${step.id} delegated to ${delegate.agent}` });
-    const res = await this.sendToAgent(delegate.agent, render(delegate.prompt, scope), { stepId: `${step.id}:delegate`, attachments: this.stepAttachments(delegate.prompt) })
-      .finally(() => this.stopWorktreeProcesses(`${step.id} delegation to ${delegate.agent}`));
-    const delegated = { agent: delegate.agent, text: res.text };
-    // #811: what a fix from the PR monitor spent and answered (pr-fix.js runPrFix)
-    this.lastDelegation = { ...delegated, usage: res.usage || null };
-    return delegated;
+    const agent = render(delegate.agent, scope).trim();
+    scope = { ...scope, run_branch: (await this.prepareRunBranch?.(delegate.prompt)) ?? scope.run_branch }; // pr-fix.js hosts lack it
+    this.emitEvent('log', { level: 'info', message: `${step.id} delegated to ${agent}` });
+    const res = await this.sendToAgent(agent, render(delegate.prompt, scope), { stepId: `${step.id}:delegate`, attachments: this.stepAttachments(delegate.prompt) })
+      .finally(() => this.stopWorktreeProcesses(`${step.id} delegation to ${agent}`));
+    this.lastDelegation = { agent, text: res.text, usage: res.usage || null }; // #811: what a PR-monitor fix spent (pr-fix.js runPrFix)
+    return { agent, text: res.text };
   },
 
   // ---- `wait:` deterministic checks between the agent's turns of a /loop (packages/engine/engine/probes.js) ----

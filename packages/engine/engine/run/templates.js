@@ -162,6 +162,10 @@ const DEVELOPER_STEPS = [
 //   {% set dev = steps | developer_output %}Branch `{{ dev.branch }}`
 const developerOutput = (steps) => DEVELOPER_STEPS.map((id) => steps?.[id]?.output).find((o) => o && typeof o === 'object') || {};
 tpl.addFilter('developer_output', developerOutput);
+// #188: the run's branch (`run_branch`, checkout.js ensureRunBranch) is set before a step or a delegation whose
+// template reads it, so a workflow with no developer step (Security) still names a branch in its PR steps:
+//   {% set branch = run_branch or (steps | developer_output).branch %}
+const readsRunBranch = (template) => /\brun_branch\b/.test(String(template ?? ''));
 
 // The E2E scenarios of a step output for a gate's message (#143): counts, one line per scenario
 // with its status and reason, the note; '' when the output has no `scenarios` (packages/engine/engine/scenarios.js).
@@ -288,6 +292,7 @@ module.exports = {
   developerOutput,
   evalExpr,
   inputsRead,
+  readsRunBranch,
   render,
   SHELL_SAFE_FILTERS,
   testsPlan,

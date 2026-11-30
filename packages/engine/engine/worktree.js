@@ -9,8 +9,8 @@
 // Lifecycle (#202): the branch is the record, the folder is temporary. Created at run start;
 // removed when the run succeeds (its local branch too, when it is merged into the base). A run that
 // fails, is cancelled or dies keeps its branch, not its folder (retireWorktree): a detached worktree
-// gets a branch (run/<run id>), uncommitted changes become a WIP commit naming the run, then the
-// folder goes. "Resume from step" recreates the folder from the branch. cleanupWorktrees (at start
+// gets a branch (run/<run id>, runBranch; #188 also before a run's PR steps), uncommitted changes become a
+// WIP commit naming the run, then the folder goes. "Resume from step" recreates the folder from the branch. cleanupWorktrees (at start
 // and periodically) does the same for runs that ended in an earlier app session.
 // Before each suite and E2E round of a local workflow (#403, syncWithBase), the branch is rebased onto
 // the local base when the base moved, so a fix that landed there meanwhile reaches the run.
@@ -488,6 +488,21 @@ async function removeWorktree({ repo, dir, base, log = () => {}, remote = true }
   return { removed: !fs.existsSync(dir), branch, branchDeleted };
 }
 
+/**
+ * The worktree's branch; a detached worktree gets one first (#202, #188): run/<run id>, with a suffix
+ * when that branch already exists. Used when a run ends (saveWork) and before its PR steps.
+ * @returns {Promise<string>}
+ */
+async function runBranch({ dir, runId }) {
+  let branch = await currentBranch(dir);
+  if (!branch) {
+    branch = `run/${runId}`;
+    if (await refExists(dir, `refs/heads/${branch}`)) branch = `${branch}-${Date.now().toString(36)}`;
+    await git(['switch', '-q', '-c', branch], dir);
+  }
+  return branch;
+}
+
 // The subject of the commit that keeps an ended run's uncommitted work (a resume restores it).
 const WIP_SUBJECT = 'WIP: uncommitted work of run';
 const wipMessage = (runId) => `${WIP_SUBJECT} ${runId}\n\nSaved by the orchestrator when the run ended without success, before its worktree folder was removed. Resume from step restores it as uncommitted work.`;
@@ -498,12 +513,7 @@ const wipMessage = (runId) => `${WIP_SUBJECT} ${runId}\n\nSaved by the orchestra
  * @returns {Promise<{ branch: string, wipCommit: string|null }>}
  */
 async function saveWork({ dir, runId }) {
-  let branch = await currentBranch(dir);
-  if (!branch) {
-    branch = `run/${runId}`;
-    if (await refExists(dir, `refs/heads/${branch}`)) branch = `${branch}-${Date.now().toString(36)}`;
-    await git(['switch', '-q', '-c', branch], dir);
-  }
+  const branch = await runBranch({ dir, runId });
   unlinkDeps(dir); // the shared dependency cache's links are never committed
   if (!(await git(['status', '--porcelain'], dir))) return { branch, wipCommit: null };
   await git(['add', '-A'], dir);
@@ -870,6 +880,7 @@ module.exports = {
   restackOnParent,
   restoreWork,
   retireWorktree,
+  runBranch,
   syncForkBase,
   syncWithBase,
   tryGit,

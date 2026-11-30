@@ -14,6 +14,8 @@
 // #116 `checkDeveloperCommit`: a writing `develop` step (#130: or refactor.yaml's `refactor`, templates.js
 // DEVELOPER_STEPS) that leaves the worktree detached or with uncommitted changes fails at once; otherwise its
 // output carries the worktree's real branch.
+// #188 `ensureRunBranch`: before a step or a delegation whose text reads `run_branch` (the PR steps), the worktree is
+// put on a named branch (run/<run id> when detached) and ctx.run_branch names it.
 // The git operations themselves are packages/engine/engine/worktree.js.
 
 'use strict';
@@ -34,6 +36,7 @@ const {
   removeWorktree,
   restoreWork,
   retireWorktree,
+  runBranch,
   syncWithBase,
 } = require('../worktree');
 const capabilities = require('../capabilities');
@@ -44,6 +47,8 @@ const testPaths = require('../test-paths');
 const { scratchWorkspace } = require('../../domains/local/local-preview');
 const {
   DEVELOPER_STEPS,
+  developerOutput,
+  readsRunBranch,
   render,
 } = require('./templates');
 const {
@@ -474,6 +479,38 @@ const methods = {
       const b = execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: this.worktree.workDir || this.worktree.dir, encoding: 'utf8', windowsHide: true, timeout: 10000 }).trim();
       return b && b !== 'HEAD' ? b : null;
     } catch { return null; }
+  },
+
+  // #188: the run's branch for its PR steps (`run_branch` in the templates, fragments/pr-pipeline.yaml), in ctx.run_branch:
+  // the worktree's branch, a detached worktree put on run/<run id> first (worktree.js runBranch), so the CI Pusher
+  // pushes a named branch whatever step wrote the work (Security's fixers commit on the detached HEAD). Without a
+  // worktree: the developer's branch, else the first step output naming one (Security's fixers), else the
+  // repository's checked-out branch; '' when none.
+  async ensureRunBranch() {
+    const wt = this.worktree;
+    let branch = '';
+    if (wt) {
+      const before = await currentBranch(wt.dir);
+      branch = before || await runBranch({ dir: wt.dir, runId: this.runId });
+      if (!before) this.emitEvent('log', { level: 'info', message: `worktree: the run's work was on a detached HEAD; it is now on branch ${branch}` });
+    } else {
+      const named = (o) => (o && typeof o.branch === 'string' && o.branch.trim()) || '';
+      const repo = String(this.ctx.worktree_dir || '');
+      branch = named(developerOutput(this.ctx.steps))
+        || (this.wf.steps || []).map((s) => named(this.ctx.steps[s.id]?.output)).find(Boolean)
+        || (repo && fs.existsSync(repo) ? await currentBranch(repo) : '')
+        || '';
+    }
+    this.ctx.run_branch = branch;
+    return branch;
+  },
+
+  // #188: before an agent step or a delegation (workflow.js runAgentStep, transitions.js delegateTurn):
+  // ensureRunBranch only when one of its texts reads run_branch, so no run/<run id> branch is left behind by steps
+  // before the work is written. The branch, or undefined when no text reads it.
+  async prepareRunBranch(...texts) {
+    if (texts.some(readsRunBranch)) return this.ensureRunBranch();
+    return undefined;
   },
 
   // #116: after a writing `develop` step (#130: or `refactor`), the run's worktree must be on a branch with everything committed (a

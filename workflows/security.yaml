@@ -36,7 +36,9 @@
 #     and rotate steps; history_gate proposes `git filter-repo` with its consequences, and rewrite_history runs
 #     only on its `rewrite`. The run never force-pushes.
 #   - Mode as fix.yaml (#130): Local, Remote PR, Fork + PR; a public repository's run writes neutral commit
-#     messages (#158, the run's issue is a security one).
+#     messages (#158, the run's issue is a security one). Remote / Fork + PR (#188): ci pushes the run's branch (the
+#     worktree is put on run/<run id> when the fixers left it detached) and a CI failure goes to the fixer of the
+#     finding's kind (orchestrator.ci_fix_agent: dependency_fixer for dependency and malicious, else code_fixer).
 #   - The end suggests a patch release (outputs.patch_release); the owner decides when to publish it.
 # =============================================================================
 apiVersion: craftorio/v1
@@ -225,6 +227,8 @@ orchestrator:
     base: "{{ inputs.base_branch }}"
     remote: "{{ inputs.mode != 'local' }}"
     fork: "{{ inputs.mode == 'fork' }}"
+  # #188: the PR steps' fix delegations (fragments/pr-pipeline.yaml) go to the fixer of the finding's kind
+  ci_fix_agent: "{{ 'dependency_fixer' if inputs.kind in ['dependency', 'malicious'] else 'code_fixer' }}"
   supervisor:
     enabled: true
     on_call: true
