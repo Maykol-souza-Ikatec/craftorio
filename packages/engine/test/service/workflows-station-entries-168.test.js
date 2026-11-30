@@ -5,30 +5,58 @@ const assert = require('node:assert/strict');
 const { makeService } = require('./helpers');
 const RunProgress = require('../../../shared/run-progress-model');
 
-const listed = (api, file) => api['workflows:list']().find((w) => w.file === file);
+const listed = (api, file) => {
+  const wf = api['workflows:list']().find((w) => w.file === file);
+  assert.ok(wf, `${file} is listed`);
+  assert.ok(!wf.error, `${file} loads: ${wf.error}`);
+  return wf;
+};
 const naOf = (wf, values) => RunProgress.workflowStations({ steps: wf.steps, groups: wf.groups || [], mode: values.mode ?? values.validation ?? null, values }).filter((s) => s.na).map((s) => s.name);
 
 test('workflows:list: Security\'s Secret does not apply to a dependency item, and applies to a secret one', (t) => {
   const { api } = makeService(t);
   const wf = listed(api, 'security.yaml');
-  assert.ok(wf && !wf.error, 'security.yaml is listed');
   assert.deepEqual(naOf(wf, { kind: 'dependency', mode: 'remote' }), ['Secret']);
+  assert.deepEqual(naOf(wf, { kind: 'code', mode: 'remote' }), ['Secret']);
   assert.deepEqual(naOf(wf, { kind: 'secret', mode: 'remote' }), []);
+});
+
+test('workflows:list: write-doc\'s Issues does not apply to an intent or a spec, and applies to a plan', (t) => {
+  const { api } = makeService(t);
+  const wf = listed(api, 'write-doc.yaml');
+  assert.deepEqual(naOf(wf, { document: 'intent' }), ['Issues']);
+  assert.deepEqual(naOf(wf, { document: 'spec' }), ['Issues']);
+  assert.deepEqual(naOf(wf, { document: 'plan' }), []);
 });
 
 test('workflows:list: a station also entered unguarded (sequential, another transition) applies whatever the mode', (t) => {
   const { api } = makeService(t);
   for (const [file, values] of [['analyze-project.yaml', { mode: 'auto' }], ['issue.yaml', { mode: 'validated' }], ['issue.yaml', { mode: 'auto' }]]) {
-    const wf = listed(api, file);
-    if (!wf || wf.error) continue;
-    assert.deepEqual(naOf(wf, values), [], `${file} with ${JSON.stringify(values)}`);
+    assert.deepEqual(naOf(listed(api, file), values), [], `${file} with ${JSON.stringify(values)}`);
   }
 });
 
-test('workflows:list: transitions keep their when and routes; a step lists its own routes', (t) => {
+test('workflows:list: a transition keeps its goto and when, whatever input it reads', (t) => {
   const { api } = makeService(t);
   const wf = listed(api, 'security.yaml');
-  const all = wf.steps.flatMap((s) => s.transitions);
-  assert.ok(all.some((tr) => tr.goto && !/inputs\.mode\b/.test(tr.when || '')), 'transitions not about a mode are listed');
-  assert.ok(wf.steps.every((s) => Array.isArray(s.routes)));
+  const review = wf.steps.find((s) => s.id === 'code_review');
+  assert.ok(review, 'security.yaml has code_review');
+  assert.ok(review.transitions.some((tr) => ['rotation_gate', 'history_gate', 'rewrite_history'].includes(tr.goto) && /inputs\.kind\s*==\s*['"]secret['"]/.test(tr.when || '')), 'the guarded entry into Secret is listed with its when');
+  assert.ok(review.transitions.every((tr) => tr.when === undefined || typeof tr.when === 'string'));
+});
+
+test('workflows:list: feature\'s validation gates (inputs.validation) reach the stations in validated mode only', (t) => {
+  // the list used to keep only `inputs.mode` transitions, so feature's `inputs.validation == 'validated'` gates were lost
+  const { api } = makeService(t);
+  const wf = listed(api, 'feature.yaml');
+  const gates = (validation) => RunProgress.workflowStations({ steps: wf.steps, groups: wf.groups || [], mode: validation, values: { validation } }).filter((s) => s.gate).length;
+  assert.ok(gates('validated') > 0, 'validated mode shows its human gate stations');
+  assert.equal(gates('auto'), 0);
+  assert.deepEqual(naOf(wf, { validation: 'validated' }), [], 'no feature station is na in validated mode');
+});
+
+test('workflows:list: every step lists its own routes as an array of step ids', (t) => {
+  const { api } = makeService(t);
+  const wf = listed(api, 'security.yaml');
+  assert.ok(wf.steps.every((s) => Array.isArray(s.routes) && s.routes.every((r) => typeof r === 'string')));
 });
