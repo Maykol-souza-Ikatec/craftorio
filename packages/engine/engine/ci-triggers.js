@@ -100,9 +100,10 @@ const GITLAB_NON_BRANCH_REFS = [
 
 // whether a branch name taken from a rule or an `only:` ref names the branch (no branch: a branch other than the base)
 function gitlabRefNames(/** @type {string} */ ref, /** @type {string} */ branch, /** @type {string[]} */ bases) {
-  const re = /^\/(.*)\/[a-z]*$/.exec(ref);
+  const re = /^\/(.*)\/([a-z]*)$/.exec(ref);
   if (!branch) return re ? true : !bases.includes(ref);
-  if (re) { try { return new RegExp(re[1]).test(branch); } catch { return true; } }
+  // GitLab's flags that change a match (i, m, s); the others do not apply to a single test
+  if (re) { try { return new RegExp(re[1], re[2].replace(/[^ims]/g, '')).test(branch); } catch { return true; } }
   return ref === branch;
 }
 
@@ -113,6 +114,7 @@ function gitlabIfRuns(/** @type {string} */ cond, /** @type {string} */ branch, 
   if (/merge_request_event/.test(c)) return false; // the MR pipeline, counted by mrRule
   if (/^\$CI_COMMIT_TAG$/.test(c)) return false;
   if (/\$CI_PIPELINE_SOURCE\s*==\s*["'](schedule|web|api|trigger|pipeline|chat|external_pull_request_event)["']/.test(c) && !/\|\||&&/.test(c)) return false;
+  if (/\|\||&&/.test(c)) return true; // a compound condition it cannot read
   if (/^\$CI_COMMIT_(BRANCH|REF_NAME)\s*==\s*\$CI_DEFAULT_BRANCH$/.test(c)) return branch ? bases.includes(branch) : false;
   const eq = /^\$CI_COMMIT_(?:BRANCH|REF_NAME)\s*(==|=~)\s*(["'](.*)["']|\/.*\/[a-z]*)$/.exec(c);
   if (eq) return gitlabRefNames(eq[1] === '==' ? eq[3] : eq[2], branch, bases);
@@ -129,7 +131,8 @@ function gitlabJobRuns(/** @type {any} */ job, /** @type {string} */ branch, /**
   if (Array.isArray(job.rules)) return gitlabRulesRun(job.rules, branch, bases);
   const except = onlyRefs(job.except);
   if (except.includes('branches') || (branch && except.some((r) => gitlabRefNames(r, branch, bases)))) return false;
-  if (job.only == null) return true;
+  // no `only:`, or `only:` as a map with no refs (changes, variables): every branch
+  if (job.only == null || (typeof job.only === 'object' && !Array.isArray(job.only) && job.only.refs == null)) return true;
   return onlyRefs(job.only).some((r) => r === 'branches' || (!GITLAB_NON_BRANCH_REFS.includes(r) && gitlabRefNames(r, branch, bases)));
 }
 
