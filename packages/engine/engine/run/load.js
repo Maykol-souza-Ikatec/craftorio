@@ -491,7 +491,7 @@ function loadWorkflow(file) {
   runChecks(WORKFLOW_CHECKS, root, { prefix: '', wf: root, file, mcpServers: root.mcp_servers || {} });
   // #286: problems that do not stop a run, shown on the workflow's screen (not enumerable, so
   // nothing that walks the workflow's keys sees it); a templated provider is checked per run
-  Object.defineProperty(wf, 'warnings', { value: silentEfforts(wf), enumerable: false, writable: true });
+  Object.defineProperty(wf, 'warnings', { value: [...silentEfforts(wf), ...outputsWithoutToJson(wf)], enumerable: false, writable: true });
   // #631: the workflow's name (metadata.name) at the top too, not enumerable like warnings
   if (!Object.hasOwn(wf, 'name')) Object.defineProperty(wf, 'name', { value: wf.metadata?.name, enumerable: false, writable: true });
   return wf;
@@ -588,6 +588,14 @@ function silentEfforts(wf) {
     if (p && !(Array.isArray(p.effort_args) && p.effort_args.length)) out.push(`the effort of ${name} is not passed: its provider has no effort_args`);
   }
   return out;
+}
+
+// #190: an array/object output whose value is a single `{{ steps.… }}` expression without a filter
+// renders an object as text ("[object Object]") instead of JSON
+function outputsWithoutToJson(wf) {
+  return Object.entries(wf.outputs || {})
+    .filter(([, o]) => ['array', 'object'].includes(o?.type) && /^\s*\{\{\s*steps\.[^{}|]*\}\}\s*$/.test(String(o?.value ?? '')))
+    .map(([name]) => `the output ${name} renders an object as text: add | to_json to its value`);
 }
 
 // `outputs:` (#134): the run's result contract, { <name>: { type, description, value, default? } }. `value` is a

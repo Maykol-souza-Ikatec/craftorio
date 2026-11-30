@@ -140,7 +140,7 @@ outputs:
   components:
     type: array
     description: The kit's component catalogue (also in kit/kit.json).
-    value: "{{ steps.components.output.components }}"
+    value: "{{ steps.components.output.components | to_json }}"
 
 # -----------------------------------------------------------------------------
 observability:

@@ -162,7 +162,8 @@ function takeHandoff(text) {
 const methods = {
   // The declared `outputs:` filled from the run (#134): each value template rendered over the context
   // plus `run`, parsed as JSON for a type other than string; empty or unparsable → null (logged), or the
-  // output's own `default` (#46, a string output that is empty rather than missing).
+  // output's own `default` (#46, a string output that is empty rather than missing). An array/object
+  // that rendered "[object Object]" (no `| to_json`, #190) is logged as such, not as a parse error.
   computeOutputs() {
     const defs = this.wf.outputs;
     if (!defs) return undefined;
@@ -173,7 +174,9 @@ const methods = {
       try {
         const text = render(def.value, scope).trim();
         const type = def.type || 'string';
-        if (text && text !== 'null') {
+        if ((type === 'array' || type === 'object') && text.includes('[object Object]')) {
+          this.emitEvent('log', { level: 'warn', message: `Output ${name} rendered an object as text: add \`| to_json\` to its value` });
+        } else if (text && text !== 'null') {
           value = type === 'string' ? text : JSON.parse(text);
           if (type === 'array' && !Array.isArray(value)) value = [value];
           if ((type === 'number' || type === 'integer') && typeof value !== 'number') value = Number(value);
