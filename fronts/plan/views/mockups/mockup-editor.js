@@ -65,6 +65,9 @@
     // chat-edit's model for a screen made before #194, until the user picks another in the chat); modelFor: the slug they were read for
     // (its screen found), modelDefaultFor: the slug the default was set for while the screen was not found
     provider: null, model: null, modelFor: null, modelDefaultFor: null,
+    // #194 screenModel: the screen's own { provider, model } (null before #194); loaderEstimate: the service's
+    // generate-screen estimate for it, shown by the first version's loader
+    loaderEstimate: null, screenModel: null,
   };
   const frames = () => window.MockupModel.FRAMES;
   const money = (n) => (window.I18n?.formatCost ? window.I18n.formatCost(n) : `$${(Number(n) || 0).toFixed(2)}`);
@@ -508,7 +511,9 @@
             </div>
           </div>`;
       } else {
-        const e = window.MockupModel.estimateCost('generate-screen', { provider: ed.provider, model: ed.model });
+        // #194 the screen's own designer; a screen without one: generate-screen's default (not the chat's model)
+        // (the service's answer, mockups:estimate, once it arrives; the page's MockupModel until then)
+        const e = ed.loaderEstimate || window.MockupModel.estimateCost('generate-screen', ed.screenModel || {});
         box.innerHTML = `
           <div class="mockups-loader" role="status" data-testid="mockup-designer-loader">
             <span class="spinner" aria-hidden="true"></span>
@@ -580,6 +585,15 @@
     } catch (e) { errorLine(errMsg(e)); }
     const item = ed.screens.find((s) => s.slug === slug);
     ed.designer = item?.designer || null;
+    ed.screenModel = item?.designer_model ? { provider: item.designer_provider || 'claude', model: item.designer_model } : null;
+    ed.loaderEstimate = null;
+    if (ed.designer && !ed.designer.failed && api.estimateMockupCost) {
+      Promise.resolve(api.estimateMockupCost('generate-screen', ed.screenModel?.provider, ed.screenModel?.model)).then((e) => {
+        if (!e || ed.slug !== slug || !ed.designer || ed.designer.failed) return;
+        ed.loaderEstimate = e;
+        renderDesigner();
+      }).catch(() => { /* the loader keeps the page's estimate */ });
+    }
     // the screen's model, read again until the screen is found (a failed read keeps the default for now)
     if (ed.modelFor !== slug && (item || ed.modelDefaultFor !== slug)) {
       ed.modelDefaultFor = slug;
@@ -597,6 +611,10 @@
     renderCost();
     renderVersions();
     renderFlows();
+    // #194 the chat's model select follows the CLIs' state (env:details), which may arrive after this draw
+    if (typeof loadCliStatus === 'function') {
+      Promise.resolve(loadCliStatus()).then(() => renderCost()).catch(() => { /* the select keeps the known states */ });
+    }
   }
 
   // ---- the designer chat ------------------------------------------------------------------------
