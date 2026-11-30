@@ -7,8 +7,8 @@
 //   (`state.runs`, onEvent, hydrateRun, viewOf, openPastRun), the runs in progress and their gates from the engine (`loadActiveRuns`
 //   over runs:active, on load, focus, reconnect and after run events, so the sidebar's "waiting
 //   for you" survives a reload) and how a run is opened (selectRun, showRun, openGateOf);
-// - navigation: init(), showView, the sidebar's Run item and runs menu (renderNavRuns), the top
-//   bar (renderHeader) and render(), which also draws the Run screen while it shows;
+// - navigation: init(), showView, the top bar (renderHeader) and render(), which also draws the
+//   Run screen while it shows (the sidebar's Run item and runs menu: run-meta.js, renderNavRuns);
 // - what the frame shows over any screen: desktop notifications' context, developer mode, the
 //   confirm dialog, toasts.
 // Shared pieces with a file of their own: start-drawer.js, usage-widget.js, gate-panel.js,
@@ -800,6 +800,8 @@ function runInfo(x) {
     chain: ChainModel.runChain(x), // its chain (#134)
     // `type: workflow` steps (#174): the run that started this one, the runs this one started
     parentRun: x.parent_run || x.parentRun || null, childRuns: [...(x.childRuns || [])],
+    // the run a roadmap Retry replaced (#112), when the source carries it (#199, RunAttempts)
+    retryOf: x.retryOf || x.retry_of || null,
   };
 }
 

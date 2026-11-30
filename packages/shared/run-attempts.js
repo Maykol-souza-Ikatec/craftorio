@@ -1,8 +1,11 @@
 // @ts-check
 // Run attempts (#199): the runs a Retry replaced, folded under the latest attempt, pure (no DOM, no
-// files, never changes what it is given). One rule for every list of runs: the sidebar's run list
+// files, never changes what it is given). The rule for a list of runs: the sidebar's run list
 // (packages/ui-kit/run-meta.js, renderNavRuns) reads it; it loads in node (require) and in the
-// renderer (<script>, window.RunAttempts), like roadmap-model.js.
+// renderer (<script>, window.RunAttempts), like roadmap-model.js. It also takes the Runs screen's
+// rows (runId), but that screen does not fold them: it is paginated (an attempt and the run it
+// replaced may sit on different pages) and already marks each retried run with its Retry badge
+// (retryOf, #112). There is no separate run picker any more: the sidebar's list is it.
 //
 // group(runs) → [{ run, attempt, earlier }]
 //   runs: plain run objects, `id` (the sidebar's) or `runId` (the Runs screen's rows), status,

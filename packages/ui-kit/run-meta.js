@@ -121,7 +121,9 @@ function navRunState(list) {
 // #199: one card per item: the runs a Retry replaced (RunAttempts.group, packages/shared/run-attempts.js)
 // fold under the latest attempt, whose card reads "attempt N" (the roadmap card's wording) and its
 // own state; a <details> under it lists the earlier attempts (state, when, why it failed), each
-// opening its run. A run at a gate is never folded. Moved out of app.js with #199.
+// opening its run. A run at a gate is never folded. The attempts are grouped over every run in
+// state.runs (a Retry that ended with success still hides the run it replaced). Moved out of app.js
+// with #199.
 function renderNavRuns() {
   const gates = pendingGates().length;
   const badge = $('#nav-run-gates');
@@ -130,8 +132,11 @@ function renderNavRuns() {
   badge.title = t('app.approvals_waiting_click_to_review', { count: gates });
   const all = navRunsList();
   const byId = new Map(all.map((v) => [v.run.id, v]));
+  // grouped over every run the window knows (a finished latest attempt still folds the run it
+  // replaced), then only the groups whose latest attempt is listed are shown
+  const known = [...state.runs.values()].filter((v) => v.run);
   const groups = typeof RunAttempts === 'object'
-    ? RunAttempts.group(all.map((v) => ({ ...v.run, waiting: v.approvals.size > 0 }))).map((g) => ({ v: byId.get(g.run.id), attempt: g.attempt, earlier: g.earlier }))
+    ? RunAttempts.group(known.map((v) => ({ ...v.run, waiting: v.approvals.size > 0 }))).filter((g) => byId.has(g.run.id)).map((g) => ({ v: byId.get(g.run.id), attempt: g.attempt, earlier: g.earlier }))
     : all.map((v) => ({ v, attempt: 1, earlier: [] }));
   const list = groups.map((g) => g.v);
   askPrStates(list.map((v) => v.run));
@@ -164,7 +169,9 @@ function renderNavRuns() {
       <span class="status-dot"></span>
       <span class="nav-run-text"><span class="nav-run-sub"><span class="nav-run-at">${esc(statusLabel(e))}</span><span class="nav-run-when">${esc(fmtRelative(new Date(e.finishedAt || e.startedAt).toISOString()))}</span></span>${e.error ? `<span class="nav-run-error">${esc(e.error)}</span>` : ''}</span>
     </button>`).join('');
-    return `<div class="nav-run-group">${card}<details class="nav-run-attempts" data-attempts="${esc(r.id)}"><summary data-testid="nav-run-attempts">${esc(t('app.earlier_attempts', { count: earlier.length }))}</summary>${rows}</details></div>`;
+    // unfolded when the open run is one of its earlier attempts, so the selected row stays visible
+    const opened = earlier.some((e) => e.id === state.runId) ? ' open' : '';
+    return `<div class="nav-run-group">${card}<details class="nav-run-attempts" data-attempts="${esc(r.id)}"${opened}><summary data-testid="nav-run-attempts">${esc(t('app.earlier_attempts', { count: earlier.length }))}</summary>${rows}</details></div>`;
   }).join('');
   if (box.dataset.html === html) return;
   box.dataset.html = html;
