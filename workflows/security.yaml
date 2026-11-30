@@ -666,6 +666,7 @@ steps:
         set: { tested: "no test command" }
       - when: "output.approved and no_test_command and inputs.no_tests != 'ask' and inputs.mode != 'local' and inputs.ci != 'pr+release'"
         goto: pr_open
+        set: { tested: "no test command" }
       - when: "output.approved and no_test_command and inputs.no_tests != 'ask' and inputs.mode != 'local'"
         goto: ci
         set: { tested: "no test command" }
@@ -706,6 +707,7 @@ steps:
         set: { tested: "{{ '' if output.status == 'pass' else ('no test command' if output.no_command else 'no tests') }}" }
       - when: "(output.status == 'pass' or (output.status == 'not_run' and (output.no_command or inputs.no_tests != 'ask'))) and inputs.mode != 'local' and inputs.ci != 'pr+release'"
         goto: pr_open
+        set: { tested: "{{ '' if output.status == 'pass' else ('no test command' if output.no_command else 'no tests') }}" }
       - when: "(output.status == 'pass' or (output.status == 'not_run' and (output.no_command or inputs.no_tests != 'ask'))) and inputs.mode != 'local'"
         goto: ci
         set: { tested: "{{ '' if output.status == 'pass' else ('no test command' if output.no_command else 'no tests') }}" }

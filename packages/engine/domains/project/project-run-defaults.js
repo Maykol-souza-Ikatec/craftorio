@@ -219,8 +219,8 @@ const str = (v) => (typeof v === 'string' && v.trim() ? v.trim() : null);
 
 // #184: the CI files read now (a change on the base is seen by the next run), else the Ways of working profile's;
 // null: the workflow's default (pr+release: wait for the PR's checks)
-function ciDefault(folder, profile) {
-  const found = folder ? ciKindOf(folder) : 'none';
+function ciDefault(folder, profile, base) {
+  const found = folder ? ciKindOf(folder, { base }) : 'none';
   if (found !== 'none') return found;
   return PROFILE.ci.includes(profile.ci) ? profile.ci : null;
 }
@@ -247,7 +247,7 @@ function runDefaultsWith({ project, profile = null, defaultBranch = null } = {})
   const variant = wizardVariant(project);
   const defaults = {
     kind,
-    ci: ciDefault(folder, p),
+    ci: ciDefault(folder, p, defaultBranch),
     variant,
     mode,
     test_order: variantTestOrder(variant),

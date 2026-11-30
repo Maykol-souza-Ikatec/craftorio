@@ -132,7 +132,10 @@ Human gates (feedback, choices, summaries), the supervisor, refused tool calls, 
   minutes ran out) + `infra_output` → the same, with `infra_output` (its templates see
   `probe.detail`; `software-development` routes it to `ci_failed` as `failure_class: infra`);
   anything else, or a probe error (`probe_error` warn) →
-  the agent turn, whose prompt says why (`st.probeNews`). `pr_changes` compares a fingerprint
+  the agent turn, whose prompt says why (`st.probeNews`). `none` + `no_trigger_output` (#184): before the
+  grace, the worktree's CI triggers are read on the run's branch (`engine/ci-triggers.js`, `ciRunsOnPrs`,
+  once per visit); with no trigger for the PR/MR, the step finishes at once with `no_trigger_output`
+  (no grace, no agent turn). `pr_changes` compares a fingerprint
   taken right after each agent turn (`afterAgentTurn`). Probe polls do not count as visits
   (mock sequences stay per agent visit). Events `step.probe`; `summary.probes`. The `probe`
   constructor option replaces the run's machine adapter's (tests); simulations use `MOCK_PROBES`

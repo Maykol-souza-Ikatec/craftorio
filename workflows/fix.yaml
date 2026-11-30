@@ -394,6 +394,7 @@ steps:
         set: { tested: "no tests" }
       - when: "approved and inputs.mode != 'local' and inputs.ci != 'pr+release'"
         goto: pr_open
+        set: { tested: "{{ ('no test command' if steps.suite.output.no_command else 'no tests') if steps.suite.output and steps.suite.output.status == 'not_run' else vars.tested or '' }}" }
       - when: "approved and inputs.mode != 'local'"
         goto: ci
         set: { tested: "{{ ('no test command' if steps.suite.output.no_command else 'no tests') if steps.suite.output and steps.suite.output.status == 'not_run' else vars.tested or '' }}" }

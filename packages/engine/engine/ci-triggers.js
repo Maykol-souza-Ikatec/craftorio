@@ -4,11 +4,13 @@
 // - runsOnPullRequests(folder, { branch }): whether a pull/merge request of the run's branch gets a check:
 //   a GitHub workflow (.github/workflows/*.yml|yaml) whose `on:` has pull_request, pull_request_target, or a push
 //   whose branch filter matches the branch (no filter: every branch; `!` patterns and branches-ignore exclude;
-//   tags only: no branch); a .gitlab-ci.yml whose workflow or job rules test merge_request_event, or a job
-//   whose `only:` lists merge_requests. Without a branch (the Ways of working profile), a push counts when its
-//   filter names a branch other than main / master. A CI file that is not valid YAML counts as running on
-//   pull requests (the engine keeps waiting for checks rather than skip one).
-// - ciKindOf(folder, { branch }): none (no CI file), release (CI files, none on pull/merge requests) or
+//   tags only: no branch); a .gitlab-ci.yml whose workflow or job rules test merge_request_event, a job
+//   whose `only:` lists merge_requests, or a job the branch's push pipeline runs (the MR's head pipeline: no
+//   rules / only, `only: branches`, a rule or ref naming the branch, an `if:` it cannot read; `include:` counts).
+//   Without a branch (the Ways of working profile), a push counts when its filter names a branch other than
+//   the base (`base`: the repository's default branch, else main / master). A CI file that is not valid YAML
+//   counts as running on pull requests (the engine keeps waiting for checks rather than skip one).
+// - ciKindOf(folder, { branch, base }): none (no CI file), release (CI files, none on pull/merge requests) or
 //   pr+release; the profile's `ci` (service/areas/workflow-interview.js ciOf) and a project's run default
 //   (domains/project/project-run-defaults.js).
 // - ciTriggerMethods.ciRunsOnPrs / noCheckYet: the engine's `ci` step asks them before its grace (run/transitions.js pollStep).
@@ -47,33 +49,100 @@ function branchesInclude(/** @type {string[]} */ patterns, /** @type {string} */
 }
 
 // whether a workflow's push trigger runs on the branch (no branch: on some branch other than the base)
-function pushRuns(/** @type {any} */ push, /** @type {string} */ branch) {
+function pushRuns(/** @type {any} */ push, /** @type {string} */ branch, /** @type {string[]} */ bases) {
   if (!push || typeof push !== 'object') return true; // `on: push` / `push:` with nothing: every branch
   const branches = list(push.branches);
   const ignore = list(push['branches-ignore']);
   if (!branches.length && !ignore.length) return !push.tags && !push['tags-ignore'];
   if (branch) return branches.length ? branchesInclude(branches, branch) : !ignore.some((p) => branchMatch(p, branch));
-  return ignore.length > 0 || branches.some((p) => !p.startsWith('!') && !BASE_BRANCHES.includes(p));
+  return ignore.length > 0 || branches.some((p) => !p.startsWith('!') && !bases.includes(p));
 }
 
 // a GitHub workflow document → whether it runs on the branch's pull request
-function githubRunsOnPr(/** @type {any} */ doc, /** @type {string} */ branch) {
+function githubRunsOnPr(/** @type {any} */ doc, /** @type {string} */ branch, /** @type {string[]} */ bases) {
   if (!doc || typeof doc !== 'object') return false;
   // YAML 1.1 readers take `on` for true
   const on = doc.on ?? doc['true'];
   const events = typeof on === 'string' ? { [on]: null } : Array.isArray(on) ? Object.fromEntries(on.map((e) => [String(e), null])) : on && typeof on === 'object' ? on : {};
   if (PR_EVENTS.some((e) => e in events)) return true;
-  return 'push' in events && pushRuns(events.push, branch);
+  return 'push' in events && pushRuns(events.push, branch, bases);
 }
 
 const mrRule = (/** @type {any} */ rules) => Array.isArray(rules) && rules.some((r) => /merge_request_event/.test(String(r?.if || '')));
-const mrOnly = (/** @type {any} */ only) => list(Array.isArray(only) || typeof only === 'string' ? only : only?.refs).includes('merge_requests');
+const onlyRefs = (/** @type {any} */ only) => list(Array.isArray(only) || typeof only === 'string' ? only : only?.refs);
+const mrOnly = (/** @type {any} */ only) => onlyRefs(only).includes('merge_requests');
 
-// a .gitlab-ci.yml document → whether a merge request gets a pipeline
-function gitlabRunsOnMr(/** @type {any} */ doc) {
+// top-level keys of a .gitlab-ci.yml that are not jobs
+const GITLAB_GLOBAL_KEYS = [
+  'after_script',
+  'before_script',
+  'cache',
+  'default',
+  'image',
+  'include',
+  'services',
+  'stages',
+  'variables',
+  'workflow',
+];
+// `only:` refs that never run a branch's push pipeline
+const GITLAB_NON_BRANCH_REFS = [
+  'api',
+  'chat',
+  'external',
+  'merge_requests',
+  'pipelines',
+  'schedules',
+  'tags',
+  'triggers',
+  'web',
+];
+
+// whether a branch name taken from a rule or an `only:` ref names the branch (no branch: a branch other than the base)
+function gitlabRefNames(/** @type {string} */ ref, /** @type {string} */ branch, /** @type {string[]} */ bases) {
+  const re = /^\/(.*)\/[a-z]*$/.exec(ref);
+  if (!branch) return re ? true : !bases.includes(ref);
+  if (re) { try { return new RegExp(re[1]).test(branch); } catch { return true; } }
+  return ref === branch;
+}
+
+// a rule's `if:` → whether it may hold on a push pipeline of the branch (an expression it cannot read: yes)
+function gitlabIfRuns(/** @type {string} */ cond, /** @type {string} */ branch, /** @type {string[]} */ bases) {
+  const c = cond.trim();
+  if (!c) return true;
+  if (/merge_request_event/.test(c)) return false; // the MR pipeline, counted by mrRule
+  if (/^\$CI_COMMIT_TAG$/.test(c)) return false;
+  if (/\$CI_PIPELINE_SOURCE\s*==\s*["'](schedule|web|api|trigger|pipeline|chat|external_pull_request_event)["']/.test(c) && !/\|\||&&/.test(c)) return false;
+  if (/^\$CI_COMMIT_(BRANCH|REF_NAME)\s*==\s*\$CI_DEFAULT_BRANCH$/.test(c)) return branch ? bases.includes(branch) : false;
+  const eq = /^\$CI_COMMIT_(?:BRANCH|REF_NAME)\s*(==|=~)\s*(["'](.*)["']|\/.*\/[a-z]*)$/.exec(c);
+  if (eq) return gitlabRefNames(eq[1] === '==' ? eq[3] : eq[2], branch, bases);
+  return true;
+}
+
+// a job's (or workflow's) rules → whether one of them may run it on a push pipeline of the branch
+function gitlabRulesRun(/** @type {any[]} */ rules, /** @type {string} */ branch, /** @type {string[]} */ bases) {
+  return rules.some((r) => r && typeof r === 'object' && r.when !== 'never' && gitlabIfRuns(String(r.if || ''), branch, bases));
+}
+
+// a job → whether it runs on a push pipeline of the branch (GitLab's branch pipeline is the MR's head pipeline)
+function gitlabJobRuns(/** @type {any} */ job, /** @type {string} */ branch, /** @type {string[]} */ bases) {
+  if (Array.isArray(job.rules)) return gitlabRulesRun(job.rules, branch, bases);
+  const except = onlyRefs(job.except);
+  if (except.includes('branches') || (branch && except.some((r) => gitlabRefNames(r, branch, bases)))) return false;
+  if (job.only == null) return true;
+  return onlyRefs(job.only).some((r) => r === 'branches' || (!GITLAB_NON_BRANCH_REFS.includes(r) && gitlabRefNames(r, branch, bases)));
+}
+
+// a .gitlab-ci.yml document → whether a merge request of the branch gets a pipeline: an MR rule, or a job its push
+// pipeline runs (no rules / only: every branch); an `include:` it cannot read counts as running
+function gitlabRunsOnMr(/** @type {any} */ doc, /** @type {string} */ branch = '', /** @type {string[]} */ bases = BASE_BRANCHES) {
   if (!doc || typeof doc !== 'object') return false;
   if (mrRule(doc.workflow?.rules)) return true;
-  return Object.values(doc).some((job) => job && typeof job === 'object' && (mrRule(job.rules) || mrOnly(job.only)));
+  const jobs = Object.entries(doc).filter(([k, job]) => !GITLAB_GLOBAL_KEYS.includes(k) && !k.startsWith('.') && job && typeof job === 'object' && !Array.isArray(job)).map(([, job]) => job);
+  if (jobs.some((job) => mrRule(job.rules) || mrOnly(job.only))) return true;
+  if (doc.include) return true;
+  if (Array.isArray(doc.workflow?.rules) && !gitlabRulesRun(doc.workflow.rules, branch, bases)) return false;
+  return jobs.some((job) => gitlabJobRuns(job, branch, bases));
 }
 
 // the CI files of the folder: [{ kind: 'github' | 'gitlab', doc }]
@@ -88,19 +157,22 @@ function ciFiles(/** @type {string} */ folder) {
   return out;
 }
 
-const onPr = (/** @type {{ kind: string, doc: any }[]} */ files, /** @type {string} */ branch) =>
-  files.some(({ kind, doc }) => doc === INVALID || (kind === 'gitlab' ? gitlabRunsOnMr(doc) : githubRunsOnPr(doc, branch)));
+// the base branches: the repository's default branch when known, else main / master
+const basesOf = (/** @type {string | null | undefined} */ base) => (base ? [base] : BASE_BRANCHES);
 
-/** @param {string} folder @param {{ branch?: string }} [opts] */
-function runsOnPullRequests(folder, { branch = '' } = {}) {
-  return onPr(ciFiles(folder), branch);
+const onPr = (/** @type {{ kind: string, doc: any }[]} */ files, /** @type {string} */ branch, /** @type {string[]} */ bases) =>
+  files.some(({ kind, doc }) => doc === INVALID || (kind === 'gitlab' ? gitlabRunsOnMr(doc, branch, bases) : githubRunsOnPr(doc, branch, bases)));
+
+/** @param {string} folder @param {{ branch?: string, base?: string | null }} [opts] */
+function runsOnPullRequests(folder, { branch = '', base = null } = {}) {
+  return onPr(ciFiles(folder), branch, basesOf(base));
 }
 
-/** @param {string} folder @param {{ branch?: string }} [opts] @returns {'none' | 'release' | 'pr+release'} */
-function ciKindOf(folder, { branch = '' } = {}) {
+/** @param {string} folder @param {{ branch?: string, base?: string | null }} [opts] @returns {'none' | 'release' | 'pr+release'} */
+function ciKindOf(folder, { branch = '', base = null } = {}) {
   const files = folder ? ciFiles(folder) : [];
   if (!files.length) return 'none';
-  return onPr(files, branch) ? 'pr+release' : 'release';
+  return onPr(files, branch, basesOf(base)) ? 'pr+release' : 'release';
 }
 
 // The run's method (mixed into run/transitions.js methods, `this` the run): whether its worktree has a CI trigger
