@@ -558,13 +558,8 @@
     } catch (e) { errorLine(errMsg(e)); }
   }
 
-  async function load(projectId, slug, { bust = null } = {}) {
-    ed.projectId = projectId;
-    ed.slug = slug;
-    errorLine('');
-    if (!projectId || !slug) { errorLine(t('mockups.no_screen_chosen')); return; }
-    const canvas = q('#mockup-canvas');
-    closeCompare();
+  // the screen's versions, chat, variants, flows and screen list, read together into `ed`
+  async function loadScreenData(projectId, slug) {
     try {
       const [versions, history, variants, flows, screens] = await Promise.all([
         api.listMockupVersions(projectId, slug),
@@ -583,6 +578,10 @@
       ed.screens = Array.isArray(screens) ? screens : [];
       if (ed.flow && !ed.flows.some((f) => f.name === ed.flow.name)) ed.flow = null;
     } catch (e) { errorLine(errMsg(e)); }
+  }
+
+  // the screen's designer run, its loader estimate and the chat's model, from its screen-list item
+  function applyScreenItem(slug) {
     const item = ed.screens.find((s) => s.slug === slug);
     ed.designer = item?.designer || null;
     ed.screenModel = item?.designer_model ? { provider: item.designer_provider || 'claude', model: item.designer_model } : null;
@@ -602,6 +601,17 @@
       ed.provider = item?.designer_provider || 'claude';
       ed.model = item?.designer_model || window.MockupModel.estimateCost('chat-edit').model;
     }
+  }
+
+  async function load(projectId, slug, { bust = null } = {}) {
+    ed.projectId = projectId;
+    ed.slug = slug;
+    errorLine('');
+    if (!projectId || !slug) { errorLine(t('mockups.no_screen_chosen')); return; }
+    const canvas = q('#mockup-canvas');
+    closeCompare();
+    await loadScreenData(projectId, slug);
+    applyScreenItem(slug);
     ed.axe = null; // the new version's axe comes from the canvas
     // #192 a screen still being drawn (or whose run failed) has no canvas yet: the loader or the failure
     if (canvas && !ed.designer) canvas.src = canvasUrl(bust || ed.versions[0]?.commit || '');
