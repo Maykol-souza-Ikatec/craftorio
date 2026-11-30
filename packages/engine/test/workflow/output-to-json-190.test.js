@@ -78,6 +78,12 @@ test('#190 a string output that is a single steps expression is not reported', (
   assert.equal((wf.warnings || []).some((w) => /to_json/.test(w)), false);
 });
 
+test('#190 an array output with another filter and no to_json is not flagged at load (the run reports it)', (t) => {
+  const file = fixture(t, { components: { type: 'array', value: '{{ steps.list.output.items | default([]) }}' } });
+  const wf = loadWorkflow(file);
+  assert.equal((wf.warnings || []).some((w) => /to_json/.test(w)), false);
+});
+
 test('#190 every bundled workflow passes the to_json output check (ui-kit-map included)', () => {
   const dir = path.join(root, 'workflows');
   const files = fs.readdirSync(dir).filter((f) => /\.ya?ml$/.test(f));
