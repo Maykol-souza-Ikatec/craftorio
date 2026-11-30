@@ -53,11 +53,12 @@ function checkCommands(dir, command, { env = process.env } = {}) {
   return own ? [own] : foundChecks(dir, { env }).checks.map((c) => c.command);
 }
 
-// The meaningful lines of a check's log: no blank lines, no npm banner (`> name@1.0.0 check`)
+// The meaningful lines of a check's log: no blank lines, no npm banner (`> name@1.0.0 check`, npm 12's
+// `npm notice run name@1.0.0 check`), no npm notice or error of its own
 function findingLines(text) {
   return String(text || '').split(/\r?\n/)
     .map((l) => l.trimEnd())
-    .filter((l) => l.trim() && !/^> /.test(l) && !/^npm (ERR!|error)/.test(l))
+    .filter((l) => l.trim() && !/^> /.test(l) && !/^npm (ERR!|error\b|notice\b)/.test(l))
     .slice(-MAX_FINDING_LINES);
 }
 
