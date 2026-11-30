@@ -40,6 +40,16 @@ Feature: Project mockups in Plan & Design
     Then the Kit tab lists the token "--color-primary"
     And the Kit tab lists the component "Button/primary" with a preview
 
+  @issue-191
+  Scenario: A kit component opens large, on another background and at another width
+    Given the app is open
+    And the project has a visual kit with the token "--color-primary" and the component "Button/primary"
+    When I open "Mockups" in the sidebar
+    And I open the Kit tab of the Mockups screen
+    And I open the component "Button/primary" in the Kit tab
+    And I show it on the "Light" background at the "768" width
+    Then the Kit tab's stage shows the component "768" wide on the "light" background
+
   @issue-835
   Scenario: The editor shows the screen in the Phone frame and keeps a new variant as the current one
     Given the app is open

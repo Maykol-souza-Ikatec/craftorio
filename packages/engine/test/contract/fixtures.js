@@ -278,6 +278,8 @@ module.exports = {
   'mockups:save-ref': { setup: project, arg: ({ projectId }) => ({ projectId, data: 'data:image/png;base64,iVBORw0KGgo=', ext: 'png' }), invalid: BAD_PROJECT },
   'mockups:save-turn': { setup: mockupScreen, arg: (s) => ({ ...onScreen(s), html: '<main><h1>Saved by the contract suite</h1></main>', message: 'A contract turn' }), invalid: BAD_SCREEN },
   'mockups:screen': { setup: mockupScreen, arg: onScreen, invalid: BAD_SCREEN },
+  // #191 a component's source lines: a fresh project's folder has no such file, so it is refused
+  'mockups:source': { setup: project, arg: ({ projectId }) => ({ projectId, source: 'src/missing.css:1' }), status: 400, invalid: BAD_PROJECT },
   // #837 a project without a folder: no Storybook
   'mockups:storybook': { setup: project, arg: ({ projectId }) => ({ projectId }), invalid: BAD_PROJECT },
   'mockups:switch-variant': { setup: mockupScreen, arg: ({ projectId }) => ({ projectId, name: 'main' }), invalid: BAD_PROJECT },

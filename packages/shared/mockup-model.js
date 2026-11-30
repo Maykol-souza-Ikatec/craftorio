@@ -16,6 +16,11 @@
 // attachmentName / parseAttachmentName ('<slug>@<sha7>.mockup.json', a Discovery card's frozen version),
 // frozenThumbnail(name, text) (the thumbnail stored in that attachment: what discovery:attachment shows)
 // and attachmentThumbnail({ title, commit }) (its SVG data URL).
+// #191 the Kit tab's catalogue: KIT_KINDS, kitKind / kitVariant / kitCatalogue(components) (the tree by kind:
+// the ui-kit-map's kind, else the name's prefix, else other; a frame size per kind), cssRules(css),
+// componentRules(css, component) and rulesCss(rules) (its CSS), formatSampleHtml, tokenMap / resolveToken /
+// tokensUsed(rules, html, tokensCss) (the last declaration wins), kitStates(rules) and stateCss(css) (hover,
+// focus, error shown by classes), colorTokens / fontTokens / spaceTokens (Foundations), pageBackground(tokensCss).
 // Browser: window.MockupModel; Node: module.exports. The domain is packages/engine/fronts/plan/domains/mockups.js.
 (function (root) {
   'use strict';
@@ -285,8 +290,186 @@
     return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
   }
 
+  // ---- #191 the Kit tab's component catalogue (Storybook-like) ---------------------------------
+  // A kit component's kind: the ui-kit-map's `kind` when it gives a known one, else the prefix of its
+  // name (`Button/primary` → button), else 'other'. KIT_KINDS is the tree's order.
+  const KIT_KINDS = ['button', 'badge', 'card', 'form', 'navigation', 'layout', 'other'];
+  const KIND_WORDS = {
+    button: ['button', 'buttons', 'btn', 'cta', 'link-button'],
+    badge: ['badge', 'badges', 'tag', 'tags', 'chip', 'chips', 'pill', 'pills', 'label', 'status', 'kicker'],
+    card: ['card', 'cards', 'tile', 'tiles', 'panel'],
+    form: ['form', 'forms', 'input', 'field', 'fields', 'select', 'checkbox', 'radio', 'textarea', 'search'],
+    navigation: ['navigation', 'nav', 'navbar', 'menu', 'topbar', 'header', 'footer', 'tabs', 'breadcrumb', 'breadcrumbs', 'pagination', 'langswitch', 'sidebar'],
+    layout: ['layout', 'layouts', 'page', 'prose', 'section', 'grid', 'template', 'hero'],
+  };
+  const KIND_OF_WORD = Object.fromEntries(Object.entries(KIND_WORDS).flatMap(([k, words]) => words.map((w) => [w, k])));
+  // the frame of a kind in the gallery: s (compact, the sample centred), m (~460 px), l (full width, 1280 scaled)
+  const KIND_SIZE = { button: 's', badge: 's', card: 'm', form: 'm', navigation: 'l', layout: 'l', other: 'm' };
+  const SIZES = { small: 's', s: 's', medium: 'm', m: 'm', page: 'l', large: 'l', l: 'l' };
+
+  function kitKind(c) {
+    const given = String(c?.kind ?? '').trim().toLowerCase();
+    if (KIT_KINDS.includes(given)) return given;
+    if (KIND_OF_WORD[given]) return KIND_OF_WORD[given];
+    const name = String(c?.name ?? '');
+    if (!name.includes('/')) return 'other';
+    return KIND_OF_WORD[name.split('/')[0].trim().toLowerCase().replace(/[\s_]+/g, '-')] || 'other';
+  }
+
+  function kitVariant(c) {
+    const given = String(c?.variant ?? '').trim();
+    if (given) return given;
+    const name = String(c?.name ?? '').trim();
+    return name.includes('/') ? name.split('/').slice(1).join('/').trim() || name : name;
+  }
+
+  // the kit's components grouped for the tree: [{ kind, items: [{ ...component, kind, variant, size, slug }] }],
+  // KIT_KINDS order, empty kinds left out, the components' own order inside a kind
+  function kitCatalogue(components) {
+    const items = (Array.isArray(components) ? components : []).filter((c) => c && String(c.name ?? '').trim()).map((c) => {
+      const kind = kitKind(c);
+      return { ...c, kind, variant: kitVariant(c), size: SIZES[String(c.size ?? '').toLowerCase()] || KIND_SIZE[kind], slug: slugify(c.name) };
+    });
+    return KIT_KINDS.map((kind) => ({ kind, items: items.filter((c) => c.kind === kind) })).filter((g) => g.items.length);
+  }
+
+  // a stylesheet's rules: [{ sel, body, media }] (comments dropped; a rule inside @media keeps its condition)
+  function cssRules(css) {
+    const text = String(css ?? '').replace(/\/\*[\s\S]*?\*\//g, '');
+    const out = [];
+    const stack = [];
+    let buf = '';
+    for (const ch of text) {
+      if (ch === '{') { stack.push(buf.trim()); buf = ''; } else if (ch === '}') {
+        const sel = stack.pop();
+        if (sel !== undefined && buf.trim()) out.push({ sel, body: buf.trim(), media: stack.length ? stack[stack.length - 1] : null });
+        buf = '';
+      } else buf += ch;
+    }
+    return out;
+  }
+
+  // the classes a component's sample uses (its html's class attributes and its `class`)
+  function sampleClasses(c) {
+    const set = new Set(String(c?.class ?? '').split(/\s+/).filter(Boolean));
+    for (const m of String(c?.html ?? '').matchAll(/class\s*=\s*(["'])(.*?)\1/g)) m[2].split(/\s+/).filter(Boolean).forEach((k) => set.add(k));
+    return [...set];
+  }
+  const reEscape = (s) => String(s).replace(/[^\w-]/g, (ch) => `\\${ch}`);
+
+  // the rules of the kit's components.css that style a component (a selector naming one of its classes)
+  function componentRules(css, c) {
+    const classes = sampleClasses(c).map((k) => new RegExp(`\\.${reEscape(k)}(?![\\w-])`));
+    if (!classes.length) return [];
+    return cssRules(css).filter((r) => !/^@/.test(r.sel) && classes.some((re) => re.test(r.sel)));
+  }
+
+  // the rules as readable CSS (one declaration per line, @media rules grouped at the end)
+  function rulesCss(rules) {
+    const fmt = (r, ind) => `${ind}${r.sel} {\n${r.body.split(';').map((d) => d.trim()).filter(Boolean).map((d) => `${ind}  ${d};`).join('\n')}\n${ind}}`;
+    const plain = [];
+    const media = new Map();
+    for (const r of Array.isArray(rules) ? rules : []) {
+      if (r.media) media.set(r.media, [...(media.get(r.media) || []), r]);
+      else plain.push(r);
+    }
+    return [...plain.map((r) => fmt(r, '')), ...[...media].map(([m, rs]) => `${m} {\n${rs.map((r) => fmt(r, '  ')).join('\n')}\n}`)].join('\n\n');
+  }
+
+  // a sample's html, one element per line, indented (for reading and Copy)
+  function formatSampleHtml(html) {
+    let depth = 0;
+    const lines = String(html ?? '').replace(/>\s*</g, '>\n<').split('\n').reduce((acc, line) => {
+      const prev = acc[acc.length - 1];
+      const close = /^<\/([a-z0-9-]+)>$/i.exec(line.trim());
+      // an empty element stays on one line: <div class="x"></div>
+      if (close && prev && new RegExp(`^<${close[1]}\\b[^>]*>$`, 'i').test(prev.trim())) acc[acc.length - 1] = prev + line.trim();
+      else acc.push(line);
+      return acc;
+    }, []);
+    return lines.map((line) => {
+      const l = line.trim();
+      if (/^<\//.test(l)) depth = Math.max(0, depth - 1);
+      const out = '  '.repeat(depth) + l;
+      if (/^<[a-z]/i.test(l) && !/<\/[a-z0-9-]+>$/i.test(l) && !/\/>$/.test(l) && !/^<(?:input|br|img|hr|meta|link|source|wbr)\b/i.test(l)) depth += 1;
+      return out;
+    }).join('\n');
+  }
+
+  // the kit's tokens by name, the LAST declaration winning (tokens.css merges several files in one :root)
+  function tokenMap(tokensCss) {
+    const map = {};
+    for (const m of String(tokensCss ?? '').matchAll(/(--[\w-]+)\s*:\s*([^;}]+)/g)) map[m[1]] = m[2].trim();
+    return map;
+  }
+
+  // a value with its var(--x) chain followed through the map (at most 8 steps); unknown stays as it is
+  function resolveToken(value, map) {
+    let v = String(value ?? '').trim();
+    for (let i = 0; i < 8; i += 1) {
+      const m = /^var\(\s*(--[\w-]+)\s*(?:,[^)]*)?\)$/.exec(v);
+      if (!m || map[m[1]] === undefined) break;
+      v = String(map[m[1]]).trim();
+    }
+    return v;
+  }
+
+  // the tokens a component uses: every var(--x) of its rules and of its sample's inline styles, in order,
+  // [{ name, value (resolved; null when the kit has no such token) }]
+  function tokensUsed(rules, html, tokensCss) {
+    const map = tokenMap(tokensCss);
+    const text = (Array.isArray(rules) ? rules : []).map((r) => r.body).join(';') + String(html ?? '');
+    const names = [...new Set([...text.matchAll(/var\(\s*(--[\w-]+)/g)].map((m) => m[1]))];
+    return names.map((name) => ({ name, value: map[name] === undefined ? null : resolveToken(map[name], map) }));
+  }
+
+  // the states the stage offers for a component: hover / focus when its rules have them, error when they
+  // style [aria-invalid]; 'normal' always first
+  function kitStates(rules) {
+    const sels = (Array.isArray(rules) ? rules : []).map((r) => r.sel).join(' ');
+    return ['normal', ...(/:hover\b/.test(sels) ? ['hover'] : []), ...(/:focus/.test(sels) ? ['focus'] : []), ...(/aria-invalid/.test(sels) ? ['error'] : [])];
+  }
+
+  // the stylesheet's :hover and :focus rules again, on classes the gallery's single-sample page sets
+  // (kit-hover, kit-focus) to show a state without the pointer or the keyboard
+  function stateCss(css) {
+    return cssRules(css).filter((r) => !/^@/.test(r.sel) && /:hover\b|:focus/.test(r.sel)).map((r) => {
+      const sel = r.sel.replace(/:hover\b/g, '.kit-hover').replace(/:focus(?:-visible|-within)?\b/g, '.kit-focus');
+      return r.media ? `${r.media} { ${sel} { ${r.body} } }` : `${sel} { ${r.body} }`;
+    }).join('\n');
+  }
+
+  // the colour tokens of the kit (resolved, var() chains followed): [{ name, value }], names unique
+  function colorTokens(tokensCss) {
+    const map = tokenMap(tokensCss);
+    const color = new RegExp(`^(?:${COLOR.source}|color-mix\\(.*\\)|transparent)$`, 'i');
+    return Object.keys(map).map((name) => ({ name, value: resolveToken(map[name], map) })).filter((t) => color.test(t.value) && !/var\(/.test(t.value));
+  }
+
+  // the font tokens (a family list) and the spacing tokens (a length: space, gap, radius, size)
+  function fontTokens(tokensCss) {
+    const map = tokenMap(tokensCss);
+    return Object.keys(map).filter((n) => /font|family|display|body|mono|heading|serif|sans/i.test(n) && !/var\(/.test(map[n]) && /,|["']|serif|sans|mono|system-ui/i.test(map[n]))
+      .map((name) => ({ name, value: map[name] }));
+  }
+  function spaceTokens(tokensCss) {
+    const map = tokenMap(tokensCss);
+    return Object.keys(map).filter((n) => /space|spacing|gap|gutter|radius|size|pad|margin/i.test(n) && /^-?\d*\.?\d+(px|rem|em)$/.test(String(map[n]).trim()))
+      .map((name) => ({ name, value: String(map[name]).trim() }));
+  }
+
+  // the background a sample sits on when the kit names none: the first page-like token of the kit
+  // (--bg, --background, --page, --surface, --night, --paper …), else white
+  function pageBackground(tokensCss) {
+    const map = tokenMap(tokensCss);
+    const order = ['--bg', '--background', '--color-bg', '--color-background', '--page', '--page-bg', '--body-bg', '--surface', '--bg-000', '--night', '--paper'];
+    const name = order.find((n) => map[n] !== undefined);
+    return name ? `var(${name})` : '#ffffff';
+  }
+
   const api = {
     ACTIONS: Object.keys(COSTS),
+    KIT_KINDS,
     COLOR,
     COMMIT,
     DEFAULT_FRAME,
@@ -310,6 +493,22 @@
     parseDesignerReply,
     slugify,
     tokensCss,
+    cssRules,
+    colorTokens,
+    componentRules,
+    fontTokens,
+    formatSampleHtml,
+    kitCatalogue,
+    kitKind,
+    kitStates,
+    kitVariant,
+    pageBackground,
+    resolveToken,
+    rulesCss,
+    spaceTokens,
+    stateCss,
+    tokenMap,
+    tokensUsed,
   };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.MockupModel = api;

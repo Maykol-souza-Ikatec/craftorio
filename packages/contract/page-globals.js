@@ -17,6 +17,8 @@ var DefaultWorkflow;
 var displayName;
 /** @type {typeof import('../shared/i18n')} */
 var I18n;
+/** @type {typeof import('../shared/mockup-model')} */
+var MockupModel;
 /** @type {typeof import('../shared/onboarding-model')} */
 var OnboardingModel;
 /** @type {typeof import('../shared/platforms/github')} */
@@ -63,6 +65,7 @@ var api;
 /** @type {PageObject} */ var GateOracle;
 /** @type {PageObject} */ var LiveTurn;
 /** @type {PageObject} */ var Menu;
+/** @type {PageObject} */ var MockupsKit;
 /** @type {PageFunction} */ var openSupervisorChat;
 /** @type {PageObject} */ var OracleChat;
 /** @type {PageObject} */ var OracleChatModel;

@@ -16,6 +16,8 @@
 # project's repository and records its assumptions instead of asking: no human_approval, the kit is
 # reviewed in the Mockups screen, not at a gate. Simulated (CRAFTORIO_SIMULATION_ONLY) the service
 # keeps the machine step only and does not start this workflow.
+# #191: each component also says its kind, variant, description and background, for the Kit tab's
+# Storybook-like catalogue; the machine step copies the project's fonts into kit/fonts.css.
 # =============================================================================
 
 apiVersion: craftorio/v1
@@ -101,7 +103,12 @@ steps:
       - `components_css`: their CSS, every colour, size and gap from a token (var(--…));
       - `components`: one entry per component, its kit name (e.g. Button/primary), class, source as
         file:line (e.g. src/ui/Button.tsx:12) and a small sample `html` using its class (no script,
-        no external URL): the service writes kit/components.html and kit/kit.json from them;
+        no external URL, never wrapped in a box with its own background): the service writes
+        kit/components.html and kit/kit.json from them. For the Kit tab's catalogue (#191) each entry
+        also has its `kind` (button, badge, card, form, navigation, layout or other), its `variant`,
+        a one-sentence `description` of when to use it and, when it lives on another background than
+        the page's usual one, its `background` (a CSS value from a token, e.g. var(--paper));
+      - `background`: the project's usual page background, a CSS value from a token (e.g. var(--bg));
       - `inferences`: each assumption you made, with its evidence.
     output_schema:
       type: object
@@ -118,6 +125,12 @@ steps:
               class: { type: string }
               source: { type: string }
               html: { type: string }
+              kind: { type: string, enum: [button, badge, card, form, navigation, layout, other] }
+              variant: { type: string }
+              description: { type: string }
+              background: { type: string }
+              size: { type: string, enum: [small, medium, page] }
+        background: { type: string }
         inferences:
           type: array
           items: { type: string }

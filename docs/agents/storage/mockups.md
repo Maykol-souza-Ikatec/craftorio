@@ -15,6 +15,7 @@ per change (a new screen, a designer turn, a restore, a kit build), so `mockups:
 <workspace>/mockups/<project-id>/
   .git/                versions (one commit per turn)
   kit/  tokens.css  components.css  components.html  kit.json (sources, lines, fonts, components, inferences)
+        fonts.css  fonts/<sha1>.<ext>  the project's fonts copied in (#191)
   screens/<slug>/  index.html (data-mid on every node)  meta.json { slug, title, source, components, createdAt }
   flows/<flow>.json    { name, links: [{ from: { screen, mid }, to }] } (#835)
   refs/<sha256>.<ext>  pasted reference images, named by their hash
@@ -39,6 +40,22 @@ project still starts from references. `promoteToKit` (`mockups:promote`) takes o
 (`data-mid`): the colours of its inline style become tokens (`--<name>-<prop>` in `tokens.css`), its
 style a `.<name>` rule of `components.css`, and `kit.json` lists it with `source:
 screens/<slug>/index.html#<mid>`, in one commit; the kit lint then accepts those values.
+
+## The Kit tab's catalogue (#191)
+
+The Kit tab (`fronts/plan/views/mockups/mockups-kit.js`) groups `kit.json`'s components by kind
+(`MockupModel.kitCatalogue`: the component's `kind`, else its name's prefix, else Other) and shows each one alone in a
+sandboxed iframe on `kit/components.html?only=<slug>&size=<s|m|l>&bg=<project|light|dark|checker>[&state=hover|focus|error]`.
+In that mode the gallery page hides every other section, the name and the source, drops its margin, paints the
+component's `background` (else `kit.json`'s `background`, else `MockupModel.pageBackground` of the tokens), forces a
+state (its `:hover` / `:focus` rules repeated on `kit-hover` / `kit-focus` classes, `MockupModel.stateCss`; error sets
+`aria-invalid` on its fields), cancels its links and forms, and posts `{ type: 'kit:size', slug, height }` to the parent,
+which sizes the frame (layouts are drawn at 1280 px and scaled). `ui-kit-map` answers each component's `kind`,
+`variant`, `description`, `background` and `size` and the kit's `background` (`applyKitMap` keeps them in `kit.json`).
+`mockups:build-kit` also writes `kit/fonts.css` and `kit/fonts/<sha1>.<ext>` (`domains/kit-fonts.js`: the project's local
+`@font-face` files; for a real kit only, the Google Fonts stylesheets its pages load, latin faces, from
+`fonts.gstatic.com`), linked first by the gallery. `mockups:source` reads a component's `file:line` (or `file:a-b`) in
+the project's folder, or a promoted one's screen in the mockup folder, for the tab's source viewer.
 
 ## Versions, compare and variants (#835, D10)
 

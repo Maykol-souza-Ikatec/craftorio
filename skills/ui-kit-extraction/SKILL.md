@@ -28,7 +28,22 @@ are the truth: build on them, never rename them.
   person opens to check it.
 - Give each component a small sample `html` (one element or a few, using its class and plain text, no
   script, no external URL): the service writes the samples into `kit/components.html`, the kit's live
-  gallery in the Kit tab and in the .zip export.
+  gallery in the Kit tab and in the .zip export. **The sample never wraps itself in a coloured box**
+  (no `<div style="background:…;padding:…">` around it): the Kit tab paints the background, and a box
+  of its own shows even on the light background.
+- Tell the Kit tab's catalogue (#191) what each component is:
+  - `kind`: one of `button`, `badge` (badges, tags, chips, status, kickers), `card`, `form` (inputs,
+    fields, a form), `navigation` (top bar, menu, tabs, footer, language switch), `layout` (a page,
+    prose, a section); anything else `other`. It groups the catalogue's tree.
+  - `variant`: the variant's short name (`primary`, `ghost`); the part after `/` when omitted.
+  - `description`: one sentence on when to use it ("The page's main action: subscribe, send. One per
+    screen."), in the language of the project's UI.
+  - `background`: the background of the page the component lives on, as a CSS value from a token
+    (`var(--paper)`, `var(--night)`): a card on a light list page, a button on the dark hero. Omit it
+    when it is the page's usual background.
+  - `size` (optional): `small` (shown centred in a compact frame), `medium` or `page` (full width,
+    drawn at 1280 px); the kind decides when omitted.
+- Answer `background` once for the whole kit: the project's usual page background (`var(--bg)`).
 
 ## 3. Write `components_css`
 
@@ -47,6 +62,8 @@ references ("Start from references", a greenfield project: pasted captures or a 
 
 From your answer, in one commit of the mockup repository (#835): `kit/components.css` (your
 `components_css`), `kit/components.html` (one section per component: its name, its `file:line` source,
-its sample `html`) and `kit/kit.json` (the tokens, then `components: [{ name, class, source, html }]` and
-your `inferences`). The Kit tab lists the inferences as the kit's gaps; nothing waits on them. Later
+its sample `html`) and `kit/kit.json` (the tokens, then `components: [{ name, class, source, html, kind,
+variant, description, background, size }]`, the kit's `background` and your `inferences`). It also copies the
+project's fonts into `kit/fonts.css` (its local font files; Google Fonts downloaded): never add a font
+import to `components_css`. The Kit tab lists the inferences as the kit's gaps; nothing waits on them. Later
 components come from the screens with "Promote to kit".

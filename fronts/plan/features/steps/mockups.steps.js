@@ -211,16 +211,44 @@ When('I open the Kit tab of the Mockups screen', async ({ e2e }) => {
   await expect(kitPanel(page)).toBeVisible();
 });
 
+// #191 the tokens live under Foundations › Colours (the tree's first page of tokens); the components are on
+// the Overview (one fitted sample each). Kit-tab ids of #191: mockups-kit-tree-item (a tree entry, its text
+// the entry's name), mockups-kit-detail (a component open), mockups-kit-stage (its sample), mockups-kit-bg
+// and mockups-kit-width (the stage's choices, a button per value, aria-pressed on the chosen one).
+const treeItem = (page, name) => kitPanel(page).getByTestId('mockups-kit-tree-item').filter({ hasText: new RegExp(`^\\s*${name}\\b`, 'i') }).first();
+
 Then('the Kit tab lists the token {string}', async ({ e2e }, token) => {
+  await treeItem(e2e.window, 'Colours').click();
   const item = kitPanel(e2e.window).getByTestId('mockups-kit-token').filter({ hasText: token });
   await expect(item).toHaveCount(1, { timeout: LOAD_TIMEOUT });
   await expect(item).toBeVisible();
+  await treeItem(e2e.window, 'Overview').click();
 });
 
 Then('the Kit tab lists the component {string} with a preview', async ({ e2e }, component) => {
   const item = kitPanel(e2e.window).getByTestId('mockups-kit-component').filter({ hasText: component });
   await expect(item).toHaveCount(1, { timeout: LOAD_TIMEOUT });
   await expect(item.getByTestId('mockups-kit-preview')).toBeVisible();
+});
+
+When('I open the component {string} in the Kit tab', async ({ e2e }, component) => {
+  await kitPanel(e2e.window).getByTestId('mockups-kit-component').filter({ hasText: component }).getByRole('button').click();
+  await expect(kitPanel(e2e.window).getByTestId('mockups-kit-detail')).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(kitPanel(e2e.window).getByTestId('mockups-kit-detail')).toContainText(component);
+});
+
+When('I show it on the {string} background at the {string} width', async ({ e2e }, background, width) => {
+  for (const [testId, label] of [['mockups-kit-bg', background], ['mockups-kit-width', width]]) {
+    await kitPanel(e2e.window).getByTestId(testId).getByRole('button', { name: new RegExp(label, 'i') }).click();
+    await expect(kitPanel(e2e.window).getByTestId(testId).getByRole('button', { name: new RegExp(label, 'i') })).toHaveAttribute('aria-pressed', 'true');
+  }
+});
+
+Then('the Kit tab\'s stage shows the component {string} wide on the {string} background', async ({ e2e }, px, bg) => {
+  const frame = kitPanel(e2e.window).getByTestId('mockups-kit-stage').getByTestId('mockups-kit-preview');
+  await expect(frame).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(frame).toHaveAttribute('data-rw', px);
+  await expect(frame).toHaveAttribute('src', new RegExp(`[?&]bg=${bg}\\b`));
 });
 
 When('I switch the mockup editor\'s frame to {string}', async ({ e2e }, label) => {

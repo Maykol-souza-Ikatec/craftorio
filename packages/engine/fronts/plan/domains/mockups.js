@@ -14,7 +14,10 @@
 // - saveRef(ws, id, { data, ext }) → 'refs/<hex>.<ext>'; appendChat / readChat; writeKit / readKit (null without a kit).
 // #835 (phase 2, docs/agents/storage/mockups.md):
 // - applyKitMap(ws, id, { components_css, components, inferences }) → { commit } (components.css,
-//   components.html, kit.json with each component's file:line source, ONE commit); promoteToKit(ws, id,
+//   components.html, kit.json with each component's file:line source, ONE commit);
+//   #191: each component's kind / variant / description / background / size and the kit's background kept;
+//   components.html has a single-sample mode (?only=<slug>, the Kit tab's fitted frames); writeKit takes the
+//   project's fonts ({ css, files }, kit-fonts.js) into kit/fonts.css and kit/fonts/; promoteToKit(ws, id,
 //   { slug, mid, name }) → { commit, component } (inline style → a kit class, its colours → tokens, ONE commit);
 // - compareVersions(ws, id, { slug, from, to }) → { before, after, changed } (MockupModel.diffMids);
 //   screenAt / attachment (a Discovery card's frozen version: full sha, SVG thumbnail) read through fileAt;
@@ -310,14 +313,20 @@ function readChat(workspace, projectId, slug) {
   return text.split('\n').filter((l) => l.trim()).flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } });
 }
 
-function writeKit(workspace, projectId, { tokensCss = '', componentsCss = '', kit = {} } = {}) {
+// #191 `fonts` ({ css, files: [{ name, data }] }, kit-fonts.js collectFonts): kit/fonts.css and kit/fonts/<name>
+function writeKit(workspace, projectId, { tokensCss = '', componentsCss = '', kit = {}, fonts = null } = {}) {
   const dir = ensureProject(workspace, projectId);
   fs.writeFileSync(path.join(dir, 'kit', 'tokens.css'), String(tokensCss));
   fs.writeFileSync(path.join(dir, 'kit', 'components.css'), String(componentsCss));
   fs.writeFileSync(path.join(dir, 'kit', 'kit.json'), `${JSON.stringify(kit || {}, null, 2)}\n`);
+  fs.writeFileSync(path.join(dir, 'kit', 'fonts.css'), String(fonts?.css ?? ''));
+  const fontFiles = (Array.isArray(fonts?.files) ? fonts.files : []).filter((f) => /^[\w.-]+$/.test(String(f?.name ?? '')) && f.data);
+  if (fontFiles.length) fs.mkdirSync(path.join(dir, 'kit', 'fonts'), { recursive: true });
+  for (const f of fontFiles) fs.writeFileSync(path.join(dir, 'kit', 'fonts', f.name), f.data);
   // #835 the Kit tab's live gallery follows the catalogue
-  fs.writeFileSync(path.join(dir, 'kit', 'components.html'), componentsPage(Array.isArray(kit?.components) ? kit.components : []));
-  return { commit: commit(dir, [...KIT_FILES, 'kit/components.html'], 'Visual kit') };
+  writeGallery(dir);
+  const fontPaths = ['kit/fonts.css', ...(fs.existsSync(path.join(dir, 'kit', 'fonts')) ? ['kit/fonts'] : [])];
+  return { commit: commit(dir, [...KIT_FILES, 'kit/components.html', ...fontPaths], 'Visual kit') };
 }
 
 function readKit(workspace, projectId) {
@@ -332,31 +341,95 @@ function kitJson(dir) {
 const writeJson = (file, value) => fs.writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`);
 
 // the kit's component gallery: one section per component (its name, its source, its sample html; without
-// one, an element of its class); #c-<slug> anchors one component (the Kit tab's previews)
-function componentsPage(components) {
+// one, an element of its class); #c-<slug> anchors one component. #191: `?only=<slug>` turns the page into
+// that one sample for the Kit tab's catalogue: no name, no source, the page's margin gone, the sample on
+// `bg` (project: the component's own background, else the kit's; light, dark, checker), framed by `size`
+// (s: centred, m: padded, l: edge to edge), in `state` (hover / focus: the stylesheet's :hover and :focus
+// rules on kit-hover / kit-focus classes, MockupModel.stateCss; error: aria-invalid on its fields); its
+// links and forms do nothing, and it posts { type: 'kit:size', slug, height } to the parent whenever its
+// height changes, so the frame fits it with no scrollbar. fonts.css (the project's fonts copied into the
+// kit, #191) comes first.
+const GALLERY_CSS = [
+  'html.kit-one, html.kit-one body { margin: 0; }',
+  'html.kit-one body { display: flow-root; }',
+  'html.kit-one .kit-component { display: none; }',
+  'html.kit-one .kit-component.kit-on { display: block; }',
+  'html.kit-one .kit-component > h2, html.kit-one .kit-source { display: none; }',
+  'html.kit-one .kit-sample { display: flow-root; }',
+  'html.kit-one .kit-size-s .kit-sample { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: center; padding: 28px 20px; }',
+  'html.kit-one .kit-size-s .kit-sample > * { margin: 0; }',
+  'html.kit-one .kit-size-m .kit-sample { padding: 24px; }',
+].join('\n');
+const GALLERY_SCRIPT = `(function () {
+  var q = new URLSearchParams(location.search);
+  var only = q.get('only');
+  var sec = only && document.getElementById('c-' + only);
+  if (!sec) return;
+  document.documentElement.classList.add('kit-one');
+  sec.classList.add('kit-on');
+  var size = q.get('size');
+  if (/^[sml]$/.test(size || '')) sec.className = sec.className.replace(/\\bkit-size-\\w\\b/g, '') + ' kit-size-' + size;
+  var BG = { light: '#ffffff', dark: '#121212', checker: 'repeating-conic-gradient(#d9d9d9 0 25%, #ffffff 0 50%) 0 0 / 16px 16px' };
+  document.body.style.background = BG[q.get('bg')] || sec.getAttribute('data-bg') || '';
+  var state = q.get('state');
+  if (state === 'hover' || state === 'focus') sec.querySelectorAll('.kit-sample *').forEach(function (el) { el.classList.add('kit-' + state); });
+  if (state === 'error') sec.querySelectorAll('input, select, textarea').forEach(function (el) { el.setAttribute('aria-invalid', 'true'); });
+  document.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('a, button')) e.preventDefault(); }, true);
+  document.addEventListener('submit', function (e) { e.preventDefault(); }, true);
+  var last = 0;
+  function post() {
+    var h = Math.ceil(document.body.getBoundingClientRect().height);
+    if (h && h !== last) { last = h; parent.postMessage({ type: 'kit:size', slug: only, height: h }, '*'); }
+  }
+  if (window.ResizeObserver) new ResizeObserver(post).observe(document.body);
+  window.addEventListener('load', post);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(post);
+  post();
+})();`;
+
+function componentsPage(components, { css = '', background = '' } = {}) {
   const { esc } = MockupModel;
   const sample = (c) => c.html || (c.class ? `<div class="${esc(c.class)}">${esc(c.name)}</div>` : '');
-  const sections = components.filter((c) => c?.name).map((c) => `<section class="kit-component" id="c-${MockupModel.slugify(c.name)}" data-component="${esc(c.name)}"><h2>${esc(c.name)}</h2>`
-    + `${c.source ? `<p class="kit-source">${esc(c.source)}</p>` : ''}<div class="kit-sample">${sample(c)}</div></section>`).join('\n');
+  const sizes = new Map(MockupModel.kitCatalogue(components).flatMap((g) => g.items.map((c) => [c.name, c.size])));
+  const sections = components.filter((c) => c?.name).map((c) => {
+    const bg = String(c.background || background || '').replace(/["<>]/g, '');
+    return `<section class="kit-component kit-size-${sizes.get(String(c.name).trim()) || 'm'}" id="c-${MockupModel.slugify(c.name)}" data-component="${esc(c.name)}"${bg ? ` data-bg="${esc(bg)}"` : ''}><h2>${esc(c.name)}</h2>`
+      + `${c.source ? `<p class="kit-source">${esc(c.source)}</p>` : ''}<div class="kit-sample">${sample(c)}</div></section>`;
+  }).join('\n');
+  const states = MockupModel.stateCss(css).replace(/<\//g, '<\\/');
   return '<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><title>Kit components</title>'
-    + '<link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="components.css"></head>'
-    + `<body>\n${sections}\n</body></html>\n`;
+    + '<link rel="stylesheet" href="fonts.css"><link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="components.css">'
+    + `<style id="kit-gallery">\n${GALLERY_CSS}\n${states}\n</style></head>`
+    + `<body>\n${sections}\n<script>\n${GALLERY_SCRIPT}\n</script>\n</body></html>\n`;
+}
+
+// kit/components.html from what the kit holds now (its components, components.css, its background)
+function writeGallery(dir) {
+  const kit = kitJson(dir);
+  const background = kit.background || MockupModel.pageBackground(kitTokens(dir));
+  fs.writeFileSync(path.join(dir, 'kit', 'components.html'), componentsPage(Array.isArray(kit.components) ? kit.components : [], { css: kitComponents(dir), background }));
 }
 
 // #835 the ui-kit-map answer: components.css, components.html and kit.json (sources file:line, inferences), ONE commit
-function applyKitMap(workspace, projectId, { components_css: css = '', components = [], inferences = [] } = {}) {
+// #191: each component may carry kind, variant, description, background (the page it lives on) and size;
+// `background` is the kit's own page background (the components without one)
+const KIT_FIELDS = ['kind', 'variant', 'description', 'background', 'size'];
+function applyKitMap(workspace, projectId, { components_css: css = '', components = [], inferences = [], background = '' } = {}) {
   const dir = ensureProject(workspace, projectId);
   const list = (Array.isArray(components) ? components : []).filter((c) => c && String(c.name ?? '').trim()).map((c) => ({
     name: String(c.name).trim(),
     source: c.source ? String(c.source) : null,
     ...(c.class ? { class: String(c.class) } : {}),
     ...(c.html ? { html: String(c.html) } : {}),
+    ...Object.fromEntries(KIT_FIELDS.filter((k) => c[k] !== undefined && c[k] !== null && String(c[k]).trim()).map((k) => [k, String(c[k]).trim()])),
   }));
   const tokensFile = path.join(dir, 'kit', 'tokens.css');
   if (!fs.existsSync(tokensFile)) fs.writeFileSync(tokensFile, '');
   fs.writeFileSync(path.join(dir, 'kit', 'components.css'), String(css ?? ''));
-  fs.writeFileSync(path.join(dir, 'kit', 'components.html'), componentsPage(list));
-  writeJson(path.join(dir, 'kit', 'kit.json'), { ...kitJson(dir), components: list, inferences: (Array.isArray(inferences) ? inferences : []).map(String) });
+  const kit = { ...kitJson(dir), components: list, inferences: (Array.isArray(inferences) ? inferences : []).map(String), mappedAt: new Date().toISOString() };
+  if (String(background ?? '').trim()) kit.background = String(background).trim();
+  writeJson(path.join(dir, 'kit', 'kit.json'), kit);
+  writeGallery(dir);
   return { commit: commit(dir, [...KIT_FILES, 'kit/components.html'], 'Kit map') };
 }
 
@@ -401,7 +474,7 @@ function promoteToKit(workspace, projectId, { slug, mid, name } = {}) {
   const others = (Array.isArray(kit.components) ? kit.components : []).filter((c) => c?.name !== label);
   const component = { name: label, class: cls, source: `screens/${checkSlug(slug)}/index.html#${id}` };
   writeJson(path.join(dir, 'kit', 'kit.json'), { ...kit, components: [...others, component] });
-  fs.writeFileSync(path.join(dir, 'kit', 'components.html'), componentsPage([...others, component]));
+  writeGallery(dir);
   return { commit: commit(dir, [...KIT_FILES, 'kit/components.html'], `Promote to kit: ${label} (${slug} ${id})`), component };
 }
 

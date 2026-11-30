@@ -8,10 +8,9 @@
 // $1.50–$4.00). New mockup is a dialog (Title, Prompt, Create) with the generate-screen estimate; the
 // simulated designer (CRAFTORIO_SIMULATION_ONLY) writes the screen at once, a real one starts a
 // mockup-generate run. A Discovery card's "Mock this card" calls MockupsActions.fromCard.
-// #835: once the kit exists, a tablist Gallery | Kit; the Kit tab lists the components (name, file:line
-// source, a live preview: a sandboxed iframe on mockup://<id>/kit/components.html#c-<slug>), the tokens
-// (a swatch for a colour) and the inferred gaps (kit.json inferences, not a gate); Export .zip
-// (mockups:export, base64 → a Blob download).
+// #835: once the kit exists, a tablist Gallery | Kit; Export .zip (mockups:export, base64 → a Blob download).
+// #191: the Kit tab is a Storybook-like component catalogue (mockups-kit.js: the tree, fitted samples, a
+// component's stage and inspector, Foundations); its source viewer is the mockups-source-dialog here.
 // #836: Recreate from the running app opens the same dialog in recreate mode (Title, an optional app page,
 // the recreate-screen estimate first) → mockups:recreate (refused without Run App / Local preview). In
 // the main window, the editor's handoff (AgentsWindow.onNavigate): 'mockups:start-run' opens the Start
@@ -24,7 +23,7 @@
 // mockups-open, mockups-new-dialog, mockups-kit, mockups-gallery-tab, mockups-kit-tab, mockups-kit-panel,
 // mockups-kit-token, mockups-kit-component, mockups-kit-preview, mockups-export, mockup-recreate-from-app,
 // mockups-export-repo, mockups-export-repo-dialog, mockups-export-repo-screen, mockups-export-repo-official,
-// mockups-export-repo-submit.
+// mockups-export-repo-submit, mockups-source-dialog (#191; the Kit tab's own ids are in mockups-kit.js).
 // Registers itself with registerView (view-registry.js); uses app.js globals ($, esc, api, errMsg,
 // openModal, closeModal, showToast, showView), MockupModel (packages/shared/mockup-model.js), CurrentProject.
 (() => {
@@ -55,11 +54,13 @@
     if (projectId) {
       try {
         [screens, kit] = await Promise.all([api.listMockups(projectId), api.readMockupKit?.(projectId) ?? null]);
+        mk.projectName = ((await api.listProjects?.()) || []).find((p) => p?.id === projectId)?.name || projectId;
       } catch (e) { error = errMsg(e); }
     }
     const kitEstimate = await estimate('build-kit');
     if (seq !== mk.seq) return; // a newer refresh answers
     Object.assign(mk, { projectId, screens: Array.isArray(screens) ? screens : [], kit: kit || null });
+    mk.kitEstimate = kitEstimate;
     errorLine(error);
     render(kitEstimate);
   }
@@ -74,14 +75,32 @@
       </div>`;
   }
 
-  // the kit's line above the gallery: its token count, or Build with its estimate
+  // #191 when the kit was last built or mapped: "mapped today at 12:54", else the date
+  function mappedText(iso) {
+    const at = iso ? new Date(iso) : null;
+    if (!at || Number.isNaN(at.getTime())) return '';
+    const locale = typeof uiLocale === 'function' ? uiLocale() : undefined;
+    const timeZone = typeof TimeZone !== 'undefined' ? TimeZone.current() : undefined;
+    const day = (d) => d.toLocaleDateString('en-CA', { timeZone });
+    if (day(at) === day(new Date())) return t('mockups.kit_mapped_today', { time: at.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', timeZone }) });
+    return t('mockups.kit_mapped_on', { date: at.toLocaleDateString(locale, { day: 'numeric', month: 'short', timeZone }) });
+  }
+
+  // the kit's line under the tabs (#191, as the approved proposal): "Kit ready", its components and tokens,
+  // when it was mapped, then Map again (its estimate asked first) and the exports; without a kit, Build
   function kitHtml(kitEstimate) {
     const tokens = mk.kit?.kit?.tokens?.length ?? 0;
+    const components = Array.isArray(mk.kit?.kit?.components) ? mk.kit.kit.components.filter((c) => c?.name).length : 0;
+    const when = mappedText(mk.kit?.kit?.mappedAt || mk.kit?.kit?.builtAt);
+    const facts = [t('mockups.kit_components', { count: components }), t('mockups.kit_tokens', { count: tokens }), when].filter(Boolean).join(' · ');
     const body = mk.kit
-      ? `<span class="badge success">${t('mockups.kit_ready')}</span> <span class="muted small">${t('mockups.kit_tokens', { count: tokens })}</span>`
+      ? `<span class="badge success">${t('mockups.kit_ready')}</span> <span class="muted small">${esc(facts)}</span>`
       : `<span class="badge neutral">${t('mockups.no_kit')}</span> <span class="muted small">${esc(estimateText(kitEstimate))}</span>
          <button type="button" class="btn sm" data-testid="mockups-build-kit" data-mockups-build-kit>${t('mockups.build_the_visual_kit')}</button>`;
-    return `<div class="mockups-kit row" data-testid="mockups-kit">${body}</div>`;
+    const exports = mk.screens.length ? `<button type="button" class="btn sm ghost" data-testid="mockups-export" data-mockups-export>${t('mockups.export_zip')}</button>
+        <button type="button" class="btn sm ghost" data-testid="mockups-export-repo" data-mockups-export-repo>${t('mockups.export_repo')}</button>` : '';
+    const again = mk.kit ? `<button type="button" class="btn sm ghost" data-testid="mockups-map-again" data-mockups-map-again title="${esc(estimateText(kitEstimate || { min: 0, max: 0 }))}">${t('mockups.kit_map_again')}</button>` : '';
+    return `<div class="mockups-kit row" data-testid="mockups-kit">${body}${mk.kit || exports ? `<span class="mockups-kit-actions">${exports}${again}</span>` : ''}</div>`;
   }
 
   function cardHtml(s) {
@@ -98,45 +117,12 @@
       </article>`;
   }
 
-  // ---- #835 the Kit tab: components with a live preview, tokens, inferred gaps (not a gate) ----------
-  // the model's colour rule, anchored: a token whose whole value is a colour
-  const isColor = (value) => {
-    const color = window.MockupModel?.COLOR;
-    return !!color && new RegExp(`^(?:${color.source})$`, 'i').test(value);
-  };
-  function kitPanelHtml() {
-    const kit = mk.kit?.kit || {};
-    const tokens = Array.isArray(kit.tokens) ? kit.tokens : [];
-    const components = Array.isArray(kit.components) ? kit.components.filter((c) => c?.name) : [];
-    const gaps = Array.isArray(kit.inferences) ? kit.inferences : [];
-    const gallery = `mockup://${encodeURIComponent(mk.projectId)}/kit/components.html`;
-    const slug = (name) => window.MockupModel?.slugify?.(name) || '';
-    const comp = (c) => `
-      <article class="mockups-kit-component" data-testid="mockups-kit-component">
-        <div class="mockups-kit-component-head">
-          <h4 title="${esc(c.name)}">${esc(c.name)}</h4>
-          ${c.source ? `<span class="muted small mono" title="${esc(c.source)}">${esc(c.source)}</span>` : ''}
-        </div>
-        <iframe class="mockups-kit-preview" data-testid="mockups-kit-preview" sandbox="allow-scripts" loading="lazy" tabindex="-1"
-          title="${esc(t('mockups.kit_preview_of', { name: c.name }))}" src="${gallery}#c-${esc(slug(c.name))}"></iframe>
-      </article>`;
-    const token = (tk) => `<li class="mockups-kit-token" data-testid="mockups-kit-token" title="${esc(`${tk.name}: ${tk.value}${tk.file ? ` (${tk.file}:${tk.line})` : ''}`)}">`
-      + `${isColor(String(tk.value || '').trim()) ? `<span class="mockups-swatch" style="background:${esc(tk.value)}" aria-hidden="true"></span>` : ''}`
-      + `<span class="mono small">${esc(tk.name)}</span> <span class="muted small mono">${esc(tk.value)}</span></li>`;
-    return `
-      <div class="mockups-kit-panel" role="tabpanel" id="mockups-kit-panel" aria-labelledby="mockups-tab-kit" data-testid="mockups-kit-panel">
-        <h3>${t('mockups.kit_components', { count: components.length })}</h3>
-        ${components.length ? `<div class="mockups-kit-components">${components.map(comp).join('')}</div>` : `<p class="muted small">${t('mockups.kit_no_components')}</p>`}
-        <h3>${t('mockups.kit_tokens', { count: tokens.length })}</h3>
-        ${tokens.length ? `<ul class="mockups-kit-tokens">${tokens.map(token).join('')}</ul>` : `<p class="muted small">${t('mockups.kit_no_tokens')}</p>`}
-        <h3>${t('mockups.kit_inferences')}</h3>
-        ${gaps.length ? `<ul class="mockups-kit-gaps small">${gaps.map((g) => `<li>${esc(g)}</li>`).join('')}</ul>` : `<p class="muted small">${t('mockups.kit_no_inferences')}</p>`}
-      </div>`;
-  }
-
+  // #191 the Kit tab is a component catalogue: views/mockups/mockups-kit.js (MockupsKit)
   function tabsHtml() {
-    const tab = (id, label) => `<button type="button" role="tab" id="mockups-tab-${id}" class="tab${mk.tab === id ? ' active' : ''}" aria-selected="${mk.tab === id}" aria-controls="mockups-${id}-panel" data-mockups-tab="${id}"${id === 'kit' ? ' data-testid="mockups-kit-tab"' : ' data-testid="mockups-gallery-tab"'}>${label}</button>`;
-    return `<div class="tabs mockups-tabs" role="tablist" aria-label="${t('mockups.mockups')}">${tab('gallery', t('mockups.gallery_tab'))}${tab('kit', t('mockups.kit_tab'))}</div>`;
+    // #191 underlined tabs with their counts (screens, components), as the approved proposal
+    const tab = (id, label, n) => `<button type="button" role="tab" id="mockups-tab-${id}" class="tab${mk.tab === id ? ' active' : ''}" aria-selected="${mk.tab === id}" aria-controls="mockups-${id}-panel" data-mockups-tab="${id}"${id === 'kit' ? ' data-testid="mockups-kit-tab"' : ' data-testid="mockups-gallery-tab"'}>${label}<span class="mockups-tab-count" aria-hidden="true">${n}</span></button>`;
+    const components = Array.isArray(mk.kit?.kit?.components) ? mk.kit.kit.components.filter((c) => c?.name).length : 0;
+    return `<div class="tabs page-tabs mockups-tabs" role="tablist" aria-label="${t('mockups.mockups')}">${tab('gallery', t('mockups.gallery_tab'), mk.screens.length)}${tab('kit', t('mockups.kit_tab'), components)}</div>`;
   }
 
   function render(kitEstimate) {
@@ -147,13 +133,14 @@
     const gallery = mk.screens.length
       ? `<div class="mockups-gallery" data-testid="mockups-gallery">${mk.screens.map(cardHtml).join('')}</div>`
       : `<p class="muted">${t('mockups.no_screens_yet')}</p>`;
-    const panel = mk.tab === 'kit' && mk.kit
-      ? kitPanelHtml()
+    const panel = mk.tab === 'kit' && mk.kit && window.MockupsKit
+      ? window.MockupsKit.html(mk)
       : `<div role="tabpanel" id="mockups-gallery-panel" aria-labelledby="mockups-tab-gallery">${gallery}</div>`;
-    body.innerHTML = `<div class="row mockups-bar">${mk.kit ? tabsHtml() : ''}${kitHtml(kitEstimate)}
-        ${mk.screens.length ? `<button type="button" class="btn sm ghost" data-testid="mockups-export" data-mockups-export>${t('mockups.export_zip')}</button>
-        <button type="button" class="btn sm ghost" data-testid="mockups-export-repo" data-mockups-export-repo>${t('mockups.export_repo')}</button>` : ''}</div>
+    const project = $('#mockups-project');
+    if (project) { project.textContent = mk.projectName || mk.projectId; project.classList.remove('hidden'); }
+    body.innerHTML = `${mk.kit ? tabsHtml() : ''}${kitHtml(kitEstimate)}
       ${panel}`;
+    if (mk.tab === 'kit' && mk.kit) window.MockupsKit?.mounted?.();
   }
 
   // #835 the static .zip export (screens, kit, flows), saved as a file by the page
@@ -180,6 +167,15 @@
       showToast(t('mockups.kit_built'), t('mockups.kit_tokens', { count: out?.tokens ?? 0 }));
       await refresh();
     } catch (e) { errorLine(errMsg(e)); } finally { mk.busy = false; }
+  }
+
+  // #191 Map again: the kit is built again (machine step, then ui-kit-map when real) once its estimate is confirmed
+  async function mapAgain() {
+    const e = mk.kitEstimate || await estimate('build-kit');
+    const ok = typeof confirmDialog === 'function'
+      ? await confirmDialog(t('mockups.kit_map_again'), t('mockups.kit_map_again_confirm', { estimate: estimateText(e) }), t('mockups.kit_map_again'), { tone: 'primary' })
+      : true;
+    if (ok) await buildKit();
   }
 
   async function openEditor(slug) {
@@ -258,10 +254,12 @@
 
   function onBodyClick(e) {
     if (e.target.closest('[data-mockups-build-kit]')) return buildKit();
+    if (e.target.closest('[data-mockups-map-again]')) return mapAgain();
     if (e.target.closest('[data-mockups-export-repo]')) return openExportRepo();
     if (e.target.closest('[data-mockups-export]')) return exportZip();
     const tab = e.target.closest('[data-mockups-tab]');
     if (tab) { mk.tab = tab.dataset.mockupsTab; render(null); $(`#mockups-tab-${mk.tab}`)?.focus({ preventScroll: true }); return undefined; }
+    if (mk.tab === 'kit' && e.target.closest('#mockups-kit-panel') && window.MockupsKit?.onClick?.(e, mk, () => render(null))) return undefined;
     const open = e.target.closest('[data-mockups-open]');
     if (open) return openEditor(open.dataset.mockupsOpen);
     return undefined;
@@ -319,8 +317,7 @@
       <section id="view-mockups" class="view hidden" data-testid="mockups-view">
         <div class="page-head">
           <div>
-            <h1>${t('mockups.mockups')}</h1>
-            <p class="muted small">${t('mockups.subtitle')}</p>
+            <div class="row mockups-title"><h1>${t('mockups.mockups')}</h1><span id="mockups-project" class="mockups-project mono hidden" data-testid="mockups-project"></span></div>
           </div>
           <div class="row">
             <button type="button" id="btn-mockups-recreate" class="btn" data-testid="mockup-recreate-from-app">${t('mockups.recreate_from_app')}</button>
@@ -351,6 +348,13 @@
             </div>
           </form>
         </div>
+        <div id="mockups-source-dialog" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="mockups-source-heading" data-testid="mockups-source-dialog">
+          <div class="modal-card mk-source-card">
+            <div class="row mk-source-head"><h3 id="mockups-source-heading">${t('mockups.kit_source')}</h3><span class="grow"></span><button type="button" id="btn-mockups-source-close" class="btn sm ghost">${t('common.close')}</button></div>
+            <p id="mockups-source-meta" class="muted small mono"></p>
+            <pre id="mockups-source-lines" class="mk-source-lines" tabindex="0"></pre>
+          </div>
+        </div>
         <div id="mockups-export-repo-dialog" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="mockups-export-repo-heading" data-testid="mockups-export-repo-dialog">
           <form id="mockups-export-repo-form" class="modal-card mockups-new-form">
             <h3 id="mockups-export-repo-heading">${t('mockups.export_repo')}</h3>
@@ -379,10 +383,12 @@
       $('#btn-mockups-new-cancel').onclick = () => closeModal('#mockups-new-dialog');
       $('#mockups-export-repo-form').onsubmit = submitExportRepo;
       $('#btn-mockups-export-repo-cancel').onclick = () => closeModal('#mockups-export-repo-dialog');
+      $('#btn-mockups-source-close').onclick = () => closeModal('#mockups-source-dialog');
       document.addEventListener('keydown', (e) => {
         if (e.key !== 'Escape') return;
         if (!$('#mockups-new-dialog').classList.contains('hidden')) closeModal('#mockups-new-dialog');
         if (!$('#mockups-export-repo-dialog').classList.contains('hidden')) closeModal('#mockups-export-repo-dialog');
+        if (!$('#mockups-source-dialog').classList.contains('hidden')) closeModal('#mockups-source-dialog');
       });
     },
     // the header's project changed: CurrentProject shows this screen again, so it follows

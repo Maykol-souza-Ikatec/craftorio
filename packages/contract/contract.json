@@ -1,5 +1,5 @@
 {
- "hash": "a333a7200030",
+ "hash": "4808c38fa3cc",
  "entries": [
   {
    "send": "agents-window:agent",
@@ -7764,7 +7764,8 @@
     "projectId",
     "components_css",
     "components",
-    "inferences"
+    "inferences",
+    "background"
    ],
    "schema": {
     "params": {
@@ -7793,6 +7794,10 @@
        "items": {
         "type": "string"
        }
+      },
+      "background": {
+       "type": "string",
+       "maxLength": 200
       }
      },
      "required": [
@@ -8238,6 +8243,40 @@
     },
     "result": {
      "type": "string"
+    }
+   }
+  },
+  {
+   "channel": "mockups:source",
+   "method": "readMockupSource",
+   "params": [
+    "projectId",
+    "source"
+   ],
+   "schema": {
+    "params": {
+     "type": "object",
+     "properties": {
+      "projectId": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 200,
+       "pattern": "^(?!\\.\\.?$)[^\\\\/\\u0000]+$",
+       "title": "project id",
+       "description": "A project id (projects/<projectId>.json)."
+      },
+      "source": {
+       "type": "string",
+       "maxLength": 1000
+      }
+     },
+     "required": [
+      "projectId",
+      "source"
+     ]
+    },
+    "result": {
+     "type": "object"
     }
    }
   },

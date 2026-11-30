@@ -26,6 +26,10 @@
 // mockups:figma-import (a Figma file's fill styles and frames into kit.json; the token from the keychain,
 // `figma:token`) and mockups:live-link (a read-only share link, ../areas/mockup-live-links.js; the server
 // route stays blocked until the security review #466–#470).
+// #191: mockups:build-kit also copies the project's fonts into the kit (../domains/kit-fonts.js: its local
+// @font-face files; real only, its Google Fonts stylesheets downloaded); mockups:kit-map takes the kit's
+// `background`; mockups:source reads the lines of a kit component's source (file:line or file:a-b, in the
+// project's folder; a promoted one's screen in the mockup folder) for the Kit tab's source viewer.
 // The designer never writes to the project's repository: its runs' outputs are written here, into the
 // mockup folder. The project's repository is only read (the machine step of the kit).
 
@@ -33,6 +37,7 @@ const fs = require('fs');
 const path = require('path');
 const designer = require('../domains/mockup-designer');
 const mockups = require('../domains/mockups');
+const kitFonts = require('../domains/kit-fonts');
 const MockupModel = require('@craftorio/shared/mockup-model');
 const localPreview = require('@craftorio/engine/domains/local/local-preview');
 const projects = require('@craftorio/engine/domains/project/projects');
@@ -79,6 +84,43 @@ function styleFiles(folder) {
   };
   walk(folder);
   return found;
+}
+
+// #191 a kit component's source: 'path:12', 'path:12-30' or 'path' in the project's folder, or a promoted
+// component's 'screens/<slug>/index.html#<mid>' in the mockup folder; the whole file up to MAX_SOURCE_LINES
+// lines (a window around the cited lines beyond that). A path outside its folder, a missing file or one
+// over MAX_BYTES is refused.
+const MAX_SOURCE_LINES = 3000;
+function readSource({ folder, mockupDir, source }) {
+  const raw = String(source ?? '').trim();
+  const promoted = /^(screens\/[^#]+)#(.+)$/.exec(raw);
+  const m = promoted ? null : /^(.*?)(?::(\d+)(?:-(\d+))?)?$/.exec(raw);
+  const rel = promoted ? promoted[1] : m[1];
+  const base = promoted ? mockupDir : folder;
+  if (!rel || !base) throw new Error('This component has no source file.');
+  const file = path.resolve(base, rel);
+  const within = path.relative(base, file);
+  if (!within || within.startsWith('..') || path.isAbsolute(within)) throw new Error(`Not a file of the project: ${rel}`);
+  let text;
+  try {
+    if (fs.statSync(file).size > MAX_BYTES) throw new Error('too big');
+    text = fs.readFileSync(file, 'utf8');
+  } catch { throw new Error(`Cannot read ${rel}`); }
+  const all = text.split(/\r?\n/);
+  let start = m?.[2] ? Number(m[2]) : null;
+  let end = m?.[3] ? Number(m[3]) : start;
+  if (promoted) {
+    const at = all.findIndex((l) => l.includes(`data-mid="${promoted[2]}"`));
+    if (at >= 0) { start = at + 1; end = at + 1; }
+  }
+  if (start !== null) { start = Math.min(Math.max(1, start), all.length); end = Math.min(Math.max(start, end), all.length); }
+  let first = 1;
+  let lines = all;
+  if (all.length > MAX_SOURCE_LINES) {
+    first = Math.max(1, (start || 1) - Math.floor(MAX_SOURCE_LINES / 2));
+    lines = all.slice(first - 1, first - 1 + MAX_SOURCE_LINES);
+  }
+  return { file: rel.split(path.sep).join('/'), start, end, first, lines, total: all.length };
 }
 
 module.exports = (ctx) => {
@@ -236,8 +278,13 @@ module.exports = (ctx) => {
     if (!project) throw clientError(`Unknown project: ${projectId}`);
     const files = project.folder ? styleFiles(project.folder) : [];
     const { tokens, fonts } = MockupModel.extractTokens(files);
-    const kit = { sources: [...new Set(tokens.map((t) => t.file))], tokens, fonts, components: [], inferences: [] };
-    const { commit } = mockups.writeKit(wsRoot(), projectId, { tokensCss: MockupModel.tokensCss(tokens), componentsCss: '', kit });
+    const kit = { sources: [...new Set(tokens.map((t) => t.file))], tokens, fonts, components: [], inferences: [], builtAt: new Date().toISOString() };
+    // #191 the project's fonts in the kit; Google Fonts are downloaded only for a real kit (no network simulated)
+    let fontFiles = { css: '', files: [] };
+    try {
+      fontFiles = await kitFonts.collectFonts({ folder: project.folder || null, files, fetch: simulation.simulationOnly() ? null : (ctx.fetch || globalThis.fetch) });
+    } catch (e) { console.error('Mockups kit fonts:', e.message); }
+    const { commit } = mockups.writeKit(wsRoot(), projectId, { tokensCss: MockupModel.tokensCss(tokens), componentsCss: '', kit, fonts: fontFiles });
     if (simulation.simulationOnly()) return { commit, tokens: tokens.length, runId: null };
     const started = await ctx.startWorkflowRun({ file: KIT_WORKFLOW, mock: false, projectId, inputs: { project_path: project.folder || '', project_id: projectId, mockup_dir: mockups.projectDir(wsRoot(), projectId) } });
     return { commit, tokens: tokens.length, runId: started?.runId || null };
@@ -397,9 +444,21 @@ module.exports = (ctx) => {
     {
       channel: 'mockups:kit-map',
       method: 'applyMockupKitMap',
-      params: ['projectId', 'components_css', 'components', 'inferences'],
-      schema: { params: args({ projectId: PROJECT_ID, components_css: text(2000000), components: listOf(OBJECT), inferences: listOf(STRING) }, ['projectId']), result: OBJECT },
+      params: ['projectId', 'components_css', 'components', 'inferences', 'background'],
+      schema: { params: args({ projectId: PROJECT_ID, components_css: text(2000000), components: listOf(OBJECT), inferences: listOf(STRING), background: text(200) }, ['projectId']), result: OBJECT },
       fn: ({ projectId, ...map }) => mockups.applyKitMap(wsRoot(), projectId, map),
+    },
+    // #191 the lines of a kit component's source for the Kit tab's viewer: { file, start, end, lines, first, total }
+    {
+      channel: 'mockups:source',
+      method: 'readMockupSource',
+      params: ['projectId', 'source'],
+      schema: { params: args({ projectId: PROJECT_ID, source: text(1000) }, ['projectId', 'source']), result: OBJECT },
+      fn: ({ projectId, source }) => {
+        const project = projectOf(projectId);
+        if (!project) throw clientError(`Unknown project: ${projectId}`);
+        return userError(() => readSource({ folder: project.folder || '', mockupDir: mockups.projectDir(wsRoot(), projectId), source }));
+      },
     },
     // Promote to kit: the selected element becomes a kit component, its colours tokens
     {
