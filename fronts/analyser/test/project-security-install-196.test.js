@@ -125,3 +125,47 @@ test('#196 a click on the download Install calls security:installTool for that t
   assert.deepEqual(calls, [{ projectId: 'p1', toolId: 'osv-scanner' }]);
   assert.ok(reads > before, 'the tools are read again');
 });
+
+// the tab open on a Linux row with OSV-Scanner missing, security:installTool answered by `answer` (a promise)
+async function openWithInstall(answer) {
+  const calls = [];
+  const api = {
+    securityTools: async () => ({ running: false, lastRun: null, tools: rowsFor({ missing: ['osv-scanner'], platform: 'linux' }) }),
+    securityFindings: async () => ({ ...store.view(store.emptyState(), { now: new Date('2026-11-30T10:00:00Z') }), lastRun: null, ran: false }),
+    installSecurityTool: (opts) => { calls.push(String(opts.toolId)); return answer(); },
+  };
+  const { sandbox, dom, box } = loadWindow(api);
+  const toasts = [];
+  sandbox.showToast = (...args) => { toasts.push(args.map(String).join(' | ')); };
+  const PS = sandbox.ProjectSecurity;
+  dom.document.addEventListener('click', (e) => PS.onClick(e));
+  const settle = async () => { for (let i = 0; i < 30; i++) await new Promise((r) => setImmediate(r)); };
+  await PS.show('p1', box);
+  await settle();
+  const q = (testid) => box.querySelector(`[data-testid="${testid}"]`);
+  const click = () => q('security-install-osv-scanner').dispatchEvent(new dom.classes.MouseEvent('click', { bubbles: true, cancelable: true }));
+  return { calls, toasts, settle, q, click };
+}
+
+test('#196 while the download runs: the progress shows, the Install button is disabled and a second click asks nothing more', async () => {
+  let finish;
+  const tab = await openWithInstall(() => new Promise((r) => { finish = r; }));
+  assert.equal(tab.q('security-install-progress-osv-scanner') === null, true, 'no progress before the click');
+  tab.click();
+  await tab.settle();
+  assert.equal(tab.q('security-install-progress-osv-scanner') === null, false, 'the progress');
+  assert.equal(tab.q('security-install-osv-scanner').hasAttribute('disabled'), true, 'the button is disabled');
+  tab.click();
+  await tab.settle();
+  assert.deepEqual(tab.calls, ['osv-scanner']);
+  finish({ ok: true, path: '/data/tools/bin/osv-scanner' });
+  await tab.settle();
+  assert.equal(tab.q('security-install-progress-osv-scanner') === null, true, 'the progress goes away');
+});
+
+test('#196 a download that failed tells the user with its error', async () => {
+  const tab = await openWithInstall(async () => ({ ok: false, reason: 'checksum_mismatch', error: 'The checksum of osv-scanner_linux_amd64 does not match' }));
+  tab.click();
+  await tab.settle();
+  assert.equal(tab.toasts.some((s) => s.includes('does not match')), true, JSON.stringify(tab.toasts));
+});

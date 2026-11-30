@@ -40,6 +40,16 @@ test('#196 installDownload: the other CLIs are not downloaded (gh, git, glab, cl
   }
 });
 
+test('#196 installHint on macOS without Homebrew: the prose with the releases link, no longer "needs Homebrew" (Settings › Agents and CLIs, the unverified secrets note)', () => {
+  const links = { 'osv-scanner': 'https://github.com/google/osv-scanner/releases', gitleaks: 'https://github.com/gitleaks/gitleaks/releases' };
+  for (const id of DOWNLOADED) {
+    const hint = String(installs.installHint(id, 'darwin', { brew: false }));
+    assert.equal(hint.includes(links[id]), true, `${id}: ${hint}`);
+    assert.doesNotMatch(hint, /Homebrew/i, `${id}: ${hint}`);
+    assert.equal(installs.installHintKey(id, 'darwin', { brew: false }), installs.installHintKey(id, 'linux'), `${id}: the same text key as Linux`);
+  }
+});
+
 test('#196 no install offered for these tools on Linux is a sudo or /usr command', () => {
   for (const id of DOWNLOADED) {
     const cmd = installs.installCommand(id, 'linux');
