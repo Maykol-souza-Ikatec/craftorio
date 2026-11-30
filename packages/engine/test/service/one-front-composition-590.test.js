@@ -40,8 +40,9 @@ const { createServer } = require('../../server');
 // and the onboarding state's pushCheck; #57: onboarding:create's answers.kind; #160: roadmap:reorganize;
 // #169: security:run answers `update`, security:tools' rows `remoteCommitsSince`; #170: security:packages and
 // security:createPackageIssue, security:fixAllWithoutMajor removed; #192: mockups:retry-screen and
-// mockups:delete-screen; #194: provider and model on mockups:create-screen, recreate, chat and estimate).
-const MAIN_CONTRACT = '746c4e2ed24b';
+// mockups:delete-screen; #194: provider and model on mockups:create-screen, recreate, chat and estimate; #196:
+// security:installTool, security:tools' rows `installDownload` and `installError`).
+const MAIN_CONTRACT = '8505d1c5b3db';
 const TOKEN = 'test-token-0123456789';
 
 const CHANNEL = (id) => `// the ${id} front's channel\nmodule.exports = (ctx) => [{ channel: '${id}:ping', method: '${id}Ping', schema: { result: { type: 'object' } }, fn: () => ({ pong: ctx.${id}Word() }) }];\n`;

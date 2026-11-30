@@ -174,6 +174,22 @@ environment:
 Everything else stays out: `AWS_*`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `NPM_*`, `SSH_AUTH_SOCK`,
 proxies. The recorded `spawn` event lists the env's keys (sorted), never its values.
 
+## Craftorio's tools folder (#196)
+
+On Linux and on macOS without Homebrew, the Security tab's **Install** of OSV-Scanner and gitleaks is Craftorio's
+own download (`packages/engine/domains/machine/tool-download.js`, channel `security:installTool`), never a
+package-manager command, never `sudo`:
+- **Where**: `<user app data>/craftorio/tools/bin` (`toolsBinDir()`: `$XDG_CONFIG_HOME` or `~/.config` on Linux,
+  `~/Library/Application Support` on macOS). Nothing goes to `/usr`. Uninstalling is deleting the file.
+- **Verified**: the latest GitHub release's asset of the machine's platform and architecture (x64, arm64) is
+  checked against the SHA-256 the release publishes (`osv-scanner_SHA256SUMS`, `gitleaks_<v>_checksums.txt`);
+  a mismatch, a missing checksum, an unknown architecture or a failed download writes nothing and the row shows
+  the error beside the prose with the releases link.
+- **Found**: `providers.js knownPosixDirs` includes the folder, so the Security tab (`security-run.js findCli`),
+  a run's secret scan and every agent, terminal and spawn PATH (`withCliPath`) find the tool without a restart.
+  A sandboxed run (#89) must keep that folder readable and executable.
+- Windows keeps winget; macOS with Homebrew keeps `brew install`.
+
 ## Sub-agents (who gets them and why)
 
 Every request of a turn re-sends the whole conversation, so the files an agent reads in its own

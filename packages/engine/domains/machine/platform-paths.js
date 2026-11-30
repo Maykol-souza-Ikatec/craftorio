@@ -23,7 +23,16 @@ function insideFolder(dir, root, { strict = false, platform = process.platform }
   return !rel.startsWith('..') && !flavour.isAbsolute(rel);
 }
 
+// The OS's per-user app data folder (#318; shared since #196 by speech.js modelsDir and tool-download.js
+// toolsBinDir): %APPDATA% on Windows, ~/Library/Application Support on macOS, $XDG_CONFIG_HOME or ~/.config on Linux.
+function appDataBase({ platform, env, home }) {
+  if (platform === 'win32') return env.APPDATA || path.win32.join(home, '.config');
+  if (platform === 'darwin') return path.posix.join(home, 'Library', 'Application Support');
+  return env.XDG_CONFIG_HOME || path.posix.join(home, '.config');
+}
+
 module.exports = {
+  appDataBase,
   caseInsensitive,
   insideFolder,
   pathKey,

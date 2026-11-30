@@ -9,7 +9,9 @@
 // - Run / Run all / Update the stale ones: security:run; while it runs the tools are read again every
 //   POLL_MS (each one's Running / Queued) and the findings of the earlier run stay, dimmed.
 // - Install (a tool that is not installed): its command behind the run-command confirmation
-//   (command-hint.js, data-run-command); the tools are read again when that terminal ends.
+//   (command-hint.js, data-run-command); the tools are read again when that terminal ends. #196: a tool Craftorio
+//   downloads itself (OSV-Scanner, gitleaks on Linux and macOS without Homebrew): security:installTool at once,
+//   its progress on the row, the tools read again after it (installed, or the prose with the download's error).
 // - Create issue / Create issue and prioritize / Prioritize: security:createIssue (the findings one fix
 //   closes go into one issue); "Create issues (n)": every finding shown without an issue, not prioritized.
 //   #159: prioritized on the Security workflow.
@@ -27,14 +29,15 @@
   const POLL_MS = 2000;
   const V = () => window.ProjectSecurityView;
   // { id, box, tools, view, packages, error, busy, creating, toolsOpen, filter, open: Set, risk, timer, update,
-  //   unselected: Map<package key, Set<finding id>>, selected: Set<finding id>, made: finding ids }
+  //   unselected: Map<package key, Set<finding id>>, selected: Set<finding id>, made: finding ids,
+  //   installing: Set<tool id> (#196) }
   let cur = null;
   let onDataCb = null;
 
   const model = () => ({
     tools: cur.tools?.tools || [], lastRun: cur.view?.lastRun || null, ran: !!cur.view?.ran, view: cur.view,
     busy: cur.busy || !!cur.tools?.running, creating: cur.creating, toolsOpen: cur.toolsOpen, filter: cur.filter, open: cur.open, risk: cur.risk,
-    packages: cur.packages, unselected: cur.unselected, selected: cur.selected, made: cur.made,
+    packages: cur.packages, unselected: cur.unselected, selected: cur.selected, made: cur.made, installing: cur.installing,
   });
 
   function bodyHtml() {
@@ -114,6 +117,24 @@
       c.busy = false;
     }
     if (cur === c) await load();
+  }
+
+  // #196 Install of a tool Craftorio downloads itself (security:installTool); the tools are read again after it, so
+  // the row turns installed or keeps the prose with the download's error
+  async function installTool(toolId) {
+    const c = cur;
+    if (c.installing.has(toolId)) return;
+    c.installing.add(toolId);
+    render();
+    try {
+      const out = await api.installSecurityTool({ projectId: c.id, toolId });
+      if (!out?.ok) showToast(t('project_security.install_failed'), out?.error || '');
+    } catch (e) {
+      showToast(t('project_security.install_failed'), errMsg(e));
+    } finally {
+      c.installing.delete(toolId);
+    }
+    if (cur === c) await load({ toolsOnly: true });
   }
 
   const rows = () => cur.tools?.tools || [];
@@ -249,7 +270,7 @@
       cur = {
         id, box, tools: null, view: null, packages: [], error: null, busy: false, creating: false, toolsOpen: false,
         filter: { severity: 'all', state: 'open', tool: 'all' }, open: new Set(), risk: null, timer: null,
-        unselected: new Map(), selected: new Set(), made: [],
+        unselected: new Map(), selected: new Set(), made: [], installing: new Set(),
       };
     }
     cur.box = box;
@@ -266,6 +287,7 @@
     if (el.closest('[data-psec-run-all]')) return () => run(null);
     if (el.closest('[data-psec-run-stale]')) return () => run(staleIds());
     if ((v = pick('data-psec-run'))) return () => run([v]);
+    if ((v = pick('data-psec-download'))) return () => installTool(v);
     if (el.closest('[data-psec-tools-toggle]')) return () => { cur.toolsOpen = !cur.toolsOpen; render(); };
     if ((v = pick('data-psec-sev'))) return () => setFilter({ severity: v });
     if ((v = pick('data-psec-state'))) return () => setFilter({ state: v });

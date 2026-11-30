@@ -5,6 +5,13 @@
 //   what suggested it, whether its CLI is installed (with its install command, domains/machine/install-commands.js),
 //   its state (soon, not_installed, never, ok, stale: commits since its run, running, failed), its last run.
 //   #169: stale counts the commits on origin/<default branch> after its run too (`remoteCommitsSince`: seed-runs.js commitsSince on the remote ref, no fetch).
+//   #196: a missing OSV-Scanner or gitleaks with no package manager command (Linux, macOS without Homebrew) has
+//   `installDownload`, and `installError` after a failed download (kept in memory until it installs).
+// - security:installTool (#196): that download (domains/machine/tool-download.js: the latest GitHub release of the
+//   machine's platform and architecture, checked against its published SHA-256, into Craftorio's tools folder, no
+//   sudo) → { ok, path } or { ok: false, reason, error }. Never a download in a simulation: the E2E hooks
+//   CRAFTORIO_E2E_PLATFORM (the platform the install methods answer for) and CRAFTORIO_E2E_TOOL_DOWNLOAD_ERROR (the
+//   simulated download fails with it), else the CLI is found from then on (simulated-clis.js markInstalled).
 // - security:run: the tools asked for (default: every one that applies and is installed), one after the other
 //   (domains/security/security-run.js), merged into the project's findings (security-findings.js: the same
 //   vulnerability from two tools is one finding). #169: the default branch is brought up to its remote first
@@ -58,6 +65,8 @@ const securityRun = require('@craftorio/engine/domains/security/security-run');
 const securityWorkflow = require('@craftorio/engine/domains/security/security-workflow');
 const tools = require('@craftorio/engine/domains/security/security-tools');
 const installs = require('@craftorio/engine/domains/machine/install-commands');
+const simulatedClis = require('@craftorio/engine/domains/machine/simulated-clis');
+const toolDownload = require('@craftorio/engine/domains/machine/tool-download');
 const { defaultBranch } = require('@craftorio/engine/domains/project/architecture-facts');
 const { updateDefaultBranch } = require('@craftorio/engine/domains/project/default-branch-update');
 const projects = require('@craftorio/engine/domains/project/projects');
@@ -88,7 +97,7 @@ const FINDING_ID = { type: 'string', pattern: '^[a-f0-9]{16}$', title: 'finding 
 const TOOL_ID = { type: 'string', enum: tools.TOOLS.map((t) => t.id), description: 'A security tool (security:tools).' };
 const TOOL = shape({
   id: STRING, name: STRING, category: STRING, phase: INT, soon: BOOL, applies: BOOL, suggestedBy: nullable(STRING), cli: nullable(STRING),
-  installed: nullable(BOOL), installCommand: nullable(STRING), installText: nullable(STRING), installTextKey: nullable(STRING),
+  installed: nullable(BOOL), installCommand: nullable(STRING), installText: nullable(STRING), installTextKey: nullable(STRING), installDownload: BOOL, installError: nullable(STRING),
   state: { type: 'string', enum: ['soon', 'not_applicable', 'not_installed', 'never', 'ok', 'stale', 'running', 'queued', 'failed'] },
   lastRun: nullable(STRING), durationMs: nullable(NUMBER), count: nullable(INT), commitsSince: nullable(INT), remoteCommitsSince: nullable(INT), error: nullable(STRING),
   simulated: BOOL, skipped: listOf(STRING),
@@ -116,11 +125,53 @@ module.exports = (ctx) => {
   // the runs in progress: project id → { queue: tool ids left, current: tool id }
   const running = new Map();
 
-  // whether a tool's CLI is on this machine; in a simulation every CLI is, but the ones the E2E hook hides
+  // whether a tool's CLI is on this machine; in a simulation every CLI is, but the ones the E2E hook hides (#196:
+  // until a simulated install)
   async function installedOf(cli) {
     if (!cli) return true;
-    if (simulated()) return !simulation.missingIds().includes(cli);
+    if (simulated()) return simulatedClis.simulatedState(cli) !== 'missing';
     return !!(await securityRun.findCli(cli));
+  }
+
+  // #196: the last failed download of a project's tool (project id + cli → its error), until it installs
+  const installErrors = new Map();
+  const errorKey = (p, cli) => `${p.id}\n${cli}`;
+  // how a missing CLI installs here: its command, else Craftorio's download, else the prose
+  function installOf(p, cli) {
+    const platform = simulation.e2ePlatform();
+    return {
+      command: installs.installCommand(cli, platform),
+      text: installs.installHint(cli, platform),
+      textKey: installs.installHintKey(cli, platform),
+      download: installs.installDownload(cli, platform),
+      error: installErrors.get(errorKey(p, cli)) || null,
+    };
+  }
+
+  // #196 Install of a tool that installs with Craftorio's download (OSV-Scanner, gitleaks on Linux and macOS without
+  // Homebrew): the verified release binary into the tools folder the lookup searches (tool-download.js); a
+  // simulation never downloads (the E2E hook's error, else the CLI found from now on)
+  async function install({ projectId, toolId }) {
+    const p = projectOf(projectId);
+    const detected = tools.detect(p);
+    const tool = tools.toolsFor(detected).find((t) => t.id === toolId);
+    if (!tool || tool.soon || !tool.applies) throw clientError(`The security tool ${toolId} does not apply to this project.`);
+    const cli = securityRun.cliOf(tool.id, detected);
+    if (!cli || !installs.installDownload(cli, simulation.e2ePlatform())) throw clientError(`${tool.name} does not install with Craftorio's download on this machine.`);
+    let out;
+    if (simulated()) {
+      const error = simulation.e2eDownloadError();
+      if (error) out = { ok: false, reason: 'download_failed', error };
+      else {
+        simulatedClis.markInstalled(cli);
+        out = { ok: true, path: `simulated/${cli}` };
+      }
+    } else {
+      out = await toolDownload.installTool(cli, { platform: process.platform, arch: process.arch, fetch: globalThis.fetch });
+    }
+    if (out.ok) installErrors.delete(errorKey(p, cli));
+    else installErrors.set(errorKey(p, cli), out.error);
+    return out;
   }
 
   // #169: stale also counts the commits on origin/<default branch> (as last fetched) after the tool's head
@@ -146,7 +197,7 @@ module.exports = (ctx) => {
     const run = running.get(p.id);
     const job = run?.current === tool.id ? 'running' : run?.queue.includes(tool.id) ? 'queued' : null;
     if (job) return tools.rowOf(tool, { cli, saved, job });
-    if (!(await installedOf(cli))) return tools.rowOf(tool, { cli, saved, installed: false, install: { command: installs.installCommand(cli), text: installs.installHint(cli), textKey: installs.installHintKey(cli) } });
+    if (!(await installedOf(cli))) return tools.rowOf(tool, { cli, saved, installed: false, install: installOf(p, cli) });
     return tools.rowOf(tool, { cli, saved, ...(await staleOf(p, tool, saved, remoteRef)) });
   }
 
@@ -521,6 +572,16 @@ module.exports = (ctx) => {
       params: ['...opts'],
       schema: { params: ON_PROJECT, result: shape({ tools: listOf(TOOL), running: BOOL, lastRun: nullable(STRING) }, ['tools', 'running']) },
       fn: list,
+    },
+    {
+      channel: 'security:installTool',
+      method: 'installSecurityTool',
+      params: ['...opts'],
+      schema: {
+        params: args({ projectId: PROJECT_ID, toolId: TOOL_ID }, ['projectId', 'toolId']),
+        result: shape({ ok: BOOL, path: STRING, reason: STRING, error: STRING }, ['ok']),
+      },
+      fn: install,
     },
     {
       channel: 'security:run',

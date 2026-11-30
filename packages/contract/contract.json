@@ -1,5 +1,5 @@
 {
- "hash": "746c4e2ed24b",
+ "hash": "8505d1c5b3db",
  "entries": [
   {
    "send": "agents-window:agent",
@@ -15500,6 +15500,69 @@
    }
   },
   {
+   "channel": "security:installTool",
+   "method": "installSecurityTool",
+   "params": [
+    "...opts"
+   ],
+   "schema": {
+    "params": {
+     "type": "object",
+     "properties": {
+      "projectId": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 200,
+       "pattern": "^(?!\\.\\.?$)[^\\\\/\\u0000]+$",
+       "title": "project id",
+       "description": "A project id (projects/<projectId>.json)."
+      },
+      "toolId": {
+       "type": "string",
+       "enum": [
+        "npm-audit",
+        "osv-scanner",
+        "gitleaks",
+        "platform-alerts",
+        "semgrep",
+        "electronegativity",
+        "trivy",
+        "zizmor",
+        "scorecard",
+        "licenses",
+        "zap-baseline"
+       ],
+       "description": "A security tool (security:tools)."
+      }
+     },
+     "required": [
+      "projectId",
+      "toolId"
+     ]
+    },
+    "result": {
+     "type": "object",
+     "properties": {
+      "ok": {
+       "type": "boolean"
+      },
+      "path": {
+       "type": "string"
+      },
+      "reason": {
+       "type": "string"
+      },
+      "error": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "ok"
+     ]
+    }
+   }
+  },
+  {
    "channel": "security:packages",
    "method": "securityPackages",
    "params": [
@@ -16156,6 +16219,19 @@
           ]
          },
          "installTextKey": {
+          "oneOf": [
+           {
+            "type": "string"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "installDownload": {
+          "type": "boolean"
+         },
+         "installError": {
           "oneOf": [
            {
             "type": "string"

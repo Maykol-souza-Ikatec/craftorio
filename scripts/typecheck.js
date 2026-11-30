@@ -303,6 +303,7 @@ const UNCHECKED = [
   'packages/engine/domains/machine/shell.js',
   'packages/engine/domains/machine/simulated-clis.js',
   'packages/engine/domains/machine/terminals.js',
+  'packages/engine/domains/machine/tool-download.js',
   'packages/engine/domains/machine/tool-worker.js',
   'packages/engine/domains/monitor/connectors.js',
   'packages/engine/domains/monitor/grouping.js',

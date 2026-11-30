@@ -78,10 +78,26 @@ function e2eGitPush(env = process.env) {
   return simulationOnly(env) && (hook === '0' || hook === '1') ? hook === '1' : null;
 }
 
+// #196: the E2E hook CRAFTORIO_E2E_PLATFORM=<linux|darwin|win32> makes the engine answer as that platform for the
+// install methods (fronts/analyser/channels/security.js), whatever machine runs the suite; process.platform otherwise
+/** @returns {NodeJS.Platform} */
+function e2ePlatform(env = process.env) {
+  const hook = /** @type {NodeJS.Platform} */ (String(env.CRAFTORIO_E2E_PLATFORM || '').trim());
+  return simulationOnly(env) && ['darwin', 'linux', 'win32'].includes(hook) ? hook : process.platform;
+}
+
+// #196: the E2E hook CRAFTORIO_E2E_TOOL_DOWNLOAD_ERROR=<message> makes the simulated tool download fail with it; null otherwise
+function e2eDownloadError(env = process.env) {
+  const message = String(env.CRAFTORIO_E2E_TOOL_DOWNLOAD_ERROR || '').trim();
+  return message && simulationOnly(env) ? message : null;
+}
+
 module.exports = {
   e2eCiNoPr,
+  e2eDownloadError,
   e2eGitPush,
   e2eOnboardingCosts,
+  e2ePlatform,
   e2eReleaseCheck,
   e2eSuiteDelay,
   ENV,

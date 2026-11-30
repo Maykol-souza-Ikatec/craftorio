@@ -146,20 +146,23 @@ function toolsFor(detected) {
  * A tool's row as the tab reads it: toolsFor's row with its state (soon, not_applicable, running, queued,
  * not_installed, failed, never, stale, ok), its last run and how to install a missing CLI.
  * `facts`: { cli, saved (the store's entry of the tool), installed, job ('running' | 'queued' | null),
- * commitsSince, remoteCommitsSince (#169: on origin/<default branch>), stale, install: { command, text, textKey } }.
+ * commitsSince, remoteCommitsSince (#169: on origin/<default branch>), stale, install: { command, text, textKey,
+ * download, error } }. #196: `download` (install-commands.js installDownload): the CLI installs with Craftorio's verified
+ * download (tool-download.js), the row's `installDownload` when there is no command; `error`: the last download's
+ * error (`installError`), the prose (installText) kept beside it.
  * @param {any} tool
- * @param {{ cli?: string | null, saved?: any, installed?: boolean, job?: string | null, commitsSince?: number | null, remoteCommitsSince?: number | null, stale?: boolean, install?: { command?: string | null, text?: string | null, textKey?: string | null } }} [facts]
+ * @param {{ cli?: string | null, saved?: any, installed?: boolean, job?: string | null, commitsSince?: number | null, remoteCommitsSince?: number | null, stale?: boolean, install?: { command?: string | null, text?: string | null, textKey?: string | null, download?: boolean, error?: string | null } }} [facts]
  */
 function rowOf(tool, { cli = tool.cli, saved = null, installed = true, job = null, commitsSince = null, remoteCommitsSince = null, stale = false, install = {} } = {}) {
   const row = {
-    ...tool, cli, installed: null, installCommand: null, installText: null, installTextKey: null,
+    ...tool, cli, installed: null, installCommand: null, installText: null, installTextKey: null, installDownload: false, installError: null,
     lastRun: saved?.lastRun || null, durationMs: saved?.durationMs ?? null, count: saved?.count ?? null, commitsSince: null, remoteCommitsSince: null,
     error: saved?.status === 'failed' ? saved.error || 'failed' : null, simulated: !!saved?.simulated, skipped: saved?.skipped || [],
   };
   if (tool.soon) return { ...row, state: 'soon' };
   if (!tool.applies) return { ...row, state: 'not_applicable' };
   if (job) return { ...row, installed: true, state: job };
-  if (!installed) return { ...row, installed: false, state: 'not_installed', installCommand: install.command || null, installText: install.command ? null : install.text || null, installTextKey: install.command ? null : install.textKey || null };
+  if (!installed) return { ...row, installed: false, state: 'not_installed', installCommand: install.command || null, installText: install.command ? null : install.text || null, installTextKey: install.command ? null : install.textKey || null, installDownload: !!install.download && !install.command, installError: install.error || null };
   if (row.error) return { ...row, installed: true, state: 'failed' };
   if (!row.lastRun) return { ...row, installed: true, state: 'never' };
   return { ...row, installed: true, commitsSince, remoteCommitsSince, state: stale ? 'stale' : 'ok' };

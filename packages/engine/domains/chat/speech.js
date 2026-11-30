@@ -17,6 +17,7 @@ const {
   installCommand,
   installHint,
 } = require('../machine/install-commands');
+const { appDataBase } = require('../machine/platform-paths');
 const { execShim } = require('../machine/shell');
 
 const DEFAULT_COMMAND = 'whisper-cli';
@@ -40,13 +41,7 @@ const installHintFor = () => (process.platform === 'win32'
 // Where downloaded models live: <user data>/speech-models. `dataDir` is the app's user data folder
 // (Electron's userData); without one (the engine server, tests) the OS's per-user app data folder
 // (#318): %APPDATA% on Windows (unchanged, so an existing folder is reused), ~/Library/Application
-// Support on macOS, $XDG_CONFIG_HOME or ~/.config on Linux. `host` is for tests.
-function appDataBase({ platform, env, home }) {
-  if (platform === 'win32') return env.APPDATA || path.win32.join(home, '.config');
-  if (platform === 'darwin') return path.posix.join(home, 'Library', 'Application Support');
-  return env.XDG_CONFIG_HOME || path.posix.join(home, '.config');
-}
-
+// Support on macOS, $XDG_CONFIG_HOME or ~/.config on Linux (platform-paths.js appDataBase). `host` is for tests.
 function modelsDir(dataDir, host = {}) {
   const { platform = process.platform, env = process.env, home = os.homedir() } = host;
   const flavour = platform === 'win32' ? path.win32 : path.posix;

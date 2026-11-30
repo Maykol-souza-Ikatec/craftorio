@@ -19,7 +19,7 @@ const fs = require('fs');
 const path = require('path');
 const { execShim } = require('../machine/shell');
 const { resolveCommandAsync } = require('../../engine/providers');
-const { missingIds } = require('../../engine/simulation');
+const { simulatedState } = require('../machine/simulated-clis');
 const secretScan = require('../../engine/secret-scan');
 const { demoOutputs } = require('./security-demo');
 const parsers = require('./security-parsers');
@@ -36,9 +36,9 @@ const FEED_OFF = /HTTP 40[34]|not enabled|is disabled|no analysis found|Advanced
 const SECRET_FIELDS = '[.[] | {number, state, secret_type, secret_type_display_name, html_url}]';
 const LOCATION_FIELDS = '[.[] | select(.type == "commit") | .details | {path, start_line, commit_sha}] | .[0]';
 
-/** The machine's CLI `cli`, or null (also where the E2E hook makes it missing, simulation only). */
+/** The machine's CLI `cli`, or null (also where the E2E hook makes it missing, simulation only, until #196 a simulated install). */
 async function findCli(cli) {
-  if (missingIds().includes(cli)) return null;
+  if (simulatedState(cli) === 'missing') return null;
   return resolveCommandAsync(cli);
 }
 
@@ -149,7 +149,7 @@ const RUNNERS = { 'npm-audit': npmAudit, 'osv-scanner': osvScanner, gitleaks, 'p
 // the recorded outputs through the same parsers; the tool's CLI still has to be there
 async function simulatedRun(toolId, { detected }) {
   const cli = cliOf(toolId, detected);
-  if (cli && missingIds().includes(cli)) throw notInstalled(cli);
+  if (cli && simulatedState(cli) === 'missing') throw notInstalled(cli);
   return { ...recordedRun(toolId, demoOutputs()), ...(toolId === 'platform-alerts' ? { meta: { skipped: [] } } : {}) };
 }
 

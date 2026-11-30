@@ -5,7 +5,10 @@
 // one-line installer has no command, only the prose of INSTALL_TEXT. Linux has no single package
 // manager (#316): gh, git, glab and gitleaks (#49) get prose that names the distro package instead of a command.
 // macOS (#398): the brew commands only when `brew` resolves; without Homebrew, git installs with
-// Apple's Command Line Tools and gh, glab, gitleaks and whisper-cli get the prose of MAC_NO_BREW_TEXT.
+// Apple's Command Line Tools and gh, glab and whisper-cli get the prose of MAC_NO_BREW_TEXT.
+// #196: OSV-Scanner and gitleaks on Linux and on macOS without Homebrew install with Craftorio's own verified
+// download instead (installDownload; tool-download.js, never a shell command: installCommands is unchanged),
+// their prose INSTALL_TEXT (with the releases link) kept for when the download fails.
 // A utility (#401): it never requires the engine. Whether Homebrew is installed comes from the
 // callers that resolve commands (`{ brew }`); without it, from the lookup packages/engine/engine/providers.js
 // registers when it loads (`setBrewLookup`), else no Homebrew.
@@ -44,12 +47,11 @@ const INSTALL_TEXT = {
   'osv-scanner': 'install OSV-Scanner from https://github.com/google/osv-scanner/releases (or: go install github.com/google/osv-scanner/v2/cmd/osv-scanner@latest)',
 };
 
-// #398: macOS without Homebrew: what the one-click install needs, and the official alternative.
+// #398: macOS without Homebrew: what the one-click install needs, and the official alternative (#196: not for
+// the tools of DOWNLOADED, which install without Homebrew).
 const MAC_NO_BREW_TEXT = {
   gh: 'the one-click install needs Homebrew (https://brew.sh); without it, install the GitHub CLI with the macOS installer from https://cli.github.com',
-  gitleaks: 'the one-click install needs Homebrew (https://brew.sh); without it, download gitleaks for macOS from https://github.com/gitleaks/gitleaks/releases',
   glab: 'the one-click install needs Homebrew (https://brew.sh); without it, download the GitLab CLI for macOS from https://gitlab.com/gitlab-org/cli/-/releases',
-  'osv-scanner': 'the one-click install needs Homebrew (https://brew.sh); without it, download OSV-Scanner for macOS from https://github.com/google/osv-scanner/releases',
   'whisper-cli': 'whisper-cli installs with Homebrew: install Homebrew (https://brew.sh), then come back here for the one-click install',
 };
 
@@ -61,6 +63,16 @@ const optsFor = (id, opts) => (opts.brew === undefined && !needsBrew(id) ? { bre
 // The command that installs a tool on this platform, or null when there is none.
 function installCommand(id, platform = process.platform, opts = {}) {
   return installCommands(platform, optsFor(id, opts))[id] || null;
+}
+
+// #196: the tools tool-download.js installs from their verified GitHub release
+const DOWNLOADED = ['gitleaks', 'osv-scanner'];
+
+// #196: whether `id` installs with Craftorio's download on this platform: Linux, or macOS without Homebrew
+function installDownload(id, platform = process.platform, opts = {}) {
+  if (!DOWNLOADED.includes(id)) return false;
+  if (platform === 'linux') return true;
+  return platform === 'darwin' && !installCommand(id, platform, opts);
 }
 
 // What to show for a tool that is missing: its install command, else the prose.
@@ -92,6 +104,7 @@ function signInCommands() {
 module.exports = {
   installCommand,
   installCommands,
+  installDownload,
   installHint,
   installHintKey,
   setBrewLookup,

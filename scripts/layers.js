@@ -43,6 +43,7 @@ const ENGINE_ROOT_UTILITIES = [
   'packages/engine/domains/machine/machine-profile.js',
   'packages/engine/domains/machine/platform-paths.js',
   'packages/engine/domains/machine/shell.js',
+  'packages/engine/domains/machine/tool-download.js',
   'packages/engine/domains/project/npm-workspaces.js',
   'packages/engine/domains/run/run-owner.js',
   'packages/engine/domains/security/security-findings.js',

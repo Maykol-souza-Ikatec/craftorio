@@ -30,6 +30,7 @@ const { AGENT_ENV } = require('./capabilities');
 const { childEnv } = require('./child-env');
 const { runShim } = require('../domains/machine/shell');
 const { setBrewLookup } = require('../domains/machine/install-commands');
+const { toolsBinDir } = require('../domains/machine/tool-download');
 const registry = require('@craftorio/shared/providers');
 const { emptyUsage } = require('@craftorio/shared/providers/usage');
 
@@ -133,10 +134,11 @@ function mergeLoginShellPath() {
   process.env.PATH = [...new Set([...login, ...current])].join(path.delimiter);
 }
 
-// The folders the CLIs install to that are often missing from PATH (macOS and Linux).
+// The folders the CLIs install to that are often missing from PATH (macOS and Linux); #196: Craftorio's own
+// tools folder (tool-download.js toolsBinDir), where the Security tab's one-click install puts OSV-Scanner and gitleaks.
 function knownPosixDirs() {
   const home = os.homedir();
-  const dirs = [path.join(home, '.local', 'bin'), path.join(home, '.grok', 'bin'), path.join(home, '.npm-global', 'bin')];
+  const dirs = [path.join(home, '.local', 'bin'), path.join(home, '.grok', 'bin'), path.join(home, '.npm-global', 'bin'), toolsBinDir()];
   try {
     const m = /^\s*prefix\s*=\s*(.+?)\s*$/m.exec(fs.readFileSync(path.join(home, '.npmrc'), 'utf8'));
     if (m) dirs.push(path.join(m[1].replace(/^~(?=$|\/)/, home), 'bin'));

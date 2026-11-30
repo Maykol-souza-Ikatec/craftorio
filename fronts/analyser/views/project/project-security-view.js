@@ -17,7 +17,9 @@
 //   that found it, then Create issue / Create issue and prioritize, or where its issue is; open, the problem
 //   and the suggested fix, the dependency path, the references and "Accept the risk" with a reason and a term.
 // statusOf(row) is a tool's status as [text, badge class]; countTone(worst) the tab count's badge class. A
-// missing tool's Install button carries its command in data-run-command (command-hint.js confirms and runs it).
+// missing tool's Install button carries its command in data-run-command (command-hint.js confirms and runs it);
+// #196: a tool Craftorio downloads itself (row.installDownload) carries data-psec-download instead, with its
+// progress while it runs and a failed download's error (role="alert") in the install note.
 // Uses app.js globals at call time: esc, t, dateOf, fmtRelative, Select. Browser: window.ProjectSecurityView.
 (() => {
   const SEVERITIES = ['critical', 'high', 'medium', 'low'];
@@ -73,6 +75,12 @@
     const id = esc(row.id);
     if (!runnable(row) || busyRow(row)) return '';
     if (row.state === 'not_installed') {
+      // #196: Craftorio's verified download (no shell command, no confirmation), its progress while it runs
+      if (row.installDownload && !row.installCommand) {
+        const installing = !!m.installing?.has(row.id);
+        const progress = installing ? `<span class="small muted" role="status" data-testid="security-install-progress-${id}">${k('installing')}</span>` : '';
+        return `${progress}<button type="button" class="btn sm primary" data-psec-download="${id}" data-testid="security-install-${id}" ${installing ? 'disabled' : ''}>${k('install')}</button>`;
+      }
       if (!row.installCommand) return '';
       return `<button type="button" class="btn sm primary" data-run-command="${esc(row.installCommand)}" data-psec-install="${id}" data-testid="security-install-${id}">${k('install')}</button>`;
     }
@@ -84,7 +92,9 @@
   function installNote(row) {
     if (row.state !== 'not_installed') return '';
     const how = row.installCommand ? '' : ` ${esc(sentence(row.installTextKey ? t(row.installTextKey) : row.installText))}`;
-    return `<span class="small muted" data-testid="security-install-note-${esc(row.id)}">${k('not_found', { cli: esc(row.cli || row.name) })}${how}</span>`;
+    // #196: a failed download's error, beside the prose and its releases link
+    const error = row.installError ? ` <span class="psec-error" role="alert" data-testid="security-install-error-${esc(row.id)}">${esc(row.installError)}</span>` : '';
+    return `<span class="small muted" data-testid="security-install-note-${esc(row.id)}">${k('not_found', { cli: esc(row.cli || row.name) })}${how}${error}</span>`;
   }
 
   const lastRunText = (row) => (row.lastRun ? `${esc(fmtRelative(row.lastRun))}${row.durationMs != null ? ` · ${k('seconds', { n: Math.max(1, Math.round(row.durationMs / 1000)) })}` : ''}` : k('never'));
