@@ -199,8 +199,9 @@
       if (!this.touched.includes(item.id)) this.touched.push(item.id);
     }
 
+    // #201: the step a line is about (a transition's source, else the event's step), for its message's step chip
     system(ev, level, text) {
-      return this.add({ kind: 'system', level, text, ts: ev.ts });
+      return this.add({ kind: 'system', level, text, ts: ev.ts, stepId: ev.from || ev.step_id || null });
     }
 
     // Gates still waiting for an answer.

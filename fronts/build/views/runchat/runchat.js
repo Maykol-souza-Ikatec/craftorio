@@ -17,7 +17,7 @@
   const clock = (ts) => new Date(ts || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', timeZone: TimeZone.current() });
   const fmtK = (n) => (n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n || 0));
   const fmtSecs = (ms) => (ms >= 60000 ? `${Math.floor(ms / 60000)}m ${String(Math.round((ms % 60000) / 1000)).padStart(2, '0')}s` : `${Math.round((ms || 0) / 1000)}s`);
-  const DOING = { thinking: 'is thinking', reading: 'is using a tool', writing: 'is writing' };
+  const DOING = { thinking: 'runchat.doing_thinking', reading: 'runchat.doing_reading', writing: 'runchat.doing_writing' };
 
   // a run's model, with the user's prices (Usage › Prices) as on the Run screen (#117)
   const newModel = () => new RunChatModel({ prices: typeof state === 'undefined' ? null : state.usage?.prices });
@@ -76,6 +76,24 @@
   const stepName = (stepId) => (!stepId ? '' : chat.model.run?.stepNames && typeof WorkflowInputs !== 'object' ? chat.model.stepName(stepId) : displayName(stepId, workflowStepNames()));
   const stepTag = (stepId, visit, sub) => `<span class="rc-step" data-testid="run-chat-step" title="${esc(`Step ${stepId || ''}`.trim())}">${esc(stepName(stepId))}${sub ? ` · ${esc(sub)}` : ''}${visit > 1 ? t('runchat.visit_visit', { visit }) : ''}</span>`;
 
+  // ---------------------------------------------------------------- the mould (#201)
+  // Every message is the same mould (the owner's Claude Design proposal of 2026-11-29): an avatar column
+  // (48px) and a bubble of the same width (up to 980px, runchat.css), its header the author's name in their
+  // colour · chips · state · time on the right, a left border in the author's colour. The authors: an agent
+  // (its robot), the orchestrator (the 3D view's console), a question for you (the gate's person, amber) and
+  // you (the same person, blue), each drawn by Robots.speaker once and reused.
+  const SPEAKERS = {};
+  const speakerAvatar = (kind) => `<span class="rc-av" aria-hidden="true">${(SPEAKERS[kind] ||= window.Robots?.speaker?.(kind) || '')}</span>`;
+  const SPEAKER_NAME = { orchestrator: 'runchat.orch_label', ask: 'runchat.question_for_you', you: 'runchat.you' };
+  // who: orchestrator | ask | you | supervisor; cls: the root's own classes (its state: warn, fail, ok, waiting);
+  // attrs: its data-item, data-testid…; head: the chips and pills after the name; body: the bubble under the header
+  function mould({ who, cls = '', attrs = '', avatar, name, head = '', time, body = '', bubble = '' }) {
+    return `<div class="rc-m rc-m-${who}${cls ? ` ${cls}` : ''}" data-speaker="${who}" ${attrs}>${avatar ?? speakerAvatar(who)}<div class="rc-b${bubble ? ` ${bubble}` : ''}">
+      <div class="rc-h"><b class="rc-author">${name ?? t(SPEAKER_NAME[who])}</b>${head}<time>${time}</time></div>${body}</div></div>`;
+  }
+  // "a → b · cond" with its target in the accent (an orchestrator line, already escaped)
+  const lineHtml = (text) => esc(text).replace(/^(↺ )?(\S+) → (\S+)/, '$1$2 <span class="to">→ $3</span>');
+
   // ---------------------------------------------------------------- items → HTML
   function turnHtml(it) {
     const { prose, json, decisions } = splitAnswer(it.text);
@@ -95,7 +113,8 @@
       const toolHtml = (a) => (a.subagent
         ? `<li class="rc-subagent${a.error ? ' err' : ''}"><b class="mono">${esc(a.name)}</b> <span class="tag">${esc(a.subagent.type)}</span> ${esc(a.subagent.description)}</li>`
         : `<li class="${a.error ? 'err' : ''}"><b class="mono">${esc(a.name)}</b> <span class="mono muted">${esc(a.input)}</span></li>`);
-      extras.push(`<details class="rc-more rc-activity"><summary>${what}</summary><ol>${it.activity.map((a) => (a.kind === 'tool'
+      // #201: "What the agent did (N actions)", the counts in its tooltip
+      extras.push(`<details class="rc-more rc-activity"><summary title="${esc(what)}">${t('runchat.agent_did', { count: it.activity.length })}</summary><ol>${it.activity.map((a) => (a.kind === 'tool'
         ? toolHtml(a)
         : `<li class="think"><i>${esc(a.text)}</i></li>`)).join('')}</ol></details>`);
     }
@@ -103,9 +122,9 @@
     const ctx = it.context?.peak ? ` · context ${it.fresh ? 'fresh ' : ''}${fmtK(it.context.start)} → ${fmtK(it.context.peak)}` : '';
     const foot = it.durationMs ? `${fmtK(it.tokensIn)} in / ${fmtK(it.tokensOut)} out${ctx} · ${it.costUnknown ? esc(t('run_list.cost_unknown')) : `$${it.cost.toFixed(2)}`} · ${fmtSecs(it.durationMs)}` : '';
     // the redesign (2026-11-28, the owner's choice): every message on the left, one column to read down, each
-    // agent keeping its robot and colour (the model's `side` no longer moves it)
-    return `<div class="rc-msg rc-left" data-testid="run-chat-turn" data-agent="${esc(it.agent)}" data-item="${it.id}"${colorStyle(it.agent)}>${agentAvatar({ ...it, side: 'left' })}<div class="duo-bubble">
-      <div class="duo-meta"><b class="rc-name" title="${esc(it.agent)}">${esc(nameOf(it.agent))}</b>${isSupervisor(it.agent) ? '' : AgentColors.roleChip(it.agent, agentDef(it.agent))}${it.model ? turnModelTag(it) : ''}${stepTag(it.stepId, it.visit, it.sub)}<span class="time">${clock(it.ts)}</span></div>
+    // agent keeping its robot and colour (the model's `side` no longer moves it); #201: in the mould
+    return `<div class="rc-msg rc-left rc-m rc-m-agent" data-speaker="agent" data-testid="run-chat-turn" data-agent="${esc(it.agent)}" data-item="${it.id}"${colorStyle(it.agent)}>${agentAvatar({ ...it, side: 'left' })}<div class="rc-b">
+      <div class="rc-h"><b class="rc-name rc-author" title="${esc(it.agent)}">${esc(nameOf(it.agent))}</b>${isSupervisor(it.agent) ? '' : AgentColors.roleChip(it.agent, agentDef(it.agent))}${it.model ? turnModelTag(it) : ''}${stepTag(it.stepId, it.visit, it.sub)}<time>${clock(it.ts)}</time></div>
       <div class="rc-body md">${body}</div>${extras.join('')}${foot ? `<div class="duo-foot">${esc(foot)}</div>` : ''}</div></div>`;
   }
   // #262: the provider and the model that answered the turn (a simulated one: its workflow provider)
@@ -120,20 +139,27 @@
   // #312: a reset time as "Oct 26, 15:00" in the app's time zone
   const untilText = (iso) => new Date(iso).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: TimeZone.current() });
   const withUntil = (key, it, params) => t(it.until ? `${key}_until` : key, { ...params, until: it.until ? untilText(it.until) : '' });
+  // #201: a warning is said by the orchestrator: its mould with an amber left border and the Warning pill, the
+  // agent's name leading the text
+  const warnPill = () => `<span class="pill pill-warn">${t('runchat.warning')}</span>`;
+  const warnHtml = (it, testid, step, text, title = '') => mould({ who: 'orchestrator', cls: 'warn', attrs: `data-item="${it.id}" data-testid="${testid}"${title ? ` title="${esc(title)}"` : ''}`,
+    head: `${step}${warnPill()}`, time: clock(it.ts), body: `<p class="rc-txt">${text}</p>` });
   const ACCOUNT_ITEMS = {
-    account: (it) => `<div class="rc-sys warn" data-item="${it.id}" data-testid="run-chat-account-switch" title="${esc(it.reason)}"><span><b>${esc(nameOf(it.agent))}</b> ${stepTag(it.stepId, it.visit, it.sub)} ${esc(withUntil('runchat.account_switch', it, { to: it.to, from: it.from }))}</span><time>${clock(it.ts)}</time></div>`,
-    credits: (it) => `<div class="rc-sys warn" data-item="${it.id}" data-testid="run-waiting-credits"><span><b>${esc(nameOf(it.agent))}</b> ${stepTag(it.stepId, it.visit, it.sub)} ${esc(withUntil('runchat.waiting_credits', it, { provider: it.provider }))}</span><time>${clock(it.ts)}</time></div>`,
+    account: (it) => warnHtml(it, 'run-chat-account-switch', stepTag(it.stepId, it.visit, it.sub), `<b>${esc(nameOf(it.agent))}</b> ${esc(withUntil('runchat.account_switch', it, { to: it.to, from: it.from }))}`, it.reason),
+    credits: (it) => warnHtml(it, 'run-waiting-credits', stepTag(it.stepId, it.visit, it.sub), `<b>${esc(nameOf(it.agent))}</b> ${esc(withUntil('runchat.waiting_credits', it, { provider: it.provider }))}`),
   };
   function fallbackHtml(it) {
     if (ACCOUNT_ITEMS[it.variant]) return ACCOUNT_ITEMS[it.variant](it);
-    return `<div class="rc-sys warn" data-item="${it.id}" data-testid="run-chat-fallback" title="${esc(it.reason)}"><span><b>${esc(nameOf(it.agent))}</b> ${t('runchat.fell_back_in_stepid', { stepId: stepTag(it.stepId, it.visit, it.sub) })} <span class="mono">${esc(fallbackEntry(it.from))}</span> → <span class="mono">${esc(fallbackEntry(it.to))}</span> · ${esc(it.reason.slice(0, 160))}</span><time>${clock(it.ts)}</time></div>`;
+    return warnHtml(it, 'run-chat-fallback', '', `<b>${esc(nameOf(it.agent))}</b> ${t('runchat.fell_back_in_stepid', { stepId: stepTag(it.stepId, it.visit, it.sub) })} <span class="mono">${esc(fallbackEntry(it.from))}</span> → <span class="mono">${esc(fallbackEntry(it.to))}</span> · ${esc(it.reason.slice(0, 160))}`, it.reason);
   }
 
   // #288: a run whose events never ended (no workflow.finished) and that no app runs any more: the
   // app closed while it ran or waited at a gate. Nothing waits for an answer; Resume goes on.
   // A run another app window runs (runningElsewhere, #112) is neither: its gates are answered there.
   const interrupted = () => !chat.live && !chat.loading && !chat.elsewhere && chat.model.run.status === 'running';
-  const elsewhereHtml = () => `<div class="duo-note plain rc-interrupted" data-testid="runchat-elsewhere-note"><span><b data-status="running">${t('runchat.running_in_another_app_window')}</b> ${t('runchat.value_follow_it_and_answer_its', { value: esc(chat.elsewhere.host || 'this computer') })}</span></div>`;
+  const elsewhereHtml = () => mould({ who: 'orchestrator', cls: 'warn rc-interrupted', attrs: 'data-testid="runchat-elsewhere-note"',
+    head: `<span class="pill pill-running" data-status="running">${t('runchat.running_in_another_app_window')}</span>`, time: clock(chat.model.run.lastTs),
+    body: `<p class="rc-txt">${t('runchat.value_follow_it_and_answer_its', { value: esc(chat.elsewhere.host || 'this computer') })}</p>` });
   // where it stopped: the gate left waiting, else the step it was at
   const stoppedStep = () => chat.model.pendingGates().at(-1)?.stepId || chat.model.run.stepId || null;
   const resumeButton = () => `<button type="button" class="btn sm primary" data-testid="runchat-resume" data-resume-at="${esc(stoppedStep() || '')}" title="${t('runchat.resume_the_run_where_it_stopped')}">${t('runchat.resume')}</button>`;
@@ -144,8 +170,10 @@
     const r = chat.model.run;
     const at = stoppedStep();
     const spent = r.lastTs && r.startedAt ? Date.parse(r.lastTs) - Date.parse(r.startedAt) : 0;
-    return `<div class="duo-note failed rc-interrupted" data-testid="runchat-interrupted-note"><span><b data-status="interrupted">${t('runchat.interrupted_at')} <span title="${esc(at || '')}">${esc(at ? stepName(at) : t('runchat.its_first_step'))}</span></b> ${t('runchat.the_app_closed_value', { value: costText(r) })} ${fmtSecs(spent)}</span>
-      ${resumeButton()}<button type="button" class="link-btn small" data-resume title="${t('runchat.start_a_new_run_from_another')}">${t('runchat.resume_from_step')}</button></div>`;
+    return mould({ who: 'orchestrator', cls: 'fail rc-interrupted', attrs: 'data-testid="runchat-interrupted-note"',
+      head: `<span class="pill pill-interrupted" data-status="interrupted">${esc(StatusPill.statusLabel('interrupted'))}</span>`, time: clock(r.lastTs),
+      body: `<p class="rc-txt"><b>${t('runchat.interrupted_at')} <span title="${esc(at || '')}">${esc(at ? stepName(at) : t('runchat.its_first_step'))}</span></b> ${t('runchat.the_app_closed_value', { value: costText(r) })} ${fmtSecs(spent)}</p>
+      <div class="rc-actions">${resumeButton()}<button type="button" class="link-btn small" data-resume title="${t('runchat.start_a_new_run_from_another')}">${t('runchat.resume_from_step')}</button></div>` });
   }
 
   // the gate's summary card (#213); #30: a check_environment gate says its cause in one line, in the
@@ -196,9 +224,12 @@
     const full = `${parts.reportHtml}<div class="rc-body md">${md(parts.message)}</div>`;
     const card = gateSummaryHtml(it, open, full);
     const side = open && typeof gateSideHtml === 'function' ? gateSideHtml(it, chat.runId) : '';
-    const main = `<div class="duo-meta"><b>${t('runchat.human_gate')}</b>${stepTag(it.stepId)}<span class="time">${clock(it.ts)}</span></div>
+    // #201: "Question for you" in the mould, "Waiting for you" while it asks (an amber frame), "Answered" after
+    const pill = asking ? `<span class="pill pill-warn" data-testid="run-chat-gate-state" data-state="waiting">${t('runchat.gate_waiting')}</span>`
+      : it.resolved ? `<span class="pill pill-success" data-testid="run-chat-gate-state" data-state="answered">${t('runchat.gate_answered')}</span>` : '';
+    const main = `<div class="rc-h"><b class="rc-author">${t('runchat.question_for_you')}</b>${stepTag(it.stepId)}${pill}<time>${clock(it.ts)}</time></div>
       ${card || full}${tools}<div class="row gate-choices">${buttons}</div>${field}${state}`;
-    return `<div class="rc-gate" data-item="${it.id}"><div class="duo-ask${side ? ' run-gate-wide' : ''}" data-testid="run-chat-gate" data-gate="${esc(it.approvalId)}">
+    return `<div class="rc-gate rc-m rc-m-ask${asking ? ' waiting' : ''}${side ? ' wide' : ''}" data-speaker="ask" data-item="${it.id}">${speakerAvatar('ask')}<div class="rc-b duo-ask${side ? ' run-gate-wide' : ''}" data-testid="run-chat-gate" data-gate="${esc(it.approvalId)}">
       ${side ? `<div class="run-gate-main">${main}</div>${side}` : main}</div></div>`;
   }
 
@@ -221,21 +252,29 @@
   // a step still open in a run nobody runs any more (#288) stopped at its last event
   const orchElapsed = (it) => (it.finishedAt ? it.durationMs ?? Date.parse(it.finishedAt) - Date.parse(it.startedAt)
     : (chat.live ? Date.now() : Date.parse(chat.model.run.lastTs || it.startedAt)) - Date.parse(it.startedAt));
-  function orchestratorHtml(it) {
+  // its log: "▸ Show log" (the tail, followed while it runs) and the whole log's link
+  function orchLogHtml(it) {
+    if (!it.log) return '';
     const open = chat.openLogs.has(it.id);
+    return `<div class="rc-orch-log"><button type="button" class="rc-toggle" data-testid="runchat-orchestrator-log-toggle" data-orch-toggle="${it.id}" aria-expanded="${open}">${t(open ? 'runchat.orch_hide_log' : 'runchat.orch_show_log')}</button>
+      <button type="button" class="link-btn small mono" data-term="log" data-orch-log="${esc(it.log)}" data-testid="runchat-orchestrator-log-link" title="${esc(t('runchat.orch_whole_log', { log: it.log }))}">${esc(it.log)}</button></div>
+      <pre class="rc-orch-tail" data-testid="runchat-orchestrator-log-tail"${open ? '' : ' hidden'}>${esc(chat.tails.get(it.id) ?? '')}</pre>`;
+  }
+  function orchestratorHtml(it) {
     const meta = [t('runchat.orch_round', { round: it.round }), it.scope || '', it.timeoutMin ? t('runchat.orch_timeout', { min: it.timeoutMin }) : '',
       it.counts?.passed != null ? t('runchat.orch_passed_count', { count: it.counts.passed }) : '', it.counts?.failed ? t('runchat.orch_failed_count', { count: it.counts.failed }) : ''].filter(Boolean).join(' · ');
     // the scope's reason (the engine's selection) stays after the end; then why it waits, failed or was skipped
     const scopeWhy = it.why && it.why !== it.notes.at(-1) ? it.why : '';
     const why = it.waitingReason || it.error || it.summary || (orchLive(it) ? it.notes.at(-1) : '') || '';
     const fails = it.failures.length ? `<div class="rc-orch-fails"><span class="muted small">${t('runchat.orch_first_failures')}</span><ul>${it.failures.map((f) => `<li class="mono" title="${esc(f.file || f.test)}">${esc(f.test)}</li>`).join('')}</ul></div>` : '';
-    const log = it.log ? `<div class="rc-orch-log"><button type="button" class="link-btn small" data-testid="runchat-orchestrator-log-toggle" data-orch-toggle="${it.id}" aria-expanded="${open}">${t(open ? 'runchat.orch_hide_log' : 'runchat.orch_show_log')}</button>
-      <button type="button" class="link-btn small mono" data-term="log" data-orch-log="${esc(it.log)}" data-testid="runchat-orchestrator-log-link" title="${esc(t('runchat.orch_whole_log', { log: it.log }))}">${esc(it.log)}</button></div>
-      <pre class="rc-orch-tail" data-testid="runchat-orchestrator-log-tail"${open ? '' : ' hidden'}>${esc(chat.tails.get(it.id) ?? '')}</pre>` : '';
-    return `<div class="rc-orch" data-item="${it.id}" data-testid="runchat-orchestrator-message" data-step="${esc(it.step)}" data-state="${esc(it.state)}">
-      <div class="duo-meta"><b class="rc-orch-who">${t('runchat.orch_label')}</b>${stepTag(it.stepId, it.visit)}<span class="pill ${ORCH_PILL[it.state] || ''}">${orchState(it.state)}</span><span class="mono small" data-elapsed="${orchLive(it) && chat.live ? esc(it.startedAt) : ''}">${fmtSecs(orchElapsed(it))}</span><span class="time">${clock(it.ts)}</span></div>
-      ${it.command ? `<div class="rc-orch-cmd mono" title="${esc(it.command)}">$ ${esc(it.command)}</div>` : ''}<div class="muted small">${esc(meta)}</div>
-      ${scopeWhy ? `<div class="muted small rc-orch-scope" title="${esc(it.why)}">${esc(scopeWhy)}</div>` : ''}${why ? `<div class="rc-orch-why small">${esc(why)}</div>` : ''}${fails}${log}</div>`;
+    // #201: in the orchestrator's mould; a failed step's border red, a waiting one's amber (a passed one keeps the
+    // orchestrator's colour, as the proposal draws it)
+    return mould({ who: 'orchestrator', cls: `rc-orch${it.state === 'failed' ? ' fail' : it.state === 'waiting' ? ' warn' : ''}`,
+      attrs: `data-item="${it.id}" data-testid="runchat-orchestrator-message" data-step="${esc(it.step)}" data-state="${esc(it.state)}"`,
+      head: `${stepTag(it.stepId, it.visit)}<span class="pill ${ORCH_PILL[it.state] || ''}">${orchState(it.state)}</span><span class="mono small muted" data-elapsed="${orchLive(it) && chat.live ? esc(it.startedAt) : ''}">${fmtSecs(orchElapsed(it))}</span>`,
+      time: clock(it.ts),
+      body: `${it.command ? `<p class="rc-line rc-orch-cmd" title="${esc(it.command)}">$ ${esc(it.command)}</p>` : ''}${meta ? `<p class="rc-txt">${esc(meta)}</p>` : ''}
+      ${scopeWhy ? `<div class="muted small rc-orch-scope" title="${esc(it.why)}">${esc(scopeWhy)}</div>` : ''}${why ? `<p class="rc-txt rc-orch-why">${esc(why)}</p>` : ''}${fails}${orchLogHtml(it)}` });
   }
   // the tail of an expanded message's log, kept across redraws
   async function loadTail(id) {
@@ -279,22 +318,50 @@
 
   const SUP_WHAT = { retry:'Asked for a new attempt.', fix_output: 'Fixed the answer so the run can continue.', ask_human: 'Needs you: see the gate below.', fail: 'Could not recover this step.' };
   // the run's first message: its workflow, task, inputs, the run it resumes and its issues
+  // #201: said by you, in the mould: the workflow file as its chip, "▸ Inputs (n)"
   function startHtml(it) {
     const issue = it.issues.length ? `${it.issues.length > 1 ? 'Issues' : 'Issue'} ${it.issues.map((i) => `<a href="${esc(i.url)}" target="_blank" rel="noopener">#${esc(i.number)}</a> ${esc(i.title || '')}`).join(' · ')}` : '';
     const inputs = Object.entries(it.inputs).filter(([k, v]) => k !== 'task' && v !== '' && v != null);
-    return `<div data-item="${it.id}" class="rc-start"><div class="duo-msg user"><div class="duo-bubble">
-      <div class="duo-meta"><b>${esc(it.workflow)}</b>${it.version ? `<span class="tag">v${esc(it.version)}</span>` : ''}${it.mock ? `<span class="badge p-mock">${t('runchat.simulated')}</span>` : ''}<span class="time">${clock(it.ts)}</span></div>
-      ${it.task ? `<div class="rc-body md">${md(it.task)}</div>` : `<p class="muted small">${t('runchat.no_task')}</p>`}
-      ${inputs.length ? `<details class="rc-more"><summary>${t('runchat.inputs')}</summary><dl class="rc-inputs">${inputs.map(([k, v]) => `<dt class="mono">${esc(k)}</dt><dd class="mono">${esc(typeof v === 'string' ? v : JSON.stringify(v))}</dd>`).join('')}</dl></details>` : ''}
-      </div></div>${it.resumedFrom ? `<div class="duo-note plain"><span>${t('runchat.resumed_from_run_id_at', { run_id: esc(it.resumedFrom.run_id) })} <span title="${esc(it.resumedFrom.step)}">${esc(stepName(it.resumedFrom.step))}</span></span></div>` : ''}${issue ? `<div class="duo-note plain"><span>${issue}</span></div>` : ''}</div>`;
+    return mould({ who: 'you', cls: 'rc-start', attrs: `data-item="${it.id}" data-testid="run-chat-start"`, time: clock(it.ts),
+      head: `<span class="rc-step">${esc(it.workflow)}</span>${it.version ? `<span class="tag">v${esc(it.version)}</span>` : ''}${it.mock ? `<span class="badge p-mock">${t('runchat.simulated')}</span>` : ''}`,
+      body: `${it.task ? `<div class="rc-body md">${md(it.task)}</div>` : `<p class="muted small">${t('runchat.no_task')}</p>`}
+      ${inputs.length ? `<details class="rc-more"><summary>${t('runchat.inputs_count', { count: inputs.length })}</summary><dl class="rc-inputs">${inputs.map(([k, v]) => `<dt class="mono">${esc(k)}</dt><dd class="mono">${esc(typeof v === 'string' ? v : JSON.stringify(v))}</dd>`).join('')}</dl></details>` : ''}
+      ${it.resumedFrom ? `<p class="muted small">${t('runchat.resumed_from_run_id_at', { run_id: esc(it.resumedFrom.run_id) })} <span title="${esc(it.resumedFrom.step)}">${esc(stepName(it.resumedFrom.step))}</span></p>` : ''}${issue ? `<p class="muted small">${issue}</p>` : ''}` });
   }
 
-  // a supervisor's decision; #71: the answer it gave a gate by itself
+  // a supervisor's decision; #71: the answer it gave a gate by itself; #201: in the mould, its robot as the avatar
   function supervisorHtml(it) {
-    return `<div class="duo-msg supervisor" data-item="${it.id}">${avatar({ agent: 'supervisor' })}<div class="duo-bubble">
-      <div class="duo-meta"><b>${t('runchat.supervisor')}</b>${stepTag(it.stepId)}<span class="tag">${esc(it.action)}${it.goto ? ` → ${esc(it.goto)}` : ''}${it.causeClass ? ` · ${esc(it.causeClass)}` : ''}</span><span class="time">${clock(it.ts)}</span></div>
-      <p class="duo-msg-text">${esc(it.explanation)}</p>${it.instruction ? `<p class="duo-msg-text">${esc(it.instruction)}</p>` : ''}
-      ${it.answered ? `<p class="muted small" data-testid="runchat-gate-answered">${esc(t('runchat.supervisor_answered_gate', { answer: it.answered }))}</p>` : ''}${SUP_WHAT[it.action] ? `<p class="muted small">${SUP_WHAT[it.action]}</p>` : ''}</div></div>`;
+    return mould({ who: 'supervisor', attrs: `data-item="${it.id}"`, avatar: avatar({ agent: 'supervisor' }), name: t('runchat.supervisor'), time: clock(it.ts),
+      head: `${stepTag(it.stepId)}<span class="tag">${esc(it.action)}${it.goto ? ` → ${esc(it.goto)}` : ''}${it.causeClass ? ` · ${esc(it.causeClass)}` : ''}</span>`,
+      body: `<p class="rc-txt duo-msg-text">${esc(it.explanation)}</p>${it.instruction ? `<p class="rc-txt duo-msg-text">${esc(it.instruction)}</p>` : ''}
+      ${it.answered ? `<p class="muted small" data-testid="runchat-gate-answered">${esc(t('runchat.supervisor_answered_gate', { answer: it.answered }))}</p>` : ''}${SUP_WHAT[it.action] ? `<p class="muted small">${SUP_WHAT[it.action]}</p>` : ''}` });
+  }
+
+  // #201: an orchestrator line that is not folded: a warning (the orchestrator's amber mould) or the supervisor's
+  // own line (its mould); the plain ones (transitions, /loop, a goal, a fail line, an error) fold (groupSystemLines)
+  function systemHtml(it) {
+    if (it.level === 'warn') return warnHtml(it, 'run-chat-warning', it.stepId ? stepTag(it.stepId) : '', esc(it.text));
+    if (it.level === 'supervisor') return mould({ who: 'supervisor', attrs: `data-item="${it.id}"`, avatar: avatar({ agent: 'supervisor' }), name: t('runchat.supervisor'),
+      head: it.stepId ? stepTag(it.stepId) : '', time: clock(it.ts), body: `<p class="rc-txt">${esc(it.text)}</p>` });
+    return `<div class="rc-sys ${it.level}" data-item="${it.id}"${it.stepId ? ` data-step="${esc(it.stepId)}"` : ''}><time>${clock(it.ts)}</time><span>${lineHtml(it.text)}</span></div>`;
+  }
+
+  // #201: the run's end, said by the orchestrator: a green border when it succeeded, red when not, its cost and
+  // duration in the header, Resume from step… in its actions (the accent button when the run did not succeed)
+  function endHtml(it) {
+    const ok = it.status === 'success';
+    const tested = testedPill(it);
+    // #384: the run that resumed this one (its row's resumedBy, read when a past run opens)
+    return mould({ who: 'orchestrator', cls: ok ? 'ok' : 'fail', attrs: `data-item="${it.id}" data-testid="run-chat-finished"`, time: clock(it.ts),
+      head: `<span class="pill ${ok ? 'pill-success' : `pill-${esc(it.status)}`}" data-status="${esc(it.status)}">${ok ? t('runchat.done') : esc(StatusPill.statusLabel(it.status))}</span>${tested}<span class="mono small muted">${costText(it)} · ${fmtSecs(it.durationMs)}</span>`,
+      body: `<p class="rc-txt${ok ? '' : ' rc-bad'}">${ok ? t('runchat.run_finished') : esc(it.error ? it.error.slice(0, 240) : t('runchat.run_did_not_finish'))}${StatusPill.resumedLink(chat.resumedBy)}</p>
+      <div class="rc-actions"><button type="button" class="btn sm${ok ? '' : ' primary'}" data-resume title="${t('runchat.start_a_new_run_from_a')}">${t('runchat.resume_from_step')}</button></div>` });
+  }
+
+  // #201: an answer to a gate, said by you (or who answered), in the mould on the left
+  function replyHtml(it) {
+    return mould({ who: 'you', cls: 'reply', attrs: `data-item="${it.id}" data-testid="run-chat-reply"`, name: it.by === 'user' ? t('runchat.you') : esc(it.by),
+      head: stepTag(it.stepId), time: clock(it.ts), body: `<p class="rc-txt strong">${esc(it.label)}</p>${it.feedback ? `<p class="rc-txt duo-msg-text">${esc(it.feedback)}</p>` : ''}` });
   }
 
   function itemHtml(it) {
@@ -306,22 +373,16 @@
       case 'orchestrator': return orchestratorHtml(it); // #795
       case 'gate': return gateHtml(it);
       // #809: the PR monitor's card (pr-monitor-card.js), updated in place by each read
-      case 'pr_card': return window.PrMonitorCard.html(it, { item: it.id, runId: chat.live ? chat.runId : '' }); // #810: its buttons act on a live run only
-      case 'system': return `<div class="rc-sys ${it.level}" data-item="${it.id}"><span>${esc(it.text)}</span><time>${clock(it.ts)}</time></div>`;
-      case 'fail': return `<div class="rc-sys error" data-testid="run-chat-fail" data-item="${it.id}"><span title="${esc(it.stepId)}">${esc(stepName(it.stepId))} ${t('runchat.failed_2')} ${esc(it.text.slice(0, 400))}</span><time>${clock(it.ts)}</time></div>`;
-      case 'reply': return `<div class="duo-msg user reply" data-item="${it.id}"><div class="duo-bubble">
-        <div class="duo-meta"><b>${it.by === 'user' ? t('runchat.you') : esc(it.by)}</b>${stepTag(it.stepId)}<span class="time">${clock(it.ts)}</span></div>
-        <p><b>${esc(it.label)}</b></p>${it.feedback ? `<p class="duo-msg-text">${esc(it.feedback)}</p>` : ''}</div></div>`;
+      // #201: said by the orchestrator, in its mould
+      case 'pr_card': return mould({ who: 'orchestrator', cls: 'rc-pr', attrs: `data-item="${it.id}"`, time: clock(it.checkedAt || it.ts),
+        body: window.PrMonitorCard.html(it, { runId: chat.live ? chat.runId : '' }) }); // #810: its buttons act on a live run only
+      case 'system': return systemHtml(it);
+      case 'fail': return `<div class="rc-sys error" data-testid="run-chat-fail" data-item="${it.id}"${it.stepId ? ` data-step="${esc(it.stepId)}"` : ''}><time>${clock(it.ts)}</time><span title="${esc(it.stepId)}">${esc(stepName(it.stepId))} ${t('runchat.failed_2')} ${esc(it.text.slice(0, 400))}</span></div>`;
+      case 'reply': return replyHtml(it);
       case 'supervisor': return supervisorHtml(it);
-      case 'end': {
-        const ok = it.status === 'success';
-        const tested = testedPill(it);
-        // #384: the run that resumed this one (its row's resumedBy, read when a past run opens)
-        // redesign (2026-11-28): a run that did not succeed says it here once (its fail line folds with the
-        // orchestrator's), and Resume from step… is its accent button
-        return `<div class="duo-note ${ok ? 'done' : 'failed'}" data-item="${it.id}" data-testid="run-chat-finished"><span><b data-status="${esc(it.status)}">${ok ? t('runchat.done') : esc(StatusPill.statusLabel(it.status))}</b>${tested}${!ok && it.error ? ` · ${esc(it.error.slice(0, 240))}` : ''} · ${costText(it)} · ${fmtSecs(it.durationMs)}${StatusPill.resumedLink(chat.resumedBy)}</span>
-          <button type="button" class="${ok ? 'link-btn small' : 'btn sm primary'}" data-resume title="${t('runchat.start_a_new_run_from_a')}">${t('runchat.resume_from_step')}</button></div>`;
-      }
+      // redesign (2026-11-28): a run that did not succeed says it here once (its fail line folds with the
+      // orchestrator's), and Resume from step… is its accent button
+      case 'end': return endHtml(it);
       default: return '';
     }
   }
@@ -368,10 +429,12 @@
   // the wait for credits), the supervisor's lines, the orchestrator's messages with their state and log (#795),
   // the agents, the gates. Redone after each draw, from the items as they are: the lines go back in place, then
   // each run of them is wrapped again; a group the owner opened stays open (by its first line's item).
-  const FOLDED = '.rc-sys:not(.warn):not(.supervisor):not([data-testid]), .rc-sys[data-testid="run-chat-fail"]';
+  // #201: the group is the orchestrator's message in the mould: the last line (its target in the accent) under the
+  // header (its step, its time), "▸ N events" opening every line with its time
+  const FOLDED = '.rc-sys';
   const openGroups = new Set();
   function groupSystemLines(box) {
-    for (const g of [...box.querySelectorAll(':scope > .rc-events')]) g.replaceWith(...g.querySelector('.rc-events-body').children);
+    for (const g of [...box.querySelectorAll(':scope > .rc-events-msg')]) g.replaceWith(...g.querySelector('.rc-events-body').children);
     const runs = [];
     let cur = [];
     for (const el of [...box.children]) {
@@ -384,13 +447,15 @@
       const first = lines[0].dataset.item;
       const last = lines.at(-1);
       const failed = lines.some((l) => l.classList.contains('error'));
-      const g = document.createElement('details');
-      g.className = `rc-events${failed ? ' failed' : ''}`;
-      g.dataset.testid = 'run-chat-events';
-      g.dataset.first = first;
+      const step = [...lines].reverse().find((l) => l.dataset.step)?.dataset.step;
+      const wrap = document.createElement('div');
+      wrap.innerHTML = mould({ who: 'orchestrator', cls: `rc-events-msg${failed ? ' fail' : ''}`, head: step ? stepTag(step) : '',
+        time: esc(last.querySelector('time')?.textContent || ''),
+        body: `<p class="rc-line rc-events-last">${last.querySelector('span')?.innerHTML || ''}</p><details class="rc-events${failed ? ' failed' : ''}" data-testid="run-chat-events" data-first="${esc(first)}"><summary>${esc(t('runchat.events_count', { count: lines.length }))}</summary><div class="rc-events-body"></div></details>` });
+      const msg = wrap.firstElementChild;
+      const g = msg.querySelector('details');
       g.open = openGroups.has(first);
-      g.innerHTML = `<summary><span class="rc-events-who">${t('runchat.orch_label')}</span><span class="rc-events-count">${esc(t('runchat.events_count', { count: lines.length }))}</span><span class="rc-events-last">${esc(last.querySelector('span')?.textContent || '')}</span><time>${esc(last.querySelector('time')?.textContent || '')}</time></summary><div class="rc-events-body"></div>`;
-      lines[0].before(g);
+      lines[0].before(msg);
       g.querySelector('.rc-events-body').append(...lines);
       g.ontoggle = () => (g.open ? openGroups.add(first) : openGroups.delete(first));
     }
@@ -413,7 +478,7 @@
     if (el.dataset.key === key) return;
     el.dataset.key = key;
     el.innerHTML = active.map((a) => `<div class="duo-typing"${colorStyle(a.agent)} title="${esc([a.agent, ...(isSupervisor(a.agent) ? [] : cardLines(a))].join('\n'))}"><span class="duo-robot" aria-hidden="true">${robot({ ...a, side: 'left' }, a.state)}</span>
-      <span class="duo-dots"><i></i><i></i><i></i></span><span><b>${esc(nameOf(a.agent))}</b> ${DOING[a.state] || DOING.thinking}… <span class="muted" title="${esc(a.stepId)}">(${esc(stepName(a.stepId))})</span></span></div>`).join('');
+      <span class="duo-dots"><i></i><i></i><i></i></span><span><b>${esc(nameOf(a.agent))}</b> ${t(DOING[a.state] || DOING.thinking)}… <span class="muted" title="${esc(a.stepId)}">(${esc(stepName(a.stepId))})</span></span></div>`).join('');
   }
 
   function drawHead() {

@@ -150,7 +150,7 @@ test('#288 a live run\'s gate keeps its choices enabled and gets no interrupted 
 
 test('#288 a failed run keeps its end note with "Resume from step…" and gets no interrupted note', async () => {
   const { box } = await openChat({ finished: 'failed' });
-  const end = q(box, '.duo-note [data-status="failed"]');
+  const end = q(box, '[data-testid="run-chat-finished"] [data-status="failed"]');
   assert.ok(end, 'the end note says Failed');
   assert.ok(box.querySelectorAll('button').some((b) => textOf(b) === 'Resume from step…'));
   assert.equal(q(box, '[data-testid="runchat-interrupted-note"]') === null, true);

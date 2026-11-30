@@ -26,14 +26,17 @@ async function chat(status) {
   return page.$('#rc-messages');
 }
 
-test('the orchestrator\'s transition lines fold into one closed line: "Orchestrator · 2 events", the last one\'s text', async () => {
+// #201: the group is the orchestrator's message in the mould: the last line under its header, "▸ 2 events" closed
+test('the orchestrator\'s transition lines fold into one orchestrator message: the last one\'s text, "2 events" closed', async () => {
   const box = await chat('success');
   const groups = box.querySelectorAll('[data-testid="run-chat-events"]');
   assert.equal(groups.length, 1, 'the two lines in a row make one group');
   const g = groups[0];
   assert.equal(g.open, false, 'closed');
   assert.match(textOf(g.querySelector('summary')), /2 events/);
-  assert.match(textOf(g.querySelector('summary')), /testid_check → secret_scan/);
+  const msg = box.querySelector('.rc-events-msg');
+  assert.equal(msg.getAttribute('data-speaker'), 'orchestrator');
+  assert.match(textOf(msg.querySelector('.rc-events-last')), /testid_check → secret_scan/);
   assert.equal(g.querySelectorAll('.rc-sys').length, 2, 'the lines are inside it, as they were');
 });
 
@@ -46,7 +49,10 @@ test('a failed run says it once, in its end note, with Resume from step… as th
   assert.match(resume.getAttribute('class'), /btn sm primary/);
 });
 
-test('a run that succeeded keeps Resume from step… as a quiet link', async () => {
+// #201: the proposal draws it as a plain button in the end message's actions
+test('a run that succeeded has Resume from step… as a plain button, not the accent one', async () => {
   const box = await chat('success');
-  assert.match(box.querySelector('[data-testid="run-chat-finished"] [data-resume]').getAttribute('class'), /link-btn/);
+  const cls = box.querySelector('[data-testid="run-chat-finished"] [data-resume]').getAttribute('class');
+  assert.match(cls, /btn sm/);
+  assert.doesNotMatch(cls, /primary/);
 });

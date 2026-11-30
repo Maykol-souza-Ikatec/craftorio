@@ -74,6 +74,14 @@ Artifact previews and the image viewer, the Run screen's tabs, the gate layout, 
   note's accent button. Screenshots: `--view run --workflow feature.yaml --input validation=validated --stop-at
   developer_check` (the gate; `--click ".run-gate [data-choice=changes]"` opens the request field), `--view run-chat
   --click "#rc-details"` (a finished run; `--click "[data-run-more]"` opens the ⋮ menu).
+  *One mould* (#201, the owner's Claude Design proposal of 2026-11-29): every run chat message is `mould()` in
+  `runchat.js` (`.rc-m`, `data-speaker`): a 48px avatar column and a bubble up to 980px (`.rc-b`), its header
+  (`.rc-h`) the author's name in their colour · chips · state pill · time, a left border in the author's colour
+  (amber `warn`, red `fail`, green `ok` for the states). The authors: an agent (its robot), the orchestrator
+  (`Robots.speaker('orchestrator')`, the 3D view's console: the folded lines, the steps it runs, the warnings, the
+  PR card, the end), a question for you (`Robots.speaker('ask')`: the gate, "Waiting for you" framed in amber, then
+  "Answered") and you (`Robots.speaker('you')`: the run's request and the answers, on the left). A gate whose
+  Artifacts panel is open (`.wide`) takes the room it needs until it is answered.
 - **The diff viewer** (#118, `diff-viewer.js`, model `diff-viewer-model.js`, styles
   `diff-viewer.css`) is a near-full-screen overlay: `DiffViewer.open({ runId, approvalId?, file?, title?, commit? })`
   (`commit`: one of the branch's commits, the Commits select set to it, #289).
