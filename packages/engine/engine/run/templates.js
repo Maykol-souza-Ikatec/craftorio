@@ -286,11 +286,17 @@ const evalExpr = (expr, scope) => render(`{% if ${expr} %}1{% else %}0{% endif %
 
 // The names of the inputs a template reads ({{ inputs.<name> }})
 const inputsRead = (template) => [...String(template ?? '').matchAll(/\binputs\.([A-Za-z0-9_]+)/g)].map((m) => m[1]);
+// The defaults of a workflow's inputs ({ name: default }; a short-form input is its own default), to render
+// `{{ inputs.x }}` without a run: the Agents screen (domains/agents) and the load checks (load.js, #188).
+function inputDefaults(wf) {
+  return Object.fromEntries(Object.entries(wf.inputs || {}).map(([k, d]) => [k, d && typeof d === 'object' ? d.default ?? '' : d ?? '']));
+}
 
 module.exports = {
   DEVELOPER_STEPS,
   developerOutput,
   evalExpr,
+  inputDefaults,
   inputsRead,
   readsRunBranch,
   render,

@@ -855,7 +855,7 @@ outputs:
   branch:
     type: string
     description: The branch the fix is on.
-    value: "{{ (steps.fix_dependency.output or steps.try_major.output or steps.fix_code.output or steps.fix_secret.output or steps.remove_malicious.output or {}).branch or '' }}"
+    value: "{{ run_branch or (steps.fix_dependency.output or steps.try_major.output or steps.fix_code.output or steps.fix_secret.output or steps.remove_malicious.output or {}).branch or '' }}"
   merged_commit:
     type: string
     description: The commit the run merged into the local base branch (merge local). Empty when nothing was merged.

@@ -74,7 +74,7 @@ const prFixMethods = {
       const wt = this.worktree;
       if (wt?.dir && !fs.existsSync(wt.dir)) {
         this.emitEvent('log', { level: 'info', step_id: step.id, message: `worktree: ${wt.dir} was removed while the run waited: recreating it on its branch for fix round ${fix.round}` });
-        await this.setupWorktree({ again: { dir: wt.dir, branch: wt.ref || wt.branch || this.ctx.run_branch || developerOutput(this.ctx.steps).branch || null } });
+        await this.setupWorktree({ again: { dir: wt.dir, branch: this.ctx.run_branch || developerOutput(this.ctx.steps).branch || wt.branch || wt.ref || null } }); // #188: the PR's branch first (wt.ref may be origin/<base>)
       }
       const output = { state: this.prMonitorCard?.state || 'open', url: target, fix: true, fix_round: fix.round, fix_prompt: fix.prompt };
       st.output = output;

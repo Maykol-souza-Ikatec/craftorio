@@ -15,6 +15,7 @@ const {
   parseManifest,
 } = require('../../domains/project/project-manifest');
 const { editedWorkspaceCopy, repositoryEntry } = require('../../domains/workflow/workflows');
+const { loadWorkflow } = require('../../engine/workflow');
 const { gitOut } = require('../common');
 
 // the manifest at a commit and the folder it sits in: .craftorio/, else .multiagent/ (a repository set
@@ -104,6 +105,11 @@ module.exports = (ctx) => {
     const blob = entry && gitOut(project.folder, ['rev-parse', `${sha}:${at.dir}/${entry.file}`]);
     if (!blob) throw new Error(`Workflow ${file} is not declared in ${MANIFEST_FILE} at commit ${sha.slice(0, 7)}.`);
     const full = gitOut(project.folder, ['rev-parse', `${sha}^{commit}`]);
+    // #188: a workflow that does not load (e.g. a delegation to an agent it does not define) is refused here,
+    // naming the cause, not when a run of it starts
+    try { loadWorkflow(materialize(project, full, `${at.dir}/${entry.file}`)); } catch (e) {
+      throw new Error(`Workflow ${file} at commit ${sha.slice(0, 7)} does not load: ${String(e?.message || e).split('\n')[0]}`);
+    }
     projects.updateProject(ctx.ws.projects, project.id, { acceptedWorkflows: { ...(project.acceptedWorkflows || {}), [entry.file.split('/').pop()]: { commit: full, blob } } });
     return true;
   }

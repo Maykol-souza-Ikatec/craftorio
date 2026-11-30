@@ -24,6 +24,7 @@ const { bundledDir } = require('../../domains/workspace/app-root');
 const architectureReport = require('@craftorio/shared/architecture-report');
 const chain = require('@craftorio/shared/chain-model');
 const {
+  inputDefaults,
   inputsRead,
   render,
   SHELL_SAFE_FILTERS,
@@ -224,8 +225,7 @@ function delegatedAgentNames(name, wf) {
     const listed = Array.isArray(def?.enum) ? def.enum : Object.keys(def?.options || {});
     return listed.length ? listed : [def?.default ?? ''];
   };
-  const defaults = Object.fromEntries(Object.entries(wf.inputs || {}).map(([k, def]) => [k, def?.default ?? '']));
-  let scopes = [defaults];
+  let scopes = [inputDefaults(wf)];
   for (const input of new Set(inputsRead(name))) {
     scopes = scopes.flatMap((s) => valuesOf(wf.inputs?.[input]).map((v) => ({ ...s, [input]: v })));
   }

@@ -482,24 +482,32 @@ const methods = {
   },
 
   // #188: the run's branch for its PR steps (`run_branch` in the templates, fragments/pr-pipeline.yaml), in ctx.run_branch:
-  // the worktree's branch, a detached worktree put on run/<run id> first (worktree.js runBranch), so the CI Pusher
-  // pushes a named branch whatever step wrote the work (Security's fixers commit on the detached HEAD). Without a
-  // worktree: the developer's branch, else the first step output naming one (Security's fixers), else the
-  // repository's checked-out branch; '' when none.
+  // the worktree's branch; a detached worktree: the developer's branch when a develop/refactor step named one (a
+  // resume whose branch is checked out elsewhere, a worktree recreated for a PR fix: its PR's branch, never a new
+  // one), else put on run/<run id> (worktree.js runBranch), so the CI Pusher pushes a named branch whatever step wrote
+  // the work (Security's fixers commit on the detached HEAD). A switch git refuses (a rebase in progress) is logged
+  // and falls back to the named outputs. Without a worktree: the developer's branch, else the first step output
+  // naming one (Security's fixers), else the repository's checked-out branch; '' when none.
   async ensureRunBranch() {
     const wt = this.worktree;
+    const named = (o) => (o && typeof o.branch === 'string' && o.branch.trim()) || '';
+    const fromOutputs = () => named(developerOutput(this.ctx.steps))
+      || (this.wf.steps || []).map((s) => named(this.ctx.steps[s.id]?.output)).find(Boolean) || '';
     let branch = '';
     if (wt) {
-      const before = await currentBranch(wt.dir);
-      branch = before || await runBranch({ dir: wt.dir, runId: this.runId });
-      if (!before) this.emitEvent('log', { level: 'info', message: `worktree: the run's work was on a detached HEAD; it is now on branch ${branch}` });
+      branch = await currentBranch(wt.dir) || named(developerOutput(this.ctx.steps));
+      if (!branch) {
+        try {
+          branch = await runBranch({ dir: wt.dir, runId: this.runId });
+          this.emitEvent('log', { level: 'info', message: `worktree: the run's work was on a detached HEAD; it is now on branch ${branch}` });
+        } catch (e) {
+          branch = fromOutputs();
+          this.emitEvent('log', { level: 'warn', message: `worktree: could not put the detached HEAD on a branch (${String(e?.message || e).split('\n')[0]}); the PR steps use ${branch || 'no branch'}` });
+        }
+      }
     } else {
-      const named = (o) => (o && typeof o.branch === 'string' && o.branch.trim()) || '';
       const repo = String(this.ctx.worktree_dir || '');
-      branch = named(developerOutput(this.ctx.steps))
-        || (this.wf.steps || []).map((s) => named(this.ctx.steps[s.id]?.output)).find(Boolean)
-        || (repo && fs.existsSync(repo) ? await currentBranch(repo) : '')
-        || '';
+      branch = fromOutputs() || (repo && fs.existsSync(repo) ? await currentBranch(repo) : '') || '';
     }
     this.ctx.run_branch = branch;
     return branch;

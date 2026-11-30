@@ -21,6 +21,7 @@ const capabilities = require('../../engine/capabilities');
 const calibration = require('@craftorio/shared/po-calibration');
 const { displayName } = require('@craftorio/shared/display-name');
 const { loadWorkflow, render } = require('../../engine/workflow');
+const { inputDefaults } = require('../../engine/run/templates');
 const { slugify } = require('../project/projects');
 const { isWorkflowFile } = require('../workflow/workflows');
 
@@ -162,11 +163,6 @@ const isTemplate = (v) => typeof v === 'string' && v.includes('{{');
 function skillFamily(s) {
   const name = String(typeof s === 'object' && s ? s.name || s.id || '' : s || '');
   return name.replace(/\{%.*?%\}/g, '').replace(/[-_]?\{\{.*$/, '').trim();
-}
-
-/** The defaults of a workflow's inputs, to resolve `{{ inputs.x }}` for display. */
-function inputDefaults(wf) {
-  return Object.fromEntries(Object.entries(wf.inputs || {}).map(([k, d]) => [k, d && typeof d === 'object' ? d.default ?? '' : d ?? '']));
 }
 
 function savedLook(dir, file, key) {

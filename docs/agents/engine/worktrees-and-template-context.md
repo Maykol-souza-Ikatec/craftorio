@@ -14,7 +14,9 @@ The run's worktree option, what templates can read, and transition actions.
 - Template context: `inputs`, `steps.<id>.output/visits`, `steps.<id>.outputs` (every visit's output,
   oldest first; a resumed run only has the last), `trail` (the run's step visits so far:
   `{ step, visit, type, status, cost, durationMs, ts }`, StepTrail, #290), `run_id`, `run_dir`, `runs_dir`,
-  `workflows_dir`, `worktree_dir`, `agents.<name>.model`, `agent` (in fan-out), `delegate_result`,
+  `workflows_dir`, `worktree_dir`, `run_branch` (#188: the branch the PR steps push; set only before a step or
+  a delegation whose text reads it: the worktree's branch, a detached one the developer's or run/<run id>,
+  checkout.js ensureRunBranch; '' before), `agents.<name>.model`, `agent` (in fan-out), `delegate_result`,
   `skill_dir('<name>')` (a skill's folder, to run its script in an action), and in an agent step's
   prompt `evidence_dir` (`<run_dir>/evidence/<step>/round-<visit>`, where its screenshots go).
 - Transition `action:` is a shell command run in the worktree (skipped in simulation); one that
