@@ -1,7 +1,8 @@
 // #159: a whole mock run of workflows/security.yaml for the integration tests (slow/security-*-159.slow.test.js).
 // Registers no test (test/test-suite-layout-305-306.test.js). The workflow is loaded when the run is built
 // (the file is written after the tests: tests first).
-// runSecurity(t, { inputs, mockSequences, answer }) → { events, transitions, visited, gates, finished, repo }
+// runSecurity(t, { inputs, mockSequences, answer, worktrees, onEvent }) → { events, transitions, visited, gates, finished, repo }
+// (onEvent(ev): called on each event as it happens, e.g. to look at the worktree when a step starts)
 // - the repository: a copy of the template one (helpers/git-fixture.js), the run in Local mode by default;
 // - mockSequences: the run's (merged over verdict approved and a passing suite); the final check's recorded
 //   tool outputs go in mockSequences.security_rerun.final_check (security-demo.js demoOutputs()'s shape);
@@ -16,12 +17,15 @@ const { runUntilStall } = require('./run-watch');
 
 const WORKFLOW = path.join(__dirname, '..', '..', '..', '..', 'workflows', 'security.yaml');
 
-async function runSecurity(t, { inputs = {}, mockSequences = {}, answer = () => undefined } = {}) {
+async function runSecurity(t, { inputs = {}, mockSequences = {}, answer = () => undefined, worktrees = false, onEvent = () => {} } = {}) {
   process.env.CRAFTORIO_MOCK_DELAY_SCALE = '0.02';
   const repo = repoFromTemplate(t);
   const runsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'security-159-runs-'));
   t.after(() => fs.rmSync(runsDir, { recursive: true, force: true, maxRetries: 5 }));
+  // #188 worktrees: true → the run works in a worktree of its own (as the app's runs), under runsDir
+  const worktreesDir = worktrees ? path.join(runsDir, 'worktrees') : undefined;
   const run = new WorkflowRun({
+    ...(worktreesDir ? { worktreesDir } : {}),
     file: WORKFLOW,
     inputs: { task: 'Fix the security finding', repo_path: repo, mode: 'local', check_command: 'node --version', secret_scan: 'off', ...inputs },
     mock: true,
@@ -31,6 +35,7 @@ async function runSecurity(t, { inputs = {}, mockSequences = {}, answer = () => 
   const events = [];
   run.on('event', (ev) => {
     events.push(ev);
+    onEvent(ev);
     if (ev.type !== 'approval.requested') return;
     const said = answer(ev);
     if (said === 'stop') { setImmediate(() => run.stop()); return; }
