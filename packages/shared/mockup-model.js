@@ -22,7 +22,8 @@
 // tokensUsed(rules, html, tokensCss) (the last declaration wins), kitStates(rules) and stateCss(css) (hover,
 // focus, error shown by classes), colorTokens / fontTokens / spaceTokens (Foundations), pageBackground(tokensCss).
 // #194 the designer's model: DEFAULT_DESIGNER_MODEL (claude-fable-5-2, a new or recreated screen) and
-// estimateCost(action, { provider, model }) (the action's range scaled to the chosen model's assumed price, MODEL_FACTOR).
+// estimateCost(action, { provider, model }) (the action's range scaled to the chosen model's assumed price, MODEL_FACTOR /
+// PROVIDER_FACTOR), defaultDesignerModel(providerId, models) (a CLI's model when none was chosen).
 // Browser: window.MockupModel; Node: module.exports. The domain is packages/engine/fronts/plan/domains/mockups.js.
 (function (root) {
   'use strict';
@@ -46,17 +47,27 @@
     lint: { model: null, min: 0, max: 0 },
   };
   // #194 a model's price relative to Opus (1), to scale an action's range to the chosen model. Assumed, not
-  // measured: no published price is known for Fable 5.2 (providers/claude.js PRICES) nor for the other CLIs'
-  // models; a model no entry matches is priced as Opus (the safe side of an estimate).
+  // measured (the owner should confirm them): no published price is known for Fable 5.2 (providers/claude.js
+  // PRICES) nor for the other CLIs' models. Claude's models by name; another CLI's by its adapter id (the
+  // provider registry's, so its model prefixes are not repeated here); anything else is priced as Opus (the
+  // safe side of an estimate).
   const MODEL_FACTOR = [
     [/opus/i, 1],
     [/fable/i, 0.75],
     [/sonnet/i, 0.5],
     [/haiku/i, 0.15],
-    [/^gpt-/i, 0.6],
-    [/^grok-/i, 0.65],
   ];
-  const modelFactor = (model) => (MODEL_FACTOR.find(([re]) => re.test(String(model || ''))) || [null, 1])[1];
+  const PROVIDER_FACTOR = { codex: 0.6, grok: 0.65 };
+  const modelFactor = (model, provider = null) => {
+    if (provider && provider !== 'claude' && PROVIDER_FACTOR[provider] != null) return PROVIDER_FACTOR[provider];
+    return (MODEL_FACTOR.find(([re]) => re.test(String(model || ''))) || [null, 1])[1];
+  };
+  // #194 the model a designer CLI uses when none was chosen: Claude → Fable 5.2 (the owner's recommendation),
+  // another CLI → its first model (models: the CLI's list, ChatModels.models / the adapter's models)
+  function defaultDesignerModel(providerId, models = []) {
+    if (!providerId || providerId === 'claude') return DEFAULT_DESIGNER_MODEL;
+    return (Array.isArray(models) && models[0]) || DEFAULT_DESIGNER_MODEL;
+  }
   const cents = (n) => Math.round(n * 100) / 100;
   const SELECTION_KEYS = ['mid', 'selector', 'kit', 'text', 'box', 'html', 'crop'];
   const LARGE_SCRIPT = 2000;
@@ -154,11 +165,11 @@
   // ---- cost ---------------------------------------------------------------------------------------
 
   // #194 with a model (the one the run will use), the action's range scaled to that model's price
-  function estimateCost(action, { model } = {}) {
+  function estimateCost(action, { provider = null, model } = {}) {
     const c = COSTS[action];
     if (!c) throw new Error(`No cost estimate for the mockup action: ${action}`);
     if (!model || model === c.model || !c.max) return { ...c };
-    const scale = modelFactor(model) / modelFactor(c.model);
+    const scale = modelFactor(model, provider) / modelFactor(c.model);
     return { model: String(model), min: cents(c.min * scale), max: cents(c.max * scale) };
   }
 
@@ -501,6 +512,7 @@
     attachmentThumbnail,
     buildChatMessage,
     chatCostUsd,
+    defaultDesignerModel,
     diffMids,
     draftScreen,
     esc,

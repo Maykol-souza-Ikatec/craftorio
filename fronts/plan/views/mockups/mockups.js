@@ -82,15 +82,31 @@
     if (!projectId) return;
     try { localStorage.setItem(DESIGNER_LS, JSON.stringify({ ...savedChoices(), [projectId]: choice })); } catch { /* ignore */ }
   }
+  // a CLI's model when none was chosen (MockupModel.defaultDesignerModel, the channel's rule too)
+  const defaultModelFor = (key) => window.MockupModel?.defaultDesignerModel?.(key, window.ChatModels?.models?.(key) || []) || recommendedModel();
+  // the CLIs' states the app already holds (start-drawer.js state.cliTools, from env:details at boot and Settings)
+  const knownCliTools = () => (typeof state !== 'undefined' && Array.isArray(state?.cliTools) ? state.cliTools : []);
+  // SetupModel's badge of a CLI not ready (not installed or not signed in), else null
+  function cliOff(key) {
+    const tool = mk.env.find((x) => x?.id === key);
+    const badge = tool && window.SetupModel?.statusBadge ? window.SetupModel.statusBadge(tool) : null;
+    return badge && (badge.state === 'missing' || badge.state === 'signed-out') ? badge : null;
+  }
+  // a chosen CLI that is not ready gives way to the first ready one, with its default model
+  function readyChoice(c) {
+    if (!cliOff(c.provider)) return c;
+    const ready = designerProviders().find((p) => !cliOff(p.key));
+    return ready ? { provider: ready.key, model: defaultModelFor(ready.key) } : c;
+  }
   // the dialog's two selects: every agent CLI (a CLI not installed or not signed in is disabled with
   // SetupModel's reason), the chosen CLI's models with Fable marked "Recommended for mockups"
   function renderDesigner() {
+    mk.designer = readyChoice(mk.designer);
     const c = mk.designer;
     const provider = $('#mockups-new-provider');
     provider.innerHTML = designerProviders().map((p) => {
-      const tool = mk.env.find((x) => x?.id === p.key);
-      const badge = tool && window.SetupModel?.statusBadge ? window.SetupModel.statusBadge(tool) : null;
-      const off = !!badge && (badge.state === 'missing' || badge.state === 'signed-out');
+      const badge = cliOff(p.key);
+      const off = !!badge;
       const reason = off ? ` disabled title="${esc(badge.label)}"` : '';
       return `<option value="${esc(p.key)}"${p.key === c.provider ? ' selected' : ''}${reason}>${esc(p.label)}${off ? ` (${esc(badge.label)})` : ''}</option>`;
     }).join('');
@@ -111,7 +127,7 @@
   }
   async function onProviderChange() {
     const key = $('#mockups-new-provider').value;
-    mk.designer = { provider: key, model: (window.ChatModels?.models?.(key) || [])[0] || '' };
+    mk.designer = { provider: key, model: defaultModelFor(key) };
     renderDesigner();
     await renderNewEstimate();
   }
@@ -405,12 +421,23 @@
     // #194 the project's last designer (else Claude + Fable), the CLIs' states, the estimate for it
     mk.designer = designerChoice(mk.projectId || await currentProjectId());
     $('#mockups-new-model-hint').textContent = t('mockups.recommended_hint', { model: modelName(recommendedModel()) });
+    // the CLIs' states the app already holds: the dialog opens at once; a fresh env:details in the
+    // background draws the selects again while the dialog is still open
+    mk.env = knownCliTools();
     renderDesigner();
-    try { mk.env = (await api.envDetails?.()) || []; } catch { mk.env = []; }
-    renderDesigner();
-    await renderNewEstimate();
+    const estimated = renderNewEstimate();
     openModal('#mockups-new-dialog');
     $('#mockups-new-title').focus({ preventScroll: true });
+    if (typeof loadCliStatus === 'function') {
+      Promise.resolve(loadCliStatus()).then((tools) => {
+        if (!Array.isArray(tools) || $('#mockups-new-dialog')?.classList.contains('hidden')) return;
+        const before = JSON.stringify(mk.designer);
+        mk.env = tools;
+        renderDesigner();
+        if (JSON.stringify(mk.designer) !== before) renderNewEstimate();
+      }).catch(() => { /* the selects keep the known states */ });
+    }
+    await estimated;
   }
 
   // #194 the designer is the given { provider, model }, else the project's remembered one

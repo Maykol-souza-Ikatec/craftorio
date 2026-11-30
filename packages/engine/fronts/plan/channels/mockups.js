@@ -79,13 +79,12 @@ const userError = (fn) => {
   try { return fn(); } catch (e) { throw clientError(e.message); }
 };
 // #194 the designer's CLI and model: the given ones (a CLI id, type or command; else the model's CLI), else
-// claude / Fable 5.2 (MockupModel.DEFAULT_DESIGNER_MODEL); a CLI given without a model takes its first one
+// claude / Fable 5.2; a CLI given without a model takes MockupModel.defaultDesignerModel (the screen's rule too)
 function designerChoice({ provider, model } = {}) {
   const cli = (k) => { const a = Providers.resolve(k); return a?.cli ? a : null; };
   const adapter = cli(provider) || cli(model) || Providers.byId('claude');
   const chosen = String(model || '').trim();
-  const fallback = adapter.id === 'claude' ? MockupModel.DEFAULT_DESIGNER_MODEL : adapter.models?.[0];
-  return { provider: adapter.id, model: chosen || fallback || MockupModel.DEFAULT_DESIGNER_MODEL };
+  return { provider: adapter.id, model: chosen || MockupModel.defaultDesignerModel(adapter.id, adapter.models) };
 }
 
 // the project's stylesheets and theme files (relative paths), at most MAX_FILES, read-only
@@ -474,8 +473,9 @@ module.exports = (ctx) => {
       method: 'estimateMockupCost',
       params: ['action', 'provider', 'model'],
       schema: { params: args({ action: { type: 'string', enum: MockupModel.ACTIONS }, provider: DESIGNER, model: DESIGNER }, ['action']), result: shape({ model: nullable(STRING), min: { type: 'number' }, max: { type: 'number' } }, ['min', 'max']) },
-      // #194 the chosen model's estimate (no model: the action's default, Fable 5.2 for a new screen)
-      fn: ({ action, provider, model }) => MockupModel.estimateCost(action, { provider, model }),
+      // #194 the chosen model's estimate (no model: the action's default, Fable 5.2 for a new screen); a model
+      // given without its CLI is priced by the CLI the registry resolves it to
+      fn: ({ action, provider, model }) => MockupModel.estimateCost(action, model ? designerChoice({ provider, model }) : { provider }),
     },
     // the kit's machine step (free) and, real only, the ui-kit-map run for the components
     {

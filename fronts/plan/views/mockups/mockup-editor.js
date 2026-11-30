@@ -63,7 +63,8 @@
     designer: null, tick: null, history: [],
     // #194 provider / model: the chat's designer (the screen's designer_provider / designer_model, else
     // chat-edit's model for a screen made before #194, until the user picks another in the chat); modelFor: the slug they were read for
-    provider: null, model: null, modelFor: null,
+    // (its screen found), modelDefaultFor: the slug the default was set for while the screen was not found
+    provider: null, model: null, modelFor: null, modelDefaultFor: null,
   };
   const frames = () => window.MockupModel.FRAMES;
   const money = (n) => (window.I18n?.formatCost ? window.I18n.formatCost(n) : `$${(Number(n) || 0).toFixed(2)}`);
@@ -205,12 +206,22 @@
     }
   }
 
-  // #194 the chat's model select: every agent CLI's models (window.ChatModels), one group per CLI, on ed.model
+  // #194 SetupModel's badge of a CLI not installed or not signed in (the app's state.cliTools, start-drawer.js), else null
+  function cliOff(key) {
+    const tools = typeof state !== 'undefined' && Array.isArray(state?.cliTools) ? state.cliTools : [];
+    const tool = tools.find((x) => x?.id === key);
+    const badge = tool && window.SetupModel?.statusBadge ? window.SetupModel.statusBadge(tool) : null;
+    return badge && (badge.state === 'missing' || badge.state === 'signed-out') ? badge : null;
+  }
+  // #194 the chat's model select: every agent CLI's models (window.ChatModels), one group per CLI, on ed.model;
+  // a CLI that is not ready is a disabled group with the reason (the screen's own model stays choosable)
   function chatModelSelect() {
     const groups = Object.values(window.ChatModels?.PROVIDERS || {}).map((p) => {
       const models = p.key === ed.provider ? (window.ChatModels.modelsWith?.(p.key, ed.model) || p.models) : p.models;
       const opts = models.map((m) => `<option value="${esc(m)}"${m === ed.model ? ' selected' : ''}>${esc(window.Robots?.plaqueFor?.(m) || m)}</option>`).join('');
-      return `<optgroup label="${esc(p.label)}">${opts}</optgroup>`;
+      const badge = p.key === ed.provider ? null : cliOff(p.key);
+      const label = badge ? `${p.label} (${badge.label})` : p.label;
+      return `<optgroup label="${esc(label)}"${badge ? ` disabled title="${esc(badge.label)}"` : ''}>${opts}</optgroup>`;
     }).join('');
     return `<select id="mockups-chat-model" class="mockup-chat-model" data-testid="mockups-chat-model" aria-label="${esc(t('mockups.designer_model'))}">${groups}</select>`;
   }
@@ -569,8 +580,10 @@
     } catch (e) { errorLine(errMsg(e)); }
     const item = ed.screens.find((s) => s.slug === slug);
     ed.designer = item?.designer || null;
-    if (ed.modelFor !== slug) {
-      ed.modelFor = slug;
+    // the screen's model, read again until the screen is found (a failed read keeps the default for now)
+    if (ed.modelFor !== slug && (item || ed.modelDefaultFor !== slug)) {
+      ed.modelDefaultFor = slug;
+      if (item) ed.modelFor = slug;
       // a screen made before #194 (no designer_model) keeps the chat's own default (chat-edit's model)
       ed.provider = item?.designer_provider || 'claude';
       ed.model = item?.designer_model || window.MockupModel.estimateCost('chat-edit').model;
