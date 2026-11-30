@@ -406,6 +406,8 @@ function demoRefactor(ws, projectId) {
 const SECURITY_MODES = [
   'security',
   'security-behind',
+  'security-download',
+  'security-download-failed',
   'security-empty',
   'security-filed',
   'security-first',
@@ -425,7 +427,7 @@ function seedSecurity(args, ws, project) {
   fs.mkdirSync(path.join(project.folder, '.github', 'workflows'), { recursive: true });
   fs.writeFileSync(path.join(project.folder, '.github', 'workflows', 'ci.yml'), 'name: CI\non: [push]\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n');
   securityDemo = { ws, project };
-  if (args.mode === 'security-first' || args.mode === 'security-missing') return;
+  if (['security-first', 'security-missing', 'security-download', 'security-download-failed'].includes(args.mode)) return;
   const demo = demoOutputs();
   const empty = args.mode === 'security-empty';
   const raws = {
@@ -597,8 +599,17 @@ async function showMissingDeps({ args, click, js }) {
 
 // #154: the Security tab's tools as the capture shows them, whatever this machine has installed: the engine's own
 // rows (security-tools.js) from the demo store, every CLI found but OSV-Scanner in --mode security-missing;
-// --mode security-running: a Run all that never ends, one tool done, one running, the others queued
+// --mode security-running: a Run all that never ends, one tool done, one running, the others queued.
+// #196: --mode security-download: OSV-Scanner missing on a Linux engine, Craftorio's verified download (Install,
+// security:installTool never ends: --click "[data-testid=security-install-osv-scanner]" shows its progress);
+// --mode security-download-failed: the same after a failed download, the prose with the link and the error
 let securityDemo = null; // { ws, project } of the seed
+// #196: OSV-Scanner's install facts on a Linux engine (install-commands.js), with a failed download's error
+function downloadInstall(mode) {
+  const ic = require('@craftorio/engine/domains/machine/install-commands');
+  const error = mode === 'security-download-failed' ? 'download failed: getaddrinfo ENOTFOUND api.github.com' : null;
+  return { download: ic.installDownload('osv-scanner', 'linux'), text: ic.installHint('osv-scanner', 'linux'), textKey: ic.installHintKey('osv-scanner', 'linux'), error };
+}
 function stubSecurity(mode) {
   const tools = require('@craftorio/engine/domains/security/security-tools');
   const findings = require('@craftorio/engine/domains/security/security-findings');
@@ -612,6 +623,7 @@ function stubSecurity(mode) {
       const saved = state.tools[tool.id] || null;
       if (started && JOBS[tool.id]) return tools.rowOf(tool, { saved, job: JOBS[tool.id] });
       if (mode === 'security-missing' && tool.id === 'osv-scanner') return tools.rowOf(tool, { saved, installed: false, install: { command: 'brew install osv-scanner' } });
+      if (mode?.startsWith('security-download') && tool.id === 'osv-scanner') return tools.rowOf(tool, { saved, installed: false, install: downloadInstall(mode) });
       // #169: the clone's main behind its remote (a run's PR merged on the platform): no local commit, 3 on the remote
       if (mode === 'security-behind' && saved) return tools.rowOf(tool, { saved, commitsSince: 0, remoteCommitsSince: 3, stale: true });
       return tools.rowOf(tool, { saved });
@@ -619,6 +631,7 @@ function stubSecurity(mode) {
     return { tools: rows, running: started, lastRun: Object.values(state.tools).map((x) => x.lastRun).filter(Boolean).sort().pop() || null };
   });
   if (mode === 'security-running') stubChannel('security:run', () => { started = true; return new Promise(() => {}); });
+  if (mode === 'security-download') stubChannel('security:installTool', () => new Promise(() => {}));
   // #169: a Run all on a clone with uncommitted changes: main left as it is, the tools read its own commit
   if (mode === 'security-not-updated') {
     stubChannel('security:run', () => {
