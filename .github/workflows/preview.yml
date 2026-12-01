@@ -107,6 +107,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y xvfb desktop-file-utils   # appimagetool 1.9.0 stops without desktop-file-validate
           curl -fsSL -o "$RUNNER_TEMP/appimagetool" https://github.com/AppImage/appimagetool/releases/download/1.9.0/appimagetool-x86_64.AppImage
+          # pinned: its release publishes no sums (measured 2026-12-01, 12632352 bytes); a changed asset stops the build
+          echo "46fdd785094c7f6e545b61afcfb0f3d98d8eab243f644b4b17698c01d06083d1  $RUNNER_TEMP/appimagetool" | sha256sum -c -
           chmod +x "$RUNNER_TEMP/appimagetool"
       # apps/desktop/scripts/package.js builds the native sidecars (native/, #341) for this leg's target into resources/bin/
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
