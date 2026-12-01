@@ -9,6 +9,7 @@
 // workflow` child runs (`runChildWorkflows`, #174), `type: push_base` (`runPushBaseStep`, #861), and the evidence a step leaves (`recordEvidence`, `saveScenarios`). #465: a suite, check or
 // screenshots step emits step.log { step_id, path, command } when its command's log starts (its live
 // terminal follows it); a wait for memory or the suite slot is written to that log as it starts.
+// A `scope: affected` round's selection (and #200's crates first) is run/affected-round.js.
 // The steps' own logic is packages/engine/engine/suite-step.js, screenshot-step.js, test-ids.js, check-step.js and workflow-step.js;
 // what they run on the machine goes through the run's machine adapter (`this.machine`, #353).
 
@@ -415,11 +416,9 @@ const methods = {
     const whole = this.wholeSuiteRun?.commit ? this.wholeSuiteRun : null;
     const selection = this.affectedRoundSelection(whole);
     this.emitEvent('log', { level: 'info', kind: 'suite', step_id: step.id, message: `${step.id}: ${selectionLines(selection).slice(0, 6).join('\n')}` });
-    if (selection.mode !== 'affected') {
-      const crates = await this.cratesFirstRound(step, st, once, selection, tested);
-      if (crates) return crates;
-    }
-    let output = await once(selection.mode === 'affected' ? { files: selection.files, selection, wholeTests: whole?.tests || 0 } : { selection });
+    const crates = selection.mode === 'affected' ? null : await this.cratesFirstRound(step, st, once, selection); // #200
+    if (crates && !crates.affected) return crates;
+    let output = crates || await once(selection.mode === 'affected' ? { files: selection.files, selection, wholeTests: whole?.tests || 0 } : { selection });
     if (output.scope === 'files') this.suiteRuns.affected = (this.suiteRuns.affected || 0) + 1;
     if (output.scope === 'files' && output.status === 'pass' && !this.fullSuitePassed && !whole) {
       const affected = { command: output.command, log: output.log, passed: output.passed, failed: output.failed, duration_ms: output.duration_ms, files: selection.files };
@@ -428,43 +427,6 @@ const methods = {
       output = await once({ selection: { ...selection, why: `the ${selection.files.length} affected test file(s) passed; the whole suite runs once before the merge${wholeCmd ? ` (\`${wholeCmd.command}\`: the workspaces the change reaches, from the cache where nothing they read changed)` : ''}` }, logName: `suite-${st.visits}-full`, ...(wholeCmd || {}) });
       output.affected = affected;
     }
-    if (lastWholeRound([output]) && tested.commit) this.wholeSuiteRun = { round: st.visits, commit: tested.commit, tests: (output.passed || 0) + (output.failed || 0) };
-    return output;
-  },
-
-  // affectedRound's selection: the affected files (since the run's whole suite, when one ran) plus the
-  // slow files the changes reach (#736); a failed listing falls back to the whole suite
-  affectedRoundSelection(whole) {
-    let selection;
-    try { selection = this.affectedSelection(whole ? { since: whole.commit } : {}); } catch (e) { selection = { mode: 'all', files: [], reasons: {}, changed: [], slow: [], why: `the affected tests could not be listed (${e.message}): the whole suite` }; }
-    const slow = selection.mode === 'affected' ? (selection.slow || []).filter((f) => !selection.files.includes(f)) : [];
-    const why = slow.length ? `${selection.why.replace(/; \d+ slow file\(s\) reach it too/, '')}; ${slow.length} slow file(s) run with them` : selection.why;
-    const since = whole ? `round ${whole.round}'s whole suite (${whole.commit.slice(0, 7)})` : '';
-    return {
-      ...selection,
-      files: [...selection.files, ...slow],
-      reasons: { ...selection.reasons, ...Object.fromEntries(slow.map((f) => [f, 'slow, reaches the change'])) },
-      why: !whole ? why : selection.mode === 'affected' ? `since ${since}: ${why}` : `${selection.why} again, after ${since}`,
-    };
-  },
-
-  // #200 (cargo-affected.js): a Cargo workspace's whole-suite selection (no JS test file to select) runs
-  // `cargo test -p …` for the crates the change touches and their dependents first; red there, that is
-  // the round's result (fail fast); green, the whole workspace runs, as before. null: nothing to narrow
-  // (not a Cargo project, Cargo.lock or the root Cargo.toml changed, no crate touched, a simulation).
-  async cratesFirstRound(step, st, once, selection, tested) {
-    const command = step.command ? render(String(step.command), this.ctx).trim() : '';
-    let narrowed = null;
-    try { narrowed = await this.machine.affectedCrates?.({ root: this.ctx.worktree_dir, base: this.worktree?.base, command, env: this.buildEnv }); } catch { narrowed = null; }
-    if (!narrowed) return null;
-    const names = narrowed.crates.join(', ');
-    const why = `${narrowed.crates.length} crate(s) the change reaches (${names}) first, then the whole workspace`;
-    this.emitEvent('log', { level: 'info', kind: 'suite', step_id: step.id, message: `${step.id}: ${why}` });
-    const first = await once({ command: narrowed.command, selection: { ...selection, why }, logName: `suite-${st.visits}-crates` });
-    if (first.status !== 'pass') return { ...first, crates: narrowed.crates };
-    if (first.log) this.emitEvent('file.saved', { step_id: step.id, path: path.join(this.runDir, first.log) });
-    const output = await once({ selection: { ...selection, why: `the ${narrowed.crates.length} affected crate(s) passed (${names}); the whole workspace runs before the merge` }, logName: `suite-${st.visits}-full` });
-    output.affected = { command: first.command, log: first.log, passed: first.passed, failed: first.failed, duration_ms: first.duration_ms, crates: narrowed.crates };
     if (lastWholeRound([output]) && tested.commit) this.wholeSuiteRun = { round: st.visits, commit: tested.commit, tests: (output.passed || 0) + (output.failed || 0) };
     return output;
   },
