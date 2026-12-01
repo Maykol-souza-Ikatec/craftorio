@@ -13,16 +13,15 @@ environment, the workers this machine gives each run so parallel runs do not ove
 from the variables line of the command guide (`CRAFTORIO_TEST_WORKERS=<n>`) and pass the number to the runner you call: `cargo build -j <n>`, `cargo test -- --test-threads=<n>`.
 Unset: leave the runner's default.
 
-## Build cache: one target folder per project and toolchain
+## Build cache: the project's shared compiled target
 
-The runs of a project share one compiled target per toolchain, outside the worktrees (#200): the
-`CARGO_TARGET_DIR` already set in your environment, plus `RUSTC_WRAPPER=sccache` when sccache is
-installed. A dependency is compiled once for every run of the project; only the changed crates
-rebuild. Use it as it is: keep `CARGO_TARGET_DIR` unchanged and never run `cargo clean` (the
-engine bounds the cache's size itself). Two runs building at once wait on cargo's own lock
-("Blocking waiting for file lock"): wait, do not move the target. Without `CARGO_TARGET_DIR`
-(no toolchain found) the worktree's `target/` (gitignored) is the target. Build and test the
-affected crates first (`cargo test -p <crate>`), then the workspace.
+The runs of a project reuse its compiled dependencies, outside the worktrees (#200): the
+`CARGO_TARGET_DIR` already set in your environment is this checkout's own slot of the project's
+shared target (no other run builds there while you hold it). A dependency is compiled once for the
+project; only the changed crates rebuild. Use it as it is: keep `CARGO_TARGET_DIR` unchanged and
+never run `cargo clean` (the engine bounds the cache's size itself). Without `CARGO_TARGET_DIR`
+(no toolchain found, every slot taken) the worktree's `target/` (gitignored) is the target. Build
+and test the affected crates first (`cargo test -p <crate>`), then the workspace.
 
 ## Build
 

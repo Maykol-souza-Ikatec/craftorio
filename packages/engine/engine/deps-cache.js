@@ -746,7 +746,6 @@ module.exports = {
   MAX_BYTES,
   missingDeps,
   NOT_CACHED,
-  pidAlive,
   projectSlug,
   pruneDepsCache,
   runCommand,

@@ -25,7 +25,10 @@ const { checksOff } = require('@craftorio/shared/run-inputs');
 const { compareFindings, parseFindings } = require('./check-findings');
 const { foundChecks } = require('./check-tools');
 const { programMissing } = require('./command-missing');
-const { runCommand } = require('./suite-step');
+const {
+  checkoutEnv,
+  runCommand,
+} = require('./suite-step');
 const { missingDeps } = require('./deps-cache');
 const { oneLine } = require('./gate-summary');
 
@@ -130,7 +133,8 @@ async function runOnBase(check, logFile, opts) {
   try { base = await opts.base?.(); } catch (e) { return { reason: `the base checkout could not be prepared: ${e.message}` }; }
   if (!base?.dir || !fs.existsSync(base.dir)) return { reason: 'the run has no base checkout' };
   if (!foundChecks(base.dir, opts).checks.some((c) => [c.command, c.fallback?.command].includes(check.command))) return { reason: 'the base does not have it' };
-  const result = await runTool(check, base.dir, logFile.replace(/\.log$/, '-base.log'), opts);
+  // #200: the base's own Cargo target slot, never the run's (Cargo would repeat the run's diagnostics)
+  const result = await runTool(check, base.dir, logFile.replace(/\.log$/, '-base.log'), { ...opts, env: checkoutEnv(opts.env, base) });
   if (result.environment || !result.ran) return { reason: 'it could not run on the base' };
   return { dir: base.dir, result };
 }

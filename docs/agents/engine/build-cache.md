@@ -12,21 +12,29 @@ key is `rustc -vV`'s release + host, so another toolchain gets its own folder) a
 
 - `CARGO_TARGET_DIR` is a **slot** of that folder, `slot-<n>`, claimed per checkout
   (`claimTargetSlot`): the run's worktree, its `<run>-base` and its `<run>-green` checkouts each take
-  their own, held by a lock file (`slot-<n>.lock`, deps-cache's `acquireLock`) until
-  `finishWorktree` releases them (`releaseBuildSlots`). Two checkouts never share a target dir at
+  their own, held by a lock file (`slot-<n>.slot`, machine-slot's `tryTake`, held while its process
+  lives) until `finishWorktree` releases them (`releaseBuildSlots`). A slot is picked under the
+  toolchain lock (`<project>/<toolchain>.slot`), which the cleanup also holds while it deletes a
+  whole toolchain folder, so no run claims a slot in a folder being deleted (a claim waits up to
+  10 min, then builds in its own `target/`). Two checkouts never share a target dir at
   the same time: Cargo decides a workspace crate is fresh from source mtimes with workspace-relative
   paths, so a shared dir would run another checkout's test binaries (rust-lang/cargo#6529), and on
   Windows a rebuild would hit a binary another run is executing.
 - A slot remembers the checkout that last built it (`.craftorio-checkout`). Claimed by another one,
-  it first runs `cargo clean -p <member>…` for the workspace's own crates: the compiled dependencies
-  stay, so a later run of the project rebuilds only its crates. sccache (when installed) shares the
-  compilation across slots and projects.
+  it first runs `cargo clean -p <crate>…` for the checkout's path crates (`pathCrates`,
+  `cargo-affected.js`: the packages without a registry source in `cargo metadata --frozen`, so the
+  members, path dependencies and `[patch]` paths; without a usable Cargo.lock, the members and their
+  direct path dependencies): the compiled registry dependencies stay, so a later run of the project
+  rebuilds only its crates. When the crates cannot be named or `cargo clean` fails, the slot is
+  emptied before it is handed over. sccache (when installed) shares the compilation across slots and
+  projects.
 - The env (`this.buildEnv`) reaches the agents (`sessions.js`), the suite, the build/check steps
   and the agents' test requests; both names are in `child-env.js`'s `ALLOWED_NAMES`, or the
   suite's allowlist would drop them. The base and last-green checks (`suite-step.js`) get their own
-  slot's env (`checkoutEnv`). The command guide (`depsGuide`) tells agents never to `cargo clean`,
-  to pass `--target-dir` to the base and to test the affected crates first; the Rust skills say the
-  same.
+  slot's env (`checkoutEnv`), and so does a found check re-run on the base (`check-step.js`'s
+  `runOnBase`). The command guide (`depsGuide`) tells agents never to `cargo clean`, to pass
+  `--target-dir` to the base worktree and to test the affected crates first; the Rust skills say
+  the same except the base (the guide names its slot).
 - Sandboxed agents (#89): the slot is added to the session's `writableRoots`; `RUSTC_WRAPPER` is not
   passed to a provider whose sandbox has no network (`sandboxNoNetwork`, Codex), since sccache
   talks to a local server.

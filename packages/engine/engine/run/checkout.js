@@ -45,7 +45,7 @@ const checkStep = require('../check-step');
 const { foundChecks } = require('../check-tools');
 const depsCache = require('../deps-cache');
 const buildCache = require('../build-cache');
-const { cargoMetadata } = require('../cargo-affected');
+const { pathCrates } = require('../cargo-affected');
 const testPaths = require('../test-paths');
 const { scratchWorkspace } = require('../../domains/local/local-preview');
 const {
@@ -320,7 +320,7 @@ const methods = {
       project: this.projectId || path.basename(this.worktree?.repo || dir),
     });
     if (env.CARGO_TARGET_DIR) {
-      const workspaceCrates = async (checkout, cargoEnv) => ((await cargoMetadata(checkout, { env: cargoEnv }))?.packages || []).map((p) => p.name);
+      const workspaceCrates = (checkout, cargoEnv) => pathCrates(checkout, { env: cargoEnv });
       const slot = await buildCache.claimTargetSlot({ targetDir: env.CARGO_TARGET_DIR, checkout: dir, env: capabilities.agentEnv(), log, workspaceCrates });
       if (slot) {
         this.buildSlots[which] = slot;
@@ -355,7 +355,7 @@ const methods = {
     }
     const target = this.buildEnv?.CARGO_TARGET_DIR;
     if (target) {
-      lines.push(`- Rust builds share the project's compiled target \`${target}\` (CARGO_TARGET_DIR, already set${this.buildEnv.RUSTC_WRAPPER ? '; sccache is the RUSTC_WRAPPER' : ''}): only what changed recompiles. Never run \`cargo clean\` and never change CARGO_TARGET_DIR: it would rebuild every run's cache. Run the affected crates first (\`cargo test -p <crate>\` for the crates you changed and their dependents), then the whole workspace.`);
+      lines.push(`- Rust builds use this checkout's slot of the project's shared compiled target, \`${target}\` (CARGO_TARGET_DIR, already set): the dependencies are compiled already and only what changed recompiles. Never run \`cargo clean\` and never change CARGO_TARGET_DIR: the dependencies would compile again. Run the affected crates first (\`cargo test -p <crate>\` for the crates you changed and their dependents), then the whole workspace.`);
     }
     if (b && this.ctx.base_worktree_dir) {
       lines.push(`- The base worktree \`${this.ctx.base_worktree_dir}\` (for a pre-existing-failure check) is ready${b.entry ? ' with its dependencies' : ''}: use it, never create another one${b.entry ? ' and never install in it' : ''}.`);

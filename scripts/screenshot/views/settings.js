@@ -30,15 +30,14 @@ function demoDepsCache(ws, projectId) {
 }
 
 // Settings › General › Rust build cache (#200): two toolchain folders of the demo project, each with
-// a slot holding a sparse artefact (its size counts, no disk used), so the row shows a size and Clear
+// a slot holding a small artefact (a few MB, real bytes on every file system), so the row shows a size
+// and Clear
 function demoBuildCache(ws, projectId) {
   if (!ws.cache) return;
-  [['1.83.0-x86_64-pc-windows-msvc', 6.2 * 1024 ** 3], ['1.82.0-x86_64-pc-windows-msvc', 3.1 * 1024 ** 3]].forEach(([toolchain, bytes]) => {
+  [['1.83.0-x86_64-pc-windows-msvc', 6 * 1024 ** 2], ['1.82.0-x86_64-pc-windows-msvc', 3 * 1024 ** 2]].forEach(([toolchain, bytes]) => {
     const slot = path.join(ws.cache, 'cargo', projectId, toolchain, 'slot-0', 'debug');
     fs.mkdirSync(slot, { recursive: true });
-    const file = path.join(slot, 'libdemo.rlib');
-    fs.writeFileSync(file, '');
-    fs.truncateSync(file, Math.round(bytes));
+    fs.writeFileSync(path.join(slot, 'libdemo.rlib'), Buffer.alloc(bytes));
   });
 }
 

@@ -14,26 +14,32 @@
 // missing → no variable either.
 //
 // One slot per concurrent checkout (`claimTargetSlot`): <toolchain>/slot-<n>, held by a lock file
-// (deps-cache's acquireLock) while a run's worktree, base or last-green checkout uses it. Cargo decides
-// a workspace crate is fresh from its sources' mtime against the last build, with paths relative to
-// the workspace, so two checkouts of the same project in one target dir would run each other's test
-// binaries (rust-lang/cargo#6529). A slot records the checkout it last built; claimed by another one,
-// the workspace's own crates are cleaned there first (`cargo clean -p <member>…`), the compiled
-// dependencies stay. Settings › General shows the size and clears it (buildCache:info /
-// buildCache:clear); the cleanup of ended runs prunes it to MAX_BYTES, oldest first: a toolchain dir
-// none of whose slots is held goes whole, in a toolchain dir in use only its free slots go. A slot in
-// use is never removed, so the cache can pass the cap while runs hold more than that.
+// (machine-slot's tryTake: <toolchain>/slot-<n>.slot, never expiring while its process lives) while a
+// run's worktree, base or last-green checkout uses it. Cargo decides a workspace crate is fresh from
+// its sources' mtime against the last build, with paths relative to the workspace, so two checkouts of
+// the same project in one target dir would run each other's test binaries (rust-lang/cargo#6529). A
+// slot records the checkout it last built; claimed by another one, the checkout's path crates (its
+// members and the path dependencies, `workspaceCrates`) are cleaned there first (`cargo clean -p …`),
+// the compiled registry dependencies stay; when they cannot be named or cleaned, the slot is emptied.
+// A toolchain lock (<project>/<toolchain>.slot) is held while a slot is picked and while the cleanup
+// removes the whole toolchain dir, so no run takes a slot in a folder being deleted.
+// Settings › General shows the size and clears it (buildCache:info / buildCache:clear); the cleanup of
+// ended runs prunes it to MAX_BYTES, oldest first: a toolchain dir none of whose slots is held goes
+// whole, in a toolchain dir in use only its free slots go. A slot in use is never removed, so the cache
+// can pass the cap while runs hold more than that.
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
 const {
-  acquireLock,
   dirBytes,
   linkTarget,
-  pidAlive,
   projectSlug,
   runCommand,
 } = require('./deps-cache');
+const {
+  acquireSlot,
+  slotHolder,
+  tryTake,
+} = require('./machine-slot');
 const { samePath } = require('../domains/machine/platform-paths');
 
 const MAX_BYTES = 30 * 1024 ** 3;
@@ -73,66 +79,91 @@ async function buildCacheEnv({ workDir, cacheDir, project, run = runCommand }) {
 
 const MAX_SLOTS = 64;
 const SLOT_MARK = '.craftorio-checkout';
-const slotLock = (targetDir, n) => path.join(targetDir, `slot-${n}.lock`);
-// a slot's lock, taken now or never (no wait); a lock whose process is gone is taken over
-const trySlotLock = (file) => acquireLock(file, { waitMs: -1, staleMs: Infinity }).catch(() => null);
+// The cache's locks are machine-slot files held as long as their process lives (never by age, never
+// inherited): { name, dir } → <dir>/<name>.slot
+const LOCK_OPTS = { maxHoldMs: Infinity, inherit: '' };
+const slotLock = (/** @type {string} */ targetDir, /** @type {number} */ n) => ({ name: `slot-${n}`, dir: targetDir });
+const toolchainLock = (/** @type {string} */ targetDir) => ({ name: path.basename(targetDir), dir: path.dirname(targetDir) });
+// taken now → release(), or null when another process holds it (or it cannot be written)
+function tryLock(/** @type {{ name: string, dir: string }} */ lock) {
+  try { return tryTake(lock.name, { dir: lock.dir, ...LOCK_OPTS }).release || null; } catch { return null; }
+}
+const lockInUse = (/** @type {{ name: string, dir: string }} */ lock) => !!slotHolder(lock.name, { dir: lock.dir, maxHoldMs: Infinity });
+// the cleanup may hold the toolchain lock while it deletes gigabytes: a claim waits that long
+const TOOLCHAIN_WAIT_MS = 10 * 60e3;
 
-// Whether a slot lock file is held by a live process (another host's lock counts as held)
-function lockHeld(file) {
-  let held;
-  try { held = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return fs.existsSync(file); }
-  return held?.host !== os.hostname() || pidAlive(held.pid);
+// Everything in a slot removed but the slot itself (the next build there starts cold)
+function emptySlot(dir) {
+  for (const name of fs.readdirSync(dir)) fs.rmSync(path.join(dir, name), { recursive: true, force: true, maxRetries: 3 });
 }
 
-// The workspace's own crates cleaned out of a slot another checkout built (its dependencies stay).
-// `workspaceCrates(checkout, env)` names them (the caller passes cargo-affected's metadata: requiring
-// it here would close a require cycle through suite-step and worktree).
+// The checkout's path crates cleaned out of a slot another checkout built (the registry dependencies
+// stay); the slot is emptied when they cannot be named or cleaned. `workspaceCrates(checkout, env)`
+// names them (the caller passes cargo-affected's pathCrates: requiring it here would close a require
+// cycle through suite-step and worktree).
 async function cleanWorkspaceCrates({ dir, checkout, env, run, log, workspaceCrates }) {
-  const names = [...new Set(await workspaceCrates(checkout, { ...env, CARGO_TARGET_DIR: dir }))].sort();
-  if (!names.length) return;
-  const r = await run('cargo', ['clean', ...names.flatMap((n) => ['-p', n])], { cwd: checkout, env: { ...env, CARGO_TARGET_DIR: dir }, timeoutMs: PROBE_TIMEOUT_MS * 5 });
-  log('info', `build cache: ${path.basename(dir)} last built another checkout: ${r?.code === 0 ? 'cleaned' : 'could not clean'} the workspace's crates (${names.join(', ')})`);
+  const cargoEnv = { ...env, CARGO_TARGET_DIR: dir };
+  let names = [];
+  try { names = [...new Set(await workspaceCrates(checkout, cargoEnv))].sort(); } catch { /* emptied below */ }
+  const r = names.length
+    ? await Promise.resolve().then(() => run('cargo', ['clean', ...names.flatMap((n) => ['-p', n])], { cwd: checkout, env: cargoEnv, timeoutMs: PROBE_TIMEOUT_MS * 5 })).catch(() => null)
+    : null;
+  if (r?.code === 0) {
+    log('info', `build cache: ${path.basename(dir)} last built another checkout: cleaned its path crates (${names.join(', ')})`);
+    return;
+  }
+  emptySlot(dir);
+  log('info', `build cache: ${path.basename(dir)} last built another checkout and ${names.length ? `\`cargo clean -p\` failed (${names.join(', ')})` : 'its crates could not be named'}: emptied`);
 }
 
 /**
- * A slot of the shared target for one checkout: { dir, release } (null when every slot is taken or
- * the cache cannot be written). The first free slot-<n> is locked until release(); its previous
- * checkout's workspace crates (named by `workspaceCrates`) are cleaned when it was another one.
- * Never throws.
- * @param {{ targetDir: string, checkout: string, env?: Record<string, string | undefined>, run?: Function, log?: (level: string, message: string) => void, workspaceCrates?: (checkout: string, env: Record<string, string | undefined>) => Promise<string[]> }} opts
+ * A slot of the shared target for one checkout: { dir, release } (null when every slot is taken, the
+ * cleanup holds the toolchain dir too long or the cache cannot be written). The first free slot-<n>
+ * is locked until release(); its previous checkout's path crates (named by `workspaceCrates`) are
+ * cleaned when it was another one, the slot emptied when that fails. Never throws.
+ * @param {{ targetDir: string, checkout: string, env?: Record<string, string | undefined>, run?: Function, log?: (level: string, message: string) => void, workspaceCrates?: (checkout: string, env: Record<string, string | undefined>) => Promise<string[]>, waitMs?: number }} opts
  * @returns {Promise<{ dir: string, release: () => void } | null>}
  */
-async function claimTargetSlot({ targetDir, checkout, env = {}, run = runCommand, log = () => {}, workspaceCrates = async () => [] }) {
-  for (let n = 0; n < MAX_SLOTS; n++) {
-    const release = await trySlotLock(slotLock(targetDir, n));
-    if (!release) continue;
-    const dir = path.join(targetDir, `slot-${n}`);
+async function claimTargetSlot({ targetDir, checkout, env = {}, run = runCommand, log = () => {}, workspaceCrates = async () => [], waitMs = TOOLCHAIN_WAIT_MS }) {
+  let release = null;
+  let n = 0;
+  try {
+    const tl = toolchainLock(targetDir);
+    const held = await acquireSlot(tl.name, { dir: tl.dir, waitMs, pollMs: 500, ...LOCK_OPTS });
     try {
-      fs.mkdirSync(dir, { recursive: true });
-      const mark = path.join(dir, SLOT_MARK);
-      let prev = '';
-      try { prev = fs.readFileSync(mark, 'utf8').trim(); } catch { /* a new slot */ }
-      if (prev && !samePath(prev, checkout)) await cleanWorkspaceCrates({ dir, checkout, env, run, log, workspaceCrates });
-      fs.writeFileSync(mark, path.resolve(checkout));
-      const now = new Date();
-      try { fs.utimesSync(dir, now, now); } catch { /* still usable */ }
-      return { dir, release };
-    } catch {
-      release();
-      return null;
+      for (; n < MAX_SLOTS && !release; n++) release = tryLock(slotLock(targetDir, n));
+    } finally {
+      held.release();
     }
+  } catch {
+    return null;
   }
-  return null;
+  if (!release) return null;
+  const dir = path.join(targetDir, `slot-${n - 1}`);
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    const mark = path.join(dir, SLOT_MARK);
+    let prev = '';
+    try { prev = fs.readFileSync(mark, 'utf8').trim(); } catch { /* a new slot */ }
+    if (prev && !samePath(prev, checkout)) await cleanWorkspaceCrates({ dir, checkout, env, run, log, workspaceCrates });
+    fs.writeFileSync(mark, path.resolve(checkout));
+    const now = new Date();
+    try { fs.utimesSync(dir, now, now); } catch { /* still usable */ }
+    return { dir, release };
+  } catch {
+    release();
+    return null;
+  }
 }
 
 // The slots of a toolchain dir: { n, dir, lock, held }
 function listSlots(toolchainDir) {
   let names = [];
   try { names = fs.readdirSync(toolchainDir); } catch { return []; }
-  const ns = [...new Set(names.map((f) => /^slot-(\d+)(\.lock)?$/.exec(f)).filter(Boolean).map((m) => Number(/** @type {RegExpExecArray} */ (m)[1])))];
+  const ns = [...new Set(names.map((f) => /^slot-(\d+)(\.slot)?$/.exec(f)).filter(Boolean).map((m) => Number(/** @type {RegExpExecArray} */ (m)[1])))];
   return ns.map((n) => {
     const lock = slotLock(toolchainDir, n);
-    return { n, dir: path.join(toolchainDir, `slot-${n}`), lock, held: fs.existsSync(lock) && lockHeld(lock) };
+    return { n, dir: path.join(toolchainDir, `slot-${n}`), lock, held: lockInUse(lock) };
   });
 }
 
@@ -161,22 +192,9 @@ function buildCacheInfo(cacheDir) {
   return { dir: cacheDir, entries: list.length, bytes: list.reduce((a, e) => a + dirBytes(e.dir), 0) };
 }
 
-// A slot lock taken synchronously (the cleanup's), a stale one taken over: release() or null when held
-function takeLockSync(file) {
-  for (let i = 0; i < 2; i++) {
-    try {
-      fs.writeFileSync(file, JSON.stringify({ pid: process.pid, host: os.hostname(), started: Date.now() }), { flag: 'wx' });
-      return () => { try { fs.unlinkSync(file); } catch { /* removed with its folder */ } };
-    } catch (e) {
-      if (/** @type {NodeJS.ErrnoException} */ (e).code !== 'EEXIST' || lockHeld(file)) return null;
-      try { fs.unlinkSync(file); } catch { /* taken over by another */ }
-    }
-  }
-  return null;
-}
-
-// What the cleanup may remove, oldest first: a toolchain dir with no slot in use, whole; in one in
-// use, each free slot. → { units: [{ dir, label, mtime, bytes, locks }], total, inUse }
+// What the cleanup may remove, oldest first: a toolchain dir with no slot in use, whole (under its
+// toolchain lock); in one in use, each free slot (under its slot lock).
+// → { units: [{ dir, label, mtime, bytes, lock, whole }], total, inUse }
 function pruneUnits(cacheDir) {
   const units = [];
   let total = 0;
@@ -188,12 +206,12 @@ function pruneUnits(cacheDir) {
     const slots = listSlots(t.dir);
     const label = `${t.project}/${t.toolchain}`;
     if (!slots.some((s) => s.held)) {
-      units.push({ dir: t.dir, label, mtime: t.mtime, bytes, locks: slots.map((s) => s.lock) });
+      units.push({ dir: t.dir, label, mtime: t.mtime, bytes, lock: toolchainLock(t.dir), whole: true });
       continue;
     }
     inUse += 1;
     for (const s of slots) {
-      if (!s.held && fs.existsSync(s.dir)) units.push({ dir: s.dir, label: `${label}/slot-${s.n}`, mtime: mtimeOf(s.dir), bytes: dirBytes(s.dir), locks: [s.lock] });
+      if (!s.held && fs.existsSync(s.dir)) units.push({ dir: s.dir, label: `${label}/slot-${s.n}`, mtime: mtimeOf(s.dir), bytes: dirBytes(s.dir), lock: s.lock, whole: false });
     }
   }
   return { units: units.sort((a, b) => a.mtime - b.mtime), total, inUse };
@@ -213,16 +231,14 @@ function pruneBuildCache({ cacheDir, maxBytes = MAX_BYTES, now = Date.now(), log
   let total = all;
   for (const u of units) {
     if (maxBytes > 0 && total <= maxBytes) break;
-    // its slots locked while it goes, so no run claims one meanwhile
-    const releases = [];
-    for (const lock of u.locks) {
-      const release = takeLockSync(lock);
-      if (release) releases.push(release); else break;
-    }
-    if (releases.length === u.locks.length) {
-      try { fs.rmSync(u.dir, { recursive: true, force: true, maxRetries: 3 }); } catch { /* in use */ }
-    }
-    for (const release of releases) release();
+    // locked while it goes, so no run claims a slot there meanwhile; a toolchain dir is checked again
+    // under its lock (a run may have claimed a slot since the listing)
+    const release = tryLock(u.lock);
+    if (!release) continue;
+    try {
+      if (!u.whole || !listSlots(u.dir).some((s) => s.held)) fs.rmSync(u.dir, { recursive: true, force: true, maxRetries: 3 });
+    } catch { /* in use */ }
+    release();
     if (fs.existsSync(u.dir)) continue;
     removed.push(u.dir);
     freed += u.bytes;

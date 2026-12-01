@@ -66,7 +66,8 @@ function slotHolder(name, { dir = slotDir(), maxHoldMs = defaultsOf(name).maxHol
   return null;
 }
 
-// One try: { release, token } when taken, { held } when someone else has it
+// One try: { release, token } when taken, { held } when someone else has it (also build-cache.js's
+// Cargo target slots, #200)
 function tryTake(name, { dir = slotDir(), maxHoldMs = defaultsOf(name).maxHoldMs, holder = '', inherit = process.env[defaultsOf(name).env] } = {}) {
   const file = slotFile(name, dir);
   const current = slotHolder(name, { dir, maxHoldMs });
@@ -132,4 +133,5 @@ module.exports = {
   SUITE_MAX_HOLD_MS,
   SUITE_SLOT,
   SUITE_SLOT_ENV,
+  tryTake,
 };

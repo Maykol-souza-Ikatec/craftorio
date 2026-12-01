@@ -85,16 +85,34 @@ function runFull(cmd, args, { cwd, env, timeoutMs = 120e3 } = {}) {
 // `cargo metadata` of the workspace at `dir`, parsed; null when cargo fails (never throws)
 /**
  * @param {string} dir
- * @param {{ env?: Record<string, string>, run?: typeof runFull }} [opts]
+ * @param {{ env?: Record<string, string>, run?: typeof runFull, deps?: boolean }} [opts]
  */
-async function cargoMetadata(dir, { env, run = runFull } = {}) {
-  const r = await run('cargo', ['metadata', '--format-version', '1', '--no-deps'], { cwd: dir, env });
+async function cargoMetadata(dir, { env, run = runFull, deps = false } = {}) {
+  // deps: the whole resolved graph, from Cargo.lock and the local registry only (never writes a lock)
+  const r = await run('cargo', ['metadata', '--format-version', '1', ...(deps ? ['--frozen'] : ['--no-deps'])], { cwd: dir, env });
   if (r?.code !== 0) return null;
   try { return JSON.parse(String(r.output).slice(String(r.output).indexOf('{'))); } catch { return null; }
+}
+
+/**
+ * The crates built from the checkout's own sources (#200, build-cache.js cleans them out of a shared
+ * target slot): every package without a registry `source` in the resolved graph (members, path
+ * dependencies, `[patch]` paths); without a usable Cargo.lock, the members and their direct path
+ * dependencies. [] when cargo answers neither (the caller empties the slot).
+ * @param {string} dir
+ * @param {{ env?: Record<string, string>, run?: typeof runFull }} [opts]
+ * @returns {Promise<string[]>}
+ */
+async function pathCrates(dir, { env, run = runFull } = {}) {
+  const all = await cargoMetadata(dir, { env, run, deps: true });
+  if (Array.isArray(all?.packages)) return all.packages.filter((p) => p.source == null).map((p) => p.name);
+  const own = await cargoMetadata(dir, { env, run });
+  return (own?.packages || []).flatMap((p) => [p.name, ...(p.dependencies || []).filter((d) => d.path).map((d) => d.name)]);
 }
 
 module.exports = {
   affectedCargoCommand,
   affectedCrates,
   cargoMetadata,
+  pathCrates,
 };
