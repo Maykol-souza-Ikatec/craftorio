@@ -1638,10 +1638,10 @@ steps:
     diff_base: "{{ inputs.base_branch }}"
     # the gate's card (#213): what happened, then one line per issue; the message below is its Details
     summary: |
-      The developer finished {% if previous_step in ['developer_screenshots', 'secret_scan'] and steps.developer_check.output and steps.developer_check.output.choice == 'changes' %}your change request{% else %}the implementation{% endif %}: {{ steps.develop.output.summary | one_line(160) }}
+      The developer finished {% if previous_step in ['developer_screenshots', 'secret_scan', 'dependency_check', 'dependency_gate'] and steps.developer_check.output and steps.developer_check.output.choice == 'changes' %}your change request{% else %}the implementation{% endif %}: {{ steps.develop.output.summary | one_line(160) }}
       {{ steps.develop.output.issues | issue_lines }}
     message: |
-      The developer finished {% if previous_step in ['developer_screenshots', 'secret_scan'] and steps.developer_check.output and steps.developer_check.output.choice == 'changes' %}your change request {{ steps.developer_check.visits - 1 }}{% else %}the implementation{% endif %}. Try it before the review and the tests run.
+      The developer finished {% if previous_step in ['developer_screenshots', 'secret_scan', 'dependency_check', 'dependency_gate'] and steps.developer_check.output and steps.developer_check.output.choice == 'changes' %}your change request {{ steps.developer_check.visits - 1 }}{% else %}the implementation{% endif %}. Try it before the review and the tests run.
       Dev/QA: read the E2E scenarios and the screenshots; run the app and test by hand only what they do not cover.
       Branch `{{ steps.develop.output.branch }}`{% if worktree_dir %} in the worktree {{ worktree_dir }}{% endif %}.
       {% if local_preview %}Run App starts `{{ local_preview.command }}` there.{% else %}To try it: Run App proposes a command from the worktree (package.json, the README) and saves it as the project's Local preview.{% endif %} Try it with Run App, not by starting it by hand in the worktree.
@@ -1784,7 +1784,7 @@ steps:
     min_success: 1
     required_agents: [reviewer]
     agent_when:
-      ui_reviewer: "(previous_step in ['developer_screenshots', 'developer_check'] or previous_step == 'secret_scan' and vars.after_scan == 'ui_review') and inputs.screenshots != 'off' and ((steps.develop.output.screenshots or []) | length or (steps.develop.output.files_changed or []) | ui_files(inputs.ui_folders) | length)"
+      ui_reviewer: "(previous_step in ['developer_screenshots', 'developer_check'] or previous_step in ['secret_scan', 'dependency_check', 'dependency_gate'] and vars.after_scan == 'ui_review') and inputs.screenshots != 'off' and ((steps.develop.output.screenshots or []) | length or (steps.develop.output.files_changed or []) | ui_files(inputs.ui_folders) | length)"
     prompt: |
       {% if agent == 'ui_reviewer' %}
       {% set shots = steps.developer_screenshots.output %}
