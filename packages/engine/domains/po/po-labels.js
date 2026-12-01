@@ -30,23 +30,25 @@ const {
 const LABEL_COLOR = 'c5def5';
 const LABEL_DESCRIPTION = 'Size of the issue (the Product Owner sizes groups with it)';
 
-/** An item's issues by issueKey (#207: "L-<n>" a local issue; issue copies, or keys). */
-const plannedOf = (item) => new Set((Array.isArray(item?.issues) ? item.issues : []).map((i) => issueKeyOf(i)));
+/** An item's issues by issueKey (#207: "L-<n>" a local issue; issue copies, or keys; `opts`: issueKeyOf's). */
+const plannedOf = (item, opts) => new Set((Array.isArray(item?.issues) ? item.issues : []).map((i) => issueKeyOf(i, opts)));
 
 /**
  * The estimates of the items of `stages` ([{ items: [{ issues, estimated }] }]) for the issues each item plans,
- * one per issue (the first wins), without the numbers of `leftOut`.
+ * one per issue (the first wins), without the numbers of `leftOut`. `issues`: the backlog's (synced and local),
+ * so a bare number resolves as the roadmap's issueOf does (#207: a project with no repository, its local issue).
  * @param {any[]} stages
- * @param {{ leftOut?: number[] }} [opts]
+ * @param {{ leftOut?: number[], issues?: any[] }} [opts]
  */
-function estimatesOfStages(stages, { leftOut = [] } = {}) {
-  const skip = new Set((leftOut || []).map((n) => issueKeyOf(n)));
+function estimatesOfStages(stages, { leftOut = [], issues = [] } = {}) {
+  const keyOpts = { issues };
+  const skip = new Set((leftOut || []).map((n) => issueKeyOf(n, keyOpts)));
   const list = (stages || []).flatMap((s) => s?.items || []).flatMap((item) => {
-    const planned = plannedOf(item);
-    return (Array.isArray(item?.estimated) ? item.estimated : []).filter((e) => planned.has(issueKeyOf(e?.issue)) && !skip.has(issueKeyOf(e?.issue)));
+    const planned = plannedOf(item, keyOpts);
+    return (Array.isArray(item?.estimated) ? item.estimated : []).filter((e) => planned.has(issueKeyOf(e?.issue, keyOpts)) && !skip.has(issueKeyOf(e?.issue, keyOpts)));
   });
   // estimatesOf keeps the last of a repeated issue: reversed, the first wins
-  return [...estimatesOf(list.reverse())].map(([issue, complexity]) => ({ issue, complexity })).reverse();
+  return [...estimatesOf(list.reverse(), issues)].map(([issue, complexity]) => ({ issue, complexity })).reverse();
 }
 
 /**
@@ -60,10 +62,11 @@ function estimatesOfStages(stages, { leftOut = [] } = {}) {
 async function labelEstimates({ dir, projectId, stages, leftOut = [], issues = [], platform = null, repo = null, exec = null }) {
   // #207: by issueKey: a local issue's estimate never labels the platform's issue with its number
   const synced = new Map((issues || []).filter((i) => !isLocalRef(i)).map((i) => [issueKey(i), i]));
-  const local = new Map((localBacklog.readLocalIssues(dir, projectId) || []).map((i) => [issueKey({ ...i, local: true }), i]));
+  const locals = (localBacklog.readLocalIssues(dir, projectId) || []).map((i) => ({ ...i, local: true }));
+  const local = new Map(locals.map((i) => [issueKey(i), i]));
   const done = [];
   const remote = [];
-  for (const { issue: key, complexity } of estimatesOfStages(stages, { leftOut })) {
+  for (const { issue: key, complexity } of estimatesOfStages(stages, { leftOut, issues: [...synced.values(), ...locals] })) {
     const label = `complexity:${complexity}`;
     const issue = keyRef(key).number;
     if (local.has(key)) {
