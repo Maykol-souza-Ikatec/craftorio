@@ -1,5 +1,6 @@
 // Screenshot seed of Settings (--view settings): its tabs, and two entries of the dependency cache
-// (demoDepsCache, #198: a size and Clear enabled; the E2E suite seeds them too).
+// (demoDepsCache, #198: a size and Clear enabled; the E2E suite seeds them too) and two toolchain
+// folders of the Rust build cache (demoBuildCache, #200).
 // --mode sets the machine profile of Execution › Concurrent runs (#367): machine-auto (the default:
 // concurrent runs off, this machine's values), machine-manual (the owner's 3 runs, 2 workers),
 // machine-unknown (the threads cannot be read: today's defaults), machine-suggestion (auto, on, and
@@ -25,6 +26,19 @@ function demoDepsCache(ws, projectId) {
     fs.writeFileSync(path.join(entry, 'node_modules', '.package-lock.json'), '{}');
     const at = new Date(Date.now() - daysAgo * day).toISOString();
     fs.writeFileSync(path.join(entry, 'entry.json'), JSON.stringify({ key, lockfile: 'package-lock.json', manager: 'npm', sentinel: '.package-lock.json', bytes, created_at: at, last_used: at }));
+  });
+}
+
+// Settings › General › Rust build cache (#200): two toolchain folders of the demo project, each with
+// a slot holding a sparse artefact (its size counts, no disk used), so the row shows a size and Clear
+function demoBuildCache(ws, projectId) {
+  if (!ws.cache) return;
+  [['1.83.0-x86_64-pc-windows-msvc', 6.2 * 1024 ** 3], ['1.82.0-x86_64-pc-windows-msvc', 3.1 * 1024 ** 3]].forEach(([toolchain, bytes]) => {
+    const slot = path.join(ws.cache, 'cargo', projectId, toolchain, 'slot-0', 'debug');
+    fs.mkdirSync(slot, { recursive: true });
+    const file = path.join(slot, 'libdemo.rlib');
+    fs.writeFileSync(file, '');
+    fs.truncateSync(file, Math.round(bytes));
   });
 }
 
@@ -62,6 +76,7 @@ function demoStableRelease(ws, workspace, state) {
 
 function seed({ args, ws, workspace, project }) {
   demoDepsCache(ws, project.id);
+  demoBuildCache(ws, project.id);
   if (args.stable) demoStableRelease(ws, workspace, args.stable);
   const cr = { enabled: true, max: 3, perProject: null, countSimulations: false };
   if (args.mode === 'machine-manual') workspace.writeSettings(ws, { concurrentRuns: cr, machineProfile: { mode: 'manual', concurrentRuns: 3, testWorkers: 2 } });
@@ -99,6 +114,7 @@ async function afterOpen({ args, click }) {
 
 module.exports = {
   afterOpen,
+  demoBuildCache,
   demoDepsCache,
   modes: [
     'machine-auto',
