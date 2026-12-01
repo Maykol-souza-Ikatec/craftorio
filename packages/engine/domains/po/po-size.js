@@ -89,13 +89,13 @@ function sizeGroup(numbers, issues, history, { estimates = null, contextLimit = 
   const own = estimates instanceof Map ? estimates : estimatesOf(estimates, issues);
   const estimated = [];
   let guessed = false;
-  const complexity = numbers.reduce((a, n) => {
+  let complexity = 0;
+  for (const n of numbers) {
     const label = complexityOf(byNumber.get(n));
-    if (label != null) return a + label;
-    if (own.has(n)) { estimated.push({ issue: n, complexity: own.get(n) }); return a + own.get(n); }
-    guessed = true;
-    return a + DEFAULT_COMPLEXITY;
-  }, 0);
+    if (label != null) complexity += label;
+    else if (own.has(n)) { estimated.push({ issue: n, complexity: own.get(n) }); complexity += own.get(n); }
+    else { guessed = true; complexity += DEFAULT_COMPLEXITY; }
+  }
   const warnings = [];
   if (complexity >= contextWarnAt(contextLimit)) warnings.push(I18n.t('po.group_context_warning', { complexity, limit: String(contextLimit) }));
   else if (numbers.length > 1 && complexity >= TEST_TIME_WARN_AT) warnings.push(I18n.t('po.group_test_time_warning', { complexity }));

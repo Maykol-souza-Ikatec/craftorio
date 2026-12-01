@@ -655,7 +655,7 @@
   }
 
   // Selected issues the roadmap already plans (not started): assigning them takes them out of it.
-  const planned = (numbers) => (bl.data?.issues || []).filter((i) => numbers.includes(RoadmapModel.issueKey(i)) &&['planned', 'failed'].includes(i.roadmap?.status));
+  const planned = (numbers) => (bl.data?.issues || []).filter((i) => numbers.includes(RoadmapModel.issueKey(i)) && ['planned', 'failed'].includes(i.roadmap?.status));
   async function submitAssign(e) {
     e.preventDefault();
     const choice = $b('#assign-workflow').value;
@@ -909,11 +909,11 @@
     ? `<button class="badge bl-discovery" type="button" data-testid="issue-discovery-card" data-discovery-card="${esc(i.discoveryCard.id)}" title="${esc(t('backlog.filed_from_the_discovery_card_title', { title: i.discoveryCard.title }))}">${t('backlog.card')} ${esc(i.discoveryCard.title)}</button>` : '');
 
   function issueRow(i) {
-    const open = bl.expanded.has(i.number);
+    const key = RoadmapModel.issueKey(i), open = bl.expanded.has(key);
     const host = PLATFORMS[bl.data?.platform]?.label || 'the platform';
     const st = issueState(i);
     return `
-      <div class="pr-run bl-issue${open ? ' open' : ''}${bl.selected.has(RoadmapModel.issueKey(i)) ? ' selected' : ''}" data-n="${i.number}" data-testid="backlog-issue">
+      <div class="pr-run bl-issue${open ? ' open' : ''}${bl.selected.has(key) ? ' selected' : ''}" data-n="${i.number}" data-key="${key}" data-testid="backlog-issue">
         <div class="bl-row" data-act="toggle">
           <span class="bl-sel">${checkbox(i)}</span>
           <span class="bl-state ${st}" title="${st === 'open' ? t('backlog.open') : st === 'archived' ? t('backlog.archived') : t('backlog.closed')}"></span>
@@ -1587,7 +1587,7 @@
       if (e.target.closest('.bl-menu, a, [data-approve-outside]')) return;
       const row = e.target.closest('[data-act="toggle"]');
       if (!row) return;
-      const n = Number(row.closest('.bl-issue').dataset.n);
+      const n = row.closest('.bl-issue').dataset.key;
       if (bl.expanded.has(n)) bl.expanded.delete(n); else bl.expanded.add(n);
       render();
     };

@@ -25,11 +25,12 @@ function normalize(group, issues, opts = {}) {
 
 // ---- A. the answer schema ---------------------------------------------------------------------------
 
-test('#162 A the answer schema has complexity_estimates: an array of { issue: integer, complexity: integer }', () => {
+// #207: `issue` is the platform's number or a local issue's "L-<n>" key
+test('#162 A the answer schema has complexity_estimates: an array of { issue: integer or "L-<n>", complexity: integer }', () => {
   const field = productOwner.ANSWER_SCHEMA.properties.groups.items.properties.complexity_estimates;
   assert.deepEqual(
     [field?.type, field?.items?.properties?.issue?.type, field?.items?.properties?.complexity?.type],
-    ['array', 'integer', 'integer'],
+    ['array', ['integer', 'string'], 'integer'],
   );
 });
 

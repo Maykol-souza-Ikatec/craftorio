@@ -25,7 +25,13 @@
 const path = require('path');
 const DefaultWorkflow = require('@craftorio/shared/default-workflow');
 const poCalibration = require('@craftorio/shared/po-calibration');
-const { isRelease, issueKey, issueKeyOf, keyLabel, reorganizable } = require('@craftorio/shared/roadmap-model');
+const {
+  isRelease,
+  issueKey,
+  issueKeyOf,
+  keyLabel,
+  reorganizable,
+} = require('@craftorio/shared/roadmap-model');
 const { itemIssues } = require('../backlog/issues');
 const { complexityOf } = require('./po-size');
 const { groupInputs, validGroupInputs, workflowInputs } = require('./po-chosen-inputs');

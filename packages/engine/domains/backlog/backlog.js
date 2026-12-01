@@ -304,7 +304,7 @@ async function syncBacklog({ dir, project, platform: asked, exec, onProgress, fo
 function mentions(run, issue) {
   const text = [run.task, ...Object.values(run.inputs || {})].filter((v) => typeof v === 'string').join('\n');
   // #207: a local issue is mentioned as "L-<n>": "#<n>" names the platform's issue or PR
-  if (isLocalRef(issue)) return new RegExp(`(^|[^\\w/&-])L-${issue.number}(?!\\d)`).test(text);
+  if (isLocalRef(issue)) return new RegExp(`(^|[^\\w/&-])${issueLabel(issue)}(?!\\d)`).test(text);
   return (!!issue.url && text.includes(issue.url)) || new RegExp(`(^|[^\\w/&])#${issue.number}(?!\\d)`).test(text);
 }
 /** The issues a run was started for: run.issues, or [run.issue] for runs recorded before groups. */

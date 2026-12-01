@@ -43,7 +43,7 @@ const { createServer } = require('../../server');
 // mockups:delete-screen; #194: provider and model on mockups:create-screen, recreate, chat and estimate; #196:
 // security:installTool, security:tools' rows `installDownload` and `installError`; #198: onboarding:switch-ssh;
 // #200: buildCache:info and buildCache:clear).
-const MAIN_CONTRACT = '54332118da58';
+const MAIN_CONTRACT = '7637050d8931';
 const TOKEN = 'test-token-0123456789';
 
 const CHANNEL = (id) => `// the ${id} front's channel\nmodule.exports = (ctx) => [{ channel: '${id}:ping', method: '${id}Ping', schema: { result: { type: 'object' } }, fn: () => ({ pong: ctx.${id}Word() }) }];\n`;

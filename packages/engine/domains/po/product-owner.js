@@ -590,11 +590,9 @@ function testBatchStages(groups, { issues, history, workflows }) {
 // One proposal per issue, kept to the split rules (po-split normalizeSplit): an issue without split signals is never split.
 // #207: `keyOf` resolves the issue the answer names (byNumber is by issueKey); `plannable` keeps an outside issue out (#90)
 function normalizeSplits(list, byNumber, history, keyOf = Number, plannable = () => true) {
-  const out = [];
-  const done = new Set();
+  const out = [], done = new Set();
   for (const s of list || []) {
-    const key = keyOf(s?.issue);
-    const issue = byNumber.get(key);
+    const key = keyOf(s?.issue), issue = byNumber.get(key);
     if (!issue || done.has(key) || !plannable(issue)) continue;
     done.add(key);
     const split = poSplit.normalizeSplit(s, issue, { complexity: complexityOf(issue), history });
@@ -713,8 +711,7 @@ function mockAnswer({ data, question = '', selection = [], calibration = poCalib
   const step = { ...poCalibration.step(calibration), ...(costStep ? { maxComplexity: poCalibration.groupCap(calibration, cost) } : {}) };
   const backlogTodo = (data?.issues || []).filter((i) => plannable(i) && poOutside.plannableOutside(i, poOutside.mockReviews([i]))); // #90: no suspected issue
   // #207: by issue key ("L-<n>" a local issue, the platform's number else): the selection is keys already (ask)
-  const key = RoadmapModel.issueKey;
-  const attached = new Set(selection.map((n) => RoadmapModel.issueKeyOf(n, { issues: data?.issues })));
+  const key = RoadmapModel.issueKey, attached = new Set(selection.map((n) => RoadmapModel.issueKeyOf(n, { issues: data?.issues })));
   const todo = attached.size ? backlogTodo.filter((i) => attached.has(key(i))) : backlogTodo;
   // issues of one epic group first (#138), then a shared label
   const topic = (i) => (i.epic ? `epic ${i.epic}` : null) || (i.labels || []).map((l) => l.name).find((n) => !/^complexity/i.test(n) && !/^(bug|enhancement|feature)$/i.test(n)) || null;
@@ -1416,8 +1413,7 @@ async function ask(/** @type {Record<string, any>} */ { backlogDir, projectId, r
   };
   // the owner's options, recorded on the question only (lastWorkflow)
   const chosenInputs = chosen && inputs && typeof inputs === 'object' && !Array.isArray(inputs) && Object.keys(inputs).length ? { inputs } : {};
-  // #169: the attached issues the backlog knows (plan mode only)
-  // #207: by issueKey ("L-<n>" a local issue, as the Board sends it); a bare number resolves against the backlog
+  // #169: the attached issues the backlog knows (plan mode only); #207: by issueKey ("L-<n>" a local issue, as the Board sends it); a bare number resolves against the backlog
   const known = new Set((data?.issues || []).map(RoadmapModel.issueKey));
   const selected = issueMode ? [] : [...new Set((selection || []).map((n) => RoadmapModel.issueKeyOf(n, { issues: data?.issues })))].filter((n) => known.has(n));
   const history = runHistory(runs, data?.issues);

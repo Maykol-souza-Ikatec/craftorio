@@ -161,7 +161,7 @@ function estimateItem(item, runs, { issues = [], prices = {}, complexity = null 
   // #207: by issueKey ("L-<n>" a local issue): a local issue never takes the platform's labels with its number
   const byNumber = new Map((issues || []).map((i) => [issueKey(i), i]));
   const own = item?.issues?.length ? item.issues : item?.number ? [item] : [];
-  const size = complexity ?? complexityOfIssues(own.map((i) => byNumber.get(issueKeyOf(i, { issues })) || i));
+  const size = complexity ?? complexityOfIssues(own.map((i) => byNumber.get(issueKeyOf(i, { issues: issues || [] })) || i));
   const { perPoint, notes } = perPointOf(past, 'steps', inputs);
   const time = perPointOf(past, 'minutes', inputs);
   const estimated = past.some((r) => r.estimated);

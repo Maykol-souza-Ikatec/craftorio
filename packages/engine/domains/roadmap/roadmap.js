@@ -492,8 +492,7 @@ function propose(dir, projectId, proposal, { replace = false, issues = [], alive
     }
     const have = plannedNumbers(r);
     const keyOf = (i) => (i && typeof i === 'object' ? issueKey(i) : issueKeyOf(i, { issues: issues || [] })); // #207: a bare number is the platform's first
-    const fresh = (Array.isArray(stages) ? stages : []).map((s) => ({
-      ...s, id: null,
+    const fresh = (Array.isArray(stages) ? stages : []).map((s) => ({ ...s, id: null,
       items: (s?.items || []).map((x) => {
         const refs = Array.isArray(x?.issues) && x.issues.length ? x.issues : x?.number ? [x] : [];
         const keep = refs.filter((i) => !have.has(keyOf(i)));
