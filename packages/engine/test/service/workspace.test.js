@@ -22,7 +22,7 @@ test('seeds the bundled workflows and answers the UI channels', async (t) => {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'service-project-'));
   t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
   const p = await api['projects:create']({ name: 'demo', folder });
-  assert.deepEqual(api['projects:list']().map((x) => x.id), [p.id]);
+  assert.deepEqual((await api['projects:list']()).map((x) => x.id), [p.id]);
   assert.deepEqual((await api['projects:runs']({ id: p.id })).runs, []);
 });
 

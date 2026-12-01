@@ -187,7 +187,7 @@ test('Run App: a command the repository declares needs the owner\'s confirmation
   service.events.on('run:event', (ev) => events.push(ev));
   await api['localPreview:start']({ runId, approvalId: gate.approval_id, confirm: true });
   assert.ok(events.some((e) => e.type === 'local_preview.started' && e.command === 'git --version'));
-  assert.equal(api['projects:list']().find((p) => p.id === project.id)?.localPreviewConfirmed, info.fingerprint);
+  assert.equal((await api['projects:list']()).find((p) => p.id === project.id)?.localPreviewConfirmed, info.fingerprint);
   assert.equal(api['localPreview:stop']({ runId }), true);
 
   const confirmedInfo = await api['localPreview:info']({ runId, approvalId: gate.approval_id });

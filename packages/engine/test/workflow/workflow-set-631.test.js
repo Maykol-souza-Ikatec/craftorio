@@ -34,9 +34,10 @@ const bundledIds = () => fs.readdirSync(WORKFLOWS).filter((f) => /\.ya?ml$/i.tes
 
 // #648: ai-arena and writer-reviewer became write-doc (a Planning tool), issue-tracker became issue
 // #159: security, the Security tab's findings fixed and proved by their own tool
+// #197: sync-fork, a fork brought up to date with the original from the Projects screen
 const CODE_AND_BUILD = [
   'analyze-project', 'backlog-refresh', 'feature', 'fix', 'issue',
-  'refactor', 'release', 'retrospective', 'security', 'test-backfill',
+  'refactor', 'release', 'retrospective', 'security', 'sync-fork', 'test-backfill',
 ];
 // #633: the SDLC flows are not Code & Build
 // #625: the Mockups screen's workflows (a new screen, the visual kit) are Plan & Design tools too
@@ -74,10 +75,10 @@ function offered(input) {
 
 // ---- the bundled set -------------------------------------------------------------------------------
 
-test('#631 the bundled Code & Build set is the workflows of the spec (10 since #159)', () => {
+test('#631 the bundled Code & Build set is the workflows of the spec (11 since #197)', () => {
   const ids = bundledIds().filter((id) => !PLANNING_TOOLS.includes(id));
   assert.deepEqual(ids, CODE_AND_BUILD);
-  assert.equal(ids.length, 10);
+  assert.equal(ids.length, 11);
 });
 
 for (const name of ['analyze-project', 'test-backfill', 'retrospective']) {

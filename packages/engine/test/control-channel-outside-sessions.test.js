@@ -125,7 +125,7 @@ test('#42 projects:create imports a folder through the channel: the app lists th
   const endpoint = await openChannel(t, service);
   const res = await localProject(t, endpoint, 'Field notes');
   assert.equal(res.status, 200, res.text);
-  assert.equal(api['projects:list']().some((p) => p.id === res.result.id && p.name === 'Field notes'), true);
+  assert.equal((await api['projects:list']()).some((p) => p.id === res.result.id && p.name === 'Field notes'), true);
 });
 
 test('#42 projects:create imports an existing checkout through the channel with the repository of its origin', async (t) => {
@@ -134,7 +134,7 @@ test('#42 projects:create imports an existing checkout through the channel with 
   const repo = checkoutWithRemote(t);
   const res = await call(endpoint, 'projects:create', { name: 'With origin', folder: repo.dir });
   assert.equal(res.status, 200, res.text);
-  const listed = api['projects:list']().find((p) => p.id === res.result.id);
+  const listed = (await api['projects:list']()).find((p) => p.id === res.result.id);
   assert.equal(typeof listed?.repo === 'string' && listed.repo.length > 0, true);
 });
 
@@ -186,7 +186,7 @@ test('#42 confirmGate is refused on each of the three channels', async (t) => {
     assert.equal(res.status, 403, channel);
     assert.match(res.error, /confirmGate is refused/, channel);
   }
-  assert.equal(api['projects:list']().length, 0);
+  assert.equal((await api['projects:list']()).length, 0);
 });
 
 test('#42 backlog:create-issue of a project with a remote is refused: file it on the platform, then sync', async (t) => {
