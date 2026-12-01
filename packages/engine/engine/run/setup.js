@@ -67,12 +67,14 @@ const methods = {
   },
 
   // #148: a resumed or recovered run whose earlier change already went back to the full path
-  // (`vars.light_path`, restored by seedResume / seedRecovery) says so at its start, not "light path".
+  // (`vars.light_path`, restored by seedResume / seedRecovery) says so at its start, not "light path",
+  // and records `vars` on that notice's log event: a resume of this run reads it from its own log (lightPathOf).
   restoreLightPath() {
     if (!this.lightStart || this.ctx.vars.light_path !== 'full') return;
     const now = lightPath(this.inputs, this.ctx.vars);
     if (now.light || !this.lightNotice) return;
     this.lightNotice.message = now.reason;
+    this.lightNotice.vars = { light_path: 'full' };
   },
 
   // After each agent step: the test command again (#81), and #148 the light path given up for good when

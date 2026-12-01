@@ -464,7 +464,8 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
     this.startedAt = this.recovered?.startedAt || Date.now();
     this.status = 'running';
     this.recordStart();
-    for (const n of this.notices) this.emitEvent('log', { level: n.level || 'info', message: n.message });
+    // #148: a notice's `vars` (the light path given up, restoreLightPath) go on its log event too
+    for (const n of /** @type {Array<{ level?: string, message: string, vars?: object }>} */ (this.notices)) this.emitEvent('log', { level: n.level || 'info', message: n.message, ...(n.vars ? { vars: n.vars } : {}) });
     this.orchestrator = this.openSession({ agent: 'orchestrator', ...orchestratorChoice.orchestratorSession(this), parentId: null, stepId: null });
     this.setStatus(this.orchestrator, 'active');
     if (this.recovered) this.startRecovered();

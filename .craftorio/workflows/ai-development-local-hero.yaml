@@ -1672,7 +1672,7 @@ steps:
       - when: "choice == 'continue' and (inputs | light_path(vars)) and inputs.task | expected_docs | length"
         goto: docs_check
         set: *accepted_gaps
-      - when: "choice == 'continue' and (inputs | light_path(vars)) and inputs.validation == 'validated' and vars.owner_validated != 'yes'"
+      - when: "choice == 'continue' and (inputs | light_path(vars)) and inputs.mode == 'validated' and vars.owner_validated != 'yes'"
         goto: secret_scan
         set: { <<: *accepted_gaps, after_scan: "gate" }
       - when: "choice == 'continue'"
