@@ -5,8 +5,8 @@
 //   lock: package-lock.json v2/v3 or null}), with `direct` (head's dependencies/devDependencies/optionalDependencies)
 //   and `hasInstallScript` (the lock's); an alias (`lodash@npm:other`) is checked by its real name (`alias`
 //   the installed name) and a source outside the registry (git, file:, a tarball) is a `not_from_registry` warning;
-// - lockEntries(packages): a lock's installed packages (real name, folder, version, install script, resolved),
-//   shared with engine/deps-cache.js;
+// - lockEntries(packages): re-exported from domains/project/lock-entries.js (the one lock reader, shared with
+//   engine/deps-cache.js);
 // - closeToPopular(name): the popular package a name imitates (typosquatting: `lodahs` for `lodash`), or null;
 // - checkDependencies({ base, head, lookups, now, allowedScript, approved, signal }): the step's output
 //   { kind: 'dependency_check', status, packages, message }. lookups: osv(packages) → [{ name, version, ids }],
@@ -27,6 +27,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { LOCK_PREFIX, lockEntries } = require('../project/lock-entries');
 const { writeFileAtomic } = require('../workspace/state-file');
 
 const DAY_MS = 86400000;
@@ -34,7 +35,6 @@ const RECENT_DAYS = 30;
 const LOW_DOWNLOADS = 1000;
 const MAX_PROMPT_PACKAGES = 30;
 const DEP_FIELDS = ['dependencies', 'devDependencies', 'optionalDependencies'];
-const LOCK_PREFIX = 'node_modules/';
 
 // Much-used npm packages a typosquat imitates, one per line, sorted. A name in this list is never a typosquat.
 const POPULAR = [
@@ -168,26 +168,6 @@ const depNames = (m) => DEP_FIELDS.flatMap((f) => Object.keys((m && m[f]) || {})
 function directNames(snap) {
   const own = Object.entries(snap?.lock?.packages || {}).filter(([key]) => !key.includes(LOCK_PREFIX)).map(([, e]) => e);
   return new Set([snap?.manifest, ...own].flatMap(depNames));
-}
-
-/**
- * An npm lock's installed packages (`packages` of a v2/v3 lock; links and entries without a version skipped), one
- * per entry: `folder` the name it is installed under (the key after the last node_modules/), `name` the real
- * package (the entry's `name`, which npm writes for an alias: `"node_modules/lodash": { "name": "evil" }` for
- * `lodash@npm:evil`), `resolved` where it came from. Shared with engine/deps-cache.js (the allowed install scripts).
- * @param {any} packages
- * @returns {{ name: string, folder: string, version: string, hasInstallScript: boolean, resolved: string | null }[]}
- */
-function lockEntries(packages) {
-  const out = [];
-  for (const [key, e] of Object.entries(packages && typeof packages === 'object' ? packages : {})) {
-    const at = key.lastIndexOf(LOCK_PREFIX);
-    if (at < 0 || !e || e.link || !e.version) continue;
-    const folder = key.slice(at + LOCK_PREFIX.length);
-    const name = typeof e.name === 'string' && e.name ? e.name : folder;
-    out.push({ name, folder, version: String(e.version), hasInstallScript: !!e.hasInstallScript, resolved: typeof e.resolved === 'string' ? e.resolved : null });
-  }
-  return out;
 }
 
 // a registry tarball (`https://<registry>/<name>/-/<name>-<version>.tgz`), or no `resolved` at all (unknown: as

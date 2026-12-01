@@ -49,9 +49,9 @@ const path = require('path');
 const crypto = require('crypto');
 const { killTree, OWN_GROUP, resolveCommand } = require('./providers');
 const { samePath: platformSamePath } = require('../domains/machine/platform-paths');
+const { lockEntries } = require('../domains/project/lock-entries');
 const { workspaceFolders } = require('../domains/project/npm-workspaces');
 const { runShim } = require('../domains/machine/shell');
-const { lockEntries } = require('../domains/security/dependency-guard');
 
 // First match wins (npm uses npm-shrinkwrap.json over package-lock.json)
 const MANAGERS = [
@@ -540,7 +540,7 @@ function excludeDepsLink(workDir, log = () => {}) {
 // #166: an npm lock's packages with an install script, split into the ones the owner allowed (`allowScript(name,
 // version)` with the real package name, as the dependency gate allows it) and the others; `allowed` holds what
 // `npm rebuild` takes (the installed folder name: an alias's), `blocked` the real name@version; none for another
-// manager or when the scripts run anyway. The lock is read by dependency-guard's lockEntries (one reader).
+// manager or when the scripts run anyway. The lock is read by domains/project/lock-entries.js (one reader, the dependency guard's too).
 function installScripts(d, lockText, ignoreScripts, allowScript) {
   if (!ignoreScripts || d.manager !== 'npm' || typeof allowScript !== 'function') return { allowed: [], blocked: [] };
   let packages = {};

@@ -58,6 +58,7 @@ const CHECKED = [
   'packages/engine/domains/po/po-size.js',
   'packages/engine/domains/project/default-branch-update.js',
   'packages/engine/domains/project/folder-import.js',
+  'packages/engine/domains/project/lock-entries.js',
   'packages/engine/domains/project/npm-workspaces.js',
   'packages/engine/domains/project/project-map.js',
   'packages/engine/domains/roadmap/roadmap-findings.js',
