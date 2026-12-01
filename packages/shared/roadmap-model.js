@@ -468,8 +468,9 @@
     const latest = placed.filter((x) => x.status !== 'planned').reduce((a, x) => (!a || x.at > a.at ? x : a), null);
     if (!choice) return { list, choice, shown: showAll ? placed : placed.filter((x) => x === latest || x.status === 'planned'), runs: null, chosen: null };
     if (chosen) return { list, choice, shown: [chosen], runs: new Set(chosen.runs || []), chosen };
-    // what merged since the last release: the done items' runs no shipped release holds
-    const shipped = new Set(list.filter((x) => x.status === 'shipped').flatMap((x) => x.runs || []));
+    // what merged since the last release: the done items' runs no shipped release holds (#210: a
+    // shipped release removed from the roadmap still holds its runs, so every known release counts)
+    const shipped = new Set((data?.releases?.releases || []).filter((x) => x?.status === 'shipped').flatMap((x) => x.runs || []));
     const pending = list.filter((x) => x.status !== 'shipped');
     const runs = new Set([...stagesOf(r).flatMap(itemsOf).filter((i) => i.status === 'done').flatMap(itemRuns).filter((id) => !shipped.has(id)), ...pending.flatMap((x) => x.runs || [])]);
     return { list, choice, shown: pending, runs, chosen: null };
