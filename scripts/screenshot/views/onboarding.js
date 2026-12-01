@@ -36,6 +36,8 @@
 // CRAFTORIO_E2E_GIT_PUSH=0), the review shows wizard-push-notice with its "Run gh auth setup-git" button
 // --fork suggested | waiting | failed (with --mode cloning, #126): the fork notice while the clone runs, before
 // the choice, after Create a fork (the fork's URL and wizard-fork-waiting), and a fork that failed at once
+// --review switch-ssh (with --mode review, #198): the push check fails over HTTPS while SSH works
+// (CRAFTORIO_E2E_GIT_PUSH=0, CRAFTORIO_E2E_GIT_SSH=1): wizard-push-switch-ssh and wizard-clone-transport
 // Nothing reaches the network nor a model (CRAFTORIO_SIMULATION_ONLY).
 
 const fs = require('fs');
@@ -124,6 +126,9 @@ function seed({ args, ws, project, projects, workspace }) {
   if (args.review === 'issues-off') process.env.CRAFTORIO_E2E_ISSUES_FAIL = 'disabled';
   // #79: the clone's push check fails as git does without credentials: the review shows wizard-push-notice
   if (args.review === 'no-push') process.env.CRAFTORIO_E2E_GIT_PUSH = '0';
+  // #198: origin can't push but its SSH URL can: the push notice offers wizard-push-switch-ssh, and
+  // wizard-clone-transport says the transport and why
+  if (args.review === 'switch-ssh') Object.assign(process.env, { CRAFTORIO_E2E_GIT_PUSH: '0', CRAFTORIO_E2E_GIT_SSH: '1' });
   // #107: git's answer to the access check of the unreachable demo URL (no network reached)
   if (args.mode === 'access-error') process.env.CRAFTORIO_E2E_REPO_ACCESS = args.cause || 'no-access';
   if (['analysis', 'review'].includes(args.mode)) {
@@ -327,6 +332,7 @@ module.exports = {
       'no-push',
       'repo-workflows',
       'running',
+      'switch-ssh',
     ],
     source: ['new'],
   },
