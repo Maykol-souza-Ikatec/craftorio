@@ -1,5 +1,5 @@
 {
- "hash": "6f64f19e3f07",
+ "hash": "111126b07827",
  "entries": [
   {
    "send": "agents-window:agent",
@@ -3413,6 +3413,56 @@
       }
      ],
      "description": "The project's base check as last announced, null when none ran since the engine started."
+    }
+   }
+  },
+  {
+   "channel": "buildCache:clear",
+   "method": "clearBuildCache",
+   "schema": {
+    "result": {
+     "type": "object",
+     "properties": {
+      "dir": {
+       "type": "string"
+      },
+      "entries": {},
+      "bytes": {
+       "type": "number"
+      },
+      "linked": {},
+      "removed": {
+       "type": "integer"
+      },
+      "freedBytes": {
+       "type": "number"
+      }
+     },
+     "required": [
+      "dir"
+     ]
+    }
+   }
+  },
+  {
+   "channel": "buildCache:info",
+   "method": "buildCacheInfo",
+   "schema": {
+    "result": {
+     "type": "object",
+     "properties": {
+      "dir": {
+       "type": "string"
+      },
+      "entries": {},
+      "bytes": {
+       "type": "number"
+      },
+      "linked": {}
+     },
+     "required": [
+      "dir"
+     ]
     }
    }
   },
@@ -11899,10 +11949,6 @@
      "type": "object"
     }
    }
-  },
-  {
-   "event": "projects:changed",
-   "method": "onProjectsChanged"
   },
   {
    "channel": "projects:create",

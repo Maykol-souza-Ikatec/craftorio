@@ -99,7 +99,7 @@ actions, or any code that deletes or checks out branches.
   (`cleanupRunWorktrees`) `pruneDepsCache` removes the entries no worktree links: unusable or
   incomplete ones, unused for 14 days, then the least recently used above 20 GB. Settings ›
   General › Dependency cache shows the size and clears the unlinked entries (`depsCache:info`,
-  `depsCache:clear`). Simulated runs have no worktree: nothing is installed.
+  `depsCache:clear`). Simulated runs have no worktree: nothing is installed. Rust: [engine/build-cache.md](engine/build-cache.md).
 - **The base checkout (#198)**: a step with `base_worktree: true` (the test step of both
   development workflows) gets `<worktreesDir>/<run_id>-base`, detached at the current base
   (refreshed on each visit) with its dependencies from the same cache, as `base_worktree_dir` in

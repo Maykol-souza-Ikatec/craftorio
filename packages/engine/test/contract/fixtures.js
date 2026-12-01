@@ -172,6 +172,7 @@ module.exports = {
   'backlog:unpushed': { arg: null },
   'backlog:watching': { arg: null },
   'baseCheck:state': { setup: project, arg: ({ projectId }) => ({ projectId }), invalid: BAD_PROJECT },
+  'buildCache:info': { arg: null },
   'builder:clone': { arg: BUNDLED, invalid: BAD_FILE },
   'builder:load': { arg: BUNDLED, invalid: BAD_FILE },
   'builder:save': { setup: workflowCopy, arg: ({ file, spec }) => ({ file, spec }), invalid: { arg: { spec: 'name: x' } } },

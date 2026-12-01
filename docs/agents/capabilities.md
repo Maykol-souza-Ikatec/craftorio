@@ -159,8 +159,10 @@ environment:
   `ProgramFiles*`, `USERNAME`, `TERM`, `NODE_OPTIONS`… the `ALLOWED_NAMES` list), and the
   toolchain homes of the skills' languages (`JAVA_HOME`, `M2_HOME`, `MAVEN_HOME`,
   `GRADLE_USER_HOME`, `GOPATH`, `GOROOT`, `GOFLAGS`, `DOTNET_ROOT`, `DOTNET_CLI_HOME`,
-  `VIRTUAL_ENV`, `PYTHONPATH`, `CARGO_HOME`, `RUSTUP_HOME`). Any other variable a toolchain needs
-  goes into `env.passthrough`.
+  `VIRTUAL_ENV`, `PYTHONPATH`, `CARGO_HOME`, `RUSTUP_HOME`), and the shared Rust build cache's
+  `CARGO_TARGET_DIR` / `RUSTC_WRAPPER` (#200: set by `build-cache.js` only for a project with a
+  `Cargo.toml`, merged into the agents', the suite's and the build/check steps' env). Any other
+  variable a toolchain needs goes into `env.passthrough`.
 - **Platform tokens**: `GH_*` and `GITHUB_TOKEN` only for an agent with `bash:gh` (or a free
   `bash`), `GITLAB_*` only with `bash:glab` (`platformsOf` in `packages/engine/engine/capabilities.js`).
   Transition actions, probes and the terminals get both (they run the workflow's own `gh`/`glab`

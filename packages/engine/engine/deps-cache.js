@@ -731,6 +731,7 @@ module.exports = {
   cacheKey,
   clearNodeModules,
   detect,
+  dirBytes,
   ensureDeps,
   entryUsable,
   excludeDepsLink,

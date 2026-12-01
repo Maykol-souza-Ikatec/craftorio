@@ -1,0 +1,90 @@
+// @ts-check
+// Affected crates first for a Cargo workspace (#200): the suite's `scope: affected` round runs
+// `cargo test -p <crate> …` for the crates the change touches and their dependents in the workspace
+// (from `cargo metadata --format-version 1 --no-deps`), fails fast there, and runs the whole workspace
+// after, as before. Cargo.lock or the root Cargo.toml changed: every crate may change, so no selection
+// (null). Only files outside any crate changed: nothing selected ([]), the whole run decides.
+const path = require('path');
+const { execFile } = require('child_process');
+const { COMPOUND_COMMAND } = require('./suite-step');
+
+const slash = (p) => String(p).replace(/\\/g, '/').replace(/\/+$/, '');
+
+/**
+ * @param {{ metadata: any, changedFiles: string[] }} input
+ * @returns {string[] | null} sorted package names, null for the whole workspace
+ */
+function affectedCrates({ metadata, changedFiles }) {
+  if (!metadata?.workspace_root || !Array.isArray(metadata.packages)) return null;
+  const files = (changedFiles || []).map(slash);
+  if (files.some((f) => f === 'Cargo.lock' || f === 'Cargo.toml')) return null;
+  const root = metadata.workspace_root;
+  const memberIds = new Set(metadata.workspace_members || metadata.packages.map((p) => p.id));
+  const members = metadata.packages.filter((p) => memberIds.has(p.id)).map((p) => {
+    const abs = path.dirname(p.manifest_path);
+    return { name: p.name, abs: slash(path.resolve(abs)), dir: slash(path.relative(root, abs)), deps: p.dependencies || [] };
+  });
+  // the crate a file belongs to: the deepest crate folder holding it (`core` never holds `core-macros/…`)
+  const owner = (f) => members
+    .filter((m) => m.dir === '' || f === m.dir || f.startsWith(`${m.dir}/`))
+    .sort((a, b) => b.dir.length - a.dir.length)[0];
+  // reverse graph: crate → the workspace crates that depend on it through a path dependency
+  const byAbs = new Map(members.map((m) => [m.abs, m.name]));
+  const dependents = new Map();
+  for (const m of members) {
+    for (const d of m.deps) {
+      const dep = d.path ? byAbs.get(slash(path.resolve(d.path))) : null;
+      if (!dep || dep === m.name) continue;
+      if (!dependents.has(dep)) dependents.set(dep, new Set());
+      dependents.get(dep).add(m.name);
+    }
+  }
+  const picked = new Set();
+  const queue = files.map(owner).filter(Boolean).map((m) => m.name);
+  while (queue.length) {
+    const name = queue.shift();
+    if (picked.has(name)) continue;
+    picked.add(name);
+    for (const d of dependents.get(name) || []) queue.push(d);
+  }
+  return [...picked].sort();
+}
+
+// 'cargo test --locked' + ['api'] → 'cargo test -p api --locked'; null when there is nothing to narrow
+function affectedCargoCommand(command, crates) {
+  const cmd = String(command || '');
+  if (!crates?.length || !/^\s*cargo\s+test\b/.test(cmd) || COMPOUND_COMMAND.test(cmd)) return null;
+  return cmd.replace(/^(\s*cargo\s+test)\b/, `$1${crates.map((c) => ` -p ${c}`).join('')}`);
+}
+
+// The whole stdout of a command (deps-cache's runCommand keeps only its tail): { code, output }
+/**
+ * @param {string} cmd
+ * @param {string[]} args
+ * @param {{ cwd?: string, env?: Record<string, string>, timeoutMs?: number }} [opts]
+ * @returns {Promise<{ code: number | null, output: string }>}
+ */
+function runFull(cmd, args, { cwd, env, timeoutMs = 120e3 } = {}) {
+  return new Promise((resolve) => {
+    execFile(cmd, args, { cwd, env: env ? { ...process.env, ...env } : undefined, timeout: timeoutMs, maxBuffer: 64 * 1024 ** 2, windowsHide: true }, (err, stdout) => {
+      resolve({ code: err ? (typeof err.code === 'number' ? err.code : null) : 0, output: String(stdout || '') });
+    });
+  });
+}
+
+// `cargo metadata` of the workspace at `dir`, parsed; null when cargo fails (never throws)
+/**
+ * @param {string} dir
+ * @param {{ env?: Record<string, string>, run?: typeof runFull }} [opts]
+ */
+async function cargoMetadata(dir, { env, run = runFull } = {}) {
+  const r = await run('cargo', ['metadata', '--format-version', '1', '--no-deps'], { cwd: dir, env });
+  if (r?.code !== 0) return null;
+  try { return JSON.parse(String(r.output).slice(String(r.output).indexOf('{'))); } catch { return null; }
+}
+
+module.exports = {
+  affectedCargoCommand,
+  affectedCrates,
+  cargoMetadata,
+};

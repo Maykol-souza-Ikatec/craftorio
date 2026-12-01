@@ -932,6 +932,7 @@ function redCheck(output, files, { mock, mockResult } = {}) {
 module.exports = {
   cargoNoFailFast,
   checkOnBase,
+  COMPOUND_COMMAND,
   coverageCommand,
   detectTestCommand,
   FILE_TIMEOUT_MS,

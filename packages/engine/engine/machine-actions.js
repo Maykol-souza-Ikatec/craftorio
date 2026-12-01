@@ -29,10 +29,16 @@ const { capturePreview } = require('./preview-capture');
 const suiteStep = require('./suite-step');
 const {
   affectedTests,
+  changedFiles,
   guardFiles,
   isTest,
   relatedTests,
 } = require('./affected-tests');
+const {
+  affectedCargoCommand,
+  affectedCrates,
+  cargoMetadata,
+} = require('./cargo-affected');
 const {
   pushBase,
   shipRelease,
@@ -158,6 +164,19 @@ function real() {
       sel.files.sort();
       return sel;
     },
+    // #200: a Cargo workspace's `cargo test` narrowed to the crates the change touches and their
+    // dependents (cargo-affected.js): { command, crates }, null when there is nothing to narrow
+    async affectedCrates({ root, base, command, env }) {
+      if (!root || !base || !fs.existsSync(path.join(root, 'Cargo.toml'))) return null;
+      const cmd = command || suiteStep.detectTestCommand(root) || '';
+      if (!affectedCargoCommand(cmd, ['_'])) return null;
+      let changed;
+      try { changed = changedFiles(root, base); } catch { return null; }
+      const metadata = await cargoMetadata(root, { env });
+      const crates = metadata ? affectedCrates({ metadata, changedFiles: changed }) : null;
+      const narrowed = affectedCargoCommand(cmd, crates);
+      return narrowed ? { command: narrowed, crates } : null;
+    },
     // #649: a project without a screenshot command is captured through its local preview (Run App)
     captureScreenshots: (opts) => captureScreenshots({ capturePreview, ...opts, mock: false }),
     // #46: the product's own version command runs as a transition's action does
@@ -226,6 +245,8 @@ function simulated({ sequences = null } = {}) {
     confirmedOnMain: () => null,
     // #736: no last green base in a simulation (the current base decides)
     lastGreenOnMain: () => null,
+    // #200: no cargo in a simulation
+    affectedCrates: async () => null,
     affectedTests: () => ({
       mode: 'affected', files: [...SIMULATED_FILES],
       reasons: { [SIMULATED_FILES[0]]: 'imports src/simulated.js', [SIMULATED_FILES[1]]: 'imports src/simulated.js (through src/simulated-user.js)' },

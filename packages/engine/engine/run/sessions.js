@@ -425,7 +425,7 @@ const methods = {
     // agents with commands: the folders they may write to, and how to run commands unattended
     const runDirs = capabilities.runDirs(caps, this.runDir);
     this.prepareRunDirs(runDirs);
-    const agentEnv = capabilities.agentEnv(this.scratchWorkspace(), this.workers);
+    const agentEnv = { ...capabilities.agentEnv(this.scratchWorkspace(), this.workers), ...(this.buildEnv || {}) }; // #200: the shared Cargo target
     const shotsDir = hint?.visit ? evidence.roundDir(this.runDir, stepId, hint.visit) : null;
     const commands = capabilities.commandGuide(caps, this.runDir, agentEnv, shotsDir);
     const guide = commands && [commands, this.depsGuide()].filter(Boolean).join('\n');

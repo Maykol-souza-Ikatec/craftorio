@@ -30,8 +30,8 @@ Unset: leave the runner's default.
   `cargo add --dev cucumber` and commit `Cargo.toml`/`Cargo.lock`.
 - A web UI: `fantoccini` or `thirtyfour` if the project has one (a WebDriver must be running);
   when no browser can run, the UI scenarios are `skipped` (environment).
-- Builds use the worktree's one target folder (`target/` or `CARGO_TARGET_DIR`, see
-  build-audit-rust); pass the Bash
+- Builds use the project's shared target (the `CARGO_TARGET_DIR` already set, see
+  build-audit-rust; never `cargo clean`); pass the Bash
   tool's `timeout` on every cargo command (long-commands).
 
 ## Idioms

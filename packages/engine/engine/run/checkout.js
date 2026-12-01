@@ -2,7 +2,8 @@
 // The run's checkout (#250, from packages/engine/engine/workflow.js): the per-run git worktree and its branch
 // (`setupWorktree` / `finishWorktree`: removed or retired, the worktree summary, HEAD and branch;
 // #79 `checkPush`: a Remote / Fork + PR run's push access, before its first turn),
-// its dependencies from the shared cache (`prepareDeps`, `depsGuide`), the base worktree a suite
+// its dependencies from the shared cache (`prepareDeps`, `depsGuide`; #200 `prepareBuildCache`: a Cargo
+// project's shared CARGO_TARGET_DIR and sccache, `this.buildEnv` for the agents and the suite), the base worktree a suite
 // compares against (`setupBaseWorktree`, `suiteBase`, `baseRefs`; #736 `suiteLastGreenBase`, the
 // base's last green commit), the base brought into the branch
 // before a suite round (`bringBaseIn`, #403), the scratch workspace (#120)
@@ -43,6 +44,7 @@ const capabilities = require('../capabilities');
 const checkStep = require('../check-step');
 const { foundChecks } = require('../check-tools');
 const depsCache = require('../deps-cache');
+const buildCache = require('../build-cache');
 const testPaths = require('../test-paths');
 const { scratchWorkspace } = require('../../domains/local/local-preview');
 const {
@@ -154,6 +156,7 @@ const methods = {
     log('info', `worktree: ${how} ${info.dir} at ${info.ref || 'its branch'} (${String(info.commit || '').slice(0, 8)})`);
     this.logRepoCommands(info.workDir);
     await this.prepareDeps('worktree', info.workDir, 'worktree ready');
+    await methods.prepareBuildCache.call(this, info.workDir);
     if (!again) await methods.checkPush.call(this);
   },
 
@@ -298,6 +301,21 @@ const methods = {
     await this.prepareDeps('worktree', this.ctx.worktree_dir, `before step ${step.id}`).catch(() => {});
   },
 
+  // #200 (packages/engine/engine/build-cache.js): a Cargo project's runs share one compiled target per
+  // project and toolchain in <workspace>/cache/cargo, and sccache when installed. `this.buildEnv` goes
+  // to the agents' environment and the suite's (the base and last-green checkouts too: same project
+  // and toolchain). Nothing for a simulated run or a project without Cargo.toml; never throws.
+  async prepareBuildCache(dir) {
+    if (this.machine.simulated || !dir) return;
+    this.buildEnv = await buildCache.buildCacheEnv({
+      workDir: dir,
+      cacheDir: path.join(path.dirname(path.dirname(this.runDir)), 'cache', 'cargo'),
+      project: this.projectId || path.basename(this.worktree?.repo || dir),
+    });
+    const target = this.buildEnv.CARGO_TARGET_DIR;
+    if (target) this.emitEvent('log', { level: 'info', message: `build cache: Cargo builds share ${target}${this.buildEnv.RUSTC_WRAPPER ? ' (sccache as RUSTC_WRAPPER)' : ''}` });
+  },
+
   // The lines of an agent's command guide about dependencies: what is ready and what never to run
   depsGuide() {
     const w = this.deps?.worktree;
@@ -309,6 +327,10 @@ const methods = {
       if (w.workspace_links != null) lines.push(`- The workspace packages in \`node_modules\` (${w.workspace_links}) link to this worktree's own folders: edit them there; the other runs never see your changes.`);
     } else if (w && w.status !== 'none') {
       lines.push(`- Dependencies are not linked from the shared cache (${w.reason || w.status}): install them yourself when they are missing.`);
+    }
+    const target = this.buildEnv?.CARGO_TARGET_DIR;
+    if (target) {
+      lines.push(`- Rust builds share the project's compiled target \`${target}\` (CARGO_TARGET_DIR, already set${this.buildEnv.RUSTC_WRAPPER ? '; sccache is the RUSTC_WRAPPER' : ''}): only what changed recompiles. Never run \`cargo clean\` and never change CARGO_TARGET_DIR: it would rebuild every run's cache. Run the affected crates first (\`cargo test -p <crate>\` for the crates you changed and their dependents), then the whole workspace.`);
     }
     if (b && this.ctx.base_worktree_dir) {
       lines.push(`- The base worktree \`${this.ctx.base_worktree_dir}\` (for a pre-existing-failure check) is ready${b.entry ? ' with its dependencies' : ''}: use it, never create another one${b.entry ? ' and never install in it' : ''}.`);

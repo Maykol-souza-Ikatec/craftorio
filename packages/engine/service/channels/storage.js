@@ -1,9 +1,10 @@
 // The workspace's index (packages/engine/domains/workspace/store.js, #76): the notification center (history, unread count, mark
 // as read; 'notifications:changed' is pushed on each new one), the gates of runs that did not
 // survive a restart, and Settings' index status and "Rebuild index" (the runs cache, from runs/).
-// Also the dependency cache's size and "Clear dependency cache" (#198).
+// Also the dependency cache's size and "Clear dependency cache" (#198), and the Rust build cache's (#200).
 
 const path = require('path');
+const buildCache = require('../../engine/build-cache');
 const depsCache = require('../../engine/deps-cache');
 const runs = require('../../domains/run/runs');
 const {
@@ -80,6 +81,19 @@ module.exports = (ctx) => [
       const dir = path.join(ctx.ws.cache, 'deps');
       const r = depsCache.pruneDepsCache({ cacheDir: dir, maxAgeDays: 0 });
       return { removed: r.removed.length, freedBytes: r.freedBytes, kept: r.kept, ...depsCache.cacheInfo(dir) };
+    },
+  },
+  // the Rust build cache (#200, packages/engine/engine/build-cache.js): { dir, entries (toolchain dirs), bytes } for Settings
+  { channel: 'buildCache:info', method: 'buildCacheInfo', schema: { result: CACHE_INFO }, fn: () => buildCache.buildCacheInfo(path.join(ctx.ws.cache, 'cargo')) },
+  // Clear build cache: every toolchain dir (a run building now recompiles); { removed, freedBytes, ...info }
+  {
+    channel: 'buildCache:clear',
+    method: 'clearBuildCache',
+    schema: { result: { ...CACHE_INFO, properties: { ...CACHE_INFO.properties, removed: INT, freedBytes: NUMBER } } },
+    fn: () => {
+      const dir = path.join(ctx.ws.cache, 'cargo');
+      const r = buildCache.pruneBuildCache({ cacheDir: dir, maxBytes: 0 });
+      return { removed: r.removed.length, freedBytes: r.freedBytes, ...buildCache.buildCacheInfo(dir) };
     },
   },
 ];

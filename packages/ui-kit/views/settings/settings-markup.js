@@ -121,6 +121,13 @@
                   <div class="s-ctrl"><button id="btn-deps-clear" class="btn sm">${t('settings.deps.clear')}</button></div>
                 </div>
               </div>
+              <h3 class="s-subtitle">${t('settings.build.title')}</h3>
+              <div class="s-group" data-testid="settings-build-cache">
+                <div class="s-row">
+                  <div class="s-label"><b>${t('settings.build.label')} <span id="set-build-size" class="badge" data-testid="build-cache-size">…</span></b><span>${t('settings.build.help')} <span id="set-build-status" data-testid="build-cache-status"></span></span><code id="set-build-path" data-testid="build-cache-path"></code></div>
+                  <div class="s-ctrl"><button id="btn-build-clear" class="btn sm" data-testid="build-cache-clear">${t('settings.build.clear')}</button></div>
+                </div>
+              </div>
               <h3 class="s-subtitle">${t('settings.findings.title')}</h3>
               <div class="s-group">
                 <div class="s-row">

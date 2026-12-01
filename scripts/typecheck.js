@@ -77,6 +77,8 @@ const CHECKED = [
   'packages/engine/domains/usage/cost-estimate.js',
   'packages/engine/domains/workflow/workflow-compose.js',
   'packages/engine/domains/workspace/release-check.js',
+  'packages/engine/engine/build-cache.js',
+  'packages/engine/engine/cargo-affected.js',
   'packages/engine/engine/check-findings.js',
   'packages/engine/engine/check-tools.js',
   'packages/engine/engine/ci-triggers.js',

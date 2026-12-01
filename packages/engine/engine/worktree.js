@@ -22,6 +22,7 @@
 const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
+const { unlinkBuildTarget } = require('./build-cache');
 const { unlinkDeps } = require('./deps-cache');
 const { ownerAlive, readOwner } = require('../domains/run/run-owner');
 const { samePath: platformSamePath } = require('../domains/machine/platform-paths');
@@ -482,8 +483,10 @@ async function removeWorktree({ repo, dir, base, log = () => {}, remote = true }
     base = null;
   }
   const branch = fs.existsSync(dir) ? await currentBranch(dir) : null;
-  // the shared dependency cache (#198): its links go first, so no delete below ever follows one
+  // the shared dependency cache (#198): its links go first, so no delete below ever follows one;
+  // #200: a `target` link into the shared Rust build cache too
   unlinkDeps(dir);
+  unlinkBuildTarget(dir);
   await git(['worktree', 'remove', '--force', dir], repo).catch((e) => {
     // not registered any more (or locked by a process): delete the folder itself
     try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 }); } catch { /* in use: kept */ }
@@ -874,6 +877,7 @@ async function cleanupWorktrees(/** @type {{ worktreesDir: string, runsDir: stri
       if (!repo || !(await isWorktree(repo, dir))) {
         if (young) continue; // may be a worktree being created right now
         unlinkDeps(dir);
+        unlinkBuildTarget(dir);
         fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
       } else if (baseOf || run.status === 'success') {
         // a base checkout, or a succeeded run whose removal failed: nothing of its own to keep

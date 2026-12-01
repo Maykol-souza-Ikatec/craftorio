@@ -31,10 +31,15 @@ Unset: leave the runner's default.
 - Run only the tests you write (a crate, a filter); the whole suite is the orchestrator's when the
   workflow has a suite step (see testing-principles: time budget). Read failures only: the
   `---- <name> stdout ----` blocks and the `failures:` list at the end, never the whole log.
-- **Build cache**: one target folder per worktree, shared by the run's steps: the worktree's
-  `target/` (gitignored), or the `CARGO_TARGET_DIR` already set in your environment when it points
-  to a folder of this worktree. It is removed with the worktree; never set `CARGO_TARGET_DIR` to a
-  folder shared by several worktrees (concurrent builds block each other on its lock).
+- **Build cache** (#200): the runs of a project share one compiled target per toolchain, outside
+  the worktree: the `CARGO_TARGET_DIR` already set in your environment (and `RUSTC_WRAPPER=sccache`
+  when installed). Use it as it is, so only the crates you change rebuild; keep it unchanged and
+  never run `cargo clean` (it empties every run's cache). Another run building there makes cargo
+  wait on its lock ("Blocking waiting for file lock"): wait, do not move the target. Without
+  `CARGO_TARGET_DIR` the worktree's `target/` (gitignored) is the target.
+- **Affected crates first**: run `cargo test -p <crate>` for each affected crate (the crates you
+  changed and the workspace crates that depend on them, e.g. `cargo test -p core -p api`), then
+  the whole workspace once they pass.
 - Dependencies: `cargo fetch` when the build reports a missing crate offline; `Cargo.lock` changes
   are committed for a binary or a workspace, as the repository already does.
 

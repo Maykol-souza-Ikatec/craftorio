@@ -36,6 +36,7 @@ const {
   configureGuardFromSettings,
   runOptionsFromSettings,
 } = require('../../engine/run-settings');
+const { pruneBuildCache } = require('../../engine/build-cache');
 const { pruneDepsCache } = require('../../engine/deps-cache');
 const workspace = require('../../domains/workspace/workspace');
 const projects = require('../../domains/project/projects');
@@ -690,6 +691,8 @@ module.exports = (ctx) => {
       active: activeWorktreeDirs,
     });
     try { pruneDepsCache({ cacheDir: path.join(ctx.ws.cache, 'deps') }); } catch (e) { console.error('dependency cache cleanup:', e.message); }
+    // #200: the Rust build cache under its 30 GB cap, never a dir a run used in the last 12 hours
+    try { pruneBuildCache({ cacheDir: path.join(ctx.ws.cache, 'cargo'), keepRecentMs: 12 * 3600e3 }); } catch (e) { console.error('build cache cleanup:', e.message); }
     return removed;
   };
 

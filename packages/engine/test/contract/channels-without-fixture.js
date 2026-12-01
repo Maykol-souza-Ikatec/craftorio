@@ -39,6 +39,7 @@ module.exports = [
   { channel: 'backlog:sync', reason: GIT },
   { channel: 'backlog:update-issue', reason: 'needs an issue in a local backlog (#35): no fixture makes one yet' },
   { channel: 'backlog:update-push', reason: GIT },
+  { channel: 'buildCache:clear', reason: DESTRUCTIVE },
   { channel: 'builder:clone-repository', reason: GIT },
   { channel: 'builder:load-repository', reason: GIT },
   { channel: 'chain:resume', reason: WIDE },

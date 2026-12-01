@@ -100,6 +100,7 @@ async function renderSettings() {
   renderVoice();
   renderIndexStatus();
   renderDepsCache();
+  renderBuildCache();
   if (!document.querySelector('[data-spage="agents"]').classList.contains('hidden')) renderTools();
 }
 
@@ -594,6 +595,31 @@ async function clearDepsCache() {
   }
 }
 
+// The Rust build cache (#200): the Cargo target folders per project and toolchain, their size and Clear
+async function renderBuildCache(note) {
+  const el = $('#set-build-status');
+  try {
+    const c = await api.buildCacheInfo();
+    $('#set-build-path').textContent = c.dir;
+    $('#set-build-size').textContent = c.entries ? fmtCacheSize(c.bytes) : t('settings.build.empty');
+    el.textContent = note || (c.entries ? t('settings.build.count', { count: c.entries }) : t('settings.build.nothing'));
+    $('#btn-build-clear').disabled = !c.entries;
+  } catch (e) { el.textContent = errMsg(e); }
+}
+
+async function clearBuildCache() {
+  const btn = $('#btn-build-clear');
+  btn.disabled = true;
+  $('#set-build-status').textContent = t('settings.build.clearing');
+  try {
+    const r = await api.clearBuildCache();
+    await renderBuildCache(t('settings.build.cleared', { entries: t('settings.build.count', { count: r.removed }), size: fmtCacheSize(r.freedBytes) }));
+  } catch (e) {
+    $('#set-build-status').textContent = errMsg(e);
+    btn.disabled = false;
+  }
+}
+
 // #740: the CLIs' rows are the first-run Setup's (status, version, account, ▶ Install / ▶ Sign in, run on
 // the engine's machine): settings-clis.js
 async function renderTools() {
@@ -691,6 +717,7 @@ registerView({
     $('#btn-voice-download').onclick = downloadVoiceModel;
     $('#btn-index-rebuild').onclick = rebuildIndex;
     $('#btn-deps-clear').onclick = clearDepsCache;
+    $('#btn-build-clear').onclick = clearBuildCache;
     $('#set-notif-retention').onchange = async (e) => {
       const n = Math.floor(Number(e.target.value));
       state.settings = await api.setSettings({ notificationRetentionDays: Number.isFinite(n) && n >= 0 ? Math.min(n, 3650) : 30 });

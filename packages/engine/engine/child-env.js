@@ -13,11 +13,12 @@
 const { PLATFORMS } = require('@craftorio/shared/platforms');
 
 // Exact names: the paths and folders a CLI, git, node and npm need; the toolchain homes of the
-// languages the skills support (java, go, csharp, python, rust: folders, not secrets); Windows'
-// system variables
+// languages the skills support (java, go, csharp, python, rust: folders, not secrets); #200: the
+// shared Cargo target and sccache wrapper (build-cache.js); Windows' system variables
 const ALLOWED_NAMES = [
   'APPDATA',
   'CARGO_HOME',
+  'CARGO_TARGET_DIR',
   'CLAUDE_CODE_GIT_BASH_PATH',
   'CLAUDE_CONFIG_DIR',
   'CODEX_HOME',
@@ -57,6 +58,7 @@ const ALLOWED_NAMES = [
   'PROGRAMW6432',
   'PUBLIC',
   'PYTHONPATH',
+  'RUSTC_WRAPPER',
   'RUSTUP_HOME',
   'SHELL',
   'SYSTEMDRIVE',

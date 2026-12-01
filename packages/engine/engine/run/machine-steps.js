@@ -144,7 +144,7 @@ const methods = {
         round: st.visits,
         base: base || null,
         // #470: the repository's screenshot command gets the allowlisted environment
-        env: { ...childEnv(process.env, { passthrough: this.envPassthrough() }), ...capabilities.agentEnv(this.scratchWorkspace(), this.workers) },
+        env: { ...childEnv(process.env, { passthrough: this.envPassthrough() }), ...capabilities.agentEnv(this.scratchWorkspace(), this.workers), ...(this.buildEnv || {}) },
         signal: this.abort.signal,
         timeoutMs: parseDuration(step.timeout, undefined),
         log: (level, message) => this.emitEvent('log', { level, message }),
@@ -316,7 +316,7 @@ const methods = {
           cwd: this.ctx.worktree_dir,
           runDir: this.runDir,
           round: st.visits,
-          env: { ...process.env, ...capabilities.agentEnv() },
+          env: { ...process.env, ...capabilities.agentEnv(), ...(this.buildEnv || {}) },
           passthrough: this.envPassthrough(),
           testWorkers: this.workers?.testWorkers,
           mockResult,
@@ -413,18 +413,12 @@ const methods = {
   // back to the developer without waiting for a whole round.
   async affectedRound(step, st, once, tested) {
     const whole = this.wholeSuiteRun?.commit ? this.wholeSuiteRun : null;
-    let selection;
-    try { selection = this.affectedSelection(whole ? { since: whole.commit } : {}); } catch (e) { selection = { mode: 'all', files: [], reasons: {}, changed: [], slow: [], why: `the affected tests could not be listed (${e.message}): the whole suite` }; }
-    const slow = selection.mode === 'affected' ? (selection.slow || []).filter((f) => !selection.files.includes(f)) : [];
-    const why = slow.length ? `${selection.why.replace(/; \d+ slow file\(s\) reach it too/, '')}; ${slow.length} slow file(s) run with them` : selection.why;
-    const since = whole ? `round ${whole.round}'s whole suite (${whole.commit.slice(0, 7)})` : '';
-    selection = {
-      ...selection,
-      files: [...selection.files, ...slow],
-      reasons: { ...selection.reasons, ...Object.fromEntries(slow.map((f) => [f, 'slow, reaches the change'])) },
-      why: !whole ? why : selection.mode === 'affected' ? `since ${since}: ${why}` : `${selection.why} again, after ${since}`,
-    };
+    const selection = this.affectedRoundSelection(whole);
     this.emitEvent('log', { level: 'info', kind: 'suite', step_id: step.id, message: `${step.id}: ${selectionLines(selection).slice(0, 6).join('\n')}` });
+    if (selection.mode !== 'affected') {
+      const crates = await this.cratesFirstRound(step, st, once, selection, tested);
+      if (crates) return crates;
+    }
     let output = await once(selection.mode === 'affected' ? { files: selection.files, selection, wholeTests: whole?.tests || 0 } : { selection });
     if (output.scope === 'files') this.suiteRuns.affected = (this.suiteRuns.affected || 0) + 1;
     if (output.scope === 'files' && output.status === 'pass' && !this.fullSuitePassed && !whole) {
@@ -434,6 +428,43 @@ const methods = {
       output = await once({ selection: { ...selection, why: `the ${selection.files.length} affected test file(s) passed; the whole suite runs once before the merge${wholeCmd ? ` (\`${wholeCmd.command}\`: the workspaces the change reaches, from the cache where nothing they read changed)` : ''}` }, logName: `suite-${st.visits}-full`, ...(wholeCmd || {}) });
       output.affected = affected;
     }
+    if (lastWholeRound([output]) && tested.commit) this.wholeSuiteRun = { round: st.visits, commit: tested.commit, tests: (output.passed || 0) + (output.failed || 0) };
+    return output;
+  },
+
+  // affectedRound's selection: the affected files (since the run's whole suite, when one ran) plus the
+  // slow files the changes reach (#736); a failed listing falls back to the whole suite
+  affectedRoundSelection(whole) {
+    let selection;
+    try { selection = this.affectedSelection(whole ? { since: whole.commit } : {}); } catch (e) { selection = { mode: 'all', files: [], reasons: {}, changed: [], slow: [], why: `the affected tests could not be listed (${e.message}): the whole suite` }; }
+    const slow = selection.mode === 'affected' ? (selection.slow || []).filter((f) => !selection.files.includes(f)) : [];
+    const why = slow.length ? `${selection.why.replace(/; \d+ slow file\(s\) reach it too/, '')}; ${slow.length} slow file(s) run with them` : selection.why;
+    const since = whole ? `round ${whole.round}'s whole suite (${whole.commit.slice(0, 7)})` : '';
+    return {
+      ...selection,
+      files: [...selection.files, ...slow],
+      reasons: { ...selection.reasons, ...Object.fromEntries(slow.map((f) => [f, 'slow, reaches the change'])) },
+      why: !whole ? why : selection.mode === 'affected' ? `since ${since}: ${why}` : `${selection.why} again, after ${since}`,
+    };
+  },
+
+  // #200 (cargo-affected.js): a Cargo workspace's whole-suite selection (no JS test file to select) runs
+  // `cargo test -p …` for the crates the change touches and their dependents first; red there, that is
+  // the round's result (fail fast); green, the whole workspace runs, as before. null: nothing to narrow
+  // (not a Cargo project, Cargo.lock or the root Cargo.toml changed, no crate touched, a simulation).
+  async cratesFirstRound(step, st, once, selection, tested) {
+    const command = step.command ? render(String(step.command), this.ctx).trim() : '';
+    let narrowed = null;
+    try { narrowed = await this.machine.affectedCrates?.({ root: this.ctx.worktree_dir, base: this.worktree?.base, command, env: this.buildEnv }); } catch { narrowed = null; }
+    if (!narrowed) return null;
+    const names = narrowed.crates.join(', ');
+    const why = `${narrowed.crates.length} crate(s) the change reaches (${names}) first, then the whole workspace`;
+    this.emitEvent('log', { level: 'info', kind: 'suite', step_id: step.id, message: `${step.id}: ${why}` });
+    const first = await once({ command: narrowed.command, selection: { ...selection, why }, logName: `suite-${st.visits}-crates` });
+    if (first.status !== 'pass') return { ...first, crates: narrowed.crates };
+    if (first.log) this.emitEvent('file.saved', { step_id: step.id, path: path.join(this.runDir, first.log) });
+    const output = await once({ selection: { ...selection, why: `the ${narrowed.crates.length} affected crate(s) passed (${names}); the whole workspace runs before the merge` }, logName: `suite-${st.visits}-full` });
+    output.affected = { command: first.command, log: first.log, passed: first.passed, failed: first.failed, duration_ms: first.duration_ms, crates: narrowed.crates };
     if (lastWholeRound([output]) && tested.commit) this.wholeSuiteRun = { round: st.visits, commit: tested.commit, tests: (output.passed || 0) + (output.failed || 0) };
     return output;
   },
@@ -450,7 +481,7 @@ const methods = {
     const turbo = /** @type {Record<string, string>} */ ({ TURBO_CACHE_DIR: path.join(root, 'cache', 'turbo') });
     if (this.worktree?.base) turbo.TURBO_SCM_BASE = this.worktree.base;
     // the suite's environment is an allowlist (#470, child-env.js): these two pass through it
-    return { command, env: { ...process.env, ...capabilities.agentEnv(), ...turbo }, passthrough: [...this.envPassthrough(), ...Object.keys(turbo)] };
+    return { command, env: { ...process.env, ...capabilities.agentEnv(), ...(this.buildEnv || {}), ...turbo }, passthrough: [...this.envPassthrough(), ...Object.keys(turbo)] };
   },
 
   // A suite step with `files:` runs only the files it lists; `expect: red|green` (#355) checks them.
@@ -699,7 +730,7 @@ const methods = {
     const logFile = path.join(this.runDir, 'logs', `check-${st.visits}.log`);
     const onLog = ({ command: cmd, logFile: log }) => this.emitEvent('step.log', { step_id: step.id, path: `logs/${path.basename(log)}`, command: cmd });
     const baseCheckout = step.dir ? null : () => this.suiteBase();
-    const output = { ...(await checkStep.runCheck({ baseCheckout, dir, command, logFile, env: { ...childEnv(process.env, { passthrough: this.envPassthrough() }), ...capabilities.AGENT_ENV }, timeoutMs, signal: this.abort.signal, sweep: !step.dir && !!this.worktree?.dir, onLog })), round: st.visits };
+    const output = { ...(await checkStep.runCheck({ baseCheckout, dir, command, logFile, env: { ...childEnv(process.env, { passthrough: this.envPassthrough() }), ...capabilities.AGENT_ENV, ...(this.buildEnv || {}) }, timeoutMs, signal: this.abort.signal, sweep: !step.dir && !!this.worktree?.dir, onLog })), round: st.visits };
     const cause = 'cause' in output && output.cause;
     const log = (message) => this.emitEvent('log', { level: output.status === 'fail' ? 'warn' : 'info', kind: 'check', step_id: step.id, status: output.status, message: `${step.id}: ${message}` });
     log(cause || output.message.split('\n')[0]);
