@@ -17,6 +17,8 @@
 #   - approve_sync (you): the commits brought in, the release tags crossed, the conflicts and the test result.
 #     Approve lands it: Local merges into the local <base> and pushes the fork's <base> (push_main pushes to
 #     origin, the fork); Remote opens a pull request on the fork. Reject lands nothing: the branch is kept.
+#   - The merge commit is never rebased: the suite skips the base check (base_check: false) and every
+#     `merge: local` has keep_merges (a local <base> that moved meanwhile is merged into the branch).
 #   - Never pushes to upstream: the original is only fetched.
 # =============================================================================
 apiVersion: craftorio/v1
@@ -199,6 +201,9 @@ steps:
     display: Build and test suite
     scope: full
     command: "{{ inputs.test_command }}"
+    # never rebase the branch onto the local base before the suite (bringBaseIn): a rebase would replay the
+    # original's merged commits as copies and drop the conflict resolutions
+    base_check: false
     transitions:
       - when: "true"
         goto: approve_sync
@@ -209,7 +214,9 @@ steps:
     display: Your approval
     message: |
       Sync with the original: {{ steps.develop.output.commits_count }} commits brought in from upstream/{{ inputs.base_branch }}{% if steps.develop.output.tags_from or steps.develop.output.tags_to %} (release tags {{ steps.develop.output.tags_from or 'none' }} → {{ steps.develop.output.tags_to or 'none' }}){% endif %}.
-      {% if steps.develop.output.conflicts %}Conflicts resolved:
+      {% if steps.develop.output.conflicts and steps.develop.output.blocked %}Conflicts the developer could not resolve (you resolved them at the Conflicts left gate; what each side wanted):
+      {% for c in steps.develop.output.conflicts %}- `{{ c.file }}`: {{ c.decision }}
+      {% endfor %}{% elif steps.develop.output.conflicts %}Conflicts resolved:
       {% for c in steps.develop.output.conflicts %}- `{{ c.file }}`: {{ c.decision }}
       {% endfor %}{% else %}No conflict.{% endif %}
       {% if steps.suite.output %}Tests: {{ steps.suite.output.message }}{% endif %}
@@ -218,8 +225,11 @@ steps:
     transitions:
       - when: "approved and inputs.mode != 'local'"
         goto: pr_open
+      # keep_merges: a local base that moved meanwhile is merged into the branch, never rebased (a rebase
+      # replays the original's commits as copies and drops the merge's conflict resolutions)
       - when: "approved"
         merge: local
+        keep_merges: true
         goto: push_main
         on_error: resolve_merge
       - when: "rejected"
@@ -227,20 +237,71 @@ steps:
         status: failed
 
   # ============================ LOCAL MODE ===================================
+  # the fragment's steps, with a merge instead of its rebase (the branch carries the original's merge)
   - id: resolve_merge
     fragment: local-merge-pipeline
     agent: developer
+    prompt: |
+      Merging branch `{{ steps.develop.output.branch }}` (it carries the merge of the original's
+      `{{ inputs.base_branch }}`) into the local `{{ inputs.base_branch }}` failed:
+      {{ action_error.message if action_error else 'unknown error' }}
+      If it is a conflict with the local {{ inputs.base_branch }} (it moved while the sync waited): on your branch run
+      `git merge {{ inputs.base_branch }}` (a merge, never a rebase: a rebase would replay the original's commits
+      as copies and lose the conflict resolutions), resolve every conflict keeping the intent of both sides,
+      commit the merge, run the focused tests of the files you resolved and make sure everything is committed.
+      Never fetch, pull or push.
+      If it is anything you cannot fix on your branch (e.g. uncommitted changes where
+      {{ inputs.base_branch }} is checked out: the owner's work, do not touch it), change nothing and
+      answer blocked: true with the reason.
+    transitions:
+      - when: "output.blocked"
+        goto: merge_blocked
+      - when: "output.resolved"
+        merge: local
+        keep_merges: true
+        goto: push_main
+        on_error: merge_blocked
+      - when: "true"
+        goto: merge_blocked
   - id: merge_blocked
     fragment: local-merge-pipeline
+    transitions:
+      - when: "approved"
+        merge: local
+        keep_merges: true
+        goto: push_main
+        on_error: fail
+      - when: "rejected"
+        goto: end
+        status: failed
   # push_main pushes the local <base> to origin: the fork, never upstream
   - id: push_main
     fragment: local-merge-pipeline
 
   # ============================ REMOTE MODE ==================================
-  # the pull request on the fork (origin), with no CI wait; a conflict goes to the developer
+  # the pull request on the fork (origin), with no CI wait; a conflict goes to the developer. Its own prompt:
+  # the fragment's targets the original in Fork + PR and the default repository otherwise (often the original
+  # in a fork's clone)
   - id: pr_open
     fragment: pr-pipeline
     agent: ci_pusher
+    prompt: |
+      Branch: `{{ steps.develop.output.branch }}` → base `{{ inputs.base_branch }}` of the fork.
+      {% if delegate_result %}The developer resolved the conflict and pushed: {{ delegate_result.text }}
+      {% endif %}
+      This repository is a fork: `origin` is the owner's fork, `upstream` the original. The pull request is on the
+      fork, from the fork to the fork: never on the original.
+      1. Read the fork's owner/name from `git remote get-url origin`.
+      2. Push the branch to `origin` (the fork): `git push -u origin {{ steps.develop.output.branch }}`. Never push to the original.
+      3. Make sure a pull request is open on the fork (reuse it if it exists; else
+         `gh pr create --repo <fork owner/name> --base {{ inputs.base_branch }} --head {{ steps.develop.output.branch }}`,
+         on GitLab `glab mr create --repo <fork owner/name> --target-branch {{ inputs.base_branch }}`), always with the
+         fork named explicitly, titled "Sync with the original: upstream/{{ inputs.base_branch }}" and this summary:
+         {{ steps.develop.output.summary }} ({{ steps.develop.output.commits_count }} commits brought in; tests:
+         {{ steps.suite.output.message if steps.suite.output else 'not run' }}).
+      4. Check its mergeability: a conflict with the base → conflict: true with what conflicts in `detail`. Do not
+         wait for checks.
+      pr_number is the PR number (GitHub) or the MR iid (GitLab).
     transitions:
       - when: "output.conflict"
         delegate:

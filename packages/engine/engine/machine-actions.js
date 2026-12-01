@@ -101,10 +101,10 @@ function real() {
     git: (args, cwd) => git(args, cwd),
     // fast-forwards the local base to the run's branch (packages/engine/engine/worktree.js mergeLocally) →
     // its result with base_commit (#289), the base's tip before the merge
-    async mergeLocal({ repo, dir, base, log }) {
+    async mergeLocal({ repo, dir, base, log, keepMerges = false }) {
       if (!dir) throw new Error('merge: local needs the run\'s git worktree (orchestrator.worktree on a git repository).');
       const baseCommit = await git(['rev-parse', `refs/heads/${base}`], repo).then((s) => s.trim(), () => null);
-      return { ...(await mergeLocally({ repo, dir, base, log })), base_commit: baseCommit };
+      return { ...(await mergeLocally({ repo, dir, base, log, keepMerges })), base_commit: baseCommit };
     },
     ship: ({ repo, base, tag, expect }) => shipRelease({ repo, base, tag, expect }),
     // #861: a Local run's push_main pushes the local base (a local-folder origin: fast-forwarded there)

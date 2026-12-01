@@ -398,34 +398,15 @@ function loadProjectRunsThrottled() {
   pvTimer = setTimeout(() => { pvTimer = null; if (state.view === 'project') loadProjectRuns('refresh'); }, wait);
 }
 
-// #197: a fork's line, how far its base is behind (and ahead of) the original (upstream facts of the record), with
-// Sync with the original; disabled with its reason when there is nothing to bring in or a run of the project is
-// in progress. A project that is not a fork: nothing.
-function upstreamStatusLine(pv, p) {
-  if (!p?.fork || typeof p.upstreamBehind !== 'number') return '';
-  const behind = p.upstreamBehind;
-  const parts = [behind ? t('project.upstream_behind', { count: behind }) : t('project.sync_fork_not_behind')];
-  if (p.upstreamAhead) parts.push(t('project.upstream_ahead', { count: p.upstreamAhead }));
-  const busy = (pv.runs || []).some((r) => r.status === 'running');
-  const reason = !behind ? t('project.sync_fork_not_behind') : busy ? t('project.sync_fork_run_in_progress') : '';
-  return `<div class="row pr-upstream">
-      <span class="badge ${behind ? 'warn' : ''}" data-testid="project-upstream-status">${esc(parts.join(' · '))}</span>
-      <button type="button" class="btn sm" id="pv-sync-fork" data-testid="project-sync-fork"${reason ? ` disabled aria-disabled="true" title="${esc(reason)}"` : ''}>${esc(t('project.sync_fork'))}</button>
-      ${reason ? `<span class="muted small" data-testid="project-sync-fork-reason">${esc(reason)}</span>` : ''}
-    </div>`;
-}
-
-// #197: starts the Sync fork workflow on the project (Local mode: merged into the local base, the fork's base
-// pushed); a roadmap with planned items is told its next stages start from the synced base first
+// #197: starts the Sync fork workflow on the project, on the base its facts were measured on (upstreamBase) and in
+// the project's mode (Remote: a pull request on the fork; else Local: merged into the local base, the fork's base
+// pushed); the line (ForkSync.statusLine, packages/ui-kit/fork-sync.js) shows its estimate and is disabled while
+// a run of the project is in progress; a roadmap with planned items is told its next stages start from the
+// synced base first
 async function startSyncFork(p) {
-  let planned = 0;
+  if (window.ForkSync.blockReason(p) || !(await window.ForkSync.confirmRoadmap(p))) return;
   try {
-    const roadmap = await api.getRoadmap(p.id);
-    planned = (roadmap?.stages || []).flatMap((s) => s.items || []).filter((x) => x.status === 'planned').length;
-  } catch { /* no roadmap: nothing to warn about */ }
-  if (planned && !(await confirmDialog(t('project.sync_fork'), t('project.sync_fork_roadmap_warning', { count: planned }), t('project.sync_fork'), { tone: 'primary' }))) return;
-  try {
-    const inputs = { repo_path: p.folder, base_branch: p.runDefaults?.base_branch || 'main', mode: 'local' };
+    const inputs = { repo_path: p.folder, base_branch: p.upstreamBase || p.runDefaults?.base_branch || 'main', mode: p.runDefaults?.mode === 'remote' ? 'remote' : 'local' };
     const out = await api.startRun({ file: 'sync-fork.yaml', inputs, mock: !!state.simulationOnly, projectId: p.id });
     if (!out?.runId) throw new Error(out?.error || 'the run did not start');
     showToast(t('project.sync_fork_started'));
@@ -439,7 +420,7 @@ function paintProjectHead(pv, p) {
     <div class="pr-head-info">
       <h1>${esc(p?.name || t('project.project'))}</h1>
       ${p?.description ? `<p class="muted">${esc(p.description)}</p>` : ''}
-      ${upstreamStatusLine(pv, p)}
+      ${window.ForkSync.statusLine(p, { button: 'id="pv-sync-fork"', estimate: true })}
     </div>
     <div class="row">
       <button class="btn ghost" id="pv-open-folder" ${p?.exists ? '' : 'disabled'}>${t('project.open_folder')}</button>

@@ -15,21 +15,11 @@
 
 const onboardingUnfinished = (p) => p.onboarding?.finished === false;
 
-// #197: a fork's line (data-testid="project-upstream-status"), how far its base is behind (and ahead of) the
-// original, from the upstream facts projects:list adds to a fork's record, with Sync with the original
-// (data-act="sync-fork": the Start panel on sync-fork.yaml), disabled with the reason when there is nothing to
-// bring in. A project that is not a fork (or whose facts are unknown) shows nothing.
-function upstreamLine(p) {
-  if (!p.fork || typeof p.upstreamBehind !== 'number') return '';
-  const behind = p.upstreamBehind;
-  const parts = [behind ? t('project.upstream_behind', { count: behind }) : t('project.sync_fork_not_behind')];
-  if (p.upstreamAhead) parts.push(t('project.upstream_ahead', { count: p.upstreamAhead }));
-  const reason = behind ? '' : t('project.sync_fork_not_behind');
-  return `<div class="row">
-        <span class="badge ${behind ? 'warn' : ''}" data-testid="project-upstream-status">${esc(parts.join(' · '))}</span>
-        <button type="button" class="btn sm" data-act="sync-fork" data-testid="project-sync-fork"${reason ? ` disabled aria-disabled="true" title="${esc(reason)}"` : ''}>${esc(t('project.sync_fork'))}</button>
-      </div>`;
-}
+// #197: a fork's line (ForkSync.statusLine, packages/ui-kit/fork-sync.js), how far its base is behind (and ahead
+// of) the original, from the upstream facts projects:list adds to a fork's record, with Sync with the original
+// (data-act="sync-fork": the Start panel on sync-fork.yaml, with its mode), disabled with the reason when there
+// is nothing to bring in or a run of the project is in progress. A project that is not a fork shows nothing.
+const upstreamLine = (p) => window.ForkSync.statusLine(p, { button: 'data-act="sync-fork"' });
 
 async function refreshProjects() {
   state.projects = await api.listProjects();
@@ -83,7 +73,7 @@ async function onProjectsClick(e) {
     return;
   }
   if (act.dataset.act === 'run') openDrawer({ project: p.id });
-  if (act.dataset.act === 'sync-fork') openDrawer({ project: p.id, workflow: 'sync-fork.yaml' });
+  if (act.dataset.act === 'sync-fork' && !window.ForkSync.blockReason(p) && (await window.ForkSync.confirmRoadmap(p))) openDrawer({ project: p.id, workflow: 'sync-fork.yaml' });
   if (act.dataset.act === 'open') api.openPath(p.folder);
   if (act.dataset.act === 'continue') window.ProjectWizard.open({ projectId: p.id });
   if (act.dataset.act === 'edit') window.Actions.call('openProject', p.id, { settings: true });

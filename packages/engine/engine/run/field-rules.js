@@ -228,6 +228,8 @@
     entry('steps[].transitions[].set', 'all', 'map', 'transition set must be a map of run variables.'),
     entry('steps[].transitions[].status', 'all', 'one of', `transition status must be one of ${END_STATUSES.join(', ')}.`, { values: END_STATUSES }),
     entry('steps[].transitions[].merge', 'all', 'one of', 'transition merge must be "local".', { values: ['local'] }),
+    // #197: `merge: local` merges a moved base into the branch instead of rebasing it (a fork's sync keeps its merge)
+    entry('steps[].transitions[].keep_merges', 'all', 'boolean', 'transition keep_merges must be true or false.'),
     // `ship: { tag }` (#260): only the answer a person gives at a decision gate ships a release
     entry('steps[].transitions[].ship.tag', 'all', 'non-blank value', 'transition ship needs a tag (ship: { tag: "{{ inputs.version }}" }).', { template: true, required: true }),
     // #470 (SEC-5): variables passed to agents and commands beyond the allowlist (packages/engine/engine/child-env.js)

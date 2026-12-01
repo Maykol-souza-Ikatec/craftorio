@@ -98,7 +98,7 @@ const methods = {
         if (action || t.merge === 'local' || t.ship) this.machine.transitionFault({ stepId: step.id, action, merge: t.merge === 'local' });
         if (action) await this.runAction(action);
         // `merge: local`: the engine merges the run's branch into the local base (no push, no PR)
-        if (t.merge === 'local') await this.mergeWorktreeLocally();
+        if (t.merge === 'local') await this.mergeWorktreeLocally({ keepMerges: t.keep_merges === true });
         // `ship: { tag }` (#260): the local base is pushed and tagged, after the merge when there is one
         if (t.ship) await this.shipRelease(step, t.ship, scope);
       };
@@ -726,12 +726,13 @@ const methods = {
   // branch, rebasing it first when the base moved; see mergeLocally in packages/engine/engine/worktree.js.
   // A failure (conflict, uncommitted changes where the base is checked out) fails the run with
   // the reason; its branch keeps the work, so the run can be resumed after fixing it.
-  async mergeWorktreeLocally() {
+  // #197: the transition's `keep_merges: true` merges a moved base into the branch instead of rebasing it.
+  async mergeWorktreeLocally({ keepMerges = false } = {}) {
     const wt = this.worktree;
     const log = (level, message) => this.emitEvent('log', { level, message });
     // base_commit (#289): the base's tip before the merge, so run:diff can list the run's commits once
     // its branch is deleted, even after a rebase (ready.commit is then below the base's own commits)
-    const { base_commit: baseCommit, ...r } = await this.machine.mergeLocal({ repo: wt?.repo, dir: wt?.dir, base: wt?.base, log });
+    const { base_commit: baseCommit, ...r } = await this.machine.mergeLocal({ repo: wt?.repo, dir: wt?.dir, base: wt?.base, log, keepMerges });
     if (r.skipped) {
       this.emitEvent('action.executed', { command: 'merge: local', skipped: true, output: r.output });
       return;

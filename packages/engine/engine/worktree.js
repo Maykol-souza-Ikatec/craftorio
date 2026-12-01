@@ -278,12 +278,20 @@ async function syncForkBase(root, base, log = () => {}) {
   } else {
     const { moved, reason } = await fastForwardBase({ repo: root, base, target: upstream });
     if (!moved && /has commits that are not in/.test(reason)) {
-      // #197: a fast-forward can never bring the original in: the counts (the fetch above) and the way to merge it
+      // #197: a fast-forward can never bring the original in: the counts (the fetch above), and the way to merge it
+      // when the original has something to bring (a synced base is only ahead: nothing to point to)
       const { ahead, behind } = await compareWithRemote({ root, base, remote: 'upstream', fetch: false });
-      log('warn', `worktree (fork): ${reason}; the local ${base} was left as it is (${commitCount(ahead)} ahead, ${commitCount(behind)} behind): merge the original into it with Sync with the original (the sync-fork workflow) on the Projects screen`);
+      const counts = `${commitCount(ahead)} ahead, ${commitCount(behind)} behind`;
+      log('warn', `worktree (fork): ${reason}; the local ${base} was left as it is (${counts})${behind ? ': merge the original into it with Sync with the original (the sync-fork workflow) on the Projects screen' : ''}`);
     } else if (!moved) log('warn', `worktree (fork): ${reason}; the local ${base} was left as it is`);
   }
-  // the fork's default branch only ever carries the original's commits: a fast-forward push, never forced
+  // the fork's <base> follows the original with a fast-forward push, never forced. #197: once Sync with the
+  // original pushed a <base> with the fork's own commits, origin/<base> already holds upstream/<base> (or is
+  // ahead of it): nothing to push, and a push would only be refused as not a fast-forward
+  if (await git(['merge-base', '--is-ancestor', upstream, `refs/remotes/origin/${base}`], root).then(() => true, () => false)) {
+    log('info', `worktree (fork): origin/${base} already has upstream/${base} (${tip.slice(0, 8)}); nothing pushed`);
+    return `upstream/${base}`;
+  }
   await git(['push', '--end-of-options', 'origin', `${upstream}:refs/heads/${base}`], root, { timeout: FETCH_TIMEOUT_MS, auth: true })
     .then(() => log('info', `worktree (fork): origin/${base} synced with upstream/${base} (${tip.slice(0, 8)})`), (e) => warn(`could not push ${base} to origin (the fork)`, e));
   return `upstream/${base}`;
@@ -609,9 +617,12 @@ async function rebaseOnto(dir, ref, root) {
  *      the base is checked out (refused when that checkout has uncommitted changes to tracked
  *      files), or by moving the ref (compare-and-swap) when it is checked out nowhere.
  * History stays linear and nothing else is touched: no push, no fetch.
- * @returns {Promise<{ branch, base, commit, checkout, rebased }>}
+ * #197 keepMerges (the transition's `keep_merges: true`, workflows/sync-fork.yaml): step 2 merges the moved base
+ * into the branch instead (a merge commit), so a branch that carries a merge (the original merged into a fork)
+ * keeps it; a rebase would replay the merged commits as copies and drop its conflict resolutions.
+ * @returns {Promise<{ branch, base, commit, checkout, rebased, merged }>}
  */
-async function mergeLocally({ repo, dir, base, log = () => {} }) {
+async function mergeLocally({ repo, dir, base, log = () => {}, keepMerges = false }) {
   const root = await repoRoot(repo);
   if (!root) throw new Error(`local merge: ${repo} is not a git repository.`);
   if (!base || !(await refExists(root, `refs/heads/${base}`))) throw new Error(`local merge: the local branch "${base}" does not exist.`);
@@ -622,7 +633,19 @@ async function mergeLocally({ repo, dir, base, log = () => {} }) {
     throw new Error(`local merge: the run's worktree has uncommitted changes on ${branch}; commit them first.`);
   }
   let rebased = false;
-  if (!(await git(['merge-base', '--is-ancestor', base, branch], root).then(() => true, () => false))) {
+  let merged = false;
+  const moved = !(await git(['merge-base', '--is-ancestor', base, branch], root).then(() => true, () => false));
+  if (moved && keepMerges) {
+    log('info', `local merge: ${base} moved since ${branch} started; merging it into ${branch} (its merges kept)`);
+    try {
+      await git([...(await identityArgs(root)), 'merge', '--no-edit', '--end-of-options', base], dir);
+    } catch {
+      const files = String(await tryGit(['diff', '--name-only', '--diff-filter=U'], dir) || '').split('\n').filter(Boolean);
+      await tryGit(['merge', '--abort'], dir);
+      throw new Error(`local merge: ${branch} conflicts with the local ${base}${files.length ? ` in ${files.join(', ')}` : ''}. The branch was left as it was; merge ${base} into it, resolve the conflict and merge again.`);
+    }
+    merged = true;
+  } else if (moved) {
     log('info', `local merge: ${base} moved since ${branch} started; rebasing ${branch} onto it`);
     const r = await rebaseOnto(dir, base, root);
     if (!r.ok) {
@@ -643,7 +666,7 @@ async function mergeLocally({ repo, dir, base, log = () => {} }) {
     await git(['update-ref', `refs/heads/${base}`, commit, old], root);
   }
   log('info', `local merge: ${base} fast-forwarded to ${branch} (${commit.slice(0, 8)})${checkout ? ` in ${checkout.dir}` : ''}; nothing pushed`);
-  return { branch, base, commit, checkout: checkout?.dir || null, rebased };
+  return { branch, base, commit, checkout: checkout?.dir || null, rebased, merged };
 }
 
 /**
