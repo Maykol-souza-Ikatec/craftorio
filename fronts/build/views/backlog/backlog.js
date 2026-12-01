@@ -218,7 +218,7 @@
     shownData = merged ? null : dataKey(bl.projectId, data);
     busyChecked = null;
     // selected issues that left To do (assigned, closed) are dropped from the selection
-    const ok = new Set((data?.issues || []).filter(selectable).map((i) => i.number));
+    const ok = new Set((data?.issues || []).filter(selectable).map(RoadmapModel.issueKey)); // #207: selected by issue key
     for (const n of [...bl.selected]) if (!ok.has(n)) bl.selected.delete(n);
     // labels no synced issue has any more leave the filter
     if (data?.issues) setLabels(pruneLabels(bl.labels, data.issues));
@@ -409,8 +409,8 @@
   }
 
   // "Enrich" (#103; #648: write-doc in the Documents editor, window.writeDocForCard): the prompt is the issue (DuoIssue.issuePrompt)
-  function enrichIssue(number) {
-    const issue = bl.data?.issues?.find((i) => i.number === number);
+  function enrichIssue(key) {
+    const issue = issueOf(key);
     if (!issue) return;
     const full = { number: issue.number, title: issue.title, url: issue.url, body: issue.body || '', labels: issue.labels || [] };
     window.writeDocForCard({
@@ -508,10 +508,10 @@
     if (r && (r.waiting || r.status === 'running')) why.push(t(r.waiting ? 'backlog.run_waiting_for_approval' : 'backlog.run_in_progress', { workflow: r.workflow || 'workflow' }));
     return why;
   }
-  const busySelected = () => (bl.data?.issues || []).filter((i) => bl.selected.has(i.number) && isShown(i) && inFlight(i).length);
+  const busySelected = () => (bl.data?.issues || []).filter((i) => bl.selected.has(RoadmapModel.issueKey(i)) && isShown(i) && inFlight(i).length);
   // The issues the assignment sends: without the busy ones unless the user assigns them anyway.
   function assignNumbers() {
-    const skip = $b('#assign-skip-busy')?.checked ? new Set(busySelected().map((i) => i.number)) : new Set();
+    const skip = $b('#assign-skip-busy')?.checked ? new Set(busySelected().map(RoadmapModel.issueKey)) : new Set();
     return shownSelected().filter((n) => !skip.has(n));
   }
 
@@ -523,7 +523,7 @@
     const count = busy.length;
     box.innerHTML = `
       <span class="warn-text small"><b>${t('backlog.selected_issues_in_flight', { count })}</b> ${t('backlog.starting_again_may_duplicate', { count })}</span>
-      <ul class="small">${busy.map((i) => `<li>#${i.number} ${esc(i.title)}: ${esc(inFlight(i).join(', '))}</li>`).join('')}</ul>
+      <ul class="small">${busy.map((i) => `<li>${RoadmapModel.issueLabel(i)} ${esc(i.title)}: ${esc(inFlight(i).join(', '))}</li>`).join('')}</ul>
       <label class="check"><input type="checkbox" id="assign-skip-busy" checked /><span>${t('backlog.skip_busy_uncheck_to_assign_anyway', { count })}</span></label>`;
     $b('#assign-skip-busy').onchange = updateAssignNote;
   }
@@ -544,7 +544,7 @@
     $b('#btn-assign-ok').disabled = !n || tooMany;
     const note = $b('#assign-note');
     note.className = `small ${n && !tooMany ? 'muted' : 'warn-text'}`;
-    const what = group ? `${t('backlog.assign_group_closing', { n, request: platformOf(bl.data?.platform).request.short, numbers: numbers.map((x) => `#${x}`).join(', ') })} ` : '';
+    const what = group ? `${t('backlog.assign_group_closing', { n, request: platformOf(bl.data?.platform).request.short, numbers: numbers.map(RoadmapModel.keyLabel).join(', ') })} ` : '';
     note.textContent = !n ? t('backlog.nothing_to_start_every_selected_issue')
       : tooMany ? t('backlog.one_run_takes_at_most_value', { value: maxGroup() })
         : mock ? t('backlog.assign_simulated_runs_note', { ...runCount, what })
@@ -564,7 +564,7 @@
     } catch (e) { bl.error = errMsg(e); render(); return; }
     if (!bl.workflows.length) { bl.error = 'No workflow has a task input to receive the issues.'; render(); return; }
     // in the order selected (the order the runs start, or the order of a group's task)
-    const issues = shownSelected().map((n) => (bl.data?.issues || []).find((i) => i.number === n)).filter(Boolean);
+    const issues = shownSelected().map(issueOf).filter(Boolean);
     $b('#assign-issues').innerHTML = issues.map((i) => `<li title="${esc(`${RoadmapModel.issueLabel(i)} ${i.title}`)}"><span class="num">${RoadmapModel.issueLabel(i)}</span><span class="title">${esc(i.title)}</span></li>`).join('');
     const sel = $b('#assign-workflow');
     // #40: a repository workflow whose run is refused until the owner accepts it is marked (an edited workspace
@@ -604,12 +604,12 @@
   // Both return the issues left out (not To do any more, or not synced).
   async function assignGroup({ issues, workflow, inputs }) {
     const todo = (bl.data?.issues || []).filter(selectable);
-    const numbers = issues.filter((n) => todo.some((i) => i.number === n));
-    const skipped = issues.filter((n) => !numbers.includes(n));
+    const numbers = issues.map((n) => RoadmapModel.issueKeyOf(n, { issues: bl.data?.issues })).filter((k) => todo.some((i) => RoadmapModel.issueKey(i) === k)); // #207: keys
+    const skipped = issues.filter((n) => !numbers.includes(RoadmapModel.issueKeyOf(n, { issues: bl.data?.issues })));
     if (!numbers.length) return skipped;
     // from the Roadmap screen (the Product Owner's drawer there): to the Board, where the selection shows
     if (bl.mode === 'roadmap') { bl.mode = bl.board; switchScreen('backlog'); }
-    if (numbers.some((n) => !isShown(todo.find((i) => i.number === n)))) {
+    if (numbers.some((n) => !isShown(issueOf(n)))) {
       bl.q = '';
       $b('#bl-search').value = '';
       setLabels([]);
@@ -624,8 +624,8 @@
 
   async function roadmapGroup({ issues, workflow, inputs, reason, modeReason, origin, cost, estimated }) {
     // (#253: an epic is left out, like an issue that is not synced)
-    const list = issues.map((n) => (bl.data?.issues || []).find((i) => i.number === n)).filter((i) => i && !i.isEpic);
-    const skipped = issues.filter((n) => !list.some((i) => i.number === n));
+    const list = issues.map((n) => issueOf(RoadmapModel.issueKeyOf(n, { issues: bl.data?.issues }))).filter((i) => i && !i.isEpic);
+    const skipped = issues.filter((n) => !list.some((i) => RoadmapModel.issueKey(i) === RoadmapModel.issueKeyOf(n, { issues: bl.data?.issues })));
     if (!list.length) return skipped;
     const wf = (await projectWorkflows(bl.projectId)).find((w) => w.file === workflow);
     await window.BacklogRoadmap.addStage(roadmapCtx(), bl.data, {
@@ -655,7 +655,7 @@
   }
 
   // Selected issues the roadmap already plans (not started): assigning them takes them out of it.
-  const planned = (numbers) => (bl.data?.issues || []).filter((i) => numbers.includes(i.number) && ['planned', 'failed'].includes(i.roadmap?.status));
+  const planned = (numbers) => (bl.data?.issues || []).filter((i) => numbers.includes(RoadmapModel.issueKey(i)) &&['planned', 'failed'].includes(i.roadmap?.status));
   async function submitAssign(e) {
     e.preventDefault();
     const choice = $b('#assign-workflow').value;
@@ -712,7 +712,7 @@
     setRelease: (id) => { bl.release = String(id || ''); save(RELEASE_KEY, bl.release); render(); },
   });
 
-  const issueOf = (number) => (bl.data?.issues || []).find((i) => i.number === number); // the loaded issue numbered `number`
+  const issueOf = (key) => (bl.data?.issues || []).find((i) => RoadmapModel.issueKey(i) === RoadmapModel.issueKeyOf(key)); // #207: the loaded issue of key `key` ("L-<n>", a number, or the attribute's text)
 
   // ---- rendering ---------------------------------------------------------------------------
   const matches = (i) => {
@@ -729,7 +729,7 @@
   const isShown = (i) => inState(i) && matches(i);
   // Selected issues the filters hide stay selected, but are neither counted nor assigned.
   function shownSelected() {
-    const shown = new Set((bl.data?.issues || []).filter(isShown).map((i) => i.number));
+    const shown = new Set((bl.data?.issues || []).filter(isShown).map(RoadmapModel.issueKey));
     return [...bl.selected].filter((n) => shown.has(n));
   }
   const filtering = () => !!bl.q || bl.labels.length > 0 || !!bl.epic;
@@ -855,7 +855,7 @@
   // The other issues of the same run (a group sent as one run: one branch, one PR/MR).
   const groupBadge = (others) => (others?.length
     ? `<span class="badge bl-group" title="${t('backlog.one_run_one_branch_and_one')}">${t('backlog.grouped_with')} ${esc(others.map((n) => `#${n}`).join(', '))}</span>` : '');
-  const checkbox = (i) => (selectable(i) ? `<input type="checkbox" class="bl-check" data-sel="${i.number}" aria-label="${t('backlog.select_number', { number: i.number })}"${bl.selected.has(i.number) ? ' checked' : ''} />` : '');
+  const checkbox = (i) => (selectable(i) ? `<input type="checkbox" class="bl-check" data-sel="${RoadmapModel.issueKey(i)}" aria-label="${t('backlog.select_number', { number: i.number })}"${bl.selected.has(RoadmapModel.issueKey(i)) ? ' checked' : ''} />` : '');
   // What the automation is doing with the issue: its roadmap place, its latest run, the gate waiting for you.
   function status(i) {
     // its place in the roadmap ("Roadmap: stage 2", backlog-roadmap.js)
@@ -887,9 +887,9 @@
   // menu.js) has Enrich in Write & Review (#103: prefilled, nothing starts by itself), Show on map and Archive
   // (refused, its reason in its tooltip, while planned or running); an archived issue has Restore.
   function issueMenu(i) {
-    if (isArchived(i)) return `<button class="btn sm ghost" type="button" data-restore="${i.number}" data-testid="backlog-restore" title="${t('backlog.reopen_it_on_the_platform_and')}">${t('backlog.restore')}</button>`;
+    if (isArchived(i)) return `<button class="btn sm ghost" type="button" data-restore="${RoadmapModel.issueKey(i)}" data-testid="backlog-restore" title="${t('backlog.reopen_it_on_the_platform_and')}">${t('backlog.restore')}</button>`;
     if (i.state !== 'open') return '';
-    const [open, label, n] = [bl.menu === i.number, t('backlog.actions_for_number', { number: i.number }), i.number];
+    const [open, label, n] = [bl.menu === RoadmapModel.issueKey(i), t('backlog.actions_for_number', { number: i.number }), RoadmapModel.issueKey(i)]; // #207: by issue key
     return `<span class="bl-menu-wrap"><button class="btn sm ghost" type="button" data-menu="${n}" data-testid="backlog-issue-menu" aria-haspopup="menu" aria-expanded="${open}" aria-label="${label}" title="${esc(t('backlog.actions'))}">⋯</button>${open ? Menu.menuHtml([
       // #90: an outside issue waits for the owner's Approve before any run, Enrich's included
       { id: 'enrich', label: t('backlog.enrich_in_documents'), title: t('backlog.enrich_this_issue_in_write_review'), disabledReason: window.BacklogOutside?.runBlockReason(i) || '', testid: 'backlog-enrich', attrs: `data-enrich="${n}"` },
@@ -913,7 +913,7 @@
     const host = PLATFORMS[bl.data?.platform]?.label || 'the platform';
     const st = issueState(i);
     return `
-      <div class="pr-run bl-issue${open ? ' open' : ''}${bl.selected.has(i.number) ? ' selected' : ''}" data-n="${i.number}" data-testid="backlog-issue">
+      <div class="pr-run bl-issue${open ? ' open' : ''}${bl.selected.has(RoadmapModel.issueKey(i)) ? ' selected' : ''}" data-n="${i.number}" data-testid="backlog-issue">
         <div class="bl-row" data-act="toggle">
           <span class="bl-sel">${checkbox(i)}</span>
           <span class="bl-state ${st}" title="${st === 'open' ? t('backlog.open') : st === 'archived' ? t('backlog.archived') : t('backlog.closed')}"></span>
@@ -939,10 +939,10 @@
   }
 
   const card = (i) => `
-    <div class="bl-card${bl.selected.has(i.number) ? ' selected' : ''}" data-n="${i.number}">
+    <div class="bl-card${bl.selected.has(RoadmapModel.issueKey(i)) ? ' selected' : ''}" data-n="${i.number}">
       <div class="bl-card-head">${checkbox(i)}<span class="bl-num mono">${RoadmapModel.issueLabel(i)}</span><a class="bl-card-title" href="${esc(i.url)}" target="_blank" rel="noopener" title="${t('backlog.open_on_value', { value: esc(PLATFORMS[bl.data?.platform]?.label || 'the platform') })}">${esc(i.title)}</a>${issueMenu(i)}</div>
       <div class="bl-labels">${refreshedBadge(i)}${discoveryBadge(i)}${epicBadge(i)}${triage(i)}${labels(i)}${window.BacklogOutside?.row(i) || ''}</div>
-      ${tasks(i)}<button type="button" class="btn sm ghost bl-card-map" data-show-map="${i.number}" data-testid="show-on-map" title="${t('backlog.open_the_project_city_with_the_2')}">${t('backlog.show_on_the_map')}</button>
+      ${tasks(i)}<button type="button" class="btn sm ghost bl-card-map" data-show-map="${RoadmapModel.issueKey(i)}" data-testid="show-on-map" title="${t('backlog.open_the_project_city_with_the_2')}">${t('backlog.show_on_the_map')}</button>
       ${prBadges(i) || status(i) ? `<div class="bl-card-run">${prBadges(i)}${status(i)}</div>` : ''}
     </div>`;
 
@@ -969,9 +969,9 @@
   // confirm naming them. Issues that cannot be archived (archiveBlockReason) are left out of it; a
   // refusal or a failure is reported per issue and the others still go through. True when it was sent.
   async function archive(numbers) {
-    const issues = (bl.data?.issues || []).filter((i) => numbers.includes(i.number));
-    const blocked = issues.filter((i) => archiveBlockReason(i)).map((i) => `#${i.number}: ${archiveBlockReason(i)}`);
-    const ok = issues.filter((i) => !archiveBlockReason(i)).map((i) => i.number);
+    const issues = (bl.data?.issues || []).filter((i) => numbers.includes(RoadmapModel.issueKey(i))); // #207: issue keys
+    const blocked = issues.filter((i) => archiveBlockReason(i)).map((i) => `${RoadmapModel.issueLabel(i)}: ${archiveBlockReason(i)}`);
+    const ok = issues.filter((i) => !archiveBlockReason(i)).map(RoadmapModel.issueKey);
     if (!ok.length) { bl.error = blocked.length ? t('backlog.not_archived', { reasons: blocked.join(' · ') }) : null; render(); return false; }
     if (!await confirmDialog(t('backlog.archive_issues_title', { count: ok.length }), archiveConfirmText(ok, bl.data?.platform || bl.platform), t('backlog.archive'))) return false;
     try {
@@ -1015,7 +1015,7 @@
           primary: true,
           title: list.map((i) => `#${i.number} ${i.title}`).join('\n'),
           attrs: { 'data-testid': 'backlog-deprioritized-archive' },
-          onClick: async () => { if (await archive(list.map((i) => i.number))) { save(deprioritizedKey(), '1'); render(); } },
+          onClick: async () => { if (await archive(list.map(RoadmapModel.issueKey))) { save(deprioritizedKey(), '1'); render(); } },
         },
         // its click is handled on the alerts box (bind), where the dismissal is remembered
         { label: t('common.dismiss'), attrs: { 'data-deprioritized-dismiss': '', 'data-testid': 'backlog-deprioritized-dismiss' } },
@@ -1346,7 +1346,7 @@
     // #238: disabled (with the reasons) when no selected issue can be archived
     $b('#btn-bl-archive').classList.toggle('hidden', !n);
     $b('#btn-bl-archive').textContent = t('backlog.archive_n', { n });
-    const blocked = (bl.data?.issues || []).filter((i) => shownSelected().includes(i.number) && archiveBlockReason(i));
+    const blocked = (bl.data?.issues || []).filter((i) => shownSelected().includes(RoadmapModel.issueKey(i)) && archiveBlockReason(i));
     $b('#btn-bl-archive').disabled = !!n && blocked.length === n;
     $b('#btn-bl-archive').title = blocked.length
       ? blocked.map((i) => `#${i.number}: ${archiveBlockReason(i)}`).join('\n')
@@ -1550,7 +1550,7 @@
       if (bl.mode === 'roadmap' && await window.BacklogRoadmap.onClick(e, roadmapCtx(), bl.data)) return;
       const check = e.target.closest('[data-sel]');
       if (check) {
-        const n = Number(check.dataset.sel);
+        const n = RoadmapModel.issueKeyOf(check.dataset.sel); // #207: the issue's key
         if (check.checked) bl.selected.add(n); else bl.selected.delete(n);
         render();
         return;
@@ -1578,12 +1578,12 @@
       const gate = e.target.closest('[data-gate]');
       if (gate) { openGate(gate); return; }
       const enrich = e.target.closest('[data-enrich]'), onMap = e.target.closest('[data-show-map]'); // #375: the issue's impact preview on its project's city
-      if (onMap) { bl.menu = null; window.ProjectCityImpact?.showIssue(bl.projectId, issueOf(Number(onMap.dataset.showMap))); return; } if (enrich) { if (enrich.getAttribute('aria-disabled') === 'true') return; bl.menu = null; render(); enrichIssue(Number(enrich.dataset.enrich)); return; }
-      // #238: an issue's actions menu, its Archive, and Restore
-      const menu = e.target.closest('[data-menu]'), arch = e.target.closest('[data-archive]'), back = e.target.closest('[data-restore]');
-      if (menu) { bl.menu = bl.menu === Number(menu.dataset.menu) ? null : Number(menu.dataset.menu); render(); return; }
-      if (arch) { if (arch.getAttribute('aria-disabled') === 'true') return; bl.menu = null; render(); await archive([Number(arch.dataset.archive)]); return; }
-      if (back) { await restore(Number(back.dataset.restore)); return; }
+      if (onMap) { bl.menu = null; window.ProjectCityImpact?.showIssue(bl.projectId, issueOf(onMap.dataset.showMap)); return; } if (enrich) { if (enrich.getAttribute('aria-disabled') === 'true') return; bl.menu = null; render(); enrichIssue(enrich.dataset.enrich); return; }
+      // #238: an issue's actions menu, its Archive, and Restore (#207: by issue key, "L-<n>" a local issue)
+      const menu = e.target.closest('[data-menu]'), arch = e.target.closest('[data-archive]'), back = e.target.closest('[data-restore]'), keyAt = (el, k) => RoadmapModel.issueKeyOf(el.dataset[k]);
+      if (menu) { bl.menu = bl.menu === keyAt(menu, 'menu') ? null : keyAt(menu, 'menu'); render(); return; }
+      if (arch) { if (arch.getAttribute('aria-disabled') === 'true') return; bl.menu = null; render(); await archive([keyAt(arch, 'archive')]); return; }
+      if (back) { await restore(keyAt(back, 'restore')); return; }
       if (e.target.closest('.bl-menu, a, [data-approve-outside]')) return;
       const row = e.target.closest('[data-act="toggle"]');
       if (!row) return;

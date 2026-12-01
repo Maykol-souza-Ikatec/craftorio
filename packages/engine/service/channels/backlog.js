@@ -253,12 +253,13 @@ module.exports = (ctx) => {
         if (!preview && !run.mock) simulation.refuseReal('a save to GitHub/GitLab');
         const data = run.projectId ? backlog.readBacklog(ctx.ws.backlog, run.projectId) : null;
         const proj = run.projectId ? projects.listProjects(ctx.ws.projects).find((p) => p.id === run.projectId) : null;
-        const number = backlog.runIssues(run)[0]?.number;
+        const first = backlog.runIssues(run)[0];
+        const key = first ? RoadmapModel.issueKey(first) : null; // #207: the run's own issue, never a local one of the same number
         const res = await backlog.saveRunToIssue({
           run, mode, preview: !!preview,
           platform: backlog.platformOf(proj, data?.platform || workspace.readSettings(ctx.ws).backlogPlatform),
           repo: data?.repo || proj?.repo,
-          cached: (data?.issues || []).find((i) => i.number === number) || null,
+          cached: (data?.issues || []).find((i) => RoadmapModel.issueKey(i) === key) || null,
           dir: ctx.ws.backlog, projectId: run.projectId,
         });
         return { ...res, backlog: res.saved && data ? current(run.projectId) : null };

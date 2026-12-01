@@ -477,7 +477,7 @@ function propose(dir, projectId, proposal, { replace = false, issues = [], alive
     ...s,
     items: (s?.items || []).map((x) => {
       const refs = Array.isArray(x?.issues) && x.issues.length ? x.issues : x?.number ? [x] : [];
-      return { ...x, number: undefined, issues: refs.filter((i) => !archived.has(issueKey(i))) };
+      return { ...x, number: undefined, issues: refs.filter((i) => !archived.has(issueKeyOf(i))) };
     }).filter((x) => x.issues.length),
   }));
   let dropped = [];
@@ -494,7 +494,7 @@ function propose(dir, projectId, proposal, { replace = false, issues = [], alive
       items: (s?.items || []).map((x) => {
         const refs = Array.isArray(x?.issues) && x.issues.length ? x.issues : x?.number ? [x] : [];
         const keep = refs.filter((i) => !have.has(keyOf(i)));
-        dropped = dropped.concat(refs.filter((i) => !keep.includes(i)).map(refNumber));
+        dropped = dropped.concat(refs.filter((i) => !keep.includes(i)).map((i) => (typeof i === 'string' && /^L-/i.test(i) ? keyOf(i) : refNumber(i))));
         return { ...x, id: null, number: undefined, issues: keep };
       }).filter((x) => x.issues.length),
     }));

@@ -12,6 +12,7 @@ const { displayName } = require('@craftorio/shared/display-name');
 const runs = require('../../domains/run/runs');
 const { startStep } = require('@craftorio/shared/run-progress-model');
 const sessionCache = require('@craftorio/shared/session-cache');
+const { issueKeyOf } = require('@craftorio/shared/roadmap-model');
 const supervisor = require('../../domains/supervisor/supervisor');
 const { gitOut } = require('../common');
 
@@ -225,10 +226,11 @@ module.exports = (ctx) => {
   // its kept-work question (keptWorkQuestion), or null (#112: starting the same issues again would
   // redo that work; resuming that run keeps it).
   function keptWorkForIssues(issues) {
-    const numbers = new Set((issues || []).map((i) => Number(i?.number ?? i)).filter(Boolean));
-    if (!numbers.size || !ctx.ws) return null;
+    // #207: by issue key: a run of the local L-17 kept no work for the platform's #17
+    const keys = new Set((issues || []).filter((i) => i != null && i !== '').map((i) => issueKeyOf(i)).filter(Boolean));
+    if (!keys.size || !ctx.ws) return null;
     const ended = runs.listRuns(ctx.ws.runs)
-      .filter((r) => r.status !== 'running' && !ctx.runAlive(r.runId) && (r.issues || []).some((i) => numbers.has(Number(i.number))))
+      .filter((r) => r.status !== 'running' && !ctx.runAlive(r.runId) && (r.issues || []).some((i) => keys.has(issueKeyOf(i))))
       .sort((a, b) => String(b.runId).localeCompare(String(a.runId)));
     for (const r of ended) {
       const work = runWorktreeWork(r.runId);
