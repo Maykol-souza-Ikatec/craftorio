@@ -138,7 +138,6 @@ function trustCache(read) {
     return seen.get(key);
   };
 }
-const GH_WRITE = ['admin', 'maintain', 'write'];
 
 // GitHub: the checks, the review decision with its latest reviews, the unresolved review threads
 async function ghMonitor(pr, t, reader, url) {
@@ -159,8 +158,9 @@ async function ghMonitor(pr, t, reader, url) {
 // #811: what a GitHub PR asks for → requests (fetchPrMonitor's): the unresolved review threads (their first comment),
 // the reviews asking for changes (each author's latest, while it still asks), the failed checks (trusted: CI)
 async function ghRequests(pr, t, reader, url, { threads, checks }) {
-  const trusted = trustCache((login) => reader(github.cli, ['api', `repos/${t.repo}/collaborators/${login}/permission`, ...github.apiHostArgs({ host: t.host })])
-    .then((r) => GH_WRITE.includes(String(r?.permission || '').toLowerCase())));
+  const permission = (login) => { const c = github.permissionCommand({ host: t.host, path: t.repo }, login); return reader(c.cli, c.args); };
+  const trusted = trustCache((login) => permission(login)
+    .then((r) => github.WRITE_PERMISSIONS.includes(String(r?.permission || '').toLowerCase())));
   const list = [...ghThreadRequests(threads, url), ...ghReviewRequests(pr, url), ...failedCheckRequests(checks, url)];
   return withTrust(list, (r) => trusted(r.login));
 }

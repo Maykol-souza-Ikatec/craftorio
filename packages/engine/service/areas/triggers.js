@@ -11,7 +11,10 @@
 // its issue (`issues:`, the #112 duplicate-work guard), and the issue or PR it came from one comment
 // with the run's id and the human gate it reaches (or its end), through the platform adapters
 // (backlog.js issueSaveCommand / prCommentCommand). A rule naming a repository workflow the owner has
-// not accepted at HEAD is refused with it (#485). Under
+// not accepted at HEAD is refused with it (#485). A rule naming a bundled workflow (the app's own, shipped and
+// reviewed with the release, its tools and providers not the repository's) needs no acceptance: the rule only picks
+// which one runs, the owner's switch in Settings turns the project's triggers on, a PR comment starts it only when
+// its author may push (authorizerOf) and a fork's CI run never does. Under
 // CRAFTORIO_SIMULATION_ONLY=1 the platform is never read nor written and a run would be a mock one.
 // The state (seen event ids, the last event, the runs started) is <workspace>/backlog/triggers/<id>.json;
 // the project page reads it with the rules through triggers:status (channels/triggers.js).
@@ -96,6 +99,8 @@ module.exports = (ctx) => {
       console.error(`[triggers] ${project.id}: ${trigger.kind} event held: ${err.message}`);
       return null;
     }
+    // a comment's text is the commenter's, even a collaborator's: the task says so (triggers.js eventNotice)
+    notice = `${triggers.eventNotice(event)}${notice}`;
     const { file } = fileOf(ctx.headManifest(project)?.manifest, workflow);
     const resolved = backlog.withOutsideNotice(withProjectDefaults(ctx, { file, inputs, projectId: project.id }), notice);
     const started = await ctx.startWorkflowRun({
@@ -114,6 +119,17 @@ module.exports = (ctx) => {
     return async ({ since }) => {
       if (simulation.simulationOnly() || !repo) return [];
       return platformEvents.readEvents({ platform, repo, since, exec: issues.execCli });
+    };
+  }
+
+  // whether an event's author may start a run (a PR comment's: the owner, a member, a collaborator), read on the
+  // platform; never under simulation-only (no platform read: nobody)
+  function authorizerOf(project) {
+    const platform = backlog.platformOf(project);
+    const parsed = issues.parseRepoUrl(project.repo);
+    return async (event) => {
+      if (simulation.simulationOnly() || !parsed?.path) return false;
+      return platformEvents.authorizeActor({ platform, repo: parsed.path, host: parsed.host || null, event, exec: issues.execCli });
     };
   }
 
@@ -190,6 +206,7 @@ module.exports = (ctx) => {
       const watcher = triggers.createTriggerWatcher({
         project: plain(project.id), rules, stateDir: stateDir(), intervalMs, enabled: true,
         readEvents: readerOf(project),
+        authorize: authorizerOf(project),
         startRun: (args) => startTriggeredRun(project, args),
         comment: commenterOf(project),
       });

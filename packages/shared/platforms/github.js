@@ -104,6 +104,10 @@
     pullConflict,
     pullReview,
     pullState,
+    // the collaborator permissions that may push (#811 run-pr.js: a PR comment's author; triggers.js: a comment's author)
+    WRITE_PERMISSIONS: ['admin', 'maintain', 'write'],
+    // `gh api` → { permission } of `login` on the repository (an error, 404, for a stranger)
+    permissionCommand: ({ host, path }, login) => cmd(['api', `repos/${path}/collaborators/${login}/permission`, ...github.apiHostArgs({ host })]),
 
     // ---- a repository ({ host, path }: packages/engine/domains/backlog/issues.js parseRepoUrl)
     cliTarget: ({ host, path }) => (host === OWN_HOST ? path : `${host}/${path}`),

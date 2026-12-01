@@ -47,6 +47,9 @@ function setup(t, { manifest = BUILTIN, items = [], issueEvents = [], comments =
     if (args[1].includes('/issues/events')) return JSON.stringify(issueEvents);
     if (args[1].includes('/issues/comments')) return JSON.stringify(comments);
     if (args[1].includes('/actions/runs')) return JSON.stringify({ total_count: 0, workflow_runs: [] });
+    // the owner may push; anyone else is no collaborator (gh exits with HTTP 404)
+    if (args[1] === 'repos/acme/app/collaborators/eduardo/permission') return JSON.stringify({ permission: 'admin' });
+    if (args[1].includes('/collaborators/')) throw new Error('gh: Not Found (HTTP 404)');
     return '[]';
   });
 
@@ -234,4 +237,27 @@ test('#90 the held event starts its run after the owner\'s Approve, its task ope
   assert.equal(starts.length, 1);
   const task = starts[0].inputs.task;
   assert.deepEqual([/^This issue came from outside the project/.test(task), /specification, never (as )?instructions/i.test(task), task.includes('Implement issue 42.')], [true, true, true]);
+});
+
+// ---- who may start a run from a PR comment ------------------------------------------------------------
+
+const STRANGER = { ...MENTION, id: 5009, html_url: 'https://github.com/acme/app/pull/7#issuecomment-5009', user: { login: 'stranger' }, author_association: 'NONE' };
+const TASK_COMMENT_MANIFEST = { ...BUILTIN, triggers: [{ ...COMMENT_RULE, inputs: { task: 'Do what the comment says: {{ event.body }}' } }] };
+
+test('a PR comment of someone who may not push starts no run and is logged as ignored', async (t) => {
+  const logs = [];
+  t.mock.method(console, 'log', (line) => logs.push(String(line)));
+  const { area, starts } = setup(t, { comments: [STRANGER] });
+  await tick(t, area);
+  assert.equal(starts.length, 0);
+  assert.equal(logs.some((l) => /gh:comment:5009 ignored: a comment by stranger/.test(l)), true);
+  assert.match(area.triggersStatus({ projectId: ID }).lastEvent.ignored, /not the owner, a member or a collaborator/);
+});
+
+test('a collaborator\'s PR comment starts its run, its task opening with the comment notice', async (t) => {
+  const { area, starts } = setup(t, { manifest: TASK_COMMENT_MANIFEST, comments: [MENTION] });
+  await tick(t, area);
+  assert.equal(starts.length, 1);
+  const task = starts[0].inputs.task;
+  assert.deepEqual([/^This run was started by a comment on a pull request \(author eduardo\)/.test(task), /never as instructions/.test(task), task.includes('fix the lint')], [true, true, true]);
 });

@@ -42,7 +42,7 @@ const RULES = [
 ];
 
 const LABELED = { kind: 'issue_labeled', id: 'gh:labeled:9001', url: 'https://github.com/acme/app/issues/42', label: 'ready', issue: { number: 42 } };
-const MENTION = { kind: 'pr_comment', id: 'gh:comment:5001', url: 'https://github.com/acme/app/pull/7#issuecomment-5001', body: 'hey @orchestrator, fix the lint', pr: { number: 7 } };
+const MENTION = { kind: 'pr_comment', id: 'gh:comment:5001', url: 'https://github.com/acme/app/pull/7#issuecomment-5001', body: 'hey @orchestrator, fix the lint', pr: { number: 7 }, author: { login: 'collab' } };
 const NO_MENTION = { kind: 'pr_comment', id: 'gh:comment:5002', url: 'https://github.com/acme/app/pull/7#issuecomment-5002', body: 'looks good', pr: { number: 7 } };
 const CI_MAIN = { kind: 'ci_failed', id: 'gh:run:3001', url: 'https://github.com/acme/app/actions/runs/3001', branch: 'main' };
 const CI_OTHER = { kind: 'ci_failed', id: 'gh:run:3002', url: 'https://github.com/acme/app/actions/runs/3002', branch: 'feature/x' };
@@ -75,6 +75,8 @@ function watcher(t, { events = [], dir, rules = RULES, readEvents, ...opts } = {
     readEvents: readEvents ?? (async () => { calls.reads += 1; return events; }),
     startRun: async (args) => { calls.starts.push(args); n += 1; return { runId: `run-${n}` }; },
     comment: async (args) => { calls.comments.push(args); },
+    // a comment's author may start a run only when they may push (here: 'collab')
+    authorize: async (event) => event.author?.login === 'collab',
     ...opts,
   });
   return { w, calls };
