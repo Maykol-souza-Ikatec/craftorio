@@ -31,6 +31,9 @@
 //   first); a prioritized package (its findings filed as one issue) carries `filed`, its place, and an id of its
 //   own (`<suggested id>#<issue>`, the suggested id in `suggestedId`): a suggested package of the same rule (a
 //   finding left out of it, or found after its run started) shows beside it with the suggested id.
+//   #208: a prioritized package whose findings a later scan no longer reports (another change fixed them on the
+//   base) stays with `state: 'fixed'` (the others `open`) until its issue is concluded, and its planned roadmap item
+//   is skipped as already fixed (ctx.finishFixedSecurityItem of channels/refactor.js), after a security:run and here.
 // - security:createPackageIssue (#170): the findings asked (a suggested package's, some maybe unselected, or a
 //   package made by hand) filed as ONE issue (where #158 says) and planned as ONE item on the Security workflow with
 //   all of them; no Product Owner call (#161), no issue per finding. A package holds one kind of finding (one run's
@@ -106,9 +109,11 @@ const TOOL = shape({
 const COUNTS = shape({
   open: INT, new: INT, filed: INT, accepted: INT, fixed: INT, fixedRecently: INT, severity: OBJECT, worst: nullable(STRING),
 }, ['open', 'new', 'filed', 'accepted', 'fixed', 'fixedRecently', 'severity', 'worst']);
-// #170: a package of findings (security-packages.js), `filed` once it is prioritized
+// #170: a package of findings (security-packages.js), `filed` once it is prioritized; #208: `state` fixed once a
+// later scan no longer reports any of its findings
 const PACKAGE = shape({
   id: STRING, kind: STRING, title: STRING, findingIds: listOf(STRING), count: INT, tools: listOf(STRING), ecosystem: STRING, packages: listOf(STRING), suggestedId: nullable(STRING), filed: nullable(OBJECT),
+  state: { type: 'string', enum: ['open', 'fixed'] },
 },['id', 'kind', 'title', 'findingIds', 'count', 'tools', 'filed']);
 // #170: the most findings one package files
 const MAX_PACKAGE = 500;
@@ -255,8 +260,10 @@ module.exports = (ctx) => {
     } finally {
       running.delete(p.id);
     }
-    // #170: a new finding that fits a prioritized package not started joins it
+    // #170: a new finding that fits a prioritized package not started joins it; #208: a package fixed on the base
+    // has its planned item skipped
     try { await joinPackages(p); } catch (e) { console.error('Security packages:', e.message); }
+    try { finishFixedPackages(p, placedView(p, findings.readState(root(), p.id)).findings); } catch (e) { console.error('Security packages:', e.message); }
     return { ran, counts: findings.view(findings.readState(root(), p.id)).counts, update };
   }
 
@@ -482,17 +489,40 @@ module.exports = (ctx) => {
     }
   }
 
+  // #170: the key of a prioritized package (its findings filed as one issue, or one advisory)
+  const keyOf = (filed) => (filed.issue ? `${filed.packageId || ''}#${filed.where || ''}#${filed.issue}` : filed.advisoryUrl || '');
+  // the findings of `list` filed with a package key, by key
+  const filedGroupsOf = (list) => {
+    const groups = new Map();
+    for (const f of list.filter((x) => x.filed && keyOf(x.filed))) groups.set(keyOf(f.filed), [...(groups.get(keyOf(f.filed)) || []), f]);
+    return groups;
+  };
+  // #208: the prioritized packages whose findings a later scan no longer reports, every one of them (fixed by a scan,
+  // fixedAt, its issue not concluded: another change fixed them on the base) → their members, one list per package
+  const fixedPackagesOf = (list) => [...filedGroupsOf(list).values()]
+    .filter((members) => members.every((f) => f.state === 'fixed') && members.some((f) => f.fixedAt) && !members[0].filed.doneAt);
+
+  // #208: the planned roadmap item of each package fixed on the base is skipped instead of starting (only while
+  // planned and never started: ctx.finishFixedSecurityItem of channels/refactor.js)
+  function finishFixedPackages(p, list) {
+    for (const members of fixedPackagesOf(list)) {
+      const filed = members[0].filed;
+      if (filed.issue) ctx.finishFixedSecurityItem?.(p.id, { number: filed.issue, local: RoadmapModel.isLocalRef(RoadmapModel.filedRef(filed)) });
+    }
+  }
+
   // #170: the packages of the open findings: a prioritized package (its findings filed as one issue) as it was
-  // filed, with its place (`filed`); the others as security-packages.js suggests them; a malicious package first
+  // filed, with its place (`filed`); the others as security-packages.js suggests them; a malicious package first.
+  // #208: a prioritized package whose findings are all fixed on the base stays, `state: 'fixed'` (its item skipped)
   async function packagesOf({ projectId }) {
     const p = projectOf(projectId);
     // a join that fails leaves the packages as they are: they are still read
     try { await joinPackages(p); } catch (e) { console.error('Security packages:', e.message); }
-    const open = placedView(p, findings.readState(root(), p.id)).findings.filter(isOpen);
-    const keyOf = (filed) => (filed.issue ? `${filed.packageId || ''}#${filed.where || ''}#${filed.issue}` : filed.advisoryUrl || '');
-    const filedGroups = new Map();
-    for (const f of open.filter((x) => x.filed && keyOf(x.filed))) filedGroups.set(keyOf(f.filed), [...(filedGroups.get(keyOf(f.filed)) || []), f]);
-    const prioritized = [...filedGroups.values()].map((members) => {
+    const all = placedView(p, findings.readState(root(), p.id)).findings;
+    const open = all.filter(isOpen);
+    const fixed = fixedPackagesOf(all);
+    try { finishFixedPackages(p, all); } catch (e) { console.error('Security packages:', e.message); }
+    const packageOf = (members, state) => {
       const filed = members[0].filed;
       const [one, ...more] = securityPackages.suggestPackages(members);
       const alike = one && !more.length ? one : null;
@@ -508,8 +538,10 @@ module.exports = (ctx) => {
         count: members.length,
         tools: unique(members.flatMap((f) => f.tools || [])),
         filed,
+        state,
       };
-    });
+    };
+    const prioritized = [...[...filedGroupsOf(open).values()].map((m) => packageOf(m, 'open')), ...fixed.map((m) => packageOf(m, 'fixed'))];
     const suggested = securityPackages.suggestPackages(open.filter((f) => !f.filed || !keyOf(f.filed))).map((x) => ({ ...x, filed: null }));
     const order = (kind) => { const i = securityPackages.KIND_ORDER.indexOf(kind); return i < 0 ? securityPackages.KIND_ORDER.length : i; };
     return { packages: [...prioritized, ...suggested].sort((a, b) => order(a.kind) - order(b.kind)) };

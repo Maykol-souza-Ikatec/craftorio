@@ -288,8 +288,12 @@
     const tools = uniq(pkg.tools?.length ? pkg.tools : all.flatMap((f) => f.tools || [])).sort((a, b) => order(a) - order(b)).map((id) => esc(toolName(id, m.tools))).join(' · ');
     const kind = PACKAGE_KINDS.includes(pkg.kind) ? pkg.kind : 'manual';
     const subject = subjectOf(all);
+    // #208: every finding of a prioritized package fixed on the base: "Fixed" instead of its stage, nothing to do
+    const state = pkg.state === 'fixed'
+      ? `<span class="badge cat-monitor" data-testid="security-package-state" title="${esc(k('package_fixed_title'))}">${k('package_fixed')}</span>`
+      : filed ? `<span class="badge">${esc(stageText(filed))}</span>` : '';
     const right = filed
-      ? `${filed.issue ? `<span class="mono small">${filedLabel(filed)}</span>` : ''}<span class="badge">${esc(stageText(filed))}</span>`
+      ? `${filed.issue ? `<span class="mono small">${filedLabel(filed)}</span>` : ''}${state}`
       : `<button type="button" class="btn sm" data-psec-package-create="${esc(key)}" data-testid="security-package-create" ${members.length && !m.creating ? '' : 'disabled'} title="${esc(k('package_create_title'))}">${k('package_create')}</button>`;
     return `<li class="psec-package" data-testid="security-package" data-package="${esc(key)}" data-kind="${esc(kind)}">
       <div class="row psec-package-head">

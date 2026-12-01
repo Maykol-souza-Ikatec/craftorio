@@ -1,5 +1,5 @@
 {
- "hash": "0aa080fd9c2e",
+ "hash": "77fd3a393ea0",
  "entries": [
   {
    "send": "agents-window:agent",
@@ -15770,6 +15770,13 @@
            {
             "type": "null"
            }
+          ]
+         },
+         "state": {
+          "type": "string",
+          "enum": [
+           "open",
+           "fixed"
           ]
          }
         },

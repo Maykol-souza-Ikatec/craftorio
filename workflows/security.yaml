@@ -5,7 +5,8 @@
 # of findings, #170: packages/engine/fronts/analyser/channels/security.js) with the finding's data as the run's inputs
 # (packages/engine/domains/security/security-workflow.js runInputsOf).
 #
-#   confirm_finding ─┬─ dependency        ─► fix_dependency ──────────────────────────────┐
+#   confirm_finding ─┬─ already fixed on the base (#208) ─► end (nothing to change)
+#                    ├─ dependency        ─► fix_dependency ──────────────────────────────┐
 #   (the tool, once, ├─ dependency, major ─► try_major ─► major_tests ─► major_gate ─┬─────┤ take_major
 #    then the kind)  │                                                  accept_risk ─┴─► end (nothing lands)
 #                    ├─ code              ─► fix_code ────────────────────────────────────┤
@@ -23,6 +24,9 @@
 #     prompt), final_check after it; the run goes on only once the tool no longer reports the finding and the
 #     scanners report nothing confirm_finding did not. gitleaks reads the checkout's files, not the history
 #     (the history is history_gate's).
+#   - #208: a finding the base no longer has (its tools ran and report it no more) ends the run at confirm_finding
+#     as already fixed; a Remote / Fork + PR branch with no commit ahead of the base ends as nothing to merge before
+#     pr_open (fragments/pr-pipeline.yaml: a pr_open with no URL never waits in pr_monitor either).
 #   - Models: dependency_model (Sonnet) for the dependency and malicious-package branches, code_model (Opus) for
 #     code findings and secrets, review_model (Opus) for the review.
 #   - A major upgrade is tried on a branch of its own; its tests run (major_tests) and major_gate asks with the
@@ -298,10 +302,15 @@ agents:
 steps:
   # The proof before the fix: the finding's tool on the base (its rule hit, its package), then the kind's branch.
   # The routing reads only the inputs; what the tool said goes into the fixer's prompt.
+  # #208: checked against the current base first: tools that ran (seen) and no longer report the finding (another
+  # change fixed it on the base) end the run as already fixed, with no fixer, gate, suite or PR.
   - id: confirm_finding
     type: security_rerun
     display: Confirm the finding
     transitions:
+      - when: "output.status == 'pass' and (output.seen | length) > 0"
+        goto: end
+        message: "Already fixed on {{ inputs.base_branch }}: {{ output.message }} Nothing to change."
       - when: "inputs.kind == 'dependency' and inputs.major"
         goto: try_major
       - when: "inputs.kind == 'dependency'"
@@ -664,6 +673,9 @@ steps:
       - when: "output.approved and no_test_command and inputs.no_tests != 'ask' and inputs.kind == 'secret'"
         goto: rotation_gate
         set: { tested: "no test command" }
+      - when: "output.approved and no_test_command and inputs.no_tests != 'ask' and inputs.mode != 'local' and inputs.ci != 'pr+release' and (worktree_dir | commits_ahead(inputs.base_branch)) == 0"
+        goto: end
+        message: "Nothing to merge (already on {{ inputs.base_branch }}): the run's branch has no commit ahead of it."
       - when: "output.approved and no_test_command and inputs.no_tests != 'ask' and inputs.mode != 'local' and inputs.ci != 'pr+release'"
         goto: pr_open
         set: { tested: "no test command" }
@@ -705,6 +717,9 @@ steps:
       - when: "(output.status == 'pass' or (output.status == 'not_run' and (output.no_command or inputs.no_tests != 'ask'))) and inputs.kind == 'secret'"
         goto: rotation_gate
         set: { tested: "{{ '' if output.status == 'pass' else ('no test command' if output.no_command else 'no tests') }}" }
+      - when: "(output.status == 'pass' or (output.status == 'not_run' and (output.no_command or inputs.no_tests != 'ask'))) and inputs.mode != 'local' and inputs.ci != 'pr+release' and (worktree_dir | commits_ahead(inputs.base_branch)) == 0"
+        goto: end
+        message: "Nothing to merge (already on {{ inputs.base_branch }}): the run's branch has no commit ahead of it."
       - when: "(output.status == 'pass' or (output.status == 'not_run' and (output.no_command or inputs.no_tests != 'ask'))) and inputs.mode != 'local' and inputs.ci != 'pr+release'"
         goto: pr_open
         set: { tested: "{{ '' if output.status == 'pass' else ('no test command' if output.no_command else 'no tests') }}" }
@@ -744,6 +759,9 @@ steps:
     transitions:
       - when: "approved and inputs.kind == 'secret'"
         goto: rotation_gate
+      - when: "approved and inputs.mode != 'local' and inputs.ci != 'pr+release' and (worktree_dir | commits_ahead(inputs.base_branch)) == 0"
+        goto: end
+        message: "Nothing to merge (already on {{ inputs.base_branch }}): the run's branch has no commit ahead of it."
       - when: "approved and inputs.mode != 'local' and inputs.ci != 'pr+release'"
         goto: pr_open
       - when: "approved and inputs.mode != 'local'"
@@ -806,6 +824,9 @@ steps:
     transitions:
       - when: "choice == 'rewrite'"
         goto: rewrite_history
+      - when: "inputs.mode != 'local' and inputs.ci != 'pr+release' and (worktree_dir | commits_ahead(inputs.base_branch)) == 0"
+        goto: end
+        message: "Nothing to merge (already on {{ inputs.base_branch }}): the run's branch has no commit ahead of it."
       - when: "inputs.mode != 'local' and inputs.ci != 'pr+release'"
         goto: pr_open
       - when: "inputs.mode != 'local'"
@@ -836,6 +857,9 @@ steps:
         folder:   { type: string }
         commands: { type: array, items: { type: string } }
     transitions:
+      - when: "inputs.mode != 'local' and inputs.ci != 'pr+release' and (worktree_dir | commits_ahead(inputs.base_branch)) == 0"
+        goto: end
+        message: "Nothing to merge (already on {{ inputs.base_branch }}): the run's branch has no commit ahead of it."
       - when: "inputs.mode != 'local' and inputs.ci != 'pr+release'"
         goto: pr_open
       - when: "inputs.mode != 'local'"

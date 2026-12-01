@@ -150,7 +150,8 @@ steps:
         status: failed
 
   # #630: a project whose CI does not run on pull requests (ci none or release): the CI pusher pushes
-  # the branch and opens the PR/MR, with no CI to wait for; a conflict with the base goes to the developer
+  # the branch and opens the PR/MR, with no CI to wait for; a conflict with the base goes to the developer.
+  # #208: no URL ends the run (nothing to merge, or failed with the reason), never a pr_monitor wait
   pr_open:
     display: Pull request
     prompt: |
@@ -212,6 +213,15 @@ steps:
         goto: pr_open
         max_visits: 3
         on_exhausted: pr_monitor
+      # #208: no PR/MR URL never waits in pr_monitor: refused because the branch has nothing ahead of the base
+      # (the base already has the change) ends well as nothing to merge; any other empty URL fails with its reason
+      - when: "not output.pr_url and 'no commits between' in (output.detail | lower)"
+        goto: end
+        message: "Nothing to merge (already on {{ inputs.base_branch }}): {{ output.detail }}"
+      - when: "not output.pr_url"
+        goto: end
+        status: failed
+        message: "No pull/merge request was opened: {{ output.detail or 'pr_open reported no URL and no reason' }}"
       - when: "inputs.parent_branch and inputs.mode != 'fork'"
         goto: stack_follow
       - when: "true"
@@ -271,7 +281,8 @@ steps:
 
   # #809 the team reviews and merges on the platform: the engine watches the PR/MR with no agent and no
   # Approve (transitions.js runPrMonitor, run-pr.js fetchPrMonitor) and shows its CI, review, conflicts,
-  # comments and what blocks the merge. A merge ends the run well, a close without merge ends it failed.
+  # comments and what blocks the merge. A merge ends the run well, a close without merge ends it failed;
+  # #208: no PR/MR URL at all fails the step at once (pollPrMonitor), never an endless wait.
   # It never touches the PR/MR by itself: stopping the run leaves it as it is. In Fork + PR it is upstream's PR.
   # #811: the card lists what the PR asks for; the owner's "Ask for a fix" (and only that click) makes the
   # monitor's output a fix (output.fix, output.fix_prompt: the trusted requests quoted, the owner's note): the

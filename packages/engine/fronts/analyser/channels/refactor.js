@@ -343,16 +343,31 @@ module.exports = (ctx) => {
   // #170: a new finding joins a prioritized Security package: the item of issue `number` takes the package's new
   // inputs, files' findings and labels, only while it is planned and its run never started → whether it changed.
   // #207: `local` a local issue's item, never the platform's issue with the same number
-  ctx.joinSecurityItem = (projectId, { number, inputs, findings, local = false }) => {
-    const p = projectOf(projectId);
-    const roadmap = roadmapOf(p.id);
+  // the Security item of issue `number` while it is planned and its run never started, else null (#170, #208)
+  const plannedSecurityItem = (p, roadmap, number, local) => {
     const key = RoadmapModel.issueKeyOf(number, { local, issues: syncedIssues(p.id) });
     const held = (x) => x.workflow === SECURITY_WORKFLOW && RoadmapModel.itemIssues(x).some((i) => RoadmapModel.issueKey(i) === key);
     const item = roadmap.stages.flatMap((s) => s.items || []).find(held);
-    if (!item || item.status !== 'planned' || item.runId || (item.runs || []).length) return false;
+    return !item || item.status !== 'planned' || item.runId || (item.runs || []).length ? null : item;
+  };
+  ctx.joinSecurityItem = (projectId, { number, inputs, findings, local = false }) => {
+    const p = projectOf(projectId);
+    const roadmap = roadmapOf(p.id);
+    const item = plannedSecurityItem(p, roadmap, number, local);
+    if (!item) return false;
     const stages = roadmap.stages.map((s) => (!s.items ? s : { ...s, items: s.items.map((x) => (x.id === item.id ? { ...x, inputs: { ...x.inputs, ...inputs }, findings } : x)) }));
     // (the edited item keeps its id, so cleanItem keeps its run state)
     asClient(() => roadmaps.saveStages(ctx.ws.backlog, p.id, stages, { issues: syncedIssues(p.id), alive: ctx.runAlive }));
+    return true;
+  };
+  // #208: every finding of a prioritized Security package is gone at a later scan (another change fixed it on the
+  // base): the item of issue `number` is skipped, saying so, only while it is planned and its run never started
+  // (joinSecurityItem's search and guard) → whether it changed
+  ctx.finishFixedSecurityItem = (projectId, { number, local = false }) => {
+    const p = projectOf(projectId);
+    const item = plannedSecurityItem(p, roadmapOf(p.id), number, local);
+    if (!item) return false;
+    roadmaps.skipItem(ctx.ws.backlog, p.id, item.id, 'Already fixed on main: no tool reports its findings any more.');
     return true;
   };
 

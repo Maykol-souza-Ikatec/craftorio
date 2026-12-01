@@ -18,7 +18,7 @@ const { parseTarget } = require('../probes');
 const { ciTriggerMethods } = require('../ci-triggers');
 const mergeQueue = require('../merge-queue');
 const { restackOnBase, restackOnParent } = require('../worktree');
-const { evalExpr, render } = require('./templates');
+const { evalExpr, render, transitionEnd } = require('./templates');
 const { isLooping, loopConfig, parseDuration } = require('./load');
 const { decisionKey, validateSchema } = require('./outputs');
 const { prFixMethods } = require('./pr-fix');
@@ -133,9 +133,10 @@ const methods = {
       }
       // the delegation result goes to the next step (e.g. babysitter replies on the PR with the hash)
       if (delegated && this.ctx.steps[target]) this.ctx.steps[target].delegate_result = delegated;
-      const ends = target === 'end' && t.status && t.status !== 'success';
-      if (ends) this.endStatus = { status: t.status, message: `Run ended as ${t.status} at step "${step.id}" (${t.when}).` };
-      this.emitEvent('step.transition', { from: step.id, to: target, when: t.when, ...(ends ? { status: t.status } : {}), ...(set ? { set } : {}) });
+      const { log, endStatus } = transitionEnd(t, step.id, target, scope); // #208: its `message:` too
+      if (log) this.emitEvent('log', log);
+      if (endStatus) this.endStatus = endStatus;
+      this.emitEvent('step.transition', { from: step.id, to: target, when: t.when, ...(endStatus ? { status: t.status } : {}), ...(set ? { set } : {}) });
       return target;
     }
     throw new Error(`No transition matched in step "${step.id}".`);
@@ -312,22 +313,21 @@ const methods = {
   // `prMonitor` (the step's id while it waits): the service counts no run slot for it and shows its
   // roadmap item waiting for the merge. Nothing is kept in `st`: a restarted run reads the PR/MR afresh
   // (prMonitorSeed gives it its last card). The read needs no worktree (gh/glab read the URL); the
-  // worktree stays until the run ends, and the run says why once.
+  // worktree stays until the run ends, and the run says why once. #208: no PR/MR URL fails at once with the reason.
   async pollPrMonitor(step, st, t0 = Date.now()) {
     if (this.abort.signal.aborted) throw new Error('Cancelled');
-    const target = (step.target ? render(step.target, this.ctx).trim() : '')
-      || this.ctx.steps?.ci?.output?.pr_url || this.ctx.steps?.pr_open?.output?.pr_url || '';
+    const s = this.ctx.steps || {};
+    const target = (step.target ? render(step.target, this.ctx).trim() : '') || s.ci?.output?.pr_url || s.pr_open?.output?.pr_url || '';
+    const detail = target ? '' : (s.pr_open?.output?.detail || s.ci?.output?.detail || '');
+    if (!target) { this.prMonitor = null; throw new Error(`${step.id}: no pull/merge request to wait for (no PR/MR URL${detail ? `: ${detail}` : ''}).`); }
     this.prMonitor = step.id;
     this.prMonitorUrl = target; // #810: what a merge or close from the app acts on
     this.sayPrMonitorWorktreeKept(step);
     const base = { step_id: step.id, url: target, number: parseTarget(target)?.id ?? null, fork: this.ctx.inputs?.mode === 'fork', ...this.prActionErrors() };
     // #811: a fix the owner asked for runs before the next read (which then tells whether it pushed)
-    if (target && this.prFix?.phase === 'requested') return this.runPrFix(step, st, target, t0);
+    if (this.prFix?.phase === 'requested') return this.runPrFix(step, st, target, t0);
     let r;
-    try {
-      if (!target) throw new Error('no pull/merge request URL yet');
-      r = await this.probe({ probe: 'pr_monitor', target, signal: this.abort.signal, stepId: step.id });
-    } catch (e) {
+    try { r = await this.probe({ probe: 'pr_monitor', target, signal: this.abort.signal, stepId: step.id }); } catch (e) {
       if (this.abort.signal.aborted) throw new Error('Cancelled');
       this.prMonitorError = e.message;
       this.emitEvent('pr.monitor', { ...base, ...(this.prMonitorCard || {}), error: e.message });
@@ -336,8 +336,7 @@ const methods = {
     this.prMonitorError = null;
     const card = this.notePrMonitorRead(r, base);
     if (this.prFix?.phase === 'sent') await this.prFixOutcome(step, r, base);
-    if (r.state !== 'merged' && r.state !== 'closed') return null;
-    return this.endPrMonitor(step, st, r, card, target, t0);
+    return r.state === 'merged' || r.state === 'closed' ? this.endPrMonitor(step, st, r, card, target, t0) : null;
   },
 
   // #809: a read that worked → the card it gives, emitted as `pr.monitor` when it changed (else every 10 minutes)

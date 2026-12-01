@@ -1,7 +1,7 @@
 // @ts-check
 // Templates and expressions of a run (#250, from packages/engine/engine/workflow.js): the nunjucks environment
 // (`render`, autoescape off) with the filters the workflows use (`to_yaml`, `to_json`, `shuffle(seed)`,
-// `clamp(lo, hi)`, `version_major`, `github_repo`, `pr_url`, `shell_quote`, `git_commits`, `git_log_stat`, `git_tags`, `project_version`,
+// `clamp(lo, hi)`, `version_major`, `github_repo`, `pr_url`, `shell_quote`, `git_commits`, `commits_ahead`, `git_log_stat`, `git_tags`, `project_version`,
 // `filed_issues`, `developer_gaps`, `developer_output`, `e2e_scenarios`, `suite_failures`, `missing_test_ids`, `ui_files`, `acceptance_findings`, `light_path`, `screen_not_reviewed`, `check_command`, `checks_off`, `expected_docs`, `issue_numbers`,
 // `issue_lines`, `one_line`, `secret_findings`, `secret_review`, `suite_lines`, `tests_plan_text`, `translated`), `evalExpr` for `when:` conditions, and `testsPlan` (the
 // unit/E2E test inputs as the templates read them). Pure: no run state. nunjucks has no sandbox: the
@@ -124,6 +124,19 @@ const gitOut = (dir, args) => {
 };
 // `git log --stat` of a folder's checkout since a base ref (the files and lines each commit changed)
 tpl.addFilter('git_log_stat', (dir, base) => (base ? gitOut(dir, ['log', '--stat', '--no-decorate', '--format=%h %s', '-n', '30', `${base}..HEAD`]) : ''));
+// #208: how many commits a folder's checkout has ahead of the base (origin/<base>, else the local <base>), for a
+// `when:` that ends a run with nothing to merge: `(worktree_dir | commits_ahead(inputs.base_branch)) == 0`. -1 when
+// unknown: no folder or base, git fails, or the checkout is the base branch itself (no branch of the run's own).
+tpl.addFilter('commits_ahead', (dir, base) => {
+  const head = base ? gitOut(dir, ['rev-parse', '--abbrev-ref', 'HEAD']) : '';
+  if (!head || head === String(base)) return -1;
+  for (const ref of [`origin/${base}`, `refs/heads/${base}`]) {
+    if (!gitOut(dir, ['rev-parse', '--verify', '--quiet', ref])) continue;
+    const n = gitOut(dir, ['rev-list', '--count', `${ref}..HEAD`]);
+    return /^\d+$/.test(n) ? Number(n) : -1;
+  }
+  return -1;
+});
 // the repository's last tags, newest first, one per line; with a `prefix` (#46), only that product's: the prefix, then a number
 tpl.addFilter('git_tags', (dir, n = 5, /** @type {string | null} */ prefix = null) => gitOut(dir, ['tag', '--sort=-creatordate', '--list']).split('\n').filter(Boolean)
   .filter((t) => prefix == null || (t.startsWith(prefix) && /^\d/.test(t.slice(prefix.length)))).slice(0, Number(n) || 5).join('\n'));
@@ -302,6 +315,17 @@ function testsPlan(defs, given, resolved) {
 const render = (s, scope) => (s == null ? '' : tpl.renderString(String(s), scope));
 const evalExpr = (expr, scope) => render(`{% if ${expr} %}1{% else %}0{% endif %}`, scope).trim() === '1';
 
+// How a taken transition ends (finishStep): `endStatus` when it ends the run with a non-success
+// `status`; #208 `log`, its rendered `message:` (why the run goes on or ends; a failed end's message).
+function transitionEnd(t, stepId, target, scope) {
+  const ends = target === 'end' && t.status && t.status !== 'success';
+  const said = t.message ? render(t.message, scope).trim() : '';
+  return {
+    log: said ? { level: ends ? 'warn' : 'info', step_id: stepId, message: said } : null,
+    endStatus: ends ? { status: t.status, message: said || `Run ended as ${t.status} at step "${stepId}" (${t.when}).` } : null,
+  };
+}
+
 // The names of the inputs a template reads ({{ inputs.<name> }})
 const inputsRead = (template) => [...String(template ?? '').matchAll(/\binputs\.([A-Za-z0-9_]+)/g)].map((m) => m[1]);
 // The defaults of a workflow's inputs ({ name: default }; a short-form input is its own default), to render
@@ -320,5 +344,6 @@ module.exports = {
   render,
   SHELL_SAFE_FILTERS,
   testsPlan,
+  transitionEnd,
   UNSAFE_TEMPLATE_NAMES,
 };

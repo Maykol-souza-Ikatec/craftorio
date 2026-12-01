@@ -229,6 +229,8 @@
     entry('steps[].stall.same_output_fields', 'all', 'field names', 'stall.same_output_fields must be a non-empty list of output field names.', { required: true }),
     entry('steps[].transitions[].set', 'all', 'map', 'transition set must be a map of run variables.'),
     entry('steps[].transitions[].status', 'all', 'one of', `transition status must be one of ${END_STATUSES.join(', ')}.`, { values: END_STATUSES }),
+    // #208: why the run goes on or ends (a log line; the end message of a failed end)
+    entry('steps[].transitions[].message', 'all', 'non-blank value', 'transition message must be a non-blank text.', { template: true }),
     entry('steps[].transitions[].merge', 'all', 'one of', 'transition merge must be "local".', { values: ['local'] }),
     // #197: `merge: local` merges a moved base into the branch instead of rebasing it (a fork's sync keeps its merge)
     entry('steps[].transitions[].keep_merges', 'all', 'boolean', 'transition keep_merges must be true or false.'),

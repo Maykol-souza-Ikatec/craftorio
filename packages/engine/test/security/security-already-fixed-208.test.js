@@ -83,3 +83,53 @@ test('#208 a finding nothing could prove gone (the tools could not run) is not t
   const error = { ...rerun('error'), seen: {}, failed: TOOLS.map((tool) => ({ tool, error: 'not installed' })), message: 'No scanner could run' };
   assert.equal((await afterConfirm(LODASH, error)).next, 'fix_dependency');
 });
+
+// round 2 (review findings 1 and 2): a pass is "already fixed" only for a finding its own tool proves gone, never a secret
+const SECRET = { tool: 'gitleaks', kind: 'secret', major: false, package: '', fixed_version: '', rule: 'generic-api-key', file: 'src/config.js', group: 'finding:4444444444444444', findings: ['4444444444444444'] };
+const ALERT = { ...LODASH, tool: 'platform-alerts', group: 'upgrade:lodash@4.17.21', findings: ['5555555555555555'] };
+
+test('#208 a secret the base no longer has in its files still goes on to fix_secret (the key must be rotated)', async () => {
+  const output = { ...rerun('pass'), tools: ['gitleaks'], seen: { gitleaks: [] }, message: 'gitleaks no longer reports the finding.' };
+  const { next, seen } = await afterConfirm(SECRET, output);
+  assert.equal(next, 'fix_secret', JSON.stringify(seen.events.filter((e) => e.type === 'step.transition')));
+});
+
+test('#208 a finding only the platform alerts reported is not taken as already fixed when the scanners pass', async () => {
+  // npm-audit and osv-scanner ran clean, platform-alerts did not run on the base: nothing proves the alert gone
+  assert.equal((await afterConfirm(ALERT, rerun('pass'))).next, 'fix_dependency');
+  assert.equal((await afterConfirm({ ...ALERT, major: true }, rerun('pass'))).next, 'try_major');
+});
+
+test('#208 a finding whose own tool ran and no longer reports it is already fixed, whichever tool it is', async () => {
+  const output = { ...rerun('pass'), seen: { ...rerun('pass').seen, 'platform-alerts': ['axios@0.21.1'] } };
+  assert.equal((await afterConfirm(ALERT, output)).next, 'end');
+});
+
+// securityWorkflow.alreadyFixedOf: the finished run's summary (workflow.js) of a run that ended at confirm_finding
+const alreadyFixedOf = (s) => require('../../domains/security/security-workflow').alreadyFixedOf(s);
+const summary = (steps, more = {}) => ({ run_id: 'r1', workflow: 'security', status: 'success', mock: false, inputs: { kind: 'dependency' }, steps, ...more });
+const PASS = { confirm_finding: { visits: 1, output: { status: 'pass' } } };
+
+test('#208 alreadyFixedOf is true for a Security run that ended well at confirm_finding with a pass', () => {
+  assert.equal(alreadyFixedOf(summary(PASS)), true);
+  // the real summary (workflow.js) lists every step, the ones that never ran with visits 0
+  const unvisited = Object.fromEntries(['fix_dependency', 'try_major', 'major_gate', 'final_check', 'code_review', 'suite', 'pr_open'].map((id) => [id, { visits: 0, output: null }]));
+  assert.equal(alreadyFixedOf(summary({ ...PASS, ...unvisited })), true, 'steps that never ran do not count');
+});
+
+test('#208 alreadyFixedOf is false for a run that fixed the finding, failed, is another workflow or has no summary', () => {
+  assert.equal(alreadyFixedOf(summary({ ...PASS, fix_secret: { visits: 1, output: {} }, final_check: { visits: 1, output: { status: 'pass' } } })), false, 'went on to a fix and the final check');
+  assert.equal(alreadyFixedOf(summary({ confirm_finding: { visits: 1, output: { status: 'fail' } }, final_check: { visits: 1, output: { status: 'pass' } } })), false, 'still reported, then fixed');
+  assert.equal(alreadyFixedOf(summary(PASS, { status: 'failed' })), false, 'failed run');
+  assert.equal(alreadyFixedOf(summary(PASS, { workflow: 'feature' })), false, 'another workflow');
+  assert.equal(alreadyFixedOf(summary({ confirm_finding: { visits: 1, output: { status: 'error' } } })), false, 'nothing could prove it gone');
+  assert.equal(alreadyFixedOf(null), false);
+  assert.equal(alreadyFixedOf({}), false);
+});
+
+test('#208 alreadyFixedOf is false for a run whose owner accepted the risk at major_gate (nothing was fixed)', () => {
+  // confirm_finding passed on the scanners, but the finding's own tool (platform-alerts) did not run: the run went
+  // to try_major, the owner accepted the risk, the run ended well without final_check
+  const steps = { ...PASS, try_major: { visits: 1, output: {} }, major_tests: { visits: 1, output: {} }, major_gate: { visits: 1, output: { choice: 'accept_risk', feedback: 'later' } } };
+  assert.equal(alreadyFixedOf(summary(steps, { inputs: { kind: 'dependency', major: true, tool: 'platform-alerts' } })), false);
+});

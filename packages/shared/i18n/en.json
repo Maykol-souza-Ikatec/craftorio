@@ -5573,6 +5573,8 @@
   "project_security.package_create": "Create issue and prioritize the package",
   "project_security.package_create_title": "Files one issue for the findings still checked and plans one Security run for all of them",
   "project_security.package_created": "Created issue #{issue} and prioritized the package",
+  "project_security.package_fixed": "Fixed",
+  "project_security.package_fixed_title": "No tool reports these findings any more: the base already has the fix",
   "project_security.package_kind_code": "Code",
   "project_security.package_kind_dependencies": "Dependencies",
   "project_security.package_kind_major": "Major upgrade",

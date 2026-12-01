@@ -5573,6 +5573,8 @@
   "project_security.package_create": "Criar issue e priorizar o pacote",
   "project_security.package_create_title": "Abre uma issue para os achados ainda marcados e planeja uma execução Security para todos eles",
   "project_security.package_created": "Issue #{issue} criada e pacote priorizado",
+  "project_security.package_fixed": "Corrigido",
+  "project_security.package_fixed_title": "Nenhuma ferramenta aponta mais esses achados: o base já tem a correção",
   "project_security.package_kind_code": "Código",
   "project_security.package_kind_dependencies": "Dependências",
   "project_security.package_kind_major": "Upgrade major",
