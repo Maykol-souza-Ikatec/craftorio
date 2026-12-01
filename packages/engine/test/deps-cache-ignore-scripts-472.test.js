@@ -64,7 +64,8 @@ test('#472 ensureDeps with ignoreScripts: true installs with npm ci --ignore-scr
   assert.equal(installs()[0].args.includes('--ignore-scripts'), true, `install args: ${JSON.stringify(installs()[0].args)}`);
 });
 
-test('#472 ensureDeps without the option (default) installs without --ignore-scripts', async (t) => {
+// #166 (owner, 2026-11-29): runs install without scripts by default; `ignoreScripts: false` is the explicit opt-out
+test('#166 ensureDeps without the option (default) installs with --ignore-scripts', async (t) => {
   const depsCache = require('../engine/deps-cache');
   const cacheDir = tmpDir(t, 'deps-472-cache-');
   const wt = tmpDir(t, 'deps-472-wt-');
@@ -72,7 +73,19 @@ test('#472 ensureDeps without the option (default) installs without --ignore-scr
   const { run, installs } = recordingRun();
   await depsCache.ensureDeps({ workDir: wt, cacheDir, project: 'p', env: {}, run });
   assert.equal(installs().length, 1);
-  assert.equal(installs()[0].args.includes('--ignore-scripts'), false, `install args: ${JSON.stringify(installs()[0].args)}`);
+  assert.equal(installs()[0].args.includes('--ignore-scripts'), true, `install args: ${JSON.stringify(installs()[0].args)}`);
+});
+
+test('#166 ensureDeps without the option (default) passes --ignore-scripts to pnpm too', async (t) => {
+  const depsCache = require('../engine/deps-cache');
+  const cacheDir = tmpDir(t, 'deps-472-cache-');
+  const wt = tmpDir(t, 'deps-472-wt-');
+  project(wt, { lockfile: 'pnpm-lock.yaml' });
+  const { run, installs } = recordingRun();
+  await depsCache.ensureDeps({ workDir: wt, cacheDir, project: 'p', env: {}, run });
+  assert.equal(installs().length, 1);
+  assert.equal(installs()[0].cmd, 'pnpm');
+  assert.equal(installs()[0].args.includes('--ignore-scripts'), true, `install args: ${JSON.stringify(installs()[0].args)}`);
 });
 
 test('#472 ensureDeps with ignoreScripts: false installs without --ignore-scripts', async (t) => {
@@ -116,11 +129,12 @@ test('#472 a cache hit with ignoreScripts: true runs none of the project\'s life
 
 // ---- the per-project setting (packages/engine/domains/project/projects.js) --------------------------------------------------
 
-test('#472 a new project has the "install without scripts" setting off', async (t) => {
+// #166: on by default for every project (the user's own too); the owner may turn it off per project
+test('#166 a new project has the "install without scripts" setting on', async (t) => {
   const projects = require('../domains/project/projects');
   const dir = tmpDir(t, 'projects-472-');
   const p = await projects.createProject(dir, { name: 'Mine', folder: path.join(dir, 'mine') });
-  assert.equal(!!projects.readProject(dir, p.id).ignoreInstallScripts, false);
+  assert.equal(projects.readProject(dir, p.id).ignoreInstallScripts, true);
 });
 
 test('#472 updateProject stores ignoreInstallScripts: true and readProject returns it', async (t) => {

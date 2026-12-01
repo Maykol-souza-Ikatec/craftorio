@@ -65,10 +65,21 @@ test('#472 a run whose repo_path is a URL with no project installs with --ignore
   assert.equal(logs.some((m) => /ignore-scripts/.test(m) && /cloned/i.test(m)), true, `a notice says why: ${JSON.stringify(logs)}`);
 });
 
-test('#472 a run on a project of the user\'s own installs with the scripts, without the notice', { timeout: 60000 }, async (t) => {
+// #166 (owner, 2026-11-29): runs install without scripts by default, the user's own projects too
+test('#166 a run on a project of the user\'s own installs with --ignore-scripts by default', { timeout: 60000 }, async (t) => {
   const { service, api } = makeService(t);
   const repo = repoDir(t);
   await api['projects:create']({ name: 'mine', folder: repo });
+  const logs = await runLogs(t, service, api, repo);
+  assert.ok(installLine(logs), JSON.stringify(logs));
+  assert.equal(installLine(logs).includes('--ignore-scripts'), true, JSON.stringify(logs));
+});
+
+test('#166 a project whose owner turned the setting off installs with the scripts, without the notice', { timeout: 60000 }, async (t) => {
+  const { service, api } = makeService(t);
+  const repo = repoDir(t);
+  const p = await api['projects:create']({ name: 'mine', folder: repo });
+  await api['projects:update']({ id: p.id, patch: { ignoreInstallScripts: false } });
   const logs = await runLogs(t, service, api, repo);
   assert.ok(installLine(logs), JSON.stringify(logs));
   assert.equal(logs.some((m) => m.includes('--ignore-scripts')), false, JSON.stringify(logs));

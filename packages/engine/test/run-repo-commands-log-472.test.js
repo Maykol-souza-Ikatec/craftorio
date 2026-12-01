@@ -95,8 +95,17 @@ test('#472 with ignoreInstallScripts the start log names the install as npm ci w
   assert.equal(line.includes('--ignore-scripts'), true, `the install is named with --ignore-scripts: ${line}`);
 });
 
-test('#472 by default the start log names npm ci without --ignore-scripts', { timeout: 60000 }, async (t) => {
+// #166 (owner, 2026-11-29): a run installs without scripts by default; ignoreInstallScripts: false opts out
+test('#166 by default the start log names npm ci with --ignore-scripts', { timeout: 60000 }, async (t) => {
   const events = await mockRun(t);
+  const logs = startLogs(events);
+  const line = logs.find((m) => m.includes('npm ci'));
+  assert.ok(line, `a start log names npm ci: ${JSON.stringify(logs)}`);
+  assert.equal(line.includes('--ignore-scripts'), true, line);
+});
+
+test('#166 with ignoreInstallScripts: false the start log names npm ci without --ignore-scripts', { timeout: 60000 }, async (t) => {
+  const events = await mockRun(t, { ignoreInstallScripts: false });
   const logs = startLogs(events);
   const line = logs.find((m) => m.includes('npm ci'));
   assert.ok(line, `a start log names npm ci: ${JSON.stringify(logs)}`);
