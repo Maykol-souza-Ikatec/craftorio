@@ -16,7 +16,7 @@
 // item to another, items removed, a stage renamed or given a note. Start (optionally simulated), Pause, Stop, Clear; Retry / Skip on a failed item (#804: a Skip that would resume the roadmap and start work says what starts, and can stay paused: skipDialog, kept-work-dialog.js). A
 // stage's head has its number, its name, its state and what its items say in chips (stageChipsHtml), then its estimate; its actions are in its ⋮ menu (#282, #748: ui-kit's Menu, grouped):
 // Disable / Enable (#284: skipped while the roadmap runs, dimmed, "Disabled"), Run this stage (#141) | Stop when finished, Stop now | Release after this stage | Move up / down | Show
-// the stage on the map (#375), the note | Remove from roadmap. A Product Owner proposal (#105, JSON) is added or replaces the roadmap as planned (#446: no plain queue). Every edit saves the whole list of stages (api.saveRoadmap); the service keeps each item's runs by id.
+// the stage on the map (#375), the note | Remove from roadmap; a release block's ⋮ (#210): Open run | Stop (its run going) or Remove from roadmap. A Product Owner proposal (#105, JSON) is added or replaces the roadmap as planned (#446: no plain queue). Every edit saves the whole list of stages (api.saveRoadmap); the service keeps each item's runs by id.
 // #287: every save sends the roadmap's `updatedAt` the screen read; when the roadmap was written elsewhere since, the service applies only this edit, or
 // refuses it (`conflict`): the screen shows the reason and the stored roadmap, the Edit form stays open with the values typed (`kept`), or, when its item is
 // gone, those values show in the "Not saved" box (`lost`, roadmap-save-conflict). `changedElsewhere` words what changed for the open form's notice
@@ -201,7 +201,7 @@
   }
 
   // what an item spent against its estimate: the meters, the run's timer, a stage's estimate, the Progress cell (backlog-roadmap-meters.js)
-  const { costMeter, meterHtml, mins, money, percentOf, progressCellHtml, stageCostHtml, tick, timeMeter } = window.RoadmapMeters;
+  const { RELEASE_STATIONS, blockState, clock, costMeter, meterHtml, mins, money, percentOf, plannedFacts, progressCellHtml, releaseLineHtml, shortDate, stageCostHtml, tick, timeMeter, zone } = window.RoadmapMeters;
   // #750: the header's money (its numbers and By release) in the interface's locale, the app's format elsewhere
   const cost = (n) => window.I18n?.formatCost?.(n) ?? money(n);
   // the open row's three meters: cost, time, and the run's progress (0% before it starts); `v`: runView(x)
@@ -686,6 +686,22 @@
     const button = `<button class="btn sm ghost rm-menu-btn" type="button" data-rm-stage-menu="${esc(stage.id)}" data-testid="roadmap-stage-menu" aria-label="${t('backlog_roadmap.stage_actions')}" title="${t('backlog_roadmap.stage_actions')}" aria-haspopup="menu" aria-expanded="${open}">⋮</button>`;
     return `<span class="bl-menu-wrap rm-stage-menu-wrap">${button}${open ? stageMenuBody(stage, s, count, r, done) : ''}</span>`;
   }
+  // #210: a release block's ⋮, opened and closed as a stage's (its id `release:<version>`, its facts on its button): Open run;
+  // while its run goes (checking, at its Ship gate) Stop, never Remove; else "Remove from the roadmap" (its entry, cut line and block)
+  /** @param {Record<string, string | undefined>} d the block's ⋮ button's dataset */
+  function releaseMenuBody({ rmReleaseMenu: version, releaseRun: run, releaseEntry: entry, releaseStatus: status }) {
+    const e = (id, icon, label, title, attrs, extra = {}) => ({ id, iconHtml: MI[icon], label: t(`backlog_roadmap.${label}`), title, testid: `roadmap-release-${id === 'open' ? 'open-run' : id}`, attrs: `data-rm-release-action="${id}" data-rm-release-name="${esc(version)}" ${attrs}`, ...extra });
+    const going = status === 'checking' || status === 'waiting';
+    return Menu.menuHtml([run ? e('open', 'openRun', 'open_run_2', t('backlog_roadmap.open_the_release_run_runid', { runId: run }), `data-rm-release-run="${esc(run)}"`) : null, { divider: true },
+      going ? (run ? e('stop', 'stop', 'stop', t('backlog_roadmap.stop_the_release_run'), `data-rm-release-stop="${esc(run)}"`) : null)
+        : entry ? e('remove', 'remove', 'remove_from_roadmap', t('backlog_roadmap.the_stages_below_no_longer_wait'), `data-rm-release-entry="${esc(entry)}"`, { danger: true }) : null,
+    ], { className: 'rm-stage-menu rm-release-menu', label: t('backlog_roadmap.release_actions') });
+  }
+  function releaseMenuHtml(x) {
+    const [open, d] = [stageMenu === `release:${x.version}`, { rmReleaseMenu: x.version, releaseRun: x.runId || '', releaseEntry: x.entry || '', releaseStatus: x.status || '' }];
+    const button = `<button class="btn sm ghost rm-menu-btn" type="button" data-rm-release-menu="${esc(x.version)}" data-release-run="${esc(d.releaseRun)}" data-release-entry="${esc(d.releaseEntry)}" data-release-status="${esc(d.releaseStatus)}" data-testid="roadmap-release-menu" aria-label="${t('backlog_roadmap.release_actions')}" title="${t('backlog_roadmap.release_actions')}" aria-haspopup="menu" aria-expanded="${open}">⋮</button>`;
+    return `<span class="bl-menu-wrap rm-release-menu-wrap">${button}${open ? releaseMenuBody(d) : ''}</span>`;
+  }
 
   // #697: the Next stage before the running one also says it waits for it (it starts when that one is finished)
   const waitsBadge = (next, current) => (next < current ? `<span class="badge" data-testid="roadmap-stage-waits">${t('backlog_roadmap.waits_for_stage', { stage: current + 1 })}</span>` : '');
@@ -774,30 +790,14 @@
 
   // ---- releases on the Roadmap (#291): a block after its stage, a dashed version line, a filter ------
   // A release looks like a stage with a single card, its release run, but is not one: no number, no
-  // menu, no drop target, nothing stored in the roadmap. `data.releases` (backlog.js, the service's
+  // drop target; #210: a ⋮ menu (releaseMenuBody). `data.releases` (backlog.js, the service's
   // roadmapReleases): { releases: [{ version, status, runId (the release run), mock, runs (run ids in
   // the release), date, tag, commit, issues, cost, tests, startedAt, durationMs, runCost, stations:
   // { unit, e2e, fix, ship } (rounds), station (where the run is) }] }, or { error } when the history
   // could not be read. A cut line whose release run started (`stage.release.runId`) places its
-  // release (named like the line) and its row gives way to the block.
-  // a release's state: [badge tone, label, what it means, what the stages after its cut line wait for]
-  const RELEASE_BLOCK = (status) => ({ // #41: read at the call, in the interface language
-    checking: ['live', t('backlog_roadmap.release_checking'), t('backlog_roadmap.release_checking_help'), t('backlog_roadmap.release_checking_waits')],
-    waiting: ['warn', t('backlog_roadmap.station_waiting'), t('backlog_roadmap.release_waiting_help'), t('backlog_roadmap.release_waiting_waits')],
-    shipped: ['', t('backlog_roadmap.release_shipped'), t('backlog_roadmap.release_shipped_help'), ''],
-    held: ['warn', t('backlog_roadmap.release_held'), t('backlog_roadmap.release_held_help'), t('backlog_roadmap.release_held_waits')],
-    failed: ['error', t('backlog_roadmap.release_failed'), t('backlog_roadmap.release_failed_help'), t('backlog_roadmap.release_failed_waits')],
-  })[status];
-  // the release workflow's stations (workflows/release.yaml)
-  const RELEASE_STATIONS = [['unit', 'Unit tests'], ['e2e', 'E2E scenarios'], ['fix', 'Fix'], ['ship', 'Ship']];
+  // release (named like the line) and its row gives way to the block. Its states: backlog-roadmap-meters.js.
   // an item's runs (RoadmapModel.itemRuns); where each release goes and the filter's choice: RoadmapModel.releaseView
-  const itemRuns = (x) => RoadmapModel.itemRuns(x);
-  // #273: the owner's zone (time-zone.js; a page without it: the computer's)
-  const zone = () => (typeof TimeZone !== 'undefined' ? TimeZone.current() : undefined);
-  const shortDate = (at) => {
-    const d = new Date(at);
-    return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: zone() });
-  };
+  const itemRuns = (x) => RoadmapModel.itemRuns(x); // #273 the owner's zone, shortDate, clock: backlog-roadmap-meters.js
 
   // The head's count while a release is chosen: its stages and runs shown, the runs of the release the
   // roadmap does not have (runs started elsewhere), a link to the release on the Releases screen.
@@ -826,10 +826,6 @@
   // The release block: its state, its release run's stations with their rounds, its time, cost and
   // fixes, "Open run" (at the Ship gate, the gate waits there: nothing here answers it).
   // #555: a planned release (its release entry, no run yet) has the same card: Planned, the stages it closes and its estimate
-  const blockState = (x) => (x.status === 'planned' ? ['', t('backlog_roadmap.release_planned'), t('backlog_roadmap.release_planned_help'), ''] : RELEASE_BLOCK(x.status) || RELEASE_BLOCK('checking'));
-  const closesText = (x) => (x.closes || []).map((c) => `${t('backlog_roadmap.stage')} ${c.number}${c.name ? ` ${c.name}` : ''}`).join(', ');
-  const plannedFacts = (x) => [closesText(x) ? t('backlog_roadmap.release_closes', { stages: closesText(x) }) : '',
-    x.estimate?.usd != null ? `≈ ${money(x.estimate.usd)}${x.estimate.minutes ? ` · ${mins(x.estimate.minutes)}` : ''}` : ''].filter(Boolean).join(' · ');
   function releaseBlockHtml(x) {
     const [tone, label, help] = blockState(x);
     const name = t('backlog_roadmap.release_version', { version: x.version });
@@ -851,7 +847,7 @@
             <span class="rm-release-icon" aria-hidden="true">◆</span><b class="rm-release-name">${esc(name)}</b>
             ${x.mock ? `<span class="badge p-mock">${t('backlog_roadmap.simulated')}</span>` : ''}<span class="badge ${tone}" data-status="${esc(x.status)}">${esc(label)}</span>
             <span class="spacer"></span>
-            ${x.runId ? `<button class="btn sm ${x.status === 'waiting' ? 'primary' : 'ghost'}" type="button" data-rm-release-run="${esc(x.runId)}" title="${esc(x.status === 'waiting' ? t('backlog_roadmap.open_the_release_run_at_its') : t('backlog_roadmap.open_the_release_run_runid', { runId: x.runId }))}">${t('backlog_roadmap.open_run_2')}</button>` : ''}
+            ${x.runId ? `<button class="btn sm ${x.status === 'waiting' ? 'primary' : 'ghost'}" type="button" data-rm-release-run="${esc(x.runId)}" title="${esc(x.status === 'waiting' ? t('backlog_roadmap.open_the_release_run_at_its') : t('backlog_roadmap.open_the_release_run_runid', { runId: x.runId }))}">${t('backlog_roadmap.open_run_2')}</button>` : ''}${releaseMenuHtml(x)}
           </div>
           ${stations}
           ${facts ? `<div class="small muted rm-release-facts">${esc(facts)}</div>` : ''}
@@ -859,24 +855,7 @@
       </section>`;
   }
 
-  // The dashed line after the block: shipped, the version, when, its issues, runs and cost, the tag and
-  // short commit, a link to the Releases screen; not shipped, the version, its state and what the
-  // stages after its cut line wait for.
-  function releaseLineHtml(x) {
-    const [, label, , waits] = RELEASE_BLOCK(x.status) || RELEASE_BLOCK('checking');
-    const shipped = x.status === 'shipped';
-    const when = shipped && x.date ? t('backlog_roadmap.shipped_on', { date: shortDate(x.date), time: clock(x.date) }) : shipped ? t('backlog_roadmap.shipped') : '';
-    const tag = x.tag ? `tag ${x.tag}${x.commit ? ` (${String(x.commit).slice(0, 7)})` : ''}` : '';
-    const parts = shipped
-      ? [x.version, when, plural((x.issues || []).length, 'backlog_roadmap.issues_count'), plural((x.runs || []).length, 'backlog_roadmap.runs_count'), x.cost != null ? money(x.cost) : '', tag]
-      : [x.version, label, x.cut ? waits : ''];
-    return `
-      <div class="rm-release-line is-${esc(x.status)}" data-testid="roadmap-release-line" tabindex="0" aria-label="${esc(t('backlog_roadmap.release_version_value', { version: x.version, value: parts.filter(Boolean).slice(1).join(', ') }))}">
-        <span class="rm-release-line-text">${parts.filter(Boolean).map(esc).join(' · ')}</span>
-        ${shipped && x.mock !== true ? `<button class="link-btn small" type="button" data-rm-open-releases title="${t('backlog_roadmap.the_release_s_notes_issues_and')}">${t('backlog_roadmap.open_in_releases')}</button>` : ''}
-      </div>`;
-  }
-  // #555: a planned release's dashed line is its cut line, drawn before its card
+  // #555: a planned release's dashed line is its cut line, drawn before its card (releaseLineHtml: backlog-roadmap-meters.js)
   const releaseHtml = (x) => releaseBlockHtml(x) + (x.status === 'planned' ? '' : releaseLineHtml(x));
 
   // ---- what the Roadmap shows (#217, #268): Planned | All, the date range, the epic filter, in pages ------
@@ -952,10 +931,6 @@
   }
 
   // ---- Live roadmap (#164, packages/engine/domains/roadmap/live-roadmap.js) ----------------------------------------------------
-  const clock = (at) => {
-    const d = new Date(at);
-    return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: zone() });
-  };
   const plural = (n, key) => t(key, { count: n }); // a plural catalog entry ({ one, other }) picked by n
   // the last refill in a few words: [text, tone] (tone: '' | 'warn' | 'error')
   function refillText(r) {
@@ -1487,15 +1462,17 @@
 
   // ---- the ⋮ menus (#269 the bar's, #282 a stage's) and the earlier versions (#281) ----------------------
   const focusMenu = (sel, wrap = '.rm-menu-wrap') => /** @type {HTMLElement | null} */ (document.querySelector(`#bl-list ${wrap} ${sel}`))?.focus({ preventScroll: true });
-  const stageButtonOf = (id) => [.../** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll?.('#bl-list [data-rm-stage-menu]') || [])].find((b) => b.dataset.rmStageMenu === id) || null;
+  const menuIdOf = (b) => (b.dataset.rmReleaseMenu != null ? `release:${b.dataset.rmReleaseMenu}` : b.dataset.rmStageMenu); // #210: a release block's too
+  const stageButtonOf = (id) => ['stage', 'release'].flatMap((k) => [.../** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll?.(`#bl-list [data-rm-${k}-menu]`) || [])]).find((b) => menuIdOf(b) === id) || null;
   // #748: the stage menu opens and closes in the page, never by a redraw (scroll, paged cards, the stage stay put);
   // without its button in the page, the next draw shows it open; #131: placed in the window (Menu.place), a scroll closes it
   function openStageMenu(r, id) {
     const [btn, s] = [stageButtonOf(id), r.stages.findIndex((st) => st.id === id)];
     stageMenu = id;
-    if (!btn || s < 0) return;
-    const wrap = /** @type {HTMLElement} */ (btn.closest('.rm-stage-menu-wrap'));
-    if (!wrap.querySelector('.rm-stage-menu')) wrap.insertAdjacentHTML('beforeend', stageMenuBody(r.stages[s], s, r.stages.length, r, !RoadmapModel.hasUnfinished(r.stages[s])));
+    const release = btn?.dataset.rmReleaseMenu != null;
+    if (!btn || (s < 0 && !release)) return;
+    const wrap = /** @type {HTMLElement} */ (btn.closest('.bl-menu-wrap'));
+    if (!wrap.querySelector('.rm-stage-menu')) wrap.insertAdjacentHTML('beforeend', release ? releaseMenuBody(btn.dataset) : stageMenuBody(r.stages[s], s, r.stages.length, r, !RoadmapModel.hasUnfinished(r.stages[s])));
     const menu = /** @type {HTMLElement} */ (wrap.querySelector('.rm-stage-menu'));
     btn.setAttribute('aria-expanded', 'true');
     Menu.place(menu, btn);
@@ -1601,7 +1578,7 @@
     // #282: a stage's menu closes on any click but its own button's: hidden at once (the click's
     // action may open a dialog), not redrawn, so the clicked control stays in the page (a checkbox
     // still gets its change, an entry still finds its stage); removed once the action is done (#748)
-    const closingStage = stageMenu != null && !e.target.closest('[data-rm-stage-menu]');
+    const closingStage = stageMenu != null && !e.target.closest('[data-rm-stage-menu]') && !e.target.closest('[data-rm-release-menu]');
     if (closingStage) closeStageMenu(false, true);
     const mine = await clicked(e, ctx, data);
     if (closingStage) for (const m of document.querySelectorAll?.('#bl-list .rm-stage-menu[hidden]') || []) m.remove();
@@ -1643,7 +1620,7 @@
   }
   // #748: no redraw (the bar's open menu closes in onClick)
   function toggleStageMenu({ r }, el) {
-    const id = el.dataset.rmStageMenu;
+    const id = menuIdOf(el);
     const opening = stageMenu !== id;
     closeStageMenu(!opening);
     if (opening) openStageMenu(r, id);
@@ -1668,6 +1645,8 @@
     { selector: '[data-rm-menu]', run: ({ ctx }) => { [menuOpen, pauseOpen] = [!menuOpen, false]; ctx.render(); focusMenu(menuOpen ? `:is(${window.Menu?.ENTRY || '[role="menuitem"]'})` : '[data-rm-menu]'); } },
     { selector: '[data-rm-summary-releases]', run: ({ ctx }) => { byReleaseOpen = !byReleaseOpen; ctx.render(); } },
     { selector: '[data-rm-stage-menu]', run: toggleStageMenu }, // #282: a stage's ⋮ button, the same way (one menu open at a time)
+    { selector: '[data-rm-release-menu]', run: toggleStageMenu }, // #210: a release block's
+    { selector: '[data-rm-release-stop]', run: (c, el) => stopRuns([el.dataset.rmReleaseStop], t('backlog_roadmap.release_version', { version: el.dataset.rmReleaseName })) }, // #210: asks first (run-controls.js)
     { selector: '[data-rm-ask-oracle]', run: askOracleClicked }, // #271: the Oracle asked about the item's failure (gate-oracle.js)
     // #268: the Planned | All switch (and the empty state's "Show all items"); #375: an item's or a stage's footprint on the project city
     { selector: '[data-rm-view]', run: ({ ctx }, el) => ctx.setShowAll?.(el.dataset.rmView === 'all') },
@@ -1847,12 +1826,20 @@
     await save(ctx, r, stages, { label: t('backlog_roadmap.removed_stage_from_the_roadmap', { stage: stageName(stage, s) }) });
     return 'handled';
   }
+  // #210 a release block's "Remove from the roadmap": asks first, then the service drops its entry (a locked one too); its run stays in the history
+  async function removeReleaseClicked({ ctx }, el) {
+    const version = el.dataset.rmReleaseName;
+    if (!await confirmDialog(t('backlog_roadmap.remove_release_from_roadmap', { name: t('backlog_roadmap.release_version', { version }) }), '', t('common.remove'))) return 'handled';
+    try { const out = await api.removeRoadmapRelease(ctx.projectId, el.dataset.rmReleaseEntry); ctx.setData(out); undoToast(ctx, out, t('backlog_roadmap.removed_the_cut_line_name', { name: version }), t('backlog_roadmap.the_stages_after_it_no_longer_2')); } catch (err) { failed(ctx, 'save', err); }
+    ctx.render(); return 'handled';
+  }
   const EDITS = [
     { acts: ['start'], run: startClicked },
     { acts: ['base-update', 'base-continue'], run: ({ ctx, act }) => window.RoadmapBaseNotice.choose(ctx, act === 'base-update' ? 'update' : 'continue') }, // #805
     { selector: '[data-rm-run-stage]', run: async ({ ctx, r, stages, target }) => { await runStage(ctx, r, locate(stages, target).s); } },
     { selector: '[data-rm-pause-stage], [data-rm-stop-stage]', run: async ({ ctx, stages, target }) => { await pauseStage(ctx, stages, target, !!target.closest('[data-rm-stop-stage]')); } },
     { selector: '[data-rm-remove-stage]', run: removeStageClicked },
+    { selector: '[data-rm-release-entry]', run: removeReleaseClicked }, // #210
     { acts: ['budget-raise', 'budget-resume'], run: budgetClicked },
     { acts: ['pause', 'pause-stage', 'pause-now', 'cancel-pause', 'stop'], run: async ({ ctx, act }) => (await pauseAct(ctx, act) ? 'handled' : undefined) },
     { acts: ['simulate'], run: ({ ctx, r }) => { simulate = !simulating(r); ctx.render(); focusMenu('[data-rm="simulate"]'); return 'handled'; } }, // #750: the ⋮ menu stays open

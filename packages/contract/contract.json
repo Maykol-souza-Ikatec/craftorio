@@ -1,5 +1,5 @@
 {
- "hash": "7637050d8931",
+ "hash": "0aa080fd9c2e",
  "entries": [
   {
    "send": "agents-window:agent",
@@ -13741,6 +13741,44 @@
     },
     "result": {
      "type": "object"
+    }
+   }
+  },
+  {
+   "channel": "roadmap:remove-release",
+   "method": "removeRoadmapRelease",
+   "params": [
+    "projectId",
+    "releaseId"
+   ],
+   "schema": {
+    "params": {
+     "type": "object",
+     "properties": {
+      "projectId": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 200,
+       "pattern": "^(?!\\.\\.?$)[^\\\\/\\u0000]+$",
+       "title": "project id",
+       "description": "A project id (projects/<projectId>.json)."
+      },
+      "releaseId": {
+       "type": "string",
+       "maxLength": 200
+      }
+     },
+     "required": [
+      "projectId",
+      "releaseId"
+     ]
+    },
+    "result": {
+     "type": [
+      "object",
+      "null"
+     ],
+     "description": "The Backlog: issues with their runs, the queue, the roadmap (null before the first sync)."
     }
    }
   },

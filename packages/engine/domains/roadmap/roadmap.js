@@ -33,7 +33,8 @@
 // entry (`takeRelease`: `runId`, `status: 'running'`), and the stages after it wait until it shipped
 // (`status: 'shipped'`, `setRelease`). A release run that ends otherwise leaves the entry held or
 // failed and pauses the roadmap there (`holdRelease`, `releaseHold`: its id); Resume checks the
-// release again. A running or shipped release keeps its name and place. A roadmap running one stage
+// release again. A running or shipped release keeps its name and place; the owner may remove one not running
+// (#210 `removeRelease`, roadmap-release-remove.js: the run stays in the history). A roadmap running one stage
 // (`scope`) and a roadmap without releases never wait. Files written before #555 kept the cut line as
 // a `release` field of the stage before it: a read moves it into an entry right after that stage.
 // Stale edits (#287): every write reads and writes the file in one synchronous step (`updateRoadmap`),
@@ -98,6 +99,7 @@ const {
 } = require('./roadmap-dependency');
 const { findingsField } = require('./roadmap-findings');
 const { reorganized } = require('./roadmap-reorganize');
+const { withoutRelease } = require('./roadmap-release-remove');
 const {
   stackBase,
   stackOn,
@@ -720,11 +722,8 @@ function setRelease(dir, projectId, releaseId, patch) {
   return updateRoadmap(dir, projectId, (r) => ({ ...r, stages: patchRelease(r, releaseId, patch) }));
 }
 
-/**
- * A release entry's run started (#260: by the roadmap, by the owner on the Releases screen, or a
- * resumed one): it is the entry's run, and a roadmap that the entry's last release run paused
- * (`releaseHold`) waits for it again. Null when the entry is gone.
- */
+/** A release entry's run started (#260: by the roadmap, the Releases screen or a resume): the entry's run; a roadmap
+ * its last release run paused (`releaseHold`) waits for it again. Null when the entry is gone. */
 function takeRelease(dir, projectId, releaseId, runId) {
   if (!hasRelease(dir, projectId, releaseId)) return null;
   return updateRoadmap(dir, projectId, (r) => ({
@@ -733,12 +732,9 @@ function takeRelease(dir, projectId, releaseId, runId) {
   }));
 }
 
-/**
- * A release entry's run ended without shipping (#260; `status`: held | failed): the entry says so
- * and a running roadmap pauses at it (`releaseHold`: its id, so only this pause is undone when a
- * release run takes the entry again). Start / Resume clears it: the release is then checked again.
- * @returns {object|null} the roadmap, or null when the entry is gone
- */
+/** A release entry's run ended without shipping (#260; `status`: held | failed): a running roadmap pauses at it
+ * (`releaseHold`: its id, only this pause is undone when a release run takes the entry again); Start / Resume
+ * clears it and checks the release again. @returns {object|null} the roadmap, or null when the entry is gone */
 function holdRelease(dir, projectId, releaseId, status, message) {
   if (!hasRelease(dir, projectId, releaseId)) return null;
   return updateRoadmap(dir, projectId, (r) => ({
@@ -746,6 +742,9 @@ function holdRelease(dir, projectId, releaseId, status, message) {
     stages: patchRelease(r, releaseId, { status }),
   }));
 }
+
+/** #210: drops a release entry not running (its cut line and block; roadmap-release-remove.js says how). */
+const removeRelease = (dir, projectId, releaseId, opts = {}) => updateRoadmap(dir, projectId, (r) => withoutRelease(r, releaseId, opts));
 
 /** The roadmap paused with `message`, no item to blame (pure; a refill that failed, packages/engine/domains/roadmap/live-roadmap.js). */
 const pauseRoadmap = (r, message) => ({ ...r, state: 'paused', pausedBy: null, error: message });
@@ -980,6 +979,7 @@ module.exports = {
   readRoadmap,
   readRoadmapAt,
   refreshCopies,
+  removeRelease,
   reorganize,
   restoreStages,
   roadmapProjects,

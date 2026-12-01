@@ -367,6 +367,8 @@ module.exports = {
   'roadmap:pause': { setup: project, arg: ({ projectId }) => ({ projectId }), invalid: BAD_PROJECT },
   // #368: a stage the roadmap does not have is refused
   'roadmap:pause-stage': { setup: project, arg: ({ projectId }) => ({ projectId, stageId: 'stage-none' }), status: 400, invalid: BAD_PROJECT },
+  // #210: a release the roadmap does not have is refused
+  'roadmap:remove-release': { setup: project, arg: ({ projectId }) => ({ projectId, releaseId: 'release-none' }), status: 400, invalid: BAD_PROJECT },
   // #160: a roadmap with nothing planned refuses a reorganization
   'roadmap:reorganize': { setup: project, arg: ({ projectId }) => ({ projectId, arrangement: { stages: [] } }), status: 400, invalid: BAD_PROJECT },
   'roadmap:save': { setup: project, arg: ({ projectId }) => ({ projectId, stages: [] }), invalid: { arg: { projectId: 'p', stages: 'none' } } },

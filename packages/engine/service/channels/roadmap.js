@@ -18,7 +18,10 @@ const roadmaps = require('../../domains/roadmap/roadmap');
 const undo = require('../../domains/roadmap/roadmap-undo');
 const simulation = require('../../engine/simulation');
 const RoadmapModel = require('@craftorio/shared/roadmap-model');
-const { requireText } = require('../common');
+const {
+  clientError,
+  requireText,
+} = require('../common');
 const {
   ANY,
   args,
@@ -259,6 +262,24 @@ module.exports = (ctx) => {
         const paused = { stage: String(stageId), simulated: !!r.simulated, scope: scoped >= 0 ? r.stages[scoped].id : null };
         const edit = edited(id, before, `Paused ${name} after the current step`, { paused });
         return { ...out, ...(edit ? { edit } : {}) };
+      },
+    },
+    // #210: a release block's "Remove from the roadmap" drops the release entry (its cut line and block);
+    // its run stays in the history. Refused for a release running (stop it first). Undo puts it back.
+    {
+      channel: 'roadmap:remove-release',
+      method: 'removeRoadmapRelease',
+      params: ['projectId', 'releaseId'],
+      schema: { params: args({ projectId: PROJECT_ID, releaseId: text(200) }, ['projectId', 'releaseId']), result: BACKLOG },
+      fn: async ({ projectId, releaseId }) => {
+        const id = project(projectId);
+        const before = stagesOf(id);
+        const releaseKey = requireText(releaseId, 'release id', 200);
+        const name = before.find((s) => s.id === releaseKey)?.name;
+        try { roadmaps.removeRelease(ctx.ws.backlog, id, releaseKey, { alive: ctx.runAlive }); } catch (e) { throw clientError(e.message); }
+        const edit = edited(id, before, `Removed the release ${name || releaseKey}`);
+        await ctx.dispatchRoadmaps();
+        return withEdit(projectId, edit);
       },
     },
     // #395: a stage's "Move on from this stage": its items waiting at a human gate are parked (their

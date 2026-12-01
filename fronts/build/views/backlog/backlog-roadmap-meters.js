@@ -7,7 +7,8 @@
 // then two bars, cost and time, filled to what is spent of the estimate; tick moves the time bar too).
 // Test ids: roadmap-meter-cost, roadmap-meter-time, roadmap-meter-progress (data-verdict none | estimate | ok | warn |
 // over; the progress meter: the run's state), roadmap-run-timer (data-tone), roadmap-status (the Progress cell),
-// roadmap-ring (data-percent).
+// roadmap-ring (data-percent). #210 (the ratchet again): a release block's state (blockState, plannedFacts, RELEASE_STATIONS),
+// its dashed version line (releaseLineHtml, roadmap-release-line) and the owner's zone, shortDate and clock (#273).
 // Uses app.js globals (esc, t), Estimates, RunProgress and RoadmapModel.
 (() => {
   const plural = (n, key) => t(key, { count: n }); // a plural catalog entry ({ one, other }) picked by n
@@ -204,15 +205,66 @@
           </div>`;
   }
 
+  // ---- a release block's state (#291; moved here with #210, the file size ratchet) ----------------------------
+  // [badge tone, label, what it means, what the stages after its cut line wait for]; #41: read at the call, in the interface language
+  const RELEASE_BLOCK = (status) => ({
+    checking: ['live', t('backlog_roadmap.release_checking'), t('backlog_roadmap.release_checking_help'), t('backlog_roadmap.release_checking_waits')],
+    waiting: ['warn', t('backlog_roadmap.station_waiting'), t('backlog_roadmap.release_waiting_help'), t('backlog_roadmap.release_waiting_waits')],
+    shipped: ['', t('backlog_roadmap.release_shipped'), t('backlog_roadmap.release_shipped_help'), ''],
+    held: ['warn', t('backlog_roadmap.release_held'), t('backlog_roadmap.release_held_help'), t('backlog_roadmap.release_held_waits')],
+    failed: ['error', t('backlog_roadmap.release_failed'), t('backlog_roadmap.release_failed_help'), t('backlog_roadmap.release_failed_waits')],
+  })[status];
+  // the release workflow's stations (workflows/release.yaml)
+  const RELEASE_STATIONS = [['unit', 'Unit tests'], ['e2e', 'E2E scenarios'], ['fix', 'Fix'], ['ship', 'Ship']];
+  // #555: a planned release (its release entry, no run yet): Planned, the stages it closes and its estimate
+  const blockState = (x) => (x.status === 'planned' ? ['', t('backlog_roadmap.release_planned'), t('backlog_roadmap.release_planned_help'), ''] : RELEASE_BLOCK(x.status) || RELEASE_BLOCK('checking'));
+  const closesText = (x) => (x.closes || []).map((c) => `${t('backlog_roadmap.stage')} ${c.number}${c.name ? ` ${c.name}` : ''}`).join(', ');
+  const plannedFacts = (x) => [closesText(x) ? t('backlog_roadmap.release_closes', { stages: closesText(x) }) : '',
+    x.estimate?.usd != null ? `≈ ${money(x.estimate.usd)}${x.estimate.minutes ? ` · ${mins(x.estimate.minutes)}` : ''}` : ''].filter(Boolean).join(' · ');
+  // #273: the owner's zone (time-zone.js; a page without it: the computer's)
+  const zone = () => (typeof TimeZone !== 'undefined' ? TimeZone.current() : undefined);
+  const shortDate = (at) => {
+    const d = new Date(at);
+    return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: zone() });
+  };
+  const clock = (at) => {
+    const d = new Date(at);
+    return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: zone() });
+  };
+  // The dashed line after the block: shipped, the version, when, its issues, runs and cost, the tag and
+  // short commit, a link to the Releases screen; not shipped, the version, its state and what the
+  // stages after its cut line wait for.
+  function releaseLineHtml(x) {
+    const [, label, , waits] = RELEASE_BLOCK(x.status) || RELEASE_BLOCK('checking');
+    const shipped = x.status === 'shipped';
+    const when = shipped && x.date ? t('backlog_roadmap.shipped_on', { date: shortDate(x.date), time: clock(x.date) }) : shipped ? t('backlog_roadmap.shipped') : '';
+    const tag = x.tag ? `tag ${x.tag}${x.commit ? ` (${String(x.commit).slice(0, 7)})` : ''}` : '';
+    const parts = shipped
+      ? [x.version, when, plural((x.issues || []).length, 'backlog_roadmap.issues_count'), plural((x.runs || []).length, 'backlog_roadmap.runs_count'), x.cost != null ? money(x.cost) : '', tag]
+      : [x.version, label, x.cut ? waits : ''];
+    return `
+      <div class="rm-release-line is-${esc(x.status)}" data-testid="roadmap-release-line" tabindex="0" aria-label="${esc(t('backlog_roadmap.release_version_value', { version: x.version, value: parts.filter(Boolean).slice(1).join(', ') }))}">
+        <span class="rm-release-line-text">${parts.filter(Boolean).map(esc).join(' · ')}</span>
+        ${shipped && x.mock !== true ? `<button class="link-btn small" type="button" data-rm-open-releases title="${t('backlog_roadmap.the_release_s_notes_issues_and')}">${t('backlog_roadmap.open_in_releases')}</button>` : ''}
+      </div>`;
+  }
+
   window.RoadmapMeters = {
+    RELEASE_STATIONS,
+    blockState,
+    clock,
     costMeter,
     meterHtml,
     mins,
     money,
     percentOf,
+    plannedFacts,
     progressCellHtml,
+    releaseLineHtml,
+    shortDate,
     stageCostHtml,
     tick,
     timeMeter,
+    zone,
   };
 })();
