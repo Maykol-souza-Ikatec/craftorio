@@ -786,7 +786,7 @@ groups:
   - name: Tests
     steps: [acceptance_tests, red_check]
   - name: Develop
-    steps: [warm_up, develop, rule_check, docs_check, testid_check, requirements_left_out, issue_not_done, developer_screenshots, secret_scan, secret_found, secret_scan_error, developer_check]
+    steps: [warm_up, develop, rule_check, docs_check, testid_check, requirements_left_out, issue_not_done, developer_screenshots, secret_scan, secret_found, secret_scan_error, dependency_check, dependency_found, dependency_gate, developer_check]
   - name: Review
     steps: [code_review, human_review]
   - name: Validate

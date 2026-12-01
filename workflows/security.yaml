@@ -1002,7 +1002,7 @@ groups:
   - name: Fix
     steps: [confirm_finding, fix_dependency, try_major, major_tests, major_gate, fix_code, fix_secret, remove_malicious]
   - name: Check
-    steps: [final_check, still_reported, unproven_gate, code_review, suite, verify_failed]
+    steps: [final_check, still_reported, unproven_gate, dependency_check, dependency_found, dependency_gate, code_review, suite, verify_failed]
   - name: Secret
     steps: [rotation_gate, history_gate, rewrite_history]
   - name: Merge

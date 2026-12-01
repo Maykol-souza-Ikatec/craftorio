@@ -26,7 +26,9 @@ const withoutUi = (map, ...fields) => Object.fromEntries(Object.entries(map || {
 // Drops a step's empty fields (agents null, goal/loop false, no skills): an absent field reads the same.
 // Nor the transitions a mode turns on (#282): the roadmap card draws its pipeline with them, `next` already names where a step goes.
 // Nor a station's display_key (#197): the i18n key of its label, `display` already says it.
-const CARD_ONLY = ['display_key', 'transitions'];
+// Nor a station's display (#166: the dependency steps pushed the list over MAX_CHARS again): the card's label of a
+// step the supervisor names by its id, as it already drops the agents' display; read_workflow has it.
+const CARD_ONLY = ['display', 'display_key', 'transitions'];
 const compactStep = (step) => Object.fromEntries(Object.entries(step || {}).filter(([k, v]) => !CARD_ONLY.includes(k) && v != null && v !== false && !(Array.isArray(v) && !v.length)));
 
 /** The tools over a service ctx (packages/engine/service/index.js): [{ name, description, inputSchema, run(args) }]. */

@@ -493,7 +493,7 @@ steps:
 
 groups:
   - name: Develop
-    steps: [reproduce, develop, rule_check, secret_scan, secret_found, secret_scan_error]
+    steps: [reproduce, develop, rule_check, secret_scan, secret_found, secret_scan_error, dependency_check, dependency_found, dependency_gate]
   - name: Review
     steps: [code_review]
   - name: Validate
