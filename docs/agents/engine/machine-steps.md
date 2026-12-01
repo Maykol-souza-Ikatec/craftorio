@@ -175,21 +175,8 @@ The steps without an agent besides the suite (the SDLC post-flow's `record_docs`
   gate (`fragments/secret-scan-pipeline.yaml`): a finding goes back to the developer at most twice
   (`vars.secret_returns`), then to `secret_found`; an error goes to `secret_scan_error`. What is
   committed after it (the test step, the healer, a conflict resolution) is not scanned again.
-- A **dependency check step** (`type: dependency_check`, no agent, no model call, #166;
-  `run/dependency-check-step.js` → `packages/engine/domains/security/dependency-guard.js`): the npm
-  packages the run's diff adds or changes (package.json and the lock file, `base` → HEAD, direct and
-  transitive), each checked with OSV (`MAL-` ids and advisories), `npm audit signatures` and heuristics
-  (published less than 30 days ago, very few weekly downloads, a name close to a popular package, a
-  maintainer changed recently, an install script not allowed yet). `from` (a template too) names the
-  developer step whose summary is the change's reason. Output `{ kind: 'dependency_check', status: pass |
-  gate | fail | skipped, packages, reason, message, not_checked? }`: `fail` for a malicious package or a
-  failed signature (back to the developer once, `vars.dependency_returns`, then the `dependency_found`
-  gate); `gate` for a new direct dependency, a warning or an install script (the `dependency_gate` gate,
-  `dependencies: dependency_check` gives the card its packages; Approve allows each install script shown
-  once, remembered per package and version in the workspace); a clean version bump passes. A lookup that
-  fails is listed in `not_checked`, never a failure. A simulated run is skipped unless the E2E hook
-  `CRAFTORIO_E2E_DEPENDENCY_CHANGES` gives its facts. The body and both gates live in
-  `fragments/dependency-check-pipeline.yaml`; runs install with `--ignore-scripts` by default.
+- A **dependency check step** (`type: dependency_check`, no agent, #166): the npm packages the diff adds or
+  changes, checked for malicious packages, signatures and heuristics: [dependency-check.md](dependency-check.md).
 - A **record docs step** (`type: record_docs`, no agent, no model call, #702; `runRecordDocsStep` →
   `packages/engine/engine/record-docs-step.js`): the SDLC post-flow's record of a successful Code &
   Build run in its work item's documents (`docs/work/<item>/`), in the run's own worktree. It reads

@@ -75,11 +75,14 @@ test('runDirs/commandGuide: an agent with commands gets a logs, a scratch, a tmp
   assert.doesNotMatch(guide, /scratch workspace/, 'no CRAFTORIO_WORKSPACE (a run with no worktree): nothing to say about it');
 });
 
-test('agentEnv: the agent\'s environment is AGENT_ENV alone, unless the run has a scratch workspace (#120)', () => {
-  assert.deepEqual(caps.agentEnv(), { CRAFTORIO_SIMULATION_ONLY: '1' });
-  assert.deepEqual(caps.agentEnv(null), { CRAFTORIO_SIMULATION_ONLY: '1' });
+test('agentEnv: the agent\'s environment is AGENT_ENV and the no-scripts install config (#166), unless the run has a scratch workspace (#120)', () => {
+  const install = { YARN_ENABLE_SCRIPTS: 'false', npm_config_ignore_scripts: 'true' };
+  assert.deepEqual(caps.agentEnv(), { CRAFTORIO_SIMULATION_ONLY: '1', ...install });
+  assert.deepEqual(caps.agentEnv(null), { CRAFTORIO_SIMULATION_ONLY: '1', ...install });
+  assert.deepEqual(caps.agentEnv(null, null, { scripts: true }), { CRAFTORIO_SIMULATION_ONLY: '1' });
   assert.deepEqual(caps.agentEnv({ workspace: 'C:/run/scratch/workspace', userData: 'C:/run/scratch/user-data' }), {
     CRAFTORIO_SIMULATION_ONLY: '1',
+    ...install,
     CRAFTORIO_USER_DATA: 'C:/run/scratch/user-data',
     CRAFTORIO_WORKSPACE: 'C:/run/scratch/workspace',
   });

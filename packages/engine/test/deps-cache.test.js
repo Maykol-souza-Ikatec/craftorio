@@ -87,7 +87,7 @@ test('ensureDeps: a miss installs and links node_modules; a second worktree with
   assert.equal(r3.status, 'linked');
 });
 
-test('ensureDeps: a hit runs the project\'s lifecycle scripts, so prepare\'s gitignored outputs (the 3D bundle) exist in the new worktree (#451)', async (t) => {
+test('ensureDeps: a hit runs the project\'s lifecycle scripts, so prepare\'s gitignored outputs (the 3D bundle) exist in the new worktree (#451; the project runs install scripts, #166)', async (t) => {
   const cacheDir = tmpDir(t, 'cache-');
   const scripts = { postinstall: 'node postinstall.js', prepare: 'node scripts/build-3d.js' };
   const project = (dir) => {
@@ -111,11 +111,11 @@ test('ensureDeps: a hit runs the project\'s lifecycle scripts, so prepare\'s git
 
   const wtA = tmpDir(t, 'wtA-');
   project(wtA);
-  assert.equal((await depsCache.ensureDeps({ workDir: wtA, cacheDir, project: 'p', env: {}, run })).status, 'miss');
+  assert.equal((await depsCache.ensureDeps({ workDir: wtA, cacheDir, project: 'p', env: {}, ignoreScripts: false, run })).status, 'miss');
 
   const wtB = tmpDir(t, 'wtB-');
   project(wtB);
-  const r = await depsCache.ensureDeps({ workDir: wtB, cacheDir, project: 'p', env: {}, run });
+  const r = await depsCache.ensureDeps({ workDir: wtB, cacheDir, project: 'p', env: {}, ignoreScripts: false, run });
   assert.equal(r.status, 'hit');
   assert.ok(depsCache.linkTarget(path.join(wtB, 'node_modules')), 'node_modules is a link into the cache');
   assert.equal(fs.existsSync(path.join(wtB, 'generated', 'run3d-scene.js')), true, 'prepare built the 3D bundle in the new worktree');
@@ -147,10 +147,10 @@ test('ensureDeps: a hit runs each lifecycle script the project has once, in inst
   const { run, scriptsIn } = recordingRun();
   const wtA = tmpDir(t, 'wtA-');
   scriptProject(wtA, scripts);
-  await depsCache.ensureDeps({ workDir: wtA, cacheDir, project: 'p', env: {}, run });
+  await depsCache.ensureDeps({ workDir: wtA, cacheDir, project: 'p', env: {}, ignoreScripts: false, run });
   const wtB = tmpDir(t, 'wtB-');
   scriptProject(wtB, scripts);
-  const r = await depsCache.ensureDeps({ workDir: wtB, cacheDir, project: 'p', env: {}, run });
+  const r = await depsCache.ensureDeps({ workDir: wtB, cacheDir, project: 'p', env: {}, ignoreScripts: false, run });
   assert.equal(r.status, 'hit');
   assert.deepEqual(scriptsIn(wtB), ['postinstall', 'preprepare', 'prepare', 'postprepare']);
   assert.equal(r.scripts_failed, undefined, 'nothing failed');
@@ -162,11 +162,11 @@ test('ensureDeps: a lifecycle script that fails on a hit is never fatal: the wor
   const { run, scriptsIn } = recordingRun({ failing: ['prepare'] });
   const wtA = tmpDir(t, 'wtA-');
   scriptProject(wtA, scripts);
-  await depsCache.ensureDeps({ workDir: wtA, cacheDir, project: 'p', env: {}, run });
+  await depsCache.ensureDeps({ workDir: wtA, cacheDir, project: 'p', env: {}, ignoreScripts: false, run });
   const wtB = tmpDir(t, 'wtB-');
   scriptProject(wtB, scripts);
   const logs = [];
-  const r = await depsCache.ensureDeps({ workDir: wtB, cacheDir, project: 'p', env: {}, run, log: (level, msg) => logs.push(`${level}: ${msg}`) });
+  const r = await depsCache.ensureDeps({ workDir: wtB, cacheDir, project: 'p', env: {}, ignoreScripts: false, run, log: (level, msg) => logs.push(`${level}: ${msg}`) });
   assert.equal(r.status, 'hit');
   assert.ok(depsCache.linkTarget(path.join(wtB, 'node_modules')), 'node_modules is still a link into the cache');
   assert.deepEqual(r.scripts_failed, ['prepare']);
@@ -182,11 +182,11 @@ test('ensureDeps: a worktree already linked to the entry is not rebuilt: its lif
   const { run, scriptsIn } = recordingRun();
   const wtA = tmpDir(t, 'wtA-');
   scriptProject(wtA, scripts);
-  await depsCache.ensureDeps({ workDir: wtA, cacheDir, project: 'p', env: {}, run });
+  await depsCache.ensureDeps({ workDir: wtA, cacheDir, project: 'p', env: {}, ignoreScripts: false, run });
   const wtB = tmpDir(t, 'wtB-');
   scriptProject(wtB, scripts);
-  assert.equal((await depsCache.ensureDeps({ workDir: wtB, cacheDir, project: 'p', env: {}, run })).status, 'hit');
-  const again = await depsCache.ensureDeps({ workDir: wtB, cacheDir, project: 'p', env: {}, run });
+  assert.equal((await depsCache.ensureDeps({ workDir: wtB, cacheDir, project: 'p', env: {}, ignoreScripts: false, run })).status, 'hit');
+  const again = await depsCache.ensureDeps({ workDir: wtB, cacheDir, project: 'p', env: {}, ignoreScripts: false, run });
   assert.equal(again.status, 'linked');
   assert.deepEqual(scriptsIn(wtB), ['prepare'], 'prepare ran once, on the hit');
 });

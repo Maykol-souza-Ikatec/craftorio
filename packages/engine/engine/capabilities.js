@@ -68,6 +68,9 @@ const AGENT_ENV = { CRAFTORIO_SIMULATION_ONLY: '1' };
 // follows the project's opt-out). `npm test` / `npm run x` still run the named script, but its
 // pre/post hooks (pretest, posttest) no longer do.
 const INSTALL_ENV = { YARN_ENABLE_SCRIPTS: 'false', npm_config_ignore_scripts: 'true' };
+// The agent's variables the command guide names and the allow rules accept as a prefix: INSTALL_ENV is
+// the package managers' own config, never typed by an agent, so it stays out of both.
+const shownVars = (env) => Object.fromEntries(Object.entries(env).filter(([k]) => !(k in INSTALL_ENV)));
 // Folders of the run every agent with commands may write to (created by the engine, given to
 // Claude Code with --add-dir): evidence screenshots (evidence/<step>/round-<n>, #146, packages/engine/domains/evidence/evidence.js),
 // logs of long commands, the run's scratch workspace (#120), the run's temp folder (#414).
@@ -168,7 +171,7 @@ function claudeBashRules(caps, env = AGENT_ENV) {
   if (!bash.length) return [];
   if (bash.includes('bash')) return ['Bash'];
   const cmds = bash.map((t) => t.slice(5).trim());
-  const prefixes = Object.entries(env).map(([k, v]) => `${k}=${v}`);
+  const prefixes = Object.entries(shownVars(env)).map(([k, v]) => `${k}=${v}`);
   const utilities = [...READ_UTILITIES, ...(writes(caps) ? WRITE_UTILITIES : [])].filter((u) => !cmds.includes(u));
   return [...cmds, ...prefixes.flatMap((p) => cmds.map((c) => `${p} ${c}`)), ...utilities].map((c) => `Bash(${c}:*)`);
 }
@@ -186,11 +189,12 @@ function commandGuide(caps, runDir, agentVars = AGENT_ENV, shotsDir = null) {
   const dirs = runDirs(caps, runDir);
   const [logs, evidence] = ['logs', 'evidence'].map((d) => dirs[RUN_DIRS.indexOf(d)]);
   const shots = shotsDir || evidence;
-  const env = Object.entries(agentVars).map(([k, v]) => `${k}=${v}`).join(', ');
+  const vars = shownVars(agentVars);
+  const env = Object.entries(vars).map(([k, v]) => `${k}=${v}`).join(', ');
   return [
     'How to run commands in this unattended run (nobody can approve a command the CLI would ask about: it is refused):',
     '- Your current folder already is your working folder: run commands directly, never `cd <folder> && ...`. For another folder use the tool\'s own path option (`git -C <dir>`, `npm --prefix <dir>`).',
-    `- ${env} ${Object.keys(agentVars).length > 1 ? 'are' : 'is'} already set in your environment: never prefix a command with \`VAR=value\`.`,
+    `- ${env} ${Object.keys(vars).length > 1 ? 'are' : 'is'} already set in your environment: never prefix a command with \`VAR=value\`.`,
     ...(agentVars.CRAFTORIO_WORKSPACE ? [`- Simulated runs, screenshots and app checks you start go to this run's scratch workspace \`${agentVars.CRAFTORIO_WORKSPACE}\`: never pass a path under the owner's workspace (its runs/ folder).`] : []),
     '- Avoid shell expansions the CLI cannot check (`$VAR`, `$(...)`, `$?`): write the value out; the tool already reports each command\'s exit code.',
     // screenshots: false (an agent that should not take any): only the logs' folder
