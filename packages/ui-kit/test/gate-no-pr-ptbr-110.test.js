@@ -39,10 +39,14 @@ async function drawn(language, ctx = NO_PR) {
   const fire = (ev) => { for (const fn of page.handlers.onEvent || []) fn({ run_id: 'r1', ...ev }); };
   fire({ seq: 1, ts: '2026-11-27T10:00:00.000Z', type: 'workflow.started', workflow: 'fixture', version: '1', mock: false, inputs: { mode: 'remote' }, steps: [{ id: 'ci_failed' }] });
   fire({ seq: 2, ts: '2026-11-27T10:00:01.000Z', type: 'approval.requested', ...record });
-  await settle(20);
-  page.run('state.runId = "r1"; renderRunGates()');
-  await settle(5);
-  const gate = page.$('#run-gates [data-testid="run-gate"]');
+  // Under the full suite's load 25 ticks were not always enough (#146): retry up to a deadline.
+  let gate = null;
+  for (const deadline = Date.now() + 10000; gate === null && Date.now() < deadline;) {
+    await settle(20);
+    page.run('state.runId = "r1"; renderRunGates()');
+    await settle(5);
+    gate = page.$('#run-gates [data-testid="run-gate"]');
+  }
   assert.equal(gate === null, false, 'the Run screen draws the gate');
   return String(gate.textContent ?? '').replace(/\s+/g, ' ').trim();
 }
