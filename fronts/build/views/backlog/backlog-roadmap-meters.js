@@ -214,6 +214,8 @@
     held: ['warn', t('backlog_roadmap.release_held'), t('backlog_roadmap.release_held_help'), t('backlog_roadmap.release_held_waits')],
     failed: ['error', t('backlog_roadmap.release_failed'), t('backlog_roadmap.release_failed_help'), t('backlog_roadmap.release_failed_waits')],
   })[status];
+  // #210: the release run is in progress (checking, waiting at its Ship gate): its block's stations and its ⋮ (Stop, never Remove)
+  const releaseGoing = (status) => status === 'checking' || status === 'waiting';
   // the release workflow's stations (workflows/release.yaml)
   const RELEASE_STATIONS = [['unit', 'Unit tests'], ['e2e', 'E2E scenarios'], ['fix', 'Fix'], ['ship', 'Ship']];
   // #555: a planned release (its release entry, no run yet): Planned, the stages it closes and its estimate
@@ -260,6 +262,7 @@
     percentOf,
     plannedFacts,
     progressCellHtml,
+    releaseGoing,
     releaseLineHtml,
     shortDate,
     stageCostHtml,

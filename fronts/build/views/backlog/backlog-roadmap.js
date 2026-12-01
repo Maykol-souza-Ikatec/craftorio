@@ -201,7 +201,7 @@
   }
 
   // what an item spent against its estimate: the meters, the run's timer, a stage's estimate, the Progress cell (backlog-roadmap-meters.js)
-  const { RELEASE_STATIONS, blockState, clock, costMeter, meterHtml, mins, money, percentOf, plannedFacts, progressCellHtml, releaseLineHtml, shortDate, stageCostHtml, tick, timeMeter, zone } = window.RoadmapMeters;
+  const { RELEASE_STATIONS, blockState, clock, costMeter, meterHtml, mins, money, percentOf, plannedFacts, progressCellHtml, releaseGoing, releaseLineHtml, shortDate, stageCostHtml, tick, timeMeter, zone } = window.RoadmapMeters;
   // #750: the header's money (its numbers and By release) in the interface's locale, the app's format elsewhere
   const cost = (n) => window.I18n?.formatCost?.(n) ?? money(n);
   // the open row's three meters: cost, time, and the run's progress (0% before it starts); `v`: runView(x)
@@ -691,13 +691,13 @@
   /** @param {Record<string, string | undefined>} d the block's ⋮ button's dataset */
   function releaseMenuBody({ rmReleaseMenu: version, releaseRun: run, releaseEntry: entry, releaseStatus: status }) {
     const e = (id, icon, label, title, attrs, extra = {}) => ({ id, iconHtml: MI[icon], label: t(`backlog_roadmap.${label}`), title, testid: `roadmap-release-${id === 'open' ? 'open-run' : id}`, attrs: `data-rm-release-action="${id}" data-rm-release-name="${esc(version)}" ${attrs}`, ...extra });
-    const going = status === 'checking' || status === 'waiting';
     return Menu.menuHtml([run ? e('open', 'openRun', 'open_run_2', t('backlog_roadmap.open_the_release_run_runid', { runId: run }), `data-rm-release-run="${esc(run)}"`) : null, { divider: true },
-      going ? (run ? e('stop', 'stop', 'stop', t('backlog_roadmap.stop_the_release_run'), `data-rm-release-stop="${esc(run)}"`) : null)
-        : entry ? e('remove', 'remove', 'remove_from_roadmap', t('backlog_roadmap.the_stages_below_no_longer_wait'), `data-rm-release-entry="${esc(entry)}"`, { danger: true }) : null,
+      releaseGoing(status) ? (run ? e('stop', 'stop', 'stop', t('backlog_roadmap.stop_the_release_run'), `data-rm-release-stop="${esc(run)}"`) : null)
+        : entry ? e('remove', 'remove', 'remove_from_the_roadmap', t('backlog_roadmap.the_stages_below_no_longer_wait'), `data-rm-release-entry="${esc(entry)}"`, { danger: true }) : null,
     ], { className: 'rm-stage-menu rm-release-menu', label: t('backlog_roadmap.release_actions') });
   }
   function releaseMenuHtml(x) {
+    if (!x.runId && !x.entry) return ''; // nothing to offer (a shipped release placed by its items' runs, its run deleted)
     const [open, d] = [stageMenu === `release:${x.version}`, { rmReleaseMenu: x.version, releaseRun: x.runId || '', releaseEntry: x.entry || '', releaseStatus: x.status || '' }];
     const button = `<button class="btn sm ghost rm-menu-btn" type="button" data-rm-release-menu="${esc(x.version)}" data-release-run="${esc(d.releaseRun)}" data-release-entry="${esc(d.releaseEntry)}" data-release-status="${esc(d.releaseStatus)}" data-testid="roadmap-release-menu" aria-label="${t('backlog_roadmap.release_actions')}" title="${t('backlog_roadmap.release_actions')}" aria-haspopup="menu" aria-expanded="${open}">⋮</button>`;
     return `<span class="bl-menu-wrap rm-release-menu-wrap">${button}${open ? releaseMenuBody(d) : ''}</span>`;
@@ -829,7 +829,7 @@
   function releaseBlockHtml(x) {
     const [tone, label, help] = blockState(x);
     const name = t('backlog_roadmap.release_version', { version: x.version });
-    const going = x.status === 'checking' || x.status === 'waiting';
+    const going = releaseGoing(x.status);
     const rounds = x.stations || {};
     const stations = x.runId ? `<ol class="rm-release-stations" aria-label="${t('backlog_roadmap.the_release_run_s_stations')}">${RELEASE_STATIONS.map(([id, text]) => {
       const n = Number(rounds[id]) || 0;

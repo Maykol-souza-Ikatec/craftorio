@@ -432,7 +432,8 @@
   // `at`: the index of the stage it is drawn after, among the stages only (#555: its release entry,
   // planned or not, 0 for one before every stage; else the last stage with a run in it; -1: none),
   // `cut` (it has a release entry, `entry`: its id) and `closes` (#555: the stages since the previous
-  // release entry, [{ name, number }]).
+  // release entry, [{ name, number }]). #210: a release the owner removed from the roadmap
+  // (`r.removedReleases`, its version) is left out unless a release entry names it again (Undo).
   function roadmapReleases(r, data) {
     const list = (data?.releases?.releases || []).filter((x) => x?.version).map((x) => ({ ...x, cut: false, at: -1 }));
     const entries = { stages: releaseEntries(stagesOf(r), { migrate: true }) };
@@ -449,7 +450,8 @@
       const runs = new Set(x.runs || []);
       x.at = stages.findLastIndex((stage) => itemsOf(stage).some((i) => itemRuns(i).some((id) => runs.has(id))));
     }
-    return list;
+    const removed = new Set(r?.removedReleases || []);
+    return list.filter((x) => x.cut || !removed.has(x.version));
   }
 
   /**

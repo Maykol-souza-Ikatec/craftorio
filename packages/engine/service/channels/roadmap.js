@@ -15,6 +15,7 @@ const history = require('../../domains/roadmap/roadmap-history');
 const merge = require('../../domains/roadmap/roadmap-merge');
 const poLabels = require('../../domains/po/po-labels');
 const roadmaps = require('../../domains/roadmap/roadmap');
+const { RemoveRefused } = require('../../domains/roadmap/roadmap-release-remove');
 const undo = require('../../domains/roadmap/roadmap-undo');
 const simulation = require('../../engine/simulation');
 const RoadmapModel = require('@craftorio/shared/roadmap-model');
@@ -276,7 +277,7 @@ module.exports = (ctx) => {
         const before = stagesOf(id);
         const releaseKey = requireText(releaseId, 'release id', 200);
         const name = before.find((s) => s.id === releaseKey)?.name;
-        try { roadmaps.removeRelease(ctx.ws.backlog, id, releaseKey, { alive: ctx.runAlive }); } catch (e) { throw clientError(e.message); }
+        try { roadmaps.removeRelease(ctx.ws.backlog, id, releaseKey, { alive: ctx.runAlive }); } catch (e) { throw e instanceof RemoveRefused ? clientError(e.message) : e; }
         const edit = edited(id, before, `Removed the release ${name || releaseKey}`);
         await ctx.dispatchRoadmaps();
         return withEdit(projectId, edit);

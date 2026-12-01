@@ -3,9 +3,11 @@
 // its run did (held, failed, shipped). Pure: `withoutRelease(roadmap, releaseId, { alive })` gives the
 // roadmap roadmap.js writes (`removeRelease`, the channel roadmap:remove-release). The stages after it
 // no longer wait for it (a `releaseHold` on it is cleared; a paused roadmap stays paused until Resume).
-// Its run folder is never touched: the run history and the Releases screen keep it.
+// Its run folder is never touched: the run history and the Releases screen keep it. Its version goes
+// to `removedReleases`, so the Roadmap no longer places it by its items' runs (RoadmapModel.roadmapReleases,
+// #291); an Undo that brings the entry back draws it again (an entry always wins over the mark).
 // Throws for an id that is no release of the roadmap, and for a release whose run is in progress
-// (`status: 'running'`, or `alive(runId)` true for a release not shipped): stop it first.
+// (as runIsAlive in roadmap.js: with `alive` given its run decides, else `status: 'running'`): stop it first.
 const { isRelease } = require('@craftorio/shared/roadmap-model');
 
 /**
@@ -15,16 +17,22 @@ const { isRelease } = require('@craftorio/shared/roadmap-model');
  */
 function withoutRelease(roadmap, releaseId, { alive = null } = {}) {
   const entry = roadmap.stages.find((/** @type {any} */ s) => s.id === releaseId);
-  if (!entry || !isRelease(entry)) throw new Error(`No release ${releaseId} in this roadmap`);
-  const running = entry.status === 'running' || (entry.status !== 'shipped' && entry.runId && alive?.(entry.runId));
-  if (running) throw new Error(`Release ${entry.name || releaseId} is running: stop its run first`);
+  if (!entry || !isRelease(entry)) throw new RemoveRefused(`No release ${releaseId} in this roadmap`);
+  const running = alive ? entry.status !== 'shipped' && !!entry.runId && alive(entry.runId) : entry.status === 'running';
+  if (running) throw new RemoveRefused(`Release ${entry.name || releaseId} is running: stop its run first`);
+  const removed = entry.name ? [...new Set([...(roadmap.removedReleases || []), String(entry.name)])] : roadmap.removedReleases;
   return {
     ...roadmap,
     ...(roadmap.releaseHold === releaseId ? { releaseHold: null, error: null } : {}),
+    ...(removed ? { removedReleases: removed } : {}),
     stages: roadmap.stages.filter((/** @type {any} */ s) => s.id !== releaseId),
   };
 }
 
+/** The owner's request cannot be done (no such release, a release running): the channel's client error. */
+class RemoveRefused extends Error {}
+
 module.exports = {
+  RemoveRefused,
   withoutRelease,
 };

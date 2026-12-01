@@ -264,6 +264,7 @@
  * @property {{ period: string, spentUsd: number, limitUsd: number, nextUsd: number, stageUsd: number, at: string } | null} [budget]
  * @property {string} [budgetWaived]
  * @property {string | null} [releaseHold]
+ * @property {string[]} [removedReleases]
  */
 
 /**

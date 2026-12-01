@@ -1697,6 +1697,7 @@
   "backlog_roadmap.releases_could_not_be_read": "Não foi possível ler as releases",
   "backlog_roadmap.remove_from_roadmap": "Remover do roadmap",
   "backlog_roadmap.remove_from_roadmap_tip": "Tirar esta etapa e seus itens do roadmap; as issues continuam no Backlog",
+  "backlog_roadmap.remove_from_the_roadmap": "Remover do roadmap",
   "backlog_roadmap.remove_release_from_roadmap": "Remover {name} do roadmap? A execução continua no histórico",
   "backlog_roadmap.remove_stage_and_items": { "one": "Remover a etapa {stage} e seu {count} item do roadmap?", "other": "Remover a etapa {stage} e seus {count} itens do roadmap?" },
   "backlog_roadmap.remove_stage_detail": "As issues continuam no Backlog e o histórico das execuções é mantido.",
