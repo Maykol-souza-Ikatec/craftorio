@@ -21,6 +21,7 @@ const { MAX_FIX_ROUNDS } = require('../../engine/run/pr-fix');
 const { execShim } = require('../machine/shell');
 const github = require('@craftorio/shared/platforms/github');
 const gitlab = require('@craftorio/shared/platforms/gitlab');
+const { issueLabel } = require('@craftorio/shared/roadmap-model');
 const {
   knownVisibility,
   parseRepoUrl,
@@ -596,10 +597,11 @@ function writeTrigger(runDir, { kind, id, url } = {}) {
 }
 
 // The title a run shows when the owner gave it none: its issue(s), or the first line of its task.
+// #207: a local issue reads "L-<n>", a platform one "#<n>" (roadmap-model.js issueLabel).
 function defaultTitle({ issues, task }) {
   if (Array.isArray(issues) && issues.length) {
     const first = issues[0];
-    const head = `#${first.number}${first.title ? ` ${first.title}` : ''}`;
+    const head = `${issueLabel(first)}${first.title ? ` ${first.title}` : ''}`;
     return issues.length > 1 ? `${head} (+${issues.length - 1})` : head;
   }
   const line = String(task || '').split('\n').map((l) => l.trim()).find(Boolean);

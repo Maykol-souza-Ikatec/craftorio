@@ -15,6 +15,7 @@
 const { resolveCommand } = require('../../engine/providers');
 const { execShim } = require('../machine/shell');
 const Platforms = require('@craftorio/shared/platforms');
+const { isLocalRef } = require('@craftorio/shared/roadmap-model');
 const { trustFields, withAuthors } = require('./issue-author');
 const { LABEL: SECURITY_LABEL } = require('../security/security-issue');
 
@@ -214,15 +215,20 @@ async function fetchIssue({ platform, repo, number, exec = execCli }) {
 const issueFields = (i) => ({
   number: i.number, url: i.url, title: i.title, body: i.body || '', labels: i.labels || [], updatedAt: i.updatedAt || null,
   knownPullRequests: i.knownPullRequests || [],
+  // #207: a local issue's copy says so: it is never the platform's issue with the same number
+  ...(isLocalRef(i) ? { local: true } : {}),
   // #90: who wrote it, whether it came from outside and the owner's approval
   ...trustFields(i),
 });
 /** The issues of a queue item: its `issues` (a group), or the item itself. */
 const itemIssues = (item) => (Array.isArray(item.issues) && item.issues.length ? item.issues : [issueFields(item)]);
 
-/** A copy of an issue with the text of `synced` (title, body, labels, updatedAt), or the copy when there is none. */
+/**
+ * A copy of an issue with the text of `synced` (title, body, labels, updatedAt), or the copy when there is none.
+ * #207: a local issue's copy never takes a platform issue's text (nor the other way round).
+ */
 function withSyncedText(copy, synced) {
-  if (!synced) return copy;
+  if (!synced || isLocalRef(copy) !== isLocalRef(synced)) return copy;
   return { ...copy, url: synced.url || copy.url, title: synced.title, body: synced.body || '', labels: synced.labels || [], updatedAt: synced.updatedAt || null, ...trustFields(synced) };
 }
 

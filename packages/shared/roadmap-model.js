@@ -205,6 +205,14 @@
   /** An issue reference's number: a number, or an issue's `number`. */
   const refNumber = (ref) => Number(typeof ref === 'object' ? ref?.number : ref);
 
+  // #207: a local issue (the local backlog, a private Security issue: `local: true`, no URL) has its own identity,
+  // apart from the platform's issues and PRs, which share one counter that may later reach a local number.
+  const isLocalRef = (ref) => !!ref && typeof ref === 'object' && !!ref.local && !ref.url;
+  /** #207: an issue's key among a project's issues: the platform's number, or "L-<n>" for a local issue. */
+  const issueKey = (ref) => (isLocalRef(ref) ? `L-${refNumber(ref)}` : refNumber(ref));
+  /** #207: how an issue is shown: "L-<n>" for a local issue, "#<n>" for the platform's. */
+  const issueLabel = (ref) => (isLocalRef(ref) ? `L-${refNumber(ref)}` : `#${refNumber(ref)}`);
+
   /**
    * #160: whether a reorganization may change an item: planned (the file's status, or the view's), no run,
    * not finished, not refused at its start (#196), not a test-backfill item, in an enabled stage. The
@@ -509,7 +517,7 @@
   /** An item's issues: its `issues` list, or (an item stored before #163) the item itself as one issue. */
   function itemIssues(x) {
     if (x?.issues?.length) return x.issues;
-    return x?.number ? [{ number: x.number, url: x.url, title: x.title, body: x.body, knownPullRequests: x.knownPullRequests }] : [];
+    return x?.number ? [{ number: x.number, url: x.url, title: x.title, body: x.body, knownPullRequests: x.knownPullRequests, ...(x.local ? { local: true } : {}) }] : [];
   }
 
   // #163 (moved from backlog-roadmap.js, #750): why issue `d.issue` of item `d.from` can't join item `toId` ('' when it can)
@@ -533,8 +541,9 @@
     const from = items.find((x) => x.id === fromId);
     const to = items.find((x) => x.id === toId);
     const setIssues = (item, issues) => {
-      const { number: n, url, title, body, knownPullRequests } = issues[0];
+      const { number: n, url, title, body, knownPullRequests, local } = issues[0];
       Object.assign(item, { number: n, url, title, body, knownPullRequests, issues });
+      if (local) item.local = true; else delete item.local;
     };
     const left = itemIssues(from).filter((i) => i.number !== number);
     setIssues(to, [...itemIssues(to), itemIssues(from).find((i) => i.number === number)]);
@@ -604,10 +613,13 @@
     highlight,
     inRange,
     isFinished,
+    isLocalRef,
     isLockedRelease,
     isOpen,
     isRelease,
     isSimulated,
+    issueKey,
+    issueLabel,
     itemIssues,
     itemRuns,
     mergeWait,

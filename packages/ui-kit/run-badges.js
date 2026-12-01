@@ -47,12 +47,15 @@
       : `<span class="${cls}" title="${tip}">${PR_GLYPH}${warn}${label}</span>`;
   }
 
+  // #207: "L-<n>" for a local issue, "#<n>" for the platform's (roadmap-model.js issueLabel)
+  const Model = () => (typeof module === 'object' && module.exports ? require('@craftorio/shared/roadmap-model') : root.RoadmapModel);
+
   // The default title (same rule as packages/engine/domains/run/run-pr.js defaultTitle): the issue(s), else the first line
   // of the task. r: a run list item or a window run view ({ issues, task?, inputs? }).
   function defaultTitle(r) {
     const issues = r?.issues || (r?.issue ? [r.issue] : []);
     if (issues.length) {
-      const head = `#${issues[0].number}${issues[0].title ? ` ${issues[0].title}` : ''}`;
+      const head = `${Model()?.issueLabel?.(issues[0]) ?? `#${issues[0].number}`}${issues[0].title ? ` ${issues[0].title}` : ''}`;
       return issues.length > 1 ? `${head} (+${issues.length - 1})` : head;
     }
     const task = r?.task ?? r?.inputs?.task;

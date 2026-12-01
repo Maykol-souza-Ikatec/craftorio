@@ -64,15 +64,16 @@ const {
   taskProgress,
   withSyncedText,
 } = require('./issues');
-const {
-  readRoadmap,
-  refreshCopies,
-  updateRoadmap,
-} = require('../roadmap/roadmap');
+const { refreshCopies } = require('../roadmap/roadmap');
 const TimeZone = require('../analytics/time-zone');
 const { ARCHIVED_LABEL, archiveBlockReason } = require('@craftorio/shared/backlog-archive');
 const { namesOf } = require('@craftorio/shared/default-workflow');
-const { LIVE_ITEM_STATES } = require('@craftorio/shared/roadmap-model');
+const {
+  LIVE_ITEM_STATES,
+  isLocalRef,
+  issueKey,
+  issueLabel,
+} = require('@craftorio/shared/roadmap-model');
 const { projectPlatform } = require('@craftorio/shared/platforms');
 const { resolveRunInputs } = require('../project/project-run-defaults');
 
@@ -158,8 +159,9 @@ function readBacklog(dir, projectId) {
   const cache = withOutside(readCache(dir, projectId), readOutside(dir, projectId));
   const read = localIssues.readLocalIssues(dir, projectId);
   if (!read) return cache;
-  // #158: a private security issue says so (`privateSecurity`): the Backlog never offers to file it on the platform
-  const own = read.map((i) => (isPrivateSecurityIssue(i) ? { ...i, privateSecurity: true } : i));
+  // #158: a private security issue says so (`privateSecurity`): the Backlog never offers to file it on the platform;
+  // #207: each one is `local` (its identity apart from the platform's numbers)
+  const own = read.map((i) => ({ ...i, local: true, ...(isPrivateSecurityIssue(i) ? { privateSecurity: true } : {}) }));
   if (!cache) return localIssues.localBacklog(projectId, own);
   return { ...cache, issues: [...(cache.issues || []), ...own] };
 }
@@ -244,27 +246,6 @@ function projectBacklog(dir, project) {
 }
 
 /**
- * #35: a repository added after local issues: the local issues whose number the platform's `issues` use get the next
- * free numbers (local-backlog.js renumberLocalIssues), and the roadmap's copies of them (the copies with no url) follow,
- * so a number never names two issues in the Backlog, the roadmap or the Product Owner. A roadmap that cannot be
- * written leaves a note, like refreshCopies.
- */
-function renumberLocal(dir, projectId, issues) {
-  const moved = localIssues.renumberLocalIssues(dir, projectId, issues.map((i) => i.number));
-  if (!Object.keys(moved).length) return moved;
-  const follow = (i) => (!i.url && moved[i.number] ? { ...i, number: moved[i.number] } : i);
-  const renumber = (x) => {
-    const list = itemIssues(x).map(follow);
-    return { ...x, ...list[0], issues: list };
-  };
-  const hit = (r) => r.stages.some((s) => (s.items || []).some((x) => itemIssues(x).some((i) => !i.url && moved[i.number])));
-  try {
-    if (hit(readRoadmap(dir, projectId))) updateRoadmap(dir, projectId, (r) => ({ ...r, stages: r.stages.map((s) => ({ ...s, items: (s.items || []).map(renumber) })) }));
-  } catch (e) { console.error('renumbered local issue copies:', e.message); }
-  return moved;
-}
-
-/**
  * Fetches the project's issues and caches them.
  * #781: onProgress({ what: 'issues', read, total }): what is read so far (total null until known), with read === total
  * at the end. `followed`: a screen shows the count, so the list is read in steps and the count grows (issues.js
@@ -304,8 +285,7 @@ async function syncBacklog({ dir, project, platform: asked, exec, onProgress, fo
   const issues = authorsError ? keepKnownAuthors(read.issues, readCache(dir, project.id)) : read.issues;
   issues.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
   const data = { projectId: project.id, platform, repo: project.repo, syncedAt: new Date().toISOString(), pullRequestsError, issues, epics, epicsError, ...(authorsError ? { authorsError } : {}), ...(issuesDisabled ? { issuesDisabled } : {}) };
-  // #35: before the platform's numbers are cached, the local issues that share one move past them
-  renumberLocal(dir, project.id, issues);
+  // #207: the local issues keep their numbers: a platform issue or PR with one of them is another issue ("#n" vs "L-n")
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(cacheFile(dir, project.id), JSON.stringify(data, null, 2));
   // the planned items not started yet show (and the Product Owner reads) the current text (#168);
@@ -323,12 +303,24 @@ async function syncBacklog({ dir, project, platform: asked, exec, onProgress, fo
 // count through the explicit link.
 function mentions(run, issue) {
   const text = [run.task, ...Object.values(run.inputs || {})].filter((v) => typeof v === 'string').join('\n');
+  // #207: a local issue is mentioned as "L-<n>": "#<n>" names the platform's issue or PR
+  if (isLocalRef(issue)) return new RegExp(`(^|[^\\w/&-])L-${issue.number}(?!\\d)`).test(text);
   return (!!issue.url && text.includes(issue.url)) || new RegExp(`(^|[^\\w/&])#${issue.number}(?!\\d)`).test(text);
 }
 /** The issues a run was started for: run.issues, or [run.issue] for runs recorded before groups. */
 const runIssues = (run) => (Array.isArray(run?.issues) ? run.issues : run?.issue ? [run.issue] : []);
-const sameIssue = (a, issue) => (a.url ? a.url === issue.url : a.number === issue.number);
+// #207: by url when the ref has one, else by the local identity or the platform's number (issueKey): never a
+// local issue for a platform ref with its number, nor the other way round
+const sameIssue = (a, issue) => (a.url ? a.url === issue.url : issueKey(a) === issueKey(issue));
 const startedFor = (run, issue) => runIssues(run).some((a) => sameIssue(a, issue));
+
+// #207: a run whose recorded refs were saved before #207 (a local issue's with no url and no `local`) names that local issue
+function withLocalRefs(run, mark) {
+  const marked = (list) => list.map(mark);
+  const issues = Array.isArray(run.issues) ? marked(run.issues) : run.issues;
+  const issue = run.issue ? mark(run.issue) : run.issue;
+  return issue === run.issue && (!Array.isArray(run.issues) || issues.every((a, n) => a === run.issues[n])) ? run : { ...run, issues, issue };
+}
 
 // An open issue whose latest run merged into the local base (`merge: local`) is not done until
 // that work reaches origin: its merge commit, or a commit closing it, is among the commits not
@@ -361,7 +353,8 @@ function columnOf(issue, latest, local) {
  * @param {{ commits: { sha }[], issues: number[], error? } | null} local the project's commits not pushed (readLocal)
  */
 function linkRuns(issues, runs, local = null) {
-  const sorted = [...runs].sort((a, b) => String(b.startedAt).localeCompare(String(a.startedAt)));
+  const mark = localIssues.localRefMarker(issues);
+  const sorted = runs.map((r) => withLocalRefs(r, mark)).sort((a, b) => String(b.startedAt).localeCompare(String(a.startedAt)));
   return issues.map((issue) => {
     const linked = sorted.filter((r) => startedFor(r, issue) || (!r.mock && !ISSUE_WORKFLOWS.includes(r.workflow) &&!runIssues(r).length && mentions(r, issue)))
       .map((r) => {
@@ -601,21 +594,24 @@ const clockOf = (iso) => {
  * @returns {Promise<{ issues: object[], warnings: string[] }>}
  */
 async function freshIssues({ item, platform, repo, cache = null, fromPlatform = true, exec = execCli }) {
-  const synced = new Map((cache?.issues || []).map((i) => [i.number, i]));
+  // #207: keyed by issueKey: a local issue's copy reads the local issue, never the platform's with its number
+  const synced = new Map((cache?.issues || []).map((i) => [issueKey(i), i]));
   const issues = [];
   const warnings = [];
   for (const copy of itemIssues(item)) {
+    const key = issueKey(copy);
     // #90: who wrote it and the owner's approval come from the backlog (a platform read has neither)
-    const kept = { knownPullRequests: copy.knownPullRequests || [], ...trustFields(synced.get(copy.number) || copy) };
+    const kept = { knownPullRequests: copy.knownPullRequests || [], ...trustFields(synced.get(key) || copy) };
     let error = null;
-    if (fromPlatform) {
+    // #207: a local issue is not on the platform: read from the local backlog (the cache), never the CLI
+    if (fromPlatform && !isLocalRef(copy)) {
       try {
         const read = await fetchIssue({ platform, repo, number: copy.number, exec });
         issues.push({ ...issueFields({ ...read, ...kept }), state: read.state });
         continue;
       } catch (e) { error = e.message; }
     }
-    const cached = synced.get(copy.number);
+    const cached = synced.get(key);
     // a copy without updatedAt was saved before #168: the cache is at least as new
     const useCache = !!cached && !(copy.updatedAt && String(cached.updatedAt || '') < String(copy.updatedAt));
     issues.push({
@@ -623,17 +619,21 @@ async function freshIssues({ item, platform, repo, cache = null, fromPlatform = 
       ...(error ? { fallback: useCache ? 'cache' : 'copy', ...(useCache ? { cachedAt: cache.syncedAt || null } : {}) } : {}),
     });
     if (error) {
-      warnings.push(useCache ? `Issue #${copy.number} read from the cache of ${clockOf(cache.syncedAt)}: ${error}`
-        : `Issue #${copy.number} read from the copy saved with the planned item (the cache has no newer version): ${error}`);
+      warnings.push(useCache ? `Issue ${issueLabel(copy)} read from the cache of ${clockOf(cache.syncedAt)}: ${error}`
+        : `Issue ${issueLabel(copy)} read from the copy saved with the planned item (the cache has no newer version): ${error}`);
     }
   }
   return { issues, warnings };
 }
 
-/** What a run records of each issue it starts from (workflow.started `issues`): the version read (`updatedAt`) and any fallback. */
-const recordedIssues = (issues) => issues.map(({ number, url, title, updatedAt = null, fallback = null, cachedAt = null }) => ({
-  number, url, title, updatedAt, ...(fallback ? { fallback, cachedAt } : {}),
-}));
+/**
+ * What a run records of each issue it starts from (workflow.started `issues`): the version read (`updatedAt`) and any
+ * fallback; #207: `local: true` for a local issue (its run names L-<n>, never the platform's #<n>).
+ */
+const recordedIssues = (issues) => issues.map((i) => {
+  const { number, url, title, updatedAt = null, fallback = null, cachedAt = null } = i;
+  return { number, url, title, updatedAt, ...(isLocalRef(i) ? { local: true } : {}), ...(fallback ? { fallback, cachedAt } : {}) };
+});
 
 const savesFile = (runDir) => path.join(runDir, 'issue-saves.json');
 /** The saves of a run to its issue (issue-saves.json), oldest first. */
@@ -723,13 +723,14 @@ function withOutsideNotice(inputs, notice) {
 }
 
 // The task of a group: every issue (title, URL and body) in the order selected, shipped together.
+// #207: a local issue is named "L-<n>" (issueLabel), never "#<n>" (the platform's issue or PR with that number).
 function groupTask(issues) {
-  const refs = issues.map((i) => `#${i.number}`).join(', ');
+  const refs = issues.map(issueLabel).join(', ');
   return [
     `Implement these ${issues.length} issues together (${refs}).`,
     'They ship together in one branch and one PR/MR that closes every one of them. Account for each issue: '
       + 'say what was done for each one, and if one cannot be done, say which and why (never drop it silently).',
-    ...issues.map((i, n) => `## ${n + 1}. #${i.number} ${i.title}\n\n${outsideNotice(i)}${securityNotice(i)}${issueLine(i)}${i.body || ''}`.trim()),
+    ...issues.map((i, n) => `## ${n + 1}. ${issueLabel(i)} ${i.title}\n\n${outsideNotice(i)}${securityNotice(i)}${issueLine(i)}${i.body || ''}`.trim()),
   ].join('\n\n');
 }
 

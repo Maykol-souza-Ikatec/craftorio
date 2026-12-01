@@ -2,8 +2,13 @@
 // <workspace>/backlog/<project id>.local-issues.json, apart from the synced cache (<id>.json, which a sync
 // rewrites) and the push status (<id>.local.json). Each issue has the shape of a synced one (fetchIssues), with
 // `url: null` and `local: true`, so the runs, the roadmap and the Product Owner read it unchanged; its number is
-// the next free one in the file (renumberLocalIssues moves it past the platform's numbers when a repository is
-// added later: backlog.js syncBacklog). Reading and writing them never calls a platform CLI or git: nothing leaves the machine.
+// the next free one in the file (past the platform's numbers known when it is filed). Reading and writing them never
+// calls a platform CLI or git: nothing leaves the machine.
+// #207: a local issue's identity is `local: true` with its number, shown "L-<n>" (roadmap-model.js issueKey /
+// issueLabel), never a bare number: the platform keeps numbering issues and PRs on one counter and later reaches the
+// local numbers, so a sync no longer renumbers them (renumberLocalIssues stays for the files a sync renumbered before),
+// and every copy of a local issue (a roadmap item's, a run's record) carries `local: true`. markLocalRefs gives it to
+// the copies saved before #207 (no url, no `local`), as closeMergedLocalIssues always read them.
 // packages/engine/domains/backlog/backlog.js readBacklog joins these issues to the synced ones; once a repository
 // is added the owner may file them on the platform (fileLocalIssues, backlog:file-local: a preview, then the only
 // CLI call here, on the owner's click), which removes the filed ones from here. No push closes a local issue: the run
@@ -105,9 +110,9 @@ function reopenLocalIssue(dir, projectId, number) {
  * issue (renumberedFrom) is that issue. One already closed keeps its record.
  */
 function closeMergedLocalIssues(dir, projectId, refs, closedBy) {
-  const own = readLocalIssues(dir, projectId) || [];
-  const moved = renumberedFrom(own);
-  const numbers = new Set((refs || []).filter((r) => !r.url).map((r) => moved.get(Number(r.number)) ?? Number(r.number)));
+  const own = (readLocalIssues(dir, projectId) || []).map((i) => ({ ...i, local: true }));
+  // #207: a ref marked local, or one saved before #207 with no url (localRefMarker)
+  const numbers = new Set((markLocalRefs(refs || [], own) || []).filter((r) => r?.local && !r.url).map((r) => Number(r.number)));
   const open = own.filter((i) => i.state === 'open' && numbers.has(i.number)).map((i) => i.number);
   for (const number of open) closeLocalIssue(dir, projectId, number, closedBy);
   return open;
@@ -169,6 +174,32 @@ function renumberedFrom(issues = []) {
   const out = new Map();
   for (const i of issues || []) if (i?.local) for (const old of i.was || []) out.set(Number(old), i.number);
   return out;
+}
+
+/**
+ * #207: the copies of local issues saved before #207 (a roadmap item's, a run's record: no url and no `local`) as
+ * local issues: one whose number is a local issue's among `issues` (or an earlier number of a renumbered one,
+ * renumberedFrom) gets `local: true` and the current number. A copy with a url, or already local, stays as it is.
+ * Answers a function ref → ref (the same object when unchanged).
+ */
+function localRefMarker(issues = []) {
+  const own = (issues || []).filter((i) => i?.local && !i.url);
+  const numbers = new Set(own.map((i) => Number(i.number)));
+  const moved = renumberedFrom(own);
+  return (ref) => {
+    if (!ref || typeof ref !== 'object' || ref.url || ref.local) return ref;
+    const n = Number(ref.number);
+    const number = moved.get(n) ?? (numbers.has(n) ? n : null);
+    return number == null ? ref : { ...ref, number, local: true };
+  };
+}
+
+/** #207: `refs` with the copies of local issues saved before #207 marked (localRefMarker); the same array when none changed. */
+function markLocalRefs(refs, issues) {
+  if (!Array.isArray(refs) || !refs.length) return refs;
+  const mark = localRefMarker(issues);
+  const out = refs.map(mark);
+  return out.some((r, n) => r !== refs[n]) ? out : refs;
 }
 
 /** What an issue-create command answered: { url, number } (the number in the platform's URL, or the local backlog's). */
@@ -276,7 +307,9 @@ module.exports = {
   labelsOf,
   localBacklog,
   localCreateCommand,
+  localRefMarker,
   localSaveCommand,
+  markLocalRefs,
   readLocalIssues,
   removeLocalIssues,
   renumberedFrom,
