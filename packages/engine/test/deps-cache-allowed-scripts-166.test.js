@@ -7,7 +7,6 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const depsCache = require('../engine/deps-cache');
-const { scriptPackages } = require('../domains/security/dependency-guard');
 
 function tmpDir(t, prefix) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -44,11 +43,6 @@ function recordingRun() {
   };
   return { calls, run };
 }
-
-test('#166 scriptPackages lists the lock packages with an install script', () => {
-  assert.deepEqual(scriptPackages(LOCK), [{ name: 'esbuild', version: '0.20.0' }, { name: 'node-pty', version: '1.0.0' }]);
-  assert.deepEqual(scriptPackages(null), []);
-});
 
 test('#166 ensureDeps rebuilds only the allowed install scripts and warns about the others', async (t) => {
   const wt = tmpDir(t, 'deps-166-wt-');

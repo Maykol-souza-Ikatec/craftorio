@@ -1,6 +1,6 @@
 // #472 (SEC-7): a project whose repository the app clones (packages/engine/domains/project/projects.js createProject) is not the
-// user's own checkout, so it starts with "Install dependencies without running their scripts" on; a
-// project on an existing folder starts with it off; the dialog's explicit choice wins either way.
+// user's own checkout, so it starts with "Install dependencies without running their scripts" on; since
+// #166 a project on an existing folder starts with it on too; the dialog's explicit choice wins either way.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -35,10 +35,17 @@ test('an explicit ignoreInstallScripts: false wins over the clone default', asyn
   assert.equal(!!(await cloned(path.join(root, 'projects'), p.id)).ignoreInstallScripts, false);
 });
 
-test('a project on the user\'s own folder starts with ignoreInstallScripts off', async (t) => {
+// #166 (owner, 2026-11-29): installs without scripts by default for every project, the user's own folder too
+test('a project on the user\'s own folder starts with ignoreInstallScripts on (#166)', async (t) => {
   const root = tmp(t);
   const p = await projects.createProject(path.join(root, 'projects'), { name: 'Mine' }, { git: fakeGit });
-  assert.equal(!!p.ignoreInstallScripts, false);
+  assert.equal(p.ignoreInstallScripts, true);
+});
+
+test('a project on the user\'s own folder keeps an explicit ignoreInstallScripts: false (#166)', async (t) => {
+  const root = tmp(t);
+  const p = await projects.createProject(path.join(root, 'projects'), { name: 'Mine', ignoreInstallScripts: false }, { git: fakeGit });
+  assert.equal(p.ignoreInstallScripts, false);
 });
 
 test('a project on the user\'s own folder keeps an explicit ignoreInstallScripts: true', async (t) => {
