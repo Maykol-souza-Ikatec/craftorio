@@ -52,6 +52,8 @@ test('#807 setupWorktree in Remote mode: a stacked item\'s run starts at its par
     ctx: { inputs: { mode: 'remote', parent_branch: 'parent-1' } },
     worktreesDir: f.worktrees,
     runId: 'run-stacked',
+    // #200: setupWorktree reads the workspace's cache folder from the run folder (prepareBuildCache)
+    runDir: path.join(path.dirname(f.worktrees), 'runs', 'run-stacked'),
     machine: { simulated: false },
     emitEvent: () => {},
     logRepoCommands: () => {},

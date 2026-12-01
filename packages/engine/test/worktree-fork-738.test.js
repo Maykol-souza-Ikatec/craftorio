@@ -154,6 +154,8 @@ function fakeRun(f, mode) {
     ctx: { inputs: { mode } },
     worktreesDir: f.worktrees,
     runId: `run-${mode}`,
+    // #200: setupWorktree reads the workspace's cache folder from the run folder (prepareBuildCache)
+    runDir: path.join(path.dirname(f.worktrees), 'runs', `run-${mode}`),
     machine: { simulated: false },
     emitEvent: (type, data) => events.push({ type, data }),
     logRepoCommands: () => {},
