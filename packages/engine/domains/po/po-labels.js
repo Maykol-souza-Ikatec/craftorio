@@ -19,12 +19,19 @@ const {
   runCommand,
 } = require('../backlog/issues');
 const { complexityOf, estimatesOf } = require('./po-size');
+const {
+  isLocalRef,
+  issueKey,
+  issueKeyOf,
+  keyLabel,
+  keyRef,
+} = require('@craftorio/shared/roadmap-model');
 
 const LABEL_COLOR = 'c5def5';
 const LABEL_DESCRIPTION = 'Size of the issue (the Product Owner sizes groups with it)';
 
-/** An item's issue numbers (numbers, or issue copies with a `number`). */
-const plannedOf = (item) => new Set((Array.isArray(item?.issues) ? item.issues : []).map((i) => Number(i?.number ?? i)));
+/** An item's issues by issueKey (#207: "L-<n>" a local issue; issue copies, or keys). */
+const plannedOf = (item) => new Set((Array.isArray(item?.issues) ? item.issues : []).map((i) => issueKeyOf(i)));
 
 /**
  * The estimates of the items of `stages` ([{ items: [{ issues, estimated }] }]) for the issues each item plans,
@@ -33,10 +40,10 @@ const plannedOf = (item) => new Set((Array.isArray(item?.issues) ? item.issues :
  * @param {{ leftOut?: number[] }} [opts]
  */
 function estimatesOfStages(stages, { leftOut = [] } = {}) {
-  const skip = new Set((leftOut || []).map(Number));
+  const skip = new Set((leftOut || []).map((n) => issueKeyOf(n)));
   const list = (stages || []).flatMap((s) => s?.items || []).flatMap((item) => {
     const planned = plannedOf(item);
-    return (Array.isArray(item?.estimated) ? item.estimated : []).filter((e) => planned.has(Number(e?.issue)) && !skip.has(Number(e?.issue)));
+    return (Array.isArray(item?.estimated) ? item.estimated : []).filter((e) => planned.has(issueKeyOf(e?.issue)) && !skip.has(issueKeyOf(e?.issue)));
   });
   // estimatesOf keeps the last of a repeated issue: reversed, the first wins
   return [...estimatesOf(list.reverse())].map(([issue, complexity]) => ({ issue, complexity })).reverse();
@@ -51,19 +58,21 @@ function estimatesOfStages(stages, { leftOut = [] } = {}) {
  * @returns {Promise<number[]>}
  */
 async function labelEstimates({ dir, projectId, stages, leftOut = [], issues = [], platform = null, repo = null, exec = null }) {
-  const synced = new Map((issues || []).map((i) => [i.number, i]));
-  const local = new Map((localBacklog.readLocalIssues(dir, projectId) || []).map((i) => [i.number, i]));
+  // #207: by issueKey: a local issue's estimate never labels the platform's issue with its number
+  const synced = new Map((issues || []).filter((i) => !isLocalRef(i)).map((i) => [issueKey(i), i]));
+  const local = new Map((localBacklog.readLocalIssues(dir, projectId) || []).map((i) => [issueKey({ ...i, local: true }), i]));
   const done = [];
   const remote = [];
-  for (const { issue, complexity } of estimatesOfStages(stages, { leftOut })) {
+  for (const { issue: key, complexity } of estimatesOfStages(stages, { leftOut })) {
     const label = `complexity:${complexity}`;
-    if (local.has(issue)) {
-      if (complexityOf(local.get(issue)) != null) continue;
+    const issue = keyRef(key).number;
+    if (local.has(key)) {
+      if (complexityOf(local.get(key)) != null) continue;
       try {
         localBacklog.labelLocalIssue(dir, projectId, issue, label);
         done.push(issue);
-      } catch (e) { console.error('complexity label:', projectId, `#${issue}`, e.message); }
-    } else if (synced.has(issue) && complexityOf(synced.get(issue)) == null) remote.push({ issue, label });
+      } catch (e) { console.error('complexity label:', projectId, keyLabel(key), e.message); }
+    } else if (synced.has(key) && complexityOf(synced.get(key)) == null) remote.push({ issue, label });
   }
   const adapter = platform ? adapterOf(platform) : null;
   if (!remote.length || !exec || !adapter || !platform || !repo) return done;

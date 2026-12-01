@@ -11,6 +11,7 @@
 // start is dropped (po-chosen-inputs validGroupInputs) and named in the group's `warnings`.
 
 const DefaultWorkflow = require('@craftorio/shared/default-workflow');
+const RoadmapModel = require('@craftorio/shared/roadmap-model');
 const poChosen = require('./po-chosen-inputs');
 
 // what a label says of an issue's kind, with the one-line reason the plan shows and its i18n key
@@ -33,8 +34,10 @@ const labelNames = (issue) => (issue?.labels || []).map((l) => String(l?.name ??
  * classification (`given`, a group's `issue_kinds`) when it names a known kind, else the labels (`bug`
  * a fix, `refactor` a refactor), else a feature; the reason is one line.
  */
-function kindOf(issue, given = []) {
-  const model = (Array.isArray(given) ? given : []).find((k) => Number(k?.issue) === Number(issue?.number) && DefaultWorkflow.KINDS.includes(k?.kind));
+// #207: `keyOf` names an issue of `given` by its issueKey ("L-<n>" a local issue); normalizeAnswer's resolves a bare number against the backlog
+function kindOf(issue, given = [], keyOf = (v) => RoadmapModel.issueKeyOf(v)) {
+  const own = issue ? RoadmapModel.issueKey(issue) : null;
+  const model = (Array.isArray(given) ? given : []).find((k) => own != null && keyOf(k?.issue) === own && DefaultWorkflow.KINDS.includes(k?.kind));
   if (model) {
     const reason = String(model.reason || '').split('\n')[0].trim();
     if (!reason) return { kind: model.kind, reason: 'Classified by the Product Owner from the issue.', reasonKey: 'po.kind.reason_model' };
@@ -48,13 +51,13 @@ const entryOf = (kind, workflowKinds) => workflowKinds?.[DefaultWorkflow.entryKi
 
 // the issues that could join a kind's group: open, not in the model's group, of the same kind, once each
 function suggestedOf(g, kind, nums, plan) {
-  const { attached, byNumber, isOpen } = plan;
+  const { attached, byNumber, isOpen, keyOf } = plan;
   const moved = attached.size ? plan.keep(g.issues).filter((x) => !attached.has(x)).map((issue) => ({ issue, reason: 'Named by the Product Owner for this group.' })) : [];
   const suggested = [];
   for (const s of [...(g.suggested || []), ...moved]) {
-    const x = Number(s?.issue);
+    const x = keyOf(s?.issue);
     if (!isOpen(x) || attached.has(x) || nums.includes(x) || suggested.some((y) => y.issue === x)) continue;
-    if (kindOf(byNumber.get(x), g.issue_kinds).kind !== kind) continue; // never an issue of another kind
+    if (kindOf(byNumber.get(x), g.issue_kinds, keyOf).kind !== kind) continue; // never an issue of another kind
     suggested.push({ issue: x, reason: String(s.reason || '') });
   }
   return suggested;
@@ -85,10 +88,10 @@ function workflowOf(g, kind, plan) {
  * issues; another one it names becomes a suggestion.
  */
 function kindGroups(g, n, plan) {
-  const { attached, byNumber, isOpen, keep, sizeOf } = plan;
+  const { attached, byNumber, isOpen, keep, keyOf, sizeOf } = plan;
   const named = keep(g.issues);
   const nums = attached.size ? named.filter((x) => attached.has(x) && isOpen(x)) : named;
-  const kindsOf = new Map(nums.map((x) => [x, kindOf(byNumber.get(x), g.issue_kinds)]));
+  const kindsOf = new Map(nums.map((x) => [x, kindOf(byNumber.get(x), g.issue_kinds, keyOf)]));
   const parts = DefaultWorkflow.KINDS.map((kind) => ({ kind, part: nums.filter((x) => kindsOf.get(x).kind === kind) })).filter((p) => p.part.length);
   return parts.map(({ kind, part }) => {
     const suggested = suggestedOf(g, kind, nums, plan);

@@ -18,7 +18,12 @@
 // cost of a finished item next to it) and by its budget cap (packages/engine/domains/usage/budget.js).
 
 const path = require('path');
-const { stageActualApprox, stageActualUsd } = require('@craftorio/shared/roadmap-model');
+const {
+  issueKey,
+  issueKeyOf,
+  stageActualApprox,
+  stageActualUsd,
+} = require('@craftorio/shared/roadmap-model');
 const { runCost, sessionCost, tokenPricedUsd } = require('@craftorio/shared/session-cost');
 const { complexityOf } = require('../roadmap/live-roadmap');
 
@@ -153,9 +158,10 @@ function estimateItem(item, runs, { issues = [], prices = {}, complexity = null 
   const inputs = item?.inputs || {};
   // the item's issues with their labels from the backlog (a roadmap item keeps only number and title;
   // an item stored before #163 is its one issue)
-  const byNumber = new Map((issues || []).map((i) => [Number(i.number), i]));
+  // #207: by issueKey ("L-<n>" a local issue): a local issue never takes the platform's labels with its number
+  const byNumber = new Map((issues || []).map((i) => [issueKey(i), i]));
   const own = item?.issues?.length ? item.issues : item?.number ? [item] : [];
-  const size = complexity ?? complexityOfIssues(own.map((i) => byNumber.get(Number(i?.number ?? i)) || i));
+  const size = complexity ?? complexityOfIssues(own.map((i) => byNumber.get(issueKeyOf(i, { issues })) || i));
   const { perPoint, notes } = perPointOf(past, 'steps', inputs);
   const time = perPointOf(past, 'minutes', inputs);
   const estimated = past.some((r) => r.estimated);

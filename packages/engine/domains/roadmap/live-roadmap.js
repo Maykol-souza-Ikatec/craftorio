@@ -22,6 +22,7 @@ const {
   workflowInputs,
 } = require('../po/po-chosen-inputs');
 const {
+  issueKey,
   itemRuns,
   unfinishedItems,
 } = require('@craftorio/shared/roadmap-model');
@@ -62,11 +63,12 @@ function complexityOf(issue) {
  * Issues without a `complexity:n` label are left out (their size is unknown).
  */
 function candidates(data, { complexityCap = DEFAULTS.complexityCap } = {}) {
-  const planned = new Set((data?.roadmap?.stages || []).flatMap((s) => (s.items || []).flatMap((x) => itemIssues(x).map((i) => i.number))));
-  const queued = new Set((data?.queue?.items || []).flatMap((q) => itemIssues(q).map((i) => i.number)));
+  // #207: by issueKey: a planned local L-17 never takes the platform's #17 out of the refill
+  const planned = new Set((data?.roadmap?.stages || []).flatMap((s) => (s.items || []).flatMap((x) => itemIssues(x).map(issueKey))));
+  const queued = new Set((data?.queue?.items || []).flatMap((q) => itemIssues(q).map(issueKey)));
   return (data?.issues || [])
     .filter((i) => i.state === 'open' && !i.isEpic && !(i.labels || []).some((l) => /^epic$/i.test(labelName(l))))
-    .filter((i) => (!i.column || i.column === 'todo') && !i.queued && !queued.has(i.number) && !i.roadmap && !planned.has(i.number))
+    .filter((i) => (!i.column || i.column === 'todo') && !i.queued && !queued.has(issueKey(i)) && !i.roadmap && !planned.has(issueKey(i)))
     .filter((i) => !(i.pullRequests || []).length && !(i.runs || []).some((r) => ['pending', 'running'].includes(r.status)))
     .filter((i) => !(i.labels || []).some((l) => ENRICH_LABEL.test(labelName(l))))
     .map((i) => ({ issue: i, complexity: complexityOf(i) }))

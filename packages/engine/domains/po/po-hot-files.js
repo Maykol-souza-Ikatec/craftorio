@@ -3,6 +3,8 @@
 // feature file both add scenarios to (#380), go to different stages; each move is a conflict naming
 // the shared files.
 
+const { issueKey } = require('@craftorio/shared/roadmap-model');
+
 // a feature file (Gherkin scenarios) named in an issue's text, e.g. fronts/analyser/features/architecture.feature
 const FEATURE_FILE = /(?:[\w.-]+\/)*[\w.-]+\.feature\b/g;
 
@@ -14,7 +16,7 @@ const textOf = (i) => `${i?.title || ''}\n${i?.body || ''}`;
 function separateHotFiles(planned, hotFiles, issues, what = 'a hot file of the conflict map') {
   const conflicts = [];
   if (!hotFiles.length) return conflicts;
-  const textOfGroup = (nums) => nums.map((n) => issues.find((i) => i.number === n)).map(textOf).join('\n');
+  const textOfGroup = (nums) => nums.map((n) => issues.find((i) => issueKey(i) === n)).map(textOf).join('\n'); // #207: a group's issues are issueKeys
   const byStage = new Map();
   for (const g of planned) {
     const files = hotFiles.filter((f) => textOfGroup(g.issues).includes(f));

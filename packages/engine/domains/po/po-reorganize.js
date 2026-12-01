@@ -25,7 +25,7 @@
 const path = require('path');
 const DefaultWorkflow = require('@craftorio/shared/default-workflow');
 const poCalibration = require('@craftorio/shared/po-calibration');
-const { isRelease, reorganizable } = require('@craftorio/shared/roadmap-model');
+const { isRelease, issueKey, issueKeyOf, keyLabel, reorganizable } = require('@craftorio/shared/roadmap-model');
 const { itemIssues } = require('../backlog/issues');
 const { complexityOf } = require('./po-size');
 const { groupInputs, validGroupInputs, workflowInputs } = require('./po-chosen-inputs');
@@ -39,9 +39,16 @@ function plannedItems(roadmap) {
     .map((item) => ({ item, stage: s, n: k + 1 })));
 }
 
-const numbersOf = (item) => itemIssues(item).map((i) => i.number);
-const titleOf = (n, data, item) => (data?.issues || []).find((i) => i.number === n)?.title || itemIssues(item).find((i) => i.number === n)?.title || '';
-const issueLine = (n, data, item) => `#${n}${titleOf(n, data, item) ? ` ${titleOf(n, data, item)}` : ''}`;
+// #207: an item's issues by issueKey ("L-<n>" a local issue), never a bare number across the two kinds
+const numbersOf = (item) => itemIssues(item).map(issueKey);
+const issueOf = (n, data, item) => (data?.issues || []).find((i) => issueKey(i) === n) || itemIssues(item).find((i) => issueKey(i) === n);
+const titleOf = (n, data, item) => issueOf(n, data, item)?.title || '';
+const issueLine = (n, data, item) => `${keyLabel(n)}${titleOf(n, data, item) ? ` ${titleOf(n, data, item)}` : ''}`;
+// a name the owner or the model gives ("L-<n>", a number): the planned issue's key, the platform's first
+const plannedKeyOf = (planned) => {
+  const issues = planned.flatMap((p) => itemIssues(p.item));
+  return (v) => issueKeyOf(v, { issues });
+};
 
 const REORGANIZE_SCHEMA = {
   type: 'object',
@@ -55,7 +62,7 @@ const REORGANIZE_SCHEMA = {
         required: ['name', 'issues', 'workflow', 'stage', 'reason'],
         properties: {
           name: { type: 'string' },
-          issues: { type: 'array', items: { type: 'integer' } },
+          issues: { type: 'array', items: { type: ['integer', 'string'] } }, // #207: "L-<n>" a local issue
           workflow: { type: 'string' },
           stage: { type: 'integer' },
           reason: { type: 'string' },
@@ -80,7 +87,7 @@ function report({ data, workflows, selection = [] }) {
   const planned = plannedItems(data?.roadmap);
   const ids = new Set(planned.map((p) => p.item.id));
   const plannedNumbers = new Set(planned.flatMap((p) => numbersOf(p.item)));
-  const attached = (selection || []).map(Number).filter((n) => plannedNumbers.has(n));
+  const attached = [...new Set((selection || []).map(plannedKeyOf(planned)))].filter((n) => plannedNumbers.has(n));
   const stages = (data?.roadmap?.stages || []).filter((s) => !isRelease(s)).map((s, k) => [
     `### Stage ${k + 1}${s.name ? ` "${s.name}"` : ''}${s.disabled ? ' (disabled: held)' : ''}`,
     ...(s.items || []).map((x) => `- ${ids.has(x.id) ? 'planned' : `${x.status || 'planned'}, held`} · \`${x.workflow}\` · ${numbersOf(x).map((n) => issueLine(n, data, x)).join(', ')}`),
@@ -110,8 +117,9 @@ function normalize(raw, { data, workflows = [], defaultWorkflow = null, runDefau
   const open = new Set(planned.flatMap((p) => numbersOf(p.item)));
   const files = (workflows || []).map((w) => w.file);
   const fallback = DefaultWorkflow.resolve(defaultWorkflow, files).file;
+  const keyOf = plannedKeyOf(planned);
   const kept = (Array.isArray(raw?.groups) ? raw.groups : []).map((g, k) => {
-    const issues = [...new Set((Array.isArray(g?.issues) ? g.issues : []).map(Number))].filter((n) => open.delete(n));
+    const issues = [...new Set((Array.isArray(g?.issues) ? g.issues : []).map(keyOf))].filter((n) => open.delete(n));
     if (!issues.length) return null;
     const { sources, itemId, workflows: from } = sourcesOf(issues, planned);
     const asked = path.basename(String(g.workflow || ''));
@@ -137,7 +145,7 @@ function mock({ data, calibration = null, cost = null }) {
   const planned = plannedItems(data?.roadmap);
   if (!planned.length) return { summary: NOTHING_PLANNED, groups: [], nothingPlanned: true };
   const cap = poCalibration.groupCap(calibration ?? poCalibration.DEFAULT, cost);
-  const size = (n, item) => complexityOf((data?.issues || []).find((i) => i.number === n) || itemIssues(item).find((i) => i.number === n)) ?? 1;
+  const size = (n, item) => complexityOf(issueOf(n, data, item)) ?? 1;
   const bins = [];
   for (const { item } of planned) {
     for (const n of numbersOf(item)) {
@@ -166,8 +174,8 @@ const tagOf = (mode) => (mode === 'reorganize' ? { mode: 'reorganize' } : {});
 // in ask(): turnMode's `planned` (see the header)
 function turnPlanned(data, selection = []) {
   const numbers = new Set(plannedItems(data?.roadmap).flatMap((p) => numbersOf(p.item)));
-  const known = new Set((data?.issues || []).map((i) => i.number));
-  return numbers.size > 0 && (selection || []).map(Number).filter((n) => known.has(n)).every((n) => numbers.has(n));
+  const known = new Set((data?.issues || []).map(issueKey));
+  return numbers.size > 0 && (selection || []).map((n) => issueKeyOf(n, { issues: data?.issues })).filter((n) => known.has(n)).every((n) => numbers.has(n));
 }
 
 const TURN = {

@@ -140,6 +140,9 @@ const PREVIOUS_EXCHANGES = 3;
 // how to enrich an issue: the README's Write doc section (#648: the Backlog's Enrich starts write-doc)
 const ENRICH_GUIDE = 'https://github.com/eduardogalbiati/craftorio#write-doc-workflowswrite-docyaml';
 
+// #207: an issue the answer names: the platform's number, or "L-<n>" for a local issue
+const ISSUE_ID = { type: ['integer', 'string'] };
+
 const ANSWER_SCHEMA = {
   type: 'object',
   required: ['summary', 'groups', 'conflicts', 'enrich'],
@@ -152,7 +155,7 @@ const ANSWER_SCHEMA = {
         required: ['issues', 'workflow', 'reason'],
         properties: {
           name: { type: 'string' },
-          issues: { type: 'array', items: { type: 'integer' } },
+          issues: { type: 'array', items: ISSUE_ID },
           workflow: { type: 'string' },
           inputs: { type: 'object' },
           reason: { type: 'string' },
@@ -165,7 +168,7 @@ const ANSWER_SCHEMA = {
           // #169: open issues not attached by the owner that could join this group (same files or area)
           suggested: {
             type: 'array',
-            items: { type: 'object', required: ['issue', 'reason'], properties: { issue: { type: 'integer' }, reason: { type: 'string' } } },
+            items: { type: 'object', required: ['issue', 'reason'], properties: { issue: ISSUE_ID, reason: { type: 'string' } } },
           },
           // #791: the kind of each issue of the group (one kind per group), with a one-line reason
           issue_kinds: {
@@ -173,11 +176,11 @@ const ANSWER_SCHEMA = {
             items: {
               type: 'object',
               required: ['issue', 'kind', 'reason'],
-              properties: { issue: { type: 'integer' }, kind: { type: 'string', enum: [...DefaultWorkflow.KINDS] }, reason: { type: 'string' } },
+              properties: { issue: ISSUE_ID, kind: { type: 'string', enum: [...DefaultWorkflow.KINDS] }, reason: { type: 'string' } },
             },
           },
           // #162: the PO's complexity estimate of each issue without a complexity:n label, from its content
-          complexity_estimates: { type: 'array', items: { type: 'object', required: ['issue', 'complexity'], properties: { issue: { type: 'integer' }, complexity: { type: 'integer' } } } },
+          complexity_estimates: { type: 'array', items: { type: 'object', required: ['issue', 'complexity'], properties: { issue: ISSUE_ID, complexity: { type: 'integer' } } } },
         },
       },
     },
@@ -187,7 +190,7 @@ const ANSWER_SCHEMA = {
         type: 'object',
         required: ['issues', 'reason'],
         properties: {
-          issues: { type: 'array', items: { type: 'integer' } },
+          issues: { type: 'array', items: ISSUE_ID },
           reason: { type: 'string' },
           files: { type: 'array', items: { type: 'string' } },
         },
@@ -210,7 +213,7 @@ const ANSWER_SCHEMA = {
     },
     enrich: {
       type: 'array',
-      items: { type: 'object', required: ['issue', 'reason'], properties: { issue: { type: 'integer' }, reason: { type: 'string' } } },
+      items: { type: 'object', required: ['issue', 'reason'], properties: { issue: ISSUE_ID, reason: { type: 'string' } } },
     },
     // #124: issues too big for one run, each split into 2-4 children (tasks: the parent's task numbers)
     splits: {
@@ -305,12 +308,13 @@ function limitsOf(runDir) {
  * complexity, agent time (without gate waits), cost, tokens, merge conflicts and the files they hit.
  */
 function runHistory(runs, issues) {
-  const byNumber = new Map((issues || []).map((i) => [i.number, i]));
+  const byNumber = new Map((issues || []).map((i) => [RoadmapModel.issueKey(i), i])); // #207: by issueKey
   return (runs || [])
     .filter((r) => !r.mock && r.status !== 'interrupted' && r.finishedAt)
     .slice(0, HISTORY_RUNS)
     .map((r) => {
-      const nums = (r.issues || []).map((i) => Number(i?.number ?? i)).filter(Boolean);
+      // a ref that says what it is (`local`, `url`) keeps its key; a bare number resolves against the backlog
+      const nums = (r.issues || []).filter((i) => Number(i?.number ?? i)).map((i) => RoadmapModel.issueKeyOf(i?.local || i?.url ? i : Number(i?.number ?? i), { issues }));
       const known = nums.map((n) => complexityOf(byNumber.get(n))).filter((c) => c != null);
       return {
         runId: r.runId,
@@ -346,8 +350,10 @@ function runHistory(runs, issues) {
 // when it does not apply to that workflow (poCalibration.costApplies: tests first, or no such inputs). `runDefaults`: #785.
 // `workflowKinds` (#791): the project's { feature, fix: { name, inputs } }: one group per kind (po-kinds.js).
 function normalizeAnswer(answer, { issues, history, workflows, epics: epicList = [], selection = [], mock = false, calibration = null, defaultWorkflow = null, cost = null, runs = null, prices = {}, workflow = null, inputs = null, spec = null, runDefaults = null, workflowKinds = null }) {
-  const numbers = new Set((issues || []).map((i) => i.number));
-  const byNumber = new Map((issues || []).map((i) => [i.number, i]));
+  // #207: issues by their issueKey ("L-<n>" a local one); an answer's bare number resolves against the backlog
+  const keyOf = (v) => RoadmapModel.issueKeyOf(v, { issues });
+  const numbers = new Set((issues || []).map(RoadmapModel.issueKey));
+  const byNumber = new Map((issues || []).map((i) => [RoadmapModel.issueKey(i), i]));
   const files = (workflows || []).map((w) => w.file);
   const fallback = files.length ? DefaultWorkflow.resolve(defaultWorkflow, files).file : '';
   const chosen = workflow && files.includes(workflow) ? workflow : null;
@@ -356,11 +362,11 @@ function normalizeAnswer(answer, { issues, history, workflows, epics: epicList =
   // #90: the reviews of outside issues; a suspected one, or one with no review, is in no group (po-outside.js)
   const outside = poOutside.normalizeReviews(answer.reviews, byNumber);
   const { reviews } = outside;
-  const keep = (list) => [...new Set((list || []).map(Number).filter((n) => numbers.has(n) && poOutside.plannableOutside(byNumber.get(n), reviews)))];
+  const keep = (list) => [...new Set((list || []).map(keyOf).filter((n) => numbers.has(n) && poOutside.plannableOutside(byNumber.get(n), reviews)))];
   const isOpen = (n) => byNumber.get(n)?.state === 'open';
   const attached = new Set(keep(selection));
   const closed = [...attached].filter((n) => !isOpen(n));
-  const plan = { attached, byNumber, chosen, chosenInputs, fallback, files, inputsOf, isOpen, keep, mock, runDefaults, sizeOf: (part, { estimates, workflow: wf } = {}) => sizeGroup(part, issues, history, { estimates, contextLimit: contextLimitOf(workflows, wf) }), workflowKinds };
+  const plan = { attached, byNumber, chosen, chosenInputs, fallback, files, inputsOf, isOpen, keep, keyOf, mock, runDefaults, sizeOf: (part, { estimates, workflow: wf } = {}) => sizeGroup(part, issues, history, { estimates, contextLimit: contextLimitOf(workflows, wf) }), workflowKinds };
   const groups = (answer.groups || []).flatMap((g, n) => kindGroups(g, n, plan));
   const level = calibration == null ? null : poCalibration.clamp(calibration);
   const costOff = !!chosen && !poCalibration.costApplies((workflows || []).find((w) => w.file === chosen));
@@ -376,9 +382,9 @@ function normalizeAnswer(answer, { issues, history, workflows, epics: epicList =
     ...(closed.length ? { closed } : {}),
     conflicts: (answer.conflicts || []).map((c) => ({ issues: keep(c.issues), reason: String(c.reason || ''), files: (c.files || []).map(String).slice(0, 20) })).filter((c) => c.issues.length > 1),
     decongest: normalizeDecongest(answer.decongest),
-    enrich: (answer.enrich || []).filter((e) => numbers.has(Number(e.issue))).map((e) => ({ issue: Number(e.issue), reason: String(e.reason || ''), link: ENRICH_GUIDE })),
-    splits: normalizeSplits(answer.splits, byNumber, history).filter((s) => poOutside.plannableOutside(byNumber.get(s.issue), reviews)),
-    epics: normalizeEpics(answer.epics, byNumber, epicList),
+    enrich: (answer.enrich || []).filter((e) => numbers.has(keyOf(e.issue))).map((e) => ({ issue: keyOf(e.issue), reason: String(e.reason || ''), link: ENRICH_GUIDE })),
+    splits: normalizeSplits(answer.splits, byNumber, history, keyOf, (i) => poOutside.plannableOutside(i, reviews)),
+    epics: normalizeEpics(answer.epics, byNumber, epicList, keyOf),
     ...poOutside.answerFields(outside),
     ...(spec ? { spec } : {}), // #670: a spec's proposal with its mockup coverage (po-mockups.js specProposal)
   };
@@ -491,7 +497,7 @@ const PACKED = 'Grouped to pay the run overhead once (same area or files).';
  * #791: never two kinds in one run, even on one workflow.
  */
 function packGroups(groups, cap, { issues, history, workflows = null }) {
-  const byNumber = new Map((issues || []).map((i) => [i.number, i]));
+  const byNumber = new Map((issues || []).map((i) => [RoadmapModel.issueKey(i), i])); // #207: a group's issues are issueKeys
   const out = [];
   for (const g of groups) {
     const areas = areasOf(g, byNumber);
@@ -582,11 +588,15 @@ function testBatchStages(groups, { issues, history, workflows }) {
 }
 
 // One proposal per issue, kept to the split rules (po-split normalizeSplit): an issue without split signals is never split.
-function normalizeSplits(list, byNumber, history) {
+// #207: `keyOf` resolves the issue the answer names (byNumber is by issueKey); `plannable` keeps an outside issue out (#90)
+function normalizeSplits(list, byNumber, history, keyOf = Number, plannable = () => true) {
   const out = [];
+  const done = new Set();
   for (const s of list || []) {
-    const issue = byNumber.get(Number(s?.issue));
-    if (!issue || out.some((x) => x.issue === issue.number)) continue;
+    const key = keyOf(s?.issue);
+    const issue = byNumber.get(key);
+    if (!issue || done.has(key) || !plannable(issue)) continue;
+    done.add(key);
     const split = poSplit.normalizeSplit(s, issue, { complexity: complexityOf(issue), history });
     if (split) out.push(split);
   }
@@ -594,13 +604,14 @@ function normalizeSplits(list, byNumber, history) {
 }
 
 // The epics section kept to what exists: open issues, known epics, a new epic with at least two members.
-function normalizeEpics(raw, byNumber, epicList) {
+function normalizeEpics(raw, byNumber, epicList, keyOf = Number) {
   const ids = new Map((epicList || []).map((e) => [e.id, e]));
-  const open = (n) => byNumber.get(Number(n))?.state === 'open' && !byNumber.get(Number(n))?.isEpic;
-  const nums = (list) => [...new Set((list || []).map(Number).filter(open))];
+  // #207: an epic is the platform's: a local issue never joins one
+  const open = (n) => byNumber.get(n)?.state === 'open' && !byNumber.get(n)?.isEpic && !RoadmapModel.isLocalRef(byNumber.get(n));
+  const nums = (list) => [...new Set((list || []).map(keyOf).filter(open))];
   const place = [];
   for (const p of raw?.place || []) {
-    const n = Number(p?.issue);
+    const n = keyOf(p?.issue);
     const e = ids.get(String(p?.epic || '').trim());
     if (!open(n) || !e || byNumber.get(n).epic === e.id || place.some((x) => x.issue === n)) continue;
     place.push({ issue: n, epic: e.id, epicTitle: e.title, reason: String(p.reason || '') });
@@ -1302,7 +1313,7 @@ async function applyEpicProposal({ backlogDir, projectId, runsDir, at, key, epic
   const messages = readConversation(backlogDir, projectId);
   planAnswer(messages, at);
   if (messages.some((m) => m.epicApplied && m.epicApplied.at === at && m.epicApplied.key === key && !m.epicApplied.preview)) throw new Error('This epic proposal was already applied.');
-  const known = new Set((data?.issues || []).filter((i) => i.state === 'open').map((i) => i.number));
+  const known = new Set((data?.issues || []).filter((i) => i.state === 'open' && !RoadmapModel.isLocalRef(i)).map((i) => i.number)); // #207: platform issues only
   const members = (issues || []).map(Number).filter((n) => known.has(n));
   if (!members.length && epic?.id) throw new Error('Pick the issues to place in the epic.');
   const res = await epics.applyEpic({
@@ -1406,8 +1417,9 @@ async function ask(/** @type {Record<string, any>} */ { backlogDir, projectId, r
   // the owner's options, recorded on the question only (lastWorkflow)
   const chosenInputs = chosen && inputs && typeof inputs === 'object' && !Array.isArray(inputs) && Object.keys(inputs).length ? { inputs } : {};
   // #169: the attached issues the backlog knows (plan mode only)
-  const known = new Set((data?.issues || []).map((i) => i.number));
-  const selected = issueMode ? [] : [...new Set((selection || []).map(Number))].filter((n) => known.has(n));
+  // #207: by issueKey ("L-<n>" a local issue, as the Board sends it); a bare number resolves against the backlog
+  const known = new Set((data?.issues || []).map(RoadmapModel.issueKey));
+  const selected = issueMode ? [] : [...new Set((selection || []).map((n) => RoadmapModel.issueKeyOf(n, { issues: data?.issues })))].filter((n) => known.has(n));
   const history = runHistory(runs, data?.issues);
   const where = { backlogDir, projectId, runsDir };
   let thread = issueMode ? threadOf(previous, projectId) : null;
