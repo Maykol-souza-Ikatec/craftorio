@@ -335,8 +335,7 @@
 
   // ---- rendering ---------------------------------------------------------------------------------
   const issueRef = (n) => {
-    const i = issueOf(n);
-    const label = (i && globalThis.RoadmapModel?.issueLabel?.(i)) || `#${n}`; // #207: "L-<n>" for a local issue
+    const i = issueOf(n), label = (i && globalThis.RoadmapModel?.issueLabel?.(i)) || `#${n}`; // #207: "L-<n>" for a local issue
     return i?.url ? `<a class="badge po-issue" href="${esc(i.url)}" target="_blank" rel="noopener" title="${esc(i.title)}">${esc(label)}</a>` : `<span class="badge po-issue">${esc(label)}</span>`;
   };
   // #215: the time as the roadmap shows it ("1 h 45 min"); the roadmap's history estimate first

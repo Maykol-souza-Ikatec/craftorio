@@ -161,8 +161,6 @@
   const visible = () => state.view === 'backlog' || state.view === 'roadmap';
   // #253: an epic groups issues, it is never work to assign
   const selectable = (i) => i.state === 'open' && i.column === 'todo' && !i.isEpic;
-  // #207: an issue's shown number: "L-<n>" for a local issue, "#<n>" for the platform's (roadmap-model.js)
-  const numLabel = (i) => globalThis.RoadmapModel?.issueLabel?.(i) ?? `#${i.number}`;
 
   async function refreshBacklog() {
     try {
@@ -567,7 +565,7 @@
     if (!bl.workflows.length) { bl.error = 'No workflow has a task input to receive the issues.'; render(); return; }
     // in the order selected (the order the runs start, or the order of a group's task)
     const issues = shownSelected().map((n) => (bl.data?.issues || []).find((i) => i.number === n)).filter(Boolean);
-    $b('#assign-issues').innerHTML = issues.map((i) => `<li title="${esc(`${numLabel(i)} ${i.title}`)}"><span class="num">${numLabel(i)}</span><span class="title">${esc(i.title)}</span></li>`).join('');
+    $b('#assign-issues').innerHTML = issues.map((i) => `<li title="${esc(`${RoadmapModel.issueLabel(i)} ${i.title}`)}"><span class="num">${RoadmapModel.issueLabel(i)}</span><span class="title">${esc(i.title)}</span></li>`).join('');
     const sel = $b('#assign-workflow');
     // #40: a repository workflow whose run is refused until the owner accepts it is marked (an edited workspace
     // copy of it runs as it is: not marked)
@@ -796,7 +794,7 @@
     const member = (n) => {
       const i = byNumber.get(n);
       if (!i) return `<li class="bl-epic-member muted"><span class="bl-num mono">#${n}</span> ${t('backlog.not_synced')}</li>`;
-      return `<li class="bl-epic-member" title="${esc(`${numLabel(i)} ${i.title}`)}"><span class="bl-state ${i.state}"></span><span class="bl-num mono">${numLabel(i)}</span><a class="bl-epic-member-title" href="${esc(i.url)}" target="_blank" rel="noopener">${esc(i.title)}</a>${window.BacklogRoadmap.badge(i)}</li>`;
+      return `<li class="bl-epic-member" title="${esc(`${RoadmapModel.issueLabel(i)} ${i.title}`)}"><span class="bl-state ${i.state}"></span><span class="bl-num mono">${RoadmapModel.issueLabel(i)}</span><a class="bl-epic-member-title" href="${esc(i.url)}" target="_blank" rel="noopener">${esc(i.title)}</a>${window.BacklogRoadmap.badge(i)}</li>`;
     };
     const cards = epics.map((e) => {
       const p = epicProgress(e, issues);
@@ -919,7 +917,7 @@
         <div class="bl-row" data-act="toggle">
           <span class="bl-sel">${checkbox(i)}</span>
           <span class="bl-state ${st}" title="${st === 'open' ? t('backlog.open') : st === 'archived' ? t('backlog.archived') : t('backlog.closed')}"></span>
-          <span class="bl-num mono">${numLabel(i)}</span>
+          <span class="bl-num mono">${RoadmapModel.issueLabel(i)}</span>
           <div class="bl-main">
             <div class="bl-title">${esc(i.title)}</div>
             <div class="bl-labels">${refreshedBadge(i)}${discoveryBadge(i)}${epicBadge(i)}${triage(i)}${labels(i)}${window.BacklogOutside?.row(i) || ''}</div>
@@ -942,7 +940,7 @@
 
   const card = (i) => `
     <div class="bl-card${bl.selected.has(i.number) ? ' selected' : ''}" data-n="${i.number}">
-      <div class="bl-card-head">${checkbox(i)}<span class="bl-num mono">${numLabel(i)}</span><a class="bl-card-title" href="${esc(i.url)}" target="_blank" rel="noopener" title="${t('backlog.open_on_value', { value: esc(PLATFORMS[bl.data?.platform]?.label || 'the platform') })}">${esc(i.title)}</a>${issueMenu(i)}</div>
+      <div class="bl-card-head">${checkbox(i)}<span class="bl-num mono">${RoadmapModel.issueLabel(i)}</span><a class="bl-card-title" href="${esc(i.url)}" target="_blank" rel="noopener" title="${t('backlog.open_on_value', { value: esc(PLATFORMS[bl.data?.platform]?.label || 'the platform') })}">${esc(i.title)}</a>${issueMenu(i)}</div>
       <div class="bl-labels">${refreshedBadge(i)}${discoveryBadge(i)}${epicBadge(i)}${triage(i)}${labels(i)}${window.BacklogOutside?.row(i) || ''}</div>
       ${tasks(i)}<button type="button" class="btn sm ghost bl-card-map" data-show-map="${i.number}" data-testid="show-on-map" title="${t('backlog.open_the_project_city_with_the_2')}">${t('backlog.show_on_the_map')}</button>
       ${prBadges(i) || status(i) ? `<div class="bl-card-run">${prBadges(i)}${status(i)}</div>` : ''}

@@ -386,7 +386,7 @@ module.exports = (ctx) => {
 
   // #159: what the Security workflow's item runs: the issues, the findings' files, the run's inputs and the findings' labels;
   // #207: `filed` (the issue's filed record) where: 'local' plans the local issue, never the platform's with its number
-  const planOf = (numbers, group, reason, filed = null) => ({
+  const planOf = (numbers, group, reason, filed = /** @type {any} */ (null)) => ({
     numbers,
     local: filed?.where === 'local' && !filed.issueUrl,
     files: issues.issueOf(group).files,

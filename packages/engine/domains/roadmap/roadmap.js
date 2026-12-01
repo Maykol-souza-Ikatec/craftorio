@@ -59,7 +59,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { itemIssues, withSyncedText } = require('../backlog/issues');
 const issueAuthor = require('../backlog/issue-author');
-const { localRefMarker, readLocalIssues } = require('../backlog/local-backlog');
+const { issueOf, issuesByKey, keepLocal, withLocalCopies } = require('./roadmap-issues');
 const { normalizeThen } = require('@craftorio/shared/chain-model');
 const { isArchived } = require('@craftorio/shared/backlog-archive');
 const { dropWaitingSuffix } = require('../refactor/refactor-cadence');
@@ -148,24 +148,6 @@ function readRoadmap(dir, projectId) {
   } catch { return emptyRoadmap(); }
 }
 
-// #207: the items' copies of local issues saved before #207 (no url, no `local`) get `local: true`
-// (local-backlog.js localRefMarker), so they stay the local issue's when a platform issue takes its number; the
-// next write keeps them. The local backlog is read only when such a copy exists.
-function withLocalCopies(dir, projectId, stages) {
-  const legacy = (i) => !!i && !i.url && !i.local;
-  const items = (s) => (Array.isArray(s?.items) ? s.items : []);
-  if (!stages.some((s) => items(s).some((x) => itemIssues(x).some(legacy)))) return stages;
-  const own = readLocalIssues(dir, projectId);
-  if (!own?.length) return stages;
-  const mark = localRefMarker(own.map((i) => ({ ...i, local: true })));
-  const marked = (x) => {
-    const list = itemIssues(x);
-    const next = list.map(mark);
-    return next.every((i, n) => i === list[n]) ? x : { ...x, ...next[0], issues: next };
-  };
-  return stages.map((s) => (items(s).length ? { ...s, items: s.items.map(marked) } : s));
-}
-
 /** #287: the stages of the roadmap as they were at `updatedAt` (read or written by this process), or null. */
 function readRoadmapAt(dir, projectId, updatedAt) {
   const text = seen.get(roadmapFile(dir, projectId))?.get(String(updatedAt || ''));
@@ -246,41 +228,6 @@ const findItem = (roadmap, itemId) => allItems(roadmap).find((x) => x.id === ite
 const findStage = (roadmap, stageId) => roadmap.stages.find((s) => s.id === stageId) || null;
 
 /**
- * #207: a project's issues (the synced ones and the local ones, backlog.js readBacklog) by key: issueKey (the
- * platform's number, or "L-<n>" for a local issue) and, for the platform's, the URL too.
- */
-function issuesByKey(issues) {
-  const known = new Map();
-  for (const i of issues || []) {
-    if (!i) continue;
-    known.set(issueKey(i), i);
-    if (i.url) known.set(i.url, i);
-  }
-  return known;
-}
-
-/**
- * One issue of an item, from a number, an issue of the synced backlog or an item's issue. #207: a ref with a URL is
- * that platform issue; one marked `local` the local issue; a bare number the platform's issue, else the local one
- * with that number (a project with no repository). Never a local issue for a platform ref, nor the other way round.
- */
-function issueOf(ref, known) {
-  const number = refNumber(ref);
-  if (!Number.isInteger(number) || number <= 0) throw new Error(`Not an issue number: ${JSON.stringify(ref)}`);
-  const given = ref && typeof ref === 'object' ? ref : { number };
-  const bare = !given.url && !given.local;
-  const synced = (given.url && known.get(given.url)) || known.get(issueKey(given)) || (bare ? known.get(issueKey({ number, local: true })) : null);
-  const src = { ...given, ...(synced || {}) };
-  const local = isLocalRef(src);
-  return {
-    number, url: src.url || '', title: src.title || issueLabel(src), body: src.body || '', labels: src.labels || [], updatedAt: src.updatedAt || null,
-    knownPullRequests: src.knownPullRequests || (src.pullRequests || []).map((p) => p.url),
-    ...(local ? { local: true } : {}),
-    ...issueAuthor.trustFields(src),
-  };
-}
-
-/**
  * Brings the issue copies of the items not started yet (not finished, no run) up to `issues` (a
  * sync, or the fresh read right before a start, #168): the platform is the source of truth, the
  * copies only show it. Items with a run keep the text their run used. Writes only on a change.
@@ -312,13 +259,7 @@ function cleanItem(raw, known, previous) {
   const refs = Array.isArray(raw.issues) && raw.issues.length ? raw.issues : raw.number ? [raw] : [];
   if (!refs.length) throw new Error(`The ${workflow} item has no issue.`);
   const old = previous.get(raw.id);
-  // #207: an item that points to a local issue keeps pointing to it when a writer sends it back as a bare number
-  const oldLocal = new Set(old ? itemIssues(old).filter(isLocalRef).map((i) => refNumber(i)) : []);
-  const keepLocal = (r) => {
-    const given = r && typeof r === 'object' ? r : { number: refNumber(r) };
-    return !given.url && !given.local && oldLocal.has(refNumber(given)) ? { ...given, local: true } : r;
-  };
-  const issues = refs.map((r) => issueOf(keepLocal(r), known));
+  const issues = refs.map(keepLocal(old)).map((r) => issueOf(r, known)); // #207: a local issue stays local
   // #238: an archived issue cannot join an item (what an item already held stays, so the roadmap
   // can still be edited when an issue was archived on the platform)
   const held = new Set(old ? itemIssues(old).map(issueKey) : []);
@@ -547,7 +488,7 @@ function propose(dir, projectId, proposal, { replace = false, issues = [], alive
     }
     const have = plannedNumbers(r);
     // #207: a bare number names the platform's issue, or the local one when the platform has none (issueKeyOf)
-    const keyOf = (i) => (i && typeof i === 'object' ? issueKey(i) : issueKeyOf(i, { issues }));
+    const keyOf = (i) => (i && typeof i === 'object' ? issueKey(i) : issueKeyOf(i, { issues: issues || undefined }));
     const fresh = (Array.isArray(stages) ? stages : []).map((s) => ({
       ...s, id: null,
       items: (s?.items || []).map((x) => {
@@ -993,10 +934,7 @@ function endedStages(before, after, counts = () => true, seen = []) {
 /** The item a run is of: its current run, else one of its earlier runs (`runs`, #112); null when none. */
 const itemOfRun = (r, runId) => (runId && (allItems(r).find((x) => x.runId === runId) || allItems(r).find((x) => (x.runs || []).includes(runId)))) || null;
 
-/**
- * Each planned issue's place in the roadmap (the Backlog's cards): issueKey (#207: the platform's number, "L-<n>" for a
- * local issue) → { stage, status, itemId }; a test-batch item never hides the item that implements the issue.
- */
+/** Each planned issue's place (the Backlog's cards): issueKey (#207) → { stage, status, itemId }; a test-batch item never hides the item that implements the issue. */
 function issueStages(roadmap) {
   const out = new Map();
   (roadmap.stages || []).forEach((s, n) => {

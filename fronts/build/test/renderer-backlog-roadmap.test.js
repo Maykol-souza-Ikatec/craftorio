@@ -239,9 +239,10 @@ test('html: an item with two issues renders both titles as a linked list; a titl
   const html = BacklogRoadmap.html(data, () => {}, SHOW_ALL);
   assert.match(html, /<ul class="rm-titles">/);
   assert.equal((html.match(/<li class="rm-issue"/g) || []).length, 2);
-  assert.match(html, /<span class="rm-num mono">#101<\/span><a class="rm-title" href="https:\/\/github\.com\/x\/y\/issues\/101"[^>]*>Fix the login bug<\/a>/);
+  // #207: the id span carries data-testid="roadmap-item-issue-id"
+  assert.match(html, /<span class="rm-num mono"[^>]*>#101<\/span><a class="rm-title" href="https:\/\/github\.com\/x\/y\/issues\/101"[^>]*>Fix the login bug<\/a>/);
   // #102's own title is just "#102": no duplicate text, falls back to "Open the issue"
-  assert.match(html, /<span class="rm-num mono">#102<\/span><a class="rm-title" href="https:\/\/github\.com\/x\/y\/issues\/102"[^>]*>Open the issue<\/a>/);
+  assert.match(html, /<span class="rm-num mono"[^>]*>#102<\/span><a class="rm-title" href="https:\/\/github\.com\/x\/y\/issues\/102"[^>]*>Open the issue<\/a>/);
 });
 
 test('html + onClick: a planned item with an enum mode renders a toggle; clicking "validated" saves inputs.mode and keeps the other inputs', async () => {
