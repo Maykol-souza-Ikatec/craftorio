@@ -92,7 +92,7 @@
           <div class="hint">${esc(t('projects.how_to_run_a_run_s'))}</div>
         </div>
         ${checks(p)}
-        ${check('ps-ignore-scripts', 'project-ignore-scripts', t('projects.install_without_scripts'), t('projects.install_without_scripts_hint'), p.ignoreInstallScripts)}
+        ${check('ps-ignore-scripts', 'project-ignore-scripts', t('projects.install_without_scripts'), t('projects.install_without_scripts_hint'), p.ignoreInstallScripts !== false)}
         ${check('ps-prefer-repo-workflows', 'project-prefer-repository-workflows', t('projects.prefer_repository_workflows'), t('projects.prefer_repository_workflows_hint'), p.preferRepositoryWorkflows)}
         ${check('ps-delete-branch', 'project-delete-branch-after-merge', t('projects.delete_branch_after_merge'), t('projects.delete_branch_after_merge_hint'), p.deleteBranchAfterMerge)}
         <p id="ps-error" class="error small" role="alert"></p>
@@ -165,7 +165,7 @@
 
   // the fields the form shows: the page redraws on run events, the form only when these change
   const signature = (p) => JSON.stringify([p.name, p.description, p.repo, p.folder, p.localPreview, p.runDefaults?.base_branch, p.runDefaults?.base_behind, p.runDefaults?.check_command,
-    !!p.ignoreInstallScripts, !!p.preferRepositoryWorkflows, !!p.deleteBranchAfterMerge]);
+    p.ignoreInstallScripts !== false, !!p.preferRepositoryWorkflows, !!p.deleteBranchAfterMerge]);
 
   function show(p, box, { open = false, force = false } = {}) {
     if (!p || !box) return;

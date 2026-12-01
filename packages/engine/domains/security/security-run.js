@@ -8,6 +8,8 @@
 // - platform-alerts: GitHub's Dependabot, code scanning and secret scanning alerts through `gh api`. A feed the
 //   repository has turned off is skipped (meta.skipped), the others still answer; the secret scanning feed is
 //   read through a --jq filter that leaves the secret itself out.
+// #166 (a run's dependency check, domains/security/dependency-guard.js): npmAuditSignatures (`npm audit signatures
+// --json`) and npmRegistryFacts (npm's registry and download counts: publish time, maintainers, install scripts).
 // `find(cli)` resolves a CLI ({ file } or null) and `exec(file, args, { cwd, timeoutMs })` runs one
 // ({ code, stdout, stderr }, never rejecting on an exit code): the service passes the machine's, a test its own.
 // `simulated`: nothing is started, the recorded outputs of security-demo.js are parsed instead (a CLI the
@@ -93,6 +95,56 @@ async function osvScanner({ project, find, exec, signal }) {
   const report = parseJson(ended.stdout);
   if (ended.failed || ![0, OSV_FOUND].includes(ended.code) || report === undefined) throw failure('OSV-Scanner', ended);
   return { raws: parsers.parseOsv(report, project.folder) };
+}
+
+// #166: `npm audit signatures --json` in `folder` (its installed dependencies) → { invalid: [{ name, version }],
+// missing: [{ name, version }] }; npm ends with 1 when a signature is invalid: the report decides
+async function npmAuditSignatures({ folder, find = findCli, exec = execCli, signal = undefined }) {
+  const found = await find('npm');
+  if (!found) throw notInstalled('npm');
+  const ended = await exec(found.file, ['audit', 'signatures', '--json'], { cwd: folder, signal });
+  const report = parseJson(ended.stdout);
+  if (ended.failed || !report || typeof report !== 'object') throw failure('npm audit signatures', ended);
+  const list = (items) => (Array.isArray(items) ? items : []).map((e) => ({ name: String(e?.name || ''), version: String(e?.version || '') })).filter((e) => e.name);
+  return { invalid: list(report.invalid), missing: list(report.missing) };
+}
+
+const REGISTRY = 'https://registry.npmjs.org';
+const DOWNLOADS = 'https://api.npmjs.org/downloads/point/last-week';
+const FETCH_TIMEOUT_MS = 15e3;
+const INSTALL_SCRIPTS = ['preinstall', 'install', 'postinstall'];
+
+async function fetchJson(url, fetchFn) {
+  const res = await fetchFn(url, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+  if (!res.ok) throw new Error(`${url} answered ${res.status}`);
+  return res.json();
+}
+
+const maintainerNames = (v) => (Array.isArray(v?.maintainers) ? v.maintainers : []).map((m) => String(m?.name || m?.email || '')).filter(Boolean).sort().join(',');
+
+/**
+ * #166: what npm's registry says of `name@version` → { publishedAt, weeklyDownloads, maintainerChangedAt,
+ * installScript }. maintainerChangedAt: this version's publish time when its maintainers differ from the
+ * version published before it. `fetchFn`: the global fetch, a test's own.
+ * @param {string} name @param {string} version @param {{ fetchFn?: Function }} [opts]
+ */
+async function npmRegistryFacts(name, version, { fetchFn = globalThis.fetch } = {}) {
+  const id = encodeURIComponent(name).replace(/^%40/, '@');
+  const doc = await fetchJson(`${REGISTRY}/${id}`, fetchFn);
+  const time = doc?.time || {};
+  const v = doc?.versions?.[version];
+  const prior = Object.keys(doc?.versions || {}).filter((x) => x !== version && time[x] && time[x] < (time[version] || ''))
+    .sort((a, b) => String(time[a]).localeCompare(String(time[b]))).pop();
+  const changed = v && prior && maintainerNames(v) !== maintainerNames(doc.versions[prior]);
+  const scripts = INSTALL_SCRIPTS.map((s) => v?.scripts?.[s]).filter(Boolean);
+  let weeklyDownloads = null;
+  try { weeklyDownloads = Number((await fetchJson(`${DOWNLOADS}/${id}`, fetchFn))?.downloads); } catch { weeklyDownloads = null; }
+  return {
+    publishedAt: time[version] || null,
+    weeklyDownloads: Number.isFinite(weeklyDownloads) ? weeklyDownloads : null,
+    maintainerChangedAt: changed ? time[version] : null,
+    installScript: scripts.length ? scripts.join(' && ') : null,
+  };
 }
 
 /**
@@ -188,6 +240,8 @@ module.exports = {
   cliOf,
   execCli,
   findCli,
+  npmAuditSignatures,
+  npmRegistryFacts,
   recordedRun,
   runTool,
 };

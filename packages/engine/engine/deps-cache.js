@@ -175,7 +175,8 @@ function missingDeps(dir) {
   return { lockfile: m.lockfile, manager: m.manager, install: [m.manager, ...m.args].join(' ') };
 }
 
-// The install's args (`detect`'s): with `--ignore-scripts` under the project's setting (#472)
+// The install's args (`detect`'s): with `--ignore-scripts` under the project's setting (#472), on by
+// default since #166 (ensureDeps' ignoreScripts; `false` is the project's explicit opt-out)
 const installArgs = (d, ignoreScripts) => (ignoreScripts ? [...d.args, '--ignore-scripts'] : d.args);
 
 // Runs `cmd args` (a .cmd shim through the shell on Windows) → { code, output, timedOut }; never rejects.
@@ -528,7 +529,7 @@ function excludeDepsLink(workDir, log = () => {}) {
   }
 }
 
-async function ensureDeps({ workDir, cacheDir, project, env, signal, previous = null, log = () => {}, run = runCommand, waitMs = LOCK_WAIT_MS, ignoreScripts = false }) {
+async function ensureDeps({ workDir, cacheDir, project, env, signal, previous = null, log = () => {}, run = runCommand, waitMs = LOCK_WAIT_MS, ignoreScripts = true }) {
   const t0 = Date.now();
   const d = workDir && fs.existsSync(workDir) ? detect(workDir) : null;
   if (!d) return { status: 'none' };

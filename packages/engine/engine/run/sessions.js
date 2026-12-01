@@ -429,7 +429,7 @@ const methods = {
     // #200: the shared Cargo target; no sccache in a sandbox without network (it talks to its server)
     const { RUSTC_WRAPPER, ...buildEnv } = this.buildEnv || {};
     const noNetwork = !!caps && !!registry.byType(providerType)?.sandboxNoNetwork;
-    const agentEnv = { ...capabilities.agentEnv(this.scratchWorkspace(), this.workers), ...buildEnv, ...(RUSTC_WRAPPER && !noNetwork ? { RUSTC_WRAPPER } : {}) };
+    const agentEnv = { ...capabilities.agentEnv(this.scratchWorkspace(), this.workers, { scripts: this.ignoreInstallScripts === false }), ...buildEnv, ...(RUSTC_WRAPPER && !noNetwork ? { RUSTC_WRAPPER } : {}) };
     const shotsDir = hint?.visit ? evidence.roundDir(this.runDir, stepId, hint.visit) : null;
     const commands = capabilities.commandGuide(caps, this.runDir, agentEnv, shotsDir);
     const guide = commands && [commands, this.depsGuide()].filter(Boolean).join('\n');

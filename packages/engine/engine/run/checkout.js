@@ -276,7 +276,7 @@ const methods = {
         signal: this.abort.signal,
         previous,
         log: (level, message) => this.emitEvent('log', { level, message }),
-        ignoreScripts: !!this.ignoreInstallScripts,
+        ignoreScripts: this.ignoreInstallScripts !== false,
       });
     } catch (e) {
       if (this.abort.signal.aborted) throw e;

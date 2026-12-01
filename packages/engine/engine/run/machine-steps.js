@@ -145,7 +145,7 @@ const methods = {
         round: st.visits,
         base: base || null,
         // #470: the repository's screenshot command gets the allowlisted environment
-        env: { ...childEnv(process.env, { passthrough: this.envPassthrough() }), ...capabilities.agentEnv(this.scratchWorkspace(), this.workers), ...(this.buildEnv || {}) },
+        env: { ...childEnv(process.env, { passthrough: this.envPassthrough() }), ...capabilities.agentEnv(this.scratchWorkspace(), this.workers, { scripts: true }), ...(this.buildEnv || {}) },
         signal: this.abort.signal,
         timeoutMs: parseDuration(step.timeout, undefined),
         log: (level, message) => this.emitEvent('log', { level, message }),
@@ -317,7 +317,7 @@ const methods = {
           cwd: this.ctx.worktree_dir,
           runDir: this.runDir,
           round: st.visits,
-          env: { ...process.env, ...capabilities.agentEnv(), ...(this.buildEnv || {}) },
+          env: { ...process.env, ...capabilities.agentEnv(null, null, { scripts: true }), ...(this.buildEnv || {}) },
           passthrough: this.envPassthrough(),
           testWorkers: this.workers?.testWorkers,
           mockResult,
@@ -443,7 +443,7 @@ const methods = {
     const turbo = /** @type {Record<string, string>} */ ({ TURBO_CACHE_DIR: path.join(root, 'cache', 'turbo') });
     if (this.worktree?.base) turbo.TURBO_SCM_BASE = this.worktree.base;
     // the suite's environment is an allowlist (#470, child-env.js): these two pass through it
-    return { command, env: { ...process.env, ...capabilities.agentEnv(), ...(this.buildEnv || {}), ...turbo }, passthrough: [...this.envPassthrough(), ...Object.keys(turbo)] };
+    return { command, env: { ...process.env, ...capabilities.agentEnv(null, null, { scripts: true }),...(this.buildEnv || {}), ...turbo }, passthrough: [...this.envPassthrough(), ...Object.keys(turbo)] };
   },
 
   // A suite step with `files:` runs only the files it lists; `expect: red|green` (#355) checks them.

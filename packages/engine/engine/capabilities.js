@@ -62,6 +62,12 @@ const WRITE_UTILITIES = [
 // The engine sets these in every agent's environment (providers.runCli), so no command needs a
 // `VAR=value` prefix; a prefix that still appears is allowed in front of an allowed command.
 const AGENT_ENV = { CRAFTORIO_SIMULATION_ONLY: '1' };
+// #166: a package an agent installs itself (`npm install x`, `pnpm add x`, `yarn add x`) runs none of
+// its install scripts (postinstall…): npm, pnpm and yarn 1 read npm_config_ignore_scripts, yarn 2+
+// YARN_ENABLE_SCRIPTS. Only in agentEnv, never in AGENT_ENV (the engine's own ensureDeps env, which
+// follows the project's opt-out). `npm test` / `npm run x` still run the named script, but its
+// pre/post hooks (pretest, posttest) no longer do.
+const INSTALL_ENV = { YARN_ENABLE_SCRIPTS: 'false', npm_config_ignore_scripts: 'true' };
 // Folders of the run every agent with commands may write to (created by the engine, given to
 // Claude Code with --add-dir): evidence screenshots (evidence/<step>/round-<n>, #146, packages/engine/domains/evidence/evidence.js),
 // logs of long commands, the run's scratch workspace (#120), the run's temp folder (#414).
@@ -94,8 +100,11 @@ const DEPS_DENIED_COMMANDS = [
 // here before TMP moves): an agent's whole `npm test` and its captures wait for other runs'.
 // workers: { testWorkers } of the machine profile (#367): the test workers per run, passed to the
 // test runners as CRAFTORIO_TEST_WORKERS / CRAFTORIO_E2E_WORKERS (packages/engine/domains/machine/machine-profile.js workerEnv).
-function agentEnv(scratch = null, workers = null) {
-  const env = { ...AGENT_ENV, ...(workers?.testWorkers ? workerEnv(workers) : {}) };
+// #166: INSTALL_ENV unless `scripts: true` (the engine's own suite steps, which run the project's test
+// command with its pre/post hooks as before, and a project whose owner turned "install without
+// scripts" off).
+function agentEnv(scratch = null, workers = null, { scripts = false } = {}) {
+  const env = { ...AGENT_ENV, ...(scripts ? {} : INSTALL_ENV), ...(workers?.testWorkers ? workerEnv(workers) : {}) };
   if (!scratch) return env;
   const tmp = scratch.tmp ? { TMP: scratch.tmp, TEMP: scratch.tmp, TMPDIR: scratch.tmp, CRAFTORIO_LOCKS_DIR: machineSlotDir() } : {};
   return { ...env, CRAFTORIO_USER_DATA: scratch.userData, CRAFTORIO_WORKSPACE: scratch.workspace, ...tmp };

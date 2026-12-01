@@ -51,6 +51,19 @@ function e2eOnboardingCosts(env = process.env) {
   } catch { return null; }
 }
 
+// #166: the E2E hook of a simulated run's dependency check (fronts/build/features/steps/run-dependency-guard.steps.js):
+// CRAFTORIO_E2E_DEPENDENCY_CHANGES=<JSON [{ name, version, from, direct, reason, registry: { publishedDaysAgo,
+// weeklyDownloads, maintainerChangedDaysAgo, signatures, advisories, installScript }, alternatives }]>, what the
+// simulated developer changed and what the registry and OSV answer, with no network (machine-actions.js
+// simulated().dependencyCheckInputs); null otherwise (the simulated step is skipped)
+function e2eDependencyChanges(env = process.env) {
+  if (!simulationOnly(env) || !env.CRAFTORIO_E2E_DEPENDENCY_CHANGES) return null;
+  try {
+    const changes = JSON.parse(env.CRAFTORIO_E2E_DEPENDENCY_CHANGES);
+    return Array.isArray(changes) ? changes.filter((c) => c && typeof c.name === 'string' && c.version) : null;
+  } catch { return null; }
+}
+
 // #171: the E2E hook of the stable release check (features/steps/release-update.steps.js):
 // CRAFTORIO_E2E_RELEASE_CHECK=<JSON { branch, version, changelog }>, the checkout's branch and what origin/stable
 // carries, answered with no git (domains/workspace/release-check.js checkSimulated); null otherwise
@@ -102,6 +115,7 @@ function e2eDownloadError(env = process.env) {
 
 module.exports = {
   e2eCiNoPr,
+  e2eDependencyChanges,
   e2eDownloadError,
   e2eGitPush,
   e2eGitSsh,

@@ -110,7 +110,7 @@ module.exports = (ctx) => {
   // project, else the project's own install (`npm ci --no-audit --no-fund` for npm) → null or the reason it failed
   async function depsFor(project, { cwd, env, logFile }) {
     const write = (line) => fs.appendFileSync(logFile, `${line}\n`);
-    const ignoreScripts = !!project.ignoreInstallScripts;
+    const ignoreScripts = project.ignoreInstallScripts !== false; // #166: on unless the owner turned it off
     const t0 = Date.now();
     let r;
     try {

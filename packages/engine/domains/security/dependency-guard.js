@@ -1,0 +1,402 @@
+// @ts-check
+// The guard for the dependencies a run's diff adds or changes (#166), the `dependency_check` step's logic
+// (packages/engine/engine/run/dependency-check-step.js). Pure: the network and the CLIs are injected lookups.
+// - diffDependencies({ base, head }): the new or changed packages between two snapshots ({ manifest: package.json,
+//   lock: package-lock.json v2/v3 or null}), with `direct` (head's dependencies/devDependencies/optionalDependencies)
+//   and `hasInstallScript` (the lock's);
+// - closeToPopular(name): the popular package a name imitates (typosquatting: `lodahs` for `lodash`), or null;
+// - checkDependencies({ base, head, lookups, now, allowedScript }): the step's output
+//   { kind: 'dependency_check', status, packages, message }. lookups: osv(packages) → [{ name, version, ids }],
+//   signatures(packages) → [{ name, version, ok }], registry(name, version) → { publishedAt, weeklyDownloads,
+//   maintainerChangedAt }, installScript(name, version) → the command or null. A lookup that is missing or
+//   throws is "not checked" in the message, never a failure. status: 'fail' (a MAL- advisory or a failed
+//   signature) > 'gate' (a new direct dependency, a warning, an install script not allowed yet) > 'pass' >
+//   'skipped' (nothing added or changed);
+// - allowInstallScript / installScriptAllowed: the owner's "allow once" of an install script, per package and
+//   version, in <workspace>/security/install-scripts.json;
+// - reviewPrompt / findingsPrompt: the reviewer's required item (filter `dependency_review`) and the developer's
+//   prompt after a failed check (filter `dependency_findings`), as engine/secret-scan.js's.
+
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const { writeFileAtomic } = require('../workspace/state-file');
+
+const DAY_MS = 86400000;
+const RECENT_DAYS = 30;
+const LOW_DOWNLOADS = 1000;
+const MAX_PROMPT_PACKAGES = 30;
+const DEP_FIELDS = ['dependencies', 'devDependencies', 'optionalDependencies'];
+const LOCK_PREFIX = 'node_modules/';
+
+// Much-used npm packages a typosquat imitates, one per line, sorted. A name in this list is never a typosquat.
+const POPULAR = [
+  '@babel/core',
+  'angular',
+  'async',
+  'axios',
+  'bcrypt',
+  'bluebird',
+  'body-parser',
+  'chai',
+  'chalk',
+  'cheerio',
+  'classnames',
+  'colors',
+  'commander',
+  'cookie-parser',
+  'cors',
+  'cross-env',
+  'date-fns',
+  'dayjs',
+  'debug',
+  'dotenv',
+  'ejs',
+  'electron',
+  'eslint',
+  'express',
+  'fs-extra',
+  'glob',
+  'graceful-fs',
+  'handlebars',
+  'immer',
+  'inquirer',
+  'jest',
+  'jquery',
+  'js-yaml',
+  'jsonwebtoken',
+  'left-pad',
+  'less',
+  'lodash',
+  'marked',
+  'minimist',
+  'mkdirp',
+  'mocha',
+  'moment',
+  'mongoose',
+  'mysql',
+  'nanoid',
+  'next',
+  'node-fetch',
+  'nodemon',
+  'passport',
+  'playwright',
+  'postcss',
+  'prettier',
+  'puppeteer',
+  'ramda',
+  'react',
+  'react-dom',
+  'react-redux',
+  'react-router',
+  'react-router-dom',
+  'redis',
+  'redux',
+  'request',
+  'rimraf',
+  'rollup',
+  'rxjs',
+  'sass',
+  'semver',
+  'sequelize',
+  'socket.io',
+  'styled-components',
+  'svelte',
+  'tailwindcss',
+  'tslib',
+  'typescript',
+  'underscore',
+  'uuid',
+  'vite',
+  'vue',
+  'webpack',
+  'yaml',
+  'yargs',
+  'zod',
+];
+const POPULAR_SET = new Set(POPULAR);
+
+// Optimal string alignment distance (Levenshtein + a swap of two neighbours: `lodahs` is 1 from `lodash`)
+function editDistance(a, b) {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+    }
+  }
+  return d[a.length][b.length];
+}
+
+/**
+ * The popular package `name` looks like, or null (the popular name itself, a name close to none, a name under
+ * 4 characters: too short to tell). One edit away, or two for names of 7 characters and more.
+ * @param {string} name
+ */
+function closeToPopular(name) {
+  const n = String(name || '').toLowerCase();
+  if (n.length < 4 || POPULAR_SET.has(n)) return null;
+  let best = null;
+  for (const p of POPULAR) {
+    const allowed = Math.min(n.length, p.length) >= 7 ? 2 : 1;
+    const dist = editDistance(n, p);
+    if (dist <= allowed && (!best || dist < best.dist)) best = { name: p, dist };
+  }
+  return best ? best.name : null;
+}
+
+// ---- the diff --------------------------------------------------------------------------------
+
+const cleanVersion = (spec) => String(spec || '').trim().replace(/^[\^~=v]+/, '');
+const directNames = (manifest) => new Set(DEP_FIELDS.flatMap((f) => Object.keys((manifest && manifest[f]) || {})));
+
+// name@version → { name, version, hasInstallScript } of a snapshot: the lock's `packages` (v2/v3), else the
+// manifest's ranges (no lock file)
+function installed(snap) {
+  const out = new Map();
+  const packages = snap?.lock?.packages;
+  if (packages && typeof packages === 'object') {
+    for (const [key, e] of Object.entries(packages)) {
+      const at = key.lastIndexOf(LOCK_PREFIX);
+      if (at < 0 || !e || e.link || !e.version) continue;
+      const name = key.slice(at + LOCK_PREFIX.length);
+      out.set(`${name}@${e.version}`, { name, version: String(e.version), hasInstallScript: !!e.hasInstallScript });
+    }
+    return out;
+  }
+  for (const f of DEP_FIELDS) {
+    for (const [name, spec] of Object.entries(snap?.manifest?.[f] || {})) {
+      const version = cleanVersion(spec);
+      out.set(`${name}@${version}`, { name, version, hasInstallScript: false });
+    }
+  }
+  return out;
+}
+
+/**
+ * The new or changed packages from `base` to `head` (a removed or unchanged one is not listed), sorted by name.
+ * @param {{ base: any, head: any }} snapshots
+ * @returns {{ name: string, version: string, previous: string | null, change: 'added' | 'changed', direct: boolean, hasInstallScript: boolean }[]}
+ */
+function diffDependencies({ base, head }) {
+  const before = installed(base);
+  const after = installed(head);
+  const previousOf = new Map();
+  for (const p of before.values()) if (!previousOf.has(p.name)) previousOf.set(p.name, p.version);
+  const direct = directNames(head?.manifest);
+  const out = [];
+  for (const [key, p] of after) {
+    if (before.has(key)) continue;
+    const previous = previousOf.get(p.name) || null;
+    out.push({ name: p.name, version: p.version, previous, change: previous ? 'changed' : 'added', direct: direct.has(p.name), hasInstallScript: p.hasInstallScript });
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version));
+}
+
+// ---- the check --------------------------------------------------------------------------------
+
+const keyOf = (p) => `${p.name}@${p.version}`;
+const olderThan = (iso, now, days) => !iso || Number.isNaN(Date.parse(iso)) || now.getTime() - Date.parse(iso) >= days * DAY_MS;
+
+// a lookup's answer, or { failed: reason } when it is missing or throws (never the check's failure)
+async function ask(fn, ...args) {
+  if (typeof fn !== 'function') return { failed: 'not available' };
+  try { return { value: await fn(...args) }; } catch (e) { return { failed: (e && e.message) || String(e) }; }
+}
+
+function warningText(p) {
+  const out = [];
+  if (p.warnings.includes('typosquat')) out.push(`name close to ${p.similar_to} (typosquat)`);
+  if (p.warnings.includes('recent_publish')) out.push(`published less than ${RECENT_DAYS} days ago`);
+  if (p.warnings.includes('low_downloads')) out.push(`very few weekly downloads${p.weekly_downloads != null ? ` (${p.weekly_downloads})` : ''}`);
+  if (p.warnings.includes('maintainer_changed')) out.push('a maintainer changed recently');
+  if (p.warnings.includes('install_script')) out.push(`install script not allowed yet: \`${p.installScript}\``);
+  return out;
+}
+
+/** One line per package: what it is and what the checks found. */
+function packageLine(p) {
+  const what = p.change === 'changed' ? `changed from ${p.previous}` : 'added';
+  const facts = [
+    ...(p.malicious.length ? [`MALICIOUS: ${p.malicious.join(', ')}`] : []),
+    ...(p.signature === 'failed' ? ['signature failed (npm audit signatures)'] : []),
+    ...warningText(p),
+    ...(p.advisories?.length ? [`advisories: ${p.advisories.join(', ')}`] : []),
+    ...(p.installScript && !p.warnings.includes('install_script') ? [`install script allowed: \`${p.installScript}\``] : []),
+  ];
+  return `- ${p.name}@${p.version} (${what}${p.direct ? ', direct' : ''})${p.reason ? ` because "${p.reason}"` : ''}: ${facts.length ? facts.join('; ') : 'clean'}`;
+}
+
+function summaryLine(status, packages) {
+  const n = packages.length;
+  const count = `${n} new or changed ${n === 1 ? 'package' : 'packages'}`;
+  if (status === 'fail') return `Dependency check failed: ${count}, a malicious package or a failed signature. Remove it.`;
+  if (status === 'gate') return `New dependency: ${count} to approve (a new direct dependency, a warning or an install script).`;
+  return `Dependency check passed: ${count}, clean updates only.`;
+}
+
+/**
+ * The dependency_check step's output for the change from `base` to `head`.
+ * @param {{ base: any, head: any, lookups?: any, now?: Date, allowedScript?: (name: string, version: string) => boolean }} what
+ */
+async function checkDependencies({ base, head, lookups = {}, now = new Date(), allowedScript = () => false }) {
+  const list = diffDependencies({ base, head });
+  if (!list.length) return { kind: 'dependency_check', status: 'skipped', packages: [], message: 'No dependency added or changed: nothing to check.' };
+  const notChecked = [];
+  const osv = await ask(lookups.osv, list);
+  if (osv.failed) notChecked.push(`OSV (${osv.failed})`);
+  const sig = await ask(lookups.signatures, list);
+  if (sig.failed) notChecked.push(`npm audit signatures (${sig.failed})`);
+  const idsOf = new Map();
+  for (const r of osv.value || []) idsOf.set(keyOf(r), [...(idsOf.get(keyOf(r)) || []), ...(r.ids || []).map(String)]);
+  const sigOf = new Map((sig.value || []).map((r) => [keyOf(r), r.ok]));
+  let registryFailed = '';
+  const packages = [];
+  for (const p of list) {
+    const ids = [...new Set(idsOf.get(keyOf(p)) || [])];
+    const reg = await ask(lookups.registry, p.name, p.version);
+    if (reg.failed && !registryFailed) registryFailed = reg.failed;
+    const facts = reg.value || {};
+    const script = await ask(lookups.installScript, p.name, p.version);
+    const installScript = typeof script.value === 'string' && script.value ? script.value : null;
+    const similar = closeToPopular(p.name);
+    const warnings = [];
+    if (facts.publishedAt && !olderThan(facts.publishedAt, now, RECENT_DAYS)) warnings.push('recent_publish');
+    if (typeof facts.weeklyDownloads === 'number' && facts.weeklyDownloads < LOW_DOWNLOADS) warnings.push('low_downloads');
+    if (similar) warnings.push('typosquat');
+    if (facts.maintainerChangedAt && !olderThan(facts.maintainerChangedAt, now, RECENT_DAYS)) warnings.push('maintainer_changed');
+    if (installScript && !allowedScript(p.name, p.version)) warnings.push('install_script');
+    const signed = sigOf.get(keyOf(p));
+    packages.push({
+      name: p.name,
+      version: p.version,
+      previous: p.previous,
+      change: p.change,
+      direct: p.direct,
+      malicious: ids.filter((id) => id.toUpperCase().startsWith('MAL-')),
+      advisories: ids.filter((id) => !id.toUpperCase().startsWith('MAL-')),
+      signature: signed === false ? 'failed' : sig.failed ? 'not_checked' : 'ok',
+      warnings,
+      installScript,
+      ...(similar ? { similar_to: similar } : {}),
+      ...(typeof facts.weeklyDownloads === 'number' ? { weekly_downloads: facts.weeklyDownloads } : {}),
+    });
+  }
+  if (registryFailed) notChecked.push(`npm registry (${registryFailed})`);
+  const status = packages.some((p) => p.malicious.length || p.signature === 'failed') ? 'fail'
+    : packages.some((p) => (p.direct && p.change === 'added') || p.warnings.length) ? 'gate' : 'pass';
+  const message = [
+    summaryLine(status, packages),
+    ...packages.map(packageLine),
+    ...(notChecked.length ? [`Not checked: ${notChecked.join('; ')}.`] : []),
+  ].join('\n');
+  return { kind: 'dependency_check', status, packages, message, ...(notChecked.length ? { not_checked: notChecked } : {}) };
+}
+
+// ---- a simulated run's facts (#166 E2E hook, engine/simulation.js e2eDependencyChanges) -------
+
+function factsSnapshot(changes, side) {
+  const deps = {};
+  const packages = { '': { name: 'app', version: '1.0.0' } };
+  for (const c of changes) {
+    const version = side === 'base' ? c.from : c.version;
+    if (!version) continue;
+    if (c.direct !== false) deps[c.name] = `^${version}`;
+    packages[`${LOCK_PREFIX}${c.name}`] = { version: String(version), ...(side === 'head' && c.registry?.installScript ? { hasInstallScript: true } : {}) };
+  }
+  packages[''].dependencies = deps;
+  return { manifest: { name: 'app', version: '1.0.0', dependencies: deps }, lock: { name: 'app', lockfileVersion: 3, packages } };
+}
+
+/**
+ * The check's inputs from the hook's facts: base and head snapshots, lookups answering from `registry`, and the
+ * developer's reason per package.
+ * @param {any[]} changes @param {Date} now
+ */
+function simulatedInputs(changes, now = new Date()) {
+  const fact = (name) => changes.find((c) => c.name === name)?.registry || {};
+  const ago = (days) => (days == null ? null : new Date(now.getTime() - Number(days) * DAY_MS).toISOString());
+  const script = (s) => (s && typeof s === 'object' ? Object.values(s).filter(Boolean).join(' && ') : s ? String(s) : null) || null;
+  return {
+    base: factsSnapshot(changes, 'base'),
+    head: factsSnapshot(changes, 'head'),
+    reasons: Object.fromEntries(changes.filter((c) => c.reason).map((c) => [c.name, String(c.reason)])),
+    lookups: {
+      osv: async (pkgs) => pkgs.map((p) => ({ name: p.name, version: p.version, ids: (fact(p.name).advisories || []).map(String) })).filter((r) => r.ids.length),
+      signatures: async (pkgs) => pkgs.map((p) => ({ name: p.name, version: p.version, ok: fact(p.name).signatures !== 'invalid' })),
+      registry: async (name) => {
+        const f = fact(name);
+        return { publishedAt: ago(f.publishedDaysAgo), weeklyDownloads: typeof f.weeklyDownloads === 'number' ? f.weeklyDownloads : null, maintainerChangedAt: ago(f.maintainerChangedDaysAgo) };
+      },
+      installScript: async (name) => script(fact(name).installScript),
+    },
+  };
+}
+
+// ---- allow an install script once ------------------------------------------------------------
+
+const allowFile = (dir) => path.join(dir, 'security', 'install-scripts.json');
+
+function readAllowed(dir) {
+  try {
+    const data = JSON.parse(fs.readFileSync(allowFile(dir), 'utf8'));
+    return data && typeof data.allowed === 'object' && data.allowed ? data.allowed : {};
+  } catch { return {}; }
+}
+
+/** The owner allowed `name@version`'s install script once: remembered in the workspace `dir`. */
+function allowInstallScript(dir, name, version) {
+  const allowed = { ...readAllowed(dir), [`${name}@${version}`]: new Date().toISOString() };
+  writeFileAtomic(allowFile(dir), JSON.stringify({ allowed }, null, 2));
+}
+
+/** True when the owner allowed this package's install script for this version. */
+function installScriptAllowed(dir, name, version) {
+  return Object.prototype.hasOwnProperty.call(readAllowed(dir), `${name}@${version}`);
+}
+
+// ---- prompts --------------------------------------------------------------------------------
+
+function listed(packages) {
+  const lines = packages.slice(0, MAX_PROMPT_PACKAGES).map(packageLine);
+  if (packages.length > lines.length) lines.push(`- and ${packages.length - lines.length} more`);
+  return lines;
+}
+
+// The code review's required item about the dependencies (filter `dependency_review`); '' when the step did not run.
+function reviewPrompt(output) {
+  if (!output || output.kind !== 'dependency_check') return '';
+  if (output.status === 'skipped' || !output.packages?.length) return `Dependency check (#166): ${output.message || 'no dependency added or changed.'}`;
+  return [
+    'Dependency check (#166), a required review item: the change adds or changes these packages. Judge each one with the code-review skill (New and changed dependencies): is it needed, could an existing dependency or the standard library do it, and what do its warnings mean?',
+    ...listed(output.packages),
+    ...(output.not_checked?.length ? [`Not checked: ${output.not_checked.join('; ')}.`] : []),
+  ].join('\n');
+}
+
+// The developer's prompt after a failed check (filter `dependency_findings`); '' otherwise.
+function findingsPrompt(output) {
+  if (output?.kind !== 'dependency_check' || output.status !== 'fail') return '';
+  const bad = output.packages.filter((p) => p.malicious.length || p.signature === 'failed');
+  return [
+    'The orchestrator checked the dependencies your change adds or changes (#166) and found a malicious package or a failed signature:',
+    ...listed(bad),
+    'Remove each one (and the dependency that pulls it in) from the manifest and the lock file; use an existing dependency or the standard library instead. Never install or run it. Commit, and answer again in full.',
+  ].join('\n');
+}
+
+module.exports = {
+  POPULAR,
+  allowInstallScript,
+  checkDependencies,
+  closeToPopular,
+  diffDependencies,
+  findingsPrompt,
+  installScriptAllowed,
+  packageLine,
+  reviewPrompt,
+  simulatedInputs,
+};

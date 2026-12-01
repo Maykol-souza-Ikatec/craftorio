@@ -50,8 +50,10 @@ const {
   readStore,
   recordSightings,
 } = require('./base-health-store');
+const dependencyGuard = require('../domains/security/dependency-guard');
 const securityRun = require('../domains/security/security-run');
 const securityTools = require('../domains/security/security-tools');
+const { e2eDependencyChanges } = require('./simulation');
 
 // Simulation: probe states per call, per probe (mockSequences.probes: { step: [...] } overrides them).
 // The CI check fails once (the agent triages it), then passes without an agent turn.
@@ -88,6 +90,47 @@ async function rerunTools(toolIds, runOne) {
     }
   }
   return out;
+}
+
+// #166: a project snapshot { manifest, lock } of the checkout `dir` (read: the file's text, or null)
+function snapshotOf(read) {
+  const parse = (text) => { try { return text ? JSON.parse(text) : null; } catch { return null; } };
+  return { manifest: parse(read('package.json')) || {}, lock: parse(read('package-lock.json')) };
+}
+
+// #166 `type: dependency_check`: the checkout's package.json/package-lock.json against the base's, and the
+// lookups of the real boundaries (OSV-Scanner, `npm audit signatures`, npm's registry); null without a package.json
+async function realDependencyInputs({ dir, base, signal }) {
+  const file = (name) => path.join(dir, name);
+  if (!fs.existsSync(file('package.json'))) return null;
+  const head = snapshotOf((name) => (fs.existsSync(file(name)) ? fs.readFileSync(file(name), 'utf8') : null));
+  const baseText = {};
+  for (const name of ['package.json', 'package-lock.json']) baseText[name] = await git(['show', `${base}:${name}`], dir).catch(() => null);
+  const facts = new Map();
+  const registry = (name, version) => {
+    const key = `${name}@${version}`;
+    if (!facts.has(key)) facts.set(key, securityRun.npmRegistryFacts(name, version));
+    return facts.get(key);
+  };
+  const project = { folder: dir };
+  return {
+    base: snapshotOf((name) => baseText[name]),
+    head,
+    lookups: {
+      osv: async (pkgs) => {
+        const names = new Set(pkgs.map((p) => `${p.name}@${p.version}`));
+        const { raws } = await securityRun.runTool('osv-scanner', { project, detected: securityTools.detect(project), signal });
+        return raws.filter((r) => names.has(`${r.package}@${r.version}`)).map((r) => ({ name: r.package, version: r.version, ids: r.ids }));
+      },
+      signatures: async (pkgs) => {
+        const { invalid } = await securityRun.npmAuditSignatures({ folder: dir, signal });
+        const bad = new Set(invalid.map((e) => `${e.name}@${e.version}`));
+        return pkgs.map((p) => ({ name: p.name, version: p.version, ok: !bad.has(`${p.name}@${p.version}`) }));
+      },
+      registry,
+      installScript: async (name, version) => (await registry(name, version)).installScript,
+    },
+  };
 }
 
 // The affected tests of a simulated change (scope: affected, run-tests `affected`)
@@ -191,6 +234,8 @@ function real() {
       const project = { folder, repo };
       return securityRun.runTool(toolId, { project, detected: securityTools.detect(project), signal, checkout: { target } });
     }),
+    // #166 `type: dependency_check`: { base, head, lookups } of the checkout against `base`, or null (no package.json)
+    dependencyCheckInputs: (opts) => realDependencyInputs(opts),
     // #414: the run's temp folder (<run>/tmp), created → its path
     runTmp(runDir) {
       const tmp = path.join(runDir, 'tmp');
@@ -269,6 +314,11 @@ function simulated({ sequences = null } = {}) {
       const out = await rerunTools(tools, async (toolId) => securityRun.recordedRun(toolId, recording));
       if (!recorded) for (const answer of Object.values(out)) answer.unrecorded = true;
       return out;
+    },
+    // #166: nothing is read or fetched; the E2E hook's facts (CRAFTORIO_E2E_DEPENDENCY_CHANGES), else null (skipped)
+    dependencyCheckInputs: async () => {
+      const changes = e2eDependencyChanges();
+      return changes ? dependencyGuard.simulatedInputs(changes) : null;
     },
     // #414: no temp folder (a mock run changes nothing on disk it did not before)
     runTmp: () => null,

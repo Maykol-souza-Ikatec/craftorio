@@ -249,7 +249,7 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
     this.runDir = path.join(runsDir, this.runId);
     this.skillsDirs = [...(skillsDirs || []), BUNDLED_SKILLS];
     this.projectId = projectId || null;
-    this.ignoreInstallScripts = !!ignoreInstallScripts; // #472: the cache install runs with --ignore-scripts
+    this.ignoreInstallScripts = ignoreInstallScripts !== false; // #472: the cache install runs with --ignore-scripts; #166: on unless false
     this.issues = issues?.length ? issues : issue ? [issue] : null;
     this.then = chain.normalizeThen(then);
     const pipeline = chain.normalizePipeline(from?.pipeline);

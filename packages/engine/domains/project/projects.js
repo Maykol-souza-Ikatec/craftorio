@@ -238,9 +238,9 @@ async function createProject(dir, data, /** @type {{ git?: typeof execGit, repos
   if (!source) repo = prepared;
 
   const localPreview = cleanLocalPreview(data.localPreview);
-  // #472: a repository the app cloned (not the user's own checkout) installs without its scripts
-  // until the owner turns the setting off; the project dialog's own choice wins
-  const ignoreInstallScripts = typeof data.ignoreInstallScripts === 'boolean' ? data.ignoreInstallScripts : cloned;
+  // #472: install without the dependencies' scripts; #166: on by default for every project (the
+  // user's own checkout too) until the owner turns it off; the project dialog's own choice wins
+  const ignoreInstallScripts = typeof data.ignoreInstallScripts === 'boolean' ? data.ignoreInstallScripts : true;
   // #486: the workflows checked in Create Project's Workflows block, and the project's default;
   // none checked for a repository being cloned (its manifest could not be read before): the clone job reads it
   const workflows = cleanWorkflows(data.workflows);
@@ -250,7 +250,7 @@ async function createProject(dir, data, /** @type {{ git?: typeof execGit, repos
   // #745: the platform the wizard picked for a host its URL does not name; #735: the confirmed kind
   const platform = cleanPlatform(data.platform);
   const kind = cleanKind(data.kind);
-  const project = { name, description: data.description?.trim() || '', folder, repo, ...(source ? { source } : {}), ...(fromFiles && source ? { fromFiles: true } : {}), ...(platform ? { platform } : {}), ...(kind ? { kind } : {}), ...cloneState(cloned, cloneError), ...(localPreview ? { localPreview } : {}), ...(ignoreInstallScripts ? { ignoreInstallScripts } : {}), ...(data.preferRepositoryWorkflows === true ? { preferRepositoryWorkflows: true } : {}), ...(workflows.length ? { workflows } : {}), ...(defaultWorkflow ? { defaultWorkflow } : {}), ...(workflowKinds ? { workflowKinds } : {}), createdAt: new Date().toISOString() };
+  const project = { name, description: data.description?.trim() || '', folder, repo, ...(source ? { source } : {}), ...(fromFiles && source ? { fromFiles: true } : {}), ...(platform ? { platform } : {}), ...(kind ? { kind } : {}), ...cloneState(cloned, cloneError), ...(localPreview ? { localPreview } : {}), ignoreInstallScripts, ...(data.preferRepositoryWorkflows === true ? { preferRepositoryWorkflows: true } : {}), ...(workflows.length ? { workflows } : {}), ...(defaultWorkflow ? { defaultWorkflow } : {}), ...(workflowKinds ? { workflowKinds } : {}), createdAt: new Date().toISOString() };
   fs.writeFileSync(metaFile(dir, id), JSON.stringify(project, null, 2));
   if (project.status === 'cloning') startClone(dir, id, { git, defaultWorkflow: data.defaultWorkflow, onStep });
   return readProject(dir, id);

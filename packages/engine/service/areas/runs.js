@@ -336,11 +336,12 @@ module.exports = (ctx) => {
   const passedGates = (run) => run.wf.steps.filter((s) => s.type === 'human_approval' && run.ctx.steps[s.id]?.output).map((s) => s.id);
 
   // #472: the project's "install dependencies without running their scripts"; a repository the run
-  // cloned from a URL with no project to hold the setting is not the user's checkout: on, with a notice
+  // cloned from a URL with no project to hold the setting is not the user's checkout: on, with a notice.
+  // #166: on by default for every run; only a project whose owner turned it off installs with the scripts
   function installScriptsOff(project, fromUrl, notices) {
-    if (project) return !!project.ignoreInstallScripts;
+    if (project) return project.ignoreInstallScripts !== false;
     if (fromUrl) notices.push({ level: 'info', message: 'dependencies install without their scripts (--ignore-scripts): the repository was cloned from a URL and has no project setting' });
-    return fromUrl;
+    return true;
   }
 
   // #485: the project's repository workflow of that name wins (its committed text at HEAD), refused

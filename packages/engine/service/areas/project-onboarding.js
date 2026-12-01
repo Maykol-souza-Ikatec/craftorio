@@ -511,7 +511,7 @@ function createOnboarding({ projectsDir, reposDir, git = execGit, cli = machineC
   function depsOf(p) {
     const d = p?.folder ? depsCache.missingDeps(p.folder) : null;
     if (d?.manager !== 'npm') return undefined;
-    return { status: 'missing', lockfile: d.lockfile, command: p.ignoreInstallScripts ? 'npm ci --ignore-scripts' : 'npm ci' };
+    return { status: 'missing', lockfile: d.lockfile, command: p.ignoreInstallScripts !== false ?'npm ci --ignore-scripts' : 'npm ci' };
   }
 
   // #30: runs the offered install in the clone → the state; never rejects (a failed install is deps.status failed)
