@@ -94,7 +94,11 @@ The orchestrator runs the project's whole test suite (`type: suite`, #177): comm
   there too, alone on the base, each with its own timeout (3× its recent alone runs, at least 2 min;
   logs `suite-<visit>-alone-<n>[-base].log`, `output.alone`); one that finishes alone, or hangs or
   fails on the base too, is a failure outside the change with its reason, instead of "(the whole
-  suite)"; the finished files' failures are kept. Every counted failure gets `class` (`in the
+  suite)"; the finished files' failures are kept. A red round that did not time out (#146,
+  suite-flaky.js): each failed file (at most 10; never a made-up failure such as "(the test runner)")
+  reruns alone once on the branch, an E2E scenario by its anchored tag (`--grep`); one that passes
+  alone with tests run moves from `output.failures` to `output.flaky` (logs `suite-<visit>-flaky-<n>.log`),
+  named in the message and the gate, never quarantined; a round with only flaky files is `pass`. Every counted failure gets `class` (`in the
   change` | `outside the change`) and `class_reason` (`classifyFailures` in affected-tests.js: its
   test file is changed or reaches a changed file through the import graph; when it cannot be told,
   in the change), and the output counts `in_change` / `outside_change`. AI Development (local hero)

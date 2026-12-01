@@ -100,6 +100,7 @@ const { suiteSlotRun } = require('./suite-slot');
 const { noTests, notRunMessage, suiteWithoutCommand } = require('./suite-no-command'); // #71
 const { excusedOnBase } = require('./suite-last-green');
 const { aloneCommand, flakyLines, flakyNote, rerunFailedAlone } = require('./suite-flaky'); // #146
+const { plural } = require('./suite-text');
 const {
   processTreeCommands,
   stopProcessesIn,
@@ -307,7 +308,6 @@ function runCommand({ command, cwd, env, timeoutMs, signal, logFile, onSpawn, sw
   });
 }
 
-const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 // where a runner in agent mode writes its human-readable report (#219): next to the suite's log
 const humanLog = (logFile) => String(logFile || '').replace(/(\.log)?$/, '.human.log');
 
@@ -346,6 +346,7 @@ function suiteTimeout(durations, fallback = SUITE_TIMEOUT_MS, min = MIN_TIMEOUT_
 }
 
 const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')) || {}; } catch { return {}; } };
+const readText = (file) => { try { return fs.readFileSync(file, 'utf8'); } catch { return ''; } };
 // written whole then renamed: another run reading it never sees half a file
 function writeJson(file, data) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -462,8 +463,7 @@ async function runOnBase(cmd, what, { b, info, env, timeoutMs, signal, run, logF
   }
   log('info', `suite: checking ${what} on the base (log ${info.log || logFile})`);
   const r = await run({ command: cmd, cwd: b.dir, env: checkoutEnv(env, b), timeoutMs, signal, logFile });
-  let text = '';
-  try { text = fs.readFileSync(logFile, 'utf8'); } catch { /* no log */ }
+  const text = readText(logFile);
   const found = parseFailures(text, { cwd: b.dir });
   if (r.timedOut) info.reason = 'the base run timed out';
   else if (r.code !== 0 && !found.length) info.reason = `the base run failed without a recognizable failure (exit ${r.code ?? '?'})`;
@@ -598,8 +598,7 @@ async function runFileAlone({ command, cmd: built = null, file, cwd, where, env,
   const t0 = Date.now();
   const r = await run({ command: cmd, cwd, env: env ? { ...env, CRAFTORIO_TEST_HUMAN_LOG: humanLog(logFile) } : env, timeoutMs, signal, logFile, ...cmdArgs });
   const ms = Date.now() - t0;
-  let text = '';
-  try { text = fs.readFileSync(logFile, 'utf8'); } catch { /* no log */ }
+  const text = readText(logFile);
   const status = r.timedOut ? 'hang' : r.code === 0 ? 'pass' : 'fail';
   const failures = status === 'fail' ? parseFailures(text, { cwd }) : [];
   if (status === 'fail' && !failures.length) failures.push({ test: '(unrecognized failure)', file, error: `exit ${r.code ?? '?'}${r.error ? `: ${r.error}` : ''} when run alone` });
@@ -703,13 +702,13 @@ async function rerunTimedOut(out, { preexisting, signal, logName, round, ...args
 async function rerunFlaky(out, { mock, childEnv, cwd, signal, run, runDir, logName, round, history, log, cmdArgs }) {
   if (mock || out.timed_out || signal?.aborted || !out.failures.length) return;
   await rerunFailedAlone(out, {
-    signal, log, commandFor: (file, failures) => aloneCommand(out.command, failures, () => filteredCommand(out.command, [file], cwd)),
+    signal, log, commandFor: (file, failures) => aloneCommand(out.command, failures, () => filteredCommand(out.command, [file], cwd), file),
     runAlone: async (file, cmd, n) => {
       const { hist, timeoutMs } = aloneTimeout(history, file);
       const logFile = path.join(runDir, 'logs', `${logName || `suite-${round}`}-flaky-${n}.log`);
       const r = await runFileAlone({ cmd, file, cwd, where: 'on the branch', env: childEnv.env, timeoutMs, signal, run, logFile, runDir, cmdArgs, why: 'it failed in the whole round: rerun alone once (#146)' });
       if (r.status !== 'hang') recordDuration(hist, r.ms);
-      return r;
+      return r.status === 'pass' ? { ...r, tests_ran: testsRan(readText(logFile), cwd) } : r;
     },
   });
 }

@@ -118,6 +118,7 @@ const CHECKED = [
   'packages/engine/engine/suite-counts.js',
   'packages/engine/engine/suite-failures.js',
   'packages/engine/engine/suite-flaky.js',
+  'packages/engine/engine/suite-text.js',
   'packages/engine/engine/workflow.js',
   'packages/engine/fronts/analyser/channels/security.js',
   'packages/engine/fronts/plan/domains/kit-fonts.js',

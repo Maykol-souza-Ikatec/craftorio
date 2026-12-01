@@ -1,18 +1,23 @@
 // @ts-check
 // Flaky under load (#146), for runSuite (packages/engine/engine/suite-step.js) after a red round that
 // did not time out (a timed-out one is #396's rerunAlone): each file that failed reruns alone once on
-// the branch (at most FLAKY_RERUN_MAX files: more is a broken change, not load). An E2E round with
-// `--grep` reruns the failed scenarios' own tags (anchored like #93: `@issue-<n>(?![0-9])`, else the
-// scenario's first @tag); a scenario without a tag, or a command that cannot take files, is not rerun.
-// A file that passes alone leaves out.failures for out.flaky ({ file, failures: the round's, alone:
-// runFileAlone's result }), named in the step's message and suiteMessage (the gate, the Supervisor);
-// nothing is quarantined. One that fails or hangs alone too stays a failure, as before.
+// the branch (at most FLAKY_RERUN_MAX files: more is a broken change, not load). A failure the engine
+// or the runner made up (suite-text.js isSyntheticFailure: a dead runner group, the mock flow) names
+// no test of its file and is never rerun. An E2E scenario reruns by its own tag, anchored like #93
+// (`@issue-<n>(?![0-9])`, else its first @tag): a round with `--grep` swaps it for the tags; a round
+// without one adds `--grep` to the command filtered to the `.feature` file. A scenario without a tag
+// reruns its whole file (or, in a `--grep` round, not at all); a command that cannot take files is not
+// rerun. A file that passes alone, with tests run (testsRan), leaves out.failures for out.flaky
+// ({ file, failures: the round's, alone: runFileAlone's result }), named in the step's message and
+// suiteMessage (the gate, the Supervisor); nothing is quarantined. One that fails or hangs alone too,
+// or exits 0 with no test run, stays a failure, as before.
 
 'use strict';
 
+const { isSyntheticFailure, plural } = require('./suite-text');
+
 const FLAKY_RERUN_MAX = 10;
 const GREP = /--grep(=|\s+)("[^"]*"|'[^']*'|\S+)/;
-const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 // The scenario's tag to grep, anchored; null without one
 function scenarioTag(name) {
@@ -22,27 +27,36 @@ function scenarioTag(name) {
   return tag ? `${tag[0]}(?![\\w-])` : null;
 }
 
-// The command that reruns one failed file alone, or null when it cannot: a `--grep` round greps the
-// failures' tags (null when one has none); any other command: filtered() (suite-step's filteredCommand).
-function aloneCommand(command, failures, filtered) {
-  if (!GREP.test(command)) return filtered();
+// The failures' tags as one --grep value, or null when one has none
+function grepOf(failures) {
   const tags = failures.map((f) => scenarioTag(f.test));
-  if (!tags.length || tags.includes(null)) return null;
-  return command.replace(GREP, () => `--grep "${[...new Set(tags)].join('|')}"`);
+  return !tags.length || tags.includes(null) ? null : `"${[...new Set(tags)].join('|')}"`;
+}
+
+// The command that reruns one failed file alone, or null when it cannot: a `--grep` round greps the
+// failures' tags (null when one has none); any other command: filtered() (suite-step's filteredCommand),
+// with `--grep` the tags for a `.feature` file whose scenarios all have one.
+function aloneCommand(command, failures, filtered, file = '') {
+  const grep = grepOf(failures);
+  if (GREP.test(command)) return grep ? command.replace(GREP, () => `--grep ${grep}`) : null;
+  const cmd = filtered();
+  return cmd && grep && /\.feature$/i.test(file) ? `${cmd} --grep ${grep}` : cmd;
 }
 
 // out: runSuite's output (failures, flaky); commandFor(file, failures) → the command or null;
-// runAlone(file, cmd, n) → runFileAlone's { status, ms, log, … } (n: the rerun's number, for its log).
+// runAlone(file, cmd, n) → runFileAlone's { status, ms, log, … } plus tests_ran (n: the rerun's number, for its log).
 /** @param {any} out @param {{ signal?: AbortSignal | null, log?: (level: string, text: string) => void, commandFor: Function, runAlone: Function }} opts */
 async function rerunFailedAlone(out, { signal, log = () => {}, commandFor, runAlone }) {
   const byFile = new Map();
   for (const f of out.failures) {
-    if (!f.file || f.test === '(unrecognized failure)') continue;
+    if (!f.file || isSyntheticFailure(f)) continue;
     if (!byFile.has(f.file)) byFile.set(f.file, []);
     byFile.get(f.file).push(f);
   }
+  // a file the runner also reported with a made-up failure keeps it: never rerun
+  for (const f of out.failures) if (isSyntheticFailure(f)) byFile.delete(f.file);
   const files = [...byFile.keys()];
-  if (files.length > FLAKY_RERUN_MAX) log('info', `suite: ${count(files.length, 'file')} failed: only the first ${FLAKY_RERUN_MAX} rerun alone`);
+  if (files.length > FLAKY_RERUN_MAX) log('info', `suite: ${plural(files.length, 'file')} failed: only the first ${FLAKY_RERUN_MAX} rerun alone`);
   let n = 0;
   for (const file of files.slice(0, FLAKY_RERUN_MAX)) {
     if (signal?.aborted) break;
@@ -53,6 +67,7 @@ async function rerunFailedAlone(out, { signal, log = () => {}, commandFor, runAl
     log('info', `suite: ${file} failed in the whole round: rerunning it alone once`);
     const alone = await runAlone(file, cmd, n);
     if (alone.status !== 'pass') continue;
+    if (alone.tests_ran === false) { log('warn', `suite: ${file} exits 0 alone but no test ran: still a failure`); continue; }
     log('info', `suite: ${file} passes alone: flaky under load, not counted`);
     out.failures = out.failures.filter((f) => !failures.includes(f));
     out.flaky.push({ file, failures, alone });
@@ -60,7 +75,7 @@ async function rerunFailedAlone(out, { signal, log = () => {}, commandFor, runAl
 }
 
 // The step message's note: '' without flaky files
-const flakyNote = (flaky) => (flaky?.length ? ` (${count(flaky.length, 'file')} flaky under load not counted: failed in the round, passed alone)` : '');
+const flakyNote = (flaky) => (flaky?.length ? ` (${plural(flaky.length, 'file')} flaky under load not counted: failed in the round, passed alone)` : '');
 
 // suiteMessage's block: [] without flaky files
 function flakyLines(flaky) {
@@ -71,9 +86,7 @@ function flakyLines(flaky) {
 
 module.exports = {
   aloneCommand,
-  FLAKY_RERUN_MAX,
   flakyLines,
   flakyNote,
   rerunFailedAlone,
-  scenarioTag,
 };
