@@ -59,7 +59,12 @@ const path = require('path');
 const crypto = require('crypto');
 const { itemIssues, withSyncedText } = require('../backlog/issues');
 const issueAuthor = require('../backlog/issue-author');
-const { issueOf, issuesByKey, keepLocal, withLocalCopies } = require('./roadmap-issues');
+const {
+  issueOf,
+  issuesByKey,
+  keepLocal,
+  withLocalCopies,
+} = require('./roadmap-issues');
 const { normalizeThen } = require('@craftorio/shared/chain-model');
 const { isArchived } = require('@craftorio/shared/backlog-archive');
 const { dropWaitingSuffix } = require('../refactor/refactor-cadence');
@@ -265,8 +270,7 @@ function cleanItem(raw, known, previous) {
   const held = new Set(old ? itemIssues(old).map(issueKey) : []);
   const archived = issues.find((i) => !held.has(issueKey(i)) && isArchived(known.get(issueKey(i))));
   if (archived) throw new Error(`Issue ${issueLabel(archived)} is archived: restore it in the Backlog before planning it.`);
-  // #90: nor an unapproved outside one (a local issue never came from outside)
-  issueAuthor.refuseAwaitingOwner(issues.filter((i) => !held.has(issueKey(i)) && !isLocalRef(i)), known);
+  issueAuthor.refuseAwaitingOwner(issues.filter((i) => !held.has(issueKey(i)) && !isLocalRef(i)), known); // #90: nor an unapproved outside one
   const state = old || { status: 'planned', runId: null, runs: [], error: null };
   const reason = String(raw.reason ?? old?.reason ?? '').trim();
   const modeReason = String(raw.modeReason ?? raw.mode_reason ?? old?.modeReason ?? '').trim();
@@ -301,8 +305,7 @@ function runState(state) {
   };
 }
 
-// An issue belongs to at most one item that has not finished (done/skipped items keep their history).
-// #207: by issueKey: a local issue and the platform's issue with its number are two issues.
+// An issue (by issueKey, #207) belongs to at most one item not finished (done/skipped items keep their history).
 function assertUnique(stages) {
   const seen = new Map();
   for (const [n, stage] of stages.entries()) {
@@ -487,8 +490,7 @@ function propose(dir, projectId, proposal, { replace = false, issues = [], alive
       return { ...emptyRoadmap(), stages: cleanStages(stages, { issues }) };
     }
     const have = plannedNumbers(r);
-    // #207: a bare number names the platform's issue, or the local one when the platform has none (issueKeyOf)
-    const keyOf = (i) => (i && typeof i === 'object' ? issueKey(i) : issueKeyOf(i, { issues: issues || [] }));
+    const keyOf = (i) => (i && typeof i === 'object' ? issueKey(i) : issueKeyOf(i, { issues: issues || [] })); // #207: a bare number is the platform's first
     const fresh = (Array.isArray(stages) ? stages : []).map((s) => ({
       ...s, id: null,
       items: (s?.items || []).map((x) => {

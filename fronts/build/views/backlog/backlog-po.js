@@ -670,8 +670,7 @@
     const attached = !issueMode && po.attached.length;
     $p('#po-attached').classList.toggle('hidden', !attached);
     $p('#po-attached').innerHTML = attached ? `<span class="muted small">${t('backlog_po.attached')}</span>${po.attached.map((n) => {
-      const i = issueOf(n);
-      const closed = i?.state === 'closed';
+      const i = issueOf(n), closed = i?.state === 'closed';
       const label = RM() ? RM().keyLabel(n) : `#${n}`, tip = `${i ? `${label} ${i.title}` : `${label} (not synced)`}${closed ? ' · closed: left out of the proposal' : ''}`;
       return `<span class="badge po-file${closed ? ' closed' : ''}" title="${esc(tip)}"><span>${esc(label)}</span> <span class="muted">${esc(i?.title || '')}</span><button type="button" data-po-unattach-issue="${n}" aria-label="${typeof n === 'string' ? t('backlog_po.remove_name', { name: esc(label) }) : t('backlog_po.remove_n', { n })}"${po.busy ? ' disabled' : ''}>×</button></span>`;
     }).join('')}<button class="link-btn small" type="button" data-po-unattach-all${po.busy ? ' disabled' : ''} title="${t('backlog_po.ask_about_the_whole_backlog_again')}">${t('backlog_po.clear')}</button>` : '';
