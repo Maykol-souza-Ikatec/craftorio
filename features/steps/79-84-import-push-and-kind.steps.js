@@ -96,6 +96,66 @@ Then('the gate card does not say {string}', async ({ e2e }, words) => {
   await expect(card).not.toContainText(new RegExp(escapeRe(words), 'i'));
 });
 
+// ---- #198: SSH first; a clone that cannot push over HTTPS but can over SSH offers "Switch to SSH" -----------------
+// What the screens expose (NEW, the renderer's contract for these steps):
+// - data-testid="wizard-push-switch-ssh": inside wizard-push-notice, a button "Switch to SSH", shown only when the
+//   push check found that origin cannot push while its SSH URL can; it sets origin to the SSH URL and checks the
+//   push again (the notice goes away once the push works);
+// - data-testid="wizard-clone-transport": in the import wizard once the clone is made, the line naming the
+//   transport the clone used and why, e.g. "Cloned over SSH (SSH key found)" or "Cloned over HTTPS (no SSH key:
+//   HTTPS with the gh login)".
+// E2E HOOK THE DEVELOPER MUST ADD, read only when CRAFTORIO_SIMULATION_ONLY=1 (simulation.js, next to e2eGitPush):
+// - CRAFTORIO_E2E_GIT_SSH=1: this computer has an SSH key the git host accepts: under CRAFTORIO_E2E_GIT_PUSH=0 the
+//   push check (machinePushCheck) finds that origin's SSH URL can push, so the notice offers Switch to SSH; the
+//   simulated switch makes the next check pass; the clone's transport reads SSH, "SSH key found".
+//   CRAFTORIO_E2E_GIT_SSH=0 or unset: no SSH key: SSH cannot push either, no Switch to SSH (the #79 scenario, which
+//   does not set it, keeps only the setup-git button); the transport reads HTTPS, "no SSH key".
+//   No ssh, no git push, no network.
+
+const switchSsh = (page) => pushNotice(page).getByTestId('wizard-push-switch-ssh');
+
+Given('the app is open where git cannot push to the repositories I import over HTTPS but can over SSH', async ({ e2e }) => {
+  await e2e.open({ env: { CRAFTORIO_E2E_REPO_PUSH: '1', CRAFTORIO_E2E_GIT_PUSH: '0', CRAFTORIO_E2E_GIT_SSH: '1' } });
+});
+
+Given('the app is open where git cannot push to the repositories I import, over HTTPS or over SSH', async ({ e2e }) => {
+  await e2e.open({ env: { CRAFTORIO_E2E_REPO_PUSH: '1', CRAFTORIO_E2E_GIT_PUSH: '0', CRAFTORIO_E2E_GIT_SSH: '0' } });
+});
+
+Given('the app is open where this computer has an SSH key the git host accepts', async ({ e2e }) => {
+  await e2e.open({ env: { CRAFTORIO_E2E_REPO_PUSH: '1', CRAFTORIO_E2E_GIT_SSH: '1' } });
+});
+
+Then('the wizard warns that the clone cannot push', async ({ e2e }) => {
+  const notice = pushNotice(e2e.window);
+  await expect(notice).toBeVisible({ timeout: IMPORT_TIMEOUT });
+  await expect(notice).toContainText(/can.?t push|cannot push/i);
+});
+
+Then('the push warning offers a button to switch to SSH', async ({ e2e }) => {
+  const button = switchSsh(e2e.window);
+  await expect(button).toHaveRole('button');
+  await expect(button).toBeEnabled();
+  await expect(button).toContainText(/switch to ssh/i);
+});
+
+When('I switch to SSH from the push warning', async ({ e2e }) => {
+  await switchSsh(e2e.window).click();
+});
+
+Then('the push warning does not offer to switch to SSH', async ({ e2e }) => {
+  await expect(pushNotice(e2e.window)).toBeVisible({ timeout: IMPORT_TIMEOUT });
+  await expect(switchSsh(e2e.window)).toHaveCount(0);
+  await expect(pushNotice(e2e.window).getByRole('button', { name: /switch to ssh/i })).toHaveCount(0);
+});
+
+Then('the wizard says the repository was cloned over {string} because {string}', async ({ e2e }, transport, why) => {
+  const line = wizard(e2e.window).getByTestId('wizard-clone-transport');
+  await expect(line).toBeVisible({ timeout: IMPORT_TIMEOUT });
+  await expect(line).toContainText(new RegExp(`\\b${escapeRe(transport)}\\b`));
+  await expect(line).toContainText(new RegExp(escapeRe(why), 'i'));
+});
+
 // ---- #84: a local folder's name, a docs-only repository's kind ----------------------------------------------------
 
 Given('a local git repository in the folder {string} is ready to import', async ({ e2e }, rel) => {

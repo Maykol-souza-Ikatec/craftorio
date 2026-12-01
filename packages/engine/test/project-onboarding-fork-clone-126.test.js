@@ -50,6 +50,8 @@ function heldGit(events, { remoteFails = null } = {}) {
   const gate = new Promise((r) => { release = r; });
   let cloneStarted = false;
   const git = async (args, cwd) => {
+    // #198: the SSH probe (ls-remote on a git@ URL) is refused (no SSH key): the clone and the fork stay HTTPS
+    if (args[0] === 'ls-remote' && args.some((a) => /^git@/.test(String(a)))) throw new Error('git ls-remote failed: git@github.com: Permission denied (publickey).');
     if (args[0] === 'ls-remote') return 'abc123\tHEAD\n';
     if (args[0] === 'clone') {
       cloneStarted = true;

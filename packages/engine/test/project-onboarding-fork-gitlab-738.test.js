@@ -32,12 +32,16 @@ async function until(ob, id, pred, what) {
 }
 
 const realGit = (args, cwd) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'init.defaultBranch=main', ...args], { cwd, stdio: ['ignore', 'pipe', 'pipe'] }).toString();
+// #198: the SSH probe (ls-remote on a git@ URL) is refused (no SSH key): the clone and the fork stay HTTPS; the
+// clone's URL and folder are its last two arguments (a `-c` credential helper may come first)
 const git = async (args, cwd) => {
+  if (args[0] === 'ls-remote' && args.some((a) => /^git@/.test(String(a)))) throw new Error('git ls-remote failed: git@gitlab.com: Permission denied (publickey).');
   if (args[0] === 'ls-remote') return 'abc123\tHEAD\n';
   if (args[0] === 'clone') {
-    fs.mkdirSync(args[2], { recursive: true });
-    realGit(['init', '-q'], args[2]);
-    realGit(['remote', 'add', 'origin', args[1]], args[2]);
+    const [url, dest] = args.slice(-2);
+    fs.mkdirSync(dest, { recursive: true });
+    realGit(['init', '-q'], dest);
+    realGit(['remote', 'add', 'origin', url], dest);
     return '';
   }
   return realGit(args, cwd);

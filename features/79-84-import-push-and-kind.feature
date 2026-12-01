@@ -24,6 +24,48 @@ Feature: An imported repository can push, is named after its folder and is not t
     When I set up git's credentials from the push warning
     Then the wizard no longer warns that the clone cannot push
 
+  # #198 E2E hook the developer adds (simulation only, next to CRAFTORIO_E2E_GIT_PUSH): CRAFTORIO_E2E_GIT_SSH=1 says
+  # this computer has an SSH key the git host accepts (the push check over origin's SSH URL works, the simulated
+  # "Switch to SSH" sets origin to it and the next check passes); CRAFTORIO_E2E_GIT_SSH=0 (or unset) says it has none.
+  @issue-198
+  Scenario: An imported repository that cannot push over HTTPS but can over SSH offers to switch to SSH
+    Given the app is open where git cannot push to the repositories I import over HTTPS but can over SSH
+    And a local git repository is ready to import
+    When I open the project wizard
+    And I choose to import a repository in the wizard
+    And I enter the local repository and the project name "ssh-198"
+    And I go to the next step of the wizard
+    And I define the workflows manually and continue, leaving the analysis for later
+    Then the wizard is on its "review" step
+    And the wizard warns that the clone cannot push
+    And the push warning offers a button to switch to SSH
+    When I switch to SSH from the push warning
+    Then the wizard no longer warns that the clone cannot push
+
+  @issue-198
+  Scenario: When SSH cannot push either, the push warning does not offer to switch to SSH and keeps the setup-git fix
+    Given the app is open where git cannot push to the repositories I import, over HTTPS or over SSH
+    And a local git repository is ready to import
+    When I open the project wizard
+    And I choose to import a repository in the wizard
+    And I enter the local repository and the project name "nossh-198"
+    And I go to the next step of the wizard
+    And I define the workflows manually and continue, leaving the analysis for later
+    Then the wizard is on its "review" step
+    And the wizard warns that the clone cannot push and says to run "gh auth setup-git"
+    And the push warning offers a button to set up git's credentials
+    And the push warning does not offer to switch to SSH
+
+  @issue-198
+  Scenario: The wizard says the repository was cloned over SSH because an SSH key was found
+    Given the app is open where this computer has an SSH key the git host accepts
+    And a local git repository is ready to import
+    When I open the project wizard
+    And I choose to import a repository in the wizard
+    And I enter the local repository and the project name "transport-198"
+    And I go to the next step of the wizard
+    Then the wizard says the repository was cloned over "SSH" because "SSH key found"
+
   # E2E hook the developer adds (simulation only): CRAFTORIO_E2E_CI_NO_PR=<reason> makes a simulated run's CI step
   # answer that it opened no pull request (no PR URL, CI failed for an infra reason, the reason as its log), so
   # the run stops at the "CI failed" gate.

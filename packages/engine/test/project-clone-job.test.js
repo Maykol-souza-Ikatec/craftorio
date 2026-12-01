@@ -38,22 +38,25 @@ function soon(promise, what) {
 // the project once its clone job ended (status no longer 'cloning')
 const { cloned: settled } = require('./project/clone-wait');
 
-// a fake git: ls-remote answers `lsRemote` (a string, or an Error to reject with); clone runs `clone(args)`
-function fakeGit({ lsRemote = 'abc123\tHEAD\n', clone } = {}) {
+// a fake git: ls-remote answers `lsRemote` (a string, or an Error to reject with); clone runs `clone(args)`.
+// #198: `noSsh` refuses the clone's SSH probe (ls-remote on git@github.com:acme/widgets.git, no SSH key)
+function fakeGit({ lsRemote = 'abc123\tHEAD\n', clone, noSsh = false } = {}) {
   const calls = [];
   const git = async (args, cwd) => {
     calls.push(args);
+    if (noSsh && args[0] === 'ls-remote' && args.includes('git@github.com:acme/widgets.git')) throw new Error('git ls-remote failed: git@github.com: Permission denied (publickey).');
     if (args[0] === 'ls-remote') {
       if (lsRemote instanceof Error) throw lsRemote;
       return lsRemote;
     }
-    if (args[0] === 'clone') return clone ? clone(args, cwd) : (fs.mkdirSync(path.join(args[2], '.git'), { recursive: true }), '');
+    if (args[0] === 'clone') return clone ? clone(args, cwd) : (fs.mkdirSync(path.join(args[args.length - 1], '.git'), { recursive: true }), '');
     return '';
   };
   return { git, calls };
 }
 
-const cloneOk = (args) => { fs.mkdirSync(path.join(args[2], '.git'), { recursive: true }); return ''; };
+// #198: the folder is the clone's last argument (a `-c` credential helper may come first)
+const cloneOk = (args) => { fs.mkdirSync(path.join(args[args.length - 1], '.git'), { recursive: true }); return ''; };
 
 // ---- checkAccess --------------------------------------------------------------------------------
 
@@ -107,7 +110,7 @@ test('#639 a project from a repository is created at once as cloning and ends re
   const root = tmp(t);
   const dir = path.join(root, 'projects');
   const gate = deferred();
-  const { git, calls } = fakeGit({ clone: async (args) => { await gate.promise; return cloneOk(args); } });
+  const { git, calls } = fakeGit({ noSsh: true, clone: async (args) => { await gate.promise; return cloneOk(args); } });
 
   const p = await soon(projects.createProject(dir, { name: 'Widgets', repo: 'https://github.com/acme/widgets.git' }, { git, reposDir: path.join(root, 'repos') }), 'createProject');
   assert.equal(p.status, 'cloning');
@@ -220,7 +223,7 @@ test('#639 Retry on a failed project removes the partial folder, goes back to cl
   const { git } = fakeGit({
     clone: async (args) => {
       attempt++;
-      const folder = args[2];
+      const folder = args[args.length - 1];
       if (attempt === 1) {
         // the first clone leaves a partial folder behind and fails
         fs.mkdirSync(path.join(folder, '.git'), { recursive: true });
