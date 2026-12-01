@@ -120,6 +120,40 @@ function gateEnvironmentText(g) {
 }
 window.gateEnvironmentText = gateEnvironmentText;
 
+// #166: the "New dependency" gate's packages (`dependencies` on the gate: { packages, reason }, the
+// dependency_check's output): one line per package, its name leading, its version, what changed and the
+// developer's reason, the checks' findings as badges (a malicious id or a failed signature in red, a warning in
+// yellow) and the alternatives the developer named; '' for any other gate.
+function gateDependenciesHtml(g) {
+  const deps = g?.dependencies;
+  if (!deps || !Array.isArray(deps.packages) || !deps.packages.length) return '';
+  const badge = (text, cls, testid, title = '') => `<span class="badge ${cls}"${testid ? ` data-testid="${testid}"` : ''}${title ? ` title="${esc(title)}"` : ''}>${esc(text)}</span>`;
+  const warning = (p, w) => {
+    if (w === 'typosquat') return t('gate_panel.dependency_typosquat', { name: p.similar_to || '' });
+    if (w === 'install_script') return t('gate_panel.dependency_install_script', { script: p.installScript || '' });
+    return t(`gate_panel.dependency_${w}`);
+  };
+  const lines = deps.packages.map((p) => {
+    const change = p.change === 'changed' ? t('gate_panel.dependency_changed', { version: p.previous || '' }) : t('gate_panel.dependency_added');
+    const bad = [
+      ...((p.malicious || []).length ? [badge(t('gate_panel.dependency_malicious', { ids: p.malicious.join(', ') }), 'gate-dep-bad', 'dependency-gate-warning')] : []),
+      ...(p.signature === 'failed' ? [badge(t('gate_panel.dependency_signature_failed'), 'gate-dep-bad', 'dependency-gate-warning')] : []),
+    ];
+    const warnings = (p.warnings || []).map((w) => badge(warning(p, w), 'warn', 'dependency-gate-warning', w === 'low_downloads' && p.weekly_downloads != null ? String(p.weekly_downloads) : ''));
+    const advisories = (p.advisories || []).length ? [badge(t('gate_panel.dependency_advisories', { ids: p.advisories.join(', ') }), 'warn', '')] : [];
+    const findings = [...bad, ...warnings, ...advisories];
+    const reason = p.reason || (p.change === 'added' ? deps.reason : '');
+    const alternatives = (p.alternatives || []).length ? `<p class="muted small">${esc(t('gate_panel.dependency_alternatives', { names: p.alternatives.join(', ') }))}</p>` : '';
+    return `<li class="gate-dep" data-testid="dependency-gate-package">
+      <div class="gate-dep-head"><b class="mono" title="${esc(`${p.name}@${p.version}`)}">${esc(p.name)}</b> <span class="mono muted small">${esc(p.version)}</span>
+        ${badge(change, '', '')}${p.direct ? badge(t('gate_panel.dependency_direct'), '', '') : ''}</div>
+      ${reason ? `<p class="small">${esc(t('gate_panel.dependency_reason'))}: ${esc(reason)}</p>` : ''}
+      <div class="badges">${findings.length ? findings.join('') : badge(t('gate_panel.dependency_clean'), 'gate-dep-ok', '')}</div>${alternatives}</li>`;
+  }).join('');
+  return `<div class="gate-deps" data-testid="dependency-gate"><ul class="gate-deps-list">${lines}</ul></div>`;
+}
+window.gateDependenciesHtml = gateDependenciesHtml;
+
 // #124: a gate answer's label in the interface language, from what the engine recorded with it
 // (label: the button's own text, label_key: its catalog key); an event without them (an older run)
 // tries the bundled gates' engine.<step>_<answer> key, else shows the answer's id.

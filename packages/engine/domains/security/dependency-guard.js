@@ -324,6 +324,7 @@ function simulatedInputs(changes, now = new Date()) {
     base: factsSnapshot(changes, 'base'),
     head: factsSnapshot(changes, 'head'),
     reasons: Object.fromEntries(changes.filter((c) => c.reason).map((c) => [c.name, String(c.reason)])),
+    alternatives: Object.fromEntries(changes.filter((c) => Array.isArray(c.alternatives) && c.alternatives.length).map((c) => [c.name, c.alternatives.map(String)])),
     lookups: {
       osv: async (pkgs) => pkgs.map((p) => ({ name: p.name, version: p.version, ids: (fact(p.name).advisories || []).map(String) })).filter((r) => r.ids.length),
       signatures: async (pkgs) => pkgs.map((p) => ({ name: p.name, version: p.version, ok: fact(p.name).signatures !== 'invalid' })),

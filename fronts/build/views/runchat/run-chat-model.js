@@ -417,6 +417,8 @@
         runApp: !!ev.run_app,
         // #30: a check_environment gate's cause ({ reason, dir, manager, install, command }), said in one line
         environment: ev.environment || null,
+        // #166: a "New dependency" gate's packages and the developer's reason ({ packages, reason })
+        dependencies: ev.dependencies || null,
         // "Accept and save to issue #n" ({ choice, issue }) in a run about an issue (#125)
         saveToIssue: ev.save_to_issue || null,
         resolved: null, closed: false,

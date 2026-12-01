@@ -982,6 +982,14 @@ body.resizing-dock .term-body { pointer-events: none; }
 .gate-issue-state { font-size: 12px; font-weight: 600; margin-right: 4px; }
 .gate-issues li.ok .gate-issue-state { color: var(--green); }
 .gate-issues li.not .gate-issue-state { color: var(--red); }
+/* #166: the "New dependency" gate's packages (gateDependenciesHtml): name leads, findings as badges */
+.gate-deps-list { margin: 0 0 8px; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.gate-dep { min-width: 0; overflow-wrap: anywhere; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel-2); }
+.gate-dep-head { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.gate-dep p { margin: 4px 0 0; }
+.gate-dep .badges { margin: 4px 0 0; }
+.badge.gate-dep-bad { color: var(--red); }
+.badge.gate-dep-ok { color: var(--green); }
 /* every gate's summary card (#213, gateCardHtml): what happened, the status per issue, the
    recommendation highlighted, the options; what each button does under the buttons */
 .gate-card { display: flex; flex-direction: column; gap: 4px; max-width: 760px; }

@@ -45,7 +45,9 @@ function renderRunGates() {
     const message = `${parts.reportHtml}<pre class="run-gate-message" data-testid="run-gate-message">${esc(parts.message)}</pre>`;
     // #30: a check_environment gate says its cause in one line, in the interface language, instead of its card
     const envText = typeof gateEnvironmentText === 'function' ? gateEnvironmentText(g) : '';
-    const card = envText ? `<p class="gate-card-what" data-testid="check-environment-message">${esc(envText)}</p>` : gateCardHtml(g.run_id, g, message) || message;
+    // #166: the "New dependency" gate's packages lead its card
+    const deps = typeof gateDependenciesHtml === 'function' ? gateDependenciesHtml(g) : '';
+    const card = envText ? `<p class="gate-card-what" data-testid="check-environment-message">${esc(envText)}</p>` : deps + (gateCardHtml(g.run_id, g, message) || message);
     const main = `<div class="run-gate-head"><b>${t('run.approval_required')}</b><span class="muted small mono">${esc(`${v.run ? `${runLabel(v.run)} · ` : ''}step: ${g.step_id}`)}</span></div>
       ${card}${gateToolsHtml(g)}<div class="row gate-choices run-gate-actions">${buttons}</div>${field}`;
     const side = gateSideHtml(g);

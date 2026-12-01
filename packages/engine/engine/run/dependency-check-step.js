@@ -28,7 +28,7 @@ const methods = {
     // `from` may be a template (security.yaml: the kind's fixer)
     const from = (step.from ? render(String(step.from), this.ctx).trim() : '') || 'develop';
     const reason = String(this.ctx.steps?.[from]?.output?.summary || '').trim();
-    const skipped = (why, key) => ({ status: 'skipped', packages: [], reason, message: `Dependencies not checked: ${why}.`, message_key: `engine.${key}`, message_params: {} });
+    const skipped = (why, key, params = {}) => ({ status: 'skipped', packages: [], reason, message: `Dependencies not checked: ${why}.`, message_key: `engine.${key}`, message_params: params });
     const dir = this.ctx.worktree_dir;
     if (!this.machine.simulated && (!dir || !fs.existsSync(dir))) return skipped('the run has no checkout', 'dependency_check_no_checkout');
     const base = (step.base ? render(String(step.base), this.ctx).trim() : '') || 'HEAD';
@@ -36,7 +36,8 @@ const methods = {
     try {
       inputs = await this.machine.dependencyCheckInputs({ dir, base, signal: this.abort.signal });
     } catch (e) {
-      return skipped(`the manifests could not be read (${String(e.message).split('\n')[0]})`, 'dependency_check_unreadable');
+      const error = String(e.message).split('\n')[0];
+      return skipped(`the manifests could not be read (${error})`, 'dependency_check_unreadable', { error });
     }
     if (!inputs) return skipped('the project has no package.json', 'dependency_check_no_manifest');
     // the workspace holds the install scripts the owner allowed (<workspace>/runs/<run>, as refactor-proposals-steps.js)
@@ -44,10 +45,13 @@ const methods = {
     const allowedScript = (name, version) => dependencyGuard.installScriptAllowed(root, name, version);
     const checked = await dependencyGuard.checkDependencies({ base: inputs.base, head: inputs.head, lookups: inputs.lookups, allowedScript });
     // the developer's reason per package (a simulated run's facts), else the developer's summary for the new ones
+    // and the alternatives it names (an existing dependency or the standard library)
     const reasons = inputs.reasons || {};
+    const alternatives = inputs.alternatives || {};
     const packages = checked.packages.map((p) => {
       const why = reasons[p.name] || (p.change === 'added' ? reason : '');
-      return why ? { ...p, reason: why } : p;
+      const others = alternatives[p.name];
+      return { ...p, ...(why ? { reason: why } : {}), ...(others?.length ? { alternatives: others } : {}) };
     });
     return { ...checked, packages, reason };
   },

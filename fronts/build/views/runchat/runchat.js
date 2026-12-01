@@ -181,8 +181,10 @@
   function gateSummaryHtml(it, open, full) {
     const envText = window.gateEnvironmentText?.(it) || '';
     if (envText) return `<p class="gate-card-what" data-testid="check-environment-message">${esc(envText)}</p>`;
-    if (it.brief?.headline) return window.gateCardHtml?.(chat.runId, open ? it : { ...it, runApp: false, localPreview: null }, full);
-    return open ? window.gateBriefHtml?.(chat.runId, it, full) : '';
+    // #166: the "New dependency" gate's packages lead its card
+    const deps = window.gateDependenciesHtml?.(it) || '';
+    if (it.brief?.headline) return deps + (window.gateCardHtml?.(chat.runId, open ? it : { ...it, runApp: false, localPreview: null }, full) || '');
+    return deps + (open ? window.gateBriefHtml?.(chat.runId, it, full) || '' : '');
   }
 
   function gateHtml(it) {
