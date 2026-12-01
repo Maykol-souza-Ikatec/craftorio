@@ -34,7 +34,7 @@ When('I open the Roadmap', async ({ e2e }) => {
   // the roadmap is open when a stage shows or, with every item done or skipped (#208), the "Planned" / "All" switch
   const stage = e2e.window.getByTestId('roadmap-stage').first();
   const itemSwitch = e2e.window.getByRole('group', { name: 'Roadmap items', exact: true });
-  await expect(stage.or(itemSwitch)).toBeVisible();
+  await expect(stage.or(itemSwitch).first()).toBeVisible();
 });
 
 Then('the board shows the column {string}', async ({ e2e }, name) => {
