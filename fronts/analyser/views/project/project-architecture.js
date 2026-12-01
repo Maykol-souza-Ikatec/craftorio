@@ -19,6 +19,9 @@
 // openCity(id) opens the City tab, openFacts(id) the Health tab, for the Project screen only: every
 // "Show on the map" (an issue, a stage, a release, a run's replay) opens the city in a modal over the
 // screen instead (#430, views/project/project-city-modal.js).
+// #202: remeasured(id, { pending }) from the Health tab's lizard prompt: after the facts were measured again
+// the city and the facts are read again at once; with `pending` (Install just clicked) the next show of the
+// tab asks the engine to measure again first.
 // Drawn into the box project.js gives it (show), its clicks routed from the project page's listeners
 // (onClick, onChange). Uses app.js globals at call time: api, esc, errMsg, showToast, state (projects,
 // simulationOnly). Browser: window.ProjectArchitecture.
@@ -232,7 +235,29 @@
     }
     cur.box = box;
     render();
-    if (!cur.loaded && !cur.loading) load();
+    if (remeasurePending.delete(id)) remeasure(cur, true);
+    else if (!cur.loaded && !cur.loading) load();
+  }
+
+  // #202: projects whose lizard install was started from the Quality tab: their next show measures again
+  const remeasurePending = new Set();
+
+  // the facts measured again (`refresh`: asked of the engine here first), then the city and the tab read again
+  async function remeasure(c, refresh) {
+    if (refresh) {
+      c.loading = true;
+      try { await api.architectureFacts(c.id, { refresh: true }); } catch { /* load() below reports what fails */ }
+      if (cur !== c) return;
+    }
+    c.city?.reload();
+    load();
+  }
+
+  /** #202: project `id`'s facts were measured again (lizard installed): the city and the facts follow without a restart; `pending`, the install only started: the next show measures. */
+  function remeasured(id, { pending = false } = {}) {
+    if (pending) { remeasurePending.add(id); return; }
+    remeasurePending.delete(id);
+    if (cur?.id === id && (cur.loaded || cur.loading)) remeasure(cur, false);
   }
 
   /** A click inside the tab (the action, when the city view did not load); true when it was the tab's. */
@@ -255,6 +280,7 @@
     onRunEvent,
     openCity,
     openFacts,
+    remeasured,
     show,
   };
 })();

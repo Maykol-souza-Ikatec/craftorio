@@ -381,7 +381,7 @@
     const noCommits = cur.facts.state === 'no-commits' ? `<div class="empty-state" data-testid="architecture-state-no-commits"><b>${t('project_architecture.no_commits_in_this_range')}</b><p class="muted">${t('project_architecture.widen_the_from_to_range_churn')}</p></div>` : '';
     const model = cur.facts.model;
     const lead = model || cur.view?.report ? overviewHtml(model) : '';
-    return `${controlsHtml()}${lead}${lizardPromptHtml(model)}${noCommits}${stateHtml()}${gitNumbersHtml(model)}${rerunHtml()}`;
+    return `${controlsHtml()}${lead}${lizardPromptHtml(model)}${unmeasuredListHtml(model)}${noCommits}${stateHtml()}${gitNumbersHtml(model)}${rerunHtml()}`;
   }
 
   // #202: the facts left code files unmeasured that lizard would measure, and lizard is not on the engine's
@@ -402,6 +402,22 @@
       <span class="small arch-lizard-text">${esc(t('project_architecture.lizard_prompt_files', { count: uc.count, languages: names }))} <b>${t('project_architecture.lizard_prompt_question')}</b>${remote}</span>
       ${install}<button type="button" class="btn sm ghost" data-arch-lizard-later data-testid="architecture-lizard-later">${t('project_architecture.lizard_later')}</button><button type="button" class="btn sm ghost" data-arch-lizard-never data-testid="architecture-lizard-never">${t('project_architecture.lizard_never')}</button>
     </div>`;
+  }
+
+  // #202: the code files left without a measure, each with why (lizard missing or silent, or an HTML file's inline
+  // scripts, which nothing measures), folded under one line; shown whether or not the prompt is
+  const UNMEASURED_SHOWN = 50;
+  function unmeasuredListHtml(model) {
+    const uc = model?.complexity?.unmeasured_code;
+    const files = uc?.files || [];
+    if (!files.length) return '';
+    const why = (f) => t(!f.lizard ? 'project_architecture.unmeasured_reason_inline' : uc.lizard_installed ? 'project_architecture.unmeasured_reason_lizard' : 'project_architecture.unmeasured_reason_no_lizard');
+    const rows = files.slice(0, UNMEASURED_SHOWN).map((f) => `<li data-testid="architecture-unmeasured-file"><code class="mono" title="${esc(f.file)}">${esc(f.file)}</code> <span class="small muted">${esc(why(f))}</span></li>`).join('');
+    const more = files.length > UNMEASURED_SHOWN ? `<li class="small muted">…</li>` : '';
+    return `<details class="card arch-unmeasured" data-testid="architecture-unmeasured">
+      <summary><b>${esc(plural(files.length, 'project_architecture.unmeasured_files'))}</b></summary>
+      <ul class="small">${rows}${more}</ul>
+    </details>`;
   }
 
   // #202: "Don't ask again", kept in this machine's settings (Settings › Execution turns it back on)
@@ -462,6 +478,8 @@
     c.reports = value(reports) || [];
     c.estimate = value(estimate)?.estimate || null;
     render();
+    // #202: facts measured again (lizard's install): the Code tab's city and facts follow without a restart
+    if (refresh && c.facts) window.ProjectArchitecture?.remeasured?.(c.id);
   }
 
   // Create issue (and prioritize) for one finding; the finding then shows its issue (#730)
@@ -647,7 +665,9 @@
   // command terminal's shell may stay open long after pip ends
   if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
     document.addEventListener('click', (e) => {
-      if (cur && e.target?.closest?.('[data-testid="architecture-lizard-install"]')) cur.lizardPending = true;
+      if (!cur || !e.target?.closest?.('[data-testid="architecture-lizard-install"]')) return;
+      cur.lizardPending = true;
+      window.ProjectArchitecture?.remeasured?.(cur.id, { pending: true }); // the Code tab measures again on its next show too
     }, true);
   }
 
