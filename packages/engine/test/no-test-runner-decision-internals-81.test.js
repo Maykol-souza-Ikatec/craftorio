@@ -89,7 +89,8 @@ test('#81 internals: a mock or simulated run never decides no_test_command', (t)
 function codeReviewRoute() {
   const wf = yaml.load(fs.readFileSync(path.join(__dirname, '..', '..', '..', 'workflows', 'feature.yaml'), 'utf8'));
   const step = wf.steps.find((s) => s.id === 'code_review');
-  return step.transitions.find((tr) => tr.set && tr.set.tested === 'no test command');
+  // #148: the light-path twin (goto verify_change) comes first; this is the full path's route
+  return step.transitions.find((tr) => tr.set && tr.set.tested === 'no test command' && tr.goto === 'build');
 }
 
 function scope(over = {}) {

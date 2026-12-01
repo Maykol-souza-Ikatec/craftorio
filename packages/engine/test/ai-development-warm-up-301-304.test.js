@@ -78,12 +78,17 @@ test('ai-development-local-hero (#301): red_check goes to warm_up on the first v
 // ------------------------------------------------------------------ #304: the affected suite
 
 test('ai-development-local-hero (#304): the suite step runs with scope affected, and its transitions are unchanged', () => {
-  const suite = loadWorkflow(WORKFLOW).steps.find((s) => s.id === 'suite');
+  let suite = loadWorkflow(WORKFLOW).steps.find((s) => s.id === 'suite');
   assert.equal(suite.scope, 'affected');
   assert.equal(suite.type, 'suite');
   // #396 added the owner's policy (a red only outside the change goes on) before the fix rounds
   // #71 added the project with no tests (not_run): it goes on, or to the gate with no_tests: ask
   // #81 added test files with no test command (not_run + no_command): always on to the build
+  // #148 put a light-path twin (goto verify_change) before each transition to the build
+  const isLightTwin = (tr) => tr.goto === 'verify_change' && /light_path/.test(tr.when || '');
+  const twins = suite.transitions.filter(isLightTwin);
+  assert.equal(twins.length, suite.transitions.filter((tr) => tr.goto === 'build').length);
+  suite = { ...suite, transitions: suite.transitions.filter((tr) => !isLightTwin(tr)) };
   assert.deepEqual(suite.transitions.map((tr) => tr.goto), ['e2e', 'build', 'build', 'build', 'test_failed', 'test_failed', 'e2e', 'build', 'test', 'suite']);
   assert.deepEqual(suite.transitions.map((tr) => tr.when), [
     "output.status == 'pass' and inputs.e2e_tests == 'write_and_run' and steps.acceptance_tests.output.e2e_scope == 'scenarios'",
