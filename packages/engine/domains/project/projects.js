@@ -578,9 +578,11 @@ async function folderChanges(folder, { git = execGit } = {}) {
  * the last fetch's counts), then upstreamBehind (the original's commits the local <base> lacks) and upstreamAhead
  * (the local <base>'s own commits), worktree.compareWithRemote's counts. lastSync: the commit date of the last
  * commit both share (the merge base), ISO, null when unknown. Base: the given one, else the folder's default
- * (local-push defaultBase). → null for a folder that is not a fork (no `upstream` remote) or not a repository.
+ * (local-push defaultBase), returned as upstreamBase (the base the counts are of). `fetch: false` counts from the
+ * last fetch only (local, no network). → null for a folder that is not a fork (no `upstream` remote), not a
+ * repository, or whose upstream/<base> was never fetched.
  */
-async function readUpstreamStatus(folder, base) {
+async function readUpstreamStatus(folder, base, { fetch = true } = {}) {
   const {
     compareWithRemote,
     repoRoot,
@@ -591,11 +593,11 @@ async function readUpstreamStatus(folder, base) {
   if (!root || !(await tryGit(['remote', 'get-url', 'upstream'], root))) return null;
   const name = base || await require('../local/local-push').defaultBase(root);
   if (!validBranchName(name)) return null;
-  const { ahead, behind, compared } = await compareWithRemote({ root, base: name, remote: 'upstream' });
+  const { ahead, behind, compared } = await compareWithRemote({ root, base: name, fetch, remote: 'upstream' });
   if (!compared) return null;
   const shared = await tryGit(['merge-base', `refs/heads/${name}`, `refs/remotes/upstream/${name}`], root);
   const lastSync = (shared && await tryGit(['log', '-1', '--format=%cI', shared], root)) || null;
-  return { upstreamBehind: behind, upstreamAhead: ahead, lastSync };
+  return { upstreamBehind: behind, upstreamAhead: ahead, upstreamBase: name, lastSync };
 }
 
 

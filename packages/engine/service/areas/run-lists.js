@@ -166,8 +166,10 @@ module.exports = (ctx) => {
     if (!project) throw new Error(`Project not found: ${id}`);
     const all = runs.runsForProject(await runs.listRunsAsync(ctx.ws.runs, { live: liveIds() }), project);
     const { page, ...rest } = pageOf(all, opts);
-    // #197: the page replaces its record with this one: the fork's upstream facts too
-    return { project: await withUpstreamFacts(project), local: backlog.readLocal(ctx.ws.backlog, project.id), ...rest, runs: await Promise.all(page.map((x) => runListItem(x.r))) };
+    // #197: the page replaces its record with this one: the fork's upstream facts too, a live run of the project
+    // (every run in progress, whatever the page's filter) and the sync's estimate from its past syncs
+    const activeRuns = typeof ctx.activeRuns === 'function' ? ctx.activeRuns() : [];
+    return { project: await withUpstreamFacts(project, { activeRuns, runs: all }), local: backlog.readLocal(ctx.ws.backlog, project.id), ...rest, runs: await Promise.all(page.map((x) => runListItem(x.r))) };
   }
 
   // The runs of every project, each with the project it belongs to: one page (opts above), every run

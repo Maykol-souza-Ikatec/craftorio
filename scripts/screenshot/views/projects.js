@@ -6,25 +6,25 @@
 // (a local folder as `upstream`, tags v3.3.3 → v3.6.5) and 2 ahead: its card's "Behind the original" line with
 // Sync with the original; --mode fork-synced: the same fork with nothing to bring in (the button disabled).
 
-const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
+const { gitRepo } = require('../helpers');
 
 // #197: the original (a folder under the workspace, the `upstream` remote) and the demo project's folder as its
-// fork: `behind` of the original's commits missing from the fork's main, two commits of its own
+// fork: `behind` of the original's commits missing from the fork's main (fetched: the screen counts from the
+// last fetch), two commits of its own
 function demoFork(ws, projects, project, { behind }) {
   const original = path.join(ws.root, 'demo-original');
-  const git = (dir, a) => execFileSync('git', ['-C', dir, '-c', 'user.name=Demo', '-c', 'user.email=demo@example.com', '-c', 'core.autocrlf=false', '-c', 'tag.gpgSign=false', '-c', 'commit.gpgSign=false', ...a], { stdio: 'pipe' });
+  const repos = { [original]: gitRepo(original), [project.folder]: gitRepo(project.folder) };
+  const git = (dir, a) => repos[dir](['-c', 'core.autocrlf=false', '-c', 'tag.gpgSign=false', '-c', 'commit.gpgSign=false', ...a]);
   const commit = (dir, file, message) => {
     fs.writeFileSync(path.join(dir, file), `${message}\n`);
     git(dir, ['add', '-A']);
     git(dir, ['commit', '-q', '-m', message]);
   };
-  fs.mkdirSync(original, { recursive: true });
   git(original, ['init', '-q', '-b', 'main']);
   commit(original, 'CHANGELOG.md', 'release: v3.3.3');
   git(original, ['tag', 'v3.3.3']);
-  fs.mkdirSync(project.folder, { recursive: true });
   git(project.folder, ['init', '-q', '-b', 'main']);
   git(project.folder, ['remote', 'add', 'upstream', original]);
   git(project.folder, ['fetch', '-q', 'upstream', 'main']);
@@ -33,6 +33,7 @@ function demoFork(ws, projects, project, { behind }) {
   commit(project.folder, 'LOCAL.md', 'Local run: export in CSV');
   for (let i = 1; i <= behind; i++) commit(original, 'CHANGELOG.md', i === behind ? 'release: v3.6.5' : `upstream change ${i}`);
   if (behind) git(original, ['tag', 'v3.6.5']);
+  git(project.folder, ['fetch', '-q', '--tags', 'upstream', 'main']);
   projects.updateProject(ws.projects, project.id, { fork: { url: 'https://github.com/me/demo-app', upstream: 'https://github.com/example/demo-app' } });
 }
 

@@ -1,3 +1,4 @@
+// @ts-check
 // #197 A fork's line, for the Projects screen's card (fronts/build/views/projects/projects.js) and the project
 // page (fronts/analyser/views/project/project.js): how far its base is behind (and ahead of) the original, from
 // the upstream facts the service adds to a fork's record (packages/engine/service/upstream-facts.js:

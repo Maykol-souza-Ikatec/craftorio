@@ -620,7 +620,7 @@ async function rebaseOnto(dir, ref, root) {
  * #197 keepMerges (the transition's `keep_merges: true`, workflows/sync-fork.yaml): step 2 merges the moved base
  * into the branch instead (a merge commit), so a branch that carries a merge (the original merged into a fork)
  * keeps it; a rebase would replay the merged commits as copies and drop its conflict resolutions.
- * @returns {Promise<{ branch, base, commit, checkout, rebased, merged }>}
+ * @returns {Promise<{ branch, base, commit, checkout, rebased, merged? }>} merged: only with keepMerges
  */
 async function mergeLocally({ repo, dir, base, log = () => {}, keepMerges = false }) {
   const root = await repoRoot(repo);
@@ -666,7 +666,7 @@ async function mergeLocally({ repo, dir, base, log = () => {}, keepMerges = fals
     await git(['update-ref', `refs/heads/${base}`, commit, old], root);
   }
   log('info', `local merge: ${base} fast-forwarded to ${branch} (${commit.slice(0, 8)})${checkout ? ` in ${checkout.dir}` : ''}; nothing pushed`);
-  return { branch, base, commit, checkout: checkout?.dir || null, rebased, merged };
+  return { branch, base, commit, checkout: checkout?.dir || null, rebased, ...(keepMerges ? { merged } : {}) };
 }
 
 /**
