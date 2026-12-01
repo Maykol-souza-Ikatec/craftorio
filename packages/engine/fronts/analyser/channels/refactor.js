@@ -367,7 +367,7 @@ module.exports = (ctx) => {
     const p = projectOf(projectId);
     const item = plannedSecurityItem(p, roadmapOf(p.id), number, local);
     if (!item) return false;
-    roadmaps.skipItem(ctx.ws.backlog, p.id, item.id, 'Already fixed on main: no tool reports its findings any more.');
+    roadmaps.skipItem(ctx.ws.backlog, p.id, item.id, 'Already fixed on the base: no tool reports its findings any more.');
     return true;
   };
 

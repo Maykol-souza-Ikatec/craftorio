@@ -24,9 +24,11 @@
 #     prompt), final_check after it; the run goes on only once the tool no longer reports the finding and the
 #     scanners report nothing confirm_finding did not. gitleaks reads the checkout's files, not the history
 #     (the history is history_gate's).
-#   - #208: a finding the base no longer has (its tools ran and report it no more) ends the run at confirm_finding
-#     as already fixed; a Remote / Fork + PR branch with no commit ahead of the base ends as nothing to merge before
-#     pr_open (fragments/pr-pipeline.yaml: a pr_open with no URL never waits in pr_monitor either).
+#   - #208: a finding the base no longer has (its own tool ran and reports it no more; never a secret, whose key
+#     stays valid until rotation_gate) ends the run at confirm_finding as already fixed; a Remote / Fork + PR branch
+#     with no commit ahead of the base ends as nothing to merge before pr_open (with ci 'pr+release' the ci step
+#     runs first, as #188 expects; fragments/pr-pipeline.yaml: a pr_open with no URL never waits in pr_monitor). The Security channel then scans again and closes the
+#     run's issue (packages/engine/fronts/analyser/channels/security.js).
 #   - Models: dependency_model (Sonnet) for the dependency and malicious-package branches, code_model (Opus) for
 #     code findings and secrets, review_model (Opus) for the review.
 #   - A major upgrade is tried on a branch of its own; its tests run (major_tests) and major_gate asks with the
@@ -303,12 +305,14 @@ steps:
   # The proof before the fix: the finding's tool on the base (its rule hit, its package), then the kind's branch.
   # The routing reads only the inputs; what the tool said goes into the fixer's prompt.
   # #208: checked against the current base first: tools that ran (seen) and no longer report the finding (another
-  # change fixed it on the base) end the run as already fixed, with no fixer, gate, suite or PR.
+  # change fixed it on the base) end the run as already fixed, with no fixer, gate, suite or PR. Only when the
+  # finding's own tool ran (a platform alert's finding is never proven gone by the local scanners) and never for a
+  # secret: gone from the file, it stays in the history and valid until the owner revokes it (rotation_gate).
   - id: confirm_finding
     type: security_rerun
     display: Confirm the finding
     transitions:
-      - when: "output.status == 'pass' and (output.seen | length) > 0"
+      - when: "output.status == 'pass' and inputs.kind != 'secret' and inputs.tool in output.seen"
         goto: end
         message: "Already fixed on {{ inputs.base_branch }}: {{ output.message }} Nothing to change."
       - when: "inputs.kind == 'dependency' and inputs.major"

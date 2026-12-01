@@ -23,6 +23,8 @@
 //   platform scans the pushed change).
 // - acceptedRiskOf(summary): a finished run's outputs.accepted_risk (the owner's reason at major_gate) and its
 //   `findings` input → { reason, ids }, or null; the Security channel marks those findings accepted with it.
+// - alreadyFixedOf(summary): #208, a finished run that ended at confirm_finding as already fixed on the base (the
+//   Security channel scans again and closes its local issue).
 // - listOf(value): a run's array input (`findings`, `ids`) as a list, from an array or text (#169: the findings a
 //   merged Security run scans again).
 
@@ -155,9 +157,20 @@ function acceptedRiskOf(summary) {
   return ids.length ? { reason, ids } : null;
 }
 
+/**
+ * #208: a finished Security run that ended at confirm_finding as already fixed on the base (its proof passed and
+ * no fixer nor final check ran).
+ * @param {any} summary the workflow.finished summary
+ */
+function alreadyFixedOf(summary) {
+  const steps = summary?.steps || {};
+  return summary?.workflow === 'security' && summary.status === 'success' && steps.confirm_finding?.output?.status === 'pass' && !steps.final_check;
+}
+
 module.exports = {
   acceptedRiskOf,
   advisoryIdsOf,
+  alreadyFixedOf,
   highest,
   kindOf,
   listOf,

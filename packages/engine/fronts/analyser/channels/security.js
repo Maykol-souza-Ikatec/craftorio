@@ -54,7 +54,9 @@
 //   findings accepted the same way, for 90 days (#159, run:event listener).
 // - #169: a real Security run that ended in success with its PR merged (ctx.runPrStateNow of channels/architecture.js:
 //   its events' merge, or the PR read now) runs again the tools of the findings in its inputs, once per run, on the default branch updated first:
-//   free tools, no question. A run already in progress on the project is waited for.
+//   free tools, no question. A run already in progress on the project is waited for. #208: a run that ended at
+//   confirm_finding as already fixed (security-workflow.js alreadyFixedOf) runs them again the same way and closes
+//   its local issue with the base's commit (local-backlog.js closeMergedLocalIssues); a platform issue stays open.
 // A secret's value never reaches a finding: gitleaks redacts its report and the platform's secret alerts are
 // read without their `secret` field. Stored under <workspace>/security/<project id>/.
 
@@ -561,7 +563,8 @@ module.exports = (ctx) => {
   function onRunFinished(ev) {
     const summary = ev?.type === 'workflow.finished' ? ev.summary : null;
     if (!summary || summary.mock || !summary.project_id || !ctx.ws) return;
-    rescanAfterMerge(summary).catch((e) => console.error('Security scan after a merged run:', e.message));
+    if (securityWorkflow.alreadyFixedOf(summary)) finishAlreadyFixed(summary).catch((e) => console.error('Security run already fixed:', e.message));
+    else rescanAfterMerge(summary).catch((e) => console.error('Security scan after a merged run:', e.message));
     const accepted = securityWorkflow.acceptedRiskOf(summary);
     if (!accepted) return;
     try {
@@ -582,18 +585,34 @@ module.exports = (ctx) => {
     if (summary.workflow !== 'security' || summary.status !== 'success' || !summary.run_id || rescanned.has(summary.run_id)) return;
     rescanned.add(summary.run_id);
     if ((await ctx.runPrStateNow?.(summary.run_id, false)) !== 'merged') return;
-    const p = projectOf(summary.project_id);
+    await rescanFindingsOf(projectOf(summary.project_id), summary);
+  }
+  // the run's findings' tools run again on the default branch (after a run in progress) → run()'s answer, or null
+  async function rescanFindingsOf(p, summary) {
     const ids = securityWorkflow.listOf(summary.inputs?.findings);
     const saved = findings.readState(root(), p.id).findings;
     const toolIds = [...new Set(ids.flatMap((id) => saved[id]?.tools || []))];
-    if (!toolIds.length) return;
+    if (!toolIds.length) return null;
     for (const end = Date.now() + RESCAN_WAIT_MS; running.has(p.id);) {
       if (Date.now() > end) throw new Error(`the tools of ${p.id} were still running`);
       await new Promise((r) => setTimeout(r, RESCAN_POLL_MS));
     }
     const applying = new Set(tools.toolsFor(tools.detect(p)).filter((t) => !t.soon && t.applies).map((t) => t.id));
     const asked = toolIds.filter((id) => applying.has(id));
-    if (asked.length) await run({ projectId: p.id, toolIds: asked });
+    return asked.length ? run({ projectId: p.id, toolIds: asked }) : null;
+  }
+  // #208: a run that ended at confirm_finding as already fixed (once per run): its findings' tools run again (the tab
+  // shows them fixed) and its local issue closes with the base's commit the scan read (closedBy, as #73's local
+  // merge). A platform issue stays open: the app closes no platform issue (decisions.md, #208).
+  async function finishAlreadyFixed(summary) {
+    if (!summary.run_id || rescanned.has(summary.run_id)) return;
+    rescanned.add(summary.run_id);
+    const p = projectOf(summary.project_id);
+    // a scan that fails still closes the issue (the run proved the finding gone)
+    const scanned = await rescanFindingsOf(p, summary).catch((e) => { console.error('Security scan after an already fixed run:', e.message); return null; });
+    const commit = scanned?.update?.commit || await seedRuns.git(p.folder, ['rev-parse', 'HEAD']) || null;
+    const closed = localBacklog.closeMergedLocalIssues(ctx.ws.backlog, p.id, summary.issues || [], { runId: summary.run_id, commit });
+    if (closed.length) ctx.events?.emit?.('backlog:changed', { projectId: p.id, file: 'local-issues', watching: !!ctx.backlogWatching?.() });
   }
 
   ctx.events?.on?.('run:event', onRunFinished);
