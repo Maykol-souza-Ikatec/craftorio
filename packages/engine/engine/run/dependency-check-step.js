@@ -87,8 +87,9 @@ const methods = {
     const summary = dependencyGuard.oneLine(reason);
     const packages = checked.packages.map((p) => {
       const newDirect = p.direct && p.change === 'added';
-      const why = reasons[p.name] || (newDirect ? summary : '');
-      const others = alternatives[p.name];
+      // the developer names an alias by the name in package.json (`alias`), the checks by the real one
+      const why = reasons[p.name] || (p.alias && reasons[p.alias]) || (newDirect ? summary : '');
+      const others = alternatives[p.name] || (p.alias && alternatives[p.alias]);
       return { ...p, ...(why ? { reason: why } : {}), ...(others?.length ? { alternatives: others } : {}) };
     });
     return { ...checked, packages, reason, approved_keys: approved, gate_visits: gateVisits };

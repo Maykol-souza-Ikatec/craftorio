@@ -1,14 +1,16 @@
 # The dependency check shared by feature, fix, refactor, security and the AI Development heroes (#166):
 # dependency_check (no agent: the packages the run's diff adds or changes, checked with OSV (MAL- and advisories),
-# `npm audit signatures` and heuristics, packages/engine/engine/run/dependency-check-step.js), right after the
-# secret scan (or the last agent-less check before the review), and its two gates: dependency_found (a malicious
-# package or a failed signature is still there after the developer's return) and dependency_gate (a new direct
-# dependency, a heuristic warning or an install script not allowed yet: the owner approves or refuses it; an
-# approval allows each install script it shows once, for that package and version). A step
-# `{ id, fragment: dependency-check-pipeline }` gets the body under its id; the step's own keys win
-# (packages/engine/engine/run/load.js, expandFragments). The workflow keeps the transitions (its developer step,
-# the step after a pass) and sets `from` (its developer step, whose summary is the change's reason). The bodies
-# read `vars.dependency_returns` and the step dependency_check.
+# `npm audit signatures` and heuristics against the merge-base with `base`, packages/engine/engine/run/
+# dependency-check-step.js), right after the secret scan (or the last agent-less check before the review), and its
+# two gates: dependency_found (a malicious package or a failed signature is still there after the developer's
+# return) and dependency_gate (a new direct dependency, a heuristic warning, an install script not allowed yet, or
+# OSV / the signatures not checked: the owner approves or refuses it; an approval allows each install script it
+# shows once, for that package and version, and the packages it approved open no gate again in the run:
+# `approved_keys`). A step `{ id, fragment: dependency-check-pipeline }` gets the body under its id; the step's own
+# keys win (packages/engine/engine/run/load.js, expandFragments). The workflow keeps the transitions (its developer
+# step, the step after a pass) and sets `from` (its developer step: its answer's `new_dependencies` gives each new
+# direct dependency's reason and alternatives, else its summary). The bodies read `vars.dependency_returns` and
+# the step dependency_check.
 
 steps:
   dependency_check:
@@ -43,7 +45,7 @@ steps:
       {{ steps.dependency_check.output | dependency_lines }}
 
       {% filter translated('engine.dependency_gate_reason') %}The developer's reason{% endfilter %}: {{ steps.dependency_check.output.reason or '-' }}
-      {% if steps.dependency_check.output.not_checked %}{{ steps.dependency_check.output.not_checked | join('; ') }}
+      {% if steps.dependency_check.output.not_checked %}{% filter translated('engine.dependency_gate_not_checked') %}Not checked{% endfilter %}: {{ steps.dependency_check.output.not_checked | join('; ') }}
       {% endif %}
       {% filter translated('engine.dependency_gate_alternatives') %}Alternatives: could an existing dependency of the project or the standard library do the same? Approve keeps the packages (and allows each install script shown, once, for that version); Refuse sends the developer back to remove them.{% endfilter %}
     choices:

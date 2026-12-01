@@ -4,19 +4,35 @@ How a run guards the npm packages its diff adds or changes: install scripts, mal
 
 - A **dependency check step** (`type: dependency_check`, no agent, no model call;
   `run/dependency-check-step.js` → `packages/engine/domains/security/dependency-guard.js`): the npm
-  packages the run's diff adds or changes (package.json and the lock file, `base` → HEAD, direct and
-  transitive), each checked with OSV (`MAL-` ids and advisories), `npm audit signatures` and heuristics
-  (published less than 30 days ago, very few weekly downloads, a name close to a popular package, a
-  maintainer changed recently, an install script not allowed yet). `from` (a template too) names the
-  developer step whose summary is the change's reason.
+  packages the run's diff adds or changes (package.json and the lock file, from the merge-base with
+  `base` to HEAD, like the secret scan: a base that moved on does not show its changes as the branch's;
+  direct and transitive, npm workspaces' own manifests count as direct), each checked with OSV (`MAL-`
+  ids and advisories), `npm audit signatures` and heuristics (published less than 30 days ago, very few
+  weekly downloads, a name close to a popular package, a maintainer changed recently, an install script
+  not allowed yet, a source outside the registry: git, `file:` or another tarball).
+- An **alias** (`lodash@npm:other`, the lock entry's `name`) is checked by its real name; the line and the
+  card show the installed name (`as lodash`) and `direct` comes from the manifest's key.
+- `from` (a template too) names the developer step: its answer's `new_dependencies`
+  (`[{ name, reason, alternatives }]`, asked by the command guide) gives each new direct dependency's
+  reason and alternatives, else its summary is the reason.
 - Output `{ kind: 'dependency_check', status: pass | gate | fail | skipped, packages, reason, message,
-  not_checked? }`: `fail` for a malicious package or a failed signature (back to the developer once,
-  `vars.dependency_returns`, then the `dependency_found` gate); `gate` for a new direct dependency, a
-  warning or an install script (the `dependency_gate` gate, `dependencies: dependency_check` gives the
-  card its packages; Approve allows each install script shown once, remembered per package and version
-  in the workspace); a clean version bump passes.
+  not_checked?, approved_keys, gate_visits }`: `fail` for a malicious package or a failed signature (back
+  to the developer once, `vars.dependency_returns`, then the `dependency_found` gate); `gate` for a new
+  direct dependency, a warning, an install script, or OSV or the signatures not checked (the
+  `dependency_gate` gate, `dependencies: dependency_check` gives the card its packages and the checks that
+  did not run; a package those checks missed shows "not checked", never "clean"). Approve allows each
+  install script shown once, remembered per package and version in the workspace
+  (`security/install-scripts.json`), and records the approved name@version in `approved_keys`: they open
+  no gate again in the run (`gate_visits` counts the gate's answers). A clean version bump passes.
 - A lookup that fails is listed in `not_checked`, never a failure. A simulated run is skipped unless the
   E2E hook `CRAFTORIO_E2E_DEPENDENCY_CHANGES` gives its facts.
 - The body and both gates live in `fragments/dependency-check-pipeline.yaml`, used by feature, fix,
   refactor, security and the AI Development heroes; the reviewer's prompt lists its result as a
-  required item. Runs install with `--ignore-scripts` by default.
+  required item.
+- **Install scripts**: runs install with `--ignore-scripts` by default (the project's "Install
+  dependencies without running their scripts", on unless turned off). The dependency cache
+  (`engine/deps-cache.js`) then runs `npm rebuild` for the scripts the owner allowed (part of the cache
+  key); a rebuild that fails or is stopped keeps the install in the worktree, never cached. A package the
+  project already had with a script is only named in the log: the gate opens for packages the diff adds
+  or changes; for an existing one, add its `name@version` to `security/install-scripts.json` or turn the
+  project's option off.

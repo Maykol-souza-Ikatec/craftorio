@@ -123,7 +123,10 @@ window.gateEnvironmentText = gateEnvironmentText;
 // #166: the "New dependency" gate's packages (`dependencies` on the gate: { packages, reason }, the
 // dependency_check's output): one line per package, its name leading, its version, what changed and the
 // developer's reason, the checks' findings as badges (a malicious id or a failed signature in red, a warning in
-// yellow) and the alternatives the developer named; '' for any other gate.
+// yellow) and the alternatives the developer named; "not checked" instead of "clean checks" when OSV or the
+// signatures did not run (and which checks, under the list), "approved earlier" on a package the owner already
+// approved in the run, an alias's installed name; at most 30 packages, then "and N more"; '' for any other gate.
+const GATE_MAX_PACKAGES = 30;
 function gateDependenciesHtml(g) {
   const deps = g?.dependencies;
   if (!deps || !Array.isArray(deps.packages) || !deps.packages.length) return '';
@@ -131,9 +134,14 @@ function gateDependenciesHtml(g) {
   const warning = (p, w) => {
     if (w === 'typosquat') return t('gate_panel.dependency_typosquat', { name: p.similar_to || '' });
     if (w === 'install_script') return t('gate_panel.dependency_install_script', { script: p.installScript || '' });
+    if (w === 'not_from_registry') return t('gate_panel.dependency_not_from_registry', { source: p.source || '' });
     return t(`gate_panel.dependency_${w}`);
   };
-  const lines = deps.packages.map((p) => {
+  const empty = (p) => (p.osv === 'not_checked' || p.signature === 'not_checked'
+    ? badge(t('gate_panel.dependency_not_checked'), 'warn', '')
+    : badge(t('gate_panel.dependency_clean'), 'gate-dep-ok', ''));
+  const shown = deps.packages.slice(0, GATE_MAX_PACKAGES);
+  const lines = shown.map((p) => {
     const change = p.change === 'changed' ? t('gate_panel.dependency_changed', { version: p.previous || '' }) : t('gate_panel.dependency_added');
     const bad = [
       ...((p.malicious || []).length ? [badge(t('gate_panel.dependency_malicious', { ids: p.malicious.join(', ') }), 'gate-dep-bad', 'dependency-gate-warning')] : []),
@@ -146,11 +154,14 @@ function gateDependenciesHtml(g) {
     const alternatives = (p.alternatives || []).length ? `<p class="muted small">${esc(t('gate_panel.dependency_alternatives', { names: p.alternatives.join(', ') }))}</p>` : '';
     return `<li class="gate-dep" data-testid="dependency-gate-package">
       <div class="gate-dep-head"><b class="mono" title="${esc(`${p.name}@${p.version}`)}">${esc(p.name)}</b> <span class="mono muted small">${esc(p.version)}</span>
-        ${badge(change, '', '')}${p.direct ? badge(t('gate_panel.dependency_direct'), '', '') : ''}</div>
+        ${p.alias ? badge(t('gate_panel.dependency_alias', { name: p.alias }), '', '') : ''}${badge(change, '', '')}${p.direct ? badge(t('gate_panel.dependency_direct'), '', '') : ''}${p.approved ? badge(t('gate_panel.dependency_approved'), 'gate-dep-ok', '') : ''}</div>
       ${reason ? `<p class="small">${esc(t('gate_panel.dependency_reason'))}: ${esc(reason)}</p>` : ''}
-      <div class="badges">${findings.length ? findings.join('') : badge(t('gate_panel.dependency_clean'), 'gate-dep-ok', '')}</div>${alternatives}</li>`;
+      <div class="badges">${findings.length ? findings.join('') : empty(p)}</div>${alternatives}</li>`;
   }).join('');
-  return `<div class="gate-deps" data-testid="dependency-gate"><ul class="gate-deps-list">${lines}</ul></div>`;
+  const more = deps.packages.length > shown.length ? `<p class="muted small">${esc(t('gate_panel.dependency_more', { count: deps.packages.length - shown.length }))}</p>` : '';
+  const notChecked = Array.isArray(deps.not_checked) && deps.not_checked.length
+    ? `<p class="muted small">${esc(t('gate_panel.dependency_not_checked_list', { checks: deps.not_checked.join('; ') }))}</p>` : '';
+  return `<div class="gate-deps" data-testid="dependency-gate"><ul class="gate-deps-list">${lines}</ul>${more}${notChecked}</div>`;
 }
 window.gateDependenciesHtml = gateDependenciesHtml;
 

@@ -74,6 +74,35 @@ test('#166 an allowed install script changes the cache key; none allowed keeps i
   assert.notEqual(await keyOf((name) => name === 'esbuild'), none);
 });
 
+test('#166 a failed or stopped rebuild of the allowed scripts is not cached (no entry.json under the key)', async (t) => {
+  for (const code of [1, null]) {
+    const wt = tmpDir(t, 'deps-166-wt-');
+    project(wt);
+    const cache = tmpDir(t, 'deps-166-cache-');
+    const { run: base } = recordingRun();
+    const run = async (cmd, args, opts) => (args[0] === 'rebuild' ? { code, output: 'boom', timedOut: false } : base(cmd, args, opts));
+    const r = await depsCache.ensureDeps({ workDir: wt, cacheDir: cache, project: 'p', env: {}, run, allowScript: (name) => name === 'esbuild' });
+    assert.equal(r.status, 'local', JSON.stringify(r));
+    assert.match(r.reason, code == null ? /was stopped/ : /exited 1/);
+    const written = fs.readdirSync(cache, { recursive: true }).filter((f) => path.basename(String(f)) === 'entry.json');
+    assert.deepEqual(written, []);
+  }
+});
+
+test('#166 an alias is allowed by its real name and rebuilt by the folder it is installed under', async (t) => {
+  const wt = tmpDir(t, 'deps-166-wt-');
+  fs.writeFileSync(path.join(wt, 'package.json'), JSON.stringify({ name: 'p' }));
+  fs.writeFileSync(path.join(wt, 'package-lock.json'), JSON.stringify({
+    lockfileVersion: 3,
+    packages: { '': { name: 'p', dependencies: { fast: 'npm:esbuild@0.20.0' } }, 'node_modules/fast': { name: 'esbuild', version: '0.20.0', hasInstallScript: true } },
+  }));
+  const seen = [];
+  const { calls, run } = recordingRun();
+  await depsCache.ensureDeps({ workDir: wt, cacheDir: tmpDir(t, 'deps-166-cache-'), project: 'p', env: {}, run, allowScript: (name) => { seen.push(name); return name === 'esbuild'; } });
+  assert.deepEqual(seen, ['esbuild']);
+  assert.deepEqual(calls.filter((c) => c.args[0] === 'rebuild').map((c) => c.args), [['rebuild', 'fast@0.20.0', '--ignore-scripts=false']]);
+});
+
 test('#166 no rebuild when the scripts run anyway (the project opted out)', async (t) => {
   const wt = tmpDir(t, 'deps-166-wt-');
   project(wt);

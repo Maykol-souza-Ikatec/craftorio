@@ -164,9 +164,13 @@ const methods = {
     // #30: `environment: <step>`: that check step's environment failure ({ reason, dir }), for the
     // screens to say it in the interface language
     const environment = step.environment ? this.ctx.steps?.[step.environment]?.output?.environment : null;
-    // #166: `dependencies: <step>`: that dependency_check's packages and the developer's reason, for the card
+    // #166: `dependencies: <step>`: that dependency_check's packages (each marked `approved` when the owner
+    // approved it earlier in the run), the developer's reason and the checks that did not run, for the card
     const checked = step.dependencies ? this.ctx.steps?.[step.dependencies]?.output : null;
-    const dependencies = checked?.kind === 'dependency_check' ? { packages: checked.packages || [], reason: checked.reason || '' } : null;
+    const dependencies = checked?.kind === 'dependency_check' ? {
+      packages: checked.packages || [], reason: checked.reason || '',
+      ...(Array.isArray(checked.not_checked) && checked.not_checked.length ? { not_checked: checked.not_checked } : {}),
+    } : null;
     const extra = {
       ...(dependencies ? { dependencies } : {}),
       ...(environment ? { environment } : {}),

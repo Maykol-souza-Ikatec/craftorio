@@ -136,7 +136,8 @@ async function realDependencyInputs({ dir, base, signal }) {
       signatures: async (pkgs) => {
         const { invalid } = await securityRun.npmAuditSignatures({ folder: dir, signal });
         const bad = new Set(invalid.map((e) => `${e.name}@${e.version}`));
-        return pkgs.map((p) => ({ name: p.name, version: p.version, ok: !bad.has(`${p.name}@${p.version}`) }));
+        // an alias (`lodash@npm:other`): failed under its real name or the name it is installed under
+        return pkgs.map((p) => ({ name: p.name, version: p.version, ok: !bad.has(`${p.name}@${p.version}`) && !(p.alias && bad.has(`${p.alias}@${p.version}`)) }));
       },
       registry,
       installScript: async (name, version) => (await registry(name, version)).installScript,

@@ -51,6 +51,7 @@ const { killTree, OWN_GROUP, resolveCommand } = require('./providers');
 const { samePath: platformSamePath } = require('../domains/machine/platform-paths');
 const { workspaceFolders } = require('../domains/project/npm-workspaces');
 const { runShim } = require('../domains/machine/shell');
+const { lockEntries } = require('../domains/security/dependency-guard');
 
 // First match wins (npm uses npm-shrinkwrap.json over package-lock.json)
 const MANAGERS = [
@@ -537,36 +538,42 @@ function excludeDepsLink(workDir, log = () => {}) {
 }
 
 // #166: an npm lock's packages with an install script, split into the ones the owner allowed (`allowScript(name,
-// version)`, their name@version) and the others; none for another manager or when the scripts run anyway
+// version)` with the real package name, as the dependency gate allows it) and the others; `allowed` holds what
+// `npm rebuild` takes (the installed folder name: an alias's), `blocked` the real name@version; none for another
+// manager or when the scripts run anyway. The lock is read by dependency-guard's lockEntries (one reader).
 function installScripts(d, lockText, ignoreScripts, allowScript) {
   if (!ignoreScripts || d.manager !== 'npm' || typeof allowScript !== 'function') return { allowed: [], blocked: [] };
   let packages = {};
   try { packages = JSON.parse(String(lockText))?.packages || {}; } catch { /* not JSON: nothing to rebuild */ }
-  const allowed = [];
-  const blocked = [];
-  const seen = new Set();
-  for (const [key, e] of Object.entries(packages)) {
-    const at = key.lastIndexOf('node_modules/');
-    if (at < 0 || !e?.hasInstallScript || !e.version || e.link) continue;
-    const name = key.slice(at + 'node_modules/'.length);
-    const spec = `${name}@${e.version}`;
-    if (seen.has(spec)) continue;
-    seen.add(spec);
-    (allowScript(name, String(e.version)) ? allowed : blocked).push(spec);
+  const allowed = new Set();
+  const blocked = new Set();
+  for (const e of lockEntries(packages)) {
+    if (!e.hasInstallScript) continue;
+    if (allowScript(e.name, e.version)) allowed.add(`${e.folder}@${e.version}`);
+    else blocked.add(`${e.name}@${e.version}`);
   }
-  return { allowed: allowed.sort(), blocked: blocked.sort() };
+  return { allowed: [...allowed].sort(), blocked: [...blocked].sort() };
 }
 
-// #166: after the install without scripts, the allowed install scripts run (`npm rebuild`); the others are named in the log
+// #166: after the install without scripts, the allowed install scripts run (`npm rebuild`) → null, or the reason
+// it failed (exited non-zero, stopped, timed out: the entry is not cached under a key that says they ran); the
+// others are named in the log with the way to allow one (the dependency gate only opens for a package the run's
+// diff adds or changes)
 async function runAllowedScripts(workDir, scripts, { env, signal, log, run }) {
   if (scripts.allowed.length) {
     log('info', `dependency cache: running the allowed install scripts of ${scripts.allowed.join(', ')}`);
     const rb = await run('npm', ['rebuild', ...scripts.allowed, '--ignore-scripts=false'], { cwd: workDir, env, signal });
-    if (rb.code !== 0) log('warn', `dependency cache: npm rebuild of the allowed install scripts exited ${rb.code ?? '?'}: ${lastLines(rb.output)}`);
+    if (rb.code !== 0) {
+      const why = rb.timedOut ? 'timed out' : rb.code == null ? 'was stopped' : `exited ${rb.code}`;
+      return `npm rebuild of the allowed install scripts ${why}: ${lastLines(rb.output)}`;
+    }
   }
-  if (!scripts.blocked.length) return;
+  if (!scripts.blocked.length) return null;
   const more = scripts.blocked.length > 10 ? `, +${scripts.blocked.length - 10} more` : '';
-  log('warn', `dependency cache: installed without the install scripts of ${scripts.blocked.slice(0, 10).join(', ')}${more}; allow one at the dependency gate (security/install-scripts.json) to run it`);
+  log('warn', `dependency cache: installed without the install scripts of ${scripts.blocked.slice(0, 10).join(', ')}${more}. `
+    + 'A package the change adds or updates stops at the dependency gate; to run the script of one the project already had, '
+    + 'add "<name>@<version>" under "allowed" in the workspace\'s security/install-scripts.json, or turn off the project\'s "Install dependencies without running their scripts"');
+  return null;
 }
 
 async function ensureDeps({ workDir, cacheDir, project, env, signal, previous = null, log = () => {}, run = runCommand, waitMs = LOCK_WAIT_MS, ignoreScripts = true, allowScript = /** @type {((name: string, version: string) => boolean) | null} */ (null) }) {
@@ -656,7 +663,11 @@ async function ensureDeps({ workDir, cacheDir, project, env, signal, previous = 
       return { status: 'failed', ...base, key, reason, seconds: (Date.now() - t0) / 1000 };
     }
     // #166: the install scripts the owner allowed, once per entry (the key carries them)
-    await runAllowedScripts(workDir, scripts, { env, signal, log, run });
+    const rebuildFailed = await runAllowedScripts(workDir, scripts, { env, signal, log, run });
+    if (rebuildFailed) {
+      log('warn', `dependency cache: ${rebuildFailed}; kept in the worktree, not cached`);
+      return { status: 'local', ...base, key, reason: `installed in the worktree; ${rebuildFailed}`, seconds: (Date.now() - t0) / 1000 };
+    }
     // into the cache: node_modules moves (same volume: a rename), entry.json is written last; a
     // lockfile without dependencies may leave no node_modules: an empty one is cached
     fs.mkdirSync(nm, { recursive: true });

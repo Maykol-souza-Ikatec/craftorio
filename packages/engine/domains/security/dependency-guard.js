@@ -3,7 +3,10 @@
 // (packages/engine/engine/run/dependency-check-step.js). Pure: the network and the CLIs are injected lookups.
 // - diffDependencies({ base, head }): the new or changed packages between two snapshots ({ manifest: package.json,
 //   lock: package-lock.json v2/v3 or null}), with `direct` (head's dependencies/devDependencies/optionalDependencies)
-//   and `hasInstallScript` (the lock's);
+//   and `hasInstallScript` (the lock's); an alias (`lodash@npm:other`) is checked by its real name (`alias`
+//   the installed name) and a source outside the registry (git, file:, a tarball) is a `not_from_registry` warning;
+// - lockEntries(packages): a lock's installed packages (real name, folder, version, install script, resolved),
+//   shared with engine/deps-cache.js;
 // - closeToPopular(name): the popular package a name imitates (typosquatting: `lodahs` for `lodash`), or null;
 // - checkDependencies({ base, head, lookups, now, allowedScript, approved, signal }): the step's output
 //   { kind: 'dependency_check', status, packages, message }. lookups: osv(packages) → [{ name, version, ids }],
@@ -167,24 +170,50 @@ function directNames(snap) {
   return new Set([snap?.manifest, ...own].flatMap(depNames));
 }
 
-// name@version → { name, version, hasInstallScript } of a snapshot: the lock's `packages` (v2/v3), else the
-// manifest's ranges (no lock file)
+/**
+ * An npm lock's installed packages (`packages` of a v2/v3 lock; links and entries without a version skipped), one
+ * per entry: `folder` the name it is installed under (the key after the last node_modules/), `name` the real
+ * package (the entry's `name`, which npm writes for an alias: `"node_modules/lodash": { "name": "evil" }` for
+ * `lodash@npm:evil`), `resolved` where it came from. Shared with engine/deps-cache.js (the allowed install scripts).
+ * @param {any} packages
+ * @returns {{ name: string, folder: string, version: string, hasInstallScript: boolean, resolved: string | null }[]}
+ */
+function lockEntries(packages) {
+  const out = [];
+  for (const [key, e] of Object.entries(packages && typeof packages === 'object' ? packages : {})) {
+    const at = key.lastIndexOf(LOCK_PREFIX);
+    if (at < 0 || !e || e.link || !e.version) continue;
+    const folder = key.slice(at + LOCK_PREFIX.length);
+    const name = typeof e.name === 'string' && e.name ? e.name : folder;
+    out.push({ name, folder, version: String(e.version), hasInstallScript: !!e.hasInstallScript, resolved: typeof e.resolved === 'string' ? e.resolved : null });
+  }
+  return out;
+}
+
+// a registry tarball (`https://<registry>/<name>/-/<name>-<version>.tgz`), or no `resolved` at all (unknown: as
+// before); a git, file: or other tarball source is not the package the registry describes
+const fromRegistry = (resolved) => !resolved || /^https?:\/\/[^\s]+\/-\/[^/\s]+\.tgz$/i.test(resolved);
+
+// name@version → { name, version, hasInstallScript, alias?, source? } of a snapshot: the lock's `packages`
+// (v2/v3; `alias` the folder name when it differs from the real one, `source` a resolved that is not the
+// registry), else the manifest's ranges (no lock file)
 function installed(snap) {
   const out = new Map();
   const packages = snap?.lock?.packages;
   if (packages && typeof packages === 'object') {
-    for (const [key, e] of Object.entries(packages)) {
-      const at = key.lastIndexOf(LOCK_PREFIX);
-      if (at < 0 || !e || e.link || !e.version) continue;
-      const name = key.slice(at + LOCK_PREFIX.length);
-      out.set(`${name}@${e.version}`, { name, version: String(e.version), hasInstallScript: !!e.hasInstallScript });
+    for (const e of lockEntries(packages)) {
+      out.set(`${e.name}@${e.version}`, {
+        name: e.name, version: e.version, hasInstallScript: e.hasInstallScript, folder: e.folder,
+        ...(e.folder !== e.name ? { alias: e.folder } : {}),
+        ...(fromRegistry(e.resolved) ? {} : { source: oneLine(e.resolved) }),
+      });
     }
     return out;
   }
   for (const f of DEP_FIELDS) {
     for (const [name, spec] of Object.entries(snap?.manifest?.[f] || {})) {
       const version = cleanVersion(spec);
-      out.set(`${name}@${version}`, { name, version, hasInstallScript: false });
+      out.set(`${name}@${version}`, { name, version, hasInstallScript: false, folder: name });
     }
   }
   return out;
@@ -193,7 +222,9 @@ function installed(snap) {
 /**
  * The new or changed packages from `base` to `head` (a removed or unchanged one is not listed), sorted by name.
  * @param {{ base: any, head: any }} snapshots
- * @returns {{ name: string, version: string, previous: string | null, change: 'added' | 'changed', direct: boolean, hasInstallScript: boolean }[]}
+ * The checks look the real package up (an alias's `name` in the lock), `direct` comes from the name it is
+ * installed under (the manifest's key): `alias` names it when they differ, `source` a resolved outside the registry.
+ * @returns {{ name: string, version: string, previous: string | null, change: 'added' | 'changed', direct: boolean, hasInstallScript: boolean, alias?: string, source?: string }[]}
  */
 function diffDependencies({ base, head }) {
   const before = installed(base);
@@ -206,7 +237,10 @@ function diffDependencies({ base, head }) {
     if (before.has(key)) continue;
     const previous = previousOf.get(p.name) || null;
     const change = /** @type {'changed' | 'added'} */ (previous ? 'changed' : 'added');
-    out.push({ name: p.name, version: p.version, previous, change, direct: direct.has(p.name), hasInstallScript: !!p.hasInstallScript });
+    out.push({
+      name: p.name, version: p.version, previous, change, direct: direct.has(p.folder), hasInstallScript: !!p.hasInstallScript,
+      ...(p.alias ? { alias: p.alias } : {}), ...(p.source ? { source: p.source } : {}),
+    });
   }
   return out.sort((a, b) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version));
 }
@@ -237,12 +271,16 @@ function warningText(p) {
   if (p.warnings.includes('low_downloads')) out.push(`very few weekly downloads${p.weekly_downloads != null ? ` (${p.weekly_downloads})` : ''}`);
   if (p.warnings.includes('maintainer_changed')) out.push('a maintainer changed recently');
   if (p.warnings.includes('install_script')) out.push(p.installScript ? `install script not allowed yet: \`${p.installScript}\`` : 'install script not allowed yet (its command is unknown: the registry did not answer)');
+  if (p.warnings.includes('not_from_registry')) out.push(`not from the registry (${p.source}): the registry's facts are not this package's`);
   return out;
 }
 
+// a package OSV or the signatures could not check: "not checked", never "clean"
+const unchecked = (p) => p.osv === 'not_checked' || p.signature === 'not_checked';
+
 /** One line per package: what it is and what the checks found. */
 function packageLine(p) {
-  const what = p.change === 'changed' ? `changed from ${p.previous}` : 'added';
+  const what = [...(p.alias ? [`as ${p.alias}`] : []), p.change === 'changed' ? `changed from ${p.previous}` : 'added'].join(', ');
   const facts = [
     ...(p.malicious.length ? [`MALICIOUS: ${p.malicious.join(', ')}`] : []),
     ...(p.signature === 'failed' ? ['signature failed (npm audit signatures)'] : []),
@@ -252,7 +290,7 @@ function packageLine(p) {
     ...(p.alternatives?.length ? [`alternatives: ${p.alternatives.join(', ')}`] : []),
     ...(p.approved ? ['approved earlier in this run'] : []),
   ];
-  return `- ${p.name}@${p.version} (${what}${p.direct ? ', direct' : ''})${p.reason ? ` because "${p.reason}"` : ''}: ${facts.length ? facts.join('; ') : 'clean'}`;
+  return `- ${p.name}@${p.version} (${what}${p.direct ? ', direct' : ''})${p.reason ? ` because "${p.reason}"` : ''}: ${facts.length ? facts.join('; ') : unchecked(p) ? 'not checked' : 'clean'}`;
 }
 
 function summaryLine(status, packages, unchecked) {
@@ -274,11 +312,12 @@ function warningsOf(p, { facts, similar, installScript, registryFailed, now, all
     ...(similar ? ['typosquat'] : []),
     ...(recent(facts.maintainerChangedAt) ? ['maintainer_changed'] : []),
     ...(script && !allowedScript(p.name, p.version) ? ['install_script'] : []),
+    ...(p.source ? ['not_from_registry'] : []),
   ];
 }
 
 // one package of the step's output: what changed and what each check found
-function checkedPackage(p, { ids, facts, installScript, registryFailed, signature, now, allowedScript, approved }) {
+function checkedPackage(p, { ids, facts, installScript, registryFailed, signature, osvFailed, now, allowedScript, approved }) {
   const similar = closeToPopular(p.name);
   const isMal = (id) => id.toUpperCase().startsWith('MAL-');
   return {
@@ -287,6 +326,9 @@ function checkedPackage(p, { ids, facts, installScript, registryFailed, signatur
     previous: p.previous,
     change: p.change,
     direct: p.direct,
+    ...(p.alias ? { alias: p.alias } : {}),
+    ...(p.source ? { source: p.source } : {}),
+    ...(osvFailed ? { osv: 'not_checked' } : {}),
     malicious: ids.filter(isMal),
     advisories: ids.filter((id) => !isMal(id)),
     signature,
@@ -350,7 +392,7 @@ async function checkDependencies({ base, head, lookups = {}, now = new Date(), a
     const script = await ask(lookups.installScript, p.name, p.version);
     const installScript = typeof script.value === 'string' && script.value ? oneLine(script.value) : null;
     const signature = sigOf.get(keyOf(p)) === false ? 'failed' : sig.failed ? 'not_checked' : 'ok';
-    return checkedPackage(p, { ids: [...new Set(idsOf.get(keyOf(p)) || [])], facts: reg.value || {}, installScript, registryFailed: !!reg.failed, signature, now, allowedScript, approved: approvedSet });
+    return checkedPackage(p, { ids: [...new Set(idsOf.get(keyOf(p)) || [])], facts: reg.value || {}, installScript, registryFailed: !!reg.failed, signature, osvFailed: !!osv.failed, now, allowedScript, approved: approvedSet });
   }, signal);
   if (registryFailed) notChecked.push(`npm registry (${registryFailed})`);
   const status = statusOf(packages, unchecked);
@@ -468,6 +510,7 @@ module.exports = {
   findingsPrompt,
   gateLines,
   installScriptAllowed,
+  lockEntries,
   oneLine,
   packageLine,
   POPULAR,
