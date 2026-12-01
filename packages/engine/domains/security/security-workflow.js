@@ -158,13 +158,15 @@ function acceptedRiskOf(summary) {
 }
 
 /**
- * #208: a finished Security run that ended at confirm_finding as already fixed on the base (its proof passed and
- * no fixer nor final check ran).
+ * #208: a finished Security run that ended at confirm_finding as already fixed on the base: its proof passed and
+ * confirm_finding (the workflow's first step) is the only step that ran. A run that went on (a fixer, try_major and an
+ * accepted risk at major_gate, a gate) fixed or accepted something: never already fixed.
  * @param {any} summary the workflow.finished summary
  */
 function alreadyFixedOf(summary) {
   const steps = summary?.steps || {};
-  return summary?.workflow === 'security' && summary.status === 'success' && steps.confirm_finding?.output?.status === 'pass' && !steps.final_check;
+  return summary?.workflow === 'security' && summary.status === 'success' && steps.confirm_finding?.output?.status === 'pass'
+    && Object.entries(steps).every(([id, st]) => id === 'confirm_finding' || !st?.visits); // the summary lists unvisited steps too
 }
 
 module.exports = {
