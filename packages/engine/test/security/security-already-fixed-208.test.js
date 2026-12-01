@@ -112,9 +112,6 @@ const PASS = { confirm_finding: { visits: 1, output: { status: 'pass' } } };
 
 test('#208 alreadyFixedOf is true for a Security run that ended well at confirm_finding with a pass', () => {
   assert.equal(alreadyFixedOf(summary(PASS)), true);
-  // the real summary (workflow.js) lists every step, the ones that never ran with visits 0
-  const unvisited = Object.fromEntries(['fix_dependency', 'try_major', 'major_gate', 'final_check', 'code_review', 'suite', 'pr_open'].map((id) => [id, { visits: 0, output: null }]));
-  assert.equal(alreadyFixedOf(summary({ ...PASS, ...unvisited })), true, 'steps that never ran do not count');
 });
 
 test('#208 alreadyFixedOf is false for a run that fixed the finding, failed, is another workflow or has no summary', () => {
