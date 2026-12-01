@@ -316,6 +316,8 @@ module.exports = {
   'onboarding:setup-git': { setup: onboarding, arg: ({ projectId }) => ({ projectId }), status: 400, invalid: BAD_PROJECT },
   'onboarding:start': { arg: () => ({ name: unique('Contract onboarding'), repo: UNREACHABLE_REPO }), invalid: { arg: { name: 'No repository' } } },
   'onboarding:status': { setup: onboarding, arg: ({ projectId }) => ({ projectId }), invalid: BAD_PROJECT },
+  // #198: Switch to SSH on the push warning: an onboarding whose push check offered no SSH URL has nothing to switch: 400
+  'onboarding:switch-ssh': { setup: onboarding, arg: ({ projectId }) => ({ projectId }), status: 400, invalid: BAD_PROJECT },
   'onboarding:work-locally': { setup: onboarding, arg: ({ projectId }) => ({ projectId }), status: 400, invalid: BAD_PROJECT },
   'oracle:history': { arg: null },
   'oracle:markRead': { arg: null, invalid: { arg: 42 } },
