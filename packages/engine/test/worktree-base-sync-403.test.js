@@ -1,7 +1,8 @@
 // #403: syncWithBase (packages/engine/engine/worktree.js) brings the local base into a run's worktree before a
 // suite or E2E round, in throwaway repositories (test/worktree-helpers.js). A base that moved is
-// rebased in; a conflict, uncommitted changes or a rebase git refuses for another reason (here a
-// pre-rebase hook) leave the worktree as it was, with no rebase left in progress, and say why. The
+// rebased in; a conflict, uncommitted changes or a rebase git refuses for another reason (here an
+// untracked file the base's commit would overwrite) leave the worktree as it was, with no rebase left
+// in progress, and say why. A hook planted in the repository never runs in the engine's git. The
 // local base is never modified. The `blocked` outcome (an abort that fails) has no seam to provoke it.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -62,7 +63,23 @@ test('#403 syncWithBase: a base that conflicts is a conflict with its files; the
   assert.equal(git(f.repo, 'rev-parse', 'refs/heads/main'), conflicting);
 });
 
-test('#403 syncWithBase: a rebase git refuses without a conflict (a pre-rebase hook) is skipped with git\'s message; the branch stays as it was', async (t) => {
+test('#403 syncWithBase: a rebase git refuses without a conflict (an untracked file it would overwrite) is skipped with git\'s message; the branch stays as it was', async (t) => {
+  const f = await setup(t);
+  const head = commit(f.dir, 'feature.txt', 'feature\n', 'the run\'s change');
+  const fix = commit(f.repo, 'fix.txt', 'fixed\n', 'fix the failing test on main');
+  fs.writeFileSync(path.join(f.dir, 'fix.txt'), 'an untracked file of the run\n');
+  const r = await syncWithBase({ repo: f.repo, dir: f.dir, base: 'main' });
+  assert.equal(r.moved, false);
+  assert.equal(r.conflict, false);
+  assert.equal(r.blocked, null);
+  assert.match(String(r.skipped), /rebase failed: .*untracked working tree files would be overwritten/i);
+  assert.equal(r.count, 1, 'the base commit that was not brought in');
+  assert.equal(git(f.dir, 'rev-parse', 'HEAD'), head);
+  assert.equal(midRebase(f.dir), false);
+  assert.equal(git(f.repo, 'rev-parse', 'refs/heads/main'), fix);
+});
+
+test('syncWithBase: a pre-rebase hook planted in the repository never runs: the base is brought in', async (t) => {
   const f = await setup(t);
   const head = commit(f.dir, 'feature.txt', 'feature\n', 'the run\'s change');
   const fix = commit(f.repo, 'fix.txt', 'fixed\n', 'fix the failing test on main');
@@ -70,29 +87,9 @@ test('#403 syncWithBase: a rebase git refuses without a conflict (a pre-rebase h
   fs.mkdirSync(hooks, { recursive: true });
   fs.writeFileSync(path.join(hooks, 'pre-rebase'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
   const r = await syncWithBase({ repo: f.repo, dir: f.dir, base: 'main' });
-  assert.equal(r.moved, false);
-  assert.equal(r.conflict, false);
-  assert.equal(r.blocked, null);
-  assert.match(String(r.skipped), /rebase failed: .*pre-rebase hook refused/i);
-  assert.equal(r.count, 1, 'the base commit that was not brought in');
-  assert.equal(git(f.dir, 'rev-parse', 'HEAD'), head);
-  assert.equal(midRebase(f.dir), false);
-  assert.equal(git(f.repo, 'rev-parse', 'refs/heads/main'), fix);
-});
-
-test('#610 syncWithBase: a hook refusal keeps git\'s message when a shell warning comes first on stderr', async (t) => {
-  const f = await setup(t);
-  const head = commit(f.dir, 'feature.txt', 'feature\n', 'the run\'s change');
-  commit(f.repo, 'fix.txt', 'fixed\n', 'fix the failing test on main');
-  const hooks = path.resolve(f.dir, git(f.dir, 'rev-parse', '--git-path', 'hooks'));
-  fs.mkdirSync(hooks, { recursive: true });
-  // Git for Windows' bash prints this when it finds no /tmp, before git's own refusal line (#610)
-  fs.writeFileSync(path.join(hooks, 'pre-rebase'), '#!/bin/sh\necho "bash.exe: warning: could not find /tmp, please create!" >&2\nexit 1\n', { mode: 0o755 });
-  const r = await syncWithBase({ repo: f.repo, dir: f.dir, base: 'main' });
-  assert.equal(r.moved, false);
-  assert.equal(r.blocked, null);
-  assert.match(String(r.skipped), /rebase failed: .*pre-rebase hook refused/i);
-  assert.equal(git(f.dir, 'rev-parse', 'HEAD'), head);
+  assert.deepEqual([r.moved, r.skipped, r.blocked], [true, null, null]);
+  assert.notEqual(git(f.dir, 'rev-parse', 'HEAD'), head);
+  assert.equal(git(f.dir, 'merge-base', '--is-ancestor', fix, 'HEAD'), '');
   assert.equal(midRebase(f.dir), false);
 });
 

@@ -14,7 +14,7 @@
 const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
-const { engineGitEnv, withSafeGit } = require('../../../engine/engine-git');
+const { engineGitEnv, withSafeGit } = require('@craftorio/engine/engine/engine-git');
 const { resolveCommand } = require('@craftorio/engine/engine/providers');
 const runs = require('@craftorio/engine/domains/run/runs');
 const supervisor = require('@craftorio/engine/domains/supervisor/supervisor');

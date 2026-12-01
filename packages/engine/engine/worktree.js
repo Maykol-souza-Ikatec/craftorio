@@ -922,7 +922,7 @@ function removeEndedRunFolders({ worktreesDir, runsDir, scratchDays, log }) {
 
 module.exports = {
   prepareWorktree, removeWorktree, mergeLocally, cleanupWorktrees, listWorktrees, isMerged, repoRoot, currentBranch, samePath, canonicalPath,
-  git, identityArgs, FETCH_TIMEOUT_MS,
+  git, gitStderr, identityArgs, FETCH_TIMEOUT_MS,
   baseCheckMessage,
   checkLocalBase,
   compareWithOrigin,

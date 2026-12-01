@@ -20,6 +20,8 @@ const RUNNER = [
   'scripts/test.js', 'scripts/test-exit.js', 'scripts/test-reporter-agent.js', 'scripts/test-reporter-slowest.js',
   'scripts/source-tree.js', 'package.json', // the workspaces' test folders (phase 2 of the reorganisation study)
   'packages/engine/engine/agent-test-report.js', 'packages/engine/engine/machine-slot.js', 'packages/engine/engine/test-timeouts.js', 'packages/engine/engine/affected-tests.js',
+  // affected-tests.js runs git with the engine's safe arguments
+  'packages/engine/engine/engine-git.js',
   // #553: the name of the list file's variable (TEST_FILES_ENV)
   'packages/engine/engine/suite-command-line.js',
   // #695: affected-tests.js reads the tests' file reads and shares the comment remover

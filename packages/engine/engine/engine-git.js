@@ -13,7 +13,6 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { childEnv, PLATFORM_CLIS } = require('./child-env');
 
 // what git needs beyond the allowlist to reach a remote and sign a commit (names, compared case-insensitively)
 /** @type {string[]} */
@@ -38,6 +37,8 @@ const withSafeGit = (args) => [...safeGitArgs(), ...args];
 
 /** The environment of an engine git: `base` (process.env) reduced to the allowlist and git's transport, no prompt; `extra` on top. */
 function engineGitEnv(base = process.env, extra = {}) {
+  // required here: safeGitArgs alone loads nothing (the test runner, affected-tests.js, copies few files)
+  const { childEnv, PLATFORM_CLIS } = require('./child-env');
   return {
     ...childEnv(base, { platforms: [...PLATFORM_CLIS], passthrough: GIT_TRANSPORT }),
     GIT_TERMINAL_PROMPT: '0',
