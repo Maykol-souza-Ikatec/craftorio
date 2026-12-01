@@ -1,5 +1,5 @@
 {
- "hash": "29de5823034d",
+ "hash": "54332118da58",
  "entries": [
   {
    "send": "agents-window:agent",
@@ -11952,6 +11952,10 @@
      "type": "object"
     }
    }
+  },
+  {
+   "event": "projects:changed",
+   "method": "onProjectsChanged"
   },
   {
    "channel": "projects:create",
