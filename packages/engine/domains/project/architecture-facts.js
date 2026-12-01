@@ -288,7 +288,11 @@ async function qualityGate(folder, commit, files) {
  * opts: { since, until, exclude: [pattern], includeMass, includeTests (the city's: the test files
  * kept), refresh, ref (a commit-ish read instead of the default branch, #376) }.
  */
-async function readFacts(folder, opts = {}) {
+const readFacts = async (folder, opts = {}) => withLizardInstall(await cachedFacts(folder, opts));
+
+// readFacts' answer without lizard's install: its model is the cached one, so the city cache (keyed by the
+// model) keeps its city across reads (#202)
+async function cachedFacts(folder, opts) {
   // the folder's own repository (.git: a folder, or a file in a worktree), never an enclosing one
   if (!folder || !fs.existsSync(path.join(folder, '.git'))) return { state: 'not-git', model: null, gate: [] };
   // a release's base city (#376) is read at its previous tag (or any commit) instead of the default branch
@@ -313,12 +317,12 @@ async function readFacts(folder, opts = {}) {
     const reads = await readsAt(folder, commit, commitKey);
     const model = buildModel({ ...reads.sources, head: { commit, date: reads.date }, branch: target.branch, window, exclude, includeMass, includeTests });
     // no file read (git grep failed or timed out): shown, never kept for the commit
-    if (!reads.sources.files.length) return withLizardInstall({ state: model.commits ? 'ok' : 'no-commits', model, gate: reads.gate });
+    if (!reads.sources.files.length) return { state: model.commits ? 'ok' : 'no-commits', model, gate: reads.gate };
     cache.set(key, { model, gate: reads.gate });
     if (cache.size > CACHE_SIZE) cache.delete(cache.keys().next().value);
   }
   const { model, gate } = cache.get(key);
-  return withLizardInstall({ state: model.commits ? 'ok' : 'no-commits', model, gate });
+  return { state: model.commits ? 'ok' : 'no-commits', model, gate };
 }
 
 // The git reads and the complexity tool's of one commit, once for all its models (the hotspots'
@@ -371,7 +375,7 @@ async function citySources(folder, commit) {
 async function readCity(folder, opts = {}) {
   const exclude = (opts.exclude || []).map(String).filter(Boolean);
   // the city draws the tests (its campus, #372), which the hotspots leave out
-  const { state, model } = await readFacts(folder, { exclude, includeTests: true, ref: opts.ref || null });
+  const { state, model } = await cachedFacts(folder, { exclude, includeTests: true, ref: opts.ref || null });
   if (state !== 'ok') return { state, model: null, validation: null };
   const commit = model.head.commit;
   const plan = opts.plan || null;
