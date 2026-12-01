@@ -195,6 +195,8 @@ function commandGuide(caps, runDir, agentVars = AGENT_ENV, shotsDir = null) {
     'How to run commands in this unattended run (nobody can approve a command the CLI would ask about: it is refused):',
     '- Your current folder already is your working folder: run commands directly, never `cd <folder> && ...`. For another folder use the tool\'s own path option (`git -C <dir>`, `npm --prefix <dir>`).',
     `- ${env} ${Object.keys(vars).length > 1 ? 'are' : 'is'} already set in your environment: never prefix a command with \`VAR=value\`.`,
+    // #166: npm_config_ignore_scripts (hidden above) also stops `npm test`'s and `npm run x`'s pre/post hooks
+    ...(agentVars.npm_config_ignore_scripts ? ['- Packages install without their install scripts (the owner allows one at a New dependency gate). npm also skips the pre/post hooks of `npm test` and `npm run <x>` here (pretest, posttest, prebuild…): run each hook by its name first (`npm run pretest`), as the engine\'s suite steps do.'] : []),
     ...(agentVars.CRAFTORIO_WORKSPACE ? [`- Simulated runs, screenshots and app checks you start go to this run's scratch workspace \`${agentVars.CRAFTORIO_WORKSPACE}\`: never pass a path under the owner's workspace (its runs/ folder).`] : []),
     '- Avoid shell expansions the CLI cannot check (`$VAR`, `$(...)`, `$?`): write the value out; the tool already reports each command\'s exit code.',
     // screenshots: false (an agent that should not take any): only the logs' folder

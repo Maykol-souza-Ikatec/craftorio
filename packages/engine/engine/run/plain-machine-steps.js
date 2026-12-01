@@ -1,0 +1,36 @@
+// @ts-check
+// The machine steps whose output is all there is (no worktree processes, no supervisor): type → WorkflowRun
+// method (engine/workflow.js runs them). Moved out of workflow.js (#166, the #334 size limit).
+// - check (#404): the project's rule checks (its command sweeps what it leaves running);
+// - dependency_check (#166): the dependencies the diff adds or changes (run/dependency-check-step.js);
+// - docs_check (#757): the docs the issues expect that the diff does not touch;
+// - project_map (#372): the project map's facts, validation and save;
+// - push_base (#861): a Local run's push_main, the engine pushes the local base (never fails the run);
+// - record_docs (#702): a Code & Build run in its work item's docs;
+// - refactor_proposals (#378): the Refactor proposals workflow's facts, proposals, ranking and filing;
+// - release_version (#325): the output says what was written, only a product's release (#46) fails the run;
+// - secret_scan (#49): gitleaks on the run's commits;
+// - security_rerun (#159): the Security workflow's final check, the finding's tool and the dependency scanners again;
+// - test_ids (#246): the missing test ids;
+// - visual_baselines (#696): the missing baselines of the issues' @visual scenarios.
+
+'use strict';
+
+const PLAIN_MACHINE_STEPS = {
+  check: 'runCheckStep',
+  dependency_check: 'runDependencyCheckStep',
+  docs_check: 'runDocsCheckStep',
+  project_map: 'runProjectMapStep',
+  push_base: 'runPushBaseStep',
+  record_docs: 'runRecordDocsStep',
+  refactor_proposals: 'runRefactorProposalsStep',
+  release_version: 'runReleaseVersionStep',
+  secret_scan: 'runSecretScanStep',
+  security_rerun: 'runSecurityRerunStep',
+  test_ids: 'runTestIdsStep',
+  visual_baselines: 'runVisualBaselinesStep',
+};
+
+module.exports = {
+  PLAIN_MACHINE_STEPS,
+};

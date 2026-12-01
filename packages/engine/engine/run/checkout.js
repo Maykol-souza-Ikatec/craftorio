@@ -353,6 +353,10 @@ const methods = {
     } else if (w && w.status !== 'none') {
       lines.push(`- Dependencies are not linked from the shared cache (${w.reason || w.status}): install them yourself when they are missing.`);
     }
+    // #166: the dependency check's gate shows each new direct dependency with the developer's own reason
+    if ((this.wf?.steps || []).some((s) => s.type === 'dependency_check')) {
+      lines.push('- A new direct dependency (a package added to a package.json) stops the run at the owner\'s New dependency gate, after the dependency check: name each one in your answer as `new_dependencies: [{ "name": "<package>", "reason": "<why it is needed>", "alternatives": ["<an existing dependency or the standard library you considered>"] }]`. Prefer an existing dependency or the standard library.');
+    }
     const target = this.buildEnv?.CARGO_TARGET_DIR;
     if (target) {
       lines.push(`- Rust builds use this checkout's slot of the project's shared compiled target, \`${target}\` (CARGO_TARGET_DIR, already set): the dependencies are compiled already and only what changed recompiles. Never run \`cargo clean\` and never change CARGO_TARGET_DIR: the dependencies would compile again. Run the affected crates first (\`cargo test -p <crate>\` for the crates you changed and their dependents), then the whole workspace.`);

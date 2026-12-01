@@ -209,7 +209,7 @@ tpl.addFilter('secret_review', (output) => secretScan.reviewPrompt(output));
 //   {{ steps.dependency_check.output | dependency_findings }}   {{ steps.dependency_check.output | dependency_review }}
 tpl.addFilter('dependency_findings', (output) => dependencyGuard.findingsPrompt(output));
 tpl.addFilter('dependency_review', (output) => dependencyGuard.reviewPrompt(output));
-tpl.addFilter('dependency_lines', (output) => (output?.kind === 'dependency_check' ? (output.packages || []).map(dependencyGuard.packageLine).join('\n') : ''));
+tpl.addFilter('dependency_lines', (output) => dependencyGuard.gateLines(output));
 
 // The test ids the E2E step definitions of a checkout use and its renderer lacks (#246, the rule of
 // packages/engine/engine/test-ids.js), one line per id with the step files that use it; '' when none or without

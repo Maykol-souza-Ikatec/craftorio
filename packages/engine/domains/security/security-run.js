@@ -114,8 +114,9 @@ const DOWNLOADS = 'https://api.npmjs.org/downloads/point/last-week';
 const FETCH_TIMEOUT_MS = 15e3;
 const INSTALL_SCRIPTS = ['preinstall', 'install', 'postinstall'];
 
-async function fetchJson(url, fetchFn) {
-  const res = await fetchFn(url, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+async function fetchJson(url, fetchFn, signal = null) {
+  const timeout = AbortSignal.timeout(FETCH_TIMEOUT_MS);
+  const res = await fetchFn(url, { headers: { accept: 'application/json' }, signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
   if (!res.ok) throw new Error(`${url} answered ${res.status}`);
   return res.json();
 }
@@ -125,12 +126,15 @@ const maintainerNames = (v) => (Array.isArray(v?.maintainers) ? v.maintainers : 
 /**
  * #166: what npm's registry says of `name@version` → { publishedAt, weeklyDownloads, maintainerChangedAt,
  * installScript }. maintainerChangedAt: this version's publish time when its maintainers differ from the
- * version published before it. `fetchFn`: the global fetch, a test's own.
- * @param {string} name @param {string} version @param {{ fetchFn?: Function }} [opts]
+ * version published before it. `fetchFn`: the global fetch, a test's own. `registry`: the project's (its
+ * .npmrc's), npm's public one by default; the download counts exist only on npm's public registry.
+ * `signal`: the run's (stopping it stops the lookup).
+ * @param {string} name @param {string} version @param {{ fetchFn?: Function, registry?: string, signal?: AbortSignal | null }} [opts]
  */
-async function npmRegistryFacts(name, version, { fetchFn = globalThis.fetch } = {}) {
+async function npmRegistryFacts(name, version, { fetchFn = globalThis.fetch, registry = REGISTRY, signal = null } = {}) {
   const id = encodeURIComponent(name).replace(/^%40/, '@');
-  const doc = await fetchJson(`${REGISTRY}/${id}`, fetchFn);
+  const from = String(registry || REGISTRY).replace(/\/+$/, '');
+  const doc = await fetchJson(`${from}/${id}`, fetchFn, signal);
   const time = doc?.time || {};
   const v = doc?.versions?.[version];
   const prior = Object.keys(doc?.versions || {}).filter((x) => x !== version && time[x] && time[x] < (time[version] || ''))
@@ -138,7 +142,9 @@ async function npmRegistryFacts(name, version, { fetchFn = globalThis.fetch } = 
   const changed = v && prior && maintainerNames(v) !== maintainerNames(doc.versions[prior]);
   const scripts = INSTALL_SCRIPTS.map((s) => v?.scripts?.[s]).filter(Boolean);
   let weeklyDownloads = null;
-  try { weeklyDownloads = Number((await fetchJson(`${DOWNLOADS}/${id}`, fetchFn))?.downloads); } catch { weeklyDownloads = null; }
+  if (from === REGISTRY) {
+    try { weeklyDownloads = Number((await fetchJson(`${DOWNLOADS}/${id}`, fetchFn, signal))?.downloads); } catch { weeklyDownloads = null; }
+  }
   return {
     publishedAt: time[version] || null,
     weeklyDownloads: Number.isFinite(weeklyDownloads) ? weeklyDownloads : null,
