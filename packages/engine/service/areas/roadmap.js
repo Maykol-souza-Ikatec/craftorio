@@ -20,6 +20,8 @@
 // notification per wait; the runs area's timer dispatches again and the start clears it.
 // Inputs (#133): a planned or failed item whose inputs its workflow's start would refuse carries
 // `inputErrors` on the view (run-inputs inputErrors, resolveInputs' words); the file is not changed.
+// Already fixed (#208): before the view and each dispatch, a planned Security item whose package a later scan
+// found fixed on the base is skipped (ctx.finishFixedSecurityPackages of fronts/analyser/channels/security.js).
 
 const fs = require('fs');
 const path = require('path');
@@ -55,6 +57,12 @@ module.exports = (ctx) => {
   // like the runs area's 30 s retry
   const memoryHolds = new Map();
 
+  // #208: a planned Security item whose package a later scan found fixed on the base is skipped before the
+  // roadmap is read or its stage starts (ctx.finishFixedSecurityPackages of fronts/analyser/channels/security.js)
+  const skipFixedSecurity = (projectId) => {
+    try { ctx.finishFixedSecurityPackages?.(path.basename(String(projectId))); } catch (e) { console.error('roadmap: security packages:', e.message); }
+  };
+
   // A project's roadmap for the screen: item statuses derived from their runs (#112), each running
   // item with `waiting` (at a human gate), and each item with a run its progress (#194, `run`: the
   // trail, groups, state and the typical step times of its workflow's past runs, for the card's ring).
@@ -66,6 +74,7 @@ module.exports = (ctx) => {
     const found = new Map();
     const find = (runId) => (found.has(runId) ? found.get(runId) : found.set(runId, findRun(runId)).get(runId));
     const runOfItem = (runId) => roadmapRun(runId, find);
+    skipFixedSecurity(projectId);
     const read = roadmaps.readRoadmap(ctx.ws.backlog, path.basename(String(projectId)));
     const stored = { ...read, stages: read.stages.map((s) => ({ ...s, items: s.items.map((x) => resumedItem(x, find)) })) };
     const roadmap = stored.state === 'paused' ? roadmaps.advance(stored, { runOf: runOfItem, canStart: () => false }).roadmap : roadmaps.withStatus(stored, runOfItem);
@@ -248,6 +257,7 @@ module.exports = (ctx) => {
           try {
             // before advanceRoadmap reads the roadmap: an edit made during the read is never overwritten
             if (read && roadmaps.readRoadmap(ctx.ws.backlog, projectId).state !== 'planned') await refreshWaitingPrs(projectId);
+            skipFixedSecurity(projectId);
             await advanceRoadmap(projectId);
           } catch (e) { console.error('roadmap:', projectId, e); }
         }

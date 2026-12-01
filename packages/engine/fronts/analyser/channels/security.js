@@ -33,7 +33,8 @@
 //   finding left out of it, or found after its run started) shows beside it with the suggested id.
 //   #208: a prioritized package whose findings a later scan no longer reports (another change fixed them on the
 //   base) stays with `state: 'fixed'` (the others `open`) until its issue is concluded, and its planned roadmap item
-//   is skipped as already fixed (ctx.finishFixedSecurityItem of channels/refactor.js), after a security:run and here.
+//   is skipped as already fixed (ctx.finishFixedSecurityItem of channels/refactor.js), after a security:run, here,
+//   and before the roadmap is read or dispatched (ctx.finishFixedSecurityPackages, areas/roadmap.js).
 // - security:createPackageIssue (#170): the findings asked (a suggested package's, some maybe unselected, or a
 //   package made by hand) filed as ONE issue (where #158 says) and planned as ONE item on the Security workflow with
 //   all of them; no Product Owner call (#161), no issue per finding. A package holds one kind of finding (one run's
@@ -512,6 +513,14 @@ module.exports = (ctx) => {
       if (filed.issue) ctx.finishFixedSecurityItem?.(p.id, { number: filed.issue, local: RoadmapModel.isLocalRef(RoadmapModel.filedRef(filed)) });
     }
   }
+  // #208: the same from the project's store, before its roadmap is read or dispatched (areas/roadmap.js): a later
+  // scan's fixed package has its item skipped before its stage starts, the Security tab opened or not
+  ctx.finishFixedSecurityPackages = (projectId) => {
+    const p = projectOf(projectId);
+    const state = findings.readState(root(), p.id);
+    if (!Object.values(state.findings).some((f) => f.filed && f.fixedAt)) return;
+    finishFixedPackages(p, placedView(p, state).findings);
+  };
 
   // #170: the packages of the open findings: a prioritized package (its findings filed as one issue) as it was
   // filed, with its place (`filed`); the others as security-packages.js suggests them; a malicious package first.
