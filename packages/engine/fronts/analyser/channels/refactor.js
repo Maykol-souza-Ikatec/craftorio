@@ -25,6 +25,7 @@ const fs = require('fs');
 const path = require('path');
 const CityImpact = require('@craftorio/shared/city-impact');
 const DefaultWorkflow = require('@craftorio/shared/default-workflow');
+const RoadmapModel = require('@craftorio/shared/roadmap-model');
 const agentsMod = require('@craftorio/engine/domains/agents/agents');
 const arch = require('@craftorio/engine/domains/oracle/oracle-architecture');
 const backlog = require('@craftorio/engine/domains/backlog/backlog');
@@ -174,15 +175,17 @@ module.exports = (ctx) => {
    * a finding's "Create issue and prioritize" (#730, no proposal): { stage, waiting, before, target }.
    * #159: `numbers` plans several issues as one item;
    * `findings` ([{ id, label }]) are kept on the item for its row.
+   * #207: `local` plans local issues (the Security tab's private ones): never the platform's issue with the same number.
    */
-  async function planIssue(p, { number, numbers = [number], files, reason, findings = null }, { mode = 'cadence', on = REFACTOR_ITEM } = {}) {
+  async function planIssue(p, { number, numbers = [number], files, reason, findings = null, local = false }, { mode = 'cadence', on = REFACTOR_ITEM } = {}) {
+    const keys = numbers.map((n) => RoadmapModel.issueKeyOf(n, { local, issues: syncedIssues(p.id) }));
     const inRoadmap = (roadmap) => {
       // unfinished as pickNext reads it: a failed and parked item is finished, so the cadence can add it again
-      const unfinished = cadenceRules.unfinishedNumbers(roadmap);
-      const taken = numbers.find((n) => unfinished.has(n));
+      const unfinished = cadenceRules.unfinishedKeys(roadmap);
+      const taken = keys.find((k) => unfinished.has(k));
       if (taken === undefined) return;
       const status = roadmaps.issueStages(roadmap).get(taken)?.status;
-      throw clientError(`Issue #${taken} is in the roadmap already (${status || 'unfinished'}).`);
+      throw clientError(`Issue ${typeof taken === 'number' ? `#${taken}` : taken} is in the roadmap already (${status || 'unfinished'}).`);
     };
     inRoadmap(roadmapOf(p.id));
     // the before score first: reading the facts after the roadmap write raced its file on Windows (EPERM);
@@ -193,7 +196,7 @@ module.exports = (ctx) => {
     inRoadmap(roadmap);
     const planned = plannedFiles(p.id);
     const enriched = { ...roadmap, stages: roadmap.stages.map((s) => ({ ...s, items: s.items.map((x) => withFiles(x, planned)) })) };
-    const item = { workflow: on.workflow, workflowName: on.workflowName, ...(on.inputs ? { inputs: on.inputs } : {}), issues: numbers.map((n) => ({ number: n })), reason, ...(findings ? { findings } : {}) };
+    const item = { workflow: on.workflow, workflowName: on.workflowName, ...(on.inputs ? { inputs: on.inputs } : {}), issues: numbers.map((n) => ({ number: n, ...(local ? { local: true } : {}) })), reason, ...(findings ? { findings } : {}) };
     const issues = syncedIssues(p.id);
     const write = { issues, alive: ctx.runAlive };
     asClient(() => {
@@ -208,7 +211,7 @@ module.exports = (ctx) => {
       }
     });
     try { await ctx.dispatchRoadmaps?.(); } catch (e) { console.error('Refactor roadmap:', e.message); }
-    const placed = roadmaps.issueStages(roadmapOf(p.id)).get(numbers[0]);
+    const placed = roadmaps.issueStages(roadmapOf(p.id)).get(keys[0]);
     return { stage: placed?.stage || 0, waiting: cadenceRules.isWaitingStage(placed), before, target };
   }
 
@@ -312,8 +315,8 @@ module.exports = (ctx) => {
   // #154 a finding of the Security tab: filed under its own title, text and `security` label ({ issue, issueUrl }),
   // and planned on the Security workflow (#159, planSecurityIssue below), in a "Security" stage when no stage is open
   ctx.fileSecurityIssue = (projectId, { id, title, text: body, label }) => fileIssueOf(projectOf(projectId), { id: `security-${id}`, title }, { issue: { title, text: body, label }, draftsRoot: path.join(ctx.ws.root, 'security') });
-  // #158: a finding of a public repository: a local issue (never pushed), numbered past the synced ones so the
-  // roadmap and the runs read it like any other ({ issue, issueUrl: null })
+  // #158: a finding of a public repository: a local issue (never pushed) ({ issue, issueUrl: null }); #207: it is
+  // "L-n" everywhere (`local: true`), numbered past the synced ones still so a number alone is rarely ambiguous
   ctx.fileSecurityLocalIssue = async (projectId, { title, text: body, label }) => {
     const p = projectOf(projectId);
     await syncedFirst(p);
@@ -324,7 +327,8 @@ module.exports = (ctx) => {
   // #159: planned on workflows/security.yaml with the finding's data as `inputs` (security-workflow.js runInputsOf),
   // the project's way of working (#130: mode, platform, checks) taken from its Fix workflow's entry where the
   // Security workflow declares the same input; `numbers` several issues as one item, `findings` shown on its row
-  ctx.planSecurityIssue = async (projectId, { number, numbers = [number], files, reason, inputs = {}, findings = null }) => {
+  // #207: `local` the issues are the project's local ones (a filed record's where: 'local')
+  ctx.planSecurityIssue = async (projectId, { number, numbers = [number], files, reason, inputs = {}, findings = null, local = false }) => {
     const p = projectOf(projectId);
     const listing = (ctx.listWorkflows?.({ projectId: p.id }) || []).filter((w) => !w.error);
     const security = listing.find((w) => path.basename(String(w.file)) === SECURITY_WORKFLOW);
@@ -333,15 +337,17 @@ module.exports = (ctx) => {
     const declared = new Set(Object.keys(security.inputs || {}));
     const way = Object.fromEntries(Object.entries(fix.inputs || {}).filter(([k]) => declared.has(k)));
     const on = { workflow: SECURITY_WORKFLOW, workflowName: security.name || SECURITY_WORKFLOW, stageName: 'Security', inputs: { ...way, ...inputs }, score: false };
-    const { stage, waiting } = await planIssue(p, { numbers: numbers.map(Number), files, reason, findings }, { on });
+    const { stage, waiting } = await planIssue(p, { numbers: numbers.map(Number), files, reason, findings, local }, { on });
     return { stage, waiting };
   };
   // #170: a new finding joins a prioritized Security package: the item of issue `number` takes the package's new
-  // inputs, files' findings and labels, only while it is planned and its run never started → whether it changed
-  ctx.joinSecurityItem = (projectId, { number, inputs, findings }) => {
+  // inputs, files' findings and labels, only while it is planned and its run never started → whether it changed.
+  // #207: `local` a local issue's item, never the platform's issue with the same number
+  ctx.joinSecurityItem = (projectId, { number, inputs, findings, local = false }) => {
     const p = projectOf(projectId);
     const roadmap = roadmapOf(p.id);
-    const held = (x) => x.workflow === SECURITY_WORKFLOW && (x.issues || []).some((i) => Number(i.number) === Number(number));
+    const key = RoadmapModel.issueKeyOf(number, { local, issues: syncedIssues(p.id) });
+    const held = (x) => x.workflow === SECURITY_WORKFLOW && RoadmapModel.itemIssues(x).some((i) => RoadmapModel.issueKey(i) === key);
     const item = roadmap.stages.flatMap((s) => s.items || []).find(held);
     if (!item || item.status !== 'planned' || item.runId || (item.runs || []).length) return false;
     const stages = roadmap.stages.map((s) => (!s.items ? s : { ...s, items: s.items.map((x) => (x.id === item.id ? { ...x, inputs: { ...x.inputs, ...inputs }, findings } : x)) }));

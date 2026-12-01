@@ -41,6 +41,9 @@ function cleanCadence({ on, every } = {}) {
 /** The issue numbers of the roadmap's items not finished yet (roadmap-model isFinished). */
 const unfinishedNumbers = (roadmap) => new Set((roadmap?.stages || []).flatMap((s) => s.items || [])
   .filter((x) => !RoadmapModel.isFinished(x)).flatMap((x) => RoadmapModel.itemIssues(x).map((i) => Number(i.number))));
+/** #207: the same as issue keys (roadmap-model issueKey: a local issue's "L-n" never names the platform's #n). */
+const unfinishedKeys = (roadmap) => new Set((roadmap?.stages || []).flatMap((s) => s.items || [])
+  .filter((x) => !RoadmapModel.isFinished(x)).flatMap((x) => RoadmapModel.itemIssues(x).map(RoadmapModel.issueKey)));
 
 /** The top ranked open proposal with an issue and no unfinished roadmap item, or null (nothing ready). */
 function pickNext(proposals, roadmap) {
@@ -122,12 +125,14 @@ function dropWaitingSuffix(name) {
  * unfinishedNumbers) and its files (`targetFiles`, filesOf).
  */
 function withIssueStatus(proposals, stages, issues = [], unfinished = new Set()) {
-  const byNumber = new Map((issues || []).map((i) => [Number(i.number), i]));
+  // #207: stages and issues by key: a proposal of a project with no repository names a local issue (issueKeyOf)
+  const byKey = new Map((issues || []).map((i) => [RoadmapModel.issueKey(i), i]));
   return (proposals || []).map((p) => {
     const n = Number(p.issue) || null;
-    const placed = n ? stages.get(n) : null;
+    const key = n ? RoadmapModel.issueKeyOf(n, { issues }) : null;
+    const placed = n ? stages.get(key) : null;
     return {
-      ...p, issueState: n ? byNumber.get(n)?.state || null : null, roadmapStatus: placed?.status || null, roadmapStage: placed?.stage || null,
+      ...p, issueState: n ? byKey.get(key)?.state || null : null, roadmapStatus: placed?.status || null, roadmapStage: placed?.stage || null,
       roadmapWaiting: isWaitingStage(placed), roadmapUnfinished: !!n && unfinished.has(n), targetFiles: filesOf(p),
     };
   });
@@ -147,6 +152,7 @@ module.exports = {
   placeRefactor,
   placeRunNow,
   runsUntilNext,
+  unfinishedKeys,
   unfinishedNumbers,
   WAITING_STAGE_NAME,
   WAITING_SUFFIX,

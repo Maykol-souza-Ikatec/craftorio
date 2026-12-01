@@ -376,7 +376,7 @@ module.exports = (ctx) => {
       // #170: and every finding filed as the same issue (a package whose item was not planned)
       if (prioritize && filed.issue && !place(filed)?.stage) {
         const group = list.filter((f) => (f.group === asked.group || sameIssue(f.filed, raw)) && (f.id === asked.id || isOpen(f)));
-        await ctx.planSecurityIssue(p.id, planOf([filed.issue], group, issues.issueTitle([asked])));
+        await ctx.planSecurityIssue(p.id, planOf([filed.issue], group, issues.issueTitle([asked]), filed));
       }
       return { filed: placed(ctx.filedPlace?.(p.id) || ((x) => x), filed), ids };
     } finally {
@@ -384,9 +384,11 @@ module.exports = (ctx) => {
     }
   }
 
-  // #159: what the Security workflow's item runs: the issues, the findings' files, the run's inputs and the findings' labels
-  const planOf = (numbers, group, reason) => ({
+  // #159: what the Security workflow's item runs: the issues, the findings' files, the run's inputs and the findings' labels;
+  // #207: `filed` (the issue's filed record) where: 'local' plans the local issue, never the platform's with its number
+  const planOf = (numbers, group, reason, filed = null) => ({
     numbers,
+    local: filed?.where === 'local' && !filed.issueUrl,
     files: issues.issueOf(group).files,
     reason,
     inputs: { ...securityWorkflow.runInputsOf(group), ids: securityWorkflow.advisoryIdsOf(group) },
@@ -406,7 +408,7 @@ module.exports = (ctx) => {
     const current = currentNumber(p)(raw);
     if ((ctx.filedPlace?.(p.id) || ((x) => x))(current)?.stage) return null;
     const all = list.filter((f) => isOpen(f) && sameIssue(f.filed, raw));
-    await ctx.planSecurityIssue(p.id, planOf([current.issue], all, issues.issueTitle(all)));
+    await ctx.planSecurityIssue(p.id, planOf([current.issue], all, issues.issueTitle(all), current));
     return { ids: all.map((f) => f.id), filed: placed(ctx.filedPlace?.(p.id) || ((x) => x), current) };
   }
 
@@ -439,7 +441,7 @@ module.exports = (ctx) => {
       findings.setFiled(now, ids.filter((id) => now.findings[id]), { ...filed, packageId: packageId || null });
       findings.writeState(root(), p.id, now);
       const current = currentNumber(p)(filed);
-      if (current.issue) await ctx.planSecurityIssue(p.id, planOf([current.issue], group, issues.issueTitle(group)));
+      if (current.issue) await ctx.planSecurityIssue(p.id, planOf([current.issue], group, issues.issueTitle(group), current));
       return { ids, filed: placed(ctx.filedPlace?.(p.id) || ((x) => x), current) };
     } finally {
       filing.delete(p.id);
@@ -464,8 +466,8 @@ module.exports = (ctx) => {
         const raw = state.findings[lead.id].filed;
         const filedTogether = open.filter((f) => f.filed?.packageId === pkg.id && f.filed.issue === lead.filed.issue && f.filed.where === lead.filed.where);
         const all = [...filedTogether, ...joining];
-        const plan = planOf([lead.filed.issue], all, '');
-        if (!ctx.joinSecurityItem?.(p.id, { number: lead.filed.issue, inputs: plan.inputs, findings: plan.findings })) continue;
+        const plan = planOf([lead.filed.issue], all, '', lead.filed);
+        if (!ctx.joinSecurityItem?.(p.id, { number: lead.filed.issue, inputs: plan.inputs, findings: plan.findings, local: plan.local })) continue;
         const now = findings.readState(root(), p.id);
         findings.setFiled(now, joining.map((f) => f.id).filter((id) => now.findings[id]), { ...raw });
         findings.writeState(root(), p.id, now);

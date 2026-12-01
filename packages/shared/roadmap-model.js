@@ -212,6 +212,18 @@
   const issueKey = (ref) => (isLocalRef(ref) ? `L-${refNumber(ref)}` : refNumber(ref));
   /** #207: how an issue is shown: "L-<n>" for a local issue, "#<n>" for the platform's. */
   const issueLabel = (ref) => (isLocalRef(ref) ? `L-${refNumber(ref)}` : `#${refNumber(ref)}`);
+  /**
+   * #207: the key of issue `number` as a caller names it (a filed record, a proposal): `local` its local issue;
+   * else the platform's issue with that number, or the local one when no platform issue has it (a project with no
+   * repository: a bare number is its local issue, as the roadmap's issueOf resolves it). `issues`: the backlog's.
+   */
+  const issueKeyOf = (number, { local = false, issues = [] } = {}) => {
+    const n = Number(number);
+    const asLocal = issueKey({ number: n, local: true });
+    if (local) return asLocal;
+    const has = (own) => (issues || []).some((i) => i && isLocalRef(i) === own && Number(i.number) === n);
+    return !has(false) && has(true) ? asLocal : n;
+  };
 
   /**
    * #160: whether a reorganization may change an item: planned (the file's status, or the view's), no run,
@@ -619,6 +631,7 @@
     isRelease,
     isSimulated,
     issueKey,
+    issueKeyOf,
     issueLabel,
     itemIssues,
     itemRuns,

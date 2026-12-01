@@ -12,6 +12,8 @@
 const runs = require('../../domains/run/runs');
 const projects = require('../../domains/project/projects');
 const backlog = require('../../domains/backlog/backlog');
+const localIssues = require('../../domains/backlog/local-backlog');
+const { defaultTitle } = require('../../domains/run/run-pr');
 const roadmaps = require('../../domains/roadmap/roadmap');
 const workspace = require('../../domains/workspace/workspace');
 const { artifactIndex } = require('../../domains/run/run-artifacts');
@@ -44,11 +46,31 @@ module.exports = (ctx) => {
     return map;
   }
 
-  const liveIds = () => new Set([...ctx.active.entries()].filter(([, run]) => run.status === 'running').map(([id]) => id));
+  // #207: a run recorded before #207 names its local issue like a platform one ({ number, url: '' }): its refs
+  // marked with the project's local issues (local-backlog.js markLocalRefs) and, without the owner's title, the
+  // default title again ("L-n …"), the same issue as its roadmap item. The local issues read once per listing.
+  let localCache = { at: 0, map: new Map() };
+  function localIssuesOf(projectId) {
+    if (Date.now() - localCache.at >= 2000) localCache = { at: Date.now(), map: new Map() };
+    if (!localCache.map.has(projectId)) {
+      localCache.map.set(projectId, (localIssues.readLocalIssues(ctx.ws.backlog, projectId) || []).map((i) => ({ ...i, local: true })));
+    }
+    return localCache.map.get(projectId);
+  }
+  function withLocalIssues(r, projectId) {
+    if (!projectId || !Array.isArray(r.issues) || !r.issues.length) return r;
+    const issues = localIssues.markLocalRefs(r.issues, localIssuesOf(projectId));
+    if (issues === r.issues) return r;
+    return { ...r, issues, ...(r.customTitle ? {} : { title: defaultTitle({ issues, task: r.task }) }) };
+  }
+
+  const liveIds = () =>new Set([...ctx.active.entries()].filter(([, run]) => run.status === 'running').map(([id]) => id));
   const statusOf = (r) => (ctx.active.get(r.runId)?.status === 'running' ? 'running' : r.status);
 
   // project: { id, name } of the run's project in Workflows › Runs (undefined in a project's list)
-  async function runListItem(r, project) {
+  // projectId: the run's project, for its local issues (#207)
+  async function runListItem(recorded, project, projectId = project?.id) {
+    const r = withLocalIssues(recorded, projectId);
     const prev = retryLinks().get(r.runId);
     const retryOf = prev && prev !== r.resumedFrom ? prev : null;
     const run = ctx.active.get(r.runId);
@@ -169,7 +191,7 @@ module.exports = (ctx) => {
     // #197: the page replaces its record with this one: the fork's upstream facts too, a live run of the project
     // (every run in progress, whatever the page's filter) and the sync's estimate from its past syncs
     const activeRuns = typeof ctx.activeRuns === 'function' ? ctx.activeRuns() : [];
-    return { project: await withUpstreamFacts(project, { activeRuns, runs: all, onChange: projectsChanged }), local: backlog.readLocal(ctx.ws.backlog, project.id), ...rest, runs: await Promise.all(page.map((x) => runListItem(x.r))) };
+    return { project: await withUpstreamFacts(project, { activeRuns, runs: all, onChange: projectsChanged }), local: backlog.readLocal(ctx.ws.backlog, project.id), ...rest, runs: await Promise.all(page.map((x) => runListItem(x.r, undefined, project.id))) };
   }
 
   // The runs of every project, each with the project it belongs to: one page (opts above), every run

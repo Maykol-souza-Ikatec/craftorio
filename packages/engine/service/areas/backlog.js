@@ -23,6 +23,7 @@ const { awaitsOwner } = require('../../domains/backlog/issue-author');
 const roadmaps = require('../../domains/roadmap/roadmap');
 const { normalizeThen } = require('@craftorio/shared/chain-model');
 const { platformOrDefault } = require('@craftorio/shared/platforms');
+const { issueKey } = require('@craftorio/shared/roadmap-model');
 const runs = require('../../domains/run/runs');
 const { clientError } = require('../common');
 
@@ -62,7 +63,8 @@ module.exports = (ctx) => {
     }
     const issues = ctx.markReleasedIssues(data.projectId, backlog.linkRuns(data.issues, live, local))
       .map((i) => (cards.has(i.number) ? { ...i, discoveryCard: cards.get(i.number) } : i))
-      .map((i) => (stages.has(i.number) ? { ...i, roadmap: stages.get(i.number) } : i))
+      // #207: by issue key, a local issue's stage never the platform's issue with the same number
+      .map((i) => (stages.has(issueKey(i)) ? { ...i, roadmap: stages.get(issueKey(i)) } : i))
       .map((i) => (refreshed.has(i.number) && i.state === 'open' ? { ...i, refreshed: true } : i));
     // #291: the releases the Roadmap draws (its release blocks and Releases filter)
     const releases = ctx.roadmapReleases(project, live, roadmap);

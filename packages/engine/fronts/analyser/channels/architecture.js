@@ -60,6 +60,7 @@ const seedRuns = require('@craftorio/engine/service/seed-runs');
 const simulation = require('@craftorio/engine/engine/simulation');
 const { localChanges } = require('@craftorio/engine/engine/test-paths');
 const { readEvents } = require('@craftorio/engine/domains/supervisor/supervisor');
+const RoadmapModel = require('@craftorio/shared/roadmap-model');
 const cityAgents = require('@craftorio/shared/city-agents');
 const { recordHitRate } = require('@craftorio/shared/city-impact');
 const { validateSchema } = require('@craftorio/engine/domains/workspace/json-schema');
@@ -192,15 +193,16 @@ module.exports = (ctx) => {
     .filter((r) => !r.mock && r.finishedAt && Date.parse(r.finishedAt) > Date.parse(date)).length;
 
   // #435/#730: where a filed finding went: its issue and its roadmap stage (1-based, `waiting`: a waiting stage saved before #132), null before its issue
-  const stagesOf = (p) => roadmaps.issueStages(roadmaps.readRoadmap(ctx.ws.backlog, p.id));
   // #137: what a filed finding's card follows, read once per view: the roadmap's stages and items, the synced backlog's issues
   const placesOf = (p) => {
     const roadmap = roadmaps.readRoadmap(ctx.ws.backlog, p.id);
     const items = new Map((roadmap.stages || []).flatMap((s) => s.items || []).map((x) => [x.id, x]));
-    const issues = new Map((backlog.readBacklog(ctx.ws.backlog, p.id)?.issues || []).map((i) => [Number(i.number), i]));
-    return { stages: roadmaps.issueStages(roadmap), items, issues };
+    // #207: by issue key, a local issue's "L-n" apart from the platform's #n
+    const list = backlog.readBacklog(ctx.ws.backlog, p.id)?.issues || [];
+    const issues = new Map(list.map((i) => [RoadmapModel.issueKey(i), i]));
+    return { stages: roadmaps.issueStages(roadmap), items, issues, list };
   };
-  const NO_PLACES = { stages: new Map(), items: new Map(), issues: new Map() };
+  const NO_PLACES = { stages: new Map(), items: new Map(), issues: new Map(), list: [] };
   // #137: a run's PR and its state (cardPrState): 'merged' when its events show the merge (roadmap-status.js
   // mergedPullRequest), else the PR cache's state; { state: null, pr: null } with no PR
   const runPrRead = (runId, mock) => {
@@ -231,8 +233,10 @@ module.exports = (ctx) => {
   const filedAt = (x, places) => {
     if (!x?.issue) return null;
     const n = Number(x.issue);
-    const placed = places.stages.get(n);
-    const issue = places.issues.get(n) || null;
+    // #207: a record filed as a local issue (where: 'local', no url) is that local issue's
+    const key = RoadmapModel.issueKeyOf(n, { local: x.where === 'local' && !x.issueUrl, issues: places.list });
+    const placed = places.stages.get(key);
+    const issue = places.issues.get(key) || null;
     const issueState = issue?.state ? String(issue.state).toLowerCase() : null;
     return { issue: n, issueUrl: x.issueUrl || null, stage: placed?.stage || null, waiting: isWaitingStage(placed), issueState, prState: prStateOf(placed, issue, places) };
   };
@@ -322,7 +326,7 @@ module.exports = (ctx) => {
       const out = await ctx.fileFinding(p.id, finding);
       record = arch.recordFiled(root(), p.id, key, { issue: out.issue, issueUrl: out.issueUrl, reportId, files: (finding.files || []).slice(), at: new Date().toISOString() });
     }
-    if (prioritize && !stagesOf(p).has(Number(record.issue))) await ctx.planFinding(p.id, finding, record.issue);
+    if (prioritize && !filedAt(record, placesOf(p))?.stage) await ctx.planFinding(p.id, finding, record.issue);
     return { filed: filedAt(record, placesOf(p)) };
   }
 
