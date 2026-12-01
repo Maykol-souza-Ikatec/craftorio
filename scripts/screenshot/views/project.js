@@ -47,6 +47,8 @@
 // #730: the Health tab (health) holds the facts, the report and its findings: one finding already filed
 // as issue #10 (its link instead of Create issue) and an older refactor proposal listed under its
 // finding; the Refactor tab and its Product Owner ranking are gone (no "prioritizing" mode).
+// #202: --tab health --mode lizard-prompt: the "install lizard?" prompt (TSX, Python, Rust files unmeasured, no
+// lizard on the engine's machine); --mode lizard-hint: the same without a one-click command, the install prose.
 // #137: --mode filed-closed: that filed finding after its run, issue #10 closed by its merged PR.
 // #154: the Security tab (security): the demo repository with a lock file, a Dockerfile and CI workflows, its
 // tools run once on the recorded outputs (packages/engine/domains/security/security-demo.js): a finding of each
@@ -565,7 +567,33 @@ function stubArchitecture(mode) {
   if (mode === 'city-agents') stubChannel('architecture:agents', (_e, arg) => demoCityAgents(arg && arg.projectId));
   // #375: the Product Owner's saved answers hold the issue's group (read, never asked)
   if (mode === 'city-issue') stubChannel('po:history', () => DEMO_IMPACT_PO);
+  if (mode?.startsWith('lizard-')) stubLizardFacts(mode);
   return { analysis: Boolean(analysis), seedRun: stubSeedRun(mode) };
+}
+
+// #202: the Quality tab's "install lizard?" prompt, whatever this machine has installed: the demo's real facts
+// with code files lizard would measure (TSX, Python, Rust) and no lizard on the engine's machine. --mode
+// lizard-prompt: Install runs the engine's command; lizard-hint: no one-click command (macOS without Homebrew
+// and Python), the install prose instead of the button
+function stubLizardFacts(mode) {
+  const facts = require('@craftorio/engine/domains/project/architecture-facts');
+  const readFacts = facts.readFacts;
+  const files = ['app/layout.tsx', 'app/page.tsx', 'src/lib.rs', 'tools/export.py'];
+  const unmeasured = {
+    count: files.length,
+    extensions: ['.py', '.rs', '.tsx'],
+    files,
+    inline_scripts: ['public/index.html'],
+    install: mode === 'lizard-hint' ? null : 'python3 -m pip install --user lizard',
+    install_hint_key: mode === 'lizard-hint' ? 'setup.install_text_mac.lizard' : null,
+    languages: ['Python', 'Rust', 'TSX'],
+    lizard_installed: false,
+  };
+  facts.readFacts = async (...a) => {
+    const answer = await readFacts(...a);
+    if (!answer?.model?.complexity) return answer;
+    return { ...answer, model: { ...answer.model, complexity: { ...answer.model.complexity, unmeasured_code: unmeasured } } };
+  };
 }
 
 async function showArchitecture({ mode, click, js, project, analysis, seedRun }) {
@@ -664,7 +692,7 @@ async function afterOpen({ args, click, js, project }) {
 
 module.exports = {
   afterOpen,
-  modes: ['analyzing', 'security', 'security-empty', 'security-filed', 'security-first', 'security-missing', 'security-running', 'city', 'city-agents', 'city-issue', 'city-large', 'city-no-folder', 'city-release', 'city-stage', 'city-unmeasured', 'empty', 'error', 'facts-large', 'large', 'loading', 'map-refresh', 'never', 'next-steps', 'next-steps-deps', 'next-steps-deps-failed', 'next-steps-detected', 'next-steps-empty', 'next-steps-no-repo', 'no-folder', 'no-runs', 'not-git', 'seeds', 'seeds-error', 'seeds-running', 'workflows'],
+  modes: ['analyzing', 'security', 'security-empty', 'security-filed', 'security-first', 'security-missing', 'security-running', 'city', 'city-agents', 'city-issue', 'city-large', 'city-no-folder', 'city-release', 'city-stage', 'city-unmeasured', 'empty', 'error', 'facts-large', 'large', 'lizard-hint', 'lizard-prompt', 'loading', 'map-refresh', 'never', 'next-steps', 'next-steps-deps', 'next-steps-deps-failed', 'next-steps-detected', 'next-steps-empty', 'next-steps-no-repo', 'no-folder', 'no-runs', 'not-git', 'seeds', 'seeds-error', 'seeds-running', 'workflows'],
   open,
   run: true,
   seed,
