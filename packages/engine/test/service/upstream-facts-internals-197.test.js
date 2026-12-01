@@ -45,3 +45,45 @@ test('#197 a fork gets its counts once the background fetch ran; recounted local
   await upstreamFetches();
   clearUpstreamFacts();
 });
+
+// a fork whose `upstream` remote (never fetched) has one commit its local main does not have
+function behindByOne(t) {
+  const f = fixture(t, 'canonical');
+  const upstream = path.join(f.tmp, 'upstream.git');
+  git(f.tmp, 'clone', '-q', '--bare', f.origin, upstream);
+  git(f.repo, 'remote', 'add', 'upstream', upstream);
+  const clone = path.join(f.tmp, 'original');
+  git(f.tmp, 'clone', '-q', '-b', 'main', upstream, clone);
+  commit(clone, 'b.txt', 'b\n');
+  git(clone, 'push', '-q', 'origin', 'main');
+  return { id: 'fork', folder: f.repo, isGit: true, fork: { url: 'x', upstream: 'y' } };
+}
+
+test('#197 withUpstreamFacts calls onChange once when the background fetch moves the counts', async (t) => {
+  clearUpstreamFacts();
+  t.after(clearUpstreamFacts);
+  const project = behindByOne(t);
+  const changed = [];
+  const first = await withUpstreamFacts(project, { onChange: (id) => changed.push(id) });
+  await upstreamFetches();
+  assert.equal(first.upstreamBehind, undefined, 'nothing fetched yet: no counts');
+  assert.deepEqual(changed, ['fork'], 'the fetch brought counts the read did not have');
+  const second = await withUpstreamFacts(project, { onChange: (id) => changed.push(id) });
+  await upstreamFetches();
+  assert.equal(second.upstreamBehind, 1);
+  assert.deepEqual(changed, ['fork'], 'a fetch within the interval is not repeated, no second call');
+});
+
+test('#197 a background fetch that brings the counts the read already had does not call onChange', async (t) => {
+  clearUpstreamFacts();
+  t.after(clearUpstreamFacts);
+  const project = behindByOne(t);
+  await withUpstreamFacts(project);
+  await upstreamFetches();
+  clearUpstreamFacts(); // the interval is over: the next read fetches again
+  const changed = [];
+  const read = await withUpstreamFacts(project, { onChange: (id) => changed.push(id) });
+  await upstreamFetches();
+  assert.equal(read.upstreamBehind, 1);
+  assert.deepEqual(changed, [], 'the same counts: the open screen is not told to list again');
+});

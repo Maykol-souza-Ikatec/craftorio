@@ -1,13 +1,12 @@
 // #197 internals: syncWithBase's keepMerges (a suite step's `keep_merges: true`, workflows/sync-fork.yaml) merges
 // a moved base into the branch instead of rebasing it, so a branch that carries a merge keeps it; a conflict
-// aborts the merge and leaves the branch as it was. And withUpstreamFacts' onChange: a background fetch that
-// moves the counts calls it once. Throwaway repositories (test/worktree-helpers.js), no network.
+// aborts the merge and leaves the branch as it was. Throwaway repositories (test/worktree-helpers.js), no network.
+// withUpstreamFacts' onChange: test/service/upstream-facts-internals-197.test.js.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 const { prepareWorktree, syncWithBase } = require('../engine/worktree');
-const { clearUpstreamFacts, upstreamFetches, withUpstreamFacts } = require('../service/upstream-facts');
 const { commit, fixture, git } = require('./worktree-helpers');
 
 async function setup(t) {
@@ -45,27 +44,4 @@ test('#197 syncWithBase keepMerges: a conflict is reported with its files and th
   assert.equal(r.merged, undefined);
   assert.equal(git(f.dir, 'rev-parse', 'HEAD'), head);
   assert.equal(midMerge(f.dir), false, 'no merge left in progress');
-});
-
-test('#197 withUpstreamFacts calls onChange once when the background fetch moves the counts', async (t) => {
-  clearUpstreamFacts();
-  const f = fixture(t, 'canonical');
-  const upstream = path.join(f.tmp, 'upstream.git');
-  git(f.tmp, 'clone', '-q', '--bare', f.origin, upstream);
-  git(f.repo, 'remote', 'add', 'upstream', upstream);
-  const clone = path.join(f.tmp, 'original');
-  git(f.tmp, 'clone', '-q', '-b', 'main', upstream, clone);
-  commit(clone, 'b.txt', 'b\n');
-  git(clone, 'push', '-q', 'origin', 'main');
-  const project = { id: 'fork', folder: f.repo, isGit: true, fork: { url: 'x', upstream: 'y' } };
-  const changed = [];
-  const first = await withUpstreamFacts(project, { onChange: (id) => changed.push(id) });
-  await upstreamFetches();
-  assert.equal(first.upstreamBehind, undefined, 'nothing fetched yet: no counts');
-  assert.deepEqual(changed, ['fork'], 'the fetch brought counts the read did not have');
-  const second = await withUpstreamFacts(project, { onChange: (id) => changed.push(id) });
-  await upstreamFetches();
-  assert.equal(second.upstreamBehind, 1);
-  assert.deepEqual(changed, ['fork'], 'a fetch within the interval is not repeated, no second call');
-  clearUpstreamFacts();
 });
