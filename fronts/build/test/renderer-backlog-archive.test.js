@@ -153,7 +153,8 @@ test('a fourth state chip Archived; Closed shows the other closed issues (the ch
 });
 
 test('archived issues have Restore (data-restore), which calls api.restoreIssues for the project', () => {
-  assert.match(src, /data-restore="\$\{i\.number\}"/);
+  // #207: by issue key ("L-n" a local issue), so a local and a platform issue with the same number stay apart
+  assert.match(src, /data-restore="\$\{RoadmapModel\.issueKey\(i\)\}"/);
   assert.match(src, />\$\{t\('backlog\.restore'\)\}</);
   assert.equal(en['backlog.restore'], 'Restore');
   assert.match(src, /api\.restoreIssues\(bl\.projectId, /);
@@ -184,7 +185,8 @@ test('#648 Enrich writes the issue\'s spec in the Documents editor: writeDocForC
   const body = chunk('enrichIssue');
   assert.ok(body, 'enrichIssue found');
   assert.match(body, /window\.writeDocForCard\(\{/);
-  assert.match(body, /issue: \{ number: issue\.number, url: issue\.url, title: issue\.title \}/);
+  // #207: a local issue (no URL) is marked local, so the document never resolves to a platform issue
+  assert.match(body, /issue: \{ number: issue\.number, url: issue\.url, title: issue\.title, \.\.\.\(issue\.local && !issue\.url \? \{ local: true \} : \{\}\) \}/);
   assert.match(body, /projectId: bl\.projectId/);
   assert.match(body, /prompt: window\.DuoIssue\?\.issuePrompt\(full\)/);
   assert.doesNotMatch(body, /showView\('duo'\)|writer-reviewer/, 'Write & Review is no longer opened');
@@ -195,7 +197,9 @@ test('choosing Enrich closes the menu, then starts writing the issue\'s spec (en
   const handler = /const enrich = e\.target\.closest\('\[data-enrich\]'\)[\s\S]*?if \(enrich\) \{([^\n}]*)\}/.exec(src)?.[1] || '';
   assert.ok(handler, 'the Enrich click handler is found');
   assert.match(handler, /bl\.menu = null/);
-  assert.match(handler, /enrichIssue\(Number\(enrich\.dataset\.enrich\)\)/);
+  // #207: the issue key as written ("L-n" a local issue), never Number() of it
+  assert.match(handler, /enrichIssue\(enrich\.dataset\.enrich\)/);
+  assert.doesNotMatch(handler, /Number\(enrich\.dataset\.enrich\)/);
 });
 
 test('a list row ends with the issue menu (or Restore) instead of the expand chevron', () => {
