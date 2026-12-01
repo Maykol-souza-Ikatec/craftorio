@@ -632,6 +632,10 @@ registerView({
       if ((e.key === 'Enter' || e.key === ' ') && e.target.closest('[data-pcm-row]')) { e.preventDefault(); window.ProjectConflictMap?.onClick(e); }
     });
     $('#btn-project-refresh').onclick = () => loadProjectRuns();
+    // #197: a background fetch of `upstream` moved this fork's counts: the open page reads its record again
+    api.onProjectsChanged?.((ev) => {
+      if (state.pv && (!ev?.projectId || ev.projectId === state.pv.id) && !$('#view-project')?.classList.contains('hidden')) loadProjectRuns('refresh');
+    });
     $('#project-show-sim').onchange = (e) => { if (state.pv) { state.pv.showSim = e.target.checked; loadProjectRuns(); } };
     let searchTimer = null;
     $('#project-run-search').oninput = (e) => {

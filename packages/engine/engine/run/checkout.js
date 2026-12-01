@@ -602,12 +602,16 @@ const methods = {
   // remote workflow (its branch may be pushed: rebasing it would rewrite a pushed history). A log line
   // only when the base moved or did not apply; the next agent turn is told (baseSyncNote). A rebase
   // that could not be aborted (`blocked`) blocks the round (suiteRound). null: nothing checked.
+  // #197 `keep_merges: true` (workflows/sync-fork.yaml): the moved base is merged into the branch instead
+  // of rebasing it (a rebase would replay a fork's merge of the original and drop its conflict
+  // resolutions); the suite's base check stays on.
   async bringBaseIn(step) {
     const wt = this.worktree;
     if (!wt?.dir || !wt.base || wt.remote !== false || step.base_check === false) return null;
+    const keepMerges = step.keep_merges === true;
     let sync;
     try {
-      sync = await syncWithBase({ repo: wt.repo, dir: wt.workDir || wt.dir, base: wt.base });
+      sync = await syncWithBase({ repo: wt.repo, dir: wt.workDir || wt.dir, base: wt.base, keepMerges });
     } catch (e) {
       this.emitEvent('log', { level: 'warn', kind: 'base_sync', step_id: step.id, message: `${step.id}: could not bring ${wt.base} into the branch (${e.message.split('\n')[0]}): tested as it is` });
       return null;
@@ -619,7 +623,9 @@ const methods = {
       this.emitEvent('log', { level: 'error', kind: 'base_sync', step_id: step.id, message: `${step.id}: ${sync.blocked}` });
     } else if (sync.moved) {
       this.emitEvent('log', { level: 'info', kind: 'base_sync', step_id: step.id, message: `${step.id}: brought ${wt.base} (${tip}) into the branch: ${sync.count} commit(s)${list}` });
-      const note = `Before the ${step.id} round the orchestrator rebased the branch onto ${wt.base} (${tip}), which had moved: it got ${sync.count} commit(s)${list}. Your earlier commits now sit on top of them.`;
+      const note = sync.merged
+        ? `Before the ${step.id} round the orchestrator merged ${wt.base} (${tip}), which had moved, into the branch: it got ${sync.count} commit(s)${list}. Your earlier commits and merges are kept.`
+        : `Before the ${step.id} round the orchestrator rebased the branch onto ${wt.base} (${tip}), which had moved: it got ${sync.count} commit(s)${list}. Your earlier commits now sit on top of them.`;
       this.baseSyncNote = this.baseSyncNote ? `${this.baseSyncNote}\n${note}` : note;
     } else if (sync.conflict || sync.skipped) {
       const why = sync.conflict ? `it conflicts with the branch${sync.files.length ? ` in ${sync.files.join(', ')}` : ''}` : sync.skipped;

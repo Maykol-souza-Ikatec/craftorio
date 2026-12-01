@@ -607,6 +607,20 @@ async function rebaseOnto(dir, ref, root) {
   }
 }
 
+// #197: merges <ref> into the worktree's HEAD (a merge commit; syncWithBase keepMerges). A failure lists the
+// unmerged files and aborts the merge left in progress → { ok, files, error, aborted } like rebaseOnto
+async function mergeInto(dir, ref, root) {
+  try {
+    await git([...(await identityArgs(root)), 'merge', '--no-edit', '--end-of-options', ref], dir);
+    return { ok: true, files: [], error: null, aborted: true };
+  } catch (e) {
+    const files = String(await tryGit(['diff', '--name-only', '--diff-filter=U'], dir) || '').split('\n').filter(Boolean);
+    const inProgress = async () => !!(await tryGit(['rev-parse', '-q', '--verify', 'MERGE_HEAD'], dir));
+    if (await inProgress()) await tryGit(['merge', '--abort'], dir);
+    return { ok: false, files, error: String(e.message).split('\n')[0], aborted: !(await inProgress()) };
+  }
+}
+
 /**
  * Merges the run's branch into the local base branch, without GitHub/GitLab and without pushing
  * (orchestrator.worktree.remote: false + a transition with `merge: local`).
@@ -678,9 +692,12 @@ async function mergeLocally({ repo, dir, base, log = () => {}, keepMerges = fals
  * never tested). The base is never modified, nothing is fetched or pushed.
  * @returns {Promise<object|null>} null without a git repository or a local base; else { moved,
  *   conflict, files, skipped, blocked, base, base_commit (the base commit the HEAD now sits on), from, to,
- *   count, commits: ['<sha> <subject>', ...] (the base commits brought in, or that did not apply) }
+ *   count, commits: ['<sha> <subject>', ...] (the base commits brought in, or that did not apply), merged }
+ * #197 keepMerges (a suite step's `keep_merges: true`, workflows/sync-fork.yaml): the moved base is merged
+ * into the HEAD (a merge commit) instead of rebasing it, so a branch that carries a merge keeps it and its
+ * conflict resolutions; a conflict aborts the merge the same way.
  */
-async function syncWithBase({ repo, dir, base }) {
+async function syncWithBase({ repo, dir, base, keepMerges = false }) {
   const root = await repoRoot(repo);
   const ref = `refs/heads/${base}`;
   if (!root || !base || !(await refExists(root, ref))) return null;
@@ -696,14 +713,16 @@ async function syncWithBase({ repo, dir, base }) {
     result.skipped = 'the worktree has uncommitted changes';
     return result;
   }
-  const r = await rebaseOnto(dir, ref, root);
+  const r = keepMerges ? await mergeInto(dir, ref, root) : await rebaseOnto(dir, ref, root);
+  const how = keepMerges ? 'merge of' : 'rebase onto';
   if (!r.ok) {
-    if (!r.aborted) result.blocked = `the rebase onto ${base} failed (${r.error}) and could not be aborted: the worktree ${dir} is mid-rebase; run \`git rebase --abort\` there, then resume`;
+    if (!r.aborted) result.blocked = `the ${how} ${base} failed (${r.error}) and could not be aborted: the worktree ${dir} is mid-${keepMerges ? 'merge' : 'rebase'}; run \`git ${keepMerges ? 'merge' : 'rebase'} --abort\` there, then resume`;
     else if (r.files.length) { result.conflict = true; result.files = r.files; }
-    else result.skipped = `the rebase failed: ${r.error}`;
+    else result.skipped = `the ${keepMerges ? 'merge' : 'rebase'} failed: ${r.error}`;
     return result;
   }
   result.moved = true;
+  if (keepMerges) result.merged = true;
   result.base_commit = tip;
   result.to = await git(['rev-parse', 'HEAD'], dir);
   return result;

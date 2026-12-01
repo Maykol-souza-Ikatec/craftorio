@@ -90,6 +90,7 @@ const PUSHED_EVENTS = [
   'notifications:changed',
   'onboarding:changed',
   'oracle:changed',
+  'projects:changed',
   'release:changed',
   'run:event',
   'run:meta',

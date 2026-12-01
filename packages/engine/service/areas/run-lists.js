@@ -169,7 +169,7 @@ module.exports = (ctx) => {
     // #197: the page replaces its record with this one: the fork's upstream facts too, a live run of the project
     // (every run in progress, whatever the page's filter) and the sync's estimate from its past syncs
     const activeRuns = typeof ctx.activeRuns === 'function' ? ctx.activeRuns() : [];
-    return { project: await withUpstreamFacts(project, { activeRuns, runs: all }), local: backlog.readLocal(ctx.ws.backlog, project.id), ...rest, runs: await Promise.all(page.map((x) => runListItem(x.r))) };
+    return { project: await withUpstreamFacts(project, { activeRuns, runs: all, onChange: projectsChanged }), local: backlog.readLocal(ctx.ws.backlog, project.id), ...rest, runs: await Promise.all(page.map((x) => runListItem(x.r))) };
   }
 
   // The runs of every project, each with the project it belongs to: one page (opts above), every run
@@ -189,8 +189,14 @@ module.exports = (ctx) => {
     return { ...rest, runs: await Promise.all(page.map((x) => runListItem(x.r, x.project))) };
   }
 
+  // #197: a background fetch of `upstream` moved a fork's counts: the open Projects screen or project page lists again
+  function projectsChanged(projectId) {
+    try { ctx.events?.emit('projects:changed', { projectId, upstream: true }); } catch (e) { console.error('projects:changed:', e.message); }
+  }
+
   return {
     listAllRuns,
     projectRuns,
+    projectsChanged,
   };
 };

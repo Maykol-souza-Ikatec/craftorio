@@ -17,8 +17,8 @@
 #   - approve_sync (you): the commits brought in, the release tags crossed, the conflicts and the test result.
 #     Approve lands it: Local merges into the local <base> and pushes the fork's <base> (push_main pushes to
 #     origin, the fork); Remote opens a pull request on the fork. Reject lands nothing: the branch is kept.
-#   - The merge commit is never rebased: the suite skips the base check (base_check: false) and every
-#     `merge: local` has keep_merges (a local <base> that moved meanwhile is merged into the branch).
+#   - The merge commit is never rebased: the suite step and every `merge: local` have keep_merges (a local
+#     <base> that moved meanwhile is merged into the branch); the suite's base check stays on.
 #   - Never pushes to upstream: the original is only fetched.
 # =============================================================================
 apiVersion: craftorio/v1
@@ -201,9 +201,10 @@ steps:
     display: Build and test suite
     scope: full
     command: "{{ inputs.test_command }}"
-    # never rebase the branch onto the local base before the suite (bringBaseIn): a rebase would replay the
-    # original's merged commits as copies and drop the conflict resolutions
-    base_check: false
+    # a local base that moved is merged into the branch before the suite (bringBaseIn), never rebased: a rebase
+    # would replay the original's merged commits as copies and drop the conflict resolutions. The base check
+    # stays on: failures already on the fork's base are told apart (#405)
+    keep_merges: true
     transitions:
       - when: "true"
         goto: approve_sync

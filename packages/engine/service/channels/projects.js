@@ -48,9 +48,11 @@ module.exports = (ctx) => [
     schema: { result: listOf(OBJECT) },
     fn: () => {
       const activeRuns = typeof ctx.activeRuns === 'function' ? ctx.activeRuns() : [];
-      return Promise.all(projects.listProjects(ctx.ws.projects).map(projects.withManifest).map((p) => withUpstreamFacts(p, { activeRuns })));
+      return Promise.all(projects.listProjects(ctx.ws.projects).map(projects.withManifest).map((p) => withUpstreamFacts(p, { activeRuns, onChange: (id) => ctx.projectsChanged?.(id) })));
     },
   },
+  // #197: { projectId, upstream: true } when a background fetch of `upstream` moved a fork's counts (ctx.projectsChanged)
+  { event: 'projects:changed', method: 'onProjectsChanged' },
   { channel: 'projects:create', method: 'createProject', params: 'data', schema: { params: PROJECT_DATA, result: OBJECT }, fn: (data) => projects.createProject(ctx.ws.projects, requireObject(data, 'project'), { reposDir: ctx.ws.repos }) },
   { channel: 'projects:update', method: 'updateProject', params: ['id', 'patch'], schema: { params: args({ id: PROJECT_ID, patch: PROJECT_DATA }, ['id']), result: OBJECT }, fn: ({ id, patch }) => projects.updateProject(ctx.ws.projects, requireId(id, 'project id'), patch) },
   // #742: a bare id (the record only) or { id, deleteFolder, confirmed, confirmName } (service/areas/project-remove.js)

@@ -111,6 +111,8 @@ registerView({
     $('#projects-list').onclick = onProjectsClick;
     $('#btn-new-project').onclick = () => window.ProjectWizard.open();
     $('#btn-projects-folder').onclick = () => api.openPath(state.ws.projects);
+    // #197: a background fetch of `upstream` moved a fork's counts: the open screen lists again
+    api.onProjectsChanged?.(() => { if (!$('#view-projects')?.classList.contains('hidden')) refreshProjects(); });
   },
   show: refreshProjects,
 });

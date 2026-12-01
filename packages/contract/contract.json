@@ -11901,6 +11901,10 @@
    }
   },
   {
+   "event": "projects:changed",
+   "method": "onProjectsChanged"
+  },
+  {
    "channel": "projects:create",
    "method": "createProject",
    "params": "data",

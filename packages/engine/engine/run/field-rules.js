@@ -160,6 +160,8 @@
     // #212: affected = the affected test files each visit, the whole suite once when they pass;
     // #324: failed = whole first, then the files that failed in the previous round and the whole suite
     entry('steps[].scope', ['suite'], 'one of', 'scope must be affected, failed or full.', { values: ['affected', 'failed', 'full'], template: true, elsewhere: 'skip' }),
+    // #197: the moved local base is merged into the branch before the round instead of rebasing it (sync-fork.yaml)
+    entry('steps[].keep_merges', ['suite'], 'boolean', 'keep_merges must be true or false.', { elsewhere: 'skip' }),
     // #220: given test files only, and `expect: red` for tests written before the code (the red check);
     // #355: `expect: green` for tests that pin the current behaviour (they must pass on the unchanged code)
     entry('steps[].files', ['suite'], 'file list', 'files must be a file list: a template or a list of paths.', { template: true, elsewhere: 'skip' }),
