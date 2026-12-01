@@ -27,7 +27,9 @@ const path = require('path');
 const {
   isFinished,
   isRelease,
-  refNumber,
+  issueKey,
+  issueKeyOf,
+  issueLabel,
   reorganizable,
   reorganizeLayout,
   testsLater,
@@ -51,12 +53,15 @@ function reorganized(roadmap, arrangement, { workflows = null } = {}) {
   if (!planned.length) throw refused('Nothing is planned on this roadmap: only planned items can be reorganized.');
   if (Array.isArray(arrangement?.seen)) {
     const seen = new Set(arrangement.seen.map(String));
-    const fresh = planned.filter(({ item }) => !seen.has(String(item.id))).flatMap(({ item }) => itemIssues(item).map((i) => `#${i.number}`));
+    const fresh = planned.filter(({ item }) => !seen.has(String(item.id))).flatMap(({ item }) => itemIssues(item).map(issueLabel));
     if (fresh.length) throw refused(`The roadmap changed since this proposal: ${fresh.join(', ')} ${fresh.length > 1 ? 'were' : 'was'} planned since. Ask the Product Owner again.`);
   }
   const plannedItems = new Map(planned.map(({ item }) => [item.id, item]));
-  const issues = new Map(planned.flatMap(({ item }) => itemIssues(item).map((i) => [i.number, i])));
-  const heldIssues = new Set(stagesIn.flatMap((s) => (s.items || []).filter((x) => held(x, s) && !isFinished(x) && !testsLater(x)).flatMap((x) => itemIssues(x).map((i) => i.number))));
+  // #207: by issue key: a local L-17 and the platform's #17 are two issues; a bare number of the arrangement
+  // names the planned platform issue, else the planned local one (issueKeyOf)
+  const issues = new Map(planned.flatMap(({ item }) => itemIssues(item).map((i) => [issueKey(i), i])));
+  const keyOf = (r) => issueKeyOf(r, { issues: [...issues.values()] });
+  const heldIssues = new Set(stagesIn.flatMap((s) => (s.items || []).filter((x) => held(x, s) && !isFinished(x) && !testsLater(x)).flatMap((x) => itemIssues(x).map(issueKey))));
   const layout = (count) => reorganizeLayout(roadmap.stages, count);
   const heldStages = new Set(layout(0).filter((e) => e.held).map((e) => e.stage.id));
   const stored = new Map(stagesIn.map((s) => [s.id, s]));
@@ -66,12 +71,12 @@ function reorganized(roadmap, arrangement, { workflows = null } = {}) {
   const once = (id) => (id && !used.has(id) ? (used.add(id), id) : null);
   const item = (raw) => {
     // only the issues of planned items: never one held, nor one taken off the roadmap since the proposal
-    const refs = (Array.isArray(raw?.issues) ? raw.issues : []).filter((r) => issues.has(refNumber(r)) && !heldIssues.has(refNumber(r)));
-    const list = [...new Map(refs.map((r) => [refNumber(r), issues.get(refNumber(r))])).values()];
+    const keys = (Array.isArray(raw?.issues) ? raw.issues : []).map(keyOf).filter((k) => issues.has(k) && !heldIssues.has(k));
+    const list = [...new Map(keys.map((k) => [k, issues.get(k)])).values()];
     if (!list.length) return null;
     const old = plannedItems.has(raw.id) && once(raw.id) ? plannedItems.get(raw.id) : null;
     const workflow = path.basename(String(raw.workflow || old?.workflow || ''));
-    const sources = old ? [old] : planned.map((p) => p.item).filter((x) => itemIssues(x).some((i) => list.some((l) => refNumber(l) === i.number)));
+    const sources = old ? [old] : planned.map((p) => p.item).filter((x) => itemIssues(x).some((i) => list.includes(issues.get(issueKey(i)))));
     // a merge takes the fields of a source item on its workflow (inputs, its name), never its id; mock when a source was
     const same = sources.find((x) => path.basename(String(x.workflow || '')) === workflow);
     const base = old ? { ...old } : { inputs: same?.inputs, mock: sources.some((x) => !!x.mock) };

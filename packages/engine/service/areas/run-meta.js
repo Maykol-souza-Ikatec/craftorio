@@ -61,7 +61,9 @@ module.exports = (ctx) => {
   }
 
   // { title, customTitle } of a run in progress (meta.json, the run it resumes, its issue or task)
-  const liveTitle = (run) => runs.runTitle(ctx.ws.runs, run.runId, { issues: run.issues, inputs: run.inputs });
+  // #207: a run recorded (or resumed) before #207 has its local issues marked first, as the lists do (run-lists.js)
+  const marked = (issues, projectId) => (ctx.withLocalRunIssues && Array.isArray(issues) ? ctx.withLocalRunIssues({ issues }, projectId).issues : issues);
+  const liveTitle = (run) => runs.runTitle(ctx.ws.runs, run.runId, { issues: marked(run.issues, run.projectId), inputs: run.inputs });
 
   const prTimer = setInterval(() => {
     for (const run of ctx.active.values()) refreshLivePr(run, 0).catch((e) => console.error('run PR:', e.message));
@@ -86,7 +88,7 @@ module.exports = (ctx) => {
     runPr.writeTitle(dir, title);
     const run = ctx.active.get(id);
     const r = run ? null : runs.readRun(ctx.ws.runs, id);
-    const out = { runId: id, ...runs.runTitle(ctx.ws.runs, id, run ? { issues: run.issues, inputs: run.inputs } : { issues: r?.issues, task: r?.task }) };
+    const out = { runId: id, ...runs.runTitle(ctx.ws.runs, id, run ? { issues: marked(run.issues, run.projectId), inputs: run.inputs } : { issues: marked(r?.issues, r?.projectId), task: r?.task }) };
     events.emit('run:meta', out);
     return out;
   }

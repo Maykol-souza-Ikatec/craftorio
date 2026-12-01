@@ -42,7 +42,13 @@ const workspace = require('../../domains/workspace/workspace');
 const { resolveCommand } = require('../../engine/providers');
 const { awaitsOwner } = require('../../domains/backlog/issue-author');
 const { isArchived } = require('@craftorio/shared/backlog-archive');
-const { isRelease, stageCount } = require('@craftorio/shared/roadmap-model');
+const {
+  isRelease,
+  issueKey,
+  issueKeyOf,
+  keyLabel,
+  stageCount,
+} = require('@craftorio/shared/roadmap-model');
 const { clientError, requireObject } = require('../common');
 const {
   productOwnerWorkflows,
@@ -139,8 +145,11 @@ module.exports = (ctx) => {
   ctx.productOwnerAgentOptions = agentOptions;
 
   // ---- the inbox's mechanical kinds (#240): the code of the owner's own buttons ------------------
-  const numbersOf = (list) => [...new Set((Array.isArray(list) ? list : [list]).map(Number).filter((n) => Number.isInteger(n) && n > 0))];
-  const refs = (numbers) => numbers.map((n) => `#${n}`).join(', ');
+  // #207: issue keys ("L-<n>" a local issue; a bare number the platform's issue, else the local one, issueKeyOf)
+  const keysOf = (list, issues = []) => [...new Set((Array.isArray(list) ? list : [list]).filter((v) => v != null && v !== '')
+    .map((v) => issueKeyOf(v, { issues })).filter((k) => typeof k === 'string' || (Number.isInteger(k) && k > 0)))];
+  const refs = (keys) => keys.map(keyLabel).join(', ');
+  const issueAt = (issues, key) => issues.find((i) => issueKey(i) === key);
   const syncedIssues = (id) => {
     const issues = backlog.projectBacklog(ctx.ws.backlog, projects.readProject(ctx.ws.projects, id))?.issues;
     if (!issues) throw new Error('Sync the backlog first: the Product Owner plans the synced issues.');
@@ -152,7 +161,8 @@ module.exports = (ctx) => {
     // the Backlog's Assign with Run now (#446; the kind keeps its old name): the issues become a new
     // last roadmap stage on a workflow, started on its own ({ issues, workflow, inputs?, group? })
     'queue.assign': async (p, { mock }) => {
-      const numbers = numbersOf(p.issues ?? p.numbers);
+      const known = backlog.projectBacklog(ctx.ws.backlog, projects.readProject(ctx.ws.projects, p.projectId))?.issues || [];
+      const numbers = keysOf(p.issues ?? p.numbers, known);
       if (!numbers.length) throw new Error('Say which issues to run (issues).');
       if (!p.workflow) throw new Error('Say which workflow runs them (workflow).');
       const kept = ctx.keptWorkForIssues(numbers);
@@ -164,16 +174,16 @@ module.exports = (ctx) => {
     // the workflow defaults to the project's default workflow (#486, #790: the project order, never a setting), as the Product Owner's own plans do
     'roadmap.add': async (p) => {
       const id = p.projectId;
-      const numbers = numbersOf(p.issues);
-      if (!numbers.length) throw new Error('Say which issues to add (issues).');
       const issues = syncedIssues(id);
-      const unknown = numbers.filter((n) => !issues.some((i) => i.number === n));
+      const numbers = keysOf(p.issues, issues);
+      if (!numbers.length) throw new Error('Say which issues to add (issues).');
+      const unknown = numbers.filter((n) => !issueAt(issues, n));
       if (unknown.length) throw new Error(`${refs(unknown)} ${unknown.length > 1 ? 'are' : 'is'} not in the synced backlog.`);
       // propose leaves archived issues out silently: refuse them here, so none is reported as added
-      const archived = numbers.filter((n) => isArchived(issues.find((i) => i.number === n)));
+      const archived = numbers.filter((n) => isArchived(issueAt(issues, n)));
       if (archived.length) throw new Error(`${refs(archived)} ${archived.length > 1 ? 'are' : 'is'} archived: restore ${archived.length > 1 ? 'them' : 'it'} in the Backlog before planning. Nothing was added.`);
       // #90: and an outside issue the owner has not approved
-      const waiting = numbers.filter((n) => awaitsOwner(issues.find((i) => i.number === n)));
+      const waiting = numbers.filter((n) => awaitsOwner(issueAt(issues, n)));
       if (waiting.length) throw new Error(`${refs(waiting)} came from outside the project: approve ${waiting.length > 1 ? 'them' : 'it'} in the Backlog first. Nothing was added.`);
       const project = projects.readProject(ctx.ws.projects, id);
       const files = projectListing(ctx, project).filter((w) => w.inputs?.task).map((w) => w.file);
@@ -184,7 +194,7 @@ module.exports = (ctx) => {
       const { roadmap, dropped } = roadmaps.propose(ctx.ws.backlog, id, [{ items }], { issues, alive: ctx.runAlive });
       const added = numbers.filter((n) => !dropped.includes(n));
       if (!added.length) throw new Error(`${refs(numbers)} ${numbers.length > 1 ? 'are' : 'is'} already planned in the roadmap: nothing was added.`);
-      return { text: `${added.map((n) => `#${n} ${issues.find((i) => i.number === n).title}`).join('; ')}: added to the roadmap in stage ${stageCount(roadmap)} (${workflow})${dropped.length ? `; ${refs(dropped)} already planned` : ''}.` };
+      return { text: `${added.map((n) => `${keyLabel(n)} ${issueAt(issues, n).title}`).join('; ')}: added to the roadmap in stage ${stageCount(roadmap)} (${workflow})${dropped.length ? `; ${refs(dropped)} already planned` : ''}.` };
     },
     // the Roadmap's drag of a planned item to another stage ({ itemId, stage: its number, 1-based; one past the last adds a stage })
     // #555: the number counts the stages only, not the release entries between them

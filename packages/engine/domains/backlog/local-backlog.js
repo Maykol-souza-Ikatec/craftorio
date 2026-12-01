@@ -6,8 +6,9 @@
 // calls a platform CLI or git: nothing leaves the machine.
 // #207: a local issue's identity is `local: true` with its number, shown "L-<n>" (roadmap-model.js issueKey /
 // issueLabel), never a bare number: the platform keeps numbering issues and PRs on one counter and later reaches the
-// local numbers, so a sync no longer renumbers them (renumberLocalIssues stays for the files a sync renumbered before),
-// and every copy of a local issue (a roadmap item's, a run's record) carries `local: true`. markLocalRefs gives it to
+// local numbers, so a sync no longer renumbers them. The files a sync renumbered before keep their `was` history,
+// which renumberedFrom reads; renumberLocalIssues has no caller in the app since #207: it stays only as the writer of
+// that format, which the tests use to build a pre-#207 file. Every copy of a local issue (a roadmap item's, a run's record) carries `local: true`. markLocalRefs gives it to
 // the copies saved before #207 (no url, no `local`), as closeMergedLocalIssues always read them.
 // packages/engine/domains/backlog/backlog.js readBacklog joins these issues to the synced ones; once a repository
 // is added the owner may file them on the platform (fileLocalIssues, backlog:file-local: a preview, then the only

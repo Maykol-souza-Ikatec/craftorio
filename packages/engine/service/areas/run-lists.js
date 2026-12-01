@@ -17,6 +17,7 @@ const { defaultTitle } = require('../../domains/run/run-pr');
 const roadmaps = require('../../domains/roadmap/roadmap');
 const workspace = require('../../domains/workspace/workspace');
 const { artifactIndex } = require('../../domains/run/run-artifacts');
+const { issueLabel } = require('@craftorio/shared/roadmap-model');
 const { runCost } = require('@craftorio/shared/session-cost');
 const { cliReason, sessionView } = require('../common');
 const { withUpstreamFacts } = require('../upstream-facts');
@@ -63,8 +64,10 @@ module.exports = (ctx) => {
     if (issues === r.issues) return r;
     return { ...r, issues, ...(r.customTitle ? {} : { title: defaultTitle({ issues, task: r.task }) }) };
   }
+  // the one place a recorded run's issues are marked: the lists, the search, runs:active and runs:title (run-meta.js)
+  ctx.withLocalRunIssues = withLocalIssues;
 
-  const liveIds = () =>new Set([...ctx.active.entries()].filter(([, run]) => run.status === 'running').map(([id]) => id));
+  const liveIds = () => new Set([...ctx.active.entries()].filter(([, run]) => run.status === 'running').map(([id]) => id));
   const statusOf = (r) => (ctx.active.get(r.runId)?.status === 'running' ? 'running' : r.status);
 
   // project: { id, name } of the run's project in Workflows › Runs (undefined in a project's list)
@@ -114,8 +117,10 @@ module.exports = (ctx) => {
     };
   }
 
-  function searchText(r, project) {
-    const issues = (r.issues || []).map((i) => (i && typeof i === 'object' ? `#${i.number} ${i.title || ''}` : `#${i}`));
+  // #207: the issues as the row shows them ("L-n" a local one, withLocalIssues), so the search finds what is shown
+  function searchText(recorded, project, projectId = project?.id) {
+    const r = withLocalIssues(recorded, projectId);
+    const issues = (r.issues || []).map((i) => (i && typeof i === 'object' ? `${issueLabel(i)} ${i.title || ''}` : `#${i}`));
     return [r.title, r.task, r.workflow, r.runId, project?.name, ...issues].filter(Boolean).join('\n').toLowerCase();
   }
 
@@ -140,7 +145,7 @@ module.exports = (ctx) => {
       if (key) perWorkflow.set(key, (perWorkflow.get(key) || 0) + 1);
     }
     const workflows = [...perWorkflow].map(([file, count]) => ({ workflow: file, count })).sort((a, b) => a.workflow.localeCompare(b.workflow));
-    const found = q ? real.filter((x) => searchText(x.r, x.project).includes(q)) : real;
+    const found = q ? real.filter((x) => searchText(x.r, x.project, x.project?.id || opts.projectId).includes(q)) : real;
     const counts = Object.fromEntries(Object.entries(RUN_FILTERS).map(([id, fn]) => [id, found.filter((x) => fn(x.status)).length]));
     const fn = RUN_FILTERS[opts.filter] || RUN_FILTERS.all;
     const shown = found.filter((x) => fn(x.status));
@@ -187,7 +192,7 @@ module.exports = (ctx) => {
     const project = projects.listProjects(ctx.ws.projects).find((p) => p.id === id);
     if (!project) throw new Error(`Project not found: ${id}`);
     const all = runs.runsForProject(await runs.listRunsAsync(ctx.ws.runs, { live: liveIds() }), project);
-    const { page, ...rest } = pageOf(all, opts);
+    const { page, ...rest } = pageOf(all, { ...opts, projectId: project.id });
     // #197: the page replaces its record with this one: the fork's upstream facts too, a live run of the project
     // (every run in progress, whatever the page's filter) and the sync's estimate from its past syncs
     const activeRuns = typeof ctx.activeRuns === 'function' ? ctx.activeRuns() : [];

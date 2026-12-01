@@ -88,7 +88,8 @@
   const NO_PROJECT = 'Choose a project in the Backlog first: the Product Owner plans for the project of the Backlog\'s project select.';
   const $p = (sel) => document.querySelector(sel);
   const actions = () => window.BacklogActions;
-  const issueOf = (n) => (actions()?.data()?.issues || []).find((i) => i.number === n);
+  const RM = () => globalThis.RoadmapModel; // #207: issueOf by issue key ("L-<n>" a local issue, a number the platform's, else the local one: issueKeyOf)
+  const issueOf = (n) => { const all = actions()?.data()?.issues || [], key = RM() ? RM().issueKeyOf(n, { issues: all }) : n; return all.find((i) => (RM() ? RM().issueKey(i) : i.number) === key); };
   const avatar = (st = 'idle') => (window.Robots ? Robots.svg('product-owner', st, { bubble: false, plaque: '' }) : '');
   // #148: the simulated answers the picker forces (ids of MOCK_SCENARIOS, packages/engine/domains/po/product-owner.js); `mode`:
   // the drawer switches to the mode it answers in
@@ -671,8 +672,8 @@
     $p('#po-attached').innerHTML = attached ? `<span class="muted small">${t('backlog_po.attached')}</span>${po.attached.map((n) => {
       const i = issueOf(n);
       const closed = i?.state === 'closed';
-      const tip = `${i ? `#${n} ${i.title}` : `#${n} (not synced)`}${closed ? ' · closed: left out of the proposal' : ''}`;
-      return `<span class="badge po-file${closed ? ' closed' : ''}" title="${esc(tip)}"><span>#${n}</span> <span class="muted">${esc(i?.title || '')}</span><button type="button" data-po-unattach-issue="${n}" aria-label="${t('backlog_po.remove_n', { n })}"${po.busy ? ' disabled' : ''}>×</button></span>`;
+      const label = RM() ? RM().keyLabel(n) : `#${n}`, tip = `${i ? `${label} ${i.title}` : `${label} (not synced)`}${closed ? ' · closed: left out of the proposal' : ''}`;
+      return `<span class="badge po-file${closed ? ' closed' : ''}" title="${esc(tip)}"><span>${esc(label)}</span> <span class="muted">${esc(i?.title || '')}</span><button type="button" data-po-unattach-issue="${n}" aria-label="${typeof n === 'string' ? t('backlog_po.remove_name', { name: esc(label) }) : t('backlog_po.remove_n', { n })}"${po.busy ? ' disabled' : ''}>×</button></span>`;
     }).join('')}<button class="link-btn small" type="button" data-po-unattach-all${po.busy ? ' disabled' : ''} title="${t('backlog_po.ask_about_the_whole_backlog_again')}">${t('backlog_po.clear')}</button>` : '';
     // #28: registering an issue takes screenshots: the shared paste hint (packages/ui-kit/paste-image.js) too
     $p('#po-question').placeholder = issueMode
@@ -895,7 +896,7 @@
   };
   $p('#po-attached').onclick = (e) => {
     const one = e.target.closest('[data-po-unattach-issue]');
-    if (one) po.attached = po.attached.filter((n) => n !== Number(one.dataset.poUnattachIssue));
+    if (one) po.attached = po.attached.filter((n) => String(n) !== one.dataset.poUnattachIssue); // #207: a key, "L-<n>" or a number
     else if (e.target.closest('[data-po-unattach-all]')) po.attached = [];
     else return;
     render();
