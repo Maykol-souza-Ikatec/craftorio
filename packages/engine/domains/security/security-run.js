@@ -114,6 +114,7 @@ const DOWNLOADS = 'https://api.npmjs.org/downloads/point/last-week';
 const FETCH_TIMEOUT_MS = 15e3;
 const INSTALL_SCRIPTS = ['preinstall', 'install', 'postinstall'];
 
+/** @param {string} url @param {Function} fetchFn @param {AbortSignal | null} [signal] */
 async function fetchJson(url, fetchFn, signal = null) {
   const timeout = AbortSignal.timeout(FETCH_TIMEOUT_MS);
   const res = await fetchFn(url, { headers: { accept: 'application/json' }, signal: signal ? AbortSignal.any([signal, timeout]) : timeout });

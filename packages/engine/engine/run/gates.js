@@ -390,7 +390,8 @@ const methods = {
   // #166: the owner approved a dependency gate: each install script it showed is allowed once, for that package
   // and version (the workspace's security/install-scripts.json, next to runs/; the next check does not ask again)
   allowApprovedInstallScripts(dependencies) {
-    const scripts = (dependencies?.packages || []).filter((p) => p.installScript && (p.warnings || []).includes('install_script'));
+    // the warning decides (the registry may not have said what the script runs: installScript null)
+    const scripts = (dependencies?.packages || []).filter((p) => (p.warnings || []).includes('install_script'));
     if (!scripts.length || this.mock) return;
     const root = path.dirname(path.dirname(this.runDir));
     for (const p of scripts) {

@@ -38,6 +38,10 @@
 // Not cached yet (documented, agents install as before): yarn/pnpm workspaces and `link:`
 // dependencies (their links point into one worktree), and the other languages' lockfiles
 // (poetry.lock, uv.lock, requirements*.txt, go.sum, Gemfile.lock): see NOT_CACHED.
+// #166: installs run without scripts by default; the packages of an npm lock whose install script the owner
+// allowed (ensureDeps' `allowScript`, security/install-scripts.json) are rebuilt with their scripts after
+// the install (`npm rebuild <name@version> --ignore-scripts=false`), their name@version in the key's
+// `scripts` facet; the ones still not allowed are named in the log.
 
 const fs = require('fs');
 const os = require('os');
@@ -224,8 +228,11 @@ async function toolVersion(cmd, run = runCommand) {
 }
 
 /** The cache key of a lockfile: what changes the installed tree. Same inputs → same key. */
-function cacheKey({ lockText, manager, managerVersion, node, platform = process.platform, arch = process.arch, workspaces }) {
-  const facets = { lock: sha256(String(lockText)), manager, managerVersion, node, platform, arch, ...(workspaces ? { workspaces } : {}) };
+function cacheKey({ lockText, manager, managerVersion, node, platform = process.platform, arch = process.arch, workspaces, scripts }) {
+  const facets = {
+    lock: sha256(String(lockText)), manager, managerVersion, node, platform, arch,
+    ...(workspaces ? { workspaces } : {}), ...(scripts?.length ? { scripts } : {}),
+  };
   return { key: sha256(JSON.stringify(facets)).slice(0, 24), facets };
 }
 
@@ -529,7 +536,40 @@ function excludeDepsLink(workDir, log = () => {}) {
   }
 }
 
-async function ensureDeps({ workDir, cacheDir, project, env, signal, previous = null, log = () => {}, run = runCommand, waitMs = LOCK_WAIT_MS, ignoreScripts = true }) {
+// #166: an npm lock's packages with an install script, split into the ones the owner allowed (`allowScript(name,
+// version)`, their name@version) and the others; none for another manager or when the scripts run anyway
+function installScripts(d, lockText, ignoreScripts, allowScript) {
+  if (!ignoreScripts || d.manager !== 'npm' || typeof allowScript !== 'function') return { allowed: [], blocked: [] };
+  let packages = {};
+  try { packages = JSON.parse(String(lockText))?.packages || {}; } catch { /* not JSON: nothing to rebuild */ }
+  const allowed = [];
+  const blocked = [];
+  const seen = new Set();
+  for (const [key, e] of Object.entries(packages)) {
+    const at = key.lastIndexOf('node_modules/');
+    if (at < 0 || !e?.hasInstallScript || !e.version || e.link) continue;
+    const name = key.slice(at + 'node_modules/'.length);
+    const spec = `${name}@${e.version}`;
+    if (seen.has(spec)) continue;
+    seen.add(spec);
+    (allowScript(name, String(e.version)) ? allowed : blocked).push(spec);
+  }
+  return { allowed: allowed.sort(), blocked: blocked.sort() };
+}
+
+// #166: after the install without scripts, the allowed install scripts run (`npm rebuild`); the others are named in the log
+async function runAllowedScripts(workDir, scripts, { env, signal, log, run }) {
+  if (scripts.allowed.length) {
+    log('info', `dependency cache: running the allowed install scripts of ${scripts.allowed.join(', ')}`);
+    const rb = await run('npm', ['rebuild', ...scripts.allowed, '--ignore-scripts=false'], { cwd: workDir, env, signal });
+    if (rb.code !== 0) log('warn', `dependency cache: npm rebuild of the allowed install scripts exited ${rb.code ?? '?'}: ${lastLines(rb.output)}`);
+  }
+  if (!scripts.blocked.length) return;
+  const more = scripts.blocked.length > 10 ? `, +${scripts.blocked.length - 10} more` : '';
+  log('warn', `dependency cache: installed without the install scripts of ${scripts.blocked.slice(0, 10).join(', ')}${more}; allow one at the dependency gate (security/install-scripts.json) to run it`);
+}
+
+async function ensureDeps({ workDir, cacheDir, project, env, signal, previous = null, log = () => {}, run = runCommand, waitMs = LOCK_WAIT_MS, ignoreScripts = true, allowScript = /** @type {((name: string, version: string) => boolean) | null} */ (null) }) {
   const t0 = Date.now();
   const d = workDir && fs.existsSync(workDir) ? detect(workDir) : null;
   if (!d) return { status: 'none' };
@@ -543,7 +583,8 @@ async function ensureDeps({ workDir, cacheDir, project, env, signal, previous = 
   try { lockText = fs.readFileSync(path.join(workDir, d.lockfile)); } catch (e) { return { status: 'failed', ...base, reason: `cannot read ${d.lockfile}: ${e.message}` }; }
   const [managerVersion, node] = [await toolVersion(d.manager, run), await toolVersion('node', run)];
   const workspaces = d.workspaces ? workspacesFacet(workDir, d.workspaces) : undefined;
-  const { key, facets } = cacheKey({ lockText, manager: d.manager, managerVersion, node, workspaces });
+  const scripts = installScripts(d, lockText, ignoreScripts, allowScript);
+  const { key, facets } = cacheKey({ lockText, manager: d.manager, managerVersion, node, workspaces, scripts: scripts.allowed });
   // the same lockfile already failed, or stayed in the worktree: not retried until it changes
   if (previous?.key === key && ['failed', 'local'].includes(previous.status)) return previous;
   const projectDir = path.join(cacheDir, projectSlug(project));
@@ -614,6 +655,8 @@ async function ensureDeps({ workDir, cacheDir, project, env, signal, previous = 
       const reason = r.timedOut ? 'the install timed out' : `${d.manager} ${d.args[0]} exited ${r.code ?? '?'}: ${lastLines(r.output)}`;
       return { status: 'failed', ...base, key, reason, seconds: (Date.now() - t0) / 1000 };
     }
+    // #166: the install scripts the owner allowed, once per entry (the key carries them)
+    await runAllowedScripts(workDir, scripts, { env, signal, log, run });
     // into the cache: node_modules moves (same volume: a rename), entry.json is written last; a
     // lockfile without dependencies may leave no node_modules: an empty one is cached
     fs.mkdirSync(nm, { recursive: true });

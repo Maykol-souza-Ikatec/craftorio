@@ -5792,7 +5792,7 @@
   "projects.https_github_com_owner_repo_git": "https://github.com/owner/repo.git",
   "projects.install_npm_ci": "Install: npm ci",
   "projects.install_without_scripts": "Install dependencies without running their scripts",
-  "projects.install_without_scripts_hint": "Starting a run executes the repository's own scripts (its dependency install, check and tests). On, the install skips the packages' install scripts (--ignore-scripts). Suggested on for a repository the app clones.",
+  "projects.install_without_scripts_hint": "Starting a run executes the repository's own scripts (its dependency install, check and tests). On, the install skips the packages' install scripts (--ignore-scripts). On by default; a package's script runs once you allow it at the dependency gate.",
   "projects.onboarding_not_finished": "Onboarding not finished",
   "projects.prefer_repository_workflows": "Prefer the repository's workflows",
   "projects.prefer_repository_workflows_hint": "Off, a workflow you edited in the workspace runs instead of the repository's copy of the same name. On, the repository's copy runs, with your per-agent models on top.",

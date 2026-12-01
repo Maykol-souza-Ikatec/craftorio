@@ -48,6 +48,7 @@ const buildCache = require('../build-cache');
 const { pathCrates } = require('../cargo-affected');
 const testPaths = require('../test-paths');
 const { scratchWorkspace } = require('../../domains/local/local-preview');
+const { installScriptAllowed } = require('../../domains/security/dependency-guard');
 const {
   DEVELOPER_STEPS,
   developerOutput,
@@ -277,6 +278,8 @@ const methods = {
         previous,
         log: (level, message) => this.emitEvent('log', { level, message }),
         ignoreScripts: this.ignoreInstallScripts !== false,
+        // #166: the install scripts the owner allowed at a dependency gate (the workspace's list) run after the install
+        allowScript: (name, version) => installScriptAllowed(path.dirname(path.dirname(this.runDir)), name, version),
       });
     } catch (e) {
       if (this.abort.signal.aborted) throw e;

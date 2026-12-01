@@ -262,10 +262,11 @@ test('#599 a hit on a workspaces project runs its lifecycle scripts in the new w
   const cacheDir = tmpDir(t, 'ws-cache-');
   const npm = fakeNpm();
   const scripts = { prepare: 'node build.js', test: 'x' };
+  // #166: scripts are off by default; the project's opt-out (ignoreScripts: false) runs them on a hit
   const wtA = wsProject(tmpDir(t, 'ws-wtA-'), { scripts });
-  await ensure(wtA, cacheDir, npm.run);
+  await ensure(wtA, cacheDir, npm.run, { ignoreScripts: false });
   const wtB = wsProject(tmpDir(t, 'ws-wtB-'), { scripts });
-  const r = await ensure(wtB, cacheDir, npm.run);
+  const r = await ensure(wtB, cacheDir, npm.run, { ignoreScripts: false });
   assert.equal(r.status, 'hit');
   assert.deepEqual(npm.scriptsIn(wtB), ['prepare']);
 });

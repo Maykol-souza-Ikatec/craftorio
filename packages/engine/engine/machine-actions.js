@@ -98,18 +98,29 @@ function snapshotOf(read) {
   return { manifest: parse(read('package.json')) || {}, lock: parse(read('package-lock.json')) };
 }
 
-// #166 `type: dependency_check`: the checkout's package.json/package-lock.json against the base's, and the
-// lookups of the real boundaries (OSV-Scanner, `npm audit signatures`, npm's registry); null without a package.json
+// #166: the registry the project's .npmrc names (`registry=`), or undefined (npm's public one)
+function projectRegistry(dir) {
+  try {
+    const m = /^\s*registry\s*=\s*(\S+)\s*$/m.exec(fs.readFileSync(path.join(dir, '.npmrc'), 'utf8'));
+    return m ? m[1] : undefined;
+  } catch { return undefined; }
+}
+
+// #166 `type: dependency_check`: the checkout's package.json/package-lock.json against the merge-base's (like
+// the secret scan: a base that moved on does not show its own changes as the branch's), and the lookups of the
+// real boundaries (OSV-Scanner, `npm audit signatures`, the project's registry); null without a package.json
 async function realDependencyInputs({ dir, base, signal }) {
   const file = (name) => path.join(dir, name);
   if (!fs.existsSync(file('package.json'))) return null;
   const head = snapshotOf((name) => (fs.existsSync(file(name)) ? fs.readFileSync(file(name), 'utf8') : null));
+  const from = (await git(['merge-base', base, 'HEAD'], dir).catch(() => '')) || base;
   const baseText = {};
-  for (const name of ['package.json', 'package-lock.json']) baseText[name] = await git(['show', `${base}:${name}`], dir).catch(() => null);
+  for (const name of ['package.json', 'package-lock.json']) baseText[name] = await git(['show', `${from}:${name}`], dir).catch(() => null);
   const facts = new Map();
+  const registryUrl = projectRegistry(dir);
   const registry = (name, version) => {
     const key = `${name}@${version}`;
-    if (!facts.has(key)) facts.set(key, securityRun.npmRegistryFacts(name, version));
+    if (!facts.has(key)) facts.set(key, securityRun.npmRegistryFacts(name, version, { registry: registryUrl, signal }));
     return facts.get(key);
   };
   const project = { folder: dir };

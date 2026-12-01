@@ -443,7 +443,7 @@ const methods = {
     const turbo = /** @type {Record<string, string>} */ ({ TURBO_CACHE_DIR: path.join(root, 'cache', 'turbo') });
     if (this.worktree?.base) turbo.TURBO_SCM_BASE = this.worktree.base;
     // the suite's environment is an allowlist (#470, child-env.js): these two pass through it
-    return { command, env: { ...process.env, ...capabilities.agentEnv(null, null, { scripts: true }),...(this.buildEnv || {}), ...turbo }, passthrough: [...this.envPassthrough(), ...Object.keys(turbo)] };
+    return { command, env: { ...process.env, ...capabilities.agentEnv(null, null, { scripts: true }), ...(this.buildEnv || {}), ...turbo }, passthrough: [...this.envPassthrough(), ...Object.keys(turbo)] };
   },
 
   // A suite step with `files:` runs only the files it lists; `expect: red|green` (#355) checks them.

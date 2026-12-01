@@ -5792,7 +5792,7 @@
   "projects.https_github_com_owner_repo_git": "https://github.com/owner/repo.git",
   "projects.install_npm_ci": "Instalar: npm ci",
   "projects.install_without_scripts": "Instalar as dependências sem rodar os scripts delas",
-  "projects.install_without_scripts_hint": "Iniciar uma execução roda os scripts do próprio repositório (a instalação das dependências, o check e os testes). Ligada, a instalação pula os scripts de instalação dos pacotes (--ignore-scripts). Sugerida ligada para um repositório que o app clona.",
+  "projects.install_without_scripts_hint": "Iniciar uma execução roda os scripts do próprio repositório (a instalação das dependências, o check e os testes). Ligada, a instalação pula os scripts de instalação dos pacotes (--ignore-scripts). Ligada por padrão; o script de um pacote roda depois que você o permite no gate de dependências.",
   "projects.onboarding_not_finished": "Onboarding não terminado",
   "projects.prefer_repository_workflows": "Preferir os workflows do repositório",
   "projects.prefer_repository_workflows_hint": "Desligada, um workflow que você editou no workspace roda no lugar da cópia de mesmo nome do repositório. Ligada, roda a cópia do repositório, com os seus modelos por agente por cima.",
