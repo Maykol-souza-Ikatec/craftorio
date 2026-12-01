@@ -228,6 +228,46 @@ Feature: The Security tab runs security tools on a project and turns their findi
     And the Security tab names the commit of the project "billing-service" the tools read
     And the main of the project "billing-service" is still 2 commits behind its remote
 
+  # #208: a prioritized package whose findings are all gone at the latest scan (fixed on main by another change) is
+  # fixed: the tab shows it as such, not as an open package to work on. The simulated tools always report the demo's
+  # findings, so the later scan is written into the project's findings store, then the app reloads.
+  @issue-208
+  Scenario: A package whose findings are all gone at the latest scan is shown as fixed
+    Given the app is open
+    And the workspace has a git project "billing-service" with a JavaScript and a Python file and no architecture report
+    And the project "billing-service" has a package-lock.json
+    When I open "Projects" in the sidebar
+    And I open the project "billing-service" from the Projects screen
+    And I open the "Security" project tab
+    And I run all the security tools
+    And I create the issue and prioritize the package of the finding "minimist 1.2.5"
+    And a later scan of main no longer reports any finding of the package of the finding "minimist 1.2.5"
+    And I reload the app
+    And I open "Projects" in the sidebar
+    And I open the project "billing-service" from the Projects screen
+    And I open the "Security" project tab
+    Then the package of the finding "minimist 1.2.5" is shown as fixed, with nothing left to do
+
+  # #208: the package's planned roadmap item is not started for nothing: it is shown as already fixed (done or
+  # skipped). A done item is listed under All.
+  @issue-208
+  Scenario: The planned roadmap item of a package already fixed on main is shown as already fixed, not started
+    Given the app is open
+    And the workspace has a git project "billing-service" with a JavaScript and a Python file and no architecture report
+    And the project "billing-service" has a package-lock.json
+    When I open "Projects" in the sidebar
+    And I open the project "billing-service" from the Projects screen
+    And I open the "Security" project tab
+    And I run all the security tools
+    And I create the issue and prioritize the package of the finding "minimist 1.2.5"
+    And a later scan of main no longer reports any finding of the package of the finding "minimist 1.2.5"
+    And I reload the app
+    And I open "Backlog" in the sidebar
+    And I choose the project "billing-service" in the header
+    And I open the Roadmap
+    And I switch the roadmap to "All"
+    Then the roadmap item of the finding "minimist 1.2.5" is shown as already fixed, not started
+
   # #196: on Linux (and macOS without Homebrew) a missing OSV-Scanner or gitleaks only had prose ("Install
   # OSV-Scanner from https://github.com/google/osv-scanner/releases ..."), no Install button. Now Install downloads
   # the verified release binary into Craftorio's tools folder. The engine answers as Linux whatever machine runs
