@@ -13,7 +13,7 @@ const dependencyGuard = require('../../domains/security/dependency-guard');
 const { render } = require('./templates');
 
 const methods = {
-  // `base`: a template, the branch the diff starts from (default HEAD); `from`: the developer's step, whose
+  // `base`: a template, the branch the diff starts from (default HEAD); `from` (a template): the developer's step, whose
   // summary is the change's reason (default develop). Output: { kind: 'dependency_check', status: pass | gate |
   // fail | skipped, packages: [...], message, reason, round }: fail is a MAL- advisory or a failed signature, gate
   // a new direct dependency, a heuristic warning or an install script the owner did not allow yet (workspace
@@ -25,7 +25,9 @@ const methods = {
   },
 
   async dependencyCheck(step) {
-    const reason = String(this.ctx.steps?.[step.from || 'develop']?.output?.summary || '').trim();
+    // `from` may be a template (security.yaml: the kind's fixer)
+    const from = (step.from ? render(String(step.from), this.ctx).trim() : '') || 'develop';
+    const reason = String(this.ctx.steps?.[from]?.output?.summary || '').trim();
     const skipped = (why, key) => ({ status: 'skipped', packages: [], reason, message: `Dependencies not checked: ${why}.`, message_key: `engine.${key}`, message_params: {} });
     const dir = this.ctx.worktree_dir;
     if (!this.machine.simulated && (!dir || !fs.existsSync(dir))) return skipped('the run has no checkout', 'dependency_check_no_checkout');

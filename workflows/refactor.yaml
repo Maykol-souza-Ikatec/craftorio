@@ -428,6 +428,12 @@ steps:
       {{ steps.rule_check.output.message }}
       Fix what they report on the same branch with a new structural commit (never weaken a rule, never
       change a test).
+      {% elif previous_step in ['dependency_check', 'dependency_found'] %}
+      {{ steps.dependency_check.output | dependency_findings }}
+      {% elif previous_step == 'dependency_gate' %}
+      The owner refused the new dependencies (#166): a refactor adds none. Remove them from the manifest and the
+      lock file, keep the structural move with the project's existing dependencies, commit, and answer again in full.
+      {{ steps.dependency_check.output | dependency_lines }}
       {% else %}
       The behaviour is pinned on branch `{{ pin.branch }}` (commit {{ pin.commit }}) by these
       characterization tests: {{ pin.tests_added | join(', ') }}; they pass on the unchanged code.
@@ -476,8 +482,48 @@ steps:
       - when: "output.status == 'fail'"
         goto: check_failed
       - when: "true"
-        goto: suite
+        goto: dependency_check
         set: { check_returns: "0" }
+
+  # #166: the dependencies the refactor adds or changes (fragments/dependency-check-pipeline.yaml), no agent. A
+  # malicious package goes back to the developer once, then to you at dependency_found; a new direct dependency, a
+  # warning or an install script not allowed yet stops at dependency_gate; a pass or skipped goes to the suite
+  - id: dependency_check
+    fragment: dependency-check-pipeline
+    from: refactor
+    transitions:
+      - when: "output.status == 'fail' and (vars.dependency_returns or 0) | int < 1"
+        goto: refactor
+        set: { dependency_returns: "{{ (vars.dependency_returns or 0) | int + 1 }}" }
+      - when: "output.status == 'fail'"
+        goto: dependency_found
+      - when: "output.status == 'gate'"
+        goto: dependency_gate
+        set: { dependency_returns: "0" }
+      - when: "true"
+        goto: suite
+        set: { dependency_returns: "0" }
+
+  - id: dependency_found
+    fragment: dependency-check-pipeline
+    transitions:
+      - when: "choice == 'stop'"
+        goto: end
+        status: failed
+      - when: "true"
+        goto: refactor
+        set: { dependency_returns: "0" }
+        max_visits: 3
+        on_exhausted: end
+        status: failed
+
+  - id: dependency_gate
+    fragment: dependency-check-pipeline
+    transitions:
+      - when: "choice == 'refuse'"
+        goto: refactor
+      - when: "true"
+        goto: suite
 
   # The project's whole suite, without an agent (#177): the pinned tests, the existing ones and, in
   # this repository, the code-health ratchets.
@@ -515,7 +561,7 @@ steps:
         goto: end
         status: failed
       - when: "true"
-        goto: suite
+        goto: dependency_check
         set: { check_returns: "0" }
 
   # #30: the checks cannot run here (dependencies not installed, a command missing): you fix the environment
@@ -636,6 +682,7 @@ steps:
          not name is a behaviour change, and so is any change to a test (check
          `git diff {{ pin.commit }} {{ steps.refactor.output.branch }} -- <the test files>`) or to a
          dependency manifest or lockfile.
+         {{ steps.dependency_check.output | dependency_review }}
       2. Simpler structure (`simpler_structure`): measure the target ({{ (pin.target_files or []) | join(', ') or 'the files the task names' }})
          at `{{ pin.commit }}` (`before`) and at the branch's head (`after`):
          - `lines`: the target's non-blank lines;

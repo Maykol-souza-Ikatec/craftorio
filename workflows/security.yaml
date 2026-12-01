@@ -343,7 +343,10 @@ steps:
       {% for s in steps.final_check.output.still %}- {{ s.tool }}: {{ s.package or s.rule }} {{ s.version }} {{ (s.ids or []) | join(', ') }} {{ s.file }}
       {% endfor %}{% endif %}{% if steps.final_check.output.new | length %}New since the base (vulnerabilities the change brought):
       {% for s in steps.final_check.output.new %}- {{ s.tool }}: {{ s.package or s.rule }} {{ s.version }} {{ (s.ids or []) | join(', ') }} {{ s.file }}
-      {% endfor %}{% endif %}{% elif steps.code_review.output and not steps.code_review.output.approved %}The reviewer asked for changes:
+      {% endfor %}{% endif %}{% elif previous_step in ['dependency_check', 'dependency_found'] %}{{ steps.dependency_check.output | dependency_findings }}
+      {% elif previous_step == 'dependency_gate' %}The owner refused the new dependencies (#166): remove them from the manifest and the lock file, use an existing dependency or the standard library instead, and commit.
+      {{ steps.dependency_check.output | dependency_lines }}
+      {% elif steps.code_review.output and not steps.code_review.output.approved %}The reviewer asked for changes:
       {% for f in steps.code_review.output.findings %}- {{ f }}
       {% endfor %}{% elif steps.suite.output and steps.suite.output.status not in ['pass', 'not_run'] %}The test suite failed: {{ steps.suite.output.message }}
       {% endif %}Fix it.{% endif %}
@@ -379,7 +382,10 @@ steps:
       {% for s in steps.final_check.output.still %}- {{ s.tool }}: {{ s.package or s.rule }} {{ s.version }} {{ (s.ids or []) | join(', ') }} {{ s.file }}
       {% endfor %}{% endif %}{% if steps.final_check.output.new | length %}New since the base (vulnerabilities the change brought):
       {% for s in steps.final_check.output.new %}- {{ s.tool }}: {{ s.package or s.rule }} {{ s.version }} {{ (s.ids or []) | join(', ') }} {{ s.file }}
-      {% endfor %}{% endif %}{% elif steps.code_review.output and not steps.code_review.output.approved %}The reviewer asked for changes:
+      {% endfor %}{% endif %}{% elif previous_step in ['dependency_check', 'dependency_found'] %}{{ steps.dependency_check.output | dependency_findings }}
+      {% elif previous_step == 'dependency_gate' %}The owner refused the new dependencies (#166): remove them from the manifest and the lock file, use an existing dependency or the standard library instead, and commit.
+      {{ steps.dependency_check.output | dependency_lines }}
+      {% elif steps.code_review.output and not steps.code_review.output.approved %}The reviewer asked for changes:
       {% for f in steps.code_review.output.findings %}- {{ f }}
       {% endfor %}{% elif steps.suite.output and steps.suite.output.status not in ['pass', 'not_run'] %}The test suite failed: {{ steps.suite.output.message }}
       {% endif %}Fix it.{% endif %}
@@ -469,7 +475,10 @@ steps:
       {% for s in steps.final_check.output.still %}- {{ s.tool }}: {{ s.package or s.rule }} {{ s.version }} {{ (s.ids or []) | join(', ') }} {{ s.file }}
       {% endfor %}{% endif %}{% if steps.final_check.output.new | length %}New since the base (vulnerabilities the change brought):
       {% for s in steps.final_check.output.new %}- {{ s.tool }}: {{ s.package or s.rule }} {{ s.version }} {{ (s.ids or []) | join(', ') }} {{ s.file }}
-      {% endfor %}{% endif %}{% elif steps.code_review.output and not steps.code_review.output.approved %}The reviewer asked for changes:
+      {% endfor %}{% endif %}{% elif previous_step in ['dependency_check', 'dependency_found'] %}{{ steps.dependency_check.output | dependency_findings }}
+      {% elif previous_step == 'dependency_gate' %}The owner refused the new dependencies (#166): remove them from the manifest and the lock file, use an existing dependency or the standard library instead, and commit.
+      {{ steps.dependency_check.output | dependency_lines }}
+      {% elif steps.code_review.output and not steps.code_review.output.approved %}The reviewer asked for changes:
       {% for f in steps.code_review.output.findings %}- {{ f }}
       {% endfor %}{% elif steps.suite.output and steps.suite.output.status not in ['pass', 'not_run'] %}The test suite failed: {{ steps.suite.output.message }}
       {% endif %}Fix it.{% endif %}
@@ -497,7 +506,10 @@ steps:
       {% for s in steps.final_check.output.still %}- {{ s.tool }}: {{ s.package or s.rule }} {{ s.version }} {{ (s.ids or []) | join(', ') }} {{ s.file }}
       {% endfor %}{% endif %}{% if steps.final_check.output.new | length %}New since the base (vulnerabilities the change brought):
       {% for s in steps.final_check.output.new %}- {{ s.tool }}: {{ s.package or s.rule }} {{ s.version }} {{ (s.ids or []) | join(', ') }} {{ s.file }}
-      {% endfor %}{% endif %}{% elif steps.code_review.output and not steps.code_review.output.approved %}The reviewer asked for changes:
+      {% endfor %}{% endif %}{% elif previous_step in ['dependency_check', 'dependency_found'] %}{{ steps.dependency_check.output | dependency_findings }}
+      {% elif previous_step == 'dependency_gate' %}The owner refused the new dependencies (#166): remove them from the manifest and the lock file, use an existing dependency or the standard library instead, and commit.
+      {{ steps.dependency_check.output | dependency_lines }}
+      {% elif steps.code_review.output and not steps.code_review.output.approved %}The reviewer asked for changes:
       {% for f in steps.code_review.output.findings %}- {{ f }}
       {% endfor %}{% elif steps.suite.output and steps.suite.output.status not in ['pass', 'not_run'] %}The test suite failed: {{ steps.suite.output.message }}
       {% endif %}Fix it.{% endif %}
@@ -525,7 +537,10 @@ steps:
       {% for s in steps.final_check.output.still %}- {{ s.tool }}: {{ s.package or s.rule }} {{ s.version }} {{ (s.ids or []) | join(', ') }} {{ s.file }}
       {% endfor %}{% endif %}{% if steps.final_check.output.new | length %}New since the base (vulnerabilities the change brought):
       {% for s in steps.final_check.output.new %}- {{ s.tool }}: {{ s.package or s.rule }} {{ s.version }} {{ (s.ids or []) | join(', ') }} {{ s.file }}
-      {% endfor %}{% endif %}{% elif steps.code_review.output and not steps.code_review.output.approved %}The reviewer asked for changes:
+      {% endfor %}{% endif %}{% elif previous_step in ['dependency_check', 'dependency_found'] %}{{ steps.dependency_check.output | dependency_findings }}
+      {% elif previous_step == 'dependency_gate' %}The owner refused the new dependencies (#166): remove them from the manifest and the lock file, use an existing dependency or the standard library instead, and commit.
+      {{ steps.dependency_check.output | dependency_lines }}
+      {% elif steps.code_review.output and not steps.code_review.output.approved %}The reviewer asked for changes:
       {% for f in steps.code_review.output.findings %}- {{ f }}
       {% endfor %}{% elif steps.suite.output and steps.suite.output.status not in ['pass', 'not_run'] %}The test suite failed: {{ steps.suite.output.message }}
       {% endif %}Fix it.{% endif %}
@@ -570,8 +585,92 @@ steps:
       - when: "output.status == 'fail'"
         goto: still_reported
       - when: "true"
-        goto: code_review
+        goto: dependency_check
         set: { security_returns: "0" }
+
+  # #166: the dependencies the fix adds or changes (fragments/dependency-check-pipeline.yaml), no agent. A malicious
+  # package goes back to the kind's fixer once, then to you at dependency_found; a new direct dependency, a warning
+  # or an install script not allowed yet stops at dependency_gate; a pass or skipped goes to the review
+  - id: dependency_check
+    fragment: dependency-check-pipeline
+    from: "{{ { 'code': 'fix_code', 'secret': 'fix_secret', 'malicious': 'remove_malicious' }[inputs.kind] or ('try_major' if inputs.major else 'fix_dependency') }}"
+    transitions:
+      - when: "output.status == 'fail' and (vars.dependency_returns or 0) | int < 1 and inputs.kind == 'dependency' and inputs.major"
+        goto: try_major
+        set: &dependency_returned { dependency_returns: "{{ (vars.dependency_returns or 0) | int + 1 }}" }
+      - when: "output.status == 'fail' and (vars.dependency_returns or 0) | int < 1 and inputs.kind == 'dependency'"
+        goto: fix_dependency
+        set: *dependency_returned
+      - when: "output.status == 'fail' and (vars.dependency_returns or 0) | int < 1 and inputs.kind == 'code'"
+        goto: fix_code
+        set: *dependency_returned
+      - when: "output.status == 'fail' and (vars.dependency_returns or 0) | int < 1 and inputs.kind == 'secret'"
+        goto: fix_secret
+        set: *dependency_returned
+      - when: "output.status == 'fail' and (vars.dependency_returns or 0) | int < 1"
+        goto: remove_malicious
+        set: *dependency_returned
+      - when: "output.status == 'fail'"
+        goto: dependency_found
+      - when: "output.status == 'gate'"
+        goto: dependency_gate
+        set: { dependency_returns: "0" }
+      - when: "true"
+        goto: code_review
+        set: { dependency_returns: "0" }
+
+  - id: dependency_found
+    fragment: dependency-check-pipeline
+    transitions:
+      - when: "choice == 'stop'"
+        goto: end
+        status: failed
+      - when: "inputs.kind == 'dependency' and inputs.major"
+        goto: try_major
+        set: { dependency_returns: "0" }
+        max_visits: 3
+        on_exhausted: end
+        status: failed
+      - when: "inputs.kind == 'dependency'"
+        goto: fix_dependency
+        set: { dependency_returns: "0" }
+        max_visits: 3
+        on_exhausted: end
+        status: failed
+      - when: "inputs.kind == 'code'"
+        goto: fix_code
+        set: { dependency_returns: "0" }
+        max_visits: 3
+        on_exhausted: end
+        status: failed
+      - when: "inputs.kind == 'secret'"
+        goto: fix_secret
+        set: { dependency_returns: "0" }
+        max_visits: 3
+        on_exhausted: end
+        status: failed
+      - when: "true"
+        goto: remove_malicious
+        set: { dependency_returns: "0" }
+        max_visits: 3
+        on_exhausted: end
+        status: failed
+
+  - id: dependency_gate
+    fragment: dependency-check-pipeline
+    transitions:
+      - when: "choice == 'refuse' and inputs.kind == 'dependency' and inputs.major"
+        goto: try_major
+      - when: "choice == 'refuse' and inputs.kind == 'dependency'"
+        goto: fix_dependency
+      - when: "choice == 'refuse' and inputs.kind == 'code'"
+        goto: fix_code
+      - when: "choice == 'refuse' and inputs.kind == 'secret'"
+        goto: fix_secret
+      - when: "choice == 'refuse'"
+        goto: remove_malicious
+      - when: "true"
+        goto: code_review
 
   # Still reported after the developer's returns (or the tool could not run): only you decide.
   - id: still_reported
@@ -657,7 +756,7 @@ steps:
         goto: end
         status: failed
       - when: "true"
-        goto: code_review
+        goto: dependency_check
         set: { security_returns: "0" }
 
   - id: code_review
@@ -669,6 +768,7 @@ steps:
       {{ inputs.task }}
       </task>
       Final check: {{ steps.final_check.output.message }}
+      {{ steps.dependency_check.output | dependency_review }}
       Check that it removes the finding's cause (not only what the tool matches), follows the project's
       conventions, adds no new vulnerability and never contains a secret's value. Answer approved: true when it
       can go on; otherwise approved: false with one finding per line (file:line and what to change). Change

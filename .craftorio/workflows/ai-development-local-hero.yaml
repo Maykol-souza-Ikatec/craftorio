@@ -1434,13 +1434,61 @@ steps:
         goto: secret_found
       # passed or skipped: where the round was going (vars.after_scan, set by each route to the scan: gate,
       # review, or ui_review right after its screenshots), also after one of the scan's own gates. The mode is named
-      # again for the pipeline's stations: they find the mode's gate by it (workflowStations)
+      # again for the pipeline's stations: they find the mode's gate by it (workflowStations). #166: through the
+      # dependency check first, which routes the same way
       - when: "inputs.mode == 'validated' and vars.after_scan == 'gate'"
-        goto: developer_check
+        goto: dependency_check
         set: &secrets_scanned { secret_returns: "0" }
       - when: "true"
-        goto: code_review
+        goto: dependency_check
         set: *secrets_scanned
+
+  # #166: the dependencies the run's diff adds or changes (fragments/dependency-check-pipeline.yaml), no agent. A
+  # malicious package or a failed signature goes back to the developer once, then to you at dependency_found; a new
+  # direct dependency, a warning or an install script not allowed yet stops at dependency_gate; a pass or skipped
+  # goes where the round was going (vars.after_scan, as secret_scan)
+  - id: dependency_check
+    fragment: dependency-check-pipeline
+    from: develop
+    transitions:
+      - when: "output.status == 'fail' and (vars.dependency_returns or 0) | int < 1"
+        goto: develop
+        set: { dependency_returns: "{{ (vars.dependency_returns or 0) | int + 1 }}" }
+      - when: "output.status == 'fail'"
+        goto: dependency_found
+      - when: "output.status == 'gate'"
+        goto: dependency_gate
+        set: &dependencies_checked { dependency_returns: "0" }
+      - when: "inputs.mode == 'validated' and vars.after_scan == 'gate'"
+        goto: developer_check
+        set: *dependencies_checked
+      - when: "true"
+        goto: code_review
+        set: *dependencies_checked
+
+  - id: dependency_found
+    fragment: dependency-check-pipeline
+    transitions:
+      - when: "choice == 'stop'"
+        goto: end
+        status: failed
+      # a gate answered by its first choice must not loop forever (as secret_found)
+      - when: "true"
+        goto: develop
+        set: { dependency_returns: "0" }
+        max_visits: 3
+        on_exhausted: end
+        status: failed
+
+  - id: dependency_gate
+    fragment: dependency-check-pipeline
+    transitions:
+      - when: "choice == 'refuse'"
+        goto: develop
+      - when: "inputs.mode == 'validated' and vars.after_scan == 'gate'"
+        goto: developer_check
+      - when: "true"
+        goto: code_review
 
   # #49: a finding that stays. Every way on goes through the scan again
   - id: secret_found

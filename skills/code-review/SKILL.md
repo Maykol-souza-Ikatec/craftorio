@@ -72,8 +72,16 @@ a security hole. Do not let a strong axis hide a weak one.
   HTML, regex, eval, deserialization or outbound URLs raw (injection, path traversal, XSS, SSRF,
   ReDoS). No secrets in code or logs; judge each entry the change adds to `.gitleaksignore` and
   each change of `.gitleaks.toml` with the secret-triage skill, and refuse one without a good reason. Authorization checked on the server at the point of use.
-  No home-made crypto, no MD5/SHA1 for passwords, secure randomness for tokens. New
-  dependencies are needed, maintained and free of known vulnerabilities.
+  No home-made crypto, no MD5/SHA1 for passwords, secure randomness for tokens.
+- **New and changed dependencies** (a required item, #166): when the prompt lists the dependency
+  check's packages, or the diff touches a manifest or a lock file, judge each new or changed
+  package and say so in the review, even when it is fine. A `MAL-` advisory or a failed signature
+  is a `blocker`. A name close to a popular package (typosquat: `lodahs` for `lodash`), an install
+  script (preinstall, install, postinstall: what it runs), a package published days ago, very few
+  weekly downloads or a recent maintainer change is a `major` unless the developer's reason
+  explains it. A new direct dependency needs a reason: an existing dependency of the project or
+  the standard library doing the same is a finding. Updates stay within the dependency policy and
+  bring no known vulnerability.
 - **Contracts**: changes to public APIs, schemas, file formats, events or environment variables
   break no consumer, or come with a migration/version. Database migrations are reversible and
   safe for existing data.
@@ -109,7 +117,7 @@ also run by the developer's self-review, #756) on every new function, constant a
 
 | Severity | When | Examples |
 |---|---|---|
-| `blocker` | must not reach production at all | exploitable vulnerability, data loss/corruption, crash on the main path, secret in the diff, broken build |
+| `blocker` | must not reach production at all | exploitable vulnerability, data loss/corruption, crash on the main path, secret in the diff, broken build, a malicious dependency (`MAL-`, failed signature) |
 | `major` | real bug or concrete risk, fix before merging | plausible edge case that breaks, swallowed error, contract break without migration, feature without tests, likely race, required spec item missing or wrong, a rule or mapping table that already exists elsewhere (reuse pass) |
 | `minor` | worth fixing, does not block | missing test for a secondary case, confusing name, small duplication of copied lines, judgement-call smell, scope creep |
 | `nit` | preference/aesthetics | formatting the linter does not cover, import order, comment wording |

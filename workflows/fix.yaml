@@ -291,8 +291,48 @@ steps:
       - when: "output.status == 'fail'"
         goto: secret_found
       - when: "true"
-        goto: code_review
+        goto: dependency_check
         set: { secret_returns: "0" }
+
+  # #166: the dependencies the fix adds or changes (fragments/dependency-check-pipeline.yaml), no agent. A malicious
+  # package goes back to the developer once, then to you at dependency_found; a new direct dependency, a warning or an
+  # install script not allowed yet stops at dependency_gate; a pass or skipped goes to the review
+  - id: dependency_check
+    fragment: dependency-check-pipeline
+    from: develop
+    transitions:
+      - when: "output.status == 'fail' and (vars.dependency_returns or 0) | int < 1"
+        goto: develop
+        set: { dependency_returns: "{{ (vars.dependency_returns or 0) | int + 1 }}" }
+      - when: "output.status == 'fail'"
+        goto: dependency_found
+      - when: "output.status == 'gate'"
+        goto: dependency_gate
+        set: { dependency_returns: "0" }
+      - when: "true"
+        goto: code_review
+        set: { dependency_returns: "0" }
+
+  - id: dependency_found
+    fragment: dependency-check-pipeline
+    transitions:
+      - when: "choice == 'stop'"
+        goto: end
+        status: failed
+      - when: "true"
+        goto: develop
+        set: { dependency_returns: "0" }
+        max_visits: 3
+        on_exhausted: end
+        status: failed
+
+  - id: dependency_gate
+    fragment: dependency-check-pipeline
+    transitions:
+      - when: "choice == 'refuse'"
+        goto: develop
+      - when: "true"
+        goto: code_review
 
   # #49: a finding that stays. Every way on goes through the scan again
   - id: secret_found
