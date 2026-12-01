@@ -25,7 +25,8 @@ const str = (description) => ({ type: 'string', description });
 const withoutUi = (map, ...fields) => Object.fromEntries(Object.entries(map || {}).map(([k, v]) => [k, Object.fromEntries(Object.entries(v).filter(([f]) => !fields.includes(f)))]));
 // Drops a step's empty fields (agents null, goal/loop false, no skills): an absent field reads the same.
 // Nor the transitions a mode turns on (#282): the roadmap card draws its pipeline with them, `next` already names where a step goes.
-const CARD_ONLY = ['transitions'];
+// Nor a station's display_key (#197): the i18n key of its label, `display` already says it.
+const CARD_ONLY = ['display_key', 'transitions'];
 const compactStep = (step) => Object.fromEntries(Object.entries(step || {}).filter(([k, v]) => !CARD_ONLY.includes(k) && v != null && v !== false && !(Array.isArray(v) && !v.length)));
 
 /** The tools over a service ctx (packages/engine/service/index.js): [{ name, description, inputSchema, run(args) }]. */
@@ -50,8 +51,10 @@ function supervisorTools(ctx) {
       // field out and when it shows it; read_workflow has them.
       // Nor the outputs' value templates (#159: security.yaml pushed them over again): how the engine fills an
       // output, not what it is (its type and description stay); read_workflow has them.
+      // Nor the agents' display, max_context and isolated, nor the steps' display_key (#197: sync-fork.yaml pushed
+      // them over again): fields the description does not name; read_workflow has them.
       run: () => JSON.stringify(ctx.listWorkflows().map(({ file, origin, name, version, description, category, tags, inputs, outputs, agents: a, steps }) => (
-        { file, origin, name, version, description, category, tags, inputs: withoutUi(inputs, 'label', 'options', 'description', 'group', 'show_if'), outputs: withoutUi(outputs, 'value'), agents: withoutUi(a, 'color', 'runs_on'), steps: (steps || []).map(compactStep) }))),
+        { file, origin, name, version, description, category, tags, inputs: withoutUi(inputs, 'label', 'options', 'description', 'group', 'show_if'), outputs: withoutUi(outputs, 'value'), agents: withoutUi(a, 'color', 'display', 'isolated', 'max_context', 'runs_on'), steps: (steps || []).map(compactStep) }))),
     },
     {
       name: 'read_workflow',
