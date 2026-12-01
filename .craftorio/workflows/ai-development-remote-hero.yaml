@@ -934,7 +934,7 @@ steps:
         on_exhausted: develop
       # #301: the first implementation starts from the Warm Up map; an owner's change request
       # (develop already ran) starts from the request
-      - when: "not steps.develop.output and (inputs | light_path(steps.develop))"
+      - when: "not steps.develop.output and (inputs | light_path(vars))"
         goto: develop
         set: { criteria_triage: "no" }
       - when: "not steps.develop.output"
@@ -1322,12 +1322,12 @@ steps:
       # validated mode: the owner tries the first implementation and every round they asked for
       # (vars.owner_validated is "yes" once they approved; a review fix round goes on without them,
       # unless validate_every_round)
-      - when: "inputs.mode == 'validated' and output.committed and (vars.owner_validated != 'yes' or inputs.validate_every_round) and inputs.screenshots != 'off' and not (inputs | light_path(steps.develop))"
+      - when: "inputs.mode == 'validated' and output.committed and (vars.owner_validated != 'yes' or inputs.validate_every_round) and inputs.screenshots != 'off' and not (inputs | light_path(vars))"
         goto: developer_screenshots
       # #151: a committed UI change (screens to capture, or files under the UI folders, #588) is
       # captured right after develop in every mode too, for the ui_reviewer in code_review (a UI fix
       # round included); a change without UI skips it
-      - when: "output.committed and inputs.screenshots != 'off' and ((output.screenshots or []) | length or (output.files_changed or []) | ui_files(inputs.ui_folders) | length) and not (inputs | light_path(steps.develop))"
+      - when: "output.committed and inputs.screenshots != 'off' and ((output.screenshots or []) | length or (output.files_changed or []) | ui_files(inputs.ui_folders) | length) and not (inputs | light_path(vars))"
         goto: developer_screenshots
       # #404: the project's rule checks before the owner's gate or the review (rule_check, no model
       # call); a project without a check command goes on as before
@@ -1497,9 +1497,9 @@ steps:
       - when: "inputs.screenshots != 'off' and not (steps.develop.output.screenshots or []) | length and (steps.develop.output.files_changed or []) | ui_files(inputs.ui_folders) | length and vars.ui_screens_returned != 'yes'"
         goto: develop
         set: { ui_screens_returned: "yes" }
-      - when: "inputs.mode == 'validated' and (vars.owner_validated != 'yes' or inputs.validate_every_round) and inputs.screenshots != 'off' and not (inputs | light_path(steps.develop))"
+      - when: "inputs.mode == 'validated' and (vars.owner_validated != 'yes' or inputs.validate_every_round) and inputs.screenshots != 'off' and not (inputs | light_path(vars))"
         goto: developer_screenshots
-      - when: "inputs.screenshots != 'off' and ((steps.develop.output.screenshots or []) | length or (steps.develop.output.files_changed or []) | ui_files(inputs.ui_folders) | length) and not (inputs | light_path(steps.develop))"
+      - when: "inputs.screenshots != 'off' and ((steps.develop.output.screenshots or []) | length or (steps.develop.output.files_changed or []) | ui_files(inputs.ui_folders) | length) and not (inputs | light_path(vars))"
         goto: developer_screenshots
       # #404: the project's rule checks before the owner's gate or the review
       - when: "worktree_dir | check_command(inputs.check_command)"
@@ -1536,9 +1536,9 @@ steps:
       - when: "inputs.screenshots != 'off' and not (steps.develop.output.screenshots or []) | length and (steps.develop.output.files_changed or []) | ui_files(inputs.ui_folders) | length and vars.ui_screens_returned != 'yes'"
         goto: develop
         set: { ui_screens_returned: "yes" }
-      - when: "inputs.mode == 'validated' and (vars.owner_validated != 'yes' or inputs.validate_every_round) and inputs.screenshots != 'off' and not (inputs | light_path(steps.develop))"
+      - when: "inputs.mode == 'validated' and (vars.owner_validated != 'yes' or inputs.validate_every_round) and inputs.screenshots != 'off' and not (inputs | light_path(vars))"
         goto: developer_screenshots
-      - when: "inputs.screenshots != 'off' and ((steps.develop.output.screenshots or []) | length or (steps.develop.output.files_changed or []) | ui_files(inputs.ui_folders) | length) and not (inputs | light_path(steps.develop))"
+      - when: "inputs.screenshots != 'off' and ((steps.develop.output.screenshots or []) | length or (steps.develop.output.files_changed or []) | ui_files(inputs.ui_folders) | length) and not (inputs | light_path(vars))"
         goto: developer_screenshots
       - when: "worktree_dir | check_command(inputs.check_command)"
         goto: rule_check
@@ -1668,13 +1668,24 @@ steps:
       - when: "(choice == 'continue' and inputs.mode == 'validated' and vars.owner_validated != 'yes') and inputs.screenshots == 'off'"
         goto: secret_scan
         set: { <<: *accepted_gaps, after_scan: "gate" }
-      - when: "choice == 'continue' and inputs.mode == 'validated' and vars.owner_validated != 'yes' and not (inputs | light_path(steps.develop))"
+      - when: "choice == 'continue' and inputs.mode == 'validated' and vars.owner_validated != 'yes' and not (inputs | light_path(vars))"
         goto: developer_screenshots
         set: *accepted_gaps
       # #151: a UI change is captured for the ui_reviewer, as in develop's transitions
-      - when: "choice == 'continue' and inputs.screenshots != 'off' and ((steps.develop.output.screenshots or []) | length or (steps.develop.output.files_changed or []) | ui_files(inputs.ui_folders) | length) and not (inputs | light_path(steps.develop))"
+      - when: "choice == 'continue' and inputs.screenshots != 'off' and ((steps.develop.output.screenshots or []) | length or (steps.develop.output.files_changed or []) | ui_files(inputs.ui_folders) | length) and not (inputs | light_path(vars))"
         goto: developer_screenshots
         set: *accepted_gaps
+      # #148: the light path skips the screenshots, not the rule check, the docs check nor the owner's
+      # gate (the same routes as issue_not_done's)
+      - when: "choice == 'continue' and (inputs | light_path(vars)) and worktree_dir | check_command(inputs.check_command)"
+        goto: rule_check
+        set: *accepted_gaps
+      - when: "choice == 'continue' and (inputs | light_path(vars)) and inputs.task | expected_docs | length"
+        goto: docs_check
+        set: *accepted_gaps
+      - when: "choice == 'continue' and (inputs | light_path(vars)) and inputs.validation == 'validated' and vars.owner_validated != 'yes'"
+        goto: secret_scan
+        set: { <<: *accepted_gaps, after_scan: "gate" }
       - when: "choice == 'continue'"
         goto: secret_scan
         set: { <<: *accepted_gaps, after_scan: "review" }
@@ -1698,10 +1709,10 @@ steps:
       - { id: continue, label: "Continue without them", help: "The run goes on with the issues that are done; the others stay open." }
       - { id: stop,     label: "Stop the run as failed (branch kept to resume)", help: "Ends the run as failed; nothing is merged and its branch keeps the work to resume it." }
     transitions:
-      - when: "choice == 'continue' and inputs.mode == 'validated' and vars.owner_validated != 'yes' and inputs.screenshots != 'off' and not (inputs | light_path(steps.develop))"
+      - when: "choice == 'continue' and inputs.mode == 'validated' and vars.owner_validated != 'yes' and inputs.screenshots != 'off' and not (inputs | light_path(vars))"
         goto: developer_screenshots
       # #151: a UI change is captured for the ui_reviewer, as in develop's transitions
-      - when: "choice == 'continue' and inputs.screenshots != 'off' and ((steps.develop.output.screenshots or []) | length or (steps.develop.output.files_changed or []) | ui_files(inputs.ui_folders) | length) and not (inputs | light_path(steps.develop))"
+      - when: "choice == 'continue' and inputs.screenshots != 'off' and ((steps.develop.output.screenshots or []) | length or (steps.develop.output.files_changed or []) | ui_files(inputs.ui_folders) | length) and not (inputs | light_path(vars))"
         goto: developer_screenshots
       # #404: the project's rule checks before the owner's gate or the review
       - when: "choice == 'continue' and worktree_dir | check_command(inputs.check_command)"
@@ -1974,7 +1985,7 @@ steps:
         goto: suite
       - when: "output.results.reviewer.verdict == 'approved' and inputs.e2e_tests == 'write_and_run' and steps.acceptance_tests.output.e2e_scope == 'scenarios'"
         goto: e2e
-      - when: "output.results.reviewer.verdict == 'approved' and (inputs | light_path(steps.develop))"
+      - when: "output.results.reviewer.verdict == 'approved' and (inputs | light_path(vars))"
         goto: verify_change
       - when: "output.results.reviewer.verdict == 'approved'"
         goto: build
@@ -2001,7 +2012,7 @@ steps:
         goto: suite
       - when: "approved and inputs.e2e_tests == 'write_and_run' and steps.acceptance_tests.output.e2e_scope == 'scenarios'"
         goto: e2e
-      - when: "approved and (inputs | light_path(steps.develop))"
+      - when: "approved and (inputs | light_path(vars))"
         goto: verify_change
       - when: "approved"
         goto: build
@@ -2144,12 +2155,12 @@ steps:
               reason: { type: string }
     transitions:
       # unit tests off (#203): no suite
-      - when: "output.tests_status == 'pass' and inputs.unit_tests == 'off' and (inputs | light_path(steps.develop))"
+      - when: "output.tests_status == 'pass' and inputs.unit_tests == 'off' and (inputs | light_path(vars))"
         goto: verify_change
       - when: "output.tests_status == 'pass' and inputs.unit_tests == 'off'"
         goto: build
       # a small conflict resolution: the related tests and a smoke check were enough, no whole suite
-      - when: "output.tests_status == 'pass' and vars.recheck == 'resolution' and (steps.resolve_merge.output.files_changed or []) | length <= 5 and (inputs | light_path(steps.develop))"
+      - when: "output.tests_status == 'pass' and vars.recheck == 'resolution' and (steps.resolve_merge.output.files_changed or []) | length <= 5 and (inputs | light_path(vars))"
         goto: verify_change
       - when: "output.tests_status == 'pass' and vars.recheck == 'resolution' and (steps.resolve_merge.output.files_changed or []) | length <= 5"
         goto: build
@@ -2195,7 +2206,7 @@ steps:
         goto: e2e
         set: { tested: "" }
       # build: after a merge-conflict resolution it goes on to verify_change (evidence kept)
-      - when: "output.status == 'pass' and (inputs | light_path(steps.develop))"
+      - when: "output.status == 'pass' and (inputs | light_path(vars))"
         goto: verify_change
         set: { tested: "" }
       - when: "output.status == 'pass'"
@@ -2210,7 +2221,7 @@ steps:
       - when: "output.status == 'fail' and output.in_change == 0 and inputs.suite_red_outside_change == 'continue' and inputs.e2e_tests == 'write_and_run' and steps.acceptance_tests.output.e2e_scope == 'scenarios'"
         goto: e2e
         set: { tested: "not green" }
-      - when: "output.status == 'fail' and output.in_change == 0 and inputs.suite_red_outside_change == 'continue' and (inputs | light_path(steps.develop))"
+      - when: "output.status == 'fail' and output.in_change == 0 and inputs.suite_red_outside_change == 'continue' and (inputs | light_path(vars))"
         goto: verify_change
         set: { tested: "not green" }
       - when: "output.status == 'fail' and output.in_change == 0 and inputs.suite_red_outside_change == 'continue'"
@@ -2250,7 +2261,7 @@ steps:
     command: '{{ inputs.e2e_command or "npm run test:e2e" }} -- --grep "{% for n in inputs | issue_numbers %}@issue-{{ n }}(?![0-9])|{% endfor %}@smoke"'
     timeout: 30m
     transitions:
-      - when: "output.status == 'pass' and (inputs | light_path(steps.develop))"
+      - when: "output.status == 'pass' and (inputs | light_path(vars))"
         goto: verify_change
       - when: "output.status == 'pass'"
         goto: build
@@ -2434,7 +2445,7 @@ steps:
       Continue to the build anyway: the change is reported as not tested green. Stop the run: the run ends as failed (its branch keeps the work to resume it).
     transitions:
       # #396: recorded in summary.json `tested` and told to the build and verify prompts
-      - when: "choice == 'continue' and (inputs | light_path(steps.develop))"
+      - when: "choice == 'continue' and (inputs | light_path(vars))"
         goto: verify_change
         set: { tested: "not green" }
       - when: "choice == 'continue'"

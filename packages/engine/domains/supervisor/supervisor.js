@@ -371,7 +371,14 @@ function resumeSpec(runDir, fromStep) {
   return { runId: path.basename(runDir), file: started.file, inputs: started.inputs || {}, attachments: started.attachments || null, mock: !!started.mock, projectId: started.project_id || null, orchestrator: started.orchestrator_ai,
     // runs recorded before groups have a single `issue`
     issues: started.issues || (started.issue ? [started.issue] : null), personas: started.personas || null, fromStep, stoppedAt: stoppedStep(events), steps, sessions, sessionAccounts, cliTotals, handoffs, worktree,
-    childRuns: [...childRuns.values()], agentOverrides: Object.keys(agentOverrides).length ? agentOverrides : null };
+    childRuns: [...childRuns.values()], lightPath: lightPathOf(events), agentOverrides: Object.keys(agentOverrides).length ? agentOverrides : null };
+}
+
+// #148: 'full' once the run gave up the light path (run/setup.js decideAfterStep records it on a log
+// event's `vars`), else null
+function lightPathOf(events) {
+  const ev = events.findLast((e) => e.type === 'log' && e.vars?.light_path);
+  return ev ? ev.vars.light_path : null;
 }
 
 // #799: where a run stopped: a failed run's step that reported the error with no step started after

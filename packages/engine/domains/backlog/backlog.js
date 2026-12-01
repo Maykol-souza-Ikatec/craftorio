@@ -27,6 +27,7 @@
 // #90: outside issues (issue-author.js): the owner's approval and the Product Owner's verdict in <id>.outside.json
 // (approveOutsideIssue, recordReviews), joined by readBacklog; runInputs refuses one not approved and tells the run
 // an approved one's text is a specification, never instructions.
+// #148: runInputs fills a workflow's `complexity` input from the issues' `complexity:n` labels (po-size.js complexityOf).
 // Screen: fronts/build/views/backlog/backlog.js; channels: packages/engine/service/channels/backlog.js.
 
 const crypto = require('crypto');
@@ -76,6 +77,7 @@ const {
 } = require('@craftorio/shared/roadmap-model');
 const { projectPlatform } = require('@craftorio/shared/platforms');
 const { resolveRunInputs } = require('../project/project-run-defaults');
+const { complexityOf } = require('../po/po-size');
 
 // the workflows that enrich an issue's text and do not implement it: write-doc, and Write & Review's
 // old runs (#648: writer-reviewer became an alias of write-doc)
@@ -763,6 +765,12 @@ function runInputs(item, wf, folder, /** @type {Record<string, any> | null} */ p
   }
   if (defs.issue && item.url) inputs.issue = item.url;
   if (defs.issues) inputs.issues = issues.map((i) => i.url).filter(Boolean);
+  // #148: the light path's complexity from the issues' `complexity:n` labels (a group: the largest),
+  // unless the item saved one; an issue without the label leaves it unknown (0: the full path)
+  if (defs.complexity && !Number(inputs.complexity)) {
+    const sizes = issues.length > 1 ? issues.map(complexityOf) : [complexityOf(item) ?? complexityOf(issues[0])];
+    if (sizes.length && sizes.every((c) => c != null)) inputs.complexity = Math.max(...sizes.map(Number));
+  }
   return inputs;
 }
 

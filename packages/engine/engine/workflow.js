@@ -166,7 +166,7 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
   // issues: [{ number, url, title }] the run implements (Backlog screen; several when a group of issues
   //   goes as one run), recorded the same way. `issue` (one issue, the option before groups) is still accepted.
   // resume: { runId, fromStep, steps: { id: { output, visits } }, sessions: { agent: providerSessionId }, handoffs: { agent: note },
-  //   instruction, worktree: { dir, branch } }
+  //   instruction, worktree: { dir, branch }, lightPath: 'full' | null (#148, the light path given up) }
   //   starts at fromStep with the previous run's step outputs, agent conversations and handoff notes
   //   (packages/engine/domains/supervisor/supervisor.js resumeSpec), in the previous run's worktree.
   // worktreesDir: where orchestrator.worktree creates the run's git worktree (<workspace>/worktrees);

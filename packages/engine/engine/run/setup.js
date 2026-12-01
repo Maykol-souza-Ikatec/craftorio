@@ -58,22 +58,34 @@ const methods = {
     checkRequiredUnless(this.wf.inputs, out);
     // #148: a workflow with a `route` input says at its start which path it takes and why
     if (this.wf.inputs?.route) {
-      const atStart = lightPath(out, null);
+      const atStart = lightPath(out);
       this.lightStart = atStart.light;
-      this.notices.push({ level: 'info', message: atStart.reason });
+      this.lightNotice = { level: 'info', message: atStart.reason };
+      this.notices.push(this.lightNotice);
     }
     return out;
   },
 
-  // After each agent step: the test command again (#81), and #148 the light path given up once when the
-  // step's change touches a UI folder (the `light_path` filter then sends the run down the full path).
+  // #148: a resumed or recovered run whose earlier change already went back to the full path
+  // (`vars.light_path`, restored by seedResume / seedRecovery) says so at its start, not "light path".
+  restoreLightPath() {
+    if (!this.lightStart || this.ctx.vars.light_path !== 'full') return;
+    const now = lightPath(this.inputs, this.ctx.vars);
+    if (now.light || !this.lightNotice) return;
+    this.lightNotice.message = now.reason;
+  },
+
+  // After each agent step: the test command again (#81), and #148 the light path given up for good when
+  // the step's change touches a UI folder: `vars.light_path: full`, which the `light_path` filter reads
+  // (recorded on the log event as `vars`, so a recovery's runStateFromEvents and a resume's spec restore it).
   decideAfterStep(stepId, output) {
     this.decideTestCommand(this.ctx.worktree_dir, undefined, stepId);
-    if (!this.lightStart || this.lightLeft || !output?.files_changed) return;
-    const after = lightPath(this.inputs, { output });
+    if (!this.lightStart || this.ctx.vars.light_path === 'full' || !Array.isArray(output?.files_changed)) return;
+    const after = lightPath(this.inputs, this.ctx.vars, output.files_changed);
     if (after.light) return;
-    this.lightLeft = true;
-    this.emitEvent('log', { level: 'info', message: `back to the full path after step ${stepId}: ${after.reason.replace(/^full path: /, '')}` });
+    const vars = { light_path: 'full' };
+    Object.assign(this.ctx.vars, vars);
+    this.emitEvent('log', { level: 'info', message: `back to the full path after step ${stepId}: ${after.reason.replace(/^full path: /, '')}`, vars });
   },
 
   // The images attached to inputs (constructor's `attachments`): only the workflow's inputs, each

@@ -77,6 +77,8 @@ const RUN_STATE_REDUCERS = {
     if (ev.step_id) acc.cursor = ev.step_id;
   },
   'workflow.finished': (acc, ev) => { acc.finished = ev; },
+  // #148: vars the engine set outside a transition (run/setup.js decideAfterStep: `light_path: full`)
+  log: (acc, ev) => { if (ev.vars) Object.assign(acc.vars, structuredClone(ev.vars)); },
 };
 
 // the step a resume runs next: none once the run finished; a paused run's summary.paused.step;
@@ -257,6 +259,9 @@ const methods = {
     for (const [id, v] of Object.entries(resume.steps || {})) {
       if (this.ctx.steps[id] && (resume.paused || id !== resume.fromStep)) Object.assign(this.ctx.steps[id], { output: v.output ?? null, outputs: v.output ? [v.output] : [], visits: v.visits || 1 });
     }
+    // #148: the light path the previous run gave up stays given up (resumeSpec's `lightPath`)
+    if (resume.lightPath === 'full') this.ctx.vars.light_path = 'full';
+    this.restoreLightPath();
     if (resume.instruction) this.ctx.steps[resume.fromStep].supervisorNote = resume.instruction;
     // images pasted into the instruction (#130): checked here, copied at start, given to the first agent step
     this.resumeImages = checkAttachments(resume.images || []);
@@ -281,6 +286,7 @@ const methods = {
       if (this.ctx.steps[id]) Object.assign(this.ctx.steps[id], { output, outputs: output ? [output] : [], visits });
     }
     Object.assign(this.ctx.vars, state.vars);
+    this.restoreLightPath();
     for (const [agent, note] of Object.entries(state.handoffs)) this.handoffNotes.set(agent, note);
     for (const snap of Object.values(state.snapshots)) {
       const s = sessionFromSnapshot(snap);

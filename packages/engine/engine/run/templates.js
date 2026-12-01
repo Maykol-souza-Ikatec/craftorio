@@ -220,9 +220,10 @@ tpl.addFilter('acceptance_findings', (findings, acc) => {
 });
 
 // #148: the run takes the light path (packages/engine/engine/light-path.js): no warm-up, screenshots,
-// build nor evidence for a small issue whose change touches no UI folder.
-//   when: "not steps.develop.output and (inputs | light_path(steps.develop))"
-tpl.addFilter('light_path', (inputs, develop) => lightPath(inputs, develop).light);
+// build nor evidence for a small issue whose change touches no UI folder (`vars.light_path: full` once
+// an agent step's change touched one, set by run/setup.js decideAfterStep).
+//   when: "not steps.develop.output and (inputs | light_path(vars))"
+tpl.addFilter('light_path', (inputs, vars) => lightPath(inputs, vars).light);
 
 // #57: why the developer's change, with UI files, gets no visual review ('' when it has none or is reviewed;
 // packages/shared/ui-files.js screenNotReviewed), for the gates' "Screen not reviewed: <reason>".
