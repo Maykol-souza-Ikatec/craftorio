@@ -550,8 +550,7 @@ function markCommitted(dir, projectId, id, { issues = [], by = 'owner', local = 
   snapshotVersion(dir, projectId, id, 'commit');
   const ts = now();
   card.history = [...(card.history || []), { ts, from: card.column, to: COMMITTED, by: String(by || 'owner') }];
-  // #207: issues filed into the local backlog (no repository) are local ones (L-n), never the platform's same number
-  card.links = { ...card.links, issues: numbers, ...(local ? { local: true } : {}) };
+  card.links = { ...card.links, issues: numbers, ...(local ? { local: true } : {}) }; // #207: local backlog → L-n
   card.column = COMMITTED;
   card.updated = ts;
   saveCard(folder, card);
@@ -560,8 +559,7 @@ function markCommitted(dir, projectId, id, { issues = [], by = 'owner', local = 
 }
 
 /**
- * The issues filed from the project's cards (#258): issue number → { id, title } of its card (#207: the
- * key "L-<n>" for a card committed into the local backlog, `links.local`; an older card keeps the number).
+ * The issues filed from the project's cards (#258): issue number ("L-<n>" when links.local, #207) → { id, title }.
  * Reads each card.json only (the Backlog asks on every read); a project without cards has none.
  */
 function issueCards(dir, projectId) {
@@ -575,10 +573,7 @@ function issueCards(dir, projectId) {
   for (const n of names) {
     try {
       const card = JSON.parse(fs.readFileSync(path.join(base, n, 'card.json'), 'utf8'));
-      for (const number of card.links?.issues || []) {
-        const key = card.links?.local ? `L-${Number(number)}` : Number(number);
-        if (!out.has(key)) out.set(key, { id: card.id, title: card.title });
-      }
+      for (const key of (card.links?.issues || []).map((v) => (card.links?.local ? `L-${Number(v)}` : Number(v)))) if (!out.has(key)) out.set(key, { id: card.id, title: card.title });
     } catch { /* a folder without a readable card.json */ }
   }
   return out;

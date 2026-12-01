@@ -216,6 +216,8 @@
    * #207: the key of issue `number` as a caller names it (a filed record, a proposal): `local` its local issue;
    * else the platform's issue with that number, or the local one when no platform issue has it (a project with no
    * repository: a bare number is its local issue, as the roadmap's issueOf resolves it). `issues`: the backlog's.
+   * @param {number|string} number
+   * @param {{ local?: boolean, issues?: Array<{ number?: number, local?: boolean }> }} [opts]
    */
   const issueKeyOf = (number, { local = false, issues = [] } = {}) => {
     const n = Number(number);

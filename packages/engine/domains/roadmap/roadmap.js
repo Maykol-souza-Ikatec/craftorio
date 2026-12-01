@@ -59,7 +59,8 @@ const path = require('path');
 const crypto = require('crypto');
 const { itemIssues, withSyncedText } = require('../backlog/issues');
 const issueAuthor = require('../backlog/issue-author');
-const { issueOf, issuesByKey, keepLocal, withLocalCopies } = require('./roadmap-issues');
+const { issueOf, issuesByKey } = require('./roadmap-issues');
+const { keepLocal, withLocalCopies } = require('./roadmap-issues');
 const { normalizeThen } = require('@craftorio/shared/chain-model');
 const { isArchived } = require('@craftorio/shared/backlog-archive');
 const { dropWaitingSuffix } = require('../refactor/refactor-cadence');
@@ -488,7 +489,7 @@ function propose(dir, projectId, proposal, { replace = false, issues = [], alive
     }
     const have = plannedNumbers(r);
     // #207: a bare number names the platform's issue, or the local one when the platform has none (issueKeyOf)
-    const keyOf = (i) => (i && typeof i === 'object' ? issueKey(i) : issueKeyOf(i, { issues: issues || undefined }));
+    const keyOf = (i) => (i && typeof i === 'object' ? issueKey(i) : issueKeyOf(i, { issues: issues || [] }));
     const fresh = (Array.isArray(stages) ? stages : []).map((s) => ({
       ...s, id: null,
       items: (s?.items || []).map((x) => {

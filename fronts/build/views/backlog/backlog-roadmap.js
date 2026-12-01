@@ -561,10 +561,8 @@
     const open = editingNow || openRows.has(x.id);
     const sid = v ? pillStatus(x, v.est) : refused ? 'failed_to_start' : chipStatus(x);
     const titles = issues.map((i) => {
-      const label = RoadmapModel.issueLabel(i); // #207: "L-<n>" for a local issue, "#<n>" for the platform's
-      const title = i.title && i.title !== `#${i.number}` && i.title !== label ? i.title : '';
+      const label = RoadmapModel.issueLabel(i), own = RoadmapModel.isLocalRef(i) ? null : byNumber?.get(i.number), title = i.title && i.title !== `#${i.number}` && i.title !== label ? i.title : ''; // #207: L-n
       const text = i.url ? `<a class="rm-title" href="${esc(i.url)}" target="_blank" rel="noopener" draggable="false">${esc(title || t('backlog_roadmap.open_the_issue'))}</a>` : `<span class="rm-title">${esc(title)}</span>`;
-      const own = RoadmapModel.isLocalRef(i) ? null : byNumber?.get(i.number);
       return `<li class="rm-issue"${locked || editingNow ? '' : ` draggable="true" data-drag-issue="${i.number}" data-from="${esc(x.id)}"`} title="${esc(`${label} ${title}`.trim())}"><span class="rm-num mono" data-testid="roadmap-item-issue-id">${esc(label)}</span>${text}${window.BacklogOutside?.badge(own || i) || ''}</li>`;
     }).join('');
     const count = 1 < issues.length ? `<span class="rm-issues-foot muted" data-testid="roadmap-issues-foot">${plural(issues.length, 'backlog_roadmap.issues_count')}</span>` : '';
