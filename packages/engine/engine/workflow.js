@@ -91,12 +91,9 @@ const { methods: setupMethods } = require('./run/setup');
 const stepAgentLabel = (s) => (s.agents ? s.agents.join(' · ') : s.agent || null);
 
 // The machine steps whose output is all there is (no worktree processes, no supervisor): type → method.
-// project_map (#372): the project map's facts, validation and save; refactor_proposals (#378): the Refactor proposals workflow's facts, proposals, ranking and filing;
-// release_version (#325): the output says what was written, only a product's release (#46) fails the run; test_ids (#246): the missing test ids;
-// check (#404): the project's rule checks (its command sweeps what it leaves running); visual_baselines (#696): the missing baselines of the issues' @visual scenarios;
-// docs_check (#757): the docs the issues expect that the diff does not touch; record_docs (#702): a Code & Build run in its work item's docs; secret_scan (#49): gitleaks on the run's commits;
-// security_rerun (#159): the Security workflow's final check, the finding's tool and the dependency scanners again; push_base (#861): a Local run's push_main, the engine pushes the local base (never fails the run)
-// dependency_check (#166): the dependencies the diff adds or changes (OSV, signatures, heuristics; run/dependency-check-step.js)
+// project_map (#372): the project map's facts, validation and save; refactor_proposals (#378): the Refactor proposals workflow's facts, proposals, ranking and filing; release_version (#325): the output says what was written, only a product's release (#46) fails the run; test_ids (#246): the missing test ids;
+// check (#404): the project's rule checks (its command sweeps what it leaves running); visual_baselines (#696): the missing baselines of the issues' @visual scenarios; docs_check (#757): the docs the issues expect that the diff does not touch; record_docs (#702): a Code & Build run in its work item's docs; secret_scan (#49): gitleaks on the run's commits;
+// security_rerun (#159): the Security workflow's final check, the finding's tool and the dependency scanners again; push_base (#861): a Local run's push_main, the engine pushes the local base (never fails the run); dependency_check (#166): the dependencies the diff adds or changes (run/dependency-check-step.js)
 const PLAIN_MACHINE_STEPS = {
   check: 'runCheckStep',
   dependency_check: 'runDependencyCheckStep',

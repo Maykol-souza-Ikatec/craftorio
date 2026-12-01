@@ -191,7 +191,8 @@ function diffDependencies({ base, head }) {
   for (const [key, p] of after) {
     if (before.has(key)) continue;
     const previous = previousOf.get(p.name) || null;
-    out.push({ name: p.name, version: p.version, previous, change: previous ? 'changed' : 'added', direct: direct.has(p.name), hasInstallScript: p.hasInstallScript });
+    const change = /** @type {'changed' | 'added'} */ (previous ? 'changed' : 'added');
+    out.push({ name: p.name, version: p.version, previous, change, direct: direct.has(p.name), hasInstallScript: !!p.hasInstallScript });
   }
   return out.sort((a, b) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version));
 }
@@ -238,6 +239,44 @@ function summaryLine(status, packages) {
   return `Dependency check passed: ${count}, clean updates only.`;
 }
 
+// a package's heuristic warnings, from the registry's facts, its name and its install script
+function warningsOf(p, { facts, similar, installScript, now, allowedScript }) {
+  const recent = (iso) => !!iso && !olderThan(iso, now, RECENT_DAYS);
+  return [
+    ...(recent(facts.publishedAt) ? ['recent_publish'] : []),
+    ...(typeof facts.weeklyDownloads === 'number' && facts.weeklyDownloads < LOW_DOWNLOADS ? ['low_downloads'] : []),
+    ...(similar ? ['typosquat'] : []),
+    ...(recent(facts.maintainerChangedAt) ? ['maintainer_changed'] : []),
+    ...(installScript && !allowedScript(p.name, p.version) ? ['install_script'] : []),
+  ];
+}
+
+// one package of the step's output: what changed and what each check found
+function checkedPackage(p, { ids, facts, installScript, signature, now, allowedScript }) {
+  const similar = closeToPopular(p.name);
+  const isMal = (id) => id.toUpperCase().startsWith('MAL-');
+  return {
+    name: p.name,
+    version: p.version,
+    previous: p.previous,
+    change: p.change,
+    direct: p.direct,
+    malicious: ids.filter(isMal),
+    advisories: ids.filter((id) => !isMal(id)),
+    signature,
+    warnings: warningsOf(p, { facts, similar, installScript, now, allowedScript }),
+    installScript,
+    ...(similar ? { similar_to: similar } : {}),
+    ...(typeof facts.weeklyDownloads === 'number' ? { weekly_downloads: facts.weeklyDownloads } : {}),
+  };
+}
+
+// fail: a malicious package or a failed signature; gate: a new direct dependency or a warning; else pass
+function statusOf(packages) {
+  if (packages.some((p) => p.malicious.length || p.signature === 'failed')) return 'fail';
+  return packages.some((p) => (p.direct && p.change === 'added') || p.warnings.length) ? 'gate' : 'pass';
+}
+
 /**
  * The dependency_check step's output for the change from `base` to `head`.
  * @param {{ base: any, head: any, lookups?: any, now?: Date, allowedScript?: (name: string, version: string) => boolean }} what
@@ -256,38 +295,15 @@ async function checkDependencies({ base, head, lookups = {}, now = new Date(), a
   let registryFailed = '';
   const packages = [];
   for (const p of list) {
-    const ids = [...new Set(idsOf.get(keyOf(p)) || [])];
     const reg = await ask(lookups.registry, p.name, p.version);
     if (reg.failed && !registryFailed) registryFailed = reg.failed;
-    const facts = reg.value || {};
     const script = await ask(lookups.installScript, p.name, p.version);
     const installScript = typeof script.value === 'string' && script.value ? script.value : null;
-    const similar = closeToPopular(p.name);
-    const warnings = [];
-    if (facts.publishedAt && !olderThan(facts.publishedAt, now, RECENT_DAYS)) warnings.push('recent_publish');
-    if (typeof facts.weeklyDownloads === 'number' && facts.weeklyDownloads < LOW_DOWNLOADS) warnings.push('low_downloads');
-    if (similar) warnings.push('typosquat');
-    if (facts.maintainerChangedAt && !olderThan(facts.maintainerChangedAt, now, RECENT_DAYS)) warnings.push('maintainer_changed');
-    if (installScript && !allowedScript(p.name, p.version)) warnings.push('install_script');
-    const signed = sigOf.get(keyOf(p));
-    packages.push({
-      name: p.name,
-      version: p.version,
-      previous: p.previous,
-      change: p.change,
-      direct: p.direct,
-      malicious: ids.filter((id) => id.toUpperCase().startsWith('MAL-')),
-      advisories: ids.filter((id) => !id.toUpperCase().startsWith('MAL-')),
-      signature: signed === false ? 'failed' : sig.failed ? 'not_checked' : 'ok',
-      warnings,
-      installScript,
-      ...(similar ? { similar_to: similar } : {}),
-      ...(typeof facts.weeklyDownloads === 'number' ? { weekly_downloads: facts.weeklyDownloads } : {}),
-    });
+    const signature = sigOf.get(keyOf(p)) === false ? 'failed' : sig.failed ? 'not_checked' : 'ok';
+    packages.push(checkedPackage(p, { ids: [...new Set(idsOf.get(keyOf(p)) || [])], facts: reg.value || {}, installScript, signature, now, allowedScript }));
   }
   if (registryFailed) notChecked.push(`npm registry (${registryFailed})`);
-  const status = packages.some((p) => p.malicious.length || p.signature === 'failed') ? 'fail'
-    : packages.some((p) => (p.direct && p.change === 'added') || p.warnings.length) ? 'gate' : 'pass';
+  const status = statusOf(packages);
   const message = [
     summaryLine(status, packages),
     ...packages.map(packageLine),
@@ -390,7 +406,6 @@ function findingsPrompt(output) {
 }
 
 module.exports = {
-  POPULAR,
   allowInstallScript,
   checkDependencies,
   closeToPopular,
@@ -398,6 +413,7 @@ module.exports = {
   findingsPrompt,
   installScriptAllowed,
   packageLine,
+  POPULAR,
   reviewPrompt,
   simulatedInputs,
 };
