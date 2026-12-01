@@ -42,6 +42,11 @@ test('findingLines drops blank lines, npm banners and npm error lines', () => {
   assert.deepEqual(findingLines(log), ['layers: src/a.js:2 requires src/b.js', 'checks: 1 finding']);
 });
 
+test('findingLines drops npm 12\'s banner and notices (`npm notice run fixture@1.0.0 check`)', () => {
+  const log = ['npm notice run fixture@1.0.0 check', 'npm notice run node check.js', 'layers: src/a.js:2 requires src/b.js', 'npm notice New minor version of npm available'].join('\n');
+  assert.deepEqual(findingLines(log), ['layers: src/a.js:2 requires src/b.js']);
+});
+
 test('findingLines keeps the last 40 lines', () => {
   const lines = findingLines(Array.from({ length: 50 }, (_, i) => `finding ${i + 1}`).join('\n'));
   assert.equal(lines.length, 40);

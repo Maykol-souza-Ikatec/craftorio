@@ -12,6 +12,7 @@ a93079ac3758613897905365426c747a6fb805f7:test/recorder-baseline-redact-475.test.
 # Made up engine tokens of the connection and server tests (tok-…, sign-in-…, serve-…): test values, never a real server's token
 1bb1318a608533f8ab20cd4ddcec3a93e9d45605:packages/engine/test/account/sign-in-off.test.js:generic-api-key:13
 e7c6750b0b29e371abc5f973c73581c5ee32a17b:apps/desktop/test/host/engine-connection-window-751.test.js:generic-api-key:27
+bf90f7e24a2a3cad558bffd4d3ded79f1e385071:apps/desktop/test/host/engine-connection-ptbr-110.test.js:generic-api-key:126
 76aaf79f4203e7213f6a57b484d3f4fbe4643a60:test/engine-connection-test-insecure-480.test.js:generic-api-key:11
 83cc5d10e20b27928a93bf8157e5f593a28c6b20:test/engine-connection-480.test.js:generic-api-key:30
 19cb39d46d53b9fd82d49ecf1a8c6b0cb11ac67e:test/engine-connection-window.test.js:generic-api-key:13
