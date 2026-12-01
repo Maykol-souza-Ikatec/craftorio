@@ -701,29 +701,31 @@ function mockAnswer({ data, question = '', selection = [], calibration = poCalib
   const costStep = cost == null ? null : poCalibration.cost.step(cost);
   const step = { ...poCalibration.step(calibration), ...(costStep ? { maxComplexity: poCalibration.groupCap(calibration, cost) } : {}) };
   const backlogTodo = (data?.issues || []).filter((i) => plannable(i) && poOutside.plannableOutside(i, poOutside.mockReviews([i]))); // #90: no suspected issue
-  const attached = new Set(selection.map(Number));
-  const todo = attached.size ? backlogTodo.filter((i) => attached.has(i.number)) : backlogTodo;
+  // #207: by issue key ("L-<n>" a local issue, the platform's number else): the selection is keys already (ask)
+  const key = RoadmapModel.issueKey;
+  const attached = new Set(selection.map((n) => RoadmapModel.issueKeyOf(n, { issues: data?.issues })));
+  const todo = attached.size ? backlogTodo.filter((i) => attached.has(key(i))) : backlogTodo;
   // issues of one epic group first (#138), then a shared label
   const topic = (i) => (i.epic ? `epic ${i.epic}` : null) || (i.labels || []).map((l) => l.name).find((n) => !/^complexity/i.test(n) && !/^(bug|enhancement|feature)$/i.test(n)) || null;
   const suggest = (nums) => {
     if (!attached.size) return [];
-    const topics = new Set(nums.map((n) => topic(backlogTodo.find((i) => i.number === n))).filter(Boolean));
-    return backlogTodo.filter((i) => !attached.has(i.number) && topics.has(topic(i))).slice(0, 2)
-      .map((i) => ({ issue: i.number, reason: `Same area (${topic(i)}) as the attached issues (simulated).` }));
+    const topics = new Set(nums.map((n) => topic(backlogTodo.find((i) => key(i) === n))).filter(Boolean));
+    return backlogTodo.filter((i) => !attached.has(key(i)) && topics.has(topic(i))).slice(0, 2)
+      .map((i) => ({ issue: key(i), reason: `Same area (${topic(i)}) as the attached issues (simulated).` }));
   };
   const refactor = todo.filter((i) => /refactor|reformat|rename|move files|lint/i.test(i.title));
   const others = todo.filter((i) => !refactor.includes(i));
-  const kindIn = (n) => kindOf(todo.find((i) => i.number === n));
+  const kindIn = (n) => kindOf(todo.find((i) => key(i) === n));
   const groups = [];
   for (const i of others) {
     const c = complexityOf(i) ?? mockEstimate(i); // #162: the simulated estimate from the content
     const { kind } = kindOf(i);
     const g = topic(i) ? groups.find((x) => x.topic === topic(i) && x.kind === kind && x.size + c <= step.maxComplexity)
       : costStep?.pack && groups.find((x) => x.packed && x.kind === kind && x.size + c <= step.maxComplexity);
-    if (g) { g.issues.push(i.number); g.size += c; } else groups.push({ topic: topic(i), kind, issues: [i.number], size: c, packed: !topic(i) && !!costStep?.pack });
+    if (g) { g.issues.push(key(i)); g.size += c; } else groups.push({ topic: topic(i), kind, issues: [key(i)], size: c, packed: !topic(i) && !!costStep?.pack });
   }
   const group = (g, stage) => ({
-    name: g.topic || (g.packed && g.issues.length > 1 ? 'Small issues' : `#${g.issues[0]}`),
+    name: g.topic || (g.packed && g.issues.length > 1 ? 'Small issues' : RoadmapModel.keyLabel(g.issues[0])),
     issues: g.issues,
     workflow,
     inputs: {},
@@ -734,13 +736,13 @@ function mockAnswer({ data, question = '', selection = [], calibration = poCalib
     stage,
     suggested: suggest(g.issues),
     issue_kinds: g.issues.map((n) => (g.refactor ? { issue: n, kind: 'refactor', reason: 'The title says it is a repo-wide refactor or reformat.', reasonKey: 'po.kind.reason_title_refactor' } : { issue: n, ...kindIn(n) })),
-    complexity_estimates: todo.filter((i) => g.issues.includes(i.number) && complexityOf(i) == null).map((i) => ({ issue: i.number, complexity: mockEstimate(i) })),
+    complexity_estimates: todo.filter((i) => g.issues.includes(key(i)) && complexityOf(i) == null).map((i) => ({ issue: key(i), complexity: mockEstimate(i) })),
   });
   const splits = todo.map((i) => poSplit.proposeSplit(i, { complexity: complexityOf(i) })).filter(Boolean);
   const epicPlan = attached.size ? { place: [], create: [], merge: [], split: [] } : mockEpics(data);
   const perStage = step.maxRuns || Math.max(1, groups.length);
   const planned = [
-    ...refactor.map((i, n) => group({ issues: [i.number], refactor: true }, n + 1)),
+    ...refactor.map((i, n) => group({ issues: [key(i)], refactor: true }, n + 1)),
     ...groups.map((g, n) => group(g, refactor.length + Math.floor(n / perStage) + 1)),
   ];
   const spots = conflictMap ? hotSpots(conflictMap) : [];
@@ -761,11 +763,11 @@ function mockAnswer({ data, question = '', selection = [], calibration = poCalib
     // #90: the outside issues reviewed by rule; normalizeAnswer keeps a suspected one out of every group
     reviews: poOutside.mockReviews(data?.issues),
     conflicts: [
-      ...refactor.flatMap((r) => others.slice(0, 2).map((o) => ({ issues: [r.number, o.number], reason: `#${r.number} looks like a repo-wide change: run it alone, with no other run open.`, files: [] }))),
+      ...refactor.flatMap((r) => others.slice(0, 2).map((o) => ({ issues: [key(r), key(o)], reason: `${RoadmapModel.issueLabel(r)} looks like a repo-wide change: run it alone, with no other run open.`, files: [] }))),
       ...hotConflicts,
     ],
     decongest: spots.map((s) => ({ file: s.file, ...(s.kind === 'line' ? { line: s.line } : {}), fix: s.fix, runs: s.runs, of: s.of })),
-    enrich: todo.filter((i) => String(i.body || '').trim().length < 120).map((i) => ({ issue: i.number, reason: 'The description is too short to implement without guessing.' })),
+    enrich: todo.filter((i) => String(i.body || '').trim().length < 120).map((i) => ({ issue: key(i), reason: 'The description is too short to implement without guessing.' })),
   };
 }
 

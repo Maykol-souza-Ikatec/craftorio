@@ -80,6 +80,7 @@ const {
   issueKeyOf,
   issueLabel,
   ITEM_STATES,
+  keyRef,
   pendingRelease,
   refNumber,
   releaseEntries,
@@ -496,7 +497,7 @@ function propose(dir, projectId, proposal, { replace = false, issues = [], alive
       items: (s?.items || []).map((x) => {
         const refs = Array.isArray(x?.issues) && x.issues.length ? x.issues : x?.number ? [x] : [];
         const keep = refs.filter((i) => !have.has(keyOf(i)));
-        dropped = dropped.concat(refs.filter((i) => !keep.includes(i)).map((i) => (typeof i === 'string' && /^L-/i.test(i) ? keyOf(i) : refNumber(i))));
+        dropped = dropped.concat(refs.filter((i) => !keep.includes(i)).map((i) => (typeof i === 'string' && keyRef(i).local ? keyOf(i) : refNumber(i))));
         return { ...x, id: null, number: undefined, issues: keep };
       }).filter((x) => x.issues.length),
     }));

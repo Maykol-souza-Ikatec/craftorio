@@ -97,9 +97,11 @@ module.exports = (ctx) => [
     // that went on from such a base answers its baseCheck too, for the screens that do not ask.
     fn: (payload) => {
       const { file, inputs, mock, mockSequences, projectId, issues, confirmed, attachments, then, agentOverrides, workspace, baseChoice } = requireObject(payload, 'run options');
-      const list = Array.isArray(issues) && issues.length
-        ? issues.map((i) => ({ number: Number(i.number), url: String(i.url || ''), title: String(i.title || '') }))
+      // #207: a local issue keeps `local` (no URL); one sent without it is marked by the project's local issues
+      const given = Array.isArray(issues) && issues.length
+        ? issues.map((i) => ({ number: Number(i.number), url: String(i.url || ''), title: String(i.title || ''), ...(i.local && !i.url ? { local: true } : {}) }))
         : undefined;
+      const list = given && projectId && ctx.withLocalRunIssues ? ctx.withLocalRunIssues({ issues: given }, projectId).issues : given;
       // #90: an outside issue the owner has not approved never starts a run; an approved one's prompt says it came from outside
       const notice = list && projectId ? backlog.outsideRunNotice(ctx.ws.backlog, projectId, list) : '';
       const kept = list && !confirmed ? ctx.keptWorkForIssues(list) : null;

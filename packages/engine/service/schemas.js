@@ -50,8 +50,8 @@ const args = (properties, required = []) => ({ type: 'object', properties, ...(r
 // An answer object (the keys it always has in `required`)
 const shape = (properties, required = []) => ({ type: 'object', properties, ...(required.length ? { required } : {}) });
 
-// An issue a run works on, as run:start and the Backlog send it
-const ISSUE_REF = shape({ number: ISSUE_NUMBER, url: STRING, title: STRING });
+// An issue a run works on, as run:start and the Backlog send it (#207: `local` a local issue, no URL)
+const ISSUE_REF = shape({ number: ISSUE_NUMBER, url: STRING, title: STRING, local: BOOL });
 // images attached to an input or a gate's feedback: a path or { path, name }
 const IMAGES = listOf(oneOf(STRING, shape({ path: STRING, name: STRING }, ['path'])));
 // what a run started from the UI answers

@@ -11,6 +11,7 @@ const {
   isLocalRef,
   issueKey,
   issueLabel,
+  keyRef,
   refNumber,
 } = require('@craftorio/shared/roadmap-model');
 
@@ -31,8 +32,7 @@ function issuesByKey(issues) {
  * that number (a project with no repository). Never a local issue for a platform ref, nor the other way round.
  */
 function issueOf(ref, known) {
-  const named = typeof ref === 'string' ? /^L-(\d+)$/i.exec(ref.trim()) : null; // "L-<n>": the local issue (a screen's, the Product Owner's)
-  if (named) ref = { number: Number(named[1]), local: true };
+  if (typeof ref === 'string') ref = keyRef(ref); // "L-<n>": the local issue (a screen's, the Product Owner's)
   const number = refNumber(ref);
   if (!Number.isInteger(number) || number <= 0) throw new Error(`Not an issue number: ${JSON.stringify(ref)}`);
   const given = ref && typeof ref === 'object' ? ref : { number };

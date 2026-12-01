@@ -64,8 +64,8 @@ module.exports = (ctx) => {
     const own = (localBacklog.readLocalIssues(ctx.ws.backlog, id) || []).map((i) => ({ ...i, url: null, local: true }));
     const issues = [...(backlog.readBacklog(ctx.ws.backlog, id)?.issues || []), ...own];
     const keys = (numbers || []).map((n) => RoadmapModel.issueKeyOf(n, { issues }));
-    const number = (k) => Number(String(k).replace(/^L-/, ''));
-    return { mine: keys.filter((k) => typeof k === 'string').map(number), theirs: keys.filter((k) => typeof k === 'number') };
+    const refs = keys.map(RoadmapModel.keyRef);
+    return { mine: refs.filter((r) => r.local).map((r) => r.number), theirs: refs.filter((r) => !r.local).map((r) => r.number) };
   };
   // where a platform write goes: the synced backlog's platform and repository (else the project's);
   // simulation-only, or `simulate` (scripts/screenshot.js), answers every CLI call with nothing
@@ -247,8 +247,10 @@ module.exports = (ctx) => {
       params: ['runId', 'mode', 'preview'],
       schema: { params: args({ runId: RUN_ID, mode: { enum: ['replace', 'comment'] }, preview: FLAG }, ['runId']), result: shape({ backlog: BACKLOG }) },
       fn: async ({ runId, mode, preview }) => {
-        const run = runs.readRun(ctx.ws.runs, path.basename(String(runId)));
-        if (!run) throw new Error(`Run not found: ${runId}`);
+        const recorded = runs.readRun(ctx.ws.runs, path.basename(String(runId)));
+        if (!recorded) throw new Error(`Run not found: ${runId}`);
+        // #207: a run of a local issue recorded as { number, url: '' } has it marked first (saveRunToIssue refuses it)
+        const run = ctx.withLocalRunIssues ? ctx.withLocalRunIssues(recorded, recorded.projectId) : recorded;
         if (ctx.active.has(run.runId)) throw new Error('The run is still in progress: save its document once it is accepted.');
         if (!preview && !run.mock) simulation.refuseReal('a save to GitHub/GitLab');
         const data = run.projectId ? backlog.readBacklog(ctx.ws.backlog, run.projectId) : null;

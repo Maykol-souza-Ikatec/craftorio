@@ -214,6 +214,11 @@
   const issueLabel = (ref) => (isLocalRef(ref) ? `L-${refNumber(ref)}` : `#${refNumber(ref)}`);
   /** #207: how an issueKey is shown: "L-<n>" stays, a platform number reads "#<n>" (issueLabel). */
   const keyLabel = (key) => (typeof key === 'string' && /^L-/.test(key) ? key : `#${Number(key)}`);
+  /** #207: the ref an issueKey names: "L-<n>" (any case) is { number: n, local: true }, else { number } ("#n" too). */
+  const keyRef = (key) => {
+    const named = /^L-(\d+)$/i.exec(String(key ?? '').trim());
+    return named ? { number: Number(named[1]), local: true } : { number: Number(String(key ?? '').replace(/^#/, '')) };
+  };
   /**
    * #207: the key of issue `number` as a caller names it (a filed record, a proposal): `local` its local issue;
    * else the platform's issue with that number, or the local one when no platform issue has it (a project with no
@@ -224,9 +229,9 @@
    */
   const issueKeyOf = (number, { local = false, issues = [] } = {}) => {
     if (number && typeof number === 'object') return issueKey(number);
-    const named = /^L-(\d+)$/i.exec(String(number).trim());
-    if (named) return issueKey({ number: Number(named[1]), local: true });
-    const n = Number(String(number).replace(/^#/, ''));
+    const ref = keyRef(number);
+    if (ref.local) return issueKey(ref);
+    const n = ref.number;
     const asLocal = issueKey({ number: n, local: true });
     if (local) return asLocal;
     const has = (own) => (issues || []).some((i) => i && isLocalRef(i) === own && Number(i.number) === n);
@@ -647,6 +652,7 @@
     itemIssues,
     itemRuns,
     keyLabel,
+    keyRef,
     mergeWait,
     mergeWaits,
     moveIssue,

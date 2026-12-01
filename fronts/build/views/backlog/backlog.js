@@ -416,7 +416,7 @@
     window.writeDocForCard({
       projectId: bl.projectId,
       title: issue.title,
-      issue: { number: issue.number, url: issue.url, title: issue.title },
+      issue: { number: issue.number, url: issue.url, title: issue.title, ...(issue.local && !issue.url ? { local: true } : {}) }, // #207
       prompt: window.DuoIssue?.issuePrompt(full) || '',
     }).catch((e) => { bl.error = errMsg(e); render(); });
   }

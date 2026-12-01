@@ -229,8 +229,10 @@ module.exports = (ctx) => {
     // #207: by issue key: a run of the local L-17 kept no work for the platform's #17
     const keys = new Set((issues || []).filter((i) => i != null && i !== '').map((i) => issueKeyOf(i)).filter(Boolean));
     if (!keys.size || !ctx.ws) return null;
+    // a run recorded before #207 names its local issue { number, url: '' }: marked first (run-lists.js withLocalIssues)
+    const refsOf = (r) => (ctx.withLocalRunIssues ? ctx.withLocalRunIssues(r, r.projectId) : r).issues || [];
     const ended = runs.listRuns(ctx.ws.runs)
-      .filter((r) => r.status !== 'running' && !ctx.runAlive(r.runId) && (r.issues || []).some((i) => keys.has(issueKeyOf(i))))
+      .filter((r) => r.status !== 'running' && !ctx.runAlive(r.runId) && refsOf(r).some((i) => keys.has(issueKeyOf(i))))
       .sort((a, b) => String(b.runId).localeCompare(String(a.runId)));
     for (const r of ended) {
       const work = runWorktreeWork(r.runId);

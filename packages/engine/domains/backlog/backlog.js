@@ -652,7 +652,7 @@ async function saveRunToIssue({ run, mode = 'replace', preview = false, platform
   const issue = runIssues(run)[0];
   if (!issue) throw new Error('This run was not started from an issue.');
   // #207: a local issue (a private Security issue) has no platform issue: its #n is another issue or a PR
-  if (isLocalRef(issue)) throw new Error(`L-${issue.number} is a local issue: it has no GitHub/GitLab issue to save to.`);
+  if (isLocalRef(issue)) throw new Error(`${issueLabel(issue)} is a local issue: it has no GitHub/GitLab issue to save to.`);
   if (run.status !== 'success') throw new Error('Only an accepted document can be saved to its issue.');
   let document;
   try { document = fs.readFileSync(path.join(run.runDir, 'document.md'), 'utf8'); } catch { throw new Error('The run has no document.md to save.'); }

@@ -10,6 +10,11 @@
 
 const I18n = require('@craftorio/shared/i18n');
 const { parseTokens } = require('../../engine/run/field-rules');
+const {
+  issueKey,
+  issueKeyOf,
+  keyRef,
+} = require('@craftorio/shared/roadmap-model');
 
 // Past evidence (30 Sep 2026): a group of complexity 7 hit the context limit of 40M, grouped runs hit the test time budget.
 const CONTEXT_WARN_AT = 7;
@@ -55,13 +60,17 @@ function contextLimitOf(workflows, file) {
   return (workflows || []).find((w) => w.file === file)?.max_total_context || DEFAULT_CONTEXT;
 }
 
-/** The answer's `complexity_estimates` as a Map issue → complexity (positive whole numbers only). */
-function estimatesOf(list) {
+/**
+ * The answer's `complexity_estimates` as a Map issue → complexity (positive whole numbers only). #207: by issue
+ * key ("L-<n>" a local issue; a bare number the platform's, else the local one of `issues`, issueKeyOf).
+ */
+function estimatesOf(list, issues = []) {
   const out = new Map();
   for (const e of Array.isArray(list) ? list : []) {
-    const n = Number(e?.issue);
+    const key = issueKeyOf(e?.issue ?? '', { issues });
     const c = Number(e?.complexity);
-    if (Number.isInteger(n) && Number.isInteger(c) && c > 0) out.set(n, c);
+    const n = keyRef(key).number;
+    if (Number.isInteger(n) && n > 0 && Number.isInteger(c) && c > 0) out.set(key, c);
   }
   return out;
 }
@@ -69,14 +78,15 @@ function estimatesOf(list) {
 /**
  * Size of a group: complexity sum, estimate and the size warnings. `estimates`: issue → the PO's estimate
  * (a Map, or the answer's list); `contextLimit`: the workflow's `max_total_context`.
- * @param {number[]} numbers
+ * #207: `numbers` are issue keys (the platform's number, "L-<n>" a local issue).
+ * @param {Array<number|string>} numbers
  * @param {any[]} issues
  * @param {any} history
  * @param {{ estimates?: any, contextLimit?: string | number | null }} [opts]
  */
 function sizeGroup(numbers, issues, history, { estimates = null, contextLimit = DEFAULT_CONTEXT } = {}) {
-  const byNumber = new Map((issues || []).map((i) => [i.number, i]));
-  const own = estimates instanceof Map ? estimates : estimatesOf(estimates);
+  const byNumber = new Map((issues || []).map((i) => [issueKey(i), i]));
+  const own = estimates instanceof Map ? estimates : estimatesOf(estimates, issues);
   const estimated = [];
   let guessed = false;
   const complexity = numbers.reduce((a, n) => {
