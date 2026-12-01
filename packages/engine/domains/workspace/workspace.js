@@ -293,24 +293,40 @@ function readCliLogin(url) {
  * whatever the platform CLI's git_protocol preference. Else over HTTPS: with the platform CLI's login (the clone's
  * own credential helper, cloneArgs) or git's credential helper it pushes; with neither it is cloned for reading,
  * never silently: { push: false, fix } names the command to run. An SSH URL: as given, transport ssh; a local path
- * or an unknown protocol: as given. `reason` says why the transport was chosen (English, for the logs).
+ * or an unknown protocol: as given. `reason` says why the transport was chosen (English, for the logs), `reasonKey`
+ * + `reasonParams` its catalog text (onboarding.transport_reason_*) for the screens.
  * cliLogin / credentialHelper: injected, else read from the machine (readCliLogin / readCredentialHelper).
- * @returns {Promise<{ url: string, transport?: 'ssh' | 'https', reason?: string, cli?: string, push?: false, fix?: string }>}
+ * @returns {Promise<{ url: string, transport?: 'ssh' | 'https', reason?: string, reasonKey?: string, reasonParams?: object, cli?: string, push?: false, fix?: string }>}
  */
 async function pushableUrl(url, { run = execGit, cwd, cliLogin, credentialHelper } = {}) {
-  if (isSshUrl(url)) return { url, transport: 'ssh', reason: 'SSH URL' };
+  // #198: `reason` stays English (the logs); `reasonKey` + `reasonParams` name its catalog text for the screens
+  const why = (reason, key, reasonParams) => ({ reason, reasonKey: `onboarding.transport_reason_${key}`, ...(reasonParams ? { reasonParams } : {}) });
+  if (isSshUrl(url)) return { url, transport: 'ssh', ...why('SSH URL', 'ssh_url') };
   const parsed = /^https?:\/\//i.test(String(url || '').trim()) ? Platforms.parseRepoUrl(url) : null;
   if (!parsed) return { url };
   const sshUrl = sshUrlOf(url);
   // a simulated run never probes the machine's network with the real git (an injected runner always probes)
   const probe = !(run === execGit && simulationOnly());
-  if (probe && await sshProbe(sshUrl, run, cwd)) return { url: sshUrl, transport: 'ssh', reason: 'SSH key found' };
+  if (probe && await sshProbe(sshUrl, run, cwd)) return { url: sshUrl, transport: 'ssh', ...why('SSH key found', 'ssh_key') };
   const platform = Platforms.platformOfRepoUrl(url);
   const login = platform?.credentialHelperCommand && (cliLogin === undefined ? await readCliLogin(url) : cliLogin);
-  if (login) return { url, transport: 'https', reason: `no SSH key: HTTPS with the ${platform.cli} login`, cli: platform.id };
+  if (login) return { url, transport: 'https', ...why(`no SSH key: HTTPS with the ${platform.cli} login`, 'cli', { cli: platform.cli }), cli: platform.id };
   const helper = credentialHelper === undefined ? await readCredentialHelper(url) : credentialHelper;
-  if (helper) return { url, transport: 'https', reason: 'no SSH key: HTTPS with git\'s credential helper' };
-  return { url, transport: 'https', reason: 'no SSH key nor HTTPS login: cloned for reading', push: false, fix: httpsFix(platform, parsed.host) };
+  if (helper) return { url, transport: 'https', ...why('no SSH key: HTTPS with git\'s credential helper', 'helper') };
+  return { url, transport: 'https', ...why('no SSH key nor HTTPS login: cloned for reading', 'none'), push: false, fix: httpsFix(platform, parsed.host) };
+}
+
+/**
+ * #198: the `credential.<url>.helper` setting that makes a platform's CLI git's credential helper for `host`
+ * (`credential.https://github.com.helper=!'<gh>' auth git-credential`), the CLI's resolved path with forward
+ * slashes; null when the platform has none. One rule for the app's own git (gitAuthArgs) and a clone (cloneArgs).
+ * @returns {string | null}
+ */
+function credentialHelperConfig(platform, host) {
+  const c = platform?.credentialHelperCommand?.();
+  if (!c || !host) return null;
+  const cli = resolveCommand(c.cli)?.file?.replace(/\\/g, '/') || c.cli;
+  return `credential.https://${host}.helper=!'${cli}' ${c.args.join(' ')}`;
 }
 
 /**
@@ -321,11 +337,8 @@ async function pushableUrl(url, { run = execGit, cwd, cliLogin, credentialHelper
  */
 function cloneArgs(access, url, dir) {
   const platform = access?.cli ? Platforms.findPlatform(access.cli) : null;
-  const c = platform?.credentialHelperCommand?.();
-  const parsed = c ? Platforms.parseRepoUrl(url) : null;
-  if (!c || !parsed) return ['clone', url, dir];
-  const cli = resolveCommand(c.cli)?.file?.replace(/\\/g, '/') || c.cli;
-  return ['clone', '-c', `credential.https://${parsed.host}.helper=!'${cli}' ${c.args.join(' ')}`, url, dir];
+  const config = platform ? credentialHelperConfig(platform, Platforms.parseRepoUrl(url)?.host) : null;
+  return config ? ['clone', '-c', config, url, dir] : ['clone', url, dir];
 }
 
 /**
@@ -348,9 +361,8 @@ async function cloneRepo(url, reposDir, { run = execGit, cliLogin, credentialHel
 // "could not read Username ... /dev/tty"). For github.com it uses the GitHub CLI as the
 // credential helper (same account as `gh auth login`), without changing .gitconfig.
 function gitAuthArgs() {
-  const gh = resolveCommand('gh');
-  if (!gh) return [];
-  return ['-c', `credential.https://github.com.helper=!'${gh.file.replace(/\\/g, '/')}' auth git-credential`];
+  const config = resolveCommand('gh') ? credentialHelperConfig(Platforms.findPlatform('github'), 'github.com') : null;
+  return config ? ['-c', config] : [];
 }
 
 function explainGitError(args, stderr) {

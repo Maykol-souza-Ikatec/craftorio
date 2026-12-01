@@ -113,10 +113,10 @@ function startClone(dir, id, { git, defaultWorkflow = null, onStep = null }) {
         // #79: cloned with the URL runs can push with; #105: from the folder. #198: SSH first (the probe through the
         // caller's git), else HTTPS with the platform CLI as the clone's credential helper (cloneArgs); the log and
         // the record (cloneTransport) say which and why
-        const { url, cli, transport, reason } = await pushableUrl(p.source || p.repo, { run: git, cwd: path.dirname(p.folder) });
+        const { url, cli, transport, reason, reasonKey, reasonParams } = await pushableUrl(p.source || p.repo, { run: git, cwd: path.dirname(p.folder) });
         if (transport) {
           step(`transport: ${transport === 'ssh' ? 'SSH' : 'HTTPS'} (${reason})`);
-          cloneTransport = { transport, reason };
+          cloneTransport = { transport, reason, ...(reasonKey ? { reasonKey, reasonParams: reasonParams || {} } : {}) };
         }
         step(`$ git clone ${url} ${p.folder}`);
         await git(cloneArgs({ cli }, url, p.folder), path.dirname(p.folder));

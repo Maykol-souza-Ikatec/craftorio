@@ -8,16 +8,19 @@
 // (project-onboarding.js forkRemoteOf); `safeUrl(url)` drops a user:token@ before a URL is logged.
 // `isGitUrl` is the onboarding model's rule (packages/shared/onboarding-model.js). Used by the import
 // (service/areas/project-onboarding.js) and a Remote / Fork + PR run's start (engine/run/checkout.js checkPush).
-// #198: `sshProbe(sshUrl, run, cwd)` (git ls-remote over SSH, BatchMode, ConnectTimeout=10, a timeout; never
-// rejects) decides the clone's transport (workspace.js pushableUrl, SSH first) and checkPushAccess's
+// #198: `sshProbe(sshUrl, run, cwd)` (git ls-remote over SSH: the user's ssh command, GIT_SSH_COMMAND or
+// core.sshCommand, with BatchMode and ConnectTimeout=10, a timeout; never rejects) decides the clone's transport (workspace.js pushableUrl, SSH first) and checkPushAccess's
 // `switchToSsh: { url }` offer for an HTTPS origin without credentials; `sshUrlOf(url)` → git@host:path.git.
 // #110: the fix stays English; `fixKey` + `fixParams` (httpsFixWithKey, pushFix) name its catalog text
 // (onboarding.push_fix_*), which the wizard's push notice shows in the interface language.
 
 'use strict';
 
+const { execFile } = require('child_process');
+const fs = require('fs');
 const Platforms = require('@craftorio/shared/platforms');
 const { isGitUrl } = require('@craftorio/shared/onboarding-model');
+const { simulationOnly } = require('./simulation');
 
 // git's messages when it has no credentials for an HTTPS remote (or they give no access)
 const NO_HTTPS_CREDENTIALS = /could not read Username|could not read Password|terminal prompts disabled|Authentication failed|Repository not found/i;
@@ -48,24 +51,38 @@ function sshUrlOf(url) {
 // stopped after SSH_PROBE_TIMEOUT_MS (a hanging SSH falls back within that)
 const SSH_PROBE_TIMEOUT_MS = 15000;
 
-// #198: GIT_SSH_COMMAND of the probe; a platform's own host (github.com, gitlab.com) gets its first host key
-// accepted (accept-new), any other host must already be known
-function sshCommand(url) {
+// #198: the user's own ssh command, which the probe starts from (an agent's OpenSSH, a key given with -i):
+// GIT_SSH_COMMAND, else git's core.sshCommand (in `cwd` when it exists), else 'ssh'; a simulated run reads
+// nothing from the machine
+function userSshCommand(cwd) {
+  const own = String(process.env.GIT_SSH_COMMAND || '').trim();
+  if (own || simulationOnly()) return Promise.resolve(own || 'ssh');
+  const dir = cwd && fs.existsSync(cwd) ? cwd : undefined;
+  return new Promise((resolve) => {
+    execFile('git', ['config', '--get', 'core.sshCommand'], { cwd: dir, timeout: 5000, windowsHide: true }, (err, stdout) => resolve((!err && String(stdout || '').trim()) || 'ssh'));
+  });
+}
+
+// #198: GIT_SSH_COMMAND of the probe: the user's command (`base`) with ssh never prompting and a connect timeout;
+// a platform's own host (github.com, gitlab.com) gets its first host key accepted (accept-new), any other host
+// must already be known
+function sshCommand(url, base = 'ssh') {
   const parsed = Platforms.parseRepoUrl(url);
   const known = !!parsed && Platforms.platformOfRepoUrl(url)?.host === parsed.host;
-  return `ssh -o BatchMode=yes -o ConnectTimeout=10${known ? ' -o StrictHostKeyChecking=accept-new' : ''}`;
+  return `${base} -o BatchMode=yes -o ConnectTimeout=10${known ? ' -o StrictHostKeyChecking=accept-new' : ''}`;
 }
 
 /**
  * #198: whether SSH reaches the repository without a prompt: `git ls-remote <git@host:path.git>` with `run` (env
- * GIT_SSH_COMMAND = sshCommand, a timeout). Never rejects: any error (no key, port 22 blocked, ETIMEDOUT) → false.
+ * GIT_SSH_COMMAND = sshCommand over the user's own, a timeout). Never rejects: any error (no key, port 22 blocked,
+ * ETIMEDOUT) → false.
  * @param {string} sshUrl
  * @param {(args: string[], cwd?: string, opts?: object) => Promise<any>} run
  * @param {string} [cwd]
  * @returns {Promise<boolean>}
  */
-function sshProbe(sshUrl, run, cwd) {
-  const opts = { env: { ...process.env, GIT_SSH_COMMAND: sshCommand(sshUrl) }, timeout: SSH_PROBE_TIMEOUT_MS };
+async function sshProbe(sshUrl, run, cwd) {
+  const opts = { env: { ...process.env, GIT_SSH_COMMAND: sshCommand(sshUrl, await userSshCommand(cwd)) }, timeout: SSH_PROBE_TIMEOUT_MS };
   return Promise.resolve().then(() => run(['ls-remote', sshUrl, 'HEAD'], cwd, opts)).then(() => true, () => false);
 }
 

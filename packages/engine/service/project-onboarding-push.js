@@ -7,12 +7,19 @@
 //   E2E_LOGIN, its signed-in user.
 // - #198 the SSH probe of a simulated check answers CRAFTORIO_E2E_GIT_SSH (simulation.e2eGitSsh); e2eSwitchToSsh()
 //   is the simulated "Switch to SSH" (the next check passes); transportOf(project): the transport the clone used
-//   and why ({ kind: 'ssh' | 'https', reason }, projects.js cloneTransport, simulated under CRAFTORIO_E2E_GIT_SSH).
+//   and why ({ kind: 'ssh' | 'https', reason, reasonKey }, projects.js cloneTransport, simulated under CRAFTORIO_E2E_GIT_SSH);
+//   forkRemoteOf(forkUrl, repo, { run }): the fork's origin, by the clone's rule (SSH first), and why.
 // No ssh, no git push, no network in a simulated run.
 
 const Platforms = require('@craftorio/shared/platforms');
 const simulation = require('../engine/simulation');
-const { checkPushAccess, execGit } = require('../domains/workspace/workspace');
+const {
+  checkPushAccess,
+  execGit,
+  isSshUrl,
+  pushableUrl,
+  sshUrlOf,
+} = require('../domains/workspace/workspace');
 
 // #738: the simulated gh of an E2E run (features/steps/onboarding.steps.js): CRAFTORIO_E2E_REPO_PUSH=0|1 is
 // the imported repository's permissions.push, whatever its host (a local file:// one too); with it, the
@@ -43,19 +50,40 @@ function e2eSetupGit(provider, args) {
   return { ok: true, out: '' };
 }
 
-// #198: the simulated "Switch to SSH" of an E2E run (simulation.e2eGitSsh): the next push check passes
+// #198: the simulated "Switch to SSH" of an E2E run (simulation.e2eGitSsh): the next push check passes. true when
+// it answered (the caller skips the real `git remote set-url`: a simulated clone's origin never points to the network)
 let e2eSshSwitched = false;
 function e2eSwitchToSsh() {
+  if (simulation.e2eGitSsh() === null) return false;
   if (simulation.e2eGitSsh()) e2eSshSwitched = true;
+  return true;
 }
 
-// #198: the transport a project's clone used and why → { kind: 'ssh' | 'https', reason }, null when unknown (a local
-// path, a project cloned before #198); a simulated import answers CRAFTORIO_E2E_GIT_SSH (no ssh, no network)
+// #198: the transport a project's clone used and why → { kind: 'ssh' | 'https', reason, reasonKey?, reasonParams? }
+// (reasonKey: the catalog text of the reason, workspace.js pushableUrl), null when unknown (a local path, a project
+// cloned before #198); a simulated import answers CRAFTORIO_E2E_GIT_SSH (no ssh, no network)
 function transportOf(p) {
   const ssh = simulation.e2eGitSsh();
-  if (ssh !== null) return ssh ? { kind: 'ssh', reason: 'SSH key found' } : { kind: 'https', reason: 'no SSH key' };
+  const key = (k) => `onboarding.transport_reason_${k}`;
+  if (ssh !== null) return ssh ? { kind: 'ssh', reason: 'SSH key found', reasonKey: key('ssh_key') } : { kind: 'https', reason: 'no SSH key', reasonKey: key('no_key') };
   const t = p?.cloneTransport;
-  return t?.transport ? { kind: t.transport, reason: String(t.reason || '') } : null;
+  if (!t?.transport) return null;
+  return { kind: t.transport, reason: String(t.reason || ''), ...(t.reasonKey ? { reasonKey: String(t.reasonKey), reasonParams: t.reasonParams || {} } : {}) };
+}
+
+/**
+ * #738 #198: the fork's remote → { url, transport?, reason? }: an SSH original (git@host:… or ssh://) gets the fork's
+ * SSH URL (sshUrlOf), so an owner who signs in by SSH key keeps pushing; else <fork url>.git chosen by the clone's
+ * rule (workspace.js pushableUrl: SSH first, probed with the onboarding's git `run`); the onboarding log says which.
+ * @param {string} forkUrl
+ * @param {string} repo
+ * @param {{ run?: (args: string[], cwd?: string, opts?: object) => Promise<any> }} [options]
+ */
+async function forkRemoteOf(forkUrl, repo, { run } = {}) {
+  const ssh = isSshUrl(repo) && sshUrlOf(forkUrl);
+  if (ssh) return { url: ssh, transport: 'ssh', reason: 'the original is cloned over SSH' };
+  const { url, transport, reason } = await pushableUrl(`${forkUrl}.git`, { run });
+  return { url, transport, reason };
 }
 
 /** #79: whether the clone in `folder` can push (workspace.js checkPushAccess, git without the app's credential
@@ -79,6 +107,7 @@ module.exports = {
   e2ePlatformCli,
   e2eSetupGit,
   e2eSwitchToSsh,
+  forkRemoteOf,
   machinePushCheck,
   transportOf,
 };

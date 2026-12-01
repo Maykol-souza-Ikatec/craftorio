@@ -70,6 +70,7 @@ const {
   e2ePlatformCli,
   e2eSetupGit,
   e2eSwitchToSsh,
+  forkRemoteOf,
   machinePushCheck,
   transportOf,
 } = require('../project-onboarding-push');
@@ -81,8 +82,6 @@ const {
   cloneFolder,
   execGit,
   isGitUrl,
-  isSshUrl,
-  pushableUrl,
   sameRepo,
 } = require('../../domains/workspace/workspace');
 const { resolveCommandAsync } = require('../../engine/providers');
@@ -311,15 +310,6 @@ const ownerRepoOf = (repo) => /** @type {{ repo: string }} */ (OnboardingModel.f
 // #738: the repository's name on its platform: the full path where the platform has subgroups (GitLab,
 // the registry's Platforms.parseRepoUrl), else owner/repo
 const forkNameOf = (platform, repo) => (platform.subgroups ? Platforms.parseRepoUrl(repo)?.path || '' : ownerRepoOf(repo));
-
-// #738: the fork's remote URL in the original's protocol: an SSH original (git@host:… or ssh://) gets
-// git@host:<fork path>.git, so an owner who signs in by SSH key keeps pushing; else <fork url>.git, cloned the
-// way that can push (#79, workspace.js pushableUrl; isSshUrl, the push check's rule). #198: the clone's rule, SSH
-// first, probed with the onboarding's git (`run`)
-async function forkRemoteOf(forkUrl, repo, /** @type {{ run?: (args: string[], cwd?: string, opts?: object) => Promise<any> }} */ { run } = {}) {
-  const parts = isSshUrl(repo) && Platforms.parseRepoUrl(forkUrl);
-  return parts ? `git@${parts.host}:${parts.path}.git` : (await pushableUrl(`${forkUrl}.git`, { run })).url;
-}
 
 const README = (name) => `# ${name}\n`;
 const GITIGNORE = folderImport.NEW_PROJECT_GITIGNORE;
@@ -675,7 +665,9 @@ function createOnboarding({ projectsDir, reposDir, git = execGit, cli = machineC
     await projects.cloneJob(projectsDir, projectId);
     const p = projects.readProject(projectsDir, projectId);
     const remotes = String(await git(['remote'], p.folder)).split(/\s+/).filter(Boolean);
-    await git(['remote', 'set-url', 'origin', await forkRemoteOf(made.url, p.repo, { run: git })], p.folder);
+    const origin = await forkRemoteOf(made.url, p.repo, { run: git });
+    if (origin.transport) cloneStep(projectId, `fork origin: ${origin.transport === 'ssh' ? 'SSH' : 'HTTPS'} (${origin.reason})`);
+    await git(['remote', 'set-url', 'origin', origin.url], p.folder);
     await git(['remote', remotes.includes('upstream') ? 'set-url' : 'add', 'upstream', p.repo], p.folder);
     projects.updateProject(projectsDir, projectId, { fork: { url: made.url, upstream: p.repo } });
     // #79: the fork is the new origin: checked like an import (never a silent clone that cannot push)
@@ -705,14 +697,17 @@ function createOnboarding({ projectsDir, reposDir, git = execGit, cli = machineC
 
   // #741: the state of an onboarding this process did not start: its clone as the record says, the free part
   // run again once the clone is ready (the facts and the profile the wizard's step 3 reads); #74: a project map already
-  // saved is done, with what it cost
+  // saved is done, with what it cost. #198: the clone's transport as the record says, and the push check again (an
+  // origin that cannot push while SSH can: the project page's Switch to SSH)
   function restore(p) {
     const waiting = Object.fromEntries(JOBS.map((j) => [j, { status: 'waiting' }]));
     const ready = p.status === 'ready';
     // #30: the dependencies still missing after a restart (the project page's Next steps reads them)
     const deps = ready ? depsOf(p) : undefined;
     const map = ready ? savedMap(p) : null;
-    states.set(p.id, { projectId: p.id, name: p.name, status: ready ? 'ready' : 'failed', jobs: { ...waiting, ...(map ? { projectMap: { status: 'done', ...costPart(map) } } : {}), clone: { status: ready ? 'done' : 'failed' } }, cli: null, logPath: logPathOf(p.id), ...(deps ? { deps } : {}), ...(ready ? {} : { code: 'clone-failed', reason: `The clone failed: ${p.cloneError || 'no reason was given.'}` }) });
+    const transport = ready ? transportOf(p) : null;
+    states.set(p.id, { projectId: p.id, name: p.name, status: ready ? 'ready' : 'failed', jobs: { ...waiting, ...(map ? { projectMap: { status: 'done', ...costPart(map) } } : {}), clone: { status: ready ? 'done' : 'failed' } }, cli: null, logPath: logPathOf(p.id), ...(deps ? { deps } : {}), ...(transport ? { transport } : {}), ...(ready ? {} : { code: 'clone-failed', reason: `The clone failed: ${p.cloneError || 'no reason was given.'}` }) });
+    if (ready) checkPush(p.id).catch(() => {});
     if (ready && !p.onboarding.finished) startFree(p.id);
   }
 
@@ -883,12 +878,12 @@ function createOnboarding({ projectsDir, reposDir, git = execGit, cli = machineC
     const p = projectOf(projectId);
     change(projectId, { pushCheck: { ...check, status: 'fixing' } });
     try {
-      await git(['remote', 'set-url', 'origin', url], p.folder);
+      // a simulated switch (CRAFTORIO_E2E_GIT_SSH) leaves the scratch clone's origin as it is
+      if (!e2eSwitchToSsh()) await git(['remote', 'set-url', 'origin', url], p.folder);
     } catch (e) {
       change(projectId, { pushCheck: { ...check, status: 'failed', reason: oneLine(`git remote set-url failed: ${String(e?.message || e)}`, 300) } });
       return status(projectId);
     }
-    e2eSwitchToSsh();
     await checkPush(projectId);
     return status(projectId);
   }
