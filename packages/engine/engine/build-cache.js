@@ -92,9 +92,13 @@ const lockInUse = (/** @type {{ name: string, dir: string }} */ lock) => !!slotH
 // the cleanup may hold the toolchain lock while it deletes gigabytes: a claim waits that long
 const TOOLCHAIN_WAIT_MS = 10 * 60e3;
 
-// Everything in a slot removed but the slot itself (the next build there starts cold)
+// Everything in a slot removed but the slot itself and its checkout mark (the next build there starts
+// cold). The mark stays until the caller rewrites it after a full emptying: an emptying that fails
+// halfway leaves the previous checkout's mark, so the next claim cleans the slot again.
 function emptySlot(dir) {
-  for (const name of fs.readdirSync(dir)) fs.rmSync(path.join(dir, name), { recursive: true, force: true, maxRetries: 3 });
+  for (const name of fs.readdirSync(dir)) {
+    if (name !== SLOT_MARK) fs.rmSync(path.join(dir, name), { recursive: true, force: true, maxRetries: 3 });
+  }
 }
 
 // The checkout's path crates cleaned out of a slot another checkout built (the registry dependencies
