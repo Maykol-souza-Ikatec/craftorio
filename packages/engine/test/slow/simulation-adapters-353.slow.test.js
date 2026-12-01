@@ -33,6 +33,7 @@
 // #123: bug-diagnosis is read on demand (developer-self-review's `reads`), no longer an inline skill
 // of the developer: one "skill loaded" log less in develop: 396.
 // #184: the ci step's schema has an optional `ci_note` (the not-tested-on-CI note), so its simulated answer carries one.
+// #146: the suite output gains `flaky` ([] in simulation: a simulated run reruns nothing alone).
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
