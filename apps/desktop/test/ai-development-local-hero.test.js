@@ -47,12 +47,14 @@ test('ai-development-local-hero: quality first by default, the change\'s unit te
 const fsRead = (...p) => fs.readFileSync(path.join(__dirname, '..', '..', '..', ...p), 'utf8');
 
 // the goto of the first transition of a step whose `when` holds in this scope (the engine's order); a
-// route to the secret scan (#49) is followed to where a pass sends it (vars.after_scan)
+// route to the secret scan (#49) or the dependency check after it (#166) is followed to where a pass sends
+// it (vars.after_scan)
+const PASS_THROUGH = ['dependency_check', 'secret_scan'];
 function firstGoto(step, scope) {
   const tr = step.transitions.find((x) => x.when === undefined || evalExpr(x.when, scope));
-  if (!tr || tr.goto !== 'secret_scan') return tr && tr.goto;
-  const scan = loadWorkflow(WORKFLOW).steps.find((s) => s.id === 'secret_scan');
-  return firstGoto(scan, { ...scope, vars: { ...scope.vars, ...tr.set }, output: { status: 'pass' } });
+  if (!tr || !PASS_THROUGH.includes(tr.goto)) return tr && tr.goto;
+  const check = loadWorkflow(WORKFLOW).steps.find((s) => s.id === tr.goto);
+  return firstGoto(check, { ...scope, vars: { ...scope.vars, ...tr.set }, output: { status: 'pass' } });
 }
 // develop's answer and the run's state when it finishes a committed turn
 function developScope({ mode = 'auto', screenshots = [], files = ['packages/engine/engine/workflow.js'] } = {}) {
