@@ -32,6 +32,16 @@ test('#210 an entry naming a removed release again (Undo) draws it', () => {
   assert.equal(list[0].cut, true);
 });
 
+test('#210 the Next release filter does not count again the runs of a shipped release removed from the roadmap', () => {
+  // item i1's run-1 shipped in 1.0.0; the owner removed 1.0.0's block: run-1 is still released
+  // 1.1.0 (failed, its own run) keeps a release in the list, so the Next release filter applies
+  const shipped = { releases: { releases: [{ version: '1.0.0', status: 'shipped', runId: 'rel-run', runs: ['run-1'] }, { version: '1.1.0', status: 'failed', runId: 'rel-run-2', runs: ['run-9'] }] } };
+  const r = withoutRelease(roadmap({ stages: roadmap().stages.map((s) => (s.id === 'rel-1' ? { ...s, status: 'shipped' } : s)) }), 'rel-1', { alive: () => false });
+  const view = RoadmapModel.releaseView(r, shipped, 'next', true);
+  assert.equal(view.choice, 'next');
+  assert.deepEqual([view.runs?.has('run-9'), view.runs?.has('run-1')], [true, false], 'run-1 is not in the next release');
+});
+
 test('#210 with `alive` the run decides: a dead run left `running` can be removed', () => {
   const stuck = roadmap({ stages: roadmap().stages.map((s) => (s.id === 'rel-1' ? { ...s, status: 'running' } : s)) });
   assert.doesNotThrow(() => withoutRelease(stuck, 'rel-1', { alive: () => false }));

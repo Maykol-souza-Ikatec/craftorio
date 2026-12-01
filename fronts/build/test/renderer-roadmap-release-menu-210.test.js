@@ -208,6 +208,15 @@ test('#210 Remove refused at the confirm leaves the release where it is (no call
   assert.deepEqual([page.calls.remove.length, page.calls.save], [0, 0]);
 });
 
+test('#210 a release placed by its runs, with no release entry, offers Open run but never Remove', async () => {
+  const data = fixture();
+  // 1.2.0 has no entry any more: the Roadmap places it after stage 3 by its run (#291), `cut` false
+  data.roadmap.stages = data.roadmap.stages.filter((s) => s.id !== 'rel-e-120');
+  const page = loadPage(data);
+  const menu = await openReleaseMenu(page, '1.2.0');
+  assert.deepEqual(actions(menu).filter((a) => a !== 'recheck'), ['open']);
+});
+
 test('#210 the confirm text exists in en.json and pt-BR.json with the release name as a placeholder', () => {
   const en = require('@craftorio/shared/i18n/en.json');
   const pt = require('@craftorio/shared/i18n/pt-BR.json');
