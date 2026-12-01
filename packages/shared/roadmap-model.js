@@ -212,20 +212,28 @@
   const issueKey = (ref) => (isLocalRef(ref) ? `L-${refNumber(ref)}` : refNumber(ref));
   /** #207: how an issue is shown: "L-<n>" for a local issue, "#<n>" for the platform's. */
   const issueLabel = (ref) => (isLocalRef(ref) ? `L-${refNumber(ref)}` : `#${refNumber(ref)}`);
+  /** #207: how an issueKey is shown: "L-<n>" stays, a platform number reads "#<n>" (issueLabel). */
+  const keyLabel = (key) => (typeof key === 'string' && /^L-/.test(key) ? key : `#${Number(key)}`);
   /**
    * #207: the key of issue `number` as a caller names it (a filed record, a proposal): `local` its local issue;
    * else the platform's issue with that number, or the local one when no platform issue has it (a project with no
    * repository: a bare number is its local issue, as the roadmap's issueOf resolves it). `issues`: the backlog's.
-   * @param {number|string} number
+   * "L-<n>" (a screen's or the Product Owner's answer) and an issue object keep their own key.
+   * @param {number|string|{ number?: number, local?: boolean, url?: string }} number
    * @param {{ local?: boolean, issues?: Array<{ number?: number, local?: boolean }> }} [opts]
    */
   const issueKeyOf = (number, { local = false, issues = [] } = {}) => {
-    const n = Number(number);
+    if (number && typeof number === 'object') return issueKey(number);
+    const named = /^L-(\d+)$/i.exec(String(number).trim());
+    if (named) return issueKey({ number: Number(named[1]), local: true });
+    const n = Number(String(number).replace(/^#/, ''));
     const asLocal = issueKey({ number: n, local: true });
     if (local) return asLocal;
     const has = (own) => (issues || []).some((i) => i && isLocalRef(i) === own && Number(i.number) === n);
     return !has(false) && has(true) ? asLocal : n;
   };
+  /** #207: the issue a filed record names (Security, Architecture: { issue, where, issueUrl }) as a ref: a local one when filed locally. */
+  const filedRef = (filed) => ({ number: Number(filed?.issue), ...(filed?.where === 'local' && !filed.issueUrl ? { local: true } : {}) });
 
   /**
    * #160: whether a reorganization may change an item: planned (the file's status, or the view's), no run,
@@ -622,6 +630,7 @@
     drawnNeighbour,
     dropProblem,
     earlierRuns,
+    filedRef,
     foldReleases,
     hasUnfinished,
     highlight,
@@ -637,6 +646,7 @@
     issueLabel,
     itemIssues,
     itemRuns,
+    keyLabel,
     mergeWait,
     mergeWaits,
     moveIssue,

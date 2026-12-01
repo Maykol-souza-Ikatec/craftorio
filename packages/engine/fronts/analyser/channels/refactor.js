@@ -185,7 +185,7 @@ module.exports = (ctx) => {
       const taken = keys.find((k) => unfinished.has(k));
       if (taken === undefined) return;
       const status = roadmaps.issueStages(roadmap).get(taken)?.status;
-      throw clientError(`Issue ${typeof taken === 'number' ? `#${taken}` : taken} is in the roadmap already (${status || 'unfinished'}).`);
+      throw clientError(`Issue ${RoadmapModel.keyLabel(taken)} is in the roadmap already (${status || 'unfinished'}).`);
     };
     inRoadmap(roadmapOf(p.id));
     // the before score first: reading the facts after the roadmap write raced its file on Windows (EPERM);

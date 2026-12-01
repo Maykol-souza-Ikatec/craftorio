@@ -233,8 +233,9 @@ module.exports = (ctx) => {
   const filedAt = (x, places) => {
     if (!x?.issue) return null;
     const n = Number(x.issue);
-    // #207: a record filed as a local issue (where: 'local', no url) is that local issue's
-    const key = RoadmapModel.issueKeyOf(n, { local: x.where === 'local' && !x.issueUrl, issues: places.list });
+    // #207: a record filed as a local issue (where: 'local', no url) is that local issue's (filedRef)
+    const ref = RoadmapModel.filedRef(x);
+    const key = RoadmapModel.issueKeyOf(n, { local: RoadmapModel.isLocalRef(ref), issues: places.list });
     const placed = places.stages.get(key);
     const issue = places.issues.get(key) || null;
     const issueState = issue?.state ? String(issue.state).toLowerCase() : null;

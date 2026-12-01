@@ -59,8 +59,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { itemIssues, withSyncedText } = require('../backlog/issues');
 const issueAuthor = require('../backlog/issue-author');
-const { issueOf, issuesByKey } = require('./roadmap-issues');
-const { keepLocal, withLocalCopies } = require('./roadmap-issues');
+const { issueOf, issuesByKey, keepLocal, withLocalCopies } = require('./roadmap-issues');
 const { normalizeThen } = require('@craftorio/shared/chain-model');
 const { isArchived } = require('@craftorio/shared/backlog-archive');
 const { dropWaitingSuffix } = require('../refactor/refactor-cadence');
@@ -514,9 +513,9 @@ function propose(dir, projectId, proposal, { replace = false, issues = [], alive
 // `workflows`: the project's ([{ file, name, inputs }]), to name an item's new workflow and check its inputs (#133).
 const reorganize = (dir, projectId, arrangement, { issues = [], alive = null, workflows = null } = {}) => updateRoadmap(dir, projectId, (r) => ({ ...r, stages: cleanStages(reorganized(r, arrangement, { workflows }), { issues, previous: r, alive }) }));
 
-/** Takes issues out of the items not finished and not running (they were assigned elsewhere); empty items and stages go. */
-function dropIssues(dir, projectId, numbers, { alive = null } = {}) {
-  const out = new Set((numbers || []).map(Number));
+/** Takes issues (issueKeys, #207) out of the items not finished and not running (assigned elsewhere); empty items and stages go. */
+function dropIssues(dir, projectId, keys, { alive = null } = {}) {
+  const out = new Set((keys || []).map((k) => issueKeyOf(k)));
   if (!fs.existsSync(roadmapFile(dir, projectId))) return readRoadmap(dir, projectId);
   return updateRoadmap(dir, projectId, (r) => ({
     ...r,
@@ -525,7 +524,7 @@ function dropIssues(dir, projectId, numbers, { alive = null } = {}) {
       ...s,
       items: s.items.flatMap((x) => {
         if (isFinished(x) || runIsAlive(x, alive)) return [x];
-        const left = itemIssues(x).filter((i) => !out.has(i.number));
+        const left = itemIssues(x).filter((i) => !out.has(issueKey(i)));
         if (left.length === itemIssues(x).length) return [x];
         const { issues: _old, ...rest } = x;
         return left.length ? [{ ...rest, ...left[0], issues: left }] : [];
@@ -799,7 +798,7 @@ const stageName = (r, at) => r.stages[at].name || `Stage ${stageNumber(r, at)}`;
 function stageStep(r, at, { closed, canStart, now }) {
   const stage = r.stages[at];
   for (const item of stage.items) {
-    if (item.status === 'planned' && !testsLater(item) && itemIssues(item).every((i) => closed(i.number, item))) {
+    if (item.status === 'planned' && !testsLater(item) && itemIssues(item).every((i) => closed(issueKey(i), item))) {
       Object.assign(item, { status: 'skipped', error: 'Every issue is closed.' });
     }
   }

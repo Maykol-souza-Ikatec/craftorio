@@ -316,10 +316,9 @@ const startedFor = (run, issue) => runIssues(run).some((a) => sameIssue(a, issue
 
 // #207: a run whose recorded refs were saved before #207 (a local issue's with no url and no `local`) names that local issue
 function withLocalRefs(run, mark) {
-  const marked = (list) => list.map(mark);
-  const issues = Array.isArray(run.issues) ? marked(run.issues) : run.issues;
+  const issues = localIssues.markLocalRefs(run.issues, mark);
   const issue = run.issue ? mark(run.issue) : run.issue;
-  return issue === run.issue && (!Array.isArray(run.issues) || issues.every((a, n) => a === run.issues[n])) ? run : { ...run, issues, issue };
+  return issue === run.issue && issues === run.issues ? run : { ...run, issues, issue };
 }
 
 // An open issue whose latest run merged into the local base (`merge: local`) is not done until
@@ -520,7 +519,7 @@ async function runSteps(steps, exec) {
  * roadmap and run links (the guards); `dir`/`projectId`: the backlog cache to patch.
  */
 async function archiveIssues({ platform, repo, numbers, issues = [], dir = null, projectId = null, exec = execCli }) {
-  const known = new Map((issues || []).map((i) => [i.number, i]));
+  const known = new Map((issues || []).filter((i) => !isLocalRef(i)).map((i) => [i.number, i])); // #207: the platform's
   const results = [];
   let label = null;
   for (const number of (numbers || []).map(Number)) {

@@ -24,8 +24,10 @@ const roadmaps = require('../../domains/roadmap/roadmap');
 const { normalizeThen } = require('@craftorio/shared/chain-model');
 const { platformOrDefault } = require('@craftorio/shared/platforms');
 const {
+  isLocalRef,
   issueKey,
   issueKeyOf,
+  issueLabel,
 } = require('@craftorio/shared/roadmap-model');
 const runs = require('../../domains/run/runs');
 const { clientError } = require('../common');
@@ -38,15 +40,13 @@ module.exports = (ctx) => {
     const { ws } = ctx;
     const project = projects.listProjects(ws.projects).find((p) => p.id === data.projectId);
     const list = project ? runs.runsForProject(runs.listRuns(ws.runs), project) : [];
-    // #35: a local issue the sync renumbered (local-backlog.js renumberedFrom) keeps the runs started for its
-    // earlier number (a link with no url) and its Discovery card; the platform's issue with that number gets neither
+    // #35: a local issue a sync renumbered before #207 (local-backlog.js renumberedFrom) keeps its Discovery card; its
+    // runs follow it in linkRuns (localRefMarker); the platform's issue with that number gets neither
     const moved = localIssues.renumberedFrom(data.issues);
-    const follow = (a) => (a && !a.url && moved.has(Number(a.number)) ? { ...a, number: moved.get(Number(a.number)) } : a);
     const live = list.map((r) => {
       const run = ctx.active.get(r.runId);
       const pr = ctx.withPrState(run?.pr || r.pr, r.mock); // the card's PR icon (#84)
-      const linked = moved.size ? { ...r, ...(Array.isArray(r.issues) ? { issues: r.issues.map(follow) } : {}), ...(r.issue ? { issue: follow(r.issue) } : {}) } : r;
-      return run ? { ...linked, status: 'running', waiting: run.approvals.size > 0, pr } : { ...linked, pr };
+      return run ? { ...r, status: 'running', waiting: run.approvals.size > 0, pr } : { ...r, pr };
     });
     const local = backlog.readLocal(ws.backlog, data.projectId);
     // the roadmap, each item with its run's live state, and each issue's stage ("Roadmap: stage 2")
@@ -153,8 +153,10 @@ module.exports = (ctx) => {
     // #35: a project with no repository plans from its local backlog
     const data = backlog.projectBacklog(ws.backlog, project);
     if (!data) throw new Error('Sync the backlog first.');
-    // in the order they were selected; only open issues
-    const open = (list) => [...new Set((list || []).map(Number))].map((n) => data.issues.find((i) => i.number === n)).filter((i) => i?.state === 'open');
+    // in the order they were selected; only open issues. #207: by issue key ("L-<n>" a local issue; a bare number the
+    // platform's issue, else the local one, issueKeyOf): the platform's #17 never selects the local L-17
+    const keyOf = (n) => issueKeyOf(n, { issues: data.issues });
+    const open = (list) => [...new Set((list || []).map(keyOf))].map((k) => data.issues.find((i) => issueKey(i) === k)).filter((i) => i?.state === 'open');
     const maxGroup = workspace.readSettings(ws).backlogMaxGroup || workspace.DEFAULT_SETTINGS.backlogMaxGroup;
     const groups = (batches || [{ numbers, group }]).flatMap((b) => {
       const issues = open(b.numbers);
@@ -162,7 +164,7 @@ module.exports = (ctx) => {
     }).filter((g) => g.length);
     if (!groups.length) throw new Error('Select at least one open issue.');
     // #90: propose leaves an outside issue the owner has not approved out: refuse it here, so none goes missing
-    const waiting = groups.flat().filter(awaitsOwner).map((i) => `#${i.number}`);
+    const waiting = groups.flat().filter(awaitsOwner).map(issueLabel);
     if (waiting.length) throw clientError(`${waiting.join(', ')} came from outside the project: approve ${waiting.length > 1 ? 'them' : 'it'} in the Backlog first. Nothing was assigned.`);
     const largest = Math.max(...groups.map((g) => g.length));
     if (largest > maxGroup) throw new Error(`One run takes at most ${maxGroup} issues (Settings › General › Backlog); ${largest} were selected.`);
@@ -174,14 +176,13 @@ module.exports = (ctx) => {
     // #141's rule: a running roadmap runs a stage in its turn, never on its own; refused before anything is planned
     const current = roadmaps.readRoadmap(ws.backlog, project.id);
     if (runNow && current.state === 'running') throw clientError('The roadmap is running: pause or stop it first, or assign without Run now.');
-    const numbersOf = groups.flat().map((i) => i.number);
     // an issue belongs to one plan: assigned here (the screen asked first), it leaves the roadmap's items not started
-    roadmaps.dropIssues(ws.backlog, project.id, numbersOf, { alive: ctx.runAlive });
+    roadmaps.dropIssues(ws.backlog, project.id, groups.flat().map(issueKey), { alive: ctx.runAlive });
     const before = new Set(current.stages.map((s) => s.id));
     // a pipeline's first stage keeps its workflow's agents (#262: the overrides were chosen for `workflow`)
     const items = groups.map((list) => ({
       workflow: file, workflowName: wf.metadata?.name || file, inputs: inputs || {}, mock: !!mock, then: chained,
-      agentOverrides: pipeline ? null : agentOverrides, issues: list.map((i) => i.number),
+      agentOverrides: pipeline ? null : agentOverrides, issues: list.map((i) => (isLocalRef(i) ? { number: i.number, local: true } : i.number)),
     }));
     const { roadmap, dropped } = roadmaps.propose(ws.backlog, project.id, [{ name: '', note: '', items }], { issues: data.issues, alive: ctx.runAlive });
     const added = roadmap.stages.find((s) => !before.has(s.id));

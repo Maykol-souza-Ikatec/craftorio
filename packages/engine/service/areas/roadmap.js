@@ -453,9 +453,10 @@ module.exports = (ctx) => {
 
   // An item that reads its issues from the platform at its start (#168): a real item of a project with a
   // repository, none of whose issues is local (#35: the local backlog, also once a repository was added).
-  function platformReader(cache, project, mockOf) {
-    const localNumbers = new Set((cache?.issues || []).filter((i) => i.local).map((i) => i.number));
-    return (item) => !mockOf(item) && !!project?.repo && !backlog.itemIssues(item).some((i) => localNumbers.has(i.number));
+  // #207: a local issue by its own identity (the item's copies are marked on read, roadmap-issues.js withLocalCopies),
+  // never by a number the platform's issue or PR may share
+  function platformReader(project, mockOf) {
+    return (item) => !mockOf(item) && !!project?.repo && !backlog.itemIssues(item).some(RoadmapModel.isLocalRef);
   }
 
   // #128: a real start held for memory leaves its reason on the roadmap, with one notification per
@@ -481,14 +482,15 @@ module.exports = (ctx) => {
     // a planned roadmap has no run to follow; a paused one still refreshes its items from their runs (#112)
     if (before.state === 'planned') return;
     const cache = backlog.readBacklog(ws.backlog, projectId);
-    const closed = new Set((cache?.issues || []).filter((i) => i.state === 'closed').map((i) => i.number));
+    // #207: by issueKey ("L-<n>" for a local issue): a closed L-206 never skips the platform's #206, nor the other way round
+    const closed = new Set((cache?.issues || []).filter((i) => i.state === 'closed').map(RoadmapModel.issueKey));
     const mockOf = (item) => !!item.mock || !!before.simulated;
     // a missing project fails each start below (the item records the error), not the whole step
     let known = null;
     try { known = projects.readProject(ws.projects, projectId); } catch { /* reported at the start */ }
     // an item that reads its issues from the platform at its start (#168) is never skipped on the
     // cache's state (an issue reopened since the sync still runs): the fresh read decides below
-    const fromPlatform = platformReader(cache, known, mockOf);
+    const fromPlatform = platformReader(known, mockOf);
     const { roadmap, start, refill, release } = roadmaps.advance(before, {
       runOf: roadmapRun, closed: (n, item) => !fromPlatform(item) && closed.has(n), canStart: (item) => !ctx.slotProblem({ mock: mockOf(item), projectId }),
     });

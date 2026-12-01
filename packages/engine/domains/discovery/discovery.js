@@ -57,6 +57,7 @@ const path = require('path');
 const I18n = require('@craftorio/shared/i18n');
 const { itemName } = require('@craftorio/shared/doc-model');
 const { frozenThumbnail } = require('@craftorio/shared/mockup-model');
+const { issueKeyOf } = require('@craftorio/shared/roadmap-model');
 const clarity = require('./clarity');
 const { slugify } = require('../project/projects');
 const { sniffImage } = require('../../engine/providers');
@@ -558,10 +559,7 @@ function markCommitted(dir, projectId, id, { issues = [], by = 'owner', local = 
   return load(folder);
 }
 
-/**
- * The issues filed from the project's cards (#258): issue number ("L-<n>" when links.local, #207) → { id, title }.
- * Reads each card.json only (the Backlog asks on every read); a project without cards has none.
- */
+/** The issues filed from the cards (#258): issue key (#207: "L-<n>" when links.local) → { id, title }; reads card.json only. */
 function issueCards(dir, projectId) {
   const out = new Map();
   let base = null;
@@ -573,7 +571,7 @@ function issueCards(dir, projectId) {
   for (const n of names) {
     try {
       const card = JSON.parse(fs.readFileSync(path.join(base, n, 'card.json'), 'utf8'));
-      for (const key of (card.links?.issues || []).map((v) => (card.links?.local ? `L-${Number(v)}` : Number(v)))) if (!out.has(key)) out.set(key, { id: card.id, title: card.title });
+      for (const key of (card.links?.issues || []).map((v) => issueKeyOf(v, { local: !!card.links?.local }))) if (!out.has(key)) out.set(key, { id: card.id, title: card.title });
     } catch { /* a folder without a readable card.json */ }
   }
   return out;

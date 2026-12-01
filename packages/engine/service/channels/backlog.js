@@ -13,6 +13,7 @@ const simulation = require('../../engine/simulation');
 const projects = require('../../domains/project/projects');
 const runs = require('../../domains/run/runs');
 const workspace = require('../../domains/workspace/workspace');
+const RoadmapModel = require('@craftorio/shared/roadmap-model');
 const { clientError, requireId } = require('../common');
 const {
   ANY,
@@ -57,11 +58,14 @@ module.exports = (ctx) => {
     fn(id);
     return current(id);
   };
-  // #35: which of `numbers` are local issues (archived and restored in the workspace) and which are the platform's
+  // #35: which of `numbers` are local issues (archived and restored in the workspace) and which are the platform's.
+  // #207: by issue key ("L-<n>" a local issue; a bare number the platform's, else the local one, issueKeyOf)
   const splitLocal = (id, numbers) => {
-    const own = new Set((localBacklog.readLocalIssues(ctx.ws.backlog, id) || []).map((i) => i.number));
-    const list = (numbers || []).map(Number);
-    return { mine: list.filter((n) => own.has(n)), theirs: list.filter((n) => !own.has(n)) };
+    const own = (localBacklog.readLocalIssues(ctx.ws.backlog, id) || []).map((i) => ({ ...i, url: null, local: true }));
+    const issues = [...(backlog.readBacklog(ctx.ws.backlog, id)?.issues || []), ...own];
+    const keys = (numbers || []).map((n) => RoadmapModel.issueKeyOf(n, { issues }));
+    const number = (k) => Number(String(k).replace(/^L-/, ''));
+    return { mine: keys.filter((k) => typeof k === 'string').map(number), theirs: keys.filter((k) => typeof k === 'number') };
   };
   // where a platform write goes: the synced backlog's platform and repository (else the project's);
   // simulation-only, or `simulate` (scripts/screenshot.js), answers every CLI call with nothing

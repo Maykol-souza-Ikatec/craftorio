@@ -342,7 +342,10 @@
 
   const stageText = (filed) => (filed.stage ? k('stage', { stage: filed.stage }) : k('off_roadmap'));
   // #207: a private issue filed locally (`where: 'local'`) shows its own id "L-<n>", never "#<n>" (a platform number)
-  const filedLabel = (filed) => `${filed.where === 'local' && !filed.issueUrl ? 'L-' : '#'}${esc(filed.issue ?? '')}`;
+  const filedLabel = (filed) => {
+    const model = globalThis.RoadmapModel;
+    return esc(model ? model.issueLabel(model.filedRef(filed)) : `#${filed.issue ?? ''}`);
+  };
   const issueLink = (filed) => (filed.issueUrl ? `<a class="mono small" href="${esc(filed.issueUrl)}" target="_blank" rel="noopener" data-testid="security-finding-issue">${filedLabel(filed)}</a>` : `<span class="mono small" data-testid="security-finding-issue">${filedLabel(filed)}</span>`);
 
   // #158: where a finding was filed and why (a local issue: the repository is public or its visibility unknown; an

@@ -134,7 +134,7 @@ function eachIssue(dir, projectId, numbers, fn) {
 
 /** Archive (#238's rules): closed with the `archived` label; `issues`: the Backlog's, with their roadmap and run links (the guards). */
 function archiveLocalIssues(dir, projectId, { numbers, issues = [] }) {
-  const known = new Map((issues || []).map((i) => [i.number, i]));
+  const known = new Map((issues || []).filter((i) => i?.local && !i.url).map((i) => [i.number, i])); // #207: the local ones
   return eachIssue(dir, projectId, numbers, (number) => {
     const refused = archiveBlockReason(known.get(number));
     if (refused) throw new Error(refused);
@@ -194,10 +194,13 @@ function localRefMarker(issues = []) {
   };
 }
 
-/** #207: `refs` with the copies of local issues saved before #207 marked (localRefMarker); the same array when none changed. */
+/**
+ * #207: `refs` with the copies of local issues saved before #207 marked (localRefMarker of `issues`, or the marker
+ * itself); the same array when none changed (and anything that is not a list as it is).
+ */
 function markLocalRefs(refs, issues) {
   if (!Array.isArray(refs) || !refs.length) return refs;
-  const mark = localRefMarker(issues);
+  const mark = typeof issues === 'function' ? issues : localRefMarker(issues);
   const out = refs.map(mark);
   return out.some((r, n) => r !== refs[n]) ? out : refs;
 }

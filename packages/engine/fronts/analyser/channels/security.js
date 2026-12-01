@@ -75,6 +75,7 @@ const {
   knownVisibility,
   projectPlatform,
 } = require('@craftorio/shared/platforms');
+const RoadmapModel = require('@craftorio/shared/roadmap-model');
 const seedRuns = require('@craftorio/engine/service/seed-runs');
 const simulation = require('@craftorio/engine/engine/simulation');
 const { clientError } = require('@craftorio/engine/service/common');
@@ -388,7 +389,7 @@ module.exports = (ctx) => {
   // #207: `filed` (the issue's filed record) where: 'local' plans the local issue, never the platform's with its number
   const planOf = (numbers, group, reason, filed = /** @type {{ where?: string, issueUrl?: string } | null} */ (null)) => ({
     numbers,
-    local: filed?.where === 'local' && !filed.issueUrl,
+    local: !!filed && RoadmapModel.isLocalRef(RoadmapModel.filedRef(filed)),
     files: issues.issueOf(group).files,
     reason,
     inputs: { ...securityWorkflow.runInputsOf(group), ids: securityWorkflow.advisoryIdsOf(group) },
