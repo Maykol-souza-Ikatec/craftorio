@@ -126,6 +126,9 @@ also run by the developer's self-review, #756) on every new function, constant a
   list, `items[0]` throws TypeError"), then the suggested fix, the simplest one.
 - One finding per problem. For a repeated pattern, report one and list the other locations.
 - Keep each axis under about 400 words in total.
+- A finding on an acceptance file (an acceptance test or feature file the test writer wrote
+  first) goes in `for_test_writer` as well as in the findings, with its file and lines: the
+  developer may not edit it, the test writer updates it (#138).
 
 ## Never
 

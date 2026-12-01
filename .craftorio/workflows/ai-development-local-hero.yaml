@@ -998,6 +998,12 @@ steps:
       A finding that needs no production change (it asks for tests or screenshots, which the
       test writer owns, or you disagree with it): answer it in `summary` with the reason, make no
       empty commit, and set `no_change: true` when no finding of this round needed a code change.
+      {% if delegate_result and delegate_result.agent == 'test_writer' %}
+      #138: the findings on the acceptance files (which you may not edit) went to the test writer
+      first. Its answer:
+      {{ delegate_result.text }}
+      Answer those findings in `summary` without touching the acceptance files.
+      {% endif %}
       {% endif %}
       {% set ui_blocking = ((steps.code_review.output.results.ui_reviewer.ui_findings if steps.code_review.output and steps.code_review.output.results and steps.code_review.output.results.ui_reviewer else none) or []) | selectattr('blocking') | list %}
       {% if previous_step == 'code_review' and vars.ui_review_sent == 'yes' and ui_blocking | length %}
@@ -1806,6 +1812,7 @@ steps:
       that the developer did not change them: any change to an acceptance test is a blocker
       finding (unless the test contradicts the task: then say so and approve the fix). Tests the
       developer added for internal details are fine.{% endif %}
+      {% if acc and ((acc.tests_added or []) | length or (acc.e2e_files or []) | length) %}#138: a finding on an acceptance file ({{ (acc.tests_added or []).concat(acc.e2e_files or []) | join(', ') }}) goes in `for_test_writer` as well as in `findings`, with its file and lines: the test writer updates it, the developer may not.{% endif %}
       Running tests is not part of this review: the orchestrator runs the suite after your approval. A missing test, coverage or
       screenshot, even when the task asks for it, is never a finding here: list it in
       `for_test_writer` instead; it does not change the verdict. A measurement that needs real runs
@@ -1815,7 +1822,8 @@ steps:
       required: [verdict, findings]
       properties:
         verdict: { type: string, enum: [approved, changes_requested] }
-        # what the test writer should cover (tests the task asks for); never a finding
+        # what the test writer should cover (tests the task asks for; never a finding alone) and, #138,
+        # the findings on an acceptance file (also in findings): the test writer updates it
         for_test_writer: { type: string }
         findings:
           type: array
@@ -1887,6 +1895,32 @@ steps:
                 element: { type: string }
                 reason:  { type: string, minLength: 1 }
     transitions:
+      # #138: a finding on an acceptance file (the test writer's, which the developer may not edit):
+      # the test writer updates it first (for_test_writer and the findings), then develop answers the
+      # rest; the same review loop, so a finding it rejects still ends at human_review
+      - when: "output.results.reviewer.verdict == 'changes_requested' and (output.results.reviewer.findings or []) | acceptance_findings(steps.acceptance_tests.output) | length"
+        delegate:
+          agent: test_writer
+          prompt: |
+            The code review of branch `{{ steps.develop.output.branch }}` found problems in the
+            acceptance files you wrote first, which the developer may not edit. The reviewer:
+            {{ steps.code_review.output.results.reviewer.for_test_writer }}
+            The findings on the acceptance files:
+            {{ (steps.code_review.output.results.reviewer.findings or []) | acceptance_findings(steps.acceptance_tests.output) | to_yaml }}
+            Check each one against the task and the code on the branch now (after a rebase the base
+            may have renamed a tab, a selector or a test id). Update only those acceptance files, keep
+            what they check, commit them on the branch and run only them (a feature file: its dry
+            run). A finding you disagree with (the acceptance file is right): change nothing and say
+            why, the developer and the review read your answer. Say what you changed, the commit
+            hash, and each finding you rejected.
+        goto: develop
+        set:
+          ui_review_sent: "{% if (output.results.ui_reviewer.ui_findings or []) | selectattr('blocking') | list | length and vars.ui_review_returned != 'yes' %}yes{% else %}no{% endif %}"
+          ui_review_returned: "{% if (output.results.ui_reviewer.ui_findings or []) | selectattr('blocking') | list | length %}yes{% else %}{{ vars.ui_review_returned }}{% endif %}"
+        loop:
+          name: review_cycle
+          max_iterations: 3
+          on_exhausted: human_review
       # code findings, with the blocking UI findings when there are, go back to develop in one turn;
       # the UI is sent back once (vars.ui_review_returned), like evidence did before #151;
       # vars.ui_review_sent: this round shows develop the blocking UI findings (set first, from the
@@ -2738,6 +2772,24 @@ steps:
             tests of the files you resolved, and say what you changed and why.
         goto: resolve_merge
         max_visits: 2
+        on_exhausted: merge_blocked
+      # #138: the rebase changed the base under the acceptance files (a renamed tab, selector or test
+      # id): the test writer rechecks them before the review; the visit count is the route's below
+      - when: "output.resolved and ((steps.acceptance_tests.output.tests_added or []) | length or (steps.acceptance_tests.output.e2e_files or []) | length)"
+        set: { recheck: "{{ '' if output.behaviour_changed else 'resolution' }}" }
+        delegate:
+          agent: test_writer
+          prompt: |
+            Branch `{{ steps.develop.output.branch }}` was rebased onto the local `{{ inputs.base_branch }}`{% if output.previous_head and output.head %}
+            (`{{ output.previous_head }}` to `{{ output.head }}`: `git diff {{ output.previous_head }} {{ output.head }}`
+            shows what changed){% endif %}. Recheck the acceptance files you wrote first against the
+            new base: {{ (steps.acceptance_tests.output.tests_added or []).concat(steps.acceptance_tests.output.e2e_files or []) | join(', ') }}.
+            Look for what the base renamed or moved under them (a tab, a label, a selector, a test id,
+            a route, a function). When one no longer matches, update only those acceptance files, keep
+            what they check, commit them on the branch and run only them (a feature file: its dry run).
+            When they still match, change nothing. Say what you changed and the commit hash.
+        goto: code_review
+        max_visits: 3
         on_exhausted: merge_blocked
       # `recheck: resolution`: code_review, test and verify_change cover only what the resolution changed
       - when: "output.resolved"
