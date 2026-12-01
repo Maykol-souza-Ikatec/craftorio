@@ -59,7 +59,8 @@
 // (findings with an issue, on the roadmap and off it, one fixed by its merged PR, one with an accepted risk),
 // security-empty (a run that found nothing), security-running (Run all in progress), security-behind (#169:
 // main behind its remote, every tool "3 commits on the remote since then"), security-not-updated (#169: a Run
-// all that could not update main, uncommitted changes, with the commit the tools read). The Summary's Security card: --tab overview --mode security.
+// all that could not update main, uncommitted changes, with the commit the tools read), security-fixed (#208: the
+// security-filed demo whose lodash package a later scan no longer reports: its package badge "Fixed"). The Summary's Security card: --tab overview --mode security.
 
 const { execFileSync } = require('child_process');
 const fs = require('fs');
@@ -415,6 +416,7 @@ const SECURITY_MODES = [
   'security-empty',
   'security-filed',
   'security-first',
+  'security-fixed',
   'security-missing',
   'security-not-updated',
   'security-running',
@@ -448,7 +450,7 @@ function seedSecurity(args, ws, project) {
     for (const [toolId, list] of Object.entries(raws)) findings.applyRun(state, { toolId, raws: list.filter(pick), runStamp: stamp, now, meta: { head, durationMs: toolId === 'gitleaks' ? 31000 : 3000, simulated: true, skipped: [] } });
     return state;
   };
-  if (args.mode !== 'security-filed') {
+  if (args.mode !== 'security-filed' && args.mode !== 'security-fixed') {
     // two findings known from an earlier run, the others new in the last one
     const known = (r) => r.kind === 'secret' || r.package === 'cookie';
     findings.writeState(root, project.id, run(empty ? findings.emptyState() : run(findings.emptyState(), 'run-1', 26 * hour, known), 'run-2', 2 * hour));
@@ -468,8 +470,10 @@ function seedSecurity(args, ws, project) {
   findings.setFiled(state, ids((f) => f.kind === 'secret'), { issue: null, where: 'advisory', advisoryUrl: 'https://github.com/example/demo-app/security/advisories/GHSA-demo-0001', now: new Date(Date.now() - 30 * hour) });
   findings.noteDone(state, (filed) => filed.issue === 214, new Date(Date.now() - 20 * hour));
   findings.acceptRisk(state, ids((f) => f.package === 'cookie')[0], { reason: 'The cookie names are fixed in the code; none comes from the user.', until: new Date(Date.now() + 89 * 24 * hour), now: new Date(Date.now() - 24 * hour) });
-  // the last run no longer finds axios (its PR merged): the others are known
-  findings.writeState(root, project.id, run(state, 'run-2', 2 * hour, (r) => r.package !== 'axios'));
+  // the last run no longer finds axios (its PR merged): the others are known; #208 security-fixed: nor lodash
+  // (another change fixed it on the base, its issue still open): its package shows "Fixed"
+  const gone = args.mode === 'security-fixed' ? ['axios', 'lodash'] : ['axios'];
+  findings.writeState(root, project.id, run(state, 'run-2', 2 * hour, (r) => !gone.includes(r.package)));
 }
 
 function seed({ appDir, args, projects, ws, project }) {
@@ -700,7 +704,7 @@ async function afterOpen({ args, click, js, project }) {
 
 module.exports = {
   afterOpen,
-  modes: ['analyzing', 'security', 'security-empty', 'security-filed', 'security-first', 'security-missing', 'security-running', 'city', 'city-agents', 'city-issue', 'city-large', 'city-no-folder', 'city-release', 'city-stage', 'city-unmeasured', 'empty', 'error', 'facts-large', 'fork', 'fork-synced', 'large', 'lizard-hint', 'lizard-prompt', 'loading', 'map-refresh', 'never', 'next-steps', 'next-steps-deps', 'next-steps-deps-failed', 'next-steps-detected', 'next-steps-empty', 'next-steps-no-repo', 'no-folder', 'no-runs', 'not-git', 'seeds', 'seeds-error', 'seeds-running', 'workflows'],
+  modes: ['analyzing', 'security', 'security-empty', 'security-filed', 'security-first', 'security-fixed', 'security-missing', 'security-running', 'city', 'city-agents', 'city-issue', 'city-large', 'city-no-folder', 'city-release', 'city-stage', 'city-unmeasured', 'empty', 'error', 'facts-large', 'fork', 'fork-synced', 'large', 'lizard-hint', 'lizard-prompt', 'loading', 'map-refresh', 'never', 'next-steps', 'next-steps-deps', 'next-steps-deps-failed', 'next-steps-detected', 'next-steps-empty', 'next-steps-no-repo', 'no-folder', 'no-runs', 'not-git', 'seeds', 'seeds-error', 'seeds-running', 'workflows'],
   open,
   run: true,
   seed,
