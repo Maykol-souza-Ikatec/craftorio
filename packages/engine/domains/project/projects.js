@@ -21,6 +21,7 @@
 // #735: `kind` (backend / frontend / full-stack) and `runDefaults` the owner set (project-run-defaults.js).
 // #741: `onboarding: { step, picks, finished }`, the new-project wizard's state (service/areas/project-onboarding.js).
 // #742: ownedFolder / folderChanges: the checks before a removal deletes the project's folder.
+// #198: `pushAccess` (true / false), the repository's push permission the onboarding read (readPush).
 // #633: `workModel` (light / standard / full, spec R9), how work on the project is documented, picked at onboarding.
 // #105: a folder on this computer given as a file:// URL is the clone's `source` (the clone's origin, where a run
 // pushes), not the project's repository: `repo` is the folder's own origin when it is a git URL, else none (local backlog).
@@ -292,6 +293,14 @@ async function checkAccess(repo, { git = lsRemote } = {}) {
 // the SSH agent's socket passes too, so an SSH URL the clone (full environment) reaches answers 'reachable'
 const lsRemote = (args, cwd) => execGit(args, cwd, { env: childEnv(process.env, { platforms: PLATFORM_CLIS, passthrough: ['SSH_AUTH_SOCK', 'SSH_AGENT_PID'] }), timeout: 30000 });
 
+// #198: the repository's push permission as the onboarding read it (true / false; anything else forgets it), so
+// the push check after a restart skips a repository without push kept in "Work locally"
+function patchPushAccess(next, patch) {
+  if (patch.pushAccess === undefined) return;
+  if (typeof patch.pushAccess === 'boolean') next.pushAccess = patch.pushAccess;
+  else delete next.pushAccess;
+}
+
 function updateProject(dir, id, patch) {
   const cur = JSON.parse(fs.readFileSync(metaFile(dir, id), 'utf8'));
   const next = { ...cur };
@@ -319,6 +328,7 @@ function updateProject(dir, id, patch) {
   if (patch.platform !== undefined) next.platform = cleanPlatform(patch.platform);
   // #738: the owner's fork of the repository (Fork + PR, cleanFork)
   if (patch.fork !== undefined) next.fork = cleanFork(patch.fork, cur.repo);
+  patchPushAccess(next, patch);
   // #735: backend / frontend / full-stack as the owner confirmed it, and the run defaults edited on the project page
   if (patch.kind !== undefined) next.kind = cleanKind(patch.kind);
   if (patch.runDefaults !== undefined) next.runDefaults = cleanRunDefaults(patch.runDefaults);

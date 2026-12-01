@@ -341,14 +341,15 @@ function createOnboarding({ projectsDir, reposDir, git = execGit, cli = machineC
   const workOf = (id) => { if (!work.has(id)) work.set(id, {}); return work.get(id); };
   const snapshot = (s) => JSON.parse(JSON.stringify(s));
 
-  // no-op once the project's state is gone (the project was removed while a job ran)
-  function change(id, patch, jobPatch = {}) {
+  // no-op once the project's state is gone (the project was removed while a job ran); #198: quiet updates the state
+  // without onboarding:changed (a finished project's push check: the wizard's tray would show it as just imported)
+  function change(id, patch, jobPatch = {}, /** @type {{ quiet?: boolean }} */ { quiet = false } = {}) {
     const s = states.get(id);
     if (!s) return;
     Object.assign(s, patch);
     for (const k of Object.keys(patch)) if (patch[k] === undefined) delete s[k];
     for (const [job, value] of Object.entries(jobPatch)) s.jobs[job] = value;
-    emit('onboarding:changed', withWizard(snapshot(s), projectOf(id)));
+    if (!quiet) emit('onboarding:changed', withWizard(snapshot(s), projectOf(id)));
   }
 
   // #741: a state with the wizard saved on the project's record (`wizard`), when it has one
@@ -582,6 +583,8 @@ function createOnboarding({ projectsDir, reposDir, git = execGit, cli = machineC
     const answer = await Promise.resolve().then(() => platformCli(platform.id, platform.repoInfoCommand(name).args, {})).catch(() => null);
     const push = platform.parsePush(jsonOf(answer));
     if (typeof push !== 'boolean') return;
+    // #198: saved on the record too, so the push check after a restart (restore) still skips a repository without push
+    try { projects.updateProject(projectsDir, id, { pushAccess: push }); } catch { /* the project was removed */ }
     change(id, { access: { push }, ...(push ? {} : { fork: { status: 'suggested', repo: name } }) });
   }
 
@@ -706,7 +709,9 @@ function createOnboarding({ projectsDir, reposDir, git = execGit, cli = machineC
     const deps = ready ? depsOf(p) : undefined;
     const map = ready ? savedMap(p) : null;
     const transport = ready ? transportOf(p) : null;
-    states.set(p.id, { projectId: p.id, name: p.name, status: ready ? 'ready' : 'failed', jobs: { ...waiting, ...(map ? { projectMap: { status: 'done', ...costPart(map) } } : {}), clone: { status: ready ? 'done' : 'failed' } }, cli: null, logPath: logPathOf(p.id), ...(deps ? { deps } : {}), ...(transport ? { transport } : {}), ...(ready ? {} : { code: 'clone-failed', reason: `The clone failed: ${p.cloneError || 'no reason was given.'}` }) });
+    // #198: the push permission the onboarding saved (readPush): checkPush skips a repository without push and no fork
+    const access = typeof p.pushAccess === 'boolean' ? { push: p.pushAccess } : null;
+    states.set(p.id, { projectId: p.id, name: p.name, status: ready ? 'ready' : 'failed', jobs: { ...waiting, ...(map ? { projectMap: { status: 'done', ...costPart(map) } } : {}), clone: { status: ready ? 'done' : 'failed' } }, cli: null, logPath: logPathOf(p.id), ...(deps ? { deps } : {}), ...(transport ? { transport } : {}), ...(access ? { access } : {}), ...(ready ? {} :{ code: 'clone-failed', reason: `The clone failed: ${p.cloneError || 'no reason was given.'}` }) });
     if (ready) checkPush(p.id).catch(() => {});
     if (ready && !p.onboarding.finished) startFree(p.id);
   }
@@ -855,17 +860,19 @@ function createOnboarding({ projectsDir, reposDir, git = execGit, cli = machineC
   // catalog key, so the wizard shows it in the interface language). Not checked without push permission until a fork is
   // made (the fork notice says it) nor for a local path; a simulated run checks only under its E2E hook
   // (CRAFTORIO_E2E_GIT_PUSH). Never fails the import. #198: switchToSsh: { url } when origin cannot push over HTTPS
-  // while its SSH URL can (checkPushAccess), the push warning's "Switch to SSH" button (switchToSsh).
+  // while its SSH URL can (checkPushAccess), the push warning's "Switch to SSH" button (switchToSsh). A finished
+  // onboarding's check is quiet (no onboarding:changed: the project page reads onboardingStatus while it checks).
   async function checkPush(id) {
     const s = states.get(id);
     const p = projectOf(id);
     if (!s || !p?.folder || (s.access?.push === false && !p.fork)) return;
     // #105: a folder's clone pushes to the folder (its source), never to its remote
     if (simulation.e2eGitPush() === null && (simulation.simulationOnly() || !isGitUrl(p.repo) || p.source)) return;
-    change(id, { pushCheck: { status: 'checking' } });
+    const quiet = { quiet: p.onboarding?.finished === true };
+    change(id, { pushCheck: { status: 'checking' } }, {}, quiet);
     /** @type {{ ok: boolean, reason?: string, fix?: string, fixKey?: string, fixParams?: object, setupGit?: { platform: string, command: string }, switchToSsh?: { url: string } }} */
     const r = await Promise.resolve().then(() => pushCheck(p.folder)).catch((e) => ({ ok: false, reason: String(e?.message || e) }));
-    change(id, { pushCheck: r.ok ? { status: 'ok', ok: true } : { status: 'failed', ok: false, reason: oneLine(String(r.reason || ''), 300), fix: r.fix || null, ...(r.fixKey ? { fixKey: r.fixKey, fixParams: r.fixParams || {} } : {}), ...(r.setupGit ? { setupGit: r.setupGit } : {}), ...(r.switchToSsh?.url ? { switchToSsh: { url: String(r.switchToSsh.url) } } : {}) } });
+    change(id, { pushCheck: r.ok ? { status: 'ok', ok: true } : { status: 'failed', ok: false, reason: oneLine(String(r.reason || ''), 300), fix: r.fix || null, ...(r.fixKey ? { fixKey: r.fixKey, fixParams: r.fixParams || {} } : {}), ...(r.setupGit ? { setupGit: r.setupGit } : {}), ...(r.switchToSsh?.url ? { switchToSsh: { url: String(r.switchToSsh.url) } } : {}) } }, {}, quiet);
   }
 
   /** #198: the push warning's "Switch to SSH": sets origin to the SSH URL the check found working (`git remote
@@ -876,12 +883,13 @@ function createOnboarding({ projectsDir, reposDir, git = execGit, cli = machineC
     const url = check?.ok === false ? check.switchToSsh?.url : null;
     if (!url) throw clientError(`The project ${projectId} has no SSH URL to switch to.`);
     const p = projectOf(projectId);
-    change(projectId, { pushCheck: { ...check, status: 'fixing' } });
+    const quiet = { quiet: p?.onboarding?.finished === true };
+    change(projectId, { pushCheck: { ...check, status: 'fixing' } }, {}, quiet);
     try {
       // a simulated switch (CRAFTORIO_E2E_GIT_SSH) leaves the scratch clone's origin as it is
       if (!e2eSwitchToSsh()) await git(['remote', 'set-url', 'origin', url], p.folder);
     } catch (e) {
-      change(projectId, { pushCheck: { ...check, status: 'failed', reason: oneLine(`git remote set-url failed: ${String(e?.message || e)}`, 300) } });
+      change(projectId, { pushCheck: { ...check, status: 'failed', reason: oneLine(`git remote set-url failed: ${String(e?.message || e)}`, 300) } }, {}, quiet);
       return status(projectId);
     }
     await checkPush(projectId);

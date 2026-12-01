@@ -319,13 +319,16 @@ async function pushableUrl(url, { run = execGit, cwd, cliLogin, credentialHelper
 /**
  * #198: the `credential.<url>.helper` setting that makes a platform's CLI git's credential helper for `host`
  * (`credential.https://github.com.helper=!'<gh>' auth git-credential`), the CLI's resolved path with forward
- * slashes; null when the platform has none. One rule for the app's own git (gitAuthArgs) and a clone (cloneArgs).
+ * slashes; null when the platform has none, or (installed) when its CLI is not found. One rule for the app's own git
+ * (gitAuthArgs) and a clone (cloneArgs); the CLI is resolved once per call.
  * @returns {string | null}
  */
-function credentialHelperConfig(platform, host) {
+function credentialHelperConfig(platform, host, /** @type {{ installed?: boolean }} */ { installed = false } = {}) {
   const c = platform?.credentialHelperCommand?.();
   if (!c || !host) return null;
-  const cli = resolveCommand(c.cli)?.file?.replace(/\\/g, '/') || c.cli;
+  const found = resolveCommand(c.cli)?.file;
+  if (installed && !found) return null;
+  const cli = found?.replace(/\\/g, '/') || c.cli;
   return `credential.https://${host}.helper=!'${cli}' ${c.args.join(' ')}`;
 }
 
@@ -361,7 +364,7 @@ async function cloneRepo(url, reposDir, { run = execGit, cliLogin, credentialHel
 // "could not read Username ... /dev/tty"). For github.com it uses the GitHub CLI as the
 // credential helper (same account as `gh auth login`), without changing .gitconfig.
 function gitAuthArgs() {
-  const config = resolveCommand('gh') ? credentialHelperConfig(Platforms.findPlatform('github'), 'github.com') : null;
+  const config = credentialHelperConfig(Platforms.findPlatform('github'), 'github.com', { installed: true });
   return config ? ['-c', config] : [];
 }
 
