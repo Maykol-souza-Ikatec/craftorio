@@ -36,6 +36,9 @@
 // #146: the suite output gains `flaky` ([] in simulation: a simulated run reruns nothing alone).
 // #148: feature.yaml has a `route` input, so the run says at its start which path it takes (here the
 // full path, complexity unknown): one log event right after workflow.started: 397.
+// #166: the dependency check (skipped here: the simulated project has no package.json) is a step
+// between secret_scan and code_review, visited twice (4 events each time): re-recorded, two runs
+// gave 405 events.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
