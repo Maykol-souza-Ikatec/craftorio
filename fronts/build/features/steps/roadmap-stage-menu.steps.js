@@ -3,7 +3,7 @@
 // explanation line inside it, and its last entry "Remove from roadmap" (asks first, naming the stage and
 // its items; refused while one of its items runs or waits at a gate). Seeds through the demo workspace's
 // roadmap and backlog files, as roadmap.steps.js and backlog-archive.steps.js do (the app follows them).
-// Locators are roles and data-testid only (skills/ui-conventions).
+// Locators are roles and data-testid only (skills/ui-conventions). Also #210 at the end: a release block's ⋮ menu.
 //
 // What the screen exposes (the renderer's contract for these steps; new for #748):
 // - the stage's ⋮ button: data-testid="roadmap-stage-menu" (exists, #282), accessible name "Stage actions".
@@ -373,4 +373,114 @@ Then('the stage actions menu of stage {int} is closed', async ({ e2e }, n) => {
   const page = e2e.window;
   await expect(page.getByRole('menu').filter({ visible: true })).toHaveCount(0);
   if (await stageMenuButton(page, n).count()) await expect(stageMenuButton(page, n)).not.toHaveAttribute('aria-expanded', 'true');
+});
+
+// ---- #210: a release block's ⋮ menu: Remove from the roadmap, Stop, Open run ---------------------------
+// What the screen exposes (new for #210):
+// - every release block (data-testid="roadmap-release-block", data-release = its version, #291) has a ⋮
+//   button data-testid="roadmap-release-menu", accessible name "Release actions", aria-haspopup="menu",
+//   opening the ui-kit's shared menu (role="menu", entries role="menuitem"), as the stage's (#748).
+// - its entries, where they apply: "Open run" (data-testid="roadmap-release-open-run"), "Check the release
+//   again", "Stop" (data-testid="roadmap-release-stop", a running release only) and "Remove from the
+//   roadmap" (data-testid="roadmap-release-remove", never on a running release). Remove asks first in the
+//   confirm modal (data-testid="confirm-modal") "Remove Release <version> from the roadmap? Its run stays
+//   in the history", its button "Remove"; then the block and its cut line go, and a toast offers Undo.
+// The release run is seeded into the demo workspace as scripts/screenshot/views/releases.js demoReleaseRun
+// does: a release.yaml run (failed: its summary.json; running: no summary, owner.json kept alive by another
+// app, studio-pc) and the cut line's release entry ({ kind: 'release' }, or an older stage's `release`)
+// renamed and given the run (`status`, `runId`). The app reloads to read the release runs.
+
+const MINUTE = 60000;
+const RELEASE_GROUPS = [{ name: 'Regression', steps: ['unit', 'e2e', 'suite_blocked'] }, { name: 'Fix', steps: ['fix', 'regression_failed'] }, { name: 'Ship', steps: ['ship', 'ship_failed'] }];
+const releaseBlock210 = (page, version) => page.locator(`[data-testid="roadmap-release-block"][data-release="${version}"]`).filter({ visible: true }).first();
+const releaseMenuButton = (page, version) => releaseBlock210(page, version).getByTestId('roadmap-release-menu');
+const releaseMenu = (page) => page.getByRole('menu').filter({ visible: true }).first();
+
+// the run lives in another app (studio-pc): its heartbeat stays fresh until the scratch folder goes
+function keepReleaseOwnerAlive(dir, startedAt) {
+  const data = { pid: 4242, host: 'studio-pc', role: 'run', started_at: startedAt };
+  let timer = null;
+  const beat = () => {
+    try { fs.writeFileSync(path.join(dir, 'owner.json'), JSON.stringify({ ...data, heartbeat_at: new Date().toISOString() })); } catch { clearInterval(timer); }
+  };
+  beat();
+  timer = setInterval(beat, 5000);
+  timer.unref?.();
+}
+
+// state: 'failed' (unit, then E2E red: the run ended failed) or 'running' (in its E2E suite)
+async function seedReleaseRun(e2e, cut, version, state) {
+  const start = Date.now() - 30 * MINUTE;
+  const iso = (m) => new Date(start + m * MINUTE).toISOString();
+  const stamp = iso(0).replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
+  const runId = `${stamp}-rel00210`;
+  const projectId = e2e.project.id;
+  const dir = path.join(e2e.scratch, 'workspace', 'runs', runId);
+  fs.mkdirSync(dir, { recursive: true });
+  const inputs = { task: `Check the release ${version} of demo`, version };
+  const events = [
+    { ts: iso(0), type: 'workflow.started', workflow: 'release', file: 'release.yaml', project_id: projectId, mock: false, groups: RELEASE_GROUPS, inputs },
+    { ts: iso(0), type: 'step.started', step_id: 'unit', step_type: 'suite' },
+    { ts: iso(8), type: 'step.finished', step_id: 'unit', duration_ms: 8 * MINUTE },
+    { ts: iso(8), type: 'step.started', step_id: 'e2e', step_type: 'suite' },
+  ];
+  if (state === 'failed') {
+    events.push({ ts: iso(20), type: 'step.failed', step_id: 'e2e', duration_ms: 12 * MINUTE, error: 'E2E suite red: 3 failed' });
+    events.push({ ts: iso(20), type: 'workflow.finished', status: 'failed', summary: { cost_usd: 0, duration_ms: 20 * MINUTE } });
+  }
+  fs.writeFileSync(path.join(dir, 'events.jsonl'), `${events.map((e, i) => JSON.stringify({ seq: i + 1, run_id: runId, ...e })).join('\n')}\n`);
+  if (state === 'failed') {
+    fs.writeFileSync(path.join(dir, 'summary.json'), JSON.stringify({
+      run_id: runId, workflow: 'release', project_id: projectId, mock: false, groups: RELEASE_GROUPS, status: 'failed',
+      started_at: iso(0), finished_at: iso(20), duration_ms: 20 * MINUTE, inputs, sessions: [],
+    }, null, 2));
+  } else {
+    keepReleaseOwnerAlive(dir, iso(0));
+  }
+  editRoadmap(e2e, (r) => {
+    const entry = r.stages.find((s) => s.kind === 'release' && s.name === cut);
+    const line = r.stages.find((s) => s.release?.name === cut);
+    expect(entry || line, `the demo roadmap's cut line "${cut}"`).toBeTruthy();
+    if (entry) Object.assign(entry, { name: version, status: state, runId });
+    else line.release = { ...line.release, name: version, status: state, runId };
+  });
+  await e2e.window.reload();
+  await e2e.window.waitForLoadState('domcontentloaded');
+}
+
+Given('the roadmap\'s cut line {string} became the release {string}, whose release run failed', async ({ e2e }, cut, version) => {
+  await seedReleaseRun(e2e, cut, version, 'failed');
+});
+
+Given('the roadmap\'s cut line {string} became the release {string}, whose release run is still running', async ({ e2e }, cut, version) => {
+  await seedReleaseRun(e2e, cut, version, 'running');
+});
+
+When('I open the ⋮ menu of the release block {string}', async ({ e2e }, version) => {
+  const page = e2e.window;
+  const button = releaseMenuButton(page, version);
+  await expect(button, `the ⋮ button of the release block "${version}"`).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(button).toHaveAccessibleName('Release actions');
+  await expect(button).toHaveAttribute('aria-haspopup', 'menu');
+  await button.scrollIntoViewIfNeeded();
+  await button.click();
+  await expect(releaseMenu(page)).toBeVisible({ timeout: AT_ONCE });
+  await expect(button).toHaveAttribute('aria-expanded', 'true');
+});
+
+Then('the release actions menu offers {string}', async ({ e2e }, name) => {
+  const entry = releaseMenu(e2e.window).getByRole('menuitem', { name, exact: true });
+  await expect(entry).toBeVisible();
+  await expect(entry).not.toHaveAttribute('aria-disabled', 'true');
+});
+
+Then('the release actions menu does not offer {string}', async ({ e2e }, name) => {
+  const menu = releaseMenu(e2e.window);
+  await expect(menu).toBeVisible();
+  await expect(menu.getByRole('menuitem', { name, exact: true })).toHaveCount(0);
+  await expect(menu.getByText(name, { exact: true })).toHaveCount(0);
+});
+
+When('I choose {string} in the release actions menu', async ({ e2e }, name) => {
+  await releaseMenu(e2e.window).getByRole('menuitem', { name, exact: true }).click();
 });

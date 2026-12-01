@@ -860,6 +860,59 @@ Feature: Roadmap statuses, done items, filters and run timers
     And stage 2 is the stage "Tonight"
     And the roadmap shows the item "Keyboard focus is lost after closing a dialog"
 
+  # ---- #210: a release block's ⋮ menu: Remove from the roadmap, Stop, Open run ---------------------------
+  # The demo roadmap's cut line "v0.10" (after stage 4) is renamed "1.0.0" and given a release run
+  # (release.yaml, run id ending in "rel00210"): failed (its E2E suite red), or still running (in its E2E
+  # suite, alive in another app). Once its release run started, the cut line is a release block; every
+  # release block has a ⋮ menu like a stage's (#748). Remove asks first, then the block and its cut line go
+  # (the stages after it no longer wait); Undo brings it back; the release run stays in the history.
+  # A running release offers Stop and Open run, never Remove.
+  # Assumption: the toast after the removal says "Removed the release 1.0.0" (as a planned release's, #555).
+
+  @issue-210
+  Scenario: A failed release is removed from the roadmap from its ⋮ menu, after a confirm, and Undo brings it back
+    Given the app is open
+    And the roadmap's cut line "v0.10" became the release "1.0.0", whose release run failed
+    When I open "Backlog" in the sidebar
+    And I open the Roadmap
+    Then the roadmap shows the release block "1.0.0"
+    When I open the ⋮ menu of the release block "1.0.0"
+    Then the release actions menu offers "Open run"
+    And the release actions menu offers "Remove from the roadmap"
+    And the release actions menu does not offer "Stop"
+    When I choose "Remove from the roadmap" in the release actions menu
+    Then the confirm dialog asks "Remove Release 1.0.0 from the roadmap? Its run stays in the history"
+    When I press "Remove" in the confirm dialog
+    Then the roadmap does not show the release block "1.0.0"
+    And the roadmap does not show the cut line "1.0.0"
+    And a toast says "Removed the release 1.0.0" with an "Undo" button
+    When I click "Undo" in the toast
+    Then the roadmap shows the release block "1.0.0"
+
+  @issue-210
+  Scenario: The run of a release removed from the roadmap stays listed in Runs
+    Given the app is open
+    And the roadmap's cut line "v0.10" became the release "1.0.0", whose release run failed
+    When I open "Backlog" in the sidebar
+    And I open the Roadmap
+    And I open the ⋮ menu of the release block "1.0.0"
+    And I choose "Remove from the roadmap" in the release actions menu
+    And I press "Remove" in the confirm dialog
+    Then the roadmap does not show the release block "1.0.0"
+    When I open "Runs" in the sidebar
+    Then the run list shows the run "rel00210"
+
+  @issue-210
+  Scenario: A running release's ⋮ menu offers Stop and Open run, never Remove
+    Given the app is open
+    And the roadmap's cut line "v0.10" became the release "1.0.0", whose release run is still running
+    When I open "Backlog" in the sidebar
+    And I open the Roadmap
+    And I open the ⋮ menu of the release block "1.0.0"
+    Then the release actions menu offers "Stop"
+    And the release actions menu offers "Open run"
+    And the release actions menu does not offer "Remove from the roadmap"
+
   # ---- #131: the stage's ⋮ menu whole inside the window; the "Disabled" badge enables the stage ----------
   # The window is the app's smallest height (700 px); the demo's 5 stages and 6 planned ones added after
   # them make the roadmap scroll. A stage's menu opens below its ⋮ button, or above it when there is no
