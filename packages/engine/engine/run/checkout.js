@@ -84,6 +84,9 @@ function otherRunOwners(runsDir, ownRunDir) {
   return pids;
 }
 
+// #470: a workflow's variables beyond the allowlist (accounts.js envPassthrough), [] for a run without them
+const passthroughOf = (run) => (typeof run.envPassthrough === 'function' ? run.envPassthrough() : []);
+
 // The `dependencies (<which>, <lockfile>): …` line of a deps-cache result (#198)
 function depsLine(which, r) {
   const what = {
@@ -274,6 +277,8 @@ const methods = {
         cacheDir: path.join(path.dirname(path.dirname(this.runDir)), 'cache', 'deps'),
         project: this.projectId || path.basename(this.worktree?.repo || dir),
         env: capabilities.AGENT_ENV,
+        // the workflow's own variables beyond the allowlist (#470), as its agents get them
+        passthrough: passthroughOf(this),
         signal: this.abort.signal,
         previous,
         log: (level, message) => this.emitEvent('log', { level, message }),
