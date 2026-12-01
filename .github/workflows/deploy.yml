@@ -83,6 +83,8 @@ jobs:
           chmod +x "$RUNNER_TEMP/appimagetool"
       # apps/desktop/scripts/package.js builds the native sidecars (native/, #341) for this leg's target into resources/bin/
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable   # explicit: the action is pinned by SHA, not by its `stable` branch
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: native
