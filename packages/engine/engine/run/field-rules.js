@@ -54,6 +54,7 @@
   // Step types without an agent: the engine does the work (no supervisor, no stall check, no agent keys)
   const MACHINE_STEP_TYPES = [
     'check',
+    'dependency_check',
     'docs_check',
     'human_approval',
     'human_edit',
@@ -103,7 +104,7 @@
 
   // Where a step field applies: every step type, a list of types, or every type except some
   const AGENT_STEPS = { except: MACHINE_STEP_TYPES };
-  const NO_AGENT_TYPES = ['check', 'docs_check', 'pr_monitor', 'project_map', 'push_base', 'record_docs', 'refactor_proposals', 'release_version', 'screenshots', 'secret_scan', 'security_rerun', 'suite', 'test_ids', 'visual_baselines'];
+  const NO_AGENT_TYPES = ['check', 'dependency_check', 'docs_check', 'pr_monitor', 'project_map', 'push_base', 'record_docs', 'refactor_proposals', 'release_version', 'screenshots', 'secret_scan', 'security_rerun', 'suite', 'test_ids', 'visual_baselines'];
   // The protected gates: only the person ends them; human_edit (#647) also takes the person's edit
   // requests, each a turn of its named agent, while it waits
   const GATE = ['human_approval', 'human_edit'];
@@ -214,6 +215,8 @@
     entry('steps[].save_to_issue', GATE, 'any', 'save_to_issue must be the id of one of the step\'s choices (e.g. accept), on a human_approval step.'),
     // #30: the check step whose environment failure ({ reason, dir }) the gate passes to the screens
     entry('steps[].environment', GATE, 'text', 'environment must be the id of a check step (e.g. rule_check), on a human_approval step.'),
+    // #166: the dependency_check step whose packages and reason the gate passes to the screens
+    entry('steps[].dependencies', GATE, 'text', 'dependencies must be the id of a dependency_check step (e.g. dependency_check), on a human_approval step.'),
     // a gate's summary for a person (#213), what its buttons say and do
     gateText('summary'),
     gateText('recommend'),

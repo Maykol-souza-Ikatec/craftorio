@@ -1,0 +1,51 @@
+# The dependency check shared by feature, fix, refactor, security and the AI Development heroes (#166):
+# dependency_check (no agent: the packages the run's diff adds or changes, checked with OSV (MAL- and advisories),
+# `npm audit signatures` and heuristics, packages/engine/engine/run/dependency-check-step.js), right after the
+# secret scan (or the last agent-less check before the review), and its two gates: dependency_found (a malicious
+# package or a failed signature is still there after the developer's return) and dependency_gate (a new direct
+# dependency, a heuristic warning or an install script not allowed yet: the owner approves or refuses it; an
+# approval allows each install script it shows once, for that package and version). A step
+# `{ id, fragment: dependency-check-pipeline }` gets the body under its id; the step's own keys win
+# (packages/engine/engine/run/load.js, expandFragments). The workflow keeps the transitions (its developer step,
+# the step after a pass) and sets `from` (its developer step, whose summary is the change's reason). The bodies
+# read `vars.dependency_returns` and the step dependency_check.
+
+steps:
+  dependency_check:
+    display: Dependency check
+    display_key: engine.dependency_check_display
+    type: dependency_check
+    base: "{{ inputs.base_branch }}"
+
+  # a decision: neither the supervisor nor a retry answers it, and every way on goes through the checks again
+  dependency_found:
+    type: human_approval
+    display: Malicious dependency
+    display_key: engine.dependency_found_display
+    summary: |
+      {% filter translated('engine.dependency_found_summary', { rounds: vars.dependency_returns or 0 }) %}The dependency check still finds a malicious package or a failed signature after {{ vars.dependency_returns or 0 }} developer round(s). Nothing was merged or pushed.{% endfilter %}
+    message: |
+      {{ steps.dependency_check.output.message }}
+      {% filter translated('engine.dependency_found_message') %}Never install or run a malicious package. Send the developer back to remove it (and the dependency that pulls it in), or stop the run.{% endfilter %}
+    choices:
+      - { id: developer, label: "Back to the developer", label_key: engine.dependency_found_developer, help: "The developer gets the packages again and removes them; the checks run again after the fix.", help_key: engine.dependency_found_developer_help }
+      - { id: stop, label: "Stop the run as failed", label_key: engine.check_environment_stop, help: "Ends the run as failed; its branch keeps the work to resume it.", help_key: engine.check_environment_stop_help }
+
+  # the owner approves each new direct dependency (and each warning or install script) before the review
+  dependency_gate:
+    type: human_approval
+    display: New dependency
+    display_key: engine.dependency_gate_display
+    dependencies: dependency_check
+    summary: |
+      {% filter translated('engine.dependency_gate_summary', { count: (steps.dependency_check.output.packages or []) | length }) %}New dependency: the change adds or changes {{ (steps.dependency_check.output.packages or []) | length }} package(s) that need your approval.{% endfilter %}
+    message: |
+      {{ steps.dependency_check.output | dependency_lines }}
+
+      {% filter translated('engine.dependency_gate_reason') %}The developer's reason{% endfilter %}: {{ steps.dependency_check.output.reason or '-' }}
+      {% if steps.dependency_check.output.not_checked %}{{ steps.dependency_check.output.not_checked | join('; ') }}
+      {% endif %}
+      {% filter translated('engine.dependency_gate_alternatives') %}Alternatives: could an existing dependency of the project or the standard library do the same? Approve keeps the packages (and allows each install script shown, once, for that version); Refuse sends the developer back to remove them.{% endfilter %}
+    choices:
+      - { id: approve, label: "Approve", label_key: engine.dependency_gate_approve, help: "Keeps the packages; the run goes on to where it was going.", help_key: engine.dependency_gate_approve_help }
+      - { id: refuse, label: "Refuse", label_key: engine.dependency_gate_refuse, help: "The developer removes them and uses an existing dependency or the standard library.", help_key: engine.dependency_gate_refuse_help }

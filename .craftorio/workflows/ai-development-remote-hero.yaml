@@ -1116,6 +1116,11 @@ steps:
       {% endif %}
       {% if previous_step in ['secret_scan', 'secret_found'] %}{{ steps.secret_scan.output | secret_findings(inputs.base_branch) }}
       {% endif %}
+      {% if previous_step in ['dependency_check', 'dependency_found'] %}{{ steps.dependency_check.output | dependency_findings }}
+      {% endif %}
+      {% if previous_step == 'dependency_gate' %}The owner refused the new dependencies (#166): remove them from the manifest and the lock file, use an existing dependency or the standard library instead, commit, and answer again in full.
+      {{ steps.dependency_check.output | dependency_lines }}
+      {% endif %}
       {% if previous_step == 'docs_check' and steps.docs_check.output.status == 'missing' %}
       The orchestrator compared your diff with the docs the issue lists under `## Expected files` (#757):
       {{ steps.docs_check.output.message }}
@@ -1826,6 +1831,7 @@ steps:
       Developer summary: {{ steps.develop.output.summary }}
       {% if not steps.develop.output.committed %}The developer made no production change this turn (its summary above says why): review the commits already on the branch (e.g. the test writer's) against the task.{% endif %}
       {{ steps.secret_scan.output | secret_review }}
+      {{ steps.dependency_check.output | dependency_review }}
       {% if vars.accepted_gaps %}The owner accepted that the run goes on without these requirements (not blocking): {{ vars.accepted_gaps }}{% endif %}
       {# #758: the Warm Up's reuse list, what the reuse pass checks the diff against #}
       {% set wreuse = (steps.warm_up.output.reuse if steps.warm_up and steps.warm_up.output else none) or [] %}

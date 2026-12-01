@@ -47,6 +47,11 @@ steps:
       {% endif %}{% else %}Back on your fix:
       {% if previous_step in ['secret_scan', 'secret_found'] %}{{ steps.secret_scan.output | secret_findings(inputs.base_branch) }}
       {% endif %}
+      {% if previous_step in ['dependency_check', 'dependency_found'] %}{{ steps.dependency_check.output | dependency_findings }}
+      {% endif %}
+      {% if previous_step == 'dependency_gate' %}The owner refused the new dependencies (#166): remove them from the manifest and the lock file, use an existing dependency or the standard library instead, commit, and answer again in full.
+      {{ steps.dependency_check.output | dependency_lines }}
+      {% endif %}
       {% if previous_step == 'rule_check' and steps.rule_check.output and steps.rule_check.output.status == 'fail' %}The orchestrator ran the project's rule checks after your commit, and they fail (never weaken a rule or a test): {{ steps.rule_check.output.message }}
       {% elif steps.code_review.output and not steps.code_review.output.approved %}The reviewer asked for changes:
       {% for f in steps.code_review.output.findings %}- {{ f }}

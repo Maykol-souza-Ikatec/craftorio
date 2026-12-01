@@ -77,6 +77,7 @@ const { childRunCost, childRunTotal, methods: costsMethods } = require('./run/co
 const { methods: gatesMethods } = require('./run/gates');
 const { gateScope, methods: supervisionMethods } = require('./run/supervision');
 const { methods: checkoutMethods } = require('./run/checkout');
+const { methods: dependencyCheckStepMethods } = require('./run/dependency-check-step');
 const { methods: machineStepsMethods } = require('./run/machine-steps');
 const { methods: projectMapStepsMethods } = require('./run/project-map-steps');
 const { methods: refactorProposalsStepsMethods } = require('./run/refactor-proposals-steps');
@@ -95,8 +96,10 @@ const stepAgentLabel = (s) => (s.agents ? s.agents.join(' · ') : s.agent || nul
 // check (#404): the project's rule checks (its command sweeps what it leaves running); visual_baselines (#696): the missing baselines of the issues' @visual scenarios;
 // docs_check (#757): the docs the issues expect that the diff does not touch; record_docs (#702): a Code & Build run in its work item's docs; secret_scan (#49): gitleaks on the run's commits;
 // security_rerun (#159): the Security workflow's final check, the finding's tool and the dependency scanners again; push_base (#861): a Local run's push_main, the engine pushes the local base (never fails the run)
+// dependency_check (#166): the dependencies the diff adds or changes (OSV, signatures, heuristics; run/dependency-check-step.js)
 const PLAIN_MACHINE_STEPS = {
   check: 'runCheckStep',
+  dependency_check: 'runDependencyCheckStep',
   docs_check: 'runDocsCheckStep',
   project_map: 'runProjectMapStep',
   push_base: 'runPushBaseStep',
@@ -158,7 +161,7 @@ const testedSummary = (ctx) => (ctx.vars?.tested ? { tested: ctx.vars.tested, te
 // never a human_edit gate (#647), which only the person ends
 const supervisedGate = (step, exhausted) => step.type === 'human_approval' && (step.kind === 'escalation' || !!exhausted);
 
-/** @typedef {import('../../shared/types').RunFields & typeof accountsMethods & typeof affectedRoundMethods &typeof checkoutMethods & typeof costsMethods & typeof gatesMethods & typeof machineStepsMethods & typeof outputsMethods & typeof projectMapStepsMethods & typeof refactorProposalsStepsMethods & typeof releaseStepsMethods & typeof resumeMethods & typeof secretScanStepMethods & typeof securityRerunStepMethods & typeof sessionsMethods & typeof setupMethods & typeof supervisionMethods & typeof testRequestsMethods & typeof transitionsMethods & typeof turnsMethods} RunParts */
+/** @typedef {import('../../shared/types').RunFields & typeof accountsMethods & typeof affectedRoundMethods &typeof checkoutMethods & typeof costsMethods & typeof dependencyCheckStepMethods & typeof gatesMethods & typeof machineStepsMethods & typeof outputsMethods & typeof projectMapStepsMethods & typeof refactorProposalsStepsMethods & typeof releaseStepsMethods & typeof resumeMethods & typeof secretScanStepMethods & typeof securityRerunStepMethods & typeof sessionsMethods & typeof setupMethods & typeof supervisionMethods & typeof testRequestsMethods & typeof transitionsMethods & typeof turnsMethods} RunParts */
 class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** @type {unknown} */ (EventEmitter)) {
   // budget: { [provider id]: { name, limitUsd, limitTokens, blockOnLimit, usedUsd, usedTokens } }
   // (this month's usage before this run, see packages/engine/domains/usage/usage.js); prices: USD per 1M tokens by model.
@@ -971,6 +974,7 @@ mixin(
   costsMethods,
   supervisionMethods,
   checkoutMethods,
+  dependencyCheckStepMethods,
   machineStepsMethods,
   projectMapStepsMethods,
   refactorProposalsStepsMethods,

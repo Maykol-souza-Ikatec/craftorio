@@ -18,6 +18,7 @@ const nunjucks = require('nunjucks');
 const I18n = require('@craftorio/shared/i18n');
 const { checksOff } = require('@craftorio/shared/run-inputs');
 const checkStep = require('../check-step');
+const dependencyGuard = require('../../domains/security/dependency-guard');
 const expectedFiles = require('../expected-files');
 const gateSummary = require('../gate-summary');
 const { lightPath } = require('../light-path');
@@ -201,6 +202,14 @@ tpl.addFilter('suite_scope', (output, noun) => suiteStep.suiteScope(output, noun
 //   {{ steps.secret_scan.output | secret_findings(inputs.base_branch) }}   {{ steps.secret_scan.output | secret_review }}
 tpl.addFilter('secret_findings', (output, base) => secretScan.findingsPrompt(output, base));
 tpl.addFilter('secret_review', (output) => secretScan.reviewPrompt(output));
+
+// A `type: dependency_check` step's output (#166, packages/engine/domains/security/dependency-guard.js): the
+// malicious packages for the developer, the new and changed packages with the checks' results for the code review
+// and the gate (one line per package); '' when the step did not run. Never a value.
+//   {{ steps.dependency_check.output | dependency_findings }}   {{ steps.dependency_check.output | dependency_review }}
+tpl.addFilter('dependency_findings', (output) => dependencyGuard.findingsPrompt(output));
+tpl.addFilter('dependency_review', (output) => dependencyGuard.reviewPrompt(output));
+tpl.addFilter('dependency_lines', (output) => (output?.kind === 'dependency_check' ? (output.packages || []).map(dependencyGuard.packageLine).join('\n') : ''));
 
 // The test ids the E2E step definitions of a checkout use and its renderer lacks (#246, the rule of
 // packages/engine/engine/test-ids.js), one line per id with the step files that use it; '' when none or without

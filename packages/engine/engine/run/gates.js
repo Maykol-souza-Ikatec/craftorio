@@ -12,7 +12,9 @@
 
 'use strict';
 
+const path = require('path');
 const I18n = require('@craftorio/shared/i18n');
+const dependencyGuard = require('../../domains/security/dependency-guard');
 const { checkAttachments } = require('../providers');
 const gateSummary = require('../gate-summary');
 const mergeQueue = require('../merge-queue');
@@ -162,7 +164,11 @@ const methods = {
     // #30: `environment: <step>`: that check step's environment failure ({ reason, dir }), for the
     // screens to say it in the interface language
     const environment = step.environment ? this.ctx.steps?.[step.environment]?.output?.environment : null;
+    // #166: `dependencies: <step>`: that dependency_check's packages and the developer's reason, for the card
+    const checked = step.dependencies ? this.ctx.steps?.[step.dependencies]?.output : null;
+    const dependencies = checked?.kind === 'dependency_check' ? { packages: checked.packages || [], reason: checked.reason || '' } : null;
     const extra = {
+      ...(dependencies ? { dependencies } : {}),
       ...(environment ? { environment } : {}),
       brief,
       ...yesNo,
@@ -375,9 +381,23 @@ const methods = {
     const commit = this.worktreeHead();
     this.emitEvent('approval.resolved', { approval_id: id, step_id: a.stepId, ...data, by, ...(answeredBy || {}), wait_ms: waitMs, ...(commit ? { commit } : {}), ...(text ? { feedback: text } : {}), ...(stored.length ? { attachments: stored } : {}) });
     if (text) this.ctx.feedback.push({ step: a.stepId, choice: typeof answer === 'boolean' ? String(answer) : answer, text, ts: new Date().toISOString(), ...(stored.length ? { images: stored } : {}) });
+    if (answer === 'approve' || answer === true) this.allowApprovedInstallScripts(a.gate?.dependencies);
     this.setStatus(this.orchestrator, 'active');
     a.resolve({ answer, feedback: text, by });
     return true;
+  },
+
+  // #166: the owner approved a dependency gate: each install script it showed is allowed once, for that package
+  // and version (the workspace's security/install-scripts.json, next to runs/; the next check does not ask again)
+  allowApprovedInstallScripts(dependencies) {
+    const scripts = (dependencies?.packages || []).filter((p) => p.installScript && (p.warnings || []).includes('install_script'));
+    if (!scripts.length || this.mock) return;
+    const root = path.dirname(path.dirname(this.runDir));
+    for (const p of scripts) {
+      try { dependencyGuard.allowInstallScript(root, p.name, p.version); } catch (e) {
+        this.emitEvent('log', { level: 'warn', message: `could not remember the install script of ${p.name}@${p.version}: ${e.message}` });
+      }
+    }
   },
 };
 

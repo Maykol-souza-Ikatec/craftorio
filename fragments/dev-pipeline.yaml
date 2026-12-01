@@ -40,6 +40,7 @@ steps:
       Review the change on branch `{{ steps.develop.output.branch }}` against `{{ inputs.base_branch }}`
       (`git diff {{ inputs.base_branch }}...HEAD`): {{ steps.develop.output.summary }}
       {{ steps.secret_scan.output | secret_review }}
+      {{ steps.dependency_check.output | dependency_review }}
       Check that it does what the task asks, follows the project's conventions and has tests.
       Answer approved: true when it can go on; otherwise approved: false with one finding per line
       (file:line and what to change). Change nothing yourself.
