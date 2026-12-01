@@ -157,6 +157,6 @@ test('#404 run: in validated mode the rule checks run before the owner tries the
   assert.ok(finished, 'the run ends');
   // #49: through the secret scan
   const toGate = transitions.indexOf('rule_check>secret_scan');
-  assert.ok(toGate >= 0 && transitions[toGate + 1] === 'secret_scan>developer_check', `rule_check goes on to developer_check (got ${transitions.join(', ')})`);
+  assert.ok(toGate >= 0 && transitions[toGate + 1] === 'secret_scan>dependency_check' && transitions[toGate + 2] === 'dependency_check>developer_check', `rule_check goes on to developer_check (got ${transitions.join(', ')})`);
   assert.ok(transitions.slice(0, toGate).includes('develop>rule_check'), 'right after develop');
 });

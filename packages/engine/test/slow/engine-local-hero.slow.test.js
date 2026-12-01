@@ -93,10 +93,11 @@ test('feature workflow (local mode): validated mode stops at developer_check wit
   assert.match(gate.message, /E2E scenarios \(written by the test writer[^)]*\): /);
   const transitions = events.filter((e) => e.type === 'step.transition').map((e) => `${e.from}>${e.to}`);
   // #246/#404/#49: develop's commit goes through testid_check, the screenshots, rule_check and the secret scan
-  // before the owner's gate; after the owner approved, a review fix round skips the gate (secret_scan>code_review)
+  // and the dependency check (#166) before the owner's gate; after the owner approved, a review fix round skips
+  // the gate (dependency_check>code_review)
   const gateRoute = transitions.filter((x) => /developer_check|developer_screenshots|secret_scan/.test(x));
-  assert.deepEqual(gateRoute.slice(0, 5), [
-    'testid_check>developer_screenshots', 'developer_screenshots>rule_check', 'rule_check>secret_scan', 'secret_scan>developer_check', 'developer_check>code_review',
+  assert.deepEqual(gateRoute.slice(0, 6), [
+    'testid_check>developer_screenshots', 'developer_screenshots>rule_check', 'rule_check>secret_scan', 'secret_scan>dependency_check', 'dependency_check>developer_check', 'developer_check>code_review',
   ]);
   assert.equal(transitions.filter((x) => x.endsWith('>developer_check')).length, 1, 'the owner is asked once');
 });

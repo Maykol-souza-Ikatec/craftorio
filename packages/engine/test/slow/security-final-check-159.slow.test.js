@@ -30,7 +30,8 @@ test.describe('#159 security run, final check outcomes', { concurrency: true }, 
     assert.equal(stalled, null, stalled?.error);
     assert.equal(transitions.includes('final_check>unproven_gate'), true, transitions.join(', '));
     assert.equal(transitions.includes('final_check>fix_code'), false, 'no return to the fixer for a check that cannot prove it');
-    assert.equal(transitions.includes('unproven_gate>code_review'), true, transitions.join(', '));
+    // #166: the dependency check runs before the review
+    assert.equal(transitions.includes('unproven_gate>dependency_check') && transitions.includes('dependency_check>code_review'), true, transitions.join(', '));
     assert.equal(gates.filter((g) => g.step_id === 'unproven_gate').length, 1);
     assert.equal(visited.includes('fix_code'), true, visited.join(', '));
     assert.equal(finished?.status, 'success', finished?.error);
