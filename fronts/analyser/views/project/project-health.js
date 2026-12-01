@@ -36,7 +36,8 @@
 // prompt (architecture-lizard-prompt) asks to install it: Install (architecture-lizard-install, a data-run-command
 // with the engine's command, data-confirmed), Not now (architecture-lizard-later, until the tab opens again), Don't
 // ask again (architecture-lizard-never, the askInstallLizard setting, api.setSettings). When that command's terminal
-// ends (onSuggestedCommandExit, command-hint.js) the facts are read again with refresh.
+// ends or its tab is closed (onSuggestedCommandExit, command-hint.js), or the tab is shown again after Install,
+// the facts are read again with refresh. No one-line command on the engine: its install prose (install_hint_key).
 // Drawn into the box project.js gives it (show), its clicks and changes routed from the project page's
 // listeners (onClick, onChange). Uses app.js globals at call time: api, esc, errMsg, fmtNum, fmtUsd
 // (usage-widget.js), showToast, state (simulationOnly). Browser: window.ProjectHealth.
@@ -389,11 +390,14 @@
   function lizardPromptHtml(model) {
     const uc = model?.complexity?.unmeasured_code;
     if (!uc || !(uc.count > 0) || uc.lizard_installed || !cur.askLizard || cur.lizardLater) return '';
-    const command = uc.install || model.complexity.install;
+    const command = uc.install;
     const langs = uc.languages || [];
     const names = `${langs.slice(0, 3).join(', ')}${langs.length > 3 ? '…' : ''}`;
     const remote = typeof api !== 'undefined' && api.platform === 'browser' ? ` <span class="muted">${t('project_architecture.lizard_on_engine')}</span>` : '';
-    const install = command ? `<button type="button" class="btn sm primary" data-run-command="${esc(command)}" data-confirmed data-testid="architecture-lizard-install">${t('project_architecture.lizard_install')}</button>` : '';
+    // no one-line command on the engine's machine (no Python and no package manager): its install prose instead
+    const install = command
+      ? `<button type="button" class="btn sm primary" data-run-command="${esc(command)}" data-confirmed data-testid="architecture-lizard-install">${t('project_architecture.lizard_install')}</button>`
+      : (uc.install_hint_key ? `<span class="small muted" data-testid="architecture-lizard-hint">${esc(t(uc.install_hint_key))}</span>` : '');
     return `<div class="card row arch-lizard" role="group" aria-label="${esc(t('project_architecture.lizard_prompt_question'))}" data-testid="architecture-lizard-prompt">
       <span class="small arch-lizard-text">${esc(t('project_architecture.lizard_prompt_files', { count: uc.count, languages: names }))} <b>${t('project_architecture.lizard_prompt_question')}</b>${remote}</span>
       ${install}<button type="button" class="btn sm ghost" data-arch-lizard-later data-testid="architecture-lizard-later">${t('project_architecture.lizard_later')}</button><button type="button" class="btn sm ghost" data-arch-lizard-never data-testid="architecture-lizard-never">${t('project_architecture.lizard_never')}</button>
@@ -571,7 +575,9 @@
     if (pendingFocus?.id === id) { cur.focusFile = pendingFocus.file; pendingFocus = null; }
     cur.box = box;
     cur.lizardLater = false; // #202: "Not now" lasts until the tab opens again
-    if (!cur.facts && !cur.loading && !cur.loadError) load();
+    // #202: back on the tab after Install, its terminal maybe still open: measure again (lizard may be there now)
+    if (cur.lizardPending && !cur.loading) { cur.lizardPending = false; load(true); }
+    else if (!cur.facts && !cur.loading && !cur.loadError) load();
     else render();
   }
 
@@ -634,8 +640,15 @@
   if (typeof onSuggestedCommandExit === 'function') {
     onSuggestedCommandExit(({ command }) => {
       const c = cur?.facts?.model?.complexity;
-      if (cur?.box && command && (command === c?.unmeasured_code?.install || command === c?.install)) load(true);
+      if (cur?.box && command && (command === c?.unmeasured_code?.install || command === c?.install)) { cur.lizardPending = false; load(true); }
     });
+  }
+  // #202: Install was clicked (command-hint.js runs it): the next show of the tab measures again, since the
+  // command terminal's shell may stay open long after pip ends
+  if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+    document.addEventListener('click', (e) => {
+      if (cur && e.target?.closest?.('[data-testid="architecture-lizard-install"]')) cur.lizardPending = true;
+    }, true);
   }
 
   window.ProjectHealth = {

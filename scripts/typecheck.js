@@ -49,6 +49,7 @@ const CHECKED = [
   'packages/engine/domains/chat/speech.js',
   'packages/engine/domains/cli/cli-models-cache.js',
   'packages/engine/domains/machine/git-identity.js',
+  'packages/engine/domains/machine/python-probe.js',
   'packages/engine/domains/machine/tool-download.js',
   'packages/engine/domains/po/po-labels.js',
   'packages/engine/domains/po/po-mock-epics.js',

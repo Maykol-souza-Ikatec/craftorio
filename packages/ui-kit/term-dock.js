@@ -319,6 +319,8 @@ function closeTab(tab, { kill = true } = {}) {
   const i = dock.tabs.indexOf(tab);
   if (i < 0) return;
   if (kill && tab.id && !tab.exited) api.termKill(tab.id).catch(() => {});
+  // #202: who follows the tab (command-hint.js) hears its end even when the tab goes before the exit event
+  if (!tab.exited && typeof tab.onClose === 'function') { try { tab.onClose(); } catch (e) { console.error(e); } }
   dock.tabs.splice(i, 1);
   tab.term.dispose();
   tab.pane.remove();

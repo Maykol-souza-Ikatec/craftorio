@@ -1,3 +1,4 @@
+// @ts-check
 // #202: the Python (>= 3.8, with pip), pipx and (Linux) package manager of the engine's machine, for
 // install-commands.js's lizard install: probePython() → { python: the command that runs it | null, pipx, pkg }.
 // Off the main thread (#389: starting an executable the first time can block the starting thread for seconds on

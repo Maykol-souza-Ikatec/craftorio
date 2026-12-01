@@ -31,13 +31,21 @@ async function runSuggestedCommand(command, { signIn = false, onRefused = null, 
 }
 
 // #783: who wants to know when a terminal a ▶ opened exits (the Usage screen re-reads the Actions
-// minutes after gh's billing scope): fn({ command, exitCode }).
+// minutes after gh's billing scope): fn({ command, exitCode }). #202: a command terminal keeps its shell
+// open after the command, so closing its tab (term-dock.js closeTab → tab.onClose) counts as its end too;
+// the listeners hear each tab once.
 const commandExitListeners = [];
 function onSuggestedCommandExit(fn) { commandExitListeners.push(fn); }
 function followCommandExit(tab, command) {
   if (!tab) return;
-  const notify = () => { for (const fn of commandExitListeners) { try { fn({ command, exitCode: tab.exitCode }); } catch (e) { console.error(e); } } };
+  let told = false;
+  const notify = () => {
+    if (told) return;
+    told = true;
+    for (const fn of commandExitListeners) { try { fn({ command, exitCode: tab.exitCode }); } catch (e) { console.error(e); } }
+  };
   tab.onChange = () => { renderTermTabs(); if (tab.exited) notify(); };
+  tab.onClose = notify;
   if (tab.exited) notify();
 }
 
