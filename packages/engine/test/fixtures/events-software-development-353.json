@@ -2,6 +2,7 @@
   "status": "success",
   "events": [
     {"type":"workflow.started"},
+    {"type":"log"},
     {"type":"session.opened","session.provider":"engine"},
     {"type":"session.status","status":"active"},
     {"type":"log"},

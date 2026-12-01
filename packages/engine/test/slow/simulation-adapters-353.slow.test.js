@@ -34,6 +34,8 @@
 // of the developer: one "skill loaded" log less in develop: 396.
 // #184: the ci step's schema has an optional `ci_note` (the not-tested-on-CI note), so its simulated answer carries one.
 // #146: the suite output gains `flaky` ([] in simulation: a simulated run reruns nothing alone).
+// #148: feature.yaml has a `route` input, so the run says at its start which path it takes (here the
+// full path, complexity unknown): one log event right after workflow.started: 397.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

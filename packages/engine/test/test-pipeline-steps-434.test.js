@@ -37,8 +37,9 @@ test('feature: the steps outside the block that route into it', () => {
     const targets = [...new Set(gotos(step).filter((g) => BLOCK.includes(g)))].sort();
     if (targets.length) into[step.id] = targets;
   }
-  assert.deepEqual(into.code_review, ['build', 'suite', 'test']);
-  assert.deepEqual(into.human_review, ['build', 'suite', 'test']);
+  // #148: on the light path the review's routes to build go straight to verify_change (no build, no evidence)
+  assert.deepEqual(into.code_review, ['build', 'suite', 'test', 'verify_change']);
+  assert.deepEqual(into.human_review, ['build', 'suite', 'test', 'verify_change']);
 });
 
 // #184: a Remote run whose CI does not run on pull requests opens its PR with pr_open instead of waiting in ci
