@@ -38,7 +38,10 @@ test('a tag publishes the release vX.Y.Z as latest; a run by hand publishes an r
   const rc = creates.find((s) => /ref_type != 'tag'/.test(String(s.step.if || '')));
   assert.ok(stable && rc, 'the steps split on the tag');
   assert.match(stable.run, /--latest(?!=false)/);
-  assert.match(stable.run, /github\.ref_name/, 'the release is named after the tag');
+  // the tag reaches the shell through env (never interpolated into the script: security audit 2026-12-01)
+  assert.match(String(stable.step.env?.TAG || ''), /github\.ref_name/, 'the release is named after the tag');
+  assert.match(stable.run, /gh release create "\$TAG"/, 'the release is named after the tag');
+  assert.doesNotMatch(stable.run, /\$\{\{/, 'no expression interpolated into the script');
   assert.doesNotMatch(stable.run, /--prerelease/);
   assert.match(rc.run, /--prerelease/);
   assert.match(rc.run, /-rc\./);

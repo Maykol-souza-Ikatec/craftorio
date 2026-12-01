@@ -3,6 +3,8 @@
 # contract's tests and publishes the engine package (npm pack of packages/engine) as the GitHub
 # release engine-vX.Y.Z, with its SHA256SUMS and the engine's changelog section. Linux only, a few
 # minutes: an engine release never builds the installers (that is deploy.yml, on a vX.Y.Z tag).
+# Two jobs (security audit 2026-12-01): `build` runs the project's code (npm ci, tests, npm pack) with a
+# read-only token; `publish` runs no project code and is the only one with contents: write.
 name: Release engine
 
 on:
@@ -10,22 +12,23 @@ on:
     tags: ['engine-v*']
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-engine
   cancel-in-progress: false
 
 jobs:
-  release:
+  build:
     if: ${{ github.repository == 'eduardogalbiati/craftorio' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v5
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: 24
           cache: npm
@@ -36,8 +39,9 @@ jobs:
           CI: '1'
         run: npx turbo run test --filter=@craftorio/engine --filter=@craftorio/contract --filter=@craftorio/shared --ui=stream
       - name: The tag is the engine's version
+        env:
+          TAG: ${{ github.ref_name }}
         run: |
-          TAG="${{ github.ref_name }}"
           PKG=$(node -p "require('./packages/engine/package.json').version")
           test "engine-v${PKG}" = "$TAG" || { echo "::error::${TAG} is not @craftorio/engine ${PKG}: run npm run release:version, then npm run release:tags"; exit 1; }
       - name: Pack the engine
@@ -45,13 +49,36 @@ jobs:
           mkdir -p assets
           npm pack -w packages/engine --pack-destination assets
           cd assets && sha256sum -- * > SHA256SUMS && cat SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: engine-release
+          path: assets/*
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: build
+    if: ${{ github.repository == 'eduardogalbiati/craftorio' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # gh release create
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false   # read only: the changelog section; gh uses GH_TOKEN
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: engine-release
+          path: assets
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
         run: |
-          TAG="${{ github.ref_name }}"
           VERSION="${TAG#engine-v}"
           # the changelog section of this version (Changesets: "## <version>" up to the next "## ")
           awk -v v="## ${VERSION}" '$0==v{on=1;next} /^## /{if(on)exit} on' packages/engine/CHANGELOG.md > "$RUNNER_TEMP/notes.md" || true
           [ -s "$RUNNER_TEMP/notes.md" ] || echo "Engine ${VERSION}." > "$RUNNER_TEMP/notes.md"
-          gh release create "$TAG" assets/* --verify-tag --title "Engine ${VERSION}" --notes-file "$RUNNER_TEMP/notes.md" --latest=false
+          cd assets && sha256sum -c SHA256SUMS && cd ..
+          gh release create "$TAG" assets/* --repo "$GITHUB_REPOSITORY" --verify-tag --title "Engine ${VERSION}" --notes-file "$RUNNER_TEMP/notes.md" --latest=false

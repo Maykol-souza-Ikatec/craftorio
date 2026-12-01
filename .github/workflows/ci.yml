@@ -26,7 +26,7 @@ jobs:
     outputs:
       os: ${{ steps.plan.outputs.os }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           sparse-checkout: scripts/ci-plan.js
           sparse-checkout-cone-mode: false
@@ -61,8 +61,8 @@ jobs:
       ELECTRON_SKIP_BINARY_DOWNLOAD: "1"   # the tests do not open the UI
       CRAFTORIO_SIMULATION_ONLY: "1"      # automated checks never call real models
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -71,10 +71,10 @@ jobs:
       - run: npm ci
       # The cargo workspace of the native sidecars (native/, #341): checked on every OS; npm test then
       # builds craftorio-mcp in release and runs the MCP cases against it (CI never skips them)
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
           components: rustfmt, clippy
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: native
       - name: Rust format
@@ -118,7 +118,7 @@ jobs:
         run: ${{ runner.os == 'Linux' && 'xvfb-run -a ' || '' }}npm run test:e2e -- --grep "@smoke"
       - name: E2E results and failure traces
         if: failure() && runner.os != 'macOS'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: e2e-results-${{ runner.os }}
           path: .test-output/e2e/
@@ -135,7 +135,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         if: github.event_name == 'pull_request'
         with:
           sparse-checkout: scripts/ci-plan.js

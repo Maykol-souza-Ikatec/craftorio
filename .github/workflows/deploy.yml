@@ -16,8 +16,10 @@ on:
     tags: ['v*', '!v*-rc.*']
   workflow_dispatch:
 
+# Read only for the jobs that run the branch's code (npm ci, npm test, build.rs, third-party actions):
+# only `publish`, which runs no project code, gets contents: write (security audit 2026-12-01).
 permissions:
-  contents: write
+  contents: read
   statuses: read        # scripts/ci-plan.js: the ci/tested status CI left on the PR head
   pull-requests: read   # scripts/ci-plan.js: the PR merged as this commit
 
@@ -57,14 +59,16 @@ jobs:
       run:
         shell: bash   # Git Bash on Windows: the same scripts on every OS
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false   # the token never stays in .git/config while the build runs project code
       # The PR's CI already tested this code when the merge kept the tree CI tested (main unchanged since):
       # do not repeat `npm test`. CI runs only by hand now, so a release usually runs the tests here.
       - id: plan
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/ci-plan.js tested "${{ github.sha }}" --merged
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24
           cache: npm
@@ -76,8 +80,8 @@ jobs:
           curl -fsSL -o "$RUNNER_TEMP/appimagetool" https://github.com/AppImage/appimagetool/releases/download/1.9.0/appimagetool-x86_64.AppImage
           chmod +x "$RUNNER_TEMP/appimagetool"
       # apps/desktop/scripts/package.js builds the native sidecars (native/, #341) for this leg's target into resources/bin/
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: native
       - run: npm ci
@@ -114,7 +118,7 @@ jobs:
           CRAFTORIO_SIMULATION_ONLY: "1"
           APPIMAGE_EXTRACT_AND_RUN: "1"
         run: xvfb-run -a node scripts/smoke-package.js Craftorio-linux-x64.AppImage
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: release-${{ matrix.platform }}-${{ matrix.arch }}
           path: ${{ matrix.assets }}
@@ -132,10 +136,10 @@ jobs:
       id-token: write   # cosign keyless signature of SHA256SUMS (#557)
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: release-*
           merge-multiple: true
@@ -158,7 +162,7 @@ jobs:
             echo
             echo "Check a download against \`SHA256SUMS\` and its signature \`SHA256SUMS.sigstore.json\`: README \"Install\"."
           } > "$RUNNER_TEMP/sha256-notes.md"
-      - uses: sigstore/cosign-installer@v3
+      - uses: sigstore/cosign-installer@398d4b0eeef1380460a10c8013a76f728fb906ac # v3
       # #557: keyless signature through this job's OIDC token (no key to keep or leak); the bundle
       # binds SHA256SUMS to this repository's deploy.yml on main (cosign verify-blob, README "Install")
       - name: Sign SHA256SUMS
@@ -169,9 +173,9 @@ jobs:
         if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
         run: |
           ls -l assets
-          TAG="${{ github.ref_name }}"
           PKG=$(node -p "require('./package.json').version")
           if [ "v${PKG}" != "$TAG" ]; then
             echo "::warning::${TAG} is a build of package.json ${PKG}: the app reports ${PKG}. Bump package.json before tagging to match."
@@ -184,8 +188,10 @@ jobs:
       # A fast-forward only (the branch ruleset forbids a force push): a tag moved back to an older commit warns.
       - name: Move stable to this release
         if: github.ref_type == 'tag'
+        env:
+          TAG: ${{ github.ref_name }}
         run: |
-          git push origin "${GITHUB_SHA}:refs/heads/stable" || echo "::warning::stable was not moved to ${{ github.ref_name }} (not a fast-forward of stable): move it by hand"
+          git push origin "${GITHUB_SHA}:refs/heads/stable" || echo "::warning::stable was not moved to ${TAG} (not a fast-forward of stable): move it by hand"
       - name: Publish release candidate
         if: github.ref_type != 'tag'
         env:
