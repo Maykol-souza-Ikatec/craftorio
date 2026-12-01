@@ -303,7 +303,7 @@ groups:
   - name: Refactor
     steps: [refactor, rule_check]
   - name: Gates
-    steps: [suite, build, check_failed, check_environment, tests_failed, build_failed]
+    steps: [dependency_check, dependency_found, dependency_gate, suite, build, check_failed, check_environment, tests_failed, build_failed]
   - name: Review
     steps: [review, review_blocked]
   - name: Merge

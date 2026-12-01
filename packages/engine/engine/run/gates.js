@@ -402,7 +402,7 @@ const methods = {
   allowApprovedInstallScripts(dependencies) {
     // the warning decides (the registry may not have said what the script runs: installScript null)
     const scripts = (dependencies?.packages || []).filter((p) => (p.warnings || []).includes('install_script'));
-    if (!scripts.length || this.mock) return;
+    if (!scripts.length || this.machine?.simulated) return;
     const root = path.dirname(path.dirname(this.runDir));
     for (const p of scripts) {
       try { dependencyGuard.allowInstallScript(root, p.name, p.version); } catch (e) {
