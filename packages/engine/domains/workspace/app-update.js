@@ -8,7 +8,15 @@
 // nothing changed, when the app folder has uncommitted changes or the history is not a fast-forward.
 // Dependencies are installed only when package-lock.json changed; a failed install puts the app
 // folder back on the previous commit. The fast-forward (fastForward) is shared with the stable
-// release check (#171, release-check.js), whose source is `origin stable`.
+// release check (#171, release-check.js), whose source is `origin stable` (taken only at a `v*` tag's commit,
+// its `accept`). The source of Self-healing is never a release: it applies only while the owner keeps both
+// of its switches on (Settings: the Self-healing permission and the app update, off by default).
+//
+// The install (installDependencies) takes exactly the committed lockfile and runs no package's lifecycle
+// script except the ones package.json's `allowScripts` approves: `npm install --ignore-scripts`, then
+// `npm rebuild <approved>`; package.json or package-lock.json changed by npm (the lockfile out of step with
+// package.json) fails it, and the folder goes back. Not `npm ci`: it deletes node_modules first, and the
+// running app's Electron (locked on Windows) would leave the folder with half its dependencies.
 //
 // The intent, <workspace>/oracle/app-update.json { from, to, subjects, roadmaps, appDir, at }, is
 // written just before the restart. The new process reads it at start (afterRestart): within
@@ -110,11 +118,13 @@ function refuseUnclean(appDir) {
  * fast-forward, fast-forwards, installs only when package-lock.json changed, back to `from` when
  * the install fails. Same result as applyUpdate. `source` names the source in the reasons;
  * `fetch(args)` (async) replaces the synchronous fetch, for a fetch over the network that must not
- * hold the main process (release-check.js).
+ * hold the main process (release-check.js). `accept(to)` (async, optional) answers a refusal for the
+ * fetched commit before anything changes, or null (release-check.js: only a tagged release).
  * @param {{ appDir: string, fetchArgs: string[], install: (o: { cwd: string }) => Promise<unknown>,
- *   source?: string, sourceMain?: string, fetch?: ((args: string[]) => Promise<unknown>) | null }} opts
+ *   source?: string, sourceMain?: string, fetch?: ((args: string[]) => Promise<unknown>) | null,
+ *   accept?: ((to: string) => Promise<string | null>) | null }} opts
  */
-async function fastForward({ appDir, fetchArgs, install, source = 'the source clone', sourceMain = "the source's main", fetch = null }) {
+async function fastForward({ appDir, fetchArgs, install, source = 'the source clone', sourceMain = "the source's main", fetch = null, accept = null }) {
   const from = git(appDir, ['rev-parse', 'HEAD']);
   const args = ['fetch', '--no-tags', '--quiet', ...fetchArgs];
   try {
@@ -127,6 +137,11 @@ async function fastForward({ appDir, fetchArgs, install, source = 'the source cl
   if (to === from) return { ok: false, reason: 'the app is already up to date' };
   if (tryGit(appDir, ['merge-base', '--is-ancestor', from, to]) === null) {
     return { ok: false, reason: `the update is not a fast-forward: the app folder has commits that ${sourceMain} does not have (${short(from)})` };
+  }
+  if (accept) {
+    let refusal;
+    try { refusal = await accept(to); } catch (e) { refusal = `${source} could not be checked (${firstLine(e)}); nothing was changed`; }
+    if (refusal) return { ok: false, reason: refusal };
   }
   const subjects = git(appDir, ['log', '--format=%s', `${from}..${to}`]).split('\n').filter(Boolean);
   const lockChanged = tryGit(appDir, ['diff', '--quiet', from, to, '--', 'package-lock.json']) === null;
@@ -175,6 +190,37 @@ async function goBack({ appDir, to, install }) {
     }
   }
   return { ok: true, from, to: target, subjects, installed: lockChanged };
+}
+
+// ---- the install --------------------------------------------------------------------------------
+
+const INSTALL_ARGS = ['install', '--ignore-scripts', '--no-audit', '--no-fund'];
+// an allowScripts key: a package name, maybe scoped, maybe with its version ("node-pty@1.1.0")
+const SCRIPT_SPEC = /^(@[a-z0-9][\w.-]*\/)?[a-z0-9][\w.-]*(@[\w.+-]+)?$/i;
+
+/** The packages whose lifecycle scripts package.json's `allowScripts` approves (`true`), as npm specs. */
+function approvedScripts(appDir) {
+  let allow;
+  try { allow = JSON.parse(fs.readFileSync(path.join(appDir, 'package.json'), 'utf8')).allowScripts; } catch { return []; }
+  if (!allow || typeof allow !== 'object' || Array.isArray(allow)) return [];
+  return Object.entries(allow).filter(([spec, ok]) => ok === true && SCRIPT_SPEC.test(spec)).map(([spec]) => spec);
+}
+
+/** The npm steps of the install: no lifecycle script, then each approved package rebuilt (its scripts run). */
+function installSteps(appDir) {
+  return [INSTALL_ARGS, ...approvedScripts(appDir).map((spec) => ['rebuild', spec])];
+}
+
+/**
+ * Installs the app folder's dependencies from its committed lockfile: `npm(args, { cwd })` (async, the
+ * service's runner) for each installSteps step; throws when npm changed package.json or package-lock.json
+ * (out of step: the update is refused and the folder goes back).
+ * @param {{ cwd: string, npm: (args: string[], o: { cwd: string }) => Promise<unknown> }} opts
+ */
+async function installDependencies({ cwd, npm }) {
+  for (const args of installSteps(cwd)) await npm(args, { cwd });
+  const changed = tryGit(cwd, ['status', '--porcelain', '--', 'package.json', 'package-lock.json']);
+  if (changed) throw new Error('npm changed package.json or package-lock.json: the lockfile does not match the release');
 }
 
 function firstLine(e) {
@@ -300,12 +346,15 @@ module.exports = {
   AFTER_MS,
   afterRestart,
   applyUpdate,
+  approvedScripts,
   dismissFailedUpdate,
   failedUpdate,
   fastForward,
   findSource,
   firstLine,
   goBack,
+  installDependencies,
+  installSteps,
   intentFile,
   normalizeUrl,
   PAUSE_REASON,

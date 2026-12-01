@@ -8,6 +8,9 @@
 // Self-healing update (#279, app-update.js fastForward), then the restart. No service here: install
 // and relaunch are injected (packages/engine/service/areas/app-update.js wires them, with the daily
 // timer, checkDue). Nothing throws: a failed check (offline) is { status: 'error' }, which says nothing.
+// Only a release is taken: origin/stable must be the commit of a `v*` tag (only an admin creates one, by the
+// repository's ruleset), else the check announces nothing ({ status: 'error', reason }) and Update now is
+// refused with the reason, nothing changed (releaseTagOf). Pushing to `stable` alone never updates an app.
 
 const os = require('os');
 const { execFile } = require('child_process');
@@ -30,6 +33,28 @@ function git(cwd, args, timeout = GIT_TIMEOUT_MS) {
     });
   });
 }
+
+/**
+ * The `v*` tag of origin whose commit is `sha` (`git ls-remote --tags`: an annotated tag by its peeled
+ * commit), null when none: `sha` is then no release.
+ * @param {string} appDir
+ * @param {string} sha
+ */
+async function releaseTagOf(appDir, sha) {
+  const out = await git(appDir, ['ls-remote', '--tags', 'origin', 'refs/tags/v*']);
+  const commits = new Map();
+  for (const line of out.split('\n')) {
+    const m = /^([0-9a-f]{40,64})\s+refs\/tags\/(v[^\s^]+)(\^\{\})?$/.exec(line.trim());
+    if (!m) continue;
+    // the peeled line (annotated tag) names the commit; a lightweight tag's own line already does
+    if (m[3] || !commits.has(m[2])) commits.set(m[2], m[1]);
+  }
+  for (const [tag, commit] of commits) if (commit === sha) return tag;
+  return null;
+}
+
+const notRelease = (sha) => `origin/stable (${String(sha).slice(0, 7)}) is not a release: no v* tag points at it. `
+  + 'The app updates only to a tagged release; nothing was changed.';
 
 // The checkout's branch (`git rev-parse --abbrev-ref HEAD`), null outside a git checkout.
 async function branchOf(appDir) {
@@ -103,6 +128,7 @@ async function checkRelease({ appDir = '', packaged = false, enabled, currentVer
     // a checkout already past origin/stable (a newer main) has nothing to take from it
     const contained = await git(appDir, ['merge-base', '--is-ancestor', remote, head]).then(() => true, () => false);
     if (contained) return { status: 'current', branch };
+    if (!(await releaseTagOf(appDir, remote))) return { status: 'error', branch, reason: notRelease(remote) };
     const version = versionOf(await git(appDir, ['show', `${remote}:package.json`]).catch(() => ''));
     const changelog = changelogEntry(await git(appDir, ['show', `${remote}:CHANGELOG.md`]).catch(() => ''), version);
     return { status: 'update', branch, head, remote, version, changelog };
@@ -120,7 +146,8 @@ async function updateFromStable({ appDir, install, relaunch }) {
   try {
     const unclean = appUpdate.refuseUnclean(appDir);
     if (unclean) return unclean;
-    const res = await appUpdate.fastForward({ appDir, fetchArgs: ['origin', STABLE], install, source: 'origin/stable', sourceMain: 'origin/stable', fetch: (args) => git(appDir, args, FETCH_TIMEOUT_MS) });
+    const accept = async (/** @type {string} */ to) => ((await releaseTagOf(appDir, to)) ? null : notRelease(to));
+    const res = await appUpdate.fastForward({ appDir, fetchArgs: ['origin', STABLE], install, accept, source: 'origin/stable', sourceMain: 'origin/stable', fetch: (args) => git(appDir, args, FETCH_TIMEOUT_MS) });
     if (!res.ok) return res;
     const version = versionOf(await git(appDir, ['show', `${res.to}:package.json`]).catch(() => ''));
     try {
@@ -151,5 +178,6 @@ module.exports = {
   checkRelease,
   DAY_MS,
   defaultEnabled,
+  releaseTagOf,
   updateFromStable,
 };

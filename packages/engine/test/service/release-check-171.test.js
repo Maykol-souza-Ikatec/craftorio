@@ -57,7 +57,8 @@ function behindStable(t) {
     fs.writeFileSync(path.join(dev, 'CHANGELOG.md'), `# Changelog\n\n## [${version}] - 2026-12-06\n\n- Release ${version} (#171).\n`);
     git(dev, 'add', '.');
     git(dev, 'commit', '-q', '-m', `release ${version}`);
-    git(dev, 'push', '-q', 'origin', 'main', 'main:stable');
+    git(dev, 'tag', `v${version}`);
+    git(dev, 'push', '-q', 'origin', 'main', 'main:stable', '--tags');
   };
   git(dev, 'remote', 'add', 'origin', origin);
   publish('1.2.0');
