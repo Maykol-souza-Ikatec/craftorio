@@ -1,5 +1,5 @@
 {
- "hash": "111126b07827",
+ "hash": "29de5823034d",
  "entries": [
   {
    "send": "agents-window:agent",
@@ -3436,6 +3436,9 @@
       },
       "freedBytes": {
        "type": "number"
+      },
+      "kept": {
+       "type": "integer"
       }
      },
      "required": [

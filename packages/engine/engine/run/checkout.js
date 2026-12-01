@@ -45,6 +45,7 @@ const checkStep = require('../check-step');
 const { foundChecks } = require('../check-tools');
 const depsCache = require('../deps-cache');
 const buildCache = require('../build-cache');
+const { cargoMetadata } = require('../cargo-affected');
 const testPaths = require('../test-paths');
 const { scratchWorkspace } = require('../../domains/local/local-preview');
 const {
@@ -319,7 +320,8 @@ const methods = {
       project: this.projectId || path.basename(this.worktree?.repo || dir),
     });
     if (env.CARGO_TARGET_DIR) {
-      const slot = await buildCache.claimTargetSlot({ targetDir: env.CARGO_TARGET_DIR, checkout: dir, env: capabilities.agentEnv(), log });
+      const workspaceCrates = async (checkout, cargoEnv) => ((await cargoMetadata(checkout, { env: cargoEnv }))?.packages || []).map((p) => p.name);
+      const slot = await buildCache.claimTargetSlot({ targetDir: env.CARGO_TARGET_DIR, checkout: dir, env: capabilities.agentEnv(), log, workspaceCrates });
       if (slot) {
         this.buildSlots[which] = slot;
         env.CARGO_TARGET_DIR = slot.dir;

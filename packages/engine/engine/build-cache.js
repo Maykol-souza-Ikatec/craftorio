@@ -84,11 +84,11 @@ function lockHeld(file) {
   return held?.host !== os.hostname() || pidAlive(held.pid);
 }
 
-// The workspace's own crates cleaned out of a slot another checkout built (its dependencies stay)
-async function cleanWorkspaceCrates({ dir, checkout, env, run, log }) {
-  const { cargoMetadata } = require('./cargo-affected');
-  const metadata = await cargoMetadata(checkout, { env: { ...env, CARGO_TARGET_DIR: dir } });
-  const names = [...new Set((metadata?.packages || []).map((/** @type {any} */ p) => p.name))].sort();
+// The workspace's own crates cleaned out of a slot another checkout built (its dependencies stay).
+// `workspaceCrates(checkout, env)` names them (the caller passes cargo-affected's metadata: requiring
+// it here would close a require cycle through suite-step and worktree).
+async function cleanWorkspaceCrates({ dir, checkout, env, run, log, workspaceCrates }) {
+  const names = [...new Set(await workspaceCrates(checkout, { ...env, CARGO_TARGET_DIR: dir }))].sort();
   if (!names.length) return;
   const r = await run('cargo', ['clean', ...names.flatMap((n) => ['-p', n])], { cwd: checkout, env: { ...env, CARGO_TARGET_DIR: dir }, timeoutMs: PROBE_TIMEOUT_MS * 5 });
   log('info', `build cache: ${path.basename(dir)} last built another checkout: ${r?.code === 0 ? 'cleaned' : 'could not clean'} the workspace's crates (${names.join(', ')})`);
@@ -97,11 +97,12 @@ async function cleanWorkspaceCrates({ dir, checkout, env, run, log }) {
 /**
  * A slot of the shared target for one checkout: { dir, release } (null when every slot is taken or
  * the cache cannot be written). The first free slot-<n> is locked until release(); its previous
- * checkout's workspace crates are cleaned when it was another one. Never throws.
- * @param {{ targetDir: string, checkout: string, env?: Record<string, string>, run?: Function, log?: (level: string, message: string) => void }} opts
+ * checkout's workspace crates (named by `workspaceCrates`) are cleaned when it was another one.
+ * Never throws.
+ * @param {{ targetDir: string, checkout: string, env?: Record<string, string | undefined>, run?: Function, log?: (level: string, message: string) => void, workspaceCrates?: (checkout: string, env: Record<string, string | undefined>) => Promise<string[]> }} opts
  * @returns {Promise<{ dir: string, release: () => void } | null>}
  */
-async function claimTargetSlot({ targetDir, checkout, env = {}, run = runCommand, log = () => {} }) {
+async function claimTargetSlot({ targetDir, checkout, env = {}, run = runCommand, log = () => {}, workspaceCrates = async () => [] }) {
   for (let n = 0; n < MAX_SLOTS; n++) {
     const release = await trySlotLock(slotLock(targetDir, n));
     if (!release) continue;
@@ -111,7 +112,7 @@ async function claimTargetSlot({ targetDir, checkout, env = {}, run = runCommand
       const mark = path.join(dir, SLOT_MARK);
       let prev = '';
       try { prev = fs.readFileSync(mark, 'utf8').trim(); } catch { /* a new slot */ }
-      if (prev && !samePath(prev, checkout)) await cleanWorkspaceCrates({ dir, checkout, env, run, log });
+      if (prev && !samePath(prev, checkout)) await cleanWorkspaceCrates({ dir, checkout, env, run, log, workspaceCrates });
       fs.writeFileSync(mark, path.resolve(checkout));
       const now = new Date();
       try { fs.utimesSync(dir, now, now); } catch { /* still usable */ }
@@ -167,7 +168,7 @@ function takeLockSync(file) {
       fs.writeFileSync(file, JSON.stringify({ pid: process.pid, host: os.hostname(), started: Date.now() }), { flag: 'wx' });
       return () => { try { fs.unlinkSync(file); } catch { /* removed with its folder */ } };
     } catch (e) {
-      if (/** @type {any} */ (e).code !== 'EEXIST' || lockHeld(file)) return null;
+      if (/** @type {NodeJS.ErrnoException} */ (e).code !== 'EEXIST' || lockHeld(file)) return null;
       try { fs.unlinkSync(file); } catch { /* taken over by another */ }
     }
   }
