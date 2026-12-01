@@ -613,7 +613,8 @@ async function clearBuildCache() {
   $('#set-build-status').textContent = t('settings.build.clearing');
   try {
     const r = await api.clearBuildCache();
-    await renderBuildCache(t('settings.build.cleared', { entries: t('settings.build.count', { count: r.removed }), size: fmtCacheSize(r.freedBytes) }));
+    const kept = r.kept ? t('settings.build.kept', { count: r.kept }) : '';
+    await renderBuildCache(t('settings.build.cleared', { entries: t('settings.build.folders', { count: r.removed }), size: fmtCacheSize(r.freedBytes), kept }));
   } catch (e) {
     $('#set-build-status').textContent = errMsg(e);
     btn.disabled = false;

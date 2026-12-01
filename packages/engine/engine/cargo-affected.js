@@ -6,7 +6,10 @@
 // (null). Only files outside any crate changed: nothing selected ([]), the whole run decides.
 const path = require('path');
 const { execFile } = require('child_process');
-const { COMPOUND_COMMAND } = require('./suite-step');
+const {
+  cargoTestWith,
+  isPlainCargoTest,
+} = require('./suite-step');
 
 const slash = (p) => String(p).replace(/\\/g, '/').replace(/\/+$/, '');
 
@@ -50,11 +53,18 @@ function affectedCrates({ metadata, changedFiles }) {
   return [...picked].sort();
 }
 
-// 'cargo test --locked' + ['api'] → 'cargo test -p api --locked'; null when there is nothing to narrow
+// 'cargo test --locked' + ['api'] → 'cargo test -p api --locked'; null when there is nothing to narrow:
+// no crate, not a plain `cargo test`, or a command already narrowed to packages (-p/--package). Cargo
+// ignores -p next to --workspace/--all, so those go; an --exclude'd crate stays out (and goes too).
+const WHOLE_WORKSPACE = /\s(?:--workspace|--all)(?=\s|$)/g;
+const EXCLUDE = /\s--exclude(?:=|\s+)(\S+)/g;
 function affectedCargoCommand(command, crates) {
   const cmd = String(command || '');
-  if (!crates?.length || !/^\s*cargo\s+test\b/.test(cmd) || COMPOUND_COMMAND.test(cmd)) return null;
-  return cmd.replace(/^(\s*cargo\s+test)\b/, `$1${crates.map((c) => ` -p ${c}`).join('')}`);
+  if (!crates?.length || !isPlainCargoTest(cmd) || /\s(?:-p|--package)(?:=|\s|$)/.test(cmd)) return null;
+  const excluded = new Set([...cmd.matchAll(EXCLUDE)].map((m) => m[1]));
+  const picked = crates.filter((c) => !excluded.has(c));
+  if (!picked.length) return null;
+  return cargoTestWith(cmd.replace(EXCLUDE, '').replace(WHOLE_WORKSPACE, ''), picked.map((c) => `-p ${c}`).join(' '));
 }
 
 // The whole stdout of a command (deps-cache's runCommand keeps only its tail): { code, output }

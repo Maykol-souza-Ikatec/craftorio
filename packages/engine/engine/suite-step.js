@@ -223,8 +223,22 @@ function withWorkers(command, testWorkers) {
 // that already has it, or that is not a plain `cargo test`, unchanged.
 function cargoNoFailFast(command) {
   const cmd = String(command || '');
-  if (!/^\s*cargo\s+test\b/.test(cmd) || /\s--no-fail-fast\b/.test(cmd) || COMPOUND_COMMAND.test(cmd)) return cmd;
-  return cmd.replace(/^(\s*cargo\s+test)\b/, '$1 --no-fail-fast');
+  if (!isPlainCargoTest(cmd) || /\s--no-fail-fast\b/.test(cmd)) return cmd;
+  return cargoTestWith(cmd, '--no-fail-fast');
+}
+
+// A plain `cargo test …`, not a compound command: what cargoNoFailFast and the affected crates
+// (#200, cargo-affected.js) may rewrite; cargoTestWith puts `args` right after `cargo test`
+const CARGO_TEST = /^(\s*cargo\s+test)\b/;
+const isPlainCargoTest = (command) => CARGO_TEST.test(String(command || '')) && !COMPOUND_COMMAND.test(String(command || ''));
+const cargoTestWith = (command, args) => String(command || '').replace(CARGO_TEST, `$1 ${args}`);
+
+// #200: a command run in another checkout (the base, the last green) gets that checkout's own Cargo
+// target (b.env, build-cache.js slots), never the run's: Cargo would take the run's binaries as fresh
+function checkoutEnv(env, b) {
+  if (!env || !('CARGO_TARGET_DIR' in env)) return env;
+  const { CARGO_TARGET_DIR: _run, ...rest } = env;
+  return { ...rest, ...(b?.env || {}) };
 }
 
 // The test files a list of processes runs, one per process (a runner listing many files is not one):
@@ -445,7 +459,7 @@ async function runOnBase(cmd, what, { b, info, env, timeoutMs, signal, run, logF
     onLog?.({ path: info.log, command: cmd, base: true });
   }
   log('info', `suite: checking ${what} on the base (log ${info.log || logFile})`);
-  const r = await run({ command: cmd, cwd: b.dir, env, timeoutMs, signal, logFile });
+  const r = await run({ command: cmd, cwd: b.dir, env: checkoutEnv(env, b), timeoutMs, signal, logFile });
   let text = '';
   try { text = fs.readFileSync(logFile, 'utf8'); } catch { /* no log */ }
   const found = parseFailures(text, { cwd: b.dir });
@@ -629,7 +643,7 @@ async function rerunAlone({ files, command, cwd, env, base, signal, run, runDir,
       continue;
     }
     const at = b2.commit ? ` (${String(b2.commit).slice(0, 8)})` : '';
-    const onBase = await runFileAlone({ command, file, cwd: b2.dir, where: `in the base checkout${at}`, env, timeoutMs, signal, run, logFile: path.join(runDir, 'logs', `${stem}-alone-${i + 1}-base.log`), runDir });
+    const onBase = await runFileAlone({ command, file, cwd: b2.dir, where: `in the base checkout${at}`, env: checkoutEnv(env, b2), timeoutMs, signal, run, logFile: path.join(runDir, 'logs', `${stem}-alone-${i + 1}-base.log`), runDir });
     record.base = onBase;
     if (onBase.status === 'pass') {
       out.entries.push({ test: '(timed out)', file, error: `${hang} and passes alone on the base${at} in ${sec(onBase.ms)}` });
@@ -931,14 +945,16 @@ function redCheck(output, files, { mock, mockResult } = {}) {
 
 module.exports = {
   cargoNoFailFast,
+  cargoTestWith,
   checkOnBase,
-  COMPOUND_COMMAND,
+  checkoutEnv,
   coverageCommand,
   detectTestCommand,
   FILE_TIMEOUT_MS,
   filteredCommand,
   GRADLE_BUILD_FILES,
   isFullSuiteCommand,
+  isPlainCargoTest,
   parseCounts,
   parseFailures,
   PYTHON_PROJECT_FILES,

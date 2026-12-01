@@ -112,6 +112,9 @@
     isolationArgs,
     featuresOff: FEATURES_OFF,
     subagentsNote: 'subagents: not offered by Codex',
+    // #200: its sandbox (-s workspace-write / read-only) has no network, not even a local server's
+    // socket: sccache as RUSTC_WRAPPER would fail there
+    sandboxNoNetwork: true,
     parse,
     // #262: "You've hit your usage limit. Upgrade to Plus…", "Quota exceeded", insufficient_quota
     quotaPattern: /usage_limit_reached|rate_limit_exceeded.*quota/i,

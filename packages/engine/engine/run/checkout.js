@@ -301,19 +301,42 @@ const methods = {
     await this.prepareDeps('worktree', this.ctx.worktree_dir, `before step ${step.id}`).catch(() => {});
   },
 
-  // #200 (packages/engine/engine/build-cache.js): a Cargo project's runs share one compiled target per
-  // project and toolchain in <workspace>/cache/cargo, and sccache when installed. `this.buildEnv` goes
-  // to the agents' environment and the suite's (the base and last-green checkouts too: same project
-  // and toolchain). Nothing for a simulated run or a project without Cargo.toml; never throws.
-  async prepareBuildCache(dir) {
-    if (this.machine.simulated || !dir) return;
-    this.buildEnv = await buildCache.buildCacheEnv({
+  // #200 (packages/engine/engine/build-cache.js): a Cargo project's runs share the compiled targets of
+  // their project and toolchain in <workspace>/cache/cargo, one slot per checkout building at the same
+  // time, and sccache when installed. `which`: 'worktree' (this.buildEnv, for the agents and the suite),
+  // 'base' or 'green' (that checkout's own slot, its env in suiteBase / suiteLastGreenBase). A checkout
+  // keeps its slot until finishWorktree; every slot taken → no shared target (the checkout's own
+  // target/). Nothing for a simulated run or a project without Cargo.toml; never throws.
+  async prepareBuildCache(dir, which = 'worktree') {
+    if (this.machine.simulated || !dir) return {};
+    this.buildSlots ||= {};
+    this.buildSlots[which]?.release();
+    delete this.buildSlots[which];
+    const log = (level, message) => this.emitEvent('log', { level, message });
+    const env = await buildCache.buildCacheEnv({
       workDir: dir,
       cacheDir: path.join(path.dirname(path.dirname(this.runDir)), 'cache', 'cargo'),
       project: this.projectId || path.basename(this.worktree?.repo || dir),
     });
-    const target = this.buildEnv.CARGO_TARGET_DIR;
-    if (target) this.emitEvent('log', { level: 'info', message: `build cache: Cargo builds share ${target}${this.buildEnv.RUSTC_WRAPPER ? ' (sccache as RUSTC_WRAPPER)' : ''}` });
+    if (env.CARGO_TARGET_DIR) {
+      const slot = await buildCache.claimTargetSlot({ targetDir: env.CARGO_TARGET_DIR, checkout: dir, env: capabilities.agentEnv(), log });
+      if (slot) {
+        this.buildSlots[which] = slot;
+        env.CARGO_TARGET_DIR = slot.dir;
+        log('info', `build cache: Cargo builds of the ${which} checkout use ${slot.dir}${env.RUSTC_WRAPPER ? ' (sccache as RUSTC_WRAPPER)' : ''}`);
+      } else {
+        delete env.CARGO_TARGET_DIR;
+        log('warn', `build cache: no free slot in the shared Cargo target: the ${which} checkout builds in its own target/`);
+      }
+    }
+    if (which === 'worktree') this.buildEnv = env;
+    return env;
+  },
+
+  // #200: the Cargo target slots of the run's checkouts, freed when the run ends (a resume claims again)
+  releaseBuildSlots() {
+    for (const slot of Object.values(this.buildSlots || {})) slot.release();
+    this.buildSlots = {};
   },
 
   // The lines of an agent's command guide about dependencies: what is ready and what never to run
@@ -334,6 +357,8 @@ const methods = {
     }
     if (b && this.ctx.base_worktree_dir) {
       lines.push(`- The base worktree \`${this.ctx.base_worktree_dir}\` (for a pre-existing-failure check) is ready${b.entry ? ' with its dependencies' : ''}: use it, never create another one${b.entry ? ' and never install in it' : ''}.`);
+      const baseTarget = this.baseWorktree?.buildEnv?.CARGO_TARGET_DIR;
+      if (baseTarget) lines.push(`- Cargo in the base worktree: pass \`--target-dir ${baseTarget}\` (its own compiled target), never the run's: Cargo would take this run's binaries as up to date there.`);
     }
     return lines.join('\n');
   },
@@ -352,6 +377,7 @@ const methods = {
       this.ctx.base_worktree_dir = info.workDir;
       this.emitEvent('log', { level: 'info', message: `worktree: base checkout ${info.dir} at ${info.ref} (${String(info.commit || '').slice(0, 8)})` });
       await this.prepareDeps('base', info.workDir, 'base worktree ready');
+      info.buildEnv = await methods.prepareBuildCache.call(this, info.workDir, 'base');
     } catch (e) {
       if (this.abort.signal.aborted) throw e;
       this.ctx.base_worktree_dir = '';
@@ -364,7 +390,8 @@ const methods = {
   // commit } or null (no worktree, or it could not be prepared).
   async suiteBase() {
     if (!this.baseWorktree) await this.setupBaseWorktree();
-    return this.baseWorktree && this.ctx.base_worktree_dir ? { dir: this.ctx.base_worktree_dir, commit: this.baseWorktree.commit || null } : null;
+    // #200: env, the base's own Cargo target (suite-step's checkoutEnv)
+    return this.baseWorktree && this.ctx.base_worktree_dir ? { dir: this.ctx.base_worktree_dir, commit: this.baseWorktree.commit || null, env: this.baseWorktree.buildEnv || {} } : null;
   },
 
   // #736: a checkout of the base's last green commit (the base health's lastGreen), where a failure red
@@ -385,8 +412,9 @@ const methods = {
       this.greenWorktree = { ...info, commit };
       log('info', `worktree: last green base checkout ${info.dir} at ${String(commit).slice(0, 8)}`);
       await this.prepareDeps('green', info.workDir, 'last green base checkout ready');
+      this.greenWorktree.buildEnv = await methods.prepareBuildCache.call(this, info.workDir, 'green');
     }
-    return { dir: this.greenWorktree.workDir, commit };
+    return { dir: this.greenWorktree.workDir, commit, env: this.greenWorktree.buildEnv || {} };
   },
 
   // The run's scratch workspace (#120), { workspace, userData } under <run>/scratch: a copy of the
@@ -414,6 +442,7 @@ const methods = {
   async finishWorktree(status) {
     const log = (level, message) => this.emitEvent('log', { level, message });
     if (status !== 'paused' && removeRunTmp(this.runDir)) log('info', `worktree: removed the run's temp folder ${path.join(this.runDir, 'tmp')}`);
+    methods.releaseBuildSlots.call(this);
     const wt = this.worktree;
     if (!wt) return;
     // the base checkout (base_worktree) is recreated when needed: it goes whatever the status

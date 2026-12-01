@@ -425,7 +425,11 @@ const methods = {
     // agents with commands: the folders they may write to, and how to run commands unattended
     const runDirs = capabilities.runDirs(caps, this.runDir);
     this.prepareRunDirs(runDirs);
-    const agentEnv = { ...capabilities.agentEnv(this.scratchWorkspace(), this.workers), ...(this.buildEnv || {}) }; // #200: the shared Cargo target
+    const providerType = this.wf.providers?.[agent.provider]?.type;
+    // #200: the shared Cargo target; no sccache in a sandbox without network (it talks to its server)
+    const { RUSTC_WRAPPER, ...buildEnv } = this.buildEnv || {};
+    const noNetwork = !!caps && !!registry.byType(providerType)?.sandboxNoNetwork;
+    const agentEnv = { ...capabilities.agentEnv(this.scratchWorkspace(), this.workers), ...buildEnv, ...(RUSTC_WRAPPER && !noNetwork ? { RUSTC_WRAPPER } : {}) };
     const shotsDir = hint?.visit ? evidence.roundDir(this.runDir, stepId, hint.visit) : null;
     const commands = capabilities.commandGuide(caps, this.runDir, agentEnv, shotsDir);
     const guide = commands && [commands, this.depsGuide()].filter(Boolean).join('\n');
@@ -459,7 +463,6 @@ const methods = {
     const fullPrompt = parts.join('\n\n');
 
     // capabilities + isolation → this CLI's flags (see capabilities.js); cli_args still apply on top
-    const providerType = this.wf.providers?.[agent.provider]?.type;
     const isolated = agent.isolation !== false;
     const denyEdits = guarded ? this.wf.tests_paths || testPaths.TESTS_PATHS : [];
     const denyCommands = depsLinked ? capabilities.DEPS_DENIED_COMMANDS : [];
@@ -469,8 +472,9 @@ const methods = {
     const instructionsFile = this.sessionInstructions(session, agent, own);
     const instructionsExcludes = this.workspaceExcludes(session, own);
     // #116: a linked worktree's git metadata lives outside its folder; a sandboxed writer must reach it to commit
+    // #200 (#89): and the shared Cargo target, outside the worktree, to build
     const wt = this.worktree;
-    const writableRoots = [...new Set([wt?.gitDir, wt?.commonDir].filter((d) => d && !(wt.dir && isUnder(wt.dir, d))))];
+    const writableRoots = [...new Set([wt?.gitDir, wt?.commonDir, buildEnv.CARGO_TARGET_DIR].filter((d) => d && !(wt?.dir && isUnder(wt.dir, d))))];
     const { args: capArgs, notes } = capabilities.providerArgs(providerType, { caps, isolated, mcpServers: this.wf.mcp_servers || {}, denyEdits, denyCommands, runDir: runDirs.length ? this.runDir : null, env: agentEnv, instructionsFile, instructionsExcludes, writableRoots });
     // #302: only a CLI with a request limit per turn can stop a turn after n requests (claude --max-turns)
     const enforced = budget && !!registry.byType(providerType)?.requestLimit;

@@ -85,15 +85,16 @@ module.exports = (ctx) => [
   },
   // the Rust build cache (#200, packages/engine/engine/build-cache.js): { dir, entries (toolchain dirs), bytes } for Settings
   { channel: 'buildCache:info', method: 'buildCacheInfo', schema: { result: CACHE_INFO }, fn: () => buildCache.buildCacheInfo(path.join(ctx.ws.cache, 'cargo')) },
-  // Clear build cache: every toolchain dir (a run building now recompiles); { removed, freedBytes, ...info }
+  // Clear build cache: every toolchain dir and free slot (the slots a run's checkout holds stay);
+  // { removed, freedBytes, kept (toolchain dirs in use), ...info }
   {
     channel: 'buildCache:clear',
     method: 'clearBuildCache',
-    schema: { result: { ...CACHE_INFO, properties: { ...CACHE_INFO.properties, removed: INT, freedBytes: NUMBER } } },
+    schema: { result: { ...CACHE_INFO, properties: { ...CACHE_INFO.properties, removed: INT, freedBytes: NUMBER, kept: INT } } },
     fn: () => {
       const dir = path.join(ctx.ws.cache, 'cargo');
       const r = buildCache.pruneBuildCache({ cacheDir: dir, maxBytes: 0 });
-      return { removed: r.removed.length, freedBytes: r.freedBytes, ...buildCache.buildCacheInfo(dir) };
+      return { removed: r.removed.length, freedBytes: r.freedBytes, kept: r.kept, ...buildCache.buildCacheInfo(dir) };
     },
   },
 ];

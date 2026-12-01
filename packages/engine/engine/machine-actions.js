@@ -174,6 +174,8 @@ function real() {
       try { changed = changedFiles(root, base); } catch { return null; }
       const metadata = await cargoMetadata(root, { env });
       const crates = metadata ? affectedCrates({ metadata, changedFiles: changed }) : null;
+      // every member affected (a change in the base crate): the whole run decides, no round twice as long
+      if (crates && crates.length >= (metadata.workspace_members || metadata.packages || []).length) return null;
       const narrowed = affectedCargoCommand(cmd, crates);
       return narrowed ? { command: narrowed, crates } : null;
     },
