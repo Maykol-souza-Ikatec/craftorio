@@ -62,6 +62,8 @@ function suiteLines(output, { max = 4 } = {}) {
   if (fails.length > max) lines.push(`- … and ${fails.length - max} more (see Details)`);
   const pre = output.preexisting?.length || 0;
   if (pre) lines.push(`- ${pre} pre-existing failure${pre === 1 ? '' : 's'} not counted (they fail on the base too)`);
+  const flaky = output.flaky?.length || 0; // #146
+  if (flaky) lines.push(`- ${flaky} file${flaky === 1 ? '' : 's'} flaky under load not counted (failed in the round, passed alone)`);
   return lines.join('\n');
 }
 

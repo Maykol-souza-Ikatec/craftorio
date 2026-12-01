@@ -181,7 +181,8 @@ test('#396 classification: a failure whose test file reaches a changed file is i
     text: `${failureText('test/a.test.js', 'a test')}${failureText('test/other.test.js', 'other test')}ℹ pass 3\nℹ fail 2\n`,
     result: { code: 1, timedOut: false },
   };
-  const { run } = fakeRun({ baseDir: s.baseDir, round });
+  // #146: both fail alone too, so neither is flaky under load
+  const { run } = fakeRun({ baseDir: s.baseDir, round, alone: { branch: { 'test/a.test.js': 'fail', 'test/other.test.js': 'fail' }, base: {} } });
   // no base checkout: both failures stay counted (a base rerun that passes changes nothing to their class)
   const out = await runSuite({ command: 'npm test', cwd: s.cwd, runDir: s.runDir, round: 1, run, changedFiles: () => ['src/a.js'] });
   assert.equal(out.status, 'fail');
