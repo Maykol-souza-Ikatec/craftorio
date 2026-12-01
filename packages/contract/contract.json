@@ -1,5 +1,5 @@
 {
- "hash": "8505d1c5b3db",
+ "hash": "60ce8b6546d5",
  "entries": [
   {
    "send": "agents-window:agent",
@@ -9903,6 +9903,34 @@
   {
    "channel": "onboarding:status",
    "method": "onboardingStatus",
+   "params": [
+    "projectId"
+   ],
+   "schema": {
+    "params": {
+     "type": "object",
+     "properties": {
+      "projectId": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 200,
+       "pattern": "^(?!\\.\\.?$)[^\\\\/\\u0000]+$",
+       "title": "project id",
+       "description": "A project id (projects/<projectId>.json)."
+      }
+     },
+     "required": [
+      "projectId"
+     ]
+    },
+    "result": {
+     "type": "object"
+    }
+   }
+  },
+  {
+   "channel": "onboarding:switch-ssh",
+   "method": "switchToSshOnboarding",
    "params": [
     "projectId"
    ],

@@ -32,6 +32,7 @@ const fs = require('fs');
 const path = require('path');
 const { fileURLToPath } = require('url');
 const {
+  cloneArgs,
   cloneFolder,
   execGit,
   isGitUrl,
@@ -100,6 +101,7 @@ function startClone(dir, id, { git, defaultWorkflow = null, onStep = null }) {
   const key = jobKey(dir, id);
   const step = (text) => { try { onStep?.(id, text); } catch { /* the log only */ } };
   const job = (async () => {
+    let cloneTransport = null;
     try {
       const p = JSON.parse(fs.readFileSync(metaFile(dir, id), 'utf8'));
       if (p.fromFiles) {
@@ -108,12 +110,18 @@ function startClone(dir, id, { git, defaultWorkflow = null, onStep = null }) {
         step(`Copying the files of ${from} into a new repository at ${p.folder} (one first commit, no git clone)`);
         await commitFolderFiles(from, p.folder, { git, origin: p.repo || null });
       } else {
-        // #79: cloned with the URL runs can push with (SSH when the platform CLI's protocol is ssh); #105: from the folder
-        const { url } = await pushableUrl(p.source || p.repo);
+        // #79: cloned with the URL runs can push with; #105: from the folder. #198: SSH first (the probe through the
+        // caller's git), else HTTPS with the platform CLI as the clone's credential helper (cloneArgs); the log and
+        // the record (cloneTransport) say which and why
+        const { url, cli, transport, reason } = await pushableUrl(p.source || p.repo, { run: git, cwd: path.dirname(p.folder) });
+        if (transport) {
+          step(`transport: ${transport === 'ssh' ? 'SSH' : 'HTTPS'} (${reason})`);
+          cloneTransport = { transport, reason };
+        }
         step(`$ git clone ${url} ${p.folder}`);
-        await git(['clone', url, p.folder], path.dirname(p.folder));
+        await git(cloneArgs({ cli }, url, p.folder), path.dirname(p.folder));
       }
-      const patch = { status: 'ready', cloneError: null };
+      const patch = { status: 'ready', cloneError: null, ...(cloneTransport ? { cloneTransport } : {}) };
       if (!cleanWorkflows(p.workflows).length) {
         const manifest = await projectManifest({ folder: p.folder });
         const workflows = cleanWorkflows(manifest?.workflows?.map((w) => ({ ...w, origin: 'manifest' })));

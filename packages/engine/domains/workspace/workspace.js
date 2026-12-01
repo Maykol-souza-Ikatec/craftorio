@@ -217,6 +217,8 @@ const {
   isGitUrl,
   isSshUrl,
   NO_HTTPS_CREDENTIALS,
+  sshProbe,
+  sshUrlOf,
 } = require('../../engine/push-access');
 
 // the clone's folder name (owner-repo; #84: a local path's own name): the onboarding model's rule, shared with the wizard's step 2 (#669)
@@ -261,21 +263,6 @@ function cloneFolder(url, reposDir, { fresh = false } = {}) {
   }
 }
 
-// #79: the platform CLI's git protocol for a host (`gh config get git_protocol`): 'ssh' | 'https', null when
-// unknown (no CLI, it failed, a simulated run reads nothing from the machine)
-function readGitProtocol(url) {
-  const parsed = Platforms.parseRepoUrl(url);
-  const platform = Platforms.platformOfRepoUrl(url);
-  const r = platform?.protocolCommand && !simulationOnly() ? resolveCommand(platform.cli) : null;
-  if (!r || !parsed) return Promise.resolve(null);
-  return new Promise((resolve) => {
-    execFile(r.file, platform.protocolCommand(parsed.host).args, { timeout: 15000, windowsHide: true }, (err, stdout) => {
-      const v = String(stdout || '').trim().toLowerCase();
-      resolve(!err && (v === 'ssh' || v === 'https') ? v : null);
-    });
-  });
-}
-
 // #79: git's credential helper for an HTTPS URL's host (`git config --get-urlmatch credential.helper`), null when
 // none is configured (a simulated run reads nothing from the machine)
 function readCredentialHelper(url) {
@@ -288,35 +275,72 @@ function readCredentialHelper(url) {
   });
 }
 
+// #198: whether the platform CLI of an HTTPS URL's host is logged in (`gh auth status --hostname <host>`, exit 0);
+// false when there is no CLI, it failed, or a simulated run (it reads nothing from the machine)
+function readCliLogin(url) {
+  const parsed = Platforms.parseRepoUrl(url);
+  const platform = Platforms.platformOfRepoUrl(url);
+  const r = platform?.authStatusCommand && !simulationOnly() ? resolveCommand(platform.cli) : null;
+  if (!r || !parsed) return Promise.resolve(false);
+  return new Promise((resolve) => {
+    execFile(r.file, platform.authStatusCommand(parsed.host).args, { timeout: 15000, windowsHide: true }, (err) => resolve(!err));
+  });
+}
+
 /**
- * #79: the URL to clone so runs can push: an HTTPS URL is cloned over SSH when the platform CLI's protocol is ssh
- * (git@host:path.git), as given with a credential helper; without one it is cloned as given but never silently:
- * { push: false, fix } names the command to run. An SSH URL, a local path or an unknown protocol: as given.
- * ghProtocol / credentialHelper: injected, else read from the machine (readGitProtocol / readCredentialHelper).
- * @returns {Promise<{ url: string, push?: false, fix?: string }>}
+ * #79 #198: the URL to clone so runs can push, SSH first: an HTTPS URL is probed over SSH (push-access.js sshProbe:
+ * `git ls-remote git@host:path.git` with `run`, never a prompt, a timeout) and cloned over SSH when that works,
+ * whatever the platform CLI's git_protocol preference. Else over HTTPS: with the platform CLI's login (the clone's
+ * own credential helper, cloneArgs) or git's credential helper it pushes; with neither it is cloned for reading,
+ * never silently: { push: false, fix } names the command to run. An SSH URL: as given, transport ssh; a local path
+ * or an unknown protocol: as given. `reason` says why the transport was chosen (English, for the logs).
+ * cliLogin / credentialHelper: injected, else read from the machine (readCliLogin / readCredentialHelper).
+ * @returns {Promise<{ url: string, transport?: 'ssh' | 'https', reason?: string, cli?: string, push?: false, fix?: string }>}
  */
-async function pushableUrl(url, { ghProtocol, credentialHelper } = {}) {
+async function pushableUrl(url, { run = execGit, cwd, cliLogin, credentialHelper } = {}) {
+  if (isSshUrl(url)) return { url, transport: 'ssh', reason: 'SSH URL' };
   const parsed = /^https?:\/\//i.test(String(url || '').trim()) ? Platforms.parseRepoUrl(url) : null;
   if (!parsed) return { url };
-  const protocol = ghProtocol === undefined ? await readGitProtocol(url) : ghProtocol;
-  if (protocol === 'ssh') return { url: `git@${parsed.host}:${parsed.path}.git` };
-  if (protocol !== 'https') return { url };
+  const sshUrl = sshUrlOf(url);
+  // a simulated run never probes the machine's network with the real git (an injected runner always probes)
+  const probe = !(run === execGit && simulationOnly());
+  if (probe && await sshProbe(sshUrl, run, cwd)) return { url: sshUrl, transport: 'ssh', reason: 'SSH key found' };
+  const platform = Platforms.platformOfRepoUrl(url);
+  const login = platform?.credentialHelperCommand && (cliLogin === undefined ? await readCliLogin(url) : cliLogin);
+  if (login) return { url, transport: 'https', reason: `no SSH key: HTTPS with the ${platform.cli} login`, cli: platform.id };
   const helper = credentialHelper === undefined ? await readCredentialHelper(url) : credentialHelper;
-  return helper ? { url } : { url, push: false, fix: httpsFix(Platforms.platformOfRepoUrl(url), parsed.host) };
+  if (helper) return { url, transport: 'https', reason: 'no SSH key: HTTPS with git\'s credential helper' };
+  return { url, transport: 'https', reason: 'no SSH key nor HTTPS login: cloned for reading', push: false, fix: httpsFix(platform, parsed.host) };
+}
+
+/**
+ * #198: the git arguments that clone `url` into `dir` with pushableUrl's choice (`access`): an HTTPS clone with the
+ * platform CLI's login (access.cli) gets the CLI as THAT clone's credential helper (`-c` after `clone` is written
+ * to the clone's own config, never the global one).
+ * @returns {string[]}
+ */
+function cloneArgs(access, url, dir) {
+  const platform = access?.cli ? Platforms.findPlatform(access.cli) : null;
+  const c = platform?.credentialHelperCommand?.();
+  const parsed = c ? Platforms.parseRepoUrl(url) : null;
+  if (!c || !parsed) return ['clone', url, dir];
+  const cli = resolveCommand(c.cli)?.file?.replace(/\\/g, '/') || c.cli;
+  return ['clone', '-c', `credential.https://${parsed.host}.helper=!'${cli}' ${c.args.join(' ')}`, url, dir];
 }
 
 /**
  * Ensures a local copy of `url` in <workspace>/repos. If already cloned, only fetches. #84: a folder taken by
- * something else clones into a free sibling (cloneFolder). #79: cloned with the URL that can push (pushableUrl);
+ * something else clones into a free sibling (cloneFolder). #79 #198: cloned with the URL that can push
+ * (pushableUrl, SSH first) and its credential helper (cloneArgs); `transport` + `reason` say which and why;
  * `push: false` and its `fix` when it cannot.
- * @returns {Promise<{ dir: string, cloned: boolean, push?: false, fix?: string }>}
+ * @returns {Promise<{ dir: string, cloned: boolean, transport?: 'ssh' | 'https', reason?: string, push?: false, fix?: string }>}
  */
-async function cloneRepo(url, reposDir, { run = execGit, ghProtocol, credentialHelper } = {}) {
+async function cloneRepo(url, reposDir, { run = execGit, cliLogin, credentialHelper } = {}) {
   const { dir, existing } = cloneFolder(url, reposDir);
   if (existing) return run(['fetch', '--all', '--prune'], dir).then(() => ({ dir, cloned: false }));
   fs.mkdirSync(reposDir, { recursive: true });
-  const { url: cloneUrl, ...access } = await pushableUrl(url, { ghProtocol, credentialHelper });
-  await run(['clone', cloneUrl, dir], reposDir);
+  const { url: cloneUrl, cli, ...access } = await pushableUrl(url, { run, cwd: reposDir, cliLogin, credentialHelper });
+  await run(cloneArgs({ cli }, cloneUrl, dir), reposDir);
   return { dir, cloned: true, ...access };
 }
 
@@ -354,6 +378,7 @@ function execGit(args, cwd, { env: baseEnv = process.env, timeout = 0, auth = tr
 
 module.exports = {
   checkPushAccess,
+  cloneArgs,
   cloneFolder,
   cloneRepo,
   DEFAULT_NAME,
@@ -379,6 +404,8 @@ module.exports = {
   savedSettings,
   setupWorkspace,
   simulationWorkspace,
+  sshProbe,
+  sshUrlOf,
   workspaceFolderProblem,
   writeSettings,
 };

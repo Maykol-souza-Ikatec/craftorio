@@ -78,6 +78,14 @@ function e2eGitPush(env = process.env) {
   return simulationOnly(env) && (hook === '0' || hook === '1') ? hook === '1' : null;
 }
 
+// #198: the E2E hook of a simulated import: CRAFTORIO_E2E_GIT_SSH=1 says this computer has an SSH key the git host
+// accepts (the push check's SSH probe works, the clone reads SSH); '0': no SSH key (HTTPS); null otherwise (unset,
+// outside simulation: SSH is not simulated, a push check's probe is refused)
+function e2eGitSsh(env = process.env) {
+  const hook = env.CRAFTORIO_E2E_GIT_SSH;
+  return simulationOnly(env) && (hook === '0' || hook === '1') ? hook === '1' : null;
+}
+
 // #196: the E2E hook CRAFTORIO_E2E_PLATFORM=<linux|darwin|win32> makes the engine answer as that platform for the
 // install methods (fronts/analyser/channels/security.js), whatever machine runs the suite; process.platform otherwise
 /** @returns {NodeJS.Platform} */
@@ -96,6 +104,7 @@ module.exports = {
   e2eCiNoPr,
   e2eDownloadError,
   e2eGitPush,
+  e2eGitSsh,
   e2eOnboardingCosts,
   e2ePlatform,
   e2eReleaseCheck,

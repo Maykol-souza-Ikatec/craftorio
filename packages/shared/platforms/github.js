@@ -257,6 +257,10 @@
     // host (ssh | https), and the command that makes git push over HTTPS with the CLI's login
     protocolCommand: (host) => cmd(['config', 'get', 'git_protocol', '-h', host]),
     setupGitCommand: () => cmd(['auth', 'setup-git']),
+    // #198: whether the CLI is logged in to a host (exit 0), and its git credential helper (one clone's own
+    // `credential.<url>.helper`, never the global config)
+    authStatusCommand: (host) => cmd(['auth', 'status', '--hostname', host]),
+    credentialHelperCommand: () => cmd(['auth', 'git-credential']),
 
     // ---- URLs
     // https://host/owner/repo/issues/12 → { host, repo, number }, or null

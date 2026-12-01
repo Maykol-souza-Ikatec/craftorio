@@ -22,7 +22,9 @@
 // - cliWarning(cli), forkNotice(onboarding), forkPending(onboarding): the repository step's notices (the
 //   CLI missing or signed out; #738 no push access: Create a fork / Work locally; #126 the fork made while the
 //   clone runs: its URL and wizard-fork-waiting, the remotes set once the clone ends).
-// - #79 pushNotice(onboarding): the clone can't push (git's credentials), with the setup-git button.
+// - #79 pushNotice(onboarding): the clone can't push (git's credentials), with the setup-git button; #198 with
+//   wizard-push-switch-ssh (data-act="push-switch-ssh") when origin's SSH URL can push.
+// - #198 cloneTransport(onboarding): wizard-clone-transport, "Cloned over SSH (SSH key found)" or over HTTPS and why.
 // - jobReason(job): a failed job in the interface's language from the engine's code (failureOf in
 //   packages/engine/service/areas/project-onboarding.js), its reason else.
 // - profileOf(), workflowChoices(), pickedWorkflows() (#729: Finish saves them as the project's workflows).
@@ -125,8 +127,12 @@
       if (!check || check.ok !== false) return '';
       const command = check.setupGit?.command || '';
       const off = cur().busy || check.status === 'fixing' ? ' disabled' : '';
-      const fix = command
-        ? `<div class="wizard-actions"><button type="button" class="btn primary" data-act="push-fix" data-testid="wizard-push-fix"${off}>${esc(t('onboarding.push_fix', { command }))}</button></div>`
+      // #198: Switch to SSH when origin can't push but its SSH URL can (the engine's pushCheck.switchToSsh)
+      const ssh = check.switchToSsh?.url
+        ? `<button type="button" class="btn${command ? '' : ' primary'}" data-act="push-switch-ssh" data-testid="wizard-push-switch-ssh" title="${esc(check.switchToSsh.url)}"${off}>${esc(t('onboarding.push_switch_ssh'))}</button>`
+        : '';
+      const fix = command || ssh
+        ? `<div class="wizard-actions">${command ? `<button type="button" class="btn primary" data-act="push-fix" data-testid="wizard-push-fix"${off}>${esc(t('onboarding.push_fix', { command }))}</button>` : ''}${ssh}</div>`
         : '';
       return `<div class="wizard-alert warn" data-testid="wizard-push-notice" role="alert">
           <strong>${esc(t('onboarding.push_notice'))}</strong>
@@ -134,6 +140,15 @@
           ${check.reason ? `<p class="mono muted small text-cut" title="${esc(check.reason)}">${esc(check.reason)}</p>` : ''}
           ${fix}
         </div>`;
+    }
+
+    // #198: wizard-clone-transport, the transport the clone used and why (the engine's onboarding.transport:
+    // { kind: 'ssh' | 'https', reason }); nothing while unknown (a local path, a clone made before #198)
+    function cloneTransport(o) {
+      const kind = o?.transport?.kind;
+      if (!['ssh', 'https'].includes(kind)) return '';
+      const reason = o.transport.reason || '';
+      return `<p class="muted small text-cut" data-testid="wizard-clone-transport" data-transport="${esc(kind)}" title="${esc(reason)}">${esc(t(`onboarding.clone_transport_${kind}`, { reason }))}</p>`;
     }
 
     // #738: the way of working (Local / Remote / Fork + PR): the fork choice of a repository the owner
@@ -458,6 +473,7 @@
       defined: () => repoEntries().length > 0 ||!['choose', 'failed'].includes(columnState()),
       state: () => columnState(),
       cliWarning,
+      cloneTransport,
       forkNotice,
       forkPending,
       jobReason,

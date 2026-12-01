@@ -105,8 +105,8 @@
     : M.canGoNext(cur.model) && cur.onboarding?.status !== 'failed' && !cur.busy && !(pickedFolder() && localFolder.blocks())
       && !(cur.model.step === 'repository' && newFolder.taken())); // #99: its folder in repos/ is taken
   // #738: the fork notice's two choices, each one engine call; the answer moves on to analysis
-  // #79: push-fix, the push notice's setup-git button
-  const FORK_CALLS = { 'fork-create': 'forkOnboarding', 'push-fix': 'setupGitOnboarding', 'work-locally': 'workLocallyOnboarding' };
+  // #79: push-fix, the push notice's setup-git button; #198 push-switch-ssh, its Switch to SSH button
+  const FORK_CALLS = { 'fork-create': 'forkOnboarding', 'push-fix': 'setupGitOnboarding', 'push-switch-ssh': 'switchToSshOnboarding', 'work-locally': 'workLocallyOnboarding' };
   const activity = window.ProjectWizardActivity({ cur: () => cur, loadReview: () => loadReview(), platformLabel: (id) => platformById(id)?.label || id, renderSoon: () => renderSoon() }); // #781
   const terminal = window.ProjectWizardTerminal({ cur: () => cur, jobOf: (id) => jobOf(id), jobs: JOBS, renderSoon: () => renderSoon() }); // #140
   const column = window.ProjectWizardColumn({ cur: () => cur, jobOf: (id) => jobOf(id), costHint: () => costs.estimateText(), icons: () => ANSWER_ICON, renderSoon: () => renderSoon() });
@@ -116,6 +116,7 @@
   // cliWarning … pushNotice: the repository step's notices (CLI missing or signed out; #738 no push access)
   const {
     cliWarning,
+    cloneTransport,
     forkNotice,
     forkPending,
     jobReason,
@@ -468,6 +469,7 @@
         ${o.status === 'failed' ? errorBlock(o) : ''}
         ${cliWarning(o.cli)}
         ${remoteWarning(o.remote)}
+        ${cloneTransport(o)}
         ${pushNotice(o)}
         ${workflowsColumn()}
         ${rows ? workModel.section() : ''}

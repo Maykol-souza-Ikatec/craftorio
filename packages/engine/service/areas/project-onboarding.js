@@ -45,6 +45,8 @@
 // no push permission or push check is read (its runs push to the folder), and with no remote the profile is local.
 // #98: a plain file:// folder (or a repository without a commit) imports as a copy of its files with one first commit
 // (folder-import.js planFolderImport; folderLimitBytes refuses a large one: folder-too-large); inspectFolder answers the wizard.
+// #198: the clone's transport (`transport: { kind, reason }`, once it is ready) and pushCheck.switchToSsh, repaired by
+// switchToSsh (git remote set-url origin); the machine push check and its E2E simulations: service/project-onboarding-push.js.
 // #140: one analysis log per onboarding (service/project-onboarding-log.js), the state's `logPath`, followed by the wizard's
 // step 3 terminal; each job has startedAt while it runs, endedAt and durationMs once it ended (the wizard's live times).
 
@@ -63,12 +65,19 @@ const issues = require('../../domains/backlog/issues');
 const projectMap = require('../../domains/project/project-map');
 const projects = require('../../domains/project/projects');
 const { createOnboardingLog } = require('../project-onboarding-log');
+const {
+  E2E_LOGIN,
+  e2ePlatformCli,
+  e2eSetupGit,
+  e2eSwitchToSsh,
+  machinePushCheck,
+  transportOf,
+} = require('../project-onboarding-push');
 const { logTail } = require('../../domains/session/session-tail');
 const seedRuns = require('../seed-runs');
 const simulation = require('../../engine/simulation');
 const slots = require('../../engine/machine-slot');
 const {
-  checkPushAccess,
   cloneFolder,
   execGit,
   isGitUrl,
@@ -280,46 +289,6 @@ async function machineRemote(provider, { name, folder }) {
   return { ok: true, url };
 }
 
-// #738: the simulated gh of an E2E run (features/steps/onboarding.steps.js): CRAFTORIO_E2E_REPO_PUSH=0|1 is
-// the imported repository's permissions.push, whatever its host (a local file:// one too); with it, the
-// signed-in user is e2e-owner, who has no fork yet, and `gh repo fork` answers a fork URL without the network.
-// Without the hook a simulated run reads nothing (null: unknown). #126: CRAFTORIO_E2E_FORK_FAIL=1 makes that
-// `gh repo fork` fail ('The simulated fork failed (e2e).').
-const E2E_LOGIN = 'e2e-owner';
-function e2ePlatformCli(args) {
-  const hook = process.env.CRAFTORIO_E2E_REPO_PUSH;
-  if (hook !== '0' && hook !== '1') return null;
-  const a = args.map(String);
-  const api = a[0] === 'api' ? a.find((x, i) => i > 0 && !x.startsWith('-')) || '' : null;
-  if (api === 'user') return { ok: true, out: JSON.stringify({ login: E2E_LOGIN }) };
-  if (api && api.startsWith(`repos/${E2E_LOGIN}/`)) return { ok: false, out: 'gh: Not Found (HTTP 404)' };
-  if (api && api.startsWith('repos/')) return { ok: true, out: JSON.stringify({ full_name: api.slice(6), fork: false, permissions: { pull: true, push: hook === '1' } }) };
-  if (a[0] === 'repo' && a[1] === 'fork' && process.env.CRAFTORIO_E2E_FORK_FAIL === '1') return { ok: false, out: 'The simulated fork failed (e2e).' };
-  if (a[0] === 'repo' && a[1] === 'fork') return { ok: true, out: `https://github.com/${E2E_LOGIN}/${String(a[2] || '').split('/').pop()}\n` };
-  return null;
-}
-
-// #79: the simulated git credentials of an E2E run (simulation.e2eGitPush, CRAFTORIO_E2E_GIT_PUSH=0): the push
-// check fails as git does without credentials until the simulated setup-git (e2eSetupGit) sets them up
-let e2eGitSetUp = false;
-function e2eSetupGit(provider, args) {
-  const command = Platforms.findPlatform(provider)?.setupGitCommand?.();
-  if (simulation.e2eGitPush() === null || !command || args.map(String).join(' ') !== command.args.join(' ')) return null;
-  e2eGitSetUp = true;
-  return { ok: true, out: '' };
-}
-
-/** #79: whether the clone in `folder` can push (workspace.js checkPushAccess, git without the app's credential
- * helper, as the runs' agents push); simulated under CRAFTORIO_E2E_GIT_PUSH. */
-function machinePushCheck(folder) {
-  const hook = simulation.e2eGitPush();
-  if (hook === null) return checkPushAccess(folder, { run: (args, cwd) => execGit(args, cwd, { auth: false, timeout: 60000 }) });
-  const refused = 'fatal: could not read Username for \'https://github.com\': terminal prompts disabled';
-  return checkPushAccess(folder, {
-    run: (args) => (args[0] === 'push' && !hook && !e2eGitSetUp ? Promise.reject(new Error(refused)) : Promise.resolve('https://github.com/e2e-owner/repo.git')),
-  });
-}
-
 // #738: gh / glab for a provider, args as given (the system boundary the tests replace) → { ok, out }; a
 // simulated run never calls them (e2ePlatformCli's answers, else { ok: false })
 async function machinePlatformCli(provider, args, /** @type {{ cwd?: string }} */ { cwd } = {}) {
@@ -345,11 +314,11 @@ const forkNameOf = (platform, repo) => (platform.subgroups ? Platforms.parseRepo
 
 // #738: the fork's remote URL in the original's protocol: an SSH original (git@host:… or ssh://) gets
 // git@host:<fork path>.git, so an owner who signs in by SSH key keeps pushing; else <fork url>.git, cloned the
-// way that can push (#79, workspace.js pushableUrl: SSH when the platform CLI's protocol is ssh; isSshUrl, the
-// push check's rule)
-async function forkRemoteOf(forkUrl, repo) {
+// way that can push (#79, workspace.js pushableUrl; isSshUrl, the push check's rule). #198: the clone's rule, SSH
+// first, probed with the onboarding's git (`run`)
+async function forkRemoteOf(forkUrl, repo, /** @type {{ run?: (args: string[], cwd?: string, opts?: object) => Promise<any> }} */ { run } = {}) {
   const parts = isSshUrl(repo) && Platforms.parseRepoUrl(forkUrl);
-  return parts ? `git@${parts.host}:${parts.path}.git` : (await pushableUrl(`${forkUrl}.git`)).url;
+  return parts ? `git@${parts.host}:${parts.path}.git` : (await pushableUrl(`${forkUrl}.git`, { run })).url;
 }
 
 const README = (name) => `# ${name}\n`;
@@ -534,7 +503,9 @@ function createOnboarding({ projectsDir, reposDir, git = execGit, cli = machineC
         endJob(id, 'clone', { status: 'failed', error: p.cloneError || null }, { status: 'failed', code: 'clone-failed', reason: `The clone failed: ${p.cloneError || 'no reason was given.'}` });
         return;
       }
-      endJob(id, 'clone', { status: 'done' }, { status: 'ready', code: undefined, reason: undefined, deps: depsOf(p) });
+      // #198: the transport the clone used and why (projects.js cloneTransport; simulated under CRAFTORIO_E2E_GIT_SSH)
+      const transport = transportOf(p);
+      endJob(id, 'clone', { status: 'done' }, { status: 'ready', code: undefined, reason: undefined, deps: depsOf(p), ...(transport ? { transport } : {}) });
       checkPush(id).catch(() => {});
       startFree(id);
       if (workOf(id).wanted) startPaid(id);
@@ -704,7 +675,7 @@ function createOnboarding({ projectsDir, reposDir, git = execGit, cli = machineC
     await projects.cloneJob(projectsDir, projectId);
     const p = projects.readProject(projectsDir, projectId);
     const remotes = String(await git(['remote'], p.folder)).split(/\s+/).filter(Boolean);
-    await git(['remote', 'set-url', 'origin', await forkRemoteOf(made.url, p.repo)], p.folder);
+    await git(['remote', 'set-url', 'origin', await forkRemoteOf(made.url, p.repo, { run: git })], p.folder);
     await git(['remote', remotes.includes('upstream') ? 'set-url' : 'add', 'upstream', p.repo], p.folder);
     projects.updateProject(projectsDir, projectId, { fork: { url: made.url, upstream: p.repo } });
     // #79: the fork is the new origin: checked like an import (never a silent clone that cannot push)
@@ -888,7 +859,8 @@ function createOnboarding({ projectsDir, reposDir, git = execGit, cli = machineC
   // ok | failed | fixing, ok?, reason?, fix?, fixKey?, fixParams?, setupGit? } (#110: fixKey/fixParams, the fix line's
   // catalog key, so the wizard shows it in the interface language). Not checked without push permission until a fork is
   // made (the fork notice says it) nor for a local path; a simulated run checks only under its E2E hook
-  // (CRAFTORIO_E2E_GIT_PUSH). Never fails the import.
+  // (CRAFTORIO_E2E_GIT_PUSH). Never fails the import. #198: switchToSsh: { url } when origin cannot push over HTTPS
+  // while its SSH URL can (checkPushAccess), the push warning's "Switch to SSH" button (switchToSsh).
   async function checkPush(id) {
     const s = states.get(id);
     const p = projectOf(id);
@@ -896,9 +868,29 @@ function createOnboarding({ projectsDir, reposDir, git = execGit, cli = machineC
     // #105: a folder's clone pushes to the folder (its source), never to its remote
     if (simulation.e2eGitPush() === null && (simulation.simulationOnly() || !isGitUrl(p.repo) || p.source)) return;
     change(id, { pushCheck: { status: 'checking' } });
-    /** @type {{ ok: boolean, reason?: string, fix?: string, fixKey?: string, fixParams?: object, setupGit?: { platform: string, command: string } }} */
+    /** @type {{ ok: boolean, reason?: string, fix?: string, fixKey?: string, fixParams?: object, setupGit?: { platform: string, command: string }, switchToSsh?: { url: string } }} */
     const r = await Promise.resolve().then(() => pushCheck(p.folder)).catch((e) => ({ ok: false, reason: String(e?.message || e) }));
-    change(id, { pushCheck: r.ok ? { status: 'ok', ok: true } : { status: 'failed', ok: false, reason: oneLine(String(r.reason || ''), 300), fix: r.fix || null, ...(r.fixKey ? { fixKey: r.fixKey, fixParams: r.fixParams || {} } : {}), ...(r.setupGit ? { setupGit: r.setupGit } : {}) } });
+    change(id, { pushCheck: r.ok ? { status: 'ok', ok: true } : { status: 'failed', ok: false, reason: oneLine(String(r.reason || ''), 300), fix: r.fix || null, ...(r.fixKey ? { fixKey: r.fixKey, fixParams: r.fixParams || {} } : {}), ...(r.setupGit ? { setupGit: r.setupGit } : {}), ...(r.switchToSsh?.url ? { switchToSsh: { url: String(r.switchToSsh.url) } } : {}) } });
+  }
+
+  /** #198: the push warning's "Switch to SSH": sets origin to the SSH URL the check found working (`git remote
+   * set-url origin`), then checks again; refused when the check offered no switch. */
+  async function switchToSsh(projectId) {
+    status(projectId);
+    const check = states.get(projectId)?.pushCheck;
+    const url = check?.ok === false ? check.switchToSsh?.url : null;
+    if (!url) throw clientError(`The project ${projectId} has no SSH URL to switch to.`);
+    const p = projectOf(projectId);
+    change(projectId, { pushCheck: { ...check, status: 'fixing' } });
+    try {
+      await git(['remote', 'set-url', 'origin', url], p.folder);
+    } catch (e) {
+      change(projectId, { pushCheck: { ...check, status: 'failed', reason: oneLine(`git remote set-url failed: ${String(e?.message || e)}`, 300) } });
+      return status(projectId);
+    }
+    e2eSwitchToSsh();
+    await checkPush(projectId);
+    return status(projectId);
   }
 
   /** #79: the push warning's button: runs the platform CLI's setup-git (when the check named it), then checks again. */
@@ -920,7 +912,7 @@ function createOnboarding({ projectsDir, reposDir, git = execGit, cli = machineC
     return status(projectId);
   }
 
-  return { analyze, create, finish, fork, installDeps, readLog, retry, saveWizard, setupGit, start, status, workLocally };
+  return { analyze, create, finish, fork, installDeps, readLog, retry, saveWizard, setupGit, start, status, switchToSsh, workLocally };
 }
 
 module.exports = (ctx) => {
@@ -983,6 +975,7 @@ module.exports = (ctx) => {
     onboardingSetupGit: ({ projectId }) => onboarding().setupGit(projectId),
     onboardingStart: (data) => onboarding().start(data),
     onboardingStatus: ({ projectId }) => onboarding().status(projectId),
+    onboardingSwitchToSsh: ({ projectId }) => onboarding().switchToSsh(projectId),
     onboardingWorkLocally: ({ projectId }) => onboarding().workLocally(projectId),
   };
 };

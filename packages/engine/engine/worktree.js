@@ -34,8 +34,9 @@ function authArgs() {
   try { return require('../domains/workspace/workspace').gitAuthArgs(); } catch { return []; }
 }
 
-function git(args, cwd, { timeout = GIT_TIMEOUT_MS, auth = false } = {}) {
-  const env = { ...process.env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' };
+// #198: `env` (the SSH probe's GIT_SSH_COMMAND, push-access.js sshProbe) is added to process.env; prompts stay off
+function git(args, cwd, { timeout = GIT_TIMEOUT_MS, auth = false, env: extraEnv = {} } = {}) {
+  const env = { ...process.env, ...extraEnv, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' };
   return new Promise((resolve, reject) => {
     execFile('git', [...(auth ? authArgs() : []), ...args], { cwd, env, timeout, windowsHide: true, maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
       // no stderr: say how it ended (exit code, signal or timeout), not only the command line

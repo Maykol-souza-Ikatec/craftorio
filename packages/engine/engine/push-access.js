@@ -8,6 +8,9 @@
 // (project-onboarding.js forkRemoteOf); `safeUrl(url)` drops a user:token@ before a URL is logged.
 // `isGitUrl` is the onboarding model's rule (packages/shared/onboarding-model.js). Used by the import
 // (service/areas/project-onboarding.js) and a Remote / Fork + PR run's start (engine/run/checkout.js checkPush).
+// #198: `sshProbe(sshUrl, run, cwd)` (git ls-remote over SSH, BatchMode, ConnectTimeout=10, a timeout; never
+// rejects) decides the clone's transport (workspace.js pushableUrl, SSH first) and checkPushAccess's
+// `switchToSsh: { url }` offer for an HTTPS origin without credentials; `sshUrlOf(url)` → git@host:path.git.
 // #110: the fix stays English; `fixKey` + `fixParams` (httpsFixWithKey, pushFix) name its catalog text
 // (onboarding.push_fix_*), which the wizard's push notice shows in the interface language.
 
@@ -34,6 +37,37 @@ function gitSaidLine(text) {
 
 // a URL (or a line of text holding URLs) without their user:password@ (a token embedded in an HTTPS remote), for the logs
 const safeUrl = (text) => String(text || '').replace(/\b([a-z][\w+.-]*:\/\/)[^@/\s]+@/gi, '$1');
+
+// #198: the SSH URL of a repository URL (git@host:path.git), '' when it names no host and path
+function sshUrlOf(url) {
+  const parsed = Platforms.parseRepoUrl(url);
+  return parsed ? `git@${parsed.host}:${parsed.path}.git` : '';
+}
+
+// #198: the SSH probe's limits: ssh never prompts (BatchMode) and gives up connecting after 10 s; git itself is
+// stopped after SSH_PROBE_TIMEOUT_MS (a hanging SSH falls back within that)
+const SSH_PROBE_TIMEOUT_MS = 15000;
+
+// #198: GIT_SSH_COMMAND of the probe; a platform's own host (github.com, gitlab.com) gets its first host key
+// accepted (accept-new), any other host must already be known
+function sshCommand(url) {
+  const parsed = Platforms.parseRepoUrl(url);
+  const known = !!parsed && Platforms.platformOfRepoUrl(url)?.host === parsed.host;
+  return `ssh -o BatchMode=yes -o ConnectTimeout=10${known ? ' -o StrictHostKeyChecking=accept-new' : ''}`;
+}
+
+/**
+ * #198: whether SSH reaches the repository without a prompt: `git ls-remote <git@host:path.git>` with `run` (env
+ * GIT_SSH_COMMAND = sshCommand, a timeout). Never rejects: any error (no key, port 22 blocked, ETIMEDOUT) → false.
+ * @param {string} sshUrl
+ * @param {(args: string[], cwd?: string, opts?: object) => Promise<any>} run
+ * @param {string} [cwd]
+ * @returns {Promise<boolean>}
+ */
+function sshProbe(sshUrl, run, cwd) {
+  const opts = { env: { ...process.env, GIT_SSH_COMMAND: sshCommand(sshUrl) }, timeout: SSH_PROBE_TIMEOUT_MS };
+  return Promise.resolve().then(() => run(['ls-remote', sshUrl, 'HEAD'], cwd, opts)).then(() => true, () => false);
+}
 
 // the platform of a repository URL (its host), GitHub's when the URL names none (an unknown origin)
 const repoPlatformOrDefault = (url) => Platforms.platformOfRepoUrl(url) || Platforms.platformOrDefault();
@@ -88,9 +122,11 @@ function pushFix(reason, origin) {
  * with auth: false). A repository without a commit has nothing to push: ok (unchecked). Never rejects. `reason`:
  * git's useful line (gitSaidLine); the fix is read from its whole message.
  * @param {string} dir
- * @param {{ run: (args: string[], cwd: string) => Promise<any>, remote?: string }} options
  * #110: `fix` stays English; `fixKey` + `fixParams` name its catalog text (onboarding.push_fix_*) for the screens.
- * @returns {Promise<{ ok: boolean, unchecked?: true, reason?: string, fix?: string, fixKey?: string, fixParams?: object, setupGit?: { platform: string, command: string } }>}
+ * #198: a push refused for want of HTTPS credentials on a non-SSH origin probes its SSH URL (sshProbe, in `dir`);
+ * SSH works → `switchToSsh: { url }`, the repair the project page and the run's preflight offer.
+ * @param {{ run: (args: string[], cwd?: string, opts?: object) => Promise<any>, remote?: string }} options
+ * @returns {Promise<{ ok: boolean, unchecked?: true, reason?: string, fix?: string, fixKey?: string, fixParams?: object, setupGit?: { platform: string, command: string }, switchToSsh?: { url: string } }>}
  */
 async function checkPushAccess(dir, { run, remote = 'origin' }) {
   const origin = await Promise.resolve().then(() => run(['remote', 'get-url', remote], dir)).then((s) => String(s || '').trim(), () => '');
@@ -100,7 +136,9 @@ async function checkPushAccess(dir, { run, remote = 'origin' }) {
   } catch (e) {
     const reason = String(e?.message || e).trim();
     if (NOTHING_TO_PUSH.test(reason)) return { ok: true, unchecked: true };
-    return { ok: false, reason: gitSaidLine(reason), ...pushFix(reason, origin) };
+    const sshUrl = NO_HTTPS_CREDENTIALS.test(reason) && !isSshUrl(origin) ? sshUrlOf(origin) : '';
+    const switchToSsh = sshUrl && await sshProbe(sshUrl, run, dir) ? { switchToSsh: { url: sshUrl } } : {};
+    return { ok: false, reason: gitSaidLine(reason), ...pushFix(reason, origin), ...switchToSsh };
   }
 }
 
@@ -113,4 +151,6 @@ module.exports = {
   NO_HTTPS_CREDENTIALS,
   pushFix,
   safeUrl,
+  sshProbe,
+  sshUrlOf,
 };

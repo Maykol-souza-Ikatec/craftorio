@@ -200,7 +200,11 @@ const methods = {
       this.emitEvent('log', { level: 'info', message: `push check: ${r.unchecked ? 'nothing to push yet (no commit), not checked for' : 'the run can push to'} ${where}` });
       return;
     }
-    // r.reason: git's useful line (push-access.js gitSaidLine)
+    // r.reason: git's useful line (push-access.js gitSaidLine). #198: SSH reaches the repository → the repair
+    // the project page offers (Switch to SSH) with its command
+    if (r.switchToSsh) {
+      throw new Error(`The run cannot push its branch to ${where} over HTTPS, but SSH works: Switch to SSH on the project page, or run \`git remote set-url origin ${r.switchToSsh.url}\` in the project's folder (git said: ${safeUrl(r.reason)})`);
+    }
     throw new Error(`The run cannot push its branch to ${where}: ${r.fix || ''} (git said: ${safeUrl(r.reason)})`);
   },
 

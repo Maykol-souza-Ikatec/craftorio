@@ -1,0 +1,84 @@
+// @ts-check
+// The onboarding's machine push check and the E2E simulations it answers (split out of
+// service/areas/project-onboarding.js, its size cap):
+// - #79 machinePushCheck(folder): whether the clone can push (workspace.js checkPushAccess, git without the app's
+//   credential helper); simulated under CRAFTORIO_E2E_GIT_PUSH, the simulated setup-git (e2eSetupGit) makes it pass.
+// - #738 e2ePlatformCli(args): the simulated gh of an E2E run (CRAFTORIO_E2E_REPO_PUSH, CRAFTORIO_E2E_FORK_FAIL);
+//   E2E_LOGIN, its signed-in user.
+// - #198 the SSH probe of a simulated check answers CRAFTORIO_E2E_GIT_SSH (simulation.e2eGitSsh); e2eSwitchToSsh()
+//   is the simulated "Switch to SSH" (the next check passes); transportOf(project): the transport the clone used
+//   and why ({ kind: 'ssh' | 'https', reason }, projects.js cloneTransport, simulated under CRAFTORIO_E2E_GIT_SSH).
+// No ssh, no git push, no network in a simulated run.
+
+const Platforms = require('@craftorio/shared/platforms');
+const simulation = require('../engine/simulation');
+const { checkPushAccess, execGit } = require('../domains/workspace/workspace');
+
+// #738: the simulated gh of an E2E run (features/steps/onboarding.steps.js): CRAFTORIO_E2E_REPO_PUSH=0|1 is
+// the imported repository's permissions.push, whatever its host (a local file:// one too); with it, the
+// signed-in user is e2e-owner, who has no fork yet, and `gh repo fork` answers a fork URL without the network.
+// Without the hook a simulated run reads nothing (null: unknown). #126: CRAFTORIO_E2E_FORK_FAIL=1 makes that
+// `gh repo fork` fail ('The simulated fork failed (e2e).').
+const E2E_LOGIN = 'e2e-owner';
+function e2ePlatformCli(args) {
+  const hook = process.env.CRAFTORIO_E2E_REPO_PUSH;
+  if (hook !== '0' && hook !== '1') return null;
+  const a = args.map(String);
+  const api = a[0] === 'api' ? a.find((x, i) => i > 0 && !x.startsWith('-')) || '' : null;
+  if (api === 'user') return { ok: true, out: JSON.stringify({ login: E2E_LOGIN }) };
+  if (api && api.startsWith(`repos/${E2E_LOGIN}/`)) return { ok: false, out: 'gh: Not Found (HTTP 404)' };
+  if (api && api.startsWith('repos/')) return { ok: true, out: JSON.stringify({ full_name: api.slice(6), fork: false, permissions: { pull: true, push: hook === '1' } }) };
+  if (a[0] === 'repo' && a[1] === 'fork' && process.env.CRAFTORIO_E2E_FORK_FAIL === '1') return { ok: false, out: 'The simulated fork failed (e2e).' };
+  if (a[0] === 'repo' && a[1] === 'fork') return { ok: true, out: `https://github.com/${E2E_LOGIN}/${String(a[2] || '').split('/').pop()}\n` };
+  return null;
+}
+
+// #79: the simulated git credentials of an E2E run (simulation.e2eGitPush, CRAFTORIO_E2E_GIT_PUSH=0): the push
+// check fails as git does without credentials until the simulated setup-git (e2eSetupGit) sets them up
+let e2eGitSetUp = false;
+function e2eSetupGit(provider, args) {
+  const command = Platforms.findPlatform(provider)?.setupGitCommand?.();
+  if (simulation.e2eGitPush() === null || !command || args.map(String).join(' ') !== command.args.join(' ')) return null;
+  e2eGitSetUp = true;
+  return { ok: true, out: '' };
+}
+
+// #198: the simulated "Switch to SSH" of an E2E run (simulation.e2eGitSsh): the next push check passes
+let e2eSshSwitched = false;
+function e2eSwitchToSsh() {
+  if (simulation.e2eGitSsh()) e2eSshSwitched = true;
+}
+
+// #198: the transport a project's clone used and why → { kind: 'ssh' | 'https', reason }, null when unknown (a local
+// path, a project cloned before #198); a simulated import answers CRAFTORIO_E2E_GIT_SSH (no ssh, no network)
+function transportOf(p) {
+  const ssh = simulation.e2eGitSsh();
+  if (ssh !== null) return ssh ? { kind: 'ssh', reason: 'SSH key found' } : { kind: 'https', reason: 'no SSH key' };
+  const t = p?.cloneTransport;
+  return t?.transport ? { kind: t.transport, reason: String(t.reason || '') } : null;
+}
+
+/** #79: whether the clone in `folder` can push (workspace.js checkPushAccess, git without the app's credential
+ * helper, as the runs' agents push); simulated under CRAFTORIO_E2E_GIT_PUSH. #198: the runner passes the SSH
+ * probe's opts (GIT_SSH_COMMAND, its timeout) on; simulated, the probe answers CRAFTORIO_E2E_GIT_SSH. */
+function machinePushCheck(folder) {
+  const hook = simulation.e2eGitPush();
+  if (hook === null) return checkPushAccess(folder, { run: (args, cwd, opts = {}) => execGit(args, cwd, { auth: false, timeout: 60000, ...opts }) });
+  const refused = 'fatal: could not read Username for \'https://github.com\': terminal prompts disabled';
+  const sshRefused = 'git@github.com: Permission denied (publickey).';
+  return checkPushAccess(folder, {
+    run: (args) => {
+      if (args[0] === 'ls-remote') return simulation.e2eGitSsh() ? Promise.resolve('') : Promise.reject(new Error(sshRefused));
+      return args[0] === 'push' && !hook && !e2eGitSetUp && !e2eSshSwitched ? Promise.reject(new Error(refused)) : Promise.resolve('https://github.com/e2e-owner/repo.git');
+    },
+  });
+}
+
+module.exports = {
+  E2E_LOGIN,
+  e2ePlatformCli,
+  e2eSetupGit,
+  e2eSwitchToSsh,
+  machinePushCheck,
+  transportOf,
+};

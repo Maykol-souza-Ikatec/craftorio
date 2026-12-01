@@ -119,7 +119,8 @@ test('cloneRepo clones the first time and only fetches afterwards', async (t) =>
   const url = 'https://github.com/o/r.git';
   const first = await cloneRepo(url, path.join(home, 'repos'), { run });
   const second = await cloneRepo(url, path.join(home, 'repos'), { run });
-  assert.deepEqual(calls, ['clone', 'fetch']);
+  // #198: the SSH probe (ls-remote) before the clone is not a clone nor a fetch
+  assert.deepEqual(calls.filter((c) => c !== 'ls-remote'), ['clone', 'fetch']);
   assert.deepEqual([first.cloned, second.cloned], [true, false]);
   assert.equal(first.dir, path.join(home, 'repos', 'o-r'));
 });
