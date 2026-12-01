@@ -1,4 +1,4 @@
-// Service area (#740): installing or signing in a CLI (claude, codex, grok, gh, glab, git) on the ENGINE's
+// Service area (#740): installing or signing in a CLI (claude, codex, grok, gh, glab, git; #202: lizard) on the ENGINE's
 // machine, from any client (the browser UI, the desktop app local or remote): the runs call the CLIs here,
 // so they are installed here. A job runs the CLI's install command of this platform or its sign-in
 // (packages/engine/domains/machine/install-commands.js: only those fixed strings, never one a client

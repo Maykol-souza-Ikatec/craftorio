@@ -17,6 +17,7 @@ const notifier = require('../../domains/workspace/notifications');
 const { Terminals } = require('../../domains/machine/terminals');
 const workspace = require('../../domains/workspace/workspace');
 const { SCOPE_HINT } = require('../../domains/usage/actions-usage');
+const { LIZARD_INSTALL } = require('@craftorio/shared/architecture-model');
 const {
   followFile,
   followSession,
@@ -91,8 +92,10 @@ module.exports = (ctx) => {
   // a login. Any other command is refused: the play buttons only send these fixed strings (#398: the
   // same Homebrew-aware list as the hints; `opts.brew` overrides the lookup). One env for the whole
   // terminal, with the folders detection searched (#397), so the shell left open finds the CLI too.
+  // #202: lizard's install (installCommands' `lizard`) and, where this machine has no one-line one, the Quality
+  // tab's "pip install lizard" (LIZARD_INSTALL).
   function commandSpec(command, platform = process.platform, opts = {}) {
-    const allowed = [...Object.values(installCommands(platform, opts)), ...Object.values(signInCommands()), SCOPE_HINT].filter(Boolean);
+    const allowed = [...Object.values(installCommands(platform, opts)), ...Object.values(signInCommands()), SCOPE_HINT, LIZARD_INSTALL].filter(Boolean);
     if (!allowed.includes(command)) throw new Error('Only the commands the app suggests can run in a command terminal.');
     const cwd = ctx.ws.root || os.homedir();
     const env = cliEnv(platform);

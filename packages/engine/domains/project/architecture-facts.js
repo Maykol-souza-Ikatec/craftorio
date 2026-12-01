@@ -11,6 +11,9 @@
 // machine has it and the checkout is at that commit; lizard's output is checked (core
 // checkComplexity) and a failed check is shown, never hidden. The model names the code languages
 // not measured, the tools they need and how to install lizard (`pip install lizard`).
+// #202: and complexity.unmeasured_code (architecture-model.js unmeasuredCode): the code files lizard would measure,
+// whether lizard is on this machine (CRAFTORIO_E2E_CLI_MISSING=lizard hides it in simulation), its one-click
+// install command here (install-commands.js), and the HTML files whose inline scripts nothing measures.
 // The project's own quality gate (complexity, coverage, duplication in its CI or package.json) is
 // listed with each input measured (its own report found), pending (configured, no report) or
 // missing; missing evidence is never shown as clean.
@@ -45,6 +48,8 @@ const {
   measureSource,
 } = require('@craftorio/shared/code-complexity');
 const { resolveCommand } = require('../../engine/providers');
+const { installCommand } = require('../machine/install-commands');
+const { simulatedState } = require('../machine/simulated-clis');
 
 const GIT_TIMEOUT_MS = 120e3;
 const TOOL_TIMEOUT_MS = 300e3;
@@ -194,21 +199,35 @@ async function measureInApp(folder, commit, files) {
 // The app's own measure (JavaScript, TypeScript) and lizard's for the other languages: { tool,
 // metric, functions, files, check, reason, install } (reason / install: why lizard did not measure
 // the other languages, and how to install it), or lizard's own result when the app measured nothing
+// #202: both carry what the Quality tab's "install lizard?" prompt needs: lizard_installed, lizard_install (this
+// machine's one-click command, install-commands.js) and inline_scripts (the HTML files with inline scripts).
 async function measureComplexity(folder, commit, files) {
-  const [own, lizard] = await Promise.all([measureInApp(folder, commit, files), measureLizard(folder, commit)]);
-  if (!own.files.length) return lizard;
+  const lizardFound = simulatedState('lizard') !== 'missing' && !!resolveCommand('lizard');
+  const [own, lizard, inline] = await Promise.all([measureInApp(folder, commit, files), measureLizard(folder, commit, lizardFound), inlineScripts(folder, commit, files)]);
+  const prompt = { lizard_installed: lizardFound, lizard_install: lizardFound ? null : installCommand('lizard'), inline_scripts: inline };
+  if (!own.files.length) return { ...lizard, ...prompt };
   // lizard keeps the files the app did not measure (other languages, and JS/TS it could not parse)
   const ownFiles = new Set(own.files);
   const others = lizard.functions ? lizard.functions.filter((f) => !ownFiles.has(f.file)) : [];
   const functions = [...own.functions, ...others];
   const tool = lizard.functions ? 'the app (JavaScript, TypeScript) and lizard' : 'the app (JavaScript, TypeScript)';
-  return { tool, metric: 'cyclomatic', functions, files: own.files, check: checkComplexity(functions), reason: lizard.reason || null, install: lizard.install || null };
+  return { tool, metric: 'cyclomatic', functions, files: own.files, check: checkComplexity(functions), reason: lizard.reason || null, install: lizard.install || null, ...prompt };
+}
+
+// #202: the HTML files at `commit` with an inline <script> (code nothing measures), outside the excluded folders
+const HTML_FILE = /\.html?$/i;
+const INLINE_SCRIPT = /<script\b(?![^>]*\bsrc\s*=)[^>]*>\s*[^<\s]/i;
+async function inlineScripts(folder, commit, files) {
+  const skipped = [...DEFAULT_EXCLUDES.build, ...DEFAULT_EXCLUDES.vendored].map(globRe);
+  const paths = files.map((f) => f.path).filter((p) => HTML_FILE.test(p) && !skipped.some((re) => re.test(p)));
+  const texts = await readBlobs(folder, commit, paths);
+  return Object.keys(texts).filter((p) => INLINE_SCRIPT.test(texts[p])).sort();
 }
 
 // lizard's { tool, metric, functions, check } measured at the checkout, or { status, reason,
-// install } (missing / failed)
-async function measureLizard(folder, commit) {
-  const lizard = resolveCommand('lizard');
+// install } (missing / failed); `found`: whether lizard is on this machine (measureComplexity looked it up)
+async function measureLizard(folder, commit, found) {
+  const lizard = found && resolveCommand('lizard');
   if (!lizard) return { status: 'missing', reason: 'lizard is not installed', install: LIZARD_INSTALL };
   const checkedOut = (await tryGit(folder, ['rev-parse', 'HEAD']) || '').trim();
   if (checkedOut !== commit) return { status: 'missing', reason: 'the checkout is not at the default branch\'s commit: complexity is measured on the files on disk' };

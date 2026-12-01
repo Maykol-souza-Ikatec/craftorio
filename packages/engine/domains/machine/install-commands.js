@@ -12,6 +12,11 @@
 // A utility (#401): it never requires the engine. Whether Homebrew is installed comes from the
 // callers that resolve commands (`{ brew }`); without it, from the lookup packages/engine/engine/providers.js
 // registers when it loads (`setBrewLookup`), else no Homebrew.
+// #202: lizard (the complexity tool of the languages the app does not measure itself) installs with pipx when
+// pipx is there, else with `<python> -m pip install --user lizard` (a Python >= 3.8 with pip found), else the
+// platform's Python first (winget Python.Python.3.12 for this user, Homebrew's python with pipx, Linux's package
+// manager's python3 and pipx; else prose naming the distribution's package). Whether Python and pipx are there comes from `{ python, pipx }` (python: the
+// command that runs it, or true), else from the lookup providers.js registers (`setPythonLookup`), else neither.
 
 let brewLookup = () => false;
 // #401: how a call without `brew` learns whether Homebrew is installed
@@ -19,8 +24,45 @@ function setBrewLookup(fn) {
   brewLookup = typeof fn === 'function' ? fn : () => false;
 }
 
-// `brew`: whether Homebrew is installed (macOS only); looked up when not given.
-function installCommands(platform = process.platform, { brew } = {}) {
+const NO_PYTHON = () => ({ python: null, pipx: false });
+let pythonLookup = NO_PYTHON;
+// #202: how a call without `python` / `pipx` learns them: () => { python: command | null, pipx: boolean, pkg:
+// Linux's package manager ('apt-get' | 'dnf' | 'pacman' | 'zypper' | null) }
+function setPythonLookup(fn) {
+  pythonLookup = typeof fn === 'function' ? fn : NO_PYTHON;
+}
+
+// #202: per-user Python of winget's Python.Python.3.12 (--scope user), run by its path: the PATH of the
+// terminal that installed it is not updated yet
+const WIN_USER_PYTHON = '"%LOCALAPPDATA%\\Programs\\Python\\Python312\\python.exe"';
+// #202: Linux without a Python that has pip: the distribution's Python and pipx (the lookup's `pkg`, the package
+// manager found), the password asked in the terminal
+const LINUX_PIPX = {
+  'apt-get': 'sudo apt-get install -y python3 pipx',
+  dnf: 'sudo dnf install -y python3 pipx',
+  pacman: 'sudo pacman -S --needed --noconfirm python python-pipx',
+  zypper: 'sudo zypper install -y python3 python3-pipx',
+};
+
+// #202: lizard's install command, or null (Linux without Python: the prose of INSTALL_TEXT)
+function lizardCommand(platform, withBrew, { python, pipx }) {
+  const found = python === undefined || pipx === undefined ? pythonLookup() || {} : {};
+  const hasPython = python ?? found.python;
+  if (pipx ?? found.pipx) return 'pipx install lizard';
+  const win = platform === 'win32';
+  if (hasPython) {
+    const exe = typeof hasPython === 'string' ? hasPython : win ? 'python' : 'python3';
+    // a Python managed by the system (PEP 668: Homebrew's, Debian's) refuses --user without the flag
+    return win ? `${exe} -m pip install --user lizard` : `${exe} -m pip install --user lizard || ${exe} -m pip install --user --break-system-packages lizard`;
+  }
+  if (win) return `winget install -e --id Python.Python.3.12 --scope user && ${WIN_USER_PYTHON} -m pip install --user lizard`;
+  if (platform === 'darwin' && withBrew) return 'brew install python pipx && pipx install lizard';
+  if (platform === 'linux' && LINUX_PIPX[found.pkg]) return `${LINUX_PIPX[found.pkg]} && pipx install lizard`;
+  return null;
+}
+
+// `brew`: whether Homebrew is installed (macOS only); looked up when not given. #202: `python`, `pipx` (lizard).
+function installCommands(platform = process.platform, { brew, python, pipx } = {}) {
   const win = platform === 'win32';
   const mac = platform === 'darwin';
   const withBrew = mac && (brew ?? !!brewLookup());
@@ -34,6 +76,7 @@ function installCommands(platform = process.platform, { brew } = {}) {
     gitleaks: win ? 'winget install --id Gitleaks.Gitleaks -e' : mac ? brewOr('brew install gitleaks') : null,
     'osv-scanner': win ? 'winget install --id Google.OSVScanner -e' : mac ? brewOr('brew install osv-scanner') : null,
     grok: null,
+    lizard: lizardCommand(platform, withBrew, { python, pipx }),
     'whisper-cli': mac ? brewOr('brew install whisper-cpp') : null,
   };
 }
@@ -44,6 +87,7 @@ const INSTALL_TEXT = {
   gitleaks: 'install gitleaks with your distribution\'s package manager or from https://github.com/gitleaks/gitleaks/releases',
   glab: 'install the GitLab CLI with your distribution\'s package manager or from https://gitlab.com/gitlab-org/cli/-/releases',
   grok: 'install Grok Build from x.ai (it lands in ~/.grok/bin, which must be on the PATH)',
+  lizard: 'install Python 3 and pip with your distribution\'s package manager (e.g. sudo apt install python3-pip pipx, sudo dnf install python3-pip pipx), then: pipx install lizard (or python3 -m pip install --user lizard)',
   'osv-scanner': 'install OSV-Scanner from https://github.com/google/osv-scanner/releases (or: go install github.com/google/osv-scanner/v2/cmd/osv-scanner@latest)',
 };
 
@@ -52,13 +96,18 @@ const INSTALL_TEXT = {
 const MAC_NO_BREW_TEXT = {
   gh: 'the one-click install needs Homebrew (https://brew.sh); without it, install the GitHub CLI with the macOS installer from https://cli.github.com',
   glab: 'the one-click install needs Homebrew (https://brew.sh); without it, download the GitLab CLI for macOS from https://gitlab.com/gitlab-org/cli/-/releases',
+  lizard: 'lizard needs Python 3: install it from https://www.python.org/downloads/ (or install Homebrew, https://brew.sh), then come back here for the one-click install',
   'whisper-cli': 'whisper-cli installs with Homebrew: install Homebrew (https://brew.sh), then come back here for the one-click install',
 };
 
 // The options for one tool: Homebrew is only looked up for a tool that installs with it (not for
 // claude, codex and grok, whose commands packages/engine/domains/usage/usage.js reads when it loads).
-const needsBrew = (id) => /\bbrew\b/.test(installCommands('darwin', { brew: true })[id] || '');
-const optsFor = (id, opts) => (opts.brew === undefined && !needsBrew(id) ? { brew: false } : opts);
+// #202: Python and pipx are only looked up for lizard.
+const needsBrew = (id) => /\bbrew\b/.test(installCommands('darwin', { brew: true, python: false, pipx: false })[id] || '');
+const optsFor = (id, opts) => {
+  const probes = id === 'lizard' ? opts : { python: false, pipx: false, ...opts };
+  return opts.brew === undefined && !needsBrew(id) ? { ...probes, brew: false } : probes;
+};
 
 // The command that installs a tool on this platform, or null when there is none.
 function installCommand(id, platform = process.platform, opts = {}) {
@@ -108,5 +157,6 @@ module.exports = {
   installHint,
   installHintKey,
   setBrewLookup,
+  setPythonLookup,
   signInCommands,
 };

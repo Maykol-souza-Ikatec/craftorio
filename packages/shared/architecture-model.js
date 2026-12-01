@@ -56,6 +56,40 @@
   const MEASURED_IN_APP = ['JavaScript', 'TypeScript'];
   const LIZARD_INSTALL = 'pip install lizard'; // the one tool the app runs itself for the other languages
   const ANY_LANGUAGE_TOOL = 'lizard (any other language)';
+  // #202: the extensions lizard reads, with the name the install prompt shows (JSX and TSX by name: the app
+  // does not measure them itself)
+  const LIZARD_EXTENSIONS = {
+    '.c': 'C',
+    '.cc': 'C++',
+    '.cjs': 'JavaScript',
+    '.cpp': 'C++',
+    '.cs': 'C#',
+    '.cts': 'TypeScript',
+    '.cxx': 'C++',
+    '.erl': 'Erlang',
+    '.go': 'Go',
+    '.h': 'C',
+    '.hpp': 'C++',
+    '.java': 'Java',
+    '.js': 'JavaScript',
+    '.jsx': 'JSX',
+    '.kt': 'Kotlin',
+    '.kts': 'Kotlin',
+    '.lua': 'Lua',
+    '.m': 'Objective-C',
+    '.mjs': 'JavaScript',
+    '.mts': 'TypeScript',
+    '.php': 'PHP',
+    '.py': 'Python',
+    '.rb': 'Ruby',
+    '.rs': 'Rust',
+    '.scala': 'Scala',
+    '.sol': 'Solidity',
+    '.swift': 'Swift',
+    '.ts': 'TypeScript',
+    '.tsx': 'TSX',
+  };
+  const INLINE_SCRIPT_REASON = 'its inline <script> blocks are not measured: neither the app nor lizard reads code inside HTML';
 
   // `{a => b}/c` or `a => b` (a --numstat rename) → [old, new]
   function splitRename(p) {
@@ -296,11 +330,37 @@
     const needed = [...new Set(measured ? tools : [...tools, ANY_LANGUAGE_TOOL])];
     const install = (input && input.install) || null;
     const why = (input && input.reason) || null;
+    const unmeasured_code = unmeasuredCode(input, rows);
     if (measured) {
-      return { status: 'measured', tool: input.tool || null, metric: input.metric || 'cyclomatic', functions: input.functions.length, check: input.check || null, unmeasured, needed, reason: unmeasured.length ? why : null, install: unmeasured.length ? install : null };
+      return { status: 'measured', tool: input.tool || null, metric: input.metric || 'cyclomatic', functions: input.functions.length, check: input.check || null, unmeasured, needed, reason: unmeasured.length ? why : null, install: unmeasured.length ? install : null, unmeasured_code };
     }
     const status = input && input.status === 'failed' ? 'failed' : 'missing';
-    return { status, needed, unmeasured, reason: why || 'no complexity tool found on this machine', install };
+    return { status, needed, unmeasured, reason: why || 'no complexity tool found on this machine', install, unmeasured_code };
+  }
+
+  // #202: the code files left without a measure, for the Quality tab's "install lizard?" prompt: { count (those
+  // lizard reads), extensions and languages (theirs, sorted by extension), lizard_installed, install (lizard's
+  // install command on the engine's machine), files: [{ file, extension, lizard, reason }] (also the HTML files
+  // with inline scripts, which nothing measures, outside the count) }
+  function unmeasuredCode(input, rows) {
+    const lizardInstalled = !!(input && input.lizard_installed);
+    const reason = lizardInstalled ? 'lizard did not measure it' : 'lizard is not installed';
+    const files = [];
+    for (const r of rows) {
+      if (r.complexity !== null) continue;
+      const base = r.file.split('/').pop();
+      const dot = base.lastIndexOf('.');
+      const extension = dot > 0 ? base.slice(dot).toLowerCase() : '';
+      if (extension in LIZARD_EXTENSIONS) files.push({ file: r.file, extension, lizard: true, reason });
+    }
+    const extensions = [...new Set(files.map((f) => f.extension))].sort();
+    const languages = [...new Set(extensions.map((e) => LIZARD_EXTENSIONS[e]))];
+    const count = files.length;
+    const kept = new Set(rows.map((r) => r.file));
+    for (const file of (input && input.inline_scripts) || []) {
+      if (kept.has(file)) files.push({ file, extension: file.slice(file.lastIndexOf('.')).toLowerCase(), lizard: false, reason: INLINE_SCRIPT_REASON });
+    }
+    return { count, extensions, files, install: (input && input.lizard_install) || null, languages, lizard_installed: lizardInstalled };
   }
 
   // The three longest functions and what looks wrong in a tool's output (a failed check is shown)
@@ -438,6 +498,7 @@
     DEFAULT_EXCLUDES,
     globRe,
     languageOf,
+    LIZARD_EXTENSIONS,
     LIZARD_INSTALL,
     median,
     parseIgnoreRevs,

@@ -32,6 +32,11 @@
 // repository, no commits in the range, never analysed, a report (with "N runs since this analysis") and
 // an error with its message. The city's "Open in Facts" opens this tab with its hotspot row marked
 // (focus(id, file)).
+// #202: when the facts leave code files unmeasured that lizard reads and the engine's machine has no lizard, a
+// prompt (architecture-lizard-prompt) asks to install it: Install (architecture-lizard-install, a data-run-command
+// with the engine's command, data-confirmed), Not now (architecture-lizard-later, until the tab opens again), Don't
+// ask again (architecture-lizard-never, the askInstallLizard setting, api.setSettings). When that command's terminal
+// ends (onSuggestedCommandExit, command-hint.js) the facts are read again with refresh.
 // Drawn into the box project.js gives it (show), its clicks and changes routed from the project page's
 // listeners (onClick, onChange). Uses app.js globals at call time: api, esc, errMsg, fmtNum, fmtUsd
 // (usage-widget.js), showToast, state (simulationOnly). Browser: window.ProjectHealth.
@@ -375,7 +380,38 @@
     const noCommits = cur.facts.state === 'no-commits' ? `<div class="empty-state" data-testid="architecture-state-no-commits"><b>${t('project_architecture.no_commits_in_this_range')}</b><p class="muted">${t('project_architecture.widen_the_from_to_range_churn')}</p></div>` : '';
     const model = cur.facts.model;
     const lead = model || cur.view?.report ? overviewHtml(model) : '';
-    return `${controlsHtml()}${lead}${noCommits}${stateHtml()}${gitNumbersHtml(model)}${rerunHtml()}`;
+    return `${controlsHtml()}${lead}${lizardPromptHtml(model)}${noCommits}${stateHtml()}${gitNumbersHtml(model)}${rerunHtml()}`;
+  }
+
+  // #202: the facts left code files unmeasured that lizard would measure, and lizard is not on the engine's
+  // machine: ask to install it (Install runs the engine's command in the command terminal, no second confirm;
+  // Not now hides it until the tab opens again; Don't ask again is the machine's askInstallLizard setting)
+  function lizardPromptHtml(model) {
+    const uc = model?.complexity?.unmeasured_code;
+    if (!uc || !(uc.count > 0) || uc.lizard_installed || !cur.askLizard || cur.lizardLater) return '';
+    const command = uc.install || model.complexity.install;
+    const langs = uc.languages || [];
+    const names = `${langs.slice(0, 3).join(', ')}${langs.length > 3 ? '…' : ''}`;
+    const remote = typeof api !== 'undefined' && api.platform === 'browser' ? ` <span class="muted">${t('project_architecture.lizard_on_engine')}</span>` : '';
+    const install = command ? `<button type="button" class="btn sm primary" data-run-command="${esc(command)}" data-confirmed data-testid="architecture-lizard-install">${t('project_architecture.lizard_install')}</button>` : '';
+    return `<div class="card row arch-lizard" role="group" aria-label="${esc(t('project_architecture.lizard_prompt_question'))}" data-testid="architecture-lizard-prompt">
+      <span class="small arch-lizard-text">${esc(t('project_architecture.lizard_prompt_files', { count: uc.count, languages: names }))} <b>${t('project_architecture.lizard_prompt_question')}</b>${remote}</span>
+      ${install}<button type="button" class="btn sm ghost" data-arch-lizard-later data-testid="architecture-lizard-later">${t('project_architecture.lizard_later')}</button><button type="button" class="btn sm ghost" data-arch-lizard-never data-testid="architecture-lizard-never">${t('project_architecture.lizard_never')}</button>
+    </div>`;
+  }
+
+  // #202: "Don't ask again", kept in this machine's settings (Settings › Execution turns it back on)
+  async function neverAskLizard() {
+    const c = cur;
+    c.askLizard = false;
+    render();
+    try {
+      const saved = await api.setSettings({ askInstallLizard: false });
+      if (typeof state !== 'undefined' && saved) state.settings = saved;
+    } catch (e) {
+      c.error = errMsg(e);
+      if (cur === c) render();
+    }
   }
 
   // the git facts below the findings, folded under one line ("Git numbers" with the commits and files
@@ -403,15 +439,19 @@
     const seq = ++c.seq;
     Object.assign(c, { loading: true, loadError: null });
     render();
-    const [facts, view, reports, estimate] = await Promise.allSettled([
+    const [facts, view, reports, estimate, settings] = await Promise.allSettled([
       api.architectureFacts(c.id, { ...range(), refresh }),
       api.architectureReport(c.id, { reportId: c.reportId }),
       api.listArchitectureReports(c.id),
       api.architectureEstimate(c.id),
+      typeof api.getSettings === 'function' ? api.getSettings() : null,
     ]);
     if (cur !== c || seq !== c.seq) return;
     c.loading = false;
     const value = (r) => (r.status === 'fulfilled' ? r.value : null);
+    // #202: the lizard prompt follows this machine's setting, read again with the facts
+    const machine = value(settings) || (typeof state !== 'undefined' ? state.settings : null);
+    c.askLizard = machine?.askInstallLizard !== false;
     c.facts = value(facts);
     if (!c.facts) c.loadError = facts.status === 'rejected' ? errMsg(facts.reason) : 'the service gave no answer';
     c.view = value(view);
@@ -530,6 +570,7 @@
     }
     if (pendingFocus?.id === id) { cur.focusFile = pendingFocus.file; pendingFocus = null; }
     cur.box = box;
+    cur.lizardLater = false; // #202: "Not now" lasts until the tab opens again
     if (!cur.facts && !cur.loading && !cur.loadError) load();
     else render();
   }
@@ -557,6 +598,9 @@
     if (e.target.closest('[data-arch-exclude-edit]')) return () => { cur.editing = true; render(); };
     if (e.target.closest('[data-arch-exclude-cancel]')) return () => { cur.editing = false; render(); };
     if (e.target.closest('[data-arch-exclude-save]')) return saveExclude;
+    // #202: the lizard prompt (its Install is command-hint.js's data-run-command click)
+    if (e.target.closest('[data-arch-lizard-later]')) return () => { cur.lizardLater = true; render(); };
+    if (e.target.closest('[data-arch-lizard-never]')) return neverAskLizard;
     return null;
   }
 
@@ -584,6 +628,14 @@
     else return false;
     load();
     return true;
+  }
+
+  // #202: lizard's install terminal ended: the facts are measured again (lizard found without a restart)
+  if (typeof onSuggestedCommandExit === 'function') {
+    onSuggestedCommandExit(({ command }) => {
+      const c = cur?.facts?.model?.complexity;
+      if (cur?.box && command && (command === c?.unmeasured_code?.install || command === c?.install)) load(true);
+    });
   }
 
   window.ProjectHealth = {

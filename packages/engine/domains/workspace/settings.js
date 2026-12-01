@@ -68,6 +68,9 @@ const DEFAULT_SETTINGS = {
   // the project city's Glow (#450, fronts/analyser/views/project/project-city.js): the bloom over the
   // lights and the vignette start on; off for slower machines (the header's switch still turns it on)
   cityGlow: true,
+  // #202 (fronts/analyser/views/project/project-health.js): the Quality tab asks to install lizard when code
+  // files stay unmeasured; "Don't ask again" turns it off on this machine, Settings › General turns it back on
+  askInstallLizard: true,
   // warn when an agent shows no output for this long while a command it started is waiting; 0 = off
   idleWarningMinutes: 5,
   // monthly limits per provider (see packages/engine/domains/usage/usage.js); null = no limit
