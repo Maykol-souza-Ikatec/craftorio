@@ -41,10 +41,13 @@ function take(step, scope) {
 
 // #49: where a transition leads past the secret scan (no agent), which may come before or after the check
 const CLEAN = { kind: 'secret_scan', status: 'pass', findings: [], message: 'No secret found.', round: 1 };
+// the secret scan (#49) and the dependency check (#166), passing, are followed to where they send the round
+const NO_DEPENDENCY = { kind: 'dependency_check', status: 'pass', packages: [], message: 'No new or changed dependency.' };
 function past(wf, r, scope) {
-  const scan = wf.steps.find((s) => s.type === 'secret_scan');
-  if (!scan || r.goto !== scan.id) return r;
-  return take(scan, { ...scope, vars: r.vars, output: CLEAN, steps: { ...scope.steps, [scan.id]: { output: CLEAN, visits: 1 } } });
+  const machine = wf.steps.find((s) => s.id === r.goto && (s.type === 'secret_scan' || s.type === 'dependency_check'));
+  if (!machine) return r;
+  const output = machine.type === 'secret_scan' ? CLEAN : NO_DEPENDENCY;
+  return past(wf, take(machine, { ...scope, vars: r.vars, output, steps: { ...scope.steps, [machine.id]: { output, visits: 1 } } }), scope);
 }
 
 const FINDING = 'src/a.js:2:1: error: unused-var-50';

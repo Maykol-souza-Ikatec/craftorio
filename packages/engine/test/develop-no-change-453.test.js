@@ -19,8 +19,9 @@ const stepOf = (id) => loadWorkflow(WORKFLOW).steps.find((s) => s.id === id);
 // route to the secret scan (#49) is followed to where a pass sends it (vars.after_scan)
 function firstGoto(step, scope) {
   const tr = step.transitions.find((x) => x.when === undefined || evalExpr(x.when, scope));
-  if (!tr || tr.goto !== 'secret_scan') return tr && tr.goto;
-  return firstGoto(stepOf('secret_scan'), { ...scope, vars: { ...scope.vars, ...tr.set }, output: { status: 'pass' } });
+  // the secret scan (#49) and the dependency check after it (#166) are followed to where a pass sends them
+  if (!tr || !['dependency_check', 'secret_scan'].includes(tr.goto)) return tr && tr.goto;
+  return firstGoto(stepOf(tr.goto),{ ...scope, vars: { ...scope.vars, ...tr.set }, output: { status: 'pass' } });
 }
 
 const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });

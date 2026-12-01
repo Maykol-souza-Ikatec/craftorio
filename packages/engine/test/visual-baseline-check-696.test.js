@@ -265,6 +265,7 @@ function walkAfterDevelop(t, { baselineOutput, vars = {} }) {
     testid_check: { kind: 'test_ids', status: 'pass', missing: [] },
     baseline_check: baselineOutput,
     secret_scan: { kind: 'secret_scan', status: 'pass', findings: [], message: 'No secret found.' }, // #49
+    dependency_check: { kind: 'dependency_check', status: 'pass', packages: [], message: 'No new or changed dependency.' }, // #166
   };
   const steps = {
     acceptance_tests: { output: { e2e_scope: 'scenarios', e2e_files: ['features/docs.feature', 'features/steps/docs.steps.js'] } },
@@ -282,12 +283,12 @@ function walkAfterDevelop(t, { baselineOutput, vars = {} }) {
   let at = 'develop';
   let previous;
   let set = {};
-  for (let hop = 0; hop < 6; hop++) {
+  for (let hop = 0; hop < 7; hop++) {
     const [next, s] = route(wf, at, ctx(outputs[at], previous));
     path_.push(next);
     set = s;
     vars = { ...vars, ...s };
-    if (!['testid_check', 'baseline_check', 'secret_scan'].includes(next)) break;
+    if (!['testid_check', 'baseline_check', 'secret_scan', 'dependency_check'].includes(next)) break;
     steps[next] = { output: outputs[next] };
     previous = at;
     at = next;

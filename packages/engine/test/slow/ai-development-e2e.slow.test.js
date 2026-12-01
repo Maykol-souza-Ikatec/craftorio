@@ -80,7 +80,9 @@ test('ai-development e2e: a UI issue gets its scenarios written first, run by th
     // #151: the mock developer lists one screen: captured for the ui_reviewer in automatic mode too
     'develop>developer_screenshots',
     'developer_screenshots>secret_scan',
-    'secret_scan>code_review',
+    // #166: the dependency check after the scan (skipped in a simulated run without its hook) goes on
+    'secret_scan>dependency_check',
+    'dependency_check>code_review',
     'code_review>suite',
     'suite>e2e',
     'e2e>build',

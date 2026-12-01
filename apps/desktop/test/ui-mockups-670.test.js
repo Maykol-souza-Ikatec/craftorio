@@ -59,11 +59,11 @@ test('#670 develop\'s prompt carries the issue\'s mockups', () => {
 });
 
 // the first transition whose `when` holds; a route to the secret scan (#49) is followed to where a pass
-// sends it (vars.after_scan)
+// sends it (vars.after_scan), and so is the dependency check after it (#166)
 function firstTransition(wf, id, ctx) {
   const tr = wf.steps.find((s) => s.id === id).transitions.find((x) => x.when === undefined || evalExpr(x.when, ctx));
-  if (tr?.goto !== 'secret_scan') return tr;
-  return firstTransition(wf, 'secret_scan', { ...ctx, vars: { ...ctx.vars, ...tr.set }, output: { status: 'pass' } });
+  if (tr?.goto !== 'secret_scan' && tr?.goto !== 'dependency_check') return tr;
+  return firstTransition(wf, tr.goto, { ...ctx, vars: { ...ctx.vars, ...tr.set }, output: { status: 'pass' } });
 }
 
 // ---- develop's routing: a UI change always has screenshots -------------------------------------------

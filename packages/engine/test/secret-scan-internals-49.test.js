@@ -52,10 +52,15 @@ for (const name of ['feature', 'local hero', 'remote hero']) {
   test(`#49 ${name}: after the scan a round goes where it was going, whatever step ran before`, () => {
     const wf = load(name);
     const at = (id) => wf.steps.find((s) => s.id === id);
+    // #166: a passing scan goes through the dependency check, which a pass sends where the round was going
+    const through = (scope) => {
+      const tr = firstGoto(at('secret_scan'), scope);
+      return tr && tr.goto === 'dependency_check' ? firstGoto(at('dependency_check'), scope) : tr;
+    };
     const scope = (vars, previous) => ({ inputs: { ...defaults(wf), mode: 'validated', validation: 'validated', task: 't', screenshots: 'changed' }, vars, output: { status: 'pass' }, choice: 'continue', previous_step: previous, worktree_dir: '', steps: { develop: { output: { committed: false, screenshots: [{}], issues: [] } } } });
     for (const previous of ['develop', 'secret_found', 'secret_scan_error']) {
-      assert.equal(firstGoto(at('secret_scan'), scope({ after_scan: 'gate' }, previous)).goto, 'developer_check', previous);
-      for (const next of ['review', 'ui_review']) assert.equal(firstGoto(at('secret_scan'), scope({ after_scan: next }, previous)).goto, 'code_review', previous);
+      assert.equal(through(scope({ after_scan: 'gate' }, previous)).goto, 'developer_check', previous);
+      for (const next of ['review', 'ui_review']) assert.equal(through(scope({ after_scan: next }, previous)).goto, 'code_review', previous);
     }
     // the ui_reviewer runs after the captures, as it did before the scan, never after another check
     const ui = (vars, previous) => Boolean(evalExpr(at('code_review').agent_when.ui_reviewer, scope(vars, previous)));

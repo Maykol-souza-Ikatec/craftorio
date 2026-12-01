@@ -109,11 +109,15 @@ test('#167 after take_major, failing tests on the same major still go on to the 
 test('#167 after take_major, the review\'s and the suite\'s returns to the major path skip major_gate', () => {
   const wf = load();
   const run = afterTakeMajor(wf);
-  assert.equal(run.hop('final_check', { output: PASS }), 'code_review');
+  // #166: a passing final check goes through the dependency check before the review
+  const NO_DEPENDENCY = { kind: 'dependency_check', status: 'pass', packages: [], message: 'No new or changed dependency.' };
+  assert.equal(run.hop('final_check', { output: PASS }), 'dependency_check');
+  assert.equal(run.hop('dependency_check', { output: NO_DEPENDENCY }), 'code_review');
   assert.equal(run.hop('code_review', { output: { approved: false, findings: ['src/app.js:12 app.del is gone in express 5'] } }), 'try_major');
   assert.equal(run.hop('try_major', { output: fix('5.0.1') }), 'major_tests');
   assert.equal(run.hop('major_tests', { output: { status: 'pass', failed: 0, message: '12 passed' } }), 'final_check');
-  assert.equal(run.hop('final_check', { output: PASS }), 'code_review');
+  assert.equal(run.hop('final_check', { output: PASS }), 'dependency_check');
+  assert.equal(run.hop('dependency_check', { output: NO_DEPENDENCY }), 'code_review');
   assert.equal(run.hop('code_review', { output: { approved: true, findings: [] } }), 'suite');
   assert.equal(run.hop('suite', { output: { status: 'fail', failed: 1, message: '1 failing' } }), 'try_major');
   assert.equal(run.hop('try_major', { output: fix('5.0.1') }), 'major_tests');
