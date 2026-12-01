@@ -541,7 +541,7 @@ function filedDir(dir, projectId, id) {
  * of the issues filed from it in links.issues, a history entry and a version of its document.
  * The caller checked the commit bar and filed the issues (packages/engine/domains/discovery/discovery-commit.js).
  */
-function markCommitted(dir, projectId, id, { issues = [], by = 'owner' } = {}) {
+function markCommitted(dir, projectId, id, { issues = [], by = 'owner', local = false } = {}) {
   const folder = existingCard(dir, projectId, id);
   const card = load(folder);
   if (card.column !== 'ready') throw new Error(card.column === COMMITTED ? 'This card is already committed.' : 'Only a Ready card is committed.');
@@ -550,7 +550,8 @@ function markCommitted(dir, projectId, id, { issues = [], by = 'owner' } = {}) {
   snapshotVersion(dir, projectId, id, 'commit');
   const ts = now();
   card.history = [...(card.history || []), { ts, from: card.column, to: COMMITTED, by: String(by || 'owner') }];
-  card.links = { ...card.links, issues: numbers };
+  // #207: issues filed into the local backlog (no repository) are local ones (L-n), never the platform's same number
+  card.links = { ...card.links, issues: numbers, ...(local ? { local: true } : {}) };
   card.column = COMMITTED;
   card.updated = ts;
   saveCard(folder, card);
@@ -559,7 +560,8 @@ function markCommitted(dir, projectId, id, { issues = [], by = 'owner' } = {}) {
 }
 
 /**
- * The issues filed from the project's cards (#258): issue number → { id, title } of its card.
+ * The issues filed from the project's cards (#258): issue number → { id, title } of its card (#207: the
+ * key "L-<n>" for a card committed into the local backlog, `links.local`; an older card keeps the number).
  * Reads each card.json only (the Backlog asks on every read); a project without cards has none.
  */
 function issueCards(dir, projectId) {
@@ -573,7 +575,10 @@ function issueCards(dir, projectId) {
   for (const n of names) {
     try {
       const card = JSON.parse(fs.readFileSync(path.join(base, n, 'card.json'), 'utf8'));
-      for (const number of card.links?.issues || []) if (!out.has(Number(number))) out.set(Number(number), { id: card.id, title: card.title });
+      for (const number of card.links?.issues || []) {
+        const key = card.links?.local ? `L-${Number(number)}` : Number(number);
+        if (!out.has(key)) out.set(key, { id: card.id, title: card.title });
+      }
     } catch { /* a folder without a readable card.json */ }
   }
   return out;

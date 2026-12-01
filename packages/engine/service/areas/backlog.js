@@ -23,7 +23,10 @@ const { awaitsOwner } = require('../../domains/backlog/issue-author');
 const roadmaps = require('../../domains/roadmap/roadmap');
 const { normalizeThen } = require('@craftorio/shared/chain-model');
 const { platformOrDefault } = require('@craftorio/shared/platforms');
-const { issueKey } = require('@craftorio/shared/roadmap-model');
+const {
+  issueKey,
+  issueKeyOf,
+} = require('@craftorio/shared/roadmap-model');
 const runs = require('../../domains/run/runs');
 const { clientError } = require('../common');
 
@@ -57,12 +60,14 @@ module.exports = (ctx) => {
     // the issues filed from a discovery card (#258) name it (`discoveryCard`: { id, title }, the card's
     // badge); the card store is the discovery channels' (packages/engine/fronts/plan/channels/discovery.js)
     const cards = new Map();
+    // #207: by issue key ("L-<n>" for a card committed locally; an older card's bare number resolves by issueKeyOf)
     for (const [number, card] of ctx.discoveryIssueCards?.(data.projectId) || new Map()) {
-      if (moved.has(number)) cards.set(moved.get(number), card);
-      else if (!cards.has(number)) cards.set(number, card);
+      if (typeof number === 'string') { if (!cards.has(number)) cards.set(number, card); continue; }
+      const key = moved.has(number) ? issueKey({ number: moved.get(number), local: true }) : issueKeyOf(number, { issues: data.issues });
+      if (moved.has(number) || !cards.has(key)) cards.set(key, card);
     }
     const issues = ctx.markReleasedIssues(data.projectId, backlog.linkRuns(data.issues, live, local))
-      .map((i) => (cards.has(i.number) ? { ...i, discoveryCard: cards.get(i.number) } : i))
+      .map((i) => (cards.has(issueKey(i)) ? { ...i, discoveryCard: cards.get(issueKey(i)) } : i))
       // #207: by issue key, a local issue's stage never the platform's issue with the same number
       .map((i) => (stages.has(issueKey(i)) ? { ...i, roadmap: stages.get(issueKey(i)) } : i))
       .map((i) => (refreshed.has(i.number) && i.state === 'open' ? { ...i, refreshed: true } : i));

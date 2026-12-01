@@ -1,6 +1,6 @@
 // #35 review: what follows a local issue (a project created with no remote) once a repository is added.
-// 1. The sync renumbers a local issue whose number the platform already uses (#1 → past the platform's): the local
-//    issue keeps its Discovery card and its runs, and the platform's #1 gets neither.
+// 1. The platform's sync brings a #1 while a local issue is #1 (#207: the local one stays L-1, never renumbered): the
+//    local issue keeps its Discovery card and its runs, and the platform's #1 gets neither.
 // 2. The issue workflow's real (non-mock) run on a project with no remote files its drafts into the local backlog:
 //    the run's `issues` output names them and backlog:changed says file 'local-issues'; a simulated run files nothing.
 // The platform's CLI is the boundary: the domain's syncBacklog gets a fake `exec` (as backlog-progress-781.test.js).
@@ -71,7 +71,8 @@ test('#35 a local issue renumbered by the sync keeps its Discovery card and its 
   const local = after.find((i) => i.title === 'Export runs as CSV');
   const platform = after.find((i) => i.url === `${REPO}/issues/1`);
   assert.equal(platform?.number, 1, 'the platform\'s #1 is listed');
-  assert.notEqual(local?.number, 1, 'the local issue moved past the platform\'s numbers');
+  // #207: the sync no longer renumbers; the local issue keeps its number with its own identity (L-1)
+  assert.equal(local?.local, true, 'the local issue keeps its own identity (L-1), apart from the platform\'s #1');
   assert.equal(local?.discoveryCard?.id ?? null, card.id, 'the local issue keeps its Discovery card');
   assert.deepEqual((local?.runs || []).map((r) => r.runId), [run.runId], 'the local issue keeps its run');
   assert.equal(platform?.discoveryCard ?? null, null, 'the platform\'s #1 has no Discovery card');

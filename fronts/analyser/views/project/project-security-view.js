@@ -272,7 +272,7 @@
 
   function packageFindingHtml(f, key, on, locked) {
     const id = esc(f.id);
-    const filed = f.filed ? `<span class="mono small">#${esc(f.filed.issue ?? '')}</span><span class="badge">${esc(stageText(f.filed))}</span>` : '';
+    const filed = f.filed ? `<span class="mono small">${filedLabel(f.filed)}</span><span class="badge">${esc(stageText(f.filed))}</span>` : '';
     return `<li class="psec-package-finding" data-testid="security-package-finding">
       <label class="psec-package-pick"><input type="checkbox" data-psec-package-pick="${id}" data-psec-package="${esc(key)}" ${on ? 'checked' : ''} ${locked ? 'disabled' : ''} /><span class="mono text-cut" title="${esc(titleOf(f))}">${esc(target(f))}</span></label>${filed}
     </li>`;
@@ -289,7 +289,7 @@
     const kind = PACKAGE_KINDS.includes(pkg.kind) ? pkg.kind : 'manual';
     const subject = subjectOf(all);
     const right = filed
-      ? `${filed.issue ? `<span class="mono small">#${esc(filed.issue)}</span>` : ''}<span class="badge">${esc(stageText(filed))}</span>`
+      ? `${filed.issue ? `<span class="mono small">${filedLabel(filed)}</span>` : ''}<span class="badge">${esc(stageText(filed))}</span>`
       : `<button type="button" class="btn sm" data-psec-package-create="${esc(key)}" data-testid="security-package-create" ${members.length && !m.creating ? '' : 'disabled'} title="${esc(k('package_create_title'))}">${k('package_create')}</button>`;
     return `<li class="psec-package" data-testid="security-package" data-package="${esc(key)}" data-kind="${esc(kind)}">
       <div class="row psec-package-head">
@@ -341,7 +341,9 @@
   }
 
   const stageText = (filed) => (filed.stage ? k('stage', { stage: filed.stage }) : k('off_roadmap'));
-  const issueLink = (filed) => (filed.issueUrl ? `<a class="mono small" href="${esc(filed.issueUrl)}" target="_blank" rel="noopener" data-testid="security-finding-issue">#${filed.issue}</a>` : `<span class="mono small" data-testid="security-finding-issue">#${filed.issue}</span>`);
+  // #207: a private issue filed locally (`where: 'local'`) shows its own id "L-<n>", never "#<n>" (a platform number)
+  const filedLabel = (filed) => `${filed.where === 'local' && !filed.issueUrl ? 'L-' : '#'}${esc(filed.issue ?? '')}`;
+  const issueLink = (filed) => (filed.issueUrl ? `<a class="mono small" href="${esc(filed.issueUrl)}" target="_blank" rel="noopener" data-testid="security-finding-issue">${filedLabel(filed)}</a>` : `<span class="mono small" data-testid="security-finding-issue">${filedLabel(filed)}</span>`);
 
   // #158: where a finding was filed and why (a local issue: the repository is public or its visibility unknown; an
   // advisory; the platform's issue: the repository is private); nothing for a record filed before #158

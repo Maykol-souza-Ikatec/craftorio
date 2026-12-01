@@ -561,9 +561,11 @@
     const open = editingNow || openRows.has(x.id);
     const sid = v ? pillStatus(x, v.est) : refused ? 'failed_to_start' : chipStatus(x);
     const titles = issues.map((i) => {
-      const title = i.title && i.title !== `#${i.number}` ? i.title : '';
+      const label = RoadmapModel.issueLabel(i); // #207: "L-<n>" for a local issue, "#<n>" for the platform's
+      const title = i.title && i.title !== `#${i.number}` && i.title !== label ? i.title : '';
       const text = i.url ? `<a class="rm-title" href="${esc(i.url)}" target="_blank" rel="noopener" draggable="false">${esc(title || t('backlog_roadmap.open_the_issue'))}</a>` : `<span class="rm-title">${esc(title)}</span>`;
-      return `<li class="rm-issue"${locked || editingNow ? '' : ` draggable="true" data-drag-issue="${i.number}" data-from="${esc(x.id)}"`} title="${esc(`#${i.number} ${title}`.trim())}"><span class="rm-num mono">#${i.number}</span>${text}${window.BacklogOutside?.badge(byNumber?.get(i.number) || i) || ''}</li>`;
+      const own = RoadmapModel.isLocalRef(i) ? null : byNumber?.get(i.number);
+      return `<li class="rm-issue"${locked || editingNow ? '' : ` draggable="true" data-drag-issue="${i.number}" data-from="${esc(x.id)}"`} title="${esc(`${label} ${title}`.trim())}"><span class="rm-num mono" data-testid="roadmap-item-issue-id">${esc(label)}</span>${text}${window.BacklogOutside?.badge(own || i) || ''}</li>`;
     }).join('');
     const count = 1 < issues.length ? `<span class="rm-issues-foot muted" data-testid="roadmap-issues-foot">${plural(issues.length, 'backlog_roadmap.issues_count')}</span>` : '';
     const error = x.error ? `<div class="small rm-error ${x.status === 'failed' || refused ? 'error' : 'muted'}${r.pausedBy === x.id ? ' rm-error-paused' : ''}" title="${esc(x.error)}">${esc(x.error)}${refused
@@ -639,7 +641,7 @@
   // "#240 Agent inboxes (done), #246+#247 (done)": the items a stage's "+n done" chip folds
   const foldedNames = (items) => items.map((x) => {
     const of = refs(x);
-    return `${of.length === 1 ? `#${of[0].number} ${of[0].title || ''}`.trim() : of.map((i) => `#${i.number}`).join('+')} (${x.status})`;
+    return `${of.length === 1 ? `${RoadmapModel.issueLabel(of[0])} ${of[0].title || ''}`.trim() : of.map(RoadmapModel.issueLabel).join('+')} (${x.status})`;
   }).join(', ');
 
   // ---- the stage's ⋮ menu (#282): its rarely used actions, out of the head -------------------------------
@@ -655,7 +657,7 @@
     // for the owner, then a running one, first; named after its issue when there are several. None: no entry, no divider.
     const rank = (x) => (x.waiting ? 0 : x.status === 'running' ? 1 : 2);
     const withRun = (stage.items || []).filter((x) => x.runId).sort((a, b) => rank(a) - rank(b));
-    const itemName = (x) => { const of = refs(x); return of.length === 1 ? `#${of[0].number} ${brief(of[0].title || '', 32)}`.trim() : numbers(x); };
+    const itemName = (x) => { const of = refs(x); return of.length === 1 ? `${RoadmapModel.issueLabel(of[0])} ${brief(of[0].title || '', 32)}`.trim() : numbers(x); };
     const runs = withRun.map((x) => e('open-run', 'openRun', 'open_run_2', '', `data-run="${esc(x.runId)}" data-workflow="${esc(x.workflowName || '')}"`, {
       label: withRun.length > 1 ? t('backlog_roadmap.open_run_item', { item: itemName(x) }) : t('backlog_roadmap.open_run_2'),
       title: t('backlog_roadmap.open_the_run_runid_of_workflow', { runId: x.runId, workflow: x.workflow }),
@@ -1364,7 +1366,7 @@
     const items = r.stages.filter((st) => !st.disabled && (!scope || st.id === scope)).flatMap((st) => st.items).filter((x) => editable(x) && pushesAgainstDefault(x));
     if (!items.length) return r;
     const def = DefaultWorkflow.current();
-    const names = items.map((x) => `${refs(x).map((i) => `#${i.number}`).join(' + ')} (${shortWorkflow(x.workflow)})`);
+    const names = items.map((x) => `${refs(x).map(RoadmapModel.issueLabel).join(' + ')} (${shortWorkflow(x.workflow)})`);
     const choice = await choiceDialog(
       plural(items.length, 'backlog_roadmap.items_will_push'),
       t('backlog_roadmap.items_push_while_default_merges', { count: items.length, items: names.join(', '), name: def.name }),
@@ -1552,7 +1554,7 @@
     };
     window.showToast?.(title, detail || '', null, null, { action: { label: t('common.undo'), run } });
   }
-  const numbers = (x) => refs(x).map((i) => `#${i.number}`).join(', ');
+  const numbers = (x) => refs(x).map(RoadmapModel.issueLabel).join(', '); // #207: "L-<n>" for a local issue
   const brief = (text, max = 40) => (String(text).length > max ? `${String(text).slice(0, max - 1)}…` : String(text));
   const stageName = (stage, s) => (stage?.name ? `stage "${brief(stage.name)}"` : `stage ${s + 1}`);
 

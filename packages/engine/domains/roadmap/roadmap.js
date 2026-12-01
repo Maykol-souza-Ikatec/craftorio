@@ -72,6 +72,7 @@ const {
   isLockedRelease,
   isRelease,
   issueKey,
+  issueKeyOf,
   issueLabel,
   ITEM_STATES,
   pendingRelease,
@@ -545,11 +546,13 @@ function propose(dir, projectId, proposal, { replace = false, issues = [], alive
       return { ...emptyRoadmap(), stages: cleanStages(stages, { issues }) };
     }
     const have = plannedNumbers(r);
+    // #207: a bare number names the platform's issue, or the local one when the platform has none (issueKeyOf)
+    const keyOf = (i) => (i && typeof i === 'object' ? issueKey(i) : issueKeyOf(i, { issues }));
     const fresh = (Array.isArray(stages) ? stages : []).map((s) => ({
       ...s, id: null,
       items: (s?.items || []).map((x) => {
         const refs = Array.isArray(x?.issues) && x.issues.length ? x.issues : x?.number ? [x] : [];
-        const keep = refs.filter((i) => !have.has(issueKey(i)));
+        const keep = refs.filter((i) => !have.has(keyOf(i)));
         dropped = dropped.concat(refs.filter((i) => !keep.includes(i)).map(refNumber));
         return { ...x, id: null, number: undefined, issues: keep };
       }).filter((x) => x.issues.length),

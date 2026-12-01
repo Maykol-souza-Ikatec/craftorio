@@ -251,7 +251,7 @@ async function commitCard({ dir, projectId, cardId, split, platform, repo, exec 
   }
   let committed;
   try {
-    committed = discovery.markCommitted(dir, projectId, cardId, { issues: issues.map((i) => i.number), by });
+    committed = discovery.markCommitted(dir, projectId, cardId, { issues: issues.map((i) => i.number), by, local: !repo });
   } catch (e) {
     // the card changed while its issues were being filed: say which ones exist now
     throw new Error(`${refs(issues.map((i) => i.number))} ${issues.length > 1 ? 'were' : 'was'} filed, but the card was not committed: ${e.message}`);
