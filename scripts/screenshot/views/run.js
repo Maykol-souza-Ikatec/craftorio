@@ -22,9 +22,21 @@ function demoLocalOrigin(ws, folder) {
   git(['remote', 'add', 'origin', source]);
 }
 
+// #166: --stop-at dependency_gate shows the "New dependency" gate with demo facts (the simulation-only hook
+// CRAFTORIO_E2E_DEPENDENCY_CHANGES, engine/simulation.js): a clean new direct package, a typosquat with an
+// install script and few downloads, and a clean version bump (listed with no warning)
+const clean = { publishedDaysAgo: 2000, weeklyDownloads: 2000000, maintainerChangedDaysAgo: null, signatures: 'valid', advisories: [], installScript: null };
+const DEMO_DEPENDENCY_CHANGES = [
+  { name: 'zod', version: '3.23.8', from: null, direct: true, reason: 'validate the /health endpoint\'s query parameters', registry: clean, alternatives: [] },
+  { name: 'lodahs', version: '1.0.2', from: null, direct: true, reason: 'deep-merge the config objects',
+    registry: { ...clean, publishedDaysAgo: 6, weeklyDownloads: 41, maintainerChangedDaysAgo: 3, installScript: 'node setup.js' }, alternatives: ['lodash', 'structuredClone'] },
+  { name: 'express', version: '4.21.2', from: '4.19.2', direct: true, reason: 'bump express to 4.21.2', registry: clean, alternatives: [] },
+];
+
 function seed({ args, project, ws }) {
   writeDemoPackage(project.folder);
   if (args.workflow === 'backlog-refresh.yaml') demoLocalOrigin(ws, project.folder);
+  if (args.stopAt === 'dependency_gate') process.env.CRAFTORIO_E2E_DEPENDENCY_CHANGES = JSON.stringify(DEMO_DEPENDENCY_CHANGES);
 }
 
 // #184: the run polls its PR's checks with none registered; the capture waits for the station's words
