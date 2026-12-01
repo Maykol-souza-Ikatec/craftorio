@@ -57,6 +57,34 @@ for (const [name, opts] of [
   });
 }
 
+// Review (#200): emptying the slot fails halfway (a file busy: EBUSY on Windows). Whatever was already
+// removed (the checkout mark too), the next claim by another checkout must still clean or empty it,
+// never take the half-emptied slot as its own. fs.rmSync fails on a stale file once the mark is gone.
+test('#200 claimTargetSlot: after an emptying that failed halfway, the next checkout still gets the slot emptied', async (t) => {
+  const targetDir = path.join(tmp(t), 'proj', 'tc');
+  (await claimTargetSlot({ targetDir, checkout: '/w/a' })).release();
+  const slot = path.join(targetDir, 'slot-0');
+  const stale = Array.from({ length: 10 }, (_, i) => `stale-${i}.rlib`);
+  for (const f of stale) fs.writeFileSync(path.join(slot, f), 'x');
+  const mark = path.join(slot, '.craftorio-checkout');
+  const realRm = fs.rmSync;
+  let failed = false;
+  t.mock.method(fs, 'rmSync', (p, ...rest) => {
+    if (!failed && /stale-\d+\.rlib$/.test(String(p)) && !fs.existsSync(mark)) {
+      failed = true;
+      throw Object.assign(new Error(`EBUSY: resource busy or locked, unlink '${p}'`), { code: 'EBUSY' });
+    }
+    return realRm(p, ...rest);
+  });
+  const b = await claimTargetSlot({ targetDir, checkout: '/w/b', workspaceCrates: async () => [] });
+  if (b) b.release();
+  t.mock.restoreAll();
+  const c = await claimTargetSlot({ targetDir, checkout: '/w/c', workspaceCrates: async () => [] });
+  assert.ok(c, 'a slot is claimed');
+  assert.deepEqual(fs.readdirSync(c.dir).filter((n) => n.endsWith('.rlib')), []);
+  c.release();
+});
+
 test('#200 claimTargetSlot: while the toolchain lock is held (the prune deleting it) no slot is claimed', async (t) => {
   const targetDir = path.join(tmp(t), 'proj', 'tc');
   fs.mkdirSync(targetDir, { recursive: true });
