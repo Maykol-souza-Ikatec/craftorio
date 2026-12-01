@@ -11,7 +11,8 @@
 // The issues a run implements (Backlog; several for a group) and their "#53, #65" label. Runs
 // recorded before groups have a single `issue`.
 const issuesOfRun = (r) => r?.issues || (r?.issue ? [r.issue] : []);
-const issueRefs = (r) => issuesOfRun(r).map((i) => `#${i.number}`).join(', ');
+// #207: a local issue reads "L-<n>", the platform's "#<n>" (roadmap-model.js issueLabel)
+const issueRefs = (r) => issuesOfRun(r).map((i) => globalThis.RoadmapModel?.issueLabel?.(i) ?? `#${i.number}`).join(', ');
 // The run's display title (#84): the owner's, else its issue or its task's first line, else the
 // workflow. r: a run list item ({ runId }) or a window run view ({ id }).
 const runMetaOf = (r) => state.runMeta.get(r?.runId || r?.id) || {};
