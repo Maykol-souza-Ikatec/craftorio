@@ -4,6 +4,7 @@
 
 const path = require('path');
 const { execFileSync } = require('child_process');
+const { engineGitEnv, withSafeGit } = require('../engine/engine-git');
 const { childEnv, PLATFORM_CLIS } = require('../engine/child-env');
 const {
   resolveCommand,
@@ -43,7 +44,7 @@ function runTool(file, args, env = {}, /** @type {{ cwd?: string, timeout?: numb
 }
 
 const gitOut = (cwd, args) => {
-  try { return execFileSync('git', args, { cwd, encoding: 'utf8', windowsHide: true, timeout: 10000, stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return null; }
+  try { return execFileSync('git', withSafeGit(args), { env: engineGitEnv(), cwd, encoding: 'utf8', windowsHide: true, timeout: 10000, stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return null; }
 };
 // A session in the same shape whether it comes from the live engine or from a run on disk.
 // tokens: the breakdown plus `total` (as on the Usage screen), or null when the session has none.

@@ -39,6 +39,18 @@ const {
 } = require('../language-skills');
 const sessionCache = require('../../domains/session/session-cache');
 const { isUnder } = require('../worktree');
+
+// #116: what a sandboxed writer (Codex) must write outside its folder to switch a branch and commit in a linked
+// worktree: the worktree's own git dir (<common>/worktrees/<run>: its HEAD, index and reflog) and, of the repository's
+// common git dir, only objects/, refs/ and logs/ (the branch's reflog). Never the common dir itself: its config,
+// hooks/ and info/ hold what the engine's own git would run (core.fsmonitor, core.hooksPath, a hook).
+const COMMON_WRITABLE = ['objects', 'refs', 'logs'];
+function gitWritableRoots(wt) {
+  if (!wt) return [];
+  const own = wt.gitDir && !(wt.commonDir && path.resolve(wt.gitDir) === path.resolve(wt.commonDir)) ? [wt.gitDir] : [];
+  const shared = wt.commonDir ? COMMON_WRITABLE.map((d) => path.join(wt.commonDir, d)) : [];
+  return [...new Set([...own, ...shared])].filter((d) => !(wt.dir && isUnder(wt.dir, d)));
+}
 const { render } = require('./templates');
 const {
   parseDuration,
@@ -474,7 +486,8 @@ const methods = {
     // #116: a linked worktree's git metadata lives outside its folder; a sandboxed writer must reach it to commit
     // #200 (#89): and the shared Cargo target, outside the worktree, to build
     const wt = this.worktree;
-    const writableRoots = [...new Set([wt?.gitDir, wt?.commonDir, buildEnv.CARGO_TARGET_DIR].filter((d) => d && !(wt?.dir && isUnder(wt.dir, d))))];
+    const cargo = buildEnv.CARGO_TARGET_DIR;
+    const writableRoots = [...new Set([...gitWritableRoots(wt), ...(cargo && !(wt?.dir && isUnder(wt.dir, cargo)) ? [cargo] : [])])];
     const { args: capArgs, notes } = capabilities.providerArgs(providerType, { caps, isolated, mcpServers: this.wf.mcp_servers || {}, denyEdits, denyCommands, runDir: runDirs.length ? this.runDir : null, env: agentEnv, instructionsFile, instructionsExcludes, writableRoots });
     // #302: only a CLI with a request limit per turn can stop a turn after n requests (claude --max-turns)
     const enforced = budget && !!registry.byType(providerType)?.requestLimit;
@@ -627,6 +640,7 @@ const methods = {
 
 module.exports = {
   BUNDLED_SKILLS,
+  gitWritableRoots,
   methods,
   OUTPUT_LANGUAGE,
 };

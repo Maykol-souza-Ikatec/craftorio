@@ -21,6 +21,7 @@
 const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
+const { engineGitEnv, withSafeGit } = require('../../engine/engine-git');
 const backlog = require('../backlog/backlog');
 const platform = require('./oracle-platform');
 const projects = require('../project/projects');
@@ -127,8 +128,8 @@ function readInside(root, rel, offset = 0) {
 function git(folder, command, args) {
   const extra = ['diff', 'log', 'show'].includes(command) ? ['--no-ext-diff', '--no-textconv'] : [];
   return new Promise((resolve, reject) => {
-    execFile('git', ['--no-pager', '--no-optional-locks', '-c', 'core.pager=cat', '-C', folder, command, ...extra, ...args], {
-      timeout: GIT_TIMEOUT_MS, maxBuffer: 8e6, windowsHide: true, env: { ...process.env, GIT_EXTERNAL_DIFF: '', GIT_PAGER: 'cat', GIT_TERMINAL_PROMPT: '0' },
+    execFile('git', withSafeGit(['--no-pager', '--no-optional-locks', '-c', 'core.pager=cat', '-C', folder, command, ...extra, ...args]), {
+      timeout: GIT_TIMEOUT_MS, maxBuffer: 8e6, windowsHide: true, env: { ...engineGitEnv(), GIT_EXTERNAL_DIFF: '', GIT_PAGER: 'cat', GIT_TERMINAL_PROMPT: '0' },
     }, (err, stdout, stderr) => (err && !stdout ? reject(new Error(String(stderr || err.message).trim())) : resolve(stdout)));
   });
 }

@@ -13,6 +13,7 @@
 // po:ask, the chains, the live roadmap and the Oracle give it the same).
 
 const { execFile, exec: execShell } = require('child_process');
+const { engineGitEnv, withSafeGit } = require('../engine/engine-git');
 const path = require('path');
 const DefaultWorkflow = require('@craftorio/shared/default-workflow');
 const agents = require('../domains/agents/agents');
@@ -39,7 +40,7 @@ const key = (p, seedId) => `${p.id}/${seedId}`;
 
 // git in the project's folder → stdout trimmed, or null when it fails (not a repository, unknown commit)
 const git = (folder, argv) => new Promise((resolve) => {
-  execFile('git', argv, { cwd: folder, timeout: GIT_TIMEOUT_MS, windowsHide: true }, (err, out) => resolve(err ? null : String(out).trim()));
+  execFile('git', withSafeGit(argv), { env: engineGitEnv(), cwd: folder, timeout: GIT_TIMEOUT_MS, windowsHide: true }, (err, out) => resolve(err ? null : String(out).trim()));
 });
 
 /** The commits on the project's HEAD (#169: or on `ref`, e.g. origin's default branch) after `head` (a seed run's, an analysis' commit), or null when not known. */
@@ -56,7 +57,7 @@ async function commitsSince(p, head, ref = 'HEAD') {
 async function commitGone(p, head) {
   if (!head || await git(p.folder, ['rev-parse', '--git-dir']) == null) return false;
   return new Promise((resolve) => {
-    execFile('git', ['cat-file', '-e', `${head}^{commit}`], { cwd: p.folder, timeout: GIT_TIMEOUT_MS, windowsHide: true }, (err) => resolve(!!err && !err.killed));
+    execFile('git', withSafeGit(['cat-file', '-e', `${head}^{commit}`]), { env: engineGitEnv(), cwd: p.folder, timeout: GIT_TIMEOUT_MS, windowsHide: true }, (err) => resolve(!!err && !err.killed));
   });
 }
 

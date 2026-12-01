@@ -25,6 +25,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
+const { engineGitEnv, withSafeGit } = require('../engine-git');
 const I18n = require('@craftorio/shared/i18n');
 const { checksOff } = require('@craftorio/shared/run-inputs');
 const {
@@ -537,7 +538,7 @@ const methods = {
   worktreeHead() {
     if (!this.worktree) return null;
     try {
-      return execFileSync('git', ['rev-parse', 'HEAD'], { cwd: this.worktree.workDir || this.worktree.dir, encoding: 'utf8', windowsHide: true, timeout: 10000 }).trim() || null;
+      return execFileSync('git', withSafeGit(['rev-parse', 'HEAD']), { env: engineGitEnv(), cwd: this.worktree.workDir || this.worktree.dir, encoding: 'utf8', windowsHide: true, timeout: 10000 }).trim() || null;
     } catch { return null; }
   },
 
@@ -545,7 +546,7 @@ const methods = {
   worktreeBranch() {
     if (!this.worktree) return null;
     try {
-      const b = execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: this.worktree.workDir || this.worktree.dir, encoding: 'utf8', windowsHide: true, timeout: 10000 }).trim();
+      const b = execFileSync('git', withSafeGit(['rev-parse', '--abbrev-ref', 'HEAD']), { env: engineGitEnv(), cwd: this.worktree.workDir || this.worktree.dir, encoding: 'utf8', windowsHide: true, timeout: 10000 }).trim();
       return b && b !== 'HEAD' ? b : null;
     } catch { return null; }
   },

@@ -17,6 +17,7 @@
 const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
+const { engineGitEnv, withSafeGit } = require('@craftorio/engine/engine/engine-git');
 const {
   onScreenBounds,
   sideWindowOptions,
@@ -131,7 +132,7 @@ function readAt({ base, file }, url) {
   if (!at) return fs.promises.readFile(file);
   const relPath = path.relative(base, file).split(path.sep).join('/');
   return new Promise((resolve, reject) => {
-    execFile('git', ['show', `${at[1]}:${relPath}`], { cwd: base, encoding: 'buffer', maxBuffer: 32 * 1024 * 1024, windowsHide: true }, (err, out) => (err ? reject(err) : resolve(out)));
+    execFile('git', withSafeGit(['show', `${at[1]}:${relPath}`]), { env: engineGitEnv(), cwd: base, encoding: 'buffer', maxBuffer: 32 * 1024 * 1024, windowsHide: true }, (err, out) => (err ? reject(err) : resolve(out)));
   });
 }
 

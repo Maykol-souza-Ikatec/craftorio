@@ -45,6 +45,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
+const { engineGitEnv, withSafeGit } = require('../../../engine/engine-git');
 const DocModel = require('@craftorio/shared/doc-model');
 const { parseRepoUrl } = require('@craftorio/shared/platforms');
 const { gitOut } = require('@craftorio/engine/service/common');
@@ -83,7 +84,7 @@ const TITLE = { intent: ['Intent', 'Intenção'], spec: ['Spec', 'Spec'], plan: 
 const TO_WRITE = ['To be written with the writer.', 'A escrever com o writer.'];
 
 function git(dir, args) {
-  return execFileSync('git', args, { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true }).trim();
+  return execFileSync('git', withSafeGit(args), { env: engineGitEnv(), cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true }).trim();
 }
 const gitOrNull = gitOut;
 

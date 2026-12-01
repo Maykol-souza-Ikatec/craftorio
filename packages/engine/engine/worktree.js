@@ -24,6 +24,7 @@ const path = require('path');
 const { execFile } = require('child_process');
 const { unlinkBuildTarget } = require('./build-cache');
 const { unlinkDeps } = require('./deps-cache');
+const { engineGitEnv, withSafeGit } = require('./engine-git');
 const { ownerAlive, readOwner } = require('../domains/run/run-owner');
 const { samePath: platformSamePath } = require('../domains/machine/platform-paths');
 
@@ -35,11 +36,12 @@ function authArgs() {
   try { return require('../domains/workspace/workspace').gitAuthArgs(); } catch { return []; }
 }
 
-// #198: `env` (the SSH probe's GIT_SSH_COMMAND, push-access.js sshProbe) is added to process.env; prompts stay off
+// the engine's git in a clone or worktree: no fsmonitor, no hook, the allowlisted environment (engine-git.js);
+// #198: `env` (the SSH probe's GIT_SSH_COMMAND, push-access.js sshProbe) is added on top; prompts stay off
 function git(args, cwd, { timeout = GIT_TIMEOUT_MS, auth = false, env: extraEnv = {} } = {}) {
-  const env = { ...process.env, ...extraEnv, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' };
+  const env = engineGitEnv(process.env, extraEnv);
   return new Promise((resolve, reject) => {
-    execFile('git', [...(auth ? authArgs() : []), ...args], { cwd, env, timeout, windowsHide: true, maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
+    execFile('git', withSafeGit([...(auth ? authArgs() : []), ...args]), { cwd, env, timeout, windowsHide: true, maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
       // no stderr: say how it ended (exit code, signal or timeout), not only the command line
       if (err) reject(new Error(`git ${gitCommand(args)} failed: ${gitStderr(stderr) || `${err.message.trim()} (${err.killed ? 'killed after the timeout' : `exit code ${err.code ?? '?'}${err.signal ? `, signal ${err.signal}` : ''}`})`}`));
       else resolve(String(stdout).trim());

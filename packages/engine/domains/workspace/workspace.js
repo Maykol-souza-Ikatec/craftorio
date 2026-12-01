@@ -24,6 +24,7 @@ const { execFile, execFileSync } = require('child_process');
 const { fileURLToPath } = require('url');
 const { resolveCommand } = require('../../engine/providers');
 const { simulationOnly } = require('../../engine/simulation');
+const { engineGitEnv, withSafeGit } = require('../../engine/engine-git');
 const I18n = require('@craftorio/shared/i18n');
 // the preferences (settings.json): settings.js, a low-level utility the engine may require too (#862), re-exported here
 const {
@@ -379,10 +380,11 @@ function explainGitError(args, stderr) {
 // #639: `env` replaces process.env as the base (git ls-remote passes the allowlisted one); `timeout` in ms.
 // A missing git rejects with code 'ENOENT', a git stopped by the timeout with code 'ETIMEDOUT'.
 // #79: `auth` false leaves out the app's credential helper (gitAuthArgs): git as the runs' agents run it.
+// The engine's hardening (engine-git.js): no fsmonitor, no hook, the allowlisted environment of `env`.
 function execGit(args, cwd, { env: baseEnv = process.env, timeout = 0, auth = true } = {}) {
-  const env = { ...baseEnv, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' };
+  const env = engineGitEnv(baseEnv);
   return new Promise((resolve, reject) => {
-    execFile('git', [...(auth ? gitAuthArgs() : []), ...args], { cwd, env, timeout, windowsHide: true, maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
+    execFile('git', withSafeGit([...(auth ? gitAuthArgs() : []), ...args]), { cwd, env, timeout, windowsHide: true, maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
       if (err?.code === 'ENOENT') reject(Object.assign(new Error('git was not found: install git and make sure it is on the PATH.'), { code: 'ENOENT' }));
       else if (err?.killed && timeout) reject(Object.assign(new Error(`git ${args[0]} timed out after ${Math.round(timeout / 1000)} s.`), { code: 'ETIMEDOUT' }));
       else if (err) reject(new Error(explainGitError(args, stderr || err.message)));

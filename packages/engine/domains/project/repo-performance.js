@@ -18,6 +18,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { execFile } = require('child_process');
+const { engineGitEnv, withSafeGit } = require('../../engine/engine-git');
 const { readEvents } = require('../supervisor/supervisor');
 const { STYLE_FILE } = require('../../engine/test-ids');
 
@@ -34,7 +35,7 @@ const clip = (s, n) => { s = String(s ?? '').trim(); return s.length > n ? `${s.
 
 function git(args, cwd) {
   return new Promise((resolve) => {
-    execFile('git', args, { cwd, windowsHide: true, maxBuffer: 64 * 1024 * 1024 }, (err, out) => resolve(err ? null : String(out)));
+    execFile('git', withSafeGit(args), { env: engineGitEnv(), cwd, windowsHide: true, maxBuffer: 64 * 1024 * 1024 }, (err, out) => resolve(err ? null : String(out)));
   });
 }
 

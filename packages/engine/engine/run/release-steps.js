@@ -7,6 +7,7 @@
 'use strict';
 
 const { execFileSync } = require('child_process');
+const { engineGitEnv, withSafeGit } = require('../engine-git');
 const fs = require('fs');
 const { previousTag } = require('../../domains/releases/release-city');
 const {
@@ -24,7 +25,7 @@ async function previousReleaseTag(dir, version) {
   const tag = await previousTag(dir, version);
   if (tag || releaseSemver(version)) return tag || '';
   try {
-    return execFileSync('git', ['describe', '--tags', '--abbrev=0', 'HEAD'], { cwd: dir, encoding: 'utf8', windowsHide: true, timeout: 30000, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    return execFileSync('git', withSafeGit(['describe', '--tags', '--abbrev=0', 'HEAD']), { env: engineGitEnv(), cwd: dir, encoding: 'utf8', windowsHide: true, timeout: 30000, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
   } catch {
     return '';
   }

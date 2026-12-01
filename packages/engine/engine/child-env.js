@@ -96,6 +96,8 @@ const { VARIABLE_NAME } = require('./run/field-rules');
 /**
  * `parent` (process.env by default) reduced to the allowlist, plus the tokens of `platforms`
  * ('gh', 'glab') and the exact names in `passthrough`.
+ * @param {Record<string, string | undefined>} [parent]
+ * @param {{ platforms?: string[], passthrough?: string[] }} [options]
  */
 function childEnv(parent = process.env, { platforms = [], passthrough = [] } = {}) {
   const prefixes = [...ALLOWED_PREFIXES, ...platforms.flatMap((p) => PLATFORM_PREFIXES[p] || [])];

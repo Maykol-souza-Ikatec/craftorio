@@ -11,6 +11,7 @@
 const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
+const { engineGitEnv, withSafeGit } = require('../../engine/engine-git');
 const { readAppSessions } = require('../../domains/session/app-sessions');
 const { resolveCommand } = require('../../engine/providers');
 const simulation = require('../../engine/simulation');
@@ -37,7 +38,7 @@ const CACHE_MS = 60e3;
 const RUN_CHOICES = 300;
 
 const shortstat = (repo, commit) => new Promise((resolve) => {
-  execFile('git', ['-C', repo, 'diff', '--shortstat', `${commit}^1`, commit], { timeout: 15e3, windowsHide: true }, (err, out) => {
+  execFile('git', withSafeGit(['-C', repo, 'diff', '--shortstat', `${commit}^1`, commit]), { env: engineGitEnv(), timeout: 15e3, windowsHide: true }, (err, out) => {
     if (err) { resolve(null); return; }
     const n = (re) => Number(String(out).match(re)?.[1] || 0);
     resolve(n(/(\d+) insertion/) + n(/(\d+) deletion/));

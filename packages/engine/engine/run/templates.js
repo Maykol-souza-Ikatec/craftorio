@@ -13,6 +13,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { execFileSync } = require('child_process');
+const { engineGitEnv, withSafeGit } = require('../engine-git');
 const yaml = require('js-yaml');
 const nunjucks = require('nunjucks');
 const I18n = require('@craftorio/shared/i18n');
@@ -111,7 +112,7 @@ tpl.addFilter('version_major', (v, fallback = '') => majorOf(String(v ?? '').tri
 tpl.addFilter('git_commits', (dir, base) => {
   if (!dir || !base || !fs.existsSync(String(dir))) return '';
   try {
-    return execFileSync('git', ['log', '--oneline', '--no-decorate', '-n', '30', `${base}..HEAD`], { cwd: String(dir), encoding: 'utf8', windowsHide: true, timeout: 10000, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    return execFileSync('git', withSafeGit(['log', '--oneline', '--no-decorate', '-n', '30', `${base}..HEAD`]), { env: engineGitEnv(), cwd: String(dir), encoding: 'utf8', windowsHide: true, timeout: 10000, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
   } catch { return ''; }
 });
 
@@ -120,7 +121,7 @@ tpl.addFilter('git_commits', (dir, base) => {
 const gitOut = (dir, args) => {
   if (!dir || !fs.existsSync(String(dir))) return '';
   try {
-    return execFileSync('git', args, { cwd: String(dir), encoding: 'utf8', windowsHide: true, timeout: 10000, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    return execFileSync('git', withSafeGit(args), { env: engineGitEnv(), cwd: String(dir), encoding: 'utf8', windowsHide: true, timeout: 10000, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
   } catch { return ''; }
 };
 // `git log --stat` of a folder's checkout since a base ref (the files and lines each commit changed)

@@ -16,6 +16,7 @@
 'use strict';
 
 const { execFileSync } = require('child_process');
+const { engineGitEnv, withSafeGit } = require('../engine-git');
 const fs = require('fs');
 const path = require('path');
 const I18n = require('@craftorio/shared/i18n');
@@ -63,7 +64,7 @@ function roundLogName(stepId, visit, reruns) {
 function testedTree(dir) {
   if (!dir) return { commit: null, clean: false };
   try {
-    const out = execFileSync('git', ['status', '--porcelain=v2', '--branch'], { cwd: dir, encoding: 'utf8', windowsHide: true, timeout: 30000, stdio: ['ignore', 'pipe', 'ignore'] });
+    const out = execFileSync('git', withSafeGit(['status', '--porcelain=v2', '--branch']), { env: engineGitEnv(), cwd: dir, encoding: 'utf8', windowsHide: true, timeout: 30000, stdio: ['ignore', 'pipe', 'ignore'] });
     const lines = out.split('\n').map((l) => l.replace(/\r$/, '')).filter(Boolean);
     const commit = lines.map((l) => /^# branch\.oid ([0-9a-f]{40,64})$/.exec(l)?.[1]).find(Boolean) || null;
     return { commit, clean: !!commit && lines.every((l) => l.startsWith('#')) };

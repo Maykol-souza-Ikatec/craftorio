@@ -29,6 +29,7 @@
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
+const { engineGitEnv, withSafeGit } = require('./engine-git');
 const {
   escapeRegExp,
   withoutComments,
@@ -53,7 +54,7 @@ const isTest = (f) => TEST.test(f) && !/(^|\/)(node_modules|fixtures)\//.test(f)
 const isSlow = (f) => SLOW.test(f);
 
 function git(root, args) {
-  return execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true, maxBuffer: 64e6 });
+  return execFileSync('git', withSafeGit(args), { env: engineGitEnv(), cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true, maxBuffer: 64e6 });
 }
 const lines = (s) => String(s || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map(slash);
 

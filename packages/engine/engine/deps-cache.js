@@ -62,6 +62,7 @@ const { workspaceFolders } = require('../domains/project/npm-workspaces');
 const { runShim } = require('../domains/machine/shell');
 const { childEnv: allowlistedEnv } = require('./child-env');
 const { AGENT_ENV } = require('./capabilities');
+const { engineGitEnv, withSafeGit } = require('./engine-git');
 
 // First match wins (npm uses npm-shrinkwrap.json over package-lock.json)
 const MANAGERS = [
@@ -592,7 +593,7 @@ const DEPS_EXCLUDE = 'node_modules';
 function excludeDepsLink(workDir, log = () => {}) {
   try {
     const { execFileSync } = require('child_process');
-    const rel = execFileSync('git', ['rev-parse', '--git-path', 'info/exclude'], { cwd: workDir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true }).trim();
+    const rel = execFileSync('git', withSafeGit(['rev-parse', '--git-path', 'info/exclude']), { env: engineGitEnv(), cwd: workDir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true }).trim();
     if (!rel) return false;
     const file = path.resolve(workDir, rel);
     const text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
