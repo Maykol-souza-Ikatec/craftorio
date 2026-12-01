@@ -1552,7 +1552,7 @@
     };
     window.showToast?.(title, detail || '', null, null, { action: { label: t('common.undo'), run } });
   }
-  const numbers = (x) => refs(x).map(RoadmapModel.issueLabel).join(', '); // #207: "L-<n>" for a local issue
+  const numbers = (x) => refs(x).map(RoadmapModel.issueLabel).join(', '); // #207: "L-n" for a local issue
   const brief = (text, max = 40) => (String(text).length > max ? `${String(text).slice(0, max - 1)}…` : String(text));
   const stageName = (stage, s) => (stage?.name ? `stage "${brief(stage.name)}"` : `stage ${s + 1}`);
 

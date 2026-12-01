@@ -88,7 +88,7 @@
   const NO_PROJECT = 'Choose a project in the Backlog first: the Product Owner plans for the project of the Backlog\'s project select.';
   const $p = (sel) => document.querySelector(sel);
   const actions = () => window.BacklogActions;
-  const RM = () => globalThis.RoadmapModel; // #207: issueOf by issue key ("L-<n>" a local issue, a number the platform's, else the local one: issueKeyOf)
+  const RM = () => globalThis.RoadmapModel; // #207: issueOf by issue key ("L-n" a local issue, a number the platform's, else the local one: issueKeyOf)
   const issueOf = (n) => { const all = actions()?.data()?.issues || [], key = RM() ? RM().issueKeyOf(n, { issues: all }) : n; return all.find((i) => (RM() ? RM().issueKey(i) : i.number) === key); };
   const avatar = (st = 'idle') => (window.Robots ? Robots.svg('product-owner', st, { bubble: false, plaque: '' }) : '');
   // #148: the simulated answers the picker forces (ids of MOCK_SCENARIOS, packages/engine/domains/po/product-owner.js); `mode`:
@@ -336,7 +336,7 @@
 
   // ---- rendering ---------------------------------------------------------------------------------
   const issueRef = (n) => {
-    const i = issueOf(n), label = (i && globalThis.RoadmapModel?.issueLabel?.(i)) || `#${n}`; // #207: "L-<n>" for a local issue
+    const i = issueOf(n), label = (i && globalThis.RoadmapModel?.issueLabel?.(i)) || `#${n}`; // #207: "L-n" for a local issue
     return i?.url ? `<a class="badge po-issue" href="${esc(i.url)}" target="_blank" rel="noopener" title="${esc(i.title)}">${esc(label)}</a>` : `<span class="badge po-issue">${esc(label)}</span>`;
   };
   // #215: the time as the roadmap shows it ("1 h 45 min"); the roadmap's history estimate first
@@ -895,7 +895,7 @@
   };
   $p('#po-attached').onclick = (e) => {
     const one = e.target.closest('[data-po-unattach-issue]');
-    if (one) po.attached = po.attached.filter((n) => String(n) !== one.dataset.poUnattachIssue); // #207: a key, "L-<n>" or a number
+    if (one) po.attached = po.attached.filter((n) => String(n) !== one.dataset.poUnattachIssue); // #207: a key, "L-n" or a number
     else if (e.target.closest('[data-po-unattach-all]')) po.attached = [];
     else return;
     render();
@@ -930,7 +930,7 @@
     if (extra) {
       const box = extra.closest('[data-group]');
       const key = `${box.dataset.msg}:${box.dataset.group}`;
-      const x = RM() ? RM().issueKeyOf(extra.dataset.poExtra) : Number(extra.dataset.poExtra); // #207: "L-<n>" a local issue
+      const x = RM() ? RM().issueKeyOf(extra.dataset.poExtra) : Number(extra.dataset.poExtra); // #207: "L-n" a local issue
       po.extras[key] = extra.checked ? [...extrasOf(key).filter((y) => y !== x), x] : extrasOf(key).filter((y) => y !== x);
       return;
     }

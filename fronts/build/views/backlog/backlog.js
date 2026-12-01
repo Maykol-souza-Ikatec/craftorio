@@ -712,7 +712,7 @@
     setRelease: (id) => { bl.release = String(id || ''); save(RELEASE_KEY, bl.release); render(); },
   });
 
-  const issueOf = (key) => (bl.data?.issues || []).find((i) => RoadmapModel.issueKey(i) === RoadmapModel.issueKeyOf(key)); // #207: the loaded issue of key `key` ("L-<n>", a number, or the attribute's text)
+  const issueOf = (key) => (bl.data?.issues || []).find((i) => RoadmapModel.issueKey(i) === RoadmapModel.issueKeyOf(key)); // #207: the loaded issue of key `key` ("L-n", a number, or the attribute's text)
 
   // ---- rendering ---------------------------------------------------------------------------
   const matches = (i) => {
@@ -1579,7 +1579,7 @@
       if (gate) { openGate(gate); return; }
       const enrich = e.target.closest('[data-enrich]'), onMap = e.target.closest('[data-show-map]'); // #375: the issue's impact preview on its project's city
       if (onMap) { bl.menu = null; window.ProjectCityImpact?.showIssue(bl.projectId, issueOf(onMap.dataset.showMap)); return; } if (enrich) { if (enrich.getAttribute('aria-disabled') === 'true') return; bl.menu = null; render(); enrichIssue(enrich.dataset.enrich); return; }
-      // #238: an issue's actions menu, its Archive, and Restore (#207: by issue key, "L-<n>" a local issue)
+      // #238: an issue's actions menu, its Archive, and Restore (#207: by issue key, "L-n" a local issue)
       const menu = e.target.closest('[data-menu]'), arch = e.target.closest('[data-archive]'), back = e.target.closest('[data-restore]'), keyAt = (el, k) => RoadmapModel.issueKeyOf(el.dataset[k]);
       if (menu) { bl.menu = bl.menu === keyAt(menu, 'menu') ? null : keyAt(menu, 'menu'); render(); return; }
       if (arch) { if (arch.getAttribute('aria-disabled') === 'true') return; bl.menu = null; render(); await archive([keyAt(arch, 'archive')]); return; }
