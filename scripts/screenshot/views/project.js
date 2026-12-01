@@ -50,6 +50,7 @@
 // #202: --tab health --mode lizard-prompt: the "install lizard?" prompt (TSX, Python, Rust files unmeasured, no
 // lizard on the engine's machine); --mode lizard-hint: the same without a one-click command, the install prose.
 // #137: --mode filed-closed: that filed finding after its run, issue #10 closed by its merged PR.
+// #197: --mode fork | fork-synced: the demo project as a fork of a local original (views/projects.js demoFork).
 // #154: the Security tab (security): the demo repository with a lock file, a Dockerfile and CI workflows, its
 // tools run once on the recorded outputs (packages/engine/domains/security/security-demo.js): a finding of each
 // severity, the tools in one line. A finding open: --click "[data-testid=security-finding-more]"; every tool:
@@ -66,6 +67,7 @@ const path = require('path');
 const { largeProjectFixture } = require('../helpers');
 const { demoPerformanceRuns } = require('./analytics');
 const { demoConflictMap } = require('./backlog');
+const { demoFork } = require('./projects');
 const { demoLocalMerge } = require('./releases');
 const { demoRoadmap } = require('./roadmap');
 const { demoChildRuns, demoRunHistory } = require('./workflows');
@@ -477,6 +479,12 @@ function seed({ appDir, args, projects, ws, project }) {
   demoRunHistory(ws, project.id);
   if (args.tab === 'security' || SECURITY_MODES.includes(args.mode)) seedSecurity(args, ws, project);
   if (args.tab === 'security') return;
+  // #197: --mode fork | fork-synced: the project is a fork behind the original (its head's "Behind the original"
+  // line with Sync with the original) or with nothing to bring in (the button disabled with its reason)
+  if (!args.tab && (args.mode === 'fork' || args.mode === 'fork-synced')) {
+    demoFork(ws, projects, project, { behind: args.mode === 'fork' ? 3 : 0 });
+    return;
+  }
   // #729: --mode workflows gives the Overview's Workflows block the wizard's picks as cards
   if (!args.tab && args.mode === 'workflows') {
     projects.updateProject(ws.projects, project.id, {
@@ -692,7 +700,7 @@ async function afterOpen({ args, click, js, project }) {
 
 module.exports = {
   afterOpen,
-  modes: ['analyzing', 'security', 'security-empty', 'security-filed', 'security-first', 'security-missing', 'security-running', 'city', 'city-agents', 'city-issue', 'city-large', 'city-no-folder', 'city-release', 'city-stage', 'city-unmeasured', 'empty', 'error', 'facts-large', 'large', 'lizard-hint', 'lizard-prompt', 'loading', 'map-refresh', 'never', 'next-steps', 'next-steps-deps', 'next-steps-deps-failed', 'next-steps-detected', 'next-steps-empty', 'next-steps-no-repo', 'no-folder', 'no-runs', 'not-git', 'seeds', 'seeds-error', 'seeds-running', 'workflows'],
+  modes: ['analyzing', 'security', 'security-empty', 'security-filed', 'security-first', 'security-missing', 'security-running', 'city', 'city-agents', 'city-issue', 'city-large', 'city-no-folder', 'city-release', 'city-stage', 'city-unmeasured', 'empty', 'error', 'facts-large', 'fork', 'fork-synced', 'large', 'lizard-hint', 'lizard-prompt', 'loading', 'map-refresh', 'never', 'next-steps', 'next-steps-deps', 'next-steps-deps-failed', 'next-steps-detected', 'next-steps-empty', 'next-steps-no-repo', 'no-folder', 'no-runs', 'not-git', 'seeds', 'seeds-error', 'seeds-running', 'workflows'],
   open,
   run: true,
   seed,
