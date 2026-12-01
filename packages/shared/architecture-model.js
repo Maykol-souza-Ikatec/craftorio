@@ -56,39 +56,50 @@
   const MEASURED_IN_APP = ['JavaScript', 'TypeScript'];
   const LIZARD_INSTALL = 'pip install lizard'; // the one tool the app runs itself for the other languages
   const ANY_LANGUAGE_TOOL = 'lizard (any other language)';
-  // #202: the extensions lizard reads, with the name the install prompt shows (JSX and TSX by name: the app
-  // does not measure them itself)
-  const LIZARD_EXTENSIONS = {
-    '.c': 'C',
-    '.cc': 'C++',
-    '.cjs': 'JavaScript',
-    '.cpp': 'C++',
-    '.cs': 'C#',
-    '.cts': 'TypeScript',
+  // #202: the extensions lizard reads; the install prompt names them as LANGUAGES does, except these (JSX and
+  // TSX by name: the app does not measure them itself; the others LANGUAGES does not list)
+  const LIZARD_EXTENSIONS = [
+    '.c',
+    '.cc',
+    '.cjs',
+    '.cpp',
+    '.cs',
+    '.cts',
+    '.cxx',
+    '.erl',
+    '.go',
+    '.h',
+    '.hpp',
+    '.java',
+    '.js',
+    '.jsx',
+    '.kt',
+    '.kts',
+    '.lua',
+    '.m',
+    '.mjs',
+    '.mts',
+    '.php',
+    '.py',
+    '.rb',
+    '.rs',
+    '.scala',
+    '.sol',
+    '.swift',
+    '.ts',
+    '.tsx',
+  ];
+  const LIZARD_NAMES = {
     '.cxx': 'C++',
     '.erl': 'Erlang',
-    '.go': 'Go',
-    '.h': 'C',
-    '.hpp': 'C++',
-    '.java': 'Java',
-    '.js': 'JavaScript',
     '.jsx': 'JSX',
-    '.kt': 'Kotlin',
-    '.kts': 'Kotlin',
     '.lua': 'Lua',
     '.m': 'Objective-C',
-    '.mjs': 'JavaScript',
-    '.mts': 'TypeScript',
-    '.php': 'PHP',
-    '.py': 'Python',
-    '.rb': 'Ruby',
-    '.rs': 'Rust',
     '.scala': 'Scala',
     '.sol': 'Solidity',
-    '.swift': 'Swift',
-    '.ts': 'TypeScript',
     '.tsx': 'TSX',
   };
+  const lizardLanguage = (extension) => LIZARD_NAMES[extension] || LANGUAGES[extension];
   const INLINE_SCRIPT_REASON = 'its inline <script> blocks are not measured: neither the app nor lizard reads code inside HTML';
 
   // `{a => b}/c` or `a => b` (a --numstat rename) → [old, new]
@@ -271,11 +282,16 @@
     return null;
   }
 
-  function languageOf(file) {
+  // a file's extension, lower case ('' for none or a dot file); #202: shared by languageOf and unmeasuredCode
+  function extensionOf(file) {
     const base = file.split('/').pop();
-    if (/^Dockerfile/.test(base)) return 'Dockerfile';
     const dot = base.lastIndexOf('.');
-    return (dot > 0 && LANGUAGES[base.slice(dot).toLowerCase()]) || 'Other';
+    return dot > 0 ? base.slice(dot).toLowerCase() : '';
+  }
+
+  function languageOf(file) {
+    if (/^Dockerfile/.test(file.split('/').pop())) return 'Dockerfile';
+    return LANGUAGES[extensionOf(file)] || 'Other';
   }
 
   // ---------- the model ----------
@@ -340,7 +356,8 @@
 
   // #202: the code files left without a measure, for the Quality tab's "install lizard?" prompt: { count (those
   // lizard reads), extensions and languages (theirs, sorted by extension), lizard_installed, install (lizard's
-  // install command on the engine's machine), files: [{ file, extension, lizard, reason }] (also the HTML files
+  // install command on the engine's machine: null here, the engine adds it to each answer), files: [{ file,
+  // extension, lizard, reason }] (also the HTML files
   // with inline scripts, which nothing measures, outside the count) }
   function unmeasuredCode(input, rows) {
     const lizardInstalled = !!(input && input.lizard_installed);
@@ -348,19 +365,17 @@
     const files = [];
     for (const r of rows) {
       if (r.complexity !== null) continue;
-      const base = r.file.split('/').pop();
-      const dot = base.lastIndexOf('.');
-      const extension = dot > 0 ? base.slice(dot).toLowerCase() : '';
-      if (extension in LIZARD_EXTENSIONS) files.push({ file: r.file, extension, lizard: true, reason });
+      const extension = extensionOf(r.file);
+      if (LIZARD_EXTENSIONS.includes(extension)) files.push({ file: r.file, extension, lizard: true, reason });
     }
     const extensions = [...new Set(files.map((f) => f.extension))].sort();
-    const languages = [...new Set(extensions.map((e) => LIZARD_EXTENSIONS[e]))];
+    const languages = [...new Set(extensions.map(lizardLanguage))];
     const count = files.length;
     const kept = new Set(rows.map((r) => r.file));
     for (const file of (input && input.inline_scripts) || []) {
-      if (kept.has(file)) files.push({ file, extension: file.slice(file.lastIndexOf('.')).toLowerCase(), lizard: false, reason: INLINE_SCRIPT_REASON });
+      if (kept.has(file)) files.push({ file, extension: extensionOf(file), lizard: false, reason: INLINE_SCRIPT_REASON });
     }
-    return { count, extensions, files, install: (input && input.lizard_install) || null, languages, lizard_installed: lizardInstalled };
+    return { count, extensions, files, install: null, languages, lizard_installed: lizardInstalled };
   }
 
   // The three longest functions and what looks wrong in a tool's output (a failed check is shown)

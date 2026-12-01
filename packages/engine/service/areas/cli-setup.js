@@ -23,6 +23,7 @@ const {
   installCommands,
   signInCommands,
 } = require('../../domains/machine/install-commands');
+const { probePython } = require('../../domains/machine/python-probe');
 const {
   clientError,
   cliEnv,
@@ -42,7 +43,7 @@ const TIME_LIMIT_MS = { install: 30 * 60 * 1000, login: 15 * 60 * 1000 };
 const DEVICE_CODE = /code\s*:\s*([A-Z0-9]{4,}(?:-[A-Z0-9]{4,})+)/i;
 const URL_PATTERN = /https?:\/\/[^\s"'<>]+/;
 
-const knownIds = (platform) => new Set([...Object.keys(installCommands(platform, { brew: false })), ...Object.keys(signInCommands())]);
+const knownIds = (platform) => new Set([...Object.keys(installCommands(platform, { brew: false, python: false, pipx: false })), ...Object.keys(signInCommands())]);
 
 // the shell that runs one command line without a terminal (cmd.exe /c on Windows, like terminals.js
 // commandSpec but closing when the command ends)
@@ -90,6 +91,8 @@ function createCliSetup({ spawn, check, emit, platform = process.platform, cwd =
 
   // resolves at once with the job (never waits for the process); a 400 for an unknown CLI or action
   async function start({ id, action } = {}) {
+    // #202: lizard's command depends on this machine's Python and pipx, probed off the main thread first
+    if (id === 'lizard' && action === 'install') await probePython().catch(() => null);
     const command = commandOf(id, action);
     // one job per CLI at a time: a second click follows the running one
     const running = [...jobs.values()].find((j) => j.id === id && j.status === 'running');

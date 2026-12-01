@@ -29,10 +29,7 @@ const {
 const { AGENT_ENV } = require('./capabilities');
 const { childEnv } = require('./child-env');
 const { runShim } = require('../domains/machine/shell');
-const {
-  setBrewLookup,
-  setPythonLookup,
-} = require('../domains/machine/install-commands');
+const { setBrewLookup } = require('../domains/machine/install-commands');
 const { toolsBinDir } = require('../domains/machine/tool-download');
 const registry = require('@craftorio/shared/providers');
 const { emptyUsage } = require('@craftorio/shared/providers/usage');
@@ -208,7 +205,19 @@ const windowsExtraDirs = () => [
   path.join(process.env.APPDATA || '', 'npm'),
   // #202: `pip install --user` (lizard): %APPDATA%\Python\Python3x\Scripts
   ...(process.env.APPDATA ? pythonUserDirs(path.join(process.env.APPDATA, 'Python'), /^Python3\d+$/i, 'Scripts') : []),
+  ...storePythonDirs(),
 ];
+
+// #202: the Microsoft Store's Python keeps `pip install --user` scripts in its package folder:
+// %LOCALAPPDATA%\Packages\PythonSoftwareFoundation.Python.3.x_…\LocalCache\local-packages\Python3x\Scripts
+function storePythonDirs() {
+  if (!process.env.LOCALAPPDATA) return [];
+  const root = path.join(process.env.LOCALAPPDATA, 'Packages');
+  try {
+    return fs.readdirSync(root).filter((n) => /^PythonSoftwareFoundation\.Python\.3/i.test(n))
+      .flatMap((n) => pythonUserDirs(path.join(root, n, 'LocalCache', 'local-packages'), /^Python3\d+$/i, 'Scripts'));
+  } catch { return []; }
+}
 const windowsDirs = () => [...(process.env.PATH || '').split(path.delimiter), ...windowsExtraDirs()].filter(Boolean);
 
 // #397: the folders the lookup searches beyond PATH that exist now, read again on every launch (a
@@ -234,34 +243,6 @@ const suffixedName = (cmd) => (n) => n.toLowerCase().startsWith(`${cmd}-`) && /-
 // no PATH lookup elsewhere. Also install-commands' lookup for a call without `brew` (#401).
 const homebrewInstalled = (platform = process.platform) => platform === 'darwin' && !!resolveCommand('brew');
 setBrewLookup(() => homebrewInstalled());
-
-// #202: the Python (>= 3.8, with pip) and pipx of this machine, for install-commands.js's lizard install:
-// { python: the command that runs it | null, pipx }. `<python> -m pip --version` names pip's Python
-// ("pip 24.0 from … (python 3.12)"); the Microsoft Store's python.exe stub prints none, so it does not count.
-// Kept a minute: each facts read asks for lizard's command.
-const PYTHON_CANDIDATES = { win32: [['python', []], ['py', ['-3']]], other: [['python3', []], ['python', []]] };
-const PYTHON_TTL_MS = 60e3;
-const LINUX_PACKAGE_MANAGERS = ['apt-get', 'dnf', 'pacman', 'zypper'];
-let pythonFound = null;
-function pythonInstalled() {
-  if (pythonFound && Date.now() - pythonFound.at < PYTHON_TTL_MS) return pythonFound.value;
-  let python = null;
-  for (const [cmd, pre] of PYTHON_CANDIDATES[process.platform === 'win32' ? 'win32' : 'other']) {
-    const r = resolveCommand(cmd);
-    if (!r || r.shell) continue; // a real executable (python.exe, py.exe), never a .cmd shim
-    const out = spawnSync(r.file, [...pre, '-m', 'pip', '--version'], { encoding: 'utf8', timeout: 10e3, windowsHide: true });
-    const m = /\(python (\d+)\.(\d+)/i.exec(String(out.stdout || ''));
-    if (m && (Number(m[1]) > 3 || (Number(m[1]) === 3 && Number(m[2]) >= 8))) {
-      python = [cmd, ...pre].join(' ');
-      break;
-    }
-  }
-  const pkg = process.platform === 'linux' ? LINUX_PACKAGE_MANAGERS.find((cmd) => resolveCommand(cmd)) || null : null;
-  const value = { python, pipx: !!resolveCommand('pipx'), pkg };
-  pythonFound = { at: Date.now(), value };
-  return value;
-}
-setPythonLookup(() => pythonInstalled());
 
 // resolveCommand without blocking the process (#389: listing every PATH folder for a CLI that is not
 // installed took seconds on Windows), same answer: the folders are read in parallel, async.

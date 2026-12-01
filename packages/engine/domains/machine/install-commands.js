@@ -16,7 +16,8 @@
 // pipx is there, else with `<python> -m pip install --user lizard` (a Python >= 3.8 with pip found), else the
 // platform's Python first (winget Python.Python.3.12 for this user, Homebrew's python with pipx, Linux's package
 // manager's python3 and pipx; else prose naming the distribution's package). Whether Python and pipx are there comes from `{ python, pipx }` (python: the
-// command that runs it, or true), else from the lookup providers.js registers (`setPythonLookup`), else neither.
+// command that runs it, or true), else from the last probe of python-probe.js (`setPythonLookup`), else neither.
+// lizardInstallCommands: all the variants, for terminals.js's allow list.
 
 let brewLookup = () => false;
 // #401: how a call without `brew` learns whether Homebrew is installed
@@ -27,10 +28,14 @@ function setBrewLookup(fn) {
 const NO_PYTHON = () => ({ python: null, pipx: false });
 let pythonLookup = NO_PYTHON;
 // #202: how a call without `python` / `pipx` learns them: () => { python: command | null, pipx: boolean, pkg:
-// Linux's package manager ('apt-get' | 'dnf' | 'pacman' | 'zypper' | null) }
+// Linux's package manager (one of LINUX_PACKAGE_MANAGERS, or null) }. Synchronous and cheap: python-probe.js
+// registers the last answer of its probe, never a probe itself.
 function setPythonLookup(fn) {
   pythonLookup = typeof fn === 'function' ? fn : NO_PYTHON;
 }
+// #202: the commands that run a Python, in the order python-probe.js tries them
+const PYTHON_COMMANDS = { win32: ['python', 'py -3'], other: ['python3', 'python'] };
+const pythonCommandsOf = (platform) => PYTHON_COMMANDS[platform === 'win32' ? 'win32' : 'other'];
 
 // #202: per-user Python of winget's Python.Python.3.12 (--scope user), run by its path: the PATH of the
 // terminal that installed it is not updated yet
@@ -43,11 +48,14 @@ const LINUX_PIPX = {
   pacman: 'sudo pacman -S --needed --noconfirm python python-pipx',
   zypper: 'sudo zypper install -y python3 python3-pipx',
 };
+// #202: the package managers python-probe.js looks for on Linux (LINUX_PIPX's)
+const LINUX_PACKAGE_MANAGERS = Object.keys(LINUX_PIPX);
 
 // #202: lizard's install command, or null (Linux without Python: the prose of INSTALL_TEXT)
-function lizardCommand(platform, withBrew, { python, pipx }) {
+function lizardCommand(platform, withBrew, { python, pipx, pkg }) {
   const found = python === undefined || pipx === undefined ? pythonLookup() || {} : {};
   const hasPython = python ?? found.python;
+  const manager = pkg ?? found.pkg;
   if (pipx ?? found.pipx) return 'pipx install lizard';
   const win = platform === 'win32';
   if (hasPython) {
@@ -57,8 +65,21 @@ function lizardCommand(platform, withBrew, { python, pipx }) {
   }
   if (win) return `winget install -e --id Python.Python.3.12 --scope user && ${WIN_USER_PYTHON} -m pip install --user lizard`;
   if (platform === 'darwin' && withBrew) return 'brew install python pipx && pipx install lizard';
-  if (platform === 'linux' && LINUX_PIPX[found.pkg]) return `${LINUX_PIPX[found.pkg]} && pipx install lizard`;
+  if (platform === 'linux' && LINUX_PIPX[manager]) return `${LINUX_PIPX[manager]} && pipx install lizard`;
   return null;
+}
+
+// #202: every lizard install command this platform may suggest, whatever its Python, pipx, Homebrew and package
+// manager (terminals.js accepts them all: the command the facts gave stays valid after Python is installed)
+function lizardInstallCommands(platform = process.platform) {
+  const probes = [
+    { python: false, pipx: true },
+    { python: true, pipx: false },
+    ...pythonCommandsOf(platform).map((python) => ({ python, pipx: false })),
+    ...[null, ...LINUX_PACKAGE_MANAGERS].map((pkg) => ({ python: false, pipx: false, pkg })),
+  ];
+  const all = [true, false].flatMap((withBrew) => probes.map((p) => lizardCommand(platform, platform === 'darwin' && withBrew, p)));
+  return [...new Set(all.filter(Boolean))];
 }
 
 // `brew`: whether Homebrew is installed (macOS only); looked up when not given. #202: `python`, `pipx` (lizard).
@@ -156,6 +177,9 @@ module.exports = {
   installDownload,
   installHint,
   installHintKey,
+  LINUX_PACKAGE_MANAGERS,
+  lizardInstallCommands,
+  pythonCommandsOf,
   setBrewLookup,
   setPythonLookup,
   signInCommands,

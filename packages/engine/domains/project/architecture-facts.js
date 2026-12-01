@@ -48,7 +48,11 @@ const {
   measureSource,
 } = require('@craftorio/shared/code-complexity');
 const { resolveCommand } = require('../../engine/providers');
-const { installCommand } = require('../machine/install-commands');
+const {
+  installCommand,
+  installHintKey,
+} = require('../machine/install-commands');
+const { probePython } = require('../machine/python-probe');
 const { simulatedState } = require('../machine/simulated-clis');
 
 const GIT_TIMEOUT_MS = 120e3;
@@ -179,9 +183,11 @@ function parseBlobs(buffer, paths) {
 // JavaScript and TypeScript measured inside the app at `commit` (#385), with code-health.js's core:
 // { functions, files (the paths measured, with or without a function) }; a file that does not
 // parse is not measured
+// the build output and vendored code, never measured (#202: nor listed as unmeasured inline scripts)
+const NOT_MEASURED = [...DEFAULT_EXCLUDES.build, ...DEFAULT_EXCLUDES.vendored].map(globRe);
+const notMeasured = (p) => NOT_MEASURED.some((re) => re.test(p));
 async function measureInApp(folder, commit, files) {
-  const skipped = [...DEFAULT_EXCLUDES.build, ...DEFAULT_EXCLUDES.vendored].map(globRe);
-  const paths = files.map((f) => f.path).filter((p) => measures(p) && !skipped.some((re) => re.test(p)));
+  const paths = files.map((f) => f.path).filter((p) => measures(p) && !notMeasured(p));
   const functions = [];
   const measured = [];
   let parsed = 0;
@@ -199,12 +205,12 @@ async function measureInApp(folder, commit, files) {
 // The app's own measure (JavaScript, TypeScript) and lizard's for the other languages: { tool,
 // metric, functions, files, check, reason, install } (reason / install: why lizard did not measure
 // the other languages, and how to install it), or lizard's own result when the app measured nothing
-// #202: both carry what the Quality tab's "install lizard?" prompt needs: lizard_installed, lizard_install (this
-// machine's one-click command, install-commands.js) and inline_scripts (the HTML files with inline scripts).
+// #202: both carry what the Quality tab's "install lizard?" prompt needs: lizard_installed and inline_scripts (the
+// HTML files with inline scripts); lizard's install command is added per answer (withLizardInstall), not kept.
 async function measureComplexity(folder, commit, files) {
   const lizardFound = simulatedState('lizard') !== 'missing' && !!resolveCommand('lizard');
   const [own, lizard, inline] = await Promise.all([measureInApp(folder, commit, files), measureLizard(folder, commit, lizardFound), inlineScripts(folder, commit, files)]);
-  const prompt = { lizard_installed: lizardFound, lizard_install: lizardFound ? null : installCommand('lizard'), inline_scripts: inline };
+  const prompt = { lizard_installed: lizardFound, inline_scripts: inline };
   if (!own.files.length) return { ...lizard, ...prompt };
   // lizard keeps the files the app did not measure (other languages, and JS/TS it could not parse)
   const ownFiles = new Set(own.files);
@@ -214,14 +220,28 @@ async function measureComplexity(folder, commit, files) {
   return { tool, metric: 'cyclomatic', functions, files: own.files, check: checkComplexity(functions), reason: lizard.reason || null, install: lizard.install || null, ...prompt };
 }
 
-// #202: the HTML files at `commit` with an inline <script> (code nothing measures), outside the excluded folders
+// #202: the HTML files at `commit` with an inline JavaScript <script> (code nothing measures), outside the
+// excluded folders; data blocks (type="application/ld+json", "text/template"...) are not code
 const HTML_FILE = /\.html?$/i;
-const INLINE_SCRIPT = /<script\b(?![^>]*\bsrc\s*=)[^>]*>\s*[^<\s]/i;
+const INLINE_SCRIPT = /<script\b([^>]*)>\s*[^<\s]/gi;
+const SCRIPT_TYPE = /\btype\s*=\s*["']?([^"'\s>]+)/i;
+const JS_TYPE = /^(?:module|(?:text|application)\/(?:x-)?(?:java|ecma)script)$/i;
+const inlineCode = (attrs) => !/\bsrc\s*=/i.test(attrs) && (!SCRIPT_TYPE.test(attrs) || JS_TYPE.test(SCRIPT_TYPE.exec(attrs)[1]));
 async function inlineScripts(folder, commit, files) {
-  const skipped = [...DEFAULT_EXCLUDES.build, ...DEFAULT_EXCLUDES.vendored].map(globRe);
-  const paths = files.map((f) => f.path).filter((p) => HTML_FILE.test(p) && !skipped.some((re) => re.test(p)));
+  const paths = files.map((f) => f.path).filter((p) => HTML_FILE.test(p) && !notMeasured(p));
   const texts = await readBlobs(folder, commit, paths);
-  return Object.keys(texts).filter((p) => INLINE_SCRIPT.test(texts[p])).sort();
+  return Object.keys(texts).filter((p) => [...texts[p].matchAll(INLINE_SCRIPT)].some((m) => inlineCode(m[1]))).sort();
+}
+
+// #202: the facts' answer with lizard's install on this machine, probed now (python-probe.js) rather than kept
+// with the commit's reads: installing Python by hand changes it. install_hint_key: the prose to show when the
+// machine has no one-click command (install-commands.js installHintKey).
+async function withLizardInstall(answer) {
+  const uc = answer.model && answer.model.complexity && answer.model.complexity.unmeasured_code;
+  if (!uc || uc.lizard_installed || !uc.count) return answer;
+  await probePython().catch(() => null);
+  const unmeasured_code = { ...uc, install: installCommand('lizard'), install_hint_key: installHintKey('lizard') };
+  return { ...answer, model: { ...answer.model, complexity: { ...answer.model.complexity, unmeasured_code } } };
 }
 
 // lizard's { tool, metric, functions, check } measured at the checkout, or { status, reason,
@@ -293,12 +313,12 @@ async function readFacts(folder, opts = {}) {
     const reads = await readsAt(folder, commit, commitKey);
     const model = buildModel({ ...reads.sources, head: { commit, date: reads.date }, branch: target.branch, window, exclude, includeMass, includeTests });
     // no file read (git grep failed or timed out): shown, never kept for the commit
-    if (!reads.sources.files.length) return { state: model.commits ? 'ok' : 'no-commits', model, gate: reads.gate };
+    if (!reads.sources.files.length) return withLizardInstall({ state: model.commits ? 'ok' : 'no-commits', model, gate: reads.gate });
     cache.set(key, { model, gate: reads.gate });
     if (cache.size > CACHE_SIZE) cache.delete(cache.keys().next().value);
   }
   const { model, gate } = cache.get(key);
-  return { state: model.commits ? 'ok' : 'no-commits', model, gate };
+  return withLizardInstall({ state: model.commits ? 'ok' : 'no-commits', model, gate });
 }
 
 // The git reads and the complexity tool's of one commit, once for all its models (the hotspots'
