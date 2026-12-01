@@ -90,6 +90,7 @@ const CHECKED = [
   'packages/engine/engine/providers.js',
   'packages/engine/engine/push-access.js',
   'packages/engine/engine/run/accounts.js',
+  'packages/engine/engine/run/affected-round.js',
   'packages/engine/engine/run/checkout.js',
   'packages/engine/engine/run/costs.js',
   'packages/engine/engine/run/field-rules.js',
