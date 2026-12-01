@@ -593,7 +593,7 @@ function normalizeSplits(list, byNumber, history, keyOf = Number, plannable = ()
   const out = [], done = new Set();
   for (const s of list || []) {
     const key = keyOf(s?.issue), issue = byNumber.get(key);
-    if (!issue || done.has(key) || !plannable(issue)) continue;
+    if (!issue || done.has(key) || !plannable(issue) || RoadmapModel.isLocalRef(issue)) continue; // #207: a split is filed on the platform
     done.add(key);
     const split = poSplit.normalizeSplit(s, issue, { complexity: complexityOf(issue), history });
     if (split) out.push(split);
@@ -673,7 +673,7 @@ function backlogReport({ data, activeRuns = [], history = [], workflows = [], qu
     `## Epics (id: title · members · open/closed)\n${epicList.map((e) => `- ${e.id}: ${e.title}${e.state === 'open' ? '' : ' (closed)'} · ${e.members.map((n) => `#${n}`).join(', ') || 'no members'} · ${e.progress?.open ?? 0} open, ${e.progress?.closed ?? 0} closed`).join('\n') || '(none)'}${data?.epicsError ? `\n(${data.epicsError})` : ''}`,
     // #555: a release entry is a line of its own; the stages keep their numbers (the issues' `roadmap stage`, roadmap.move)
     `## Roadmap\n${stages.map((s, n) => (RoadmapModel.isRelease(s) ? `- release ${s.name}${s.status ? ` (${s.status})` : ''}` : `- stage ${RoadmapModel.stageNumber(data.roadmap, n)}${s.name ? ` ${s.name}` : ''}: ${s.items.map((x) => `${(x.issues || []).map(refLabel).join(' + ')} ${x.status}`).join('; ')}`)).join('\n') || '(empty)'}`,
-    `## Finished runs (newest first; agent time without gate waits)\n${history.map((h) => `- ${h.runId} ${h.workflow || ''} ${h.status} · issues ${h.issues.map((n) => `#${n}`).join(', ') || '-'} · complexity ${h.complexity ?? '?'} · ${h.agentMinutes} min · $${h.costUsd.toFixed(2)} · ${Math.round(h.tokens / 1e3)}k tokens${h.conflicts.count ? ` · ${h.conflicts.count} merge conflict(s)${h.conflicts.files.length ? ` in ${h.conflicts.files.join(', ')}` : ''}` : ''}`).join('\n') || '(none)'}`,
+    `## Finished runs (newest first; agent time without gate waits)\n${history.map((h) => `- ${h.runId} ${h.workflow || ''} ${h.status} · issues ${h.issues.map((n) => RoadmapModel.keyLabel(n)).join(', ') || '-'} · complexity ${h.complexity ?? '?'} · ${h.agentMinutes} min · $${h.costUsd.toFixed(2)} · ${Math.round(h.tokens / 1e3)}k tokens${h.conflicts.count ? ` · ${h.conflicts.count} merge conflict(s)${h.conflicts.files.length ? ` in ${h.conflicts.files.join(', ')}` : ''}` : ''}`).join('\n') || '(none)'}`,
     // the conflict map (#150): parallel runs that edit the same file conflict when they merge
     ...[conflictMapSection(conflictMap)].filter(Boolean),
   ];

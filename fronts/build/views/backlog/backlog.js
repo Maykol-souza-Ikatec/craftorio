@@ -1587,7 +1587,7 @@
       if (e.target.closest('.bl-menu, a, [data-approve-outside]')) return;
       const row = e.target.closest('[data-act="toggle"]');
       if (!row) return;
-      const n = row.closest('.bl-issue').dataset.key;
+      const n = RoadmapModel.issueKeyOf(row.closest('.bl-issue').dataset.key);
       if (bl.expanded.has(n)) bl.expanded.delete(n); else bl.expanded.add(n);
       render();
     };

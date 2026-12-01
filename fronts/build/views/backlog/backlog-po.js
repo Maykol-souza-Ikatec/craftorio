@@ -401,7 +401,7 @@
     return `<div class="po-suggested"><div class="small muted">${t('backlog_po.could_join_suggested_not_selected')}</div>
       ${g.suggested.map((s) => {
         const i = issueOf(s.issue);
-        const tip = `${i ? `#${s.issue} ${i.title}` : `#${s.issue}`}${s.reason ? ` · ${s.reason}` : ''}`;
+        const label = RM() ? RM().keyLabel(s.issue) : `#${s.issue}`, tip = `${i ? `${label} ${i.title}` : label}${s.reason ? ` · ${s.reason}` : ''}`;
         return `<label class="check small" title="${esc(tip)}"><input type="checkbox" data-po-extra="${s.issue}"${extrasOf(key).includes(s.issue) ? ' checked' : ''}${done ? ' disabled' : ''} />
           <span>${issueRef(s.issue)} ${esc(i?.title || '')}${s.reason ? ` <span class="muted">${esc(s.reason)}</span>` : ''}</span></label>`;
       }).join('')}</div>`;
@@ -700,7 +700,7 @@
   // ---- applying a proposal (the owner's click) ------------------------------------------------------
   // #785: a recommendation as it goes to the roadmap or the Assign dialog: only what was chosen, with the owner's changes
   const withEdits = (g, key) => window.BacklogPoOptions.withEdits(g, po.edits[key], workflowOf(po.edits[key]?.workflow || g.workflow), po.runDefaults);
-  const leftOut = (skipped) => (skipped.length ? ` Left out (not To do): ${skipped.map((n) => `#${n}`).join(', ')}.` : '');
+  const leftOut = (skipped) => (skipped.length ? ` Left out (not To do): ${skipped.map((n) => (RM() ? RM().keyLabel(n) : `#${n}`)).join(', ')}.` : '');
   async function apply(act, el) {
     const box = el.closest('[data-msg]');
     const m = Number(box.dataset.msg);
@@ -930,7 +930,7 @@
     if (extra) {
       const box = extra.closest('[data-group]');
       const key = `${box.dataset.msg}:${box.dataset.group}`;
-      const x = Number(extra.dataset.poExtra);
+      const x = RM() ? RM().issueKeyOf(extra.dataset.poExtra) : Number(extra.dataset.poExtra); // #207: "L-<n>" a local issue
       po.extras[key] = extra.checked ? [...extrasOf(key).filter((y) => y !== x), x] : extrasOf(key).filter((y) => y !== x);
       return;
     }
