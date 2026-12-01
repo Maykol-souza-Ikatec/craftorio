@@ -426,8 +426,8 @@ function narrowToFiles(out, { files, mock, coverage, cwd, testWorkers, platform,
   return { measure: true, tooLong, list: false };
 }
 
-// Whether the output shows that tests ran: the runner's counts, or a failure
-const testsRan = (text, cwd) => Object.values(parseCounts(text)).some((n) => n != null) || parseFailures(text, { cwd }).length > 0;
+// Whether the output shows that tests ran: a passed or failed count above 0 (`pass 0` / `passed: 0` ran none), or a failure
+const testsRan = (text, cwd) => Object.values(parseCounts(text)).some((n) => n > 0) || parseFailures(text, { cwd }).length > 0;
 
 // #400: why the shell refused the command line (its last log line) when no test ran, or null: not a failure an agent can fix.
 function shellRefusal(r, text, report, cwd) {
