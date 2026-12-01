@@ -536,7 +536,8 @@ test('render: #po-attached shows a removable chip per attached issue, struck thr
   const fn = /function render\(\{ scroll = 'keep' \} = \{\}\)[\s\S]*?\n  \}/.exec(src)[0];
   assert.match(fn, /const attached = !issueMode && po\.attached\.length;/);
   assert.match(fn, /\$p\('#po-attached'\)\.classList\.toggle\('hidden', !attached\);/);
-  assert.match(fn, /const closed = i\?\.state === 'closed';/);
+  assert.match(fn, /const i = issueOf\(n\), closed = i\?\.state === 'closed';/);
+  assert.match(fn, /const label = RM\(\) \? RM\(\)\.keyLabel\(n\) : `#\$\{n\}`/); // #207: "L-<n>" a local issue, "#n" the platform's
   assert.match(fn, /class="badge po-file\$\{closed \? ' closed' : ''\}"/);
   assert.match(fn, /data-po-unattach-issue="\$\{n\}"/);
   assert.match(fn, /data-po-unattach-all/);
@@ -544,7 +545,8 @@ test('render: #po-attached shows a removable chip per attached issue, struck thr
 
 test('#po-attached\'s click removes one attached issue, or clears them all, then refocuses the question box', () => {
   const fn = /\$p\('#po-attached'\)\.onclick = \(e\) => \{[\s\S]*?\n  \};/.exec(src)[0];
-  assert.match(fn, /po\.attached = po\.attached\.filter\(\(n\) => n !== Number\(one\.dataset\.poUnattachIssue\)\);/);
+  // #207: an attached issue is a key ("L-<n>" or a number): compared as text with the button's data attribute
+  assert.match(fn, /po\.attached = po\.attached\.filter\(\(n\) => String\(n\) !== one\.dataset\.poUnattachIssue\);/);
   assert.match(fn, /else if \(e\.target\.closest\('\[data-po-unattach-all\]'\)\) po\.attached = \[\];/);
   assert.match(fn, /\$p\('#po-question'\)\.focus\(\{ preventScroll: true \}\);/);
 });

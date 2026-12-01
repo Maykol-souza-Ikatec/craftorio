@@ -145,8 +145,9 @@ test('openAssign: a prefill from the Product Owner picks its workflow, groups it
 
 test('assignGroup: a proposed group selects its To do issues, clears filters that would hide one, and opens Assign prefilled as one run', () => {
   const fn = /async function assignGroup\(\{ issues, workflow, inputs \}\)[\s\S]*?\n  \}/.exec(src)[0];
-  assert.match(fn, /const numbers = issues\.filter\(\(n\) => todo\.some\(\(i\) => i\.number === n\)\);/);
-  assert.match(fn, /const skipped = issues\.filter\(\(n\) => !numbers\.includes\(n\)\);/);
+  // #207: by issue key ("L-<n>" a local issue, a bare number resolved against the backlog)
+  assert.match(fn, /const numbers = issues\.map\(\(n\) => RoadmapModel\.issueKeyOf\(n, \{ issues: bl\.data\?\.issues \}\)\)\.filter\(\(k\) => todo\.some\(\(i\) => RoadmapModel\.issueKey\(i\) === k\)\);/);
+  assert.match(fn, /const skipped = issues\.filter\(\(n\) => !numbers\.includes\(RoadmapModel\.issueKeyOf\(n, \{ issues: bl\.data\?\.issues \}\)\)\);/);
   assert.match(fn, /if \(!numbers\.length\) return skipped;/); // none still To do: nothing to open, nothing left unmentioned
   assert.match(fn, /bl\.selected\.clear\(\);/);
   assert.match(fn, /await openAssign\(\{ workflow, inputs, group: numbers\.length > 1 \}\);/);
@@ -155,7 +156,9 @@ test('assignGroup: a proposed group selects its To do issues, clears filters tha
 
 test('roadmapGroup: a proposed group (its Product Owner answer\'s origin, #140, and its cost, #205, and its estimates, #162) is forwarded to BacklogRoadmap.addStage as a new stage', () => {
   const fn = /async function roadmapGroup\(\{ issues, workflow, inputs, reason, modeReason, origin, cost, estimated \}\)[\s\S]*?\n  \}/.exec(src)[0];
-  assert.match(fn, /const skipped = issues\.filter\(\(n\) => !list\.some\(\(i\) => i\.number === n\)\);/);
+  // #207: by issue key, an epic left out
+  assert.match(fn, /const list = issues\.map\(\(n\) => issueOf\(RoadmapModel\.issueKeyOf\(n, \{ issues: bl\.data\?\.issues \}\)\)\)\.filter\(\(i\) => i && !i\.isEpic\);/);
+  assert.match(fn, /const skipped = issues\.filter\(\(n\) => !list\.some\(\(i\) => RoadmapModel\.issueKey\(i\) === RoadmapModel\.issueKeyOf\(n, \{ issues: bl\.data\?\.issues \}\)\)\);/);
   assert.match(fn, /if \(!list\.length\) return skipped;/);
   assert.match(fn, /await window\.BacklogRoadmap\.addStage\(roadmapCtx\(\), bl\.data, \{\s*issues: list, workflow, workflowName: wf\?\.name \|\| workflow, inputs: inputs \|\| \{\}, mock: !!state\.simulationOnly, group: list\.length > 1, reason, modeReason, origin, cost, estimated,/);
   assert.match(fn, /return skipped;/);
