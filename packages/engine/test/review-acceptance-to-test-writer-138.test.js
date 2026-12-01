@@ -185,6 +185,21 @@ for (const file of WORKFLOWS) {
   });
 }
 
+test('#138 workflows/feature.yaml (multi-model review): a finding on an acceptance file from the second reviewer alone also goes to the test writer, with the finding', () => {
+  const wf = load(WORKFLOWS[0]);
+  const second = {
+    verdict: 'changes_requested', for_test_writer: FINDING,
+    findings: [{ axis: 'spec', severity: 'major', file: FEATURE_FILE, line: 837, description: FINDING }],
+  };
+  const output = { verdict: 'approved', findings: [], results: { reviewer: { verdict: 'approved', findings: [] }, second_reviewer: second, ui_reviewer: { ui_findings: [] } } };
+  const scope = { inputs: { ...INPUTS, review: 'multi_model' }, vars: {}, previous_step: 'secret_scan', steps: { acceptance_tests: { output: ACC }, develop: { output: DEVELOP }, code_review: { output } }, output };
+  const tr = firstTransition(wf, 'code_review', scope);
+  const hop = testWriterHop(wf, tr);
+  assert.notEqual(hop, null, `the second reviewer's finding on ${FEATURE_FILE} goes to the test writer (goes to ${tr && tr.goto})`);
+  const prompt = render(hop.kind === 'delegate' ? hop.prompt : hop.step.prompt, { ...scope, vars: applySet(tr, scope), previous_step: 'code_review', output: undefined });
+  assert.equal(prompt.includes('lines 821, 837, 854, 861'), true, 'the test writer gets the second reviewer\'s finding');
+});
+
 test('#138 the code-review skill tells the reviewer to route findings on acceptance files to for_test_writer', () => {
   const text = fs.readFileSync(path.join(ROOT, 'skills', 'code-review', 'SKILL.md'), 'utf8');
   const routed = sentences(text).some((s) => s.includes('for_test_writer') && /acceptance/i.test(s));
