@@ -10,9 +10,26 @@
 // on that project's saved step. #742: Remove asks in the confirm modal, with "Also delete the folder"
 // (project-remove.js). showProjects opens the screen, offered as an action (actions.js) to the kit and the
 // other fronts; a card's click asks the openProject action (the project's page, when its front is shipped).
+// #197: a fork's card says how far it is behind the original, with Sync with the original (upstreamLine).
 // Registers itself with registerView (view-registry.js); uses app.js globals ($, esc, state, api, openDrawer).
 
 const onboardingUnfinished = (p) => p.onboarding?.finished === false;
+
+// #197: a fork's line (data-testid="project-upstream-status"), how far its base is behind (and ahead of) the
+// original, from the upstream facts projects:list adds to a fork's record, with Sync with the original
+// (data-act="sync-fork": the Start panel on sync-fork.yaml), disabled with the reason when there is nothing to
+// bring in. A project that is not a fork (or whose facts are unknown) shows nothing.
+function upstreamLine(p) {
+  if (!p.fork || typeof p.upstreamBehind !== 'number') return '';
+  const behind = p.upstreamBehind;
+  const parts = [behind ? t('project.upstream_behind', { count: behind }) : t('project.sync_fork_not_behind')];
+  if (p.upstreamAhead) parts.push(t('project.upstream_ahead', { count: p.upstreamAhead }));
+  const reason = behind ? '' : t('project.sync_fork_not_behind');
+  return `<div class="row">
+        <span class="badge ${behind ? 'warn' : ''}" data-testid="project-upstream-status">${esc(parts.join(' · '))}</span>
+        <button type="button" class="btn sm" data-act="sync-fork" data-testid="project-sync-fork"${reason ? ` disabled aria-disabled="true" title="${esc(reason)}"` : ''}>${esc(t('project.sync_fork'))}</button>
+      </div>`;
+}
 
 async function refreshProjects() {
   state.projects = await api.listProjects();
@@ -39,6 +56,7 @@ function renderProjects() {
       </div>
       ${p.description ? `<p class="muted small">${esc(p.description)}</p>` : ''}
       ${onboardingUnfinished(p) ? `<div class="row"><span class="badge warn" data-testid="project-onboarding-unfinished">${t('projects.onboarding_not_finished')}</span><button class="btn sm" data-act="continue">${t('projects.continue_onboarding')}</button></div>` : ''}
+      ${upstreamLine(p)}
       <dl class="kv">
         <dt>${t('projects.folder')}</dt><dd class="${p.exists ? '' : 'warn-text'}">${esc(p.folder || '—')}${p.exists ? '' : t('projects.not_found')}</dd>
         <dt>${t('projects.repository')}</dt><dd>${esc(p.repo || '—')}</dd>
@@ -65,6 +83,7 @@ async function onProjectsClick(e) {
     return;
   }
   if (act.dataset.act === 'run') openDrawer({ project: p.id });
+  if (act.dataset.act === 'sync-fork') openDrawer({ project: p.id, workflow: 'sync-fork.yaml' });
   if (act.dataset.act === 'open') api.openPath(p.folder);
   if (act.dataset.act === 'continue') window.ProjectWizard.open({ projectId: p.id });
   if (act.dataset.act === 'edit') window.Actions.call('openProject', p.id, { settings: true });

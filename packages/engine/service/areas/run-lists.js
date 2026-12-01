@@ -17,6 +17,7 @@ const workspace = require('../../domains/workspace/workspace');
 const { artifactIndex } = require('../../domains/run/run-artifacts');
 const { runCost } = require('@craftorio/shared/session-cost');
 const { cliReason, sessionView } = require('../common');
+const { withUpstreamFacts } = require('../upstream-facts');
 
 const RUN_PAGE = 30;
 // The filter chips of the run lists (the renderer's RUN_FILTERS show these counts).
@@ -165,7 +166,8 @@ module.exports = (ctx) => {
     if (!project) throw new Error(`Project not found: ${id}`);
     const all = runs.runsForProject(await runs.listRunsAsync(ctx.ws.runs, { live: liveIds() }), project);
     const { page, ...rest } = pageOf(all, opts);
-    return { project, local: backlog.readLocal(ctx.ws.backlog, project.id), ...rest, runs: await Promise.all(page.map((x) => runListItem(x.r))) };
+    // #197: the page replaces its record with this one: the fork's upstream facts too
+    return { project: await withUpstreamFacts(project), local: backlog.readLocal(ctx.ws.backlog, project.id), ...rest, runs: await Promise.all(page.map((x) => runListItem(x.r))) };
   }
 
   // The runs of every project, each with the project it belongs to: one page (opts above), every run

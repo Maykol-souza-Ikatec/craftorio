@@ -181,25 +181,27 @@ async function baseRef(repo, base, log = () => {}, { remote = true } = {}) {
 const commitCount = (n) => `${n} commit${n === 1 ? '' : 's'}`;
 
 /**
- * The commits the local <base> and origin/<base> do not share, origin/<base> fetched first: a run's start
- * (checkLocalBase) and the Backlog's local push status (domains/local/local-push.js localStatus) read the same.
+ * The commits the local <base> and <remote>/<base> do not share, <remote>/<base> fetched first: a run's start
+ * (checkLocalBase) and the Backlog's local push status (domains/local/local-push.js localStatus) read origin;
+ * a fork's facts (#197: projects.readUpstreamStatus, syncForkBase) read upstream.
  * A failed fetch does not stop the comparison: the counts are then those of the last fetch.
- * @param {{ root: string, base: string, fetch?: boolean }} o fetch: false reads the last fetch (no network)
+ * @param {{ root: string, base: string, fetch?: boolean, remote?: string }} o fetch: false reads the last fetch (no network)
  * @returns {Promise<{ ahead: number, behind: number, compared: boolean, fetchError: string|null }>} compared:
  *   false when one of the two refs is missing (ahead and behind are 0 then)
  */
-async function compareWithOrigin({ root, base, fetch = true }) {
+async function compareWithRemote({ root, base, fetch = true, remote = 'origin' }) {
   let fetchError = null;
   if (fetch) {
-    await git(['fetch', '--end-of-options', 'origin', base], root, { timeout: FETCH_TIMEOUT_MS, auth: true })
+    await git(['fetch', '--end-of-options', remote, base], root, { timeout: FETCH_TIMEOUT_MS, auth: true })
       .catch((e) => { fetchError = e.message.split('\n')[0]; });
   }
   // asked twice before it counts as missing: a git process can die without a word on a busy machine
-  const query = ['rev-list', '--left-right', '--count', `refs/heads/${base}...refs/remotes/origin/${base}`];
+  const query = ['rev-list', '--left-right', '--count', `refs/heads/${base}...refs/remotes/${remote}/${base}`];
   const counts = (await tryGit(query, root)) || (await tryGit(query, root));
   const [ahead, behind] = counts ? counts.split(/\s+/).map(Number) : [0, 0];
   return { ahead, behind, compared: !!counts, fetchError };
 }
+const compareWithOrigin = (o) => compareWithRemote({ ...o, remote: 'origin' });
 
 /**
  * #805: how the local <base> stands against origin/<base>, fetched first; the base never moves here.
@@ -256,8 +258,9 @@ async function fastForwardBase({ repo, base, target = `refs/remotes/origin/${bas
 /**
  * #738 Fork + PR: the fork's default branch follows the original. Fetches `upstream` <base> and `origin`
  * (the fork: its branches, a dependent item's parent among them), fast-forwards the local <base> to
- * upstream/<base> (fastForwardBase; a local <base> it cannot move is left alone, with a warning) and pushes
- * upstream/<base> to origin's <base>. Never pushes to
+ * upstream/<base> (fastForwardBase; a local <base> it cannot move is left alone, with a warning; #197: one with
+ * commits of its own points to Sync with the original, the sync-fork workflow, which merges upstream/<base> into
+ * it) and pushes upstream/<base> to origin's <base>. Never pushes to
  * upstream; a fetch or a push that fails only warns. → 'upstream/<base>', or null when it is not there.
  */
 async function syncForkBase(root, base, log = () => {}) {
@@ -274,7 +277,11 @@ async function syncForkBase(root, base, log = () => {}) {
     await tryGit(['branch', '--end-of-options', base, upstream], root);
   } else {
     const { moved, reason } = await fastForwardBase({ repo: root, base, target: upstream });
-    if (!moved) log('warn', `worktree (fork): ${reason}; the local ${base} was left as it is`);
+    if (!moved && /has commits that are not in/.test(reason)) {
+      // #197: a fast-forward can never bring the original in: the counts (the fetch above) and the way to merge it
+      const { ahead, behind } = await compareWithRemote({ root, base, remote: 'upstream', fetch: false });
+      log('warn', `worktree (fork): ${reason}; the local ${base} was left as it is (${commitCount(ahead)} ahead, ${commitCount(behind)} behind): merge the original into it with Sync with the original (the sync-fork workflow) on the Projects screen`);
+    } else if (!moved) log('warn', `worktree (fork): ${reason}; the local ${base} was left as it is`);
   }
   // the fork's default branch only ever carries the original's commits: a fast-forward push, never forced
   await git(['push', '--end-of-options', 'origin', `${upstream}:refs/heads/${base}`], root, { timeout: FETCH_TIMEOUT_MS, auth: true })
@@ -871,6 +878,7 @@ module.exports = {
   baseCheckMessage,
   checkLocalBase,
   compareWithOrigin,
+  compareWithRemote,
   fastForwardBase,
   isUnder,
   localOrigin,
@@ -885,5 +893,6 @@ module.exports = {
   syncForkBase,
   syncWithBase,
   tryGit,
+  validBranchName,
   worktreeRuns,
 };

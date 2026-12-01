@@ -1,0 +1,279 @@
+# =============================================================================
+# Workflow: Sync fork (#197)
+# A fork project (Fork + PR, #738: `origin` = the owner's fork, `upstream` = the original) brings the original's
+# work in: Sync with the original on the Projects screen and the project page starts it.
+#   develop ─► suite ─► approve_sync ─┬─ Local:  merge: local ─► push_main ─► end
+#      │                              └─ Remote: pr_open (a pull request on the fork) ─► end
+#      └─ blocked ─► conflicts_left (you)
+#   - The run starts from the LOCAL <base> (orchestrator.worktree remote: false): it may carry the project's own
+#     commits (Local mode runs merged locally), which a fast-forward never keeps (worktree.js syncForkBase only
+#     fast-forwards, and points here when it cannot).
+#   - develop (the developer): fetches upstream/<base> and merges it into the run's branch. A conflict is
+#     resolved file by file, keeping the project's changes and the original's; the merge is committed and each
+#     conflicted file is listed with its decision. One it cannot resolve: blocked, the conflicts_left gate shows
+#     the files.
+#   - suite: the build and the project's suite on the merged branch; its failures are checked on the base
+#     (#211, #405: the base-health known failures), so the original's failures are told from the project's.
+#   - approve_sync (you): the commits brought in, the release tags crossed, the conflicts and the test result.
+#     Approve lands it: Local merges into the local <base> and pushes the fork's <base> (push_main pushes to
+#     origin, the fork); Remote opens a pull request on the fork. Reject lands nothing: the branch is kept.
+#   - Never pushes to upstream: the original is only fetched.
+# =============================================================================
+apiVersion: craftorio/v1
+kind: Workflow
+
+metadata:
+  name: sync-fork
+  version: 0.1.0
+  description: "Merges the original's updated base branch (upstream) into a fork, keeping the fork's own commits. Conflicts go to the developer, then the build and the suite run, and you approve. Local mode: merged into the local base branch and pushed to your fork. Remote mode: a pull request on your fork. Never pushes to the original."
+  tags: [fork, sync, merge, local, remote, worktree]
+  category: build
+
+inputs:
+  repo_path:
+    label: "Repository"
+    type: string
+    required: true
+    description: Local repository path (a git repository with an upstream remote).
+  base_branch:
+    label: "Base branch"
+    type: string
+    default: main
+    description: The branch of the fork that follows the original's branch of the same name.
+  mode:
+    label: "Mode"
+    type: string
+    enum: [local, remote]
+    default: local
+    options: { local: "Local", remote: "Remote (pull request)" }
+    description: "Local: merged into the local base branch, then the run pushes it to your fork (origin). Remote: the run pushes its branch to your fork and opens a pull request there; you merge it on the platform."
+  git_platform:
+    label: "Git platform"
+    type: string
+    enum: [gh, gl]
+    default: gh
+    options: { gh: GitHub, gl: GitLab }
+    show_if: "mode != 'local'"
+    description: "Where Remote mode opens the pull request (merge request on GitLab)."
+  test_command:
+    type: string
+    default: ""
+    label: Test command
+    description: "The project's whole-suite command (e.g. npm test, cargo test). Empty: found from the project's files (package.json, go.mod, Cargo.toml, pom.xml, build.gradle, *.csproj, pyproject.toml)."
+
+providers:
+  claude:
+    type: claude-code
+    command: claude
+    args: ["-p", "--output-format", "stream-json", "--verbose", "--model", "{{ model }}"]
+    effort_args: ["--effort", "{{ effort }}"]
+    resume_args: ["--resume", "{{ session_id }}"]
+    skill_args: ["--add-dir", "{{ skill_dir }}"]
+
+x-tools:
+  toolchains: &toolchains [bash:git, bash:npm, bash:npx, bash:node, bash:pnpm, bash:yarn, bash:python, bash:python3, bash:py, bash:pip, bash:pytest, bash:go, bash:mvn, bash:gradle, bash:dotnet, bash:cargo]
+  vcs: &vcs [bash:git, bash:gh, bash:glab]
+
+defaults:
+  fresh_after_idle: 55m
+  working_dir: "{{ worktree_dir }}"
+  timeout: 30m
+  max_context: 150k
+  retry:
+    max_attempts: 2
+    backoff: exponential
+    initial_delay: 10s
+
+orchestrator:
+  provider: claude
+  model: claude-sonnet-5-5
+  # the LOCAL <base>, with the project's own commits: never upstream/<base> (no `fork: true`, which would start there)
+  worktree:
+    repo: "{{ inputs.repo_path }}"
+    base: "{{ inputs.base_branch }}"
+    remote: false
+  supervisor:
+    enabled: true
+    on_call: true
+    max_interventions: 2
+    max_cost_usd: 5
+  limits:
+    max_total_duration: 6h
+    max_total_cost_usd: 40
+
+agents:
+  developer:
+    provider: claude
+    model: claude-opus-5-5
+    effort: high
+    session: persistent
+    # the original's commits change test files too: resolving their conflicts is part of the job
+    edits_tests: true
+    capabilities: { tools: [*toolchains, edit, read, write], web: false }
+    system_prompt: |
+      You are the developer. You bring the original repository's work (the `upstream` remote) into this fork
+      on the run's branch with a merge, and you resolve every conflict by hand, file by file, keeping both the
+      fork's own changes and the original's. Never push to upstream, never push at all: the workflow lands it.
+  ci_pusher:
+    provider: claude
+    model: claude-sonnet-5-5
+    session: handoff
+    capabilities: { tools: [read, *vcs], web: false }
+    skills: ["ci-pipeline-{{ inputs.git_platform }}"]
+    system_prompt: |
+      You are the CI Pusher. You push the branch to origin (the fork) and make sure a PR/MR is open there.
+      You do not fix code and you do not merge. Never push to upstream (the original).
+
+steps:
+  - id: develop
+    agent: developer
+    display: Merge the original
+    prompt: |
+      This repository is a fork: `origin` is the fork, `upstream` the original. Bring the original's
+      `{{ inputs.base_branch }}` into the run's branch (it starts at the local `{{ inputs.base_branch }}`, with the
+      fork's own commits):
+      1. `git fetch upstream {{ inputs.base_branch }} --tags`. No `upstream` remote, or the fetch fails: change
+         nothing and answer blocked: true with git's line.
+      2. Count what comes in: `git rev-list --count HEAD..upstream/{{ inputs.base_branch }}` (commits_count), and
+         the release tags crossed: `git describe --tags --abbrev=0 HEAD` (tags_from) and
+         `git describe --tags --abbrev=0 upstream/{{ inputs.base_branch }}` (tags_to); empty when there is none.
+         Nothing comes in (0): answer with commits_count 0 and change nothing.
+      3. `git merge --no-ff upstream/{{ inputs.base_branch }} -m "Merge upstream/{{ inputs.base_branch }} into {{ inputs.base_branch }}"`.
+      4. On a conflict: `git diff --name-only --diff-filter=U` lists the files. Resolve each conflicted file by
+         reading both sides (`git log --oneline -3 HEAD -- <file>` and `... upstream/{{ inputs.base_branch }} -- <file>`
+         say why each side changed): keep the fork's change and the original's together; where they cannot
+         both stay, keep the original's API and re-apply the fork's intent on top of it. Never resolve the
+         merge with a strategy option that picks one side for every file, and never take a whole side of a
+         file without reading it. Run the focused tests or the build of the files you resolved, then
+         `git add` them and `git commit --no-edit` (the merge commit).
+      5. A conflict you cannot resolve with confidence (two incompatible designs, a decision the owner must
+         make): `git merge --abort`, change nothing else and answer blocked: true, listing every conflicted file
+         with what each side wants in `decision`.
+      List each conflicted file in `conflicts` with the decision you took (empty when the merge was clean).
+      Never push (and never to upstream): the workflow lands the branch after the owner's approval.
+    output_schema:
+      type: object
+      required: [branch, commits_count, conflicts, blocked, summary]
+      properties:
+        branch:        { type: string }
+        commits_count: { type: integer }
+        tags_from:     { type: string }
+        tags_to:       { type: string }
+        conflicts:
+          type: array
+          items:
+            type: object
+            required: [file, decision]
+            properties:
+              file:     { type: string }
+              decision: { type: string }
+        blocked:       { type: boolean }
+        summary:       { type: string }
+    transitions:
+      - when: "output.blocked"
+        goto: conflicts_left
+      - when: "true"
+        goto: suite
+
+  # the developer could not merge: the conflicted files and what each side wants
+  - id: conflicts_left
+    type: human_approval
+    kind: escalation   # the supervisor on call tries first (it never resolves code: it routes back to the developer)
+    display: Conflicts left
+    message: |
+      The original's `{{ inputs.base_branch }}` could not be merged into the fork: {{ steps.develop.output.summary }}
+      {% for c in steps.develop.output.conflicts or [] %}- `{{ c.file }}`: {{ c.decision }}
+      {% endfor %}
+      Approve once you resolved and committed the merge on the run's branch `{{ steps.develop.output.branch }}`
+      (the build and the suite run next); reject to stop the run (the branch is kept, nothing lands).
+    transitions:
+      - when: "approved"
+        goto: suite
+      - when: "rejected"
+        goto: end
+        status: failed
+
+  # the build and the project's whole suite on the merged branch; failures checked on the base (#211, #405)
+  - id: suite
+    fragment: dev-pipeline
+    display: Build and test suite
+    scope: full
+    command: "{{ inputs.test_command }}"
+    transitions:
+      - when: "true"
+        goto: approve_sync
+
+  # the owner decides with the whole picture: what came in, the conflicts and the tests
+  - id: approve_sync
+    type: human_approval
+    display: Your approval
+    message: |
+      Sync with the original: {{ steps.develop.output.commits_count }} commits brought in from upstream/{{ inputs.base_branch }}{% if steps.develop.output.tags_from or steps.develop.output.tags_to %} (release tags {{ steps.develop.output.tags_from or 'none' }} → {{ steps.develop.output.tags_to or 'none' }}){% endif %}.
+      {% if steps.develop.output.conflicts %}Conflicts resolved:
+      {% for c in steps.develop.output.conflicts %}- `{{ c.file }}`: {{ c.decision }}
+      {% endfor %}{% else %}No conflict.{% endif %}
+      {% if steps.suite.output %}Tests: {{ steps.suite.output.message }}{% endif %}
+      {{ steps.develop.output.summary }}
+      Approve to land it ({% if inputs.mode == 'local' %}merged into the local {{ inputs.base_branch }} and pushed to your fork{% else %}a pull request on your fork{% endif %}; never pushed to the original); reject to keep the branch `{{ steps.develop.output.branch }}` and land nothing.
+    transitions:
+      - when: "approved and inputs.mode != 'local'"
+        goto: pr_open
+      - when: "approved"
+        merge: local
+        goto: push_main
+        on_error: resolve_merge
+      - when: "rejected"
+        goto: end
+        status: failed
+
+  # ============================ LOCAL MODE ===================================
+  - id: resolve_merge
+    fragment: local-merge-pipeline
+    agent: developer
+  - id: merge_blocked
+    fragment: local-merge-pipeline
+  # push_main pushes the local <base> to origin: the fork, never upstream
+  - id: push_main
+    fragment: local-merge-pipeline
+
+  # ============================ REMOTE MODE ==================================
+  # the pull request on the fork (origin), with no CI wait; a conflict goes to the developer
+  - id: pr_open
+    fragment: pr-pipeline
+    agent: ci_pusher
+    transitions:
+      - when: "output.conflict"
+        delegate:
+          agent: developer
+          prompt: |
+            PR/MR #{{ output.pr_number }} conflicts with `{{ inputs.base_branch }}`: {{ output.detail }}
+            Merge `{{ inputs.base_branch }}` into branch `{{ steps.develop.output.branch }}`, resolve each conflict
+            keeping both sides, check it with a focused test, commit, then `git push origin` (the fork, never
+            upstream), and report the commit hash.
+        goto: pr_open
+        max_visits: 3
+        on_exhausted: end
+      - when: "true"
+        goto: end
+
+groups:
+  - name: Merge
+    steps: [develop, conflicts_left]
+  - name: Validate
+    steps: [suite, approve_sync]
+  - name: Land
+    steps: [resolve_merge, merge_blocked, push_main, pr_open]
+
+outputs:
+  branch:
+    type: string
+    description: The branch the original was merged into.
+    value: "{{ steps.develop.output.branch }}"
+  commits_count:
+    type: number
+    description: The original's commits the sync brought in.
+    value: "{{ steps.develop.output.commits_count }}"
+  merged_commit:
+    type: string
+    description: The commit the run merged into the local base branch (merge local). Empty when nothing was merged.
+    value: "{{ run.local_merge.commit if run.local_merge else '' }}"

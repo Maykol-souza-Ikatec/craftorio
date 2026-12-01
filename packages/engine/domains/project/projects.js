@@ -28,6 +28,8 @@
 // #98: `fromFiles` (a plain folder, or a repository without a commit): the job makes the project's repository from a
 // copy of the folder's files (folder-import.js) instead of a clone; it never has the folder as origin, so nothing is
 // pushed to the folder. A repository without a commit that had a platform origin keeps it: the copy's origin is `repo`.
+// #197: readUpstreamStatus(folder, base), a fork's facts (behind / ahead of upstream/<base>, last sync) the
+// Projects screen and the project page show with Sync with the original (workflows/sync-fork.yaml).
 
 const fs = require('fs');
 const path = require('path');
@@ -571,6 +573,31 @@ async function folderChanges(folder, { git = execGit } = {}) {
   return { dirty, unpushed };
 }
 
+/**
+ * #197: how far a fork's local <base> is from the original: `upstream` <base> fetched first (a failed fetch reads
+ * the last fetch's counts), then upstreamBehind (the original's commits the local <base> lacks) and upstreamAhead
+ * (the local <base>'s own commits), worktree.compareWithRemote's counts. lastSync: the commit date of the last
+ * commit both share (the merge base), ISO, null when unknown. Base: the given one, else the folder's default
+ * (local-push defaultBase). → null for a folder that is not a fork (no `upstream` remote) or not a repository.
+ */
+async function readUpstreamStatus(folder, base) {
+  const {
+    compareWithRemote,
+    repoRoot,
+    tryGit,
+    validBranchName,
+  } = require('../../engine/worktree');
+  const root = folder ? await repoRoot(folder) : null;
+  if (!root || !(await tryGit(['remote', 'get-url', 'upstream'], root))) return null;
+  const name = base || await require('../local/local-push').defaultBase(root);
+  if (!validBranchName(name)) return null;
+  const { ahead, behind, compared } = await compareWithRemote({ root, base: name, remote: 'upstream' });
+  if (!compared) return null;
+  const shared = await tryGit(['merge-base', `refs/heads/${name}`, `refs/remotes/upstream/${name}`], root);
+  const lastSync = (shared && await tryGit(['log', '-1', '--format=%cI', shared], root)) || null;
+  return { upstreamBehind: behind, upstreamAhead: ahead, lastSync };
+}
+
 
 module.exports = {
   checkAccess,
@@ -583,6 +610,7 @@ module.exports = {
   projectDefaultWorkflow,
   projectManifest,
   readProject,
+  readUpstreamStatus,
   removeProject,
   retryClone,
   slugify,
