@@ -2,7 +2,7 @@
 // Templates and expressions of a run (#250, from packages/engine/engine/workflow.js): the nunjucks environment
 // (`render`, autoescape off) with the filters the workflows use (`to_yaml`, `to_json`, `shuffle(seed)`,
 // `clamp(lo, hi)`, `version_major`, `github_repo`, `pr_url`, `shell_quote`, `git_commits`, `git_log_stat`, `git_tags`, `project_version`,
-// `filed_issues`, `developer_gaps`, `developer_output`, `e2e_scenarios`, `suite_failures`, `missing_test_ids`, `ui_files`, `acceptance_findings`,`screen_not_reviewed`, `check_command`, `checks_off`, `expected_docs`, `issue_numbers`,
+// `filed_issues`, `developer_gaps`, `developer_output`, `e2e_scenarios`, `suite_failures`, `missing_test_ids`, `ui_files`, `acceptance_findings`, `light_path`, `screen_not_reviewed`, `check_command`, `checks_off`, `expected_docs`, `issue_numbers`,
 // `issue_lines`, `one_line`, `secret_findings`, `secret_review`, `suite_lines`, `tests_plan_text`, `translated`), `evalExpr` for `when:` conditions, and `testsPlan` (the
 // unit/E2E test inputs as the templates read them). Pure: no run state. nunjucks has no sandbox: the
 // loader's checks (`SHELL_SAFE_FILTERS`, `UNSAFE_TEMPLATE_NAMES`, #469, #474) keep templates safe.
@@ -20,6 +20,7 @@ const { checksOff } = require('@craftorio/shared/run-inputs');
 const checkStep = require('../check-step');
 const expectedFiles = require('../expected-files');
 const gateSummary = require('../gate-summary');
+const { lightPath } = require('../light-path');
 const { majorOf } = require('../../domains/security/security-parsers');
 const { projectVersion } = require('../project-version');
 const scenarios = require('../scenarios');
@@ -217,6 +218,11 @@ tpl.addFilter('acceptance_findings', (findings, acc) => {
   const files = new Set([...(acc.tests_added || []), ...(acc.e2e_files || [])].map(findingPath).filter(Boolean));
   return findings.filter((f) => f && files.has(findingPath(f.file)));
 });
+
+// #148: the run takes the light path (packages/engine/engine/light-path.js): no warm-up, screenshots,
+// build nor evidence for a small issue whose change touches no UI folder.
+//   when: "not steps.develop.output and (inputs | light_path(steps.develop))"
+tpl.addFilter('light_path', (inputs, develop) => lightPath(inputs, develop).light);
 
 // #57: why the developer's change, with UI files, gets no visual review ('' when it has none or is reviewed;
 // packages/shared/ui-files.js screenNotReviewed), for the gates' "Screen not reviewed: <reason>".

@@ -692,7 +692,7 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
         await this.stopWorktreeProcesses(`step ${step.id}`);
         // a lockfile the step changed: installed once and linked (an entry the agent changed is not reused); a test runner it added: #81
         if (this.worktree && !this.abort.signal.aborted) await this.prepareDeps('worktree', this.ctx.worktree_dir, `step ${step.id}`).catch(() => {});
-        this.decideTestCommand(this.ctx.worktree_dir, undefined, step.id);
+        this.decideAfterStep(step.id, output);
       }
       if (output === undefined) {
         const e = new Error(this.lastStepError || `Step "${step.id}" failed.`);

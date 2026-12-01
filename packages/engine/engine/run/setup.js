@@ -1,6 +1,6 @@
 // @ts-check
 // Run setup (#250, from packages/engine/engine/workflow.js): the inputs with their defaults and types
-// (`resolveInputs`, an input's `was:` old name #631, `resolveRunInput` for `type: run`), the images attached to inputs (#129:
+// (`resolveInputs`, #148 the light path said at the start and given up in `decideAfterStep`, an input's `was:` old name #631, `resolveRunInput` for `type: run`), the images attached to inputs (#129:
 // `checkInputAttachments`, `copyAttachments`, `stepAttachments`), the per-run agent overrides
 // (`applyAgentOverrides`, #262), disabled agents (`dropDisabledAgents`), `persona: random`
 // (`pickPersonas`) and the agents' names for the screens (`agentNames`, `displayNames` #245).
@@ -17,6 +17,7 @@ const {
   startValue,
 } = require('@craftorio/shared/run-inputs');
 const { inputsRead, render } = require('./templates');
+const { lightPath } = require('../light-path');
 const { MACHINE_STEP_TYPES } = require('./load');
 
 // `required_unless: <other input>` (#648, issue's request or spec): one of the two must be given
@@ -55,7 +56,24 @@ const methods = {
       out[k] = v;
     }
     checkRequiredUnless(this.wf.inputs, out);
+    // #148: a workflow with a `route` input says at its start which path it takes and why
+    if (this.wf.inputs?.route) {
+      const atStart = lightPath(out, null);
+      this.lightStart = atStart.light;
+      this.notices.push({ level: 'info', message: atStart.reason });
+    }
     return out;
+  },
+
+  // After each agent step: the test command again (#81), and #148 the light path given up once when the
+  // step's change touches a UI folder (the `light_path` filter then sends the run down the full path).
+  decideAfterStep(stepId, output) {
+    this.decideTestCommand(this.ctx.worktree_dir, undefined, stepId);
+    if (!this.lightStart || this.lightLeft || !output?.files_changed) return;
+    const after = lightPath(this.inputs, { output });
+    if (after.light) return;
+    this.lightLeft = true;
+    this.emitEvent('log', { level: 'info', message: `back to the full path after step ${stepId}: ${after.reason.replace(/^full path: /, '')}` });
   },
 
   // The images attached to inputs (constructor's `attachments`): only the workflow's inputs, each

@@ -432,6 +432,23 @@ inputs:
     group: Tests
     options: { continue: Continue, ask: Ask }
     description: "When the project has no test command and no test file. Continue: the run goes on to the build, reported as not tested because the project has no tests. Ask: the test_failed gate waits for you. A project with test files and no known command goes on to the build, reported as not tested: no test command."
+  # #148: the light path (packages/engine/engine/light-path.js, the `light_path` filter). Named route, not
+  # path: an input named like /path|dir/ is filled with the project folder and drawn as a folder picker
+  route:
+    type: string
+    enum: [auto, full, light]
+    default: auto
+    label: Route
+    group: How it runs
+    options: { auto: Automatic, full: Full, light: Light }
+    description: "Light: no warm-up map, screenshots, build nor evidence; the tests, the rule check, the secret scan, the review, the suite and the verification stay. Automatic: light for an issue of complexity 1 or 2 whose change touches no UI folder (a change that turns out to touch one goes back to the full path). Full: every step runs."
+  # #148: the issue's complexity (its complexity:n label), read by route: auto
+  complexity:
+    type: number
+    default: 0
+    label: Complexity
+    group: How it runs
+    description: "The issue's complexity (1-5, its complexity:n label). 0: unknown, the run takes the full path unless route is light."
 
 # -----------------------------------------------------------------------------
 # Final command line = args + capability and isolation flags + agent.cli_args + (resume_args if
@@ -973,9 +990,9 @@ steps:
       # #29: code first, nothing testable: develop's own routes after a commit (as in testid_check)
       - when: "inputs.test_order == 'code_first' and steps.develop.output and vars.criteria_triage != 'yes' and inputs.issues | length > 1 and not steps.issue_not_done.output and (steps.develop.output.issues or []) | rejectattr('done') | list | length"
         goto: issue_not_done
-      - when: "inputs.test_order == 'code_first' and steps.develop.output and vars.criteria_triage != 'yes' and inputs.validation == 'validated' and (vars.owner_validated != 'yes' or inputs.validate_every_round) and inputs.screenshots != 'off'"
+      - when: "inputs.test_order == 'code_first' and steps.develop.output and vars.criteria_triage != 'yes' and inputs.validation == 'validated' and (vars.owner_validated != 'yes' or inputs.validate_every_round) and inputs.screenshots != 'off' and not (inputs | light_path(steps.develop))"
         goto: developer_screenshots
-      - when: "inputs.test_order == 'code_first' and steps.develop.output and vars.criteria_triage != 'yes' and inputs.screenshots != 'off' and ((steps.develop.output.screenshots or []) | length or (steps.develop.output.files_changed or []) | ui_files(inputs.ui_folders) | length)"
+      - when: "inputs.test_order == 'code_first' and steps.develop.output and vars.criteria_triage != 'yes' and inputs.screenshots != 'off' and ((steps.develop.output.screenshots or []) | length or (steps.develop.output.files_changed or []) | ui_files(inputs.ui_folders) | length) and not (inputs | light_path(steps.develop))"
         goto: developer_screenshots
       # rule_check (a skipped check included) takes the docs, the owner's gate and the review from there
       - when: "inputs.test_order == 'code_first' and steps.develop.output and vars.criteria_triage != 'yes'"
@@ -1012,15 +1029,18 @@ steps:
       # commit (as in testid_check); a red test goes back to develop (the last route)
       - when: "inputs.test_order == 'code_first' and steps.develop.output and vars.criteria_triage != 'yes' and not (output.red_check and (output.red_check.red or []) | length) and inputs.issues | length > 1 and not steps.issue_not_done.output and (steps.develop.output.issues or []) | rejectattr('done') | list | length"
         goto: issue_not_done
-      - when: "inputs.test_order == 'code_first' and steps.develop.output and vars.criteria_triage != 'yes' and not (output.red_check and (output.red_check.red or []) | length) and inputs.validation == 'validated' and (vars.owner_validated != 'yes' or inputs.validate_every_round) and inputs.screenshots != 'off'"
+      - when: "inputs.test_order == 'code_first' and steps.develop.output and vars.criteria_triage != 'yes' and not (output.red_check and (output.red_check.red or []) | length) and inputs.validation == 'validated' and (vars.owner_validated != 'yes' or inputs.validate_every_round) and inputs.screenshots != 'off' and not (inputs | light_path(steps.develop))"
         goto: developer_screenshots
-      - when: "inputs.test_order == 'code_first' and steps.develop.output and vars.criteria_triage != 'yes' and not (output.red_check and (output.red_check.red or []) | length) and inputs.screenshots != 'off' and ((steps.develop.output.screenshots or []) | length or (steps.develop.output.files_changed or []) | ui_files(inputs.ui_folders) | length)"
+      - when: "inputs.test_order == 'code_first' and steps.develop.output and vars.criteria_triage != 'yes' and not (output.red_check and (output.red_check.red or []) | length) and inputs.screenshots != 'off' and ((steps.develop.output.screenshots or []) | length or (steps.develop.output.files_changed or []) | ui_files(inputs.ui_folders) | length) and not (inputs | light_path(steps.develop))"
         goto: developer_screenshots
       # rule_check (a skipped check included) takes the docs, the owner's gate and the review from there
       - when: "inputs.test_order == 'code_first' and steps.develop.output and vars.criteria_triage != 'yes' and not (output.red_check and (output.red_check.red or []) | length)"
         goto: rule_check
       # #301: the first implementation starts from the Warm Up map; an owner's change request
       # (develop already ran) starts from the request
+      - when: "not steps.develop.output and (inputs | light_path(steps.develop))"
+        goto: develop
+        set: { criteria_triage: "no" }
       - when: "not steps.develop.output"
         goto: warm_up
         set: { criteria_triage: "no" }
@@ -1426,12 +1446,12 @@ steps:
       # validated mode: the owner tries the first implementation and every round they asked for
       # (vars.owner_validated is "yes" once they approved; a review fix round goes on without them,
       # unless validate_every_round)
-      - when: "inputs.validation == 'validated' and output.committed and (vars.owner_validated != 'yes' or inputs.validate_every_round) and inputs.screenshots != 'off'"
+      - when: "inputs.validation == 'validated' and output.committed and (vars.owner_validated != 'yes' or inputs.validate_every_round) and inputs.screenshots != 'off' and not (inputs | light_path(steps.develop))"
         goto: developer_screenshots
       # #151: a committed UI change (screens to capture, or files under the UI folders, #588) is
       # captured right after develop in every mode too, for the ui_reviewer in code_review (a UI fix
       # round included); a change without UI skips it
-      - when: "output.committed and inputs.screenshots != 'off' and ((output.screenshots or []) | length or (output.files_changed or []) | ui_files(inputs.ui_folders) | length)"
+      - when: "output.committed and inputs.screenshots != 'off' and ((output.screenshots or []) | length or (output.files_changed or []) | ui_files(inputs.ui_folders) | length) and not (inputs | light_path(steps.develop))"
         goto: developer_screenshots
       # #404: the project's rule checks before the owner's gate or the review (rule_check, no model
       # call); a project without a check command goes on as before
@@ -1591,9 +1611,9 @@ steps:
       - when: "inputs.screenshots != 'off' and not (steps.develop.output.screenshots or []) | length and (steps.develop.output.files_changed or []) | ui_files(inputs.ui_folders) | length and vars.ui_screens_returned != 'yes'"
         goto: develop
         set: { ui_screens_returned: "yes" }
-      - when: "inputs.validation == 'validated' and (vars.owner_validated != 'yes' or inputs.validate_every_round) and inputs.screenshots != 'off'"
+      - when: "inputs.validation == 'validated' and (vars.owner_validated != 'yes' or inputs.validate_every_round) and inputs.screenshots != 'off' and not (inputs | light_path(steps.develop))"
         goto: developer_screenshots
-      - when: "inputs.screenshots != 'off' and ((steps.develop.output.screenshots or []) | length or (steps.develop.output.files_changed or []) | ui_files(inputs.ui_folders) | length)"
+      - when: "inputs.screenshots != 'off' and ((steps.develop.output.screenshots or []) | length or (steps.develop.output.files_changed or []) | ui_files(inputs.ui_folders) | length) and not (inputs | light_path(steps.develop))"
         goto: developer_screenshots
       # #404: the project's rule checks before the owner's gate or the review
       - when: "worktree_dir | check_command(inputs.check_command)"
@@ -1725,11 +1745,11 @@ steps:
       - when: "(choice == 'continue' and inputs.validation == 'validated' and vars.owner_validated != 'yes') and inputs.screenshots == 'off'"
         goto: secret_scan
         set: { <<: *accepted_gaps, after_scan: "gate" }
-      - when: "choice == 'continue' and inputs.validation == 'validated' and vars.owner_validated != 'yes'"
+      - when: "choice == 'continue' and inputs.validation == 'validated' and vars.owner_validated != 'yes' and not (inputs | light_path(steps.develop))"
         goto: developer_screenshots
         set: *accepted_gaps
       # #151: a UI change is captured for the ui_reviewer, as in develop's transitions
-      - when: "choice == 'continue' and inputs.screenshots != 'off' and ((steps.develop.output.screenshots or []) | length or (steps.develop.output.files_changed or []) | ui_files(inputs.ui_folders) | length)"
+      - when: "choice == 'continue' and inputs.screenshots != 'off' and ((steps.develop.output.screenshots or []) | length or (steps.develop.output.files_changed or []) | ui_files(inputs.ui_folders) | length) and not (inputs | light_path(steps.develop))"
         goto: developer_screenshots
         set: *accepted_gaps
       - when: "choice == 'continue'"
@@ -1754,10 +1774,10 @@ steps:
       - { id: continue, label: "Continue without them", label_key: engine.continue_without_them, help: "The run goes on with the issues that are done; the others stay open.", help_key: engine.issue_not_done_continue_help }
       - { id: stop,     label: "Stop the run as failed (branch kept to resume)", label_key: engine.merge_blocked_stop, help: "Ends the run as failed; nothing is merged and its branch keeps the work to resume it.", help_key: engine.merge_blocked_stop_help }
     transitions:
-      - when: "choice == 'continue' and inputs.validation == 'validated' and vars.owner_validated != 'yes' and inputs.screenshots != 'off'"
+      - when: "choice == 'continue' and inputs.validation == 'validated' and vars.owner_validated != 'yes' and inputs.screenshots != 'off' and not (inputs | light_path(steps.develop))"
         goto: developer_screenshots
       # #151: a UI change is captured for the ui_reviewer, as in develop's transitions
-      - when: "choice == 'continue' and inputs.screenshots != 'off' and ((steps.develop.output.screenshots or []) | length or (steps.develop.output.files_changed or []) | ui_files(inputs.ui_folders) | length)"
+      - when: "choice == 'continue' and inputs.screenshots != 'off' and ((steps.develop.output.screenshots or []) | length or (steps.develop.output.files_changed or []) | ui_files(inputs.ui_folders) | length) and not (inputs | light_path(steps.develop))"
         goto: developer_screenshots
       # #404: the project's rule checks before the owner's gate or the review
       - when: "choice == 'continue' and worktree_dir | check_command(inputs.check_command)"
@@ -2039,6 +2059,9 @@ steps:
       # #81: no test command, decided when the run started (`no_test_command`, so acceptance_tests wrote
       # no test file): the test writer and the suite are skipped, the build and the verification run.
       # Test files written anyway (the task adds a runner) or no_tests: ask: the routes below, as before.
+      - when: "output.results.reviewer.verdict == 'approved' and no_test_command and inputs.no_tests != 'ask' and inputs.unit_tests != 'off' and (steps.acceptance_tests.output.tests_added or []) | length == 0 and (inputs | light_path(steps.develop))"
+        goto: verify_change
+        set: { tested: "no test command" }
       - when: "output.results.reviewer.verdict == 'approved' and no_test_command and inputs.no_tests != 'ask' and inputs.unit_tests != 'off' and (steps.acceptance_tests.output.tests_added or []) | length == 0"
         goto: build
         set: { tested: "no test command" }
@@ -2048,6 +2071,8 @@ steps:
         goto: suite
       - when: "output.results.reviewer.verdict == 'approved' and inputs.e2e_tests == 'write_and_run' and steps.acceptance_tests.output.e2e_scope == 'scenarios'"
         goto: e2e
+      - when: "output.results.reviewer.verdict == 'approved' and (inputs | light_path(steps.develop))"
+        goto: verify_change
       - when: "output.results.reviewer.verdict == 'approved'"
         goto: build
 
@@ -2067,6 +2092,9 @@ steps:
       {% set nr = steps.develop.output | screen_not_reviewed(inputs) %}{% if nr %}Screen not reviewed: {{ nr }}{% endif %}
     transitions:
       # #203, #223: the same test routing as code_review's (#81 included)
+      - when: "approved and no_test_command and inputs.no_tests != 'ask' and inputs.unit_tests != 'off' and (steps.acceptance_tests.output.tests_added or []) | length == 0 and (inputs | light_path(steps.develop))"
+        goto: verify_change
+        set: { tested: "no test command" }
       - when: "approved and no_test_command and inputs.no_tests != 'ask' and inputs.unit_tests != 'off' and (steps.acceptance_tests.output.tests_added or []) | length == 0"
         goto: build
         set: { tested: "no test command" }
@@ -2076,6 +2104,8 @@ steps:
         goto: suite
       - when: "approved and inputs.e2e_tests == 'write_and_run' and steps.acceptance_tests.output.e2e_scope == 'scenarios'"
         goto: e2e
+      - when: "approved and (inputs | light_path(steps.develop))"
+        goto: verify_change
       - when: "approved"
         goto: build
       - when: "rejected"
@@ -2216,9 +2246,13 @@ steps:
               reason: { type: string }
     transitions:
       # unit tests off (#203): no suite
+      - when: "output.tests_status == 'pass' and inputs.unit_tests == 'off' and (inputs | light_path(steps.develop))"
+        goto: verify_change
       - when: "output.tests_status == 'pass' and inputs.unit_tests == 'off'"
         goto: build
       # a small conflict resolution: the related tests and a smoke check were enough, no whole suite
+      - when: "output.tests_status == 'pass' and vars.recheck == 'resolution' and (steps.resolve_merge.output.files_changed or []) | length <= 5 and (inputs | light_path(steps.develop))"
+        goto: verify_change
       - when: "output.tests_status == 'pass' and vars.recheck == 'resolution' and (steps.resolve_merge.output.files_changed or []) | length <= 5"
         goto: build
       # the orchestrator runs the whole suite (#177)
@@ -2268,15 +2302,24 @@ steps:
         goto: e2e
         set: { tested: "" }
       # build: after a merge-conflict resolution it goes on to verify_change (evidence kept)
+      - when: "output.status == 'pass' and (inputs | light_path(steps.develop))"
+        goto: verify_change
+        set: { tested: "" }
       - when: "output.status == 'pass'"
         goto: build
         set: { tested: "" }
       # #81: test files but no test runner (a plain HTML site, a Markdown-only repository): a known gap,
       # not a gate; the build and the verification run, the change reported as not tested: no test command
+      - when: "output.status == 'not_run' and output.no_command and (inputs | light_path(steps.develop))"
+        goto: verify_change
+        set: { tested: "no test command" }
       - when: "output.status == 'not_run' and output.no_command"
         goto: build
         set: { tested: "no test command" }
       # #71: a project with no tests is not a failure (no E2E scenario either: it would be a test file)
+      - when: "output.status == 'not_run' and inputs.no_tests != 'ask' and (inputs | light_path(steps.develop))"
+        goto: verify_change
+        set: { tested: "no tests" }
       - when: "output.status == 'not_run' and inputs.no_tests != 'ask'"
         goto: build
         set: { tested: "no tests" }
@@ -2290,6 +2333,9 @@ steps:
       # comes from the whole-suite run, the step's last round. A failure in the change goes on below.
       - when: "output.status == 'fail' and output.in_change == 0 and inputs.suite_red_outside_change == 'continue' and inputs.e2e_tests == 'write_and_run' and steps.acceptance_tests.output.e2e_scope == 'scenarios'"
         goto: e2e
+        set: { tested: "not green" }
+      - when: "output.status == 'fail' and output.in_change == 0 and inputs.suite_red_outside_change == 'continue' and (inputs | light_path(steps.develop))"
+        goto: verify_change
         set: { tested: "not green" }
       - when: "output.status == 'fail' and output.in_change == 0 and inputs.suite_red_outside_change == 'continue'"
         goto: build
@@ -2324,6 +2370,8 @@ steps:
     command: '{{ inputs.e2e_command or "npm run test:e2e" }} -- --grep "{% for n in inputs | issue_numbers %}@issue-{{ n }}(?![0-9])|{% endfor %}@smoke"'
     timeout: 30m
     transitions:
+      - when: "output.status == 'pass' and (inputs | light_path(steps.develop))"
+        goto: verify_change
       - when: "output.status == 'pass'"
         goto: build
       - when: "output.status == 'blocked'"
@@ -2477,14 +2525,23 @@ steps:
       {% if steps.suite.output.status == 'not_run' and not steps.suite.output.no_command and previous_step not in ['test', 'e2e', 'heal'] %}{% filter translated('engine.test_failed_answers_no_tests') %}Continue to the build anyway: the change is reported as not tested: the project has no tests. Stop the run: the run ends as failed (its branch keeps the work to resume it).{% endfilter %}{% else %}{% filter translated('engine.test_failed_answers') %}Continue to the build anyway: the change is reported as not tested green. Stop the run: the run ends as failed (its branch keeps the work to resume it).{% endfilter %}{% endif %}
     transitions:
       # #81: a suite with test files but no test command, resumed at this gate: never "no tests"
+      - when: "choice == 'continue' and steps.suite.output.status == 'not_run' and steps.suite.output.no_command and previous_step not in ['test', 'e2e', 'heal'] and (inputs | light_path(steps.develop))"
+        goto: verify_change
+        set: { tested: "no test command" }
       - when: "choice == 'continue' and steps.suite.output.status == 'not_run' and steps.suite.output.no_command and previous_step not in ['test', 'e2e', 'heal']"
         goto: build
         set: { tested: "no test command" }
       # #71: with nothing to run (no_tests: ask), never "not tested green"
+      - when: "choice == 'continue' and steps.suite.output.status == 'not_run' and not steps.suite.output.no_command and previous_step not in ['test', 'e2e', 'heal'] and (inputs | light_path(steps.develop))"
+        goto: verify_change
+        set: { tested: "no tests" }
       - when: "choice == 'continue' and steps.suite.output.status == 'not_run' and not steps.suite.output.no_command and previous_step not in ['test', 'e2e', 'heal']"
         goto: build
         set: { tested: "no tests" }
       # #396: recorded in summary.json `tested` and told to the build and verify prompts
+      - when: "choice == 'continue' and (inputs | light_path(steps.develop))"
+        goto: verify_change
+        set: { tested: "not green" }
       - when: "choice == 'continue'"
         goto: build
         set: { tested: "not green" }
