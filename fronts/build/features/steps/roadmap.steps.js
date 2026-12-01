@@ -1170,8 +1170,16 @@ When('I open the gate of the parked roadmap item {string}', async ({ e2e }, titl
 When('I choose {string} on the gate card', async ({ e2e }, name) => {
   const card = e2e.window.getByTestId('run-gate').first();
   // a choice by its name (the run screen redesign: the card's label; its help is the button's description)
+  // the card is the one in front of the owner: when the next gate follows at once (#166: the "New
+  // dependency" gate, then "Developer check"), the first card is a new one, so the choice that was
+  // clicked is gone when the card's own text changed or its choices are hidden
+  const before = await card.innerText();
   await card.getByTestId('run-gate-choice').and(e2e.window.getByRole('button', { name, exact: true })).click();
-  await expect(card.getByTestId('run-gate-choice').first()).toBeHidden({ timeout: LOAD_TIMEOUT });
+  await expect(async () => {
+    const choices = await card.getByTestId('run-gate-choice').count();
+    const now = choices ? await card.innerText().catch(() => '') : '';
+    expect(choices === 0 || now !== before).toBe(true);
+  }).toPass({ timeout: LOAD_TIMEOUT });
 });
 
 // ---- #426: "Run later" / "Run earlier" pass the stages Planned hides ------------------------------------
