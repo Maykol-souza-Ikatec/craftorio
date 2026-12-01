@@ -227,9 +227,8 @@
     forkCommand: (name) => cmd(['repo', 'fork', name, '--clone=false']),
     parseForkUrl: () => null,
 
-    // ---- git's push access (#79, workspace.js pushableUrl / checkPushAccess): the CLI's git protocol for a host;
-    // glab has no command that sets git's credential helper (null: the fix says to configure one or use SSH)
-    protocolCommand: (host) => cmd(['config', 'get', 'git_protocol', '--host', host]),
+    // ---- git's push access (#79, workspace.js pushableUrl / checkPushAccess): glab has no command that sets
+    // git's credential helper (null: the fix says to configure one or use SSH)
     setupGitCommand: () => null,
     // #198: whether the CLI is logged in to a host (exit 0), and its git credential helper (`glab auth
     // git-credential`), set as one clone's own `credential.<url>.helper`, never in the global config

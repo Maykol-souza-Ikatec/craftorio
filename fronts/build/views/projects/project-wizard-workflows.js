@@ -143,11 +143,13 @@
     }
 
     // #198: wizard-clone-transport, the transport the clone used and why (the engine's onboarding.transport:
-    // { kind: 'ssh' | 'https', reason }); nothing while unknown (a local path, a clone made before #198)
+    // { kind: 'ssh' | 'https', reason, reasonKey?, reasonParams? }, the reason in the interface language when it has
+    // its catalog key); nothing while unknown (a local path, a clone made before #198)
     function cloneTransport(o) {
       const kind = o?.transport?.kind;
       if (!['ssh', 'https'].includes(kind)) return '';
-      const reason = o.transport.reason || '';
+      const { reasonKey, reasonParams } = o.transport;
+      const reason = reasonKey ? I18n.translated(reasonKey, o.transport.reason || '', reasonParams || {}) : o.transport.reason || '';
       return `<p class="muted small text-cut" data-testid="wizard-clone-transport" data-transport="${esc(kind)}" title="${esc(reason)}">${esc(t(`onboarding.clone_transport_${kind}`, { reason }))}</p>`;
     }
 

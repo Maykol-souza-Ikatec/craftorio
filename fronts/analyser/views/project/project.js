@@ -34,6 +34,8 @@
 // say so, no code included: api.projectInputHints' detectedKind); #30: next-step-install-deps, shown while the
 // clone has a lockfile and no node_modules (api.onboardingStatus's deps), names the command and runs it
 // (api.installOnboardingDeps: npm ci, --ignore-scripts per the project's setting);
+// #198: above it, project-push-notice when runs cannot push to origin (api.onboardingStatus's pushCheck), with
+// project-push-switch-ssh (api.switchToSshOnboarding) when its SSH URL can, and project-clone-transport (SSH or HTTPS, why);
 // #35: a project with no repository (created without a remote) has a local backlog, so its first entry is the PO's too;
 // #40: next-step-accept-workflows, shown while some repository workflows are refused until accepted (api.listWorkflows
 // repositoryOnly, refusedUntilAccepted), leads to Workflows › Definitions at the default when it is one of them;
@@ -178,6 +180,55 @@ function installNextStepDeps(pv) {
   });
 }
 
+// #198: the clone's push check and transport as the onboarding saw them (api.onboardingStatus: pushCheck, transport),
+// read once per page and again while the check runs (checking | fixing); null when the project has no onboarding
+const PV_PUSH_RECHECK_MS = 2000;
+function loadPushStatus(pv, { force = false } = {}) {
+  if (pv.pushStatus !== undefined && !force) return;
+  if (pv.pushStatus === undefined) pv.pushStatus = null;
+  new Promise((resolve) => resolve(api.onboardingStatus?.(pv.id))).then((s) => (s ? { pushCheck: s.pushCheck || null, transport: s.transport || null } : null), () => null).then((s) => {
+    pv.pushStatus = s;
+    if (['checking', 'fixing'].includes(s?.pushCheck?.status)) setTimeout(() => { if (state.pv === pv) loadPushStatus(pv, { force: true }); }, PV_PUSH_RECHECK_MS);
+    if (state.pv === pv && state.view === 'project') renderProjectView();
+  });
+}
+
+// #198: project-push-notice, an origin runs cannot push to (the wizard's notice, for a project already finished):
+// why, the fix line, and project-push-switch-ssh when its SSH URL can push; project-clone-transport, the transport
+// the clone used and why (the reason in the interface language when it has its catalog key)
+function pushNoticeMarkup(pv) {
+  const s = pv.pushStatus;
+  const kind = s?.transport?.kind;
+  const tr = s?.transport || {};
+  const reason = tr.reasonKey ? I18n.translated(tr.reasonKey, tr.reason || '', tr.reasonParams || {}) : tr.reason || '';
+  const transport = ['ssh', 'https'].includes(kind)
+    ? `<p class="muted small text-cut" data-testid="project-clone-transport" data-transport="${esc(kind)}" title="${esc(reason)}">${esc(t(`onboarding.clone_transport_${kind}`, { reason }))}</p>`
+    : '';
+  const check = s?.pushCheck;
+  if (!check || check.ok !== false) return transport;
+  const off = check.status === 'fixing' ? ' disabled aria-disabled="true"' : '';
+  const ssh = check.switchToSsh?.url
+    ? `<div class="alert-actions"><button type="button" class="btn primary sm" data-pv-push-switch-ssh data-testid="project-push-switch-ssh" title="${esc(check.switchToSsh.url)}"${off}>${esc(t('onboarding.push_switch_ssh'))}</button></div>`
+    : '';
+  const fix = check.fixKey ? I18n.translated(check.fixKey, check.fix || '', check.fixParams || {}) : check.fix || '';
+  return `<div class="alert alert-warning" role="alert" data-testid="project-push-notice"><div class="alert-body">
+      <strong class="alert-title">${esc(t('onboarding.push_notice'))}</strong>
+      ${fix ? `<p class="small">${esc(fix)}</p>` : ''}
+      ${check.reason ? `<p class="mono muted small text-cut" title="${esc(check.reason)}">${esc(check.reason)}</p>` : ''}
+    </div>${ssh}</div>${transport}`;
+}
+
+// #198: Switch to SSH: origin set to its SSH URL by the service (git remote set-url), which checks again
+function switchToSsh(pv) {
+  if (!pv?.pushStatus?.pushCheck || pv.pushStatus.pushCheck.status === 'fixing') return;
+  pv.pushStatus = { ...pv.pushStatus, pushCheck: { ...pv.pushStatus.pushCheck, status: 'fixing' } };
+  renderProjectView();
+  Promise.resolve(api.switchToSshOnboarding(pv.id)).then(() => loadPushStatus(pv, { force: true }), (e) => {
+    showToast(t('onboarding.push_switch_ssh'), errMsg(e));
+    loadPushStatus(pv, { force: true });
+  });
+}
+
 const fileAndAddLabel = (pv) => t('onboarding.next_steps_file_add', { count: pv.nextStepPicked.size });
 
 function nextStepsMarkup(pv) {
@@ -295,7 +346,7 @@ function newProjectPage(id) {
   const savedCode = pvStored(PV_CODE_KEY)[id];
   return {
     id, project: state.projects.find((p) => p.id === id) || null, runs: null, error: null, filter: 'all', showSim: false, q: '', expanded: new Set(), msgs: new Map(),
-    nextStepProposals: undefined, nextStepIdeas: undefined, nextStepDeps: undefined, nextStepAwaiting: undefined, nextStepKind: undefined, nextStepKindRead: null, nextStepPicked: new Set(),
+    nextStepProposals: undefined, nextStepIdeas: undefined, nextStepDeps: undefined, nextStepAwaiting: undefined, nextStepKind: undefined, nextStepKindRead: null, nextStepPicked: new Set(), pushStatus: undefined,
     tab, codeView: code || (PV_CODE_VIEWS.some(([v]) => v === savedCode) ? savedCode : 'city'), reloadSummary: false,
   };
 }
@@ -395,7 +446,8 @@ const PROJECT_TAB_PAINTERS = {
     loadNextStepDeps(pv);
     loadNextStepAwaiting(pv);
     loadNextStepKind(pv);
-    $('#project-next-steps-box').innerHTML = nextStepsMarkup(pv);
+    loadPushStatus(pv);
+    $('#project-next-steps-box').innerHTML = pushNoticeMarkup(pv) + nextStepsMarkup(pv);
     window.ProjectSummary?.onData(noteSummaryData);
     window.ProjectSummary?.show(pv, $('#project-summary-box'), { reload: pv.reloadSummary });
     pv.reloadSummary = false;
@@ -485,6 +537,7 @@ function onProjectPageClick(e) {
   }
   const step = e.target.closest('[data-next-step]');
   if (step) { onNextStepClick(step.dataset.nextStep); return; }
+  if (e.target.closest('[data-pv-push-switch-ssh]')) { switchToSsh(state.pv); return; }
   if (e.target.closest('[data-next-steps-dismiss]') && state.pv) {
     rememberNextSteps(state.pv.id, 'dismissed');
     renderProjectView();

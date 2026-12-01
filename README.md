@@ -2947,9 +2947,13 @@ already had stays yours. It writes no `CLAUDE.md`. A run's Claude and Codex agen
   `repos/<owner>-<repo>` (or runs `git fetch` if already cloned) and runs the workflow on that copy.
   #84: a local path (or `file://`) is cloned into `repos/<name>`, its folder's own name; a folder taken by
   another repository gets a suffix (`<name>-2`).
-- #79: a GitHub or GitLab HTTPS URL is cloned over SSH when the platform CLI's protocol is ssh
-  (`gh config get git_protocol`); over HTTPS without a git credential helper the wizard warns before it
-  ends that runs cannot push, with the fix (`gh auth setup-git`) and a button that runs it. A Remote or
+- #79 #198: a GitHub or GitLab HTTPS URL (a clone or a fork's `origin`) is cloned over SSH when an SSH
+  probe to the platform works without a prompt (`git ls-remote` on the SSH URL, `BatchMode`, a 10 s timeout),
+  else over HTTPS with the platform CLI's login as that clone's credential helper; the wizard and the
+  project page say which and why ("SSH key found", "no SSH key: HTTPS with the gh login"). With neither,
+  the wizard warns before it ends that runs cannot push, with the fix (`gh auth setup-git`) and a button
+  that runs it; an `origin` that cannot push while its SSH URL can gets **Switch to SSH** (wizard and
+  project page, `git remote set-url origin`), and a run's preflight names it. A Remote or
   Fork + PR run checks its push access (`git push --dry-run`) before its first agent turn and fails at
   once with the fix instead of at its `ci` step.
 - `CRAFTORIO_WORKSPACE=<folder>` overrides the workspace without writing to the registry (used by `npm test`).
