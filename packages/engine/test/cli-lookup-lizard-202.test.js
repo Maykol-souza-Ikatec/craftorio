@@ -73,3 +73,44 @@ test('#202 Windows: a lizard installed with pip --user in %APPDATA%\\Python\\Pyt
   assert.ok(second, 'found after the install, in the same process');
   assert.equal(path.resolve(second.file), path.resolve(file));
 });
+
+// #202 review: the Microsoft Store's Python keeps `pip install --user` scripts in its package folder
+test('#202 Windows: a lizard installed with the Microsoft Store Python\'s pip --user is found without a restart', (t) => {
+  const dir = tmp(t);
+  const home = path.join(dir, 'home');
+  const appData = path.join(dir, 'AppData', 'Roaming');
+  const localAppData = path.join(dir, 'AppData', 'Local');
+  const bin = path.join(dir, 'bin');
+  fs.mkdirSync(bin, { recursive: true });
+  fs.mkdirSync(home, { recursive: true });
+  fs.mkdirSync(appData, { recursive: true });
+  // the Store package folder exists before the install (Python is there), its Scripts folder comes with lizard
+  const pkg = path.join(localAppData, 'Packages', 'PythonSoftwareFoundation.Python.3.12_qbz5n2kfra8p0');
+  fs.mkdirSync(path.join(pkg, 'LocalCache', 'local-packages', 'Python312'), { recursive: true });
+  const file = path.join(pkg, 'LocalCache', 'local-packages', 'Python312', 'Scripts', 'lizard.exe');
+  const { first, second } = lookupBeforeAndAfter({
+    platform: 'win32',
+    env: { HOME: home, USERPROFILE: home, APPDATA: appData, LOCALAPPDATA: localAppData, PATH: bin, Path: bin },
+    create: file,
+  });
+  assert.equal(first, null, 'not installed before');
+  assert.ok(second, 'found after the install, in the same process');
+  assert.equal(path.resolve(second.file), path.resolve(file));
+});
+
+test('#202 Windows: a Packages folder that is not the Store Python\'s is not searched', (t) => {
+  const dir = tmp(t);
+  const home = path.join(dir, 'home');
+  const localAppData = path.join(dir, 'AppData', 'Local');
+  const bin = path.join(dir, 'bin');
+  fs.mkdirSync(bin, { recursive: true });
+  fs.mkdirSync(home, { recursive: true });
+  const file = path.join(localAppData, 'Packages', 'SomeVendor.OtherApp_abc', 'LocalCache', 'local-packages', 'Python312', 'Scripts', 'lizard.exe');
+  const { first, second } = lookupBeforeAndAfter({
+    platform: 'win32',
+    env: { HOME: home, USERPROFILE: home, LOCALAPPDATA: localAppData, PATH: bin, Path: bin },
+    create: file,
+  });
+  assert.equal(first, null);
+  assert.equal(second, null);
+});

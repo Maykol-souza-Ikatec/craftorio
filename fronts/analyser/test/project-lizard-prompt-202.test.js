@@ -206,6 +206,74 @@ test('#202 when the lizard install terminal ends, the facts are read again with 
   assert.ok(after.some((opts) => opts.refresh === true), JSON.stringify(after));
 });
 
+const refreshReads = (w, from = 0) => w.calls.facts.slice(from).filter((opts) => opts.refresh === true).length;
+
+test('#202 review: the install tab closed (the exit listeners told once) re-reads the facts with refresh exactly once, and a later show does not refresh again', async () => {
+  const w = await open();
+  w.click(q(w.box, 'architecture-lizard-install'));
+  await settle();
+  const before = w.calls.facts.length;
+  // command-hint.js tells each listener once per tab, on its exit or on its close (term-dock.js closeTab → tab.onClose)
+  for (const fn of w.exitListeners) fn({ command: INSTALL, exitCode: undefined });
+  await settle();
+  assert.equal(refreshReads(w, before), 1, JSON.stringify(w.calls.facts.slice(before)));
+  const afterExit = w.calls.facts.length;
+  w.PH.show('p1', w.box);
+  await settle();
+  assert.equal(refreshReads(w, afterExit), 0, `no second refresh on show: ${JSON.stringify(w.calls.facts.slice(afterExit))}`);
+});
+
+test('#202 review: an exit of another command (not lizard\'s install) does not re-read the facts', async () => {
+  const w = await open();
+  const before = w.calls.facts.length;
+  for (const fn of w.exitListeners) fn({ command: 'gh auth refresh -s user', exitCode: 0 });
+  await settle();
+  assert.equal(w.calls.facts.length - before, 0);
+});
+
+test('#202 review: after a click on Install, the next show re-reads the facts with refresh once, and the show after it does not', async () => {
+  const w = await open();
+  assert.equal(refreshReads(w), 0, 'the first read is not a refresh');
+  w.click(q(w.box, 'architecture-lizard-install'));
+  await settle();
+  const before = w.calls.facts.length;
+  w.PH.show('p1', w.box);
+  await settle();
+  assert.equal(refreshReads(w, before), 1, JSON.stringify(w.calls.facts.slice(before)));
+  const second = w.calls.facts.length;
+  w.PH.show('p1', w.box);
+  await settle();
+  assert.equal(w.calls.facts.length - second, 0, `no read on the second show: ${JSON.stringify(w.calls.facts.slice(second))}`);
+});
+
+test('#202 review: a show without a click on Install does not refresh the facts', async () => {
+  const w = await open();
+  const before = w.calls.facts.length;
+  w.PH.show('p1', w.box);
+  await settle();
+  assert.equal(w.calls.facts.length - before, 0);
+});
+
+test('#202 review: no one-line command on the engine (install null, install_hint_key): the prompt shows the install prose and no Install button', async () => {
+  const key = 'setup.install_text.lizard';
+  const w = await open({ unmeasured: { ...UNMEASURED, install: null, install_hint_key: key } });
+  assert.equal(promptShown(w), true, 'the prompt is visible');
+  assert.equal(q(w.box, 'architecture-lizard-install'), null, 'no Install button');
+  const hint = q(w.box, 'architecture-lizard-hint');
+  assert.equal(shown(hint, w.box), true, 'the prose is shown');
+  const en = JSON.parse(fs.readFileSync(path.join(ROOT, 'packages', 'shared', 'i18n', 'en.json'), 'utf8'));
+  assert.ok(typeof en[key] === 'string' && en[key].length > 0, `${key} is in en.json`);
+  assert.equal(text(hint), norm(en[key]));
+  for (const id of ['architecture-lizard-later', 'architecture-lizard-never']) assert.equal(shown(q(w.box, id), w.box), true, id);
+});
+
+test('#202 review: neither a command nor a hint key: the prompt shows without Install and without prose', async () => {
+  const w = await open({ unmeasured: { ...UNMEASURED, install: null, install_hint_key: null } });
+  assert.equal(promptShown(w), true);
+  assert.equal(q(w.box, 'architecture-lizard-install'), null);
+  assert.equal(q(w.box, 'architecture-lizard-hint'), null);
+});
+
 test('#202 the prompt\'s texts are in both catalogs (same keys in en.json and pt-BR.json)', () => {
   const read = (lang) => JSON.parse(fs.readFileSync(path.join(ROOT, 'packages', 'shared', 'i18n', `${lang}.json`), 'utf8'));
   const en = read('en');
