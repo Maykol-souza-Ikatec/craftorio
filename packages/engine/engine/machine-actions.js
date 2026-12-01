@@ -106,6 +106,15 @@ function projectRegistry(dir) {
   } catch { return undefined; }
 }
 
+// #166: every registry URL the project's .npmrc names (`registry=` and the scoped `@scope:registry=`, e.g.
+// GitHub Packages): the hosts the dependency check takes as "from the registry"
+function projectRegistries(dir) {
+  try {
+    const text = fs.readFileSync(path.join(dir, '.npmrc'), 'utf8');
+    return [...text.matchAll(/^\s*(?:@[^:\s]+:)?registry\s*=\s*(\S+)\s*$/gm)].map((m) => m[1]);
+  } catch { return []; }
+}
+
 // #166 `type: dependency_check`: the checkout's package.json/package-lock.json against the merge-base's (like
 // the secret scan: a base that moved on does not show its own changes as the branch's), and the lookups of the
 // real boundaries (OSV-Scanner, `npm audit signatures`, the project's registry); null without a package.json
@@ -127,6 +136,7 @@ async function realDependencyInputs({ dir, base, signal }) {
   return {
     base: snapshotOf((name) => baseText[name]),
     head,
+    registries: projectRegistries(dir),
     lookups: {
       osv: async (pkgs) => {
         const names = new Set(pkgs.map((p) => `${p.name}@${p.version}`));

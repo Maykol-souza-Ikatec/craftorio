@@ -59,6 +59,7 @@ function gateDependencies(step, ctx) {
   if (checked?.kind !== 'dependency_check') return null;
   return {
     packages: checked.packages || [], reason: checked.reason || '',
+    ...(Number.isInteger(checked.attention) ? { attention: checked.attention } : {}),
     ...(Array.isArray(checked.not_checked) && checked.not_checked.length ? { not_checked: checked.not_checked } : {}),
   };
 }

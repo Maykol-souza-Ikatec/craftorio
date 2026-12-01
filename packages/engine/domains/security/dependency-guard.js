@@ -170,22 +170,37 @@ function directNames(snap) {
   return new Set([snap?.manifest, ...own].flatMap(depNames));
 }
 
-// a registry tarball (`https://<registry>/<name>/-/<name>-<version>.tgz`), or no `resolved` at all (unknown: as
-// before); a git, file: or other tarball source is not the package the registry describes
-const fromRegistry = (resolved) => !resolved || /^https?:\/\/[^\s]+\/-\/[^/\s]+\.tgz$/i.test(resolved);
+// the public registry's hosts (npm's, and yarn's mirror of it that yarn-converted locks name)
+const PUBLIC_REGISTRY_HOSTS = ['registry.npmjs.org', 'registry.yarnpkg.com'];
+const hostOf = (url) => { try { return new URL(url).host.toLowerCase(); } catch { return ''; } };
+
+// a tarball served over http(s) by the public registry or one of the project's registries (`registries`: the
+// .npmrc's URLs), or no `resolved` at all (unknown: as before); judged by the host, never by the URL's shape:
+// a git, file: or another host's tarball is not the package the registry describes
+function fromRegistry(resolved, registries = []) {
+  if (!resolved) return true;
+  if (!/^https?:\/\//i.test(resolved)) return false;
+  const hosts = new Set([...PUBLIC_REGISTRY_HOSTS, ...registries.map(hostOf).filter(Boolean)]);
+  return hosts.has(hostOf(resolved));
+}
 
 // name@version → { name, version, hasInstallScript, alias?, source? } of a snapshot: the lock's `packages`
 // (v2/v3; `alias` the folder name when it differs from the real one, `source` a resolved that is not the
-// registry), else the manifest's ranges (no lock file)
-function installed(snap) {
+// registry), else the manifest's ranges (no lock file). Two folders of the same name@version (a direct alias
+// `aaa` → zzz@1.0.0 and a transitive zzz@1.0.0) are one entry: the one installed under a direct name wins, so
+// the alias and `direct` are not lost to the lock's order.
+function installed(snap, registries = []) {
   const out = new Map();
   const packages = snap?.lock?.packages;
   if (packages && typeof packages === 'object') {
+    const direct = directNames(snap);
     for (const e of lockEntries(packages)) {
-      out.set(`${e.name}@${e.version}`, {
+      const key = `${e.name}@${e.version}`;
+      if (out.has(key) && direct.has(out.get(key).folder) && !direct.has(e.folder)) continue;
+      out.set(key, {
         name: e.name, version: e.version, hasInstallScript: e.hasInstallScript, folder: e.folder,
         ...(e.folder !== e.name ? { alias: e.folder } : {}),
-        ...(fromRegistry(e.resolved) ? {} : { source: oneLine(e.resolved) }),
+        ...(fromRegistry(e.resolved, registries) ? {} : { source: oneLine(e.resolved) }),
       });
     }
     return out;
@@ -201,14 +216,15 @@ function installed(snap) {
 
 /**
  * The new or changed packages from `base` to `head` (a removed or unchanged one is not listed), sorted by name.
- * @param {{ base: any, head: any }} snapshots
+ * @param {{ base: any, head: any, registries?: string[] }} snapshots registries: the project's registry URLs
  * The checks look the real package up (an alias's `name` in the lock), `direct` comes from the name it is
- * installed under (the manifest's key): `alias` names it when they differ, `source` a resolved outside the registry.
+ * installed under (the manifest's key): `alias` names it when they differ, `source` a resolved outside the
+ * public registry and the project's.
  * @returns {{ name: string, version: string, previous: string | null, change: 'added' | 'changed', direct: boolean, hasInstallScript: boolean, alias?: string, source?: string }[]}
  */
-function diffDependencies({ base, head }) {
-  const before = installed(base);
-  const after = installed(head);
+function diffDependencies({ base, head, registries = [] }) {
+  const before = installed(base, registries);
+  const after = installed(head, registries);
   const previousOf = new Map();
   for (const p of before.values()) if (!previousOf.has(p.name)) previousOf.set(p.name, p.version);
   const direct = directNames(head);
@@ -347,13 +363,31 @@ async function pool(items, limit, fn, signal) {
 
 const REGISTRY_CONCURRENCY = 8;
 
+// how much a package asks for the owner's eyes: 0 malicious or a failed signature, 1 a warning, 2 an advisory,
+// 3 a new direct dependency, 4 nothing found (a clean update or transitive package)
+function attentionRank(p) {
+  if (p.malicious?.length || p.signature === 'failed') return 0;
+  if (p.warnings?.length) return 1;
+  if (p.advisories?.length) return 2;
+  return p.direct && p.change === 'added' ? 3 : 4;
+}
+
+// the packages, those that ask for attention first (then by name), and how many ask: a list cut at
+// MAX_PROMPT_PACKAGES (the prompts, the gate card) only ever cuts clean packages, never one the owner approves blind
+function byAttention(packages) {
+  const sorted = packages.map((p, i) => ({ p, i, rank: attentionRank(p) })).sort((a, b) => a.rank - b.rank || a.i - b.i);
+  return { packages: sorted.map((s) => s.p), attention: sorted.filter((s) => s.rank < 4).length };
+}
+
 /**
  * The dependency_check step's output for the change from `base` to `head`. approved: the name@version keys the
- * owner approved at an earlier gate of the run; signal: the run's (stopping it stops the registry lookups).
- * @param {{ base: any, head: any, lookups?: any, now?: Date, allowedScript?: (name: string, version: string) => boolean, approved?: Iterable<string>, signal?: AbortSignal }} what
+ * owner approved at an earlier gate of the run; registries: the project's registry URLs (.npmrc); signal: the
+ * run's (stopping it stops the registry lookups). `packages` lists those that ask for attention first
+ * (`attention` of them), then the clean ones, each group by name.
+ * @param {{ base: any, head: any, lookups?: any, now?: Date, allowedScript?: (name: string, version: string) => boolean, approved?: Iterable<string>, registries?: string[], signal?: AbortSignal }} what
  */
-async function checkDependencies({ base, head, lookups = {}, now = new Date(), allowedScript = () => false, approved = [], signal }) {
-  const list = diffDependencies({ base, head });
+async function checkDependencies({ base, head, lookups = {}, now = new Date(), allowedScript = () => false, approved = [], registries = [], signal }) {
+  const list = diffDependencies({ base, head, registries });
   if (!list.length) return { kind: 'dependency_check', status: 'skipped', packages: [], message: 'No dependency added or changed: nothing to check.' };
   const notChecked = [];
   const osv = await ask(lookups.osv, list);
@@ -366,7 +400,7 @@ async function checkDependencies({ base, head, lookups = {}, now = new Date(), a
   const sigOf = new Map((sig.value || []).map((r) => [keyOf(r), r.ok]));
   const approvedSet = new Set(approved);
   let registryFailed = '';
-  const packages = await pool(list, REGISTRY_CONCURRENCY, async (p) => {
+  const checked = await pool(list, REGISTRY_CONCURRENCY, async (p) => {
     const reg = await ask(lookups.registry, p.name, p.version);
     if (reg.failed && !registryFailed) registryFailed = reg.failed;
     const script = await ask(lookups.installScript, p.name, p.version);
@@ -375,13 +409,14 @@ async function checkDependencies({ base, head, lookups = {}, now = new Date(), a
     return checkedPackage(p, { ids: [...new Set(idsOf.get(keyOf(p)) || [])], facts: reg.value || {}, installScript, registryFailed: !!reg.failed, signature, osvFailed: !!osv.failed, now, allowedScript, approved: approvedSet });
   }, signal);
   if (registryFailed) notChecked.push(`npm registry (${registryFailed})`);
+  const { packages, attention } = byAttention(checked);
   const status = statusOf(packages, unchecked);
   const message = [
     summaryLine(status, packages, notChecked.length > 0),
     ...listed(packages),
     ...(notChecked.length ? [`Not checked: ${notChecked.join('; ')}.`] : []),
   ].join('\n');
-  return { kind: 'dependency_check', status, packages, message, ...(notChecked.length ? { not_checked: notChecked } : {}) };
+  return { kind: 'dependency_check', status, packages, attention, message, ...(notChecked.length ? { not_checked: notChecked } : {}) };
 }
 
 // ---- a simulated run's facts (#166 E2E hook, engine/simulation.js e2eDependencyChanges) -------
@@ -449,8 +484,10 @@ function installScriptAllowed(dir, name, version) {
 
 // ---- prompts --------------------------------------------------------------------------------
 
+// every package that asks for attention (byAttention put them first), then clean ones up to MAX_PROMPT_PACKAGES
 function listed(packages) {
-  const lines = packages.slice(0, MAX_PROMPT_PACKAGES).map(packageLine);
+  const attention = packages.filter((p) => attentionRank(p) < 4).length;
+  const lines = packages.slice(0, Math.max(MAX_PROMPT_PACKAGES, attention)).map(packageLine);
   if (packages.length > lines.length) lines.push(`- and ${packages.length - lines.length} more`);
   return lines;
 }

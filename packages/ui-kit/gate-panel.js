@@ -125,7 +125,8 @@ window.gateEnvironmentText = gateEnvironmentText;
 // developer's reason, the checks' findings as badges (a malicious id or a failed signature in red, a warning in
 // yellow) and the alternatives the developer named; "not checked" instead of "clean checks" when OSV or the
 // signatures did not run (and which checks, under the list), "approved earlier" on a package the owner already
-// approved in the run, an alias's installed name; at most 30 packages, then "and N more"; '' for any other gate.
+// approved in the run, an alias's installed name; every package that asks for attention (`attention`: the
+// engine lists them first), then clean ones up to 30, then "and N more"; '' for any other gate.
 const GATE_MAX_PACKAGES = 30;
 function gateDependenciesHtml(g) {
   const deps = g?.dependencies;
@@ -140,7 +141,8 @@ function gateDependenciesHtml(g) {
   const empty = (p) => (p.osv === 'not_checked' || p.signature === 'not_checked'
     ? badge(t('gate_panel.dependency_not_checked'), 'warn', '')
     : badge(t('gate_panel.dependency_clean'), 'gate-dep-ok', ''));
-  const shown = deps.packages.slice(0, GATE_MAX_PACKAGES);
+  const attention = Number.isInteger(deps.attention) ? deps.attention : deps.packages.length;
+  const shown = deps.packages.slice(0, Math.max(GATE_MAX_PACKAGES, attention));
   const lines = shown.map((p) => {
     const change = p.change === 'changed' ? t('gate_panel.dependency_changed', { version: p.previous || '' }) : t('gate_panel.dependency_added');
     const bad = [

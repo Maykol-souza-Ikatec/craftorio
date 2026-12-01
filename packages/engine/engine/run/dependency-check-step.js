@@ -78,7 +78,7 @@ const methods = {
     const root = path.dirname(path.dirname(this.runDir));
     const allowedScript = (name, version) => dependencyGuard.installScriptAllowed(root, name, version);
     const { approved, gateVisits } = this.dependencyApprovals(step);
-    const checked = await dependencyGuard.checkDependencies({ base: inputs.base, head: inputs.head, lookups: inputs.lookups, allowedScript, approved, signal: this.abort.signal });
+    const checked = await dependencyGuard.checkDependencies({ base: inputs.base, head: inputs.head, lookups: inputs.lookups, allowedScript, approved, registries: inputs.registries || [], signal: this.abort.signal });
     // each new direct dependency's reason and alternatives: the developer's `new_dependencies` (a simulated run:
     // its facts), else its summary; never on a transitive package or an update
     const notes = developerNotes(devOutput);
