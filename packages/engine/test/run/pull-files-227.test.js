@@ -96,7 +96,9 @@ const COMMITS = {
     { filename: 'src/big.json', status: 'added', additions: BIG_LINES, deletions: 0, patch: BIG_PATCH },
     { filename: 'test/count.test.js', status: 'added', additions: 5, deletions: 0, patch: patch('@@ -0,0 +1,5 @@', numbered(5, '+', (i) => `test ${i}`)) },
   ] },
-  fff6666: { message: 'Tweak the menu', hhmm: '09:30', login: 'dave', checks: [run('test', 'completed', 'success')], state: 'success', files: PR12_FILES },
+  // PR 12's commit has no CI at all: no check run, and its combined status answers as GitHub does then (pending,
+  // no statuses, total_count 0): nothing ran, nothing failed
+  fff6666: { message: 'Tweak the menu', hhmm: '09:30', login: 'dave', checks: [], state: 'pending', files: PR12_FILES },
   ddd4444: { message: 'Bump electron from 33.2.0 to 33.3.1', hhmm: '08:59', login: 'app/dependabot', checks: [run('test', 'completed', 'success')], state: 'success', files: PR14_FILES },
 };
 const prCommit = (sha7) => {
@@ -147,7 +149,7 @@ function fakeGh() {
     m = has(/repos\/acme\/shop\/commits\/([0-9a-f]+)\/status/);
     if (m) {
       const [, c] = commitOf(m[1]);
-      return { state: c.state, statuses: [] };
+      return { state: c.state, statuses: [], total_count: c.checks.length ? 1 : 0 };
     }
     m = has(/repos\/acme\/shop\/commits\/([0-9a-f]+)(\?|$)/);
     if (m) {
@@ -332,6 +334,12 @@ test('#227 pulls:detail lists the commits with their short sha, message, author 
     ['ccc3333', 'Rename the guide', 'craftorio-bot', 'passed'],
     ['eee5555', 'Add the big table and its test', 'carol', 'running'],
   ]);
+});
+
+test('#227 a commit with no CI (no check run, a pending status with no statuses) reads passed, not running', async (t) => {
+  const { detail } = await setup(t);
+  const d = await detail(12);
+  assert.deepEqual((d?.commits || []).map((c) => [c.sha, c.ci]), [['fff6666', 'passed']]);
 });
 
 test('#227 each commit carries its time', async (t) => {

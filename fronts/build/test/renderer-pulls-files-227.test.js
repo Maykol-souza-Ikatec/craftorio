@@ -93,8 +93,12 @@ const COMMIT_FILES = {
   files: [{ path: 'lib/delta.js', status: 'renamed', additions: 1, deletions: 1, fixRound: null, viewed: false }],
   diffs: { 'lib/delta.js': { ...DIFFS['lib/delta.js'], commit: 'c2c2c2c' } },
 };
+// commit c1c1c1c → only lib/beta.js, large (absent from its diffs); with the path too → that file's diff at c1c1c1c
+const C1_FILES = { files: [{ path: 'lib/beta.js', status: 'added', additions: 30, deletions: 0, fixRound: null, viewed: false }], diffs: {} };
 const FILES_ANSWER = async (projectId, url, commit, path) => {
   if (commit === 'c2c2c2c') return COMMIT_FILES;
+  if (commit === 'c1c1c1c' && path === 'lib/beta.js') return { files: C1_FILES.files, diffs: { 'lib/beta.js': { ...BETA_DIFF, commit: 'c1c1c1c' } } };
+  if (commit === 'c1c1c1c') return C1_FILES;
   if (path === 'lib/beta.js') return { files: FILES, diffs: { 'lib/beta.js': BETA_DIFF } };
   return { files: FILES, diffs: {} };
 };
@@ -178,6 +182,19 @@ test('#227 choosing a commit asks pulls:files for that commit and shows only its
   await act(app, '#pp-commit-c2', { ppAct: 'commit', sha: 'c2c2c2c' });
   const asked = app.callsTo(filesMethod()).map((args) => [args[1], args[2]]);
   assert.deepEqual([asked, filePaths(app)], [[[urlOf(501), 'c2c2c2c']], ['lib/delta.js']]);
+});
+
+test('#227 opening a large file inside a chosen commit loads it with pulls:files, that commit and its path', async () => {
+  const app = await openTab('commits');
+  await act(app, '#pp-commit-c1', { ppAct: 'commit', sha: 'c1c1c1c' });
+  await act(app, '#pp-file-beta', { ppAct: 'file', path: 'lib/beta.js' });
+  const asked = app.callsTo(filesMethod()).map((args) => [args[1], args[2] ?? null, args[3] ?? null]);
+  const html = box(app);
+  const [diff] = tagsOf(html, 'pull-diff');
+  assert.deepEqual(
+    [asked, filePaths(app), diff?.['data-path'], diff?.['data-commit'], tagsOf(html, 'pull-diff-line').length],
+    [[[urlOf(501), 'c1c1c1c', null], [urlOf(501), 'c1c1c1c', 'lib/beta.js']], ['lib/beta.js'], 'lib/beta.js', 'c1c1c1c', 30],
+  );
 });
 
 // ---- since my review (criterion 3) -------------------------------------------------------------------------

@@ -465,6 +465,8 @@
       "folder": "fronts/build/features/run-pull-requests",
       "sources": [
         "fronts/build/views/pulls/**",
+        "packages/engine/domains/run/pull-detail.js",
+        "packages/engine/domains/run/pull-files.js",
         "packages/engine/domains/run/run-pr*"
       ],
       "budget": {

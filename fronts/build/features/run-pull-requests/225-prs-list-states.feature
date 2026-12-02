@@ -35,7 +35,7 @@ Feature: The PRs screen's Preview lists merged and closed pull requests too, wit
   # - #301's commits (features/steps/pulls.steps.js, CHANGES), oldest first:
   #   "Add the /health endpoint" (4 h ago, CI passed: src/health.js added, src/app.js +3 -1),
   #   "Test the /health endpoint" (4 h ago, CI failed: test/health.test.js added, fixtures/health-report.json
-  #   added, 650 lines: the large diff) and "Answer 503 while the database is down" (3 h ago, CI passed, the fix
+  #   added, 1200 lines: the large diff, over the 1000-line limit, loaded per file) and "Answer 503 while the database is down" (3 h ago, CI passed, the fix
   #   round's commit: src/health.js +6 -2). e2e-owner never reviewed #301.
   # - #302's commits: "Paginate the orders list" (3 h ago, CI passed: src/orders.js, test/orders.test.js), then
   #   e2e-owner's review (changes requested, 2 h ago, on that commit), then "Read the page size from the settings"
@@ -88,7 +88,7 @@ Feature: The PRs screen's Preview lists merged and closed pull requests too, wit
       | src/app.js                  | modified | 3         | 1         | no     |
       | src/health.js               | added    | 24        | 0         | no     |
       | test/health.test.js         | added    | 40        | 0         | no     |
-      | fixtures/health-report.json | added    | 650       | 0         | no     |
+      | fixtures/health-report.json | added    | 1200      | 0         | no     |
     When I open the file "src/app.js" in the details
     Then the diff of "src/app.js" shows these lines:
       | line | change  | text                                  |
@@ -103,7 +103,8 @@ Feature: The PRs screen's Preview lists merged and closed pull requests too, wit
       | line | change | text           |
       | 1    | added  | [              |
       | 2    | added  | "probe 2",     |
-      | 650  | added  | ]              |
+      | 1100 | added  | "probe 1100",  |
+      | 1200 | added  | ]              |
     When I choose the commit "Answer 503 while the database is down" in the details
     Then the details' files read:
       | file          | status   | additions | deletions |

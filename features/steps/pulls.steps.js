@@ -359,7 +359,9 @@ const APP_HUNKS = [{ old: 1, new: 1, lines: [
   [' ', "const express = require('express');"], [' ', "const orders = require('./orders');"], ['+', "const health = require('./health');"], [' ', ''],
   [' ', 'const app = express();'], [' ', "app.use('/orders', orders);"], ['-', 'app.listen(3000);'], ['+', "app.use('/health', health);"], ['+', 'app.listen(process.env.PORT ?? 3000);'],
 ] }];
-const REPORT = ['[', ...lines(648, (i) => `  "probe ${i + 1}"${i < 648 ? ',' : ''}`), ']']; // 650 lines: the large diff
+// 1200 lines: the large diff (over the engine's 1000-line limit, so pulls:detail leaves it out of its diffs and the
+// details load it per file through pulls:files)
+const REPORT = ['[', ...lines(1198, (i) => `  "probe ${i + 1}"${i < 1198 ? ',' : ''}`), ']'];
 const ORDERS_D1 = [{ old: 10, new: 10, lines: [...lines(4, (i) => ['-', `  return db.orders.all(); // ${i}`]), ...lines(30, (i) => ['+', `  const page${i} = paginate(db.orders, ${i});`])] }];
 const ORDERS_D2 = [{ old: 20, new: 20, lines: [['-', '  const size = 50;'], ['-', '  const max = 500;'], ['+', '  const size = settings.pageSize;'], ['+', '  const max = settings.maxPages * size;']] }];
 const ORDERS_ALL = [{ old: 10, new: 10, lines: [...lines(6, (i) => ['-', `  return db.orders.all(); // ${i}`]), ...lines(32, (i) => ['+', `  const page${i} = paginate(db.orders, ${i});`])] }];
@@ -371,7 +373,7 @@ const CHANGES = {
   301: {
     commits: [
       { oid: 'e2e227c1301', message: 'Add the /health endpoint', author: 'e2e-owner', min: 240, ci: 'SUCCESS', files: [file('src/health.js', 'added', 20, 0, [added(HEALTH_V1)]), file('src/app.js', 'modified', 3, 1, APP_HUNKS)] },
-      { oid: 'e2e227c2301', message: 'Test the /health endpoint', author: 'e2e-owner', min: 235, ci: 'FAILURE', files: [file('test/health.test.js', 'added', 40, 0, [added(lines(40, (i) => `test('health ${i}', () => {});`))]), file('fixtures/health-report.json', 'added', 650, 0, [added(REPORT)])] },
+      { oid: 'e2e227c2301', message: 'Test the /health endpoint', author: 'e2e-owner', min: 235, ci: 'FAILURE', files: [file('test/health.test.js', 'added', 40, 0, [added(lines(40, (i) => `test('health ${i}', () => {});`))]), file('fixtures/health-report.json', 'added', REPORT.length, 0, [added(REPORT)])] },
       // the fix round's commit (writeStoryRunOf's pr.fix `fixed` names it)
       { oid: 'e2e226fix301', message: 'Answer 503 while the database is down', author: 'e2e-owner', min: 155, ci: 'SUCCESS', files: [file('src/health.js', 'modified', 6, 2, [{ old: 5, new: 5, lines: [['-', HEALTH_V1[4]], ['-', HEALTH_V1[5]], ...HEALTH_FIX.map((t) => ['+', t])] }])] },
     ],
@@ -379,7 +381,7 @@ const CHANGES = {
       file('src/app.js', 'modified', 3, 1, APP_HUNKS),
       file('src/health.js', 'added', 24, 0, [added(HEALTH_V2)]),
       file('test/health.test.js', 'added', 40, 0, [added(lines(40, (i) => `test('health ${i}', () => {});`))]),
-      file('fixtures/health-report.json', 'added', 650, 0, [added(REPORT)]),
+      file('fixtures/health-report.json', 'added', REPORT.length, 0, [added(REPORT)]),
     ],
     ownerReview: null,
   },
