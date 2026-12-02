@@ -111,6 +111,7 @@ const DETAIL = shape({
   diffs: DIFFS,
   commits: COMMITS,
   sinceReview: SINCE_REVIEW,
+  changesError: ORNULL_TEXT,
 }, ['labels', 'reviewers', 'run', 'fixRounds', 'timeline']);
 const DETAIL_ERROR = shape({ error: STRING }, ['error']);
 

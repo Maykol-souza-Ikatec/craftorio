@@ -23,6 +23,7 @@ const github = require('@craftorio/shared/platforms/github');
 const { resolvePlatform } = require('@craftorio/shared/platforms');
 const { FIX_ROUNDS, foldFix, roundsTaken } = require('@craftorio/shared/pr-card');
 const {
+  commitEntry,
   COMMIT_CI,
   DIFF_KINDS,
   FILE_STATUSES,
@@ -113,10 +114,8 @@ function pullEvents(raw) {
   for (const c of list(raw.comments)) if (c?.createdAt) out.push({ kind: 'comment', at: c.createdAt, actor: actorOf(c.author?.login), body: String(c.body || '') });
   for (const r of list(raw.reviews)) if (r?.submittedAt) out.push({ kind: 'review', at: r.submittedAt, actor: actorOf(r.author?.login), state: String(r.state || '') });
   for (const c of list(raw.commits)) {
-    const when = c?.committedDate || c?.authoredDate;
-    if (!when) continue;
-    const who = c.authors?.[0];
-    out.push({ kind: 'commit', at: when, actor: actorOf(who?.login || who?.name), sha: String(c.oid || '').slice(0, 7), message: String(c.messageHeadline || '') });
+    const e = commitEntry(c, actorOf);
+    if (e.at) out.push({ kind: 'commit', at: e.at, actor: e.author, sha: e.sha, message: e.message });
   }
   const checks = list(raw.statusCheckRollup);
   const times = checks.map((c) => c?.completedAt || c?.startedAt).filter(Boolean).sort((a, b) => Date.parse(a) - Date.parse(b));
@@ -166,7 +165,7 @@ async function readPullDetail({ url, runs = [], runsDir = null, events = null, v
   const body = raw.body ?? raw.description ?? null;
   const r = runOfPull(runs, url);
   if (!r || !runsDir) {
-    const changes = await readPullChanges(t, raw, { reader, viewed, actorOf });
+    const changes = await readPullChanges(t, raw, { reader, viewed, actorOf, readError });
     return { body, labels, reviewers, run: null, fixRounds: { used: 0, max: FIX_ROUNDS, tokens: 0 }, timeline: mergeTimeline(pullEvents(raw)), ...changes };
   }
   const evs = runEventsOfPull(r, runsDir, events);
@@ -174,7 +173,7 @@ async function readPullDetail({ url, runs = [], runsDir = null, events = null, v
   const fixes = fixesOf(evs, url);
   const run = { id: String(r.runId ?? r.id), workflow: r.workflow || null, issue: r.issues?.[0]?.number ?? null, gates };
   // #227: the files, diffs, commits and sinceReview from the platform; each file's fix round from the run's rounds
-  const changes = await readPullChanges(t, raw, { reader, viewed, actorOf, rounds: fixes.rounds });
+  const changes = await readPullChanges(t, raw, { reader, viewed, actorOf, readError, rounds: fixes.rounds });
   return {
     body, labels, reviewers, run,
     fixRounds: { used: fixes.used, max: FIX_ROUNDS, tokens: fixes.tokens },

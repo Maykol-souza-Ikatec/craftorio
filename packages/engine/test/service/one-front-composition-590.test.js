@@ -43,7 +43,7 @@ const { createServer } = require('../../server');
 // mockups:delete-screen; #194: provider and model on mockups:create-screen, recreate, chat and estimate; #196:
 // security:installTool, security:tools' rows `installDownload` and `installError`; #198: onboarding:switch-ssh;
 // #200: buildCache:info and buildCache:clear; #203: security:addReviewFinding, findings' source, runId, private; #155: actionlint in the security tool ids; #226: pulls:detail; #227: pulls:files, pulls:viewed and pulls:detail's files).
-const MAIN_CONTRACT = 'aa72ee2e9937';
+const MAIN_CONTRACT = 'a6123a0cb6ff';
 const TOKEN = 'test-token-0123456789';
 
 const CHANNEL = (id) => `// the ${id} front's channel\nmodule.exports = (ctx) => [{ channel: '${id}:ping', method: '${id}Ping', schema: { result: { type: 'object' } }, fn: () => ({ pong: ctx.${id}Word() }) }];\n`;

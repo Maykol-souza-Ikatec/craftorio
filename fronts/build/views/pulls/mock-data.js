@@ -23,9 +23,10 @@
 //        kept by the app through pulls:viewed),
 //     diffs: { [path]: { commit, hunks: [{ header, lines: [{ kind: context | add | del, old, new, text }] }] } }
 //       (a large file is left out: pulls:files with its path reads it; pulls:files with a commit, that commit's),
-//     commits: [{ sha, message, author, at, ci: passed | failed | running }],
-//     sinceReview: { commits: [sha], files: [path] } | null }   (what changed since the owner's last review; null:
-//       the owner never reviewed it);
+//     commits: [{ sha, message, author, at, ci: passed | failed | running | unknown }],
+//     sinceReview: { commits: [sha], files: [path] } | null,   (what changed since the owner's last review; null:
+//       the owner never reviewed it)
+//     changesError?: why the files cannot be read (only then) };
 // the Preview draws those parts from the channel, never from here (the review screen still falls back to them).
 // What is left here, details[number]'s:
 //   { threads: [{ id, path, line, resolved, comments: [{ id, author, body, at, agent: { round } | null }] }]

@@ -1,5 +1,5 @@
 {
- "hash": "aa72ee2e9937",
+ "hash": "a6123a0cb6ff",
  "entries": [
   {
    "send": "agents-window:agent",
@@ -12566,7 +12566,8 @@
             "enum": [
              "failed",
              "passed",
-             "running"
+             "running",
+             "unknown"
             ]
            }
           },
@@ -12597,6 +12598,12 @@
          "required": [
           "commits",
           "files"
+         ]
+        },
+        "changesError": {
+         "type": [
+          "string",
+          "null"
          ]
         }
        },

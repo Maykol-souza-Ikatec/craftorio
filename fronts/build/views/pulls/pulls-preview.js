@@ -30,7 +30,7 @@
   const GROUPS = ['needYou', 'agents', 'waiting', 'others'];
   const GROUP_TONE = { needYou: 'warn', agents: 'run', waiting: 'wait', others: 'idle' };
   const NEXT_TONE = { ready: 'ok', changes: 'warn', conflict: 'bad', fixing: 'run', ci: 'wait', waits_for: 'idle', check_failed: 'bad', draft: 'idle', review: 'wait', open: 'idle', merged: 'idle', closed: 'idle' };
-  const CI_TONE = { passed: 'ok', failed: 'bad', running: 'wait', none: 'idle' };
+  const CI_TONE = { passed: 'ok', failed: 'bad', running: 'wait', none: 'idle', unknown: 'idle' };
   const BUCKET_TONE = { pass: 'ok', fail: 'bad', pending: 'wait', skipping: 'idle' };
   const TABS = ['requests', 'files', 'checks', 'commits', 'gates'];
   const STATES = ['open', 'merged', 'closed'];
@@ -89,7 +89,7 @@
 
   // #226: the parts pulls:detail gives (the rest still comes from the fixture, until their issues)
   // #227: and the files, diffs, commits and sinceReview (null: the owner never reviewed the PR)
-  const LIVE_PARTS = ['body', 'labels', 'reviewers', 'run', 'fixRounds', 'timeline', 'commits', 'diffs', 'files', 'sinceReview'];
+  const LIVE_PARTS = ['body', 'labels', 'reviewers', 'run', 'fixRounds', 'timeline', 'commits', 'diffs', 'files', 'sinceReview', 'changesError'];
   // what a PR's details give: pulls:detail's parts once read (empty before), the fixture's threads, checks and review
   // (empty for a PR the fixture does not detail)
   function detailOf(p) {
@@ -322,11 +322,14 @@
   }
   const sinceOn = (d) => ui.since && !!d.sinceReview;
 
+  // #227: the chosen commit once its changes are read (null while loading or after a failed read)
+  const chosenCommit = () => (ui.commit && !ui.commit.error && !ui.commit.loading ? ui.commit : null);
+
   // #227: the open file's diff: the chosen commit's, the detail's, or the one read alone (a large file)
   function openDiffHtml(d) {
     const path = ui.openFile;
     if (!path) return '';
-    const diff = ui.commit ? ui.commit.diffs?.[path] : d.diffs[path] || ui.fileDiffs[path];
+    const diff = chosenCommit() ? chosenCommit().diffs?.[path] : d.diffs[path] || ui.fileDiffs[path];
     if (diff) return diffHtml(diff, null, path);
     if (ui.fileLoading === path) return `<p class="muted small pulls-loading" data-testid="pull-diff-loading">${esc(L('diff_loading'))}</p>`;
     if (ui.fileError) return `<p class="pulls-error" role="alert" data-testid="pull-diff-error">${esc(L('diff_error', { error: ui.fileError }))}</p>`;
@@ -342,7 +345,7 @@
     const files = !commit && sinceOn(d) ? all.filter((f) => d.sinceReview.files.includes(f.path)) : all;
     const band = ui.commit
       ? `<div class="pulls-btns"><span class="small">${esc(L('commit_only', { sha: ui.commit.sha }))}</span><button type="button" class="link-btn small" data-pp-act="commit_clear">${esc(L('commit_clear'))}</button></div>${ui.commit.error ? `<p class="pulls-error" role="alert">${esc(L('diff_error', { error: ui.commit.error }))}</p>` : ''}`
-      : '';
+      : d.changesError ? `<p class="pulls-error" role="alert" data-testid="pull-files-error">${esc(L('changes_error', { error: d.changesError }))}</p>` : '';
     const row = (f) => {
       const viewed = !!f.viewed;
       const open = ui.openFile === f.path;
@@ -526,21 +529,26 @@
     const mine = ++ui.filesSeq;
     let answer;
     try {
-      answer = commit ? await api.pullRequestFiles(projectId, p.url, commit) : await api.pullRequestFiles(projectId, p.url, null, path);
+      answer = path ? await api.pullRequestFiles(projectId, p.url, commit || null, path) : await api.pullRequestFiles(projectId, p.url, commit);
     } catch (e) { answer = { error: errMsg(e) }; }
     return mine === ui.filesSeq && ui.detailFor === p.url ? answer || { error: '' } : null;
   }
 
-  // #227: a file absent from the detail's diffs (a large one) is read alone
+  // #227: a file absent from the detail's diffs (a large one) is read alone; with a commit chosen, at that commit
+  // (kept in the commit's diffs)
   async function loadFileDiff(p, path) {
+    const commit = chosenCommit();
     ui.fileLoading = path;
     ui.fileError = null;
     if (previewBox) draw(previewBox);
-    const answer = await readFiles(p, null, path);
+    const answer = await readFiles(p, commit?.sha || null, path);
     if (!answer) return;
     ui.fileLoading = null;
     if (answer.error != null) ui.fileError = answer.error;
-    else if (answer.diffs?.[path]) ui.fileDiffs[path] = answer.diffs[path];
+    else if (answer.diffs?.[path]) {
+      if (commit) commit.diffs = { ...commit.diffs, [path]: answer.diffs[path] };
+      else ui.fileDiffs[path] = answer.diffs[path];
+    }
     if (previewBox) draw(previewBox);
   }
 
@@ -623,7 +631,8 @@
       ui.openFile = ui.openFile === path ? null : path;
       ui.fileError = null;
       const d = detailOf(p);
-      if (ui.openFile && !ui.commit && !d.diffs[path] && !ui.fileDiffs[path]) { loadFileDiff(p, path); return; }
+      const known = chosenCommit() ? chosenCommit().diffs?.[path] : d.diffs[path] || ui.fileDiffs[path];
+      if (ui.openFile && !known) { loadFileDiff(p, path); return; }
     }
     if (previewBox) draw(previewBox);
   }
