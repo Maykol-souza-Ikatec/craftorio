@@ -287,10 +287,13 @@ module.exports = (ctx) => {
     // (#735: an empty default command falls back to that npm script)
     const e2eDefault = wf.inputs?.e2e_command?.default;
     const noE2e = !!wf.inputs?.e2e_suite && (!e2eDefault || e2eDefault === 'npm run test:e2e') && !npmScript(project.folder, 'test:e2e');
+    const next = nextOf(project, list);
     const inputs = {
       task: `Check the release${name ? ` ${name}` : ''} of ${project.name}: the whole unit suite${noE2e ? ' (the project has no test:e2e script: no E2E suite)' : ' and the whole E2E suite'}, then Ship or Hold.`,
       version: name,
-      history: releases.historyText(nextOf(project, list), { runsDir: ws.runs, commits: local?.commits || [] }),
+      history: releases.historyText(next, { runsDir: ws.runs, commits: local?.commits || [] }),
+      // #224: the merged issues' real titles, for the release notes
+      issue_titles: (next?.issues || []).filter((i) => i?.number && i.title).map((i) => `#${i.number} ${i.title}`).join('\n'),
       ...(noE2e ? { e2e_suite: 'skip' } : {}),
       // #46: the screen and the cut line release the main product
       ...(products.length > 1 ? { product: releases.mainProduct(products).id } : {}),

@@ -2,7 +2,8 @@
 // `type: release_version` (#325, #46): a release run's version, written and committed before its suites
 // (`runReleaseVersionStep`; `runProductVersion` for a product the repository declares), and the tag before
 // the release (`previousReleaseTag`, #378); `type: release_notes` (#224): the product's changelog section,
-// drafted from what the version step read (`runReleaseNotesStep`). packages/engine/domains/releases/releases.js
+// drafted from what the version step read (`runReleaseNotesStep`), its summary and translation written by the
+// step's agent in a real run (`releaseNotesTurn`). packages/engine/domains/releases/releases.js
 // does the work, through the run's machine adapter (`this.machine`, #353).
 
 'use strict';
@@ -14,7 +15,10 @@ const { previousTag } = require('../../domains/releases/release-city');
 const {
   productOf,
   releaseSemver,
+  writeReleaseNotes,
 } = require('../../domains/releases/releases');
+const TimeZone = require('@craftorio/shared/time-zone');
+const { extractJson, validateSchema } = require('./outputs');
 const { render } = require('./templates');
 
 // #378: the tag before the release `version` (release.yaml's `previous_version` output, the `since`
@@ -85,9 +89,16 @@ const methods = {
   // writeReleaseNotes). `notes`: the files and the source's section, which the Ship gate shows. A release
   // with no product, or released as it is (no version commit), is skipped; a simulation writes nothing and
   // says what it would write.
+  // Items: each merged issue with its real title from `titles` ("#n Title" lines, release.yaml's
+  // `issue_titles` input the app fills from the next release), the commit's subject only as a fallback.
+  // In a real run with an `agent`, one turn of it (one paid call per release) rewrites the draft's summary
+  // line and its translations (releaseNotesTurn); a failed turn keeps the draft, with a warning.
   async runReleaseNotesStep(step) {
-    const v = this.ctx.steps?.version?.output || {};
     const log = (level, message) => this.emitEvent('log', { level, kind: 'release_notes', step_id: step.id, message: `${step.id}: ${message}` });
+    // the last release_version step's output, whatever its id (a cloned workflow may rename it)
+    const versions = Object.values(this.ctx.steps || {}).map((s) => s?.output).filter((o) => o?.kind === 'release_version');
+    const v = versions[versions.length - 1] || {};
+    if (!versions.length) log('warn', 'No release_version step ran before this one: release notes need the version step\'s output.');
     if (!v.product || !v.to) {
       const message = 'No product release: no release notes are written (they are the products\' changelogs).';
       log('info', message);
@@ -104,7 +115,11 @@ const methods = {
     if (!this.machine.simulated && !this.worktree) throw new Error(`The run has no worktree of its own: the release notes of ${v.product} are not written in the repository folder.`);
     const product = productOf(dir, v.product);
     if (!product) throw new Error(`The repository declares no product "${v.product}": its release notes cannot be written.`);
-    const r = await this.machine.writeReleaseNotes({ dir, product, version: v.to, previous: v.previous_version || '', issues: v.merged || [], changesets: v.changesets || [], branch });
+    const titles = titleLines(step.titles ? render(String(step.titles), this.ctx) : '');
+    const issues = (v.merged || []).map((i) => ({ ...i, title: titles.get(Number(i.number)) || i.title }));
+    const draft = { dir, product, version: v.to, date: TimeZone.dayKey(new Date(), null), previous: v.previous_version || '', issues, changesets: v.changesets || [], branch };
+    const sections = step.agent && !this.machine.simulated ? await this.releaseNotesTurn(step, draft, log) : {};
+    const r = await this.machine.writeReleaseNotes({ ...draft, sections });
     const names = r.files.map((f) => f.file).join(', ');
     const notes = `Release notes, ${r.written ? 'written to' : this.machine.simulated ? 'a simulation: not written, a real run writes them to' : 'in'} ${names}:\n\n${r.files[0]?.section || ''}`.trim();
     log('info', r.reason);
@@ -115,7 +130,40 @@ const methods = {
       written: r.written, commit: r.commit, message: r.reason,
     };
   },
+
+  // #224: the notes writer's turn (a real run only): the deterministic draft of each changelog file in its
+  // prompt, its answer the files' sections ({ sections: { <file>: <section> } }) with a one-line summary
+  // and a translated pt-BR section. A failed turn or an unusable answer keeps the draft (never fails the run).
+  async releaseNotesTurn(step, draft, log) {
+    const { files } = await writeReleaseNotes({ ...draft, mock: true });
+    const schema = { type: 'object', required: ['sections'], properties: { sections: { type: 'object', additionalProperties: { type: 'string' } } } };
+    const prompt = [
+      `Write the release notes of ${draft.product.id} ${draft.version}${draft.previous ? ` (since ${draft.previous})` : ''}: one section per changelog file below, drafted from the merged issues and their changesets.`,
+      'Keep each section\'s heading line, its groups (Added / Changed / Fixed, or their translation) and every `#n`; replace the summary line (`> ...`) with a one-line, user-facing summary of the release; reword the items for users; translate the whole section of a `.pt-BR.md` file into Brazilian Portuguese. Do not edit any file: answer only.',
+      ...files.map((f) => `### ${f.file} (${f.language})\n\n${f.section}`),
+      '---\nAt the end of your response you MUST include a ```json block with an object that validates against this JSON Schema (`sections`: the section of each file, by its path above):\n```json\n'
+        + `${JSON.stringify(schema, null, 2)}\n\`\`\``,
+    ].join('\n\n');
+    log('info', `${step.agent} writes the summary line and the translation of the drafted notes (one model call).`);
+    try {
+      const res = await this.sendToAgent(step.agent, prompt, { stepId: step.id, hint: { stepId: step.id, schema, agent: step.agent, sequences: this.mockSequences } });
+      const output = extractJson(res.text);
+      const errors = validateSchema(output, schema);
+      if (errors.length) throw new Error(`the answer does not match the schema: ${errors.join('; ')}`);
+      return output.sections;
+    } catch (e) {
+      log('warn', `The notes writer's turn failed (${e.message}): the drafted notes are written instead.`);
+      return {};
+    }
+  },
 };
+
+// #224: "#n Title" lines as a Map of issue number → title
+const titleLines = (text) => new Map(String(text || '').split(/\r?\n/)
+  .flatMap((l) => {
+    const m = /^\s*#(\d+)\s+(.+?)\s*$/.exec(l);
+    return m ? [[Number(m[1]), m[2]]] : [];
+  }));
 
 module.exports = {
   methods,

@@ -94,20 +94,25 @@ Version under Advanced parameters). Its shipped release is recorded under its ta
 the main product's last release. A simulation reads the same things and writes, tags and pushes nothing.
 A repository without `products` is released as described above.
 
-**Release notes** (#224). Right after the version, the **Release notes** step (`type: release_notes`,
-no agent) writes the product's notes: a `## [x.y.z] - YYYY-MM-DD` section, its items under Added /
+**Release notes** (#224). Right after the version, the **Release notes** step (`type: release_notes`)
+writes the product's notes: a `## [x.y.z] - YYYY-MM-DD` section, its items under Added /
 Changed / Fixed with their `#n`, on top of each file of the product's `changelog` (default
 `<folder>/CHANGELOG.md`; this repository: `CHANGELOG.md` and its translation `CHANGELOG.pt-BR.md` for the
 app, `packages/engine/CHANGELOG.md` for the engine). The items come from what merged since the product's
 last tag, read before the version command consumes the changesets: each changeset of the product's
 packages gives its user-facing line (a `minor` or `major` one under Added, a `patch` one under Fixed),
-and a merged issue with no changeset is still listed, under Changed, from its title. A translation file
-(`CHANGELOG.<language>.md`) gets the same items under translated headings (Adicionado / Alterado /
-Corrigido): its wording is the source's, to edit before you ship. The same version written again
-replaces its section. The files are committed on `release-fix-<run id>` before the suites, so Ship
-merges and tags them; the Ship gate shows the section and names the merged issues that had no
-changeset. A release without a product skips the step; a simulation writes nothing and says which files
-and items it would write. The hero, feature and fix runs add the changesets: the developer adds
+and a merged issue with no changeset is still listed, under Changed, from its real title (the app passes
+the titles of the next release's issues as the `issue_titles` input; the commit's subject, without its
+`WIP ` / `#n:` prefix, only stands in for a missing one). This deterministic draft gives a translation
+file (`CHANGELOG.<language>.md`) the same items under translated headings (Adicionado / Alterado /
+Corrigido). In a real run the step's agent, `notes_writer` (the cheap model, one turn: about one paid
+call per release), gets the drafted sections and writes the one-line summary, user-facing wording and
+the pt-BR translation; a failed turn or an unusable answer keeps the draft, with a warning in the log.
+The same version written again replaces its section. The files are committed on `release-fix-<run id>`
+before the suites, so Ship merges and tags them; the Ship gate shows the section and names the merged
+issues that had no changeset; to change the section before it ships, Hold, commit your edit on that
+branch and resume from the gate. A release without a product skips the step; a simulation writes
+nothing, calls no model and says which files and items it would write. The hero, feature and fix runs add the changesets: the developer adds
 `.changeset/<slug>-<issue>.md` (each package changed, `patch` / `minor` / `major`, one user-facing line)
 when it changes a package's code, none for a change of only tests or docs.
 

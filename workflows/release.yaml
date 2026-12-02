@@ -162,6 +162,11 @@ inputs:
     type: string
     default: ""
     description: The runs, issues and commits since the last release, for the developer when a suite is red (filled by the app).
+  issue_titles:
+    label: "Issue titles since the last release"
+    type: string
+    default: ""
+    description: "#224: the titles of the issues merged since the last release, one \"#n Title\" line each, for the release notes (filled by the app; a commit's subject stands in for a missing one)."
   time_budget_minutes:
     label: "E2E time budget (minutes)"
     type: integer
@@ -257,6 +262,22 @@ agents:
       push or tag, and never answer a gate. Work from the facts in your prompt; write in the
       language the Language line names, short, and say "unknown" rather than guess.
 
+  # #224: the release notes' summary line and pt-BR translation, in the notes step of a real run only.
+  # Cheap by construction like the reviewer: one turn (about one Sonnet call per release), read-only,
+  # the drafted sections in its prompt; a failed turn keeps the draft.
+  notes_writer:
+    provider: claude
+    model: claude-sonnet-5-5
+    session: ephemeral
+    timeout: 5m
+    retry: { max_attempts: 1 }
+    capabilities: { tools: [read], web: false, subagents: false }
+    system_prompt: |
+      You write a product's release notes for its changelog from a drafted section per file: a
+      one-line summary of the release for its users, the items reworded for users (each keeps its
+      `#n`), and the Brazilian Portuguese translation of a `.pt-BR.md` file. You only answer: never
+      edit, write, commit, push or tag. Never invent a change the draft does not list.
+
   # #630: watches the release CI after Ship (release_ci); reads only
   ci_pusher:
     provider: claude
@@ -296,10 +317,13 @@ steps:
   # translations), drafted from what the version step read before its command consumed the changesets:
   # one item per changeset, a merged issue with no changeset from its title. One commit on the run's
   # branch, before the suites; the Ship gate shows the section. No product: skipped. A simulation writes
-  # nothing and says what it would write.
+  # nothing and says what it would write. Items take the issues' real titles (issue_titles); in a real
+  # run notes_writer writes the summary line and the translation (one paid call per release).
   - id: notes
     display: Release notes
     type: release_notes
+    agent: notes_writer
+    titles: "{{ inputs.issue_titles }}"
     branch: "release-fix-{{ run_id }}"
     transitions:
       - when: "true"
