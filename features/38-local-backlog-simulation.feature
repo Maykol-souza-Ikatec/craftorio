@@ -33,6 +33,7 @@ Feature: In simulation, a project with no repository gets its first issue in its
     When I open the Roadmap
     Then the roadmap has one stage, whose one item is marked as simulated
     When I run stage 1 of the roadmap as a simulation
+    And I show all the items of the roadmap
     Then stage 1 of the roadmap has started
 
   @issue-38
