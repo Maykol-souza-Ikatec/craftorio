@@ -1,5 +1,5 @@
 @issue-315
-@screen-settings
+@screen-settings-agents
 Feature: The account
   The app asks for a free account only to count the people using it: no trial, no plan, and nothing
   about the account stops a run.

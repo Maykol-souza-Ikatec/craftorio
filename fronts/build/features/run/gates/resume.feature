@@ -1,4 +1,4 @@
-@screen-run
+@screen-run-gates
 Feature: Resuming a stopped run from its step, with its model choice
   Resume from step… opens on the step where a failed run stopped and shows the Developer model and
   the Developer effort of the run's workflow, at the values the run used. The owner changes them for

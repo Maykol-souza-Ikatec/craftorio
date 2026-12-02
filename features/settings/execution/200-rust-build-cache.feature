@@ -1,4 +1,4 @@
-@screen-settings
+@screen-settings-execution
 Feature: Settings shows and clears the Rust build cache (#200)
   The runs of a Rust project share Cargo target folders under the workspace's cache/cargo/<project>/<toolchain>,
   so a run no longer rebuilds every crate from nothing. Settings › General shows that cache next to the

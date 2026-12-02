@@ -1,4 +1,4 @@
-@screen-run
+@screen-run-chat
 Feature: Every message of the run chat in one mould, each with its author
   The run chat draws each message the same way (#201, the owner's design of 2026-11-29): an avatar column and a
   bubble of the same width, the header naming who says it. The orchestrator's messages carry the orchestrator's

@@ -1,4 +1,4 @@
-@screen-settings
+@screen-settings-connection
 Feature: Remote engine connection
   The engine connection page (Settings › Execution › Engine › Change…) points this window at an
   engine on another computer. Plain http carries the token and every page in clear text, so it is

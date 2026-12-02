@@ -1,4 +1,4 @@
-@screen-city-and-quality
+@screen-city-and-quality-quality
 Feature: Main stays green: the base check
   The base check (#405) runs the project's whole suite on the base after a merge. It takes the
   machine-wide suite slot first (#527): while another run's suite holds it, the check waits, and the

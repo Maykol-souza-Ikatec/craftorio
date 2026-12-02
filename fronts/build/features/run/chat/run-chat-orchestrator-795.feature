@@ -1,4 +1,4 @@
-@screen-run
+@screen-run-chat
 Feature: The run's Chat shows the orchestrator working
   A step with no agent (a suite, the E2E suite, the red check, ...) is run by the orchestrator. While
   it runs, the run's Chat shows an orchestrator message naming the step and what it runs, that it is

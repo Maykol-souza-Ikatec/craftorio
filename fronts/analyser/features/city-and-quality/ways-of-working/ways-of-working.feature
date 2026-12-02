@@ -1,4 +1,4 @@
-@screen-city-and-quality
+@screen-city-and-quality-ways-of-working
 Feature: A project's ways of working, from an interview
   In Projects, a project's "Ways of working" interview runs an analysis of the repository (its cost
   shown first), shows the profile it inferred with its evidence ("one author, merges straight to main,

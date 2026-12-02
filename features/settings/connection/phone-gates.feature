@@ -1,4 +1,4 @@
-@screen-settings
+@screen-settings-connection
 Feature: Phone gates page
   The gates page the app serves to the owner's paired phone lists the gates waiting for an answer and
   lets the owner answer one, with a note, after confirming. A note is written for one choice, and an

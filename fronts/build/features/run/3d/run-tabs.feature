@@ -1,5 +1,5 @@
 @issue-410
-@screen-run
+@screen-run-3d
 Feature: The Run screen's tabs
   Chat, Details and 3D are tabs on the Run screen's first row, above the fail, pause and gate
   banners, and the run chat shows the same row in the same place, so switching between Chat and

@@ -1,4 +1,4 @@
-@screen-run
+@screen-run-chat
 Feature: The expanded run card
   A run's row in the shared run list (Workflows › Runs, Projects › Project), expanded, shows two
   columns: what the run produced (Produced first, Show all for its process files, chips by

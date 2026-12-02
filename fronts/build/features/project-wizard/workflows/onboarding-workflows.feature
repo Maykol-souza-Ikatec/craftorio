@@ -1,0 +1,140 @@
+@screen-project-wizard-workflows
+Feature: Project wizard › Analysis & workflows: the ways of working profile, the suggested workflows and the work model
+  A new-project wizard (Start, Repository, Analysis & workflows, Review) imports a GitHub or GitLab
+  repository: it checks the access before it clones, says what went wrong and what to do next when
+  something fails, shows what the analysis costs before anything is spent, and lets the owner skip
+  it. While the wizard is open the import's progress shows inside it and the progress tray is hidden
+  (#724); once the wizard closes the tray follows the imports still running or failed.
+
+  # #630: step 3 follows docs/work/first-project-onboarding/images/mock-4.jpg: the ways of working
+  # profile read from the git history and the suggested feature, fix, release and CI workflows, each
+  # with its reason and a selector to change it.
+  @issue-630
+  Scenario: The Analysis & workflows step shows the ways of working profile and suggests feature, fix, release and CI with their reasons
+    Given the app is open
+    And a local git repository with some code is ready to import
+    When I open the project wizard
+    And I choose to import a repository in the wizard
+    And I enter the local repository and the project name "workflows-630"
+    And I go to the next step of the wizard
+    Then the wizard is on its "analysis" step
+    # #725: the rows show only after a choice in the workflows column
+    When I choose "Analyze with AI" in the wizard's suggested workflows
+    Then the wizard shows the ways of working profile
+    And the wizard suggests the workflows "feature", "fix", "release" and "ci"
+    And each suggested workflow shows why it is suggested
+    And I can change the suggested "feature" workflow
+    And I can change the suggested "fix" workflow
+    And I can change the suggested "release" workflow
+    And I can change the suggested "ci" workflow
+
+  # #726: every text of step 3's suggested workflows column follows the interface language (the reasons,
+  # the selectors' options, the left column's profile line), and the "Why" of each reason is an element of
+  # its own, before the reason (no longer bold in the accent colour since the layout rework of 2026-11-26). The
+  # sample repository has no pull request, no CI file and unit tests
+  # only, so its rows read the local merge reasons. A language switch with the wizard open (what Settings
+  # saves, pushed to every window) re-renders the column and keeps the owner's picks.
+  @issue-726
+  Scenario: With the interface in Português (Brasil), the suggested workflows read in Portuguese with their "Por quê:" label
+    Given the app is open
+    And a local git repository with some code is ready to import
+    When I open "Settings" in the sidebar
+    And I open the "General" settings tab
+    And I choose "Português (Brasil)" as the "Interface" language
+    And I open the project wizard
+    And I choose to import a repository in the wizard
+    And I enter the local repository and the project name "idioma-726"
+    And I go to the next step of the wizard
+    Then the wizard is on its "analysis" step
+    When I choose "Analyze with AI" in the wizard's suggested workflows
+    Then the wizard suggests the workflows "feature", "fix", "release" and "ci"
+    And every suggested workflow shows its "Por quê:" label, set apart from the reason
+    And the wizard's "suggested workflows" shows none of these English texts:
+      | Why:                                         |
+      | Remote PR                                    |
+      | Local merge                                  |
+      | Milestone · tag + notes                      |
+      | On pull requests and releases                |
+      | the changes are merged on your machine       |
+      | starts from the last tag                      |
+      | no CI file was found                         |
+    And the wizard's "ways of working profile" shows none of these English texts:
+      | Local: merge, then push main |
+      | No CI: the local suite only  |
+      | Unit tests                   |
+
+  @issue-726
+  Scenario: Switching the interface language with the wizard open re-renders the suggested workflows and keeps the pick
+    Given the app is open
+    And a local git repository with some code is ready to import
+    When I open the project wizard
+    And I choose to import a repository in the wizard
+    And I enter the local repository and the project name "switch-726"
+    And I go to the next step of the wizard
+    Then the wizard is on its "analysis" step
+    When I choose "Analyze with AI" in the wizard's suggested workflows
+    Then every suggested workflow shows its "Why:" label, set apart from the reason
+    When I pick "Local merge · E2E first" for the suggested "feature" workflow
+    And the interface language is switched to "Português (Brasil)" while the wizard stays open
+    Then every suggested workflow shows its "Por quê:" label, set apart from the reason
+    And the suggested "feature" workflow still has "Local merge · E2E first" picked, read in "Português (Brasil)"
+    And the wizard's "suggested workflows" shows none of these English texts:
+      | Why:                                   |
+      | Remote PR                              |
+      | Local merge                            |
+      | Milestone · tag + notes                |
+      | On pull requests and releases          |
+      | the changes are merged on your machine |
+
+  # #633 (onboarding phase 5): step 3 follows docs/work/first-project-onboarding/images/mock-5.jpg. How work on
+  # the project is documented: Light (picked by default since #851), Standard or Full, and where the files live in the
+  # repository. The pick is the project's workModel (light | standard | full), saved with the wizard while it is
+  # open. @visual: the section's baseline is taken in the screenshot lane.
+  @issue-633 @visual
+  # #851: Light is the default. Owner's decision (2026-11-26): Standard and Full are "Coming soon", shown disabled, so
+  # where the files live (only for a model that writes files) is never shown. The section comes with the workflows' rows.
+  Scenario: The Analysis & workflows step shows how the work is documented, Light picked, Standard and Full coming soon
+    Given the app is open
+    And a local git repository with some code is ready to import
+    When I open the project wizard
+    And I choose to import a repository in the wizard
+    And I enter the local repository and the project name "Shop"
+    And I go to the next step of the wizard
+    Then the wizard is on its "analysis" step
+    When I choose "Define manually" in the wizard's suggested workflows
+    Then the wizard shows how the work is documented
+    And the wizard offers the work models:
+      | Light    | An issue, then feature or fix. Nothing else is written. |
+      | Standard | intent.md → spec.md → plan.md                          |
+      | Full     | REVIEW.md                                               |
+    And the wizard has the "Light" work model picked
+    And the "Standard" work model cannot be picked yet, marked "Coming soon"
+    And the "Full" work model cannot be picked yet, marked "Coming soon"
+    And the wizard has the "Light" work model picked
+    And the wizard does not show where the files live
+    And the wizard's work model looks like the baseline "onboarding-work-model.png"
+
+  # The pick is saved with the wizard while it is open: an onboarding closed on step 3 and resumed from the
+  # project's card on the Projects screen (#741) shows it again.
+  @issue-633
+  Scenario: The work model of the wizard is kept when the onboarding is resumed from the Projects screen
+    Given the app is open
+    And a local git repository with some code is ready to import
+    When I open "Projects" in the sidebar
+    And I choose New project in the Projects screen's header
+    And I choose to import a repository in the wizard
+    And I enter the local repository and the project name "light-633"
+    And I go to the next step of the wizard
+    Then the wizard is on its "analysis" step
+    When I choose "Define manually" in the wizard's suggested workflows
+    Then the wizard has the "Light" work model picked
+    And the "Standard" work model cannot be picked yet, marked "Coming soon"
+    When I close the project wizard
+    Then the project "light-633" on the Projects screen says its onboarding is not finished and offers Continue
+    When I continue the onboarding of the project "light-633" from the Projects screen
+    Then the wizard is on its "analysis" step
+    And the wizard has the "Light" work model picked
+    And the "Standard" work model cannot be picked yet, marked "Coming soon"
+
+  # #781's three activity lines of step 3 (git history, files, Oracle) gave way to the analysis terminal (#140):
+  # features/140-project-wizard-analysis-terminal.feature follows the analysis there.

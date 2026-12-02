@@ -1,4 +1,4 @@
-@screen-run
+@screen-run-gates
 Feature: Gates the on-call Supervisor answers
   At an escalation gate (test_failed in the Feature workflow) the Supervisor on call answers by itself
   only with the gate's recommended answer or an answer that does not merge or push (retry, stop).

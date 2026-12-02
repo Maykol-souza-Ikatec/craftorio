@@ -1,4 +1,4 @@
-@screen-settings
+@screen-settings-agents
 Feature: Agent providers per run, and their fallbacks
   The Start panel (and the Assign dialog, a roadmap item's Edit) lists, under "Agents", each agent of
   the chosen workflow with its provider, model and effort (the workflow's values as defaults); a

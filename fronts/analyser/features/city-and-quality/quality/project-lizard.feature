@@ -1,4 +1,4 @@
-@screen-city-and-quality
+@screen-city-and-quality-quality
 Feature: When code files would stay unmeasured for complexity, the project's facts offer to install lizard
   JavaScript and TypeScript are measured inside the app; the other languages need lizard (#385). When a
   project's quality facts are generated (onboarding analysis, Refresh, the Quality tab) and code files would

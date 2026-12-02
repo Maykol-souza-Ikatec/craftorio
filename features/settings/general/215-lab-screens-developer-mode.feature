@@ -1,4 +1,4 @@
-@screen-settings
+@screen-settings-general
 Feature: Developer mode shows the lab screens
   Settings › Execution's old "Developer mode" switch, which made the runs simulated, is now called
   "Simulation mode" and works as before. A new "Developer mode" switch, off by default, shows the screens

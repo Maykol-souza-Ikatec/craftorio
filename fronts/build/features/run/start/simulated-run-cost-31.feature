@@ -1,4 +1,4 @@
-@screen-run
+@screen-run-start
 Feature: A simulated run spends nothing
   A simulated run makes no model call, as the Assign dialog says: it shows no spend on its roadmap
   card nor in its run chat, and it adds nothing to what the roadmap says was spent.

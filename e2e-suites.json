@@ -30,19 +30,46 @@
     },
     {
       "front": "analyser",
-      "suite": "city-and-quality",
-      "folder": "fronts/analyser/features/city-and-quality",
+      "suite": "city-and-quality-city",
+      "parent": "city-and-quality",
+      "folder": "fronts/analyser/features/city-and-quality/city",
       "sources": [
         "fronts/analyser/city3d/**",
-        "fronts/analyser/views/project/project-architecture*",
         "fronts/analyser/views/project/project-city*",
-        "fronts/analyser/views/project/project-conflict-map*",
-        "fronts/analyser/views/project/project-health*",
         "packages/shared/city-*"
       ],
       "budget": {
-        "scenarios": 75,
-        "stepDefinitions": 266
+        "scenarios": 25,
+        "stepDefinitions": 162
+      }
+    },
+    {
+      "front": "analyser",
+      "suite": "city-and-quality-quality",
+      "parent": "city-and-quality",
+      "folder": "fronts/analyser/features/city-and-quality/quality",
+      "sources": [
+        "fronts/analyser/views/project/project-architecture*",
+        "fronts/analyser/views/project/project-conflict-map*",
+        "fronts/analyser/views/project/project-health*",
+        "packages/shared/architecture-*"
+      ],
+      "budget": {
+        "scenarios": 20,
+        "stepDefinitions": 86
+      }
+    },
+    {
+      "front": "analyser",
+      "suite": "city-and-quality-ways-of-working",
+      "parent": "city-and-quality",
+      "folder": "fronts/analyser/features/city-and-quality/ways-of-working",
+      "sources": [
+        "fronts/analyser/views/project/project-ways-of-working*"
+      ],
+      "budget": {
+        "scenarios": 10,
+        "stepDefinitions": 49
       }
     },
     {
@@ -115,16 +142,104 @@
     },
     {
       "front": "build",
-      "suite": "project-wizard",
-      "folder": "fronts/build/features/project-wizard",
+      "suite": "project-wizard-analysis",
+      "parent": "project-wizard",
+      "folder": "fronts/build/features/project-wizard/analysis",
       "sources": [
-        "fronts/build/views/projects/project-wizard*",
+        "fronts/build/views/projects/project-wizard-activity*",
+        "fronts/build/views/projects/project-wizard-costs*",
+        "fronts/build/views/projects/project-wizard-terminal*",
+        "fronts/build/views/projects/project-wizard.*",
         "packages/engine/service/areas/project-onboarding*",
         "packages/shared/onboarding-model*"
       ],
       "budget": {
-        "scenarios": 119,
-        "stepDefinitions": 359
+        "scenarios": 18,
+        "stepDefinitions": 90
+      }
+    },
+    {
+      "front": "build",
+      "suite": "project-wizard-new-project",
+      "parent": "project-wizard",
+      "folder": "fronts/build/features/project-wizard/new-project",
+      "sources": [
+        "fronts/build/views/projects/project-wizard-cli*",
+        "fronts/build/views/projects/project-wizard-folder*",
+        "fronts/build/views/projects/project-wizard-new-folder*",
+        "fronts/build/views/projects/project-wizard.*",
+        "packages/engine/service/areas/project-onboarding*",
+        "packages/shared/onboarding-model*"
+      ],
+      "budget": {
+        "scenarios": 24,
+        "stepDefinitions": 102
+      }
+    },
+    {
+      "front": "build",
+      "suite": "project-wizard-next-steps",
+      "parent": "project-wizard",
+      "folder": "fronts/build/features/project-wizard/next-steps",
+      "sources": [
+        "fronts/build/views/projects/project-wizard-resume*",
+        "fronts/build/views/projects/project-wizard-tray*",
+        "fronts/build/views/projects/project-wizard.*",
+        "packages/engine/service/areas/project-onboarding*",
+        "packages/shared/onboarding-model*"
+      ],
+      "budget": {
+        "scenarios": 13,
+        "stepDefinitions": 57
+      }
+    },
+    {
+      "front": "build",
+      "suite": "project-wizard-review",
+      "parent": "project-wizard",
+      "folder": "fronts/build/features/project-wizard/review",
+      "sources": [
+        "fronts/build/views/projects/project-wizard-review*",
+        "fronts/build/views/projects/project-wizard.*",
+        "packages/engine/service/areas/project-onboarding*",
+        "packages/shared/onboarding-model*"
+      ],
+      "budget": {
+        "scenarios": 21,
+        "stepDefinitions": 94
+      }
+    },
+    {
+      "front": "build",
+      "suite": "project-wizard-sources",
+      "parent": "project-wizard",
+      "folder": "fronts/build/features/project-wizard/sources",
+      "sources": [
+        "fronts/build/views/projects/project-wizard-repos*",
+        "fronts/build/views/projects/project-wizard.*",
+        "packages/engine/service/areas/project-onboarding*",
+        "packages/shared/onboarding-model*"
+      ],
+      "budget": {
+        "scenarios": 24,
+        "stepDefinitions": 82
+      }
+    },
+    {
+      "front": "build",
+      "suite": "project-wizard-workflows",
+      "parent": "project-wizard",
+      "folder": "fronts/build/features/project-wizard/workflows",
+      "sources": [
+        "fronts/build/views/projects/project-wizard-work-model*",
+        "fronts/build/views/projects/project-wizard-workflows*",
+        "fronts/build/views/projects/project-wizard.*",
+        "packages/engine/service/areas/project-onboarding*",
+        "packages/shared/onboarding-model*"
+      ],
+      "budget": {
+        "scenarios": 18,
+        "stepDefinitions": 85
       }
     },
     {
@@ -153,33 +268,157 @@
     },
     {
       "front": "build",
-      "suite": "roadmap",
-      "folder": "fronts/build/features/roadmap",
+      "suite": "roadmap-board",
+      "parent": "roadmap",
+      "folder": "fronts/build/features/roadmap/board",
       "sources": [
-        "fronts/build/views/backlog/backlog-roadmap*",
-        "packages/engine/domains/roadmap/**",
-        "packages/shared/findings-model*",
-        "packages/shared/roadmap-*",
-        "packages/ui-kit/findings*"
+        "fronts/build/views/backlog/backlog-roadmap.js",
+        "packages/engine/domains/roadmap/roadmap-status*",
+        "packages/engine/domains/roadmap/roadmap.js",
+        "packages/shared/roadmap-model*",
+        "packages/shared/roadmap-summary*"
       ],
       "budget": {
-        "scenarios": 111,
-        "stepDefinitions": 389
+        "scenarios": 23,
+        "stepDefinitions": 113
       }
     },
     {
       "front": "build",
-      "suite": "run",
-      "folder": "fronts/build/features/run",
+      "suite": "roadmap-findings",
+      "parent": "roadmap",
+      "folder": "fronts/build/features/roadmap/findings",
+      "sources": [
+        "fronts/build/views/backlog/backlog-roadmap.js",
+        "packages/engine/domains/roadmap/roadmap-findings*",
+        "packages/engine/domains/roadmap/roadmap.js",
+        "packages/shared/findings-model*",
+        "packages/shared/roadmap-model*",
+        "packages/ui-kit/findings*"
+      ],
+      "budget": {
+        "scenarios": 8,
+        "stepDefinitions": 44
+      }
+    },
+    {
+      "front": "build",
+      "suite": "roadmap-items",
+      "parent": "roadmap",
+      "folder": "fronts/build/features/roadmap/items",
+      "sources": [
+        "fronts/build/views/backlog/backlog-roadmap-meters*",
+        "fronts/build/views/backlog/backlog-roadmap-pr-card*",
+        "fronts/build/views/backlog/backlog-roadmap.js",
+        "packages/engine/domains/roadmap/live-roadmap*",
+        "packages/engine/domains/roadmap/roadmap-dependency*",
+        "packages/engine/domains/roadmap/roadmap-issues*",
+        "packages/engine/domains/roadmap/roadmap.js",
+        "packages/shared/roadmap-model*"
+      ],
+      "budget": {
+        "scenarios": 25,
+        "stepDefinitions": 82
+      }
+    },
+    {
+      "front": "build",
+      "suite": "roadmap-releases",
+      "parent": "roadmap",
+      "folder": "fronts/build/features/roadmap/releases",
+      "sources": [
+        "fronts/build/views/backlog/backlog-roadmap.js",
+        "packages/engine/domains/roadmap/roadmap-release-remove*",
+        "packages/engine/domains/roadmap/roadmap.js",
+        "packages/shared/roadmap-model*"
+      ],
+      "budget": {
+        "scenarios": 13,
+        "stepDefinitions": 44
+      }
+    },
+    {
+      "front": "build",
+      "suite": "roadmap-stage-actions",
+      "parent": "roadmap",
+      "folder": "fronts/build/features/roadmap/stage-actions",
+      "sources": [
+        "fronts/build/views/backlog/backlog-roadmap.js",
+        "packages/engine/domains/roadmap/roadmap-history*",
+        "packages/engine/domains/roadmap/roadmap-reorganize*",
+        "packages/engine/domains/roadmap/roadmap-undo*",
+        "packages/engine/domains/roadmap/roadmap.js",
+        "packages/shared/roadmap-model*"
+      ],
+      "budget": {
+        "scenarios": 16,
+        "stepDefinitions": 71
+      }
+    },
+    {
+      "front": "build",
+      "suite": "roadmap-states",
+      "parent": "roadmap",
+      "folder": "fronts/build/features/roadmap/states",
+      "sources": [
+        "fronts/build/views/backlog/backlog-roadmap-base*",
+        "fronts/build/views/backlog/backlog-roadmap-merge-wait*",
+        "fronts/build/views/backlog/backlog-roadmap-test-stage*",
+        "fronts/build/views/backlog/backlog-roadmap.js",
+        "packages/engine/domains/roadmap/roadmap-merge*",
+        "packages/engine/domains/roadmap/roadmap-stack*",
+        "packages/engine/domains/roadmap/roadmap.js",
+        "packages/shared/roadmap-model*"
+      ],
+      "budget": {
+        "scenarios": 25,
+        "stepDefinitions": 105
+      }
+    },
+    {
+      "front": "build",
+      "suite": "run-3d",
+      "parent": "run",
+      "folder": "fronts/build/features/run/3d",
+      "sources": [
+        "fronts/build/views/run/**",
+        "packages/ui-kit/run3d*",
+        "packages/ui-kit/run3d/**"
+      ],
+      "budget": {
+        "scenarios": 5,
+        "stepDefinitions": 33
+      }
+    },
+    {
+      "front": "build",
+      "suite": "run-chat",
+      "parent": "run",
+      "folder": "fronts/build/features/run/chat",
       "sources": [
         "fronts/build/views/run/**",
         "fronts/build/views/runchat/**",
-        "fronts/build/views/sessions/**",
-        "fronts/build/views/supervisor/**"
+        "fronts/build/views/sessions/**"
       ],
       "budget": {
-        "scenarios": 78,
-        "stepDefinitions": 263
+        "scenarios": 21,
+        "stepDefinitions": 103
+      }
+    },
+    {
+      "front": "build",
+      "suite": "run-gates",
+      "parent": "run",
+      "folder": "fronts/build/features/run/gates",
+      "sources": [
+        "fronts/build/views/run/**",
+        "fronts/build/views/supervisor/**",
+        "packages/ui-kit/gate-oracle*",
+        "packages/ui-kit/gate-panel*"
+      ],
+      "budget": {
+        "scenarios": 23,
+        "stepDefinitions": 101
       }
     },
     {
@@ -193,6 +432,21 @@
       "budget": {
         "scenarios": 15,
         "stepDefinitions": 85
+      }
+    },
+    {
+      "front": "build",
+      "suite": "run-start",
+      "parent": "run",
+      "folder": "fronts/build/features/run/start",
+      "sources": [
+        "fronts/build/views/run/**",
+        "packages/ui-kit/agent-overrides*",
+        "packages/ui-kit/workflow-inputs*"
+      ],
+      "budget": {
+        "scenarios": 23,
+        "stepDefinitions": 78
       }
     },
     {
@@ -302,14 +556,67 @@
     },
     {
       "front": "shell",
-      "suite": "settings",
-      "folder": "features/settings",
+      "suite": "settings-agents",
+      "parent": "settings",
+      "folder": "features/settings/agents",
       "sources": [
-        "packages/ui-kit/views/settings/**"
+        "packages/ui-kit/views/settings/settings-accounts*",
+        "packages/ui-kit/views/settings/settings-clis*",
+        "packages/ui-kit/views/settings/settings-markup*",
+        "packages/ui-kit/views/settings/settings.*"
       ],
       "budget": {
-        "scenarios": 68,
-        "stepDefinitions": 221
+        "scenarios": 15,
+        "stepDefinitions": 90
+      }
+    },
+    {
+      "front": "shell",
+      "suite": "settings-connection",
+      "parent": "settings",
+      "folder": "features/settings/connection",
+      "sources": [
+        "packages/ui-kit/views/settings/settings-engine*",
+        "packages/ui-kit/views/settings/settings-markup*",
+        "packages/ui-kit/views/settings/settings-phone*",
+        "packages/ui-kit/views/settings/settings.*"
+      ],
+      "budget": {
+        "scenarios": 12,
+        "stepDefinitions": 57
+      }
+    },
+    {
+      "front": "shell",
+      "suite": "settings-execution",
+      "parent": "settings",
+      "folder": "features/settings/execution",
+      "sources": [
+        "packages/engine/domains/machine/machine-profile*",
+        "packages/engine/engine/build-cache*",
+        "packages/engine/engine/memory-guard*",
+        "packages/ui-kit/views/settings/settings-markup*",
+        "packages/ui-kit/views/settings/settings.*"
+      ],
+      "budget": {
+        "scenarios": 18,
+        "stepDefinitions": 45
+      }
+    },
+    {
+      "front": "shell",
+      "suite": "settings-general",
+      "parent": "settings",
+      "folder": "features/settings/general",
+      "sources": [
+        "packages/ui-kit/views/settings/settings-language*",
+        "packages/ui-kit/views/settings/settings-markup*",
+        "packages/ui-kit/views/settings/settings-release*",
+        "packages/ui-kit/views/settings/settings.*"
+      ],
+      "budget": {
+        "scenarios": 20,
+        "stepDefinitions": 48
       }
     },
     {

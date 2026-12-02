@@ -1,4 +1,4 @@
-@screen-settings
+@screen-settings-connection
 Feature: Engine version check
   The browser UI asks the engine it connects to for its version (GET /api/version: app version and
   interface contract) on connect and on every reconnect. Another interface than the one the UI was

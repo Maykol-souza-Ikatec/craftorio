@@ -1,4 +1,4 @@
-@screen-run
+@screen-run-start
 Feature: A local run says when its base is behind origin before it starts
   A local run starts from the local base. When origin has moved on, I am told how far behind that base
   is before anything starts, and I choose: update it, or go on from it. A base that has diverged is

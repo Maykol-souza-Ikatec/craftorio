@@ -1,4 +1,4 @@
-@screen-settings
+@screen-settings-connection
 Feature: Engine connection security
   The engine connection page (Settings › Execution › Engine › Change…) keeps the remote engine's
   token in this computer's app data, encrypted by the operating system. When the computer offers no

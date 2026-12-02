@@ -1,4 +1,4 @@
-@screen-run
+@screen-run-gates
 Feature: A run checks the dependencies its developer adds, and asks me before a new one comes in
   After the developer adds or changes a dependency, the run's "Dependency check" step looks at each new
   or changed package: OSV advisories (MAL-), npm's signatures, and a few signs of risk (published less

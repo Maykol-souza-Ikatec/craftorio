@@ -27,6 +27,8 @@ const titles = {
   issue: 'backlog.feature.spec.js › Backlog › New card @issue-218',
   issue2180: 'backlog.feature.spec.js › Backlog › Other card @issue-2180',
   roadmap: 'roadmap.feature.spec.js › Roadmap › Move an item @screen-roadmap',
+  roadmapStages: 'roadmap-stage-actions.feature.spec.js › Roadmap › Undo a removal @screen-roadmap-stage-actions',
+  runChat: 'run-chat.feature.spec.js › Run chat › Send a message @screen-run-chat',
   backlog: 'backlog.feature.spec.js › Backlog › Kanban board @screen-backlog',
   inbox: 'inbox.feature.spec.js › Inbox › Answer a question @screen-inbox',
   releases: 'releases.feature.spec.js › Releases › List releases @screen-releases',
@@ -42,19 +44,20 @@ function selected(grep) {
 
 const suiteNames = (sel) => sel.suites.map((s) => s.suite).sort();
 
-test('#218 a roadmap engine file selects @screen-roadmap plus the smoke set', () => {
+// #221: the roadmap suite is split into sub-suites; an engine file of one of them selects that sub-suite only.
+test('#218 a roadmap engine file selects its roadmap sub-suite plus the smoke set', () => {
   const { selectE2e } = loadScreens();
-  const sel = selectE2e({ root: ROOT, files: ['packages/engine/domains/roadmap/roadmap-store.js'], issues: [] });
-  assert.deepEqual(suiteNames(sel), ['roadmap']);
-  assert.deepEqual(selected(sel.grep), ['roadmap', 'smoke']);
+  const sel = selectE2e({ root: ROOT, files: ['packages/engine/domains/roadmap/roadmap-undo.js'], issues: [] });
+  assert.deepEqual(suiteNames(sel), ['roadmap-stage-actions']);
+  assert.deepEqual(selected(sel.grep), ['roadmapStages', 'smoke']);
 });
 
 test('#218 the chosen suite names the changed files that matched it (the log says why)', () => {
   const { selectE2e } = loadScreens();
-  const file = 'packages/engine/domains/roadmap/roadmap-store.js';
+  const file = 'packages/engine/domains/roadmap/roadmap-undo.js';
   const sel = selectE2e({ root: ROOT, files: [file, 'README.md'], issues: [] });
-  const roadmap = sel.suites.find((s) => s.suite === 'roadmap');
-  assert.ok(roadmap, 'the roadmap suite is chosen');
+  const roadmap = sel.suites.find((s) => s.suite === 'roadmap-stage-actions');
+  assert.ok(roadmap, 'the roadmap stage actions sub-suite is chosen');
   assert.deepEqual(Array.from(roadmap.files), [file]);
 });
 
@@ -75,7 +78,7 @@ test('#218 files of two screens select both suites', () => {
 test('#218 one file under two overlapping suites selects both, once each', () => {
   const { selectE2e } = loadScreens();
   const sel = selectE2e({ root: ROOT, files: ['fronts/build/views/backlog/backlog-roadmap.js', 'fronts/build/views/backlog/backlog-kanban.js'], issues: [] });
-  assert.deepEqual(suiteNames(sel), ['backlog', 'roadmap']);
+  assert.deepEqual(suiteNames(sel), ['backlog', 'roadmap-board', 'roadmap-findings', 'roadmap-items', 'roadmap-releases', 'roadmap-stage-actions', 'roadmap-states']);
 });
 
 test('#218 the issue\'s own scenarios stay selected, anchored (@issue-218 never selects @issue-2180)', () => {
@@ -84,11 +87,11 @@ test('#218 the issue\'s own scenarios stay selected, anchored (@issue-218 never 
   assert.deepEqual(selected(sel.grep), ['inbox', 'issue', 'smoke']);
 });
 
-test('#218 a suite tag is anchored: @screen-run never selects @screen-run-pull-requests', () => {
+test('#218 a suite tag is anchored: @screen-run-chat never selects @screen-run or @screen-run-pull-requests', () => {
   const { selectE2e } = loadScreens();
-  const sel = selectE2e({ root: ROOT, files: ['fronts/build/views/run/run-view.js'], issues: [] });
-  assert.deepEqual(suiteNames(sel), ['run']);
-  assert.deepEqual(selected(sel.grep), ['run', 'smoke']);
+  const sel = selectE2e({ root: ROOT, files: ['fronts/build/views/runchat/runchat.js'], issues: [] });
+  assert.deepEqual(suiteNames(sel), ['run-chat']);
+  assert.deepEqual(selected(sel.grep), ['runChat', 'smoke']);
 });
 
 test('#218 a Windows path (backslashes) maps like its forward-slash form', () => {
@@ -201,7 +204,7 @@ test('#218 CRAFTORIO_E2E_WEBGL=1 brings @webgl back; @slow stays out', (t) => {
 });
 
 test('#218 the slowest scenario of the baseline (city-camera.feature, 154 s) is tagged @slow', () => {
-  const text = fs.readFileSync(path.join(ROOT, 'fronts', 'analyser', 'features', 'city-and-quality', 'city-camera.feature'), 'utf8');
+  const text = fs.readFileSync(path.join(ROOT, 'fronts', 'analyser', 'features', 'city-and-quality', 'city', 'city-camera.feature'), 'utf8');
   assert.match(text, /^\s*(@[\w-]+\s+)*@slow\b/m);
 });
 

@@ -22,24 +22,56 @@ One entry per suite, sorted by `front/suite`:
   code only (`features/` and `test/` folders are not sources), and the inventory warns about a
   glob that matches no file;
 - `budget`: `{ scenarios, stepDefinitions }` (#219), the most scenarios and distinct step
-  definitions (those its scenarios use) the suite may hold; set to the counts of 2026-12-02.
+  definitions (those its scenarios use) the suite may hold; set to the counts of 2026-12-02;
+- `parent` (#221): set on a sub-suite, the suite it was split from. A sub-suite is an entry like any
+  other: `suite` is `<parent>-<sub>` (its tag `@screen-<parent>-<sub>`), `folder` is
+  `<parent's folder>/<sub>`, and its `sources` hold the parent's common files plus globs of its own,
+  so a change to one of its own files selects it without its siblings.
 
-The 25 suites (24 screen suites and `shell/exploratory`):
+### Sub-suites (#221)
+
+A suite above 25 scenarios is split into sub-suites of 25 or fewer, and its scenarios merged into
+journeys by the merge rule of #220: one walk per shared path, at most four originals per scenario,
+every `@issue-<n>` kept, `expect.soft` for independent checks, and the PR lists each original
+scenario and where its checks went. WebGL scenarios (the city, the run's 3D view) are merged and
+tagged `@webgl`, never `@quarantine`; a scenario that waits for an approval gate picks "Validated"
+for "Validation" before it starts the run (`feature.yaml` defaults to Automatic). The five suites
+split by #221: `build/project-wizard` (sources, new-project, analysis, workflows, review,
+next-steps), `build/roadmap` (board, items, stage-actions, releases, states, findings), `build/run`
+(start, gates, chat, 3d), `shell/settings` (general, execution, agents, connection) and
+`analyser/city-and-quality` (city, quality, ways-of-working).
+
+The 43 suites (24 screen suites, 23 of them as sub-suites of five, and `shell/exploratory`):
 
 - `ai/agents-and-oracle`
 - `ai/night-watch`
-- `analyser/city-and-quality`
+- `analyser/city-and-quality-city`
+- `analyser/city-and-quality-quality`
+- `analyser/city-and-quality-ways-of-working`
 - `analyser/reports-and-analyses`
 - `analyser/security`
 - `build/artifacts`
 - `build/backlog`
 - `build/product-owner`
-- `build/project-wizard`
+- `build/project-wizard-analysis`
+- `build/project-wizard-new-project`
+- `build/project-wizard-next-steps`
+- `build/project-wizard-review`
+- `build/project-wizard-sources`
+- `build/project-wizard-workflows`
 - `build/projects`
 - `build/releases`
-- `build/roadmap`
-- `build/run`
+- `build/roadmap-board`
+- `build/roadmap-findings`
+- `build/roadmap-items`
+- `build/roadmap-releases`
+- `build/roadmap-stage-actions`
+- `build/roadmap-states`
+- `build/run-3d`
+- `build/run-chat`
+- `build/run-gates`
 - `build/run-pull-requests`
+- `build/run-start`
 - `build/runs-list`
 - `build/workflows`
 - `plan/discovery`
@@ -48,7 +80,10 @@ The 25 suites (24 screen suites and `shell/exploratory`):
 - `plan/mockups`
 - `shell/exploratory`
 - `shell/language`
-- `shell/settings`
+- `shell/settings-agents`
+- `shell/settings-connection`
+- `shell/settings-execution`
+- `shell/settings-general`
 - `shell/setup-and-clis`
 - `shell/shell-and-home`
 
@@ -85,7 +120,7 @@ it and raise. The `code-review` skill reports every raised budget as a finding. 
 (merge-base, uncommitted and untracked; `scripts/e2e-screens.js`) and adds
 `@screen-<suite>(?![-a-z])` to the grep for each suite whose `sources` (or `folder`) match one of
 them; the step's log names each suite chosen and the files that matched it ("E2E: suite
-@screen-roadmap (packages/engine/domains/roadmap/roadmap-store.js)"). A change that matches no
+@screen-roadmap-stage-actions (packages/engine/domains/roadmap/roadmap-undo.js)"). A change that matches no
 suite (the engine, docs) runs the smoke set only ("E2E: smoke only"), as does a project without
 `e2e-suites.json`. `--screens roadmap,backlog` names suites directly. The workflow input
 `e2e_selection: smoke` drops `--changed` (smoke and the issue's scenarios only, or a command that is not
@@ -93,8 +128,8 @@ suite (the engine, docs) runs the smoke set only ("E2E: smoke only"), as does a 
 `@quarantine`): `CRAFTORIO_E2E_SLOW=1` / `CRAFTORIO_E2E_WEBGL=1` bring them back, and
 `--all-lanes` sets both (the release's E2E step; the Night column is the target of a nightly full
 run, which does not exist yet). The features/steps/fixtures.js software-WebGL switch
-for `@webgl` scenarios is unchanged. A suite a run executes should stay at 25 scenarios or fewer once
-the merges of the later steps are done.
+for `@webgl` scenarios is unchanged. A suite a run executes stays at 25 scenarios or fewer (the
+sub-suites of #221).
 
 The visual baselines stay in `features/__screenshots__/` (the snapshot path is the screenshot's name,
 not the feature file's). Cross-cutting files went to

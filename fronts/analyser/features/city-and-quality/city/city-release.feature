@@ -1,4 +1,4 @@
-@screen-city-and-quality
+@screen-city-and-quality-city
 Feature: A release on the project city reads the change ramp, the rename sign and an older release's plan
   "Show on the map" on a shipped release draws the city as it was at the previous release with what the
   release changed (#376). The "changed" chip and the city legend show the four-shade change ramp, from

@@ -1,4 +1,4 @@
-@screen-settings
+@screen-settings-execution
 Feature: Control channel
   An outside session (a terminal, another agent) can drive this app through a local control
   channel, on by default (#32) and turned off from Settings; human gates stay closed to it either way.

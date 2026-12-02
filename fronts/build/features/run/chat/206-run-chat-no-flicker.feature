@@ -1,4 +1,4 @@
-@screen-run
+@screen-run-chat
 Feature: The run chat stays still while a run is live
   While a run goes on, the run chat adds its new messages and updates the one that changes, without
   drawing again the messages already on the screen: nothing blinks, a section I expanded stays open,

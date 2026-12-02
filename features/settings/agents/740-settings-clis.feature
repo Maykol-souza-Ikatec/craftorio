@@ -1,4 +1,4 @@
-@screen-settings
+@screen-settings-agents
 Feature: Settings › Agents & CLIs manages the CLIs, outside the first-run Setup
   The CLIs (Claude Code, Codex CLI, Grok Build, GitHub CLI, GitLab CLI, Git) are managed from
   Settings › Agents & CLIs, an engine setting: each row shows its status, version and account with

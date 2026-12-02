@@ -1,4 +1,4 @@
-@screen-run
+@screen-run-gates
 Feature: A failed run that was resumed
   When a failed run is resumed from a step, its card in the run list (Workflows › Runs) no longer
   reads "Failed": it shows a neutral "Resumed" status and "Resumed → <the resumed run's status>",

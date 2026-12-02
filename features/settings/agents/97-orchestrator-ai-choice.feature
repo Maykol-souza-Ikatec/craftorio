@@ -1,4 +1,4 @@
-@screen-settings
+@screen-settings-agents
 Feature: The Setup and Settings choose which AI runs as the orchestrator
   The Setup's AIs step asks "Which AI do you want to use as the orchestrator?": the Claude Code and Codex
   CLI cards each have a "Use as orchestrator" radio (one radio group, exactly one checked, the keyboard

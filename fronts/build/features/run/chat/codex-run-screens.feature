@@ -1,4 +1,4 @@
-@screen-run
+@screen-run-chat
 Feature: The run screens of a run on Codex
   A Codex turn on a ChatGPT account has no API price: its cost reads "unknown" in the interface language,
   never "$0.00", and a total mixing it with priced turns says it is partial. A skipped Rule checks step
