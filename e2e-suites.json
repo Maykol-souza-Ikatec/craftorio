@@ -194,13 +194,8 @@
     {
       "front": "shell",
       "suite": "exploratory",
+      "folder": "features/exploratory",
       "budgetMinutes": 10,
-      "features": [
-        "features/exploratory/after-onboarding.feature",
-        "features/exploratory/paths.feature",
-        "features/exploratory/settings.feature",
-        "features/exploratory/setup.feature"
-      ],
       "sources": [
         "scripts/exploratory/**"
       ]
