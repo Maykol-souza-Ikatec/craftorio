@@ -2297,6 +2297,9 @@ steps:
         set: { tested: "" }
       - when: "output.status == 'blocked'"
         goto: test_failed
+      # #232: a native module whose install script was blocked is missing: the environment, not a test to fix
+      - when: "output.status == 'fail' and output.failure_kind == 'environment'"
+        goto: check_environment
       # #396, the owner's policy: a suite red only outside the change (no counted failure in it, see
       # suite-step.js) goes on like a green one, recorded as not tested green (summary.json `tested`,
       # the build and verify prompts). Affected rounds only run files of the change, so such a red
@@ -2470,11 +2473,13 @@ steps:
     display_key: workflow_texts.feature_step_check_environment
     type: human_approval
     # #41: the summary and message in the interface language (the notification's headline), the cause as the check gave it
+    # #232: or as the suite gave it (a native module whose install script was blocked)
     summary: |
-      {% filter translated('engine.check_environment_summary', { cause: steps.rule_check.output.cause }) %}The project's rule checks cannot run: {{ steps.rule_check.output.cause }}{% endfilter %}
+      {% if previous_step == 'suite' %}{% filter translated('engine.check_environment_suite_summary', { cause: steps.suite.output.cause }) %}The test suite fails because of the environment, not the code: {{ steps.suite.output.cause }}{% endfilter %}{% else %}{% filter translated('engine.check_environment_summary', { cause: steps.rule_check.output.cause }) %}The project's rule checks cannot run: {{ steps.rule_check.output.cause }}{% endfilter %}{% endif %}
     message: |
-      {{ steps.rule_check.output.cause }}
-      {% filter translated('engine.check_environment_message') %}No developer round was counted. Fix the environment, then try again: the rule checks run again.{% endfilter %}
+      {% if previous_step == 'suite' %}{{ steps.suite.output.cause }}
+      {% filter translated('engine.check_environment_suite_message') %}No developer round was counted. Fix the environment (or allow the install script), then try again: the suite runs again.{% endfilter %}{% else %}{{ steps.rule_check.output.cause }}
+      {% filter translated('engine.check_environment_message') %}No developer round was counted. Fix the environment, then try again: the rule checks run again.{% endfilter %}{% endif %}
     environment: rule_check
     choices:
       - { id: retry, label: "Try again", label_key: engine.check_environment_retry, help: "Runs the rule checks again, once the dependencies are installed.", help_key: engine.check_environment_retry_help }
@@ -2485,6 +2490,12 @@ steps:
         status: failed
       # a gate answered by its first choice (--auto-approve, the simulated automations) must not loop
       # forever on an environment nobody fixes: 3 retries, then the run ends as failed
+      # #232: a suite red from the environment reruns the suite
+      - when: "previous_step == 'suite'"
+        goto: suite
+        max_visits: 3
+        on_exhausted: end
+        status: failed
       - when: "true"
         goto: rule_check
         max_visits: 3

@@ -1,6 +1,7 @@
 // @ts-check
 // The guard for the dependencies a run's diff adds or changes (#166), the `dependency_check` step's logic
-// (packages/engine/engine/run/dependency-check-step.js). Pure: the network and the CLIs are injected lookups.
+// (packages/engine/engine/run/dependency-check-step.js). Pure but for projectApprovedScripts (one `git show`) and
+// the owner's allow file: the network and the CLIs are injected lookups.
 // - diffDependencies({ base, head }): the new or changed packages between two snapshots ({ manifest: package.json,
 //   lock: package-lock.json v2/v3 or null}), with `direct` (head's dependencies/devDependencies/optionalDependencies)
 //   and `hasInstallScript` (the lock's); an alias (`lodash@npm:other`) is checked by its real name (`alias`
@@ -20,6 +21,8 @@
 // - gateLines(output): the gate's package lines (filter `dependency_lines`), at most 30;
 // - allowInstallScript / installScriptAllowed: the owner's "allow once" of an install script, per package and
 //   version, in <workspace>/security/install-scripts.json;
+// - projectApprovedScripts({ repo, base }): the project's own approvals (#232), npm's `allowScripts` (`name@version`
+//   set to true) of the root package.json on the base branch, read with git; the run's change never counts;
 // - reviewPrompt / findingsPrompt: the reviewer's required item (filter `dependency_review`) and the developer's
 //   prompt after a failed check (filter `dependency_findings`), as engine/secret-scan.js's.
 
@@ -27,6 +30,8 @@
 
 const fs = require('fs');
 const path = require('path');
+const { execFileSync } = require('child_process');
+const { engineGitEnv, withSafeGit } = require('../../engine/engine-git');
 const { LOCK_PREFIX, lockEntries } = require('../project/lock-entries');
 const { writeFileAtomic } = require('../workspace/state-file');
 
@@ -482,6 +487,26 @@ function installScriptAllowed(dir, name, version) {
   return Object.prototype.hasOwnProperty.call(readAllowed(dir), `${name}@${version}`);
 }
 
+/**
+ * #232: the install scripts the project itself approves: the `name@version` keys set to `true` in npm's
+ * `allowScripts` of the root package.json on the BASE branch `base` of the git repository `repo`, sorted.
+ * Never the working tree nor the run's branch: a run cannot approve itself. [] when the base has no
+ * package.json or no allowScripts, the ref is unknown or git fails.
+ * @param {{ repo: string, base: string }} where
+ * @returns {string[]}
+ */
+function projectApprovedScripts({ repo, base }) {
+  if (!repo || !base) return [];
+  try {
+    const text = execFileSync('git', withSafeGit(['show', `${base}:package.json`]), {
+      cwd: repo, env: engineGitEnv(), stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true, encoding: 'utf8',
+    });
+    const allow = JSON.parse(text)?.allowScripts;
+    if (!allow || typeof allow !== 'object') return [];
+    return Object.keys(allow).filter((key) => allow[key] === true).sort();
+  } catch { return []; }
+}
+
 // ---- prompts --------------------------------------------------------------------------------
 
 // every package that asks for attention (byAttention put them first), then clean ones up to MAX_PROMPT_PACKAGES
@@ -531,6 +556,7 @@ module.exports = {
   oneLine,
   packageLine,
   POPULAR,
+  projectApprovedScripts,
   reviewPrompt,
   simulatedInputs,
 };

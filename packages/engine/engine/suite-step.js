@@ -99,6 +99,7 @@ const {
 const { suiteSlotRun } = require('./suite-slot');
 const { noTests, notRunMessage, suiteWithoutCommand } = require('./suite-no-command'); // #71
 const { excusedOnBase } = require('./suite-last-green');
+const { environmentFailure } = require('./suite-environment'); // #232: blockedScripts → failure_kind 'environment'
 const { aloneCommand, flakyLines, flakyNote, rerunFailedAlone } = require('./suite-flaky'); // #146
 const { plural } = require('./suite-text');
 const {
@@ -757,7 +758,7 @@ function writeLogHeader(logFile, out, { mock, childEnv, timeoutWhy, baseCommit, 
 // (base-health-store confirmedFailures); as a list, a failure that fails on the base too is pre-existing
 // only when it is listed there, else it counts as the run's own. null: every one is pre-existing (#211).
 // lastGreenBase (#736): async () => { dir, commit }, the base's last green commit: a failure red there too stays pre-existing.
-async function runSuite({ command, cwd, runDir, round, env, mock, mockResult = 'pass', preexisting = [], signal, timeoutMs, history, base, lastGreenBase = null, baseCacheDir, run = runCommand, log = () => {}, files = null, selection = null, logName = null, coverage = false, changedFiles = null, onSpawn = null, testWorkers = null, sweep = true, platform = process.platform, baseCommit = null, slot = null, onLog = null, logPrefix = '', passthrough = [], confirmedOnBase = null, wholeTests, stepId = null, testsPaths = undefined }) {
+async function runSuite({ command, cwd, runDir, round, env, mock, mockResult = 'pass', preexisting = [], signal, timeoutMs, history, base, lastGreenBase = null, baseCacheDir, run = runCommand, log = () => {}, files = null, selection = null, logName = null, coverage = false, changedFiles = null, onSpawn = null, testWorkers = null, sweep = true, platform = process.platform, baseCommit = null, slot = null, onLog = null, logPrefix = '', passthrough = [], confirmedOnBase = null, wholeTests, stepId = null, testsPaths = undefined, blockedScripts = [] }) {
   const logFile = runDir ? path.join(runDir, 'logs', `${logName || `suite-${round}`}.log`) : null;
   const out = {
     kind: 'suite', status: 'blocked', round, scope: 'full', command: null, log: logFile ? path.relative(runDir, logFile).split(path.sep).join('/') : null,
@@ -886,7 +887,7 @@ async function runSuite({ command, cwd, runDir, round, env, mock, mockResult = '
     out.failures.push({ test: '(unrecognized failure)', file: '', error: `exit ${out.exit_code ?? '?'}${tail ? `: ${tail}` : ''}`.slice(0, 400) });
   }
   classifyOutput(out, { mock, cwd, changedFiles });
-  out.status = out.failures.length ? 'fail' : 'pass';
+  Object.assign(out, { status: out.failures.length ? 'fail' : 'pass' }, environmentFailure(out.failures, blockedScripts)); // #232: blockedScripts
   return finish();
 }
 

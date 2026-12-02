@@ -36,3 +36,16 @@ How a run guards the npm packages its diff adds or changes: install scripts, mal
   project already had with a script is only named in the log: the gate opens for packages the diff adds
   or changes; for an existing one, add its `name@version` to `security/install-scripts.json` or turn the
   project's option off.
+- **The project's approvals (#232)**: a script also runs when the project's **base branch** approves it:
+  npm's `allowScripts` in the root `package.json`, exact `"name@version": true` (`projectApprovedScripts`
+  in `domains/security/dependency-guard.js`, a `git show <base>:package.json`; a remote run reads
+  `origin/<base>` first). So the rule is the owner's list **or** the base's approvals. A run cannot approve
+  itself: an entry its own branch adds, or a version bump, counts only once the base has it (until then the
+  dependency gate decides, as above). The approved scripts are part of the cache key (`scripts` facet), so
+  an entry built without them is not reused once they are approved.
+- **Blocked scripts are visible**: `ensureDeps` returns `scripts_blocked` (`name@version`, on a hit too),
+  `entry.json` records it next to `scripts` (the ones that ran), `deps.ready` lists it and the run log
+  names them. A suite failure that names a missing native module of a blocked package (`Failed to load
+  native module`, `Cannot find module …/*.node`) gets `failure_kind: 'environment'` and a `cause`
+  (`suite-environment.js` `environmentFailure`): the AI Development heroes stop at `check_environment`, whose
+  Try again reruns the suite, instead of sending the developer to fix it.

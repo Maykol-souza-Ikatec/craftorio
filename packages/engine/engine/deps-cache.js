@@ -49,7 +49,9 @@
 // #166: installs run without scripts by default; the packages of an npm lock whose install script the owner
 // allowed (ensureDeps' `allowScript`, security/install-scripts.json) are rebuilt with their scripts after
 // the install (`npm rebuild <name@version> --ignore-scripts=false`), their name@version in the key's
-// `scripts` facet; the ones still not allowed are named in the log.
+// `scripts` facet; the ones still not allowed are named in the log. #232: `allowScript` also allows what the
+// project's base branch approves (package.json allowScripts, run/checkout.js); the ones still blocked are in
+// every keyed result and in entry.json as `scripts_blocked` (the ones that ran: the `scripts` facet).
 
 const fs = require('fs');
 const os = require('os');
@@ -643,7 +645,7 @@ async function runAllowedScripts(workDir, scripts, { env, passthrough = [], sign
   const more = scripts.blocked.length > 10 ? `, +${scripts.blocked.length - 10} more` : '';
   log('warn', `dependency cache: installed without the install scripts of ${scripts.blocked.slice(0, 10).join(', ')}${more}. `
     + 'A package the change adds or updates stops at the dependency gate; to run the script of one the project already had, '
-    + 'add "<name>@<version>" under "allowed" in the workspace\'s security/install-scripts.json, or turn off the project\'s "Install dependencies without running their scripts"');
+    + 'approve "<name>@<version>": true in the base branch\'s package.json "allowScripts", add it under "allowed" in the workspace\'s security/install-scripts.json, or turn off the project\'s "Install dependencies without running their scripts"');
   return null;
 }
 
@@ -662,6 +664,8 @@ async function ensureDeps({ workDir, cacheDir, project, env, signal, previous = 
   const [managerVersion, node] = [await toolVersion(d.manager, run), await toolVersion('node', run)];
   const workspaces = d.workspaces ? workspacesFacet(workDir, d.workspaces) : undefined;
   const scripts = installScripts(d, lockText, ignoreScripts, allowScript);
+  // #232: every keyed result names the install scripts that did not run (a hit of the entry too)
+  base.scripts_blocked = scripts.blocked;
   const { key, facets } = cacheKey({ lockText, manager: d.manager, managerVersion, node, workspaces, scripts: scripts.allowed });
   // the same lockfile already failed, or stayed in the worktree: not retried until it changes
   if (previous?.key === key && ['failed', 'local'].includes(previous.status)) return previous;
@@ -700,7 +704,7 @@ async function ensureDeps({ workDir, cacheDir, project, env, signal, previous = 
   if (own && own.unusable !== EMPTIED && !changedElsewhere && linksEntry(nm, previous.entry)) {
     touch(previous.entry, nm);
     excludeDepsLink(workDir, log);
-    return { ...previous, status: 'linked', seconds: (Date.now() - t0) / 1000 };
+    return { ...previous, status: 'linked', scripts_blocked: scripts.blocked, seconds: (Date.now() - t0) / 1000 };
   }
   const relinked = changedElsewhere && linksEntry(nm, previous.entry)
     ? { reason: `${path.basename(previous.entry)} was changed through ${own.changed_by} (${own.unusable}); relinked to a usable generation of ${key}` }
@@ -754,7 +758,7 @@ async function ensureDeps({ workDir, cacheDir, project, env, signal, previous = 
     const seconds = (Date.now() - t0) / 1000;
     const now = new Date().toISOString();
     writeJson(path.join(entry, 'entry.json'), {
-      key, ...facets, lockfile: d.lockfile, project: projectSlug(project), sentinel,
+      key, ...facets, scripts_blocked: scripts.blocked, lockfile: d.lockfile, project: projectSlug(project), sentinel,
       sentinel_sha256: sentinel ? fileHash(path.join(entry, 'node_modules', sentinel)) : null,
       tree_sha256: treeStamp(path.join(entry, 'node_modules')),
       bytes: dirBytes(path.join(entry, 'node_modules')), install_seconds: seconds, created_at: now, last_used: now,

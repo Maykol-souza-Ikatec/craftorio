@@ -21,6 +21,10 @@ const {
   parseTestRequest,
   validateSchema,
 } = require('./outputs');
+const { blockedScriptsOf } = require('../suite-environment');
+
+// #232: a native module missing because its install script was blocked: not the agent's to fix
+const environmentLines = (output) => (output.failure_kind === 'environment' ? [`Environment problem, not your code (do not change the code for it): ${output.cause}`] : []);
 
 const methods = {
   // The test files the run's change can break (#212, packages/engine/engine/affected-tests.js), plus the files
@@ -162,6 +166,8 @@ const methods = {
       log: (level, message) => this.emitEvent('log', { level, message }),
       // #390: what the tests leave running in the run's own worktree is stopped (never in a folder it does not own)
       sweep: !!this.worktree?.dir,
+      // #232: the install scripts the run's dependencies were installed without
+      blockedScripts: blockedScriptsOf(this),
     }).catch((e) => ({ status: 'blocked', reason: e.message, failures: [], preexisting: [] }));
     if (output.log) this.emitEvent('file.saved', { step_id: stepId || null, path: path.join(this.runDir, output.log) });
     this.suiteRuns.requests = (this.suiteRuns.requests || 0) + 1;
@@ -173,6 +179,7 @@ const methods = {
     if (missing.length) lines.push(`Not found, not run: ${missing.join(', ')}.`);
     if (output.failures.length) lines.push('Failures:', ...output.failures.map((f) => `- ${f.test}${f.file ? ` (${f.file})` : ''}${f.error ? `\n  ${String(f.error).split('\n').slice(0, 3).join('\n  ')}` : ''}`));
     if (output.preexisting?.length) lines.push('Also failing on the base (not yours, leave them):', ...output.preexisting.map((f) => `- ${f.test}${f.file ? ` (${f.file})` : ''}`));
+    lines.push(...environmentLines(output));
     return lines.join('\n');
   },
 

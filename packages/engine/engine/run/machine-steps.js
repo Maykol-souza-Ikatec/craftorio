@@ -32,6 +32,7 @@ const {
 const scenarios = require('../scenarios');
 const suiteStep = require('../suite-step');
 const { routedStatus } = require('../suite-no-command'); // #71
+const { blockedScriptsOf } = require('../suite-environment'); // #232
 const { changedFiles, selectionLines } = require('../affected-tests');
 const { machineSlotDir } = require('../machine-slot');
 const { runWorkflowStep } = require('../workflow-step');
@@ -334,6 +335,8 @@ const methods = {
           lastGreenBase: step.base_check === false ? null : () => this.suiteLastGreenBase(root),
           baseCacheDir: path.join(root, 'cache', 'base-tests'),
           confirmedOnBase: this.confirmedOnBase(root),
+          // #232: a red from a native module whose install script was blocked is the environment's
+          blockedScripts: blockedScriptsOf(this),
           log: (level, message) => this.emitEvent('log', { level, message }),
           // a suite step other than `suite` (an e2e step, #223) logs under its own name
           ...(step.id === 'suite' && !env ? {} : { logName: roundLog }),

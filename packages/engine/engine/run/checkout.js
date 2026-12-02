@@ -49,7 +49,10 @@ const buildCache = require('../build-cache');
 const { pathCrates } = require('../cargo-affected');
 const testPaths = require('../test-paths');
 const { scratchWorkspace } = require('../../domains/local/local-preview');
-const { installScriptAllowed } = require('../../domains/security/dependency-guard');
+const {
+  installScriptAllowed,
+  projectApprovedScripts,
+} = require('../../domains/security/dependency-guard');
 const {
   DEVELOPER_STEPS,
   developerOutput,
@@ -87,6 +90,44 @@ function otherRunOwners(runsDir, ownRunDir) {
 
 // #470: a workflow's variables beyond the allowlist (accounts.js envPassthrough), [] for a run without them
 const passthroughOf = (run) => (typeof run.envPassthrough === 'function' ? run.envPassthrough() : []);
+
+// #232: the install scripts the run's base branch approves (projectApprovedScripts). A remote run starts from
+// origin/<base> (worktree.js baseRef), so that ref is read first, then the local branch; never the run's branch.
+function baseApprovedScripts(wt) {
+  if (!wt?.repo || !wt.base) return [];
+  for (const base of wt.remote !== false ? [`origin/${wt.base}`, wt.base] : [wt.base]) {
+    const approved = projectApprovedScripts({ repo: wt.repo, base });
+    if (approved.length) return approved;
+  }
+  return [];
+}
+
+// #166: the install scripts the owner allowed at a dependency gate (the workspace's list) run after the install;
+// #232: so do the ones the project's base branch approves (package.json allowScripts), never the run's own.
+// The base's list is read once, on the first script package.
+function scriptAllowance(run) {
+  let approved;
+  const workspace = path.dirname(path.dirname(run.runDir));
+  return (name, version) => (approved ??= new Set(baseApprovedScripts(run.worktree))).has(`${name}@${version}`)
+    || installScriptAllowed(workspace, name, version);
+}
+
+// The `deps.ready` event of a deps-cache result
+function depsReady(which, dir, after, r) {
+  return {
+    for: which, dir, after, status: r.status, hit: r.status === 'hit' || r.status === 'linked', lockfile: r.lockfile || null, manager: r.manager || null, key: r.key || null,
+    entry: r.entry || null, seconds: r.seconds != null ? Math.round(r.seconds * 10) / 10 : null, waited: !!r.waited, reason: r.reason || null,
+    ...(r.workspace_links != null ? { workspace_links: r.workspace_links } : {}),
+    // #232: the packages whose install script did not run (neither the owner nor the base approves it)
+    scripts_blocked: r.scripts_blocked || [],
+  };
+}
+
+// #232: the warn line naming the packages whose install script did not run, or null when none
+function blockedLine(which, r) {
+  if (!r.scripts_blocked?.length) return null;
+  return `dependencies (${which}): install scripts blocked: ${r.scripts_blocked.join(', ')} (allow one at a dependency gate or approve it in the base branch's package.json allowScripts)`;
+}
 
 // The `dependencies (<which>, <lockfile>): …` line of a deps-cache result (#198)
 function depsLine(which, r) {
@@ -284,8 +325,7 @@ const methods = {
         previous,
         log: (level, message) => this.emitEvent('log', { level, message }),
         ignoreScripts: this.ignoreInstallScripts !== false,
-        // #166: the install scripts the owner allowed at a dependency gate (the workspace's list) run after the install
-        allowScript: (name, version) => installScriptAllowed(path.dirname(path.dirname(this.runDir)), name, version),
+        allowScript: scriptAllowance(this),
       });
     } catch (e) {
       if (this.abort.signal.aborted) throw e;
@@ -294,13 +334,10 @@ const methods = {
     this.deps[which] = r.status === 'none' ? null : r;
     // nothing to say: no lockfile, or the folder already links its key
     if (r === previous || r.status === 'none' || (r.status === 'linked' && previous?.key === r.key) || (r.status === previous?.status && r.status === 'not_cached')) return r;
-    const hit = r.status === 'hit' || r.status === 'linked';
-    this.emitEvent('deps.ready', {
-      for: which, dir, after, status: r.status, hit, lockfile: r.lockfile || null, manager: r.manager || null, key: r.key || null,
-      entry: r.entry || null, seconds: r.seconds != null ? Math.round(r.seconds * 10) / 10 : null, waited: !!r.waited, reason: r.reason || null,
-      ...(r.workspace_links != null ? { workspace_links: r.workspace_links } : {}),
-    });
+    this.emitEvent('deps.ready', depsReady(which, dir, after, r));
     this.emitEvent('log', { level: r.status === 'failed' || r.status === 'local' ? 'warn' : 'info', message: depsLine(which, r) });
+    const blocked = blockedLine(which, r);
+    if (blocked) this.emitEvent('log', { level: 'warn', message: blocked });
     return r;
   },
 
