@@ -37,7 +37,8 @@ Feature: Developer mode shows the lab screens
     And the sidebar does not offer "Errors"
 
   # Settings is a screen of its own, so the lab screen is still open only when Developer mode is turned off
-  # elsewhere: another window of the app (every window follows a settings change at once)
+  # elsewhere: a saved settings change pushed to the open window (what another window of the app sends; every
+  # window follows a settings change at once)
   @issue-215
   Scenario: Turning Developer mode off while a lab screen is open goes back to Home
     Given the app is open on a workspace that never turned on Simulation mode nor Developer mode
@@ -46,6 +47,6 @@ Feature: Developer mode shows the lab screens
     And I turn on the "Developer mode" switch
     And I open "Errors" in the sidebar
     Then the Errors screen describes the production errors of "demo-app"
-    When Developer mode is turned off in another window of the app
+    When Developer mode is turned off by a saved settings change
     Then the sidebar does not offer "Errors"
     And the app is back on Home
