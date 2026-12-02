@@ -39,6 +39,8 @@
 // #166: the dependency check (skipped here: the simulated project has no package.json) is a step
 // between secret_scan and code_review, visited twice (4 events each time): re-recorded, two runs
 // gave 405 events.
+// #147: the run says its context allowance at its start (a log of kind context_allowance right after
+// the route's): 406.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
