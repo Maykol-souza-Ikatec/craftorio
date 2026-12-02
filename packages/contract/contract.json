@@ -1,5 +1,5 @@
 {
- "hash": "ae5998928138",
+ "hash": "bfc137d48bab",
  "entries": [
   {
    "send": "agents-window:agent",
@@ -12888,7 +12888,8 @@
           "type": "string",
           "enum": [
            "agent",
-           "github"
+           "github",
+           "gitlab"
           ]
          }
         },
@@ -12951,7 +12952,8 @@
          "type": "string",
          "enum": [
           "agent",
-          "github"
+          "github",
+          "gitlab"
          ]
         }
        },
@@ -12994,7 +12996,8 @@
           "type": "string",
           "enum": [
            "agent",
-           "github"
+           "github",
+           "gitlab"
           ]
          }
         },
@@ -13076,7 +13079,8 @@
           "type": "string",
           "enum": [
            "agent",
-           "github"
+           "github",
+           "gitlab"
           ]
          }
         },
@@ -13750,7 +13754,7 @@
       "threadId": {
        "type": "string",
        "maxLength": 200,
-       "description": "The review thread's node id (threads[].id of pulls:detail)."
+       "description": "The review thread's node id, or a GitLab discussion's id (threads[].id of pulls:detail)."
       },
       "body": {
        "type": "string",
@@ -13920,7 +13924,7 @@
       "threadId": {
        "type": "string",
        "maxLength": 200,
-       "description": "The review thread's node id (threads[].id of pulls:detail)."
+       "description": "The review thread's node id, or a GitLab discussion's id (threads[].id of pulls:detail)."
       },
       "resolved": {
        "type": [

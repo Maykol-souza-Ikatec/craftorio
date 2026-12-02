@@ -173,6 +173,15 @@
     requestMergeCommand: (t, { admin = false, deleteBranch = false } = {}) => (admin ? null
       : cmd(['mr', 'merge', String(t.id), '--repo', `https://${t.host}/${t.repo}`, '--yes', ...(deleteBranch ? ['--remove-source-branch'] : [])])),
     requestCloseCommand: (t) => cmd(['mr', 'close', String(t.id), '--repo', `https://${t.host}/${t.repo}`]),
+    // #230: the MRs screen's detail and review actions on one MR (t: parseTargetUrl's { host, repo, id }): a route of
+    // the MR's project through `glab api` (its full path encoded, --hostname for a self-hosted server)
+    projectApiCommand: (t, route, extra = []) => cmd(['api', ...gitlab.apiHostArgs({ host: t.host }), `projects/${encodeURIComponent(t.repo)}/${route}`, ...extra]),
+    // a note in a discussion (a reply: the screen's and the run's, run-pr.js replyToFixed)
+    discussionReplyCommand: (t, discussion, text) => gitlab.projectApiCommand(t, `merge_requests/${t.id}/discussions/${discussion}/notes`, ['-X', 'POST', '-f', `body=${text}`]),
+    discussionResolveCommand: (t, discussion, resolved) => gitlab.projectApiCommand(t, `merge_requests/${t.id}/discussions/${discussion}`, ['-X', 'PUT', '-F', `resolved=${resolved ? 'true' : 'false'}`]),
+    // a diff discussion from a JSON file { body, position } (a review draft's comment on a line)
+    diffDiscussionCommand: (t, file) => gitlab.projectApiCommand(t, `merge_requests/${t.id}/discussions`, ['-X', 'POST', '-H', 'Content-Type: application/json', '--input', file]),
+    requestApproveCommand: (t) => cmd(['mr', 'approve', String(t.id), '--repo', `https://${t.host}/${t.repo}`]),
     runViewCommand: (t) => cmd(['api', `projects/${encodeURIComponent(t.repo)}/pipelines/${t.id}`, '--hostname', t.host]),
     // #812: the open MRs of a project (the MRs screen; open is glab's default)
     // #225: state open (the default) | merged | closed | all as glab's flags; the search is the list's own filter (the

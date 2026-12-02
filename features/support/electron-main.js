@@ -109,9 +109,11 @@ if (process.env.CRAFTORIO_E2E_PR_FILE) {
   let threadsOf = null; // #811: the PR number the review threads were last read for
   let threadsRepo = null; // #228: the `<owner>/<name>` they were read in (the simulated run's PR: acme/app)
   // #810: the repository's permissions (bypass only with the file's viewerCanBypass) and the signed-in account
-  const readPrJson = async (_cmd, args = []) => {
+  const readPrJson = async (cli, args = []) => {
     const answer = readAnswer();
     if (answer.fail) throw new Error(answer.fail);
+    // #230: a GitLab project's reads (glab), answered in GitLab's vocabulary from the same file
+    if (cli === 'glab') return glabAnswer(answer, args);
     if (args[0] === 'api' && args.includes('user')) return { login: 'e2e-owner' };
     // #811: the review threads' query (the file's reviewThreads) and each author's access (e2ePermissions, read when absent)
     // (the PR file has no number: the reply records the one the threads were last read for, `-F n=<number>`)
@@ -213,6 +215,95 @@ if (process.env.CRAFTORIO_E2E_PR_FILE) {
       return { status: 'ahead', ahead_by: after.length, total_commits: after.length, commits: after.map(restCommit), files: [...files.values()] };
     }
     return notFound();
+  };
+  // #230: glab's answers from the PR file's gh fields (the feature's comment): `mr list` by its state flag, `mr view`,
+  // and `api projects/<id>/…` (an MR's diffs, commits, discussions, approvals and reviewers; a commit, its diff and
+  // pipeline; a member's access), `api user`
+  const MR_STATES = { OPEN: 'opened', MERGED: 'merged', CLOSED: 'closed' };
+  const PIPELINE = { SUCCESS: 'success', FAILURE: 'failed', PENDING: 'running' };
+  const glUser = (a) => (a?.login ? { username: String(a.login).replace(/^app\//, ''), bot: !!a.is_bot } : null);
+  const mrOf = (p) => ({
+    iid: p.number,
+    project_id: 4242,
+    title: p.title,
+    web_url: p.url,
+    state: MR_STATES[p.state] || 'opened',
+    draft: !!p.isDraft,
+    author: glUser(p.author),
+    source_branch: p.headRefName,
+    target_branch: p.baseRefName,
+    description: p.body || '',
+    labels: (p.labels || []).map((l) => l.name),
+    created_at: p.createdAt || null,
+    merged_by: glUser(p.mergedBy),
+    merged_at: p.mergedAt || null,
+    closed_at: p.closedAt || null,
+    detailed_merge_status: p.state === 'OPEN' ? 'mergeable' : 'not_open',
+    sha: (p.commits || []).at(-1)?.oid || null,
+    reviewers: (p.reviewRequests || []).map((r) => ({ username: r.login })),
+  });
+  const glDiff = (f) => ({
+    new_path: f.filename, old_path: f.filename, new_file: f.status === 'added', deleted_file: f.status === 'removed', renamed_file: f.status === 'renamed', diff: f.patch || '',
+  });
+  const glCommit = (c) => ({
+    id: c.oid, short_id: String(c.oid).slice(0, 8), title: c.messageHeadline, author_name: c.authors?.[0]?.name, authored_date: c.authoredDate, committed_date: c.committedDate,
+  });
+  // a person's latest review per login (gh's reviews, oldest first)
+  const latestByLogin = (p) => {
+    const out = new Map();
+    for (const r of p.reviews || []) if (r.author?.login) out.set(r.author.login, r.state);
+    return out;
+  };
+  const discussionsOf = (p) => [
+    ...(p.reviewThreads || []).map((t) => ({
+      id: t.id,
+      individual_note: false,
+      notes: (t.comments?.nodes || []).map((c) => ({
+        id: c.databaseId || c.id, author: { username: c.author?.login }, body: c.body, created_at: c.createdAt, system: false, resolvable: true, resolved: !!t.isResolved, position: { new_path: t.path, new_line: t.line },
+      })),
+    })),
+    ...(p.comments || []).map((c, i) => ({
+      id: `note_${p.number}_${i}`, individual_note: true, notes: [{ id: i + 1, author: { username: c.author?.login }, body: c.body, created_at: c.createdAt, system: false, resolvable: false }],
+    })),
+  ];
+  const glabAnswer = (answer, args) => {
+    const pulls = Array.isArray(answer.pulls) ? answer.pulls : [answer];
+    if (args[0] === 'mr' && args[1] === 'list') {
+      const state = args.includes('--all') ? null : args.includes('--merged') ? 'MERGED' : args.includes('--closed') ? 'CLOSED' : 'OPEN';
+      return pulls.filter((p) => !state || p.state === state).map(mrOf);
+    }
+    if (args[0] === 'mr' && args[1] === 'view') {
+      const pull = pulls.find((p) => p.number === pullNumber(args[2])) || {};
+      if (pull.e2eReadError) throw new Error(pull.e2eReadError);
+      return mrOf(pull);
+    }
+    if (args[0] !== 'api') return answer;
+    if (args.includes('user')) return { username: 'e2e-owner' };
+    const route = String(args.find((a) => /^projects\//.test(String(a))) || '').replace(/^projects\/[^/]+\//, '');
+    const [where, query = ''] = route.split('?');
+    if (/(^|&)page=([2-9]|\d\d)/.test(query)) return [];
+    const notFound = () => { throw new Error(`HTTP 404: Not Found (${where})`); };
+    let m = /^members\/all\/[^/]+$/.exec(where);
+    if (m) return { access_level: 30 };
+    m = /^merge_requests\/(\d+)\/(diffs|changes|commits|discussions|approvals|reviewers)$/.exec(where);
+    if (m) {
+      const pull = pulls.find((p) => p.number === Number(m[1])) || notFound();
+      if (pull.e2eReadError) throw new Error(pull.e2eReadError);
+      if (m[2] === 'diffs') return (pull.e2eFiles || []).map(glDiff);
+      if (m[2] === 'changes') return { ...mrOf(pull), changes: (pull.e2eFiles || []).map(glDiff) };
+      if (m[2] === 'commits') return [...(pull.commits || [])].reverse().map(glCommit);
+      if (m[2] === 'discussions') return discussionsOf(pull);
+      const latest = latestByLogin(pull);
+      if (m[2] === 'approvals') return { approved: true, approvals_left: 0, approved_by: [...latest].filter(([, s]) => s === 'APPROVED').map(([username]) => ({ user: { username } })) };
+      return [...latest].map(([username, s]) => ({ user: { username }, state: s === 'CHANGES_REQUESTED' ? 'requested_changes' : s === 'APPROVED' ? 'approved' : 'unreviewed' }));
+    }
+    m = /^repository\/commits\/([^/]+)(\/diff)?$/.exec(where);
+    if (m) {
+      const c = pulls.flatMap((p) => p.commits || []).find((x) => x.oid === m[1] || String(x.oid).startsWith(m[1])) || notFound();
+      if (m[2]) return (c.e2eFiles || []).map(glDiff);
+      return { ...glCommit(c), last_pipeline: { status: PIPELINE[c.e2eCi || 'SUCCESS'] || 'success' } };
+    }
+    return answer;
   };
   // #812: a PR named by its number or its URL (…/pull/<n>)
   const pullNumber = (ref) => Number((/(\d+)\/?$/.exec(String(ref || '')) || [])[1]);

@@ -23,13 +23,18 @@
 // never merged by the run, never the Local mode (it merges and pushes by itself). Assumption: the bundled Fix workflow
 // has no input to commit on an existing branch, so the PR's branch is the fix's base. A fork's PR and one that is not
 // open are refused (the branch is not, or may no longer be, in the repository). Checks sharing a name act on the
-// failed ones: each one's workflow run rerun, one fix run with every log.
+// failed ones: each one's workflow run rerun, one fix run with every log. The check actions stay GitHub-only.
+// #230: the same actions on a GitLab merge request through glab (the adapter's commands): a note, a note in a
+// discussion, resolve / unresolve the discussion, approve (+ the body as a note), the draft's `gitlab` comments as diff
+// discussions; "request changes" does not exist there and is said, never faked.
 
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const DefaultWorkflow = require('@craftorio/shared/default-workflow');
 const github = require('@craftorio/shared/platforms/github');
+const gitlab = require('@craftorio/shared/platforms/gitlab');
+const { resolvePlatform } = require('@craftorio/shared/platforms');
 const projects = require('../../domains/project/projects');
 const pullDetail = require('../../domains/run/pull-detail');
 const pullDrafts = require('../../domains/run/pull-drafts');
@@ -58,10 +63,11 @@ function fixTask(checks, url, head) {
   return [`Fix the failed check "${checks[0].name}" of the pull request ${url} (branch ${head}).`, ...checks.flatMap(one)].filter(Boolean).join('\n\n');
 }
 
-// a failed write's output → the error, in words (a refusal for permission names it: the detail reader's rule)
-function writeError(what, output) {
-  const msg = String(output || '').trim().slice(0, 500) || 'gh failed without a message';
-  return pullDetail.isAccessDenied(msg) ? `The GitHub account lacks the permission to ${what} on this pull request: ${msg}` : `Could not ${what}: ${msg}`;
+// a failed write's output → the error, in words (a refusal for permission names it: the detail reader's rule), with
+// the platform's words (p: its adapter)
+function writeError(p, what, output) {
+  const msg = String(output || '').trim().slice(0, 500) || `${p.cli} failed without a message`;
+  return pullDetail.isAccessDenied(msg) ? `The ${p.label} account lacks the permission to ${what} on this ${p.request.noun}: ${msg}` : `Could not ${what}: ${msg}`;
 }
 
 module.exports = (ctx) => {
@@ -150,61 +156,80 @@ module.exports = (ctx) => {
     return { closed: !!r.closed, ...(r.error ? { error: r.error } : {}) };
   }
 
-  // #228: a GitHub PR of an existing project → its target ({ host, repo, id }); anything else is the client's error
-  function githubTarget(projectId, url) {
+  // #228: a PR of an existing project → { t: its target ({ platform, host, repo, id }), p: its platform's adapter };
+  // anything else is the client's error (#230: a GitLab MR too)
+  function requestTarget(projectId, url) {
     if (!projectList(projectId).length) throw clientError(`Project ${projectId} does not exist.`);
     const t = parseTarget(url);
     if (!t || t.kind !== 'pr') throw clientError(`${JSON.stringify(String(url ?? ''))} is not a pull/merge request URL.`);
-    if (t.platform !== github.short) throw clientError('Review actions from the app are GitHub-only for now.');
-    return t;
+    return { t, p: resolvePlatform(t.platform) };
   }
 
-  // one write through the runner → { ok, error? }; never ok on a failed call
-  async function write(what, args) {
+  // one write through the runner (the platform's CLI) → { ok, error? }; never ok on a failed call
+  async function write(p, what, args) {
     let r;
-    try { r = await runner(github.cli, args); } catch (e) { return { ok: false, error: writeError(what, e?.message) }; }
-    return Number(r?.exit_code) === 0 ? { ok: true } : { ok: false, error: writeError(what, r?.output || `gh exited with ${r?.exit_code}`) };
+    try { r = await runner(p.cli, args); } catch (e) { return { ok: false, error: writeError(p, what, e?.message) }; }
+    return Number(r?.exit_code) === 0 ? { ok: true } : { ok: false, error: writeError(p, what, r?.output || `${p.cli} exited with ${r?.exit_code}`) };
   }
   const graphql = (t, query, fields) => ['api', 'graphql', ...github.apiHostArgs({ host: t.host }), '-f', `query=${query}`, ...fields.flatMap((f) => ['-f', f])];
+  const onGitlab = (p) => p.id === gitlab.id;
+  const repoUrl = (t) => `https://${t.host}/${t.repo}`;
 
   async function commentPullRequest({ projectId, url, body } = {}) {
-    const t = githubTarget(projectId, url);
+    const { t, p } = requestTarget(projectId, url);
     if (!String(body || '').trim()) throw clientError('The comment is empty.');
-    return write('comment', ['api', ...github.apiHostArgs({ host: t.host }), `repos/${t.repo}/issues/${t.id}/comments`, '-X', 'POST', '-f', `body=${body}`]);
+    if (onGitlab(p)) return write(p, 'comment', gitlab.prCommentCommand({ target: repoUrl(t), n: String(t.id), text: body }).args);
+    return write(p, 'comment', ['api', ...github.apiHostArgs({ host: t.host }), `repos/${t.repo}/issues/${t.id}/comments`, '-X', 'POST', '-f', `body=${body}`]);
   }
 
   async function replyPullRequestThread({ projectId, url, threadId, body } = {}) {
-    const t = githubTarget(projectId, url);
+    const { t, p } = requestTarget(projectId, url);
     if (!threadId || !String(body || '').trim()) throw clientError('A reply needs a thread and a body.');
-    return write('reply on this thread', graphql(t, runPr.GH_REPLY, [`thread=${threadId}`, `body=${body}`]));
+    if (onGitlab(p)) return write(p, 'reply on this discussion', gitlab.discussionReplyCommand(t, threadId, body).args);
+    return write(p, 'reply on this thread', graphql(t, runPr.GH_REPLY, [`thread=${threadId}`, `body=${body}`]));
   }
 
   async function resolvePullRequestThread({ projectId, url, threadId, resolved = true } = {}) {
-    const t = githubTarget(projectId, url);
+    const { t, p } = requestTarget(projectId, url);
     if (!threadId) throw clientError('Which thread? threadId is missing.');
     const off = resolved === false;
-    return write(off ? 'unresolve this thread' : 'resolve this thread', graphql(t, off ? UNRESOLVE_QUERY : RESOLVE_QUERY, [`thread=${threadId}`]));
+    const what = off ? 'unresolve this thread' : 'resolve this thread';
+    if (onGitlab(p)) return write(p, what, gitlab.discussionResolveCommand(t, threadId, !off).args);
+    return write(p, what, graphql(t, off ? UNRESOLVE_QUERY : RESOLVE_QUERY, [`thread=${threadId}`]));
   }
 
-  // one review with the draft's `github` comments (a JSON body given with --input, a workspace file removed after)
+  // a JSON body in a workspace file for `--input`, removed after `fn(file)`
+  async function withJsonFile(data, fn) {
+    const file = path.join(ctx.ws.root, 'pulls', `review-${crypto.randomUUID()}.json`);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify(data));
+    try { return await fn(file); } finally { fs.rmSync(file, { force: true }); }
+  }
+
+  // one review with the draft's platform comments (`github`: one review with a JSON body given with --input; #230
+  // `gitlab`: see gitlabReview)
   async function submitPullRequestReview({ projectId, url, event = 'comment', body = '' } = {}) {
-    const t = githubTarget(projectId, url);
+    const { t, p } = requestTarget(projectId, url);
     const kind = REVIEW_EVENTS[event || 'comment'];
     if (!kind) throw clientError(`${JSON.stringify(event)} is not a review: approve, request_changes or comment.`);
-    const comments = pullDrafts.readDraft(ctx.ws, url).comments.filter((c) => c.to === github.id && c.path && c.line);
+    const comments = pullDrafts.readDraft(ctx.ws, url).comments.filter((c) => c.to === p.id && c.path && c.line);
     const text = String(body || '').trim();
     // nothing to post (a retry after a published review): no call, and the screen says nothing was published
     if (kind === 'COMMENT' && !comments.length && !text) return { ok: true, nothing: true };
-    const file = path.join(ctx.ws.root, 'pulls', `review-${crypto.randomUUID()}.json`);
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, JSON.stringify({ event: kind, body: text, comments: comments.map((c) => ({ path: c.path, line: c.line, side: 'RIGHT', body: c.body })) }));
-    let r;
-    try {
-      r = await write('submit a review', ['api', ...github.apiHostArgs({ host: t.host }), `repos/${t.repo}/pulls/${t.id}/reviews`, '-X', 'POST', '--input', file]);
-    } finally { fs.rmSync(file, { force: true }); }
+    if (onGitlab(p)) return gitlabReview({ t, p, url, kind, comments, text });
+    const review = { event: kind, body: text, comments: comments.map((c) => ({ path: c.path, line: c.line, side: 'RIGHT', body: c.body })) };
+    const r = await withJsonFile(review, (file) => write(p, 'submit a review', ['api', ...github.apiHostArgs({ host: t.host }), `repos/${t.repo}/pulls/${t.id}/reviews`, '-X', 'POST', '--input', file]));
     // only what was posted leaves the draft (a `github` comment without a line stays, never lost unposted)
     if (r.ok) pullDrafts.removeDraftComments(ctx.ws, url, comments.map((c) => c.id));
     return r;
+  }
+
+  // #229: the check actions are GitHub-only: a GitHub PR of an existing project → its target; anything else is the
+  // client's error
+  function githubTarget(projectId, url) {
+    const { t, p } = requestTarget(projectId, url);
+    if (p.id !== github.id) throw clientError('Check actions from the app are GitHub-only for now.');
+    return t;
   }
 
   // #229: a GitHub PR's checks now (logs read only with `logs`), its branch, state and fork flag → { checks, head,
@@ -229,7 +254,7 @@ module.exports = (ctx) => {
     const other = checks.find((c) => !pullDetail.checkRunOf(c.url));
     if (other) return { error: `The check ${other.name} is not a GitHub Actions job: rerun it from its own page${other.url ? ` (${other.url})` : ''}.` };
     for (const run of new Set(checks.map((c) => pullDetail.checkRunOf(c.url).run))) {
-      const r = await write('rerun this check', ['run', 'rerun', run, '--failed', '--repo', `${t.host}/${t.repo}`]);
+      const r = await write(github, 'rerun this check',['run', 'rerun', run, '--failed', '--repo', `${t.host}/${t.repo}`]);
       if (!r.ok) return { error: r.error };
     }
     const after = await checksNow(url, true);
@@ -268,6 +293,36 @@ module.exports = (ctx) => {
     } catch (e) {
       return { error: `The fix run could not start: ${String(e?.message || e)}` };
     }
+  }
+
+  // #230: GitLab has no review object: each draft comment is a diff discussion on its line (its position from the
+  // MR's diff_refs), approve is `glab mr approve`, the body a note. GitLab has no "request changes" call in glab or
+  // the REST API: said, with no call. Each posted comment leaves the draft; the first failure stops the rest.
+  async function gitlabReview({ t, p, url, kind, comments, text }) {
+    if (kind === 'REQUEST_CHANGES') return { ok: false, error: 'GitLab has no "request changes" review from the app: leave a comment, or set it on GitLab.' };
+    const posted = [];
+    let r = { ok: true };
+    if (comments.length) {
+      const refs = await mrDiffRefs(t);
+      for (const c of comments) {
+        const position = { position_type: 'text', base_sha: refs.base, start_sha: refs.start, head_sha: refs.head, old_path: c.path, new_path: c.path, new_line: c.line };
+        r = await withJsonFile({ body: c.body, position }, (file) => write(p, 'comment on this line', gitlab.diffDiscussionCommand(t, file).args));
+        if (!r.ok) break;
+        posted.push(c.id);
+      }
+      pullDrafts.removeDraftComments(ctx.ws, url, posted);
+    }
+    if (r.ok && text) r = await write(p, 'comment', gitlab.prCommentCommand({ target: repoUrl(t), n: String(t.id), text }).args);
+    if (r.ok && kind === 'APPROVE') r = await write(p, 'approve', gitlab.requestApproveCommand(t).args);
+    return r;
+  }
+
+  // the MR's diff_refs (glab mr view), its head sha when GitLab gives none
+  async function mrDiffRefs(t) {
+    const c = gitlab.requestViewCommand(t);
+    const mr = await Promise.resolve().then(() => (reader() || runPr.readJson)(c.cli, c.args)).catch(() => null);
+    const refs = mr?.diff_refs || {};
+    return { base: refs.base_sha || null, start: refs.start_sha || null, head: refs.head_sha || mr?.sha || null };
   }
 
   function pullRequestDraft({ projectId, url } = {}) {

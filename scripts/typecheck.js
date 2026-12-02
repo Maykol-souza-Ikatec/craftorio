@@ -79,6 +79,7 @@ const CHECKED = [
   'packages/engine/domains/run/pull-detail.js',
   'packages/engine/domains/run/pull-drafts.js',
   'packages/engine/domains/run/pull-files.js',
+  'packages/engine/domains/run/pull-gitlab.js',
   'packages/engine/domains/run/run-costs.js',
   'packages/engine/domains/security/allow-scripts.js',
   'packages/engine/domains/security/dependency-guard.js',

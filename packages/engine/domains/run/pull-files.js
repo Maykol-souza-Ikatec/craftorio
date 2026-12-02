@@ -20,10 +20,14 @@
 // - viewed: the owner's marks kept per PR (run-pr.js urlKey) and file in <workspace>/pulls/viewed.json.
 // Every commit is read once per call (a cache), shared by fixRound, sinceReview and the per-commit files; at most
 // GH_CONCURRENCY gh processes run at a time per call (a PR of 50 commits reads its CI 6 by 6).
-// GitLab: no files nor commits yet (empty lists, sinceReview null).
+// #230 GitLab: the same contract from glab (./pull-gitlab.js: the MR's diffs, each commit's pipeline and diff, shaped
+// as GitHub's files); sinceReview is null (GitLab's approvals have no per-commit history).
 
 const fs = require('fs');
 const github = require('@craftorio/shared/platforms/github');
+const gitlab = require('@craftorio/shared/platforms/gitlab');
+const { findPlatform, resolvePlatform } = require('@craftorio/shared/platforms');
+const pullGitlab = require('./pull-gitlab');
 const { parsePatch } = require('@craftorio/shared/unified-patch.js');
 const { writeJsonSafe } = require('../workspace/state-file');
 const { urlKey } = require('./run-pr');
@@ -101,8 +105,12 @@ function limited(fn, limit) {
   return (...args) => new Promise((resolve, reject) => { queue.push({ args, resolve, reject }); next(); });
 }
 
-// the gh api reads of one PR, each commit read once, GH_CONCURRENCY at a time
+// the platform's reads of one PR, each commit read once, GH_CONCURRENCY at a time (#230: glab's on GitLab); null on
+// a platform without them
 function platformOf(t, reader) {
+  const p = findPlatform(t?.platform);
+  if (p?.id === gitlab.id) return pullGitlab.filesApi(t, limited(reader, GH_CONCURRENCY));
+  if (p?.id !== github.id) return null;
   const base = `repos/${t.repo}`;
   const gh = limited(reader, GH_CONCURRENCY);
   const get = (route) => gh(github.cli, ['api', ...github.apiHostArgs({ host: t.host }), route]);
@@ -182,8 +190,8 @@ async function sinceReviewOf(api, raw) {
  * @param {{ reader: (cli: string, args: string[]) => Promise<any>, rounds?: any[], viewed?: Set<string>, actorOf: (login: any) => string, readError?: (e: any) => string }} opts
  */
 async function readPullChanges(t, raw, { reader, rounds = [], viewed = new Set(), actorOf, readError = (e) => String(e?.message || e) }) {
-  if (t?.platform !== github.short) return { ...NO_FILES };
   const api = platformOf(t, reader);
+  if (!api) return { ...NO_FILES };
   const head = sha7(raw.headRefOid || list(raw.commits).filter((c) => c?.oid).pop()?.oid);
   const files = (async () => {
     try {
@@ -210,8 +218,8 @@ async function readPullChanges(t, raw, { reader, rounds = [], viewed = new Set()
  * @param {{ reader: (cli: string, args: string[]) => Promise<any>, rounds?: any[], viewed?: Set<string> }} opts
  */
 async function readPullFiles({ t, commit = null, path = null }, { reader, rounds = [], viewed = new Set() }) {
-  if (t?.platform !== github.short) return { files: [], diffs: {} };
   const api = platformOf(t, reader);
+  if (!api) return { files: [], diffs: {} };
   const byPath = await roundsByPath(api, rounds);
   if (commit) {
     const c = await api.commit(String(commit));
@@ -219,9 +227,10 @@ async function readPullFiles({ t, commit = null, path = null }, { reader, rounds
     return filesAndDiffs(c.files, { commit: sha7(c.sha || commit), viewed, rounds: byPath, only: path });
   }
   // the PR's head commit names its diffs (and the read refuses a PR the platform cannot read)
-  const view = github.requestViewCommand(t, 'commits');
+  const view = resolvePlatform(t.platform).requestViewCommand(t, 'commits');
   const raw = (await reader(view.cli, view.args)) || {};
-  const head = sha7(list(raw.commits).filter((c) => c?.oid).pop()?.oid);
+  // GitLab's MR names its head (sha); gh's commits end with it
+  const head = sha7(raw.sha || list(raw.commits).filter((c) => c?.oid).pop()?.oid);
   const pr = await api.pullFiles();
   return filesAndDiffs(pr, { commit: head, viewed, rounds: byPath, only: path });
 }

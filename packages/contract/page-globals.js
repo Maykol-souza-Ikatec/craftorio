@@ -86,6 +86,7 @@ var api;
 /** @type {PageObject} */ var ProjectWizard;
 /** @type {PageObject} */ var PullsMockData;
 /** @type {PageObject} */ var PullsPreview;
+/** @type {PageObject} */ var PullsView;
 /** @type {PageFunction} */ var ProjectWizardActivity;
 /** @type {PageFunction} */ var ProjectWizardCli;
 /** @type {PageFunction} */ var ProjectWizardColumn;

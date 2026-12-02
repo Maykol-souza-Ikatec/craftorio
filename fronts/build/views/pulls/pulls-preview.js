@@ -30,8 +30,10 @@
 //   Open the run / GitHub; a PR that cannot be read says why.
 // - Review: the changed files with the fix round that touched them, one file's diff with a comment for the agent or
 //   for GitHub, the review draft (send to the agents, request changes, approve).
+// #230: on a GitLab project (pulls:list's platform) the words are GitLab's: merge request / MR, !<iid>, "GitLab" on
+// the external link (window.PullsView.platformText / platformOf, pulls.js).
 // Uses app.js globals (api, esc, errMsg, t, showToast, simulationMode, window.showRun), window.CurrentProject, window.PullsMockData,
-// window.PrCard (fmtK).
+// window.PrCard (fmtK), window.PullsView.
 // Browser: window.PullsPreview = { enabled, render }.
 
 (() => {
@@ -75,10 +77,14 @@
   const enabled = () => typeof simulationMode === 'function' && simulationMode();
 
   const data = () => window.PullsMockData || { details: {} };
-  const L = (key, params) => t(`pulls_preview.${key}`, params);
+  // #230: in the listed project's platform's words (pulls.js platformText: merge request / MR / GitLab on GitLab)
+  const L = (key, params) => (window.PullsView?.platformText || ((k, x) => t(k, x)))(`pulls_preview.${key}`, params, ui.platform);
+  // #230: the platform's name ("GitHub", "GitLab") and a request's sign (#, !), from its adapter
+  const platform = () => window.PullsView?.platformOf?.(ui.platform) || null;
+  const num = (n) => `${platform()?.request?.sign || '#'}${n}`;
   const pill = (tone, text, testid = '') => `<span class="pulls-pill pulls-tone-${esc(tone)}"${testid ? ` data-testid="${testid}"` : ''}>${esc(text)}</span>`;
   const ICON_OUT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>';
-  const githubLink = (p, testid = 'pulls-preview-github') => `<a class="btn sm pulls-ext" data-testid="${testid}" href="${esc(p.url)}" target="_blank" rel="noopener" title="${esc(L('github_title'))}">GitHub${ICON_OUT}</a>`; // i18n-ignore
+  const githubLink = (p, testid = 'pulls-preview-github') => `<a class="btn sm pulls-ext" data-testid="${testid}" href="${esc(p.url)}" target="_blank" rel="noopener" title="${esc(L('github_title'))}">${esc(platform()?.label || '')}${ICON_OUT}</a>`;
   const mockBtn = (cls, key, params, attrs = '') => `<button type="button" class="btn sm ${cls}" data-pp-act="mock"${attrs}>${esc(L(key, params))}</button>`;
   const fmtK = (n) => (window.PrCard?.fmtK ? window.PrCard.fmtK(n) : String(n));
   const base = (path) => String(path || '').split('/').pop();
@@ -195,7 +201,7 @@
     const when = p.state !== 'open' ? closedByHtml(p) : updated ? `<span class="pulls-age">${esc(updated)}</span>` : '';
     const origin = originText(p);
     return `<button type="button" class="pulls-item${on ? ' on' : ''}" data-testid="pulls-preview-entry" data-number="${p.number}" data-pp-act="select" aria-pressed="${on}">
-      <span class="pulls-item-head"><span class="mono pulls-num">#${p.number}</span><b class="text-cut" title="${esc(p.title)}">${esc(p.title)}</b>${p.stack ? pill('idle', L('stack', p.stack)) : ''}</span>
+      <span class="pulls-item-head"><span class="mono pulls-num">${esc(num(p.number))}</span><b class="text-cut" title="${esc(p.title)}">${esc(p.title)}</b>${p.stack ? pill('idle', L('stack', p.stack)) : ''}</span>
       <span class="pulls-item-meta">${pill(NEXT_TONE[p.next.key] || 'idle', nextText(p))}${origin ? pill('run', origin) : ''}${when}</span>
     </button>`;
   }
@@ -230,7 +236,7 @@
       <div class="field"><label for="pulls-pp-note">${esc(L('note_label'))} <span class="muted">${esc(L('optional'))}</span></label><textarea id="pulls-pp-note" rows="2" data-pp-note>${esc(ui.note)}</textarea></div>` : '';
     return `<section class="pulls-preview" aria-label="${esc(L('preview_label'))}">
       <div class="pulls-pane-head">
-        <div class="pulls-title-row"><span class="mono pulls-num">#${p.number}</span><h2>${esc(p.title)}</h2><div class="pulls-btns"><button type="button" class="btn sm" data-testid="pulls-preview-details" data-pp-act="details">${esc(L('details'))}</button>${githubLink(p)}</div></div>
+        <div class="pulls-title-row"><span class="mono pulls-num">${esc(num(p.number))}</span><h2>${esc(p.title)}</h2><div class="pulls-btns"><button type="button" class="btn sm" data-testid="pulls-preview-details" data-pp-act="details">${esc(L('details'))}</button>${githubLink(p)}</div></div>
         <div class="muted small">${[`<span class="mono">${esc(p.head)} → ${esc(p.base)}</span>`, sizeText(p), lines(p)].filter(Boolean).join(' · ')}</div>
       </div>
       <div class="pulls-pane-sec"><span class="pulls-label">${esc(L('path_label'))}</span>${pathHtml(pathOf(p, d))}</div>
@@ -470,7 +476,7 @@
     const run = d.run ? pill('run', L('run_workflow', { id: d.run.id, workflow: d.run.workflow || '—' })) : '';
     const head = `<button type="button" class="link-btn pulls-back" data-pp-act="inbox">← ${esc(L('back_list'))}</button>
       <div class="pulls-detail-head" data-testid="pull-detail-head">
-        <div class="pulls-detail-title"><h2>${esc(p.title)} <span class="muted">#${p.number}</span></h2><div class="pulls-btns">${pill(p.state === 'open' ? 'ok' : 'idle', L(`pr_state.${p.state}`))}${run}<span class="mono muted small">${esc(p.head)} → ${esc(p.base)}</span></div>${aboutHtml(d)}</div>
+        <div class="pulls-detail-title"><h2>${esc(p.title)} <span class="muted">${esc(num(p.number))}</span></h2><div class="pulls-btns">${pill(p.state === 'open' ? 'ok' : 'idle', L(`pr_state.${p.state}`))}${run}<span class="mono muted small">${esc(p.head)} → ${esc(p.base)}</span></div>${aboutHtml(d)}</div>
         <div class="pulls-btns">${githubLink(p, 'pull-detail-github')}${d.run ? mockBtn('', 'open_run') : ''}${mergeBtn(p)}</div>
       </div>
       ${noteHtml()}`;

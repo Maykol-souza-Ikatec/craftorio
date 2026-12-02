@@ -1,7 +1,8 @@
 // @ts-check
 // #228: the review draft the PRs screen keeps per pull request (fronts/build/views/pulls/mock-data.js reviewDraft):
 // the owner's comments on the diff's lines, each to the agents (`agent`: "Send to the agents" starts the run's fix
-// round with them) or to GitHub (`github`: "Publish on GitHub" posts them as one review). One JSON file in the
+// round with them) or to GitHub (`github`: "Publish on GitHub" posts them as one review) / GitLab (`gitlab`, #230:
+// each posted as a diff discussion). One JSON file in the
 // workspace folder, <workspace>/pulls/drafts.json = { [run-pr.js urlKey(url)]: { comments: [{ id, path, line, body,
 // to }] } }, created on demand and written atomically (state-file.js writeJsonSafe): the draft survives closing the
 // screen and restarting the app.
@@ -11,10 +12,11 @@ const fs = require('fs');
 const path = require('path');
 const { writeJsonSafe } = require('../workspace/state-file');
 const github = require('@craftorio/shared/platforms/github');
+const gitlab = require('@craftorio/shared/platforms/gitlab');
 const { urlKey } = require('./run-pr');
 
-// to the agents, or to the platform (its adapter's id: review actions are GitHub-only for now)
-const DRAFT_TARGETS = ['agent', github.id];
+// to the agents, or to the platform (its adapter's id; #230: a GitLab MR's comments go to `gitlab`)
+const DRAFT_TARGETS = ['agent', github.id, gitlab.id];
 const fileOf = (ws) => path.join(ws.root, 'pulls', 'drafts.json');
 
 // every PR's draft; {} when the file is missing or unreadable
@@ -54,7 +56,7 @@ function writeDraft(ws, url, comments) {
  */
 function addDraftComment(ws, url, { path: file, line, body, to } = {}) {
   const c = commentOf({ id: crypto.randomUUID(), path: file, line, body, to });
-  if (!c || !c.body.trim()) throw new Error('A draft comment needs a body and a target (agent or github).');
+  if (!c || !c.body.trim()) throw new Error('A draft comment needs a body and a target (agent, github or gitlab).');
   return writeDraft(ws, url, [...readDraft(ws, url).comments, c]);
 }
 

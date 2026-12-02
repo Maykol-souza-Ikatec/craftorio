@@ -12,7 +12,8 @@
 // Registers itself with registerView (view-registry.js); uses app.js globals ($, esc, t, state, api, errMsg,
 // confirmDialog, showToast) and window.CurrentProject, window.showRun, window.PrCard, window.Platforms. In Simulation mode
 // a tab bar adds the lab's Preview (window.PullsPreview, pulls-preview.js: the GitHub-like screen on sample data).
-// Browser: window.PullsView = { menuLabel, needYouCount, refreshCount }.
+// #230: on a GitLab project the screen says merge request / MR (platformText: a catalog key's `_mr` twin).
+// Browser: window.PullsView = { menuLabel, needYouCount, platformOf, platformText, refreshCount }.
 
 (() => {
   const READ_EVERY = 3 * 60 * 1000;
@@ -26,6 +27,13 @@
   const platformOf = (id) => window.Platforms?.findPlatform(id) || window.Platforms?.PLATFORMS?.[0];
   // #812: the menu's word for the platform's requests: PRs (GitHub) / MRs (GitLab), from the adapter's request.short
   const menuLabel = (platformId) => t(`pulls.menu_${String(platformOf(platformId)?.request?.short || 'PR').toLowerCase()}s`);
+  // #230: a text in the platform's words: the catalog key's twin named after the adapter's request.short (`<key>_mr`
+  // says merge request / MR / GitLab), the key itself when the catalog has no twin (GitHub's words)
+  const platformText = (key, params, platformId) => {
+    const twin = `${key}_${String(platformOf(platformId)?.request?.short || '').toLowerCase()}`;
+    const text = t(twin, params);
+    return text === twin ? t(key, params) : text;
+  };
   // #812: the menu's count: the Need-you entries of every listed project
   const needYouCount = (answer) => (answer?.projects || []).reduce((n, p) => n + (p?.groups?.needYou?.length || 0), 0);
 
@@ -42,7 +50,7 @@
     const label = btn.querySelector('span');
     if (label && !label.classList?.contains('nav-badge')) label.textContent = menuLabel(currentPlatform());
     btn.querySelector('[data-testid="pulls-menu-count"]')?.remove();
-    if (count > 0) btn.insertAdjacentHTML('beforeend', `<span class="nav-badge pulls-menu-count" data-testid="pulls-menu-count" title="${esc(t('pulls.count_title'))}">${count}</span>`);
+    if (count > 0) btn.insertAdjacentHTML('beforeend', `<span class="nav-badge pulls-menu-count" data-testid="pulls-menu-count" title="${esc(platformText('pulls.count_title', null, currentPlatform()))}">${count}</span>`);
   }
 
   // the next read, one timer at a time; looked up at the time of use (setTimeout is the page's)
@@ -121,13 +129,13 @@
   }
 
   const emptyHtml = (reason, platform) => {
-    const text = reason === 'no_remote' ? t('pulls.empty_no_remote')
-      : reason === 'no_cli' ? t('pulls.empty_no_cli', { cli: platformOf(platform)?.cli || '?' }) : t('pulls.empty_none');
+    const text = reason === 'no_remote' ? platformText('pulls.empty_no_remote', null, platform)
+      : reason === 'no_cli' ? t('pulls.empty_no_cli', { cli: platformOf(platform)?.cli || '?' }) : platformText('pulls.empty_none', null, platform);
     return `<p class="pulls-empty muted" data-testid="pulls-empty" data-reason="${esc(reason || 'none')}">${esc(text)}</p>`;
   };
 
   function projectHtml(p) {
-    if (p.error) return `<p class="error small pulls-project-error" data-testid="pulls-project-error" role="status">${esc(t('pulls.project_unreadable', { name: p.name || p.projectId, error: p.error }))}</p>`;
+    if (p.error) return `<p class="error small pulls-project-error" data-testid="pulls-project-error" role="status">${esc(platformText('pulls.project_unreadable', { name: p.name || p.projectId, error: p.error }, p.platform))}</p>`;
     const count = GROUPS.reduce((n, [key]) => n + (p.groups?.[key]?.length || 0), 0);
     const empty = p.reason || !count ? emptyHtml(p.reason, p.platform) : '';
     return `${empty}${p.reason ? '' : GROUPS.map((g) => groupHtml(p.groups, g)).join('')}`;
@@ -139,7 +147,7 @@
     $('#pulls-error').textContent = failed || '';
     if (!projectId) { box.innerHTML = `<p class="muted">${esc(t('pulls.no_project'))}</p>`; return; }
     if (!answer) return;
-    box.innerHTML = (answer.projects || []).map(projectHtml).join('') || emptyHtml(null);
+    box.innerHTML = (answer.projects || []).map(projectHtml).join('') || emptyHtml(null, currentPlatform());
   }
 
   // Merge (no question), Merge ignoring protection and Close (asked first); the list is read again after it
@@ -221,13 +229,25 @@
       });
     },
     show() {
+      // #230: the heading, its tooltip, the list's tab and its loading line in the project's platform's words
+      const platform = currentPlatform();
       const heading = $('#pulls-heading');
-      if (heading) heading.textContent = menuLabel(currentPlatform());
+      if (heading) { heading.textContent = menuLabel(platform); heading.title = platformText('nav.pulls.title', null, platform); }
+      const listTab = document.querySelector('#pulls-tabs [data-pulls-tab="list"]');
+      if (listTab) listTab.textContent = platformText('pulls.tab_list', null, platform);
+      const loading = $('#pulls-body .muted.small');
+      if (loading && !pv.answer) loading.textContent = platformText('pulls.loading', null, platform);
       if (pv.answer) render({ answer: pv.answer, failed: null, projectId: window.CurrentProject?.get() });
       paintTabs();
       return read();
     },
   });
 
-  window.PullsView = { menuLabel, needYouCount, refreshCount };
+  window.PullsView = {
+    menuLabel,
+    needYouCount,
+    platformOf,
+    platformText,
+    refreshCount,
+  };
 })();

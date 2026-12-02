@@ -139,7 +139,7 @@ const DETAIL_ERROR = shape({ error: STRING }, ['error']);
 const WRITE_RESULT = shape({ ok: FLAG, error: STRING }, ['ok']);
 // a review with nothing to post makes no call: ok, with `nothing` (the screen says nothing was published)
 const REVIEW_RESULT = shape({ ok: FLAG, nothing: FLAG, error: STRING }, ['ok']);
-const THREAD_ID = text(200, 'The review thread\'s node id (threads[].id of pulls:detail).');
+const THREAD_ID = text(200, 'The review thread\'s node id, or a GitLab discussion\'s id (threads[].id of pulls:detail).');
 const BODY = text(65000, 'The text, in Markdown.');
 const DRAFT = shape({
   comments: listOf(shape({ id: STRING, path: STRING, line: ORNULL_INT, body: STRING, to: { type: 'string', enum: DRAFT_TARGETS } }, ['id', 'body', 'to'])),

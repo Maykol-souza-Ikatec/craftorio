@@ -12,14 +12,17 @@
 // - The timeline merges the PR's events (opened, comments, reviews, commits, the checks) with the run's (started,
 //   gates, fix rounds) by time; every event names its actor.
 // - A PR the platform cannot read (deleted, no access, an invalid URL) answers { error } in words, never rejects.
-// GitLab: `glab mr view` answers its whole JSON; only the description, labels, author and opening are mapped
-// (reviews, commits and checks come with the next issues).
+// GitLab: `glab mr view` answers its whole JSON (description, labels, author, opening); #230: its commits, people's
+// notes, approvals (the reviews: no time), reviewers and discussions are read too (pull-gitlab.js readMrExtras) and
+// shaped as GitHub's, so the timeline, the threads, the reviews and the reviewers follow the same rules. The checks
+// stay out of the MR's timeline (GitHub's statusCheckRollup has no GitLab twin here).
 // #227: the detail also answers files, diffs, commits, sinceReview and the viewed marks (pull-files.js reads them from
 // the platform); readPullDetailFiles answers pulls:files (one commit's changes, or one large file's whole diff).
 // #228: threads (every review thread, the resolved ones too, with all its comments: its own reviewThreads query, the
 // monitor's run-pr.js THREADS_QUERY stays as it is) and reviews ({ id, author, state, body, at }). A comment is the
 // agents' answer ({ round }) on a run's PR only: the run's reply text (run-pr.js isAgentReply) on a thread its fix
-// round asked for, posted after that ask; otherwise agent: null. Threads unread (no scope, GitLab) → []. The Review
+// round asked for, posted after that ask; otherwise agent: null. Threads unread (no scope) → []; on GitLab a thread is
+// a resolvable discussion (#230). The Review
 // shows #227's files and diffs.
 // #229: checks ({ name, bucket: pass | fail | pending | skipping, durationSec, url }) from statusCheckRollup (github.js
 // checkBucket, a skipped check told apart); a failed check also carries log: the last LOG_LINES lines of its failed
@@ -32,6 +35,7 @@
 const path = require('path');
 const { parseTarget } = require('../../engine/probes');
 const github = require('@craftorio/shared/platforms/github');
+const gitlab = require('@craftorio/shared/platforms/gitlab');
 const { resolvePlatform } = require('@craftorio/shared/platforms');
 const { FIX_ROUNDS, foldFix, roundsTaken } = require('@craftorio/shared/pr-card');
 const {
@@ -42,6 +46,7 @@ const {
   readPullChanges,
   readPullFiles,
 } = require('./pull-files');
+const { readMrExtras } = require('./pull-gitlab');
 const {
   isAgentReply,
   readJson,
@@ -292,15 +297,18 @@ async function readPullDetail({ url, runs = [], runsDir = null, events = null, v
   } catch (e) {
     return { error: readError(e) };
   }
+  const platform = resolvePlatform(t.platform).id;
+  // #230: a GitLab MR's commits, notes, approvals, reviewers and discussions, in gh pr view's shape (pull-gitlab.js)
+  let glThreads = null;
+  if (platform === gitlab.id) ({ raw, threads: glThreads } = await readMrExtras(t, raw, reader));
   const labels = list(raw.labels).map((l) => (typeof l === 'string' ? l : l?.name)).filter(Boolean).map(String);
   const reviewers = list(raw.latestReviews).filter((r) => r?.author?.login).map((r) => ({ login: actorOf(r.author.login), state: String(r.state || '') }));
   const body = raw.body ?? raw.description ?? null;
-  const onGithub = resolvePlatform(t.platform).id === github.id;
   // the threads read in parallel with #227's files, diffs and commits (the threads read empty when they fail)
-  const threadsRead = onGithub ? readThreads(t, reader) : Promise.resolve([]);
-  // #229: the checks and their failed logs, in parallel too
-  const checksRead = onGithub ? checksOf(t, raw, runner) : Promise.resolve([]);
-  const reviews = onGithub ? reviewsOf(raw) : [];
+  const threadsRead = glThreads ? Promise.resolve(glThreads) : platform === github.id ? readThreads(t, reader) : Promise.resolve([]);
+  // #229: the checks and their failed logs, in parallel too (GitLab: checks [] for now)
+  const checksRead = platform === github.id ? checksOf(t, raw, runner) : Promise.resolve([]);
+  const reviews = reviewsOf(raw);
   const r = runOfPull(runs, url);
   if (!r || !runsDir) {
     const [rawThreads, checks, changes] = await Promise.all([threadsRead, checksRead, readPullChanges(t, raw, { reader, viewed, actorOf, readError })]);

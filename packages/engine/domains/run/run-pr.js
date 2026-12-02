@@ -421,7 +421,7 @@ async function replyToFixed(pr, /** @type {{ requests?: any[], commit?: string, 
   for (const r of Array.isArray(requests) ? requests : []) {
     if (!r?.thread || r.kind === 'ci_failed') continue;
     const c = p.id === gitlab.id
-      ? { cli: gitlab.cli, args: ['api', `projects/${encodeURIComponent(t.repo)}/merge_requests/${t.id}/discussions/${r.thread}/notes`, '-X', 'POST', '-f', `body=${body}`, ...gitlab.apiHostArgs({ host: t.host })] }
+      ? gitlab.discussionReplyCommand(t, r.thread, body)
       : { cli: github.cli, args: ['api', 'graphql', ...github.apiHostArgs({ host: t.host }), '-f', `query=${GH_REPLY}`, '-f', `thread=${r.thread}`, '-f', `body=${body}`] };
     try {
       const res = await run(c.cli, c.args);
