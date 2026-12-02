@@ -49,7 +49,8 @@
   }
   // #117: no brand on the avatar ("CHATGPT" on a Codex turn): the turn's tag names the CLI and model
   // #206: drawn once per agent and look, as SPEAKERS (Robots.svg makes new ids on every call, so a message
-  // redrawn with a new drawing would never read the same); emptied when a look changes (robots:changed)
+  // redrawn with a new drawing would never read the same); emptied when a look changes (robots:changed) and when
+  // a run is opened (reset)
   const AVATARS = new Map();
   const avatar = (who) => {
     const key = [chat.model.run?.workflow, who.agent, who.provider, who.model, who.side].join('|');
@@ -419,7 +420,12 @@
     if (el.nodeType !== 1) { if (el.data !== to.data) el.data = to.data; return; }
     if (el.hasAttribute('data-gate-side') && el.classList.contains('ap')) return; // a mounted Artifacts panel (gate-panel.js)
     syncAttrs(el, to);
-    // an avatar's drawing is never drawn again; a textarea's value is the owner's
+    // a box's state follows the html as the old outerHTML did (a dirty checkbox no longer reads its attribute;
+    // the morph is positional, so a checked node may now stand for another item), and so does the PR card's fix
+    // note, drawn from its draft (pr-monitor-card.js)
+    if (el.localName === 'input' && (el.type === 'checkbox' || el.type === 'radio') && el.checked !== to.checked) el.checked = to.checked;
+    if (el.matches('textarea.pr-fix-note') && el.value !== to.value) el.value = to.value;
+    // an avatar's drawing is never drawn again; a gate answer's textarea is the owner's
     if (el.matches('.rc-av, .duo-robot, textarea')) return;
     const kids = [...el.childNodes];
     const next = [...to.childNodes];
@@ -427,6 +433,16 @@
     for (const k of kids.slice(next.length)) k.remove();
   }
   const patch = (el, html) => { const to = htmlNode(html); if (to) morph(el, to); else el.remove(); };
+
+  // an interrupted run's note stays the last message (#288); #206: redrawn only when it changes
+  function drawNote(box) {
+    const note = interrupted() ? interruptedHtml() : chat.elsewhere && !chat.live && chat.model.run.status === 'running' ? elsewhereHtml() : '';
+    const shown = box.querySelector(':scope > [data-testid="runchat-interrupted-note"], :scope > [data-testid="runchat-elsewhere-note"]');
+    if (shown && chat.noteHtml === note) { if (box.lastElementChild !== shown) box.append(shown); return; }
+    shown?.remove();
+    if (note) box.insertAdjacentHTML('beforeend', note);
+    chat.noteHtml = note;
+  }
 
   function draw(ids) {
     const box = $c('#rc-messages');
@@ -450,22 +466,15 @@
       // #795: an expanded message's tail follows its step (the outcome's last lines too)
       if (it.kind === 'orchestrator' && chat.openLogs.has(id)) loadTail(id);
     }
-    // an interrupted run's note stays the last message (#288); #206: redrawn only when it changes
-    const note = interrupted() ? interruptedHtml() : chat.elsewhere && !chat.live && chat.model.run.status === 'running' ? elsewhereHtml() : '';
-    const shown = box.querySelector(':scope > [data-testid="runchat-interrupted-note"], :scope > [data-testid="runchat-elsewhere-note"]');
-    if (shown && chat.noteHtml === note) { if (box.lastElementChild !== shown) box.append(shown); }
-    else {
-      shown?.remove();
-      if (note) box.insertAdjacentHTML('beforeend', note);
-      chat.noteHtml = note;
-    }
+    drawNote(box);
     groupSystemLines(box);
     // a gate's Artifacts panel and Run App state (app.js)
     window.mountGateSides?.(box);
     window.paintGateApps?.();
     drawTyping();
     drawHead();
-    if (stick && chat.live) scroller.scrollTop = scroller.scrollHeight;
+    // #206: events batched in a frame that arrived while the run was live still follow it (workflow.finished in the frame)
+    if (stick && (chat.live || chat.pendingLive)) scroller.scrollTop = scroller.scrollHeight;
     drawJump();
   }
 
@@ -590,6 +599,7 @@
     frame = 0;
     $c('#rc-messages').innerHTML = '';
     openGroups.clear(); // another run's items reuse the same ids
+    AVATARS.clear(); // a workflow's agent colours may have changed since (the key does not hold them)
     $c('#rc-typing').innerHTML = '';
     delete $c('#rc-typing').dataset.key;
     $c('#rc-jump').classList.add('hidden');
@@ -663,12 +673,14 @@
   let frame = 0;
   function drawSoon(ids) {
     for (const id of ids) chat.pending.add(id);
+    chat.pendingLive ||= chat.live;
     if (frame) return;
     frame = requestAnimationFrame(() => {
       frame = 0;
       const due = [...chat.pending];
       chat.pending.clear();
       if (chat.runId && !chat.loading) draw(due);
+      chat.pendingLive = false;
     });
   }
 
