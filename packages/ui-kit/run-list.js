@@ -238,6 +238,13 @@ function childRunBadges(r) {
   return parent + children;
 }
 
+// A row's cost (#143: in tokens or US$ as Show costs in says); its child runs' US$ only in dollars.
+function runListCostHtml(r) {
+  const own = `<span data-testid="run-list-cost">${runCostText({ usd: r.costUsd, approx: r.costApprox, unknown: r.costUnknown, partial: r.costPartial, tokens: SessionCost.tokenFigure(r.tokens) }, fmtUsd)}</span>`;
+  const kids = r.childrenCostUsd && !costInTokens() ? ` <span class="muted small" title="${t('run_list.what_its_child_runs_cost_their')}">${t('run_list.childrencostusd_child_runs', { childrenCostUsd: fmtUsd(r.childrenCostUsd, r.childrenCostApprox) })}</span>` : '';
+  return own + kids;
+}
+
 function runListRow(r, pv) {
   const open = pv.expanded.has(r.runId);
   const task = String(r.task || '').trim();
@@ -254,7 +261,7 @@ function runListRow(r, pv) {
         <span class="pr-meta"><label>${t('run_list.started')}</label>${r.startedAt ? `<span data-testid="run-list-started"${typeof TimeZone !== 'undefined' ? ` title="${esc(TimeZone.titleOf(r.startedAt, TimeZone.current()))}"` : ''}>${esc(dateOf(r.startedAt))}</span>` : '—'}</span>
         <span class="pr-meta"><label>${t('run_list.duration')}</label>${fmtDur(dur)}</span>
         <span class="pr-meta"><label>${t('run_list.tokens')}</label>${fmtTok(r.tokens?.total)}</span>
-        <span class="pr-meta"><label>${t('run_list.cost')}</label><span data-testid="run-list-cost">${runCostText({ usd: r.costUsd, approx: r.costApprox, unknown: r.costUnknown, partial: r.costPartial, tokens: SessionCost.tokenFigure(r.tokens) }, fmtUsd)}</span>${r.childrenCostUsd && !costInTokens() ? ` <span class="muted small" title="${t('run_list.what_its_child_runs_cost_their')}">${t('run_list.childrencostusd_child_runs', { childrenCostUsd: fmtUsd(r.childrenCostUsd, r.childrenCostApprox) })}</span>` : ''}</span>
+        <span class="pr-meta"><label>${t('run_list.cost')}</label>${runListCostHtml(r)}</span>
         <span class="pr-chev" aria-hidden="true">${open ? '▾' : '▸'}</span>
         ${runProgressStrip(r)}
       </div>
