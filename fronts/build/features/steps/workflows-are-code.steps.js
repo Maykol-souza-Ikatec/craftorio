@@ -22,9 +22,9 @@ const readWorkflow = (e2e, file) => {
 
 Then('the Workflows screen notes that workflows, skills and seeds are code, to install only ones you trust', async ({ e2e }) => {
   const notice = e2e.window.getByTestId('workflows-code-notice').filter({ visible: true });
-  await expect(notice).toBeVisible({ timeout: LOAD_TIMEOUT });
-  await expect(notice).toContainText(/workflows, skills and seeds are code/i);
-  await expect(notice).toContainText(TRUST_TEXT);
+  await expect.soft(notice).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect.soft(notice).toContainText(/workflows, skills and seeds are code/i);
+  await expect.soft(notice).toContainText(TRUST_TEXT);
 });
 
 // a copy of the bundled retrospective.yaml (run-retrospective before #631) under another file and

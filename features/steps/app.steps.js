@@ -96,7 +96,8 @@ Then('the run status shows {string}', async ({ e2e }, text) => {
   await expect(navItem(page, 'Home')).toBeVisible();
   const shown = page.getByTestId('run-screen-status').filter({ visible: true });
   if (text === 'idle' && !(await shown.count())) return;
-  await expect(runScreenStatus(page)).toHaveAttribute('data-status', text, { timeout: LOAD_TIMEOUT });
+  // soft (#220): a journey's later checks still report when the status is wrong
+  await expect.soft(runScreenStatus(page)).toHaveAttribute('data-status', text, { timeout: LOAD_TIMEOUT });
 });
 
 // #412: no Start in the header; the Start panel opens from Projects › a project's "Start workflow"
@@ -211,16 +212,16 @@ Then('the Pipelines tab lists the pipeline {string}', async ({ e2e }, file) => {
 
 Then('the pipeline {string} runs {string}, then {string}, then the Product Owner', async ({ e2e }, file, first, second) => {
   const stages = pipelineCard(e2e.window, file).getByTestId('pipeline-stage');
-  await expect(stages).toHaveCount(3);
-  await expect(stages.nth(0)).toHaveAttribute('data-goto', first);
-  await expect(stages.nth(1)).toHaveAttribute('data-goto', second);
-  await expect(stages.nth(2)).toContainText('Product Owner');
+  await expect.soft(stages).toHaveCount(3);
+  await expect.soft(stages.nth(0)).toHaveAttribute('data-goto', first);
+  await expect.soft(stages.nth(1)).toHaveAttribute('data-goto', second);
+  await expect.soft(stages.nth(2)).toContainText('Product Owner');
 });
 
 // #631: a removed bundled pipeline; the tab is loaded (some pipeline card shows) before checking it is absent
 Then('the Pipelines tab does not list the pipeline {string}', async ({ e2e }, file) => {
   await expect(e2e.window.getByTestId('pipeline-card').filter({ visible: true }).first()).toBeVisible({ timeout: LIST_TIMEOUT });
-  await expect(pipelineCard(e2e.window, file)).toHaveCount(0);
+  await expect.soft(pipelineCard(e2e.window, file)).toHaveCount(0);
 });
 
 // the description says the analysis is a real model call and gives a cost estimate (an amount in dollars)
@@ -489,13 +490,13 @@ const runListeners = async (e2e) => {
 
 Then("the app's log has no listener leak warning", async ({ e2e }) => {
   const { warnings } = await logOf(e2e);
-  expect(warnings.filter((w) => w.name === 'MaxListenersExceededWarning')).toEqual([]);
+  expect.soft(warnings.filter((w) => w.name === 'MaxListenersExceededWarning')).toEqual([]);
 });
 
 // channel: the one whose handler would have failed ("Error occurred in handler for '<channel>': …")
 Then("the app's log has no error from {string}", async ({ e2e }, channel) => {
   const { errors } = await logOf(e2e);
-  expect(errors.filter((text) => text.includes(`'${channel}'`))).toEqual([]);
+  expect.soft(errors.filter((text) => text.includes(`'${channel}'`))).toEqual([]);
 });
 
 When('I note how many listeners follow the runs', async ({ e2e }) => {

@@ -141,13 +141,13 @@ When('the running demo run {string} goes back from code review to develop', asyn
 Then('the roadmap item {string} shows a run chip reading {string}', async ({ e2e }, title, label) => {
   await openRow(roadmapItem(e2e.window, title), LOAD_TIMEOUT);
   const chip = runChip(e2e.window, title);
-  await expect(chip).toBeVisible({ timeout: LOAD_TIMEOUT });
-  await expect(chip.getByTestId('status-label')).toHaveText(label);
-  await expect(chip.getByTestId('status-label')).toHaveAttribute('data-status', label.toLowerCase().replace(/\s+/g, '_'));
+  await expect.soft(chip).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect.soft(chip.getByTestId('status-label')).toHaveText(label);
+  await expect.soft(chip.getByTestId('status-label')).toHaveAttribute('data-status', label.toLowerCase().replace(/\s+/g, '_'));
 });
 
 Then('the run chip of the roadmap item {string} names the workflow {string}', async ({ e2e }, title, name) => {
-  await expect(runChip(e2e.window, title)).toContainText(new RegExp(escapeRe(name), 'i'));
+  await expect.soft(runChip(e2e.window, title)).toContainText(new RegExp(escapeRe(name), 'i'));
 });
 
 Then('the {string} status of the roadmap item {string} pulses', async ({ e2e }, label, title) => {

@@ -43,43 +43,44 @@ const packageHolding = (page, target, others) =>
 
 Then('the Security tab suggests {int} packages above the findings', async ({ e2e }, count) => {
   const page = e2e.window;
-  await expect(packages(page)).toHaveCount(count, { timeout: RUN_TIMEOUT });
+  // soft checks (#220): in the security journey a failed check leaves the next original's checks in the report
+  await expect.soft(packages(page)).toHaveCount(count, { timeout: RUN_TIMEOUT });
   // above the findings: the packages come before the first finding row of the list
   const box = await section(page).getByTestId('security-packages').boundingBox();
   const first = await findings(page).first().boundingBox();
-  expect(box, 'the suggested packages are shown').toBeTruthy();
-  expect(first, 'a finding row is shown').toBeTruthy();
-  expect(box.y, 'the packages are above the findings').toBeLessThan(first.y);
+  expect.soft(box, 'the suggested packages are shown').toBeTruthy();
+  expect.soft(first, 'a finding row is shown').toBeTruthy();
+  if (box && first) expect.soft(box.y, 'the packages are above the findings').toBeLessThan(first.y);
 });
 
 Then('the package of the finding {string} says {string}', async ({ e2e }, target, text) => {
   const pkg = packageOf(e2e.window, target);
-  await expect(pkg).toHaveCount(1, { timeout: RUN_TIMEOUT });
-  await expect(pkg.getByTestId('security-package-count')).toHaveText(text);
+  await expect.soft(pkg).toHaveCount(1, { timeout: RUN_TIMEOUT });
+  await expect.soft(pkg.getByTestId('security-package-count')).toHaveText(text);
 });
 
 Then('the package of the finding {string} holds the findings {string} and {string}', async ({ e2e }, target, a, b) => {
-  await expect(packageHolding(e2e.window, target, [a, b]).first()).toBeVisible({ timeout: RUN_TIMEOUT });
+  await expect.soft(packageHolding(e2e.window, target, [a, b]).first()).toBeVisible({ timeout: RUN_TIMEOUT });
 });
 
 Then('the package of the finding {string} was found by {string}', async ({ e2e }, target, tools) => {
   const pkg = packageOf(e2e.window, target);
-  await expect(pkg).toHaveCount(1, { timeout: RUN_TIMEOUT });
-  await expect(pkg.getByTestId('security-package-tools')).toHaveText(tools);
+  await expect.soft(pkg).toHaveCount(1, { timeout: RUN_TIMEOUT });
+  await expect.soft(pkg.getByTestId('security-package-tools')).toHaveText(tools);
 });
 
 Then('the package of the finding {string} holds {int} finding(s) found by {string}', async ({ e2e }, target, count, tools) => {
   const pkg = packageOf(e2e.window, target);
-  await expect(pkg).toHaveCount(1, { timeout: RUN_TIMEOUT });
-  await expect(pkg.getByTestId('security-package-finding')).toHaveCount(count);
-  await expect(pkg.getByTestId('security-package-tools')).toHaveText(tools);
+  await expect.soft(pkg).toHaveCount(1, { timeout: RUN_TIMEOUT });
+  await expect.soft(pkg.getByTestId('security-package-finding')).toHaveCount(count);
+  await expect.soft(pkg.getByTestId('security-package-tools')).toHaveText(tools);
 });
 
 Then('the Security tab does not offer {string}', async ({ e2e }, label) => {
   const page = e2e.window;
-  await expect(section(page).getByTestId('security-findings')).toBeVisible({ timeout: LOAD_TIMEOUT });
-  await expect(section(page).getByRole('button', { name: label })).toHaveCount(0);
-  await expect(section(page).getByTestId('security-fix-all-no-major')).toHaveCount(0);
+  await expect.soft(section(page).getByTestId('security-findings')).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect.soft(section(page).getByRole('button', { name: label })).toHaveCount(0);
+  await expect.soft(section(page).getByTestId('security-fix-all-no-major')).toHaveCount(0);
 });
 
 When('I create the issue and prioritize the package of the finding {string}', async ({ e2e }, target) => {
@@ -104,7 +105,7 @@ async function expectSameIssueOnStage(page, targets) {
       shown.push((await row.getByTestId('security-finding-issue').textContent()).trim());
     }
   }
-  expect(new Set(shown).size, `the issues shown: ${shown.join(', ')}`).toBe(1);
+  expect.soft(new Set(shown).size, `the issues shown: ${shown.join(', ')}`).toBe(1);
 }
 
 Then('the findings {string}, {string} and {string} show the same issue on a roadmap stage', async ({ e2e }, a, b, c) => {
@@ -117,8 +118,8 @@ Then('the findings {string} and {string} show the same issue on a roadmap stage'
 
 Then('the finding {string} has no issue', async ({ e2e }, target) => {
   const rows = finding(e2e.window, target);
-  await expect(rows.first()).toBeVisible({ timeout: RUN_TIMEOUT });
-  await expect(rows.getByTestId('security-finding-issue')).toHaveCount(0);
+  await expect.soft(rows.first()).toBeVisible({ timeout: RUN_TIMEOUT });
+  await expect.soft(rows.getByTestId('security-finding-issue')).toHaveCount(0);
 });
 
 When('I unselect the finding {string} from the package of the finding {string}', async ({ e2e }, other, target) => {

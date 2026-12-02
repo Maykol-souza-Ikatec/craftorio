@@ -58,7 +58,7 @@ Then('the Security tab shows {int} findings', async ({ e2e }, count) => {
 
 Then('the Security tab counts {int} critical, {int} high, {int} medium and {int} low', async ({ e2e }, critical, high, medium, low) => {
   for (const [severity, n] of [['critical', critical], ['high', high], ['medium', medium], ['low', low]]) {
-    await expect(tile(e2e.window, severity), severity).toContainText(String(n));
+    await expect.soft(tile(e2e.window, severity), severity).toContainText(String(n));
   }
 });
 

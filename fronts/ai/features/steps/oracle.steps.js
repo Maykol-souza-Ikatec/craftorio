@@ -47,7 +47,7 @@ Then('the page has not scrolled sideways', async ({ e2e }) => {
     const boxes = [document.scrollingElement, document.querySelector('.shell'), document.querySelector('main.content'), document.querySelector('#view-dashboard')];
     return boxes.filter(Boolean).map((el) => ({ el: el.className || el.tagName, left: el.scrollLeft })).filter((x) => x.left !== 0);
   });
-  expect(shifted).toEqual([]);
+  expect.soft(shifted).toEqual([]);
 });
 
 Then('the sidebar is visible', async ({ e2e }) => {

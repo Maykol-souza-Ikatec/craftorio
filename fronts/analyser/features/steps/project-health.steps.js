@@ -52,10 +52,11 @@ const buttonId = (label) => {
 // the project screen's tabs: seven of them (#154 added Security)
 Then("the project page's tabs are {string}, {string}, {string}, {string}, {string}, {string} and {string}, in this order", async ({ e2e }, a, b, c, d, f, g, h) => {
   const tabs = projectTabs(e2e.window).getByRole('tab');
-  await expect(tabs).toHaveCount(7, { timeout: LOAD_TIMEOUT });
+  // soft (#220): the journey's next check (#730) still reports when a tab is off
+  await expect.soft(tabs).toHaveCount(7, { timeout: LOAD_TIMEOUT });
   const ids = [a, b, c, d, f, g, h];
   for (let i = 0; i < ids.length; i += 1) {
-    await expect(tabs.nth(i), `tab ${i + 1}`).toHaveAttribute('data-testid', ids[i]);
+    await expect.soft(tabs.nth(i), `tab ${i + 1}`).toHaveAttribute('data-testid', ids[i]);
   }
 });
 
