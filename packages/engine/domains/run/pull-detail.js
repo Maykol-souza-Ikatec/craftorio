@@ -25,8 +25,9 @@
 // checkBucket, a skipped check told apart); a failed check also carries log: the last LOG_LINES lines of its failed
 // job's log (`gh run view <run> --job <job> --log-failed`, through the runner: the reader parses JSON), the job read
 // from the check's link (…/actions/runs/<run>/job/<job>); null when it cannot be read (the detail still answers).
-// readPullChecks reads only the checks and the PR's branch (headRefName: pulls:fixRun starts its run there), for
-// pulls:rerunCheck and pulls:fixRun. GitLab: checks [] for now.
+// readPullChecks reads only the checks, the PR's branch (headRefName: pulls:fixRun starts its run there), its state and
+// whether the branch is a fork's, for pulls:rerunCheck and pulls:fixRun; without a runner no log is read (log: null),
+// readCheckLog reads one check's. GitLab: checks [] for now.
 
 const path = require('path');
 const { parseTarget } = require('../../engine/probes');
@@ -51,8 +52,9 @@ const { runEvents } = require('./runs');
 
 // gh pr view's --json fields of the detail (glab mr view returns its whole JSON)
 const DETAIL_FIELDS = 'body,labels,author,createdAt,changedFiles,latestReviews,reviews,commits,comments,statusCheckRollup,headRefOid';
-// #229: what pulls:rerunCheck and pulls:fixRun read (readPullChecks): the checks and the PR's branch
-const CHECK_FIELDS = 'statusCheckRollup,headRefName';
+// #229: what pulls:rerunCheck and pulls:fixRun read (readPullChecks): the checks, the PR's branch, its state and
+// whether that branch is a fork's
+const CHECK_FIELDS = 'statusCheckRollup,headRefName,state,isCrossRepository';
 // #229: a check's bucket (github.js checkBucket's three, and skipping for a skipped check)
 const CHECK_BUCKETS = [
   'fail',
@@ -178,9 +180,16 @@ function checkRunOf(url) {
   return m ? { run: m[1], job: m[2] } : null;
 }
 
-// #229: `gh run view --log-failed`'s text → its last LOG_LINES lines, without the job, step and time prefixes
+// #229: a `gh run view --log-failed` line whole: job, step and time before its text
+const PREFIXED = /^[^\t]*\t[^\t]*\t\d{4}-\d\d-\d\dT/;
+
+// #229: `gh run view --log-failed`'s text → its last LOG_LINES lines, without the job, step and time prefixes. The
+// runner keeps only the output's end (machine-actions.js prCommand): a first line without its prefixes, under a
+// prefixed one, was cut there and is left out
 function logExcerpt(output) {
-  const lines = String(output || '').replace(/\r/g, '').split('\n')
+  const raw = String(output || '').replace(/\r/g, '').split('\n');
+  if (raw.length > 1 && !PREFIXED.test(raw[0]) && PREFIXED.test(raw[1])) raw.shift();
+  const lines = raw
     .map((l) => l.split('\t').slice(l.split('\t').length >= 3 ? 2 : 0).join('\t'))
     .map((l) => l.replace(/^\d{4}-\d\d-\d\dT[\d:.]+Z ?/, ''));
   while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
@@ -330,7 +339,12 @@ async function readPullChecks({ url } = {}, { reader = readJson, run = null } = 
   } catch (e) {
     return { error: readError(e) };
   }
-  return { checks: await checksOf(t, raw, run), head: raw.headRefName ? String(raw.headRefName) : null };
+  return {
+    checks: await checksOf(t, raw, run),
+    head: raw.headRefName ? String(raw.headRefName) : null,
+    state: String(raw.state || 'OPEN').toLowerCase(),
+    fork: raw.isCrossRepository === true,
+  };
 }
 
 // the events of the run `r` that opened a PR ([] when they cannot be read)
@@ -369,6 +383,7 @@ module.exports = {
   isAccessDenied,
   logExcerpt,
   mergeTimeline,
+  readCheckLog,
   readError,
   readPullChecks,
   readPullDetail,

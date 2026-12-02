@@ -347,25 +347,25 @@
   const kind = (status) => ({ added: 'A', removed: 'D', renamed: 'R' })[status] || 'M';
   const duration = (s) => (s == null ? '…' : s < 60 ? L('sec', { count: s }) : L('min', { count: Math.round(s / 60) }));
 
-  // #229: a check's name as a safe piece of an id
-  const checkId = (name) => String(name).replace(/[^A-Za-z0-9_-]/g, '-');
+  // #229: a check's name as a safe piece of an id; a second check of that name gets -2 (a matrix in two workflows)
+  const checkId = (name, ids) => { const id = String(name).replace(/[^A-Za-z0-9_-]/g, '-'); ids.set(id, (ids.get(id) || 0) + 1); return ids.get(id) > 1 ? `${id}-${ids.get(id)}` : id; };
   const failedKey = (p, name) => `${p.url}\n${name}`;
 
   // #229: the Checks tab: each check with its status, its name linking to the platform and its duration; a failed one
-  // with Log, Rerun, "Open a fix run" (a PR no run opened: its run takes the fix rounds otherwise) and its log's end
+  // with Log, Rerun, "Open a fix run" (an open PR no run opened: its run takes the fix rounds otherwise) and its log
   function checksTabHtml(p, d) {
     if (!d.checks.length) return `<div class="pulls-tab-body"><p class="muted small">${esc(L('tab_empty'))}</p></div>`;
-    const off = ui.busy ? ' disabled' : '';
-    const fixable = !d.run && !p.runId;
+    const [off, ids] = [ui.busy ? ' disabled' : '', new Map()];
+    const fixable = !d.run && !p.runId && (p.state || 'open') === 'open';
     const check = (c) => {
       if (c.bucket === 'fail') ui.failedSeen.add(failedKey(p, c.name));
-      const id = checkId(c.name);
+      const id = checkId(c.name, ids);
       const name = esc(c.name);
       const link = c.url
         ? `<a class="text-cut" href="${esc(c.url)}" target="_blank" rel="noopener" title="${esc(L('check_link', { name: c.name }))}">${name}</a>`
         : `<span class="text-cut">${name}</span>`;
       const hasLog = c.bucket === 'fail' && c.log != null;
-      const logBtn = hasLog ? `<button type="button" class="btn sm" id="pp-check-log-${id}" data-testid="pulls-check-log-open" data-pp-act="check-log" data-name="${name}" aria-controls="pp-log-${id}">${esc(L('check_log'))}</button>` : '';
+      const logBtn = hasLog ? `<button type="button" class="btn sm" id="pp-check-log-${id}" data-testid="pulls-check-log-open" data-pp-act="check-log" data-name="${name}" data-check-id="${id}" aria-controls="pp-log-${id}">${esc(L('check_log'))}</button>` : '';
       const rerun = c.bucket === 'fail' ? `<button type="button" class="btn sm" id="pp-check-rerun-${id}" data-testid="pulls-check-rerun" data-pp-act="check-rerun" data-name="${name}"${off}>${esc(L('check_rerun'))}</button>` : '';
       const fix = fixable && (c.bucket === 'fail' || (c.bucket === 'pending' && ui.failedSeen.has(failedKey(p, c.name))))
         ? `<button type="button" class="btn sm pulls-acc" id="pp-check-fix-run-${id}" data-testid="pulls-check-fix-run" data-pp-act="check-fix-run" data-name="${name}" title="${esc(L('check_fix_title'))}"${off}>${esc(L('check_fix_run'))}</button>` : '';
@@ -770,14 +770,14 @@
     if (act === 'check-fix-run' && r.runId) { draw(box); window.showRun(r.runId, { running: true }); return; }
     if (act === 'check-rerun' && r.ok) {
       if (Array.isArray(r.checks) && ui.detail && ui.detailFor === p.url) ui.detail.checks = r.checks;
-    } else ui.checkError[name] = r.error || L('error', { error: '' });
+    } else if (ui.detailFor === p.url) ui.checkError[name] = r.error || L('error', { error: '' });
     draw(box);
   }
 
   // #229: the checks' clicks → true when `act` was one of them (the log is open: Log focuses it, into view)
   function checkClick(box, el, act) {
     if (act === 'check-rerun' || act === 'check-fix-run') checkAction(box, act, el.dataset.name);
-    else if (act === 'check-log') /** @type {HTMLElement | null} */ (box.querySelector?.(`#pp-log-${checkId(el.dataset.name || '')}`))?.focus?.();
+    else if (act === 'check-log') /** @type {HTMLElement | null} */ (box.querySelector?.(`#pp-log-${el.dataset.checkId || checkId(el.dataset.name || '', new Map())}`))?.focus?.();
     else return false;
     return true;
   }

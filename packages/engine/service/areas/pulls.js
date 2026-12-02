@@ -21,7 +21,9 @@
 // (ctx.startWorkflowRun: concurrency, budgets, gates) on the PR's branch (base_branch), the failed check's log as its
 // task, in Remote mode (Fork + PR when the project works so): the fix comes back as a pull request on that branch,
 // never merged by the run, never the Local mode (it merges and pushes by itself). Assumption: the bundled Fix workflow
-// has no input to commit on an existing branch, so the PR's branch is the fix's base.
+// has no input to commit on an existing branch, so the PR's branch is the fix's base. A fork's PR and one that is not
+// open are refused (the branch is not, or may no longer be, in the repository). Checks sharing a name act on the
+// failed ones: each one's workflow run rerun, one fix run with every log.
 
 const crypto = require('crypto');
 const fs = require('fs');
@@ -47,13 +49,13 @@ const REVIEW_EVENTS = { approve: 'APPROVE', request_changes: 'REQUEST_CHANGES', 
 const RESOLVE_QUERY = 'mutation($thread:ID!){resolveReviewThread(input:{threadId:$thread}){thread{id isResolved}}}';
 const UNRESOLVE_QUERY = 'mutation($thread:ID!){unresolveReviewThread(input:{threadId:$thread}){thread{id isResolved}}}';
 
-// #229: a fix run's task: the failed check, its links and its log excerpt
-function fixTask(check, url, head) {
-  return [
-    `Fix the failed check "${check.name}" of the pull request ${url} (branch ${head}).`,
-    check.url ? `The check: ${check.url}` : null,
-    check.log ? `The end of its failed log:\n\n\`\`\`\n${check.log}\n\`\`\`` : 'Its failed log could not be read (or the check is running again): open the check\'s page above.',
-  ].filter(Boolean).join('\n\n');
+// #229: a fix run's task: the failed check (each one of that name: a matrix in two workflows), its links and log excerpts
+function fixTask(checks, url, head) {
+  const one = (c) => [
+    c.url ? `The check: ${c.url}` : null,
+    c.log ? `The end of its failed log:\n\n\`\`\`\n${c.log}\n\`\`\`` : 'Its failed log could not be read (or the check is running again): open the check\'s page above.',
+  ];
+  return [`Fix the failed check "${checks[0].name}" of the pull request ${url} (branch ${head}).`, ...checks.flatMap(one)].filter(Boolean).join('\n\n');
 }
 
 // a failed write's output → the error, in words (a refusal for permission names it: the detail reader's rule)
@@ -205,47 +207,61 @@ module.exports = (ctx) => {
     return r;
   }
 
-  // #229: a GitHub PR's checks now and its branch → { checks, head } or { error }; the check `name` among them
-  const checksNow = (url) => pullDetail.readPullChecks({ url }, { reader: reader(), run: runner });
+  // #229: a GitHub PR's checks now (logs read only with `logs`), its branch, state and fork flag → { checks, head,
+  // state, fork } or { error }
+  const checksNow = (url, logs = false) => pullDetail.readPullChecks({ url }, { reader: reader(), run: logs ? runner : null });
   const unknownCheck = (name) => ({ error: `The pull request has no check ${JSON.stringify(String(name ?? ''))}.` });
+  // #229: the checks named `name` (two workflows may share one): the failed ones when any failed, else `rest`'s
+  const namedChecks = (checks, name, rest) => {
+    const named = checks.filter((c) => c.name === name);
+    const failed = named.filter((c) => c.bucket === 'fail');
+    return failed.length ? failed : rest(named);
+  };
 
-  // #229: reruns the failed jobs of the check's workflow run → { ok: true, checks } (read again) or { error }
+  // #229: reruns the failed jobs of the check's workflow runs (each failed check of that name) → { ok: true, checks }
+  // (read again) or { error }
   async function rerunPullRequestCheck({ projectId, url, name } = {}) {
     const t = githubTarget(projectId, url);
     const before = await checksNow(url);
     if (before.error) return { error: before.error };
-    const check = before.checks.find((c) => c.name === name);
-    if (!check) return unknownCheck(name);
-    const ids = pullDetail.checkRunOf(check.url);
-    if (!ids) return { error: `The check ${check.name} is not a GitHub Actions job: rerun it from its own page${check.url ? ` (${check.url})` : ''}.` };
-    const r = await write('rerun this check', ['run', 'rerun', ids.run, '--failed', '--repo', `${t.host}/${t.repo}`]);
-    if (!r.ok) return { error: r.error };
-    const after = await checksNow(url);
+    const checks = namedChecks(before.checks, name, (named) => named.slice(0, 1));
+    if (!checks.length) return unknownCheck(name);
+    const other = checks.find((c) => !pullDetail.checkRunOf(c.url));
+    if (other) return { error: `The check ${other.name} is not a GitHub Actions job: rerun it from its own page${other.url ? ` (${other.url})` : ''}.` };
+    for (const run of new Set(checks.map((c) => pullDetail.checkRunOf(c.url).run))) {
+      const r = await write('rerun this check', ['run', 'rerun', run, '--failed', '--repo', `${t.host}/${t.repo}`]);
+      if (!r.ok) return { error: r.error };
+    }
+    const after = await checksNow(url, true);
     return { ok: true, ...(after.error ? {} : { checks: after.checks }) };
   }
 
-  // #229: "Open a fix run" on a failed check → { runId } or { error }; nothing starts for a passed or skipped one
+  // #229: "Open a fix run" on a failed check → { runId } or { error }; nothing starts for a passed or skipped one, nor
+  // on a fork's PR (its branch is not in the project's repository) or one that is not open (its branch may be gone)
   async function startPullRequestFixRun({ projectId, url, name } = {}) {
-    githubTarget(projectId, url);
+    const t = githubTarget(projectId, url);
     const project = projectList(projectId)[0];
     if (!project.folder) return { error: 'The project has no folder: a fix run needs its repository.' };
     const read = await checksNow(url);
     if (read.error) return { error: read.error };
-    const check = read.checks.find((c) => c.name === name);
-    if (!check) return unknownCheck(name);
-    // a failed check, or one rerunning after a failure (the screen offers it on the checks it saw failed): a passed or
-    // skipped one has nothing to fix
-    if (check.bucket !== 'fail' && check.bucket !== 'pending') return { error: `The check ${check.name} did not fail: there is nothing to fix.` };
+    if (read.fork) return { error: `The pull request comes from a fork: its branch ${read.head || ''} is not in the project's repository, so a fix run cannot work on it.` };
+    if (read.state !== 'open') return { error: `The pull request is ${read.state}: a fix run works on an open pull request's branch.` };
+    // the failed checks of that name, or one rerunning after a failure (the screen offers it on the checks it saw
+    // failed): a passed or skipped one has nothing to fix
+    const checks = namedChecks(read.checks, name, (named) => named.filter((c) => c.bucket === 'pending').slice(0, 1));
+    if (!checks.length) return read.checks.some((c) => c.name === name) ? { error: `The check ${name} did not fail: there is nothing to fix.` } : unknownCheck(name);
     if (!read.head) return { error: 'The pull request\'s branch cannot be read: the fix run has no branch to work on.' };
+    // only the logs of the checks to fix
+    const failed = await Promise.all(checks.map(async (c) => ({ ...c, log: c.bucket === 'fail' ? await pullDetail.readCheckLog(t, c, runner) : null })));
     // the project's workflow for fixes (its installed file when the workflows are listed, as the Backlog runs it)
     const entry = projects.workflowForKind(project, 'fix');
     const target = ctx.listWorkflows ? DefaultWorkflow.kindTarget(entry, projectListing(ctx, project).map((w) => w.file)) : { file: null, inputs: { ...entry.inputs } };
     const file = target.file || `${entry.name}.yaml`;
     const mode = target.inputs.mode === 'fork' ? 'fork' : 'remote';
-    const typed = { ...target.inputs, task: fixTask(check, url, read.head), repo_path: project.folder, base_branch: read.head, mode };
+    const typed = { ...target.inputs, task: fixTask(failed, url, read.head), repo_path: project.folder, base_branch: read.head, mode };
     // never merged by the run: no auto-merge input, whatever the project's defaults say
     const inputs = Object.fromEntries(Object.entries(withProjectDefaults(ctx, { file, inputs: typed, projectId: project.id })).filter(([k]) => !/auto_?merge/i.test(k)));
-    const notices = [{ level: 'info', message: `Started from the PRs screen: a fix for the failed check ${check.name} of ${url}, as a pull request on its branch ${read.head}.` }];
+    const notices = [{ level: 'info', message: `Started from the PRs screen: a fix for the failed check ${name} of ${url}, as a pull request on its branch ${read.head}.` }];
     try {
       const started = await ctx.startWorkflowRun({ file, inputs, mock: simulation.simulationOnly(), projectId: project.id, notices });
       return { runId: String(started.runId) };

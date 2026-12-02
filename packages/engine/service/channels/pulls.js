@@ -133,7 +133,7 @@ const DETAIL = shape({
   sinceReview: SINCE_REVIEW,
   changesError: ORNULL_TEXT,
   checks: CHECKS,
-}, ['labels','reviewers', 'run', 'fixRounds', 'timeline']);
+}, ['labels', 'reviewers', 'run', 'fixRounds', 'timeline']);
 const DETAIL_ERROR = shape({ error: STRING }, ['error']);
 // #228: the review actions' answers and the draft (domains/run/pull-drafts.js)
 const WRITE_RESULT = shape({ ok: FLAG, error: STRING }, ['ok']);

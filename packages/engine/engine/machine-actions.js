@@ -190,11 +190,12 @@ function real() {
     // #184: whether the worktree's CI runs on the branch's PR/MR (its triggers)
     ciRunsOnPrs: (dir, { branch }) => runsOnPullRequests(dir, { branch }),
     // #810: a merge or close from the app (an adapter's requestMergeCommand / requestCloseCommand { cli, args },
-    // no shell) → { exit_code, output }; the platform tokens pass, as for runAction
+    // no shell) → { exit_code, output }; the platform tokens pass, as for runAction. #229: a failed check's log may be
+    // megabytes (only its end is kept): a large buffer, not execFile's 1 MB
     prCommand: ({ cli, args }) => new Promise((resolve) => {
       const { file } = resolveCommand(cli) || {};
       if (!file) return resolve({ skipped: false, exit_code: 127, output: `${cli} is not installed` });
-      execShim(file, args, { timeout: 120000, windowsHide: true, env: childEnv(process.env, { platforms: PLATFORM_CLIS }) }, (err, stdout, stderr) => {
+      execShim(file, args, { timeout: 120000, maxBuffer: 64 * 1024 * 1024, windowsHide: true, env: childEnv(process.env, { platforms: PLATFORM_CLIS }) }, (err, stdout, stderr) => {
         resolve({ skipped: false, exit_code: err ? (typeof err.code === 'number' ? err.code : 1) : 0, output: `${stdout}${stderr}`.trim().slice(-4000) });
       });
     }),
