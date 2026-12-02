@@ -201,9 +201,11 @@ module.exports = (ctx) => {
     // #207: by issue key, a local issue's "L-n" apart from the platform's #n
     const list = backlog.readBacklog(ctx.ws.backlog, p.id)?.issues || [];
     const issues = new Map(list.map((i) => [RoadmapModel.issueKey(i), i]));
-    return { stages: roadmaps.issueStages(roadmap), items, issues, list };
+    // #161: the issue keys waiting for the Product Owner (channels/refactor.js's prioritized queue)
+    const queued = ctx.prioritizedQueued?.(p.id) || new Set();
+    return { stages: roadmaps.issueStages(roadmap), items, issues, list, queued };
   };
-  const NO_PLACES = { stages: new Map(), items: new Map(), issues: new Map(), list: [] };
+  const NO_PLACES = { stages: new Map(), items: new Map(), issues: new Map(), list: [], queued: new Set() };
   // #137: a run's PR and its state (cardPrState): 'merged' when its events show the merge (roadmap-status.js
   // mergedPullRequest), else the PR cache's state; { state: null, pr: null } with no PR
   const runPrRead = (runId, mock) => {
@@ -240,7 +242,8 @@ module.exports = (ctx) => {
     const placed = places.stages.get(key);
     const issue = places.issues.get(key) || null;
     const issueState = issue?.state ? String(issue.state).toLowerCase() : null;
-    return { issue: n, issueUrl: x.issueUrl || null, stage: placed?.stage || null, waiting: isWaitingStage(placed), issueState, prState: prStateOf(placed, issue, places) };
+    const queued = !placed && places.queued.has(key);
+    return { issue: n, issueUrl: x.issueUrl || null, stage: placed?.stage || null, waiting: isWaitingStage(placed), ...(queued ? { queued } : {}), issueState, prState: prStateOf(placed, issue, places) };
   };
   // #154: the same for a finding of the Security tab (channels/security.js): the project's places read once,
   // then each filed record → its issue, stage, issue state and PR state

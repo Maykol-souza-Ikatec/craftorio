@@ -494,7 +494,7 @@ module.exports = (ctx) => {
       const security = g.entries[0].source === 'security';
       const reason = g.reason || g.entries.map((e) => e.reason || e.title).filter(Boolean).join('; ');
       const out = security
-        ? await ctx.planSecurityIssue(p.id, { ...ctx.securityPlanOf(numbers, g.entries.flatMap((e) => e.group || []), reason), local, stage: at })
+        ? await ctx.planSecurityIssue(p.id, { ...ctx.securityPlanOf(p.id, numbers, g.entries.flatMap((e) => e.group || []), reason), local, stage: at })
         : await planIssue(p, { numbers, files, reason, local }, { stage: at });
       placedAt.push(out.stage);
       const done = new Set(g.entries.map(queuedKey));

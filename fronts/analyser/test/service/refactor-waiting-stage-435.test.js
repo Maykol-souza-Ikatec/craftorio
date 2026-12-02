@@ -31,6 +31,7 @@ async function setup(t) {
   };
   const { service, api } = makeService(t, { fileIssue });
   const ws = service.workspace();
+  await api['settings:set']({ prioritizeMode: 'quick' }); // #161: these tests cover the quick rule, not the Product Owner's queue
   const { dir } = gitRepo(t);
   const p = await api['projects:create']({ name: 'demo', folder: dir });
   const numbers = [5, 6, 7, 8, 432, 433, 434, 435, 436];

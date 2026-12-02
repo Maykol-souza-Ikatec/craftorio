@@ -24,6 +24,7 @@ async function setup(t) {
   };
   const { service, api } = makeService(t, { fileIssue, repoVisibility: async () => 'private' });
   const ws = service.workspace();
+  await api['settings:set']({ prioritizeMode: 'quick' }); // #161: these tests cover the quick rule, not the Product Owner's queue
   const { dir } = gitRepo(t);
   fs.writeFileSync(path.join(dir, 'package-lock.json'), '{"lockfileVersion":3,"packages":{}}\n');
   fs.writeFileSync(path.join(dir, 'package.json'), '{"name":"demo-app"}\n');

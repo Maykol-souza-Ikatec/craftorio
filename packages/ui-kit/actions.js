@@ -13,7 +13,8 @@
 // (the Projects screen), showWorkflowDefinition(file) (Workflows › Definitions at a file),
 // openArtifactsAt({ projectId, runId, path, mock }) (the Artifacts screen at a file), agentCard(agent,
 // opts) (an agent's card markup), openPoIssue(projectId) (#744: the Product Owner's chat in issue mode on a
-// project, backlog-po.js). Browser: window.Actions; Node: module.exports (tested without a DOM).
+// project, backlog-po.js), planPrioritized(projectId) (#161: the Product Owner plans the prioritized queue,
+// backlog-po.js). Browser: window.Actions; Node: module.exports (tested without a DOM).
 (function (root) {
   const actions = new Map();
 

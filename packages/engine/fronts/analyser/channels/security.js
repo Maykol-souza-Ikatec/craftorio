@@ -26,6 +26,8 @@
 //   (#159, workflows/security.yaml: ctx.fileSecurityIssue / ctx.planSecurityIssue of channels/refactor.js), the
 //   group's data as the run's inputs (security-workflow.js runInputsOf) and its findings on the item. Never a gate crossed.
 //   The item's inputs add the group's advisory ids (`ids`), which the run's final check matches with the package.
+//   #161: by default `prioritize` queues the issue for the Product Owner instead (ctx.prioritizeSecurityIssue,
+//   `filed.queued`); ctx.securityPlanOf gives the item's plan when the Product Owner's plan is applied.
 // - security:packages (#170): the packages of the open findings (security-packages.js suggestPackages: the non-major
 //   upgrades of an ecosystem together, each major upgrade, code by rule or folder, each secret, a malicious package
 //   first); a prioritized package (its findings filed as one issue) carries `filed`, its place, and an id of its
@@ -401,11 +403,16 @@ module.exports = (ctx) => {
       const place = ctx.filedPlace?.(p.id) || ((x) => x);
       // an advisory has no issue to plan; #159: the run fixes every finding of the group (the filed ones too);
       // #170: and every finding filed as the same issue (a package whose item was not planned)
+      // #161: queued for the Product Owner (Settings › prioritizeMode, refactor.js prioritizeSecurityIssue)
+      let queued = false;
       if (prioritize && filed.issue && !place(filed)?.stage) {
         const group = list.filter((f) => (f.group === asked.group || sameIssue(f.filed, raw)) && (f.id === asked.id || isOpen(f)));
-        await ctx.planSecurityIssue(p.id, planOf([filed.issue], group, issues.issueTitle([asked]), filed));
+        const reason = issues.issueTitle([asked]);
+        const out = await ctx.prioritizeSecurityIssue(p.id, planOf([filed.issue], group, reason, filed), { title: reason, group: group.map((f) => f.id) });
+        queued = !!out?.queued;
       }
-      return { filed: placed(ctx.filedPlace?.(p.id) || ((x) => x), filed), ids };
+      const shown = placed(ctx.filedPlace?.(p.id) || ((x) => x), filed);
+      return { filed: queued ? { ...shown, queued: true } : shown, ids };
     } finally {
       filing.delete(p.id);
     }
@@ -421,6 +428,12 @@ module.exports = (ctx) => {
     inputs: { ...securityWorkflow.runInputsOf(group), ids: securityWorkflow.advisoryIdsOf(group) },
     findings: group.map((f) => ({ id: f.id, label: issues.findingLabel(f) })),
   });
+  // #161: the plan of a queued Security issue when the Product Owner's plan is applied: its findings read again by id
+  ctx.securityPlanOf = (projectId, numbers, ids, reason) => {
+    const wanted = new Set(ids);
+    const group = findings.view(findings.readState(root(), projectOf(projectId).id)).findings.filter((f) => wanted.has(f.id));
+    return planOf(numbers, group, reason);
+  };
 
   const unique = (list) => [...new Set(list.filter(Boolean))];
   // #170: two filed records of the same issue (a package's findings)

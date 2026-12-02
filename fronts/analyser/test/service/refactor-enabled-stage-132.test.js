@@ -31,6 +31,7 @@ async function setup(t, { lang } = {}) {
   const fileIssue = async (draft) => { drafts.push(draft); const number = next++; return { number, url: URL_OF(number) }; };
   const { service, api } = makeService(t, { fileIssue });
   const ws = service.workspace();
+  await api['settings:set']({ prioritizeMode: 'quick' }); // #161: these tests cover the quick rule, not the Product Owner's queue
   const { dir } = gitRepo(t);
   const p = await api['projects:create']({ name: 'demo', folder: dir });
   fs.mkdirSync(ws.backlog, { recursive: true });

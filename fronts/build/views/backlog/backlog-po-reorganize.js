@@ -13,6 +13,9 @@
 // message's own text then), no Apply; an answer without a valid group: nothing beyond the message.
 // Apply sends `seen` (the planned items the Product Owner read, the answer's): the engine refuses it when one
 // was planned since. One Apply at a time per message (`pending`, a double click sends one).
+// #161: prioritizedHtml draws the Product Owner's plan of the prioritized queue (mode 'prioritized') the same
+// way, its new items added (data-change="added"), Apply → api.applyPrioritized; every item names its workflow
+// (data-testid="po-reorganize-item-workflow").
 // Uses app.js globals (esc, t, errMsg, state) and window.RoadmapModel, window.StatusPill, window.BacklogPoOptions.
 /* global api */
 (() => {
@@ -68,10 +71,12 @@
   const statusBadge = (status) => `<span class="badge">${esc(window.StatusPill.statusLabel(status || 'planned'))}</span>`;
   const workflowName = (file) => window.BacklogPoOptions.workflowTitle((state.workflows || []).find((w) => w.file === file) || null, file, state.workflows);
 
+  // #161: each item names its workflow (po-reorganize-item-workflow)
+  const workflowHtml = (name) => `<span class="muted small" data-testid="po-reorganize-item-workflow">${esc(name)}</span>`;
   function itemHtml(x, stages, ctx, change = '') {
     return `<div class="po-reorg-item" data-testid="po-reorganize-item" data-status="${esc(x.status || 'planned')}"${change ? ` data-change="${change}"` : ''}>
       ${statusBadge(x.status)}${change && change !== 'unchanged' ? ` <span class="badge">${t(`backlog_po_reorganize.${change}`)}</span>` : ''}
-      <span class="muted small">${esc(workflowName(x.workflow))}</span>${refs(x).map((i) => issueLine(i.number, stages, ctx)).join('')}</div>`;
+      ${workflowHtml(workflowName(x.workflow))}${refs(x).map((i) => issueLine(i.number, stages, ctx)).join('')}</div>`;
   }
   const stageHtml = (n, s, body, change = '') => `<div class="po-reorg-stage" data-testid="po-reorganize-stage"${change ? ` data-change="${change}"` : ''}>
       <div class="sup-h">${t('backlog_po_reorganize.stage', { n })}${s?.name ? ` · ${esc(s.name)}` : ''}${change === 'removed' ? ` <span class="badge">${t('backlog_po_reorganize.removed')}</span>` : ''}</div>${body}</div>`;
@@ -82,7 +87,7 @@
     const kept = g.workflowReason ? `<div class="small" data-testid="po-reorganize-workflow">${t('backlog_po_reorganize.keeps_workflow', { workflow: esc(workflowName(g.workflow)) })} <span class="muted">${esc(g.workflowReason)}</span></div>` : '';
     return `<div class="po-reorg-item" data-testid="po-reorganize-item" data-status="planned" data-change="${change}">
       ${statusBadge('planned')}${change !== 'unchanged' ? ` <span class="badge">${t(`backlog_po_reorganize.${change}`)}</span>` : ''}
-      <span class="muted small">${esc(workflowName(g.workflow))}</span>${g.issues.map((n) => issueLine(n, stages, ctx)).join('')}${kept}</div>`;
+      ${workflowHtml(workflowName(g.workflow))}${g.issues.map((n) => issueLine(n, stages, ctx)).join('')}${kept}</div>`;
   }
 
   function afterHtml(stages, groups, left, ctx) {
@@ -146,12 +151,71 @@
     ctx.render();
   }
 
+  // ---- #161: the plan of the prioritized queue (a message of mode 'prioritized', po-prioritized.js) ----
+  // The roadmap before, then after: every stage as it is, the plan's new items added where it puts them
+  // (data-change="added"; past the last stage, new stages at the end). Apply sends the groups to
+  // api.applyPrioritized: each one an item, its issues leave the queue.
+  const label = (k) => window.RoadmapModel.keyLabel(String(k));
+  const plannedLine = (k, title) => `<span class="po-reorg-issue" title="${esc(`${label(k)} ${title}`)}"><span class="mono muted">${esc(label(k))}</span> ${esc(title)}</span>`;
+  function plannedGroupHtml(g) {
+    return `<div class="po-reorg-item" data-testid="po-reorganize-item" data-status="planned" data-change="added">
+      ${statusBadge('planned')} <span class="badge">${t('backlog_po_reorganize.added')}</span>
+      ${workflowHtml(g.workflowName || workflowName(g.workflow))}${g.issues.map((k, i) => plannedLine(k, g.titles?.[i] || '')).join('')}</div>`;
+  }
+  function prioritizedHtml(msg, m, ctx) {
+    const a = msg?.answer;
+    if (!a?.groups?.length) return '';
+    const stages = before(msg);
+    const key = keyOf(msg);
+    const done = applied.has(key);
+    const note = notes.get(key);
+    const off = ctx.busy || done || pending.has(key) ? ' disabled' : '';
+    const count = Math.max(stages.length, ...a.groups.map((g) => g.stage));
+    const beforeHtml = stages.map((s, k) => stageHtml(k + 1, s, (s.items || []).map((x) => itemHtml(x, stages, ctx)).join(''))).join('');
+    const afterHtml = Array.from({ length: count }, (_, k) => {
+      const s = stages[k] || { name: '' };
+      const held = (s.items || []).map((x) => itemHtml(x, stages, ctx, 'unchanged')).join('');
+      return stageHtml(k + 1, s, held + a.groups.filter((g) => g.stage === k + 1).map(plannedGroupHtml).join(''));
+    }).join('');
+    return `<div class="po-sec po-reorg" data-testid="po-reorganize" data-prioritized="${m}">
+      <div class="po-reorg-cols">
+        <div class="po-reorg-col" data-testid="po-reorganize-before"><div class="sup-h">${t('backlog_po_reorganize.before')}</div>${beforeHtml || `<p class="small muted">${t('backlog_po_reorganize.empty_roadmap')}</p>`}</div>
+        <div class="po-reorg-col" data-testid="po-reorganize-after"><div class="sup-h">${t('backlog_po_reorganize.after')}</div>${afterHtml}</div>
+      </div>
+      <div class="row"><button class="btn sm primary" type="button" data-testid="po-reorganize-apply" data-prioritized-apply${off}>${t('backlog_po_reorganize.apply')}</button>
+        ${done ? `<span class="badge">${t('backlog_po_reorganize.applied')}</span>` : ''}${note ? `<span class="small ${note.error ? 'error' : 'muted'}">${esc(note.text)}</span>` : ''}</div>
+    </div>`;
+  }
+
+  async function applyPrioritized(ctx, msg) {
+    const key = keyOf(msg);
+    pending.add(key);
+    ctx.render();
+    try {
+      const groups = msg.answer.groups.map((g) => ({ issues: g.issues, stage: g.stage, reason: g.reason || '' }));
+      await api.applyPrioritized(ctx.projectId, groups);
+      applied.set(key, {});
+      notes.delete(key);
+      window.showToast?.(t('backlog_po_reorganize.prioritized_planned', { n: groups.reduce((n, g) => n + g.issues.length, 0) }));
+      if (sameProject(ctx)) {
+        await window.refreshBacklog?.();
+        actions().showRoadmap();
+      }
+    } catch (e) {
+      notes.set(key, { text: errMsg(e), error: true });
+    }
+    pending.delete(key);
+    ctx.render();
+  }
+
   /** The Apply button's click; true when it was one. */
   function onClick(e, ctx) {
-    const b = e.target.closest('[data-reorganize-apply]');
+    const b = e.target.closest('[data-reorganize-apply], [data-prioritized-apply]');
     if (!b) return false;
     const msg = ctx.messages[Number(b.closest('[data-msg]')?.dataset.msg)];
-    if (msg?.answer?.groups?.length && !ctx.busy && !applied.has(keyOf(msg)) && !pending.has(keyOf(msg))) apply(ctx, msg);
+    if (!msg?.answer?.groups?.length || ctx.busy || applied.has(keyOf(msg)) || pending.has(keyOf(msg))) return true;
+    if (b.hasAttribute('data-prioritized-apply')) applyPrioritized(ctx, msg);
+    else apply(ctx, msg);
     return true;
   }
 
@@ -168,6 +232,7 @@
     hidesText,
     html,
     onClick,
+    prioritizedHtml,
     suggestions,
   };
 })();

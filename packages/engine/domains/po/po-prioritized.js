@@ -116,7 +116,7 @@ function normalize(raw, { queue, roadmap }) {
     let at = Math.max(g.stage - 1, placeRefactor({ roadmap: { stages }, files }).stage);
     // placeRefactor: after every stage holding a group (or an item) whose files cross it
     while (at < stages.length && closed(stages[at])) at++;
-    const group = { name: g.name || (g.keys.length > 1 ? `${on.workflowName}: ${g.keys.length} issues` : first.title || keyLabel(g.keys[0])), issues: g.keys, workflow: on.workflow, workflowName: on.workflowName, source, stage: at + 1, files, reason: g.reason };
+    const group = { name: g.name || (g.keys.length > 1 ? `${on.workflowName}: ${g.keys.length} issues` : first.title || keyLabel(g.keys[0])), issues: g.keys, titles: g.keys.map((n) => byKey.get(n).title || ''), workflow: on.workflow, workflowName: on.workflowName, source, stage: at + 1, files, reason: g.reason };
     stages = withGroup(stages, at, group);
     return group;
   });
