@@ -48,7 +48,7 @@
     const q = new URLSearchParams({ only: c.slug, size: size || c.size, bg });
     if (state && state !== 'normal') q.set('state', state);
     // #195 the engine's /mockup/ route in a browser or a remote desktop window, else mockup://
-    return M().mockupUrl(projectId, 'kit/components.html', `?${q}`, api.platform === 'browser');
+    return M().mockupUrl(projectId, 'kit/components.html', `?${q}`, String(api.platform) === 'browser');
   };
   const frame = (projectId, c, /** @type {FrameOptions} */ { rw = 0, cap = 0, size, bg, state, stage = false } = {}) => `
     <div class="mk-fit mk-fit-${esc(size || c.size)}${stage ? ' mk-fit-stage' : ''}">

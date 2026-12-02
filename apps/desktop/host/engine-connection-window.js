@@ -161,49 +161,10 @@ function createEngineConnection({
     return where === 'stay';
   }
 
-  // #195 the mockup editor window on the remote engine (the engine has no host to open one): the engine's own
-  // page with ?window=mockup&project=&slug=, in the remote session (the token goes as a header with the page and
-  // its canvas, GET /mockup/<project>/<path>), isolated, no Node, sandboxed, with the capture preload; one at a
-  // time (a second open shows the asked screen in it). Its links follow the remote window's rules.
-  function openMockupEditor(origin, params) {
-    const query = new URLSearchParams({ window: 'mockup', project: String(params.get('project') || ''), slug: String(params.get('slug') || '') });
-    const target = `${origin}/?${query}`;
-    const open = live(editorWin);
-    if (open) {
-      open.loadURL(target);
-      if (open.isMinimized()) open.restore();
-      open.focus();
-      return open;
-    }
-    const w = new BrowserWindow({
-      ...windowOptions,
-      title: 'Mockup · Craftorio',
-      webPreferences: {
-        partition: conn.PARTITION,
-        preload: path.join(dirname, 'remote-window-preload.js'),
-        contextIsolation: true,
-        nodeIntegration: false,
-        sandbox: true,
-        devTools,
-      },
-    });
-    editorWin = w;
-    w.webContents.setWindowOpenHandler(({ url }) => {
-      follow(url, origin);
-      return { action: 'deny' };
-    });
-    w.webContents.on('will-navigate', (e, url) => { if (!follow(url, origin)) e.preventDefault(); });
-    w.webContents.on('will-attach-webview', (e) => e.preventDefault()); // #466: no webview, in any window
-    w.webContents.on('will-redirect', (e, url) => { if (conn.routeUrl(url, origin) !== 'stay') e.preventDefault(); });
-    w.on('closed', () => { if (editorWin === w) editorWin = null; });
-    w.loadURL(target);
-    return w;
-  }
-
-  function openRemoteWindow(d) {
-    const origin = new URL(d.url).origin;
-    prepareSession(origin, d.token);
-    const title = `Craftorio · engine on ${d.host}`;
+  // a window on the engine's origin, in the remote session: isolated, no Node, sandboxed, with the capture
+  // preload; its links and navigations follow conn.routeUrl, no webview (#466), and a redirect leaving the
+  // engine's origin goes no further (the server only redirects to itself)
+  function engineWindow(title, origin) {
     const w = new BrowserWindow({
       ...windowOptions,
       title,
@@ -216,18 +177,44 @@ function createEngineConnection({
         devTools,
       },
     });
-    remoteWin = w;
-    failure = null;
-    // the title says which engine this window shows, whatever the page calls itself
-    w.on('page-title-updated', (e) => e.preventDefault());
     w.webContents.setWindowOpenHandler(({ url }) => {
       follow(url, origin);
       return { action: 'deny' };
     });
     w.webContents.on('will-navigate', (e, url) => { if (!follow(url, origin)) e.preventDefault(); });
-    w.webContents.on('will-attach-webview', (e) => e.preventDefault()); // #466: no webview, in any window
-    // a redirect leaving the engine's origin goes no further (the server only redirects to itself)
+    w.webContents.on('will-attach-webview', (e) => e.preventDefault());
     w.webContents.on('will-redirect', (e, url) => { if (conn.routeUrl(url, origin) !== 'stay') e.preventDefault(); });
+    return w;
+  }
+
+  // #195 the mockup editor window on the remote engine (the engine has no host to open one): the engine's own
+  // page with ?window=mockup&project=&slug=, in the remote session (the token goes as a header with the page and
+  // its canvas, GET /mockup/<project>/<path>); one at a time (a second open shows the asked screen in it).
+  function openMockupEditor(origin, params) {
+    const query = new URLSearchParams({ window: 'mockup', project: String(params.get('project') || ''), slug: String(params.get('slug') || '') });
+    const target = `${origin}/?${query}`;
+    const open = live(editorWin);
+    if (open) {
+      open.loadURL(target);
+      if (open.isMinimized()) open.restore();
+      open.focus();
+      return open;
+    }
+    const w = engineWindow('Mockup · Craftorio', origin);
+    editorWin = w;
+    w.on('closed', () => { if (editorWin === w) editorWin = null; });
+    w.loadURL(target);
+    return w;
+  }
+
+  function openRemoteWindow(d) {
+    const origin = new URL(d.url).origin;
+    prepareSession(origin, d.token);
+    const w = engineWindow(`Craftorio · engine on ${d.host}`, origin);
+    remoteWin = w;
+    failure = null;
+    // the title says which engine this window shows, whatever the page calls itself
+    w.on('page-title-updated', (e) => e.preventDefault());
     w.webContents.on('did-fail-load', (_e, code, desc, _url, isMainFrame) => {
       // -3: a navigation replaced by another one (a redirect, a reload), not a failure
       if (isMainFrame && code !== -3 && remoteWin === w) fail({ reason: 'unreachable', url: d.url, message: `The engine's page did not load from ${d.host}: ${desc} (${code}).` });

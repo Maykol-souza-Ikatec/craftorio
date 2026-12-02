@@ -1,3 +1,4 @@
+// @ts-check
 // What a mockup's sandboxed canvas loads (#625, moved here from apps/desktop/host/mockups-window.js by #195 so
 // the engine's HTTP server serves it too): the files of <workspace>/mockups/<projectId>/.
 // - locateMockup(url, workspace): the one check of a mockup://<projectId>/<path> address → { base, file }, or null
@@ -109,6 +110,11 @@ function readAt({ base, file }, url) {
 }
 
 // What protocol.handle('mockup') answers: { status, headers, body }; `transform(html, found)` rewrites an html page
+/**
+ * @param {string} url
+ * @param {string | null | undefined} workspace
+ * @param {{ csp?: string, transform?: ((html: string, found: { base: string, file: string }) => Promise<string>) | null }} [options]
+ */
 async function serveMockup(url, workspace, { csp = MOCKUP_CSP, transform = null } = {}) {
   const found = locateMockup(url, workspace);
   const missing = { status: 404, headers: { 'content-type': 'text/plain', 'content-security-policy': csp }, body: 'Not found' };
