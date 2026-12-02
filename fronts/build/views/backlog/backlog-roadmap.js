@@ -1,4 +1,5 @@
 // @ts-check
+// #161: the head counts the issues prioritized and waiting for the Product Owner (po-queue.js, data-testid="roadmap-po-queue").
 // The Roadmap screen (#106; Code & Build › Roadmap since #254, drawn by backlog.js): a project's ordered stages of runs (packages/engine/domains/roadmap/roadmap.js), each stage started
 // when the previous one has finished and merged; the bar names the base's known failures (#405, packages/engine/domains/project/base-health.js). A stage's items are lanes (the stage block's
 // redesign of 2026-11-27, proposal C; one card per item before it, #282): one group per workflow and ending (lanesHtml), the workflow's stations as columns named once, one row per item (rowHtml).
@@ -118,6 +119,17 @@
     hintsFor = projectId;
     runDefaults = null;
     if (projectId) WorkflowInputs.hintsOf(projectId).then((h) => { if (hintsFor === projectId) { runDefaults = h?.runDefaults || null; rerender?.(); } }).catch((e) => { if (hintsFor === projectId) hintsFor = null; console.error('roadmap project hints:', e); }); // the next render tries again
+  }
+  // #161: the issues waiting for the Product Owner (po-queue.js), a line in the head; drawn again when the queue read
+  // for the project shown changes what the line says
+  const poQueue = { drawn: '', project: null, rerender: null };
+  document.addEventListener?.('po-queue:changed', (e) => {
+    if (!poQueue.project || /** @type {CustomEvent} */ (e).detail?.projectId !== poQueue.project) return;
+    if ((window.PoQueue?.roadmapHtml(poQueue.project) || '') !== poQueue.drawn) poQueue.rerender?.();
+  });
+  function poQueueHtml(rerender, projectId) {
+    Object.assign(poQueue, { project: projectId, rerender, drawn: window.PoQueue?.roadmapHtml(projectId) || '' });
+    return poQueue.drawn ? `<div class="small muted rm-head-line">${poQueue.drawn}</div>` : '';
   }
   // #630: an item saved under an old workflow name (software-development.yaml, ...) means its alias
   const fileOf = (x) => (!x.workflow || workflows?.has(x.workflow) ? x.workflow : window.DefaultWorkflow?.aliasOf(x.workflow)?.file || x.workflow);
@@ -1034,7 +1046,7 @@
       ? `<span class="badge ${r.state === 'running' ? 'live' : r.state === 'paused' ? 'warn' : ''}" data-status="${esc(r.state)}">${t('backlog_roadmap.only_stage_n', { value: scoped + 1 })}${r.simulated ? t('backlog_roadmap.simulated_2') : ''}</span>`
       : r.simulated ? `<span class="badge p-mock">${t('backlog_roadmap.simulated')}</span>` : '');
     const prs = RoadmapModel.mergeWaits(r); // #797: what the next stage waits for
-    const failures = (window.RoadmapBaseNotice?.html(data) ?? '') + (prs ? `<div class="small muted rm-head-line" data-testid="roadmap-merge-wait">${esc(t('backlog_roadmap.merge_wait', { prs }))}</div>` : '') + (data?.baseFailures?.length ? `<details class="small rm-base-failures rm-head-line" data-testid="base-failures"><summary><span class="warn-text">${plural(data.baseFailures.length, 'backlog_roadmap.known_failures_count')} ${t('backlog_roadmap.on_the_base')}</span> <span class="link-btn" data-testid="base-failures-link">${t('backlog_roadmap.details')}</span></summary><ul>${data.baseFailures.map((f) => `<li><span class="mono">${esc(f.test)}</span> · <span class="muted" title="${esc(f.file)}">${esc(f.file)}</span>${f.issue?.url ? ` · <a href="${esc(f.issue.url)}" target="_blank" rel="noopener">${esc(f.issue.number ? `#${f.issue.number}` : t('backlog_roadmap.issue'))}</a>` : f.issue?.number ? ` · <span class="mono">#${esc(f.issue.number)}</span>` : ''}</li>`).join('')}</ul></details>` : '');
+    const failures = (window.RoadmapBaseNotice?.html(data) ?? '') + poQueueHtml(rerender, view.project || null) + (prs ? `<div class="small muted rm-head-line" data-testid="roadmap-merge-wait">${esc(t('backlog_roadmap.merge_wait', { prs }))}</div>` : '') + (data?.baseFailures?.length ? `<details class="small rm-base-failures rm-head-line" data-testid="base-failures"><summary><span class="warn-text">${plural(data.baseFailures.length, 'backlog_roadmap.known_failures_count')} ${t('backlog_roadmap.on_the_base')}</span> <span class="link-btn" data-testid="base-failures-link">${t('backlog_roadmap.details')}</span></summary><ul>${data.baseFailures.map((f) => `<li><span class="mono">${esc(f.test)}</span> · <span class="muted" title="${esc(f.file)}">${esc(f.file)}</span>${f.issue?.url ? ` · <a href="${esc(f.issue.url)}" target="_blank" rel="noopener">${esc(f.issue.number ? `#${f.issue.number}` : t('backlog_roadmap.issue'))}</a>` : f.issue?.number ? ` · <span class="mono">#${esc(f.issue.number)}</span>` : ''}</li>`).join('')}</ul></details>` : '');
     const menuItems = MENU.filter((m) => m.show(r, acts));
     const menu = `<span class="bl-menu-wrap rm-menu-wrap"><button class="btn sm ghost rm-menu-btn" type="button" data-rm-menu data-testid="roadmap-menu-button" aria-label="${t('backlog_roadmap.roadmap_actions')}" title="${t('backlog_roadmap.more_actions')}" aria-haspopup="menu" aria-expanded="${menuOpen}">⋮</button>${menuOpen ? Menu.menuHtml(menuItems.map((m) => ({ id: m.id, iconHtml: MI[m.id], checked: m.checked?.(r), label: t(m.label), title: t(m.title), attrs: `data-rm="${m.id}"` })), { className: 'rm-menu', testid: 'roadmap-menu', label: t('backlog_roadmap.roadmap_actions') }) : ''}</span>`;
     // band 1: on the right only the controls, always in this order: Start / Resume (primary) or Pause (amber), Stop (red), ⋮

@@ -31,6 +31,7 @@ const CONFIGS = ['jsconfig.json', 'jsconfig.pages.json'];
 // files that opted in with // @ts-check (sorted, one per line)
 const CHECKED = [
   'fronts/ai/views/oracle/oracle.js',
+  'fronts/analyser/views/project/po-queue.js',
   'fronts/analyser/views/project/project-security-view.js',
   'fronts/analyser/views/project/project-security.js',
   'fronts/build/views/backlog/backlog-po-reorganize.js',

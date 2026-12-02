@@ -41,6 +41,13 @@
                     <label><input type="radio" name="cost-unit" value="dollars" /><span>${t('settings.cost_unit.dollars')}</span></label>
                   </div></div>
                 </div>
+                <div class="s-row">
+                  <div class="s-label"><b>${t('settings.prioritize_mode.label')}</b><span>${t('settings.prioritize_mode.help')}</span></div>
+                  <div class="s-ctrl"><div id="set-prioritize-mode" class="seg sm" role="radiogroup" aria-label="${t('settings.prioritize_mode.label')}" data-testid="settings-prioritize-mode">
+                    <label><input type="radio" name="prioritize-mode" value="productOwner" /><span>${t('settings.prioritize_mode.product_owner')}</span></label>
+                    <label><input type="radio" name="prioritize-mode" value="quick" /><span>${t('settings.prioritize_mode.quick')}</span></label>
+                  </div></div>
+                </div>
               </div>
               <p id="ws-error" class="error small" role="alert" data-testid="workspace-folder-error"></p>
               <div id="set-language"></div>

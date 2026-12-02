@@ -24,7 +24,7 @@
       const out = await api.prioritizedQueue(projectId);
       queues.set(projectId, { ...out, at: Date.now() });
     } catch {
-      queues.delete(projectId); // an older engine, a closed workspace: no box
+      queues.set(projectId, { count: 0, issues: [], at: Date.now() }); // an older engine, a closed workspace: no box (read again past FRESH_MS)
     }
     loading.delete(projectId);
     document.dispatchEvent(new CustomEvent('po-queue:changed', { detail: { projectId } }));

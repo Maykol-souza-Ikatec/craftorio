@@ -19,7 +19,8 @@
 // folded. A finding becomes an issue (#730, architecture:createIssue): "Create issue" files a refactor
 // issue with the finding's text, files and evidence; "Create issue and prioritize" also adds it to the
 // roadmap, enabled (#132); once filed the finding shows its issue's link and its stage instead of
-// the buttons. "Create issues" files the findings shown (the filters' selection), one after the other,
+// the buttons. #161: with Settings' Product Owner mode the prioritized issue waits for the Product Owner instead
+// (its row says so; po-queue.js's box above the report counts the waiting ones and plans them). "Create issues" files the findings shown (the filters' selection), one after the other,
 // not prioritized. A finding's Refactor proposal of before #730 stays readable under it.
 // Last, "Run the report again" (architecture:analyze, the Oracle's turn only, the city is the City
 // tab's) with its estimate (architecture:estimate, past real analyses).
@@ -74,7 +75,8 @@
   // a finding's new / kept / gone in the interface language (#447)
   const statusLabel = (s) => ({ gone: t('project_architecture.status_gone'), kept: t('project_architecture.status_kept'), new: t('project_architecture.status_new') })[s] ?? esc(s || '');
   // where a filed finding is on the roadmap (#435): its stage, '' when not prioritized
-  const stageText = (filed) => (filed?.stage == null ? '' : t(filed.waiting ? 'common.refactor_where_waiting' : 'common.refactor_where', { issue: filed.issue, stage: filed.stage }));
+  // #161: queued for the Product Owner (Settings' default), no stage yet
+  const stageText = (filed) => (filed?.queued ? t('po_queue.waiting') : filed?.stage == null ? '' : t(filed.waiting ? 'common.refactor_where_waiting' : 'common.refactor_where', { issue: filed.issue, stage: filed.stage }));
   // #137: a filed finding whose issue closed or whose PR merged: that state, '' while it is open
   const closedText = (filed) => {
     const closed = filed?.issueState === 'closed';
@@ -176,7 +178,7 @@
     const findings = shown.map((f) => findingHtml(f, `f${f.index}`)).join('') || `<li class="muted">${all.length ? t('project_architecture.no_finding_matches_the_filter') : t('project_architecture.no_finding')}</li>`;
     const goneList = ArchitectureFactsView.rankFindings(view.gone, dangerZone());
     const gone = goneList.length ? `<details class="arch-gone-list"><summary class="small muted">${t('project_architecture.gone_since_the_previous_report_length', { length: goneList.length })}</summary><ul class="arch-findings">${goneList.map((f) => findingHtml(f, `g${f.index}`)).join('')}</ul></details>` : '';
-    return `<section class="card arch-report" data-testid="architecture-report">
+    return `${window.PoQueue?.html(cur.id, 'quality') || ''}<section class="card arch-report" data-testid="architecture-report">
       ${reportMeta(saved, view)}
       <p class="arch-summary" data-testid="architecture-report-summary" title="${esc(saved.report.summary)}">${esc(saved.report.summary)}</p>
       ${areas ? `<div class="row arch-areas small">${areas}</div>` : ''}
@@ -483,6 +485,7 @@
     c.reports = value(reports) || [];
     c.estimate = value(estimate)?.estimate || null;
     render();
+    window.PoQueue?.load(c.id); // #161: the issues waiting for the Product Owner (po-queue:changed draws again)
     // #202: facts measured again (lizard's install): the Code tab's city and facts follow without a restart
     if (refresh && c.facts) window.ProjectArchitecture?.remeasured?.(c.id);
   }
@@ -497,7 +500,9 @@
     try {
       const { filed } = await api.createFindingIssue(c.id, reportId, index, { prioritize });
       if (c.view.findings[index]) c.view.findings[index].filed = filed;
-      showToast(t(prioritize ? 'project_architecture.issue_created_prioritized' : 'project_architecture.issue_created', { issue: filed.issue, where: stageText(filed) }));
+      const key = filed.queued ? 'project_architecture.issue_created_queued' : prioritize ? 'project_architecture.issue_created_prioritized' : 'project_architecture.issue_created';
+      showToast(t(key, { issue: filed.issue, where: stageText(filed) }));
+      if (filed.queued) window.PoQueue?.load(c.id);
     } catch (e) {
       c.error = errMsg(e);
     }
@@ -674,6 +679,10 @@
       cur.lizardPending = true;
       window.ProjectArchitecture?.remeasured?.(cur.id, { pending: true }); // the Code tab measures again on its next show too
     }, true);
+    // #161: the Product Owner's queue was read again (or is being planned): the box and the rows follow
+    document.addEventListener('po-queue:changed', (e) => {
+      if (cur?.box && e.detail?.projectId === cur.id && cur.view?.report && !cur.creating) render();
+    });
   }
 
   window.ProjectHealth = {

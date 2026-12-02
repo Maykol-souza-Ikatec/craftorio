@@ -14,7 +14,8 @@
 //   its progress on the row, the tools read again after it (installed, or the prose with the download's error).
 // - Create issue / Create issue and prioritize / Prioritize: security:createIssue (the findings one fix
 //   closes go into one issue); "Create issues (n)": every finding shown without an issue, not prioritized.
-//   #159: prioritized on the Security workflow.
+//   #159: prioritized on the Security workflow. #161: with Settings' Product Owner mode the prioritized issue waits
+//   for the Product Owner instead (po-queue.js's box above the findings counts them and plans them).
 // - #170 packages (security:packages) above the findings: "Create issue and prioritize the package":
 //   security:createPackageIssue (one issue, one roadmap item, the findings still checked); a finding unchecked in a
 //   package stays out; the findings selected in the list ("Make a package") become a package made by hand.
@@ -45,7 +46,8 @@
     if (!cur.tools || !cur.view) return `<p class="small muted" role="status">${t('project_security.loading')}</p>`;
     const m = model();
     // #169: the last run's note when it could not update the default branch
-    const note = V().updateNote(cur.update);
+    // #161: the issues waiting for the Product Owner (po-queue.js)
+    const note = V().updateNote(cur.update) + (window.PoQueue?.html(cur.id, 'security') || '');
     // #203: a finding filed from a run's code review is listed even when no tool has run yet
     if (!m.ran && !m.busy && !cur.view.findings?.length) return `${V().toolbar(m)}${note}${V().first(m)}`;
     return `${V().toolbar(m)}${note}${V().tiles(cur.view.counts)}${V().tools({ ...m, toolsOpen: m.toolsOpen || m.busy })}${V().packages(m)}${V().findings(m)}`;
@@ -77,6 +79,7 @@
       if (cur !== c) return;
       Object.assign(c, { tools, view, packages: packages || [], error: null });
       told(c);
+      if (!toolsOnly) window.PoQueue?.load(c.id); // #161: po-queue:changed draws again
     } catch (e) {
       if (cur !== c) return;
       c.error = errMsg(e);
@@ -151,6 +154,7 @@
     try {
       const { filed } = await api.createSecurityIssue({ projectId: c.id, findingId, prioritize, ...(advisory ? { advisory: true } : {}) });
       if (filed.where === 'advisory') showToast(t('project_security.advisory_created'));
+      else if (filed.queued) showToast(t('project_security.issue_created_queued', { issue: filed.issue })); // #161
       else showToast(t(prioritize ? 'project_security.issue_created_prioritized' : 'project_security.issue_created', { issue: filed.issue }));
     } catch (e) {
       showToast(t('project_security.could_not_create_issue'), errMsg(e));
@@ -352,6 +356,13 @@
   if (typeof onSuggestedCommandExit === 'function') {
     onSuggestedCommandExit(({ command }) => {
       if (cur?.box && rows().some((r) => r.installCommand === command)) load({ toolsOnly: true });
+    });
+  }
+  // #161: the Product Owner's queue was read again (or is being planned): the box follows
+  if (typeof document !== 'undefined') {
+    document.addEventListener('po-queue:changed', (e) => {
+      const id = /** @type {CustomEvent} */ (e).detail?.projectId;
+      if (cur?.box && cur.view && id === cur.id && !cur.creating) render();
     });
   }
 

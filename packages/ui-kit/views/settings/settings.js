@@ -82,6 +82,7 @@ async function renderSettings() {
   platform.value = state.settings.backlogPlatform || window.Platforms.DEFAULT_PLATFORM;
   $('#set-backlog-group').value = state.settings.backlogMaxGroup || 5;
   renderCostUnit();
+  renderPrioritizeMode();
   state.workflows = await api.listWorkflows();
   $('#set-backlog-refresh').value = String(state.settings.backlogRefreshHours ?? 24);
   $('#set-notif-retention').value = state.settings.notificationRetentionDays ?? 30;
@@ -338,6 +339,11 @@ const inTokens = () => I18n.costsInTokens(state.settings);
 function renderCostUnit() {
   const unit = inTokens() ? 'tokens' : 'dollars';
   document.querySelectorAll('#set-cost-unit input[name="cost-unit"]').forEach((el) => (el.checked = el.value === unit));
+}
+// #161 "Create issue and prioritize" (settings.prioritizeMode): through the Product Owner (default) or the quick rule
+function renderPrioritizeMode() {
+  const mode = state.settings?.prioritizeMode === 'quick' ? 'quick' : 'productOwner';
+  document.querySelectorAll('#set-prioritize-mode input[name="prioritize-mode"]').forEach((el) => (el.checked = el.value === mode));
 }
 // a budget field's visible label and accessible name for the chosen unit (in dollars, the markup's own texts), and a
 // muted note with the other unit's cap when one is set, since it keeps working (budget.js checks both)
@@ -752,6 +758,12 @@ registerView({
       }
     };
     $('#set-time-zone').onchange = async (e) => { state.settings = await api.setSettings({ timeZone: e.target.value }); renderTimeZone(); TimeZone.notify(); };
+    // #161: saved at once; the next "Create issue and prioritize" follows it
+    $('#set-prioritize-mode').onchange = async (e) => {
+      if (e.target.name !== 'prioritize-mode') return;
+      state.settings = await api.setSettings({ prioritizeMode: e.target.value === 'quick' ? 'quick' : 'productOwner' });
+      renderPrioritizeMode();
+    };
     // #143: saved at once; every screen reads state.settings.costUnit when it draws
     $('#set-cost-unit').onchange = async (e) => {
       if (e.target.name !== 'cost-unit') return;

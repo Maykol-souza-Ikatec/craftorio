@@ -1,5 +1,5 @@
 {
- "hash": "5b7b70cc0b25",
+ "hash": "71b6a0cec6ad",
  "entries": [
   {
    "send": "agents-window:agent",
@@ -12500,6 +12500,53 @@
    }
   },
   {
+   "channel": "refactor:applyPrioritized",
+   "method": "applyPrioritized",
+   "params": [
+    "projectId",
+    "groups"
+   ],
+   "schema": {
+    "params": {
+     "type": "object",
+     "properties": {
+      "projectId": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 200,
+       "pattern": "^(?!\\.\\.?$)[^\\\\/\\u0000]+$",
+       "title": "project id",
+       "description": "A project id (projects/<projectId>.json)."
+      },
+      "groups": {
+       "type": "array",
+       "items": {
+        "type": "object"
+       }
+      }
+     },
+     "required": [
+      "projectId",
+      "groups"
+     ]
+    },
+    "result": {
+     "type": "object",
+     "properties": {
+      "stages": {
+       "type": "array",
+       "items": {
+        "type": "integer"
+       }
+      }
+     },
+     "required": [
+      "stages"
+     ]
+    }
+   }
+  },
+  {
    "channel": "refactor:cadence",
    "method": "refactorCadence",
    "params": [
@@ -12725,6 +12772,52 @@
    }
   },
   {
+   "channel": "refactor:planPrioritized",
+   "method": "planPrioritized",
+   "params": [
+    "projectId",
+    "...opts"
+   ],
+   "schema": {
+    "params": {
+     "type": "object",
+     "properties": {
+      "projectId": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 200,
+       "pattern": "^(?!\\.\\.?$)[^\\\\/\\u0000]+$",
+       "title": "project id",
+       "description": "A project id (projects/<projectId>.json)."
+      },
+      "mock": {
+       "type": [
+        "boolean",
+        "null"
+       ]
+      }
+     },
+     "required": [
+      "projectId"
+     ]
+    },
+    "result": {
+     "type": "object",
+     "properties": {
+      "plan": {
+       "type": "object"
+      },
+      "message": {
+       "type": "object"
+      }
+     },
+     "required": [
+      "plan"
+     ]
+    }
+   }
+  },
+  {
    "channel": "refactor:prioritize",
    "method": "prioritizeRefactors",
    "params": [
@@ -12774,6 +12867,53 @@
       "at",
       "costUsd",
       "ranking"
+     ]
+    }
+   }
+  },
+  {
+   "channel": "refactor:prioritizedQueue",
+   "method": "prioritizedQueue",
+   "params": [
+    "projectId"
+   ],
+   "schema": {
+    "params": {
+     "type": "object",
+     "properties": {
+      "projectId": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 200,
+       "pattern": "^(?!\\.\\.?$)[^\\\\/\\u0000]+$",
+       "title": "project id",
+       "description": "A project id (projects/<projectId>.json)."
+      }
+     },
+     "required": [
+      "projectId"
+     ]
+    },
+    "result": {
+     "type": "object",
+     "properties": {
+      "count": {
+       "type": "integer"
+      },
+      "issues": {
+       "type": "array",
+       "items": {
+        "type": "object"
+       }
+      },
+      "estimate": {
+       "type": "object"
+      }
+     },
+     "required": [
+      "count",
+      "issues",
+      "estimate"
      ]
     }
    }
