@@ -21,7 +21,8 @@
 // #46: an optional `products:` list, what the repository releases apart from each other: `{ id, folder,
 // tag_prefix, version_command, paths? }` (folder: where its package.json or pyproject.toml is; tag_prefix:
 // its tag is the prefix and the version; version_command: writes its version and changelog, commits
-// nothing; paths: its other folders). A problem of a product is in `errors` like any other and in
+// nothing; paths: its other folders; #224 changelog: the files its release notes go to, the English source
+// first and its translations after, default `<folder>/CHANGELOG.md`). A problem of a product is in `errors` like any other and in
 // `productErrors`: the release run stops on it, never releasing the repository as one without products.
 // The other errors do not void the products: they say nothing about the workflows.
 
@@ -123,7 +124,7 @@ function repoFolder(v) {
 // #46: one product -> { id, folder, tag_prefix, version_command, paths } or the reasons it is refused
 function parseProduct(entry, i) {
   const at = `products[${i}]`;
-  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return { errors: [`${at}: a product is { id, folder, tag_prefix, version_command, paths? }.`] };
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return { errors: [`${at}: a product is { id, folder, tag_prefix, version_command, paths?, changelog? }.`] };
   const errors = [];
   const id = str(entry.id);
   if (!id) errors.push(`${at}: a product needs an id.`);
@@ -135,14 +136,17 @@ function parseProduct(entry, i) {
   if (!/^[\w./@-]*$/.test(prefix) || /^[-./]|\.\.|\/\/|@\{/.test(prefix)) errors.push(`${at}: the product's tag_prefix "${prefix}" cannot start a git tag.`);
   const paths = entry.paths == null ? [] : [].concat(entry.paths).map(repoFolder);
   if (paths.includes(null)) errors.push(`${at}: the product's paths must be folders of the repository (relative paths).`);
-  return { errors, product: { id, folder, tag_prefix: prefix, version_command: command, paths } };
+  // #224: the files its release notes go to, the source first (default: its folder's CHANGELOG.md)
+  const changelog = entry.changelog == null ? [path.posix.join(folder || '.', 'CHANGELOG.md')] : [].concat(entry.changelog).map(repoFolder);
+  if (!changelog.length || changelog.includes(null)) errors.push(`${at}: the product's changelog must be files of the repository (relative paths, the source first).`);
+  return { errors, product: { id, folder, tag_prefix: prefix, version_command: command, paths, changelog } };
 }
 
 // #46: the manifest's products, none when one of them has a problem (added to `errors`)
 function parseProducts(doc, errors) {
   if (doc.products == null) return [];
   if (!Array.isArray(doc.products)) {
-    errors.push('products must be a list of { id, folder, tag_prefix, version_command, paths? }.');
+    errors.push('products must be a list of { id, folder, tag_prefix, version_command, paths?, changelog? }.');
     return [];
   }
   const list = [];

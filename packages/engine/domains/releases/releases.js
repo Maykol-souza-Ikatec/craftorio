@@ -28,6 +28,8 @@
 // releases one at a time (`productOf`): its own version command, tag (`productTag`) and last release
 // (`writeProductVersion`). The history's releases are the main product's (`mainProduct`: the one tagged
 // vX.Y.Z); one of another product carries `product` and never counts as the last release.
+// #224: after the version, the release notes of a product's release go to its `changelog` files
+// (`writeReleaseNotes`, the section drafted by ./release-notes.js from `sinceLastRelease`).
 
 const fs = require('fs');
 const path = require('path');
@@ -50,7 +52,12 @@ const {
   releaseSemver,
   SEMVER,
 } = require('./semver');
-const { issuesOf } = require('@craftorio/shared/city-release');
+const {
+  changelogLanguage,
+  draftNotes,
+  insertSection,
+  parseChangeset,
+} = require('./release-notes');
 const { suggestVersion } = require('@craftorio/shared/release-version');
 const { writeJsonSafe } = require('../workspace/state-file');
 
@@ -488,40 +495,100 @@ async function lastProductTag(dir, product, version) {
 
 const productFolders = (product) => [product.folder, ...product.paths];
 
-// The issues the pending changesets (.changeset/<slug>-<issue>.md, or #n in the text) are about, of the
-// product's packages (one that names no package, or of a product without package.json, counts too);
-// null when the repository has no changesets.
-function changesetIssues(dir, product) {
+// The pending changesets of the product's packages ({ file: '.changeset/<name>.md', text }; one that names
+// no package, or of a product without package.json, counts too); null when the repository has none.
+function productChangesets(dir, product) {
   const folder = path.join(dir, '.changeset');
   if (!fs.existsSync(folder)) return null;
   const own = productFolders(product).map((f) => { try { return JSON.parse(fs.readFileSync(path.join(dir, f, 'package.json'), 'utf8')).name; } catch { return null; } }).filter(Boolean);
-  const found = new Set();
-  for (const file of fs.readdirSync(folder).filter((f) => f.endsWith('.md') && f !== 'README.md')) {
+  const found = [];
+  for (const file of fs.readdirSync(folder).filter((f) => f.endsWith('.md') && f !== 'README.md').sort()) {
     const text = fs.readFileSync(path.join(folder, file), 'utf8');
-    const front = /^---\r?\n([\s\S]*?)\r?\n?---/.exec(text)?.[1] || '';
-    const names = [...front.matchAll(/^\s*(['"]?)([^'":\s]+)\1\s*:/gm)].map((m) => m[2]);
+    const { names } = parseChangeset(file, text);
     if (own.length && names.length && !names.some((n) => own.includes(n))) continue;
-    const number = /-(\d+)\.md$/.exec(file);
-    for (const n of [...(number ? [Number(number[1])] : []), ...issuesOf(text)]) found.add(n);
+    found.push({ file: `.changeset/${file}`, text });
   }
   return found;
 }
 
+// The issues the pending changesets (.changeset/<slug>-<issue>.md, or #n in the text) of the product's
+// packages are about; null when the repository has no changesets.
+function changesetIssues(dir, product) {
+  const changesets = productChangesets(dir, product);
+  return changesets && new Set(changesets.flatMap((c) => parseChangeset(c.file, c.text).issues));
+}
+
 // What the product's release holds: its last tag (`previous_version`, '' without one), the issues its
-// commits since then close (`issues`), those with no changeset (`missing_changesets`) and the
-// repository's newest commits since that tag (`history`).
+// commits since then close (`issues`; #224 `merged`: each with its title, the commit's subject without
+// its "(#n)"), those with no changeset (`missing_changesets`), the pending changesets of its packages
+// (`changesets`, read before its version command consumes them) and the repository's newest commits
+// since that tag (`history`).
 async function sinceLastRelease(dir, product, version) {
   const previous = await lastProductTag(dir, product, version);
   const range = previous ? `refs/tags/${previous}..HEAD` : 'HEAD';
   const commits = await closingCommits(dir, ['--no-merges', range, '--', ...productFolders(product).map((f) => `:(literal)${f}`)]);
-  const issues = [...new Set(commits.flatMap((c) => c.issues))].sort((a, b) => a - b);
+  const titles = new Map();
+  for (const c of commits) for (const n of c.issues) if (!titles.has(n)) titles.set(n, String(c.subject || '').replace(/\s*\((#\d+[,\s]*)+\)\s*$/, '').trim());
+  const issues = [...titles.keys()].sort((a, b) => a - b);
+  const changesets = productChangesets(dir, product);
   const covered = changesetIssues(dir, product);
   return {
     previous_version: previous || '',
     issues,
+    merged: issues.map((number) => ({ number, title: titles.get(number) })),
     missing_changesets: covered ? issues.filter((n) => !covered.has(n)) : [],
+    changesets: changesets || [],
     history: await git(['log', '--oneline', '--no-decorate', '-n', String(HISTORY_LINES), range], dir),
   };
+}
+
+// #224: the local date, YYYY-MM-DD
+const today = (now = new Date()) => [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
+
+/**
+ * #224: the release notes of a product's release, after its version step: a draftNotes section per file of
+ * its `changelog` (the source in English, a `.pt-BR.md` translation with its own headings), written as the
+ * newest release and committed on `branch` (the run's), the same version's section replaced. `issues`:
+ * the merged issues ({ number, title }), `changesets`: the product's ({ file, text }), both read by the
+ * version step before its command consumed them. A mock run writes nothing and says what it would write.
+ * @param {{ dir: string, product: any, version: string, date?: string, previous?: string, issues?: object[],
+ *   changesets?: object[], mock?: boolean, branch?: string|null }} o
+ * @returns {Promise<{ files: { file: string, language: string, section: string }[], written: boolean, commit: string|null, reason: string }>}
+ */
+async function writeReleaseNotes({ dir, product, version, date = today(), previous = '', issues = [], changesets = [], mock = false, branch = null }) {
+  const files = (product.changelog?.length ? product.changelog : [path.posix.join(product.folder, 'CHANGELOG.md')]).map((file) => {
+    const language = changelogLanguage(file);
+    return { file, language, section: draftNotes({ version, date, issues, changesets, language, previous }) };
+  });
+  const names = files.map((f) => f.file).join(', ');
+  const out = { files, written: false, commit: null };
+  if (mock) return { ...out, reason: `Simulation: nothing written; a real run would add ## [${version}] - ${date} to ${names}.` };
+  const before = files.map((f) => {
+    const full = path.join(dir, f.file);
+    return fs.existsSync(full) ? fs.readFileSync(full, 'utf8') : null;
+  });
+  const after = files.map((f, i) => insertSection(before[i] ?? '# Changelog\n', f.section));
+  const changed = files.filter((f, i) => after[i] !== before[i]).map((f) => f.file);
+  if (!changed.length) return { ...out, reason: `${names} already hold the notes of ${version}.` };
+  await ensureBranch(dir, branch);
+  try {
+    files.forEach((f, i) => {
+      fs.mkdirSync(path.dirname(path.join(dir, f.file)), { recursive: true });
+      fs.writeFileSync(path.join(dir, f.file), after[i]);
+    });
+    await git(['--literal-pathspecs', 'add', '--', ...changed], dir);
+    await git([...(await identityArgs(dir)), 'commit', '-q', '--no-verify', '-m', `Release ${product.id} ${version}: release notes`, '--', ...changed], dir);
+  } catch (e) {
+    // nothing left half-done: an uncommitted change would stop Ship's local merge
+    files.forEach((f, i) => {
+      const full = path.join(dir, f.file);
+      if (before[i] == null) fs.rmSync(full, { force: true });
+      else fs.writeFileSync(full, before[i]);
+    });
+    await git(['reset', '-q', '--', ...changed], dir).catch(() => {});
+    throw e;
+  }
+  return { ...out, written: true, commit: await git(['rev-parse', 'HEAD'], dir), reason: `Added ## [${version}] - ${date} to ${changed.join(', ')} and committed it.` };
 }
 
 const untracked = async (dir) => (await git(['ls-files', '-z', '--others', '--exclude-standard'], dir)).split('\0').filter(Boolean);
@@ -673,5 +740,6 @@ module.exports = {
   tagRelease,
   testResults,
   writeProductVersion,
+  writeReleaseNotes,
   writeReleaseVersion,
 };

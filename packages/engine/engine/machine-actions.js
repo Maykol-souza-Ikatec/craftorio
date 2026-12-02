@@ -43,6 +43,7 @@ const {
   pushBase,
   shipRelease,
   writeProductVersion,
+  writeReleaseNotes,
   writeReleaseVersion,
 } = require('../domains/releases/releases');
 const {
@@ -249,6 +250,7 @@ function real() {
     // #46: the product's own version command runs as a transition's action does
     writeProductVersion: ({ passthrough = [], ...opts }) => writeProductVersion({ ...opts, mock: false, run: (cmd, o) => runCommand(cmd, { ...o, passthrough }) }),
     writeReleaseVersion: (opts) => writeReleaseVersion({ ...opts, mock: false }),
+    writeReleaseNotes: (opts) => writeReleaseNotes({ ...opts, mock: false }),
     provider: (agent, providers) => providers?.[agent.provider],
     // #159 `type: security_rerun`: the security tools run again on the checkout → { <tool id>: { raws } | { error, not_installed? } };
     // gitleaks reads the checkout's files as they are now (`target`: the finding's file), not the history
@@ -325,6 +327,7 @@ function simulated({ sequences = null } = {}) {
     // runs and writes nothing: say what a real run would set
     writeProductVersion: ({ passthrough: _, ...opts }) => writeProductVersion({ ...opts, mock: true }),
     writeReleaseVersion: (opts) => writeReleaseVersion({ ...opts, mock: true }),
+    writeReleaseNotes: (opts) => writeReleaseNotes({ ...opts, mock: true }),
     provider: () => ({ type: 'mock' }),
     // #159: nothing runs; the recorded outputs of visit `visit` (mockSequences.security_rerun: { <step>: [recording
     // per visit] }, the last one repeats; none: every tool clean, marked `unrecorded` so nothing is compared with it)

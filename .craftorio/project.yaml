@@ -16,6 +16,8 @@ products:
     folder: apps/desktop
     tag_prefix: v
     version_command: node scripts/release-product-version.js app
+    # #224 its release notes: the English source first, then its translation
+    changelog: [CHANGELOG.md, CHANGELOG.pt-BR.md]
     # the rest of its fixed group (.changeset/config.json)
     paths: [apps/web, fronts/ai, fronts/analyser, fronts/build, fronts/plan, packages/ui-kit]
   - id: engine
