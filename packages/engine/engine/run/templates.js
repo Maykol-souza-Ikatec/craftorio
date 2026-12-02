@@ -2,7 +2,7 @@
 // Templates and expressions of a run (#250, from packages/engine/engine/workflow.js): the nunjucks environment
 // (`render`, autoescape off) with the filters the workflows use (`to_yaml`, `to_json`, `shuffle(seed)`,
 // `clamp(lo, hi)`, `version_major`, `github_repo`, `pr_url`, `shell_quote`, `git_commits`, `commits_ahead`, `git_log_stat`, `git_tags`, `project_version`,
-// `filed_issues`, `developer_gaps`, `developer_output`, `e2e_scenarios`, `suite_failures`, `missing_test_ids`, `ui_files`, `ui_files_without_view`,`acceptance_findings`, `light_path`, `screen_not_reviewed`, `check_command`, `checks_off`, `expected_docs`, `issue_numbers`,
+// `filed_issues`, `developer_gaps`, `developer_output`, `developer_table_gaps`, `e2e_scenarios`, `suite_failures`, `missing_test_ids`, `ui_files`, `ui_files_without_view`,`acceptance_findings`, `light_path`, `screen_not_reviewed`, `check_command`, `checks_off`, `expected_docs`, `issue_numbers`,
 // `issue_lines`, `one_line`, `review_security_findings`, `review_security_notes`, `security_blockers`, `security_notes`, `security_notes_pr`, `security_notes_review`, `security_notes_summary`,`secret_findings`, `secret_review`, `suite_lines`, `tests_plan_text`, `translated`), `evalExpr` for `when:` conditions, and `testsPlan` (the
 // unit/E2E test inputs as the templates read them). Pure: no run state. nunjucks has no sandbox: the
 // loader's checks (`SHELL_SAFE_FILTERS`, `UNSAFE_TEMPLATE_NAMES`, #469, #474) keep templates safe.
@@ -167,6 +167,19 @@ tpl.addFilter('filed_issues', (filed, analysis) => {
 // nor to the requirements_left_out gate; it stays in the develop output of the run's summary.
 const NOT_DEVELOPER_TASK = /^[\s>*_#[\]x-]*(?:tests?|measures?|measurements?)\b[*_\s]*(?::|-|–|—|\(|$)/i;
 tpl.addFilter('developer_gaps', (gaps) => (Array.isArray(gaps) ? gaps : []).filter((g) => !NOT_DEVELOPER_TASK.test(String(g?.requirement ?? ''))));
+// #238: the incomplete rows of the developer's review table (develop's `requirements` and `reuse`): a
+// criterion with no `evidence` and no `left_out_reason`, a reuse item not used with no `why_not` (blank
+// strings count as missing). Tests/Measure criteria are never the developer's (#173), as in developer_gaps.
+// An answer without the table has no incomplete row.
+//   {% if output | developer_table_gaps | length %}
+const blank = (v) => v == null || String(v).trim() === '';
+tpl.addFilter('developer_table_gaps', (output) => {
+  const o = output && typeof output === 'object' ? output : {};
+  const requirements = (Array.isArray(o.requirements) ? o.requirements : [])
+    .filter((r) => r && !NOT_DEVELOPER_TASK.test(String(r.criterion ?? '')) && blank(r.evidence) && blank(r.left_out_reason));
+  const reuse = (Array.isArray(o.reuse) ? o.reuse : []).filter((r) => r && r.used !== true && blank(r.why_not));
+  return [...requirements, ...reuse];
+});
 
 // The steps whose agent writes the run's change on its branch (#130): `develop` (feature, fix) and `refactor`
 // (refactor.yaml), the first one a run has. The shared fragments (pr-pipeline, check-pipeline), the PR monitor's

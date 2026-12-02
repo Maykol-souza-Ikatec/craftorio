@@ -569,8 +569,9 @@ agents:
       a long output (a failing check, a log, a long diff) or a finding in code you have not
       mapped goes to a sub-agent that returns a summary; edits and the checks that decide your
       step stay in your own turn.
-      Your turn ends at green acceptance tests and a commit (#303): the code_review step reviews
-      your diff next, in its own session, so never start a sub-agent to review your diff.
+      Your turn ends at green acceptance tests, a commit and your own review of the diff against
+      the issue (#238): the code_review step reviews it next, in its own session, so never start
+      a sub-agent to review your diff.
       Work on your own branch and commit your changes there. This run has its own git
       worktree (the current folder), which starts detached at the LOCAL {{ inputs.base_branch }}:
       this workflow works locally, and the local {{ inputs.base_branch }} holds earlier local
@@ -1024,7 +1025,8 @@ steps:
     # #49: only on the turn a finding sends back, as the prompt below: on every turn it would push the develop
     # prompt over its 40K bound (#418)
     skills: ["{% if previous_step in ['secret_scan', 'secret_found'] %}secret-triage{% endif %}"]
-    # #303: no self-review pass (#179, #300) in the develop turn: the code_review step is the review
+    # #238 (replacing #303): develop reviews its diff against the issue before handing off (requirements
+    # and reuse tables, sibling checks in a fix round), in its own turn, without a reviewer sub-agent
     prompt: |
       Task: {{ inputs.task }}
 
@@ -1047,6 +1049,9 @@ steps:
       A finding that needs no production change (it asks for tests or screenshots, which the
       test writer owns, or you disagree with it): answer it in `summary` with the reason, make no
       empty commit, and set `no_change: true` when no finding of this round needed a code change.
+      For each finding, ask "same pattern elsewhere?": search the other places with the same
+      pattern or reading the same data, fix them too, and answer in `siblings_checked` (the
+      finding and the places you checked).
       {% if delegate_result and delegate_result.agent == 'test_writer' %}
       #138: the findings on the acceptance files (which you may not edit) went to the test writer
       first. Its answer:
@@ -1262,6 +1267,16 @@ steps:
       impossible in this run, each with the reason: the owner then decides whether the run goes on
       without them.
       {% endif %}
+      Before handing off, review your diff against the issue (#238): in `requirements`, one row
+      per acceptance criterion and task of the issue, `evidence` the `file:line` that answers it,
+      or null with a `left_out_reason`; in `reuse`, one row per item of the Warm Up's reuse list,
+      `used`, or a `why_not`; for each behaviour you changed, check the other places that read or
+      write the same data. A row with neither evidence nor reason sends you back here.
+      {% if previous_step == 'develop' and vars.table_returned == 'yes' and steps.develop.output | developer_table_gaps | length %}
+      Your previous answer had these rows with neither evidence nor reason, so the review was not called:
+      {{ steps.develop.output | developer_table_gaps | to_yaml }}
+      Finish them with a new commit and give each its `file:line`, or a `left_out_reason` / `why_not`.
+      {% endif %}
       {% if inputs.check_command | checks_off %}The project's rule checks are turned off for this run: run none (`checks: off`).
       {% else %}{% set checks = worktree_dir | check_command(inputs.check_command) %}Before your final answer, run the project's check command (`{{ checks or inputs.check_command or 'npm run check' }}`
       when it has one; no check command: say so) in the foreground, output in a log, fix what it
@@ -1269,15 +1284,15 @@ steps:
       orchestrator runs it again after your commit and sends failures back here.{% if checks not in ['', 'npm run check', (inputs.check_command or '') | trim] %}
       These are the project's own linter and type checker (#50): only what your change added goes
       back, leave the findings the base has.{% endif %}{% endif %}
-      Your turn ends at green acceptance tests and a commit: answer once the ```run-tests block
-      passes and the change is committed. The code_review step reviews your diff next, in its own
-      session: never start a sub-agent to review your diff.
+      Your turn ends at green acceptance tests, a commit and your review tables: answer once the
+      ```run-tests block passes and the change is committed. The code_review step reviews your diff
+      next, in its own session: never start a sub-agent to review your diff.
     # a fix round with a new commit, summary or set of files is progress, not "the same answer" (#121)
     stall:
       same_output_fields: [commit_sha, summary, files_changed]
     output_schema:
       type: object
-      required: [branch, summary, files_changed, test_notes, committed, left_out]
+      required: [branch, summary, files_changed, test_notes, committed, left_out, requirements, reuse]
       properties:
         branch:        { type: string }
         summary:       { type: string }
@@ -1327,6 +1342,34 @@ steps:
             properties:
               requirement: { type: string }
               reason:      { type: string }
+        # #238: the developer's review: each acceptance criterion with its file:line evidence or the
+        # reason it is left out, and each Warm Up reuse item used or why not (code_review verifies them)
+        requirements:
+          type: array
+          items:
+            type: object
+            required: [criterion]
+            properties:
+              criterion:       { type: string }
+              evidence:        { type: [string, 'null'] }
+              left_out_reason: { type: string }
+        reuse:
+          type: array
+          items:
+            type: object
+            required: [item, used]
+            properties:
+              item:    { type: string }
+              used:    { type: boolean }
+              why_not: { type: string }
+        # #238: a fix round's "same pattern elsewhere?" for each review finding
+        siblings_checked:
+          type: array
+          items:
+            type: object
+            properties:
+              finding:        { type: string }
+              places_checked: { type: array, items: { type: string } }
     transitions:
       # declared gaps (#98): no review is spent on work the developer says is missing. The first
       # time, back to the developer with the list (no reviewer call); any gap after that (also a new
@@ -1337,6 +1380,12 @@ steps:
         set: { gaps_returned: "yes" }
       - when: "output.left_out | developer_gaps | length"
         goto: requirements_left_out
+      # #238: a review table row with neither evidence nor reason goes back to develop once per round
+      # (vars.table_returned, reset by code_review's way back), with no model call; after that the run
+      # goes on and code_review sees the incomplete rows in the table it verifies
+      - when: "output | developer_table_gaps | length and vars.table_returned != 'yes'"
+        goto: develop
+        set: { table_returned: "yes" }
       # #670: a UI change always has screenshots: files changed under the UI folders and no screen
       # listed go back to develop once (vars.ui_screens_returned), not past the capture as "no UI".
       # #237: not when develop says why there is nothing to see (no_screens_reason, not blank) nor when
@@ -1941,6 +1990,13 @@ steps:
       {% for r in wreuse %}- `{{ r.name }}` ({{ r.path }}:{{ r.line }}): {{ r.what }}{% if r.issue %} (for issue {{ r.issue }}){% endif %}
       {% endfor %}
       {% endif %}
+      {# #238: the developer's own review, to verify, not to rebuild #}
+      {% set dev = steps.develop.output %}{% if (dev.requirements or []) | length or (dev.reuse or []) | length %}
+      The developer reviewed its diff against the issue: verify each row instead of rebuilding the
+      table (open each `file:line`; a criterion without real evidence, or with a weak reason, is a
+      spec finding; a reuse item answered `used` that the diff rewrites is a reuse finding):
+      {{ {'requirements': dev.requirements or [], 'reuse': dev.reuse or []} | to_yaml }}
+      {% endif %}
       {% if inputs.e2e_tests != 'off' %}A missing baseline of a new @visual scenario (its PNG not under features/__screenshots__/ on the branch) is blocking (#696): name the file and its update command (`npm run test:e2e:update -- --grep "@issue-<n>(?![0-9])"`), never leave it as a note.{% endif %}
       {# #203: the earlier rounds' non-blocking security notes (skills/security-review): never a new round for them #}
       {{ steps | security_notes_review }}
@@ -2077,6 +2133,8 @@ steps:
         set:
           ui_review_sent: "{% if (output.results.ui_reviewer.ui_findings or []) | selectattr('blocking') | list | length and vars.ui_review_returned != 'yes' %}yes{% else %}no{% endif %}"
           ui_review_returned: "{% if (output.results.ui_reviewer.ui_findings or []) | selectattr('blocking') | list | length %}yes{% else %}{{ vars.ui_review_returned }}{% endif %}"
+          # #238: a new round, so develop's review table may go back once more
+          table_returned: "no"
         loop:
           name: review_cycle
           max_iterations: 3
@@ -2091,6 +2149,8 @@ steps:
         set:
           ui_review_sent: "{% if (output.results.ui_reviewer.ui_findings or []) | selectattr('blocking') | list | length and vars.ui_review_returned != 'yes' %}yes{% else %}no{% endif %}"
           ui_review_returned: "{% if (output.results.ui_reviewer.ui_findings or []) | selectattr('blocking') | list | length %}yes{% else %}{{ vars.ui_review_returned }}{% endif %}"
+          # #238: a new round, so develop's review table may go back once more
+          table_returned: "no"
         loop:
           name: review_cycle
           max_iterations: 3
@@ -2099,7 +2159,7 @@ steps:
       # this review, never through test/suite/E2E/build
       - when: "(output.results.ui_reviewer.ui_findings or []) | selectattr('blocking') | list | length and vars.ui_review_returned != 'yes'"
         goto: develop
-        set: { ui_review_sent: "yes", ui_review_returned: "yes" }
+        set: { ui_review_sent: "yes", ui_review_returned: "yes", table_returned: "no" }
       # #203: unit tests written after the review → the test writer; only the existing suite → no
       # test writer. #223: the E2E scenarios were written first (acceptance_tests): the machine runs
       # them (e2e) after the suite, or right after the review when there is no suite.
