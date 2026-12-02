@@ -266,3 +266,112 @@ Then('the PRs screen lists no pull request', async ({ e2e }) => {
   await expect(pullCards(screen(page))).toHaveCount(0);
   for (const key of Object.values(GROUPS)) await expect(pullCards(groupOf(screen(page), key))).toHaveCount(0);
 });
+
+// ---- #225: the Preview tab reads the platform's open, merged and closed pull requests -----------------
+//
+// What the Preview exposes (the renderer's contract for these steps; pulls-preview.js):
+// - data-testid="pulls-tab-preview"          the PRs screen's "Preview" tab (exists, #215)
+// - data-testid="pulls-preview"              the Preview's box (exists)
+// - data-testid="pulls-preview-state-tab"    NEW: one per state, data-state="open" | "merged" | "closed",
+//                                            its text the state's name ("Open", "Merged", "Closed"); inside it
+//   data-testid="pulls-preview-count"        NEW: how many pull requests the state holds (the number only)
+// - data-testid="pulls-preview-entry"        a pull request of the list (exists), data-number="<n>"; inside a
+//                                            merged or closed one
+//   data-testid="pulls-preview-closed-by"    NEW: "Merged by <login> · <age>" (or "Closed · <age>"), the age in
+//                                            the Preview's words ("3 h ago")
+// - data-testid="pulls-preview-search"       NEW: the text search (an input), it narrows the list as I type
+// - data-testid="pulls-preview-empty"        NEW: the list's empty result, "No pull request matches these filters."
+// The state tabs and the search may sit in the screen's head (the tools slot), so they are looked for in the
+// whole PRs screen; the entries in the Preview's box.
+
+const preview = (page) => screen(page).getByTestId('pulls-preview');
+const previewEntries = (page) => preview(page).getByTestId('pulls-preview-entry');
+const previewEntry = (page, number) => previewEntries(page).and(page.locator(`[data-number="${number}"]`));
+const stateTab = (page, state) => screen(page).getByTestId('pulls-preview-state-tab').and(page.locator(`[data-state="${String(state).toLowerCase()}"]`));
+const HOUR = 60 * MINUTE;
+
+// a row of the table → gh's `pr view --json` answer; an open one is ready to merge (#812's fields)
+function pullInState(e2e, row) {
+  const number = Number(row.number);
+  const state = String(row.state || 'open').trim().toLowerCase();
+  expect(['open', 'merged', 'closed'], `a pull request's state (open, merged, closed): "${row.state}"`).toContain(state);
+  const open = pullOf(e2e, { ...row, state: 'ready to merge' });
+  if (state === 'open') return open;
+  const at = new Date(Date.now() - Number(row['hours ago'] || 1) * HOUR).toISOString();
+  const by = String(row.by || '').trim() || 'e2e-owner';
+  if (state === 'merged') return { ...open, number, state: 'MERGED', mergeStateStatus: 'UNKNOWN', mergedAt: at, closedAt: at, mergedBy: { login: by }, mergeCommit: { oid: `e2e225merge${number}` } };
+  return { ...open, number, state: 'CLOSED', closedAt: at, mergedAt: null, mergedBy: null };
+}
+
+// | number | title | author | state (open / merged / closed) | by (who merged it) | hours ago (when) |
+Given('the app is open with these pull requests on the platform:', async ({ e2e }, table) => {
+  await e2e.open({ env: { CRAFTORIO_E2E_PR_FILE: PR_FILE } });
+  const pulls = table.hashes().map((row) => pullInState(e2e, row));
+  writePulls(e2e, pulls);
+  e2e.pulls = pulls;
+  await reloadWithPulls(e2e);
+});
+
+When('I open the PRs screen\'s Preview tab', async ({ e2e }) => {
+  const page = e2e.window;
+  await expect(screen(page)).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await screen(page).getByTestId('pulls-tab-preview').click({ timeout: LOAD_TIMEOUT });
+  await expect(preview(page)).toBeVisible({ timeout: LOAD_TIMEOUT });
+});
+
+Then('the Preview\'s state tabs read:', async ({ e2e }, table) => {
+  const page = e2e.window;
+  for (const row of table.hashes()) {
+    const tab = stateTab(page, row.state);
+    await expect(tab, `the Preview's "${row.state}" tab`).toBeVisible({ timeout: READ_TIMEOUT });
+    await expect(tab).toContainText(row.state);
+    await expect(tab.getByTestId('pulls-preview-count'), `the count of the "${row.state}" tab`).toHaveText(String(row.count), { timeout: READ_TIMEOUT });
+  }
+});
+
+When('I open the Preview\'s {string} tab', async ({ e2e }, state) => {
+  await stateTab(e2e.window, state).click({ timeout: READ_TIMEOUT });
+});
+
+async function expectPreviewLists(page, numbers) {
+  await expect(preview(page)).toBeVisible({ timeout: LOAD_TIMEOUT });
+  const listed = async () => (await previewEntries(page).evaluateAll((els) => els.map((el) => Number(el.getAttribute('data-number'))))).sort((x, y) => x - y);
+  await expect.poll(listed, { timeout: READ_TIMEOUT }).toEqual([...numbers].sort((x, y) => x - y));
+}
+
+Then('the Preview lists only the pull requests #{int} and #{int}', async ({ e2e }, a, b) => {
+  await expectPreviewLists(e2e.window, [a, b]);
+});
+
+Then('the Preview lists only the pull request #{int}', async ({ e2e }, n) => {
+  await expectPreviewLists(e2e.window, [n]);
+});
+
+Then('the Preview lists no pull request', async ({ e2e }) => {
+  await expectPreviewLists(e2e.window, []);
+});
+
+Then('the pull request #{int} in the Preview says it was merged by {string} {int} hours ago', async ({ e2e }, number, who, hours) => {
+  const page = e2e.window;
+  const entry = previewEntry(page, number);
+  await expect(entry, `the pull request #${number} in the Preview`).toHaveCount(1, { timeout: READ_TIMEOUT });
+  const title = e2e.pulls?.find((p) => p.number === number)?.title;
+  if (title) await expect(entry).toContainText(title);
+  const closed = entry.getByTestId('pulls-preview-closed-by');
+  await expect(closed).toBeVisible({ timeout: READ_TIMEOUT });
+  await expect(closed).toContainText(/\bMerged\b/);
+  await expect(closed).toContainText(new RegExp(`\\bby\\s+${escapeRe(who)}\\b`));
+  await expect(closed).toContainText(new RegExp(`\\b${hours}\\s*(h|hours?)\\s+ago\\b`));
+});
+
+When('I search the Preview for {string}', async ({ e2e }, text) => {
+  const search = screen(e2e.window).getByTestId('pulls-preview-search');
+  await expect(search).toBeVisible({ timeout: READ_TIMEOUT });
+  await search.fill(text);
+});
+
+Then('the Preview says no pull request matches', async ({ e2e }) => {
+  const empty = preview(e2e.window).getByTestId('pulls-preview-empty');
+  await expect(empty).toBeVisible({ timeout: READ_TIMEOUT });
+  await expect(empty).toContainText(/no pull request matches/i);
+});
