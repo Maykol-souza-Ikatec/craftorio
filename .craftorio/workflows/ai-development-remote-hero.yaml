@@ -547,8 +547,11 @@ agents:
     effort: "{{ '' if (inputs.developer_effort or 'default') == 'default' else inputs.developer_effort }}"
     session: handoff
     # #302: a turn ends after 40 model requests (about 150K of context), wraps up with a commit and
-    # its note, and the step continues in a fresh session from that note
-    max_requests: 40
+    # its note, and the step continues in a fresh session from that note.
+    # #236: develop's first visit gets 60 at complexity 3 and above or unknown (0/missing counts as 3,
+    # like DEFAULT_COMPLEXITY in packages/shared/issue-complexity.js), 40 below 3; fix rounds (develop
+    # visited again, or a later step delegated to the developer once develop has an output) keep 40
+    max_requests: "{{ 40 if (steps.develop.output or (steps.develop.visits or 0) > 1 or ((inputs.complexity or 0) | int) in [1, 2]) else 60 }}"
     # subagents: exploration sub-agents map the code, so the main context stays small
     capabilities: { tools: [read, edit, write, *toolchains], web: false, subagents: true }
     # tests first: the developer may add its own internal tests; the acceptance tests written before
