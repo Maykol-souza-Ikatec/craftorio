@@ -8,6 +8,8 @@
 // (mockSequences.probes: every pr_checks poll of the step ci answers none), captured once its Merge
 // station says "waiting for the PR's checks (none yet)"; started with api.startRun, as the E2E steps do,
 // since the Start panel has no probe scenario.
+// --workflow release.yaml (#224): the project is a repository with one product tagged v1.0.0 and three
+// merged issues since, so --stop-at ship shows the Ship gate with the drafted release notes.
 
 const fs = require('fs');
 const path = require('path');
@@ -33,9 +35,54 @@ const DEMO_DEPENDENCY_CHANGES = [
   { name: 'express', version: '4.21.2', from: '4.19.2', direct: true, reason: 'bump express to 4.21.2', registry: clean, alternatives: [] },
 ];
 
+// #224: --workflow release.yaml --stop-at ship shows the Ship gate with the release notes the notes step
+// drafted: the project declares one product (`app`, with an English changelog and its pt-BR translation),
+// tagged v1.0.0, then three merged issues since, one with a changeset and two without (the gate lists them)
+const RELEASE_MANIFEST = [
+  'version: 1', 'products:',
+  '  - id: app', '    folder: .', '    tag_prefix: "v"', '    version_command: node bump.js',
+  '    changelog: [CHANGELOG.md, CHANGELOG.pt-BR.md]', '',
+].join('\n');
+const RELEASE_COMMITS = [
+  ['Health endpoint for the load balancer (#41)', { 'server.js': '// health\n', '.changeset/health-41.md': '---\n"demo-app": minor\n---\n\nA /health endpoint the load balancer can poll.\n' }],
+  ['Dark mode keeps the chosen accent colour (#42)', { 'theme.js': '// accent\n' }],
+  ['Fix the date filter of the orders list (#43)', { 'orders.js': '// filter\n' }],
+];
+
+function demoReleaseRepo(ws, folder) {
+  const origin = path.join(ws.root, 'my-projects', 'demo-app.git');
+  gitRepo(path.dirname(origin))(['init', '-q', '--bare', '-b', 'main', origin]);
+  const git = gitRepo(folder);
+  git(['init', '-q', '-b', 'main']);
+  git(['remote', 'add', 'origin', origin]);
+  const write = (files) => Object.entries(files).forEach(([name, text]) => {
+    fs.mkdirSync(path.dirname(path.join(folder, name)), { recursive: true });
+    fs.writeFileSync(path.join(folder, name), text);
+  });
+  write({
+    '.craftorio/project.yaml': RELEASE_MANIFEST,
+    'bump.js': '// a simulation never runs it\n',
+    'check.js': '\n',
+    '.changeset/README.md': 'Pending changes, one file each.\n',
+    'CHANGELOG.md': '---\ntranslation: CHANGELOG.pt-BR.md\n---\n\n# Changelog\n\n## [1.0.0] - 2026-11-01\n\nFirst release.\n\n### Added\n- Orders list (#1).\n',
+    'CHANGELOG.pt-BR.md': '---\nsource: CHANGELOG.md (English)\n---\n\n# Changelog\n\n## [1.0.0] - 2026-11-01\n\nPrimeira release.\n\n### Adicionado\n- Lista de pedidos (#1).\n',
+  });
+  fs.writeFileSync(path.join(folder, 'package.json'), JSON.stringify({ name: 'demo-app', private: true, version: '1.0.0', scripts: { start: 'node server.js' } }, null, 2));
+  git(['add', '-A']);
+  git(['commit', '-q', '-m', 'Release 1.0.0'], '2026-11-01T10:00:00Z');
+  git(['tag', 'v1.0.0']);
+  RELEASE_COMMITS.forEach(([title, files], i) => {
+    write(files);
+    git(['add', '-A']);
+    git(['commit', '-q', '-m', `${title}\n\nCloses #${41 + i}`], `2026-11-${10 + i}T10:00:00Z`);
+  });
+  git(['push', '-q', 'origin', 'main', 'v1.0.0']);
+}
+
 function seed({ args, project, ws }) {
   writeDemoPackage(project.folder);
   if (args.workflow === 'backlog-refresh.yaml') demoLocalOrigin(ws, project.folder);
+  if (args.workflow === 'release.yaml' && project.folder) demoReleaseRepo(ws, project.folder);
   if (args.stopAt === 'dependency_gate') process.env.CRAFTORIO_E2E_DEPENDENCY_CHANGES = JSON.stringify(DEMO_DEPENDENCY_CHANGES);
 }
 
