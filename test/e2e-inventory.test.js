@@ -272,10 +272,8 @@ test('#216 e2e-suites.json has the 24 screen suites, each with its source globs'
   assert.deepEqual(suites.map((s) => `${s.front}/${s.suite}`).sort(), SUITE_IDS);
   for (const s of suites) {
     assert.ok(Array.isArray(s.sources) && s.sources.length > 0, `${s.front}/${s.suite} has source globs`);
-    assert.ok(Array.isArray(s.features) && s.features.length > 0, `${s.front}/${s.suite} has feature files`);
   }
-  const files = suites.flatMap((s) => s.features);
-  assert.deepEqual(files.filter((f, i) => files.indexOf(f) !== i), [], 'a feature file is in one suite only');
+  // #217: a suite's feature files are those of its folder (test/e2e-screen-suites-217.test.js)
 });
 
 test('#216 every feature file of the repository has a suite', () => {
@@ -283,7 +281,6 @@ test('#216 every feature file of the repository has a suite', () => {
   assert.deepEqual(inv.unassigned, []);
   assert.deepEqual(inv.loadErrors.map((e) => `${e.file}: ${e.message}`), [], 'every step file loads');
   assert.deepEqual(inv.unmatchedSources.map((u) => `${u.suite}: ${u.glob}`), [], 'every source glob matches a source file');
-  assert.equal(inv.totals.featureFiles, readSuites().flatMap((s) => s.features).length);
   assert.ok(inv.totals.scenarios > 0 && inv.totals.stepDefinitions > 0);
   assert.deepEqual([...new Set(inv.scenarios.map((s) => s.suite))].sort(), SUITE_IDS);
 });
