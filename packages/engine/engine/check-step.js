@@ -245,17 +245,24 @@ async function runGuards(dir, list, { env, logFile, onLog, platform, run, signal
   const one = async (file, i) => {
     const command = `node --test ${shellArg(file, platform)}`;
     const log = logFile.replace(/(\.log)?$/, `-guard-${i + 1}.log`);
-    fs.mkdirSync(path.dirname(log), { recursive: true });
-    fs.rmSync(log, { force: true });
-    onLog?.({ command, logFile: log });
-    const r = await run({ command, cwd: dir, env, timeoutMs, signal, logFile: log, sweep: false });
-    const lines = r.code === 0 ? [] : findingLines(readLog(log)).filter((l) => !STACK_NOISE.test(l));
-    return { file, log, code: r.code, why: whyOf(r, timeoutMs), lines };
+    try {
+      fs.mkdirSync(path.dirname(log), { recursive: true });
+      fs.rmSync(log, { force: true });
+      onLog?.({ command, logFile: log });
+      const r = await run({ command, cwd: dir, env, timeoutMs, signal, logFile: log, sweep: false });
+      const lines = r.code === 0 ? [] : findingLines(readLog(log)).filter((l) => !STACK_NOISE.test(l));
+      return { file, log, code: r.code, why: whyOf(r, timeoutMs), lines };
+    } catch (e) {
+      if (signal?.aborted) throw e;
+      // a guard that cannot be run (spawn EMFILE, a log that cannot be written) fails, never passes by its absence
+      return { file, log, code: -1, why: `could not be run: ${e.message}`, lines: [`${file}: ${e.message}`] };
+    }
   };
   const workers = Math.floor(Number(testWorkers)) || MACHINE.UNKNOWN_TEST_WORKERS;
   const results = [];
-  // aborted (the run stopped): the guards already done, none started after
-  await pool(files, workers, async (file, i) => { results[i] = await one(file, i); }, signal).catch(() => null);
+  // aborted (the run stopped): the guards already done, none started after; any other error is not swallowed
+  await pool(files, workers, async (file, i) => { results[i] = await one(file, i); }, signal)
+    .catch((e) => { if (!signal?.aborted) throw e; });
   return results.filter(Boolean);
 }
 
