@@ -348,6 +348,7 @@
       "suite": "settings",
       "features": [
         "features/200-rust-build-cache.feature",
+        "features/215-lab-screens-developer-mode.feature",
         "features/740-settings-clis.feature",
         "features/97-orchestrator-ai-choice.feature",
         "features/account.feature",
