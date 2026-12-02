@@ -42,9 +42,8 @@ const { createServer } = require('../../server');
 // security:createPackageIssue, security:fixAllWithoutMajor removed; #192: mockups:retry-screen and
 // mockups:delete-screen; #194: provider and model on mockups:create-screen, recreate, chat and estimate; #196:
 // security:installTool, security:tools' rows `installDownload` and `installError`; #198: onboarding:switch-ssh;
-// #200: buildCache:info and buildCache:clear; #203: security:addReviewFinding, findings' source, runId, private; #155: actionlint in the security tool ids; #226: pulls:detail; #227: pulls:files, pulls:viewed and pulls:detail's files).
-// #200: buildCache:info and buildCache:clear; #203: security:addReviewFinding, findings' source, runId, private; #155: actionlint in the security tool ids; #226: pulls:detail; #228: pulls:detail's threads and reviews, the review
-// actions and the draft's channels).
+// #200: buildCache:info and buildCache:clear; #203: security:addReviewFinding, findings' source, runId, private; #155: actionlint in the security tool ids; #226: pulls:detail; #227: pulls:files, pulls:viewed and pulls:detail's files;
+// #228: pulls:detail's threads and reviews, the review actions and the draft's channels).
 const MAIN_CONTRACT = 'b093c3df851b';
 const TOKEN = 'test-token-0123456789';
 

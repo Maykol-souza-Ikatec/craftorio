@@ -519,7 +519,7 @@
     // "since my review" filters only when the platform says what changed since (#227: null when the owner never reviewed)
     const since = d.sinceReview || { commits: [], files: [] };
     const filtered = ui.since && since.files.length;
-    const files = d.files.filter((f) => !filtered || since.files.includes(f.path) || f.viewed).map((f) => `<button type="button" class="pulls-file mono${f.path === path ? ' on' : ''}${f.viewed ? ' seen' : ''}" data-testid="pr-review-file" data-path="${esc(f.path)}" data-pp-act="file" data-value="${esc(f.path)}" aria-pressed="${f.path === path}"><span class="pulls-kind pulls-kind-${kind(f.status)}">${kind(f.status)}</span><span class="text-cut" title="${esc(f.path)}">${esc(base(f.path))}</span>${f.fixRound ? pill('run', L('round_n', { round: f.fixRound })) : f.viewed ? `<span class="small">✓ ${esc(L('viewed'))}</span>` : lines(f)}</button>`).join('');
+    const files = d.files.filter((f) => !filtered || since.files.includes(f.path) || f.viewed).map((f) => `<button type="button" class="pulls-file mono${f.path === path ? ' on' : ''}${f.viewed ? ' seen' : ''}" data-testid="pr-review-file" data-path="${esc(f.path)}" data-pp-act="review-file" data-value="${esc(f.path)}" aria-pressed="${f.path === path}"><span class="pulls-kind pulls-kind-${kind(f.status)}">${kind(f.status)}</span><span class="text-cut" title="${esc(f.path)}">${esc(base(f.path))}</span>${f.fixRound ? pill('run', L('round_n', { round: f.fixRound })) : f.viewed ? `<span class="small">✓ ${esc(L('viewed'))}</span>` : lines(f)}</button>`).join('');
     // #227: a large file's diff, once read alone (pulls:files with its path), shows here too
     const diff = path ? d.diffs[path] || ui.fileDiffs[path] : null;
     const drafted = new Set(d.reviewDraft.comments.filter((c) => c.path === path).map((c) => c.line));
@@ -794,8 +794,15 @@
       if (act === 'composer-to' && ui.composer) ui.composer.to = value && value === ui.platform ? value : 'agent';
       else if (act === 'composer-cancel') ui.composer = null;
       else if (act === 'thread-toggle') { const id = el.dataset.thread; if (ui.expanded.has(id)) ui.expanded.delete(id); else ui.expanded.add(id); }
-      // #227's Files changed rows carry data-path (onFilesClick); the review's file list, data-value
-      else if (act === 'file' && !el.dataset.path) { ui.file = value; ui.composer = null; }
+      // the review's file list has its own act (#227's Files changed rows are 'file', onFilesClick); a file
+      // absent from the detail's diffs (a large one) is read alone, like in Files changed
+      else if (act === 'review-file') {
+        ui.file = value;
+        ui.composer = null;
+        const p = selected();
+        const d = p && detailOf(p);
+        if (d && value && !d.diffs[value] && !ui.fileDiffs[value] && !chosenCommit()) { loadFileDiff(p, value); return true; }
+      }
       else return false;
       draw(box);
     }
@@ -816,9 +823,19 @@
       return;
     }
     if (act === 'select') ui.selected = Number(el.dataset.number);
-    else if (act === 'details') {
+    else if (act === 'details' || act === 'review') openPull(act);
+    else if (act === 'inbox') ui.screen = act;
+    else if (act === 'tab') ui.tab = value;
+    else if (act === 'since') { ui.since = value === 'true'; if (leaveCommit()) return; }
+    else if (act === 'file' || act === 'commit' || act === 'viewed' || act === 'commit_clear') { onFilesClick(el, act); return; }
+    draw(box);
+  }
+
+  // the selected PR's Details or Review screen
+  function openPull(act) {
+    const p = selected();
+    if (act === 'details') {
       // #226: from the list, the selected PR's detail is read again (back from the review keeps the one read)
-      const p = selected();
       if (p && (ui.screen === 'inbox' || ui.detailFor !== p.url)) {
         // #227: a new detail forgets the open file, the files read alone and the chosen commit
         Object.assign(ui, { openFile: null, fileDiffs: {}, fileLoading: null, fileError: null, commit: null });
@@ -828,19 +845,12 @@
       }
       ui.screen = 'details';
       ui.tab = 'requests';
+      return;
     }
-    else if (act === 'review') {
-      // #228: the review needs the PR's files (its detail) and its draft, read again on each opening
-      const p = selected();
-      if (p && ui.detailFor !== p.url) { resetWrites(); loadDetail(p); }
-      if (p) loadDraft(p);
-      ui.screen = 'review';
-    }
-    else if (act === 'inbox') ui.screen = act;
-    else if (act === 'tab') ui.tab = value;
-    else if (act === 'since') { ui.since = value === 'true'; if (leaveCommit()) return; }
-    else if ((act === 'file' && el.dataset.path) || act === 'commit' || act === 'viewed' || act === 'commit_clear') { onFilesClick(el, act); return; }
-    draw(box);
+    // #228: the review needs the PR's files (its detail) and its draft, read again on each opening
+    if (p && ui.detailFor !== p.url) { resetWrites(); loadDetail(p); }
+    if (p) loadDraft(p);
+    ui.screen = 'review';
   }
 
   // #227: back to all the PR's changes; an open file whose diff was read only at the chosen commit (a large one) is

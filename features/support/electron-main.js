@@ -125,8 +125,8 @@ if (process.env.CRAFTORIO_E2E_PR_FILE) {
       if (pull.e2eReadError) throw new Error(pull.e2eReadError);
       return { data: { repository: { pullRequest: { reviewThreads: { nodes: pull.reviewThreads || [] } } } } };
     }
-    // #228: the pull's changed files with their patch (the REST answer)
-    const files = args[0] === 'api' && args.map((a) => /^repos\/[^/]+\/[^/]+\/pulls\/(\d+)\/files(\?.*)?$/.exec(a)).find(Boolean);
+    // #228: a one-PR file's changed files with their patch (the REST answer; a file of several PRs: #227's restAnswer)
+    const files = !Array.isArray(answer.pulls) && args[0] === 'api' && args.map((a) => /^repos\/[^/]+\/[^/]+\/pulls\/(\d+)\/files(\?.*)?$/.exec(a)).find(Boolean);
     if (files) {
       const pull = pullOf(answer, Number(files[1]));
       if (pull.e2eReadError) throw new Error(pull.e2eReadError);
