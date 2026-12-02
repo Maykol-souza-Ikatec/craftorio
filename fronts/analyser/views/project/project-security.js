@@ -46,7 +46,8 @@
     const m = model();
     // #169: the last run's note when it could not update the default branch
     const note = V().updateNote(cur.update);
-    if (!m.ran && !m.busy) return `${V().toolbar(m)}${note}${V().first(m)}`;
+    // #203: a finding filed from a run's code review is listed even when no tool has run yet
+    if (!m.ran && !m.busy && !cur.view.findings?.length) return `${V().toolbar(m)}${note}${V().first(m)}`;
     return `${V().toolbar(m)}${note}${V().tiles(cur.view.counts)}${V().tools({ ...m, toolsOpen: m.toolsOpen || m.busy })}${V().packages(m)}${V().findings(m)}`;
   }
 
