@@ -28,8 +28,28 @@ Feature: The PRs screen's Preview lists merged and closed pull requests too, wit
   # - `read error`: the fake platform (features/support/electron-main.js, its e2eReadError) fails
   #   `gh pr view <n|url>` of that pull request with the message; the list (`gh pr list`) still holds it.
   #   A detail that reads the PR through `gh api` too must fail there the same way.
-  @issue-225 @issue-226
-  Scenario: The Preview counts the open, merged and closed pull requests, a merged one says who merged it and when, and a pull request's details show its run, its timeline or why it cannot be read
+
+  # #227: a pull request's Files changed and Commits tabs (pulls:detail's files, diffs, commits, sinceReview;
+  # pulls:files for one commit or one large file; pulls:viewed for the owner's "Viewed" mark, kept by the app).
+  # - The signed-in account (the owner) is e2e-owner (`gh api user`).
+  # - #301's commits (features/steps/pulls.steps.js, CHANGES), oldest first:
+  #   "Add the /health endpoint" (4 h ago, CI passed: src/health.js added, src/app.js +3 -1),
+  #   "Test the /health endpoint" (4 h ago, CI failed: test/health.test.js added, fixtures/health-report.json
+  #   added, 650 lines: the large diff) and "Answer 503 while the database is down" (3 h ago, CI passed, the fix
+  #   round's commit: src/health.js +6 -2). e2e-owner never reviewed #301.
+  # - #302's commits: "Paginate the orders list" (3 h ago, CI passed: src/orders.js, test/orders.test.js), then
+  #   e2e-owner's review (changes requested, 2 h ago, on that commit), then "Read the page size from the settings"
+  #   (1 h ago, CI passed: src/orders.js, src/settings.js); ana approves after it.
+  # - The details open on all the changes ("All changes"); "Since my review" keeps the commits after the owner's
+  #   last review and the files they touch.
+  # - For the developer: the fake platform (features/support/electron-main.js) answers, in gh's vocabulary,
+  #   `gh pr view` with the pull's `files`, `commits` and `reviews` (each review with commit.oid), and these
+  #   `gh api` REST reads of the pull's repository: pulls/<n>/files (filename, status, additions, deletions,
+  #   patch), pulls/<n>/commits, pulls/<n>/reviews (commit_id), commits/<sha> (its files with their patch),
+  #   commits/<sha>/check-runs, commits/<sha>/status and compare/<base>...<head>. A read through another
+  #   command (GraphQL) must be added to the fake by the tests.
+  @issue-225 @issue-226 @issue-227
+  Scenario: The Preview counts the open, merged and closed pull requests, a merged one says who merged it and when, and a pull request's details show its run, its timeline, its files and commits or why it cannot be read
     Given the app is open with these pull requests on the platform:
       | number | title                             | author    | state  | by        | hours ago | labels     | run | read error                                                           |
       | 301    | Add a /health endpoint            | e2e-owner | open   |           |           | enhancement | yes |                                                                      |
@@ -62,17 +82,81 @@ Feature: The PRs screen's Preview lists merged and closed pull requests too, wit
       | review      | ana       |
       | fix round   |           |
       | review      | ana       |
+    When I choose "Files changed" in the pull request's details
+    Then the details' files read:
+      | file                        | status   | additions | deletions | viewed |
+      | src/app.js                  | modified | 3         | 1         | no     |
+      | src/health.js               | added    | 24        | 0         | no     |
+      | test/health.test.js         | added    | 40        | 0         | no     |
+      | fixtures/health-report.json | added    | 650       | 0         | no     |
+    When I open the file "src/app.js" in the details
+    Then the diff of "src/app.js" shows these lines:
+      | line | change  | text                                  |
+      | 2    | context | const orders = require('./orders');   |
+      | 3    | added   | const health = require('./health');   |
+      | 6    | removed | app.listen(3000);                     |
+      | 7    | added   | app.use('/health', health);           |
+      | 8    | added   | app.listen(process.env.PORT ?? 3000); |
+    When I mark the file "src/app.js" as viewed
+    And I open the file "fixtures/health-report.json" in the details
+    Then the diff of "fixtures/health-report.json" shows these lines:
+      | line | change | text           |
+      | 1    | added  | [              |
+      | 2    | added  | "probe 2",     |
+      | 650  | added  | ]              |
+    When I choose the commit "Answer 503 while the database is down" in the details
+    Then the details' files read:
+      | file          | status   | additions | deletions |
+      | src/health.js | modified | 6         | 2         |
+    When I choose "Commits" in the pull request's details
+    Then the details' commits read:
+      | message                               | author    | hours ago | CI     |
+      | Add the /health endpoint              | e2e-owner | 4         | passed |
+      | Test the /health endpoint             | e2e-owner | 4         | failed |
+      | Answer 503 while the database is down | e2e-owner | 3         | passed |
     When I open the details of the pull request #302 in the Preview
     Then the details show no run
     And the details' timeline holds, in time order:
       | event  | actor |
       | opened | maria |
       | review | ana   |
+    When I choose "Files changed" in the pull request's details
+    Then the details' files read:
+      | file                | status   | additions | deletions |
+      | src/orders.js       | modified | 32        | 6         |
+      | src/settings.js     | modified | 5         | 0         |
+      | test/orders.test.js | added    | 25        | 0         |
+    When I choose "Since my review" in the pull request's details
+    Then the details' files read:
+      | file            |
+      | src/orders.js   |
+      | src/settings.js |
+    When I choose "Commits" in the pull request's details
+    Then the details' commits read:
+      | message                              | author | hours ago | CI     |
+      | Read the page size from the settings | maria  | 1         | passed |
+    When I choose "All changes" in the pull request's details
+    Then the details' commits read:
+      | message                              | author | hours ago | CI     |
+      | Paginate the orders list             | maria  | 3         | passed |
+      | Read the page size from the settings | maria  | 1         | passed |
     When I open the Preview's "Merged" tab
     Then the Preview lists only the pull request #303
     And the pull request #303 in the Preview says it was merged by "ana" 3 hours ago
     When I open the details of the pull request #303 in the Preview
     Then the details say the pull request cannot be read: "Could not resolve to a PullRequest with the number of 303"
+    When I open "Backlog" in the sidebar
+    And I open "PRs" in the sidebar
+    And I open the PRs screen's Preview tab
+    And I open the Preview's "Open" tab
+    And I open the details of the pull request #301 in the Preview
+    And I choose "Files changed" in the pull request's details
+    Then the details' files read:
+      | file                        | viewed |
+      | src/app.js                  | yes    |
+      | src/health.js               | no     |
+      | test/health.test.js         | no     |
+      | fixtures/health-report.json | no     |
 
   @issue-225
   Scenario: A text search narrows the Preview's list and a search that matches nothing says so

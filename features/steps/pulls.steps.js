@@ -299,6 +299,7 @@ function pullInState(e2e, row) {
   const state = String(row.state || 'open').trim().toLowerCase();
   expect(['open', 'merged', 'closed'], `a pull request's state (open, merged, closed): "${row.state}"`).toContain(state);
   const open = { ...pullOf(e2e, { ...row, state: 'ready to merge' }), ...detailFieldsOf(row, number) };
+  Object.assign(open, changesOf(open)); // #227: its files and commits (CHANGES), for #301 and #302
   if (state === 'open') return open;
   const at = new Date(Date.now() - Number(row['hours ago'] || 1) * HOUR).toISOString();
   const by = String(row.by || '').trim() || 'e2e-owner';
@@ -327,6 +328,107 @@ function detailFieldsOf(row, number) {
     reviews,
     reviewRequests: [],
     ...(readError ? { e2eReadError: readError } : {}),
+  };
+}
+
+// ---- #227: a pull request's files and commits, in gh's vocabulary ----------------------------------------
+//
+// CHANGES[number]: its commits, oldest first, each { oid, message, author, min (minutes ago), ci (gh's check
+// conclusion), files: [{ path, status, additions, deletions, hunks }] }, the pull request's files as the platform
+// shows them (its whole diff: `files`, same shape) and the owner's review (e2e-owner) on one of its commits. A
+// hunk is { old, new (first line numbers), lines: [[' ' | '+' | '-', text]] }: the patch is built from it.
+// The fake platform (features/support/electron-main.js) answers gh pr view and the REST reads from these fields:
+// files / commits / reviews (gh pr view's), e2eFiles (REST pulls/<n>/files) and each commit's e2eCi / e2eFiles.
+
+const lines = (n, text) => Array.from({ length: n }, (_, i) => text(i + 1));
+const added = (texts) => ({ old: 0, new: 1, lines: texts.map((t) => ['+', t]) });
+const patchOf = (hunks) => hunks.map((h) => {
+  const olds = h.lines.filter(([k]) => k !== '+').length;
+  const news = h.lines.filter(([k]) => k !== '-').length;
+  return [`@@ -${olds ? h.old : 0},${olds} +${news ? h.new : 0},${news} @@`, ...h.lines.map(([k, t]) => `${k}${t}`)].join('\n');
+}).join('\n');
+
+const HEALTH_V1 = [
+  "const express = require('express');", '', 'const router = express.Router();', '',
+  "router.get('/', (req, res) => {", "  res.json({ status: 'ok' });", '});', '',
+  ...lines(11, (i) => `// probe ${i}: answered by the health endpoint`), 'module.exports = router;',
+]; // 20 lines
+const HEALTH_FIX = ["router.get('/', async (req, res) => {", '  const up = await req.app.locals.db.ping();', "  if (!up) return res.status(503).json({ status: 'down' });", "  res.json({ status: 'ok' });", '  return undefined;', '// the database answers within 2 s'];
+const HEALTH_V2 = [...HEALTH_V1.slice(0, 4), ...HEALTH_FIX, ...HEALTH_V1.slice(6)]; // 24 lines
+const APP_HUNKS = [{ old: 1, new: 1, lines: [
+  [' ', "const express = require('express');"], [' ', "const orders = require('./orders');"], ['+', "const health = require('./health');"], [' ', ''],
+  [' ', 'const app = express();'], [' ', "app.use('/orders', orders);"], ['-', 'app.listen(3000);'], ['+', "app.use('/health', health);"], ['+', 'app.listen(process.env.PORT ?? 3000);'],
+] }];
+const REPORT = ['[', ...lines(648, (i) => `  "probe ${i + 1}"${i < 648 ? ',' : ''}`), ']']; // 650 lines: the large diff
+const ORDERS_D1 = [{ old: 10, new: 10, lines: [...lines(4, (i) => ['-', `  return db.orders.all(); // ${i}`]), ...lines(30, (i) => ['+', `  const page${i} = paginate(db.orders, ${i});`])] }];
+const ORDERS_D2 = [{ old: 20, new: 20, lines: [['-', '  const size = 50;'], ['-', '  const max = 500;'], ['+', '  const size = settings.pageSize;'], ['+', '  const max = settings.maxPages * size;']] }];
+const ORDERS_ALL = [{ old: 10, new: 10, lines: [...lines(6, (i) => ['-', `  return db.orders.all(); // ${i}`]), ...lines(32, (i) => ['+', `  const page${i} = paginate(db.orders, ${i});`])] }];
+const SETTINGS_D2 = [{ old: 4, new: 4, lines: lines(5, (i) => ['+', `  pageSize${i === 1 ? '' : i}: 50,`]) }];
+const ORDERS_TEST = [added(lines(25, (i) => `test('page ${i}', () => expect(page(${i})).toBeTruthy());`))];
+
+const file = (p, status, additions, deletions, hunks) => ({ path: p, status, additions, deletions, hunks });
+const CHANGES = {
+  301: {
+    commits: [
+      { oid: 'e2e227c1301', message: 'Add the /health endpoint', author: 'e2e-owner', min: 240, ci: 'SUCCESS', files: [file('src/health.js', 'added', 20, 0, [added(HEALTH_V1)]), file('src/app.js', 'modified', 3, 1, APP_HUNKS)] },
+      { oid: 'e2e227c2301', message: 'Test the /health endpoint', author: 'e2e-owner', min: 235, ci: 'FAILURE', files: [file('test/health.test.js', 'added', 40, 0, [added(lines(40, (i) => `test('health ${i}', () => {});`))]), file('fixtures/health-report.json', 'added', 650, 0, [added(REPORT)])] },
+      // the fix round's commit (writeStoryRunOf's pr.fix `fixed` names it)
+      { oid: 'e2e226fix301', message: 'Answer 503 while the database is down', author: 'e2e-owner', min: 155, ci: 'SUCCESS', files: [file('src/health.js', 'modified', 6, 2, [{ old: 5, new: 5, lines: [['-', HEALTH_V1[4]], ['-', HEALTH_V1[5]], ...HEALTH_FIX.map((t) => ['+', t])] }])] },
+    ],
+    files: [
+      file('src/app.js', 'modified', 3, 1, APP_HUNKS),
+      file('src/health.js', 'added', 24, 0, [added(HEALTH_V2)]),
+      file('test/health.test.js', 'added', 40, 0, [added(lines(40, (i) => `test('health ${i}', () => {});`))]),
+      file('fixtures/health-report.json', 'added', 650, 0, [added(REPORT)]),
+    ],
+    ownerReview: null,
+  },
+  302: {
+    commits: [
+      { oid: 'e2e227d1302', message: 'Paginate the orders list', author: 'maria', min: 180, ci: 'SUCCESS', files: [file('src/orders.js', 'modified', 30, 4, ORDERS_D1), file('test/orders.test.js', 'added', 25, 0, ORDERS_TEST)] },
+      { oid: 'e2e227d2302', message: 'Read the page size from the settings', author: 'maria', min: 60, ci: 'SUCCESS', files: [file('src/orders.js', 'modified', 2, 2, ORDERS_D2), file('src/settings.js', 'modified', 5, 0, SETTINGS_D2)] },
+    ],
+    files: [
+      file('src/orders.js', 'modified', 32, 6, ORDERS_ALL),
+      file('src/settings.js', 'modified', 5, 0, SETTINGS_D2),
+      file('test/orders.test.js', 'added', 25, 0, ORDERS_TEST),
+    ],
+    // e2e-owner asks for changes on the first commit, 2 h ago: "Since my review" is the second commit
+    ownerReview: { min: 120, state: 'CHANGES_REQUESTED', body: 'Keep the page size in the settings.', on: 'e2e227d1302' },
+  },
+};
+
+const CHANGE_TYPES = { added: 'ADDED', modified: 'MODIFIED', removed: 'DELETED', renamed: 'RENAMED' };
+const restFile = (f) => ({ filename: f.path, status: f.status, additions: f.additions, deletions: f.deletions, changes: f.additions + f.deletions, patch: patchOf(f.hunks) });
+
+// a pull's #227 fields: gh pr view's files, commits, changedFiles and reviews (the owner's review added, each review
+// on a commit), the REST files (e2eFiles); none for a pull request without CHANGES
+function changesOf(pull) {
+  const c = CHANGES[pull.number];
+  if (!c) return {};
+  const head = c.commits[c.commits.length - 1].oid;
+  const commitAt = (oid) => c.commits.find((x) => x.oid === oid);
+  const onCommit = (r) => ({ ...r, commit: { oid: [...c.commits].reverse().find((x) => x.min >= (Date.now() - Date.parse(r.submittedAt)) / MINUTE)?.oid || head } });
+  const owner = c.ownerReview && { id: `PRR_${pull.number}_owner`, author: { login: 'e2e-owner' }, state: c.ownerReview.state, body: c.ownerReview.body, submittedAt: ago(c.ownerReview.min), commit: { oid: commitAt(c.ownerReview.on).oid } };
+  const reviews = [...(pull.reviews || []).map(onCommit), ...(owner ? [owner] : [])].sort((a, b) => Date.parse(a.submittedAt) - Date.parse(b.submittedAt));
+  return {
+    changedFiles: c.files.length,
+    additions: c.files.reduce((n, f) => n + f.additions, 0),
+    deletions: c.files.reduce((n, f) => n + f.deletions, 0),
+    files: c.files.map((f) => ({ path: f.path, additions: f.additions, deletions: f.deletions, changeType: CHANGE_TYPES[f.status] })),
+    e2eFiles: c.files.map(restFile),
+    commits: c.commits.map((x) => ({
+      oid: x.oid,
+      messageHeadline: x.message,
+      messageBody: '',
+      authors: [{ login: x.author, name: x.author }],
+      authoredDate: ago(x.min),
+      committedDate: ago(x.min),
+      e2eCi: x.ci,
+      e2eFiles: x.files.map(restFile),
+    })),
+    reviews,
+    latestReviews: owner ? [...(pull.latestReviews || []), { author: owner.author, state: owner.state, submittedAt: owner.submittedAt, commit: owner.commit }] : pull.latestReviews,
   };
 }
 
@@ -569,4 +671,136 @@ Then('the details say the pull request cannot be read: {string}', async ({ e2e }
   await expect(error).toContainText(why);
   await expect(detailRun(page)).toHaveCount(0);
   await expect(preview(page).getByTestId('pull-detail-timeline')).toHaveCount(0);
+});
+
+// ---- #227: a pull request's Files changed and Commits tabs -----------------------------------------------
+//
+// What the details expose (the renderer's contract for these steps; pulls-preview.js):
+// - the inspector's tabs, role="tab", named "Files changed" and "Commits" (a count badge may follow the name),
+//   aria-selected="true" on the open one
+// - the "Since my review" / "All changes" toggle: buttons with aria-pressed, shown with the Files changed and
+//   Commits tabs (in the Preview's box or the screen's head), "All changes" pressed when the details open
+// - data-testid="pull-file"                   NEW: one per file of the list, data-path="<path>", data-status="added |
+//                                             modified | removed | renamed", data-viewed="true | false"; its text
+//                                             has the path, "+<additions>" and "-<deletions>" (or "−"); a click
+//                                             opens its diff
+//   data-testid="pull-file-viewed"            NEW: in each file's row, the checkbox of the owner's mark
+//                                             (pulls:viewed), data-path="<path>"
+// - data-testid="pull-diff"                   NEW: the open file's diff, data-path="<path>"; in it
+//   data-testid="pull-diff-line"              NEW: one per line, data-kind="context | add | del", data-old and
+//                                             data-new (its numbers, empty on the side with none), the line's code
+//                                             in its text
+// - data-testid="pull-commit"                 NEW: one per commit of the Commits tab, oldest first, data-sha,
+//                                             data-ci="passed | failed | running"; its text has the message, the
+//                                             author, its age ("4 h ago") and its CI status; a click shows only
+//                                             that commit's files in Files changed
+// (the same data-testids as fronts/build/test/renderer-pulls-files-227.test.js)
+
+const detailFiles = (page) => preview(page).getByTestId('pull-file');
+const detailFile = (page, p) => detailFiles(page).and(page.locator(`[data-path="${p}"]`));
+const detailDiff = (page, p) => preview(page).getByTestId('pull-diff').and(page.locator(`[data-path="${p}"]`));
+const detailCommits = (page) => preview(page).getByTestId('pull-commit');
+const CHANGE_KINDS = { added: 'add', removed: 'del', context: 'context' };
+
+// a tab ("Files changed", "Commits") or a toggle ("Since my review", "All changes") of the details, by its name
+When('I choose {string} in the pull request\'s details', async ({ e2e }, name) => {
+  const page = e2e.window;
+  const re = new RegExp(`^\\s*${escapeRe(name)}(\\s+\\d+)?\\s*$`, 'i');
+  const target = screen(page).getByRole('tab', { name: re }).or(screen(page).getByRole('button', { name: re })).filter({ visible: true }).first();
+  await expect(target, `"${name}" in the pull request's details`).toBeVisible({ timeout: READ_TIMEOUT });
+  await target.click();
+  const chosen = async () => {
+    const selected = await target.getAttribute('aria-selected');
+    const pressed = await target.getAttribute('aria-pressed');
+    return selected === 'true' || pressed === 'true' || (selected == null && pressed == null);
+  };
+  await expect.poll(chosen, { timeout: READ_TIMEOUT, message: `"${name}" is chosen` }).toBe(true);
+});
+
+// | file | status | additions | deletions | viewed (yes / no) |: the list holds exactly these files (any order); the
+// columns left out are not checked
+Then('the details\' files read:', async ({ e2e }, table) => {
+  const page = e2e.window;
+  const rows = table.hashes();
+  const want = rows.map((r) => r.file.trim()).sort();
+  const listed = async () => (await detailFiles(page).evaluateAll((els) => els.map((el) => el.getAttribute('data-path')))).sort();
+  await expect.poll(listed, { timeout: READ_TIMEOUT, message: 'the files of the details' }).toEqual(want);
+  for (const r of rows) {
+    const f = detailFile(page, r.file.trim());
+    await expect(f).toBeVisible();
+    await expect(f).toContainText(r.file.trim());
+    if (r.status) await expect(f, `the status of ${r.file}`).toHaveAttribute('data-status', r.status.trim());
+    if (r.additions) await expect(f, `the additions of ${r.file}`).toContainText(new RegExp(`\\+\\s*${Number(r.additions)}\\b`));
+    if (r.deletions) await expect(f, `the deletions of ${r.file}`).toContainText(new RegExp(`[-−]\\s*${Number(r.deletions)}\\b`));
+    if (r.viewed) await expect(f, `${r.file} viewed`).toHaveAttribute('data-viewed', yes(r.viewed) ? 'true' : 'false', { timeout: READ_TIMEOUT });
+  }
+});
+
+When('I open the file {string} in the details', async ({ e2e }, p) => {
+  const page = e2e.window;
+  const f = detailFile(page, p);
+  await expect(f, `the file ${p} in the details`).toHaveCount(1, { timeout: READ_TIMEOUT });
+  await f.click();
+  await expect(detailDiff(page, p), `the diff of ${p}`).toBeVisible({ timeout: READ_TIMEOUT });
+});
+
+// | line (its number) | change (added / removed / context) | text (the code, trimmed) |: each line is in the diff
+Then('the diff of {string} shows these lines:', async ({ e2e }, p, table) => {
+  const page = e2e.window;
+  const diff = detailDiff(page, p);
+  await expect(diff).toBeVisible({ timeout: READ_TIMEOUT });
+  const read = async () => diff.getByTestId('pull-diff-line').evaluateAll((els) => els.map((el) => ({
+    kind: el.getAttribute('data-kind'),
+    number: String(el.getAttribute(el.getAttribute('data-kind') === 'del' ? 'data-old' : 'data-new') || '').trim(),
+    text: (el.textContent || '').replace(/\s+/g, ' ').trim(),
+  })));
+  for (const r of table.hashes()) {
+    const kind = CHANGE_KINDS[r.change.trim()];
+    expect(kind, `a line's change (${Object.keys(CHANGE_KINDS).join(', ')})`).toBeTruthy();
+    const text = r.text.replace(/\s+/g, ' ').trim();
+    const found = async () => (await read()).some((l) => l.kind === kind && l.number === String(Number(r.line)) && l.text.includes(text));
+    await expect.poll(found, { timeout: READ_TIMEOUT, message: `the diff of ${p} shows the ${r.change} line ${r.line} "${text}"` }).toBe(true);
+  }
+});
+
+When('I mark the file {string} as viewed', async ({ e2e }, p) => {
+  const page = e2e.window;
+  const box = preview(page).getByTestId('pull-file-viewed').and(page.locator(`[data-path="${p}"]`));
+  await expect(box, `the viewed mark of ${p}`).toBeVisible({ timeout: READ_TIMEOUT });
+  await box.click();
+  await expect(detailFile(page, p)).toHaveAttribute('data-viewed', 'true', { timeout: READ_TIMEOUT });
+});
+
+// in the Commits tab (opened first when its list is not shown), a click on the commit: Files changed then shows
+// only that commit's files
+When('I choose the commit {string} in the details', async ({ e2e }, message) => {
+  const page = e2e.window;
+  const row = detailCommits(page).filter({ hasText: message });
+  if (!(await row.first().isVisible().catch(() => false))) {
+    await screen(page).getByRole('tab', { name: /^\s*Commits(\s+\d+)?\s*$/i }).filter({ visible: true }).first().click({ timeout: READ_TIMEOUT });
+  }
+  await expect(row, `the commit "${message}" in the details`).toHaveCount(1, { timeout: READ_TIMEOUT });
+  await row.click();
+});
+
+// | message | author | hours ago | CI (passed / failed / running) |: the Commits tab lists exactly these, in this order
+Then('the details\' commits read:', async ({ e2e }, table) => {
+  const page = e2e.window;
+  const rows = table.hashes();
+  const commits = detailCommits(page);
+  const shown = async () => (await commits.allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim());
+  const inOrder = async () => {
+    const texts = await shown();
+    return texts.length === rows.length && rows.every((r, i) => texts[i].includes(r.message.trim()));
+  };
+  await expect.poll(inOrder, { timeout: READ_TIMEOUT, message: `the commits read ${JSON.stringify(rows.map((r) => r.message))} in this order` }).toBe(true);
+  for (const [i, r] of rows.entries()) {
+    const c = commits.nth(i);
+    await expect(c).toContainText(r.author.trim());
+    if (r['hours ago']) await expect(c, `the age of "${r.message}"`).toContainText(new RegExp(`\\b${Number(r['hours ago'])}\\s*(h|hours?)\\s+ago\\b`));
+    if (r.CI) {
+      await expect(c, `the CI of "${r.message}"`).toHaveAttribute('data-ci', r.CI.trim());
+      await expect(c).toContainText(new RegExp(`\\b${escapeRe(r.CI.trim())}\\b`, 'i'));
+    }
+  }
 });

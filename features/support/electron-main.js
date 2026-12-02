@@ -25,7 +25,9 @@
 //   real backlog:sync, with only its read of the platform's issues replaced by the cached ones, and
 //   global.craftorioE2E.backlogSyncs counts the syncs answered (#797). A file of several pull requests
 //   ({ pulls: [...] }, #812's PRs screen) answers `gh pr list` with its open ones and `gh pr view <n>` with
-//   that one; a merge or close changes only the pull request it names.
+//   that one; a merge or close changes only the pull request it names. #227: `gh api` REST reads of a pull's
+//   files, commits, reviews, a commit (its files, check runs, status) and a compare are answered from the pull's
+//   gh fields (restAnswer below).
 
 const fs = require('fs');
 const path = require('path');
@@ -115,6 +117,9 @@ if (process.env.CRAFTORIO_E2E_PR_FILE) {
     // #812: a file of several pull requests ({ pulls: [...] }): `gh pr list` answers the open ones, `gh pr view <n|url>` that one
     if (Array.isArray(answer.pulls)) {
       if (args[0] === 'pr' && args[1] === 'list') return pullsListed(answer.pulls, args);
+      // #227: the REST reads of a pull's files, commits and reviews (features/steps/pulls.steps.js changesOf)
+      const rest = args[0] === 'api' && args.map((a) => /(?:^|\/)repos\/[^/]+\/[^/]+\/((?:pulls|commits|compare)\/[^?]+)/.exec(String(a))).find(Boolean);
+      if (rest) return restAnswer(answer.pulls, rest[1]);
       if (args[0] === 'pr' && args[1] === 'view') {
         const pull = answer.pulls.find((p) => p.number === pullNumber(args[2])) || {};
         // #226: a PR that cannot be read (deleted, no access): its view fails with the file's e2eReadError, the list still shows it
@@ -132,6 +137,53 @@ if (process.env.CRAFTORIO_E2E_PR_FILE) {
     const shown = { open: ['OPEN'], merged: ['MERGED'], closed: ['CLOSED', 'MERGED'], all: ['OPEN', 'MERGED', 'CLOSED'] }[state] || ['OPEN'];
     const words = String(flag(args, '--search') || '').split(/\s+/).filter((w) => w && !w.includes(':')).map((w) => w.toLowerCase());
     return pulls.filter((p) => shown.includes(p.state) && words.every((w) => String(p.title || '').toLowerCase().includes(w)));
+  };
+  // #227: GitHub's REST answers from a pull's gh fields: pulls/<n>/files (its e2eFiles: filename, status, additions,
+  // deletions, patch), pulls/<n>/commits, pulls/<n>/reviews (commit_id), commits/<sha> (its e2eFiles),
+  // commits/<sha>/check-runs and /status (its e2eCi), compare/<base>...<head> (the commits after base, their files)
+  const restCommit = (c) => ({
+    sha: c.oid,
+    commit: { message: c.messageHeadline, author: { name: c.authors?.[0]?.name, date: c.authoredDate }, committer: { name: c.authors?.[0]?.name, date: c.committedDate } },
+    author: { login: c.authors?.[0]?.login },
+  });
+  const CI_STATE = { SUCCESS: 'success', FAILURE: 'failure', PENDING: 'pending' };
+  const restAnswer = (pulls, route) => {
+    const notFound = () => { throw new Error(`HTTP 404: Not Found (${route})`); };
+    const sameSha = (a, b) => !!a && !!b && (a.startsWith(b) || b.startsWith(a));
+    const commitOf = (sha) => pulls.flatMap((p) => p.commits || []).find((c) => sameSha(c.oid, sha));
+    let m = /^pulls\/(\d+)\/(files|commits|reviews)\/?$/.exec(route);
+    if (m) {
+      const pull = pulls.find((p) => p.number === Number(m[1])) || notFound();
+      if (pull.e2eReadError) throw new Error(pull.e2eReadError);
+      if (m[2] === 'files') return pull.e2eFiles || [];
+      if (m[2] === 'commits') return (pull.commits || []).map(restCommit);
+      return (pull.reviews || []).map((r) => ({ id: r.id, user: { login: r.author?.login }, state: r.state, body: r.body || '', submitted_at: r.submittedAt, commit_id: r.commit?.oid || null }));
+    }
+    m = /^commits\/([^/]+)(?:\/(check-runs|status))?\/?$/.exec(route);
+    if (m) {
+      const c = commitOf(m[1]) || notFound();
+      const ci = c.e2eCi || 'SUCCESS';
+      if (m[2] === 'check-runs') return { total_count: 1, check_runs: [{ name: 'CI', status: ci === 'PENDING' ? 'in_progress' : 'completed', conclusion: ci === 'PENDING' ? null : ci.toLowerCase() }] };
+      if (m[2] === 'status') return { state: CI_STATE[ci] || 'success', statuses: [{ context: 'CI', state: CI_STATE[ci] || 'success' }] };
+      return { ...restCommit(c), files: c.e2eFiles || [] };
+    }
+    m = /^compare\/([^.]+)\.\.\.?([^/]+)\/?$/.exec(route);
+    if (m) {
+      const pull = pulls.find((p) => (p.commits || []).some((c) => sameSha(c.oid, m[2]))) || notFound();
+      const list = pull.commits;
+      const from = list.findIndex((c) => sameSha(c.oid, m[1]));
+      const to = list.findIndex((c) => sameSha(c.oid, m[2]));
+      const after = list.slice(from + 1, to + 1);
+      const files = new Map();
+      for (const c of after) {
+        for (const f of c.e2eFiles || []) {
+          const was = files.get(f.filename);
+          files.set(f.filename, was ? { ...was, additions: was.additions + f.additions, deletions: was.deletions + f.deletions, changes: was.changes + f.changes, patch: `${was.patch}\n${f.patch}` } : f);
+        }
+      }
+      return { status: 'ahead', ahead_by: after.length, total_commits: after.length, commits: after.map(restCommit), files: [...files.values()] };
+    }
+    return notFound();
   };
   // #812: a PR named by its number or its URL (…/pull/<n>)
   const pullNumber = (ref) => Number((/(\d+)\/?$/.exec(String(ref || '')) || [])[1]);
