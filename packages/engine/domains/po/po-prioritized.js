@@ -42,26 +42,12 @@ const keyOfEntry = (e) => issueKey({ number: Number(e.number), ...(e.local ? { l
 const filesOfEntry = (e) => (e?.files || []).map((f) => (typeof f === 'string' ? f : f?.path || '')).filter(Boolean);
 const unique = (list) => [...new Set(list)];
 
-const SCHEMA = {
-  type: 'object',
-  required: ['summary', 'groups'],
-  properties: {
-    summary: { type: 'string' },
-    groups: {
-      type: 'array',
-      items: {
-        type: 'object',
-        required: ['issues', 'stage', 'reason'],
-        properties: {
-          name: { type: 'string' },
-          issues: { type: 'array', items: { type: ['integer', 'string'] } }, // #207: "L-<n>" a local issue
-          stage: { type: 'integer' },
-          reason: { type: 'string' },
-        },
-      },
-    },
-  },
+// a group: its issues (#207: "L-<n>" a local issue), its 1-based stage, a one-line reason; no workflow (the engine picks it)
+const GROUP = {
+  type: 'object', required: ['issues', 'stage', 'reason'],
+  properties: { name: { type: 'string' }, issues: { type: 'array', items: { type: ['integer', 'string'] } }, stage: { type: 'integer' }, reason: { type: 'string' } },
 };
+const SCHEMA = { type: 'object', required: ['summary', 'groups'], properties: { summary: { type: 'string' }, groups: { type: 'array', items: GROUP } } };
 
 const RULES = [
   'You are the Product Owner of this project. The owner prioritized the issues listed under "Prioritized issues waiting for you" (findings of the Quality and Security tabs): plan how they join the roadmap. You plan no other issue and never start a run.',
@@ -157,12 +143,37 @@ const TURN = {
   fallback: (prose) => ({ summary: prose, groups: [] }),
 };
 
+/**
+ * The Product Owner's turn on the queue (product-owner.js planPrioritized gives its helpers in `po`): `mock` the
+ * simulated answer (no model call, no cost), else one real turn under the budget; the plan recorded in the
+ * conversation (mode 'prioritized': the drawer shows it with Apply). → { plan, message, messages }
+ */
+async function plan(o, po) {
+  const { backlogDir, projectId, queue, roadmap, mock: simulated } = o;
+  /** @type {Record<string, any>} */
+  let turn = { raw: null, costUsd: 0, model: 'simulated', invalid: null };
+  if (simulated) turn.raw = mock({ queue });
+  else {
+    po.checkBudget(o.budget);
+    turn = await po.callAgent({ mode: 'prioritized', report: prompt({ queue, roadmap }), folder: o.folder, agent: o.agent, skillsDirs: o.skillsDirs, resolveCommand: o.resolveCommand, language: o.language ?? null });
+    po.recordUsage(backlogDir, { projectId, model: turn.model, tokens: turn.tokens, costUsd: turn.costUsd, sessionId: turn.sessionId });
+  }
+  const result = normalize(turn.raw, { queue, roadmap });
+  const message = po.appendMessage(backlogDir, projectId, { role: 'po', mode: 'prioritized', text: result.summary, answer: result, model: turn.model, costUsd: turn.costUsd, ...(turn.invalid ? { invalid: turn.invalid } : {}) });
+  return { plan: result, message, messages: po.readConversation(backlogDir, projectId) };
+}
+
+// what product-owner.js exports for #161 (`po` its helpers, as plan takes them)
+const poExports = (po) => ({ normalizePrioritizedPlan: normalize, planPrioritized: (o) => plan(o, po), prioritizedAutoPlanDue: autoPlanDue, prioritizedPlanEstimate: estimate, prioritizedPlanPrompt: prompt });
+
 module.exports = {
   AUTO_PLAN_QUIET_MS,
   autoPlanDue,
   estimate,
   mock,
   normalize,
+  plan,
+  poExports,
   prompt,
   SCHEMA,
   TURN,

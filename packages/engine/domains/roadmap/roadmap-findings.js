@@ -11,10 +11,12 @@ function cleanFindings(list) {
   return clean.length ? clean : null;
 }
 
-// The item's `findings` field for cleanItem: the edit's, else the stored item's, else nothing
+// The item's `findings` field for cleanItem: the edit's, else the stored item's, else nothing; with it #161's
+// `prioritizedAt` (when Create issue and prioritize placed it: refactor-cadence.js placeRefactor's few minutes window)
 function findingsField(raw, old) {
   const findings = cleanFindings(raw?.findings) || cleanFindings(old?.findings);
-  return findings ? { findings } : {};
+  const prioritizedAt = String(raw?.prioritizedAt ?? old?.prioritizedAt ?? '').trim();
+  return { ...(findings ? { findings } : {}), ...(prioritizedAt ? { prioritizedAt } : {}) };
 }
 
 module.exports = {

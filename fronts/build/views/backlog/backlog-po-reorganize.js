@@ -104,8 +104,9 @@
     return html + goes;
   }
 
-  /** The proposal of a reorganize message (see the header). */
+  /** The proposal of a reorganize message (see the header); #161: a 'prioritized' one's plan (prioritizedHtml). */
   function html(msg, m, ctx) {
+    if (msg?.mode === 'prioritized') return prioritizedHtml(msg, m, ctx);
     const a = msg?.answer;
     if (!a) return '';
     if (a.nothingPlanned) return `<p class="small muted" data-testid="po-reorganize-empty">${t('backlog_po_reorganize.nothing_planned')}</p>`;
@@ -225,6 +226,10 @@
   const askMode = (key) => (key === SUGGESTION ? 'reorganize' : null);
   // nothing planned: the note says it, the message's own text is left out
   const hidesText = (msg) => msg?.mode === 'reorganize' && !!msg.answer?.nothingPlanned;
+
+  // #161: the Quality and Security tabs' "Plan with the Product Owner (n)" (po-queue.js): the drawer opens on that
+  // project and the Product Owner plans its prioritized queue (refactor:planPrioritized); its plan is the last answer
+  window.Actions?.register('planPrioritized', (projectId) => window.BacklogPO.turn(projectId, t('backlog_po.planning_prioritized'), () => api.planPrioritized(projectId)));
 
   window.BacklogPoReorganize = {
     arrangementOf,

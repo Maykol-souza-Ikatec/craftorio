@@ -5,7 +5,8 @@
 //   (po-queue-count; `source` 'quality' | 'security'), "Plan with the Product Owner (n)" (po-queue-plan, the whole
 //   queue) and, before the click, the turn's estimate next to it (po-queue-plan-estimate: tokens or US$ as Settings ›
 //   Show costs in says, or "no estimate yet"). Nothing while no issue waits.
-// - roadmapHtml(projectId): the Roadmap's line (data-testid="roadmap-po-queue", po-queue-count), read on demand.
+// - roadmapHtml(projectId, rerender): the Roadmap's head line (data-testid="roadmap-po-queue", po-queue-count), read
+//   on demand; `rerender` runs when a later read changes what the line says.
 // - load(projectId): reads the queue again; every read sends `po-queue:changed` ({ projectId }) and the screens
 //   draw again. The plan button runs Actions planPrioritized (backlog-po.js: the drawer opens on the project and
 //   shows the Product Owner's plan to apply; the turn is a real model call outside a simulation).
@@ -51,12 +52,21 @@
     </section>`;
   }
 
-  function roadmapHtml(projectId) {
+  function lineOf(projectId) {
     const q = queues.get(projectId);
     if (projectId && !loading.has(projectId) && (!q || Date.now() - q.at > FRESH_MS)) load(projectId);
     if (!q?.count) return '';
-    return `<span class="small" data-testid="roadmap-po-queue" title="${esc(t('po_queue.roadmap_title'))}"><span class="badge" data-testid="po-queue-count">${q.count}</span> ${esc(t('po_queue.waiting'))}</span>`;
+    return `<div class="small muted rm-head-line"><span class="small" data-testid="roadmap-po-queue" title="${esc(t('po_queue.roadmap_title'))}"><span class="badge" data-testid="po-queue-count">${q.count}</span> ${esc(t('po_queue.waiting'))}</span></div>`;
   }
+  // the Roadmap's head line; `rerender` draws the Roadmap again when a read changes what the line says
+  const shown = { project: null, drawn: '', rerender: null };
+  function roadmapHtml(projectId, rerender) {
+    Object.assign(shown, { project: projectId || null, rerender, drawn: lineOf(projectId) });
+    return shown.drawn;
+  }
+  document.addEventListener('po-queue:changed', (e) => {
+    if (shown.project && /** @type {CustomEvent} */ (e).detail?.projectId === shown.project && lineOf(shown.project) !== shown.drawn) shown.rerender?.();
+  });
 
   async function plan(projectId) {
     if (planning.has(projectId)) return;

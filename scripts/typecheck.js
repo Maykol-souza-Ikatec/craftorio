@@ -59,6 +59,7 @@ const CHECKED = [
   'packages/engine/domains/po/po-labels.js',
   'packages/engine/domains/po/po-mock-epics.js',
   'packages/engine/domains/po/po-outside.js',
+  'packages/engine/domains/po/po-prioritized.js',
   'packages/engine/domains/po/po-reorganize.js',
   'packages/engine/domains/po/po-size.js',
   'packages/engine/domains/project/default-branch-update.js',

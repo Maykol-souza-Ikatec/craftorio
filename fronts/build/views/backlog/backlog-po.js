@@ -54,12 +54,10 @@
 // nothing is chosen before the answer: three suggestions in the interface's language ("+ opções" shows the others),
 // no workflow and no options; a question goes as mode 'auto' and the PO decides whether it plans or registers, and
 // each recommendation's workflow and inputs. Cost chip: only where it applies (PoCalibration.costApplies). #po-for
-// names the project; #btn-po-plan leaves Register an issue. #791: backlog-po-kinds.js; #160: backlog-po-reorganize.js.
-// #161: Actions planPrioritized (the tabs' "Plan with the Product Owner (n)") opens it and plans the prioritized
-// queue; a 'prioritized' answer is drawn by backlog-po-reorganize.js prioritizedHtml.
-// The conversation, the text box, Ask and the working line go through the agents' shared chat (#274,
-// agent-chat.js, adopting #po-chat's markup): the box empties as soon as Ask is clicked and gets the
-// question back when it fails; the pills (#po-chips, its 'pills' slot) and BacklogPO.ask send through it.
+// names the project; #btn-po-plan leaves Register an issue. #791: backlog-po-kinds.js; #160, #161 (its Actions
+// planPrioritized, BacklogPO.turn): backlog-po-reorganize.js. The conversation, the text box, Ask and the working line
+// go through the agents' shared chat (#274, agent-chat.js, adopting #po-chat's markup): the box empties as soon as Ask
+// is clicked and gets the question back when it fails; the pills (#po-chips, its 'pills' slot) and BacklogPO.ask send through it.
 // load: after robots.js agent-chat.js views/backlog/backlog.js (the button's robot is drawn and the drawer wired as it loads)
 /* global api, Robots */
 (() => {
@@ -586,11 +584,7 @@
   }
 
   const simulatedMeta = (msg) => (msg.model === 'simulated' ? { ...msg, model: t('backlog_po.simulated') } : msg); // #41: the meta in the interface language
-  const answerOf = (msg, m) => {
-    if (msg.mode === 'reorganize') return window.BacklogPoReorganize?.html(msg, m, proposalsCtx()) ?? ''; // #160
-    if (msg.mode === 'prioritized') return window.BacklogPoReorganize?.prioritizedHtml(msg, m, proposalsCtx()) ?? ''; // #161
-    return answerHtml(msg.answer, m);
-  };
+  const answerOf = (msg, m) => (['reorganize', 'prioritized'].includes(msg.mode) ? window.BacklogPoReorganize?.html(msg, m, proposalsCtx()) ?? '' : answerHtml(msg.answer, m)); // #160, #161
   const timeOf = (msg) => (msg.ts ? new Date(msg.ts).toLocaleTimeString(undefined, { timeZone: typeof TimeZone !== 'undefined' ? TimeZone.current() : undefined }) : '');
   function messageHtml(msg, m) {
     const time = timeOf(msg);
@@ -1062,35 +1056,15 @@
       if (po.mode !== 'plan') setMode('plan');
       chat.ask(question);
     },
-    // the Backlog's Send to Product Owner (#169)
-    attach,
+    attach, // the Backlog's Send to Product Owner (#169)
     open, // a `po` notification's click (#149, app.js openNotificationTarget)
     // the project whose drawer is open, for the notifications' window context (#149)
     openProjectId: () => (po.open ? po.projectId : null),
     syncSendButton,
+    turn: async (projectId, pending, call) => { actions()?.focusProject(projectId); await open(); if (po.busy) return false; Object.assign(po, { busy: true, pending, error: null, since: Date.now() }); render({ scroll: 'end' }); const ok = await call().then(() => true, (e) => { po.error = errMsg(e); return false; }); Object.assign(po, { busy: false, pending: null }); await loadHistory(projectId); render({ scroll: 'end' }); return ok; }, // #161: a turn on that project, shown as working (backlog-po-reorganize.js planPrioritized)
   };
   // #744: the Next steps card's "Open the PO" (project.js): issue mode on that project; an issue filed then marks the step done (localStorage craftorio.nextStepsPoIssue)
   window.Actions?.register('openPoIssue', async (projectId) => { actions()?.focusProject(projectId); Object.assign(po, { issueFor: projectId }); await open(); setMode('issue'); });
-  // #161: the Quality and Security tabs' "Plan with the Product Owner (n)": the drawer opens on that project and the
-  // Product Owner plans its prioritized queue (refactor:planPrioritized); its plan is the conversation's last answer
-  window.Actions?.register('planPrioritized', async (projectId) => {
-    actions()?.focusProject(projectId);
-    await open();
-    if (po.busy) return false;
-    Object.assign(po, { busy: true, pending: t('backlog_po.planning_prioritized'), error: null, since: Date.now() });
-    render({ scroll: 'end' });
-    let ok = true;
-    try {
-      await api.planPrioritized(projectId);
-    } catch (e) {
-      ok = false;
-      po.error = errMsg(e);
-    }
-    Object.assign(po, { busy: false, pending: null });
-    await loadHistory(projectId);
-    render({ scroll: 'end' });
-    return ok;
-  });
   // #263: the Product Owner in the Agents window: the same conversation, a second chat in the pane
   window.AgentsWindow?.register({
     id: 'product-owner',
