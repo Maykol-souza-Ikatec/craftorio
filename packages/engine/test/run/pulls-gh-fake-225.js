@@ -4,6 +4,10 @@
 // newest first), `--author`, `--app` and `--search` (plain words match the title; the qualifiers is:, author:,
 // -author:, review:, status: and draft: are honoured, any other one is ignored). `gh pr view` answers one PR, any
 // other read (the API: rights, login) {}. The repository acme/limited answers gh's rate limit error.
+// `gh pr list --json a,b` answers only those fields, as gh does (the list asks no `commits`: too heavy). `gh api
+// graphql` answers, after its --jq, the commits query (`pN:pullRequest(number:N){number commits{totalCount}}` →
+// [{ number, commits }]) and the totals query (`open:pullRequests(states:OPEN){totalCount}…` → { open, merged,
+// closed }); fakeGh({ graphql: false }) answers {} to every GraphQL read (an older server: the list is counted).
 // Fixtures of github.com/acme/shop: open 11 (a run's, ready), 12 (a run's, changes requested), 13 (a run's, CI
 // running), 14 (Dependabot, lint failed), 15 (no run, draft); merged 21 (a run's), 22, 23; closed 31, 32 (Renovate).
 const REPO = 'https://github.com/acme/shop';
@@ -84,16 +88,35 @@ function prList(args) {
   if (app) list = list.filter((p) => p.author.login === `app/${app}`);
   const search = flag(args, '--search');
   if (search) list = list.filter((p) => String(search).split(/\s+/).filter(Boolean).every((w) => matchesWord(p, w)));
-  return list.slice(0, Number(flag(args, '--limit') || 30));
+  list = list.slice(0, Number(flag(args, '--limit') || 30));
+  const fields = flag(args, '--json');
+  if (!fields) return list;
+  const keys = String(fields).split(',');
+  return list.map((p) => Object.fromEntries(keys.filter((k) => k in p).map((k) => [k, p[k]])));
+}
+
+// `gh api graphql -f query=… --jq …` → the commits per number, or the totals per state; {} for any other query
+function graphql(args) {
+  const query = String(args.find((a) => String(a).startsWith('query=')) || '');
+  const asked = [...query.matchAll(/pullRequest\(number:(\d+)\)/g)].map((m) => Number(m[1]));
+  if (asked.length) {
+    return asked.map((n) => ALL.find((p) => p.number === n)).filter(Boolean).map((p) => ({ number: p.number, commits: p.commits.length }));
+  }
+  if (/open:pullRequests\(states:OPEN\)/.test(query)) {
+    const count = (s) => ALL.filter((p) => p.state === s).length;
+    return { open: count('OPEN'), merged: count('MERGED'), closed: count('CLOSED') };
+  }
+  return {};
 }
 
 // → { reader(cli, args), calls: ['gh pr list …'] }; reader is run-pr.js's `reader` and the host's readPrJson
-function fakeGh() {
+function fakeGh({ graphql: answersGraphql = true } = {}) {
   const calls = [];
   const numberOf = (ref) => Number((/(\d+)\/?$/.exec(String(ref || '')) || [])[1]);
   const reader = async (cli, args = []) => {
     calls.push([cli, ...args].join(' '));
     if (args.join(' ').includes('acme/limited')) throw new Error(RATE_LIMIT);
+    if (args[0] === 'api' && args[1] === 'graphql') return answersGraphql ? graphql(args) : {};
     if (args[0] === 'pr' && args[1] === 'list') return prList(args);
     if (args[0] === 'pr' && args[1] === 'view') return ALL.find((p) => p.number === numberOf(args[2])) || {};
     return {};

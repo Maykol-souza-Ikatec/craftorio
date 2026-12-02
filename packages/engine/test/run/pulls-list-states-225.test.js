@@ -129,6 +129,29 @@ test('#225 paging: the first page holds `limit` PRs and a cursor; the cursor rea
   );
 });
 
+test('#225 paging the Closed state: one PR a page, the pages hold the closed PRs only, never a merged one', async () => {
+  const { reader } = fakeGh();
+  const opts = { reader, runs: RUNS, hasCli: () => true, state: 'closed', limit: 1 };
+  const [first] = await load().listPulls([SHOP], opts);
+  const [second] = await load().listPulls([SHOP], { ...opts, cursor: first?.nextCursor });
+  assert.deepEqual(
+    [numbers(first), first?.nextCursor != null, numbers(second), second?.nextCursor ?? null],
+    [[31], true, [32], null],
+  );
+});
+
+test('#225 counts: a platform without the totals query still counts the PRs per state', async () => {
+  const { reader } = fakeGh({ graphql: false });
+  const [shop] = await load().listPulls([SHOP], { reader, runs: RUNS, hasCli: () => true, state: 'merged' });
+  assert.deepEqual([shop?.counts, numbers(shop)], [{ open: 5, merged: 3, closed: 2 }, [21, 22, 23]]);
+});
+
+test('#225 commits: a PR whose commits cannot be counted has none (null), the list is still read', async () => {
+  const { reader } = fakeGh({ graphql: false });
+  const [shop] = await load().listPulls([SHOP], { reader, runs: RUNS, hasCli: () => true, state: 'open' });
+  assert.deepEqual([byNumber(shop, 11).commits ?? null, byNumber(shop, 11).changedFiles, shop?.error], [null, 4, null]);
+});
+
 test('#225 the platform\'s rate limit is the project\'s error, not an empty list', async () => {
   const { reader } = fakeGh();
   const [limited] = await load().listPulls([LIMITED], { reader, runs: [], hasCli: () => true, state: 'merged' });

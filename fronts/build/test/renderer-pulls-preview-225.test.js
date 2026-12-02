@@ -115,6 +115,66 @@ test('#225 an empty answer says no pull request matches, with no entry', async (
   assert.deepEqual([entries(html).length, /pulls-empty/.test(html), text(html).length > 0], [0, true, true]);
 });
 
+// ---- paging (review 1): the channel's 4th argument is the cursor; a page answers its nextCursor -----------------
+const cursorOf = (args) => args[3] ?? null;
+const paged = (second) => async (...args) => ({
+  projects: [cursorOf(args) === '2' ? second() : project(OPEN, { nextCursor: '2' })],
+});
+async function loadMore(app) {
+  await app.click('#pp-more', { dataset: { ppAct: 'more' }, within: ['#pulls-preview'] });
+  await app.settle(20);
+}
+
+test('#225 Load more reads the next page with the cursor and adds its PRs, never one twice', async () => {
+  const app = await openPreview(paged(() => project([pull(502), pull(503)])));
+  const before = box(app);
+  await loadMore(app);
+  assert.deepEqual(
+    [before.includes('data-testid="pulls-preview-more"'), said(app, '"2"'), entries(box(app)), box(app).includes('data-testid="pulls-preview-more"')],
+    [true, true, [501, 502, 503], false],
+  );
+});
+
+test('#225 scrolling to the end of the list reads the next page', async () => {
+  const app = await openPreview(paged(() => project([pull(503)])));
+  const list = { classList: { contains: (c) => c === 'pulls-list' }, scrollTop: 900, clientHeight: 100, scrollHeight: 1000 };
+  for (const fn of app.el('#pulls-preview').listeners.scroll || []) await fn({ type: 'scroll', target: list });
+  await app.settle(20);
+  assert.deepEqual([said(app, '"2"'), entries(box(app))], [true, [501, 502, 503]]);
+});
+
+test('#225 a next page that fails keeps the list and Load more, and says the error next to it', async () => {
+  const app = await openPreview(paged(() => project([], { error: RATE_LIMIT })));
+  await loadMore(app);
+  const html = box(app);
+  const errorAt = /data-testid="pulls-preview-more-error"[^>]*>([\s\S]*?)<\/p>/.exec(html);
+  assert.deepEqual(
+    [entries(html), /rate limit/i.test(text(errorAt?.[1] || '')), html.includes('data-testid="pulls-preview-more"')],
+    [[501, 502], true, true],
+  );
+});
+
+test('#225 a page where nothing matched yet, with a cursor, says so and still offers Load more', async () => {
+  const app = await openPreview(channel(() => project([], { nextCursor: '30' })));
+  const html = box(app);
+  assert.deepEqual(
+    [entries(html).length, html.includes('data-testid="pulls-preview-empty"'), html.includes('data-testid="pulls-preview-more"')],
+    [0, true, true],
+  );
+});
+
+test('#225 a PR the platform tells little about (no dates, no size) draws without NaN, undefined or 0 commits', async () => {
+  const bare = { createdAt: null, updatedAt: null, commits: null, changedFiles: null, additions: null, deletions: null, runId: null };
+  const app = await openPreview(channel((s) => (s.includes('"closed"')
+    ? project([pull(702, { ...bare, state: 'closed', group: 'others', next: { key: 'closed' }, closedAt: null })])
+    : project([pull(701, bare)]))));
+  const open = text(box(app));
+  await clickTool(app, 'pp-state-closed', { ppAct: 'state', value: 'closed' });
+  const closed = text(box(app));
+  const bad = (s) => /NaN|undefined|\b0 commits?\b/.test(s);
+  assert.deepEqual([open.includes('701'), bad(open), closed.includes('702'), bad(closed)], [true, false, true, false]);
+});
+
 test('#225 the platform\'s rate limit is shown, not an empty list', async () => {
   const app = await openPreview(channel(() => project([], { error: RATE_LIMIT, counts: { open: 0, merged: 0, closed: 0 } })));
   const html = box(app);
