@@ -299,24 +299,39 @@ test('"Last 24 hours" shows the cost, the runs finished and failed and the 24/7 
 
 // ---- the empty state ----------------------------------------------------------------------------
 
+const emptyWorkspace = (settings) => home({
+  storage: {},
+  api: {
+    listProjects: async () => [],
+    getSettings: async () => settings,
+    listWorkflows: async () => [],
+    listActiveRuns: async () => [],
+    listUnpushed: async () => [],
+    listDiscoveryCards: async () => [],
+    getBacklog: async () => null,
+    listReleases: async () => null,
+    nightWatchMorning: async () => null,
+  },
+});
+
 test('a new workspace (no project, no run) shows how to start: create a project, capture an idea, run a workflow (#255)', async () => {
-  const { app } = await home({
-    storage: {},
-    api: {
-      listProjects: async () => [],
-      getSettings: async () => ({}),
-      listWorkflows: async () => [],
-      listActiveRuns: async () => [],
-      listUnpushed: async () => [],
-      listDiscoveryCards: async () => [],
-      getBacklog: async () => null,
-      listReleases: async () => null,
-      nightWatchMorning: async () => null,
-    },
-  });
+  // "Capture an idea" opens the Inbox, a lab screen since #215: Developer mode on shows it.
+  const { app } = await emptyWorkspace({ developerMode: true });
   const empty = section(pageMarkup(app), 'home-empty');
   assert.ok(empty, 'an empty state (data-testid="home-empty")');
   for (const testid of ['home-empty-create-project', 'home-empty-capture-idea', 'home-empty-run-workflow']) {
+    const b = blocks(empty, testid)[0];
+    assert.ok(b, `a button data-testid="${testid}"`);
+    assert.match(b.tag, /^<button\b/i, `${testid} is a button`);
+  }
+});
+
+test('with Developer mode off, the empty state hides "Capture an idea" (the Inbox is a lab screen) and keeps the others (#215)', async () => {
+  const { app } = await emptyWorkspace({});
+  const empty = section(pageMarkup(app), 'home-empty');
+  assert.ok(empty, 'an empty state (data-testid="home-empty")');
+  assert.equal(blocks(empty, 'home-empty-capture-idea').length, 0, 'no button to the hidden Inbox');
+  for (const testid of ['home-empty-create-project', 'home-empty-run-workflow']) {
     const b = blocks(empty, testid)[0];
     assert.ok(b, `a button data-testid="${testid}"`);
     assert.match(b.tag, /^<button\b/i, `${testid} is a button`);
