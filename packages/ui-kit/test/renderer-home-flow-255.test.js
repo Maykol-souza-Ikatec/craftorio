@@ -214,6 +214,8 @@ test('"Last 24 hours" counts the runs finished and failed in them, the cost of t
       { runId: 'n3', status: 'running', startedAt: iso(100), costUsd: 5 },
     ] }),
     getUsage: async () => ({ spending: { day: { spentUsd: 3.5 } } }),
+    // #143: costs show in tokens by default; this test checks the dollar sums, so the owner chose dollars
+    getSettings: async () => ({ lastProject: 'p1', developerMode: true, costUnit: 'dollars' }),
     getOccupancy: async () => ({ occupancy: 0.36, activeHours: 8.6, idleNowMinutes: 0, running: 1 }),
     nightWatchMorning: async () => ({ window: { from: iso(720), to: iso(240) }, summary: { ran: 'Ran 1 run overnight.' } }),
   });
@@ -226,7 +228,10 @@ test('"Last 24 hours" counts the runs finished and failed in them, the cost of t
 });
 
 test('"Last 24 hours" shows tonight\'s cost while the Night watch is spending (#255)', async () => {
-  const app = await home({ getUsage: async () => ({ spending: { day: { spentUsd: 1 }, night: { spentUsd: 0.8, estimated: true } } }) });
+  const app = await home({
+    getSettings: async () => ({ lastProject: 'p1', developerMode: true, costUnit: 'dollars' }), // #143: the dollar figure
+    getUsage: async () => ({ spending: { day: { spentUsd: 1 }, night: { spentUsd: 0.8, estimated: true } } }),
+  });
   await app.settle(20);
   assert.equal(stat(app, 'Cost tonight'), '≈ $0.80');
   assert.equal(stat(app, 'Cost of the last watch'), undefined);

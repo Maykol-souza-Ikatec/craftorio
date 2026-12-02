@@ -19,7 +19,8 @@ async function app({ items = [] } = {}) {
     storage: { 'craftorio.currentProject': 'p1' },
     api: {
       listProjects: async () => PROJECTS,
-      getSettings: async () => ({ lastProject: 'p1' }),
+      // #215: Discovery is a lab screen, shown with Developer mode on
+      getSettings: async () => ({ lastProject: 'p1', developerMode: true }),
       listDocItems: async () => items.map((item) => ({ item, title: '', stage: 'intent', docs: [] })),
       readDoc: async (projectId, item, doc) => ({ item, doc, status: 'draft', source: { file: `docs/work/${item}/${doc}.md`, markdown: '# Intent\n' }, translation: null }),
       listDocChanges: async () => ({ changes: [], unreviewed: [], base: 'abc123' }),
