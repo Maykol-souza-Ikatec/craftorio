@@ -146,7 +146,7 @@ inputs:
     default: all
     show_if: "e2e_suite == 'run'"
     options: { all: "All lanes", default: "Default lanes" }
-    description: "All lanes: the command gets --all-lanes (scripts/e2e.js: the @slow and @webgl scenarios too). Default lanes: the command as is, for an E2E command that does not know --all-lanes."
+    description: "All lanes: the command gets --all-lanes (scripts/e2e.js: the @slow and @webgl scenarios too). Default lanes: the command as is; a roadmap's cut line picks it when the project has no e2e-suites.json."
   # #222: the exploratory suite after the whole E2E suite (Craftorio: the onboarding battery in simulation).
   # Off by default (most projects have none: a missing script would read as a red suite); the Releases
   # screen and a roadmap's cut line turn it on for a project with a test:e2e:exploratory script.

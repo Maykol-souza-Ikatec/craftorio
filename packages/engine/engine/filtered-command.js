@@ -1,0 +1,40 @@
+// The suite's command restricted to some test files (moved out of suite-step.js, #218, which re-exports
+// it): `filteredCommand(command, files, cwd)` → the command, or null when it cannot take files.
+// - npm/pnpm/yarn test: the files after `--`, the project's runner gets them;
+// - a package script without arguments of its own (#324: `npm run test:e2e -- <feature files>` reaches
+//   `playwright test` after `bddgen`; pnpm and yarn pass them on without `--`); #218: an npm script
+//   whose only arguments are flags after `--` (release.yaml's `npm run test:e2e -- --all-lanes`) gets
+//   the files after them;
+// - pytest, node --test without files of its own.
+// `cwd` (the checkout): a package script that compiles first (`tsc -p . && node --test dist/test`)
+// cannot take them, node ran the .ts source itself (ERR_MODULE_NOT_FOUND, exploratory run
+// 20261126-093311-93fd1414): null, the whole suite runs instead.
+// TEST_FILE: a test file in a command line (also suite-step.js's runningTestFiles).
+
+'use strict';
+
+const { compilesFirst, packageScript } = require('./package-script');
+
+const TEST_FILE = /[^\s"']*(?:\.(?:test|spec)\.[cm]?[jt]sx?|(?:^|[\\/])test_[^\s"'\\/]+\.py|_test\.(?:py|go))(?=["'\s]|$)/g;
+// `npm run <script>`, maybe with flags of its own after `--`
+const NPM_RUN = /^npm run(?:-script)? [\w:.-]+( -- --[\w-]+(?: --[\w-]+)*)?$/;
+
+function filteredCommand(command, files, cwd = null) {
+  const c = String(command || '').trim();
+  if (!c || !files.length) return null;
+  const script = packageScript(c, cwd);
+  if (script && compilesFirst(script)) return null;
+  const list = files.map((f) => (/[\s"&|<>^()]/.test(f) ? `"${f}"` : f)).join(' ');
+  if (/^(npm|pnpm|yarn)( run)? (test|t)$/.test(c)) return `${c} -- ${list}`;
+  const npmRun = NPM_RUN.exec(c);
+  if (npmRun) return npmRun[1] ? `${c} ${list}` : `${c} -- ${list}`;
+  if (/^(pnpm|yarn)( run)? [\w:.-]+$/.test(c)) return `${c} ${list}`;
+  if (/^((uv|poetry) run )?(python3? -m )?pytest\b/.test(c)) return `${c} ${list}`;
+  if (/^node\b.*\s--test\b/.test(c) && !new RegExp(TEST_FILE.source).test(c)) return `${c} ${list}`;
+  return null;
+}
+
+module.exports = {
+  filteredCommand,
+  TEST_FILE,
+};

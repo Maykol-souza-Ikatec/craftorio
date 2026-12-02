@@ -18,7 +18,9 @@
 //   node scripts/e2e.js --changed main -- --grep "@issue-218(?![0-9])|@smoke"
 //                                                 adds `@screen-<suite>(?![-a-z])` for each suite of
 //                                                 e2e-suites.json whose sources match a file changed since
-//                                                 main, and prints the suites chosen and the matching files
+//                                                 main, and prints the suites chosen, the matching files and
+//                                                 each suite's size (and time, after a whole run); a base it
+//                                                 cannot read is a warning and the smoke set
 //   node scripts/e2e.js --screens roadmap,backlog these suites (plus @smoke)
 // The added tags join the `--grep` that follows (or make one: `<suites>|@smoke`).
 //   node scripts/e2e.js --all-lanes               every lane: CRAFTORIO_E2E_SLOW=1 and CRAFTORIO_E2E_WEBGL=1
@@ -36,6 +38,7 @@ const {
   grepOf,
   selectE2e,
   suiteLines,
+  suiteSizes,
 } = require('./e2e-screens');
 const { DEFAULT_RESULTS, tableOf } = require('./exploratory/report');
 const { fronts } = require('./source-tree');
@@ -88,12 +91,15 @@ function selection({ screens, changed }) {
   if (changed === '') return { error: 'e2e: --changed needs a base branch or commit' };
   let files = [];
   if (changed !== null) {
-    try { files = changedFiles(changed, ROOT); } catch (e) { return { error: `e2e: cannot list the files changed since "${changed}": ${e.message}` }; }
+    // a base the checkout cannot read (a remote run's base that exists only as origin/<base>): a warning
+    // and the smoke set, never a red step with no scenario failing
+    try { files = changedFiles(changed, ROOT); } catch (e) { console.log(`E2E: warning: cannot list the files changed since "${changed}" (${String(e.message).split('\n')[0]}): no screen suite added`); }
   }
   const sel = selectE2e({ root: ROOT, files, screens });
   const unknown = screens.filter((s) => !sel.suites.some((x) => x.suite === s));
   if (unknown.length) return { error: `e2e: --screens names no suite of e2e-suites.json: ${unknown.join(', ')}` };
-  for (const line of suiteLines(sel.suites)) console.log(line);
+  const names = sel.suites.map((s) => s.suite);
+  for (const line of suiteLines(sel.suites, names.length ? suiteSizes(ROOT, names) : {})) console.log(line);
   return { suites: sel.suites.map((s) => s.suite) };
 }
 

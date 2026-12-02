@@ -12,7 +12,8 @@
 //   every detected one, comma-separated), base_branch (the repository's default branch),
 //   test_command, check_command, check_commands (#50: no workflow input, what the check runs without a
 //   check_command: the `check` script, else the linter and type checker found in the folder) and
-//   check_rewrites (those it does not run because they rewrite files: { name, why }), e2e_tests, e2e_command, ui_folders, screenshots, steps_folders and
+//   check_rewrites (those it does not run because they rewrite files: { name, why }), e2e_tests, e2e_command,
+//   e2e_selection (#218: `changed` with an e2e-suites.json, else `smoke`: hasE2eSuites), ui_folders, screenshots, steps_folders and
 //   the project's kind (backend / frontend / full-stack; #84: docs, no code; #141: npm workspaces' package.json
 //   read too, a desktop shell (electron, tauri, nw) or a main/bin entry starting a Node http server is a server). No Node assumption: an `npm …` command only
 //   when the project's package.json has that script; no E2E unless an E2E suite was found (and the
@@ -72,6 +73,9 @@ const MAX_DEPTH = 4;
 const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };
 const isDir = (p) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } };
 const exists = (folder, rel) => { try { return fs.existsSync(path.join(folder, rel)); } catch { return false; } };
+
+/** #218: whether the project maps its screens to E2E suites (e2e-suites.json): its E2E command knows --changed / --all-lanes. */
+const hasE2eSuites = (folder) => !!folder && exists(folder, 'e2e-suites.json');
 const readText = (file) => { try { return fs.readFileSync(file, 'utf8'); } catch { return ''; } };
 
 // #141: desktop shells: their main process is the project's server side
@@ -259,6 +263,8 @@ function runDefaultsWith({ project, profile = null, defaultBranch = null } = {})
     check_rewrites: checkCommand(folder) ? [] : foundChecks(folder).rewrites,
     e2e_tests: e2eOff ? 'off' : 'write_and_run',
     e2e_command: e2eOff ? '' : suite,
+    // #218: the changed screens' suites need e2e-suites.json; without it, today's @issue-<n>|@smoke
+    e2e_selection: hasE2eSuites(folder) ? 'changed' : 'smoke',
     ui_folders: noUi ? [] : facts.uiFolders,
     screenshots: noUi ? 'off' : 'changed',
     steps_folders: noUi ? [] : facts.stepsFolders,
@@ -279,6 +285,7 @@ function savedProfile(root, projectId) {
 
 module.exports = {
   detectE2eCommand,
+  hasE2eSuites,
   KINDS,
   OVERRIDABLE,
   projectFacts,

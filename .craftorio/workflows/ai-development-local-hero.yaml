@@ -304,6 +304,9 @@ inputs:
   # #218: `changed` passes `--changed <base_branch>` (scripts/e2e.js adds the suite of each screen
   # the branch changed, from e2e-suites.json); `smoke` the @smoke journeys only
   e2e_selection:
+    label_key: workflow_texts.feature_e2e_selection_label
+    help_key: workflow_texts.feature_e2e_selection_desc
+    options_key: workflow_texts.feature_e2e_selection_opt
     type: string
     enum: [changed, smoke]
     default: changed
@@ -311,7 +314,7 @@ inputs:
     group: Tests
     show_if: "e2e_tests == 'write_and_run'"
     options: { changed: Changed screens, smoke: Smoke only }
-    description: "Changed screens: the issue's scenarios, the @smoke journeys and the suite of each screen the branch changed (--changed <base branch>). Smoke only: the issue's scenarios and @smoke."
+    description: "Changed screens: the issue's scenarios, the @smoke journeys and the suite of each screen the branch changed (the command gets --changed <base branch>, read by scripts/e2e.js with e2e-suites.json). Smoke only: the issue's scenarios and @smoke; the project's run defaults pick it when the project has no e2e-suites.json."
   # #205: the evidence screenshots (the Product Owner's Cost step sets it on a roadmap item:
   # Economy off, Balanced changed, Generous all)
   screenshots:

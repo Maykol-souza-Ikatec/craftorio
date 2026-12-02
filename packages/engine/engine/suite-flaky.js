@@ -4,7 +4,8 @@
 // the branch (at most FLAKY_RERUN_MAX files: more is a broken change, not load). A failure the engine
 // or the runner made up (suite-text.js isSyntheticFailure: a dead runner group, the mock flow) names
 // no test of its file and is never rerun. An E2E scenario reruns by its own tag, anchored like #93
-// (`@issue-<n>(?![0-9])`, else its first @tag): a round with `--grep` swaps it for the tags; a round
+// (`@issue-<n>(?![0-9])`, else its first @tag): a round with `--grep` swaps it for the tags (and drops
+// #218's `--changed` / `--screens`, which would add the changed screens' suites back); a round
 // without one adds `--grep` to the command filtered to the `.feature` file. A scenario without a tag
 // reruns its whole file (or, in a `--grep` round, not at all); a command that cannot take files is not
 // rerun. A file that passes alone, with tests run (testsRan), leaves out.failures for out.flaky
@@ -18,6 +19,9 @@ const { isSyntheticFailure, plural } = require('./suite-text');
 
 const FLAKY_RERUN_MAX = 10;
 const GREP = /--grep(=|\s+)("[^"]*"|'[^']*'|\S+)/;
+// #218: scripts/e2e.js's selection (`--changed <base>`, `--screens <a,b>`) adds whole screen suites to the
+// grep: the rerun alone drops it, so only the failed scenarios' tags run
+const SELECTION = /\s--(?:changed|screens)(?:=|\s+)(?:"[^"]*"|'[^']*'|\S+)/g;
 
 // The scenario's tag to grep, anchored; null without one
 function scenarioTag(name) {
@@ -38,7 +42,7 @@ function grepOf(failures) {
 // with `--grep` the tags for a `.feature` file whose scenarios all have one.
 function aloneCommand(command, failures, filtered, file = '') {
   const grep = grepOf(failures);
-  if (GREP.test(command)) return grep ? command.replace(GREP, () => `--grep ${grep}`) : null;
+  if (GREP.test(command)) return grep ? command.replace(SELECTION, '').replace(GREP, () => `--grep ${grep}`) : null;
   const cmd = filtered();
   return cmd && grep && /\.feature$/i.test(file) ? `${cmd} --grep ${grep}` : cmd;
 }

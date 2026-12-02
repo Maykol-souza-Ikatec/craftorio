@@ -75,7 +75,7 @@ const os = require('os');
 const path = require('path');
 const { spawn } = require('child_process');
 const { classifyFailures, IN_CHANGE, OUTSIDE_CHANGE } = require('./affected-tests');
-const { compilesFirst, packageScript } = require('./package-script');
+const { filteredCommand, TEST_FILE } = require('./filtered-command'); // #218: its own module
 const { parseAgentReport } = require('./agent-test-report');
 const { childEnv: allowlistedEnv } = require('./child-env');
 const { isMissingCode, programMissing } = require('./command-missing'); // #67
@@ -247,7 +247,6 @@ function checkoutEnv(env, b) {
 
 // The test files a list of processes runs, one per process (a runner listing many files is not one):
 // what a timed-out suite had not finished.
-const TEST_FILE = /[^\s"']*(?:\.(?:test|spec)\.[cm]?[jt]sx?|(?:^|[\\/])test_[^\s"'\\/]+\.py|_test\.(?:py|go))(?=["'\s]|$)/g;
 function runningTestFiles(procs, cwd) {
   const files = new Set();
   for (const p of procs) {
@@ -365,27 +364,6 @@ function recordDuration(history, ms) {
     all[history.key] = [...(Array.isArray(all[history.key]) ? all[history.key] : []), ms].slice(-HISTORY);
     writeJson(history.file, all);
   } catch { /* a cache: the next run measures again */ }
-}
-
-// The suite's command restricted to `files`, or null when it cannot be: npm/pnpm/yarn test (the
-// files after `--`, the project's runner gets them), a package script without arguments of its own
-// (#324: `npm run test:e2e -- <feature files>` reaches `playwright test` after `bddgen`; pnpm and
-// yarn pass them on without `--`), pytest, node --test without files of its own. `cwd` (the checkout):
-// a package script that compiles first (`tsc -p . && node --test dist/test`) cannot take them, node
-// ran the .ts source itself (ERR_MODULE_NOT_FOUND, exploratory run 20261126-093311-93fd1414): the
-// whole suite runs instead.
-function filteredCommand(command, files, cwd = null) {
-  const c = String(command || '').trim();
-  if (!c || !files.length) return null;
-  const script = packageScript(c, cwd); if (script && compilesFirst(script)) return null;
-  const list = files.map((f) => (/[\s"&|<>^()]/.test(f) ? `"${f}"` : f)).join(' ');
-  if (/^(npm|pnpm|yarn)( run)? (test|t)$/.test(c)) return `${c} -- ${list}`;
-  const npmRun = /^npm run(?:-script)? [\w:.-]+( -- --[\w-]+(?: --[\w-]+)*)?$/.exec(c); // #218: flags only after `--` (release's `-- --all-lanes`)
-  if (npmRun) return npmRun[1] ? `${c} ${list}` : `${c} -- ${list}`;
-  if (/^(pnpm|yarn)( run)? [\w:.-]+$/.test(c)) return `${c} ${list}`;
-  if (/^((uv|poetry) run )?(python3? -m )?pytest\b/.test(c)) return `${c} ${list}`;
-  if (/^node\b.*\s--test\b/.test(c) && !new RegExp(TEST_FILE.source).test(c)) return `${c} ${list}`;
-  return null;
 }
 
 // Why the base check cannot run `files` on its own command line, or null: the command cannot take

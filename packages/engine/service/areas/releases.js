@@ -30,6 +30,7 @@ const { tokenFigure } = require('@craftorio/shared/session-cost');
 const { clientError } = require('../common');
 const night = require('../../domains/night/night-watch');
 const { readManifest } = require('../../domains/project/project-manifest');
+const { hasE2eSuites } = require('../../domains/project/project-run-defaults');
 const projects = require('../../domains/project/projects');
 const releases = require('../../domains/releases/releases');
 const roadmaps = require('../../domains/roadmap/roadmap');
@@ -299,6 +300,8 @@ module.exports = (ctx) => {
       // #224: the merged issues' real titles, for the release notes
       issue_titles: (next?.issues || []).filter((i) => i?.number && i.title).map((i) => `#${i.number} ${i.title}`).join('\n'),
       ...(noE2e ? { e2e_suite: 'skip' } : {}),
+      // #218: --all-lanes is scripts/e2e.js's; a project without e2e-suites.json runs its command as is
+      ...(wf.inputs?.e2e_lanes && !hasE2eSuites(project.folder) ? { e2e_lanes: 'default' } : {}),
       ...(hasExploratory ? { exploratory_suite: noExploratory ? 'skip' : 'run' } : {}),
       // #46: the screen and the cut line release the main product
       ...(products.length > 1 ? { product: releases.mainProduct(products).id } : {}),

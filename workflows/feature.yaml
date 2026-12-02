@@ -363,7 +363,8 @@ inputs:
     description: "The project's Playwright E2E command; the orchestrator runs it with --grep on the issue's tag and @smoke. Empty: the project's own (its run defaults), else npm run test:e2e."
   # #218: which scenarios the e2e step runs besides the issue's own: `changed` passes
   # `--changed <base_branch>` (scripts/e2e.js adds the suite of each screen the branch changed,
-  # from e2e-suites.json); `smoke` the @smoke journeys only (a command that is not scripts/e2e.js)
+  # from e2e-suites.json); `smoke` the @smoke journeys only (a command that is not scripts/e2e.js:
+  # the project's run defaults pick it when the project has no e2e-suites.json, project-run-defaults.js)
   e2e_selection:
     type: string
     enum: [changed, smoke]
@@ -372,7 +373,7 @@ inputs:
     group: Tests
     show_if: "e2e_tests == 'write_and_run'"
     options: { changed: Changed screens, smoke: Smoke only }
-    description: "Changed screens: the issue's scenarios, the @smoke journeys and the suite of each screen the branch changed (the command gets --changed <base branch>; needs scripts/e2e.js and e2e-suites.json, without them only the smoke set). Smoke only: the issue's scenarios and @smoke, for an E2E command that does not know --changed."
+    description: "Changed screens: the issue's scenarios, the @smoke journeys and the suite of each screen the branch changed (the command gets --changed <base branch>, read by scripts/e2e.js with e2e-suites.json). Smoke only: the issue's scenarios and @smoke; the project's run defaults pick it when the project has no e2e-suites.json."
   # #205: the evidence screenshots (the Product Owner's Cost step sets it on a roadmap item:
   # Economy off, Balanced changed, Generous all)
   screenshots:
