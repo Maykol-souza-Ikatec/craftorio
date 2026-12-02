@@ -8,6 +8,8 @@
 //     scenarios: [{ feature, name, suite, tags, issues, steps, definitions: [{ text, file, pattern }], durationMs }],
 //     totals: { scenarios, featureFiles, stepDefinitions, usedByOne, unused },
 //     unusedDefinitions: [{ file, pattern }], unassigned: [feature file],
+//     loadErrors: [{ file, message }] (a step file that throws on load: the CLI fails),
+//     unmatchedSources: [{ suite, glob }] (a source glob matching no source file: a warning),
 //     times: null | { total: { durationMs, launchMs, launchShare }, suites: { '<front>/<suite>': {...} } },
 //     sharedPaths: { '<front>/<suite>': [{ steps, count, scenarios }] } }
 //   where root holds features/ (and fronts/<id>/features/) and e2e-suites.json, paths are root-relative
@@ -106,8 +108,13 @@ const RESULTS = {
   ],
 };
 
-function fixture({ suites = SUITES, results = null } = {}) {
+// every fixture folder is removed when the file's tests end
+const roots = [];
+test.after(() => { for (const r of roots) fs.rmSync(r, { recursive: true, force: true }); });
+
+function fixture({ suites = SUITES, results = null, files = {} } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-inventory-'));
+  roots.push(root);
   const write = (rel, text) => {
     fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
     fs.writeFileSync(path.join(root, rel), text);
@@ -118,6 +125,7 @@ function fixture({ suites = SUITES, results = null } = {}) {
   write('features/steps/fixture.steps.js', STEPS);
   write('e2e-suites.json', JSON.stringify(suites, null, 2));
   if (results) write('.test-output/e2e/results.json', JSON.stringify(results));
+  for (const [rel, text] of Object.entries(files)) write(rel, text);
   return root;
 }
 const scenario = (inv, name) => inv.scenarios.find((s) => s.name === name);
@@ -172,6 +180,40 @@ test('#216 shared paths: scenarios of a suite sharing their launch step and firs
     'the app is open', 'I open the alpha screen', 'I pick the item "one"', 'I sort the list',
   ]);
   assert.equal((inv.sharedPaths['plan/beta'] || []).length, 0, 'a scenario alone is no group');
+});
+
+test('#216 shared paths: the same step texts under other keywords (When / And) are the same path', () => {
+  const gamma = `Feature: Gamma screen
+
+  @issue-14
+  Scenario: Gamma reaches the list another way
+    Given the app is open
+    And I open the alpha screen
+    When I pick the item "one"
+    When I sort the list
+    Then I see the filter
+`;
+  const suites = { suites: [
+    { ...SUITES.suites[0], features: ['features/alpha.feature', 'features/gamma.feature'] },
+    SUITES.suites[1],
+  ] };
+  const inv = load().inventory({ root: fixture({ suites, files: { 'features/gamma.feature': gamma } }) });
+  const alpha = inv.sharedPaths['build/alpha'];
+  assert.equal(alpha.length, 1, 'one group, whatever the keywords');
+  assert.equal(alpha[0].count, 3);
+  assert.deepEqual([...alpha[0].scenarios].sort(), [
+    'Alpha filters the list', 'Alpha opens the list', 'Gamma reaches the list another way',
+  ]);
+});
+
+test('#216 a step file that throws on load is reported and fails the CLI', () => {
+  const root = fixture({ files: { 'features/steps/broken.steps.js': "throw new Error('broken on load');\n" } });
+  const inv = load().inventory({ root });
+  assert.deepEqual(inv.loadErrors.map((e) => e.file), ['features/steps/broken.steps.js']);
+  assert.equal(inv.totals.stepDefinitions, 9, 'the other step file still counts');
+  const r = spawnSync(process.execPath, [SCRIPT, '--root', root], { encoding: 'utf8', timeout: 60000 });
+  assert.notEqual(r.status, 0, 'exits non-zero');
+  assert.match(r.stdout + r.stderr, /features\/steps\/broken\.steps\.js/);
 });
 
 test('#216 times: each scenario\'s duration and the launch steps\' share, per suite and in total', () => {
@@ -239,6 +281,8 @@ test('#216 e2e-suites.json has the 24 screen suites, each with its source globs'
 test('#216 every feature file of the repository has a suite', () => {
   const inv = load().inventory({ root: ROOT });
   assert.deepEqual(inv.unassigned, []);
+  assert.deepEqual(inv.loadErrors.map((e) => `${e.file}: ${e.message}`), [], 'every step file loads');
+  assert.deepEqual(inv.unmatchedSources.map((u) => `${u.suite}: ${u.glob}`), [], 'every source glob matches a source file');
   assert.equal(inv.totals.featureFiles, readSuites().flatMap((s) => s.features).length);
   assert.ok(inv.totals.scenarios > 0 && inv.totals.stepDefinitions > 0);
   assert.deepEqual([...new Set(inv.scenarios.map((s) => s.suite))].sort(), SUITE_IDS);
