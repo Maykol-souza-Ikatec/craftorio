@@ -421,6 +421,12 @@ module.exports = (ctx) => {
     }
   }
 
+  // #147: a new run's issues carry their complexity label (the context allowance); a resumed or
+  // recovered one keeps what workflow.started recorded
+  function runIssues(projectId, issues, resume, recover) {
+    return resume || recover ? issues : backlog.withComplexityLabels(ctx.ws.backlog, projectId, issues);
+  }
+
   // recover (#607, areas/recover.js): { runId, events, worktree, personas, owner } a run the app died in,
   // continued in its own folder with its own id; `owner` is its owner.json, already taken over
   async function startWorkflowRun(/** @type {import('../../../shared/types').RunStart} */ { file, inputs, mock, mockSequences = null, resume = null, recover = null, projectId: forcedProject = null, issues = null, allowKeptWork = false, notices: startNotices = [], attachments = null, then = null, from = null, parent = null, onFinished = null, signal = null, onSlotWait = null, agentOverrides = null, workspaceWorkflow = false, orchestrator = null }) {
@@ -490,8 +496,7 @@ module.exports = (ctx) => {
         // Run locally at gates: the project's override of the workflow's orchestrator.local_preview
         localPreview: project?.localPreview?.command ? project.localPreview : null,
         ignoreInstallScripts: installScriptsOff(project, fromUrl, notices),
-        // #147: a new run's issues carry their complexity label (the context allowance); a resumed or recovered one keeps what it recorded
-        budget, prices: settings.prices, projectId, issues: resume || recover ? issues : backlog.withComplexityLabels(ws.backlog, projectId, issues), resume, recover, attachments, mockSequences: mock ? mockSequences : null, then, from,
+        budget, prices: settings.prices, projectId, issues: runIssues(projectId, issues, resume, recover), resume, recover, attachments, mockSequences: mock ? mockSequences : null, then, from,
         agentOverrides, ownerCopy: wfFile.ownerCopy,
         // #97: a bundled default follows the chosen orchestrator AI (runOptionsFromSettings' orchestrator)
         bundledWorkflow: wfFile.repository || ctx.isRepositoryCopy?.(wfFile.file) ? false : workflows.isBundledWorkflowFile(wfFile.file, ws.workflows),

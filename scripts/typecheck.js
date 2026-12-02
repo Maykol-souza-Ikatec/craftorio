@@ -100,6 +100,7 @@ const CHECKED = [
   'packages/engine/engine/run/accounts.js',
   'packages/engine/engine/run/affected-round.js',
   'packages/engine/engine/run/checkout.js',
+  'packages/engine/engine/run/context-allowance.js',
   'packages/engine/engine/run/costs.js',
   'packages/engine/engine/run/dependency-check-step.js',
   'packages/engine/engine/run/field-rules.js',
