@@ -9,7 +9,10 @@
 // --front <id> names a front of scripts/source-tree.js (an unknown id is an error) and is passed to
 // playwright.config.js as CRAFTORIO_E2E_FRONT, which then reads only `fronts/<id>/features/`; every
 // steps folder stays loaded (the fronts share the shell's steps). What follows `--` (or any other
-// argument) goes to `playwright test` as is. The binaries are node_modules/.bin's, run through
+// argument) goes to `playwright test` as is.
+//   npm run test:e2e:exploratory                  the exploratory battery (#222, `--exploratory`): sets
+//                                                 CRAFTORIO_E2E_EXPLORATORY=1, so playwright.config.js runs
+//                                                 the @exploratory scenarios only (features/exploratory/) The binaries are node_modules/.bin's, run through
 // runShim (packages/engine/domains/machine/shell.js: a .cmd shim on Windows needs cmd.exe, #218).
 
 'use strict';
@@ -23,16 +26,18 @@ const ROOT = path.join(__dirname, '..');
 const BIN = path.join(ROOT, 'node_modules', '.bin');
 const bin = (name) => path.join(BIN, process.platform === 'win32' ? `${name}.cmd` : name);
 
-/** { front, args }: the front id of `--front <id>` (null for all, '' when the id is missing) and what goes to playwright test. */
+/** { front, exploratory, args }: the front id of `--front <id>` (null for all, '' when the id is missing), `--exploratory` and what goes to playwright test. */
 function parseArgs(argv) {
   const args = [];
   let front = null;
+  let exploratory = false;
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--') continue;
     if (argv[i] === '--front') { front = argv[++i] || ''; continue; }
+    if (argv[i] === '--exploratory') { exploratory = true; continue; }
     args.push(argv[i]);
   }
-  return { front, args };
+  return { front, exploratory, args };
 }
 
 // the exit status of one of the binaries (1 when it is killed by a signal)
@@ -41,8 +46,10 @@ const run = (name, args, env) => new Promise((resolve) => {
 });
 
 async function main(argv = process.argv.slice(2)) {
-  const { front, args } = parseArgs(argv);
+  const { front, exploratory, args } = parseArgs(argv);
   const env = { ...process.env };
+  if (exploratory) env.CRAFTORIO_E2E_EXPLORATORY = '1';
+  else if (env.CRAFTORIO_E2E_EXPLORATORY !== '1') delete env.CRAFTORIO_E2E_EXPLORATORY;
   if (front !== null) {
     const known = fronts(ROOT).map((f) => f.id);
     if (!known.includes(front)) {

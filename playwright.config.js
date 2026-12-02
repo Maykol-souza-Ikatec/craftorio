@@ -16,6 +16,8 @@
 //   visual      the @visual scenarios (and any @serial one), one at a time; each launch takes the
 //               machine's screenshot slot (#199), so a run capturing screenshots elsewhere on the
 //               machine still makes this lane wait.
+// A third project, exploratory (#222), replaces both when CRAFTORIO_E2E_EXPLORATORY=1
+// (`npm run test:e2e:exploratory`): the @exploratory scenarios of features/exploratory/ only.
 // E2E_WORKERS (#366): CRAFTORIO_E2E_WORKERS unset or `auto` sizes it from the machine's threads and
 // free memory, clamp(1, 4, min(floor(threads / 4), floor((freeGB - 4) / 1.5))); the constants and the
 // measurements behind them are in scripts/e2e-workers.js. A number N (>= 1) forces N; an invalid value
@@ -68,18 +70,29 @@ const SERIAL = /@visual|@serial/;
 // engine host (no WebGL, no D-Bus keyring) or are stale against intended changes. Excluded by default;
 // CRAFTORIO_E2E_QUARANTINE=1 runs them too. Each comes back out of quarantine through its own issue.
 const QUARANTINE = process.env.CRAFTORIO_E2E_QUARANTINE === '1' ? null : /@quarantine/;
-const BEHAVIOUR_OUT = QUARANTINE ? /@visual|@serial|@quarantine/ : SERIAL;
+// @exploratory (#222): the owner's exploratory battery (features/exploratory/), run at release and at
+// night only. Out of both default lanes; CRAFTORIO_E2E_EXPLORATORY=1 (`npm run test:e2e:exploratory`)
+// runs them alone, in their own project, never retried (a flaky journey is a finding, #362).
+const EXPLORATORY = /@exploratory/;
+const EXPLORATORY_RUN = process.env.CRAFTORIO_E2E_EXPLORATORY === '1';
+const BEHAVIOUR_OUT = QUARANTINE ? /@visual|@serial|@quarantine|@exploratory/ : /@visual|@serial|@exploratory/;
+const VISUAL_OUT = QUARANTINE ? /@quarantine|@exploratory/ : EXPLORATORY;
+
+const DEFAULT_PROJECTS = [
+  { name: 'behaviour', grepInvert: BEHAVIOUR_OUT, workers: E2E_WORKERS, fullyParallel: true },
+  // features/steps/fixtures.js takes the screenshot slot for this lane's launches only
+  { name: 'visual', grep: SERIAL, grepInvert: VISUAL_OUT, workers: 1, fullyParallel: false, metadata: { screenshotSlot: true } },
+];
+const EXPLORATORY_PROJECTS = [
+  { name: 'exploratory', grep: EXPLORATORY, ...(QUARANTINE ? { grepInvert: QUARANTINE } : {}), workers: E2E_WORKERS, fullyParallel: true, retries: 0 },
+];
 
 module.exports = defineConfig({
   testDir,
   workers: E2E_WORKERS,
   fullyParallel: false,
   retries: 0,
-  projects: [
-    { name: 'behaviour', grepInvert: BEHAVIOUR_OUT, workers: E2E_WORKERS, fullyParallel: true },
-    // features/steps/fixtures.js takes the screenshot slot for this lane's launches only
-    { name: 'visual', grep: SERIAL, ...(QUARANTINE ? { grepInvert: QUARANTINE } : {}), workers: 1, fullyParallel: false, metadata: { screenshotSlot: true } },
-  ],
+  projects: EXPLORATORY_RUN ? EXPLORATORY_PROJECTS : DEFAULT_PROJECTS,
   // a scenario's own budget: the app's start plus a simulated run up to its first gate
   timeout: 180000,
   outputDir: path.join('.test-output', 'e2e', 'artifacts'),

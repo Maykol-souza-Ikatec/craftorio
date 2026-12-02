@@ -95,7 +95,8 @@ function removeScratch(dir) {
 }
 
 /**
- * Launches the app on a fresh demo workspace → { app, window, project, scratch, close }.
+ * Launches the app on a fresh demo workspace → { app, window, project, scratch, close, restart }.
+ * restart(): quits the app and starts it again on the same scratch folder → { app, window } (#222).
  * theme: light | dark; size: WxH; empty: true leaves the workspace folder unseeded (a first start:
  * no settings.json, no project; project is null, #319); now: a fixed clock (ms, #362,
  * features/support/fixed-clock.js) for the seed and the app's main process, the real one without it.
@@ -128,17 +129,29 @@ async function launchApp({ theme = 'light', size = '1400x900', empty = false, no
       const saved = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
       fs.writeFileSync(file, JSON.stringify({ ...saved, ...settings }, null, 2));
     }
-    app = await electron.launch({
-      executablePath: require('electron'),
-      args: [path.join(__dirname, 'electron-main.js')],
-      cwd: root,
-      env: appEnv(scratch, { theme, size, now, mockDelayScale, extra: env }),
-      locale: 'en-US',
-      timeout: 60000,
-    });
-    const window = await app.firstWindow();
-    await window.waitForLoadState('domcontentloaded');
-    return { app, window, project, scratch, close };
+    const start = async () => {
+      app = await electron.launch({
+        executablePath: require('electron'),
+        args: [path.join(__dirname, 'electron-main.js')],
+        cwd: root,
+        env: appEnv(scratch, { theme, size, now, mockDelayScale, extra: env }),
+        locale: 'en-US',
+        timeout: 60000,
+      });
+      const window = await app.firstWindow();
+      await window.waitForLoadState('domcontentloaded');
+      return window;
+    };
+    // #222: quit and start the same app again on the same workspace and data folder (what was saved
+    // must still be there) → { app, window }
+    const restart = async () => {
+      if (app) await app.close().catch(() => {});
+      app = null;
+      const window = await start();
+      return { app, window };
+    };
+    const window = await start();
+    return { app, window, project, scratch, close, restart };
   } catch (e) {
     await close();
     throw e;

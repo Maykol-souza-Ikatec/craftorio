@@ -214,11 +214,11 @@
                 </div>
                 <div class="s-row">
                   <div class="s-label"><b>${t('settings.execution.open_run')}</b><span>${t('settings.execution.open_run_help')}</span></div>
-                  <label class="switch"><input type="checkbox" data-setting="openRunOnStart" /><span></span></label>
+                  <label class="switch"><input type="checkbox" data-setting="openRunOnStart" data-testid="setting-open-run-on-start" aria-label="${t('settings.execution.open_run')}" /><span></span></label>
                 </div>
                 <div class="s-row">
                   <div class="s-label"><b>${t('settings.execution.confirm_stop')}</b><span>${t('settings.execution.confirm_stop_help')}</span></div>
-                  <label class="switch"><input type="checkbox" data-setting="confirmStop" /><span></span></label>
+                  <label class="switch"><input type="checkbox" data-setting="confirmStop" data-testid="setting-confirm-stop" aria-label="${t('settings.execution.confirm_stop')}" /><span></span></label>
                 </div>
                 <div class="s-row">
                   <div class="s-label"><b>${t('settings.execution.chip')}</b><span>${t('settings.execution.chip_help')}</span></div>
@@ -247,7 +247,7 @@
               <div class="s-group">
                 <div class="s-row">
                   <div class="s-label"><b>${t('settings.execution.notify_runs')}</b><span>${t('settings.execution.notify_runs_help')}</span></div>
-                  <label class="switch"><input type="checkbox" data-setting="notifyRuns" /><span></span></label>
+                  <label class="switch"><input type="checkbox" data-setting="notifyRuns" data-testid="setting-notify-runs" aria-label="${t('settings.execution.notify_runs')}" /><span></span></label>
                 </div>
                 <div class="s-row">
                   <div class="s-label"><b>${t('settings.execution.notify_sessions')}</b><span>${t('settings.execution.notify_sessions_help')}</span></div>

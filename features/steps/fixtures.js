@@ -8,6 +8,7 @@
 // with metadata.screenshotSlot, playwright.config.js) take the machine's screenshot slot (#365).
 // A scenario tagged @webgl (#849) launches the app with software WebGL where there is no GPU
 // (CRAFTORIO_E2E_SOFTWARE_WEBGL=1, features/support/electron-main.js); the others never do.
+// e2e.restart() (#222, the exploratory battery) quits and starts the same app on the same folders.
 
 const fs = require('fs');
 const { test: base, createBdd } = require('playwright-bdd');
@@ -24,6 +25,7 @@ const test = base.extend({
     const recordTrace = modeOf(trace) !== 'off' || modeOf(video) !== 'off';
     const slot = Boolean(testInfo.project.metadata?.screenshotSlot);
     const webgl = { CRAFTORIO_E2E_SOFTWARE_WEBGL: testInfo.tags.includes('@webgl') ? '1' : '0' };
+    let relaunch = null;
     const state = {
       app: null,
       window: null,
@@ -31,10 +33,20 @@ const test = base.extend({
       // opens the app (once per scenario): { theme: light | dark, size: 'WxH' }
       async open(options = {}) {
         if (state.app) throw new Error('the app is already open in this scenario');
-        const opened = await launchApp({ ...options, env: { ...webgl, ...options.env }, slot });
+        const { restart, ...opened } = await launchApp({ ...options, env: { ...webgl, ...options.env }, slot });
+        relaunch = restart;
         Object.assign(state, opened);
         if (recordTrace) await opened.app.context().tracing.start({ screenshots: true, snapshots: true, sources: true });
         return opened.window;
+      },
+      // #222: quits the app opened by open() and starts it again on the same workspace and data
+      // folder (a saved setting must survive it); the trace starts again with the new app
+      async restart() {
+        if (!relaunch) throw new Error('restart needs an app opened with e2e.open()');
+        if (recordTrace) await state.app.context().tracing.stop().catch(() => {});
+        Object.assign(state, await relaunch());
+        if (recordTrace) await state.app.context().tracing.start({ screenshots: true, snapshots: true, sources: true });
+        return state.window;
       },
       // #339: a served engine (scripts/serve.js) and a browser window for its UI, on about:blank
       // until state.served.open() (features/support/served.js); same trace and screenshot handling
