@@ -127,7 +127,20 @@ test('a cut line whose release run was held pauses the roadmap; Resume checks th
   assert.equal(release.inputs.e2e_suite, 'skip');
   // #222: nor a test:e2e:exploratory script: the exploratory suite is skipped too
   assert.equal(release.inputs.exploratory_suite, 'skip');
+  // #218: nor an e2e-suites.json: its E2E command runs as is, without scripts/e2e.js's --all-lanes
+  assert.equal(release.inputs.e2e_lanes, 'default');
   assert.equal(release.inputs.version, 'v1.0');
+});
+
+test('#218 a release run of a project with an e2e-suites.json keeps every E2E lane (no e2e_lanes override)', async (t) => {
+  const { api, p } = await roadmapAtLine(t, 'release-lanes', '20260301-100000-rel00218', { status: 'cancelled' });
+  assert.ok(p.folder, 'the project has its folder');
+  fs.writeFileSync(path.join(p.folder, 'e2e-suites.json'), JSON.stringify({ suites: [] }));
+  await api['roadmap:start']({ projectId: p.id, simulated: true });
+  await api['roadmap:start']({ projectId: p.id, simulated: true });
+  await until(() => api['runs:active']().some((r) => r.file === 'release.yaml'));
+  const release = api['runs:active']().find((r) => r.file === 'release.yaml');
+  assert.notEqual(release.inputs.e2e_lanes, 'default');
 });
 
 test('a release run of the cut line\'s name started from the Releases screen takes the line and the paused roadmap waits for it (#260)', async (t) => {

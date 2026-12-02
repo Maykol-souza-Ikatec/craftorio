@@ -205,6 +205,132 @@ test('#218 the slowest scenario of the baseline (city-camera.feature, 154 s) is 
   assert.match(text, /^\s*(@[\w-]+\s+)*@slow\b/m);
 });
 
+// --- review round 1: e2e.js joins the suites to the step's --grep; the log's suite size and time ---
+
+const grepArg = (args) => {
+  const i = args.findIndex((a) => a === '--grep' || a.startsWith('--grep='));
+  assert.notEqual(i, -1, `a --grep is passed (got ${JSON.stringify(args)})`);
+  return args[i].startsWith('--grep=') ? args[i].slice('--grep='.length) : args[i + 1];
+};
+
+test('#218 withSuites joins the chosen suites to the step\'s --grep (issue and smoke kept)', () => {
+  const { withSuites } = loadE2e();
+  const out = withSuites(['--grep', '@issue-218(?![0-9])|@smoke', '--workers=1'], ['roadmap']);
+  assert.deepEqual(selected(grepArg(out)), ['issue', 'roadmap', 'smoke']);
+  assert.equal(out.includes('--workers=1'), true, 'the other arguments are kept');
+});
+
+test('#218 withSuites joins a --grep=<pattern> argument too', () => {
+  const { withSuites } = loadE2e();
+  const out = withSuites(['--grep=@smoke'], ['inbox', 'releases']);
+  assert.deepEqual(selected(grepArg(out)), ['inbox', 'releases', 'smoke']);
+});
+
+test('#218 withSuites with no --grep and no suite runs the smoke set, never the whole suite', () => {
+  const { withSuites } = loadE2e();
+  assert.deepEqual(selected(grepArg(withSuites([], []))), ['smoke']);
+  assert.deepEqual(selected(grepArg(withSuites(['--grep', '@smoke'], []))), ['smoke']);
+});
+
+const FIX_SUITES = { suites: [
+  { front: 'build', suite: 'alpha', folder: 'features/alpha', sources: ['fronts/build/alpha/**'] },
+  { front: 'plan', suite: 'beta', folder: 'features/beta', sources: ['fronts/plan/beta/**'] },
+] };
+const FEATURE = (name, n) => `Feature: ${name}\n\n${Array.from({ length: n }, (_, i) => `  Scenario: ${name} ${i + 1}\n    Given the app is open\n`).join('\n')}`;
+const specOf = (file, title, duration) => ({ title, file, tests: [{ projectName: 'behaviour', results: [{ status: 'passed', duration, steps: [{ title: 'Given the app is open', duration: 1000 }] }] }] });
+const fileSuite = (file, title, specs) => ({ title: file, file, specs: [], suites: [{ title, file, suites: [], specs }] });
+
+function sizesFixture(t, results) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-sizes-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const write = (rel, text) => {
+    fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+    fs.writeFileSync(path.join(root, rel), text);
+  };
+  write('package.json', JSON.stringify({ name: 'fixture', private: true, workspaces: [] }));
+  write('e2e-suites.json', JSON.stringify(FIX_SUITES));
+  write('features/alpha/alpha.feature', FEATURE('Alpha', 3));
+  write('features/beta/beta.feature', FEATURE('Beta', 2));
+  write('features/steps/fixture.steps.js', "const { Given } = require('./fixtures');\nGiven('the app is open', async () => {});\n");
+  if (results) write('.test-output/e2e/results.json', JSON.stringify(results));
+  return root;
+}
+
+test('#218 a changed feature file selects the suite whose folder holds it', (t) => {
+  const { selectE2e } = loadScreens();
+  const sel = selectE2e({ root: sizesFixture(t), files: ['features/beta/beta.feature'], issues: [] });
+  assert.deepEqual(suiteNames(sel), ['beta']);
+});
+
+test('#218 suiteSizes counts each suite\'s scenarios; the time is null without a results.json', (t) => {
+  const { suiteSizes } = loadScreens();
+  const sizes = suiteSizes(sizesFixture(t), ['alpha', 'beta']);
+  assert.deepEqual(JSON.parse(JSON.stringify(sizes)), { alpha: { scenarios: 3, ms: null }, beta: { scenarios: 2, ms: null } });
+});
+
+test('#218 suiteSizes reads each suite\'s time from results.json; a suite the results do not cover stays null', (t) => {
+  const { suiteSizes } = loadScreens();
+  const results = { suites: [fileSuite('features/alpha/alpha.feature.spec.js', 'Alpha', [
+    specOf('features/alpha/alpha.feature.spec.js', 'Alpha 1', 10000),
+    specOf('features/alpha/alpha.feature.spec.js', 'Alpha 2', 6000),
+    specOf('features/alpha/alpha.feature.spec.js', 'Alpha 3', 2000),
+  ])] };
+  const sizes = suiteSizes(sizesFixture(t, results), ['alpha', 'beta']);
+  assert.equal(sizes.alpha.scenarios, 3);
+  assert.equal(sizes.alpha.ms, 18000);
+  assert.equal(sizes.beta.scenarios, 2);
+  assert.equal(sizes.beta.ms, null);
+});
+
+test('#218 suiteSizes with a broken results.json still counts the scenarios', (t) => {
+  const { suiteSizes } = loadScreens();
+  const root = sizesFixture(t);
+  fs.mkdirSync(path.join(root, '.test-output', 'e2e'), { recursive: true });
+  fs.writeFileSync(path.join(root, '.test-output', 'e2e', 'results.json'), '{ not json');
+  const sizes = suiteSizes(root, ['alpha']);
+  assert.equal(sizes.alpha.scenarios, 3);
+  assert.equal(sizes.alpha.ms, null);
+});
+
+test('#218 suiteLines: each suite with the files that matched it, its size and time (or not measured)', () => {
+  const { suiteLines } = loadScreens();
+  const lines = suiteLines(
+    [{ suite: 'alpha', files: ['fronts/build/alpha/a.js', 'fronts/build/alpha/b.js'] }, { suite: 'beta', files: [] }],
+    { alpha: { scenarios: 3, ms: 18000 }, beta: { scenarios: 2, ms: null } },
+  );
+  assert.equal(lines.length, 2);
+  assert.match(lines[0], /@screen-alpha/);
+  assert.match(lines[0], /fronts\/build\/alpha\/a\.js, fronts\/build\/alpha\/b\.js/);
+  assert.match(lines[0], /\b3 scenarios\b/);
+  assert.match(lines[0], /0\.3 min/);
+  assert.match(lines[1], /@screen-beta/);
+  assert.match(lines[1], /\b2 scenarios\b/);
+  assert.match(lines[1], /not measured/);
+});
+
+test('#218 suiteLines with no suite says the run executes the smoke set only', () => {
+  const { suiteLines } = loadScreens();
+  const lines = suiteLines([], {});
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /smoke only/);
+});
+
+test('#218 changedFiles throws on a base the checkout cannot read (e2e.js turns it into a warning)', () => {
+  const { changedFiles } = loadScreens();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-badbase-'));
+  try {
+    git(dir, 'init', '-q', '-b', 'main');
+    git(dir, 'config', 'user.email', 'test@example.com');
+    git(dir, 'config', 'user.name', 'Test');
+    fs.writeFileSync(path.join(dir, 'README.md'), 'x\n');
+    git(dir, 'add', '-A');
+    git(dir, 'commit', '-q', '-m', 'base');
+    assert.throws(() => changedFiles('no-such-base-218', dir));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('#218 the testing docs say what runs when: --changed, the slow and WebGL lanes', () => {
   const docs = ['running-and-placement.md', 'e2e-suites.md']
     .map((f) => fs.readFileSync(path.join(ROOT, 'docs', 'agents', 'testing', f), 'utf8')).join('\n');
