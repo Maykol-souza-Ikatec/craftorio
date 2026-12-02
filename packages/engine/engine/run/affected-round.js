@@ -26,7 +26,9 @@ const methods = {
     // #234: the files that failed in that round, named as such (and why they are affected too, when they are)
     const again = red && selection.mode === 'affected' ? red.failed.filter((f) => reasons[f]) : [];
     for (const f of again) reasons[f] = reasons[f] === 'failed in an earlier round' ? `failed in round ${red?.round}` : `failed in round ${red?.round}; ${reasons[f]}`;
-    const redWhy = red ? `; ${again.length} file(s) that failed in round ${red.round} run again, plus the files the commits since then reach` : '';
+    // named in the reason itself: the log shows only the first file lines, alphabetical
+    const named = again.length ? ` (${again.slice(0, 5).join(', ')}${again.length > 5 ? ', …' : ''})` : '';
+    const redWhy = red ? `; ${again.length} file(s) that failed in round ${red.round} run again${named}, plus the files the commits since then reach` : '';
     return {
       ...selection,
       files: [...selection.files, ...slow],
