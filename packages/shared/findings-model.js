@@ -21,7 +21,7 @@
     if (developerMode === false) return false; // #215: a lab screen, only in Developer mode
     if (settings && settings.findingsButton === true) return true;
     if (screenshot) return false;
-    return isPackaged === false;
+    return isPackaged !== true; // only a packaged app (app:info says so) hides it by default
   }
 
   const isEmptySpace = (el) => !el || el.nodeType !== 1 || el.localName === 'body' || el.localName === 'html';

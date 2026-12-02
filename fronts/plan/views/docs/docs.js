@@ -897,9 +897,8 @@
   // #649 "Write a document" on a Discovery card (views/discovery/discovery.js): the writer on a new intent named after the
   // card, in this editor; the run is the card's (DiscoveryRuns), its document comes back as a version → the run id.
   // #648 Enrich on a Backlog issue (views/backlog/backlog.js, `issue` { number, url, title }, `prompt`): the issue's spec
-  // #215: never a run while Documents is a lab screen hidden by Developer mode (labScreenBlocked says why)
   window.writeDocForCard = async ({ projectId, cardId, title, issue = null, prompt = '' }) => {
-    if (labScreenBlocked('docs')) return null;
+    if (labScreenBlocked('docs')) return null; // #215: never a run while Documents is a hidden lab screen (the toast says why)
     let known = []; // #182 the card's folder of an earlier run (a second Enrich reopens the spec), else dated today
     try { known = ((projectId && (await api.listDocItems(projectId))) || []).map((i) => i.item); } catch { /* none known */ }
     const item = window.DocModel.itemFor(known, slugOf(issue ? `issue-${issue.number}-${title}` : title) || 'card'), doc = issue ? 'spec' : 'intent';
@@ -908,8 +907,7 @@
     if (!out?.runId) return null; // the owner kept the ended run's work: no writer, no editor
     if (cardId) window.DiscoveryRuns?.started(out.runId, { projectId, cardId, source: 'write-doc', item, doc });
     if (projectId && window.CurrentProject?.get() !== projectId) window.CurrentProject?.set?.(projectId, { redraw: false }); // the header follows
-    docs.projectId = projectId || docs.projectId;
-    showView('docs');
+    docs.projectId = projectId || docs.projectId; showView('docs');
     await openDoc(item, doc, out.runId, { creating: true, projectId });
     if (docs.open) docs.open.title = title;
     return out.runId;
