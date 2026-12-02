@@ -1,4 +1,4 @@
-// Steps of features/display-names.feature (#245): screens name a workflow's steps by their display
+// Steps of the readable step names (#245; their checks in features/language/interface-language.feature since #220): screens name a workflow's steps by their display
 // name, never by a snake_case step id, which stays in the element's tooltip (title). A screen's part
 // is named in the step text ("roadmap progress", "run list progress", "run chat steps": REGIONS).
 // Locators are roles and data-testid only (skills/ui-conventions).

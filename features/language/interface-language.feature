@@ -45,8 +45,8 @@ Feature: Every screen in the interface language
   # readable step names (#245, #362): the demo run "-run00016" is in code review, its run list strip names
   # the step by its display name, the id only in the tooltip; moved on to "acceptance_tests" (a step in
   # none of its workflow's groups), its roadmap card names the step by the readable fallback (the page reloads
-  # so the renderer reads the run's events again; the step is shown in the item's open row, 2026-11-27;
-  # the id in its meter's tooltip: apps/desktop/test/renderer-display-names-245.test.js).
+  # so the renderer reads the run's events again; the step is shown in the item's open row, 2026-11-27,
+  # the id in the tooltip of its Progress meter, #236).
   @issue-330 @issue-110 @issue-245 @issue-362
   Scenario: In Português (Brasil) the Backlog and the run list show no English label, and switching back to English restores them
     Given the app is open
@@ -77,9 +77,10 @@ Feature: Every screen in the interface language
     And I reload the app
     And I open "Backlog" in the sidebar
     And I open the Roadmap
-    And I unfold the run summary of the roadmap item "Keyboard focus is lost after closing a dialog"
+    And I open the roadmap row of "Keyboard focus is lost after closing a dialog"
     Then the "roadmap progress" shows the step "Acceptance tests"
     And no visible text in the "roadmap progress" shows a snake_case step id
+    And the "roadmap progress" tooltip contains "acceptance_tests"
 
   # Product Owner tour. #423: the agent chats' live turn (packages/ui-kit/live-turn.js) follows the
   # interface language. Slow simulated turns (#368) keep the simulated Product Owner's turn live (thinking,

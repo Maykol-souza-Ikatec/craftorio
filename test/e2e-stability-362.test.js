@@ -29,11 +29,12 @@ test('the visual limit stays maxDiffPixelRatio 0.02 and scenarios are not retrie
 
 test('the three #362 scenarios stay in the release suite, not skipped or tagged out (#362)', () => {
   const heat = scenarioTags('fronts/analyser/features/reports-and-analyses/analytics.feature');
-  const names = scenarioTags('features/language/display-names.feature');
+  // #220 merged the run list's progress-strip check into the Backlog/run list tour
+  const tours = scenarioTags('features/language/interface-language.feature');
   const scenarios = [
     heat['The hours heatmap and its legend in the light theme'],
     heat['The hours heatmap and its legend in the dark theme'],
-    names["The run list's progress strip names the steps readably, the step ids in their tooltips"],
+    tours['In Português (Brasil) the Backlog and the run list show no English label, and switching back to English restores them'],
   ];
   for (const tags of scenarios) {
     assert.ok(Array.isArray(tags), 'the scenario still exists under its title');
