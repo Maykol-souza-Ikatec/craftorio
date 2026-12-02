@@ -5,6 +5,8 @@
 // last, once the plan is built and the test passed or its epic is closed: the item's issueState/epicState
 // docs:list reads from the Backlog's synced issues) and the Intents tab (#650, spec R16: every
 // docs/work/<item>/intent.md with its status and its link back to the maintain.md that opened it).
+// #182 a row shows the item's title, else its name without the date of its folder (YYYY-MM-DD-<name>),
+// and that date in the interface language (docs-item-date); sortHtml: the Items' order (docs-sort).
 // Markup only, from the values docs.js passes; the clicks are docs.js's (data-docs-*). Uses app.js
 // globals (esc, t), DocsPanels.openLabel, DocModel.ACCEPTED and DocModel.issueRef, and window.Platforms
 // (parseRepoUrl, projectPlatform, findPlatform) for the issue links. Browser: window.DocsList.
@@ -119,16 +121,35 @@
 
   const noProject = () => `<div class="empty-state"><b>${t('docs.no_project_chosen')}</b><p class="muted">${t('docs.choose_a_project_in_the_header')}</p></div>`;
 
+  // #182 an item's name without the date of its folder (docs/work/YYYY-MM-DD-<name>/), and that date as a
+  // calendar day in the interface language (11/29/2026, 29/11/2026), '' for an undated folder
+  const itemLabel = (id) => window.DocModel?.itemLabel?.(id) ?? id;
+  const itemDate = (id) => window.DocModel?.itemDate?.(id) || '';
+  function dateText(day) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day || '');
+    if (!m) return '';
+    return new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))).toLocaleDateString(uiLocale(), { timeZone: 'UTC' });
+  }
+  const dateHtml = (it) => {
+    const day = itemDate(it.item);
+    return day ? `<span class="docs-item-date muted small" data-testid="docs-item-date" title="${esc(day)}">${esc(dateText(day))}</span>` : '';
+  };
+  // 'date': newest first (an undated folder last), else the folders' order (oldest first)
+  const byDate = (a, b) => (itemDate(b.item) || '').localeCompare(itemDate(a.item) || '') || a.item.localeCompare(b.item);
+
   // the Items tab: one row per docs/work/<item>/
   // #12 project: the project's { repo, platform } for the issue links (optional); done items come last
-  function itemsHtml(items, projectId, project = null) {
+  // #182 sort: 'date' (newest first) or the folders' order; the row shows the title, else the name without the date
+  function itemsHtml(items, projectId, project = null, sort = 'oldest') {
     if (!projectId) return noProject();
     if (!items.length) return `<div class="empty-state" data-testid="docs-empty"><b>${t('docs.no_item_yet')}</b><p class="muted">${t('docs.start_with_new_item')}</p></div>`;
-    const ordered = [...items].sort((a, b) => Number(isDone(a)) - Number(isDone(b)));
+    const sorted = sort === 'date' ? [...items].sort(byDate) : [...items];
+    const ordered = sorted.sort((a, b) => Number(isDone(a)) - Number(isDone(b)));
     return ordered.map((it) => `
       <div class="docs-item" data-testid="docs-item" data-item="${esc(it.item)}">
         <div class="docs-item-main" title="${esc(`docs/work/${it.item}/`)}">
-          <b class="docs-item-title" data-testid="docs-item-title" title="${esc(it.title || it.item)}">${esc(it.title || it.item)}</b>
+          <b class="docs-item-title" data-testid="docs-item-title" title="${esc(it.title || itemLabel(it.item))}">${esc(it.title || itemLabel(it.item))}</b>
+          ${dateHtml(it)}
           <span class="docs-sep muted">·</span>
           <span class="docs-item-stages muted" data-testid="docs-item-stages">${stagesHtml(it)}</span>
         </div>
@@ -152,7 +173,7 @@
       return `
       <button type="button" class="docs-item docs-intent-row" data-testid="docs-intent-row" data-docs-intent="${esc(i.item)}" title="${hint}">
         <span class="docs-item-main">
-          <b class="docs-item-title">${esc(i.title || i.item)}</b>
+          <b class="docs-item-title">${esc(i.title || itemLabel(i.item))}</b>
           <span class="mono muted small docs-intent-file">${esc(i.file)}</span>
         </span>
         ${back}
@@ -168,6 +189,19 @@
               <button type="button" role="tab" class="active" aria-selected="true" aria-controls="docs-list" data-testid="docs-view-items" data-docs-view="items">${t('docs.items')}</button>
               <button type="button" role="tab" aria-selected="false" tabindex="-1" aria-controls="docs-intents" data-testid="docs-view-intents" data-docs-view="intents">${t('docs.intents')}</button>
             </div>`;
+  }
+
+  // #182 the Items' order, next to the tabs: the folders' order (oldest first) or newest first; the
+  // options carry data-docs-sort (a click on one, as the select's change, sets the order)
+  function sortHtml(sort = 'oldest') {
+    const option = (value, id, label) => `<option value="${value}" id="${id}" data-testid="${id}" data-docs-sort="${value}"${sort === value ? ' selected' : ''}>${label}</option>`;
+    return `
+            <label class="docs-sort muted small">${t('docs.sort')}
+              <select id="docs-sort" data-testid="docs-sort" aria-label="${t('docs.sort')}">
+                ${option('oldest', 'docs-sort-oldest', t('docs.sort_oldest_first'))}
+                ${option('date', 'docs-sort-date', t('docs.sort_newest_first'))}
+              </select>
+            </label>`;
   }
 
   // shows the panel of `view` (items | intents) and marks its tab
@@ -193,6 +227,7 @@
     isDone,
     itemsHtml,
     signedOff,
+    sortHtml,
     statusBadge,
     statusLabel,
     stepOfDoc,

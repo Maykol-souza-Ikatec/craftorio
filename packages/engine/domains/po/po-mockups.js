@@ -3,6 +3,7 @@
 // task, and a proposal from the spec covers each one in scope (the rest are later phases).
 //   MOCKUP_EXTENSIONS                              the file kinds that are mockups (any case)
 //   findMockups(projectDir, item)                  every mockup of an item, [{ file, path }], sorted by path
+//                                                  (#182 an old undated id reads its dated folder)
 //   checkMockupCoverage({ mockups, issues, outOfScope }) which issue covers each mockup, what is missing
 //   itemOf(question)                               the `docs/work/<item>` a question names, or ''
 //   mockupSection({ folder, question })            the prompt block of the item's mockups, or ''
@@ -14,6 +15,7 @@ const fs = require('fs');
 const path = require('path');
 // the same file kinds the run's UI review reads in an issue
 const { MOCKUP_EXTENSIONS } = require('../../engine/ui-review-checks');
+const { pickItem } = require('@craftorio/shared/doc-model');
 
 const isMockup = (name) => MOCKUP_EXTENSIONS.includes(path.extname(name).toLowerCase());
 
@@ -28,8 +30,16 @@ function walk(dir, rel, out) {
   return out;
 }
 
+// #182 the item's folder: the id as given, or the dated folder an old undated id names
+function workFolder(projectDir, item) {
+  let names = [];
+  try { names = fs.readdirSync(path.join(projectDir, 'docs', 'work')); } catch { return item; }
+  return pickItem(names, item) || item;
+}
+
 function findMockups(projectDir, item) {
   if (!projectDir || !item) return [];
+  item = workFolder(projectDir, item);
   const rel = `docs/work/${item}`;
   return walk(path.join(projectDir, 'docs', 'work', item), rel, [])
     .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
@@ -94,8 +104,9 @@ function specPhases(markdown) {
 // the spec. A real answer without issues proposes none: the coverage shows what is missing.
 // null when the question names no spec.
 function specProposal({ folder, question, issues = null, mock = false } = {}) {
-  const item = itemOf(question);
-  if (!item || !folder) return null;
+  const asked = itemOf(question);
+  if (!asked || !folder) return null;
+  const item = workFolder(folder, asked);
   let markdown;
   try { markdown = fs.readFileSync(path.join(folder, 'docs', 'work', item, 'spec.md'), 'utf8'); } catch { return null; }
   const { phases, later } = specPhases(markdown);

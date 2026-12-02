@@ -41,6 +41,11 @@
 //   { repo, number } | null } (its first `[owner/repo]#N` or issue URL, `url` set for a URL, the epic from
 //   `epic owner/repo#N` or `epic <URL>`), null without one;
 // - isItemName(name): a work item's folder name (letters, digits, `.`, `_`, `-`, 100 characters, no `..`);
+// - #182 a work item's folder is `YYYY-MM-DD-<name>` (its creation day): itemDate(id) → 'YYYY-MM-DD' or
+//   '' when undated; itemLabel(id) → the name without the date; localDay(d?) → the machine's local
+//   calendar day; datedItem(name, day?) → `<day>-<name>` (an already dated id kept); pickItem(names,
+//   item) → the folder among `names` an id reads: the exact one, else the dated one whose name is the
+//   old undated id (the newest), else null;
 // - addTableRow(markdown, headings, row): the row in the first table of the section titled one of
 //   `headings` (`## …` lines), in place of its "nothing yet" row (every cell `—` but the last), else
 //   after its last row; the markdown unchanged without that section.
@@ -435,6 +440,38 @@
     return ITEM_NAME.test(s) && !s.includes('..');
   }
 
+  // #182 a work item's folder starts with its creation day: YYYY-MM-DD-<name>
+  const DATED_ITEM = /^(\d{4}-\d{2}-\d{2})-(.+)$/;
+
+  function itemDate(id) {
+    const m = DATED_ITEM.exec(String(id ?? ''));
+    return m ? m[1] : '';
+  }
+
+  function itemLabel(id) {
+    const m = DATED_ITEM.exec(String(id ?? ''));
+    return m ? m[2] : String(id ?? '');
+  }
+
+  function localDay(d = new Date()) {
+    const two = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+  }
+
+  function datedItem(name, day = localDay()) {
+    const s = String(name ?? '');
+    if (itemDate(s)) return s;
+    return `${day}-${s}`.slice(0, 100).replace(/-+$/, '');
+  }
+
+  function pickItem(names, item) {
+    const list = Array.isArray(names) ? names : [];
+    const id = String(item ?? '');
+    if (list.includes(id) || itemDate(id)) return list.includes(id) ? id : null;
+    const dated = list.filter((n) => itemDate(n) && itemLabel(n) === id).sort();
+    return dated.length ? dated[dated.length - 1] : null;
+  }
+
   function addTableRow(markdown, headings, row) {
     const rows = markdown.split('\n');
     const table = tableBody(rows, headings);
@@ -462,12 +499,17 @@
     addTableRow,
     alignedLines,
     blocks,
+    datedItem,
     frontMatter,
     isItemName,
     issueRef,
+    itemDate,
+    itemLabel,
     itemName,
     lintDoc,
     lintTranslation,
+    localDay,
+    pickItem,
     planBuilt,
     planStatus,
     progressRows,

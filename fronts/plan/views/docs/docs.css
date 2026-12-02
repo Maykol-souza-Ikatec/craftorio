@@ -24,6 +24,12 @@
 .docs-item > .badge.docs-done { flex-shrink: 0; }
 /* #650 the Items / Intents tabs over the list; an intent row is one button (title · file, its link back, its status) */
 .docs-views { margin: 0 0 10px; }
+/* #182 the tabs and the Items' order on one bar; a row's creation date after its title */
+.docs-list-bar { justify-content: space-between; align-items: center; gap: 12px; margin: 0 0 10px; }
+.docs-list-bar .docs-views { margin: 0; }
+.docs-sort { display: inline-flex; align-items: center; gap: 6px; }
+.docs-sort select:focus-visible { box-shadow: var(--focus-ring); outline: none; }
+.docs-item-date { flex-shrink: 0; white-space: nowrap; }
 .docs-intent-row { width: 100%; font: inherit; color: var(--text); text-align: left; cursor: pointer; }
 .docs-intent-row:hover { border-color: var(--accent); }
 .docs-intent-row:focus-visible { box-shadow: var(--focus-ring); outline: none; }

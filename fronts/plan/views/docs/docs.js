@@ -1,5 +1,5 @@
 /* global api */
-// Documents screen (#647, Plan & Design › Documents, docs/work/write-doc/spec.md R1, R8-R13): the work
+// Documents screen (#647, Plan & Design › Documents, docs/work/2026-10-31-write-doc/spec.md R1, R8-R13): the work
 // items of the header's project, read from its repository's docs/work/ (the docs: channels,
 // packages/engine/fronts/plan/channels/docs.js), each with its stage and its documents' status (and the
 // write-doc runs in progress, reopened with their gate). New item starts the write-doc workflow
@@ -15,7 +15,9 @@
 // spec offers Create epic and phase issues (its list row too: the Backlog's Product Owner proposes them
 // with their mockup coverage, #670) and Start the Build (the Roadmap): nothing is filed or started
 // before that click. A Discovery card's Write a document (#649) and a Backlog issue's Enrich (#648) start their writer here too (writeDocForCard).
-// #671 the screens follow the spec's mockups (docs/work/write-doc/images/): the list rows show their
+// #182 a new item (New item, writeDocForCard) is the folder docs/work/<today>-<name>/ (DocModel.datedItem);
+// the list sorts by the folders' date (docs-sort: oldest first, newest first).
+// #671 the screens follow the spec's mockups (docs/work/2026-10-31-write-doc/images/): the list rows show their
 // SDLC stage chain and the pill of their latest document, New item is a side panel (mock-1); the
 // editor has the item's six SDLC steps, the contents with each requirement, the toolbar (Edit / Diff /
 // Preview, EN / PT, Versions, Send to review) and the writer panel (Apply now or Queue, Attach image)
@@ -49,7 +51,8 @@
   // flight), tab (edit | diff | preview), lang (en | pt), source (the markdown shown), mode (now |
   // queue), queue (the queued requests), pendingNotes (applied at the next edit gate), changeOpen }
   // #650 view: the list's tab (items | intents), intents: docs:intents' rows
-  const docs = { projectId: null, items: [], intents: [], view: 'items', seq: 0, open: null, chat: null, busy: false, early: [] };
+  // #182 sort: the Items' order (oldest | date, newest first)
+  const docs = { projectId: null, items: [], intents: [], view: 'items', sort: 'oldest', seq: 0, open: null, chat: null, busy: false, early: [] };
 
   const projectFolder = () => (state.projects || []).find((p) => p.id === docs.projectId)?.folder || null;
   const listError = (msg) => { $('#docs-list-error').textContent = msg || ''; };
@@ -115,7 +118,15 @@
   function renderList() {
     // #12 the project (its repo, its platform) gives the issue links their page
     const project = (state.projects || []).find((p) => p.id === docs.projectId) || null;
-    $('#docs-list').innerHTML = DocsList.itemsHtml(docs.items, docs.projectId, project);
+    $('#docs-list').innerHTML = DocsList.itemsHtml(docs.items, docs.projectId, project, docs.sort);
+  }
+
+  // #182 the Items' order: 'oldest' (the folders' order, their creation date first) or 'date' (newest first)
+  function setSort(sort) {
+    docs.sort = sort === 'date' ? 'date' : 'oldest';
+    const select = $('#docs-sort');
+    if (select && select.value !== docs.sort) select.value = docs.sort;
+    renderList();
   }
 
   function onListClick(e) {
@@ -151,10 +162,12 @@
     e.preventDefault();
     const title = String($('#docs-new-title').value || '').trim();
     const doc = $('#docs-new-starts').value === 'spec' ? 'spec' : 'intent';
-    const item = slugOf(title);
+    const name = slugOf(title);
     if (!docs.projectId) { $('#docs-new-error').textContent = t('docs.choose_a_project_in_the_header'); return; }
-    if (!item) { $('#docs-new-error').textContent = t('docs.give_the_item_a_title'); return; }
-    if (docs.items.some((it) => it.item === item)) { $('#docs-new-error').textContent = t('docs.an_item_with_this_name_exists', { item }); return; }
+    if (!name) { $('#docs-new-error').textContent = t('docs.give_the_item_a_title'); return; }
+    // #182 the folder is today's date and the name; an item of the same name, whatever its date, exists already
+    if (docs.items.some((it) => window.DocModel.itemLabel(it.item) === name)) { $('#docs-new-error').textContent = t('docs.an_item_with_this_name_exists', { item: name }); return; }
+    const item = window.DocModel.datedItem(name);
     closeNewItem();
     await startDoc(item, doc, title, DocsPanels.newItemWriters());
   }
@@ -896,7 +909,8 @@
   // card, in this editor; the run is the card's (DiscoveryRuns), its document comes back as a version → the run id.
   // #648 Enrich on a Backlog issue (views/backlog/backlog.js, `issue` { number, url, title }, `prompt`): the issue's spec
   window.writeDocForCard = async ({ projectId, cardId, title, issue = null, prompt = '' }) => {
-    const item = slugOf(issue ? `issue-${issue.number}-${title}` : title) || 'card', doc = issue ? 'spec' : 'intent';
+    // #182 a new item's folder starts with today's date
+    const item = window.DocModel.datedItem(slugOf(issue ? `issue-${issue.number}-${title}` : title) || 'card'), doc = issue ? 'spec' : 'intent';
     const folder = (state.projects || []).find((p) => p.id === projectId)?.folder || null;
     const out = await runWriter(projectId, folder, { item, doc, title, prompt, issue });
     if (!out?.runId) return null; // the owner kept the ended run's work: no writer, no editor
@@ -926,7 +940,10 @@
               </div>
               <button type="button" id="btn-docs-new" class="btn primary" data-testid="docs-new-item">${t('docs.new_item')}</button>
             </div>
-            ${DocsList.tabsHtml()}
+            <div class="row docs-list-bar">
+              ${DocsList.tabsHtml()}
+              ${DocsList.sortHtml(docs.sort)}
+            </div>
             <p id="docs-list-error" class="error small"></p>
             <div id="docs-list" class="docs-list" data-testid="docs-list" role="tabpanel"></div>
             <div id="docs-intents" class="docs-list hidden" data-testid="docs-intents" role="tabpanel"></div>
@@ -968,6 +985,12 @@
         docs.view = tab.dataset.docsView === 'intents' ? 'intents' : 'items';
         DocsList.applyView(docs.view);
       };
+      // #182 the Items' order: the select's change, or a click on one of its options (data-docs-sort)
+      $('#docs-sort').onchange = (e) => setSort(e.target.value);
+      $('#docs-list-area').addEventListener('click', (e) => {
+        const sort = e.target.closest?.('[data-docs-sort]');
+        if (sort) setSort(sort.dataset.docsSort);
+      });
       $('#docs-new-form').onsubmit = submitNewItem;
       $('#btn-docs-new-close').onclick = closeNewItem;
       $('#docs-new-starts').onchange = (e) => { $('#docs-new-estimate').textContent = estimateText(e.target.value); };

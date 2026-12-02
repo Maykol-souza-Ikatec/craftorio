@@ -55,7 +55,10 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const I18n = require('@craftorio/shared/i18n');
-const { itemName } = require('@craftorio/shared/doc-model');
+const {
+  datedItem,
+  itemName,
+} = require('@craftorio/shared/doc-model');
 const { frozenThumbnail } = require('@craftorio/shared/mockup-model');
 const { issueKeyOf } = require('@craftorio/shared/roadmap-model');
 const clarity = require('./clarity');
@@ -666,7 +669,8 @@ function attachmentsText(folder, names) {
 /**
  * An automation's inputs rendered from the card: each `{{ card.<field> }}` in the given values becomes
  * the card's title, document, acceptance, type, document_skill (prd-writing, or rfc-writing for an
- * RFC), item (its title as a docs/work/ folder name, as the Documents screen names a new item) or
+ * RFC), item (today's local day and its title as a docs/work/ folder name, YYYY-MM-DD-<name> (#182),
+ * as the Documents screen names a new item) or
  * attachments (the text ones); an unknown field renders empty.
  */
 function renderAutomationInputs(dir, projectId, id, inputs = {}) {
@@ -676,7 +680,7 @@ function renderAutomationInputs(dir, projectId, id, inputs = {}) {
     acceptance: String(card.acceptance || ''),
     document: String(card.document || ''),
     document_skill: DOC_SKILL[card.type] || DEFAULT_DOC_SKILL,
-    item: itemName(String(card.title || '')) || `card-${card.id}`,
+    item: datedItem(itemName(String(card.title || '')) || `card-${card.id}`),
     title: String(card.title || ''),
     type: String(card.type || ''),
   };

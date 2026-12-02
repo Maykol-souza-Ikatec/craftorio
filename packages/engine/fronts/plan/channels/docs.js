@@ -1,4 +1,4 @@
-// Documents (#647, packages/engine/fronts/plan/domains/docs.js, docs/work/write-doc/spec.md): the work items'
+// Documents (#647, packages/engine/fronts/plan/domains/docs.js, docs/work/2026-10-31-write-doc/spec.md): the work items'
 // stage documents of a project's repository (docs/work/<item>/intent.md and spec.md with their pt-BR
 // translations), the only way the Documents screen reads or writes them. Each request of the editor
 // is one commit (docs:apply-request), listed by docs:changes and undone one by one (docs:undo); the
@@ -21,6 +21,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const docs = require('../domains/docs');
+const DocModel = require('@craftorio/shared/doc-model');
 const backlog = require('@craftorio/engine/domains/backlog/backlog');
 const projects = require('@craftorio/engine/domains/project/projects');
 const { clientError, gitOut } = require('@craftorio/engine/service/common');
@@ -72,7 +73,8 @@ module.exports = (ctx) => {
     const items = new Map(docs.listItems(repo(projectId)).map((it) => [it.item, it]));
     for (const run of docRuns(projectId)) {
       const there = run.dir ? docs.listItems(run.dir).find((it) => it.item === run.item) : null;
-      const it = there || items.get(run.item) || { item: run.item, stage: run.doc, docs: [] };
+      const date = DocModel.itemDate(run.item);
+      const it = there || items.get(run.item) || { item: run.item, name: DocModel.itemLabel(run.item), ...(date ? { date } : {}), stage: run.doc, docs: [] };
       items.set(run.item, { ...it, runId: run.runId, runDoc: run.doc });
     }
     return docs.withIssueStates([...items.values()].sort((a, b) => a.item.localeCompare(b.item)), syncedBacklog(projectId));
@@ -92,7 +94,8 @@ module.exports = (ctx) => {
     if (r.worktree) docs.ensureBranch(dir, `write-doc/${item}-${doc}-${r.runId}`);
     let fresh = false;
     try { docs.readDoc(dir, { item, doc }); } catch {
-      docs.createDoc(dir, { item, doc, title: r.inputs.title || item });
+      // #182 the run's prompts read docs/work/<inputs.item>/: the folder is the item as given (whoever started the run dated it)
+      docs.createDoc(dir, { item, doc, title: r.inputs.title || item, exact: true });
       fresh = true;
     }
     const base = gitOut(dir, ['rev-parse', 'HEAD']);
