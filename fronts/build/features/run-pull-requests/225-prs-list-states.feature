@@ -8,7 +8,7 @@ Feature: The PRs screen's Preview lists merged and closed pull requests too, wit
   # Budget raise (#228, e2e-suites.json, suite run-pull-requests):
   # - scenarios 15 -> 16: "Without write access, publishing a review says so..." is a new path (it starts
   #   from a pull request the token cannot write to); no existing scenario starts there.
-  # - stepDefinitions 85 -> 101 (+16): 15 new phrases for review threads, reply, resolve, the review draft,
+  # - stepDefinitions 92 -> 108 (+16, on top of #227's 85 -> 92): 15 new phrases for review threads, reply, resolve, the review draft,
   #   publishing, sending to the agents and the permission refusal (no existing phrase says any of them),
   #   plus `I reload the app` (app.steps.js), reused but new to this suite. Merges already made: one
   #   `I {word} write access` step for lack/get, one comment step parameterised by its target.
