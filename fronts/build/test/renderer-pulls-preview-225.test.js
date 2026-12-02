@@ -6,7 +6,7 @@
 // Acceptance tests, written before the code: the view is reached inside each test.
 //
 // The interface these tests assume (the developer implements it as named where the contract is silent):
-//   The Preview tab ([data-pulls-tab="preview"], shown in Simulation / Developer mode) calls
+//   The PRs screen (#231: the former Preview tab, now the screen itself for everyone, no tab to click) calls
 //   window.api.listPullRequests with the header's project, the state and the filters (pulls:list params projectId,
 //   state, filters, cursor) and draws answer.projects[0]: { counts: { open, merged, closed }, pulls: [Pull], error }.
 //   Entries keep data-testid="pulls-preview-entry" data-number; the state tabs keep data-pp-act="state"
@@ -18,7 +18,10 @@ const assert = require('node:assert/strict');
 const { loadApp, text } = require('@craftorio/ui-kit/test/renderer-app-harness');
 
 const PROJECTS = [{ id: 'shop', name: 'Shop', repo: 'https://github.com/acme/shop' }];
-const SETTINGS = { setupDone: true, simulationMode: true, developerMode: true };
+// #231: the new experience is the PRs screen for everyone, Simulation and Developer modes off, no Preview tab
+const SETTINGS = { setupDone: true, simulationMode: false, developerMode: false };
+// not a simulation-only app (the harness's default appInfo is one, which keeps Simulation mode on)
+const APP_INFO = { simulationOnly: false };
 const RATE_LIMIT = 'GraphQL: API rate limit exceeded for user ID 1234.';
 
 const pull = (number, extra = {}) => ({
@@ -46,13 +49,11 @@ const byState = channel((s) => (s.includes('"merged"') ? project(MERGED) : proje
 
 async function openPreview(listPullRequests = byState) {
   const app = loadApp({
-    api: { listProjects: async () => PROJECTS, listPullRequests, getSettings: async () => SETTINGS },
+    api: { listProjects: async () => PROJECTS, listPullRequests, getSettings: async () => SETTINGS, appInfo: async () => APP_INFO },
     storage: { 'craftorio.currentProject': 'shop' },
   });
   await app.boot();
   app.run("showView('pulls')");
-  await app.settle(20);
-  await app.click('[data-pulls-tab="preview"]', { dataset: { pullsTab: 'preview' }, within: ['#pulls-tabs'] });
   await app.settle(20);
   return app;
 }

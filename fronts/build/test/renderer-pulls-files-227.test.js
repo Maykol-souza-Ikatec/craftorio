@@ -39,7 +39,10 @@ const { loadApp, text } = require('@craftorio/ui-kit/test/renderer-app-harness')
 const contract = require('@craftorio/contract');
 
 const PROJECTS = [{ id: 'shop', name: 'Shop', repo: 'https://github.com/acme/shop' }];
-const SETTINGS = { setupDone: true, simulationMode: true, developerMode: true };
+// #231: the new experience is the PRs screen for everyone, Simulation and Developer modes off, no Preview tab
+const SETTINGS = { setupDone: true, simulationMode: false, developerMode: false };
+// not a simulation-only app (the harness's default appInfo is one, which keeps Simulation mode on)
+const APP_INFO = { simulationOnly: false };
 const urlOf = (n) => `https://github.com/acme/shop/pull/${n}`;
 // the window.api methods, as the contract names them
 const methodOf = (channel, fallback) => contract.entries.find((e) => e.channel === channel)?.method || fallback;
@@ -103,19 +106,17 @@ const FILES_ANSWER = async (projectId, url, commit, path) => {
   return { files: FILES, diffs: {} };
 };
 
-// the Preview with PR 501 selected, its Details opened and the tab `tab` chosen; `detail` answers pulls:detail
+// the PRs screen (#231: opened directly) with PR 501 selected, its Details opened and the tab `tab` chosen; `detail` answers pulls:detail
 async function openTab(tab, detail = DETAIL) {
   const app = loadApp({
     api: {
-      listProjects: async () => PROJECTS, listPullRequests: LIST, getSettings: async () => SETTINGS,
+      listProjects: async () => PROJECTS, listPullRequests: LIST, getSettings: async () => SETTINGS, appInfo: async () => APP_INFO,
       [detailMethod()]: async () => detail, [filesMethod()]: FILES_ANSWER, [viewedMethod()]: async () => ({ ok: true }),
     },
     storage: { 'craftorio.currentProject': 'shop' },
   });
   await app.boot();
   app.run("showView('pulls')");
-  await app.settle(20);
-  await app.click('[data-pulls-tab="preview"]', { dataset: { pullsTab: 'preview' }, within: ['#pulls-tabs'] });
   await app.settle(20);
   await app.click('#pp-entry-501', { dataset: { ppAct: 'select', number: '501' }, within: ['#pulls-preview'] });
   await app.settle(20);

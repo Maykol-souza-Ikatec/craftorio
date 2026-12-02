@@ -1,8 +1,11 @@
-// #812 the PRs / MRs screen in the UI (fronts/build/views/pulls/pulls.js): every open pull request of the project by
-// what it needs (Need you, Waiting, Others), each one the run's PR card (packages/shared/pr-card.js) with a link to its
-// run when it has one, a stack (#807) in merge order with Merge on its bottom PR only, a project that cannot be read
-// saying so, and the empty states. The page is the real one (@craftorio/ui-kit/test/renderer-app-harness loads
-// index.html's scripts in a vm sandbox; nothing is parsed, the tests read the markup strings the views produce).
+// #812 the PRs / MRs screen in the UI (fronts/build/views/pulls/pulls.js): its menu entry (PRs on GitHub, MRs on
+// GitLab, in Code & Build) with the count of the pull requests that need the owner, the screen reading the header's
+// project on open and again every few minutes, a PR no run opened never offering Ask for a fix, a project that cannot
+// be read saying so. #231: the screen is the GitHub-like experience (pulls-preview.js) for everyone: the old list
+// (pulls-entry cards, pulls-run-link, the need-you / waiting / others groups, pulls-empty with its reasons) is gone;
+// what that list did is checked on the new screen here and in renderer-pulls-screen-231.test.js (Merge, Merge
+// ignoring protection, Close, the stack rule). The page is the real one (@craftorio/ui-kit/test/renderer-app-harness
+// loads index.html's scripts in a vm sandbox; nothing is parsed, the tests read the markup strings the views produce).
 // Acceptance tests, written before the code: the view is reached inside each test.
 //
 // The interface these tests assume (the developer implements it as named):
@@ -11,76 +14,58 @@
 //     menuLabel(platformId) → 'PRs' (github) | 'MRs' (gitlab)   (i18n pulls.menu_prs / pulls.menu_mrs)
 //     needYouCount(answer) → the number of Need-you entries in the answer (the menu's count)
 //   }
-//   On open (showView('pulls')) it calls window.api.listPullRequests(<the header's project id>) → the answer
-//     { projects: [{ projectId, name, platform, error, reason: null | 'no_remote' | 'no_cli', groups: { needYou, waiting, others } }] }
+//   On open (showView('pulls')) the screen calls window.api.listPullRequests(<the header's project id>, ...) → the
+//     answer { projects: [{ projectId, name, platform, error, counts, pulls, groups: { needYou, waiting, others } }] }
 //     (engine: run-pr.js listPulls, channel pulls:list), and reads again every few minutes: a timer of 1 to 15 minutes.
-//   data-testids: pulls-group (data-group="need-you" | "waiting" | "others", in that order, titled Need you / Waiting /
-//     Others), pulls-entry (data-number="<n>") holding the PR card, pulls-run-link (data-run="<runId>") on an entry of a
-//     run, the card's buttons pr-merge / pr-merge-admin / pr-close (pr-card.js TESTIDS) and never pr-ask-fix without a
-//     run, pulls-project-error (a project that cannot be read, with its name and the error), pulls-empty
-//     (data-reason="none" | "no_remote" | "no_cli").
+//   #231: the inbox entries data-testid="pulls-preview-entry" (data-number) in <section class="pulls-group"
+//     data-group="needYou|agents|waiting|others">, the selected PR's buttons pr-merge / pr-merge-admin / pr-close
+//     (pr-card.js TESTIDS) and never pr-ask-fix without a run; a project's error in data-testid="pulls-preview-error".
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loadApp, text } = require('@craftorio/ui-kit/test/renderer-app-harness');
 
 const PROJECTS = [{ id: 'shop', name: 'Shop', repo: 'https://github.com/acme/shop' }, { id: 'site', name: 'Site', repo: 'https://gitlab.com/grp/site' }];
+// #231: the screen for everyone: Simulation and Developer modes off, not a simulation-only app
+const SETTINGS = { setupDone: true, simulationMode: false, developerMode: false };
+const APP_INFO = { simulationOnly: false };
 const OPTS = (merge) => ({ merge, bypass: false, close: true, blockers: merge ? [] : ['ci_running'], ignores: [], askFix: false });
 const entry = (number, extra = {}) => ({
-  number, title: `PR title ${number}`, url: `https://github.com/acme/shop/pull/${number}`, author: 'eduardo', draft: false,
-  head: `feat-${number}`, base: 'main', state: 'ready', runId: null, stack: null,
-  ci: { status: 'passed', failed: [] }, review: { status: 'approved', by: [] }, conflicts: { status: 'none' }, comments: { unanswered: 0 },
+  number, title: `PR title ${number}`, url: `https://github.com/acme/shop/pull/${number}`, author: 'eduardo', bot: false, draft: false,
+  head: `feat-${number}`, base: 'main', state: 'open', runId: null, stack: null, group: 'needYou', next: { key: 'ready' },
+  createdAt: '2026-11-20T10:00:00Z', updatedAt: '2026-11-28T10:00:00Z', commits: 1, changedFiles: 1, additions: 1, deletions: 1,
+  ci: { status: 'passed', passed: 1, total: 1, failed: [] }, review: { status: 'approved', by: [] }, conflicts: { status: 'none' }, comments: { unanswered: 0 },
   result: { ready: true, blockers: [] }, mergeOptions: OPTS(true), ...extra,
 });
-const WAITING = { state: 'pending', ci: { status: 'running', failed: [] }, result: { ready: false, blockers: ['CI running'] }, mergeOptions: OPTS(false) };
-const project = (groups, extra = {}) => ({ projectId: 'shop', name: 'Shop', platform: 'github', error: null, reason: null, groups: { needYou: [], waiting: [], others: [], ...groups }, ...extra });
+const WAITING = { group: 'waiting', next: { key: 'ci' }, ci: { status: 'running', passed: 0, total: 1, failed: [] }, result: { ready: false, blockers: ['CI running'] }, mergeOptions: OPTS(false) };
+const project = (groups, extra = {}) => {
+  const g = { needYou: [], waiting: [], others: [], ...groups };
+  const pulls = [...g.needYou, ...g.waiting, ...g.others];
+  return { projectId: 'shop', name: 'Shop', platform: 'github', repo: 'https://github.com/acme/shop', error: null, reason: null, counts: { open: pulls.length, merged: 0, closed: 0 }, pulls, groups: g, nextCursor: null, ...extra };
+};
 
 const ANSWER = {
   projects: [project({
-    needYou: [
-      entry(1, { runId: 'r1' }),
-      entry(21, { runId: 'r21', head: 'stage-1', stack: { position: 1, size: 2 } }),
-      entry(22, { runId: 'r22', head: 'stage-2', base: 'stage-1', stack: { position: 2, size: 2 }, mergeOptions: OPTS(false) }),
-    ],
+    needYou: [entry(1, { runId: 'r1' }), entry(3, { runId: 'r3' })],
     waiting: [entry(5, { runId: 'r5', ...WAITING })],
-    others: [entry(9, { author: 'app/dependabot' }), entry(10)],
+    others: [entry(9, { author: 'app/dependabot', bot: true, group: 'others' }), entry(10, { group: 'others' })],
   })],
 };
 
-// every markup string the page holds: the views' own markup, what was written into an element, and what was inserted
-function pageMarkup(app) {
-  const parts = [];
-  for (const def of app.defs.values()) parts.push(String(def.markup || ''));
-  for (const el of [...app.elements.values(), ...app.created]) {
-    parts.push(String(el.innerHTML || ''));
-    for (const [, html] of el.inserted || []) parts.push(String(html || ''));
-  }
-  return parts.join('\n');
-}
-// the markup of the screen's list: the latest markup holding a pulls-group, pulls-empty or pulls-project-error
+// every markup string the page holds that draws the new screen (its inbox, a PR's pane, its empty list or error)
 function screen(app) {
-  const all = [...app.elements.values(), ...app.created].flatMap((el) => [String(el.innerHTML || ''), ...(el.inserted || []).map(([, h]) => String(h || ''))]);
-  return all.filter((h) => /data-testid="pulls-(group|empty|project-error)"/.test(h)).pop() || '';
+  const all = [...app.elements.values(), ...app.created].map((el) => String(el.innerHTML || ''));
+  return [...new Set(all.filter((h) => /data-testid="pulls-preview-(entry|details|empty|error)"/.test(h)))].join('\n');
 }
 const tagsOf = (html, testid) => [...html.matchAll(/<[a-z][^>]*>/gi)].map((m) => ({ tag: m[0], at: m.index })).filter((x) => x.tag.includes(`data-testid="${testid}"`));
 const attr = (tag, name) => new RegExp(`${name}="([^"]*)"`).exec(tag)?.[1] ?? null;
-// the groups in order, each with the numbers of its entries
-function groups(html) {
-  const gs = tagsOf(html, 'pulls-group');
-  return gs.map((g, i) => {
-    const part = html.slice(g.at, gs[i + 1]?.at ?? html.length);
-    return [attr(g.tag, 'data-group'), tagsOf(part, 'pulls-entry').map((e) => Number(attr(e.tag, 'data-number')))];
-  });
-}
-// one entry's markup, up to the next entry or group
-function entryHtml(html, number) {
-  const es = [...tagsOf(html, 'pulls-entry'), ...tagsOf(html, 'pulls-group')].sort((a, b) => a.at - b.at);
-  const i = es.findIndex((e) => e.tag.includes('pulls-entry') && attr(e.tag, 'data-number') === String(number));
-  return i < 0 ? '' : html.slice(es[i].at, es[i + 1]?.at ?? html.length);
-}
+const entries = (html) => tagsOf(html, 'pulls-preview-entry').map((e) => Number(attr(e.tag, 'data-number')));
 const buttons = (html) => (html.match(/data-testid="(pr-merge|pr-merge-admin|pr-close|pr-ask-fix)"/g) || []).map((s) => s.slice(13, -1));
 
 async function openPulls(answer = ANSWER, { timers } = {}) {
-  const app = loadApp({ api: { listProjects: async () => PROJECTS, listPullRequests: async () => answer }, storage: { 'craftorio.currentProject': 'shop' } });
+  const app = loadApp({
+    api: { listProjects: async () => PROJECTS, listPullRequests: async () => answer, getSettings: async () => SETTINGS, appInfo: async () => APP_INFO },
+    storage: { 'craftorio.currentProject': 'shop' },
+  });
   await app.boot();
   assert.ok(app.defs.has('pulls'), 'a view registered under the id "pulls" (views/pulls/pulls.js, loaded by index.html)');
   if (timers) {
@@ -99,6 +84,11 @@ const pullsView = async () => {
   assert.ok(v, 'window.PullsView');
   return v;
 };
+// selects the PR `number` in the inbox (its entry's click: data-pp-act="select", as the screen draws it)
+async function select(app, number) {
+  await app.click(`#pp-entry-${number}`, { dataset: { ppAct: 'select', number: String(number) }, within: ['#pulls-preview'] });
+  await app.settle(20);
+}
 
 // ---- the menu ----------------------------------------------------------------------------------
 
@@ -112,19 +102,16 @@ test('#812 menu: the entry is named PRs on GitHub and MRs on GitLab, in Code & B
 
 test('#812 menu: its count is the number of pull requests that need the owner', async () => {
   const v = await pullsView();
-  assert.deepEqual([v.needYouCount(ANSWER), v.needYouCount({ projects: [project({ waiting: [entry(5, WAITING)] })] })], [3, 0]);
+  assert.deepEqual([v.needYouCount(ANSWER), v.needYouCount({ projects: [project({ waiting: [entry(5, WAITING)] })] })], [2, 0]);
 });
 
 // ---- the screen --------------------------------------------------------------------------------
 
-test('#812 the screen reads the header\'s project on open and lists Need you, Waiting and Others in that order', async () => {
+test('#812 #231 the screen reads the header\'s project on open and draws its PRs in the new screen\'s groups', async () => {
   const app = await openPulls();
   const html = screen(app);
-  const titled = tagsOf(html, 'pulls-group').map((g, i) => text(html.slice(g.at, g.at + 400)).startsWith(['Need you', 'Waiting', 'Others'][i]));
-  assert.deepEqual(
-    [app.callsTo('listPullRequests')[0]?.[0], groups(html), titled],
-    ['shop', [['need-you', [1, 21, 22]], ['waiting', [5]], ['others', [9, 10]]], [true, true, true]],
-  );
+  const groups = [...html.matchAll(/<section\b[^>]*class="[^"]*\bpulls-group\b[^"]*"[^>]*data-group="([^"]*)"/g)].map((m) => m[1]);
+  assert.deepEqual([app.callsTo('listPullRequests')[0]?.[0], groups, entries(html)], ['shop', ['needYou', 'waiting', 'others'], [1, 3, 5, 9, 10]]);
 });
 
 test('#812 the screen reads again every few minutes, not in a tight loop', async () => {
@@ -134,42 +121,16 @@ test('#812 the screen reads again every few minutes, not in a tight loop', async
   assert.equal(minutes.length > 0, true, `a 1 to 15 minute timer, saw ${JSON.stringify(timers)}`);
 });
 
-// the PR card since its redesign (2026-11-28): the Result band (pr-verdict) and the lines' tiles (pr-tile)
-test('#812 an entry of a run is its PR card with a link to the run; a PR with no run has no link and no Ask for a fix', async () => {
-  const html = screen(await openPulls());
-  const ofRun = entryHtml(html, 1);
-  const noRun = entryHtml(html, 10);
-  assert.deepEqual(
-    [tagsOf(ofRun, 'pulls-run-link').map((l) => attr(l.tag, 'data-run')), ofRun.includes('pr-tile') && ofRun.includes('pr-verdict'), tagsOf(noRun, 'pulls-run-link').length, buttons(noRun)],
-    [['r1'], true, 0, ['pr-merge', 'pr-close']],
-  );
+test('#812 #231 a PR no run opened offers Merge and Close and never Ask for a fix', async () => {
+  const app = await openPulls();
+  await select(app, 10);
+  assert.deepEqual([entries(screen(app)).includes(10), buttons(screen(app))], [true, ['pr-merge', 'pr-close']]);
 });
 
-test('#812 a stack: its PRs together, bottom first, Merge only on the bottom one', async () => {
-  const html = screen(await openPulls());
-  assert.deepEqual([buttons(entryHtml(html, 21)).includes('pr-merge'), buttons(entryHtml(html, 22)).includes('pr-merge'), buttons(entryHtml(html, 22)).includes('pr-close')], [true, false, true]);
-});
-
-test('#812 a project that cannot be read says so with its error, and the other project is still listed', async () => {
-  const answer = {
-    projects: [
-      project({}, { projectId: 'broken', name: 'Broken', error: 'gh: HTTP 404: Could not resolve to a Repository' }),
-      project({ needYou: [entry(1, { runId: 'r1' })] }),
-    ],
-  };
+test('#812 #231 a project that cannot be read says so with its error', async () => {
+  const answer = { projects: [project({}, { error: 'gh: HTTP 404: Could not resolve to a Repository' })] };
   const app = await openPulls(answer);
-  const html = pageMarkup(app);
-  const err = tagsOf(html, 'pulls-project-error')[0];
-  const errText = err ? text(html.slice(err.at, err.at + 600)) : '';
-  assert.deepEqual([errText.includes('Broken'), errText.includes('Could not resolve'), [...new Set(groups(html).filter(([g]) => g === 'need-you').flatMap(([, n]) => n))]], [true, true, [1]]);
-});
-
-test('#812 empty states: no pull request, no remote and no gh / glab each have their own message', async () => {
-  const seen = [];
-  for (const [reason, groupsOf] of [[null, {}], ['no_remote', {}], ['no_cli', {}]]) {
-    const html = screen(await openPulls({ projects: [project(groupsOf, { reason })] }));
-    const empty = tagsOf(html, 'pulls-empty')[0];
-    seen.push([empty ? attr(empty.tag, 'data-reason') : null, empty ? text(html.slice(empty.at, empty.at + 400)).length > 0 : false]);
-  }
-  assert.deepEqual(seen, [['none', true], ['no_remote', true], ['no_cli', true]]);
+  const err = tagsOf(screen(app), 'pulls-preview-error')[0];
+  const html = screen(app);
+  assert.equal(err ? text(html.slice(err.at, err.at + 600)).includes('Could not resolve') : false, true);
 });

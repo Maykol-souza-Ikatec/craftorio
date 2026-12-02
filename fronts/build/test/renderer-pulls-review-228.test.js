@@ -10,7 +10,10 @@ const { loadApp, text } = require('@craftorio/ui-kit/test/renderer-app-harness')
 const contract = require('@craftorio/contract');
 
 const PROJECTS = [{ id: 'shop', name: 'Shop', repo: 'https://github.com/acme/shop' }];
-const SETTINGS = { setupDone: true, simulationMode: true, developerMode: true };
+// #231: the new experience is the PRs screen for everyone, Simulation and Developer modes off, no Preview tab
+const SETTINGS = { setupDone: true, simulationMode: false, developerMode: false };
+// not a simulation-only app (the harness's default appInfo is one, which keeps Simulation mode on)
+const APP_INFO = { simulationOnly: false };
 const URL = 'https://github.com/acme/shop/pull/501';
 const methodOf = (channel) => contract.entries.find((e) => e.channel === channel).method;
 
@@ -51,11 +54,11 @@ const DETAIL = {
 };
 const READ_BETA = async (projectId, url, commit, path) => (path === 'lib/beta.js' ? { files: FILES, diffs: { 'lib/beta.js': BETA_DIFF } } : { files: FILES, diffs: {} });
 
-// the Preview with PR 501's Review open; `files` answers pulls:files
+// the PRs screen (#231: opened directly) with PR 501's Review open; `files` answers pulls:files
 async function openReview(files = READ_BETA) {
   const app = loadApp({
     api: {
-      listProjects: async () => PROJECTS, listPullRequests: LIST, getSettings: async () => SETTINGS,
+      listProjects: async () => PROJECTS, listPullRequests: LIST, getSettings: async () => SETTINGS, appInfo: async () => APP_INFO,
       [methodOf('pulls:detail')]: async () => DETAIL,
       [methodOf('pulls:files')]: files,
       [methodOf('pulls:draft')]: async () => ({ comments: [] }),
@@ -64,8 +67,6 @@ async function openReview(files = READ_BETA) {
   });
   await app.boot();
   app.run("showView('pulls')");
-  await app.settle(20);
-  await app.click('[data-pulls-tab="preview"]', { dataset: { pullsTab: 'preview' }, within: ['#pulls-tabs'] });
   await app.settle(20);
   await act(app, '#pp-entry-501', { ppAct: 'select', number: '501' });
   await act(app, '#pp-details', { ppAct: 'details' });

@@ -6,7 +6,7 @@
 // written before the code: the view is reached inside each test.
 // What these tests read (the words the owner sees, picked where they are stable):
 //   - the screen's heading #pulls-heading (menuLabel(currentPlatform()): MRs / PRs);
-//   - in the Preview (Simulation mode): an entry's number (.pulls-num: !11 on GitLab, as the real list's pulls.js
+//   - in the screen (#231: the former Preview, for everyone): an entry's number (.pulls-num: !11 on GitLab, as the real list's pulls.js
 //     already writes it; #501 on GitHub), the selected request's details button (data-testid pulls-preview-details),
 //     the external link to the request (the <a> whose href is its url: "GitLab" / "GitHub"), the empty list
 //     (data-testid pulls-preview-empty) and the platform's error (data-testid pulls-preview-error).
@@ -14,7 +14,10 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loadApp, text } = require('@craftorio/ui-kit/test/renderer-app-harness');
 
-const SETTINGS = { setupDone: true, simulationMode: true, developerMode: true };
+// #231: the new experience is the PRs screen for everyone, Simulation and Developer modes off, no Preview tab
+const SETTINGS = { setupDone: true, simulationMode: false, developerMode: false };
+// not a simulation-only app (the harness's default appInfo is one, which keeps Simulation mode on)
+const APP_INFO = { simulationOnly: false };
 const PLATFORMS = {
   gitlab: { id: 'site', name: 'Site', repo: 'https://gitlab.com/acme/site', url: (n) => `https://gitlab.com/acme/site/-/merge_requests/${n}` },
   github: { id: 'shop', name: 'Shop', repo: 'https://github.com/acme/shop', url: (n) => `https://github.com/acme/shop/pull/${n}` },
@@ -34,21 +37,17 @@ const project = (platform, pulls, extra = {}) => ({
 });
 const NUMBER = { gitlab: 11, github: 501 };
 
-// the app on the platform's project, the PRs screen open (and its Preview tab when `preview`)
-async function openScreen(platform, { pulls = [pull(platform, NUMBER[platform])], extra = {}, preview = true } = {}) {
+// the app on the platform's project, the PRs screen open (#231: the former Preview is the screen, no tab to click)
+async function openScreen(platform, { pulls = [pull(platform, NUMBER[platform])], extra = {} } = {}) {
   const p = PLATFORMS[platform];
   const answer = { projects: [project(platform, pulls, extra)] };
   const app = loadApp({
-    api: { listProjects: async () => [{ id: p.id, name: p.name, repo: p.repo }], listPullRequests: async () => answer, getSettings: async () => SETTINGS },
+    api: { listProjects: async () => [{ id: p.id, name: p.name, repo: p.repo }], listPullRequests: async () => answer, getSettings: async () => SETTINGS, appInfo: async () => APP_INFO },
     storage: { 'craftorio.currentProject': p.id },
   });
   await app.boot();
   app.run("showView('pulls')");
   await app.settle(20);
-  if (preview) {
-    await app.click('[data-pulls-tab="preview"]', { dataset: { pullsTab: 'preview' }, within: ['#pulls-tabs'] });
-    await app.settle(20);
-  }
   return app;
 }
 const box = (app) => String(app.el('#pulls-preview').innerHTML || '');
@@ -61,8 +60,8 @@ const saysPr = (s) => /\bPRs?\b|pull requests?/i.test(s);
 const saysMr = (s) => /\bMRs?\b|merge requests?/i.test(s);
 
 test('#230 the screen\'s heading says MRs on a GitLab project and PRs on a GitHub one', async () => {
-  const gl = await openScreen('gitlab', { preview: false });
-  const gh = await openScreen('github', { preview: false });
+  const gl = await openScreen('gitlab');
+  const gh = await openScreen('github');
   assert.deepEqual([text(String(gl.el('#pulls-heading').textContent || '')), text(String(gh.el('#pulls-heading').textContent || ''))], ['MRs', 'PRs']);
 });
 
@@ -109,7 +108,7 @@ async function openReview(platform) {
   const answer = { projects: [project(platform, [pull(platform, n)])] };
   const app = loadApp({
     api: {
-      listProjects: async () => [{ id: p.id, name: p.name, repo: p.repo }], listPullRequests: async () => answer, getSettings: async () => SETTINGS,
+      listProjects: async () => [{ id: p.id, name: p.name, repo: p.repo }], listPullRequests: async () => answer, getSettings: async () => SETTINGS, appInfo: async () => APP_INFO,
       [methodOf('pulls:detail')]: async () => DETAIL,
       [methodOf('pulls:files')]: async () => ({ files: [], diffs: {} }),
       [methodOf('pulls:draft')]: async () => ({ comments: [] }),
@@ -118,8 +117,6 @@ async function openReview(platform) {
   });
   await app.boot();
   app.run("showView('pulls')");
-  await app.settle(20);
-  await app.click('[data-pulls-tab="preview"]', { dataset: { pullsTab: 'preview' }, within: ['#pulls-tabs'] });
   await app.settle(20);
   for (const [sel, dataset] of [[`#pp-entry-${n}`, { ppAct: 'select', number: String(n) }], ['#pp-details', { ppAct: 'details' }], ['#pp-review', { ppAct: 'review' }]]) {
     await app.click(sel, { dataset, within: ['#pulls-preview'] });

@@ -1,9 +1,10 @@
 @screen-run-pull-requests
-Feature: The PRs screen's Preview lists merged and closed pull requests too, with filters and counts
-  The PRs screen's lab Preview tab no longer draws sample data: it reads the project's pull requests
-  from the platform. Its Open, Merged and Closed tabs each say how many pull requests they hold; a merged
-  pull request says who merged it and when. A search by text narrows the list, and a search that matches
-  nothing says so. The default "Pull requests" tab keeps today's groups (#812's scenarios, pulls.feature).
+Feature: The PRs screen lists merged and closed pull requests too, with filters and counts
+  The PRs screen (once a lab "Preview" tab, the PRs screen itself for everyone since #231) reads the
+  project's pull requests from the platform, never sample data. Its Open, Merged and Closed tabs each say
+  how many pull requests they hold; a merged pull request says who merged it and when. A search by text
+  narrows the list, and a search that matches nothing says so. The Open tab groups the pull requests by
+  what they need (#812's scenarios, pulls.feature). The steps still call this screen "the Preview".
 
   # Budget raise (#228, e2e-suites.json, suite run-pull-requests):
   # - scenarios 15 -> 16: "Without write access, publishing a review says so..." is a new path (it starts
@@ -14,14 +15,13 @@ Feature: The PRs screen's Preview lists merged and closed pull requests too, wit
   #   `I {word} write access` step for lack/get, one comment step parameterised by its target.
 
   # What these scenarios stand on (#225), on top of #812's (pulls.feature):
-  # - The demo workspace has Simulation mode and Developer mode on (features/support/app.js), so the PRs
-  #   screen shows its "Preview" tab (data-testid pulls-tab-preview).
+  # - #231: opening "PRs" shows this screen at once (no "Preview" tab, data-testid pulls-tab-preview, any more),
+  #   whatever the Simulation and Developer modes (the demo workspace has both on, features/support/app.js).
   # - The platform's pull requests are the E2E PR file's `pulls` (CRAFTORIO_E2E_PR_FILE), in gh's
   #   `pr view --json` vocabulary: state OPEN / MERGED / CLOSED; a merged one has mergedAt and
   #   mergedBy { login }, a closed one closedAt.
   # - For the developer: the E2E launch's fake platform (features/support/electron-main.js) answers
-  #   `gh pr list` by its `--state` flag as gh does: none or `open` the OPEN pulls (today's answer, so the
-  #   "Pull requests" tab is unchanged), `merged` the MERGED ones, `closed` the CLOSED ones, `all` every
+  #   `gh pr list` by its `--state` flag as gh does: none or `open` the OPEN pulls (today's answer), `merged` the MERGED ones, `closed` the CLOSED ones, `all` every
   #   one; if the search goes to gh (`--search <text>`), the fake keeps the pulls whose title holds the text.
   #   The tabs' counts are the platform's numbers of open, merged and closed pull requests.
 
@@ -113,7 +113,7 @@ Feature: The PRs screen's Preview lists merged and closed pull requests too, wit
   #   "Rerun"), its log, the rerun's result and the run started on the branch; no existing phrase says any of them.
   #   Reused: `I choose {string} in the pull request's details` (the Checks tab and "Open a fix run", its name pattern now
   #   allowing the tab's "<passed>/<total>" badge) and `the details show no run`.
-  @issue-225 @issue-226 @issue-227 @issue-228 @issue-229
+  @issue-225 @issue-226 @issue-227 @issue-228 @issue-229 @issue-231
   Scenario: The Preview counts the open, merged and closed pull requests, a merged one says who merged it and when, and a pull request's details show its run, its timeline, its files and commits, its checks, its review threads and review draft, or why it cannot be read
     Given the app is open with these pull requests on the platform:
       | number | title                             | author    | state  | by        | hours ago | labels     | run | read error                                                           |
@@ -131,7 +131,6 @@ Feature: The PRs screen's Preview lists merged and closed pull requests too, wit
       | unit-tests | passed | 2 min    |
       | lint       | passed | 40 s     |
     When I open "PRs" in the sidebar
-    And I open the PRs screen's Preview tab
     Then the Preview's state tabs read:
       | state  | count |
       | Open   | 2     |
@@ -210,7 +209,6 @@ Feature: The PRs screen's Preview lists merged and closed pull requests too, wit
     Then the review draft holds 2 comments
     When I reload the app
     And I open "PRs" in the sidebar
-    And I open the PRs screen's Preview tab
     And I open the details of the pull request #301 in the Preview
     And I open the review of the pull request
     Then the review draft holds 2 comments
@@ -250,7 +248,6 @@ Feature: The PRs screen's Preview lists merged and closed pull requests too, wit
     Then the details say the pull request cannot be read: "Could not resolve to a PullRequest with the number of 303"
     When I open "Backlog" in the sidebar
     And I open "PRs" in the sidebar
-    And I open the PRs screen's Preview tab
     And I open the Preview's "Open" tab
     And I open the details of the pull request #301 in the Preview
     And I choose "Files changed" in the pull request's details
@@ -271,7 +268,6 @@ Feature: The PRs screen's Preview lists merged and closed pull requests too, wit
       | src/orders.js | 8    | ana    | Keep the page size at 50 | no       |                   |
     And I lack write access to the pull request #302 on the platform
     When I open "PRs" in the sidebar
-    And I open the PRs screen's Preview tab
     And I open the details of the pull request #302 in the Preview
     And I open the review of the pull request
     And I comment on "src/orders.js" line 12 for "GitHub": "Return the next cursor too"
@@ -293,7 +289,6 @@ Feature: The PRs screen's Preview lists merged and closed pull requests too, wit
       | unit-tests | passed | 50 s     |                                                                          |
       | lint       | failed | 30 s     | src/app.js:8:1 error express.urlencoded() without options is deprecated |
     When I open "PRs" in the sidebar
-    And I open the PRs screen's Preview tab
     And I open the details of the pull request #321 in the Preview
     Then the details show no run
     When I choose "Checks" in the pull request's details
@@ -316,7 +311,6 @@ Feature: The PRs screen's Preview lists merged and closed pull requests too, wit
       | 312    | Paginate the orders list | e2e-owner | open  |
       | 313    | Export the orders as CSV | e2e-owner | open  |
     When I open "PRs" in the sidebar
-    And I open the PRs screen's Preview tab
     And I search the Preview for "orders"
     Then the Preview lists only the pull requests #312 and #313
     When I search the Preview for "no such pull request"
@@ -358,8 +352,7 @@ Feature: The PRs screen's Preview lists merged and closed pull requests too, wit
       | src/health.js | 20   | maria  | Log why the check failed             | yes      |                   |
     When I open "MRs" in the sidebar
     Then the PRs screen is titled "MRs" and speaks of merge requests, never of pull requests
-    When I open the PRs screen's Preview tab
-    Then the Preview's state tabs read:
+    And the Preview's state tabs read:
       | state  | count |
       | Open   | 2     |
       | Merged | 1     |

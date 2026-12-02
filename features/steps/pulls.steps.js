@@ -5,21 +5,29 @@
 //
 // What the screen exposes (the renderer's contract for these steps):
 // - the sidebar's entry "PRs" (GitHub) / "MRs" (GitLab), a role="button" in the navigation; inside it
-//   data-testid="pulls-menu-count"  NEW: how many pull requests need me (a number), absent at 0
-// - data-testid="pulls-screen"         NEW: the screen
-// - data-testid="pulls-group"          NEW: a group, data-group="need-you" ("Need you"), "waiting"
-//                                      ("Waiting") or "others" ("Others"), its heading reading its name
-//                                      (the same ids as fronts/build/test/renderer-pulls-812.test.js)
-// - data-testid="pulls-entry"          NEW: one per pull request (data-number="<n>"), its text has
-//                                      "#<number>" and its title;
-//                                      it is the Run screen's PR card, so its buttons keep #810's and
-//                                      #811's ids: data-testid="pr-merge" ("Merge"), "pr-merge-admin"
-//                                      ("Merge ignoring protection"), "pr-close" ("Close"), "pr-ask-fix"
-//                                      ("Ask for a fix", never on a pull request no run opened)
-// - data-testid="pulls-stack"          NEW: the stacked pull requests, their pulls-entry inside it from
-//                                      the bottom of the stack (merged first) to its top
-// - data-testid="pulls-empty"          NEW: the empty state; data-reason="none" (no open pull request),
-//                                      "no_remote" or "no_cli" (no gh / glab)
+//   data-testid="pulls-menu-count"  how many pull requests need me (a number), absent at 0
+// - data-testid="pulls-screen"         the screen
+// #231: the PRs screen IS the former lab Preview (pulls-preview.js), for everyone: no tab bar (no
+// data-testid="pulls-tabs" / "pulls-tab-preview"), no old list (no "pulls-entry", "pulls-stack", "pulls-empty"),
+// no Developer / Simulation mode condition. #812's steps below read it:
+// - data-testid="pulls-preview"        the screen's box (kept)
+// - section.pulls-group[data-group]    a group of the Open state: "needYou" ("Need you"), "agents", "waiting"
+//                                      ("Waiting"), "others" ("Others"), its heading reading its name (kept)
+// - data-testid="pulls-preview-entry"  one per pull request, data-number="<n>", its text "#<n>" and its title;
+//                                      a stacked one says "stack <position>/<size>" (kept); a click selects it
+// - the selected pull request's pane   the region (a <section> with an aria-label) holding
+//                                      data-testid="pulls-preview-details" and "#<n>"; in it, NEW for #231, the
+//                                      engine's mergeOptions: data-testid="pr-merge" ("Merge", no question),
+//                                      "pr-merge-admin" ("Merge ignoring protection", asks a confirmation),
+//                                      "pr-close" ("Close", asks a confirmation); no enabled pr-merge on a
+//                                      stacked pull request that is not the bottom one; never "pr-ask-fix" ("Ask
+//                                      for a fix") on a pull request no run opened. The list is read again after
+//                                      an action.
+// - data-testid="pulls-preview-empty"  with no open pull request at all (no search, no filter), it says "This
+//                                      project has no open pull request." (pulls.empty_none, "merge request" on
+//                                      GitLab); "No pull request matches these filters." stays for a search
+// - on the Run screen, the run's PR card (data-testid="pr-monitor-card") carries NEW
+//   data-testid="pr-open-pulls": it opens the PRs screen with that pull request's details open
 //
 // The platform's side (the feature's comment): the open pull requests are the E2E PR file's `pulls`
 // (gh's `pr view --json` vocabulary), read by the fake platform of features/support/electron-main.js.
@@ -36,14 +44,15 @@ const PR_FILE = 'pull-requests.json'; // in the launch's scratch folder (CRAFTOR
 const READ_TIMEOUT = 60000;
 const MINUTE = 60000;
 
-const GROUPS = { 'Need you': 'need-you', Waiting: 'waiting', Others: 'others' };
+// #231: the groups of the new screen (pulls-preview.js GROUPS)
+const GROUPS = { 'Need you': 'needYou', Waiting: 'waiting', Others: 'others' };
 
 const entryName = (name) => new RegExp(`^${escapeRe(name)}(\\s+\\d+)?$`);
 const menuEntry = (page, name) => page.getByRole('navigation').getByRole('button', { name: entryName(name) });
 const screen = (page) => page.getByTestId('pulls-screen').filter({ visible: true }).first();
-const pullCards = (scope) => scope.getByTestId('pulls-entry');
-const pullCard = (scope, number) => pullCards(scope).filter({ hasText: new RegExp(`#${number}\\b`) });
-const groupOf = (scope, key) => scope.getByTestId('pulls-group').and(scope.locator(`[data-group="${key}"]`));
+const pullCards = (scope) => scope.getByTestId('pulls-preview-entry');
+const pullCard = (scope, number) => pullCards(scope).and(scope.locator(`[data-number="${number}"]`));
+const groupOf = (scope, key) => scope.locator(`section.pulls-group[data-group="${key}"]`);
 const group = (page, name) => {
   const key = GROUPS[name];
   expect(key, `a group of the PRs screen (${Object.keys(GROUPS).join(', ')})`).toBeTruthy();
@@ -171,6 +180,9 @@ Then('the {string} menu entry shows no count', async ({ e2e }, name) => {
 async function expectUnder(e2e, numbers, name) {
   const page = e2e.window;
   await expect(screen(page)).toBeVisible({ timeout: LOAD_TIMEOUT });
+  // #231: the new screen is the PRs screen itself, no lab tab leads to it, no old list beside it
+  await expect(screen(page).getByTestId('pulls-tab-preview')).toHaveCount(0);
+  await expect(screen(page).getByTestId('pulls-entry')).toHaveCount(0);
   const g = group(page, name);
   await expect(g).toBeVisible({ timeout: READ_TIMEOUT });
   await expect(g).toContainText(name);
@@ -193,46 +205,61 @@ Then('the PRs screen lists the pull request #{int} under {string}', async ({ e2e
   await expectUnder(e2e, [n], name);
 });
 
-// ---- a pull request's card ---------------------------------------------------------------------------
+// ---- a pull request's pane (#231: the selected pull request's buttons) ---------------------------------
 
-const cardOf = async (page, number) => {
+// the selected pull request's pane: the innermost region holding "PR details" (pulls-preview-details) and "#<n>"
+const paneOf = (page, number) => screen(page).getByRole('region')
+  .filter({ has: page.getByTestId('pulls-preview-details') })
+  .filter({ hasText: new RegExp(`[#!]${number}\\b`) })
+  .last();
+
+// selects the pull request's entry, then its pane shows it
+const selectPull = async (page, number) => {
   await expect(screen(page)).toBeVisible({ timeout: LOAD_TIMEOUT });
-  const c = pullCard(screen(page), number);
-  await expect(c, `the pull request #${number} on the PRs screen`).toHaveCount(1, { timeout: READ_TIMEOUT });
-  return c;
+  const entry = pullCard(screen(page), number);
+  await expect(entry, `the pull request #${number} on the PRs screen`).toHaveCount(1, { timeout: READ_TIMEOUT });
+  await entry.click();
+  const pane = paneOf(page, number);
+  await expect(pane, `the pane of the pull request #${number}`).toBeVisible({ timeout: READ_TIMEOUT });
+  return pane;
 };
 
+// the enabled buttons named Merge (pr-merge, or any button named "Merge") in a pane
+const enabledMerges = (pane) => pane.getByTestId('pr-merge').or(pane.getByRole('button', { name: /^Merge$/ }))
+  .evaluateAll((els) => els.filter((el) => !el.disabled && el.getAttribute('aria-disabled') !== 'true').length);
+
 Then('the pull request #{int} offers Merge and Close', async ({ e2e }, number) => {
-  const c = await cardOf(e2e.window, number);
-  const merge = c.getByTestId('pr-merge');
+  const pane = await selectPull(e2e.window, number);
+  const merge = pane.getByTestId('pr-merge');
   await expect(merge).toBeVisible({ timeout: READ_TIMEOUT });
   await expect(merge).toBeEnabled();
   await expect(merge).toHaveAccessibleName(/^Merge\b/);
-  await expect(c.getByTestId('pr-close')).toBeVisible();
-  await expect(c.getByTestId('pr-close')).toHaveAccessibleName(/^Close\b/);
+  await expect(pane.getByTestId('pr-close')).toBeVisible();
+  await expect(pane.getByTestId('pr-close')).toHaveAccessibleName(/^Close\b/);
 });
 
+// a stacked pull request above the bottom one: Close is there (the pane is read), no enabled Merge
 Then('the pull request #{int} offers no Merge', async ({ e2e }, number) => {
-  const c = await cardOf(e2e.window, number);
-  await expect(c.getByTestId('pr-close')).toBeVisible({ timeout: READ_TIMEOUT });
-  await expect(c.getByTestId('pr-merge')).toHaveCount(0);
-  await expect(c.getByRole('button', { name: /^Merge$/ })).toHaveCount(0);
+  const pane = await selectPull(e2e.window, number);
+  await expect(pane.getByTestId('pr-close')).toBeVisible({ timeout: READ_TIMEOUT });
+  await expect.poll(() => enabledMerges(pane), { timeout: READ_TIMEOUT, message: `no enabled Merge on #${number}` }).toBe(0);
 });
 
-// "Ask for a fix" (pr-ask-fix) or another of the card's buttons, by its name
+// "Ask for a fix" (pr-ask-fix) or another of the pane's buttons, by its name
 Then('the pull request #{int} offers no {string}', async ({ e2e }, number, button) => {
-  const c = await cardOf(e2e.window, number);
-  await expect(c.getByTestId('pr-close')).toBeVisible({ timeout: READ_TIMEOUT });
-  if (button === 'Ask for a fix') await expect(c.getByTestId('pr-ask-fix')).toHaveCount(0);
-  await expect(c.getByRole('button', { name: button, exact: true })).toHaveCount(0);
+  const pane = await selectPull(e2e.window, number);
+  await expect(pane.getByTestId('pr-close')).toBeVisible({ timeout: READ_TIMEOUT });
+  if (button === 'Ask for a fix') await expect(pane.getByTestId('pr-ask-fix')).toHaveCount(0);
+  await expect(pane.getByRole('button', { name: button, exact: true })).toHaveCount(0);
 });
 
+// Merge asks no question (the confirmation is for "Merge ignoring protection" and Close)
 When('I merge the pull request #{int} from the PRs screen', async ({ e2e }, number) => {
-  const c = await cardOf(e2e.window, number);
-  await c.getByTestId('pr-merge').click({ timeout: READ_TIMEOUT });
+  const pane = await selectPull(e2e.window, number);
+  await pane.getByTestId('pr-merge').click({ timeout: READ_TIMEOUT });
 });
 
-// merged: it leaves "Need you" (gone from the screen, or shown as merged)
+// merged: the list is read again and it leaves "Need you" (gone from the Open list, or shown as merged)
 Then('the pull request #{int} no longer waits for me on the PRs screen', async ({ e2e }, number) => {
   const page = e2e.window;
   const left = async () => {
@@ -241,29 +268,40 @@ Then('the pull request #{int} no longer waits for me on the PRs screen', async (
     return /\bMerged\b/.test(await c.first().innerText()) ? 'left' : 'still waiting';
   };
   await expect.poll(left, { timeout: READ_TIMEOUT }).toBe('left');
-  await expect(pullCard(screen(page), number).getByTestId('pr-merge')).toHaveCount(0);
+  await expect(paneOf(page, number).getByTestId('pr-merge')).toHaveCount(0);
 });
 
 // ---- a stack -----------------------------------------------------------------------------------------
 
+// the stack's pull requests follow each other in the list from its bottom (merged first) to its top, each
+// marked "stack <position>/<size>"
 Then('the PRs screen shows the pull requests #{int}, #{int} and #{int} together as a stack, in that order', async ({ e2e }, a, b, c) => {
   const page = e2e.window;
   await expect(screen(page)).toBeVisible({ timeout: LOAD_TIMEOUT });
-  const stack = screen(page).getByTestId('pulls-stack').filter({ has: pullCard(page, a) });
-  await expect(stack, `one stack holds the pull request #${a}`).toHaveCount(1, { timeout: READ_TIMEOUT });
-  const numbers = async () => (await pullCards(stack).allInnerTexts()).map((t) => Number((/#(\d+)\b/.exec(t) || [])[1]));
-  await expect.poll(numbers, { timeout: READ_TIMEOUT }).toEqual([a, b, c]);
+  const stack = [a, b, c];
+  const listed = () => pullCards(screen(page)).evaluateAll((els) => els.map((el) => Number(el.getAttribute('data-number'))));
+  const together = async () => {
+    const all = await listed();
+    const at = all.indexOf(a);
+    return at < 0 ? all : all.slice(at, at + stack.length);
+  };
+  await expect.poll(together, { timeout: READ_TIMEOUT, message: `#${a}, #${b} and #${c} one after the other` }).toEqual(stack);
+  for (const [i, n] of stack.entries()) {
+    await expect(pullCard(screen(page), n), `#${n} marked as the stack's ${i + 1} of ${stack.length}`)
+      .toContainText(new RegExp(`\\bstack\\s*${i + 1}\\s*/\\s*${stack.length}\\b`, 'i'));
+  }
 });
 
 // ---- the empty state ---------------------------------------------------------------------------------
 
+// #231: the new screen's empty text (pulls-preview-empty), with no search: the project has no open pull request
 Then('the PRs screen says the project has no open pull request', async ({ e2e }) => {
   const page = e2e.window;
   await expect(screen(page)).toBeVisible({ timeout: LOAD_TIMEOUT });
-  const empty = screen(page).getByTestId('pulls-empty');
+  const empty = screen(page).getByTestId('pulls-preview-empty');
   await expect(empty).toBeVisible({ timeout: READ_TIMEOUT });
-  await expect(empty).toHaveAttribute('data-reason', 'none');
   await expect(empty).toContainText(/no open pull request/i);
+  await expect(screen(page).getByTestId('pulls-tab-preview')).toHaveCount(0);
 });
 
 Then('the PRs screen lists no pull request', async ({ e2e }) => {
@@ -273,10 +311,29 @@ Then('the PRs screen lists no pull request', async ({ e2e }) => {
   for (const key of Object.values(GROUPS)) await expect(pullCards(groupOf(screen(page), key))).toHaveCount(0);
 });
 
-// ---- #225: the Preview tab reads the platform's open, merged and closed pull requests -----------------
+// ---- #231: a run's PR card opens the pull request's details on the PRs screen ---------------------------
+
+When('I open the pull request from the run\'s PR card', async ({ e2e }) => {
+  const card = e2e.window.getByTestId('pr-monitor-card').filter({ visible: true }).first();
+  await expect(card).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await card.getByTestId('pr-open-pulls').click({ timeout: READ_TIMEOUT });
+});
+
+// the PRs screen is shown with that pull request's details open: its header reads "#<n>" and its link is the
+// pull request's URL (GitHub's …/pull/<n>, GitLab's …/-/merge_requests/<n>)
+Then('the PRs screen shows the details of the pull request #{int}', async ({ e2e }, number) => {
+  const page = e2e.window;
+  await expect(screen(page)).toBeVisible({ timeout: LOAD_TIMEOUT });
+  const head = screen(page).getByTestId('pull-detail-head');
+  await expect(head).toBeVisible({ timeout: READ_TIMEOUT });
+  await expect(head).toContainText(new RegExp(`[#!]${number}\\b`));
+  await expect(head.getByTestId('pull-detail-github')).toHaveAttribute('href', new RegExp(`/(pull|merge_requests)/${number}$`));
+});
+
+// ---- #225: the PRs screen (the former Preview) reads the platform's open, merged and closed pull requests ----
 //
-// What the Preview exposes (the renderer's contract for these steps; pulls-preview.js):
-// - data-testid="pulls-tab-preview"          the PRs screen's "Preview" tab (exists, #215)
+// What the Preview exposes (the renderer's contract for these steps; pulls-preview.js). #231: it is the PRs
+// screen itself, shown on opening "PRs" (no "Preview" tab any more, no Developer / Simulation mode condition):
 // - data-testid="pulls-preview"              the Preview's box (exists)
 // - data-testid="pulls-preview-state-tab"    NEW: one per state, data-state="open" | "merged" | "closed",
 //                                            its text the state's name ("Open", "Merged", "Closed"); inside it
@@ -537,13 +594,6 @@ Then('the PRs screen is titled {string} and speaks of merge requests, never of p
   await expect.poll(async () => (await shown()).match(/[^.]{0,40}(pull requests?|(?<![\w/-])PRs?\b(?!-))[^.]{0,40}/i)?.[0] || null, {
     timeout: READ_TIMEOUT, message: 'the screen shows no "pull request" nor "PR"',
   }).toBeNull();
-});
-
-When('I open the PRs screen\'s Preview tab', async ({ e2e }) => {
-  const page = e2e.window;
-  await expect(screen(page)).toBeVisible({ timeout: LOAD_TIMEOUT });
-  await screen(page).getByTestId('pulls-tab-preview').click({ timeout: LOAD_TIMEOUT });
-  await expect(preview(page)).toBeVisible({ timeout: LOAD_TIMEOUT });
 });
 
 Then('the Preview\'s state tabs read:', async ({ e2e }, table) => {

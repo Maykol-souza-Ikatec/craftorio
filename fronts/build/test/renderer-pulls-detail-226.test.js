@@ -26,7 +26,10 @@ const { loadApp, text } = require('@craftorio/ui-kit/test/renderer-app-harness')
 const contract = require('@craftorio/contract');
 
 const PROJECTS = [{ id: 'shop', name: 'Shop', repo: 'https://github.com/acme/shop' }];
-const SETTINGS = { setupDone: true, simulationMode: true, developerMode: true };
+// #231: the new experience is the PRs screen for everyone, Simulation and Developer modes off, no Preview tab
+const SETTINGS = { setupDone: true, simulationMode: false, developerMode: false };
+// not a simulation-only app (the harness's default appInfo is one, which keeps Simulation mode on)
+const APP_INFO = { simulationOnly: false };
 const urlOf = (n) => `https://github.com/acme/shop/pull/${n}`;
 // the window.api method of pulls:detail, as the contract names it
 const detailMethod = () => contract.entries.find((e) => e.channel === 'pulls:detail')?.method || 'pullRequestDetail';
@@ -73,16 +76,14 @@ const OUTSIDE_DETAIL = {
 };
 const byNumber = async (...args) => (JSON.stringify(args).includes('/pull/502') ? OUTSIDE_DETAIL : RUN_DETAIL);
 
-// the Preview with the list above, PR `number` selected and its Details opened; `detail` answers pulls:detail
+// the PRs screen (#231: opened directly) with the list above, PR `number` selected and its Details opened; `detail` answers pulls:detail
 async function openDetail(number, detail = byNumber) {
   const app = loadApp({
-    api: { listProjects: async () => PROJECTS, listPullRequests: LIST, getSettings: async () => SETTINGS, [detailMethod()]: detail },
+    api: { listProjects: async () => PROJECTS, listPullRequests: LIST, getSettings: async () => SETTINGS, appInfo: async () => APP_INFO, [detailMethod()]: detail },
     storage: { 'craftorio.currentProject': 'shop' },
   });
   await app.boot();
   app.run("showView('pulls')");
-  await app.settle(20);
-  await app.click('[data-pulls-tab="preview"]', { dataset: { pullsTab: 'preview' }, within: ['#pulls-tabs'] });
   await app.settle(20);
   await app.click(`#pp-entry-${number}`, { dataset: { ppAct: 'select', number: String(number) }, within: ['#pulls-preview'] });
   await app.settle(20);

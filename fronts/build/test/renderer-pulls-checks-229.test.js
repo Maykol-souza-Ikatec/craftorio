@@ -27,7 +27,10 @@ const { loadApp, text } = require('@craftorio/ui-kit/test/renderer-app-harness')
 const contract = require('@craftorio/contract');
 
 const PROJECTS = [{ id: 'shop', name: 'Shop', repo: 'https://github.com/acme/shop' }];
-const SETTINGS = { setupDone: true, simulationMode: true, developerMode: true };
+// #231: the new experience is the PRs screen for everyone, Simulation and Developer modes off, no Preview tab
+const SETTINGS = { setupDone: true, simulationMode: false, developerMode: false };
+// not a simulation-only app (the harness's default appInfo is one, which keeps Simulation mode on)
+const APP_INFO = { simulationOnly: false };
 // PR 909 is the one mock-data.js details (its fixture checks: lint, CodeQL, dependency review…): the channel's win
 const NUMBER = 909;
 const URL = `https://github.com/acme/shop/pull/${NUMBER}`;
@@ -62,11 +65,11 @@ const detailOf = (extra = {}) => ({
 });
 const RUN = { id: 'run-909', workflow: 'Fix', issue: 902, gates: [{ name: 'plan', status: 'approved', by: 'eduardo', at: '2026-11-20T08:50:00Z' }] };
 
-// the Preview with the PR selected, its Details open on the Checks tab; `api` adds or replaces window.api's methods
+// the PRs screen (#231: opened directly) with the PR selected, its Details open on the Checks tab; `api` adds or replaces window.api's methods
 async function openChecks({ detail = detailOf(), p = pull(), api = {} } = {}) {
   const app = loadApp({
     api: {
-      listProjects: async () => PROJECTS, listPullRequests: listOf(p), getSettings: async () => SETTINGS,
+      listProjects: async () => PROJECTS, listPullRequests: listOf(p), getSettings: async () => SETTINGS, appInfo: async () => APP_INFO,
       [DETAIL_METHOD]: async () => detail,
       [methodOf('pulls:draft', 'pullRequestDraft')]: async () => ({ comments: [] }),
       [RERUN_METHOD]: async () => ({ ok: true, checks: RERUN_CHECKS }),
@@ -77,8 +80,6 @@ async function openChecks({ detail = detailOf(), p = pull(), api = {} } = {}) {
   });
   await app.boot();
   app.run("showView('pulls')");
-  await app.settle(20);
-  await app.click('[data-pulls-tab="preview"]', { dataset: { pullsTab: 'preview' }, within: ['#pulls-tabs'] });
   await app.settle(20);
   await act(app, `#pp-entry-${NUMBER}`, { ppAct: 'select', number: String(NUMBER) });
   await act(app, '#pp-details', { ppAct: 'details' });

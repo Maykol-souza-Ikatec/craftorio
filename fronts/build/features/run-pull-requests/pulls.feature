@@ -3,9 +3,11 @@ Feature: A PRs screen lists every open pull request of the project by what it ne
   The "PRs" entry of the menu ("MRs" on GitLab) opens a screen with every open pull request of the
   project, grouped by what it needs: "Need you" (ready to merge, changes requested, a conflict),
   "Waiting" (CI running, someone else's review) and "Others" (Dependabot, a pull request no run
-  opened). The menu entry counts the ones that need me. Each pull request is the Run screen's PR card,
+  opened). The menu entry counts the ones that need me. Selecting a pull request shows it beside the list,
   with Merge, "Merge ignoring protection" and Close; one no run opened offers no "Ask for a fix".
   Stacked pull requests sit together in their merge order, and only the bottom one offers Merge.
+  Since #231 this screen is the one that was the lab "Preview" (225-prs-list-states.feature), for everyone:
+  no Preview tab, no sample data, no Developer mode needed; the old list is gone.
 
   # What these scenarios stand on (#812), on top of #809's, #810's and #811's:
   # - The demo project is on GitHub (https://github.com/example/demo-app), so the entry reads "PRs".
@@ -21,7 +23,17 @@ Feature: A PRs screen lists every open pull request of the project by what it ne
   #   pr_open step gave that pull request's number and URL (the shape of #797's finished run,
   #   fronts/build/features/steps/roadmap-waiting-merge.steps.js); Dependabot's pull request has no run.
 
-  @issue-812
+  # #231: these scenarios read the new screen (features/steps/pulls.steps.js lists its test ids): the entries
+  # (pulls-preview-entry), its groups (needYou, waiting, others), the selected pull request's pane and its buttons
+  # (pr-merge, pr-merge-admin, pr-close, from the engine's mergeOptions; Merge asks no question), the stack's
+  # "stack <position>/<size>" marks, and its empty text (pulls-preview-empty: "This project has no open pull
+  # request." when nothing is open and nothing is searched).
+  # Budget (#231, e2e-suites.json, suite run-pull-requests): stepDefinitions 116 -> 117 (+1, net): "I open the PRs
+  # screen's Preview tab" is gone (-1); "I open the pull request from the run's PR card" and "the PRs screen shows
+  # the details of the pull request #{int}" are new (+2; run-pr-fix-811.feature: no phrase opens the PRs screen
+  # from a run). Scenarios unchanged (18).
+
+  @issue-812 @issue-231
   Scenario: The PRs screen groups the simulated pull requests by what they need and merges a ready one
     Given the app is open with these pull requests open on the platform:
       | number | title                              | author          | state             | run |
@@ -41,7 +53,7 @@ Feature: A PRs screen lists every open pull request of the project by what it ne
     And the pull request #101 no longer waits for me on the PRs screen
     And the "PRs" menu entry counts 1 pull request that needs me
 
-  @issue-812
+  @issue-812 @issue-231
   Scenario: Stacked pull requests sit together in their merge order and only the bottom one offers Merge
     Given the app is open with these pull requests open on the platform:
       | number | title              | author    | state          | run | base           | head           |
@@ -54,7 +66,7 @@ Feature: A PRs screen lists every open pull request of the project by what it ne
     And the pull request #202 offers no Merge
     And the pull request #203 offers no Merge
 
-  @issue-812
+  @issue-812 @issue-231
   Scenario: A project with no open pull request shows an empty PRs screen and no count in the menu
     Given the app is open with no pull request open on the platform
     Then the "PRs" menu entry shows no count

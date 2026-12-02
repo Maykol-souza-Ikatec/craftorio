@@ -32,7 +32,9 @@ Feature: Asking for a fix from a pull request's PR monitor, and returning to the
   #   changed files from the file's `files` / `e2eFiles` (`gh pr view --json files`, `gh api .../pulls/42/files`,
   #   or `gh pr diff 42` built from the patches); the run is live (waiting in its PR monitor), so the fix goes
   #   through the run as #811's "Ask for a fix" does.
-  @issue-811 @issue-228
+  # #231: the PR card's link (data-testid pr-open-pulls) opens the PRs screen (the former Preview, no tab any more)
+  # with #42's details open, so the review starts from there.
+  @issue-811 @issue-228 @issue-231
   Scenario: A simulated request for changes goes to the developer on the click, and the run returns to the monitor
     Given the app is open with the pull request #42 open on the platform
     And the pull request #42 on the platform has changes requested by "maria", who has write access, on "src/health.js" line 12: "Return 503 when the database is down"
@@ -52,10 +54,9 @@ Feature: Asking for a fix from a pull request's PR monitor, and returning to the
     And the run waits in the PR monitor of the pull request #42
     And the PR monitor shows the fix round 1 of 5 with the tokens it spent
     And the run offers no Approve
-    When I open "PRs" in the sidebar
-    And I open the PRs screen's Preview tab
-    And I open the details of the pull request #42 in the Preview
-    And I open the review of the pull request
+    When I open the pull request from the run's PR card
+    Then the PRs screen shows the details of the pull request #42
+    When I open the review of the pull request
     And I comment on "src/health.js" line 14 for "the agents": "Cover the 503 answer with a test"
     And I send the review draft to the agents
     Then the developer was asked, in fix round 2, to fix the comment on "src/health.js" line 14: "Cover the 503 answer with a test"
