@@ -48,6 +48,29 @@ test('Developer mode off: a link to a lab screen stays on Home and the toast nam
   assert.match(text(app.el('#toast').innerHTML), /Developer mode/);
 });
 
+// a settings change pushed while Home is open (Settings › Execution in another window, interface-language.js)
+async function pushSettings(app, settings) {
+  for (const fn of app.apiHandlers.onSettingsChanged || []) fn(settings);
+  await app.settle(30);
+}
+
+test('Developer mode turned on while Home is open: the lab stages and the error row show without leaving Home', async () => {
+  const app = await home(false);
+  assert.doesNotMatch(String(app.el('#home-body').innerHTML), /data-home-errors=/);
+  await pushSettings(app, { lastProject: 'p1', developerMode: true });
+  assert.equal(app.run('state.view'), 'dashboard');
+  assert.ok(stages(app).includes('inbox'), stages(app).join());
+  assert.match(String(app.el('#home-body').innerHTML), /data-home-errors="f1"/);
+});
+
+test('Developer mode turned off while Home is open: the lab stages and the error row go away at once', async () => {
+  const app = await home(true);
+  await pushSettings(app, { lastProject: 'p1', developerMode: false });
+  const body = String(app.el('#home-body').innerHTML);
+  assert.ok(!stages(app).some((s) => ['inbox', 'discovery', 'ready'].includes(s)), stages(app).join());
+  assert.doesNotMatch(body, /data-home-errors=/);
+});
+
 test('Developer mode off: Enrich in Documents starts no run', async () => {
   let started = 0;
   const app = await home(false, { startRun: async () => { started++; return { runId: 'r1' }; } });

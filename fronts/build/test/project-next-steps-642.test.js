@@ -41,7 +41,7 @@ const FACTS = { state: 'ok', exclude: [], model: { files: [{ file: 'src/checkout
 
 const clone = (x) => JSON.parse(JSON.stringify(x));
 
-function page() {
+function page({ developerMode = true } = {}) {
   return loadApp({
     api: {
       listProjects: async () => clone(PROJECTS),
@@ -55,7 +55,7 @@ function page() {
       getBacklog: async () => ({ issues: [] }),
       refactorCadence: async () => ({ on: false, every: 10, since: null }),
       // #215: the Inbox the "idea" entry leads to is a lab screen, shown with Developer mode on
-      getSettings: () => ({ developerMode: true }),
+      getSettings: () => ({ developerMode }),
     },
   });
 }
@@ -114,8 +114,8 @@ async function emit(app, state) {
 }
 
 // The app after the wizard's Finish on an analyzed project
-async function finished() {
-  const app = page();
+async function finished(options) {
+  const app = page(options);
   await app.boot();
   assert.equal(typeof app.sandbox.ProjectWizard?.open, 'function', 'window.ProjectWizard.open()');
   app.sandbox.ProjectWizard.open();
@@ -179,6 +179,15 @@ for (const [id, where, expected, want] of [
     assert.deepEqual(expected(app.state()), want);
   });
 }
+
+// #215: with Developer mode off (the default) the Inbox is a hidden lab screen: the "idea" entry never lands on it
+// (the entry is left out, disabled, or its click stays off the Inbox with a note naming Developer mode)
+test('#215 Developer mode off: the "idea" entry of Next steps does not open the hidden Inbox', { timeout: 20000 }, async () => {
+  const app = await finished({ developerMode: false });
+  const entry = byTestId(card(app)?.outer || '', 'next-step-idea');
+  if (entry) await clickIn(app, entry);
+  assert.notEqual(String(app.state().view), 'inbox');
+});
 
 test('#642 Dismiss hides the Next steps card, and it stays hidden when the project page is opened again', { timeout: 20000 }, async () => {
   const app = await finished();
