@@ -257,3 +257,84 @@ Then('the run\'s total cost in {string} says it is partial', async ({ e2e }, nam
   await expect(el).toBeVisible({ timeout: LOAD_TIMEOUT });
   await expect(el).toContainText(/partial|parcial/i, { timeout: LOAD_TIMEOUT });
 });
+
+// ---- #143: costs in tokens by default, Dollars on request ------------------------------------------------
+// features/costs.feature. The cost places are the #72 ones above. NEW data-testids:
+//   settings-cost-unit       Settings › General's "Show costs in" radio group (radios "Tokens" / "Dollars",
+//                            pt-BR "Mostrar custos em": "Tokens" / "Dólares"), Tokens by default
+//   run-cost-detail-toggle   what opens the run's cost detail in the Run screen's orchestrator card, when
+//                            run-total-cost is not itself the button
+//   run-cost-detail          the cost detail; inside it run-cost-detail-tokens (input + output),
+//                            run-cost-detail-cache (the cache tokens), run-cost-detail-model (one row per
+//                            model, data-model="<model id>", its tokens and its US$ amount where known)
+const DOLLAR = /\$\s*\d/;
+const TOKENS = /tokens?/i;
+
+Then('the run\'s total cost in {string} reads {string}', async ({ e2e }, name, text) => {
+  const el = place(e2e, name);
+  await expect(el).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(el).toContainText(text, { timeout: LOAD_TIMEOUT });
+});
+
+Then('the run\'s total cost in {string} shows no dollar amount', async ({ e2e }, name) => {
+  const el = place(e2e, name);
+  await expect(el).toContainText(TOKENS, { timeout: LOAD_TIMEOUT });
+  await expect(el).not.toContainText(DOLLAR);
+});
+
+Then('the run\'s total cost in {string} does not mention tokens', async ({ e2e }, name) => {
+  const el = place(e2e, name);
+  await expect(el).toContainText(DOLLAR, { timeout: LOAD_TIMEOUT });
+  await expect(el).not.toContainText(TOKENS);
+});
+
+const costUnit = (page) => page.getByTestId('settings-cost-unit').filter({ visible: true });
+
+Then('costs are shown in {string}', async ({ e2e }, unit) => {
+  await expect(costUnit(e2e.window)).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(costUnit(e2e.window).getByRole('radio', { name: unit, exact: true })).toBeChecked();
+});
+
+When('I choose to show costs in {string}', async ({ e2e }, unit) => {
+  const radio = costUnit(e2e.window).getByRole('radio', { name: unit, exact: true });
+  await radio.check();
+  await expect(radio).toBeChecked();
+});
+
+const orchestratorCard = (page) => page.locator('[data-testid="run-session-card"][data-agent="orchestrator"]').filter({ visible: true }).first();
+const costDetail = (page) => page.getByTestId('run-cost-detail').filter({ visible: true }).first();
+
+When('I open the run\'s cost detail on the Run screen', async ({ e2e }) => {
+  const card = orchestratorCard(e2e.window);
+  await expect(card.getByTestId('run-total-cost')).toBeVisible({ timeout: LOAD_TIMEOUT });
+  const toggle = card.getByTestId('run-cost-detail-toggle');
+  await ((await toggle.count()) ? toggle.first() : card.getByTestId('run-total-cost').first()).click();
+  await expect(costDetail(e2e.window)).toBeVisible({ timeout: LOAD_TIMEOUT });
+});
+
+Then('the run\'s cost detail gives {string} of input and output', async ({ e2e }, text) => {
+  await expect(costDetail(e2e.window).getByTestId('run-cost-detail-tokens')).toContainText(text, { timeout: LOAD_TIMEOUT });
+});
+
+// the cache tokens on their own line, never added to the input + output figure
+Then('the run\'s cost detail gives {string} cache tokens apart', async ({ e2e }, text) => {
+  const detail = costDetail(e2e.window);
+  await expect(detail.getByTestId('run-cost-detail-cache')).toContainText(text, { timeout: LOAD_TIMEOUT });
+  await expect(detail.getByTestId('run-cost-detail-tokens')).not.toContainText(text);
+});
+
+const modelRow = (page, model) => costDetail(page).locator(`[data-testid="run-cost-detail-model"][data-model="${model}"]`);
+
+Then('the run\'s cost detail lists the model {string} with {string} and {string}', async ({ e2e }, model, tokens, usd) => {
+  const row = modelRow(e2e.window, model);
+  await expect(row).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(row).toContainText(tokens);
+  await expect(row).toContainText(usd);
+});
+
+Then('the run\'s cost detail lists the model {string} with {string} and no dollar amount', async ({ e2e }, model, tokens) => {
+  const row = modelRow(e2e.window, model);
+  await expect(row).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(row).toContainText(tokens);
+  await expect(row).not.toContainText(DOLLAR);
+});
