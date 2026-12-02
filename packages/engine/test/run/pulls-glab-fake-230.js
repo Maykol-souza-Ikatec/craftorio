@@ -29,6 +29,17 @@
 //     `glab api user` → the signed-in account (eduardo). Any other read: {}.
 // fakeGlab({ denied: '<glab error text>' }): every write fails with that text (the runner: exit_code 1 and the text as
 // output; the reader: rejects with it); the reads still answer. The repository acme/limited answers GitLab's 429.
+// Review fixes (#230):
+//   - a list route honours ?per_page= (GitLab's default 20, at most 100) and ?page= for the discussions;
+//     fakeGlab({ manyDiscussions: N }) puts N system-note discussions ("added 1 commit") before MR 11's own ones, as
+//     GitLab answers them oldest first: with N = 105, MR 11's threads are only on the second page of 100;
+//   - a new diff discussion (POST merge_requests/:iid/discussions with a `position`, from the --input JSON file or
+//     position[key]=value fields) is checked as GitLab does against the MR's diff: the position's old_path must be the
+//     diff's old_path (a renamed file: its old name), an added line takes new_line only, a removed line old_line only,
+//     an unchanged (context) line both; anything else is refused with GitLab's 400 "line_code can't be blank";
+//   - fakeGlab({ failOnce: /re/ }): the first write whose `sent` matches fails (glab's 500), later ones succeed;
+//   - fakeGlab({ readDenied: '<glab error text>' }): every read of a merge request fails with that text (no access);
+//   - each call records `failed` (true when it was answered with an error) and `input` (the --input JSON, parsed).
 // Fixtures of gitlab.com/acme/shop (project id 4242):
 //   open    11 (a run's, ready: pipeline success, mergeable; the detail's MR: discussions D1 open, D2 resolved, a
 //              general note by carol, a system note; approvals by ana; reviewer bob asked for changes; files and commits)
@@ -84,6 +95,7 @@ const closed = (iid, when, extra = {}) => mr(iid, { state: 'closed', closed_at: 
 const MR11 = mr(11, {
   title: 'Fix the MRs count', description: 'Closes #902. The count is repainted after a language change.', labels: ['bug', 'ui'],
   reviewers: [user('bob'), user('ana')], sha: sha('bbb2222'), head_pipeline: pipeline(611, 'success', 'bbb2222'),
+  diff_refs: { base_sha: sha('aaa0000'), start_sha: sha('aaa0000'), head_sha: sha('bbb2222') },
 });
 const OPEN = [
   MR11,
@@ -231,8 +243,26 @@ function routeOf(args) {
 }
 const PROJECT_REF = /^projects\/(?:4242|acme%2Fshop|acme\/shop)(\/[^?]*)?(?:\?(.*))?$/i;
 
-function apiRead(route) {
+// MR 11's discussions, `many` system-note discussions first (GitLab answers them oldest first)
+function discussionsOf(iid, many = 0) {
+  const own = DISCUSSIONS[iid] || [];
+  if (iid !== 11 || !many) return own;
+  const system = Array.from({ length: many }, (_, i) => ({
+    id: `5y5${String(i).padStart(37, '0')}`, individual_note: true,
+    notes: [note(10000 + i, 'eduardo', `added 1 commit\n\n* c${i} - commit ${i}`, '10:30', { system: true })],
+  }));
+  return [...system, ...own];
+}
+// one page of a list (GitLab: per_page 20 by default, at most 100)
+const pageOf = (items, q) => {
+  const size = Math.min(Number(q.get('per_page')) || 20, 100);
+  const from = (Math.max(1, Number(q.get('page')) || 1) - 1) * size;
+  return items.slice(from, from + size);
+};
+
+function apiRead(route, opts = {}) {
   if (/acme(%2F|\/)limited/i.test(route)) throw new Error(TOO_MANY);
+  if (opts.readDenied && /merge_requests/.test(route)) throw new Error(opts.readDenied);
   if (/^user\b/.test(route)) return user('eduardo');
   const m = PROJECT_REF.exec(route);
   if (!m) return {};
@@ -254,8 +284,8 @@ function apiRead(route) {
     if (sub === 'changes') return { ...one, changes: CHANGES[iid] || [], overflow: false };
     if (sub === 'diffs') return paged(CHANGES[iid] || []);
     if (sub === 'commits') return paged(COMMITS[iid] || []);
-    if (sub === 'discussions') return paged(DISCUSSIONS[iid] || []);
-    if (sub === 'notes') return paged((DISCUSSIONS[iid] || []).flatMap((d) => d.notes));
+    if (sub === 'discussions') return pageOf(discussionsOf(iid, opts.manyDiscussions), q);
+    if (sub === 'notes') return pageOf(discussionsOf(iid, opts.manyDiscussions).flatMap((d) => d.notes), q);
     if (sub === 'approvals') return APPROVALS[iid] || { approved: false, approvals_required: 0, approvals_left: 0, approved_by: [] };
     if (sub === 'approval_state') return { approval_rules_overwritten: false, rules: [] };
     if (sub === 'reviewers') return REVIEWERS[iid] || [];
@@ -291,17 +321,74 @@ function apiRead(route) {
   return {};
 }
 
-function read(args) {
+function read(args, opts = {}) {
   const a = args.map(String);
   if (a.join(' ').includes('acme/limited')) throw new Error(TOO_MANY);
   if (a[0] === 'mr' && a[1] === 'list') return mrList(a);
   if (a[0] === 'mr' && a[1] === 'view') {
+    if (opts.readDenied) throw new Error(opts.readDenied);
     const one = mrOf(iidOf(a[2]));
     if (!one) throw notFound(`merge_requests/${iidOf(a[2])}`);
     return one;
   }
-  if (a[0] === 'api') return apiRead(routeOf(a));
+  if (a[0] === 'api') return apiRead(routeOf(a), opts);
   return {};
+}
+
+// ---- a new diff discussion's position, checked as GitLab does against the MR's diff
+// a GitLab diff text → its lines [{ kind: add | del | context, old, new }]
+function diffLines(text) {
+  const out = [];
+  let o = 0;
+  let n = 0;
+  for (const l of String(text || '').split('\n')) {
+    const h = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(l);
+    if (h) { o = Number(h[1]); n = Number(h[2]); continue; }
+    if (l.startsWith('+')) out.push({ kind: 'add', old: null, new: n++ });
+    else if (l.startsWith('-')) out.push({ kind: 'del', old: o++, new: null });
+    else if (l.startsWith(' ')) out.push({ kind: 'context', old: o++, new: n++ });
+  }
+  return out;
+}
+const LINE_CODE = 'Note {:line_code=>["can\'t be blank", "must be a valid line code"]}';
+const numOrNull = (v) => (v === undefined || v === null || v === '' ? null : Number(v));
+// the position of a discussion POST: the --input JSON's, or position[key]=value fields
+function positionOf(args, input) {
+  if (input && typeof input === 'object' && input.position) return input.position;
+  const pos = {};
+  for (let i = 0; i < args.length - 1; i++) {
+    if (!['-f', '-F', '--field', '--raw-field'].includes(args[i])) continue;
+    const m = /^position\[(\w+)\]=(.*)$/s.exec(String(args[i + 1]));
+    if (m) pos[m[1]] = m[2];
+  }
+  return Object.keys(pos).length ? pos : null;
+}
+// → the 400 error text when GitLab would refuse this write, else null
+function refusalOf(args, input) {
+  const a = args.map(String);
+  if (a[0] !== 'api') return null;
+  const m = /^projects\/[^/]+\/merge_requests\/(\d+)\/discussions\/?$/.exec(routeOf(a).split('?')[0]);
+  if (!m) return null;
+  const pos = positionOf(a, input);
+  if (!pos) return null;
+  const bad = `glab: 400 Bad Request (POST https://gitlab.com/api/v4/projects/acme%2Fshop/merge_requests/${m[1]}/discussions): ${LINE_CODE}`;
+  const ch = (CHANGES[Number(m[1])] || []).find((c) => c.new_path === pos.new_path);
+  if (!ch || pos.old_path !== ch.old_path) return bad;
+  const oldLine = numOrNull(pos.old_line);
+  const newLine = numOrNull(pos.new_line);
+  const line = diffLines(ch.diff).find((l) => (newLine !== null ? l.new === newLine : l.kind === 'del' && l.old === oldLine));
+  if (!line) return bad;
+  if (line.kind === 'add' && oldLine === null) return null;
+  if (line.kind === 'del' && newLine === null) return null;
+  if (line.kind === 'context' && oldLine === line.old && newLine === line.new) return null;
+  return bad;
+}
+
+function inputOf(args) {
+  const a = args.map(String);
+  const i = a.indexOf('--input');
+  if (i < 0 || !a[i + 1] || a[i + 1] === '-') return null;
+  try { return JSON.parse(fs.readFileSync(a[i + 1], 'utf8')); } catch { return null; }
 }
 
 const WRITE_COMMANDS = ['note', 'approve', 'revoke', 'merge', 'close', 'reopen', 'update', 'create'];
@@ -327,29 +414,46 @@ function sentOf(args) {
 }
 
 // → { reader, runner, calls, writes() }
-function fakeGlab({ denied = null } = {}) {
+function fakeGlab({ denied = null, failOnce = null, readDenied = null, manyDiscussions = 0 } = {}) {
+  const opts = { readDenied, manyDiscussions };
   const calls = [];
+  let failedOnce = false;
   const record = (via, cli, args) => {
-    const call = { via, cli, args: (args || []).map(String), sent: sentOf(args || []), write: isWrite(args || []) };
+    const call = { via, cli, args: (args || []).map(String), sent: sentOf(args || []), input: inputOf(args || []), write: isWrite(args || []), failed: false };
     calls.push(call);
     return call;
+  };
+  // a write's error text (denied, failOnce, GitLab's 400 on a bad position), or null when it succeeds
+  const writeFailure = (call) => {
+    if (denied) return `${call.cli}: ${denied}`;
+    if (failOnce && !failedOnce && failOnce.test(call.sent)) {
+      failedOnce = true;
+      return 'glab: 500 Internal Server Error';
+    }
+    return refusalOf(call.args, call.input);
   };
   const reader = async (cli, args = []) => {
     const call = record('reader', cli, args);
     if (call.write) {
-      if (denied) throw new Error(`${cli}: ${denied}`);
+      const failure = writeFailure(call);
+      call.failed = !!failure;
+      if (failure) throw new Error(failure);
       return {};
     }
-    return read(args);
+    try { return read(args, opts); } catch (e) { call.failed = true; throw e; }
   };
   const runner = async (cli, args = []) => {
     const call = record('runner', cli, args);
-    if (call.write) return denied ? { exit_code: 1, output: denied } : { exit_code: 0, output: '{}' };
-    try { return { exit_code: 0, output: JSON.stringify(read(args)) }; } catch (e) { return { exit_code: 1, output: e.message }; }
+    if (call.write) {
+      const failure = writeFailure(call);
+      call.failed = !!failure;
+      return failure ? { exit_code: 1, output: failure } : { exit_code: 0, output: '{}' };
+    }
+    try { return { exit_code: 0, output: JSON.stringify(read(args, opts)) }; } catch (e) { call.failed = true; return { exit_code: 1, output: e.message }; }
   };
   return { reader, runner, calls, writes: () => calls.filter((c) => c.write) };
 }
 
 module.exports = {
-  AGENT_REPLY, at, BIG_LINES, D1, D2, D3, fakeGlab, HOST, LIMITED_REPO, PATH, PROJECT_ID, REPO, RUNS, sha, TOO_MANY, urlOf,
+  AGENT_REPLY, at, BIG_LINES, D1, D2, D3, D4, fakeGlab, HOST, LIMITED_REPO, PATH, PROJECT_ID, REPO, RUNS, sha, TOO_MANY, urlOf,
 };

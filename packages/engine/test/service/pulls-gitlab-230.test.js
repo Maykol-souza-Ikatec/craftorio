@@ -179,6 +179,87 @@ test('#230 submitting the review posts the draft\'s GitLab comments on their lin
   );
 });
 
+// review fix: GitLab refuses a diff discussion on an unchanged (context) line without old_line (400, line_code can't be
+// blank; the fake checks it as GitLab does): src/count.js's line 13 is a context line, line 12 in the old file
+test('#230 a draft comment on an unchanged line of the diff is posted with both its old and new line, and leaves the draft', async (t) => {
+  const { glab, api, projectId } = await setup(t);
+  const CONTEXT_NOTE = { path: 'src/count.js', line: 13, body: 'Keep this return as it is.', to: 'gitlab' };
+  await call(api, 'pulls:draftAdd', { projectId, url: urlOf(11), comment: CONTEXT_NOTE });
+  const r = await call(api, 'pulls:submitReview', { projectId, url: urlOf(11), event: 'comment', body: '' });
+  const after = await call(api, 'pulls:draft', { projectId, url: urlOf(11) });
+  const posted = glab.writes().find((w) => w.sent.includes(CONTEXT_NOTE.body) && !w.failed);
+  const pos = posted?.input?.position || {};
+  assert.deepEqual(
+    [r.ok, [pos.old_path, pos.new_path, Number(pos.old_line), Number(pos.new_line)], bodies(after)],
+    [true, ['src/count.js', 'src/count.js', 12, 13], []], JSON.stringify([r, glab.writes().map((w) => [w.sent, w.failed])]),
+  );
+});
+
+// review fix: a renamed file's diff discussion names its old path as old_path (docs/guide.md → docs/the-guide.md; the
+// screen's draft keeps the new path); line 1 is an added line: new_line only
+test('#230 a draft comment on a renamed file is posted with the file\'s old path as old_path and its new path as new_path', async (t) => {
+  const { glab, api, projectId } = await setup(t);
+  const RENAMED_NOTE = { path: 'docs/the-guide.md', line: 1, body: 'Title case for the heading?', to: 'gitlab' };
+  await call(api, 'pulls:draftAdd', { projectId, url: urlOf(11), comment: RENAMED_NOTE });
+  const r = await call(api, 'pulls:submitReview', { projectId, url: urlOf(11), event: 'comment', body: '' });
+  const posted = glab.writes().find((w) => w.sent.includes(RENAMED_NOTE.body) && !w.failed);
+  const pos = posted?.input?.position || {};
+  assert.deepEqual(
+    [r.ok, [pos.old_path, pos.new_path, Number(pos.new_line), pos.old_line ?? null]],
+    [true, ['docs/guide.md', 'docs/the-guide.md', 1, null]], JSON.stringify([r, glab.writes().map((w) => [w.sent, w.failed])]),
+  );
+});
+
+// review fix: approve failed after the body was posted; the retry approves and never posts the body a second time
+test('#230 a review retried after approve failed approves the MR and posts its body only once', async (t) => {
+  const { glab, api, projectId } = await setup(t, { failOnce: /\bmr approve\b|merge_requests\/11\/approve\b/ });
+  const first = await call(api, 'pulls:submitReview', { projectId, url: urlOf(11), event: 'approve', body: 'Ship it.' });
+  const retry = await call(api, 'pulls:submitReview', { projectId, url: urlOf(11), event: 'approve', body: 'Ship it.' });
+  const ok = glab.writes().filter((w) => !w.failed);
+  const approvals = ok.filter((w) => /\bmr approve\b.*\b11\b|merge_requests\/11\/approve\b/.test(w.sent)).length;
+  const bodiesPosted = ok.filter((w) => w.sent.includes('Ship it.')).length;
+  assert.deepEqual(
+    [first.ok === true, retry.ok, approvals, bodiesPosted],
+    [false, true, 1, 1], JSON.stringify([first, retry, glab.writes().map((w) => [w.sent, w.failed])]),
+  );
+});
+
+// review fix: the engine's own words for a GitLab MR say merge request, never pull request
+const saysMergeRequest = (r) => [/merge request/i.test(refusal(r)), /pull request/i.test(refusal(r))];
+
+test('#230 pulls:detail of a deleted MR (404) answers an error that says merge request, not pull request', async (t) => {
+  const { api, projectId } = await setup(t);
+  const r = await call(api, 'pulls:detail', { projectId, url: urlOf(99) });
+  assert.deepEqual(saysMergeRequest(r), [true, false], JSON.stringify(r));
+});
+
+test('#230 pulls:detail of an MR the account cannot read (403) answers an error that says merge request, not pull request', async (t) => {
+  const { api, projectId } = await setup(t, { readDenied: 'glab: 403 Forbidden (GET https://gitlab.com/api/v4/projects/acme%2Fshop/merge_requests/11)' });
+  const r = await call(api, 'pulls:detail', { projectId, url: urlOf(11) });
+  assert.deepEqual(saysMergeRequest(r), [true, false], JSON.stringify(r));
+});
+
+test('#230 pulls:merge of an MR the list does not offer (merged already) is refused in words that say merge request', async (t) => {
+  const { glab, api, projectId } = await setup(t);
+  const r = await call(api, 'pulls:merge', { projectId, url: urlOf(21) });
+  assert.deepEqual([r.merged === true, glab.writes().length, ...saysMergeRequest(r)], [false, 0, true, false], JSON.stringify(r));
+});
+
+test('#230 pulls:close of an MR the list does not offer (closed already) is refused in words that say merge request', async (t) => {
+  const { glab, api, projectId } = await setup(t);
+  const r = await call(api, 'pulls:close', { projectId, url: urlOf(31) });
+  assert.deepEqual([r.closed === true, glab.writes().length, ...saysMergeRequest(r)], [false, 0, true, false], JSON.stringify(r));
+});
+
+// review fix: more than 100 discussions (105 system notes first, as GitLab answers them oldest first): the MR's threads
+// on the second page of 100 are read too, and no system note becomes a thread
+test('#230 pulls:detail of an MR with more than 100 discussions answers the threads of the second page, the resolved one too', async (t) => {
+  const { api, projectId } = await setup(t, { manyDiscussions: 105 });
+  const d = await call(api, 'pulls:detail', { projectId, url: urlOf(11) });
+  const threads = (d.threads || []).map((th) => [th.id, !!th.resolved]).sort();
+  assert.deepEqual([d.error ?? null, threads], [null, [[D1, false], [D2, true]].sort()], JSON.stringify(d.error ?? d.threads));
+});
+
 test('#230 a note glab refuses with 403 Forbidden is not reported as posted: the reason names the missing permission, on GitLab', async (t) => {
   const { api, projectId } = await setup(t, { denied: 'glab: 403 Forbidden (POST https://gitlab.com/api/v4/projects/acme%2Fshop/merge_requests/11/notes)' });
   const r = await call(api, 'pulls:comment', { projectId, url: urlOf(11), body: 'Merging after the release.' });
