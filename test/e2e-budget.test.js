@@ -202,6 +202,49 @@ test('#219 a project without e2e-suites.json has no budget: nothing to refuse', 
   assert.deepEqual(lines, []);
 });
 
+// After the review (b35eaf21): counts, load errors, the honest scenario names
+
+test('#219 suiteCounts gives each suite its scenarios and the distinct step definitions they use', () => {
+  const { suiteCounts } = require('../scripts/e2e-budget');
+  const counts = suiteCounts(fixture({ 'fronts/build/features/roadmap/roadmap.feature': ROADMAP_ADDED }));
+  const plain = Object.fromEntries(Object.entries(counts).map(([id, c]) => [id, [c.scenarios, c.stepDefinitions]]));
+  assert.deepEqual(plain, { 'shell/settings': [1, 3], 'build/roadmap': [2, 3] });
+});
+
+test('#219 a scenario extended with a definition only another suite used counts one more for its suite', async () => {
+  const settingsWithRoadmapStep = SETTINGS.replace('    Then I see the list\n', '    Then I see the list\n    When I open the roadmap\n');
+  const lines = await e2eRuleLines(fixture({ 'features/settings/settings.feature': settingsWithRoadmapStep }));
+  const settings = lines.filter((l) => l.includes('shell/settings'));
+  assert.equal(settings.length, 1, lines.join('\n'));
+  assert.match(settings[0], /4 step definitions, budget 3/);
+  assert.equal(lines.some((l) => l.includes('build/roadmap')), false, lines.join('\n'));
+});
+
+test('#219 a step file that does not load is a finding of the budget rule, naming the file', async () => {
+  const lines = await e2eRuleLines(fixture({ 'features/steps/broken.steps.js': "throw new Error('boom in the step file');\n" }));
+  const broken = lines.filter((l) => l.includes('features/steps/broken.steps.js'));
+  assert.equal(broken.length > 0, true, lines.join('\n'));
+  assert.match(broken.join('\n'), /does not load/);
+});
+
+test('#219 the over-budget names are the suite\'s last ones in file order, saying the one added may be another', async () => {
+  // the added scenario sits in a feature file sorted before the suite's original one
+  const added = `Feature: Roadmap extra
+
+  @screen-roadmap @issue-3
+  Scenario: Roadmap opens on the next quarter
+    Given the app is open
+    When I open the roadmap
+    Then I see the list
+`;
+  const lines = await e2eRuleLines(fixture({ 'fronts/build/features/roadmap/a-extra.feature': added }));
+  const roadmap = lines.filter((l) => l.includes('build/roadmap'));
+  assert.equal(roadmap.length, 1, lines.join('\n'));
+  assert.match(roadmap[0], /2 scenarios, budget 1/);
+  assert.match(roadmap[0], /last 1 in file order: "Roadmap opens"/);
+  assert.match(roadmap[0], /may be another/);
+});
+
 // The writer's rule: extend first
 
 test('#219 e2e-scenarios: extend the scenario of the screen\'s suite first, tagged with the issue; no "at most 3 per issue" file', () => {
@@ -252,6 +295,32 @@ test('#219 the test writer\'s prompt (feature, local hero) extends the screen\'s
     assert.match(block, /\bextend/i, rel);
     assert.match(block, /@screen-|e2e-suites\.json|screen's/i, rel);
   }
+});
+
+test('#219 e2e-scenarios: the order for a step definition (one the suite uses, merge two, add and raise) and the raise recorded in e2e_note', () => {
+  const text = read('skills/e2e-scenarios/SKILL.md');
+  const uses = text.search(/definition the suite\s+already uses/);
+  const merge = text.search(/merge two of the suite's definitions/);
+  const raise = text.search(/raise the suite's `stepDefinitions`/);
+  assert.equal(uses >= 0 && merge > uses && raise > merge, true, `order: uses ${uses}, merge ${merge}, raise ${raise}`);
+  assert.match(text, /raise is recorded in `e2e_note`/);
+});
+
+test('#219 code-review: a raised budget in e2e-suites.json is always reported, old to new with the reason', () => {
+  const text = read('skills/code-review/SKILL.md');
+  const at = text.indexOf('A raised `budget` in `e2e-suites.json`');
+  assert.equal(at >= 0, true, 'code-review names the raised budget');
+  const rule = text.slice(at, at + 400);
+  assert.match(rule, /`minor`/);
+  assert.match(rule, /old → new/);
+  assert.match(rule, /e2e_note/);
+});
+
+test('#219 fragments/test-pipeline.yaml asks to extend the screen\'s scenarios instead of "at most 3 per issue"', () => {
+  const text = read('fragments/test-pipeline.yaml');
+  assert.doesNotMatch(text, /at most 3 (scenarios )?per issue/i);
+  assert.match(text, /extend the screen's existing scenarios first/);
+  assert.match(text, /never a feature file named after an issue/);
 });
 
 test('#219 docs/agents/testing/e2e-suites.md documents extend-first and the budget enforced by npm run check', () => {
