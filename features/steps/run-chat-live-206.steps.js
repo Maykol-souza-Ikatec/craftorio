@@ -21,6 +21,10 @@
 const { expect } = require('@playwright/test');
 const { When, Then } = require('./fixtures');
 
+// The scenarios that mark the chat while the run is live open the app with "Given the app is open with
+// simulated turns of a few seconds" (fronts/build/features/steps/roadmap.steps.js: mock delay scale 1, an
+// agent's turn of about 1.5 to 3 s): with the default 0.02 the run already waits at its gate when the
+// chat opens, so no message arrives after the mark.
 const LOAD_TIMEOUT = 30000;
 // a simulated feature run (Validated) reaches its first gate in well under two minutes
 const GATE_TIMEOUT = 120000;

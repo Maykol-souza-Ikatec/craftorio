@@ -7,11 +7,12 @@ Feature: The run chat stays still while a run is live
   # #206. The run is a simulated feature run (features/support/workflows.js) with Validation "Validated":
   # several agents' turns and orchestrator lines arrive, then it waits at a gate card. "The same one on
   # the screen" is checked from the page: features/steps/run-chat-live-206.steps.js marks the element
-  # and finds the mark again after more messages arrived (an element drawn again loses it).
+  # and finds the mark again after more messages arrived (an element drawn again loses it). The first two
+  # scenarios open the app with turns of a few seconds, so the run is still live when the chat is marked.
 
   @issue-206
   Scenario: An expanded list of the orchestrator's events stays open while new messages arrive
-    Given the app is open
+    Given the app is open with simulated turns of a few seconds
     When I choose the workflow "feature" in the Start panel
     And I pick "Validated" for "Validation"
     And I start a simulated run with the task "Add a /health endpoint"
@@ -22,7 +23,7 @@ Feature: The run chat stays still while a run is live
 
   @issue-206
   Scenario: The messages already in the run chat and their avatars are not redrawn while the run goes on
-    Given the app is open
+    Given the app is open with simulated turns of a few seconds
     When I choose the workflow "feature" in the Start panel
     And I pick "Validated" for "Validation"
     And I start a simulated run with the task "Add a /health endpoint"
