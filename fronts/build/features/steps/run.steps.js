@@ -380,6 +380,26 @@ Then('the run chat notes {string}', async ({ e2e }, text) => {
   await expect(note).toContainText(text);
 });
 
+// #147: the run's context allowance, an info line of its chat (NEW: data-testid="run-chat-context-allowance",
+// one per run, from the engine's log event at the run's start), e.g. "Context allowance: complexity 8 → 64M".
+// Its numbers depend on the run's issues and the YAML limits: only its form is checked. "At its start":
+// once the first agent message (data-speaker="agent", runchat.js mould()) is drawn, none precedes the line.
+const ALLOWANCE = /complexity\s+\d+\s*→\s*\d+(?:[.,]\d+)?\s*M\b/i;
+Then("the run chat shows the run's context allowance with its complexity before the agents' messages", async ({ e2e }) => {
+  const page = e2e.window;
+  const line = visibleTestId(page, 'run-chat-context-allowance');
+  await expect(line).toBeVisible({ timeout: GATE_TIMEOUT });
+  await expect(line).toContainText(ALLOWANCE);
+  await expect(page.getByTestId('run-chat-context-allowance').filter({ visible: true })).toHaveCount(1);
+  await expect(page.locator('#rc-messages [data-speaker="agent"]').filter({ visible: true }).first()).toBeVisible({ timeout: GATE_TIMEOUT });
+  const agentsBefore = await line.evaluate((el) => {
+    const box = el.closest('#rc-messages') || document;
+    return [...box.querySelectorAll('[data-speaker="agent"]')]
+      .filter((m) => m.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING).length;
+  });
+  expect(agentsBefore, 'agent messages drawn before the context allowance line').toBe(0);
+});
+
 // checked once the chat has drawn its interrupted note
 Then('the run chat does not say {string}', async ({ e2e }, text) => {
   const page = e2e.window;
