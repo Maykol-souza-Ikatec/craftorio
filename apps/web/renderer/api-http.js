@@ -147,6 +147,8 @@
   const desktopClient = /\b(?:Craftorio|Multiagent)RemoteClient\b/.test(navigator.userAgent || '');
 
   // Desktop-only methods the browser can still do its own way; the others throw.
+  let mainChannel = null;
+  const mainWindowChannel = () => (mainChannel ??= new BroadcastChannel('craftorio:main-window'));
   const browser = {
     // the page's interface language goes along (#329): the connection page speaks it too
     ...(desktopClient && {
@@ -160,6 +162,20 @@
       openMockupEditor: async (projectId, slug) => {
         window.open(`/__desktop__/mockup-editor?project=${encodeURIComponent(projectId ?? '')}&slug=${encodeURIComponent(slug ?? '')}`);
         return { opened: true };
+      },
+      // #195 the editor window's handoffs (Start run, Prepare issues, Open run) to the main window: both pages are
+      // on this origin in the desktop's remote session, so the target goes on a BroadcastChannel (one per page: a
+      // page never hears its own), and MAIN_WINDOW_PATH (apps/desktop/host/engine-connection.js) brings the main
+      // window to the front
+      navigateMainWindow: async (target) => {
+        mainWindowChannel().postMessage(target ?? {});
+        window.open('/__desktop__/main-window');
+        return true;
+      },
+      onMainWindowNavigate: (cb) => {
+        const listener = (e) => cb(e.data);
+        mainWindowChannel().addEventListener('message', listener);
+        return () => mainWindowChannel().removeEventListener('message', listener);
       },
     }),
     // no native folder picker in the browser: the path is typed (a folder on the server)

@@ -13,7 +13,9 @@
 //   `..` away before the check) with MOCKUP_HTTP_CSP: the `sandbox allow-scripts` directive (no
 //   allow-same-origin: an opaque origin even when the address is opened alone, so no cookie, no /api, no
 //   window.api), 'self' instead of mockup:, frame-ancestors 'self'. An html page also gets its relative
-//   stylesheets inlined (an opaque-origin frame's subresource requests may go without the server's cookie).
+//   stylesheets inlined and their url() and its <img src> as data: addresses (an opaque-origin frame asks for
+//   fonts with `Origin: null`, which the server refuses, and its subresources may go without the cookie).
+//   It answers null for any other path: the server's one test of a mockup path.
 const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
@@ -49,6 +51,9 @@ const TYPES = {
   '.webp': 'image/webp',
   '.svg': 'image/svg+xml',
   '.woff2': 'font/woff2',
+  '.woff': 'font/woff',
+  '.ttf': 'font/ttf',
+  '.otf': 'font/otf',
 };
 // the element inspector, run inside the canvas (the index.html page loads the same file for the editor)
 const inspectorFile = () => path.join(appRoot(), 'fronts', 'plan', 'views', 'mockups', 'mockup-inspector.js');
@@ -134,38 +139,88 @@ async function serveMockup(url, workspace, { csp = MOCKUP_CSP, transform = null 
   return { status: 200, headers: { 'content-type': TYPES[ext] || 'application/octet-stream', 'content-security-policy': csp }, body };
 }
 
+// #195 a relative address (no scheme, not rooted, not a fragment) of a file next to the page
+const RELATIVE = (u) => !/^([a-z][a-z0-9+.-]*:|\/|#)/i.test(u);
+// a relative address resolved from dir, checked by locateMockup inside the page's own mockup folder, or null
+function locateRelative(dir, href, { base }) {
+  let segments;
+  try { segments = href.split(/[?#]/)[0].split('/').map((s) => decodeURIComponent(s)); } catch { return null; }
+  const target = path.resolve(dir, ...segments);
+  const rel = path.relative(base, target).split(path.sep).map(encodeURIComponent).join('/');
+  return locateMockup(`mockup://${encodeURIComponent(path.basename(base))}/${rel}`, path.dirname(path.dirname(base)));
+}
+
+// #195 text.replace with an async replacer (the replacement is never read as a `$` pattern)
+async function replaceAsync(text, re, fn) {
+  const parts = [];
+  let last = 0;
+  for (const m of text.matchAll(re)) {
+    parts.push(text.slice(last, m.index), await fn(...m));
+    last = /** @type {number} */ (m.index) + m[0].length;
+  }
+  return parts.join('') + text.slice(last);
+}
+
 // #195 an html page's relative stylesheets (<link rel="stylesheet" href="../../kit/tokens.css">) inlined in <style>,
 // each through locateMockup (a traversal or a missing file keeps its <link>); a relative url() inside is rewritten
 // to stay relative to the page
-async function inlineStylesheets(html, { base, file }) {
-  const pageDir = path.dirname(file);
-  const links = [...html.matchAll(/<link\b[^>]*>/gi)].filter((m) => /\brel\s*=\s*["']?stylesheet/i.test(m[0]));
-  let out = html;
-  for (const m of links) {
-    const href = /\bhref\s*=\s*["']([^"']+)["']/i.exec(m[0])?.[1];
-    if (!href || /^([a-z][a-z0-9+.-]*:|\/)/i.test(href)) continue;
-    const cssFile = path.resolve(pageDir, ...href.split(/[?#]/)[0].split('/'));
-    const rel = path.relative(base, cssFile).split(path.sep).map(encodeURIComponent).join('/');
-    const found = locateMockup(`mockup://${encodeURIComponent(path.basename(base))}/${rel}`, path.dirname(path.dirname(base)));
-    if (!found) continue;
-    let css;
-    try { css = await fs.promises.readFile(found.file, 'utf8'); } catch { continue; }
-    const cssDir = path.dirname(found.file);
-    css = css.replace(/url\(\s*(["']?)([^"')]+)\1\s*\)/gi, (all, q, u) => {
-      if (/^([a-z][a-z0-9+.-]*:|\/|#)/i.test(u)) return all;
+async function inlineStylesheets(html, found) {
+  const pageDir = path.dirname(found.file);
+  return replaceAsync(html, /<link\b[^>]*>/gi, async (tag) => {
+    if (!/\brel\s*=\s*["']?stylesheet/i.test(tag)) return tag;
+    const href = /\bhref\s*=\s*["']([^"']+)["']/i.exec(tag)?.[1];
+    if (!href || !RELATIVE(href)) return tag;
+    const css = locateRelative(pageDir, href, found);
+    if (!css) return tag;
+    let text;
+    try { text = await fs.promises.readFile(css.file, 'utf8'); } catch { return tag; }
+    const cssDir = path.dirname(css.file);
+    text = text.replace(/url\(\s*(["']?)([^"')]+)\1\s*\)/gi, (all, q, u) => {
+      if (!RELATIVE(u)) return all;
       const target = path.relative(pageDir, path.resolve(cssDir, ...u.split('/'))).split(path.sep).join('/');
       return `url(${q}${target}${q})`;
     });
-    out = out.replace(m[0], `<style>${css.replace(/<\/style/gi, '<\\/style')}</style>`);
-  }
-  return out;
+    return `<style>${text.replace(/<\/style/gi, '<\\/style')}</style>`;
+  });
 }
+
+// #195 a file of the page's mockup folder as a data: address (or null: refused, missing or past DATA_URI_MAX):
+// the sandboxed page's fonts and images never go back to the server (an opaque origin asks for a font with
+// `Origin: null`, refused there, and its subresources may go without the cookie)
+const DATA_URI_MAX = 4 * 1024 * 1024;
+async function dataUri(dir, href, found) {
+  const asset = locateRelative(dir, href, found);
+  if (!asset) return null;
+  let data;
+  try { data = await fs.promises.readFile(asset.file); } catch { return null; }
+  if (data.length > DATA_URI_MAX) return null;
+  return `data:${TYPES[path.extname(asset.file).toLowerCase()] || 'application/octet-stream'};base64,${data.toString('base64')}`;
+}
+
+// #195 the relative url() of every <style> (the inlined stylesheets' too) and the relative <img src> as data:
+async function inlineAssets(html, found) {
+  const pageDir = path.dirname(found.file);
+  const urls = (css) => replaceAsync(css, /url\(\s*(["']?)([^"')]+)\1\s*\)/gi, async (all, q, u) => {
+    if (!RELATIVE(u)) return all;
+    const data = await dataUri(pageDir, u, found);
+    return data ? `url(${q}${data}${q})` : all;
+  });
+  const styled = await replaceAsync(html, /(<style\b[^>]*>)([\s\S]*?)(<\/style>)/gi, async (all, open, css, close) => open + await urls(css) + close);
+  return replaceAsync(styled, /<img\b[^>]*>/gi, (tag) => replaceAsync(tag, /((?<![\w-])src\s*=\s*)(["'])([^"']+)\2/gi, async (all, attr, q, u) => {
+    if (!RELATIVE(u)) return all;
+    const data = await dataUri(pageDir, u, found);
+    return data ? `${attr}${q}${data}${q}` : all;
+  }));
+}
+
+// #195 what the HTTP route does to an html page: its stylesheets, fonts and images inlined
+const inlineSubresources = async (html, found) => inlineAssets(await inlineStylesheets(html, found), found);
 
 // #195 GET /mockup/<projectId>/<path> → the same answer, from the raw request url; null when not a mockup path
 function serveMockupHttp(rawUrl, workspace) {
   const raw = String(rawUrl ?? '');
   if (!HTTP_PREFIX.test(raw)) return null;
-  return serveMockup(raw.replace(HTTP_PREFIX, 'mockup://'), workspace, { csp: MOCKUP_HTTP_CSP, transform: inlineStylesheets });
+  return serveMockup(raw.replace(HTTP_PREFIX, 'mockup://'), workspace, { csp: MOCKUP_HTTP_CSP, transform: inlineSubresources });
 }
 
 module.exports = {

@@ -99,8 +99,6 @@ const HOOK_PATH = /^\/hooks\/monitor\/([^/]+)$/;
 const LIVE_PATH = /^\/mockups\/live\/([0-9a-f]{48})$/;
 const LIVE_CSP = "default-src 'none'; connect-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; form-action 'none'; base-uri 'none'; frame-ancestors 'none'";
 const LIVE_BLOCKED = 'Live links are off until the security review (#466–#470) is done.';
-// #195 a mockup's file behind the token (packages/engine/domains/mockup/mockup-serve.js serveMockupHttp)
-const MOCKUP_PATH = /^\/mockup\//;
 // the WebSocket ping and heartbeat period (#603): two heartbeats within the page's watchdog (20 s)
 const WS_PING_INTERVAL_MS = 10000;
 
@@ -304,10 +302,12 @@ function createServer({ service, auth = null, token, root = appRoot(), ui = uiDi
   }
 
   // #195 a mockup's file (the Kit's samples, the editor's canvas) from the raw request url (new URL() would fold
-  // `..` away before the check), sandboxed as mockup:// is (see the header)
+  // `..` away before the check), sandboxed as mockup:// is (see the header); false when not a mockup path
   async function mockupFile(req, res) {
+    const pending = serveMockupHttp(req.url, service.workspace?.()?.root);
+    if (!pending) return false;
     if (req.method !== 'GET' && req.method !== 'HEAD') throw new HttpError(405, 'Use GET.');
-    const answer = await serveMockupHttp(req.url, service.workspace?.()?.root);
+    const answer = await pending;
     res.writeHead(answer.status, {
       'Content-Type': answer.headers['content-type'],
       'Content-Security-Policy': answer.headers['content-security-policy'],
@@ -315,7 +315,8 @@ function createServer({ service, auth = null, token, root = appRoot(), ui = uiDi
       'Referrer-Policy': 'no-referrer',
       'Cache-Control': 'no-store',
     });
-    return res.end(req.method === 'HEAD' ? undefined : answer.body);
+    res.end(req.method === 'HEAD' ? undefined : answer.body);
+    return true;
   }
 
   // the routes behind the token (the caller already checked it)
@@ -326,7 +327,7 @@ function createServer({ service, auth = null, token, root = appRoot(), ui = uiDi
       res.writeHead(302, { Location: `/${ui}index.html${url.search}` });
       return res.end();
     }
-    if (MOCKUP_PATH.test(String(req.url))) return await mockupFile(req, res);
+    if (await mockupFile(req, res)) return undefined;
     if (url.pathname === '/api/manifest' && req.method === 'GET') return sendJson(res, 200, { result: manifest, contract });
     if (url.pathname === '/api/version' && req.method === 'GET') return sendJson(res, 200, await version());
     if (url.pathname.startsWith('/api/')) return await handleApi(req, res, decodeURIComponent(url.pathname.slice(5)));

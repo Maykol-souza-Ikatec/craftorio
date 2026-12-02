@@ -544,7 +544,8 @@
   }
 
   const openDesignerRun = () => {
-    if (ed.designer?.runId) toMain({ name: 'mockups:open-run', target: { runId: ed.designer.runId } });
+    if (!ed.designer?.runId) return;
+    Promise.resolve().then(() => toMain({ name: 'mockups:open-run', target: { runId: ed.designer.runId } })).catch((e) => errorLine(errMsg(e)));
   };
   async function retryScreen() {
     if (ed.retrying) return; // one paid run per click

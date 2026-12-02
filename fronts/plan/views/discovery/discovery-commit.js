@@ -11,7 +11,7 @@
 //   is the rule-based one and File the issues only previews the commands (as the Product Owner's
 //   own writes do): nothing is filed, the card stays in Ready. #836: opened from a mockup (Prepare
 //   issues in the mockup editor) with `crops` ([{ mid, file, name }]), it draws each cropped region
-//   (discovery-commit-crop, data-mid, its image on mockup://) and File the issues sends them with
+//   (discovery-commit-crop, data-mid, its image on mockup://, or the engine's /mockup/ route in a browser) and File the issues sends them with
 //   every issue (packages/engine/domains/discovery/discovery-commit.js lists them in the body);
 // - the Committed list beside the board (committedHtml): each committed card with its delivery
 //   (deliveryHtml: the stage In delivery / Delivered / Released, the counts to do, running, merged
@@ -27,6 +27,10 @@
   // preview: developer mode on a workspace that can run for real (nothing is filed or committed)
   const cm = { projectId: null, card: null, issues: [], crops: [], loading: false, busy: false, note: '', seq: 0, done: null, preview: false };
   const pill = (status, title) => window.StatusPill.statusPill(status, { title });
+  // #195 a crop's image: mockup:// in the desktop app, the engine's /mockup/ route in a browser (MockupModel.mockupUrl)
+  const cropSrc = (file) => (window.MockupModel?.mockupUrl
+    ? window.MockupModel.mockupUrl(cm.projectId, file, '', String(api.platform) === 'browser')
+    : `mockup://${encodeURIComponent(cm.projectId)}/${file}`);
 
   const scoreOf = (c) => (typeof c?.clarity?.score === 'number' ? c.clarity.score : null);
   /** Whether a Ready card is under the commit bar (never scored counts as under). */
@@ -142,7 +146,7 @@
       <h4 class="muted small">${t('discovery_commit.crops')}</h4>
       <div class="row">${cm.crops.map((c) => `
         <figure class="dsc-commit-crop" data-testid="discovery-commit-crop" data-mid="${esc(c.mid)}" title="${esc(c.name)}">
-          <img src="mockup://${encodeURIComponent(cm.projectId)}/${esc(c.file)}" alt="${esc(c.name)}" loading="lazy" />
+          <img src="${esc(cropSrc(c.file))}" alt="${esc(c.name)}" loading="lazy" />
           <figcaption class="mono small">${esc(c.mid)}</figcaption>
         </figure>`).join('')}</div>
     </section>` : '');

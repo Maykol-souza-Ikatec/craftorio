@@ -12,7 +12,10 @@
 //   page asks for the connection page by opening CONNECTION_PATH (Settings › Execution › Engine, api-http.js).
 // - #195 the engine's page asks for the mockup editor by opening MOCKUP_EDITOR_PATH (?project=&slug=): the
 //   desktop's own editor window opens on the engine's page (?window=mockup&project=&slug=) in the same session,
-//   so its canvas (GET /mockup/<project>/<path>) loads with the token; it may capture itself (its crops).
+//   so its canvas (GET /mockup/<project>/<path>) loads with the token; it may capture itself (its crops). Its
+//   handoffs (Start run, Prepare issues, Open run) reach the main window's page on a BroadcastChannel of the
+//   session (api-http.js) and open MAIN_WINDOW_PATH, which brings that window to the front. It closes with the
+//   engine's window, and when the connection page replaces that window.
 // - Saving a plain-http address outside loopback and Tailscale needs the page's "Allow an insecure
 //   connection" (insecure: true, kept in the setting); without it Save answers why, untested (#480).
 // - The engine is tested (GET /api/version) before its window opens; an engine that cannot be
@@ -122,6 +125,7 @@ function createEngineConnection({
     failure = why;
     const old = live(remoteWin);
     remoteWin = null;
+    closeEditor();
     const replaced = live(page);
     page = null;
     replaced?.destroy();
@@ -157,6 +161,7 @@ function createEngineConnection({
     const where = conn.routeUrl(url, origin);
     if (where === 'connection') openPage({ lang: new URL(url).searchParams.get('lang') });
     else if (where === 'mockup-editor') openMockupEditor(origin, new URL(url).searchParams);
+    else if (where === 'main-window') showRemoteWindow();
     else if (where === 'external') shell.openExternal(url);
     return where === 'stay';
   }
@@ -207,6 +212,22 @@ function createEngineConnection({
     return w;
   }
 
+  // #195 the editor window goes with the engine's window (closed, or replaced by the connection page): never
+  // left pointing at an old engine with no main window for its handoffs (local mode: main.js closes it too)
+  function closeEditor() {
+    const w = live(editorWin);
+    editorWin = null;
+    w?.destroy();
+  }
+
+  // #195 the editor's handoff (MAIN_WINDOW_PATH): the engine's window to the front, its page got the target
+  function showRemoteWindow() {
+    const w = live(remoteWin);
+    if (!w) return;
+    if (w.isMinimized()) w.restore();
+    w.focus();
+  }
+
   function openRemoteWindow(d) {
     const origin = new URL(d.url).origin;
     prepareSession(origin, d.token);
@@ -225,7 +246,11 @@ function createEngineConnection({
           ...(status === 401 ? { messageKey: 'connection.result_bad_token', params: { host: d.host } } : {}) });
       }
     });
-    w.on('closed', () => { if (remoteWin === w) remoteWin = null; });
+    w.on('closed', () => {
+      if (remoteWin !== w) return;
+      remoteWin = null;
+      closeEditor();
+    });
     w.loadURL(`${d.url}/`);
     return w;
   }
