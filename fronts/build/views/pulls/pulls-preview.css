@@ -2,7 +2,7 @@
    next step beside the selected PR), the PR's details (its story beside the inspector's tabs) and the review (files,
    diff with a comment, the draft for the agents). Every class carries the pulls- prefix; colours and radius come from
    style.css's tokens. Columns wrap at narrow widths. */
-.pulls-top-tabs { align-self: flex-start; }
+.pulls-top-tabs { margin-bottom: 16px; }
 .pulls-lab { margin-left: 6px; padding: 0 6px; border-radius: 4px; background: rgba(125,211,252,.15); color: var(--info); font-size: 10px; font-weight: 700; letter-spacing: .04em; }
 .pulls-pp-box { display: flex; flex-direction: column; gap: 18px; min-width: 0; line-height: 1.45; }
 .pulls-pp-box h2, .pulls-pp-box h3 { text-transform: none; letter-spacing: 0; color: var(--text); }
@@ -115,7 +115,7 @@
 .pulls-code-head label { display: flex; gap: 6px; align-items: center; }
 .pulls-diff { font-size: 12px; line-height: 22px; padding: 6px 0; overflow-x: auto; }
 .pulls-diff-line { display: flex; }
-.pulls-diff-n { width: 48px; flex: none; text-align: right; padding-right: 12px; color: #5d6475; }
+.pulls-diff-n { width: 48px; flex: none; text-align: right; padding-right: 12px; color: #a3aabb; }
 .pulls-diff-s { width: 16px; flex: none; color: var(--green); }
 .pulls-diff-t { white-space: pre; color: #c4c9d6; }
 .pulls-diff-hunk { background: #141a2b; } .pulls-diff-hunk .pulls-diff-t { color: #8fa6e8; }
