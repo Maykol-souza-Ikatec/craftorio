@@ -82,6 +82,7 @@ Feature: The Security tab runs security tools on a project and turns their findi
   @issue-158
   Scenario: Create issue and prioritize on a public repository files a local issue on the roadmap
     Given the app is open
+    And prioritizing uses the quick rule
     And the workspace has a git project "billing-service" with a JavaScript and a Python file and no architecture report
     And the project "billing-service" has a package-lock.json
     When I open "Projects" in the sidebar
@@ -99,6 +100,7 @@ Feature: The Security tab runs security tools on a project and turns their findi
   @issue-159
   Scenario: Create issue and prioritize plans the finding's group as one item on the Security workflow
     Given the app is open
+    And prioritizing uses the quick rule
     And the workspace has a git project "billing-service" with a JavaScript and a Python file and no architecture report
     And the project "billing-service" has a package-lock.json
     When I open "Projects" in the sidebar

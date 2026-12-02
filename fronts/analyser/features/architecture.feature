@@ -614,6 +614,7 @@ Feature: A project's City and Health tabs tell the owner where the code hurts an
   @issue-435 @issue-730 @issue-132
   Scenario: "Create issue and prioritize" files the finding and puts it on the roadmap in an enabled stage at the end
     Given the app is open
+    And prioritizing uses the quick rule
     And the workspace has a git project "billing-service" with a JavaScript and a Python file and a saved architecture report with high, medium and low findings
     And the backlog of "billing-service" has the open issue "Change the discount rule" whose body cites "src/billing.js"
     And the backlog of "billing-service" has the open issue "Round the export totals" whose body cites "tools/export.py"
@@ -636,6 +637,7 @@ Feature: A project's City and Health tabs tell the owner where the code hurts an
   @issue-132
   Scenario: In Português (Brasil), "Create issue and prioritize" puts the issue on the roadmap enabled, never "aguardando seu OK"
     Given the app is open
+    And prioritizing uses the quick rule
     And the workspace has a git project "billing-service" with a JavaScript and a Python file and a saved architecture report with high, medium and low findings
     And the backlog of "billing-service" has the open issue "Change the discount rule" whose body cites "src/billing.js"
     And the backlog of "billing-service" has the open issue "Round the export totals" whose body cites "tools/export.py"
@@ -845,6 +847,7 @@ Feature: A project's City and Health tabs tell the owner where the code hurts an
   @issue-137
   Scenario: A filed finding whose issue is closed and pull request merged shows that instead of "new" and its stage
     Given the app is open
+    And prioritizing uses the quick rule
     And the workspace has a git project "billing-service" with a JavaScript and a Python file and a saved architecture report with high, medium and low findings
     And the backlog of "billing-service" has the open issue "Change the discount rule" whose body cites "src/billing.js"
     And the backlog of "billing-service" has the open issue "Round the export totals" whose body cites "tools/export.py"

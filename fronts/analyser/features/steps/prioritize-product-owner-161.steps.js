@@ -24,8 +24,20 @@
 //   po-reorganize-after, po-reorganize-stage, po-reorganize-item, po-reorganize-apply ("Apply"), and NEW
 //   data-testid="po-reorganize-item-workflow" in each item: its workflow's display title ("Refactor", "Security").
 
+// - "prioritizing uses the quick rule": Settings › prioritizeMode 'quick' written into the scratch workspace's
+//   settings.json (read by the service on every Create issue and prioritize), for the earlier scenarios (#132, #137,
+//   #158, #159, #207, #435, #730) that expect the issue placed on the roadmap right away.
+
+const fs = require('fs');
+const path = require('path');
 const { expect } = require('@playwright/test');
-const { When, Then } = require('../../../../features/steps/fixtures');
+const { Given, When, Then } = require('../../../../features/steps/fixtures');
+
+Given('prioritizing uses the quick rule', async ({ e2e }) => {
+  const file = path.join(e2e.scratch, 'workspace', 'settings.json');
+  const settings = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
+  fs.writeFileSync(file, JSON.stringify({ ...settings, prioritizeMode: 'quick' }, null, 2));
+});
 
 const LOAD_TIMEOUT = 30000;
 const WAITING = /waiting for the Product Owner/i;

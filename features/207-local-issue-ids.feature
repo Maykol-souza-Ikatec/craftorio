@@ -8,6 +8,7 @@ Feature: A local issue has its own id, "L-n", that no platform issue shares
   @issue-207
   Scenario: A Security finding's local issue shows "L-n" on the Security tab and the same id on its roadmap item
     Given the app is open
+    And prioritizing uses the quick rule
     And the workspace has a git project "billing-service" with a JavaScript and a Python file and no architecture report
     And the project "billing-service" has a package-lock.json
     When I open "Projects" in the sidebar
