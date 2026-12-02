@@ -34,6 +34,11 @@ Unset: leave the runner's default.
 ## Idioms
 
 - Tag each scenario with its issue (`@issue-143`).
+- The screen's feature file: the one in `src/test/resources/features/` that covers the screen the
+  issue changes (its suite's `folder` in `e2e-suites.json` when the project has one). Extend the
+  existing scenario that walks the path: append a `Then`/`And` step bound by an existing step method
+  and add the `@issue-<n>` tag next to its tags; a new scenario only for a new path, never a file
+  per issue.
 - Step state in a per-scenario object (Cucumber's dependency injection, e.g. PicoContainer), never
   static fields.
 - The app or server starts in a `@BeforeAll` hook (or Spring's `@CucumberContextConfiguration`)

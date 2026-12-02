@@ -20,7 +20,9 @@ One entry per suite, sorted by `front/suite`:
 - `sources`: the source globs the suite covers (e.g. `fronts/build/views/backlog/backlog-roadmap*`),
   sorted, the code a change must touch for the suite's scenarios to be worth running; they match
   code only (`features/` and `test/` folders are not sources), and the inventory warns about a
-  glob that matches no file.
+  glob that matches no file;
+- `budget`: `{ scenarios, stepDefinitions }` (#219), the most scenarios and distinct step
+  definitions (those its scenarios use) the suite may hold; set to the counts of 2026-12-02.
 
 The 25 suites (24 screen suites and `shell/exploratory`):
 
@@ -57,6 +59,15 @@ scenarios carries that suite's tag, `@screen-<suite>`, exactly once (a Feature-l
 its one `@screen-` tag, and the inventory exits 1 on an unassigned file. One suite only:
 `npm run test:e2e -- --grep "@screen-run(?![-a-z])"`: anchor the tag, or `@screen-run` also matches
 `@screen-run-pull-requests` and `@screen-runs-list` (the `@issue-<n>(?![0-9])` anchor of #93).
+
+Extend first, then add (#219): each scenario opens the app again, so an issue extends the scenario
+of its screen's suite that already walks the path (one more `Then`/`And`, the issue's `@issue-<n>`
+next to its tags, so the run's E2E step and the gate still find it); a new scenario only for a new
+path, never a feature file named after an issue (`skills/e2e-scenarios`). `npm run check`'s
+`e2e-budget` rule (`scripts/e2e-budget.js`) refuses a suite above its `budget`, naming the suite
+and the scenarios past it (or the step definitions count). A budget can only be lowered (after
+scenarios are merged or removed); raising one is an explicit edit of `e2e-suites.json` the review
+flags. A project without `e2e-suites.json` has no budget: one feature file per screen.
 The visual baselines stay in `features/__screenshots__/` (the snapshot path is the screenshot's name,
 not the feature file's). Cross-cutting files went to
 the suite of the screen they open first: the `ptbr` ones to `shell/language`, costs, the image

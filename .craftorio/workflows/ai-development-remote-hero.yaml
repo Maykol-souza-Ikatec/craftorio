@@ -848,9 +848,12 @@ steps:
       - Split the work between two sub-agents started together, in parallel: one writes the unit
         acceptance tests, the other the BDD scenarios, each from the task and its criteria, not
         from the code. You review both, run the parse check and commit.
-      - The scenarios: at most 3 per issue (the main path and the failure cases the issue names),
-        Given/When/Then, in `features/<area>.feature`, tagged {{ tags or '`@issue-<n>`' }}, reusing the
-        existing step definitions first; new steps go next to the existing ones. Locate by role
+      - The scenarios: extend the screen's existing scenarios first (its suite in `e2e-suites.json`,
+        the `@screen-<suite>` folder): add the issue's checks to the scenario that already walks the
+        path and tag it {{ tags or '`@issue-<n>`' }} too; a new scenario only for a new path, in the
+        screen's feature file, never a feature file named after the issue. Given/When/Then, reusing
+        the existing step definitions first (list the ones you add in `e2e_note`); new steps go next
+        to the existing ones; `npm run check` refuses a suite over its budget. Locate by role
         and `data-testid`: a new step may use a `data-testid` that does not exist yet (the
         developer adds it). A visual check (`toHaveScreenshot`) only for the screens the issue
         changes: the developer creates or updates its baseline with the change (the orchestrator

@@ -10,7 +10,11 @@
         "fronts/ai/views/oracle/**",
         "fronts/ai/views/skills/**",
         "fronts/ai/views/usage/**"
-      ]
+      ],
+      "budget": {
+        "scenarios": 32,
+        "stepDefinitions": 106
+      }
     },
     {
       "front": "ai",
@@ -18,7 +22,11 @@
       "folder": "fronts/ai/features/night-watch",
       "sources": [
         "fronts/ai/views/nightwatch/**"
-      ]
+      ],
+      "budget": {
+        "scenarios": 15,
+        "stepDefinitions": 48
+      }
     },
     {
       "front": "analyser",
@@ -31,7 +39,11 @@
         "fronts/analyser/views/project/project-conflict-map*",
         "fronts/analyser/views/project/project-health*",
         "packages/shared/city-*"
-      ]
+      ],
+      "budget": {
+        "scenarios": 75,
+        "stepDefinitions": 266
+      }
     },
     {
       "front": "analyser",
@@ -42,7 +54,11 @@
         "fronts/analyser/views/project/project-seeds*",
         "packages/engine/domains/seed/**",
         "packages/shared/architecture-report*"
-      ]
+      ],
+      "budget": {
+        "scenarios": 16,
+        "stepDefinitions": 52
+      }
     },
     {
       "front": "analyser",
@@ -52,7 +68,11 @@
         "fronts/analyser/views/project/project-security*",
         "packages/engine/domains/security/**",
         "packages/shared/security-review*"
-      ]
+      ],
+      "budget": {
+        "scenarios": 26,
+        "stepDefinitions": 102
+      }
     },
     {
       "front": "build",
@@ -60,7 +80,11 @@
       "folder": "fronts/build/features/artifacts",
       "sources": [
         "fronts/build/views/artifacts/**"
-      ]
+      ],
+      "budget": {
+        "scenarios": 10,
+        "stepDefinitions": 32
+      }
     },
     {
       "front": "build",
@@ -68,7 +92,11 @@
       "folder": "fronts/build/features/backlog",
       "sources": [
         "fronts/build/views/backlog/**"
-      ]
+      ],
+      "budget": {
+        "scenarios": 37,
+        "stepDefinitions": 161
+      }
     },
     {
       "front": "build",
@@ -79,7 +107,11 @@
         "packages/engine/domains/po/**",
         "packages/shared/po-calibration*",
         "packages/ui-kit/po-calibration*"
-      ]
+      ],
+      "budget": {
+        "scenarios": 25,
+        "stepDefinitions": 126
+      }
     },
     {
       "front": "build",
@@ -89,7 +121,11 @@
         "fronts/build/views/projects/project-wizard*",
         "packages/engine/service/areas/project-onboarding*",
         "packages/shared/onboarding-model*"
-      ]
+      ],
+      "budget": {
+        "scenarios": 119,
+        "stepDefinitions": 359
+      }
     },
     {
       "front": "build",
@@ -97,7 +133,11 @@
       "folder": "fronts/build/features/projects",
       "sources": [
         "fronts/build/views/projects/**"
-      ]
+      ],
+      "budget": {
+        "scenarios": 8,
+        "stepDefinitions": 51
+      }
     },
     {
       "front": "build",
@@ -105,7 +145,11 @@
       "folder": "fronts/build/features/releases",
       "sources": [
         "fronts/build/views/releases/**"
-      ]
+      ],
+      "budget": {
+        "scenarios": 24,
+        "stepDefinitions": 89
+      }
     },
     {
       "front": "build",
@@ -117,7 +161,11 @@
         "packages/shared/findings-model*",
         "packages/shared/roadmap-*",
         "packages/ui-kit/findings*"
-      ]
+      ],
+      "budget": {
+        "scenarios": 111,
+        "stepDefinitions": 389
+      }
     },
     {
       "front": "build",
@@ -128,7 +176,11 @@
         "fronts/build/views/runchat/**",
         "fronts/build/views/sessions/**",
         "fronts/build/views/supervisor/**"
-      ]
+      ],
+      "budget": {
+        "scenarios": 78,
+        "stepDefinitions": 263
+      }
     },
     {
       "front": "build",
@@ -137,7 +189,11 @@
       "sources": [
         "fronts/build/views/pulls/**",
         "packages/engine/domains/run/run-pr*"
-      ]
+      ],
+      "budget": {
+        "scenarios": 15,
+        "stepDefinitions": 79
+      }
     },
     {
       "front": "build",
@@ -147,7 +203,11 @@
         "packages/engine/domains/run/runs*",
         "packages/engine/domains/workflow/pipelines*",
         "packages/ui-kit/run-list*"
-      ]
+      ],
+      "budget": {
+        "scenarios": 14,
+        "stepDefinitions": 60
+      }
     },
     {
       "front": "build",
@@ -155,7 +215,11 @@
       "folder": "fronts/build/features/workflows",
       "sources": [
         "fronts/build/views/workflows/**"
-      ]
+      ],
+      "budget": {
+        "scenarios": 32,
+        "stepDefinitions": 142
+      }
     },
     {
       "front": "plan",
@@ -165,7 +229,11 @@
         "fronts/plan/views/arena/**",
         "fronts/plan/views/discovery/**",
         "fronts/plan/views/duo/**"
-      ]
+      ],
+      "budget": {
+        "scenarios": 18,
+        "stepDefinitions": 73
+      }
     },
     {
       "front": "plan",
@@ -173,7 +241,11 @@
       "folder": "fronts/plan/features/documents",
       "sources": [
         "fronts/plan/views/docs/**"
-      ]
+      ],
+      "budget": {
+        "scenarios": 16,
+        "stepDefinitions": 68
+      }
     },
     {
       "front": "plan",
@@ -181,7 +253,11 @@
       "folder": "fronts/plan/features/inbox",
       "sources": [
         "fronts/plan/views/inbox/**"
-      ]
+      ],
+      "budget": {
+        "scenarios": 6,
+        "stepDefinitions": 24
+      }
     },
     {
       "front": "plan",
@@ -189,7 +265,11 @@
       "folder": "fronts/plan/features/mockups",
       "sources": [
         "fronts/plan/views/mockups/**"
-      ]
+      ],
+      "budget": {
+        "scenarios": 23,
+        "stepDefinitions": 81
+      }
     },
     {
       "front": "shell",
@@ -198,7 +278,11 @@
       "budgetMinutes": 10,
       "sources": [
         "scripts/exploratory/**"
-      ]
+      ],
+      "budget": {
+        "scenarios": 26,
+        "stepDefinitions": 171
+      }
     },
     {
       "front": "shell",
@@ -210,7 +294,11 @@
         "packages/shared/language*",
         "packages/ui-kit/interface-language*",
         "packages/ui-kit/views/settings/settings-language*"
-      ]
+      ],
+      "budget": {
+        "scenarios": 42,
+        "stepDefinitions": 145
+      }
     },
     {
       "front": "shell",
@@ -218,7 +306,11 @@
       "folder": "features/settings",
       "sources": [
         "packages/ui-kit/views/settings/**"
-      ]
+      ],
+      "budget": {
+        "scenarios": 68,
+        "stepDefinitions": 221
+      }
     },
     {
       "front": "shell",
@@ -228,7 +320,11 @@
         "packages/shared/setup-model*",
         "packages/ui-kit/setup*",
         "packages/ui-kit/views/settings/settings-clis*"
-      ]
+      ],
+      "budget": {
+        "scenarios": 15,
+        "stepDefinitions": 70
+      }
     },
     {
       "front": "shell",
@@ -238,7 +334,11 @@
         "apps/desktop/renderer/**",
         "packages/ui-kit/*.js",
         "packages/ui-kit/views/dashboard/**"
-      ]
+      ],
+      "budget": {
+        "scenarios": 30,
+        "stepDefinitions": 128
+      }
     }
   ]
 }

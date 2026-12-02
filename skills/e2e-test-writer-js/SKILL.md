@@ -28,8 +28,10 @@ Unset: leave the runner's default.
   engine installs the new lockfile into the shared dependency cache after your turn.
 - An Electron app (this orchestrator, #222): playwright-bdd with Playwright's `_electron`. Reuse
   the project's launch fixture (here `features/steps/fixtures.js`: `Given the app is open`, a
-  fresh simulated demo workspace) and its existing steps before writing new ones; one feature file
-  per area, every scenario tagged `@issue-<n>`, a critical journey also `@smoke`. Steps assert
+  fresh simulated demo workspace) and its existing steps before writing new ones. The screen's
+  feature files sit in its suite's `folder` of `e2e-suites.json` (`fronts/<front>/features/<suite>/`
+  or `features/<suite>/`, scenarios tagged `@screen-<suite>`): extend the scenario that already
+  walks the path, every scenario tagged `@issue-<n>`, a critical journey also `@smoke`. Steps assert
   through `getByRole` / `getByTestId`; a control a step needs without a role or test id gets a
   `data-testid` in the renderer (ask for it in `e2e_note` when the renderer is not yours). Visual
   baselines (`toHaveScreenshot`) only on purpose, for a key screen; never rewrite one to make a
@@ -51,6 +53,10 @@ Unset: leave the runner's default.
 ## Idioms
 
 - Tag each scenario with its issue (`@issue-143`) so the run's scenarios can be found and run alone.
+- Add a check to an existing scenario: append a `Then`/`And` step (reusing a step definition of
+  `features/steps/` that says the same thing) and add the issue's tag next to its tags
+  (`@screen-roadmap @issue-2 @issue-143`); a new scenario only for a new path, in the screen's
+  feature file, never a feature file named after the issue.
 - Playwright locators by role and label (`getByRole`, `getByLabel`), web-first assertions
   (`await expect(locator).toBeVisible()`), never fixed sleeps.
 - Screenshots (release run): `await page.screenshot({ path })` (or the Electron window's

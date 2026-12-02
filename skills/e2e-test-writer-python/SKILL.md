@@ -35,6 +35,10 @@ Unset: leave the runner's default.
 
 - Mark each scenario with its issue (`@issue-143` tag; pytest-bdd turns it into a marker,
   register it in the pytest config).
+- The screen's feature file: the one in the feature folder that covers the screen the issue changes
+  (its suite's `folder` in `e2e-suites.json` when the project has one). Extend the existing scenario
+  that walks the path: append a `Then`/`And` step reusing an existing step function and add the
+  `@issue-<n>` tag next to its tags; a new scenario only for a new path, never a file per issue.
 - Step functions with `parsers.parse` for parameters; shared state in fixtures (`target_fixture`),
   not globals.
 - Servers and apps start in a session fixture and stop in its teardown (`yield`), on failure too.

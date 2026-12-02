@@ -1,7 +1,7 @@
 ---
 name: e2e-scenarios
-description: Language-agnostic rules for end-to-end acceptance scenarios written as BDD (Given/When/Then), covering when to write them (user-visible behaviour only, at most 3 per issue), how to derive them from the task, where the feature files go, and the per-scenario result. A development run writes them and checks that they parse (pending, run at release); the E2E release workflow runs the whole suite one feature file at a time (passed, failed, skipped with the reason, screenshots). Loaded by every e2e-test-writer-<language> skill.
-summary: "User-visible changes only, at most 3 scenarios per issue reusing existing steps; development runs write and parse-check them (pending); the release workflow runs them all; per-scenario status with reason"
+description: Language-agnostic rules for end-to-end acceptance scenarios written as BDD (Given/When/Then), covering when to write them (user-visible behaviour only, extending the screen's existing scenarios first, within each suite's budget), how to derive them from the task, where the feature files go, and the per-scenario result. A development run writes them and checks that they parse (pending, run at release); the E2E release workflow runs the whole suite one feature file at a time (passed, failed, skipped with the reason, screenshots). Loaded by every e2e-test-writer-<language> skill.
+summary: "User-visible changes only, extend the screen's scenarios first (a new one only for a new path) reusing existing steps; development runs write and parse-check them (pending); the release workflow runs them all; per-scenario status with reason"
 used_by: "via `uses`"
 ---
 
@@ -24,25 +24,39 @@ a browser, the machine stops responding. The rules of this section come first:
 - **Only for user-visible behaviour**: write scenarios only when the issue changes what a person
   sees or does (a screen, a dialog, a CLI output a person reads). An engine, refactor, build or
   docs issue gets **none**: report an empty `scenarios` list and say why in `e2e_note`.
-- **At most 3 scenarios per issue**: the main path and the failure cases the issue names, no
-  more. Pick the ones a person validating the run most needs to see.
-- **Reuse before writing**: use the project's existing step definitions first; write a new step
-  only for a phrase no existing step covers.
+- **Extend first, then add**: each new scenario opens the app again, so an issue extends the
+  screen's existing scenarios. Find the screen's suite (`e2e-suites.json`: the suite whose
+  `sources` hold the files the issue changes, its `folder` and its `@screen-<suite>` tag), then
+  the scenario in that folder that already walks the path: add the issue's checks to it (a
+  `Then`/`And` step, a `When` before it when the check needs one more action) and tag it with the
+  issue's `@issue-<n>` too, next to its existing tags. A new scenario only for a **new path** no
+  scenario walks (a new screen, a new dialog, a failure case that starts differently), in the
+  suite's feature file that covers the same area; never a new feature file named after an issue.
+- **Reuse before writing**: use the project's existing step definitions first, whenever one says
+  the same thing in other words; write a new step only for a phrase no existing step covers, and
+  list the step definitions you added in your report (section 5).
+- **The suite's budget**: `e2e-suites.json` gives each suite `budget: { scenarios,
+  stepDefinitions }` and `npm run check` refuses a suite above it, naming the suite and the
+  scenario past it. Extend instead of adding; never raise a budget yourself (a budget can only be
+  lowered: raising one is the owner's explicit edit).
+- **A project without `e2e-suites.json`**: extend the feature file of the screen the issue
+  changes (one feature file per screen, not per issue), a new one only for a screen that has
+  none; there is no budget to check.
 - **A development run never runs them**: no app, Electron window or browser is started for a
   scenario, not even the run's own tag. The check is a parse (a dry run, a generator, a syntax
   check: the language skill gives the command); the release workflow runs the whole suite.
 
 ## 2. Derive the scenarios from the task
 
-- Read the task, the issue and its acceptance criteria. Write one scenario per verifiable
-  behaviour, within the limit of section 1: the main path first, then the failure and edge cases
-  the issue names (an empty list, an invalid value, a missing permission, an error message).
+- Read the task, the issue and its acceptance criteria. Cover each verifiable behaviour with a
+  check, extending first (section 1): the main path first, then the failure and edge cases the
+  issue names (an empty list, an invalid value, a missing permission, an error message).
 - Plain language, from the user's side: `Given` the state the user starts from, `When` what they
   do, `Then` what they see or get. No function names, selectors or file paths in the steps.
-- Group the scenarios of one issue in one feature file named after it
-  (`<issue-number>-<short-name>.feature`), in the repository's usual feature folder (the language
-  skill names it), with a `Feature:` line that says what the change gives the user, and tag each
-  scenario with its issue (`@issue-<n>`).
+- Every scenario you extend or add carries the issue's `@issue-<n>` tag (the E2E step and the
+  gate's summary find the run's scenarios by it) and its suite's one `@screen-<suite>` tag; a new
+  scenario goes into the screen's feature file, in the suite's folder (the language skill names
+  the feature folders).
 - Never invent a scenario that only restates a unit test.
 - You run unattended: when a criterion is ambiguous, pick the reading the code implements, write
   the scenario for it and record the assumption in the scenario's `reason`.
@@ -88,6 +102,10 @@ In the step output's `scenarios`, one entry per scenario:
 - `reason`: required for `failed` and `skipped`: what failed (the step and the error, one line) or
   why it did not run;
 - `screenshots`: the paths of section 4 (empty in a development run and for a non-UI scenario).
+
+A development run also lists, in `e2e_note`, the scenarios it extended and the step definitions
+you added (file and phrase, or "none"), and says that `npm run check` finds no suite over its
+budget (when the project has `e2e-suites.json`).
 
 Then decide the step:
 - Development run: the scenarios never make the tests fail; say in `e2e_note` how you checked

@@ -37,6 +37,10 @@ Unset: leave the runner's default.
 ## Idioms
 
 - Tag each scenario with its issue (`@issue-143`).
+- The screen's feature file: the one in `tests/features/` that covers the screen the issue changes
+  (its suite's `folder` in `e2e-suites.json` when the project has one). Extend the existing scenario
+  that walks the path: append a `Then`/`And` step matched by an existing step function and add the
+  `@issue-<n>` tag next to its tags; a new scenario only for a new path, never a file per issue.
 - Step state in the `World` struct (one per scenario), never statics or globals.
 - The app under test starts in a `before` hook (a spawned binary or server on a free port) and is
   stopped in an `after` hook and on `Drop`, on failure too: no process outlives the scenario.

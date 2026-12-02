@@ -34,6 +34,10 @@ Unset: leave the runner's default.
 ## Idioms
 
 - Tag each scenario with its issue (`@issue-143`, a Category for `--filter`).
+- The screen's feature file: the one in the E2E project's `Features/` folder that covers the screen
+  the issue changes (its suite's `folder` in `e2e-suites.json` when the project has one). Extend the
+  existing scenario that walks the path: append a `Then`/`And` step with an existing binding and add
+  the `@issue-<n>` tag next to its tags; a new scenario only for a new path, never a file per issue.
 - Step state through context injection (a class in the step constructor), never static fields.
 - The app or server starts in a `[BeforeTestRun]` hook (or `WebApplicationFactory`) and stops in
   `[AfterTestRun]`, on failure too.

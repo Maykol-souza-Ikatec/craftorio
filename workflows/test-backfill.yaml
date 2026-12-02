@@ -237,7 +237,8 @@ steps:
          framework and folder the project already uses).
       {% if inputs.e2e_tests != 'off' %}
       4. The missing end-to-end scenarios of user-visible behaviour, following the E2E test skill:
-         at most 3 per issue, tagged `@issue-<n>`, reusing the existing step definitions;
+         extending the screen's existing scenarios first (a new one only for a new path, never a
+         feature file per issue), tagged `@issue-<n>`, reusing the existing step definitions;
          {% if inputs.e2e_tests == 'write_and_run' %}run only these scenarios (by their tags), one feature file at a time.{% else %}check that they parse, do not run them (the E2E release workflow does).{% endif %}
       {% endif %}
       {% endif %}
