@@ -39,7 +39,7 @@
 // grouped, each with its source and reason, editable in place, the changes kept in po.edits), then
 // labelled sections (Why, Mode as Markdown; Files; Estimate with the time, Estimates.formatMinutes; the
 // Cost step's choices as pills) and the warnings as a callout.
-// Uses app.js globals ($, esc, state, errMsg, devMode, fmtCost, fmtSize, markdownHtml, confirmDialog)
+// Uses app.js globals ($, esc, state, errMsg, simulationMode, fmtCost, fmtSize, markdownHtml, confirmDialog)
 // and window.Robots (robots.js).
 // Live progress (#180, window.LiveTurn, live-turn.js): while a question is in flight the drawer shows
 // what the Product Owner does (activity line, timer, the last steps) and its answer as it is written,
@@ -253,7 +253,7 @@
     try {
       // #148: the simulation-only scenario picker forces the simulated answer; #785: the PO chooses each
       // recommendation's workflow and inputs, none go with a question
-      const out = await api.askProductOwner(projectId, q, devMode(), mode, files, issues, devMode() ? po.scenario || null : null, calibration, cost, null, null);
+      const out = await api.askProductOwner(projectId, q, simulationMode(), mode, files, issues, simulationMode() ? po.scenario || null : null, calibration, cost, null, null);
       if (po.projectId === projectId) {
         po.messages = out.messages;
         if (mode === 'issue') po.files = [];
@@ -629,7 +629,7 @@
     window.AgentsWindow?.changed?.();
     if (!po.open) return;
     const agent = window.productOwnerAgent;
-    const simulated = devMode();
+    const simulated = simulationMode();
     const issueMode = po.mode === 'issue';
     // registering an issue uses the issue tracker's cheaper analysis model (ISSUE_AGENT in packages/engine/domains/po/product-owner.js)
     const model = issueMode ? 'claude-sonnet-5-5 · medium' : `${agent?.model || 'claude-opus-5-5'}${agent?.effort && agent.effort !== 'default' ? ` · ${agent.effort}` : ''}`;
@@ -751,7 +751,7 @@
     const d = msg?.answer?.decongest?.[n];
     if (!d || po.busy) return;
     const key = `decongest:${m}:${n}`;
-    const simulated = devMode();
+    const simulated = simulationMode();
     if (!simulated && !await confirmDialog(t('backlog_po.file_decongest_title', { target: d.line ? `${d.file}:${d.line}` : d.file }),t('backlog_po.an_issue_with_this_fix_is'), t('backlog_po.file'))) return;
     Object.assign(po, { busy: true, error: null });
     po.notes[key] = null;
@@ -780,7 +780,7 @@
     const key = `draft:${m}`;
     if (act === 'revise') { setMode('issue'); $p('#po-question').placeholder = t('backlog_po.what_should_change_in_the_draft'); return; }
     const n = Number(el.dataset.n) || null;
-    const simulated = devMode();
+    const simulated = simulationMode();
     if (act === 'discard') {
       if (!await confirmDialog(t('backlog_po.discard_the_draft'), t('backlog_po.nothing_is_filed_the_conversation_keeps'), t('backlog_po.discard'))) return;
       try { po.messages = await api.discardProductOwnerDraft(po.projectId, msg.ts); } catch (e) { po.notes[key] = { text: errMsg(e), error: true }; }
@@ -1093,7 +1093,7 @@
     unread: () => (po.unread && !po.busy ? Math.max(1, po.unreadCount) : 0),
     busy: () => po.busy,
     header: () => ({
-      model: devMode() ? 'simulated' : `${window.productOwnerAgent?.model || ''}${window.productOwnerAgent?.effort && window.productOwnerAgent.effort !== 'default' ? ` · ${window.productOwnerAgent.effort}` : ''}`,
+      model: simulationMode() ? 'simulated' : `${window.productOwnerAgent?.model || ''}${window.productOwnerAgent?.effort && window.productOwnerAgent.effort !== 'default' ? ` · ${window.productOwnerAgent.effort}` : ''}`,
       cost: po.messages.reduce((a, x) => a + (x.costUsd || 0), 0),
       note: !po.projectId ? 'Choose a project in the Backlog first' : `Planning for ${projectName()}`,
     }),

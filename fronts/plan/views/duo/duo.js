@@ -849,8 +849,8 @@
 
           <div class="duo-actions">
             <span id="duo-error" class="error duo-error"></span>
-            <label class="duo-switch dev-only" id="duo-scenario-wrap" title="${t('duo.what_the_simulated_agents_do')}">${t('duo.scenario')} <select id="duo-scenario"></select></label>
-            <label class="duo-switch dev-only" title="${t('duo.simulated_agents_no_cli_is_called')}"><input id="duo-mock" type="checkbox" /> <span>${t('duo.simulation_no_model_calls')}</span></label>
+            <label class="duo-switch sim-only" id="duo-scenario-wrap" title="${t('duo.what_the_simulated_agents_do')}">${t('duo.scenario')} <select id="duo-scenario"></select></label>
+            <label class="duo-switch sim-only" title="${t('duo.simulated_agents_no_cli_is_called')}"><input id="duo-mock" type="checkbox" /> <span>${t('duo.simulation_no_model_calls')}</span></label>
             <button id="duo-run" class="btn primary btn-icon" type="button">
               <svg class="icon" width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12-7.5a1 1 0 0 0 0-1.72l-12-7.5A1 1 0 0 0 7 4.5z" /></svg>
               ${t('duo.run')}
@@ -988,8 +988,8 @@
     </div>
   </div>`,
     mount() {
-      // the screen is a preview: a badge after its label (drawn by CSS, so the entry's name stays its label)
-      document.querySelector('.nav-item[data-view="duo"]')?.insertAdjacentHTML('beforeend', '<span class="nav-badge nav-lab" aria-hidden="true"></span>');
+      // the screen is a preview: the blue LAB badge after its label (#215, aria-hidden so the entry's name stays its label)
+      document.querySelector('.nav-item[data-view="duo"]')?.insertAdjacentHTML('beforeend', '<span class="nav-badge nav-lab" aria-hidden="true">LAB</span>');
       init();
     },
   });

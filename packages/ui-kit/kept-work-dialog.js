@@ -112,7 +112,7 @@ async function keptWorkDialog(kept) {
     return id;
   }
   try {
-    const simulate = typeof devMode === 'function' && devMode();
+    const simulate = typeof simulationMode === 'function' && simulationMode();
     const { runId } = await api.resumeRun(kept.runId, kept.stoppedAt, undefined, simulate);
     showRun(runId, { running: true });
   } catch (e) {

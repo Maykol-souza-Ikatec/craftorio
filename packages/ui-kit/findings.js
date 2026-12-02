@@ -3,8 +3,9 @@
 // real pixels (api.captureWindow: window:capture in the local desktop app; in the remote engine's window
 // and in a browser tab, apps/web/renderer/api-http.js's native capture or DOM drawing, #751) fill an
 // overlay that stays until Save / File as issue / Cancel, so nothing updates under the marks. A capture
-// that fails says so in the interface language and the marks go on a blank picture. When it shows: FindingsModel.buttonVisible (from source, or
-// Settings › General › "Findings button"; never in a scripts/screenshot.js capture unless asked).
+// that fails says so in the interface language and the marks go on a blank picture. When it shows (#215): a lab
+// screen, only in Developer mode (Settings › Execution), with the LAB badge; never in a scripts/screenshot.js
+// capture unless Settings › General › "Findings button" asks for it (FindingsModel.buttonVisible).
 // - Marks: numbered pins (each resolved to the element under it: its data-testid, the view and tab,
 //   the ids it carries, its box; FindingsModel.resolvePin), circle, box, arrow and freehand, each with
 //   an optional note in the side list; a note for the finding. Ctrl+Z removes the last mark.
@@ -76,7 +77,7 @@
     button.className = 'nav-item nav-findings hidden';
     button.dataset.testid = 'findings-button';
     button.title = t('findings.findings_freeze_this_view_mark_what', { SHORTCUT: M.SHORTCUT });
-    button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="2.5" /><line x1="12" y1="1.5" x2="12" y2="5" /><line x1="12" y1="19" x2="12" y2="22.5" /><line x1="1.5" y1="12" x2="5" y2="12" /><line x1="19" y1="12" x2="22.5" y2="12" /></svg><span>${t('findings.findings')}</span>`;
+    button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="2.5" /><line x1="12" y1="1.5" x2="12" y2="5" /><line x1="12" y1="19" x2="12" y2="22.5" /><line x1="1.5" y1="12" x2="5" y2="12" /><line x1="19" y1="12" x2="22.5" y2="12" /></svg><span>${t('findings.findings')}</span><span class="nav-badge nav-lab" aria-hidden="true">LAB</span>`;
     // not a screen of the sidebar: app.js's navigation never sees this click
     button.addEventListener('click', (e) => { e.stopPropagation(); open(); });
     // #411 at the menu's end: entries registered later go before the highest order (view-registry.js)
@@ -89,7 +90,10 @@
   async function refresh() {
     try {
       info = info || await api.appInfo();
-      visible = M.buttonVisible({ isPackaged: info.isPackaged, settings: await api.getSettings(), screenshot: info.screenshot });
+      // #215: a lab screen, shown only in Developer mode (with its LAB badge); there, hidden only in a
+      // screenshot capture that did not ask for it (FindingsModel.buttonVisible)
+      const settings = await api.getSettings();
+      visible = settings?.developerMode === true && (M.buttonVisible({ isPackaged: info.isPackaged, settings, screenshot: info.screenshot }) || !info.screenshot);
     } catch {
       visible = false;
     }

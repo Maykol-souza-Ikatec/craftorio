@@ -56,7 +56,7 @@
 // (#271): a failed, interrupted, stopped or unstarted card has "Ask the Oracle about this failure" (gate-oracle.js). Undo (#281): each edit's toast has Undo
 // (app.js showToast's action; api.undoRoadmap); "Restore an earlier version…" lists the versions kept before each edit.
 // Rendered into #bl-list by backlog.js (mode 'roadmap'), which passes `ctx`
-// ({ projectId, setData, render, setError, setShowAll, setSince, setEpic, showRoadmap }). Uses app.js globals (esc, state, errMsg, devMode, confirmDialog,
+// ({ projectId, setData, render, setError, setShowAll, setSince, setEpic, showRoadmap }). Uses app.js globals (esc, state, errMsg, simulationMode, confirmDialog,
 // fmtDur, agentLabel, scheduleRender, showToast), run-list.js's (progressAvatar, robotAvatar, PERSON_SVG, ENGINE_SVG), choiceDialog and skipDialog (kept-work-dialog.js), RoadmapModel, RunProgress, StatusPill, DefaultWorkflow and GateOracle.
 // load: after views/backlog/backlog-roadmap-meters.js (window.RoadmapMeters as it loads)
 /* global api */
@@ -140,10 +140,10 @@
   // #269: the bar's ⋮ menu (open or not) and its entries: a new action is a line here, the bar stays; #421: its summary's
   // "By release" list; #391: its Pause menu (after this stage, or now) and the "Pausing after stage" badge with its Cancel pause
   let [menuOpen, byReleaseOpen, pauseOpen, simulate] = /** @type {[boolean, boolean, boolean, boolean | null]} */ ([false, false, false, null]); // #750: Simulated, a ⋮ entry (null: the default)
-  const simulating = (r) => (simulate ?? (!!state.simulationOnly || !!r?.simulated)) && devMode();
+  const simulating = (r) => (simulate ?? (!!state.simulationOnly || !!r?.simulated)) && simulationMode();
   const pauseHtml = (r) => `<span class="bl-menu-wrap rm-pause-wrap"><button class="btn sm btn-icon warn-ghost" type="button" data-rm="pause" title="${t('backlog_roadmap.pause_after_this_stage_or_now')}" aria-haspopup="menu" aria-expanded="${pauseOpen}">${ICON.pause}${t('backlog_roadmap.pause')}</button>${pauseOpen ? Menu.menuHtml(RoadmapModel.pauseChoices(r).map((c) => ({ id: `pause-${c.after}`, iconHtml: c.after === 'stage' ? MI.pause : MI.stop, label: c.label, title: c.hint, testid: `roadmap-pause-${c.after === 'stage' ? 'after-stage' : 'now'}`, attrs: `data-rm="pause-${esc(c.after)}"` })), { className: 'rm-menu rm-pause-menu', testid: 'roadmap-pause-menu', label: t('backlog_roadmap.pause_the_roadmap') }) : ''}</span>`; // #748: the shared menu, each hint in its tooltip
   const pausingHtml = (r, at = RoadmapModel.pausingAfterStage(r)) => (at < 0 ? '' : `<span class="badge warn" data-testid="roadmap-pausing-badge">${t('backlog_roadmap.pausing_after_stage')} ${at + 1}</span> <button class="btn sm ghost" type="button" data-rm="cancel-pause" data-testid="roadmap-cancel-pause" title="${t('backlog_roadmap.take_the_pause_back_the_roadmap')}">${t('backlog_roadmap.cancel_pause')}</button>`);
-  const MENU = [{ id: 'simulate', label: 'backlog_roadmap.simulated', title: 'backlog_roadmap.simulated_tip', show: (r, acts) => devMode() && (acts.start.allowed || acts.resume.allowed), checked: simulating },
+  const MENU = [{ id: 'simulate', label: 'backlog_roadmap.simulated', title: 'backlog_roadmap.simulated_tip', show: (r, acts) => simulationMode() && (acts.start.allowed || acts.resume.allowed), checked: simulating },
     { id: 'clear', label: 'backlog_roadmap.clear', title: 'backlog_roadmap.clear_tip', show: (r) => r.stages.length > 0 },
     { id: 'versions', label: 'backlog_roadmap.restore_an_earlier_version', title: 'backlog_roadmap.restore_an_earlier_version_tip', show: () => true }];
   // the item whose Edit form is open; its "add input" pair is shown; the stage whose note is edited; #287: the values of an Edit
@@ -257,7 +257,7 @@
         ${agents}
         <div class="rm-chain" data-rm-chain="${esc(x.id)}"></div>
         <div class="rm-form-actions">
-          <label class="check small dev-only"><input type="checkbox" data-rm-field-mock${x.mock ? ' checked' : ''} /><span>${t('backlog_roadmap.simulation')}</span></label>
+          <label class="check small sim-only"><input type="checkbox" data-rm-field-mock${x.mock ? ' checked' : ''} /><span>${t('backlog_roadmap.simulation')}</span></label>
           <span class="spacer"></span>
           <button class="btn sm ghost" type="button" data-rm-cancel>${t('common.cancel')}</button>
           <button class="btn sm primary" type="button" data-rm-save>${t('common.save')}</button>

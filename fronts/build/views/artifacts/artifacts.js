@@ -121,7 +121,7 @@ function renderArtifacts() {
 }
 
 // Simulated runs only exist for developer mode: without it they are never listed nor counted.
-const artShowSim = () => devMode() && state.art.showSim;
+const artShowSim = () => simulationMode() && state.art.showSim;
 
 // The listed runs: the service already applied the project, the search and the simulated filter.
 function artifactRunsFiltered() {
@@ -171,7 +171,7 @@ function renderArtifactList() {
   const box = $('#art-list');
   if (a.runs == null) { box.innerHTML = a.error ? '' : `<p class="muted small art-pad">${t('artifacts.loading')}</p>`; paintArtToggleAll([], false); return; }
   const runs = artifactRunsFiltered();
-  const hiddenSim = devMode() ? a.hiddenSim || 0 : 0;
+  const hiddenSim = simulationMode() ? a.hiddenSim || 0 : 0;
   const filtered = !!(a.loadedQ || a.projectId);
   if (!runs.length) {
     paintArtToggleAll([], false);
@@ -447,7 +447,7 @@ registerView({
           <svg class="icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><polyline points="18 15 12 9 6 15" /></svg>
           <span>${t('artifacts.collapse_all')}</span>
         </button>
-              <label class="check small dev-only"><input type="checkbox" id="art-show-sim" /><span>${t('artifacts.show_simulated')}</span></label>
+              <label class="check small sim-only"><input type="checkbox" id="art-show-sim" /><span>${t('artifacts.show_simulated')}</span></label>
             </div>
             <p id="art-error" class="error small"></p>
             <div id="art-list" class="art-list"></div>

@@ -185,7 +185,7 @@
   async function open({ projectId, card, crops = [], done }) {
     if (cm.busy) return; // the issues of another card are being filed
     const seq = ++cm.seq;
-    const preview = !!state.settings?.developerMode && !state.simulationOnly;
+    const preview = !!state.settings?.simulationMode && !state.simulationOnly;
     const regions = (Array.isArray(crops) ? crops : []).filter((c) => c?.mid && c?.file).map(({ mid, file, name }) => ({ mid: String(mid), file: String(file), name: String(name || file) }));
     Object.assign(cm, { projectId, card, issues: [], crops: regions, loading: true, busy: false, note: '', done, preview });
     const where = state.simulationOnly ? t('discovery_commit.where_simulated') : preview ? t('discovery_commit.where_preview') : t('discovery_commit.where_real');

@@ -8,7 +8,12 @@ const TimeZone = require('@craftorio/shared/time-zone');
 const { DEFAULT_PLATFORM } = require('@craftorio/shared/platforms');
 
 const DEFAULT_SETTINGS = {
-  // shows the Simulation checkboxes (checked by default) and the simulation scenarios; off = real runs only
+  // Simulation mode (#215, Developer mode before it): shows the Simulation checkboxes (checked by
+  // default) and the simulation scenarios; off = real runs only
+  simulationMode: false,
+  // Developer mode (#215): shows the lab screens (nav `lab: true`: Inbox, Discovery, Documents,
+  // Findings, Errors) with a LAB badge; off = hidden. A settings.json saved before #215 with
+  // developerMode true and no simulationMode meant simulation (readSettings migrates it once)
   developerMode: false,
   openRunOnStart: true,   // when a workflow starts, switch to the run screen
   confirmStop: true,      // ask for confirmation before stopping a workflow
@@ -165,7 +170,10 @@ function readSettings(ws) {
   const machineProfile = legacyMax ? { mode: 'manual', concurrentRuns: saved.concurrentRuns.max } : saved.machineProfile || DEFAULT_SETTINGS.machineProfile;
   // an existing settings.json without setupDone: a workspace in use before Setup existed (#319)
   const memoryGuard = oldDefaultGuard(saved.memoryGuard) ? { ...DEFAULT_SETTINGS.memoryGuard } : saved.memoryGuard || DEFAULT_SETTINGS.memoryGuard;
-  return { ...DEFAULT_SETTINGS, hiddenWorkflows: [], setupDone: true, ...saved, machineProfile, memoryGuard, timeZone: saved.timeZone || TimeZone.systemZone() };
+  // #215: no simulationMode saved yet = before #215, when developerMode meant simulation; the next
+  // write saves the migrated pair (writeSettings starts from this), so it happens once
+  const modes = 'simulationMode' in saved ? {} : { simulationMode: saved.developerMode === true, developerMode: false };
+  return { ...DEFAULT_SETTINGS, hiddenWorkflows: [], setupDone: true, ...saved, ...modes, machineProfile, memoryGuard, timeZone: saved.timeZone || TimeZone.systemZone() };
 }
 
 function writeSettings(ws, patch) {

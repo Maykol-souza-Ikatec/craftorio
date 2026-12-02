@@ -9,8 +9,8 @@
 //   for you" survives a reload) and how a run is opened (selectRun, showRun, openGateOf);
 // - navigation: init(), showView, the top bar (renderHeader) and render(), which also draws the
 //   Run screen while it shows (the sidebar's Run item and runs menu: run-meta.js, renderNavRuns);
-// - what the frame shows over any screen: desktop notifications' context, developer mode, the
-//   confirm dialog, toasts.
+// - what the frame shows over any screen: desktop notifications' context, Simulation mode and
+//   Developer mode (#215: the lab screens), the confirm dialog, toasts.
 // Shared pieces with a file of their own: start-drawer.js, usage-widget.js, gate-panel.js,
 // run-list.js, run-meta.js (run titles, issues and PRs), artifact-render.js, supervisor-drawer.js,
 // resume-dialog.js, code-banner.js, term-dock.js, account.js, chat-models.js, kept-work-dialog.js,
@@ -250,6 +250,7 @@ async function init() {
   const appInfo = await api.appInfo();
   state.simulationOnly = !!appInfo.simulationOnly;
   $('#sim-only-badge').classList.toggle('hidden', !state.simulationOnly);
+  applySimulationMode();
   applyDeveloperMode();
   [state.workflows, state.projects, state.skills] = await Promise.all([api.listWorkflows(), api.listProjects(), api.listSkills()]);
   window.CurrentProject.refresh(); // #794: reads the workflows waiting for acceptance too
@@ -260,6 +261,7 @@ async function init() {
   renderDashboard();
   askSlowReads();
   // a Run App copy opens on the screen the change is about (#119)
+  // (#215: a lab screen while Developer mode is off opens Home, showView)
   if (viewRegistry.has(appInfo.startView)) showView(appInfo.startView);
 
   // #319: a new workspace opens the first-run Setup once (under the sign-in screen while it shows);
@@ -318,6 +320,9 @@ function scheduleActiveSync() {
 // Navigation
 // ---------------------------------------------------------------------------
 function showView(view) {
+  // #215: a lab screen hidden from the menu is not opened by a link elsewhere either (a Home card,
+  // a notification, a start view): Home instead
+  if (!developerMode() && window.ViewRegistry?.isLabView(view)) view = 'dashboard';
   state.view = view;
   const def = viewRegistry.get(view);
   // a screen drawn in another one's section (#254: the Roadmap, in the Backlog's)
@@ -400,26 +405,36 @@ function initNotifications() {
   reportNotifyContext();
 }
 
-// Developer mode (Settings › Execution): the Simulation checkboxes (.dev-only) are shown and checked
-// by default; without it they are hidden and every run is real. Simulation only (automated checks,
-// CRAFTORIO_SIMULATION_ONLY) behaves as developer mode: the engine refuses real runs anyway.
-const devMode = () => !!state.settings.developerMode || !!state.simulationOnly;
-// Whether a start is simulated, from its Simulation checkbox. Checked while it can't apply (developer
+// Simulation mode (Settings › Execution; Developer mode before #215): the Simulation checkboxes
+// (.sim-only) are shown and checked by default; without it they are hidden and every run is real.
+// Simulation only (automated checks, CRAFTORIO_SIMULATION_ONLY) behaves as Simulation mode: the
+// engine refuses real runs anyway.
+const simulationMode = () => !!state.settings?.simulationMode || !!state.simulationOnly;
+// Whether a start is simulated, from its Simulation checkbox. Checked while it can't apply (Simulation
 // mode off) fails instead of silently starting a real run.
 function wantsSimulation(box) {
   if (!box?.checked) return false;
-  if (!devMode()) throw new Error('Simulation is checked but Developer mode is off (Settings › Execution): turn it on or uncheck Simulation.');
+  if (!simulationMode()) throw new Error('Simulation is checked but Simulation mode is off (Settings › Execution): turn it on or uncheck Simulation.');
   return true;
 }
-function applyDeveloperMode() {
-  document.body.classList.toggle('dev-mode', devMode());
+function applySimulationMode() {
+  document.body.classList.toggle('sim-mode', simulationMode());
   for (const sel of ['#mock-toggle', '#duo-mock', '#arena-mock', '#resume-mock']) {
     const box = $(sel);
     if (!box) continue;
-    box.checked = devMode();
+    box.checked = simulationMode();
     box.dispatchEvent(new Event('change'));
   }
-  if (state.view === 'artifacts') window.renderArtifactList?.(); // simulated runs are listed only in developer mode
+  if (state.view === 'artifacts') window.renderArtifactList?.(); // simulated runs are listed only in Simulation mode
+}
+// Developer mode (#215, Settings › Execution, independent of Simulation mode): the lab screens (a nav
+// entry with `lab: true`, view-registry.js, and the Findings button) show in the menu with a LAB
+// badge; off, they are hidden and an open one goes back to Home.
+function developerMode() { return !!state.settings?.developerMode; }
+function applyDeveloperMode() {
+  window.ViewRegistry?.paintLabNav(developerMode());
+  window.Findings?.refresh();
+  if (!developerMode() && window.ViewRegistry?.isLabView(state.view)) showView('dashboard');
 }
 
 function openModal(sel) { $(sel).classList.remove('hidden'); }

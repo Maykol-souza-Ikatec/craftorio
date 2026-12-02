@@ -225,7 +225,8 @@
 
   registerView({
     id: 'errors',
-    nav: { label: 'Errors', group: 'monitor', order: 100, title: 'Errors: production errors, grouped; a new group becomes an intent in the Inbox', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 20h20L12 3z" /><path d="M12 10v4M12 17v.5" /></svg>' },
+    // lab (#215): in the menu only in Developer mode
+    nav: { label: 'Errors', group: 'monitor', order: 100, lab: true, title: 'Errors: production errors, grouped; a new group becomes an intent in the Inbox', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 20h20L12 3z" /><path d="M12 10v4M12 17v.5" /></svg>' },
     markup: () => `
       <section id="view-errors" class="view hidden">
         <div class="page-head">

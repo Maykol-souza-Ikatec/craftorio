@@ -28,7 +28,7 @@
 // agent-chat.js): the box empties as soon as Send is clicked (the question shows at once) and gets
 // the question back with the error when the send fails or a budget refuses it; while it answers Send
 // is locked and the box stays free.
-// Uses app.js globals ($, esc, state, api, errMsg, devMode, fmtCost, markdownHtml, confirmDialog,
+// Uses app.js globals ($, esc, state, api, errMsg, simulationMode, fmtCost, markdownHtml, confirmDialog,
 // selectRun, showView, openArtifactsAt, showSettingsTab, registerView, viewRegistry, Robots).
 (() => {
   const M = window.OracleChatModel;
@@ -97,7 +97,7 @@
     or.acting.delete(id);
     await load();
   }
-  const doAction = (id) => cardAction(id, () => api.oracleAct({ actionId: id, mock: devMode() }));
+  const doAction = (id) => cardAction(id, () => api.oracleAct({ actionId: id, mock: simulationMode() }));
   const dismissAction = (id) => cardAction(id, () => api.oracleDismiss({ actionId: id }));
   async function undoAction(id) {
     if (!await confirmDialog(t('oracle.undo_this_action'), t('oracle.the_backup_taken_before_the_action'), t('common.undo'))) return;
@@ -162,7 +162,7 @@
     render();
     try {
       const context = ctx ? { label: ctx.label, ref: ctx.ref, text: ctx.text } : undefined;
-      const out = await api.askOracle({ question: q, screen: screen(), images: images.map((i) => ({ dataUrl: i.dataUrl })), context, mock: devMode() });
+      const out = await api.askOracle({ question: q, screen: screen(), images: images.map((i) => ({ dataUrl: i.dataUrl })), context, mock: simulationMode() });
       or.messages = out.messages;
       or.service = out.state;
       // a daily budget shows as the paused state; a monthly one as an error
@@ -182,7 +182,7 @@
   async function reset() {
     if (!await confirmDialog(t('oracle.new_session'), t('oracle.the_oracle_starts_a_new_session'), t('oracle.new_session'))) return;
     try {
-      const out = await api.resetOracle({ mock: devMode() });
+      const out = await api.resetOracle({ mock: simulationMode() });
       or.messages = out.messages;
       or.service = out.state;
       or.error = null;
@@ -523,7 +523,7 @@
     // #143: a daily cap in tokens only (or the one that paused it) reads in tokens
     const f = budgetFigures(today || {}, !!today?.limitTokens && (today.unit === 'tokens' || !today.limitUsd));
     const budget = !today ? '' : f.limit ? t('oracle.foot_budget', { spentUsd: f.spent, limitUsd: f.limit }) : t('oracle.foot_no_cap', { spentUsd: f.spent });
-    return `${budget} ${devMode() ? t('oracle.foot_simulated') : t('oracle.foot_each_message')}`;
+    return `${budget} ${simulationMode() ? t('oracle.foot_simulated') : t('oracle.foot_each_message')}`;
   }
 
   // #274: the turn a surface shows without having sent it: the other surface's question in flight, or

@@ -73,7 +73,7 @@ h3 { margin: 0 0 6px; }
 .small { font-size: 12px; }
 .mono { font-family: var(--mono); }
 .hidden { display: none !important; }
-body:not(.dev-mode) .dev-only { display: none !important; }
+body:not(.sim-mode) .sim-only { display: none !important; }
 .error { color: var(--red); min-height: 1em; margin: 6px 0 0; }
 
 /* ---------- topbar ---------- */
@@ -1212,7 +1212,8 @@ body.resizing-dock .term-body { pointer-events: none; }
 .nav-badge.warn { background: var(--orange); color: #1a1a1a; }
 /* #794: the same count on a page tab (Workflows › Definitions) */
 .tab .nav-badge { margin-left: 6px; vertical-align: middle; }
-/* a preview screen's badge: drawn here so the entry's text and accessible name stay its label */
-.nav-lab::after { content: 'lab'; }
+/* #215 a lab screen's badge (Developer mode: nav `lab`, the Findings button; also Arena and Write &
+   Review): blue, its "LAB" text in the markup, aria-hidden so the entry's accessible name stays its label */
+.nav-badge.nav-lab { background: color-mix(in srgb, var(--info) 18%, transparent); color: var(--info); font-weight: 600; }
 .bl-grouping { border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px 8px; margin: 8px 0; display: grid; gap: 4px; }
 .bl-grouping legend { padding: 0 4px; color: var(--muted); }

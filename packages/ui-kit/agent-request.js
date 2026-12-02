@@ -67,7 +67,7 @@
     const card = btn.closest('[data-request-ref]');
     const owner = card?.dataset.requestOwner;
     if (!owner) return;
-    const input = { ref: card.dataset.requestRef, action: btn.dataset.requestAct, mock: typeof devMode === 'function' ? devMode() : false };
+    const input = { ref: card.dataset.requestRef, action: btn.dataset.requestAct, mock: typeof simulationMode === 'function' ? simulationMode() : false };
     card.querySelectorAll('[data-request-act]').forEach((b) => { b.disabled = true; });
     // until the owner's channel answers (a run retry can take a while), the card reads as running
     const pill = card.querySelector('[data-testid="request-state"]');

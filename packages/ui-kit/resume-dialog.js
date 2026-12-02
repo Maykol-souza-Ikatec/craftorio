@@ -146,7 +146,7 @@ async function openResumeDialog(runId, opts = {}) {
   sel.onchange = effects;
   effects();
   // a simulated run resumes as one; simulation-only (automated checks) never resumes a real run
-  box.checked = o.mock || devMode();
+  box.checked = o.mock || simulationMode();
   box.disabled = o.mock || !!state.simulationOnly;
   if (!pre) yes.disabled = true;
   yes.onclick = async () => {

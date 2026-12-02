@@ -50,7 +50,7 @@
 // Registers itself with registerView (view-registry.js), with the Product Owner drawer and the
 // assign / push dialogs; mount() wires them and adds the sidebar's unpushed badge.
 // Uses app.js globals ($, esc, state, errMsg, dateOf, markdownHtml, showView, openModal,
-// closeModal, devMode, wantsSimulation, openGateOf, openNextGate, selectRun, confirmDialog).
+// closeModal, simulationMode, wantsSimulation, openGateOf, openNextGate, selectRun, confirmDialog).
 /* global api */
 (() => {
   // The platform adapters (packages/shared/platforms/, #351; platformOf: GitHub's when unknown) plus Bitbucket (soon = no sync yet), as in packages/engine/domains/backlog/issues.js.
@@ -1222,7 +1222,7 @@
         $b('#btn-push-update').classList.add('hidden');
         $b('#btn-push-ok').classList.add('hidden');
         $b('#btn-push-resolve').classList.remove('hidden');
-        $b('#push-resolve-mock-wrap').classList.toggle('hidden', !devMode());
+        $b('#push-resolve-mock-wrap').classList.toggle('hidden', !simulationMode());
       } else if (r.rejected) {
         $b('#push-error').textContent = t('backlog.the_push_was_rejected_origin_moved', { value: r.error || '' });
         $b('#btn-push-ok').classList.add('hidden');
@@ -1720,7 +1720,7 @@
         <div id="assign-chain"></div>
         <div id="assign-pipeline" class="drawer-pipeline hidden"></div>
         <label class="check" title="${t('backlog.run_now_hint')}"><input type="checkbox" id="assign-run-now" data-testid="assign-run-now" /><span>${t('backlog.run_now')}</span></label>
-        <label class="check dev-only"><input type="checkbox" id="assign-mock" /><span>${t('backlog.simulation_no_cli_is_called_nothing')}</span></label>
+        <label class="check sim-only"><input type="checkbox" id="assign-mock" /><span>${t('backlog.simulation_no_cli_is_called_nothing')}</span></label>
       </div>
       <div class="assign-foot">
         <p id="assign-note" class="small"></p>

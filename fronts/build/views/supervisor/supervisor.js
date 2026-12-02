@@ -14,7 +14,7 @@
 // its answer as it is written (chat:progress 'supervisor'); Stop (api.cancelChatTurn) keeps what was written.
 // The conversation, the text box and Send go through the agents' shared chat (#274, agent-chat.js): the
 // box empties as soon as Send is clicked and gets the question back with the error when it fails.
-// Uses app.js globals ($, esc, state, api, errMsg, devMode, fmtCost, markdownHtml, confirmDialog,
+// Uses app.js globals ($, esc, state, api, errMsg, simulationMode, fmtCost, markdownHtml, confirmDialog,
 // shownRunId, registerView).
 (() => {
   // window (#263): the Agents window's pane shows the conversation; liveIn / pending: the chat a
@@ -90,7 +90,7 @@
       if (fromBox) PasteImage.clear(c.input);
       // #409: the run attached by a run card's Send to supervisor goes with this question only
       const run = sv.attached;
-      const out = await api.askSupervisorChat({ question: q, screen, mock: devMode(), ...(attachments.length ? { attachments } : {}), ...(run ? { run } : {}) });
+      const out = await api.askSupervisorChat({ question: q, screen, mock: simulationMode(), ...(attachments.length ? { attachments } : {}), ...(run ? { run } : {}) });
       sv.messages = out.messages;
       if (sv.attached === run) sv.attached = null;
       if (!sv.drawer && !sv.window) sv.unread += 1;
@@ -182,7 +182,7 @@
   const emptyHtml = () => `<div class="svc-empty muted small">${t('supervisor.ask_about_anything_in_the_app')}</div>`;
 
   function render() {
-    const simulated = devMode();
+    const simulated = simulationMode();
     const cost = sv.messages.reduce((a, x) => a + (x.costUsd || 0), 0);
     const note = `${simulated ? 'Simulated (developer mode): no model is called and nothing is spent.' : 'Each message is one call to the model: it uses your Claude Code subscription.'}${cost ? ` Conversation cost ${fmtCost(cost)}.` : ''}`;
     const chips = SUGGESTIONS.map((q) => `<button class="chip" type="button" data-svc-q="${esc(q)}"${sv.busy ? ' disabled' : ''}>${esc(q)}</button>`).join('');
@@ -281,7 +281,7 @@
     unread: () => sv.unread,
     busy: () => sv.busy,
     header: () => ({
-      model: devMode() ? 'simulated' : [...sv.messages].reverse().find((m) => m.model)?.model || '',
+      model: simulationMode() ? 'simulated' : [...sv.messages].reverse().find((m) => m.model)?.model || '',
       cost: sv.messages.reduce((a, x) => a + (x.costUsd || 0), 0),
       note: `On: ${screenContext()}`,
     }),

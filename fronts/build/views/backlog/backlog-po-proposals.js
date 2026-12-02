@@ -17,7 +17,7 @@
 // Issues from a spec (#670): the issues proposed from docs/work/<item>, then the mockup coverage (each
 // mockup and its issue, each one in scope with no issue, the later phases' ones); Add the issues to the
 // roadmap files them (api.fileProductOwnerSpec) and plans one stage each, disabled while one is missing.
-// Uses app.js globals (esc, state, errMsg, devMode, confirmDialog).
+// Uses app.js globals (esc, state, errMsg, simulationMode, confirmDialog).
 /* global api */
 (() => {
   const edits = new Map(); // split key → the proposal being edited
@@ -191,7 +191,7 @@
   async function fileSplit(ctx, msg, s, roadmap) {
     const key = splitKey(msg, s);
     const p = current(msg, s);
-    const simulated = devMode();
+    const simulated = simulationMode();
     if (!simulated && !await confirmDialog(t('backlog_po_proposals.split_issue_into_length_issues', { issue: s.issue, length: p.children.length }),
       t(p.parent === 'close' ? 'backlog_po_proposals.split_filed_parent_closed' : 'backlog_po_proposals.split_filed_parent_task_list', { count: p.children.length, issue: s.issue }), t('backlog_po_proposals.split'))) return;
     inFlight.set(key, roadmap ? 'split-roadmap' : 'split');
@@ -238,7 +238,7 @@
       epic = { title: c.title, goal: c.goal };
       what = [t('backlog_po_proposals.create_the_epic', { title: c.title }), t('backlog_po_proposals.create_the_epic_detail', { issues: issues.map((n) => `#${n}`).join(', ') }), t('backlog_po_proposals.create')];
     }
-    const simulated = devMode();
+    const simulated = simulationMode();
     if (!simulated && !await confirmDialog(...what)) return;
     const k = epicKey(msg, key);
     inFlight.set(k, key);
@@ -261,7 +261,7 @@
   // roadmap, one stage per issue in the spec's order, with the default workflow
   async function fileSpecIssues(ctx, msg) {
     const k = epicKey(msg, 'spec');
-    const simulated = devMode();
+    const simulated = simulationMode();
     const count = msg.answer.spec.issues.length;
     if (!simulated && !await confirmDialog(t('backlog_po_proposals.add_the_issues_to_the_roadmap'), msg.answer.spec.issues.map((i) => i.title).join('\n'), t('backlog_po_proposals.create'))) return;
     inFlight.set(k, 'roadmap');

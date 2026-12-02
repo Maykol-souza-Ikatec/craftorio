@@ -740,6 +740,7 @@ registerView({
     window.SettingsClis.mount(); // #740: the CLIs' actions, the console and the close button
     document.querySelectorAll('[data-setting]').forEach((el) => (el.onchange = async () => {
       state.settings = await api.setSettings({ [el.dataset.setting]: el.checked });
+      if (el.dataset.setting === 'simulationMode') applySimulationMode();
       if (el.dataset.setting === 'developerMode') applyDeveloperMode();
       if (el.dataset.setting === 'controlChannel') refreshControlChannel();
       if (el.dataset.setting === 'findingsButton') window.Findings?.refresh();

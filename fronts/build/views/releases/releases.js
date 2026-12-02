@@ -15,7 +15,7 @@
 // labels, editable; a refusal, e.g. a commit without an rc, stays in the dialog). The newest stable
 // release reads "Latest" and names the rc it came from.
 // Registers itself with registerView (view-registry.js); uses app.js globals ($, esc, state, api,
-// errMsg, dateOf, devMode, confirmDialog, markdownHtml) and window.CurrentProject, window.showRun.
+// errMsg, dateOf, simulationMode, confirmDialog, markdownHtml) and window.CurrentProject, window.showRun.
 
 (() => {
   // promote: the candidate the promotion dialog is open for ({ tag, commit }), busy: a promotion in flight
@@ -47,7 +47,7 @@
     const going = d.run
       ? `<span class="badge live">${d.run.waiting ? t('releases.waiting_for_your_ship') : t('releases.release_run_in_progress')}${d.run.mock ? t('releases.simulated_2') : ''}</span>
           <button class="btn sm" type="button" data-rel-run="${esc(d.run.runId)}">${t('releases.open_the_run')}</button>`
-      : `<label class="check small dev-only" title="${t('releases.developer_mode_the_run_is_simulated')}"><input type="checkbox" id="rel-simulate"${state.simulationOnly ? ' checked' : ''} /><span>${t('releases.simulated')}</span></label>
+      : `<label class="check small sim-only" title="${t('releases.developer_mode_the_run_is_simulated')}"><input type="checkbox" id="rel-simulate"${state.simulationOnly ? ' checked' : ''} /><span>${t('releases.simulated')}</span></label>
           <button class="btn sm primary" type="button" data-rel-start title="${t('releases.runs_the_whole_unit_suite_and')}">${t('releases.run_the_release_checks')}</button>`;
     return `
       <section class="rel-next" data-testid="release-next" aria-label="${t('releases.next_release')}">
@@ -232,7 +232,7 @@
   }
 
   async function start() {
-    const simulated = !!$('#rel-simulate')?.checked && devMode();
+    const simulated = !!$('#rel-simulate')?.checked && simulationMode();
     const version = $('#rel-version').value.trim();
     if (!simulated && !await confirmDialog(t('releases.run_the_release_checks'), t('releases.the_whole_unit_suite_and_the'), t('releases.run'))) return;
     try {

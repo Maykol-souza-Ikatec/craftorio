@@ -1,7 +1,8 @@
 // The view registry: a screen in `apps/desktop/renderer/views/<view>/` registers itself, so adding one only
 // adds files (its folder; `npm run docs` lists its <script>/<link> lines in index.html).
 // load: early (registerView exists before app.js and the views)
-//   registerView({ id, nav: { label, icon, order, title, group, tab }, section, menu, markup, modals, mount, show })
+//   registerView({ id, nav: { label, icon, order, title, group, tab, lab }, section, menu, markup, modals, mount, show })
+// `lab: true` (#215): a screen not finished yet, in the menu only in Developer mode, with a LAB badge.
 // `markup` is the screen's whole `<section id="view-<id>" class="view hidden">`, added to the content
 // container; `modals` its own dialogs, added to the body; `nav` an entry of the sidebar's menu
 // (`.sidebar-menu`, #411), placed before the first entry with a higher `data-order`, else at the menu's end,
@@ -154,14 +155,29 @@ function registerView(def) {
     if (entry.tab) btn.dataset.tab = entry.tab;
     btn.dataset.order = String(entry.order);
     if (entry.title) btn.title = navText(`${navKey(id, entry)}.title`, entry.title);
-    btn.innerHTML = `${entry.icon || ''}<span>${navText(navKey(id, entry), entry.label)}</span>`;
+    btn.innerHTML = `${entry.icon || ''}<span>${navText(navKey(id, entry), entry.label)}</span>${entry.lab ? LAB_BADGE : ''}`;
     btn._navEntry = entry;
+    if (entry.lab) {
+      btn.dataset.lab = '1';
+      btn.classList.toggle('hidden', !labShown());
+    }
     box.insertBefore(btn, navNext(box, entry.order) || null);
   }
   viewRegistry.set(id, def);
   def.mount?.();
 }
 window.registerView = registerView;
+
+// #215 lab screens: a view whose nav entry says `lab: true` is not finished yet; its entry shows only
+// in Developer mode (app.js developerMode, read when the entry is drawn and on paintLabNav), with
+// the LAB badge, and showView leads a link to it elsewhere while Developer mode is off (isLabView).
+const LAB_BADGE = '<span class="nav-badge nav-lab" aria-hidden="true">LAB</span>';
+const labShown = () => typeof developerMode === 'function' && developerMode();
+const isLabView = (id) => [].concat(viewRegistry.get(id)?.nav || []).some((e) => e && e.lab);
+/** Shows (on) or hides the lab entries of the menu (#215). */
+function paintLabNav(on) {
+  for (const btn of document.querySelectorAll('.nav-item[data-lab]')) btn.classList.toggle('hidden', !on);
+}
 
 /** Repaints the menu's texts in the current interface language (#329). */
 function relabelNav() {
@@ -232,6 +248,8 @@ window.ViewRegistry = {
   // the registered screens' ids (the smoke checks every screen of the composition registered, scripts/smoke.js)
   has: (id) => viewRegistry.has(id),
   ids: () => [...viewRegistry.keys()],
+  isLabView,
+  paintLabNav,
   redrawMarkup,
   relabelNav,
   repaintNodes,

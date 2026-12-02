@@ -45,8 +45,13 @@
   }
 
   api.onSettingsChanged?.((settings) => {
+    const was = typeof state === 'object' ? state.settings || {} : {};
     if (typeof state === 'object' && settings) state.settings = settings;
     apply(settings);
+    // #215: a mode changed in another window (app.js globals, absent from a page without them); only
+    // on a change, so a Simulation checkbox unticked by hand is not ticked again by another setting
+    if (settings && !!settings.simulationMode !== !!was.simulationMode) redraw(() => window.applySimulationMode?.());
+    if (settings && !!settings.developerMode !== !!was.developerMode) redraw(() => window.applyDeveloperMode?.());
   });
 
   window.InterfaceLanguage = { apply, paintStatic };

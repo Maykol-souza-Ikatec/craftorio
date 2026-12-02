@@ -39,7 +39,7 @@ async function openDrawer({ category = null, workflow = null, project = null, in
     api.listWorkflows(), api.listProjects(), api.getSettings(),
     (api.listPipelines ? api.listPipelines() : Promise.resolve([])).catch(() => []),
   ]);
-  applyDeveloperMode();
+  applySimulationMode();
   renderRealNote();
   $('#start-error').textContent = '';
   renderDrawerCategories();
@@ -70,7 +70,7 @@ function renderRealNote() {
   const el = $('#start-real-note');
   if (!el) return;
   el.textContent = t('start_drawer.real_run_note');
-  el.classList.toggle('hidden', devMode() && !!$('#mock-toggle')?.checked);
+  el.classList.toggle('hidden', simulationMode() && !!$('#mock-toggle')?.checked);
 }
 
 // #40: the project's repository entry its default means, when a run of it is refused until accepted
@@ -304,7 +304,7 @@ function renderEnvStatus() {
     const why = state.cliStates[id] === 'signed-out' ? 'not signed in' : 'not installed';
     return `<span class="missing">✗ ${esc(SetupModel.toolName(id))}: ${why}</span>${action(t)}`;
   });
-  if (lines.length) lines.push(`<span class="muted">${devMode() ? t('start_drawer.simulation_runs_it_without_them') : t('start_drawer.a_real_run_of_this_workflow')}</span>`);
+  if (lines.length) lines.push(`<span class="muted">${simulationMode() ? t('start_drawer.simulation_runs_it_without_them') : t('start_drawer.a_real_run_of_this_workflow')}</span>`);
   box.innerHTML = [badges, ...lines].filter(Boolean).join('');
 }
 

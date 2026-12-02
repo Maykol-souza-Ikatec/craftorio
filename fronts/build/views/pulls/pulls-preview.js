@@ -10,7 +10,7 @@
 //   Files, Checks, Commits, Gates), Merge / Open the run / GitHub.
 // - Review: the changed files with the fix round that touched them, one file's diff with a comment for the agent or
 //   for GitHub, the review draft (send to the agents, request changes, approve).
-// Uses app.js globals (esc, t, showToast, devMode) and window.PullsMockData, window.PrCard (fmtK).
+// Uses app.js globals (esc, t, showToast, simulationMode) and window.PullsMockData, window.PrCard (fmtK).
 // Browser: window.PullsPreview = { enabled, render }.
 
 (() => {
@@ -24,7 +24,7 @@
   const ui = { screen: 'inbox', selected: 909, state: 'open', origins: new Set(['runs', 'mine']), tab: 'requests', checked: new Set(), checkedFor: 0, note: 'Keep the language test.', since: true };
 
   // #215: switch to Developer mode's LAB flag when it lands; until then, developer mode (Settings › Execution)
-  const enabled = () => typeof devMode === 'function' && devMode();
+  const enabled = () => typeof simulationMode === 'function' && simulationMode();
 
   const data = () => window.PullsMockData || { list: { pulls: [], counts: {} }, details: {} };
   const L = (key, params) => t(`pulls_preview.${key}`, params);

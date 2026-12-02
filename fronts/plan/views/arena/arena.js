@@ -940,8 +940,8 @@
 
           <div class="duo-actions">
             <span id="arena-error" class="error duo-error"></span>
-            <label class="duo-switch dev-only" id="arena-scenario-wrap" title="${t('arena.what_the_simulated_agents_do')}">${t('arena.scenario')} <select id="arena-scenario"></select></label>
-            <label class="duo-switch dev-only" title="${t('arena.simulated_agents_no_cli_is_called')}"><input id="arena-mock" type="checkbox" /> <span>${t('arena.simulation_no_model_calls')}</span></label>
+            <label class="duo-switch sim-only" id="arena-scenario-wrap" title="${t('arena.what_the_simulated_agents_do')}">${t('arena.scenario')} <select id="arena-scenario"></select></label>
+            <label class="duo-switch sim-only" title="${t('arena.simulated_agents_no_cli_is_called')}"><input id="arena-mock" type="checkbox" /> <span>${t('arena.simulation_no_model_calls')}</span></label>
             <button id="arena-run" class="btn primary btn-icon" type="button">
               <svg class="icon" width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12-7.5a1 1 0 0 0 0-1.72l-12-7.5A1 1 0 0 0 7 4.5z" /></svg>
               ${t('arena.run')}
@@ -1038,8 +1038,8 @@
     </div>
   </div>`,
     mount() {
-      // the screen is a preview: a badge after its label (drawn by CSS, so the entry's name stays its label)
-      document.querySelector('.nav-item[data-view="arena"]')?.insertAdjacentHTML('beforeend', '<span class="nav-badge nav-lab" aria-hidden="true"></span>');
+      // the screen is a preview: the blue LAB badge after its label (#215, aria-hidden so the entry's name stays its label)
+      document.querySelector('.nav-item[data-view="arena"]')?.insertAdjacentHTML('beforeend', '<span class="nav-badge nav-lab" aria-hidden="true">LAB</span>');
       init();
     },
   });

@@ -204,6 +204,11 @@
               <div id="set-engine"></div>
               <div class="s-group">
                 <div class="s-row">
+                  <div class="s-label"><b>${t('settings.execution.simulation')}</b><span>${t('settings.execution.simulation_help')}</span></div>
+                  <label class="switch"><input type="checkbox" data-setting="simulationMode" data-testid="settings-simulation-mode" aria-label="${t('settings.execution.simulation')}" /><span></span></label>
+                </div>
+                <!-- #215: the lab screens (view-registry.js nav.lab), independent of Simulation mode -->
+                <div class="s-row">
                   <div class="s-label"><b>${t('settings.execution.developer')}</b><span>${t('settings.execution.developer_help')}</span></div>
                   <label class="switch"><input type="checkbox" data-setting="developerMode" data-testid="settings-developer-mode" aria-label="${t('settings.execution.developer')}" /><span></span></label>
                 </div>

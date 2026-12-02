@@ -916,7 +916,8 @@
   registerView({
     id: 'docs',
     nav: {
-      label: 'Documents', order: 112, group: 'plan', title: 'Write the intent and the spec of a work item with the writer',
+      // lab (#215): in the menu only in Developer mode
+      label: 'Documents', order: 112, group: 'plan', lab: true, title: 'Write the intent and the spec of a work item with the writer',
       icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" /><path d="M14 3v6h6" /><path d="M8 13h8M8 17h5" /></svg>',
     },
     markup: () => `
