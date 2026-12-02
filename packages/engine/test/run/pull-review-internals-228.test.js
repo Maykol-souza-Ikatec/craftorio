@@ -15,6 +15,15 @@ const { isAccessDenied } = require('../../domains/run/pull-detail');
 const pullDrafts = require('../../domains/run/pull-drafts');
 const { prFixMethods, MAX_FIX_ROUNDS } = require('../../engine/run/pr-fix');
 
+test('#228 isAgentReply recognises the run\'s own reply text, with or without a commit, and not a person\'s comment', () => {
+  const { isAgentReply, replyText } = require('../../domains/run/run-pr');
+  assert.deepEqual(
+    [isAgentReply(replyText('abcdef1234567')), isAgentReply(replyText('')), isAgentReply(`${replyText('e2e226f')} (#301)`),
+      isAgentReply('Thanks, addressed in abcdef1 by hand'), isAgentReply(''), isAgentReply(null)],
+    [true, true, true, false, false, false],
+  );
+});
+
 test('#228 hunksOf: a patch ending in a newline adds no empty line', () => {
   const [h] = hunksOf('@@ -1,2 +1,2 @@\n a\n-b\n+c\n');
   assert.deepEqual(h.lines, [
