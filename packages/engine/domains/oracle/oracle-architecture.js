@@ -22,6 +22,7 @@ const fs = require('fs');
 const path = require('path');
 const { validateSchema } = require('../workspace/json-schema');
 const { KINDS, REPORT_SCHEMA, SEVERITIES } = require('@craftorio/shared/architecture-report');
+const { tokenFigure } = require('@craftorio/shared/session-cost');
 
 const ESTIMATE_BASIS = 5;
 const PROMPT_ROWS = 15;
@@ -72,14 +73,24 @@ function compareReports(previous, current) {
   };
 }
 
-/** { usd, basis }: the mean cost of the 5 newest real (not simulated) reports, or null. */
+/**
+ * { usd, tokens, basis }: the mean cost of the 5 newest real (not simulated) reports, or null. #143 tokens: the
+ * mean input + output (tokenFigure) of the 5 newest real reports that recorded tokens, a Codex turn with no US$
+ * included; usd null when none was priced, tokens null when none recorded tokens.
+ */
 function estimateCost(saved) {
-  // a real turn whose CLI reported no cost (costUsd null) is not a $0 analysis
-  const real = (saved || []).filter((r) => r && !r.simulated && r.costUsd != null && Number.isFinite(Number(r.costUsd)) && Number.isFinite(Date.parse(r.date)))
+  const newest = (keep) => (saved || []).filter((r) => r && !r.simulated && Number.isFinite(Date.parse(r.date)) && keep(r))
     .sort((a, b) => Date.parse(b.date) - Date.parse(a.date))
     .slice(0, ESTIMATE_BASIS);
-  if (!real.length) return null;
-  return { usd: real.reduce((sum, r) => sum + Number(r.costUsd), 0) / real.length, basis: real.length };
+  // a real turn whose CLI reported no cost (costUsd null) is not a $0 analysis
+  const priced = newest((r) => r.costUsd != null && Number.isFinite(Number(r.costUsd)));
+  const counted = newest((r) => tokenFigure(r.tokens).total > 0);
+  if (!priced.length && !counted.length) return null;
+  return {
+    usd: priced.length ? priced.reduce((sum, r) => sum + Number(r.costUsd), 0) / priced.length : null,
+    tokens: counted.length ? Math.round(counted.reduce((sum, r) => sum + tokenFigure(r.tokens).total, 0) / counted.length) : null,
+    basis: priced.length || counted.length,
+  };
 }
 
 /**

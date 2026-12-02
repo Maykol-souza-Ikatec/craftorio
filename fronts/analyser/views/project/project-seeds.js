@@ -33,7 +33,15 @@
   // #23: a seed's summary / cost outside English from project_seeds.<field>_<id> (seed.md is English); in English, or
   // with no key (t() answers the key itself), the seed.md text
   const seedText = (row, field) => window.I18n.translated(`project_seeds.${field}_${String(row.id).replace(/-/g, '_')}`, row[field]);
-  const costText =(r) => (r.simulated ? t('project_seeds.cost_simulated') : r.source === 'tool' || r.costUsd === 0 ? t('project_seeds.cost_free') : r.costUsd == null ? t('project_seeds.cost_unknown') : fmtUsd(r.costUsd));
+  // #143 Show costs in (state.settings.costUnit): tokens (input + output, the cache left out) unless the
+  // user chose dollars; a run recorded before #143 has no tokens and keeps its US$
+  const inTokens = () => state?.settings?.costUnit !== 'dollars';
+  const tokensText = (n) => t('usage_widget.tokens_figure', { figure: window.I18n.formatTokens(n) });
+  const runTokens = (r) => (r.tokens ? (Number(r.tokens.input) || 0) + (Number(r.tokens.output) || 0) : null);
+  const amountText = (r) => (inTokens() && runTokens(r) != null ? tokensText(runTokens(r)) : r.costUsd == null ? t('project_seeds.cost_unknown') : fmtUsd(r.costUsd));
+  const costText = (r) => (r.simulated ? t('project_seeds.cost_simulated') : r.source === 'tool' || r.costUsd === 0 ? t('project_seeds.cost_free') : amountText(r));
+  // an estimate ({ costUsd, tokens }): its amount as the setting says, or null when unknown
+  const estimateText = (e) => (inTokens() && e?.tokens != null ? tokensText(e.tokens) : e?.costUsd != null ? fmtUsd(e.costUsd) : null);
 
   // the row's status: [text, badge class]
   function statusOf(row, running = !!cur?.running?.has(row.id)) {
@@ -235,8 +243,8 @@
     try { estimate = await api.seedEstimate({ projectId: c.id, seedId }); } catch (e) { showToast(t('project_seeds.could_not_estimate_the_seed_s', { e: errMsg(e) })); return; }
     // a real model call costs money: say how much first (a tool or a simulated run is free)
     if (!estimate?.free && !state.simulationOnly) {
-      const known = estimate?.costUsd != null;
-      if (!confirm(t(known ? 'project_seeds.confirm_run_cost' : 'project_seeds.confirm_run_cost_unknown', { seedId, cost: known ? fmtUsd(estimate.costUsd) : '' }))) return;
+      const cost = estimateText(estimate);
+      if (!confirm(t(cost != null ? 'project_seeds.confirm_run_cost' : 'project_seeds.confirm_run_cost_unknown', { seedId, cost: cost ?? '' }))) return;
     }
     await start(seedId);
   }
@@ -251,9 +259,10 @@
     try { estimates = await Promise.all(todo.map((seedId) => api.seedEstimate({ projectId: c.id, seedId }))); } catch (e) { showToast(t('project_seeds.could_not_estimate_the_seed_s', { e: errMsg(e) })); return; }
     const paid = estimates.filter((e) => !e?.free);
     if (paid.length && !state.simulationOnly) {
-      const usd = paid.reduce((s, e) => s + (Number(e?.costUsd) || 0), 0);
-      const unknown = paid.some((e) => e?.costUsd == null);
-      if (!confirm(t(unknown ? 'project_seeds.confirm_run_many_unknown' : 'project_seeds.confirm_run_many', { count: todo.length, paid: paid.length, cost: fmtUsd(usd) }))) return;
+      const key = inTokens() ? 'tokens' : 'costUsd';
+      const sum = paid.reduce((s, e) => s + (Number(e?.[key]) || 0), 0);
+      const unknown = paid.some((e) => e?.[key] == null);
+      if (!confirm(t(unknown ? 'project_seeds.confirm_run_many_unknown' : 'project_seeds.confirm_run_many', { count: todo.length, paid: paid.length, cost: inTokens() ? tokensText(sum) : fmtUsd(sum) }))) return;
     }
     c.batch = true;
     render();

@@ -99,7 +99,7 @@ async function runSeed({ root, project, seed, oracle, mock, exec, tool, agent = 
 
 const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
 
-/** The saved runs of a seed, newest first: { date, source, costUsd, simulated, head }. */
+/** The saved runs of a seed, newest first: { date, source, costUsd, tokens (#143, null before), simulated, head }. */
 function listSeedRuns(root, projectId, seedId) {
   const dir = seedRunsDir(root, projectId, seedId);
   if (!fs.existsSync(dir)) return [];
@@ -107,7 +107,7 @@ function listSeedRuns(root, projectId, seedId) {
   for (const date of fs.readdirSync(dir)) {
     try {
       const run = readJson(path.join(dir, date, RUN_FILE));
-      out.push({ date, at: run.at || null, source: run.source || 'oracle', costUsd: run.costUsd ?? null, simulated: !!run.simulated, head: run.head || null });
+      out.push({ date, at: run.at || null, source: run.source || 'oracle', costUsd: run.costUsd ?? null, tokens: run.tokens || null, simulated: !!run.simulated, head: run.head || null });
     } catch { /* a broken folder is not a run */ }
   }
   return out.sort((a, b) => b.date.localeCompare(a.date));

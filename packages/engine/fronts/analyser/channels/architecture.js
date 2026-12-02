@@ -88,7 +88,8 @@ const DATE = nullable({ type: 'string', maxLength: 40, description: 'An ISO date
 const PATTERN = { type: 'string', maxLength: 200, description: 'A gitignore-style path pattern.' };
 const WINDOW = { since: DATE, until: DATE, includeMass: FLAG, refresh: FLAG };
 const FACTS = shape({ state: { type: 'string', enum: ['ok', 'not-git', 'no-commits'] }, model: nullable(OBJECT), gate: listOf(OBJECT), exclude: listOf(STRING) }, ['state', 'model']);
-const ESTIMATE = shape({ estimate: nullable(shape({ usd: { type: 'number' }, basis: INT }, ['usd', 'basis'])) }, ['estimate']);
+// #143 tokens: the estimated input + output; usd null when no report was priced (a Codex turn)
+const ESTIMATE = shape({ estimate: nullable(shape({ usd: nullable({ type: 'number' }), tokens: nullable({ type: 'number' }), basis: INT }, ['usd', 'basis'])) }, ['estimate']);
 const REPORT_VIEW = shape({ report: nullable(OBJECT), findings: listOf(OBJECT), gone: listOf(OBJECT), runsSince: nullable(INT), previousId: nullable(STRING), running: nullable(OBJECT) }, ['report', 'findings', 'gone']);
 const REFRESH = shape({ suggested: { type: 'boolean' }, unmatchedShare: { type: 'number' }, newFolders: listOf(STRING) }, ['suggested', 'unmatchedShare', 'newFolders']);
 const ANALYSED = shape({ date: STRING, commit: nullable(STRING), commitsSince: nullable(INT), commitGone: FLAG }, ['date']);

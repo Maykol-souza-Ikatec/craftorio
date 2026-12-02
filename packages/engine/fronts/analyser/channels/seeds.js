@@ -35,12 +35,13 @@ const {
 const SEED_ID = { type: 'string', minLength: 1, maxLength: 200, pattern: '^[A-Za-z0-9][A-Za-z0-9._-]*$', title: 'seed id', description: 'An analysis seed id (seeds/<seedId>/seed.md).' };
 const RUN_DATE = { type: 'string', minLength: 1, maxLength: 80, pattern: '^[A-Za-z0-9._-]+$', title: 'seed run date', description: 'A seed run\'s folder (its stamp).' };
 const COMMAND = { type: 'string', maxLength: 2000, description: 'The command that prints the seed\'s JSON model, run in the project\'s folder.' };
-const LAST_RUN = shape({ date: STRING, source: STRING, costUsd: nullable(NUMBER), simulated: BOOL }, ['date', 'source']);
+// #143 tokens: the run's tokens in the sessions' shape ({ input, output, cache_read, cache_write }), null before
+const LAST_RUN = shape({ date: STRING, source: STRING, costUsd: nullable(NUMBER), tokens: nullable(OBJECT), simulated: BOOL }, ['date', 'source']);
 const ROW = shape({
   id: STRING, name: STRING, summary: STRING, cost: STRING, needs: listOf(STRING), produces: listOf(STRING),
   lastRun: nullable(LAST_RUN), tool: nullable(STRING), commitsSince: nullable(INT), running: nullable(OBJECT), error: nullable(STRING),
 }, ['id', 'name', 'summary', 'lastRun', 'tool', 'commitsSince']);
-const RUN = shape({ date: STRING, source: STRING, costUsd: nullable(NUMBER), simulated: BOOL, refused: OBJECT }, []);
+const RUN = shape({ date: STRING, source: STRING, costUsd: nullable(NUMBER), tokens: nullable(OBJECT), simulated: BOOL, refused: OBJECT }, []);
 
 module.exports = (ctx) => {
   const root = () => seedRuns.seedsRoot(ctx);
@@ -59,7 +60,7 @@ module.exports = (ctx) => {
       const state = seedRuns.runState(ctx, p, s.id);
       return {
         id: s.id, name: s.name, summary: s.summary, cost: s.cost, needs: s.needs, produces: s.produces,
-        lastRun: last ? { date: last.date, source: last.source, costUsd: last.costUsd, simulated: last.simulated } : null,
+        lastRun: last ? { date: last.date, source: last.source, costUsd: last.costUsd, tokens: last.tokens, simulated: last.simulated } : null,
         tool: toolOf(p, s.id),
         commitsSince: last ? await commitsSince(p, last.head) : null,
         running: state.running,
@@ -80,7 +81,7 @@ module.exports = (ctx) => {
   async function run({ projectId, seedId, mock }) {
     const out = await seedRuns.runSeed(ctx, { project: projectOf(projectId), seed: seedOf(seedId), mock });
     if (out.refused) return { refused: out.refused };
-    return { date: out.date, source: out.source, costUsd: out.costUsd ?? null, simulated: !!out.simulated };
+    return { date: out.date, source: out.source, costUsd: out.costUsd ?? null, tokens: out.tokens || null, simulated: !!out.simulated };
   }
 
   function result({ projectId, seedId, date }) {
@@ -129,7 +130,7 @@ module.exports = (ctx) => {
       channel: 'seeds:estimate',
       method: 'seedEstimate',
       params: ['...opts'],
-      schema: { params: ids, result: shape({ costUsd: nullable(NUMBER), free: BOOL, basis: INT }, ['costUsd', 'free']) },
+      schema: { params: ids, result: shape({ costUsd: nullable(NUMBER), tokens: nullable(NUMBER), free: BOOL, basis: INT }, ['costUsd', 'free']) },
       fn: estimate,
     },
     {
@@ -143,7 +144,7 @@ module.exports = (ctx) => {
       channel: 'seeds:history',
       method: 'seedHistory',
       params: ['...opts'],
-      schema: { params: ids, result: listOf(shape({ date: STRING, source: STRING, costUsd: nullable(NUMBER), simulated: BOOL, head: nullable(STRING) }, ['date', 'simulated'])) },
+      schema: { params: ids, result: listOf(shape({ date: STRING, source: STRING, costUsd: nullable(NUMBER), tokens: nullable(OBJECT), simulated: BOOL, head: nullable(STRING) }, ['date', 'simulated'])) },
       fn: ({ projectId, seedId }) => oracleSeeds.listSeedRuns(root(), projectOf(projectId).id, seedOf(seedId).id),
     },
     {
