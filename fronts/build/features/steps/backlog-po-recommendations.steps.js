@@ -1,8 +1,9 @@
 // Steps of fronts/build/features/product-owner.feature's #785 scenarios: the Product Owner's simpler drawer
-// (three suggestions, the others behind "+ opções", no toggle, no options before the answer) and its
+// (three suggestions, the others behind "+ options", no toggle, no options before the answer) and its
 // recommendations (grouped decisions, editable in place) whose roadmap item keeps only what was chosen.
-// #95: in pt-BR the drawer's decisions and its "Editar" form show the inputs' labels and values translated, as
-// the Roadmap item editor does ("Testes E2E", "Desligado", "Escrever"); the roadmap keeps `off` / `write`.
+// The scenarios run in English (#220); labels and controls are matched in English or pt-BR. The pt-BR texts
+// (#95's translated inputs, #162's "Complexidade 8: acima de 6") are checked by
+// apps/desktop/test/i18n-ptbr-suites-220.test.js.
 // Reuses backlog.steps.js ("I open the Product Owner", "I click the suggested question {string}", "the
 // Product Owner answers", "I open the Roadmap"), run.steps.js ("I pick {string} for {string}", "{string} is
 // selected for {string}") and roadmap-item-inputs.steps.js ("I edit the inputs of the roadmap item {string}").
@@ -30,7 +31,7 @@ const poPills = (page) => poDrawer(page).getByTestId('po-pill');
 const morePill = (page) => poDrawer(page).getByTestId('po-suggestion-more');
 const decisions = (page) => poDrawer(page).getByTestId('po-recommendation-decisions');
 const decision = (page, name) => poDrawer(page).getByTestId(`po-decision-${inputKey(name)}`);
-const itemEditor = (page) => page.getByTestId('roadmap-item').getByRole('group', { name: 'Editar as entradas deste item', exact: true });
+const itemEditor = (page) => page.getByTestId('roadmap-item').getByRole('group', { name: /^(Edit the inputs of this item|Editar as entradas deste item)$/ });
 
 // the inputs of feature.yaml the scenarios name, by their label: English, or pt-BR as the Roadmap and the drawer
 // show them (#95: WorkflowInputs.localized, workflow_texts.feature_<key>_label)
@@ -49,7 +50,7 @@ const INPUT_KEYS = {
   'Testes E2E': 'e2e_tests',
 };
 const GROUPS = { Agents: 'agents', 'How it runs': 'run', Tests: 'tests' };
-const CONTROLS = { Editar: 'po-decisions-edit', Mais: 'po-decisions-more' };
+const CONTROLS = { Edit: 'po-decisions-edit', Editar: 'po-decisions-edit', Mais: 'po-decisions-more', More: 'po-decisions-more' };
 
 function inputKey(name) {
   expect(INPUT_KEYS[name], `the input "${name}" (known: ${Object.keys(INPUT_KEYS).join(', ')})`).toBeTruthy();
@@ -70,8 +71,8 @@ Then('the Product Owner offers more suggestions behind {string}', async ({ e2e }
 Then("the Product Owner's drawer has no toggle between planning and registering an issue", async ({ e2e }) => {
   const drawer = poDrawer(e2e.window);
   await expect(poPills(e2e.window).first()).toBeVisible({ timeout: LOAD_TIMEOUT });
-  await expect(drawer.getByRole('button', { name: 'Planejar o backlog', exact: true })).toHaveCount(0);
-  await expect(drawer.getByRole('button', { name: 'Registrar uma issue', exact: true })).toHaveCount(1);
+  await expect(drawer.getByRole('button', { name: /^(Plan the backlog|Planejar o backlog)$/ })).toHaveCount(0);
+  await expect(drawer.getByRole('button', { name: /^(Register an issue|Registrar uma issue)$/ })).toHaveCount(1);
 });
 
 Then("the Product Owner's drawer shows no options before its answer", async ({ e2e }) => {
@@ -79,7 +80,7 @@ Then("the Product Owner's drawer shows no options before its answer", async ({ e
   await expect(poPills(e2e.window).first()).toBeVisible({ timeout: LOAD_TIMEOUT });
   await expect(drawer.getByTestId('po-workflow')).toBeHidden();
   await expect(drawer.getByTestId('po-workflow-options')).toBeHidden();
-  for (const text of ['Planejar com', 'Mostrar mais opções']) await expect(drawer.getByText(text, { exact: true }).filter({ visible: true }), `"${text}"`).toHaveCount(0);
+  for (const text of ['Plan with', 'Show more options', 'Planejar com', 'Mostrar mais opções']) await expect(drawer.getByText(text, { exact: true }).filter({ visible: true }), `"${text}"`).toHaveCount(0);
   for (const name of ['Validation', 'Unit tests', 'E2E tests', 'Screenshots']) await expect(drawer.getByRole('radiogroup', { name }), `the option "${name}"`).toHaveCount(0);
 });
 
@@ -125,7 +126,7 @@ When('I open {string} on the recommendation', async ({ e2e }, label) => {
   const page = e2e.window;
   expect(CONTROLS[label], `the control "${label}" (known: ${Object.keys(CONTROLS).join(', ')})`).toBeTruthy();
   await poDrawer(page).getByTestId(CONTROLS[label]).click();
-  if (label === 'Editar') await expect(poDrawer(page).getByTestId('po-decisions-form')).toBeVisible();
+  if (CONTROLS[label] === 'po-decisions-edit') await expect(poDrawer(page).getByTestId('po-decisions-form')).toBeVisible();
 });
 
 // the button is disabled once the recommendation is on the roadmap
@@ -163,12 +164,6 @@ Then("the recommendation's warning says {string}", async ({ e2e }, text) => {
   await expect(warning).toBeVisible({ timeout: LOAD_TIMEOUT });
   await expect(warning).toHaveRole('note');
   await expect(warning).toContainText(text);
-});
-
-Then("the recommendation's warning shows none of these English texts:", async ({ e2e }, table) => {
-  const warning = groupWarning(e2e.window);
-  await expect(warning).toBeVisible({ timeout: LOAD_TIMEOUT });
-  for (const { text } of table.hashes()) await expect(warning, `"${text}"`).not.toContainText(text);
 });
 
 // enabled, and drawn as a button that can be clicked: not faded, no "not allowed" cursor

@@ -122,7 +122,7 @@
         "fronts/build/views/backlog/**"
       ],
       "budget": {
-        "scenarios": 34,
+        "scenarios": 31,
         "stepDefinitions": 161
       }
     },
@@ -251,7 +251,7 @@
         "fronts/build/views/projects/**"
       ],
       "budget": {
-        "scenarios": 8,
+        "scenarios": 7,
         "stepDefinitions": 51
       }
     },
@@ -499,7 +499,7 @@
         "fronts/plan/views/docs/**"
       ],
       "budget": {
-        "scenarios": 16,
+        "scenarios": 15,
         "stepDefinitions": 68
       }
     },

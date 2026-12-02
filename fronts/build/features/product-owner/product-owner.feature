@@ -140,144 +140,125 @@ Feature: Backlog Product Owner
     And the proposal cannot be added to the roadmap
 
   # #785: the Product Owner deduces each recommendation. The drawer asks nothing up front (three
-  # suggestions, the others behind "+ opções"; no Plan / Register toggle, no options block: #235's and
+  # suggestions, the others behind "+ options"; no Plan / Register toggle, no options block: #235's and
   # #431's scenarios went with them); a recommendation shows its workflow and inputs as grouped decisions,
-  # each with where its value comes from, and "Editar" changes them before "Colocar no roadmap". An item
-  # keeps only the inputs chosen, so the project's configuration reaches the run. The scenarios read the
-  # sources as the issue words them, so the interface is in Portuguese; the Roadmap item editor shows the
-  # inputs' labels and values translated (#83: "Testes E2E", "Desligado", "Escrever", "Código primeiro"), and
-  # #95: the drawer's decisions and its "Editar" form show the same texts (the roadmap keeps `off` / `write`).
-  # The project is the issue's: kind backend, variant fork-code, a Cargo.toml (test command "cargo test"), one
-  # open issue, so the simulated plan has one recommendation.
+  # each with where its value comes from, and "Edit" changes them before "Add to roadmap". An item keeps
+  # only the inputs chosen, so the project's configuration reaches the run. #220: the scenarios run in
+  # English; the pt-BR texts they checked (#83/#95: "Testes E2E", "Desligado", "Escrever", "Código
+  # primeiro", "do projeto"; #785's translated suggestions) are checked by
+  # apps/desktop/test/i18n-ptbr-suites-220.test.js. The project is the issue's: kind backend, variant
+  # fork-code, a Cargo.toml (test command "cargo test"), one open issue, so the simulated plan has one
+  # recommendation.
   @issue-785 @issue-806 @issue-95
-  Scenario: A backend fork project's plan goes to the roadmap with the project's values, marked "do projeto"
+  Scenario: A backend fork project's plan goes to the roadmap with the project's values, marked "from the project"
     Given the app is open
-    And the workspace has a backend fork project "ai-memory" whose backlog has the open issue "Expor as métricas do cache"
-    When I open "Settings" in the sidebar
-    And I open the "General" settings tab
-    And I choose "Português (Brasil)" as the "Interface" language
-    And I open "Backlog" in the sidebar
+    And the workspace has a backend fork project "ai-memory" whose backlog has the open issue "Expose the cache metrics"
+    When I open "Backlog" in the sidebar
     And I choose the project "ai-memory" in the header
     And I open the Product Owner
-    And I click the suggested question "Analisar o backlog e propor runs"
+    And I click the suggested question "Analyze the backlog and propose runs"
     Then the Product Owner answers
-    When I put the recommendation on the roadmap with "Colocar no roadmap"
+    When I put the recommendation on the roadmap with "Add to roadmap"
     And I close the Product Owner
     And I open the Roadmap
-    And I edit the inputs of the roadmap item "Expor as métricas do cache"
-    Then the item editor shows "Fork + PR" for "Modo", marked "do projeto"
-    And the item editor shows "Desligado" for "Testes E2E", marked "do projeto"
-    And the item editor shows "Código primeiro" for "Ordem dos testes", marked "do projeto"
-    And the item editor shows "Desligado" for "Capturas de tela", marked "do projeto"
-    And the item editor shows "cargo test" for "Comando de testes", marked "do projeto"
+    And I edit the inputs of the roadmap item "Expose the cache metrics"
+    Then the item editor shows "Fork + PR" for "Mode", marked "from the project"
+    And the item editor shows "Off" for "E2E tests", marked "from the project"
+    And the item editor shows "Code first" for "Test order", marked "from the project"
+    And the item editor shows "Off" for "Screenshots", marked "from the project"
+    And the item editor shows "cargo test" for "Test command", marked "from the project"
 
   @issue-785
-  Scenario: The drawer offers three translated suggestions and "+ opções", with no toggle and no options before the answer
+  Scenario: The drawer offers three suggestions and "+ options", with no toggle and no options before the answer
     Given the app is open
-    When I open "Settings" in the sidebar
-    And I open the "General" settings tab
-    And I choose "Português (Brasil)" as the "Interface" language
-    And I open "Backlog" in the sidebar
+    When I open "Backlog" in the sidebar
     And I open the Product Owner
-    Then the Product Owner suggests only "Analisar o backlog e propor runs", "Montar um roadmap" and "Registrar uma issue"
-    And the Product Owner offers more suggestions behind "+ opções"
+    Then the Product Owner suggests only "Analyze the backlog and propose runs", "Build a roadmap" and "Register an issue"
+    And the Product Owner offers more suggestions behind "+ options"
     And the Product Owner's drawer has no toggle between planning and registering an issue
     And the Product Owner's drawer shows no options before its answer
     When I open the Product Owner's other suggestions
     Then the Product Owner also suggests
-      | suggestion                                   |
-      | O que não deve rodar junto?                  |
-      | Quais issues estão grandes ou pouco claras?  |
-      | Quais issues são grandes demais para um run? |
-      | Organizar as issues abertas em épicos        |
+      | suggestion                              |
+      | What should not run together?           |
+      | Which issues are too big or unclear?    |
+      | Which issues are too big to run as one? |
+      | Organize the open issues into epics     |
 
   @issue-785 @issue-806 @issue-95
-  Scenario: A recommendation shows its decisions grouped, and Editar changes E2E tests before it goes on the roadmap, saving only that value
+  Scenario: A recommendation shows its decisions grouped, and Edit changes E2E tests before it goes on the roadmap, saving only that value
     Given the app is open
-    And the workspace has a backend fork project "ai-memory" whose backlog has the open issue "Expor as métricas do cache"
-    When I open "Settings" in the sidebar
-    And I open the "General" settings tab
-    And I choose "Português (Brasil)" as the "Interface" language
-    And I open "Backlog" in the sidebar
+    And the workspace has a backend fork project "ai-memory" whose backlog has the open issue "Expose the cache metrics"
+    When I open "Backlog" in the sidebar
     And I choose the project "ai-memory" in the header
     And I open the Product Owner
-    And I click the suggested question "Analisar o backlog e propor runs"
+    And I click the suggested question "Analyze the backlog and propose runs"
     Then the Product Owner answers
     And the recommendation names the workflow "Feature"
     And the recommendation shows these decisions, with no input chips
-      | group       | decision                | value     | source      |
-      | How it runs | Modo                    | Fork + PR | do projeto  |
-      | Tests       | Testes E2E              | Desligado | do projeto  |
-      | Tests       | Capturas de tela        | Desligado | do projeto  |
-      | Agents      | Modelo do desenvolvedor | Opus 5.5  | do workflow |
-    And the recommendation does not show the decision "Comando de testes"
-    When I open "Mais" on the recommendation
-    Then the recommendation's decision "Comando de testes" shows "cargo test", marked "do projeto"
-    When I open "Editar" on the recommendation
-    Then "Desligado" is selected for "Testes E2E"
-    When I pick "Escrever" for "Testes E2E"
-    And I put the recommendation on the roadmap with "Colocar no roadmap"
+      | group       | decision        | value     | source            |
+      | How it runs | Mode            | Fork + PR | from the project  |
+      | Tests       | E2E tests       | Off       | from the project  |
+      | Tests       | Screenshots     | Off       | from the project  |
+      | Agents      | Developer model | Opus 5.5  | from the workflow |
+    And the recommendation does not show the decision "Test command"
+    When I open "More" on the recommendation
+    Then the recommendation's decision "Test command" shows "cargo test", marked "from the project"
+    When I open "Edit" on the recommendation
+    Then "Off" is selected for "E2E tests"
+    When I pick "Write" for "E2E tests"
+    And I put the recommendation on the roadmap with "Add to roadmap"
     And I close the Product Owner
     And I open the Roadmap
-    And I edit the inputs of the roadmap item "Expor as métricas do cache"
-    Then the item editor shows "Escrever" for "Testes E2E", marked "neste item"
-    And the item editor shows "Fork + PR" for "Modo", marked "do projeto"
-    And the item editor shows "Desligado" for "Capturas de tela", marked "do projeto"
+    And I edit the inputs of the roadmap item "Expose the cache metrics"
+    Then the item editor shows "Write" for "E2E tests", marked "on this item"
+    And the item editor shows "Fork + PR" for "Mode", marked "from the project"
+    And the item editor shows "Off" for "Screenshots", marked "from the project"
 
   # #162: an issue with no complexity label counts as the Product Owner's own estimate from its content (a
   # title-only issue is small), never as 3 each; size warnings are in the interface language and are warnings
   # (a note), never a block. The simulated plan groups issues sharing a label ("ui") up to the strategy's cap
-  # (Mais para Velocidade, the default: 6), so three small "ui" issues make one run. An issue labelled
-  # complexity:8 alone is over that cap: it can still go to the roadmap, with "Colocar no roadmap mesmo assim".
+  # (the default strategy's: 6), so three small "ui" issues make one run. An issue labelled
+  # complexity:8 alone is over that cap: it can still go to the roadmap, with "Add to roadmap anyway". The
+  # warning's pt-BR text ("Complexidade 8: acima de 6") is checked by apps/desktop/test/i18n-ptbr-suites-220.test.js.
   @issue-162
   Scenario: Three small unlabeled issues make one run with no size warning, and it goes to the roadmap
     Given the app is open
-    And the workspace has a second project "receitas" whose backlog has the open issue "Trocar o texto do botão Salvar"
-    And the backlog of "receitas" has the issues:
-      | title                            | state | labels |
-      | Trocar o texto do botão Salvar   | open  | ui     |
-      | Corrigir o alinhamento do rodapé | open  | ui     |
-      | Mostrar o ícone de carregamento  | open  | ui     |
-    When I open "Settings" in the sidebar
-    And I open the "General" settings tab
-    And I choose "Português (Brasil)" as the "Interface" language
-    And I open "Backlog" in the sidebar
-    And I choose the project "receitas" in the header
+    And the workspace has a second project "recipes" whose backlog has the open issue "Change the Save button text"
+    And the backlog of "recipes" has the issues:
+      | title                       | state | labels |
+      | Change the Save button text | open  | ui     |
+      | Fix the footer alignment    | open  | ui     |
+      | Show the loading icon       | open  | ui     |
+    When I open "Backlog" in the sidebar
+    And I choose the project "recipes" in the header
     And I open the Product Owner
-    And I click the suggested question "Analisar o backlog e propor runs"
+    And I click the suggested question "Analyze the backlog and propose runs"
     Then the Product Owner answers
-    And the Product Owner recommends one run holding "Trocar o texto do botão Salvar", "Corrigir o alinhamento do rodapé" and "Mostrar o ícone de carregamento"
+    And the Product Owner recommends one run holding "Change the Save button text", "Fix the footer alignment" and "Show the loading icon"
     And the recommendation shows no size warning
-    And the recommendation's "Colocar no roadmap" button is enabled and does not look disabled
-    When I put the recommendation on the roadmap with "Colocar no roadmap"
-    Then the roadmap of "receitas" plans the issue "Trocar o texto do botão Salvar"
-    And the roadmap of "receitas" plans the issue "Corrigir o alinhamento do rodapé"
-    And the roadmap of "receitas" plans the issue "Mostrar o ícone de carregamento"
+    And the recommendation's "Add to roadmap" button is enabled and does not look disabled
+    When I put the recommendation on the roadmap with "Add to roadmap"
+    Then the roadmap of "recipes" plans the issue "Change the Save button text"
+    And the roadmap of "recipes" plans the issue "Fix the footer alignment"
+    And the roadmap of "recipes" plans the issue "Show the loading icon"
 
   @issue-162
-  Scenario: A run over the strategy's cap shows a Portuguese warning and still goes to the roadmap "mesmo assim"
+  Scenario: A run over the strategy's cap shows a warning and still goes to the roadmap "anyway"
     Given the app is open
-    And the workspace has a second project "receitas" whose backlog has the open issue "Reescrever a busca de receitas"
-    And the backlog of "receitas" has the issues:
-      | title                          | state | labels       |
-      | Reescrever a busca de receitas | open  | complexity:8 |
-    When I open "Settings" in the sidebar
-    And I open the "General" settings tab
-    And I choose "Português (Brasil)" as the "Interface" language
-    And I open "Backlog" in the sidebar
-    And I choose the project "receitas" in the header
+    And the workspace has a second project "recipes" whose backlog has the open issue "Rewrite the recipe search"
+    And the backlog of "recipes" has the issues:
+      | title                     | state | labels       |
+      | Rewrite the recipe search | open  | complexity:8 |
+    When I open "Backlog" in the sidebar
+    And I choose the project "recipes" in the header
     And I open the Product Owner
-    And I click the suggested question "Analisar o backlog e propor runs"
+    And I click the suggested question "Analyze the backlog and propose runs"
     Then the Product Owner answers
-    And the recommendation's warning says "Complexidade 8: acima de 6"
-    And the recommendation's warning shows none of these English texts:
-      | text          |
-      | Complexity    |
-      | Split it      |
-      | context limit |
-    And the recommendation's "Colocar no roadmap mesmo assim" button is enabled and does not look disabled
-    When I put the recommendation on the roadmap with "Colocar no roadmap mesmo assim"
-    Then the roadmap of "receitas" plans the issue "Reescrever a busca de receitas"
+    And the recommendation's warning says "Complexity 8: over 6"
+    And the recommendation's "Add to roadmap anyway" button is enabled and does not look disabled
+    When I put the recommendation on the roadmap with "Add to roadmap anyway"
+    Then the roadmap of "recipes" plans the issue "Rewrite the recipe search"
 
   # #26: the question box belongs to the project's conversation. Text typed in the demo project's box
   # and not sent is not shown in another project's box, so it is never glued in front of that
