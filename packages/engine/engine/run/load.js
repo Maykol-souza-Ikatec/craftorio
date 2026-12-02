@@ -608,7 +608,8 @@ function outputsWithoutToJson(wf) {
 }
 
 // #209: a step in no group that sits (in the file's order) between two steps of the same group splits
-// it: the run's progress counts a new round of that group after it. A human gate is no station.
+// it: the runs list shows the group as two chips around it and the Roadmap gives the step a station
+// of its own (it counts no round since #209). A human gate is no station.
 function groupSplits(wf) {
   if (!Array.isArray(wf.groups) || !Array.isArray(wf.steps)) return [];
   const groupOf = new Map();
@@ -621,7 +622,7 @@ function groupSplits(wf) {
   return steps
     .map((s, i) => ({ s, i }))
     .filter(({ s, i }) => !groupOf.has(s.id) && nearest(i, -1) != null && nearest(i, -1) === nearest(i, 1))
-    .map(({ s, i }) => `the step ${s.id} is in no group but sits between steps of the group ${nearest(i, -1)}: add it to ${nearest(i, -1)}, or the progress counts a new round there`);
+    .map(({ s, i }) => `the step ${s.id} is in no group but sits between steps of the group ${nearest(i, -1)}: add it to ${nearest(i, -1)}, or the runs list shows that group split in two around it`);
 }
 
 // `outputs:` (#134): the run's result contract, { <name>: { type, description, value, default? } }. `value` is a

@@ -2438,12 +2438,14 @@ groups:                        # optional; the graph ignores it (transitions sti
   visited so far, in order: the robot of each agent that worked there (a person for a human gate;
   hover for step, agent, provider/model, duration and cost), the group name and its state: ✓ done,
   the step running, "waiting for you" at a gate, ✕ and the step where the run failed. Coming back
-  to a group shows it as "Develop ×2".
+  to a group shows it as "Develop ×2". Only a return after another group (or the owner's change
+  request at a mode gate) counts: a step in no group between two steps of a group does not (#209).
 - The Run screen's sidebar lists only the steps that ran, one collapsible section per group (the
   current step's group open); "Show all steps" adds the others.
 - A step in no group is shown on its own, by its readable name; a workflow without `groups:` shows
   each visited step. `loadWorkflow` rejects unknown step ids, a step in two groups and duplicate
-  group names.
+  group names. It warns (in `wf.warnings`, the workflow still loads) about a step in no group that
+  sits between two steps of the same group: add it to that group (#209).
 - Names on screen (#245): a step or an agent may set `display: "Final verification"` (1 to 40
   characters); without it the screens make the id readable (`acceptance_tests` → "Acceptance
   tests"). The id stays in the tooltip; prompts, events and transitions keep using the ids. The

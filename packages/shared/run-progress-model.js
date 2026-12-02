@@ -142,7 +142,7 @@
    * `round` counts the times the run entered the group (a loop back shows "Develop ×2"); steps in
    * no group are chips of their own, named after the step. #209: a step in no group between two
    * steps of a group does not count a return (the group's next chip keeps its round); a group given
-   * `grouped: false` (trailStations' stations of a lone step or a gate) counts as no group there.
+   * `grouped: false` (trailStations' stations of a lone step) counts as no group there.
    * `status` is done for every chip but the last, which takes the run's state: running, waiting
    * (a human gate), done, failed or stopped.
    */
@@ -303,7 +303,7 @@
    * state: todo (not reached) | gate (a mode's gate not reached) | done | skipped (the run went past
    *   it without entering) | na (#168: does not apply, every entry guarded by an input `values` do not meet) | running | waiting | failed | stopped | back (it sent the run back to an
    *   earlier station: `sentBackBy`, estimateProgress's), round (the times the run entered it, #209:
-   *   coming back from a station of no group is no new entry), current
+   *   coming back from a lone step's station is no new entry; from a mode gate's it is), current
    *   (the step it is at, on the station it is at), agents (who worked there, as progressGroups').
    * Without a trail every station is todo (a gate: gate).
    * #614: `merged` (the commit a run merged, null: none): a clean merge is no step of its own, so the
@@ -334,8 +334,9 @@
   function trailStations({ steps = [], groups = [], mode = null, start = null, values = null, progress = [], status = 'running', sentBackBy = null } = {}) {
     const stations = workflowStations({ steps, groups, mode, start, values });
     const idle = (st) => ({ ...st, state: st.na ? 'na' : st.gate ? 'gate' : 'todo', round: 0, current: null, agents: [] });
-    // #209: a lone step's or a gate's station does not split the group around it into two rounds
-    const chips = progressGroups(progress, stations.map((st) => ({ name: st.key, steps: st.steps, grouped: st.grouped })), status);
+    // #209: a lone step's station does not split the group around it into two rounds; a mode gate's does (the owner's change request
+    // is a real loop back to Develop, even when the steps after it are in no group).
+    const chips = progressGroups(progress, stations.map((st) => ({ name: st.key, steps: st.steps, grouped: st.grouped || !!st.gate })), status);
     const indexOf = (chip) => stations.findIndex((st) => chip.key === `group:${st.key}`);
     const visits = chips.map(indexOf);
     // where the run is: the last station it entered (a step of no station, a human gate, stays on it)
