@@ -51,8 +51,9 @@ const prFixMethods = {
   // #811: a fix round the next poll runs (prFixFromApp)
   queuePrFix(target, round, { prompt, ids, note, by, requests }) {
     this.prFixRounds = round;
-    // what was sent, for the card's round line and the replies (the comments' text stays on the card)
-    const sent = requests.map(({ id, kind, author, file, line, url, thread }) => ({ id, kind, author, file, line, url, ...(thread ? { thread } : {}) }));
+    // what was sent, for the card's round line and the replies (the comments' text stays on the card); #228: the
+    // owner's own review-draft comments (kind `owner`, the PRs screen's "Send to the agents") keep their text
+    const sent = requests.map(({ id, kind, author, file, line, url, thread, body }) => ({ id, kind, author, file, line, url, ...(thread ? { thread } : {}), ...(kind === 'owner' && body ? { body: String(body) } : {}) }));
     this.prFix = { round, prompt, ids, note, by, requests: sent, head: target.card?.head || null, phase: 'requested' };
     this.emitEvent('pr.fix', { step_id: target.stepId, url: target.url, round, status: 'requested', ids, note, requests: sent, by });
     if (this.prMonitorWake) this.prMonitorWake.abort();

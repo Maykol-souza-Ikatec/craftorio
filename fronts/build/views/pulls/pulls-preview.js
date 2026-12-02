@@ -6,9 +6,15 @@
 // events), read when the Details open. #227: its files, diffs, commits and sinceReview too: the Files changed tab
 // (status, +/-, the owner's viewed mark through pulls:viewed, a file's diff with both line numbers; a large file's diff
 // read alone through pulls:files with its path), the Commits tab (message, author, age, CI; a commit shows only its
-// changes through pulls:files with its sha), "All changes" / "Since my review" over both. Threads, checks and the
-// review still draw the sample data of mock-data.js (window.PullsMockData) until their issues deliver them. Shown only in Simulation mode (enabled(): the one check; #215 kept it there); every action
-// that would reach GitHub or start agents shows a "preview" toast. Three parts, drawn in the box pulls.js gives:
+// changes through pulls:files with its sha), "All changes" / "Since my review" over both. Checks still draw the
+// sample data of mock-data.js (window.PullsMockData) until their issue delivers them. #228: the review threads (all,
+// resolved ones collapsed, an agent's answer marked with its round) and the reviews come from pulls:detail too;
+// a thread is answered (pulls:reply) and resolved (pulls:resolveThread) from the Requests tab, shown at once once
+// GitHub accepted it; a comment on a diff line goes to the review draft the app keeps (pulls:draft, draftAdd,
+// draftRemove), published on GitHub as one review (pulls:submitReview) or sent to the agents as a fix round of the
+// run that opened the PR (pulls:sendToAgents); a refusal is said in the draft (role alert), the draft kept.
+// Shown only in Simulation mode (enabled(): the one check; #215 kept it there); every other action that would reach
+// GitHub or start agents shows a "preview" toast. Three parts, drawn in the box pulls.js gives:
 // - Inbox: the head's tools hold the state tabs (Open / Merged / Closed with their counts), the filters (author,
 //   from a run, CI, review: each chip steps through its values) and the text search (debounced); each change reads
 //   pulls:list again (seq: a slow older answer never overwrites a newer one). The open PRs grouped by their next step
@@ -44,12 +50,19 @@
     pulls: /** @type {any[]} */ ([]), counts: /** @type {Record<string, number> | null} */ (null), cursor: /** @type {string | null} */ (null), error: /** @type {string | null} */ (null),
     moreError: /** @type {string | null} */ (null),
     // #226: the selected PR's detail read from pulls:detail (detailFor: its url; detailSeq: the latest read wins)
-    detail: /** @type {Record<string, unknown> | null} */ (null), detailFor: /** @type {string | null} */ (null), detailError: /** @type {string | null} */ (null), detailLoading: false, detailSeq: 0,
+    detail: /** @type {Record<string, any> | null} */ (null), detailFor: /** @type {string | null} */ (null), detailError: /** @type {string | null} */ (null), detailLoading: false, detailSeq: 0,
     // #227: the open file, the diffs read alone (large files) and the chosen commit's changes (pulls:files; filesSeq:
     // the latest read wins)
     openFile: /** @type {string | null} */ (null), fileDiffs: /** @type {Record<string, any>} */ ({}), fileLoading: /** @type {string | null} */ (null),
     fileError: /** @type {string | null} */ (null), filesSeq: 0,
     commit: /** @type {{ sha: string, files?: any[], diffs?: Record<string, any>, loading?: boolean, error?: string | null } | null} */ (null),
+    // #228: the review draft read from pulls:draft (draftFor: its PR's url), the file shown in the Review, the comment
+    // being written on a line, the expanded resolved threads, the replies being written, the review's kind and
+    // summary, the last refusal of a thread's or the review's action, and a write under way (busy: no second post)
+    draft: /** @type {{ comments: any[] } | null} */ (null), draftFor: /** @type {string | null} */ (null), file: /** @type {string | null} */ (null),
+    composer: /** @type {{ path: string, line: number, to: string, body: string, error?: string } | null} */ (null),
+    expanded: new Set(), replies: /** @type {Record<string, string>} */ ({}), threadError: /** @type {Record<string, string>} */ ({}),
+    reviewKind: 'comment', reviewBody: '', reviewError: /** @type {string | null} */ (null), busy: false,
   };
 
   // #215: Simulation mode (Settings › Execution): a tab of sample data, not one of the 5 lab screens of Developer mode
@@ -57,7 +70,7 @@
 
   const data = () => window.PullsMockData || { details: {} };
   const L = (key, params) => t(`pulls_preview.${key}`, params);
-  const pill = (tone, text) => `<span class="pulls-pill pulls-tone-${esc(tone)}">${esc(text)}</span>`;
+  const pill = (tone, text, testid = '') => `<span class="pulls-pill pulls-tone-${esc(tone)}"${testid ? ` data-testid="${testid}"` : ''}>${esc(text)}</span>`;
   const ICON_OUT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>';
   const githubLink = (p, testid = 'pulls-preview-github') => `<a class="btn sm pulls-ext" data-testid="${testid}" href="${esc(p.url)}" target="_blank" rel="noopener" title="${esc(L('github_title'))}">GitHub${ICON_OUT}</a>`; // i18n-ignore
   const mockBtn = (cls, key, params, attrs = '') => `<button type="button" class="btn sm ${cls}" data-pp-act="mock"${attrs}>${esc(L(key, params))}</button>`;
@@ -88,16 +101,22 @@
   const mergeBtn = (p) => (p.state !== 'open' ? '' : p.next.key === 'ready' ? mockBtn('primary', 'merge') : `<button type="button" class="btn sm primary" disabled title="${esc(L('merge_blocked'))}">${esc(L('merge'))}</button>`);
 
   // #226: the parts pulls:detail gives (the rest still comes from the fixture, until their issues)
-  // #227: and the files, diffs, commits and sinceReview (null: the owner never reviewed the PR)
-  const LIVE_PARTS = ['body', 'labels', 'reviewers', 'run', 'fixRounds', 'timeline', 'commits', 'diffs', 'files', 'sinceReview', 'changesError'];
-  // what a PR's details give: pulls:detail's parts once read (empty before), the fixture's threads, checks and review
-  // (empty for a PR the fixture does not detail)
+  // #227: and the files, diffs, commits and sinceReview (null: the owner never reviewed the PR); #228: threads, reviews
+  const LIVE_PARTS = ['body', 'labels', 'reviewers', 'run', 'fixRounds', 'timeline', 'commits', 'diffs', 'files', 'sinceReview', 'changesError', 'threads', 'reviews'];
+  // what a PR's details give: pulls:detail's parts once read (empty before), the fixture's checks (empty for a PR the
+  // fixture does not detail); #228: the review draft is pulls:draft's, never the fixture's
   function detailOf(p) {
     const empty = { body: null, labels: [], reviewers: [], run: null, fixRounds: { used: 0, max: 3, tokens: 0 }, timeline: [], threads: [], reviews: [], files: [], diffs: {}, checks: [], commits: [], reviewDraft: { comments: [] }, sinceReview: { commits: [], files: [] } };
     const fixture = data().details[p.number] || {};
     const live = ui.detailFor === p.url && ui.detail ? ui.detail : {};
     const own = Object.fromEntries(LIVE_PARTS.filter((k) => live[k] != null || (k === 'sinceReview' && k in live)).map((k) => [k, live[k]]));
-    return { ...empty, ...fixture, ...own };
+    const reviewDraft = ui.draftFor === p.url && ui.draft ? ui.draft : { comments: [] };
+    return { ...empty, ...fixture, ...own, reviewDraft };
+  }
+  const projectOf = () => window.CurrentProject?.get() || ui.projectId;
+  // a write channel's answer, a failed call as { ok: false, error } (never thrown into a click)
+  async function attempt(fn) {
+    try { return (await fn()) || {}; } catch (e) { return { ok: false, queued: false, error: errMsg(e) }; }
   }
 
   // the requests the agents can take: the unresolved threads and the reviews asking for changes, with the agent's answer
@@ -295,15 +314,38 @@
       <div class="pulls-req-body"><div class="text-prose">${esc(r.body)}</div>${answer}<div class="pulls-btns">${buttons}${mockBtn('', 'reply')}</div></div></article>`;
   }
 
+  // #228: one review thread: its file:line and first author lead; a resolved one is collapsed (Show expands it); an
+  // open one has its comments (an agent's answer marked with its round), a reply box, Reply and Resolve
+  function threadHtml(x) {
+    const open = !x.resolved || ui.expanded.has(x.id);
+    const first = x.comments[0] || {};
+    const where = `${x.path || ''}${x.line != null ? `:${x.line}` : ''}`;
+    const id = esc(x.id);
+    const off = ui.busy ? ' disabled' : '';
+    const toggle = x.resolved ? `${pill('ok', L('thread_resolved'), 'pr-thread-resolved')}<button type="button" class="link-btn" aria-expanded="${open}" data-pp-act="thread-toggle" data-thread="${id}">${esc(L(open ? 'thread_hide' : 'thread_show'))}</button>` : '';
+    const head = `<div class="pulls-thread-head"><span class="mono small text-cut" title="${esc(where)}">${esc(where)}</span><span class="muted small">${esc(first.author || '')}</span><span class="pulls-push"></span>${toggle}</div>`;
+    const comments = open ? x.comments.map((c) => `<div class="pulls-thread-comment" data-testid="pr-thread-comment"><div class="pulls-thread-who"><b>${esc(c.author)}</b>${c.agent ? pill('run', L('round_n', { round: c.agent.round }), 'pr-agent-round') : ''}<span class="muted small pulls-push">${esc(age(c.at))}</span></div><div class="text-prose">${esc(c.body)}</div></div>`).join('') : '';
+    const error = ui.threadError[x.id] ? `<p class="pulls-error" role="alert">${esc(ui.threadError[x.id])}</p>` : '';
+    const reply = !x.resolved
+      ? `<div class="pulls-thread-reply"><textarea rows="1" data-testid="pr-thread-reply" data-pp-reply="${id}" aria-label="${esc(L('thread_reply_label', { who: first.author || '' }))}" placeholder="${esc(L('thread_reply_placeholder'))}">${esc(ui.replies[x.id] || '')}</textarea>
+        <div class="pulls-btns"><button type="button" class="btn sm pulls-acc" data-testid="pr-thread-reply-send" data-pp-act="thread-reply" data-thread="${id}"${off}>${esc(L('reply'))}</button><button type="button" class="btn sm" data-testid="pr-thread-resolve" data-pp-act="thread-resolve" data-thread="${id}" data-value="true"${off}>${esc(L('thread_resolve'))}</button></div></div>`
+      : open ? `<div class="pulls-btns"><button type="button" class="btn sm" data-pp-act="thread-resolve" data-thread="${id}" data-value="false"${off}>${esc(L('thread_unresolve'))}</button></div>` : '';
+    return `<article class="pulls-thread${x.resolved ? ' resolved' : ''}" data-testid="pr-thread" data-thread-id="${id}" data-path="${esc(x.path || '')}" data-line="${esc(x.line ?? '')}" data-resolved="${x.resolved === true}">${head}${comments}${error}${reply}</article>`;
+  }
+
+  // #228: every review thread of the PR (GitHub's order)
+  const threadsHtml = (d) => `<section class="pulls-threads" aria-label="${esc(L('threads_label'))}"><span class="pulls-label">${esc(L('threads_label'))}</span>${d.threads.length ? d.threads.map(threadHtml).join('') : `<p class="muted small">${esc(L('threads_empty'))}</p>`}</section>`;
+
   const rowsHtml = (list, cells) => (list.length ? `<div class="pulls-rows">${list.map((x) => `<div class="pulls-row">${cells(x)}</div>`).join('')}</div>` : `<p class="muted small">${esc(L('tab_empty'))}</p>`);
   const kind = (status) => ({ added: 'A', removed: 'D', renamed: 'R' })[status] || 'M';
   const duration = (s) => (s == null ? '…' : s < 60 ? L('sec', { count: s }) : L('min', { count: Math.round(s / 60) }));
 
   function tabBodyHtml(p, d) {
     if (ui.tab === 'requests') {
-      const asks = requestsOf(d);
+      // #228: the threads are drawn whole above; the reviews asking for changes keep their request card
+      const asks = requestsOf(d).filter((q) => !d.threads.some((x) => x.id === q.id));
       const r = d.fixRounds;
-      return `<div class="pulls-tab-body">${asks.length ? asks.map(requestCardHtml).join('') : `<p class="muted small">${esc(L('tab_empty'))}</p>`}</div>
+      return `<div class="pulls-tab-body">${threadsHtml(d)}${asks.map(requestCardHtml).join('')}</div>
         <div class="pulls-pane-foot"><span class="muted small">${esc(L('rounds', { used: r.used, max: r.max, tokens: fmtK(r.tokens) }))}</span><span class="pulls-push"></span>${mockBtn('', 'accept_all')}${mockBtn('pulls-acc', 'new_round')}</div>`;
     }
     if (ui.tab === 'files') return filesTabHtml(d);
@@ -335,7 +377,7 @@
     const path = ui.openFile;
     if (!path) return '';
     const diff = knownDiff(d, path);
-    if (diff) return diffHtml(diff, null, path);
+    if (diff) return fileDiffHtml(diff, null, path);
     if (ui.fileLoading === path) return `<p class="muted small pulls-loading" data-testid="pull-diff-loading">${esc(L('diff_loading'))}</p>`;
     if (ui.fileError) return `<p class="pulls-error" role="alert" data-testid="pull-diff-error">${esc(L('diff_error', { error: ui.fileError }))}</p>`;
     return `<p class="muted small">${esc(L('diff_none'))}</p>`;
@@ -407,8 +449,9 @@
 
   // ---- Review -----------------------------------------------------------------------------------------
 
-  // #227: a file's diff (its path), each hunk and line with its test id and both line numbers ("" on the side it lacks)
-  function diffHtml(diff, comment, path = '') {
+  // #227: a file's diff (its path), each hunk and line with its test id and both line numbers ("" on the side it lacks):
+  // the Files changed tab's (the Review's own, with its comments, is diffHtml below)
+  function fileDiffHtml(diff, comment, path = '') {
     const rows = diff.hunks.flatMap((h) => [{ kind: 'hunk', text: h.header }, ...h.lines]);
     const n = (v) => esc(v ?? '');
     const row = (l) => (l.kind === 'hunk'
@@ -417,31 +460,77 @@
     return `<div class="pulls-diff mono" data-testid="pull-diff" data-path="${esc(path)}" data-commit="${esc(diff.commit || '')}">${rows.map(row).join('')}</div>`;
   }
 
+  // #228: the comment being written on a diff line: to the agent or straight to GitHub, its text, Add to the draft
+  function composerHtml(c) {
+    const to = (v, key) => `<button type="button" class="${c.to === v ? 'active' : ''}" aria-pressed="${c.to === v}" data-testid="pr-comment-to-${v}" data-pp-act="composer-to" data-value="${v}">${esc(L(key))}</button>`;
+    return `<div class="pulls-composer" data-testid="pr-comment-composer"><div class="pulls-composer-head"><span class="pulls-label">${esc(L('comment_on_line', { line: c.line }))}</span><div class="seg sm pulls-push" role="group" aria-label="${esc(L('send_to_label'))}">${to('agent', 'to_agent')}${to('github', 'to_github')}</div></div>
+        <label class="pulls-sr" for="pulls-pp-comment">${esc(L('comment_label'))}</label><textarea id="pulls-pp-comment" rows="2" data-pp-composer>${esc(c.body)}</textarea>
+        ${c.error ? `<p class="pulls-error" role="alert">${esc(c.error)}</p>` : ''}
+        <div class="pulls-composer-foot"><button type="button" class="btn sm" data-pp-act="composer-cancel">${esc(L('cancel'))}</button><button type="button" class="btn sm pulls-acc" data-testid="pr-comment-add" data-pp-act="composer-add"${ui.busy ? ' disabled' : ''}>${esc(L('add_to_draft'))}</button></div></div>`;
+  }
+
+  // one file's diff: each line with its number (the new side's, the old one for a removed line); a line of the new
+  // side has "Comment on line n" (shown on hover / focus), the composer under the line it comments, a drafted line marked
+  function diffHtml(diff, path, drafted) {
+    const rows = diff.hunks.flatMap((h) => [{ kind: 'hunk', text: h.header }, ...h.lines]);
+    return `<div class="pulls-diff mono">${rows.map((l) => {
+      if (l.kind === 'hunk') return `<div class="pulls-diff-line pulls-diff-hunk"><span class="pulls-diff-n"></span><span class="pulls-diff-s"></span><span class="pulls-diff-t">${esc(l.text)}</span></div>`;
+      const line = l.kind === 'del' ? null : l.new;
+      const mark = line != null && drafted.has(line) ? ' mark' : '';
+      const add = line != null ? `<button type="button" class="pulls-diff-c" data-testid="pr-diff-comment" data-pp-act="line-comment" data-line="${esc(line)}" aria-label="${esc(L('comment_on_line', { line }))}" title="${esc(L('comment_on_line', { line }))}">+</button>` : '';
+      const row = `<div class="pulls-diff-line pulls-diff-${l.kind}${mark}" data-testid="pr-diff-line" data-path="${esc(path)}" data-line="${esc(line ?? '')}"><span class="pulls-diff-n">${esc(l.kind === 'del' ? l.old : l.new ?? '')}</span><span class="pulls-diff-s">${add || ({ del: '−' }[l.kind] || '')}</span><span class="pulls-diff-t">${esc(l.text)}</span></div>`;
+      return ui.composer && ui.composer.path === path && ui.composer.line === line ? row + composerHtml(ui.composer) : row;
+    }).join('')}</div>`;
+  }
+
+  // #228: the review draft: its count, each comment (where, to whom, its text, Remove), the review's kind and summary,
+  // the refusal of the last send (role alert: the draft is kept), Send to the agents (a run's PR) and Publish on GitHub
+  function draftHtml(d) {
+    const comments = d.reviewDraft.comments;
+    const off = ui.busy ? ' disabled' : '';
+    const list = comments.length ? comments.map((c) => `<div class="pulls-note" data-testid="pr-draft-comment" data-path="${esc(c.path)}" data-line="${esc(c.line ?? '')}" data-to="${esc(c.to)}"><div class="pulls-note-head"><span class="mono muted small text-cut" title="${esc(c.path)}:${esc(c.line ?? '')}">${esc(base(c.path))}:${esc(c.line ?? '')}</span>${pill(c.to === 'agent' ? 'run' : 'idle', L(`draft_to.${c.to}`))}<button type="button" class="link-btn pulls-push" data-pp-act="draft-remove" data-value="${esc(c.id)}" aria-label="${esc(L('draft_remove', { line: c.line ?? '' }))}" title="${esc(L('draft_remove', { line: c.line ?? '' }))}"${off}>×</button></div><span class="text-prose">${esc(c.body)}</span></div>`).join('')
+      : `<p class="muted small">${esc(L('draft_empty'))}</p>`;
+    const fixed = requestsOf(d).filter((r) => r.answer).length;
+    const kinds = [['comment', 'comment_label'], ['approve', 'approve'], ['request_changes', 'request_changes']]
+      .map(([v, key]) => `<label class="pulls-kind-pick"><input type="radio" name="pp-review-kind" value="${v}" data-pp-kind${ui.reviewKind === v ? ' checked' : ''}> ${esc(L(key))}</label>`).join('');
+    const error = ui.reviewError ? `<p class="pulls-error" role="alert" data-testid="pr-review-error">${esc(ui.reviewError)}</p>` : '';
+    const agents = d.run ? `<button type="button" class="btn sm pulls-acc" data-testid="pr-send-agents" data-pp-act="send-agents"${off}>${esc(L(ui.busy ? 'sending' : 'send_agents', { round: d.fixRounds.used + 1, max: d.fixRounds.max }))}</button>` : '';
+    return `<aside class="pulls-draft" data-testid="pr-review-draft" aria-label="${esc(L('draft_title'))}">
+          <div class="pulls-draft-head"><b>${esc(L('draft_title'))} <span class="badge" data-testid="pr-draft-count">${comments.length}</span></b><span class="muted small">${esc(L('draft_hint'))}</span></div>
+          <div class="pulls-draft-body">${list}${fixed ? `<div class="pulls-fixed">${esc(L('fixed_threads', { count: fixed }))} <button type="button" class="link-btn" data-pp-act="details">${esc(L('see_resolve'))}</button></div>` : ''}</div>
+          <div class="pulls-draft-foot">
+            <fieldset class="pulls-kinds"><legend class="pulls-label">${esc(L('review_kind_label'))}</legend>${kinds}</fieldset>
+            <label class="pulls-sr" for="pulls-pp-review-body">${esc(L('review_body_label'))}</label><textarea id="pulls-pp-review-body" rows="2" data-pp-review-body placeholder="${esc(L('review_body_label'))}">${esc(ui.reviewBody)}</textarea>
+            ${error}
+            <div class="pulls-btns">${agents}<button type="button" class="btn sm primary" data-testid="pr-publish" data-pp-act="publish"${off}>${esc(L(ui.busy ? 'sending' : 'publish_github'))}</button></div>
+          </div>
+        </aside>`;
+  }
+
   function reviewHtml() {
     const p = selected();
     const d = detailOf(p);
     const back = `<button type="button" class="link-btn pulls-back" data-pp-act="details">← ${esc(L('back_details', { number: p.number }))}</button>`;
-    const path = d.files.find((f) => d.diffs[f.path])?.path;
-    if (!path) return `${back}${noteHtml()}<p class="muted">${esc(L('review_empty'))}</p>`;
-    const comment = d.reviewDraft.comments.find((c) => c.path === path);
+    if (ui.detailError) return `${back}<p class="pulls-error" role="alert" data-testid="pull-detail-error">${esc(L('detail_error', { error: ui.detailError }))}</p>`;
+    if (ui.detailLoading || !ui.detail || ui.detailFor !== p.url) return `${back}<p class="muted pulls-loading" data-testid="pull-detail-loading">${esc(L('detail_loading'))}</p>`;
+    const path = d.files.some((f) => f.path === ui.file) ? ui.file : (d.files.find((f) => d.diffs[f.path]) || d.files[0])?.path;
+    // "since my review" filters only when the platform says what changed since (#227: null when the owner never reviewed)
     const since = d.sinceReview || { commits: [], files: [] };
-    const files = d.files.filter((f) => !ui.since || since.files.includes(f.path) || f.viewed).map((f) => `<div class="pulls-file mono${f.path === path ? ' on' : ''}${f.viewed ? ' seen' : ''}"><span class="pulls-kind pulls-kind-${kind(f.status)}">${kind(f.status)}</span><span class="text-cut" title="${esc(f.path)}">${esc(base(f.path))}</span>${f.fixRound ? pill('run', L('round_n', { round: f.fixRound })) : `<span class="small">✓ ${esc(L('viewed'))}</span>`}</div>`).join('');
-    const draft = d.reviewDraft.comments.map((c) => `<div class="pulls-note"><span class="mono muted small">${esc(base(c.path))}:${esc(c.line)}</span><span class="text-prose">${esc(c.body)}</span></div>`).join('');
-    const fixed = requestsOf(d).filter((r) => r.answer).length;
-    const composer = comment ? `<div class="pulls-composer"><div class="pulls-composer-head"><span class="pulls-label">${esc(L('comment_on_line', { line: comment.line }))}</span><div class="seg sm pulls-push" role="group" aria-label="${esc(L('send_to_label'))}"><button type="button" class="active" aria-pressed="true">${esc(L('to_agent'))}</button><button type="button" aria-pressed="false">${esc(L('to_github'))}</button></div></div>
-        <label class="pulls-sr" for="pulls-pp-comment">${esc(L('comment_label'))}</label><textarea id="pulls-pp-comment" rows="2">${esc(comment.body)}</textarea>
-        <div class="pulls-composer-foot">${mockBtn('', 'cancel')}${mockBtn('pulls-acc', 'add_to_draft')}</div></div>` : '';
+    const filtered = ui.since && since.files.length;
+    const files = d.files.filter((f) => !filtered || since.files.includes(f.path) || f.viewed).map((f) => `<button type="button" class="pulls-file mono${f.path === path ? ' on' : ''}${f.viewed ? ' seen' : ''}" data-testid="pr-review-file" data-path="${esc(f.path)}" data-pp-act="file" data-value="${esc(f.path)}" aria-pressed="${f.path === path}"><span class="pulls-kind pulls-kind-${kind(f.status)}">${kind(f.status)}</span><span class="text-cut" title="${esc(f.path)}">${esc(base(f.path))}</span>${f.fixRound ? pill('run', L('round_n', { round: f.fixRound })) : f.viewed ? `<span class="small">✓ ${esc(L('viewed'))}</span>` : lines(f)}</button>`).join('');
+    // #227: a large file's diff, once read alone (pulls:files with its path), shows here too
+    const diff = path ? d.diffs[path] || ui.fileDiffs[path] : null;
+    const drafted = new Set(d.reviewDraft.comments.filter((c) => c.path === path).map((c) => c.line));
+    const code = diff
+      ? `<div class="pulls-code-head"><span class="mono small text-cut" title="${esc(path)}">${esc(path)}</span>${diff.commit ? `<span class="muted small">${esc(L('commit_by', { sha: diff.commit }))}</span>` : ''}</div>${diffHtml(diff, path, drafted)}`
+      : `<p class="muted">${esc(L('review_empty'))}</p>`;
     return `${back}
       <div class="pulls-pp-head"><div><h2>${esc(L('review_title'))}</h2><p class="muted small">${esc(L('review_summary', { files: d.files.length, seen: d.files.filter((f) => f.viewed).length, commits: since.commits.length }))}</p></div></div>
       ${noteHtml()}
       <div class="pulls-review">
         <aside class="pulls-files"><span class="pulls-label">${esc(L('files_label'))}</span>${files}</aside>
-        <section class="pulls-code"><div class="pulls-code-head"><span class="mono small">${esc(path)}</span><span class="muted small">${esc(L('commit_by', { sha: d.diffs[path].commit }))}</span><label class="pulls-push small muted"><input type="checkbox"> ${esc(L('viewed'))}</label></div>${diffHtml(d.diffs[path], comment, path)}${composer}</section>
-        <aside class="pulls-draft">
-          <div class="pulls-draft-head"><b>${esc(L('draft_title'))}</b><span class="muted small">${esc(L('draft_hint'))}</span></div>
-          <div class="pulls-draft-body">${draft}${fixed ? `<div class="pulls-fixed">${esc(L('fixed_threads', { count: fixed }))} <button type="button" class="link-btn" data-pp-act="details">${esc(L('see_resolve'))}</button></div>` : ''}</div>
-          <div class="pulls-draft-foot">${mockBtn('pulls-acc', 'send_agents', { round: d.fixRounds.used + 1, max: d.fixRounds.max })}${mockBtn('', 'request_changes_github')}${mockBtn('primary', 'approve')}<span class="muted small">${esc(L('send_agents_hint'))}</span></div>
-        </aside>
+        <section class="pulls-code">${code}</section>
+        ${draftHtml(d)}
       </div>`;
   }
 
@@ -586,6 +675,84 @@
     }
   }
 
+  // #228: another PR: what was being written and the last refusals belong to the previous one
+  function resetWrites() {
+    Object.assign(ui, { file: null, composer: null, replies: {}, threadError: {}, reviewError: null, reviewBody: '', reviewKind: 'comment' });
+    ui.expanded.clear();
+  }
+
+  // #228: reads the PR's review draft (kept by the app: it survives closing the screen); a failed read keeps the
+  // one shown, its error said in the draft
+  async function loadDraft(p) {
+    const r = await attempt(() => api.pullRequestDraft(projectOf(), p.url));
+    if (Array.isArray(r.comments)) { ui.draft = { comments: r.comments }; ui.draftFor = p.url; }
+    else ui.reviewError = r.error || null;
+    if (previewBox && ui.screen !== 'inbox') draw(previewBox);
+  }
+
+  // #228: a thread's reply or (un)resolution through its channel; accepted, the thread changes at once in the detail
+  // shown (no read again), refused, it says why under the thread
+  async function threadAction(box, act, id, resolved) {
+    const p = selected();
+    const thread = (ui.detail?.threads || []).find((x) => x.id === id);
+    if (!p || !thread || ui.busy) return;
+    const body = String(ui.replies[id] || '').trim();
+    if (act === 'thread-reply' && !body) return;
+    ui.busy = true;
+    draw(box);
+    const r = await attempt(() => (act === 'thread-reply'
+      ? api.replyPullRequestThread(projectOf(), p.url, id, body)
+      : api.resolvePullRequestThread(projectOf(), p.url, id, resolved)));
+    ui.busy = false;
+    if (r.ok) {
+      delete ui.threadError[id];
+      if (act === 'thread-reply') {
+        thread.comments = [...thread.comments, { id: `reply-${Date.now()}`, author: L('thread_you'), body, at: new Date().toISOString(), agent: null }];
+        ui.replies[id] = '';
+      } else {
+        thread.resolved = resolved;
+        ui.expanded.delete(id);
+      }
+    } else ui.threadError[id] = r.error || L('error', { error: '' });
+    draw(box);
+  }
+
+  // #228: the composer's comment → the draft (pulls:draftAdd)
+  async function addComment(box) {
+    const p = selected();
+    const c = ui.composer;
+    if (!p || !c || ui.busy) return;
+    ui.busy = true;
+    draw(box);
+    const r = await attempt(() => api.addPullRequestDraftComment(projectOf(), p.url, { path: c.path, line: c.line, body: c.body, to: c.to }));
+    ui.busy = false;
+    if (Array.isArray(r.comments)) { ui.draft = { comments: r.comments }; ui.draftFor = p.url; ui.composer = null; }
+    else c.error = r.error || null;
+    draw(box);
+  }
+
+  // #228: the draft sent: published on GitHub as one review of the chosen kind, or to the agents as a fix round; the
+  // draft is read again after (what was sent left it); a refusal is said in the draft, which keeps its comments
+  async function sendDraft(box, act) {
+    const p = selected();
+    if (!p || ui.busy) return;
+    ui.busy = true;
+    ui.reviewError = null;
+    draw(box);
+    const r = await attempt(() => (act === 'publish'
+      ? api.submitPullRequestReview(projectOf(), p.url, ui.reviewKind, ui.reviewBody)
+      : api.sendPullRequestDraftToAgents(projectOf(), p.url)));
+    ui.busy = false;
+    if (act === 'publish' ? r.ok : r.queued) {
+      if (act === 'publish') { ui.reviewBody = ''; showToast(L('publish_github'), L('published')); }
+      else showToast(L('draft_title'), L('sent_agents', { round: r.round ?? '' }));
+      await loadDraft(p);
+      return;
+    }
+    ui.reviewError = r.error || L('error', { error: '' });
+    draw(box);
+  }
+
   // the list's end in sight: the next page
   function onScroll(e) {
     const list = e.target;
@@ -599,6 +766,29 @@
     const { ppAct: act, value } = el.dataset;
     if (act === 'mock') { showToast(L('toast_title'), L('toast_detail')); return; }
     if (act === 'more') { load({ more: true }); return; }
+    // #228: the threads' and the draft's actions
+    if (act === 'thread-reply' || act === 'thread-resolve') { threadAction(box, act, el.dataset.thread, value !== 'false'); return; }
+    if (act === 'composer-add') { addComment(box); return; }
+    if (act === 'publish' || act === 'send-agents') { sendDraft(box, act); return; }
+    if (act === 'draft-remove') {
+      const p = selected();
+      if (p) attempt(() => api.removePullRequestDraftComment(projectOf(), p.url, value)).then((r) => {
+        if (Array.isArray(r.comments)) { ui.draft = { comments: r.comments }; ui.draftFor = p.url; } else ui.reviewError = r.error || null;
+        draw(box);
+      });
+      return;
+    }
+    if (act === 'line-comment') {
+      const row = el.closest('[data-testid="pr-diff-line"]');
+      ui.composer = { path: row?.dataset.path || '', line: Number(el.dataset.line), to: 'agent', body: '' };
+      draw(box);
+      /** @type {HTMLTextAreaElement | null} */ (box.querySelector('[data-pp-composer]'))?.focus();
+      return;
+    }
+    if (act === 'composer-to' && ui.composer) ui.composer.to = value === 'github' ? 'github' : 'agent';
+    else if (act === 'composer-cancel') ui.composer = null;
+    else if (act === 'thread-toggle') { const id = el.dataset.thread; if (ui.expanded.has(id)) ui.expanded.delete(id); else ui.expanded.add(id); }
+    else if (act === 'file' && !el.dataset.path) { ui.file = value; ui.composer = null; }
     if (act === 'state' || act === 'filter') {
       if (act === 'state') ui.state = value;
       else ui.filters[el.dataset.filter] = value || '';
@@ -612,15 +802,24 @@
       if (p && (ui.screen === 'inbox' || ui.detailFor !== p.url)) {
         // #227: a new detail forgets the open file, the files read alone and the chosen commit
         Object.assign(ui, { openFile: null, fileDiffs: {}, fileLoading: null, fileError: null, commit: null });
+        resetWrites();
         loadDetail(p);
+        loadDraft(p);
       }
       ui.screen = 'details';
       ui.tab = 'requests';
     }
-    else if (['review', 'inbox'].includes(act)) ui.screen = act;
+    else if (act === 'review') {
+      // #228: the review needs the PR's files (its detail) and its draft, read again on each opening
+      const p = selected();
+      if (p && ui.detailFor !== p.url) { resetWrites(); loadDetail(p); }
+      if (p) loadDraft(p);
+      ui.screen = 'review';
+    }
+    else if (act === 'inbox') ui.screen = act;
     else if (act === 'tab') ui.tab = value;
     else if (act === 'since') { ui.since = value === 'true'; if (leaveCommit()) return; }
-    else if (act === 'file' || act === 'commit' || act === 'viewed' || act === 'commit_clear') { onFilesClick(el, act); return; }
+    else if ((act === 'file' && el.dataset.path) || act === 'commit' || act === 'viewed' || act === 'commit_clear') { onFilesClick(el, act); return; }
     draw(box);
   }
 
@@ -671,6 +870,11 @@
       const ask = box.querySelector('[data-pp-ask]');
       if (ask) { ask.disabled = !ui.checked.size; ask.textContent = L('ask_fix', { count: ui.checked.size }); }
     } else if (e.target.matches?.('[data-pp-note]')) ui.note = e.target.value;
+    // #228: what is being written is kept across redraws (a reply, the comment, the review's summary and kind)
+    else if (e.target.dataset?.ppReply) ui.replies[e.target.dataset.ppReply] = e.target.value;
+    else if (e.target.matches?.('[data-pp-composer]') && ui.composer) ui.composer.body = e.target.value;
+    else if (e.target.matches?.('[data-pp-review-body]')) ui.reviewBody = e.target.value;
+    else if (e.target.matches?.('[data-pp-kind]') && e.target.checked) ui.reviewKind = e.target.value;
   }
 
   // draws the Preview into the box pulls.js gives, and its filters into the head's `tools` slot (listeners bound once)

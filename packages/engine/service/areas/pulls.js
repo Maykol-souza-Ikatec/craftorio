@@ -9,15 +9,37 @@
 // opened it; a PR the platform cannot read answers { error }.
 // #227: pullRequestFiles reads one commit's changes or one large file's whole diff, pullRequestFileViewed keeps the
 // owner's viewed marks (domains/run/pull-files.js, in the workspace's pulls/ folder).
+// #228: the review actions of any GitHub PR, through the runner: a comment, a reply on a thread, resolve / unresolve,
+// one review (approve / request changes / comment) with the draft's `github` comments; each answers { ok, error? } and
+// a refusal for permission says so in words. The review draft (domains/run/pull-drafts.js) and "send to the agents":
+// the draft's `agent` comments as the owner's note of a fix round of the run that opened the PR, waiting in its PR
+// monitor (run.prFixFromApp, engine/run/pr-fix.js). A published (or queued) part leaves the draft: a retry posts
+// nothing twice; a failed one keeps it.
 
+const crypto = require('crypto');
+const fs = require('fs');
 const path = require('path');
+const github = require('@craftorio/shared/platforms/github');
 const projects = require('../../domains/project/projects');
 const pullDetail = require('../../domains/run/pull-detail');
+const pullDrafts = require('../../domains/run/pull-drafts');
 const pullFiles = require('../../domains/run/pull-files');
 const runs = require('../../domains/run/runs');
 const runPr = require('../../domains/run/run-pr');
 const machineActions = require('../../engine/machine-actions');
+const { parseTarget } = require('../../engine/probes');
 const { clientError } = require('../common');
+
+const REVIEW_EVENTS = { approve: 'APPROVE', request_changes: 'REQUEST_CHANGES', comment: 'COMMENT' };
+const RESOLVE_QUERY = 'mutation($thread:ID!){resolveReviewThread(input:{threadId:$thread}){thread{id isResolved}}}';
+const UNRESOLVE_QUERY = 'mutation($thread:ID!){unresolveReviewThread(input:{threadId:$thread}){thread{id isResolved}}}';
+const DENIED = /403|forbidden|not accessible|must have push access|permission/i;
+
+// a failed write's output → the error, in words (a refusal for permission names it)
+function writeError(what, output) {
+  const msg = String(output || '').trim().slice(0, 500) || 'gh failed without a message';
+  return DENIED.test(msg) ? `The GitHub account lacks the permission to ${what} on this pull request: ${msg}` : `Could not ${what}: ${msg}`;
+}
 
 module.exports = (ctx) => {
   const { host } = ctx;
@@ -105,12 +127,110 @@ module.exports = (ctx) => {
     return { closed: !!r.closed, ...(r.error ? { error: r.error } : {}) };
   }
 
+  // #228: a GitHub PR of an existing project → its target ({ host, repo, id }); anything else is the client's error
+  function githubTarget(projectId, url) {
+    if (!projectList(projectId).length) throw clientError(`Project ${projectId} does not exist.`);
+    const t = parseTarget(url);
+    if (!t || t.kind !== 'pr') throw clientError(`${JSON.stringify(String(url ?? ''))} is not a pull/merge request URL.`);
+    if (t.platform !== github.short) throw clientError('Review actions from the app are GitHub-only for now.');
+    return t;
+  }
+
+  // one write through the runner → { ok, error? }; never ok on a failed call
+  async function write(what, args) {
+    let r;
+    try { r = await runner(github.cli, args); } catch (e) { return { ok: false, error: writeError(what, e?.message) }; }
+    return Number(r?.exit_code) === 0 ? { ok: true } : { ok: false, error: writeError(what, r?.output || `gh exited with ${r?.exit_code}`) };
+  }
+  const graphql = (t, query, fields) => ['api', 'graphql', ...github.apiHostArgs({ host: t.host }), '-f', `query=${query}`, ...fields.flatMap((f) => ['-f', f])];
+
+  async function commentPullRequest({ projectId, url, body } = {}) {
+    const t = githubTarget(projectId, url);
+    if (!String(body || '').trim()) throw clientError('The comment is empty.');
+    return write('comment', ['api', ...github.apiHostArgs({ host: t.host }), `repos/${t.repo}/issues/${t.id}/comments`, '-X', 'POST', '-f', `body=${body}`]);
+  }
+
+  async function replyPullRequestThread({ projectId, url, threadId, body } = {}) {
+    const t = githubTarget(projectId, url);
+    if (!threadId || !String(body || '').trim()) throw clientError('A reply needs a thread and a body.');
+    return write('reply on this thread', graphql(t, runPr.GH_REPLY, [`thread=${threadId}`, `body=${body}`]));
+  }
+
+  async function resolvePullRequestThread({ projectId, url, threadId, resolved = true } = {}) {
+    const t = githubTarget(projectId, url);
+    if (!threadId) throw clientError('Which thread? threadId is missing.');
+    const off = resolved === false;
+    return write(off ? 'unresolve this thread' : 'resolve this thread', graphql(t, off ? UNRESOLVE_QUERY : RESOLVE_QUERY, [`thread=${threadId}`]));
+  }
+
+  // one review with the draft's `github` comments (a JSON body given with --input, a workspace file removed after)
+  async function submitPullRequestReview({ projectId, url, event = 'comment', body = '' } = {}) {
+    const t = githubTarget(projectId, url);
+    const kind = REVIEW_EVENTS[event || 'comment'];
+    if (!kind) throw clientError(`${JSON.stringify(event)} is not a review: approve, request_changes or comment.`);
+    const comments = pullDrafts.readDraft(ctx.ws, url).comments.filter((c) => c.to === 'github' && c.path && c.line);
+    const text = String(body || '').trim();
+    // nothing to post (a retry after a published review): no call
+    if (kind === 'COMMENT' && !comments.length && !text) return { ok: true };
+    const file = path.join(ctx.ws.root, 'pulls', `review-${crypto.randomUUID()}.json`);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify({ event: kind, body: text, comments: comments.map((c) => ({ path: c.path, line: c.line, side: 'RIGHT', body: c.body })) }));
+    let r;
+    try {
+      r = await write('submit a review', ['api', ...github.apiHostArgs({ host: t.host }), `repos/${t.repo}/pulls/${t.id}/reviews`, '-X', 'POST', '--input', file]);
+    } finally { fs.rmSync(file, { force: true }); }
+    if (r.ok) pullDrafts.removeDraftTarget(ctx.ws, url, 'github');
+    return r;
+  }
+
+  function pullRequestDraft({ projectId, url } = {}) {
+    if (!projectList(projectId).length) throw clientError(`Project ${projectId} does not exist.`);
+    return pullDrafts.readDraft(ctx.ws, url);
+  }
+
+  function addPullRequestDraftComment({ projectId, url, comment } = {}) {
+    if (!projectList(projectId).length) throw clientError(`Project ${projectId} does not exist.`);
+    try { return pullDrafts.addDraftComment(ctx.ws, url, comment || {}); } catch (e) { throw clientError(e.message); }
+  }
+
+  function removePullRequestDraftComment({ projectId, url, id } = {}) {
+    if (!projectList(projectId).length) throw clientError(`Project ${projectId} does not exist.`);
+    return pullDrafts.removeDraftComment(ctx.ws, url, id);
+  }
+
+  // the draft's `agent` comments → a fix round of the run that opened the PR (the owner's own note: buildFixRequest)
+  async function sendPullRequestDraftToAgents({ projectId, url } = {}) {
+    if (!projectList(projectId).length) throw clientError(`Project ${projectId} does not exist.`);
+    const opened = runPr.runOfPull(runs.listRuns(ctx.ws.runs), url);
+    if (!opened) return { queued: false, error: 'No run opened this pull request: there are no agents to send the comments to.' };
+    const run = waitingRun({ runId: opened.runId ?? opened.id });
+    if (!run) return { queued: false, error: 'The run that opened this pull request is not waiting in its PR monitor: resume it to send the comments.' };
+    const notes = pullDrafts.readDraft(ctx.ws, url).comments.filter((c) => c.to === 'agent');
+    if (!notes.length) return { queued: false, error: 'The draft has no comment for the agents.' };
+    const note = notes.map((c) => `- ${c.path}${c.line ? `:${c.line}` : ''}: ${c.body}`).join('\n');
+    const fix = runPr.buildFixRequest({ note, round: (run.prFixRounds || 0) + 1 });
+    const by = await runPr.readLogin({ url }, { reader: reader() }).catch(() => null);
+    // the round's record names each comment (kind owner: its text is kept, no thread to reply on)
+    const requests = notes.map((c) => ({ id: c.id, kind: 'owner', author: by, file: c.path, line: c.line, body: c.body }));
+    const out = (await run.prFixFromApp({ prompt: fix.prompt, ids: [], note, by, requests })) || {};
+    if (out.queued) pullDrafts.removeDraftTarget(ctx.ws, url, 'agent');
+    return { queued: !!out.queued, ...(Number.isInteger(out.round) ? { round: out.round } : {}), ...(out.error ? { error: String(out.error) } : {}) };
+  }
+
   return {
+    addPullRequestDraftComment,
     closePullRequest,
+    commentPullRequest,
     listPullRequests,
     mergePullRequest,
     pullRequestDetail,
+    pullRequestDraft,
     pullRequestFiles,
     pullRequestFileViewed,
+    removePullRequestDraftComment,
+    replyPullRequestThread,
+    resolvePullRequestThread,
+    sendPullRequestDraftToAgents,
+    submitPullRequestReview,
   };
 };

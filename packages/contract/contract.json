@@ -1,5 +1,5 @@
 {
- "hash": "a6123a0cb6ff",
+ "hash": "5e26b27d1b43",
  "entries": [
   {
    "send": "agents-window:agent",
@@ -12266,6 +12266,62 @@
    }
   },
   {
+   "channel": "pulls:comment",
+   "method": "commentPullRequest",
+   "params": [
+    "projectId",
+    "url",
+    "body"
+   ],
+   "schema": {
+    "params": {
+     "type": "object",
+     "properties": {
+      "projectId": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 200,
+       "pattern": "^(?!\\.\\.?$)[^\\\\/\\u0000]+$",
+       "title": "project id",
+       "description": "A project id (projects/<projectId>.json)."
+      },
+      "url": {
+       "type": "string",
+       "maxLength": 500,
+       "description": "The pull/merge request's URL, as the list gave it."
+      },
+      "body": {
+       "type": "string",
+       "maxLength": 65000,
+       "description": "The text, in Markdown."
+      }
+     },
+     "required": [
+      "projectId",
+      "url",
+      "body"
+     ]
+    },
+    "result": {
+     "type": "object",
+     "properties": {
+      "ok": {
+       "type": [
+        "boolean",
+        "null"
+       ]
+      },
+      "error": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "ok"
+     ]
+    }
+   }
+  },
+  {
    "channel": "pulls:detail",
    "method": "pullRequestDetail",
    "params": [
@@ -12440,6 +12496,112 @@
            "kind",
            "at",
            "actor"
+          ]
+         }
+        },
+        "threads": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "properties": {
+           "id": {
+            "type": "string"
+           },
+           "path": {
+            "type": [
+             "string",
+             "null"
+            ]
+           },
+           "line": {
+            "type": [
+             "integer",
+             "null"
+            ]
+           },
+           "resolved": {
+            "type": [
+             "boolean",
+             "null"
+            ]
+           },
+           "comments": {
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "id": {
+               "type": "string"
+              },
+              "author": {
+               "type": "string"
+              },
+              "body": {
+               "type": "string"
+              },
+              "at": {
+               "type": [
+                "string",
+                "null"
+               ]
+              },
+              "agent": {
+               "type": [
+                "object",
+                "null"
+               ],
+               "properties": {
+                "round": {
+                 "type": "integer"
+                }
+               },
+               "required": [
+                "round"
+               ]
+              }
+             },
+             "required": [
+              "id",
+              "author",
+              "body"
+             ]
+            }
+           }
+          },
+          "required": [
+           "id",
+           "comments"
+          ]
+         }
+        },
+        "reviews": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "properties": {
+           "id": {
+            "type": "string"
+           },
+           "author": {
+            "type": "string"
+           },
+           "state": {
+            "type": "string"
+           },
+           "body": {
+            "type": "string"
+           },
+           "at": {
+            "type": [
+             "string",
+             "null"
+            ]
+           }
+          },
+          "required": [
+           "id",
+           "author",
+           "state"
           ]
          }
         },
@@ -12626,6 +12788,269 @@
         "error"
        ]
       }
+     ]
+    }
+   }
+  },
+  {
+   "channel": "pulls:draft",
+   "method": "pullRequestDraft",
+   "params": [
+    "projectId",
+    "url"
+   ],
+   "schema": {
+    "params": {
+     "type": "object",
+     "properties": {
+      "projectId": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 200,
+       "pattern": "^(?!\\.\\.?$)[^\\\\/\\u0000]+$",
+       "title": "project id",
+       "description": "A project id (projects/<projectId>.json)."
+      },
+      "url": {
+       "type": "string",
+       "maxLength": 500,
+       "description": "The pull/merge request's URL, as the list gave it."
+      }
+     },
+     "required": [
+      "projectId",
+      "url"
+     ]
+    },
+    "result": {
+     "type": "object",
+     "properties": {
+      "comments": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "id": {
+          "type": "string"
+         },
+         "path": {
+          "type": "string"
+         },
+         "line": {
+          "type": [
+           "integer",
+           "null"
+          ]
+         },
+         "body": {
+          "type": "string"
+         },
+         "to": {
+          "type": "string",
+          "enum": [
+           "agent",
+           "github"
+          ]
+         }
+        },
+        "required": [
+         "id",
+         "body",
+         "to"
+        ]
+       }
+      }
+     },
+     "required": [
+      "comments"
+     ]
+    }
+   }
+  },
+  {
+   "channel": "pulls:draftAdd",
+   "method": "addPullRequestDraftComment",
+   "params": [
+    "projectId",
+    "url",
+    "comment"
+   ],
+   "schema": {
+    "params": {
+     "type": "object",
+     "properties": {
+      "projectId": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 200,
+       "pattern": "^(?!\\.\\.?$)[^\\\\/\\u0000]+$",
+       "title": "project id",
+       "description": "A project id (projects/<projectId>.json)."
+      },
+      "url": {
+       "type": "string",
+       "maxLength": 500,
+       "description": "The pull/merge request's URL, as the list gave it."
+      },
+      "comment": {
+       "type": "object",
+       "properties": {
+        "path": {
+         "type": "string",
+         "maxLength": 1000,
+         "description": "The file's path."
+        },
+        "line": {
+         "type": "integer"
+        },
+        "body": {
+         "type": "string",
+         "maxLength": 65000,
+         "description": "The text, in Markdown."
+        },
+        "to": {
+         "type": "string",
+         "enum": [
+          "agent",
+          "github"
+         ]
+        }
+       },
+       "required": [
+        "body",
+        "to"
+       ]
+      }
+     },
+     "required": [
+      "projectId",
+      "url",
+      "comment"
+     ]
+    },
+    "result": {
+     "type": "object",
+     "properties": {
+      "comments": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "id": {
+          "type": "string"
+         },
+         "path": {
+          "type": "string"
+         },
+         "line": {
+          "type": [
+           "integer",
+           "null"
+          ]
+         },
+         "body": {
+          "type": "string"
+         },
+         "to": {
+          "type": "string",
+          "enum": [
+           "agent",
+           "github"
+          ]
+         }
+        },
+        "required": [
+         "id",
+         "body",
+         "to"
+        ]
+       }
+      }
+     },
+     "required": [
+      "comments"
+     ]
+    }
+   }
+  },
+  {
+   "channel": "pulls:draftRemove",
+   "method": "removePullRequestDraftComment",
+   "params": [
+    "projectId",
+    "url",
+    "id"
+   ],
+   "schema": {
+    "params": {
+     "type": "object",
+     "properties": {
+      "projectId": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 200,
+       "pattern": "^(?!\\.\\.?$)[^\\\\/\\u0000]+$",
+       "title": "project id",
+       "description": "A project id (projects/<projectId>.json)."
+      },
+      "url": {
+       "type": "string",
+       "maxLength": 500,
+       "description": "The pull/merge request's URL, as the list gave it."
+      },
+      "id": {
+       "type": "string",
+       "maxLength": 100,
+       "description": "The draft comment's id."
+      }
+     },
+     "required": [
+      "projectId",
+      "url",
+      "id"
+     ]
+    },
+    "result": {
+     "type": "object",
+     "properties": {
+      "comments": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "id": {
+          "type": "string"
+         },
+         "path": {
+          "type": "string"
+         },
+         "line": {
+          "type": [
+           "integer",
+           "null"
+          ]
+         },
+         "body": {
+          "type": "string"
+         },
+         "to": {
+          "type": "string",
+          "enum": [
+           "agent",
+           "github"
+          ]
+         }
+        },
+        "required": [
+         "id",
+         "body",
+         "to"
+        ]
+       }
+      }
+     },
+     "required": [
+      "comments"
      ]
     }
    }
@@ -13189,6 +13614,256 @@
     },
     "result": {
      "type": "object"
+    }
+   }
+  },
+  {
+   "channel": "pulls:reply",
+   "method": "replyPullRequestThread",
+   "params": [
+    "projectId",
+    "url",
+    "threadId",
+    "body"
+   ],
+   "schema": {
+    "params": {
+     "type": "object",
+     "properties": {
+      "projectId": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 200,
+       "pattern": "^(?!\\.\\.?$)[^\\\\/\\u0000]+$",
+       "title": "project id",
+       "description": "A project id (projects/<projectId>.json)."
+      },
+      "url": {
+       "type": "string",
+       "maxLength": 500,
+       "description": "The pull/merge request's URL, as the list gave it."
+      },
+      "threadId": {
+       "type": "string",
+       "maxLength": 200,
+       "description": "The review thread's node id (threads[].id of pulls:detail)."
+      },
+      "body": {
+       "type": "string",
+       "maxLength": 65000,
+       "description": "The text, in Markdown."
+      }
+     },
+     "required": [
+      "projectId",
+      "url",
+      "threadId",
+      "body"
+     ]
+    },
+    "result": {
+     "type": "object",
+     "properties": {
+      "ok": {
+       "type": [
+        "boolean",
+        "null"
+       ]
+      },
+      "error": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "ok"
+     ]
+    }
+   }
+  },
+  {
+   "channel": "pulls:resolveThread",
+   "method": "resolvePullRequestThread",
+   "params": [
+    "projectId",
+    "url",
+    "threadId",
+    "resolved"
+   ],
+   "schema": {
+    "params": {
+     "type": "object",
+     "properties": {
+      "projectId": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 200,
+       "pattern": "^(?!\\.\\.?$)[^\\\\/\\u0000]+$",
+       "title": "project id",
+       "description": "A project id (projects/<projectId>.json)."
+      },
+      "url": {
+       "type": "string",
+       "maxLength": 500,
+       "description": "The pull/merge request's URL, as the list gave it."
+      },
+      "threadId": {
+       "type": "string",
+       "maxLength": 200,
+       "description": "The review thread's node id (threads[].id of pulls:detail)."
+      },
+      "resolved": {
+       "type": [
+        "boolean",
+        "null"
+       ]
+      }
+     },
+     "required": [
+      "projectId",
+      "url",
+      "threadId"
+     ]
+    },
+    "result": {
+     "type": "object",
+     "properties": {
+      "ok": {
+       "type": [
+        "boolean",
+        "null"
+       ]
+      },
+      "error": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "ok"
+     ]
+    }
+   }
+  },
+  {
+   "channel": "pulls:sendToAgents",
+   "method": "sendPullRequestDraftToAgents",
+   "params": [
+    "projectId",
+    "url"
+   ],
+   "schema": {
+    "params": {
+     "type": "object",
+     "properties": {
+      "projectId": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 200,
+       "pattern": "^(?!\\.\\.?$)[^\\\\/\\u0000]+$",
+       "title": "project id",
+       "description": "A project id (projects/<projectId>.json)."
+      },
+      "url": {
+       "type": "string",
+       "maxLength": 500,
+       "description": "The pull/merge request's URL, as the list gave it."
+      }
+     },
+     "required": [
+      "projectId",
+      "url"
+     ]
+    },
+    "result": {
+     "type": "object",
+     "properties": {
+      "queued": {
+       "type": [
+        "boolean",
+        "null"
+       ]
+      },
+      "round": {
+       "type": "integer"
+      },
+      "error": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "queued"
+     ]
+    }
+   }
+  },
+  {
+   "channel": "pulls:submitReview",
+   "method": "submitPullRequestReview",
+   "params": [
+    "projectId",
+    "url",
+    "event",
+    "body"
+   ],
+   "schema": {
+    "params": {
+     "type": "object",
+     "properties": {
+      "projectId": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 200,
+       "pattern": "^(?!\\.\\.?$)[^\\\\/\\u0000]+$",
+       "title": "project id",
+       "description": "A project id (projects/<projectId>.json)."
+      },
+      "url": {
+       "type": "string",
+       "maxLength": 500,
+       "description": "The pull/merge request's URL, as the list gave it."
+      },
+      "event": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "enum": [
+        "approve",
+        "request_changes",
+        "comment",
+        null
+       ],
+       "description": "The review's verdict (comment by default)."
+      },
+      "body": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "maxLength": 65000,
+       "description": "The text, in Markdown."
+      }
+     },
+     "required": [
+      "projectId",
+      "url"
+     ]
+    },
+    "result": {
+     "type": "object",
+     "properties": {
+      "ok": {
+       "type": [
+        "boolean",
+        "null"
+       ]
+      },
+      "error": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "ok"
+     ]
     }
    }
   },

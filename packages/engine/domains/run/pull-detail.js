@@ -16,6 +16,11 @@
 // (reviews, commits and checks come with the next issues).
 // #227: the detail also answers files, diffs, commits, sinceReview and the viewed marks (pull-files.js reads them from
 // the platform); readPullDetailFiles answers pulls:files (one commit's changes, or one large file's whole diff).
+// #228: threads (every review thread, the resolved ones too, with all its comments: its own reviewThreads query, the
+// monitor's run-pr.js THREADS_QUERY stays as it is) and reviews ({ id, author, state, body, at }). A comment is the
+// agents' answer ({ round }) on a run's PR only: the run's reply text (run-pr.js isAgentReply) on a thread its fix
+// round asked for, posted after that ask; otherwise agent: null. Threads unread (no scope, GitLab) → []. The Review
+// shows #227's files and diffs.
 
 const path = require('path');
 const { parseTarget } = require('../../engine/probes');
@@ -30,11 +35,11 @@ const {
   readPullChanges,
   readPullFiles,
 } = require('./pull-files');
-const { readJson, runOfPull, urlKey } = require('./run-pr');
+const { isAgentReply, readJson, runOfPull, urlKey } = require('./run-pr');
 const { runEvents } = require('./runs');
 
 // gh pr view's --json fields of the detail (glab mr view returns its whole JSON)
-const DETAIL_FIELDS = 'body,labels,author,createdAt,changedFiles,latestReviews,reviews,commits,comments,statusCheckRollup';
+const DETAIL_FIELDS = 'body,labels,author,createdAt,changedFiles,latestReviews,reviews,commits,comments,statusCheckRollup,headRefOid';
 const TIMELINE_KINDS = ['checks', 'comment', 'commit', 'fix_round', 'gate', 'opened', 'review', 'run_started'];
 const GATE_STATUSES = ['approved', 'failed', 'passed', 'waiting'];
 const APP = 'craftorio';
@@ -137,6 +142,52 @@ function runEventsOf(events, run, gates, fixes) {
   return out;
 }
 
+// #228: every review thread with all its comments (run-pr.js THREADS_QUERY's call, with each comment's createdAt)
+const DETAIL_THREADS_QUERY = 'query($owner:String!,$name:String!,$n:Int!){repository(owner:$owner,name:$name){pullRequest(number:$n){reviewThreads(first:100){nodes{id isResolved path line comments(first:100){nodes{id author{login} body createdAt}}}}}}}';
+
+// a GitHub PR's review threads, raw (GitHub's order); [] when unread
+async function readThreads(t, reader) {
+  const [owner, name] = t.repo.split('/');
+  const args = ['api', 'graphql', ...github.apiHostArgs({ host: t.host }), '-f', `query=${DETAIL_THREADS_QUERY}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `n=${t.id}`];
+  return list(await Promise.resolve().then(() => reader(github.cli, args)).then((r) => r?.data?.repository?.pullRequest?.reviewThreads?.nodes, () => null));
+}
+
+// the run's fix rounds of this PR → Map(thread id → [{ round, at }]) (each round's ask, oldest first)
+function askedRounds(events, url) {
+  const key = urlKey(url);
+  const byThread = new Map();
+  for (const e of events) {
+    if (e.type !== 'pr.fix' || e.status !== 'requested' || (e.url && urlKey(e.url) !== key)) continue;
+    const ids = new Set([...list(e.ids), ...list(e.requests).map((q) => q?.thread)].filter(Boolean).map(String));
+    for (const id of ids) {
+      if (!byThread.has(id)) byThread.set(id, []);
+      byThread.get(id).push({ round: Number(e.round) || 1, at: Date.parse(e.ts) });
+    }
+  }
+  return byThread;
+}
+
+// raw threads → [{ id, path, line, resolved, comments: [{ id, author, body, at, agent }] }]; `asked` (askedRounds,
+// null on a PR no run opened) marks the agents' answers
+function threadsOf(raw, asked) {
+  return raw.filter((n) => n?.id).map((n) => {
+    const rounds = asked?.get(String(n.id)) || [];
+    const agentOf = (c) => {
+      if (!rounds.length || !isAgentReply(c.body)) return null;
+      const when = Date.parse(c.createdAt);
+      const r = rounds.filter((x) => !Number.isNaN(x.at) && x.at <= when).pop();
+      return r ? { round: r.round } : null;
+    };
+    const comments = list(n.comments?.nodes).map((c) => ({ id: String(c?.id || ''), author: actorOf(c?.author?.login), body: String(c?.body || ''), at: c?.createdAt || null, agent: agentOf(c || {}) }));
+    return { id: String(n.id), path: n.path ? String(n.path) : null, line: Number.isInteger(n.line) ? n.line : null, resolved: n.isResolved === true, comments };
+  });
+}
+
+// GitHub's reviews → [{ id, author, state, body, at }]
+const reviewsOf = (raw) => list(raw.reviews).filter((r) => r && typeof r === 'object').map((r) => ({
+  id: String(r.id || ''), author: actorOf(r.author?.login), state: String(r.state || ''), body: String(r.body || ''), at: r.submittedAt || null,
+}));
+
 // both sides in one list by time (a stable sort: same-time events keep the run's first)
 function mergeTimeline(...sides) {
   const ms = (e) => { const t = Date.parse(e.at); return Number.isNaN(t) ? Infinity : t; };
@@ -163,10 +214,13 @@ async function readPullDetail({ url, runs = [], runsDir = null, events = null, v
   const labels = list(raw.labels).map((l) => (typeof l === 'string' ? l : l?.name)).filter(Boolean).map(String);
   const reviewers = list(raw.latestReviews).filter((r) => r?.author?.login).map((r) => ({ login: actorOf(r.author.login), state: String(r.state || '') }));
   const body = raw.body ?? raw.description ?? null;
+  const onGithub = resolvePlatform(t.platform).id === github.id;
+  const rawThreads = onGithub ? await readThreads(t, reader) : [];
+  const reviews = onGithub ? reviewsOf(raw) : [];
   const r = runOfPull(runs, url);
   if (!r || !runsDir) {
     const changes = await readPullChanges(t, raw, { reader, viewed, actorOf, readError });
-    return { body, labels, reviewers, run: null, fixRounds: { used: 0, max: FIX_ROUNDS, tokens: 0 }, timeline: mergeTimeline(pullEvents(raw)), ...changes };
+    return { body, labels, reviewers, run: null, fixRounds: { used: 0, max: FIX_ROUNDS, tokens: 0 }, timeline: mergeTimeline(pullEvents(raw)), threads: threadsOf(rawThreads, null), reviews, ...changes };
   }
   const evs = runEventsOfPull(r, runsDir, events);
   const gates = gatesOf(evs);
@@ -178,6 +232,8 @@ async function readPullDetail({ url, runs = [], runsDir = null, events = null, v
     body, labels, reviewers, run,
     fixRounds: { used: fixes.used, max: FIX_ROUNDS, tokens: fixes.tokens },
     timeline: mergeTimeline(runEventsOf(evs, run, gates, fixes), pullEvents(raw)),
+    threads: threadsOf(rawThreads, askedRounds(evs, url)),
+    reviews,
     ...changes,
   };
 }

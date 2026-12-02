@@ -406,6 +406,8 @@ function buildFixRequest(/** @type {{ requests?: any[], ids?: any[], note?: stri
 
 // the reply the run leaves on a thread it fixed: the commit, and that an agent made it (the reviewer resolves it)
 const replyText = (commit) => `Addressed in ${String(commit || '').slice(0, 7) || 'a new commit'} by an AI agent (craftorio), at the repository owner's request. Resolving this thread is left to the reviewer.`;
+// #228: a comment with replyText's text (any commit) → true; the PR detail marks it as the agents' answer
+const isAgentReply = (body) => /^Addressed in .{1,40}? by an AI agent \(craftorio\)/.test(String(body || ''));
 const GH_REPLY = 'mutation($thread:ID!,$body:String!){addPullRequestReviewThreadReply(input:{pullRequestReviewThreadId:$thread,body:$body}){comment{id}}}';
 
 // One reply per fixed review thread (GitHub) / discussion (GitLab), through `run(cli, args)` → { exit_code, output };
@@ -751,9 +753,11 @@ module.exports = {
   defaultTitle,
   fetchPrMonitor,
   fetchPrState,
+  GH_REPLY,
   ghPrDisplay,
   glMrDisplay,
   groupPullRequests,
+  isAgentReply,
   listPulls,
   MAX_FIX_ROUNDS,
   mergeOptions,
@@ -776,6 +780,7 @@ module.exports = {
   readMergeRights,
   readMeta,
   readRepoVisibility,
+  replyText,
   replyToFixed,
   runOfPull,
   urlKey,

@@ -28,6 +28,12 @@
 //   that one; a merge or close changes only the pull request it names. #227: `gh api` REST reads of a pull's
 //   files, commits, reviews, a commit (its files, check runs, status) and a compare are answered from the pull's
 //   gh fields (restAnswer below).
+// - #228 (the PRs screen's review threads and review): in either file the review threads' query answers the asked
+//   pull's reviewThreads and `gh api repos/<o>/<r>/pulls/<n>/files` its e2eFiles; a one-PR file is listed by
+//   `gh pr list` as the pull request the threads were last read for (while its state matches). A reply, a
+//   resolution (or unresolution), a review (`… pulls/<n>/reviews --input <file>`) and a comment are recorded in
+//   prActions ({ action: 'reply' | 'resolve' | 'unresolve' | 'review' | 'comment', number, … }) and change the
+//   file; while the pull has e2eWriteError each one is refused with it (exit 1) and nothing is recorded.
 
 const fs = require('fs');
 const path = require('path');
@@ -110,7 +116,25 @@ if (process.env.CRAFTORIO_E2E_PR_FILE) {
     // (the PR file has no number: the reply records the one the threads were last read for, `-F n=<number>`)
     const asked = args[0] === 'api' && args[1] === 'graphql' && args.map((a) => /^n=(\d+)$/.exec(a)).find(Boolean);
     if (asked) threadsOf = Number(asked[1]);
-    if (args[0] === 'api' && args[1] === 'graphql' && args.some((a) => /reviewThreads/.test(a))) return { data: { repository: { pullRequest: { reviewThreads: { nodes: answer.reviewThreads || [] } } } } };
+    if (args[0] === 'api' && args[1] === 'graphql' && args.some((a) => /reviewThreads/.test(a))) {
+      const pull = pullOf(answer, asked ? Number(asked[1]) : threadsOf);
+      if (pull.e2eReadError) throw new Error(pull.e2eReadError);
+      return { data: { repository: { pullRequest: { reviewThreads: { nodes: pull.reviewThreads || [] } } } } };
+    }
+    // #228: the pull's changed files with their patch (the REST answer)
+    const files = args[0] === 'api' && args.map((a) => /^repos\/[^/]+\/[^/]+\/pulls\/(\d+)\/files(\?.*)?$/.exec(a)).find(Boolean);
+    if (files) {
+      const pull = pullOf(answer, Number(files[1]));
+      if (pull.e2eReadError) throw new Error(pull.e2eReadError);
+      return pull.e2eFiles || [];
+    }
+    // #228: a one-PR file listed as the pull request the threads were last read for
+    if (!Array.isArray(answer.pulls) && args[0] === 'pr' && args[1] === 'list') {
+      if (!threadsOf) return [];
+      const repo = flag(args, '--repo') || '';
+      const url = /^https?:/.test(repo) ? `${repo}/pull/${threadsOf}` : `https://${repo.includes('/') && repo.split('/').length > 2 ? repo : `github.com/${repo}`}/pull/${threadsOf}`;
+      return pullsListed([{ title: `Pull request #${threadsOf}`, url, ...answer, number: threadsOf }], args);
+    }
     const access = args[0] === 'api' && args.map((a) => /^repos\/[^/]+\/[^/]+\/collaborators\/([^/]+)\/permission$/.exec(a)).find(Boolean);
     if (access) return { permission: answer.e2ePermissions?.[access[1]] || 'read' };
     if (args[0] === 'api' && args.some((a) => /^repos\/[^/]+\/[^/]+$/.test(a))) return { permissions: { push: true, admin: answer.viewerCanBypass === true } };
@@ -194,21 +218,54 @@ if (process.env.CRAFTORIO_E2E_PR_FILE) {
     fs.writeFileSync(tmp, JSON.stringify(answer));
     fs.renameSync(tmp, answers);
   };
+  // #228: the pull request `number` of the file (a one-PR file is that one), and the file with it changed
+  const pullOf = (answer, number) => (Array.isArray(answer.pulls) ? answer.pulls.find((p) => p.number === number) || {} : answer);
+  const withPull = (answer, number, fn) => (Array.isArray(answer.pulls) ? { ...answer, pulls: answer.pulls.map((p) => (p.number === number ? fn(p) : p)) } : fn(answer));
+  // the pull holding a review thread → its number (a one-PR file: the one the threads were last read for)
+  const threadPull = (answer, thread) => (Array.isArray(answer.pulls)
+    ? answer.pulls.find((p) => (p.reviewThreads || []).some((t) => t.id === thread))?.number ?? null
+    : Number(answer.number) || threadsOf);
+  const argOf = (args, name) => args.map((a) => new RegExp(`^${name}=([\\s\\S]*)$`).exec(a)).find(Boolean)?.[1];
   // #811: a reply on a review thread (run-pr.js replyToFixed: `gh api graphql … -f thread=<id>`), recorded and added
-  // to the thread in the file, the thread left unresolved (resolving it is the reviewer's)
-  const replyOnThread = (args) => {
-    const thread = args.map((a) => /^thread=(.+)$/.exec(a)).find(Boolean)?.[1];
-    const body = args.map((a) => /^body=([\s\S]*)$/.exec(a)).find(Boolean)?.[1] || '';
+  // to the thread in the file, the thread left unresolved (resolving it is the reviewer's). #228: a resolution
+  // (resolveReviewThread / unresolveReviewThread) sets the thread's isResolved; e2eWriteError refuses either
+  const onThread = (args) => {
+    const thread = argOf(args, 'thread');
+    const body = argOf(args, 'body') || '';
+    const query = argOf(args, 'query') || '';
     const answer = readAnswer();
-    global.craftorioE2E.prActions.push({ action: 'reply', number: Number(answer.number) || threadsOf, thread });
-    const reviewThreads = (answer.reviewThreads || []).map((t) => (t.id !== thread ? t : {
-      ...t, comments: { nodes: [...(t.comments?.nodes || []), { id: `${thread}_reply`, author: { login: 'e2e-owner' }, body, createdAt: new Date().toISOString() }] },
-    }));
-    writeAnswer({ ...answer, reviewThreads });
+    const number = threadPull(answer, thread);
+    const pull = pullOf(answer, number);
+    if (pull.e2eWriteError) return { exit_code: 1, output: pull.e2eWriteError };
+    const resolve = /\b(un)?resolveReviewThread\b/.exec(query);
+    const action = resolve ? (resolve[1] ? 'unresolve' : 'resolve') : 'reply';
+    global.craftorioE2E.prActions.push({ action, number, thread });
+    const change = (t) => (resolve ? { ...t, isResolved: !resolve[1] } : {
+      ...t, comments: { nodes: [...(t.comments?.nodes || []), { id: `${thread}_reply_${(t.comments?.nodes || []).length}`, author: { login: 'e2e-owner' }, body, createdAt: new Date().toISOString() }] },
+    });
+    writeAnswer(withPull(answer, number, (p) => ({ ...p, reviewThreads: (p.reviewThreads || []).map((t) => (t.id !== thread ? t : change(t))) })));
+    return { exit_code: 0, output: '{}' };
+  };
+  // #228: a review (`gh api repos/<o>/<r>/pulls/<n>/reviews --input <file>`) or a comment (`… issues/<n>/comments`)
+  const onPullWrite = (args, [, kind, n]) => {
+    const number = Number(n);
+    const pull = pullOf(readAnswer(), number);
+    if (pull.e2eWriteError) return { exit_code: 1, output: pull.e2eWriteError };
+    if (kind === 'issues') {
+      global.craftorioE2E.prActions.push({ action: 'comment', number, body: argOf(args, 'body') || '' });
+      return { exit_code: 0, output: '{}' };
+    }
+    const at = args.indexOf('--input');
+    let review = {};
+    try { review = JSON.parse(fs.readFileSync(args[at + 1], 'utf8')); } catch { review = {}; }
+    const comments = (review.comments || []).map(({ path: file, line, body }) => ({ path: file, line, body }));
+    global.craftorioE2E.prActions.push({ action: 'review', number, event: review.event, comments });
     return { exit_code: 0, output: '{}' };
   };
   const runPrCommand = async (_cmd, args = []) => {
-    if (args[0] === 'api' && args[1] === 'graphql' && args.some((a) => /^thread=/.test(a))) return replyOnThread(args);
+    if (args[0] === 'api' && args[1] === 'graphql' && args.some((a) => /^thread=/.test(a))) return onThread(args);
+    const pullWrite = args[0] === 'api' && args.map((a) => /^repos\/[^/]+\/[^/]+\/(pulls|issues)\/(\d+)\/(reviews|comments)$/.exec(a)).find(Boolean);
+    if (pullWrite) return onPullWrite(args, pullWrite);
     const action = args[1];
     const number = pullNumber(args[2]);
     global.craftorioE2E.prActions.push(action === 'merge'

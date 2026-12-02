@@ -18,6 +18,7 @@ const {
   GATE_STATUSES,
   TIMELINE_KINDS,
 } = require('../../domains/run/pull-detail');
+const { DRAFT_TARGETS } = require('../../domains/run/pull-drafts');
 const {
   args,
   BOOL,
@@ -107,6 +108,15 @@ const DETAIL = shape({
   run: { ...shape({ id: STRING, workflow: ORNULL_TEXT, issue: ISSUE, gates: listOf(GATE) }, ['id', 'gates']), type: ['object', 'null'] },
   fixRounds: shape({ used: INT, max: INT, tokens: INT }, ['used', 'max']),
   timeline: listOf(shape({ kind: { type: 'string', enum: TIMELINE_KINDS }, at: STRING, actor: STRING }, ['kind', 'at', 'actor'])),
+  // #228: every review thread (resolved ones too) with all its comments; agent: { round } marks a run's answer
+  threads: listOf(shape({
+    id: STRING,
+    path: ORNULL_TEXT,
+    line: ORNULL_INT,
+    resolved: FLAG,
+    comments: listOf(shape({ id: STRING, author: STRING, body: STRING, at: ORNULL_TEXT, agent: { ...shape({ round: INT }, ['round']), type: ['object', 'null'] } }, ['id', 'author', 'body'])),
+  }, ['id', 'comments'])),
+  reviews: listOf(shape({ id: STRING, author: STRING, state: STRING, body: STRING, at: ORNULL_TEXT }, ['id', 'author', 'state'])),
   files: FILES,
   diffs: DIFFS,
   commits: COMMITS,
@@ -114,6 +124,13 @@ const DETAIL = shape({
   changesError: ORNULL_TEXT,
 }, ['labels', 'reviewers', 'run', 'fixRounds', 'timeline']);
 const DETAIL_ERROR = shape({ error: STRING }, ['error']);
+// #228: the review actions' answers and the draft (domains/run/pull-drafts.js)
+const WRITE_RESULT = shape({ ok: FLAG, error: STRING }, ['ok']);
+const THREAD_ID = text(200, 'The review thread\'s node id (threads[].id of pulls:detail).');
+const BODY = text(65000, 'The text, in Markdown.');
+const DRAFT = shape({
+  comments: listOf(shape({ id: STRING, path: STRING, line: ORNULL_INT, body: STRING, to: { type: 'string', enum: DRAFT_TARGETS } }, ['id', 'body', 'to'])),
+}, ['comments']);
 
 module.exports = (ctx) => [
   // → { projects: [{ projectId, name, platform, repo, error, reason, counts: { open, merged, closed }, pulls,
@@ -188,5 +205,81 @@ module.exports = (ctx) => [
       result: OBJECT,
     },
     fn: async (opts) => ctx.pullRequestFileViewed(opts),
+  },
+  // #228: a comment on the PR's conversation → { ok, error? } (a refusal for permission says so)
+  {
+    channel: 'pulls:comment',
+    method: 'commentPullRequest',
+    params: ['projectId', 'url', 'body'],
+    schema: { params: args({ projectId: PROJECT_ID, url: URL_ARG, body: BODY }, ['projectId', 'url', 'body']), result: WRITE_RESULT },
+    fn: async (opts) => ctx.commentPullRequest(opts),
+  },
+  // #228: a reply on a review thread → { ok, error? }
+  {
+    channel: 'pulls:reply',
+    method: 'replyPullRequestThread',
+    params: ['projectId', 'url', 'threadId', 'body'],
+    schema: { params: args({ projectId: PROJECT_ID, url: URL_ARG, threadId: THREAD_ID, body: BODY }, ['projectId', 'url', 'threadId', 'body']), result: WRITE_RESULT },
+    fn: async (opts) => ctx.replyPullRequestThread(opts),
+  },
+  // #228: resolves a review thread (resolved false: unresolves it) → { ok, error? }
+  {
+    channel: 'pulls:resolveThread',
+    method: 'resolvePullRequestThread',
+    params: ['projectId', 'url', 'threadId', 'resolved'],
+    schema: { params: args({ projectId: PROJECT_ID, url: URL_ARG, threadId: THREAD_ID, resolved: FLAG }, ['projectId', 'url', 'threadId']), result: WRITE_RESULT },
+    fn: async (opts) => ctx.resolvePullRequestThread(opts),
+  },
+  // #228: one review (approve / request changes / comment) with the body and the draft's `github` comments; they
+  // leave the draft once posted (a retry posts nothing twice) → { ok, error? }
+  {
+    channel: 'pulls:submitReview',
+    method: 'submitPullRequestReview',
+    params: ['projectId', 'url', 'event', 'body'],
+    schema: {
+      params: args({ projectId: PROJECT_ID, url: URL_ARG, event: choice(['approve', 'request_changes', 'comment'], 'The review\'s verdict (comment by default).'), body: orNull(BODY) }, ['projectId', 'url']),
+      result: WRITE_RESULT,
+    },
+    fn: async (opts) => ctx.submitPullRequestReview(opts),
+  },
+  // #228: the PR's review draft, kept by the app → { comments: [{ id, path, line, body, to: agent | github }] }
+  {
+    channel: 'pulls:draft',
+    method: 'pullRequestDraft',
+    params: ['projectId', 'url'],
+    schema: { params: args({ projectId: PROJECT_ID, url: URL_ARG }, ['projectId', 'url']), result: DRAFT },
+    fn: async (opts) => ctx.pullRequestDraft(opts),
+  },
+  // #228: adds a comment on a diff line to the draft → the draft
+  {
+    channel: 'pulls:draftAdd',
+    method: 'addPullRequestDraftComment',
+    params: ['projectId', 'url', 'comment'],
+    schema: {
+      params: args({
+        projectId: PROJECT_ID,
+        url: URL_ARG,
+        comment: args({ path: text(1000, 'The file\'s path.'), line: INT, body: BODY, to: { type: 'string', enum: DRAFT_TARGETS } }, ['body', 'to']),
+      }, ['projectId', 'url', 'comment']),
+      result: DRAFT,
+    },
+    fn: async (opts) => ctx.addPullRequestDraftComment(opts),
+  },
+  // #228: removes a draft comment by its id → the draft
+  {
+    channel: 'pulls:draftRemove',
+    method: 'removePullRequestDraftComment',
+    params: ['projectId', 'url', 'id'],
+    schema: { params: args({ projectId: PROJECT_ID, url: URL_ARG, id: text(100, 'The draft comment\'s id.') }, ['projectId', 'url', 'id']), result: DRAFT },
+    fn: async (opts) => ctx.removePullRequestDraftComment(opts),
+  },
+  // #228: the draft's `agent` comments → a fix round of the run that opened the PR (waiting in its PR monitor);
+  // a PR no run opened is refused → { queued, round?, error? }
+  {
+    channel: 'pulls:sendToAgents',
+    method: 'sendPullRequestDraftToAgents',
+    params: ['projectId', 'url'],
+    schema: { params: args({ projectId: PROJECT_ID, url: URL_ARG }, ['projectId', 'url']), result: shape({ queued: FLAG, round: INT, error: STRING }, ['queued']) },
+    fn: async (opts) => ctx.sendPullRequestDraftToAgents(opts),
   },
 ];
