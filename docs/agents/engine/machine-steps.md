@@ -62,7 +62,7 @@ The steps without an agent besides the suite (the SDLC post-flow's `record_docs`
     human log) has node's coverage table, `coverage/coverage-summary.md` (totals and the changed
     files' coverage, `packages/engine/domains/evidence/coverage-summary.js`) is saved as a Tests artifact and the output gets
     `coverage { lines, branches, functions, files, path }`. No model call. Only an execution of the
-    whole suite measures it: a round of selected files (`scope: affected`, the focused run of
+    whole suite measures it: a round of selected files (`scope: affected`, narrowed after a red round to its failed files plus what the commits since it reach, #234 in [suite-step.md](suite-step.md); the focused run of
     `scope: failed`, a step's `files:`) runs bare, so the report is the last whole run's (on this
     repository coverage made the suite about a quarter slower: 270 s bare, 341 s with it, 2026-11-25).
   - **`result.md`** (#225): `finish` writes the run's result summary (`packages/engine/domains/evidence/result-summary.js`: status,
