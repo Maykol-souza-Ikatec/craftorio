@@ -37,30 +37,6 @@
   const url = (n) => `https://github.com/${repo}/pull/${n}`;
   const details = {
     909: {
-      body: 'Closes #902. The menu lost its count when the language changed: relabelNav rewrites the label after paintMenu.',
-      labels: ['bug'],
-      reviewers: [{ login: 'eduardogalbiati', state: 'CHANGES_REQUESTED' }],
-      run: {
-        id: '7f67', workflow: 'Fix', issue: 902,
-        gates: [
-          { name: 'plan', status: 'approved', by: 'eduardogalbiati', at: ago(476) },
-          { name: 'tests', status: 'passed', by: 'tests', at: ago(469) },
-          { name: 'code review', status: 'passed', by: 'reviewer', at: ago(467) },
-          { name: 'screenshots', status: 'passed', by: 'evidence', at: ago(466) },
-        ],
-      },
-      fixRounds: { used: 1, max: 3, tokens: 18000 },
-      timeline: [
-        { kind: 'run_started', at: ago(480), actor: 'craftorio', issue: 902, agents: 'PO, dev, tests, reviewer' },
-        { kind: 'gate', at: ago(476), actor: 'eduardogalbiati', name: 'plan', status: 'approved' },
-        { kind: 'gate', at: ago(469), actor: 'tests', name: 'tests', status: 'passed', note: '412 tests · 1 new' },
-        { kind: 'gate', at: ago(467), actor: 'reviewer', name: 'code review', status: 'passed', note: 'no findings' },
-        { kind: 'opened', at: ago(466), actor: 'craftorio-bot', commits: 2, files: 4 },
-        { kind: 'checks', at: ago(458), actor: 'GitHub Actions', status: 'passed', passed: 12, total: 12 },
-        { kind: 'review', at: ago(322), actor: 'eduardogalbiati', state: 'CHANGES_REQUESTED', requests: 2 },
-        { kind: 'fix_round', at: ago(310), actor: 'craftorio-bot', round: 1, commit: 'a1b2c3d' },
-        { kind: 'checks', at: ago(2), actor: 'GitHub Actions', status: 'running', passed: 9, total: 12 },
-      ],
       threads: [
         { id: 'PRRT_1', path: 'fronts/build/views/pulls/pulls.js', line: 44, resolved: false, comments: [
           { id: 'c1', author: 'eduardogalbiati', body: 'This removes and recreates the badge on every read; could it just change the number?', at: ago(322), agent: null },

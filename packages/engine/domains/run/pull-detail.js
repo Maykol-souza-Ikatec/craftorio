@@ -4,8 +4,11 @@
 // details[number] contract: { body, labels: [name], reviewers: [{ login, state }],
 // run: { id, workflow, issue, gates: [{ name, status, by, at }] } | null, fixRounds: { used, max, tokens },
 // timeline: [{ kind, at, actor, ... }] }.
-// - The run is the one that opened the PR (the newest run whose PR has the same URL: run-pr.js listPulls' rule); its
-//   gates are its approvals (approval.requested → approval.resolved), its fix rounds its pr.fix events (pr-card foldFix).
+// - The run is the one that opened the PR (run-pr.js runOfPull, listPulls' rule); its gates are its approvals
+//   (approval.requested → approval.resolved), its fix rounds its pr.fix events (pr-card foldFix, roundsTaken).
+// - A gate's status: a yes/no gate records `approved`, a choice gate (the Feature workflow's) its `choice`; a refusal
+//   (approved false, or a choice in REFUSED_CHOICES: the bundled workflows' stop, reject, changes…) is failed, any
+//   other answer (approve, continue, retry…) approved. Assumption: a custom workflow's own choice ids count as approved.
 // - The timeline merges the PR's events (opened, comments, reviews, commits, the checks) with the run's (started,
 //   gates, fix rounds) by time; every event names its actor.
 // - A PR the platform cannot read (deleted, no access, an invalid URL) answers { error } in words, never rejects.
@@ -16,8 +19,8 @@ const path = require('path');
 const { parseTarget } = require('../../engine/probes');
 const github = require('@craftorio/shared/platforms/github');
 const { resolvePlatform } = require('@craftorio/shared/platforms');
-const { FIX_ROUNDS, foldFix } = require('@craftorio/shared/pr-card');
-const { readJson, urlKey } = require('./run-pr');
+const { FIX_ROUNDS, foldFix, roundsTaken } = require('@craftorio/shared/pr-card');
+const { readJson, runOfPull, urlKey } = require('./run-pr');
 const { runEvents } = require('./runs');
 
 // gh pr view's --json fields of the detail (glab mr view returns its whole JSON)
@@ -42,11 +45,18 @@ function readError(e) {
   return `The pull request cannot be read: ${msg}`;
 }
 
-// the newest run (listRuns: newest first) that opened this PR, or null
-function runOfPull(runs, url) {
-  const key = urlKey(url);
-  return list(runs).find((r) => key && urlKey(r?.pr?.url) === key) || null;
-}
+// a choice gate's answers that refuse (the bundled workflows' ids)
+const REFUSED_CHOICES = [
+  'abort',
+  'cancel',
+  'changes',
+  'discard',
+  'reject',
+  'revise',
+  'stop',
+];
+// an approval.resolved → approved | failed
+const resolvedStatus = (e) => (e.approved === false || REFUSED_CHOICES.includes(String(e.choice ?? '').toLowerCase()) ? 'failed' : 'approved');
 
 // a run's approvals → gates [{ name, status, by, at }] (run-analysis.js pairs them the same way); a withdrawn
 // question is no gate, an open one is waiting
@@ -59,7 +69,7 @@ function gatesOf(events) {
       const r = asked.get(e.approval_id);
       asked.delete(e.approval_id);
       if (e.withdrawn) continue;
-      gates.push({ name: String(r.step_id || e.step_id || ''), status: e.approved === false ? 'failed' : 'approved', by: e.by ? String(e.by) : null, at: e.ts || null });
+      gates.push({ name: String(r.step_id || e.step_id || ''), status: resolvedStatus(e), by: e.by ? String(e.by) : null, at: e.ts || null });
     }
   }
   for (const r of asked.values()) gates.push({ name: String(r.step_id || ''), status: 'waiting', by: null, at: r.ts || null });
@@ -76,7 +86,7 @@ function fixesOf(events, url) {
     foldFix(rounds, e);
     lastAt.set(Number(e.round) || rounds.length, e.ts);
   }
-  const used = rounds.reduce((n, f) => Math.max(n, Number(f.round) || 0), 0);
+  const used = roundsTaken(rounds);
   const tokens = rounds.reduce((n, f) => n + (Number(f.tokens) || 0), 0);
   return { rounds: rounds.map((f) => ({ ...f, at: lastAt.get(f.round) || null })), used, tokens };
 }
@@ -167,5 +177,7 @@ module.exports = {
   GATE_STATUSES,
   mergeTimeline,
   readPullDetail,
+  REFUSED_CHOICES,
+  resolvedStatus,
   TIMELINE_KINDS,
 };

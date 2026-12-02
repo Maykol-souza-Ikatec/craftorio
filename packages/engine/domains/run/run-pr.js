@@ -498,6 +498,19 @@ const DEPENDABOT = /dependabot/i;
 const emptyGroups = () => ({ needYou: [], waiting: [], others: [] });
 const urlKey = (url) => String(url || '').trim().replace(/\/+$/, '').toLowerCase();
 
+// #812 / #226: the run that opened each PR, by urlKey: the first run (runs newest first: the newest) whose PR has
+// that URL; the one rule of the PRs list's runId and the detail's run
+function runsByPull(runs) {
+  const byKey = new Map();
+  for (const r of Array.isArray(runs) ? runs : []) {
+    const key = urlKey(r?.pr?.url);
+    if (key && !byKey.has(key)) byKey.set(key, r);
+  }
+  return byKey;
+}
+// the run entry that opened the PR `url`, or null
+const runOfPull = (runs, url) => runsByPull(runs).get(urlKey(url)) || null;
+
 // #812: one PR's group by itself
 function pullGroup(pull) {
   if (!pull.runId || DEPENDABOT.test(String(pull.author || ''))) return 'others';
@@ -656,17 +669,13 @@ async function withCommits(p, at, page, reader) {
 // read next to the page (withCounts false: not read, null; the default tab, the Home and Merge / Close need none).
 // `groups` only hold the open state's PRs.
 async function listPulls(projects, { reader = readJson, runs = [], hasCli = (cli) => !!resolveCommand(cli), state = 'open', filters = {}, cursor = null, limit = null, withCounts = true } = {}) {
-  const runOf = new Map();
-  for (const r of Array.isArray(runs) ? runs : []) {
-    const key = urlKey(r?.pr?.url);
-    // runs.js listRuns' entries name their id runId
-    if (key && !runOf.has(key)) runOf.set(key, r.id ?? r.runId);
-  }
+  const runOf = runsByPull(runs);
   const which = PULL_STATES.includes(state) ? state : 'open';
   const f = filters && typeof filters === 'object' ? filters : {};
   const size = Number(limit) > 0 ? Math.floor(Number(limit)) : which === 'open' ? PULL_LIMIT : PAGE_LIMIT;
   const offset = cursorOffset(cursor);
-  const withRun = (x) => ({ ...x, runId: runOf.get(urlKey(x.url)) || null });
+  // runs.js listRuns' entries name their id runId
+  const withRun = (x) => { const r = runOf.get(urlKey(x.url)); return { ...x, runId: (r && (r.id ?? r.runId)) || null }; };
   const keep = (x) => (x.state === which || (which === 'open' && !prEnded(x.state))) && pullMatches(x, f);
   return Promise.all((Array.isArray(projects) ? projects : []).map(async (project) => {
     const out = { projectId: project?.id ?? null, platform: null, repo: null, error: null, reason: null, counts: null, pulls: [], groups: emptyGroups(), nextCursor: null };
@@ -768,6 +777,7 @@ module.exports = {
   readMeta,
   readRepoVisibility,
   replyToFixed,
+  runOfPull,
   urlKey,
   withRead,
   writeTitle,

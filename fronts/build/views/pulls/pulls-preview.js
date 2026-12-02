@@ -85,8 +85,7 @@
   // commits and review (empty for a PR the fixture does not detail)
   function detailOf(p) {
     const empty = { body: null, labels: [], reviewers: [], run: null, fixRounds: { used: 0, max: 3, tokens: 0 }, timeline: [], threads: [], reviews: [], files: [], diffs: {}, checks: [], commits: [], reviewDraft: { comments: [] }, sinceReview: { commits: [], files: [] } };
-    const fixture = { ...(data().details[p.number] || {}) };
-    for (const k of LIVE_PARTS) delete fixture[k];
+    const fixture = data().details[p.number] || {};
     const live = ui.detailFor === p.url && ui.detail ? ui.detail : {};
     const own = Object.fromEntries(LIVE_PARTS.filter((k) => live[k] != null).map((k) => [k, live[k]]));
     return { ...empty, ...fixture, ...own };
@@ -301,7 +300,7 @@
     if (ui.tab === 'files') return `<div class="pulls-tab-body">${rowsHtml(d.files, (f) => `<span class="pulls-kind pulls-kind-${kind(f.status)}">${kind(f.status)}</span><span class="mono text-cut" title="${esc(f.path)}">${esc(f.path)}</span>${f.fixRound ? pill('run', L('round_n', { round: f.fixRound })) : ''}`)}<div><button type="button" class="btn sm" data-pp-act="review">${esc(L('review_files'))}</button></div></div>`;
     if (ui.tab === 'checks') return `<div class="pulls-tab-body">${rowsHtml(d.checks, (c) => `${pill(BUCKET_TONE[c.bucket] || 'idle', L(`bucket.${c.bucket}`))}<span class="text-cut">${esc(c.name)}</span><span class="muted small pulls-push">${esc(duration(c.durationSec))}</span>`)}</div>`;
     if (ui.tab === 'commits') return `<div class="pulls-tab-body">${rowsHtml(d.commits, (c) => `<span class="text-cut">${esc(c.message)}</span><span class="muted small pulls-push">${esc(c.author)}</span>${pill(CI_TONE[c.ci] || 'idle', L(`ci.${c.ci}`))}<span class="mono small">${esc(c.sha)}</span>`)}</div>`;
-    return `<div class="pulls-tab-body">${rowsHtml(d.run?.gates || [], (g) => `${pill(['approved', 'passed'].includes(g.status) ? 'ok' : 'wait', L(`tag.${g.status}`))}<span>${esc(g.name)}</span><span class="muted small pulls-push">${esc(g.by)}</span>`)}</div>`;
+    return `<div class="pulls-tab-body">${rowsHtml(d.run?.gates || [], (g) => `${pill(gateTone(g.status), L(`tag.${g.status}`))}<span>${esc(g.name)}</span><span class="muted small pulls-push">${esc(g.by)}</span>`)}</div>`;
   }
 
   function tabCount(p, d, tab) {

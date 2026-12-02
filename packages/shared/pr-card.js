@@ -261,6 +261,7 @@
     platformName,
     requestText,
     requests,
+    roundsTaken,
     rowHtml,
     setMerging,
     tileHtml,
