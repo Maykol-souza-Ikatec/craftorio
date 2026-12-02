@@ -107,6 +107,7 @@ if (process.env.CRAFTORIO_E2E_PR_FILE) {
   const answers = path.resolve(path.dirname(process.env.CRAFTORIO_WORKSPACE), process.env.CRAFTORIO_E2E_PR_FILE);
   const readAnswer = () => JSON.parse(fs.readFileSync(answers, 'utf8'));
   let threadsOf = null; // #811: the PR number the review threads were last read for
+  let threadsRepo = null; // #228: the `<owner>/<name>` they were read in (the simulated run's PR: acme/app)
   // #810: the repository's permissions (bypass only with the file's viewerCanBypass) and the signed-in account
   const readPrJson = async (_cmd, args = []) => {
     const answer = readAnswer();
@@ -116,6 +117,9 @@ if (process.env.CRAFTORIO_E2E_PR_FILE) {
     // (the PR file has no number: the reply records the one the threads were last read for, `-F n=<number>`)
     const asked = args[0] === 'api' && args[1] === 'graphql' && args.map((a) => /^n=(\d+)$/.exec(a)).find(Boolean);
     if (asked) threadsOf = Number(asked[1]);
+    // #228: and its repository (`-f owner=<o> -f name=<n>`): the run's PR, whatever the project's remote
+    const field = (name) => args.map((a) => new RegExp(`^${name}=(.+)$`).exec(a)).find(Boolean)?.[1];
+    if (asked && field('owner') && field('name')) threadsRepo = `${field('owner')}/${field('name')}`;
     if (args[0] === 'api' && args[1] === 'graphql' && args.some((a) => /reviewThreads/.test(a))) {
       const pull = pullOf(answer, asked ? Number(asked[1]) : threadsOf);
       if (pull.e2eReadError) throw new Error(pull.e2eReadError);
@@ -128,10 +132,11 @@ if (process.env.CRAFTORIO_E2E_PR_FILE) {
       if (pull.e2eReadError) throw new Error(pull.e2eReadError);
       return pull.e2eFiles || [];
     }
-    // #228: a one-PR file listed as the pull request the threads were last read for
+    // #228: a one-PR file listed as the pull request the threads were last read for, in their repository (its
+    // URL is the run's PR's, which names the run in the list and the detail), else in the --repo asked
     if (!Array.isArray(answer.pulls) && args[0] === 'pr' && args[1] === 'list') {
       if (!threadsOf) return [];
-      const repo = flag(args, '--repo') || '';
+      const repo = threadsRepo || flag(args, '--repo') || '';
       const url = /^https?:/.test(repo) ? `${repo}/pull/${threadsOf}` : `https://${repo.includes('/') && repo.split('/').length > 2 ? repo : `github.com/${repo}`}/pull/${threadsOf}`;
       return pullsListed([{ title: `Pull request #${threadsOf}`, url, ...answer, number: threadsOf }], args);
     }
