@@ -89,3 +89,10 @@ test('#147 the Night watch\'s day reference counts a scaled workflow\'s ceiling'
   fs.writeFileSync(path.join(dir, 'b.yaml'), 'orchestrator:\n  limits:\n    context_per_point: 8M\n    context_floor: 20M\n    context_ceiling: 120M\n');
   assert.equal(nightLimits.dayReference(dir, {}).context, 120e6);
 });
+
+test('#147 the Night watch\'s day reference counts a scaled workflow without a ceiling at complexity 3', (t) => {
+  const dir = tmp(t);
+  fs.writeFileSync(path.join(dir, 'a.yaml'), 'orchestrator:\n  limits:\n    max_total_context: 10M\n');
+  fs.writeFileSync(path.join(dir, 'b.yaml'), 'orchestrator:\n  limits:\n    context_per_point: 8M\n');
+  assert.equal(nightLimits.dayReference(dir, {}).context, 24e6);
+});
