@@ -64,6 +64,11 @@ const STATES = {
   "someone else's review": () => ({ mergeable: 'MERGEABLE', mergeStateStatus: 'BLOCKED', statusCheckRollup: passed, reviewDecision: 'REVIEW_REQUIRED', latestReviews: [], reviewRequests: [{ login: 'maria' }] }),
 };
 
+// #230: a request's web URL: GitHub's …/pull/<n>, GitLab's …/-/merge_requests/<n> (the GitLab launch sets e2e.platform)
+const requestUrl = (e2e, number) => (e2e.platform === 'gitlab'
+  ? `${e2e.project.repo}/-/merge_requests/${number}`
+  : `${e2e.project.repo}/pull/${number}`);
+
 // "dependabot[bot]" is gh's app author; anyone else a person
 const authorOf = (who) => (/\[bot\]$/.test(who)
   ? { login: `app/${who.replace(/\[bot\]$/, '')}`, name: who.replace(/\[bot\]$/, ''), is_bot: true }
@@ -76,7 +81,7 @@ function pullOf(e2e, row) {
   return {
     number,
     title: row.title,
-    url: `${e2e.project.repo}/pull/${number}`,
+    url: requestUrl(e2e, number),
     author: authorOf(row.author || 'e2e-owner'),
     baseRefName: row.base || 'main',
     headRefName: row.head || `e2e/pr-${number}`,
@@ -474,14 +479,63 @@ function writeStoryRunOf(e2e, pull) {
 
 // | number | title | author | state (open / merged / closed) | by (who merged it) | hours ago (when) |
 // #226, optional: | labels (comma-separated) | run (yes: a run opened it) | read error (its detail fails with it) |
-Given('the app is open with these pull requests on the platform:', async ({ e2e }, table) => {
-  await e2e.open({ env: { CRAFTORIO_E2E_PR_FILE: PR_FILE } });
+async function seedPullsInState(e2e, table) {
   const rows = table.hashes();
   const pulls = rows.map((row) => pullInState(e2e, row));
   writePulls(e2e, pulls);
   rows.forEach((row, i) => { if (yes(row.run)) writeStoryRunOf(e2e, pulls[i]); });
   e2e.pulls = pulls;
   await reloadWithPulls(e2e);
+}
+
+Given('the app is open with these pull requests on the platform:', async ({ e2e }, table) => {
+  await e2e.open({ env: { CRAFTORIO_E2E_PR_FILE: PR_FILE } });
+  await seedPullsInState(e2e, table);
+});
+
+// ---- #230: the same screen on a GitLab project's merge requests ----------------------------------------
+//
+// The demo project's remote becomes https://gitlab.com/example/demo-app (its platform is the remote's:
+// packages/shared/platforms, gitlab.js), so the screen reads its merge requests through glab. The scenario's
+// requests are written in the same PR file and the same vocabulary as on GitHub (gh's fields, each url GitLab's
+// …/-/merge_requests/<n>), so #227's files and commits and #228's review threads are reused as they are; the fake
+// platform (features/support/electron-main.js) answers glab's commands from it, in GitLab's vocabulary (the feature's
+// comment lists them).
+const GITLAB_REPO = 'https://gitlab.com/example/demo-app';
+
+function moveProjectToGitLab(e2e) {
+  const root = path.join(__dirname, '..', '..');
+  const workspace = require(path.join(root, 'packages', 'engine', 'domains', 'workspace', 'workspace'));
+  const projects = require(path.join(root, 'packages', 'engine', 'domains', 'project', 'projects'));
+  const ws = workspace.setupWorkspace(path.join(e2e.scratch, 'workspace'), { persist: false });
+  const project = projects.updateProject(ws.projects, e2e.project.id, { repo: GITLAB_REPO });
+  e2e.project = { ...e2e.project, ...project, repo: GITLAB_REPO };
+  e2e.platform = 'gitlab';
+}
+
+// the same table as "the app is open with these pull requests on the platform:" (number, title, author, state, by,
+// hours ago, labels, run, read error), on a project whose remote is on GitLab
+Given('the app is open on a GitLab project with these merge requests:', async ({ e2e }, table) => {
+  await e2e.open({ env: { CRAFTORIO_E2E_PR_FILE: PR_FILE } });
+  moveProjectToGitLab(e2e);
+  await seedPullsInState(e2e, table);
+});
+
+// the screen's heading (h1) reads the platform's word ("MRs"), and nothing shown on it (nor the heading's tooltip)
+// says "pull request" or "PR": GitLab's words are "merge request" / "MR" (!<n> for a request's number). The screen's
+// tabs ("Merge requests" for the default one), its empty and loading texts, the Preview's list and the details
+// all follow the platform (menuLabel(currentPlatform()), the adapter's request noun).
+Then('the PRs screen is titled {string} and speaks of merge requests, never of pull requests', async ({ e2e }, title) => {
+  const page = e2e.window;
+  await expect(screen(page)).toBeVisible({ timeout: LOAD_TIMEOUT });
+  const heading = screen(page).getByRole('heading', { level: 1 });
+  await expect(heading).toHaveText(title, { timeout: READ_TIMEOUT });
+  await expect(heading).not.toHaveAttribute('title', /pull request|\bPRs?\b/i);
+  const shown = async () => (await screen(page).innerText()).replace(/\s+/g, ' ');
+  // (an issue's "#<n>" is GitLab's word too: only the request's words are checked)
+  await expect.poll(async () => (await shown()).match(/[^.]{0,40}(pull requests?|\bPRs?\b)[^.]{0,40}/i)?.[0] || null, {
+    timeout: READ_TIMEOUT, message: 'the screen shows no "pull request" nor "PR"',
+  }).toBeNull();
 });
 
 When('I open the PRs screen\'s Preview tab', async ({ e2e }) => {
@@ -594,7 +648,8 @@ When('I open the details of the pull request #{int} in the Preview', async ({ e2
   await expect(backButton(page).first()).toBeVisible({ timeout: READ_TIMEOUT });
 });
 
-// | title | body | labels (comma-separated) | reviewers (comma-separated) | GitHub (the link's URL) |, one per row
+// | title | body | labels (comma-separated) | reviewers (comma-separated) | GitHub or GitLab (the link's URL, the link
+// named after the platform: "GitHub ↗" / "GitLab ↗", #230) |, one per row
 Then('the pull request\'s details read:', async ({ e2e }, table) => {
   const page = e2e.window;
   const want = table.rowsHash();
@@ -605,10 +660,13 @@ Then('the pull request\'s details read:', async ({ e2e }, table) => {
   if (want.body) await expect(head).toContainText(want.body, { timeout: READ_TIMEOUT });
   for (const label of list(want.labels)) await expect(head.getByTestId('pull-detail-label').filter({ hasText: label }), `the label "${label}"`).toHaveCount(1);
   for (const who of list(want.reviewers)) await expect(head.getByTestId('pull-detail-reviewer').filter({ hasText: who }), `the reviewer "${who}"`).toHaveCount(1);
-  if (want.GitHub) {
-    const link = preview(page).getByRole('link', { name: /^GitHub/ }).first();
-    await expect(link).toBeVisible();
-    await expect(link).toHaveAttribute('href', want.GitHub);
+  for (const platform of ['GitHub', 'GitLab']) {
+    if (!want[platform]) continue;
+    const link = preview(page).getByRole('link', { name: new RegExp(`^${platform}`) }).first();
+    await expect(link, `the "${platform}" link`).toBeVisible();
+    await expect(link).toHaveAttribute('href', want[platform]);
+    const other = platform === 'GitHub' ? 'GitLab' : 'GitHub';
+    await expect(preview(page).getByRole('link', { name: new RegExp(`^${other}`) }), `no "${other}" link`).toHaveCount(0);
   }
 });
 
@@ -898,7 +956,7 @@ Given('the pull request #{int} on the platform has these review threads:', async
   const threads = rows.map((row, i) => {
     const id = `PRRT_e2e228_${number}_${i + 1}`;
     const line = Number(row.line);
-    const url = `${e2e.project.repo}/pull/${number}#discussion_r228${number}${i + 1}`;
+    const url = `${requestUrl(e2e, number)}#discussion_r228${number}${i + 1}`;
     const round = Number(String(row['answered in round'] || '').trim()) || 0;
     known[threadKey(row.author, row.file, line)] = { id, number, body: row.comment };
     const comments = [{ id: `PRRC_e2e228_${number}_${i + 1}`, databaseId: 228000 + i + 1, author: { login: row.author }, authorAssociation: 'COLLABORATOR', body: row.comment, url, createdAt: ago(STORY.changesAsked) }];

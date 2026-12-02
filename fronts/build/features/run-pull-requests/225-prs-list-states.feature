@@ -322,3 +322,83 @@ Feature: The PRs screen's Preview lists merged and closed pull requests too, wit
     When I search the Preview for "no such pull request"
     Then the Preview lists no pull request
     And the Preview says no pull request matches
+
+  # #230: the same screen on a GitLab project's merge requests.
+  # - Budget raise (e2e-suites.json, suite run-pull-requests): scenarios 16 -> 17, this scenario: a GitLab project is a
+  #   new starting state (the project's remote, the CLI and the platform's vocabulary all change), so no existing
+  #   scenario can carry it. stepDefinitions 108 -> 110 (+2): "the app is open on a GitLab project with these merge
+  #   requests:" (the launch differs: the project's remote is moved to GitLab) and "the PRs screen is titled {string}
+  #   and speaks of merge requests, never of pull requests" (no phrase checks the screen's wording). Every other step
+  #   is reused; "the pull request's details read:" now takes a GitLab row (the link named "GitLab", no "GitHub" one).
+  # - The launch: the demo project's remote becomes https://gitlab.com/example/demo-app, so its platform is GitLab and
+  #   the screen reads through glab. The requests are the same PR file (CRAFTORIO_E2E_PR_FILE, { pulls }) written in
+  #   gh's vocabulary as on GitHub (#225-#228's fields, each url https://gitlab.com/example/demo-app/-/merge_requests/<n>).
+  # - For the developer: the fake platform (features/support/electron-main.js, readPrJson / runPrCommand, whose first
+  #   argument is the CLI) answers glab's commands from that file, in GitLab's vocabulary:
+  #   `glab mr list --repo <url> [--merged | --closed | --all] --output json` (iid, title, web_url, state opened / merged /
+  #   closed, author.username, source_branch, target_branch, merged_by.username, merged_at, closed_at, labels,
+  #   detailed_merge_status) by the state flag, `glab mr view <n> --output json` the one MR (description, reviewers,
+  #   created_at), and the `glab api projects/<id or url-encoded path>/merge_requests/<iid>/…` reads the screen makes:
+  #   diffs or changes (new_path, old_path, new_file, deleted_file, diff from e2eFiles' patch), commits (id, title,
+  #   author_name, authored_date), a commit's diff and its pipeline status (e2eCi), approvals, and discussions from the
+  #   pull's reviewThreads (id, notes [{ author.username, body, created_at, position { new_path, new_line },
+  #   resolvable: true, resolved }]); `glab api user` answers { username: 'e2e-owner' }.
+  # - What GitLab lacks is said, not faked: a part the screen cannot read on GitLab says so in GitLab's words.
+  @issue-230
+  Scenario: On a GitLab project the screen speaks of merge requests, counts them by state, and a merge request's details show its run, its changes, its commits and its discussions, a resolved one too
+    Given the app is open on a GitLab project with these merge requests:
+      | number | title                             | author    | state  | by        | hours ago | labels      | run |
+      | 301    | Add a /health endpoint            | e2e-owner | open   |           |           | enhancement | yes |
+      | 302    | Paginate the orders list          | maria     | open   |           |           |             |     |
+      | 303    | Rate limit the login              | e2e-owner | merged | ana       | 3         |             |     |
+      | 304    | Spike: isolate runs in containers | e2e-owner | closed | e2e-owner | 30        |             |     |
+    And the pull request #301 on the platform has these review threads:
+      | file          | line | author | comment                              | resolved | answered in round |
+      | src/health.js | 12   | ana    | Return 503 when the database is down | no       | 1                 |
+      | src/health.js | 20   | maria  | Log why the check failed             | yes      |                   |
+    When I open "MRs" in the sidebar
+    Then the PRs screen is titled "MRs" and speaks of merge requests, never of pull requests
+    When I open the PRs screen's Preview tab
+    Then the Preview's state tabs read:
+      | state  | count |
+      | Open   | 2     |
+      | Merged | 1     |
+      | Closed | 1     |
+    And the Preview lists only the pull requests #301 and #302
+    And the PRs screen is titled "MRs" and speaks of merge requests, never of pull requests
+    When I open the details of the pull request #301 in the Preview
+    Then the pull request's details read:
+      | title     | Add a /health endpoint                                     |
+      | body      | Closes #3301.                                              |
+      | labels    | enhancement                                                |
+      | reviewers | ana                                                        |
+      | GitLab    | https://gitlab.com/example/demo-app/-/merge_requests/301   |
+    And the details show the run that opened the pull request, workflow "Feature" for the issue #3301, 1 of 5 fix rounds used, and its gates:
+      | gate            | status   | by        |
+      | developer check | approved | e2e-owner |
+    And the details show the review threads, the resolved ones collapsed:
+      | file          | line | author | comment                              | state    | agent's answer |
+      | src/health.js | 12   | ana    | Return 503 when the database is down | open     | round 1        |
+      | src/health.js | 20   | maria  | Log why the check failed             | resolved |                |
+    And the PRs screen is titled "MRs" and speaks of merge requests, never of pull requests
+    When I choose "Files changed" in the pull request's details
+    Then the details' files read:
+      | file                        | status   | additions | deletions |
+      | src/app.js                  | modified | 3         | 1         |
+      | src/health.js               | added    | 24        | 0         |
+      | test/health.test.js         | added    | 40        | 0         |
+      | fixtures/health-report.json | added    | 1200      | 0         |
+    When I open the file "src/app.js" in the details
+    Then the diff of "src/app.js" shows these lines:
+      | line | change  | text                                |
+      | 3    | added   | const health = require('./health'); |
+      | 6    | removed | app.listen(3000);                   |
+    When I choose "Commits" in the pull request's details
+    Then the details' commits read:
+      | message                               | author    | hours ago | CI     |
+      | Add the /health endpoint              | e2e-owner | 4         | passed |
+      | Test the /health endpoint             | e2e-owner | 4         | failed |
+      | Answer 503 while the database is down | e2e-owner | 3         | passed |
+    When I open the Preview's "Merged" tab
+    Then the Preview lists only the pull request #303
+    And the pull request #303 in the Preview says it was merged by "ana" 3 hours ago
