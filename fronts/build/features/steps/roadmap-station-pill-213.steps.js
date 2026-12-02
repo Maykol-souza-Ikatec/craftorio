@@ -80,7 +80,7 @@ Given('the roadmap has an item {string} waiting for me at the {string} station',
 // ---- the station's pill ------------------------------------------------------------------------------
 
 const stationOf = (page, title, name) => page.getByTestId('roadmap-item').filter({ hasText: title }).first()
-  .getByTestId('roadmap-pipeline').locator(`[data-testid="roadmap-station"][data-step="${name}"]`);
+  .getByTestId('roadmap-pipeline').locator(`[data-testid="roadmap-station"][data-step="${GATES[name] || name}"]`); // the pill of a run waiting after a station sits on the gate's station (data-step = the gate id)
 
 async function pillOf(page, title, name) {
   const station = stationOf(page, title, name);
