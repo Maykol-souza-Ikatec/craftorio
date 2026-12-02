@@ -1984,15 +1984,8 @@ steps:
       {% for r in wreuse %}- `{{ r.name }}` ({{ r.path }}:{{ r.line }}): {{ r.what }}{% if r.issue %} (for issue {{ r.issue }}){% endif %}
       {% endfor %}
       {% endif %}
-      {# #203: the previous round's non-blocking security notes (skills/security-review): never a new round for them #}
-      {% set prev_notes = steps | review_security_findings | security_notes %}
-      {% if prev_notes | length %}
-      Security notes of the previous review round (non-blocking, already carried to the run summary
-      and the PR body): do not raise them again in `security_findings`. A blocking security finding
-      the fix round did not resolve is raised again.
-      {% for n in prev_notes %}- {{ n.cwe }} ({{ n.severity }}) {{ n.file }}{% if n.line %}:{{ n.line }}{% endif %}
-      {% endfor %}
-      {% endif %}
+      {# #203: the earlier rounds' non-blocking security notes (skills/security-review): never a new round for them #}
+      {{ steps | security_notes_review }}
       {% endif %}
       {% if inputs.issues | length > 1 and vars.recheck != 'resolution' %}
       This run implements several issues: check the spec axis per issue, and set `issue` (its URL)
@@ -2140,7 +2133,7 @@ steps:
       # flag before this round). #630: with review multi_model, the second reviewer's changes_requested
       # sends it back too (both verdicts must approve). #203: so does a blocking security finding
       # (critical or high, high confidence, an exploit), even with an approval
-      - when: "output.results.reviewer.verdict == 'changes_requested' or output.results.second_reviewer.verdict == 'changes_requested' or (output.results.reviewer.security_findings or []) | security_blockers | length"
+      - when: "output.results.reviewer.verdict == 'changes_requested' or output.results.second_reviewer.verdict == 'changes_requested' or (output.results.reviewer.security_findings or []) | security_blockers | length or (output.results.second_reviewer.security_findings or []) | security_blockers | length"
         goto: develop
         set:
           ui_review_sent: "{% if (output.results.ui_reviewer.ui_findings or []) | selectattr('blocking') | list | length and vars.ui_review_returned != 'yes' %}yes{% else %}no{% endif %}"
@@ -3137,7 +3130,7 @@ outputs:
   security_notes:
     type: string
     description: "The code review's non-blocking security findings (CWE, severity, file:line, fix); empty when the review found none."
-    value: "{% set sn = steps | review_security_findings | security_notes %}{% if sn | length %}Security notes:{% for n in sn %}\n- {{ n.cwe }} ({{ n.severity }}, {{ n.confidence }} confidence) {{ n.file }}{% if n.line %}:{{ n.line }}{% endif %}: {{ n.fix }}{% endfor %}{% endif %}"
+    value: "{{ steps | security_notes_summary }}"
   # #651: what the post-flow (sdlc-record) writes in docs/work/<item>/test.md: the suite, the E2E
   # scenarios, the before/after screenshots and the axe check; 'not run' / [] when a step did not run
   evidence:

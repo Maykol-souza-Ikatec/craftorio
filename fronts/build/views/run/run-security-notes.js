@@ -1,34 +1,36 @@
 // @ts-check
 // #203: the run's "Security notes" in the Run screen's summary: the security findings the code review left without
-// blocking the run (its last code_review / review round's security_findings, output.results.reviewer for the
-// fan-out, output for a flat step), each with its CWE, severity and file:line, and a one-click "Send to Security tab"
+// blocking the run (every code_review / review round's notes, one per CWE + file + line, without the last round's
+// blockers), each with its CWE, severity and file:line, and a one-click "Send to Security tab"
 // (security:addReviewFinding → the project's Security tab, "from the review", private for a public repository,
-// #158). The blocking rule lives in packages/engine/domains/security/review-gate.js only: a blocker sent the run back,
-// and the channel refuses one. run.js calls securityNotesHtml / mountSecurityNotes from renderRunSummary; they use
-// app.js globals ($, esc, state, t, api, showToast, errMsg), read when called.
+// #158). The rule (which findings block, which reviewers and rounds carry them) is window.SecurityReview
+// (packages/shared/security-review.js), the engine's too: a blocker sent the run back, and the channel refuses one.
+// run.js calls securityNotesHtml / mountSecurityNotes from renderRunSummary; they use app.js globals ($, esc, state,
+// t, api, showToast, errMsg), read when called.
 
-const REVIEW_STEPS = ['code_review', 'review'];
-// the notes sent in this session: `${runId}\n${index}` → 'sending' | 'sent' (the summary redraws only when its HTML
-// changes, so the state lives here, not in the DOM)
+// the notes sent in this session: `${runId}\n${findingKey}` → 'sending' | 'sent' (the summary redraws only when its
+// HTML changes, so the state lives here, not in the DOM; the key stays with its note when a new round changes the list)
 const sentSecurityNotes = new Map();
+const securityNoteSentKey = (runId, f) => `${runId}\n${SecurityReview.findingKey(f)}`;
 
-// the last review round's security findings of a run ([] when none)
+// the Security notes of a run's review rounds, oldest round first ([] when none)
 function securityNotesOf(runId) {
-  let list = [];
+  const outputs = [];
+  let stepId = null;
   for (const e of state.runs.get(runId)?.events || []) {
-    if (e.type !== 'step.finished' || !REVIEW_STEPS.includes(e.step_id)) continue;
-    const out = e.output || {};
-    const found = out.results?.reviewer?.security_findings ?? out.security_findings;
-    if (Array.isArray(found)) list = found.filter((f) => f && typeof f === 'object');
+    if (e.type !== 'step.finished' || !SecurityReview.REVIEW_STEPS.includes(e.step_id)) continue;
+    if (!e.output || typeof e.output !== 'object') continue;
+    stepId = stepId || e.step_id;
+    if (e.step_id === stepId) outputs.push(e.output);
   }
-  return list;
+  return SecurityReview.roundsNotes(outputs);
 }
 
 function securityNotesHtml(runId) {
   const notes = securityNotesOf(runId);
   if (!notes.length) return '';
   const rows = notes.map((f, i) => {
-    const sent = sentSecurityNotes.get(`${runId}\n${i}`);
+    const sent = sentSecurityNotes.get(securityNoteSentKey(runId, f));
     const where = `${f.file || ''}${f.line ? `:${f.line}` : ''}`;
     const sev = String(f.severity || '');
     const sevClass = sev === 'critical' || sev === 'high' ? 'bad' : sev === 'medium' ? 'warn' : '';
@@ -49,10 +51,10 @@ function securityNotesHtml(runId) {
 // the send buttons of the summary box; `redraw` redraws the summary once a note was sent
 function mountSecurityNotes(box, r, redraw) {
   box.querySelectorAll('[data-security-note]').forEach((b) => (b.onclick = () => {
-    const i = Number(b.dataset.securityNote);
-    const key = `${r.id}\n${i}`;
-    const finding = securityNotesOf(r.id)[i];
-    if (!finding || sentSecurityNotes.has(key)) return;
+    const finding = securityNotesOf(r.id)[Number(b.dataset.securityNote)];
+    if (!finding) return;
+    const key = securityNoteSentKey(r.id, finding);
+    if (sentSecurityNotes.has(key)) return;
     sentSecurityNotes.set(key, 'sending');
     b.disabled = true;
     Promise.resolve()

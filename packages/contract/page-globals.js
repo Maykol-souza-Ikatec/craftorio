@@ -33,6 +33,8 @@ var RoadmapModel;
 var RoadmapSummary;
 /** @type {typeof import('../shared/run-progress-model')} */
 var RunProgress;
+/** @type {typeof import('../shared/security-review')} */
+var SecurityReview;
 /** @type {typeof import('../shared/i18n').t} */
 var t;
 /** @type {typeof import('../shared/time-zone')} */

@@ -1,58 +1,50 @@
 // @ts-check
-// The code review's security gate (#203, skills/security-review): which of the reviewer's `security_findings`
-// send the run back and which are only "Security notes". One rule, used by the template filters
-// (`security_blockers`, `security_notes`, `review_security_findings` in engine/run/templates.js, read by the
-// workflows' review transitions, prompts and PR body) and by the Security tab (security-findings.js applyReview):
-// a finding blocks only when its severity is critical or high, its confidence is high and it carries a concrete
-// exploit scenario; everything else never blocks.
+// The code review's security gate (#203, skills/security-review) on the engine side. The rule (which findings block,
+// which are notes, which reviewers and rounds carry them) lives in packages/shared/security-review.js, shared with the
+// Run screen; this file adds the texts the workflows render through the template filters of engine/run/templates.js
+// (`security_notes_review` for the next review round, `security_notes_pr` for the PR/MR body, `security_notes_summary`
+// for the run's `security_notes` output), so the six review prompts and the two PR prompts say it in one place.
+// Never a secret's value: a note carries its CWE, file:line and fix, never what the reviewer quoted.
 
 'use strict';
 
-const BLOCKING_SEVERITIES = [
-  'critical',
-  'high',
-];
+const rule = require('@craftorio/shared/security-review');
 
-// The review steps that may carry `security_findings`: `code_review` (feature, fix, security, the heroes) and
-// `review` (refactor.yaml), the first one a run has.
-const REVIEW_STEPS = [
-  'code_review',
-  'review',
-];
+const where = (n) => `${n.file || ''}${n.line ? `:${n.line}` : ''}`;
 
-const list = (findings) => (Array.isArray(findings) ? findings.filter((f) => f && typeof f === 'object') : []);
-
-/** @param {any} f */
-function isBlocker(f) {
-  return !!f && BLOCKING_SEVERITIES.includes(String(f.severity || '').toLowerCase())
-    && String(f.confidence || '').toLowerCase() === 'high'
-    && String(f.exploit ?? '').trim() !== '';
+/** The next review round's text: the notes of the earlier rounds, not raised again; '' before any note. */
+function reviewPrompt(steps) {
+  const notes = rule.reviewNotes(steps);
+  if (!notes.length) return '';
+  return ['Security notes of the earlier review rounds (non-blocking, already carried to the run summary',
+    'and the PR body): do not raise them again in `security_findings`. A blocking security finding',
+    'the last round did not resolve is raised again.',
+    ...notes.map((n) => `- ${n.cwe || ''} (${n.severity || ''}) ${where(n)}`)].join('\n');
 }
 
-/** The findings that send the run back ([] for a missing list). */
-const blockers = (findings) => list(findings).filter(isBlocker);
-/** Every other finding: the non-blocking Security notes ([] for a missing list). */
-const notes = (findings) => list(findings).filter((f) => !isBlocker(f));
-
-/** A review output's security findings: multi-agent (`results.reviewer`) or flat (code_review, refactor's review). */
-function outputFindings(output) {
-  if (!output || typeof output !== 'object') return [];
-  return list(output.results?.reviewer?.security_findings ?? output.security_findings);
+/** The PR/MR body's "Security notes" instruction, with one line per note; '' without a note. */
+function prBody(steps) {
+  const notes = rule.reviewNotes(steps);
+  if (!notes.length) return '';
+  return ['Add a "Security notes" section to the PR/MR body: the code review\'s non-blocking security findings, one line each (they do not block the merge; never a secret\'s value). In a public repository (`gh repo view --json visibility`, `glab repo view`) write only how many there are per severity: the details stay private (#158).',
+    ...notes.map((n) => `- ${n.cwe || ''} (${n.severity || ''}, ${n.confidence || ''} confidence) ${where(n)}: ${n.fix || ''}`)].join('\n');
 }
 
-/** The run's review step's security findings, from its `steps` ([] before a review answered). */
-function reviewFindings(steps) {
-  for (const id of REVIEW_STEPS) {
-    const output = steps?.[id]?.output;
-    if (output && typeof output === 'object') return outputFindings(output);
-  }
-  return [];
+/** The run's `security_notes` output: "Security notes:" and one line per note; '' without a note. */
+function summary(steps) {
+  const notes = rule.reviewNotes(steps);
+  if (!notes.length) return '';
+  return ['Security notes:', ...notes.map((n) => `- ${n.cwe || ''} (${n.severity || ''}, ${n.confidence || ''} confidence) ${where(n)}: ${n.fix || ''}`)].join('\n');
 }
 
 module.exports = {
-  blockers,
-  isBlocker,
-  notes,
-  outputFindings,
-  reviewFindings,
+  blockers: rule.blockers,
+  isBlocker: rule.isBlocker,
+  notes: rule.notes,
+  outputFindings: rule.outputFindings,
+  prBody,
+  reviewFindings: rule.reviewFindings,
+  reviewNotes: rule.reviewNotes,
+  reviewPrompt,
+  summary,
 };

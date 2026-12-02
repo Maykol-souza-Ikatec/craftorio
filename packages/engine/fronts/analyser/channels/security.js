@@ -367,7 +367,7 @@ module.exports = (ctx) => {
     const visibility = synced && synced !== p.repo ? 'unknown' : read;
     if (advisory) return { issue: null, issueUrl: null, where: 'advisory', visibility: read, ...(await fileAdvisory(p, group)) };
     const issue = issues.issueOf(group);
-    if (visibility !== 'unknown' && visibility !== 'public') {
+    if (!findings.keptLocal(visibility)) {
       const out = await ctx.fileSecurityIssue(p.id, { id: asked.id, ...issue });
       return { issue: out.issue, issueUrl: out.issueUrl, where: 'platform', visibility };
     }

@@ -778,15 +778,8 @@ steps:
       conventions, adds no new vulnerability and never contains a secret's value. Answer approved: true when it
       can go on; otherwise approved: false with one finding per line (file:line and what to change). A new
       vulnerability goes in `security_findings` (the security-review skill). Change nothing yourself.
-      {# #203: the previous round's non-blocking security notes (skills/security-review): never a new round for them #}
-      {% set prev_notes = steps | review_security_findings | security_notes %}
-      {% if prev_notes | length %}
-      Security notes of the previous review round (non-blocking, already carried to the run summary
-      and the PR body): do not raise them again in `security_findings`. A blocking security finding
-      the fix round did not resolve is raised again.
-      {% for n in prev_notes %}- {{ n.cwe }} ({{ n.severity }}) {{ n.file }}{% if n.line %}:{{ n.line }}{% endif %}
-      {% endfor %}
-      {% endif %}
+      {# #203: the earlier rounds' non-blocking security notes (skills/security-review): never a new round for them #}
+      {{ steps | security_notes_review }}
     transitions:
       - when: "output.approved and not ((output.security_findings or []) | security_blockers | length) and no_test_command and inputs.no_tests != 'ask' and inputs.kind == 'secret'"
         goto: rotation_gate

@@ -166,6 +166,13 @@ function applyRun(state, { toolId, raws, runStamp, now = new Date(), meta = {} }
 }
 
 /**
+ * #158: a finding of a repository with this visibility is filed locally, never as a platform issue: a public one or
+ * an unknown/missing visibility. The one rule for applyReview's `private` and the Security channel's fileGroup.
+ * @param {string | null | undefined} visibility
+ */
+const keptLocal = (visibility) => !visibility || visibility === 'public' || visibility === 'unknown';
+
+/**
  * #203: adds the code review's non-blocking security findings (review-gate.js notes: a blocker goes back to the
  * developer, never here) as code findings "from the review" (`source: 'review'`, the CWE as rule and id). The same
  * note from two review rounds is one finding (idOf/sameFinding); no tool reports it, so applyRun never marks it
@@ -189,7 +196,7 @@ function applyReview(state, { findings, runId = null, visibility = null, now = n
       title: f.title || `${cwe} in ${raw.file}`.trim(),
       fix: String(note.fix || f.fix || ''),
       runId: runId || f.runId || null,
-      private: visibility !== 'private',
+      private: keptLocal(visibility),
       lastSeen: at,
     };
   }
@@ -321,6 +328,7 @@ module.exports = {
   emptyState,
   fixGroupOf,
   isMalicious,
+  keptLocal,
   noteDone,
   packageKey,
   readState,

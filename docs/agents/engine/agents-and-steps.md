@@ -34,11 +34,14 @@ fields (references between steps, agents, transitions, groups) are the named rul
   (`vars.ui_review_returned`), and the fix round is reviewed again before test/suite/E2E/build.
   Security (#203): the reviewer's skill `code-review` pulls `security-review` (`uses:`) and the
   review step's output carries `security_findings`; only `security_blockers` (critical/high, high
-  confidence, a concrete exploit: `domains/security/review-gate.js`) go back to `develop` (in
+  confidence, a concrete exploit, of the last round and of either reviewer of `review: multi_model`:
+  `packages/shared/security-review.js`, shared by the engine and the Run screen) go back to `develop` (in
   feature, fix, security, refactor's `review` and both hero workflows). The rest are
-  `security_notes`: the next review round is told not to raise them again, `pr_open` / `ci`
-  write them as "Security notes" in the PR body, the run's `security_notes` output and the Run
-  summary list them (`run-security-notes.js`, sent to the Security tab by `security:addReviewFinding`).
+  `security_notes`, added up over every review round (one per CWE + file + line): the next review
+  round is told not to raise them again (`security_notes_review`), `pr_open` / `ci` write them as
+  "Security notes" in the PR body (`security_notes_pr`), the run's `security_notes` output
+  (`security_notes_summary`) and the Run summary list them (`run-security-notes.js`, sent to the
+  Security tab by `security:addReviewFinding`); the texts live in `domains/security/review-gate.js`.
   Its `evidence` step only collects evidence (no `ui_findings`, no way back to develop).
   Mockups (#670): when the issue embeds or links mockups (the `mockups` template filter,
   `ui-review-checks.js` `issueMockups`), develop copies them to `evidence/mockups/`, gets its own

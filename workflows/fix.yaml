@@ -525,7 +525,7 @@ outputs:
   security_notes:
     type: string
     description: "The code review's non-blocking security findings (CWE, severity, file:line, fix); empty when the review found none."
-    value: "{% set sn = steps | review_security_findings | security_notes %}{% if sn | length %}Security notes:{% for n in sn %}\n- {{ n.cwe }} ({{ n.severity }}, {{ n.confidence }} confidence) {{ n.file }}{% if n.line %}:{{ n.line }}{% endif %}: {{ n.fix }}{% endfor %}{% endif %}"
+    value: "{{ steps | security_notes_summary }}"
   evidence:
     type: object
     description: "The run's evidence (suite, e2e, screenshots, axe) for the post-flow's test.md row; a fix runs no E2E, screenshots or axe."

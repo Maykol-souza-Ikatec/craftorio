@@ -43,15 +43,8 @@ steps:
       (`git diff {{ inputs.base_branch }}...HEAD`): {{ steps.develop.output.summary }}
       {{ steps.secret_scan.output | secret_review }}
       {{ steps.dependency_check.output | dependency_review }}
-      {# #203: the previous round's non-blocking security notes (skills/security-review): never a new round for them #}
-      {% set prev_notes = steps | review_security_findings | security_notes %}
-      {% if prev_notes | length %}
-      Security notes of the previous review round (non-blocking, already carried to the run summary
-      and the PR body): do not raise them again in `security_findings`. A blocking security finding
-      the fix round did not resolve is raised again.
-      {% for n in prev_notes %}- {{ n.cwe }} ({{ n.severity }}) {{ n.file }}{% if n.line %}:{{ n.line }}{% endif %}
-      {% endfor %}
-      {% endif %}
+      {# #203: the earlier rounds' non-blocking security notes (skills/security-review): never a new round for them #}
+      {{ steps | security_notes_review }}
       Check that it does what the task asks, follows the project's conventions and has tests.
       Answer approved: true when it can go on; otherwise approved: false with one finding per line
       (file:line and what to change). Security findings go in `security_findings` (the security-review

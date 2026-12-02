@@ -54,9 +54,7 @@ steps:
       {% elif vars.tested == 'no test command' %}Nothing was tested in this run: the project has no test runner (#81). Say so in the PR/MR body ("Not tested: no test command"); never write that the tests failed or passed.
       {% endif %}
       {# #203: the code review's non-blocking security findings (review-gate.js notes) go in the PR/MR body #}
-      {% set sec_notes = steps | review_security_findings | security_notes %}{% if sec_notes | length %}Add a "Security notes" section to the PR/MR body: the code review's non-blocking security findings, one line each (they do not block the merge; never a secret's value). In a public repository (`gh repo view --json visibility`, `glab repo view`) write only how many there are per severity: the details stay private (#158).
-      {% for n in sec_notes %}- {{ n.cwe }} ({{ n.severity }}, {{ n.confidence }} confidence) {{ n.file }}{% if n.line %}:{{ n.line }}{% endif %}: {{ n.fix }}
-      {% endfor %}{% endif %}
+      {{ steps | security_notes_pr }}
       {% if inputs.mode == 'fork' %}Fork + PR: `origin` is the owner's fork, `upstream` the original repository (no push access to it).
       {% if inputs.parent_pr %}This branch builds on the earlier pull request {{ inputs.parent_pr }} (its parent branch: `{{ inputs.parent_branch }}`).
       0. Check whether it merged (`gh pr view {{ inputs.parent_pr }} --json state`, `glab mr view` on GitLab).
@@ -166,9 +164,7 @@ steps:
       {% elif vars.tested == 'no test command' %}Nothing was tested in this run: the project has no test runner (#81). Say so in the PR/MR body ("Not tested: no test command"); never write that the tests failed or passed.
       {% endif %}
       {# #203: the code review's non-blocking security findings (review-gate.js notes) go in the PR/MR body #}
-      {% set sec_notes = steps | review_security_findings | security_notes %}{% if sec_notes | length %}Add a "Security notes" section to the PR/MR body: the code review's non-blocking security findings, one line each (they do not block the merge; never a secret's value). In a public repository (`gh repo view --json visibility`, `glab repo view`) write only how many there are per severity: the details stay private (#158).
-      {% for n in sec_notes %}- {{ n.cwe }} ({{ n.severity }}, {{ n.confidence }} confidence) {{ n.file }}{% if n.line %}:{{ n.line }}{% endif %}: {{ n.fix }}
-      {% endfor %}{% endif %}
+      {{ steps | security_notes_pr }}
       {% if inputs.mode == 'fork' %}Fork + PR: `origin` is the owner's fork, `upstream` the original repository (no push access to it).
       {% if inputs.parent_pr %}This branch builds on the earlier pull request {{ inputs.parent_pr }} (its parent branch: `{{ inputs.parent_branch }}`).
       0. Check whether it merged (`gh pr view {{ inputs.parent_pr }} --json state`, `glab mr view` on GitLab). Merged:

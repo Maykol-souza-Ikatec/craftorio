@@ -151,6 +151,7 @@ const CHECKED = [
   'packages/shared/platforms/gitlab.js',
   'packages/shared/roadmap-model.js',
   'packages/shared/run-attempts.js',
+  'packages/shared/security-review.js',
   'packages/shared/tool-labels.js',
   'packages/shared/types.js',
   'packages/shared/ui-files.js',

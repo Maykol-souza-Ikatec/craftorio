@@ -696,15 +696,8 @@ steps:
       `verdict`: approved only when both answers are yes; otherwise changes_requested with the
       findings the developer must fix (one per problem, with the file and line). A security finding
       goes in `security_findings` (the security-review skill), not in `findings`.
-      {# #203: the previous round's non-blocking security notes (skills/security-review): never a new round for them #}
-      {% set prev_notes = steps | review_security_findings | security_notes %}
-      {% if prev_notes | length %}
-      Security notes of the previous review round (non-blocking, already carried to the run summary
-      and the PR body): do not raise them again in `security_findings`. A blocking security finding
-      the refactor round did not resolve is raised again.
-      {% for n in prev_notes %}- {{ n.cwe }} ({{ n.severity }}) {{ n.file }}{% if n.line %}:{{ n.line }}{% endif %}
-      {% endfor %}
-      {% endif %}
+      {# #203: the earlier rounds' non-blocking security notes (skills/security-review): never a new round for them #}
+      {{ steps | security_notes_review }}
     output_schema:
       type: object
       required: [verdict, same_behaviour, simpler_structure, before, after, findings]
