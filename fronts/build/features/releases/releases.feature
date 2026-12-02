@@ -14,16 +14,17 @@ Feature: Releases
 
   # Assumes the release history is stored in <workspace>/releases/<projectId>.json (see
   # fronts/build/features/steps/releases.steps.js); the demo's next release is what is merged locally: #11
-  # release lane (#220): out of @quarantine, run with CRAFTORIO_E2E_SLOW=1 (release, night)
+  # release lane (#220): out of @quarantine, run with CRAFTORIO_E2E_SLOW=1 (release, night); rewritten:
+  # "PRs" now sits between "Roadmap" and "Releases" in the sidebar, so Releases comes right after PRs
   @issue-260 @slow
   Scenario: The Releases screen lists the shipped releases and the next release, with editable notes
     Given the app is open
     And the project shipped the release "v0.9" with the issue "Export a run report as Markdown"
     When I open "Releases" in the sidebar
     Then the sidebar reads, top to bottom:
-      | entry        | items                                |
-      | Code & Build | Backlog, Roadmap, Releases, Sessions |
-    And "Releases" comes right after "Roadmap" in the sidebar
+      | entry        | items                                     |
+      | Code & Build | Backlog, Roadmap, PRs, Releases, Sessions |
+    And "Releases" comes right after "PRs" in the sidebar
     And the Releases list shows the release "v0.9" with its issues, cost and test results
     And the next release lists the issue "Crash when the workspace folder is renamed"
     When I write "Fixes the rename crash." in the next release's notes

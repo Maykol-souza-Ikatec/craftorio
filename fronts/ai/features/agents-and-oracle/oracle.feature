@@ -20,13 +20,16 @@ Feature: The Oracle
   # short notice written by the code (run id, status, cost), with no model call. Human gates are not
   # routine: they are unticked here so that the run's only wake-up is its end. Assumes the notice
   # carries data-testid="oracle-run-notice" (new) and shows its line without unfolding.
-  # release lane (#220): out of @quarantine, run with CRAFTORIO_E2E_SLOW=1 (release, night)
+  # release lane (#220): out of @quarantine, run with CRAFTORIO_E2E_SLOW=1 (release, night); rewritten:
+  # the feature run stops at a human gate only in the "Validated" mode
   @issue-244 @slow
   Scenario: A run's routine wake-up is a notice in the Oracle's chat, not a model answer
     Given the app is open
     When I open "Settings" in the sidebar
     And I open the "Execution" settings tab
     And I untick the Oracle wake-up "Human gates waiting"
+    And I open the Start panel
+    And I pick "Validated" for "Validation"
     And I start a simulated run with the task "Add a /health endpoint"
     And a gate card waits for my approval
     And I stop the run

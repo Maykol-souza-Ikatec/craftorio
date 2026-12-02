@@ -73,11 +73,14 @@ Feature: Agent inboxes
     Then the Oracle's chat shows its request "run.retry" sent to the "Supervisor"
     And the Oracle's chat offers no "Do it" button
 
-  # release lane (#220): out of @quarantine, run with CRAFTORIO_E2E_SLOW=1 (release, night)
+  # release lane (#220): out of @quarantine, run with CRAFTORIO_E2E_SLOW=1 (release, night); rewritten:
+  # the feature run stops at a human gate only in the "Validated" mode
   @issue-241 @slow
   Scenario: The Oracle cannot get a human gate answered through the Supervisor
     Given the app is open
-    When I start a simulated run with the task "Add a /health endpoint"
+    When I open the Start panel
+    And I pick "Validated" for "Validation"
+    And I start a simulated run with the task "Add a /health endpoint"
     And a gate card waits for my approval
     And the Oracle sends the Supervisor a request to approve the gate of the run in view because "The plan looks fine"
     Then the Oracle's request was refused, naming the human gate

@@ -82,12 +82,15 @@ Feature: Menu by the flow
   # Two simulated runs: the first waits at its gate, the second is paused after its current step (a
   # listed run with no gate, so the sidebar shows two runs and one gate, steadily); Concurrent runs is
   # turned on first, as it is off by default.
-  # journey (#220), release lane: out of @quarantine, run with CRAFTORIO_E2E_SLOW=1 (release, night)
+  # journey (#220), release lane: out of @quarantine, run with CRAFTORIO_E2E_SLOW=1 (release, night);
+  # rewritten: the feature run stops at a human gate only in the "Validated" mode
   @issue-411 @slow
   Scenario: In a short window with every group open, the runs stay pinned under the menu, and scrolling the menu reaches Settings
     Given the app is open in a 1400x600 window
     And concurrent runs are on
-    When I start a simulated run with the task "Add a /health endpoint"
+    When I open the Start panel
+    And I pick "Validated" for "Validation"
+    And I start a simulated run with the task "Add a /health endpoint"
     Then a gate card waits for my approval
     When I start a simulated run with the task "Write the changelog"
     And I click "Pause after current step" on the run

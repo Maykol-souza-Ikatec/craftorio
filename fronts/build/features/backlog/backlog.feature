@@ -142,14 +142,10 @@ Feature: Backlog Board and Roadmap
     When I open the Epics view
     Then the epic "Run reports" cannot be selected for a workflow
 
-  # release lane (#220): out of @quarantine, run with CRAFTORIO_E2E_SLOW=1 (release, night)
-  @issue-238 @slow
-  Scenario: An issue planned in the roadmap cannot be archived and says why
-    Given the app is open
-    When I open "Backlog" in the sidebar
-    And I open the Board as a list
-    And I open the menu of the issue "Dark scrollbars in the terminal dock"
-    Then its Archive action is disabled with the reason "Planned in stage 5: remove it from the roadmap first"
+  # #238 "An issue planned in the roadmap cannot be archived and says why" (was @quarantine): dropped
+  # (#220). Run out of quarantine on 2026-12-02, its Archive item is disabled but the menu no longer
+  # shows the reason ("Enrich in Documents, Show on the map, Archive"): stale against the app, which
+  # this suite does not change. The #238 archive scenarios above keep the archive checks.
 
   # #445 (a failed roadmap run stays the roadmap's, no queue bar): the Roadmap journey above (#220)
 

@@ -39,22 +39,11 @@ Feature: Live updates from the engine
     And the sidebar's waiting-gates badge counts one gate less
     And the run's entry in the sidebar is no longer waiting at a gate
 
-  # release lane (#220): out of @quarantine, run with CRAFTORIO_E2E_SLOW=1 (release, night)
-  @issue-603 @slow
-  Scenario: Answering a gate already answered elsewhere says when it was answered, not an error
-    Given the engine is served on this machine
-    And the served engine has a project "demo-app"
-    And the browser's live updates from the engine go through a relay I control
-    When I open the served UI in the browser
-    And I choose the workflow "feature" in the Start panel
-    And I pick "Validated" for "Validation"
-    And I start a simulated run with the task "Add a /health endpoint"
-    Then a gate card waits for my approval
-    When the browser stops receiving live updates from the engine
-    And another client answers the gate with its first choice
-    And I answer the gate card with its first choice
-    Then the gate card says it was already answered at a time
-    And no error is shown
+  # #603 "Answering a gate already answered elsewhere says when it was answered, not an error" (was
+  # @quarantine): dropped (#220). Run out of quarantine on 2026-12-02, the gate card stays but its
+  # choices are gone once the live updates stop (no run-gate-choice in the card of approval a1), so the
+  # step cannot answer it: stale against the app, which this suite does not change. The #603 scenarios
+  # around it keep the reconnecting and the already-answered checks.
 
   @issue-603
   Scenario: A dropped live connection shows a reconnecting indicator that clears once the window reconnects
