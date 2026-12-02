@@ -197,6 +197,37 @@ test('#227 opening a large file inside a chosen commit loads it with pulls:files
   );
 });
 
+// a large file opened inside commit c1c1c1c, then the commit left (All commits, or the Since my review toggle): the
+// file is either closed or drawn at the PR's level (read again with pulls:files, no commit, its path); never the
+// commit's stale diff, and never "the platform shows no diff" (the platform does show it)
+const DIFF_NONE = 'The platform shows no diff for this file';
+async function leaveCommitWithLargeFileOpen(leave) {
+  const app = await openTab('commits');
+  await act(app, '#pp-commit-c1', { ppAct: 'commit', sha: 'c1c1c1c' });
+  await act(app, '#pp-file-beta', { ppAct: 'file', path: 'lib/beta.js' });
+  await leave(app);
+  const html = box(app);
+  const diffs = tagsOf(html, 'pull-diff');
+  const lastAsk = app.callsTo(filesMethod()).map((args) => [args[2] ?? null, args[3] ?? null]).pop();
+  const state = diffs.length === 0 ? 'closed'
+    : diffs[0]['data-commit'] === 'c3c3c3c' && tagsOf(html, 'pull-diff-line').length === 30 && JSON.stringify(lastAsk) === JSON.stringify([null, 'lib/beta.js']) ? 'pr-level'
+      : `stale:${diffs[0]['data-commit']}`;
+  return { noneShown: text(html).includes(DIFF_NONE), state };
+}
+
+test('#227 back to All commits with a large file open: the file is not said to have no diff', async () => {
+  const { noneShown, state } = await leaveCommitWithLargeFileOpen((app) => act(app, '#pp-commit-clear', { ppAct: 'commit_clear' }));
+  assert.deepEqual([noneShown, ['closed', 'pr-level'].includes(state) ? 'ok' : state], [false, 'ok']);
+});
+
+test('#227 the Since my review toggle with a large file open from a chosen commit: the file is not said to have no diff', async () => {
+  const { noneShown, state } = await leaveCommitWithLargeFileOpen(async (app) => {
+    await act(app, '#pp-tab-files', { ppAct: 'tab', value: 'files' });
+    await act(app, '#pp-since', { ppAct: 'since', value: 'false' });
+  });
+  assert.deepEqual([noneShown, ['closed', 'pr-level'].includes(state) ? 'ok' : state], [false, 'ok']);
+});
+
 // ---- since my review (criterion 3) -------------------------------------------------------------------------
 
 test('#227 the Since my review toggle shows only sinceReview\'s files in Files changed', async () => {
