@@ -1,9 +1,9 @@
 ---
 item: 2026-12-02-frontend-modules
-issue: "none yet"
+issue: "#172 (phase 2: frontend)"
 stage: design
-status: proposed          # awaiting the owner's review
-intent: intent.md (proposed)
+status: approved          # approved by the owner on 2026-12-02, open questions D1 to D4 as recommended
+intent: intent.md (approved)
 approver: Eduardo Galbiati (product owner, tech lead)
 date: 2026-12-02
 translation: spec.pt-BR.md
@@ -132,6 +132,17 @@ flowchart LR
 
 > [!NOTE]
 > **Moving 714 test files** (R4) conflicts with open branches: one PR per front, with few runs open.
+
+## Decisions
+
+The owner approved the intent's open questions on 2026-12-02, as recommended:
+
+| Question | Decision (owner, 2026-12-02) |
+|---|---|
+| D1 | Phase 2 of #172, not a new epic |
+| D2 | A module is a screen E2E suite of `e2e-suites.json` (R1) |
+| D3 | `index.html` is generated from the module map (R6) |
+| D4 | The catalogs split by namespace in the map first, the files later (R7) |
 
 ## Open questions
 

@@ -1,9 +1,9 @@
 ---
 item: 2026-12-02-frontend-modules
-issue: "none yet: the steps become sub-issues once the owner accepts (phase 2 of #172 or a new epic)"
+issue: "#172 (phase 2: frontend; sub-issues below)"
 stage: build
-status: proposed          # awaiting the owner's review
-spec: spec.md (proposed)
+status: approved          # approved by the owner on 2026-12-02, open questions D1 to D4 as recommended
+spec: spec.md (approved)
 date: 2026-12-02
 translation: plan.pt-BR.md
 ---

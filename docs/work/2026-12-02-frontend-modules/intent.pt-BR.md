@@ -1,8 +1,8 @@
 ---
 item: 2026-12-02-frontend-modules
-issue: "nenhuma ainda (fase 2 do #172 ou um épico novo: questão D1)"
+issue: "#172 (fase 2: frontend)"
 stage: plan
-status: proposed          # aguardando a revisão do dono; nenhuma issue aberta
+status: approved          # aprovado pelo dono em 02/12/2026, questões D1 a D4 conforme a recomendação
 author: Claude (sessão do Code), a partir do pedido do dono e do estudo de 2026-12-02
 approver: Eduardo Galbiati (product owner)
 date: 2026-12-02
@@ -81,17 +81,21 @@ manter uma segunda.
 **D1. Fase 2 do #172 ou um épico novo?**
 **Recomendado:** fase 2 do #172. Sozinhos, os módulos do front economizam cerca de 7% do tempo de suíte das
 rodadas de UI; com os módulos do engine, 19%, e 28% com o `service` dividido por tela. O ganho está no par.
+**Decidido (dono, 02/12/2026):** conforme a recomendação.
 
 **D2. Um módulo é uma suíte E2E?**
 **Recomendado:** sim: 23 das 24 suítes de tela do `e2e-suites.json` (fora a exploratória; a `runs-list`
 entra no kit de run, já que o único arquivo de página dela é usado por outros 16), mais as homes e os
 módulos de base. Um mapa só para testes de unidade, E2E e dono; uma suíte dividida depois divide o módulo.
+**Decidido (dono, 02/12/2026):** conforme a recomendação.
 
 **D3. O index.html passa a ser gerado?**
 **Recomendado:** sim, a partir do mapa de módulos, versionado e conferido pela regra `generated`, como o
 `contract.json`. O harness da página passa a carregar a lista de um módulo em vez de ler a página.
+**Decidido (dono, 02/12/2026):** conforme a recomendação.
 
 **D4. Os catálogos se dividem no disco?**
 **Recomendado:** primeiro por namespace no mapa (124 namespaces: 81 pertencem a um módulo só); os arquivos
 se dividem depois, atrás de um catálogo unido gerado, para que os runs abertos continuem editando um
 arquivo só enquanto isso.
+**Decidido (dono, 02/12/2026):** conforme a recomendação.

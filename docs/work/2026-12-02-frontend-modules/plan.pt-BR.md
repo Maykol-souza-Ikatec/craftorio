@@ -1,9 +1,9 @@
 ---
 item: 2026-12-02-frontend-modules
-issue: "nenhuma ainda: os passos viram sub-issues quando o dono aceitar (fase 2 do #172 ou um épico novo)"
+issue: "#172 (fase 2: frontend; sub-issues abaixo)"
 stage: build
-status: proposed          # aguardando a revisão do dono
-spec: spec.pt-BR.md (proposta)
+status: approved          # aprovado pelo dono em 02/12/2026, questões D1 a D4 conforme a recomendação
+spec: spec.pt-BR.md (aprovada)
 date: 2026-12-02
 translation: plan.md
 ---

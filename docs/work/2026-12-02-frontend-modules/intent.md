@@ -1,8 +1,8 @@
 ---
 item: 2026-12-02-frontend-modules
-issue: "none yet (phase 2 of #172 or a new epic: open question D1)"
+issue: "#172 (phase 2: frontend)"
 stage: plan
-status: proposed          # awaiting the owner's review; no issue opened
+status: approved          # approved by the owner on 2026-12-02, open questions D1 to D4 as recommended
 author: Claude (Code session), from the owner's request and the study of 2026-12-02
 approver: Eduardo Galbiati (product owner)
 date: 2026-12-02
@@ -77,15 +77,19 @@ and #172 is about to change how a run selects tests: the front should join that 
 **D1. Phase 2 of #172 or a new epic?**
 **Recommended:** phase 2 of #172. Alone, front modules save about 7% of the UI rounds' suite time; with the
 engine modules, 19%, and 28% with `service` split by screen. The gain is in the pair.
+**Decided (owner, 2026-12-02):** as recommended.
 
 **D2. Is a module an E2E suite?**
 **Recommended:** yes: 23 of the 24 screen suites of `e2e-suites.json` (exploratory left out; `runs-list`
 folds into the run kit, since its one page file is used by 16 others), plus the homes and the base modules. One map for unit tests, E2E and ownership; a suite split later splits its module.
+**Decided (owner, 2026-12-02):** as recommended.
 
 **D3. Does index.html become generated?**
 **Recommended:** yes, from the module map, committed and checked by the `generated` rule, as `contract.json`
 is. The page harness then loads a module's list instead of parsing the page.
+**Decided (owner, 2026-12-02):** as recommended.
 
 **D4. Are the catalogs split on disk?**
 **Recommended:** first by namespace in the map (124 namespaces: 81 belong to one module); the files split
 later, behind a generated merged catalog, so runs that are open keep editing one file meanwhile.
+**Decided (owner, 2026-12-02):** as recommended.

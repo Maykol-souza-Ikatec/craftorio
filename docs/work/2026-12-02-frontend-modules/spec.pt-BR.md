@@ -1,9 +1,9 @@
 ---
 item: 2026-12-02-frontend-modules
-issue: "nenhuma ainda"
+issue: "#172 (fase 2: frontend)"
 stage: design
-status: proposed          # aguardando a revisão do dono
-intent: intent.pt-BR.md (proposta)
+status: approved          # aprovado pelo dono em 02/12/2026, questões D1 a D4 conforme a recomendação
+intent: intent.pt-BR.md (aprovada)
 approver: Eduardo Galbiati (product owner, tech lead)
 date: 2026-12-02
 translation: spec.md
@@ -139,6 +139,17 @@ flowchart LR
 > [!NOTE]
 > **Mover 714 arquivos de teste** (R4) conflita com branches abertos: um PR por front, com poucos runs
 > abertos.
+
+## Decisões
+
+O dono aprovou as questões em aberto da intenção em 02/12/2026, conforme a recomendação:
+
+| Questão | Decisão (dono, 02/12/2026) |
+|---|---|
+| D1 | Fase 2 do #172, não um épico novo |
+| D2 | Um módulo é uma suíte E2E de tela do `e2e-suites.json` (R1) |
+| D3 | O `index.html` é gerado a partir do mapa de módulos (R6) |
+| D4 | Os catálogos se dividem primeiro por namespace no mapa, os arquivos depois (R7) |
 
 ## Questões em aberto
 
