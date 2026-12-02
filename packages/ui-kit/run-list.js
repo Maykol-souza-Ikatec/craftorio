@@ -238,11 +238,13 @@ function childRunBadges(r) {
   return parent + children;
 }
 
-// A row's cost (#143: in tokens or US$ as Show costs in says); its child runs' US$ only in dollars.
-function runListCostHtml(r) {
-  const own = `<span data-testid="run-list-cost">${runCostText({ usd: r.costUsd, approx: r.costApprox, unknown: r.costUnknown, partial: r.costPartial, tokens: SessionCost.tokenFigure(r.tokens) }, fmtUsd)}</span>`;
-  const kids = r.childrenCostUsd && !costInTokens() ? ` <span class="muted small" title="${t('run_list.what_its_child_runs_cost_their')}">${t('run_list.childrencostusd_child_runs', { childrenCostUsd: fmtUsd(r.childrenCostUsd, r.childrenCostApprox) })}</span>` : '';
-  return own + kids;
+// #143: whether costs read in tokens (usage-widget.js costInTokens, Settings › Show costs in); a page
+// without the widget reads dollars, as before the setting.
+const costsInTokens = () => typeof costInTokens === 'function' && costInTokens();
+// A row's child runs' US$ (#143: only when costs read in dollars).
+function childrenCostHtml(r) {
+  if (costsInTokens()) return '';
+  return ` <span class="muted small" title="${t('run_list.what_its_child_runs_cost_their')}">${t('run_list.childrencostusd_child_runs', { childrenCostUsd: fmtUsd(r.childrenCostUsd, r.childrenCostApprox) })}</span>`;
 }
 
 function runListRow(r, pv) {
@@ -261,7 +263,7 @@ function runListRow(r, pv) {
         <span class="pr-meta"><label>${t('run_list.started')}</label>${r.startedAt ? `<span data-testid="run-list-started"${typeof TimeZone !== 'undefined' ? ` title="${esc(TimeZone.titleOf(r.startedAt, TimeZone.current()))}"` : ''}>${esc(dateOf(r.startedAt))}</span>` : '—'}</span>
         <span class="pr-meta"><label>${t('run_list.duration')}</label>${fmtDur(dur)}</span>
         <span class="pr-meta"><label>${t('run_list.tokens')}</label>${fmtTok(r.tokens?.total)}</span>
-        <span class="pr-meta"><label>${t('run_list.cost')}</label>${runListCostHtml(r)}</span>
+        <span class="pr-meta"><label>${t('run_list.cost')}</label><span data-testid="run-list-cost">${runCostText({ usd: r.costUsd, approx: r.costApprox, unknown: r.costUnknown, partial: r.costPartial, runTokens: r.tokens }, fmtUsd)}</span>${r.childrenCostUsd ? childrenCostHtml(r) : ''}</span>
         <span class="pr-chev" aria-hidden="true">${open ? '▾' : '▸'}</span>
         ${runProgressStrip(r)}
       </div>
@@ -515,7 +517,7 @@ const approxTitle = () => ` title="${esc(t('run_list.cost_approx_tip'))}"`;
 // session): "—".
 // #143: with Show costs in › Tokens (the default), the session's input + output tokens instead.
 function sessionCostText(s, fmt) {
-  if (costInTokens()) return fmtTokCost(SessionCost.sessionTokens(s).total);
+  if (costsInTokens()) return fmtTokCost(SessionCost.sessionTokens(s).total);
   const prices = state.usage?.prices;
   const recorded = s.cost_usd ?? s.costUsd;
   if (SessionCost.unknownUsd(s.cost_estimate || s.costEstimate) != null) return `<span class="muted"${approxTitle()}>${recorded ? fmt(recorded, true) : t('run_list.cost_unknown')}</span>`;
@@ -525,9 +527,11 @@ function sessionCostText(s, fmt) {
 }
 // #117: a run's total (SessionCost.runCost): "unknown" when nothing has a price, "≈ $x (partial)" when a
 // session's cost is missing from it; the run list, its sessions' total and the Run screen.
-// #143: in tokens (cost.tokens, SessionCost.tokenFigure) unless the setting says dollars.
+// #143: in tokens (cost.tokens, a SessionCost.tokenFigure, or a run's raw cost.runTokens) unless the
+// setting says dollars.
 function runCostText(cost, fmt) {
-  if (costInTokens() && cost.tokens) return fmtTokCost(cost.tokens.total);
+  const tokens = costsInTokens() && (cost.tokens || (cost.runTokens && SessionCost.tokenFigure(cost.runTokens)));
+  if (tokens) return fmtTokCost(tokens.total);
   if (cost.unknown) return `<span class="muted"${approxTitle()}>${t('run_list.cost_unknown')}</span>`;
   if (cost.partial) return `${fmt(cost.usd, true)} <span class="muted"${approxTitle()}>(${t('run_list.cost_partial')})</span>`;
   return fmt(cost.usd, cost.approx);
@@ -567,14 +571,14 @@ function costEstimateNote(estimate) {
 }
 function sessionCostCell(s) {
   // #143: the US$ marks (estimated, a model with no price) only when the cost reads in dollars
-  const usdMarks = costInTokens() ? '' : `${costMarks(s.costEstimatedUsd, s.costNotRecorded)}${costEstimateNote(s.costEstimate)}`;
+  const usdMarks = costsInTokens() ? '' : `${costMarks(s.costEstimatedUsd, s.costNotRecorded)}${costEstimateNote(s.costEstimate)}`;
   return `<td class="num mono" data-testid="session-cost">${sessionCostText(s, fmtUsd)}${usdMarks}</td>`;
 }
 function sessionsTotalRow(sessions) {
   const sum = (f) => sessions.reduce((a, s) => a + (f(s) || 0), 0);
   const cost = SessionCost.runCost(sessions, state.usage?.prices); // #72
   const tokens = Object.fromEntries([...TOKEN_PARTS.map(([k]) => [k, sum((s) => s.tokens?.[k])]), ['total', sum((s) => s.tokens?.total)]]);
-  const dollars = !costInTokens();
+  const dollars = !costsInTokens();
   return `<tfoot><tr class="pr-total"><td colspan="3">${t('run_list.total')}</td><td class="num mono">${fmtNum(sum((s) => s.turns))}</td>
     ${tokensCell(tokens)}<td class="num mono" data-testid="run-total-cost"${dollars && cost.approx ? approxTitle() : ''}>${runCostText(cost, fmtUsd)}${dollars ? costMarks(sum((s) => s.costEstimatedUsd), sessions.some((s) => s.costNotRecorded)) : ''}</td><td></td><td></td></tr></tfoot>`;
 }

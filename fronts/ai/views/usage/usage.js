@@ -60,25 +60,6 @@ function orchestratorSplit(p) {
   </div>`;
 }
 
-// A provider's month tokens, month cost and today's cost (#143: in tokens or US$ as Show costs in says).
-function statsHtml(p, tokensMode, approxTip) {
-  const m = p.month || {}, t = m.tokens || {};
-  return `<div class="u-stats">
-        <div class="u-stat"><label>${I18n.t('usage.month_tokens')}</label><b>${fmtTok(t.total)}</b></div>
-        <div class="u-stat"><label>${I18n.t('usage.month_cost')}</label><b data-testid="usage-month-cost"${tokensMode ? '' : approxTip(m)}>${fmtCostOf(ioTok(t), m.costUsd, m.costApprox)}</b></div>
-        <div class="u-stat"><label>${I18n.t('usage.cost_today')}</label><b${tokensMode ? '' : approxTip(p.today)}>${fmtCostOf(ioTok(p.today?.tokens), p.today?.costUsd, p.today?.costApprox)}</b></div>
-      </div>`;
-}
-
-// A provider's month per model (#143: tokens as input + output in Tokens mode, US$ beside where known).
-function modelsTableHtml(models, tokensMode, approxTip) {
-  if (!models.length) return `<p class="muted small">${I18n.t('usage.no_usage_this_month')}</p>`;
-  return `<table class="u-table compact">
-        <thead><tr><th>${I18n.t('usage.model')}</th><th class="num">${I18n.t('usage.tokens')}</th><th class="num">${I18n.t('usage.cost')}</th></tr></thead>
-        <tbody>${models.map((x) => `<tr><td class="mono">${esc(x.model)}</td><td class="num mono">${tokensMode ? I18n.formatTokens(ioTok(x.month?.tokens)) : fmtTok(x.month?.tokens?.total)}</td><td class="num mono"${approxTip(x.month)}>${x.month?.costApprox && !x.month.costUsd ? I18n.t('run_list.cost_unknown') : fmtUsd(x.month?.costUsd, x.month?.costApprox)}</td></tr>`).join('')}</tbody>
-      </table>`;
-}
-
 function providerCard(p, u) {
   const m = p.month || {}, t = m.tokens || {}, b = p.budget || {};
   const meters = [];
@@ -86,6 +67,18 @@ function providerCard(p, u) {
   // #143: the month's and today's cost, and a model's tokens, as input + output in tokens unless the
   // setting says dollars; a model's US$ stays beside its tokens (usage-widget.js's fmtCostOf / ioTok)
   const tokensMode = costInTokens();
+  // the month per model: tokens as input + output in Tokens mode, US$ beside where known (nested,
+  // like statsHtml: measured on its own, #344)
+  const modelsTableHtml = (models) => (!models.length ? `<p class="muted small">${I18n.t('usage.no_usage_this_month')}</p>` : `<table class="u-table compact">
+        <thead><tr><th>${I18n.t('usage.model')}</th><th class="num">${I18n.t('usage.tokens')}</th><th class="num">${I18n.t('usage.cost')}</th></tr></thead>
+        <tbody>${models.map((x) => `<tr><td class="mono">${esc(x.model)}</td><td class="num mono">${tokensMode ? I18n.formatTokens(ioTok(x.month?.tokens)) : fmtTok(x.month?.tokens?.total)}</td><td class="num mono"${approxTip(x.month)}>${x.month?.costApprox && !x.month.costUsd ? I18n.t('run_list.cost_unknown') : fmtUsd(x.month?.costUsd, x.month?.costApprox)}</td></tr>`).join('')}</tbody>
+      </table>`);
+  // the month's tokens, the month's cost and today's cost
+  const statsHtml = () => `<div class="u-stats">
+        <div class="u-stat"><label>${I18n.t('usage.month_tokens')}</label><b>${fmtTok(t.total)}</b></div>
+        <div class="u-stat"><label>${I18n.t('usage.month_cost')}</label><b data-testid="usage-month-cost"${tokensMode ? '' : approxTip(m)}>${fmtCostOf(ioTok(t), m.costUsd, m.costApprox)}</b></div>
+        <div class="u-stat"><label>${I18n.t('usage.cost_today')}</label><b${tokensMode ? '' : approxTip(p.today)}>${fmtCostOf(ioTok(p.today?.tokens), p.today?.costUsd, p.today?.costApprox)}</b></div>
+      </div>`;
   if (b.monthlyUsd != null) meters.push(meterHtml('Monthly USD budget', p.usedPctUsd, fmtUsd(m.costUsd, m.costApprox), fmtUsd(b.monthlyUsd)));
   if (b.monthlyTokens != null) meters.push(meterHtml('Monthly token budget', p.usedPctTokens, fmtTok(t.total), fmtTok(b.monthlyTokens)));
   const models = (p.models || []).filter((x) => x.month?.tokens?.total || x.month?.costUsd);
@@ -102,7 +95,7 @@ function providerCard(p, u) {
       ${p.installed ? '' : p.installCommand
     ? `<div class="u-install"><span class="muted small">${I18n.t('usage.install_with')}</span>${commandHint(p.installCommand)}${p.installNote ? `<span class="muted small">${esc(p.installNote)}</span>` : ''}</div>`
     : `<div class="u-install"><span class="muted small">${I18n.t('usage.install_with')}</span><code>${esc(p.installHint || '')}</code></div>`}
-      ${statsHtml(p, tokensMode, approxTip)}
+      ${statsHtml()}
       ${orchestratorSplit(p)}
       <div class="u-breakdown mono">
         <span>${I18n.t('usage.in')} <b>${fmtTok(t.input)}</b></span><span>${I18n.t('usage.out')} <b>${fmtTok(t.output)}</b></span>
@@ -112,7 +105,7 @@ function providerCard(p, u) {
       ${m.unpricedTokens > 0 ? `<p class="warn-text small u-note">${fmtTok(m.unpricedTokens)} ${I18n.t('usage.tokens_have_no_reported_cost_and')}</p>` : ''}
       ${meters.length ? `<div class="u-meters">${meters.join('')}</div>` : ''}
       ${planBlock(p, u)}
-      ${modelsTableHtml(models, tokensMode, approxTip)}
+      ${modelsTableHtml(models)}
       <div class="card-actions">
         <span class="muted small">${meters.length ? (b.blockOnLimit ? I18n.t('usage.runs_are_blocked_at_the_limit') : I18n.t('usage.warning_only_runs_are_not_blocked')) : I18n.t('usage.no_budget_set')}${meters.length && b.countOutside ? `<br>${I18n.t('usage.budget_counts_all_usage_on_this')}` : ''}</span>
         <span class="spacer"></span>
