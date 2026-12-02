@@ -8,22 +8,7 @@ Feature: Project wizard › Analysis: what the analyses cost, their jobs, their 
 
   # A local git repository (a file:// URL in the scratch folder) stands for a reachable one: the
   # access check (git ls-remote) and the clone work on it without network or credentials.
-  @issue-641
-  # #100: "Skip, analyze later" is gone; Define manually, then Continue, starts no analysis.
-  Scenario: The analysis step shows its cost before anything starts, and leaving it for later reaches the review
-    Given the app is open
-    And a local git repository is ready to import
-    When I open the project wizard
-    And I choose to import a repository in the wizard
-    And I enter the local repository and the project name "sample-641"
-    And I go to the next step of the wizard
-    Then the wizard is on its "analysis" step
-    And the wizard has the import of "sample-641" done, its progress no longer shown
-    And the wizard says what the analysis may cost before anything starts
-    And the wizard offers to start the analysis
-    When I define the workflows manually and continue, leaving the analysis for later
-    Then the wizard is on its "review" step
-    And the progress tray is not shown
+  # #641 (the cost before anything starts, then later) runs in "Leaving the analysis for later" below.
 
   # #725: step 3's right column "Suggested workflows" starts with two choices, Analyze the repository or
   # Define manually; no workflow row before one is chosen. The footer's Continue to the review works at
@@ -66,9 +51,10 @@ Feature: Project wizard › Analysis: what the analyses cost, their jobs, their 
 
   # Analyze the repository starts the analysis (the paid project map included; #730: no refactor ranking);
   # the simulated project map is made to fail (an E2E hook, see onboarding.steps.js). Its row says why and
-  # retries that job only; nothing offers to analyze everything again.
-  @issue-725 @issue-730
-  Scenario: A paid analysis that failed says why and offers to retry it, and Continue stays available
+  # retries that job only; nothing offers to analyze everything again. It throws "The simulated projectMap
+  # failed (e2e).", and the analysis terminal stays open on that line (#140).
+  @issue-725 @issue-730 @issue-140
+  Scenario: A paid analysis that failed says why and offers to retry it, the terminal stays on the failing line, and Continue stays available
     Given the app is open where the "project map" analysis fails
     And a local git repository with some code is ready to import
     When I open the project wizard
@@ -77,6 +63,7 @@ Feature: Project wizard › Analysis: what the analyses cost, their jobs, their 
     And I go to the next step of the wizard
     And I choose "Analyze with AI" in the wizard's suggested workflows
     Then the wizard's "project map" analysis says why it failed and offers to retry it
+    And the wizard's analysis terminal stays open on the line "The simulated projectMap failed (e2e)."
     And the wizard's "project map" analysis shows no amount
     And the wizard lets me continue to the review
     And the wizard does not offer to analyze everything again
@@ -165,7 +152,9 @@ Feature: Project wizard › Analysis: what the analyses cost, their jobs, their 
     And the review says the "project map" analysis cost "$0.74"
     And the review says the analyses cost "$1.16" in total
 
-  @issue-74
+  # #641: the import is done when step 3 opens, and the step says what the analysis may cost before anything
+  # starts; #100: "Skip, analyze later" is gone, Define manually then Continue starts no analysis.
+  @issue-74 @issue-641
   Scenario: Leaving the analysis for later reaches a review with no cost, the profile's Oracle turn included
     Given the app is open where the "ways of working" analysis costs 0.42 and the "project map" analysis 0.74
     And a local git repository with some code is ready to import
@@ -174,9 +163,13 @@ Feature: Project wizard › Analysis: what the analyses cost, their jobs, their 
     And I enter the local repository and the project name "skip-74"
     And I go to the next step of the wizard
     Then the wizard is on its "analysis" step
+    And the wizard has the import of "skip-74" done, its progress no longer shown
+    And the wizard says what the analysis may cost before anything starts
+    And the wizard offers to start the analysis
     And the wizard's "Analyze with AI" choice says it may cost "$1.16"
     When I define the workflows manually and continue, leaving the analysis for later
     Then the wizard is on its "review" step
+    And the progress tray is not shown
     And the review says "The analyses were skipped: you can start them later."
     And the review shows no analysis cost
 

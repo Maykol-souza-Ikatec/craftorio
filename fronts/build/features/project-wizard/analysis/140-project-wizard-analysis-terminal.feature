@@ -13,7 +13,7 @@ Feature: Step 3 of the project wizard follows the analysis in a read-only termin
   # the local repository's clone (a real git clone of the folder) and its facts have ended, so their lines are in
   # the terminal while the analysis is still running
   @issue-140
-  Scenario: While the analysis runs, step 3 shows the analysis terminal open under the phases, with the clone's git command and the phase's end, and no loose lines
+  Scenario: While the analysis runs, step 3 shows the analysis terminal open under the phases with the clone's lines, and Hide / View terminal toggle it
     Given the app is open while the "ways of working" analysis keeps running
     And a local git repository with some code is ready to import
     When I open the project wizard
@@ -28,34 +28,11 @@ Feature: Step 3 of the project wizard follows the analysis in a read-only termin
     And the wizard's analysis terminal shows no raw tool id
     And the wizard no longer shows the loose lines of the analysis
     And the wizard lets me continue to the review
-
-  @issue-140
-  Scenario: Hide terminal collapses the analysis terminal and View terminal opens it again
-    Given the app is open while the "ways of working" analysis keeps running
-    And a local git repository with some code is ready to import
-    When I open the project wizard
-    And I choose to import a repository in the wizard
-    And I enter the local repository and the project name "collapse-140"
-    And I go to the next step of the wizard
-    And I choose "Analyze with AI" in the wizard's suggested workflows
-    Then the wizard's analysis terminal is open under the analysis phases
     When I hide the wizard's analysis terminal
     Then the wizard's analysis terminal is collapsed, with a "View terminal" button
     When I view the wizard's analysis terminal again
     Then the wizard's analysis terminal is open under the analysis phases
     And the wizard's analysis terminal shows a "git clone" command line
 
-  # The simulated project map (the "City and architecture" phase) is made to fail (CRAFTORIO_E2E_ONBOARDING_FAIL,
-  # see onboarding.steps.js): it throws "The simulated projectMap failed (e2e)."
-  @issue-140
-  Scenario: A failed phase shows its error in the analysis terminal, which stays open on the failing line
-    Given the app is open where the "project map" analysis fails
-    And a local git repository with some code is ready to import
-    When I open the project wizard
-    And I choose to import a repository in the wizard
-    And I enter the local repository and the project name "failed-140"
-    And I go to the next step of the wizard
-    And I choose "Analyze with AI" in the wizard's suggested workflows
-    Then the wizard's "project map" analysis says why it failed and offers to retry it
-    And the wizard's analysis terminal stays open on the line "The simulated projectMap failed (e2e)."
-    And the wizard lets me continue to the review
+  # The failed phase's terminal and its row (the paid project map; #730: no refactor ranking) are checked in
+  # one walk: features/project-wizard/analysis/onboarding-analysis.feature, "A paid analysis that failed".
