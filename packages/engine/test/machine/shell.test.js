@@ -105,6 +105,13 @@ test('quoteArg: refuses a line break, which cmd.exe cannot carry inside an argum
   assert.throws(() => quoteArg('one\rtwo'));
 });
 
+test('shellArg (#235): one argument of a shell line, quoted once for cmd.exe on Windows and single-quoted for /bin/sh elsewhere', () => {
+  const { shellArg } = shell();
+  assert.equal(shellArg('test/a b.test.js', 'win32'), '^"test/a^ b.test.js^"');
+  assert.equal(shellArg('test/a b.test.js', 'linux'), "'test/a b.test.js'");
+  assert.equal(shellArg("it's.test.js", 'darwin'), "'it'\\''s.test.js'");
+});
+
 test('cmdLine: still escapes each argument for a shim line parsed twice (unchanged by #649)', () => {
   const { cmdLine } = shell();
   assert.equal(cmdLine('npm.cmd', ['run', 'a b']), 'npm.cmd ^^^"run^^^" ^^^"a^^^ b^^^"');

@@ -68,6 +68,16 @@ test('#235 a stopped run starts no more guards', async (t) => {
   assert.equal(seen.guards, 1);
 });
 
+test('#235 a guard that cannot be run (an error that is not the run stopping) never lets the step pass with fewer guards', async (t) => {
+  const dir = checkout(t, 3);
+  const { seen, run } = counting();
+  const broken = async (o) => { if (/g1\.test\.js/.test(o.command)) throw new Error('spawn EMFILE'); return run(o); };
+  let out = null;
+  let error = null;
+  try { out = await runCheck(opts(dir, broken, { testWorkers: 1 })); } catch (e) { error = e; }
+  assert.equal(error !== null || (out && out.status === 'fail'), true, `the step passed with ${seen.guards} of 3 guards run: ${out && out.message}`);
+});
+
 test('#235 a simulated run runs the check command but no guard, and says so', async (t) => {
   const dir = checkout(t, 2);
   fs.writeFileSync(path.join(dir, 'test', 'g0.test.js'), "require('node:assert').fail('should not run');\n");
