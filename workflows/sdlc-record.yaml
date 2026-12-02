@@ -1,5 +1,5 @@
 # =============================================================================
-# Workflow: SDLC record (#633, #651, #702: docs/work/write-doc/spec.md R16)
+# Workflow: SDLC record (#633, #651, #702: docs/work/2026-10-31-write-doc/spec.md R16)
 # -----------------------------------------------------------------------------
 #   record (record_docs, no model) ──merge: local──► end
 #                 └── DocModel's lint found a problem ──► end (failed, nothing merged)
@@ -45,7 +45,7 @@ inputs:
     label: "Work item"
     type: string
     required: true
-    description: The item's folder name under docs/work/ (e.g. write-doc).
+    description: The item's folder name under docs/work/ (e.g. 2026-10-31-write-doc).
   # #651: the Code & Build run this post-flow records and its declared outputs (the chain maps them)
   run:
     label: "Code & Build run"

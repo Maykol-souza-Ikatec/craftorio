@@ -1,5 +1,5 @@
 # =============================================================================
-# Workflow: SDLC release (#633, docs/work/first-project-onboarding/spec.md R9; #651, docs/work/write-doc/spec.md R16)
+# Workflow: SDLC release (#633, docs/work/2026-10-31-first-project-onboarding/spec.md R9; #651, docs/work/2026-10-31-write-doc/spec.md R16)
 # -----------------------------------------------------------------------------
 #   record ──► approval (you) ──► merge: local ──► end
 #
@@ -39,7 +39,7 @@ inputs:
     label: "Work item"
     type: string
     required: true
-    description: The item's folder name under docs/work/ (e.g. write-doc).
+    description: The item's folder name under docs/work/ (e.g. 2026-10-31-write-doc).
 
 # -----------------------------------------------------------------------------
 providers:

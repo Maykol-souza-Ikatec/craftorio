@@ -133,7 +133,7 @@ Every release of the app, newest first. Items link to their SDLC documents; `#12
 - **The Oracle in the workspace**: a Claude Code or Codex session opened in the workspace folder manages the app, through its control channel (#32, #42, #43).
 - A project with no remote gets a local backlog (#25, #35).
 - A release run chooses its product, the app or the engine (#46).
-- First project onboarding, written as AI-native SDLC documents ([first-project-onboarding](docs/work/first-project-onboarding/)).
+- First project onboarding, written as AI-native SDLC documents ([first-project-onboarding](docs/work/2026-10-31-first-project-onboarding/)).
 
 ### Changed
 - The app and the engine are released apart, from one repository with Turborepo and Changesets.

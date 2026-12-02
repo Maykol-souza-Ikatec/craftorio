@@ -7,8 +7,10 @@
 // The page's icon is the app's (apps/desktop/assets/icon.png), copied, never kept twice.
 // With a token (GH_TOKEN or GITHUB_TOKEN) it also writes docs/work/github.json, and from git
 // docs/work/activity.json (scripts/site-data.js: which issues may be published, and why).
-// What it adds is docs/work/index.json, the list of items ([{ name, kind: 'item' | 'milestone' }]),
-// because a static host lists no folder.
+// What it adds is docs/work/index.json, the list of items ([{ name, kind: 'item' | 'milestone', date }]),
+// because a static host lists no folder. An item's folder is its id, `YYYY-MM-DD-<name>` (#182):
+// `date` is that creation day (left out for an undated folder), read with packages/shared/doc-model.js
+// (required by path: the Pages job installs nothing).
 // An item is a folder of docs/work/ with at least one stage file (intent.md … maintain.md), or a
 // milestone.md (a marker on the project's history, no stages); only markdown and images are copied
 // from docs/work/, never a page or a script.
@@ -25,6 +27,7 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const { itemDate } = require('../packages/shared/doc-model');
 const {
   fetchGithub,
   frontMatterValue,
@@ -98,7 +101,7 @@ function buildSite(root, out, data = {}) {
   }
   const items = workItems(root);
   fs.mkdirSync(path.join(out, 'docs', 'work'), { recursive: true });
-  fs.writeFileSync(path.join(out, 'docs', 'work', 'index.json'), `${JSON.stringify(items.map((name) => ({ name, kind: kindOf(root, name) })), null, 2)}\n`);
+  fs.writeFileSync(path.join(out, 'docs', 'work', 'index.json'), `${JSON.stringify(items.map((name) => ({ name, kind: kindOf(root, name), ...(itemDate(name) ? { date: itemDate(name) } : {}) })), null, 2)}\n`);
   files.push('docs/work/index.json');
   for (const [name, value] of Object.entries(data)) {
     if (!value) continue;

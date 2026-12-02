@@ -134,7 +134,7 @@ own `decisions.tsv`). Dates are the issue's (or the owner session's) date.
   a change the person can read, review and undo on its own, and a stage only moves on when its owner
   signs it. Write & Review and AI
   Arena stay in the menu until phase 2. Checked simulated only. Spec and plan:
-  `docs/work/write-doc/` (the tech lead signs R4, R9 and R13).
+  `docs/work/2026-10-31-write-doc/` (the tech lead signs R4, R9 and R13).
 
 - **2026-10-31** (#629, #628, first project onboarding phase 1): a new project is made in a 4-step
   wizard (start, repository, analysis, review: `fronts/build/views/projects/project-wizard.js`),
@@ -154,7 +154,7 @@ own `decisions.tsv`). Dates are the issue's (or the owner session's) date.
   Monitor are later phases. Done as the plan's 7 steps, one run each, in order, each recorded in the
   plan's Progress table, checked simulated only (`CRAFTORIO_SIMULATION_ONLY=1`, the mock provider,
   `npm run screenshot`), no real model call. Why: the first project is the first impression, and
-  nothing costs money nor fails silently in it. Spec and plan: `docs/work/first-project-onboarding/`.
+  nothing costs money nor fails silently in it. Spec and plan: `docs/work/2026-10-31-first-project-onboarding/`.
 - **2026-10-31** (#489 of 2026-10-22, then the owner session of 2026-10-31): releases are "rc +
   stable", and this repository's GitHub Actions run only for a release. Every merge into `main` is a
   release candidate `vX.Y.Z-rc.N` the app records (never latest); the stable release is the last

@@ -72,7 +72,7 @@ arrive, then the bar, or `wizard-review-languages-failed`. Under `prefers-reduce
 
 ## The steps
 
-The screens follow the spec's mockups (#669, `docs/work/first-project-onboarding/images/mock-1, 2, 4, 6, 7.jpg`): what
+The screens follow the spec's mockups (#669, `docs/work/2026-10-31-first-project-onboarding/images/mock-1, 2, 4, 6, 7.jpg`): what
 phase 1 does not do yet stays visible and disabled. The panel has the numbered step pills (`wizard-steps`, one
 `wizard-step-pill` each, the current one `aria-current="step"`) over a divider, the step's body (its title is
 `#project-wizard-title`) and the footer (`wizard-footer`) over a divider: Cancel (`wizard-cancel`, step 1) or Back on
@@ -197,4 +197,4 @@ and `pt-BR.json` (the same set in both); `apps/desktop/test/i18n-every-screen-33
 - E2E: `features/onboarding.feature` (steps in `features/steps/onboarding.steps.js` and
   `onboarding-journey.steps.js`), simulated: from the empty Home to the Next steps card, and the
   no-access path with Edit the URL. `npm run test:e2e -- --grep @issue-644` (#107, #108: `--grep @issue-107`).
-- Spec and plan: `docs/work/first-project-onboarding/`; the decisions in `docs/agents/decisions.md` (#629).
+- Spec and plan: `docs/work/2026-10-31-first-project-onboarding/`; the decisions in `docs/agents/decisions.md` (#629).

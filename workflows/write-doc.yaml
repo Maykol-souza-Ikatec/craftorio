@@ -1,5 +1,5 @@
 # =============================================================================
-# Workflow: Write doc (#647, docs/work/write-doc/spec.md R5, R6, R10)
+# Workflow: Write doc (#647, docs/work/2026-10-31-write-doc/spec.md R5, R6, R10)
 # -----------------------------------------------------------------------------
 #   scope ──► evidence ──► draft ──► edit (you + the writer) ──► review ──► approval (you)
 #                                      ▲                                     │ revise   │ accept a plan
@@ -71,7 +71,7 @@ inputs:
     type: string
     required_unless: prompt
     default: ""
-    description: The item's folder name under docs/work/ (e.g. write-doc). Without one, the prompt says what to write.
+    description: The item's folder name under docs/work/, YYYY-MM-DD-<name> with its creation day (e.g. 2026-10-31-write-doc). Without one, the prompt says what to write.
   document:
     label: "Document"
     type: string

@@ -5,6 +5,8 @@
 //   dependsOn(value)               the folder names of a `depends_on:` value (a string or a list), [] when empty
 //   orderByDeps(items, groupOf)    items in the same order, each moved after its same-group dependencies;
 //                                  a dependency on a missing folder and a cycle are ignored
+//   sortByDate(items)              #182 a new array, newest first by the folder's creation day
+//                                  (`date`, else the YYYY-MM-DD- the name starts with); undated last
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.SdlcOrder = factory();
@@ -32,5 +34,16 @@
     items.forEach(visit);
     return out;
   }
-  return { dependsOn: dependsOn, orderByDeps: orderByDeps };
+  // #182 the creation day an item's folder starts with (YYYY-MM-DD-<name>), '' when undated
+  function dateOf(it) {
+    var m = /^(\d{4}-\d{2}-\d{2})-/.exec(String((it && (it.date ? it.date + '-' : it.name)) || ''));
+    return m ? m[1] : '';
+  }
+  // a new array, newest first; same day (or undated, last) keeps the given order
+  function sortByDate(items) {
+    return items.map(function (it, i) { return { it: it, i: i, d: dateOf(it) }; })
+      .sort(function (a, b) { return a.d === b.d ? a.i - b.i : (a.d < b.d ? 1 : -1); })
+      .map(function (e) { return e.it; });
+  }
+  return { dependsOn: dependsOn, orderByDeps: orderByDeps, sortByDate: sortByDate };
 });

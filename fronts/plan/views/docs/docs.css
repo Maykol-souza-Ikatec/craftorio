@@ -1,6 +1,6 @@
 /* Documents screen (#647, views/docs/docs.js): the items list, the editor (the reader's iframe, the
    writer's chat with the selection chip, the changes by request, the reviewer's notes, the gates).
-   #671 the spec's mockups (docs/work/write-doc/images): the list next to the New item side panel
+   #671 the spec's mockups (docs/work/2026-10-31-write-doc/images): the list next to the New item side panel
    (mock-1), the stepper, contents, toolbar and reader of the living document (living-doc, mock-2),
    the change cards (mock-3), the review checks and notes (mock-4) and the sign-off panel (mock-5). */
 .docs-list-area { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }

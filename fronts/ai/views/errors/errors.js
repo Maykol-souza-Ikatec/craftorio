@@ -1,4 +1,4 @@
-// Monitor › Errors (#634, spec R12, mockup docs/work/first-project-onboarding/images/mock-8.jpg): the
+// Monitor › Errors (#634, spec R12, mockup docs/work/2026-10-31-first-project-onboarding/images/mock-8.jpg): the
 // project's production errors, grouped with no model by the Monitor area
 // (packages/engine/fronts/ai/areas/monitor.js, channels monitor:*). A row: status, title, message · where, a
 // sparkline of the last hour, count · window, its state (new → Diagnose; intent in Inbox → Propose fix,

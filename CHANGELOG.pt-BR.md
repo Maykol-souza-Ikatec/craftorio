@@ -133,7 +133,7 @@ Todas as releases do app, da mais nova para a mais antiga. Os itens levam aos se
 - **O Oracle no workspace**: uma sessão do Claude Code ou do Codex aberta na pasta do workspace gerencia o app, pelo canal de controle (#32, #42, #43).
 - Um projeto sem remoto tem um backlog local (#25, #35).
 - Uma run de release escolhe o produto, o app ou o engine (#46).
-- O onboarding do primeiro projeto, escrito como documentos do AI-native SDLC ([first-project-onboarding](docs/work/first-project-onboarding/)).
+- O onboarding do primeiro projeto, escrito como documentos do AI-native SDLC ([first-project-onboarding](docs/work/2026-10-31-first-project-onboarding/)).
 
 ### Changed
 - O app e o engine são lançados separadamente, de um só repositório com Turborepo e Changesets.

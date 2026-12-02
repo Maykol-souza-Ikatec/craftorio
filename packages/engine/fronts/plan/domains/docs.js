@@ -388,7 +388,7 @@ function acceptDoc(dir, { item, doc, approver, date }) {
   return { commit: commit(dir, changed, `docs(${f.item}):${verb}`), status };
 }
 
-// #650 the playbook's maintain.md (docs/work/write-doc/maintain.md), for an item that has none yet
+// #650 the playbook's maintain.md (docs/work/2026-10-31-write-doc/maintain.md), for an item that has none yet
 const MAINTAIN = {
   incidents: ['## Incidents', '## Incidentes'],
   empty: 'no incidents',

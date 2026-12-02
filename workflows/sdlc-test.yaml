@@ -1,5 +1,5 @@
 # =============================================================================
-# Workflow: SDLC test (#633, #651, #702: docs/work/write-doc/spec.md R16)
+# Workflow: SDLC test (#633, #651, #702: docs/work/2026-10-31-write-doc/spec.md R16)
 # -----------------------------------------------------------------------------
 #   suite (full, coverage) ──► baselines (@visual) ──► e2e (full, @visual) ──► ui_review (mockups)
 #     ──► evals (Full work model only) ──► summary ──► in_review (test.md: status in review)
@@ -48,7 +48,7 @@ inputs:
     label: "Work item"
     type: string
     required: true
-    description: The item's folder name under docs/work/ (e.g. write-doc); its plan is built.
+    description: The item's folder name under docs/work/ (e.g. 2026-10-31-write-doc); its plan is built.
   issues:
     label: "Issues"
     type: array

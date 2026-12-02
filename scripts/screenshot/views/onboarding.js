@@ -1,5 +1,5 @@
 // Screenshot seed of the new-project wizard (--view onboarding, #644, onboarding step 7 of
-// docs/work/first-project-onboarding/plan.md): Home in a new workspace with the wizard open
+// docs/work/2026-10-31-first-project-onboarding/plan.md): Home in a new workspace with the wizard open
 // (fronts/build/views/projects/project-wizard.js), driven through its own controls to the state of --mode:
 //   start         step 1, the two sources
 //   repository    step 2 with a URL and a name typed, before Next (#848: the demo account's repositories

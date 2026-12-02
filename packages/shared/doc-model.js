@@ -1,4 +1,4 @@
-// Write doc (#647, docs/work/write-doc/spec.md R2, R3, R5, R9, R13): the pure rules of the document
+// Write doc (#647, docs/work/2026-10-31-write-doc/spec.md R2, R3, R5, R9, R13): the pure rules of the document
 // editor, promoted from the phase-0 spike (poc/doc-editor-model.js). It reads no file and no DOM: it
 // gets the markdown as strings.
 // - selectionPayload({ selection: { file, src, text }, source: { file, markdown },

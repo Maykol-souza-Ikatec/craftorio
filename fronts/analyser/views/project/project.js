@@ -20,7 +20,7 @@
 // one makes it the app's project, and choosing another in the header switches the page to it.
 // No sidebar entry of its own: Projects stays lit (`menu`). After the new-project wizard's Finish (#642, spec
 // R11) the Summary leads with the Next steps card (project-next-steps, as mock-7 of
-// docs/work/first-project-onboarding/images, #669: "<name> is ready · <n> workflows" in its head (the count only
+// docs/work/2026-10-31-first-project-onboarding/images, #669: "<name> is ready · <n> workflows" in its head (the count only
 // for a project with its own workflow set), then a grid of entries:
 // next-step-po-issue (#744) → the Product Owner's chat in issue mode on the project (Actions openPoIssue),
 // done with the filed issue's link once one was filed through it (localStorage craftorio.nextStepsPoIssue),

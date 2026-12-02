@@ -283,7 +283,8 @@
   }
 
   // ---------- items ----------
-  var SAFE = /^[a-z0-9][a-z0-9._-]{0,80}$/i;
+  // a folder name, its creation day included (YYYY-MM-DD-<name>, #182)
+  var SAFE = /^[a-z0-9][a-z0-9._-]{0,99}$/i;
   // The items: docs/work/index.json, which scripts/site.js writes (a static host lists no folder); else a
   // development server's listing of docs/work/ (JSON, or the HTML index of npx serve / http.server).
   async function listItems() {
@@ -800,7 +801,7 @@
     }).map(function (x) { return x.it; });
     items.forEach(function (it) { TITLES[it.name] = it.title; });
     var tab = ['overview', 'work', 'changelog'].indexOf(location.hash.slice(1)) >= 0 ? location.hash.slice(1) : 'overview';
-    var filter = 'all', query = '';
+    var filter = 'all', query = '', byDate = false;
 
     function draw() {
       var f = lang === 'pt' && readme.pt ? readme.pt : readme.en, M = Object.assign({}, fm.meta, f.meta);
@@ -848,11 +849,12 @@
       panes.work.innerHTML = '<div class="wtools"><div class="chips" role="group" aria-label="Filter by state">' +
         [['all', 'All', items.length], ['progress', 'In progress', count('progress')], ['planned', 'Planned', count('planned')], ['shipped', 'Shipped', count('shipped')]].map(function (c) {
           return '<button type="button" class="chip c-' + c[0] + '" data-f="' + c[0] + '" aria-pressed="' + (c[0] === filter) + '"><i aria-hidden="true"></i>' + c[1] + '<span>' + c[2] + '</span></button>';
-        }).join('') + '</div><label class="search" for="work-q"><span class="sr">Search items</span><input id="work-q" type="search" placeholder="Search items, issues, versions" autocomplete="off"></label></div>' +
+        }).join('') + '</div><button type="button" class="chip c-sort" data-sort="date" aria-pressed="' + byDate + '">Newest first</button><label class="search" for="work-q"><span class="sr">Search items</span><input id="work-q" type="search" placeholder="Search items, issues, versions" autocomplete="off"></label></div>' +
         '<div class="wlist"></div>';
       var q = panes.work.querySelector('#work-q'); q.value = query;
       function list() {
-        var shown = items.filter(function (it) {
+        // #182 newest first by the folder's creation day (site/assets/order.js), else the groups' order
+        var shown = (byDate ? window.SdlcOrder.sortByDate(items) : items).filter(function (it) {
           if (filter !== 'all' && it.group !== filter) return false;
           if (!query) return true;
           return (it.title.en + ' ' + it.title.pt + ' ' + it.name + ' ' + it.issue + ' ' + it.release + ' ' + it.target).toLowerCase().indexOf(query.toLowerCase()) >= 0;
@@ -862,6 +864,8 @@
       }
       panes.work.querySelectorAll('.chip').forEach(function (c) { c.addEventListener('click', function () { filter = c.dataset.f; panes.work.querySelectorAll('.chip').forEach(function (x) { x.setAttribute('aria-pressed', x === c); }); list(); }); });
       q.addEventListener('input', function () { query = q.value.trim(); list(); });
+      var sortBtn = panes.work.querySelector('.c-sort');
+      sortBtn.addEventListener('click', function () { byDate = !byDate; sortBtn.setAttribute('aria-pressed', byDate); list(); });
       list();
 
       // Changelog
@@ -942,7 +946,10 @@
     var params = new URLSearchParams(location.search), name = params.get('item') || store.get('last-item') || '';
     await loadConfig();
     if (!SAFE.test(name)) { root.innerHTML = '<p class="status-msg">Pick an item on the <a href="' + HOME + '">list</a>.</p>'; return; }
-    await listItems().catch(function () { return []; });   // marks the milestones
+    var names = await listItems().catch(function () { return []; });   // marks the milestones
+    // #182 an old link names the folder without its creation day: open the dated id, address replaced
+    var dated = names.indexOf(name) < 0 && !/^\d{4}-\d{2}-\d{2}-/.test(name) ? names.filter(function (n) { return n.replace(/^\d{4}-\d{2}-\d{2}-/, '') === name && n !== name; }).sort().pop() : null;
+    if (dated) { name = dated; history.replaceState(null, '', itemHref(dated) + location.hash); }
     var it = await loadItem(name);
     await loadExtras();
     if (!it) { root.innerHTML = '<p class="status-msg">No markdown found in <code>docs/work/' + esc(name) + '/</code>. <a href="' + HOME + '">All items</a></p>'; return; }
