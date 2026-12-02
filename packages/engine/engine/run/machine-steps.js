@@ -80,6 +80,15 @@ function lastWholeRound(outputs) {
   return (outputs || []).findLast((o) => o && o.scope !== 'files' && (o.status === 'pass' || o.status === 'fail') && !o.timed_out && (o.failures || []).every((f) => f.file)) || null;
 }
 
+// #234: a red round with a file list ({ round, commit, failed }) the next affected round narrows from;
+// null for a green round, a round without a commit, or one whose failures are not all in known files
+// (a runner crash, a timeout)
+function redRoundOf(output, round, tested) {
+  const failures = output?.failures || [];
+  if (output?.status !== 'fail' || output.timed_out || !tested?.commit || !failures.length || !failures.every((f) => f.file)) return null;
+  return { round, commit: tested.commit, failed: [...new Set(failures.map((f) => f.file))] };
+}
+
 const methods = {
   // Rebuilds <run_dir>/evidence/manifest.json after a step (#146, packages/engine/domains/evidence/evidence.js): a new image
   // gets the worktree's commit (modified) or the base's (original); a step output's `screenshots:
@@ -416,9 +425,14 @@ const methods = {
   // known file). #736: the slow files the changes reach (their own file, or a file they read, edited,
   // deleted or renamed) join every affected selection, before any whole suite: a broken slow test goes
   // back to the developer without waiting for a whole round.
+  // #234: the same narrowing from any red round with a file list (this.suiteRedRound, newer than the
+  // whole suite): the next round runs its failed files plus the files the commits since its commit reach;
+  // the whole suite still runs once before the merge when they pass and it has not run yet. A red round
+  // without a file list (a runner crash, a timeout) or a green one clears it: the next round selects as before.
   async affectedRound(step, st, once, tested) {
     const whole = this.wholeSuiteRun?.commit ? this.wholeSuiteRun : null;
-    const selection = this.affectedRoundSelection(whole);
+    const red = this.suiteRedRound?.commit && (!whole || this.suiteRedRound.round > whole.round) ? this.suiteRedRound : null;
+    const selection = this.affectedRoundSelection(whole, red);
     this.emitEvent('log', { level: 'info', kind: 'suite', step_id: step.id, message: `${step.id}: ${selectionLines(selection).slice(0, 6).join('\n')}` });
     const crates = selection.mode === 'affected' ? null : await this.cratesFirstRound(step, st, once, selection); // #200
     if (crates && !crates.affected) return crates;
@@ -432,6 +446,7 @@ const methods = {
       output.affected = affected;
     }
     if (lastWholeRound([output]) && tested.commit) this.wholeSuiteRun = { round: st.visits, commit: tested.commit, tests: (output.passed || 0) + (output.failed || 0) };
+    this.suiteRedRound = redRoundOf(output, st.visits, tested);
     return output;
   },
 

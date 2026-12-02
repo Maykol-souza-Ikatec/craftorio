@@ -31,10 +31,11 @@ const methods = {
   // that failed in an earlier round (`this.suiteFailedFiles`): { mode, files, reasons, why, ... }.
   // Simulation: two simulated files. A run without a worktree or a base: the whole suite (the
   // machine adapter's affectedTests, packages/engine/engine/machine-actions.js). #553 `since`: a commit (the run's
-  // whole suite) the changes are taken from instead of the base.
-  affectedSelection({ since = '' } = {}) {
+  // whole suite) the changes are taken from instead of the base. #234 `failed`: the failed files to add
+  // instead of every file that failed in the run (a red round's own failures).
+  affectedSelection({ since = '', failed = null } = {}) {
     const base = since || this.worktree?.base || render(this.wf.orchestrator?.worktree?.base || '', this.ctx).trim();
-    return this.machine.affectedTests({ root: this.ctx.worktree_dir, base, failed: this.suiteFailedFiles });
+    return this.machine.affectedTests({ root: this.ctx.worktree_dir, base, failed: failed || this.suiteFailedFiles });
   },
 
   // `commit_tests: true` on the test writer's step (#209): the run never goes on (build, evidence,

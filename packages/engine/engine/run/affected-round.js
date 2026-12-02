@@ -12,17 +12,26 @@ const { render } = require('./templates');
 const methods = {
   // affectedRound's selection: the affected files (since the run's whole suite, when one ran) plus the
   // slow files the changes reach (#736); a failed listing falls back to the whole suite
-  affectedRoundSelection(whole) {
+  // #234 `red` ({ round, commit, failed }, newer than `whole`): the latest red round with a file list;
+  // the changes count from its commit and only its failed files run again with them.
+  /** @param {any} whole @param {{ round: number, commit: string, failed: string[] } | null} [red] */
+  affectedRoundSelection(whole, red = null) {
+    const from = red || whole;
     let selection;
-    try { selection = this.affectedSelection(whole ? { since: whole.commit } : {}); } catch (e) { selection = { mode: 'all', files: [], reasons: {}, changed: [], slow: [], why: `the affected tests could not be listed (${e.message}): the whole suite` }; }
+    try { selection = this.affectedSelection(red ? { since: red.commit, failed: red.failed } : whole ? { since: whole.commit } : {}); } catch (e) { selection = { mode: 'all', files: [], reasons: {}, changed: [], slow: [], why: `the affected tests could not be listed (${e.message}): the whole suite` }; }
     const slow = selection.mode === 'affected' ? (selection.slow || []).filter((f) => !selection.files.includes(f)) : [];
     const why = slow.length ? `${selection.why.replace(/; \d+ slow file\(s\) reach it too/, '')}; ${slow.length} slow file(s) run with them` : selection.why;
-    const since = whole ? `round ${whole.round}'s whole suite (${whole.commit.slice(0, 7)})` : '';
+    const since = red ? `round ${red.round}'s red run (${red.commit.slice(0, 7)})` : whole ? `round ${whole.round}'s whole suite (${whole.commit.slice(0, 7)})` : '';
+    const reasons = { ...selection.reasons, ...Object.fromEntries(slow.map((f) => [f, 'slow, reaches the change'])) };
+    // #234: the files that failed in that round, named as such (and why they are affected too, when they are)
+    const again = red && selection.mode === 'affected' ? red.failed.filter((f) => reasons[f]) : [];
+    for (const f of again) reasons[f] = reasons[f] === 'failed in an earlier round' ? `failed in round ${red?.round}` : `failed in round ${red?.round}; ${reasons[f]}`;
+    const redWhy = red ? `; ${again.length} file(s) that failed in round ${red.round} run again, plus the files the commits since then reach` : '';
     return {
       ...selection,
       files: [...selection.files, ...slow],
-      reasons: { ...selection.reasons, ...Object.fromEntries(slow.map((f) => [f, 'slow, reaches the change'])) },
-      why: !whole ? why : selection.mode === 'affected' ? `since ${since}: ${why}` : `${selection.why} again, after ${since}`,
+      reasons,
+      why: !from ? why : selection.mode === 'affected' ? `since ${since}: ${why}${redWhy}` : `${selection.why} again, after ${since}`,
     };
   },
 

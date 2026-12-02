@@ -125,6 +125,14 @@ The orchestrator runs the project's whole test suite (`type: suite`, #177): comm
     (log `suite-<visit>-full.log`, the affected run in `output.affected`). Output adds `scope` (full |
     files), `selection` ({ mode, files, reasons, why }: "imports packages/engine/domains/roadmap/roadmap.js"), `passed`, `failed`;
     `summary.suite_runs.affected` counts the affected runs. Simulation: two simulated files.
+    **Reruns after a red round** (#234, extends #553): after any red round whose failures are all in
+    known files (affected or whole), the next round runs only that round's failed files plus the
+    files the commits since its commit reach (`suiteRedRound`, `affectedRoundSelection`); the
+    selection's `why` and log name the round it counts from and each failed file as `failed in
+    round N`. When they pass and the whole suite has not run yet, it still runs once before the
+    merge. A red round without a file list (a runner crash, a timeout) or a green round clears it:
+    the next round selects as before (since the base, or since #553's whole suite). A fix commit
+    touching a hub widens the selection by the hub's own reach only.
   - **`scope: failed`** (#324, release.yaml's `e2e`): the first visit runs the whole suite; a later
     visit runs only the files that failed in the step's previous round (its `failures[].file`) plus
     the `.feature` files changed since the base (the fixes), `selection.reasons` "failed in round 1",
