@@ -83,12 +83,19 @@ const methods = {
   // from what the version step read (its merged issues and changesets, before its command consumed them)
   // and written to the product's `changelog` files on the run's branch (packages/engine/domains/releases/releases.js
   // writeReleaseNotes). `notes`: the files and the source's section, which the Ship gate shows. A release
-  // with no product is skipped; a simulation writes nothing and says what it would write.
+  // with no product, or released as it is (no version commit), is skipped; a simulation writes nothing and
+  // says what it would write.
   async runReleaseNotesStep(step) {
     const v = this.ctx.steps?.version?.output || {};
     const log = (level, message) => this.emitEvent('log', { level, kind: 'release_notes', step_id: step.id, message: `${step.id}: ${message}` });
     if (!v.product || !v.to) {
       const message = 'No product release: no release notes are written (they are the products\' changelogs).';
+      log('info', message);
+      return { kind: 'release_notes', status: 'skipped', notes: '', files: [], written: false, commit: null, message };
+    }
+    if (v.from && v.from === v.to) {
+      // released as it is (#46): the version was there already, and so is its changelog
+      const message = `${v.product} is at ${v.to} already, released as it is: its changelog is left as it is.`;
       log('info', message);
       return { kind: 'release_notes', status: 'skipped', notes: '', files: [], written: false, commit: null, message };
     }

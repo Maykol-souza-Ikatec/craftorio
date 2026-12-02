@@ -264,7 +264,8 @@ test('#46 Try again after a Ship that pushed the base and not the tag repeats no
   assert.equal(f.originRef('main'), partial.main, 'the base was pushed once');
   assert.deepEqual(f.originTags().sort(), ['engine-v1.0.0', 'engine-v1.1.0', 'v1.0.0']);
   assert.equal(f.originRef('engine-v1.1.0'), partial.main);
-  assert.equal(git(f.origin, 'log', '--format=%H', 'main', '--', 'engine/CHANGELOG.md').split('\n').length, 1, 'one version commit');
+  // #224: the release notes add their own commit on the changelog
+  assert.deepEqual(git(f.origin, 'log', '--format=%s', 'main', '--', 'engine/CHANGELOG.md').split('\n').filter((s) => s === 'Release engine 1.1.0'), ['Release engine 1.1.0'], 'one version commit');
   assert.deepEqual([times(r, 'version'), times(r, 'unit')], [1, 1]);
 });
 
@@ -290,8 +291,10 @@ test('#46 a product that is the whole repository (folder: .) is released with it
   assert.equal(r.status, 'success', why(r));
   assert.deepEqual(f.originTags().sort(), ['v1.0.0', 'v1.1.0']);
   assert.equal(JSON.parse(f.originFile('package.json')).version, '1.1.0');
-  assert.match(gateSaid(r, 'ship'), /#4652\b/);
-  assert.doesNotMatch(gateSaid(r, 'ship'), /#4651\b/);
+  // #224: both are in the release notes the gate shows; only #4652 is said to have no changeset
+  const missing = gateSaid(r, 'ship').split('\n').find((l) => /no changeset/.test(l)) || '';
+  assert.match(missing, /#4652\b/);
+  assert.doesNotMatch(missing, /#4651\b/);
 });
 
 // ---------- since the last release ----------
@@ -345,7 +348,10 @@ test('#46 merged issues of the product with no changeset are said before the sui
   assert.match(r.shipGate.message, /#4632\b/);
   // (all three are on origin already: the gate's "Not on origin yet" does not name them)
   assert.doesNotMatch(r.shipGate.message, /#4633\b/, 'the other product\'s issue is not this release\'s');
-  assert.doesNotMatch(r.shipGate.message, /#31\b/, 'an issue with a changeset is not missing one');
+  // #224: #31 is in the release notes the gate shows, not in its line of issues with no changeset
+  const missing = r.shipGate.message.split('\n').find((l) => /no changeset/.test(l)) || '';
+  assert.match(missing, /#4632\b/);
+  assert.doesNotMatch(missing, /#31\b/, 'an issue with a changeset is not missing one');
   assert.equal(f.originTags().includes('engine-v1.1.0'), true);
 });
 

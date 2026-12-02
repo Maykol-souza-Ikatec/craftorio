@@ -28,9 +28,10 @@ const targets = (wf, t) => [t.goto && t.goto !== 'end' ? stepById(wf, t.goto) : 
 
 test('release workflow: the first suite step runs the whole unit suite without an agent, right after the version step (#260, #325)', () => {
   const wf = load();
-  // #325: the release's version is written first (no agent), then the unit suite
+  // #325: the release's version is written first (no agent); #224: then its notes, then the unit suite
   assert.equal(wf.steps[0].type, 'release_version');
-  assert.deepEqual(wf.steps[0].transitions.map((t) => t.goto), ['unit']);
+  assert.deepEqual(wf.steps[0].transitions.map((t) => t.goto), ['notes']);
+  assert.deepEqual(stepById(wf, 'notes').transitions.map((t) => t.goto), ['unit']);
   const first = wf.steps.find((s) => s.type === 'suite');
   assert.equal(first.id, 'unit');
   assert.equal(first.agent, undefined);

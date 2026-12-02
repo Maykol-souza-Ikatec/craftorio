@@ -68,6 +68,7 @@ const CHECKED = [
   'packages/engine/domains/project/manifests.js',
   'packages/engine/domains/project/npm-workspaces.js',
   'packages/engine/domains/project/project-map.js',
+  'packages/engine/domains/releases/release-notes.js',
   'packages/engine/domains/roadmap/roadmap-findings.js',
   'packages/engine/domains/roadmap/roadmap-issues.js',
   'packages/engine/domains/roadmap/roadmap-release-remove.js',

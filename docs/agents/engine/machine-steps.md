@@ -14,6 +14,7 @@ The steps without an agent besides the suite (the SDLC post-flow's `record_docs`
   and a log line (warn when nothing moved, with the commands, shown in the run's chat). A simulated run merges
   nothing locally, so it pushes nothing (`pushed: false`).
 
+- **`type: release_notes`** (#224, after `release_version`): the product's changelog section, from the version step's output ([release.md](../../features/release.md) › Release notes).
 - **`type: release_version`** (#325, release.yaml's first step): no agent; the rendered `version`
   (a semver, a leading `v` dropped) into the package.json of `dir` (default `{{ worktree_dir }}`)
   and the root `version` / `packages[""].version` of its package-lock.json or npm-shrinkwrap.json,

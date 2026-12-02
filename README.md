@@ -1141,8 +1141,9 @@ products:
   - id: app                      # what the run's Product input names
     folder: apps/desktop         # where its package.json (or pyproject.toml) is
     tag_prefix: v                # its tag: the prefix and the version, v1.2.0
-    version_command: npm run bump-app  # writes the version and the changelog, commits nothing
+    version_command: npm run bump-app  # writes the version, commits nothing
     paths: [packages/ui]         # optional: its other folders
+    changelog: [CHANGELOG.md, CHANGELOG.pt-BR.md]  # optional: its release notes, source first
   - id: engine
     folder: packages/engine
     tag_prefix: engine-v
@@ -1167,6 +1168,23 @@ can ship anyway. The Releases screen and a cut line release the main product, th
 Version under Advanced parameters). Its shipped release is recorded under its tag and never counts as
 the main product's last release. A simulation reads the same things and writes, tags and pushes nothing.
 A repository without `products` is released as described above.
+
+**Release notes** (#224). Right after the version, the **Release notes** step (`type: release_notes`,
+no agent) writes the product's notes: a `## [x.y.z] - YYYY-MM-DD` section, its items under Added /
+Changed / Fixed with their `#n`, on top of each file of the product's `changelog` (default
+`<folder>/CHANGELOG.md`; this repository: `CHANGELOG.md` and its translation `CHANGELOG.pt-BR.md` for the
+app, `packages/engine/CHANGELOG.md` for the engine). The items come from what merged since the product's
+last tag, read before the version command consumes the changesets: each changeset of the product's
+packages gives its user-facing line (a `minor` or `major` one under Added, a `patch` one under Fixed),
+and a merged issue with no changeset is still listed, under Changed, from its title. A translation file
+(`CHANGELOG.<language>.md`) gets the same items under translated headings (Adicionado / Alterado /
+Corrigido): its wording is the source's, to edit before you ship. The same version written again
+replaces its section. The files are committed on `release-fix-<run id>` before the suites, so Ship
+merges and tags them; the Ship gate shows the section and names the merged issues that had no
+changeset. A release without a product skips the step; a simulation writes nothing and says which files
+and items it would write. The hero, feature and fix runs add the changesets: the developer adds
+`.changeset/<slug>-<issue>.md` (each package changed, `patch` / `minor` / `major`, one user-facing line)
+when it changes a package's code, none for a change of only tests or docs.
 
 **Release candidates and stable releases** (#489). There are two kinds of release. A **candidate**
 (`vX.Y.Z-rc.N`, N counting the merges since the last stable) is recorded for every merge into the

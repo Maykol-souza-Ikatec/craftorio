@@ -1,3 +1,4 @@
+// @ts-check
 // Release notes (#224): the changelog section a release run writes after its version step, from what
 // merged since the product's last tag. Pure: packages/engine/domains/releases/releases.js reads the
 // changesets and the merged issues (sinceLastRelease) and writes the files (writeReleaseNotes).
@@ -63,6 +64,7 @@ function itemLine(text, issues) {
  */
 function draftNotes({ version, date, issues = [], changesets = [], language = 'en', previous = '' }) {
   const words = HEADINGS[language] || HEADINGS.en;
+  /** @type {{ added: string[], changed: string[], fixed: string[] }} */
   const groups = { added: [], changed: [], fixed: [] };
   const listed = new Set();
   for (const c of changesets || []) {

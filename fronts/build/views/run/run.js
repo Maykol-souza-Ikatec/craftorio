@@ -40,11 +40,9 @@ function renderRunGates() {
       + (window.GateOracle?.gateOracleButtonHtml(g) || '');
     // the text field: open when optional; closed until "Ask for changes" (an answer that needs it) is clicked
     const field = gateFeedbackHtml(g, { textareaClass: 'run-gate-feedback', rows: 3, fallback: t('run.instructions_optional') });
-    // a report (#290: the release summary) leads, as Markdown, above the rest of the message
-    // #224: then the release notes (the Ship gate of a release run), as Markdown too
+    // a report (#290: the release summary), then the release notes (#224: a release's Ship gate) lead, as Markdown, above the rest of the message
     const parts = typeof gateReportParts === 'function' ? gateReportParts(g) : { reportHtml: '', message: g.message || '' };
-    const notes = typeof gateNotesParts === 'function' ? gateNotesParts(g.run_id || g.runId, parts.message) : { notesHtml: '', message: parts.message };
-    const message = `${parts.reportHtml}${notes.notesHtml}<pre class="run-gate-message" data-testid="run-gate-message">${esc(notes.message)}</pre>`;
+    const notes = window.gateNotesParts?.(g.run_id || g.runId, parts.message) || { notesHtml: '', message: parts.message }, message = `${parts.reportHtml}${notes.notesHtml}<pre class="run-gate-message" data-testid="run-gate-message">${esc(notes.message)}</pre>`;
     // #30: a check_environment gate says its cause in one line, in the interface language, instead of its card
     const envText = typeof gateEnvironmentText === 'function' ? gateEnvironmentText(g) : '';
     // #166: the "New dependency" gate's packages lead its card
