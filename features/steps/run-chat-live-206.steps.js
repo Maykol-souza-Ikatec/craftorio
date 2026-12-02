@@ -27,7 +27,7 @@ const GATE_TIMEOUT = 120000;
 
 const chat = (page) => page.locator('#view-runchat:not(.hidden) #rc-messages');
 const scroller = (page) => page.locator('#view-runchat:not(.hidden) #rc-scroll');
-const jumpButton = (page) => page.locator('#view-runchat:not(.hidden)').getByRole('button', { name: 'Jump to latest', exact: true });
+const jumpButton = (page) => page.locator('#view-runchat:not(.hidden)').getByRole('button', { name: /^Jump to latest\b/ }); // the label ends with an arrow: "Jump to latest ↓"
 // the agents' turns and the gate: their number grows as the run goes on
 const progress = (page) => chat(page).locator('[data-testid="run-chat-turn"], [data-testid="run-chat-gate"]');
 // the property a step sets on a node to find the same node later (page.evaluate runs in the page's world)
@@ -91,6 +91,11 @@ Then('every message I noted is still the same one on the screen, with the same a
   }, { n: e2e.notedMessages, mark: MARK });
   const redrawn = kept.filter((k) => !k.message || !k.avatar);
   expect(redrawn, `messages or avatars drawn again: ${JSON.stringify(redrawn)}`).toEqual([]);
+});
+
+// the chat tab is showing: the gate card of the run view (data-testid="run-gate") is hidden then, the chat has its own
+Then('the run chat shows a gate card waiting for my approval', async ({ e2e }) => {
+  await expect(chat(e2e.window).getByTestId('run-chat-gate').first()).toBeVisible({ timeout: GATE_TIMEOUT });
 });
 
 Then('the run chat shows its latest message, the gate card, without a "Jump to latest" button', async ({ e2e }) => {

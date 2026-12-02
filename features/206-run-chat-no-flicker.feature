@@ -38,7 +38,7 @@ Feature: The run chat stays still while a run is live
     And I pick "Validated" for "Validation"
     And I start a simulated run with the task "Add a /health endpoint"
     And I switch the run to its chat
-    Then a gate card waits for my approval
+    Then the run chat shows a gate card waiting for my approval
     And the run chat shows its latest message, the gate card, without a "Jump to latest" button
     When I scroll the run chat up to its first message
     Then the run chat offers a "Jump to latest" button
