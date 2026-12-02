@@ -10,6 +10,7 @@
 // says why, with the suite's size and, after a whole run left a results.json, its time (`suiteLines`,
 // `suiteSizes`: the bound of 25 scenarios per suite is reached by the merges of the later steps).
 //   selectE2e({ root, files, issues, screens }) → { grep, suites: [{ suite, files }] }
+//   screenSuites(suites, name)                   a --screens name → that suite, or its sub-suites (#221)
 //   suiteSizes(root, names)                      { <suite>: { scenarios, ms } } (ms null without times)
 //   changedFiles(base, root)                     the files changed since base (affected-tests.js's)
 
@@ -47,8 +48,18 @@ function grepOf(issues = [], suites = []) {
 }
 
 /**
+ * The suites a `--screens` name stands for: the suite itself, else the sub-suites split from it (the
+ * entries whose `parent` is that name, #221: `roadmap` → roadmap-board, roadmap-items…); [] when unknown.
+ */
+function screenSuites(known, name) {
+  if (known.some((s) => s.suite === name)) return [name];
+  return known.filter((s) => s.parent === name).map((s) => s.suite);
+}
+
+/**
  * The changed files mapped to suites: each suite once, with the files that matched it, sorted by name.
- * `screens` names suites directly (`--screens`): kept when e2e-suites.json knows them, with no files.
+ * `screens` names suites directly (`--screens`): kept when e2e-suites.json knows them, with no files;
+ * the name of a split suite stands for its sub-suites (screenSuites).
  */
 function selectE2e({ root, files = [], issues = [], screens = [] } = {}) {
   const known = readSuites(root);
@@ -59,8 +70,8 @@ function selectE2e({ root, files = [], issues = [], screens = [] } = {}) {
     const hit = norm.filter((f) => matches(s, res, f));
     if (hit.length) chosen.set(s.suite, { suite: s.suite, files: hit });
   }
-  for (const name of screens) {
-    if (!chosen.has(name) && known.some((s) => s.suite === name)) chosen.set(name, { suite: name, files: [] });
+  for (const name of screens.flatMap((n) => screenSuites(known, n))) {
+    if (!chosen.has(name)) chosen.set(name, { suite: name, files: [] });
   }
   const suites = [...chosen.values()].sort((a, b) => a.suite.localeCompare(b.suite));
   return { grep: grepOf(issues, suites.map((s) => s.suite)), suites };
@@ -112,6 +123,7 @@ const changedFiles = (base, root) => changedSince(root, base);
 module.exports = {
   changedFiles,
   grepOf,
+  screenSuites,
   selectE2e,
   suiteLines,
   suiteSizes,

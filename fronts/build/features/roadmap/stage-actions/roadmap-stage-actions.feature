@@ -8,8 +8,9 @@ Feature: Roadmap › Stage actions: the stage's ⋮ menu, Disable, Move, Remove 
   software-development-local-hero workflow except stage 4 (test-batch) and stage 5
   (software-development).
 
-  @issue-282
-  Scenario: A stage's actions live in its ⋮ menu, which the keyboard opens and Escape closes
+  # ---- #284: disable a stage ----------------------------------------------------------------------------
+  @issue-282 @issue-284 @issue-748
+  Scenario: A stage's actions live in its ⋮ menu, which the keyboard opens and Escape closes; Disabling a stage keeps it in place with a "Disabled" badge, and Enable brings it back; A disabled stage keeps its place, its number and its cards, also after a reload; Remove from roadmap is refused on a stage whose item runs, its reason in the tooltip only
     Given the app is open
     When I open "Backlog" in the sidebar
     And I open the Roadmap
@@ -21,15 +22,7 @@ Feature: Roadmap › Stage actions: the stage's ⋮ menu, Disable, Move, Remove 
     And the stage actions menu offers "Disable"
     When I press Escape
     Then the stage actions menu of stage 3 is closed, its ⋮ button focused
-
-  # ---- #284: disable a stage ----------------------------------------------------------------------------
-
-  @issue-284
-  Scenario: Disabling a stage keeps it in place with a "Disabled" badge, and Enable brings it back
-    Given the app is open
-    When I open "Backlog" in the sidebar
-    And I open the Roadmap
-    And I open the stage actions menu of stage 3
+    When I open the stage actions menu of stage 3
     Then the stage actions menu entry "Disable" is the stage toggle
     When I choose "Disable" in the stage actions menu
     Then stage 3 is shown as disabled
@@ -39,13 +32,7 @@ Feature: Roadmap › Stage actions: the stage's ⋮ menu, Disable, Move, Remove 
     And the stage actions menu entry "Enable" is the stage toggle
     When I choose "Enable" in the stage actions menu
     Then stage 3 is not shown as disabled
-
-  @issue-284
-  Scenario: A disabled stage keeps its place, its number and its cards, also after a reload
-    Given the app is open
-    When I open "Backlog" in the sidebar
-    And I open the Roadmap
-    And I open the stage actions menu of stage 3
+    When I open the stage actions menu of stage 3
     And I choose "Disable" in the stage actions menu
     Then stage 3 is shown as disabled
     And stage 3 shows 1 item card
@@ -56,6 +43,14 @@ Feature: Roadmap › Stage actions: the stage's ⋮ menu, Disable, Move, Remove 
     Then stage 3 is shown as disabled
     And stage 3 shows 1 item card
     And stage 3 sits between stage 2 and stage 4
+    And the roadmap item "Keyboard focus is lost after closing a dialog" shows a run chip reading "Running"
+    When I open the stage actions menu of stage 2
+    Then the stage actions menu entry "Remove from roadmap" is refused, with its reason in its tooltip only
+    And the stage actions menu shows no explanation line
+    When I try "Remove from roadmap" in the stage actions menu
+    Then no confirm dialog opens
+    And stage 2 is the stage "Tonight"
+    And the roadmap shows the item "Keyboard focus is lost after closing a dialog"
 
   # ---- #426: Run later / Run earlier pass the stages Planned hides ---------------------------------
   # #748 renamed the entries "Run later" / "Run earlier" to "Move down" / "Move up".
@@ -142,20 +137,6 @@ Feature: Roadmap › Stage actions: the stage's ⋮ menu, Disable, Move, Remove 
     Then the list shows the issue "Tidy the settings page"
     And the list shows the issue "Rename the export button"
 
-  @issue-748
-  Scenario: Remove from roadmap is refused on a stage whose item runs, its reason in the tooltip only
-    Given the app is open
-    When I open "Backlog" in the sidebar
-    And I open the Roadmap
-    Then the roadmap item "Keyboard focus is lost after closing a dialog" shows a run chip reading "Running"
-    When I open the stage actions menu of stage 2
-    Then the stage actions menu entry "Remove from roadmap" is refused, with its reason in its tooltip only
-    And the stage actions menu shows no explanation line
-    When I try "Remove from roadmap" in the stage actions menu
-    Then no confirm dialog opens
-    And stage 2 is the stage "Tonight"
-    And the roadmap shows the item "Keyboard focus is lost after closing a dialog"
-
   # ---- #131: the stage's ⋮ menu whole inside the window; the "Disabled" badge enables the stage ----------
   # The window is the app's smallest height (700 px); the demo's 5 stages and 6 planned ones added after
   # them make the roadmap scroll. A stage's menu opens below its ⋮ button, or above it when there is no
@@ -178,8 +159,13 @@ Feature: Roadmap › Stage actions: the stage's ⋮ menu, Disable, Move, Remove 
     And the stage actions menu lies whole inside the window, below the app's header
     And the stage actions menu's first entry is fully visible
 
-  @issue-131
-  Scenario: Clicking the "Disabled" badge of a disabled stage enables it, and Undo disables it again
+  # ---- #136: "Open run" first in a stage's ⋮ menu ---------------------------------------------------------
+  # Stage 1 "Stability first" holds one done item (#11) whose run 20260118-120000-demo0011 is months old
+  # (the E2E seed writes its summary, demoLocalMerge): its menu starts with "Open run" alone, then a line,
+  # then Disable/Enable. The date filter is set to "Total" so the months-old stage is shown. Stage 3
+  # "Reports and health" is planned and none of its items has a run: its menu starts with "Disable".
+  @issue-131 @issue-136
+  Scenario: Clicking the "Disabled" badge of a disabled stage enables it, and Undo disables it again; The "Disabled" badge is reached with Tab and enables the stage with Enter or Space; A stage with a run offers "Open run" first in its ⋮ menu, which opens that run and closes the menu; A stage whose items have no run offers no "Open run", its ⋮ menu starts with Disable
     Given the app is open
     When I open "Backlog" in the sidebar
     And I open the Roadmap
@@ -192,15 +178,6 @@ Feature: Roadmap › Stage actions: the stage's ⋮ menu, Disable, Move, Remove 
     And a toast says "Enabled stage 3" with an "Undo" button
     When I click "Undo" in the toast
     Then stage 3 is shown as disabled
-
-  @issue-131
-  Scenario: The "Disabled" badge is reached with Tab and enables the stage with Enter or Space
-    Given the app is open
-    When I open "Backlog" in the sidebar
-    And I open the Roadmap
-    And I open the stage actions menu of stage 3
-    And I choose "Disable" in the stage actions menu
-    Then stage 3 is shown as disabled
     When I reach the "Disabled" badge of stage 3 with the Tab key
     And I press Enter on the "Disabled" badge of stage 3
     Then stage 3 is not shown as disabled
@@ -210,37 +187,23 @@ Feature: Roadmap › Stage actions: the stage's ⋮ menu, Disable, Move, Remove 
     When I reach the "Disabled" badge of stage 3 with the Tab key
     And I press Space on the "Disabled" badge of stage 3
     Then stage 3 is not shown as disabled
-
-  # ---- #136: "Open run" first in a stage's ⋮ menu ---------------------------------------------------------
-  # Stage 1 "Stability first" holds one done item (#11) whose run 20260118-120000-demo0011 is months old
-  # (the E2E seed writes its summary, demoLocalMerge): its menu starts with "Open run" alone, then a line,
-  # then Disable/Enable. The date filter is set to "Total" so the months-old stage is shown. Stage 3
-  # "Reports and health" is planned and none of its items has a run: its menu starts with "Disable".
-
-  @issue-136
-  Scenario: A stage with a run offers "Open run" first in its ⋮ menu, which opens that run and closes the menu
-    Given the app is open
-    When I open "Backlog" in the sidebar
-    And I open the Roadmap
-    And I set the roadmap's date filter to "Total"
+    When I set the roadmap's date filter to "Total"
     And I switch the roadmap to "All"
     And I open the stage actions menu of stage 1
     Then the stage actions menu starts with "Open run", divided by a line from the other entries
     When I choose "Open run" in the stage actions menu
     Then the run screen shows the run "demo0011"
     And the stage actions menu of stage 1 is closed
-
-  @issue-136
-  Scenario: A stage whose items have no run offers no "Open run", its ⋮ menu starts with Disable
-    Given the app is open
     When I open "Backlog" in the sidebar
     And I open the Roadmap
     And I open the stage actions menu of stage 3
     Then the stage actions menu offers no entry to open a run
     And the stage actions menu's first entry is "Disable"
 
-  @issue-136
-  Scenario: Opened with the keyboard, a stage's ⋮ menu focuses "Open run" first and Escape gives the focus back to ⋮
+  # ---- #281: Undo a removal, earlier versions ---------------------------------------------------------
+  # "Dark scrollbars in the terminal dock" (#10) is the planned item of the demo roadmap's last stage.
+  @issue-136 @issue-281
+  Scenario: Opened with the keyboard, a stage's ⋮ menu focuses "Open run" first and Escape gives the focus back to ⋮; Removing a roadmap item can be undone from its toast; The roadmap's ⋮ menu restores an earlier version
     Given the app is open
     When I open "Backlog" in the sidebar
     And I open the Roadmap
@@ -251,28 +214,13 @@ Feature: Roadmap › Stage actions: the stage's ⋮ menu, Disable, Move, Remove 
     And the stage actions menu's first entry is focused
     When I press Escape
     Then the stage actions menu of stage 1 is closed, its ⋮ button focused
-
-  # ---- #281: Undo a removal, earlier versions ---------------------------------------------------------
-  # "Dark scrollbars in the terminal dock" (#10) is the planned item of the demo roadmap's last stage.
-
-  @issue-281
-  Scenario: Removing a roadmap item can be undone from its toast
-    Given the app is open
-    When I open "Backlog" in the sidebar
-    And I open the Roadmap
-    And I remove the roadmap item "Dark scrollbars in the terminal dock"
+    When I remove the roadmap item "Dark scrollbars in the terminal dock"
     Then a toast says "Removed #10 from the roadmap" with an "Undo" button
     And the roadmap no longer shows the item "Dark scrollbars in the terminal dock"
     When I click "Undo" in the toast
     Then the toast says "Restored"
     And the roadmap shows the item "Dark scrollbars in the terminal dock"
-
-  @issue-281
-  Scenario: The roadmap's ⋮ menu restores an earlier version
-    Given the app is open
-    When I open "Backlog" in the sidebar
-    And I open the Roadmap
-    And I remove the roadmap item "Dark scrollbars in the terminal dock"
+    When I remove the roadmap item "Dark scrollbars in the terminal dock"
     Then the roadmap no longer shows the item "Dark scrollbars in the terminal dock"
     When I open the roadmap's ⋮ menu
     And I choose "Restore an earlier version…" in the roadmap's menu

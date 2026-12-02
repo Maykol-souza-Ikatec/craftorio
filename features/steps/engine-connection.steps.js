@@ -26,20 +26,13 @@ function connectionWindow(e2e) {
   return e2e.connectionWindow;
 }
 
-Given('this computer cannot encrypt the engine token', async ({ e2e }) => {
-  await e2e.app.evaluate(({ safeStorage }) => {
-    safeStorage.isEncryptionAvailable = () => false;
+// "can" too (#221): a host with no keyring (WSL, CI) reads no encryption, so the scenario says it has it
+Given(/^this computer (can|cannot) encrypt the engine token$/, async ({ e2e }, can) => {
+  await e2e.app.evaluate(({ safeStorage }, available) => {
+    safeStorage.isEncryptionAvailable = () => available;
     // #578: the async check that replaces it on Electron 45
-    safeStorage.isAsyncEncryptionAvailable = async () => false;
-  });
-});
-
-// #221: a host with no keyring (WSL, CI) reads no encryption: the scenario says this computer has it
-Given('this computer can encrypt the engine token', async ({ e2e }) => {
-  await e2e.app.evaluate(({ safeStorage }) => {
-    safeStorage.isEncryptionAvailable = () => true;
-    safeStorage.isAsyncEncryptionAvailable = async () => true;
-  });
+    safeStorage.isAsyncEncryptionAvailable = async () => available;
+  }, can === 'can');
 });
 
 // "I open the engine connection page" is defined once, in remote-engine.steps.js (shared with #480)

@@ -122,7 +122,8 @@ it and raise. The `code-review` skill reports every raised budget as a finding. 
 them; the step's log names each suite chosen and the files that matched it ("E2E: suite
 @screen-roadmap-stage-actions (packages/engine/domains/roadmap/roadmap-undo.js)"). A change that matches no
 suite (the engine, docs) runs the smoke set only ("E2E: smoke only"), as does a project without
-`e2e-suites.json`. `--screens roadmap,backlog` names suites directly. The workflow input
+`e2e-suites.json`. `--screens roadmap,backlog` names suites directly (a split suite's name, all its
+sub-suites). The workflow input
 `e2e_selection: smoke` drops `--changed` (smoke and the issue's scenarios only, or a command that is not
 `scripts/e2e.js`). `@slow` and `@webgl` are out of both lanes by default (`playwright.config.js`, like
 `@quarantine`): `CRAFTORIO_E2E_SLOW=1` / `CRAFTORIO_E2E_WEBGL=1` bring them back, and

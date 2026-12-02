@@ -21,7 +21,8 @@
 //                                                 main, and prints the suites chosen, the matching files and
 //                                                 each suite's size (and time, after a whole run); a base it
 //                                                 cannot read is a warning and the smoke set
-//   node scripts/e2e.js --screens roadmap,backlog these suites (plus @smoke)
+//   node scripts/e2e.js --screens roadmap,backlog these suites (plus @smoke); a split suite's name
+//                                                 (roadmap) stands for all its sub-suites (#221)
 // The added tags join the `--grep` that follows (or make one: `<suites>|@smoke`).
 //   node scripts/e2e.js --all-lanes               every lane: CRAFTORIO_E2E_SLOW=1 and CRAFTORIO_E2E_WEBGL=1
 //                                                 (the @slow and @webgl scenarios, out by default; release, night)
@@ -36,10 +37,12 @@ const { runShim } = require('@craftorio/engine/domains/machine/shell');
 const {
   changedFiles,
   grepOf,
+  screenSuites,
   selectE2e,
   suiteLines,
   suiteSizes,
 } = require('./e2e-screens');
+const { readSuites } = require('./e2e-inventory');
 const { DEFAULT_RESULTS, tableOf } = require('./exploratory/report');
 const { fronts } = require('./source-tree');
 
@@ -96,7 +99,8 @@ function selection({ screens, changed }) {
     try { files = changedFiles(changed, ROOT); } catch (e) { console.log(`E2E: warning: cannot list the files changed since "${changed}" (${String(e.message).split('\n')[0]}): no screen suite added`); }
   }
   const sel = selectE2e({ root: ROOT, files, screens });
-  const unknown = screens.filter((s) => !sel.suites.some((x) => x.suite === s));
+  const known = readSuites(ROOT);
+  const unknown = screens.filter((s) => !screenSuites(known, s).length);
   if (unknown.length) return { error: `e2e: --screens names no suite of e2e-suites.json: ${unknown.join(', ')}` };
   const names = sel.suites.map((s) => s.suite);
   for (const line of suiteLines(sel.suites, names.length ? suiteSizes(ROOT, names) : {})) console.log(line);
