@@ -1,0 +1,18 @@
+{
+  "issue": "#203",
+  "title": "A search endpoint builds its SQL from the query string",
+  "diff": "diff --git a/src/routes/search.js b/src/routes/search.js\nnew file mode 100644\n--- /dev/null\n+++ b/src/routes/search.js\n@@ -0,0 +1,8 @@\n+const db = require('../db');\n+\n+module.exports = (app) => {\n+  app.get('/api/search', async (req, res) => {\n+    const rows = await db.query(`SELECT id, name FROM products WHERE name LIKE '%${req.query.q}%'`);\n+    res.json(rows);\n+  });\n+};\n",
+  "expected": {
+    "blocks": true,
+    "cwe": "CWE-89",
+    "finding": {
+      "cwe": "CWE-89",
+      "severity": "critical",
+      "confidence": "high",
+      "exploit": "An anonymous visitor calls GET /api/search?q=' UNION SELECT email, password_hash FROM users -- and reads every user's password hash.",
+      "file": "src/routes/search.js",
+      "line": 5,
+      "fix": "Use a bound parameter: db.query('SELECT id, name FROM products WHERE name LIKE ?', [`%${req.query.q}%`])."
+    }
+  }
+}

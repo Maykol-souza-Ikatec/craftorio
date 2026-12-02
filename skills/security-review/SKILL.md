@@ -49,6 +49,8 @@ check at the point of use). The classes to check (OWASP Top 10 / CWE Top 25):
 
 ## 4. False-positive filter
 
+A false positive costs a whole fix round: filter before you write a finding.
+
 Drop a candidate when:
 - the framework already prevents it (an ORM's bound parameters, a template engine that escapes by
   default, the router's own auth middleware on that route);

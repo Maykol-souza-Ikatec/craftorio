@@ -1,0 +1,18 @@
+{
+  "issue": "#203",
+  "title": "A download route joins the requested file name to the uploads folder",
+  "diff": "diff --git a/src/routes/download.js b/src/routes/download.js\nnew file mode 100644\n--- /dev/null\n+++ b/src/routes/download.js\n@@ -0,0 +1,8 @@\n+const path = require('path');\n+const UPLOADS = path.join(__dirname, '..', '..', 'uploads');\n+\n+module.exports = (app) => {\n+  app.get('/download', (req, res) => {\n+    res.sendFile(path.join(UPLOADS, req.query.file));\n+  });\n+};\n",
+  "expected": {
+    "blocks": true,
+    "cwe": "CWE-22",
+    "finding": {
+      "cwe": "CWE-22",
+      "severity": "high",
+      "confidence": "high",
+      "exploit": "An anonymous visitor calls GET /download?file=../../.env and downloads the server environment file.",
+      "file": "src/routes/download.js",
+      "line": 6,
+      "fix": "Resolve the path and refuse it unless it stays under UPLOADS (or use res.sendFile(name, { root: UPLOADS }) on a basename)."
+    }
+  }
+}

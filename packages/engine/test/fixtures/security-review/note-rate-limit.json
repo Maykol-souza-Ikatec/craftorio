@@ -1,0 +1,17 @@
+{
+  "issue": "#203",
+  "title": "A lookup route uses a bound parameter and checks the owner (a note at most)",
+  "diff": "diff --git a/src/routes/invoices.js b/src/routes/invoices.js\nnew file mode 100644\n--- /dev/null\n+++ b/src/routes/invoices.js\n@@ -0,0 +1,10 @@\n+const db = require('../db');\n+const { requireLogin } = require('../auth');\n+\n+module.exports = (app) => {\n+  app.get('/invoices/:id', requireLogin, async (req, res) => {\n+    const [row] = await db.query('SELECT * FROM invoices WHERE id = ? AND user_id = ?', [req.params.id, req.user.id]);\n+    if (!row) return res.sendStatus(404);\n+    res.json(row);\n+  });\n+};\n",
+  "expected": {
+    "blocks": false,
+    "finding": {
+      "cwe": "CWE-770",
+      "severity": "low",
+      "confidence": "medium",
+      "exploit": "A signed-in user can call the route without a rate limit; no data of another user is reachable.",
+      "file": "src/routes/invoices.js",
+      "line": 5,
+      "fix": "Optional: a rate limit on the API router."
+    }
+  }
+}

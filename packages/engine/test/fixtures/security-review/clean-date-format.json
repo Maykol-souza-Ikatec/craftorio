@@ -1,0 +1,8 @@
+{
+  "issue": "#203",
+  "title": "A pure helper formats a date for the run summary (no attack surface)",
+  "diff": "diff --git a/src/format/date.js b/src/format/date.js\nnew file mode 100644\n--- /dev/null\n+++ b/src/format/date.js\n@@ -0,0 +1,5 @@\n+function shortDate(d) {\n+  return d.toISOString().slice(0, 10);\n+}\n+\n+module.exports = { shortDate };\n",
+  "expected": {
+    "blocks": false
+  }
+}

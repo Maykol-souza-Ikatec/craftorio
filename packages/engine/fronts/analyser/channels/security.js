@@ -53,6 +53,9 @@
 // - security:acceptRisk / security:reopen: the owner's accepted risk, with a reason and a number of days.
 //   A finished Security run whose owner accepted the risk at major_gate (outputs.accepted_risk) marks its
 //   findings accepted the same way, for 90 days (#159, run:event listener).
+// - security:addReviewFinding (#203): a run's non-blocking code review security note (review-gate.js notes) filed
+//   as a code finding "from the review" (security-findings.js applyReview), private unless the repository is
+//   known to be private (#158); a blocking one is refused.
 // - #169: a real Security run that ended in success with its PR merged (ctx.runPrStateNow of channels/architecture.js:
 //   its events' merge, or the PR read now) runs again the tools of the findings in its inputs, once per run, on the default branch updated first:
 //   free tools, no question. A run already in progress on the project is waited for. #208: a run that ended at
@@ -65,6 +68,7 @@ const path = require('path');
 const backlog = require('@craftorio/engine/domains/backlog/backlog');
 const localBacklog = require('@craftorio/engine/domains/backlog/local-backlog');
 const findings = require('@craftorio/engine/domains/security/security-findings');
+const reviewGate = require('@craftorio/engine/domains/security/review-gate');
 const issues = require('@craftorio/engine/domains/security/security-issue');
 const securityPackages = require('@craftorio/engine/domains/security/security-packages');
 const securityRun = require('@craftorio/engine/domains/security/security-run');
@@ -101,6 +105,16 @@ const VISIBILITY_TTL_MS = 36e5;
 const RESCAN_WAIT_MS = 10 * 60e3;
 const RESCAN_POLL_MS = 1000;
 const FINDING_ID = { type: 'string', pattern: '^[a-f0-9]{16}$', title: 'finding id', description: 'A finding of the Security tab (security:findings).' };
+// #203: a security finding of the code review (its output schema's `security_findings` item)
+const REVIEW_FINDING = shape({
+  cwe: { ...STRING, maxLength: 40 },
+  severity: { type: 'string', enum: ['critical', 'high', 'medium', 'low'] },
+  confidence: { type: 'string', enum: ['high', 'medium', 'low'] },
+  exploit: { ...STRING, maxLength: 2000 },
+  file: { ...STRING, maxLength: 500 },
+  line: nullable(INT),
+  fix: { ...STRING, maxLength: 2000 },
+}, ['cwe', 'severity', 'file']);
 const TOOL_ID = { type: 'string', enum: tools.TOOLS.map((t) => t.id), description: 'A security tool (security:tools).' };
 const TOOL = shape({
   id: STRING, name: STRING, category: STRING, phase: INT, soon: BOOL, applies: BOOL, suggestedBy: nullable(STRING), cli: nullable(STRING),
@@ -567,6 +581,17 @@ module.exports = (ctx) => {
     return read({ projectId: p.id });
   }
 
+  // #203: a non-blocking security note of a run's code review, filed in the tab "from the review"; private
+  // unless the repository is known to be private (#158). A blocking finding is refused: it went back to develop.
+  async function addReviewFinding({ projectId, runId = null, finding }) {
+    const p = projectOf(projectId);
+    const visibility = await visibilityOf(p);
+    return change(p.id, (state) => {
+      if (!reviewGate.notes([finding]).length) throw new Error('A blocking security finding goes back to the developer, not to the Security tab.');
+      findings.applyReview(state, { findings: [finding], runId, visibility });
+    });
+  }
+
   // #159: a Security run whose owner accepted the risk at major_gate marks its findings accepted with the reason
   // (for RUN_ACCEPTED_DAYS; the tab's "Reopen" or the term ends it), like the tab's own "Accept the risk"
   function onRunFinished(ev) {
@@ -703,6 +728,13 @@ module.exports = (ctx) => {
       params: ['...opts'],
       schema: { params: ON_FINDING(), result: VIEW },
       fn: async ({ projectId, findingId }) => change(projectId, (state) => findings.reopen(state, findingId)),
+    },
+    {
+      channel: 'security:addReviewFinding',
+      method: 'addSecurityReviewFinding',
+      params: ['...opts'],
+      schema: { params: args({ projectId: PROJECT_ID, runId: nullable({ ...STRING, maxLength: 200 }), finding: REVIEW_FINDING }, ['projectId', 'finding']), result: VIEW },
+      fn: addReviewFinding,
     },
   ];
 };

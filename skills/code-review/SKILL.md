@@ -3,8 +3,8 @@ name: code-review
 description: Reviews a diff/branch on three separate axes - correctness (bugs, security, tests), spec (does it do what the task asked) and standards (repo conventions plus market best practices) - applying per-language rules from rules/<language>.md. Use whenever you review code changes.
 summary: "Correctness, spec and standards axes, severities, `rules/` per language (JS/TS, Python, Go, Java/Kotlin, C#, Rust, SQL, Shell/CI) and `rules/smells.md`"
 used_by: "reviewer"
-# the reuse pass is one text shared with the developer's self-review (#756), the secret triage with the developer a finding goes back to (#49)
-uses: [reuse-pass, secret-triage]
+# the reuse pass is one text shared with the developer's self-review (#756), the secret triage with the developer a finding goes back to (#49), the security review is the method of the Security bullet (#203)
+uses: [reuse-pass, secret-triage, security-review]
 ---
 
 # Code review
@@ -68,11 +68,12 @@ a security hole. Do not let a strong axis hide a weak one.
   released on error paths.
 - **Errors**: no silently swallowed errors; useful messages without secrets or personal data;
   resources released on every path.
-- **Security** (OWASP as the minimum): external input never reaches SQL, shell, file paths,
-  HTML, regex, eval, deserialization or outbound URLs raw (injection, path traversal, XSS, SSRF,
-  ReDoS). No secrets in code or logs; judge each entry the change adds to `.gitleaksignore` and
-  each change of `.gitleaks.toml` with the secret-triage skill, and refuse one without a good reason. Authorization checked on the server at the point of use.
-  No home-made crypto, no MD5/SHA1 for passwords, secure randomness for tokens.
+- **Security** (#203): follow the `security-review` skill (loaded above this one): scope, threat
+  model, input-to-sink tracing, false-positive filter. Its findings go in `security_findings`
+  (CWE, severity, confidence, exploit, file:line, fix), not in `findings`: only a critical or high
+  one with high confidence and a concrete exploit sends the run back; the rest are Security notes.
+  Judge each entry the change adds to `.gitleaksignore` and each change of `.gitleaks.toml` with
+  the secret-triage skill, and refuse one without a good reason.
 - **New and changed dependencies** (a required item, #166): when the prompt lists the dependency
   check's packages, or the diff touches a manifest or a lock file, judge each new or changed
   package and say so in the review, even when it is fine. A `MAL-` advisory or a failed signature
@@ -117,7 +118,7 @@ also run by the developer's self-review, #756) on every new function, constant a
 
 | Severity | When | Examples |
 |---|---|---|
-| `blocker` | must not reach production at all | exploitable vulnerability, data loss/corruption, crash on the main path, secret in the diff, broken build, a malicious dependency (`MAL-`, failed signature) |
+| `blocker` | must not reach production at all | data loss/corruption, crash on the main path, broken build, a malicious dependency (`MAL-`, failed signature) |
 | `major` | real bug or concrete risk, fix before merging | plausible edge case that breaks, swallowed error, contract break without migration, feature without tests, likely race, required spec item missing or wrong, a rule or mapping table that already exists elsewhere (reuse pass) |
 | `minor` | worth fixing, does not block | missing test for a secondary case, confusing name, small duplication of copied lines, judgement-call smell, scope creep |
 | `nit` | preference/aesthetics | formatting the linter does not cover, import order, comment wording |
@@ -125,6 +126,9 @@ also run by the developer's self-review, #756) on every new function, constant a
 - `changes_requested` **only** if there is at least one `blocker` or `major`; otherwise
   `approved`, even with `minor`/`nit` findings.
 - When torn between two severities, pick the lower one and explain the risk.
+- A vulnerability or a secret in the diff goes in `security_findings` with the `security-review`
+  skill's severity and confidence, never as a `blocker`/`major` here: the workflow's gate decides
+  from it whether the run goes back (#203).
 
 ## 6. Writing each finding
 

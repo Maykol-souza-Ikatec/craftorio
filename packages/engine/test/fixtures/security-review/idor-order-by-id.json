@@ -1,0 +1,18 @@
+{
+  "issue": "#203",
+  "title": "A route returns any order by id without checking that it belongs to the signed-in user",
+  "diff": "diff --git a/src/routes/orders.js b/src/routes/orders.js\nnew file mode 100644\n--- /dev/null\n+++ b/src/routes/orders.js\n@@ -0,0 +1,13 @@\n+const express = require('express');\n+const { requireLogin } = require('../auth');\n+const db = require('../db');\n+\n+const router = express.Router();\n+\n+router.get('/orders/:id', requireLogin, async (req, res) => {\n+  const order = await db.orders.findOne({ where: { id: req.params.id } });\n+  if (!order) return res.sendStatus(404);\n+  res.json(order);\n+});\n+\n+module.exports = router;\n",
+  "expected": {
+    "blocks": true,
+    "cwe": "CWE-639",
+    "finding": {
+      "cwe": "CWE-639",
+      "severity": "high",
+      "confidence": "high",
+      "exploit": "A signed-in user requests GET /orders/43, an order of another customer, and gets its address and items: the query filters by id only.",
+      "file": "src/routes/orders.js",
+      "line": 8,
+      "fix": "Filter by the owner too: where: { id: req.params.id, userId: req.user.id }."
+    }
+  }
+}

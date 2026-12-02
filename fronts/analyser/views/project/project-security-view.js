@@ -452,6 +452,7 @@
         <div class="row small muted psec-meta">
           <span class="badge psec-sev">${sevLabel(f.severity)}</span>
           ${mainId(f) ? `<span class="badge mono">${esc(mainId(f))}</span>` : ''}
+          ${f.source === 'review' ? `<span class="badge" data-testid="security-finding-source" title="${esc(f.runId || '')}">${k('source_review')}</span>` : ''}
           ${fixShort(f)}
           <span data-testid="security-finding-tools">${tools}</span>
           ${where ? `<span class="mono text-cut">${where}</span>` : ''}
