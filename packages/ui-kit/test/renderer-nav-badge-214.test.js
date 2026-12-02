@@ -74,6 +74,18 @@ test('#214 every .nav-badge keeps its text on one line and does not shrink (Back
   assert.deepEqual(broken, []);
 });
 
+test('#214 the label rule cuts only the class-less label: the Run item\'s dot, count and gates keep their content', () => {
+  // the Run item of index.html: its label is the class-less span, the others carry a class
+  const doc = parseHtml('<nav class="sidebar" style="width: 200px"><div class="sidebar-footer"><button id="nav-run" class="nav-item nav-run st-idle" data-view="run"><span id="nav-run-dot" class="status-dot"></span><span data-i18n="shell.run">Run</span><span id="nav-run-count" class="nav-run-count">2</span><span id="nav-run-gates" class="nav-gates" role="button">1</span></button></div></nav>');
+  const L = layoutOf(styleSheet(['style.css']));
+  const run = byId(doc, 'nav-run');
+  const runLabel = run.children.find((c) => c.tag === 'span' && c.classes.size === 0);
+  assert.equal(L.truncates(runLabel), true, 'the Run label is not cut with "…" like the other labels');
+  const cut = ['nav-run-dot', 'nav-run-count', 'nav-run-gates']
+    .filter((id) => L.computed(byId(doc, id)).overflowX !== 'visible' || L.truncates(byId(doc, id)));
+  assert.deepEqual(cut, [], 'a classed span of the Run item is clipped by the label rule');
+});
+
 test('#214 the one-line rule is on the shared .nav-badge of style.css, for every sidebar badge', () => {
   const doc = sidebar('en', 200);
   const L = layoutOf(styleSheet(['style.css']));
