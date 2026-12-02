@@ -58,10 +58,11 @@ const COMPOUND = /^(\*|[a-zA-Z][\w-]*)|#([\w-]+)|\.([\w-]+)|\[([^\]]+)\]|(::?)([
 function parseCompound(src) {
   const parts = [];
   let used = 0;
-  COMPOUND.lastIndex = 0;
-  for (let m; (m = COMPOUND.exec(src));) {
+  // its own copy: a :not(...) parses its inner compound recursively and would reset a shared lastIndex (#214)
+  const re = new RegExp(COMPOUND.source, 'g');
+  for (let m; (m = re.exec(src));) {
     if (m.index !== used) return null;
-    used = COMPOUND.lastIndex;
+    used = re.lastIndex;
     if (m[1]) parts.push({ tag: m[1].toLowerCase() });
     else if (m[2]) parts.push({ id: m[2] });
     else if (m[3]) parts.push({ cls: m[3] });

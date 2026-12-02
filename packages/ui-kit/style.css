@@ -166,6 +166,8 @@ body:not(.dev-mode) .dev-only { display: none !important; }
   padding: 8px 10px; border-radius: 8px; border: none; background: none;
   color: var(--muted); font: inherit; font-weight: 600; cursor: pointer; text-align: left;
 }
+/* #214 the label (the class-less span) stays on one line, cut with "…"; the item's title carries the full text */
+.nav-item > span:not([class]) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nav-item svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .nav-item:hover { background: var(--panel-2); color: var(--text); }
 .nav-item.active { background: rgba(124,156,255,.12); color: var(--text); }
@@ -1193,6 +1195,7 @@ body.resizing-dock .term-body { pointer-events: none; }
 .nav-badge {
   margin-left: auto; font-size: 9px; text-transform: uppercase; letter-spacing: .06em;
   padding: 1px 5px; border-radius: 4px; background: var(--supervisor-soft); color: var(--supervisor);
+  white-space: nowrap; flex: none; /* #214 never breaks at a space nor shrinks in the flex .nav-item */
 }
 .nav-badge.warn { background: var(--orange); color: #1a1a1a; }
 /* #794: the same count on a page tab (Workflows › Definitions) */

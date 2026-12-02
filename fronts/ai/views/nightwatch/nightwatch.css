@@ -46,7 +46,8 @@
 .nw-nights tbody tr.nw-night:hover, .nw-nights tbody tr.selected { background: var(--panel-2); }
 .nw-nights tbody tr.nw-night:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
 .nw-baseline td { color: var(--muted); font-style: italic; }
-.nav-badge.nw-moon { color: var(--yellow); background: transparent; border: 1px solid rgba(250,204,21,.35); }
+/* #214 the Oracle unread badge's type; padding 0 so the 1px border keeps the same height */
+.nav-badge.nw-moon { color: var(--yellow); background: transparent; border: 1px solid rgba(250,204,21,.35); text-transform: none; letter-spacing: 0; font-size: 10px; padding: 0 5px; }
 .nw-dash-lines { display: flex; flex-direction: column; gap: 2px; margin: 4px 0 6px; text-align: left; }
 /* Limits tonight (#337): the turn-on form's group and the limits in force while the watch is on */
 /* a fieldset defaults to min-width: min-content, which pushed the group past its card: keep it inside */
