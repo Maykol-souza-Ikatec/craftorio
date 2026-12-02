@@ -30,7 +30,7 @@ function startButton() {
 }
 
 async function asked(language, data) {
-  const page = await loadPage({ api: { appInfo: () => ({ simulationOnly: false }), getSettings: () => ({ developerMode: false }) } });
+  const page = await loadPage({ api: { appInfo: () => ({ simulationOnly: false }), getSettings: () => ({ simulationMode: false }) } });
   page.sandbox.I18n.setLanguage(language);
   const ctx = { projectId: 'p1', setData() {}, setError() {}, render() {} };
   const done = page.sandbox.BacklogRoadmap.onClick({ target: startButton() }, ctx, JSON.parse(JSON.stringify(data)));

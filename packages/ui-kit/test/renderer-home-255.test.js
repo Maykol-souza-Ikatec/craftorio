@@ -97,7 +97,7 @@ const argsOf = (args, names) => (args[0] && typeof args[0] === 'object' ? args[0
 
 const EXAMPLE_API = {
   listProjects: async () => PROJECTS,
-  getSettings: async () => ({ lastProject: 'p1' }),
+  getSettings: async () => ({ lastProject: 'p1', developerMode: true }),
   listWorkflows: async () => [{ file: 'software-development.yaml', name: 'software-development', category: 'build' }],
   listDiscoveryCards: async (...a) => {
     const { projectId, column } = argsOf(a, ['projectId', 'column']);

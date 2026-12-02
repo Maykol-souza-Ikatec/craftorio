@@ -1,6 +1,6 @@
 // fronts/build/views/backlog/backlog-roadmap.js: the Backlog "Roadmap" view (#106, #110). It runs
 // only inside the Electron renderer (document, window.api), so it is loaded whole into a vm
-// sandbox that stubs those globals (esc, state, errMsg, devMode, confirmDialog, api, document,
+// sandbox that stubs those globals (esc, state, errMsg, simulationMode, confirmDialog, api, document,
 // window), the way test/renderer-run-view.test.js and test/renderer-run-gates.test.js check app.js
 // as a seam. Each test gets a fresh sandbox: `editing` / `adding` / `noteEditing` / the loaded
 // workflows are the module's own closure state, not reset between calls.
@@ -38,7 +38,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 // ring chip click (openRunAt). RunProgress and DefaultWorkflow are the real modules (#194, #195), not
 // reimplemented; only the purely presentational run-list helpers (avatars, chips, duration text) and
 // ChainModel are stubbed, since they draw nothing this file's own behaviour depends on.
-function loadRoadmap({ listWorkflows, confirmDialog, keptWorkDialog, choiceDialog, roadmapItem, querySelector, querySelectorAll, devMode, setRoadmapLive } = {}) {
+function loadRoadmap({ listWorkflows, confirmDialog, keptWorkDialog, choiceDialog, roadmapItem, querySelector, querySelectorAll, simulationMode, setRoadmapLive } = {}) {
   const savedCalls = [];
   const startCalls = [];
   const roadmapItemCalls = [];
@@ -49,7 +49,7 @@ function loadRoadmap({ listWorkflows, confirmDialog, keptWorkDialog, choiceDialo
     esc,
     state: {},
     errMsg: (e) => String(e?.message || e),
-    devMode: devMode || (() => false),
+    simulationMode: simulationMode || (() => false),
     confirmDialog: confirmDialog || (async () => true),
     keptWorkDialog: keptWorkDialog || (async () => null),
     choiceDialog: choiceDialog || (async () => null),

@@ -62,7 +62,7 @@ function loadRoadmap() {
     esc,
     state: {},
     errMsg: (e) => String(e?.message || e),
-    devMode: () => false,
+    simulationMode: () => false,
     confirmDialog: async () => true,
     keptWorkDialog: async () => null,
     choiceDialog: async () => null,

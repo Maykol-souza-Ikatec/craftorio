@@ -34,7 +34,7 @@ function loadPage(data) {
     esc: H.esc,
     state: { runs: new Map(), runMeta: new Map() },
     errMsg: (e) => String(e?.message || e),
-    devMode: () => false,
+    simulationMode: () => false,
     confirmDialog: async () => false,
     keptWorkDialog: async () => null,
     choiceDialog: async () => null,

@@ -25,7 +25,7 @@ async function seedView(t, argv, { withFolder = false } = {}) {
   const folder = withFolder ? path.join(scratch, 'demo-app') : undefined;
   if (folder) fs.mkdirSync(folder);
   const project = projects.updateProject(ws.projects, created.id, { repo: DEMO_REPO, ...(folder ? { folder } : {}) });
-  workspace.writeSettings(ws, { developerMode: true, lastWorkflow: 'software-development.yaml', lastProject: project.id, setupDone: true });
+  workspace.writeSettings(ws, { simulationMode: true, lastWorkflow: 'software-development.yaml', lastProject: project.id, setupDone: true });
   fs.mkdirSync(ws.backlog, { recursive: true });
   fs.writeFileSync(path.join(ws.backlog, `${project.id}.json`), JSON.stringify(demoBacklog(project.id, src('domains/backlog/backlog').taskProgress), null, 2));
   const view = VIEWS[args.view];
@@ -50,7 +50,7 @@ test('--view setup: its seed leaves the Setup not done, the runner\'s other sett
   const settings = workspace.readSettings(ws);
   assert.equal(settings.setupDone, false);
   assert.equal(settings.lastProject, project.id);
-  assert.equal(settings.developerMode, true);
+  assert.equal(settings.simulationMode, true);
 });
 
 test('--view dashboard: the Setup stays done (only the setup view shows a first run)', async (t) => {

@@ -96,7 +96,7 @@ test('#38 Create + roadmap on a simulated issue plans a simulated roadmap item, 
   const page = await loadPage({
     api: {
       appInfo: () => ({ simulationOnly: false }),
-      getSettings: async () => ({ developerMode: true, language: { interface: 'en' } }),
+      getSettings: async () => ({ simulationMode: true, language: { interface: 'en' } }),
       listProjects: async () => [{ id: 'p1', name: 'receitas', folder: 'C:/ws/projects/receitas', exists: true, repo: null }],
       listPipelines: async () => [], listWorkflows: async () => [{ file: 'issue.yaml', name: 'issue', inputs: {} }],
       getBacklog: async () => localData([REGULAR]), syncBacklog: async () => localData([REGULAR]),

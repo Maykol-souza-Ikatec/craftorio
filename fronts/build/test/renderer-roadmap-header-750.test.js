@@ -43,7 +43,7 @@ function load({ dev = false } = {}) {
   out.sandbox.state.settings = { costUnit: 'dollars' }; // #143: these tests read the costs in US$
   out.sandbox.navigator = { platform: 'linux' };
   out.sandbox.api.platform = 'linux';
-  out.sandbox.devMode = () => dev;
+  out.sandbox.simulationMode = () => dev;
   vm.runInContext(H.read('term-dock.js'), out.sandbox);
   vm.runInContext(H.read('views', 'backlog', 'backlog-live.js'), out.sandbox);
   if (H.exists(...SUMMARY)) vm.runInContext(H.read(...SUMMARY), out.sandbox);

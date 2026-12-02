@@ -29,8 +29,8 @@ test('settings: defaults, merge and dropping unknown keys', (t) => {
   // #273: an unset time zone reads as this computer's (DEFAULT_SETTINGS keeps null, unsaved)
   const systemZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   assert.deepEqual(readSettings(ws), { ...DEFAULT_SETTINGS, timeZone: systemZone });
-  const s = writeSettings(ws, { developerMode: true, junk: 1 });
-  assert.equal(s.developerMode, true);
+  const s = writeSettings(ws, { simulationMode: true, junk: 1 });
+  assert.equal(s.simulationMode, true);
   assert.equal('junk' in readSettings(ws), false);
 });
 
@@ -42,7 +42,7 @@ test('settings: voice input defaults (whisper-cli, small, pt), kept by an unrela
     { voiceCommand: DEFAULT_SETTINGS.voiceCommand, voiceModel: DEFAULT_SETTINGS.voiceModel, voiceLanguage: DEFAULT_SETTINGS.voiceLanguage },
     { voiceCommand: 'whisper-cli', voiceModel: 'small', voiceLanguage: 'pt' },
   );
-  const s = writeSettings(ws, { developerMode: true });
+  const s = writeSettings(ws, { simulationMode: true });
   assert.equal(s.voiceCommand, 'whisper-cli');
   assert.equal(s.voiceModel, 'small');
   assert.equal(s.voiceLanguage, 'pt');
@@ -53,11 +53,11 @@ test('settings: keep awake is off by default, kept by an unrelated patch', (t) =
   const ws = setupWorkspace(path.join(tmp(t), 'w'), { store: memStore() });
   assert.equal(DEFAULT_SETTINGS.keepAwake, false);
   assert.equal(readSettings(ws).keepAwake, false);
-  const s = writeSettings(ws, { developerMode: true });
+  const s = writeSettings(ws, { simulationMode: true });
   assert.equal(s.keepAwake, false);
   const s2 = writeSettings(ws, { keepAwake: true });
   assert.equal(s2.keepAwake, true);
-  assert.equal(writeSettings(ws, { developerMode: false }).keepAwake, true);
+  assert.equal(writeSettings(ws, { simulationMode: false }).keepAwake, true);
 });
 
 test('slugify strips accents and special characters', () => {

@@ -7024,7 +7024,7 @@
   "settings.fallbacks.saved": "Saved: the next runs use them.",
   "settings.fallbacks.title": "Fallbacks",
   "settings.findings.button": "Findings button",
-  "settings.findings.button_help": "For the people building this app: freeze the view, mark what is wrong and save it with the state behind it, or file it as an issue (Ctrl+Shift+F). Always shown when the app runs from source.",
+  "settings.findings.button_help": "For the people building this app: freeze the view, mark what is wrong and save it with the state behind it, or file it as an issue (Ctrl+Shift+F). A lab screen: it needs Developer mode (Settings › Execution), and then always shows when the app runs from source.",
   "settings.findings.empty": "No findings yet: the Findings button saves them here.",
   "settings.findings.saved": "Saved findings",
   "settings.findings.saved_help": "In the workspace's findings/ folder, newest first.",

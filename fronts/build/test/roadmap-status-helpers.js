@@ -25,7 +25,7 @@ function loadRoadmap({ listWorkflows, now = NOW, runTitle } = {}) {
     esc,
     state: { runs: new Map(), runMeta: new Map() },
     errMsg: (e) => String(e?.message || e),
-    devMode: () => false,
+    simulationMode: () => false,
     confirmDialog: async () => true,
     keptWorkDialog: async () => null,
     choiceDialog: async () => null,

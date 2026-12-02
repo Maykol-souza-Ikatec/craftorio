@@ -45,7 +45,7 @@ const CI_WAIT_TEXT = "waiting for the PR's checks";
 async function openCiWait(page) {
   const { args, js, pause, project } = page;
   await js(`
-    await api.setSettings({ developerMode: true });
+    await api.setSettings({ simulationMode: true });
     const out = await api.startRun({
       file: 'feature.yaml', mock: true, projectId: ${JSON.stringify(project.id)},
       inputs: { task: 'Add a /health endpoint', repo_path: ${JSON.stringify(project.folder)}, mode: 'remote' },
@@ -75,7 +75,7 @@ async function open(page) {
   await js(`
     // a pipeline is the Start panel's option "pipe:<file>" (start-drawer.js); never an Electron
     // argument: one with a colon makes Electron exit before this script runs
-    await api.setSettings({ developerMode: true, lastWorkflow: ${JSON.stringify(args.pipeline ? `pipe:${args.pipeline}` : args.workflow)} });
+    await api.setSettings({ simulationMode: true, lastWorkflow: ${JSON.stringify(args.pipeline ? `pipe:${args.pipeline}` : args.workflow)} });
     openDrawer(); // #412: Start left the top bar
     await new Promise((r) => setTimeout(r, 500));
     document.querySelector('#project-select').value = ${JSON.stringify(project.id)};
@@ -88,7 +88,7 @@ async function open(page) {
     }
     document.querySelector('#mock-toggle').checked = true;
     if (${JSON.stringify(args.then || '')}) drawerChain().set({ action: 'workflow', workflow: ${JSON.stringify(args.then || '')} });
-    if (!document.body.classList.contains('dev-mode')) throw new Error('developer mode is off: refusing to start a real run');
+    if (!document.body.classList.contains('sim-mode')) throw new Error('simulation mode is off: refusing to start a real run');
     document.querySelector('#btn-start').click();`);
   // --stop-at: that step's gate stays open and the capture happens once it shows
   const approve = setInterval(() => js(`

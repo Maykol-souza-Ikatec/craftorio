@@ -71,7 +71,7 @@ function roadmap(t, lang) {
   const out = H.loadRoadmap();
   out.sandbox.navigator = { platform: 'linux' };
   out.sandbox.api.platform = 'linux';
-  out.sandbox.devMode = () => false;
+  out.sandbox.simulationMode = () => false;
   vm.runInContext(H.read('term-dock.js'), out.sandbox);
   vm.runInContext(H.read('views', 'backlog', 'backlog-live.js'), out.sandbox);
   const summary = ['..', '..', '..', 'packages', 'shared', 'roadmap-summary.js'];

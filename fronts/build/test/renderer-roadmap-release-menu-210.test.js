@@ -37,7 +37,7 @@ function loadPage(data, { confirm = true } = {}) {
     esc: H.esc,
     state: { runs: new Map(), runMeta: new Map() },
     errMsg: (e) => String(e?.message || e),
-    devMode: () => false,
+    simulationMode: () => false,
     confirmDialog: async (...a) => { calls.confirm.push(a.map((x) => String(x ?? '')).join(' ‖ ')); return confirm; },
     keptWorkDialog: async () => null,
     choiceDialog: async () => null,

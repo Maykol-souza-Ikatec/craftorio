@@ -298,14 +298,14 @@ test('apply: a group already applied is never applied again; a partly applied on
   assert.match(fn, /const g = \{ \.\.\.answer\.groups\[n\], issues: withExtras\(st\.kind === 'partly' \? st\.rest : answer\.groups\[n\]\.issues, key\), origin \};/);
 });
 
-test('ask: a question is refused while another is pending, and the simulated flag (devMode), the mode, any staged attachments, the attached issues (#169, plan mode only), the forced scenario (#148, simulated only) and the calibration override (#189, plan mode only, then cleared) are sent with it', () => {
+test('ask: a question is refused while another is pending, and the simulated flag (simulationMode), the mode, any staged attachments, the attached issues (#169, plan mode only), the forced scenario (#148, simulated only) and the calibration override (#189, plan mode only, then cleared) are sent with it', () => {
   const fn = /async function ask\(question\)[\s\S]*?\n  \}/.exec(src)[0];
   assert.match(fn, /if \(!q \|\| po\.busy \|\| !po\.projectId\) return;/);
   assert.match(fn, /const issues = mode === 'plan' \? \[\.\.\.po\.attached\] : \[\];/);
   assert.match(fn, /const calibration = mode === 'plan' \? window\.BacklogPoSettings\?\.override\(\) \?\? null : null;/);
   assert.match(fn, /const cost = mode === 'plan' \? window\.BacklogPoSettings\?\.costOverride\?\.\(\) \?\? null : null;/);
   assert.match(fn, /if \(mode === 'plan'\) window\.BacklogPoSettings\?\.clearOverride\(\);/);
-  assert.match(fn, /await api\.askProductOwner\(projectId, q, devMode\(\), mode, files, issues, devMode\(\) \? po\.scenario \|\| null : null, calibration, cost, null, null\);/);
+  assert.match(fn, /await api\.askProductOwner\(projectId, q, simulationMode\(\), mode, files, issues, simulationMode\(\) \? po\.scenario \|\| null : null, calibration, cost, null, null\);/);
 });
 
 // Runs ask() for real (po, watching and api stubbed): the busy flag is set synchronously, before the
@@ -324,7 +324,7 @@ function loadAsk() {
   const sandbox = {
     $p: () => ({ value: '', focus() {} }),
     api: { askProductOwner: (...a) => { calls.askProductOwner.push(a); return new Promise((resolve, reject) => { settle = resolve; fail = reject; }); } },
-    devMode: () => false,
+    simulationMode: () => false,
     errMsg: (e) => e.message,
     render: () => calls.render.push(true),
     // #180: ask() starts a live turn (window.LiveTurn.create) and a 1 s ticker (renderLive); the
@@ -652,7 +652,7 @@ test('SCENARIOS lists every forced simulated answer the picker offers, each nami
 
 test('render: the scenario picker is shown only in simulated (developer) mode, one button per scenario, the forced one marked active and aria-pressed, every button disabled while busy', () => {
   const render = /function render\(\{ scroll = 'keep' \} = \{\}\)[\s\S]*?\n  \}/.exec(src)[0];
-  assert.match(render, /const simulated = devMode\(\);/);
+  assert.match(render, /const simulated = simulationMode\(\);/);
   assert.match(render, /\$p\('#po-sim'\)\.classList\.toggle\('hidden', !simulated\);/);
   assert.match(render, /\$p\('#po-scenario'\)\.innerHTML = simulated \? SCENARIOS\.map/);
   assert.match(render, /class="po-sim-opt\$\{s\.id === po\.scenario \? ' active' : ''\}"/);

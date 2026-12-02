@@ -42,14 +42,14 @@ test('writeSettings keeps setupDone and hiddenWorkflows on disk', (t) => {
 
 test('upgrade: an existing settings.json without setupDone reads setupDone true', (t) => {
   const ws = freshWs(t);
-  fs.writeFileSync(ws.settings, JSON.stringify({ developerMode: false }));
+  fs.writeFileSync(ws.settings, JSON.stringify({ simulationMode: false }));
   assert.equal(workspace.readSettings(ws).setupDone, true);
   assert.deepEqual(workspace.readSettings(ws).hiddenWorkflows, []);
 });
 
 test('an existing settings.json with an explicit setupDone false stays false', (t) => {
   const ws = freshWs(t);
-  fs.writeFileSync(ws.settings, JSON.stringify({ developerMode: false, setupDone: false }));
+  fs.writeFileSync(ws.settings, JSON.stringify({ simulationMode: false, setupDone: false }));
   const s = workspace.readSettings(ws);
   assert.equal(s.setupDone, false);
   assert.deepEqual(s.hiddenWorkflows, []);

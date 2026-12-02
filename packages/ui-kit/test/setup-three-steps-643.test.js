@@ -244,7 +244,7 @@ test('#643 an existing setupDone (true) never opens the Setup on boot; false doe
 });
 
 test('#643 a workspace whose settings say nothing about setupDone (an upgraded one) does not open the Setup', async () => {
-  const app = page({ settings: { developerMode: false } });
+  const app = page({ settings: { simulationMode: false } });
   await app.boot();
   assert.equal(setupOpen(app), false);
 });

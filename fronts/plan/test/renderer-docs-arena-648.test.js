@@ -14,7 +14,7 @@ async function docsApp({ answers = [{ runId: 'r9' }] } = {}) {
     storage: { 'craftorio.currentProject': 'p1' },
     api: {
       listProjects: async () => [{ id: 'p1', name: 'Project One', repo: 'https://github.com/o/r', folder: 'C:/repo' }],
-      getSettings: async () => ({ lastProject: 'p1' }),
+      getSettings: async () => ({ lastProject: 'p1', developerMode: true }),
       listDocItems: async () => [],
       readDoc: async (projectId, item, doc) => ({ item, doc, status: 'draft', source: { file: `docs/work/${item}/${doc}.md`, markdown: '# Doc\n' }, translation: null }),
       listDocChanges: async () => ({ changes: [], unreviewed: [], base: 'abc123' }),

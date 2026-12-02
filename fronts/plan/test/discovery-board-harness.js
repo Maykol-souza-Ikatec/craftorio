@@ -98,6 +98,9 @@ function boardApi({ cards = [], wip = {}, threads = {}, versions = {}, versionTe
  */
 async function openBoard(opts = {}) {
   const { store, methods } = boardApi(opts);
+  // #215: Discovery is a lab screen, shown only with Developer mode on
+  const settingsOf = methods.getSettings || (() => ({}));
+  methods.getSettings = async () => ({ ...(await settingsOf()), developerMode: true });
   const page = await loadPage({ api: methods });
   if (!page.sandbox.CurrentProject) page.sandbox.CurrentProject = {};
   page.sandbox.CurrentProject.get = () => P;

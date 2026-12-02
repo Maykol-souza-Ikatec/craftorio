@@ -108,19 +108,19 @@ const freshWs = (t) => {
   return ws;
 };
 
-test('settings: once the Setup saved setupDone false, a later developerMode write keeps it false', (t) => {
+test('settings: once the Setup saved setupDone false, a later simulationMode write keeps it false', (t) => {
   const ws = freshWs(t);
   writeSettings(ws, { setupDone: false });
-  const after = writeSettings(ws, { developerMode: true });
+  const after = writeSettings(ws, { simulationMode: true });
   assert.equal(after.setupDone, false);
   assert.equal(readSettings(ws).setupDone, false);
-  assert.equal(readSettings(ws).developerMode, true);
+  assert.equal(readSettings(ws).simulationMode, true);
 });
 
 test('settings: a first write without setupDone (a scripted workspace) reads as set up', (t) => {
   const ws = freshWs(t);
   assert.equal(readSettings(ws).setupDone, false);
-  assert.equal(writeSettings(ws, { developerMode: true }).setupDone, true);
+  assert.equal(writeSettings(ws, { simulationMode: true }).setupDone, true);
   assert.equal(readSettings(ws).setupDone, true);
 });
 

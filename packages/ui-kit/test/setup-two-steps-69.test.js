@@ -9,7 +9,7 @@
 // The contract assumed here:
 // - packages/ui-kit/setup.js draws the stepper items data-step="agents", "versioning" and "first-project", nothing
 //   else; window.Setup.open(<a step that does not exist>) opens on AIs;
-// - Finish, Skip and "Continue with simulations only" never turn settings.developerMode on, nor off for a workspace
+// - Finish, Skip and "Continue with simulations only" never turn settings.simulationMode on, nor off for a workspace
 //   that has it on;
 // - the Start drawer says that a real run uses the CLI subscription: #start-real-note
 //   (data-testid="start-real-note") in the page's Start drawer, its text set when the drawer opens; it has the class
@@ -61,8 +61,8 @@ const setupOpen = (app) => !!app.run('!!(window.Setup && window.Setup.isOpen())'
 const title = (app) => String(app.el('#setup-modal #setup-title').textContent);
 const nextLabel = (app) => String(app.el('#setup-modal #btn-setup-next').textContent);
 const patches = (app) => app.callsTo('setSettings').map(([p]) => clone(p || {}));
-const turnedOn = (app) => patches(app).filter((p) => p.developerMode === true).length;
-const devModeBody = (app) => !!app.sandbox.document.body.classList.contains('dev-mode');
+const turnedOn = (app) => patches(app).filter((p) => p.simulationMode === true).length;
+const simulationModeBody = (app) => !!app.sandbox.document.body.classList.contains('sim-mode');
 const simulationBox = (app) => app.el('#mock-toggle').checked === true;
 
 // the fake DOM clicks a disabled button too: a press of Next is one on an enabled Next
@@ -241,7 +241,7 @@ test('#69 Version control without Git: Next is disabled and says why; "Continue 
   assert.equal(next.disabled, false);
 });
 
-test('#69 a first run with no CLI at all that goes on with "Continue with simulations only" leaves developerMode off', async () => {
+test('#69 a first run with no CLI at all that goes on with "Continue with simulations only" leaves simulationMode off', async () => {
   const app = await booted({ tools: [] });
   await app.click('#setup-modal #btn-setup-simulation');
   await app.settle(10);
@@ -249,8 +249,8 @@ test('#69 a first run with no CLI at all that goes on with "Continue with simula
   await app.settle(10);
   assert.equal(title(app), TITLES.project);
   await finish(app);
-  assert.equal(turnedOn(app), 0, 'no settings write turns developerMode on');
-  assert.equal(!!app.state().settings.developerMode, false);
+  assert.equal(turnedOn(app), 0, 'no settings write turns simulationMode on');
+  assert.equal(!!app.state().settings.simulationMode, false);
 });
 
 for (const step of ['try-it-safely', 'workflows']) {
@@ -266,21 +266,21 @@ for (const step of ['try-it-safely', 'workflows']) {
 
 // ---- simulation off by default ----------------------------------------------------------------------
 
-test('#69 a first run that ends with Finish leaves developerMode off', async () => {
+test('#69 a first run that ends with Finish leaves simulationMode off', async () => {
   const app = await booted();
   await finish(app);
-  assert.equal(turnedOn(app), 0, 'no settings write turns developerMode on');
-  assert.equal(!!app.state().settings.developerMode, false);
+  assert.equal(turnedOn(app), 0, 'no settings write turns simulationMode on');
+  assert.equal(!!app.state().settings.simulationMode, false);
 });
 
-test('#69 a first run that ends with Skip leaves developerMode off', async () => {
+test('#69 a first run that ends with Skip leaves simulationMode off', async () => {
   const app = await booted();
   await skip(app);
-  assert.equal(turnedOn(app), 0, 'no settings write turns developerMode on');
-  assert.equal(!!app.state().settings.developerMode, false);
+  assert.equal(turnedOn(app), 0, 'no settings write turns simulationMode on');
+  assert.equal(!!app.state().settings.simulationMode, false);
 });
 
-test('#69 going on and back in the Setup writes no developerMode', async () => {
+test('#69 going on and back in the Setup writes no simulationMode', async () => {
   const app = await booted();
   await pressNext(app);
   await app.click('#setup-modal #btn-setup-back');
@@ -292,13 +292,13 @@ test('#69 going on and back in the Setup writes no developerMode', async () => {
 for (const setupDone of [false, true]) {
   const when = setupDone ? 'Run setup again' : 'a first run';
   for (const [name, end] of [['Finish', finish], ['Skip', skip]]) {
-    test(`#69 a workspace with developerMode on keeps it after ${when} ends with ${name}`, async () => {
-      const app = await booted({ settings: { setupDone, developerMode: true } });
+    test(`#69 a workspace with simulationMode on keeps it after ${when} ends with ${name}`, async () => {
+      const app = await booted({ settings: { setupDone, simulationMode: true } });
       if (setupDone) await app.run('window.Setup.open()');
       await app.settle(10);
       assert.equal(setupOpen(app), true);
       await end(app);
-      assert.equal(app.state().settings.developerMode, true);
+      assert.equal(app.state().settings.simulationMode, true);
     });
   }
 }
@@ -309,7 +309,7 @@ test('#69 after a first run\'s Finish, the Start drawer opens without its Simula
   const app = await booted();
   await finish(app);
   assert.equal(app.el('#drawer').classList.contains('open'), true, 'the Start drawer opens');
-  assert.equal(devModeBody(app), false, 'no dev-mode on the page: the .dev-only Simulation box is hidden');
+  assert.equal(simulationModeBody(app), false, 'no sim-mode on the page: the .sim-only Simulation box is hidden');
   assert.equal(simulationBox(app), false, 'Simulation is not checked');
 });
 
@@ -324,10 +324,10 @@ test('#69 after a first run\'s Finish, Start starts a real run', async () => {
 });
 
 test('#69 guard: developer mode turned on in Settings shows the Simulation box, checked', async () => {
-  const app = await booted({ settings: { setupDone: true, developerMode: true } });
+  const app = await booted({ settings: { setupDone: true, simulationMode: true } });
   await app.run(`openDrawer({ workflow: 'analyze-project.yaml', project: 'p1' })`);
   await app.settle(20);
-  assert.equal(devModeBody(app), true);
+  assert.equal(simulationModeBody(app), true);
   assert.equal(simulationBox(app), true);
 });
 
@@ -353,7 +353,7 @@ test('#69 the Start drawer says it in Português (Brasil)', async () => {
 });
 
 test('#69 with developer mode on, the Start drawer hides the note about real runs', async () => {
-  assert.equal((await startNote({ developerMode: true })).hidden, true);
+  assert.equal((await startNote({ simulationMode: true })).hidden, true);
 });
 
 for (const file of ['apps/desktop/renderer/index.html', 'apps/web/renderer/index.html']) {

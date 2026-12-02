@@ -22,7 +22,7 @@ const gateRun = (runId, minsAgo, extra = {}) => ({
 
 const BASE_API = {
   listProjects: async () => PROJECTS,
-  getSettings: async () => ({ lastProject: 'p1' }),
+  getSettings: async () => ({ lastProject: 'p1', developerMode: true }),
   listWorkflows: async () => [{ file: 'software-development.yaml', name: 'software-development', category: 'build' }],
   getBacklog: async () => ({ issues: [], epics: [], roadmap: { stages: [] } }),
 };

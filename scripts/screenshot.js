@@ -72,6 +72,8 @@
 //                      (e.g. --input mode=validated --stop-at developer_check: the two-column gate
 //                      with Run App and its Artifacts panel)
 //   --no-demo-shots    artifacts, run: no demo screenshots (e.g. the gate's "No screenshots: …" state)
+//   --developer-mode on  any view: Developer mode on, the lab screens in the sidebar with their LAB
+//                      flag (#215; the lab views' own captures turn it on by themselves)
 //   --keep-awake <s>   off | idle | active | error: the Keep awake switch (#162, Workflows header,
 //                      Settings › Execution, the sidebar's moon-off item); active and error show
 //                      demo states (2 runs, roadmap stage 3/6; a blocker that failed to start)
@@ -201,6 +203,14 @@ const loadViews = (dir) => Object.fromEntries(fs.readdirSync(dir).filter((f) => 
 const VIEWS = loadViews(VIEWS_DIR);
 const THEMES = ['dark', 'light', 'system'];
 const KEEP_AWAKE = ['off', 'idle', 'active', 'error'];
+// #215: the views behind Developer mode (their nav carries `lab: true`)
+const LAB_VIEWS = [
+  'discovery',
+  'docs',
+  'errors',
+  'findings',
+  'inbox',
+];
 
 // #329 --lang <code>: the interface language of the capture, one with a catalog (packages/shared/i18n/).
 // Taken out of argv here so parseArgs does not grow (scripts/code-health.js); sets a.lang.
@@ -222,6 +232,7 @@ const VALUE_OPTIONS = {
   '--agents-window': 'agentsWindow',
   '--budget': 'budget',
   '--cause': 'cause',
+  '--developer-mode': 'developerMode',
   '--fork': 'fork',
   '--issues': 'issues',
   '--live': 'live',
@@ -453,7 +464,10 @@ function main() {
     const created = await projects.createProject(ws.projects, { name: 'demo-app', description: 'Sample project (simulated data)' });
     const project = projects.updateProject(ws.projects, created.id, { repo: DEMO_REPO });
     workspace.writeSettings(ws, {
-      developerMode: true, lastWorkflow: 'software-development.yaml', lastProject: project.id, keepAwake: !!args.keepAwake && args.keepAwake !== 'off',
+      simulationMode: true, lastWorkflow: 'software-development.yaml', lastProject: project.id, keepAwake: !!args.keepAwake && args.keepAwake !== 'off',
+      // #215: the lab screens (Inbox, Discovery, Documents, Errors, Findings) show with Developer mode
+      // on: on for their own captures, or with --developer-mode on
+      developerMode: args.developerMode === 'on' || LAB_VIEWS.includes(args.view),
       // the Setup is done (#319: the setup view's seed shows a first run)
       setupDone: true,
       // #329: the interface language, English unless --lang says otherwise (never the machine's)

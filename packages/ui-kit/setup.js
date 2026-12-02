@@ -21,7 +21,7 @@
 //   the action openProjectWizard of fronts/build/views/projects/project-wizard.js, no button without
 //   it; opened by itself when there is none, over the Setup, which then leaves it the focus; the
 //   list is read again when it closes). Finish saves setupDone only, never
-//   settings.hiddenWorkflows (what a workspace hides from Start stays) nor developerMode (#69: the simulation is
+//   settings.hiddenWorkflows (what a workspace hides from Start stays) nor simulationMode (#69, #215: the simulation is
 //   turned on in Settings › Execution), then opens the Start drawer; #846: not after an onboarding
 //   opened from First project that left its project's page open (its analysis may still run).
 // window.Setup = { open(step), isOpen(), skip() } (app.js, Settings, scripts/screenshot.js).

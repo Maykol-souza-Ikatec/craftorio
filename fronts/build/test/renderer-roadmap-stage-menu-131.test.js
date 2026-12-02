@@ -130,7 +130,7 @@ function loadPage(data, { button = { top: 100, bottom: 124, left: 500 } } = {}) 
     esc: H.esc,
     state: { runs: new Map(), runMeta: new Map() },
     errMsg: (e) => String(e?.message || e),
-    devMode: () => false,
+    simulationMode: () => false,
     confirmDialog: async (...a) => { calls.confirm.push(a.map((x) => String(x ?? '')).join(' ‖ ')); return true; },
     keptWorkDialog: async () => null,
     choiceDialog: async () => null,

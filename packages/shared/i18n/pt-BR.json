@@ -7024,7 +7024,7 @@
   "settings.fallbacks.saved": "Salvo: as próximas execuções os usam.",
   "settings.fallbacks.title": "Alternativas",
   "settings.findings.button": "Botão de achados",
-  "settings.findings.button_help": "Para quem constrói este app: congele a tela, marque o que está errado e salve com o estado por trás, ou registre como issue (Ctrl+Shift+F). Sempre visível quando o app roda a partir do código-fonte.",
+  "settings.findings.button_help": "Para quem constrói este app: congele a tela, marque o que está errado e salve com o estado por trás, ou registre como issue (Ctrl+Shift+F). É uma tela lab: precisa do Modo desenvolvedor (Configurações › Execução) e, com ele, aparece sempre que o app roda a partir do código-fonte.",
   "settings.findings.empty": "Nenhum achado ainda: o botão de achados os salva aqui.",
   "settings.findings.saved": "Achados salvos",
   "settings.findings.saved_help": "Na pasta findings/ do workspace, os mais recentes primeiro.",

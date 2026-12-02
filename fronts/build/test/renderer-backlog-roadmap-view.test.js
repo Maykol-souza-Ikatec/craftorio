@@ -27,7 +27,7 @@ function loadRoadmap({ listWorkflows } = {}) {
     esc,
     state: { settings: { costUnit: 'dollars' } }, // #143: these tests read the costs in US$ (tokens: renderer-cost-tokens-143)
     errMsg: (e) => String(e?.message || e),
-    devMode: () => false,
+    simulationMode: () => false,
     confirmDialog: async () => true,
     keptWorkDialog: async () => null,
     choiceDialog: async () => null,

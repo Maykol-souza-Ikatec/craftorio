@@ -27,7 +27,7 @@ function load({ confirm = true, api = {}, elements = {}, globals = {} } = {}) {
   };
   const apiNames = ['saveRoadmap', 'startRoadmap', 'parkRoadmapStage', 'roadmapBudget', 'cancelRoadmapPause', 'pauseRoadmap', 'proposeRoadmap', 'roadmapItem', 'roadmapVersions', 'restoreRoadmapVersion', 'clearRoadmap', 'undoRoadmap', 'listReleases', 'listWorkflows'];
   const sandbox = {
-    esc, state: { runs: new Map() }, errMsg: (e) => String(e?.message || e), devMode: () => false,
+    esc, state: { runs: new Map() }, errMsg: (e) => String(e?.message || e), simulationMode: () => false,
     confirmDialog: async (...args) => { calls.confirm.push(plain(args)); return typeof confirm === 'function' ? confirm(...args) : confirm; },
     keptWorkDialog: async () => null, choiceDialog: async () => null,
     fmtDur: (ms) => (ms == null ? 'unknown' : `${Math.round(ms / 1000)}s`),

@@ -24,7 +24,7 @@ async function documents() {
     storage: { 'craftorio.currentProject': 'p1' },
     api: {
       listProjects: async () => [{ id: 'p1', name: 'Project One', repo: 'https://github.com/o/r' }],
-      getSettings: async () => ({ lastProject: 'p1' }),
+      getSettings: async () => ({ lastProject: 'p1', developerMode: true }),
       listDocItems: async () => ITEMS,
     },
   });
@@ -75,7 +75,7 @@ async function editorApp(api = {}) {
     storage: { 'craftorio.currentProject': 'p1' },
     api: {
       listProjects: async () => [{ id: 'p1', name: 'Project One', repo: 'https://github.com/o/r', folder: 'C:/repo' }],
-      getSettings: async () => ({ lastProject: 'p1' }),
+      getSettings: async () => ({ lastProject: 'p1', developerMode: true }),
       listDocItems: async () => ITEMS,
       readDoc: async () => SPEC_DOC,
       listDocChanges: async () => ({ changes: [], unreviewed: [], base: 'abc123' }),

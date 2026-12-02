@@ -15,14 +15,14 @@ const src = fs.readFileSync(pageFileOf('views/backlog/backlog-po-proposals.js'),
 const defaultWorkflowSrc = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'packages', 'shared', 'default-workflow.js'), 'utf8');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-function loadProposals({ confirmDialog, devMode, splitProductOwnerIssue, proposeRoadmap, workflows, fileProductOwnerSpec } = {}) {
+function loadProposals({ confirmDialog, simulationMode, splitProductOwnerIssue, proposeRoadmap, workflows, fileProductOwnerSpec } = {}) {
   const proposeCalls = [];
   const specCalls = [];
   const sandbox = {
     esc,
     state: { workflows: workflows || [], simulationOnly: false, settings: { defaultWorkflow: null } },
     errMsg: (e) => String(e?.message || e),
-    devMode: devMode || (() => true), // simulated by default: no confirmation dialog needed
+    simulationMode: simulationMode || (() => true), // simulated by default: no confirmation dialog needed
     confirmDialog: confirmDialog || (async () => true),
     api: {
       splitProductOwnerIssue: splitProductOwnerIssue || (async () => ({ messages: [], children: [] })),

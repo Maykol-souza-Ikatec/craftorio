@@ -26,15 +26,15 @@ async function board(language, opts, { settings = {}, simulationOnly = true } = 
 
 // ---- the commit dialog --------------------------------------------------------------------------------
 
-const REAL = { simulationOnly: false, settings: { developerMode: false } };
-const PREVIEW = { simulationOnly: false, settings: { developerMode: true } };
+const REAL = { simulationOnly: false, settings: { simulationMode: false } };
+const PREVIEW = { simulationOnly: false, settings: { simulationMode: true } };
 const SIMULATED = { simulationOnly: true };
 const WHERE = [
   ['a real filing', REAL, 'They are filed on the project\'s repository. The card then leaves the board for the Committed list and never comes back.'],
-  ['a developer mode preview', PREVIEW, 'Developer mode: File the issues only previews the commands. Nothing is filed and the card stays in Ready.'],
+  ['a simulation mode preview', PREVIEW, 'Simulation mode: File the issues only previews the commands. Nothing is filed and the card stays in Ready.'],
   ['a simulation', SIMULATED, 'Simulation: they only join this workspace\'s backlog, nothing reaches GitHub or GitLab. The card then leaves the board for the Committed list and never comes back.'],
 ];
-const ENGLISH_WHERE = /They are filed|project's repository|The card then|leaves the board|Committed list|never comes back|Developer mode:|File the issues|Nothing is filed|stays in|Simulation:|they only join|nothing reaches/i;
+const ENGLISH_WHERE = /They are filed|project's repository|The card then|leaves the board|Committed list|never comes back|Simulation mode:|File the issues|Nothing is filed|stays in|Simulation:|they only join|nothing reaches/i;
 
 async function commitDialog(language, mode, proposal = {}, commit = null) {
   const ready = card({ title: 'Exportar em CSV', column: 'ready', clarity: 90 });
@@ -89,7 +89,7 @@ test('#70 pt-BR: the commit dialog\'s preview note reads in Portuguese, with the
   await settle(30);
   const note = page.text(page.$(tid('discovery-commit-note')));
   assert.equal(note.includes('gh issue create --title X'), true, note);
-  assert.equal(/developer mode|nothing was filed|The app would run/.test(note), false, note);
+  assert.equal(/simulation mode|nothing was filed|The app would run/.test(note), false, note);
 });
 
 // what went wrong after the commit, told in the toast

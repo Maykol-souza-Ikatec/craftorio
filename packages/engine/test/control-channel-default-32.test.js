@@ -43,7 +43,7 @@ test('a new workspace: update() opens the channel and writes endpoint.json with 
 
 test('saved settings without controlChannel (other preferences saved): the channel opens', async (t) => {
   const { service, api } = makeService(t);
-  fs.writeFileSync(settingsFile(service), JSON.stringify({ keepAwake: true, developerMode: true }, null, 2));
+  fs.writeFileSync(settingsFile(service), JSON.stringify({ keepAwake: true, simulationMode: true }, null, 2));
   assert.equal(api['settings:get']().controlChannel, true);
   const control = openControl(t, service);
   const status = await control.update();

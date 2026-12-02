@@ -106,7 +106,7 @@ function loadDrawer({ projectId = 'proj-a' } = {}) {
     state: { view: 'backlog', workflows: [], settings: {}, projects: PROJECTS },
     esc,
     errMsg: (e) => String(e?.message || e),
-    devMode: () => false,
+    simulationMode: () => false,
     fmtCost: (n) => `$${(Number(n) || 0).toFixed(2)}`,
     fmtSize: (n) => `${n} B`,
     markdownHtml: (s) => esc(s),

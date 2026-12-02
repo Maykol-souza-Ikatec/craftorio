@@ -54,6 +54,8 @@ function page() {
       refactorProposals: async () => clone(PROPOSALS),
       getBacklog: async () => ({ issues: [] }),
       refactorCadence: async () => ({ on: false, every: 10, since: null }),
+      // #215: the Inbox the "idea" entry leads to is a lab screen, shown with Developer mode on
+      getSettings: () => ({ developerMode: true }),
     },
   });
 }

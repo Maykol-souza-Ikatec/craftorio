@@ -32,7 +32,7 @@ async function inbox(api = {}) {
     storage: { 'craftorio.currentProject': 'p1' },
     api: {
       listProjects: async () => [{ id: 'p1', name: 'Project One', repo: 'https://github.com/o/r' }],
-      getSettings: async () => ({ lastProject: 'p1' }),
+      getSettings: async () => ({ lastProject: 'p1', developerMode: true }),
       listDiscoveryCards: async () => CARDS,
       createDiscoveryCard: async (...a) => ({ ...CARDS[0], id: '20261004-cccc', title: argsOf(a, ['projectId', 'title']).title }),
       moveDiscoveryCard: async () => ({ ...CARDS[0], column: 'triage' }),

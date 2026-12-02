@@ -77,7 +77,7 @@ for (const [name, how] of [['the PO drawer', OPEN], ['the project page\'s Open t
 }
 
 test('#69 guard: with developer mode on, the PO drawer is simulated and offers its scenarios', async () => {
-  const app = await page({ setupDone: true, developerMode: true });
+  const app = await page({ setupDone: true, simulationMode: true });
   const po = await poDrawer(app, OPEN);
   assert.match(po.sub, /simulated/i);
   assert.equal(po.scenariosHidden, false);

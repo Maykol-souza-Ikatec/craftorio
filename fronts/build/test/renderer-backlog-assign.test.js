@@ -14,7 +14,7 @@ const src = fs.readFileSync(pageFileOf('views/backlog/backlog.js'), 'utf8');
 
 test('openAssign: the Simulation checkbox defaults to unchecked, not to Developer mode', () => {
   assert.match(src, /#assign-mock['"]\)\.checked\s*=\s*!!state\.simulationOnly/);
-  assert.doesNotMatch(src, /#assign-mock['"]\)\.checked\s*=\s*devMode\(\)/);
+  assert.doesNotMatch(src, /#assign-mock['"]\)\.checked\s*=\s*simulationMode\(\)/);
 });
 
 test('updateAssignNote: the real-run note drops the "one at a time" / ordering claim', () => {

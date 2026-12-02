@@ -28,7 +28,7 @@ async function drawer(language, project = REMOTE) {
     history: HISTORY,
     api: {
       appInfo: () => ({ simulationOnly: false }),
-      getSettings: () => ({ developerMode: false }),
+      getSettings: () => ({ simulationMode: false }),
       listProjects: async () => [plain(project)],
     },
   });

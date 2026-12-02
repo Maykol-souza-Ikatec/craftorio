@@ -54,12 +54,12 @@ function fakeListBox() {
   return { _html: '', set innerHTML(v) { this._html = v; }, get innerHTML() { return this._html; }, querySelectorAll: () => [] };
 }
 
-function load({ runs = [], q = '', projectId = '', showSim = false, developerMode = false, storage = {} } = {}) {
+function load({ runs = [], q = '', projectId = '', showSim = false, simulationMode = false, storage = {} } = {}) {
   const body = [
     "const $ = (sel) => document.querySelector(sel);",
     "const esc = (s) => String(s ?? '').replace(/[&<>\"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', \"'\": '&#39;' })[c]);",
     "const dateOf = (iso) => new Date(iso).toLocaleString('en-US', { dateStyle: 'short', timeStyle: 'short' });",
-    "const devMode = () => !!state.settings.developerMode || !!state.simulationOnly;",
+    "const simulationMode = () => !!state.settings.simulationMode || !!state.simulationOnly;",
     extract('ART_KIND', /const ART_KIND = \{[^\n]+\};/, renderSrc),
     extract('artKindIcon', /const artKindIcon = [^\n]+/, renderSrc),
     extract('fmtSize', /function fmtSize\(n\) \{[\s\S]*?\n\}/, renderSrc),
@@ -88,7 +88,7 @@ function load({ runs = [], q = '', projectId = '', showSim = false, developerMod
   // service (packages/engine/service/areas/artifacts.js): the fixture's own files (run()'s `_files`), never empty
   // by surprise so a test that opens a group doesn't see a silent "ReferenceError: api is not defined".
   const sandbox = {
-    state: { art: { runs, q, loadedQ: q, projectId, showSim, sel: null }, settings: { developerMode }, simulationOnly: false, projects: [] },
+    state: { art: { runs, q, loadedQ: q, projectId, showSim, sel: null }, settings: { simulationMode }, simulationOnly: false, projects: [] },
     document: { querySelector: (sel) => (sel === '#art-list' ? listBox : sel === '#art-toggle-all' ? toggleBtn : null) },
     localStorage: {
       getItem: (k) => (k in store ? store[k] : null),

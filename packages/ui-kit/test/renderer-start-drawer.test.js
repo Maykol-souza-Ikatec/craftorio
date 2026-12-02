@@ -157,7 +157,7 @@ function envStatusHtml(cliStates, requirements = { clis: ['claude', 'codex', 'gi
     SetupModel: require('@craftorio/shared/setup-model.js'),
     canRunCommands: () => canRun,
     commandHint: (cmd, opts) => `[${opts?.signIn ? 'sign-in' : 'run'}: ${cmd}]`,
-    devMode: () => dev,
+    simulationMode: () => dev,
   };
   vm.createContext(withI18n(sandbox));
   vm.runInContext(`${m[0]}\nrenderEnvStatus();`, sandbox);

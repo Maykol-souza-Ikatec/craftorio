@@ -214,13 +214,13 @@ app.on('browser-window-created', (_e, win) => {
     const repo = JSON.stringify(path.join(__dirname, '..'));
     await js(`(async () => {
       const p = await api.createProject({ name: 'multiagent', folder: ${repo} });
-      await api.setSettings({ developerMode: true, lastWorkflow: 'software-development.yaml' });
+      await api.setSettings({ simulationMode: true, lastWorkflow: 'software-development.yaml' });
       openDrawer(); // #412: Start left the top bar
       await new Promise((r) => setTimeout(r, 500));
       document.querySelector('#project-select').value = p.id;
       document.querySelector('#in-task').value = 'Add a /health endpoint';
       document.querySelector('#mock-toggle').checked = true;
-      if (!document.body.classList.contains('dev-mode')) throw new Error('developer mode is off: refusing to start a real run');
+      if (!document.body.classList.contains('sim-mode')) throw new Error('simulation mode is off: refusing to start a real run');
       document.querySelector('#btn-start').click();
     })()`);
     const timer = setInterval(() => js(`document.querySelector('#run-gates:not(.hidden) .run-gate-actions button[data-choice]:not(:disabled), #run-gates:not(.hidden) button[data-answer=\"true\"]:not(:disabled)')?.click()`), 1000);

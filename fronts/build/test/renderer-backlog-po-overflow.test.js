@@ -26,7 +26,7 @@ function load() {
     esc,
     state: { workflows: [], simulationOnly: false, settings: { defaultWorkflow: null } },
     errMsg: (e) => String(e?.message || e),
-    devMode: () => true,
+    simulationMode: () => true,
     confirmDialog: async () => true,
     api: {},
   };

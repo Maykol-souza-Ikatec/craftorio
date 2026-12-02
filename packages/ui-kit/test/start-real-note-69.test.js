@@ -5,8 +5,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loadApp } = require('./renderer-app-harness');
 
-async function opened({ developerMode = true, simulationOnly = false } = {}) {
-  const settings = { setupDone: true, developerMode };
+async function opened({ simulationMode = true, simulationOnly = false } = {}) {
+  const settings = { setupDone: true, simulationMode };
   const app = loadApp({
     api: {
       appInfo: async () => ({ simulationOnly }),
@@ -39,7 +39,7 @@ test('#69 the note about real runs follows the Simulation box', async () => {
 });
 
 test('#69 simulation only: the Start drawer hides the note, with developer mode off', async () => {
-  const app = await opened({ developerMode: false, simulationOnly: true });
+  const app = await opened({ simulationMode: false, simulationOnly: true });
   assert.equal(app.el('#start-real-note').classList.contains('hidden'), true);
 });
 
