@@ -712,11 +712,14 @@ When('I choose {string} in the pull request\'s details', async ({ e2e }, name) =
   const re = new RegExp(`^\\s*${escapeRe(name)}(\\s+\\d+(\\s*\\/\\s*\\d+)?)?\\s*$`, 'i');
   const target = screen(page).getByRole('tab', { name: re }).or(screen(page).getByRole('button', { name: re })).filter({ visible: true }).first();
   await expect(target, `"${name}" in the pull request's details`).toBeVisible({ timeout: READ_TIMEOUT });
+  // an action button ("Open a fix run") has no selected/pressed state and may leave the screen once clicked
+  const hasState = (await target.getAttribute('aria-selected')) != null || (await target.getAttribute('aria-pressed')) != null;
   await target.click();
+  if (!hasState) return;
   const chosen = async () => {
     const selected = await target.getAttribute('aria-selected');
     const pressed = await target.getAttribute('aria-pressed');
-    return selected === 'true' || pressed === 'true' || (selected == null && pressed == null);
+    return selected === 'true' || pressed === 'true';
   };
   await expect.poll(chosen, { timeout: READ_TIMEOUT, message: `"${name}" is chosen` }).toBe(true);
 });
@@ -1134,7 +1137,7 @@ const secondsOf = (text) => {
   expect(m, `a check's duration ("40 s", "2 min"): "${text}"`).toBeTruthy();
   return Number(m[1]) * (m[2] === 'min' ? 60 : 1);
 };
-const durationRe = (text) => { const [, n, unit] = /^\s*(\d+)\s*(s|min)\s*$/.exec(text); return new RegExp(`\\b${n}\\s*${unit}\\b`); };
+const durationRe = (text) => { const [, n, unit] = /^\s*(\d+)\s*(s|min)\s*$/.exec(text); return new RegExp(`(?<!\\d)${n}\\s*${unit}(?!in)`); };
 const logOf = (name, error) => [
   `e2e229 log line 1: Set up job ${name}`,
   ...lines(LOG_LINES - 4, (i) => `e2e229 log line ${i + 1}: npm run ${name}`),
@@ -1175,7 +1178,7 @@ Then('the details\' checks read, each linking to the platform:', async ({ e2e },
     await expect(row).toBeVisible();
     if (r.status) {
       await expect(row, `the status of ${name}`).toHaveAttribute('data-bucket', checkState(r.status)[2]);
-      await expect(row).toContainText(new RegExp(`\\b${escapeRe(r.status.trim())}\\b`, 'i'));
+      await expect(row).toContainText(new RegExp(`^\\s*${escapeRe(r.status.trim())}`, 'i'));
     }
     if (r.duration) await expect(row, `the duration of ${name}`).toContainText(durationRe(r.duration));
     const link = row.getByRole('link');
@@ -1208,7 +1211,7 @@ Then('the log of the check {string} shows its last lines, with {string}', async 
 Then('the check {string} reads {string}, rerun on the platform once', async ({ e2e }, name, status) => {
   const row = checkRow(e2e.window, name);
   await expect(row, `the status of ${name}`).toHaveAttribute('data-bucket', checkState(status)[2], { timeout: READ_TIMEOUT });
-  await expect(row).toContainText(new RegExp(`\\b${escapeRe(status)}\\b`, 'i'));
+  await expect(row).toContainText(new RegExp(`^\\s*${escapeRe(status)}`, 'i'));
   const reruns = async () => (await prActions(e2e)).filter((a) => a.action === 'rerun' && a.check === name).length;
   await expect.poll(reruns, { timeout: READ_TIMEOUT }).toBeGreaterThan(0);
   expect(await reruns(), `${name} was rerun once`).toBe(1);
