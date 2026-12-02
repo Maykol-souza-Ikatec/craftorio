@@ -2,7 +2,8 @@
 // #155 (Security tab phase 2): the phase-2 findings merged into the project's store (security-findings.js applyRun,
 // read through view()), from the recorded outputs of ./security-recorded-155.js:
 // - Trivy's dependency finding and OSV-Scanner's for the same package, version and CVE are ONE finding naming both
-//   tools; Trivy's finding of another CVE of the same package stays apart;
+//   tools; Trivy's finding of another CVE of the same package stays apart, also when the two advisories' references
+//   cite each other's id;
 // - a Semgrep code finding reported by two runs stays one finding, on its file and line.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -33,6 +34,21 @@ test('#155 Trivy\'s finding of another CVE of the same package stays a finding o
   assert.equal(list.length, 2);
   const other = list.find((f) => f.ids.includes('CVE-2025-15284'));
   assert.deepEqual(other && other.tools, ['trivy']);
+});
+
+test('#155 two Trivy advisories of one package and version whose references cite each other stay two findings', () => {
+  const vuln = (id, ghsa, cited) => ({
+    VulnerabilityID: id, PkgName: 'x', InstalledVersion: '1.0.0', FixedVersion: '1.0.1', Severity: 'HIGH', Title: id,
+    References: [`https://github.com/advisories/${ghsa}`, `https://nvd.nist.gov/vuln/detail/${cited}`],
+  });
+  const report = { Results: [{ Target: 'package-lock.json', Class: 'lang-pkgs', Type: 'npm', Vulnerabilities: [
+    vuln('CVE-2024-0001', 'GHSA-2222-3333-4444', 'CVE-2024-0002'),
+    vuln('CVE-2024-0002', 'GHSA-5555-6666-7777', 'CVE-2024-0001'),
+  ] }] };
+  const state = findings.emptyState();
+  findings.applyRun(state, { toolId: 'trivy', raws: parsers.parseTrivy(report, ''), runStamp: 'run-1', now: at(1) });
+  const ids = dependencies(state).map((f) => f.ids.filter((id) => id.startsWith('CVE-')).sort().join(',')).sort();
+  assert.deepEqual(ids, ['CVE-2024-0001', 'CVE-2024-0002']);
 });
 
 test('#155 a Semgrep code finding reported by two runs stays one finding on its file and line', () => {

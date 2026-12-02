@@ -11,6 +11,7 @@ test('#155 Semgrep and zizmor without pipx: pip with a Python, else the platform
     assert.equal(installs.installCommand(name, 'linux', { python: false, pipx: true }), `pipx install ${name}`);
     assert.match(installs.installCommand(name, 'linux', { python: 'python3', pipx: false }), new RegExp(`^python3 -m pip install --user ${name}`));
     assert.match(installs.installCommand(name, 'win32', { python: false, pipx: false }), /^winget install -e --id Python\.Python\.3\.12/);
+    assert.match(installs.installCommand(name, 'win32', { python: 'python', pipx: false }), new RegExp(`^python -m pip install --user ${name}`));
     assert.equal(installs.installCommand(name, 'darwin', { brew: true, python: false, pipx: false }), `brew install ${name}`);
   }
 });
