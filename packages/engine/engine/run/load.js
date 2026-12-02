@@ -5,6 +5,7 @@
 // rule table of packages/engine/engine/run/field-rules.js (#352); the rules across fields (references between
 // steps, agents, transitions and groups) are the named functions here, one per rule. The sequences
 // (WORKFLOW_CHECKS, AGENT_CHECKS, STEP_CHECKS, TRANSITION_CHECKS) give the order errors are reported in.
+// `warnings` holds what does not stop a run (#286, #190, #209: a step in no group splitting a group).
 // Templates are code: a template reaching `constructor` / `process`… (#474) and agent output put
 // unquoted into an action or a ship.build (#469) are refused here, before any run.
 // A repository's own workflow (#485) loads through `loadRepositoryWorkflow`: accepted, then capped.
@@ -496,7 +497,7 @@ function loadWorkflow(file) {
   runChecks(WORKFLOW_CHECKS, root, { prefix: '', wf: root, file, mcpServers: root.mcp_servers || {} });
   // #286: problems that do not stop a run, shown on the workflow's screen (not enumerable, so
   // nothing that walks the workflow's keys sees it); a templated provider is checked per run
-  Object.defineProperty(wf, 'warnings', { value: [...silentEfforts(wf), ...outputsWithoutToJson(wf)], enumerable: false, writable: true });
+  Object.defineProperty(wf, 'warnings', { value: [...silentEfforts(wf), ...outputsWithoutToJson(wf), ...groupSplits(wf)], enumerable: false, writable: true });
   // #631: the workflow's name (metadata.name) at the top too, not enumerable like warnings
   if (!Object.hasOwn(wf, 'name')) Object.defineProperty(wf, 'name', { value: wf.metadata?.name, enumerable: false, writable: true });
   return wf;
@@ -604,6 +605,23 @@ function outputsWithoutToJson(wf) {
       return !!expr && expr.startsWith('steps.') && !expr.includes('|');
     })
     .map(([name]) => `the output ${name} renders an object as text: add | to_json to its value`);
+}
+
+// #209: a step in no group that sits (in the file's order) between two steps of the same group splits
+// it: the run's progress counts a new round of that group after it. A human gate is no station.
+function groupSplits(wf) {
+  if (!Array.isArray(wf.groups) || !Array.isArray(wf.steps)) return [];
+  const groupOf = new Map();
+  for (const g of wf.groups) for (const s of g?.steps || []) groupOf.set(s, g.name);
+  const steps = wf.steps.filter((s) => s && s.type !== 'human_approval');
+  const nearest = (from, dir) => {
+    for (let i = from + dir; i >= 0 && i < steps.length; i += dir) if (groupOf.has(steps[i].id)) return groupOf.get(steps[i].id);
+    return null;
+  };
+  return steps
+    .map((s, i) => ({ s, i }))
+    .filter(({ s, i }) => !groupOf.has(s.id) && nearest(i, -1) != null && nearest(i, -1) === nearest(i, 1))
+    .map(({ s, i }) => `the step ${s.id} is in no group but sits between steps of the group ${nearest(i, -1)}: add it to ${nearest(i, -1)}, or the progress counts a new round there`);
 }
 
 // `outputs:` (#134): the run's result contract, { <name>: { type, description, value, default? } }. `value` is a

@@ -129,7 +129,6 @@ const COMPLEXITY_EXCEPTIONS = {
   'packages/shared/providers/codex.js:parse': 29,
   'packages/shared/providers/grok.js:parse': 35,
   'packages/shared/run-progress-model.js:estimateProgress': 34,
-  'packages/shared/run-progress-model.js:progressGroups': 30,
   'packages/shared/run-progress-model.js:workflowStations': 28,
 };
 

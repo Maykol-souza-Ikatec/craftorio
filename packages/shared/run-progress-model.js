@@ -4,7 +4,8 @@
 //   model, status, duration, cost). The engine writes it into summary.json (`progress`); runs
 //   without it are rebuilt from events.jsonl (packages/engine/domains/run/runs.js); the UI feeds it live run:event.
 // - progressGroups folds a trail into the chips the runs list shows: only the groups visited, in
-//   order, a return to a group counted (×N), the last one with the run's state.
+//   order, a return to a group counted (×N), the last one with the run's state (#209: a step in no
+//   group does not count a return).
 // hydrationEvents merges a run's recorded and live events for a window that opened mid-run.
 // estimateProgress (#194): a run's estimated % along its workflow's steps, weighted by the typical
 // time of each step in past runs (typicalStepTimes), for the roadmap card's ring; runClock,
@@ -139,36 +140,34 @@
    * [{ key, name, grouped, round, status, current, steps: [trail entries], agents: [{ agent, provider,
    *   model, human, steps, cost, durationMs }], cost, durationMs }]
    * `round` counts the times the run entered the group (a loop back shows "Develop ×2"); steps in
-   * no group are chips of their own, named after the step. `status` is done for every chip but the
-   * last, which takes the run's state: running, waiting (a human gate), done, failed or stopped.
+   * no group are chips of their own, named after the step. #209: a step in no group between two
+   * steps of a group does not count a return (the group's next chip keeps its round); a group given
+   * `grouped: false` (trailStations' stations of a lone step or a gate) counts as no group there.
+   * `status` is done for every chip but the last, which takes the run's state: running, waiting
+   * (a human gate), done, failed or stopped.
    */
   function progressGroups(steps, groups, runStatus) {
     const groupOf = new Map();
-    for (const g of groups || []) for (const s of g.steps || []) groupOf.set(s, g.name);
+    const loose = new Set(); // #209: names that count as no group for the rounds
+    for (const g of groups || []) {
+      if (g.grouped === false) loose.add(g.name);
+      for (const s of g.steps || []) groupOf.set(s, g.name);
+    }
     const chips = [];
     const rounds = new Map();
+    let lastGrouped = null; // #209: the key of the last chip of a group
     for (const e of steps || []) {
       const name = groupOf.get(e.step);
       const key = name != null ? `group:${name}` : `step:${e.step}`;
       let chip = chips.at(-1);
       if (chip?.key !== key) {
-        rounds.set(key, (rounds.get(key) || 0) + 1);
+        const counts = name != null && !loose.has(name);
+        if (!counts || key !== lastGrouped) rounds.set(key, (rounds.get(key) || 0) + 1);
+        if (counts) lastGrouped = key;
         chip = { key, name: name ?? e.step, grouped: name != null, round: rounds.get(key), status: 'done', current: null, steps: [], agents: [], cost: 0, durationMs: 0 };
         chips.push(chip);
       }
-      chip.steps.push(e);
-      chip.cost += e.cost || 0;
-      chip.durationMs += e.durationMs || 0;
-      const who = e.type === 'human_approval' ? [{ agent: 'You', human: true, cost: 0, durationMs: e.durationMs || 0 }] : e.agents || [];
-      for (const w of who) {
-        let a = chip.agents.find((x) => x.agent === w.agent && !!x.human === !!w.human);
-        if (!a) chip.agents.push(a = { agent: w.agent, provider: w.provider || null, model: w.model || null, human: !!w.human, steps: [], cost: 0, durationMs: 0 });
-        if (w.provider) a.provider = w.provider;
-        if (w.model) a.model = w.model;
-        if (!a.steps.includes(e.step)) a.steps.push(e.step);
-        a.cost += w.cost || 0;
-        a.durationMs += w.durationMs || 0;
-      }
+      chipStep(chip, e);
     }
     const last = chips.at(-1);
     if (last) {
@@ -178,6 +177,22 @@
       else last.status = END_STATES[runStatus] || (e.status === 'failed' ? 'failed' : 'done');
     }
     return chips;
+  }
+  // a trail entry into its chip: its cost and time, and who worked in it
+  function chipStep(chip, e) {
+    chip.steps.push(e);
+    chip.cost += e.cost || 0;
+    chip.durationMs += e.durationMs || 0;
+    const who = e.type === 'human_approval' ? [{ agent: 'You', human: true, cost: 0, durationMs: e.durationMs || 0 }] : e.agents || [];
+    for (const w of who) {
+      let a = chip.agents.find((x) => x.agent === w.agent && !!x.human === !!w.human);
+      if (!a) chip.agents.push(a = { agent: w.agent, provider: w.provider || null, model: w.model || null, human: !!w.human, steps: [], cost: 0, durationMs: 0 });
+      if (w.provider) a.provider = w.provider;
+      if (w.model) a.model = w.model;
+      if (!a.steps.includes(e.step)) a.steps.push(e.step);
+      a.cost += w.cost || 0;
+      a.durationMs += w.durationMs || 0;
+    }
   }
 
   // ---- the fixed stations of a workflow's pipeline (#282: the roadmap card's Workflow band) -----------
@@ -287,7 +302,8 @@
    * The stations with what a run did at each (its trail): → the stations, each with
    * state: todo (not reached) | gate (a mode's gate not reached) | done | skipped (the run went past
    *   it without entering) | na (#168: does not apply, every entry guarded by an input `values` do not meet) | running | waiting | failed | stopped | back (it sent the run back to an
-   *   earlier station: `sentBackBy`, estimateProgress's), round (the times the run entered it), current
+   *   earlier station: `sentBackBy`, estimateProgress's), round (the times the run entered it, #209:
+   *   coming back from a station of no group is no new entry), current
    *   (the step it is at, on the station it is at), agents (who worked there, as progressGroups').
    * Without a trail every station is todo (a gate: gate).
    * #614: `merged` (the commit a run merged, null: none): a clean merge is no step of its own, so the
@@ -318,7 +334,8 @@
   function trailStations({ steps = [], groups = [], mode = null, start = null, values = null, progress = [], status = 'running', sentBackBy = null } = {}) {
     const stations = workflowStations({ steps, groups, mode, start, values });
     const idle = (st) => ({ ...st, state: st.na ? 'na' : st.gate ? 'gate' : 'todo', round: 0, current: null, agents: [] });
-    const chips = progressGroups(progress, stations.map((st) => ({ name: st.key, steps: st.steps })), status);
+    // #209: a lone step's or a gate's station does not split the group around it into two rounds
+    const chips = progressGroups(progress, stations.map((st) => ({ name: st.key, steps: st.steps, grouped: st.grouped })), status);
     const indexOf = (chip) => stations.findIndex((st) => chip.key === `group:${st.key}`);
     const visits = chips.map(indexOf);
     // where the run is: the last station it entered (a step of no station, a human gate, stays on it)
