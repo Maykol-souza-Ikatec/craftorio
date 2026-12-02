@@ -192,8 +192,13 @@ function homeLast24Html(d) {
   const finished = d.runs.filter((r) => r.status === 'success' && inDay(r.finishedAt)).length;
   const failed = d.runs.filter((r) => HOME_FAILED.includes(r.status) && inDay(r.finishedAt || r.startedAt)).length;
   const real = d.runs.filter((r) => !r.mock && inDay(r.startedAt));
-  const cost = fmtUsd(real.reduce((a, r) => a + (Number(r.costUsd) || 0), 0), real.some((r) => r.costApprox));
-  const limit = state.usage?.spending?.day?.limitUsd;
+  // #143: in tokens by default (input + output, the cache left out), the daily budget in its unit
+  const tokens = costInTokens();
+  const cost = tokens
+    ? fmtTokCost(real.reduce((a, r) => a + SessionCost.tokenFigure(r.tokens).total, 0))
+    : fmtUsd(real.reduce((a, r) => a + (Number(r.costUsd) || 0), 0), real.some((r) => r.costApprox));
+  const day = state.usage?.spending?.day;
+  const limit = tokens ? day?.limitTokens : day?.limitUsd;
   // undefined: not answered yet (#389: shown as loading), null: no figures
   const o = homeView.occupancy;
   const occupancyBusy = o === undefined;
@@ -201,7 +206,7 @@ function homeLast24Html(d) {
   const occupancyTitle = occupancyBusy ? t('occupancy_chip.reading_the_last_24_h') : o && !o.empty ? window.OccupancyChip?.chipModel(o).tooltip || '' : t('occupancy_chip.no_runs_yet_start_one_to');
   const busy = (on) => (on ? ' aria-busy="true"' : '');
   const shell = [
-    { order: 10, label: t('dashboard.cost'), value: esc(cost), sub: limit ? t('dashboard.daily_budget_value', { value: fmtUsd(limit) }) : '', title: t('dashboard.cost_of_the_real_runs_started_in'), attrs: ' data-testid="home-cost-24h"' },
+    { order: 10, label: t('dashboard.cost'), value: esc(cost), sub: limit ? t('dashboard.daily_budget_value', { value: tokens ? fmtTokCost(limit) : fmtUsd(limit) }) : '', title: t('dashboard.cost_of_the_real_runs_started_in'), attrs: ' data-testid="home-cost-24h"' },
     { order: 30, label: t('dashboard.runs_finished'), value: finished, title: t('dashboard.runs_that_succeeded_in_the_last'), cls: 'ok' },
     { order: 40, label: t('dashboard.runs_failed'), value: failed, title: t('dashboard.runs_that_failed_in_the_last'), cls: failed ? 'bad' : '' },
     { order: 50, label: t('dashboard.n24_7_occupancy'), value: occupancy, title: occupancyTitle, attrs: ` data-testid="home-occupancy"${busy(occupancyBusy)}` },

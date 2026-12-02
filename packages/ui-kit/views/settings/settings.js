@@ -81,6 +81,7 @@ async function renderSettings() {
   platform.innerHTML = Object.entries(window.BACKLOG_PLATFORMS || {}).map(([id, p]) => `<option value="${id}">${esc(p.label)}${p.soon ? t('settings.backlog.sync_soon') : ''}</option>`).join('');
   platform.value = state.settings.backlogPlatform || window.Platforms.DEFAULT_PLATFORM;
   $('#set-backlog-group').value = state.settings.backlogMaxGroup || 5;
+  renderCostUnit();
   state.workflows = await api.listWorkflows();
   $('#set-backlog-refresh').value = String(state.settings.backlogRefreshHours ?? 24);
   $('#set-notif-retention').value = state.settings.notificationRetentionDays ?? 30;
@@ -331,29 +332,57 @@ async function saveLiveSettings() {
   renderLiveSettings();
 }
 
+// #143 Show costs in (settings.costUnit, 'tokens' by default): the radio group of General; the
+// budget fields below read and write the cap of the chosen unit (the other unit's cap keeps working).
+const inTokens = () => (state.settings.costUnit || 'tokens') !== 'dollars';
+function renderCostUnit() {
+  const unit = inTokens() ? 'tokens' : 'dollars';
+  document.querySelectorAll('#set-cost-unit input[name="cost-unit"]').forEach((el) => (el.checked = el.value === unit));
+}
+// a budget field's label and accessible name for the chosen unit
+function budgetLabel(sel, key) {
+  const el = $(sel);
+  if (!el) return;
+  const b = el.closest('.s-row')?.querySelector('.s-label b');
+  if (b) b.textContent = t(key);
+  el.setAttribute('aria-label', t(key));
+}
+
 // Settings › General › Budget (settings.budget, packages/engine/domains/usage/budget.js, #206): the daily and nightly caps in
-// USD (empty or 0: no cap), saved together; a "Raise for today" (`raised`) is kept.
+// USD (empty or 0: no cap), or in tokens (#143), saved together; a "Raise for today" (`raised`) is kept.
 function renderBudgetSettings() {
   const b = state.settings.budget || {};
-  $('#set-budget-day').value = b.dailyUsd || '';
-  $('#set-budget-night').value = b.nightlyUsd || '';
+  const tokens = inTokens();
+  $('#set-budget-day').value = (tokens ? b.dailyTokens : b.dailyUsd) || '';
+  $('#set-budget-night').value = (tokens ? b.nightlyTokens : b.nightlyUsd) || '';
+  for (const sel of ['#set-budget-day', '#set-budget-night']) $(sel).max = tokens ? 1e10 : 100000;
+  budgetLabel('#set-budget-day', tokens ? 'settings.daily_budget_tokens' : 'settings.budget.day_label');
+  budgetLabel('#set-budget-night', tokens ? 'settings.budget.night_tokens' : 'settings.budget.night_label');
 }
 
 async function saveBudgetSettings() {
+  const max = inTokens() ? 1e10 : 100000;
   const cap = (sel) => {
     const n = Number($(sel).value);
-    return $(sel).value !== '' && Number.isFinite(n) && n > 0 ? Math.min(n, 100000) : null;
+    return $(sel).value !== '' && Number.isFinite(n) && n > 0 ? Math.min(n, max) : null;
   };
-  const budget = { ...(state.settings.budget || {}), dailyUsd: cap('#set-budget-day'), nightlyUsd: cap('#set-budget-night') };
+  const caps = inTokens()
+    ? { dailyTokens: cap('#set-budget-day'), nightlyTokens: cap('#set-budget-night') }
+    : { dailyUsd: cap('#set-budget-day'), nightlyUsd: cap('#set-budget-night') };
+  const budget = { ...(state.settings.budget || {}), ...caps };
   state.settings = await api.setSettings({ budget });
   renderBudgetSettings();
 }
 
 // Settings › Execution › Oracle (settings.oracle, read by packages/engine/domains/oracle/oracle.js): both fields are saved
-// together, since setSettings replaces the whole object.
+// together, since setSettings replaces the whole object. #143: the daily budget in the chosen unit.
 function renderOracleSettings() {
   const o = state.settings.oracle || {};
-  $('#set-oracle-budget').value = o.dailyBudgetUsd ?? 20;
+  const tokens = inTokens();
+  $('#set-oracle-budget').value = tokens ? (o.dailyBudgetTokens || '') : (o.dailyBudgetUsd ?? 20);
+  $('#set-oracle-budget').step = tokens ? '1000' : '0.5';
+  $('#set-oracle-budget').max = tokens ? 1e10 : 10000;
+  budgetLabel('#set-oracle-budget', tokens ? 'settings.daily_budget_tokens' : 'settings.oracle.budget_label');
   $('#set-oracle-compact').value = o.compactAtTokens || 150000;
   const park = $('#set-oracle-park');
   if (park) park.value = o.parkAfterMinutes ?? 15;
@@ -369,7 +398,9 @@ async function saveOracleSettings() {
   const healing = $('#set-oracle-self-healing');
   const oracle = {
     ...prev,
-    dailyBudgetUsd: $('#set-oracle-budget').value !== '' && Number.isFinite(budget) && budget >= 0 ? Math.min(budget, 10000) : (prev.dailyBudgetUsd ?? 20),
+    ...(inTokens()
+      ? { dailyBudgetTokens: Number.isFinite(budget) && budget > 0 ? Math.min(Math.round(budget), 1e10) : 0 }
+      : { dailyBudgetUsd: $('#set-oracle-budget').value !== '' && Number.isFinite(budget) && budget >= 0 ? Math.min(budget, 10000) : (prev.dailyBudgetUsd ?? 20) }),
     compactAtTokens: Number.isFinite(compact) && compact >= 10000 ? Math.min(compact, 1000000) : (prev.compactAtTokens || 150000),
     // #395: the Night watch's Move on past a gate (an empty or invalid field keeps what was saved)
     ...(Number.isFinite(park) && park >= 1 ? { parkAfterMinutes: Math.min(park, 1440) } : {}),
@@ -702,6 +733,14 @@ registerView({
       }
     };
     $('#set-time-zone').onchange = async (e) => { state.settings = await api.setSettings({ timeZone: e.target.value }); renderTimeZone(); TimeZone.notify(); };
+    // #143: saved at once; every screen reads state.settings.costUnit when it draws
+    $('#set-cost-unit').onchange = async (e) => {
+      if (e.target.name !== 'cost-unit') return;
+      state.settings = await api.setSettings({ costUnit: e.target.value === 'dollars' ? 'dollars' : 'tokens' });
+      renderCostUnit();
+      renderBudgetSettings();
+      renderOracleSettings();
+    };
     $('#set-backlog-platform').onchange = async (e) => { state.settings = await api.setSettings({ backlogPlatform: e.target.value }); };
     $('#set-backlog-refresh').onchange = async (e) => { state.settings = await api.setSettings({ backlogRefreshHours: Number(e.target.value) || 0 }); };
     $('#set-backlog-group').onchange = async (e) => {

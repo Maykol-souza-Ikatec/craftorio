@@ -664,6 +664,14 @@ details[open] > summary .label::after { content: " ▾"; }
 .seg button:hover { color: var(--text); }
 .seg button.active { background: var(--panel); color: var(--text); box-shadow: 0 0 0 1px var(--border); }
 .seg.sm button { font-size: 11px; padding: 3px 8px; }
+/* a segmented radio group (#143 Show costs in): labels wrapping visually hidden radios */
+.seg label { position: relative; display: inline-flex; }
+.seg label input[type="radio"] { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
+.seg label span { color: var(--muted); font-weight: 600; padding: 5px 12px; border-radius: 6px; cursor: pointer; white-space: nowrap; min-height: 24px; box-sizing: border-box; display: inline-flex; align-items: center; }
+.seg.sm label span { font-size: 11px; padding: 3px 8px; }
+.seg label span:hover { color: var(--text); }
+.seg label input:checked + span { background: var(--panel); color: var(--text); box-shadow: 0 0 0 1px var(--border); }
+.seg label input:focus-visible + span { box-shadow: var(--focus-ring); }
 .usage-pop-head { align-items: center; gap: 10px; }
 /* #206: today's spending against the budget, "$38 / $60 today" */
 .u-today { font-size: 11px; color: var(--muted); border-left: 1px solid var(--border); padding-left: 6px; }
@@ -707,6 +715,10 @@ details[open] > summary .label::after { content: " ▾"; }
 .pr-sessions { border: 1px solid var(--border); border-radius: 8px; border-collapse: separate; border-spacing: 0; }
 .pr-sessions .status { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; }
 .pr-sessions td[title] { cursor: help; }
+/* #143: a run's tokens by model, the cache apart */
+.pr-cost-models { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-top: 8px; }
+.pr-cost-models ul { display: contents; list-style: none; }
+.pr-cost-models li { display: inline-flex; gap: 6px; align-items: baseline; }
 .pr-sessions .pr-fallback { margin-top: 4px; color: var(--muted); max-width: 32rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pr-sessions tfoot td { border-top: 1px solid var(--border); font-weight: 600; color: var(--muted); }
 /* #320: how a session's next turn starts (the text leads, the colour follows), in the session

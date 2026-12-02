@@ -254,7 +254,7 @@ function runListRow(r, pv) {
         <span class="pr-meta"><label>${t('run_list.started')}</label>${r.startedAt ? `<span data-testid="run-list-started"${typeof TimeZone !== 'undefined' ? ` title="${esc(TimeZone.titleOf(r.startedAt, TimeZone.current()))}"` : ''}>${esc(dateOf(r.startedAt))}</span>` : '—'}</span>
         <span class="pr-meta"><label>${t('run_list.duration')}</label>${fmtDur(dur)}</span>
         <span class="pr-meta"><label>${t('run_list.tokens')}</label>${fmtTok(r.tokens?.total)}</span>
-        <span class="pr-meta"><label>${t('run_list.cost')}</label><span data-testid="run-list-cost">${runCostText({ usd: r.costUsd, approx: r.costApprox, unknown: r.costUnknown, partial: r.costPartial }, fmtUsd)}</span>${r.childrenCostUsd ? ` <span class="muted small" title="${t('run_list.what_its_child_runs_cost_their')}">${t('run_list.childrencostusd_child_runs', { childrenCostUsd: fmtUsd(r.childrenCostUsd, r.childrenCostApprox) })}</span>` : ''}</span>
+        <span class="pr-meta"><label>${t('run_list.cost')}</label><span data-testid="run-list-cost">${runCostText({ usd: r.costUsd, approx: r.costApprox, unknown: r.costUnknown, partial: r.costPartial, tokens: SessionCost.tokenFigure(r.tokens) }, fmtUsd)}</span>${r.childrenCostUsd && !costInTokens() ? ` <span class="muted small" title="${t('run_list.what_its_child_runs_cost_their')}">${t('run_list.childrencostusd_child_runs', { childrenCostUsd: fmtUsd(r.childrenCostUsd, r.childrenCostApprox) })}</span>` : ''}</span>
         <span class="pr-chev" aria-hidden="true">${open ? '▾' : '▸'}</span>
         ${runProgressStrip(r)}
       </div>
@@ -307,7 +307,7 @@ function projectRunBody(r, pv) {
         </tr>`;
       }).join('')}</tbody>
       ${sessionsTotalRow(sessions)}
-    </table>` : `<p class="muted small">${t('run_list.no_agent_sessions_in_this_run')}</p>`}
+    </table>${runCostByModel(sessions)}` : `<p class="muted small">${t('run_list.no_agent_sessions_in_this_run')}</p>`}
     ${runColumnsBlock(r, pv)}
   </div>`;
 }
@@ -506,7 +506,9 @@ const approxTitle = () => ` title="${esc(t('run_list.cost_approx_tip'))}"`;
 // (session-cost.js), for the run lists and the Run screen. With a turn of unknown cost: "unknown", or
 // what its other turns recorded, marked. Tokens with no cost (a model with no price, not a free
 // session): "—".
+// #143: with Show costs in › Tokens (the default), the session's input + output tokens instead.
 function sessionCostText(s, fmt) {
+  if (costInTokens()) return fmtTokCost(SessionCost.sessionTokens(s).total);
   const prices = state.usage?.prices;
   const recorded = s.cost_usd ?? s.costUsd;
   if (SessionCost.unknownUsd(s.cost_estimate || s.costEstimate) != null) return `<span class="muted"${approxTitle()}>${recorded ? fmt(recorded, true) : t('run_list.cost_unknown')}</span>`;
@@ -515,8 +517,10 @@ function sessionCostText(s, fmt) {
   return fmt(SessionCost.sessionCost(s, prices) ?? recorded);
 }
 // #117: a run's total (SessionCost.runCost): "unknown" when nothing has a price, "≈ $x (partial)" when a
-// session's cost is missing from it; the run list, its sessions' total and the Run screen
+// session's cost is missing from it; the run list, its sessions' total and the Run screen.
+// #143: in tokens (cost.tokens, SessionCost.tokenFigure) unless the setting says dollars.
 function runCostText(cost, fmt) {
+  if (costInTokens() && cost.tokens) return fmtTokCost(cost.tokens.total);
   if (cost.unknown) return `<span class="muted"${approxTitle()}>${t('run_list.cost_unknown')}</span>`;
   if (cost.partial) return `${fmt(cost.usd, true)} <span class="muted"${approxTitle()}>(${t('run_list.cost_partial')})</span>`;
   return fmt(cost.usd, cost.approx);
@@ -555,14 +559,32 @@ function costEstimateNote(estimate) {
     : ` <span class="badge" data-testid="session-cost-note" title="${esc(why)}">${t('run_list.estimated_from_tokens')}</span>`;
 }
 function sessionCostCell(s) {
-  return `<td class="num mono" data-testid="session-cost">${sessionCostText(s, fmtUsd)}${costMarks(s.costEstimatedUsd, s.costNotRecorded)}${costEstimateNote(s.costEstimate)}</td>`;
+  // #143: the US$ marks (estimated, a model with no price) only when the cost reads in dollars
+  const usdMarks = costInTokens() ? '' : `${costMarks(s.costEstimatedUsd, s.costNotRecorded)}${costEstimateNote(s.costEstimate)}`;
+  return `<td class="num mono" data-testid="session-cost">${sessionCostText(s, fmtUsd)}${usdMarks}</td>`;
 }
 function sessionsTotalRow(sessions) {
   const sum = (f) => sessions.reduce((a, s) => a + (f(s) || 0), 0);
   const cost = SessionCost.runCost(sessions, state.usage?.prices); // #72
   const tokens = Object.fromEntries([...TOKEN_PARTS.map(([k]) => [k, sum((s) => s.tokens?.[k])]), ['total', sum((s) => s.tokens?.total)]]);
+  const dollars = !costInTokens();
   return `<tfoot><tr class="pr-total"><td colspan="3">${t('run_list.total')}</td><td class="num mono">${fmtNum(sum((s) => s.turns))}</td>
-    ${tokensCell(tokens)}<td class="num mono" data-testid="run-total-cost"${cost.approx ? approxTitle() : ''}>${runCostText(cost, fmtUsd)}${costMarks(sum((s) => s.costEstimatedUsd), sessions.some((s) => s.costNotRecorded))}</td><td></td><td></td></tr></tfoot>`;
+    ${tokensCell(tokens)}<td class="num mono" data-testid="run-total-cost"${dollars && cost.approx ? approxTitle() : ''}>${runCostText(cost, fmtUsd)}${dollars ? costMarks(sum((s) => s.costEstimatedUsd), sessions.some((s) => s.costNotRecorded)) : ''}</td><td></td><td></td></tr></tfoot>`;
+}
+// #143: a run's or a total's detail: its tokens (input + output) per model, the model's US$ beside
+// where known (never $0.00 for an unknown one, #117), and the cache tokens apart (far cheaper).
+// `byModel`, `cache`: SessionCost.runCost(...).byModel and .tokens.cache. The run list and the Run screen.
+// `ids`: the test ids of the box, a model's row and the cache line (the Run screen has its own).
+const COST_BY_MODEL_IDS = { box: 'cost-by-model', model: 'cost-by-model-row', cache: 'cost-by-model-cache' };
+function costByModelHtml(byModel, cache, ids = COST_BY_MODEL_IDS) {
+  const models = (byModel || []).filter((m) => m.total > 0 || m.cache > 0);
+  if (!models.length) return '';
+  const row = (m) => `<li data-testid="${ids.model}" data-model="${esc(m.model)}"><span class="mono">${esc(m.model || '—')}</span> <b>${esc(fmtTokCost(m.total))}</b>${m.usd != null ? ` <span class="muted">· ${esc(fmtUsd(m.usd))}</span>` : ''}</li>`;
+  return `<div class="pr-cost-models small" data-testid="${ids.box}"><span class="muted">${t('run_list.cost_by_model')}</span><ul>${models.map(row).join('')}</ul>${cache ? `<span class="muted" data-testid="${ids.cache}" title="${esc(t('run_list.cache_tokens_tip'))}">${esc(t('run_list.cache_total', { figure: I18n.formatTokens(cache) }))}</span>` : ''}</div>`;
+}
+function runCostByModel(sessions) {
+  const cost = SessionCost.runCost(sessions, state.usage?.prices);
+  return costByModelHtml(cost.byModel, cost.tokens.cache);
 }
 // #320: how the session's next turn starts (apps/desktop/renderer/session-cache.js): the text leads, the
 // colour follows (warm green, cold orange); — for a closed session. Run screen too (views/run/run.js).

@@ -2,7 +2,7 @@
 // The top bar's usage widget and its popover: tokens, cost and budgets per CLI (loadUsage, and
 // loadUsageThrottled while a run streams results), this orchestrator's or the whole machine's
 // (setUsageScope). Also the helpers the Usage and Workflows screens and the run list share: fmtTok,
-// fmtUsd, parseAmount, meterHtml, the budget status and runsTableHtml. initUsageWidget() wires it
+// fmtUsd, costInTokens / fmtTokCost (#143), parseAmount, meterHtml, the budget status and runsTableHtml. initUsageWidget() wires it
 // from app.js's init().
 
 // Usage (tokens / cost / budgets per CLI)
@@ -17,6 +17,10 @@ function fmtTok(n) {
 }
 // approx (#72): the amount includes a cost the app does not know
 const fmtUsd = (n, approx = false) => `${approx ? '≈ ' : ''}$${(Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+// #143 Show costs in (settings.costUnit): tokens unless the user chose dollars, read on each draw so
+// the setting applies at once; fmtTokCost: a cost in tokens ("1.2M tokens", I18n.formatTokens)
+const costInTokens = () => (typeof state !== 'undefined' ? state?.settings?.costUnit : null) !== 'dollars';
+const fmtTokCost = (n, approx = false) => t('usage_widget.tokens_figure', { figure: `${approx ? '≈ ' : ''}${I18n.formatTokens(n)}` });
 // Parses "12.5", "12,5", "$50", "1.5M", "200k" (empty -> null, invalid -> NaN).
 function parseAmount(v) {
   const t = String(v ?? '').trim().replace(/[\s$_]/g, '');

@@ -34,6 +34,13 @@
                   <div class="s-label"><b>${t('settings.time_zone.label')}</b><span>${t('settings.time_zone.help')}</span><span id="set-time-zone-now" class="muted small"></span></div>
                   <div class="s-ctrl">${window.Select.markup(`id="set-time-zone" aria-label="${t('settings.time_zone.label')}" data-testid="settings-time-zone"`)}</div>
                 </div>
+                <div class="s-row">
+                  <div class="s-label"><b>${t('settings.cost_unit.label')}</b><span>${t('settings.cost_unit.help')}</span></div>
+                  <div class="s-ctrl"><div id="set-cost-unit" class="seg sm cost-unit" role="radiogroup" aria-label="${t('settings.cost_unit.label')}" data-testid="settings-cost-unit">
+                    <label><input type="radio" name="cost-unit" value="tokens" /><span>${t('settings.cost_unit.tokens')}</span></label>
+                    <label><input type="radio" name="cost-unit" value="dollars" /><span>${t('settings.cost_unit.dollars')}</span></label>
+                  </div></div>
+                </div>
               </div>
               <p id="ws-error" class="error small" role="alert" data-testid="workspace-folder-error"></p>
               <div id="set-language"></div>
