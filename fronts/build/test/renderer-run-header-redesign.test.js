@@ -96,7 +96,11 @@ test('a live run with no gate keeps "Running" (data-status="running")', async ()
 });
 
 test('the stations row shows the run\'s time and cost', async () => {
-  const { el } = await runScreen({ status: 'success', past: true });
+  const { app } = await runScreen({ status: 'success', past: true });
+  app.run("state.settings = { ...state.settings, costUnit: 'dollars' }"); // #143: tokens is the default; this test reads US$
+  app.run('render()');
+  await app.settle();
+  const el = (id) => app.created.find((c) => c.id === id) || app.elements.get(`#${id}`) || null;
   assert.match(String(el('run-stats').textContent), /\$|US\$/);
 });
 

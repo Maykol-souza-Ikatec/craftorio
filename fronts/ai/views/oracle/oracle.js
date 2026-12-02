@@ -521,7 +521,7 @@
   function footHtml(v) {
     const today = v.today;
     // #143: a daily cap in tokens only (or the one that paused it) reads in tokens
-    const f = today ? budgetFigures(today, !!today.limitTokens && (today.unit === 'tokens' || !today.limitUsd)) : null;
+    const f = budgetFigures(today || {}, !!today?.limitTokens && (today.unit === 'tokens' || !today.limitUsd));
     const budget = !today ? '' : f.limit ? t('oracle.foot_budget', { spentUsd: f.spent, limitUsd: f.limit }) : t('oracle.foot_no_cap', { spentUsd: f.spent });
     return `${budget} ${devMode() ? t('oracle.foot_simulated') : t('oracle.foot_each_message')}`;
   }

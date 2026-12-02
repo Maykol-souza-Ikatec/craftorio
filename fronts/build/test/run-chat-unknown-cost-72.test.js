@@ -65,6 +65,7 @@ async function drawn(review, summary, lang = 'en') {
   const page = await loadPage({ api: { runEvents: async () => events(review, summary) } });
   page.sandbox.__lang = lang;
   page.run('I18n.setLanguage(__lang)');
+  page.run("state.settings = { ...state.settings, costUnit: 'dollars' }"); // #143: tokens is the default; these tests read US$
   page.sandbox.openRunChat({ runId: RUN, workflow: 'w', running: false });
   await settle(20);
   const all = (sel) => [...page.document.querySelectorAll(sel)].map((x) => textOf(x).trim());

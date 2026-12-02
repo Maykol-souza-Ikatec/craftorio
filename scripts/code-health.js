@@ -142,7 +142,7 @@ const DUPLICATION_BASELINE = {
   'apps/web/renderer/api-http.js': 1,
   'fronts/plan/views/arena/arena.js': 2,
   'fronts/plan/views/duo/duo.js': 2,
-  'packages/engine/service/areas/chain.js': 2,
+  'packages/engine/service/areas/chain.js': 1,
   'packages/engine/service/areas/insights.js': 1,
   'packages/engine/service/areas/live-roadmap.js': 2,
   'packages/engine/service/channels/nightwatch.js': 1,
