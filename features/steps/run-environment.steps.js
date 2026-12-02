@@ -69,7 +69,12 @@ Given('the demo project has a check script and a lockfile, but its dependencies 
   fs.rmSync(path.join(folder, 'node_modules'), { recursive: true, force: true });
 });
 
-Then('the gate card says the project\'s dependencies are not installed', async ({ e2e }) => {
+// "no gate card says …" once the checks pass again; one definition for both (#221: the suite's step budget)
+Then(/^(the|no) gate card says the project's dependencies are not installed$/, async ({ e2e }, which) => {
+  if (which === 'no') {
+    await expect(e2e.window.getByTestId('check-environment-message').filter({ visible: true })).toHaveCount(0, { timeout: LOAD_TIMEOUT });
+    return;
+  }
   const message = environmentMessage(e2e.window);
   await expect(message).toBeVisible({ timeout: GATE_TIMEOUT });
   await expect(message).toContainText(/dependencies are not installed/i);
@@ -95,13 +100,14 @@ Then('the gate card shows no stack trace', async ({ e2e }) => {
   expect(text, 'no "at <frame>" line of a stack trace').not.toMatch(/^\s*at\s+\S+.*(\(|:\d+:\d+)/m);
 });
 
-Then('the gate card offers {string}', async ({ e2e }, name) => {
-  const choice = gateChoice(e2e.window, name);
-  await expect(choice).toHaveCount(1, { timeout: LOAD_TIMEOUT });
-  await expect(choice).toBeEnabled();
-});
-
-Then('the gate card does not offer {string}', async ({ e2e }, name) => {
+// one definition for both (#221: the suite's step budget)
+Then(/^the gate card (offers|does not offer) "([^"]*)"$/, async ({ e2e }, verb, name) => {
+  if (verb === 'offers') {
+    const choice = gateChoice(e2e.window, name);
+    await expect(choice).toHaveCount(1, { timeout: LOAD_TIMEOUT });
+    await expect(choice).toBeEnabled();
+    return;
+  }
   await expect(gateCard(e2e.window)).toBeVisible({ timeout: LOAD_TIMEOUT });
   await expect(gateChoice(e2e.window, name)).toHaveCount(0);
 });
@@ -155,6 +161,3 @@ Then('the gate card of the step {string} waits for my approval', async ({ e2e },
   await expect(card).toBeVisible({ timeout: GATE_TIMEOUT });
 });
 
-Then('no gate card says the project\'s dependencies are not installed', async ({ e2e }) => {
-  await expect(e2e.window.getByTestId('check-environment-message').filter({ visible: true })).toHaveCount(0, { timeout: LOAD_TIMEOUT });
-});

@@ -1166,7 +1166,9 @@ When('I open the gate of the parked roadmap item {string}', async ({ e2e }, titl
 });
 
 When('I choose {string} on the gate card', async ({ e2e }, name) => {
-  const card = e2e.window.getByTestId('run-gate').first();
+  // the visible card: the run screen's or, when the run reopened in its chat, the chat's (#221: a
+  // journey that went to the chat and back has a hidden run-gate first in the page)
+  const card = e2e.window.getByTestId('run-gate').or(e2e.window.getByTestId('run-chat-gate')).filter({ visible: true }).first();
   // a choice by its name (the run screen redesign: the card's label; its help is the button's description)
   // the card is the one in front of the owner: when the next gate follows at once (#166: the "New
   // dependency" gate, then "Developer check"), the first card is a new one, so the choice that was
