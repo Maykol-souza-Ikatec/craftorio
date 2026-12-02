@@ -1,5 +1,5 @@
 {
- "hash": "e9ab68aadad5",
+ "hash": "8f5ec907fa74",
  "entries": [
   {
    "send": "agents-window:agent",
@@ -8072,6 +8072,16 @@
      "properties": {
       "opened": {
        "type": "boolean"
+      },
+      "reason": {
+       "oneOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
       }
      },
      "required": [
