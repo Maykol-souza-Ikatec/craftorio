@@ -47,6 +47,7 @@ const ENGINE_ROOT_UTILITIES = [
   'packages/engine/domains/project/lock-entries.js',
   'packages/engine/domains/project/npm-workspaces.js',
   'packages/engine/domains/run/run-owner.js',
+  'packages/engine/domains/security/review-gate.js',
   'packages/engine/domains/security/security-findings.js',
   'packages/engine/domains/security/security-parsers.js',
   'packages/engine/domains/security/security-tools.js',

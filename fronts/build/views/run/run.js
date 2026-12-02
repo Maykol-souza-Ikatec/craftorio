@@ -293,6 +293,7 @@ function renderRunSummary() {
     ${r.gateWaitMs ? `<div class="small" title="${t('run.time_the_run_waited_for_your')}">${t('run.waiting_for_you_at_gates')} <b>${esc(fmtDur(r.gateWaitMs))}</b></div>` : ''}
     ${testsPlanHtml(r.testsPlan)}
     ${suiteCardsHtml(r.id, window.runStepNames?.(r) ?? r.stepNames)}
+    ${typeof securityNotesHtml === 'function' ? securityNotesHtml(r.id) : ''}
     ${scratchHtml(r.id)}
     ${keyPills ? `<div class="run-input-pills run-key-inputs" data-testid="run-key-inputs">${keyPills}</div>` : ''}
     ${folded ? `<details class="run-inputs-more" data-testid="run-inputs-more"${runInputsOpen ? ' open' : ''}><summary class="small">${t('run.inputs_count', { count: folded })}</summary>
@@ -317,6 +318,8 @@ function renderRunSummary() {
   if (window.mountGateScenarios) window.mountGateScenarios(box);
   box.querySelectorAll('[data-testid="run-resumed-link"]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); showRun(a.dataset.run); }));
   box.querySelectorAll('[data-suite-log]').forEach((b) => (b.onclick = () => openRunLog(r.id, b.dataset.suiteLog)));
+  // #203: the review's security notes, sent to the Security tab (run-security-notes.js)
+  if (typeof mountSecurityNotes === 'function') mountSecurityNotes(box, r,() => { if (state.run?.id === r.id && state.view === 'run') renderRunSummary(); });
   if ($('#btn-run-scratch')) $('#btn-run-scratch').onclick = () => api.openPath(scratchOfRun.get(r.id)?.info?.dir).catch((e) => showToast(t('run.could_not_open_the_folder'), errMsg(e)));
 
   // the tab row's buttons: the same ids and handlers as when they sat in the Workflow panel

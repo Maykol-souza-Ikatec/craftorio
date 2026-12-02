@@ -116,6 +116,21 @@ for (const flow of FLOWS) {
   });
 }
 
+// review multi_model (#630): the second reviewer's blocking security finding sends the run back too
+test('#203 feature: an approved review whose second reviewer has a blocking security finding goes back; only notes go on', () => {
+  const flow = FLOWS.find((f) => f.name === 'feature');
+  const wf = load(flow);
+  const both = (security) => ({ results: {
+    reviewer: { verdict: 'approved', findings: [], security_findings: [] },
+    second_reviewer: { verdict: 'approved', findings: [], security_findings: security },
+  } });
+  const back = route(wf, flow, reviewOutput(flow.shape, { approved: false }));
+  const on = route(wf, flow, both([]));
+  assert.notEqual(back, on, 'sanity: changes requested and approved go to different steps');
+  assert.equal(route(wf, flow, both([NOTE, BLOCKER])), back);
+  assert.equal(route(wf, flow, both([NOTE, LOW_CONFIDENCE])), on);
+});
+
 // ---- no repeated rounds ----
 
 const NOT_AGAIN = /not (be )?raised? again|do not raise|don't raise/i;
@@ -191,5 +206,36 @@ for (const flow of PR_FLOWS) {
     assert.ok(def, 'outputs.security_notes is declared');
     const text = render(String(def.value), { ...prScope(wf, flow, []), run: { issues: [], local_merge: null } });
     assert.equal(text.trim(), '');
+  });
+
+  // a note raised in round 1 is not raised again in round 2 (no repeated rounds), yet it still
+  // reaches the PR body and the run summary
+  const roundsScope = (wf) => {
+    const first = reviewOutput(flow.shape, { approved: false, security: [NOTE] });
+    const second = reviewOutput(flow.shape, { approved: true, security: [] });
+    return scope(wf, flow, {
+      inputs: { mode: 'remote', git_platform: 'gh' },
+      previous_step: 'verify_change',
+      steps: { [flow.step]: { output: second, outputs: [first, second], visits: 2 } },
+    });
+  };
+
+  for (const id of ['pr_open', 'ci']) {
+    test(`#203 ${flow.name}: the ${id} prompt keeps a note raised only in an earlier review round`, () => {
+      const wf = load(flow);
+      const text = render(String(stepOf(wf, id).prompt || ''), roundsScope(wf));
+      assert.match(text, /Security notes/);
+      assert.match(text, /CWE-79/);
+      assert.ok(text.includes('src/views/profile.js'), 'the note\'s file is named');
+    });
+  }
+
+  test(`#203 ${flow.name}: the run's security_notes output keeps a note raised only in an earlier review round`, () => {
+    const wf = load(flow);
+    const def = wf.outputs?.security_notes;
+    assert.ok(def, 'outputs.security_notes is declared');
+    const text = render(String(def.value), { ...roundsScope(wf), run: { issues: [], local_merge: null } });
+    assert.match(text, /CWE-79/);
+    assert.ok(text.includes('src/views/profile.js'), 'the note\'s file is named');
   });
 }

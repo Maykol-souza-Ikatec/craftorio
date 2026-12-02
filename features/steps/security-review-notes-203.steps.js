@@ -105,6 +105,23 @@ Given('the demo project has a finished run {string} whose code review left no se
   seedReviewedRun(e2e, suffix, []);
 });
 
+// a note plus a blocking finding (critical/high, high confidence, a concrete exploit): the blocker is
+// not a "Security note" and must not be listed among them
+Given('the demo project has a finished run {string} whose last code review left a {string} security note {string} on {string} and a blocking {string} finding {string} on {string}', async ({ e2e }, suffix, severity, cwe, file, blockerSeverity, blockerCwe, blockerFile) => {
+  seedReviewedRun(e2e, suffix, [
+    securityFindingOf(severity, cwe, file),
+    {
+      cwe: blockerCwe,
+      severity: blockerSeverity,
+      confidence: 'high',
+      exploit: `An unauthenticated request to ${blockerFile} reads every customer's rows (${blockerCwe}).`,
+      file: blockerFile,
+      line: 30,
+      fix: 'Use a parameterized query.',
+    },
+  ]);
+});
+
 // ---- the run's summary --------------------------------------------------------------------------------
 
 Then('the run\'s summary has a {string} section', async ({ e2e }, heading) => {
@@ -128,6 +145,12 @@ Then('the security note {string} reads the severity {string} and the file {strin
   await expect(line).toBeVisible({ timeout: LOAD_TIMEOUT });
   await expect(line).toContainText(new RegExp(`\\b${escapeRe(severity)}\\b`, 'i'));
   await expect(line).toContainText(file);
+});
+
+Then('the security notes do not list {string}', async ({ e2e }, cwe) => {
+  const section = notesSection(e2e.window);
+  await expect(section).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(section.getByTestId('security-note').filter({ hasText: new RegExp(`(^|\\W)${escapeRe(cwe)}(\\W|$)`) })).toHaveCount(0);
 });
 
 When('I send the security note {string} to the Security tab', async ({ e2e }, cwe) => {

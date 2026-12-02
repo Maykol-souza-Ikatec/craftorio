@@ -138,6 +138,8 @@ const FINDING = shape({
   id: STRING, kind: STRING, severity: STRING, cvss: nullable(NUMBER), title: STRING, package: STRING, version: STRING, ids: listOf(STRING),
   rule: STRING, file: STRING, line: INT, commit: STRING, fixedIn: nullable(STRING), major: nullable(BOOL), path: listOf(STRING),
   urls: listOf(STRING), tools: listOf(STRING), state: STRING, group: STRING, filed: nullable(OBJECT), accepted: OBJECT,
+  // #203: a finding filed from a run's code review (source 'review'), private for a public repository (#158)
+  source: STRING, runId: nullable(STRING), private: BOOL,
 }, ['id', 'kind', 'severity', 'state', 'group', 'tools']);
 const VIEW = shape({ findings: listOf(FINDING), counts: COUNTS, lastRun: nullable(STRING), ran: BOOL, advisory: BOOL }, ['findings', 'counts', 'ran']);
 

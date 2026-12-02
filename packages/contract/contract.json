@@ -1,5 +1,5 @@
 {
- "hash": "a72f3b74be9c",
+ "hash": "e9ab68aadad5",
  "entries": [
   {
    "send": "agents-window:agent",
@@ -15198,6 +15198,22 @@
          },
          "accepted": {
           "type": "object"
+         },
+         "source": {
+          "type": "string"
+         },
+         "runId": {
+          "oneOf": [
+           {
+            "type": "string"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "private": {
+          "type": "boolean"
          }
         },
         "required": [
@@ -15479,6 +15495,22 @@
          },
          "accepted": {
           "type": "object"
+         },
+         "source": {
+          "type": "string"
+         },
+         "runId": {
+          "oneOf": [
+           {
+            "type": "string"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "private": {
+          "type": "boolean"
          }
         },
         "required": [
@@ -15823,6 +15855,22 @@
          },
          "accepted": {
           "type": "object"
+         },
+         "source": {
+          "type": "string"
+         },
+         "runId": {
+          "oneOf": [
+           {
+            "type": "string"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "private": {
+          "type": "boolean"
          }
         },
         "required": [
@@ -16219,6 +16267,22 @@
          },
          "accepted": {
           "type": "object"
+         },
+         "source": {
+          "type": "string"
+         },
+         "runId": {
+          "oneOf": [
+           {
+            "type": "string"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "private": {
+          "type": "boolean"
          }
         },
         "required": [

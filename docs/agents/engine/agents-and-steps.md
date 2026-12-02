@@ -32,6 +32,13 @@ fields (references between steps, agents, transitions, groups) are the named rul
   Transitions read `output.results.reviewer.verdict`; code findings and blocking
   `output.results.ui_reviewer.ui_findings` go back to `develop` in one turn, the UI once
   (`vars.ui_review_returned`), and the fix round is reviewed again before test/suite/E2E/build.
+  Security (#203): the reviewer's skill `code-review` pulls `security-review` (`uses:`) and the
+  review step's output carries `security_findings`; only `security_blockers` (critical/high, high
+  confidence, a concrete exploit: `domains/security/review-gate.js`) go back to `develop` (in
+  feature, fix, security, refactor's `review` and both hero workflows). The rest are
+  `security_notes`: the next review round is told not to raise them again, `pr_open` / `ci`
+  write them as "Security notes" in the PR body, the run's `security_notes` output and the Run
+  summary list them (`run-security-notes.js`, sent to the Security tab by `security:addReviewFinding`).
   Its `evidence` step only collects evidence (no `ui_findings`, no way back to develop).
   Mockups (#670): when the issue embeds or links mockups (the `mockups` template filter,
   `ui-review-checks.js` `issueMockups`), develop copies them to `evidence/mockups/`, gets its own

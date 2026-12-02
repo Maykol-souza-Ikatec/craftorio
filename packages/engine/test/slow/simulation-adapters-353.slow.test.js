@@ -41,6 +41,9 @@
 // gave 405 events.
 // #147: the run says its context allowance at its start (a log of kind context_allowance right after
 // the route's): 406.
+// #203: code-review pulls security-review through `uses` (one more "skill loaded" log in code_review)
+// and the reviewer's simulated answer carries `security_findings: []` (empty unless asked, so the mock
+// never blocks on a security finding): 407.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

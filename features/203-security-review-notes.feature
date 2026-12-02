@@ -20,12 +20,13 @@ Feature: The code review's security notes show on the run and go to the Security
   #   data-testid="security-finding-source" says it comes from the review.
 
   @issue-203
-  Scenario: A run whose review left security notes lists them in its summary with their CWE and severity
+  Scenario: A run whose review left security notes lists them in its summary with their CWE and severity, never a blocker
     Given the app is open
-    And the demo project has a finished run "sec00203" whose code review left a "medium" security note "CWE-79" on "src/x.js"
+    And the demo project has a finished run "sec00203" whose last code review left a "medium" security note "CWE-79" on "src/x.js" and a blocking "critical" finding "CWE-89" on "src/db/orders.js"
     When I open the run "sec00203" from the runs list
     Then the run's summary has a "Security notes" section
     And the security note "CWE-79" reads the severity "medium" and the file "src/x.js"
+    And the security notes do not list "CWE-89"
 
   @issue-203
   Scenario: Sending a security note to the Security tab lists it there as a finding from the review

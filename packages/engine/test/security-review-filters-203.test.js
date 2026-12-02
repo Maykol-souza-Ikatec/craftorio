@@ -56,8 +56,9 @@ test('#203 security_notes is the complement: every finding that does not block',
 test('#203 security_blockers and security_notes are empty lists for a null or missing input', () => {
   assert.equal(render('{{ none | security_blockers | to_json }}', { none: null }), '[]');
   assert.equal(render('{{ none | security_notes | to_json }}', { none: null }), '[]');
-  assert.equal(evalExpr('missing | security_blockers | length', {}), 0);
-  assert.equal(evalExpr('missing | security_notes | length', {}), 0);
+  // evalExpr answers a boolean (transition conditions rely on it)
+  assert.equal(evalExpr('missing | security_blockers | length', {}), false);
+  assert.equal(evalExpr('missing | security_notes | length', {}), false);
 });
 
 test('#203 security_blockers works in a transition condition', () => {

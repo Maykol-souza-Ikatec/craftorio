@@ -1711,6 +1711,7 @@ What is shared by a family lives in a suffix-less skill referenced with `uses:`.
 | `run-supervisor` | the AI supervisor (a failed step, or on demand) | Plain-words account of a run, root cause from its logs, a safe recovery (fix the output, retry with an instruction, go to an allowed step, resume, or hand over to a human) |
 | `secret-triage` | developer, reviewer | Real: leaked, the owner revokes it and the run's own commits are rewritten; false positive: a `.gitleaksignore` entry with its reason, in the same commit |
 | `security-fix` | dependency_fixer, code_fixer (workflows/security.yaml) | One section per kind: dependency upgrade, code rule hit (exploit test when possible), secret to an environment variable, malicious package removed |
+| `security-review` | reviewer | Scope → STRIDE threat model → trace input to sink (OWASP/CWE) → false-positive filter → `security_findings`; blocks only critical/high + high confidence + a concrete exploit |
 | `spec-writing` | write-doc (`document: spec`) | Spec structure (requirements R1…, design, areas of concern, open questions) and scoring rubric |
 | `test-plan-writing` | arena (`document_skill`) | Test plan (after ISO/IEC/IEEE 29119-3): risk-based approach, traceability to requirements, entry/exit criteria, environment and data, rubric |
 | `testing-principles` | via `uses` | Seams first, no tautological or implementation-coupled tests, mocks only at boundaries, red before green for bug fixes, each suite run once, pre-existing failures reported instead of chased |

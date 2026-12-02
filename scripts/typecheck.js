@@ -72,6 +72,7 @@ const CHECKED = [
   'packages/engine/domains/roadmap/roadmap.js',
   'packages/engine/domains/run/run-costs.js',
   'packages/engine/domains/security/dependency-guard.js',
+  'packages/engine/domains/security/review-gate.js',
   'packages/engine/domains/security/security-demo.js',
   'packages/engine/domains/security/security-findings.js',
   'packages/engine/domains/security/security-issue.js',
