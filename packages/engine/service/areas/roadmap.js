@@ -227,18 +227,24 @@ module.exports = (ctx) => {
   function budgetStop(projectId, item, roadmap) {
     const settings = workspace.readSettings(ctx.ws);
     const caps = budget.budgetSettings(settings);
-    if (!caps.dailyUsd && !caps.nightlyUsd) return false;
+    if (!budget.hasCaps(caps)) return false;
     const list = runs.listRuns(ctx.ws.runs);
     const issues = backlog.readBacklog(ctx.ws.backlog, path.basename(String(projectId)))?.issues || [];
     const estimate = (x) => costEstimate.estimateItem(x, list, { issues, prices: settings.prices || {} });
     const next = estimate(item);
-    const block = ctx.budgetBlock(roadmap, next?.usd || 0);
+    // #143: the start's estimate in both units (a token cap reads the tokens)
+    const block = ctx.budgetBlock(roadmap, { usd: next?.usd || 0, tokens: next?.tokens || 0 });
     if (!block) return false;
     const stage = roadmap.stages.find((s) => s.items.some((x) => x.id === item.id));
-    const known = (stage?.items || []).filter((x) => x.status === 'planned' && !x.runId).map((x) => estimate(x)?.usd).filter((v) => v != null);
-    const stageUsd = known.length ? Math.round(known.reduce((a, v) => a + v, 0) * 100) / 100 : null;
-    const message = budget.pauseMessage(block, stageUsd);
-    roadmaps.budgetPause(ctx.ws.backlog, projectId, { period: block.period, spentUsd: block.spentUsd, limitUsd: block.limitUsd, nextUsd: block.nextUsd, stageUsd, at: new Date().toISOString() }, message);
+    const planned = (stage?.items || []).filter((x) => x.status === 'planned' && !x.runId).map((x) => estimate(x));
+    const sum = (field) => {
+      const known = planned.map((e) => e?.[field]).filter((v) => v != null);
+      return known.length ? known.reduce((a, v) => a + v, 0) : null;
+    };
+    const stageUsd = sum('usd') != null ? Math.round(sum('usd') * 100) / 100 : null;
+    const stageTokens = sum('tokens');
+    const message = budget.pauseMessage(block, { usd: stageUsd, tokens: stageTokens });
+    roadmaps.budgetPause(ctx.ws.backlog, projectId, { period: block.period, unit: block.unit, spentUsd: block.spentUsd, limitUsd: block.limitUsd, nextUsd: block.nextUsd, stageUsd, ...(block.unit === 'tokens' ? { spentTokens: block.spentTokens, limitTokens: block.limitTokens, nextTokens: block.nextTokens, stageTokens } : {}), at: new Date().toISOString() }, message);
     ctx.notify({ kind: 'run', event: 'failed', title: 'Budget reached', body: message.slice(0, 180), target: { view: 'roadmap', projectId } }, { projectId });
     return true;
   }

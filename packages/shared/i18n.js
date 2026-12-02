@@ -13,6 +13,7 @@
 // - resolveLanguage(chosen, systemLocale): the language to show ('pt' or 'pt-PT' find 'pt-BR');
 // - formatNumber(n, lang?, options?), formatPercent(ratio, lang?), formatCost(usd, lang?, digits = 2):
 //   the language's separators; costs stay in US$ ('US$ 6,48' in Portuguese, '$6.48' in English);
+// - formatTokens(n, lang?): a token count, compact (950, 950k, 1.2M / 1,2M in Portuguese, #143);
 // - onChange(fn) / notify(): open screens redraw when the language changes (interface-language.js).
 // Browser: window.I18n and window.t, the catalogs read once with a sync request next to this file
 // (file:// and the server alike), the first language from localStorage 'interfaceLanguage' else
@@ -103,6 +104,14 @@
   const formatNumber = (n, lang, options) => numberFormat(lang, options).format(Number(n) || 0);
   const formatPercent = (ratio, lang, options) => numberFormat(lang, { style: 'percent', maximumFractionDigits: 1, ...options }).format(Number(ratio) || 0);
   const formatCost = (usd, lang, digits = 2) => numberFormat(lang, { style: 'currency', currency: 'USD', minimumFractionDigits: digits, maximumFractionDigits: digits }).format(Number(usd) || 0);
+  // #143: a token count, compact with one decimal at most: 950, 9.2k, 950k, 1.2M (pt-BR 1,2M)
+  function formatTokens(n, lang) {
+    const v = Math.max(0, Math.round(Number(n) || 0));
+    const one = (x) => numberFormat(lang, { maximumFractionDigits: 1 }).format(x);
+    if (v < 1000) return numberFormat(lang, { maximumFractionDigits: 0 }).format(v);
+    if (Math.round(v / 100) < 10000) return `${one(Math.round(v / 100) / 10)}k`;
+    return `${one(Math.round(v / 1e5) / 10)}M`;
+  }
 
   // open screens redraw when the language changes (packages/ui-kit/interface-language.js)
   const listeners = [];
@@ -115,6 +124,7 @@
     formatCost,
     formatNumber,
     formatPercent,
+    formatTokens,
     getLanguage,
     languages,
     notify,

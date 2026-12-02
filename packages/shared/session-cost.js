@@ -15,6 +15,10 @@
 // turnResult(ev, prices, model) → { cost, unknown? }: a turn's cost for the Run screen. Sessions
 // come as snapshots (cost_usd, cost_estimate) or as the lists' views (costUsd, costEstimate).
 // contextTokens(tokens): the context a session read (input + cache read/write, #147).
+// #143 (costs in tokens): tokenFigure(tokens) / sessionTokens(s) → { input, output, cache, total },
+// total = input + output, cache (read + write) apart; runCost adds `tokens` (every session, Codex
+// included) and `byModel` [{ model, input, output, cache, total, usd }] (usd null when unknown);
+// turnCost adds `tokens` from ev.usage.
 // Browser: window.SessionCost; Node: module.exports.
 (function (root) {
   const node = typeof module === 'object' && module.exports;
@@ -71,11 +75,35 @@
   // "unknown", never $0.00), `partial` when the total misses such a cost. The one rule of every screen.
   const totalMarks = (usd, missing) => ({ unknown: !!missing && !usd, partial: !!missing && !!usd });
 
-  // { usd, approx, unknown, partial }: the marks of totalMarks over the sessions with unpriced tokens
+  // #143: the token figure of a cost: input + output (reasoning is inside output), the cache apart
+  function tokenFigure(t) {
+    const input = (t && t.input) || 0;
+    const output = (t && t.output) || 0;
+    return { input, output, cache: ((t && t.cache_read) || 0) + ((t && t.cache_write) || 0), total: input + output };
+  }
+  const sessionTokens = (s) => tokenFigure(s?.tokens);
+  const addFigure = (a, b) => ({ input: a.input + b.input, output: a.output + b.output, cache: a.cache + b.cache, total: a.total + b.total });
+  const ZERO = { input: 0, output: 0, cache: 0, total: 0 };
+
+  // #143: the tokens per model (a Haiku token is not an Opus one), with that model's US$ or null
+  function byModel(list, prices) {
+    const models = new Map();
+    for (const s of list) {
+      const key = s.model || '';
+      const m = models.get(key) || { model: key, ...ZERO, usd: null };
+      const usd = sessionCost(s, prices);
+      models.set(key, { ...m, ...addFigure(m, sessionTokens(s)), usd: usd == null ? m.usd : (m.usd || 0) + usd });
+    }
+    return [...models.values()];
+  }
+
+  // { usd, approx, unknown, partial, tokens, byModel }: the marks of totalMarks over the sessions with
+  // unpriced tokens; #143: the tokens of every session (Codex included) and their split by model
   function runCost(sessions, /** @type {Record<string, any> | null} */ prices = {}) {
     const list = sessions || [];
     const usd = list.reduce((a, s) => a + (sessionCost(s, prices) || 0), 0);
-    return { usd, approx: list.some((s) => isApprox(s, prices)), ...totalMarks(usd, list.some((s) => unpriced(s, prices))) };
+    const tokens = list.reduce((a, s) => addFigure(a, sessionTokens(s)), ZERO);
+    return { usd, approx: list.some((s) => isApprox(s, prices)), ...totalMarks(usd, list.some((s) => unpriced(s, prices))), tokens, byModel: byModel(list, prices) };
   }
 
   const tokenPricedUsd = (sessions, prices = {}) => runCost(sessions, prices).usd - runCost(sessions, null).usd;
@@ -87,8 +115,9 @@
     const unknown = ev.cost_usd == null && ev.cost_source === 'unknown';
     const none = ev.cost_usd === null && !ev.cost_source && !ev.cost_not_recorded && ev.session?.provider !== 'mock';
     const price = none && prices && model ? priceOf(model, prices) : null;
-    if (price) return { usd: tokensCost(ev.usage || {}, price), approx: false };
-    return { usd: Number(unknown ? ev.cli_cost_usd : ev.cost_usd) || 0, approx: unknown || none, ...(none ? { unknown: true } : {}) };
+    const tokens = tokenFigure(ev.usage);
+    if (price) return { usd: tokensCost(ev.usage || {}, price), approx: false, tokens };
+    return { usd: Number(unknown ? ev.cli_cost_usd : ev.cost_usd) || 0, approx: unknown || none, ...(none ? { unknown: true } : {}), tokens };
   }
 
   // The Run screen's turn result: { cost, unknown? }; the recorded cost, else the turn priced by
@@ -104,6 +133,8 @@
     priceOf,
     runCost,
     sessionCost,
+    sessionTokens,
+    tokenFigure,
     tokenPricedUsd,
     tokensCost,
     totalMarks,

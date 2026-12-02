@@ -16,6 +16,9 @@
 // longest step (`actualTopStep`); a stage the real cost and duration of its items' runs.
 // Context (#147): the same median per complexity point of the tokens the past runs' agents read
 // (input + cache read + cache write), so an estimate also has `context` (null when no run has tokens).
+// Tokens (#143): the same median per step and point of the past runs' input + output (cache apart),
+// so an estimate has `tokens` and a stage sums them; every CLI's runs count (a Codex run with no price
+// too: its `usd` is then null when no past run has a known cost).
 // Used by the roadmap's view (packages/engine/service/areas/roadmap.js: "≈ $X" per item and stage, the real
 // cost of a finished item next to it) and by its budget cap (packages/engine/domains/usage/budget.js).
 
@@ -30,6 +33,7 @@ const {
   contextTokens,
   runCost,
   sessionCost,
+  sessionTokens,
   tokenPricedUsd,
 } = require('@craftorio/shared/session-cost');
 const { complexityOfIssues } = require('@craftorio/shared/issue-complexity');
@@ -73,22 +77,25 @@ function stepMinutes(run) {
   return out;
 }
 
-// A past run as the estimate reads it: { complexity, inputs, steps: { stepId: usd }, minutes: { stepId: min },
+// A past run as the estimate reads it: { complexity, inputs, steps: { stepId: usd }, tokens: { stepId: input + output }, minutes: { stepId: min },
 // context (tokens its agents read, null when no session recorded tokens, #147), estimated }.
 function pastRun(run, byNumber, prices) {
   const steps = {};
+  const tokens = {};
   let estimated = false;
   const withTokens = run.sessions.filter((s) => s.tokens);
   const context = withTokens.length ? withTokens.reduce((a, s) => a + contextTokens(s.tokens), 0) : null;
   for (const s of run.sessions) {
     const id = String(s.step_id || 'run');
+    // #143: every CLI's tokens count (input + output, the cache apart), priced or not
+    if (s.tokens) tokens[id] = (tokens[id] || 0) + sessionTokens(s).total;
     const cost = sessionCost(s, prices);
     if (cost == null) continue;
     if (!s.cost_usd && cost) estimated = true;
     steps[id] = (steps[id] || 0) + cost;
   }
   const issues = (run.issues || []).map((i) => byNumber.get(Number(i?.number ?? i)) || i);
-  return { complexity: complexityOfIssues(issues), inputs: run.inputs || {}, steps, minutes: stepMinutes(run), context, estimated };
+  return { complexity: complexityOfIssues(issues), inputs: run.inputs || {}, steps, tokens, minutes: stepMinutes(run), context, estimated };
 }
 
 /**
@@ -106,7 +113,7 @@ function historyOf(runs, workflow, { issues = [], prices = {} } = {}) {
     .sort((a, b) => String(b.startedAt).localeCompare(String(a.startedAt)))
     .slice(0, HISTORY)
     .map((r) => pastRun(r, byNumber, prices))
-    .filter((r) => Object.keys(r.steps).length);
+    .filter((r) => Object.keys(r.steps).length || Object.keys(r.tokens).length);
 }
 
 // The input of `inputs` that changes step `id`, if any (the test step reads both test inputs).
@@ -165,14 +172,17 @@ function estimateItem(item, runs, { issues = [], prices = {}, complexity = null 
   const byNumber = new Map((issues || []).map((i) => [issueKey(i), i]));
   const own = item?.issues?.length ? item.issues : item?.number ? [item] : [];
   const size = complexity ?? complexityOfIssues(own.map((i) => byNumber.get(issueKeyOf(i, { issues: issues || [] })) || i));
-  const { perPoint, notes } = perPointOf(past, 'steps', inputs);
+  const { perPoint, notes, runs: priced } = perPointOf(past, 'steps', inputs);
   const time = perPointOf(past, 'minutes', inputs);
+  const used = perPointOf(past, 'tokens', inputs);
   const estimated = past.some((r) => r.estimated);
   const runsText = `${past.length} successful run${past.length > 1 ? 's' : ''}`;
   // #147: the context the item's agents will read, next to the cost (the run's context allowance scales the same way)
   const read = past.filter((r) => r.context != null);
   return {
-    usd: round(perPoint * size),
+    // #143: null when only runs of unknown cost (Codex, no price) are in the history
+    usd: priced ? round(perPoint * size) : null,
+    tokens: used.runs ? Math.round(used.perPoint * size) : null,
     minutes: time.runs ? Math.round(time.perPoint * size) : null,
     context: read.length ? Math.round(median(read.map((r) => r.context / r.complexity)) * size) : null,
     perPoint: round(perPoint),
@@ -250,7 +260,9 @@ function withEstimates(roadmap, runs, { issues = [], prices = {} } = {}) {
         // #421: a cut line whose release run has not started yet: that run's estimate (the Roadmap's By release)
         ...(s.release && !s.release.runId ? { release: { ...s.release, estimate: estimateItem({ workflow: RELEASE_WORKFLOW }, runs, { prices, complexity: 1 }) } } : {}),
         estimate: known.length ? {
-          usd: round(known.reduce((a, e) => a + e.usd, 0)),
+          usd: round(known.reduce((a, e) => a + (e.usd || 0), 0)),
+          // #143: only when a past run recorded tokens
+          ...(known.some((e) => e.tokens != null) ? { tokens: known.reduce((a, e) => a + (e.tokens || 0), 0) } : {}),
           minutes: timed.length ? Math.max(...timed) : null,
           items: known.length,
           missing: items.length - known.length,

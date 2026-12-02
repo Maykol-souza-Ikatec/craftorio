@@ -77,14 +77,18 @@ const DEFAULT_SETTINGS = {
   budgets: {},
   // the spending budget (#206, packages/engine/domains/usage/budget.js): US$ per local day and per Night watch night (null = no
   // cap) past which the roadmaps pause before their next start; `raised`: "Raise for today" (one day/night)
-  budget: { dailyUsd: null, nightlyUsd: null, raised: null },
+  // #143: or in tokens (dailyTokens / nightlyTokens: input + output, the cache left out; null = no cap)
+  budget: { dailyUsd: null, nightlyUsd: null, dailyTokens: null, nightlyTokens: null, raised: null },
+  // #143: how the screens show what work costs: 'tokens' (input + output, the default) or 'dollars'
+  costUnit: 'tokens',
   // the Oracle (packages/engine/domains/oracle/oracle.js): its daily spend limit in USD (0 = no cap) and the context size
   // (tokens) past which its next turn starts a new session from a handoff note; what wakes it (#123,
   // packages/engine/domains/oracle/oracle-wake.js): wakeScope all | watched | off, wakeOn the event kinds; selfHealing (#278):
   // its watch stays on day and night, with no end time (packages/engine/domains/oracle/oracle-actions.js watchState); appUpdate
   // (#279, needs selfHealing): apply merged fixes to this app after a roadmap stage ends (packages/engine/domains/workspace/app-update.js);
   // parkAfterMinutes (#395): the watch moves on past a roadmap run waiting this long at a human gate (skip permission)
-  oracle: { dailyBudgetUsd: 20, compactAtTokens: 150000, wakeScope: 'all', wakeOn: ['finished', 'gate', 'interrupted', 'invalid', 'limit', 'merge', 'stall'], selfHealing: false, appUpdate: false, parkAfterMinutes: 15 },
+  // #143: dailyBudgetTokens, its daily limit in tokens (0 = no cap)
+  oracle: { dailyBudgetUsd: 20, dailyBudgetTokens: 0, compactAtTokens: 150000, wakeScope: 'all', wakeOn: ['finished', 'gate', 'interrupted', 'invalid', 'limit', 'merge', 'stall'], selfHealing: false, appUpdate: false, parkAfterMinutes: 15 },
   // USD per 1M tokens, for CLIs that do not report cost: { model: { input, output, cache_read } }
   prices: {},
   // #262: per provider, the ordered fallback chain of an agent whose workflow declares none:

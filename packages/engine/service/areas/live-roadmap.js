@@ -6,6 +6,7 @@
 // the roadmap again. One refill per project at a time; the outcome is the roadmap's liveRefill and a
 // notification. It never answers a gate and never starts anything but the roadmap's own items.
 
+const I18n = require('@craftorio/shared/i18n');
 const agents = require('../../domains/agents/agents');
 const backlog = require('../../domains/backlog/backlog');
 const live = require('../../domains/roadmap/live-roadmap');
@@ -55,7 +56,11 @@ module.exports = (ctx) => {
     const capped = before.simulated ? null : ctx.budgetBlock(before, 0);
     if (capped) {
       const when = capped.period === 'night' ? 'tonight' : 'today';
-      record(projectId, { status: 'budget', message: `Live roadmap: the budget is reached (US$ ${capped.spentUsd.toFixed(2)} of US$ ${capped.limitUsd.toFixed(2)} ${when}): no refill until it is raised.` }, p);
+      // #143: a token cap speaks in tokens
+      const figures = capped.unit === 'tokens'
+        ? `${I18n.formatTokens(capped.spentTokens, 'en')} of ${I18n.formatTokens(capped.limitTokens, 'en')} tokens`
+        : `US$ ${capped.spentUsd.toFixed(2)} of US$ ${capped.limitUsd.toFixed(2)}`;
+      record(projectId, { status: 'budget', message: `Live roadmap: the budget is reached (${figures} ${when}): no refill until it is raised.` }, p);
       return false;
     }
     if (!p) { record(projectId, { status: 'failed', message: `Live roadmap: the project ${projectId} no longer exists.` }, p); return false; }

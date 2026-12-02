@@ -50,6 +50,8 @@
 // { refused: { reason: 'daily-budget',
 // spentUsd, limitUsd, resumesAt } }; a blocking Claude Code monthly budget refuses with reason
 // 'monthly-budget'. A refused question is kept in the conversation, marked `refused`.
+// #143: settings.oracle.dailyBudgetTokens (0 = no cap) refuses the same way once today's turns used
+// that many tokens (input + output, the cache left out: tokensOn), the text in tokens.
 // Self-healing (#278, settings.oracle.selfHealing): the watch in force is then the standing watch
 // (oracle-actions.watchState): propose() runs an allowed action alone by day as under the Night
 // watch, and wake({ findings }) answers the detectors' findings under FINDING_RULES (its turns count
@@ -72,9 +74,10 @@ const { mockSteps, partialText } = require('../chat/chat-progress');
 const night = require('../night/night-watch');
 const { hold, ownerAlive } = require('../run/run-owner');
 const sessionCache = require('../session/session-cache');
+const { tokenFigure } = require('@craftorio/shared/session-cost');
 
 const DEFAULT_MODEL = 'claude-opus-5-5';
-const DEFAULTS = Object.freeze({ dailyBudgetUsd: 20, compactAtTokens: 150000 });
+const DEFAULTS = Object.freeze({ dailyBudgetUsd: 20, dailyBudgetTokens: 0, compactAtTokens: 150000 });
 // #184: the cache one answer may re-read over its tool calls before the next question starts a fresh
 // session (a 60k context re-read by ~17 calls is 1M tokens); settings.oracle.compactAtCacheReadTokens
 const COMPACT_AT_CACHE_READ = 1000000;
@@ -122,7 +125,7 @@ const cut = (s, n) => (s.length > n ? `${s.slice(0, n)}…` : s);
 function oracleSettings(settings = {}) {
   const o = { ...DEFAULTS, ...(settings.oracle || {}) };
   const n = (v, d) => (Number.isFinite(Number(v)) && Number(v) >= 0 ? Number(v) : d);
-  return { dailyBudgetUsd: n(o.dailyBudgetUsd, DEFAULTS.dailyBudgetUsd), compactAtTokens: n(o.compactAtTokens, DEFAULTS.compactAtTokens) || DEFAULTS.compactAtTokens };
+  return { dailyBudgetUsd: n(o.dailyBudgetUsd, DEFAULTS.dailyBudgetUsd), dailyBudgetTokens: n(o.dailyBudgetTokens, DEFAULTS.dailyBudgetTokens), compactAtTokens: n(o.compactAtTokens, DEFAULTS.compactAtTokens) || DEFAULTS.compactAtTokens };
 }
 
 /** #184: the cache re-read per answer past which the next question starts a fresh session. */
@@ -179,6 +182,12 @@ function sessionTotal(dir, sessionId) {
 function spentOn(dir, now = new Date(), timeZone = 'UTC') {
   const day = TimeZone.dayKey(now, timeZone);
   return usageLines(dir).filter((u) => u.ts && TimeZone.dayKey(u.ts, timeZone) === day).reduce((s, u) => s + u.turnUsd, 0);
+}
+
+/** #143: today's tokens of the Oracle (input + output of each turn, the cache left out), the same day as spentOn. */
+function tokensOn(dir, now = new Date(), timeZone = 'UTC') {
+  const day = TimeZone.dayKey(now, timeZone);
+  return usageLines(dir).filter((u) => u.ts && TimeZone.dayKey(u.ts, timeZone) === day).reduce((s, u) => s + tokenFigure(u.tokens).total, 0);
 }
 
 /**
@@ -371,17 +380,34 @@ function createOracle(/** @type {Record<string, any>} */ {
   // ---- budget ------------------------------------------------------------------------------
   // #273: the day is the owner's (settings.timeZone): the budget resets at local midnight
   function budgetState(now = new Date()) {
-    const { dailyBudgetUsd } = oracleSettings(settings());
+    const { dailyBudgetUsd, dailyBudgetTokens } = oracleSettings(settings());
     const spentUsd = spentOn(dir(), now, timeZone());
     const resumesAt = new Date(TimeZone.nextDay(now, timeZone())).toISOString();
-    return { spentUsd, limitUsd: dailyBudgetUsd, paused: dailyBudgetUsd > 0 && spentUsd >= dailyBudgetUsd, resumesAt };
+    const usdPaused = dailyBudgetUsd > 0 && spentUsd >= dailyBudgetUsd;
+    // #143: a daily budget in tokens (input + output of today's turns, the cache left out)
+    const spentTokens = dailyBudgetTokens > 0 ? tokensOn(dir(), now, timeZone()) : null;
+    const tokensPaused = dailyBudgetTokens > 0 && spentTokens >= dailyBudgetTokens;
+    return {
+      spentUsd,
+      limitUsd: dailyBudgetUsd,
+      paused: usdPaused || tokensPaused,
+      resumesAt,
+      ...(dailyBudgetTokens > 0 ? { spentTokens, limitTokens: dailyBudgetTokens, unit: usdPaused || !tokensPaused ? 'usd' : 'tokens' } : {}),
+    };
   }
   function refusal() {
     const day = budgetState();
     if (day.paused) {
+      const resumes = `It resumes at midnight (${TimeZone.formatDateTime(day.resumesAt, timeZone())} ${timeZone()}), or raise the limit in Settings.`;
+      if (day.unit === 'tokens') {
+        return {
+          reason: 'daily-budget', spentUsd: day.spentUsd, limitUsd: day.limitUsd, spentTokens: day.spentTokens, limitTokens: day.limitTokens, resumesAt: day.resumesAt,
+          text: `Paused by budget: the Oracle used ${I18n.formatTokens(day.spentTokens, 'en')} tokens today, its daily limit is ${I18n.formatTokens(day.limitTokens, 'en')} tokens. ${resumes}`,
+        };
+      }
       return {
         reason: 'daily-budget', spentUsd: day.spentUsd, limitUsd: day.limitUsd, resumesAt: day.resumesAt,
-        text: `Paused by budget: the Oracle spent ${day.spentUsd.toFixed(2)} USD today, its daily limit is ${day.limitUsd.toFixed(2)} USD. It resumes at midnight (${TimeZone.formatDateTime(day.resumesAt, timeZone())} ${timeZone()}), or raise the limit in Settings.`,
+        text: `Paused by budget: the Oracle spent ${day.spentUsd.toFixed(2)} USD today, its daily limit is ${day.limitUsd.toFixed(2)} USD. ${resumes}`,
       };
     }
     const month = monthlyBlock(budget());
@@ -943,6 +969,7 @@ module.exports = {
   readOnlyArgs,
   shouldCompact,
   spentOn,
+  tokensOn,
   usageLines,
   usageRuns,
 };

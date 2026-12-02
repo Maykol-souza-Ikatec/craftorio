@@ -37,9 +37,10 @@ const writeUsage = (service, lines) => {
 
 test('oracleSettings: fills in the defaults; an invalid or missing value falls back', () => {
   assert.deepEqual(oracle.oracleSettings({}), oracle.DEFAULTS);
-  assert.deepEqual(oracle.oracleSettings({ oracle: { dailyBudgetUsd: 5 } }), { dailyBudgetUsd: 5, compactAtTokens: 150000 });
+  // #143: dailyBudgetTokens (0 = no token cap) next to the US$ budget
+  assert.deepEqual(oracle.oracleSettings({ oracle: { dailyBudgetUsd: 5 } }), { dailyBudgetUsd: 5, dailyBudgetTokens: 0, compactAtTokens: 150000 });
   assert.deepEqual(oracle.oracleSettings({ oracle: { dailyBudgetUsd: -1, compactAtTokens: 'nope' } }), oracle.DEFAULTS);
-  assert.deepEqual(oracle.oracleSettings({ oracle: { dailyBudgetUsd: 0 } }), { dailyBudgetUsd: 0, compactAtTokens: 150000 }); // 0 = no cap, kept as 0
+  assert.deepEqual(oracle.oracleSettings({ oracle: { dailyBudgetUsd: 0 } }), { dailyBudgetUsd: 0, dailyBudgetTokens: 0, compactAtTokens: 150000 }); // 0 = no cap, kept as 0
 });
 
 test('questionText: prefixes "[Screen] ..." only when the screen is non-empty', () => {

@@ -37,7 +37,9 @@ test('#72 a run is approximate with an unknown turn or unpriced tokens, not when
 });
 
 test('#72 a turn of unknown cost counts the CLI figure, marked', () => {
-  assert.deepEqual(C.turnCost({ cost_usd: null, cost_source: 'unknown', cli_cost_usd: 0.24 }), { usd: 0.24, approx: true });
-  assert.deepEqual(C.turnCost({ cost_usd: 0.4, cost_source: 'tokens', cli_cost_usd: 2 }), { usd: 0.4, approx: false });
-  assert.deepEqual(C.turnCost({}), { usd: 0, approx: false });
+  // #143: a turn also carries its tokens (none here)
+  const noTokens = { input: 0, output: 0, cache: 0, total: 0 };
+  assert.deepEqual(C.turnCost({ cost_usd: null, cost_source: 'unknown', cli_cost_usd: 0.24 }), { usd: 0.24, approx: true, tokens: noTokens });
+  assert.deepEqual(C.turnCost({ cost_usd: 0.4, cost_source: 'tokens', cli_cost_usd: 2 }), { usd: 0.4, approx: false, tokens: noTokens });
+  assert.deepEqual(C.turnCost({}), { usd: 0, approx: false, tokens: noTokens });
 });

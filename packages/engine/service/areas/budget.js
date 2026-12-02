@@ -20,13 +20,13 @@ module.exports = (ctx) => {
     return { ...state, caps, text: budget.meterText(state) };
   }
 
-  /** The cap a start of `nextUsd` would pass for this roadmap (null: none, or "Resume anyway" covers it). */
-  function budgetBlock(roadmap, nextUsd = 0) {
+  /** The cap a start of `next` (US$, or { usd, tokens }: #143) would pass for this roadmap (null: none, or "Resume anyway" covers it). */
+  function budgetBlock(roadmap, next = 0) {
     const caps = budget.budgetSettings(workspace.readSettings(ctx.ws));
-    if (!caps.dailyUsd && !caps.nightlyUsd) return null;
+    if (!budget.hasCaps(caps)) return null;
     const state = budgetNow();
     if (budget.waived(roadmap, state)) return null;
-    const over = budget.overBudget(state, nextUsd);
+    const over = budget.overBudget(state, next);
     return over ? { ...over, state } : null;
   }
 
@@ -40,9 +40,18 @@ module.exports = (ctx) => {
     if (action === 'raise') {
       const paused = r.budget || {};
       const period = paused.period || (state.night ? 'night' : 'day');
-      const spentUsd = period === 'night' ? state.night?.spentUsd : state.day.spentUsd;
+      const p = (period === 'night' ? state.night : state.day) || {};
       const settings = workspace.readSettings(ws);
-      workspace.writeSettings(ws, { budget: budget.raiseFor(settings, { period, spentUsd, nextUsd: paused.stageUsd ?? paused.nextUsd ?? 0, night: state.night ? { startedAt: state.night.since } : null }) });
+      // #143: a pause by a token cap raises the token cap
+      workspace.writeSettings(ws, { budget: budget.raiseFor(settings, {
+        period,
+        unit: paused.unit === 'tokens' ? 'tokens' : 'usd',
+        spentUsd: p.spentUsd,
+        nextUsd: paused.stageUsd ?? paused.nextUsd ?? 0,
+        spentTokens: p.spentTokens,
+        nextTokens: paused.stageTokens ?? paused.nextTokens ?? 0,
+        night: state.night ? { startedAt: state.night.since } : null,
+      }) });
       ctx.events.emit('settings:changed', workspace.readSettings(ws));
       roadmaps.setState(ws.backlog, id, 'running');
     } else if (action === 'resume') {
