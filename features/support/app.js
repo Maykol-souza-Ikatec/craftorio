@@ -159,6 +159,7 @@ async function launchApp({ theme = 'light', size = '1400x900', empty = false, no
 }
 
 module.exports = {
+  appEnv,
   launchApp,
   screenshotSlot,
   seedWorkspace,

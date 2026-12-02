@@ -12,8 +12,8 @@
 // argument) goes to `playwright test` as is.
 //   npm run test:e2e:exploratory                  the exploratory battery (#222, `--exploratory`): sets
 //                                                 CRAFTORIO_E2E_EXPLORATORY=1, so playwright.config.js runs
-//                                                 the @exploratory scenarios only (features/exploratory/) The binaries are node_modules/.bin's, run through
-// runShim (packages/engine/domains/machine/shell.js: a .cmd shim on Windows needs cmd.exe, #218).
+//                                                 the @exploratory scenarios only (features/exploratory/)
+// The binaries are node_modules/.bin's, run through runShim (packages/engine/domains/machine/shell.js: a .cmd shim on Windows needs cmd.exe, #218).
 
 'use strict';
 require('@craftorio/engine/domains/workspace/legacy-env'); // MULTIAGENT_* → CRAFTORIO_* for scripts and shells written before the rename (T2b)
