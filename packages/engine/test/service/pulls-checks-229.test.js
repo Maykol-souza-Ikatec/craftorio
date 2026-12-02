@@ -20,7 +20,12 @@
 //     with the project's workflow for fixes (projects.workflowForKind(project, 'fix'): `<name>.yaml`), an input whose
 //     name says branch set to the PR's head branch, inputs.task holding the check's name, its failed log excerpt and
 //     the PR's url, a mode that is not `local` (Local merges and pushes by itself) and no auto-merge input. A check
-//     that is not failed, or unknown, is refused ({ error }) and nothing starts.
+//     that is not failed, or unknown, is refused ({ error }) and nothing starts; so is a fork's PR (isCrossRepository:
+//     its branch is not in the repository) and a merged or closed one (its branch may be gone).
+//   Two checks with one name (a matrix in two workflows): rerun and the fix run act on the failed ones only (each
+//     failed one's workflow run rerun; one fix run holding every failed one's log).
+//   The log comes through the runner, which keeps only the last 4000 characters (machine-actions.js prCommand): the
+//     excerpt never shows the line that cut leaves half.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('events');
@@ -29,7 +34,20 @@ const os = require('os');
 const path = require('path');
 const projects = require('../../domains/project/projects');
 const { makeService } = require('./helpers');
-const { fakeGh, HEAD, jobUrl, PR_URL, REPO } = require('../run/pulls-gh-fake-229');
+const { fakeGh, HEAD, jobUrl, LONG_LINT_LINES, PR_URL, REPO } = require('../run/pulls-gh-fake-229');
+
+// review findings (#229): two checks with one name; a check's failed log of its own
+const at = (hms) => `2026-11-20T${hms}Z`;
+const TEST_PASS = { name: 'test', run: 7003, job: 8005, status: 'COMPLETED', conclusion: 'SUCCESS', startedAt: at('09:00:00'), completedAt: at('09:01:00'), workflow: 'Node 20' };
+const TEST_FAIL = {
+  name: 'test', run: 7004, job: 8006, status: 'COMPLETED', conclusion: 'FAILURE', startedAt: at('09:00:00'), completedAt: at('09:01:30'), workflow: 'Node 22',
+  lines: ['> npm test', 'AssertionError: expected 2 to equal 3 (node 22)', '##[error]Process completed with exit code 1.'],
+};
+const TEST_FAIL_2 = {
+  name: 'test', run: 7005, job: 8007, status: 'COMPLETED', conclusion: 'FAILURE', startedAt: at('09:00:00'), completedAt: at('09:01:40'), workflow: 'Node 24',
+  lines: ['> npm test', 'TypeError: fetch is not a function (node 24)', '##[error]Process completed with exit code 1.'],
+};
+const rerunsOf = (gh) => gh.writes().map((w) => w.sent).map((s) => (/\brun rerun\b\D*(\d+)|actions\/runs\/(\d+)\/rerun/.exec(s) || []).slice(1).find(Boolean) || s);
 
 const settle = (p) => Promise.resolve().then(() => p).then((r) => r ?? {}, (e) => ({ thrown: String(e?.message || e) }));
 const refusal = (r) => String(r.error ?? r.thrown ?? '');
@@ -63,8 +81,8 @@ function areasOn(ws, gh) {
   };
   return { ctx, send, starts };
 }
-async function fixRunOn(t, name, patch = {}) {
-  const { gh, service, projectId } = await setup(t, {}, patch);
+async function fixRunOn(t, name, patch = {}, ghOpts = {}) {
+  const { gh, service, projectId } = await setup(t, ghOpts, patch);
   const { send, starts } = areasOn(service.workspace(), gh);
   const r = await send('pulls:fixRun', { projectId, url: PR_URL, name });
   return { r, starts, start: starts[0] || {}, gh };
@@ -119,6 +137,15 @@ test('#229 a failed log that cannot be read leaves log null and the detail still
   assert.deepEqual([r.error ?? null, r.thrown ?? null, lint.bucket, lint.log, checksOf(r).length], [null, null, 'fail', null, 4], JSON.stringify(r.checks ?? r));
 });
 
+test('#229 a failed log the runner cut to its last 4000 characters never shows the line cut in the middle', async (t) => {
+  const { api, projectId } = await setup(t, { longLines: true });
+  const r = await call(api, 'pulls:detail', { projectId, url: PR_URL });
+  const lines = String(checkOf(r, 'lint').log ?? '').split('\n').filter(Boolean);
+  const whole = new Set(LONG_LINT_LINES);
+  const cut = lines.filter((l) => !whole.has(l));
+  assert.deepEqual([lines.length > 0, lines.includes('##[error]Process completed with exit code 1.'), cut], [true, true, []], JSON.stringify(lines.slice(0, 2)));
+});
+
 // ---- rerun ----------------------------------------------------------------------------------------------------
 
 test('#229 pulls:rerunCheck reruns the failed jobs of the check\'s workflow run (gh run rerun 7001 --failed)', async (t) => {
@@ -150,7 +177,46 @@ test('#229 a rerun gh refuses answers { error } with gh\'s reason, never ok', as
   assert.deepEqual([r.ok === true, r.thrown ?? null, /admin rights/i.test(String(r.error ?? ''))], [false, null, true], JSON.stringify(r));
 });
 
+test('#229 two checks with one name, one passed and one failed: pulls:rerunCheck reruns the failed one\'s workflow run only', async (t) => {
+  const { gh, api, projectId } = await setup(t, { extraChecks: [TEST_PASS, TEST_FAIL] });
+  const r = await call(api, 'pulls:rerunCheck', { projectId, url: PR_URL, name: 'test' });
+  assert.deepEqual([r.ok, rerunsOf(gh)], [true, ['7004']], JSON.stringify(r));
+});
+
+test('#229 two failed checks with one name in different workflow runs: pulls:rerunCheck reruns both runs', async (t) => {
+  const { gh, api, projectId } = await setup(t, { extraChecks: [TEST_FAIL, TEST_FAIL_2] });
+  const r = await call(api, 'pulls:rerunCheck', { projectId, url: PR_URL, name: 'test' });
+  assert.deepEqual([r.ok, rerunsOf(gh).sort()], [true, ['7004', '7005']], JSON.stringify(r));
+});
+
 // ---- Open a fix run -------------------------------------------------------------------------------------------
+
+test('#229 pulls:fixRun on a fork\'s PR (its branch is not in the repository) is refused and starts nothing', async (t) => {
+  const { r, starts } = await fixRunOn(t, 'lint', {}, { pull: { isCrossRepository: true, headRepositoryOwner: { login: 'someone' } } });
+  assert.deepEqual([r.runId ?? null, refusal(r).length > 0, starts.length], [null, true, 0], JSON.stringify(r));
+});
+
+for (const state of ['MERGED', 'CLOSED']) {
+  test(`#229 pulls:fixRun on a ${state.toLowerCase()} PR (its branch may be gone) is refused and starts nothing`, async (t) => {
+    const { r, starts } = await fixRunOn(t, 'lint', {}, { pull: { state } });
+    assert.deepEqual([r.runId ?? null, refusal(r).length > 0, starts.length], [null, true, 0], JSON.stringify(r));
+  });
+}
+
+test('#229 two checks with one name, one passed and one failed: the fix run starts with the failed one\'s log', async (t) => {
+  const { r, starts, start } = await fixRunOn(t, 'test', {}, { extraChecks: [TEST_PASS, TEST_FAIL] });
+  const task = String(start.inputs?.task || '');
+  assert.deepEqual([starts.length, task.includes('expected 2 to equal 3 (node 22)')], [1, true], JSON.stringify([r, task]));
+});
+
+test('#229 two failed checks with one name: one fix run whose task holds both failures', async (t) => {
+  const { r, starts, start } = await fixRunOn(t, 'test', {}, { extraChecks: [TEST_FAIL, TEST_FAIL_2] });
+  const task = String(start.inputs?.task || '');
+  assert.deepEqual(
+    [starts.length, task.includes('expected 2 to equal 3 (node 22)'), task.includes('fetch is not a function (node 24)')],
+    [1, true, true], JSON.stringify([r, task]),
+  );
+});
 
 test('#229 pulls:fixRun starts one run and answers its runId', async (t) => {
   const { r, starts } = await fixRunOn(t, 'lint');

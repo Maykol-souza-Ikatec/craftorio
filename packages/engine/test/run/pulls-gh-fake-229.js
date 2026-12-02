@@ -25,6 +25,13 @@
 // sees them pending.
 // fakeGh({ logFails: '<gh error text>' }): every log read fails with that text (the reader rejects, the runner exits 1).
 // fakeGh({ rerunFails: '<gh error text>' }): every rerun fails with that text; the reads still answer.
+// The runner answers like the real one (engine/machine-actions.js prCommand): its output trimmed and cut to its last
+// 4000 characters, so a long log's first line in it may be cut in the middle.
+// fakeGh({ longLines: true }): lint's 296 output lines are about 450 characters long, so the runner's 4000 characters
+// hold fewer lines than an excerpt keeps and the first of them is cut inside its text (after its prefixes).
+// fakeGh({ pull: { … } }): fields of the PR itself replaced (state: MERGED | CLOSED, isCrossRepository: true, …).
+// fakeGh({ extraChecks: [{ name, run, job, status, conclusion, startedAt, completedAt, workflow, lines? }] }): more
+// checks after the four (a check with its own `lines` has that failed log instead of lint's).
 const fs = require('fs');
 
 const REPO = 'https://github.com/acme/shop';
@@ -44,6 +51,10 @@ const LINT_LINES = [
   '##[error]Process completed with exit code 1.',
 ];
 const LINT_LOG = LINT_LINES.join('\n');
+// the same log with long output lines (fakeGh({ longLines: true }))
+const LONG_LINT_LINES = LINT_LINES.map((l, i) => (i < 296 ? `${l} ${'x'.repeat(400)} end ${String(i + 1).padStart(3, '0')}` : l));
+// the runner's cut (machine-actions.js prCommand)
+const RUNNER_TAIL = 4000;
 
 // the checks as they start; each fakeGh() works on its own copy
 const CHECKS = [
@@ -57,6 +68,7 @@ const PULL = {
   number: PR, title: 'Bump electron from 32.1.0 to 33.0.0', url: PR_URL, state: 'OPEN', isDraft: false,
   author: { login: 'app/dependabot', is_bot: true }, body: 'Bumps electron from 32.1.0 to 33.0.0.', labels: [{ name: 'dependencies' }],
   createdAt: at('08:55:00'), updatedAt: at('09:01:00'), headRefName: HEAD, baseRefName: 'main', headRefOid: HEAD_SHA,
+  isCrossRepository: false, headRepositoryOwner: { login: 'acme' }, headRepository: { name: 'shop' },
   mergeable: 'MERGEABLE', mergeStateStatus: 'UNSTABLE', reviewDecision: '', changedFiles: 2, additions: 3, deletions: 3,
   commits: [], comments: [], reviewRequests: [], reviews: [], latestReviews: [],
 };
@@ -112,16 +124,16 @@ function logJobOf(args, checks) {
   return null;
 }
 
-function logText(c, args) {
+function logText(c, args, longLines) {
   if (c.missing || bucketOf(c) !== 'fail') return '';
   const viaRun = String(args[0]) === 'run';
-  return LINT_LINES.map((l, i) => {
+  return (c.lines || (longLines ? LONG_LINT_LINES : LINT_LINES)).map((l, i) => {
     const time = `2026-11-20T09:00:${String(Math.floor(i / 10)).padStart(2, '0')}.${String(i).padStart(7, '0')}Z`;
     return viaRun ? `${c.name}\tRun npm run lint\t${time} ${l}` : `${time} ${l}`;
   }).join('\n');
 }
 
-function read(args, checks) {
+function read(args, checks, PULL) {
   const a = args.map(String);
   const rollup = () => checks.map((c) => ({
     __typename: 'CheckRun', name: c.name, status: c.status, conclusion: c.conclusion, startedAt: c.startedAt,
@@ -164,8 +176,9 @@ function read(args, checks) {
 }
 
 // → { reader, runner, calls, writes(), checks }
-function fakeGh({ logFails = null, rerunFails = null } = {}) {
-  const checks = CHECKS.map((c) => ({ ...c }));
+function fakeGh({ logFails = null, rerunFails = null, longLines = false, pull = {}, extraChecks = [] } = {}) {
+  const checks = [...CHECKS, ...extraChecks].map((c) => ({ ...c }));
+  const thePull = { ...PULL, ...pull };
   const calls = [];
   const record = (via, cli, args) => {
     const call = { via, cli, args: (args || []).map(String), sent: sentOf(args || []), write: isWrite(args || []) };
@@ -185,26 +198,28 @@ function fakeGh({ logFails = null, rerunFails = null } = {}) {
     const job = logJobOf(call.args, checks);
     if (job) {
       if (logFails) throw new Error(`${cli}: ${logFails}`);
-      return logText(job, call.args);
+      return logText(job, call.args, longLines);
     }
     if (call.write) {
       const failed = rerunOf(call.args) ? rerun(call.args) : null;
       if (failed) throw new Error(`${cli}: ${failed}`);
       return {};
     }
-    return read(call.args, checks);
+    return read(call.args, checks, thePull);
   };
+  // the real runner's answer: { exit_code, output } with output trimmed and cut to its last 4000 characters
+  const answer = (exit_code, output) => ({ exit_code, output: String(output).trim().slice(-RUNNER_TAIL) });
   const runner = async (cli, args = []) => {
     const call = record('runner', cli, args);
     const job = logJobOf(call.args, checks);
-    if (job) return logFails ? { exit_code: 1, output: logFails } : { exit_code: 0, output: logText(job, call.args) };
+    if (job) return logFails ? answer(1, logFails) : answer(0, logText(job, call.args, longLines));
     if (call.write) {
       const failed = rerunOf(call.args) ? rerun(call.args) : null;
-      return failed ? { exit_code: 1, output: failed } : { exit_code: 0, output: '' };
+      return failed ? answer(1, failed) : answer(0, '');
     }
-    try { return { exit_code: 0, output: JSON.stringify(read(call.args, checks)) }; } catch (e) { return { exit_code: 1, output: e.message }; }
+    try { return answer(0, JSON.stringify(read(call.args, checks, thePull))); } catch (e) { return answer(1, e.message); }
   };
   return { reader, runner, calls, writes: () => calls.filter((c) => c.write), checks };
 }
 
-module.exports = { fakeGh, HEAD, HEAD_SHA, jobUrl, LINT_LOG, PR, PR_URL, REPO };
+module.exports = { fakeGh, HEAD, HEAD_SHA, jobUrl, LINT_LOG, LONG_LINT_LINES, PR, PR_URL, REPO };
