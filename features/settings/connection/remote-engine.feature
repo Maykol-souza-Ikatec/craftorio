@@ -14,30 +14,10 @@ Feature: Remote engine connection
   # Save and restart refuses such an address without the box before contacting it: its result
   # (engine-connection-result, data-kind="error") names the insecure http, nothing is saved, no restart.
   # No scenario reaches an engine: no server runs.
+  # One walk: a loopback address first (no opt-in, no warning), then a local-network one, refused
+  # without the box, then the box checked shows the warning.
   @issue-480
-  Scenario: A plain http address on the local network is refused and nothing connects
-    Given the app is open
-    When I open "Settings" in the sidebar
-    And I open the "Execution" settings tab
-    And I open the engine connection page
-    And I choose the remote engine "http://192.168.1.10:7300" on the connection page
-    And I save the engine connection
-    Then the connection page refuses the address as insecure
-    And the connection page offers to allow an insecure connection
-    And the connection page says this computer runs the engine
-
-  @issue-480
-  Scenario: Allowing an insecure connection shows a warning
-    Given the app is open
-    When I open "Settings" in the sidebar
-    And I open the "Execution" settings tab
-    And I open the engine connection page
-    And I choose the remote engine "http://192.168.1.10:7300" on the connection page
-    And I allow an insecure connection on the connection page
-    Then the connection page warns that the connection is insecure
-
-  @issue-480
-  Scenario: A loopback http address needs no insecure opt-in
+  Scenario: A loopback http address needs no opt-in; a local-network one is refused until an insecure connection is allowed, with a warning
     Given the app is open
     When I open "Settings" in the sidebar
     And I open the "Execution" settings tab
@@ -45,3 +25,10 @@ Feature: Remote engine connection
     And I choose the remote engine "http://127.0.0.1:7300" on the connection page
     Then the connection page does not offer to allow an insecure connection
     And the connection page shows no insecure connection warning
+    When I choose the remote engine "http://192.168.1.10:7300" on the connection page
+    And I save the engine connection
+    Then the connection page refuses the address as insecure
+    And the connection page offers to allow an insecure connection
+    And the connection page says this computer runs the engine
+    When I allow an insecure connection on the connection page
+    Then the connection page warns that the connection is insecure

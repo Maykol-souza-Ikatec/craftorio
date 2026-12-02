@@ -8,18 +8,6 @@ Feature: Settings › Agents & CLIs manages the CLIs, outside the first-run Setu
   its output live in a console panel, and the row is checked again when it ends. The first-run Setup
   opens by itself only on a new workspace.
 
-  # E2E's HOME is the scenario's scratch folder (GLAB_CONFIG_DIR empty): the GitLab CLI is never
-  # ready there, missing or not signed in, so its row always offers Install or Sign in.
-  @issue-740
-  Scenario: Agents & CLIs lists the CLIs with their status and actions, closes, and has no setup stepper
-    Given the app is open
-    When I open "Settings" in the sidebar
-    And I open the "Agents & CLIs" settings tab
-    Then Agents & CLIs lists Claude Code, Codex CLI, Grok Build, GitHub CLI, GitLab CLI and Git, each with a status
-    And the "GitLab CLI" row of Agents & CLIs offers Install or Sign in
-    And Agents & CLIs has a close button
-    And Agents & CLIs shows no setup stepper and no Next or Skip
-
   # Assumes a simulated machine can lack a CLI: CRAFTORIO_E2E_CLI_MISSING=glab (simulation only, like
   # the other CRAFTORIO_E2E_* hooks) makes the engine's probes find no glab. The GitLab URL cannot be
   # reached (the access error shows too); the CLI check runs anyway and warns that glab is missing.
@@ -41,13 +29,18 @@ Feature: Settings › Agents & CLIs manages the CLIs, outside the first-run Setu
 
   # Assumes the simulated machine's install of a CLI the hook made missing writes its output to the
   # console panel, never installs anything, and leaves that CLI installed (not signed in: GLAB_CONFIG_DIR
-  # is empty) for the re-check that follows, so the row no longer reads "Not installed".
+  # is empty) for the re-check that follows, so the row no longer reads "Not installed". The GitLab CLI
+  # is never ready in E2E (HOME is the scenario's scratch folder), so its row offers Install or Sign in.
   @issue-740
-  Scenario: Install from Agents & CLIs shows its output in a console panel and checks the row again
+  Scenario: Agents & CLIs lists the CLIs with no setup stepper, and Install shows its output and checks the row again
     Given the app is open on a machine without the "GitLab CLI"
     When I open "Settings" in the sidebar
     And I open the "Agents & CLIs" settings tab
-    Then the "GitLab CLI" row of Agents & CLIs reads "Not installed"
+    Then Agents & CLIs lists Claude Code, Codex CLI, Grok Build, GitHub CLI, GitLab CLI and Git, each with a status
+    And the "GitLab CLI" row of Agents & CLIs offers Install or Sign in
+    And Agents & CLIs has a close button
+    And Agents & CLIs shows no setup stepper and no Next or Skip
+    And the "GitLab CLI" row of Agents & CLIs reads "Not installed"
     When I install "GitLab CLI" from Agents & CLIs
     Then the CLI console shows the install of "GitLab CLI" and that it ended
     And the "GitLab CLI" row of Agents & CLIs is checked again and no longer reads "Not installed"

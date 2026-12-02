@@ -35,6 +35,17 @@ Feature: The Setup and Settings choose which AI runs as the orchestrator
     And I start a simulated run with the task "Fix the /health endpoint returning 500"
     Then the Run screen's "Orchestrator" session runs on "codex" with the model "gpt-6.1-terra"
     And the Run screen's "Developer" session runs on "codex" with the model "gpt-6.2-sol"
+    # Settings › Agents & CLIs shows the same choice and keeps a change (saved when it changes, no Save
+    # button); leaving Settings and coming back reads it from the engine's settings again.
+    When I open "Settings" in the sidebar
+    And I open the "Agents & CLIs" settings tab
+    Then the orchestrator in Agents & CLIs is "Codex CLI"
+    When I choose "Claude Code" as the orchestrator in Agents & CLIs
+    Then the orchestrator in Agents & CLIs is "Claude Code"
+    When I open "Home" in the sidebar
+    And I open "Settings" in the sidebar
+    And I open the "Agents & CLIs" settings tab
+    Then the orchestrator in Agents & CLIs is "Claude Code"
 
   # Codex is installed but not signed in (CRAFTORIO_E2E_CLI_SIGNED_OUT=codex); Claude Code is ready.
   @issue-97
@@ -50,18 +61,3 @@ Feature: The Setup and Settings choose which AI runs as the orchestrator
     And the Setup marks "Claude Code" as required
     And the Setup marks "Codex CLI" as optional
     And the Setup's "Grok Build" card offers no orchestrator choice
-
-  # Assumes the choice in Agents & CLIs is saved when it changes (no Save button), like the Setup's own
-  # choices; leaving Settings and coming back reads it from the engine's settings again.
-  @issue-97
-  Scenario: Settings › Agents & CLIs shows the orchestrator choice and keeps a change to Codex
-    Given the app is open on a machine where "Claude Code" and "Codex CLI" are ready
-    When I open "Settings" in the sidebar
-    And I open the "Agents & CLIs" settings tab
-    Then the orchestrator in Agents & CLIs is "Claude Code"
-    When I choose "Codex CLI" as the orchestrator in Agents & CLIs
-    Then the orchestrator in Agents & CLIs is "Codex CLI"
-    When I open "Home" in the sidebar
-    And I open "Settings" in the sidebar
-    And I open the "Agents & CLIs" settings tab
-    Then the orchestrator in Agents & CLIs is "Codex CLI"

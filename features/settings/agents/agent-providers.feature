@@ -31,8 +31,9 @@ Feature: Agent providers per run, and their fallbacks
   # mockSequences.usage_limits: { develop: 1 }: the first develop turn answers with Codex's
   # usage-limit message, so the engine falls back and the turn is answered by claude.
   @issue-262
-  Scenario: An agent whose provider hit its usage limit falls back to the next provider, and the owner is told
+  Scenario: An agent whose provider hit its usage limit falls back to the next provider, and with no fallback left a run fails
     Given the app is open
+    And the demo project has a finished AI Development run "lim00262" whose developer on "codex · gpt-6-luna" hit "You've hit your usage limit. Upgrade to Plus to continue using Codex" with no fallback left
     And a simulated AI Development run is open whose "developer" on "codex · gpt-6-luna" hits its usage limit once and falls back to "claude · claude-opus-5-5"
     When I switch the run to its chat
     Then the run chat shows the fallback of "Develop" from "codex · gpt-6-luna" to "claude · claude-opus-5-5" with the reason "usage limit"
@@ -41,21 +42,15 @@ Feature: Agent providers per run, and their fallbacks
     And I expand the run I started in the list
     Then the run's agents table shows "Developer" on "claude" with the model "claude-opus-5-5"
     And the run's agents table shows the fallback of "Developer" from "codex · gpt-6-luna" with the reason "usage limit"
-    When I open the notifications from the header bell
-    Then a notification says that "Developer" fell back from "codex" to "claude" because of the "usage limit"
-
-  # The run "-lim00262" is seeded finished as the engine writes it today: the developer, on codex with
-  # no fallback, got Codex's usage-limit message and the run failed with it (no agent.fallback event).
-  @issue-262
-  Scenario: With no fallback left, the run fails with the provider's message
-    Given the app is open
-    And the demo project has a finished AI Development run "lim00262" whose developer on "codex · gpt-6-luna" hit "You've hit your usage limit. Upgrade to Plus to continue using Codex" with no fallback left
-    When I open "Runs" in the sidebar
-    And I search the runs for "lim00262"
+    # With no fallback left, the run fails with the provider's message: the run "-lim00262" is seeded
+    # finished as the engine writes it today (no agent.fallback event).
+    When I search the runs for "lim00262"
     Then the run list row of "lim00262" shows the status "Failed" with the id "failed"
     When I open the chat of the run "lim00262" from the list
     Then the run chat ends with the failure "You've hit your usage limit. Upgrade to Plus to continue using Codex"
     And the run chat shows no fallback
+    When I open the notifications from the header bell
+    Then a notification says that "Developer" fell back from "codex" to "claude" because of the "usage limit"
 
   # #312: Settings › Agents & CLIs lists each provider's accounts in order (name, config folder, enabled),
   # next to the Fallbacks editor. The workspace starts with one Claude account, "Claude A"; the new

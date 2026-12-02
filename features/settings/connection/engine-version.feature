@@ -9,11 +9,7 @@ Feature: Engine version check
   # version (engine X, interface Y): reload to get its interface", with a "Reload" button (#339).
   # The served engine is packages/engine/bin/craftorio-engine.js on a scratch workspace; its UI opens in an Electron window
   # with no preload (features/support/served.js). "Another version" is a page route on /api/version.
-  @issue-339
-  Scenario: The desktop app shows no engine version banner
-    Given the app is open
-    Then no engine version banner shows
-
+  # The desktop app's own check (no banner) runs in features/settings/connection/settings-phone.feature.
   @issue-339
   Scenario: The browser UI served by its own engine shows no engine version banner
     Given the engine is served on this machine
