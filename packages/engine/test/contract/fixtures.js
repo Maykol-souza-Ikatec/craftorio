@@ -164,6 +164,8 @@ module.exports = {
   // #90: a fresh project has no synced outside issue to approve: refused (400)
   'backlog:approve-outside': { setup: project, arg: ({ projectId }) => ({ projectId, number: 1 }), status: 400, invalid: BAD_PROJECT },
   'backlog:auto-epic': { setup: project, arg: ({ projectId }) => ({ projectId, on: false }), invalid: BAD_PROJECT },
+  // #38: a fresh project has no simulated local issue: nothing to remove, its backlog comes back
+  'backlog:clear-simulated': { setup: project, arg: ({ projectId }) => ({ projectId }), invalid: BAD_PROJECT },
   'backlog:dismiss-refresh': { setup: project, arg: ({ projectId }) => ({ projectId }), invalid: BAD_PROJECT },
   'backlog:get': { setup: project, arg: ({ projectId }) => ({ projectId }), invalid: BAD_PROJECT },
   'backlog:local': { setup: project, arg: ({ projectId }) => ({ projectId }), invalid: BAD_PROJECT },

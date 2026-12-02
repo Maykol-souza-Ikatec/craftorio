@@ -160,7 +160,7 @@ test('roadmapGroup: a proposed group (its Product Owner answer\'s origin, #140, 
   assert.match(fn, /const list = issues\.map\(\(n\) => issueOf\(RoadmapModel\.issueKeyOf\(n, \{ issues: bl\.data\?\.issues \}\)\)\)\.filter\(\(i\) => i && !i\.isEpic\);/);
   assert.match(fn, /const skipped = issues\.filter\(\(n\) => !list\.some\(\(i\) => RoadmapModel\.issueKey\(i\) === RoadmapModel\.issueKeyOf\(n, \{ issues: bl\.data\?\.issues \}\)\)\);/);
   assert.match(fn, /if \(!list\.length\) return skipped;/);
-  assert.match(fn, /await window\.BacklogRoadmap\.addStage\(roadmapCtx\(\), bl\.data, \{\s*issues: list, workflow, workflowName: wf\?\.name \|\| workflow, inputs: inputs \|\| \{\}, mock: !!state\.simulationOnly, group: list\.length > 1, reason, modeReason, origin, cost, estimated,/);
+  assert.match(fn, /await window\.BacklogRoadmap\.addStage\(roadmapCtx\(\), bl\.data, \{\s*issues: list, workflow, workflowName: wf\?\.name \|\| workflow, inputs: inputs \|\| \{\}, mock: !!state\.simulationOnly \|\| list\.some\(\(i\) => window\.BacklogSimulated\?\.isSimulatedIssue\(i\)\), group: list\.length > 1, reason, modeReason, origin, cost, estimated,/);
   assert.match(fn, /return skipped;/);
 });
 
