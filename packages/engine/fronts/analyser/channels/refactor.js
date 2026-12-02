@@ -395,7 +395,7 @@ module.exports = (ctx) => {
   async function planFinding(projectId, finding, issue) {
     const p = projectOf(projectId);
     const reason = `Refactor: ${finding.title || finding.kind}`;
-    if (!quickRule()) return enqueue(p, { number: Number(issue), source: 'quality', title: finding.title || finding.kind || '', files: filesOf(finding), reason });
+    if (!quickRule()) return queueForProductOwner(p,{ number: Number(issue), source: 'quality', title: finding.title || finding.kind || '', files: filesOf(finding), reason });
     const { stage, waiting } = await planIssue(p, { number: Number(issue), files: filesOf(finding), reason }, { prioritized: true });
     return { stage, waiting };
   }
@@ -406,7 +406,7 @@ module.exports = (ctx) => {
     const p = projectOf(projectId);
     if (quickRule()) return ctx.planSecurityIssue(p.id, { ...plan, prioritized: true });
     // `kind`: the run's kind (security-workflow.js runInputsOf), what the Product Owner's groups keep apart
-    return enqueue(p, { number: Number(plan.numbers[0]), ...(plan.local ? { local: true } : {}), source: 'security', kind: plan.inputs?.kind || '', title, files: plan.files || [], reason: plan.reason, findings: plan.findings || null, group });
+    return queueForProductOwner(p,{ number: Number(plan.numbers[0]), ...(plan.local ? { local: true } : {}), source: 'security', kind: plan.inputs?.kind || '', title, files: plan.files || [], reason: plan.reason, findings: plan.findings || null, group });
   };
 
   // ---- the prioritized queue (#161) ---------------------------------------------------------------
@@ -433,7 +433,7 @@ module.exports = (ctx) => {
     return live;
   }
   // an issue queued already is not queued again
-  function enqueue(p, entry) {
+  function queueForProductOwner(p, entry) {
     const list = liveQueue(p.id);
     if (!list.some((e) => entryKey(e) === entryKey(entry))) saveQueue(p.id, [...list, { ...entry, prioritizedAt: new Date().toISOString() }]);
     scheduleAutoPlan(p.id);
