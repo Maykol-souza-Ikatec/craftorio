@@ -390,7 +390,7 @@
     const path = ui.openFile;
     if (!path) return '';
     const diff = knownDiff(d, path);
-    if (diff) return fileDiffHtml(diff, null, path);
+    if (diff) return window.PullsDiff.fileHtml(diff, null, path);
     if (ui.fileLoading === path) return `<p class="muted small pulls-loading" data-testid="pull-diff-loading">${esc(L('diff_loading'))}</p>`;
     if (ui.fileError) return `<p class="pulls-error" role="alert" data-testid="pull-diff-error">${esc(L('diff_error', { error: ui.fileError }))}</p>`;
     return `<p class="muted small">${esc(L('diff_none'))}</p>`;
@@ -462,40 +462,6 @@
 
   // ---- Review -----------------------------------------------------------------------------------------
 
-  // #227: a file's diff (its path), each hunk and line with its test id and both line numbers ("" on the side it lacks):
-  // the Files changed tab's (the Review's own, with its comments, is diffHtml below)
-  function fileDiffHtml(diff, comment, path = '') {
-    const rows = diff.hunks.flatMap((h) => [{ kind: 'hunk', text: h.header }, ...h.lines]);
-    const n = (v) => esc(v ?? '');
-    const row = (l) => (l.kind === 'hunk'
-      ? `<div class="pulls-diff-line pulls-diff-hunk" data-testid="pull-diff-hunk"><span class="pulls-diff-n"></span><span class="pulls-diff-s"></span><span class="pulls-diff-t">${esc(l.text)}</span></div>`
-      : `<div class="pulls-diff-line pulls-diff-${esc(l.kind)}${comment && l.new === comment.line ? ' mark' : ''}" data-testid="pull-diff-line" data-kind="${esc(l.kind)}" data-old="${n(l.old)}" data-new="${n(l.new)}"><span class="pulls-diff-n">${n(l.kind === 'del' ? l.old : l.new)}</span><span class="pulls-diff-s">${{ add: '+', del: '−' }[l.kind] || ''}</span><span class="pulls-diff-t">${esc(l.text)}</span></div>`);
-    return `<div class="pulls-diff mono" data-testid="pull-diff" data-path="${esc(path)}" data-commit="${esc(diff.commit || '')}">${rows.map(row).join('')}</div>`;
-  }
-
-  // #228: the comment being written on a diff line: to the agent or straight to GitHub, its text, Add to the draft
-  function composerHtml(c) {
-    const to = (v, key) => `<button type="button" class="${c.to === v ? 'active' : ''}" aria-pressed="${c.to === v}" data-testid="pr-comment-to-${v}" data-pp-act="composer-to" data-value="${v}">${esc(L(key))}</button>`;
-    return `<div class="pulls-composer" data-testid="pr-comment-composer"><div class="pulls-composer-head"><span class="pulls-label">${esc(L('comment_on_line', { line: c.line }))}</span><div class="seg sm pulls-push" role="group" aria-label="${esc(L('send_to_label'))}">${to('agent', 'to_agent')}${ui.platform ? to(ui.platform, 'to_github') : ''}</div></div>
-        <label class="pulls-sr" for="pulls-pp-comment">${esc(L('comment_label'))}</label><textarea id="pulls-pp-comment" rows="2" data-pp-composer>${esc(c.body)}</textarea>
-        ${c.error ? `<p class="pulls-error" role="alert">${esc(c.error)}</p>` : ''}
-        <div class="pulls-composer-foot"><button type="button" class="btn sm" data-pp-act="composer-cancel">${esc(L('cancel'))}</button><button type="button" class="btn sm pulls-acc" data-testid="pr-comment-add" data-pp-act="composer-add"${ui.busy ? ' disabled' : ''}>${esc(L('add_to_draft'))}</button></div></div>`;
-  }
-
-  // one file's diff: each line with its number (the new side's, the old one for a removed line); a line of the new
-  // side has "Comment on line n" (shown on hover / focus), the composer under the line it comments, a drafted line marked
-  function diffHtml(diff, path, drafted) {
-    const rows = diff.hunks.flatMap((h) => [{ kind: 'hunk', text: h.header }, ...h.lines]);
-    return `<div class="pulls-diff mono">${rows.map((l) => {
-      if (l.kind === 'hunk') return `<div class="pulls-diff-line pulls-diff-hunk"><span class="pulls-diff-n"></span><span class="pulls-diff-s"></span><span class="pulls-diff-t">${esc(l.text)}</span></div>`;
-      const line = l.kind === 'del' ? null : l.new;
-      const mark = line != null && drafted.has(line) ? ' mark' : '';
-      const add = line != null ? `<button type="button" class="pulls-diff-c" data-testid="pr-diff-comment" data-pp-act="line-comment" data-line="${esc(line)}" aria-label="${esc(L('comment_on_line', { line }))}" title="${esc(L('comment_on_line', { line }))}">+</button>` : '';
-      const row = `<div class="pulls-diff-line pulls-diff-${l.kind}${mark}" data-testid="pr-diff-line" data-path="${esc(path)}" data-line="${esc(line ?? '')}"><span class="pulls-diff-n">${esc(l.kind === 'del' ? l.old : l.new ?? '')}</span><span class="pulls-diff-s">${add || ({ del: '−' }[l.kind] || '')}</span><span class="pulls-diff-t">${esc(l.text)}</span></div>`;
-      return ui.composer && ui.composer.path === path && ui.composer.line === line ? row + composerHtml(ui.composer) : row;
-    }).join('')}</div>`;
-  }
-
   // #228: the review draft: its count, each comment (where, to whom, its text, Remove), the review's kind and summary,
   // the refusal of the last send (role alert: the draft is kept), Send to the agents (a run's PR) and Publish on GitHub
   function draftHtml(d) {
@@ -537,7 +503,7 @@
     const diff = path ? d.diffs[path] || ui.fileDiffs[path] : null;
     const drafted = new Set(d.reviewDraft.comments.filter((c) => c.path === path).map((c) => c.line));
     const code = diff
-      ? `<div class="pulls-code-head"><span class="mono small text-cut" title="${esc(path)}">${esc(path)}</span>${diff.commit ? `<span class="muted small">${esc(L('commit_by', { sha: diff.commit }))}</span>` : ''}</div>${diffHtml(diff, path, drafted)}`
+      ? `<div class="pulls-code-head"><span class="mono small text-cut" title="${esc(path)}">${esc(path)}</span>${diff.commit ? `<span class="muted small">${esc(L('commit_by', { sha: diff.commit }))}</span>` : ''}</div>${window.PullsDiff.reviewHtml(diff, path, drafted, { L, composer: ui.composer, platform: ui.platform, busy: ui.busy })}`
       : `<p class="muted">${esc(L('review_empty'))}</p>`;
     return `${back}
       <div class="pulls-pp-head"><div><h2>${esc(L('review_title'))}</h2><p class="muted small">${esc(L('review_summary', { files: d.files.length, seen: d.files.filter((f) => f.viewed).length, commits: since.commits.length }))}</p></div></div>
@@ -604,14 +570,20 @@
       if (previewBox) draw(previewBox);
       return;
     }
+    keepPage(project, page, { more, failed, projectId });
+    if (!more && ui.pendingUrl && !ui.error) { await openPending(); return; }
+    if (previewBox) draw(previewBox);
+  }
+
+  // the page read by load(): its PRs (added after the current ones with `more`), counts, platform, cursor, the error and
+  // the reason of an empty list (pulls:list's no_remote / no_cli; no_project without a project in the header)
+  function keepPage(project, page, { more, failed, projectId }) {
     ui.error = failed || project?.error || null;
     ui.pulls = more ? [...ui.pulls, ...page.filter((p) => !ui.pulls.some((q) => q.number === p.number))] : page;
     ui.counts = project?.counts || ui.counts;
     ui.platform = project?.platform || ui.platform;
     ui.reason = projectId ? project?.reason || null : 'no_project';
     ui.cursor = project?.nextCursor || null;
-    if (!more && ui.pendingUrl && !ui.error) { await openPending(); return; }
-    if (previewBox) draw(previewBox);
   }
 
   // #231: the PR the run's card asked for: selected, its Details open. One outside the open list is searched by its

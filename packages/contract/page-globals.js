@@ -85,6 +85,7 @@ var api;
 /** @type {PageObject} */ var ProjectsView;
 /** @type {PageObject} */ var ProjectWizard;
 /** @type {PageObject} */ var PullsActions;
+/** @type {PageObject} */ var PullsDiff;
 /** @type {PageObject} */ var PullsPreview;
 /** @type {PageObject} */ var PullsView;
 /** @type {PageFunction} */ var ProjectWizardActivity;

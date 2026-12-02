@@ -42,6 +42,7 @@ const CHECKED = [
   'fronts/build/views/projects/project-wizard-repos.js',
   'fronts/build/views/projects/project-wizard.js',
   'fronts/build/views/pulls/pulls-actions.js',
+  'fronts/build/views/pulls/pulls-diff.js',
   'fronts/build/views/pulls/pulls-preview.js',
   'fronts/build/views/run/run-header.js',
   'fronts/build/views/run/run-security-notes.js',
