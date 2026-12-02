@@ -21,11 +21,17 @@ test('#229 checkRunOf reads the run and the job of a GitHub Actions link, null f
   );
 });
 
-test('#229 readPullChecks without a runner answers the checks with log null and the PR\'s branch', async () => {
+test('#229 readPullChecks without a runner answers the checks with log null, the PR\'s branch, an open state and no fork', async () => {
   const reader = async () => ({
     headRefName: 'fix/x',
     statusCheckRollup: [{ name: 'lint', status: 'COMPLETED', conclusion: 'FAILURE', startedAt: '2026-11-20T09:00:00Z', completedAt: '2026-11-20T09:00:10Z', detailsUrl: 'https://github.com/o/r/actions/runs/1/job/2' }],
   });
   const r = await readPullChecks({ url: 'https://github.com/o/r/pull/3' }, { reader });
-  assert.deepEqual(r, { head: 'fix/x', checks: [{ name: 'lint', bucket: 'fail', durationSec: 10, url: 'https://github.com/o/r/actions/runs/1/job/2', log: null }] });
+  assert.deepEqual(r, { head: 'fix/x', state: 'open', fork: false, checks: [{ name: 'lint', bucket: 'fail', durationSec: 10, url: 'https://github.com/o/r/actions/runs/1/job/2', log: null }] });
+});
+
+test('#229 readPullChecks reports a merged PR\'s state in lower case and a fork\'s branch', async () => {
+  const reader = async () => ({ headRefName: 'patch-1', state: 'MERGED', isCrossRepository: true, statusCheckRollup: [] });
+  const r = await readPullChecks({ url: 'https://github.com/o/r/pull/4' }, { reader });
+  assert.deepEqual([r.state, r.fork, r.head, r.checks.length], ['merged', true, 'patch-1', 0]);
 });
