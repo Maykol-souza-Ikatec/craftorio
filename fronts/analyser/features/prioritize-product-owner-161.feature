@@ -21,6 +21,7 @@ Feature: Prioritized findings wait for the Product Owner, who plans them into th
     Given the app is open
     And the workspace has a git project "billing-service" with a JavaScript and a Python file and a saved architecture report with high, medium and low findings
     And the backlog of "billing-service" has the open issue "Change the discount rule" whose body cites "src/billing.js"
+    And the backlog of "billing-service" has the open issue "Round the export totals" whose body cites "tools/export.py"
     And the roadmap of "billing-service" has the planned stage "Billing fixes" with the items "Change the discount rule" and "Round the export totals"
     When I open "Projects" in the sidebar
     And I open the project "billing-service" from the Projects screen
@@ -39,6 +40,7 @@ Feature: Prioritized findings wait for the Product Owner, who plans them into th
     Given the app is open
     And the workspace has a git project "billing-service" with a JavaScript and a Python file and a saved architecture report with high, medium and low findings
     And the backlog of "billing-service" has the open issue "Change the discount rule" whose body cites "src/billing.js"
+    And the backlog of "billing-service" has the open issue "Round the export totals" whose body cites "tools/export.py"
     And the roadmap of "billing-service" has the planned stage "Billing fixes" with the items "Change the discount rule" and "Round the export totals"
     When I open "Projects" in the sidebar
     And I open the project "billing-service" from the Projects screen
