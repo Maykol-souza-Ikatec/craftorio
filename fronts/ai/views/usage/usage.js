@@ -51,12 +51,15 @@ function planBlock(p, u) {
 function orchestratorSplit(p) {
   const o = p.orchestrator;
   if (!o) return '';
-  const total = p.month?.tokens?.total || 0;
-  const part = o.tokens?.total || 0;
+  // #143: in Tokens mode the share and the figure are input + output (ioTok), with no US$ beside them
+  const inTokens = costInTokens();
+  const total = inTokens ? ioTok(p.month?.tokens) : p.month?.tokens?.total || 0;
+  const part = inTokens ? ioTok(o.tokens) : o.tokens?.total || 0;
   const pct = total ? Math.min(100, (part / total) * 100) : 0;
+  const figure = inTokens ? fmtTokCost(part) : `${fmtTok(part)} ${t('usage.tok')} ${fmtUsd(o.costUsd, o.costApprox)}`;
   return `<div class="u-orch">
     <div class="split-bar" title="${t('usage.orchestrator_share_of_this_month_s')}"><span style="width:${pct.toFixed(1)}%"></span></div>
-    <span class="small muted">${t('usage.of_which_orchestrator')} <b class="mono">${fmtTok(part)} ${t('usage.tok')} ${fmtUsd(o.costUsd, o.costApprox)}</b>${total ? ` (${pct < 1 && part ? '&lt;1' : Math.round(pct)}%)` : ''}</span>
+    <span class="small muted">${t('usage.of_which_orchestrator')} <b class="mono">${figure}</b>${total ? ` (${pct < 1 && part ? '&lt;1' : Math.round(pct)}%)` : ''}</span>
   </div>`;
 }
 

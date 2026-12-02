@@ -20,6 +20,7 @@ const SUMMARY = ['..', '..', '..', 'packages', 'shared', 'roadmap-summary.js'];
 
 function load() {
   const out = H.loadRoadmap();
+  out.sandbox.state.settings = { costUnit: 'dollars' }; // #143: these tests read the costs in US$
   if (H.exists(...SUMMARY)) vm.runInContext(H.read(...SUMMARY), out.sandbox);
   vm.runInContext(H.read('views', 'backlog', 'backlog-live.js'), out.sandbox); // #750: statsHtml, the numbers band
   return out;

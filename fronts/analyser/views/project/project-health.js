@@ -194,7 +194,7 @@
   // the report's estimate (architecture:estimate), on "Run the report again" and on Refresh (#137)
   // #143: in tokens (Show costs in) when the estimate has them, else in US$ as before
   const estimateAmount = (e) => {
-    if ((typeof state !== 'undefined' ? state?.settings?.costUnit : null) !== 'dollars' && e?.tokens != null) return t('usage_widget.tokens_figure', { figure: window.I18n.formatTokens(e.tokens) });
+    if (window.I18n.costsInTokens(typeof state !== 'undefined' ? state?.settings : null) && e?.tokens != null) return window.I18n.formatTokenCost(e.tokens);
     return e?.usd != null ? `US$ ${Number(e.usd).toFixed(2)}` : null;
   };
   const estimateText = () => (estimateAmount(cur.estimate) ? `≈ ${estimateAmount(cur.estimate)}` : t('project_architecture.no_estimate_yet'));

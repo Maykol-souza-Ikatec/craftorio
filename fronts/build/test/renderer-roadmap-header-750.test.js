@@ -40,6 +40,7 @@ const VIEW = { showAll: true, since: '24h' };
 
 function load({ dev = false } = {}) {
   const out = H.loadRoadmap();
+  out.sandbox.state.settings = { costUnit: 'dollars' }; // #143: these tests read the costs in US$
   out.sandbox.navigator = { platform: 'linux' };
   out.sandbox.api.platform = 'linux';
   out.sandbox.devMode = () => dev;

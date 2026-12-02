@@ -339,18 +339,11 @@
     const i = issueOf(n), label = (i && globalThis.RoadmapModel?.issueLabel?.(i)) || `#${n}`; // #207: "L-n" for a local issue
     return i?.url ? `<a class="badge po-issue" href="${esc(i.url)}" target="_blank" rel="noopener" title="${esc(i.title)}">${esc(label)}</a>` : `<span class="badge po-issue">${esc(label)}</span>`;
   };
-  // #215: the time as the roadmap shows it ("1 h 45 min"); the roadmap's history estimate first
-  const minutesOf = (g) => g.costEstimate?.minutes ?? g.estimate?.minutes;
-  // #143: the history estimate in the unit of Settings › Show costs in (I18n.costsInTokens); null when that
-  // unit is unknown (a Codex-only history has no US$, one from before #143 no tokens): no estimate then
-  const costText = (e) => {
-    if (I18n.costsInTokens(typeof state !== 'undefined' ? state?.settings : null)) return e.tokens != null ? I18n.formatTokenCost(e.tokens, undefined, true) : null;
-    return e.usd != null ? `≈ $${Number(e.usd).toFixed(2)}` : null;
-  };
+  const minutesOf = (g) => g.costEstimate?.minutes ?? g.estimate?.minutes; // #215: the time as the roadmap shows it ("1 h 45 min"), the history estimate first
+  const costText = (e) => (!e ? null : I18n.costsInTokens(typeof state !== 'undefined' ? state?.settings : null) ? (e.tokens != null ? I18n.formatTokenCost(e.tokens, undefined, true) : null) : e.usd != null ? `≈ $${Number(e.usd).toFixed(2)}` : null); // #143: in the Show costs in unit; null when unknown (Codex-only: no US$; pre-#143: no tokens)
   const sizeText = (g) => {
     const time = minutesOf(g) != null ? `≈ ${Estimates.formatMinutes(minutesOf(g))} · ` : '';
-    const cost = g.costEstimate ? costText(g.costEstimate) : null;
-    const est = cost
+    const cost = costText(g.costEstimate), est = cost
       ? `${time}${cost} <span class="muted" title="${esc(g.costEstimate.basis)}">${t(g.costEstimate.estimated ? 'backlog_po.estimate_from_past_runs_and_token_prices' : 'backlog_po.estimate_from_past_runs', { count: g.costEstimate.runs })}</span>`
       : g.estimate
       ? `${time}≈ $${Number(g.estimate.costUsd).toFixed(2)} <span class="muted">${t('backlog_po.estimate_from_basis', { basis: esc(g.estimate.basis) })}</span>`

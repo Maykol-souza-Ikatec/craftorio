@@ -6886,6 +6886,7 @@
   "settings.budget.night_label": "Orçamento noturno em USD",
   "settings.budget.night_tokens": "Orçamento noturno (tokens)",
   "settings.budget.no_cap": "sem teto",
+  "settings.budget.other_unit": "Um teto definido na outra unidade continua valendo: {cap}",
   "settings.budget.title": "Orçamento",
   "settings.build.clear": "Limpar cache de build",
   "settings.build.cleared": "Removidas {entries} ({size}){kept}.",

@@ -6886,6 +6886,7 @@
   "settings.budget.night_label": "Nightly budget in USD",
   "settings.budget.night_tokens": "Nightly budget (tokens)",
   "settings.budget.no_cap": "no cap",
+  "settings.budget.other_unit": "A cap set in the other unit still applies: {cap}",
   "settings.budget.title": "Budget",
   "settings.build.clear": "Clear build cache",
   "settings.build.cleared": "Cleared {entries} ({size}){kept}.",

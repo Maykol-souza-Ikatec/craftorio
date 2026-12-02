@@ -598,6 +598,7 @@ function childRunsStrip(r) {
 }
 
 // What a run's child runs cost so far (#175): the finished ones, their own children included.
+// #143 assumption: childRuns[] carry only US$, so Tokens mode hides their cost; a run's tokens are its own sessions' (actualTokens too).
 const childRunsCost = (r) => (r?.childRuns || []).reduce((a, c) => a + (+c.cost_usd || 0), 0);
 const childRunsCostText = (r) => fmtCost(childRunsCost(r), r.childRuns.some((c) => c.cost_approx)); // #72
 

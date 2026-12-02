@@ -35,9 +35,10 @@
   const seedText = (row, field) => window.I18n.translated(`project_seeds.${field}_${String(row.id).replace(/-/g, '_')}`, row[field]);
   // #143 Show costs in (state.settings.costUnit): tokens (input + output, the cache left out) unless the
   // user chose dollars; a run recorded before #143 has no tokens and keeps its US$
-  const inTokens = () => state?.settings?.costUnit !== 'dollars';
-  const tokensText = (n) => t('usage_widget.tokens_figure', { figure: window.I18n.formatTokens(n) });
-  const runTokens = (r) => (r.tokens ? (Number(r.tokens.input) || 0) + (Number(r.tokens.output) || 0) : null);
+  // (the shared rules: I18n.costsInTokens / formatTokenCost, SessionCost.tokenFigure where the page loads it)
+  const inTokens = () => window.I18n.costsInTokens(typeof state !== 'undefined' ? state?.settings : null);
+  const tokensText = (n) => window.I18n.formatTokenCost(n);
+  const runTokens = (r) => (!r.tokens ? null : window.SessionCost ? window.SessionCost.tokenFigure(r.tokens).total : (Number(r.tokens.input) || 0) + (Number(r.tokens.output) || 0));
   const amountText = (r) => (inTokens() && runTokens(r) != null ? tokensText(runTokens(r)) : r.costUsd == null ? t('project_seeds.cost_unknown') : fmtUsd(r.costUsd));
   const costText = (r) => (r.simulated ? t('project_seeds.cost_simulated') : r.source === 'tool' || r.costUsd === 0 ? t('project_seeds.cost_free') : amountText(r));
   // an estimate ({ costUsd, tokens }): its amount as the setting says, or null when unknown

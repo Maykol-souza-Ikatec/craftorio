@@ -334,19 +334,35 @@ async function saveLiveSettings() {
 
 // #143 Show costs in (settings.costUnit, 'tokens' by default): the radio group of General; the
 // budget fields below read and write the cap of the chosen unit (the other unit's cap keeps working).
-const inTokens = () => (state.settings.costUnit || 'tokens') !== 'dollars';
+const inTokens = () => I18n.costsInTokens(state.settings);
 function renderCostUnit() {
   const unit = inTokens() ? 'tokens' : 'dollars';
   document.querySelectorAll('#set-cost-unit input[name="cost-unit"]').forEach((el) => (el.checked = el.value === unit));
 }
-// a budget field's label and accessible name for the chosen unit
-function budgetLabel(sel, key) {
+// a budget field's visible label and accessible name for the chosen unit (in dollars, the markup's own texts), and a
+// muted note with the other unit's cap when one is set, since it keeps working (budget.js checks both)
+function budgetLabel(sel, { label, aria, other }) {
   const el = $(sel);
   if (!el) return;
-  const b = el.closest('.s-row')?.querySelector('.s-label b');
-  if (b) b.textContent = t(key);
-  el.setAttribute('aria-label', t(key));
+  const box = el.closest('.s-row')?.querySelector('.s-label');
+  const b = box?.querySelector('b');
+  if (b) b.textContent = t(label);
+  el.setAttribute('aria-label', t(aria || label));
+  let note = box?.querySelector('[data-budget-other]');
+  if (!note && box && other) {
+    note = document.createElement('small');
+    note.className = 'muted';
+    note.setAttribute('data-budget-other', '');
+    note.setAttribute('data-testid', 'budget-other-unit');
+    box.appendChild(note);
+  }
+  if (note) {
+    note.textContent = other ? t('settings.budget.other_unit', { cap: other }) : '';
+    note.hidden = !other;
+  }
 }
+// the other unit's cap as text, '' when none
+const otherCap = (tokens, usd) => (inTokens() ? (Number(usd) > 0 ? fmtUsd(usd) : '') : Number(tokens) > 0 ? I18n.formatTokenCost(tokens) : '');
 
 // Settings › General › Budget (settings.budget, packages/engine/domains/usage/budget.js, #206): the daily and nightly caps in
 // USD (empty or 0: no cap), or in tokens (#143), saved together; a "Raise for today" (`raised`) is kept.
@@ -356,8 +372,8 @@ function renderBudgetSettings() {
   $('#set-budget-day').value = (tokens ? b.dailyTokens : b.dailyUsd) || '';
   $('#set-budget-night').value = (tokens ? b.nightlyTokens : b.nightlyUsd) || '';
   for (const sel of ['#set-budget-day', '#set-budget-night']) $(sel).max = tokens ? 1e10 : 100000;
-  budgetLabel('#set-budget-day', tokens ? 'settings.daily_budget_tokens' : 'settings.budget.day_label');
-  budgetLabel('#set-budget-night', tokens ? 'settings.budget.night_tokens' : 'settings.budget.night_label');
+  budgetLabel('#set-budget-day', tokens ? { label: 'settings.daily_budget_tokens', other: otherCap(b.dailyTokens, b.dailyUsd) } : { label: 'settings.daily_budget', aria: 'settings.budget.day_label', other: otherCap(b.dailyTokens, b.dailyUsd) });
+  budgetLabel('#set-budget-night', tokens ? { label: 'settings.budget.night_tokens', other: otherCap(b.nightlyTokens, b.nightlyUsd) } : { label: 'settings.budget.night', aria: 'settings.budget.night_label', other: otherCap(b.nightlyTokens, b.nightlyUsd) });
 }
 
 async function saveBudgetSettings() {
@@ -382,7 +398,10 @@ function renderOracleSettings() {
   $('#set-oracle-budget').value = tokens ? (o.dailyBudgetTokens || '') : (o.dailyBudgetUsd ?? 20);
   $('#set-oracle-budget').step = tokens ? '1000' : '0.5';
   $('#set-oracle-budget').max = tokens ? 1e10 : 10000;
-  budgetLabel('#set-oracle-budget', tokens ? 'settings.daily_budget_tokens' : 'settings.oracle.budget_label');
+  // the Oracle's US$ budget defaults to 20 (oracle.js) when none is saved: that default shows as the other unit's cap
+  budgetLabel('#set-oracle-budget', tokens
+    ? { label: 'settings.daily_budget_tokens', other: otherCap(o.dailyBudgetTokens, o.dailyBudgetUsd ?? 20) }
+    : { label: 'settings.daily_budget', aria: 'settings.oracle.budget_label', other: otherCap(o.dailyBudgetTokens, o.dailyBudgetUsd) });
   $('#set-oracle-compact').value = o.compactAtTokens || 150000;
   const park = $('#set-oracle-park');
   if (park) park.value = o.parkAfterMinutes ?? 15;
@@ -740,6 +759,8 @@ registerView({
       renderCostUnit();
       renderBudgetSettings();
       renderOracleSettings();
+      // the top bar's counter, visible on this screen, follows at once (usage-widget.js)
+      if (typeof renderUsageWidget === 'function' && $('#usage-widget')) renderUsageWidget();
     };
     $('#set-backlog-platform').onchange = async (e) => { state.settings = await api.setSettings({ backlogPlatform: e.target.value }); };
     $('#set-backlog-refresh').onchange = async (e) => { state.settings = await api.setSettings({ backlogRefreshHours: Number(e.target.value) || 0 }); };
