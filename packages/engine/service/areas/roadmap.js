@@ -496,8 +496,9 @@ module.exports = (ctx) => {
   }
 
   // #38: a real start of an item with a simulated local issue throws (the item records it). By issueKey against the
-  // local backlog: the item's copy of an issue may not carry the flag.
-  function refuseSimulatedStart(projectId, open) {
+  // local backlog: the item's copy of an issue may not carry the flag. A simulated start (`mock`) is never refused.
+  function refuseSimulatedStart(projectId, open, mock) {
+    if (mock) return;
     const simulated = new Set((localIssues.readLocalIssues(ctx.ws.backlog, projectId) || []).filter((i) => i.simulated).map((i) => RoadmapModel.issueKey({ ...i, local: true })));
     const refusal = localIssues.simulatedRefusal(open.map((i) => (simulated.has(RoadmapModel.issueKey(i)) ? { ...i, simulated: true } : i)), RoadmapModel.issueLabel);
     if (refusal) throw clientError(`${refusal} Start it as a simulated run, or remove the simulated issues.`);
@@ -563,7 +564,7 @@ module.exports = (ctx) => {
           roadmapAgain = true;
           continue;
         }
-        if (!mockOf(item)) refuseSimulatedStart(projectId, open);
+        refuseSimulatedStart(projectId, open, mockOf(item));
         const run = { ...item, ...open[0], ...(open.length > 1 ? { issues: open } : { issues: undefined }) };
         const inputs = backlog.runInputs(run, wf, project.folder, seedRuns.runDefaultsNow(ctx, project));
         const baseNotices = await localBaseNotices({ file: item.workflow, inputs, project, mock: mockOf(item) }, basesChecked);
