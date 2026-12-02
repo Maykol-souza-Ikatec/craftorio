@@ -290,12 +290,15 @@ const previewEntry = (page, number) => previewEntries(page).and(page.locator(`[d
 const stateTab = (page, state) => screen(page).getByTestId('pulls-preview-state-tab').and(page.locator(`[data-state="${String(state).toLowerCase()}"]`));
 const HOUR = 60 * MINUTE;
 
-// a row of the table → gh's `pr view --json` answer; an open one is ready to merge (#812's fields)
+// a row of the table → gh's `pr view --json` answer; an open one is ready to merge (#812's fields).
+// #226: its detail fields too: body, labels, createdAt and reviews (the PR's side of the timeline); a row with
+// `run` "yes" says "Closes #<issue>" and has ana's request for changes before the run's fix round; a row with a
+// `read error` carries it as e2eReadError (the fake platform fails that pull request's detail with it)
 function pullInState(e2e, row) {
   const number = Number(row.number);
   const state = String(row.state || 'open').trim().toLowerCase();
   expect(['open', 'merged', 'closed'], `a pull request's state (open, merged, closed): "${row.state}"`).toContain(state);
-  const open = pullOf(e2e, { ...row, state: 'ready to merge' });
+  const open = { ...pullOf(e2e, { ...row, state: 'ready to merge' }), ...detailFieldsOf(row, number) };
   if (state === 'open') return open;
   const at = new Date(Date.now() - Number(row['hours ago'] || 1) * HOUR).toISOString();
   const by = String(row.by || '').trim() || 'e2e-owner';
@@ -303,11 +306,75 @@ function pullInState(e2e, row) {
   return { ...open, number, state: 'CLOSED', closedAt: at, mergedAt: null, mergedBy: null };
 }
 
+// #226: minutes ago of a run's story (writeStoryRunOf) and its pull request's events, in time order
+const STORY = { started: 300, gateAsked: 240, gateApproved: 235, opened: 230, changesAsked: 180, fixAsked: 170, fixed: 150, approved: 60, finished: 30 };
+const ago = (min) => new Date(Date.now() - min * MINUTE).toISOString();
+const issueOf = (number) => 3000 + number;
+const yes = (cell) => /^yes$/i.test(String(cell || '').trim());
+
+function detailFieldsOf(row, number) {
+  const run = yes(row.run);
+  const labels = String(row.labels || '').split(',').map((l) => l.trim()).filter(Boolean).map((name) => ({ name }));
+  const review = (state, min, body) => ({ id: `PRR_${number}_${min}`, author: { login: 'ana' }, state, body, submittedAt: ago(min) });
+  const reviews = run
+    ? [review('CHANGES_REQUESTED', STORY.changesAsked, 'Please answer 503 while the database is down.'), review('APPROVED', STORY.approved, '')]
+    : [review('APPROVED', 20, '')];
+  const readError = String(row['read error'] || '').trim();
+  return {
+    body: run ? `Closes #${issueOf(number)}. ${row.title}.` : `${row.title}.`,
+    labels,
+    createdAt: ago(run ? STORY.opened : 120),
+    reviews,
+    reviewRequests: [],
+    ...(readError ? { e2eReadError: readError } : {}),
+  };
+}
+
+// The run of Feature (Remote, Validated) that opened the pull request, with a gate and a fix round (#226): its
+// events are the run's side of the details' timeline. Remembered in e2e.pullRuns[number] = { runId, issue,
+// gates: { <step id>: <answered at> } }
+function writeStoryRunOf(e2e, pull) {
+  const startedAt = ago(STORY.started);
+  const stamp = startedAt.replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
+  const runId = `${stamp}-pr${pull.number}`;
+  const runDir = path.join(e2e.scratch, 'workspace', 'runs', runId);
+  const { name: workflow, file } = workflows.FEATURE;
+  const inputs = { ...workflows.REMOTE, ...workflows.VALIDATED };
+  const number = issueOf(pull.number);
+  const issue = { number, url: `${e2e.project.repo}/issues/${number}`, title: pull.title, body: `A small change for the scenarios of #226: ${pull.title}.`, knownPullRequests: [] };
+  const summary = {
+    run_id: runId, workflow, project_id: e2e.project.id, status: 'success', mock: false, started_at: startedAt, finished_at: ago(STORY.finished), inputs, issues: [issue], sessions: [],
+  };
+  const gate = 'developer_check';
+  const fix = { step_id: 'pr_monitor', url: pull.url, round: 1, ids: [`review:PRR_${pull.number}_${STORY.changesAsked}`], note: '', requests: [{ kind: 'changes_requested', author: 'ana' }] };
+  const events = [
+    { ts: startedAt, type: 'workflow.started', workflow, file, project_id: e2e.project.id, inputs, issues: [issue], mock: false, run_dir: runDir },
+    { ts: ago(STORY.gateAsked), type: 'step.started', step_id: gate, step_type: 'human_approval' },
+    { ts: ago(STORY.gateAsked), type: 'approval.requested', step_id: gate, approval_id: `gate-${gate}-226`, message: 'The developer finished the implementation. Try it before the review and the tests run.' },
+    { ts: ago(STORY.gateApproved), type: 'approval.resolved', step_id: gate, approval_id: `gate-${gate}-226`, choice: 'continue', by: 'e2e-owner', wait_ms: (STORY.gateAsked - STORY.gateApproved) * MINUTE },
+    { ts: ago(STORY.gateApproved), type: 'step.finished', step_id: gate, duration_ms: (STORY.gateAsked - STORY.gateApproved) * MINUTE },
+    { ts: ago(STORY.gateApproved), type: 'step.started', step_id: 'pr_open', step_type: 'action' },
+    { ts: ago(STORY.opened), type: 'step.finished', step_id: 'pr_open', duration_ms: (STORY.gateApproved - STORY.opened) * MINUTE, output: { pr_url: pull.url, pr_number: pull.number } },
+    { ts: ago(STORY.opened), type: 'step.started', step_id: 'pr_monitor', step_type: 'pr_monitor' },
+    { ts: ago(STORY.fixAsked), type: 'pr.fix', ...fix, status: 'requested', by: 'e2e-owner' },
+    { ts: ago(STORY.fixed), type: 'pr.fix', ...fix, status: 'fixed', commit: `e2e226fix${pull.number}`, tokens: 12400 },
+    { ts: ago(STORY.finished), type: 'step.finished', step_id: 'pr_monitor', duration_ms: (STORY.opened - STORY.finished) * MINUTE, output: { state: 'open', url: pull.url } },
+    { ts: ago(STORY.finished), type: 'workflow.finished', status: 'success', summary },
+  ];
+  fs.mkdirSync(runDir, { recursive: true });
+  fs.writeFileSync(path.join(runDir, 'events.jsonl'), `${events.map((e, i) => JSON.stringify({ seq: i + 1, run_id: runId, ...e })).join('\n')}\n`);
+  fs.writeFileSync(path.join(runDir, 'summary.json'), JSON.stringify(summary));
+  (e2e.pullRuns ||= {})[pull.number] = { runId, issue: number, gates: { [gate]: events[3].ts } };
+}
+
 // | number | title | author | state (open / merged / closed) | by (who merged it) | hours ago (when) |
+// #226, optional: | labels (comma-separated) | run (yes: a run opened it) | read error (its detail fails with it) |
 Given('the app is open with these pull requests on the platform:', async ({ e2e }, table) => {
   await e2e.open({ env: { CRAFTORIO_E2E_PR_FILE: PR_FILE } });
-  const pulls = table.hashes().map((row) => pullInState(e2e, row));
+  const rows = table.hashes();
+  const pulls = rows.map((row) => pullInState(e2e, row));
   writePulls(e2e, pulls);
+  rows.forEach((row, i) => { if (yes(row.run)) writeStoryRunOf(e2e, pulls[i]); });
   e2e.pulls = pulls;
   await reloadWithPulls(e2e);
 });
@@ -329,7 +396,9 @@ Then('the Preview\'s state tabs read:', async ({ e2e }, table) => {
   }
 });
 
+// from a pull request's details (#226) it goes back to the list first
 When('I open the Preview\'s {string} tab', async ({ e2e }, state) => {
+  await backToList(e2e.window);
   await stateTab(e2e.window, state).click({ timeout: READ_TIMEOUT });
 });
 
@@ -374,4 +443,130 @@ Then('the Preview says no pull request matches', async ({ e2e }) => {
   const empty = preview(e2e.window).getByTestId('pulls-preview-empty');
   await expect(empty).toBeVisible({ timeout: READ_TIMEOUT });
   await expect(empty).toContainText(/no pull request matches/i);
+});
+
+// ---- #226: a pull request's details (pulls:detail) -------------------------------------------------------
+//
+// What the details expose (the renderer's contract for these steps; pulls-preview.js detailsHtml):
+// - data-testid="pulls-preview-details"      the selected pull request's "PR details" button (exists)
+// - the details' "← Preview list" button      a button whose name starts with "←" (exists)
+// - data-testid="pull-detail-head"           NEW: the header: the title, the body, the labels and reviewers; in it
+//   data-testid="pull-detail-label"          NEW: one per label, its name
+//   data-testid="pull-detail-reviewer"       NEW: one per reviewer, its login (and its review state)
+//   the "GitHub ↗" link                       a link whose name starts with "GitHub", href the pull request's URL
+// - data-testid="pull-detail-run"            NEW: the run that opened it, absent for a pull request no run opened;
+//                                            data-run-id="<run id>", its text has the workflow and "#<issue>"; in it
+//   data-testid="pull-detail-gate"           NEW: one per gate, data-status="approved | passed | failed | waiting",
+//                                            data-at="<ISO time>", its text the gate's name and who
+//   data-testid="pull-detail-fix-rounds"     NEW: "<used> of <max>" fix rounds
+// - data-testid="pull-detail-timeline"       NEW: the run's and the pull request's events in time order; in it
+//   data-testid="pull-detail-event"          NEW: one per event, data-kind="run_started | gate | opened | checks |
+//                                            review | fix_round | commit | comment" (mock-data.js's kinds)
+//   data-testid="pull-detail-actor"          NEW: inside each event, who did it
+// - data-testid="pull-detail-error"          NEW: the details of a pull request that cannot be read: why (the
+//                                            platform's message), role="alert"
+
+const detailHead = (page) => preview(page).getByTestId('pull-detail-head');
+const detailRun = (page) => preview(page).getByTestId('pull-detail-run');
+const backButton = (page) => preview(page).getByRole('button', { name: /^←/ });
+
+// from the details (or the review) back to the Preview's list; nothing to do on the list
+async function backToList(page) {
+  if (await backButton(page).first().isVisible().catch(() => false)) {
+    await backButton(page).first().click();
+    if (await backButton(page).first().isVisible().catch(() => false)) await backButton(page).first().click(); // review → details → list
+  }
+}
+
+When('I open the details of the pull request #{int} in the Preview', async ({ e2e }, number) => {
+  const page = e2e.window;
+  await expect(preview(page)).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await backToList(page);
+  const entry = previewEntry(page, number);
+  await expect(entry, `the pull request #${number} in the Preview`).toHaveCount(1, { timeout: READ_TIMEOUT });
+  await entry.click();
+  await preview(page).getByTestId('pulls-preview-details').click({ timeout: READ_TIMEOUT });
+  await expect(backButton(page).first()).toBeVisible({ timeout: READ_TIMEOUT });
+});
+
+// | title | body | labels (comma-separated) | reviewers (comma-separated) | GitHub (the link's URL) |, one per row
+Then('the pull request\'s details read:', async ({ e2e }, table) => {
+  const page = e2e.window;
+  const want = table.rowsHash();
+  const head = detailHead(page);
+  await expect(head).toBeVisible({ timeout: READ_TIMEOUT });
+  const list = (cell) => String(cell || '').split(',').map((x) => x.trim()).filter(Boolean);
+  if (want.title) await expect(head).toContainText(want.title);
+  if (want.body) await expect(head).toContainText(want.body, { timeout: READ_TIMEOUT });
+  for (const label of list(want.labels)) await expect(head.getByTestId('pull-detail-label').filter({ hasText: label }), `the label "${label}"`).toHaveCount(1);
+  for (const who of list(want.reviewers)) await expect(head.getByTestId('pull-detail-reviewer').filter({ hasText: who }), `the reviewer "${who}"`).toHaveCount(1);
+  if (want.GitHub) {
+    const link = preview(page).getByRole('link', { name: /^GitHub/ }).first();
+    await expect(link).toBeVisible();
+    await expect(link).toHaveAttribute('href', want.GitHub);
+  }
+});
+
+// | gate | status | by |: the gate's name in words ("developer check" for developer_check); data-at is when it was
+// answered in the run's events
+Then('the details show the run that opened the pull request, workflow {string} for the issue #{int}, {int} of {int} fix rounds used, and its gates:', async ({ e2e }, workflow, issue, used, max, table) => {
+  const page = e2e.window;
+  const run = detailRun(page);
+  await expect(run, 'the run panel').toBeVisible({ timeout: READ_TIMEOUT });
+  const seeded = Object.values(e2e.pullRuns || {}).find((r) => r.issue === issue);
+  if (seeded) await expect(run).toHaveAttribute('data-run-id', seeded.runId);
+  await expect(run).toContainText(new RegExp(`\\b${escapeRe(workflow)}\\b`, 'i'));
+  await expect(run).toContainText(`#${issue}`);
+  await expect(run.getByTestId('pull-detail-fix-rounds')).toContainText(new RegExp(`\\b${used}\\s*(of|/)\\s*${max}\\b`));
+  for (const row of table.hashes()) {
+    const name = new RegExp(row.gate.trim().split(/[\s_]+/).map(escapeRe).join('[\\s_-]+'), 'i');
+    const gate = run.getByTestId('pull-detail-gate').filter({ hasText: name });
+    await expect(gate, `the gate "${row.gate}"`).toHaveCount(1);
+    await expect(gate).toHaveAttribute('data-status', row.status.trim());
+    await expect(gate).toContainText(row.by.trim());
+    await expect(gate).toHaveAttribute('data-at', /^\d{4}-\d{2}-\d{2}T/);
+    const answered = seeded?.gates?.[row.gate.trim().toLowerCase().replace(/[\s-]+/g, '_')];
+    if (answered) expect(Math.abs(Date.parse(await gate.getAttribute('data-at')) - Date.parse(answered)), `the gate "${row.gate}" says when it was answered`).toBeLessThan(MINUTE);
+  }
+});
+
+Then('the details show no run', async ({ e2e }) => {
+  const page = e2e.window;
+  await expect(detailHead(page)).toBeVisible({ timeout: READ_TIMEOUT });
+  await expect(preview(page).getByTestId('pull-detail-timeline')).toBeVisible({ timeout: READ_TIMEOUT });
+  await expect(detailRun(page)).toHaveCount(0);
+  await expect(preview(page).getByTestId('pull-detail-gate')).toHaveCount(0);
+});
+
+// | event (run started, gate, opened, checks, review, fix round, commit, comment) | actor (empty: any) |: these
+// events appear in this order (other events may sit between them), each with its actor
+Then('the details\' timeline holds, in time order:', async ({ e2e }, table) => {
+  const page = e2e.window;
+  const timeline = preview(page).getByTestId('pull-detail-timeline');
+  await expect(timeline).toBeVisible({ timeout: READ_TIMEOUT });
+  const want = table.hashes().map((r) => ({ kind: r.event.trim().toLowerCase().replace(/\s+/g, '_'), actor: String(r.actor || '').trim() }));
+  const events = timeline.getByTestId('pull-detail-event');
+  const read = async () => events.evaluateAll((els) => els.map((el) => ({
+    kind: el.getAttribute('data-kind'),
+    actor: (el.querySelector('[data-testid="pull-detail-actor"]')?.textContent || '').trim(),
+  })));
+  // the wanted events as a subsequence of the shown ones, in order
+  const matches = (shown) => {
+    let i = 0;
+    for (const e of shown) if (i < want.length && e.kind === want[i].kind && e.actor && (!want[i].actor || e.actor.includes(want[i].actor))) i++;
+    return i === want.length;
+  };
+  await expect.poll(async () => matches(await read()), { timeout: READ_TIMEOUT, message: `the timeline holds ${JSON.stringify(want)} in this order` }).toBe(true);
+  const shown = await read();
+  expect(shown.filter((e) => !e.actor), 'every event says who did it').toEqual([]);
+});
+
+Then('the details say the pull request cannot be read: {string}', async ({ e2e }, why) => {
+  const page = e2e.window;
+  const error = preview(page).getByTestId('pull-detail-error');
+  await expect(error).toBeVisible({ timeout: READ_TIMEOUT });
+  await expect(error).toHaveAttribute('role', 'alert');
+  await expect(error).toContainText(why);
+  await expect(detailRun(page)).toHaveCount(0);
+  await expect(preview(page).getByTestId('pull-detail-timeline')).toHaveCount(0);
 });

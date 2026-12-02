@@ -115,7 +115,12 @@ if (process.env.CRAFTORIO_E2E_PR_FILE) {
     // #812: a file of several pull requests ({ pulls: [...] }): `gh pr list` answers the open ones, `gh pr view <n|url>` that one
     if (Array.isArray(answer.pulls)) {
       if (args[0] === 'pr' && args[1] === 'list') return pullsListed(answer.pulls, args);
-      if (args[0] === 'pr' && args[1] === 'view') return answer.pulls.find((p) => p.number === pullNumber(args[2])) || {};
+      if (args[0] === 'pr' && args[1] === 'view') {
+        const pull = answer.pulls.find((p) => p.number === pullNumber(args[2])) || {};
+        // #226: a PR that cannot be read (deleted, no access): its view fails with the file's e2eReadError, the list still shows it
+        if (pull.e2eReadError) throw new Error(pull.e2eReadError);
+        return pull;
+      }
     }
     return answer;
   };

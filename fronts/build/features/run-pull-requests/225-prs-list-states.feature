@@ -17,14 +17,25 @@ Feature: The PRs screen's Preview lists merged and closed pull requests too, wit
   #   one; if the search goes to gh (`--search <text>`), the fake keeps the pulls whose title holds the text.
   #   The tabs' counts are the platform's numbers of open, merged and closed pull requests.
 
-  @issue-225
-  Scenario: The Preview counts the open, merged and closed pull requests and a merged one says who merged it and when
+  # #226: a pull request's details (pulls:detail): the header (title, body, labels, reviewers, a GitHub link),
+  # the run that opened it (its id, workflow, issue, gates and fix rounds; none for a pull request no run
+  # opened) and one timeline of the run's and the pull request's events in time order, each with its actor.
+  # - The table's `run` "yes" writes the run of Feature (Remote, Validated) that opened the pull request,
+  #   for the issue #(3000 + number): started 5 h ago, its developer_check gate approved by e2e-owner, its
+  #   pr_open step giving the pull request, one fix round (pr.fix requested, then fixed) and finished.
+  #   The pull request's own events are gh's fields: createdAt (opened, by its author) and reviews
+  #   (submittedAt, author): for #301, ana asks for changes before the fix round and approves after it.
+  # - `read error`: the fake platform (features/support/electron-main.js, its e2eReadError) fails
+  #   `gh pr view <n|url>` of that pull request with the message; the list (`gh pr list`) still holds it.
+  #   A detail that reads the PR through `gh api` too must fail there the same way.
+  @issue-225 @issue-226
+  Scenario: The Preview counts the open, merged and closed pull requests, a merged one says who merged it and when, and a pull request's details show its run, its timeline or why it cannot be read
     Given the app is open with these pull requests on the platform:
-      | number | title                             | author    | state  | by        | hours ago |
-      | 301    | Add a /health endpoint            | e2e-owner | open   |           |           |
-      | 302    | Paginate the orders list          | e2e-owner | open   |           |           |
-      | 303    | Rate limit the login              | e2e-owner | merged | ana       | 3         |
-      | 304    | Spike: isolate runs in containers | e2e-owner | closed | e2e-owner | 30        |
+      | number | title                             | author    | state  | by        | hours ago | labels     | run | read error                                                           |
+      | 301    | Add a /health endpoint            | e2e-owner | open   |           |           | enhancement | yes |                                                                      |
+      | 302    | Paginate the orders list          | maria     | open   |           |           |             |     |                                                                      |
+      | 303    | Rate limit the login              | e2e-owner | merged | ana       | 3         |             |     | HTTP 404: Could not resolve to a PullRequest with the number of 303. |
+      | 304    | Spike: isolate runs in containers | e2e-owner | closed | e2e-owner | 30        |             |     |                                                                      |
     When I open "PRs" in the sidebar
     And I open the PRs screen's Preview tab
     Then the Preview's state tabs read:
@@ -33,9 +44,35 @@ Feature: The PRs screen's Preview lists merged and closed pull requests too, wit
       | Merged | 1     |
       | Closed | 1     |
     And the Preview lists only the pull requests #301 and #302
+    When I open the details of the pull request #301 in the Preview
+    Then the pull request's details read:
+      | title     | Add a /health endpoint                       |
+      | body      | Closes #3301.                                |
+      | labels    | enhancement                                  |
+      | reviewers | ana                                          |
+      | GitHub    | https://github.com/example/demo-app/pull/301 |
+    And the details show the run that opened the pull request, workflow "Feature" for the issue #3301, 1 of 5 fix rounds used, and its gates:
+      | gate            | status   | by        |
+      | developer check | approved | e2e-owner |
+    And the details' timeline holds, in time order:
+      | event       | actor     |
+      | run started |           |
+      | gate        | e2e-owner |
+      | opened      | e2e-owner |
+      | review      | ana       |
+      | fix round   |           |
+      | review      | ana       |
+    When I open the details of the pull request #302 in the Preview
+    Then the details show no run
+    And the details' timeline holds, in time order:
+      | event  | actor |
+      | opened | maria |
+      | review | ana   |
     When I open the Preview's "Merged" tab
     Then the Preview lists only the pull request #303
     And the pull request #303 in the Preview says it was merged by "ana" 3 hours ago
+    When I open the details of the pull request #303 in the Preview
+    Then the details say the pull request cannot be read: "Could not resolve to a PullRequest with the number of 303"
 
   @issue-225
   Scenario: A text search narrows the Preview's list and a search that matches nothing says so
