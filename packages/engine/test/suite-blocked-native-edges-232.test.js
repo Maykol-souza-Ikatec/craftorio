@@ -32,7 +32,7 @@ async function suiteWith(t, failures, blockedScripts) {
 const NODE_PTY_WINDOWS = [
   "Error: Failed to load native module: pty.node, checked: build\\Release, build\\Debug, prebuilds\\win32-x64: Error: Cannot find module '..\\build\\Debug\\pty.node'",
   'Require stack:',
-  '- C:\\Users\\eduardo\\multiagent-workspace\\cache\\deps\\craftorio\\a8c160e1f00d2c3b4a5e6f70\\node_modules\\node-pty\\lib\\utils.js',
+  '- C:\\Users\\dev\\multiagent-workspace\\cache\\deps\\craftorio\\a8c160e1f00d2c3b4a5e6f70\\node_modules\\node-pty\\lib\\utils.js',
 ];
 const SCOPED = [
   "Error: Cannot find module '/w/node_modules/@napi-rs/canvas/build/Release/skia.node'",

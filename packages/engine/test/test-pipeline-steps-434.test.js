@@ -43,7 +43,8 @@ test('feature: the steps outside the block that route into it', () => {
 });
 
 // #184: a Remote run whose CI does not run on pull requests opens its PR with pr_open instead of waiting in ci
-test('feature: the block leaves only to e2e, ci, pr_open, push_main, verify_failed and end', () => {
+// #232: a suite red caused by the environment (a blocked native module) goes to the check_environment gate
+test('feature: the block leaves only to e2e, ci, pr_open, push_main, verify_failed, check_environment and end', () => {
   const wf = load('feature');
   const out = new Set();
   for (const id of BLOCK) {
@@ -51,7 +52,7 @@ test('feature: the block leaves only to e2e, ci, pr_open, push_main, verify_fail
     for (const g of gotos(step)) if (!BLOCK.includes(g)) out.add(g);
     for (const c of step.choices || []) if (c.goto && !BLOCK.includes(c.goto)) out.add(c.goto);
   }
-  assert.deepEqual([...out].sort(), ['ci', 'e2e', 'end', 'pr_open', 'push_main', 'verify_failed']);
+  assert.deepEqual([...out].sort(), ['check_environment', 'ci', 'e2e', 'end', 'pr_open', 'push_main', 'verify_failed']);
 });
 
 test('feature: the test prompt checks pre-existing failures on the local base, not origin/', () => {

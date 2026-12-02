@@ -69,26 +69,32 @@ function findingGate(name) {
   return { ...s, gotos, vars, gate: s.stepOf(gotos[2]) };
 }
 
-// every step id a step can lead to, whatever its conditions
-const targets = (step) => [
-  ...(step.transitions || []).flatMap((tr) => [tr.goto, tr.on_error, tr.on_exhausted, tr.loop?.on_exhausted]),
+// a transition guarded by `previous_step == '<id>'` only holds when the step was entered from <id>
+// (#232: check_environment's Try again goes back to the suite only when the suite sent it there)
+const enteredFrom = (tr) => /^\s*previous_step\s*==\s*'([^']+)'\s*$/.exec(String(tr.when || ''))?.[1] || null;
+// every step id a step can lead to, whatever its other conditions
+const targets = (step, previous) => [
+  ...(step.transitions || [])
+    .filter((tr) => !enteredFrom(tr) || enteredFrom(tr) === previous)
+    .flatMap((tr) => [tr.goto, tr.on_error, tr.on_exhausted, tr.loop?.on_exhausted]),
   step.on_error, step.on_exhausted, step.goal?.on_exhausted, step.loop?.on_exhausted,
 ].filter((id) => typeof id === 'string');
 // what is reached from a step without the scan: the landing steps, and the steps that merge, push or ship
 function landingsWithoutScan(wf, scanId, from) {
   const byId = new Map(wf.steps.map((s) => [s.id, s]));
   const seen = new Set();
-  const queue = [from];
-  const landings = [];
+  const queue = [[from, null]];
+  const landings = new Set();
   while (queue.length) {
-    const id = queue.shift();
-    if (seen.has(id) || id === scanId || !byId.has(id)) continue;
-    seen.add(id);
-    if (LANDS.includes(id)) { landings.push(id); continue; }
-    if ((byId.get(id).transitions || []).some((tr) => tr.merge || tr.ship)) landings.push(`${id} (merge or ship)`);
-    queue.push(...targets(byId.get(id)));
+    const [id, previous] = queue.shift();
+    const key = `${previous} > ${id}`;
+    if (seen.has(key) || id === scanId || !byId.has(id)) continue;
+    seen.add(key);
+    if (LANDS.includes(id)) { landings.add(id); continue; }
+    if ((byId.get(id).transitions || []).some((tr) => tr.merge || tr.ship)) landings.add(`${id} (merge or ship)`);
+    queue.push(...targets(byId.get(id), previous).map((next) => [next, id]));
   }
-  return landings;
+  return [...landings];
 }
 
 const skillsOf = (wf, step) => [step.agent, step.delegate?.agent].filter(Boolean).flatMap((a) => wf.agents[a]?.skills || []).map(String);
