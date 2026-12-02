@@ -12,7 +12,9 @@ local base one after another, and a release run checks their sum. For a Node pro
 `package.json` and the root of its lockfile and commits it on the run's branch, so the suites check
 the commit Ship tags (#325; a name that is not a semver, a project without `package.json` or a lower
 version writes nothing and the run log says why). It runs the project's whole unit suite, then its
-whole E2E suite (`e2e_suite: skip` for a project without one), in its own worktree of the local
+whole E2E suite (`e2e_suite: skip` for a project without one), then its exploratory suite (#222:
+`exploratory_suite`, off by default and turned on by the Releases screen and a cut line for a
+project with a `test:e2e:exploratory` script; a failure blocks like any red suite), in its own worktree of the local
 base, with no agent while they are green; a test that fails there is never waved through as
 "failing on the base too". A red suite calls the developer with the history since the last release
 (the runs, their issues, decisions and handoff notes, the commits) to find and fix the regression,

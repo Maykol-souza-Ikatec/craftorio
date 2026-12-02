@@ -12,14 +12,17 @@
 // argument) goes to `playwright test` as is.
 //   npm run test:e2e:exploratory                  the exploratory battery (#222, `--exploratory`): sets
 //                                                 CRAFTORIO_E2E_EXPLORATORY=1, so playwright.config.js runs
-//                                                 the @exploratory scenarios only (features/exploratory/)
+//                                                 the @exploratory scenarios only (features/exploratory/),
+//                                                 then prints the table per battery code (exploratory/report.js)
 // The binaries are node_modules/.bin's, run through runShim (packages/engine/domains/machine/shell.js: a .cmd shim on Windows needs cmd.exe, #218).
 
 'use strict';
 require('@craftorio/engine/domains/workspace/legacy-env'); // MULTIAGENT_* → CRAFTORIO_* for scripts and shells written before the rename (T2b)
 
+const fs = require('fs');
 const path = require('path');
 const { runShim } = require('@craftorio/engine/domains/machine/shell');
+const { DEFAULT_RESULTS, tableOf } = require('./exploratory/report');
 const { fronts } = require('./source-tree');
 
 const ROOT = path.join(__dirname, '..');
@@ -58,9 +61,14 @@ async function main(argv = process.argv.slice(2)) {
     }
     env.CRAFTORIO_E2E_FRONT = front;
   } else delete env.CRAFTORIO_E2E_FRONT;
+  // the exploratory suite prints its table per battery code (scripts/exploratory/report.js) after
+  // Playwright, so the release step's log and its fix prompt carry it; an earlier report never stands in
+  if (exploratory) fs.rmSync(DEFAULT_RESULTS, { force: true });
   const gen = await run('bddgen', [], env);
   if (gen !== 0) return gen;
-  return run('playwright', ['test', ...args], env);
+  const code = await run('playwright', ['test', ...args], env);
+  if (exploratory) console.log(tableOf() || `e2e: no report at ${DEFAULT_RESULTS}: no table per code`);
+  return code;
 }
 
 if (require.main === module) main().then((code) => process.exit(code));

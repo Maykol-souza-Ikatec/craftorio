@@ -29,22 +29,8 @@ const os = require('os');
 const path = require('path');
 const { expect } = require('@playwright/test');
 const { Given, When, Then } = require('./fixtures');
-
-const CLIS = [
-  ['Claude Code', 'claude'],
-  ['Codex CLI', 'codex'],
-  ['Grok Build', 'grok'],
-  ['GitHub CLI', 'gh'],
-  ['GitLab CLI', 'glab'],
-  ['Git', 'git'],
-];
-// #49: gitleaks, an optional tool with a row of its own (setup-cli-gitleaks), not one of the CLIs above
-const TOOLS = [...CLIS, ['Gitleaks', 'gitleaks']];
-const cliId = (name) => {
-  const found = TOOLS.find(([n]) => n === name);
-  if (!found) throw new Error(`unknown CLI "${name}" (one of ${TOOLS.map(([n]) => n).join(', ')})`);
-  return found[1];
-};
+// the tools by the name their card reads, gitleaks included (#49): features/support/tools.js
+const { cliId } = require('../support/tools');
 // a step by the name its pill reads; any other name is a slug of its own (a step that must not exist)
 const STEP_SLUG = { 'Connect your AIs': 'agents', 'Version control': 'versioning', 'First project': 'first-project' };
 const stepSlug = (name) => STEP_SLUG[name] || name.toLowerCase().replace(/\s+/g, '-');

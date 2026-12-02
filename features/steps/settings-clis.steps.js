@@ -27,21 +27,11 @@ const LOAD_TIMEOUT = 30000;
 // the CLI checks (each CLI's --version and auth status) and an Install's end
 const CHECK_TIMEOUT = 45000;
 
-const CLIS = [
-  ['Claude Code', 'claude'],
-  ['Codex CLI', 'codex'],
-  ['Grok Build', 'grok'],
-  ['GitHub CLI', 'gh'],
-  ['GitLab CLI', 'glab'],
-  ['Git', 'git'],
-];
-// #49: an optional tool with a row of its own, not one of the CLIs above
-const TOOLS = [...CLIS, ['Gitleaks', 'gitleaks']];
-const cliId = (name) => {
-  const found = TOOLS.find(([n]) => n === name);
-  if (!found) throw new Error(`unknown CLI "${name}" (one of ${TOOLS.map(([n]) => n).join(', ')})`);
-  return found[1];
-};
+// the CLIs by the name their row reads, gitleaks included (#49): features/support/tools.js
+const {
+  CLIS,
+  cliId,
+} = require('../support/tools');
 const STATUS = /Ready|Not signed in|Not installed|Checking…/;
 const FINAL_STATUS = /Ready|Not signed in|Not installed/;
 

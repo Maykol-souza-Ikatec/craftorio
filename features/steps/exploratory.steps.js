@@ -5,28 +5,23 @@
 // Locators:
 //   setup, setup-back, setup-next, setup-check-again   the first-run Setup (packages/ui-kit/setup.js)
 //   setup-cli-<id>, setup-install-<id>                a tool's card and its ▶ Install button
-//   confirm-modal                                     the app's confirm dialog, its action button primary
+//   confirm-modal                                     the app's confirm dialog, its action button (role button
+//                                                     named "Run", command_hint.run) primary
 
 const { expect } = require('@playwright/test');
 const { Given, When, Then } = require('./fixtures');
+// the tools by the name their card reads: features/support/tools.js (shared with setup.steps.js)
+const { cliId: toolId } = require('../support/tools');
 
 const CHECK_TIMEOUT = 45000;
-// the tools of the Setup by the name their card reads (as setup.steps.js)
-const TOOL_IDS = {
-  'Claude Code': 'claude',
-  'Codex CLI': 'codex',
-  Git: 'git',
-  'GitHub CLI': 'gh',
-  'GitLab CLI': 'glab',
-  Gitleaks: 'gitleaks',
-  'Grok Build': 'grok',
-};
-const toolId = (name) => {
-  const id = TOOL_IDS[name];
-  if (!id) throw new Error(`unknown tool "${name}" (one of ${Object.keys(TOOL_IDS).join(', ')})`);
-  return id;
-};
 const setup = (page) => page.getByTestId('setup');
+
+// P4: a first start where an http(s) repository URL is answered as not found without the network
+// (CRAFTORIO_E2E_REPO_ACCESS, the hook of onboarding.steps.js, simulation only): nothing leaves the machine.
+// A local folder is never simulated, so the edit to the local repository stays a real import.
+Given('the app is open on a new workspace where GitHub says the repository I import does not exist', async ({ e2e }) => {
+  await e2e.open({ empty: true, env: { CRAFTORIO_E2E_REPO_ACCESS: 'not-found' } });
+});
 
 // a first start (empty workspace and data folder) on a machine whose AI CLIs answer as ready or signed out
 // (the E2E hooks of orchestrator-ai-choice.steps.js, simulation only)
@@ -63,7 +58,9 @@ When("I press ▶ Install on the Setup's card of {string}", async ({ e2e }, name
 Then('the confirm dialog asks first, its action button in the action colour', async ({ e2e }) => {
   const confirm = e2e.window.getByTestId('confirm-modal');
   await expect(confirm).toBeVisible();
-  await expect(confirm.locator('button.primary')).toBeVisible();
+  const action = confirm.getByRole('button', { name: 'Run', exact: true });
+  await expect(action).toBeVisible();
+  await expect(action).toHaveClass(/primary/);
 });
 
 Then("the Setup's card of {string} still reads {string}", async ({ e2e }, name, status) => {

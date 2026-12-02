@@ -31,7 +31,7 @@ The helper scripts are in `scripts/exploratory/`: `repos.js` creates the test re
 
 Most of the battery runs unattended, in simulation (`CRAFTORIO_SIMULATION_ONLY=1`, nothing leaves the computer): the `@exploratory` scenarios of `features/exploratory/` (`setup.feature`, `settings.feature`, `paths.feature`, `after-onboarding.feature`), each tagged with the codes it covers (`@C12`, `@P4`…). Run them with `npm run test:e2e:exploratory` (or `CRAFTORIO_E2E_EXPLORATORY=1` with the E2E command). They are in no default lane (`npm run test:e2e`, a run's E2E step and `--grep @smoke` never include them): the release workflow runs them after the whole E2E suite and blocks on a failure. At night, `npm run test:e2e:exploratory:night` (`scripts/exploratory/night.js`) runs the same suite without blocking (it always exits 0): when red it files one issue, `Exploratory suite red at night` (label bug, the table per code in its body), or comments on the open one of that title (`--repo owner/name` picks the repository, `--dry-run` only writes the body to `.test-output/e2e/exploratory-night.md`). The engine has no scheduled command, so the OS schedules it: cron on Linux (`0 3 * * * cd <clone> && npm run test:e2e:exploratory:night`), Task Scheduler on Windows. Each journey starts on an empty workspace and data folder (a real first start), and the Settings ones restart the same app to check a value was saved.
 
-The **Status** column of each table below says which variants the suite covers (automated, with its feature file) and which stay **manual**. The manual battery is what is left: C4 (signing in to a CLI), C21 (phone gates), the real analysis of P3, F3 to F12, F15 and F16 (real models, projects with planted defects), plus the step variants marked "not in the suite yet".
+The **Status** column of each table below says which variants the suite covers (automated, with its feature file) and which stay **manual**. The manual battery is what is left: C4 (signing in to a CLI), C21 (phone gates), the real analysis of P3, F3 to F12, F15 and F16 (real models, projects with planted defects), plus the step variants marked "not in the suite yet" (O2, N2, G1, G2, G4, L4, U1, A4, A5, A6: an account or the network for GitHub's and GitLab's lists and URLs, or a scenario still to write) and the parts that a row marks "automated (partly: …)" as still manual.
 
 ## Onboarding part 1: Settings
 
@@ -46,7 +46,7 @@ The **Status** column of each table below says which variants the suite covers (
 | C5 | ▶ Install on a missing CLI | the confirmation shows the command, its button in the action colour (not red); not run | automated: `setup.feature` @C5 |
 | C6 | "Version control" with Git, Gitleaks, GitHub CLI and GitLab CLI | Git required (orange); the others optional with their reason | automated: `setup.feature` @C6 |
 | C7 | Git missing (stubbed on the page) | Next locked, with the reason | automated: `setup.feature` @C7 |
-| C8 | Gitleaks missing | goes on; runs show "secrets not scanned" | automated: `setup.feature` @C8 |
+| C8 | Gitleaks missing | goes on; runs show "secrets not scanned" | automated (partly: `setup.feature` @C8 checks the Setup goes on; "secrets not scanned" in a run stays manual) |
 | C9 | Interface language pt-BR and English | both steps with no text in the other language | automated: `setup.feature` @C9 |
 | C10 | Back, and reopen from Settings › Agents & CLIs › Set up again | back where it was, choices kept | automated: `setup.feature` @C10 |
 
@@ -57,14 +57,14 @@ For each option: change it, see its effect, restart the app, check it was saved.
 | Code | Tab and option | Check | Status |
 |---|---|---|---|
 | C11 | General › Language (interface, AI agents, issues) | the interface changes at once; agents and issues use it in a run | automated: `settings.feature` @C11 |
-| C12 | General › Workspace folder › Change… | takes an empty folder; refuses one holding another app's files; the app opens on the new one | automated: `settings.feature` @C12 |
-| C13 | Agents & CLIs › Check again, limits per model | an invalid factor or cost limit is refused with its message; a valid one applies to the next run | automated: `settings.feature` @C13 |
-| C14 | Execution › Engine (this computer / remote) | switch to a remote engine and back; the badge changes | automated: `settings.feature` @C14 |
+| C12 | General › Workspace folder › Change… | takes an empty folder; refuses one holding another app's files; the app opens on the new one | automated (partly: `settings.feature` @C12 takes an empty folder; refusing another app's folder stays manual) |
+| C13 | Agents & CLIs › Check again, limits per model | an invalid factor or cost limit is refused with its message; a valid one applies to the next run | automated (partly: `settings.feature` @C13 checks the CLIs' statuses and the orchestrator choice across a restart; the limits per model stay manual) |
+| C14 | Execution › Engine (this computer / remote) | switch to a remote engine and back; the badge changes | automated (partly: `settings.feature` @C14 checks an insecure remote is refused and this computer keeps the engine; a real switch to a remote engine and back stays manual) |
 | C15 | Execution › Concurrent runs, test workers | automatic from the machine; a manual value wins; "simulations count toward the limits" | automated: `settings.feature` @C15 |
-| C16 | Execution › Base check | **off by default** (#85); on with a red base: "issue only" and "issue + fix item" | automated: `settings.feature` @C16 |
-| C17 | Execution › Daily and night budget | a low budget stops a run at the cap | automated: `settings.feature` @C17 |
-| C18 | Execution › Notifications, keep awake, confirm before stop, open the run on start | each has a visible effect | automated: `settings.feature` @C18 |
-| C19 | Execution › Allow outside sessions to control this app | on: the control channel answers; off: refused | automated: `settings.feature` @C19 |
+| C16 | Execution › Base check | **off by default** (#85); on with a red base: "issue only" and "issue + fix item" | automated (partly: `settings.feature` @C16 checks it is off by default with its three choices; a red base with "issue only" / "issue + fix item" stays manual) |
+| C17 | Execution › Daily and night budget | a low budget stops a run at the cap | automated (partly: `settings.feature` @C17 reads the Night watch's limits for tonight; a run stopped at the cap stays manual) |
+| C18 | Execution › Notifications, keep awake, confirm before stop, open the run on start | each has a visible effect | automated (partly: `settings.feature` @C18 checks the switches survive a restart; keep awake and each switch's visible effect stay manual) |
+| C19 | Execution › Allow outside sessions to control this app | on: the control channel answers; off: refused | automated (partly: `settings.feature` @C19 checks the control endpoint file is written when on and removed when off, across a restart; a request answered or refused stays manual) |
 | C20 | Night watch | defaults retry on, skip off (#87); limits ×1.5, ×2, ×3; permissions saved | automated: `settings.feature` @C20 |
 | C21 | Phone gates | serve the page, pair (QR), revoke; needs the owner's phone: manual | manual (needs the owner's phone) |
 | C22 | About | shows the version under test | automated: `settings.feature` @C22 |
@@ -136,7 +136,7 @@ Each path goes through every step and ends in a first run (next section); togeth
 | P1 | O1 new | N1 full-stack | A7, A8 | R3, R5 | feature | automated: `paths.feature` @P1 |
 | P2 | O1 new | N2 docs, N3, N4 | A7 | R1 | none | automated: `paths.feature` @P2 |
 | P3 | O2 GitHub | G1 list | A1 analyse (real, once) | R1, R4 | fix | automated: `paths.feature` @P3 (simulated analysis; the real one stays manual) |
-| P4 | O2 GitHub | G2 URL, G3, G4 | A2 manual, A3, A9 | R2 | feature in PR mode | automated: `paths.feature` @P4 |
+| P4 | O2 GitHub | G2 URL, G3, G4 | A2 manual, A3, A9 | R2 | feature in PR mode | automated (partly: `paths.feature` @P4 covers G3 offline, the edit to a local repository, A2, A3, A9 and R2 to the city; G2, G4 and the PR-mode run stay manual here, the PR on a bare copy is F2's) |
 | P5 | O3 folder | L1 with remote | A2, A6 | R1 | feature | automated: `paths.feature` @P5 |
 | P6 | O3 folder | L2 no remote | A1 simulated, A4, A5 | R4 | fix | automated: `paths.feature` @P6 |
 | P7 | O3 folder | L3 no git, L4 docs | A2 | R2 | none | automated: `paths.feature` @P7 |

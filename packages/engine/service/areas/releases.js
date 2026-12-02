@@ -205,7 +205,7 @@ module.exports = (ctx) => {
 
   // A release run's stations on the Roadmap (#291): the rounds of each group of the release workflow
   // and the one it is at (`station`), from its step trail.
-  const STATION_OF = { unit: 'unit', e2e: 'e2e', suite_blocked: 'e2e', fix: 'fix', regression_failed: 'fix', ship: 'ship', ship_failed: 'ship' };
+  const STATION_OF = { unit: 'unit', e2e: 'e2e', exploratory: 'e2e', suite_blocked: 'e2e', fix: 'fix', regression_failed: 'fix', ship: 'ship', ship_failed: 'ship' };
   function releaseStations(run) {
     const stations = { unit: 0, e2e: 0, fix: 0, ship: 0 };
     for (const e of run.progress || []) if (STATION_OF[e.step]) stations[STATION_OF[e.step]] += 1;
@@ -287,8 +287,10 @@ module.exports = (ctx) => {
     // (#735: an empty default command falls back to that npm script)
     const e2eDefault = wf.inputs?.e2e_command?.default;
     const noE2e = !!wf.inputs?.e2e_suite && (!e2eDefault || e2eDefault === 'npm run test:e2e') && !npmScript(project.folder, 'test:e2e');
-    // #222: the same for the exploratory suite (after the whole E2E suite): only a project with the script
-    const noExploratory = !!wf.inputs?.exploratory_suite && !wf.inputs?.exploratory_command?.default && !npmScript(project.folder, 'test:e2e:exploratory');
+    // #222: the exploratory suite (after the whole E2E suite) is off by default (release.yaml): turned on only
+    // for a project with the script, said as skip otherwise
+    const hasExploratory = !!wf.inputs?.exploratory_suite;
+    const noExploratory = hasExploratory && !wf.inputs?.exploratory_command?.default && !npmScript(project.folder, 'test:e2e:exploratory');
     const next = nextOf(project, list);
     const inputs = {
       task: `Check the release${name ? ` ${name}` : ''} of ${project.name}: the whole unit suite${noE2e ? ' (the project has no test:e2e script: no E2E suite)' : ' and the whole E2E suite'}, then Ship or Hold.`,
@@ -297,7 +299,7 @@ module.exports = (ctx) => {
       // #224: the merged issues' real titles, for the release notes
       issue_titles: (next?.issues || []).filter((i) => i?.number && i.title).map((i) => `#${i.number} ${i.title}`).join('\n'),
       ...(noE2e ? { e2e_suite: 'skip' } : {}),
-      ...(noExploratory ? { exploratory_suite: 'skip' } : {}),
+      ...(hasExploratory ? { exploratory_suite: noExploratory ? 'skip' : 'run' } : {}),
       // #46: the screen and the cut line release the main product
       ...(products.length > 1 ? { product: releases.mainProduct(products).id } : {}),
     };

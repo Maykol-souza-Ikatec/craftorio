@@ -13,11 +13,10 @@
 const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
-const { table, tally } = require('./report');
+const { DEFAULT_RESULTS, table, tally } = require('./report');
 
 const ROOT = path.join(__dirname, '..', '..');
-const OUT_DIR = path.join(ROOT, '.test-output', 'e2e');
-const RESULTS = path.join(OUT_DIR, 'results.json');
+const OUT_DIR = path.dirname(DEFAULT_RESULTS);
 const BODY_FILE = path.join(OUT_DIR, 'exploratory-night.md');
 const TITLE = 'Exploratory suite red at night';
 
@@ -79,10 +78,12 @@ function fileIssue({ bodyFile, repo, exec }) {
   return r.status === 0 ? { action: 'created', url: String(r.stdout || '').trim() } : { action: 'none', error: String(r.stderr || 'gh issue create failed').trim() };
 }
 
-const ghExec = (cmd, args) => spawnSync(cmd, args, { cwd: ROOT, encoding: 'utf8', shell: process.platform === 'win32' });
+// no shell: gh is an executable (gh.exe on Windows), and a shell would join the arguments unquoted
+const ghExec = (cmd, args) => spawnSync(cmd, args, { cwd: ROOT, encoding: 'utf8' });
 
 function main(argv) {
   const opts = parseArgs(argv);
+  // scripts/e2e.js --exploratory deletes an earlier results file first and prints the table per code
   const suite = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'e2e.js'), '--exploratory'], {
     cwd: ROOT,
     stdio: 'inherit',
@@ -90,8 +91,7 @@ function main(argv) {
   });
   const exitCode = suite.status == null ? 1 : suite.status;
   let rows = {};
-  try { rows = tally(JSON.parse(fs.readFileSync(RESULTS, 'utf8'))); } catch { rows = {}; }
-  if (Object.keys(rows).length) console.log(table(rows));
+  try { rows = tally(JSON.parse(fs.readFileSync(DEFAULT_RESULTS, 'utf8'))); } catch { rows = {}; }
   if (!isRed(exitCode, rows)) {
     console.log('exploratory night: green, no issue filed');
     return;

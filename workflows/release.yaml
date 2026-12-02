@@ -4,10 +4,11 @@
 # (settings.orchestratorProvider) runs it: on Codex, the orchestrator and every agent move to Codex, each Claude
 # model replaced by its counterpart (packages/shared/orchestrator-models.js, the one mapping table).
 # -----------------------------------------------------------------------------
-#   version ──► notes ──► unit (suite, no agent) ──(green)──► e2e (suite, no agent) ──(green)──► secret_scan ──► [review] ──► ship (you)
-#                 ▲   │                               │                                            ├─ Ship ─► push the local base + tag ─► end
-#                 │   └──────────(red)──► fix ◄─(red)─┘                                            └─ Hold ─► end (nothing pushed)
+#   version ──► notes ──► unit (suite, no agent) ──(green)──► e2e (suite, no agent) ──(green)──► exploratory (suite, #222) ──(green)──► secret_scan ──► [review] ──► ship (you)
+#                 ▲   │                               │                               │                                                       ├─ Ship ─► push the local base + tag ─► end
+#                 │   └──────────(red)──► fix ◄─(red)─┴───────────────(red)───────────┘                                                       └─ Hold ─► end (nothing pushed)
 #                 └──────────────────── (developer)
+#        exploratory: only with exploratory_suite: run (a project with the script), else e2e goes on to secret_scan
 #        at most max_rounds fixes per suite, then regression_failed (you)
 #        review: only after a fix or a second round (nothing to review otherwise)
 #
@@ -137,15 +138,17 @@ inputs:
     default: ""
     show_if: "e2e_suite == 'run'"
     description: "The command that runs the whole E2E suite, run by the orchestrator (no agent). Empty: the project's own (its run defaults), else npm run test:e2e. After a fix, its failed feature files are passed to it first (npm/pnpm/yarn run <script>), then the whole suite."
-  # #222: the exploratory suite after the whole E2E suite (Craftorio: the onboarding battery in simulation)
+  # #222: the exploratory suite after the whole E2E suite (Craftorio: the onboarding battery in simulation).
+  # Off by default (most projects have none: a missing script would read as a red suite); the Releases
+  # screen and a roadmap's cut line turn it on for a project with a test:e2e:exploratory script.
   exploratory_suite:
     label: "Exploratory suite"
     type: string
     enum: [run, skip]
-    default: run
+    default: skip
     options: { run: Run, skip: "Skip (the project has none)" }
     show_if: "e2e_suite == 'run'"
-    description: "Runs the exploratory E2E suite once the whole E2E suite is green; a failure blocks the release. Skip for a project without one."
+    description: "Runs the exploratory E2E suite once the whole E2E suite is green; a failure blocks the release. The Releases screen and a roadmap's cut line turn it on when the project has a test:e2e:exploratory script."
   exploratory_command:
     label: "Exploratory command"
     type: string
@@ -556,6 +559,9 @@ steps:
       {% if inputs.e2e_suite == 'skip' %}The E2E suite was skipped (the project has none).{% else %}The E2E suite (`{{ inputs.e2e_command or "npm run test:e2e" }}`), each round (focused: only the files that failed before, then whole):
       {% for o in steps.e2e.outputs %}- e2e round {{ loop.index }}: {{ o.status }}, {{ o | suite_scope('scenario') }}: {{ o.message | one_line(300) }}
       {% endfor %}{% endif %}
+      {% if inputs.e2e_suite == 'skip' or inputs.exploratory_suite == 'skip' %}The exploratory suite was skipped.{% else %}The exploratory suite (`{{ inputs.exploratory_command or "npm run test:e2e:exploratory" }}`), each round:
+      {% for o in steps.exploratory.outputs %}- exploratory round {{ loop.index }}: {{ o.status }}, {{ o | suite_scope('scenario') }}: {{ o.message | one_line(300) }}
+      {% endfor %}{% endif %}
 
       The fixes ({{ steps.fix.visits }}), oldest first, as the developer reported them:
       {% for f in steps.fix.outputs %}
@@ -571,7 +577,7 @@ steps:
       {{ (worktree_dir or inputs.repo_path) | git_log_stat(inputs.base_branch) or '(no commit)' }}
 
       Answer with `release_summary`, Markdown, short, in this order:
-      1. One verdict line, no heading: both suites green or not, the rounds of each suite, the fixes, the time and the cost.
+      1. One verdict line, no heading: the suites (unit, E2E, exploratory when run) green or not, the rounds of each suite, the fixes, the time and the cost.
       2. `## Timeline`: a table (# | Step | Result | Time | Cost) with each suite round and each fix; an
          E2E round says whether it was focused or whole, with its scenarios and minutes.
       3. `## The fixes`: one bullet per fix: what changed (files, lines), why, and its kind: a regression
@@ -607,12 +613,14 @@ steps:
       {{ steps.version.output.tag or inputs.version or 'The release' }}: {{ 'the unit suite is' if inputs.e2e_suite == 'skip' else 'both suites are' }} green on the local {{ inputs.base_branch }}{% if steps.fix.visits %} after {{ steps.fix.visits }} fix round(s){% endif %}.
       Unit: {{ steps.unit.output.message | one_line(160) }}
       E2E: {{ 'skipped (the project has no E2E suite)' if inputs.e2e_suite == 'skip' else (steps.e2e.output.message | one_line(160)) }}
+      Exploratory: {{ 'skipped' if (inputs.e2e_suite == 'skip' or inputs.exploratory_suite == 'skip' or not steps.exploratory.output) else (steps.exploratory.output.message | one_line(160)) }}
       {% if steps.secret_scan.output and steps.secret_scan.output.status == 'skipped' %}{{ steps.secret_scan.output.message | one_line(160) }}{% endif %}
     message: |
       {% if steps.review.output and not steps.review.output.release_summary %}The release summary is missing: its step failed ({{ steps.review.output.error | one_line(200) }}); the run's chat has the rounds.
       {% endif %}Release {{ steps.version.output.tag or inputs.version or ('release-' ~ run_id) }}: the whole unit suite {{ 'passes (the E2E suite was skipped: the project has none)' if inputs.e2e_suite == 'skip' else 'and the whole E2E suite pass' }} on the local {{ inputs.base_branch }}.
       Unit: {{ steps.unit.output.message }}
       {% if inputs.e2e_suite != 'skip' %}E2E: {{ steps.e2e.output.message }}{% endif %}
+      Exploratory: {{ 'skipped' if (inputs.e2e_suite == 'skip' or inputs.exploratory_suite == 'skip' or not steps.exploratory.output) else steps.exploratory.output.message }}
       {% if steps.secret_scan.output %}{{ steps.secret_scan.output.message if steps.secret_scan.output.status == 'skipped' else 'Secret scan: ' ~ steps.secret_scan.output.message }}{% endif %}
       {% if steps.version.output.change %}Version: {{ steps.version.output.change }}{% if steps.version.output.commit %} (commit {{ steps.version.output.commit | truncate(8, true, '') }} on `release-fix-{{ run_id }}`, checked by both suites){% else %} (a simulation: not written){% endif %}.
       {% elif steps.version.output.message %}Version: unchanged: {{ steps.version.output.message | one_line(200) }}

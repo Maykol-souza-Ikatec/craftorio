@@ -63,7 +63,14 @@ if (require.main === module) {
   process.exit(Object.values(rows).some((r) => r.failed > 0) ? 1 : 0);
 }
 
+/** The table of a results file, or null when there is none (the suite died before Playwright wrote it). */
+function tableOf(file = DEFAULT_RESULTS) {
+  try { return table(tally(JSON.parse(fs.readFileSync(file, 'utf8')))); } catch { return null; }
+}
+
 module.exports = {
+  DEFAULT_RESULTS,
   table,
+  tableOf,
   tally,
 };

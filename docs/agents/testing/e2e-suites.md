@@ -22,7 +22,7 @@ One entry per suite, sorted by `front/suite`:
   code only (`features/` and `test/` folders are not sources), and the inventory warns about a
   glob that matches no file.
 
-The 24 suites:
+The 25 suites (24 screen suites and `shell/exploratory`):
 
 - `ai/agents-and-oracle`
 - `ai/night-watch`

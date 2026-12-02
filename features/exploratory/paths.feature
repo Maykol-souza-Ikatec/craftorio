@@ -88,7 +88,7 @@ Feature: Exploratory battery: the eight whole paths, from the Setup to the city 
 
   @P4 @G3 @A2 @A3 @A9 @R2
   Scenario: P4, a repository that does not exist, edited to a local one, workflows defined by hand, the city
-    Given the app is open on a new workspace
+    Given the app is open on a new workspace where GitHub says the repository I import does not exist
     And a local git repository with some code is ready to import
     When I skip the Setup and confirm
     And I choose to create a project from Home
