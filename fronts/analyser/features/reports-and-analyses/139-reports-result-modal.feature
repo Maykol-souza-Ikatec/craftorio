@@ -9,6 +9,9 @@ Feature: A report's result opens in a full-screen modal over the Reports tab
   seeded "billing-service" project (fronts/analyser/features/steps/architecture.steps.js).
 
   # journey (#220): a seed's first run, its result in the dialog, then Esc
+  # not merged with the History scenario below nor with "Making a seed a tool" in seeds.feature (#220): "first
+  # run" and "Never run" read a seed that has never run, and moving the seeds.feature scenario across files
+  # changes another suite file; left for a later pass
   @issue-139 @issue-360
   Scenario: A seed's first run opens its result in a full-screen dialog, and Esc closes it
     Given the app is open

@@ -49,6 +49,8 @@ Feature: Backlog Product Owner
   # create the epic "Ui" (#16, #10). Only the clicked proposal's button works (busy, disabled) while
   # its request is in flight; the other proposals stay clickable. The requests are held so they stay
   # in flight while the scenario checks.
+  # not merged with its neighbour (#220): each leaves one proposal working and checks that the other is
+  # still clickable, which fails once both are clicked.
   @issue-609
   Scenario: Placing issues in an epic leaves the other proposals clickable
     Given the app is open
@@ -149,6 +151,8 @@ Feature: Backlog Product Owner
   # apps/desktop/test/i18n-ptbr-220.test.js. The project is the issue's: kind backend, variant
   # fork-code, a Cargo.toml (test command "cargo test"), one open issue, so the simulated plan has one
   # recommendation.
+  # not merged with the edited-recommendation scenario (#220): both add the one recommendation to the
+  # roadmap, one unchanged and one after Edit.
   @issue-785 @issue-806 @issue-95
   Scenario: A backend fork project's plan goes to the roadmap with the project's values, marked "from the project"
     Given the app is open

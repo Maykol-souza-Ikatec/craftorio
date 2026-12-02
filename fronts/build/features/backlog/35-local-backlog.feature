@@ -10,6 +10,9 @@ Feature: A project with no remote keeps a local backlog, so its first issue need
   # Roadmap with Sync and New issue… disabled, "Add a repository to create issues" first on Next steps, and the
   # Product Owner's drawer saying "This project has no repository: …". A request of eight words or more gets a
   # simulated draft at once; in simulation Create only previews the filing.
+  # not merged with the Backlog scenario below and the Create + roadmap scenario of
+  # 38-local-backlog-simulation.feature (#220): the Backlog checks would read a backlog with a simulated issue
+  # and a running stage instead of an empty one, and "New issue…" opens a Start panel no step closes
   @issue-35
   Scenario: A new project created without a repository starts its Next steps with the Product Owner, who drafts its first issue
     Given the app is open

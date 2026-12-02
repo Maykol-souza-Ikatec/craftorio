@@ -17,6 +17,8 @@ Feature: Merging or closing a run's pull request from its PR monitor card
   #   message); a close rewrites it to state CLOSED. The fake reports no bypass permission unless the
   #   file says `viewerCanBypass: true`.
 
+  # not merged with the #809 ready-PR scenarios (#220): this one ends the run by Merge from the monitor,
+  # those by a merge on the platform.
   @issue-810
   Scenario: A simulated ready pull request merges from the card and the run ends
     Given the app is open with the pull request #42 open on the platform
@@ -50,6 +52,8 @@ Feature: Merging or closing a run's pull request from its PR monitor card
     And nothing says the pull request was merged
     And the run is running
 
+  # not merged with the #809 blocked-PR scenario (#220): that one is in the @slow lane, and each ends
+  # the run another way (closed from the app, closed on the platform).
   @issue-810
   Scenario: A blocked pull request names what blocks it with no Merge, and closing it after confirming fails the run
     Given the app is open with the pull request #42 open on the platform

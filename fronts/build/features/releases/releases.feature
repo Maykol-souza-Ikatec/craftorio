@@ -151,6 +151,8 @@ Feature: Releases
   # open, which the service refuses as "changed elsewhere too") reopens the dialog with the typed name
   # and the reason in the dialog's error; Cancel then closes it with nothing saved.
 
+  # not merged with the refused cut line below (#220): the refused one needs the roadmap written back by Undo
+  # before the outside edit, and no step waits for that write; a merged walk would be timing dependent
   @issue-454
   Scenario: Saving a cut line shows "Set the cut line" with Undo and draws the line after its stage
     Given the app is open

@@ -19,6 +19,9 @@ Feature: A run that opened a PR waits in a PR monitor and ends on the merge
   #   simulated monitor keeps its own simulated answers.
   # - The app has no "merge this PR" action yet: the merge and the close happen on the (fake) platform.
 
+  # not merged with the failed read below (#220): the failed read and the merge rewrite the same platform
+  # answer file, so the merged walk would depend on the order the monitor reads it; the @slow blocked-PR
+  # scenario between them stays in the release lane
   @issue-809
   Scenario: The run waits in the PR monitor with no Approve, then ends successfully once the PR is merged
     Given the app is open with the pull request #42 open on the platform

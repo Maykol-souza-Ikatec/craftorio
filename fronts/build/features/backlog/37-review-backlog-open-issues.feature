@@ -5,6 +5,8 @@ Feature: The wizard's review lists only the open issues of the backlog
   even when closed ones exist (#37). A local import has no platform to read issues from: the scenario writes the
   backlog a GitHub sync leaves (open and closed issues) once the onboarding created the project.
 
+  # not merged with the other imports of the ready repository (#220): each imports it under its own
+  # project name with its own seeded backlog (mixed, only closed, none).
   @issue-37
   Scenario: The review's Backlog card counts and lists only the open, non-archived issues
     Given the app is open

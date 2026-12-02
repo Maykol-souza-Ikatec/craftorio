@@ -26,6 +26,8 @@ Feature: Start workflow on a project opens the Start panel on the project's defa
 
   # The demo workspace remembers "feature" as the last workflow used; the imported repository's manifest makes
   # "test-backfill" the project's default, so only the project's default can choose it.
+  # not merged with the #790 import of the same repository (#220): each imports it under its own project
+  # name ("default-27", "default-790") with its own backlog.
   @issue-27
   Scenario: An imported project's card on Projects starts on the project's default, not on the last workflow used
     Given the app is open

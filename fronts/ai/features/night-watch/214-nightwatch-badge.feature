@@ -10,6 +10,9 @@ Feature: The Night watch item's moon badge reads on one line
   # (api.nightWatchState().runs.active), 0 or more in the demo workspace. The sidebar has a fixed width
   # (200px, no resize), so there is no narrower sidebar to try.
 
+  # not merged with the next scenario (#220): it shares the walk up to the confirm, but the next one switches
+  # the interface language; the English and pt-BR checks stay apart so a pt-BR failure never hides the English
+  # layout check
   @issue-214
   Scenario: In English, the Night watch item's moon badge and label each read on one line
     Given the app is open

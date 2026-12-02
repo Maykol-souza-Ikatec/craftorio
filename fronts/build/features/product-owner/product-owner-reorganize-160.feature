@@ -20,6 +20,8 @@ Feature: The Product Owner reorganizes the planned part of the roadmap
   #   proposal says so. With nothing planned, the answer says there is nothing to reorganize.
   # - The toast's texts: "Roadmap reorganized" with "Undo" after Apply, as #281's removal toast.
 
+  # not merged with the next scenario (#220): two reorganizations in one conversation make "apply the
+  # reorganization" ambiguous and change the version history.
   @issue-160
   Scenario: Three planned issues in three stages are merged into one item, shown before and after, and the roadmap goes back with Undo
     Given the app is open

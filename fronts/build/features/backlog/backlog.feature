@@ -38,6 +38,8 @@ Feature: Backlog Board and Roadmap
     When I click "Show the item" in the roadmap bar
     Then the refused item is in view
 
+  # #236 (#220): these two scenarios are flaky on this host (they passed and failed on the same commit);
+  # kept apart, not merged, until the cause is found. visual.feature has no baseline on Linux either.
   @issue-236
   Scenario: A running item's open row holds the run summary, and its progress ring has no native tooltip
     Given the app is open

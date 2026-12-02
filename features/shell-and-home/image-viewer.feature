@@ -6,6 +6,9 @@ Feature: Image viewer
   # Assumes the demo workspace (scripts/screenshot.js, demoRoadmapRuns) gets a finished run (mock: false)
   # whose id ends in "-img00182": its final screenshots round has 3 screens, in this order, captioned
   # "Dashboard" (modified only), "Backlog board" (an original/modified pair) and "Run report" (modified only)
+  # not merged with "The first image does not wrap" below (#220): this one opens the viewer on the middle
+  # image ("enlarge Backlog board"), an entry point the merged walk would no longer exercise, since no step
+  # closes the viewer
   @issue-182
   Scenario: The arrow keys move to the next image of the run
     Given the app is open

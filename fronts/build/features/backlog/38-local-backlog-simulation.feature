@@ -37,6 +37,9 @@ Feature: In simulation, a project with no repository gets its first issue in its
     And I show all the items of the roadmap
     Then stage 1 of the roadmap has started
 
+  # not merged with "Create and plan" below and the 39-73 local-backlog states (#220): one walk would chain
+  # four issue runs, and "the issue run waits for my review" / "the run ends successfully" would then read
+  # whichever run is newest; kept apart until those steps name their run
   @issue-38
   Scenario: A simulated issue run files its draft in the local backlog as a simulated issue, and one action removes the simulated issues only
     Given the app is open

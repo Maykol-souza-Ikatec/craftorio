@@ -17,6 +17,8 @@ Feature: Prioritized findings wait for the Product Owner, who plans them into th
   # - Assumed: the Product Owner's plan shows in its drawer as #160's reorganization proposal does (roadmap after,
   #   one po-reorganize-item per item, an "Apply" button).
 
+  # not merged with the next scenario (#220): this one prioritizes two findings and checks (2) waiting,
+  # the next needs exactly one prioritized and plans it.
   @issue-161
   Scenario: Prioritized Quality findings are filed and wait for the Product Owner, counted on the tab and on the plan button
     Given the app is open

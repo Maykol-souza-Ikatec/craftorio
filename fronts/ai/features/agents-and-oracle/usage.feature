@@ -16,6 +16,8 @@ Feature: The Usage screen
   # Locators: the ▶ is button "Run in a terminal: <command>" (packages/ui-kit/command-hint.js), the
   # confirmation the app's confirm dialog (data-testid="confirm-modal"), the dock region "Terminals".
 
+  # not merged with "declining the confirmation" (#220): one accepts the confirmation and opens a
+  # terminal, the other declines it and checks that none opens.
   @issue-783
   Scenario: In a browser tab, the ▶ of gh's billing scope runs it in a terminal of the dock after confirmation
     Given the engine is served on this machine

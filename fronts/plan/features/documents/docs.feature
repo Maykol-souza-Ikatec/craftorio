@@ -57,6 +57,9 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     And the New item panel offers "Start"
     And the Documents screen looks like the baseline "671-documents.png"
 
+  # not merged with the sign-off scenario below (#220): both compare screenshots with @visual baselines, which
+  # this branch could not regenerate (no Linux baseline for visual.feature); a merged walk would change the
+  # state the baselines were taken in
   @issue-671 @visual
   Scenario: The editor shows the item's six stages, the contents, the toolbar and the writer panel
     Given the app is open in the dark theme

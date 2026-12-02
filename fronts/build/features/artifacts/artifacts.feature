@@ -31,6 +31,8 @@ Feature: Artifacts
     And the artifacts do not list "owner.json"
     And the artifacts do not list "software-development.yaml"
 
+  # not merged with the other res00225 Artifacts-screen scenario (#220): the category filter hides
+  # result.md, which the other one opens, and no step clears the filter.
   @issue-225
   Scenario: A category chip on the Artifacts screen keeps only that category
     Given the app is open

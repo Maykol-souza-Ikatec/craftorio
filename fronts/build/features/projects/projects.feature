@@ -58,6 +58,8 @@ Feature: Projects, a screen of the menu with a page per project
   # and its Continue (or New project with the same repository) reopens the wizard on the step it was left on
   # (here step 3, Analysis & workflows) with the picks made there; Finish marks it finished. The reachable
   # repository is a local git repository in the scenario's scratch folder (as in features/onboarding.feature).
+  # not merged with the next scenario (#220): both import the one ready repository, and the second
+  # import resumes the first one's onboarding.
   @issue-741
   Scenario: An onboarding closed on its third step resumes there with its picks from the card's Continue, and Finish marks it finished
     Given the app is open
