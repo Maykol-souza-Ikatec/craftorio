@@ -45,6 +45,11 @@ function writeDraft(ws, url, comments) {
 }
 
 // adds { path, line, body, to } with a new id → the draft
+/**
+ * @param {any} ws
+ * @param {string} url
+ * @param {{ path?: string, line?: number | null, body?: string, to?: string }} [comment]
+ */
 function addDraftComment(ws, url, { path: file, line, body, to } = {}) {
   const c = commentOf({ id: crypto.randomUUID(), path: file, line, body, to });
   if (!c || !c.body.trim()) throw new Error('A draft comment needs a body and a target (agent or github).');

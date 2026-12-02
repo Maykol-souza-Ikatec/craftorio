@@ -760,35 +760,46 @@
     if (list.scrollTop + list.clientHeight >= list.scrollHeight - 80) load({ more: true });
   }
 
+  // #228: a draft comment removed (pulls:draftRemove)
+  function removeDraftComment(box, id) {
+    const p = selected();
+    if (!p) return;
+    attempt(() => api.removePullRequestDraftComment(projectOf(), p.url, id)).then((r) => {
+      if (Array.isArray(r.comments)) { ui.draft = { comments: r.comments }; ui.draftFor = p.url; } else ui.reviewError = r.error || null;
+      draw(box);
+    });
+  }
+
+  // #228: the threads', the composer's and the draft's clicks → true when `act` was one of them
+  function writeClick(box, el, act, value) {
+    if (act === 'thread-reply' || act === 'thread-resolve') threadAction(box, act, el.dataset.thread, value !== 'false');
+    else if (act === 'composer-add') addComment(box);
+    else if (act === 'publish' || act === 'send-agents') sendDraft(box, act);
+    else if (act === 'draft-remove') removeDraftComment(box, value);
+    else if (act === 'line-comment') {
+      const row = el.closest('[data-testid="pr-diff-line"]');
+      ui.composer = { path: row?.dataset.path || '', line: Number(el.dataset.line), to: 'agent', body: '' };
+      draw(box);
+      /** @type {HTMLTextAreaElement | null} */ (box.querySelector('[data-pp-composer]'))?.focus();
+    } else {
+      if (act === 'composer-to' && ui.composer) ui.composer.to = value === 'github' ? 'github' : 'agent';
+      else if (act === 'composer-cancel') ui.composer = null;
+      else if (act === 'thread-toggle') { const id = el.dataset.thread; if (ui.expanded.has(id)) ui.expanded.delete(id); else ui.expanded.add(id); }
+      // #227's Files changed rows carry data-path (onFilesClick); the review's file list, data-value
+      else if (act === 'file' && !el.dataset.path) { ui.file = value; ui.composer = null; }
+      else return false;
+      draw(box);
+    }
+    return true;
+  }
+
   function onClick(box, e) {
     const el = e.target.closest('[data-pp-act]');
     if (!el || el.disabled) return;
     const { ppAct: act, value } = el.dataset;
     if (act === 'mock') { showToast(L('toast_title'), L('toast_detail')); return; }
     if (act === 'more') { load({ more: true }); return; }
-    // #228: the threads' and the draft's actions
-    if (act === 'thread-reply' || act === 'thread-resolve') { threadAction(box, act, el.dataset.thread, value !== 'false'); return; }
-    if (act === 'composer-add') { addComment(box); return; }
-    if (act === 'publish' || act === 'send-agents') { sendDraft(box, act); return; }
-    if (act === 'draft-remove') {
-      const p = selected();
-      if (p) attempt(() => api.removePullRequestDraftComment(projectOf(), p.url, value)).then((r) => {
-        if (Array.isArray(r.comments)) { ui.draft = { comments: r.comments }; ui.draftFor = p.url; } else ui.reviewError = r.error || null;
-        draw(box);
-      });
-      return;
-    }
-    if (act === 'line-comment') {
-      const row = el.closest('[data-testid="pr-diff-line"]');
-      ui.composer = { path: row?.dataset.path || '', line: Number(el.dataset.line), to: 'agent', body: '' };
-      draw(box);
-      /** @type {HTMLTextAreaElement | null} */ (box.querySelector('[data-pp-composer]'))?.focus();
-      return;
-    }
-    if (act === 'composer-to' && ui.composer) ui.composer.to = value === 'github' ? 'github' : 'agent';
-    else if (act === 'composer-cancel') ui.composer = null;
-    else if (act === 'thread-toggle') { const id = el.dataset.thread; if (ui.expanded.has(id)) ui.expanded.delete(id); else ui.expanded.add(id); }
-    else if (act === 'file' && !el.dataset.path) { ui.file = value; ui.composer = null; }
+    if (writeClick(box, el, act, value)) return;
     if (act === 'state' || act === 'filter') {
       if (act === 'state') ui.state = value;
       else ui.filters[el.dataset.filter] = value || '';

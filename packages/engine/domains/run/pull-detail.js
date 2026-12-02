@@ -35,7 +35,12 @@ const {
   readPullChanges,
   readPullFiles,
 } = require('./pull-files');
-const { isAgentReply, readJson, runOfPull, urlKey } = require('./run-pr');
+const {
+  isAgentReply,
+  readJson,
+  runOfPull,
+  urlKey,
+} = require('./run-pr');
 const { runEvents } = require('./runs');
 
 // gh pr view's --json fields of the detail (glab mr view returns its whole JSON)

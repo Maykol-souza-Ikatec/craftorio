@@ -27,13 +27,16 @@
 //     sinceReview: { commits: [sha], files: [path] } | null,   (what changed since the owner's last review; null:
 //       the owner never reviewed it)
 //     changesError?: why the files cannot be read (only then) };
-// the Preview draws those parts from the channel, never from here (the review screen still falls back to them).
-// What is left here, details[number]'s:
+// Threads, reviews and the draft are delivered (#228): pulls:detail also answers
 //   { threads: [{ id, path, line, resolved, comments: [{ id, author, body, at, agent: { round } | null }] }]
-//       (every review thread, resolved ones too; today only the first comment of the unresolved ones is read)
-//     reviews: [{ id, author, state: CHANGES_REQUESTED | APPROVED | COMMENTED, body, at }],
-//     checks: [{ name, bucket: pass | fail | pending | skipping, durationSec, url }],
-//     reviewDraft: { comments: [{ path, line, body, to: agent | github }] } }   (the owner's pending review, local)
+//       (every review thread, resolved ones too, domains/run/pull-detail.js),
+//     reviews: [{ id, author, state: CHANGES_REQUESTED | APPROVED | COMMENTED, body, at }] };
+// and the review draft is pulls:draft / draftAdd / draftRemove (domains/run/pull-drafts.js, kept in the workspace):
+//   reviewDraft: { comments: [{ id, path, line, body, to: agent | github }] }, sent with pulls:submitReview or
+//   pulls:sendToAgents; replies and resolutions go through pulls:reply / pulls:resolveThread.
+// The Preview draws those parts from the channels, never from here (the review screen still falls back to them).
+// What is left here, details[number]'s:
+//   { checks: [{ name, bucket: pass | fail | pending | skipping, durationSec, url }] }
 // Browser: window.PullsMockData = { details }.
 
 (() => {

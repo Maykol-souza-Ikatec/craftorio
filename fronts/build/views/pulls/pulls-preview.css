@@ -117,13 +117,26 @@
 .pulls-row:last-child { border-bottom: none; }
 .pulls-kind { font-family: var(--mono); font-size: 12px; font-weight: 700; width: 12px; flex: none; }
 .pulls-kind-M { color: #e3b55a; } .pulls-kind-A { color: var(--green); } .pulls-kind-D { color: var(--red); }
+/* #228: review threads (resolved ones collapsed), their comments, reply and resolve */
+.pulls-threads { display: flex; flex-direction: column; gap: 10px; }
+.pulls-thread { border: 1px solid var(--border); border-radius: var(--radius); background: #11131a; overflow: hidden; }
+.pulls-thread.resolved { opacity: .8; }
+.pulls-thread-head { padding: 10px 14px; display: flex; gap: 10px; align-items: center; min-width: 0; border-bottom: 1px solid #20242f; }
+.pulls-thread.resolved .pulls-thread-head { border-bottom: none; }
+.pulls-thread-comment { padding: 10px 14px; display: flex; flex-direction: column; gap: 6px; border-bottom: 1px solid #20242f; }
+.pulls-thread-who { display: flex; gap: 8px; align-items: center; font-size: 12px; min-width: 0; }
+.pulls-thread-reply { padding: 10px 14px; display: flex; gap: 8px; align-items: flex-start; flex-wrap: wrap; }
+.pulls-thread-reply textarea { flex: 1 1 240px; min-width: 0; }
+.pulls-thread .pulls-error { margin: 10px 14px 0; }
 
 /* review */
 .pulls-review { display: flex; gap: 20px; flex-wrap: wrap; align-items: flex-start; }
 .pulls-files, .pulls-code, .pulls-draft { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; min-width: 0; }
 .pulls-files { flex: 1 1 220px; max-width: 260px; padding: 12px; display: flex; flex-direction: column; gap: 4px; }
 .pulls-files .pulls-label { padding: 2px 10px 6px; }
-.pulls-file { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 8px; font-size: 12px; color: #c4c9d6; min-width: 0; }
+.pulls-file { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 8px; font-size: 12px; color: #c4c9d6; min-width: 0; width: 100%; border: none; background: none; text-align: left; cursor: pointer; }
+.pulls-file:hover { background: #161b29; }
+.pulls-file:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .pulls-file .text-cut { flex: 1; min-width: 0; }
 .pulls-file.on { background: #1b2440; color: var(--text); }
 .pulls-file.seen { color: var(--muted); }
@@ -139,6 +152,10 @@
 .pulls-diff-add { background: rgba(74,222,128,.08); } .pulls-diff-add .pulls-diff-t { color: #b6f0c9; }
 .pulls-diff-del { background: rgba(248,113,113,.09); } .pulls-diff-del .pulls-diff-t, .pulls-diff-del .pulls-diff-s { color: #f3b4b4; }
 .pulls-diff-line.mark { background: rgba(192,132,252,.16); }
+/* #228: "Comment on line n", shown on the line's hover or the button's focus */
+.pulls-diff-c { width: 16px; height: 22px; padding: 0; border: none; border-radius: 4px; background: var(--purple); color: #fff; font: inherit; line-height: 22px; cursor: pointer; opacity: 0; }
+.pulls-diff-line:hover .pulls-diff-c, .pulls-diff-c:focus-visible { opacity: 1; }
+.pulls-diff-c:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .pulls-composer { margin: 4px 16px 18px 76px; border: 1px solid #5a4683; border-radius: var(--radius); background: #151320; overflow: hidden; }
 .pulls-composer-head { padding: 10px 14px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; border-bottom: 1px solid #2c2440; }
 .pulls-composer textarea { display: block; border: 0; border-radius: 0; background: transparent; padding: 12px 14px; }
@@ -147,6 +164,10 @@
 .pulls-draft-head { padding: 16px 18px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 4px; }
 .pulls-draft-body { padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; }
 .pulls-note { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: #11131a; }
+.pulls-note-head { display: flex; gap: 8px; align-items: center; min-width: 0; }
+.pulls-kinds { border: none; margin: 0; padding: 0; display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+.pulls-kinds legend { padding: 0 0 6px; }
+.pulls-kind-pick { display: flex; gap: 6px; align-items: center; font-size: 12px; cursor: pointer; }
 .pulls-fixed { padding: 10px 12px; border: 1px dashed #3a4150; border-radius: 8px; color: #a3aabb; font-size: 12px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
 .pulls-draft-foot { padding: 16px 18px; border-top: 1px solid var(--border); background: #11131a; display: flex; flex-direction: column; gap: 10px; }
 .pulls-draft-foot .btn { justify-content: center; }
