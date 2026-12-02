@@ -13,7 +13,11 @@
 const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
-const { DEFAULT_RESULTS, table, tally } = require('./report');
+const {
+  DEFAULT_RESULTS,
+  rowsOf,
+  table,
+} = require('./report');
 
 const ROOT = path.join(__dirname, '..', '..');
 const OUT_DIR = path.dirname(DEFAULT_RESULTS);
@@ -91,7 +95,7 @@ function main(argv) {
   });
   const exitCode = suite.status == null ? 1 : suite.status;
   let rows = {};
-  try { rows = tally(JSON.parse(fs.readFileSync(DEFAULT_RESULTS, 'utf8'))); } catch { rows = {}; }
+  try { rows = rowsOf(DEFAULT_RESULTS); } catch { rows = {}; }
   if (!isRed(exitCode, rows)) {
     console.log('exploratory night: green, no issue filed');
     return;

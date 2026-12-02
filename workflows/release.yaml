@@ -610,7 +610,7 @@ steps:
     # #290: the release summary leads the message (rendered apart on the screens)
     report: "{{ steps.review.output.release_summary }}"
     summary: |
-      {{ steps.version.output.tag or inputs.version or 'The release' }}: {{ 'the unit suite is' if inputs.e2e_suite == 'skip' else 'both suites are' }} green on the local {{ inputs.base_branch }}{% if steps.fix.visits %} after {{ steps.fix.visits }} fix round(s){% endif %}.
+      {{ steps.version.output.tag or inputs.version or 'The release' }}: {{ 'the unit suite is' if inputs.e2e_suite == 'skip' else ('the suites are' if steps.exploratory.output else 'both suites are') }} green on the local {{ inputs.base_branch }}{% if steps.fix.visits %} after {{ steps.fix.visits }} fix round(s){% endif %}.
       Unit: {{ steps.unit.output.message | one_line(160) }}
       E2E: {{ 'skipped (the project has no E2E suite)' if inputs.e2e_suite == 'skip' else (steps.e2e.output.message | one_line(160)) }}
       Exploratory: {{ 'skipped' if (inputs.e2e_suite == 'skip' or inputs.exploratory_suite == 'skip' or not steps.exploratory.output) else (steps.exploratory.output.message | one_line(160)) }}
@@ -622,7 +622,7 @@ steps:
       {% if inputs.e2e_suite != 'skip' %}E2E: {{ steps.e2e.output.message }}{% endif %}
       Exploratory: {{ 'skipped' if (inputs.e2e_suite == 'skip' or inputs.exploratory_suite == 'skip' or not steps.exploratory.output) else steps.exploratory.output.message }}
       {% if steps.secret_scan.output %}{{ steps.secret_scan.output.message if steps.secret_scan.output.status == 'skipped' else 'Secret scan: ' ~ steps.secret_scan.output.message }}{% endif %}
-      {% if steps.version.output.change %}Version: {{ steps.version.output.change }}{% if steps.version.output.commit %} (commit {{ steps.version.output.commit | truncate(8, true, '') }} on `release-fix-{{ run_id }}`, checked by both suites){% else %} (a simulation: not written){% endif %}.
+      {% if steps.version.output.change %}Version: {{ steps.version.output.change }}{% if steps.version.output.commit %} (commit {{ steps.version.output.commit | truncate(8, true, '') }} on `release-fix-{{ run_id }}`, checked by {{ 'the suites' if steps.exploratory.output else 'both suites' }}){% else %} (a simulation: not written){% endif %}.
       {% elif steps.version.output.message %}Version: unchanged: {{ steps.version.output.message | one_line(200) }}
       {% endif %}{% if steps.version.output.missing_changesets | length %}Merged issues of {{ steps.version.output.product }} with no changeset (listed in the notes from their titles): #{{ steps.version.output.missing_changesets | join(', #') }}. You can ship anyway.
       {% endif %}{% if steps.notes.output.notes %}

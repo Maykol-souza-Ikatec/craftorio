@@ -6,7 +6,7 @@
 //   setup, setup-back, setup-next, setup-check-again   the first-run Setup (packages/ui-kit/setup.js)
 //   setup-cli-<id>, setup-install-<id>                a tool's card and its ▶ Install button
 //   confirm-modal                                     the app's confirm dialog, its action button (role button
-//                                                     named "Run", command_hint.run) primary
+//                                                     named "▶ Run", packages/ui-kit/command-hint.js) primary
 
 const { expect } = require('@playwright/test');
 const { Given, When, Then } = require('./fixtures');
@@ -58,7 +58,7 @@ When("I press ▶ Install on the Setup's card of {string}", async ({ e2e }, name
 Then('the confirm dialog asks first, its action button in the action colour', async ({ e2e }) => {
   const confirm = e2e.window.getByTestId('confirm-modal');
   await expect(confirm).toBeVisible();
-  const action = confirm.getByRole('button', { name: 'Run', exact: true });
+  const action = confirm.getByRole('button', { name: '▶ Run', exact: true });
   await expect(action).toBeVisible();
   await expect(action).toHaveClass(/primary/);
 });

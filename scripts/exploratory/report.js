@@ -58,18 +58,24 @@ if (require.main === module) {
     console.error(`no report at ${file}: run npm run test:e2e:exploratory first`);
     process.exit(2);
   }
-  const rows = tally(JSON.parse(fs.readFileSync(file, 'utf8')));
+  const rows = rowsOf(file);
   console.log(table(rows));
   process.exit(Object.values(rows).some((r) => r.failed > 0) ? 1 : 0);
 }
 
+/** tally()'s rows of a results file; throws when it is missing or unreadable. */
+function rowsOf(file = DEFAULT_RESULTS) {
+  return tally(JSON.parse(fs.readFileSync(file, 'utf8')));
+}
+
 /** The table of a results file, or null when there is none (the suite died before Playwright wrote it). */
 function tableOf(file = DEFAULT_RESULTS) {
-  try { return table(tally(JSON.parse(fs.readFileSync(file, 'utf8')))); } catch { return null; }
+  try { return table(rowsOf(file)); } catch { return null; }
 }
 
 module.exports = {
   DEFAULT_RESULTS,
+  rowsOf,
   table,
   tableOf,
   tally,
