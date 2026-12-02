@@ -10,7 +10,7 @@
 // Registers itself with registerView (view-registry.js); uses app.js globals ($, t, esc, state, api, errMsg) and
 // window.CurrentProject, window.Platforms, window.PullsPreview.
 // #230: on a GitLab project the screen says merge request / MR (platformText: a catalog key's `_mr` twin).
-// Browser: window.PullsView = { menuLabel, needYouCount, platformOf, platformText, refreshCount }.
+// Browser: window.PullsView = { emptyText, menuLabel, needYouCount, platformOf, platformText, refreshCount }.
 
 (() => {
   const READ_EVERY = 3 * 60 * 1000;
@@ -28,6 +28,12 @@
     const text = t(twin, params);
     return text === twin ? t(key, params) : text;
   };
+  // #231: why the screen lists no PR (the old list's empty states): no project in the header, pulls:list's reason
+  // (no_remote, no_cli: the platform's CLI named) or none open
+  const emptyText = (reason, platformId) => (reason === 'no_project' ? t('pulls.no_project')
+    : reason === 'no_remote' ? platformText('pulls.empty_no_remote', null, platformId)
+      : reason === 'no_cli' ? t('pulls.empty_no_cli', { cli: platformOf(platformId)?.cli || '?' })
+        : platformText('pulls.empty_none', null, platformId));
   // #812: the menu's count: the Need-you entries of every listed project
   const needYouCount = (answer) => (answer?.projects || []).reduce((n, p) => n + (p?.groups?.needYou?.length || 0), 0);
 
@@ -72,7 +78,7 @@
   // `screen` false: the menu's count only (the screen read itself, after a Merge / Close)
   const refreshCount = (screen = true) => { read(screen); };
 
-  // #231: the new screen into its box, its filters into the head's tools
+  // #231: the new screen into its box, its filters into the head's tools → whether it started reading the list
   const drawScreen = () => window.PullsPreview?.render($('#pulls-preview'), $('#pulls-tools'));
 
   registerView({
@@ -98,12 +104,14 @@
       const platform = currentPlatform();
       const heading = $('#pulls-heading');
       if (heading) { heading.textContent = menuLabel(platform); heading.title = platformText('nav.pulls.title', null, platform); }
-      drawScreen();
+      // #231: a screen drawn from what it read before is read again (a merge made on the run's card since)
+      if (!drawScreen()) window.PullsPreview?.reload();
       return read(false);
     },
   });
 
   window.PullsView = {
+    emptyText,
     menuLabel,
     needYouCount,
     platformOf,

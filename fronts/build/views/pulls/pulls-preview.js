@@ -41,8 +41,9 @@
     // #225: the list read from pulls:list
     filters: /** @type {Record<string, string>} */ ({}), search: '', projectId: /** @type {string | null} */ (null), loaded: false, loading: false, seq: 0,
     pulls: /** @type {any[]} */ ([]), counts: /** @type {Record<string, number> | null} */ (null), cursor: /** @type {string | null} */ (null), error: /** @type {string | null} */ (null), moreError: /** @type {string | null} */ (null),
-    // #228: the project's platform id (pulls:list's platform): a draft comment's target when it goes to the platform
-    platform: /** @type {string | null} */ (null),
+    // #228: the project's platform id (pulls:list's platform): a draft comment's target when it goes to the platform;
+    // #231: why the list is empty (pulls:list's reason: no_remote, no_cli; no_project: none in the header)
+    platform: /** @type {string | null} */ (null), reason: /** @type {string | null} */ (null),
     // #226: the selected PR's detail read from pulls:detail (detailFor: its url; detailSeq: the latest read wins)
     detail: /** @type {Record<string, any> | null} */ (null), detailFor: /** @type {string | null} */ (null), detailError: /** @type {string | null} */ (null), detailLoading: false, detailSeq: 0,
     // #227: the open file, the diffs read alone (large files), the chosen commit's changes (pulls:files; latest wins)
@@ -190,10 +191,11 @@
     const moreError = ui.moreError ? `<p class="pulls-error" role="alert" data-testid="pulls-preview-more-error">${esc(L('error', { error: ui.moreError }))}</p>` : '';
     const more = ui.cursor ? `${moreError}<button type="button" class="btn sm pulls-more" data-testid="pulls-preview-more" data-pp-act="more"${ui.loading ? ' disabled' : ''}>${esc(L(ui.loading ? 'loading' : 'load_more'))}</button>` : '';
     // none matched in what was read so far: older PRs may still match (the cursor), Load more reads them; #231: no open
-    // PR at all (no search, no filter) says so in the old list's words (pulls.empty_none)
+    // PR at all (no search, no filter), no project, no remote or no CLI say so in the old list's words (data-reason)
     const unfiltered = ui.state === 'open' && !ui.search.trim() && !Object.values(ui.filters).some(Boolean);
-    const emptyText = unfiltered && !ui.cursor ? window.PullsView.platformText('pulls.empty_none', null, ui.platform) : L('empty_filtered');
-    if (!list.length) return `<p class="muted pulls-empty" data-testid="pulls-preview-empty">${esc(emptyText)}</p>${more}`;
+    const reason = ui.reason || (unfiltered && !ui.cursor ? 'none' : '');
+    const emptyText = reason ? window.PullsView.emptyText(reason, ui.platform) : L('empty_filtered');
+    if (!list.length) return `<p class="muted pulls-empty" data-testid="pulls-preview-empty"${reason ? ` data-reason="${esc(reason)}"` : ''}>${esc(emptyText)}</p>${more}`;
     // merged and closed PRs have no next step to group by: one list, the latest first as the platform gives them
     if (ui.state !== 'open') return `${list.map(itemHtml).join('')}${more}`;
     return GROUPS.map((g) => {
@@ -210,7 +212,7 @@
     return `<section class="pulls-preview" aria-label="${esc(L('preview_label'))}">
       <div class="pulls-pane-head">
         <div class="pulls-title-row"><span class="mono pulls-num">${esc(num(p.number))}</span><h2>${esc(p.title)}</h2><div class="pulls-btns"><button type="button" class="btn sm" data-testid="pulls-preview-details" data-pp-act="details">${esc(L('details'))}</button>${githubLink(p)}</div></div>
-        <div class="muted small">${[`<span class="mono">${esc(p.head)} → ${esc(p.base)}</span>`, sizeText(p), lines(p)].filter(Boolean).join(' · ')}</div>
+        <div class="muted small">${[p.head ? `<span class="mono">${esc(p.head)} → ${esc(p.base)}</span>` : '', sizeText(p), lines(p)].filter(Boolean).join(' · ')}</div>
       </div>
       <div class="pulls-pane-sec"><span class="pulls-label">${esc(L('path_label'))}</span>${pathHtml(pathOf(p, d))}</div>
       <div class="pulls-pane-sec">
@@ -445,7 +447,7 @@
     const run = d.run ? pill('run', L('run_workflow', { id: d.run.id, workflow: d.run.workflow || '—' })) : '';
     const head = `<button type="button" class="link-btn pulls-back" data-pp-act="inbox">← ${esc(L('back_list'))}</button>
       <div class="pulls-detail-head" data-testid="pull-detail-head">
-        <div class="pulls-detail-title"><h2>${esc(p.title)} <span class="muted">${esc(num(p.number))}</span></h2><div class="pulls-btns">${pill(p.state === 'open' ? 'ok' : 'idle', L(`pr_state.${p.state}`))}${run}<span class="mono muted small">${esc(p.head)} → ${esc(p.base)}</span></div>${aboutHtml(d)}</div>
+        <div class="pulls-detail-title"><h2>${esc(p.title)} <span class="muted">${esc(num(p.number))}</span></h2><div class="pulls-btns">${p.state ? pill(p.state === 'open' ? 'ok' : 'idle', L(`pr_state.${p.state}`)) : ''}${run}${p.head ? `<span class="mono muted small">${esc(p.head)} → ${esc(p.base)}</span>` : ''}</div>${aboutHtml(d)}</div>
         <div class="pulls-btns">${githubLink(p, 'pull-detail-github')}${d.run ? `<button type="button" class="btn sm" data-testid="pull-detail-open-run" data-pp-act="open-run" data-run="${esc(d.run.id)}">${esc(L('open_run'))}</button>` : ''}${window.PullsActions.html(p)}</div>
       </div>`;
     // #226: a PR the platform cannot read says why (no run panel, no timeline); the read under way says so
@@ -568,6 +570,8 @@
   let searchTimer = null;
 
   function draw(box) {
+    // #231: a PR's Details or Review whose PR left the list (read again): back on the inbox
+    if (!selected()) ui.screen = 'inbox';
     box.dataset.screen = ui.screen;
     box.innerHTML = ui.screen === 'details' ? detailsHtml() : ui.screen === 'review' ? reviewHtml() : inboxHtml();
     if (!toolsBox) return;
@@ -604,19 +608,31 @@
     ui.pulls = more ? [...ui.pulls, ...page.filter((p) => !ui.pulls.some((q) => q.number === p.number))] : page;
     ui.counts = project?.counts || ui.counts;
     ui.platform = project?.platform || ui.platform;
+    ui.reason = projectId ? project?.reason || null : 'no_project';
     ui.cursor = project?.nextCursor || null;
-    if (!more && ui.pendingUrl && !ui.error) { openPending(); return; }
+    if (!more && ui.pendingUrl && !ui.error) { await openPending(); return; }
     if (previewBox) draw(previewBox);
   }
 
-  // #231: the PR the run's card asked for: selected, its Details open; one outside the list read (merged, closed, on
-  // another page) is opened from its url alone (its number, the platform's detail fills the rest)
-  function openPending() {
+  // #231: the PR the run's card asked for: selected, its Details open. One outside the open list is searched by its
+  // number among the merged then the closed ones (the inbox then shows that state and search); not found (another
+  // page), it opens from its url alone, its state and branches unknown (not drawn)
+  async function openPending() {
     const url = String(ui.pendingUrl);
     const number = Number(/(\d+)\/?$/.exec(url)?.[1]) || 0;
+    ui.pendingUrl = null;
     let p = ui.pulls.find((x) => x.url === url);
-    if (!p) ui.pulls = [...ui.pulls, (p = pullOf({ number, url, title: num(number), state: 'open', group: null, head: '', base: '' }))];
-    Object.assign(ui, { pendingUrl: null, selected: p.number, screen: 'inbox' });
+    for (const state of p ? [] : ['merged', 'closed']) {
+      const project = (await attempt(() => api.listPullRequests(projectOf(), state, { search: String(number) }, null))).projects?.[0];
+      const found = project?.pulls?.find((x) => x.url === url);
+      if (!found) continue;
+      p = pullOf(found);
+      Object.assign(ui, { state, search: String(number), filters: {}, pulls: [p], counts: project.counts || ui.counts, cursor: null });
+      toolsDrawn = '';
+      break;
+    }
+    if (!p) ui.pulls = [...ui.pulls, (p = pullOf({ number, url, title: num(number), state: null, next: { key: 'open' }, group: null, head: '', base: '' }))];
+    Object.assign(ui, { selected: p.number, screen: 'inbox' });
     openPull('details');
     if (previewBox) draw(previewBox);
   }
@@ -629,8 +645,9 @@
     showView('pulls');
   }
 
-  // #231: after a Merge / Close (pulls-actions.js), the list and the menu's count (only: the screen was just read)
-  const pullAction = (el) => window.PullsActions.run(el, { platform: ui.platform, projectId: projectOf(), onDone: async () => { await load(); window.PullsView.refreshCount(false); } });
+  // #231: after a Merge / Close (pulls-actions.js), back on the inbox: the list and the menu's count read again (only:
+  // the screen was just read)
+  const pullAction = (el) => window.PullsActions.run(el, { platform: ui.platform, projectId: projectOf(), onDone: async () => { ui.screen = 'inbox'; await load(); window.PullsView.refreshCount(false); } });
 
   // #226: reads the PR's detail from pulls:detail (the header's project, the PR's url); the latest read wins (detailSeq),
   // the channel's { error } or a failed call is kept and said, never an empty detail
@@ -964,9 +981,10 @@
   }
 
   // draws the screen into the box pulls.js gives, and its filters into the head's `tools` slot (listeners bound once)
+  // → whether it started reading the list (false: drawn from what was read before)
   /** @param {HTMLElement | null} box @param {HTMLElement | null} [tools] */
   function render(box, tools = null) {
-    if (!box) return;
+    if (!box) return true;
     if (!box.dataset.ppBound) {
       box.dataset.ppBound = '1';
       box.addEventListener('click', (e) => onClick(box, e));
@@ -986,8 +1004,9 @@
     }
     // the first opening, another project in the header, or a PR to open (#231): read the list
     const projectId = window.CurrentProject?.get() || null;
-    if (ui.pendingUrl || (!ui.loaded && !ui.loading) || projectId !== ui.projectId) { ui.selected = 0; load(); return; }
+    if (ui.pendingUrl || (!ui.loaded && !ui.loading) || projectId !== ui.projectId) { ui.selected = 0; load(); return true; }
     draw(box);
+    return ui.loading;
   }
 
   // #231: the list read again (pulls.js's timer and Refresh), the selection kept

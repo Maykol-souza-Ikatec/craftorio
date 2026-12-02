@@ -230,6 +230,8 @@
   }
 
   const TESTIDS = { merge: 'pr-merge', merge_admin: 'pr-merge-admin', close: 'pr-close' };
+  // #231: the confirmation's yes button of an action that asks first (Close, Merge ignoring protection)
+  const confirmYes = (id) => t(id === 'close' ? 'pr_card.close_confirm_yes' : 'pr_card.merge_admin_confirm_yes');
   // the buttons' row, what blocks the merge and the last failed merge's message (one HTML for the run's card and
   // the Roadmap's); a click is handled by pr-monitor-card.js (data-pr-action, data-run, data-confirm). No merge or
   // close without the run they act on (a past run's card); Open on GitHub / GitLab always. `blocked` is drawn here
@@ -252,6 +254,7 @@
     blocked,
     bodyHtml,
     buttons,
+    confirmYes,
     ended,
     fixLimit,
     fmtK,

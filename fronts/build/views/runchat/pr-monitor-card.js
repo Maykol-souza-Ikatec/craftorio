@@ -146,8 +146,7 @@
     if (!runId || b.disabled) return;
     if (action === 'ask_fix') return askFix(b);
     if (b.dataset.confirm) {
-      const yes = action === 'close' ? t('pr_card.close_confirm_yes') : t('pr_card.merge_admin_confirm_yes');
-      if (!await confirmDialog(b.textContent, b.dataset.confirm, yes)) return;
+      if (!await confirmDialog(b.textContent, b.dataset.confirm, root.PrCard.confirmYes(action))) return;
     }
     // the merge happens here, in the card: its button says "Merging…" until the service answers (the card then
     // redraws on the event: merged, or the refusal's message)
