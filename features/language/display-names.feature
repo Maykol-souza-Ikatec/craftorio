@@ -7,13 +7,14 @@ Feature: Readable step names
   # The demo roadmap's item #16 runs "-run00016" (scripts/screenshot.js demoRoadmapRuns), in code
   # review; the scenario moves it on to "acceptance_tests", a step in none of its workflow's groups,
   # so the card names the step itself (software-development-local-hero has no such step: the
-  # readable fallback "Acceptance tests")
+  # readable fallback "Acceptance tests"). The progress is in the item's open row (the lanes of 2026-11-27).
   @issue-245
   Scenario: A roadmap card's progress names its step readably, the step id in its tooltip
     Given the app is open
     And the running demo run "run00016" has moved on to the step "acceptance_tests"
     When I open "Backlog" in the sidebar
     And I open the Roadmap
+    And I open the roadmap row of "Keyboard focus is lost after closing a dialog"
     Then the "roadmap progress" shows the step "Acceptance tests"
     And no visible text in the "roadmap progress" shows a snake_case step id
     And the "roadmap progress" tooltip contains "acceptance_tests"

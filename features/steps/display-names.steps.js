@@ -7,6 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const { expect } = require('@playwright/test');
 const { Given, When, Then } = require('./fixtures');
+const { openRow } = require('../support/roadmap-row');
 
 const LOAD_TIMEOUT = 30000;
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -79,6 +80,11 @@ When('I switch the run to its chat', async ({ e2e }) => {
 });
 
 // the readable name, case and all ("Code review", not "code_review" nor "code review")
+// the roadmap's progress meter is in the item's open row (features/support/roadmap-row.js)
+When('I open the roadmap row of {string}', async ({ e2e }, title) => {
+  await openRow(e2e.window.getByTestId('roadmap-item').filter({ hasText: title }).first(), LOAD_TIMEOUT);
+});
+
 Then('the {string} shows the step {string}', async ({ e2e }, part, name) => {
   const shown = region(e2e.window, part).filter({ visible: true }).filter({ hasText: new RegExp(escapeRe(name)) });
   await expect(shown.first()).toBeVisible({ timeout: LOAD_TIMEOUT });
@@ -101,7 +107,9 @@ Then('the {string} tooltip contains {string}', async ({ e2e }, part, id) => {
   const titles = await parts.evaluateAll((els) => els.flatMap((el) => {
     const up = el.parentElement || el;
     const scope = up.closest('li, article, [data-testid]') || up;
-    return [el, ...el.querySelectorAll('[title], [aria-label]'), ...scope.querySelectorAll('[role="tooltip"]')]
+    // #236: the roadmap's current step has no title of its own; its Progress meter around it carries it
+    const holder = el.parentElement?.closest('[title]');
+    return [el, ...(holder ? [holder] : []), ...el.querySelectorAll('[title], [aria-label]'), ...scope.querySelectorAll('[role="tooltip"]')]
       .flatMap((n) => [n.getAttribute('title'), n.getAttribute('aria-label'),
         n.getAttribute('role') === 'tooltip' ? n.textContent : null]);
   }).filter(Boolean));
