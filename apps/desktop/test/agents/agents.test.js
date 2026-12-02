@@ -243,6 +243,8 @@ test('listAgents(dir, { workflowsDir }) lists every agent of every workflow afte
     'workflow:refactor.yaml:ci_pusher',
     'workflow:release.yaml:developer',
     'workflow:release.yaml:reviewer',
+    // #224: the release notes' summary line and pt-BR translation (a real run's notes step)
+    'workflow:release.yaml:notes_writer',
     'workflow:release.yaml:ci_pusher',
     'workflow:retrospective.yaml:retro',
     // #702: sdlc-record is one record_docs machine step (no agent); sdlc-test has its own agents

@@ -53,6 +53,8 @@ test('#97 release with Codex as orchestrator: orchestrator and every agent on co
   assertOnCodex(out, {
     developer: ['codex', 'gpt-6.2-sol'],
     reviewer: ['codex', 'gpt-6.1-terra'],
+    // #224: the release notes' summary and translation, Sonnet like the reviewer
+    notes_writer: ['codex', 'gpt-6.1-terra'],
     ci_pusher: ['codex', 'gpt-6.1-terra'],
   });
 });

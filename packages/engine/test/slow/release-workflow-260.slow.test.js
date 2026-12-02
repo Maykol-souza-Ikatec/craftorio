@@ -80,8 +80,12 @@ test('release workflow (mock): all green, the developer is never called and the 
   if (!fs.existsSync(WORKFLOW)) assert.fail('workflows/release.yaml does not exist');
   const wf = load();
   const suite = Object.fromEntries(suites(wf).map((s) => [s.id, ['pass']]));
-  const { started, gates } = await runRelease(t, { mockSequences: { suite } });
-  assert.deepEqual(started.filter((id) => agentOfStep(stepById(wf, id))), [], 'no agent step ran');
+  const { started, gates, events } = await runRelease(t, { mockSequences: { suite } });
+  // #224: the release_notes step names notes_writer, whose turn runs only in a real run; a simulation calls no agent
+  const machineWithAgent = (s) => s?.type === 'release_notes';
+  assert.deepEqual(started.filter((id) => agentOfStep(stepById(wf, id)) && !machineWithAgent(stepById(wf, id))), [], 'no agent step ran');
+  const notesAgents = [...new Set(wf.steps.filter(machineWithAgent).map(agentOfStep).filter(Boolean))];
+  assert.deepEqual(events.filter((e) => notesAgents.includes(e.agent) && !String(e.type).startsWith('step.')).map((e) => e.type), [], 'the notes step took no agent turn in a simulation');
   assert.ok(gates.includes('ship'), `the run reached the ship gate (steps: ${started.join(', ')})`);
 });
 
