@@ -233,6 +233,65 @@ for (const file of FILES) {
   });
 }
 
+// after the review (round 1): the routes of the answer that completes the table, the null reasons
+// of a complete row, and the Warm Up's reuse list on later turns
+const WARM = { map: '## Issue\n- guards.js:42', files: ['packages/engine/engine/run/guards.js'], reuse: [{ name: 'shellArg', path: 'packages/engine/engine/run/shell.js', line: 10, what: 'quotes one argument for a POSIX shell' }] };
+const SCREEN = { name: '238-gate-default', caption: 'The gate', args: ['--view', 'gate'] };
+const countOf = (text, s) => text.split(s).length - 1;
+
+for (const file of FILES) {
+  const name = path.basename(file, '.yaml');
+
+  test(`#238 ${name}: after the table's way back, a committed answer with UI screens goes on to the screenshots`, () => {
+    const wf = loadWorkflow(file);
+    const output = developOutput({ files_changed: ['packages/ui-kit/gate.js'], screenshots: [SCREEN] });
+    const scope = developScope(wf, output, { vars: { table_returned: 'yes' }, previous_step: 'develop' });
+    scope.inputs.ui_folders = ['packages/ui-kit/'];
+    assert.equal(firstGoto(wf, stepOf(wf, 'develop'), scope), 'developer_screenshots');
+  });
+
+  test(`#238 ${name}: after the table's way back, a committed answer with E2E scenarios written first goes to testid_check`, () => {
+    const wf = loadWorkflow(file);
+    const output = developOutput({ files_changed: ['packages/ui-kit/gate.js'], screenshots: [SCREEN] });
+    const acceptance = { branch: 'feat', tests_added: ['features/gate.feature'], committed: true, e2e_scope: 'scenarios' };
+    const scope = developScope(wf, output, { vars: { table_returned: 'yes' }, previous_step: 'develop', steps: { acceptance_tests: { output: acceptance } } });
+    scope.inputs.e2e_tests = 'write_and_run';
+    assert.equal(firstGoto(wf, stepOf(wf, 'develop'), scope), 'testid_check');
+  });
+
+  test(`#238 ${name}: a row with evidence and a null left_out_reason, and a used reuse item with a null why_not, are valid`, () => {
+    const wf = loadWorkflow(file);
+    const schema = stepOf(wf, 'develop').output_schema;
+    const output = developOutput({
+      requirements: [{ criterion: 'The run stops at the gate', evidence: 'packages/engine/engine/run/guards.js:42', left_out_reason: null }],
+      reuse: [{ item: 'shellArg', used: true, why_not: null }],
+    });
+    assert.deepEqual(validateSchema(output, schema), []);
+    assert.equal(firstGoto(wf, stepOf(wf, 'develop'), developScope(wf, output)), 'code_review', 'a complete table, not sent back');
+  });
+
+  test(`#238 ${name}: a fix round's prompt lists the Warm Up's reuse items, the first turn lists them once`, () => {
+    const wf = loadWorkflow(file);
+    const base = {
+      agent: 'developer', run_dir: 'C:/runs/r1', test_map: 'C:/runs/r1/test-map.md',
+      inputs: { ...DEFAULTS(wf), task: 'Guards fail the step', base_branch: 'main', issues: [], screenshots: 'changed', mode: 'auto' },
+      vars: {},
+    };
+    const acceptance = { output: { branch: 'feat', tests_added: ['packages/engine/test/x.test.js'], committed: true, commit: 'abc1234', criteria: [], affected_tests: [] } };
+    const fix = render(stepOf(wf, 'develop').prompt, {
+      ...base, previous_step: 'code_review', loop: { iteration: 1 },
+      steps: { acceptance_tests: acceptance, warm_up: { output: WARM }, develop: { output: developOutput() }, code_review: { output: { results: { reviewer: REVIEW } } } },
+    });
+    assert.ok(fix.includes('shellArg'), 'the fix round names the reuse item');
+    assert.match(fix, /same pattern elsewhere/i);
+    const first = render(stepOf(wf, 'develop').prompt, {
+      ...base, previous_step: 'red_check',
+      steps: { acceptance_tests: acceptance, warm_up: { output: WARM }, red_check: { output: { status: 'fail', message: 'The acceptance tests fail.', affected_tests: [] } } },
+    });
+    assert.equal(countOf(first, 'quotes one argument for a POSIX shell'), 1, 'the first turn lists the reuse item once');
+  });
+}
+
 test('#238: docs/agents/decisions.md records the developer review before code_review, replacing #303', () => {
   const text = fs.readFileSync(path.join(ROOT, 'docs', 'agents', 'decisions.md'), 'utf8');
   const entry = text.split('\n').find((l) => /#238\b/.test(l));
