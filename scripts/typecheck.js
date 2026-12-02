@@ -43,6 +43,7 @@ const CHECKED = [
   'fronts/build/views/pulls/mock-data.js',
   'fronts/build/views/pulls/pulls-preview.js',
   'fronts/build/views/run/run-header.js',
+  'fronts/build/views/run/run-security-notes.js',
   'fronts/build/views/supervisor/supervisor.js',
   'fronts/plan/views/mockups/mockups-kit.js',
   'packages/contract/node-globals.js',
