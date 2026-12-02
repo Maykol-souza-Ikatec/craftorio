@@ -29,6 +29,19 @@ for (const name of HEROES) {
       assert.equal(groupOf(wf, id), develop, `${id} in the group of develop (${develop})`);
     }
   });
+
+  // #209 (review): check_failed and check_environment run between rule_check visits
+  test(`#209 ${name}: check_failed and check_environment are in rule_check's group`, () => {
+    const wf = loadWorkflow(path.join(ROOT, '.craftorio', 'workflows', name));
+    const group = groupOf(wf, 'rule_check');
+    assert.ok(group, 'rule_check is in a group');
+    for (const id of ['check_failed', 'check_environment']) assert.equal(groupOf(wf, id), group, `${id} in the group of rule_check (${group})`);
+  });
+
+  test(`#209 ${name}: loads with no warning about a step splitting a group`, () => {
+    const wf = loadWorkflow(path.join(ROOT, '.craftorio', 'workflows', name));
+    assert.deepEqual(warningsOf(wf).filter((w) => /group/i.test(w)), []);
+  });
 }
 
 // build → check → ship, check in group "Develop" only when `checkGrouped`

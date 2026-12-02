@@ -351,7 +351,8 @@ test('estimateProgress: never reports 100% before the run actually ends, even wh
 
 // ---- #209: a step in no group between two steps of a group does not count a new round -------------
 
-// the hero workflows' groups as #202 met them: rule_check in no group
+// groups shaped like the hero workflows' when #202 met them (rule_check in no group), plus a Tests
+// group the heroes do not have; the real heroes' groups are checked below (HERO_FILE_GROUPS)
 const HERO_GROUPS = [
   { name: 'Tests', steps: ['acceptance_tests', 'red_check'] },
   { name: 'Develop', steps: ['warm_up', 'develop', 'testid_check', 'baseline_check', 'developer_screenshots', 'secret_scan'] },
@@ -385,4 +386,30 @@ test('#209 a step in no group between two steps of a group leaves the group in r
   const rounds = developRounds(progressGroups(trailEntries(['develop', 'rule_check', 'secret_scan']), groups, 'running'));
   assert.ok(rounds.length >= 1, 'a Develop chip shows');
   assert.deepEqual(rounds.filter((r) => r !== 1), [], `Develop rounds: ${JSON.stringify(rounds)}`);
+});
+
+// #209 (review): the real hero workflows' groups, as the runs list gets them (acceptance_tests and
+// red_check in no group, before warm_up)
+const HERO_FILE_GROUPS = () => {
+  const { loadWorkflow } = require('../engine/workflow');
+  return loadWorkflow(path.join(__dirname, '..', '..', '..', '.craftorio', 'workflows', 'ai-development-local-hero.yaml')).groups;
+};
+const PASS_1 = ['acceptance_tests', 'red_check', 'warm_up', 'develop', 'rule_check', 'docs_check', 'testid_check', 'baseline_check', 'developer_screenshots', 'secret_scan'];
+
+test('#209 runs list with the local hero\'s own groups: the #202 run back in develop after the review is in Develop round 2', () => {
+  const rounds = developRounds(progressGroups(trailEntries([...PASS_1, 'code_review', 'develop']), HERO_FILE_GROUPS(), 'running'));
+  assert.equal(rounds.at(-1), 2, `Develop rounds: ${JSON.stringify(rounds)}`);
+  assert.equal(Math.max(...rounds), 2, `Develop rounds: ${JSON.stringify(rounds)}`);
+});
+
+test('#209 runs list with the local hero\'s own groups: a failed check and its environment check between rule_check visits stay in Develop round 1', () => {
+  const ids = ['warm_up', 'develop', 'rule_check', 'check_environment', 'rule_check', 'check_failed', 'develop'];
+  const rounds = developRounds(progressGroups(trailEntries(ids), HERO_FILE_GROUPS(), 'running'));
+  assert.deepEqual(rounds, [1], `Develop rounds: ${JSON.stringify(rounds)}`);
+});
+
+test('#209 runs list with the local hero\'s own groups: back in develop after the owner asked for changes at developer_check is Develop round 2', () => {
+  const ids = [...PASS_1, 'developer_check', 'acceptance_tests', 'red_check', 'warm_up', 'develop'];
+  const rounds = developRounds(progressGroups(trailEntries(ids), HERO_FILE_GROUPS(), 'running'));
+  assert.equal(rounds.at(-1), 2, `Develop rounds: ${JSON.stringify(rounds)}`);
 });
