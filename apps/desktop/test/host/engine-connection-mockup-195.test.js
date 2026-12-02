@@ -82,9 +82,14 @@ async function remote() {
 }
 
 // api-http.js in a vm, as apps/desktop/test/host/engine-connection.test.js loads it; the fetches it makes recorded
-function loadApiHttp({ userAgent }) {
+function loadApiHttp({ userAgent, BroadcastChannel }) {
   const src = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'web', 'renderer', 'api-http.js'), 'utf8');
-  const manifest = [{ channel: 'mockups:open-editor', method: 'openMockupEditor', params: ['projectId', 'slug'] }];
+  // the real manifest entries (packages/engine/service/manifest.js)
+  const manifest = [
+    { channel: 'mockups:open-editor', method: 'openMockupEditor', params: ['projectId', 'slug'] },
+    { send: 'agents-window:navigate', method: 'navigateMainWindow', params: 'target', desktop: 'The Agents window' },
+    { event: 'main-window:navigate', method: 'onMainWindowNavigate' },
+  ];
   function FakeXHR() {}
   FakeXHR.prototype.open = function open() {};
   FakeXHR.prototype.send = function send() { this.status = 200; this.responseText = JSON.stringify({ result: manifest }); };
@@ -102,6 +107,7 @@ function loadApiHttp({ userAgent }) {
     setTimeout: () => 0,
     clearTimeout,
     console,
+    ...(BroadcastChannel && { BroadcastChannel }),
   };
   vm.createContext(sandbox);
   vm.runInContext(src, sandbox);
@@ -138,4 +144,90 @@ test('#195 the remote window opens the desktop\'s own mockup editor window on th
   let headers = null;
   e.ses.beforeSend({ url: `${URL_}/mockup/p1/screens/orders/index.html`, requestHeaders: {} }, (r) => { headers = r.requestHeaders; });
   assert.equal(headers?.Authorization, `Bearer ${TOKEN}`);
+});
+
+// a BroadcastChannel stand-in: every channel made, what it posted, its listeners (deliver() plays a message)
+function fakeBroadcastChannel() {
+  const channels = [];
+  class FakeChannel {
+    constructor(name) { this.name = String(name); this.posted = []; this.listeners = []; channels.push(this); }
+    postMessage(data) { this.posted.push(data); }
+    addEventListener(type, fn) { if (type === 'message') this.listeners.push(fn); }
+    removeEventListener(type, fn) { if (type === 'message') this.listeners = this.listeners.filter((l) => l !== fn); }
+    deliver(data) { for (const l of [...this.listeners]) l({ data }); }
+  }
+  return { FakeChannel, channels };
+}
+const DESKTOP_UA = `Mozilla/5.0 Chrome/140 Electron/44.0.0 ${conn.CLIENT_MARK}`;
+
+test('#195 navigateMainWindow publishes the target on craftorio:main-window and opens the main-window path', async () => {
+  const { FakeChannel, channels } = fakeBroadcastChannel();
+  const { api, opened, fetched } = loadApiHttp({ userAgent: DESKTOP_UA, BroadcastChannel: FakeChannel });
+  const out = await api.navigateMainWindow({ view: 'runs', runId: 'r-42' });
+  const posted = channels.flatMap((c) => c.posted.map((d) => [c.name, d.view, d.runId]));
+  assert.deepEqual(posted, [['craftorio:main-window', 'runs', 'r-42']]);
+  assert.deepEqual(opened.map((u) => new URL(u, `${URL_}/`).pathname), ['/__desktop__/main-window']);
+  assert.equal(out, true);
+  assert.deepEqual(fetched, [], 'the engine is not asked');
+});
+
+test('#195 onMainWindowNavigate delivers the target to its handler, and the returned function stops listening', () => {
+  const { FakeChannel, channels } = fakeBroadcastChannel();
+  const { api } = loadApiHttp({ userAgent: DESKTOP_UA, BroadcastChannel: FakeChannel });
+  const got = [];
+  const stop = api.onMainWindowNavigate((target) => got.push(target?.view ?? null));
+  const ch = channels.find((c) => c.name === 'craftorio:main-window');
+  assert.ok(ch, 'listens on craftorio:main-window');
+  ch.deliver({ view: 'discovery' });
+  assert.equal(typeof stop, 'function');
+  stop();
+  ch.deliver({ view: 'runs' });
+  assert.deepEqual([got, ch.listeners.length], [['discovery'], 0]);
+});
+
+test('#195 routeUrl: the main-window and mockup-editor paths of the engine\'s origin, not of another origin', () => {
+  const origin = 'http://my-pc:7300';
+  assert.equal(conn.MAIN_WINDOW_PATH, '/__desktop__/main-window');
+  assert.equal(conn.MOCKUP_EDITOR_PATH, '/__desktop__/mockup-editor');
+  assert.equal(conn.routeUrl('http://my-pc:7300/__desktop__/main-window', origin), 'main-window');
+  assert.equal(conn.routeUrl('http://my-pc:7300/__desktop__/mockup-editor?project=p1&slug=home', origin), 'mockup-editor');
+  assert.equal(conn.routeUrl('http://my-pc:7301/__desktop__/main-window', origin), 'external');
+  assert.equal(conn.routeUrl('http://my-pc:7301/__desktop__/mockup-editor', origin), 'external');
+});
+
+// opens the editor window from the remote window (the handler as the engine's page reaches it)
+function openEditor(e, w) {
+  const before = new Set(e.windows);
+  w.webContents.openHandler({ url: `${URL_}${EDITOR_PATH}?project=p1&slug=orders` });
+  const editor = e.windows.find((x) => !before.has(x) && !x.destroyed);
+  assert.ok(editor, 'an editor window opened');
+  return editor;
+}
+
+test('#195 the editor\'s handoff (main-window path) is denied as a window and brings the engine\'s window to the front, restored', async () => {
+  const { e, w } = await remote();
+  const editor = openEditor(e, w);
+  w.isMinimized = () => true;
+  w.restore = () => { w.restored = true; };
+  const count = e.windows.length;
+  const verdict = editor.webContents.openHandler({ url: `${URL_}/__desktop__/main-window` });
+  assert.deepEqual(
+    [verdict?.action, w.restored === true, w.focused === true, e.windows.length, editor.destroyed, e.shell.opened.length],
+    ['deny', true, true, count, false, 0],
+  );
+});
+
+test('#195 the editor window goes when the engine\'s window closes', async () => {
+  const { e, w } = await remote();
+  const editor = openEditor(e, w);
+  w.destroy();
+  assert.equal(editor.destroyed, true);
+});
+
+test('#195 the editor window goes when the engine\'s window fails (the connection page replaces it)', async () => {
+  const { e, w } = await remote();
+  const editor = openEditor(e, w);
+  w.webContents.emit('did-fail-load', {}, -105, 'ERR_NAME_NOT_RESOLVED', `${URL_}/`, true);
+  const page = e.windows.find((x) => x.loadedFile && !x.destroyed);
+  assert.deepEqual([editor.destroyed, w.destroyed, Boolean(page)], [true, true, true]);
 });

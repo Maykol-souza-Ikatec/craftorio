@@ -92,3 +92,118 @@ test('#195 Close on the in-page editor hides it again (back to the gallery)', as
   await app.settle(5);
   assert.deepEqual([openBefore, shown(app.el('#mockup-editor-page'))], [true, false]);
 });
+
+// ---- the desktop's mockup editor window on a remote engine (index.html?window=mockup) ------------------------
+// Its window.api is api-http.js's inside the desktop app: platform 'browser', navigateMainWindow an async method
+// that resolves true (the BroadcastChannel handoff); emulated here with that shape.
+const COMMIT = 'c41e2a9aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+const FROZEN = '/ws/mockups/p1/frozen/home@c41e2a9';
+
+async function remoteEditorWindow({ api = {}, designer = null, desktopCapture = null } = {}) {
+  const app = loadApp({
+    storage: { 'craftorio.currentProject': 'p1' },
+    api: {
+      platform: 'browser',
+      engineConnection: { mode: 'remote', host: 'my-pc:7300' },
+      listProjects: async () => [{ id: 'p1', name: 'Project One', repo: 'https://github.com/o/r', folder: 'C:/repo' }],
+      getSettings: async () => ({ lastProject: 'p1' }),
+      listMockupVersions: async () => [{ commit: COMMIT, message: 'First' }],
+      readMockupChat: async () => [],
+      listMockupVariants: async () => ({ current: 'main', variants: [{ name: 'main' }] }),
+      listMockupFlows: async () => [],
+      listMockups: async () => [{ slug: 'home', title: 'Home', ...(designer ? { designer } : {}) }],
+      freezeMockupVersion: async (projectId, slug, commit) => ({ ref: `${slug}@${commit}`, slug, commit, dir: FROZEN }),
+      saveMockupCrops: async (projectId, slug, commit, regions) => regions.map((r, i) => ({ mid: r.mid, file: `refs/crop${i}.png`, name: `${slug}-${r.mid}.png` })),
+      navigateMainWindow: async () => true,
+      ...api,
+    },
+  });
+  Object.assign(app.sandbox.location, { protocol: 'http:', host: 'my-pc:7300', hostname: 'my-pc', port: '7300', origin: ORIGIN, href: `${PAGE}?window=mockup&project=p1&slug=home`, pathname: '/apps/web/renderer/index.html', search: '?window=mockup&project=p1&slug=home' });
+  if (desktopCapture) app.sandbox.desktopCapture = desktopCapture;
+  await app.boot();
+  await app.settle(10);
+  const frame = { name: 'canvas window', postMessage() {} };
+  app.el('#mockup-canvas').contentWindow = frame;
+  const post = async (data) => { app.sandbox.dispatchEvent({ type: 'message', source: frame, data }); await app.settle(); };
+  const press = async (key) => {
+    await app.click(`[data-${key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}]`, { dataset: { [key]: '' }, within: ['#mockup-editor-root'] });
+    await app.settle(10);
+  };
+  const sent = (name) => app.callsTo('navigateMainWindow').map(([m]) => JSON.parse(JSON.stringify(m ?? null))).filter((m) => m?.name === name);
+  const errorText = () => String(app.el('#mockup-error').textContent || '');
+  return { app, post, press, sent, errorText };
+}
+
+test('#195 in the remote editor window Open run hands the designer\'s run to navigateMainWindow', async () => {
+  const { press, sent, errorText } = await remoteEditorWindow({ designer: { runId: 'r-195', startedAt: new Date().toISOString() } });
+  await press('mockupOpenRun');
+  assert.deepEqual([sent('mockups:open-run').map((m) => m.target?.runId), errorText()], [['r-195'], '']);
+});
+
+test('#195 in the remote editor window a refused Open run handoff shows its error instead of throwing', async () => {
+  const { press, errorText } = await remoteEditorWindow({
+    designer: { runId: 'r-195', startedAt: new Date().toISOString() },
+    api: { navigateMainWindow: async () => { throw new Error('The Agents window is only available in the desktop app.'); } },
+  });
+  await press('mockupOpenRun');
+  assert.equal(errorText().includes('only available in the desktop app'), true, errorText());
+});
+
+test('#195 in the remote editor window Start run hands the frozen mockup to navigateMainWindow', async () => {
+  const { press, sent, errorText } = await remoteEditorWindow();
+  await press('mockupStartRun');
+  assert.deepEqual([sent('mockups:start-run').map((m) => [m.target?.projectId, m.target?.inputs?.mockup]), errorText()], [[['p1', FROZEN]], '']);
+});
+
+test('#195 in the remote editor window Prepare issues hands the crops to navigateMainWindow', async () => {
+  const { post, press, sent, errorText } = await remoteEditorWindow();
+  await post({ type: 'mockup:select', mid: 'm2', selector: 'main > h1', text: 'Orders', box: [0, 0, 200, 40] });
+  await press('mockupPrepareIssues');
+  const out = sent('mockups:prepare-issues');
+  assert.deepEqual(
+    [out.length, out[0]?.target?.projectId, out[0]?.target?.slug, (out[0]?.target?.crops || []).map((c) => [c.mid, c.file]), errorText()],
+    [1, 'p1', 'home', [['m2', 'refs/crop0.png']], ''],
+  );
+});
+
+// window.desktopCapture (remote-window-preload.js) answers the window's own pixels: a 3200px-wide shot of a
+// 1600px window (the harness's innerWidth), so every box is cropped at twice its size
+function fakeCapture(app) {
+  const drawn = [];
+  app.sandbox.Image = class {
+    set src(v) { this._src = v; this.naturalWidth = 3200; this.width = 3200; setTimeout(() => this.onload?.(), 0); }
+    get src() { return this._src; }
+  };
+  const create = app.sandbox.document.createElement;
+  app.sandbox.document.createElement = (tag) => {
+    const el = create(tag);
+    if (String(tag).toLowerCase() === 'canvas') {
+      el.getContext = () => ({ drawImage: (_img, ...a) => drawn.push(a.join(',')) });
+      el.toDataURL = () => `data:image/png;base64,CROP${el.width}x${el.height}`;
+    }
+    return el;
+  };
+  return drawn;
+}
+
+test('#195 Prepare issues in a remote desktop window crops each region from window.desktopCapture', async () => {
+  const shots = [];
+  const { app, post, press } = await remoteEditorWindow({ desktopCapture: { capturePage: async () => { shots.push(1); return 'data:image/png;base64,SHOT'; } } });
+  const drawn = fakeCapture(app);
+  app.el('#mockup-canvas').getBoundingClientRect = () => ({ left: 10, top: 20, width: 800, height: 600 });
+  await post({ type: 'mockup:select', mid: 'm2', selector: 'main > h1', text: 'Orders', box: [0, 0, 200, 40] });
+  await post({ type: 'mockup:select', mid: 'm5', selector: 'main > button', text: 'Pay', box: [0, 50, 80, 30], add: true });
+  await press('mockupPrepareIssues');
+  const regions = app.callsTo('saveMockupCrops').map((a) => JSON.parse(JSON.stringify(a[3])));
+  assert.equal(shots.length, 1, 'the page captured itself once');
+  assert.deepEqual(regions.map((rs) => rs.map((r) => [r.mid, r.data])), [[['m2', 'data:image/png;base64,CROP400x80'], ['m5', 'data:image/png;base64,CROP160x60']]]);
+  assert.deepEqual(drawn, ['20,40,400,80,0,0,400,80', '20,140,160,60,0,0,160,60']);
+});
+
+test('#195 Prepare issues without window.desktopCapture sends the regions uncropped', async () => {
+  const { app, post, press } = await remoteEditorWindow();
+  await post({ type: 'mockup:select', mid: 'm2', selector: 'main > h1', text: 'Orders', box: [0, 0, 200, 40] });
+  await press('mockupPrepareIssues');
+  const regions = app.callsTo('saveMockupCrops').map((a) => JSON.parse(JSON.stringify(a[3])));
+  assert.deepEqual(regions.map((rs) => rs.map((r) => [r.mid, 'data' in r])), [[['m2', false]]]);
+});

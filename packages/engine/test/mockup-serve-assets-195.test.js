@@ -34,6 +34,28 @@ test('fonts, images and a $ in the CSS: inlined as data:, the page intact', asyn
   assert.doesNotMatch(html, /Tk8=/);
 });
 
+test('an image above the data: limit (4 MiB) stays as it was written, not inlined', async () => {
+  const root = workspace();
+  const home = path.join(root, 'mockups', 'p1', 'screens', 'home');
+  fs.writeFileSync(path.join(home, 'big.png'), Buffer.alloc(4 * 1024 * 1024 + 1, 7));
+  fs.writeFileSync(path.join(home, 'index.html'), '<html><body><img src="big.png" alt="big"><img src="logo.png" alt="logo"></body></html>');
+  const answer = await serveMockupHttp('/mockup/p1/screens/home/index.html', root);
+  const html = answer.body.toString();
+  assert.match(html, /<img src="big\.png" alt="big">/);
+  assert.match(html, /<img src="data:image\/png;base64,UE5H" alt="logo">/);
+});
+
+test('a url() inside a <style> of the page itself becomes a data: address', async () => {
+  const root = workspace();
+  const home = path.join(root, 'mockups', 'p1', 'screens', 'home');
+  fs.writeFileSync(path.join(home, 'index.html'),
+    "<html><head><style>.hero { background: url('logo.png'); } .ext { background: url(https://example.com/x.png); }</style></head><body></body></html>");
+  const answer = await serveMockupHttp('/mockup/p1/screens/home/index.html', root);
+  const html = answer.body.toString();
+  assert.match(html, /\.hero \{ background: url\('data:image\/png;base64,UE5H'\); \}/);
+  assert.match(html, /\.ext \{ background: url\(https:\/\/example\.com\/x\.png\); \}/);
+});
+
 test('a path that is not a mockup answers null', () => {
   assert.strictEqual(serveMockupHttp('/api/manifest', os.tmpdir()), null);
 });
