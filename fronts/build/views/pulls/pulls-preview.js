@@ -324,12 +324,17 @@
 
   // #227: the chosen commit once its changes are read (null while loading or after a failed read)
   const chosenCommit = () => (ui.commit && !ui.commit.error && !ui.commit.loading ? ui.commit : null);
+  // #227: a file's diff already at hand: the chosen commit's, the detail's, or the one read alone (a large file)
+  function knownDiff(d, path) {
+    const commit = chosenCommit();
+    return commit ? commit.diffs?.[path] : d.diffs[path] || ui.fileDiffs[path];
+  }
 
-  // #227: the open file's diff: the chosen commit's, the detail's, or the one read alone (a large file)
+  // #227: the open file's diff, or why it is not shown
   function openDiffHtml(d) {
     const path = ui.openFile;
     if (!path) return '';
-    const diff = chosenCommit() ? chosenCommit().diffs?.[path] : d.diffs[path] || ui.fileDiffs[path];
+    const diff = knownDiff(d, path);
     if (diff) return diffHtml(diff, null, path);
     if (ui.fileLoading === path) return `<p class="muted small pulls-loading" data-testid="pull-diff-loading">${esc(L('diff_loading'))}</p>`;
     if (ui.fileError) return `<p class="pulls-error" role="alert" data-testid="pull-diff-error">${esc(L('diff_error', { error: ui.fileError }))}</p>`;
@@ -631,8 +636,7 @@
       ui.openFile = ui.openFile === path ? null : path;
       ui.fileError = null;
       const d = detailOf(p);
-      const known = chosenCommit() ? chosenCommit().diffs?.[path] : d.diffs[path] || ui.fileDiffs[path];
-      if (ui.openFile && !known) { loadFileDiff(p, path); return; }
+      if (ui.openFile && !knownDiff(d, path)) { loadFileDiff(p, path); return; }
     }
     if (previewBox) draw(previewBox);
   }

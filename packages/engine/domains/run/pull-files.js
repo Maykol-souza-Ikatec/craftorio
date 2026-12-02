@@ -274,8 +274,8 @@ function setViewed(file, url, filePath, on) {
 }
 
 module.exports = {
-  commitEntry,
   COMMIT_CI,
+  commitEntry,
   DIFF_KINDS,
   FILE_STATUSES,
   hunksOf,
