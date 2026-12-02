@@ -63,7 +63,7 @@ the simulated adapter gives every agent `{ type: 'mock' }`, its session records 
   `npm run screenshot -- --view run --stop-at approve_merge` shows the gate with them. Local hero
   has no merge approval: the run's summary (`renderRunSummary`, views/run/run.js) shows them.
 - **Where E2E runs (#199)**: development runs write the issue's scenarios (user-visible issues only,
-  at most 3, `@issue-<n>`) and check that they parse (a dry run), never start the app or a browser
+  extending the screen's scenarios first, #219, `@issue-<n>`) and check that they parse (a dry run), never start the app or a browser
   for them; the whole suite runs once, at release, in the bundled `e2e-release.yaml` (its own
   worktree of the local base; the orchestrator runs `e2e_command` as a suite step, no agent, #222;
   a red scenario → the E2E runner sorts it (a stale scenario it updates, or the app) → developer →

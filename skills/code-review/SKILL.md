@@ -145,6 +145,9 @@ also run by the developer's self-review, #756) on every new function, constant a
 - A finding on an acceptance file (an acceptance test or feature file the test writer wrote
   first) goes in `for_test_writer` as well as in the findings, with its file and lines: the
   developer may not edit it, the test writer updates it (#138).
+- A raised `budget` in `e2e-suites.json` (a suite's `scenarios` or `stepDefinitions` going up,
+  #219) is always a `minor` finding on axis `spec`: the suite, old → new, and the reason the run
+  gave in `e2e_note` ("no reason given" when none), so the owner sees it at the gate.
 
 ## Never
 

@@ -65,9 +65,12 @@ of its screen's suite that already walks the path (one more `Then`/`And`, the is
 next to its tags, so the run's E2E step and the gate still find it); a new scenario only for a new
 path, never a feature file named after an issue (`skills/e2e-scenarios`). `npm run check`'s
 `e2e-budget` rule (`scripts/e2e-budget.js`) refuses a suite above its `budget`, naming the suite
-and the scenarios past it (or the step definitions count). A budget can only be lowered (after
-scenarios are merged or removed); raising one is an explicit edit of `e2e-suites.json` the review
-flags. A project without `e2e-suites.json` has no budget: one feature file per screen.
+and its last scenarios in file order (or the step definitions count), and a step file that does not
+load (its definitions would drop out of the counts). A budget can only be lowered (after scenarios
+are merged or removed); raising one is an explicit edit of `e2e-suites.json`, by exactly what the
+change adds, with the reason in the run's `e2e_note`. For step definitions the skill's order is: a
+definition the suite already uses, else merge two of the suite's into one parameterised, else add
+it and raise. The `code-review` skill reports every raised budget as a finding. A project without `e2e-suites.json` has no budget: one feature file per screen.
 The visual baselines stay in `features/__screenshots__/` (the snapshot path is the screenshot's name,
 not the feature file's). Cross-cutting files went to
 the suite of the screen they open first: the `ptbr` ones to `shell/language`, costs, the image

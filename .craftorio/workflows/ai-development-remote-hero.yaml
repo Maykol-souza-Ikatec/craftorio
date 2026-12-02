@@ -141,8 +141,9 @@
 #   - `language` picks unit-test-writer-<language> and e2e-test-writer-<language> (test writer)
 #     and build-audit-<language> (builder).
 #     Several languages ("js,rust", #340): the skills of each language whose files the run changed.
-#   - End-to-end BDD scenarios (#143), kept cheap: only for user-visible behaviour, at most 3 per
-#     issue, tagged `@issue-<n>`, written first with the acceptance tests (#223; locked for the
+#   - End-to-end BDD scenarios (#143), kept cheap: only for user-visible behaviour, extending the
+#     screen's scenarios first (#219, a new one only for a new path, within the suite's budget),
+#     tagged `@issue-<n>`, written first with the acceptance tests (#223; locked for the
 #     developer, who adds the data-testids), run here only with e2e_tests write_and_run; the
 #     E2E release workflow (e2e-release.yaml) runs the whole suite at release time. The acceptance
 #     tests step reports them as `pending` (`scenarios`, `e2e_note`); the engine saves them in

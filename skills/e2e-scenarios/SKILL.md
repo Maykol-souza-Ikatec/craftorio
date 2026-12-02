@@ -36,9 +36,15 @@ a browser, the machine stops responding. The rules of this section come first:
   the same thing in other words; write a new step only for a phrase no existing step covers, and
   list the step definitions you added in your report (section 5).
 - **The suite's budget**: `e2e-suites.json` gives each suite `budget: { scenarios,
-  stepDefinitions }` and `npm run check` refuses a suite above it, naming the suite and the
-  scenario past it. Extend instead of adding; never raise a budget yourself (a budget can only be
-  lowered: raising one is the owner's explicit edit).
+  stepDefinitions }` and `npm run check` refuses a suite above it, naming the suite and its last
+  scenarios. A budget can only be lowered; raising one is an explicit edit the review flags.
+  Scenarios: extend instead of adding; a new path that really needs a new scenario raises
+  `scenarios` by one. Step definitions (the distinct ones the suite's scenarios use, so a
+  definition only another suite used counts too), in this order: (1) a definition the suite
+  already uses; (2) else merge two of the suite's definitions into one parameterised; (3) else
+  add the definition (or reuse the other suite's) and raise the suite's `stepDefinitions` by
+  exactly that number in the same commit. Each raise is recorded in `e2e_note`: the suite, the
+  phrase or scenario, and why steps 1-2 did not fit (the default when unsure: raise and record).
 - **A project without `e2e-suites.json`**: extend the feature file of the screen the issue
   changes (one feature file per screen, not per issue), a new one only for a screen that has
   none; there is no budget to check.
@@ -104,8 +110,8 @@ In the step output's `scenarios`, one entry per scenario:
 - `screenshots`: the paths of section 4 (empty in a development run and for a non-UI scenario).
 
 A development run also lists, in `e2e_note`, the scenarios it extended and the step definitions
-you added (file and phrase, or "none"), and says that `npm run check` finds no suite over its
-budget (when the project has `e2e-suites.json`).
+you added (file and phrase, or "none"), each budget it raised with the reason (section 1), and
+says that `npm run check` finds no suite over its budget (when the project has `e2e-suites.json`).
 
 Then decide the step:
 - Development run: the scenarios never make the tests fail; say in `e2e_note` how you checked

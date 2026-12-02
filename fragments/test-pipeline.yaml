@@ -75,10 +75,13 @@ steps:
       3. End-to-end acceptance scenarios, following the E2E test skill, kept cheap:
          - only when the issue has user-visible behaviour (a screen, a dialog, a CLI output a
            person reads); an engine, refactor or docs issue gets none: say why in `e2e_note`;
-         - at most 3 scenarios per issue (the main path and the failure cases the issue names),
-           Given/When/Then from the original task and the issue's acceptance criteria, tagged
-           `@issue-<n>`, in the project's usual feature folder, reusing the existing step
-           definitions before writing new ones;
+         - extend the screen's existing scenarios first (its suite in `e2e-suites.json`, or the
+           screen's feature file): add the issue's checks (the main path and the failure cases
+           the issue names, Given/When/Then from the original task and the issue's acceptance
+           criteria) to the scenario that already walks the path and tag it `@issue-<n>` too; a
+           new scenario only for a new path, never a feature file named after an issue; reuse the
+           existing step definitions before writing new ones, within the suite's budget, and list
+           the ones you added in `e2e_note`;
          {% if inputs.e2e_tests == 'write_and_run' %}
          - write them, check that they parse, then run only this issue's scenarios
            (`--tags "@issue-<n>"`), one feature file at a time, with the E2E skill's release-run
