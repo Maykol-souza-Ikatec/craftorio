@@ -19,6 +19,7 @@ const {
   STYLE_FILE,
   UI_FILE,
   uiFiles,
+  uiFilesWithoutView,
   viewScreens,
 } = require('@craftorio/shared/ui-files');
 
@@ -103,5 +104,6 @@ module.exports = {
   testIdsUsed,
   UI_FILE,
   uiFiles,
+  uiFilesWithoutView,
   viewScreens,
 };

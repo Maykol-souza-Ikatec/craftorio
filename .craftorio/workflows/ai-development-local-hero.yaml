@@ -1099,9 +1099,10 @@ steps:
       fix each difference on the same branch with a new commit (the screens are taken again), or,
       when every screen matches, answer with no commit and `no_change: true`.
       {% endif %}
-      {% if previous_step == 'develop' and vars.ui_screens_returned == 'yes' and not (steps.develop.output.screenshots or []) | length %}
+      {% if (previous_step == 'develop' or previous_step == 'developer_screenshots' and not steps.developer_screenshots.output.taken) and vars.ui_screens_returned == 'yes' and not (steps.develop.output.screenshots or []) | length %}
       Your previous answer changed files under the UI folders but listed no screen in
-      `screenshots`: a UI change always has screenshots. List the states of the screens you changed;
+      `screenshots`: a UI change always has screenshots.{% if previous_step == 'developer_screenshots' %} The screens derived from your
+      changed views folders could not be captured: {{ steps.developer_screenshots.output.message }}.{% endif %} List the states of the screens you changed;
       a screen the screenshot command cannot reach yet gets its demo data or seed in this run. When
       nothing a person sees changes, answer `screenshots: []` with `no_screens_reason` instead.
       {% endif %}
@@ -1339,8 +1340,8 @@ steps:
       # #670: a UI change always has screenshots: files changed under the UI folders and no screen
       # listed go back to develop once (vars.ui_screens_returned), not past the capture as "no UI".
       # #237: not when develop says why there is nothing to see (no_screens_reason, not blank) nor when
-      # the changed files are in a screen's views folder (developer_screenshots captures those screens)
-      - when: "output.committed and inputs.screenshots != 'off' and not (output.screenshots or []) | length and (output.files_changed or []) | ui_files(inputs.ui_folders) | length and vars.ui_screens_returned != 'yes' and not (output.no_screens_reason or '') | trim and not (output.files_changed or []) | view_screens(inputs.ui_folders) | length"
+      # every changed UI file is in a screen's views folder (developer_screenshots captures those screens)
+      - when: "output.committed and inputs.screenshots != 'off' and not (output.screenshots or []) | length and (output.files_changed or []) | ui_files_without_view(inputs.ui_folders) | length and vars.ui_screens_returned != 'yes' and not (output.no_screens_reason or '') | trim"
         goto: develop
         set: { ui_screens_returned: "yes" }
       # #670: the developer looked at its screenshots next to the mockups and changed nothing: the
@@ -1581,7 +1582,7 @@ steps:
         goto: issue_not_done
       # #670: a UI change always has screenshots, as in develop's transitions
       # #237: a no_screens_reason or a changed views folder goes on, as in develop's transitions
-      - when: "inputs.screenshots != 'off' and not (steps.develop.output.screenshots or []) | length and (steps.develop.output.files_changed or []) | ui_files(inputs.ui_folders) | length and vars.ui_screens_returned != 'yes' and not (steps.develop.output.no_screens_reason or '') | trim and not (steps.develop.output.files_changed or []) | view_screens(inputs.ui_folders) | length"
+      - when: "inputs.screenshots != 'off' and not (steps.develop.output.screenshots or []) | length and (steps.develop.output.files_changed or []) | ui_files_without_view(inputs.ui_folders) | length and vars.ui_screens_returned != 'yes' and not (steps.develop.output.no_screens_reason or '') | trim"
         goto: develop
         set: { ui_screens_returned: "yes" }
       - when: "inputs.mode == 'validated' and (vars.owner_validated != 'yes' or inputs.validate_every_round) and inputs.screenshots != 'off' and not (inputs | light_path(vars))"
@@ -1621,7 +1622,7 @@ steps:
       - when: "inputs.issues | length > 1 and not steps.issue_not_done.output and (steps.develop.output.issues or []) | rejectattr('done') | list | length"
         goto: issue_not_done
       # #237: a no_screens_reason or a changed views folder goes on, as in develop's transitions
-      - when: "inputs.screenshots != 'off' and not (steps.develop.output.screenshots or []) | length and (steps.develop.output.files_changed or []) | ui_files(inputs.ui_folders) | length and vars.ui_screens_returned != 'yes' and not (steps.develop.output.no_screens_reason or '') | trim and not (steps.develop.output.files_changed or []) | view_screens(inputs.ui_folders) | length"
+      - when: "inputs.screenshots != 'off' and not (steps.develop.output.screenshots or []) | length and (steps.develop.output.files_changed or []) | ui_files_without_view(inputs.ui_folders) | length and vars.ui_screens_returned != 'yes' and not (steps.develop.output.no_screens_reason or '') | trim"
         goto: develop
         set: { ui_screens_returned: "yes" }
       - when: "inputs.mode == 'validated' and (vars.owner_validated != 'yes' or inputs.validate_every_round) and inputs.screenshots != 'off' and not (inputs | light_path(vars))"
@@ -1652,7 +1653,14 @@ steps:
     from: develop
     folder: developer
     base: "{{ inputs.base_branch }}"
+    # #237: develop listed no screen: the screens of its changed views/<view>/ folders
+    derive_views: true
     transitions:
+      # #237: develop listed no screen and gave no reason, and the derived screens could not be
+      # captured (a views folder the screenshot command has no view for): back to develop once
+      - when: "inputs.screenshots != 'off' and not (steps.develop.output.screenshots or []) | length and not (steps.develop.output.no_screens_reason or '') | trim and vars.ui_screens_returned != 'yes' and not output.taken and (output.errors or []) | length"
+        goto: develop
+        set: { ui_screens_returned: "yes" }
       # #670: an issue with mockups: the developer looks at its screenshots next to them once
       # before the review (vars.mockup_self_check), and fixes what differs
       - when: "inputs.task | mockups | length and output.taken and vars.mockup_self_check != 'yes'"

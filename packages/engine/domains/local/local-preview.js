@@ -41,6 +41,7 @@ const isRemote = (repo) => /^([a-z][a-z0-9+.-]*:\/\/|[^@\s/\\]+@[^:\s]+:)/i.test
 
 // The file a repository declares how it runs with (#115), committed by its owner
 const { projectDirName, projectFiles } = require('@craftorio/shared/project-dir');
+const { viewOf } = require('@craftorio/shared/ui-files');
 const { workspaceFolders } = require('../project/npm-workspaces');
 // T2c: .craftorio/ first, then .multiagent/ (a repository set up before the rename to Craftorio)
 const REPO_FILES = [...projectFiles('local-preview.yaml'), ...projectFiles('local-preview.yml')];
@@ -184,13 +185,15 @@ const START_VIEWS = [
   'usage',
   'workflows',
 ];
+// the page layers whose views/<view>/ folders are screens (a front's under fronts/<front>/; viewOf, #237)
+const PAGE_LAYERS = ['apps/desktop/renderer', 'apps/web/renderer', 'fronts', 'packages/ui-kit'];
 function startView(files) {
   const counts = new Map();
   for (const f of files || []) {
     // a screen's folder in any page layer (the UI kit, a front, an app's page folder: phase 3 of the
-    // reorganisation study), or a root module of a layer named after the screen
-    const m = String(f).replace(/\\/g, '/').match(/^(?:packages\/ui-kit|fronts\/[^/]+|apps\/[^/]+\/renderer)\/(?:views\/([^/]+)\/|([a-z]+)[^/]*\.(?:js|css|html)$)/);
-    const view = m && (m[1] || m[2]);
+    // reorganisation study; the shared viewOf rule), or a root module of a layer named after the screen
+    const m = String(f).replace(/\\/g, '/').match(/^(?:packages\/ui-kit|fronts\/[^/]+|apps\/[^/]+\/renderer)\/([a-z]+)[^/]*\.(?:js|css|html)$/);
+    const view = viewOf(f, PAGE_LAYERS) || (m && m[1]);
     if (START_VIEWS.includes(view)) counts.set(view, (counts.get(view) || 0) + 1);
   }
   return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] || null;

@@ -5,6 +5,8 @@
 //   UI_FILE, STYLE_FILE        a page or a component; a stylesheet (a UI file under the root folder './')
 //   normFolder(p)              a repository-relative folder or file, forward slashes, no './' nor '/' at the end
 //   uiFiles(files, folders)    the files of a change under the UI folders (none: by the extension)
+//   viewOf(file, folders)      the <view> of a file in a folder's views/<view>/ (or a front's), or null (#237)
+//   uiFilesWithoutView(files, folders)  the UI files no screen is derived from (#237)
 //   viewScreens(files, folders)  the screens a change shows: one `--view <view>` entry per views/<view>/ (#237)
 //   screenNotReviewed(develop, inputs, reviewed)  why a change with UI files gets no visual review, or ''
 (function (root) {
@@ -26,31 +28,40 @@
   // forward slashes; folders: one or a list, repository-relative. #80: the root folder ('./') holds the
   // pages and stylesheets anywhere (UI_FILE, STYLE_FILE), never a README or a package.json; without folders
   // (none given, or an empty list: an empty project) a UI file is a page or a component by its extension.
+  // the UI folders of a list (one or a list), normalised; blanks dropped
+  const uiFolders = (folders) => [].concat(folders ?? []).filter((d) => String(d ?? '').trim()).map(normFolder);
+
   function uiFiles(files, folders) {
-    const dirs = [].concat(folders ?? []).filter((d) => String(d ?? '').trim()).map(normFolder);
+    const dirs = uiFolders(folders);
     const under = (f, d) => (d === '' ? UI_FILE.test(f) || STYLE_FILE.test(f) : f === d || f.startsWith(`${d}/`));
     return [].concat(files ?? []).filter((f) => (dirs.length ? dirs.some((d) => under(normFolder(f), d)) : UI_FILE.test(normFolder(f))));
   }
 
-  // #237: the screens a change shows, derived from its files under a UI folder's views/<view>/ (the
-  // same views/<view>/ rule as local-preview.js startView): one screenshot entry per view, unique, in
-  // the order first met, `--view <view>` of the repository's screenshot command. [] for none (a
-  // helper, a stylesheet, a file outside the UI folders).
-  function viewScreens(files, folders) {
-    const dirs = [].concat(folders ?? []).filter((d) => String(d ?? '').trim()).map(normFolder);
-    const seen = new Set();
-    const out = [];
-    for (const f of uiFiles(files, folders)) {
-      const file = normFolder(f);
-      for (const d of dirs) {
-        const rest = d === '' ? file : file.startsWith(`${d}/`) ? file.slice(d.length + 1) : null;
-        const m = rest == null ? null : rest.match(/(?:^|\/)views\/([^/]+)\//);
-        if (!m || seen.has(m[1])) continue;
-        seen.add(m[1]);
-        out.push({ name: `${m[1]}-derived`, caption: `The ${m[1]} screen, derived from the changed files under its views folder.`, args: ['--view', m[1]] });
-      }
+  // #237: the screen (<view>) a file belongs to: in a views/<view>/ folder at the root of one of the
+  // folders or one folder below it (a front under fronts/: fronts/<front>/views/<view>/); null for
+  // none. One rule for viewScreens and local-preview.js startView.
+  function viewOf(file, folders) {
+    const f = normFolder(file);
+    for (const d of uiFolders(folders)) {
+      const rest = d === '' ? f : f.startsWith(`${d}/`) ? f.slice(d.length + 1) : null;
+      const m = rest == null ? null : rest.match(/^(?:[^/]+\/)?views\/([^/]+)\//);
+      if (m) return m[1];
     }
-    return out;
+    return null;
+  }
+
+  // #237: the UI files of a change no screen is derived from (viewOf null): a helper, a stylesheet; the
+  // hero workflows ask develop for their screens.
+  function uiFilesWithoutView(files, folders) {
+    return uiFiles(files, folders).filter((f) => !viewOf(f, folders));
+  }
+
+  // #237: the screens a change shows, derived from its UI files in a views/<view>/ folder (viewOf): one
+  // screenshot entry per view, unique, in the order first met, `--view <view>` of the repository's
+  // screenshot command. [] for none (a helper, a stylesheet, a file outside the UI folders).
+  function viewScreens(files, folders) {
+    const views = [...new Set(uiFiles(files, folders).map((f) => viewOf(f, folders)).filter(Boolean))];
+    return views.map((v) => ({ name: `${v}-derived`, caption: `The ${v} screen, derived from the changed files under its views folder.`, args: ['--view', v] }));
   }
 
   // #57: why a change with UI files (uiFiles of develop's files_changed) gets no visual review, '' when it has
@@ -69,6 +80,8 @@
     STYLE_FILE,
     UI_FILE,
     uiFiles,
+    uiFilesWithoutView,
+    viewOf,
     viewScreens,
   };
   if (typeof module === 'object' && module.exports) module.exports = api;

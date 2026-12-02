@@ -155,6 +155,8 @@
     // `type: screenshots` (#144): the screens listed in `from`'s `screenshots` output
     entry('steps[].folder', ['screenshots'], 'plain name', 'folder must be a plain folder name (e.g. developer).', { elsewhere: 'skip' }),
     entry('steps[].timeout', ['screenshots'], 'duration', 'timeout must be a duration such as 3m.', { elsewhere: 'skip' }),
+    // #237: no screen listed in `from`: capture the screens of its changed views/<view>/ folders (--view <view>)
+    entry('steps[].derive_views', ['screenshots'], 'boolean', 'derive_views must be true or false, on a screenshots step.'),
     // `type: suite` (#177): the project's whole test suite, once per visit; `type: check` (#404): the
     // project's rule checks (empty = its package.json `check` script)
     entry('steps[].command', ['check', 'suite'], 'text', 'command must be a string (a template; empty = found from the project\'s files).', { template: true, elsewhere: 'skip' }),

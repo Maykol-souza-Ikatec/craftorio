@@ -148,12 +148,13 @@ const methods = {
     let watch = /** @type {{ stop(): void } | null} */ (null);
     try {
       const base = step.base ? render(String(step.base), this.ctx).trim() : this.worktree?.ref || null;
-      // #237: no screen listed: the screens of the changed views folders (fronts/<front>/views/<view>/),
-      // without asking `from` again; its no_screens_reason (no visible change) goes to the run log
+      // #237: no screen listed: with `derive_views: true` (the repository's hero workflows), the screens
+      // of the changed views folders (fronts/<front>/views/<view>/), without asking `from` again; its
+      // no_screens_reason (no visible change) goes to the run log
       const from = this.ctx.steps[step.from]?.output;
       let entries = from?.screenshots;
       if (!Array.isArray(entries) || !entries.length) {
-        const derived = testIds.viewScreens(from?.files_changed, this.ctx.inputs?.ui_folders);
+        const derived = step.derive_views === true ? testIds.viewScreens(from?.files_changed, this.ctx.inputs?.ui_folders) : [];
         if (derived.length) {
           entries = derived;
           this.emitEvent('log', { level: 'info', message: `${step.id}: no screens listed; capturing the changed views: ${derived.map((e) => e.args[1]).join(', ')}` });
