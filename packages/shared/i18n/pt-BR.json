@@ -6019,7 +6019,6 @@
   "pulls_preview.story.run_started": "Issue #{issue} entrou no run",
   "pulls_preview.story_empty": "Sem história na prévia para este PR.",
   "pulls_preview.story_label": "História do run e do PR",
-  "pulls_preview.summary": "{needs} precisam de você · {agents} com os agentes",
   "pulls_preview.tab.checks": "Checks",
   "pulls_preview.tab.commits": "Commits",
   "pulls_preview.tab.files": "Arquivos",

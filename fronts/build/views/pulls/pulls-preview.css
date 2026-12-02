@@ -2,7 +2,6 @@
    next step beside the selected PR), the PR's details (its story beside the inspector's tabs) and the review (files,
    diff with a comment, the draft for the agents). Every class carries the pulls- prefix; colours and radius come from
    style.css's tokens. Columns wrap at narrow widths. */
-.pulls-summary { white-space: nowrap; }
 .pulls-lab { margin-left: 6px; padding: 0 6px; border-radius: 4px; background: rgba(125,211,252,.15); color: var(--info); font-size: 10px; font-weight: 700; letter-spacing: .04em; }
 .pulls-pp-box { display: flex; flex-direction: column; gap: 18px; min-width: 0; line-height: 1.45; }
 .pulls-pp-box h2, .pulls-pp-box h3 { text-transform: none; letter-spacing: 0; color: var(--text); }

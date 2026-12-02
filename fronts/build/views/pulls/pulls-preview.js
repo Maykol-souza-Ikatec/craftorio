@@ -262,16 +262,14 @@
 
   // ---- drawing and clicks -----------------------------------------------------------------------------
 
-  // the head's right side, on the tabs' row: the inbox's summary and filters, the review's "since my review"
+  // the head's right side, on the tabs' row: the inbox's filters, the review's "since my review"
   function toolsHtml() {
     if (ui.screen === 'review') {
       const since = [false, true].map((v) => `<button type="button" class="${ui.since === v ? 'active' : ''}" aria-pressed="${ui.since === v}" data-pp-act="since" data-value="${v}">${esc(L(v ? 'since_review' : 'all_changes'))}</button>`).join('');
       return `<div class="seg" role="group" aria-label="${esc(L('show_label'))}">${since}</div>`;
     }
     if (ui.screen !== 'inbox') return '';
-    const open = pulls().filter((p) => p.state === 'open');
-    const summary = L('summary', { needs: open.filter((p) => p.group === 'needYou').length, agents: open.filter((p) => p.group === 'agents').length });
-    return `<span class="muted small pulls-summary">${esc(summary)}</span>${filtersHtml()}`;
+    return filtersHtml();
   }
 
   /** @type {HTMLElement | null} */

@@ -6019,7 +6019,6 @@
   "pulls_preview.story.run_started": "Issue #{issue} entered the run",
   "pulls_preview.story_empty": "No story in the preview for this pull request.",
   "pulls_preview.story_label": "The run's and the PR's story",
-  "pulls_preview.summary": "{needs} need you · {agents} with the agents",
   "pulls_preview.tab.checks": "Checks",
   "pulls_preview.tab.commits": "Commits",
   "pulls_preview.tab.files": "Files",
