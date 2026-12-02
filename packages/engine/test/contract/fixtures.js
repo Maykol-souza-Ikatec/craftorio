@@ -342,12 +342,22 @@ module.exports = {
   'projects:update': { setup: project, arg: ({ projectId }) => ({ id: projectId, patch: { name: 'A renamed contract project' } }), invalid: { arg: { id: 42 } } },
   // #812: the contract project has no remote, so its list is empty or says why, and no URL is one of its open PRs
   'pulls:close': { setup: project, arg: ({ projectId }) => ({ projectId, url: 'https://github.com/o/r/pull/1' }), status: 400, invalid: BAD_PROJECT },
+  // #228: the write actions refuse a URL that is no pull request (the client's error) before any platform call
+  'pulls:comment': { setup: project, arg: ({ projectId }) => ({ projectId, url: 'https://github.com/o/r/issues/1', body: 'A contract comment' }), status: 400, invalid: BAD_PROJECT },
   // #226: a URL that is no pull request answers { error } without reading the platform
   'pulls:detail': { setup: project, arg: ({ projectId }) => ({ projectId, url: 'https://github.com/o/r/issues/1' }), invalid: BAD_PROJECT },
+  // #228: the review draft lives in the workspace (no platform call); a PR no run opened sends nothing to the agents
+  'pulls:draft': { setup: project, arg: ({ projectId }) => ({ projectId, url: 'https://github.com/o/r/pull/1' }), invalid: BAD_PROJECT },
+  'pulls:draftAdd': { setup: project, arg: ({ projectId }) => ({ projectId, url: 'https://github.com/o/r/pull/1', comment: { path: 'src/a.js', line: 1, body: 'A contract note', to: 'agent' } }), invalid: BAD_PROJECT },
+  'pulls:draftRemove': { setup: project, arg: ({ projectId }) => ({ projectId, url: 'https://github.com/o/r/pull/1', id: 'no-such-comment' }), invalid: BAD_PROJECT },
   // #227: a URL that is no pull request answers { error } without reading the platform
   'pulls:files': { setup: project, arg: ({ projectId }) => ({ projectId, url: 'https://github.com/o/r/issues/1', path: 'a.js' }), invalid: BAD_PROJECT },
   'pulls:list': { setup: project, arg: ({ projectId }) => ({ projectId }), invalid: BAD_PROJECT },
   'pulls:merge': { setup: project, arg: ({ projectId }) => ({ projectId, url: 'https://github.com/o/r/pull/1' }), status: 400, invalid: BAD_PROJECT },
+  'pulls:reply': { setup: project, arg: ({ projectId }) => ({ projectId, url: 'https://github.com/o/r/issues/1', threadId: 'PRRT_contract', body: 'A contract reply' }), status: 400, invalid: BAD_PROJECT },
+  'pulls:resolveThread': { setup: project, arg: ({ projectId }) => ({ projectId, url: 'https://github.com/o/r/issues/1', threadId: 'PRRT_contract' }), status: 400, invalid: BAD_PROJECT },
+  'pulls:sendToAgents': { setup: project, arg: ({ projectId }) => ({ projectId, url: 'https://github.com/o/r/pull/1' }), invalid: BAD_PROJECT },
+  'pulls:submitReview': { setup: project, arg: ({ projectId }) => ({ projectId, url: 'https://github.com/o/r/issues/1', event: 'comment' }), status: 400, invalid: BAD_PROJECT },
   // #227: a viewed mark is kept in the workspace, the platform is not read
   'pulls:viewed': { setup: project, arg: ({ projectId }) => ({ projectId, url: 'https://github.com/o/r/pull/1', path: 'a.js', viewed: true }), invalid: BAD_PROJECT },
   // #357: an owner proposal, the cadence (off by default), a ranking of no proposal (simulated); the

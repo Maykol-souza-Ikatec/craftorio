@@ -2,12 +2,24 @@
 // What a suite round tested and what the next round narrows from (from run/machine-steps.js, #250's
 // 800-line cap): `testedTree` (the commit a round tests and whether the worktree was clean, #364,
 // one `git status` #737), `lastWholeRound` (the last round that ran the whole suite to the end, #364)
-// and `redRoundOf` (a red round's failed files for the next affected round, #234).
+// and `redRoundOf` (a red round's failed files for the next affected round, #234); the round log's name
+// (`roundLogName`, #223 / #276's environment reruns).
 
 'use strict';
 
 const { execFileSync } = require('child_process');
 const { engineGitEnv, withSafeGit } = require('../engine-git');
+
+// The name of a suite step's round log (logs/<name>.log): suite-<visit> for the `suite` step, else
+// <step>-<visit> (an e2e step, #223); an environment rerun adds -env, -env-2… (#276)
+function envSuffix(reruns) {
+  return reruns ? `-env${reruns > 1 ? `-${reruns}` : ''}` : '';
+}
+
+function roundLogName(stepId, visit, reruns) {
+  const env = envSuffix(reruns);
+  return stepId === 'suite' && !env ? `suite-${visit}` : `${stepId}-${visit}${env}`;
+}
 
 // #364: the commit a suite round tests and whether the worktree was clean when it started (no
 // uncommitted or untracked change), or { commit: null, clean: false } without a git checkout.
@@ -40,7 +52,9 @@ function redRoundOf(output, round, tested) {
 }
 
 module.exports = {
+  envSuffix,
   lastWholeRound,
   redRoundOf,
+  roundLogName,
   testedTree,
 };

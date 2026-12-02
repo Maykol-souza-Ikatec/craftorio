@@ -168,7 +168,7 @@ module.exports = (ctx) => {
     const t = githubTarget(projectId, url);
     const kind = REVIEW_EVENTS[event || 'comment'];
     if (!kind) throw clientError(`${JSON.stringify(event)} is not a review: approve, request_changes or comment.`);
-    const comments = pullDrafts.readDraft(ctx.ws, url).comments.filter((c) => c.to === 'github' && c.path && c.line);
+    const comments = pullDrafts.readDraft(ctx.ws, url).comments.filter((c) => c.to === github.id && c.path && c.line);
     const text = String(body || '').trim();
     // nothing to post (a retry after a published review): no call
     if (kind === 'COMMENT' && !comments.length && !text) return { ok: true };
@@ -179,7 +179,7 @@ module.exports = (ctx) => {
     try {
       r = await write('submit a review', ['api', ...github.apiHostArgs({ host: t.host }), `repos/${t.repo}/pulls/${t.id}/reviews`, '-X', 'POST', '--input', file]);
     } finally { fs.rmSync(file, { force: true }); }
-    if (r.ok) pullDrafts.removeDraftTarget(ctx.ws, url, 'github');
+    if (r.ok) pullDrafts.removeDraftTarget(ctx.ws, url, github.id);
     return r;
   }
 

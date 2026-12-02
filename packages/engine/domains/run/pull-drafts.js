@@ -10,9 +10,11 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { writeJsonSafe } = require('../workspace/state-file');
+const github = require('@craftorio/shared/platforms/github');
 const { urlKey } = require('./run-pr');
 
-const DRAFT_TARGETS = ['agent', 'github'];
+// to the agents, or to the platform (its adapter's id: review actions are GitHub-only for now)
+const DRAFT_TARGETS = ['agent', github.id];
 const fileOf = (ws) => path.join(ws.root, 'pulls', 'drafts.json');
 
 // every PR's draft; {} when the file is missing or unreadable

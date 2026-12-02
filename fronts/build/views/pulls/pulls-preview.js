@@ -49,6 +49,8 @@
     filters: /** @type {Record<string, string>} */ ({}), search: '', projectId: /** @type {string | null} */ (null), loaded: false, loading: false, seq: 0,
     pulls: /** @type {any[]} */ ([]), counts: /** @type {Record<string, number> | null} */ (null), cursor: /** @type {string | null} */ (null), error: /** @type {string | null} */ (null),
     moreError: /** @type {string | null} */ (null),
+    // #228: the project's platform id (pulls:list's platform): a draft comment's target when it goes to the platform
+    platform: /** @type {string | null} */ (null),
     // #226: the selected PR's detail read from pulls:detail (detailFor: its url; detailSeq: the latest read wins)
     detail: /** @type {Record<string, any> | null} */ (null), detailFor: /** @type {string | null} */ (null), detailError: /** @type {string | null} */ (null), detailLoading: false, detailSeq: 0,
     // #227: the open file, the diffs read alone (large files) and the chosen commit's changes (pulls:files; filesSeq:
@@ -463,7 +465,7 @@
   // #228: the comment being written on a diff line: to the agent or straight to GitHub, its text, Add to the draft
   function composerHtml(c) {
     const to = (v, key) => `<button type="button" class="${c.to === v ? 'active' : ''}" aria-pressed="${c.to === v}" data-testid="pr-comment-to-${v}" data-pp-act="composer-to" data-value="${v}">${esc(L(key))}</button>`;
-    return `<div class="pulls-composer" data-testid="pr-comment-composer"><div class="pulls-composer-head"><span class="pulls-label">${esc(L('comment_on_line', { line: c.line }))}</span><div class="seg sm pulls-push" role="group" aria-label="${esc(L('send_to_label'))}">${to('agent', 'to_agent')}${to('github', 'to_github')}</div></div>
+    return `<div class="pulls-composer" data-testid="pr-comment-composer"><div class="pulls-composer-head"><span class="pulls-label">${esc(L('comment_on_line', { line: c.line }))}</span><div class="seg sm pulls-push" role="group" aria-label="${esc(L('send_to_label'))}">${to('agent', 'to_agent')}${ui.platform ? to(ui.platform, 'to_github') : ''}</div></div>
         <label class="pulls-sr" for="pulls-pp-comment">${esc(L('comment_label'))}</label><textarea id="pulls-pp-comment" rows="2" data-pp-composer>${esc(c.body)}</textarea>
         ${c.error ? `<p class="pulls-error" role="alert">${esc(c.error)}</p>` : ''}
         <div class="pulls-composer-foot"><button type="button" class="btn sm" data-pp-act="composer-cancel">${esc(L('cancel'))}</button><button type="button" class="btn sm pulls-acc" data-testid="pr-comment-add" data-pp-act="composer-add"${ui.busy ? ' disabled' : ''}>${esc(L('add_to_draft'))}</button></div></div>`;
@@ -591,6 +593,7 @@
     ui.error = failed || project?.error || null;
     ui.pulls = more ? [...ui.pulls, ...page.filter((p) => !ui.pulls.some((q) => q.number === p.number))] : page;
     ui.counts = project?.counts || ui.counts;
+    ui.platform = project?.platform || ui.platform;
     ui.cursor = project?.nextCursor || null;
     if (previewBox) draw(previewBox);
   }
@@ -782,7 +785,7 @@
       draw(box);
       /** @type {HTMLTextAreaElement | null} */ (box.querySelector('[data-pp-composer]'))?.focus();
     } else {
-      if (act === 'composer-to' && ui.composer) ui.composer.to = value === 'github' ? 'github' : 'agent';
+      if (act === 'composer-to' && ui.composer) ui.composer.to = value && value === ui.platform ? value : 'agent';
       else if (act === 'composer-cancel') ui.composer = null;
       else if (act === 'thread-toggle') { const id = el.dataset.thread; if (ui.expanded.has(id)) ui.expanded.delete(id); else ui.expanded.add(id); }
       // #227's Files changed rows carry data-path (onFilesClick); the review's file list, data-value

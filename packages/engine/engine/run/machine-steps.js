@@ -9,8 +9,8 @@
 // workflow` child runs (`runChildWorkflows`, #174), `type: push_base` (`runPushBaseStep`, #861), and the evidence a step leaves (`recordEvidence`, `saveScenarios`). #465: a suite, check or
 // screenshots step emits step.log { step_id, path, command } when its command's log starts (its live
 // terminal follows it); a wait for memory or the suite slot is written to that log as it starts.
-// A `scope: affected` round's selection (and #200's crates first) is run/affected-round.js; what a
-// round tested and the red round the next one narrows from, run/suite-round-state.js.
+// A `scope: affected` round's selection (and #200's crates first) is run/affected-round.js; a round's log
+// name, what it tested and the red round the next one narrows from, run/suite-round-state.js.
 // The steps' own logic is packages/engine/engine/suite-step.js, screenshot-step.js, test-ids.js, check-step.js and workflow-step.js;
 // what they run on the machine goes through the run's machine adapter (`this.machine`, #353).
 
@@ -42,8 +42,10 @@ const { render } = require('./templates');
 const { parseDuration, renderFileList } = require('./load');
 const { pausedError } = require('./resume');
 const {
+  envSuffix,
   lastWholeRound,
   redRoundOf,
+  roundLogName,
   testedTree,
 } = require('./suite-round-state');
 const { gib } = require('./turns');
@@ -52,17 +54,6 @@ const { gib } = require('./turns');
 // this many times a round that failed during a memory incident
 const MEMORY_WAIT_MS = 10 * 60e3;
 const MAX_ENV_RERUNS = 2;
-
-// The name of a suite step's round log (logs/<name>.log): suite-<visit> for the `suite` step, else
-// <step>-<visit> (an e2e step, #223); an environment rerun adds -env, -env-2… (#276)
-function envSuffix(reruns) {
-  return reruns ? `-env${reruns > 1 ? `-${reruns}` : ''}` : '';
-}
-
-function roundLogName(stepId, visit, reruns) {
-  const env = envSuffix(reruns);
-  return stepId === 'suite' && !env ? `suite-${visit}` : `${stepId}-${visit}${env}`;
-}
 
 const methods = {
   // Rebuilds <run_dir>/evidence/manifest.json after a step (#146, packages/engine/domains/evidence/evidence.js): a new image
