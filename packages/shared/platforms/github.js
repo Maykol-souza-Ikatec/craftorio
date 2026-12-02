@@ -125,6 +125,8 @@
     get epicHelp() { return t('platform.github.epic_help'); },
     // the repository's labels are read before one is used (GitLab creates a missing label itself)
     readsLabels: true,
+    // #230: a review may request changes (GitLab's may not)
+    requestsChanges: true,
     closeReason: 'not planned',
     // GitHub Actions minutes can run out (packages/engine/engine/probes.js withQuota)
     actionsQuota: true,

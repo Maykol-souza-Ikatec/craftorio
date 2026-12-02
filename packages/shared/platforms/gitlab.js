@@ -92,6 +92,8 @@
     epics: 'labels',
     get epicHelp() { return t('platform.gitlab.epic_help'); },
     readsLabels: false,
+    // #230: no "request changes" review from the app (the MRs screen hides the choice, the engine refuses it)
+    requestsChanges: false,
     closeReason: null,
     actionsQuota: false,
     // the pipeline states and an MR's card lines (#812: one copy, used by the engine's probes.js and run-pr.js)

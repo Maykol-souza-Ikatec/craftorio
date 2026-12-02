@@ -535,7 +535,7 @@
       : `<p class="muted small">${esc(L('draft_empty'))}</p>`;
     const fixed = requestsOf(d).filter((r) => r.answer).length;
     // #230: GitLab has no "request changes" review: the choice is not offered there (the engine refuses it too)
-    const noChanges = platform()?.id === 'gitlab';
+    const noChanges = platform()?.requestsChanges === false;
     if (noChanges && ui.reviewKind === 'request_changes') ui.reviewKind = 'comment';
     const kinds = [['comment', 'comment_label'], ['approve', 'approve'], ...(noChanges ? [] : [['request_changes', 'request_changes']])]
       .map(([v, key]) => `<label class="pulls-kind-pick"><input type="radio" name="pp-review-kind" value="${v}" data-pp-kind${ui.reviewKind === v ? ' checked' : ''}> ${esc(L(key))}</label>`).join('');
