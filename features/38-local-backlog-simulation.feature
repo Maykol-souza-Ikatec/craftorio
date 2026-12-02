@@ -26,7 +26,8 @@ Feature: In simulation, a project with no repository gets its first issue in its
     And the Product Owner's drawer shows a draft of the issue, ready to create
     When I click "Create + roadmap" on the Product Owner's draft
     Then the Product Owner says the issue was filed in the local backlog
-    When I open "Backlog" in the sidebar
+    When I close the Product Owner
+    And I open "Backlog" in the sidebar
     And I choose the project "Garden Log" in the header
     Then the local backlog lists 1 issue, marked as simulated
     When I open the Roadmap
