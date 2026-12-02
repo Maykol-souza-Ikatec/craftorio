@@ -136,3 +136,13 @@ test('#230 without glab installed the GitLab project says no_cli (glab), not an 
   const [shop] = await load().listPulls([SHOP], { reader, runs: [], hasCli: (cli) => cli !== 'glab', state: 'open' });
   assert.deepEqual([shop?.reason, shop?.platform, shop?.error ?? null, shop?.pulls], ['no_cli', 'gitlab', null, []]);
 });
+
+// the card's CI line (packages/shared/pr-card.js, the PR card the roadmap and the run screen show): an MR with no
+// pipeline says CI does not run on MRs, a GitHub PR with no CI still says PRs
+test('#230 the card of a GitLab MR with no pipeline says CI does not run on MRs; a GitHub PR\'s says PRs', async () => {
+  const PrCard = require('@craftorio/shared/pr-card');
+  const mr = byNumber(await listShop({ state: 'open' }), 15);
+  const card = { ci: mr.ci, review: { status: 'none', by: [] }, conflicts: { status: 'none' }, comments: { unanswered: 0 }, result: { ready: false, blockers: [] } };
+  const ciText = (url) => String(PrCard.lines({ ...card, url }).find((l) => l.key === 'ci')?.text ?? '');
+  assert.deepEqual([mr.ci?.status, ciText(urlOf(15)), ciText('https://github.com/acme/shop/pull/15')], ['none', 'does not run on MRs', 'does not run on PRs']);
+});

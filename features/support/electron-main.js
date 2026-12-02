@@ -277,6 +277,8 @@ if (process.env.CRAFTORIO_E2E_PR_FILE) {
       if (pull.e2eReadError) throw new Error(pull.e2eReadError);
       return mrOf(pull);
     }
+    // #230 pipelines: the scenarios' MRs have no pipeline jobs (no Checks rows on GitLab in E2E)
+    if (args[0] === 'ci') return [];
     if (args[0] !== 'api') return answer;
     if (args.includes('user')) return { username: 'e2e-owner' };
     const route = String(args.find((a) => /^projects\//.test(String(a))) || '').replace(/^projects\/[^/]+\//, '');
@@ -285,6 +287,8 @@ if (process.env.CRAFTORIO_E2E_PR_FILE) {
     const notFound = () => { throw new Error(`HTTP 404: Not Found (${where})`); };
     let m = /^members\/all\/[^/]+$/.exec(where);
     if (m) return { access_level: 30 };
+    if (/^merge_requests\/\d+\/pipelines$|^pipelines(\/\d+\/jobs)?$/.test(where)) return [];
+    if (/^jobs\/\d+(\/trace)?$/.test(where)) notFound();
     m = /^merge_requests\/(\d+)\/(diffs|changes|commits|discussions|approvals|reviewers)$/.exec(where);
     if (m) {
       const pull = pulls.find((p) => p.number === Number(m[1])) || notFound();

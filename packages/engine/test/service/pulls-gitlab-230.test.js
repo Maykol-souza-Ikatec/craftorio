@@ -329,3 +329,102 @@ test('#230 Ask for a fix on an MR: the picked discussion reaches the run once, q
     [true, 1, true, true, true], JSON.stringify(r),
   );
 });
+
+// ---- pipelines on an MR (Parity with #229: the checks, the failed job's log, retry, a fix run) --------------------
+// The interface (as #229's, pulls-checks-229.test.js): a GitLab MR's checks are its head pipeline's jobs ({ name,
+// bucket: pass | fail | pending | skipping, durationSec, url: the job's page }); a failed job carries log: the end of
+// its trace, readable (no ANSI escapes), or null when the trace cannot be read. pulls:rerunCheck { name } retries that
+// check's failed job (`glab ci retry <job>` or `glab api …/jobs/<id>/retry -X POST`) and answers the checks read again.
+// pulls:fixRun on an open MR starts a fix run on its source branch; a fork's MR or one not open is refused.
+
+const MR14 = urlOf(14);
+const checksIn = (r) => (Array.isArray(r?.checks) ? r.checks : []);
+const checkIn = (r, name) => checksIn(r).find((c) => c.name === name) || {};
+const retriesOf = (glab) => glab.writes().map((w) => (/\bci retry\s+(\d+)|\/jobs\/(\d+)\/retry\b/.exec(w.sent) || []).slice(1).find(Boolean)).filter(Boolean);
+
+// the runs + pulls areas with ctx.startWorkflowRun recording its options (as pulls-checks-229.test.js)
+async function fixRunOnMr(t, iid, name, glabOpts = {}) {
+  const { glab, service, projectId } = await setup(t, glabOpts);
+  const { ctx, send } = areasOn(service.workspace(), glab);
+  const starts = [];
+  ctx.startWorkflowRun = async (opts) => { starts.push(JSON.parse(JSON.stringify(opts))); return { runId: `run-fix-${starts.length}`, runDir: path.join(ctx.ws.runs, `run-fix-${starts.length}`) }; };
+  const r = await send('pulls:fixRun', { projectId, url: urlOf(iid), name });
+  return { r, starts, start: starts[0] || {}, glab };
+}
+
+test('#230 pulls:detail of a GitLab MR lists its pipeline\'s jobs as checks: bucket, duration in seconds, the job\'s page', async (t) => {
+  const { api, projectId } = await setup(t);
+  const r = await call(api, 'pulls:detail', { projectId, url: MR14 });
+  const rows = Object.fromEntries(checksIn(r).map((c) => [c.name, [c.bucket, c.durationSec, c.url]]));
+  assert.deepEqual(
+    [rows.lint, rows.test, rows.pages?.[0]],
+    [['fail', 41, `${REPO}/-/jobs/9141`], ['pass', 95, `${REPO}/-/jobs/9142`], 'skipping'],
+    JSON.stringify(r.checks ?? r),
+  );
+});
+
+test('#230 a failed GitLab job carries the end of its trace, readable: the error lines, no ANSI escapes', async (t) => {
+  const { api, projectId } = await setup(t);
+  const r = await call(api, 'pulls:detail', { projectId, url: MR14 });
+  const log = String(checkIn(r, 'lint').log ?? '');
+  assert.deepEqual(
+    [log.includes('no-unused-vars'), log.includes('ERROR: Job failed: exit code 1'), log.includes('\u001b')],
+    [true, true, false], JSON.stringify(checkIn(r, 'lint')),
+  );
+});
+
+test('#230 a GitLab trace that cannot be read leaves log null and the detail still answers its checks', async (t) => {
+  const { api, projectId } = await setup(t, { traceFails: 'glab: 404 Not Found (trace expired)' });
+  const r = await call(api, 'pulls:detail', { projectId, url: MR14 });
+  const lint = checkIn(r, 'lint');
+  assert.deepEqual([r.error ?? null, r.thrown ?? null, lint.bucket, lint.log ?? null, checksIn(r).length], [null, null, 'fail', null, 3], JSON.stringify(r.checks ?? r));
+});
+
+test('#230 pulls:rerunCheck on a GitLab MR retries the failed job and answers the checks read again (lint pending)', async (t) => {
+  const { glab, api, projectId } = await setup(t);
+  const r = await call(api, 'pulls:rerunCheck', { projectId, url: MR14, name: 'lint' });
+  assert.deepEqual(
+    [r.ok, retriesOf(glab), glab.writes().length, checkIn(r, 'lint').bucket, checkIn(r, 'test').bucket],
+    [true, ['9141'], 1, 'pending', 'pass'], JSON.stringify([r, glab.writes().map((w) => w.sent)]),
+  );
+});
+
+test('#230 pulls:rerunCheck of a job the MR\'s pipeline does not have answers an error and retries nothing', async (t) => {
+  const { glab, api, projectId } = await setup(t);
+  const r = await call(api, 'pulls:rerunCheck', { projectId, url: MR14, name: 'no such job' });
+  assert.deepEqual([r.ok === true, refusal(r).length > 0, glab.writes().length], [false, true, 0], JSON.stringify(r));
+});
+
+test('#230 a retry glab refuses (403) answers { error }, never ok, and never throws', async (t) => {
+  const { api, projectId } = await setup(t, { denied: '403 Forbidden (POST https://gitlab.com/api/v4/projects/acme%2Fshop/jobs/9141/retry)' });
+  const r = await call(api, 'pulls:rerunCheck', { projectId, url: MR14, name: 'lint' });
+  assert.deepEqual([r.ok === true, r.thrown ?? null, /forbidden|permission/i.test(String(r.error ?? ''))], [false, null, true], JSON.stringify(r));
+});
+
+test('#230 pulls:fixRun on an open GitLab MR starts a fix run on its source branch, with the failed job\'s log and the MR', async (t) => {
+  const { r, starts, start } = await fixRunOnMr(t, 14, 'lint');
+  const inputs = start.inputs || {};
+  const task = String(inputs.task || '');
+  const onBranch = Object.entries(inputs).filter(([k, v]) => /branch/i.test(k) && v === 'renovate/electron').map(([k]) => k);
+  assert.deepEqual(
+    [Boolean(r.runId), starts.length, onBranch.length > 0, task.includes('lint'), task.includes('no-unused-vars'), task.includes(MR14), inputs.mode === 'local'],
+    [true, 1, true, true, true, true, false], JSON.stringify([r, inputs]),
+  );
+});
+
+test('#230 pulls:fixRun on a fork\'s GitLab MR (its branch is not in the project) is refused and starts nothing', async (t) => {
+  const { r, starts } = await fixRunOnMr(t, 14, 'lint', { fork: 14 });
+  assert.deepEqual([r.runId ?? null, refusal(r).length > 0, starts.length], [null, true, 0], JSON.stringify(r));
+});
+
+for (const [iid, state] of [[21, 'merged'], [31, 'closed']]) {
+  test(`#230 pulls:fixRun on a ${state} GitLab MR is refused, saying it is ${state}, and starts nothing`, async (t) => {
+    const { r, starts } = await fixRunOnMr(t, iid, 'lint');
+    assert.deepEqual([r.runId ?? null, new RegExp(state, 'i').test(refusal(r)), starts.length], [null, true, 0], JSON.stringify(r));
+  });
+}
+
+test('#230 pulls:fixRun on a GitLab job that passed is refused and starts nothing', async (t) => {
+  const { r, starts } = await fixRunOnMr(t, 14, 'test');
+  assert.deepEqual([r.runId ?? null, refusal(r).length > 0, starts.length], [null, true, 0], JSON.stringify(r));
+});

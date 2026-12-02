@@ -24,7 +24,14 @@
 //       merge_requests/:iid/reviewers        [{ user, state }]
 //       merge_requests/:iid/pipelines        the MR's pipelines
 //       repository/commits/:sha[/diff | /statuses]   a commit (by its full or short sha), its diff, its statuses
-//       pipelines/:id[/jobs], pipelines?sha=  a pipeline, its jobs
+//       pipelines/:id[/jobs], pipelines?sha=  a pipeline, its jobs (MR 14's pipeline 614: lint failed 41.2 s, test
+//                                            success 95 s, pages skipped; once lint is retried, its new pending job)
+//       jobs/:id[/trace]                     a job, its trace (plain text; only lint 9141 has one, ANSI colours and
+//                                            section markers included as GitLab's runner writes them)
+//     `glab ci trace <job>` → the trace; `glab ci view|get <job>` → the job; `glab ci retry <job>` and
+//     `glab api …/jobs/<id>/retry -X POST` are writes (a retried lint shows pending in the pipeline's jobs).
+//     fakeGlab({ fork: <iid> }): that MR's source project is a fork (source_project_id ≠ target_project_id);
+//     fakeGlab({ traceFails: '<text>' }): every trace read fails with that text.
 //       members/all/:id                      the member's access_level
 //     `glab api user` → the signed-in account (eduardo). Any other read: {}.
 // fakeGlab({ denied: '<glab error text>' }): every write fails with that text (the runner: exit_code 1 and the text as
@@ -197,7 +204,29 @@ const COMMIT_DIFFS = {
 };
 const ALL_COMMITS = Object.values(COMMITS).flat();
 const commitOf = (ref) => ALL_COMMITS.find((c) => c.id === ref || c.id.startsWith(String(ref || '')) && String(ref || '').length >= 7) || null;
-const JOBS = { 614: [{ id: 9141, name: 'lint', status: 'failed', stage: 'test', web_url: `${REPO}/-/jobs/9141` }, { id: 9142, name: 'test', status: 'success', stage: 'test', web_url: `${REPO}/-/jobs/9142` }] };
+// #230 pipelines: a job as GitLab answers it (duration in seconds, a float; null for a job that did not run)
+const job = (id, name, status, from, to, duration) => ({
+  id, name, status, stage: 'test', ref: 'renovate/electron', allow_failure: false, retried: false,
+  started_at: from ? at(from) : null, finished_at: to ? at(to) : null, duration, queued_duration: 1.5,
+  pipeline: { id: 614, status: 'failed' }, web_url: `${REPO}/-/jobs/${id}`,
+});
+const JOBS = { 614: [job(9141, 'lint', 'failed', '09:00:00', '09:00:41', 41.2), job(9142, 'test', 'success', '09:00:00', '09:01:35', 95.0), job(9143, 'pages', 'skipped', null, null, null)] };
+// the lint job retried: GitLab answers the new job (pending) in the pipeline's jobs, in place of the failed one
+const RETRIED_LINT = { ...job(9144, 'lint', 'pending', null, null, null) };
+// the failed lint job's trace, as GitLab's runner writes it (ANSI colours, section markers, \r)
+const LINT_TRACE = [
+  '\u001b[0KRunning with gitlab-runner 17.5.0 (abc123)',
+  'section_start:1732093200:prepare_executor\r\u001b[0K\u001b[0K\u001b[36;1mPreparing the "docker" executor\u001b[0;m',
+  'section_end:1732093205:prepare_executor\r\u001b[0K',
+  'section_start:1732093206:step_script\r\u001b[0K\u001b[0K\u001b[36;1mExecuting "step_script" stage of the job script\u001b[0;m',
+  '\u001b[32;1m$ npm run lint\u001b[0;m',
+  '/builds/acme/shop/src/count.js',
+  "  12:5  error  'n' is assigned a value but never used  no-unused-vars",
+  '\u001b[31m✖ 1 problem (1 error, 0 warnings)\u001b[39m',
+  'section_end:1732093240:step_script\r\u001b[0K',
+  '\u001b[31;1mERROR: Job failed: exit code 1\u001b[0;m',
+  '',
+].join('\n');
 
 const PROJECT = {
   id: PROJECT_ID, name: 'shop', path: 'shop', path_with_namespace: PATH, web_url: REPO, default_branch: 'main', visibility: 'private',
@@ -260,6 +289,20 @@ const pageOf = (items, q) => {
   return items.slice(from, from + size);
 };
 
+// #230 pipelines: a pipeline's jobs (the lint job answered by its retry once retried, as GitLab lists the latest)
+const jobsOf = (id, opts) => (JOBS[id] || []).map((j) => (j.id === 9141 && opts.retried?.has(9141) ? RETRIED_LINT : j));
+// a job's trace (only the failed lint job has one); fakeGlab({ traceFails }) makes every trace read fail
+function traceOf(id, opts) {
+  if (opts.traceFails) throw new Error(opts.traceFails);
+  return id === 9141 ? LINT_TRACE : '';
+}
+// the job id of `glab ci trace|retry|view|get <id>` (a number), or null
+const ciJobOf = (a) => (a[0] === 'ci' && /^\d+$/.test(String(a[2] || '')) ? Number(a[2]) : null);
+const CI_TRACE = /^\/?projects\/[^/]+\/jobs\/(\d+)\/trace\b/;
+const CI_RETRY = /^\/?projects\/[^/]+\/jobs\/(\d+)\/retry\b/;
+// fakeGlab({ fork: <iid> }): that MR comes from a fork (its source project is not the target project)
+const forked = (one, opts) => (one && opts.fork === one.iid ? { ...one, source_project_id: 5151 } : one);
+
 function apiRead(route, opts = {}) {
   if (/acme(%2F|\/)limited/i.test(route)) throw new Error(TOO_MANY);
   if (opts.readDenied && /merge_requests/.test(route)) throw new Error(opts.readDenied);
@@ -275,7 +318,7 @@ function apiRead(route, opts = {}) {
   }
   let r = /^\/merge_requests\/(\d+)(?:\/(.*))?$/.exec(rest);
   if (r) {
-    const one = mrOf(r[1]);
+    const one = forked(mrOf(r[1]), opts);
     if (!one) throw notFound(`merge_requests/${r[1]}`);
     const iid = one.iid;
     const sub = r[2] || '';
@@ -310,8 +353,16 @@ function apiRead(route, opts = {}) {
   r = /^\/pipelines\/(\d+)(?:\/(jobs))?$/.exec(rest);
   if (r) {
     const p = Object.values(COMMIT_PIPELINES).concat(ALL.map((x) => x.head_pipeline).filter(Boolean)).find((x) => x.id === Number(r[1]));
-    if (r[2] === 'jobs') return JOBS[Number(r[1])] || [];
+    if (r[2] === 'jobs') return jobsOf(Number(r[1]), opts);
     return p || {};
+  }
+  // #230 pipelines: a job, its trace (plain text)
+  r = /^\/jobs\/(\d+)(?:\/(trace))?$/.exec(rest);
+  if (r) {
+    const id = Number(r[1]);
+    const one = Object.values(JOBS).flat().concat(RETRIED_LINT).find((j) => j.id === id);
+    if (!one) throw notFound(`jobs/${id}`);
+    return r[2] === 'trace' ? traceOf(id, opts) : one;
   }
   r = /^\/members\/all\/(\d+)$/.exec(rest);
   if (r) {
@@ -327,10 +378,13 @@ function read(args, opts = {}) {
   if (a[0] === 'mr' && a[1] === 'list') return mrList(a);
   if (a[0] === 'mr' && a[1] === 'view') {
     if (opts.readDenied) throw new Error(opts.readDenied);
-    const one = mrOf(iidOf(a[2]));
+    const one = forked(mrOf(iidOf(a[2])), opts);
     if (!one) throw notFound(`merge_requests/${iidOf(a[2])}`);
     return one;
   }
+  // #230 pipelines: `glab ci trace <job>` (the trace), `glab ci view|get <job>` (the job)
+  if (ciJobOf(a) !== null && a[1] === 'trace') return traceOf(ciJobOf(a), opts);
+  if (ciJobOf(a) !== null && ['view', 'get'].includes(a[1])) return apiRead(`projects/${PROJECT_ID}/jobs/${ciJobOf(a)}`, opts);
   if (a[0] === 'api') return apiRead(routeOf(a), opts);
   return {};
 }
@@ -395,6 +449,8 @@ const WRITE_COMMANDS = ['note', 'approve', 'revoke', 'merge', 'close', 'reopen',
 function isWrite(args) {
   const a = args.map(String);
   if (a[0] === 'mr' && WRITE_COMMANDS.includes(a[1])) return true;
+  // #230 pipelines: retrying (or cancelling / playing) a job changes the MR's pipeline
+  if (a[0] === 'ci' && ['retry', 'cancel', 'play', 'run'].includes(a[1])) return true;
   if (a[0] !== 'api') return false;
   if (a.includes('--input')) return true;
   const m = a.findIndex((x) => x === '-X' || x === '--method');
@@ -414,8 +470,15 @@ function sentOf(args) {
 }
 
 // → { reader, runner, calls, writes() }
-function fakeGlab({ denied = null, failOnce = null, readDenied = null, manyDiscussions = 0 } = {}) {
-  const opts = { readDenied, manyDiscussions };
+function fakeGlab({ denied = null, failOnce = null, readDenied = null, manyDiscussions = 0, fork = null, traceFails = null } = {}) {
+  const opts = { readDenied, manyDiscussions, fork, traceFails, retried: new Set() };
+  // #230 pipelines: a job retried (glab ci retry <id>, or POST jobs/<id>/retry) that succeeded
+  const noteRetry = (call) => {
+    const id = call.args[0] === 'ci' && call.args[1] === 'retry' ? ciJobOf(call.args) : Number((CI_RETRY.exec(routeOf(call.args)) || [])[1]) || null;
+    if (id) opts.retried.add(id);
+  };
+  // a trace is plain text: the runner answers it as is, never as JSON
+  const isTrace = (a) => (a[0] === 'ci' && a[1] === 'trace') || (a[0] === 'api' && CI_TRACE.test(routeOf(a)));
   const calls = [];
   let failedOnce = false;
   const record = (via, cli, args) => {
@@ -438,6 +501,7 @@ function fakeGlab({ denied = null, failOnce = null, readDenied = null, manyDiscu
       const failure = writeFailure(call);
       call.failed = !!failure;
       if (failure) throw new Error(failure);
+      noteRetry(call);
       return {};
     }
     try { return read(args, opts); } catch (e) { call.failed = true; throw e; }
@@ -447,9 +511,13 @@ function fakeGlab({ denied = null, failOnce = null, readDenied = null, manyDiscu
     if (call.write) {
       const failure = writeFailure(call);
       call.failed = !!failure;
+      if (!failure) noteRetry(call);
       return failure ? { exit_code: 1, output: failure } : { exit_code: 0, output: '{}' };
     }
-    try { return { exit_code: 0, output: JSON.stringify(read(args, opts)) }; } catch (e) { call.failed = true; return { exit_code: 1, output: e.message }; }
+    try {
+      const out = read(args, opts);
+      return { exit_code: 0, output: isTrace(call.args) ? String(out) : JSON.stringify(out) };
+    } catch (e) { call.failed = true; return { exit_code: 1, output: e.message }; }
   };
   return { reader, runner, calls, writes: () => calls.filter((c) => c.write) };
 }

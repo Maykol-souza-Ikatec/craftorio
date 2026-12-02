@@ -324,9 +324,9 @@ Feature: The PRs screen's Preview lists merged and closed pull requests too, wit
     And the Preview says no pull request matches
 
   # #230: the same screen on a GitLab project's merge requests.
-  # - Budget raise (e2e-suites.json, suite run-pull-requests): scenarios 16 -> 17, this scenario: a GitLab project is a
+  # - Budget raise (e2e-suites.json, suite run-pull-requests): scenarios 17 -> 18 (after #229), this scenario: a GitLab project is a
   #   new starting state (the project's remote, the CLI and the platform's vocabulary all change), so no existing
-  #   scenario can carry it. stepDefinitions 108 -> 110 (+2): "the app is open on a GitLab project with these merge
+  #   scenario can carry it. stepDefinitions 114 -> 116 (+2): "the app is open on a GitLab project with these merge
   #   requests:" (the launch differs: the project's remote is moved to GitLab) and "the PRs screen is titled {string}
   #   and speaks of merge requests, never of pull requests" (no phrase checks the screen's wording). Every other step
   #   is reused; "the pull request's details read:" now takes a GitLab row (the link named "GitLab", no "GitHub" one).
