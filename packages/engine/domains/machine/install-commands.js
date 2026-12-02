@@ -9,7 +9,8 @@
 // #196: OSV-Scanner and gitleaks on Linux and on macOS without Homebrew install with Craftorio's own verified
 // download instead (installDownload; tool-download.js, never a shell command: installCommands is unchanged),
 // their prose INSTALL_TEXT (with the releases link) kept for when the download fails.
-// #155: the Security tab's phase-2 tools: Semgrep and zizmor with pipx (Homebrew on macOS), Electronegativity with
+// #155: the Security tab's phase-2 tools: Semgrep and zizmor like lizard below (#202: pipx, else pip, else the
+// platform's Python first; Homebrew's formula on macOS), Electronegativity with
 // npm, Trivy and actionlint with winget / Homebrew, else the verified download like OSV-Scanner.
 // A utility (#401): it never requires the engine. Whether Homebrew is installed comes from the
 // callers that resolve commands (`{ brew }`); without it, from the lookup packages/engine/engine/providers.js
@@ -53,38 +54,56 @@ const LINUX_PIPX = {
 // #202: the package managers python-probe.js looks for on Linux (LINUX_PIPX's)
 const LINUX_PACKAGE_MANAGERS = Object.keys(LINUX_PIPX);
 
-// #202: lizard's install command, or null (Linux without Python: the prose of INSTALL_TEXT)
-function lizardCommand(platform, withBrew, { python, pipx, pkg }) {
+// #202: the install command of a CLI published on PyPI (`name`: lizard; #155: semgrep, zizmor), or null (Linux
+// without Python: the prose of INSTALL_TEXT)
+function pipCommand(name, platform, withBrew, { python, pipx, pkg }) {
   const found = python === undefined || pipx === undefined ? pythonLookup() || {} : {};
   const hasPython = python ?? found.python;
   const manager = pkg ?? found.pkg;
-  if (pipx ?? found.pipx) return 'pipx install lizard';
+  if (pipx ?? found.pipx) return `pipx install ${name}`;
   const win = platform === 'win32';
   if (hasPython) {
     const exe = typeof hasPython === 'string' ? hasPython : win ? 'python' : 'python3';
     // a Python managed by the system (PEP 668: Homebrew's, Debian's) refuses --user without the flag
-    return win ? `${exe} -m pip install --user lizard` : `${exe} -m pip install --user lizard || ${exe} -m pip install --user --break-system-packages lizard`;
+    return win ? `${exe} -m pip install --user ${name}` : `${exe} -m pip install --user ${name} || ${exe} -m pip install --user --break-system-packages ${name}`;
   }
-  if (win) return `winget install -e --id Python.Python.3.12 --scope user && ${WIN_USER_PYTHON} -m pip install --user lizard`;
-  if (platform === 'darwin' && withBrew) return 'brew install python pipx && pipx install lizard';
-  if (platform === 'linux' && LINUX_PIPX[manager]) return `${LINUX_PIPX[manager]} && pipx install lizard`;
+  if (win) return `winget install -e --id Python.Python.3.12 --scope user && ${WIN_USER_PYTHON} -m pip install --user ${name}`;
+  if (platform === 'darwin' && withBrew) return `brew install python pipx && pipx install ${name}`;
+  if (platform === 'linux' && LINUX_PIPX[manager]) return `${LINUX_PIPX[manager]} && pipx install ${name}`;
   return null;
 }
 
-// #202: every lizard install command this platform may suggest, whatever its Python, pipx, Homebrew and package
+// #155: the PyPI CLIs pipCommand installs (Python and pipx are looked up for them)
+const PIP_TOOLS = [
+  'lizard',
+  'semgrep',
+  'zizmor',
+];
+
+// #202: every install command of `name` this platform may suggest, whatever its Python, pipx, Homebrew and package
 // manager (terminals.js accepts them all: the command the facts gave stays valid after Python is installed)
-function lizardInstallCommands(platform = process.platform) {
+function pipVariants(name, platform) {
   const probes = [
     { python: false, pipx: true },
     { python: true, pipx: false },
     ...pythonCommandsOf(platform).map((python) => ({ python, pipx: false })),
     ...[null, ...LINUX_PACKAGE_MANAGERS].map((pkg) => ({ python: false, pipx: false, pkg })),
   ];
-  const all = [true, false].flatMap((withBrew) => probes.map((p) => lizardCommand(platform, platform === 'darwin' && withBrew, p)));
+  return [true, false].flatMap((withBrew) => probes.map((p) => pipCommand(name, platform, platform === 'darwin' && withBrew, p)));
+}
+const lizardInstallCommands = (platform = process.platform) => [...new Set(pipVariants('lizard', platform).filter(Boolean))];
+// #155: the variants of every PyPI CLI (lizard, semgrep, zizmor), with semgrep's and zizmor's last resort
+function pipInstallCommands(platform = process.platform) {
+  const all = PIP_TOOLS.flatMap((name) => [...pipVariants(name, platform), name === 'lizard' ? null : `pipx install ${name}`]);
   return [...new Set(all.filter(Boolean))];
 }
 
-// `brew`: whether Homebrew is installed (macOS only); looked up when not given. #202: `python`, `pipx` (lizard).
+// #155: Semgrep and zizmor: Homebrew's formula on macOS, else pipCommand; with nothing known of Python (no probe
+// yet, no package manager found), `pipx install`, the tools' own documented install
+const pypiTool = (name, platform, withBrew, facts) => (withBrew ? `brew install ${name}` : pipCommand(name, platform, withBrew, facts) || `pipx install ${name}`);
+
+// `brew`: whether Homebrew is installed (macOS only); looked up when not given. #202: `python`, `pipx` (lizard;
+// #155: semgrep and zizmor too).
 function installCommands(platform = process.platform, { brew, python, pipx } = {}) {
   const win = platform === 'win32';
   const mac = platform === 'darwin';
@@ -101,11 +120,11 @@ function installCommands(platform = process.platform, { brew, python, pipx } = {
     // #155: the Security tab's phase-2 tools (Trivy and actionlint download on Linux, see DOWNLOADED)
     actionlint: win ? 'winget install --id rhysd.actionlint -e' : mac ? brewOr('brew install actionlint') : null,
     electronegativity: 'npm install -g @doyensec/electronegativity',
-    semgrep: mac ? brewOr('brew install semgrep', 'pipx install semgrep') : 'pipx install semgrep',
+    semgrep: pypiTool('semgrep', platform, withBrew, { python, pipx }),
     trivy: win ? 'winget install --id AquaSecurity.Trivy -e' : mac ? brewOr('brew install trivy') : null,
-    zizmor: mac ? brewOr('brew install zizmor', 'pipx install zizmor') : 'pipx install zizmor',
+    zizmor: pypiTool('zizmor', platform, withBrew, { python, pipx }),
     grok: null,
-    lizard: lizardCommand(platform, withBrew, { python, pipx }),
+    lizard: pipCommand('lizard', platform, withBrew, { python, pipx }),
     'whisper-cli': mac ? brewOr('brew install whisper-cpp') : null,
   };
 }
@@ -133,10 +152,10 @@ const MAC_NO_BREW_TEXT = {
 
 // The options for one tool: Homebrew is only looked up for a tool that installs with it (not for
 // claude, codex and grok, whose commands packages/engine/domains/usage/usage.js reads when it loads).
-// #202: Python and pipx are only looked up for lizard.
+// #202: Python and pipx are only looked up for the PyPI CLIs (PIP_TOOLS).
 const needsBrew = (id) => /\bbrew\b/.test(installCommands('darwin', { brew: true, python: false, pipx: false })[id] || '');
 const optsFor = (id, opts) => {
-  const probes = id === 'lizard' ? opts : { python: false, pipx: false, ...opts };
+  const probes = PIP_TOOLS.includes(id) ? opts : { python: false, pipx: false, ...opts };
   return opts.brew === undefined && !needsBrew(id) ? { ...probes, brew: false } : probes;
 };
 
@@ -194,6 +213,8 @@ module.exports = {
   installHintKey,
   LINUX_PACKAGE_MANAGERS,
   lizardInstallCommands,
+  PIP_TOOLS,
+  pipInstallCommands,
   pythonCommandsOf,
   setBrewLookup,
   setPythonLookup,

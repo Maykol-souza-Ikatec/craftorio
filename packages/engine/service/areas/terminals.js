@@ -24,7 +24,7 @@ const {
 } = require('../../domains/session/session-tail');
 const {
   installCommands,
-  lizardInstallCommands,
+  pipInstallCommands,
   signInCommands,
 } = require('../../domains/machine/install-commands');
 const {
@@ -97,7 +97,7 @@ module.exports = (ctx) => {
   // was installed since) and, where this machine has no one-line one, the Quality tab's "pip install lizard"
   // (LIZARD_INSTALL).
   function commandSpec(command, platform = process.platform, opts = {}) {
-    const allowed = [...Object.values(installCommands(platform, opts)), ...Object.values(signInCommands()), ...lizardInstallCommands(platform), SCOPE_HINT, LIZARD_INSTALL].filter(Boolean);
+    const allowed = [...Object.values(installCommands(platform, opts)), ...Object.values(signInCommands()), ...pipInstallCommands(platform), SCOPE_HINT, LIZARD_INSTALL].filter(Boolean);
     if (!allowed.includes(command)) throw new Error('Only the commands the app suggests can run in a command terminal.');
     const cwd = ctx.ws.root || os.homedir();
     const env = cliEnv(platform);

@@ -5,7 +5,8 @@
 // Windows): the folders read with resolveCommandAsync, `<python> -m pip --version` run in the tool worker
 // (tool-worker.js). `-m pip --version` names pip's Python ("pip 24.0 from … (python 3.12)"); the Microsoft
 // Store's python.exe stub prints none, so it does not count. Kept a minute; only who needs lizard's command
-// probes (the facts read, architecture-facts.js; cli-setup.js's lizard job). The last answer is what
+// probes (the facts read, architecture-facts.js; cli-setup.js's lizard job; #155: the Security tab's row of a
+// missing Semgrep or zizmor, fronts/analyser/channels/security.js). The last answer is what
 // install-commands.js's synchronous lookup returns (setPythonLookup), never a probe.
 
 const path = require('path');

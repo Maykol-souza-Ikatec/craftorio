@@ -38,12 +38,12 @@ const MAX_SECRET_LOCATIONS = 20;
 // osv-scanner: 1 = vulnerabilities found, 128 = no package found to scan
 const OSV_FOUND = 1;
 const OSV_NOTHING = 128;
-// what gh says of a feed that is off (or that the token may not read) for this repository
 // zizmor ends with 10-14 when it found something (by the highest severity)
 const ZIZMOR_FOUND = [10, 11, 12, 13, 14];
 // Semgrep's rule set: the Registry's default pack, fetched by Semgrep itself (Craftorio ships no rule). Its rules
 // are under the Semgrep Rules License (free to run on one's own code; the owner decides before shipping another).
 const SEMGREP_RULES = 'p/default';
+// what gh says of a feed that is off (or that the token may not read) for this repository
 const FEED_OFF = /HTTP 40[34]|not enabled|is disabled|no analysis found|Advanced Security|archived/i;
 const SECRET_FIELDS = '[.[] | {number, state, secret_type, secret_type_display_name, html_url}]';
 const LOCATION_FIELDS = '[.[] | select(.type == "commit") | .details | {path, start_line, commit_sha}] | .[0]';
@@ -125,7 +125,7 @@ async function jsonRun({ project, find, exec, signal }, { cli, label, args, okCo
 }
 
 async function semgrep(ctx) {
-  // 1 = findings (with --error); Semgrep's metrics stay off
+  // 0 = scanned (findings or not), 1 accepted too (findings with --error, not passed); Semgrep's metrics stay off
   const report = await jsonRun(ctx, { cli: 'semgrep', label: 'Semgrep', args: ['scan', '--json', '--config', SEMGREP_RULES, '--metrics', 'off', '.'], okCodes: [0, 1] });
   return { raws: parsers.parseSemgrep(report, ctx.project.folder) };
 }

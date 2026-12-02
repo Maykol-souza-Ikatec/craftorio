@@ -77,6 +77,7 @@ const securityRun = require('@craftorio/engine/domains/security/security-run');
 const securityWorkflow = require('@craftorio/engine/domains/security/security-workflow');
 const tools = require('@craftorio/engine/domains/security/security-tools');
 const installs = require('@craftorio/engine/domains/machine/install-commands');
+const { probePython } = require('@craftorio/engine/domains/machine/python-probe');
 const simulatedClis = require('@craftorio/engine/domains/machine/simulated-clis');
 const toolDownload = require('@craftorio/engine/domains/machine/tool-download');
 const { defaultBranch } = require('@craftorio/engine/domains/project/architecture-facts');
@@ -224,7 +225,11 @@ module.exports = (ctx) => {
     const run = running.get(p.id);
     const job = run?.current === tool.id ? 'running' : run?.queue.includes(tool.id) ? 'queued' : null;
     if (job) return tools.rowOf(tool, { cli, saved, job });
-    if (!(await installedOf(cli))) return tools.rowOf(tool, { cli, saved, installed: false, install: installOf(p, cli) });
+    if (!(await installedOf(cli))) {
+      // #155: Semgrep's and zizmor's command depends on this machine's Python and pipx (python-probe.js)
+      if (!simulated() && installs.PIP_TOOLS.includes(cli)) await probePython().catch(() => null);
+      return tools.rowOf(tool, { cli, saved, installed: false, install: installOf(p, cli) });
+    }
     return tools.rowOf(tool, { cli, saved, ...(await staleOf(p, tool, saved, remoteRef)) });
   }
 

@@ -305,6 +305,10 @@ const TRIVY_ECOSYSTEMS = {
   yarn: 'npm',
 };
 
+// the GHSA ids of GitHub advisory links ('https://github.com/advisories/GHSA-…') among a Trivy vulnerability's URLs
+const ADVISORY_LINK = /^https:\/\/github\.com\/advisories\/(GHSA(?:-[23456789cfghjmpqrvwx]{4}){3})\/?$/i;
+const advisoryIds = (...urls) => urls.flat().map((u) => ADVISORY_LINK.exec(String(u || '').trim())?.[1]?.toUpperCase()).filter(Boolean);
+
 // the highest CVSS v3 score any source of a Trivy vulnerability gives
 const trivyScore = (cvss) => scoreOf(Math.max(0, ...Object.values(cvss || {}).map((s) => Number(s?.V3Score) || 0)));
 
@@ -331,8 +335,9 @@ function parseTrivy(report, root = '') {
         package: String(v.PkgName || ''),
         version,
         ecosystem: TRIVY_ECOSYSTEMS[String(result.Type || '')] || String(result.Type || ''),
-        // the advisory's GHSA in its references too, so it meets the GHSA-only findings (npm audit's)
-        ids: [...new Set([String(v.VulnerabilityID || '').toUpperCase(), ...idsIn(v.PrimaryURL, listOf(v.References))].filter(Boolean))],
+        // the advisory's own GHSA link in its references too, so it meets the GHSA-only findings (npm audit's); never
+        // any other id a reference names (another vulnerability it cites would merge with this one)
+        ids: [...new Set([String(v.VulnerabilityID || '').toUpperCase(), ...advisoryIds(v.PrimaryURL, listOf(v.References))].filter(Boolean))],
         file,
         fixedIn,
         major: isMajorUpgrade(version, fixedIn),
@@ -370,7 +375,8 @@ function parseZizmor(findings) {
       severity: severityOf(f.determinations?.severity),
       title: firstLine(f.desc || f.ident),
       rule: String(f.ident || ''),
-      file: String(at.symbolic?.key?.Local?.given_path || ''),
+      // `zizmor .` names './.github/workflows/ci.yml': the path from the project's folder
+      file: String(at.symbolic?.key?.Local?.given_path || '').replace(/\\/g, '/').replace(/^(\.\/)+/, ''),
       line: Number.isFinite(Number(row)) && row !== null ? Number(row) + 1 : 0,
       urls: f.url && /^https:\/\//.test(f.url) ? [String(f.url)] : [],
     };
@@ -393,16 +399,19 @@ function parseActionlint(errors) {
   }));
 }
 
-// a SARIF report's results (Electronegativity's `-o <file>.sarif`) as Electronegativity's own issues
-const SARIF_LEVELS = { error: 'HIGH', warning: 'MEDIUM', note: 'LOW' };
+// a SARIF URI as a path: 'file:///C:/proj/a.js' → 'C:/proj/a.js', 'file:///home/p/a.js' → '/home/p/a.js'
+const sarifPath = (uri) => String(uri || '').replace(/^file:\/\//, '').replace(/^\/([A-Za-z]:\/)/, '$1');
+
+// a SARIF report's results (Electronegativity's `-o <file>.sarif`) as Electronegativity's own issues (the SARIF
+// level is a severity word severityOf reads: error, warning, note)
 const sarifIssues = (report) => listOf(report.runs).flatMap((run) => listOf(run?.results).map((r) => {
   const at = listOf(r.locations)[0]?.physicalLocation || {};
   return {
     id: r.ruleId,
     description: r.message?.text,
-    file: String(at.artifactLocation?.uri || '').replace(/^file:\/\//, ''),
+    file: sarifPath(at.artifactLocation?.uri),
     location: { line: at.region?.startLine },
-    severity: { name: r.properties?.severity || SARIF_LEVELS[r.level] || r.level },
+    severity: { name: r.properties?.severity || r.level },
   };
 }));
 
