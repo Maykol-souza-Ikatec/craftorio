@@ -178,7 +178,11 @@ test('e2e-suites.json has the exploratory suite with every exploratory feature f
   assert.ok(suite, 'a suite named exploratory');
   const files = featureFiles('features/exploratory');
   assert.ok(files.length > 0, 'features/exploratory/ has feature files');
-  assert.deepEqual(files.filter((f) => !(suite.features || []).includes(f)), []);
+  // since #217 a suite owns the feature files of its folder (scripts/e2e-inventory.js)
+  const { inventory } = require('../../../scripts/e2e-inventory');
+  const owner = new Map(inventory({ root: ROOT }).scenarios.map((sc) => [sc.feature, sc.suite]));
+  assert.equal(suite.folder, 'features/exploratory');
+  assert.deepEqual(files.filter((f) => owner.get(f) !== 'shell/exploratory'), []);
   const budgets = Object.entries(suite).filter(([k, v]) => /budget/i.test(k) && typeof v === 'number' && v > 0);
   assert.ok(budgets.length >= 1, `a positive numeric budget on the suite: ${JSON.stringify(Object.keys(suite))}`);
 });
