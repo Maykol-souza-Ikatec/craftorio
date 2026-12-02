@@ -60,10 +60,12 @@ test('#195 in a browser the Kit tab draws its samples from the engine\'s /mockup
   const body = app.el('#mockups-body');
   body.onclick({ target: { closest: (sel) => (sel === '[data-mockups-tab]' ? { dataset: { mockupsTab: 'kit' } } : null) } });
   await app.settle(5);
-  const srcs = [...String(body.innerHTML).matchAll(/<iframe\b[^>]*\ssrc="([^"]+)"/g)].map((m) => where(m[1]));
+  const rawSrcs = [...String(body.innerHTML).matchAll(/<iframe\b[^>]*\ssrc="([^"]+)"/g)].map((m) => m[1]);
+  const srcs = rawSrcs.map(where);
   assert.ok(srcs.length > 0, 'the Kit tab draws its samples in frames');
   assert.deepEqual(srcs, srcs.map(() => [new URL(PAGE).protocol, '/mockup/p1/kit/components.html', '?only=button-primary&size=s&bg=project']));
-  assert.equal(String(body.innerHTML).includes('token'), false, 'no token in the addresses');
+  // Only the frames' addresses: the Kit's own text ("N components · N tokens") is not an address.
+  assert.deepEqual(rawSrcs.filter((s) => /token/i.test(s)), [], 'no token in the addresses');
 });
 
 test('#195 in a browser Open on a card with no host opens the editor inside the page, full screen, on the engine\'s route, with no toast', async () => {
