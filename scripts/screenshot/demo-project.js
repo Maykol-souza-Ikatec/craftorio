@@ -10,16 +10,20 @@
 //   and the Start panel show what the rule check runs; checks-off: the same project with its checks turned off.
 // - no-repo (#35): a project with no remote: no synced cache, the demo issues in its local backlog
 //   (<id>.local-issues.json: open, closed and archived ones, no URL), Nova issue enabled, Sincronizar hidden.
+// - no-repo-simulated (#38): no-repo with its first two open local issues marked `simulated: true` (the
+//   Simulated badge, the alert that removes them, the roadmap card's badge).
 
 const fs = require('fs');
 const path = require('path');
 
-const DEMO_PROJECTS = ['checks-off', 'gitlab', 'no-repo', 'own-checks', 'rust-backend', 'self-hosted'];
+const DEMO_PROJECTS = ['checks-off', 'gitlab', 'no-repo', 'no-repo-simulated', 'own-checks', 'rust-backend', 'self-hosted'];
+const SIMULATED_DEMO_ISSUES = 2;
 
 const PATCHES = {
   'checks-off': { runDefaults: { check_command: 'off' } },
   gitlab: { repo: 'https://gitlab.com/demo/demo-app', platform: 'gitlab' },
   'no-repo': { repo: '', platform: null },
+  'no-repo-simulated': { repo: '', platform: null },
   'own-checks': {},
   'rust-backend': {
     kind: 'backend',
@@ -38,7 +42,7 @@ function applyDemoProject({ which, projects, ws, project }) {
     const data = JSON.parse(fs.readFileSync(backlogFile, 'utf8'));
     fs.writeFileSync(backlogFile, JSON.stringify({ ...data, platform: patch.platform || null, repo: patch.repo }, null, 2));
   }
-  if (which === 'no-repo') demoLocalBacklog(backlogFile, ws, project.id);
+  if (which === 'no-repo' || which === 'no-repo-simulated') demoLocalBacklog(backlogFile, ws, project.id, which === 'no-repo-simulated');
   if (which === 'rust-backend' && project.folder && fs.existsSync(project.folder)) {
     fs.writeFileSync(path.join(project.folder, 'Cargo.toml'), '[package]\nname = "demo-app"\nversion = "0.1.0"\nedition = "2021"\n');
   }
@@ -51,10 +55,12 @@ function applyDemoProject({ which, projects, ws, project }) {
 }
 
 // no-repo (#35): the synced demo issues moved into the local backlog (no URL, no author, no epic link)
-function demoLocalBacklog(backlogFile, ws, projectId) {
+function demoLocalBacklog(backlogFile, ws, projectId, simulated = false) {
   if (!fs.existsSync(backlogFile)) return;
   const data = JSON.parse(fs.readFileSync(backlogFile, 'utf8'));
-  const issues = (data.issues || []).map(({ epic, isEpic, ...i }) => ({ ...i, url: null, local: true, author: null }));
+  const local = (data.issues || []).map(({ epic, isEpic, ...i }) => ({ ...i, url: null, local: true, author: null }));
+  const marked = simulated ? local.filter((i) => i.state === 'open').slice(0, SIMULATED_DEMO_ISSUES).map((i) => i.number) : [];
+  const issues = local.map((i) => (marked.includes(i.number) ? { ...i, simulated: true } : i)); // #38
   fs.unlinkSync(backlogFile);
   fs.writeFileSync(path.join(ws.backlog, `${projectId}.local-issues.json`), JSON.stringify({ projectId, issues }, null, 2));
   // #73: no remote, so no push status (the demo's local merge has nothing to push)
