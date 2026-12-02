@@ -15,20 +15,25 @@ Feature: Backlog Board and Roadmap
     And the board shows the label "bug"
     And the board shows the label "enhancement"
 
-  @issue-222 @issue-193 @issue-194 @smoke
-  Scenario: The Roadmap renders its stages and items
+  # journey (#220): the demo roadmap (paused by a refused start; its stage 5 is the unnamed stage with one
+  # planned item; the roadmap run of #13 "Run reports" failed, and the plain queue is retired, #446): its
+  # stages, the failed run with no Queue alert (#445), Resume then Cancel (#243), then the refused item (#196)
+  @issue-222 @issue-193 @issue-194 @issue-445 @issue-243 @issue-196 @smoke
+  Scenario: The Roadmap renders its stages and items, a failed run with no queue bar, Resume, and the refused item
     Given the app is open
     When I open "Backlog" in the sidebar
     And I open the Roadmap
     Then the roadmap shows at least 2 stages
     And the roadmap shows the item "Add a /health endpoint"
-
-  @issue-196
-  Scenario: A refused roadmap start offers Retry and Skip, and the roadmap bar points to it
-    Given the app is open
-    When I open "Backlog" in the sidebar
-    And I open the Roadmap
-    Then a refused item offers Retry and Skip, enabled
+    And the roadmap item "Run reports" shows a run chip reading "Failed"
+    And the alerts no longer show "failed: resume to start the next issues"
+    And the Backlog shows no queue bar
+    And the roadmap bar shows "Paused"
+    When I press Resume on the roadmap with Simulated off
+    Then the confirm dialog is titled "Resume the roadmap" with a "Resume" button
+    When I press Cancel in the confirm dialog
+    Then the roadmap bar shows "Paused"
+    And a refused item offers Retry and Skip, enabled
     And the roadmap bar says why the start was refused and offers "Show the item"
     When I click "Show the item" in the roadmap bar
     Then the refused item is in view
@@ -50,18 +55,7 @@ Feature: Backlog Board and Roadmap
     And I hover the station the roadmap item "Keyboard focus is lost after closing a dialog" is at
     Then the station's card is shown inside the window, with who works there
 
-  # The demo roadmap is paused (a refused start); its stage 5 is the unnamed stage with one planned item
-  @issue-243
-  Scenario: Resume on a paused roadmap asks to resume it, not to start it
-    Given the app is open
-    When I open "Backlog" in the sidebar
-    And I open the Roadmap
-    Then the roadmap bar shows "Paused"
-    When I press Resume on the roadmap with Simulated off
-    Then the confirm dialog is titled "Resume the roadmap" with a "Resume" button
-    When I press Cancel in the confirm dialog
-    Then the roadmap bar shows "Paused"
-
+  # Resume on a paused roadmap: the Roadmap journey above (#220)
   @issue-243
   Scenario: Resume on a stage run on its own asks to resume that stage
     Given the app is open
@@ -148,7 +142,8 @@ Feature: Backlog Board and Roadmap
     When I open the Epics view
     Then the epic "Run reports" cannot be selected for a workflow
 
-  @issue-238 @quarantine
+  # release lane (#220): out of @quarantine, run with CRAFTORIO_E2E_SLOW=1 (release, night)
+  @issue-238 @slow
   Scenario: An issue planned in the roadmap cannot be archived and says why
     Given the app is open
     When I open "Backlog" in the sidebar
@@ -156,18 +151,7 @@ Feature: Backlog Board and Roadmap
     And I open the menu of the issue "Dark scrollbars in the terminal dock"
     Then its Archive action is disabled with the reason "Planned in stage 5: remove it from the roadmap first"
 
-  # ---- #445: a failed roadmap run stays the roadmap's ---------------------------------------------------
-  # The demo workspace's roadmap run of #13 ("Run reports") failed. The plain queue is retired (#446):
-  # no "Queue: #13 failed" alert, no queue bar.
-
-  @issue-445
-  Scenario: A failed roadmap run shows no Queue alert, and the Backlog shows no queue bar
-    Given the app is open
-    When I open "Backlog" in the sidebar
-    And I open the Roadmap
-    Then the roadmap item "Run reports" shows a run chip reading "Failed"
-    And the alerts no longer show "failed: resume to start the next issues"
-    And the Backlog shows no queue bar
+  # #445 (a failed roadmap run stays the roadmap's, no queue bar): the Roadmap journey above (#220)
 
   # ---- #630: no project auto-push, old workflow names read as the new ones -----------------------------
   # The demo workspace has 2 commits merged locally, not pushed: the "Not pushed" alert still offers Push…,
@@ -181,6 +165,20 @@ Feature: Backlog Board and Roadmap
     And I show the alert "Not pushed"
     Then the shown alert is at level "info" and says "Not pushed"
     And the Backlog does not offer to push the project automatically
+
+  # Readable step names (#220: moved from the language suite's display-names.feature). The demo roadmap's
+  # item #16 runs "-run00016" (scripts/screenshot.js demoRoadmapRuns), in code review; the scenario moves it
+  # on to "acceptance_tests", a step in none of its workflow's groups, so the card names the step itself
+  # (the readable fallback "Acceptance tests"), the step id only in the tooltip
+  @issue-245
+  Scenario: A roadmap card's progress names its step readably, the step id in its tooltip
+    Given the app is open
+    And the running demo run "run00016" has moved on to the step "acceptance_tests"
+    When I open "Backlog" in the sidebar
+    And I open the Roadmap
+    Then the "roadmap progress" shows the step "Acceptance tests"
+    And no visible text in the "roadmap progress" shows a snake_case step id
+    And the "roadmap progress" tooltip contains "acceptance_tests"
 
   @issue-630
   Scenario: A roadmap item saved with the old workflow software-development shows the workflow feature

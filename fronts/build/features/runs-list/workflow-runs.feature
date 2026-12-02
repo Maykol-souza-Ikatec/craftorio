@@ -46,3 +46,15 @@ Feature: Runs filtered by workflow
     When I show the runs of all workflows
     Then the run list shows the run "run00009"
     And the run list shows the run "run00233"
+
+  # Readable step names (#220: moved from the language suite's display-names.feature, a runs-list check): the
+  # demo run "-run00016" is in code review; its strip's last chip says what runs now, by the step's display
+  # name, the step id only in the tooltip
+  @issue-245 @issue-362
+  Scenario: The run list's progress strip names the steps readably, the step ids in their tooltips
+    Given the app is open
+    When I open "Runs" in the sidebar
+    And I search the runs for "run00016"
+    Then the "run list progress" shows the step "Code review"
+    And no visible text in the "run list progress" shows a snake_case step id
+    And the "run list progress" tooltip contains "code_review"

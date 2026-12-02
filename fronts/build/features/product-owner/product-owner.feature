@@ -116,42 +116,28 @@ Feature: Backlog Product Owner
     And the proposal says no mockup is missing an issue
     And the proposal can be added to the roadmap
 
+  # journey (#220): one spec with a mockup in scope that no issue covers and one of a later phase; the
+  # later one is listed as such and blocks nothing, the uncovered one blocks the proposal
   @issue-670
-  Scenario: A mockup in scope with no issue blocks the proposal
+  Scenario: A mockup in scope with no issue blocks the proposal, a mockup of a later phase is listed as later
     Given the app is open
-    And the demo project's repository has the item "Export runs as CSV" with a signed-off spec and these mockups
+    And the demo project's repository has the item "Import runs from CSV" with a signed-off spec and these mockups
       | mockup     | phase   |
       | mock-1.jpg | Phase 1 |
       | mock-2.jpg | Phase 1 |
       | mock-3.jpg | Phase 2 |
       | mock-4.jpg |         |
+      | mock-5.jpg | Later   |
     When I open "Documents" in the sidebar
-    And I choose "Create epic and phase issues" on the item "Export runs as CSV"
+    And I choose "Create epic and phase issues" on the item "Import runs from CSV"
     Then the Product Owner's proposal shows the mockup coverage
       | mockup     | issue   |
       | mock-1.jpg | Phase 1 |
       | mock-2.jpg | Phase 1 |
       | mock-3.jpg | Phase 2 |
+    And the proposal lists "mock-5.jpg" as a later phase
     And the proposal says "mock-4.jpg has no issue"
     And the proposal cannot be added to the roadmap
-
-  @issue-670
-  Scenario: Mockups of a later phase are listed as later phases and do not block the proposal
-    Given the app is open
-    And the demo project's repository has the item "Export runs as CSV" with a signed-off spec and these mockups
-      | mockup     | phase   |
-      | mock-1.jpg | Phase 1 |
-      | mock-2.jpg | Phase 1 |
-      | mock-5.jpg | Later   |
-    When I open "Documents" in the sidebar
-    And I choose "Create epic and phase issues" on the item "Export runs as CSV"
-    Then the Product Owner's proposal shows the mockup coverage
-      | mockup     | issue   |
-      | mock-1.jpg | Phase 1 |
-      | mock-2.jpg | Phase 1 |
-    And the proposal lists "mock-5.jpg" as a later phase
-    And the proposal says no mockup is missing an issue
-    And the proposal can be added to the roadmap
 
   # #785: the Product Owner deduces each recommendation. The drawer asks nothing up front (three
   # suggestions, the others behind "+ opções"; no Plan / Register toggle, no options block: #235's and

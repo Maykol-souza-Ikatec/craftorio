@@ -914,17 +914,6 @@ Then("the wizard's {string} shows none of these English texts:", async ({ e2e },
   await expectNoEnglishTexts(locate(e2e.window), table, `the wizard's ${part}`);
 });
 
-// #23: the Next steps card on the project page after Finish (project-next-steps), e.g. with the interface in
-// Português (Brasil) its idea entry says "Caixa de entrada", never "Inbox"
-Then('the Next steps card shows none of these English texts:', async ({ e2e }, table) => {
-  await expectNoEnglishTexts(nextSteps(e2e.window), table, 'the Next steps card');
-});
-
-Then('the Next steps card says {string}', async ({ e2e }, text) => {
-  await expect(nextSteps(e2e.window)).toBeVisible({ timeout: LOAD_TIMEOUT });
-  await expect(nextSteps(e2e.window)).toContainText(text, { timeout: LOAD_TIMEOUT });
-});
-
 // #30: a repository imported with a lockfile and no node_modules: the card's entry
 // data-testid="next-step-install-deps" (NEW) names the install command (npm ci, with --ignore-scripts
 // when the project's "install without scripts" setting is on) and its button installs them
@@ -1749,13 +1738,6 @@ Then('the wizard offers no {string} button', async ({ e2e }, label) => {
 Then("the review's project card says {string}", async ({ e2e }, text) => {
   const card = review(e2e.window).getByTestId('wizard-review-project');
   await expect(card).toBeVisible({ timeout: LOAD_TIMEOUT });
-  await expect(card).toContainText(text, { timeout: LOAD_TIMEOUT });
-});
-
-// #23: a card once its analysis is done (data-state="ready"), e.g. the City card's line "<n> arquivos · <n> bairros"
-Then("the review's {string} card says {string}", async ({ e2e }, name, text) => {
-  const card = reviewCard(e2e.window, name);
-  await expect(card).toHaveAttribute('data-state', 'ready', { timeout: ANALYSIS_TIMEOUT });
   await expect(card).toContainText(text, { timeout: LOAD_TIMEOUT });
 });
 

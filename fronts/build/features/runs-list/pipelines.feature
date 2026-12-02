@@ -9,14 +9,16 @@ Feature: Bundled pipelines and their workflows
   is now Test backfill and Run retrospective is now Retrospective; the Develop then retrospective
   pipeline is gone.
 
-  @issue-378
-  Scenario: The Pipelines tab lists the bundled release-then-refactors pipeline, which warns of its real model call and its cost
+  # journey (#220): the Pipelines tab's checks of #378 and #631, made in turn
+  @issue-378 @issue-631
+  Scenario: The Pipelines tab lists the bundled release-then-refactors pipeline, which warns of its real model call, and no longer offers Develop then retrospective
     Given the app is open
     When I open "Pipelines" in the sidebar
     Then the Workflows screen is on its "Pipelines" tab
     And the Pipelines tab lists the pipeline "release-then-refactors.yaml"
     And the pipeline "release-then-refactors.yaml" runs "release.yaml", then "analyze-project.yaml", then the Product Owner
     And the description of the pipeline "release-then-refactors.yaml" says "real model call" and gives a cost estimate
+    And the Pipelines tab does not list the pipeline "develop-to-retrospective.yaml"
 
   @issue-378
   Scenario: The Start panel offers the Analyze project workflow with its project, since and limit inputs
@@ -37,11 +39,3 @@ Feature: Bundled pipelines and their workflows
     And the workflow "refactor-proposals" is not listed on the Workflows screen
     And the workflow "test-batch" is not listed on the Workflows screen
     And the workflow "run-retrospective" is not listed on the Workflows screen
-
-  @issue-631
-  Scenario: The Pipelines tab chains a release into Analyze project and no longer offers Develop then retrospective
-    Given the app is open
-    When I open "Pipelines" in the sidebar
-    Then the Workflows screen is on its "Pipelines" tab
-    And the pipeline "release-then-refactors.yaml" runs "release.yaml", then "analyze-project.yaml", then the Product Owner
-    And the Pipelines tab does not list the pipeline "develop-to-retrospective.yaml"

@@ -8,32 +8,22 @@ Feature: A report's result opens in a full-screen modal over the Reports tab
   a report saves a simulated result at no cost, so each scenario runs "churn-complexity" first on the
   seeded "billing-service" project (fronts/analyser/features/steps/architecture.steps.js).
 
-  @issue-139
-  Scenario: Open result shows the report in a full-screen dialog with its name and the sandboxed frame
+  # journey (#220): a seed's first run, its result in the dialog, then Esc
+  @issue-139 @issue-360
+  Scenario: A seed's first run opens its result in a full-screen dialog, and Esc closes it
     Given the app is open
     And the workspace has a git project "billing-service" with a JavaScript and a Python file and no architecture report
     When I open "Projects" in the sidebar
     And I open the project "billing-service" from the Projects screen
     And I open the "Reports" project tab
-    And I run the seed "churn-complexity"
+    Then the Seeds section lists the seed "churn-complexity" as "Never run"
+    When I run the seed "churn-complexity"
     Then the status of the seed "churn-complexity" no longer says "Never run"
     When I open the result of the seed "churn-complexity"
     Then the result of "churn-complexity" opens in a full-screen dialog over the Reports tab
     And the result dialog shows the report's date and a Close button
     And the result dialog holds the result in its sandboxed frame, not under the report cards
     And the seed result is shown in a sandboxed frame
-
-  @issue-139
-  Scenario: Esc closes the result dialog and the focus is back on Open result
-    Given the app is open
-    And the workspace has a git project "billing-service" with a JavaScript and a Python file and no architecture report
-    When I open "Projects" in the sidebar
-    And I open the project "billing-service" from the Projects screen
-    And I open the "Reports" project tab
-    And I run the seed "churn-complexity"
-    Then the status of the seed "churn-complexity" no longer says "Never run"
-    When I open the result of the seed "churn-complexity"
-    Then the result of "churn-complexity" opens in a full-screen dialog over the Reports tab
     When I press Escape
     Then no result dialog is open
     And the focus is back on "Open result" of the report "churn-complexity"

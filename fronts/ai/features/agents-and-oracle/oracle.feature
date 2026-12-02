@@ -3,27 +3,16 @@ Feature: The Oracle
   The Oracle's panel, docked on Home and a drawer on the other screens, fits the window:
   the app never shifts sideways and the panel's header stays readable, from a 900 px wide window up.
 
+  # journey (#220): the Oracle, then its Night watch form, in a narrow window
   @issue-208
-  Scenario: Opening the Oracle in a narrow window does not shift the app sideways
+  Scenario: In a narrow window the Oracle and its Night watch form fit without shifting the app sideways
     Given the app is open in a 1069x900 window
     When I open "Home" in the sidebar
     And I open the Oracle
     Then the page has not scrolled sideways
     And the sidebar is visible
-
-  @issue-208
-  Scenario: The Oracle's header stays readable in a narrow window
-    Given the app is open in a 1069x900 window
-    When I open "Home" in the sidebar
-    And I open the Oracle
-    Then the Oracle's title is readable, not covered by its header buttons
-
-  @issue-208
-  Scenario: Opening the Night watch form in a narrow window does not shift the app sideways
-    Given the app is open in a 1069x900 window
-    When I open "Home" in the sidebar
-    And I open the Oracle
-    And I open the Oracle's "Night watch" form
+    And the Oracle's title is readable, not covered by its header buttons
+    When I open the Oracle's "Night watch" form
     Then the page has not scrolled sideways
     And the sidebar is visible
 
@@ -31,7 +20,8 @@ Feature: The Oracle
   # short notice written by the code (run id, status, cost), with no model call. Human gates are not
   # routine: they are unticked here so that the run's only wake-up is its end. Assumes the notice
   # carries data-testid="oracle-run-notice" (new) and shows its line without unfolding.
-  @issue-244 @quarantine
+  # release lane (#220): out of @quarantine, run with CRAFTORIO_E2E_SLOW=1 (release, night)
+  @issue-244 @slow
   Scenario: A run's routine wake-up is a notice in the Oracle's chat, not a model answer
     Given the app is open
     When I open "Settings" in the sidebar

@@ -77,10 +77,6 @@ async function expectLabelIn(page, kind, english, language) {
   }
 }
 
-Then('the screen\'s {string} {word} reads in {string}', async ({ e2e }, english, kind, language) => {
-  await expectLabelIn(e2e.window, kind, english, language);
-});
-
 // several labels of one kind at once: "Sync, New issue…" (comma-separated English labels)
 Then('the screen\'s {string} {word}s read in {string}', async ({ e2e }, list, kind, language) => {
   for (const english of list.split(',').map((s) => s.trim()).filter(Boolean)) {
@@ -269,37 +265,6 @@ Then('the open screen\'s title is {string}', async ({ e2e }, title) => {
   await expect(heading).toHaveText(title, { timeout: LOAD_TIMEOUT });
 });
 
-// #28 with #745: the Backlog shows its platform select (with Bitbucket as coming soon) only for a project
-// whose repository URL names no platform it knows; GitHub's and GitLab's get a badge, a local project
-// neither (#39). The project is written through the projects domain, then the window reloads.
-Given('the workspace has a project {string} whose repository is on a host the app cannot tell', async ({ e2e }, name) => {
-  if (!e2e.scratch) throw new Error('no scratch folder: open the app first');
-  const engine = (...p) => require(path.join(__dirname, '..', '..', 'packages', 'engine', ...p));
-  const projects = engine('domains', 'project', 'projects');
-  const dir = engine('domains', 'workspace', 'workspace').setupWorkspace(path.join(e2e.scratch, 'workspace'), { persist: false }).projects;
-  const created = await projects.createProject(dir, { name, description: 'A project on a self-hosted git server (simulated data)' });
-  projects.updateProject(dir, created.id, { repo: `https://git.example.com/team/${name}` });
-  await e2e.window.reload();
-  await e2e.window.waitForLoadState('domcontentloaded');
-});
-
-// an option of a visible select of the open screen, e.g. the Backlog's platform select "Bitbucket (em breve)"
-Then('the open screen offers the option {string}', async ({ e2e }, option) => {
-  const screen = openScreen(e2e.window);
-  await expect(screen).toBeVisible({ timeout: LOAD_TIMEOUT });
-  await expect.poll(() => screen.evaluate((root, text) => [...root.querySelectorAll('select')]
-    .filter((s) => (typeof s.checkVisibility === 'function' ? s.checkVisibility() : !!s.offsetParent))
-    .some((s) => [...s.options].some((o) => (o.textContent || '').trim() === text)), option),
-  { message: `a select of the open screen offers "${option}"`, timeout: LOAD_TIMEOUT }).toBe(true);
-});
-
-// the hint the shared paste helper (packages/ui-kit/paste-image.js) adds to the text box's placeholder
-Then('the Product Owner\'s text box hints {string}', async ({ e2e }, hint) => {
-  const box = poDrawerPart(e2e.window).getByTestId('agent-chat-input');
-  await expect(box).toBeVisible({ timeout: LOAD_TIMEOUT });
-  await expect(box).toHaveAttribute('placeholder', new RegExp(escapeRe(hint)), { timeout: LOAD_TIMEOUT });
-});
-
 // Projects › the demo project's card › its Start button, named in the interface language
 // ("Iniciar workflow" in Portuguese); the Start panel opens
 When('I click {string} on the demo project\'s card', async ({ e2e }, label) => {
@@ -352,10 +317,6 @@ async function expectTheseTexts(locator, table, what) {
   }, { message: `texts missing from ${what}`, timeout: LOAD_TIMEOUT }).toEqual([]);
 }
 
-Then('the roadmap card {string} shows these texts:', async ({ e2e }, title, table) => {
-  await expectTheseTexts(await roadmapCardPart(e2e.window, title), table, `the roadmap card "${title}"`);
-});
-
 Then('the roadmap card {string} shows none of these English texts:', async ({ e2e }, title, table) => {
   await expectNoneOfTheseTexts(await roadmapCardPart(e2e.window, title), table, `the roadmap card "${title}"`);
 });
@@ -399,24 +360,19 @@ When('I open the Assign dialog for the backlog issue {string}', async ({ e2e }, 
 });
 
 // ---- #70: from a first idea to a real run in the interface language --------------------------------
-// Steps of features/70-ptbr-first-run-path.feature, with the same "shows none of these English texts:" rule
-// as #28 above on three more parts, all existing: the Descoberta card's panel (data-testid=
-// "discovery-card-detail"), the commit dialog ("discovery-commit-dialog") and the app's confirm dialog
-// ("confirm-modal"). The card, its interview and the commit dialog are opened by
-// fronts/plan/features/steps/discovery.steps.js. Resume goes through the roadmap bar as
+// Steps of features/language/interface-language.feature's tours (#220), with the same "shows none of these
+// English texts:" rule as #28 above on two more parts, both existing: the Descoberta card's panel
+// (data-testid="discovery-card-detail") and the app's confirm dialog ("confirm-modal"). The card and its
+// interview are opened by fronts/plan/features/steps/discovery.steps.js; the commit dialog's texts moved to
+// apps/desktop/test/i18n-ptbr-journeys-220.test.js. Resume goes through the roadmap bar as
 // fronts/build/features/steps/backlog.steps.js does, each label (Simulated, Resume, Start anyway) read
 // from the shown language's catalog.
 
 const discoveryCardPart = (page) => page.getByTestId('discovery-card-detail');
-const commitDialogPart = (page) => page.getByTestId('discovery-commit-dialog');
 const confirmDialogPart = (page) => page.getByTestId('confirm-modal');
 
 Then('the card\'s panel shows none of these English texts:', async ({ e2e }, table) => {
   await expectNoneOfTheseTexts(discoveryCardPart(e2e.window), table, 'the Descoberta card\'s panel');
-});
-
-Then('the commit dialog shows none of these English texts:', async ({ e2e }, table) => {
-  await expectNoneOfTheseTexts(commitDialogPart(e2e.window), table, 'the commit dialog');
 });
 
 Then('the confirm dialog shows none of these English texts:', async ({ e2e }, table) => {
@@ -476,27 +432,6 @@ Then('the run waiting at a gate in the sidebar shows none of these English texts
 });
 
 // ---- #41: a new user's path in the interface language ----------------------------------------------
-// Steps of features/41-ptbr-new-user-path.feature, with the same "shows none of these English texts:"
-// rule as #28 above. The Product Owner's simulated draft (an issue request of eight words or more) shows
-// the select of the filed issue's workflow (aria-label backlog_po.workflow_of_the_filed_issue, read from
-// the shown language's catalog); its options name the project's default workflow without the English
-// " (default)" mark. Reuses fronts/build/features/steps/backlog.steps.js ("I open the Product Owner",
-// "I click the suggested question {string}", "I ask the Product Owner {string}"),
-// backlog-po-recommendations.steps.js ("I close the Product Owner"), fronts/plan's discovery.steps.js
-// (the cards, the interview), roadmap.steps.js ("I press {string} in the confirm dialog"),
-// roadmap-stack-on-waiting-stage.steps.js (the waiting stage) and run.steps.js / run-environment.steps.js
-// (the simulated run up to its gate, back to it from the sidebar).
-
-Then('the Product Owner\'s drawer shows a draft of the issue, in the interface language', async ({ e2e }) => {
-  const page = e2e.window;
-  const select = poDrawerPart(page).getByRole('combobox', { name: await shownLabel(page, 'Workflow of the filed issue') }).filter({ visible: true }).last();
-  await expect(select, 'the simulated draft\'s workflow select').toBeVisible({ timeout: LOAD_TIMEOUT });
-});
-
-Then('no workflow in the Product Owner\'s drawer is marked {string}', async ({ e2e }, mark) => {
-  const drawer = poDrawerPart(e2e.window);
-  await expect(drawer).toBeVisible({ timeout: LOAD_TIMEOUT });
-  await expect.poll(() => drawer.evaluate((root, text) => [...root.querySelectorAll('select option')]
-    .map((o) => (o.textContent || '').trim()).filter((s) => s.includes(text)), mark),
-  { message: `workflow options marked "${mark}" in the Product Owner's drawer`, timeout: LOAD_TIMEOUT }).toEqual([]);
-});
+// The waiting Roadmap card, the Assign dialog and the Run screen are read by the steps above. The Product
+// Owner's simulated draft and the Descoberta board's texts moved to the unit test
+// apps/desktop/test/i18n-ptbr-journeys-220.test.js (#220).

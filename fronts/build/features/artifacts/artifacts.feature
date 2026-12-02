@@ -55,32 +55,19 @@ Feature: Artifacts
   # screenshots round has the pair "Export dialog" (original + modified), "New export button" whose
   # original side matched nothing (an element only the change adds: modified image only, recorded as a
   # new element, not as an error) and "Settings page" whose modified capture failed (a real error)
+  # journey (#220): the three checks of one Artifacts tab, made in turn
   @issue-185
-  Scenario: A new element is counted apart, not as a screenshot error
+  Scenario: A new element is counted apart and shown alone, and a real screenshot failure is still an error
     Given the app is open
     And a finished demo run "new00185" with a new-element screenshot and a failed screenshot
     When I open the demo run "new00185"
     And I open the run's Artifacts tab
     Then the run's screenshot summary mentions "1 new element (no original)"
     And no screenshot error mentions "New export button"
-
-  @issue-185
-  Scenario: A new element shows its modified image alone
-    Given the app is open
-    And a finished demo run "new00185" with a new-element screenshot and a failed screenshot
-    When I open the demo run "new00185"
-    And I open the run's Artifacts tab
-    Then the screenshot "New export button" shows only its modified image
+    And the screenshot "New export button" shows only its modified image
     And the screenshot "New export button" is marked "new element (no original)"
     And the screenshot "Export dialog" shows its original and modified images
-
-  @issue-185
-  Scenario: A real screenshot failure is still listed as an error
-    Given the app is open
-    And a finished demo run "new00185" with a new-element screenshot and a failed screenshot
-    When I open the demo run "new00185"
-    And I open the run's Artifacts tab
-    Then a screenshot error mentions "Settings page"
+    And a screenshot error mentions "Settings page"
 
   # #466: agent-written markdown is untrusted. Its raw HTML keeps no form, button, input, textarea,
   # select or style, and the window never navigates (a link opens nothing but http(s) pages, in the

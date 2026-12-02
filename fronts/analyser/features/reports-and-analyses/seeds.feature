@@ -7,18 +7,7 @@ Feature: Analysis seeds give the owner ready-made analyses of a project, re-runn
   The app runs in simulation: a seed run saves a simulated result at no cost, and "Make it a tool"
   files nothing (a preview of the issue).
 
-  @issue-360
-  Scenario: Running a seed for the first time saves a result the owner can open
-    Given the app is open
-    And the workspace has a git project "billing-service" with a JavaScript and a Python file and no architecture report
-    When I open "Projects" in the sidebar
-    And I open the project "billing-service" from the Projects screen
-    And I open the "Reports" project tab
-    Then the Seeds section lists the seed "churn-complexity" as "Never run"
-    When I run the seed "churn-complexity"
-    Then the status of the seed "churn-complexity" no longer says "Never run"
-    When I open the result of the seed "churn-complexity"
-    Then the seed result is shown in a sandboxed frame
+  # A seed's first run and its result: the journey of 139-reports-result-modal.feature (#220)
 
   @issue-360
   Scenario: A seed with a recorded tool shows the tool is available

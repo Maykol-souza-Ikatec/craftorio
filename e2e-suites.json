@@ -12,7 +12,7 @@
         "fronts/ai/views/usage/**"
       ],
       "budget": {
-        "scenarios": 32,
+        "scenarios": 30,
         "stepDefinitions": 106
       }
     },
@@ -84,7 +84,7 @@
         "packages/shared/architecture-report*"
       ],
       "budget": {
-        "scenarios": 16,
+        "scenarios": 14,
         "stepDefinitions": 52
       }
     },
@@ -98,7 +98,7 @@
         "packages/shared/security-review*"
       ],
       "budget": {
-        "scenarios": 26,
+        "scenarios": 25,
         "stepDefinitions": 102
       }
     },
@@ -110,7 +110,7 @@
         "fronts/build/views/artifacts/**"
       ],
       "budget": {
-        "scenarios": 10,
+        "scenarios": 8,
         "stepDefinitions": 32
       }
     },
@@ -122,7 +122,7 @@
         "fronts/build/views/backlog/**"
       ],
       "budget": {
-        "scenarios": 37,
+        "scenarios": 35,
         "stepDefinitions": 161
       }
     },
@@ -137,7 +137,7 @@
         "packages/ui-kit/po-calibration*"
       ],
       "budget": {
-        "scenarios": 25,
+        "scenarios": 24,
         "stepDefinitions": 126
       }
     },
@@ -263,7 +263,7 @@
         "fronts/build/views/releases/**"
       ],
       "budget": {
-        "scenarios": 24,
+        "scenarios": 23,
         "stepDefinitions": 89
       }
     },
@@ -473,7 +473,7 @@
         "fronts/build/views/workflows/**"
       ],
       "budget": {
-        "scenarios": 32,
+        "scenarios": 28,
         "stepDefinitions": 142
       }
     },
@@ -552,8 +552,8 @@
         "packages/ui-kit/views/settings/settings-language*"
       ],
       "budget": {
-        "scenarios": 42,
-        "stepDefinitions": 145
+        "scenarios": 10,
+        "stepDefinitions": 83
       }
     },
     {
@@ -645,7 +645,7 @@
         "packages/ui-kit/views/dashboard/**"
       ],
       "budget": {
-        "scenarios": 30,
+        "scenarios": 27,
         "stepDefinitions": 128
       }
     }

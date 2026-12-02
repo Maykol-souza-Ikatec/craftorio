@@ -39,7 +39,8 @@ Feature: Live updates from the engine
     And the sidebar's waiting-gates badge counts one gate less
     And the run's entry in the sidebar is no longer waiting at a gate
 
-  @issue-603 @quarantine
+  # release lane (#220): out of @quarantine, run with CRAFTORIO_E2E_SLOW=1 (release, night)
+  @issue-603 @slow
   Scenario: Answering a gate already answered elsewhere says when it was answered, not an error
     Given the engine is served on this machine
     And the served engine has a project "demo-app"

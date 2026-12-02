@@ -8,8 +8,14 @@ Feature: The Security tab runs security tools on a project and turns their findi
   be accepted with a reason and a term. The tools of the later phases are listed as coming.
   The app runs in simulation: no tool is started, the recorded outputs of each one are read.
 
-  @issue-154
-  Scenario: The tools that fit the project are suggested, then Run all shows their findings
+  # journey (#220): the suggested tools, Run all, its findings, then (#170) the packages above them. In the demo
+  # (no GitHub repository, so no platform alerts) Run all finds 7: minimist 1.2.5, axios 0.21.1 and lodash 4.17.20
+  # (two advisories) fixed without a major upgrade, found by npm audit and OSV-Scanner; cookie 0.4.0, only
+  # OSV-Scanner, whose fix 0.7.0 is a major upgrade; a gitleaks secret in config/payments.js; and (#155) a Semgrep
+  # code finding in src/billing.js. So four packages: the non-major npm upgrades together ("3 npm packages · 4
+  # findings"), cookie's major upgrade alone, the secret alone and the code finding alone.
+  @issue-154 @issue-170
+  Scenario: The tools that fit the project are suggested, then Run all shows their findings and their packages
     Given the app is open
     And the workspace has a git project "billing-service" with a JavaScript and a Python file and no architecture report
     And the project "billing-service" has a package-lock.json
@@ -25,6 +31,13 @@ Feature: The Security tab runs security tools on a project and turns their findi
     And the Security tab's count on its tab is 7
     And the finding "minimist 1.2.5" was found by "npm audit · OSV-Scanner"
     And the finding "minimist 1.2.5" is fixed in "1.2.6"
+    And the Security tab suggests 4 packages above the findings
+    And the package of the finding "minimist 1.2.5" says "3 npm packages · 4 findings"
+    And the package of the finding "minimist 1.2.5" holds the findings "axios 0.21.1" and "lodash 4.17.20"
+    And the package of the finding "minimist 1.2.5" was found by "npm audit · OSV-Scanner"
+    And the package of the finding "cookie 0.4.0" holds 1 finding found by "OSV-Scanner"
+    And the package of the finding "config/payments.js" holds 1 finding found by "gitleaks"
+    And the Security tab does not offer "Fix all without a major upgrade"
 
   @issue-154
   Scenario: Create issue files one issue for the findings the same upgrade fixes
@@ -117,29 +130,6 @@ Feature: The Security tab runs security tools on a project and turns their findi
     And the roadmap item of the finding "lodash 4.17.20" is on the workflow "Security"
     And the roadmap item of the finding "lodash 4.17.20" lists 1 finding line
     And the roadmap item of the finding "lodash 4.17.20" lists the findings "lodash 4.17.20 ×2" and "lodash 4.17.20"
-
-  # #170: above the findings the tab suggests packages of findings by rule. In the demo (no GitHub repository, so
-  # no platform alerts) Run all finds 7: minimist 1.2.5, axios 0.21.1 and lodash 4.17.20 (two advisories) fixed
-  # without a major upgrade, found by npm audit and OSV-Scanner; cookie 0.4.0, only OSV-Scanner, whose fix 0.7.0 is
-  # a major upgrade; a gitleaks secret in config/payments.js; and (#155) a Semgrep code finding in src/billing.js.
-  # So four packages: the non-major npm upgrades together ("3 npm packages · 4 findings"), cookie's major upgrade
-  # alone, the secret alone and the code finding alone.
-  @issue-170
-  Scenario: The Security tab suggests packages of findings above the findings, with their count and tools
-    Given the app is open
-    And the workspace has a git project "billing-service" with a JavaScript and a Python file and no architecture report
-    And the project "billing-service" has a package-lock.json
-    When I open "Projects" in the sidebar
-    And I open the project "billing-service" from the Projects screen
-    And I open the "Security" project tab
-    And I run all the security tools
-    Then the Security tab suggests 4 packages above the findings
-    And the package of the finding "minimist 1.2.5" says "3 npm packages · 4 findings"
-    And the package of the finding "minimist 1.2.5" holds the findings "axios 0.21.1" and "lodash 4.17.20"
-    And the package of the finding "minimist 1.2.5" was found by "npm audit · OSV-Scanner"
-    And the package of the finding "cookie 0.4.0" holds 1 finding found by "OSV-Scanner"
-    And the package of the finding "config/payments.js" holds 1 finding found by "gitleaks"
-    And the Security tab does not offer "Fix all without a major upgrade"
 
   # #170: "Create issue and prioritize the package" files one issue for all the package's findings and plans one
   # item on the Security workflow; each finding of the package shows that issue and its roadmap stage.

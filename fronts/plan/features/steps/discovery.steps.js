@@ -324,18 +324,6 @@ When('I choose {string} in the card\'s panel', async ({ e2e }, action) => {
   await openCommitDialog(e2e.window);
 });
 
-// #70: the same button in whichever language the interface is (its testid only), and the dialog's text
-When('I open the commit dialog from the card\'s panel', async ({ e2e }) => {
-  const button = cardDetail(e2e.window).getByTestId('discovery-commit');
-  await expect(button).toBeEnabled();
-  await button.click();
-  await expect(commitDialog(e2e.window)).toBeVisible();
-});
-
-Then('the commit dialog mentions {string}', async ({ e2e }, text) => {
-  await expect(commitDialog(e2e.window)).toContainText(new RegExp(escapeRe(text), 'i'));
-});
-
 // #70: a card with no score of its own (the rubric's score and gaps, in the interface language of the
 // moment) that was moved once, through the app's service; `colTitle` is the column's English title
 Given('the idea {string} was captured on the Discovery board and moved to {string}', async ({ e2e }, title, colTitle) => {

@@ -112,37 +112,39 @@ Then('the artifact filter {string} is on', async ({ e2e }, name) => {
 });
 
 // ---- before/after screenshots and new elements (#185) --------------------------------------------
+// #220: these checks of one Artifacts tab do not depend on each other (one journey makes them in turn):
+// soft assertions, so the report lists every failed one, not only the first.
 
 Then('the run\'s screenshot summary mentions {string}', async ({ e2e }, text) => {
-  await expect(e2e.window.getByTestId('screenshots-summary').filter({ visible: true }).first()).toContainText(text, { timeout: LOAD_TIMEOUT });
+  await expect.soft(e2e.window.getByTestId('screenshots-summary').filter({ visible: true }).first()).toContainText(text, { timeout: LOAD_TIMEOUT });
 });
 
 Then('no screenshot error mentions {string}', async ({ e2e }, name) => {
   const page = e2e.window;
   await expect(page.getByTestId('screenshots-summary').filter({ visible: true }).first()).toBeVisible({ timeout: LOAD_TIMEOUT });
-  await expect(page.getByTestId('screenshot-error').filter({ hasText: name })).toHaveCount(0);
+  await expect.soft(page.getByTestId('screenshot-error').filter({ hasText: name })).toHaveCount(0);
 });
 
 Then('a screenshot error mentions {string}', async ({ e2e }, name) => {
-  await expect(e2e.window.getByTestId('screenshot-error').filter({ hasText: name }).first()).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect.soft(e2e.window.getByTestId('screenshot-error').filter({ hasText: name }).first()).toBeVisible({ timeout: LOAD_TIMEOUT });
 });
 
 Then('the screenshot {string} shows only its modified image', async ({ e2e }, caption) => {
   const page = e2e.window;
-  await expect(shot(page, caption)).toBeVisible({ timeout: LOAD_TIMEOUT });
-  await expect(thumbs(page, caption)).toHaveCount(1);
+  await expect.soft(shot(page, caption)).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect.soft(thumbs(page, caption)).toHaveCount(1);
   // no empty or broken original slot: no "Original (<base>)" side, no failed image
-  await expect(shot(page, caption)).not.toContainText(/Original \(|Could not load/);
+  await expect.soft(shot(page, caption)).not.toContainText(/Original \(|Could not load/);
 });
 
 Then('the screenshot {string} is marked {string}', async ({ e2e }, caption, text) => {
-  await expect(shot(e2e.window, caption)).toContainText(text, { timeout: LOAD_TIMEOUT });
+  await expect.soft(shot(e2e.window, caption)).toContainText(text, { timeout: LOAD_TIMEOUT });
 });
 
 Then('the screenshot {string} shows its original and modified images', async ({ e2e }, caption) => {
   const page = e2e.window;
-  await expect(shot(page, caption)).toBeVisible({ timeout: LOAD_TIMEOUT });
-  await expect(thumbs(page, caption)).toHaveCount(2);
+  await expect.soft(shot(page, caption)).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect.soft(thumbs(page, caption)).toHaveCount(2);
 });
 
 // ---- agent-written HTML in a markdown artifact (#466) ---------------------------------------------

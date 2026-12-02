@@ -5,12 +5,17 @@ Feature: Workflows, skills and seeds are code
   is not bundled with the app is imported or saved (one confirmation per file, by its fingerprint,
   like Run App's local preview confirmation). Bundled ones never warn.
 
-  @issue-474
-  Scenario: The Workflows screen says workflows, skills and seeds are code to install only when trusted
+  # journey (#220): the Definitions tab's note (#474), then each category's one-line explanation (#485)
+  @issue-474 @issue-485
+  Scenario: The Workflows screen says workflows, skills and seeds are code, and each category explains what it is for
     Given the app is open
     When I open "Definitions" in the sidebar
     Then the Workflows screen is on its "Definitions" tab
     And the Workflows screen notes that workflows, skills and seeds are code, to install only ones you trust
+    And the "Solo" section explains "local merge"
+    And the "Team" section explains "pull requests, CI and CD"
+    And the "Intake" section explains "issues"
+    And the "Release" section is shown with its explanation
 
   # Assumes a workflow file copied into the workspace's workflows folder (not bundled, never confirmed)
   # stands for one imported from someone else; the Builder opens it editable.

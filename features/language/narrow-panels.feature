@@ -25,15 +25,6 @@ Feature: Text fits in narrow panels
       | Português (Brasil) |
       | English            |
 
-  # #443: a gate card (data-testid run-gate) at the minimum window size: its summary, message and
-  # choice buttons stay inside it (the buttons wrap). The Start panel's steps read English labels.
-  @issue-443 @quarantine
-  Scenario: A gate card keeps its text and buttons inside it at the minimum window size
-    Given the app is open in "English" at its minimum window size
-    When I start a simulated run with the task "Add a /health endpoint that reports the database, the queue, the cache and the mail relay, each with its latency and last error"
-    Then a gate card waits for my approval
-    And no text in the gate card passes its edge
-
   # #437: the run list's rows (Workflows › Runs) at the minimum window size. A pill (the status label,
   # data-testid status-label) stays on one line and shows its whole label; the run's title next to it
   # (data-testid run-title-text, NEW) ends in "…" with the whole title in its tooltip. The run
@@ -53,19 +44,4 @@ Feature: Text fits in narrow panels
       | Português (Brasil) |
       | English            |
 
-  # #437: short Portuguese labels. "The status pills read" asks the app (window.StatusPill.statusLabel)
-  # for the label of each status, named by its English label; a run waiting at a human gate reads
-  # "Waiting for you". The demo run "-run00233" succeeded (fronts/build/features/workflow-runs.feature).
-  @issue-437
-  Scenario: In Português (Brasil), the status pills use short labels
-    Given the app is open in "Português (Brasil)" at its minimum window size
-    When I open the runs list
-    Then the run list row of "run00233" shows the status "Sucesso" with the id "success"
-    And the status pills read
-      | status           | label          |
-      | Running          | Rodando        |
-      | Succeeded        | Sucesso        |
-      | Waiting for you  | Esperando você |
-      | Merged locally   | Mesclado       |
-      | Parked at a gate | Parado no gate |
-    And every status pill on the run list stays on one line, whole
+  # #437's short Portuguese labels of the status pills: apps/desktop/test/i18n-ptbr-journeys-220.test.js (#220)

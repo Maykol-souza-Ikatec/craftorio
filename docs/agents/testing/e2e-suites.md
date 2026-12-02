@@ -107,6 +107,38 @@ change adds, with the reason in the run's `e2e_note`. For step definitions the s
 definition the suite already uses, else merge two of the suite's into one parameterised, else add
 it and raise. The `code-review` skill reports every raised budget as a finding. A project without `e2e-suites.json` has no budget: one feature file per screen.
 
+**A journey is the example to follow (#220).** Scenarios of one suite that share their launch step
+and the first steps of their path are one scenario: it walks the path once and makes each original's
+checks in turn, alternating `When` and `Then`, at most four originals per journey, every original's
+`@issue-<n>` kept on its tag line. No two scenarios of a suite walk the same `Given`/`When` steps
+(`test/e2e-journeys-220.test.js`). A check that needs no walk (a Portuguese text the catalog already
+holds) goes to a unit test instead, naming its issue (`apps/desktop/test/i18n-ptbr-journeys-220.test.js`).
+Checks of one screen that do not depend on each other use `expect.soft`, so the report shows every
+failed check of a journey, not only the first. From `fronts/build/features/workflows/workflows-repository.feature`
+(two scenarios of two issues before, one launch now; the run's E2E step still finds it by either tag):
+
+```gherkin
+  @issue-485 @issue-794
+  Scenario: A repository's own workflow is counted in the menu and highlighted, off until accepted, then listed under its category
+    Given the app is open
+    And the project's repository declares its own workflow "repo-triage" in the "Intake" category
+    Then the sidebar shows 1 workflow waiting for acceptance, naming "repo-triage"
+    When I open "Definitions" in the sidebar
+    Then the workflow "repo-triage" is not accepted
+    And the workflow "repo-triage" is highlighted first, saying which commit changed it
+    And the Definitions tab shows 1 workflow waiting for acceptance
+    When I accept the workflow "repo-triage"
+    Then the workflow "repo-triage" is accepted
+    And the workflow "repo-triage" is no longer highlighted
+    And the sidebar shows no workflow waiting for acceptance
+    And the workflow "repo-triage" is listed in the "Intake" section with a repository badge at the repository's latest commit
+```
+
+Different data is not a reason for two launches either: `568-platform-triggers.feature` seeds one
+manifest whose rules cover the three former scenarios (off by default, turned on, a rule naming a
+missing workflow) and checks them in one walk. Out of `@quarantine` (#220), a scenario is rewritten in its journey, moved to
+a release lane (`@slow`, `@webgl`) or dropped with the reason in the PR.
+
 ### What runs when (#218)
 
 | Lane | Contents | A run | Night | Release |

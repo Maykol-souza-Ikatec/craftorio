@@ -77,8 +77,10 @@ Given('the workspace never saved its {string}', async ({ e2e }, what) => {
   await e2e.window.waitForLoadState('domcontentloaded');
 });
 
+// #220: a soft assertion: a journey's independent checks (the "app opens" journey lists the entries in
+// turn) all show in the report, not only the first that fails
 Then('the sidebar offers {string}', async ({ e2e }, name) => {
-  await expect(navItem(e2e.window, name)).toBeVisible();
+  await expect.soft(navItem(e2e.window, name)).toBeVisible();
 });
 
 Then('the sidebar does not offer {string}', async ({ e2e }, name) => {

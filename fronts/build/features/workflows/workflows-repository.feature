@@ -9,24 +9,16 @@ Feature: Workflows a repository declares
 
   # Assumes the demo project's folder made a git repository with one commit holding the manifest and
   # the repository's own copy of a workflow (category "intake").
-  @issue-485
-  Scenario: A repository's own workflow is listed under its category, off until the owner accepts it
-    Given the app is open
-    And the project's repository declares its own workflow "repo-triage" in the "Intake" category
-    When I open "Definitions" in the sidebar
-    Then the workflow "repo-triage" is not accepted
-    When I accept the workflow "repo-triage"
-    Then the workflow "repo-triage" is accepted
-    And the workflow "repo-triage" is listed in the "Intake" section with a repository badge at the repository's latest commit
-
-  # #794: what waits for the owner's acceptance shows in the menu and on top of the Definitions page
-  @issue-794
-  Scenario: A repository workflow waiting for acceptance is counted in the menu and highlighted until accepted
+  # journey (#220): a repository's own workflow, off until accepted (#485); what waits for the owner's
+  # acceptance shows in the menu and on top of the Definitions page (#794)
+  @issue-485 @issue-794
+  Scenario: A repository's own workflow is counted in the menu and highlighted, off until accepted, then listed under its category
     Given the app is open
     And the project's repository declares its own workflow "repo-triage" in the "Intake" category
     Then the sidebar shows 1 workflow waiting for acceptance, naming "repo-triage"
     When I open "Definitions" in the sidebar
-    Then the workflow "repo-triage" is highlighted first, saying which commit changed it
+    Then the workflow "repo-triage" is not accepted
+    And the workflow "repo-triage" is highlighted first, saying which commit changed it
     And the Definitions tab shows 1 workflow waiting for acceptance
     When I accept the workflow "repo-triage"
     Then the workflow "repo-triage" is accepted
@@ -65,14 +57,8 @@ Feature: Workflows a repository declares
     Then the Workflows screen reports that the repository's manifest is malformed
     And the workflow "feature" is listed on the Workflows screen
 
-  @issue-485
-  Scenario: Each workflow category explains in one line what it is for
-    Given the app is open
-    When I open "Definitions" in the sidebar
-    Then the "Solo" section explains "local merge"
-    And the "Team" section explains "pull requests, CI and CD"
-    And the "Intake" section explains "issues"
-    And the "Release" section is shown with its explanation
+  # Each workflow category explains in one line what it is for: the Definitions journey of
+  # 474-workflows-are-code.feature (#220)
 
   # #554: a repository's copy of a workflow no longer shadows the owner's edited workspace copy of the same
   # name; both cards say which copy a project's run uses. The workspace's "issue" is the seeded

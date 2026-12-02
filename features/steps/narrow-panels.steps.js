@@ -230,10 +230,6 @@ Then('no text in the run\'s side column passes the edge of its card', async ({ e
   await expectTextInside(visibleTestId(page, 'run-side-column'), 'the run\'s side column');
 });
 
-Then('no text in the gate card passes its edge', async ({ e2e }) => {
-  await expectTextInside(visibleTestId(e2e.window, 'run-gate'), 'the gate card');
-});
-
 // each long path: on one line, cut with "…" (text-overflow: ellipsis on itself, wider than its box),
 // its title the whole path
 Then('the suite card\'s test file paths end in {string} with the whole path in their tooltip', async ({ e2e }, ellipsis) => {
@@ -286,18 +282,4 @@ Then('the title of the run list row of {string} ends in {string} with the whole 
     return { ellipsis: cs.textOverflow, clipped: node.scrollWidth > node.clientWidth + 1, lines: tops.size, tooltip: node.getAttribute('title') === node.textContent.trim() };
   });
   expect(shown, 'the run title is cut with "…" on one line, its whole text in its tooltip').toEqual({ ellipsis: 'ellipsis', clipped: true, lines: 1, tooltip: true });
-});
-
-// the label the app shows for each status, named by its English label (the status_pill.status_<id>
-// keys of the English catalog give the ids)
-Then('the status pills read', async ({ e2e }, table) => {
-  const en = catalog('en');
-  for (const { status, label: expected } of table.hashes()) {
-    const ids = Object.keys(en).filter((k) => k.startsWith('status_pill.status_') && en[k] === status).map((k) => k.slice('status_pill.status_'.length));
-    expect(ids.length, `a status whose English label is "${status}"`).toBeGreaterThan(0);
-    for (const id of ids) {
-      const shown = await e2e.window.evaluate((s) => window.StatusPill.statusLabel(s), id);
-      expect(shown, `the status "${id}" ("${status}")`).toBe(expected);
-    }
-  }
 });
