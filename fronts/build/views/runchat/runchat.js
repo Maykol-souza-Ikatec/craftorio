@@ -232,8 +232,10 @@
     // every gate's summary card (#213), the long message in its Details; a gate that tries the change
     // (#108) also gets the run's Artifacts panel on the right while it waits
     // a report (#290: the release summary) leads the message, rendered on its own
+    // #224: then the release notes (the Ship gate of a release run)
     const parts = window.gateReportParts?.(it) || { reportHtml: '', message: it.message };
-    const full = `${parts.reportHtml}<div class="rc-body md">${md(parts.message)}</div>`;
+    const notes = window.gateNotesParts?.(chat.runId, parts.message) || { notesHtml: '', message: parts.message };
+    const full = `${parts.reportHtml}${notes.notesHtml}<div class="rc-body md">${md(notes.message)}</div>`;
     const card = gateSummaryHtml(it, open, full);
     const side = open && typeof gateSideHtml === 'function' ? gateSideHtml(it, chat.runId) : '';
     // #201: "Question for you" in the mould, "Waiting for you" while it asks (an amber frame), "Answered" after

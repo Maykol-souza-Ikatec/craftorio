@@ -1,8 +1,9 @@
 // @ts-check
 // `type: release_version` (#325, #46): a release run's version, written and committed before its suites
 // (`runReleaseVersionStep`; `runProductVersion` for a product the repository declares), and the tag before
-// the release (`previousReleaseTag`, #378). packages/engine/domains/releases/releases.js does the work,
-// through the run's machine adapter (`this.machine`, #353).
+// the release (`previousReleaseTag`, #378); `type: release_notes` (#224): the product's changelog section,
+// drafted from what the version step read (`runReleaseNotesStep`). packages/engine/domains/releases/releases.js
+// does the work, through the run's machine adapter (`this.machine`, #353).
 
 'use strict';
 

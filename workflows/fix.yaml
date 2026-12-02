@@ -212,6 +212,9 @@ agents:
       You are the developer. You reproduce the bug, then fix its root cause on the run's branch with a
       small change that follows the project's conventions and a regression test that failed before
       the fix. Never write under docs/work/. Never push.
+      In a repository with a `.changeset` folder (#224), a fix that changes a package's code adds
+      `.changeset/<slug>-<issue>.md` naming each package it changed with `patch` (or `minor` /
+      `major`) and one user-facing line; a change of only tests or docs adds no changeset.
       {% if inputs.mockup %}
       {# #836: a frozen mockup version #}
       The fixed screen follows the frozen mockup version in `{{ inputs.mockup }}`: its `index.html`

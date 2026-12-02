@@ -63,6 +63,7 @@
     'push_base',
     'record_docs',
     'refactor_proposals',
+    'release_notes',
     'release_version',
     'screenshots',
     'secret_scan',
@@ -104,7 +105,7 @@
 
   // Where a step field applies: every step type, a list of types, or every type except some
   const AGENT_STEPS = { except: MACHINE_STEP_TYPES };
-  const NO_AGENT_TYPES = ['check', 'dependency_check', 'docs_check', 'pr_monitor', 'project_map', 'push_base', 'record_docs', 'refactor_proposals', 'release_version', 'screenshots', 'secret_scan', 'security_rerun', 'suite', 'test_ids', 'visual_baselines'];
+  const NO_AGENT_TYPES = ['check', 'dependency_check', 'docs_check', 'pr_monitor', 'project_map', 'push_base', 'record_docs', 'refactor_proposals', 'release_notes', 'release_version', 'screenshots', 'secret_scan', 'security_rerun', 'suite', 'test_ids', 'visual_baselines'];
   // The protected gates: only the person ends them; human_edit (#647) also takes the person's edit
   // requests, each a turn of its named agent, while it waits
   const GATE = ['human_approval', 'human_edit'];
@@ -176,9 +177,10 @@
     text('version', ['release_version']),
     // #46: the product the release is of, when the repository declares some
     text('product', ['release_version']),
-    // `type: check` (#63): the folder it runs in (default the run's checkout); release_version: the repository
-    text('dir', ['check', 'release_version']),
-    text('branch', ['record_docs', 'release_version']),
+    // `type: check` (#63): the folder it runs in (default the run's checkout); release_version and
+    // release_notes (#224): the repository
+    text('dir', ['check', 'release_notes', 'release_version']),
+    text('branch', ['record_docs', 'release_notes', 'release_version']),
     // `type: record_docs` (#702): the work item whose docs record the Code & Build run (default inputs.item)
     text('item', ['record_docs']),
     // sdlc-test's own record: the Test stage's status (in review | passed | failed) and its summary

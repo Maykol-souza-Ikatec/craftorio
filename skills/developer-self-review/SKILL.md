@@ -10,7 +10,7 @@ reads: [reuse-pass, bug-diagnosis]
 
 # Developer self-review
 
-Before your last message, the reviewer's two checks on your diff:
+Before your last message, the reviewer's checks on your diff:
 1. **Reuse pass** (read the `reuse-pass` skill below): for every new function, constant, mapping
    table or rule of your diff, search for an existing one and reuse it. Your summary carries the
    reviewer's "reuse pass" line: what you searched, what you reused (or nothing found).
@@ -18,6 +18,10 @@ Before your last message, the reviewer's two checks on your diff:
    your diff that answer it. A task with no file goes to `left_out` with its reason, never "done"
    (tasks of another step follow your prompt's `left_out` rule). Your summary never claims a task
    the diff does not touch.
+3. **A changeset** (#224, a repository with a `.changeset` folder): a diff that changes a
+   package's code adds `.changeset/<slug>-<issue>.md` naming each package it changed with its bump
+   level (`patch` a fix, `minor` a feature, `major` a breaking change) and one user-facing line;
+   a change of only tests or docs adds no changeset. The release notes are written from it.
 
 A fix of something broken (a failing test, check or build, a delegated fix) follows the
 `bug-diagnosis` skill: read it from its folder below before the first change.

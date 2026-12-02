@@ -8,6 +8,7 @@
 // - push_base (#861): a Local run's push_main, the engine pushes the local base (never fails the run);
 // - record_docs (#702): a Code & Build run in its work item's docs;
 // - refactor_proposals (#378): the Refactor proposals workflow's facts, proposals, ranking and filing;
+// - release_notes (#224): the product's changelog section from what the version step read;
 // - release_version (#325): the output says what was written, only a product's release (#46) fails the run;
 // - secret_scan (#49): gitleaks on the run's commits;
 // - security_rerun (#159): the Security workflow's final check, the finding's tool and the dependency scanners again;
@@ -24,6 +25,7 @@ const PLAIN_MACHINE_STEPS = {
   push_base: 'runPushBaseStep',
   record_docs: 'runRecordDocsStep',
   refactor_proposals: 'runRefactorProposalsStep',
+  release_notes: 'runReleaseNotesStep',
   release_version: 'runReleaseVersionStep',
   secret_scan: 'runSecretScanStep',
   security_rerun: 'runSecurityRerunStep',

@@ -255,6 +255,22 @@ function gateReportParts(g) {
 }
 window.gateReportParts = gateReportParts;
 
+// #224: the release notes a release run's `type: release_notes` step drafted (its `notes`: the files and
+// the new changelog section), which its Ship gate's message holds: rendered as Markdown on their own and
+// taken out of the rest of the message. No such step in the live run: '' and the message as it is.
+// runId: the gate's run; message: the message left after gateReportParts → { notesHtml, message }
+function gateNotesParts(runId, message) {
+  const text = String(message || '');
+  const notes = String(lastOutput(runId, (o) => o.kind === 'release_notes')?.notes || '').trim();
+  if (!notes || !text.includes(notes)) return { notesHtml: '', message: text };
+  const html = typeof markdownHtml === 'function' ? markdownHtml(notes) : `<pre>${esc(notes)}</pre>`;
+  return {
+    notesHtml: `<div class="gate-report gate-notes md" data-testid="release-notes">${html}</div>`,
+    message: text.replace(notes, '').replace(/\n{3,}/g, '\n\n').trim(),
+  };
+}
+window.gateNotesParts = gateNotesParts;
+
 // What each button does (#213), under the buttons: one line per answer that has a help text.
 // (The Run screen and the run chat say it inside each button since the redesign: gateChoiceButtonHtml.)
 function gateButtonsHelpHtml(g) {

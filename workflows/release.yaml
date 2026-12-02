@@ -4,7 +4,7 @@
 # (settings.orchestratorProvider) runs it: on Codex, the orchestrator and every agent move to Codex, each Claude
 # model replaced by its counterpart (packages/shared/orchestrator-models.js, the one mapping table).
 # -----------------------------------------------------------------------------
-#   version ──► unit (suite, no agent) ──(green)──► e2e (suite, no agent) ──(green)──► secret_scan ──► [review] ──► ship (you)
+#   version ──► notes ──► unit (suite, no agent) ──(green)──► e2e (suite, no agent) ──(green)──► secret_scan ──► [review] ──► ship (you)
 #                 ▲   │                               │                                            ├─ Ship ─► push the local base + tag ─► end
 #                 │   └──────────(red)──► fix ◄─(red)─┘                                            └─ Hold ─► end (nothing pushed)
 #                 └──────────────────── (developer)
@@ -25,13 +25,19 @@
 #           says why and the run goes on. A simulation writes nothing and says what it would set.
 #           Products (#46): a repository that declares `products` in its .craftorio/project.yaml
 #           ({ id, folder, tag_prefix, version_command }) releases one of them, the `product` input
-#           (not needed with only one): its own version_command writes the version and the changelog,
-#           the run commits them, and Ship tags <tag_prefix><version>. The run stops before the suites
+#           (not needed with only one): its own version_command writes the version, the run commits
+#           it, and Ship tags <tag_prefix><version>. The run stops before the suites
 #           when the product is unknown or not chosen, the version is not a semver, is lower, or is not
 #           the one the command wrote (both are said). A product already at the version is released as
 #           it is (a first release): no command, no commit. The last release is the product's own last
 #           tag. Its merged issues with no changeset (a repository with a .changeset folder) are in the
 #           log and in the Ship gate; you can ship anyway.
+# 0b. notes: no agent (#224): a product's release notes, a `## [x.y.z] - date` section (Added /
+#           Changed / Fixed, `#n` per item) on top of each file of its `changelog` (the source first,
+#           then its translations; default <folder>/CHANGELOG.md), drafted from the changesets and the
+#           merged issues the version step read (an issue with no changeset from its title), committed
+#           on `release-fix-<run id>` before the suites. The Ship gate shows the section. No product:
+#           skipped. A simulation writes nothing and says what it would write.
 # 1. unit:  a suite step (#177: no agent, no tokens): the project's WHOLE unit suite in the run's own
 #           worktree of the local base, every round.
 # 2. e2e:   a suite step: the project's end-to-end suite (`e2e_command`; skipped with `e2e_suite:
@@ -59,8 +65,8 @@
 #           branch's log; it leads the Ship gate and is saved as release-summary.md. It never
 #           blocks: a review that fails goes on to ship, whose message says the summary is missing.
 # 4. ship: your gate, never answered by automation (a decision gate: not the supervisor, no
-#           timeout, not --auto-approve). Ship: the run's branch (the version commit, a fix made
-#           here) is merged into the local base (merge: local), the local base is pushed to origin (never forced) and tagged with the
+#           timeout, not --auto-approve). Ship: the run's branch (the version and notes commits,
+#           a fix made here) is merged into the local base (merge: local), the local base is pushed to origin (never forced) and tagged with the
 #           release's name, then the optional build command runs (`ship:`). A
 #           local base that moved since the suites ran (another run merged) is refused: it would
 #           ship commits nobody checked. Hold:
@@ -263,7 +269,7 @@ agents:
 
 groups:
   - name: Regression
-    steps: [version, unit, e2e, suite_blocked, secret_scan, secret_found, secret_scan_error]
+    steps: [version, notes, unit, e2e, suite_blocked, secret_scan, secret_found, secret_scan_error]
   - name: Fix
     steps: [fix, regression_failed]
   - name: Ship
@@ -281,6 +287,19 @@ steps:
     type: release_version
     version: "{{ inputs.version or ('release-' ~ run_id) }}"
     product: "{{ inputs.product }}"
+    branch: "release-fix-{{ run_id }}"
+    transitions:
+      - when: "true"
+        goto: notes
+
+  # #224: the product's release notes, a new section of each of its `changelog` files (the source and its
+  # translations), drafted from what the version step read before its command consumed the changesets:
+  # one item per changeset, a merged issue with no changeset from its title. One commit on the run's
+  # branch, before the suites; the Ship gate shows the section. No product: skipped. A simulation writes
+  # nothing and says what it would write.
+  - id: notes
+    display: Release notes
+    type: release_notes
     branch: "release-fix-{{ run_id }}"
     transitions:
       - when: "true"
@@ -526,7 +545,9 @@ steps:
       {% if steps.secret_scan.output %}{{ steps.secret_scan.output.message if steps.secret_scan.output.status == 'skipped' else 'Secret scan: ' ~ steps.secret_scan.output.message }}{% endif %}
       {% if steps.version.output.change %}Version: {{ steps.version.output.change }}{% if steps.version.output.commit %} (commit {{ steps.version.output.commit | truncate(8, true, '') }} on `release-fix-{{ run_id }}`, checked by both suites){% else %} (a simulation: not written){% endif %}.
       {% elif steps.version.output.message %}Version: unchanged: {{ steps.version.output.message | one_line(200) }}
-      {% endif %}{% if steps.version.output.missing_changesets | length %}Merged issues of {{ steps.version.output.product }} with no changeset (not in its changelog): #{{ steps.version.output.missing_changesets | join(', #') }}. You can ship anyway.
+      {% endif %}{% if steps.version.output.missing_changesets | length %}Merged issues of {{ steps.version.output.product }} with no changeset (listed in the notes from their titles): #{{ steps.version.output.missing_changesets | join(', #') }}. You can ship anyway.
+      {% endif %}{% if steps.notes.output.notes %}
+      {{ steps.notes.output.notes }}
       {% endif %}
       {% if steps.fix.visits %}
       {{ 'A regression was fixed' if vars.red_suite else 'The secret scan\'s findings were handled' }} on branch `release-fix-{{ run_id }}` ({{ steps.fix.visits }} round(s)): {{ steps.fix.output.summary }}
@@ -536,7 +557,7 @@ steps:
       Not on origin yet:
       {{ worktree_dir | git_commits('origin/' ~ inputs.base_branch) }}
       The release notes are in Code & Build › Releases: edit them there before you ship.
-      {% set branch_has = (['the version commit'] if steps.version.output.written else []).concat(['the fix'] if steps.fix.visits else []) | join(' and ') %}Ship: {% if branch_has %}merge {{ branch_has }} into the local {{ inputs.base_branch }}, {% endif %}push the local {{ inputs.base_branch }} to origin and tag it `{{ steps.version.output.tag or inputs.version or ('release-' ~ run_id) }}`{% if inputs.build_command %}, then run `{{ inputs.build_command }}`{% endif %}.
+      {% set branch_has = (['the version commit'] if steps.version.output.written else []).concat(['the release notes'] if steps.notes.output.written else []).concat(['the fix'] if steps.fix.visits else []) | join(' and ') %}Ship: {% if branch_has %}merge {{ branch_has }} into the local {{ inputs.base_branch }}, {% endif %}push the local {{ inputs.base_branch }} to origin and tag it `{{ steps.version.output.tag or inputs.version or ('release-' ~ run_id) }}`{% if inputs.build_command %}, then run `{{ inputs.build_command }}`{% endif %}.
       Hold: end the run; nothing is pushed or tagged{% if branch_has %} (the branch keeps {{ branch_has }}: resume the run from this gate to ship it later){% endif %}.
     diff_base: "{{ inputs.base_branch }}"
     choices:
