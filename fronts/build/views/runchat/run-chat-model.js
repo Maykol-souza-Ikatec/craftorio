@@ -17,7 +17,10 @@
   // Prices); a summary without them: what it says, marked unknown / partial by SessionCost.totalMarks (#117)
   const endCost = (s, run, prices) => {
     const total = s.sessions?.length ? cost().runCost(s.sessions, prices) : { usd: s.cost_usd ?? run.cost, approx: s.cost_approx || run.costApprox, ...cost().totalMarks(s.cost_usd ?? run.cost, run.costMissing) };
-    return { cost: total.usd, costApprox: !!total.approx, costUnknown: !!total.unknown, costPartial: !!total.partial };
+    // #143 tokens: input + output (SessionCost.tokenFigure), the cache left out: the sessions', else the turns
+    // counted so far; null when not known
+    const tokens = s.sessions?.length ? total.tokens?.total : run.tokens;
+    return { cost: total.usd, costApprox: !!total.approx, costUnknown: !!total.unknown, costPartial: !!total.partial, tokens: tokens || null };
   };
   // the CLI adapter named by an id, a type or a CLI name (a model name is not a provider), else null
   const cliNamed = (key) => {
@@ -296,8 +299,9 @@
       const s = ev.session ? { ...known, ...sessionInfo({ ...known, ...ev.session }) } : known;
       this.sessions.set(ev.session_id, s);
       this.active.delete(ev.session_id);
-      const { usd, approx, unknown } = cost().turnCost(ev, this.prices, s.model); // #72: a turn of unknown cost counts the CLI's figure, marked
+      const { usd, approx, unknown, tokens } = cost().turnCost(ev, this.prices, s.model); // #72: a turn of unknown cost counts the CLI's figure, marked
       this.run.cost += usd;
+      this.run.tokens = (this.run.tokens || 0) + tokens.total; // #143: input + output, the cache left out
       this.run.costApprox ||= approx;
       this.run.costMissing ||= !!unknown; // #117
       const total = cost().totalMarks(this.run.cost, this.run.costMissing);
@@ -313,7 +317,7 @@
         kind: 'turn', ts: ev.ts, sessionId: ev.session_id, turn: ev.turn, agent: s.agent || '?', provider: s.provider, simulates: s.simulates || null,
         model: s.model || '', effort: s.effort || null, mode: s.mode || null, side: this.sideOf(s.agent || '?'), stepId, sub, visit: this.visits[stepId] || 1, text: String(ev.text || ''), activity: t.activity,
         tokensIn: (u.input || 0) + (u.cache_read || 0) + (u.cache_write || 0), tokensOut: u.output || 0,
-        cost: approx ? ev.cost_usd || 0 : usd, costUnknown: approx, durationMs: ev.duration_ms || 0, parent: group?.id,
+        cost: approx ? ev.cost_usd || 0 : usd, costUnknown: approx, tokens: tokens.total, durationMs: ev.duration_ms || 0, parent: group?.id,
         // the engine takes the ```handoff block out of the answer; context = { start, peak } tokens
         handoff: ev.handoff || null, context: ev.context || null, fresh: ev.turn === 1,
       });

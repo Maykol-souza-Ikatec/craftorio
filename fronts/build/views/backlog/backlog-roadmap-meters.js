@@ -15,11 +15,11 @@
   const CLOCK = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/></svg>'; // i18n-ignore
   const money = (n, approx = false) => `${approx ? '≈ ' : ''}$${Number(n || 0).toFixed(2)}`; // approx (#72): it includes a cost the app does not know
   const mins = (n) => Estimates.formatMinutes(n);
-  // #143: a cost in the unit of Settings › Show costs in, tokens by default (usage-widget.js costInTokens's
-  // rule, inline: the roadmap's test sandbox has no usage-widget.js). In tokens: the real `actualTokens`
-  // against the estimate's `tokens` (input + output, cache left out); in dollars, as before.
-  const inTokens = () => (typeof state !== 'undefined' ? state?.settings?.costUnit : null) !== 'dollars';
-  const tokens = (n, approx = false) => t('usage_widget.tokens_figure', { figure: `${approx ? '≈ ' : ''}${I18n.formatTokens(n || 0)}` });
+  // #143: a cost in the unit of Settings › Show costs in, tokens by default (I18n.costsInTokens / formatTokenCost,
+  // shared with usage-widget.js). In tokens: the real `actualTokens` against the estimate's `tokens` (input +
+  // output, cache left out); in dollars, as before.
+  const inTokens = () => I18n.costsInTokens(typeof state !== 'undefined' ? state?.settings : null);
+  const tokens = (n, approx = false) => I18n.formatTokenCost(n || 0, undefined, approx);
   const tokensMore = (d) => `${tokens(Math.abs(d))} ${d < 0 ? 'less' : 'more'}`;
   const unitOf = (x, e) => (inTokens()
     ? { actual: x.actualTokens, est: e ? e.tokens : null, fmt: tokens, more: tokensMore, approx: false }

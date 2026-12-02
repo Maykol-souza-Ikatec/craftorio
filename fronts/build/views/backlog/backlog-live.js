@@ -138,6 +138,14 @@
     const s = window.RoadmapSummary?.stats(roadmap);
     if (!s) return '';
     const I = window.I18n;
+    // #143 Show costs in › Tokens: the forecast and the spent in tokens (input + output, RoadmapSummary.stats)
+    if (I?.costsInTokens(typeof state !== 'undefined' ? state?.settings : null)) {
+      const fc = s.forecastTokens;
+      s.forecast = fc ? { ...fc, usd: fc.tokens } : null;
+      s.withoutEstimate = { length: fc ? fc.withoutTokens : s.withoutEstimate.length, map: s.withoutEstimate.map.bind(s.withoutEstimate) };
+      if (s.spent) s.spent = { ...s.spent, usd: s.spent.tokens, approx: false };
+      money = (n) => I.formatTokenCost(n || 0);
+    }
     const none = s.withoutEstimate.length ? t('backlog_roadmap.summary_without_estimate', { count: s.withoutEstimate.length }) : '';
     const noneTip = none ? t('backlog_roadmap.summary_without_estimate_tip', { items: s.withoutEstimate.map((x) => x.title).join(', ') }) : '';
     const col = (label, value, detail, tip = '') => `<div class="rm-head-stat" data-testid="roadmap-stat"${tip ? ` title="${esc(tip)}"` : ''}><small class="muted" data-testid="roadmap-stat-label">${esc(label)}</small><strong data-testid="roadmap-stat-value">${esc(value)}</strong><small class="muted" data-testid="roadmap-stat-detail">${esc(detail || '—')}</small></div>`;

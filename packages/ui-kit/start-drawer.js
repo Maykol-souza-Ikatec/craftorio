@@ -203,7 +203,11 @@ function renderAnalysisEstimate() {
   el.textContent = t('start_drawer.estimating_the_analysis');
   api.architectureEstimate(projectId).then(({ estimate }) => {
     if (state.wf !== wf || $('#project-select').value !== projectId) return;
-    el.textContent = estimate
+    // #143: in the unit of Settings › Show costs in; that unit unknown (usd or tokens null): no estimate
+    const inTokens = I18n.costsInTokens(state.settings);
+    el.textContent = inTokens && estimate?.tokens != null
+      ? t('start_drawer.analysis_estimate_tokens', { amount: I18n.formatTokenCost(estimate.tokens, undefined, true), count: estimate.tokensBasis || estimate.basis })
+      : !inTokens && estimate?.usd != null
       ? t('start_drawer.analysis_estimate', { cost: Number(estimate.usd).toFixed(2), count: estimate.basis })
       : t('start_drawer.the_analysis_is_a_real_model_3');
   }).catch(() => { el.textContent = ''; el.classList.add('hidden'); });

@@ -74,9 +74,10 @@ function compareReports(previous, current) {
 }
 
 /**
- * { usd, tokens, basis }: the mean cost of the 5 newest real (not simulated) reports, or null. #143 tokens: the
+ * { usd, tokens, basis, tokensBasis }: the mean cost of the 5 newest real (not simulated) reports, or null. #143 tokens: the
  * mean input + output (tokenFigure) of the 5 newest real reports that recorded tokens, a Codex turn with no US$
- * included; usd null when none was priced, tokens null when none recorded tokens.
+ * included; usd null when none was priced, tokens null when none recorded tokens. basis: how many reports the
+ * US$ mean comes from (else the token one), tokensBasis: how many the token mean comes from.
  */
 function estimateCost(saved) {
   const newest = (keep) => (saved || []).filter((r) => r && !r.simulated && Number.isFinite(Date.parse(r.date)) && keep(r))

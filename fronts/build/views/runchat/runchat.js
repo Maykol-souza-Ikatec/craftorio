@@ -129,7 +129,7 @@
     }
     // context window: at the first request of the turn → its largest request (a fresh session starts small)
     const ctx = it.context?.peak ? ` · context ${it.fresh ? 'fresh ' : ''}${fmtK(it.context.start)} → ${fmtK(it.context.peak)}` : '';
-    const foot = it.durationMs ? `${fmtK(it.tokensIn)} in / ${fmtK(it.tokensOut)} out${ctx} · ${it.costUnknown ? esc(t('run_list.cost_unknown')) : `$${it.cost.toFixed(2)}`} · ${fmtSecs(it.durationMs)}` : '';
+    const foot = it.durationMs ? `${fmtK(it.tokensIn)} in / ${fmtK(it.tokensOut)} out${ctx} · ${costsInTokens() ? fmtTokCost(it.tokens || 0) : it.costUnknown ? esc(t('run_list.cost_unknown')) : `$${it.cost.toFixed(2)}`} · ${fmtSecs(it.durationMs)}` : '';
     // the redesign (2026-11-28, the owner's choice): every message on the left, one column to read down, each
     // agent keeping its robot and colour (the model's `side` no longer moves it); #201: in the mould
     return `<div class="rc-msg rc-left rc-m rc-m-agent" data-speaker="agent" data-testid="run-chat-turn" data-agent="${esc(it.agent)}" data-item="${it.id}"${colorStyle(it.agent)}>${agentAvatar({ ...it, side: 'left' })}<div class="rc-b">
@@ -173,7 +173,8 @@
   const stoppedStep = () => chat.model.pendingGates().at(-1)?.stepId || chat.model.run.stepId || null;
   const resumeButton = () => `<button type="button" class="btn sm primary" data-testid="runchat-resume" data-resume-at="${esc(stoppedStep() || '')}" title="${t('runchat.resume_the_run_where_it_stopped')}">${t('runchat.resume')}</button>`;
   // #117: the run's total as on every screen (run-list.js runCostText, usage-widget.js fmtUsd): "unknown" with no price, "(partial)"
-  const costText = (c) => runCostText({ usd: c.cost, approx: c.costApprox, unknown: c.costUnknown, partial: c.costPartial }, fmtUsd);
+  // #143: in tokens (input + output) with Show costs in › Tokens, when the run counted any
+  const costText = (c) => runCostText({ usd: c.cost, approx: c.costApprox, unknown: c.costUnknown, partial: c.costPartial, tokens: c.tokens ? { total: c.tokens } : null }, fmtUsd);
   // the chat's last message while the run is interrupted (drawn by draw, after the items)
   function interruptedHtml() {
     const r = chat.model.run;
@@ -589,7 +590,7 @@
     pill.dataset.status = waiting ? 'waiting' : status;
     pill.textContent = StatusPill.statusLabel(status, { waiting: !!waiting });
     // #31: a simulated run reads $0.00 (the title's badge says simulated)
-    $c('#rc-cost').innerHTML = r.mock ? '$0.00' : r.cost || r.costUnknown ? costText(r) : '';
+    $c('#rc-cost').innerHTML = r.mock ? '$0.00' : r.cost || r.costUnknown || r.tokens ? costText(r) : '';
     $c('#rc-stop').classList.toggle('hidden', !chat.live);
   }
 

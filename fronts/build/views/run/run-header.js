@@ -98,7 +98,7 @@ function renderRunProgressRow(v) {
   // its time (ticking while it runs) and its cost so far (#117: unknown, partial and approximate as everywhere)
   const ms = r.startedAt ? (r.finishedAt || Date.now()) - r.startedAt : 0;
   const sum = totals();
-  const cost = r.mock ? fmtCost(0) : runCostText({ usd: sum.cost, approx: sum.approx, unknown: sum.unknown, partial: sum.partial }, fmtCost);
+  const cost = r.mock ? fmtCost(0) : runCostText({ usd: sum.cost, approx: sum.approx, unknown: sum.unknown, partial: sum.partial, tokens: sum.figure }, fmtCost); // #143: in tokens with Show costs in › Tokens
   $('#run-stats').textContent = [ms > 0 ? fmtDur(ms) : '', cost].filter(Boolean).join(' · ');
 }
 

@@ -341,10 +341,17 @@
   };
   // #215: the time as the roadmap shows it ("1 h 45 min"); the roadmap's history estimate first
   const minutesOf = (g) => g.costEstimate?.minutes ?? g.estimate?.minutes;
+  // #143: the history estimate in the unit of Settings › Show costs in (I18n.costsInTokens); null when that
+  // unit is unknown (a Codex-only history has no US$, one from before #143 no tokens): no estimate then
+  const costText = (e) => {
+    if (I18n.costsInTokens(typeof state !== 'undefined' ? state?.settings : null)) return e.tokens != null ? I18n.formatTokenCost(e.tokens, undefined, true) : null;
+    return e.usd != null ? `≈ $${Number(e.usd).toFixed(2)}` : null;
+  };
   const sizeText = (g) => {
     const time = minutesOf(g) != null ? `≈ ${Estimates.formatMinutes(minutesOf(g))} · ` : '';
-    const est = g.costEstimate
-      ? `${time}≈ $${Number(g.costEstimate.usd).toFixed(2)} <span class="muted" title="${esc(g.costEstimate.basis)}">${t(g.costEstimate.estimated ? 'backlog_po.estimate_from_past_runs_and_token_prices' : 'backlog_po.estimate_from_past_runs', { count: g.costEstimate.runs })}</span>`
+    const cost = g.costEstimate ? costText(g.costEstimate) : null;
+    const est = cost
+      ? `${time}${cost} <span class="muted" title="${esc(g.costEstimate.basis)}">${t(g.costEstimate.estimated ? 'backlog_po.estimate_from_past_runs_and_token_prices' : 'backlog_po.estimate_from_past_runs', { count: g.costEstimate.runs })}</span>`
       : g.estimate
       ? `${time}≈ $${Number(g.estimate.costUsd).toFixed(2)} <span class="muted">${t('backlog_po.estimate_from_basis', { basis: esc(g.estimate.basis) })}</span>`
       : `<span class="muted">${t('backlog_po.no_past_run_to_estimate_from')}</span>`;

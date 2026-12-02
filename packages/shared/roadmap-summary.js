@@ -23,12 +23,16 @@
 
   /** One stage's part left: { usd, minutes, items, withoutEstimate } (a disabled stage: nothing). */
   function stagePart(stage) {
-    const part = { usd: 0, minutes: 0, items: 0, withoutEstimate: [] };
+    const part = { usd: 0, minutes: 0, items: 0, withoutEstimate: [], tokens: 0, withoutTokens: 0 };
     if (!stage || stage.disabled) return part;
     for (const x of Array.isArray(stage.items) ? stage.items : []) {
       if (model().isFinished(x) || x.status === 'skipped') continue;
       part.items += 1;
       if (x.status === 'waiting_merge') continue; // #797: its run ended, only a person's merge is left
+      // #143: the same in tokens (input + output), an item without a token estimate counted apart
+      const tokens = num(x.estimate?.tokens);
+      if (tokens === null) part.withoutTokens += 1;
+      else part.tokens += Math.max(0, tokens - (x.status === 'running' ? num(x.actualTokens) || 0 : 0));
       const usd = num(x.estimate?.usd);
       if (usd === null) { part.withoutEstimate.push({ id: x.id, title: x.title || (Array.isArray(x.issues) ? x.issues : []).map((i) => `#${i.number} ${i.title || ''}`.trim()).join(', ') || String(x.id) }); continue; }
       const running = x.status === 'running';
@@ -41,15 +45,18 @@
 
   /** Adds stage parts (and a release run's estimate) into one total. */
   function total(parts, extra) {
-    const out = { usd: 0, minutes: 0, items: 0, stages: 0, withoutEstimate: [] };
+    const out = { usd: 0, minutes: 0, items: 0, stages: 0, withoutEstimate: [], tokens: 0, withoutTokens: 0 };
     for (const p of parts) {
       out.usd += p.usd;
+      out.tokens += p.tokens || 0;
+      out.withoutTokens += p.withoutTokens || 0;
       out.minutes += p.minutes;
       out.items += p.items;
       if (p.items) out.stages += 1;
       out.withoutEstimate.push(...p.withoutEstimate);
     }
     out.usd = round(out.usd + (num(extra?.usd) || 0));
+    out.tokens += num(extra?.tokens) || 0;
     out.minutes = round(out.minutes + (num(extra?.minutes) || 0));
     return out;
   }
@@ -58,12 +65,13 @@
     const list = Array.isArray(stages) ? stages : [];
     const parts = list.map(stagePart);
     let spent = 0;
+    let spentTokens = 0; // #143: input + output of the same items
     let approx = false;
     let costed = 0; // #750: the items with a real cost (the header's Spent is "—" without one)
     let since = null;
     for (const x of list.flatMap((s) => (Array.isArray(s.items) ? s.items : []))) {
       // #31: a simulated run spends nothing
-      if (['done', 'parked', 'running', 'waiting_merge'].includes(x.status) && num(x.actualUsd) !== null && !model().isSimulated(x)) { spent += num(x.actualUsd); costed += 1; approx ||= !!x.actualApprox; }
+      if (['done', 'parked', 'running', 'waiting_merge'].includes(x.status) && num(x.actualUsd) !== null && !model().isSimulated(x)) { spent += num(x.actualUsd); spentTokens += num(x.actualTokens) || 0; costed += 1; approx ||= !!x.actualApprox; }
       if (x.origin && (!since || Date.parse(x.origin) < Date.parse(since))) since = x.origin;
     }
     const lines = (Array.isArray(releases) ? releases : []).filter((x) => num(x?.at) !== null && x.at >= 0).sort((a, b) => a.at - b.at);
@@ -74,7 +82,7 @@
       from = line.at + 1;
     }
     if (lines.length) split.push({ after: true, ...total(parts.slice(from)) });
-    return { planned: total(parts), spent: { usd: round(spent), since, items: costed, ...(approx ? { approx } : {}) }, releases: split };
+    return { planned: total(parts), spent: { usd: round(spent), tokens: spentTokens, since, items: costed, ...(approx ? { approx } : {}) }, releases: split };
   }
 
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -96,6 +104,8 @@
       disabled: stages.filter((s) => s.disabled).length,
       left: { items: p.items, stages: p.stages },
       forecast: p.items > p.withoutEstimate.length ? { usd: p.usd, minutes: p.minutes } : null,
+      // #143: the forecast in tokens, null when no item left has a token estimate; withoutTokens: how many have none
+      forecastTokens: p.items > p.withoutTokens ? { tokens: p.tokens, minutes: p.minutes, withoutTokens: p.withoutTokens } : null,
       spent: S.spent.items > 0 ? S.spent : null,
       withoutEstimate: p.withoutEstimate,
     };

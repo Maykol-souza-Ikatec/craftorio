@@ -269,7 +269,8 @@ function withEstimates(roadmap, runs, { issues = [], prices = {} } = {}) {
         // #421: a cut line whose release run has not started yet: that run's estimate (the Roadmap's By release)
         ...(s.release && !s.release.runId ? { release: { ...s.release, estimate: estimateItem({ workflow: RELEASE_WORKFLOW }, runs, { prices, complexity: 1 }) } } : {}),
         estimate: known.length ? {
-          usd: round(known.reduce((a, e) => a + (e.usd || 0), 0)),
+          // #143: null (unknown, #117) when no item's past runs were priced (Codex only), never $0
+          usd: known.some((e) => e.usd != null) ? round(known.reduce((a, e) => a + (e.usd || 0), 0)) : null,
           // #143: only when a past run recorded tokens
           ...(known.some((e) => e.tokens != null) ? { tokens: known.reduce((a, e) => a + (e.tokens || 0), 0) } : {}),
           minutes: timed.length ? Math.max(...timed) : null,

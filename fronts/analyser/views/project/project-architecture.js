@@ -55,16 +55,18 @@
     const map = cur.mapEstimate?.items?.[0];
     const oracle = cur.estimate;
     const simulated = typeof state !== 'undefined' && state.simulationOnly ? ` ${t('project_architecture.simulations_only_no_model')}` : '';
-    // #143 Show costs in: tokens when both parts have them, else US$ as before
-    const unit = typeof state !== 'undefined' ? state?.settings?.costUnit : null;
-    const tokens = unit !== 'dollars' && (!map?.basis || map.tokens != null) && (!oracle || oracle.tokens != null);
-    const amount = (n) => (tokens ? t('usage_widget.tokens_figure', { figure: window.I18n.formatTokens(n) }) : `US$ ${n.toFixed(2)}`);
+    // #143 Show costs in (I18n.costsInTokens): tokens when both parts have them, else US$ as before; a part
+    // whose amount is unknown in that unit (a Codex-only history has no US$) counts as missing, never $0
+    const tokens = window.I18n.costsInTokens(typeof state !== 'undefined' ? state?.settings : null) && (!map?.basis || map.tokens != null) && (!oracle || oracle.tokens != null);
+    const amount = (n) => (tokens ? window.I18n.formatTokenCost(n) : `US$ ${n.toFixed(2)}`);
+    const mapAmount = map?.basis ? (tokens ? map.tokens : map.costUsd) : null;
+    const oracleAmount = oracle ? (tokens ? oracle.tokens : oracle.usd) : null;
     const parts = [];
     let sum = 0;
-    if (map?.basis) { const n = Number(tokens ? map.tokens : map.costUsd) || 0; sum += n; parts.push(t('project_architecture.estimate_map', { count: map.basis, amount: amount(n), minutes: map.minutes })); }
-    if (oracle) { const n = Number(tokens ? oracle.tokens : oracle.usd) || 0; sum += n; parts.push(t('project_architecture.estimate_oracle', { count: oracle.basis, amount: amount(n) })); }
+    if (mapAmount != null) { const n = Number(mapAmount) || 0; sum += n; parts.push(t('project_architecture.estimate_map', { count: map.basis, amount: amount(n), minutes: map.minutes })); }
+    if (oracleAmount != null) { const n = Number(oracleAmount) || 0; sum += n; parts.push(t('project_architecture.estimate_oracle', { count: (tokens && oracle.tokensBasis) || oracle.basis, amount: amount(n) })); }
     if (!parts.length) return { known: false, text: t('project_architecture.no_estimate_yet'), title: t('project_architecture.no_cost_estimate_yet_the_first', { simulated }) };
-    const missing = !map?.basis ? `; ${t('project_architecture.estimate_map_missing')}` : !oracle ? `; ${t('project_architecture.estimate_oracle_missing')}` : '';
+    const missing = mapAmount == null ? `; ${t('project_architecture.estimate_map_missing')}` : oracleAmount == null ? `; ${t('project_architecture.estimate_oracle_missing')}` : '';
     return { known: true, text: `≈ ${amount(sum)}`, title: `${parts.join('; ')}${missing}.${simulated}` };
   }
 
