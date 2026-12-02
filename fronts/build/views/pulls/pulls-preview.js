@@ -619,9 +619,20 @@
     }
     else if (['review', 'inbox'].includes(act)) ui.screen = act;
     else if (act === 'tab') ui.tab = value;
-    else if (act === 'since') { ui.since = value === 'true'; ui.commit = null; }
+    else if (act === 'since') { ui.since = value === 'true'; if (leaveCommit()) return; }
     else if (act === 'file' || act === 'commit' || act === 'viewed' || act === 'commit_clear') { onFilesClick(el, act); return; }
     draw(box);
+  }
+
+  // #227: back to all the PR's changes; an open file whose diff was read only at the chosen commit (a large one) is
+  // read again for the whole PR → true when that read draws the screen
+  function leaveCommit() {
+    if (!ui.commit) return false;
+    ui.commit = null;
+    const p = selected();
+    if (!p || !ui.openFile || knownDiff(detailOf(p), ui.openFile)) return false;
+    loadFileDiff(p, ui.openFile);
+    return true;
   }
 
   // #227: the Files changed and Commits tabs' clicks
@@ -631,7 +642,7 @@
     const path = el.dataset.path;
     if (act === 'viewed') { markViewed(p, path, el.dataset.value === 'true'); return; }
     if (act === 'commit') { loadCommit(p, el.dataset.sha); return; }
-    if (act === 'commit_clear') ui.commit = null;
+    if (act === 'commit_clear' && leaveCommit()) return;
     if (act === 'file') {
       ui.openFile = ui.openFile === path ? null : path;
       ui.fileError = null;
