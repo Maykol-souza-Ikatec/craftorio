@@ -98,7 +98,7 @@
         "packages/shared/security-review*"
       ],
       "budget": {
-        "scenarios": 25,
+        "scenarios": 20,
         "stepDefinitions": 102
       }
     },
@@ -123,7 +123,7 @@
       ],
       "budget": {
         "scenarios": 31,
-        "stepDefinitions": 161
+        "stepDefinitions": 159
       }
     },
     {
@@ -138,7 +138,7 @@
       ],
       "budget": {
         "scenarios": 24,
-        "stepDefinitions": 126
+        "stepDefinitions": 123
       }
     },
     {
@@ -252,7 +252,7 @@
       ],
       "budget": {
         "scenarios": 7,
-        "stepDefinitions": 51
+        "stepDefinitions": 49
       }
     },
     {
@@ -500,7 +500,7 @@
       ],
       "budget": {
         "scenarios": 15,
-        "stepDefinitions": 68
+        "stepDefinitions": 66
       }
     },
     {
@@ -523,7 +523,7 @@
         "fronts/plan/views/mockups/**"
       ],
       "budget": {
-        "scenarios": 23,
+        "scenarios": 18,
         "stepDefinitions": 81
       }
     },
@@ -553,7 +553,7 @@
       ],
       "budget": {
         "scenarios": 10,
-        "stepDefinitions": 92
+        "stepDefinitions": 94
       }
     },
     {
@@ -632,7 +632,7 @@
       ],
       "budget": {
         "scenarios": 15,
-        "stepDefinitions": 70
+        "stepDefinitions": 69
       }
     },
     {
