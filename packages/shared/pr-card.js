@@ -25,7 +25,9 @@
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
   const TEXTS = {
-    ci: (c) => (c.status === 'failed' ? t('pr_card.ci.failed', { jobs: names(c.failed) || '?' })
+    // no CI on a GitLab merge request (#230) speaks of merge requests, not of PRs
+    ci: (c, pr) => (c.status === 'failed' ? t('pr_card.ci.failed', { jobs: names(c.failed) || '?' })
+      : c.status === 'none' && isGitlab(pr?.url) ? t('pr_card.ci.none_mr')
       : ['passed', 'running', 'manual', 'none'].includes(c.status) ? t(`pr_card.ci.${c.status}`) : String(c.status || '')),
     review: (r) => (r.status === 'changes_requested' ? t('pr_card.review.changes_requested', { who: names(r.by) || '?' })
       : ['approved', 'required', 'none'].includes(r.status) ? t(`pr_card.review.${r.status}`) : String(r.status || '')),
@@ -54,7 +56,7 @@
     return KEYS.map((key) => ({
       key,
       label: t(`pr_card.${key}`),
-      text: key === 'result' ? resultText(pr.result, fork) : pr[key] ? TEXTS[key](pr[key]) : '',
+      text: key === 'result' ? resultText(pr.result, fork) : pr[key] ? TEXTS[key](pr[key], pr) : '',
       tone: TONES[key](pr[key]),
     }));
   }
