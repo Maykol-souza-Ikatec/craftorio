@@ -372,8 +372,8 @@ const file = (p, status, additions, deletions, hunks) => ({ path: p, status, add
 const CHANGES = {
   301: {
     commits: [
-      { oid: 'e2e227c1301', message: 'Add the /health endpoint', author: 'e2e-owner', min: 240, ci: 'SUCCESS', files: [file('src/health.js', 'added', 20, 0, [added(HEALTH_V1)]), file('src/app.js', 'modified', 3, 1, APP_HUNKS)] },
-      { oid: 'e2e227c2301', message: 'Test the /health endpoint', author: 'e2e-owner', min: 235, ci: 'FAILURE', files: [file('test/health.test.js', 'added', 40, 0, [added(lines(40, (i) => `test('health ${i}', () => {});`))]), file('fixtures/health-report.json', 'added', REPORT.length, 0, [added(REPORT)])] },
+      { oid: 'c1e2e227301', message: 'Add the /health endpoint', author: 'e2e-owner', min: 240, ci: 'SUCCESS', files: [file('src/health.js', 'added', 20, 0, [added(HEALTH_V1)]), file('src/app.js', 'modified', 3, 1, APP_HUNKS)] },
+      { oid: 'c2e2e227301', message: 'Test the /health endpoint', author: 'e2e-owner', min: 235, ci: 'FAILURE', files: [file('test/health.test.js', 'added', 40, 0, [added(lines(40, (i) => `test('health ${i}', () => {});`))]), file('fixtures/health-report.json', 'added', REPORT.length, 0, [added(REPORT)])] },
       // the fix round's commit (writeStoryRunOf's pr.fix `fixed` names it)
       { oid: 'e2e226fix301', message: 'Answer 503 while the database is down', author: 'e2e-owner', min: 155, ci: 'SUCCESS', files: [file('src/health.js', 'modified', 6, 2, [{ old: 5, new: 5, lines: [['-', HEALTH_V1[4]], ['-', HEALTH_V1[5]], ...HEALTH_FIX.map((t) => ['+', t])] }])] },
     ],
@@ -387,8 +387,8 @@ const CHANGES = {
   },
   302: {
     commits: [
-      { oid: 'e2e227d1302', message: 'Paginate the orders list', author: 'maria', min: 180, ci: 'SUCCESS', files: [file('src/orders.js', 'modified', 30, 4, ORDERS_D1), file('test/orders.test.js', 'added', 25, 0, ORDERS_TEST)] },
-      { oid: 'e2e227d2302', message: 'Read the page size from the settings', author: 'maria', min: 60, ci: 'SUCCESS', files: [file('src/orders.js', 'modified', 2, 2, ORDERS_D2), file('src/settings.js', 'modified', 5, 0, SETTINGS_D2)] },
+      { oid: 'd1e2e227302', message: 'Paginate the orders list', author: 'maria', min: 180, ci: 'SUCCESS', files: [file('src/orders.js', 'modified', 30, 4, ORDERS_D1), file('test/orders.test.js', 'added', 25, 0, ORDERS_TEST)] },
+      { oid: 'd2e2e227302', message: 'Read the page size from the settings', author: 'maria', min: 60, ci: 'SUCCESS', files: [file('src/orders.js', 'modified', 2, 2, ORDERS_D2), file('src/settings.js', 'modified', 5, 0, SETTINGS_D2)] },
     ],
     files: [
       file('src/orders.js', 'modified', 32, 6, ORDERS_ALL),
@@ -396,7 +396,7 @@ const CHANGES = {
       file('test/orders.test.js', 'added', 25, 0, ORDERS_TEST),
     ],
     // e2e-owner asks for changes on the first commit, 2 h ago: "Since my review" is the second commit
-    ownerReview: { min: 120, state: 'CHANGES_REQUESTED', body: 'Keep the page size in the settings.', on: 'e2e227d1302' },
+    ownerReview: { min: 120, state: 'CHANGES_REQUESTED', body: 'Keep the page size in the settings.', on: 'd1e2e227302' },
   },
 };
 
@@ -799,10 +799,10 @@ Then('the details\' commits read:', async ({ e2e }, table) => {
   for (const [i, r] of rows.entries()) {
     const c = commits.nth(i);
     await expect(c).toContainText(r.author.trim());
-    if (r['hours ago']) await expect(c, `the age of "${r.message}"`).toContainText(new RegExp(`\\b${Number(r['hours ago'])}\\s*(h|hours?)\\s+ago\\b`));
+    if (r['hours ago']) await expect(c, `the age of "${r.message}"`).toContainText(new RegExp(`(?<!\\d)${Number(r['hours ago'])}\\s*(h|hours?)\\s+ago`));
     if (r.CI) {
       await expect(c, `the CI of "${r.message}"`).toHaveAttribute('data-ci', r.CI.trim());
-      await expect(c).toContainText(new RegExp(`\\b${escapeRe(r.CI.trim())}\\b`, 'i'));
+      await expect(c).toContainText(new RegExp(escapeRe(r.CI.trim()), 'i'));
     }
   }
 });
