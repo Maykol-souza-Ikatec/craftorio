@@ -173,6 +173,23 @@ test('#217 the testing docs say where a new scenario goes: its suite folder and 
   assert.match(suitesDoc, /@screen-/);
 });
 
+test('#217 the documented anchored --grep selects one suite\'s scenarios only (run, not run-pull-requests or runs-list)', () => {
+  const doc = fs.readFileSync(path.join(ROOT, 'docs', 'agents', 'testing', 'e2e-suites.md'), 'utf8');
+  const m = /--grep "@screen-run(\(\?![^"]*\))"/.exec(doc);
+  assert.ok(m, 'e2e-suites.md shows the anchored grep for @screen-run');
+  const anchor = m[1];
+  const inv = loadInventory().inventory({ root: ROOT });
+  // Playwright's --grep is a regex over the test's title and tags
+  const tagsOf = (sc) => screenTags(sc.tags).join(' ');
+  for (const s of readSuites()) {
+    const re = new RegExp(`@screen-${s.suite.replace(/[-]/g, '\\-')}${anchor}`);
+    const picked = inv.scenarios.filter((sc) => re.test(tagsOf(sc)));
+    const foreign = picked.filter((sc) => sc.suite !== `${s.front}/${s.suite}`).map((sc) => `${sc.suite}: ${sc.name}`);
+    assert.deepEqual(foreign.slice(0, 5), [], `${s.front}/${s.suite}: the anchored grep picks other suites`);
+    assert.equal(picked.length, inv.scenarios.filter((sc) => sc.suite === `${s.front}/${s.suite}`).length, `${s.front}/${s.suite}: the grep picks all its scenarios`);
+  }
+});
+
 // The inventory and the check on a fixture
 
 test('#217 the inventory assigns a feature file to a suite by its folder (no features list)', () => {
