@@ -397,7 +397,9 @@ module.exports = {
   'run:stop': { setup: run, arg: ({ runId }) => ({ runId }), invalid: BAD_RUN },
   // #154: the Security tab on the contract project (a plain folder: no tool applies, no finding)
   'security:acceptRisk': { setup: project, arg: ({ projectId }) => ({ projectId, findingId: '0000000000000000', reason: 'Not reachable', days: 30 }), status: 400, invalid: BAD_PROJECT },
-  'security:createIssue': { setup: project, arg: ({ projectId }) => ({ projectId, findingId: '0000000000000000' }), status: 400, invalid: BAD_PROJECT },
+  // #203: a non-blocking code review note filed in the tab "from the review" (no repository: kept private)
+  'security:addReviewFinding': { setup: project, arg: ({ projectId }) => ({ projectId, runId: null, finding: { cwe: 'CWE-639', severity: 'medium', confidence: 'medium', exploit: 'A signed-in user reads another user\'s record by id.', file: 'src/routes/records.js', line: 12, fix: 'Check the record owner.' } }), invalid: BAD_PROJECT },
+  'security:createIssue':{ setup: project, arg: ({ projectId }) => ({ projectId, findingId: '0000000000000000' }), status: 400, invalid: BAD_PROJECT },
   // #170: one issue for a package; no finding on the contract project
   'security:createPackageIssue': { setup: project, arg: ({ projectId }) => ({ projectId, findingIds: ['0000000000000000'] }), status: 400, invalid: BAD_PROJECT },
   'security:findings': { setup: project, arg: ({ projectId }) => ({ projectId }), invalid: BAD_PROJECT },
