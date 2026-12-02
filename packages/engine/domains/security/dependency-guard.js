@@ -33,6 +33,7 @@ const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const { engineGitEnv, withSafeGit } = require('../../engine/engine-git');
+const { pool } = require('../machine/pool');
 const { approvedScriptSpecs } = require('./allow-scripts');
 const { LOCK_PREFIX, lockEntries } = require('../project/lock-entries');
 const { writeFileAtomic } = require('../workspace/state-file');
@@ -351,21 +352,6 @@ function statusOf(packages, unchecked) {
   const open = packages.filter((p) => !p.approved);
   if (unchecked && open.length) return 'gate';
   return open.some((p) => (p.direct && p.change === 'added') || p.warnings.length) ? 'gate' : 'pass';
-}
-
-// fn over each item, at most `limit` at a time, in order; stops starting new ones once `signal` aborts
-async function pool(items, limit, fn, signal) {
-  const out = new Array(items.length);
-  let next = 0;
-  const worker = async () => {
-    while (next < items.length) {
-      if (signal?.aborted) throw signal.reason || new Error('aborted');
-      const i = next++;
-      out[i] = await fn(items[i]);
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
-  return out;
 }
 
 const REGISTRY_CONCURRENCY = 8;

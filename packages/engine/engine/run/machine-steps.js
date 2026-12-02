@@ -689,15 +689,18 @@ const methods = {
   // workflow sends an environment failure to its check_environment gate, never back to develop). #50: without a
   // command and a `check` script, the linter and type checker found in the project, one log each, their findings
   // against the run's base checkout (suiteBase, prepared only when one fails); the output's `notes` go to the log.
-  // #235: `guards` (rendered, relative to dir) names a guard list whose test files run too: a failing one is a rule finding.
+  // #235: `guards` (rendered, relative to dir) names a guard list whose test files run too, the run's test workers
+  // at a time: a failing one is a rule finding. A simulated run runs none (#705: its checks stay trivial).
   async runCheckStep(step, st) {
-    const [command, guards] = [step.command, step.guards].map((v) => (v ? render(String(v), this.ctx).trim() : ''));
+    const [command, listed] = [step.command, step.guards].map((v) => (v ? render(String(v), this.ctx).trim() : ''));
+    const guards = this.machine?.simulated ? '' : listed;
     const timeoutMs = step.timeout ? parseDuration(render(String(step.timeout), this.ctx).trim(), undefined) : undefined;
     const dir = step.dir ? render(String(step.dir), this.ctx).trim() : this.ctx.worktree_dir;
     const logFile = path.join(this.runDir, 'logs', `check-${st.visits}.log`);
     const onLog = ({ command: cmd, logFile: log }) => this.emitEvent('step.log', { step_id: step.id, path: `logs/${path.basename(log)}`, command: cmd });
     const baseCheckout = step.dir ? null : () => this.suiteBase();
-    const output = { ...(await checkStep.runCheck({ baseCheckout, dir, command, guards, logFile, env: { ...childEnv(process.env, { passthrough: this.envPassthrough() }), ...capabilities.AGENT_ENV, ...(this.buildEnv || {}) }, timeoutMs, signal: this.abort.signal, sweep: !step.dir && !!this.worktree?.dir, onLog })), round: st.visits };
+    const output = { ...(await checkStep.runCheck({ baseCheckout, dir, command, guards, logFile, env: { ...childEnv(process.env, { passthrough: this.envPassthrough() }), ...capabilities.AGENT_ENV, ...(this.buildEnv || {}) }, testWorkers: this.workers?.testWorkers, timeoutMs, signal: this.abort.signal, sweep: !step.dir && !!this.worktree?.dir, onLog })), round: st.visits };
+    if (listed && !guards) output.message = `${output.message}\nGuards of ${listed} not run: a simulated run.`;
     const cause = 'cause' in output && output.cause;
     const log = (message) => this.emitEvent('log', { level: output.status === 'fail' ? 'warn' : 'info', kind: 'check', step_id: step.id, status: output.status, message: `${step.id}: ${message}` });
     log(cause || output.message.split('\n')[0]);

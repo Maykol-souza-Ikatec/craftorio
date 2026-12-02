@@ -45,7 +45,7 @@ The affected tests, the slow suite and who runs what (#212); reading a session s
   scoped round runs them too. Add a guard there (an existing, fast `*.test.js`, one per line, sorted);
   a project without the file has no guards. #235: the AI Development workflows' `rule_check` runs
   the same list before the review (`guards: test/guards.json`, `check-step.js`), so a broken guard goes
-  back to develop without a suite round; keep the list under a minute (no `slow/` file, no `tsc` run).
+  back to develop without a suite round; keep the whole list under a minute (no `slow/` file).
 - **Pre-existing against the last green base (#736)**: a failure red on the run and on the current base
   is pre-existing only when it fails on the base's last green commit too (the base health's
   `lastGreen`, checked out as `<worktreesDir>/<run_id>-green`, log `suite-<round>-last-green.log`,

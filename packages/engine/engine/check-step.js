@@ -24,14 +24,12 @@
 'use strict';
 
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
 const I18n = require('@craftorio/shared/i18n');
 const { checksOff } = require('@craftorio/shared/run-inputs');
-const {
-  quoteArg,
-  shQuote,
-} = require('../domains/machine/shell');
+const { CONSTANTS: MACHINE } = require('../domains/machine/machine-profile');
+const { pool } = require('../domains/machine/pool');
+const { shellArg } = require('../domains/machine/shell');
 const { guardFiles } = require('./affected-tests');
 const { compareFindings, parseFindings } = require('./check-findings');
 const { foundChecks } = require('./check-tools');
@@ -228,39 +226,36 @@ async function runFound({ base, checks, looked_for: lookedFor = [], rewrites }, 
 // the command's own tree is still stopped, never the other processes running from dir (#705)
 // run, platform (#67): the child process and the platform, as runSuite's
 // guards (#235): the path of a guard list (relative to dir, as test/guards.json); its test files run after the command
-async function runCheck({ guards = '', ...opts }) {
+// testWorkers (#235): how many guards run at once, the run's test workers (machine-profile.js, #367, as the suite's)
+async function runCheck({ guards = '', testWorkers = null, ...opts }) {
   const out = await runRuleChecks(opts);
   // a checkout missing, checks turned off or an environment failure: no guard to run
   const { dir } = opts;
   if (!guards || !dir || !fs.existsSync(dir) || checksOff(opts.command) || out.failure_kind === 'environment') return out;
   const { env = process.env, logFile, onLog = null, platform = process.platform, run = runCommand, signal, sweep = true, timeoutMs = DEFAULT_TIMEOUT_MS } = opts;
-  const results = await runGuards(dir, guards, { env, logFile, onLog, platform, run, signal, timeoutMs });
+  const results = await runGuards(dir, guards, { env, logFile, onLog, platform, run, signal, testWorkers, timeoutMs });
   if (sweep && results.length) await stopProcessesIn(dir).catch(() => []);
   return withGuards(out, guards, results);
 }
 
-// #235: every guard file of the list, a few at a time (one log and one `node --test` each, so a failure is
-// named by its file), never swept one by one: the others are still running from dir
-async function runGuards(dir, list, { env, logFile, onLog, platform, run, signal, timeoutMs }) {
+// #235: every guard file of the list, the run's test workers at a time (one log and one `node --test` each, so a
+// failure is named by its file), never swept one by one: the others are still running from dir
+async function runGuards(dir, list, { env, logFile, onLog, platform, run, signal, testWorkers, timeoutMs }) {
   const files = guardFiles(dir, list);
-  const quote = platform === 'win32' ? (a) => quoteArg(a, { once: true }) : shQuote;
-  const results = [];
-  let next = 0;
-  const worker = async () => {
-    while (next < files.length && !signal?.aborted) {
-      const i = next++;
-      const command = `node --test ${quote(files[i])}`;
-      const log = logFile.replace(/(\.log)?$/, `-guard-${i + 1}.log`);
-      fs.mkdirSync(path.dirname(log), { recursive: true });
-      fs.rmSync(log, { force: true });
-      onLog?.({ command, logFile: log });
-      const r = await run({ command, cwd: dir, env, timeoutMs, signal, logFile: log, sweep: false });
-      const lines = r.code === 0 ? [] : findingLines(readLog(log)).filter((l) => !STACK_NOISE.test(l));
-      results[i] = { file: files[i], log, code: r.code, why: whyOf(r, timeoutMs), lines };
-    }
+  const one = async (file, i) => {
+    const command = `node --test ${shellArg(file, platform)}`;
+    const log = logFile.replace(/(\.log)?$/, `-guard-${i + 1}.log`);
+    fs.mkdirSync(path.dirname(log), { recursive: true });
+    fs.rmSync(log, { force: true });
+    onLog?.({ command, logFile: log });
+    const r = await run({ command, cwd: dir, env, timeoutMs, signal, logFile: log, sweep: false });
+    const lines = r.code === 0 ? [] : findingLines(readLog(log)).filter((l) => !STACK_NOISE.test(l));
+    return { file, log, code: r.code, why: whyOf(r, timeoutMs), lines };
   };
-  const workers = Number(env.CRAFTORIO_TEST_WORKERS) || Math.max(2, Math.min(4, os.cpus().length - 1));
-  await Promise.all(Array.from({ length: Math.min(workers, files.length) }, worker));
+  const workers = Math.floor(Number(testWorkers)) || MACHINE.UNKNOWN_TEST_WORKERS;
+  const results = [];
+  // aborted (the run stopped): the guards already done, none started after
+  await pool(files, workers, async (file, i) => { results[i] = await one(file, i); }, signal).catch(() => null);
   return results.filter(Boolean);
 }
 

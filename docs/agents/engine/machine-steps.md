@@ -134,12 +134,12 @@ The steps without an agent besides the suite (the SDLC post-flow's `record_docs`
   fails is compared with the run's base (`suiteBase`, `check-findings.js`): only new findings fail the step, `notes`
   says the rest, what cannot be compared is reported without blocking. `dir` (a template, #63) runs it in another folder,
   for a workflow without a worktree (backlog-refresh's `repository` step); that folder is never swept. `guards`
-  (a template, #235; `test/guards.json` in the AI Development workflows' `rule_check`) names a guard list
-  relative to that folder: after the command each test file runs with `node --test`, a few at a time, one log
-  each (`check-<visit>-guard-<n>.log`); a failing guard is a rule finding (back to develop before the review),
-  the message naming the guard and its own message (`guards_failed`); checks off, no checkout or an environment
-  failure run none. It runs in a mock run too (a local, free check, like the test id step). Output `{ kind: 'check',
-  status: pass | fail | skipped, command, findings, message, round }`: `findings` are the command's last 40 lines, `skipped` when there is no checkout or no command. A missing command is an environment
+  (#235; `test/guards.json` in the AI Development `rule_check`): after the command, each test file of that list
+  runs with `node --test`, the run's test workers at a time, log `check-<visit>-guard-<n>.log`; a failing guard
+  is a rule finding naming it (`guards_failed`); checks off, no checkout, an environment failure or a simulated
+  run run none. The command runs in a mock run too (local and free, like the test id step). Output `{ kind:
+  'check', status: pass | fail | skipped, command, findings, message, round }`: `findings` are the command's
+  last 40 lines, `skipped` when there is no checkout or no command. A missing command is an environment
   failure (#30): exit code 127 or the shell's own line, and on Windows (exit code 1, a translated text) the
   command's program, or the one its npm script starts, found nowhere (#67, `packages/engine/engine/command-missing.js`).
   feature, fix and refactor (#50) and ai-development-local-hero run it as `rule_check` after each develop

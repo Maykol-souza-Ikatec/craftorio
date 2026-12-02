@@ -13,6 +13,7 @@
 //   line cmd.exe parses once (a project's own command run with `shell: true`, #649).
 // - shQuote(s) / psQuote(s): a single-quoted literal for a POSIX shell (a quote inside closes,
 //   escapes and reopens it) and for PowerShell (a quote inside is doubled).
+// - shellArg(s, platform): one argument of a line run with `shell: true`: quoteArg once on Windows, shQuote elsewhere.
 //
 // Escaping (the scheme of cross-spawn): each argument is quoted for the child's own parser (MSVCRT:
 // backslashes before a quote and at the end doubled, quotes as \"), then every cmd.exe
@@ -39,6 +40,9 @@ function cmdLine(file, args = []) {
 
 const shQuote = (s) => `'${String(s).replace(/'/g, "'\\''")}'`;
 const psQuote = (s) => `'${String(s).replace(/'/g, "''")}'`;
+// one argument of a project's own command line run with `shell: true` (#649, #235): cmd.exe parses it once
+// on Windows, /bin/sh elsewhere
+const shellArg = (s, platform = process.platform) => (platform === 'win32' ? quoteArg(s, { once: true }) : shQuote(s));
 
 function runShim(file, args = [], opts = {}) {
   if (!isShim(file)) return spawn(file, args, { ...opts, shell: false });
@@ -58,5 +62,6 @@ module.exports = {
   psQuote,
   quoteArg,
   runShim,
+  shellArg,
   shQuote,
 };

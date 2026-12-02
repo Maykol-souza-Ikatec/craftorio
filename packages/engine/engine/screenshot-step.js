@@ -31,9 +31,8 @@ const evidence = require('../domains/evidence/evidence');
 const { readRepoConfig } = require('../domains/local/local-preview');
 const { killTree, OWN_GROUP, resolveCommand } = require('./providers');
 const {
-  quoteArg,
   runShim,
-  shQuote,
+  shellArg,
 } = require('../domains/machine/shell');
 const { readChecks, screenChecks } = require('./ui-review-checks');
 const {
@@ -112,8 +111,7 @@ function captureSource(dir) {
 // `<command> -- <args>` for the shell, each argument quoted (cmd.exe on Windows, parsed once, its
 // metacharacters ^-escaped: shell.js; /bin/sh elsewhere)
 function shellLine(command, args) {
-  const quote = process.platform === 'win32' ? (a) => quoteArg(a, { once: true }) : shQuote;
-  return `${command} -- ${args.map(quote).join(' ')}`;
+  return `${command} -- ${args.map((a) => shellArg(a)).join(' ')}`;
 }
 
 // The capture's child: `npm run screenshot -- <args>` (through the npm shim), any other command
