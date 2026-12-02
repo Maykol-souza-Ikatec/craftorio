@@ -34,6 +34,14 @@ Given('this computer cannot encrypt the engine token', async ({ e2e }) => {
   });
 });
 
+// #221: a host with no keyring (WSL, CI) reads no encryption: the scenario says this computer has it
+Given('this computer can encrypt the engine token', async ({ e2e }) => {
+  await e2e.app.evaluate(({ safeStorage }) => {
+    safeStorage.isEncryptionAvailable = () => true;
+    safeStorage.isAsyncEncryptionAvailable = async () => true;
+  });
+});
+
 // "I open the engine connection page" is defined once, in remote-engine.steps.js (shared with #480)
 When('I choose a remote engine on the engine connection page', async ({ e2e }) => {
   const win = connectionWindow(e2e);

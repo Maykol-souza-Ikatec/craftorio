@@ -171,6 +171,8 @@ Then('the gate card is still in view with its choices enabled', async ({ e2e }) 
   expect(await choices.count()).toBeGreaterThanOrEqual(2);
   for (const choice of await choices.all()) {
     await expect(choice).toBeEnabled();
+    // a docked drawer narrows the run area: the choices may sit below the card's scroll (#221)
+    await choice.scrollIntoViewIfNeeded();
     const onTop = await choice.evaluate((el) => {
       const r = el.getBoundingClientRect();
       const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
@@ -571,11 +573,16 @@ Then('the run\'s step {string} is run by the agent {string}', async ({ e2e }, st
   await expect.poll(async () => (await stepLines(e2e.window)).find((l) => l[0] === step)?.[1] || '', { timeout: LOAD_TIMEOUT }).toBe(agent);
 });
 
-// the chat's "<step> failed: <error>" line (data-testid run-chat-fail, NEW: runchat.js's `fail` item)
-const failLine = (page, step) => page.getByTestId('run-chat-fail').filter({ visible: true }).filter({ hasText: new RegExp(`^${escRe(step)} failed:`) }).first();
+// the chat's "<time> <step> failed: <error>" line (data-testid run-chat-fail, runchat.js's `fail` item); it
+// folds into the step's closed events group (run-chat-events), opened here, and the step reads "Warm up"
+const failLine = (page, step) => page.getByTestId('run-chat-fail').filter({ hasText: new RegExp(`${escRe(step)} failed:`, 'i') }).first();
 
 Then('the run chat says that {string} failed', async ({ e2e }, step) => {
-  await expect(failLine(e2e.window, step)).toBeVisible({ timeout: LOAD_TIMEOUT });
+  const line = failLine(e2e.window, step);
+  await expect(line).toBeAttached({ timeout: LOAD_TIMEOUT });
+  const group = e2e.window.getByTestId('run-chat-events').filter({ has: line }).first();
+  if ((await group.count()) && !(await group.evaluate((d) => d.open))) await group.locator('summary').click();
+  await expect(line).toBeVisible({ timeout: LOAD_TIMEOUT });
 });
 
 Then('the run chat shows the step {string} after the failure of {string}', async ({ e2e }, step, failed) => {

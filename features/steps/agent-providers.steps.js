@@ -47,7 +47,8 @@ const providerModel = (s) => {
   return { provider, model };
 };
 // text that names both the provider and the model, in any separator
-const namesBoth = ({ provider, model }) => new RegExp(`${escRe(provider)}[\\s\\S]*${escRe(model)}`);
+// (the run chat shows the CLI's short name, "Claude · <model>", #117: the provider is matched in any case)
+const namesBoth = ({ provider, model }) => new RegExp(`${escRe(provider)}[\\s\\S]*${escRe(model)}`, 'i');
 
 // ---- the Start panel's "Agents" section -------------------------------------------------------------
 

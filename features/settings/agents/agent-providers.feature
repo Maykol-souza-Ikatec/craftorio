@@ -8,14 +8,14 @@ Feature: Agent providers per run, and their fallbacks
   answered each turn and every fallback with its reason, and a notification tells the owner. With no
   fallback left the run fails as before, with the provider's message.
 
-  # feature's "Reviewer" runs on claude, claude-opus-5-5, effort high; its "Developer" on claude,
+  # feature's "Reviewer" runs on claude, claude-fable-5-2, effort high (workflows/feature.yaml); its "Developer" on claude,
   # claude-opus-5-5 (the workflow's defaults). Validation "Validated" stops the run at its
   # "Developer check" gate right after Develop (#777: features/support/workflows.js).
-  @issue-262 @quarantine
+  @issue-262
   Scenario: The Start panel lists the workflow's agents with their defaults, and a change applies to that run only
     Given the app is open
     When I choose the workflow "feature" in the Start panel
-    Then the Start panel's agent "Reviewer" runs on "claude" with the model "claude-opus-5-5" and the effort "high"
+    Then the Start panel's agent "Reviewer" runs on "claude" with the model "claude-fable-5-2" and the effort "high"
     And the Start panel's agent "Developer" runs on "claude" with the model "claude-opus-5-5"
     When I set the Start panel's agent "Developer" to "codex" with the model "gpt-6-luna"
     And I pick "Validated" for "Validation"

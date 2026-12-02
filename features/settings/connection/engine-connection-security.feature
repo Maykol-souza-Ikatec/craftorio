@@ -19,9 +19,10 @@ Feature: Engine connection security
     Then the engine connection page warns that the token is stored unencrypted
     And the engine connection page does not say the token is kept encrypted
 
-  @issue-479 @quarantine
+  @issue-479
   Scenario: With encryption on this computer, the engine connection page shows no unencrypted-token warning
     Given the app is open
+    And this computer can encrypt the engine token
     When I open "Settings" in the sidebar
     And I open the "Execution" settings tab
     And I open the engine connection page

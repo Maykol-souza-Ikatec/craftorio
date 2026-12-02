@@ -21,11 +21,12 @@ Feature: The account
     Then the account panel shows "Ada Lovelace" and "ada@example.com" without a trial or a plan
     And no screen of the menu mentions a trial or a plan
 
-  @quarantine
   Scenario: An account whose old trial has ended does not stop a run
     Given the app is open
     And I am signed in as "Ada Lovelace" with the email "ada@example.com" and an ended trial
     Then the Start a workflow button is enabled
-    When I start a simulated run with the task "Add a /health endpoint"
+    When I open the Start panel
+    And I pick "Validated" for "Validation"
+    And I start a simulated run with the task "Add a /health endpoint"
     Then the run is running
     And a gate card waits for my approval

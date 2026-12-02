@@ -506,7 +506,9 @@ When("I open the roadmap's ⋮ menu", async ({ e2e }) => {
 });
 
 Then("the roadmap's menu offers {string}, focused", async ({ e2e }, name) => {
-  const entry = rmMenu(e2e.window).getByRole('menuitem', { name, exact: true });
+  // #750 put the "Simulated" switch (a menuitemcheckbox) first when Resume is allowed
+  const menu = rmMenu(e2e.window);
+  const entry = menu.getByRole('menuitem', { name, exact: true }).or(menu.getByRole('menuitemcheckbox', { name, exact: true }));
   await expect(entry).toBeVisible();
   await expect(entry).toBeFocused();
 });
@@ -746,7 +748,10 @@ Then('the pipeline of the roadmap item {string} shows done stations, then one ru
   const states = await stations(e2e.window, title).evaluateAll((els) => els.map((el) => el.getAttribute('data-state')));
   const running = states.indexOf('running');
   expect(running, `a done station before the running one in ${states.join(', ')}`).toBeGreaterThan(0);
-  expect(states.slice(0, running).every((s) => s === 'done'), `only done stations before the running one: ${states.join(', ')}`).toBe(true);
+  // a station the run went past without entering is skipped (#168)
+  const before = states.slice(0, running);
+  expect(before.every((s) => s === 'done' || s === 'skipped'), `only done or skipped stations before the running one: ${states.join(', ')}`).toBe(true);
+  expect(before, `a done station before the running one: ${states.join(', ')}`).toContain('done');
   expect(states.slice(running + 1).every((s) => s === 'todo' || s === 'gate'), `only stations to do after the running one: ${states.join(', ')}`).toBe(true);
 });
 
@@ -1059,7 +1064,8 @@ Then('the roadmap bar shows no pausing badge', async ({ e2e }) => {
 Then('the roadmap pauses with {string}', async ({ e2e }, text) => {
   const page = e2e.window;
   await expect(stateDot(page)).toHaveAttribute('data-state', 'paused', { timeout: RUN_TIMEOUT });
-  await expect(rmBar(page)).toContainText(text);
+  // #750: the pause note is in the header's activity band, not in the bar
+  await expect(rmHead(page)).toContainText(text);
 });
 
 // ---- #395: move on past an item waiting at a human gate ---------------------------------------------
@@ -1114,7 +1120,7 @@ Then('the roadmap item {string} offers {string} on its card', async ({ e2e }, ti
   // what the owner must do about a run (Move on, Retry, Skip) is on the row itself; "Start Test" is in its open row
   if (!await button.isVisible()) await openRow(item, LOAD_TIMEOUT);
   await expect(button).toBeEnabled({ timeout: LOAD_TIMEOUT });
-  if (name === 'Move on') await expect(button).toHaveAttribute('data-testid', 'roadmap-item-move-on');
+  if (name === 'Move on without it') await expect(button).toHaveAttribute('data-testid', 'roadmap-item-move-on');
 });
 
 Then('the confirm dialog says the next stage starts without the parked change', async ({ e2e }) => {
@@ -1134,7 +1140,7 @@ Then('the roadmap item {string} is parked at {string}', async ({ e2e }, title, g
   const item = roadmapItem(e2e.window, title);
   await expect(item).toHaveAttribute('data-status', 'parked', { timeout: LOAD_TIMEOUT });
   await expect(parkedLine(e2e.window, title)).toHaveText(new RegExp(`Parked at ${escapeRe(gate)}`));
-  await expect(item.getByRole('button', { name: 'Move on', exact: true })).toHaveCount(0);
+  await expect(item.getByRole('button', { name: 'Move on without it', exact: true })).toHaveCount(0);
 });
 
 Then('the roadmap bar counts {string}', async ({ e2e }, text) => {
@@ -1148,6 +1154,9 @@ Then('the roadmap bar shows no parked count', async ({ e2e }) => {
 // the card's "Parked at <gate>" line is a link to the run, at its gate
 When('I open the gate of the parked roadmap item {string}', async ({ e2e }, title) => {
   const line = parkedLine(e2e.window, title);
+  await expect(line).toBeAttached({ timeout: LOAD_TIMEOUT });
+  // the parked line sits in the card's open row (as "Start Test" does)
+  if (!await line.isVisible()) await openRow(roadmapItem(e2e.window, title), LOAD_TIMEOUT);
   await expect(line).toBeVisible({ timeout: LOAD_TIMEOUT });
   await line.scrollIntoViewIfNeeded();
   // the line itself is the link, or it holds one

@@ -212,7 +212,7 @@ Then('the project\'s Workflows block offers {string}', async ({ e2e }, label) =>
 // A project page's "Ways of working" button opens a drawer that runs the seeds/ways-of-working analysis
 // (its cost shown first, like Projects › Architecture's analysis), shows the inferred profile with its
 // evidence, asks the open questions, proposes a workflow set, and writes it to the repository only on
-// "Write to the repository" (.multiagent/workflows/ + .multiagent/project.yaml, not committed).
+// "Write to the repository" (.craftorio/workflows/ + .craftorio/project.yaml, not committed).
 //
 // What the screens expose (the renderer's contract for these steps):
 // - data-testid="project-ways-of-working": the project page's button that opens the interview;
@@ -226,17 +226,17 @@ Then('the project\'s Workflows block offers {string}', async ({ e2e }, label) =>
 //   "Budget per issue", "Screenshots", "Review rigour", "Release style"), holding one control (a select,
 //   a text/number field, or radios/checkboxes) set to the profile's default and enabled;
 // - data-testid="ways-of-working-proposed": the proposed set; one data-testid="ways-of-working-proposed-workflow"
-//   per workflow, data-category="intake|development|release" and data-name="<workflow name>";
+//   per workflow, data-category="development|fix|release" and data-name="<workflow name>";
 // - the buttons "Open in Builder" / "Write to the repository" (data-testid="ways-of-working-open-builder"
 //   / "ways-of-working-write"); the Builder's "Workflow name" field then holds the development workflow's name;
 // - data-testid="project-repository-workflow": on the project page, one per workflow the repository's
-//   .multiagent/ declares (written by the interview, even uncommitted), its text holding the workflow's name.
+//   .craftorio/ declares (written by the interview, even uncommitted), its text holding the workflow's name.
 // The demo project's folder is made a git repository (fixed identity, no machine config) with a few
 // commits of one author on main, then the app reloads; the analysis's runs are seen in the scratch
 // workspace's runs/ folder (their records name the ways-of-working seed).
 
 const ANALYSIS_TIMEOUT = 60000;
-const CATEGORIES = ['intake', 'development', 'release'];
+const CATEGORIES = ['development', 'fix', 'release'];
 const projectPageOf = (page) => visible(page.getByTestId('project-page')).first();
 const interview = (page) => visible(page.getByTestId('ways-of-working-drawer')).first();
 const interviewPart = (page, id) => visible(interview(page).getByTestId(id)).first();
@@ -325,7 +325,7 @@ Then('the interview asks {string}, {string}, {string}, {string} and {string}, ea
   }
 });
 
-Then('the interview proposes an {string}, a {string} and a {string} workflow', async ({ e2e }, c1, c2, c3) => {
+Then('the interview proposes a {string}, a {string} and a {string} workflow', async ({ e2e }, c1, c2, c3) => {
   const categories = [c1, c2, c3];
   const set = interviewPart(e2e.window, 'ways-of-working-proposed');
   await expect(set).toBeVisible({ timeout: ANALYSIS_TIMEOUT });
@@ -355,24 +355,24 @@ Then('the Builder shows the proposed {string} workflow', async ({ e2e }, categor
 
 Then('the project\'s repository has no workflows from the interview', async ({ e2e }) => {
   const folder = demoFolder(e2e);
-  expect(fs.existsSync(path.join(folder, '.multiagent', 'workflows')), '.multiagent/workflows/ in the repository').toBe(false);
-  expect(fs.existsSync(path.join(folder, '.multiagent', 'project.yaml')), '.multiagent/project.yaml in the repository').toBe(false);
+  expect(fs.existsSync(path.join(folder, '.craftorio', 'workflows')), '.craftorio/workflows/ in the repository').toBe(false);
+  expect(fs.existsSync(path.join(folder, '.craftorio', 'project.yaml')), '.craftorio/project.yaml in the repository').toBe(false);
   await expect(visible(e2e.window.getByTestId('project-repository-workflow'))).toHaveCount(0);
 });
 
 Then('the project\'s repository holds the proposed workflows and their manifest, not committed', async ({ e2e }) => {
   const folder = demoFolder(e2e);
-  const manifest = path.join(folder, '.multiagent', 'project.yaml');
-  await expect.poll(() => fs.existsSync(manifest), { timeout: LOAD_TIMEOUT, message: '.multiagent/project.yaml written' }).toBe(true);
+  const manifest = path.join(folder, '.craftorio', 'project.yaml');
+  await expect.poll(() => fs.existsSync(manifest), { timeout: LOAD_TIMEOUT, message: '.craftorio/project.yaml written' }).toBe(true);
   const text = fs.readFileSync(manifest, 'utf8');
   for (const [category, name] of Object.entries(e2e.proposedWorkflows || {})) {
     expect(text, `the manifest declares the ${category} workflow "${name}"`).toContain(name);
   }
-  const dir = path.join(folder, '.multiagent', 'workflows');
-  expect(fs.existsSync(dir) && fs.readdirSync(dir).some((f) => /\.ya?ml$/i.test(f)), 'workflow files in .multiagent/workflows/').toBe(true);
-  // written, not committed: git sees them as new, and HEAD has no .multiagent/
-  expect(git(e2e, folder, ['status', '--porcelain', '--untracked-files=all', '--', '.multiagent'])).toMatch(/project\.yaml/);
-  expect(git(e2e, folder, ['ls-tree', '-r', '--name-only', 'HEAD', '--', '.multiagent'])).toBe('');
+  const dir = path.join(folder, '.craftorio', 'workflows');
+  expect(fs.existsSync(dir) && fs.readdirSync(dir).some((f) => /\.ya?ml$/i.test(f)), 'workflow files in .craftorio/workflows/').toBe(true);
+  // written, not committed: git sees them as new, and HEAD has no .craftorio/
+  expect(git(e2e, folder, ['status', '--porcelain', '--untracked-files=all', '--', '.craftorio'])).toMatch(/project\.yaml/);
+  expect(git(e2e, folder, ['ls-tree', '-r', '--name-only', 'HEAD', '--', '.craftorio'])).toBe('');
 });
 
 When('I close the interview', async ({ e2e }) => {
@@ -414,10 +414,14 @@ Then("the project page's default workflow is {string}", async ({ e2e }, name) =>
 Then('the project page lists the proposed workflows as repository workflows', async ({ e2e }) => {
   const page = projectPageOf(e2e.window);
   await expect(page).toBeVisible({ timeout: LOAD_TIMEOUT });
+  // a proposed workflow the project already has (feature) keeps its card; the others are repository badges
   const listed = visible(page.getByTestId('project-repository-workflow'));
   const names = Object.values(e2e.proposedWorkflows || {});
   expect(names.length, 'proposed workflows seen in the interview').toBeGreaterThan(0);
-  for (const name of names) await expect(listed.filter({ hasText: name }).first(), `the repository workflow "${name}"`).toBeVisible({ timeout: LOAD_TIMEOUT });
+  for (const name of names) {
+    const card = visible(page.locator(`[data-testid="pj-wf-card"][data-workflow-id="${name}"]`));
+    await expect(listed.filter({ hasText: name }).or(card).first(), `the repository workflow "${name}"`).toBeVisible({ timeout: LOAD_TIMEOUT });
+  }
 });
 
 // ---- #733: the drawer opens on the project's last analysis -------------------------------------------------------------

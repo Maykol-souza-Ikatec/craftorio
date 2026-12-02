@@ -194,7 +194,7 @@ Feature: Roadmap statuses, done items, filters and run timers
     When I press Cancel in the confirm dialog
     Then the roadmap bar's state dot is "running" and reads "Running"
 
-  @issue-269 @quarantine
+  @issue-269
   Scenario: Clear lives in the roadmap's ⋮ menu, which the keyboard opens and Escape closes
     Given the app is open
     When I open "Backlog" in the sidebar
@@ -203,7 +203,7 @@ Feature: Roadmap statuses, done items, filters and run timers
     And the roadmap bar offers no "Clear" button of its own
     And the roadmap's ⋮ menu button ends the roadmap bar
     When I open the roadmap's ⋮ menu with the keyboard
-    Then the roadmap's menu offers "Clear", focused
+    Then the roadmap's menu offers "Simulated", focused
     When I press Escape
     Then the roadmap's menu is closed, its ⋮ button focused
     When I open the roadmap's ⋮ menu
@@ -308,7 +308,7 @@ Feature: Roadmap statuses, done items, filters and run timers
   # workflow (its owner's gate is "Your check"); "Keyboard focus is lost after closing a dialog" (#16)
   # runs in Automatic mode, in code review. Stage 3 is "Reports and health", planned, with no cut line.
 
-  @issue-282 @quarantine
+  @issue-282
   Scenario: A running item shows its issues, its cost and time meters, one status block and its pipeline
     Given the app is open
     When I open "Backlog" in the sidebar
@@ -320,7 +320,7 @@ Feature: Roadmap statuses, done items, filters and run timers
     And the pipeline of the roadmap item "Keyboard focus is lost after closing a dialog" shows done stations, then one running station
     And the pipeline of the roadmap item "Keyboard focus is lost after closing a dialog" shows no "Your check" station
 
-  @issue-282 @quarantine
+  @issue-282
   Scenario: Switching a planned item between Validated and Automatic adds and removes "Your check", saved at once
     Given the app is open
     When I open "Backlog" in the sidebar
@@ -454,7 +454,7 @@ Feature: Roadmap statuses, done items, filters and run timers
   # Simulated turns of a few seconds (mock delay scale 1) keep a run going well past the clicks that
   # ask for the pause.
 
-  @issue-391 @quarantine
+  @issue-391
   Scenario: Pause after this stage lets the waiting item of the stage start, then stops before the next stage
     Given the app is open with simulated turns of a few seconds
     And the roadmap has two planned stages, items A and B in stage 1 and item C in stage 2, one run at a time
@@ -518,9 +518,9 @@ Feature: Roadmap statuses, done items, filters and run timers
   # check" gate), stage 2 holds "Gate item C" in Automatic mode (no gate). Moving on parks A: its stage
   # counts it finished and stage 2 starts, while A's run keeps waiting at the same gate, still the
   # owner's to answer. Assumption: the parked card names the gate by its step's display name
-  # ("Developer check") and its "Parked at …" line opens the run at that gate.
+  # ("Developer check"; the card's button reads "Move on without it") and its "Parked at …" line opens the run at that gate.
 
-  @issue-395 @quarantine
+  @issue-395
   Scenario: Moving on past an item at a gate starts the next stage, the gate stays mine, and Approve ends the item done
     Given the app is open
     And the roadmap has two planned stages, item A in Validated mode in stage 1 and item C in stage 2
@@ -530,10 +530,10 @@ Feature: Roadmap statuses, done items, filters and run timers
     And I resume the roadmap as a simulation
     Then the roadmap item "Gate item A" waits at a human gate
     And the roadmap item "Gate item C" has not started
-    And the roadmap item "Gate item A" offers "Move on" on its card
-    When I click "Move on" on the roadmap item "Gate item A"
+    And the roadmap item "Gate item A" offers "Move on without it" on its card
+    When I click "Move on without it" on the roadmap item "Gate item A"
     Then the confirm dialog says the next stage starts without the parked change
-    When I press "Move on" in the confirm dialog
+    When I press "Move on without it" in the confirm dialog
     Then the roadmap item "Gate item A" is parked at "Developer check"
     And the roadmap bar counts "1 parked at a gate"
     And the roadmap item "Gate item C" has started
@@ -805,7 +805,7 @@ Feature: Roadmap statuses, done items, filters and run timers
   # Assumption: the confirm dialog's button is "Remove", and the removed stage's issues stay open in the
   # Backlog (only the roadmap forgets them).
 
-  @issue-748 @quarantine
+  @issue-748
   Scenario: On a long roadmap a stage's ⋮ menu opens at once in place, its entries grouped, "Remove from roadmap" last
     Given the app is open
     And the roadmap ends with 200 planned stages of one item each
@@ -822,7 +822,7 @@ Feature: Roadmap statuses, done items, filters and run timers
       | Stop when finished, Stop now |
       | Release after this stage     |
       | Move up, Move down           |
-      | Add note                     |
+      | Show the stage on the map, Add note |
       | Remove from roadmap          |
     And the stage actions menu shows no explanation line
     And the stage actions menu does not offer "Move on from this stage"
