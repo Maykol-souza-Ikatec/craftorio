@@ -1066,7 +1066,7 @@
   }
 
   // Refresh now: the Start drawer on backlog-refresh, prefilled with the project, its platform, the
-  // base and `since` = the last refresh's start (the owner presses Start; developer mode starts it simulated).
+  // base and `since` = the last refresh's start (the owner presses Start; Simulation mode starts it simulated).
   function refreshNow() {
     const r = bl.data?.refresh;
     const inputs = { git_platform: platformOf(bl.platform).short };

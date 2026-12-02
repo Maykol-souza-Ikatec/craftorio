@@ -14,8 +14,10 @@ own `decisions.tsv`). Dates are the issue's (or the owner session's) date.
   with Simulation mode on and the new Developer mode off. The new **Developer mode**
   (`settings.developerMode`, off by default) shows the screens that are not ready yet: Inbox,
   Discovery, Documents, Findings and Errors (a view's `nav.lab: true`), each with a blue LAB badge;
-  off, they are not in the sidebar and a link to one (a Home card, a notification, a deep link) lands
-  on Home. The two switches are independent. Why: the sidebar showed unfinished screens to every user,
+  off, they are not in the sidebar, the shortcuts to them are hidden or disabled with the reason
+  (Home's stages and rows, "Capture an idea", "Enrich in Documents": `ViewRegistry.available`), and a
+  link that remains (a notification, the Project's "idea" step, a deep link) stays on Home with a toast
+  that names it a lab screen. The two switches are independent. Why: the sidebar showed unfinished screens to every user,
   and "Developer mode" meant simulation.
 - **2026-11-28** (#142): a project whose repository has its own workflows (`.craftorio/workflows/*.yaml`)
   uses them by default: the wizard's step 3 shows them ("Repository workflows") instead of asking which

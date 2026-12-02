@@ -21,7 +21,7 @@
   // The workflow's defaults (contender_1 … contender_4; the 5th slot is off).
   const DEFAULTS = ['claude-opus-5-5', 'claude-sonnet-5-5', 'gpt-6-luna', 'grok-4.7'].map(contender);
   const EXTRA = contender('claude-haiku-5-5');
-  // Simulation scenarios (developer mode), as the engine's mockSequences.
+  // Simulation scenarios (Simulation mode), as the engine's mockSequences.
   const SCENARIOS = {
     happy: { label: 'The verifier passes the first synthesis', seq: {} },
     fix: { label: 'The verifier finds issues once (one round of fixes)', seq: { verdict: ['issues', 'pass'] } },
@@ -124,7 +124,7 @@
     const inputs = readSetup();
     if (!inputs.task) { err.textContent = t('arena.write_the_request_first'); return; }
     if (setup.contenders.length < MIN) { err.textContent = t('arena.pick_at_least_min_models', { MIN }); return; }
-    // simulation only in developer mode (the checkbox is hidden otherwise); checked without it fails
+    // simulation only in Simulation mode (the checkbox is hidden otherwise); checked without it fails
     let mock;
     try { mock = wantsSimulation($a('#arena-mock')); } catch (e) { err.textContent = e.message; return; }
     const scenario = $a('#arena-scenario').value;

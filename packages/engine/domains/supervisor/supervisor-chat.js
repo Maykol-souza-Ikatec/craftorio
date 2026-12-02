@@ -160,7 +160,7 @@ function createSupervisorChat({ dir, tools, bridge, mcpCommand, skillsDirs, reso
       'Simulated supervisor: no model was called.',
       screen ? `You are on: ${screen}.` : 'I was not told which screen you are on.',
       `Through my tools I see ${await count('list_workflows')} workflows, ${await count('list_projects')} projects, ${total} runs (${active} in progress), ${await count('list_skills')} skills and ${await count('list_agents')} agents.`,
-      'Outside developer mode, the real supervisor reads them and answers (one model call per message).',
+      'Outside Simulation mode, the real supervisor reads them and answers (one model call per message).',
     ].join('\n\n');
   }
 

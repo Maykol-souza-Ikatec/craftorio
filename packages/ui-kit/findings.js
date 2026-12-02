@@ -90,10 +90,10 @@
   async function refresh() {
     try {
       info = info || await api.appInfo();
-      // #215: a lab screen, shown only in Developer mode (with its LAB badge); there, hidden only in a
-      // screenshot capture that did not ask for it (FindingsModel.buttonVisible)
+      // #215: a lab screen, shown only in Developer mode (with its LAB badge); the rest of the rule is
+      // FindingsModel.buttonVisible's (from source, or Settings › General › "Findings button")
       const settings = await api.getSettings();
-      visible = settings?.developerMode === true && (M.buttonVisible({ isPackaged: info.isPackaged, settings, screenshot: info.screenshot }) || !info.screenshot);
+      visible = M.buttonVisible({ isPackaged: info.isPackaged, settings, screenshot: info.screenshot, developerMode: settings?.developerMode === true });
     } catch {
       visible = false;
     }

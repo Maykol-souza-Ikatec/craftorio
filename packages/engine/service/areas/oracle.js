@@ -6,7 +6,7 @@
 // seed runs, the Product Owner and the Night watch call it whatever fronts the engine serves.
 // The Oracle: the app-wide master agent's persistent conversation, its memory,
 // its state (busy, paused by budget, owning process) and its read-only tools (packages/engine/domains/oracle/oracle-tools.js,
-// served over its own bridge). One Oracle per workspace root. `mock` (the drawer's developer mode)
+// served over its own bridge). One Oracle per workspace root. `mock` (the drawer's Simulation mode)
 // and CRAFTORIO_SIMULATION_ONLY answer from the simulated Oracle: no model call, no cost.
 // Its spend counts in the monthly budgets with the runs' and the Product Owner's.
 // Part 2 (#123):

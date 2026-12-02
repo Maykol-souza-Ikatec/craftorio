@@ -1,9 +1,10 @@
 // Findings button (#361), the renderer's model: where the button shows, its shortcut, and what a
 // numbered pin resolves to (the element under it). The overlay is apps/desktop/renderer/findings.js.
 // - SHORTCUT, isShortcut(event): Ctrl+Shift+F opens the findings;
-// - buttonVisible({ isPackaged, settings, screenshot }): shown from source (npm start) or with
-//   Settings › General › "Findings button" on; never in a scripts/screenshot.js capture unless the
-//   setting asks for it;
+// - buttonVisible({ isPackaged, settings, screenshot, developerMode }): never with `developerMode: false`
+//   (#215: a lab screen, Settings › Execution › Developer mode); then shown from source (npm start) or
+//   with Settings › General › "Findings button" on; never in a scripts/screenshot.js capture unless
+//   the setting asks for it;
 // - resolvePin(target, { x, y, view, tab }): the element under a pin as plain data (its data-testid
 //   or its nearest ancestor's, the ids it carries from data-run/-step/-stage/-item/-issue/-session,
 //   the nearest winning, and the rounded box); a pin on empty space says so ({ empty: true });
@@ -16,7 +17,8 @@
 
   const isShortcut = (e) => Boolean(e && e.ctrlKey && e.shiftKey && !e.altKey && String(e.key || '').toLowerCase() === 'f');
 
-  function buttonVisible({ isPackaged, settings, screenshot } = {}) {
+  function buttonVisible({ isPackaged, settings, screenshot, developerMode } = {}) {
+    if (developerMode === false) return false; // #215: a lab screen, only in Developer mode
     if (settings && settings.findingsButton === true) return true;
     if (screenshot) return false;
     return isPackaged === false;

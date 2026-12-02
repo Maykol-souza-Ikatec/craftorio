@@ -10,7 +10,7 @@
 // estimate from the issue's content, po-size.js) and past runs, not left to the model. It never starts
 // runs and never answers a gate: the Backlog's Assign and Add to roadmap buttons apply a proposal only
 // on the owner's click; putting a plan on the roadmap writes its estimates as `complexity:n` labels (po-labels.js).
-// Simulated (developer mode, CRAFTORIO_SIMULATION_ONLY): mockAnswer builds the answer from the
+// Simulated (Simulation mode, CRAFTORIO_SIMULATION_ONLY): mockAnswer builds the answer from the
 // backlog itself, with no model call and no cost.
 // Calibration (#189, apps/desktop/renderer/po-calibration.js): a plan question is planned with the agent's saved
 // Speed ↔ Quality step, or a step for that question only; the prompt states its parameters, the simulated

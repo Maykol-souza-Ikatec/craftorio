@@ -10,7 +10,7 @@
 // menu entry counts the Need-you entries (data-testid pulls-menu-count, removed at 0), read at the app's start and
 // when the project changes (current-project.js), and its label follows the project's platform (PrCard's request word).
 // Registers itself with registerView (view-registry.js); uses app.js globals ($, esc, t, state, api, errMsg,
-// confirmDialog, showToast) and window.CurrentProject, window.showRun, window.PrCard, window.Platforms. In developer mode
+// confirmDialog, showToast) and window.CurrentProject, window.showRun, window.PrCard, window.Platforms. In Simulation mode
 // a tab bar adds the lab's Preview (window.PullsPreview, pulls-preview.js: the GitHub-like screen on sample data).
 // Browser: window.PullsView = { menuLabel, needYouCount, refreshCount }.
 
@@ -165,7 +165,7 @@
   }
 
   // the lab's Preview tab (pulls-preview.js, sample data of mock-data.js): its tab bar only while PullsPreview.enabled()
-  // (developer mode until #215's LAB flag); the real list stays the screen's default and its only part otherwise
+  // (Simulation mode, kept there by #215); the real list stays the screen's default and its only part otherwise
   function paintTabs() {
     const on = !!window.PullsPreview?.enabled();
     if (!on) pv.tab = 'list';

@@ -482,7 +482,7 @@ function createOracle(/** @type {Record<string, any>} */ {
       about ? `You asked about: ${about.label}. The real Oracle reads that gate's diff and files with its tools; it never answers the gate.` : '',
       `Through my tools I see ${await count('list_runs', (r) => r.runs)} runs (${await count('active_runs')} in progress), ${await count('list_workflows')} workflows, ${await count('list_projects')} projects, ${await count('unpushed')} projects with local merges not pushed, and ${updates} workflows or skills with a newer default.`,
       fresh ? `This question started a new session from my skill, the memory (${mem} lines) and the last handoff note.` : 'This question continued the same session.',
-      'Outside developer mode, the real Oracle reads them and answers (one model call per message).',
+      'Outside Simulation mode, the real Oracle reads them and answers (one model call per message).',
     ].filter(Boolean).join('\n\n');
     const prev = fresh ? 0 : Number(state().contextTokens) || 0;
     return {

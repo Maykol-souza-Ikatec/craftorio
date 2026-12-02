@@ -144,7 +144,7 @@
 //   --timeout <ms>     hard limit: the app exits with code 1 after it (default 90000)
 //
 // Always a scratch workspace in the temp folder, removed at the end: simulated runs only
-// (CRAFTORIO_AUTH=off, developer mode on), no sign-in, and HOME/USERPROFILE/APPDATA/GH_CONFIG_DIR
+// (CRAFTORIO_AUTH=off, Simulation mode on), no sign-in, and HOME/USERPROFILE/APPDATA/GH_CONFIG_DIR
 // point inside it, so the screens never show this machine's CLI sessions, usage or accounts. Demo
 // data: a project `demo-app` with a few issues (the Backlog's sync never calls gh), then what the
 // view's seed module writes (#249): one file per view, scripts/screenshot/views/<view>.js, found by
@@ -203,7 +203,9 @@ const loadViews = (dir) => Object.fromEntries(fs.readdirSync(dir).filter((f) => 
 const VIEWS = loadViews(VIEWS_DIR);
 const THEMES = ['dark', 'light', 'system'];
 const KEEP_AWAKE = ['off', 'idle', 'active', 'error'];
-// #215: the views behind Developer mode (their nav carries `lab: true`)
+// #215: the views behind Developer mode (their nav carries `lab: true`; Findings is the button). The
+// settings are written before the app loads, so the list is here; test/screenshot-lab-views-215.test.js
+// keeps it equal to the views' `nav.lab`.
 const LAB_VIEWS = [
   'discovery',
   'docs',
@@ -699,6 +701,7 @@ module.exports = {
   demoLocalMerge,
   demoRoadmap,
   fileName,
+  LAB_VIEWS,
   loadViews,
   parseArgs,
   recordShot,

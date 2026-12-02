@@ -7,7 +7,7 @@
 //   look of the Backlog's split proposals (its title, complexity, workflow and tasks, one per line,
 //   all editable; "merge with issue n" joins two), "Plan them in the roadmap, in this order", then
 //   File the issues / Cancel (Esc; neither while the issues are being filed). Nothing is filed
-//   before File the issues. In developer mode on a workspace that can run for real, the proposal
+//   before File the issues. In Simulation mode on a workspace that can run for real, the proposal
 //   is the rule-based one and File the issues only previews the commands (as the Product Owner's
 //   own writes do): nothing is filed, the card stays in Ready. #836: opened from a mockup (Prepare
 //   issues in the mockup editor) with `crops` ([{ mid, file, name }]), it draws each cropped region
@@ -24,7 +24,7 @@
   const MAX_ISSUES = 8;
 
   // cm: the dialog's card and project, the split being edited, what the proposal said about itself
-  // preview: developer mode on a workspace that can run for real (nothing is filed or committed)
+  // preview: Simulation mode on a workspace that can run for real (nothing is filed or committed)
   const cm = { projectId: null, card: null, issues: [], crops: [], loading: false, busy: false, note: '', seq: 0, done: null, preview: false };
   const pill = (status, title) => window.StatusPill.statusPill(status, { title });
   // #195 a crop's image: mockup:// in the desktop app, the engine's /mockup/ route in a browser (MockupModel.mockupUrl)

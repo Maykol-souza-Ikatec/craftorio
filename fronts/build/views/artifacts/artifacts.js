@@ -1,9 +1,9 @@
 /* global api */
 // Artifacts screen (#254: a tab of Workflows › Runs, no menu entry of its own): the documents and files the runs produced, grouped per run (filter by project and
-// text, simulated runs in developer mode, collapse all), and the viewer (markdown with its table of
+// text, simulated runs in Simulation mode, collapse all), and the viewer (markdown with its table of
 // contents, JSON, tables, images, text; the copy menu is artifact-menu.js). openArtifactsAt (the deep
 // link from run lists, the Artifacts panel and the supervisor), loadArtifacts, loadArtifactsThrottled
-// (run events) and renderArtifactList (developer mode) stay globals for app.js and the shared modules.
+// (run events) and renderArtifactList (Simulation mode) stay globals for app.js and the shared modules.
 // Registers itself with registerView (view-registry.js); uses app.js globals ($, esc, state, api,
 // errMsg, ART_KIND, artKindIcon, fmtSize, markdownHtml, sanitizeHtml, slugify, renderJsonText,
 // renderDelimited), run-list.js (ART_PAGE) and window.ArtifactMenu / window.ArtifactsPanel.
@@ -120,7 +120,7 @@ function renderArtifacts() {
   renderArtifactViewer();
 }
 
-// Simulated runs only exist for developer mode: without it they are never listed nor counted.
+// Simulated runs only exist for Simulation mode: without it they are never listed nor counted.
 const artShowSim = () => simulationMode() && state.art.showSim;
 
 // The listed runs: the service already applied the project, the search and the simulated filter.

@@ -2,7 +2,7 @@
 // Settings screen (Phone gates, #226: settings-phone.js): General (workspace folder, backlog defaults
 // (#790: the default development workflow is each project's, not a setting), voice input, the workspace index and
 // its Rebuild index, packages/engine/domains/workspace/store.js), Agents & CLIs (installed CLIs and
-// their sign-in on the engine's machine, #740: settings-clis.js, also window.Settings.open's deep link), Execution (where the engine runs (settings-engine.js), developer mode, Keep awake (keep-awake.js), notifications, concurrent runs, the Oracle's Self-healing switch (#278) and its "Apply merged fixes to this app" row (#279), daily budget and compaction threshold) and About. Registers
+// their sign-in on the engine's machine, #740: settings-clis.js, also window.Settings.open's deep link), Execution (where the engine runs (settings-engine.js), Simulation mode and Developer mode, Keep awake (keep-awake.js), notifications, concurrent runs, the Oracle's Self-healing switch (#278) and its "Apply merged fixes to this app" row (#279), daily budget and compaction threshold) and About. Registers
 // itself with registerView (view-registry.js); uses app.js globals ($, esc, errMsg, state,
 // applyDeveloperMode, renderHeader, renderWorkspacePaths), commandHint (command-hint.js: the install
 // commands of missing CLIs) and window.BACKLOG_PLATFORMS (backlog.js). #329: its markup is

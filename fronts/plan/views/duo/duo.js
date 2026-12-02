@@ -19,7 +19,7 @@
 
   const { PROVIDERS, EFFORTS, typeOf } = window.ChatModels;
   const BY_KEY = Object.fromEntries(Object.entries(PROVIDERS).map(([id, p]) => [p.key, id]));
-  // Simulation scenarios (developer mode): what the simulated agents answer, as the engine's
+  // Simulation scenarios (Simulation mode): what the simulated agents answer, as the engine's
   // mockSequences ({ field: [value per visit] }; invalid_answers: { step: n } = first n answers invalid).
   const SCENARIOS = {
     happy: { label: 'Approved on the 3rd review', seq: {} },
@@ -105,7 +105,7 @@
     err.textContent = '';
     const inputs = readSetup();
     if (!inputs.prompt || !inputs.goal) { err.textContent = t('duo.write_the_prompt_and_the_goal'); return; }
-    // simulation only in developer mode (the checkbox is hidden otherwise); checked without it fails
+    // simulation only in Simulation mode (the checkbox is hidden otherwise); checked without it fails
     let mock;
     try { mock = wantsSimulation($d('#duo-mock')); } catch (e) { err.textContent = e.message; return; }
     const scenario = $d('#duo-scenario').value;

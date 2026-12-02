@@ -5,7 +5,7 @@
 //        npx electron scripts/smoke.js --phone-gates <out-dir>  gates-only page, simulated data
 //
 // Never calls a real model: CRAFTORIO_SIMULATION_ONLY=1 makes the engine refuse real runs, the app
-// opens a fresh temporary workspace (never the user's) with Developer mode on, and the script fails
+// opens a fresh temporary workspace (never the user's) with Simulation mode on, and the script fails
 // unless every session of the run was simulated. Write UI checks as scripts like this one, never as
 // a hand-written script that launches apps/desktop/host/main directly.
 //

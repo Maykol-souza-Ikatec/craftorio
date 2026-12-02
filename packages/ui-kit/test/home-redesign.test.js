@@ -44,8 +44,9 @@ test('a PR that needs the owner is a row with Open PRs (the PRs screen\'s "Need 
   assert.equal(row[2], 'Open PRs');
 });
 
+// #215: Errors is a lab screen, so its Diagnose row needs Developer mode
 test('a new production error is a row with Diagnose; a diagnosed one is not', async () => {
-  const app = await home({ monitorState: async () => ({ groups: [
+  const app = await home({ getSettings: async () => ({ lastProject: 'p1', developerMode: true }), monitorState: async () => ({ groups: [
     { fingerprint: 'f1', title: 'TypeError: x is undefined', where: 'api/runs.ts', count: 38, state: 'new' },
     { fingerprint: 'f2', title: 'Old error', state: 'intent' },
   ] }) });

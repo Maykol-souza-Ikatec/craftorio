@@ -9,7 +9,7 @@
 // The state (empty, conversation, answering, error, paused by budget, unavailable in another app
 // process), Send, the pasted images and the memory form come from OracleChatModel
 // (oracle-chat-model.js). Messages reuse .sup-wmsg and markdownHtml; run ids, #issues and run
-// files in an answer open in the app, other paths are copyable. Developer mode asks the simulated
+// files in an answer open in the app, other paths are copyable. Simulation mode asks the simulated
 // Oracle (no model call). Exposes window.OracleChat (open, ask, attach, reload) for the screenshot script.
 // Part 2 (#123): an action card (what changes, where, the backup, who asked) runs only on its
 // "Do it" (oracle:act), Dismiss drops it, Undo puts its backup back; a wake-up shows its run events

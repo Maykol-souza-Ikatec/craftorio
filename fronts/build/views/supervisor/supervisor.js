@@ -184,7 +184,7 @@
   function render() {
     const simulated = simulationMode();
     const cost = sv.messages.reduce((a, x) => a + (x.costUsd || 0), 0);
-    const note = `${simulated ? 'Simulated (developer mode): no model is called and nothing is spent.' : 'Each message is one call to the model: it uses your Claude Code subscription.'}${cost ? ` Conversation cost ${fmtCost(cost)}.` : ''}`;
+    const note = `${simulated ? 'Simulated (Simulation mode): no model is called and nothing is spent.' : 'Each message is one call to the model: it uses your Claude Code subscription.'}${cost ? ` Conversation cost ${fmtCost(cost)}.` : ''}`;
     const chips = SUGGESTIONS.map((q) => `<button class="chip" type="button" data-svc-q="${esc(q)}"${sv.busy ? ' disabled' : ''}>${esc(q)}</button>`).join('');
     // the drawer and the Agents window's pane (#263): the same conversation; a question sent from
     // the other one shows as a turn started elsewhere

@@ -12,7 +12,7 @@
 //                            #836: an issue's `crops` ([{ mid, file, name }], the mockup regions
 //                            selected in the editor) are kept and listed in its body with their data-mid
 //   commitCard(…)            (`preview`: checks everything and answers with the commands it would
-//                            run, files and commits nothing: the screen's developer mode)
+//                            run, files and commits nothing: the screen's Simulation mode)
 //                            files each issue (gh/glab issue create, the issue-writing layout: where it
 //                            comes from, its tasks, the card's document as evidence; the first line
 //                            is "From discovery card <id>"), then commits the card in the store

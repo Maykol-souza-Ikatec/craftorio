@@ -63,8 +63,9 @@ test('without the plan front, Home\'s strip starts at Backlog To do and "What ne
   assert.ok(!app.defs.has('inbox'), 'the Inbox screen is not registered');
 });
 
+// #215: Inbox and Discovery are lab screens, so their stages and the Answer row need Developer mode
 test('with every front, Home\'s strip runs from Inbox to Released and the question row has its Answer button', async () => {
-  const app = loadApp({ api });
+  const app = loadApp({ api: { ...api, getSettings: async () => ({ developerMode: true }) } });
   await app.boot();
   app.run("showView('dashboard')");
   await app.settle();

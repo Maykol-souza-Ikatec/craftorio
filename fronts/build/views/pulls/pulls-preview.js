@@ -1,7 +1,7 @@
 // @ts-check
 // PRs screen's Preview tab (lab; the proposal B of 2026-12-01): the GitHub-like PR experience drawn from the sample
 // data of mock-data.js (window.PullsMockData, the engine's future contract) until the engine delivers it. Shown only
-// in developer mode (enabled(): the one check, to switch to Developer mode's LAB flag of #215 when it lands); every
+// in Simulation mode (enabled(): the one check; #215 kept it there, sample data beside simulated runs); every
 // action that would reach GitHub or start agents shows a "preview" toast. Three parts, drawn in the box pulls.js gives:
 // - Inbox: the PRs grouped by their next step (Need you, Agents working, Waiting, Others), filtered by state and
 //   origin; the selected PR beside: its path Issue → Run → CI → Review → Fix → Merge, what it needs, the requests for
@@ -23,7 +23,7 @@
   const ORIGINS = ['runs', 'mine', 'bots'];
   const ui = { screen: 'inbox', selected: 909, state: 'open', origins: new Set(['runs', 'mine']), tab: 'requests', checked: new Set(), checkedFor: 0, note: 'Keep the language test.', since: true };
 
-  // #215: switch to Developer mode's LAB flag when it lands; until then, developer mode (Settings › Execution)
+  // #215: Simulation mode (Settings › Execution): a tab of sample data, not one of the 5 lab screens of Developer mode
   const enabled = () => typeof simulationMode === 'function' && simulationMode();
 
   const data = () => window.PullsMockData || { list: { pulls: [], counts: {} }, details: {} };
