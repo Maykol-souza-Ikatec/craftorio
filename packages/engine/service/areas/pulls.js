@@ -33,12 +33,11 @@ const { clientError } = require('../common');
 const REVIEW_EVENTS = { approve: 'APPROVE', request_changes: 'REQUEST_CHANGES', comment: 'COMMENT' };
 const RESOLVE_QUERY = 'mutation($thread:ID!){resolveReviewThread(input:{threadId:$thread}){thread{id isResolved}}}';
 const UNRESOLVE_QUERY = 'mutation($thread:ID!){unresolveReviewThread(input:{threadId:$thread}){thread{id isResolved}}}';
-const DENIED = /403|forbidden|not accessible|must have push access|permission/i;
 
-// a failed write's output → the error, in words (a refusal for permission names it)
+// a failed write's output → the error, in words (a refusal for permission names it: the detail reader's rule)
 function writeError(what, output) {
   const msg = String(output || '').trim().slice(0, 500) || 'gh failed without a message';
-  return DENIED.test(msg) ? `The GitHub account lacks the permission to ${what} on this pull request: ${msg}` : `Could not ${what}: ${msg}`;
+  return pullDetail.isAccessDenied(msg) ? `The GitHub account lacks the permission to ${what} on this pull request: ${msg}` : `Could not ${what}: ${msg}`;
 }
 
 module.exports = (ctx) => {
@@ -170,8 +169,8 @@ module.exports = (ctx) => {
     if (!kind) throw clientError(`${JSON.stringify(event)} is not a review: approve, request_changes or comment.`);
     const comments = pullDrafts.readDraft(ctx.ws, url).comments.filter((c) => c.to === github.id && c.path && c.line);
     const text = String(body || '').trim();
-    // nothing to post (a retry after a published review): no call
-    if (kind === 'COMMENT' && !comments.length && !text) return { ok: true };
+    // nothing to post (a retry after a published review): no call, and the screen says nothing was published
+    if (kind === 'COMMENT' && !comments.length && !text) return { ok: true, nothing: true };
     const file = path.join(ctx.ws.root, 'pulls', `review-${crypto.randomUUID()}.json`);
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, JSON.stringify({ event: kind, body: text, comments: comments.map((c) => ({ path: c.path, line: c.line, side: 'RIGHT', body: c.body })) }));
@@ -179,7 +178,8 @@ module.exports = (ctx) => {
     try {
       r = await write('submit a review', ['api', ...github.apiHostArgs({ host: t.host }), `repos/${t.repo}/pulls/${t.id}/reviews`, '-X', 'POST', '--input', file]);
     } finally { fs.rmSync(file, { force: true }); }
-    if (r.ok) pullDrafts.removeDraftTarget(ctx.ws, url, github.id);
+    // only what was posted leaves the draft (a `github` comment without a line stays, never lost unposted)
+    if (r.ok) pullDrafts.removeDraftComments(ctx.ws, url, comments.map((c) => c.id));
     return r;
   }
 
@@ -212,8 +212,11 @@ module.exports = (ctx) => {
     const by = await runPr.readLogin({ url }, { reader: reader() }).catch(() => null);
     // the round's record names each comment (kind owner: its text is kept, no thread to reply on)
     const requests = notes.map((c) => ({ id: c.id, kind: 'owner', author: by, file: c.path, line: c.line, body: c.body }));
-    const out = (await run.prFixFromApp({ prompt: fix.prompt, ids: [], note, by, requests })) || {};
-    if (out.queued) pullDrafts.removeDraftTarget(ctx.ws, url, 'agent');
+    // the sent comments leave the draft when the round is queued: now, or past the limit once the owner allows it
+    // at the gate (onQueued); refused there, they stay
+    const sent = () => pullDrafts.removeDraftComments(ctx.ws, url, notes.map((c) => c.id));
+    const out = (await run.prFixFromApp({ prompt: fix.prompt, ids: [], note, by, requests, onQueued: sent })) || {};
+    if (out.queued) sent();
     return { queued: !!out.queued, ...(Number.isInteger(out.round) ? { round: out.round } : {}), ...(out.error ? { error: String(out.error) } : {}) };
   }
 

@@ -746,6 +746,12 @@
       ? api.submitPullRequestReview(projectOf(), p.url, ui.reviewKind, ui.reviewBody)
       : api.sendPullRequestDraftToAgents(projectOf(), p.url)));
     ui.busy = false;
+    // nothing was posted (no GitHub comment, no summary, a plain comment): said in the draft, never "published"
+    if (act === 'publish' && r.ok && r.nothing) {
+      ui.reviewError = L('nothing_to_publish');
+      draw(box);
+      return;
+    }
     if (act === 'publish' ? r.ok : r.queued) {
       if (act === 'publish') { ui.reviewBody = ''; showToast(L('publish_github'), L('published')); }
       else showToast(L('draft_title'), L('sent_agents', { round: r.round ?? '' }));

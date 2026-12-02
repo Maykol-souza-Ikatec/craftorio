@@ -126,6 +126,8 @@ const DETAIL = shape({
 const DETAIL_ERROR = shape({ error: STRING }, ['error']);
 // #228: the review actions' answers and the draft (domains/run/pull-drafts.js)
 const WRITE_RESULT = shape({ ok: FLAG, error: STRING }, ['ok']);
+// a review with nothing to post makes no call: ok, with `nothing` (the screen says nothing was published)
+const REVIEW_RESULT = shape({ ok: FLAG, nothing: FLAG, error: STRING }, ['ok']);
 const THREAD_ID = text(200, 'The review thread\'s node id (threads[].id of pulls:detail).');
 const BODY = text(65000, 'The text, in Markdown.');
 const DRAFT = shape({
@@ -238,7 +240,7 @@ module.exports = (ctx) => [
     params: ['projectId', 'url', 'event', 'body'],
     schema: {
       params: args({ projectId: PROJECT_ID, url: URL_ARG, event: choice(['approve', 'request_changes', 'comment'], 'The review\'s verdict (comment by default).'), body: orNull(BODY) }, ['projectId', 'url']),
-      result: WRITE_RESULT,
+      result: REVIEW_RESULT,
     },
     fn: async (opts) => ctx.submitPullRequestReview(opts),
   },

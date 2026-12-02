@@ -6018,6 +6018,7 @@
   "pulls_preview.next.review": "Esperando revisão",
   "pulls_preview.next.waits_for": "Espera o #{number}",
   "pulls_preview.next_round_add": "Incluir na próxima rodada",
+  "pulls_preview.nothing_to_publish": "Nada a publicar: adicione um comentário para o GitHub numa linha do diff, escreva um resumo, ou escolha Aprovar ou Pedir mudanças.",
   "pulls_preview.note": "Prévia (lab): a lista e os detalhes vêm da plataforma; arquivos, CI, commits e revisão ainda usam dados de exemplo.",
   "pulls_preview.note_label": "Nota para o agente",
   "pulls_preview.now": "agora",

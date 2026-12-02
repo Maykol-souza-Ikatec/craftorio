@@ -168,6 +168,7 @@ const CHECKED = [
   'packages/shared/tool-labels.js',
   'packages/shared/types.js',
   'packages/shared/ui-files.js',
+  'packages/shared/unified-patch.js',
   'packages/ui-kit/fork-sync.js',
   'packages/ui-kit/release-banner.js',
   'packages/ui-kit/views/settings/settings-release.js',

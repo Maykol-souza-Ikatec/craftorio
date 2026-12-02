@@ -58,11 +58,14 @@ function actorOf(login, fallback = UNKNOWN_ACTOR) {
   return s || fallback;
 }
 
+// gh's output refuses the account access (a read here, a write in service/areas/pulls.js: one rule for both)
+const isAccessDenied = (msg) => /not accessible|permission|forbidden|403|access/i.test(String(msg || ''));
+
 // a read's failure → why, in words
 function readError(e) {
   const msg = String(e?.message || e || '').trim();
   if (/could not resolve to a pullrequest|not found|404/i.test(msg)) return `The pull request was not found: it may have been deleted (${msg}).`;
-  if (/not accessible|permission|forbidden|403|access/i.test(msg)) return `No access to this pull request: ${msg}`;
+  if (isAccessDenied(msg)) return `No access to this pull request: ${msg}`;
   return `The pull request cannot be read: ${msg}`;
 }
 
@@ -97,13 +100,17 @@ function gatesOf(events) {
   return gates;
 }
 
+// a run's pr.fix events of this PR (an event without a url is the run's own PR)
+function fixEventsOf(events, url) {
+  const key = urlKey(url);
+  return events.filter((e) => e.type === 'pr.fix' && (!e.url || urlKey(e.url) === key));
+}
+
 // a run's pr.fix events of this PR → { rounds (foldFix's, each with the time of its last event), used, tokens }
 function fixesOf(events, url) {
-  const key = urlKey(url);
   const rounds = [];
   const lastAt = new Map();
-  for (const e of events) {
-    if (e.type !== 'pr.fix' || (e.url && urlKey(e.url) !== key)) continue;
+  for (const e of fixEventsOf(events, url)) {
     foldFix(rounds, e);
     lastAt.set(Number(e.round) || rounds.length, e.ts);
   }
@@ -159,10 +166,9 @@ async function readThreads(t, reader) {
 
 // the run's fix rounds of this PR → Map(thread id → [{ round, at }]) (each round's ask, oldest first)
 function askedRounds(events, url) {
-  const key = urlKey(url);
   const byThread = new Map();
-  for (const e of events) {
-    if (e.type !== 'pr.fix' || e.status !== 'requested' || (e.url && urlKey(e.url) !== key)) continue;
+  for (const e of fixEventsOf(events, url)) {
+    if (e.status !== 'requested') continue;
     const ids = new Set([...list(e.ids), ...list(e.requests).map((q) => q?.thread)].filter(Boolean).map(String));
     for (const id of ids) {
       if (!byThread.has(id)) byThread.set(id, []);
@@ -220,7 +226,10 @@ async function readPullDetail({ url, runs = [], runsDir = null, events = null, v
   const reviewers = list(raw.latestReviews).filter((r) => r?.author?.login).map((r) => ({ login: actorOf(r.author.login), state: String(r.state || '') }));
   const body = raw.body ?? raw.description ?? null;
   const onGithub = resolvePlatform(t.platform).id === github.id;
-  const rawThreads = onGithub ? await readThreads(t, reader) : [];
+  // the threads and the files in parallel (each reads empty when it fails)
+  const [rawThreads, { files, diffs }] = onGithub
+    ? await Promise.all([readThreads(t, reader), readPullFiles(t, reader, raw.headRefOid)])
+    : [[], { files: [], diffs: {} }];
   const reviews = onGithub ? reviewsOf(raw) : [];
   const r = runOfPull(runs, url);
   if (!r || !runsDir) {
@@ -274,6 +283,7 @@ module.exports = {
   DIFF_KINDS,
   FILE_STATUSES,
   GATE_STATUSES,
+  isAccessDenied,
   mergeTimeline,
   readError,
   readPullDetail,

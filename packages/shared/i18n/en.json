@@ -6018,6 +6018,7 @@
   "pulls_preview.next.review": "Waiting for a review",
   "pulls_preview.next.waits_for": "Waits for #{number}",
   "pulls_preview.next_round_add": "Add to the next round",
+  "pulls_preview.nothing_to_publish": "Nothing to publish: add a comment for GitHub on a diff line, write a summary, or choose Approve or Request changes.",
   "pulls_preview.note": "Preview (lab): the list and the details come from the platform; the files, checks, commits and the review still use sample data.",
   "pulls_preview.note_label": "Note for the agent",
   "pulls_preview.now": "now",

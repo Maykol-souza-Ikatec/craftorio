@@ -24,8 +24,9 @@ const prFixMethods = {
   // buildFixRequest from the trusted requests the owner picked): only while the monitor waits and no fix runs.
   // Emits `pr.fix` { status: 'requested', round, ids, note, requests, by } and wakes the monitor, whose next poll
   // runs it (runPrFix). Past MAX_FIX_ROUNDS each round asks the owner first (a gate; not allowed: no turn).
-  // → { queued, round?, limit?, error? }
-  prFixFromApp({ prompt = '', ids = [], note = '', by = null, requests = [] } = {}) {
+  // #228: `onQueued` is called when a round past the limit is queued after the owner allows it (the PRs screen's
+  // draft lets its sent comments go then). → { queued, round?, limit?, error? }
+  prFixFromApp({ prompt = '', ids = [], note = '', by = null, requests = [], onQueued = null } = {}) {
     const target = this.prMonitorTarget();
     if (!target) return { queued: false, error: 'the run is not waiting in its PR monitor' };
     if (this.prFix || this.prFixAsking) return { queued: false, error: 'a fix is already running' };
@@ -37,8 +38,10 @@ const prFixMethods = {
     const done = (/** @type {any} */ a) => {
       this.prFixAsking = false;
       const now = this.prMonitorTarget();
-      if (a?.answer === 'allow' && now) this.queuePrFix(now, round, ask);
-      else this.emitEvent('log', { level: 'info', step_id: target.stepId, message: `Fix round ${round} was not sent: the run took ${MAX_FIX_ROUNDS} fix rounds and the owner did not allow another.` });
+      if (a?.answer === 'allow' && now) {
+        this.queuePrFix(now, round, ask);
+        try { if (typeof onQueued === 'function') onQueued(); } catch { /* the caller's bookkeeping never stops the round */ }
+      } else this.emitEvent('log', { level: 'info', step_id: target.stepId, message: `Fix round ${round} was not sent: the run took ${MAX_FIX_ROUNDS} fix rounds and the owner did not allow another.` });
     };
     Promise.resolve(this.requestApproval({
       id: `${target.stepId}:fix_limit`, raw: true,

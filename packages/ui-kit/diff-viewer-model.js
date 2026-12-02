@@ -1,5 +1,6 @@
 // The diff viewer's pure part (#118), no DOM (diff-viewer.js draws it; unit-testable in Node):
-// - parsePatch: one file's unified patch -> its hunks, each line numbered on the old and new side;
+// - parsePatch: one file's unified patch -> its hunks, each line numbered on the old and new side
+//   (packages/shared/unified-patch.js, loaded before this file);
 // - rows: the unified rows of a file (hunk headers, lines, and the collapsed unchanged regions
 //   between hunks, "gaps", partly or fully expanded from both sides' contents);
 // - splitRows: the same rows aligned side by side (a block of removed lines next to the added
@@ -11,32 +12,8 @@
   const EXPAND_STEP = 20;
 
   // { hunks: [{ header, oldStart, newStart, lines: [{ type: ' ' | '-' | '+', text, oldNo, newNo }] }], binary }
-  function parsePatch(patch) {
-    const hunks = [];
-    let h = null;
-    let o = 0;
-    let n = 0;
-    const binary = /^Binary files .* differ$/m.test(String(patch || '')) || /^GIT binary patch$/m.test(String(patch || ''));
-    for (const raw of String(patch || '').split('\n')) {
-      const line = raw.endsWith('\r') ? raw.slice(0, -1) : raw;
-      const m = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(.*)$/.exec(line);
-      if (m) {
-        h = { header: line, section: m[5].trim(), oldStart: +m[1], oldLines: m[2] == null ? 1 : +m[2], newStart: +m[3], newLines: m[4] == null ? 1 : +m[4], lines: [] };
-        hunks.push(h);
-        o = h.oldStart;
-        n = h.newStart;
-        continue;
-      }
-      if (!h || line.startsWith('\\')) continue; // file header lines, "\ No newline at end of file"
-      const t = line[0];
-      if (t === ' ' || (t === undefined && raw === '')) {
-        if (t === undefined && (o >= h.oldStart + h.oldLines && n >= h.newStart + h.newLines)) continue; // the patch's trailing newline
-        h.lines.push({ type: ' ', text: line.slice(1), oldNo: o++, newNo: n++ });
-      } else if (t === '-') h.lines.push({ type: '-', text: line.slice(1), oldNo: o++, newNo: null });
-      else if (t === '+') h.lines.push({ type: '+', text: line.slice(1), oldNo: null, newNo: n++ });
-    }
-    return { hunks, binary };
-  }
+  // (packages/shared/unified-patch.js, shared with the engine's PR files reader since #228)
+  const { parsePatch } = typeof module !== 'undefined' && module.exports ? require('@craftorio/shared/unified-patch.js') : window.UnifiedPatch;
 
   const splitLines = (s) => (s == null ? null : String(s).replace(/\r\n/g, '\n').replace(/\n$/, '').split('\n'));
 

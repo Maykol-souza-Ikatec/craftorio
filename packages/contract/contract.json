@@ -1,5 +1,5 @@
 {
- "hash": "5e26b27d1b43",
+ "hash": "b093c3df851b",
  "entries": [
   {
    "send": "agents-window:agent",
@@ -13852,6 +13852,12 @@
      "type": "object",
      "properties": {
       "ok": {
+       "type": [
+        "boolean",
+        "null"
+       ]
+      },
+      "nothing": {
        "type": [
         "boolean",
         "null"

@@ -6,8 +6,8 @@
 //   statuses (changed, copied, unchanged) read as modified. fixRound: the latest fix round (pr.fix fixed, with a
 //   commit) whose commit touched the file, null for the others and for a PR no run opened;
 // - diffs: { [path]: { commit, hunks: [{ header, lines: [{ kind: context | add | del, old, new, text }] }] } }, each
-//   file's patch numbered on both sides (the rule of packages/ui-kit/diff-viewer-model.js parsePatch, an empty line
-//   inside a hunk included: the engine does not load the ui-kit). A large file (patch over LARGE_LINES lines) or one
+//   file's patch numbered on both sides by packages/shared/unified-patch.js (the parser the ui-kit's
+//   diff-viewer-model.js parsePatch shares, an empty line inside a hunk included). A large file (patch over LARGE_LINES lines) or one
 //   without a patch (binary, a pure rename, a diff GitHub omits) stays out of the detail's diffs and loads alone
 //   (readPullFiles with its path);
 // - commits: [{ sha (7 chars), message, author, at, ci: passed | failed | running | unknown }] from gh pr view's
@@ -24,6 +24,7 @@
 
 const fs = require('fs');
 const github = require('@craftorio/shared/platforms/github');
+const { parsePatch } = require('@craftorio/shared/unified-patch.js');
 const { writeJsonSafe } = require('../workspace/state-file');
 const { urlKey } = require('./run-pr');
 
@@ -48,38 +49,16 @@ function commitEntry(c, actorOf = (login) => String(login || '')) {
   return { sha: sha7(c?.oid), message: String(c?.messageHeadline || ''), author: actorOf(who?.login || who?.name), at: String(c?.committedDate || c?.authoredDate || '') };
 }
 
-// one file's unified patch → its hunks, each line numbered on the old and new side (null on the side it lacks)
+const KINDS = { ' ': 'context', '+': 'add', '-': 'del' };
+
+// one file's unified patch → its hunks (the diff viewer's parser, shared), each line numbered on the old and new
+// side (null on the side it lacks)
 /** @param {string | null | undefined} patch @returns {{ header: string, lines: { kind: string, old: number | null, new: number | null, text: string }[] }[]} */
 function hunksOf(patch) {
-  /** @type {{ header: string, lines: { kind: string, old: number | null, new: number | null, text: string }[] }[]} */
-  const hunks = [];
-  /** @type {{ header: string, lines: { kind: string, old: number | null, new: number | null, text: string }[] } | null} */
-  let h = null;
-  let o = 0;
-  let n = 0;
-  let oldEnd = 0;
-  let newEnd = 0;
-  for (const raw of String(patch || '').split('\n')) {
-    const line = raw.endsWith('\r') ? raw.slice(0, -1) : raw;
-    const m = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(line);
-    if (m) {
-      h = { header: line, lines: [] };
-      hunks.push(h);
-      o = +m[1];
-      n = +m[3];
-      oldEnd = o + (m[2] == null ? 1 : +m[2]);
-      newEnd = n + (m[4] == null ? 1 : +m[4]);
-      continue;
-    }
-    if (!h || line.startsWith('\\')) continue; // file header lines, "\ No newline at end of file"
-    const text = line.slice(1);
-    // an empty line is a context line while the hunk is not over (parsePatch's rule), else the patch's trailing newline
-    if (line === '') { if (o < oldEnd || n < newEnd) h.lines.push({ kind: 'context', old: o++, new: n++, text: '' }); }
-    else if (line[0] === '+') h.lines.push({ kind: 'add', old: null, new: n++, text });
-    else if (line[0] === '-') h.lines.push({ kind: 'del', old: o++, new: null, text });
-    else if (line[0] === ' ') h.lines.push({ kind: 'context', old: o++, new: n++, text });
-  }
-  return hunks;
+  return parsePatch(patch).hunks.map((h) => ({
+    header: h.header,
+    lines: h.lines.map((l) => ({ kind: /** @type {Record<string, string>} */ (KINDS)[l.type], old: l.oldNo, new: l.newNo, text: l.text })),
+  }));
 }
 
 const patchLines = (patch) => (patch ? String(patch).split('\n').length : 0);

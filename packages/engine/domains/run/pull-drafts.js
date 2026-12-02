@@ -58,16 +58,19 @@ function addDraftComment(ws, url, { path: file, line, body, to } = {}) {
   return writeDraft(ws, url, [...readDraft(ws, url).comments, c]);
 }
 
-// removes the comment `id` → the draft
-const removeDraftComment = (ws, url, id) => writeDraft(ws, url, readDraft(ws, url).comments.filter((c) => c.id !== String(id)));
+// removes the comments whose ids are in `ids` (what was sent: a comment added meanwhile stays) → the draft
+const removeDraftComments = (ws, url, ids) => {
+  const sent = new Set((ids || []).map(String));
+  return writeDraft(ws, url, readDraft(ws, url).comments.filter((c) => !sent.has(c.id)));
+};
 
-// removes the comments sent to `to` (agent | github) → the draft
-const removeDraftTarget = (ws, url, to) => writeDraft(ws, url, readDraft(ws, url).comments.filter((c) => c.to !== to));
+// removes the comment `id` → the draft
+const removeDraftComment = (ws, url, id) => removeDraftComments(ws, url, [id]);
 
 module.exports = {
   addDraftComment,
   DRAFT_TARGETS,
   readDraft,
   removeDraftComment,
-  removeDraftTarget,
+  removeDraftComments,
 };
