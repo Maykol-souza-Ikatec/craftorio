@@ -26,12 +26,14 @@ Feature: Assigned issues go to the roadmap, the Backlog has no queue of its own
     And nothing in stage 5 of the roadmap has started
 
   @issue-605 @issue-446
-  Scenario: Assigning issues without Run now plans a new last stage and starts nothing
+  Scenario: The Backlog shows no queue bar or Queue alert; assigning issues without Run now plans a new last stage, starts nothing, and the Roadmap offers no "Move into the roadmap"
     Given the app is open
     And the backlog has the open issues "Plan me: a dark theme" and "Plan me: export to PDF"
     When I open "Backlog" in the sidebar
     And I open the Board as a list
-    And I select the issue "Plan me: a dark theme"
+    Then the Backlog shows no queue bar
+    And the Backlog shows no Queue alert
+    When I select the issue "Plan me: a dark theme"
     And I select the issue "Plan me: export to PDF"
     And I open the Assign dialog for the selected issues
     Then the Assign dialog offers "Run now", unticked
@@ -40,13 +42,4 @@ Feature: Assigned issues go to the roadmap, the Backlog has no queue of its own
     Then stage 6 is the last stage of the roadmap, with one item holding "Plan me: a dark theme" and "Plan me: export to PDF"
     And nothing in stage 6 of the roadmap has started
     And the roadmap bar does not show "stage 6 only"
-
-  @issue-605 @issue-446
-  Scenario: The Backlog shows no queue bar or Queue alert, and the Roadmap no "Move into the roadmap"
-    Given the app is open
-    When I open "Backlog" in the sidebar
-    And I open the Board as a list
-    Then the Backlog shows no queue bar
-    And the Backlog shows no Queue alert
-    When I open the Roadmap
-    Then the screen offers no "Move into the roadmap" button
+    And the screen offers no "Move into the roadmap" button
