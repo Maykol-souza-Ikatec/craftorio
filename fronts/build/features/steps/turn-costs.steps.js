@@ -77,7 +77,7 @@ function addTurn(e2e, agent, model, cost, estimate, provider = 'claude') {
   const step = `${agent}_turn`;
   const session = {
     id: `s-${step}`, agent, provider, model, effort: null, parent_id: null, step_id: step, turns: 1,
-    tokens: { input: 1200, output: 3400, cache_read: 52000, cache_creation: 8000 }, cost_usd: cost,
+    tokens: { input: 1200, output: 3400, cache_read: 52000, cache_write: 8000 }, cost_usd: cost,
     status: 'success', provider_session_id: `s-${step}-cli`, cwd: null, mode: 'ephemeral',
     ...(estimate ? { cost_estimate: estimate } : {}),
   };
