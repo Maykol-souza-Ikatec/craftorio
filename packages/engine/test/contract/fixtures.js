@@ -348,10 +348,15 @@ module.exports = {
   // proposal channels refuse an unknown proposal (dismiss, file and addToRoadmap write nothing then)
   'refactor:add': { setup: project, arg: ({ projectId }) => ({ projectId, target: 'src/a.js', improvement: 'Split a', evidence: 'Every fix touches it' }), invalid: BAD_PROJECT },
   'refactor:addToRoadmap': { setup: project, arg: ({ projectId }) => ({ projectId, id: 'none' }), status: 400, invalid: BAD_PROJECT },
+  // #161: the Product Owner's queue, empty on a new project: listed with its estimate; planning it and
+  // applying a plan of no queued issue are refused (no turn, nothing placed)
+  'refactor:applyPrioritized': { setup: project, arg: ({ projectId }) => ({ projectId, groups: [] }), status: 400, invalid: BAD_PROJECT },
   'refactor:cadence': { setup: project, arg: ({ projectId }) => ({ projectId }), invalid: BAD_PROJECT },
   'refactor:dismiss': { setup: project, arg: ({ projectId }) => ({ projectId, id: 'none', reason: 'Not worth it' }), status: 400, invalid: BAD_PROJECT },
   'refactor:file': { setup: project, arg: ({ projectId }) => ({ projectId, id: 'none', preview: true }), status: 400, invalid: BAD_PROJECT },
+  'refactor:planPrioritized': { setup: project, arg: ({ projectId }) => ({ projectId, mock: true }), status: 400, invalid: BAD_PROJECT },
   'refactor:prioritize': { setup: project, arg: ({ projectId }) => ({ projectId, mock: true }), invalid: BAD_PROJECT },
+  'refactor:prioritizedQueue': { setup: project, arg: ({ projectId }) => ({ projectId }), invalid: BAD_PROJECT },
   'refactor:proposals': { setup: project, arg: ({ projectId }) => ({ projectId }), invalid: BAD_PROJECT },
   'refactor:setCadence': { setup: project, arg: ({ projectId }) => ({ projectId, on: false, every: 10 }), invalid: BAD_PROJECT },
   // #489: a project without release candidates refuses a Hold and a promotion (nothing is tagged)
