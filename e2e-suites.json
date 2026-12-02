@@ -72,6 +72,7 @@
       "features": [
         "features/203-security-review-notes.feature",
         "features/secret-scan.feature",
+        "fronts/analyser/features/155-security-phase2.feature",
         "fronts/analyser/features/security.feature"
       ],
       "sources": [
