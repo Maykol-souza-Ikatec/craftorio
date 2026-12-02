@@ -23,33 +23,39 @@
 
   /** One stage's part left: { usd, minutes, items, withoutEstimate } (a disabled stage: nothing). */
   function stagePart(stage) {
-    const part = { usd: 0, minutes: 0, items: 0, withoutEstimate: [], tokens: 0, withoutTokens: 0 };
+    const part = { usd: 0, minutes: 0, items: 0, withoutEstimate: [], tokens: 0, tokenMinutes: 0, withoutTokens: 0, withoutTokenItems: [] };
     if (!stage || stage.disabled) return part;
     for (const x of Array.isArray(stage.items) ? stage.items : []) {
       if (model().isFinished(x) || x.status === 'skipped') continue;
       part.items += 1;
       if (x.status === 'waiting_merge') continue; // #797: its run ended, only a person's merge is left
-      // #143: the same in tokens (input + output), an item without a token estimate counted apart
-      const tokens = num(x.estimate?.tokens);
-      if (tokens === null) part.withoutTokens += 1;
-      else part.tokens += Math.max(0, tokens - (x.status === 'running' ? num(x.actualTokens) || 0 : 0));
-      const usd = num(x.estimate?.usd);
-      if (usd === null) { part.withoutEstimate.push({ id: x.id, title: x.title || (Array.isArray(x.issues) ? x.issues : []).map((i) => `#${i.number} ${i.title || ''}`.trim()).join(', ') || String(x.id) }); continue; }
       const running = x.status === 'running';
+      const left = num(x.estimate?.minutes) === null ? null : Math.max(0, x.estimate.minutes - (running ? num(x.actualMinutes) || 0 : 0));
+      // #143: the same in tokens (input + output) and the minutes of the items with a token estimate (an unpriced
+      // Codex item has tokens and minutes, no US$); an item without a token estimate listed apart
+      const tokens = num(x.estimate?.tokens);
+      if (tokens === null) { part.withoutTokens += 1; part.withoutTokenItems.push(itemRef(x)); } else {
+        part.tokens += Math.max(0, tokens - (running ? num(x.actualTokens) || 0 : 0));
+        if (left !== null) part.tokenMinutes = Math.max(part.tokenMinutes, left);
+      }
+      const usd = num(x.estimate?.usd);
+      if (usd === null) { part.withoutEstimate.push(itemRef(x)); continue; }
       part.usd += Math.max(0, usd - (running ? num(x.actualUsd) || 0 : 0));
-      const minutes = num(x.estimate.minutes);
-      if (minutes !== null) part.minutes = Math.max(part.minutes, Math.max(0, minutes - (running ? num(x.actualMinutes) || 0 : 0)));
+      if (left !== null) part.minutes = Math.max(part.minutes, left);
     }
     return part;
   }
+  const itemRef = (x) => ({ id: x.id, title: x.title || (Array.isArray(x.issues) ? x.issues : []).map((i) => `#${i.number} ${i.title || ''}`.trim()).join(', ') || String(x.id) });
 
   /** Adds stage parts (and a release run's estimate) into one total. */
   function total(parts, extra) {
-    const out = { usd: 0, minutes: 0, items: 0, stages: 0, withoutEstimate: [], tokens: 0, withoutTokens: 0 };
+    const out = { usd: 0, minutes: 0, items: 0, stages: 0, withoutEstimate: [], tokens: 0, tokenMinutes: 0, withoutTokens: 0, withoutTokenItems: [] };
     for (const p of parts) {
       out.usd += p.usd;
       out.tokens += p.tokens || 0;
+      out.tokenMinutes += p.tokenMinutes || 0;
       out.withoutTokens += p.withoutTokens || 0;
+      out.withoutTokenItems.push(...(p.withoutTokenItems || []));
       out.minutes += p.minutes;
       out.items += p.items;
       if (p.items) out.stages += 1;
@@ -58,6 +64,7 @@
     out.usd = round(out.usd + (num(extra?.usd) || 0));
     out.tokens += num(extra?.tokens) || 0;
     out.minutes = round(out.minutes + (num(extra?.minutes) || 0));
+    out.tokenMinutes = round(out.tokenMinutes + (num(extra?.minutes) || 0));
     return out;
   }
 
@@ -104,8 +111,9 @@
       disabled: stages.filter((s) => s.disabled).length,
       left: { items: p.items, stages: p.stages },
       forecast: p.items > p.withoutEstimate.length ? { usd: p.usd, minutes: p.minutes } : null,
-      // #143: the forecast in tokens, null when no item left has a token estimate; withoutTokens: how many have none
-      forecastTokens: p.items > p.withoutTokens ? { tokens: p.tokens, minutes: p.minutes, withoutTokens: p.withoutTokens } : null,
+      // #143: the forecast in tokens, null when no item left has a token estimate; minutes: of the items with a token
+      // estimate; withoutTokens: how many have none, withoutTokenItems: which ones ({ id, title })
+      forecastTokens: p.items > p.withoutTokens ? { tokens: p.tokens, minutes: p.tokenMinutes, withoutTokens: p.withoutTokens, withoutTokenItems: p.withoutTokenItems } : null,
       spent: S.spent.items > 0 ? S.spent : null,
       withoutEstimate: p.withoutEstimate,
     };
@@ -113,14 +121,16 @@
 
   /**
    * The "By release" button and its list (#421; #750: in the header's view band), one row per cut line; '' without a cut
-   * line. `open`: its list drawn; `money`, `minutes`: the view's formats.
+   * line. `open`: its list drawn; `money`, `minutes`: the view's formats; `tokens` (#143, Show costs in › Tokens): the
+   * token format, each row then in tokens (its token minutes and the items without a token estimate).
    */
-  function byReleaseHtml(roadmap, { open = false, money, minutes }) {
+  function byReleaseHtml(roadmap, { open = false, money, minutes, tokens = null }) {
     const S = summaryOf(stagesOf(roadmap));
     if (!S.releases.length) return '';
-    const plan = (p) => `≈ ${money(p.usd)} · ≈ ${minutes(p.minutes)}`;
-    const tip = (p) => t('backlog_roadmap.summary_without_estimate_tip', { items: p.withoutEstimate.map((x) => x.title).join(', ') });
-    const none = (p) => (p.withoutEstimate.length ? ` <span class="warn-text" title="${esc(tip(p))}">${esc(t('backlog_roadmap.summary_without_estimate', { count: p.withoutEstimate.length }))}</span>` : '');
+    const missing = (p) => (tokens ? p.withoutTokenItems : p.withoutEstimate);
+    const plan = (p) => (tokens ? `≈ ${tokens(p.tokens)} · ≈ ${minutes(p.tokenMinutes)}` : `≈ ${money(p.usd)} · ≈ ${minutes(p.minutes)}`);
+    const tip = (p) => t('backlog_roadmap.summary_without_estimate_tip', { items: missing(p).map((x) => x.title).join(', ') });
+    const none = (p) => (missing(p).length ? ` <span class="warn-text" title="${esc(tip(p))}">${esc(t('backlog_roadmap.summary_without_estimate', { count: missing(p).length }))}</span>` : '');
     const rows = S.releases.map((x) => `<div class="rm-summary-row" data-testid="roadmap-summary-release-row"><b>${esc(x.after ? t('backlog_roadmap.summary_after_last_cut') : x.version)}</b><span class="muted">${plan(x)}${none(x)}</span></div>`);
     const list = open ? `<div class="bl-menu rm-summary-releases" data-testid="roadmap-summary-releases">${rows.join('')}</div>` : '';
     return `<span class="bl-menu-wrap rm-by-release"><button class="btn sm ghost" type="button" data-rm-summary-releases data-testid="roadmap-summary-by-release" aria-expanded="${open}" title="${esc(t('backlog_roadmap.summary_by_release_tip'))}">${esc(t('backlog_roadmap.summary_by_release'))} ${open ? '▴' : '▾'}</button>${list}</span>`;

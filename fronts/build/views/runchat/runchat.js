@@ -129,7 +129,7 @@
     }
     // context window: at the first request of the turn → its largest request (a fresh session starts small)
     const ctx = it.context?.peak ? ` · context ${it.fresh ? 'fresh ' : ''}${fmtK(it.context.start)} → ${fmtK(it.context.peak)}` : '';
-    const foot = it.durationMs ? `${fmtK(it.tokensIn)} in / ${fmtK(it.tokensOut)} out${ctx} · ${costsInTokens() ? fmtTokCost(it.tokens || 0) : it.costUnknown ? esc(t('run_list.cost_unknown')) : `$${it.cost.toFixed(2)}`} · ${fmtSecs(it.durationMs)}` : '';
+    const foot = it.durationMs ? `${fmtK(it.tokensIn)} in / ${fmtK(it.tokensOut)} out${ctx} · ${showsTokens() ? fmtTokCost(it.tokens || 0) : it.costUnknown ? esc(t('run_list.cost_unknown')) : `$${it.cost.toFixed(2)}`} · ${fmtSecs(it.durationMs)}` : '';
     // the redesign (2026-11-28, the owner's choice): every message on the left, one column to read down, each
     // agent keeping its robot and colour (the model's `side` no longer moves it); #201: in the mould
     return `<div class="rc-msg rc-left rc-m rc-m-agent" data-speaker="agent" data-testid="run-chat-turn" data-agent="${esc(it.agent)}" data-item="${it.id}"${colorStyle(it.agent)}>${agentAvatar({ ...it, side: 'left' })}<div class="rc-b">
@@ -589,8 +589,8 @@
     pill.className = `pill pill-${waiting ? 'warn' : status}`;
     pill.dataset.status = waiting ? 'waiting' : status;
     pill.textContent = StatusPill.statusLabel(status, { waiting: !!waiting });
-    // #31: a simulated run reads $0.00 (the title's badge says simulated)
-    $c('#rc-cost').innerHTML = r.mock ? '$0.00' : r.cost || r.costUnknown || r.tokens ? costText(r) : '';
+    // #31: a simulated run reads $0.00 (the title's badge says simulated); #143: 0 tokens with Show costs in › Tokens
+    $c('#rc-cost').innerHTML = r.mock ? (showsTokens() ? esc(fmtTokCost(0)) : '$0.00') : r.cost || r.costUnknown || r.tokens ? costText(r) : '';
     $c('#rc-stop').classList.toggle('hidden', !chat.live);
   }
 

@@ -23,6 +23,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const H = require('./roadmap-status-helpers');
+// #143: tokens is the default; these tests read the costs in US$ (tokens: renderer-cost-tokens-143)
+const loadDollars = () => { const loaded = H.loadRoadmap(); loaded.sandbox.state.settings = { costUnit: 'dollars' }; return loaded; };
 
 const ALL = { showAll: true, since: 'total' };
 const COMMIT = 'abc1234def567890abc1234def567890abc12345';
@@ -68,28 +70,28 @@ const allText = (el) => `${H.visibleText(el.outer)} ${el.attrs.title || ''} ${el
 // ---- the block: where it sits, what it says -----------------------------------------------------
 
 test('#291 a release block "Release <version>" sits right after its cut line\'s stage', () => {
-  const html = H.loadRoadmap().R.html(fixture(), () => {}, ALL);
+  const html = loadDollars().R.html(fixture(), () => {}, ALL);
   const block = must(blockOf(html, '1.0.0'), 'a roadmap-release-block "Release 1.0.0"');
   assert.ok(block.start > must(stageAt(html, 1), 'stage 2').start, 'after stage 2');
   assert.ok(block.start < must(stageAt(html, 2), 'stage 3').start, 'before stage 3');
 });
 
 test('#291 a release started from the Releases screen (no cut line) sits after the last stage with a run in it', () => {
-  const html = H.loadRoadmap().R.html(fixture(), () => {}, ALL);
+  const html = loadDollars().R.html(fixture(), () => {}, ALL);
   const block = must(blockOf(html, '1.1.0'), 'a roadmap-release-block "Release 1.1.0"');
   assert.ok(block.start > must(stageAt(html, 2), 'stage 3').start, 'after stage 3 (its last run, r5)');
   assert.ok(block.start < must(stageAt(html, 3), 'stage 4').start, 'before stage 4');
 });
 
 test('#291 the block shows its state, the stations Unit tests, E2E scenarios, Fix, Ship and "Open run"', () => {
-  const html = H.loadRoadmap().R.html(fixture(), () => {}, ALL);
+  const html = loadDollars().R.html(fixture(), () => {}, ALL);
   const text = H.visibleText(must(blockOf(html, '1.1.0'), 'the 1.1.0 block').inner);
   for (const s of ['Waiting for you', 'Unit tests', 'E2E scenarios', 'Fix', 'Ship', 'Open run']) assert.ok(text.includes(s), `${s}: ${text}`);
   assert.ok(H.visibleText(blockOf(html, '1.0.0').inner).includes('Shipped'), 'the shipped release says Shipped');
 });
 
 test('#291 the block\'s state follows its release run: checking, on hold, failed', () => {
-  const R = H.loadRoadmap().R;
+  const R = loadDollars().R;
   for (const [status, label] of [['checking', /checking/i], ['held', /on hold/i], ['failed', /failed/i]]) {
     const d = fixture();
     d.releases.releases[2].status = status;
@@ -99,14 +101,14 @@ test('#291 the block\'s state follows its release run: checking, on hold, failed
 });
 
 test('#291 the block\'s accessible name says "Release <version>" and its state', () => {
-  const html = H.loadRoadmap().R.html(fixture(), () => {}, ALL);
+  const html = loadDollars().R.html(fixture(), () => {}, ALL);
   const name = must(blockOf(html, '1.1.0'), 'the 1.1.0 block').attrs['aria-label'] || '';
   assert.ok(name.includes('Release 1.1.0'), name);
   assert.ok(name.includes('Waiting for you'), name);
 });
 
 test('#291 a simulated release run is marked Simulated', () => {
-  const html = H.loadRoadmap().R.html(fixture(), () => {}, ALL);
+  const html = loadDollars().R.html(fixture(), () => {}, ALL);
   assert.ok(H.visibleText(blockOf(html, '1.1.0').inner).includes('Simulated'));
   assert.equal(H.visibleText(blockOf(html, '1.0.0').inner).includes('Simulated'), false);
 });
@@ -114,7 +116,7 @@ test('#291 a simulated release run is marked Simulated', () => {
 // ---- not a stage ------------------------------------------------------------------------------------
 
 test('#291 the block is not a stage: stage numbers unchanged, no stage controls, not a drop target', () => {
-  const html = H.loadRoadmap().R.html(fixture(), () => {}, ALL);
+  const html = loadDollars().R.html(fixture(), () => {}, ALL);
   assert.equal(H.stageCount(html), 4);
   for (const n of [1, 2, 3, 4]) assert.ok(H.stageEl(html, n), `Stage ${n} keeps its number`);
   for (const v of ['1.0.0', '1.1.0']) {
@@ -129,7 +131,7 @@ test('#291 the block is not a stage: stage numbers unchanged, no stage controls,
 // ---- the version line --------------------------------------------------------------------------------
 
 test('#291 a shipped release\'s version line follows its block: version, date, issues, runs, cost, tag, short commit, a link to Releases', () => {
-  const html = H.loadRoadmap().R.html(fixture(), () => {}, ALL);
+  const html = loadDollars().R.html(fixture(), () => {}, ALL);
   const line = must(lineOf(html, '1.0.0'), 'a roadmap-release-line for 1.0.0');
   assert.ok(line.start >= blockOf(html, '1.0.0').end, 'after the block');
   assert.ok(line.start < stageAt(html, 2).start, 'before stage 3');
@@ -140,14 +142,14 @@ test('#291 a shipped release\'s version line follows its block: version, date, i
 });
 
 test('#291 a release not shipped yet: its line says the version and the state', () => {
-  const html = H.loadRoadmap().R.html(fixture(), () => {}, ALL);
+  const html = loadDollars().R.html(fixture(), () => {}, ALL);
   const text = H.visibleText(must(lineOf(html, '1.1.0'), 'a roadmap-release-line for 1.1.0').inner);
   assert.ok(text.includes('1.1.0'), text);
   assert.ok(text.includes('Waiting for you'), text);
 });
 
 test('#291 #555 a planned release\'s dashed line keeps Rename and Remove; a shipped one cannot be renamed', () => {
-  const html = H.loadRoadmap().R.html(fixture(), () => {}, ALL);
+  const html = loadDollars().R.html(fixture(), () => {}, ALL);
   const cuts = byTestId(html, 'roadmap-cut-line');
   const buttons = (el) => H.findAll(el.inner, (e) => e.name === 'button').map((b) => H.visibleText(b.inner));
   const planned = must(cuts.find((e) => allText(e).includes('1.2.0')), 'the dashed line of 1.2.0');
@@ -160,27 +162,27 @@ test('#291 #555 a planned release\'s dashed line keeps Rename and Remove; a ship
 // ---- the Releases filter --------------------------------------------------------------------------------
 
 test('#291 the Releases filter lists All, Next release (not shipped), then the releases newest first', () => {
-  const html = H.loadRoadmap().R.html(fixture(), () => {}, ALL);
+  const html = loadDollars().R.html(fixture(), () => {}, ALL);
   const select = must(byTestId(html, 'roadmap-release-filter')[0], 'a roadmap-release-filter');
   const options = H.findAll(select.outer, (e) => e.name === 'option').map((o) => H.visibleText(o.inner));
   assert.deepEqual(options, ['All', 'Next release (not shipped)', '1.0.0 · Oct 5', '0.9.0 · Sep 20']);
 });
 
 test('#291 no releases: no Releases filter', () => {
-  const html = H.loadRoadmap().R.html(fixture({ releases: { releases: [] } }), () => {}, ALL);
+  const html = loadDollars().R.html(fixture({ releases: { releases: [] } }), () => {}, ALL);
   assert.equal(byTestId(html, 'roadmap-release-filter').length, 0);
   assert.equal(byTestId(html, 'roadmap-release-block').length, 0);
 });
 
 test('#291 an unreadable release history: the Roadmap still works and the filter says the releases could not be read', () => {
-  const html = H.loadRoadmap().R.html(fixture({ releases: { error: 'Unexpected token } in JSON' } }), () => {}, ALL);
+  const html = loadDollars().R.html(fixture({ releases: { error: 'Unexpected token } in JSON' } }), () => {}, ALL);
   assert.equal(H.stageCount(html), 4, 'the stages are drawn');
   const filter = must(byTestId(html, 'roadmap-release-filter')[0], 'the filter is there to say so');
   assert.match(allText(filter), /releases could not be read/i);
 });
 
 test('#291 a release chosen: only its stages, only its items (Planned does not hide them), with the real stage numbers', () => {
-  const html = H.loadRoadmap().R.html(fixture(), () => {}, { showAll: false, since: 'total', release: '1.0.0' });
+  const html = loadDollars().R.html(fixture(), () => {}, { showAll: false, since: 'total', release: '1.0.0' });
   assert.equal(H.stageCount(html), 2);
   assert.ok(H.stageEl(html, 1) && H.stageEl(html, 2), 'stages 1 and 2');
   for (const id of ['i1', 'i2', 'i3']) assert.equal(H.itemShown(html, id), true, `${id} (a run of 1.0.0) is shown`);
@@ -188,12 +190,12 @@ test('#291 a release chosen: only its stages, only its items (Planned does not h
 });
 
 test('#291 a release chosen: the head counts "N stages · M runs; K runs of this release are not in the roadmap"', () => {
-  const html = H.loadRoadmap().R.html(fixture(), () => {}, { showAll: true, since: 'total', release: '1.0.0' });
+  const html = loadDollars().R.html(fixture(), () => {}, { showAll: true, since: 'total', release: '1.0.0' });
   assert.ok(H.visibleText(html).includes('2 stages · 3 runs; 2 runs of this release are not in the roadmap'), H.visibleText(html).slice(0, 600));
 });
 
 test('#291 the Releases filter combines with the epic filter', () => {
-  const html = H.loadRoadmap().R.html(fixture(), () => {}, { showAll: true, since: 'total', release: '1.0.0', epic: 'E2' });
+  const html = loadDollars().R.html(fixture(), () => {}, { showAll: true, since: 'total', release: '1.0.0', epic: 'E2' });
   assert.equal(H.itemShown(html, 'i1'), false, 'i1 is in epic E1');
   assert.equal(H.itemShown(html, 'i2'), true);
   assert.equal(H.itemShown(html, 'i3'), true);
@@ -201,7 +203,7 @@ test('#291 the Releases filter combines with the epic filter', () => {
 });
 
 test('#291 a release chosen whose runs the date range hides: the empty state says so and "Show all time" sets the range to Total', async () => {
-  const R = H.loadRoadmap().R;
+  const R = loadDollars().R;
   const d = fixture();
   const old = H.iso(H.NOW - 10 * H.DAY);
   for (const st of d.roadmap.stages) for (const it of st.items || []) it.origin = old; // #555: release entries have no items
@@ -240,7 +242,7 @@ function plannedFixture({ status = 'planned', entry = {} } = {}) {
   };
 }
 const plannedBlock = (d = plannedFixture()) => {
-  const html = H.loadRoadmap().R.html(d, () => {}, ALL);
+  const html = loadDollars().R.html(d, () => {}, ALL);
   return { html, block: must(blockOf(html, '1.2.0'), 'a roadmap-release-block "Release 1.2.0"') };
 };
 
@@ -269,7 +271,7 @@ test('#555 a release entry whose run is checking keeps its card in its place in 
 });
 
 test('#291 a release with no stage in the roadmap: its block and line alone, with its run count', () => {
-  const html = H.loadRoadmap().R.html(fixture(), () => {}, { showAll: true, since: 'total', release: '0.9.0' });
+  const html = loadDollars().R.html(fixture(), () => {}, { showAll: true, since: 'total', release: '0.9.0' });
   assert.equal(H.stageCount(html), 0);
   assert.ok(blockOf(html, '0.9.0'), 'the 0.9.0 block');
   const line = must(lineOf(html, '0.9.0'), 'the 0.9.0 line');

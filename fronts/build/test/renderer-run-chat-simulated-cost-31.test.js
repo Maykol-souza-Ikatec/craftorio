@@ -38,6 +38,7 @@ function events({ mock }) {
 
 async function headerCost({ mock }) {
   const page = await loadPage({ api: { runEvents: async () => events({ mock }) } });
+  page.run("state.settings = { ...state.settings, costUnit: 'dollars' }"); // #143: tokens is the default; these tests read US$
   page.sandbox.openRunChat({ runId: RUN, workflow: 'software-development', running: false });
   await settle(20);
   const el = page.$('#rc-cost');

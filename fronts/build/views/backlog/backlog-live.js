@@ -141,12 +141,12 @@
     // #143 Show costs in › Tokens: the forecast and the spent in tokens (input + output, RoadmapSummary.stats: forecastTokens,
     // spent.tokens); local figures, the stats object and the view's `money` stay as they are
     const inTokens = !!I?.costsInTokens(typeof state !== 'undefined' ? state?.settings : null);
-    const forecast = inTokens ? s.forecastTokens && { minutes: s.forecastTokens.minutes ?? s.forecast?.minutes, amount: s.forecastTokens.tokens } : s.forecast && { minutes: s.forecast.minutes, amount: s.forecast.usd };
+    const forecast = inTokens ? s.forecastTokens && { minutes: s.forecastTokens.minutes, amount: s.forecastTokens.tokens } : s.forecast && { minutes: s.forecast.minutes, amount: s.forecast.usd };
     const spent = s.spent && (inTokens ? { since: s.spent.since, approx: false, amount: s.spent.tokens } : { since: s.spent.since, approx: s.spent.approx, amount: s.spent.usd });
     const cost = inTokens ? (n) => I.formatTokenCost(n || 0) : money;
-    const missing = inTokens && s.forecastTokens ? s.forecastTokens.withoutTokens : s.withoutEstimate.length;
-    const none = missing ? t('backlog_roadmap.summary_without_estimate', { count: missing }) : '';
-    const noneTip = none ? t('backlog_roadmap.summary_without_estimate_tip', { items: s.withoutEstimate.map((x) => x.title).join(', ') }) : '';
+    const missingItems = inTokens && s.forecastTokens ? s.forecastTokens.withoutTokenItems || [] : s.withoutEstimate;
+    const none = missingItems.length ? t('backlog_roadmap.summary_without_estimate', { count: missingItems.length }) : '';
+    const noneTip = none ? t('backlog_roadmap.summary_without_estimate_tip', { items: missingItems.map((x) => x.title).join(', ') }) : '';
     const col = (label, value, detail, tip = '') => `<div class="rm-head-stat" data-testid="roadmap-stat"${tip ? ` title="${esc(tip)}"` : ''}><small class="muted" data-testid="roadmap-stat-label">${esc(label)}</small><strong data-testid="roadmap-stat-value">${esc(value)}</strong><small class="muted" data-testid="roadmap-stat-detail">${esc(detail || '—')}</small></div>`;
     return `<div class="rm-head-stats" data-testid="roadmap-stats">${[
       col(t('backlog_roadmap.stat_stages'), I?.formatNumber(s.stages) ?? String(s.stages), t('backlog_roadmap.stat_disabled', { count: s.disabled })),

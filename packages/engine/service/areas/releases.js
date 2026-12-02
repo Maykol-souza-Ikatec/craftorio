@@ -26,6 +26,7 @@ const { readStore: readBaseHealth } = require('../../engine/base-health-store');
 const simulation = require('../../engine/simulation');
 const { loadWorkflow } = require('../../engine/workflow');
 const backlog = require('../../domains/backlog/backlog');
+const { tokenFigure } = require('@craftorio/shared/session-cost');
 const { clientError } = require('../common');
 const night = require('../../domains/night/night-watch');
 const { readManifest } = require('../../domains/project/project-manifest');
@@ -233,9 +234,14 @@ module.exports = (ctx) => {
     const error = releases.historyError(ws.releases, project.id);
     if (error) return { error, releases: [] };
     const releaseRuns = list.filter(isReleaseRun);
-    const withRun = (x, run) => (run ? { ...x, runId: run.runId, mock: !!run.mock, startedAt: run.startedAt, durationMs: run.durationMs, runCost: run.costUsd, ...releaseStations(run) } : x);
+    // #143: runTokens / costTokens, the same costs in tokens (input + output, SessionCost.tokenFigure; null when unknown)
+    const withRun = (x, run) => (run ? { ...x, runId: run.runId, mock: !!run.mock, startedAt: run.startedAt, durationMs: run.durationMs, runCost: run.costUsd, runTokens: run.tokens ? tokenFigure(run.tokens).total : null, ...releaseStations(run) } : x);
+    const tokensOfRuns = (ids) => {
+      const found = list.filter((r) => (ids || []).includes(r.runId) && r.tokens);
+      return found.length ? found.reduce((a, r) => a + tokenFigure(r.tokens).total, 0) : null;
+    };
     const history = releases.readReleases(ws.releases, project.id).releases;
-    const shipped = history.map((h) => withRun({ ...h, status: 'shipped' }, releaseRuns.find((r) => (h.runs || []).includes(r.runId))));
+    const shipped = history.map((h) => withRun({ ...h, status: 'shipped', costTokens: tokensOfRuns(h.runs) }, releaseRuns.find((r) => (h.runs || []).includes(r.runId))));
     // #46: each product's last release (the main one's under null)
     const last = new Map();
     for (const h of history) if (String(h.date || '') > (last.get(h.product || null) || '')) last.set(h.product || null, String(h.date));

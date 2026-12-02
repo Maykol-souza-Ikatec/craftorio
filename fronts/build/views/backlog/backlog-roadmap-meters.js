@@ -21,6 +21,8 @@
   const inTokens = () => I18n.costsInTokens(typeof state !== 'undefined' ? state?.settings : null);
   const tokens = (n, approx = false) => I18n.formatTokenCost(n || 0, undefined, approx);
   const tokensMore = (d) => `${tokens(Math.abs(d))} ${d < 0 ? 'less' : 'more'}`;
+  // a recorded cost in that unit, '' when unknown in it (a release without token figures, a Codex run without US$)
+  const costOf = (tokenCount, usd) => (inTokens() ? (tokenCount != null ? tokens(tokenCount) : '') : usd != null ? money(usd) : '');
   const unitOf = (x, e) => (inTokens()
     ? { actual: x.actualTokens, est: e ? e.tokens : null, fmt: tokens, more: tokensMore, approx: false }
     : { actual: x.actualUsd, est: e ? e.usd : null, fmt: money, more: moneyMore, approx: !!x.actualApprox });
@@ -256,7 +258,7 @@
     const when = shipped && x.date ? t('backlog_roadmap.shipped_on', { date: shortDate(x.date), time: clock(x.date) }) : shipped ? t('backlog_roadmap.shipped') : '';
     const tag = x.tag ? `tag ${x.tag}${x.commit ? ` (${String(x.commit).slice(0, 7)})` : ''}` : '';
     const parts = shipped
-      ? [x.version, when, plural((x.issues || []).length, 'backlog_roadmap.issues_count'), plural((x.runs || []).length, 'backlog_roadmap.runs_count'), x.cost != null ? money(x.cost) : '', tag]
+      ? [x.version, when, plural((x.issues || []).length, 'backlog_roadmap.issues_count'), plural((x.runs || []).length, 'backlog_roadmap.runs_count'), costOf(x.costTokens, x.cost), tag]
       : [x.version, label, x.cut ? waits : ''];
     return `
       <div class="rm-release-line is-${esc(x.status)}" data-testid="roadmap-release-line" tabindex="0" aria-label="${esc(t('backlog_roadmap.release_version_value', { version: x.version, value: parts.filter(Boolean).slice(1).join(', ') }))}">
@@ -270,6 +272,8 @@
     blockState,
     clock,
     costMeter,
+    costOf,
+    inTokens,
     meterHtml,
     mins,
     money,
@@ -282,6 +286,7 @@
     stageCostHtml,
     tick,
     timeMeter,
+    tokens,
     zone,
   };
 })();

@@ -201,7 +201,7 @@
   }
 
   // what an item spent against its estimate: the meters, the run's timer, a stage's estimate, the Progress cell (backlog-roadmap-meters.js)
-  const { RELEASE_STATIONS, blockState, clock, costMeter, meterHtml, mins, money, percentOf, plannedFacts, progressCellHtml, releaseGoing, releaseLineHtml, shortDate, stageCostHtml, tick, timeMeter, zone } = window.RoadmapMeters;
+  const { RELEASE_STATIONS, blockState, clock, costMeter, costOf, inTokens, meterHtml, mins, money, percentOf, plannedFacts, progressCellHtml, releaseGoing, releaseLineHtml, shortDate, stageCostHtml, tick, timeMeter, tokens, zone } = window.RoadmapMeters;
   // #750: the header's money (its numbers and By release) in the interface's locale, the app's format elsewhere
   const cost = (n) => window.I18n?.formatCost?.(n) ?? money(n);
   // the open row's three meters: cost, time, and the run's progress (0% before it starts); `v`: runView(x)
@@ -842,7 +842,7 @@
     const fixes = Number(rounds.fix) || 0;
     const tests = ['unit', 'e2e'].map((k) => x.tests?.[k]).every((t) => !t) ? ''
       : [['unit', 'Unit'], ['e2e', 'E2E']].filter(([k]) => x.tests?.[k]).map(([k, t]) => `${t} ${x.tests[k].passed ?? 0} passed${x.tests[k].failed ? `, ${x.tests[k].failed} failed` : ''}`).join(' · ');
-    const facts = x.status === 'planned' ? plannedFacts(x) : [x.durationMs ? mins(Math.max(1, Math.round(x.durationMs / 60000))) : '', x.runCost != null ? money(x.runCost) : '', fixes ? plural(fixes, 'backlog_roadmap.fixes_count') : '', tests].filter(Boolean).join(' · ');
+    const facts = x.status === 'planned' ? plannedFacts(x) : [x.durationMs ? mins(Math.max(1, Math.round(x.durationMs / 60000))) : '', costOf(x.runTokens, x.runCost), fixes ? plural(fixes, 'backlog_roadmap.fixes_count') : '', tests].filter(Boolean).join(' · ');
     return `
       <section class="rm-release is-${esc(x.status)}" data-testid="roadmap-release-block" data-release="${esc(x.version)}" role="group" tabindex="0" aria-label="${esc(`${name}, ${label}`)}">
         <div class="rm-release-card" data-testid="roadmap-release-card" title="${esc(help)}">
@@ -1115,7 +1115,7 @@
     const options = view.epicOptions || [];
     const epicSelect = options.length ? `<select class="rm-epic${v.epic ? ' active' : ''}" data-rm-epic aria-label="${t('backlog_roadmap.epic')}" title="${t('backlog_roadmap.show_the_items_of_one_epic')}"><option value="">${t('backlog_roadmap.all_epics')}</option>${options.map((o) =>
       `<option value="${esc(o.id)}"${o.id === v.epic ? ' selected' : ''}>${esc(o.title)} (${o.count})</option>`).join('')}</select>` : '';
-    const left = `${epicSelect}${r.stages.length ? releaseFilterHtml(data, rv) : ''}${window.RoadmapSummary?.byReleaseHtml(r, { open: byReleaseOpen, money: cost, minutes: mins }) || ''}${sinceSelect}${viewSeg}${toggle}`;
+    const left = `${epicSelect}${r.stages.length ? releaseFilterHtml(data, rv) : ''}${window.RoadmapSummary?.byReleaseHtml(r, { open: byReleaseOpen, money: cost, minutes: mins, tokens: inTokens() ? tokens : null }) || ''}${sinceSelect}${viewSeg}${toggle}`;
     const filters = left || count || view.synced ? `<div class="rm-head-filters" data-testid="filter-row">${left}${view.synced ? `<span class="spacer muted small rm-synced" title="${esc(view.synced)}">${esc(view.synced)}</span>` : '<span class="spacer"></span>'}${count}</div>` : '';
     const live = window.BacklogLive, act = live ? live.activityHtml(r, data, { clock, pausedByFailure, failures, offOpen: offOpen.length }) : failures;
     const head = `<div class="rm-head" data-testid="roadmap-head">${row}${live?.statsHtml(r, { minutes: mins, money: cost }) || ''}${act}${filters}</div>`;
