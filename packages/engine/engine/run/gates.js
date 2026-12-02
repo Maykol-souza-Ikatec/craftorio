@@ -394,6 +394,8 @@ const methods = {
     if (answer === 'approve' || answer === true) this.allowApprovedInstallScripts(a.gate?.dependencies);
     this.setStatus(this.orchestrator, 'active');
     a.resolve({ answer, feedback: text, by });
+    // #212: Continue on a context-limit gate covers the run's other context-limit copies (older runs)
+    if (answer === 'continue' && String(a.stepId).endsWith(':context_limit')) this.releaseContextGates(id);
     return true;
   },
 

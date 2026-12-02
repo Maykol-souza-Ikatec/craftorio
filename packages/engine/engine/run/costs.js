@@ -3,7 +3,8 @@
 // `max_total_cost_usd` checked before every step (`checkLimits`, children included; the duration
 // counts the work, the time waiting for the owner at gates excluded: `gateClockMs`, #416), the limits per
 // model (`modelLimits`, #262), the monthly budget per provider over this run and its peers
-// (`checkBudget`), the `max_total_context` pause gate (`contextGate`), the supervisor's and the
+// (`checkBudget`), the `max_total_context` pause gate (`contextGate`; #212: one per run, every turn
+// that starts while it waits shares its answer, `releaseContextGates` for older duplicates), the supervisor's and the
 // children's spend, the price of a turn on a model Claude Code does not know (`priceUnrecognizedTurn`,
 // #369), and the step timing and context metrics of the summary (`timingSummary`,
 // `contextSummary`). `childRunCost`: what a child run cost from its summary (#175);
@@ -124,12 +125,23 @@ const methods = {
   // agent turn until the user answers: Continue grants one more block of the same size, Stop
   // ends the run as cancelled (its branch keeps the work, so it can be resumed). Never cuts a turn.
   // #337: the limit is the one in force (effectiveLimits), so tonight's raise moves the allowance up.
-  async contextGate(stepId) {
+  // #212: one gate per run. A turn that starts while it waits (the on-call supervisor's, the oracle's,
+  // another agent's) waits on the same answer (`contextWait`) instead of opening another: Continue
+  // releases every waiter, Stop rejects them all with Cancelled.
+  contextGate(stepId) {
     const lim = this.effectiveLimits().context;
-    if (!lim) return;
+    if (!lim) return Promise.resolve();
     const used = [...this.sessions.values()].reduce((a, s) => a + contextTokens(s.tokens), 0);
     this.contextAllowance = Math.max(this.contextAllowance || 0, lim);
-    if (used < this.contextAllowance) return;
+    if (used < this.contextAllowance) return Promise.resolve();
+    if (!this.contextWait) {
+      this.contextWait = this.askContextLimit(stepId, used, lim).finally(() => { this.contextWait = null; });
+    }
+    return this.contextWait;
+  },
+
+  // #212: the context-limit question itself (contextGate shares its promise between callers)
+  async askContextLimit(stepId, used, lim) {
     const m = (n) => `${(n / 1e6).toFixed(1)}M`;
     this.emitEvent('limit.exceeded', { limit: 'max_total_context', value: this.contextAllowance, current: used, paused: true });
     const { answer } = await this.requestApproval({
@@ -145,6 +157,22 @@ const methods = {
     this.contextAllowance = used + lim;
     this.emitEvent('log', { level: 'info', message: `context limit: continued up to ${m(this.contextAllowance)}` });
     this.setStatus(this.orchestrator, 'active');
+  },
+
+  // #212: the owner answered Continue on a context-limit gate (`answeredId`). A run opened before the fix may
+  // hold another one (the supervisor's copy): it is covered by that answer, resolved as continue with
+  // `approval.resolved` { by: 'duplicate', covered_by }. Only `:context_limit` gates of a run with a context
+  // limit; never another gate, never on Stop or a timeout (the caller checks the answer).
+  releaseContextGates(answeredId) {
+    if (!this.effectiveLimits().context) return;
+    const copies = [...this.approvals].filter(([id, a]) => id !== answeredId && String(a.stepId).endsWith(':context_limit'));
+    for (const [id, a] of copies) {
+      this.approvals.delete(id);
+      this.emitEvent('approval.resolved', { approval_id: id, step_id: a.stepId, choice: 'continue', by: 'duplicate', covered_by: answeredId });
+      this.emitEvent('log', { level: 'info', message: `context limit: ${a.stepId} covered by the owner's Continue on ${answeredId}` });
+      a.resolve({ answer: 'continue', feedback: '', by: 'duplicate' });
+    }
+    if (copies.length) this.syncGateClock();
   },
 
   // Monthly budget per provider: checked before every real (non-mock) turn, over this run's sessions
