@@ -254,6 +254,8 @@ const PROJECTS = [{ id: 'p1', name: 'Project One', repo: 'https://github.com/o/r
 test('#330 (e) Home\'s empty state in Portuguese: no English label left, English unchanged', async () => {
   await checkPortuguese('dashboard', ['Create a project', 'Capture an idea', 'Run a workflow', 'Overview'], {
     storage: {},
+    // "Capture an idea" opens the Inbox, a lab screen (#215): shown in Developer mode only
+    settings: { developerMode: true },
     api: {
       listProjects: async () => [],
       listWorkflows: async () => [],

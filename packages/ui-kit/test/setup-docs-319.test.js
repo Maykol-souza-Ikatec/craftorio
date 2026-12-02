@@ -51,13 +51,14 @@ test('#69 the README no longer describes the Setup\'s Try it safely step', () =>
 });
 
 for (const file of ['docs/readme/010-running.md', 'docs/screens/setup.md']) {
-  test(`#69 ${file} says two steps and how to turn the simulation on: Settings › Execution › Developer mode`, () => {
+  // #215: the simulation switch is now called Simulation mode (Developer mode shows the lab screens)
+  test(`#69 ${file} says two steps and how to turn the simulation on: Settings › Execution › Simulation mode`, () => {
     const text = read(file).replace(/\*\*/g, '').replace(/\s+/g, ' ');
     assert.match(text, /Agents/);
     assert.match(text, /First project/);
     assert.match(text, /simulation/i);
     assert.match(text, /Settings › Execution/);
-    assert.match(text, /Developer mode/i);
+    assert.match(text, /Simulation mode/i);
     assert.equal(/Finish[^.]*Simulation checked|on by default here/i.test(text), false, 'not on by default');
   });
 }

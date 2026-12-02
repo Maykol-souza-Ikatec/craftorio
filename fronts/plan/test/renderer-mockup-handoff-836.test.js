@@ -154,12 +154,12 @@ test('#836 Start a development run only opens the run start: it never starts a r
   assert.deepEqual([opened, runStarts()], [1, []]);
 });
 
-async function mainWindow({ api = {} } = {}) {
+async function mainWindow({ api = {}, settings = {} } = {}) {
   const app = loadApp({
     storage: { 'craftorio.currentProject': 'p1' },
     api: {
       listProjects: async () => [{ id: 'p1', name: 'Project One', repo: 'https://github.com/o/r', folder: 'C:/repo' }],
-      getSettings: async () => ({ lastProject: 'p1' }),
+      getSettings: async () => ({ lastProject: 'p1', ...settings }),
       ...api,
     },
   });
@@ -207,8 +207,9 @@ test('#836 mockups:start-run keeps the remembered workflow when it declares the 
 const ATTACHMENT = 'orders-dashboard@c41e2a9.mockup.json';
 const PREPARE = { name: 'mockups:prepare-issues', target: { projectId: 'p1', slug: SLUG, commit: COMMIT, crops: [{ mid: 'm2', file: 'refs/crop0.png', name: 'orders-dashboard@c41e2a9-m2.png' }] } };
 
-async function prepareIn(cards) {
-  const w = await mainWindow({ api: { listDiscoveryCards: async () => structuredClone(cards) } });
+// the commit dialog lives on Discovery, a lab screen (#215): shown in Developer mode only
+async function prepareIn(cards, settings = { developerMode: true }) {
+  const w = await mainWindow({ api: { listDiscoveryCards: async () => structuredClone(cards) }, settings });
   const dialogs = [];
   const committed = [];
   w.app.sandbox.DiscoveryCommit = { open: (o) => { dialogs.push(o); } };
@@ -230,6 +231,11 @@ test('#836 mockups:prepare-issues opens the commit dialog of the Ready card with
     { id: 'c1', title: 'Orders dashboard', column: 'ready', clarity: { score: 90 }, attachments: [ATTACHMENT] },
   ]);
   assert.deepEqual(dialogs.map((o) => [o.projectId, o.card?.id, (o.crops || []).map((c) => c.mid).join(',')]), [['p1', 'c1', 'm2']]);
+});
+
+test('#215 with Developer mode off, mockups:prepare-issues opens no commit dialog (Discovery is a hidden lab screen)', async () => {
+  const { dialogs } = await prepareIn([{ id: 'c1', title: 'Orders dashboard', column: 'ready', clarity: { score: 90 }, attachments: [ATTACHMENT] }], {});
+  assert.equal(dialogs.length, 0);
 });
 
 test('#836 the commit dialog opened from a mockup hands its result and problems to DiscoveryActions.committed', async () => {
