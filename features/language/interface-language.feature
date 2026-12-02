@@ -41,8 +41,11 @@ Feature: Every screen in the interface language
 
   # Backlog and Runs tour (#330), then back to English without a restart. #110: while no Issues language
   # was chosen (the demo workspace saves none), the Issues select shows the interface's language and
-  # follows a change of it (a default, not a value written when the interface changed).
-  @issue-330 @issue-110
+  # follows a change of it (a default, not a value written when the interface changed). Back in English,
+  # readable step names (#245, #362): the demo run "-run00016" is in code review, its run list strip names
+  # the step by its display name, the id only in the tooltip; moved on to "acceptance_tests" (a step in
+  # none of its workflow's groups), its roadmap card names the step by the readable fallback.
+  @issue-330 @issue-110 @issue-245 @issue-362
   Scenario: In Português (Brasil) the Backlog and the run list show no English label, and switching back to English restores them
     Given the app is open
     When I open "Settings" in the sidebar
@@ -63,6 +66,17 @@ Feature: Every screen in the interface language
     When I open "Backlog" in the sidebar
     Then the screen's "Sync, New issue…" buttons read in "English"
     And the screen's "Board, Epics" tabs read in "English"
+    When I open "Runs" in the sidebar
+    And I search the runs for "run00016"
+    Then the "run list progress" shows the step "Code review"
+    And no visible text in the "run list progress" shows a snake_case step id
+    And the "run list progress" tooltip contains "code_review"
+    When the running demo run "run00016" has moved on to the step "acceptance_tests"
+    And I open "Backlog" in the sidebar
+    And I open the Roadmap
+    Then the "roadmap progress" shows the step "Acceptance tests"
+    And no visible text in the "roadmap progress" shows a snake_case step id
+    And the "roadmap progress" tooltip contains "acceptance_tests"
 
   # Product Owner tour. #423: the agent chats' live turn (packages/ui-kit/live-turn.js) follows the
   # interface language. Slow simulated turns (#368) keep the simulated Product Owner's turn live (thinking,
@@ -345,3 +359,13 @@ Feature: Every screen in the interface language
       | Medium                             |
       | High                               |
       | Extra high                         |
+
+  # #444 on a served UI: the suite pins the browser windows to English (features/support/browser-main.js),
+  # whatever the computer's language. "The page is shown in" reads the page's html lang attribute
+  # (apps/desktop/renderer/connection/connection.js); "the browser's language" is navigator.language.
+  @issue-444
+  Scenario: The browser on a served UI opens in English whatever the computer's language
+    Given the engine is served on this machine
+    When I open the served UI in the browser
+    Then the browser's language is "en-US"
+    And the page is shown in "English"

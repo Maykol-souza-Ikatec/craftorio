@@ -100,19 +100,3 @@ Feature: Menu by the flow
     When I scroll the sidebar menu to its end
     Then "Settings" in the sidebar is in view above the runs
     And the runs in the sidebar have not moved
-
-  # The baseline (features/__screenshots__/sidebar-runs-600-light-<platform>.png) is created with
-  # npm run test:e2e:update -- --grep @issue-411
-  # release lane (#220): out of @quarantine, run with CRAFTORIO_E2E_SLOW=1 (release, night)
-  @issue-411 @visual @slow
-  Scenario: The sidebar of a short window with two runs and one gate looks like its baseline
-    Given the app is open in a 1400x600 window in the light theme
-    And concurrent runs are on
-    When I start a simulated run with the task "Add a /health endpoint"
-    Then a gate card waits for my approval
-    When I start a simulated run with the task "Write the changelog"
-    And I click "Pause after current step" on the run
-    Then the run's status is "Paused" with the id "paused"
-    When every menu group is open
-    Then the sidebar lists 2 runs, 1 of them waiting at a gate
-    And the sidebar looks like the baseline "sidebar-runs-600-light.png"

@@ -166,20 +166,6 @@ Feature: Backlog Board and Roadmap
     Then the shown alert is at level "info" and says "Not pushed"
     And the Backlog does not offer to push the project automatically
 
-  # Readable step names (#220: moved from the language suite's display-names.feature). The demo roadmap's
-  # item #16 runs "-run00016" (scripts/screenshot.js demoRoadmapRuns), in code review; the scenario moves it
-  # on to "acceptance_tests", a step in none of its workflow's groups, so the card names the step itself
-  # (the readable fallback "Acceptance tests"), the step id only in the tooltip
-  @issue-245
-  Scenario: A roadmap card's progress names its step readably, the step id in its tooltip
-    Given the app is open
-    And the running demo run "run00016" has moved on to the step "acceptance_tests"
-    When I open "Backlog" in the sidebar
-    And I open the Roadmap
-    Then the "roadmap progress" shows the step "Acceptance tests"
-    And no visible text in the "roadmap progress" shows a snake_case step id
-    And the "roadmap progress" tooltip contains "acceptance_tests"
-
   @issue-630
   Scenario: A roadmap item saved with the old workflow software-development shows the workflow feature
     Given the app is open

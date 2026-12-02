@@ -45,17 +45,6 @@ Feature: The app opens
   # #389: the app froze for minutes at startup. Home draws from the index before any slow read, and
   # the app answers right away. Assumption: "promptly" is 3 seconds from the window's page loading
   # (the launch of Electron itself is not counted).
-  # #444 (#220: moved from the language suite): the suite pins the browser windows on a served UI to
-  # English (features/support/browser-main.js), whatever the computer's language. "The page is shown in"
-  # reads the page's html lang attribute (apps/desktop/renderer/connection/connection.js); "the browser's
-  # language" is navigator.language.
-  @issue-444
-  Scenario: The browser on a served UI opens in English whatever the computer's language
-    Given the engine is served on this machine
-    When I open the served UI in the browser
-    Then the browser's language is "en-US"
-    And the page is shown in "English"
-
   @issue-389
   Scenario: Home is shown promptly when the app opens and I can move on at once
     Given the app is open

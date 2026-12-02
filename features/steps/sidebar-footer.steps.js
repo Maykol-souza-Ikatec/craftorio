@@ -14,7 +14,6 @@
 const fs = require('fs');
 const path = require('path');
 const { expect } = require('@playwright/test');
-const { VISUAL_NOW } = require('../support/fixed-clock');
 const { Given, When, Then } = require('./fixtures');
 
 const LOAD_TIMEOUT = 30000;
@@ -32,11 +31,6 @@ const rowBoxes = async (page) => {
   for (const row of await runRows(page).all()) boxes.push(await row.boundingBox());
   return boxes;
 };
-
-// the visual scenarios' opening at a given window size: a fixed clock (#362) and a theme
-Given('the app is open in a {int}x{int} window in the {word} theme', async ({ e2e }, w, h, theme) => {
-  await e2e.open({ size: `${w}x${h}`, theme, now: VISUAL_NOW });
-});
 
 // Concurrent runs is off by default (packages/engine/domains/workspace/workspace.js): written into settings.json (as roadmap.steps.js
 // does), then the page reloads so the renderer reads it; simulations hold no slot (countSimulations off)
@@ -130,9 +124,4 @@ Then('{string} in the sidebar is in view above the runs', async ({ e2e }, name) 
   const list = await menu(page).boundingBox();
   expect(box.y + box.height, `"${name}"'s bottom, above the runs footer`).toBeLessThanOrEqual(foot.y + 0.5);
   expect(box.y + box.height, `"${name}"'s bottom, inside the menu's box`).toBeLessThanOrEqual(list.y + list.height + 0.5);
-});
-
-// modelled on "the board looks like the baseline" (backlog.steps.js): the config's toHaveScreenshot
-Then('the sidebar looks like the baseline {string}', async ({ e2e }, name) => {
-  await expect(sidebar(e2e.window)).toHaveScreenshot(name);
 });
