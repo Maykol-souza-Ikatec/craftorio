@@ -16,8 +16,10 @@ One entry per suite, sorted by `front/suite`:
 - `front`, `suite`: the id `front/suite` the inventory reports;
 - `features`: the feature files of the suite, root-relative (a later step moves them into a folder
   per suite); each feature file is in exactly one suite;
-- `sources`: the source globs the suite covers (e.g. `fronts/build/**/roadmap*`), the code a change
-  must touch for the suite's scenarios to be worth running.
+- `sources`: the source globs the suite covers (e.g. `fronts/build/views/backlog/backlog-roadmap*`),
+  sorted, the code a change must touch for the suite's scenarios to be worth running; they match
+  code only (`features/` and `test/` folders are not sources), and the inventory warns about a
+  glob that matches no file.
 
 The 24 suites:
 
@@ -79,6 +81,10 @@ It prints, then writes the whole inventory as JSON to `--out` (default
   `npm run test:e2e`), each scenario's duration and the share spent in the launch steps
   (`the app is open…`), per suite and in total. Without the file it prints "times missing".
 - **Unassigned**: feature files with no suite; the script lists them and exits 1.
+- **Load errors**: step files that do not load with the stubbed fixtures; listed, exit 1 (their
+  definitions would be missing from the counts).
+- **Unmatched sources**: suite globs that match no source file; a warning.
+- Shared paths group by the step texts: the keyword (`When`, `And`) is ignored, as playwright-bdd does.
 
 ## Baseline (first run, 2026-12-02, local main `28558d4b`)
 
@@ -89,13 +95,19 @@ It prints, then writes the whole inventory as JSON to `--out` (default
 | Step definitions | 2,520 |
 | Used by one scenario | 1,557 |
 | Used by none | 21 |
-| Shared-path groups | 107 (315 scenarios) |
+| Shared-path groups | 108 (319 scenarios) |
 | Whole-suite time | not measured (needs a real `npm run test:e2e`) |
 
 Scenarios per suite at the baseline: agents-and-oracle 32, night-watch 15, city-and-quality 75,
 reports-and-analyses 16, security 23, artifacts 10, backlog 37, product-owner 25, project-wizard
-119, projects 8, releases 22, roadmap 111, run 78, run-pull-requests 13, runs-list 16, workflows 32,
-discovery 18, documents 16, inbox 6, mockups 23, language 40, settings 65, setup-and-clis 15,
+119, projects 8, releases 22, roadmap 111, run 78, run-pull-requests 13, runs-list 14, workflows 32,
+discovery 18, documents 16, inbox 6, mockups 23, language 42, settings 65, setup-and-clis 15,
 shell-and-home 30. The study of 2026-12-01 counted 817 scenarios and 2,434 definitions with a
 throwaway parser on an older main; the numbers above are the ones the later steps compare against.
 The issue (#216) carries them too, with the whole-suite time once measured.
+
+**The distribution per suite differs from the study's table** beyond the 28 scenarios added since:
+shell-and-home 30 against 53, setup-and-clis 15 against 24, runs-list 14 against 20,
+city-and-quality 75 against 56, run 78 against 70, workflows 32 against 25. The study did not keep
+its file → suite map, so this one was rebuilt by screen (cross-cutting files as above): the owner
+checks it before the later steps move files.

@@ -8,8 +8,10 @@
 // candidates); and, given a Playwright results.json, each scenario's duration and the launch steps'
 // share (`the app is open…`) per suite and in total. It parses files only: it starts no app. The step
 // files are required with their `fixtures` module stubbed, so steps defined in loops are found too.
+// A suite's source glob that matches no source file (features/ and test/ excluded) is warned about.
 //   node scripts/e2e-inventory.js [--root <dir>] [--results <file>] [--out <file>]
-// --out defaults to <root>/.test-output/e2e/inventory.json; exits 1 when a feature file has no suite.
+// --out defaults to <root>/.test-output/e2e/inventory.json; exits 1 when a feature file has no suite
+// or a step file does not load.
 
 const fs = require('fs');
 const path = require('path');
@@ -17,27 +19,36 @@ const Module = require('module');
 const { AstBuilder, GherkinClassicTokenMatcher, Parser } = require('@cucumber/gherkin');
 const { IdGenerator } = require('@cucumber/messages');
 const { ExpressionFactory, ParameterTypeRegistry } = require('@cucumber/cucumber-expressions');
-const { featureDirs, posix } = require('./source-tree');
+const { expandedSteps } = require('@craftorio/engine/engine/visual-baselines');
+const { globToRegExp } = require('@craftorio/shared/globs');
+const { featureDirs, listFiles, posix } = require('./source-tree');
 
 const LAUNCH_RE = /^the app is open\b/;
 const SHARED_ACTIONS = 3;
 const DEFAULT_RESULTS = '.test-output/e2e/results.json';
 const DEFAULT_OUT = '.test-output/e2e/inventory.json';
-
-function walk(root, dir, match) {
-  const abs = path.join(root, dir);
-  if (!fs.existsSync(abs)) return [];
-  return fs.readdirSync(abs, { withFileTypes: true }).flatMap((e) => {
-    const rel = `${dir}/${e.name}`;
-    if (e.isDirectory()) return e.name === 'node_modules' ? [] : walk(root, rel, match);
-    return e.isFile() && match.test(e.name) ? [rel] : [];
-  });
-}
+// top-level folders that hold no source a suite covers
+const NOT_SOURCE_ROOTS = new Set(['build', 'dist', 'node_modules']);
 
 // the same files as playwright.config.js: <dir>/**/*.feature and <dir>/steps/**/*.js
-const featureFiles = (root) => featureDirs(root).flatMap((d) => walk(root, d, /\.feature$/)).map(posix).sort();
-const stepFiles = (root) => featureDirs(root).flatMap((d) => walk(root, `${d}/steps`, /\.js$/))
+const featureFiles = (root) => featureDirs(root).flatMap((d) => listFiles(root, d, /\.feature$/)).map(posix).sort();
+const stepFiles = (root) => featureDirs(root).flatMap((d) => listFiles(root, `${d}/steps`, /\.js$/))
   .filter((f) => !/\/fixtures\.js$/.test(f)).map(posix).sort();
+
+// the repository's source files (features/ and test/ folders skipped, as source-tree.listFiles does)
+function repoSources(root) {
+  return fs.readdirSync(root, { withFileTypes: true })
+    .filter((e) => e.isDirectory() && !e.name.startsWith('.') && !NOT_SOURCE_ROOTS.has(e.name))
+    .flatMap((e) => listFiles(root, e.name, /./)).map(posix);
+}
+
+// [{ suite, glob }] for each source glob of e2e-suites.json that matches no source file
+function unmatchedSources(root, suites) {
+  const files = repoSources(root);
+  return suites.flatMap((s) => (s.sources || [])
+    .filter((glob) => { const re = globToRegExp(glob); return !files.some((f) => re.test(f)); })
+    .map((glob) => ({ suite: `${s.front}/${s.suite}`, glob })));
+}
 
 // a stand-in for playwright-bdd's fixtures module: Given/When/Then/Step record, anything else is a no-op
 function stubFixtures(record) {
@@ -46,11 +57,11 @@ function stubFixtures(record) {
   return new Proxy({}, { get: (_t, key) => (['Given', 'When', 'Then', 'Step'].includes(key) ? define : noop) });
 }
 
-const STATIC_DEF_RE = /\b(?:Given|When|Then|Step)\(\s*(['"`])((?:\\.|(?!\1).)*)\1/g;
-
-// [{ file, pattern, expression }]: pattern is the string (or a RegExp's source) as written
+// { defs: [{ file, pattern, expression }], loadErrors: [{ file, message }] }: pattern is the string (or a
+// RegExp's source) as written; a step file that does not load is an error, never guessed from its text
 function loadDefinitions(root, files) {
   const defs = [];
+  const loadErrors = [];
   const factory = new ExpressionFactory(new ParameterTypeRegistry());
   const add = (file, raw) => {
     try {
@@ -72,15 +83,13 @@ function loadDefinitions(root, files) {
       require(abs);
       for (const p of found) add(file, p);
     } catch (e) {
-      // a step file that cannot load here: read its literal step texts instead
-      process.stderr.write(`e2e-inventory: ${file} did not load (${e.message.split('\n')[0]}): reading its literal steps\n`);
-      for (const m of fs.readFileSync(abs, 'utf8').matchAll(STATIC_DEF_RE)) add(file, m[2]);
+      loadErrors.push({ file, message: e.message.split('\n')[0] });
     } finally {
       Module._load = original;
       delete require.cache[require.resolve(abs)];
     }
   }
-  return defs;
+  return { defs, loadErrors };
 }
 
 function parseFeature(text) {
@@ -101,11 +110,9 @@ function parseFeature(text) {
       // a Scenario Outline's step resolves with its first example row (`<size>` → `small`)
       const ex = (s.examples || []).find((e) => e.tableHeader && e.tableBody.length);
       const row = ex ? Object.fromEntries(ex.tableHeader.cells.map((c, i) => [c.value, ex.tableBody[0].cells[i]?.value ?? ''])) : {};
-      const steps = [...bg, ...s.steps].map((st) => ({
-        keyword: st.keyword.trim(),
-        text: st.text,
-        example: st.text.replace(/<([^<>]+)>/g, (m, name) => (name in row ? row[name] : m)),
-      }));
+      const all = [...bg, ...s.steps];
+      const examples = expandedSteps({ steps: all.map((st) => st.text), examples: ex ? [row] : [] });
+      const steps = all.map((st, i) => ({ keyword: st.keyword.trim(), text: st.text, example: examples[i] }));
       out.push({ name: s.name, tags, steps });
     }
   };
@@ -128,7 +135,7 @@ function readSuites(root) {
 function sharedKey(steps) {
   const at = Math.max(0, steps.findIndex((s) => LAUNCH_RE.test(s.text)));
   const path_ = steps.slice(at, at + 1 + SHARED_ACTIONS);
-  return path_.length === 1 + SHARED_ACTIONS ? path_.map((s) => `${s.keyword} ${s.text}`) : null;
+  return path_.length === 1 + SHARED_ACTIONS ? path_ : null;
 }
 
 function sharedPaths(scenarios) {
@@ -137,8 +144,9 @@ function sharedPaths(scenarios) {
     const key = sharedKey(s.stepList);
     if (!key) continue;
     const groups = (bySuite[s.suite] ||= new Map());
-    const id = key.join('\n');
-    if (!groups.has(id)) groups.set(id, { steps: key, count: 0, scenarios: [] });
+    // grouped by the step texts only: playwright-bdd ignores the keyword (`When` and `And` are the same step)
+    const id = key.map((st) => st.text).join('\n');
+    if (!groups.has(id)) groups.set(id, { steps: key.map((st) => `${st.keyword} ${st.text}`), count: 0, scenarios: [] });
     const g = groups.get(id);
     g.count++;
     g.scenarios.push(s.name);
@@ -193,8 +201,9 @@ function addTimes(scenarios, results) {
 
 function inventory({ root, resultsFile } = {}) {
   const suiteOf = new Map();
-  for (const s of readSuites(root)) for (const f of s.features || []) suiteOf.set(f, `${s.front}/${s.suite}`);
-  const defs = loadDefinitions(root, stepFiles(root));
+  const suites = readSuites(root);
+  for (const s of suites) for (const f of s.features || []) suiteOf.set(f, `${s.front}/${s.suite}`);
+  const { defs, loadErrors } = loadDefinitions(root, stepFiles(root));
   const files = featureFiles(root);
   const scenarios = [];
   for (const feature of files) {
@@ -234,6 +243,8 @@ function inventory({ root, resultsFile } = {}) {
     },
     unusedDefinitions,
     unassigned: files.filter((f) => !suiteOf.has(f)),
+    unmatchedSources: unmatchedSources(root, suites),
+    loadErrors,
     times,
     sharedPaths: shared,
   };
@@ -271,12 +282,22 @@ function main(argv) {
   fs.mkdirSync(path.dirname(out), { recursive: true });
   fs.writeFileSync(out, `${JSON.stringify(inv, null, 2)}\n`);
   console.log(`inventory written to ${posix(path.relative(process.cwd(), out)) || out}`);
+  if (inv.unmatchedSources.length) {
+    console.warn(`${inv.unmatchedSources.length} source globs of e2e-suites.json match no source file:`);
+    for (const u of inv.unmatchedSources) console.warn(`  ${u.suite}: ${u.glob}`);
+  }
+  let code = 0;
+  if (inv.loadErrors.length) {
+    console.error(`${inv.loadErrors.length} step files did not load (their definitions are missing from the inventory):`);
+    for (const e of inv.loadErrors) console.error(`  ${e.file}: ${e.message}`);
+    code = 1;
+  }
   if (inv.unassigned.length) {
     console.error(`${inv.unassigned.length} feature files have no suite in e2e-suites.json:`);
     for (const f of inv.unassigned) console.error(`  ${f}`);
-    return 1;
+    code = 1;
   }
-  return 0;
+  return code;
 }
 
 if (require.main === module) process.exitCode = main(process.argv.slice(2));

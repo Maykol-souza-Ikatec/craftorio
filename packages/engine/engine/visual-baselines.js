@@ -149,6 +149,7 @@ const generatedLines = (generated) => (generated?.length
   ? ['New baselines (generated; compare with the issue\'s mockups in the UI review):', ...generated.map((b) => `- ${b.baseline} (${b.test})`)] : []);
 
 module.exports = {
+  expandedSteps,
   generatedLines,
   generatedNote,
   missingBaselineLines,

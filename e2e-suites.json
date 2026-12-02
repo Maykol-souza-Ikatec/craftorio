@@ -13,10 +13,10 @@
       ],
       "sources": [
         "fronts/ai/views/agents/**",
+        "fronts/ai/views/errors/**",
         "fronts/ai/views/oracle/**",
         "fronts/ai/views/skills/**",
-        "fronts/ai/views/usage/**",
-        "fronts/ai/views/errors/**"
+        "fronts/ai/views/usage/**"
       ]
     },
     {
@@ -43,9 +43,12 @@
         "fronts/analyser/features/ways-of-working.feature"
       ],
       "sources": [
-        "fronts/analyser/views/project/**",
-        "fronts/analyser/**/city*",
-        "fronts/analyser/**/lizard*"
+        "fronts/analyser/city3d/**",
+        "fronts/analyser/views/project/project-architecture*",
+        "fronts/analyser/views/project/project-city*",
+        "fronts/analyser/views/project/project-conflict-map*",
+        "fronts/analyser/views/project/project-health*",
+        "packages/shared/city-*"
       ]
     },
     {
@@ -58,8 +61,9 @@
       ],
       "sources": [
         "fronts/analyser/views/analytics/**",
-        "fronts/analyser/**/report*",
-        "fronts/analyser/**/seed*"
+        "fronts/analyser/views/project/project-seeds*",
+        "packages/engine/domains/seed/**",
+        "packages/shared/architecture-report*"
       ]
     },
     {
@@ -71,8 +75,9 @@
         "fronts/analyser/features/security.feature"
       ],
       "sources": [
-        "fronts/analyser/**/security*",
-        "fronts/analyser/**/secret*"
+        "fronts/analyser/views/project/project-security*",
+        "packages/engine/domains/security/**",
+        "packages/shared/security-review*"
       ]
     },
     {
@@ -112,8 +117,10 @@
         "fronts/build/features/product-owner.feature"
       ],
       "sources": [
-        "fronts/build/**/product-owner*",
-        "fronts/build/views/backlog/**/po*"
+        "fronts/analyser/views/project/po-queue*",
+        "packages/engine/domains/po/**",
+        "packages/shared/po-calibration*",
+        "packages/ui-kit/po-calibration*"
       ]
     },
     {
@@ -140,9 +147,9 @@
         "features/setup-projects-onboarding.feature"
       ],
       "sources": [
-        "fronts/build/views/projects/**/wizard*",
-        "fronts/build/**/onboarding*",
-        "packages/ui-kit/views/dashboard/**/onboarding*"
+        "fronts/build/views/projects/project-wizard*",
+        "packages/engine/service/areas/project-onboarding*",
+        "packages/shared/onboarding-model*"
       ]
     },
     {
@@ -186,8 +193,11 @@
         "fronts/build/features/roadmap.feature"
       ],
       "sources": [
-        "fronts/build/**/roadmap*",
-        "fronts/build/**/findings*"
+        "fronts/build/views/backlog/backlog-roadmap*",
+        "packages/engine/domains/roadmap/**",
+        "packages/shared/findings-model*",
+        "packages/shared/roadmap-*",
+        "packages/ui-kit/findings*"
       ]
     },
     {
@@ -228,7 +238,7 @@
       ],
       "sources": [
         "fronts/build/views/pulls/**",
-        "fronts/build/**/run-pr*"
+        "packages/engine/domains/run/run-pr*"
       ]
     },
     {
@@ -236,15 +246,14 @@
       "suite": "runs-list",
       "features": [
         "features/199-sidebar-run-attempts.feature",
-        "features/83-ptbr-refactor-workflow-and-sidebar-gate.feature",
         "features/monitor.feature",
         "fronts/build/features/pipelines.feature",
         "fronts/build/features/workflow-runs.feature"
       ],
       "sources": [
-        "fronts/build/**/runs*",
-        "fronts/build/**/pipelines*",
-        "packages/ui-kit/**/sidebar*"
+        "packages/engine/domains/run/runs*",
+        "packages/engine/domains/workflow/pipelines*",
+        "packages/ui-kit/run-list*"
       ]
     },
     {
@@ -273,8 +282,8 @@
         "fronts/plan/features/planning-workflows.feature"
       ],
       "sources": [
-        "fronts/plan/views/discovery/**",
         "fronts/plan/views/arena/**",
+        "fronts/plan/views/discovery/**",
         "fronts/plan/views/duo/**"
       ]
     },
@@ -320,14 +329,17 @@
         "features/36-ptbr-roadmap-card-assign-dialog.feature",
         "features/41-ptbr-new-user-path.feature",
         "features/70-ptbr-first-run-path.feature",
+        "features/83-ptbr-refactor-workflow-and-sidebar-gate.feature",
         "features/display-names.feature",
         "features/interface-language.feature",
         "features/narrow-panels.feature"
       ],
       "sources": [
-        "packages/ui-kit/**/i18n*",
-        "packages/ui-kit/**/locales/**",
-        "fronts/*/locales/**"
+        "packages/shared/i18n*",
+        "packages/shared/i18n/**",
+        "packages/shared/language*",
+        "packages/ui-kit/interface-language*",
+        "packages/ui-kit/views/settings/settings-language*"
       ]
     },
     {
@@ -360,8 +372,9 @@
         "features/setup.feature"
       ],
       "sources": [
-        "packages/ui-kit/**/setup*",
-        "apps/desktop/host/**/setup*"
+        "packages/shared/setup-model*",
+        "packages/ui-kit/setup*",
+        "packages/ui-kit/views/settings/settings-clis*"
       ]
     },
     {
@@ -378,9 +391,9 @@
         "features/visual.feature"
       ],
       "sources": [
-        "packages/ui-kit/views/dashboard/**",
         "apps/desktop/renderer/**",
-        "packages/ui-kit/*.js"
+        "packages/ui-kit/*.js",
+        "packages/ui-kit/views/dashboard/**"
       ]
     }
   ]
