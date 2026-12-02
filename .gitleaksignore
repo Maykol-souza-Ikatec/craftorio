@@ -19,6 +19,7 @@ bf90f7e24a2a3cad558bffd4d3ded79f1e385071:apps/desktop/test/host/engine-connectio
 54a17fdd14fcffd97918d073830590dff4e0fed9:test/engine-connection.test.js:generic-api-key:129
 18f867cdd8958dfdbd394408ac0bc89137556a3a:packages/engine/test/serve-479.test.js:generic-api-key:48
 f278831a1e4ee6c77b8be1d713ac2027295a327a:test/serve-479.test.js:generic-api-key:25
+apps/desktop/test/host/engine-connection-mockup-195.test.js:generic-api-key:22
 
 # The WebSocket handshake's Sec-WebSocket-Key: the RFC 6455 sample nonce, public by design
 f07bb47e1caed597c752ca0f5913b387fd79412e:packages/engine/test/server-479.test.js:generic-api-key:174
