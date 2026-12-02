@@ -28,6 +28,7 @@ const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const night = require('../night/night-watch');
+const { approvedScriptSpecs } = require('../security/allow-scripts');
 const roadmapModel = require('../roadmap/roadmap');
 
 const AFTER_MS = 2 * 60 * 1000;
@@ -195,15 +196,12 @@ async function goBack({ appDir, to, install }) {
 // ---- the install --------------------------------------------------------------------------------
 
 const INSTALL_ARGS = ['install', '--ignore-scripts', '--no-audit', '--no-fund'];
-// an allowScripts key: a package name, maybe scoped, maybe with its version ("node-pty@1.1.0")
-const SCRIPT_SPEC = /^(@[a-z0-9][\w.-]*\/)?[a-z0-9][\w.-]*(@[\w.+-]+)?$/i;
 
 /** The packages whose lifecycle scripts package.json's `allowScripts` approves (`true`), as npm specs. */
 function approvedScripts(appDir) {
-  let allow;
-  try { allow = JSON.parse(fs.readFileSync(path.join(appDir, 'package.json'), 'utf8')).allowScripts; } catch { return []; }
-  if (!allow || typeof allow !== 'object' || Array.isArray(allow)) return [];
-  return Object.entries(allow).filter(([spec, ok]) => ok === true && SCRIPT_SPEC.test(spec)).map(([spec]) => spec);
+  let text;
+  try { text = fs.readFileSync(path.join(appDir, 'package.json'), 'utf8'); } catch { return []; }
+  return approvedScriptSpecs(text);
 }
 
 /** The npm steps of the install: no lifecycle script, then each approved package rebuilt (its scripts run). */

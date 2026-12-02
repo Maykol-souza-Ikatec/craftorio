@@ -538,6 +538,9 @@ steps:
         goto: build
       - when: "output.status == 'blocked'"
         goto: tests_failed
+      # #232: a native module whose install script was blocked is missing: the environment, not the refactor
+      - when: "output.status == 'fail' and output.failure_kind == 'environment'"
+        goto: check_environment
       - when: "output.status == 'fail'"
         delegate:
           agent: developer

@@ -393,6 +393,9 @@ steps:
         goto: verify_failed
       - when: "output.status == 'blocked'"
         goto: verify_failed
+      # #232: a native module whose install script was blocked is missing: the environment, not a test to fix
+      - when: "output.status == 'fail' and output.failure_kind == 'environment'"
+        goto: check_environment
       - when: "true"
         goto: develop
         max_visits: 2

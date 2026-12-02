@@ -67,7 +67,7 @@ actions, or any code that deletes or checks out branches.
   the engine (`prepareDeps`) links the worktree's `node_modules` to
   `<workspace>/cache/deps/<project>/<key>/node_modules` (a junction on Windows, a symlink elsewhere)
   and records `deps.ready` (`for`, `status` hit | linked | miss | local | failed | not_cached, `key`,
-  `seconds`, `waited`). key = sha256 of the lockfile + package manager and version + Node version
+  `seconds`, `waited`, `scripts_blocked`: the packages whose install script was blocked, #232). key = sha256 of the lockfile + package manager and version + Node version
   + platform/arch (a project's Electron is in its lockfile). Miss: `npm ci` / `pnpm install
   --frozen-lockfile` / `yarn install --frozen-lockfile` runs in the worktree (its lifecycle scripts
   see the project), then `node_modules` is renamed into the cache and linked back; `entry.json` is

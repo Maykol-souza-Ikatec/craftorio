@@ -132,7 +132,7 @@
  * @typedef {EventEnvelope & { type: 'release.shipped', tag: string, base: string, commit: string, pushed: boolean, commits: number, issues: object[] }} ReleaseShippedEvent
  * @typedef {EventEnvelope & { type: 'worktree.merged', branch: string, base: string, commit: string, checkout: any, rebased: boolean, base_commit: string }} WorktreeMergedEvent
  * @typedef {EventEnvelope & { type: 'worktree.ready', dir: string, work_dir: string, repo: string, base: string, ref: string, commit: string, reused: boolean, recreated: boolean }} WorktreeReadyEvent
- * @typedef {EventEnvelope & { type: 'deps.ready', for: string, dir: string, after: any, status: string, hit: boolean, lockfile: any, manager: any, key: any, entry: any, seconds: number, waited: any, reason: any }} DepsReadyEvent
+ * @typedef {EventEnvelope & { type: 'deps.ready', for: string, dir: string, after: any, status: string, hit: boolean, lockfile: any, manager: any, key: any, entry: any, seconds: number, waited: any, reason: any, workspace_links?: number, scripts_blocked: string[] }} DepsReadyEvent
  * @typedef {EventEnvelope & { type: 'worktree.removed', dir: string, removed: boolean, branch: string | null, branch_deleted: boolean, wip_commit?: string, by?: 'cleanup' }} WorktreeRemovedEvent
  * @typedef {EventEnvelope & { type: 'worktree.kept', dir: string, branch: string | null }} WorktreeKeptEvent
  * @typedef {EventEnvelope & { type: 'worktree.processes_stopped', dir: string, after: any, processes: { pid: number, exe: string, cwd: string, reason: string, stopped: boolean, error: any }[] }} WorktreeProcessesStoppedEvent

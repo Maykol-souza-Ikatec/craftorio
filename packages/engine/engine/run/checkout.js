@@ -91,15 +91,22 @@ function otherRunOwners(runsDir, ownRunDir) {
 // #470: a workflow's variables beyond the allowlist (accounts.js envPassthrough), [] for a run without them
 const passthroughOf = (run) => (typeof run.envPassthrough === 'function' ? run.envPassthrough() : []);
 
-// #232: the install scripts the run's base branch approves (projectApprovedScripts). A remote run starts from
-// origin/<base> (worktree.js baseRef), so that ref is read first, then the local branch; never the run's branch.
+// #232: the install scripts the run's base branch approves (projectApprovedScripts), in the project's package.json
+// (the worktree's workDir, a subfolder when the project is not at the repository's root). A remote run starts from
+// origin/<base> (worktree.js baseRef), so that ref is read when it exists, the local branch only when it does not;
+// never the run's branch.
 function baseApprovedScripts(wt) {
   if (!wt?.repo || !wt.base) return [];
-  for (const base of wt.remote !== false ? [`origin/${wt.base}`, wt.base] : [wt.base]) {
-    const approved = projectApprovedScripts({ repo: wt.repo, base });
-    if (approved.length) return approved;
-  }
-  return [];
+  const remote = `origin/${wt.base}`;
+  const exists = (ref) => {
+    try {
+      execFileSync('git', withSafeGit(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]), { env: engineGitEnv(), cwd: wt.repo, stdio: 'ignore', windowsHide: true, timeout: 10000 });
+      return true;
+    } catch { return false; }
+  };
+  const base = wt.remote !== false && exists(remote) ? remote : wt.base;
+  const dir = wt.dir && wt.workDir ? path.relative(wt.dir, wt.workDir).split(path.sep).join('/') : '';
+  return projectApprovedScripts({ repo: wt.repo, base, dir });
 }
 
 // #166: the install scripts the owner allowed at a dependency gate (the workspace's list) run after the install;

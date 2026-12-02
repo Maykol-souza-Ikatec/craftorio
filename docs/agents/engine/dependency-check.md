@@ -37,9 +37,12 @@ How a run guards the npm packages its diff adds or changes: install scripts, mal
   or changes; for an existing one, add its `name@version` to `security/install-scripts.json` or turn the
   project's option off.
 - **The project's approvals (#232)**: a script also runs when the project's **base branch** approves it:
-  npm's `allowScripts` in the root `package.json`, exact `"name@version": true` (`projectApprovedScripts`
-  in `domains/security/dependency-guard.js`, a `git show <base>:package.json`; a remote run reads
-  `origin/<base>` first). So the rule is the owner's list **or** the base's approvals. A run cannot approve
+  npm's `allowScripts` in the project's `package.json`, exact `"name@version": true` (`projectApprovedScripts`
+  in `domains/security/dependency-guard.js`, a `git show <base>:<project folder>/package.json`, the folder
+  the dependencies install in when the project is not at the repository's root; a remote run reads
+  `origin/<base>`, the local `<base>` only when `origin/<base>` does not exist, as the worktree's start
+  point). The `allowScripts` rule itself is `domains/security/allow-scripts.js`, shared with the app's own
+  update (`app-update.js`). So the rule is the owner's list **or** the base's approvals. A run cannot approve
   itself: an entry its own branch adds, or a version bump, counts only once the base has it (until then the
   dependency gate decides, as above). The approved scripts are part of the cache key (`scripts` facet), so
   an entry built without them is not reused once they are approved.
@@ -47,5 +50,6 @@ How a run guards the npm packages its diff adds or changes: install scripts, mal
   `entry.json` records it next to `scripts` (the ones that ran), `deps.ready` lists it and the run log
   names them. A suite failure that names a missing native module of a blocked package (`Failed to load
   native module`, `Cannot find module …/*.node`) gets `failure_kind: 'environment'` and a `cause`
-  (`suite-environment.js` `environmentFailure`): the AI Development heroes stop at `check_environment`, whose
-  Try again reruns the suite, instead of sending the developer to fix it.
+  (`suite-environment.js` `environmentFailure`): feature, fix, refactor and the AI Development heroes stop
+  at `check_environment` (`fragments/check-pipeline.yaml` for the first three), whose Try again reruns the
+  suite, instead of sending the developer to fix it.

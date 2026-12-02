@@ -2421,6 +2421,9 @@ steps:
         goto: test_failed
       - when: "output.status == 'blocked'"
         goto: test_failed
+      # #232: a native module whose install script was blocked is missing: the environment, not a test to fix
+      - when: "output.status == 'fail' and output.failure_kind == 'environment'"
+        goto: check_environment
       # #396, the owner's policy: a suite red only outside the change (no counted failure in it, see
       # suite-step.js) goes on like a green one, recorded as not tested green (summary.json `tested`,
       # the build and verify prompts). Affected rounds only run files of the change, so such a red

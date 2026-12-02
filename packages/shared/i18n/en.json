@@ -2922,6 +2922,7 @@
   "engine.check_environment_stop": "Stop the run as failed",
   "engine.check_environment_stop_help": "Ends the run as failed; its branch keeps the work to resume it.",
   "engine.check_environment_suite_message": "No developer round was counted. Fix the environment (or allow the install script), then try again: the suite runs again.",
+  "engine.check_environment_suite_retry_help": "Runs the test suite again, once the dependencies are installed.",
   "engine.check_environment_suite_summary": "The test suite fails because of the environment, not the code: {cause}",
   "engine.check_environment_summary": "The project's rule checks cannot run: {cause}",
   "engine.ci_failed_no_pr": "CI failed: no PR was opened: {reason}",
