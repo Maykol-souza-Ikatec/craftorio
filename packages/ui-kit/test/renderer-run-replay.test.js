@@ -49,6 +49,7 @@ const PATTERNS = {
   ARTIFACT_EVENTS: /const ARTIFACT_EVENTS = new Set\(\[[^\]]+\]\);/,
   SUP_ACTIONS: /const SUP_ACTIONS = \{[^\n]+\};/,
   openPastRun: /async function openPastRun\(runId\) \{[\s\S]*?\n\}/,
+  runningElsewhere: /async function runningElsewhere\(runId\) \{[\s\S]*?\n\}/, // #209: openPastRun asks it
 };
 
 function loadHelpers({ api = {}, view = 'dashboard' } = {}) {
@@ -251,6 +252,28 @@ test('openPastRun: a run still "running" on disk but not in runs:active becomes 
   const v = state.runs.get('r1');
   assert.equal(v.run.status, 'interrupted');
   assert.deepEqual([...v.approvals.keys()], []);
+});
+
+test('openPastRun: a run alive in another app window (its row runningElsewhere) stays running, not interrupted (#209)', async () => {
+  const api = {
+    runEvents: async () => fixtureEvents('r1'),
+    listActiveRuns: async () => [],
+    listRuns: async () => ({ runs: [{ id: 'r1', runId: 'r1', status: 'running', runningElsewhere: { pid: 4242, host: 'DESKTOP-2' } }] }),
+  };
+  const { helpers, state } = loadHelpers({ api });
+  await helpers.openPastRun('r1');
+  assert.equal(state.runs.get('r1').run.status, 'running');
+});
+
+test('openPastRun: a run list that cannot be read leaves a stale "running" run interrupted (#209)', async () => {
+  const api = {
+    runEvents: async () => fixtureEvents('r1'),
+    listActiveRuns: async () => [],
+    listRuns: async () => { throw new Error('engine gone'); },
+  };
+  const { helpers, state } = loadHelpers({ api });
+  await helpers.openPastRun('r1');
+  assert.equal(state.runs.get('r1').run.status, 'interrupted');
 });
 
 test('openPastRun: a run with nothing recorded falls back to the runs list instead of a blank Run screen', async () => {
