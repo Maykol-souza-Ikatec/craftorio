@@ -5,6 +5,8 @@
 // test/fixtures/ and reads the copy. The reads come from the same static analysis as the affected-test
 // selection (packages/engine/engine/test-reads.js), so a comment, a fixture key written into a temp
 // folder or a path joined to a temp folder is no finding; production code is not checked.
+// A repository check whose subject is docs/work/ itself (EXEMPT, each with its reason) reads it on
+// purpose and is no finding.
 // → [{ file, line, message }]
 
 const fs = require('fs');
@@ -15,6 +17,10 @@ const { sourceDirs } = require('./source-tree');
 
 const LIVE = /^docs\/work(\/|$)/;
 const SKIP = new Set(['fixtures', 'node_modules']);
+// file → why it reads docs/work/ live
+const EXEMPT = new Map([
+  ['test/work-item-dated-folders-182.test.js', '#182: checks the real work item folders are dated and no document points to an old name'],
+]);
 
 function testFiles(root, dir) {
   const abs = path.join(root, dir);
@@ -30,6 +36,7 @@ function checkTestFixtures(root) {
   const files = ['test', ...sourceDirs(root).map((d) => `${d}/test`)].flatMap((d) => testFiles(root, d)).sort();
   const out = [];
   for (const file of files) {
+    if (EXEMPT.has(file)) continue;
     const text = withoutComments(fs.readFileSync(path.join(root, file), 'utf8').replace(/\r\n/g, '\n'));
     for (const r of readsOf(file, text)) {
       if (!LIVE.test(r.path)) continue;
