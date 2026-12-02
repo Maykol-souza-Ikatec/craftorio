@@ -342,6 +342,8 @@ module.exports = {
   'projects:update': { setup: project, arg: ({ projectId }) => ({ id: projectId, patch: { name: 'A renamed contract project' } }), invalid: { arg: { id: 42 } } },
   // #812: the contract project has no remote, so its list is empty or says why, and no URL is one of its open PRs
   'pulls:close': { setup: project, arg: ({ projectId }) => ({ projectId, url: 'https://github.com/o/r/pull/1' }), status: 400, invalid: BAD_PROJECT },
+  // #226: a URL that is no pull request answers { error } without reading the platform
+  'pulls:detail': { setup: project, arg: ({ projectId }) => ({ projectId, url: 'https://github.com/o/r/issues/1' }), invalid: BAD_PROJECT },
   'pulls:list': { setup: project, arg: ({ projectId }) => ({ projectId }), invalid: BAD_PROJECT },
   'pulls:merge': { setup: project, arg: ({ projectId }) => ({ projectId, url: 'https://github.com/o/r/pull/1' }), status: 400, invalid: BAD_PROJECT },
   // #357: an owner proposal, the cadence (off by default), a ranking of no proposal (simulated); the
