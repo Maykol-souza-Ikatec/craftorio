@@ -49,3 +49,24 @@ test('#38 once a repository is added, a simulated issue is never offered for fil
   const out = await local.fileLocalIssues({ dir, projectId: 'p', platform: 'github', repo: 'https://github.com/o/r', preview: true, exec });
   assert.deepEqual(out.issues.map((i) => i.title), ['Regular issue']);
 });
+
+// #38 review: a number freed by clearing the simulated issues is never given again (a new issue would inherit the
+// removed one's runs and roadmap stage)
+test('#38 after the simulated issues are cleared, the next local issue gets a number never used before', (t) => {
+  const dir = tmpDir(t);
+  local.createLocalIssue(dir, 'p', { title: 'Regular issue' });
+  local.createLocalIssue(dir, 'p', { title: 'Simulated one', simulated: true });
+  local.createLocalIssue(dir, 'p', { title: 'Simulated two', simulated: true });
+  fn('clearSimulatedIssues')(dir, 'p');
+  const next = local.createLocalIssue(dir, 'p', { title: 'Next issue' });
+  assert.equal(next.number, 4);
+});
+
+test('#38 a local issues file written before #38 (no last number) keeps numbering from its highest issue', (t) => {
+  const dir = tmpDir(t);
+  const issue = (number, title) => ({ number, title, body: '', labels: [], state: 'open', createdAt: '2026-11-01T00:00:00.000Z', updatedAt: '2026-11-01T00:00:00.000Z' });
+  fs.writeFileSync(path.join(dir, 'p.local-issues.json'), JSON.stringify({ projectId: 'p', issues: [issue(2, 'Two'), issue(7, 'Seven')] }));
+  const next = local.createLocalIssue(dir, 'p', { title: 'Next issue' });
+  assert.equal(next.number, 8);
+  assert.deepEqual(local.readLocalIssues(dir, 'p').map((i) => [i.number, i.title]), [[2, 'Two'], [7, 'Seven'], [8, 'Next issue']]);
+});

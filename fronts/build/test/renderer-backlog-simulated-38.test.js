@@ -87,6 +87,41 @@ test('#38 the Backlog with simulated issues offers one action that removes them 
   assert.equal(page.errors.length, 0);
 });
 
+// #38 review: real runs on (simulationOnly off), the Product Owner's Create + roadmap files a simulated issue: the
+// roadmap item it plans is a simulated one (mock: true), so a real start never takes the simulated issue
+test('#38 Create + roadmap on a simulated issue plans a simulated roadmap item, even with real runs on', { timeout: 30000 }, async () => {
+  const draft = { draft: { title: 'Pão de queijo', body: 'Como dono, quero.', labels: [], related: [] }, duplicates: [] };
+  const history = [{ role: 'po', mode: 'issue', ts: '2026-11-25T10:00:00.000Z', text: 'Aqui está.', issue: draft }];
+  const saved = [];
+  const page = await loadPage({
+    api: {
+      appInfo: () => ({ simulationOnly: false }),
+      getSettings: async () => ({ developerMode: true, language: { interface: 'en' } }),
+      listProjects: async () => [{ id: 'p1', name: 'receitas', folder: 'C:/ws/projects/receitas', exists: true, repo: null }],
+      listPipelines: async () => [], listWorkflows: async () => [{ file: 'issue.yaml', name: 'issue', inputs: {} }],
+      getBacklog: async () => localData([REGULAR]), syncBacklog: async () => localData([REGULAR]),
+      productOwnerHistory: async () => JSON.parse(JSON.stringify(history)),
+      askProductOwner: () => new Promise(() => {}),
+      fileProductOwnerDraft: async () => ({ messages: JSON.parse(JSON.stringify(history)), preview: false, filed: { number: 2, simulated: true }, backlog: localData([REGULAR, SIMULATED]) }),
+      saveRoadmap: async (projectId, stages) => { saved.push(JSON.parse(JSON.stringify(stages))); return { roadmap: { state: 'planned', stages } }; },
+      proposeRoadmap: async () => ({ roadmap: { state: 'planned', stages: [] }, dropped: [] }),
+    },
+  });
+  page.run(`showView('backlog')`);
+  await settle(30);
+  await page.sandbox.BacklogPO.open();
+  await settle(30);
+  const button = page.$('#po-drawer [data-po-act="create-roadmap"]');
+  assert.equal(button === null, false, 'the drawer offers Create + roadmap');
+  button.dispatchEvent(new page.dom.classes.MouseEvent('click', { bubbles: true, cancelable: true }));
+  await settle(30);
+  const yes = page.$('#btn-confirm-yes');
+  if (yes && !page.$('#confirm-modal').classList.contains('hidden')) { yes.click(); await settle(30); }
+  assert.equal(page.callsTo('fileProductOwnerDraft').length, 1, 'the draft is filed');
+  const items = saved.flat().flatMap((s) => s.items || []).filter((i) => (i.issues || []).some((r) => Number(r.number ?? r) === 2));
+  assert.deepEqual(items.map((i) => i.mock === true), [true]);
+});
+
 test('#38 with a repository, a simulated local issue alone is not offered for filing on the platform', async () => {
   const data = { projectId: 'p1', platform: 'github', repo: REPO, syncedAt: '2026-11-23T10:00:00Z', issues: [SIMULATED, issue(5, 'Platform issue', { url: `${REPO}/issues/5`, local: undefined })], epics: [] };
   const page = await screen('backlog', data, { repo: REPO });
