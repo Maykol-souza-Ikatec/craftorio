@@ -18,9 +18,9 @@
 //   * Trivy: minimist 1.2.5, CVE-2021-44906 (the vulnerability npm audit and OSV-Scanner already report as
 //     GHSA-xvch-5gv4-984h, alias CVE-2021-44906): merged into the same finding, tools listing both;
 //   * Electronegativity, zizmor, actionlint: any recorded output (not asserted here).
-//   NOTE: once Semgrep applies to code, "Run all" on the seeded project also runs it, so the counts of the #154 /
-//   #170 scenarios of security.feature ("shows 6 findings", "3 packages", the tab's count 6) and its
-//   'lists the tool "semgrep" as "soon"' change with phase 2: they are the developer's to update.
+//   NOTE: once Semgrep applies to code, "Run all" on the seeded project also runs it (1 medium finding on
+//   src/billing.js:12), so the counts of the #154 / #169 / #170 scenarios of security.feature include it; that file
+//   is an acceptance file kept by the test writer, never by the developer.
 //
 // What the tab exposes (fronts/analyser/views/project/project-security-view.js):
 // - existing: "security-section", a tool as "security-tool-<id>" (card / row) or "security-chip-<id>" (closed

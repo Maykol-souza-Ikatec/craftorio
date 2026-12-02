@@ -19,9 +19,9 @@ Feature: The Security tab runs security tools on a project and turns their findi
     And the Security tab lists the tool "gitleaks" as "Never run"
     And the Security tab lists the tool "scorecard" as "soon"
     When I run all the security tools
-    Then the Security tab shows 6 findings
-    And the Security tab counts 1 critical, 3 high, 1 medium and 1 low
-    And the Security tab's count on its tab is 6
+    Then the Security tab shows 7 findings
+    And the Security tab counts 1 critical, 3 high, 2 medium and 1 low
+    And the Security tab's count on its tab is 7
     And the finding "minimist 1.2.5" was found by "npm audit · OSV-Scanner"
     And the finding "minimist 1.2.5" is fixed in "1.2.6"
 
@@ -47,7 +47,7 @@ Feature: The Security tab runs security tools on a project and turns their findi
     And I open the "Security" project tab
     And I run all the security tools
     And I accept the risk of the finding "cookie 0.4.0" because "The cookie names are fixed in the code"
-    Then the Security tab shows 5 findings
+    Then the Security tab shows 6 findings
     When I show the Security findings in the state "accepted"
     Then the Security tab shows 1 findings
     And the finding "cookie 0.4.0" says its risk is accepted
@@ -62,7 +62,7 @@ Feature: The Security tab runs security tools on a project and turns their findi
     And I open the "Security" project tab
     Then the Security tab lists the tool "osv-scanner" as "Not installed"
     When I run all the security tools
-    Then the Security tab shows 5 findings
+    Then the Security tab shows 6 findings
 
   # #158: a finding of a public repository, or of one whose visibility cannot be read (the simulated workspace
   # has no platform to ask), is filed in the project's local backlog, never on the platform.
@@ -118,10 +118,11 @@ Feature: The Security tab runs security tools on a project and turns their findi
     And the roadmap item of the finding "lodash 4.17.20" lists the findings "lodash 4.17.20 ×2" and "lodash 4.17.20"
 
   # #170: above the findings the tab suggests packages of findings by rule. In the demo (no GitHub repository, so
-  # no platform alerts) Run all finds 6: minimist 1.2.5, axios 0.21.1 and lodash 4.17.20 (two advisories) fixed
+  # no platform alerts) Run all finds 7: minimist 1.2.5, axios 0.21.1 and lodash 4.17.20 (two advisories) fixed
   # without a major upgrade, found by npm audit and OSV-Scanner; cookie 0.4.0, only OSV-Scanner, whose fix 0.7.0 is
-  # a major upgrade; and a gitleaks secret in config/payments.js. So three packages: the non-major npm upgrades
-  # together ("3 npm packages · 4 findings"), cookie's major upgrade alone and the secret alone.
+  # a major upgrade; a gitleaks secret in config/payments.js; and (#155) a Semgrep code finding in src/billing.js.
+  # So four packages: the non-major npm upgrades together ("3 npm packages · 4 findings"), cookie's major upgrade
+  # alone, the secret alone and the code finding alone.
   @issue-170
   Scenario: The Security tab suggests packages of findings above the findings, with their count and tools
     Given the app is open
@@ -131,7 +132,7 @@ Feature: The Security tab runs security tools on a project and turns their findi
     And I open the project "billing-service" from the Projects screen
     And I open the "Security" project tab
     And I run all the security tools
-    Then the Security tab suggests 3 packages above the findings
+    Then the Security tab suggests 4 packages above the findings
     And the package of the finding "minimist 1.2.5" says "3 npm packages · 4 findings"
     And the package of the finding "minimist 1.2.5" holds the findings "axios 0.21.1" and "lodash 4.17.20"
     And the package of the finding "minimist 1.2.5" was found by "npm audit · OSV-Scanner"
@@ -186,8 +187,9 @@ Feature: The Security tab runs security tools on a project and turns their findi
   # #169: after a PR merge the project's local main stays behind origin/main, and a scan read the clone as it was:
   # every tool said it was up to date. The project's main is pushed to a remote (a bare repository in the scenario's
   # scratch folder); after the tools ran, the remote's main gets 3 commits (merged elsewhere, already fetched by the
-  # clone). npm audit, OSV-Scanner and gitleaks read the clone's commit, so all three are behind the remote; the
-  # platform alerts do not apply (no GitHub repository). "Update the stale ones" brings main up to the remote first.
+  # clone). npm audit, OSV-Scanner, gitleaks and (#155) Semgrep read the clone's commit, so all four are behind the
+  # remote; the platform alerts do not apply (no GitHub repository). "Update the stale ones" brings main up to the
+  # remote first.
   @issue-169
   Scenario: Tools whose last scan is behind the remote are stale, and Update the stale ones brings main up to it first
     Given the app is open
@@ -205,7 +207,7 @@ Feature: The Security tab runs security tools on a project and turns their findi
     And I open the "Security" project tab
     Then the Security tab shows the tool "npm-audit" as stale, "3 commits on the remote since then"
     And the Security tab shows the tool "gitleaks" as stale, "3 commits on the remote since then"
-    And the Security tab offers "Update the stale ones (3)"
+    And the Security tab offers "Update the stale ones (4)"
     When I update the stale security tools
     Then the main of the project "billing-service" is at its remote's main
     And the Security tab shows the tool "npm-audit" as up to date
