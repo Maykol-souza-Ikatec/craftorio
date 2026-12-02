@@ -59,6 +59,7 @@
     return `<div class="small muted rm-head-line"><span class="small" data-testid="roadmap-po-queue" title="${esc(t('po_queue.roadmap_title'))}"><span class="badge" data-testid="po-queue-count">${q.count}</span> ${esc(t('po_queue.waiting'))}</span></div>`;
   }
   // the Roadmap's head line; `rerender` draws the Roadmap again when a read changes what the line says
+  /** @type {{ project: string|null, drawn: string, rerender: (() => void)|null }} */
   const shown = { project: null, drawn: '', rerender: null };
   function roadmapHtml(projectId, rerender) {
     Object.assign(shown, { project: projectId || null, rerender, drawn: lineOf(projectId) });
