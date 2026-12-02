@@ -23,6 +23,7 @@ const {
   priceOf,
   runCost,
   sessionCost,
+  tokenFigure,
   tokensCost,
   totalTokens,
 } = require('@craftorio/shared/session-cost');
@@ -120,7 +121,8 @@ function computeUsage({ runsDir, settings = {}, live = null, installed = {}, now
     if (!started) continue;
     const inMonth = monthKey(started, tz) === month;
     const inToday = dayKey(started, tz) === today;
-    const row = { runId: run.run_id, workflow: run.workflow, startedAt: started, status: run.status, tokens: 0, costUsd: 0, costApprox: false, byProvider: {} };
+    // #143 figure: input + output, the cache left out (the cost in tokens)
+    const row = { runId: run.run_id, workflow: run.workflow, startedAt: started, status: run.status, tokens: 0, figure: 0, costUsd: 0, costApprox: false, byProvider: {} };
     const seen = { month: new Set(), today: new Set() };
     for (const s of run.sessions || []) {
       const id = providerId(s.provider);
@@ -128,9 +130,10 @@ function computeUsage({ runsDir, settings = {}, live = null, installed = {}, now
       if (s.provider_session_id) orchSessionIds.add(s.provider_session_id);
       const { usd, approx } = runCost([s], prices);
       const tok = totalTokens(s.tokens);
-      row.byProvider[id] ??= { tokens: 0, costUsd: 0 };
+      row.byProvider[id] ??= { tokens: 0, figure: 0, costUsd: 0 };
       for (const sum of [row, row.byProvider[id]]) {
         sum.tokens += tok;
+        sum.figure += tokenFigure(s.tokens).total;
         addCost(sum, { costUsd: usd, costApprox: approx });
       }
       const bp = byProvider[id];

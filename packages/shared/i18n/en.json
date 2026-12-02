@@ -7578,6 +7578,7 @@
   "usage_widget.status": "Status",
   "usage_widget.this_month": "this month",
   "usage_widget.tok": "tok ·",
+  "usage_widget.tok_figure": "{figure} tok",
   "usage_widget.tokens": "Tokens",
   "usage_widget.tokens_figure": "{figure} tokens",
   "usage_widget.total_tok_costusd": "{total} tok · {costUsd}",

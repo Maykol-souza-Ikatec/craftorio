@@ -64,6 +64,9 @@ function providerCard(p, u) {
   const m = p.month || {}, t = m.tokens || {}, b = p.budget || {};
   const meters = [];
   const approxTip = (x) => (x?.costApprox ? approxTitle() : ''); // run-list.js (#72)
+  // #143: the month's and today's cost, and a model's tokens, as input + output in tokens unless the
+  // setting says dollars; a model's US$ stays beside its tokens (usage-widget.js's fmtCostOf / ioTok)
+  const tokensMode = costInTokens();
   if (b.monthlyUsd != null) meters.push(meterHtml('Monthly USD budget', p.usedPctUsd, fmtUsd(m.costUsd, m.costApprox), fmtUsd(b.monthlyUsd)));
   if (b.monthlyTokens != null) meters.push(meterHtml('Monthly token budget', p.usedPctTokens, fmtTok(t.total), fmtTok(b.monthlyTokens)));
   const models = (p.models || []).filter((x) => x.month?.tokens?.total || x.month?.costUsd);
@@ -82,8 +85,8 @@ function providerCard(p, u) {
     : `<div class="u-install"><span class="muted small">${I18n.t('usage.install_with')}</span><code>${esc(p.installHint || '')}</code></div>`}
       <div class="u-stats">
         <div class="u-stat"><label>${I18n.t('usage.month_tokens')}</label><b>${fmtTok(t.total)}</b></div>
-        <div class="u-stat"><label>${I18n.t('usage.month_cost')}</label><b data-testid="usage-month-cost"${approxTip(m)}>${fmtUsd(m.costUsd, m.costApprox)}</b></div>
-        <div class="u-stat"><label>${I18n.t('usage.cost_today')}</label><b${approxTip(p.today)}>${fmtUsd(p.today?.costUsd, p.today?.costApprox)}</b></div>
+        <div class="u-stat"><label>${I18n.t('usage.month_cost')}</label><b data-testid="usage-month-cost"${tokensMode ? '' : approxTip(m)}>${fmtCostOf(ioTok(t), m.costUsd, m.costApprox)}</b></div>
+        <div class="u-stat"><label>${I18n.t('usage.cost_today')}</label><b${tokensMode ? '' : approxTip(p.today)}>${fmtCostOf(ioTok(p.today?.tokens), p.today?.costUsd, p.today?.costApprox)}</b></div>
       </div>
       ${orchestratorSplit(p)}
       <div class="u-breakdown mono">
@@ -96,7 +99,7 @@ function providerCard(p, u) {
       ${planBlock(p, u)}
       ${models.length ? `<table class="u-table compact">
         <thead><tr><th>${I18n.t('usage.model')}</th><th class="num">${I18n.t('usage.tokens')}</th><th class="num">${I18n.t('usage.cost')}</th></tr></thead>
-        <tbody>${models.map((x) => `<tr><td class="mono">${esc(x.model)}</td><td class="num mono">${fmtTok(x.month?.tokens?.total)}</td><td class="num mono"${approxTip(x.month)}>${x.month?.costApprox && !x.month.costUsd ? I18n.t('run_list.cost_unknown') : fmtUsd(x.month?.costUsd, x.month?.costApprox)}</td></tr>`).join('')}</tbody>
+        <tbody>${models.map((x) => `<tr><td class="mono">${esc(x.model)}</td><td class="num mono">${tokensMode ? I18n.formatTokens(ioTok(x.month?.tokens)) : fmtTok(x.month?.tokens?.total)}</td><td class="num mono"${approxTip(x.month)}>${x.month?.costApprox && !x.month.costUsd ? I18n.t('run_list.cost_unknown') : fmtUsd(x.month?.costUsd, x.month?.costApprox)}</td></tr>`).join('')}</tbody>
       </table>` : `<p class="muted small">${I18n.t('usage.no_usage_this_month')}</p>`}
       <div class="card-actions">
         <span class="muted small">${meters.length ? (b.blockOnLimit ? I18n.t('usage.runs_are_blocked_at_the_limit') : I18n.t('usage.warning_only_runs_are_not_blocked')) : I18n.t('usage.no_budget_set')}${meters.length && b.countOutside ? `<br>${I18n.t('usage.budget_counts_all_usage_on_this')}` : ''}</span>

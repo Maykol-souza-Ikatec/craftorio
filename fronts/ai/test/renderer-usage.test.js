@@ -20,6 +20,9 @@ function loadUsageMarkup() {
     esc: (s) => String(s ?? ''),
     fmtTok: () => '',
     fmtUsd: () => '',
+    costInTokens: () => true, // #143 usage-widget.js's helpers
+    fmtCostOf: () => '',
+    ioTok: () => 0,
     meterHtml: () => '',
     STATUS_TEXT: {},
     commandHint: (cmd) => `<PLAY:${cmd}>`,

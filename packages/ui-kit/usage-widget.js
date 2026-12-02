@@ -2,7 +2,7 @@
 // The top bar's usage widget and its popover: tokens, cost and budgets per CLI (loadUsage, and
 // loadUsageThrottled while a run streams results), this orchestrator's or the whole machine's
 // (setUsageScope). Also the helpers the Usage and Workflows screens and the run list share: fmtTok,
-// fmtUsd, costInTokens / fmtTokCost (#143), parseAmount, meterHtml, the budget status and runsTableHtml. initUsageWidget() wires it
+// fmtUsd, costInTokens / fmtTokCost / ioTok / fmtCostOf (#143), parseAmount, meterHtml, the budget status and runsTableHtml. initUsageWidget() wires it
 // from app.js's init().
 
 // Usage (tokens / cost / budgets per CLI)
@@ -21,6 +21,9 @@ const fmtUsd = (n, approx = false) => `${approx ? '≈ ' : ''}$${(Number(n) || 0
 // the setting applies at once; fmtTokCost: a cost in tokens ("1.2M tokens", I18n.formatTokens)
 const costInTokens = () => (typeof state !== 'undefined' ? state?.settings?.costUnit : null) !== 'dollars';
 const fmtTokCost = (n, approx = false) => t('usage_widget.tokens_figure', { figure: `${approx ? '≈ ' : ''}${I18n.formatTokens(n)}` });
+// #143: a usage total's token figure (input + output, the cache left out) and its cost as the setting says
+const ioTok = (tk) => (Number(tk?.input) || 0) + (Number(tk?.output) || 0);
+const fmtCostOf = (tokens, usd, approx = false) => (costInTokens() ? fmtTokCost(tokens) : fmtUsd(usd, approx));
 // Parses "12.5", "12,5", "$50", "1.5M", "200k" (empty -> null, invalid -> NaN).
 function parseAmount(v) {
   const t = String(v ?? '').trim().replace(/[\s$_]/g, '');
@@ -130,7 +133,8 @@ function renderUsageWidget() {
   const m = u.totals?.month || {};
   const worst = worstStatus(u.providers);
   const machine = u.scope === 'machine';
-  $('#usage-widget-text').textContent = t('usage_widget.total_tok_costusd', { total: fmtTok(m.tokens?.total), costUsd: fmtUsd(m.costUsd, m.costApprox) });
+  $('#usage-widget-text').textContent = costInTokens() ? t('usage_widget.tok_figure', { figure: I18n.formatTokens(ioTok(m.tokens)) })
+    : t('usage_widget.total_tok_costusd', { total: fmtTok(m.tokens?.total), costUsd: fmtUsd(m.costUsd, m.costApprox) });
   $('#usage-widget-dot').className = `u-dot st-${worst}`;
   $('#usage-widget-scope').classList.toggle('hidden', !machine);
   const params = { month: monthLabel(u.month), total: fmtNum(m.tokens?.total), costUsd: fmtUsd(m.costUsd, m.costApprox), status: STATUS_TEXT[worst] };
@@ -206,7 +210,7 @@ function renderUsagePopover() {
         <span class="u-inst ${p.installed ? 'on' : 'off'}">${p.installed ? 'installed' : t('usage_widget.not_installed')}</span>
         ${planWorst(p) != null ? `<span class="u-plan-pct st-${pctStatus(planWorst(p) / 100)}" title="${t('usage_widget.most_used_plan_rate_limit_window')}">${t('usage_widget.plan_p', { p: Math.round(planWorst(p)) })}</span>` : ''}
         <span class="spacer"></span>
-        <span class="mono small">${fmtTok(m.tokens?.total)} ${t('usage_widget.tok')} ${fmtUsd(m.costUsd, m.costApprox)}</span>
+        <span class="mono small">${costInTokens() ? t('usage_widget.tok_figure', { figure: I18n.formatTokens(ioTok(m.tokens)) }) : `${fmtTok(m.tokens?.total)} ${t('usage_widget.tok')} ${fmtUsd(m.costUsd, m.costApprox)}`}</span>
       </div>
       ${bar}
     </div>`;
@@ -231,9 +235,9 @@ function runsTableHtml(u) {
       <td>${esc(r.workflow || '—')}</td>
       <td>${r.status ? StatusPill.statusPill(r.status) : '<span class="pill pill-idle">—</span>'}</td>
       <td class="num mono">${fmtTok(r.tokens)}</td>
-      <td class="num mono" data-testid="usage-run-cost"${r.costApprox ? approxTitle() : ''}>${fmtUsd(r.costUsd, r.costApprox)}</td>
+      <td class="num mono" data-testid="usage-run-cost"${r.costApprox && !costInTokens() ? approxTitle() : ''}>${fmtCostOf(r.figure, r.costUsd, r.costApprox)}</td>
       <td><div class="u-split">${Object.entries(r.byProvider || {}).map(([id, v]) =>
-        `<span class="badge p-${esc(id)}" title="${esc(names[id] || id)}">${esc(id)} ${fmtTok(v.tokens)} · ${fmtUsd(v.costUsd, v.costApprox)}</span>`).join('')}</div></td>
+        `<span class="badge p-${esc(id)}" title="${esc(names[id] || id)}">${esc(id)} ${costInTokens() ? fmtTokCost(v.figure) : `${fmtTok(v.tokens)} · ${fmtUsd(v.costUsd, v.costApprox)}`}</span>`).join('')}</div></td>
     </tr>`).join('')}</tbody>
   </table>`;
 }

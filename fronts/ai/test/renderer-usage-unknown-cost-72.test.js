@@ -45,7 +45,8 @@ function usageOf(t, sessions) {
 // the Usage screen's and the header's visible texts
 async function usageTexts(t, sessions, lang) {
   const u = usageOf(t, sessions);
-  const page = await loadPage({ api: { getUsage: async () => u } });
+  // #143: the "unknown" marks are the dollars view's (tokens are always known)
+  const page = await loadPage({ api: { getUsage: async () => u, getSettings: async () => ({ costUnit: 'dollars' }) } });
   page.sandbox.__lang = lang;
   page.sandbox.__u = u;
   page.run("I18n.setLanguage(__lang); state.usageScope = 'orchestrator'; state.usage = __u; renderUsageWidget(); renderUsage();");
