@@ -33,10 +33,7 @@
   }
 
   // #143: tokens when Settings › Show costs in says so and the estimate has them, else US$
-  function amount(e) {
-    if (window.I18n.costsInTokens(typeof state !== 'undefined' ? state?.settings : null) && e?.tokens != null) return window.I18n.formatTokenCost(e.tokens);
-    return e?.usd != null ? `US$ ${Number(e.usd).toFixed(2)}` : null;
-  }
+  const amount = (e) => window.ProjectHealth.estimateAmount(e);
   const estimateText = (e) => (amount(e) ? `≈ ${amount(e)}` : t('po_queue.no_estimate_yet'));
 
   function html(projectId, source) {

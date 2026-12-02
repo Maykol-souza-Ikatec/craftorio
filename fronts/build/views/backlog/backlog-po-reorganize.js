@@ -229,7 +229,24 @@
 
   // #161: the Quality and Security tabs' "Plan with the Product Owner (n)" (po-queue.js): the drawer opens on that
   // project and the Product Owner plans its prioritized queue (refactor:planPrioritized); its plan is the last answer
-  window.Actions?.register('planPrioritized', (projectId) => window.BacklogPO.turn(projectId, t('backlog_po.planning_prioritized'), () => api.planPrioritized(projectId)));
+  // a turn on that project, shown as working in the drawer (busy, the pending line); false when one already runs
+  async function turn(projectId, pending, call) {
+    const { loadHistory, open, po, render } = window.BacklogPO.turnHooks();
+    actions()?.focusProject(projectId);
+    await open();
+    if (po.busy) return false;
+    Object.assign(po, { busy: true, pending, error: null, since: Date.now() });
+    render({ scroll: 'end' });
+    const ok = await call().then(() => true, (e) => {
+      po.error = errMsg(e);
+      return false;
+    });
+    Object.assign(po, { busy: false, pending: null });
+    await loadHistory(projectId);
+    render({ scroll: 'end' });
+    return ok;
+  }
+  window.Actions?.register('planPrioritized', (projectId) => turn(projectId, t('backlog_po.planning_prioritized'), () => api.planPrioritized(projectId)));
 
   window.BacklogPoReorganize = {
     arrangementOf,

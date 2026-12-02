@@ -79,6 +79,7 @@ var api;
 /** @type {PageObject} */ var ProjectCityImpact;
 /** @type {PageObject} */ var ProjectCityRelease;
 /** @type {PageObject} */ var ProjectConflictMap;
+/** @type {PageObject} */ var ProjectHealth;
 /** @type {PageObject} */ var ProjectSecurity;
 /** @type {PageObject} */ var ProjectSecurityView;
 /** @type {PageObject} */ var ProjectsView;

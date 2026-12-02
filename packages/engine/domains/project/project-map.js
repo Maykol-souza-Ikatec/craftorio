@@ -36,8 +36,9 @@ const {
   refreshPlan,
 } = require('@craftorio/shared/city-model');
 
+const { MANIFESTS } = require('./manifests');
+
 const ROOT_FOLDER = '(root)';
-const MANIFESTS = ['build.gradle', 'build.gradle.kts', 'Cargo.toml', 'go.mod', 'package.json', 'pom.xml', 'pyproject.toml'];
 // the district edges the cartographer reads, heaviest first
 const MAX_EDGES = 200;
 
@@ -317,7 +318,6 @@ async function analyzeMap({ folder, archRoot, projectId, mock, oracle, agent, on
 module.exports = {
   analyzeMap,
   drawMap,
-  MANIFESTS,
   manifestsOf,
   mapFacts,
   planPrompt,

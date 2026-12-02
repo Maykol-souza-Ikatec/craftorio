@@ -72,13 +72,11 @@
 // Selected issues (#169, `selection`): the Backlog's "Send to Product Owner" attaches the selected
 // issues to a plan question. The report gives them first and whole (bodies never clipped), the rules
 // ask for groups of these issues only, with similar open issues that could join as each group's
-// `suggested` (never in its `issues`: the owner adds one with a checkbox). Closed ones are left out of
-// the groups and listed in the answer's `closed`. The user message records them (`issues`).
+// `suggested` (never in its `issues`: the owner adds one with a checkbox). Closed ones: out of the groups, in `closed`; the user message records them (`issues`).
 //
 // Its inbox (#240, packages/engine/domains/agents/agent-inbox.js): `handleRequest` takes another agent's request (the Oracle's)
-// of a kind in REQUEST_KINDS. The mechanical kinds run the code of the owner's buttons, given by the
-// service (`perform`); `plan` is a question to its model (`ask`). The request and its result are in
-// the conversation, tagged `request: { from, kind, ref }`.
+// of a kind in REQUEST_KINDS. The mechanical kinds run the code of the owner's buttons, given by the service
+// (`perform`); `plan` is a question to its model (`ask`). The request and its result: the conversation, `request: { from, kind, ref }`.
 
 const fs = require('fs');
 const path = require('path');
@@ -1592,7 +1590,9 @@ const TURNS = {
     fallback: (prose) => ({ summary: prose, groups: [], conflicts: [], enrich: [], splits: [], epics: {} }),
   },
 };
-Object.assign(TURNS, { auto: poChosen.autoTurn(TURNS.plan, TURNS.issue), reorganize: poReorganize.TURN, prioritized: require('./po-prioritized').TURN }); // #160, #161
+TURNS.auto = poChosen.autoTurn(TURNS.plan, TURNS.issue);
+TURNS.prioritized = require('./po-prioritized').TURN; // #161
+TURNS.reorganize = poReorganize.TURN; // #160
 
 // One read-only Claude Code turn in the project folder. An answer that does not validate is kept as
 // prose (no second call: one call per question). Mode 'issue': the issue skills, ISSUE_SCHEMA, and

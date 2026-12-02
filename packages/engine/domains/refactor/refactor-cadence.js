@@ -17,7 +17,7 @@
 
 const I18n = require('@craftorio/shared/i18n');
 const RoadmapModel = require('@craftorio/shared/roadmap-model');
-const { MANIFESTS } = require('../project/project-map');
+const { MANIFESTS } = require('../project/manifests');
 const {
   NPM_LOCKS,
   OSV_LOCKS,
@@ -111,19 +111,19 @@ function recentStage(stages, now) {
 /**
  * The 0-based stage the refactor goes to (stages.length: a new stage at the end): after the last stage
  * it clashes with, never in a stage already finished, a disabled one (#284) nor a release entry (#555).
- * #161: with `now` (ms or ISO), the stage of an issue prioritized within the last few minutes, when it comes
- * after the last stage it clashes with (a real clash still moves it on).
+ * #161: with `now` (ms or ISO), the stage of an issue prioritized within the last few minutes first (the issue
+ * asks it to join that stage, even on a shared file: refactor-cadence-161.test.js).
  */
 function placeRefactor({ roadmap, files, conflictMap = null, now = null }) {
   const mine = new Set((files || []).map(pathOf).filter(Boolean));
   const hubs = conflictFiles(conflictMap);
   const stages = roadmap?.stages || [];
-  let last = -1;
-  stages.forEach((s, n) => { if ((s.items || []).some((x) => clashes(x, mine, hubs))) last = n; });
   if (now != null) {
     const recent = recentStage(stages, now);
-    if (recent > last) return { stage: recent };
+    if (recent >= 0) return { stage: recent };
   }
+  let last = -1;
+  stages.forEach((s, n) => { if ((s.items || []).some((x) => clashes(x, mine, hubs))) last = n; });
   // #132: a disabled stage's open item (#284) does not keep the finished stages after it open
   const open = stages.findIndex((s) => !notForItems(s) && (s.items || []).some((x) => !RoadmapModel.isFinished(x)));
   let stage = Math.max(last + 1, open < 0 ? stages.length : open);

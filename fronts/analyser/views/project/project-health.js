@@ -686,6 +686,7 @@
   }
 
   window.ProjectHealth = {
+    estimateAmount, // #161: po-queue.js shows the Product Owner's estimate the same way
     focus,
     languagesHtml, // #781: the wizard's review draws the same bar
     onChange,

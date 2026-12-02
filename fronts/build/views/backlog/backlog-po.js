@@ -55,7 +55,7 @@
 // no workflow and no options; a question goes as mode 'auto' and the PO decides whether it plans or registers, and
 // each recommendation's workflow and inputs. Cost chip: only where it applies (PoCalibration.costApplies). #po-for
 // names the project; #btn-po-plan leaves Register an issue. #791: backlog-po-kinds.js; #160, #161 (its Actions
-// planPrioritized, BacklogPO.turn): backlog-po-reorganize.js. The conversation, the text box, Ask and the working line
+// planPrioritized, BacklogPO.turnHooks): backlog-po-reorganize.js. The conversation, the text box, Ask and the working line
 // go through the agents' shared chat (#274, agent-chat.js, adopting #po-chat's markup): the box empties as soon as Ask
 // is clicked and gets the question back when it fails; the pills (#po-chips, its 'pills' slot) and BacklogPO.ask send through it.
 // load: after robots.js agent-chat.js views/backlog/backlog.js (the button's robot is drawn and the drawer wired as it loads)
@@ -1061,7 +1061,7 @@
     // the project whose drawer is open, for the notifications' window context (#149)
     openProjectId: () => (po.open ? po.projectId : null),
     syncSendButton,
-    turn: async (projectId, pending, call) => { actions()?.focusProject(projectId); await open(); if (po.busy) return false; Object.assign(po, { busy: true, pending, error: null, since: Date.now() }); render({ scroll: 'end' }); const ok = await call().then(() => true, (e) => { po.error = errMsg(e); return false; }); Object.assign(po, { busy: false, pending: null }); await loadHistory(projectId); render({ scroll: 'end' }); return ok; }, // #161: a turn on that project, shown as working (backlog-po-reorganize.js planPrioritized)
+    turnHooks: () => ({ loadHistory, open, po, render }), // #161: a turn shown as working (backlog-po-reorganize.js turn)
   };
   // #744: the Next steps card's "Open the PO" (project.js): issue mode on that project; an issue filed then marks the step done (localStorage craftorio.nextStepsPoIssue)
   window.Actions?.register('openPoIssue', async (projectId) => { actions()?.focusProject(projectId); Object.assign(po, { issueFor: projectId }); await open(); setMode('issue'); });
