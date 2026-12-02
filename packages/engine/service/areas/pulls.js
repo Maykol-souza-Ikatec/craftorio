@@ -5,8 +5,11 @@
 // merges and closes through that run (areas/runs.js mergeRunPr / closeRunPr: the run records it); any other one
 // through run-pr.js mergePr / closePr, which read it again first and refuse what the card should not have offered.
 // The list itself refuses a merge it does not offer (a stack's PR above the bottom one).
+// #226: pullRequestDetail reads one PR's detail (any PR: domains/run/pull-detail.js readPullDetail), with the run that
+// opened it; a PR the platform cannot read answers { error }.
 
 const projects = require('../../domains/project/projects');
+const pullDetail = require('../../domains/run/pull-detail');
 const runs = require('../../domains/run/runs');
 const runPr = require('../../domains/run/run-pr');
 const machineActions = require('../../engine/machine-actions');
@@ -31,6 +34,12 @@ module.exports = (ctx) => {
       state: state || 'open', filters: filters || {}, cursor: cursor || null, withCounts: !!state,
     });
     return { projects: answer.map((p, i) => ({ ...p, name: list[i]?.name || p.projectId })) };
+  }
+
+  // #226: one PR of the project → the detail (body, labels, reviewers, run, fixRounds, timeline) or { error }
+  async function pullRequestDetail({ projectId, url } = {}) {
+    if (!projectList(projectId).length) throw clientError(`Project ${projectId} does not exist.`);
+    return pullDetail.readPullDetail({ url, runs: runs.listRuns(ctx.ws.runs), runsDir: ctx.ws.runs }, { reader: reader() });
   }
 
   // the listed PR `url` of a project (read again: the screen's list may be old) → its entry
@@ -74,5 +83,10 @@ module.exports = (ctx) => {
     return { closed: !!r.closed, ...(r.error ? { error: r.error } : {}) };
   }
 
-  return { closePullRequest, listPullRequests, mergePullRequest };
+  return {
+    closePullRequest,
+    listPullRequests,
+    mergePullRequest,
+    pullRequestDetail,
+  };
 };

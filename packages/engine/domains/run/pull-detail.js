@@ -1,0 +1,167 @@
+// @ts-check
+// #226: the detail of one pull/merge request for the PRs screen (channel pulls:detail, service/areas/pulls.js), any PR:
+// a run's, a person's or a bot's. Read with gh / glab (no LLM) → fronts/build/views/pulls/mock-data.js's
+// details[number] contract: { body, labels: [name], reviewers: [{ login, state }],
+// run: { id, workflow, issue, gates: [{ name, status, by, at }] } | null, fixRounds: { used, max, tokens },
+// timeline: [{ kind, at, actor, ... }] }.
+// - The run is the one that opened the PR (the newest run whose PR has the same URL: run-pr.js listPulls' rule); its
+//   gates are its approvals (approval.requested → approval.resolved), its fix rounds its pr.fix events (pr-card foldFix).
+// - The timeline merges the PR's events (opened, comments, reviews, commits, the checks) with the run's (started,
+//   gates, fix rounds) by time; every event names its actor.
+// - A PR the platform cannot read (deleted, no access, an invalid URL) answers { error } in words, never rejects.
+// GitLab: `glab mr view` answers its whole JSON; only the description, labels, author and opening are mapped
+// (reviews, commits and checks come with the next issues).
+
+const path = require('path');
+const { parseTarget } = require('../../engine/probes');
+const github = require('@craftorio/shared/platforms/github');
+const { resolvePlatform } = require('@craftorio/shared/platforms');
+const { FIX_ROUNDS, foldFix } = require('@craftorio/shared/pr-card');
+const { readJson, urlKey } = require('./run-pr');
+const { runEvents } = require('./runs');
+
+// gh pr view's --json fields of the detail (glab mr view returns its whole JSON)
+const DETAIL_FIELDS = 'body,labels,author,createdAt,changedFiles,latestReviews,reviews,commits,comments,statusCheckRollup';
+const TIMELINE_KINDS = ['checks', 'comment', 'commit', 'fix_round', 'gate', 'opened', 'review', 'run_started'];
+const GATE_STATUSES = ['approved', 'failed', 'passed', 'waiting'];
+const APP = 'craftorio';
+const CI_ACTOR = 'GitHub Actions';
+const list = (v) => (Array.isArray(v) ? v : []);
+
+// a platform login → the actor's name: GitHub names an app "app/<name>" (app/dependabot → dependabot)
+function actorOf(login, fallback = 'github') {
+  const s = String(login || '').trim().replace(/^app\//, '');
+  return s || fallback;
+}
+
+// a read's failure → why, in words
+function readError(e) {
+  const msg = String(e?.message || e || '').trim();
+  if (/could not resolve to a pullrequest|not found|404/i.test(msg)) return `The pull request was not found: it may have been deleted (${msg}).`;
+  if (/not accessible|permission|forbidden|403|access/i.test(msg)) return `No access to this pull request: ${msg}`;
+  return `The pull request cannot be read: ${msg}`;
+}
+
+// the newest run (listRuns: newest first) that opened this PR, or null
+function runOfPull(runs, url) {
+  const key = urlKey(url);
+  return list(runs).find((r) => key && urlKey(r?.pr?.url) === key) || null;
+}
+
+// a run's approvals → gates [{ name, status, by, at }] (run-analysis.js pairs them the same way); a withdrawn
+// question is no gate, an open one is waiting
+function gatesOf(events) {
+  const asked = new Map();
+  const gates = [];
+  for (const e of events) {
+    if (e.type === 'approval.requested') asked.set(e.approval_id, e);
+    else if (e.type === 'approval.resolved' && asked.has(e.approval_id)) {
+      const r = asked.get(e.approval_id);
+      asked.delete(e.approval_id);
+      if (e.withdrawn) continue;
+      gates.push({ name: String(r.step_id || e.step_id || ''), status: e.approved === false ? 'failed' : 'approved', by: e.by ? String(e.by) : null, at: e.ts || null });
+    }
+  }
+  for (const r of asked.values()) gates.push({ name: String(r.step_id || ''), status: 'waiting', by: null, at: r.ts || null });
+  return gates;
+}
+
+// a run's pr.fix events of this PR → { rounds (foldFix's, each with the time of its last event), used, tokens }
+function fixesOf(events, url) {
+  const key = urlKey(url);
+  const rounds = [];
+  const lastAt = new Map();
+  for (const e of events) {
+    if (e.type !== 'pr.fix' || (e.url && urlKey(e.url) !== key)) continue;
+    foldFix(rounds, e);
+    lastAt.set(Number(e.round) || rounds.length, e.ts);
+  }
+  const used = rounds.reduce((n, f) => Math.max(n, Number(f.round) || 0), 0);
+  const tokens = rounds.reduce((n, f) => n + (Number(f.tokens) || 0), 0);
+  return { rounds: rounds.map((f) => ({ ...f, at: lastAt.get(f.round) || null })), used, tokens };
+}
+
+// the PR's own events (GitHub's JSON) → timeline entries
+function pullEvents(raw) {
+  const out = [];
+  const author = actorOf(raw.author?.login ?? raw.author?.username);
+  const opened = raw.createdAt ?? raw.created_at;
+  if (opened) {
+    const commits = Array.isArray(raw.commits) ? raw.commits.length : null;
+    out.push({ kind: 'opened', at: opened, actor: author, ...(commits != null ? { commits } : {}), ...(Number.isFinite(raw.changedFiles) ? { files: raw.changedFiles } : {}) });
+  }
+  for (const c of list(raw.comments)) if (c?.createdAt) out.push({ kind: 'comment', at: c.createdAt, actor: actorOf(c.author?.login), body: String(c.body || '') });
+  for (const r of list(raw.reviews)) if (r?.submittedAt) out.push({ kind: 'review', at: r.submittedAt, actor: actorOf(r.author?.login), state: String(r.state || '') });
+  for (const c of list(raw.commits)) {
+    const when = c?.committedDate || c?.authoredDate;
+    if (!when) continue;
+    const who = c.authors?.[0];
+    out.push({ kind: 'commit', at: when, actor: actorOf(who?.login || who?.name), sha: String(c.oid || '').slice(0, 7), message: String(c.messageHeadline || '') });
+  }
+  const checks = list(raw.statusCheckRollup);
+  const times = checks.map((c) => c?.completedAt || c?.startedAt).filter(Boolean).sort((a, b) => Date.parse(a) - Date.parse(b));
+  if (checks.length && times.length) {
+    const ci = github.pullCi(raw);
+    const passed = checks.filter((c) => github.checkBucket(c) === 'pass').length;
+    out.push({ kind: 'checks', at: times[times.length - 1], actor: CI_ACTOR, status: ci.status, passed, total: checks.length });
+  }
+  return out;
+}
+
+// the run's events → timeline entries (started, gates, fix rounds)
+function runEventsOf(events, run, gates, fixes) {
+  const out = [];
+  const started = events.find((e) => e.type === 'workflow.started');
+  if (started?.ts) out.push({ kind: 'run_started', at: started.ts, actor: APP, issue: run.issue });
+  for (const g of gates) if (g.at && g.status !== 'waiting') out.push({ kind: 'gate', at: g.at, actor: g.by || APP, name: g.name, status: g.status });
+  for (const f of fixes.rounds) if (f.at) out.push({ kind: 'fix_round', at: f.at, actor: APP, round: f.round, ...(f.commit ? { commit: f.commit } : {}) });
+  return out;
+}
+
+// both sides in one list by time (a stable sort: same-time events keep the run's first)
+function mergeTimeline(...sides) {
+  const ms = (e) => { const t = Date.parse(e.at); return Number.isNaN(t) ? Infinity : t; };
+  return sides.flat().filter((e) => e && e.at).sort((a, b) => ms(a) - ms(b));
+}
+
+// The detail of the PR `url`; `runs` (runs.js listRuns, newest first) and `runsDir` name its run and read its events
+// (`events(runDir)` replaces the read: runs.js runEvents by default); `reader(cmd, args)` replaces the CLI (tests).
+async function readPullDetail({ url, runs = [], runsDir = null, events = null } = {}, { reader = readJson } = {}) {
+  const t = parseTarget(url);
+  if (!t || t.kind !== 'pr') return { error: `${JSON.stringify(String(url ?? ''))} is not a pull/merge request URL.` };
+  let raw;
+  try {
+    const p = resolvePlatform(t.platform);
+    const c = p.requestViewCommand(t, DETAIL_FIELDS);
+    raw = (await reader(c.cli, c.args)) || {};
+  } catch (e) {
+    return { error: readError(e) };
+  }
+  const labels = list(raw.labels).map((l) => (typeof l === 'string' ? l : l?.name)).filter(Boolean).map(String);
+  const reviewers = list(raw.latestReviews).filter((r) => r?.author?.login).map((r) => ({ login: actorOf(r.author.login), state: String(r.state || '') }));
+  const body = raw.body ?? raw.description ?? null;
+  const r = runOfPull(runs, url);
+  if (!r || !runsDir) {
+    return { body, labels, reviewers, run: null, fixRounds: { used: 0, max: FIX_ROUNDS, tokens: 0 }, timeline: mergeTimeline(pullEvents(raw)) };
+  }
+  const readEvents = events || ((dir) => runEvents(dir));
+  let evs = [];
+  try { evs = list(readEvents(path.join(runsDir, r.runId ?? r.id))); } catch { evs = []; }
+  const gates = gatesOf(evs);
+  const fixes = fixesOf(evs, url);
+  const run = { id: String(r.runId ?? r.id), workflow: r.workflow || null, issue: r.issues?.[0]?.number ?? null, gates };
+  return {
+    body, labels, reviewers, run,
+    fixRounds: { used: fixes.used, max: FIX_ROUNDS, tokens: fixes.tokens },
+    timeline: mergeTimeline(runEventsOf(evs, run, gates, fixes), pullEvents(raw)),
+  };
+}
+
+module.exports = {
+  actorOf,
+  DETAIL_FIELDS,
+  GATE_STATUSES,
+  mergeTimeline,
+  readPullDetail,
+  TIMELINE_KINDS,
+};

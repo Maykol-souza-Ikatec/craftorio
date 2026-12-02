@@ -95,6 +95,14 @@
 .pulls-story-top { display: flex; gap: 10px; align-items: baseline; }
 .pulls-story-top b { flex: 1; min-width: 0; font-weight: 600; }
 .pulls-story-sub { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 6px; }
+/* #226: the detail from pulls:detail: the body (3 lines, the rest on hover), labels, reviewers, the run's side panel */
+.pulls-body { margin: 0; color: var(--muted); font-size: 13px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.pulls-actor { font-size: 12px; font-weight: 600; color: var(--text); }
+.pulls-side { flex: 999 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+.pulls-side .pulls-inspector { flex: 0 0 auto; }
+.pulls-run { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.pulls-gates { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.pulls-gates li { display: flex; gap: 8px; align-items: center; min-width: 0; }
 .pulls-tabs { display: flex; border-bottom: 1px solid var(--border); padding: 0 10px; flex-wrap: wrap; }
 .pulls-tab { display: flex; align-items: center; gap: 6px; padding: 12px 14px; border: none; border-bottom: 2px solid transparent; background: none; color: var(--muted); font: inherit; cursor: pointer; }
 .pulls-tab:hover { color: var(--text); }

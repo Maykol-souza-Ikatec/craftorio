@@ -12,6 +12,10 @@ const {
   PULL_STATES,
 } = require('../../domains/run/run-pr');
 const {
+  GATE_STATUSES,
+  TIMELINE_KINDS,
+} = require('../../domains/run/pull-detail');
+const {
   args,
   choice,
   described,
@@ -19,6 +23,7 @@ const {
   INT,
   listOf,
   OBJECT,
+  oneOf,
   orNone,
   orNull,
   PROJECT_ID,
@@ -75,6 +80,18 @@ const PROJECT_PULLS = shape({
   groups: OBJECT,
   nextCursor: ORNULL_TEXT,
 }, ['projectId', 'counts', 'pulls', 'groups']);
+// #226: one PR's detail (mock-data.js's details[number]): its run is null for a PR no run opened
+const ISSUE = { type: ['integer', 'string', 'null'] };
+const GATE = shape({ name: STRING, status: { type: 'string', enum: GATE_STATUSES }, by: ORNULL_TEXT, at: ORNULL_TEXT }, ['name', 'status']);
+const DETAIL = shape({
+  body: ORNULL_TEXT,
+  labels: listOf(STRING),
+  reviewers: listOf(shape({ login: STRING, state: STRING }, ['login'])),
+  run: { ...shape({ id: STRING, workflow: ORNULL_TEXT, issue: ISSUE, gates: listOf(GATE) }, ['id', 'gates']), type: ['object', 'null'] },
+  fixRounds: shape({ used: INT, max: INT, tokens: INT }, ['used', 'max']),
+  timeline: listOf(shape({ kind: { type: 'string', enum: TIMELINE_KINDS }, at: STRING, actor: STRING }, ['kind', 'at', 'actor'])),
+}, ['labels', 'reviewers', 'run', 'fixRounds', 'timeline']);
+const DETAIL_ERROR = shape({ error: STRING }, ['error']);
 
 module.exports = (ctx) => [
   // → { projects: [{ projectId, name, platform, repo, error, reason, counts: { open, merged, closed }, pulls,
@@ -112,5 +129,14 @@ module.exports = (ctx) => [
     params: ['projectId', 'url'],
     schema: { params: args({ projectId: PROJECT_ID, url: URL_ARG }, ['projectId', 'url']), result: OBJECT },
     fn: (opts) => ctx.closePullRequest(opts),
+  },
+  // #226: one PR's detail, any PR (a run's, a person's, a bot's) → { body, labels, reviewers, run (null: no run
+  // opened it), fixRounds, timeline }, or { error } when the platform cannot read it (deleted, no access)
+  {
+    channel: 'pulls:detail',
+    method: 'pullRequestDetail',
+    params: ['projectId', 'url'],
+    schema: { params: args({ projectId: PROJECT_ID, url: URL_ARG }, ['projectId', 'url']), result: oneOf(DETAIL, DETAIL_ERROR) },
+    fn: async (opts) => ctx.pullRequestDetail(opts),
   },
 ];

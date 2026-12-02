@@ -1,5 +1,5 @@
 {
- "hash": "76f7860cf5e9",
+ "hash": "e4fdef965356",
  "entries": [
   {
    "send": "agents-window:agent",
@@ -12262,6 +12262,208 @@
     },
     "result": {
      "type": "object"
+    }
+   }
+  },
+  {
+   "channel": "pulls:detail",
+   "method": "pullRequestDetail",
+   "params": [
+    "projectId",
+    "url"
+   ],
+   "schema": {
+    "params": {
+     "type": "object",
+     "properties": {
+      "projectId": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 200,
+       "pattern": "^(?!\\.\\.?$)[^\\\\/\\u0000]+$",
+       "title": "project id",
+       "description": "A project id (projects/<projectId>.json)."
+      },
+      "url": {
+       "type": "string",
+       "maxLength": 500,
+       "description": "The pull/merge request's URL, as the list gave it."
+      }
+     },
+     "required": [
+      "projectId",
+      "url"
+     ]
+    },
+    "result": {
+     "oneOf": [
+      {
+       "type": "object",
+       "properties": {
+        "body": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "labels": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "reviewers": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "properties": {
+           "login": {
+            "type": "string"
+           },
+           "state": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "login"
+          ]
+         }
+        },
+        "run": {
+         "type": [
+          "object",
+          "null"
+         ],
+         "properties": {
+          "id": {
+           "type": "string"
+          },
+          "workflow": {
+           "type": [
+            "string",
+            "null"
+           ]
+          },
+          "issue": {
+           "type": [
+            "integer",
+            "string",
+            "null"
+           ]
+          },
+          "gates": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "name": {
+              "type": "string"
+             },
+             "status": {
+              "type": "string",
+              "enum": [
+               "approved",
+               "failed",
+               "passed",
+               "waiting"
+              ]
+             },
+             "by": {
+              "type": [
+               "string",
+               "null"
+              ]
+             },
+             "at": {
+              "type": [
+               "string",
+               "null"
+              ]
+             }
+            },
+            "required": [
+             "name",
+             "status"
+            ]
+           }
+          }
+         },
+         "required": [
+          "id",
+          "gates"
+         ]
+        },
+        "fixRounds": {
+         "type": "object",
+         "properties": {
+          "used": {
+           "type": "integer"
+          },
+          "max": {
+           "type": "integer"
+          },
+          "tokens": {
+           "type": "integer"
+          }
+         },
+         "required": [
+          "used",
+          "max"
+         ]
+        },
+        "timeline": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "properties": {
+           "kind": {
+            "type": "string",
+            "enum": [
+             "checks",
+             "comment",
+             "commit",
+             "fix_round",
+             "gate",
+             "opened",
+             "review",
+             "run_started"
+            ]
+           },
+           "at": {
+            "type": "string"
+           },
+           "actor": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "kind",
+           "at",
+           "actor"
+          ]
+         }
+        }
+       },
+       "required": [
+        "labels",
+        "reviewers",
+        "run",
+        "fixRounds",
+        "timeline"
+       ]
+      },
+      {
+       "type": "object",
+       "properties": {
+        "error": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "error"
+       ]
+      }
+     ]
     }
    }
   },
