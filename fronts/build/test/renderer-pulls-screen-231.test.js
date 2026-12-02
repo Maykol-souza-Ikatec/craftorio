@@ -363,6 +363,20 @@ test('#231 Close from a PR\'s Details: asked first, then the screen is back on t
   );
 });
 
+test('#231 a refused Merge from a PR\'s Details: a toast names the PR and its blockers, no error, the PR still listed', async () => {
+  const app = await openScreen({ api: { mergePullRequest: async () => ({ merged: false, blockers: ['checks failing'] }) } });
+  await openDetails(app, 501);
+  await press(app, 'pr-merge');
+  await app.settle(40);
+  const html = screenHtml(app);
+  const errors = ['pull-detail-error', 'pulls-preview-error'].map((id) => tagsOf(html, id).length);
+  const toast = app.toasts.join(' | ');
+  assert.deepEqual(
+    [app.callsTo('mergePullRequest').length, toast.includes('501'), toast.includes('checks failing'), errors, entries(html).includes(501)],
+    [1, true, true, [0, 0], true],
+  );
+});
+
 // ---- 2c. the empty states (the old list's, kept) --------------------------------------------------------------------
 // (review of #231) pulls:list's reason and the header with no project each say why the list is empty, on the screen's
 // empty line: data-testid="pulls-preview-empty" with data-reason="none | no_remote | no_cli | no_project" (the old
