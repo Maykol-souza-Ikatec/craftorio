@@ -192,15 +192,15 @@
   }
 
   // #182 the Items' order, next to the tabs: the folders' order (oldest first) or newest first; the
-  // options carry data-docs-sort (a click on one, as the select's change, sets the order)
+  // options carry data-docs-sort (a click on one, as the select's change, sets the order); the select is
+  // the app's (Select.markup), its options passed as markup to keep their ids and test ids
   function sortHtml(sort = 'oldest') {
-    const option = (value, id, label) => `<option value="${value}" id="${id}" data-testid="${id}" data-docs-sort="${value}"${sort === value ? ' selected' : ''}>${label}</option>`;
+    const option = (value, id, label) => `<option value="${value}" id="${id}" data-testid="${id}" data-docs-sort="${value}"${sort === value ? ' selected' : ''}>${esc(label)}</option>`;
+    const options = option('oldest', 'docs-sort-oldest', t('docs.sort_oldest_first'))
+      + option('date', 'docs-sort-date', t('docs.sort_newest_first'));
     return `
             <label class="docs-sort muted small">${t('docs.sort')}
-              <select id="docs-sort" data-testid="docs-sort" aria-label="${t('docs.sort')}">
-                ${option('oldest', 'docs-sort-oldest', t('docs.sort_oldest_first'))}
-                ${option('date', 'docs-sort-date', t('docs.sort_newest_first'))}
-              </select>
+              ${Select.markup(`id="docs-sort" data-testid="docs-sort" aria-label="${esc(t('docs.sort'))}"`, options)}
             </label>`;
   }
   // the list's bar: the tabs and the Items' order
