@@ -5,6 +5,7 @@
 //   UI_FILE, STYLE_FILE        a page or a component; a stylesheet (a UI file under the root folder './')
 //   normFolder(p)              a repository-relative folder or file, forward slashes, no './' nor '/' at the end
 //   uiFiles(files, folders)    the files of a change under the UI folders (none: by the extension)
+//   viewScreens(files, folders)  the screens a change shows: one `--view <view>` entry per views/<view>/ (#237)
 //   screenNotReviewed(develop, inputs, reviewed)  why a change with UI files gets no visual review, or ''
 (function (root) {
   // #80: a UI file (a page or a component), what finds a project's UI folders (domains/project/
@@ -31,6 +32,27 @@
     return [].concat(files ?? []).filter((f) => (dirs.length ? dirs.some((d) => under(normFolder(f), d)) : UI_FILE.test(normFolder(f))));
   }
 
+  // #237: the screens a change shows, derived from its files under a UI folder's views/<view>/ (the
+  // same views/<view>/ rule as local-preview.js startView): one screenshot entry per view, unique, in
+  // the order first met, `--view <view>` of the repository's screenshot command. [] for none (a
+  // helper, a stylesheet, a file outside the UI folders).
+  function viewScreens(files, folders) {
+    const dirs = [].concat(folders ?? []).filter((d) => String(d ?? '').trim()).map(normFolder);
+    const seen = new Set();
+    const out = [];
+    for (const f of uiFiles(files, folders)) {
+      const file = normFolder(f);
+      for (const d of dirs) {
+        const rest = d === '' ? file : file.startsWith(`${d}/`) ? file.slice(d.length + 1) : null;
+        const m = rest == null ? null : rest.match(/(?:^|\/)views\/([^/]+)\//);
+        if (!m || seen.has(m[1])) continue;
+        seen.add(m[1]);
+        out.push({ name: `${m[1]}-derived`, caption: `The ${m[1]} screen, derived from the changed files under its views folder.`, args: ['--view', m[1]] });
+      }
+    }
+    return out;
+  }
+
   // #57: why a change with UI files (uiFiles of develop's files_changed) gets no visual review, '' when it has
   // no UI file or its screens are reviewed: screenshots off (a backend or docs project, or the run's own pick),
   // or (reviewed === false, the run ended without screenshots) none taken. The gates' and result.md's
@@ -47,6 +69,7 @@
     STYLE_FILE,
     UI_FILE,
     uiFiles,
+    viewScreens,
   };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.UiFiles = api;

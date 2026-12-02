@@ -19,6 +19,7 @@ const {
   STYLE_FILE,
   UI_FILE,
   uiFiles,
+  viewScreens,
 } = require('@craftorio/shared/ui-files');
 
 const DEFAULT_STEPS = 'features/steps';
@@ -102,4 +103,5 @@ module.exports = {
   testIdsUsed,
   UI_FILE,
   uiFiles,
+  viewScreens,
 };

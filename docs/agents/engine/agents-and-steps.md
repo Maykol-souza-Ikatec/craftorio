@@ -55,7 +55,11 @@ fields (references between steps, agents, transitions, groups) are the named rul
   `ui_reviewer` adds the "Matches the mockup" item (`skills/ui-conventions`), each difference a
   finding with rule `mockup`. Empty: the run behaves as before. A UI change always has screenshots: develop changing files under `ui_folders`
   (the `ui_files` filter) with no `screenshots` goes back to develop once (`vars.ui_screens_returned`)
-  instead of skipping `developer_screenshots`.
+  instead of skipping `developer_screenshots`. Two exceptions (#237, the repository's hero
+  workflows): develop answers `no_screens_reason` (a helper, a test id, a refactor: nothing to see),
+  which goes to the run log at `developer_screenshots` and to the `ui_reviewer`; or the changed files
+  are in a screen's `views/<view>/` folder (the `view_screens` filter), and `developer_screenshots`
+  captures those screens (`--view <view>`) without asking develop.
   Baselines (#696): a new `@visual` scenario's PNG under `features/__screenshots__/` comes with
   develop's commit (`baseline_check` sends a missing one back); the reviewer treats a missing
   baseline as blocking, and a baseline the E2E step had to generate (`new_baselines`) is judged by

@@ -2,7 +2,7 @@
 // Templates and expressions of a run (#250, from packages/engine/engine/workflow.js): the nunjucks environment
 // (`render`, autoescape off) with the filters the workflows use (`to_yaml`, `to_json`, `shuffle(seed)`,
 // `clamp(lo, hi)`, `version_major`, `github_repo`, `pr_url`, `shell_quote`, `git_commits`, `commits_ahead`, `git_log_stat`, `git_tags`, `project_version`,
-// `filed_issues`, `developer_gaps`, `developer_output`, `e2e_scenarios`, `suite_failures`, `missing_test_ids`, `ui_files`, `acceptance_findings`, `light_path`, `screen_not_reviewed`, `check_command`, `checks_off`, `expected_docs`, `issue_numbers`,
+// `filed_issues`, `developer_gaps`, `developer_output`, `e2e_scenarios`, `suite_failures`, `missing_test_ids`, `ui_files`, `view_screens`, `acceptance_findings`, `light_path`, `screen_not_reviewed`, `check_command`, `checks_off`, `expected_docs`, `issue_numbers`,
 // `issue_lines`, `one_line`, `review_security_findings`, `review_security_notes`, `security_blockers`, `security_notes`, `security_notes_pr`, `security_notes_review`, `security_notes_summary`,`secret_findings`, `secret_review`, `suite_lines`, `tests_plan_text`, `translated`), `evalExpr` for `when:` conditions, and `testsPlan` (the
 // unit/E2E test inputs as the templates read them). Pure: no run state. nunjucks has no sandbox: the
 // loader's checks (`SHELL_SAFE_FILTERS`, `UNSAFE_TEMPLATE_NAMES`, #469, #474) keep templates safe.
@@ -231,6 +231,11 @@ tpl.addFilter('missing_test_ids', (dir, steps, renderer) => {
 // never Craftorio's src/renderer.
 //   when: "(output.files_changed or []) | ui_files(inputs.ui_folders) | length"
 tpl.addFilter('ui_files', (files, folders) => testIds.uiFiles(files, folders));
+
+// #237: the screens a change shows, derived from its files under a UI folder's views/<view>/
+// (packages/shared/ui-files.js viewScreens): develop's screenshots need not be asked for them.
+//   when: "(output.files_changed or []) | view_screens(inputs.ui_folders) | length"
+tpl.addFilter('view_screens', (files, folders) => testIds.viewScreens(files, folders));
 
 // #138: the review findings on an acceptance file (the acceptance step's tests_added and e2e_files,
 // the files the developer may not edit): they go to the test writer. Paths compared with `/`, no
