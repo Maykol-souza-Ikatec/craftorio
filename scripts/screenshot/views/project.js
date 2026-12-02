@@ -476,12 +476,36 @@ function seedSecurity(args, ws, project) {
   findings.writeState(root, project.id, run(state, 'run-2', 2 * hour, (r) => !gone.includes(r.package)));
 }
 
+// #161: --mode po-queue (--tab health or security): three issues prioritized and waiting for the Product Owner
+// (two dependency findings and a quality one), the queue file channels/refactor.js reads: each tab's box with
+// its count and "Plan with the Product Owner (3)"
+function demoPoQueue(mode, ws, projectId) {
+  if (mode !== 'po-queue') return;
+  const dir = path.join(ws.root, 'refactor', projectId);
+  const at = (minutes) => new Date(Date.now() - minutes * 6e4).toISOString();
+  const entry = (number, source, title, files, minutes, extra) => ({ number, source, title, files, prioritizedAt: at(minutes), reason: 'Prioritized from the tab', ...extra });
+  const queue = [
+    entry(231, 'security', 'Upgrade lodash to 4.17.21 (prototype pollution)', ['package.json', 'package-lock.json'], 3, { kind: 'dependency' }),
+    entry(232, 'security', 'Upgrade minimist to 1.2.6 (prototype pollution)', ['package.json', 'package-lock.json'], 2, { kind: 'dependency' }),
+    entry(233, 'quality', 'Discount rule duplicated in the API and the export', ['src/billing.js', 'tools/export.py'], 1),
+  ];
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'prioritized.json'), `${JSON.stringify(queue, null, 2)}\n`);
+}
+
+// the Health tab's demo per mode: the proposals (no mode, po-queue) or a filed issue closed by a merged PR
+function demoHealthOf(mode, ws, projectId) {
+  if (!mode || mode === 'po-queue') demoHealth(ws, projectId);
+  if (mode === 'filed-closed') demoFiledClosed(ws, projectId);
+}
+
 function seed({ appDir, args, projects, ws, project }) {
   demoLocalMerge(ws, project.id);
   demoRoadmap(ws, project.id, args.live, args.budget, args.roadmap);
   demoChildRuns(ws, project.id);
   demoRunHistory(ws, project.id);
   if (args.tab === 'security' || SECURITY_MODES.includes(args.mode)) seedSecurity(args, ws, project);
+  demoPoQueue(args.mode, ws, project.id);
   if (args.tab === 'security') return;
   // #197: --mode fork | fork-synced: the project is a fork behind the original (its head's "Behind the original"
   // line with Sync with the original) or with nothing to bring in (the button disabled with its reason)
@@ -524,8 +548,7 @@ function seed({ appDir, args, projects, ws, project }) {
   if (tab === 'city') return seedArchitecture({ ...args, tab }, ws, project, { appDir, projects });
   if (tab === 'health') {
     seedArchitecture({ ...args, tab }, ws, project, { appDir, projects });
-    if (!args.mode) demoHealth(ws, project.id);
-    if (args.mode === 'filed-closed') demoFiledClosed(ws, project.id);
+    demoHealthOf(args.mode, ws, project.id);
     return;
   }
   if (args.tab !== 'conflicts' || args.mode === 'not-git') return;
@@ -704,7 +727,7 @@ async function afterOpen({ args, click, js, project }) {
 
 module.exports = {
   afterOpen,
-  modes: ['analyzing', 'security', 'security-empty', 'security-filed', 'security-first', 'security-fixed', 'security-missing', 'security-running', 'city', 'city-agents', 'city-issue', 'city-large', 'city-no-folder', 'city-release', 'city-stage', 'city-unmeasured', 'empty', 'error', 'facts-large', 'fork', 'fork-synced', 'large', 'lizard-hint', 'lizard-prompt', 'loading', 'map-refresh', 'never', 'next-steps', 'next-steps-deps', 'next-steps-deps-failed', 'next-steps-detected', 'next-steps-empty', 'next-steps-no-repo', 'no-folder', 'no-runs', 'not-git', 'seeds', 'seeds-error', 'seeds-running', 'workflows'],
+  modes: ['analyzing', 'security', 'security-empty', 'security-filed', 'security-first', 'security-fixed', 'security-missing', 'security-running', 'city', 'city-agents', 'city-issue', 'city-large', 'city-no-folder', 'city-release', 'city-stage', 'city-unmeasured', 'empty', 'error', 'facts-large', 'fork', 'fork-synced', 'large', 'lizard-hint', 'lizard-prompt', 'loading', 'map-refresh', 'never', 'next-steps', 'next-steps-deps', 'next-steps-deps-failed', 'next-steps-detected', 'next-steps-empty', 'next-steps-no-repo', 'no-folder', 'no-runs', 'not-git', 'po-queue', 'seeds', 'seeds-error', 'seeds-running', 'workflows'],
   open,
   run: true,
   seed,
