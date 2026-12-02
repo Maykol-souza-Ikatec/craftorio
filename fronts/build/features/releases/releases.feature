@@ -250,3 +250,34 @@ Feature: Releases
     And the project's repository has the products "app" and "engine", both released at "1.0.0"
     When a simulated release run of the product "mobile" as "1.1.0" is open
     Then the run ends as failed, naming the product "mobile" and the declared products "app" and "engine"
+
+  # #224: release notes
+  # A release run writes the new CHANGELOG section (app: CHANGELOG.md and CHANGELOG.pt-BR.md; engine: its
+  # folder's CHANGELOG.md) from the issues merged since the product's last tag; the Ship gate shows the
+  # notes. In simulation nothing is written: the notes say which files would be. Steps in
+  # fronts/build/features/steps/release-products.steps.js.
+  @issue-224
+  Scenario: The Ship gate of a simulated app release shows the release notes and the files it would write
+    Given the app is open
+    And the project's repository has the products "app" and "engine", both released at "1.0.0"
+    And the app's release notes go to "CHANGELOG.md" and "CHANGELOG.pt-BR.md"
+    When a simulated release run of the product "app" as "1.1.0" is open
+    Then a gate card waits for my approval
+    And the gate card shows the release notes of "1.1.0"
+    And the release notes name the file "CHANGELOG.md"
+    And the release notes name the file "CHANGELOG.pt-BR.md"
+
+  @issue-224
+  Scenario: The release notes of the engine list an issue with no changeset, and I can ship anyway
+    Given the app is open
+    And the project's repository has the products "app" and "engine", both released at "1.0.0"
+    And the issue "#12" was merged into the engine with no changeset and the issue "#13" with one
+    When a simulated release run of the product "engine" as "1.1.0" is open
+    Then a gate card waits for my approval
+    And the gate card shows the release notes of "1.1.0"
+    And the release notes list the issue "#12"
+    And the release notes name the file "engine/CHANGELOG.md"
+    And the release notes do not name the file "CHANGELOG.pt-BR.md"
+    And the gate card lists the issue "#12" as having no changeset
+    When I choose "Ship" on the gate card
+    Then the run ends successfully

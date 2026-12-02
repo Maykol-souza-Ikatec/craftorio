@@ -73,6 +73,12 @@ Given('the project\'s repository has the products {string} and {string}, both re
   await e2e.window.waitForLoadState('domcontentloaded');
 });
 
+// #224: the app declares the files its release notes go to (the source first, its translation after)
+Given('the app\'s release notes go to {string} and {string}', async ({ e2e }, source, translation) => {
+  const manifest = MANIFEST.replace('    tag_prefix: v\n', `    tag_prefix: v\n    changelog: [${source}, ${translation}]\n`);
+  commit(e2e, { '.craftorio/project.yaml': manifest, [source]: '# Changelog\n', [translation]: '# Changelog\n' }, 'Declare the app\'s changelog');
+});
+
 // merged after the engine's last tag, in the engine's folder; only the second one has a changeset
 Given('the issue {string} was merged into the engine with no changeset and the issue {string} with one', async ({ e2e }, without, withOne) => {
   commit(e2e, { 'engine/retry.js': 'module.exports = 1;\n' }, `Retry a run after a crash (${without})\n\nCloses ${without}`);
@@ -126,6 +132,34 @@ Then('the gate card says the release is tagged {string} and not {string}', async
 // the issue comes after the words that say it has no changeset, in the card's message
 Then('the gate card lists the issue {string} as having no changeset', async ({ e2e }, issue) => {
   await expect(gateCard(e2e.window)).toContainText(new RegExp(`changeset[\\s\\S]{0,300}${escapeRe(issue)}\\b`, 'i'), { timeout: GATE_TIMEOUT });
+});
+
+// ---- #224: release notes -------------------------------------------------------------------------
+// The Ship gate's message holds the release notes (data-testid="release-notes", new for #224): the new
+// `## [x.y.z] - YYYY-MM-DD` section and the files it is written to (in simulation: would be). The
+// message may sit in the card's collapsed Details. A file is matched as a substring, so the engine's
+// "engine/CHANGELOG.md" also matches a "packages/engine/CHANGELOG.md" layout.
+const releaseNotes = (page) => gateCard(page).getByTestId('release-notes');
+
+Then('the gate card shows the release notes of {string}', async ({ e2e }, version) => {
+  const card = gateCard(e2e.window);
+  const notes = releaseNotes(e2e.window);
+  await expect(notes).toBeAttached({ timeout: GATE_TIMEOUT });
+  if (!(await notes.isVisible())) await card.getByText('Details', { exact: true }).click();
+  await expect(notes).toBeVisible();
+  await expect(notes).toContainText(new RegExp(`\\[?${escapeRe(version)}\\]?\\s*[-–]\\s*\\d{4}-\\d{2}-\\d{2}`));
+});
+
+Then('the release notes name the file {string}', async ({ e2e }, file) => {
+  await expect(releaseNotes(e2e.window)).toContainText(file, { timeout: GATE_TIMEOUT });
+});
+
+Then('the release notes do not name the file {string}', async ({ e2e }, file) => {
+  await expect(releaseNotes(e2e.window)).not.toContainText(file);
+});
+
+Then('the release notes list the issue {string}', async ({ e2e }, issue) => {
+  await expect(releaseNotes(e2e.window)).toContainText(new RegExp(`${escapeRe(issue)}\\b`), { timeout: GATE_TIMEOUT });
 });
 
 // stopped before the suites: no gate ever, the reason names what was asked and what the repository declares
