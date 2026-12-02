@@ -119,11 +119,6 @@ async function cardStatus(e2e, name) {
   return status;
 }
 
-Then('the project {string} on the Projects screen says it is behind the original by {int} commit(s)', async ({ e2e }, name, n) => {
-  const status = await cardStatus(e2e, name);
-  await expect(status).toContainText(new RegExp(`Behind the original by ${commits(n)}\\b`), { timeout: LOAD_TIMEOUT });
-});
-
 Then('the project {string} on the Projects screen says it is behind the original by {int} commit(s) and ahead of it by {int} commit(s)', async ({ e2e }, name, behind, ahead) => {
   const status = await cardStatus(e2e, name);
   await expect(status).toContainText(new RegExp(`Behind the original by ${commits(behind)}\\b`), { timeout: LOAD_TIMEOUT });

@@ -155,7 +155,7 @@
         "packages/shared/onboarding-model*"
       ],
       "budget": {
-        "scenarios": 18,
+        "scenarios": 15,
         "stepDefinitions": 90
       }
     },
@@ -190,7 +190,7 @@
         "packages/shared/onboarding-model*"
       ],
       "budget": {
-        "scenarios": 13,
+        "scenarios": 7,
         "stepDefinitions": 57
       }
     },
@@ -206,7 +206,7 @@
         "packages/shared/onboarding-model*"
       ],
       "budget": {
-        "scenarios": 21,
+        "scenarios": 13,
         "stepDefinitions": 94
       }
     },
@@ -222,8 +222,8 @@
         "packages/shared/onboarding-model*"
       ],
       "budget": {
-        "scenarios": 24,
-        "stepDefinitions": 82
+        "scenarios": 16,
+        "stepDefinitions": 81
       }
     },
     {
@@ -280,7 +280,7 @@
         "packages/shared/roadmap-summary*"
       ],
       "budget": {
-        "scenarios": 23,
+        "scenarios": 13,
         "stepDefinitions": 113
       }
     },
@@ -568,7 +568,7 @@
         "packages/ui-kit/views/settings/settings.*"
       ],
       "budget": {
-        "scenarios": 15,
+        "scenarios": 12,
         "stepDefinitions": 90
       }
     },
@@ -584,8 +584,8 @@
         "packages/ui-kit/views/settings/settings.*"
       ],
       "budget": {
-        "scenarios": 12,
-        "stepDefinitions": 57
+        "scenarios": 8,
+        "stepDefinitions": 56
       }
     },
     {
@@ -601,7 +601,7 @@
         "packages/ui-kit/views/settings/settings.*"
       ],
       "budget": {
-        "scenarios": 18,
+        "scenarios": 8,
         "stepDefinitions": 45
       }
     },
@@ -617,7 +617,7 @@
         "packages/ui-kit/views/settings/settings.*"
       ],
       "budget": {
-        "scenarios": 20,
+        "scenarios": 9,
         "stepDefinitions": 48
       }
     },
