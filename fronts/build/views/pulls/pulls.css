@@ -18,3 +18,7 @@
 .pulls-empty { margin: 0; }
 .pulls-project-error { margin: 0; }
 .nav-item .pulls-menu-count { margin-left: auto; }
+/* the head: the title, the tabs (developer mode) and their tools (the Preview's filters) or Refresh on one row */
+.pulls-head { justify-content: flex-start; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; }
+.pulls-head h1 { margin: 0; }
+.pulls-tools { margin-left: auto; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }

@@ -10,7 +10,8 @@
 // menu entry counts the Need-you entries (data-testid pulls-menu-count, removed at 0), read at the app's start and
 // when the project changes (current-project.js), and its label follows the project's platform (PrCard's request word).
 // Registers itself with registerView (view-registry.js); uses app.js globals ($, esc, t, state, api, errMsg,
-// confirmDialog, showToast) and window.CurrentProject, window.showRun, window.PrCard, window.Platforms.
+// confirmDialog, showToast) and window.CurrentProject, window.showRun, window.PrCard, window.Platforms. In developer mode
+// a tab bar adds the lab's Preview (window.PullsPreview, pulls-preview.js: the GitHub-like screen on sample data).
 // Browser: window.PullsView = { menuLabel, needYouCount, refreshCount }.
 
 (() => {
@@ -19,7 +20,8 @@
   const GROUPS = [['needYou', 'need-you', 'pulls.group_need_you'], ['waiting', 'waiting', 'pulls.group_waiting'], ['others', 'others', 'pulls.group_others']];
   const ACTIONS = { merge: 'pr-merge', merge_admin: 'pr-merge-admin', close: 'pr-close' };
   // seq: the latest read (a slow answer of a previous project never overwrites the current one's)
-  const pv = { seq: 0, timer: null, answer: null, busy: false };
+  // tab: list (the real PRs) | preview (the lab's mocked screen, pulls-preview.js)
+  const pv = { seq: 0, timer: null, answer: null, busy: false, tab: 'list' };
 
   const platformOf = (id) => window.Platforms?.findPlatform(id) || window.Platforms?.PLATFORMS?.[0];
   // #812: the menu's word for the platform's requests: PRs (GitHub) / MRs (GitLab), from the adapter's request.short
@@ -162,26 +164,55 @@
     await read();
   }
 
+  // the lab's Preview tab (pulls-preview.js, sample data of mock-data.js): its tab bar only while PullsPreview.enabled()
+  // (developer mode until #215's LAB flag); the real list stays the screen's default and its only part otherwise
+  function paintTabs() {
+    const on = !!window.PullsPreview?.enabled();
+    if (!on) pv.tab = 'list';
+    $('#pulls-tabs')?.classList.toggle('hidden', !on);
+    for (const b of document.querySelectorAll('#pulls-tabs [data-pulls-tab]')) {
+      const active = b.dataset.pullsTab === pv.tab;
+      b.classList.toggle('active', active);
+      b.setAttribute('aria-selected', String(active));
+    }
+    $('#pulls-list-part')?.classList.toggle('hidden', pv.tab === 'preview');
+    $('#pulls-preview')?.classList.toggle('hidden', pv.tab !== 'preview');
+    $('#pulls-refresh')?.classList.toggle('hidden', pv.tab === 'preview');
+    // the head's right side: the Preview's filters (state, origin) on the tabs' row; empty on the real list
+    const tools = $('#pulls-tools');
+    if (tools && pv.tab !== 'preview') tools.innerHTML = '';
+    if (pv.tab === 'preview') window.PullsPreview.render($('#pulls-preview'), tools);
+  }
+
   registerView({
     id: 'pulls',
     nav: { label: 'PRs', order: 46, group: 'build', title: 'Every open pull request of the project, by what it needs from you', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2" /><circle cx="6" cy="18" r="2" /><circle cx="18" cy="18" r="2" /><path d="M6 8v8M18 16V9a3 3 0 0 0-3-3h-4" /><path d="m13 4-2 2 2 2" /></svg>' },
     markup: () => `
       <section id="view-pulls" class="view hidden" data-testid="pulls-screen">
-        <div class="page-head">
-          <div>
-            <h1 id="pulls-heading">${t('nav.pulls')}</h1>
-            <p class="muted small">${t('pulls.subtitle')}</p>
+        <div class="page-head pulls-head">
+          <h1 id="pulls-heading" title="${t('nav.pulls.title')}">${t('nav.pulls')}</h1>
+          <div id="pulls-tabs" class="seg pulls-top-tabs hidden" role="tablist" data-testid="pulls-tabs">
+            <button type="button" role="tab" class="active" aria-selected="true" data-pulls-tab="list">${t('pulls.tab_list')}</button>
+            <button type="button" role="tab" aria-selected="false" data-pulls-tab="preview" data-testid="pulls-tab-preview">${t('pulls.tab_preview')}<span class="pulls-lab">${t('pulls_preview.lab')}</span></button>
           </div>
+          <div id="pulls-tools" class="pulls-tools"></div>
           <button type="button" id="pulls-refresh" class="btn sm ghost" data-testid="pulls-refresh">${t('pulls.refresh')}</button>
         </div>
-        <p id="pulls-error" class="error small" role="status"></p>
-        <div id="pulls-body" class="pulls-body"><p class="muted small">${t('pulls.loading')}</p></div>
+        <div id="pulls-list-part">
+          <p id="pulls-error" class="error small" role="status"></p>
+          <div id="pulls-body" class="pulls-body"><p class="muted small">${t('pulls.loading')}</p></div>
+        </div>
+        <div id="pulls-preview" class="pulls-pp-box hidden" data-testid="pulls-preview"></div>
       </section>`,
     mount() {
       // a language change repaints the menu with nav.pulls ("PRs", view-registry.js relabelNav): MRs and the count
       // come back right after it (I18n.notify runs once the menu is relabelled)
-      window.I18n?.onChange?.(() => paintMenu(needYouCount(pv.answer)));
+      window.I18n?.onChange?.(() => { paintMenu(needYouCount(pv.answer)); if (pv.tab === 'preview') paintTabs(); });
       $('#pulls-refresh').addEventListener('click', () => read());
+      $('#pulls-tabs').addEventListener('click', (e) => {
+        const tab = e.target.closest('[data-pulls-tab]');
+        if (tab) { pv.tab = tab.dataset.pullsTab; paintTabs(); }
+      });
       $('#pulls-body').addEventListener('click', (e) => {
         const action = e.target.closest('[data-pull-action]');
         const run = e.target.closest('[data-testid="pulls-run-link"]');
@@ -193,6 +224,7 @@
       const heading = $('#pulls-heading');
       if (heading) heading.textContent = menuLabel(currentPlatform());
       if (pv.answer) render({ answer: pv.answer, failed: null, projectId: window.CurrentProject?.get() });
+      paintTabs();
       return read();
     },
   });
