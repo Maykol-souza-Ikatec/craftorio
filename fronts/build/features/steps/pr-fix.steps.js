@@ -68,11 +68,19 @@ function thread(e2e, author, file, line, body, association) {
   };
 }
 
+// #228: the thread's file is a changed file of 40 added lines, so the PRs screen's review shows its diff (gh's
+// `pr view --json files` and the REST pulls/<n>/files answer with its patch, as features/steps/pulls.steps.js seeds)
+function changedFile(file) {
+  const patch = `@@ -0,0 +1,40 @@\n${Array.from({ length: 40 }, (_, i) => `+// line ${i + 1}`).join('\n')}`;
+  return { files: [{ path: file, additions: 40, deletions: 0, changeType: 'MODIFIED' }], e2eFiles: [{ filename: file, status: 'modified', additions: 40, deletions: 0, changes: 40, patch }] };
+}
+
 Given('the pull request #{int} on the platform has changes requested by {string}, who has write access, on {string} line {int}: {string}', async ({ e2e }, number, reviewer, file, line, body) => {
   editPr(e2e, number, (answer) => {
     const t = thread(e2e, reviewer, file, line, body, 'COLLABORATOR');
     return {
       ...answer,
+      ...changedFile(file),
       state: 'OPEN', isDraft: false, mergeable: 'MERGEABLE', mergeStateStatus: 'BLOCKED',
       statusCheckRollup: [check('unit-tests', 'SUCCESS'), check('lint', 'SUCCESS')],
       reviewDecision: 'CHANGES_REQUESTED',

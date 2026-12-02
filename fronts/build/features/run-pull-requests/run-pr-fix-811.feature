@@ -25,7 +25,14 @@ Feature: Asking for a fix from a pull request's PR monitor, and returning to the
   #      is the reviewer's).
   # - The simulated developer's fix turn spends tokens (a number above zero), as any simulated turn.
 
-  @issue-811
+  # #228: the run's pull request in the PRs screen's Preview: a comment for the agents on a diff line goes to the
+  # review draft, and "Send to the agents" starts the run's next fix round with it (the run's pr.fix "requested").
+  # - For the developer, the fake platform (features/support/electron-main.js) has to list this one-PR file in
+  #   `gh pr list` ([the PR] while its state matches the --state asked) so the Preview shows #42, and answer its
+  #   changed files from the file's `files` / `e2eFiles` (`gh pr view --json files`, `gh api .../pulls/42/files`,
+  #   or `gh pr diff 42` built from the patches); the run is live (waiting in its PR monitor), so the fix goes
+  #   through the run as #811's "Ask for a fix" does.
+  @issue-811 @issue-228
   Scenario: A simulated request for changes goes to the developer on the click, and the run returns to the monitor
     Given the app is open with the pull request #42 open on the platform
     And the pull request #42 on the platform has changes requested by "maria", who has write access, on "src/health.js" line 12: "Return 503 when the database is down"
@@ -45,6 +52,14 @@ Feature: Asking for a fix from a pull request's PR monitor, and returning to the
     And the run waits in the PR monitor of the pull request #42
     And the PR monitor shows the fix round 1 of 5 with the tokens it spent
     And the run offers no Approve
+    When I open "PRs" in the sidebar
+    And I open the PRs screen's Preview tab
+    And I open the details of the pull request #42 in the Preview
+    And I open the review of the pull request
+    And I comment on "src/health.js" line 14 for "the agents": "Cover the 503 answer with a test"
+    And I send the review draft to the agents
+    Then the developer was asked, in fix round 2, to fix the comment on "src/health.js" line 14: "Cover the 503 answer with a test"
+    And the review draft holds 0 comments
 
   @issue-811
   Scenario: A comment from someone without write access is shown as untrusted and cannot be sent

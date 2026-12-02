@@ -48,14 +48,45 @@ Feature: The PRs screen's Preview lists merged and closed pull requests too, wit
   #   patch), pulls/<n>/commits, pulls/<n>/reviews (commit_id), commits/<sha> (its files with their patch),
   #   commits/<sha>/check-runs, commits/<sha>/status and compare/<base>...<head>. A read through another
   #   command (GraphQL) must be added to the fake by the tests.
-  @issue-225 @issue-226 @issue-227
-  Scenario: The Preview counts the open, merged and closed pull requests, a merged one says who merged it and when, and a pull request's details show its run, its timeline, its files and commits or why it cannot be read
+
+  # #228: a pull request's review threads and the review draft (the Conversation and Review parts from the engine).
+  # - "these review threads" writes, on that pull request in the PR file, gh's GraphQL reviewThreads (id, isResolved,
+  #   path, line, comments.nodes with author, body, url, createdAt) and e2ePermissions (each author: write); a thread
+  #   "answered in round" n has the run's reply (by e2e-owner, after the round's "fixed") and is in that round's pr.fix
+  #   events (ids, requests) of the run that opened the pull request. A thread's file the pull request does not change
+  #   yet (#227's CHANGES) is added as a changed file of 40 added lines: the pull's `files` (gh pr view --json files)
+  #   and `e2eFiles` (the REST pulls/<n>/files answer with patch); #301's and #302's files stay #227's.
+  # - In the first scenario, the #228 checks come after #227's: opening #301's details again from the list brings
+  #   back the Conversation and all the changes (no chosen commit).
+  # - "I lack write access" sets the pull's e2eWriteError (gh's "HTTP 403: Resource not accessible by personal access
+  #   token …"); "I get write access" takes it away.
+  # - For the developer, the fake platform (features/support/electron-main.js) has to, in a file of several pull
+  #   requests ({ pulls }):
+  #   1. answer the review threads' query (`gh api graphql` with reviewThreads, `-F n=<number>` or the PR's URL) from
+  #      that pull's reviewThreads, and its changed files (`gh api repos/<o>/<r>/pulls/<n>/files` from e2eFiles,
+  #      `gh pr view <n> --json files` from files, or `gh pr diff <n>` built from the patches);
+  #   2. record a reply (addPullRequestReviewThreadReply) as today ({ action: 'reply', thread }), adding it to that
+  #      pull's thread; record a resolution (resolveReviewThread) as { action: 'resolve', number, thread } and set
+  #      that thread's isResolved; record a review (`gh api repos/<o>/<r>/pulls/<n>/reviews` POST, or GraphQL
+  #      addPullRequestReview) as { action: 'review', number, event: COMMENT | APPROVE | REQUEST_CHANGES, comments:
+  #      [{ path, line, body }] };
+  #   3. refuse each of them, recording nothing, while the pull has e2eWriteError (its message, as gh's exit 1).
+  # - The review draft is kept by the app (not the page): it survives a reload of the window.
+  # - #301's run is finished (no live run to resume), so its agents' comment stays in the draft here; sending a draft
+  #   to the agents is in run-pr-fix-811.feature, on a live run's pull request.
+  @issue-225 @issue-226 @issue-227 @issue-228
+  Scenario: The Preview counts the open, merged and closed pull requests, a merged one says who merged it and when, and a pull request's details show its run, its timeline, its files and commits, its review threads and review draft, or why it cannot be read
     Given the app is open with these pull requests on the platform:
       | number | title                             | author    | state  | by        | hours ago | labels     | run | read error                                                           |
       | 301    | Add a /health endpoint            | e2e-owner | open   |           |           | enhancement | yes |                                                                      |
       | 302    | Paginate the orders list          | maria     | open   |           |           |             |     |                                                                      |
       | 303    | Rate limit the login              | e2e-owner | merged | ana       | 3         |             |     | HTTP 404: Could not resolve to a PullRequest with the number of 303. |
       | 304    | Spike: isolate runs in containers | e2e-owner | closed | e2e-owner | 30        |             |     |                                                                      |
+    And the pull request #301 on the platform has these review threads:
+      | file          | line | author | comment                              | resolved | answered in round |
+      | src/health.js | 12   | ana    | Return 503 when the database is down | no       | 1                 |
+      | src/health.js | 20   | maria  | Log why the check failed             | yes      |                   |
+      | src/health.js | 30   | ana    | Name the timeout constant            | no       |                   |
     When I open "PRs" in the sidebar
     And I open the PRs screen's Preview tab
     Then the Preview's state tabs read:
@@ -115,6 +146,29 @@ Feature: The PRs screen's Preview lists merged and closed pull requests too, wit
       | Add the /health endpoint              | e2e-owner | 4         | passed |
       | Test the /health endpoint             | e2e-owner | 4         | failed |
       | Answer 503 while the database is down | e2e-owner | 3         | passed |
+    When I open the details of the pull request #301 in the Preview
+    Then the details show the review threads, the resolved ones collapsed:
+      | file          | line | author | comment                              | state    | agent's answer |
+      | src/health.js | 12   | ana    | Return 503 when the database is down | open     | round 1        |
+      | src/health.js | 20   | maria  | Log why the check failed             | resolved |                |
+      | src/health.js | 30   | ana    | Name the timeout constant            | open     |                |
+    When I reply "Renamed it HEALTH_TIMEOUT_MS" on the thread of "ana" on "src/health.js" line 30
+    Then the thread of "ana" on "src/health.js" line 30 shows my reply "Renamed it HEALTH_TIMEOUT_MS", posted on the platform once
+    When I resolve the thread of "ana" on "src/health.js" line 30
+    Then the thread of "ana" on "src/health.js" line 30 is collapsed as resolved, resolved on the platform once
+    When I open the review of the pull request
+    And I comment on "src/health.js" line 14 for "GitHub": "Use the shared logger here"
+    And I comment on "src/health.js" line 16 for "the agents": "Cover the 503 answer with a test"
+    Then the review draft holds 2 comments
+    When I reload the app
+    And I open "PRs" in the sidebar
+    And I open the PRs screen's Preview tab
+    And I open the details of the pull request #301 in the Preview
+    And I open the review of the pull request
+    Then the review draft holds 2 comments
+    When I publish the review on GitHub as "Request changes"
+    Then the platform received one review of the pull request #301 as "Request changes", with only the comment on "src/health.js" line 14
+    And the review draft holds 1 comment
     When I open the details of the pull request #302 in the Preview
     Then the details show no run
     And the details' timeline holds, in time order:
@@ -158,6 +212,28 @@ Feature: The PRs screen's Preview lists merged and closed pull requests too, wit
       | src/health.js               | no     |
       | test/health.test.js         | no     |
       | fixtures/health-report.json | no     |
+
+  @issue-228
+  Scenario: Without write access, publishing a review says so and keeps the draft, and once allowed the retry posts the review only once
+    Given the app is open with these pull requests on the platform:
+      | number | title                    | author | state |
+      | 302    | Paginate the orders list | maria  | open  |
+    And the pull request #302 on the platform has these review threads:
+      | file          | line | author | comment                  | resolved | answered in round |
+      | src/orders.js | 8    | ana    | Keep the page size at 50 | no       |                   |
+    And I lack write access to the pull request #302 on the platform
+    When I open "PRs" in the sidebar
+    And I open the PRs screen's Preview tab
+    And I open the details of the pull request #302 in the Preview
+    And I open the review of the pull request
+    And I comment on "src/orders.js" line 12 for "GitHub": "Return the next cursor too"
+    And I publish the review on GitHub as "Approve"
+    Then the review says it could not be published: "Resource not accessible by personal access token"
+    And the review draft holds 1 comment
+    When I get write access to the pull request #302 on the platform
+    And I publish the review on GitHub as "Approve"
+    Then the platform received one review of the pull request #302 as "Approve", with only the comment on "src/orders.js" line 12
+    And the review draft holds 0 comments
 
   @issue-225
   Scenario: A text search narrows the Preview's list and a search that matches nothing says so

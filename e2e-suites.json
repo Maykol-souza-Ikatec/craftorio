@@ -470,8 +470,8 @@
         "packages/engine/domains/run/run-pr*"
       ],
       "budget": {
-        "scenarios": 15,
-        "stepDefinitions": 92
+        "scenarios": 16,
+        "stepDefinitions": 108
       }
     },
     {

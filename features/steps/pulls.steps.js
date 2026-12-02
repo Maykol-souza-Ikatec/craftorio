@@ -806,3 +806,290 @@ Then('the details\' commits read:', async ({ e2e }, table) => {
     }
   }
 });
+
+// ---- #228: a pull request's review threads, the review draft and what it sends -----------------------------
+//
+// What the details and the review expose (the renderer's contract for these steps; pulls-preview.js):
+// - data-testid="pr-thread"              NEW: one per review thread of the pull request in the details (every one,
+//                                        resolved ones too), data-thread-id="<the platform's thread id>",
+//                                        data-path="<file>", data-line="<line>", data-resolved="true | false"; its
+//                                        head has "<file>:<line>" and the first comment's author. A resolved one is
+//                                        collapsed: its comments are not shown until it is expanded. In it
+//   data-testid="pr-thread-resolved"     NEW: the "Resolved" mark of a resolved thread
+//   data-testid="pr-thread-comment"      NEW: one per comment of an expanded thread: its author and its text
+//   data-testid="pr-agent-round"         NEW: inside a comment that is an agent's answer: "round <n>" (the fix round
+//                                        that answered it: the run's pr.fix round whose ids hold the thread, its reply
+//                                        posted after that round's "fixed")
+//   data-testid="pr-thread-reply"        NEW: the reply's text box (role textbox) of an unresolved thread
+//   data-testid="pr-thread-reply-send"   NEW: its "Reply" button; the reply shows in the thread at once
+//   data-testid="pr-thread-resolve"      NEW: the "Resolve" button of an unresolved thread; the thread collapses at once
+// - the details' "Review files" button   a button whose name starts with "Review files" (exists in the Files tab)
+// - data-testid="pr-review-file"         NEW: in the review, one per changed file, data-path="<file>": shows its diff
+// - data-testid="pr-diff-line"           NEW: one per line of the shown diff, data-path="<file>", data-line="<new-side
+//                                        line>"; in it
+//   data-testid="pr-diff-comment"        NEW: its "Comment on line <n>" button (may show on hover)
+// - data-testid="pr-comment-composer"    NEW: the comment being written on a line: a role textbox, and
+//   data-testid="pr-comment-to-agent"    NEW: "To the agent" (aria-pressed), the comment goes to the agents
+//   data-testid="pr-comment-to-github"   NEW: "Straight to GitHub" (aria-pressed), the comment goes to GitHub
+//   data-testid="pr-comment-add"         NEW: "Add to the draft"
+// - data-testid="pr-review-draft"        NEW: the review draft (kept by the app: it survives closing the screen and a
+//                                        reload); in it
+//   data-testid="pr-draft-count"         NEW: how many comments the draft holds (the number only)
+//   data-testid="pr-draft-comment"       NEW: one per comment, data-path, data-line, data-to="agent | github", its text
+//   the review's kind                    radios named "Comment", "Approve", "Request changes"
+//   data-testid="pr-publish"             NEW: "Publish on GitHub": the draft's GitHub comments as one review of that
+//                                        kind; they leave the draft once posted
+//   data-testid="pr-send-agents"         NEW: "Send to the agents": a fix round of the run that opened the pull request
+//                                        with the draft's agent comments; they leave the draft once sent (absent on a
+//                                        pull request no run opened)
+//   data-testid="pr-review-error"        NEW: role="alert": a send the platform refused, its message and that write
+//                                        access (permission) is missing; the draft is kept
+//
+// The platform's side (the feature's comment): the threads are the pull request's reviewThreads in gh's GraphQL
+// vocabulary, its changed files `files` (gh pr view --json files) and e2eFiles (the REST pulls/<n>/files answer, with
+// each file's patch); the E2E launch records in global.craftorioE2E.prActions { action: 'reply', thread },
+// { action: 'resolve', number, thread } and { action: 'review', number, event: 'COMMENT' | 'APPROVE' |
+// 'REQUEST_CHANGES', comments: [{ path, line, body }] } for each one the platform accepted; a pull request with
+// e2eWriteError refuses them with that message and records nothing.
+
+const REVIEW_KINDS = { Comment: 'COMMENT', Approve: 'APPROVE', 'Request changes': 'REQUEST_CHANGES' };
+const NO_WRITE_ACCESS = 'HTTP 403: Resource not accessible by personal access token (https://docs.github.com/rest/pulls/reviews#create-a-review-for-a-pull-request)';
+const AT_ONCE = 10000;
+const FIX_ASKED_TIMEOUT = 150000;
+
+const prActions = (e2e) => e2e.app.evaluate(() => global.craftorioE2E?.prActions || []);
+const threadKey = (author, file, line) => `${author}|${file}|${line}`;
+const at = (page, file, line) => page.locator(`[data-path="${file}"][data-line="${line}"]`);
+const threadOf = (page, file, line) => preview(page).getByTestId('pr-thread').and(at(page, file, line));
+const reviewDraft = (page) => preview(page).getByTestId('pr-review-draft');
+
+// the pull request's file, as pulls.feature's launch wrote it
+const readPulls = (e2e) => JSON.parse(fs.readFileSync(path.join(e2e.scratch, PR_FILE), 'utf8'));
+function editPull(e2e, number, fn) {
+  const answer = readPulls(e2e);
+  expect(answer.pulls?.some((p) => p.number === number), `the pull request #${number} this scenario seeded`).toBe(true);
+  writePulls(e2e, answer.pulls.map((p) => (p.number === number ? fn(p) : p)));
+}
+
+// a changed file of 40 added lines (any line of a thread or a comment is in its diff), in gh's two vocabularies, for a
+// thread's file the pull request does not already change
+function changedFiles(paths) {
+  const patch = `@@ -0,0 +1,40 @@\n${Array.from({ length: 40 }, (_, i) => `+// line ${i + 1}`).join('\n')}`;
+  return {
+    files: paths.map((p) => ({ path: p, additions: 40, deletions: 0, changeType: 'MODIFIED' })),
+    e2eFiles: paths.map((p) => ({ filename: p, status: 'modified', additions: 40, deletions: 0, changes: 40, patch })),
+  };
+}
+
+// the run's reply on a thread it fixed (run-pr.js replyText), posted by the account the run works with
+const agentReply = (number) => `Addressed in e2e226f by an AI agent (craftorio), at the repository owner's request. Resolving this thread is left to the reviewer. (#${number})`;
+
+// | file | line | author | comment | resolved (yes/no) | answered in round (a fix round of the run that opened it, or empty) |
+// A thread answered in a round is in that round's pr.fix events (ids, requests) of the run that opened the pull
+// request (written by the launch's Given, #226), with the run's reply posted after the round's "fixed".
+Given('the pull request #{int} on the platform has these review threads:', async ({ e2e }, number, table) => {
+  const rows = table.hashes();
+  const known = (e2e.reviewThreads ||= {});
+  const threads = rows.map((row, i) => {
+    const id = `PRRT_e2e228_${number}_${i + 1}`;
+    const line = Number(row.line);
+    const url = `${e2e.project.repo}/pull/${number}#discussion_r228${number}${i + 1}`;
+    const round = Number(String(row['answered in round'] || '').trim()) || 0;
+    known[threadKey(row.author, row.file, line)] = { id, number, body: row.comment };
+    const comments = [{ id: `PRRC_e2e228_${number}_${i + 1}`, databaseId: 228000 + i + 1, author: { login: row.author }, authorAssociation: 'COLLABORATOR', body: row.comment, url, createdAt: ago(STORY.changesAsked) }];
+    if (round) comments.push({ id: `PRRC_e2e228_${number}_${i + 1}_r${round}`, databaseId: 228100 + i + 1, author: { login: 'e2e-owner' }, authorAssociation: 'OWNER', body: agentReply(number), url: `${url}_r${round}`, createdAt: ago(STORY.fixed - 2) });
+    return { id, isResolved: yes(row.resolved), isOutdated: false, path: row.file, line, comments: { nodes: comments }, e2eRound: round, e2eRow: row };
+  });
+  const permissions = Object.fromEntries(rows.map((r) => [r.author, 'write']));
+  // a pull request with #227's files (CHANGES) keeps them; a thread's file it lacks is added as a changed file
+  const keepFiles = (p) => {
+    const have = new Set((p.files || []).map((f) => f.path));
+    const more = changedFiles([...new Set(rows.map((r) => r.file))].filter((f) => !have.has(f)));
+    return { files: [...(p.files || []), ...more.files], e2eFiles: [...(p.e2eFiles || []), ...more.e2eFiles] };
+  };
+  editPull(e2e, number, (p) => ({
+    ...p, ...keepFiles(p),
+    reviewThreads: threads.map(({ e2eRound, e2eRow, ...t }) => t),
+    e2ePermissions: { ...(p.e2ePermissions || {}), ...permissions },
+  }));
+  // the answered threads join their round in the run's events
+  const run = e2e.pullRuns?.[number];
+  const answered = threads.filter((t) => t.e2eRound);
+  if (!answered.length) return;
+  expect(run, `the run that opened the pull request #${number} (its "run" cell is "yes")`).toBeTruthy();
+  const file = path.join(e2e.scratch, 'workspace', 'runs', run.runId, 'events.jsonl');
+  const events = fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).map((e) => {
+    const mine = answered.filter((t) => e.type === 'pr.fix' && Number(e.round) === t.e2eRound);
+    if (!mine.length) return e;
+    return {
+      ...e,
+      ids: [...(e.ids || []), ...mine.map((t) => t.id)],
+      requests: [...(e.requests || []), ...mine.map((t) => ({ kind: 'comment', id: t.id, thread: t.id, author: t.e2eRow.author, file: t.path, line: t.line, body: t.e2eRow.comment }))],
+    };
+  });
+  fs.writeFileSync(file, `${events.map((e) => JSON.stringify(e)).join('\n')}\n`);
+});
+
+// | file | line | author | comment | state (open / resolved) | agent's answer ("round <n>" or empty) |: every thread
+// shows, an open one with its comment (and the agent's answer marked with its round), a resolved one collapsed
+Then('the details show the review threads, the resolved ones collapsed:', async ({ e2e }, table) => {
+  const page = e2e.window;
+  const rows = table.hashes();
+  await expect(preview(page).getByTestId('pr-thread'), 'every review thread').toHaveCount(rows.length, { timeout: READ_TIMEOUT });
+  for (const row of rows) {
+    const where = `the thread of "${row.author}" on ${row.file}:${row.line}`;
+    const thread = threadOf(page, row.file, row.line);
+    await expect(thread, where).toHaveCount(1);
+    await expect(thread).toContainText(row.author);
+    const seeded = e2e.reviewThreads?.[threadKey(row.author, row.file, Number(row.line))];
+    if (seeded) await expect(thread).toHaveAttribute('data-thread-id', seeded.id);
+    const answer = String(row["agent's answer"] || '').trim();
+    if (row.state.trim() === 'resolved') {
+      await expect(thread, where).toHaveAttribute('data-resolved', 'true');
+      await expect(thread.getByTestId('pr-thread-resolved')).toBeVisible();
+      await expect(thread.getByText(row.comment), `${where} is collapsed`).toBeHidden();
+      continue;
+    }
+    await expect(thread, where).toHaveAttribute('data-resolved', 'false');
+    await expect(thread.getByTestId('pr-thread-comment').filter({ hasText: row.comment })).toBeVisible();
+    if (answer) {
+      const round = /(\d+)/.exec(answer)?.[1];
+      await expect(thread.getByTestId('pr-agent-round'), `${where}: the agent's answer`).toHaveCount(1);
+      await expect(thread.getByTestId('pr-agent-round')).toContainText(new RegExp(`\\bround\\s*${round}\\b`, 'i'));
+    } else {
+      await expect(thread.getByTestId('pr-agent-round'), `${where}: no agent's answer`).toHaveCount(0);
+    }
+  }
+});
+
+When('I reply {string} on the thread of {string} on {string} line {int}', async ({ e2e }, text, author, file, line) => {
+  const thread = threadOf(e2e.window, file, line);
+  await expect(thread).toContainText(author, { timeout: READ_TIMEOUT });
+  await thread.getByTestId('pr-thread-reply').fill(text);
+  await thread.getByTestId('pr-thread-reply-send').click();
+});
+
+// shown at once (before any read again), and posted on the platform once
+Then('the thread of {string} on {string} line {int} shows my reply {string}, posted on the platform once', async ({ e2e }, author, file, line, text) => {
+  const thread = threadOf(e2e.window, file, line);
+  await expect(thread.getByTestId('pr-thread-comment').filter({ hasText: text })).toBeVisible({ timeout: AT_ONCE });
+  const { id } = e2e.reviewThreads[threadKey(author, file, line)];
+  const replies = async () => (await prActions(e2e)).filter((a) => a.action === 'reply' && a.thread === id).length;
+  await expect.poll(replies, { timeout: READ_TIMEOUT }).toBeGreaterThan(0);
+  expect(await replies(), 'the reply was posted once').toBe(1);
+});
+
+When('I resolve the thread of {string} on {string} line {int}', async ({ e2e }, author, file, line) => {
+  const thread = threadOf(e2e.window, file, line);
+  await expect(thread).toContainText(author, { timeout: READ_TIMEOUT });
+  await thread.getByTestId('pr-thread-resolve').click();
+});
+
+Then('the thread of {string} on {string} line {int} is collapsed as resolved, resolved on the platform once', async ({ e2e }, author, file, line) => {
+  const thread = threadOf(e2e.window, file, line);
+  const { id, number, body } = e2e.reviewThreads[threadKey(author, file, line)];
+  await expect(thread).toHaveAttribute('data-resolved', 'true', { timeout: AT_ONCE });
+  await expect(thread.getByTestId('pr-thread-resolved')).toBeVisible();
+  await expect(thread.getByText(body)).toBeHidden();
+  const resolved = async () => (await prActions(e2e)).filter((a) => a.action === 'resolve' && a.thread === id).length;
+  await expect.poll(resolved, { timeout: READ_TIMEOUT }).toBeGreaterThan(0);
+  expect(await resolved(), 'the thread was resolved once').toBe(1);
+  expect((await prActions(e2e)).find((a) => a.action === 'resolve' && a.thread === id)).toMatchObject({ number });
+});
+
+// from the details (the Files tab's "Review files") or the list's preview
+When('I open the review of the pull request', async ({ e2e }) => {
+  const page = e2e.window;
+  const review = preview(page).getByRole('button', { name: /^Review files/ });
+  if (!(await review.first().isVisible().catch(() => false))) await preview(page).getByRole('tab', { name: /^Files\b/ }).click({ timeout: READ_TIMEOUT });
+  await review.first().click({ timeout: READ_TIMEOUT });
+  await expect(reviewDraft(page)).toBeVisible({ timeout: READ_TIMEOUT });
+});
+
+// for "GitHub" (straight to GitHub) or "the agents" (to the agent)
+When('I comment on {string} line {int} for {string}: {string}', async ({ e2e }, file, line, to, body) => {
+  const page = e2e.window;
+  const target = { GitHub: 'github', 'the agents': 'agent' }[to];
+  expect(target, `a comment's target ("GitHub" or "the agents"): "${to}"`).toBeTruthy();
+  const row = preview(page).getByTestId('pr-diff-line').and(at(page, file, line));
+  if (!(await row.count())) await preview(page).getByTestId('pr-review-file').and(page.locator(`[data-path="${file}"]`)).click({ timeout: READ_TIMEOUT });
+  await expect(row, `${file} line ${line} in the diff`).toHaveCount(1, { timeout: READ_TIMEOUT });
+  await row.hover();
+  await row.getByTestId('pr-diff-comment').click();
+  const composer = preview(page).getByTestId('pr-comment-composer');
+  await expect(composer).toBeVisible({ timeout: READ_TIMEOUT });
+  const choice = composer.getByTestId(`pr-comment-to-${target}`);
+  await choice.click();
+  await expect(choice).toHaveAttribute('aria-pressed', 'true');
+  await composer.getByRole('textbox').fill(body);
+  await composer.getByTestId('pr-comment-add').click();
+  const added = reviewDraft(page).getByTestId('pr-draft-comment').and(at(page, file, line));
+  await expect(added).toContainText(body, { timeout: AT_ONCE });
+  await expect(added).toHaveAttribute('data-to', target);
+  (e2e.draftComments ||= {})[`${file}|${line}`] = body;
+});
+
+Then('the review draft holds {int} comment(s)', async ({ e2e }, count) => {
+  const draft = reviewDraft(e2e.window);
+  await expect(draft).toBeVisible({ timeout: READ_TIMEOUT });
+  await expect(draft.getByTestId('pr-draft-count')).toHaveText(String(count), { timeout: READ_TIMEOUT });
+  await expect(draft.getByTestId('pr-draft-comment')).toHaveCount(count);
+});
+
+// as "Comment", "Approve" or "Request changes"
+When('I publish the review on GitHub as {string}', async ({ e2e }, kind) => {
+  expect(REVIEW_KINDS[kind], `a review's kind (${Object.keys(REVIEW_KINDS).join(', ')})`).toBeTruthy();
+  const draft = reviewDraft(e2e.window);
+  await draft.getByRole('radio', { name: kind, exact: true }).check({ timeout: READ_TIMEOUT });
+  await draft.getByTestId('pr-publish').click();
+});
+
+// one review of that kind holding only that comment (the agents' comments are not posted); nothing posted twice
+Then('the platform received one review of the pull request #{int} as {string}, with only the comment on {string} line {int}', async ({ e2e }, number, kind, file, line) => {
+  const reviews = async () => (await prActions(e2e)).filter((a) => a.action === 'review' && a.number === number);
+  await expect.poll(async () => (await reviews()).length, { timeout: READ_TIMEOUT }).toBeGreaterThan(0);
+  const got = await reviews();
+  expect(got, `one review of the pull request #${number}`).toHaveLength(1);
+  expect(got[0].event).toBe(REVIEW_KINDS[kind]);
+  expect(got[0].comments).toEqual([expect.objectContaining({ path: file, line, body: e2e.draftComments?.[`${file}|${line}`] })]);
+});
+
+When('I send the review draft to the agents', async ({ e2e }) => {
+  await reviewDraft(e2e.window).getByTestId('pr-send-agents').click({ timeout: READ_TIMEOUT });
+});
+
+// the run's events: a fix round asked (pr.fix "requested") of that round, holding the comment
+Then('the developer was asked, in fix round {int}, to fix the comment on {string} line {int}: {string}', async ({ e2e }, round, file, line, body) => {
+  const runs = path.join(e2e.scratch, 'workspace', 'runs');
+  const asked = () => {
+    const dirs = fs.existsSync(runs) ? fs.readdirSync(runs) : [];
+    return dirs.some((d) => {
+      const f = path.join(runs, d, 'events.jsonl');
+      if (!fs.existsSync(f)) return false;
+      return fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).some((l) => {
+        let e;
+        try { e = JSON.parse(l); } catch { return false; }
+        return e.type === 'pr.fix' && e.status === 'requested' && Number(e.round) === round
+          && (e.requests || []).some((q) => q.file === file && Number(q.line) === line && String(q.body || '').includes(body));
+      });
+    });
+  };
+  await expect.poll(asked, { timeout: FIX_ASKED_TIMEOUT, message: `a fix round ${round} asked with the comment on ${file}:${line}` }).toBe(true);
+});
+
+// "lack" (the platform refuses my reviews, replies and resolutions with its 403) or "get" (it accepts them again)
+Given('I {word} write access to the pull request #{int} on the platform', async ({ e2e }, change, number) => {
+  expect(['lack', 'get'], `"lack" or "get" write access: "${change}"`).toContain(change);
+  editPull(e2e, number, ({ e2eWriteError, ...p }) => (change === 'lack' ? { ...p, e2eWriteError: NO_WRITE_ACCESS } : p));
+});
+
+// the platform's message and the app's words that write access is missing; nothing was posted, the draft is kept
+Then('the review says it could not be published: {string}', async ({ e2e }, why) => {
+  const page = e2e.window;
+  const error = reviewDraft(page).getByTestId('pr-review-error');
+  await expect(error).toBeVisible({ timeout: READ_TIMEOUT });
+  await expect(error).toHaveAttribute('role', 'alert');
+  await expect(error).toContainText(why);
+  await expect(error).toContainText(/permission|write access/i);
+  expect((await prActions(e2e)).filter((a) => a.action === 'review'), 'no review was posted').toEqual([]);
+});
