@@ -1,0 +1,101 @@
+# E2E suites and the inventory
+
+The 24 screen suites of the E2E scenarios (`e2e-suites.json`), the inventory script and its baseline numbers (#216).
+
+## Why (owner's decision, 2026-12-01)
+
+The E2E suite grew one feature file per issue (66 files named after an issue number) and nothing said
+which screen a scenario belongs to. The owner decided to regroup the scenarios in 24 screen suites,
+then merge them into journeys per screen (about 525 scenarios), in 8 steps. Step 1 (#216) is this map
+and a baseline, with no scenario changed; the later steps compare against the baseline.
+
+## The suite map: `e2e-suites.json`
+
+One entry per suite, sorted by `front/suite`:
+
+- `front`, `suite`: the id `front/suite` the inventory reports;
+- `features`: the feature files of the suite, root-relative (a later step moves them into a folder
+  per suite); each feature file is in exactly one suite;
+- `sources`: the source globs the suite covers (e.g. `fronts/build/**/roadmap*`), the code a change
+  must touch for the suite's scenarios to be worth running.
+
+The 24 suites:
+
+- `ai/agents-and-oracle`
+- `ai/night-watch`
+- `analyser/city-and-quality`
+- `analyser/reports-and-analyses`
+- `analyser/security`
+- `build/artifacts`
+- `build/backlog`
+- `build/product-owner`
+- `build/project-wizard`
+- `build/projects`
+- `build/releases`
+- `build/roadmap`
+- `build/run`
+- `build/run-pull-requests`
+- `build/runs-list`
+- `build/workflows`
+- `plan/discovery`
+- `plan/documents`
+- `plan/inbox`
+- `plan/mockups`
+- `shell/language`
+- `shell/settings`
+- `shell/setup-and-clis`
+- `shell/shell-and-home`
+
+A new feature file goes into the suite of the screen it tests: the inventory (and its test,
+`test/e2e-inventory.test.js`) fails while a feature file has no suite. Cross-cutting files went to
+the suite of the screen they open first: the `ptbr` ones to `shell/language`, costs, the image
+viewer and live updates to `shell/shell-and-home`, the Codex model fallback and the terminal paste
+to `shell/setup-and-clis`.
+
+## The inventory: `npm run e2e:inventory`
+
+`scripts/e2e-inventory.js` parses the feature files (`features/`, each front's `features/`, the
+folders of `source-tree.featureDirs`) with `@cucumber/gherkin` and the step definitions
+(`<dir>/steps/**/*.js`) with `@cucumber/cucumber-expressions`. It starts no app: the step files are
+required with their `fixtures` module stubbed, so steps defined in a loop are found too.
+
+```
+npm run e2e:inventory -- [--root <dir>] [--results <file>] [--out <file>]
+```
+
+It prints, then writes the whole inventory as JSON to `--out` (default
+`.test-output/e2e/inventory.json`, gitignored):
+
+- **Totals**: scenarios (a Scenario Outline counts once), feature files, step definitions, the
+  definitions used by one scenario only and those used by none (`unusedDefinitions`).
+- **Per scenario**: feature file, suite, effective tags (the feature's and the scenario's), issues
+  (`@issue-N`), number of steps, and the definition each step resolves to (`file`, `pattern`;
+  `null` when none, printed as "steps resolve to no definition").
+- **Per suite**: scenarios, files, shared paths and, with the times, minutes and launch share.
+- **Shared paths**: per suite, the groups of scenarios sharing their launch step (the first
+  `the app is open…`) and the three steps after it, with the count per group: the merge
+  candidates of the later steps.
+- **Times**: from a Playwright `results.json` (default `.test-output/e2e/results.json`, written by
+  `npm run test:e2e`), each scenario's duration and the share spent in the launch steps
+  (`the app is open…`), per suite and in total. Without the file it prints "times missing".
+- **Unassigned**: feature files with no suite; the script lists them and exits 1.
+
+## Baseline (first run, 2026-12-02, local main `28558d4b`)
+
+| | count |
+|---|---|
+| Scenarios | 845 |
+| Feature files | 141 |
+| Step definitions | 2,520 |
+| Used by one scenario | 1,557 |
+| Used by none | 21 |
+| Shared-path groups | 107 (315 scenarios) |
+| Whole-suite time | not measured (needs a real `npm run test:e2e`) |
+
+Scenarios per suite at the baseline: agents-and-oracle 32, night-watch 15, city-and-quality 75,
+reports-and-analyses 16, security 23, artifacts 10, backlog 37, product-owner 25, project-wizard
+119, projects 8, releases 22, roadmap 111, run 78, run-pull-requests 13, runs-list 16, workflows 32,
+discovery 18, documents 16, inbox 6, mockups 23, language 40, settings 65, setup-and-clis 15,
+shell-and-home 30. The study of 2026-12-01 counted 817 scenarios and 2,434 definitions with a
+throwaway parser on an older main; the numbers above are the ones the later steps compare against.
+The issue (#216) carries them too, with the whole-suite time once measured.

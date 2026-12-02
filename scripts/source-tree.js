@@ -231,6 +231,7 @@ module.exports = {
   pageDirs,
   pageFile,
   pageFiles,
+  posix,
   resolvePackagePath,
   sourceDirs,
   sourceFiles,
