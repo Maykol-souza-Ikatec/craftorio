@@ -5,6 +5,14 @@ Feature: The PRs screen's Preview lists merged and closed pull requests too, wit
   pull request says who merged it and when. A search by text narrows the list, and a search that matches
   nothing says so. The default "Pull requests" tab keeps today's groups (#812's scenarios, pulls.feature).
 
+  # Budget raise (#228, e2e-suites.json, suite run-pull-requests):
+  # - scenarios 15 -> 16: "Without write access, publishing a review says so..." is a new path (it starts
+  #   from a pull request the token cannot write to); no existing scenario starts there.
+  # - stepDefinitions 85 -> 101 (+16): 15 new phrases for review threads, reply, resolve, the review draft,
+  #   publishing, sending to the agents and the permission refusal (no existing phrase says any of them),
+  #   plus `I reload the app` (app.steps.js), reused but new to this suite. Merges already made: one
+  #   `I {word} write access` step for lack/get, one comment step parameterised by its target.
+
   # What these scenarios stand on (#225), on top of #812's (pulls.feature):
   # - The demo workspace has Simulation mode and Developer mode on (features/support/app.js), so the PRs
   #   screen shows its "Preview" tab (data-testid pulls-tab-preview).
