@@ -14,6 +14,15 @@
 //                                                 CRAFTORIO_E2E_EXPLORATORY=1, so playwright.config.js runs
 //                                                 the @exploratory scenarios only (features/exploratory/),
 //                                                 then prints the table per battery code (exploratory/report.js)
+// The run's selection (#218, scripts/e2e-screens.js):
+//   node scripts/e2e.js --changed main -- --grep "@issue-218(?![0-9])|@smoke"
+//                                                 adds `@screen-<suite>(?![-a-z])` for each suite of
+//                                                 e2e-suites.json whose sources match a file changed since
+//                                                 main, and prints the suites chosen and the matching files
+//   node scripts/e2e.js --screens roadmap,backlog these suites (plus @smoke)
+// The added tags join the `--grep` that follows (or make one: `<suites>|@smoke`).
+//   node scripts/e2e.js --all-lanes               every lane: CRAFTORIO_E2E_SLOW=1 and CRAFTORIO_E2E_WEBGL=1
+//                                                 (the @slow and @webgl scenarios, out by default; release, night)
 // The binaries are node_modules/.bin's, run through runShim (packages/engine/domains/machine/shell.js: a .cmd shim on Windows needs cmd.exe, #218).
 
 'use strict';
@@ -22,6 +31,12 @@ require('@craftorio/engine/domains/workspace/legacy-env'); // MULTIAGENT_* → C
 const fs = require('fs');
 const path = require('path');
 const { runShim } = require('@craftorio/engine/domains/machine/shell');
+const {
+  changedFiles,
+  grepOf,
+  selectE2e,
+  suiteLines,
+} = require('./e2e-screens');
 const { DEFAULT_RESULTS, tableOf } = require('./exploratory/report');
 const { fronts } = require('./source-tree');
 
@@ -29,18 +44,57 @@ const ROOT = path.join(__dirname, '..');
 const BIN = path.join(ROOT, 'node_modules', '.bin');
 const bin = (name) => path.join(BIN, process.platform === 'win32' ? `${name}.cmd` : name);
 
-/** { front, exploratory, args }: the front id of `--front <id>` (null for all, '' when the id is missing), `--exploratory` and what goes to playwright test. */
+/**
+ * { front, exploratory, screens, changed, allLanes, args }: the front id of `--front <id>` (null for all,
+ * '' when the id is missing), `--exploratory`, the suites of `--screens <a,b>`, the base of
+ * `--changed <base>` (null without it), `--all-lanes` and what goes to playwright test.
+ */
 function parseArgs(argv) {
   const args = [];
   let front = null;
   let exploratory = false;
+  let screens = [];
+  let changed = null;
+  let allLanes = false;
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--') continue;
     if (argv[i] === '--front') { front = argv[++i] || ''; continue; }
     if (argv[i] === '--exploratory') { exploratory = true; continue; }
+    if (argv[i] === '--screens') { screens = String(argv[++i] || '').split(',').map((s) => s.trim()).filter(Boolean); continue; }
+    if (argv[i] === '--changed') { changed = argv[++i] || ''; continue; }
+    if (argv[i] === '--all-lanes') { allLanes = true; continue; }
     args.push(argv[i]);
   }
-  return { front, exploratory, args };
+  return { front, exploratory, screens, changed, allLanes, args };
+}
+
+// the suites' tags joined to the --grep of args (`<grep>|@screen-…`), or a new --grep with the smoke
+// set (no suite matched: the smoke set only, never the whole suite)
+function withSuites(args, suites) {
+  const out = [...args];
+  const i = out.findIndex((a) => a === '--grep' || a === '-g' || a.startsWith('--grep='));
+  if (i === -1) return [...out, '--grep', grepOf([], suites)];
+  if (!suites.length) return out;
+  const tags = grepOf([], suites).replace(/\|@smoke$/, '');
+  if (out[i].startsWith('--grep=')) out[i] = `${out[i]}|${tags}`;
+  else if (i + 1 < out.length) out[i + 1] = `${out[i + 1]}|${tags}`;
+  return out;
+}
+
+// --changed / --screens: the suites to add (logged with the files that matched them), or an error;
+// null without either option (the args go to Playwright unchanged)
+function selection({ screens, changed }) {
+  if (changed === null && !screens.length) return null;
+  if (changed === '') return { error: 'e2e: --changed needs a base branch or commit' };
+  let files = [];
+  if (changed !== null) {
+    try { files = changedFiles(changed, ROOT); } catch (e) { return { error: `e2e: cannot list the files changed since "${changed}": ${e.message}` }; }
+  }
+  const sel = selectE2e({ root: ROOT, files, screens });
+  const unknown = screens.filter((s) => !sel.suites.some((x) => x.suite === s));
+  if (unknown.length) return { error: `e2e: --screens names no suite of e2e-suites.json: ${unknown.join(', ')}` };
+  for (const line of suiteLines(sel.suites)) console.log(line);
+  return { suites: sel.suites.map((s) => s.suite) };
 }
 
 // the exit status of one of the binaries (1 when it is killed by a signal)
@@ -49,8 +103,15 @@ const run = (name, args, env) => new Promise((resolve) => {
 });
 
 async function main(argv = process.argv.slice(2)) {
-  const { front, exploratory, args } = parseArgs(argv);
+  const parsed = parseArgs(argv);
+  const { front, exploratory, allLanes } = parsed;
+  let { args } = parsed;
   const env = { ...process.env };
+  const sel = selection(parsed);
+  if (sel?.error) { console.error(sel.error); return 2; }
+  if (sel) args = withSuites(args, sel.suites);
+  // every lane (#218): the @slow and @webgl scenarios playwright.config.js leaves out by default
+  if (allLanes) { env.CRAFTORIO_E2E_SLOW = '1'; env.CRAFTORIO_E2E_WEBGL = '1'; }
   if (exploratory) env.CRAFTORIO_E2E_EXPLORATORY = '1';
   else if (env.CRAFTORIO_E2E_EXPLORATORY !== '1') delete env.CRAFTORIO_E2E_EXPLORATORY;
   if (front !== null) {
@@ -73,4 +134,7 @@ async function main(argv = process.argv.slice(2)) {
 
 if (require.main === module) main().then((code) => process.exit(code));
 
-module.exports = { parseArgs };
+module.exports = {
+  parseArgs,
+  withSuites,
+};

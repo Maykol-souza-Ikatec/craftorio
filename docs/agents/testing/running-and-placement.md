@@ -79,6 +79,13 @@ What `npm test` runs, CI, and the folder and file a new test belongs in.
   screenshots elsewhere still makes it wait. A scenario that shares state with another one (a fixed
   file, port or the clipboard) gets `@serial` with the reason in a comment; `CRAFTORIO_E2E_WORKERS=1`
   is the old serial suite. One lane only: `npm run test:e2e -- --project behaviour`.
+  What runs when (#218, table in [e2e-suites.md](e2e-suites.md)): a development run's E2E step runs
+  the smoke set, the issue's `@issue-<n>` scenarios and the suite of each screen it changed
+  (`npm run test:e2e -- --changed <base_branch> --grep "@issue-<n>(?![0-9])|@smoke"`; `--screens <a,b>`
+  names suites directly; input `e2e_selection: smoke` for the smoke set only). `@slow` (scenarios over
+  20 s) and `@webgl` (city and 3D) are out of both lanes by default, like `@quarantine`:
+  `CRAFTORIO_E2E_SLOW=1` / `CRAFTORIO_E2E_WEBGL=1` bring them back, `--all-lanes` sets both (the
+  release's E2E step runs every lane; there is no nightly full E2E run yet).
   Workers (#366): unset or `auto` sizes the behaviour lane from the machine,
   `clamp(1, 4, min(floor(threads / 4), floor((freeGB - 4) / 1.5)))` (16 threads and 13 GB free give 4,
   a 4-vCPU runner 1; constants and measurements in `scripts/e2e-workers.js`: the analyser front took

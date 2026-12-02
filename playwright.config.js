@@ -16,6 +16,8 @@
 //   visual      the @visual scenarios (and any @serial one), one at a time; each launch takes the
 //               machine's screenshot slot (#199), so a run capturing screenshots elsewhere on the
 //               machine still makes this lane wait.
+// Both leave out @quarantine, @slow and @webgl by default (#218; CRAFTORIO_E2E_QUARANTINE=1,
+// CRAFTORIO_E2E_SLOW=1, CRAFTORIO_E2E_WEBGL=1 bring them back).
 // A third project, exploratory (#222), replaces both when CRAFTORIO_E2E_EXPLORATORY=1
 // (`npm run test:e2e:exploratory`): the @exploratory scenarios of features/exploratory/ only.
 // E2E_WORKERS (#366): CRAFTORIO_E2E_WORKERS unset or `auto` sizes it from the machine's threads and
@@ -75,8 +77,15 @@ const QUARANTINE = process.env.CRAFTORIO_E2E_QUARANTINE === '1' ? null : /@quara
 // runs them alone, in their own project, never retried (a flaky journey is a finding, #362).
 const EXPLORATORY = /@exploratory/;
 const EXPLORATORY_RUN = process.env.CRAFTORIO_E2E_EXPLORATORY === '1';
-const BEHAVIOUR_OUT = QUARANTINE ? /@visual|@serial|@quarantine|@exploratory/ : /@visual|@serial|@exploratory/;
-const VISUAL_OUT = QUARANTINE ? /@quarantine|@exploratory/ : EXPLORATORY;
+// @slow and @webgl (#218): scenarios over 20 s, and the city and 3D ones that need WebGL (the engine
+// host has none). Out of both default lanes, like @quarantine; CRAFTORIO_E2E_SLOW=1 /
+// CRAFTORIO_E2E_WEBGL=1 bring them back (`node scripts/e2e.js --all-lanes` sets both: release, night).
+// features/steps/fixtures.js's software-WebGL switch for @webgl scenarios is unchanged.
+const SLOW = process.env.CRAFTORIO_E2E_SLOW === '1' ? null : /@slow/;
+const WEBGL = process.env.CRAFTORIO_E2E_WEBGL === '1' ? null : /@webgl/;
+const laneOut = (...parts) => new RegExp(parts.filter(Boolean).map((re) => re.source).join('|'));
+const BEHAVIOUR_OUT = laneOut(/@visual|@serial/, QUARANTINE, EXPLORATORY, SLOW, WEBGL);
+const VISUAL_OUT = laneOut(QUARANTINE, EXPLORATORY, SLOW, WEBGL);
 
 const DEFAULT_PROJECTS = [
   { name: 'behaviour', grepInvert: BEHAVIOUR_OUT, workers: E2E_WORKERS, fullyParallel: true },

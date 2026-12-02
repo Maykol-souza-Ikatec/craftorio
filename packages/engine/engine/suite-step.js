@@ -377,11 +377,11 @@ function recordDuration(history, ms) {
 function filteredCommand(command, files, cwd = null) {
   const c = String(command || '').trim();
   if (!c || !files.length) return null;
-  const script = packageScript(c, cwd);
-  if (script && compilesFirst(script)) return null;
+  const script = packageScript(c, cwd); if (script && compilesFirst(script)) return null;
   const list = files.map((f) => (/[\s"&|<>^()]/.test(f) ? `"${f}"` : f)).join(' ');
   if (/^(npm|pnpm|yarn)( run)? (test|t)$/.test(c)) return `${c} -- ${list}`;
-  if (/^npm run(-script)? [\w:.-]+$/.test(c)) return `${c} -- ${list}`;
+  const npmRun = /^npm run(?:-script)? [\w:.-]+( -- --[\w-]+(?: --[\w-]+)*)?$/.exec(c); // #218: flags only after `--` (release's `-- --all-lanes`)
+  if (npmRun) return npmRun[1] ? `${c} ${list}` : `${c} -- ${list}`;
   if (/^(pnpm|yarn)( run)? [\w:.-]+$/.test(c)) return `${c} ${list}`;
   if (/^((uv|poetry) run )?(python3? -m )?pytest\b/.test(c)) return `${c} ${list}`;
   if (/^node\b.*\s--test\b/.test(c) && !new RegExp(TEST_FILE.source).test(c)) return `${c} ${list}`;

@@ -71,6 +71,31 @@ are merged or removed); raising one is an explicit edit of `e2e-suites.json`, by
 change adds, with the reason in the run's `e2e_note`. For step definitions the skill's order is: a
 definition the suite already uses, else merge two of the suite's into one parameterised, else add
 it and raise. The `code-review` skill reports every raised budget as a finding. A project without `e2e-suites.json` has no budget: one feature file per screen.
+
+### What runs when (#218)
+
+| Lane | Contents | A run | Night | Release |
+|---|---|---|---|---|
+| smoke | the `@smoke` scenarios (about 30 s) | yes | yes | yes |
+| screen suites | everything else not listed below | the screens it changed | all | all |
+| `@slow`, `@webgl`, `@visual` | scenarios over 20 s, city and 3D scenarios, visual baselines | no (`@visual` only for the issue's own) | yes | yes |
+
+`node scripts/e2e.js --changed <base>` (the run's E2E step: `npm run test:e2e -- --changed "<base_branch>"
+--grep "@issue-<n>(?![0-9])|@smoke"`) lists the files the branch changed since `<base>`
+(merge-base, uncommitted and untracked; `scripts/e2e-screens.js`) and adds
+`@screen-<suite>(?![-a-z])` to the grep for each suite whose `sources` (or `folder`) match one of
+them; the step's log names each suite chosen and the files that matched it ("E2E: suite
+@screen-roadmap (packages/engine/domains/roadmap/roadmap-store.js)"). A change that matches no
+suite (the engine, docs) runs the smoke set only ("E2E: smoke only"), as does a project without
+`e2e-suites.json`. `--screens roadmap,backlog` names suites directly. The workflow input
+`e2e_selection: smoke` drops `--changed` (smoke and the issue's scenarios only, or a command that is not
+`scripts/e2e.js`). `@slow` and `@webgl` are out of both lanes by default (`playwright.config.js`, like
+`@quarantine`): `CRAFTORIO_E2E_SLOW=1` / `CRAFTORIO_E2E_WEBGL=1` bring them back, and
+`--all-lanes` sets both (the release's E2E step; the Night column is the target of a nightly full
+run, which does not exist yet). The features/steps/fixtures.js software-WebGL switch
+for `@webgl` scenarios is unchanged. A suite a run executes should stay at 25 scenarios or fewer once
+the merges of the later steps are done.
+
 The visual baselines stay in `features/__screenshots__/` (the snapshot path is the screenshot's name,
 not the feature file's). Cross-cutting files went to
 the suite of the screen they open first: the `ptbr` ones to `shell/language`, costs, the image

@@ -316,6 +316,17 @@ inputs:
     group: Tests
     show_if: "e2e_tests == 'write_and_run'"
     description: "The project's Playwright E2E command; the orchestrator runs it with --grep on the issue's tag and @smoke."
+  # #218: `changed` passes `--changed <base_branch>` (scripts/e2e.js adds the suite of each screen
+  # the branch changed, from e2e-suites.json); `smoke` the @smoke journeys only
+  e2e_selection:
+    type: string
+    enum: [changed, smoke]
+    default: changed
+    label: E2E selection
+    group: Tests
+    show_if: "e2e_tests == 'write_and_run'"
+    options: { changed: Changed screens, smoke: Smoke only }
+    description: "Changed screens: the issue's scenarios, the @smoke journeys and the suite of each screen the branch changed (--changed <base branch>). Smoke only: the issue's scenarios and @smoke."
   # #205: the evidence screenshots (the Product Owner's Cost step sets it on a roadmap item:
   # Economy off, Balanced changed, Generous all)
   screenshots:
@@ -2337,7 +2348,9 @@ steps:
         on_exhausted: test_failed
 
   # E2E (#223), without an agent like suite (#177): the issue's scenarios (written first, locked for
-  # the developer) plus the @smoke journeys, in the suite's two lanes (#365: @visual one at a time
+  # the developer) plus the @smoke journeys, plus (#218, e2e_selection `changed`) the suite of each
+  # screen changed since the base branch (scripts/e2e.js --changed: the log names each suite and the
+  # files that matched it; @slow and @webgl stay out, the release runs them), in the suite's two lanes (#365: @visual one at a time
   # holding the machine's screenshot slot, #199; the rest in parallel), log in logs/e2e-<round>.log; a failure keeps its trace and the
   # page's accessibility snapshot under .test-output/e2e/artifacts/. The visual baselines of the
   # screens the issue changes are checked in the same run. Green: no LLM at all. Red: the healer.
@@ -2348,7 +2361,7 @@ steps:
     display: Run suite (E2E)
     display_key: workflow_texts.feature_step_e2e
     type: suite
-    command: '{{ inputs.e2e_command or "npm run test:e2e" }} -- --grep "{% for n in inputs | issue_numbers %}@issue-{{ n }}(?![0-9])|{% endfor %}@smoke"'
+    command: '{{ inputs.e2e_command or "npm run test:e2e" }} -- {% if inputs.e2e_selection != "smoke" %}--changed "{{ inputs.base_branch or "main" }}" {% endif %}--grep "{% for n in inputs | issue_numbers %}@issue-{{ n }}(?![0-9])|{% endfor %}@smoke"'
     timeout: 30m
     transitions:
       - when: "output.status == 'pass' and (inputs | light_path(vars))"

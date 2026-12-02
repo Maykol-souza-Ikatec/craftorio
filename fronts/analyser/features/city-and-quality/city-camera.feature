@@ -1,5 +1,7 @@
 # @webgl: the city has to be drawn, so the app gets software WebGL where there is no GPU (Xvfb, WSL, CI)
+# @slow (#218): one scenario took 154 s in the baseline; the slow lane (CRAFTORIO_E2E_SLOW=1) runs it
 @webgl
+@slow
 @screen-city-and-quality
 Feature: The project city opens framing the whole city, and zoom out moves the camera away
   The City (the City tab of a project, the city expanded over the whole window) opens with every
