@@ -213,7 +213,8 @@ Then('the PRs screen lists the pull request #{int} under {string}', async ({ e2e
 // the selected pull request's pane: the innermost region holding "PR details" (pulls-preview-details) and "#<n>"
 const paneOf = (page, number) => screen(page).getByRole('region')
   .filter({ has: page.getByTestId('pulls-preview-details') })
-  .filter({ hasText: new RegExp(`[#!]${number}\\b`) })
+  // (?!\d), not \b: the pane's text has no space between "#101" and the title ("#101Add ..."), so \b never matches
+  .filter({ hasText: new RegExp(`[#!]${number}(?!\\d)`) })
   .last();
 
 // selects the pull request's entry, then its pane shows it
@@ -291,7 +292,8 @@ Then('the PRs screen shows the pull requests #{int}, #{int} and #{int} together 
   await expect.poll(together, { timeout: READ_TIMEOUT, message: `#${a}, #${b} and #${c} one after the other` }).toEqual(stack);
   for (const [i, n] of stack.entries()) {
     await expect(pullCard(screen(page), n), `#${n} marked as the stack's ${i + 1} of ${stack.length}`)
-      .toContainText(new RegExp(`\\bstack\\s*${i + 1}\\s*/\\s*${stack.length}\\b`, 'i'));
+      // no leading \b: the card's text has no space between the title and its pill ("...modelstack 1/3")
+      .toContainText(new RegExp(`stack\\s*${i + 1}\\s*/\\s*${stack.length}(?!\\d)`, 'i'));
   }
 });
 
