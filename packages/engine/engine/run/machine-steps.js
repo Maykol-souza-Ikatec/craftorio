@@ -9,14 +9,13 @@
 // workflow` child runs (`runChildWorkflows`, #174), `type: push_base` (`runPushBaseStep`, #861), and the evidence a step leaves (`recordEvidence`, `saveScenarios`). #465: a suite, check or
 // screenshots step emits step.log { step_id, path, command } when its command's log starts (its live
 // terminal follows it); a wait for memory or the suite slot is written to that log as it starts.
-// A `scope: affected` round's selection (and #200's crates first) is run/affected-round.js.
+// A `scope: affected` round's selection (and #200's crates first) is run/affected-round.js; what a
+// round tested and the red round the next one narrows from, run/suite-round-state.js.
 // The steps' own logic is packages/engine/engine/suite-step.js, screenshot-step.js, test-ids.js, check-step.js and workflow-step.js;
 // what they run on the machine goes through the run's machine adapter (`this.machine`, #353).
 
 'use strict';
 
-const { execFileSync } = require('child_process');
-const { engineGitEnv, withSafeGit } = require('../engine-git');
 const fs = require('fs');
 const path = require('path');
 const I18n = require('@craftorio/shared/i18n');
@@ -41,6 +40,11 @@ const visualBaselines = require('../visual-baselines');
 const { render } = require('./templates');
 const { parseDuration, renderFileList } = require('./load');
 const { pausedError } = require('./resume');
+const {
+  lastWholeRound,
+  redRoundOf,
+  testedTree,
+} = require('./suite-round-state');
 const { gib } = require('./turns');
 
 // #276: a suite / e2e step waits at most this long for memory before it starts, and reruns at most
@@ -57,36 +61,6 @@ function envSuffix(reruns) {
 function roundLogName(stepId, visit, reruns) {
   const env = envSuffix(reruns);
   return stepId === 'suite' && !env ? `suite-${visit}` : `${stepId}-${visit}${env}`;
-}
-
-// #364: the commit a suite round tests and whether the worktree was clean when it started (no
-// uncommitted or untracked change), or { commit: null, clean: false } without a git checkout.
-// #737: both from one `git status` (HEAD's commit is its `# branch.oid` line, "(initial)" without one).
-function testedTree(dir) {
-  if (!dir) return { commit: null, clean: false };
-  try {
-    const out = execFileSync('git', withSafeGit(['status', '--porcelain=v2', '--branch']), { env: engineGitEnv(), cwd: dir, encoding: 'utf8', windowsHide: true, timeout: 30000, stdio: ['ignore', 'pipe', 'ignore'] });
-    const lines = out.split('\n').map((l) => l.replace(/\r$/, '')).filter(Boolean);
-    const commit = lines.map((l) => /^# branch\.oid ([0-9a-f]{40,64})$/.exec(l)?.[1]).find(Boolean) || null;
-    return { commit, clean: !!commit && lines.every((l) => l.startsWith('#')) };
-  } catch {
-    return { commit: null, clean: false };
-  }
-}
-
-// #364: a step's last round that ran the whole suite to the end (not focused, not blocked, not timed
-// out, every failure in a known file), so its result stands for the files a focused rerun leaves out
-function lastWholeRound(outputs) {
-  return (outputs || []).findLast((o) => o && o.scope !== 'files' && (o.status === 'pass' || o.status === 'fail') && !o.timed_out && (o.failures || []).every((f) => f.file)) || null;
-}
-
-// #234: a red round with a file list ({ round, commit, failed }) the next affected round narrows from;
-// null for a green round, a round without a commit, or one whose failures are not all in known files
-// (a runner crash, a timeout)
-function redRoundOf(output, round, tested) {
-  const failures = output?.failures || [];
-  if (output?.status !== 'fail' || output.timed_out || !tested?.commit || !failures.length || !failures.every((f) => f.file)) return null;
-  return { round, commit: tested.commit, failed: [...new Set(failures.map((f) => f.file))] };
 }
 
 const methods = {
