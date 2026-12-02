@@ -789,7 +789,7 @@
       const row = el.closest('[data-testid="pr-diff-line"]');
       ui.composer = { path: row?.dataset.path || '', line: Number(el.dataset.line), to: 'agent', body: '' };
       draw(box);
-      /** @type {HTMLTextAreaElement | null} */ (box.querySelector('[data-pp-composer]'))?.focus();
+      /** @type {HTMLTextAreaElement | null} */ (box.querySelector('[data-pp-composer]'))?.focus({ preventScroll: true });
     } else {
       if (act === 'composer-to' && ui.composer) ui.composer.to = value && value === ui.platform ? value : 'agent';
       else if (act === 'composer-cancel') ui.composer = null;
