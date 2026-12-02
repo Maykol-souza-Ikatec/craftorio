@@ -82,8 +82,39 @@ Feature: The PRs screen's Preview lists merged and closed pull requests too, wit
   # - The review draft is kept by the app (not the page): it survives a reload of the window.
   # - #301's run is finished (no live run to resume), so its agents' comment stays in the draft here; sending a draft
   #   to the agents is in run-pr-fix-811.feature, on a live run's pull request.
-  @issue-225 @issue-226 @issue-227 @issue-228
-  Scenario: The Preview counts the open, merged and closed pull requests, a merged one says who merged it and when, and a pull request's details show its run, its timeline, its files and commits, its review threads and review draft, or why it cannot be read
+
+  # #229: a pull request's Checks tab (Developer mode's Preview): the checks of its head with their status, duration and
+  # link to the platform; a failed check's last log lines read in the app, Rerun, and "Open a fix run" on a pull request
+  # no run opened.
+  # - "these checks" writes, on that pull request in the PR file, gh's statusCheckRollup (`gh pr view --json
+  #   statusCheckRollup`: CheckRun name, workflowName CI, status, conclusion, startedAt, completedAt (the duration),
+  #   detailsUrl <repo>/actions/runs/<run>/job/<job>, databaseId <job>) and each check's whole log (400 lines) as its
+  #   e2eLog; a failed check's log ends with its error line, "1 problem (1 error, 0 warnings)" and "##[error]Process
+  #   completed with exit code 1.". The first line ("e2e229 log line 1: Set up job <check>") is not among the last lines.
+  # - In the first scenario #301's checks all passed (as its head commit's CI in the Commits tab).
+  # - For the developer, the fake platform (features/support/electron-main.js, outside the tests' paths) has to, in a file
+  #   of several pull requests ({ pulls }):
+  #   1. answer the checks of a pull request from that pull's statusCheckRollup (gh pr view --json statusCheckRollup, as
+  #      today; `gh pr checks <n> --json name,state,bucket,startedAt,completedAt,link` built from it; and REST
+  #      commits/<head sha>/check-runs from it when the pull has one, instead of the single "CI" run of e2eCi);
+  #   2. answer a check's log from its e2eLog: `gh run view <run> --job <job> --log` / `--log-failed`, or `gh api
+  #      repos/<o>/<r>/actions/jobs/<job>/logs` (the run and job ids are in its detailsUrl and databaseId);
+  #   3. record a rerun (`gh run rerun <run> --job <job>` / `--failed`, or `gh api -X POST repos/<o>/<r>/actions/jobs/<job>/rerun`
+  #      or `…/check-runs/<id>/rerequest`) as { action: 'rerun', number, check: <name> } in prActions and set that check to
+  #      status QUEUED, conclusion null, completedAt null in the file (the next read says "running").
+  # - "Open a fix run" starts a run whose workflow.started event names the pull request's head branch (in its inputs) and
+  #   opens that run in the app (the Run screen's run-screen-id); it never merges the pull request by itself.
+  #
+  # Budget raise (#229, e2e-suites.json, suite run-pull-requests):
+  # - scenarios 16 -> 17: "On a pull request no run opened, a failed check ..." is a new path: no scenario starts from a
+  #   pull request with a failed check (the first scenario's #302 has no run, but its checks pass and starting a run there
+  #   would leave the Preview the rest of that scenario walks).
+  # - stepDefinitions 108 -> 114 (+6): the checks seeded, the checks read, a check's button (one step for "Log" and
+  #   "Rerun"), its log, the rerun's result and the run started on the branch; no existing phrase says any of them.
+  #   Reused: `I choose {string} in the pull request's details` (the Checks tab and "Open a fix run", its name pattern now
+  #   allowing the tab's "<passed>/<total>" badge) and `the details show no run`.
+  @issue-225 @issue-226 @issue-227 @issue-228 @issue-229
+  Scenario: The Preview counts the open, merged and closed pull requests, a merged one says who merged it and when, and a pull request's details show its run, its timeline, its files and commits, its checks, its review threads and review draft, or why it cannot be read
     Given the app is open with these pull requests on the platform:
       | number | title                             | author    | state  | by        | hours ago | labels     | run | read error                                                           |
       | 301    | Add a /health endpoint            | e2e-owner | open   |           |           | enhancement | yes |                                                                      |
@@ -95,6 +126,10 @@ Feature: The PRs screen's Preview lists merged and closed pull requests too, wit
       | src/health.js | 12   | ana    | Return 503 when the database is down | no       | 1                 |
       | src/health.js | 20   | maria  | Log why the check failed             | yes      |                   |
       | src/health.js | 30   | ana    | Name the timeout constant            | no       |                   |
+    And the pull request #301 on the platform has these checks:
+      | check      | status | duration |
+      | unit-tests | passed | 2 min    |
+      | lint       | passed | 40 s     |
     When I open "PRs" in the sidebar
     And I open the PRs screen's Preview tab
     Then the Preview's state tabs read:
@@ -154,6 +189,11 @@ Feature: The PRs screen's Preview lists merged and closed pull requests too, wit
       | Add the /health endpoint              | e2e-owner | 4         | passed |
       | Test the /health endpoint             | e2e-owner | 4         | failed |
       | Answer 503 while the database is down | e2e-owner | 3         | passed |
+    When I choose "Checks" in the pull request's details
+    Then the details' checks read, each linking to the platform:
+      | check      | status | duration | rerun |
+      | unit-tests | passed | 2 min    | no    |
+      | lint       | passed | 40 s     | no    |
     When I open the details of the pull request #301 in the Preview
     Then the details show the review threads, the resolved ones collapsed:
       | file          | line | author | comment                              | state    | agent's answer |
@@ -242,6 +282,31 @@ Feature: The PRs screen's Preview lists merged and closed pull requests too, wit
     And I publish the review on GitHub as "Approve"
     Then the platform received one review of the pull request #302 as "Approve", with only the comment on "src/orders.js" line 12
     And the review draft holds 0 comments
+
+  @issue-229
+  Scenario: On a pull request no run opened, a failed check shows the end of its log, Rerun runs it again, and Open a fix run starts a run on the pull request's branch
+    Given the app is open with these pull requests on the platform:
+      | number | title                              | author          | state | head                                   |
+      | 321    | Bump express from 4.18.2 to 4.19.2 | dependabot[bot] | open  | dependabot/npm_and_yarn/express-4.19.2 |
+    And the pull request #321 on the platform has these checks:
+      | check      | status | duration | error                                                                    |
+      | unit-tests | passed | 50 s     |                                                                          |
+      | lint       | failed | 30 s     | src/app.js:8:1 error express.urlencoded() without options is deprecated |
+    When I open "PRs" in the sidebar
+    And I open the PRs screen's Preview tab
+    And I open the details of the pull request #321 in the Preview
+    Then the details show no run
+    When I choose "Checks" in the pull request's details
+    Then the details' checks read, each linking to the platform:
+      | check      | status | duration | rerun |
+      | unit-tests | passed | 50 s     | no    |
+      | lint       | failed | 30 s     | yes   |
+    When I choose "Log" on the check "lint"
+    Then the log of the check "lint" shows its last lines, with "src/app.js:8:1 error express.urlencoded() without options is deprecated"
+    When I choose "Rerun" on the check "lint"
+    Then the check "lint" reads "running", rerun on the platform once
+    When I choose "Open a fix run" in the pull request's details
+    Then a run started on the branch of the pull request #321 and the app shows it
 
   @issue-225
   Scenario: A text search narrows the Preview's list and a search that matches nothing says so

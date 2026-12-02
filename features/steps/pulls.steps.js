@@ -28,7 +28,8 @@ const fs = require('fs');
 const path = require('path');
 const { expect } = require('@playwright/test');
 const { Given, When, Then } = require('./fixtures');
-const { LOAD_TIMEOUT, escapeRe } = require('../support/run-screen');
+const { LOAD_TIMEOUT, escapeRe, runScreenId } = require('../support/run-screen');
+const { startedRuns } = require('../support/started-runs');
 const workflows = require('../support/workflows');
 
 const PR_FILE = 'pull-requests.json'; // in the launch's scratch folder (CRAFTORIO_E2E_PR_FILE)
@@ -704,10 +705,11 @@ const detailDiff = (page, p) => preview(page).getByTestId('pull-diff').and(page.
 const detailCommits = (page) => preview(page).getByTestId('pull-commit');
 const CHANGE_KINDS = { added: 'add', removed: 'del', context: 'context' };
 
-// a tab ("Files changed", "Commits") or a toggle ("Since my review", "All changes") of the details, by its name
+// a tab ("Files changed", "Commits") or a toggle ("Since my review", "All changes") of the details, by its name;
+// #229: the Checks tab (its badge "<passed>/<total>") and a button of the details ("Open a fix run", no pressed state)
 When('I choose {string} in the pull request\'s details', async ({ e2e }, name) => {
   const page = e2e.window;
-  const re = new RegExp(`^\\s*${escapeRe(name)}(\\s+\\d+)?\\s*$`, 'i');
+  const re = new RegExp(`^\\s*${escapeRe(name)}(\\s+\\d+(\\s*\\/\\s*\\d+)?)?\\s*$`, 'i');
   const target = screen(page).getByRole('tab', { name: re }).or(screen(page).getByRole('button', { name: re })).filter({ visible: true }).first();
   await expect(target, `"${name}" in the pull request's details`).toBeVisible({ timeout: READ_TIMEOUT });
   await target.click();
@@ -1092,4 +1094,137 @@ Then('the review says it could not be published: {string}', async ({ e2e }, why)
   await expect(error).toContainText(why);
   await expect(error).toContainText(/permission|write access/i);
   expect((await prActions(e2e)).filter((a) => a.action === 'review'), 'no review was posted').toEqual([]);
+});
+
+// ---- #229: a pull request's Checks tab: its checks, a failed check's log, Rerun, Open a fix run -----------------
+//
+// What the Checks tab exposes (the renderer's contract for these steps; pulls-preview.js tabBodyHtml):
+// - the details' "Checks" tab                  a role="tab" named "Checks" (exists), its badge "<passed>/<total>"
+// - data-testid="pulls-check-row"              NEW: one per check of the pull request's head, data-name="<check name>",
+//                                              data-bucket="pass | fail | pending | skipping" (mock-data.js's buckets);
+//                                              its text has the name, the status ("passed", "failed", "running",
+//                                              "skipped") and the duration ("40 s", "2 min"); in it
+//   a link                                     to the check on the platform (role="link", href its detailsUrl)
+//   a "Log" button                             NEW (a failed check): shows the end of its log in the app
+//                                              (role="button" whose name holds "Log", e.g. data-testid pulls-check-log-open)
+//   a "Rerun" button                           NEW (a failed check only): data-testid="pulls-check-rerun", named "Rerun"
+// - data-testid="pulls-check-log"              NEW: the log excerpt of a check, data-name="<check name>": the last lines
+//                                              of its log (never its first lines when the log is long)
+// - "Open a fix run"                           NEW: a button of the details (data-testid="pulls-check-fix-run"), on a
+//                                              pull request no run opened, with a failed check: it starts a run on the
+//                                              pull request's branch and shows that run (the Run screen, run-screen-id)
+// The platform's side: "these checks" writes the pull's statusCheckRollup (gh's CheckRun: name, workflowName, status,
+// conclusion, startedAt, completedAt, detailsUrl, databaseId) with each check's whole log as e2eLog (the feature's comment
+// says what the fake platform answers from it); a rerun is recorded in prActions as { action: 'rerun', number, check }.
+
+const CHECK_STATES = { passed: ['COMPLETED', 'SUCCESS', 'pass'], failed: ['COMPLETED', 'FAILURE', 'fail'], running: ['IN_PROGRESS', null, 'pending'], skipped: ['COMPLETED', 'SKIPPED', 'skipping'] };
+const LOG_LINES = 400; // a long log: its first line is not among the last lines the app shows
+const checkRows = (page) => preview(page).getByTestId('pulls-check-row');
+const checkRow = (page, name) => checkRows(page).and(page.locator(`[data-name="${name}"]`));
+// what "these checks" seeded for a check of this scenario: { number, url, firstLine }
+const seededCheck = (e2e, name) => Object.values(e2e.checks || {}).find((c) => c[name])?.[name];
+const checkState = (status) => {
+  const s = CHECK_STATES[String(status || '').trim()];
+  expect(s, `a check's status (${Object.keys(CHECK_STATES).join(', ')}): "${status}"`).toBeTruthy();
+  return s;
+};
+// "40 s" / "2 min" → seconds, and the words the tab shows for it
+const secondsOf = (text) => {
+  const m = /^\s*(\d+)\s*(s|min)\s*$/.exec(String(text || ''));
+  expect(m, `a check's duration ("40 s", "2 min"): "${text}"`).toBeTruthy();
+  return Number(m[1]) * (m[2] === 'min' ? 60 : 1);
+};
+const durationRe = (text) => { const [, n, unit] = /^\s*(\d+)\s*(s|min)\s*$/.exec(text); return new RegExp(`\\b${n}\\s*${unit}\\b`); };
+const logOf = (name, error) => [
+  `e2e229 log line 1: Set up job ${name}`,
+  ...lines(LOG_LINES - 4, (i) => `e2e229 log line ${i + 1}: npm run ${name}`),
+  ...(error ? [error, '1 problem (1 error, 0 warnings)', '##[error]Process completed with exit code 1.'] : ['e2e229 done', 'Job succeeded', 'Cleaning up orphan processes']),
+].join('\n');
+
+// | check | status (passed / failed / running / skipped) | duration ("40 s", "2 min") | error (a failed check's log line) |:
+// the checks of the pull request's head, each one a GitHub Actions job (its link), finished a few minutes ago
+Given('the pull request #{int} on the platform has these checks:', async ({ e2e }, number, table) => {
+  const known = ((e2e.checks ||= {})[number] = {});
+  const rollup = table.hashes().map((row, i) => {
+    const [status, conclusion] = checkState(row.status);
+    const runId = 229000 + number;
+    const jobId = runId * 10 + i + 1;
+    const completedAt = new Date(Date.now() - 5 * MINUTE).toISOString();
+    const startedAt = new Date(Date.parse(completedAt) - secondsOf(row.duration) * 1000).toISOString();
+    const url = `${e2e.project.repo}/actions/runs/${runId}/job/${jobId}`;
+    const error = String(row.error || '').trim();
+    known[row.check] = { number, url, firstLine: `e2e229 log line 1: Set up job ${row.check}` };
+    return {
+      __typename: 'CheckRun', name: row.check, workflowName: 'CI', status, conclusion, startedAt, completedAt: conclusion ? completedAt : null, detailsUrl: url, databaseId: jobId, e2eLog: logOf(row.check, error),
+    };
+  });
+  const failed = rollup.some((c) => c.conclusion === 'FAILURE');
+  editPull(e2e, number, (p) => ({ ...p, statusCheckRollup: rollup, ...(failed ? { mergeStateStatus: 'UNSTABLE' } : {}) }));
+});
+
+// | check | status | duration | rerun (yes / no: it offers Rerun) |: the tab lists exactly these checks (any order), each
+// with its status, its duration and its link to the check on the platform; the columns left out are not checked
+Then('the details\' checks read, each linking to the platform:', async ({ e2e }, table) => {
+  const page = e2e.window;
+  const rows = table.hashes();
+  const listed = async () => (await checkRows(page).evaluateAll((els) => els.map((el) => el.getAttribute('data-name')))).sort();
+  await expect.poll(listed, { timeout: READ_TIMEOUT, message: 'the checks of the details' }).toEqual(rows.map((r) => r.check.trim()).sort());
+  for (const r of rows) {
+    const name = r.check.trim();
+    const row = checkRow(page, name);
+    await expect(row).toBeVisible();
+    if (r.status) {
+      await expect(row, `the status of ${name}`).toHaveAttribute('data-bucket', checkState(r.status)[2]);
+      await expect(row).toContainText(new RegExp(`\\b${escapeRe(r.status.trim())}\\b`, 'i'));
+    }
+    if (r.duration) await expect(row, `the duration of ${name}`).toContainText(durationRe(r.duration));
+    const link = row.getByRole('link');
+    await expect(link, `the link of ${name} to the platform`).toHaveCount(1);
+    const seeded = seededCheck(e2e, name);
+    if (seeded) await expect(link).toHaveAttribute('href', seeded.url);
+    if (r.rerun) await expect(row.getByRole('button', { name: /\brerun\b/i }), `${name} offers Rerun: ${r.rerun}`).toHaveCount(yes(r.rerun) ? 1 : 0);
+  }
+});
+
+// a button of the check's row, by a word of its name ("Log", "Rerun")
+When('I choose {string} on the check {string}', async ({ e2e }, button, name) => {
+  const row = checkRow(e2e.window, name);
+  await expect(row, `the check ${name}`).toHaveCount(1, { timeout: READ_TIMEOUT });
+  await row.getByRole('button', { name: new RegExp(`\\b${escapeRe(button)}\\b`, 'i') }).click({ timeout: READ_TIMEOUT });
+});
+
+// the excerpt holds the error line and the log's end, not its first line: the last lines, read in the app (no new window)
+Then('the log of the check {string} shows its last lines, with {string}', async ({ e2e }, name, line) => {
+  const page = e2e.window;
+  const log = preview(page).getByTestId('pulls-check-log').and(page.locator(`[data-name="${name}"]`));
+  await expect(log, `the log of the check ${name}`).toBeVisible({ timeout: READ_TIMEOUT });
+  await expect(log).toContainText(line, { timeout: READ_TIMEOUT });
+  await expect(log).toContainText('Process completed with exit code 1.');
+  const seeded = seededCheck(e2e, name);
+  if (seeded) await expect(log, 'only the last lines of the log').not.toContainText(seeded.firstLine);
+});
+
+// the platform was asked once to rerun it, and the tab says so at once (the check queued again: "running")
+Then('the check {string} reads {string}, rerun on the platform once', async ({ e2e }, name, status) => {
+  const row = checkRow(e2e.window, name);
+  await expect(row, `the status of ${name}`).toHaveAttribute('data-bucket', checkState(status)[2], { timeout: READ_TIMEOUT });
+  await expect(row).toContainText(new RegExp(`\\b${escapeRe(status)}\\b`, 'i'));
+  const reruns = async () => (await prActions(e2e)).filter((a) => a.action === 'rerun' && a.check === name).length;
+  await expect.poll(reruns, { timeout: READ_TIMEOUT }).toBeGreaterThan(0);
+  expect(await reruns(), `${name} was rerun once`).toBe(1);
+  const seeded = seededCheck(e2e, name);
+  if (seeded) expect((await prActions(e2e)).find((a) => a.action === 'rerun' && a.check === name)).toMatchObject({ number: seeded.number });
+});
+
+// a run whose start names the pull request's head branch, and the app shows that run (the Run screen); the pull request
+// is not merged by it (the run follows its gates)
+Then('a run started on the branch of the pull request #{int} and the app shows it', async ({ e2e }, number) => {
+  const branch = e2e.pulls?.find((p) => p.number === number)?.headRefName;
+  expect(branch, `the head branch of the pull request #${number} this scenario seeded`).toBeTruthy();
+  const started = () => startedRuns(e2e).find((ev) => JSON.stringify(ev.inputs || {}).includes(branch) || JSON.stringify(ev).includes(`"${branch}"`));
+  await expect.poll(() => Boolean(started()), { timeout: READ_TIMEOUT, message: `a run started on the branch ${branch}` }).toBe(true);
+  const id = runScreenId(e2e.window);
+  await expect(id, 'the run that started').toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(id).toContainText(started().dir, { timeout: LOAD_TIMEOUT });
+  expect((await prActions(e2e)).filter((a) => a.action === 'merge' && a.number === number), 'the pull request was not merged').toEqual([]);
 });
