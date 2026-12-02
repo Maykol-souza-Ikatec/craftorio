@@ -126,6 +126,10 @@ function mergeTimeline(...sides) {
 
 // The detail of the PR `url`; `runs` (runs.js listRuns, newest first) and `runsDir` name its run and read its events
 // (`events(runDir)` replaces the read: runs.js runEvents by default); `reader(cmd, args)` replaces the CLI (tests).
+/**
+ * @param {{ url?: string, runs?: any[], runsDir?: string | null, events?: ((dir: string) => any[]) | null }} [where]
+ * @param {{ reader?: (cli: string, args: string[]) => Promise<any> }} [opts]
+ */
 async function readPullDetail({ url, runs = [], runsDir = null, events = null } = {}, { reader = readJson } = {}) {
   const t = parseTarget(url);
   if (!t || t.kind !== 'pr') return { error: `${JSON.stringify(String(url ?? ''))} is not a pull/merge request URL.` };

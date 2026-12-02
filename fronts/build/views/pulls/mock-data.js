@@ -7,15 +7,18 @@
 //
 // The list is delivered (#225): pulls:list (packages/engine/service/channels/pulls.js, run-pr.js listPulls) takes a
 // state and filters and answers { projectId, repo, platform, counts: { open, merged, closed }, pulls: [Pull],
-// nextCursor }; its Pull schema lives in the channel. What is left here:
-// details[number] (pulls:detail, new; any PR, not only a run's):
+// nextCursor }; its Pull schema lives in the channel.
+// The detail's head is delivered (#226): pulls:detail (channels/pulls.js, domains/run/pull-detail.js readPullDetail)
+// takes { projectId, url } of any PR (a run's, a person's, a bot's) and answers { error } or
 //   { body, labels: [name], reviewers: [{ login, state }],
 //     run: { id, workflow, issue, gates: [{ name, status: approved | passed | failed | waiting, by, at }] } | null,
 //     fixRounds: { used, max, tokens },
 //     timeline: [{ kind: run_started | gate | opened | checks | review | fix_round | commit | comment, at, actor, ...}]
-//       (the run's events and the PR's in one list: gate { name, status }, opened { commits, files },
-//        checks { passed, total, status }, review { state, requests }, fix_round { round, commit })
-//     threads: [{ id, path, line, resolved, comments: [{ id, author, body, at, agent: { round } | null }] }]
+//       (the run's events and the PR's in one list by time: gate { name, status }, opened { commits, files },
+//        checks { passed, total, status }, review { state }, comment { body }, commit { sha, message },
+//        fix_round { round, commit }) };
+// the Preview draws those parts from the channel, never from here. What is left here, details[number]'s:
+//   { threads: [{ id, path, line, resolved, comments: [{ id, author, body, at, agent: { round } | null }] }]
 //       (every review thread, resolved ones too; today only the first comment of the unresolved ones is read)
 //     reviews: [{ id, author, state: CHANGES_REQUESTED | APPROVED | COMMENTED, body, at }],
 //     files: [{ path, status: modified | added | removed | renamed, additions, deletions, fixRound, viewed }]

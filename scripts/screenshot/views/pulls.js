@@ -4,6 +4,9 @@
 // only; #42 waiting for someone's review) and Others (#2 from Dependabot, #192 with no run and a long title). The
 // PRs a run opened get their run (a finished run whose pr step output names the PR: the "Open the run" link).
 // #225: gh's list answers by its --state (merged #36 / #33, closed #31) for the Preview tab's states and counts.
+// #226: a PR's detail (pulls:detail, domains/run/pull-detail.js readPullDetail) reads gh pr view's demo answer: #41's
+// run has a plan gate, a fix round and a timeline of comments, a review, commits and checks; #2 (Dependabot's) has no
+// run; #192 cannot be read (no access: the detail's error state).
 // --mode empty: no open pull request (the empty state). --mode error: the project cannot be read (gh's error).
 // A phone: --size 390x844.
 
@@ -56,16 +59,48 @@ function demoRun(ws, projectId, number, i) {
   const start = Date.parse('2026-01-20T10:00:00.000Z') + i * 15 * 6e4;
   const at = (m) => new Date(start + m * 6e4).toISOString();
   writeEvents(`${ws.runs}/${runId}`, runId, [
-    { ts: at(0), type: 'workflow.started', workflow: 'software-development', file: 'software-development.yaml', project_id: projectId, mock: false, inputs: { task: DEMO_PULLS.find((p) => p.number === number).title } },
+    { ts: at(0), type: 'workflow.started', workflow: 'software-development', file: 'software-development.yaml', project_id: projectId, mock: false, issues: [{ number: 100 + number, title: DEMO_PULLS.find((p) => p.number === number).title }], inputs: { task: DEMO_PULLS.find((p) => p.number === number).title } },
+    // #226: the detail's run panel (a plan gate) and its fix round
+    { ts: at(0.5), type: 'approval.requested', approval_id: 'plan', step_id: 'plan', message: 'Approve the plan?' },
+    { ts: at(0.8), type: 'approval.resolved', approval_id: 'plan', step_id: 'plan', approved: true, by: 'ana' },
     { ts: at(1), type: 'step.started', step_id: 'pr', step_type: 'agent', agent: 'developer' },
     { ts: at(9), type: 'step.finished', step_id: 'pr', duration_ms: 8 * 6e4, output: { pr_url: pr(number), pr_number: number } },
-    { ts: at(10), type: 'workflow.finished', status: 'success', summary: { cost_usd: 1.2, duration_ms: 10 * 6e4 } },
+    ...(number === 41 ? [
+      { ts: at(30), type: 'pr.fix', step_id: 'pr_monitor', url: pr(number), round: 1, status: 'requested', ids: ['R1'], note: '', requests: [], by: 'ana' },
+      { ts: at(38), type: 'pr.fix', step_id: 'pr_monitor', url: pr(number), round: 1, status: 'fixed', ids: ['R1'], note: '', requests: [], commit: 'c41b2e0', tokens: 18400 },
+    ] : []),
+    { ts: at(40), type: 'workflow.finished', status: 'success', summary: { cost_usd: 1.2, duration_ms: 40 * 6e4 } },
   ]);
+  return start;
+}
+
+// #226: gh pr view <number> --json's demo answer (pull-detail.js DETAIL_FIELDS); `runStart` the run's start (ms)
+function demoView(number, runStart) {
+  if (number === 192) throw new Error('GraphQL: Resource not accessible by integration (repository.pullRequest)');
+  const p = DEMO_PULLS.find((x) => x.number === number) || DEMO_ENDED.find((x) => x.number === number);
+  if (!p) throw new Error(`GraphQL: Could not resolve to a PullRequest with the number of ${number}. (repository.pullRequest)`);
+  const base = runStart || Date.parse(p.createdAt);
+  const at = (m) => new Date(base + m * 6e4).toISOString();
+  const bot = p.author.login.startsWith('app/');
+  return {
+    body: bot ? 'Bumps electron from 38.1.0 to 38.2.1.\n\nRelease notes: fixes a crash when a window closes during a drag.' : `${p.title}.\n\nCloses #${100 + number}. The developer agent opened this pull request from the run; the tests were added first.`,
+    labels: bot ? [{ name: 'dependencies' }] : [{ name: 'bug' }, { name: 'needs-qa' }],
+    author: p.author, createdAt: at(9), changedFiles: p.changedFiles,
+    latestReviews: (p.latestReviews || []).map((r) => ({ ...r })),
+    reviews: bot ? [] : [{ author: { login: 'ana' }, state: 'CHANGES_REQUESTED', submittedAt: at(25) }, ...(p.reviewDecision === 'APPROVED' ? [{ author: { login: 'ana' }, state: 'APPROVED', submittedAt: at(45) }] : [])],
+    comments: bot ? [] : [{ author: { login: 'ana' }, createdAt: at(20), body: 'Does it still find the runs after the folder moves back?' }],
+    commits: [
+      { oid: 'a41f0c9d00', messageHeadline: p.title, committedDate: at(8), authors: [{ login: bot ? 'dependabot' : 'developer' }] },
+      ...(bot ? [] : [{ oid: 'c41b2e0f11', messageHeadline: 'Answer the review: keep the old path as a fallback', committedDate: at(37), authors: [{ login: 'developer' }] }]),
+    ],
+    statusCheckRollup: (p.statusCheckRollup || []).map((c) => ({ ...c, completedAt: at(bot ? 12 : 42) })),
+  };
 }
 
 // gh's answers: the list, and the repository's permissions (the account may merge, not bypass)
-function demoReader(mode) {
+function demoReader(mode, starts = new Map()) {
   return async (_cli, args = []) => {
+    if (args[0] === 'pr' && args[1] === 'view') return demoView(Number(args[2]), starts.get(Number(args[2])));
     if (args[0] === 'pr' && args[1] === 'list') {
       if (mode === 'error') throw new Error('HTTP 401: Bad credentials (https://api.github.com/graphql). Try authenticating with: gh auth login');
       return mode === 'empty' ? [] : byState(args);
@@ -82,12 +117,20 @@ function seed({ ws, project, src, args }) {
   let runPr;
   try { runPr = src('domains/run/run-pr'); } catch (e) { if (e.code === 'MODULE_NOT_FOUND') return; throw e; }
   if (typeof runPr.listPulls !== 'function') return; // an app before #812
-  if (!args.mode) WITH_RUN.forEach((n, i) => demoRun(ws, project.id, n, i));
+  const starts = new Map();
+  if (!args.mode) WITH_RUN.forEach((n, i) => starts.set(n, demoRun(ws, project.id, n, i)));
   // the service's area calls runPr.listPulls at each read: the demo reader stands in for gh (one wrapper at a time)
   const real = runPr.listPulls.real || runPr.listPulls;
   const demo = (list, opts = {}) => real(list, { ...opts, reader: demoReader(args.mode), hasCli: () => true });
   demo.real = real;
   runPr.listPulls = demo;
+  // #226: the same for a PR's detail (an app before #226 has no pull-detail.js)
+  let pullDetail;
+  try { pullDetail = src('domains/run/pull-detail'); } catch (e) { if (e.code === 'MODULE_NOT_FOUND') return; throw e; }
+  const realDetail = pullDetail.readPullDetail.real || pullDetail.readPullDetail;
+  const demoDetail = (where, opts = {}) => realDetail(where, { ...opts, reader: demoReader(args.mode, starts) });
+  demoDetail.real = realDetail;
+  pullDetail.readPullDetail = demoDetail;
 }
 
 module.exports = {

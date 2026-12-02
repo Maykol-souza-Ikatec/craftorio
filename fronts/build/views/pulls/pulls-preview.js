@@ -1,8 +1,10 @@
 // @ts-check
 // PRs screen's Preview tab (lab; the proposal B of 2026-12-01): the GitHub-like PR experience. #225: the list is the
 // platform's (pulls:list, window.api.listPullRequests: a state, filters and a page cursor → counts per state and the
-// PRs); the details and the review still draw the sample data of mock-data.js (window.PullsMockData) until their
-// issues deliver them. Shown only in Simulation mode (enabled(): the one check; #215 kept it there); every action
+// PRs). #226: a PR's detail is the platform's too (pulls:detail, window.api.pullRequestDetail: project and url → body,
+// labels, reviewers, the run that opened it with its gates and fix rounds, one timeline of the run's and the PR's
+// events), read when the Details open; files, threads, checks, commits and the review still draw the sample data of
+// mock-data.js (window.PullsMockData) until their issues deliver them. Shown only in Simulation mode (enabled(): the one check; #215 kept it there); every action
 // that would reach GitHub or start agents shows a "preview" toast. Three parts, drawn in the box pulls.js gives:
 // - Inbox: the head's tools hold the state tabs (Open / Merged / Closed with their counts), the filters (author,
 //   from a run, CI, review: each chip steps through its values) and the text search (debounced); each change reads
@@ -11,8 +13,10 @@
 //   list's scroll) reads the next page; an empty result and the platform's error (rate limit) are said in the box.
 //   The selected PR beside: its path Issue → Run → CI → Review → Fix → Merge, what it needs, the requests for the
 //   agents (checkboxes + a note), PR details and GitHub (an external link).
-// - Details: the run's and the PR's story in one list, the inspector's tabs (Requests with the agents' answers,
-//   Files, Checks, Commits, Gates), Merge / Open the run / GitHub.
+// - Details: the header (title, body, labels, reviewers, GitHub), the run's and the PR's story in one list (each
+//   event with its actor), beside the run's panel (run, issue, gates with who and when, fix rounds; none for a PR no
+//   run opened) and the inspector's tabs (Requests with the agents' answers, Files, Checks, Commits, Gates), Merge /
+//   Open the run / GitHub; a PR that cannot be read says why.
 // - Review: the changed files with the fix round that touched them, one file's diff with a comment for the agent or
 //   for GitHub, the review draft (send to the agents, request changes, approve).
 // Uses app.js globals (api, esc, errMsg, t, showToast, simulationMode), window.CurrentProject, window.PullsMockData,
@@ -36,6 +40,8 @@
     filters: /** @type {Record<string, string>} */ ({}), search: '', projectId: /** @type {string | null} */ (null), loaded: false, loading: false, seq: 0,
     pulls: /** @type {any[]} */ ([]), counts: /** @type {Record<string, number> | null} */ (null), cursor: /** @type {string | null} */ (null), error: /** @type {string | null} */ (null),
     moreError: /** @type {string | null} */ (null),
+    // #226: the selected PR's detail read from pulls:detail (detailFor: its url; detailSeq: the latest read wins)
+    detail: /** @type {Record<string, unknown> | null} */ (null), detailFor: /** @type {string | null} */ (null), detailError: /** @type {string | null} */ (null), detailLoading: false, detailSeq: 0,
   };
 
   // #215: Simulation mode (Settings › Execution): a tab of sample data, not one of the 5 lab screens of Developer mode
@@ -45,7 +51,7 @@
   const L = (key, params) => t(`pulls_preview.${key}`, params);
   const pill = (tone, text) => `<span class="pulls-pill pulls-tone-${esc(tone)}">${esc(text)}</span>`;
   const ICON_OUT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>';
-  const githubLink = (p) => `<a class="btn sm pulls-ext" data-testid="pulls-preview-github" href="${esc(p.url)}" target="_blank" rel="noopener" title="${esc(L('github_title'))}">GitHub${ICON_OUT}</a>`; // i18n-ignore
+  const githubLink = (p, testid = 'pulls-preview-github') => `<a class="btn sm pulls-ext" data-testid="${testid}" href="${esc(p.url)}" target="_blank" rel="noopener" title="${esc(L('github_title'))}">GitHub${ICON_OUT}</a>`; // i18n-ignore
   const mockBtn = (cls, key, params, attrs = '') => `<button type="button" class="btn sm ${cls}" data-pp-act="mock"${attrs}>${esc(L(key, params))}</button>`;
   const fmtK = (n) => (window.PrCard?.fmtK ? window.PrCard.fmtK(n) : String(n));
   const base = (path) => String(path || '').split('/').pop();
@@ -73,9 +79,17 @@
   }
   const mergeBtn = (p) => (p.state !== 'open' ? '' : p.next.key === 'ready' ? mockBtn('primary', 'merge') : `<button type="button" class="btn sm primary" disabled title="${esc(L('merge_blocked'))}">${esc(L('merge'))}</button>`);
 
-  // what a PR's details give, with an empty one for a PR the fixture does not detail
+  // #226: the parts pulls:detail gives (the rest still comes from the fixture, until their issues)
+  const LIVE_PARTS = ['body', 'labels', 'reviewers', 'run', 'fixRounds', 'timeline'];
+  // what a PR's details give: pulls:detail's parts once read (empty before), the fixture's files, threads, checks,
+  // commits and review (empty for a PR the fixture does not detail)
   function detailOf(p) {
-    return data().details[p.number] || { run: null, fixRounds: { used: 0, max: 3, tokens: 0 }, timeline: [], threads: [], reviews: [], files: [], diffs: {}, checks: [], commits: [], reviewers: [], reviewDraft: { comments: [] }, sinceReview: { commits: [], files: [] } };
+    const empty = { body: null, labels: [], reviewers: [], run: null, fixRounds: { used: 0, max: 3, tokens: 0 }, timeline: [], threads: [], reviews: [], files: [], diffs: {}, checks: [], commits: [], reviewDraft: { comments: [] }, sinceReview: { commits: [], files: [] } };
+    const fixture = { ...(data().details[p.number] || {}) };
+    for (const k of LIVE_PARTS) delete fixture[k];
+    const live = ui.detailFor === p.url && ui.detail ? ui.detail : {};
+    const own = Object.fromEntries(LIVE_PARTS.filter((k) => live[k] != null).map((k) => [k, live[k]]));
+    return { ...empty, ...fixture, ...own };
   }
 
   // the requests the agents can take: the unresolved threads and the reviews asking for changes, with the agent's answer
@@ -97,7 +111,7 @@
     const asks = requestsOf(d).length;
     const review = { approved: ['ok', 'approved'], changes_requested: ['warn', 'requests'], required: ['idle', 'waiting'] }[p.review.status] || ['idle', 'none'];
     const steps = [
-      run && { step: 'issue', value: `#${run.issue}`, tone: 'ok', label: 'done' },
+      run && { step: 'issue', value: run.issue != null ? `#${run.issue}` : '—', tone: 'ok', label: 'done' },
       run && { step: 'run', value: run.id, tone: gatesOk ? 'ok' : 'wait', label: gatesOk ? 'passed' : 'waiting' },
       { step: 'ci', value: `${p.ci.passed}/${p.ci.total}`, tone: CI_TONE[p.ci.status] || 'idle', label: p.ci.status },
       { step: 'review', value: p.review.by[0] || '—', tone: review[0], label: review[1], count: asks },
@@ -207,23 +221,63 @@
 
   // ---- Details ----------------------------------------------------------------------------------------
 
+  // #226: a gate's and a review's state → its tone; a review's state → its tag (the platform's word when unknown)
+  const gateTone = (status) => ({ approved: 'ok', passed: 'ok', failed: 'bad' })[status] || 'wait';
+  const REVIEW_TONE = { approved: 'ok', changes_requested: 'warn', commented: 'idle' };
+  const reviewState = (state) => String(state || '').toLowerCase();
+  const reviewTag = (state) => (REVIEW_TONE[reviewState(state)] ? L(`tag.${reviewState(state)}`) : reviewState(state).replace(/_/g, ' '));
+  const actorOf = (e) => String(e.actor || '');
+  const cut = (s, n = 140) => (String(s || '').length > n ? `${String(s).slice(0, n - 1)}…` : String(s || ''));
+
   // one timeline event → its title, its tag (tone + text) and its line under
   function storyOf(e, p, d) {
-    if (e.kind === 'run_started') return [L('story.run_started', { issue: e.issue }), 'idle', L('tag.roadmap'), L('story.agents', { agents: e.agents })];
-    if (e.kind === 'gate') return [L('story.gate', { name: e.name }), 'ok', L(`tag.${e.status}`), e.note || L('story.by', { who: e.actor })];
-    if (e.kind === 'opened') return [L('story.opened', { number: p.number }), 'idle', L('tag.commits', { count: e.commits }), L('story.files', { count: e.files })];
+    const who = actorOf(e);
+    if (e.kind === 'run_started') return [L('story.run_started', { issue: e.issue ?? '—' }), 'idle', L('tag.roadmap'), e.agents ? L('story.agents', { agents: e.agents }) : ''];
+    if (e.kind === 'gate') return [L('story.gate', { name: e.name }), gateTone(e.status), L(`tag.${e.status}`), e.note || ''];
+    if (e.kind === 'opened') return [L('story.opened', { number: p.number }), 'idle', e.commits != null ? L('tag.commits', { count: e.commits }) : '', e.files != null ? L('story.files', { count: e.files }) : ''];
     if (e.kind === 'checks') return [L('story.checks'), CI_TONE[e.status] || 'idle', L('of', { done: e.passed, total: e.total }), ''];
-    if (e.kind === 'review') return [L('story.review', { who: e.actor }), 'warn', L('next.changes', { count: e.requests }), ''];
-    if (e.kind === 'fix_round') return [L('story.fix_round', { round: e.round }), 'run', L('tag.agents'), L('story.fix_commit', { commit: e.commit })];
+    if (e.kind === 'review') {
+      const asks = reviewState(e.state) === 'changes_requested';
+      return [L(asks ? 'story.review' : 'story.reviewed', { who }), REVIEW_TONE[reviewState(e.state)] || 'idle', reviewTag(e.state), e.body ? cut(e.body) : ''];
+    }
+    if (e.kind === 'comment') return [L('story.comment', { who }), 'idle', L('tag.commented'), cut(e.body)];
+    if (e.kind === 'commit') return [L('story.commit', { sha: e.sha || '', who }), 'idle', '', cut(e.message)];
+    if (e.kind === 'fix_round') return [L('story.fix_round', { round: e.round }), 'run', L('tag.agents'), e.commit ? L('story.fix_commit', { commit: e.commit }) : ''];
     return [e.kind, 'idle', '', ''];
   }
 
+  // #226: one list in the channel's order (time order), each event with its kind and its actor
   function storyHtml(p, d) {
-    if (!d.timeline.length) return `<p class="muted small">${esc(L('story_empty'))}</p>`;
-    return `<ol class="pulls-story">${d.timeline.map((e) => {
+    if (!d.timeline.length) return `<p class="muted small" data-testid="pull-detail-timeline">${esc(L('story_empty'))}</p>`;
+    return `<ol class="pulls-story" data-testid="pull-detail-timeline">${d.timeline.map((e) => {
       const [title, tone, tag, sub] = storyOf(e, p, d);
-      return `<li><span class="pulls-dot pulls-tone-${tone}"></span><div class="pulls-story-top"><b>${esc(title)}</b><span class="muted small">${esc(timeOfDay(e.at))}</span></div><div class="pulls-story-sub">${pill(tone, tag)}${sub ? `<span class="muted small">${esc(sub)}</span>` : ''}</div></li>`;
+      const who = actorOf(e);
+      return `<li data-testid="pull-detail-event" data-kind="${esc(e.kind)}" data-actor="${esc(who)}"><span class="pulls-dot pulls-tone-${esc(tone)}"></span><div class="pulls-story-top"><b>${esc(title)}</b><span class="pulls-actor" data-testid="pull-detail-actor" title="${esc(L('story.by', { who }))}">${esc(who)}</span><span class="muted small">${esc(timeOfDay(e.at))}</span></div><div class="pulls-story-sub">${tag ? pill(tone, tag) : ''}${sub ? `<span class="muted small text-cut" title="${esc(sub)}">${esc(sub)}</span>` : ''}</div></li>`;
     }).join('')}</ol>`;
+  }
+
+  // #226: the run that opened the PR: its id, workflow and issue, its gates (status, who, when), its fix rounds
+  function runPanelHtml(d) {
+    const r = d.run;
+    if (!r) return '';
+    const gates = (r.gates || []).map((g) => `<li data-testid="pull-detail-gate" data-name="${esc(g.name)}" data-status="${esc(g.status)}" data-by="${esc(g.by || '')}" data-at="${esc(g.at || '')}">${pill(gateTone(g.status), L(`tag.${g.status}`))}<span class="text-cut" title="${esc(g.name)}">${esc(g.name)}</span><span class="muted small pulls-push">${esc([g.by, g.at ? timeOfDay(g.at) : ''].filter(Boolean).join(' · '))}</span></li>`).join('');
+    const where = [L('run_workflow', { id: r.id, workflow: r.workflow || '—' }), r.issue != null ? L('run_issue', { issue: r.issue }) : ''].filter(Boolean).join(' · ');
+    const f = d.fixRounds;
+    return `<section class="pulls-run" data-testid="pull-detail-run" data-run-id="${esc(r.id)}" aria-label="${esc(L('run_panel'))}">
+      <span class="pulls-label">${esc(L('run_panel'))}</span>
+      <span class="small text-cut" title="${esc(where)}">${esc(where)}</span>
+      ${gates ? `<ul class="pulls-gates">${gates}</ul>` : ''}
+      <span class="muted small" data-testid="pull-detail-fix-rounds" data-used="${esc(f.used)}" data-max="${esc(f.max)}">${esc(L('fix_rounds', { used: f.used, max: f.max }))}</span>
+    </section>`;
+  }
+
+  // #226: the PR's body, labels and reviewers (with their review state) under the title, once pulls:detail answered
+  function aboutHtml(d) {
+    if (!ui.detail) return '';
+    const body = d.body ? `<p class="pulls-body text-prose" title="${esc(d.body)}">${esc(d.body)}</p>` : `<p class="pulls-body muted">${esc(L('detail_no_body'))}</p>`;
+    const labels = d.labels.map((l) => `<span class="pulls-pill pulls-tone-idle" data-testid="pull-detail-label">${esc(l)}</span>`).join('');
+    const reviewers = d.reviewers.map((r) => `<span class="pulls-pill pulls-tone-${REVIEW_TONE[reviewState(r.state)] || 'idle'}" data-testid="pull-detail-reviewer" title="${esc(reviewTag(r.state))}">${esc(r.login)} · ${esc(reviewTag(r.state))}</span>`).join('');
+    return `${body}${labels || reviewers ? `<div class="pulls-btns">${labels}${reviewers ? `<span class="muted small">${esc(L('reviewers_label'))}</span>${reviewers}` : ''}</div>` : ''}`;
   }
 
   function requestCardHtml(r) {
@@ -269,16 +323,20 @@
     const p = selected();
     const d = detailOf(p);
     const tabs = TABS.map((tab) => `<button type="button" role="tab" class="pulls-tab${ui.tab === tab ? ' on' : ''}" aria-selected="${ui.tab === tab}" data-pp-act="tab" data-value="${tab}">${esc(L(`tab.${tab}`))} <span class="badge">${esc(tabCount(p, d, tab))}</span></button>`).join('');
-    const run = d.run ? pill('run', L('run_workflow', { id: d.run.id, workflow: d.run.workflow })) : '';
-    return `<button type="button" class="link-btn pulls-back" data-pp-act="inbox">← ${esc(L('back_list'))}</button>
-      <div class="pulls-detail-head">
-        <div class="pulls-detail-title"><h2>${esc(p.title)} <span class="muted">#${p.number}</span></h2><div class="pulls-btns">${pill(p.state === 'open' ? 'ok' : 'idle', L(`pr_state.${p.state}`))}${run}<span class="mono muted small">${esc(p.head)} → ${esc(p.base)}</span></div></div>
-        <div class="pulls-btns">${githubLink(p)}${d.run ? mockBtn('', 'open_run') : ''}${mergeBtn(p)}</div>
+    const run = d.run ? pill('run', L('run_workflow', { id: d.run.id, workflow: d.run.workflow || '—' })) : '';
+    const head = `<button type="button" class="link-btn pulls-back" data-pp-act="inbox">← ${esc(L('back_list'))}</button>
+      <div class="pulls-detail-head" data-testid="pull-detail-head">
+        <div class="pulls-detail-title"><h2>${esc(p.title)} <span class="muted">#${p.number}</span></h2><div class="pulls-btns">${pill(p.state === 'open' ? 'ok' : 'idle', L(`pr_state.${p.state}`))}${run}<span class="mono muted small">${esc(p.head)} → ${esc(p.base)}</span></div>${aboutHtml(d)}</div>
+        <div class="pulls-btns">${githubLink(p, 'pull-detail-github')}${d.run ? mockBtn('', 'open_run') : ''}${mergeBtn(p)}</div>
       </div>
-      ${noteHtml()}${nowHtml(p, d)}
+      ${noteHtml()}`;
+    // #226: a PR the platform cannot read says why (no run panel, no timeline); the read under way says so
+    if (ui.detailError) return `${head}<p class="pulls-error" role="alert" data-testid="pull-detail-error">${esc(L('detail_error', { error: ui.detailError }))}</p>`;
+    if (ui.detailLoading || !ui.detail || ui.detailFor !== p.url) return `${head}<p class="muted pulls-loading" data-testid="pull-detail-loading">${esc(L('detail_loading'))}</p>`;
+    return `${head}${nowHtml(p, d)}
       <div class="pulls-detail">
         <section class="pulls-story-col" aria-label="${esc(L('story_label'))}"><span class="pulls-label">${esc(L('story_label'))}</span>${storyHtml(p, d)}</section>
-        <section class="pulls-inspector"><div class="pulls-tabs" role="tablist">${tabs}</div>${tabBodyHtml(p, d)}</section>
+        <div class="pulls-side">${runPanelHtml(d)}<section class="pulls-inspector"><div class="pulls-tabs" role="tablist">${tabs}</div>${tabBodyHtml(p, d)}</section></div>
       </div>`;
   }
 
@@ -377,6 +435,27 @@
     if (previewBox) draw(previewBox);
   }
 
+  // #226: reads the PR's detail from pulls:detail (the header's project, the PR's url); the latest read wins (detailSeq),
+  // the channel's { error } or a failed call is kept and said, never an empty detail
+  async function loadDetail(p) {
+    const projectId = window.CurrentProject?.get() || ui.projectId;
+    const mine = ++ui.detailSeq;
+    ui.detailFor = p.url;
+    ui.detail = null;
+    ui.detailError = null;
+    ui.detailLoading = true;
+    let answer = null;
+    let failed = null;
+    try {
+      answer = await api.pullRequestDetail(projectId, p.url);
+    } catch (e) { failed = errMsg(e); }
+    if (mine !== ui.detailSeq) return;
+    ui.detailLoading = false;
+    ui.detailError = failed || answer?.error || null;
+    ui.detail = ui.detailError ? null : answer || null;
+    if (previewBox && ui.screen !== 'inbox') draw(previewBox);
+  }
+
   // the list's end in sight: the next page
   function onScroll(e) {
     const list = e.target;
@@ -397,7 +476,13 @@
       return;
     }
     if (act === 'select') ui.selected = Number(el.dataset.number);
-    else if (act === 'details') { ui.screen = 'details'; ui.tab = 'requests'; }
+    else if (act === 'details') {
+      // #226: from the list, the selected PR's detail is read again (back from the review keeps the one read)
+      const p = selected();
+      if (p && (ui.screen === 'inbox' || ui.detailFor !== p.url)) loadDetail(p);
+      ui.screen = 'details';
+      ui.tab = 'requests';
+    }
     else if (['review', 'inbox'].includes(act)) ui.screen = act;
     else if (act === 'tab') ui.tab = value;
     else if (act === 'since') ui.since = value === 'true';
