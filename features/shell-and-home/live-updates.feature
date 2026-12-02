@@ -42,8 +42,10 @@ Feature: Live updates from the engine
   # #603 "Answering a gate already answered elsewhere says when it was answered, not an error" (was
   # @quarantine): dropped (#220). Run out of quarantine on 2026-12-02, the gate card stays but its
   # choices are gone once the live updates stop (no run-gate-choice in the card of approval a1), so the
-  # step cannot answer it: stale against the app, which this suite does not change. The #603 scenarios
-  # around it keep the reconnecting and the already-answered checks.
+  # step cannot answer it: a possible regression of the app, which this suite does not change, reported in
+  # docs/agents/backlog.md. The already-answered check is kept only by
+  # fronts/build/test/renderer-run-gate-answer-603.test.js; the #603 scenarios around it keep the reconnecting
+  # checks.
 
   @issue-603
   Scenario: A dropped live connection shows a reconnecting indicator that clears once the window reconnects

@@ -10,10 +10,10 @@ const projectPage = (page) => page.getByTestId('project-page').filter({ visible:
 
 /** Waits for the project page and selects its Settings tab. → the project page locator */
 async function openProjectSettings(page, timeout = 30000) {
-  const projectPage_ = projectPage(page);
-  await expect(projectPage_).toBeVisible({ timeout });
-  await projectPage_.getByTestId('project-tab-settings').click();
-  return projectPage_;
+  const shown = projectPage(page);
+  await expect(shown).toBeVisible({ timeout });
+  await shown.getByTestId('project-tab-settings').click();
+  return shown;
 }
 
 module.exports = { openProjectSettings, projectPage };

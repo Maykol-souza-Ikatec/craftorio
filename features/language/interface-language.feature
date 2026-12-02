@@ -131,7 +131,9 @@ Feature: Every screen in the interface language
   # Journey (#220): the window is at its minimum size from the start, so the gate card is checked there in
   # English first (#443, was "A gate card keeps its text and buttons inside it at the minimum window size",
   # @quarantine), then the run's chat names its steps readably with the step ids in their tooltips (#245, was
-  # "The run chat's step tags name the steps readably, the step ids in their tooltips", @quarantine).
+  # "The run chat's step tags name the steps readably, the step ids in their tooltips", @quarantine). The run
+  # goes back to its Details tab before Settings: the tab is remembered (craftorio.runView), and #41's check
+  # reads the Details screen it was written for.
   @issue-83 @issue-121 @issue-41 @issue-443 @issue-245
   Scenario: In Português (Brasil) a run waiting at a gate reads in Portuguese in the sidebar, in Settings' refusal and on its Run screen
     Given the app is open in "English" at its minimum window size
@@ -145,7 +147,8 @@ Feature: Every screen in the interface language
     Then the "run chat steps" shows the step "Develop"
     And no visible text in the "run chat steps" shows a snake_case step id
     And the "run chat steps" tooltip contains "develop"
-    When I open "Settings" in the sidebar
+    When I switch the run to its details
+    And I open "Settings" in the sidebar
     And I open the "General" settings tab
     And I choose "Português (Brasil)" as the "Interface" language
     Then the run waiting at a gate in the sidebar reads "Aguardando você" and the step it waits at

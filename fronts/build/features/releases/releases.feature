@@ -88,6 +88,9 @@ Feature: Releases
     And the city release counts are given by the zone "Core" and the district "Sources"
     And the city offers "Save image" for the release
 
+  # #220: the three "shop" scenarios are not merged: the first runs in the @webgl release lane and these two in
+  # the PR lane; and the issue filter and the earlier tag change each other's counts (no step clears the filter),
+  # so one walk could not check both counts.
   @issue-376
   Scenario: Filtering a release by issue counts only that issue's files
     Given the app is open

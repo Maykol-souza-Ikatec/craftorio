@@ -18,10 +18,10 @@ Feature: The Security tab runs security tools on a project and turns their findi
   # so the coming tool checked is the license check (phase 3), which the package-lock.json makes apply.
   # Then, on the same findings (#220: four originals, one walk): Create issue on lodash 4.17.20 files one issue
   # for its two advisories (#154); Create issue on minimist 1.2.5, in a workspace that cannot read the
-  # repository's visibility, files a local issue and says why (#158); accepting cookie 0.4.0's risk takes it out
-  # of the open findings, with its reason and term (#154).
+  # repository's visibility, files a local issue and says why (#158). The accepted risk (#154) is its own
+  # scenario below: a fifth original would break the rule of at most four per journey.
   @issue-154 @issue-158 @issue-170
-  Scenario: The tools that fit the project are suggested, Run all shows their findings and packages, and Create issue and Accept risk act on them
+  Scenario: The tools that fit the project are suggested, Run all shows their findings and packages, and Create issue acts on them
     Given the app is open
     And the workspace has a git project "billing-service" with a JavaScript and a Python file and no architecture report
     And the project "billing-service" has a package-lock.json
@@ -49,7 +49,19 @@ Feature: The Security tab runs security tools on a project and turns their findi
     When I create an issue for the finding "minimist 1.2.5"
     Then the finding "minimist 1.2.5" says it was filed as a local issue because the repository is public
     And the finding "minimist 1.2.5" does not link to an issue on the platform
-    When I accept the risk of the finding "cookie 0.4.0" because "The cookie names are fixed in the code"
+
+  # #154: accepting cookie 0.4.0's risk takes it out of the open findings, with its reason and term. #220: kept
+  # out of the journey above, which already makes the checks of four originals.
+  @issue-154
+  Scenario: An accepted risk leaves the open findings, with its reason and term
+    Given the app is open
+    And the workspace has a git project "billing-service" with a JavaScript and a Python file and no architecture report
+    And the project "billing-service" has a package-lock.json
+    When I open "Projects" in the sidebar
+    And I open the project "billing-service" from the Projects screen
+    And I open the "Security" project tab
+    And I run all the security tools
+    And I accept the risk of the finding "cookie 0.4.0" because "The cookie names are fixed in the code"
     Then the Security tab shows 6 findings
     When I show the Security findings in the state "accepted"
     Then the Security tab shows 1 findings
@@ -223,8 +235,10 @@ Feature: The Security tab runs security tools on a project and turns their findi
   # OSV-Scanner from https://github.com/google/osv-scanner/releases ..."), no Install button. Now Install downloads
   # the verified release binary into Craftorio's tools folder. The engine answers as Linux whatever machine runs
   # the suite (simulation only); the project has only a Cargo.lock, which suggests OSV-Scanner.
+  # Same walk (#220): the download is simulated under CRAFTORIO_SIMULATION_ONLY (no network): it succeeds and the
+  # tool is found from then on.
   @issue-196
-  Scenario: On a Linux engine, a missing OSV-Scanner offers Install
+  Scenario: On a Linux engine, a missing OSV-Scanner offers Install, and Install turns it installed
     Given the app is open on a Linux engine without the security tool "osv-scanner"
     And the workspace has a git project "billing-service" with a JavaScript and a Python file and no architecture report
     And the project "billing-service" has a Cargo.lock
@@ -233,18 +247,7 @@ Feature: The Security tab runs security tools on a project and turns their findi
     And I open the "Security" project tab
     Then the Security tab lists the tool "osv-scanner" as "Not installed"
     And the Security tab offers Install on the tool "osv-scanner"
-
-  # #196: the download is simulated under CRAFTORIO_SIMULATION_ONLY (no network): it succeeds and the tool is
-  # found from then on.
-  @issue-196
-  Scenario: Install downloads OSV-Scanner and the tool turns installed
-    Given the app is open on a Linux engine without the security tool "osv-scanner"
-    And the workspace has a git project "billing-service" with a JavaScript and a Python file and no architecture report
-    And the project "billing-service" has a Cargo.lock
-    When I open "Projects" in the sidebar
-    And I open the project "billing-service" from the Projects screen
-    And I open the "Security" project tab
-    And I install the security tool "osv-scanner"
+    When I install the security tool "osv-scanner"
     Then the Security tab shows the tool "osv-scanner" as installed, ready to run
     And the Security tab lists the tool "osv-scanner" as "Never run"
 

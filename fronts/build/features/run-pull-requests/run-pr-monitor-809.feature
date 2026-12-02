@@ -43,7 +43,9 @@ Feature: A run that opened a PR waits in a PR monitor and ends on the merge
 
   # release lane (#220): out of @quarantine, run with CRAFTORIO_E2E_SLOW=1 (release, night). Its check
   # `the PR monitor shows "2" for "Comments"` is dropped: run on 2026-12-02 the tile read "0 unanswered"
-  # for the 2 seeded comments (stale against the app, which this suite does not change).
+  # for the 2 seeded comments: a possible regression of the app, which this suite does not change, reported in
+  # docs/agents/backlog.md. The card's unanswered count is still checked by fronts/build/test/run-chat-pr-card-809.test.js
+  # (it renders the count it is given; the count read from the platform's comments is not checked any more).
   @issue-809 @slow
   Scenario: The PR monitor says what blocks the merge, and a PR closed without merging fails the run, saying so
     Given the app is open with the pull request #42 open on the platform
