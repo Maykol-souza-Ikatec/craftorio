@@ -259,10 +259,12 @@
     try { estimates = await Promise.all(todo.map((seedId) => api.seedEstimate({ projectId: c.id, seedId }))); } catch (e) { showToast(t('project_seeds.could_not_estimate_the_seed_s', { e: errMsg(e) })); return; }
     const paid = estimates.filter((e) => !e?.free);
     if (paid.length && !state.simulationOnly) {
-      const key = inTokens() ? 'tokens' : 'costUsd';
+      // in tokens when the setting says so and the estimates have them (runs recorded before #143 have none)
+      const tokens = inTokens() && paid.some((e) => e?.tokens != null);
+      const key = tokens ? 'tokens' : 'costUsd';
       const sum = paid.reduce((s, e) => s + (Number(e?.[key]) || 0), 0);
       const unknown = paid.some((e) => e?.[key] == null);
-      if (!confirm(t(unknown ? 'project_seeds.confirm_run_many_unknown' : 'project_seeds.confirm_run_many', { count: todo.length, paid: paid.length, cost: inTokens() ? tokensText(sum) : fmtUsd(sum) }))) return;
+      if (!confirm(t(unknown ? 'project_seeds.confirm_run_many_unknown' : 'project_seeds.confirm_run_many', { count: todo.length, paid: paid.length, cost: tokens ? tokensText(sum) : fmtUsd(sum) }))) return;
     }
     c.batch = true;
     render();

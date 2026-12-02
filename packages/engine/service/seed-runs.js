@@ -109,13 +109,13 @@ const sinceCreated = (p, at) => !p.createdAt || !(Date.parse(at) < Date.parse(p.
  * other projects' when it has none. Runs nothing.
  */
 function estimateSeed(ctx, p, seedId, { free = false, others = false } = {}) {
-  if (free || toolOf(p, seedId)) return { costUsd: 0, tokens: 0, free: true, basis: 0 };
+  if (free || toolOf(p, seedId)) return { costUsd: 0, free: true, basis: 0 };
   const root = seedsRoot(ctx);
   // the Oracle's runs, dated as estimateCost reads them (a seed run's `date` is its folder)
   const runsOf = (id) => oracleSeeds.listSeedRuns(root, id, seedId).filter((r) => r.source === 'oracle').map((r) => ({ ...r, date: r.at }));
   const est = others ? arch.estimateFromOthers(root, p.id, runsOf) : arch.estimateCost(runsOf(p.id));
-  // #143 tokens: the estimated input + output, null when no run recorded tokens
-  return { costUsd: est ? est.usd : null, tokens: est ? est.tokens : null, free: false, basis: est ? est.basis : 0 };
+  // #143 tokens: the estimated input + output, absent when no run recorded tokens
+  return { costUsd: est ? est.usd : null, ...(est?.tokens != null ? { tokens: est.tokens } : {}), free: false, basis: est ? est.basis : 0 };
 }
 
 /** The run of a seed in progress on a project ({ since, items, last, tool } copy, or null) and its last error. */

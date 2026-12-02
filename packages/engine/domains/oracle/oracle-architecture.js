@@ -86,9 +86,10 @@ function estimateCost(saved) {
   const priced = newest((r) => r.costUsd != null && Number.isFinite(Number(r.costUsd)));
   const counted = newest((r) => tokenFigure(r.tokens).total > 0);
   if (!priced.length && !counted.length) return null;
+  // tokens only when a report recorded them (reports saved before #143 have none)
   return {
     usd: priced.length ? priced.reduce((sum, r) => sum + Number(r.costUsd), 0) / priced.length : null,
-    tokens: counted.length ? Math.round(counted.reduce((sum, r) => sum + tokenFigure(r.tokens).total, 0) / counted.length) : null,
+    ...(counted.length ? { tokens: Math.round(counted.reduce((sum, r) => sum + tokenFigure(r.tokens).total, 0) / counted.length) } : {}),
     basis: priced.length || counted.length,
   };
 }

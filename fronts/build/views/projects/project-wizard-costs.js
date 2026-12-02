@@ -52,6 +52,8 @@
     const tokensOf = (id) => (id === 'profile' ? cur().profileEstimate?.tokens ?? null : cur().estimateTokens ?? null);
     const tokenSummary = (ids = parts()) => M.costSummary(ids.map((id) => ({ id, estimate: tokensOf(id), checked: true })));
     const tokenText = (n) => (n == null ? t('onboarding.cost_not_known') : fmtTokCost(n));
+    // in tokens when the setting says so and an estimate has them (records from before #143 only have US$)
+    const tok = () => costInTokens() && parts().some((id) => tokensOf(id) != null);
 
     // #725: a failed job has no amount ("—"), nor a done one whose cost is not known (#850: or left for later)
     function amount(id) {
@@ -60,7 +62,7 @@
       if (isFree(id)) return t('onboarding.cost_free');
       const n = spentOrEstimate(id);
       if (status === 'done') return Number.isFinite(n) ? money(n) : '—';
-      return loading() ? t('onboarding.estimating') : costInTokens() ? tokenText(tokensOf(id)) : costText(n);
+      return loading() ? t('onboarding.estimating') : tok() ? tokenText(tokensOf(id)) : costText(n);
     }
 
     // a row's right side: the "AI" badge of a job that will call a model and has not ended, and its amount (only
@@ -101,7 +103,7 @@
       if (paid.every(later) || !parts().length) return t('onboarding.cost_free');
       if (loading()) return t('onboarding.estimating');
       // #143: in tokens while none has run (a total mixing a record's US$ and estimated tokens can't be added)
-      return costInTokens() && !parts().some((id) => jobOf(id).status === 'done') ? tokenText(tokenSummary().total) : costText(summary().total);
+      return tok() && !parts().some((id) => jobOf(id).status === 'done') ? tokenText(tokenSummary().total) : costText(summary().total);
     }
 
     // under the total: no estimate at all, or a total that leaves an analysis out
@@ -141,7 +143,7 @@
     function estimateText() {
       const left = parts().filter((id) => jobOf(id).status !== 'done');
       if (isNew() || loading() || !left.length) return '';
-      return t('onboarding.workflows_choice_cost', { cost: costInTokens() ? tokenText(tokenSummary(left).total) : costText(summary(left).total) });
+      return t('onboarding.workflows_choice_cost', { cost: tok() ? tokenText(tokenSummary(left).total) : costText(summary(left).total) });
     }
 
     // each estimate on its own, a failed read is not known; one provisional until the clone is there

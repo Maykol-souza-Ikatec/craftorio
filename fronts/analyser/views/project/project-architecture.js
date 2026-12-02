@@ -55,13 +55,17 @@
     const map = cur.mapEstimate?.items?.[0];
     const oracle = cur.estimate;
     const simulated = typeof state !== 'undefined' && state.simulationOnly ? ` ${t('project_architecture.simulations_only_no_model')}` : '';
+    // #143 Show costs in: tokens when both parts have them, else US$ as before
+    const unit = typeof state !== 'undefined' ? state?.settings?.costUnit : null;
+    const tokens = unit !== 'dollars' && (!map?.basis || map.tokens != null) && (!oracle || oracle.tokens != null);
+    const amount = (n) => (tokens ? t('usage_widget.tokens_figure', { figure: window.I18n.formatTokens(n) }) : `US$ ${n.toFixed(2)}`);
     const parts = [];
-    let usd = 0;
-    if (map?.basis) { usd += Number(map.costUsd) || 0; parts.push(t('project_architecture.estimate_map', { count: map.basis, usd: (Number(map.costUsd) || 0).toFixed(2), minutes: map.minutes })); }
-    if (oracle) { usd += Number(oracle.usd) || 0; parts.push(t('project_architecture.estimate_oracle', { count: oracle.basis, usd: Number(oracle.usd).toFixed(2) })); }
+    let sum = 0;
+    if (map?.basis) { const n = Number(tokens ? map.tokens : map.costUsd) || 0; sum += n; parts.push(t('project_architecture.estimate_map', { count: map.basis, amount: amount(n), minutes: map.minutes })); }
+    if (oracle) { const n = Number(tokens ? oracle.tokens : oracle.usd) || 0; sum += n; parts.push(t('project_architecture.estimate_oracle', { count: oracle.basis, amount: amount(n) })); }
     if (!parts.length) return { known: false, text: t('project_architecture.no_estimate_yet'), title: t('project_architecture.no_cost_estimate_yet_the_first', { simulated }) };
     const missing = !map?.basis ? `; ${t('project_architecture.estimate_map_missing')}` : !oracle ? `; ${t('project_architecture.estimate_oracle_missing')}` : '';
-    return { known: true, text: `≈ US$ ${usd.toFixed(2)}`, title: `${parts.join('; ')}${missing}.${simulated}` };
+    return { known: true, text: `≈ ${amount(sum)}`, title: `${parts.join('; ')}${missing}.${simulated}` };
   }
 
   function mapAdviceHtml(r) {

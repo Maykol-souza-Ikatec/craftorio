@@ -1,5 +1,5 @@
 {
- "hash": "8f5ec907fa74",
+ "hash": "f0fb8aa2b3c3",
  "entries": [
   {
    "send": "agents-window:agent",
@@ -1210,7 +1210,24 @@
          "type": "object",
          "properties": {
           "usd": {
-           "type": "number"
+           "oneOf": [
+            {
+             "type": "number"
+            },
+            {
+             "type": "null"
+            }
+           ]
+          },
+          "tokens": {
+           "oneOf": [
+            {
+             "type": "number"
+            },
+            {
+             "type": "null"
+            }
+           ]
           },
           "basis": {
            "type": "integer"
@@ -16890,6 +16907,16 @@
         }
        ]
       },
+      "tokens": {
+       "oneOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
       "free": {
        "type": "boolean"
       },
@@ -16951,6 +16978,16 @@
         "oneOf": [
          {
           "type": "number"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "tokens": {
+        "oneOf": [
+         {
+          "type": "object"
          },
          {
           "type": "null"
@@ -17046,6 +17083,16 @@
             "oneOf": [
              {
               "type": "number"
+             },
+             {
+              "type": "null"
+             }
+            ]
+           },
+           "tokens": {
+            "oneOf": [
+             {
+              "type": "object"
              },
              {
               "type": "null"
@@ -17296,6 +17343,16 @@
        "oneOf": [
         {
          "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "tokens": {
+       "oneOf": [
+        {
+         "type": "object"
         },
         {
          "type": "null"
