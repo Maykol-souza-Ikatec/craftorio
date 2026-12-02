@@ -762,6 +762,8 @@ async function runSuite({ command, cwd, runDir, round, env, mock, mockResult = '
   const hist = history?.file && history.project ? { file: history.file, key: `${history.project}\n${out.command}` } : null;
   let measure = true;
   let list = false;
+  // #233: the step's own command, before a files round narrows it; the base check filters it to the failing files
+  const stepCommand = out.command;
   if (Array.isArray(files)) {
     if (!files.length) {
       out.scope = 'files';
@@ -771,7 +773,11 @@ async function runSuite({ command, cwd, runDir, round, env, mock, mockResult = '
     }
     ({ measure, tooLong, list } = narrowToFiles(out, { files, mock, coverage, cwd, testWorkers, platform, log }));
   }
-  if (!mock) out.command = cargoNoFailFast(withWorkers(coverage ? coverageCommand(out.command, cwd) : out.command, testWorkers));
+  const wrap = (cmd) => (mock ? cmd : cargoNoFailFast(withWorkers(coverage ? coverageCommand(cmd, cwd) : cmd, testWorkers)));
+  out.command = wrap(out.command);
+  // #233: a files round's command already names its files (filteredCommand cannot filter it again): the
+  // base check filters the step's whole command, wrapped as a whole round's
+  const baseCommand = out.scope === 'files' ? wrap(stepCommand) : out.command;
   const recent = mock ? [] : suiteDurations(hist);
   out.timeout_ms = timeoutMs || suiteTimeout(recent);
   const timeoutWhy = timeoutMs ? 'the step\'s timeout' : recent.length ? `${TIMEOUT_FACTOR}× the median of the last ${plural(recent.length, 'suite run')}` : 'the default, no suite run measured yet';
@@ -842,7 +848,7 @@ async function runSuite({ command, cwd, runDir, round, env, mock, mockResult = '
   });
   // the failures the run does not know yet: do they fail on the base too? (#211)
   if (out.failures.length && (base || mock) && !signal?.aborted) {
-    const where = (name) => ({ command: out.command, cwd, mock, signal, run, timeoutMs: out.timeout_ms, runDir, cacheDir: baseCacheDir, log, platform, onLog, logFile: logFile ? path.join(runDir, 'logs', `${name}.log`) : null,
+    const where = (name) => ({ command: baseCommand, cwd, mock, signal, run, timeoutMs: out.timeout_ms, runDir, cacheDir: baseCacheDir, log, platform, onLog, logFile: logFile ? path.join(runDir, 'logs', `${name}.log`) : null,
       env: childEnv ? { ...childEnv.env, CRAFTORIO_TEST_HUMAN_LOG: humanLog(path.join(runDir, 'logs', `${name}.log`)) } : undefined });
     const { onBase: redOnBase, info } = await checkOnBase({ ...where(`suite-${round}-base`), failures: out.failures, base });
     out.base_check = info;
