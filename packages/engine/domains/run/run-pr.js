@@ -215,7 +215,7 @@ async function glMonitor(mr, t, reader, url) {
   const failedJobs = (jobs || []).filter((j) => gitlab.GL_FAILED.includes(String(j.status || '').toLowerCase()));
   // the CI and conflict lines: the adapter's rule (#812: the MRs screen's list reads them the same way)
   const ci = { ...gitlab.pullCi(ps), failed: failedJobs.map((j) => j.name) };
-  const changesBy = (reviewers || []).filter((r) => r.state === 'requested_changes').map((r) => r.user?.username).filter(Boolean);
+  const changesBy = (reviewers || []).filter(gitlab.asksForChanges).map((r) => r.user?.username).filter(Boolean);
   const approvedBy = (approvals?.approved_by || []).map((a) => a.user?.username).filter(Boolean);
   const review = changesBy.length ? { status: 'changes_requested', by: changesBy }
     : approvals?.approvals_left > 0 || approvals?.approved === false ? { status: 'required', by: [] }
@@ -229,10 +229,10 @@ async function glMonitor(mr, t, reader, url) {
   const requests = await withTrust([
     ...open.map((d) => {
       const n = d.notes.find((x) => x.resolvable) || d.notes[0];
-      const pos = n.position || {};
-      return { id: `discussion:${d.id}`, kind: 'comment', author: n.author?.username || null, file: pos.new_path || pos.old_path || null, line: pos.new_line ?? pos.old_line ?? null, url: `${page}#note_${n.id}`, body: String(n.body || ''), thread: String(d.id), member: n.author?.id };
+      const { file, line } = gitlab.notePlace(n);
+      return { id: `discussion:${d.id}`, kind: 'comment', author: n.author?.username || null, file, line, url: `${page}#note_${n.id}`, body: String(n.body || ''), thread: String(d.id), member: n.author?.id };
     }),
-    ...(reviewers || []).filter((r) => r.state === 'requested_changes' && r.user?.username).map((r) => (
+    ...(reviewers || []).filter((r) => gitlab.asksForChanges(r) && r.user?.username).map((r) => (
       { id: `review:${r.user.username}`, kind: 'changes_requested', author: r.user.username, file: null, line: null, url: page, body: '', member: r.user.id })),
     ...failedJobs.map((j) => ({ id: `job:${j.id ?? j.name}`, kind: 'ci_failed', author: null, file: null, line: null, url: j.web_url || page, body: String(j.name || '?'), trusted: true })),
   ], (r) => trusted(r.member));

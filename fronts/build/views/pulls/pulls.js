@@ -161,10 +161,12 @@
     try {
       const r = action === 'close' ? await api.closePullRequest(projectId, url) : await api.mergePullRequest(projectId, url, action === 'merge_admin');
       const done = action === 'close' ? r?.closed : r?.merged;
-      if (done) showToast(t(action === 'close' ? 'pulls.closed' : 'pulls.merged', { number }));
-      else showToast(t('pulls.action_failed', { number, error: r?.error || (r?.blockers || []).join(', ') || '?' }));
+      // #230: the platform's sign (#12 / !12)
+      const on = currentPlatform();
+      if (done) showToast(platformText(action === 'close' ? 'pulls.closed' : 'pulls.merged', { number }, on));
+      else showToast(platformText('pulls.action_failed', { number, error: r?.error || (r?.blockers || []).join(', ') || '?' }, on));
     } catch (e) {
-      showToast(t('pulls.action_failed', { number, error: errMsg(e) }));
+      showToast(platformText('pulls.action_failed', { number, error: errMsg(e) }, currentPlatform()));
     } finally {
       pv.busy = false;
       restore();

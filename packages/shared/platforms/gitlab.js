@@ -31,6 +31,15 @@
     return { status: ['manual', 'scheduled'].includes(ps) ? 'manual' : 'running', failed: [] };
   }
 
+  // #230: a discussion note's place in the diff → { file, line } (the new side first; null off the diff), and whether a
+  // reviewer asks for changes: one rule for the run's PR monitor (run-pr.js glMonitor) and the MRs screen's detail
+  // (pull-gitlab.js)
+  const notePlace = (n) => {
+    const pos = (n && n.position) || {};
+    return { file: pos.new_path || pos.old_path || null, line: pos.new_line ?? pos.old_line ?? null };
+  };
+  const asksForChanges = (r) => !!r && r.state === 'requested_changes';
+
   // Whether the MR conflicts with its target branch
   const pullConflict = (m) => !!m.has_conflicts || m.detailed_merge_status === 'conflict';
 
@@ -88,6 +97,8 @@
     // the pipeline states and an MR's card lines (#812: one copy, used by the engine's probes.js and run-pr.js)
     GL_FAILED,
     GL_PENDING,
+    asksForChanges,
+    notePlace,
     pullCi,
     pullConflict,
     pullPipeline,
@@ -177,8 +188,9 @@
     // the MR's project through `glab api` (its full path encoded, --hostname for a self-hosted server)
     projectApiCommand: (t, route, extra = []) => cmd(['api', ...gitlab.apiHostArgs({ host: t.host }), `projects/${encodeURIComponent(t.repo)}/${route}`, ...extra]),
     // a note in a discussion (a reply: the screen's and the run's, run-pr.js replyToFixed)
-    discussionReplyCommand: (t, discussion, text) => gitlab.projectApiCommand(t, `merge_requests/${t.id}/discussions/${discussion}/notes`, ['-X', 'POST', '-f', `body=${text}`]),
-    discussionResolveCommand: (t, discussion, resolved) => gitlab.projectApiCommand(t, `merge_requests/${t.id}/discussions/${discussion}`, ['-X', 'PUT', '-F', `resolved=${resolved ? 'true' : 'false'}`]),
+    // (the discussion's id encoded: a free text from the channel never changes the route)
+    discussionReplyCommand: (t, discussion, text) => gitlab.projectApiCommand(t, `merge_requests/${t.id}/discussions/${encodeURIComponent(discussion)}/notes`, ['-X', 'POST', '-f', `body=${text}`]),
+    discussionResolveCommand: (t, discussion, resolved) => gitlab.projectApiCommand(t, `merge_requests/${t.id}/discussions/${encodeURIComponent(discussion)}`, ['-X', 'PUT', '-F', `resolved=${resolved ? 'true' : 'false'}`]),
     // a diff discussion from a JSON file { body, position } (a review draft's comment on a line)
     diffDiscussionCommand: (t, file) => gitlab.projectApiCommand(t, `merge_requests/${t.id}/discussions`, ['-X', 'POST', '-H', 'Content-Type: application/json', '--input', file]),
     requestApproveCommand: (t) => cmd(['mr', 'approve', String(t.id), '--repo', `https://${t.host}/${t.repo}`]),

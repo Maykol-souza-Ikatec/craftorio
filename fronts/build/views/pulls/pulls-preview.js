@@ -534,7 +534,10 @@
     const list = comments.length ? comments.map((c) => `<div class="pulls-note" data-testid="pr-draft-comment" data-path="${esc(c.path)}" data-line="${esc(c.line ?? '')}" data-to="${esc(c.to)}"><div class="pulls-note-head"><span class="mono muted small text-cut" title="${esc(c.path)}:${esc(c.line ?? '')}">${esc(base(c.path))}:${esc(c.line ?? '')}</span>${pill(c.to === 'agent' ? 'run' : 'idle', L(`draft_to.${c.to}`))}<button type="button" class="link-btn pulls-push" data-pp-act="draft-remove" data-value="${esc(c.id)}" aria-label="${esc(L('draft_remove', { line: c.line ?? '' }))}" title="${esc(L('draft_remove', { line: c.line ?? '' }))}"${off}>×</button></div><span class="text-prose">${esc(c.body)}</span></div>`).join('')
       : `<p class="muted small">${esc(L('draft_empty'))}</p>`;
     const fixed = requestsOf(d).filter((r) => r.answer).length;
-    const kinds = [['comment', 'comment_label'], ['approve', 'approve'], ['request_changes', 'request_changes']]
+    // #230: GitLab has no "request changes" review: the choice is not offered there (the engine refuses it too)
+    const noChanges = platform()?.id === 'gitlab';
+    if (noChanges && ui.reviewKind === 'request_changes') ui.reviewKind = 'comment';
+    const kinds = [['comment', 'comment_label'], ['approve', 'approve'], ...(noChanges ? [] : [['request_changes', 'request_changes']])]
       .map(([v, key]) => `<label class="pulls-kind-pick"><input type="radio" name="pp-review-kind" value="${v}" data-pp-kind${ui.reviewKind === v ? ' checked' : ''}> ${esc(L(key))}</label>`).join('');
     const error = ui.reviewError ? `<p class="pulls-error" role="alert" data-testid="pr-review-error">${esc(ui.reviewError)}</p>` : '';
     const agents = d.run ? `<button type="button" class="btn sm pulls-acc" data-testid="pr-send-agents" data-pp-act="send-agents"${off}>${esc(L(ui.busy ? 'sending' : 'send_agents', { round: d.fixRounds.used + 1, max: d.fixRounds.max }))}</button>` : '';

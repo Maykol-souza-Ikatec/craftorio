@@ -11,13 +11,13 @@
 // - readMrExtras: the MR's commits (GitLab answers newest first: turned oldest first), its people's general notes, its
 //   approvals and reviewers, its resolvable discussions (diff notes) → gh pr view's commits / comments / reviews /
 //   latestReviews / headRefOid and the GraphQL review threads ({ id, isResolved, path, line, comments.nodes }). A
-//   system note ("added 1 commit") is never a comment. A failed read leaves its part empty (logged).
+//   system note ("added 1 commit") is never a comment. A failed read leaves its part empty (logged). The commits and
+//   discussions are read page by page (paged.js): each system note is a discussion of its own on GitLab.
 
 const gitlab = require('@craftorio/shared/platforms/gitlab');
 const { parsePatch } = require('@craftorio/shared/unified-patch.js');
+const { readPages } = require('./paged');
 
-const MAX_PAGES = 30;
-const PAGE = 100;
 const list = (v) => (Array.isArray(v) ? v : []);
 const warn = (what, e) => console.warn(`pull gitlab: ${what}: ${String(e?.message || e || '').trim()}`);
 
@@ -35,7 +35,9 @@ function changeOf(c) {
       else if (l.type === '-') deletions++;
     }
   }
-  return { filename: String(c?.new_path || c?.old_path || ''), status: statusOf(c || {}), additions, deletions, patch };
+  // a renamed file's old path as GitHub names it (a diff discussion's old_path: service/areas/pulls.js)
+  const renamed = c?.renamed_file && c.old_path ? { previous_filename: String(c.old_path) } : {};
+  return { filename: String(c?.new_path || c?.old_path || ''), status: statusOf(c || {}), additions, deletions, patch, ...renamed };
 }
 
 // a commit's last pipeline status → the Commits tab's ci (no pipeline: passed, as a GitHub commit without checks)
@@ -51,16 +53,8 @@ function commitCi(status) {
  */
 function filesApi(t, read) {
   const get = (route) => { const c = gitlab.projectApiCommand(t, route); return read(c.cli, c.args); };
-  // every page of a list route (100 a page) until a page is not full
-  async function paged(route) {
-    const out = [];
-    for (let page = 1; page <= MAX_PAGES; page++) {
-      const got = list(await get(`${route}${route.includes('?') ? '&' : '?'}per_page=${PAGE}&page=${page}`));
-      out.push(...got);
-      if (got.length < PAGE) break;
-    }
-    return out;
-  }
+  // every page of a list route (paged.js)
+  const paged = (route) => readPages(get, route);
   const once = (cache, key, fn) => { if (!cache.has(key)) cache.set(key, fn()); return cache.get(key); };
   const infos = new Map();
   const diffs = new Map();
@@ -87,12 +81,12 @@ const isThread = (d) => list(d?.notes).some((n) => n?.resolvable);
 // a resolvable discussion → a GraphQL review thread node (path / line: its first note's position)
 function threadOf(d) {
   const resolvable = list(d.notes).filter((n) => n?.resolvable);
-  const pos = resolvable[0]?.position || {};
+  const place = gitlab.notePlace(resolvable[0]);
   return {
     id: String(d.id),
     isResolved: resolvable.every((n) => n.resolved === true),
-    path: pos.new_path || pos.old_path || null,
-    line: pos.new_line ?? pos.old_line ?? null,
+    path: place.file,
+    line: place.line,
     comments: { nodes: peopleNotes(d).map((n) => ({ id: String(n.id), author: { login: n.author?.username }, body: n.body, createdAt: n.created_at })) },
   };
 }
@@ -104,7 +98,7 @@ function latestReviewsOf(approvals, reviewers) {
   for (const r of list(reviewers)) {
     const login = r?.user?.username;
     if (!login || out.has(login)) continue;
-    if (r.state === 'requested_changes') out.set(login, 'CHANGES_REQUESTED');
+    if (gitlab.asksForChanges(r)) out.set(login, 'CHANGES_REQUESTED');
     else if (r.state === 'approved') out.set(login, 'APPROVED');
   }
   return [...out].map(([login, state]) => ({ author: { login }, state }));
@@ -121,9 +115,14 @@ async function readMrExtras(t, raw, reader) {
     const c = gitlab.projectApiCommand(t, route);
     return Promise.resolve().then(() => reader(c.cli, c.args)).catch((e) => { warn(route, e); return null; });
   };
+  // a list route, every page (paged.js): a long MR passes 100 discussions soon (each system note is one)
+  const pages = (route) => readPages((r) => {
+    const c = gitlab.projectApiCommand(t, r);
+    return Promise.resolve().then(() => reader(c.cli, c.args));
+  }, route).catch((e) => { warn(route, e); return null; });
   const mr = `merge_requests/${t.id}`;
   const [commits, discussions, approvals, reviewers] = await Promise.all([
-    get(`${mr}/commits?per_page=${PAGE}`), get(`${mr}/discussions?per_page=${PAGE}`), get(`${mr}/approvals`), get(`${mr}/reviewers`),
+    pages(`${mr}/commits`), pages(`${mr}/discussions`), get(`${mr}/approvals`), get(`${mr}/reviewers`),
   ]);
   const all = list(discussions);
   return {

@@ -39,6 +39,7 @@ const projects = require('../../domains/project/projects');
 const pullDetail = require('../../domains/run/pull-detail');
 const pullDrafts = require('../../domains/run/pull-drafts');
 const pullFiles = require('../../domains/run/pull-files');
+const pullGitlab = require('../../domains/run/pull-gitlab');
 const runs = require('../../domains/run/runs');
 const runPr = require('../../domains/run/run-pr');
 const machineActions = require('../../engine/machine-actions');
@@ -119,11 +120,15 @@ module.exports = (ctx) => {
   async function listed(projectId, url) {
     if (!projectList(projectId).length) throw clientError(`Project ${projectId} does not exist.`);
     const [project] = (await listPullRequests({ projectId })).projects;
-    if (project.error) throw clientError(`The pull requests of ${project.name} cannot be read: ${project.error}`);
+    const noun = nounOfUrl(url);
+    if (project.error) throw clientError(`The ${noun}s of ${project.name} cannot be read: ${project.error}`);
     const entry = Object.values(project.groups).flat().find((p) => p.url === url);
-    if (!entry) throw clientError(`${url} is not an open pull request of ${project.name}.`);
+    if (!entry) throw clientError(`${url} is not an open ${noun} of ${project.name}.`);
     return entry;
   }
+
+  // #230: the platform's words for the request `url` (merge request on GitLab, pull request otherwise)
+  const nounOfUrl = (url) => pullDetail.nounOf(parseTarget(url));
 
   // the live run waiting in this PR's monitor, if any
   const waitingRun = (entry) => {
@@ -137,7 +142,7 @@ module.exports = (ctx) => {
     const o = entry.mergeOptions || {};
     if (!(admin ? o.bypass : o.merge)) {
       const above = Number(entry.stack?.position) > 1;
-      return { merged: false, blockers: o.blockers || [], error: above ? 'stacked: merge the pull requests below it first' : `blocked: ${(o.blockers || []).join(', ') || 'not mergeable'}` };
+      return { merged: false, blockers: o.blockers || [], error: above ? `stacked: merge the ${nounOfUrl(url)}s below it first` : `blocked: ${(o.blockers || []).join(', ') || 'not mergeable'}` };
     }
     const rights = await runPr.readMergeRights({ url }, { reader: reader() });
     // the project's setting, as from a run (areas/runs.js mergeRunPr), except when a listed PR is stacked on this one
@@ -151,7 +156,7 @@ module.exports = (ctx) => {
   async function closePullRequest({ projectId, url } = {}) {
     const entry = await listed(projectId, url);
     if (waitingRun(entry)) return ctx.closeRunPr({ runId: entry.runId });
-    if (!entry.mergeOptions?.close) return { closed: false, error: 'the pull request cannot be closed from the app' };
+    if (!entry.mergeOptions?.close) return { closed: false, error: `the ${nounOfUrl(url)} cannot be closed from the app` };
     const r = await runPr.closePr({ url }, { run: runner });
     return { closed: !!r.closed, ...(r.error ? { error: r.error } : {}) };
   }
@@ -296,25 +301,43 @@ module.exports = (ctx) => {
   }
 
   // #230: GitLab has no review object: each draft comment is a diff discussion on its line (its position from the
-  // MR's diff_refs), approve is `glab mr approve`, the body a note. GitLab has no "request changes" call in glab or
-  // the REST API: said, with no call. Each posted comment leaves the draft; the first failure stops the rest.
+  // MR's diff_refs and its diff: diffPosition), approve is `glab mr approve`, the body a note posted last (a failed
+  // approve posts nothing: the retry never posts the body twice). GitLab has no "request changes" call in glab or the
+  // REST API: said, with no call. Each posted comment leaves the draft; the first failure stops the rest.
   async function gitlabReview({ t, p, url, kind, comments, text }) {
     if (kind === 'REQUEST_CHANGES') return { ok: false, error: 'GitLab has no "request changes" review from the app: leave a comment, or set it on GitLab.' };
     const posted = [];
     let r = { ok: true };
     if (comments.length) {
-      const refs = await mrDiffRefs(t);
+      const [refs, changes] = await Promise.all([mrDiffRefs(t), mrChanges(t)]);
       for (const c of comments) {
-        const position = { position_type: 'text', base_sha: refs.base, start_sha: refs.start, head_sha: refs.head, old_path: c.path, new_path: c.path, new_line: c.line };
+        const position = { position_type: 'text', base_sha: refs.base, start_sha: refs.start, head_sha: refs.head, ...diffPosition(changes, c) };
         r = await withJsonFile({ body: c.body, position }, (file) => write(p, 'comment on this line', gitlab.diffDiscussionCommand(t, file).args));
         if (!r.ok) break;
         posted.push(c.id);
       }
       pullDrafts.removeDraftComments(ctx.ws, url, posted);
     }
-    if (r.ok && text) r = await write(p, 'comment', gitlab.prCommentCommand({ target: repoUrl(t), n: String(t.id), text }).args);
     if (r.ok && kind === 'APPROVE') r = await write(p, 'approve', gitlab.requestApproveCommand(t).args);
+    if (r.ok && text) r = await write(p, 'comment', gitlab.prCommentCommand({ target: repoUrl(t), n: String(t.id), text }).args);
     return r;
+  }
+
+  // the MR's diffs (GitHub's file shape: pull-gitlab.js changeOf), [] when they cannot be read
+  async function mrChanges(t) {
+    return pullGitlab.filesApi(t, (cli, args) => Promise.resolve().then(() => (reader() || runPr.readJson)(cli, args))).pullFiles().catch(() => []);
+  }
+
+  // a draft comment on the new side's line → its diff position's paths and lines: the file's old path (a renamed
+  // file's), new_line on an added line, old_line too on an unchanged one (GitLab refuses it without: line_code can't be
+  // blank); a line the diff does not show keeps new_line only
+  function diffPosition(changes, c) {
+    const f = changes.find((x) => x.filename === c.path);
+    const line = f ? pullFiles.hunksOf(f.patch).flatMap((h) => h.lines).find((l) => l.new === Number(c.line)) : null;
+    return {
+      old_path: f?.previous_filename || c.path, new_path: c.path, new_line: c.line,
+      ...(line?.kind === 'context' && line.old != null ? { old_line: line.old } : {}),
+    };
   }
 
   // the MR's diff_refs (glab mr view), its head sha when GitLab gives none
@@ -344,9 +367,9 @@ module.exports = (ctx) => {
   async function sendPullRequestDraftToAgents({ projectId, url } = {}) {
     if (!projectList(projectId).length) throw clientError(`Project ${projectId} does not exist.`);
     const opened = runPr.runOfPull(runs.listRuns(ctx.ws.runs), url);
-    if (!opened) return { queued: false, error: 'No run opened this pull request: there are no agents to send the comments to.' };
+    if (!opened) return { queued: false, error: `No run opened this ${nounOfUrl(url)}: there are no agents to send the comments to.` };
     const run = waitingRun({ runId: opened.runId ?? opened.id });
-    if (!run) return { queued: false, error: 'The run that opened this pull request is not waiting in its PR monitor: resume it to send the comments.' };
+    if (!run) return { queued: false, error: `The run that opened this ${nounOfUrl(url)} is not waiting in its PR monitor: resume it to send the comments.` };
     const notes = pullDrafts.readDraft(ctx.ws, url).comments.filter((c) => c.to === 'agent');
     if (!notes.length) return { queued: false, error: 'The draft has no comment for the agents.' };
     const note = notes.map((c) => `- ${c.path}${c.line ? `:${c.line}` : ''}: ${c.body}`).join('\n');

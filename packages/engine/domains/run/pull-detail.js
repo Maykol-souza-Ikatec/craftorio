@@ -36,7 +36,7 @@ const path = require('path');
 const { parseTarget } = require('../../engine/probes');
 const github = require('@craftorio/shared/platforms/github');
 const gitlab = require('@craftorio/shared/platforms/gitlab');
-const { resolvePlatform } = require('@craftorio/shared/platforms');
+const { findPlatform, resolvePlatform } = require('@craftorio/shared/platforms');
 const { FIX_ROUNDS, foldFix, roundsTaken } = require('@craftorio/shared/pr-card');
 const {
   commitEntry,
@@ -85,13 +85,16 @@ function actorOf(login, fallback = UNKNOWN_ACTOR) {
 // gh's output refuses the account access (a read here, a write in service/areas/pulls.js: one rule for both)
 const isAccessDenied = (msg) => /not accessible|permission|forbidden|403|access/i.test(String(msg || ''));
 
-// a read's failure → why, in words
-function readError(e) {
+// a read's failure → why, in words; `noun`: the platform's (#230: merge request on GitLab)
+function readError(e, noun = 'pull request') {
   const msg = String(e?.message || e || '').trim();
-  if (/could not resolve to a pullrequest|not found|404/i.test(msg)) return `The pull request was not found: it may have been deleted (${msg}).`;
-  if (isAccessDenied(msg)) return `No access to this pull request: ${msg}`;
-  return `The pull request cannot be read: ${msg}`;
+  if (/could not resolve to a pullrequest|not found|404/i.test(msg)) return `The ${noun} was not found: it may have been deleted (${msg}).`;
+  if (isAccessDenied(msg)) return `No access to this ${noun}: ${msg}`;
+  return `The ${noun} cannot be read: ${msg}`;
 }
+
+// the request's noun of the target's platform (pull request when it is unknown)
+const nounOf = (t) => findPlatform(t?.platform)?.request?.noun || 'pull request';
 
 // a choice gate's answers that refuse (the bundled workflows' ids)
 const REFUSED_CHOICES = [
@@ -295,8 +298,9 @@ async function readPullDetail({ url, runs = [], runsDir = null, events = null, v
     const c = p.requestViewCommand(t, DETAIL_FIELDS);
     raw = (await reader(c.cli, c.args)) || {};
   } catch (e) {
-    return { error: readError(e) };
+    return { error: readError(e, nounOf(t)) };
   }
+  const changesError = (e) => readError(e, nounOf(t));
   const platform = resolvePlatform(t.platform).id;
   // #230: a GitLab MR's commits, notes, approvals, reviewers and discussions, in gh pr view's shape (pull-gitlab.js)
   let glThreads = null;
@@ -311,7 +315,7 @@ async function readPullDetail({ url, runs = [], runsDir = null, events = null, v
   const reviews = reviewsOf(raw);
   const r = runOfPull(runs, url);
   if (!r || !runsDir) {
-    const [rawThreads, checks, changes] = await Promise.all([threadsRead, checksRead, readPullChanges(t, raw, { reader, viewed, actorOf, readError })]);
+    const [rawThreads, checks, changes] = await Promise.all([threadsRead, checksRead, readPullChanges(t, raw, { reader, viewed, actorOf, readError: changesError })]);
     return { body, labels, reviewers, run: null, fixRounds: { used: 0, max: FIX_ROUNDS, tokens: 0 }, timeline: mergeTimeline(pullEvents(raw)), threads: threadsOf(rawThreads, null), reviews, checks, ...changes };
   }
   const evs = runEventsOfPull(r, runsDir, events);
@@ -319,7 +323,7 @@ async function readPullDetail({ url, runs = [], runsDir = null, events = null, v
   const fixes = fixesOf(evs, url);
   const run = { id: String(r.runId ?? r.id), workflow: r.workflow || null, issue: r.issues?.[0]?.number ?? null, gates };
   // #227: the files, diffs, commits and sinceReview from the platform; each file's fix round from the run's rounds
-  const [rawThreads, checks, changes] = await Promise.all([threadsRead, checksRead, readPullChanges(t, raw, { reader, viewed, actorOf, readError, rounds: fixes.rounds })]);
+  const [rawThreads, checks, changes] = await Promise.all([threadsRead, checksRead, readPullChanges(t, raw, { reader, viewed, actorOf, readError: changesError, rounds: fixes.rounds })]);
   return {
     body, labels, reviewers, run,
     fixRounds: { used: fixes.used, max: FIX_ROUNDS, tokens: fixes.tokens },
@@ -375,7 +379,7 @@ async function readPullDetailFiles({ url, commit = null, path: file = null, runs
   try {
     return await readPullFiles({ t, commit, path: file }, { reader, rounds, viewed });
   } catch (e) {
-    return { error: readError(e) };
+    return { error: readError(e, nounOf(t)) };
   }
 }
 
@@ -391,6 +395,7 @@ module.exports = {
   isAccessDenied,
   logExcerpt,
   mergeTimeline,
+  nounOf,
   readCheckLog,
   readError,
   readPullChecks,

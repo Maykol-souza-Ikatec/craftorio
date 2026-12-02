@@ -27,6 +27,7 @@ const fs = require('fs');
 const github = require('@craftorio/shared/platforms/github');
 const gitlab = require('@craftorio/shared/platforms/gitlab');
 const { findPlatform, resolvePlatform } = require('@craftorio/shared/platforms');
+const { readPages } = require('./paged');
 const pullGitlab = require('./pull-gitlab');
 const { parsePatch } = require('@craftorio/shared/unified-patch.js');
 const { writeJsonSafe } = require('../workspace/state-file');
@@ -37,9 +38,7 @@ const DIFF_KINDS = ['add', 'context', 'del'];
 const FILE_STATUSES = ['added', 'modified', 'removed', 'renamed'];
 const GH_CONCURRENCY = 6;
 const LARGE_LINES = 1000;
-const MAX_FILE_PAGES = 30; // GitHub lists at most 3000 files of a PR
 const NO_FILES = Object.freeze({ files: [], diffs: {}, commits: [], sinceReview: null });
-const PAGE = 100;
 const list = (v) => (Array.isArray(v) ? v : []);
 const sha7 = (s) => String(s || '').slice(0, 7);
 const ms = (s) => { const t = Date.parse(s); return Number.isNaN(t) ? null : t; };
@@ -139,16 +138,8 @@ function platformOf(t, reader) {
     const c = github.userCommand();
     try { return github.parseUser(await gh(c.cli, c.args)) || null; } catch { return null; }
   }
-  // the PR's files, page by page until a page is not full
-  async function pullFiles() {
-    const out = [];
-    for (let page = 1; page <= MAX_FILE_PAGES; page++) {
-      const got = list(await get(`${base}/pulls/${t.id}/files?per_page=${PAGE}&page=${page}`));
-      out.push(...got);
-      if (got.length < PAGE) break;
-    }
-    return out;
-  }
+  // the PR's files, page by page until a page is not full (paged.js)
+  const pullFiles = () => readPages(get, `${base}/pulls/${t.id}/files`);
   return { pullFiles, commit, filesOf, ci, owner };
 }
 
