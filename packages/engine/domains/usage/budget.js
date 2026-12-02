@@ -26,8 +26,8 @@ const round = (n) => Math.round((Number(n) || 0) * 100) / 100;
 const dayKey = (d = new Date(), timeZone = null) => TimeZone.dayKey(d, timeZone);
 const dayStart = (d = new Date(), timeZone = null) => new Date(TimeZone.startOfDay(d, timeZone));
 const usd = (n) => `$${round(n).toFixed(2).replace(/\.00$/, '')}`;
-// #143: the engine's messages are English, like the rest of them
-const tokensText = (n) => `${I18n.formatTokens(n, 'en')} tokens`;
+// #143: "1.2M tokens" (I18n.formatTokenCost); the engine's messages are English, like the rest of them
+const tokensText = (n) => I18n.formatTokenCost(n, 'en');
 const amount = (v) => (Number.isFinite(Number(v)) && Number(v) > 0 ? round(v) : null);
 const tokenAmount = (v) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Math.round(Number(v)) : null);
 
@@ -124,10 +124,13 @@ function pauseMessage(over, stage) {
 function raiseFor(settings, { period = 'day', unit = 'usd', spentUsd = 0, nextUsd = 0, spentTokens = 0, nextTokens = 0, night = null, now = new Date() }) {
   const b = budgetSettings(settings);
   const to = unit === 'tokens' ? Math.round((Number(spentTokens) || 0) + (Number(nextTokens) || 0)) + 1 : Math.ceil(round(spentUsd) + round(nextUsd) + 0.001);
-  const key = `${period === 'night' ? 'nightly' : 'daily'}${unit === 'tokens' ? 'Tokens' : 'Usd'}`;
+  const prefix = period === 'night' ? 'nightly' : 'daily';
+  const key = `${prefix}${unit === 'tokens' ? 'Tokens' : 'Usd'}`;
+  const [field, value] = period === 'night' ? ['night', night?.startedAt || null] : ['day', dayKey(now, settings?.timeZone)];
   const raised = { ...(b.raised || {}) };
-  if (period === 'night') Object.assign(raised, { night: night?.startedAt || null, [key]: to });
-  else Object.assign(raised, { day: dayKey(now, settings?.timeZone), [key]: to });
+  // a raise of an earlier day (or night) in the other unit must not come back under the new key
+  if (raised[field] !== value) delete raised[`${prefix}${unit === 'tokens' ? 'Usd' : 'Tokens'}`];
+  Object.assign(raised, { [field]: value, [key]: to });
   return { ...(settings?.budget || {}), raised };
 }
 
@@ -157,6 +160,7 @@ module.exports = {
   pauseMessage,
   raiseFor,
   spentSince,
+  tokensText,
   waived,
   waiverKey,
 };

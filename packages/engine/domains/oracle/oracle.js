@@ -75,6 +75,7 @@ const night = require('../night/night-watch');
 const { hold, ownerAlive } = require('../run/run-owner');
 const sessionCache = require('../session/session-cache');
 const { tokenFigure } = require('@craftorio/shared/session-cost');
+const { tokensText } = require('../usage/budget');
 
 const DEFAULT_MODEL = 'claude-opus-5-5';
 const DEFAULTS = Object.freeze({ dailyBudgetUsd: 20, dailyBudgetTokens: 0, compactAtTokens: 150000 });
@@ -402,7 +403,7 @@ function createOracle(/** @type {Record<string, any>} */ {
       if (day.unit === 'tokens') {
         return {
           reason: 'daily-budget', spentUsd: day.spentUsd, limitUsd: day.limitUsd, spentTokens: day.spentTokens, limitTokens: day.limitTokens, resumesAt: day.resumesAt,
-          text: `Paused by budget: the Oracle used ${I18n.formatTokens(day.spentTokens, 'en')} tokens today, its daily limit is ${I18n.formatTokens(day.limitTokens, 'en')} tokens. ${resumes}`,
+          text: `Paused by budget: the Oracle used ${tokensText(day.spentTokens)} today, its daily limit is ${tokensText(day.limitTokens)}. ${resumes}`,
         };
       }
       return {
@@ -568,7 +569,8 @@ function createOracle(/** @type {Record<string, any>} */ {
       // #244: whether the last turn started its session or resumed it (null: no turn in this session yet)
       sessionMode: st.sessionId && st.lastTurnAt ? (st.lastTurnFresh ? 'fresh' : 'resumed') : null, lastTurnAt: st.lastTurnAt || null,
       contextTokens: st.contextTokens || 0, compactAtTokens: s.compactAtTokens, compactNext: !!st.compactNext,
-      paused: day.paused, today: { spentUsd: day.spentUsd, limitUsd: day.limitUsd, resumesAt: day.resumesAt },
+      // #143: with a daily budget in tokens, its figures and the unit that paused it
+      paused: day.paused, today: { spentUsd: day.spentUsd, limitUsd: day.limitUsd, resumesAt: day.resumesAt, ...(day.limitTokens ? { spentTokens: day.spentTokens, limitTokens: day.limitTokens, unit: day.unit } : {}) },
       owner: ownerInfo(), memoryChars: memory().text.length, readAt: readJson(files().read, {}).readAt || null,
       nightWatch: nightState(),
     };

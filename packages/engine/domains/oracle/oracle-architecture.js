@@ -89,7 +89,8 @@ function estimateCost(saved) {
   // tokens only when a report recorded them (reports saved before #143 have none)
   return {
     usd: priced.length ? priced.reduce((sum, r) => sum + Number(r.costUsd), 0) / priced.length : null,
-    ...(counted.length ? { tokens: Math.round(counted.reduce((sum, r) => sum + tokenFigure(r.tokens).total, 0) / counted.length) } : {}),
+    // tokensBasis: how many reports the token mean comes from (basis: the US$ mean's, else the token one's)
+    ...(counted.length ? { tokens: Math.round(counted.reduce((sum, r) => sum + tokenFigure(r.tokens).total, 0) / counted.length), tokensBasis: counted.length } : {}),
     basis: priced.length || counted.length,
   };
 }

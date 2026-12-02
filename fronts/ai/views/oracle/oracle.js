@@ -63,6 +63,10 @@
   const inView = () => or.drawer || onDashboard() || !!or.window;
   const view = () => M.chatView({ messages: or.messages, service: or.service, pending: or.pending, error: or.error, drafts: or.drafts, open: inView() });
   const money = (n) => `$${(Number(n) || 0).toFixed(2)}`;
+  // #143: today's spending and cap ('' with no cap), in tokens (status today.spentTokens / limitTokens) or in US$
+  const budgetFigures = (d, tokens) => (tokens
+    ? { spent: I18n.formatTokenCost(d.spentTokens), limit: d.limitTokens ? I18n.formatTokenCost(d.limitTokens) : '' }
+    : { spent: money(d.spentUsd), limit: d.limitUsd ? money(d.limitUsd) : '' });
   const screen = () => (window.supervisorScreenContext ? window.supervisorScreenContext() : state.view || '');
 
   async function load() {
@@ -471,8 +475,8 @@
     + (or.error ? `<div class="sup-wmsg system error"><div class="sup-wmsg-meta">${t('oracle.now')}</div><div>${esc(or.error)}</div></div>` : '');
   function noticeHtml(v) {
     if (v.state === 'paused') {
-      const t = v.today || {};
-      return `<div class="oracle-notice-box"><span class="badge warn">${I18n.t('oracle.paused_by_budget')}</span> <span>${I18n.t('oracle.spent_spentusd_of_limitusd_today', { spentUsd: esc(money(t.spentUsd)), limitUsd: esc(money(t.limitUsd)) })} <a href="#" data-oracle-settings>${I18n.t('oracle.raise_it_in_settings')}</a>${I18n.t('oracle.or_it_resumes_tomorrow')}</span></div>`;
+      const f = budgetFigures(v.today || {}, v.today?.unit === 'tokens');
+      return `<div class="oracle-notice-box"><span class="badge warn">${I18n.t('oracle.paused_by_budget')}</span> <span>${I18n.t('oracle.spent_spentusd_of_limitusd_today', { spentUsd: esc(f.spent), limitUsd: esc(f.limit) })} <a href="#" data-oracle-settings>${I18n.t('oracle.raise_it_in_settings')}</a>${I18n.t('oracle.or_it_resumes_tomorrow')}</span></div>`;
     }
     if (v.state === 'unavailable') {
       const o = v.owner;
@@ -516,7 +520,9 @@
   // #23: the budget line in the interface's language
   function footHtml(v) {
     const today = v.today;
-    const budget = !today ? '' : today.limitUsd ? t('oracle.foot_budget', { spentUsd: money(today.spentUsd), limitUsd: money(today.limitUsd) }) : t('oracle.foot_no_cap', { spentUsd: money(today.spentUsd) });
+    // #143: a daily cap in tokens only (or the one that paused it) reads in tokens
+    const f = today ? budgetFigures(today, !!today.limitTokens && (today.unit === 'tokens' || !today.limitUsd)) : null;
+    const budget = !today ? '' : f.limit ? t('oracle.foot_budget', { spentUsd: f.spent, limitUsd: f.limit }) : t('oracle.foot_no_cap', { spentUsd: f.spent });
     return `${budget} ${devMode() ? t('oracle.foot_simulated') : t('oracle.foot_each_message')}`;
   }
 

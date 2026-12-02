@@ -17,12 +17,12 @@ function fmtTok(n) {
 }
 // approx (#72): the amount includes a cost the app does not know
 const fmtUsd = (n, approx = false) => `${approx ? '≈ ' : ''}$${(Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-// #143 Show costs in (settings.costUnit): tokens unless the user chose dollars, read on each draw so
-// the setting applies at once; fmtTokCost: a cost in tokens ("1.2M tokens", I18n.formatTokens)
-const costInTokens = () => (typeof state !== 'undefined' ? state?.settings?.costUnit : null) !== 'dollars';
-const fmtTokCost = (n, approx = false) => t('usage_widget.tokens_figure', { figure: `${approx ? '≈ ' : ''}${I18n.formatTokens(n)}` });
-// #143: a usage total's token figure (input + output, the cache left out) and its cost as the setting says
-const ioTok = (tk) => (Number(tk?.input) || 0) + (Number(tk?.output) || 0);
+// #143 Show costs in (settings.costUnit, I18n.costsInTokens): tokens unless the user chose dollars, read
+// on each draw so the setting applies at once; fmtTokCost: a cost in tokens (I18n.formatTokenCost)
+const costInTokens = () => I18n.costsInTokens(typeof state !== 'undefined' ? state?.settings : null);
+const fmtTokCost = (n, approx = false) => I18n.formatTokenCost(n, undefined, approx);
+// #143: a usage total's token figure (SessionCost.tokenFigure: input + output, the cache left out) and its cost as the setting says
+const ioTok = (tk) => SessionCost.tokenFigure(tk).total;
 const fmtCostOf = (tokens, usd, approx = false) => (costInTokens() ? fmtTokCost(tokens) : fmtUsd(usd, approx));
 // Parses "12.5", "12,5", "$50", "1.5M", "200k" (empty -> null, invalid -> NaN).
 function parseAmount(v) {
@@ -144,18 +144,22 @@ function renderUsageWidget() {
 
 // #206: today's (or tonight's, under the Night watch) spending against the budget, "$38 / $60 today":
 // shown when a budget is set or something was spent today; warn at 80 %, over at 100 %.
+// #143: a cap may be in US$ or in tokens (limitTokens): the period and the percent follow the cap's own
+// unit (both set: the nearer to its limit), as budget.js meterText picks the line
+const hasCap = (p) => !!(p?.limitUsd || p?.limitTokens);
+const capShare = (p) => Math.max(p.limitUsd ? p.spentUsd / p.limitUsd : 0, p.limitTokens ? (Number(p.spentTokens) || 0) / p.limitTokens : 0);
 function renderSpending(sp) {
   const el = $('#usage-widget-today');
-  const p = sp?.night?.limitUsd ? sp.night : sp?.day;
-  const show = !!p && (!!p.limitUsd || p.spentUsd > 0);
+  const p = hasCap(sp?.night) ? sp.night : sp?.day;
+  const show = !!p && (hasCap(p) || p.spentUsd > 0 || p.spentTokens > 0);
   el.classList.toggle('hidden', !show);
   if (!show) return;
-  const pct = p.limitUsd ? p.spentUsd / p.limitUsd : 0;
+  const pct = capShare(p);
   el.textContent = sp.text;
   el.className = `u-today mono${pct >= 1 ? ' st-over' : pct >= 0.8 ? ' st-warn' : ''}`;
   const night = p === sp.night;
   const raised = p.raised ? t('usage_widget.raised_for_this_period') : '';
-  const budget = !p.limitUsd ? t('usage_widget.no_budget_set') : night ? t('usage_widget.against_the_night_budget', { raised }) : t('usage_widget.against_the_daily_budget', { raised });
+  const budget = !hasCap(p) ? t('usage_widget.no_budget_set') : night ? t('usage_widget.against_the_night_budget', { raised }) : t('usage_widget.against_the_daily_budget', { raised });
   el.title = `${night ? t('usage_widget.spent_since_the_night_watch') : t('usage_widget.spent_today')}${budget}${p.estimated ? t('usage_widget.some_costs_are_estimated') : ''}.`;
 }
 

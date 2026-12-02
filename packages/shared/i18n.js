@@ -14,6 +14,7 @@
 // - formatNumber(n, lang?, options?), formatPercent(ratio, lang?), formatCost(usd, lang?, digits = 2):
 //   the language's separators; costs stay in US$ ('US$ 6,48' in Portuguese, '$6.48' in English);
 // - formatTokens(n, lang?): a token count, compact (950, 950k, 1.2M / 1,2M in Portuguese, #143);
+//   formatTokenCost(n, lang?, approx?): "1.2M tokens"; costsInTokens(settings): Settings › Show costs in;
 // - onChange(fn) / notify(): open screens redraw when the language changes (interface-language.js).
 // Browser: window.I18n and window.t, the catalogs read once with a sync request next to this file
 // (file:// and the server alike), the first language from localStorage 'interfaceLanguage' else
@@ -112,6 +113,10 @@
     if (Math.round(v / 100) < 10000) return `${one(Math.round(v / 100) / 10)}k`;
     return `${one(Math.round(v / 1e5) / 10)}M`;
   }
+  // #143: a cost in tokens, "1.2M tokens" ("≈ 1.2M tokens" when approx), and the one rule of Settings ›
+  // Show costs in (settings.costUnit): tokens unless the owner chose dollars (no settings: tokens)
+  const formatTokenCost = (n, lang, approx = false) => t('usage_widget.tokens_figure', { figure: `${approx ? '≈ ' : ''}${formatTokens(n, lang)}` }, lang);
+  const costsInTokens = (settings) => settings?.costUnit !== 'dollars';
 
   // open screens redraw when the language changes (packages/ui-kit/interface-language.js)
   const listeners = [];
@@ -121,9 +126,11 @@
   }
 
   const api = {
+    costsInTokens,
     formatCost,
     formatNumber,
     formatPercent,
+    formatTokenCost,
     formatTokens,
     getLanguage,
     languages,

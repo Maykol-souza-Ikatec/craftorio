@@ -9,6 +9,7 @@
 const I18n = require('@craftorio/shared/i18n');
 const agents = require('../../domains/agents/agents');
 const backlog = require('../../domains/backlog/backlog');
+const budget = require('../../domains/usage/budget');
 const live = require('../../domains/roadmap/live-roadmap');
 const notifier = require('../../domains/workspace/notifications');
 const productOwner = require('../../domains/po/product-owner');
@@ -58,7 +59,7 @@ module.exports = (ctx) => {
       const when = capped.period === 'night' ? 'tonight' : 'today';
       // #143: a token cap speaks in tokens
       const figures = capped.unit === 'tokens'
-        ? `${I18n.formatTokens(capped.spentTokens, 'en')} of ${I18n.formatTokens(capped.limitTokens, 'en')} tokens`
+        ? `${I18n.formatTokens(capped.spentTokens, 'en')} of ${budget.tokensText(capped.limitTokens)}`
         : `US$ ${capped.spentUsd.toFixed(2)} of US$ ${capped.limitUsd.toFixed(2)}`;
       record(projectId, { status: 'budget', message: `Live roadmap: the budget is reached (${figures} ${when}): no refill until it is raised.` }, p);
       return false;

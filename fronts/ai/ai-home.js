@@ -24,23 +24,30 @@
         detail: [g.where, g.count ? t('dashboard.error_count', { count: g.count }) : ''].filter(Boolean).join(' · '),
         button: { label: t('dashboard.diagnose'), attr: 'data-home-errors', value: String(g.fingerprint || '') },
       }));
+      // #143: a cap in US$ or in tokens (usage-widget.js hasCap / capShare), the detail in the unit of the nearer one
       const day = state.usage?.spending?.day;
-      const used = day?.limitUsd ? (Number(day.spentUsd) || 0) / day.limitUsd : 0;
+      const used = hasCap(day) ? capShare(day) : 0;
+      const byTokens = !!day?.limitTokens && (!day.limitUsd || (Number(day.spentTokens) || 0) / day.limitTokens >= (Number(day.spentUsd) || 0) / day.limitUsd);
       const usage = used >= BUDGET_WARN && viewRegistry.has('usage') ? [{
         kind: 'usage', order: 60, since: null,
         title: t('dashboard.budget_at_percent', { percent: Math.round(used * 100) }),
-        detail: t('dashboard.spent_of_budget_today', { spent: fmtUsd(day.spentUsd, day.estimated), budget: fmtUsd(day.limitUsd) }),
+        detail: t('dashboard.spent_of_budget_today', byTokens ? { spent: fmtTokCost(day.spentTokens), budget: fmtTokCost(day.limitTokens) } : { spent: fmtUsd(day.spentUsd, day.estimated), budget: fmtUsd(day.limitUsd) }),
         button: { label: t('dashboard.open_usage'), attr: 'data-home-usage', value: 'day' },
       }] : [];
       return [...errors, ...usage];
     },
     today(own, d) {
       const sp = state.usage?.spending;
-      const usd = (p) => (p ? `${p.estimated ? '≈ ' : ''}${fmtUsd(p.spentUsd)}` : '—');
+      // #143: in tokens (input + output, usage-widget.js ioTok) unless Settings › Show costs in says dollars
+      const tokens = costInTokens();
+      const usd = (p) => (!p ? '—' : tokens ? fmtTokCost(p.spentTokens) : `${p.estimated ? '≈ ' : ''}${fmtUsd(p.spentUsd)}`);
       const w = own.morning?.window;
       const inWatch = (r) => !r.mock && Date.parse(r.startedAt) >= Date.parse(w.from) && Date.parse(r.startedAt) <= Date.parse(w.to);
+      const watched = w ? (d.runs || []).filter(inWatch) : [];
+      const watchCost = tokens ? fmtTokCost(watched.reduce((a, r) => a + ioTok(r.tokens), 0))
+        : fmtUsd(watched.reduce((a, r) => a + (Number(r.costUsd) || 0), 0), watched.some((r) => r.costApprox));
       const watch = sp?.night ? [t('dashboard.cost_tonight'), usd(sp.night), t('dashboard.spent_by_real_runs_since_the_night')]
-        : w ? [t('dashboard.cost_of_the_last_watch'), fmtUsd((d.runs || []).filter(inWatch).reduce((a, r) => a + (Number(r.costUsd) || 0), 0), (d.runs || []).some((r) => inWatch(r) && r.costApprox)), t('dashboard.cost_of_the_real_runs_started_during')]
+        : w ? [t('dashboard.cost_of_the_last_watch'), watchCost, t('dashboard.cost_of_the_real_runs_started_during')]
           : [t('dashboard.cost_of_the_last_watch'), '—', t('dashboard.no_night_watch_ended_recently')];
       return [{ order: 20, label: watch[0], value: esc(watch[1]), title: watch[2] }];
     },
