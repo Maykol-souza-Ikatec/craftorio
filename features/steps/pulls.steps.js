@@ -23,9 +23,12 @@
 //                                      stacked pull request that is not the bottom one; never "pr-ask-fix" ("Ask
 //                                      for a fix") on a pull request no run opened. The list is read again after
 //                                      an action.
-// - data-testid="pulls-preview-empty"  with no open pull request at all (no search, no filter), it says "This
-//                                      project has no open pull request." (pulls.empty_none, "merge request" on
-//                                      GitLab); "No pull request matches these filters." stays for a search
+// - data-testid="pulls-preview-empty"  why the list is empty, in data-reason (the old list's pulls-empty reasons,
+//                                      carried over): "none" with no open pull request at all (no search, no
+//                                      filter): "This project has no open pull request." (pulls.empty_none,
+//                                      "merge request" on GitLab); "no_remote" (pulls.empty_no_remote), "no_cli"
+//                                      (pulls.empty_no_cli, the platform's CLI named), "no_project" (no project in
+//                                      the header); "No pull request matches these filters." stays for a search
 // - on the Run screen, the run's PR card (data-testid="pr-monitor-card") carries NEW
 //   data-testid="pr-open-pulls": it opens the PRs screen with that pull request's details open
 //
@@ -301,6 +304,7 @@ Then('the PRs screen says the project has no open pull request', async ({ e2e })
   const empty = screen(page).getByTestId('pulls-preview-empty');
   await expect(empty).toBeVisible({ timeout: READ_TIMEOUT });
   await expect(empty).toContainText(/no open pull request/i);
+  await expect(empty).toHaveAttribute('data-reason', 'none');
   await expect(screen(page).getByTestId('pulls-tab-preview')).toHaveCount(0);
 });
 

@@ -1,5 +1,5 @@
 // #226 the PRs screen's Preview tab (fronts/build/views/pulls/pulls-preview.js) draws a PR's details from the channel
-// pulls:detail instead of mock-data.js's fixture: the header (body, labels, a "GitHub ↗" link to the PR), the run's
+// pulls:detail (no sample fixture): the header (body, labels, a "GitHub ↗" link to the PR), the run's
 // panel (gates with who and when, fix rounds used / max) for a run's PR and none for a PR no run opened, the timeline
 // in the order the channel gives it with each event's actor, and the reason when a PR cannot be read.
 // The page is the real one (@craftorio/ui-kit/test/renderer-app-harness loads index.html's scripts in a vm sandbox;
@@ -9,7 +9,7 @@
 // The interface these tests assume (the developer implements it as named where the contract is silent):
 //   - window.api's method for pulls:detail is the contract's (packages/contract entry `pulls:detail`'s method; before
 //     `npm run contract` names it, the stub answers `pullRequestDetail`), called with the header's project and the
-//     selected PR's url (params projectId, url); it answers mock-data.js's details[number] shape, or { error }.
+//     selected PR's url (params projectId, url); it answers pulls:detail's schema (packages/engine/service/channels/pulls.js, DETAIL), or { error }.
 //   - The Details screen (the inbox's data-pp-act="details" on the selected PR, data-pp-act="select" data-number)
 //     draws, in #pulls-preview:
 //       data-testid="pull-detail-github"      an <a> with href = the PR's url (the "GitHub ↗" button)

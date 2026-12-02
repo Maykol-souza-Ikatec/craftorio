@@ -6,7 +6,7 @@
 // pulls-gh-fake-228.js: `gh pr view --json …` and the `gh api graphql` reviewThreads query), a finished run that
 // opened PR 11 and took one fix round on thread PRRT_T1 written to the workspace's runs (events.jsonl). Under the test
 // runner every service call is also checked against the channel's schema.result.
-// The contract is fronts/build/views/pulls/mock-data.js's header, details[number]:
+// The contract is pulls:detail's schema (packages/engine/service/channels/pulls.js, DETAIL):
 //   threads: [{ id, path, line, resolved, comments: [{ id, author, body, at, agent: { round } | null }] }]
 //   reviews: [{ id, author, state: CHANGES_REQUESTED | APPROVED | COMMENTED, body, at }]
 // The interface these tests assume (where the contract is silent; the developer implements it as named):

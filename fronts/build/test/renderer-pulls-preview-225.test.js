@@ -1,5 +1,5 @@
 // #225 the PRs screen's Preview tab (fronts/build/views/pulls/pulls-preview.js) draws its list from the channel
-// pulls:list (window.api.listPullRequests) instead of mock-data.js's fixture: the PRs, the state tabs with their
+// pulls:list (window.api.listPullRequests), no sample fixture: the PRs, the state tabs with their
 // counts, a state or a filter read again from the channel, the empty result and the platform's error said.
 // The page is the real one (@craftorio/ui-kit/test/renderer-app-harness loads index.html's scripts in a vm sandbox;
 // nothing is parsed, the tests read the markup strings the views produce); window.api.listPullRequests is stubbed.

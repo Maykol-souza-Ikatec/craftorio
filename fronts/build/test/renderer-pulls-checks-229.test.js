@@ -1,5 +1,5 @@
 // #229 the PRs screen's Preview tab (fronts/build/views/pulls/pulls-preview.js), a PR's Checks tab: drawn from
-// pulls:detail's checks (never mock-data.js's fixture), each check with its name, status, duration and a link to the
+// pulls:detail's checks (never a sample fixture), each check with its name, status, duration and a link to the
 // platform; a failed check shows its log excerpt; Rerun calls pulls:rerunCheck and repaints the statuses from its
 // answer; on a PR no run opened, "Open a fix run" calls pulls:fixRun with the PR's url and the check's name.
 // The page is the real one (@craftorio/ui-kit/test/renderer-app-harness loads index.html's scripts in a vm sandbox;
@@ -31,7 +31,7 @@ const PROJECTS = [{ id: 'shop', name: 'Shop', repo: 'https://github.com/acme/sho
 const SETTINGS = { setupDone: true, simulationMode: false, developerMode: false };
 // not a simulation-only app (the harness's default appInfo is one, which keeps Simulation mode on)
 const APP_INFO = { simulationOnly: false };
-// PR 909 is the one mock-data.js details (its fixture checks: lint, CodeQL, dependency review…): the channel's win
+// PR 909 was the former sample fixture's (checks lint, CodeQL, dependency review…; removed by #231): the channel's win
 const NUMBER = 909;
 const URL = `https://github.com/acme/shop/pull/${NUMBER}`;
 const methodOf = (channel, fallback) => contract.entries.find((e) => e.channel === channel)?.method || fallback;
@@ -111,13 +111,13 @@ test('#229 the Checks tab draws one row per check of pulls:detail, with its name
   assert.deepEqual(checkRows(app), [['ts-lint', 'fail'], ['unit-engine', 'pass'], ['e2e-chat', 'pending'], ['docs-site', 'skipping']]);
 });
 
-test('#229 the Checks tab draws the channel\'s checks, not the fixture\'s of mock-data.js', async () => {
+test('#229 the Checks tab draws the channel\'s checks, never a sample fixture\'s', async () => {
   const app = await openChecks();
   const words = text(box(app));
   assert.deepEqual([words.includes('unit-engine'), words.includes('CodeQL'), words.includes('dependency review')], [true, false, false]);
 });
 
-// (mock-data.js's 909 has neither 47 s nor 4 min: the durations shown are the channel's)
+// (neither 47 s nor 4 min is a sample value: the durations shown are the channel's)
 test('#229 each check shows its duration (47 s, 4 min)', async () => {
   const app = await openChecks();
   const words = text(box(app));

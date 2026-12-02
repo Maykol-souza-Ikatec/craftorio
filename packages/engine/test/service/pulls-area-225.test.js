@@ -1,5 +1,5 @@
 // #225 the channel pulls:list (channels/pulls.js, service/areas/pulls.js) takes a state, filters and a cursor, and
-// answers the contract of fronts/build/views/pulls/mock-data.js (counts per state, the PRs with their fields).
+// answers pulls:list's schema (packages/engine/service/channels/pulls.js: counts per state, the PRs with their fields).
 // Acceptance tests, written before the code. Seams: the service on a scratch workspace (./helpers makeService) with
 // one project on github.com/acme/shop and the platform's CLI through the host's readPrJson, the fake gh of
 // ../run/pulls-gh-fake-225.js. Under the test runner every service call is also checked against schema.result.

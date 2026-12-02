@@ -1,6 +1,6 @@
 // #225 the PRs screen lists merged and closed PRs too, with filters, counts and paging (run-pr.js listPulls).
 // Acceptance tests, written before the code; gh is the fake of ./pulls-gh-fake-225.js (its header lists the PRs).
-// The contract is fronts/build/views/pulls/mock-data.js's header (list):
+// The contract is pulls:list's schema (packages/engine/service/channels/pulls.js, PULL and PROJECT_PULLS):
 //   { projectId, repo, platform, counts: { open, merged, closed }, pulls: [Pull] }
 //   Pull: { number, title, url, author, bot, draft, state: open | merged | closed, head, base, createdAt, updatedAt,
 //           commits, changedFiles, additions, deletions, ci: { status, passed, total, failed }, review: { status, by },

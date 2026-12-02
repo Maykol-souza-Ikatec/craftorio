@@ -5,7 +5,7 @@
 // with one project on github.com/acme/shop, the platform's CLI through the host's readPrJson (the fake gh below), a
 // finished run that opened PR 11 written to the workspace's runs (events.jsonl, as pulls-area-812.test.js). Under
 // the test runner every service call is also checked against the channel's schema.result.
-// The contract is fronts/build/views/pulls/mock-data.js's header, details[number]:
+// The contract is pulls:detail's schema (packages/engine/service/channels/pulls.js, DETAIL):
 //   { body, labels: [name], reviewers: [{ login, state }],
 //     run: { id, workflow, issue, gates: [{ name, status: approved | passed | failed | waiting, by, at }] } | null,
 //     fixRounds: { used, max, tokens },

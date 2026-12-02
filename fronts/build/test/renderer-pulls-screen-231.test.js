@@ -71,21 +71,25 @@ const DETAIL = {
   threads: [], reviews: [], files: [], diffs: {}, checks: [], commits: [], sinceReview: null, reviewDraft: { comments: [] },
 };
 
-// the app with the PRs screen open (Simulation and Developer modes off); `pulls` the open PRs pulls:list answers;
-// `confirm` the answer to every confirmation; the confirmations asked and the toasts shown are recorded
-async function openScreen({ pulls = OPEN, confirm = true, api = {} } = {}) {
+// the app with the PRs screen open (Simulation and Developer modes off); `pulls` the open PRs pulls:list answers
+// (`after`: the open PRs it answers once a merge or a close went through; `answer`: the whole project answer instead);
+// `confirm` the answer to every confirmation; `storage` the page's storage (the header's project); the confirmations
+// asked and the toasts shown are recorded
+async function openScreen({ pulls = OPEN, after = null, answer = null, confirm = true, api = {}, storage = { 'craftorio.currentProject': 'shop' } } = {}) {
+  let acted = false;
   const byState = async (...args) => {
     const s = JSON.stringify(args);
-    return { projects: [project(s.includes('"merged"') ? MERGED : s.includes('"closed"') ? CLOSED : pulls)] };
+    if (answer) return { projects: [answer] };
+    return { projects: [project(s.includes('"merged"') ? MERGED : s.includes('"closed"') ? CLOSED : acted && after ? after : pulls)] };
   };
   const app = loadApp({
     api: {
       listProjects: async () => PROJECTS, listPullRequests: byState, getSettings: async () => SETTINGS, appInfo: async () => APP_INFO,
-      mergePullRequest: async () => ({ merged: true }), closePullRequest: async () => ({ closed: true }),
+      mergePullRequest: async () => { acted = true; return { merged: true }; }, closePullRequest: async () => { acted = true; return { closed: true }; },
       [DETAIL_METHOD]: async () => DETAIL, [methodOf('pulls:draft', 'pullRequestDraft')]: async () => ({ comments: [] }),
       ...api,
     },
-    storage: { 'craftorio.currentProject': 'shop' },
+    storage,
   });
   await app.boot();
   app.asked = [];
@@ -306,6 +310,90 @@ test('#231 a merged PR and a closed PR offer none of Merge, Merge ignoring prote
   assert.deepEqual([merged, closed], [[[601], []], [[701], []]]);
 });
 
+// ---- 2b. Merge and Close from a PR's Details -----------------------------------------------------------------------
+// (review of #231) the Details offer the same buttons; once the action went through the screen is back on the list,
+// read again (the PR gone from it), with no error, and the menu's count is read again. The count is the sidebar
+// entry's badge (pulls.js paintMenu: data-testid pulls-menu-count inserted into the entry, its text the number of
+// Need-you PRs): it reads 1 before (501) and 2 after (the platform now answers 502 and 503, both Need you).
+
+// the sidebar entry's badge as last drawn ('' when none was drawn)
+function menuCount(app) {
+  const inserted = (app.el('nav.sidebar .nav-item[data-view="pulls"]').inserted || []).map(([, html]) => String(html || ''));
+  const last = inserted.filter((h) => h.includes('data-testid="pulls-menu-count"')).pop() || '';
+  return text(last);
+}
+const AFTER = [pull(502), pull(503)];
+// opens the PR's Details (select it, then its Details button)
+async function openDetails(app, number) {
+  await select(app, number);
+  await press(app, 'pulls-preview-details');
+}
+
+test('#231 a PR\'s Details offer Merge, Merge ignoring protection and Close too', async () => {
+  const app = await openScreen();
+  await openDetails(app, 501);
+  const html = screenHtml(app);
+  assert.deepEqual([tagsOf(html, 'pull-detail-head').length, enabledActions(html)], [1, ['pr-merge', 'pr-merge-admin', 'pr-close']]);
+});
+
+test('#231 Merge from a PR\'s Details: the screen is back on the list read again (the PR gone), no error, the menu\'s count read again', async () => {
+  const app = await openScreen({ after: AFTER });
+  await openDetails(app, 501);
+  const countBefore = menuCount(app);
+  await press(app, 'pr-merge');
+  await app.settle(40);
+  const html = screenHtml(app);
+  const errors = ['pull-detail-error', 'pulls-preview-error'].map((id) => tagsOf(html, id).length);
+  assert.deepEqual(
+    [app.callsTo('mergePullRequest')[0] || null, tagsOf(html, 'pull-detail-head').length, entries(html), errors, countBefore, menuCount(app)],
+    [['shop', urlOf(501), false], 0, [502, 503], [0, 0], '1', '2'],
+  );
+});
+
+test('#231 Close from a PR\'s Details: asked first, then the screen is back on the list read again, no error, the menu\'s count read again', async () => {
+  const app = await openScreen({ after: AFTER });
+  await openDetails(app, 501);
+  await press(app, 'pr-close');
+  await app.settle(40);
+  const html = screenHtml(app);
+  const errors = ['pull-detail-error', 'pulls-preview-error'].map((id) => tagsOf(html, id).length);
+  assert.deepEqual(
+    [app.asked.length > 0, app.callsTo('closePullRequest')[0] || null, tagsOf(html, 'pull-detail-head').length, entries(html), errors, menuCount(app)],
+    [true, ['shop', urlOf(501)], 0, [502, 503], [0, 0], '2'],
+  );
+});
+
+// ---- 2c. the empty states (the old list's, kept) --------------------------------------------------------------------
+// (review of #231) pulls:list's reason and the header with no project each say why the list is empty, on the screen's
+// empty line: data-testid="pulls-preview-empty" with data-reason="none | no_remote | no_cli | no_project" (the old
+// list's pulls-empty data-reason, carried over), its text the catalog's (pulls.empty_none, pulls.empty_no_remote,
+// pulls.empty_no_cli with the platform's CLI, a "no project" line).
+
+const emptyOf = (app) => tagsOf(screenHtml(app), 'pulls-preview-empty')[0] || { attrs: {}, inner: '' };
+
+test('#231 no open PR at all: the empty line says so (data-reason none)', async () => {
+  const e = emptyOf(await openScreen({ pulls: [] }));
+  assert.deepEqual([e.attrs['data-reason'], e.inner], ['none', 'This project has no open pull request.']);
+});
+
+test('#231 a project with no remote: the empty line says to add one (data-reason no_remote), never "no open pull request"', async () => {
+  const e = emptyOf(await openScreen({ answer: { ...project([]), counts: null, reason: 'no_remote' } }));
+  assert.deepEqual([e.attrs['data-reason'], e.inner], ['no_remote', 'This project has no remote repository: add one in the project\'s settings to list its pull requests.']);
+});
+
+test('#231 no gh on the machine: the empty line names the CLI to install (data-reason no_cli)', async () => {
+  const e = emptyOf(await openScreen({ answer: { ...project([]), counts: null, reason: 'no_cli' } }));
+  assert.deepEqual([e.attrs['data-reason'], e.inner], ['no_cli', 'gh is not installed or not on the PATH: install it and sign in, then refresh.']);
+});
+
+test('#231 no project in the header: the empty line says so (data-reason no_project) and no project\'s PRs are read', async () => {
+  // no project at all (with one, the header picks it by itself)
+  const app = await openScreen({ storage: {}, api: { listProjects: async () => [] } });
+  const e = emptyOf(app);
+  const read = app.callsTo('listPullRequests').some((args) => typeof args[0] === 'string' && args[0]);
+  assert.deepEqual([e.attrs['data-reason'], /project/i.test(e.inner), /open pull request/i.test(e.inner), read], ['no_project', true, false, false]);
+});
+
 // ---- 3. the run's PR card opens the PR on the PRs screen ----------------------------------------------------------
 
 const RUN_PR = pull(42, { title: 'Run PR 42', runId: 'r231', group: 'agents' });
@@ -316,18 +404,19 @@ const MONITOR = {
 };
 const RUN_VIEW = { prMonitor: MONITOR, prFixes: [], run: { id: 'r231', status: 'running' } };
 
-// the app (PRs screen not open) with the Run screen's PR card of run r231 drawn
-async function openRunCard() {
+// the app (PRs screen not open) with the Run screen's PR card of run r231 drawn; `list` pulls:list's answer (its
+// arguments → the PRs), `view` the run's view
+async function openRunCard({ list = () => [pull(501), RUN_PR], view = RUN_VIEW } = {}) {
   const app = loadApp({
     api: {
       listProjects: async () => PROJECTS, getSettings: async () => SETTINGS, appInfo: async () => APP_INFO,
-      listPullRequests: async () => ({ projects: [project([pull(501), RUN_PR])] }),
+      listPullRequests: async (...args) => ({ projects: [project(list(JSON.stringify(args)))] }),
       [DETAIL_METHOD]: async () => ({ ...DETAIL, body: 'Body of the run PR.' }), [methodOf('pulls:draft', 'pullRequestDraft')]: async () => ({ comments: [] }),
     },
     storage: { 'craftorio.currentProject': 'shop' },
   });
   await app.boot();
-  app.sandbox.__runView = RUN_VIEW;
+  app.sandbox.__runView = view;
   app.run('window.PrMonitorCard.renderRun(window.__runView)');
   await app.settle(10);
   return app;
@@ -354,4 +443,22 @@ test('#231 the PR card\'s pr-open-pulls shows the PRs screen with that PR select
   const detailAsked = app.callsTo(DETAIL_METHOD).some((args) => JSON.stringify(args).includes(urlOf(42)));
   const head = tagsOf(html, 'pull-detail-head').length;
   assert.deepEqual([app.state().view, detailAsked, head, text(html).includes('Run PR 42')], ['pulls', true, 1, true]);
+});
+
+// (review of #231) a PR the run's card opens that is not among the open ones (merged since): the Details show its own
+// title and its state (Merged), never a placeholder title or "Open", and no Merge / Close. pulls:list answers it in
+// the Merged state, or to a search for its number (either way the screen may read it); pulls:detail has no title.
+test('#231 the run\'s card opens a merged PR (not in the open list): its Details show its title and Merged, and no Merge / Close', async () => {
+  const merged = pull(42, { title: 'Run PR 42', runId: 'r231', state: 'merged', group: 'others', next: { key: 'merged' }, mergedAt: '2026-11-30T10:00:00Z', mergedBy: 'ana', mergeOptions: { merge: false, bypass: false, close: false, blockers: [], ignores: [] } });
+  const list = (args) => (args.includes('"merged"') || /"search":"#?42"/.test(args) ? [merged] : [pull(501)]);
+  const app = await openRunCard({ list, view: { ...RUN_VIEW, prMonitor: { ...MONITOR, state: 'merged' } } });
+  await clickTag(app, tagsOf(runCard(app), 'pr-open-pulls')[0]);
+  await app.settle(40);
+  const html = screenHtml(app);
+  const head = tagsOf(html, 'pull-detail-head').length ? html.slice(html.indexOf('data-testid="pull-detail-head"')) : '';
+  const headText = text(head);
+  assert.deepEqual(
+    [app.state().view, tagsOf(html, 'pull-detail-head').length, headText.includes('Run PR 42'), /\bMerged\b/.test(headText), enabledActions(html)],
+    ['pulls', 1, true, true, []],
+  );
 });

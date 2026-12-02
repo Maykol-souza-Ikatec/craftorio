@@ -22,7 +22,7 @@
 //         `github` as the review's comments (path, line, body). After a successful post those comments leave the
 //         draft (the `agent` ones stay); a failed post keeps them. Nothing to post (no `github` comment, no body,
 //         event comment) → no gh call (a retry after a success posts nothing).
-//   The draft (fronts/build/views/pulls/mock-data.js reviewDraft: { comments: [{ path, line, body, to: agent | github }] }),
+//   The draft (pulls:draft's schema, packages/engine/service/channels/pulls.js DRAFT: { comments: [{ path, line, body, to: agent | github }] }),
 //   kept by the app per PR in the workspace folder (survives closing the screen and reloading the service):
 //   - pulls:draft       { projectId, url }                                  → { comments: [{ id, path, line, body, to }] }
 //   - pulls:draftAdd    { projectId, url, comment: { path, line, body, to } } → the draft (as pulls:draft), the comment with an id

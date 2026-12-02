@@ -1,6 +1,6 @@
 // #230 the MRs screen's list on GitLab (run-pr.js listPulls): the merge requests of a GitLab project by state (open,
 // merged, closed), with the same filters, counts and groups as GitHub's PRs (#225 / #812), the contract of
-// fronts/build/views/pulls/mock-data.js's header with platform 'gitlab'. Acceptance tests, written before the code;
+// pulls:list's schema (packages/engine/service/channels/pulls.js, PROJECT_PULLS) with platform 'gitlab'. Acceptance tests, written before the code;
 // glab is the fake of ./pulls-glab-fake-230.js (its header lists the MRs: open 11-16, merged 21-22, closed 31-32).
 // The interface these tests assume (as pulls-list-states-225.test.js):
 //   listPulls(projects, { reader, runs, hasCli, state, filters, cursor, limit })

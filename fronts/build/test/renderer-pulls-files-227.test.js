@@ -1,5 +1,5 @@
 // #227 the PRs screen's Preview tab (fronts/build/views/pulls/pulls-preview.js), a PR's Details: the Files changed
-// and Commits tabs draw the platform's files, diffs and commits from pulls:detail (not mock-data.js's fixture), a
+// and Commits tabs draw the platform's files, diffs and commits from pulls:detail (no sample fixture), a
 // file opens its diff with line numbers (one absent from the detail's diffs, a large one, loads through pulls:files
 // with its path), a commit shows only its changes (pulls:files with the commit), the "Since my review" toggle keeps
 // only what changed since the owner's last review, and the viewed mark goes through pulls:viewed.
@@ -11,7 +11,7 @@
 //   - window.api's methods are the contract's: pulls:detail's (pullRequestDetail), pulls:files' (before
 //     `npm run contract` names it, the stub answers `pullRequestFiles`) called (projectId, url, commit, path) in the
 //     contract's params order, pulls:viewed's (stub fallback `pullRequestFileViewed`) called (projectId, url, path,
-//     viewed). pulls:detail answers mock-data.js's details[number] with files, diffs, commits, sinceReview (or
+//     viewed). pulls:detail answers its schema (packages/engine/service/channels/pulls.js, DETAIL) with files, diffs, commits, sinceReview (or
 //     sinceReview null: the owner never reviewed).
 //   - The Details screen's tabs (existing: data-pp-act="tab" data-value="files" | "commits") draw, in #pulls-preview:
 //       data-testid="pull-file"          (Files changed tab) one per file of the detail (or of the chosen commit),
@@ -61,7 +61,7 @@ const pull = (number, extra = {}) => ({
 const PULLS = [pull(501)];
 const LIST = async () => ({ projects: [{ projectId: 'shop', name: 'Shop', platform: 'github', repo: 'https://github.com/acme/shop', error: null, reason: null, counts: { open: 1, merged: 0, closed: 0 }, pulls: PULLS, groups: { needYou: PULLS, waiting: [], others: [] }, nextCursor: null }] });
 
-// files whose paths mock-data.js does not have; lib/beta.js is large (absent from diffs)
+// files whose paths no sample had; lib/beta.js is large (absent from diffs)
 const FILES = [
   { path: 'lib/alpha.js', status: 'modified', additions: 7, deletions: 2, fixRound: 1, viewed: false },
   { path: 'lib/beta.js', status: 'added', additions: 30, deletions: 0, fixRound: null, viewed: false },

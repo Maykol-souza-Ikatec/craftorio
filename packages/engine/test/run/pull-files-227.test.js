@@ -6,7 +6,7 @@
 // project on github.com/acme/shop, the platform's CLI through the host's readPrJson (the fake gh below), a finished
 // run that opened PR 11 written to the workspace's runs (events.jsonl) with two fixed rounds carrying their commit.
 // Under the test runner every service call is also checked against the channel's schema.result.
-// The contract is fronts/build/views/pulls/mock-data.js's header, details[number]'s files, diffs, commits, sinceReview.
+// The contract is pulls:detail's schema (packages/engine/service/channels/pulls.js, DETAIL): files, diffs, commits, sinceReview.
 // The interface these tests assume (the developer implements it as named):
 //   - pulls:detail({ projectId, url }) ALSO answers
 //       files: [{ path, status: modified | added | removed | renamed, additions, deletions, fixRound, viewed }]
@@ -301,7 +301,7 @@ test('#227 pulls:files with a commit gives that commit\'s diffs, each naming the
   );
 });
 
-// ---- the agents' round per file (criterion 1, mock-data's fixRound) ----------------------------------------
+// ---- the agents' round per file (criterion 1, files[].fixRound) ----------------------------------------
 
 test('#227 a run\'s PR: each file names the fix round whose commit last touched it, null for the others', async (t) => {
   const { detail } = await setup(t);
