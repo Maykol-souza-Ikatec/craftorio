@@ -12,6 +12,7 @@ const {
   PULL_STATES,
 } = require('../../domains/run/run-pr');
 const {
+  CHECK_BUCKETS,
   COMMIT_CI,
   DIFF_KINDS,
   FILE_STATUSES,
@@ -101,6 +102,15 @@ const DIFF_LINE = shape({ kind: { type: 'string', enum: DIFF_KINDS }, old: ORNUL
 const DIFFS = { type: 'object', additionalProperties: shape({ commit: STRING, hunks: listOf(shape({ header: STRING, lines: listOf(DIFF_LINE) }, ['lines'])) }, ['hunks']) };
 const COMMITS = listOf(shape({ sha: STRING, message: STRING, author: STRING, at: STRING, ci: { type: 'string', enum: COMMIT_CI } }, ['sha']));
 const SINCE_REVIEW = orNull(shape({ commits: listOf(STRING), files: listOf(STRING) }, ['commits', 'files']));
+// #229: the PR's checks (durationSec null while one runs; log: a failed one's last lines, null when unread)
+const CHECKS = listOf(shape({
+  name: STRING,
+  bucket: { type: 'string', enum: CHECK_BUCKETS },
+  durationSec: ORNULL_INT,
+  url: STRING,
+  log: ORNULL_TEXT,
+}, ['name', 'bucket']));
+const CHECK_NAME = text(200, 'The check\'s name (checks[].name of pulls:detail).');
 const DETAIL = shape({
   body: ORNULL_TEXT,
   labels: listOf(STRING),
@@ -122,7 +132,8 @@ const DETAIL = shape({
   commits: COMMITS,
   sinceReview: SINCE_REVIEW,
   changesError: ORNULL_TEXT,
-}, ['labels', 'reviewers', 'run', 'fixRounds', 'timeline']);
+  checks: CHECKS,
+}, ['labels','reviewers', 'run', 'fixRounds', 'timeline']);
 const DETAIL_ERROR = shape({ error: STRING }, ['error']);
 // #228: the review actions' answers and the draft (domains/run/pull-drafts.js)
 const WRITE_RESULT = shape({ ok: FLAG, error: STRING }, ['ok']);
@@ -283,5 +294,28 @@ module.exports = (ctx) => [
     params: ['projectId', 'url'],
     schema: { params: args({ projectId: PROJECT_ID, url: URL_ARG }, ['projectId', 'url']), result: shape({ queued: FLAG, round: INT, error: STRING }, ['queued']) },
     fn: async (opts) => ctx.sendPullRequestDraftToAgents(opts),
+  },
+  // #229: reruns the failed jobs of a check's workflow run → { ok, checks } (the PR's checks read again) or { error }
+  {
+    channel: 'pulls:rerunCheck',
+    method: 'rerunPullRequestCheck',
+    params: ['projectId', 'url', 'name'],
+    schema: {
+      params: args({ projectId: PROJECT_ID, url: URL_ARG, name: CHECK_NAME }, ['projectId', 'url', 'name']),
+      result: oneOf(shape({ ok: FLAG, checks: CHECKS }, ['ok']), DETAIL_ERROR),
+    },
+    fn: async (opts) => ctx.rerunPullRequestCheck(opts),
+  },
+  // #229: "Open a fix run" on a failed check of a PR no run opened: the project's workflow for fixes on the PR's
+  // branch, the check's log as its task, through the normal start → { runId } or { error }
+  {
+    channel: 'pulls:fixRun',
+    method: 'startPullRequestFixRun',
+    params: ['projectId', 'url', 'name'],
+    schema: {
+      params: args({ projectId: PROJECT_ID, url: URL_ARG, name: CHECK_NAME }, ['projectId', 'url', 'name']),
+      result: oneOf(shape({ runId: STRING }, ['runId']), DETAIL_ERROR),
+    },
+    fn: async (opts) => ctx.startPullRequestFixRun(opts),
   },
 ];

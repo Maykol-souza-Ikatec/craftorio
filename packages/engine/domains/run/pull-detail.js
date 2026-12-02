@@ -21,6 +21,12 @@
 // agents' answer ({ round }) on a run's PR only: the run's reply text (run-pr.js isAgentReply) on a thread its fix
 // round asked for, posted after that ask; otherwise agent: null. Threads unread (no scope, GitLab) → []. The Review
 // shows #227's files and diffs.
+// #229: checks ({ name, bucket: pass | fail | pending | skipping, durationSec, url }) from statusCheckRollup (github.js
+// checkBucket, a skipped check told apart); a failed check also carries log: the last LOG_LINES lines of its failed
+// job's log (`gh run view <run> --job <job> --log-failed`, through the runner: the reader parses JSON), the job read
+// from the check's link (…/actions/runs/<run>/job/<job>); null when it cannot be read (the detail still answers).
+// readPullChecks reads only the checks and the PR's branch (headRefName: pulls:fixRun starts its run there), for
+// pulls:rerunCheck and pulls:fixRun. GitLab: checks [] for now.
 
 const path = require('path');
 const { parseTarget } = require('../../engine/probes');
@@ -45,6 +51,17 @@ const { runEvents } = require('./runs');
 
 // gh pr view's --json fields of the detail (glab mr view returns its whole JSON)
 const DETAIL_FIELDS = 'body,labels,author,createdAt,changedFiles,latestReviews,reviews,commits,comments,statusCheckRollup,headRefOid';
+// #229: what pulls:rerunCheck and pulls:fixRun read (readPullChecks): the checks and the PR's branch
+const CHECK_FIELDS = 'statusCheckRollup,headRefName';
+// #229: a check's bucket (github.js checkBucket's three, and skipping for a skipped check)
+const CHECK_BUCKETS = [
+  'fail',
+  'pass',
+  'pending',
+  'skipping',
+];
+// #229: how many lines of a failed check's log the detail keeps (its end: where the error is)
+const LOG_LINES = 40;
 const TIMELINE_KINDS = ['checks', 'comment', 'commit', 'fix_round', 'gate', 'opened', 'review', 'run_started'];
 const GATE_STATUSES = ['approved', 'failed', 'passed', 'waiting'];
 const APP = 'craftorio';
@@ -144,6 +161,50 @@ function pullEvents(raw) {
   return out;
 }
 
+// #229: one check of statusCheckRollup → its bucket (a skipped check run is skipping, not pass)
+const bucketOf = (c) => (String(c?.conclusion || '').toUpperCase() === 'SKIPPED' ? 'skipping' : github.checkBucket(c));
+
+// #229: a check's seconds from start to end; null while it runs (gh answers 0001-01-01 for no end)
+function durationOf(c, bucket) {
+  if (bucket === 'pending') return null;
+  const start = Date.parse(c?.startedAt);
+  const end = Date.parse(c?.completedAt);
+  return Number.isNaN(start) || Number.isNaN(end) || end < start ? null : Math.round((end - start) / 1000);
+}
+
+// #229: a check's link → its workflow run and job ({ run, job }), or null (a commit status, another CI)
+function checkRunOf(url) {
+  const m = /\/actions\/runs\/(\d+)\/job\/(\d+)/.exec(String(url || ''));
+  return m ? { run: m[1], job: m[2] } : null;
+}
+
+// #229: `gh run view --log-failed`'s text → its last LOG_LINES lines, without the job, step and time prefixes
+function logExcerpt(output) {
+  const lines = String(output || '').replace(/\r/g, '').split('\n')
+    .map((l) => l.split('\t').slice(l.split('\t').length >= 3 ? 2 : 0).join('\t'))
+    .map((l) => l.replace(/^\d{4}-\d\d-\d\dT[\d:.]+Z ?/, ''));
+  while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
+  return lines.length ? lines.slice(-LOG_LINES).join('\n') : null;
+}
+
+// #229: a failed check's log excerpt through the runner (cli, args) → { exit_code, output }; null when unread
+async function readCheckLog(t, check, run) {
+  const ids = checkRunOf(check.url);
+  if (!ids || !run) return null;
+  const args = ['run', 'view', ids.run, '--job', ids.job, '--log-failed', '--repo', `${t.host}/${t.repo}`];
+  const r = await Promise.resolve().then(() => run(github.cli, args)).catch(() => null);
+  return r && Number(r.exit_code) === 0 ? logExcerpt(r.output) : null;
+}
+
+// #229: the PR's checks [{ name, bucket, durationSec, url, log? }] (GitHub's JSON); `run` reads a failed one's log
+async function checksOf(t, raw, run) {
+  const checks = list(raw.statusCheckRollup).filter((c) => c && typeof c === 'object').map((c) => {
+    const bucket = bucketOf(c);
+    return { name: String(c.name || c.context || '?'), bucket, durationSec: durationOf(c, bucket), url: String(c.detailsUrl || c.targetUrl || '') };
+  });
+  return Promise.all(checks.map(async (c) => (c.bucket === 'fail' ? { ...c, log: await readCheckLog(t, c, run) } : c)));
+}
+
 // the run's events → timeline entries (started, gates, fix rounds)
 function runEventsOf(events, run, gates, fixes) {
   const out = [];
@@ -209,9 +270,9 @@ function mergeTimeline(...sides) {
 // (`events(runDir)` replaces the read: runs.js runEvents by default); `reader(cmd, args)` replaces the CLI (tests).
 /**
  * @param {{ url?: string, runs?: any[], runsDir?: string | null, events?: ((dir: string) => any[]) | null, viewed?: Set<string> }} [where]
- * @param {{ reader?: (cli: string, args: string[]) => Promise<any> }} [opts]
+ * @param {{ reader?: (cli: string, args: string[]) => Promise<any>, run?: ((cli: string, args: string[]) => Promise<any>) | null }} [opts]
  */
-async function readPullDetail({ url, runs = [], runsDir = null, events = null, viewed = new Set() } = {}, { reader = readJson } = {}) {
+async function readPullDetail({ url, runs = [], runsDir = null, events = null, viewed = new Set() } = {}, { reader = readJson, run: runner = null } = {}) {
   const t = parseTarget(url);
   if (!t || t.kind !== 'pr') return { error: `${JSON.stringify(String(url ?? ''))} is not a pull/merge request URL.` };
   let raw;
@@ -228,26 +289,48 @@ async function readPullDetail({ url, runs = [], runsDir = null, events = null, v
   const onGithub = resolvePlatform(t.platform).id === github.id;
   // the threads read in parallel with #227's files, diffs and commits (the threads read empty when they fail)
   const threadsRead = onGithub ? readThreads(t, reader) : Promise.resolve([]);
+  // #229: the checks and their failed logs, in parallel too
+  const checksRead = onGithub ? checksOf(t, raw, runner) : Promise.resolve([]);
   const reviews = onGithub ? reviewsOf(raw) : [];
   const r = runOfPull(runs, url);
   if (!r || !runsDir) {
-    const [rawThreads, changes] = await Promise.all([threadsRead, readPullChanges(t, raw, { reader, viewed, actorOf, readError })]);
-    return { body, labels, reviewers, run: null, fixRounds: { used: 0, max: FIX_ROUNDS, tokens: 0 }, timeline: mergeTimeline(pullEvents(raw)), threads: threadsOf(rawThreads, null), reviews, ...changes };
+    const [rawThreads, checks, changes] = await Promise.all([threadsRead, checksRead, readPullChanges(t, raw, { reader, viewed, actorOf, readError })]);
+    return { body, labels, reviewers, run: null, fixRounds: { used: 0, max: FIX_ROUNDS, tokens: 0 }, timeline: mergeTimeline(pullEvents(raw)), threads: threadsOf(rawThreads, null), reviews, checks, ...changes };
   }
   const evs = runEventsOfPull(r, runsDir, events);
   const gates = gatesOf(evs);
   const fixes = fixesOf(evs, url);
   const run = { id: String(r.runId ?? r.id), workflow: r.workflow || null, issue: r.issues?.[0]?.number ?? null, gates };
   // #227: the files, diffs, commits and sinceReview from the platform; each file's fix round from the run's rounds
-  const [rawThreads, changes] = await Promise.all([threadsRead, readPullChanges(t, raw, { reader, viewed, actorOf, readError, rounds: fixes.rounds })]);
+  const [rawThreads, checks, changes] = await Promise.all([threadsRead, checksRead, readPullChanges(t, raw, { reader, viewed, actorOf, readError, rounds: fixes.rounds })]);
   return {
     body, labels, reviewers, run,
     fixRounds: { used: fixes.used, max: FIX_ROUNDS, tokens: fixes.tokens },
     timeline: mergeTimeline(runEventsOf(evs, run, gates, fixes), pullEvents(raw)),
     threads: threadsOf(rawThreads, askedRounds(evs, url)),
     reviews,
+    checks,
     ...changes,
   };
+}
+
+// #229: a GitHub PR's checks (with the failed ones' logs) and its head branch → { checks, head } or { error } in words
+/**
+ * @param {{ url?: string }} [where]
+ * @param {{ reader?: (cli: string, args: string[]) => Promise<any>, run?: ((cli: string, args: string[]) => Promise<any>) | null }} [opts]
+ */
+async function readPullChecks({ url } = {}, { reader = readJson, run = null } = {}) {
+  const t = parseTarget(url);
+  if (!t || t.kind !== 'pr') return { error: `${JSON.stringify(String(url ?? ''))} is not a pull/merge request URL.` };
+  if (resolvePlatform(t.platform).id !== github.id) return { checks: [], head: null };
+  let raw;
+  try {
+    const c = github.requestViewCommand(t, CHECK_FIELDS);
+    raw = (await reader(c.cli, c.args)) || {};
+  } catch (e) {
+    return { error: readError(e) };
+  }
+  return { checks: await checksOf(t, raw, run), head: raw.headRefName ? String(raw.headRefName) : null };
 }
 
 // the events of the run `r` that opened a PR ([] when they cannot be read)
@@ -276,14 +359,18 @@ async function readPullDetailFiles({ url, commit = null, path: file = null, runs
 
 module.exports = {
   actorOf,
+  CHECK_BUCKETS,
+  checkRunOf,
   COMMIT_CI,
   DETAIL_FIELDS,
   DIFF_KINDS,
   FILE_STATUSES,
   GATE_STATUSES,
   isAccessDenied,
+  logExcerpt,
   mergeTimeline,
   readError,
+  readPullChecks,
   readPullDetail,
   readPullDetailFiles,
   REFUSED_CHOICES,

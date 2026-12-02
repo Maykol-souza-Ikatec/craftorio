@@ -267,8 +267,33 @@ if (process.env.CRAFTORIO_E2E_PR_FILE) {
     global.craftorioE2E.prActions.push({ action: 'review', number, event: review.event, comments });
     return { exit_code: 0, output: '{}' };
   };
+  // #229: a pull's checks (statusCheckRollup, each a GitHub Actions job: …/actions/runs/<run>/job/<job>, databaseId <job>)
+  const pullsOf = (answer) => (Array.isArray(answer.pulls) ? answer.pulls : [answer]);
+  const jobOf = (c) => Number(c.databaseId) || Number((/\/job\/(\d+)/.exec(String(c.detailsUrl || '')) || [])[1]);
+  const runOfCheck = (c) => Number((/\/actions\/runs\/(\d+)\//.exec(String(c.detailsUrl || '')) || [])[1]);
+  // #229: `gh run view <run> --job <job> --log[-failed]` answers that check's e2eLog; `gh run rerun <run> --failed`
+  // records { action: 'rerun', number, check } per failed check of that run and queues it again in the file
+  const onRunCommand = (args) => {
+    const answer = readAnswer();
+    const numberOf = (p) => (Array.isArray(answer.pulls) ? p.number : Number(answer.number) || null);
+    if (args[1] === 'view') {
+      const job = Number(flag(args, '--job'));
+      const check = pullsOf(answer).flatMap((p) => p.statusCheckRollup || []).find((c) => jobOf(c) === job);
+      return check?.e2eLog ? { exit_code: 0, output: check.e2eLog } : { exit_code: 1, output: `HTTP 404: Not Found (job ${job})` };
+    }
+    const run = Number(args.slice(2).find((a) => /^\d+$/.test(String(a))));
+    const pull = pullsOf(answer).find((p) => (p.statusCheckRollup || []).some((c) => runOfCheck(c) === run));
+    if (!pull) return { exit_code: 1, output: `HTTP 404: Not Found (run ${run})` };
+    if (pull.e2eWriteError) return { exit_code: 1, output: pull.e2eWriteError };
+    const failed = (c) => runOfCheck(c) === run && ['FAILURE', 'CANCELLED', 'TIMED_OUT'].includes(String(c.conclusion || '').toUpperCase());
+    for (const c of pull.statusCheckRollup.filter(failed)) global.craftorioE2E.prActions.push({ action: 'rerun', number: numberOf(pull), check: c.name });
+    const queued = (p) => ({ ...p, statusCheckRollup: p.statusCheckRollup.map((c) => (failed(c) ? { ...c, status: 'QUEUED', conclusion: null, completedAt: null } : c)) });
+    writeAnswer(Array.isArray(answer.pulls) ? withPull(answer, pull.number, queued) : queued(answer));
+    return { exit_code: 0, output: '' };
+  };
   const runPrCommand = async (_cmd, args = []) => {
     if (args[0] === 'api' && args[1] === 'graphql' && args.some((a) => /^thread=/.test(a))) return onThread(args);
+    if (args[0] === 'run' && (args[1] === 'view' || args[1] === 'rerun')) return onRunCommand(args);
     const pullWrite = args[0] === 'api' && args.map((a) => /^repos\/[^/]+\/[^/]+\/(pulls|issues)\/(\d+)\/(reviews|comments)$/.exec(a)).find(Boolean);
     if (pullWrite) return onPullWrite(args, pullWrite);
     const action = args[1];

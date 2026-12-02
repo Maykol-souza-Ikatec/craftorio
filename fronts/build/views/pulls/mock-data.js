@@ -34,9 +34,11 @@
 // and the review draft is pulls:draft / draftAdd / draftRemove (domains/run/pull-drafts.js, kept in the workspace):
 //   reviewDraft: { comments: [{ id, path, line, body, to: agent | github }] }, sent with pulls:submitReview or
 //   pulls:sendToAgents; replies and resolutions go through pulls:reply / pulls:resolveThread.
-// The Preview draws those parts from the channels, never from here (the review screen still falls back to them).
-// What is left here, details[number]'s:
-//   { checks: [{ name, bucket: pass | fail | pending | skipping, durationSec, url }] }
+// The checks are delivered (#229): pulls:detail also answers
+//   { checks: [{ name, bucket: pass | fail | pending | skipping, durationSec, url, log? }] }
+//       (log: a failed check's last lines, null when unread; Rerun is pulls:rerunCheck, "Open a fix run" pulls:fixRun).
+// The Preview draws those parts from the channels, never from here (the review screen still falls back to them):
+// details[number]'s checks below are sample data only.
 // Browser: window.PullsMockData = { details }.
 
 (() => {

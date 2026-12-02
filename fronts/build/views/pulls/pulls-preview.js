@@ -6,8 +6,10 @@
 // events), read when the Details open. #227: its files, diffs, commits and sinceReview too: the Files changed tab
 // (status, +/-, the owner's viewed mark through pulls:viewed, a file's diff with both line numbers; a large file's diff
 // read alone through pulls:files with its path), the Commits tab (message, author, age, CI; a commit shows only its
-// changes through pulls:files with its sha), "All changes" / "Since my review" over both. Checks still draw the
-// sample data of mock-data.js (window.PullsMockData) until their issue delivers them. #228: the review threads (all,
+// changes through pulls:files with its sha), "All changes" / "Since my review" over both. #229: the Checks tab draws
+// pulls:detail's checks (status, name linking to the platform, duration); a failed one shows its log's end, Rerun
+// (pulls:rerunCheck, statuses repainted) and on a PR no run opened "Open a fix run" (pulls:fixRun, the run shown; kept
+// while a failed check reruns); a refusal is said under the check. #228: the review threads (all,
 // resolved ones collapsed, an agent's answer marked with its round) and the reviews come from pulls:detail too;
 // a thread is answered (pulls:reply) and resolved (pulls:resolveThread) from the Requests tab, shown at once once
 // GitHub accepted it; a comment on a diff line goes to the review draft the app keeps (pulls:draft, draftAdd,
@@ -28,7 +30,7 @@
 //   Open the run / GitHub; a PR that cannot be read says why.
 // - Review: the changed files with the fix round that touched them, one file's diff with a comment for the agent or
 //   for GitHub, the review draft (send to the agents, request changes, approve).
-// Uses app.js globals (api, esc, errMsg, t, showToast, simulationMode), window.CurrentProject, window.PullsMockData,
+// Uses app.js globals (api, esc, errMsg, t, showToast, simulationMode, window.showRun), window.CurrentProject, window.PullsMockData,
 // window.PrCard (fmtK).
 // Browser: window.PullsPreview = { enabled, render }.
 
@@ -65,6 +67,8 @@
     composer: /** @type {{ path: string, line: number, to: string, body: string, error?: string } | null} */ (null),
     expanded: new Set(), replies: /** @type {Record<string, string>} */ ({}), threadError: /** @type {Record<string, string>} */ ({}),
     reviewKind: 'comment', reviewBody: '', reviewError: /** @type {string | null} */ (null), busy: false,
+    // #229: a check's last refusal (by name); the checks seen failed ("<url>\n<name>": rerun, they keep "Open a fix run")
+    checkError: /** @type {Record<string, string>} */ ({}), failedSeen: new Set(),
   };
 
   // #215: Simulation mode (Settings › Execution): a tab of sample data, not one of the 5 lab screens of Developer mode
@@ -104,9 +108,10 @@
 
   // #226: the parts pulls:detail gives (the rest still comes from the fixture, until their issues)
   // #227: and the files, diffs, commits and sinceReview (null: the owner never reviewed the PR); #228: threads, reviews
-  const LIVE_PARTS = ['body', 'labels', 'reviewers', 'run', 'fixRounds', 'timeline', 'commits', 'diffs', 'files', 'sinceReview', 'changesError', 'threads', 'reviews'];
-  // what a PR's details give: pulls:detail's parts once read (empty before), the fixture's checks (empty for a PR the
-  // fixture does not detail); #228: the review draft is pulls:draft's, never the fixture's
+  // #229: checks
+  const LIVE_PARTS = ['body', 'labels', 'reviewers', 'run', 'fixRounds', 'timeline', 'commits', 'diffs', 'files', 'sinceReview', 'changesError', 'threads', 'reviews', 'checks'];
+  // what a PR's details give: pulls:detail's parts once read (empty before), the fixture's for what the channel does
+  // not give yet; #228: the review draft is pulls:draft's, never the fixture's
   function detailOf(p) {
     const empty = { body: null, labels: [], reviewers: [], run: null, fixRounds: { used: 0, max: 3, tokens: 0 }, timeline: [], threads: [], reviews: [], files: [], diffs: {}, checks: [], commits: [], reviewDraft: { comments: [] }, sinceReview: { commits: [], files: [] } };
     const fixture = data().details[p.number] || {};
@@ -342,6 +347,35 @@
   const kind = (status) => ({ added: 'A', removed: 'D', renamed: 'R' })[status] || 'M';
   const duration = (s) => (s == null ? '…' : s < 60 ? L('sec', { count: s }) : L('min', { count: Math.round(s / 60) }));
 
+  // #229: a check's name as a safe piece of an id
+  const checkId = (name) => String(name).replace(/[^A-Za-z0-9_-]/g, '-');
+  const failedKey = (p, name) => `${p.url}\n${name}`;
+
+  // #229: the Checks tab: each check with its status, its name linking to the platform and its duration; a failed one
+  // with Log, Rerun, "Open a fix run" (a PR no run opened: its run takes the fix rounds otherwise) and its log's end
+  function checksTabHtml(p, d) {
+    if (!d.checks.length) return `<div class="pulls-tab-body"><p class="muted small">${esc(L('tab_empty'))}</p></div>`;
+    const off = ui.busy ? ' disabled' : '';
+    const fixable = !d.run && !p.runId;
+    const check = (c) => {
+      if (c.bucket === 'fail') ui.failedSeen.add(failedKey(p, c.name));
+      const id = checkId(c.name);
+      const name = esc(c.name);
+      const link = c.url
+        ? `<a class="text-cut" href="${esc(c.url)}" target="_blank" rel="noopener" title="${esc(L('check_link', { name: c.name }))}">${name}</a>`
+        : `<span class="text-cut">${name}</span>`;
+      const hasLog = c.bucket === 'fail' && c.log != null;
+      const logBtn = hasLog ? `<button type="button" class="btn sm" id="pp-check-log-${id}" data-testid="pulls-check-log-open" data-pp-act="check-log" data-name="${name}" aria-controls="pp-log-${id}">${esc(L('check_log'))}</button>` : '';
+      const rerun = c.bucket === 'fail' ? `<button type="button" class="btn sm" id="pp-check-rerun-${id}" data-testid="pulls-check-rerun" data-pp-act="check-rerun" data-name="${name}"${off}>${esc(L('check_rerun'))}</button>` : '';
+      const fix = fixable && (c.bucket === 'fail' || (c.bucket === 'pending' && ui.failedSeen.has(failedKey(p, c.name))))
+        ? `<button type="button" class="btn sm pulls-acc" id="pp-check-fix-run-${id}" data-testid="pulls-check-fix-run" data-pp-act="check-fix-run" data-name="${name}" title="${esc(L('check_fix_title'))}"${off}>${esc(L('check_fix_run'))}</button>` : '';
+      const log = hasLog ? `<pre class="pulls-check-log" id="pp-log-${id}" data-testid="pulls-check-log" data-name="${name}" tabindex="-1" aria-label="${esc(L('check_log_label', { name: c.name }))}">${esc(c.log)}</pre>` : '';
+      const error = ui.checkError[c.name] ? `<p class="pulls-error" role="alert">${esc(ui.checkError[c.name])}</p>` : '';
+      return `<div class="pulls-check"><div class="pulls-row" data-testid="pulls-check-row" data-name="${name}" data-bucket="${esc(c.bucket)}">${pill(BUCKET_TONE[c.bucket] || 'idle', L(`bucket.${c.bucket}`))}${link}<span class="muted small pulls-push">${esc(duration(c.durationSec))}</span>${logBtn}${rerun}${fix}</div>${log}${error}</div>`;
+    };
+    return `<div class="pulls-tab-body"><div class="pulls-rows">${d.checks.map(check).join('')}</div></div>`;
+  }
+
   function tabBodyHtml(p, d) {
     if (ui.tab === 'requests') {
       // #228: the threads are drawn whole above; the reviews asking for changes keep their request card
@@ -351,7 +385,7 @@
         <div class="pulls-pane-foot"><span class="muted small">${esc(L('rounds', { used: r.used, max: r.max, tokens: fmtK(r.tokens) }))}</span><span class="pulls-push"></span>${mockBtn('', 'accept_all')}${mockBtn('pulls-acc', 'new_round')}</div>`;
     }
     if (ui.tab === 'files') return filesTabHtml(d);
-    if (ui.tab === 'checks') return `<div class="pulls-tab-body">${rowsHtml(d.checks, (c) => `${pill(BUCKET_TONE[c.bucket] || 'idle', L(`bucket.${c.bucket}`))}<span class="text-cut">${esc(c.name)}</span><span class="muted small pulls-push">${esc(duration(c.durationSec))}</span>`)}</div>`;
+    if (ui.tab === 'checks') return checksTabHtml(p, d);
     if (ui.tab === 'commits') return commitsTabHtml(d);
     return `<div class="pulls-tab-body">${rowsHtml(d.run?.gates || [], (g) => `${pill(gateTone(g.status), L(`tag.${g.status}`))}<span>${esc(g.name)}</span><span class="muted small pulls-push">${esc(g.by)}</span>`)}</div>`;
   }
@@ -416,7 +450,8 @@
   function tabCount(p, d, tab) {
     if (tab === 'requests') return requestsOf(d).length;
     if (tab === 'files') return d.files.length || p.changedFiles || 0;
-    if (tab === 'checks') return `${p.ci.passed}/${p.ci.total}`;
+    // #229: the channel's checks once read (the list's CI line before)
+    if (tab === 'checks') return d.checks.length ? `${d.checks.filter((c) => c.bucket === 'pass').length}/${d.checks.length}` : `${p.ci.passed}/${p.ci.total}`;
     if (tab === 'gates') return d.run?.gates.length || 0;
     return d.commits.length;
   }
@@ -680,7 +715,7 @@
 
   // #228: another PR: what was being written and the last refusals belong to the previous one
   function resetWrites() {
-    Object.assign(ui, { file: null, composer: null, replies: {}, threadError: {}, reviewError: null, reviewBody: '', reviewKind: 'comment' });
+    Object.assign(ui, { file: null, composer: null, replies: {}, threadError: {}, reviewError: null, reviewBody: '', reviewKind: 'comment', checkError: {} });
     ui.expanded.clear();
   }
 
@@ -718,6 +753,33 @@
       }
     } else ui.threadError[id] = r.error || L('error', { error: '' });
     draw(box);
+  }
+
+  // #229: a failed check's Rerun (pulls:rerunCheck: the statuses repainted from its answer) or "Open a fix run"
+  // (pulls:fixRun: the run started opens in the Run screen); a refusal is said under the check, its status kept
+  async function checkAction(box, act, name) {
+    const p = selected();
+    if (!p || !name || ui.busy) return;
+    ui.busy = true;
+    delete ui.checkError[name];
+    draw(box);
+    const r = await attempt(() => (act === 'check-rerun'
+      ? api.rerunPullRequestCheck(projectOf(), p.url, name)
+      : api.startPullRequestFixRun(projectOf(), p.url, name)));
+    ui.busy = false;
+    if (act === 'check-fix-run' && r.runId) { draw(box); window.showRun(r.runId, { running: true }); return; }
+    if (act === 'check-rerun' && r.ok) {
+      if (Array.isArray(r.checks) && ui.detail && ui.detailFor === p.url) ui.detail.checks = r.checks;
+    } else ui.checkError[name] = r.error || L('error', { error: '' });
+    draw(box);
+  }
+
+  // #229: the checks' clicks → true when `act` was one of them (the log is open: Log focuses it, into view)
+  function checkClick(box, el, act) {
+    if (act === 'check-rerun' || act === 'check-fix-run') checkAction(box, act, el.dataset.name);
+    else if (act === 'check-log') /** @type {HTMLElement | null} */ (box.querySelector?.(`#pp-log-${checkId(el.dataset.name || '')}`))?.focus?.();
+    else return false;
+    return true;
   }
 
   // #228: the composer's comment → the draft (pulls:draftAdd)
@@ -815,7 +877,7 @@
     const { ppAct: act, value } = el.dataset;
     if (act === 'mock') { showToast(L('toast_title'), L('toast_detail')); return; }
     if (act === 'more') { load({ more: true }); return; }
-    if (writeClick(box, el, act, value)) return;
+    if (checkClick(box, el, act) || writeClick(box, el, act, value)) return;
     if (act === 'state' || act === 'filter') {
       if (act === 'state') ui.state = value;
       else ui.filters[el.dataset.filter] = value || '';

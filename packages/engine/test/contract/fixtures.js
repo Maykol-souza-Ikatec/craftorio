@@ -352,9 +352,12 @@ module.exports = {
   'pulls:draftRemove': { setup: project, arg: ({ projectId }) => ({ projectId, url: 'https://github.com/o/r/pull/1', id: 'no-such-comment' }), invalid: BAD_PROJECT },
   // #227: a URL that is no pull request answers { error } without reading the platform
   'pulls:files': { setup: project, arg: ({ projectId }) => ({ projectId, url: 'https://github.com/o/r/issues/1', path: 'a.js' }), invalid: BAD_PROJECT },
+  // #229: a URL that is no pull request is the client's error before any platform call (no rerun, no run started)
+  'pulls:fixRun': { setup: project, arg: ({ projectId }) => ({ projectId, url: 'https://github.com/o/r/issues/1', name: 'lint' }), status: 400, invalid: BAD_PROJECT },
   'pulls:list': { setup: project, arg: ({ projectId }) => ({ projectId }), invalid: BAD_PROJECT },
   'pulls:merge': { setup: project, arg: ({ projectId }) => ({ projectId, url: 'https://github.com/o/r/pull/1' }), status: 400, invalid: BAD_PROJECT },
   'pulls:reply': { setup: project, arg: ({ projectId }) => ({ projectId, url: 'https://github.com/o/r/issues/1', threadId: 'PRRT_contract', body: 'A contract reply' }), status: 400, invalid: BAD_PROJECT },
+  'pulls:rerunCheck': { setup: project, arg: ({ projectId }) => ({ projectId, url: 'https://github.com/o/r/issues/1', name: 'lint' }), status: 400, invalid: BAD_PROJECT },
   'pulls:resolveThread': { setup: project, arg: ({ projectId }) => ({ projectId, url: 'https://github.com/o/r/issues/1', threadId: 'PRRT_contract' }), status: 400, invalid: BAD_PROJECT },
   'pulls:sendToAgents': { setup: project, arg: ({ projectId }) => ({ projectId, url: 'https://github.com/o/r/pull/1' }), invalid: BAD_PROJECT },
   'pulls:submitReview': { setup: project, arg: ({ projectId }) => ({ projectId, url: 'https://github.com/o/r/issues/1', event: 'comment' }), status: 400, invalid: BAD_PROJECT },

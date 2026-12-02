@@ -1,5 +1,5 @@
 {
- "hash": "b093c3df851b",
+ "hash": "ae5998928138",
  "entries": [
   {
    "send": "agents-window:agent",
@@ -12767,6 +12767,45 @@
           "string",
           "null"
          ]
+        },
+        "checks": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "properties": {
+           "name": {
+            "type": "string"
+           },
+           "bucket": {
+            "type": "string",
+            "enum": [
+             "fail",
+             "pass",
+             "pending",
+             "skipping"
+            ]
+           },
+           "durationSec": {
+            "type": [
+             "integer",
+             "null"
+            ]
+           },
+           "url": {
+            "type": "string"
+           },
+           "log": {
+            "type": [
+             "string",
+             "null"
+            ]
+           }
+          },
+          "required": [
+           "name",
+           "bucket"
+          ]
+         }
         }
        },
        "required": [
@@ -13231,6 +13270,71 @@
    }
   },
   {
+   "channel": "pulls:fixRun",
+   "method": "startPullRequestFixRun",
+   "params": [
+    "projectId",
+    "url",
+    "name"
+   ],
+   "schema": {
+    "params": {
+     "type": "object",
+     "properties": {
+      "projectId": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 200,
+       "pattern": "^(?!\\.\\.?$)[^\\\\/\\u0000]+$",
+       "title": "project id",
+       "description": "A project id (projects/<projectId>.json)."
+      },
+      "url": {
+       "type": "string",
+       "maxLength": 500,
+       "description": "The pull/merge request's URL, as the list gave it."
+      },
+      "name": {
+       "type": "string",
+       "maxLength": 200,
+       "description": "The check's name (checks[].name of pulls:detail)."
+      }
+     },
+     "required": [
+      "projectId",
+      "url",
+      "name"
+     ]
+    },
+    "result": {
+     "oneOf": [
+      {
+       "type": "object",
+       "properties": {
+        "runId": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "runId"
+       ]
+      },
+      {
+       "type": "object",
+       "properties": {
+        "error": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "error"
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
    "channel": "pulls:list",
    "method": "listPullRequests",
    "params": [
@@ -13676,6 +13780,113 @@
      },
      "required": [
       "ok"
+     ]
+    }
+   }
+  },
+  {
+   "channel": "pulls:rerunCheck",
+   "method": "rerunPullRequestCheck",
+   "params": [
+    "projectId",
+    "url",
+    "name"
+   ],
+   "schema": {
+    "params": {
+     "type": "object",
+     "properties": {
+      "projectId": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 200,
+       "pattern": "^(?!\\.\\.?$)[^\\\\/\\u0000]+$",
+       "title": "project id",
+       "description": "A project id (projects/<projectId>.json)."
+      },
+      "url": {
+       "type": "string",
+       "maxLength": 500,
+       "description": "The pull/merge request's URL, as the list gave it."
+      },
+      "name": {
+       "type": "string",
+       "maxLength": 200,
+       "description": "The check's name (checks[].name of pulls:detail)."
+      }
+     },
+     "required": [
+      "projectId",
+      "url",
+      "name"
+     ]
+    },
+    "result": {
+     "oneOf": [
+      {
+       "type": "object",
+       "properties": {
+        "ok": {
+         "type": [
+          "boolean",
+          "null"
+         ]
+        },
+        "checks": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "properties": {
+           "name": {
+            "type": "string"
+           },
+           "bucket": {
+            "type": "string",
+            "enum": [
+             "fail",
+             "pass",
+             "pending",
+             "skipping"
+            ]
+           },
+           "durationSec": {
+            "type": [
+             "integer",
+             "null"
+            ]
+           },
+           "url": {
+            "type": "string"
+           },
+           "log": {
+            "type": [
+             "string",
+             "null"
+            ]
+           }
+          },
+          "required": [
+           "name",
+           "bucket"
+          ]
+         }
+        }
+       },
+       "required": [
+        "ok"
+       ]
+      },
+      {
+       "type": "object",
+       "properties": {
+        "error": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "error"
+       ]
+      }
      ]
     }
    }

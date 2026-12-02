@@ -115,6 +115,13 @@
 .pulls-rows { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
 .pulls-row { display: flex; gap: 10px; align-items: center; padding: 10px 14px; border-bottom: 1px solid #20242f; min-width: 0; }
 .pulls-row:last-child { border-bottom: none; }
+/* #229: a check (its row, a failed one's log excerpt and the last refusal of its Rerun / fix run) */
+.pulls-check { border-bottom: 1px solid #20242f; min-width: 0; }
+.pulls-check:last-child { border-bottom: none; }
+.pulls-check > .pulls-row { border-bottom: none; }
+.pulls-check-log { margin: 0 14px 10px; padding: 8px 10px; max-height: 240px; overflow: auto; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); font-family: var(--mono); font-size: 11px; line-height: 1.5; white-space: pre; color: var(--muted); }
+.pulls-check-log:focus-visible { outline: var(--focus-ring); }
+.pulls-check > .pulls-error { margin: 0 14px 10px; }
 .pulls-kind { font-family: var(--mono); font-size: 12px; font-weight: 700; width: 12px; flex: none; }
 .pulls-kind-M { color: #e3b55a; } .pulls-kind-A { color: var(--green); } .pulls-kind-D { color: var(--red); }
 /* #228: review threads (resolved ones collapsed), their comments, reply and resolve */
