@@ -14,8 +14,9 @@
 //   data-testid="run-chat-gate";
 // - the orchestrator's folded lines: a <details data-testid="run-chat-events"> in the orchestrator's message;
 // - the scroller #rc-scroll and its button "Jump to latest" (#rc-jump).
-// "The same one on the screen" is a black-box check from the page: the step writes a data-e2e-* attribute
-// on the element and later looks for it; an element drawn again (outerHTML) loses it.
+// "The same one on the screen" is a black-box check from the page: the step sets a JS property (MARK) on the
+// element node and later looks for it; an element drawn again (a new node) has none. A property, not an
+// attribute: the page's in-place update may sync a node's attributes with its html, never its properties.
 
 const { expect } = require('@playwright/test');
 const { When, Then } = require('./fixtures');
@@ -29,30 +30,32 @@ const scroller = (page) => page.locator('#view-runchat:not(.hidden) #rc-scroll')
 const jumpButton = (page) => page.locator('#view-runchat:not(.hidden)').getByRole('button', { name: 'Jump to latest', exact: true });
 // the agents' turns and the gate: their number grows as the run goes on
 const progress = (page) => chat(page).locator('[data-testid="run-chat-turn"], [data-testid="run-chat-gate"]');
+// the property a step sets on a node to find the same node later (page.evaluate runs in the page's world)
+const MARK = '__e2e206';
 
 When('I expand the first list of the orchestrator\'s events in the run chat', async ({ e2e }) => {
   const events = chat(e2e.window).getByTestId('run-chat-events').filter({ visible: true }).first();
   await expect(events).toBeVisible({ timeout: GATE_TIMEOUT });
   await events.locator('summary').click();
   await expect(events).toHaveJSProperty('open', true);
-  await events.evaluate((el) => el.setAttribute('data-e2e-expanded', '1'));
+  await events.evaluate((el, mark) => { el[mark] = 'expanded'; }, MARK);
   e2e.progressAtMark = await progress(e2e.window).count();
 });
 
 When('I note the messages in the run chat and their avatars', async ({ e2e }) => {
   const box = chat(e2e.window);
   await expect(box.locator(':scope > .rc-m').first()).toBeVisible({ timeout: GATE_TIMEOUT });
-  e2e.notedMessages = await box.evaluate((root) => {
+  e2e.notedMessages = await box.evaluate((root, mark) => {
     let n = 0;
     for (const msg of root.querySelectorAll(':scope > .rc-m')) {
       const avatar = msg.querySelector(':scope > .rc-av, :scope > .rc-who');
       if (!avatar) continue;
-      msg.setAttribute('data-e2e-message', String(n));
-      avatar.setAttribute('data-e2e-avatar', String(n));
+      msg[mark] = `message-${n}`;
+      avatar[mark] = `avatar-${n}`;
       n += 1;
     }
     return n;
-  });
+  }, MARK);
   expect(e2e.notedMessages, 'the run chat shows messages with an avatar').toBeGreaterThan(0);
   e2e.progressAtMark = await progress(e2e.window).count();
 });
@@ -67,22 +70,25 @@ When('more of the run\'s messages arrive, up to its gate card', async ({ e2e }) 
 });
 
 Then('the list of the orchestrator\'s events I expanded is still open, the same one on the screen', async ({ e2e }) => {
-  const expanded = chat(e2e.window).locator('[data-testid="run-chat-events"][data-e2e-expanded]');
-  await expect(expanded, 'the expanded list was not drawn again').toHaveCount(1);
-  await expect(expanded).toHaveJSProperty('open', true);
-  await expect(expanded).toBeVisible();
+  const found = await chat(e2e.window).evaluate((root, mark) => {
+    const lists = [...root.querySelectorAll('[data-testid="run-chat-events"]')].filter((el) => el[mark] === 'expanded');
+    const el = lists[0];
+    return { count: lists.length, open: Boolean(el?.open), visible: Boolean(el && el.isConnected && el.getClientRects().length) };
+  }, MARK);
+  expect(found, 'the expanded list was not drawn again: the same node, still open and on the screen').toEqual({ count: 1, open: true, visible: true });
 });
 
 Then('every message I noted is still the same one on the screen, with the same avatar', async ({ e2e }) => {
-  const kept = await chat(e2e.window).evaluate((root, n) => {
+  const kept = await chat(e2e.window).evaluate((root, { n, mark }) => {
+    const all = [...root.querySelectorAll('*')];
     const out = [];
     for (let i = 0; i < n; i += 1) {
-      const msg = root.querySelector(`[data-e2e-message="${i}"]`);
-      const avatar = msg?.querySelector(`[data-e2e-avatar="${i}"]`);
+      const msg = all.find((el) => el[mark] === `message-${i}`);
+      const avatar = msg && [...msg.querySelectorAll('*')].find((el) => el[mark] === `avatar-${i}`);
       out.push({ i, message: Boolean(msg), avatar: Boolean(avatar), text: (msg?.innerText || '').slice(0, 60) });
     }
     return out;
-  }, e2e.notedMessages);
+  }, { n: e2e.notedMessages, mark: MARK });
   const redrawn = kept.filter((k) => !k.message || !k.avatar);
   expect(redrawn, `messages or avatars drawn again: ${JSON.stringify(redrawn)}`).toEqual([]);
 });
