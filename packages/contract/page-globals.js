@@ -60,6 +60,7 @@ var api;
 /** @type {PageObject} */ var BacklogPoOptions;
 /** @type {PageObject} */ var BacklogPoReorganize;
 /** @type {PageObject} */ var BacklogRoadmap;
+/** @type {PageObject} */ var BacklogSimulated;
 /** @type {PageFunction} */ var builderContext;
 /** @type {PageObject} */ var ChainPicker;
 /** @type {PageObject} */ var CurrentProject;

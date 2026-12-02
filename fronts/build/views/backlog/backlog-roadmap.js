@@ -563,10 +563,11 @@
     const editingNow = !locked && editing === x.id;
     const open = editingNow || openRows.has(x.id);
     const sid = v ? pillStatus(x, v.est) : refused ? 'failed_to_start' : chipStatus(x);
-    const titles = issues.map((i) => {
-      const label = RoadmapModel.issueLabel(i), own = RoadmapModel.isLocalRef(i) ? null : byNumber?.get(i.number), title = i.title && i.title !== `#${i.number}` && i.title !== label ? i.title : ''; // #207: L-n
+    const owns = issues.map((i) => byNumber?.get(RoadmapModel.isLocalRef(i) ? RoadmapModel.issueKey(i) : i.number)); // #207: L-n
+    const titles = issues.map((i, k) => {
+      const label = RoadmapModel.issueLabel(i), own = owns[k], name = i.title || (RoadmapModel.isLocalRef(i) ? own?.title : ''), title = name && name !== `#${i.number}` && name !== label ? name : '';
       const text = i.url ? `<a class="rm-title" href="${esc(i.url)}" target="_blank" rel="noopener" draggable="false">${esc(title || t('backlog_roadmap.open_the_issue'))}</a>` : `<span class="rm-title">${esc(title)}</span>`;
-      return `<li class="rm-issue"${locked || editingNow ? '' : ` draggable="true" data-drag-issue="${i.number}" data-from="${esc(x.id)}"`} title="${esc(`${label} ${title}`.trim())}"><span class="rm-num mono" data-testid="roadmap-item-issue-id">${esc(label)}</span>${text}${window.BacklogOutside?.badge(own || i) || ''}</li>`;
+      return `<li class="rm-issue"${locked || editingNow ? '' : ` draggable="true" data-drag-issue="${i.number}" data-from="${esc(x.id)}"`} title="${esc(`${label} ${title}`.trim())}"><span class="rm-num mono" data-testid="roadmap-item-issue-id">${esc(label)}</span>${text}${window.BacklogOutside?.badge(own || i) || ''}${window.BacklogSimulated?.cardBadge([own]) || ''}</li>`;
     }).join('');
     const count = 1 < issues.length ? `<span class="rm-issues-foot muted" data-testid="roadmap-issues-foot">${plural(issues.length, 'backlog_roadmap.issues_count')}</span>` : '';
     const error = x.error ? `<div class="small rm-error ${x.status === 'failed' || refused ? 'error' : 'muted'}${r.pausedBy === x.id ? ' rm-error-paused' : ''}" title="${esc(x.error)}">${esc(x.error)}${refused
@@ -1011,7 +1012,8 @@
     const v = { epic: view.epic || '', showAll: !!view.showAll, since, rangeMs, runs: rv.runs };
     const key = `${view.project || ''}|${v.showAll ? 'all' : 'planned'}|${since}|${v.epic}|${rv.choice}`;
     if (pages.key !== key) pages = { key, more: 0, earlier: 0, fresh: true };
-    const byNumber = new Map((data?.issues || []).map((i) => [i.number, i]));
+    // #38: a local issue also under its key ("L-<n>"), so its card finds its title and its `simulated` mark
+    const byNumber = new Map((data?.issues || []).flatMap((i) => [[i.number, i], ...(RoadmapModel.isLocalRef(i) ? [[RoadmapModel.issueKey(i), i]] : [])]));
     const { scoped, current, next } = RoadmapModel.highlight(r); // #141, #552: the running stage is current, the first open one Next
     const offStages = r.stages.filter((s) => s.disabled);
     const offOpen = offStages.filter(RoadmapModel.hasUnfinished);

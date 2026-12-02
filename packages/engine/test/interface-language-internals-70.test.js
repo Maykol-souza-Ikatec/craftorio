@@ -107,8 +107,9 @@ test('#70 the preview message in pt-BR carries the whole command, the kept folde
   });
   const remote = await preview('https://github.com/example/repo');
   assert.equal(remote.message.text, `**Prévia** (simulada): nada foi registrado. O app rodaria \`${remote.command}\` e depois colocaria a issue no epic #5 Run reports.`);
+  // #38: with no repository, a simulated Create files a simulated local issue instead of previewing (no epic placed)
   const local = await preview(null);
-  assert.match(local.message.text, /^\*\*Prévia\*\* .*backlog local.*#5 Run reports\.$/);
+  assert.equal(local.preview, false);
+  assert.match(local.message.text, /^Registrada #1 no backlog local: Export\. .*simulada/);
   I18n.setLanguage('en');
-  assert.equal((await preview(null)).message.text, `**Preview** (simulated): nothing was filed. The app would ${local.command}, then place the issue in the epic #5 Run reports.`);
 });

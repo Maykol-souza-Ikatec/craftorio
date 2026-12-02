@@ -1,5 +1,5 @@
 {
- "hash": "f0fb8aa2b3c3",
+ "hash": "5b7b70cc0b25",
  "entries": [
   {
    "send": "agents-window:agent",
@@ -2575,6 +2575,38 @@
   {
    "event": "backlog:changed",
    "method": "onBacklogChanged"
+  },
+  {
+   "channel": "backlog:clear-simulated",
+   "method": "clearSimulatedIssues",
+   "params": [
+    "projectId"
+   ],
+   "schema": {
+    "params": {
+     "type": "object",
+     "properties": {
+      "projectId": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 200,
+       "pattern": "^(?!\\.\\.?$)[^\\\\/\\u0000]+$",
+       "title": "project id",
+       "description": "A project id (projects/<projectId>.json)."
+      }
+     },
+     "required": [
+      "projectId"
+     ]
+    },
+    "result": {
+     "type": [
+      "object",
+      "null"
+     ],
+     "description": "The Backlog: issues with their runs, the queue, the roadmap (null before the first sync)."
+    }
+   }
   },
   {
    "channel": "backlog:close-issue",

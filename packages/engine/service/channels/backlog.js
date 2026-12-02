@@ -4,6 +4,7 @@
 // E2E hook (simulation only): CRAFTORIO_E2E_ISSUES_FAIL=disabled|network (#845, e2eIssuesFail).
 // #35: a project with no remote has a local backlog: New issue / edit / close, archive and restore of its issues stay
 // in the workspace, its sync reads nothing; backlog:file-local files them once a repository was added.
+// #38: backlog:clear-simulated removes the simulated local issues (filed in simulation) in one action.
 
 const path = require('path');
 const backlog = require('../../domains/backlog/backlog');
@@ -11,6 +12,7 @@ const localBacklog = require('../../domains/backlog/local-backlog');
 const refreshes = require('../../domains/backlog/backlog-refresh');
 const simulation = require('../../engine/simulation');
 const projects = require('../../domains/project/projects');
+const roadmaps = require('../../domains/roadmap/roadmap');
 const runs = require('../../domains/run/runs');
 const workspace = require('../../domains/workspace/workspace');
 const RoadmapModel = require('@craftorio/shared/roadmap-model');
@@ -339,6 +341,18 @@ module.exports = (ctx) => {
       params: ['projectId', 'number'],
       schema: { params: args({ projectId: PROJECT_ID, number: ISSUE_NUMBER }, ['projectId', 'number']), result: BACKLOG },
       fn: ({ projectId, number }) => localChange(projectId, (id) => localBacklog.closeLocalIssue(ctx.ws.backlog, id, Number(number))),
+    },
+    // #38: the simulated local issues (filed in simulation on a project with no remote) go in one action, and leave
+    // the roadmap items not started
+    {
+      channel: 'backlog:clear-simulated',
+      method: 'clearSimulatedIssues',
+      params: ['projectId'],
+      schema: { params: ON_PROJECT, result: BACKLOG },
+      fn: ({ projectId }) => localChange(projectId, (id) => {
+        const gone = localBacklog.clearSimulatedIssues(ctx.ws.backlog, id);
+        if (gone.length) roadmaps.dropIssues(ctx.ws.backlog, id, gone.map((number) => RoadmapModel.issueKey({ number, local: true })), { alive: ctx.runAlive });
+      }),
     },
     // #35: a repository added later: the local issues are kept until the owner files them on its platform. `preview`
     // names them and the commands and runs nothing; a filing (the owner's click; refused in simulation-only) runs

@@ -243,6 +243,7 @@ const UNCHECKED = [
   'fronts/build/views/backlog/backlog-roadmap-merge-wait.js',
   'fronts/build/views/backlog/backlog-roadmap-pr-card.js',
   'fronts/build/views/backlog/backlog-roadmap-test-stage.js',
+  'fronts/build/views/backlog/backlog-simulated.js',
   'fronts/build/views/backlog/backlog.js',
   'fronts/build/views/projects/project-remove.js',
   'fronts/build/views/projects/project-triggers.js',

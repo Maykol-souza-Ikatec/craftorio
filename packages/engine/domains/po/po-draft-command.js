@@ -21,7 +21,8 @@ async function createCommand({ issue, preview, platform, repo, backlogDir, proje
   const names = preview || !repo ? null : await backlog.repoLabels({ platform, repo, exec });
   if (names) { skippedLabels = labels.filter((l) => !names.includes(l)); labels = labels.filter((l) => names.includes(l)); }
   const file = path.join(dir, `${stamp}-new.md`);
-  const command = (repo ? backlog.issueCreateCommand : backlog.localCreateCommand)({ dir: backlogDir, projectId, platform, repo, title: issue.draft.title, labels, file, text: body });
+  // #38: a simulated filing (`preview`) into the local backlog marks the new issue simulated
+  const command = (repo ? backlog.issueCreateCommand : backlog.localCreateCommand)({ dir: backlogDir, projectId, platform, repo, title: issue.draft.title, labels, file, text: body, simulated: !!preview });
   return { command, body, file, target: null, skippedLabels };
 }
 

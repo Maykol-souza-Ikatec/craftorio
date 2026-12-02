@@ -3,8 +3,8 @@
 // stage, alone or as one group item, with an optional chain #134 and "Run now" #446); the issue
 // tracker's epic placement after a run filed issues (#138); the Backlog Refresh banner and the sync
 // after a refresh run (#161, packages/engine/domains/backlog/backlog-refresh.js). "Create and plan" is a chain
-// (packages/engine/service/areas/chain.js). A run's end files its drafts into the local backlog (#35, fileRunLocally)
-// and closes the local issues it merged (#73, closeMergedIssues).
+// (packages/engine/service/areas/chain.js). A run's end files its drafts into the local backlog (#35, fileRunLocally;
+// #38 a simulated run's marked simulated, which only a simulated run plans) and closes the local issues it merged (#73, closeMergedIssues).
 
 const path = require('path');
 const { loadWorkflow } = require('../../engine/workflow');
@@ -132,6 +132,12 @@ module.exports = (ctx) => {
     await backlog.syncBacklog({ dir: ws.backlog, project, platform });
   }
 
+  // #38: a simulated local issue is never real work: a real run refuses it (only a simulated one plans it)
+  function refuseSimulated(issues) {
+    const ones = issues.filter((i) => i.simulated).map(issueLabel);
+    if (ones.length) throw clientError(`${ones.join(', ')} ${ones.length > 1 ? 'are simulated issues' : 'is a simulated issue'}: only a simulated run takes ${ones.length > 1 ? 'them' : 'it'}. Nothing was assigned.`);
+  }
+
   // Assign (#446): plans issues of a project's synced backlog for a workflow in the roadmap, as one
   // new stage at the end; nothing waits in a queue. Only open issues; the workflow needs a `task`
   // input (the issue goes there). group: the issues go as one item (one run, one branch, one PR/MR),
@@ -166,6 +172,7 @@ module.exports = (ctx) => {
     // #90: propose leaves an outside issue the owner has not approved out: refuse it here, so none goes missing
     const waiting = groups.flat().filter(awaitsOwner).map(issueLabel);
     if (waiting.length) throw clientError(`${waiting.join(', ')} came from outside the project: approve ${waiting.length > 1 ? 'them' : 'it'} in the Backlog first. Nothing was assigned.`);
+    if (!mock) refuseSimulated(groups.flat());
     const largest = Math.max(...groups.map((g) => g.length));
     if (largest > maxGroup) throw new Error(`One run takes at most ${maxGroup} issues (Settings › General › Backlog); ${largest} were selected.`);
     const file = path.basename(String(workflow || ''));
@@ -215,13 +222,14 @@ module.exports = (ctx) => {
 
   // #35: the issue workflow's run on a project with no remote (its filer ran nothing, workflows/issue.yaml):
   // the approved drafts go into the local backlog, and the run's `issues` output names them, so "Create and
-  // plan" plans them as it does a platform's. A simulated run files nothing, as for a repository.
+  // plan" plans them as it does a platform's. #38: a simulated run files its drafts too, marked simulated (the local
+  // backlog never leaves the workspace); with a repository a simulated run still files nothing.
   function fileRunLocally(run, ev) {
-    if (!run.projectId || run.mock || ev.status !== 'success' || !namesOf('issue.yaml').includes(run.wf.metadata?.name)) return;
+    if (!run.projectId || ev.status !== 'success' || !namesOf('issue.yaml').includes(run.wf.metadata?.name)) return;
     const { ws } = ctx;
     const project = projects.readProject(ws.projects, run.projectId);
     if (!project || project.repo) return;
-    const filed = localIssues.fileRunDrafts(ws.backlog, project.id, run.ctx.steps);
+    const filed = localIssues.fileRunDrafts(ws.backlog, project.id, run.ctx.steps, { simulated: !!run.mock });
     if (!filed.length) return;
     const issues = JSON.parse(render('{{ filed | filed_issues(analysis) | to_json }}', { filed, analysis: run.ctx.steps.analyze?.output }));
     ev.outputs = { ...(ev.outputs || {}), issues };

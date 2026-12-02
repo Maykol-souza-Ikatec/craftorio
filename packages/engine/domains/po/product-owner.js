@@ -1184,9 +1184,9 @@ function mockScenario(scenario, { data, question = '', previous = [], files = []
 }
 
 // #70: what the conversation says of a draft filed, or only previewed
-function filedText(n, url, title) {
+function filedText(n, url, title, simulated = false) {
   if (n && url) return I18n.t('po.filed_link', { n, url, title });
-  if (n) return I18n.t('po.filed_local', { n, title });
+  if (n) return I18n.t('po.filed_local', { n, title }) + (simulated ? ` ${I18n.t('po.filed_local_simulated')}` : ''); // #38
   return url ? I18n.t('po.filed_url', { url, title }) : I18n.t('po.filed_issue', { title });
 }
 function previewText(command, epic) {
@@ -1199,7 +1199,7 @@ function previewText(command, epic) {
  * at: the draft message's ts (a draft revised, filed or discarded since is refused);
  * action: 'create' (a new issue), 'append' (a dated section at the end of issue `number`'s body) or
  * 'comment' (a comment on `number`). `number` defaults to the draft's existing issue; the text added
- * is the draft's addition for that issue, else the whole draft. `preview` never calls the CLI.
+ * is the draft's addition for that issue, else the whole draft. `preview` never calls the CLI (#38: see simulatedLocal).
  * The text sent is kept in the thread's folder (runsDir) under filed/.
  * placeEpic (#138): a new issue joins the draft's epic (`epicList`: the cache's epics) once filed.
  * timeZone (#273): the owner's zone (settings.timeZone), the day of an appended "## Update" section.
@@ -1217,11 +1217,11 @@ async function fileDraft({ backlogDir, projectId, runsDir, at, action, number, p
   const thread = threadOf(messages, projectId);
   const dir = path.join(threadDir(where, thread), 'filed');
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-  // #35: with no repository, the command adds to the local backlog instead of calling a CLI (po-draft-command.js)
+  // #35: with no repository, the command adds to the local backlog instead of a CLI; #38: in a preview, a Create files a simulated local issue
   const { command, body, file, target, skippedLabels } = await draftCommand({ action, issue, number, preview, platform, repo, cached, backlogDir, projectId, dir, stamp, timeZone, issuesLanguage, exec });
-  const out = { preview: !!preview, action, command: command.display, body };
+  const simulatedLocal = !!command.simulated, out = { preview: !!preview && !simulatedLocal, action, command: command.display, body };
   const epic = action === 'create' && placeEpic && issue.draft?.epic ? (epicList || []).find((e) => e.id === issue.draft.epic) : null;
-  if (preview) {
+  if (out.preview) {
     const filed = { action, number: target, preview: true, draft: at, command: command.display, ...(epic ? { epic: epic.id } : {}) };
     const message = recordIssueMessage(where, { role: 'po', mode: 'issue', thread, text: previewText(command, epic), filed });
     return { ...out, filed, message, messages: readConversation(backlogDir, projectId) };
@@ -1233,8 +1233,8 @@ async function fileDraft({ backlogDir, projectId, runsDir, at, action, number, p
   let filed;
   let text;
   if (action === 'create') {
-    filed = { action, number: n, url, title: issue.draft.title, draft: at, labels: issue.draft.labels.filter((l) => !skippedLabels.includes(l)), ...(command.local ? { local: true } : {}) };
-    text = filedText(n, url, issue.draft.title);
+    filed = { action, number: n, url, title: issue.draft.title, draft: at, labels: issue.draft.labels.filter((l) => !skippedLabels.includes(l)), ...(command.local ? { local: true } : {}), ...(simulatedLocal ? { simulated: true } : {}) };
+    text = filedText(n, url, issue.draft.title, simulatedLocal);
     if (skippedLabels.length) text += ` ${I18n.t('po.filed_labels_left_out', { labels: skippedLabels.join(', ') })}`;
     if (epic && n) {
       try {

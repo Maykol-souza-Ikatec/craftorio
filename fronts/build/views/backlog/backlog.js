@@ -920,7 +920,7 @@
           <span class="bl-num mono">${RoadmapModel.issueLabel(i)}</span>
           <div class="bl-main">
             <div class="bl-title">${esc(i.title)}</div>
-            <div class="bl-labels">${refreshedBadge(i)}${discoveryBadge(i)}${epicBadge(i)}${triage(i)}${labels(i)}${window.BacklogOutside?.row(i) || ''}</div>
+            <div class="bl-labels">${window.BacklogSimulated?.badge(i) || ''}${refreshedBadge(i)}${discoveryBadge(i)}${epicBadge(i)}${triage(i)}${labels(i)}${window.BacklogOutside?.row(i) || ''}</div>
           </div>
           <span class="bl-status">${prBadges(i)}${status(i)}</span>
           ${tasks(i) || '<span></span>'}
@@ -941,7 +941,7 @@
   const card = (i) => `
     <div class="bl-card${bl.selected.has(RoadmapModel.issueKey(i)) ? ' selected' : ''}" data-n="${i.number}">
       <div class="bl-card-head">${checkbox(i)}<span class="bl-num mono">${RoadmapModel.issueLabel(i)}</span><a class="bl-card-title" href="${esc(i.url)}" target="_blank" rel="noopener" title="${t('backlog.open_on_value', { value: esc(PLATFORMS[bl.data?.platform]?.label || 'the platform') })}">${esc(i.title)}</a>${issueMenu(i)}</div>
-      <div class="bl-labels">${refreshedBadge(i)}${discoveryBadge(i)}${epicBadge(i)}${triage(i)}${labels(i)}${window.BacklogOutside?.row(i) || ''}</div>
+      <div class="bl-labels">${window.BacklogSimulated?.badge(i) || ''}${refreshedBadge(i)}${discoveryBadge(i)}${epicBadge(i)}${triage(i)}${labels(i)}${window.BacklogOutside?.row(i) || ''}</div>
       ${tasks(i)}<button type="button" class="btn sm ghost bl-card-map" data-show-map="${RoadmapModel.issueKey(i)}" data-testid="show-on-map" title="${t('backlog.open_the_project_city_with_the_2')}">${t('backlog.show_on_the_map')}</button>
       ${prBadges(i) || status(i) ? `<div class="bl-card-run">${prBadges(i)}${status(i)}</div>` : ''}
     </div>`;
@@ -1133,10 +1133,10 @@
 
   // #35: issues created before the project had a repository stay local until the owner files them: an info alert
   // with "File on <platform>…", which shows backlog:file-local's preview (each issue and its command) in the confirm
-  // modal and files only on its Yes (the engine refuses a real filing in simulation-only); #158: not `privateSecurity`.
+  // modal and files only on its Yes (the engine refuses a real filing in simulation-only); #158: not `privateSecurity`, #38 nor `simulated`.
   function fileLocalAlert() {
     const p = project();
-    const open = (bl.data?.issues || []).filter((i) => i.local && i.state === 'open' && !i.privateSecurity);
+    const open = (bl.data?.issues || []).filter((i) => i.local && i.state === 'open' && !i.privateSecurity && !i.simulated);
     if (!p?.repo || !open.length) return [];
     const platform = platformOf(bl.data?.platform || bl.platform).label;
     return [{
@@ -1180,8 +1180,8 @@
       ...(window.BacklogRoadmap?.alerts(bl.data, roadmapCtx(), { shown: onRoadmapTab() }) || []),
       ...refreshAlert(),
       ...deprioritizedAlert(),
-      ...localAlert(),
-      ...fileLocalAlert(),
+      ...localAlert(), ...fileLocalAlert(), // #38: the simulated local issues, removed in one action (backlog-simulated.js)
+      ...(window.BacklogSimulated?.alerts(bl.data, bl.projectId) || []),
     ]);
   }
 

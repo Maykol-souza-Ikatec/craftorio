@@ -14,6 +14,9 @@
 // is added the owner may file them on the platform (fileLocalIssues, backlog:file-local: a preview, then the only
 // CLI call here, on the owner's click), which removes the filed ones from here. No push closes a local issue: the run
 // that merged it locally does (#73, closeMergedLocalIssues, when the run ends well), with the run and the commit in `closedBy`.
+// #38: in simulation (a mock issue run, the Product Owner's simulated Create) a project with no remote still gets its
+// issues here, with `simulated: true`: never offered for filing on a platform (fileLocalIssues), never planned for a
+// real run (service/areas/backlog.js assignWorkflow), cleared in one action (clearSimulatedIssues, backlog:clear-simulated).
 
 const fs = require('fs');
 const path = require('path');
@@ -50,8 +53,11 @@ function localBacklog(projectId, issues = []) {
   return { projectId: path.basename(String(projectId)), platform: null, repo: null, local: true, syncedAt: null, issues: sorted, epics: [] };
 }
 
-/** New issue: { number, ... } with the next free number (`taken`: numbers used elsewhere, e.g. the synced ones). */
-function createLocalIssue(dir, projectId, { title, body = '', labels = [], taken = [] }) {
+/**
+ * New issue: { number, ... } with the next free number (`taken`: numbers used elsewhere, e.g. the synced ones).
+ * #38 `simulated`: filed by a simulated run, marked `simulated: true` (a regular issue has no such key).
+ */
+function createLocalIssue(dir, projectId, { title, body = '', labels = [], taken = [], simulated = false }) {
   const name = String(title || '').trim();
   if (!name) throw new Error('An issue needs a title.');
   const issues = readLocalIssues(dir, projectId) || [];
@@ -60,7 +66,7 @@ function createLocalIssue(dir, projectId, { title, body = '', labels = [], taken
   const text = String(body || '');
   const issue = {
     number, title: name, state: 'open', labels: labelsOf(labels), url: null, local: true, author: null, assignees: [],
-    body: text, createdAt: now, updatedAt: now, tasks: taskProgress(text),
+    body: text, createdAt: now, updatedAt: now, tasks: taskProgress(text), ...(simulated ? { simulated: true } : {}),
   };
   writeLocalIssues(dir, projectId, [...issues, issue]);
   return issue;
@@ -219,8 +225,9 @@ function filedIssue(out, command = {}) {
  * (steps.write.output.issues) go into the local backlog, as its filer would have filed them. `create` and
  * `create_assign` add each draft; `add_to` appends the addition (or the draft's body) to the local issue it names.
  * Answers the filer's `filed` shape: [{ action, number, url: '', title }] ([] for any other choice).
+ * #38 `simulated`: a simulated run's new drafts are marked simulated.
  */
-function fileRunDrafts(dir, projectId, steps = {}) {
+function fileRunDrafts(dir, projectId, steps = {}, { simulated = false } = {}) {
   const reviewed = steps.review?.output?.choice;
   const choice = reviewed || (steps.file?.output ? 'create' : null);
   const draft = steps.write?.output || {};
@@ -234,7 +241,7 @@ function fileRunDrafts(dir, projectId, steps = {}) {
   }
   if (!['create', 'create_assign'].includes(choice)) return [];
   return drafts.map((d) => {
-    const issue = createLocalIssue(dir, projectId, { title: d.title, body: d.body, labels: d.labels });
+    const issue = createLocalIssue(dir, projectId, { title: d.title, body: d.body, labels: d.labels, simulated });
     return { action: 'created', number: issue.number, url: '', title: issue.title };
   });
 }
@@ -245,6 +252,14 @@ function removeLocalIssues(dir, projectId, numbers) {
   return writeLocalIssues(dir, projectId, (readLocalIssues(dir, projectId) || []).filter((i) => !gone.has(i.number)));
 }
 
+/** #38: drops every simulated local issue in one call; answers the numbers removed (the regular ones stay). */
+function clearSimulatedIssues(dir, projectId) {
+  const own = readLocalIssues(dir, projectId) || [];
+  const gone = own.filter((i) => i.simulated).map((i) => i.number);
+  if (gone.length) removeLocalIssues(dir, projectId, gone);
+  return gone;
+}
+
 /**
  * Once a repository was added: files the open local issues on its platform, on the owner's click only. `preview`
  * names each issue and the command, and runs nothing. A filed issue leaves the local backlog (the next sync reads it
@@ -252,8 +267,8 @@ function removeLocalIssues(dir, projectId, numbers) {
  */
 async function fileLocalIssues({ dir, projectId, platform, repo, preview = true, exec = execCli }) {
   if (!repo) throw new Error('Add a repository in Projects › Edit first: the local issues are filed there.');
-  // #158: a private security issue (a finding of a public repository) is never pushed to the platform
-  const open = (readLocalIssues(dir, projectId) || []).filter((i) => i.state === 'open' && !isPrivateSecurityIssue(i));
+  // #158: a private security issue (a finding of a public repository) is never pushed to the platform; #38 nor a simulated one
+  const open = (readLocalIssues(dir, projectId) || []).filter((i) => i.state === 'open' && !i.simulated && !isPrivateSecurityIssue(i));
   const file = path.join(dir, `${path.basename(String(projectId))}.file-local.md`);
   const issues = [];
   const filed = [];
@@ -281,9 +296,9 @@ async function fileLocalIssues({ dir, projectId, platform, repo, preview = true,
 // platform command is for a repository, with `run` instead of a CLI. `run` answers the issue's number (as text).
 const LOCAL_DISPLAY = 'add it to the local backlog (in the workspace; nothing is sent to a platform)';
 
-/** A new issue in the local backlog, as a command { local, display, run }. */
-function localCreateCommand({ dir, projectId, title, labels = [], text = '' }) {
-  return { local: true, display: LOCAL_DISPLAY, run: async () => String(createLocalIssue(dir, projectId, { title, labels, body: text }).number) };
+/** A new issue in the local backlog, as a command { local, display, run } (#38 `simulated`: marked simulated). */
+function localCreateCommand({ dir, projectId, title, labels = [], text = '', simulated = false }) {
+  return { local: true, display: LOCAL_DISPLAY, ...(simulated ? { simulated: true } : {}), run: async () => String(createLocalIssue(dir, projectId, { title, labels, body: text, simulated }).number) };
 }
 
 /** A local issue's new body (`replace`) or `text` added at its end (`comment`: a local issue has no comments). */
@@ -300,6 +315,7 @@ function localSaveCommand({ dir, projectId, number, mode, text = '' }) {
 
 module.exports = {
   archiveLocalIssues,
+  clearSimulatedIssues,
   closeLocalIssue,
   closeMergedLocalIssues,
   createLocalIssue,
