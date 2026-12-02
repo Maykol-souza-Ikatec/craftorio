@@ -176,7 +176,8 @@ function read(args, checks, PULL) {
 }
 
 // → { reader, runner, calls, writes(), checks }
-function fakeGh({ logFails = null, rerunFails = null, longLines = false, pull = {}, extraChecks = [] } = {}) {
+// fakeGh({ rerunFails, rerunFailsFor: <run> }): only the rerun of that workflow run fails (a partial rerun).
+function fakeGh({ logFails = null, rerunFails = null, rerunFailsFor = null, longLines = false, pull = {}, extraChecks = [] } = {}) {
   const checks = [...CHECKS, ...extraChecks].map((c) => ({ ...c }));
   const thePull = { ...PULL, ...pull };
   const calls = [];
@@ -188,7 +189,7 @@ function fakeGh({ logFails = null, rerunFails = null, longLines = false, pull = 
   // a rerun's effect on the checks → null, or the error text
   const rerun = (args) => {
     const run = rerunOf(args);
-    if (rerunFails) return rerunFails;
+    if (rerunFails && (rerunFailsFor == null || Number(rerunFailsFor) === run)) return rerunFails;
     if (!checks.some((c) => c.run === run)) return `HTTP 404: Not Found (${REPO}/actions/runs/${run})`;
     for (const c of checks) if (c.run === run && bucketOf(c) === 'fail') Object.assign(c, { status: 'IN_PROGRESS', conclusion: '', completedAt: null });
     return null;

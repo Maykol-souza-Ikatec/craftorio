@@ -174,6 +174,46 @@ test('#229 "Open a fix run" is offered for the failed check only', async () => {
   assert.deepEqual(tagsOf(box(app), 'pulls-check-fix-run').map((x) => x['data-name']), ['ts-lint']);
 });
 
+for (const state of ['merged', 'closed']) {
+  test(`#229 on a ${state} PR no run opened there is no "Open a fix run" (its branch may be gone)`, async () => {
+    const app = await openChecks({ p: pull({ state, mergeOptions: { merge: false, bypass: false, close: false, blockers: [], ignores: [], askFix: false } }) });
+    assert.deepEqual([checkRows(app).length, tagsOf(box(app), 'pulls-check-fix-run').length], [4, 0]);
+  });
+}
+
+test('#229 two checks with one name (a matrix in two workflows) get distinct, safe element ids', async () => {
+  const twins = [
+    { name: 'unit · node (22)', bucket: 'fail', durationSec: 47, url: jobUrl(7004, 8006), log: 'AssertionError: expected 2 to equal 3' },
+    { name: 'unit · node (22)', bucket: 'fail', durationSec: 52, url: jobUrl(7005, 8007), log: 'TypeError: fetch is not a function' },
+  ];
+  const app = await openChecks({ detail: detailOf({ checks: twins }) });
+  const html = box(app);
+  const ids = [...html.matchAll(/\bid="(pp-(?:check|log)-[^"]*)"/g)].map((m) => m[1]);
+  assert.deepEqual(
+    [tagsOf(html, 'pulls-check-rerun').length, ids.length >= 6, new Set(ids).size === ids.length, ids.filter((id) => !/^[A-Za-z0-9_-]+$/.test(id))],
+    [2, true, true, []], JSON.stringify(ids),
+  );
+});
+
+test('#229 a rerun refused after the owner moved to another PR does not show its error on that PR', async () => {
+  const other = pull({ number: 910, url: 'https://github.com/acme/shop/pull/910', title: 'Bump eslint from 9.1.0 to 9.2.0' });
+  let refuse = () => {};
+  const app = await openChecks({
+    api: {
+      listPullRequests: async () => ({ projects: [{ projectId: 'shop', name: 'Shop', platform: 'github', repo: 'https://github.com/acme/shop', error: null, reason: null, counts: { open: 2, merged: 0, closed: 0 }, pulls: [pull(), other], groups: { needYou: [pull(), other], waiting: [], others: [] }, nextCursor: null }] }),
+      [RERUN_METHOD]: () => new Promise((resolve) => { refuse = () => resolve({ error: 'HTTP 403: Must have admin rights to Repository.' }); }),
+    },
+  });
+  await clickControl(app, 'pulls-check-rerun', 'ts-lint');
+  await act(app, '#pp-entry-910', { ppAct: 'select', number: '910' });
+  await act(app, '#pp-details', { ppAct: 'details' });
+  await act(app, '#pp-tab-checks', { ppAct: 'tab', value: 'checks' });
+  refuse();
+  await app.settle(30);
+  const html = box(app);
+  assert.deepEqual([html.includes('Bump eslint'), text(html).includes('Must have admin rights')], [true, false]);
+});
+
 test('#229 on a run\'s PR there is no "Open a fix run" (its run takes the fix rounds)', async () => {
   const app = await openChecks({ detail: detailOf({ run: RUN }), p: pull({ runId: 'run-909', author: 'eduardo', bot: false }) });
   assert.deepEqual([checkRows(app).length, tagsOf(box(app), 'pulls-check-fix-run').length], [4, 0]);

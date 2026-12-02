@@ -189,6 +189,15 @@ test('#229 two failed checks with one name in different workflow runs: pulls:rer
   assert.deepEqual([r.ok, rerunsOf(gh).sort()], [true, ['7004', '7005']], JSON.stringify(r));
 });
 
+test('#229 a partial rerun (the second workflow run refused by gh) answers gh\'s reason, never ok, and never throws', async (t) => {
+  const { gh, api, projectId } = await setup(t, { extraChecks: [TEST_FAIL, TEST_FAIL_2], rerunFails: 'HTTP 403: Must have admin rights to Repository.', rerunFailsFor: 7005 });
+  const r = await call(api, 'pulls:rerunCheck', { projectId, url: PR_URL, name: 'test' });
+  assert.deepEqual(
+    [r.ok === true, r.thrown ?? null, /admin rights/i.test(String(r.error ?? '')), rerunsOf(gh).includes('7005')],
+    [false, null, true, true], JSON.stringify(r),
+  );
+});
+
 // ---- Open a fix run -------------------------------------------------------------------------------------------
 
 test('#229 pulls:fixRun on a fork\'s PR (its branch is not in the repository) is refused and starts nothing', async (t) => {
