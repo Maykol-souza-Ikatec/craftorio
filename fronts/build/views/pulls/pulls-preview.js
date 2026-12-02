@@ -1,39 +1,34 @@
 // @ts-check
-// PRs screen's Preview tab (lab; the proposal B of 2026-12-01): the GitHub-like PR experience. #225: the list is the
-// platform's (pulls:list, window.api.listPullRequests: a state, filters and a page cursor → counts per state and the
-// PRs). #226: a PR's detail is the platform's too (pulls:detail, window.api.pullRequestDetail: project and url → body,
-// labels, reviewers, the run that opened it with its gates and fix rounds, one timeline of the run's and the PR's
-// events), read when the Details open. #227: its files, diffs, commits and sinceReview too: the Files changed tab
-// (status, +/-, the owner's viewed mark through pulls:viewed, a file's diff with both line numbers; a large file's diff
-// read alone through pulls:files with its path), the Commits tab (message, author, age, CI; a commit shows only its
-// changes through pulls:files with its sha), "All changes" / "Since my review" over both. #229: the Checks tab draws
+// PRs screen's Preview tab (lab; proposal B of 2026-12-01): the GitHub-like PR experience. #225: the list is the
+// platform's (pulls:list: a state, filters and a page cursor → counts per state and the PRs). #226: a PR's detail too
+// (pulls:detail: body, labels, reviewers, the run that opened it with its gates and fix rounds, one timeline of the
+// run's and the PR's events), read when the Details open. #227: its files, diffs, commits and sinceReview: the Files
+// changed tab (status, +/-, the owner's viewed mark through pulls:viewed, a diff with both line numbers; a large
+// file's diff read alone through pulls:files with its path), the Commits tab (message, author, age, CI; a commit's
+// own changes through pulls:files with its sha), "All changes" / "Since my review" over both. #229: the Checks tab draws
 // pulls:detail's checks (status, name linking to the platform, duration); a failed one shows its log's end, Rerun
 // (pulls:rerunCheck, statuses repainted) and on a PR no run opened "Open a fix run" (pulls:fixRun, the run shown; kept
-// while a failed check reruns); a refusal is said under the check. #228: the review threads (all,
-// resolved ones collapsed, an agent's answer marked with its round) and the reviews come from pulls:detail too;
-// a thread is answered (pulls:reply) and resolved (pulls:resolveThread) from the Requests tab, shown at once once
-// GitHub accepted it; a comment on a diff line goes to the review draft the app keeps (pulls:draft, draftAdd,
-// draftRemove), published on GitHub as one review (pulls:submitReview) or sent to the agents as a fix round of the
-// run that opened the PR (pulls:sendToAgents); a refusal is said in the draft (role alert), the draft kept.
-// Shown only in Simulation mode (enabled(): the one check; #215 kept it there); every other action that would reach
-// GitHub or start agents shows a "preview" toast. Three parts, drawn in the box pulls.js gives:
-// - Inbox: the head's tools hold the state tabs (Open / Merged / Closed with their counts), the filters (author,
-//   from a run, CI, review: each chip steps through its values) and the text search (debounced); each change reads
-//   pulls:list again (seq: a slow older answer never overwrites a newer one). The open PRs grouped by their next step
-//   (Need you, Agents working, Waiting, Others), a merged / closed one says when and by whom; "Load more" (or the
-//   list's scroll) reads the next page; an empty result and the platform's error (rate limit) are said in the box.
-//   The selected PR beside: its path Issue → Run → CI → Review → Fix → Merge, what it needs, the requests for the
-//   agents (checkboxes + a note), PR details and GitHub (an external link).
-// - Details: the header (title, body, labels, reviewers, GitHub), the run's and the PR's story in one list (each
-//   event with its actor), beside the run's panel (run, issue, gates with who and when, fix rounds; none for a PR no
-//   run opened) and the inspector's tabs (Requests with the agents' answers, Files, Checks, Commits, Gates), Merge /
-//   Open the run / GitHub; a PR that cannot be read says why.
-// - Review: the changed files with the fix round that touched them, one file's diff with a comment for the agent or
-//   for GitHub, the review draft (send to the agents, request changes, approve).
-// #230: on a GitLab project (pulls:list's platform) the words are GitLab's: merge request / MR, !<iid>, "GitLab" on
-// the external link (window.PullsView.platformText / platformOf, pulls.js).
-// Uses app.js globals (api, esc, errMsg, t, showToast, simulationMode, window.showRun), window.CurrentProject, window.PullsMockData,
-// window.PrCard (fmtK), window.PullsView.
+// while a failed check reruns); a refusal is said under the check. #228: the review threads (all, resolved ones
+// collapsed, an agent's answer marked with its round) and the reviews come from pulls:detail too; a thread is answered
+// (pulls:reply) and resolved (pulls:resolveThread) from the Requests tab, shown once the platform accepted it; a
+// comment on a diff line goes to the review draft the app keeps (pulls:draft, draftAdd, draftRemove), published as one
+// review (pulls:submitReview) or sent to the agents as a fix round of the run that opened the PR (pulls:sendToAgents);
+// a refusal is said in the draft (role alert), the draft kept. Shown only in Simulation mode (enabled(): the one
+// check; #215); any other action that would reach the platform or start agents shows a "preview" toast. Three parts:
+// - Inbox: the state tabs (Open / Merged / Closed, counted), the filters (author, from a run, CI, review: each chip
+//   steps through its values) and the debounced search; each change reads pulls:list again (seq: an older answer never
+//   overwrites a newer one). Open PRs grouped by next step (Need you, Agents working, Waiting, Others), a merged /
+//   closed one says when and by whom; "Load more" (or scrolling) reads the next page; empty and error (rate limit)
+//   said in the box. The selected PR beside: its path Issue → Run → CI → Review → Fix → Merge, what it needs, the
+//   requests for the agents (checkboxes + a note), PR details and the platform's external link.
+// - Details: the header (title, body, labels, reviewers, link), the run's and the PR's story in one list (each event
+//   with its actor), the run's panel (run, issue, gates with who and when, fix rounds; none for a PR no run opened),
+//   the inspector's tabs (Requests with the agents' answers, Files, Checks, Commits, Gates), Merge / Open the run.
+// - Review: the changed files with their fix round, one file's diff with a comment for the agent or the platform, the
+//   review draft (send to the agents, request changes, approve). #230: on a GitLab project (pulls:list's platform) the
+//   words are GitLab's: merge request / MR, !<iid>, "GitLab" on the link (window.PullsView.platformText / platformOf).
+// Uses app.js globals (api, esc, errMsg, t, showToast, simulationMode, window.showRun), window.CurrentProject,
+// window.PullsMockData, window.PrCard (fmtK), window.PullsView.
 // Browser: window.PullsPreview = { enabled, render }.
 
 (() => {
@@ -51,20 +46,18 @@
     screen: 'inbox', selected: 0, state: 'open', tab: 'requests', checked: new Set(), checkedFor: 0, note: 'Keep the language test.', since: false,
     // #225: the list read from pulls:list
     filters: /** @type {Record<string, string>} */ ({}), search: '', projectId: /** @type {string | null} */ (null), loaded: false, loading: false, seq: 0,
-    pulls: /** @type {any[]} */ ([]), counts: /** @type {Record<string, number> | null} */ (null), cursor: /** @type {string | null} */ (null), error: /** @type {string | null} */ (null),
-    moreError: /** @type {string | null} */ (null),
+    pulls: /** @type {any[]} */ ([]), counts: /** @type {Record<string, number> | null} */ (null), cursor: /** @type {string | null} */ (null), error: /** @type {string | null} */ (null), moreError: /** @type {string | null} */ (null),
     // #228: the project's platform id (pulls:list's platform): a draft comment's target when it goes to the platform
     platform: /** @type {string | null} */ (null),
     // #226: the selected PR's detail read from pulls:detail (detailFor: its url; detailSeq: the latest read wins)
     detail: /** @type {Record<string, any> | null} */ (null), detailFor: /** @type {string | null} */ (null), detailError: /** @type {string | null} */ (null), detailLoading: false, detailSeq: 0,
-    // #227: the open file, the diffs read alone (large files) and the chosen commit's changes (pulls:files; filesSeq:
-    // the latest read wins)
+    // #227: the open file, the diffs read alone (large files), the chosen commit's changes (pulls:files; latest wins)
     openFile: /** @type {string | null} */ (null), fileDiffs: /** @type {Record<string, any>} */ ({}), fileLoading: /** @type {string | null} */ (null),
     fileError: /** @type {string | null} */ (null), filesSeq: 0,
     commit: /** @type {{ sha: string, files?: any[], diffs?: Record<string, any>, loading?: boolean, error?: string | null } | null} */ (null),
-    // #228: the review draft read from pulls:draft (draftFor: its PR's url), the file shown in the Review, the comment
-    // being written on a line, the expanded resolved threads, the replies being written, the review's kind and
-    // summary, the last refusal of a thread's or the review's action, and a write under way (busy: no second post)
+    // #228: the review draft from pulls:draft (draftFor: its PR's url), the file shown in the Review, the comment being
+    // written on a line, the expanded resolved threads, the replies being written, the review's kind and summary, the
+    // last refusal of a thread's or the review's action, a write under way (busy: no second post)
     draft: /** @type {{ comments: any[] } | null} */ (null), draftFor: /** @type {string | null} */ (null), file: /** @type {string | null} */ (null),
     composer: /** @type {{ path: string, line: number, to: string, body: string, error?: string } | null} */ (null),
     expanded: new Set(), replies: /** @type {Record<string, string>} */ ({}), threadError: /** @type {Record<string, string>} */ ({}),
@@ -77,9 +70,8 @@
   const enabled = () => typeof simulationMode === 'function' && simulationMode();
 
   const data = () => window.PullsMockData || { details: {} };
-  // #230: in the listed project's platform's words (pulls.js platformText: merge request / MR / GitLab on GitLab)
+  // #230: the listed project's platform's words (pulls.js platformText: MR on GitLab), its name and its sign (#, !)
   const L = (key, params) => (window.PullsView?.platformText || ((k, x) => t(k, x)))(`pulls_preview.${key}`, params, ui.platform);
-  // #230: the platform's name ("GitHub", "GitLab") and a request's sign (#, !), from its adapter
   const platform = () => window.PullsView?.platformOf?.(ui.platform) || null;
   const num = (n) => `${platform()?.request?.sign || '#'}${n}`;
   const pill = (tone, text, testid = '') => `<span class="pulls-pill pulls-tone-${esc(tone)}"${testid ? ` data-testid="${testid}"` : ''}>${esc(text)}</span>`;
@@ -534,8 +526,7 @@
     const list = comments.length ? comments.map((c) => `<div class="pulls-note" data-testid="pr-draft-comment" data-path="${esc(c.path)}" data-line="${esc(c.line ?? '')}" data-to="${esc(c.to)}"><div class="pulls-note-head"><span class="mono muted small text-cut" title="${esc(c.path)}:${esc(c.line ?? '')}">${esc(base(c.path))}:${esc(c.line ?? '')}</span>${pill(c.to === 'agent' ? 'run' : 'idle', L(`draft_to.${c.to}`))}<button type="button" class="link-btn pulls-push" data-pp-act="draft-remove" data-value="${esc(c.id)}" aria-label="${esc(L('draft_remove', { line: c.line ?? '' }))}" title="${esc(L('draft_remove', { line: c.line ?? '' }))}"${off}>×</button></div><span class="text-prose">${esc(c.body)}</span></div>`).join('')
       : `<p class="muted small">${esc(L('draft_empty'))}</p>`;
     const fixed = requestsOf(d).filter((r) => r.answer).length;
-    // #230: GitLab has no "request changes" review: the choice is not offered there (the engine refuses it too)
-    const noChanges = platform()?.requestsChanges === false;
+    const noChanges = platform()?.requestsChanges === false; // #230: none on GitLab (the engine refuses it too)
     if (noChanges && ui.reviewKind === 'request_changes') ui.reviewKind = 'comment';
     const kinds = [['comment', 'comment_label'], ['approve', 'approve'], ...(noChanges ? [] : [['request_changes', 'request_changes']])]
       .map(([v, key]) => `<label class="pulls-kind-pick"><input type="radio" name="pp-review-kind" value="${v}" data-pp-kind${ui.reviewKind === v ? ' checked' : ''}> ${esc(L(key))}</label>`).join('');

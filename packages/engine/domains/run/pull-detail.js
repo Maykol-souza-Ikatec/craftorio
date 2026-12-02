@@ -30,7 +30,9 @@
 // from the check's link (…/actions/runs/<run>/job/<job>); null when it cannot be read (the detail still answers).
 // readPullChecks reads only the checks, the PR's branch (headRefName: pulls:fixRun starts its run there), its state and
 // whether the branch is a fork's, for pulls:rerunCheck and pulls:fixRun; without a runner no log is read (log: null),
-// readCheckLog reads one check's. GitLab: checks [] for now.
+// readCheckLog reads one check's. #230 GitLab: the checks are the MR's head pipeline's jobs (gitlab.js jobBucket, the
+// duration GitLab's), a failed job's log the end of its trace (traceExcerpt: no ANSI escapes nor section markers),
+// readPullChecks answers the MR's source branch, state and fork flag the same way.
 
 const path = require('path');
 const { parseTarget } = require('../../engine/probes');
@@ -204,8 +206,47 @@ function logExcerpt(output) {
   return lines.length ? lines.slice(-LOG_LINES).join('\n') : null;
 }
 
+// #230: a GitLab job's trace → its last LOG_LINES lines, readable: no ANSI escapes, no section markers (the runner's
+// `section_start:<time>:<name>\r`), the text after a carriage return (what a terminal shows)
+function traceExcerpt(output) {
+  const lines = String(output || '')
+    .replace(/\u001b\[[0-9;?]*[A-Za-z]/g, '')
+    .split('\n')
+    .map((l) => l.replace(/section_(?:start|end):\d+:[^\r\n]*\r/g, ''))
+    .map((l) => l.split('\r').filter((part) => part.trim()).pop() || '');
+  while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
+  while (lines.length && !lines[0].trim()) lines.shift();
+  return lines.length ? lines.slice(-LOG_LINES).join('\n') : null;
+}
+
+// #230: a failed GitLab job's trace excerpt through the runner; null when unread
+async function readJobLog(t, check, run) {
+  const job = gitlab.jobIdOf(check.url);
+  if (!job || !run) return null;
+  const c = gitlab.jobTraceCommand(t, job);
+  const r = await Promise.resolve().then(() => run(c.cli, c.args)).catch(() => null);
+  return r && Number(r.exit_code) === 0 ? traceExcerpt(r.output) : null;
+}
+
+// #230: an MR's head pipeline's jobs → checks [{ name, bucket, durationSec, url, log? }] (the adapter's bucket; the
+// duration GitLab's, rounded; null while the job waits or runs); [] with no pipeline or when the jobs cannot be read
+async function glChecksOf(t, mr, reader, run) {
+  const pipeline = mr?.head_pipeline || mr?.pipeline || null;
+  if (!pipeline?.id) return [];
+  const c = gitlab.pipelineJobsCommand(t, pipeline.id);
+  const jobs = list(await Promise.resolve().then(() => reader(c.cli, c.args)).catch(() => []));
+  const checks = jobs.filter((j) => j && typeof j === 'object').map((j) => {
+    const bucket = gitlab.jobBucket(j.status);
+    const secs = Number(j.duration);
+    return { name: String(j.name || '?'), bucket, durationSec: bucket === 'pending' || j.duration == null || !Number.isFinite(secs) ? null : Math.round(secs), url: String(j.web_url || '') };
+  });
+  return Promise.all(checks.map(async (x) => (x.bucket === 'fail' ? { ...x, log: await readJobLog(t, x, run) } : x)));
+}
+
 // #229: a failed check's log excerpt through the runner (cli, args) → { exit_code, output }; null when unread
+// (#230: a GitLab job's trace on an MR)
 async function readCheckLog(t, check, run) {
+  if (t?.platform && resolvePlatform(t.platform).id === gitlab.id) return readJobLog(t, check, run);
   const ids = checkRunOf(check.url);
   if (!ids || !run) return null;
   const args = ['run', 'view', ids.run, '--job', ids.job, '--log-failed', '--repo', `${t.host}/${t.repo}`];
@@ -304,14 +345,15 @@ async function readPullDetail({ url, runs = [], runsDir = null, events = null, v
   const platform = resolvePlatform(t.platform).id;
   // #230: a GitLab MR's commits, notes, approvals, reviewers and discussions, in gh pr view's shape (pull-gitlab.js)
   let glThreads = null;
+  const mr = raw;
   if (platform === gitlab.id) ({ raw, threads: glThreads } = await readMrExtras(t, raw, reader));
   const labels = list(raw.labels).map((l) => (typeof l === 'string' ? l : l?.name)).filter(Boolean).map(String);
   const reviewers = list(raw.latestReviews).filter((r) => r?.author?.login).map((r) => ({ login: actorOf(r.author.login), state: String(r.state || '') }));
   const body = raw.body ?? raw.description ?? null;
   // the threads read in parallel with #227's files, diffs and commits (the threads read empty when they fail)
   const threadsRead = glThreads ? Promise.resolve(glThreads) : platform === github.id ? readThreads(t, reader) : Promise.resolve([]);
-  // #229: the checks and their failed logs, in parallel too (GitLab: checks [] for now)
-  const checksRead = platform === github.id ? checksOf(t, raw, runner) : Promise.resolve([]);
+  // #229: the checks and their failed logs, in parallel too (#230: a GitLab MR's head pipeline's jobs)
+  const checksRead = platform === github.id ? checksOf(t, raw, runner) : platform === gitlab.id ? glChecksOf(t, mr, reader, runner) : Promise.resolve([]);
   const reviews = reviewsOf(raw);
   const r = runOfPull(runs, url);
   if (!r || !runsDir) {
@@ -335,7 +377,28 @@ async function readPullDetail({ url, runs = [], runsDir = null, events = null, v
   };
 }
 
+// #230: a GitLab MR's checks (its head pipeline's jobs), its source branch, state (opened → open) and whether it comes
+// from a fork (its source project is not the target project) → readPullChecks' answer
+async function glPullChecks(t, reader, run) {
+  let mr;
+  try {
+    const c = gitlab.requestViewCommand(t);
+    mr = (await reader(c.cli, c.args)) || {};
+  } catch (e) {
+    return { error: readError(e, nounOf(t)) };
+  }
+  const state = String(mr.state || 'opened').toLowerCase();
+  const fork = mr.source_project_id != null && mr.target_project_id != null && String(mr.source_project_id) !== String(mr.target_project_id);
+  return {
+    checks: await glChecksOf(t, mr, reader, run),
+    head: mr.source_branch ? String(mr.source_branch) : null,
+    state: state === 'opened' ? 'open' : state,
+    fork,
+  };
+}
+
 // #229: a GitHub PR's checks (with the failed ones' logs) and its head branch → { checks, head } or { error } in words
+// (#230: a GitLab MR's, glPullChecks)
 /**
  * @param {{ url?: string }} [where]
  * @param {{ reader?: (cli: string, args: string[]) => Promise<any>, run?: ((cli: string, args: string[]) => Promise<any>) | null }} [opts]
@@ -343,7 +406,9 @@ async function readPullDetail({ url, runs = [], runsDir = null, events = null, v
 async function readPullChecks({ url } = {}, { reader = readJson, run = null } = {}) {
   const t = parseTarget(url);
   if (!t || t.kind !== 'pr') return { error: `${JSON.stringify(String(url ?? ''))} is not a pull/merge request URL.` };
-  if (resolvePlatform(t.platform).id !== github.id) return { checks: [], head: null };
+  const platform = resolvePlatform(t.platform).id;
+  if (platform === gitlab.id) return glPullChecks(t, reader, run);
+  if (platform !== github.id) return { checks: [], head: null };
   let raw;
   try {
     const c = github.requestViewCommand(t, CHECK_FIELDS);
@@ -404,4 +469,5 @@ module.exports = {
   REFUSED_CHOICES,
   resolvedStatus,
   TIMELINE_KINDS,
+  traceExcerpt,
 };

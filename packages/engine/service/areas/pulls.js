@@ -23,10 +23,12 @@
 // never merged by the run, never the Local mode (it merges and pushes by itself). Assumption: the bundled Fix workflow
 // has no input to commit on an existing branch, so the PR's branch is the fix's base. A fork's PR and one that is not
 // open are refused (the branch is not, or may no longer be, in the repository). Checks sharing a name act on the
-// failed ones: each one's workflow run rerun, one fix run with every log. The check actions stay GitHub-only.
+// failed ones: each one's workflow run rerun, one fix run with every log.
 // #230: the same actions on a GitLab merge request through glab (the adapter's commands): a note, a note in a
 // discussion, resolve / unresolve the discussion, approve (+ the body as a note), the draft's `gitlab` comments as diff
-// discussions; "request changes" does not exist there and is said, never faked.
+// discussions; "request changes" does not exist there and is said, never faked. The checks are the MR's pipeline jobs:
+// Rerun retries each failed job of that name (`glab api …/jobs/<id>/retry`), a fix run starts on the MR's source
+// branch with the job's trace as its log; a fork's MR and one not open are refused the same way.
 
 const crypto = require('crypto');
 const fs = require('fs');
@@ -56,12 +58,13 @@ const RESOLVE_QUERY = 'mutation($thread:ID!){resolveReviewThread(input:{threadId
 const UNRESOLVE_QUERY = 'mutation($thread:ID!){unresolveReviewThread(input:{threadId:$thread}){thread{id isResolved}}}';
 
 // #229: a fix run's task: the failed check (each one of that name: a matrix in two workflows), its links and log excerpts
-function fixTask(checks, url, head) {
+// (#230 `noun`: merge request on GitLab)
+function fixTask(checks, url, head, noun = 'pull request') {
   const one = (c) => [
     c.url ? `The check: ${c.url}` : null,
     c.log ? `The end of its failed log:\n\n\`\`\`\n${c.log}\n\`\`\`` : 'Its failed log could not be read (or the check is running again): open the check\'s page above.',
   ];
-  return [`Fix the failed check "${checks[0].name}" of the pull request ${url} (branch ${head}).`, ...checks.flatMap(one)].filter(Boolean).join('\n\n');
+  return [`Fix the failed check "${checks[0].name}" of the ${noun} ${url} (branch ${head}).`, ...checks.flatMap(one)].filter(Boolean).join('\n\n');
 }
 
 // a failed write's output → the error, in words (a refusal for permission names it: the detail reader's rule), with
@@ -229,18 +232,18 @@ module.exports = (ctx) => {
     return r;
   }
 
-  // #229: the check actions are GitHub-only: a GitHub PR of an existing project → its target; anything else is the
-  // client's error
-  function githubTarget(projectId, url) {
-    const { t, p } = requestTarget(projectId, url);
-    if (p.id !== github.id) throw clientError('Check actions from the app are GitHub-only for now.');
-    return t;
+  // #229: the check actions act on a GitHub PR or (#230) a GitLab MR of an existing project → { t, p }; another
+  // platform has no checks to act on
+  function checksTarget(projectId, url) {
+    const target = requestTarget(projectId, url);
+    if (target.p.id !== github.id && !onGitlab(target.p)) throw clientError(`Check actions from the app are not available on ${target.p.label}.`);
+    return target;
   }
 
-  // #229: a GitHub PR's checks now (logs read only with `logs`), its branch, state and fork flag → { checks, head,
-  // state, fork } or { error }
+  // #229: a PR's checks now (logs read only with `logs`), its branch, state and fork flag → { checks, head, state,
+  // fork } or { error } (#230: an MR's pipeline jobs, its source branch)
   const checksNow = (url, logs = false) => pullDetail.readPullChecks({ url }, { reader: reader(), run: logs ? runner : null });
-  const unknownCheck = (name) => ({ error: `The pull request has no check ${JSON.stringify(String(name ?? ''))}.` });
+  const unknownCheck = (name, url) => ({ error: `The ${nounOfUrl(url)} has no check ${JSON.stringify(String(name ?? ''))}.` });
   // #229: the checks named `name` (two workflows may share one): the failed ones when any failed, else `rest`'s
   const namedChecks = (checks, name, rest) => {
     const named = checks.filter((c) => c.name === name);
@@ -250,16 +253,21 @@ module.exports = (ctx) => {
 
   // #229: reruns the failed jobs of the check's workflow runs (each failed check of that name) → { ok: true, checks }
   // (read again) or { error }
+  // (#230: on a GitLab MR each failed job of that name is retried, `glab api …/jobs/<id>/retry -X POST`)
   async function rerunPullRequestCheck({ projectId, url, name } = {}) {
-    const t = githubTarget(projectId, url);
+    const { t, p } = checksTarget(projectId, url);
     const before = await checksNow(url);
     if (before.error) return { error: before.error };
     const checks = namedChecks(before.checks, name, (named) => named.slice(0, 1));
-    if (!checks.length) return unknownCheck(name);
-    const other = checks.find((c) => !pullDetail.checkRunOf(c.url));
-    if (other) return { error: `The check ${other.name} is not a GitHub Actions job: rerun it from its own page${other.url ? ` (${other.url})` : ''}.` };
-    for (const run of new Set(checks.map((c) => pullDetail.checkRunOf(c.url).run))) {
-      const r = await write(github, 'rerun this check',['run', 'rerun', run, '--failed', '--repo', `${t.host}/${t.repo}`]);
+    if (!checks.length) return unknownCheck(name, url);
+    const gl = onGitlab(p);
+    const idOf = (c) => (gl ? gitlab.jobIdOf(c.url) : pullDetail.checkRunOf(c.url)?.run);
+    const other = checks.find((c) => !idOf(c));
+    if (other) return { error: `The check ${other.name} is not a ${gl ? 'GitLab CI' : 'GitHub Actions'} job: rerun it from its own page${other.url ? ` (${other.url})` : ''}.` };
+    for (const id of new Set(checks.map(idOf))) {
+      const r = gl
+        ? await write(p, 'retry this job', gitlab.jobRetryCommand(t, id).args)
+        : await write(github, 'rerun this check', ['run', 'rerun', id, '--failed', '--repo', `${t.host}/${t.repo}`]);
       if (!r.ok) return { error: r.error };
     }
     const after = await checksNow(url, true);
@@ -269,18 +277,19 @@ module.exports = (ctx) => {
   // #229: "Open a fix run" on a failed check → { runId } or { error }; nothing starts for a passed or skipped one, nor
   // on a fork's PR (its branch is not in the project's repository) or one that is not open (its branch may be gone)
   async function startPullRequestFixRun({ projectId, url, name } = {}) {
-    const t = githubTarget(projectId, url);
+    const { t } = checksTarget(projectId, url);
+    const noun = nounOfUrl(url);
     const project = projectList(projectId)[0];
     if (!project.folder) return { error: 'The project has no folder: a fix run needs its repository.' };
     const read = await checksNow(url);
     if (read.error) return { error: read.error };
-    if (read.fork) return { error: `The pull request comes from a fork: its branch ${read.head || ''} is not in the project's repository, so a fix run cannot work on it.` };
-    if (read.state !== 'open') return { error: `The pull request is ${read.state}: a fix run works on an open pull request's branch.` };
+    if (read.fork) return { error: `The ${noun} comes from a fork: its branch ${read.head || ''} is not in the project's repository, so a fix run cannot work on it.` };
+    if (read.state !== 'open') return { error: `The ${noun} is ${read.state}: a fix run works on an open ${noun}'s branch.` };
     // the failed checks of that name, or one rerunning after a failure (the screen offers it on the checks it saw
     // failed): a passed or skipped one has nothing to fix
     const checks = namedChecks(read.checks, name, (named) => named.filter((c) => c.bucket === 'pending').slice(0, 1));
-    if (!checks.length) return read.checks.some((c) => c.name === name) ? { error: `The check ${name} did not fail: there is nothing to fix.` } : unknownCheck(name);
-    if (!read.head) return { error: 'The pull request\'s branch cannot be read: the fix run has no branch to work on.' };
+    if (!checks.length) return read.checks.some((c) => c.name === name) ? { error: `The check ${name} did not fail: there is nothing to fix.` } : unknownCheck(name, url);
+    if (!read.head) return { error: `The ${noun}'s branch cannot be read: the fix run has no branch to work on.` };
     // only the logs of the checks to fix
     const failed = await Promise.all(checks.map(async (c) => ({ ...c, log: c.bucket === 'fail' ? await pullDetail.readCheckLog(t, c, runner) : null })));
     // the project's workflow for fixes (its installed file when the workflows are listed, as the Backlog runs it)
@@ -288,10 +297,10 @@ module.exports = (ctx) => {
     const target = ctx.listWorkflows ? DefaultWorkflow.kindTarget(entry, projectListing(ctx, project).map((w) => w.file)) : { file: null, inputs: { ...entry.inputs } };
     const file = target.file || `${entry.name}.yaml`;
     const mode = target.inputs.mode === 'fork' ? 'fork' : 'remote';
-    const typed = { ...target.inputs, task: fixTask(failed, url, read.head), repo_path: project.folder, base_branch: read.head, mode };
+    const typed = { ...target.inputs, task: fixTask(failed, url, read.head, noun), repo_path: project.folder, base_branch: read.head, mode };
     // never merged by the run: no auto-merge input, whatever the project's defaults say
     const inputs = Object.fromEntries(Object.entries(withProjectDefaults(ctx, { file, inputs: typed, projectId: project.id })).filter(([k]) => !/auto_?merge/i.test(k)));
-    const notices = [{ level: 'info', message: `Started from the PRs screen: a fix for the failed check ${name} of ${url}, as a pull request on its branch ${read.head}.` }];
+    const notices = [{ level: 'info', message: `Started from the PRs screen: a fix for the failed check ${name} of ${url}, as a ${noun} on its branch ${read.head}.` }];
     try {
       const started = await ctx.startWorkflowRun({ file, inputs, mock: simulation.simulationOnly(), projectId: project.id, notices });
       return { runId: String(started.runId) };

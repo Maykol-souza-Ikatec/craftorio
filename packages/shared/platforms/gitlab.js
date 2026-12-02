@@ -197,6 +197,22 @@
     diffDiscussionCommand: (t, file) => gitlab.projectApiCommand(t, `merge_requests/${t.id}/discussions`, ['-X', 'POST', '-H', 'Content-Type: application/json', '--input', file]),
     requestApproveCommand: (t) => cmd(['mr', 'approve', String(t.id), '--repo', `https://${t.host}/${t.repo}`]),
     runViewCommand: (t) => cmd(['api', `projects/${encodeURIComponent(t.repo)}/pipelines/${t.id}`, '--hostname', t.host]),
+    // #230: an MR's pipeline as the PRs screen's checks: the pipeline's jobs (the latest try of each), a job's trace
+    // (plain text: read through the runner, never parsed as JSON) and a job's retry (a write)
+    pipelineJobsCommand: (t, pipeline) => gitlab.projectApiCommand(t, `pipelines/${Number(pipeline)}/jobs?per_page=100`),
+    jobTraceCommand: (t, job) => gitlab.projectApiCommand(t, `jobs/${Number(job)}/trace`),
+    jobRetryCommand: (t, job) => gitlab.projectApiCommand(t, `jobs/${Number(job)}/retry`, ['-X', 'POST']),
+    // a job's status → its check bucket (pass | fail | pending | skipping): a manual job that was not played and a
+    // skipped one did not run (skipping)
+    jobBucket: (status) => {
+      const s = String(status || '').toLowerCase();
+      if (GL_FAILED.includes(s)) return 'fail';
+      if (s === 'success') return 'pass';
+      if (s === 'skipped' || s === 'manual') return 'skipping';
+      return 'pending';
+    },
+    // a job's page (…/-/jobs/<id>) → its id, or null
+    jobIdOf: (url) => { const m = /\/-\/jobs\/(\d+)(?:[/?#]|$)/.exec(String(url || '')); return m ? m[1] : null; },
     // #812: the open MRs of a project (the MRs screen; open is glab's default)
     // #225: state open (the default) | merged | closed | all as glab's flags; the search is the list's own filter (the
     // engine filters the titles), glab's search flag differs between versions. Known limit: GitLab's API answers at
