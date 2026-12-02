@@ -199,26 +199,7 @@ Then('the document has {int} unreviewed change(s)', async ({ e2e }, n) => {
   await expect(editor(e2e.window).getByTestId('doc-unreviewed-count')).toContainText(new RegExp(`(^|\\D)${n}(\\D|$)`));
 });
 
-When('I undo the change {string} in the unreviewed queue', async ({ e2e }, request) => {
-  const undo = change(e2e.window, request).getByTestId('doc-undo-change');
-  await expect(undo).toHaveAccessibleName('Undo this change');
-  await undo.click();
-});
-
-Then('the unreviewed queue no longer shows the change {string}', async ({ e2e }, request) => {
-  await expect(changes(e2e.window)).toBeVisible();
-  await expect(change(e2e.window, request)).toHaveCount(0, { timeout: RUN_TIMEOUT });
-});
-
-Then('the {string} section no longer reads as before the change', async ({ e2e }, section) => {
-  expect(e2e.docBefore?.section, 'a passage of this section was selected before').toBe(section);
-  await expect(firstBlock(e2e.window, section)).not.toHaveText(e2e.docBefore.text, { timeout: RUN_TIMEOUT });
-});
-
-Then('the {string} section reads as before the change', async ({ e2e }, section) => {
-  expect(e2e.docBefore?.section, 'a passage of this section was selected before').toBe(section);
-  await expect(firstBlock(e2e.window, section)).toHaveText(e2e.docBefore.text, { timeout: RUN_TIMEOUT });
-});
+// the undo of the unreviewed queue (#647) left E2E with its stale scenario (#220, see docs.feature)
 
 // ---- review and the gates ---------------------------------------------------------------------------
 

@@ -9,12 +9,10 @@ Feature: The Oracle
     Given the app is open in a 1069x900 window
     When I open "Home" in the sidebar
     And I open the Oracle
-    Then the page has not scrolled sideways
-    And the sidebar is visible
+    Then the page has not scrolled sideways and the sidebar is visible
     And the Oracle's title is readable, not covered by its header buttons
     When I open the Oracle's "Night watch" form
-    Then the page has not scrolled sideways
-    And the sidebar is visible
+    Then the page has not scrolled sideways and the sidebar is visible
 
   # #244: a routine wake-up (a run finished, cancelled, interrupted; a supervisor retry or resume) is a
   # short notice written by the code (run id, status, cost), with no model call. Human gates are not

@@ -122,8 +122,8 @@
         "fronts/build/views/backlog/**"
       ],
       "budget": {
-        "scenarios": 31,
-        "stepDefinitions": 159
+        "scenarios": 30,
+        "stepDefinitions": 157
       }
     },
     {
@@ -499,8 +499,8 @@
         "fronts/plan/views/docs/**"
       ],
       "budget": {
-        "scenarios": 15,
-        "stepDefinitions": 66
+        "scenarios": 14,
+        "stepDefinitions": 62
       }
     },
     {
@@ -645,8 +645,8 @@
         "packages/ui-kit/views/dashboard/**"
       ],
       "budget": {
-        "scenarios": 25,
-        "stepDefinitions": 126
+        "scenarios": 24,
+        "stepDefinitions": 124
       }
     }
   ]

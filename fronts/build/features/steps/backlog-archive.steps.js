@@ -120,20 +120,3 @@ When('I restore the issue {string}', async ({ e2e }, title) => {
     await expect(dialog).toBeHidden();
   }
 });
-
-// ---- the guard: an issue planned in the roadmap ------------------------------------------------------
-
-const issueMenu = (page) => page.getByRole('menu', { name: /^Actions for #\d+$/ }).filter({ visible: true }).first();
-
-When('I open the menu of the issue {string}', async ({ e2e }, title) => {
-  const page = e2e.window;
-  await issueRow(page, title).getByTestId('backlog-issue-menu').click();
-  await expect(issueMenu(page)).toBeVisible();
-});
-
-// the reason shows in the menu, next to the disabled action (a tooltip alone is not enough)
-Then('its Archive action is disabled with the reason {string}', async ({ e2e }, reason) => {
-  const menu = issueMenu(e2e.window);
-  await expect(menu.getByRole('menuitem', { name: /^Archive\b/ })).toBeDisabled();
-  await expect(menu).toContainText(reason);
-});

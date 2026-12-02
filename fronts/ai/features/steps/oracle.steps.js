@@ -42,20 +42,18 @@ When('I open the Oracle\'s {string} form', async ({ e2e }, button) => {
   await expect(panel.getByRole('button', { name: /^(Start|Save|Edit)$/ }).first()).toBeVisible();
 });
 
-Then('the page has not scrolled sideways', async ({ e2e }) => {
+// one definition for both checks (#220, the suite's step budget): nothing scrolled sideways, and the
+// sidebar still in view
+Then('the page has not scrolled sideways and the sidebar is visible', async ({ e2e }) => {
   const shifted = await e2e.window.evaluate(() => {
     const boxes = [document.scrollingElement, document.querySelector('.shell'), document.querySelector('main.content'), document.querySelector('#view-dashboard')];
     return boxes.filter(Boolean).map((el) => ({ el: el.className || el.tagName, left: el.scrollLeft })).filter((x) => x.left !== 0);
   });
-  expect.soft(shifted).toEqual([]);
-});
-
-Then('the sidebar is visible', async ({ e2e }) => {
+  expect.soft(shifted, 'boxes scrolled sideways').toEqual([]);
   const sidebar = e2e.window.getByRole('navigation');
-  await expect(sidebar).toBeInViewport();
+  await expect.soft(sidebar, 'the sidebar').toBeInViewport();
   const box = await sidebar.boundingBox();
-  expect(box).not.toBeNull();
-  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect.soft(box?.x, 'the sidebar\'s left edge').toBeGreaterThanOrEqual(0);
 });
 
 Then('the Oracle\'s title is readable, not covered by its header buttons', async ({ e2e }) => {
@@ -143,13 +141,12 @@ When('I ask the Oracle {string}', async ({ e2e }, question) => {
   await send.click();
 });
 
-Then('the Oracle\'s status shows the model {string}', async ({ e2e }, model) => {
-  await expect(oraclePanel(e2e.window).getByTestId('oracle-model')).toContainText(model);
-});
-
-// "fresh" (the last turn started a new session) or "resumed" (it went on with the session)
-Then('the Oracle\'s status shows the session {string}', async ({ e2e }, mode) => {
-  await expect(oraclePanel(e2e.window).getByTestId('oracle-session-mode')).toContainText(mode, { timeout: 30000 });
+// the model ("Opus 5.5"), or the session: "fresh" (the last turn started a new session) or "resumed"
+// (it went on with the session); one definition for both (#220, the suite's step budget)
+const ORACLE_STATUS = { model: 'oracle-model', session: 'oracle-session-mode' };
+Then('the Oracle\'s status shows the {word} {string}', async ({ e2e }, part, value) => {
+  expect(ORACLE_STATUS, `a part of the Oracle's status: ${Object.keys(ORACLE_STATUS).join(', ')}`).toHaveProperty(part);
+  await expect(oraclePanel(e2e.window).getByTestId(ORACLE_STATUS[part])).toContainText(value, { timeout: 30000 });
 });
 
 // ---- #184 ------------------------------------------------------------------------------------------

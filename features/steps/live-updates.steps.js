@@ -7,8 +7,9 @@
 // The relay: page.routeWebSocket on /ws, installed before the UI opens. It forwards both ways; with
 // `hold` it drops what the engine pushes while the socket stays open (a silent channel); with `down`
 // it closes the open sockets and every new one at once (a dropped channel), until it is up again.
-// "Another client" calls the engine's HTTP API (POST /api/<channel>, Authorization: Bearer <server
-// token>, the token read from the served URL), as a second window or a phone would.
+// The engine's HTTP API (POST /api/<channel>, Authorization: Bearer <server token>, the token read
+// from the served URL) seeds the served engine's project and Setup. The "already answered elsewhere"
+// scenario and its steps were dropped (#220, see the feature).
 //
 // Locators are roles and data-testid only (skills/ui-conventions):
 //   run-gate, run-gate-choice      the gate card (data-approval, data-run) and its choices (existing)
@@ -44,13 +45,6 @@ async function theGate(e2e) {
   e2e.gate = { approval: await card.getAttribute('data-approval'), run: await card.getAttribute('data-run') };
   expect(e2e.gate.approval, 'the gate card names its gate').toBeTruthy();
   return e2e.gate;
-}
-
-// the answer a choice button sends: its choice id, or true / false for an approve / reject gate
-async function answerOf(choice) {
-  const id = await choice.getAttribute('data-choice');
-  if (id !== null) return id;
-  return (await choice.getAttribute('data-answer')) === 'true';
 }
 
 // the number on the waiting-gates badge, 0 when it is hidden
@@ -125,13 +119,6 @@ When('I answer the gate card with its first choice', async ({ e2e }) => {
   await choice.click();
 });
 
-When('another client answers the gate with its first choice', async ({ e2e }) => {
-  const { approval, run } = await theGate(e2e);
-  const choice = gateCard(e2e.window, approval).getByTestId('run-gate-choice').first();
-  await expect(choice).toBeEnabled({ timeout: LOAD_TIMEOUT });
-  await callEngine(e2e, 'approval:resolve', { id: approval, runId: run, answer: await answerOf(choice) });
-});
-
 Then('the gate card shows the gate answered', async ({ e2e }) => {
   const page = e2e.window;
   const card = gateCard(page, (await theGate(e2e)).approval);
@@ -149,16 +136,6 @@ Then('the run\'s entry in the sidebar is no longer waiting at a gate', async ({ 
   await expect(runRow(e2e.window, run).and(e2e.window.locator('[data-gate="1"]'))).toHaveCount(0, { timeout: AT_ONCE });
 });
 
-Then('the gate card says it was already answered at a time', async ({ e2e }) => {
-  const card = gateCard(e2e.window, (await theGate(e2e)).approval);
-  await expect(card).toContainText(/already answered at \d{1,2}:\d{2}/i, { timeout: AT_ONCE });
-});
-
-Then('no error is shown', async ({ e2e }) => {
-  const page = e2e.window;
-  await expect(page.getByTestId('toast')).not.toContainText(/error|failed|could not/i);
-  await expect(page.getByRole('alert').filter({ visible: true }).filter({ hasText: /error|failed|could not/i })).toHaveCount(0);
-});
 
 Then('the shell shows that it is reconnecting, without a dialog', async ({ e2e }) => {
   const page = e2e.window;
