@@ -418,11 +418,14 @@
     const run = v?.run || null;
     const round = 1 < st.round ? t('backlog_roadmap.station_round', { round: st.round }) : '';
     const merged = st.merged ? t('backlog_roadmap.merged_commit', { commit: String(st.merged).slice(0, 7) }) : ''; // #614; #236: in its card and its name, never a native title over the card
-    const who = `<span class="rm-st-who" role="tooltip"><b>${esc(name)}</b><span class="muted">${esc(stationWord(st.state))}</span>${merged ? `<span class="muted">${esc(merged)}</span>` : ''}<span class="rp-avs">${stationAvatars(st, x, run)}</span></span>`;
+    const pillAt = run && AT[st.state];
+    const text = pillAt ? (st.state === 'running' && 1 < st.round ? t('backlog_roadmap.pill_round', { round: st.round }) : StatusPill.statusLabel(st.state)) : '';
+    // #213: the pill's label may be cut with an ellipsis in a narrow column: its full text in the card (no native title, #236)
+    const pillText = text && text.toLowerCase() !== String(stationWord(st.state)).toLowerCase() ? `<span class="muted">${esc(text)}</span>` : '';
+    const who = `<span class="rm-st-who" role="tooltip"><b>${esc(name)}</b><span class="muted">${esc(stationWord(st.state))}</span>${pillText}${merged ? `<span class="muted">${esc(merged)}</span>` : ''}<span class="rp-avs">${stationAvatars(st, x, run)}</span></span>`;
     let glyph = `<span class="rm-st-glyph" role="img" tabindex="0" aria-label="${esc(`${name}: ${stationWord(st.state)}${round}${merged ? `, ${merged}` : ''}`)}">${LI[st.state] || ''}</span>`;
-    if (run && AT[st.state]) {
+    if (pillAt) {
       const at = st.gate ? st.host : st; // a click opens the run there (the gate: at the station that holds it)
-      const text = st.state === 'running' && 1 < st.round ? t('backlog_roadmap.pill_round', { round: st.round }) : StatusPill.statusLabel(st.state);
       glyph = `<button type="button" class="pill ${AT[st.state]} rm-st-pill" data-rm-chip="${esc(at.name)}" data-grouped="${at.grouped ? '1' : ''}" aria-label="${esc(t('backlog_roadmap.open_the_run_at_station', { name, state: stationWord(st.state), round }))}"><span${st.state === 'running' ? ' class="status-dot"' : ''} data-status="${esc(sid)}" data-testid="status-label">${esc(text)}</span></button>`;
     }
     return `<div class="rm-station st-${st.state}${st.gate ? ' gate' : ''}${edge}" data-testid="roadmap-station" data-step="${esc(st.name)}" data-state="${st.state}">${glyph}${who}</div>`;
