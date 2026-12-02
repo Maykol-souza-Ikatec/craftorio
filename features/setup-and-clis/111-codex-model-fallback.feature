@@ -35,17 +35,14 @@ Feature: A Codex account without Codex's usual models is told which model it wil
     And the Setup's orchestrator is "Claude Code"
     And the Setup's Codex card warns that the account offers no model the orchestrator can run on
 
-  # Settings' tabs re-render in Portuguese at once (#329): Agents & CLIs reads "Agentes & CLIs". The warning
-  # reads in Portuguese: none of a few English words (account, instead, will, models...) outside the model
-  # names.
+  # The warning's Portuguese text (no English words outside the model names) is checked by
+  # apps/desktop/test/i18n-ptbr-suites-220.test.js (#220).
   @issue-111
-  Scenario: In Português (Brasil), Agents & CLIs shows the Codex models warning and still lets Codex be chosen
+  Scenario: Agents & CLIs shows the Codex models warning and still lets Codex be chosen
     Given the app is open on a machine where "Claude Code" and "Codex CLI" are ready and the Codex account offers only "gpt-6-luna, gpt-5.6-terra, gpt-5.6-luna"
     When I open "Settings" in the sidebar
-    And I open the "General" settings tab
-    And I choose "Português (Brasil)" as the "Interface" language
-    And I open the "Agentes & CLIs" settings tab
-    Then Agents & CLIs warns that the Codex account lacks Codex's models and will use "gpt-6-luna" instead, in "Português (Brasil)"
+    And I open the "Agents & CLIs" settings tab
+    Then Agents & CLIs warns that the Codex account lacks Codex's models and will use "gpt-6-luna" instead, in "English"
     And the orchestrator in Agents & CLIs is "Claude Code"
     When I choose "Codex CLI" as the orchestrator in Agents & CLIs
     Then the orchestrator in Agents & CLIs is "Codex CLI"

@@ -51,27 +51,3 @@ Feature: A project with no remote keeps a local backlog, so its first issue need
     And the Backlog offers "New issue…", enabled
     When I choose "New issue…" on the Backlog
     Then the Start panel opens on the workflow "issue"
-
-  @issue-35
-  Scenario: In Português (Brasil), the Backlog and the Roadmap of a project with no repository no longer say it has none
-    Given the app is open
-    When I open "Settings" in the sidebar
-    And I open the "General" settings tab
-    And I choose "Português (Brasil)" as the "Interface" language
-    And I open the project wizard
-    And I choose to create a new project in the wizard
-    And I name the new project "Diario da Horta"
-    Then the wizard does not say that without a repository the Backlog and the Roadmap are not available
-    When I go to the next step of the wizard
-    Then the wizard is on its "analysis" step
-    When I go to the next step of the wizard
-    Then the wizard is on its "review" step
-    When I finish the wizard
-    Then the project page of "Diario da Horta" is open
-    When I open "Backlog" in the sidebar
-    And I choose the project "Diario da Horta" in the header
-    Then the open screen does not say "Este projeto não tem repositório"
-    And the Backlog does not offer "Sincronizar"
-    And the Backlog offers "Nova issue…", enabled
-    When I open "Roadmap" in the sidebar
-    Then the open screen does not say "Este projeto não tem repositório"

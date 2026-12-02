@@ -6,29 +6,10 @@ Feature: The local backlog of a project with no repository shows no part of a pl
 
   # Until #39 both pages said "Sincronizado 31/12/1969, 21:00 de {value}" under "As issues de um projeto,
   # sincronizadas da plataforma git", with a GitHub / GitLab / Bitbucket select, and the empty Roadmap ended with the
-  # line "Proposta do Product Owner…".
+  # line "Proposta do Product Owner…". The Portuguese texts of these pages are checked by
+  # apps/desktop/test/i18n-ptbr-suites-220.test.js (#220).
   @issue-39
-  Scenario: In Português (Brasil), the Backlog and the Roadmap of a project with no repository are a local backlog
-    Given the app is open
-    And the workspace has a project "diario-da-horta" with no repository and the open local issue "Anotar a colheita"
-    When I open "Settings" in the sidebar
-    And I open the "General" settings tab
-    And I choose "Português (Brasil)" as the "Interface" language
-    And I open "Backlog" in the sidebar
-    And I choose the project "diario-da-horta" in the header
-    Then the local backlog lists the issue "Anotar a colheita"
-    And the page is described as kept in the workspace
-    And the page shows no sync date and no unfilled placeholder
-    And the page offers no git platform
-    When I open "Roadmap" in the sidebar
-    Then the open screen says "Nenhum roadmap ainda"
-    And the page is described as kept in the workspace
-    And the page shows no sync date and no unfilled placeholder
-    And the page offers no git platform
-    And the open screen does not say "Proposta do Product Owner…"
-
-  @issue-39
-  Scenario: In English, the Backlog of a project with no repository is a local backlog
+  Scenario: In English, the Backlog and the Roadmap of a project with no repository are a local backlog
     Given the app is open
     And the workspace has a project "garden-log" with no repository and the open local issue "Export the harvest"
     When I open "Backlog" in the sidebar
@@ -37,6 +18,12 @@ Feature: The local backlog of a project with no repository shows no part of a pl
     And the page is described as kept in the workspace
     And the page shows no sync date and no unfilled placeholder
     And the page offers no git platform
+    When I open "Roadmap" in the sidebar
+    Then the open screen says "No roadmap yet"
+    And the page is described as kept in the workspace
+    And the page shows no sync date and no unfilled placeholder
+    And the page offers no git platform
+    And the open screen does not say "Product Owner proposal…"
 
   # Until #39 the run's inputs recorded git_platform "gh" and its Details showed "Platform: GitHub"
   @issue-39
@@ -67,16 +54,3 @@ Feature: The local backlog of a project with no repository shows no part of a pl
     And the open screen does not say "origin/main"
     When I show the closed issues of the local backlog
     Then the local backlog lists the issue "Add a contribution guide"
-
-  @issue-73
-  Scenario: In Português (Brasil), a local merge of a project with no repository leaves no push status on the Backlog
-    Given the app is open
-    And the workspace has a project "diario-da-horta" with no repository, the closed local issue "Guia de contribuição" and the open local issue "Anotar a colheita" whose run merged locally
-    When I open "Settings" in the sidebar
-    And I open the "General" settings tab
-    And I choose "Português (Brasil)" as the "Interface" language
-    And I open "Backlog" in the sidebar
-    And I choose the project "diario-da-horta" in the header
-    Then the local backlog lists the issue "Anotar a colheita"
-    And the open screen does not say "Status do push desconhecido"
-    And the open screen does not say "origin/main"

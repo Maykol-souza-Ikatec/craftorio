@@ -171,26 +171,17 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     And the item "Archive old runs" is listed after the item "Export runs as CSV"
 
   # #182: a work item's folder starts with its creation date, docs/work/YYYY-MM-DD-<name>/; the list shows
-  # the item's name without that date and the date in the interface language, and sorts by it
+  # the item's name without that date and the date in the interface language, and sorts by it. The date in
+  # Português (Brasil) ("29/11/2026") is checked by apps/desktop/test/i18n-ptbr-suites-220.test.js (#220).
   @issue-182
-  Scenario: In Português (Brasil), an item in a dated folder shows its name without the date and its creation date
-    Given the app is open
-    And the demo project's repository has the item "Modular monolith" in the folder "2026-11-29-modular-monolith" with an accepted intent
-    When I open "Settings" in the sidebar
-    And I open the "General" settings tab
-    And I choose "Português (Brasil)" as the "Interface" language
-    And I open "Documentos" in the sidebar
-    Then the item "Modular monolith" shows its name "Modular monolith" without the date of its folder
-    And the item "Modular monolith" shows the date "29/11/2026"
-
-  @issue-182
-  Scenario: The Documents list sorts the items by their creation date, newest first
+  Scenario: The Documents list shows an item's name without the date of its folder and sorts the items by their creation date, newest first
     Given the app is open
     And the demo project's repository has the item "Export runs as CSV" in the folder "2026-10-01-export-runs-as-csv" with an accepted intent
     And the demo project's repository has the item "Modular monolith" in the folder "2026-11-29-modular-monolith" with an accepted intent
     And the demo project's repository has the item "Archive old runs" in the folder "2026-11-05-archive-old-runs" with an accepted intent
     When I open "Documents" in the sidebar
-    And I sort the items by "Newest first"
+    Then the item "Modular monolith" shows its name "Modular monolith" without the date of its folder
+    When I sort the items by "Newest first"
     Then the items are listed in the order "Modular monolith, Archive old runs, Export runs as CSV"
     And the item "Modular monolith" shows the date "11/29/2026"
 

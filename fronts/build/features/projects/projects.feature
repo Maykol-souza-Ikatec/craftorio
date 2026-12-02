@@ -9,8 +9,10 @@ Feature: Projects, a screen of the menu with a page per project
   The demo project "demo-app" (features/support/app.js) points to github.com/example/demo-app, has 2
   commits not pushed on its local main, and its folder is a plain folder, not a git repository.
 
-  @issue-354
-  Scenario: Projects opens from the menu, and a project's page has the Summary, Runs, Code, Quality, Security, Reports and Settings tabs
+  # journey (#220): #354's tabs, then #730's tab order (no Refactor and no Architecture tab, the City is the Code
+  # tab's first view); #730's Portuguese tab names are checked by apps/desktop/test/i18n-ptbr-suites-220.test.js
+  @issue-354 @issue-730
+  Scenario: Projects opens from the menu, and a project's page has the Summary, Runs, Code, Quality, Security, Reports and Settings tabs in this order
     Given the app is open
     Then "Backlog" comes right after "Projects" in the sidebar
     When I open "Settings" in the sidebar
@@ -20,8 +22,14 @@ Feature: Projects, a screen of the menu with a page per project
     And the Projects screen lists the project "demo-app"
     When I open the project "demo-app" from the Projects screen
     Then the project page of "demo-app" has the tabs "Summary", "Runs", "Code", "Quality", "Security", "Reports" and "Settings"
+    And the project page's tabs are "project-tab-summary", "project-tab-runs", "project-tab-code", "project-tab-quality", "project-tab-security", "project-tab-reports" and "project-tab-settings", in this order
+    And the project page has no "Refactor" tab and no "Architecture" tab
     And the project tab "Summary" is selected
     And the Overview shows the repository "https://github.com/example/demo-app" and 2 commits not pushed
+    When I open the "City" project tab
+    Then the project tab "Code" is selected
+    And the Code tab shows its "City"
+    And the City tab has no Facts and City switch
     When I open the "Conflict map" project tab
     Then the project tab "Code" is selected
     And the Code tab shows its "Conflict map"
@@ -45,26 +53,6 @@ Feature: Projects, a screen of the menu with a page per project
   # #486's scenarios of the project dialog's Create mode (its Workflows block) are gone with that dialog (#741):
   # creating a project is the new-project wizard only, whose workflows step onboarding.feature covers; the
   # project's Overview cards are project-workflows-729.feature's.
-
-  # #730, then the project screen's tabs: a project's page has the tabs Resumo · Execuções · Código · Qualidade ·
-  # Relatórios · Configurações, in this order. The Architecture tab and its Fatos | Cidade switch are gone (the
-  # City is the Code tab's first view, the facts are on Quality), and so is the Refactor tab (the findings are
-  # filed from Quality).
-  @issue-730
-  Scenario: In Português (Brasil) a project's page has the tabs Resumo, Execuções, Código, Qualidade, Relatórios and Configurações in this order, and no Refatoração
-    Given the app is open
-    When I open "Settings" in the sidebar
-    And I open the "General" settings tab
-    And I choose "Português (Brasil)" as the "Interface" language
-    And I open "Projetos" in the sidebar
-    And I open the project "demo-app" from the Projects screen
-    Then the project page of "demo-app" has the tabs "Resumo", "Execuções", "Código", "Qualidade", "Segurança", "Relatórios" and "Configurações"
-    And the project page's tabs are "project-tab-summary", "project-tab-runs", "project-tab-code", "project-tab-quality", "project-tab-security", "project-tab-reports" and "project-tab-settings", in this order
-    And the project page has no "Refatoração" tab and no "Arquitetura" tab
-    When I open the "Cidade" project tab
-    Then the project tab "Código" is selected
-    And the Code tab shows its "Cidade"
-    And the City tab has no Facts and City switch
 
   # #741: an onboarding closed before Finish is not lost. The project's card says "Onboarding not finished"
   # and its Continue (or New project with the same repository) reopens the wizard on the step it was left on
