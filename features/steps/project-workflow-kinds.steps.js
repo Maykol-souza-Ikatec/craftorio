@@ -290,12 +290,18 @@ When('I pick {string} from the workflow list of the recommendation for {string}'
 
 // ---- the project page's Workflows block --------------------------------------------------------------
 
-const kindWorkflow = (page, label) => page.getByTestId('project-page').filter({ visible: true }).first().getByTestId(`project-kind-workflow-${kindOf(label)}`);
+// the block is on the project's Settings tab since the project screen's tabs (the page opens on Summary)
+async function kindWorkflow(page, label) {
+  const projectPage = page.getByTestId('project-page').filter({ visible: true }).first();
+  await expect(projectPage).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await projectPage.getByTestId('project-tab-settings').click();
+  return projectPage.getByTestId(`project-kind-workflow-${kindOf(label)}`);
+}
 
 Then("the project's {string} workflow is {string}", async ({ e2e }, label, workflow) => {
-  await expect(kindWorkflow(e2e.window, label)).toHaveValue(fileOf(workflow), { timeout: LOAD_TIMEOUT });
+  await expect(await kindWorkflow(e2e.window, label)).toHaveValue(fileOf(workflow), { timeout: LOAD_TIMEOUT });
 });
 
 When("I change the project's {string} workflow to {string}", async ({ e2e }, label, workflow) => {
-  await kindWorkflow(e2e.window, label).selectOption(fileOf(workflow));
+  await (await kindWorkflow(e2e.window, label)).selectOption(fileOf(workflow));
 });

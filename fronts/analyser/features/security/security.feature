@@ -13,7 +13,9 @@ Feature: The Security tab runs security tools on a project and turns their findi
   # (two advisories) fixed without a major upgrade, found by npm audit and OSV-Scanner; cookie 0.4.0, only
   # OSV-Scanner, whose fix 0.7.0 is a major upgrade; a gitleaks secret in config/payments.js; and (#155) a Semgrep
   # code finding in src/billing.js. So four packages: the non-major npm upgrades together ("3 npm packages · 4
-  # findings"), cookie's major upgrade alone, the secret alone and the code finding alone.
+  # findings"), cookie's major upgrade alone, the secret alone and the code finding alone. A later phase's tool is
+  # listed as coming only when it applies: OpenSSF Scorecard needs a repository URL, which this project has not,
+  # so the coming tool checked is the license check (phase 3), which the package-lock.json makes apply.
   @issue-154 @issue-170
   Scenario: The tools that fit the project are suggested, then Run all shows their findings and their packages
     Given the app is open
@@ -24,7 +26,7 @@ Feature: The Security tab runs security tools on a project and turns their findi
     And I open the "Security" project tab
     Then the Security tab lists the tool "npm-audit" as "Never run"
     And the Security tab lists the tool "gitleaks" as "Never run"
-    And the Security tab lists the tool "scorecard" as "soon"
+    And the Security tab lists the tool "licenses" as "soon"
     When I run all the security tools
     Then the Security tab shows 7 findings
     And the Security tab counts 1 critical, 3 high, 2 medium and 1 low

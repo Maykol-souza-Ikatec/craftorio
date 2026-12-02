@@ -63,7 +63,13 @@ function ruleLines(event, workflow) {
 }
 
 const visible = (locator) => locator.filter({ visible: true });
-const triggersCard = (page) => visible(page.getByTestId('project-page')).first().getByTestId('project-triggers-card');
+// the card is on the project's Settings tab since the project screen's tabs (the page opens on Summary)
+async function triggersCard(page) {
+  const projectPage = visible(page.getByTestId('project-page')).first();
+  await expect(projectPage).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await projectPage.getByTestId('project-tab-settings').click();
+  return projectPage.getByTestId('project-triggers-card');
+}
 const settingsSwitch = (page, name) => visible(page.getByTestId('settings-triggers-project')).filter({ hasText: name }).first()
   .getByRole('checkbox', { name: `Platform triggers for ${name}`, exact: true })
   .or(visible(page.getByTestId('settings-triggers-project')).filter({ hasText: name }).first().getByRole('switch', { name: `Platform triggers for ${name}`, exact: true }));
@@ -116,26 +122,26 @@ Then('the platform triggers of {string} are off', async ({ e2e }, name) => {
 // ---- the project page's Triggers card ----------------------------------------------------------------
 
 Then("the project's triggers are on", async ({ e2e }) => {
-  await expect(triggersCard(e2e.window).getByTestId('project-triggers-state')).toHaveAttribute('data-state', 'on', { timeout: LOAD_TIMEOUT });
+  await expect((await triggersCard(e2e.window)).getByTestId('project-triggers-state')).toHaveAttribute('data-state', 'on', { timeout: LOAD_TIMEOUT });
 });
 
 Then("the project's triggers are off", async ({ e2e }) => {
-  await expect(triggersCard(e2e.window).getByTestId('project-triggers-state')).toHaveAttribute('data-state', 'off', { timeout: LOAD_TIMEOUT });
+  await expect((await triggersCard(e2e.window)).getByTestId('project-triggers-state')).toHaveAttribute('data-state', 'off', { timeout: LOAD_TIMEOUT });
 });
 
 Then("the project's triggers show the rule {string}", async ({ e2e }, rule) => {
-  const rows = triggersCard(e2e.window).getByTestId('project-trigger-rule');
+  const rows = (await triggersCard(e2e.window)).getByTestId('project-trigger-rule');
   await expect(rows.filter({ hasText: loose(rule) }), `the rule "${rule}"`).toHaveCount(1, { timeout: LOAD_TIMEOUT });
 });
 
 Then("the project's triggers show the last event seen and the runs they started", async ({ e2e }) => {
-  const card = triggersCard(e2e.window);
+  const card = (await triggersCard(e2e.window));
   await expect(card.getByTestId('project-triggers-last-event')).toBeVisible({ timeout: LOAD_TIMEOUT });
   await expect(card.getByTestId('project-triggers-runs')).toBeVisible();
 });
 
 Then("the project's triggers report the rule for {string} as ignored, the project having no workflow {string}", async ({ e2e }, event, workflow) => {
-  const card = triggersCard(e2e.window);
+  const card = (await triggersCard(e2e.window));
   const invalid = card.getByTestId('project-trigger-invalid').filter({ hasText: loose(event) });
   await expect(invalid, `the ignored rule for "${event}"`).toHaveCount(1, { timeout: LOAD_TIMEOUT });
   await expect(invalid).toContainText(workflow);

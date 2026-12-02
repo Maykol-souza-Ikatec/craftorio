@@ -5,7 +5,8 @@
 // Locators are roles and data-testid only (skills/ui-conventions):
 //   home-flow-strip      Home's flow overview (features/steps/home.steps.js)
 //   backlog-board / backlog-list   the Backlog screen
-//   usage-widget         the top bar's usage button ("<tokens> tok · $<cost>" once loaded)
+//   usage-widget         the top bar's usage button ("<tokens> tok" then "$<cost> today" once loaded,
+//                        on one line with a "·" or on two lines)
 //   occupancy-chip       the top bar's 24/7 chip ("24/7 · …" once loaded)
 // While a widget is loading it is visible with aria-busy="true"; loaded, aria-busy is absent or "false".
 
@@ -13,7 +14,7 @@ const { expect } = require('@playwright/test');
 const { Then } = require('./fixtures');
 
 const WIDGETS = {
-  'usage widget': { testId: 'usage-widget', loaded: /\d+(\.\d+)?[KMB]?\s*tok\s*·\s*\$\d/ },
+  'usage widget': { testId: 'usage-widget', loaded: /\d+(\.\d+)?[kKMB]?\s*tok\s*(·\s*)?\$\d/ },
   '24/7 chip': { testId: 'occupancy-chip', loaded: /24\/7\s*·\s*\S/ },
 };
 const widget = (name) => {
