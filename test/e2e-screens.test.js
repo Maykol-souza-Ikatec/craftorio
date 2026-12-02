@@ -214,11 +214,11 @@ function behaviourInvert(t, env) {
   }
 }
 
-test('#218 playwright.config.js leaves @slow and @webgl out by default, like @quarantine', (t) => {
+// #223: @quarantine left the config (no scenario carries it any more)
+test('#218 playwright.config.js leaves @slow and @webgl out by default', (t) => {
   const out = behaviourInvert(t, {});
   assert.equal(out('city.feature.spec.js › City › Orbit the camera @screen-city-and-quality @slow'), true);
   assert.equal(out('city.feature.spec.js › City › Draw the city @screen-city-and-quality @webgl'), true);
-  assert.equal(out('header.feature.spec.js › Header › Flaky @quarantine'), true);
   assert.equal(out('inbox.feature.spec.js › Inbox › Answer @screen-inbox'), false);
 });
 
