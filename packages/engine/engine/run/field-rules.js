@@ -180,6 +180,8 @@
     // `type: check` (#63): the folder it runs in (default the run's checkout); release_version and
     // release_notes (#224): the repository
     text('dir', ['check', 'release_notes', 'release_version']),
+    // #235: the guard list (test/guards.json) whose test files a check runs after its command
+    text('guards', ['check']),
     text('branch', ['record_docs', 'release_notes', 'release_version']),
     // #224: the merged issues' real titles, "#n Title" lines (release.yaml's issue_titles input)
     text('titles', ['release_notes']),

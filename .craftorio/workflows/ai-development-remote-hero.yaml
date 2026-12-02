@@ -1406,12 +1406,15 @@ steps:
   # before the owner's gate or the review; a project without a check command never reaches it.
   # Findings go back to the developer, at most twice per review round (a pass resets the count),
   # then to the owner at check_failed; never to the test writer. The suite still runs every test,
-  # the rule tests included.
+  # the rule tests included. #235: the repository guards of test/guards.json (docs generated, size
+  # caps, typecheck CHECKED, i18n, contract fixtures, E2E inventory...) run here too, before the
+  # review: a failing guard goes back to develop like a rule finding (a project without the list runs none).
   - id: rule_check
     display: Rule checks
     display_key: workflow_texts.feature_step_rule_check
     type: check
     command: "{{ inputs.check_command }}"
+    guards: test/guards.json
     transitions:
       # #30: the environment, not the code (no dependencies installed): the owner fixes it, no round counted
       - when: "output.status == 'fail' and output.failure_kind == 'environment'"

@@ -15,13 +15,24 @@
 // what is not run because it rewrites files. A given command or the `check` script is never compared. The
 // command `off` (any case) runs nothing.
 // #67: on Windows the command's program is looked up (command-missing.js), whatever the system's language.
+// #235: a step's `guards` (a guard list, test/guards.json in the AI Development workflows' rule_check) runs the
+// repository guards after the command, before the review: one `node --test` per file (affected-tests.js
+// guardFiles), a few at a time, one log each (<logFile>-guard-<n>.log). A failing guard fails the step as a rule
+// finding (back to develop), named by its file with its own message; checks turned off, no checkout or an
+// environment failure run none. The whole suite still runs every guard.
 
 'use strict';
 
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const I18n = require('@craftorio/shared/i18n');
 const { checksOff } = require('@craftorio/shared/run-inputs');
+const {
+  quoteArg,
+  shQuote,
+} = require('../domains/machine/shell');
+const { guardFiles } = require('./affected-tests');
 const { compareFindings, parseFindings } = require('./check-findings');
 const { foundChecks } = require('./check-tools');
 const { programMissing } = require('./command-missing');
@@ -31,6 +42,7 @@ const {
 } = require('./suite-step');
 const { missingDeps } = require('./deps-cache');
 const { oneLine } = require('./gate-summary');
+const { stopProcessesIn } = require('./processes');
 
 // the findings a prompt shows at most (the log keeps all of it)
 const MAX_FINDING_LINES = 40;
@@ -215,7 +227,68 @@ async function runFound({ base, checks, looked_for: lookedFor = [], rewrites }, 
 // sweep (#390): false when dir is not a folder the run owns (a mock run checks repo_path itself):
 // the command's own tree is still stopped, never the other processes running from dir (#705)
 // run, platform (#67): the child process and the platform, as runSuite's
-async function runCheck({ baseCheckout = /** @type {(() => Promise<{ dir: string } | null>) | null} */ (null), dir, command, logFile, env = process.env, timeoutMs = DEFAULT_TIMEOUT_MS, signal, sweep = true, run = runCommand, platform = process.platform, onLog = /** @type {((info: { command: string, logFile: string }) => void) | null} */ (null) }) {
+// guards (#235): the path of a guard list (relative to dir, as test/guards.json); its test files run after the command
+async function runCheck({ guards = '', ...opts }) {
+  const out = await runRuleChecks(opts);
+  // a checkout missing, checks turned off or an environment failure: no guard to run
+  const { dir } = opts;
+  if (!guards || !dir || !fs.existsSync(dir) || checksOff(opts.command) || out.failure_kind === 'environment') return out;
+  const { env = process.env, logFile, onLog = null, platform = process.platform, run = runCommand, signal, sweep = true, timeoutMs = DEFAULT_TIMEOUT_MS } = opts;
+  const results = await runGuards(dir, guards, { env, logFile, onLog, platform, run, signal, timeoutMs });
+  if (sweep && results.length) await stopProcessesIn(dir).catch(() => []);
+  return withGuards(out, guards, results);
+}
+
+// #235: every guard file of the list, a few at a time (one log and one `node --test` each, so a failure is
+// named by its file), never swept one by one: the others are still running from dir
+async function runGuards(dir, list, { env, logFile, onLog, platform, run, signal, timeoutMs }) {
+  const files = guardFiles(dir, list);
+  const quote = platform === 'win32' ? (a) => quoteArg(a, { once: true }) : shQuote;
+  const results = [];
+  let next = 0;
+  const worker = async () => {
+    while (next < files.length && !signal?.aborted) {
+      const i = next++;
+      const command = `node --test ${quote(files[i])}`;
+      const log = logFile.replace(/(\.log)?$/, `-guard-${i + 1}.log`);
+      fs.mkdirSync(path.dirname(log), { recursive: true });
+      fs.rmSync(log, { force: true });
+      onLog?.({ command, logFile: log });
+      const r = await run({ command, cwd: dir, env, timeoutMs, signal, logFile: log, sweep: false });
+      const lines = r.code === 0 ? [] : findingLines(readLog(log)).filter((l) => !STACK_NOISE.test(l));
+      results[i] = { file: files[i], log, code: r.code, why: whyOf(r, timeoutMs), lines };
+    }
+  };
+  const workers = Number(env.CRAFTORIO_TEST_WORKERS) || Math.max(2, Math.min(4, os.cpus().length - 1));
+  await Promise.all(Array.from({ length: Math.min(workers, files.length) }, worker));
+  return results.filter(Boolean);
+}
+
+// #235: the check's output with its guards: a failing guard fails the step as a rule finding (back to develop),
+// named by its file with its own message; the command's failure, if any, stays first
+function withGuards(out, list, results) {
+  const failed = results.filter((r) => r.code !== 0);
+  if (!failed.length) {
+    const said = results.length ? `\n${results.length} guard${results.length === 1 ? '' : 's'} of ${list} pass.` : '';
+    return { ...out, message: `${out.message}${said}` };
+  }
+  const own = out.status === 'fail';
+  const told = failed.map((r) => `guard ${r.file} ${/^(timed|could)/.test(r.why) ? r.why : 'fails'}:\n${r.lines.join('\n')}`);
+  const findings = [...(own ? out.findings : []), ...failed.flatMap((r) => r.lines)].slice(0, MAX_FINDING_LINES);
+  const first = failed[0];
+  return {
+    ...out,
+    status: 'fail',
+    failure_kind: 'rules',
+    findings,
+    log: out.log || first.log,
+    guards_failed: failed.map((r) => r.file),
+    cause: own ? out.cause : ruleCause(first.file, 'fails', first.lines),
+    message: [...(own ? [out.message] : []), ...told].join('\n'),
+  };
+}
+
+async function runRuleChecks({ baseCheckout = /** @type {(() => Promise<{ dir: string } | null>) | null} */ (null), dir, command, logFile, env = process.env, timeoutMs = DEFAULT_TIMEOUT_MS, signal, sweep = true, run = runCommand, platform = process.platform, onLog = /** @type {((info: { command: string, logFile: string }) => void) | null} */ (null) }) {
   const base = { kind: 'check', command: null, findings: [], log: null };
   if (!dir || !fs.existsSync(dir)) return { ...base, status: 'skipped', message: 'Rule checks skipped: the run has no checkout.' };
   if (checksOff(command)) return { ...base, status: 'skipped', message: 'Rule checks skipped: turned off (check_command: off).' };

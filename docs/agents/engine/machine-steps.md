@@ -126,27 +126,27 @@ The steps without an agent besides the suite (the SDLC post-flow's `record_docs`
   ai-development-local-hero runs it as `baseline_check` right after a passing `testid_check`
   (scenarios written first): a missing baseline goes back to develop at most twice
   (`vars.baseline_returns`).
-- A **check step** (`type: check`, no agent, no model call, #404; `runCheckStep` →
-  `packages/engine/engine/check-step.js`): the project's rule checks in the run's checkout, `command` (a
-  template; empty: `npm run check` when the project's package.json has a `check` script, else every linter and
-  type checker the project configures and has installed, #50, `check-tools.js`; `off`: none) through the
-  suite's `runCommand`, `timeout` optional (default 10m), the log in `logs/check-<visit>.log` (a found tool's:
-  `check-<visit>-<tool>.log`, and `-base.log` for its run on the base). A found tool that fails is compared with
-  the run's base checkout (`suiteBase`, `check-findings.js`): only new findings fail the step, `notes` says the
-  rest, what cannot be compared is reported without blocking. `dir` (a
-  template, #63) runs it in another folder, for a workflow without a worktree (backlog-refresh's
-  `repository` step); the processes of that folder are never swept. It runs
-  in a mock run too (a local, free check, like the test id step). Output `{ kind: 'check', status:
-  pass | fail | skipped, command, findings, message, round }`: `findings` are the command's last 40
-  lines, `skipped` when there is no checkout or no command. A missing command is an environment
-  failure (#30): exit code 127 or the shell's own line, and on Windows (exit code 1, a translated text)
-  the command's program, or the one its npm script starts, found nowhere (#67,
-  `packages/engine/engine/command-missing.js`). feature, fix and refactor (#50) and
-  ai-development-local-hero run it as `rule_check` after each develop commit (input `check_command`); in feature it is the last agent-less step before
-  the owner's gate or the review; the routes into it test `worktree_dir | check_command(...)` (the
-  template filter), so a project without a check command never visits it. A failure goes back to
-  develop with the findings at most twice per review round (`vars.check_returns`), then to the
-  `check_failed` gate; a pass goes to `docs_check` (#757).
+- A **check step** (`type: check`, no agent, no model call, #404; `runCheckStep` → `packages/engine/engine/check-step.js`):
+  the project's rule checks in the run's checkout, `command` (a template; empty: `npm run check` when the project's
+  package.json has a `check` script, else every linter and type checker the project configures and has installed,
+  #50, `check-tools.js`; `off`: none) through the suite's `runCommand`, `timeout` optional (default 10m), the log in
+  `logs/check-<visit>.log` (a found tool's: `check-<visit>-<tool>.log`, `-base.log` on the base). A found tool that
+  fails is compared with the run's base (`suiteBase`, `check-findings.js`): only new findings fail the step, `notes`
+  says the rest, what cannot be compared is reported without blocking. `dir` (a template, #63) runs it in another folder,
+  for a workflow without a worktree (backlog-refresh's `repository` step); that folder is never swept. `guards`
+  (a template, #235; `test/guards.json` in the AI Development workflows' `rule_check`) names a guard list
+  relative to that folder: after the command each test file runs with `node --test`, a few at a time, one log
+  each (`check-<visit>-guard-<n>.log`); a failing guard is a rule finding (back to develop before the review),
+  the message naming the guard and its own message (`guards_failed`); checks off, no checkout or an environment
+  failure run none. It runs in a mock run too (a local, free check, like the test id step). Output `{ kind: 'check',
+  status: pass | fail | skipped, command, findings, message, round }`: `findings` are the command's last 40 lines, `skipped` when there is no checkout or no command. A missing command is an environment
+  failure (#30): exit code 127 or the shell's own line, and on Windows (exit code 1, a translated text) the
+  command's program, or the one its npm script starts, found nowhere (#67, `packages/engine/engine/command-missing.js`).
+  feature, fix and refactor (#50) and ai-development-local-hero run it as `rule_check` after each develop
+  commit (input `check_command`); in feature it is the last agent-less step before the owner's gate or the
+  review; the routes into it test `worktree_dir | check_command(...)` (the template filter), so a project
+  without a check command never visits it. A failure goes back to develop with the findings at most twice per
+  review round (`vars.check_returns`), then to the `check_failed` gate; a pass goes to `docs_check` (#757).
 - A **docs check step** (`type: docs_check`, no agent, no model call, #757; `runDocsCheckStep` →
   `packages/engine/engine/expected-files.js`): the paths the run's issues list under `## Expected
   files` (in `inputs.task`: the first backticked path of each item, `(new)` dropped, directories

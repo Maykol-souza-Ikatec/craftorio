@@ -75,10 +75,11 @@ function changedFiles(root, base) {
 
 // #736: the repository-wide guard tests (size ratchets, bare controls, i18n parity, docs checks) that
 // run in every affected round: test/guards.json, a JSON array of repository-relative test files.
-// Only existing test files; no file, or one that is not a list: none.
-function guardFiles(root) {
+// Only existing test files; no file, or one that is not a list: none. #235: `list` is another list's
+// path relative to root (a check step's `guards`, run at rule_check before the review).
+function guardFiles(root, file = path.join('test', 'guards.json')) {
   let list;
-  try { list = JSON.parse(fs.readFileSync(path.join(root, 'test', 'guards.json'), 'utf8')); } catch { return []; }
+  try { list = JSON.parse(fs.readFileSync(path.join(root, file), 'utf8')); } catch { return []; }
   if (!Array.isArray(list)) return [];
   return list.map((f) => slash(String(f))).filter((f) => isTest(f) && fs.existsSync(path.join(root, f)));
 }
