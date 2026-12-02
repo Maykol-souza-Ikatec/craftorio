@@ -114,10 +114,19 @@ if (process.env.CRAFTORIO_E2E_PR_FILE) {
     if (args[0] === 'api' && args.some((a) => /^repos\/[^/]+\/[^/]+$/.test(a))) return { permissions: { push: true, admin: answer.viewerCanBypass === true } };
     // #812: a file of several pull requests ({ pulls: [...] }): `gh pr list` answers the open ones, `gh pr view <n|url>` that one
     if (Array.isArray(answer.pulls)) {
-      if (args[0] === 'pr' && args[1] === 'list') return answer.pulls.filter((p) => p.state === 'OPEN');
+      if (args[0] === 'pr' && args[1] === 'list') return pullsListed(answer.pulls, args);
       if (args[0] === 'pr' && args[1] === 'view') return answer.pulls.find((p) => p.number === pullNumber(args[2])) || {};
     }
     return answer;
+  };
+  // #225: `gh pr list` as gh answers it: by --state (none / open the OPEN ones, merged the MERGED ones, closed the
+  // CLOSED and MERGED ones, all every one) and --search (its words without a qualifier, in the title)
+  const flag = (args, name) => { const at = args.indexOf(name); return at < 0 ? null : String(args[at + 1] ?? ''); };
+  const pullsListed = (pulls, args) => {
+    const state = (flag(args, '--state') || 'open').toLowerCase();
+    const shown = { open: ['OPEN'], merged: ['MERGED'], closed: ['CLOSED', 'MERGED'], all: ['OPEN', 'MERGED', 'CLOSED'] }[state] || ['OPEN'];
+    const words = String(flag(args, '--search') || '').split(/\s+/).filter((w) => w && !w.includes(':')).map((w) => w.toLowerCase());
+    return pulls.filter((p) => shown.includes(p.state) && words.every((w) => String(p.title || '').toLowerCase().includes(w)));
   };
   // #812: a PR named by its number or its URL (…/pull/<n>)
   const pullNumber = (ref) => Number((/(\d+)\/?$/.exec(String(ref || '')) || [])[1]);

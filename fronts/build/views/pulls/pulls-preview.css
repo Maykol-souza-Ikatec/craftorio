@@ -47,7 +47,17 @@
 .pulls-item-meta { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .pulls-age { margin-left: auto; color: var(--muted); font-size: 12px; }
 .pulls-empty { margin: 0; }
-.pulls-preview, .pulls-inspector { flex: 999 1 520px; min-width: 0; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; display: flex; flex-direction: column; overflow: hidden; }
+/* #225: the list scrolls by itself (its end reads the next page), the merged / closed line, the loading, error and
+   "load more"; in the head's tools the filter chips and the search */
+.pulls-inbox .pulls-list { max-height: calc(100vh - 220px); overflow-y: auto; padding-right: 4px; }
+.pulls-closed-by { margin-left: auto; color: var(--muted); font-size: 12px; }
+.pulls-loading { margin: 0; }
+.pulls-error { margin: 0; padding: 10px 12px; border: 1px solid rgba(248,113,113,.4); border-radius: var(--radius); background: rgba(248,113,113,.08); color: var(--red); font-size: 13px; }
+.btn.pulls-more { align-self: center; }
+.pulls-filters button { white-space: nowrap; }
+.pulls-search { width: 220px; min-height: 28px; padding: 4px 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel-2); color: var(--text); font: inherit; font-size: 12px; }
+.pulls-search:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.pulls-preview,.pulls-inspector { flex: 999 1 520px; min-width: 0; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; display: flex; flex-direction: column; overflow: hidden; }
 .pulls-pane-head { padding: 20px 22px; display: flex; flex-direction: column; gap: 10px; border-bottom: 1px solid var(--border); }
 .pulls-title-row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
 .pulls-title-row h2 { margin: 0; font-size: 18px; font-weight: 600; flex: 1 1 260px; text-transform: none; letter-spacing: 0; color: var(--text); }

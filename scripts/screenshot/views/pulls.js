@@ -3,6 +3,7 @@
 // (#41 ready, #39 changes requested, #37 a conflict), Waiting (a two-PR stack #44 / #45, CI running, Merge on #44
 // only; #42 waiting for someone's review) and Others (#2 from Dependabot, #192 with no run and a long title). The
 // PRs a run opened get their run (a finished run whose pr step output names the PR: the "Open the run" link).
+// #225: gh's list answers by its --state (merged #36 / #33, closed #31) for the Preview tab's states and counts.
 // --mode empty: no open pull request (the empty state). --mode error: the project cannot be read (gh's error).
 // A phone: --size 390x844.
 
@@ -25,6 +26,23 @@ const DEMO_PULLS = [
   [192, 'Try a second layout for the settings screen with the provider accounts grouped by machine and a search box', 'developer', 'spike/settings-layout', 'main', { mergeable: 'MERGEABLE', mergeStateStatus: 'BLOCKED', reviewDecision: 'REVIEW_REQUIRED', latestReviews: [], statusCheckRollup: [] }],
 ].map(([number, title, login, headRefName, baseRefName, rest]) => ({ number, title, url: pr(number), author: { login }, isDraft: false, headRefName, baseRefName, state: 'OPEN', ...rest }));
 const WITH_RUN = [41, 39, 37, 44, 45, 42];
+// #225: the Preview's Merged and Closed tabs (gh's state MERGED / CLOSED, who merged it and when)
+const hoursAgo = (h) => new Date(Date.now() - h * 36e5).toISOString();
+const DEMO_ENDED = [
+  [36, 'Rate limit the login', 'developer', 'MERGED', { mergedAt: hoursAgo(3), closedAt: hoursAgo(3), mergedBy: { login: 'ana' } }],
+  [33, 'Paginate the orders list', 'developer', 'MERGED', { mergedAt: hoursAgo(50), closedAt: hoursAgo(50), mergedBy: { login: 'ana' } }],
+  [31, 'Spike: isolate runs in containers', 'developer', 'CLOSED', { closedAt: hoursAgo(30), mergedAt: null, mergedBy: null }],
+].map(([number, title, login, state, rest]) => ({ number, title, url: pr(number), author: { login }, isDraft: false, headRefName: `old/${number}`, baseRefName: 'main', state, mergeable: 'UNKNOWN', mergeStateStatus: 'UNKNOWN', reviewDecision: '', latestReviews: [], statusCheckRollup: [ok('unit')], ...rest }));
+
+// gh pr list --state: none / open the open ones, closed the merged ones too (as gh), all every one
+function byState(args) {
+  const at = args.indexOf('--state');
+  const state = at < 0 ? 'open' : args[at + 1];
+  if (state === 'open') return DEMO_PULLS;
+  if (state === 'merged') return DEMO_ENDED.filter((p) => p.state === 'MERGED');
+  if (state === 'closed') return DEMO_ENDED;
+  return [...DEMO_PULLS, ...DEMO_ENDED];
+}
 
 // a finished run whose pr step opened `number` (run-pr.js prOfEvents: the step's output pr_url)
 function demoRun(ws, projectId, number, i) {
@@ -44,7 +62,7 @@ function demoReader(mode) {
   return async (_cli, args = []) => {
     if (args[0] === 'pr' && args[1] === 'list') {
       if (mode === 'error') throw new Error('HTTP 401: Bad credentials (https://api.github.com/graphql). Try authenticating with: gh auth login');
-      return mode === 'empty' ? [] : DEMO_PULLS;
+      return mode === 'empty' ? [] : byState(args);
     }
     if (args[0] === 'api' && args.some((a) => /^repos\/[^/]+\/[^/]+$/.test(a))) return { permissions: { push: true, admin: false } };
     return {};

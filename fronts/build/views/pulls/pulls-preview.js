@@ -1,32 +1,46 @@
 // @ts-check
-// PRs screen's Preview tab (lab; the proposal B of 2026-12-01): the GitHub-like PR experience drawn from the sample
-// data of mock-data.js (window.PullsMockData, the engine's future contract) until the engine delivers it. Shown only
-// in Simulation mode (enabled(): the one check; #215 kept it there, sample data beside simulated runs); every
-// action that would reach GitHub or start agents shows a "preview" toast. Three parts, drawn in the box pulls.js gives:
-// - Inbox: the PRs grouped by their next step (Need you, Agents working, Waiting, Others), filtered by state and
-//   origin; the selected PR beside: its path Issue → Run → CI → Review → Fix → Merge, what it needs, the requests for
-//   the agents (checkboxes + a note), PR details and GitHub (an external link).
+// PRs screen's Preview tab (lab; the proposal B of 2026-12-01): the GitHub-like PR experience. #225: the list is the
+// platform's (pulls:list, window.api.listPullRequests: a state, filters and a page cursor → counts per state and the
+// PRs); the details and the review still draw the sample data of mock-data.js (window.PullsMockData) until their
+// issues deliver them. Shown only in Simulation mode (enabled(): the one check; #215 kept it there); every action
+// that would reach GitHub or start agents shows a "preview" toast. Three parts, drawn in the box pulls.js gives:
+// - Inbox: the head's tools hold the state tabs (Open / Merged / Closed with their counts), the filters (author,
+//   from a run, CI, review: each chip steps through its values) and the text search (debounced); each change reads
+//   pulls:list again (seq: a slow older answer never overwrites a newer one). The open PRs grouped by their next step
+//   (Need you, Agents working, Waiting, Others), a merged / closed one says when and by whom; "Load more" (or the
+//   list's scroll) reads the next page; an empty result and the platform's error (rate limit) are said in the box.
+//   The selected PR beside: its path Issue → Run → CI → Review → Fix → Merge, what it needs, the requests for the
+//   agents (checkboxes + a note), PR details and GitHub (an external link).
 // - Details: the run's and the PR's story in one list, the inspector's tabs (Requests with the agents' answers,
 //   Files, Checks, Commits, Gates), Merge / Open the run / GitHub.
 // - Review: the changed files with the fix round that touched them, one file's diff with a comment for the agent or
 //   for GitHub, the review draft (send to the agents, request changes, approve).
-// Uses app.js globals (esc, t, showToast, simulationMode) and window.PullsMockData, window.PrCard (fmtK).
+// Uses app.js globals (api, esc, errMsg, t, showToast, simulationMode), window.CurrentProject, window.PullsMockData,
+// window.PrCard (fmtK).
 // Browser: window.PullsPreview = { enabled, render }.
 
 (() => {
   const GROUPS = ['needYou', 'agents', 'waiting', 'others'];
   const GROUP_TONE = { needYou: 'warn', agents: 'run', waiting: 'wait', others: 'idle' };
-  const NEXT_TONE = { ready: 'ok', changes: 'warn', conflict: 'bad', fixing: 'run', ci: 'wait', waits_for: 'idle', check_failed: 'bad', draft: 'idle', merged: 'idle', closed: 'idle' };
+  const NEXT_TONE = { ready: 'ok', changes: 'warn', conflict: 'bad', fixing: 'run', ci: 'wait', waits_for: 'idle', check_failed: 'bad', draft: 'idle', review: 'wait', open: 'idle', merged: 'idle', closed: 'idle' };
   const CI_TONE = { passed: 'ok', failed: 'bad', running: 'wait', none: 'idle' };
   const BUCKET_TONE = { pass: 'ok', fail: 'bad', pending: 'wait', skipping: 'idle' };
   const TABS = ['requests', 'files', 'checks', 'commits', 'gates'];
-  const ORIGINS = ['runs', 'mine', 'bots'];
-  const ui = { screen: 'inbox', selected: 909, state: 'open', origins: new Set(['runs', 'mine']), tab: 'requests', checked: new Set(), checkedFor: 0, note: 'Keep the language test.', since: true };
+  const STATES = ['open', 'merged', 'closed'];
+  // #225: pulls:list's filters, each chip steps through its values and back to "any" ('' : no filter)
+  const FILTERS = { author: ['people', 'bots'], fromRun: ['true', 'false'], ci: ['passed', 'failed', 'running', 'none'], review: ['approved', 'changes_requested', 'required', 'none'] };
+  const SEARCH_WAIT = 250;
+  const ui = {
+    screen: 'inbox', selected: 0, state: 'open', tab: 'requests', checked: new Set(), checkedFor: 0, note: 'Keep the language test.', since: true,
+    // #225: the list read from pulls:list
+    filters: /** @type {Record<string, string>} */ ({}), search: '', projectId: /** @type {string | null} */ (null), loaded: false, loading: false, seq: 0,
+    pulls: /** @type {any[]} */ ([]), counts: /** @type {Record<string, number> | null} */ (null), cursor: /** @type {string | null} */ (null), error: /** @type {string | null} */ (null),
+  };
 
   // #215: Simulation mode (Settings › Execution): a tab of sample data, not one of the 5 lab screens of Developer mode
   const enabled = () => typeof simulationMode === 'function' && simulationMode();
 
-  const data = () => window.PullsMockData || { list: { pulls: [], counts: {} }, details: {} };
+  const data = () => window.PullsMockData || { details: {} };
   const L = (key, params) => t(`pulls_preview.${key}`, params);
   const pill = (tone, text) => `<span class="pulls-pill pulls-tone-${esc(tone)}">${esc(text)}</span>`;
   const ICON_OUT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>';
@@ -34,14 +48,14 @@
   const mockBtn = (cls, key, params, attrs = '') => `<button type="button" class="btn sm ${cls}" data-pp-act="mock"${attrs}>${esc(L(key, params))}</button>`;
   const fmtK = (n) => (window.PrCard?.fmtK ? window.PrCard.fmtK(n) : String(n));
   const base = (path) => String(path || '').split('/').pop();
-  const lines = (p) => `<span class="pulls-add">+${esc(p.additions)}</span> <span class="pulls-del">−${esc(p.deletions)}</span>`;
+  const lines = (p) => `<span class="pulls-add">+${esc(p.additions ?? 0)}</span> <span class="pulls-del">−${esc(p.deletions ?? 0)}</span>`;
   const noteHtml = () => `<p class="pulls-mock-note" data-testid="pulls-preview-note">${esc(L('note'))}</p>`;
-  const originKind = (p) => (p.runId ? 'runs' : p.bot ? 'bots' : 'mine');
   const originText = (p) => (p.runId ? L('origin_run', { id: p.runId }) : p.bot ? p.author : L('origin_mine'));
   const nextText = (p) => L(`next.${p.next.key}`, { count: 0, ...p.next });
-  const pulls = () => data().list.pulls || [];
-  const visible = () => pulls().filter((p) => p.state === ui.state && ui.origins.has(originKind(p)));
-  const selected = () => pulls().find((p) => p.number === ui.selected) || pulls()[0];
+  // a channel's Pull with the parts the drawing reads (a PR no run opened has no CI or review details)
+  const pullOf = (p) => ({ ...p, ci: { status: 'none', passed: 0, total: 0, failed: [], ...p.ci }, review: { status: 'none', by: [], ...p.review }, next: p.next || { key: p.state } });
+  const visible = () => ui.pulls;
+  const selected = () => ui.pulls.find((p) => p.number === ui.selected) || ui.pulls[0];
   const timeOfDay = (iso) => new Date(iso).toLocaleTimeString(window.I18n?.getLanguage?.() || 'en', { hour: '2-digit', minute: '2-digit' });
   function age(iso) {
     const min = Math.max(1, Math.round((Date.now() - Date.parse(iso)) / 60000));
@@ -49,7 +63,7 @@
     if (min < 1440) return L('age_hours', { count: Math.round(min / 60) });
     return L('age_days', { count: Math.round(min / 1440) });
   }
-  const mergeBtn = (p) => (p.next.key === 'ready' ? mockBtn('primary', 'merge') : `<button type="button" class="btn sm primary" disabled title="${esc(L('merge_blocked'))}">${esc(L('merge'))}</button>`);
+  const mergeBtn = (p) => (p.state !== 'open' ? '' : p.next.key === 'ready' ? mockBtn('primary', 'merge') : `<button type="button" class="btn sm primary" disabled title="${esc(L('merge_blocked'))}">${esc(L('merge'))}</button>`);
 
   // what a PR's details give, with an empty one for a PR the fixture does not detail
   function detailOf(p) {
@@ -87,30 +101,59 @@
     return steps;
   }
 
+  // #225: the state tabs with the platform's counts, the filter chips (each click steps to its next value) and the search
   function filtersHtml() {
-    const counts = data().list.counts || {};
-    const states = ['open', 'merged', 'closed'].map((s) => `<button type="button" class="${ui.state === s ? 'active' : ''}" aria-pressed="${ui.state === s}" data-pp-act="state" data-value="${s}">${esc(L(`state.${s}`, { count: counts[s] ?? 0 }))}</button>`).join('');
-    const origins = ORIGINS.map((o) => `<button type="button" class="${ui.origins.has(o) ? 'active' : ''}" aria-pressed="${ui.origins.has(o)}" data-pp-act="origin" data-value="${o}">${esc(L(`origin.${o}`))}</button>`).join('');
-    return `<div class="seg" role="group" aria-label="${esc(L('state_label'))}">${states}</div><div class="seg" role="group" aria-label="${esc(L('origin_label'))}">${origins}</div>`;
+    const counts = ui.counts || {};
+    const states = STATES.map((s) => `<button type="button" id="pp-state-${s}" class="${ui.state === s ? 'active' : ''}" aria-pressed="${ui.state === s}" data-testid="pulls-preview-state-tab" data-state="${s}" data-pp-act="state" data-value="${s}">${esc(L(`state.${s}`))} <span class="badge" data-testid="pulls-preview-count">${esc(counts[s] ?? 0)}</span></button>`).join('');
+    const chips = Object.entries(FILTERS).map(([f, values]) => {
+      const now = ui.filters[f] || '';
+      const after = values[values.indexOf(now) + 1] || '';
+      const label = `${L(`filter.${f}`)}: ${L(`filter_value.${now || 'any'}`)}`;
+      return `<button type="button" id="pp-filter-${f}" class="${now ? 'active' : ''}" aria-pressed="${!!now}" data-testid="pulls-preview-filter" data-pp-act="filter" data-filter="${f}" data-value="${after}" title="${esc(L('filter_hint'))}">${esc(label)}</button>`;
+    }).join('');
+    const search = `<input type="search" id="pp-search" class="pulls-search" data-pp-search data-testid="pulls-preview-search" aria-label="${esc(L('search_label'))}" placeholder="${esc(L('search_placeholder'))}" maxlength="200" value="${esc(ui.search)}">`;
+    return `<div class="seg" role="group" aria-label="${esc(L('state_label'))}">${states}</div><div class="seg pulls-filters" role="group" aria-label="${esc(L('filters_label'))}">${chips}</div>${search}`;
+  }
+
+  // the filters pulls:list takes: the chips' values (fromRun a flag) and the search
+  function filtersParam() {
+    /** @type {Record<string, string | boolean>} */
+    const out = {};
+    for (const [f, v] of Object.entries(ui.filters)) if (v) out[f] = f === 'fromRun' ? v === 'true' : v;
+    if (ui.search.trim()) out.search = ui.search.trim();
+    return out;
   }
 
   // ---- Inbox ------------------------------------------------------------------------------------------
 
+  // a merged / closed PR: when, and by whom when the platform says it
+  function closedByHtml(p) {
+    if (p.state === 'merged') return `<span class="pulls-closed-by" data-testid="pulls-preview-closed-by">${esc(L(p.mergedBy ? 'merged_by' : 'merged_on', { who: p.mergedBy, age: age(p.mergedAt || p.closedAt || p.updatedAt) }))}</span>`;
+    if (p.state === 'closed') return `<span class="pulls-closed-by" data-testid="pulls-preview-closed-by">${esc(L('closed_on', { age: age(p.closedAt || p.updatedAt) }))}</span>`;
+    return '';
+  }
+
   function itemHtml(p) {
     const on = p.number === ui.selected;
+    const when = p.state === 'open' ? `<span class="pulls-age">${esc(age(p.updatedAt))}</span>` : closedByHtml(p);
     return `<button type="button" class="pulls-item${on ? ' on' : ''}" data-testid="pulls-preview-entry" data-number="${p.number}" data-pp-act="select" aria-pressed="${on}">
       <span class="pulls-item-head"><span class="mono pulls-num">#${p.number}</span><b class="text-cut" title="${esc(p.title)}">${esc(p.title)}</b>${p.stack ? pill('idle', L('stack', p.stack)) : ''}</span>
-      <span class="pulls-item-meta">${pill(NEXT_TONE[p.next.key] || 'idle', nextText(p))}${pill('run', originText(p))}<span class="pulls-age">${esc(age(p.updatedAt))}</span></span>
+      <span class="pulls-item-meta">${pill(NEXT_TONE[p.next.key] || 'idle', nextText(p))}${pill('run', originText(p))}${when}</span>
     </button>`;
   }
 
   function listHtml() {
     const list = visible();
-    if (!list.length) return `<p class="muted pulls-empty">${esc(L('empty_filtered'))}</p>`;
+    if (ui.error) return `<p class="pulls-error" role="alert" data-testid="pulls-preview-error">${esc(L('error', { error: ui.error }))}</p>`;
+    if (!list.length && (ui.loading || !ui.loaded)) return `<p class="muted pulls-loading" data-testid="pulls-preview-loading">${esc(L('loading'))}</p>`;
+    if (!list.length) return `<p class="muted pulls-empty" data-testid="pulls-preview-empty">${esc(L('empty_filtered'))}</p>`;
+    const more = ui.cursor ? `<button type="button" class="btn sm pulls-more" data-testid="pulls-preview-more" data-pp-act="more"${ui.loading ? ' disabled' : ''}>${esc(L(ui.loading ? 'loading' : 'load_more'))}</button>` : '';
+    // merged and closed PRs have no next step to group by: one list, the latest first as the platform gives them
+    if (ui.state !== 'open') return `${list.map(itemHtml).join('')}${more}`;
     return GROUPS.map((g) => {
       const items = list.filter((p) => p.group === g);
       return items.length ? `<section class="pulls-group" data-group="${g}"><h3 class="pulls-label"><span class="pulls-dot pulls-tone-${GROUP_TONE[g]}"></span>${esc(L(`group.${g}`))} <span class="badge">${items.length}</span></h3>${items.map(itemHtml).join('')}</section>` : '';
-    }).join('');
+    }).join('') + more;
   }
 
   const pathHtml = (steps) => `<div class="pulls-path">${steps.map((s) => `<div class="pulls-step${s.current ? ' current' : ''}${s.later ? ' later' : ''}"><small>${esc(L(`path.${s.step}`))}</small><b class="text-cut" title="${esc(s.value)}">${esc(s.value)}</b>${pill(s.tone, L(`path_state.${s.label}`, s))}</div>`).join('')}</div>`;
@@ -127,7 +170,7 @@
     return `<section class="pulls-preview" aria-label="${esc(L('preview_label'))}">
       <div class="pulls-pane-head">
         <div class="pulls-title-row"><span class="mono pulls-num">#${p.number}</span><h2>${esc(p.title)}</h2><div class="pulls-btns"><button type="button" class="btn sm" data-testid="pulls-preview-details" data-pp-act="details">${esc(L('details'))}</button>${githubLink(p)}</div></div>
-        <div class="muted small"><span class="mono">${esc(p.head)} → ${esc(p.base)}</span> · ${esc(L('commits_files', { commits: p.commits, files: p.changedFiles }))} · ${lines(p)}</div>
+        <div class="muted small"><span class="mono">${esc(p.head)} → ${esc(p.base)}</span> · ${esc(L('commits_files', { commits: p.commits ?? 0, files: p.changedFiles ?? 0 }))} · ${lines(p)}</div>
       </div>
       <div class="pulls-pane-sec"><span class="pulls-label">${esc(L('path_label'))}</span>${pathHtml(pathOf(p, d))}</div>
       <div class="pulls-pane-sec">
@@ -196,7 +239,7 @@
 
   function tabCount(p, d, tab) {
     if (tab === 'requests') return requestsOf(d).length;
-    if (tab === 'files') return p.changedFiles;
+    if (tab === 'files') return p.changedFiles ?? 0;
     if (tab === 'checks') return `${p.ci.passed}/${p.ci.total}`;
     if (tab === 'gates') return d.run?.gates.length || 0;
     return d.commits.length;
@@ -274,11 +317,52 @@
 
   /** @type {HTMLElement | null} */
   let toolsBox = null;
+  /** @type {HTMLElement | null} */
+  let previewBox = null;
+  // the tools' last markup: unchanged, they are not redrawn (the search input keeps its focus and caret)
+  let toolsDrawn = '';
+  /** @type {ReturnType<typeof setTimeout> | null} */
+  let searchTimer = null;
 
   function draw(box) {
     box.dataset.screen = ui.screen;
     box.innerHTML = ui.screen === 'details' ? detailsHtml() : ui.screen === 'review' ? reviewHtml() : inboxHtml();
-    if (toolsBox) toolsBox.innerHTML = toolsHtml();
+    if (!toolsBox) return;
+    const html = toolsHtml();
+    if (html !== toolsDrawn) { toolsBox.innerHTML = html; toolsDrawn = html; }
+  }
+
+  // #225: reads the list from pulls:list (the state, the filters; `more`: the next page after the current one); the
+  // latest read wins (seq), an error (the platform's rate limit) is kept and said, never an empty list
+  async function load({ more = false } = {}) {
+    const projectId = window.CurrentProject?.get() || null;
+    const mine = ++ui.seq;
+    ui.projectId = projectId;
+    ui.loading = true;
+    if (!more) { ui.pulls = []; ui.cursor = null; ui.error = null; }
+    if (previewBox) draw(previewBox);
+    let answer = null;
+    let failed = null;
+    try {
+      answer = projectId ? await api.listPullRequests(projectId, ui.state, filtersParam(), more ? ui.cursor : null) : { projects: [] };
+    } catch (e) { failed = errMsg(e); }
+    if (mine !== ui.seq) return;
+    const project = answer?.projects?.[0] || null;
+    const page = (project?.pulls || []).map(pullOf);
+    ui.loading = false;
+    ui.loaded = true;
+    ui.error = failed || project?.error || null;
+    ui.pulls = more ? [...ui.pulls, ...page.filter((p) => !ui.pulls.some((q) => q.number === p.number))] : page;
+    ui.counts = project?.counts || ui.counts;
+    ui.cursor = project?.nextCursor || null;
+    if (previewBox) draw(previewBox);
+  }
+
+  // the list's end in sight: the next page
+  function onScroll(e) {
+    const list = e.target;
+    if (!ui.cursor || ui.loading || !list?.classList?.contains('pulls-list')) return;
+    if (list.scrollTop + list.clientHeight >= list.scrollHeight - 80) load({ more: true });
   }
 
   function onClick(box, e) {
@@ -286,17 +370,34 @@
     if (!el || el.disabled) return;
     const { ppAct: act, value } = el.dataset;
     if (act === 'mock') { showToast(L('toast_title'), L('toast_detail')); return; }
+    if (act === 'more') { load({ more: true }); return; }
+    if (act === 'state' || act === 'filter') {
+      if (act === 'state') ui.state = value;
+      else ui.filters[el.dataset.filter] = value || '';
+      load();
+      return;
+    }
     if (act === 'select') ui.selected = Number(el.dataset.number);
     else if (act === 'details') { ui.screen = 'details'; ui.tab = 'requests'; }
     else if (['review', 'inbox'].includes(act)) ui.screen = act;
     else if (act === 'tab') ui.tab = value;
-    else if (act === 'state') ui.state = value;
-    else if (act === 'origin') { if (ui.origins.has(value)) ui.origins.delete(value); else ui.origins.add(value); }
     else if (act === 'since') ui.since = value === 'true';
     draw(box);
   }
 
+  // #225: the text search, read again once the typing pauses
+  function onSearch(e) {
+    if (!e.target?.dataset || !('ppSearch' in e.target.dataset)) return;
+    const value = String(e.target.value || '').slice(0, 200);
+    if (value === ui.search) return;
+    ui.search = value;
+    toolsDrawn = toolsHtml();
+    if (searchTimer) clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => { searchTimer = null; load(); }, SEARCH_WAIT);
+  }
+
   function onInput(box, e) {
+    if (e.target?.dataset && 'ppSearch' in e.target.dataset) return;
     const id = e.target.dataset?.ppCheck;
     if (id) {
       if (e.target.checked) ui.checked.add(id); else ui.checked.delete(id);
@@ -314,12 +415,21 @@
       box.addEventListener('click', (e) => onClick(box, e));
       box.addEventListener('change', (e) => onInput(box, e));
       box.addEventListener('input', (e) => onInput(box, e));
+      // scroll does not bubble: caught on the way down, for the list's "more on scroll"
+      box.addEventListener('scroll', onScroll, true);
     }
+    previewBox = box;
+    // a new tools box, or one pulls.js emptied (the other tab): drawn again
+    if (tools !== toolsBox || !tools?.innerHTML) toolsDrawn = '';
     toolsBox = tools;
     if (tools && !tools.dataset.ppBound) {
       tools.dataset.ppBound = '1';
       tools.addEventListener('click', (e) => onClick(box, e));
+      tools.addEventListener('input', onSearch);
     }
+    // the first opening, or another project in the header: read the list
+    const projectId = window.CurrentProject?.get() || null;
+    if ((!ui.loaded && !ui.loading) || projectId !== ui.projectId) { ui.selected = 0; load(); return; }
     draw(box);
   }
 

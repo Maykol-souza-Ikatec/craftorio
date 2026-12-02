@@ -5,15 +5,9 @@
 // source text: titles, bodies, comments and agents' answers are user content (never translated). Times are built at
 // load from minutes ago, so ages read naturally.
 //
-// list (pulls:list, extended: today it reads open PRs only; the new version takes a state and filters):
-//   { projectId, repo, platform, counts: { open, merged, closed }, pulls: [Pull] }
-//   Pull: { number, title, url, author, bot, draft, state: open | merged | closed, head, base, createdAt, updatedAt,
-//           commits, changedFiles, additions, deletions,
-//           ci: { status: passed | failed | running | none, passed, total, failed: [name] },
-//           review: { status: approved | changes_requested | required | none, by: [login] },
-//           conflicts: { status: none | base }, runId, stack: { position, size } | null,
-//           group: needYou | agents | waiting | others, next: { key, ...params } }   (next: the engine's word for
-//           what the PR waits for: ready | changes | conflict | fixing | ci | waits_for | check_failed | draft | merged | closed)
+// The list is delivered (#225): pulls:list (packages/engine/service/channels/pulls.js, run-pr.js listPulls) takes a
+// state and filters and answers { projectId, repo, platform, counts: { open, merged, closed }, pulls: [Pull],
+// nextCursor }; its Pull schema lives in the channel. What is left here:
 // details[number] (pulls:detail, new; any PR, not only a run's):
 //   { body, labels: [name], reviewers: [{ login, state }],
 //     run: { id, workflow, issue, gates: [{ name, status: approved | passed | failed | waiting, by, at }] } | null,
@@ -32,36 +26,12 @@
 //     commits: [{ sha, message, author, at, ci: passed | failed | running }],
 //     sinceReview: { commits: [sha], files: [path] },   (what changed since the owner's last review)
 //     reviewDraft: { comments: [{ path, line, body, to: agent | github }] } }   (the owner's pending review, local)
-// Browser: window.PullsMockData = { list, details }.
+// Browser: window.PullsMockData = { details }.
 
 (() => {
   const ago = (min) => new Date(Date.now() - min * 60000).toISOString();
   const repo = 'eduardogalbiati/craftorio';
   const url = (n) => `https://github.com/${repo}/pull/${n}`;
-  // the platform id read from the PR url's host, not a quoted literal (#351: platform ids live in the adapters)
-  const platform = new URL(url(0)).hostname.split('.')[0];
-  const ci = (status, passed, total, failed = []) => ({ status, passed, total, failed });
-  const pull = (o) => ({ url: url(o.number), bot: false, draft: false, state: 'open', base: 'main', stack: null, runId: null, conflicts: { status: 'none' }, createdAt: ago(o.ageMin + 30), updatedAt: ago(o.ageMin), ...o });
-
-  const pulls = [
-    pull({ number: 909, title: 'Fix: PRs menu count disappears when the language changes', author: 'craftorio-bot', head: 'fix/909-pr-count', ageMin: 300, commits: 3, changedFiles: 4, additions: 38, deletions: 9, ci: ci('passed', 12, 12), review: { status: 'changes_requested', by: ['eduardogalbiati'] }, runId: '7f67', group: 'needYou', next: { key: 'changes', count: 2 } }),
-    pull({ number: 912, title: 'PRs: Files changed tab with a diff per file', author: 'craftorio-bot', head: 'feat/912-pr-files', ageMin: 120, commits: 5, changedFiles: 7, additions: 412, deletions: 38, ci: ci('passed', 12, 12), review: { status: 'approved', by: ['eduardogalbiati'] }, runId: '0d61', group: 'needYou', next: { key: 'ready' } }),
-    pull({ number: 899, title: 'Kit: diff viewer in the catalogue', author: 'craftorio-bot', head: 'feat/899-kit-diff', ageMin: 2880, commits: 2, changedFiles: 3, additions: 96, deletions: 4, ci: ci('passed', 12, 12), review: { status: 'none', by: [] }, conflicts: { status: 'base' }, runId: '01b2', group: 'needYou', next: { key: 'conflict' } }),
-    pull({ number: 894, title: 'Roadmap: resume a run after WSL goes down', author: 'craftorio-bot', head: 'fix/894-resume', ageMin: 20, commits: 4, changedFiles: 5, additions: 120, deletions: 31, ci: ci('running', 5, 12), review: { status: 'changes_requested', by: ['eduardogalbiati'] }, runId: '67f3', group: 'agents', next: { key: 'fixing', round: 2, max: 3 } }),
-    pull({ number: 906, title: 'Engine reads review threads and files', author: 'craftorio-bot', head: 'feat/906-threads', base: 'feat/905-pull-detail', ageMin: 1440, commits: 3, changedFiles: 6, additions: 230, deletions: 12, ci: ci('running', 7, 12), review: { status: 'required', by: [] }, runId: 'a6fe', stack: { position: 2, size: 2 }, group: 'waiting', next: { key: 'ci', passed: 7, total: 12 } }),
-    pull({ number: 905, title: 'pulls:detail channel in the service', author: 'craftorio-bot', head: 'feat/905-pull-detail', ageMin: 1440, commits: 2, changedFiles: 4, additions: 140, deletions: 6, ci: ci('passed', 12, 12), review: { status: 'approved', by: ['eduardogalbiati'] }, runId: 'a6fe', stack: { position: 1, size: 2 }, group: 'waiting', next: { key: 'waits_for', number: 906 } }),
-    pull({ number: 903, title: 'Bump electron from 33.2.0 to 33.3.1', author: 'dependabot', bot: true, head: 'dependabot/npm/electron', ageMin: 4320, commits: 1, changedFiles: 2, additions: 4, deletions: 4, ci: ci('failed', 11, 12, ['lint']), review: { status: 'none', by: [] }, group: 'others', next: { key: 'check_failed', check: 'lint' } }),
-    pull({ number: 897, title: 'Docs: onboarding flow in pt-BR', author: 'eduardogalbiati', draft: true, head: 'docs/onboarding', ageMin: 5760, commits: 1, changedFiles: 1, additions: 60, deletions: 0, ci: ci('none', 0, 0), review: { status: 'none', by: [] }, group: 'others', next: { key: 'draft' } }),
-    pull({ number: 888, title: 'Run chat: one card per PR', author: 'craftorio-bot', state: 'merged', head: 'feat/888-pr-card', ageMin: 7200, commits: 4, changedFiles: 6, additions: 180, deletions: 40, ci: ci('passed', 12, 12), review: { status: 'approved', by: ['eduardogalbiati'] }, runId: '5c21', group: 'others', next: { key: 'merged' } }),
-    pull({ number: 881, title: 'Spike: isolate runs in containers', author: 'eduardogalbiati', state: 'closed', head: 'spike/881-isolation', ageMin: 10080, commits: 2, changedFiles: 3, additions: 70, deletions: 2, ci: ci('passed', 12, 12), review: { status: 'none', by: [] }, group: 'others', next: { key: 'closed' } }),
-  ];
-
-  const list = {
-    projectId: 'craftorio', repo, platform,
-    counts: { open: pulls.filter((p) => p.state === 'open').length, merged: 48, closed: 5 },
-    pulls,
-  };
-
   const details = {
     909: {
       body: 'Closes #902. The menu lost its count when the language changed: relabelNav rewrites the label after paintMenu.',
@@ -138,5 +108,5 @@
     },
   };
 
-  window.PullsMockData = { list, details };
+  window.PullsMockData = { details };
 })();
