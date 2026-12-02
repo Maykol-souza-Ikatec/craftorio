@@ -2,7 +2,7 @@
    next step beside the selected PR), the PR's details (its story beside the inspector's tabs) and the review (files,
    diff with a comment, the draft for the agents). Every class carries the pulls- prefix; colours and radius come from
    style.css's tokens. Columns wrap at narrow widths. */
-.pulls-top-tabs { margin-bottom: 16px; }
+.pulls-summary { white-space: nowrap; }
 .pulls-lab { margin-left: 6px; padding: 0 6px; border-radius: 4px; background: rgba(125,211,252,.15); color: var(--info); font-size: 10px; font-weight: 700; letter-spacing: .04em; }
 .pulls-pp-box { display: flex; flex-direction: column; gap: 18px; min-width: 0; line-height: 1.45; }
 .pulls-pp-box h2, .pulls-pp-box h3 { text-transform: none; letter-spacing: 0; color: var(--text); }
@@ -10,7 +10,7 @@
 .pulls-pp-head { display: flex; gap: 16px; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; }
 .pulls-pp-head h2 { margin: 0 0 4px; font-size: 20px; font-weight: 600; }
 .pulls-pp-head p { margin: 0; }
-.pulls-mock-note { margin: 0; padding: 8px 12px; border: 1px dashed var(--border); border-radius: var(--radius); color: var(--muted); font-size: 12px; }
+.pulls-mock-note { margin: 0; padding: 6px 12px; border: 1px dashed var(--border); border-radius: var(--radius); color: var(--muted); font-size: 12px; }
 .pulls-label { margin: 0; font-size: 12px; font-weight: 600; color: #a3aabb; letter-spacing: .02em; display: flex; align-items: center; gap: 8px; }
 .pulls-num { color: var(--muted); font-size: 12px; }
 .pulls-add { color: var(--green); }

@@ -178,7 +178,10 @@
     $('#pulls-list-part')?.classList.toggle('hidden', pv.tab === 'preview');
     $('#pulls-preview')?.classList.toggle('hidden', pv.tab !== 'preview');
     $('#pulls-refresh')?.classList.toggle('hidden', pv.tab === 'preview');
-    if (pv.tab === 'preview') window.PullsPreview.render($('#pulls-preview'));
+    // the head's right side: the Preview's filters (state, origin) on the tabs' row; empty on the real list
+    const tools = $('#pulls-tools');
+    if (tools && pv.tab !== 'preview') tools.innerHTML = '';
+    if (pv.tab === 'preview') window.PullsPreview.render($('#pulls-preview'), tools);
   }
 
   registerView({
@@ -186,16 +189,14 @@
     nav: { label: 'PRs', order: 46, group: 'build', title: 'Every open pull request of the project, by what it needs from you', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2" /><circle cx="6" cy="18" r="2" /><circle cx="18" cy="18" r="2" /><path d="M6 8v8M18 16V9a3 3 0 0 0-3-3h-4" /><path d="m13 4-2 2 2 2" /></svg>' },
     markup: () => `
       <section id="view-pulls" class="view hidden" data-testid="pulls-screen">
-        <div class="page-head">
-          <div>
-            <h1 id="pulls-heading">${t('nav.pulls')}</h1>
-            <p class="muted small">${t('pulls.subtitle')}</p>
+        <div class="page-head pulls-head">
+          <h1 id="pulls-heading" title="${t('nav.pulls.title')}">${t('nav.pulls')}</h1>
+          <div id="pulls-tabs" class="seg pulls-top-tabs hidden" role="tablist" data-testid="pulls-tabs">
+            <button type="button" role="tab" class="active" aria-selected="true" data-pulls-tab="list">${t('pulls.tab_list')}</button>
+            <button type="button" role="tab" aria-selected="false" data-pulls-tab="preview" data-testid="pulls-tab-preview">${t('pulls.tab_preview')}<span class="pulls-lab">${t('pulls_preview.lab')}</span></button>
           </div>
+          <div id="pulls-tools" class="pulls-tools"></div>
           <button type="button" id="pulls-refresh" class="btn sm ghost" data-testid="pulls-refresh">${t('pulls.refresh')}</button>
-        </div>
-        <div id="pulls-tabs" class="seg pulls-top-tabs hidden" role="tablist" data-testid="pulls-tabs">
-          <button type="button" role="tab" class="active" aria-selected="true" data-pulls-tab="list">${t('pulls.tab_list')}</button>
-          <button type="button" role="tab" aria-selected="false" data-pulls-tab="preview" data-testid="pulls-tab-preview">${t('pulls.tab_preview')}<span class="pulls-lab">${t('pulls_preview.lab')}</span></button>
         </div>
         <div id="pulls-list-part">
           <p id="pulls-error" class="error small" role="status"></p>

@@ -5890,7 +5890,6 @@
   "pulls.refresh": "Atualizar",
   "pulls.stack": "Pilha de {size}: mesclada de baixo para cima",
   "pulls.stack_position": "{position} de {size}",
-  "pulls.subtitle": "Todos os pull requests abertos do projeto, pelo que precisam de você. Lidos de novo a cada poucos minutos.",
   "pulls.tab_list": "Pull requests",
   "pulls.tab_preview": "Prévia",
   "pulls_preview.accept_all": "Aceitar todos",

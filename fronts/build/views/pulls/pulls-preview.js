@@ -142,13 +142,10 @@
   }
 
   function inboxHtml() {
-    const open = pulls().filter((p) => p.state === 'open');
-    const summary = L('summary', { needs: open.filter((p) => p.group === 'needYou').length, agents: open.filter((p) => p.group === 'agents').length });
     const shown = visible();
     const sel = shown.find((p) => p.number === ui.selected) || shown[0];
     if (sel) ui.selected = sel.number;
-    return `<div class="pulls-pp-head"><p class="muted small">${esc(data().list.repo || '')} · ${esc(summary)}</p><div class="pulls-btns">${filtersHtml()}</div></div>
-      ${noteHtml()}
+    return `${noteHtml()}
       <div class="pulls-inbox"><div class="pulls-list" aria-label="${esc(L('list_label'))}">${listHtml()}</div>${sel ? previewHtml(sel) : ''}</div>`;
   }
 
@@ -246,12 +243,11 @@
     const files = d.files.filter((f) => !ui.since || d.sinceReview.files.includes(f.path) || f.viewed).map((f) => `<div class="pulls-file mono${f.path === path ? ' on' : ''}${f.viewed ? ' seen' : ''}"><span class="pulls-kind pulls-kind-${kind(f.status)}">${kind(f.status)}</span><span class="text-cut" title="${esc(f.path)}">${esc(base(f.path))}</span>${f.fixRound ? pill('run', L('round_n', { round: f.fixRound })) : `<span class="small">✓ ${esc(L('viewed'))}</span>`}</div>`).join('');
     const draft = d.reviewDraft.comments.map((c) => `<div class="pulls-note"><span class="mono muted small">${esc(base(c.path))}:${esc(c.line)}</span><span class="text-prose">${esc(c.body)}</span></div>`).join('');
     const fixed = requestsOf(d).filter((r) => r.answer).length;
-    const since = [false, true].map((v) => `<button type="button" class="${ui.since === v ? 'active' : ''}" aria-pressed="${ui.since === v}" data-pp-act="since" data-value="${v}">${esc(L(v ? 'since_review' : 'all_changes'))}</button>`).join('');
     const composer = comment ? `<div class="pulls-composer"><div class="pulls-composer-head"><span class="pulls-label">${esc(L('comment_on_line', { line: comment.line }))}</span><div class="seg sm pulls-push" role="group" aria-label="${esc(L('send_to_label'))}"><button type="button" class="active" aria-pressed="true">${esc(L('to_agent'))}</button><button type="button" aria-pressed="false">${esc(L('to_github'))}</button></div></div>
         <label class="pulls-sr" for="pulls-pp-comment">${esc(L('comment_label'))}</label><textarea id="pulls-pp-comment" rows="2">${esc(comment.body)}</textarea>
         <div class="pulls-composer-foot">${mockBtn('', 'cancel')}${mockBtn('pulls-acc', 'add_to_draft')}</div></div>` : '';
     return `${back}
-      <div class="pulls-pp-head"><div><h2>${esc(L('review_title'))}</h2><p class="muted small">${esc(L('review_summary', { files: d.files.length, seen: d.files.filter((f) => f.viewed).length, commits: d.sinceReview.commits.length }))}</p></div><div class="seg" role="group" aria-label="${esc(L('show_label'))}">${since}</div></div>
+      <div class="pulls-pp-head"><div><h2>${esc(L('review_title'))}</h2><p class="muted small">${esc(L('review_summary', { files: d.files.length, seen: d.files.filter((f) => f.viewed).length, commits: d.sinceReview.commits.length }))}</p></div></div>
       ${noteHtml()}
       <div class="pulls-review">
         <aside class="pulls-files"><span class="pulls-label">${esc(L('files_label'))}</span>${files}</aside>
@@ -266,9 +262,25 @@
 
   // ---- drawing and clicks -----------------------------------------------------------------------------
 
+  // the head's right side, on the tabs' row: the inbox's summary and filters, the review's "since my review"
+  function toolsHtml() {
+    if (ui.screen === 'review') {
+      const since = [false, true].map((v) => `<button type="button" class="${ui.since === v ? 'active' : ''}" aria-pressed="${ui.since === v}" data-pp-act="since" data-value="${v}">${esc(L(v ? 'since_review' : 'all_changes'))}</button>`).join('');
+      return `<div class="seg" role="group" aria-label="${esc(L('show_label'))}">${since}</div>`;
+    }
+    if (ui.screen !== 'inbox') return '';
+    const open = pulls().filter((p) => p.state === 'open');
+    const summary = L('summary', { needs: open.filter((p) => p.group === 'needYou').length, agents: open.filter((p) => p.group === 'agents').length });
+    return `<span class="muted small pulls-summary">${esc(summary)}</span>${filtersHtml()}`;
+  }
+
+  /** @type {HTMLElement | null} */
+  let toolsBox = null;
+
   function draw(box) {
     box.dataset.screen = ui.screen;
     box.innerHTML = ui.screen === 'details' ? detailsHtml() : ui.screen === 'review' ? reviewHtml() : inboxHtml();
+    if (toolsBox) toolsBox.innerHTML = toolsHtml();
   }
 
   function onClick(box, e) {
@@ -295,14 +307,20 @@
     } else if (e.target.matches?.('[data-pp-note]')) ui.note = e.target.value;
   }
 
-  // draws the Preview into the box pulls.js gives (its listeners bound once)
-  function render(box) {
+  // draws the Preview into the box pulls.js gives, and its filters into the head's `tools` slot (listeners bound once)
+  /** @param {HTMLElement | null} box @param {HTMLElement | null} [tools] */
+  function render(box, tools = null) {
     if (!box) return;
     if (!box.dataset.ppBound) {
       box.dataset.ppBound = '1';
       box.addEventListener('click', (e) => onClick(box, e));
       box.addEventListener('change', (e) => onInput(box, e));
       box.addEventListener('input', (e) => onInput(box, e));
+    }
+    toolsBox = tools;
+    if (tools && !tools.dataset.ppBound) {
+      tools.dataset.ppBound = '1';
+      tools.addEventListener('click', (e) => onClick(box, e));
     }
     draw(box);
   }

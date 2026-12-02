@@ -5890,7 +5890,6 @@
   "pulls.refresh": "Refresh",
   "pulls.stack": "Stack of {size}: merged from the bottom up",
   "pulls.stack_position": "{position} of {size}",
-  "pulls.subtitle": "Every open pull request of the project, by what it needs from you. Read again every few minutes.",
   "pulls.tab_list": "Pull requests",
   "pulls.tab_preview": "Preview",
   "pulls_preview.accept_all": "Accept all",
