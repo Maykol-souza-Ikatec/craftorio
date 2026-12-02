@@ -206,6 +206,13 @@ function actualCost(item, runById, prices = {}) {
   return round(found.reduce((a, r) => a + (r.mock ? 0 : (r.costUsd || 0) + tokenPricedUsd(r.sessions, prices) + (r.childrenCostUsd || 0)), 0));
 }
 
+/** #143: the real tokens (input + output, cache left out) of an item's real runs, every CLI's; null with no run. */
+function actualTokens(item, runById) {
+  const found = runsOf(item, runById);
+  if (!found.length) return null;
+  return found.reduce((a, r) => a + (r.mock ? 0 : (r.sessions || []).reduce((n, s) => n + sessionTokens(s).total, 0)), 0);
+}
+
 /** #72: whether that cost includes one the app does not know (shown "≈"). */
 const actualApprox = (item, runById, prices = {}) => runsOf(item, runById).some((r) => !r.mock && (runCost(r.sessions, prices).approx || !!r.childrenCostApprox));
 
@@ -243,10 +250,12 @@ function withEstimates(roadmap, runs, { issues = [], prices = {} } = {}) {
         const estimate = estimateItem(x, runs, { issues, prices });
         const actualUsd = actualCost(x, runById, prices);
         const time = actualTime(x, runById);
+        const tokens = actualTokens(x, runById);
         return {
           ...x,
           estimate,
           ...(actualUsd != null ? { actualUsd } : {}),
+          ...(tokens != null ? { actualTokens: tokens } : {}),
           ...(actualApprox(x, runById, prices) ? { actualApprox: true } : {}),
           ...(time ? { actualMinutes: time.minutes, actualTopStep: time.topStep } : {}),
         };
@@ -270,6 +279,7 @@ function withEstimates(roadmap, runs, { issues = [], prices = {} } = {}) {
         } : null,
         ...(actualUsd != null ? {
           actualUsd,
+          actualTokens: items.reduce((a, x) => a + (x.actualTokens || 0), 0), // #143
           ...(stageActualApprox(items) ? { actualApprox: true } : {}),
           actualMinutes: Math.max(0, ...items.map((x) => x.actualMinutes || 0)),
         } : {}),

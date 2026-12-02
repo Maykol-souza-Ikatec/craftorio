@@ -1,4 +1,4 @@
-/* global api, esc, loadUsageThrottled, t */
+/* global api, costInTokens, esc, fmtTokCost, loadUsageThrottled, t */
 // #74: what the import's analyses cost, split out of project-wizard.js (its size cap). window.ProjectWizardCosts({
 // column, cur, jobOf, jobTime, jobs, paid, money, renderSoon, retryButton }) gives the wizard, over its own state (`cur()`: the onboarding,
 // estimate and profileEstimate):
@@ -47,6 +47,11 @@
     const spentOrEstimate = (id) => (jobOf(id).status === 'done' ? costOf(id) ?? estimateOf(id) : estimateOf(id));
     const parts = () => COSTED.filter((id) => !isFree(id));
     const summary = (ids = parts()) => M.costSummary(ids.map((id) => ({ id, estimate: spentOrEstimate(id), checked: true })));
+    // #143: with Show costs in › Tokens (usage-widget.js costInTokens) an analysis still to run says its
+    // estimated tokens (input + output); the records of the ones that ran only have their US$
+    const tokensOf = (id) => (id === 'profile' ? cur().profileEstimate?.tokens ?? null : cur().estimateTokens ?? null);
+    const tokenSummary = (ids = parts()) => M.costSummary(ids.map((id) => ({ id, estimate: tokensOf(id), checked: true })));
+    const tokenText = (n) => (n == null ? t('onboarding.cost_not_known') : fmtTokCost(n));
 
     // #725: a failed job has no amount ("—"), nor a done one whose cost is not known (#850: or left for later)
     function amount(id) {
@@ -55,7 +60,7 @@
       if (isFree(id)) return t('onboarding.cost_free');
       const n = spentOrEstimate(id);
       if (status === 'done') return Number.isFinite(n) ? money(n) : '—';
-      return loading() ? t('onboarding.estimating') : costText(n);
+      return loading() ? t('onboarding.estimating') : costInTokens() ? tokenText(tokensOf(id)) : costText(n);
     }
 
     // a row's right side: the "AI" badge of a job that will call a model and has not ended, and its amount (only
@@ -94,7 +99,9 @@
     // the total's text: free only when no analysis calls a model
     function totalText() {
       if (paid.every(later) || !parts().length) return t('onboarding.cost_free');
-      return loading() ? t('onboarding.estimating') : costText(summary().total);
+      if (loading()) return t('onboarding.estimating');
+      // #143: in tokens while none has run (a total mixing a record's US$ and estimated tokens can't be added)
+      return costInTokens() && !parts().some((id) => jobOf(id).status === 'done') ? tokenText(tokenSummary().total) : costText(summary().total);
     }
 
     // under the total: no estimate at all, or a total that leaves an analysis out
@@ -133,7 +140,8 @@
 
     function estimateText() {
       const left = parts().filter((id) => jobOf(id).status !== 'done');
-      return isNew() || loading() || !left.length ? '' : t('onboarding.workflows_choice_cost', { cost: costText(summary(left).total) });
+      if (isNew() || loading() || !left.length) return '';
+      return t('onboarding.workflows_choice_cost', { cost: costInTokens() ? tokenText(tokenSummary(left).total) : costText(summary(left).total) });
     }
 
     // each estimate on its own, a failed read is not known; one provisional until the clone is there
@@ -152,10 +160,13 @@
         };
         Promise.resolve().then(call).then(answer, () => answer(null));
       };
-      read(() => api.architectureEstimate?.(pid, { others: true }), (r) => { c.estimate = Number.isFinite(r?.estimate?.usd) ? r.estimate.usd : null; });
+      read(() => api.architectureEstimate?.(pid, { others: true }), (r) => {
+        c.estimate = Number.isFinite(r?.estimate?.usd) ? r.estimate.usd : null;
+        c.estimateTokens = Number.isFinite(r?.estimate?.tokens) ? r.estimate.tokens : null; // #143
+      });
       if (isNew()) return; // its profile is its own answers
       read(() => api.seedEstimate?.({ projectId: pid, seedId: 'ways-of-working' }), (r) => {
-        c.profileEstimate = { free: r?.free === true, usd: Number.isFinite(r?.costUsd) ? r.costUsd : null };
+        c.profileEstimate = { free: r?.free === true, usd: Number.isFinite(r?.costUsd) ? r.costUsd : null, tokens: Number.isFinite(r?.tokens) ? r.tokens : null };
       });
     }
 

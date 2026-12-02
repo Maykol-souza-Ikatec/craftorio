@@ -25,7 +25,7 @@ function loadRoadmap({ listWorkflows } = {}) {
   const store = new Map();
   const sandbox = {
     esc,
-    state: {},
+    state: { settings: { costUnit: 'dollars' } }, // #143: these tests read the costs in US$ (tokens: renderer-cost-tokens-143)
     errMsg: (e) => String(e?.message || e),
     devMode: () => false,
     confirmDialog: async () => true,

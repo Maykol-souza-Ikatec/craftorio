@@ -903,8 +903,9 @@ function renderTicking() {
 }
 
 function totals(sessions = state.sessions) {
-  const { usd: cost, approx, unknown, partial } = SessionCost.runCost([...sessions.values()], state.usage?.prices); // #72, #117
-  const t = { input: 0, output: 0, cache_read: 0, cache_write: 0, reasoning: 0, cost, approx, unknown, partial };
+  // #72, #117; #143: `figure` (input + output, cache apart) and `byModel` for the cost in tokens
+  const { usd: cost, approx, unknown, partial, tokens: figure, byModel } = SessionCost.runCost([...sessions.values()], state.usage?.prices);
+  const t = { input: 0, output: 0, cache_read: 0, cache_write: 0, reasoning: 0, cost, approx, unknown, partial, figure, byModel };
   sessions.forEach((s) => {
     for (const k of ['input', 'output', 'cache_read', 'cache_write', 'reasoning']) t[k] += s.tokens?.[k] || 0;
   });

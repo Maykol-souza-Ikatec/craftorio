@@ -21,6 +21,7 @@ const ESTIMATE = { usd: 5, minutes: 60, runs: 12, complexity: 2, estimated: fals
 
 function loaded() {
   const { R, sandbox } = H.loadRoadmap();
+  sandbox.state.settings = { costUnit: 'dollars' }; // #143: these tests read the costs in US$
   vm.runInContext(H.read('views', 'backlog', 'backlog-live.js'), sandbox);
   return { R, sandbox };
 }

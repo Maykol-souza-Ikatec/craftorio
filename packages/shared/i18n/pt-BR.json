@@ -6220,6 +6220,8 @@
   "run.cli_blocked_simulated": "Sessões simuladas não têm conversa na CLI.",
   "run.continue_this_run_where_it_paused": "Continuar esta execução de onde pausou: nenhum turno concluído roda de novo",
   "run.cost": "custo",
+  "run.cost_detail": "Detalhe",
+  "run.cost_detail_tokens": "Entrada + saída: {figure}",
   "run.could_not_answer_the_gate": "Não foi possível responder ao gate",
   "run.could_not_cancel_the_pause": "Não foi possível cancelar a pausa",
   "run.could_not_open_the_folder": "Não foi possível abrir a pasta",

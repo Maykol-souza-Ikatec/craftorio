@@ -58,6 +58,7 @@ const roadmapOf = (items, roadmap = {}) => ({ roadmap: { state: 'running', stage
 // a roadmap module whose workflows are loaded (the first draw asks api.listWorkflows)
 async function ready() {
   const loaded = H.loadRoadmap({ listWorkflows: async () => [FEATURE, FIX].map(wfEntry) });
+  loaded.sandbox.state.settings = { costUnit: 'dollars' }; // #143: these tests read the costs in US$
   loaded.R.html(H.roadmapOf([]), () => {});
   await H.settle();
   await H.settle();

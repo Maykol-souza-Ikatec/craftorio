@@ -31,6 +31,7 @@ function events() {
 async function pageWithPrices(opts) {
   const page = await loadPage(opts);
   await settle(5);
+  page.run("state.settings = { ...state.settings, costUnit: 'dollars' }"); // #143: the US$ reading
   page.sandbox.__prices = PRICES;
   page.run('state.usage = { ...(state.usage || {}), prices: __prices }');
   return page;

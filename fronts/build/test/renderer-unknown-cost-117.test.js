@@ -47,7 +47,7 @@ function listed(list) {
   return { ...r, sessions: r.sessions.map((s) => sessionView(s, false)) };
 }
 async function pageIn(lang) {
-  const page = await loadPage();
+  const page = await loadPage({ api: { getSettings: async () => ({ costUnit: 'dollars' }) } }); // #143: the US$ reading
   page.sandbox.__lang = lang;
   page.run('I18n.setLanguage(__lang)');
   return page;

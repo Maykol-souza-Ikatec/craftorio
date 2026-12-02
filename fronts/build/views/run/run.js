@@ -780,7 +780,7 @@ function renderSessions() {
         ${isOrch ? `
         <div class="metric"><label>${I18n.t('run.steps')}</label><b>${[...state.steps.values()].reduce((a, x) => a + x.visits, 0)}</b></div>
         <div class="metric"><label>${I18n.t('run.child_sessions')}</label><b>${list.length - 1}</b></div>
-        <div class="metric"><label>${I18n.t('run.total_cost')}</label><b data-testid="run-total-cost"${sum.approx ? approxTitle() : ''}>${runCostText({ usd: sum.cost, approx: sum.approx, unknown: sum.unknown, partial: sum.partial }, fmtCost)}${marks(estimated, notRecorded(list))}</b></div>${state.run?.childRuns?.length ? `
+        <div class="metric"><label>${I18n.t('run.total_cost')}</label><b data-testid="run-total-cost"${sum.approx && !costInTokens() ? approxTitle() : ''}>${runCostText({ usd: sum.cost, approx: sum.approx, unknown: sum.unknown, partial: sum.partial, tokens: sum.figure }, fmtCost)}${costInTokens() ? '' : marks(estimated, notRecorded(list))}</b>${runCostDetail(sum)}</div>${state.run?.childRuns?.length && !costInTokens() ? `
         <div class="metric" title="${I18n.t('run.what_its_child_runs_cost_their')}"><label>${I18n.t('run.child_runs_cost')}</label><b>${childRunsCostText(state.run)}</b></div>` : ''}` : `
         <div class="metric"><label>${I18n.t('run.active')}</label><b>${fmtDur(s.active_ms)}</b></div>
         <div class="metric"><label>${I18n.t('run.in_out')}</label><b>${fmtNum((t.input || 0) + (t.cache_read || 0))} / ${fmtNum(t.output)}</b></div>
@@ -793,6 +793,19 @@ function renderSessions() {
     state.selected = el.dataset.id;
     if (state.tab !== 'detail') switchTab('detail'); else scheduleRender();
   }));
+  const toggle = box.querySelector('[data-testid="run-cost-detail-toggle"]');
+  if (toggle) toggle.onclick = (e) => { e.stopPropagation(); costDetailOpen = !costDetailOpen; renderSessions(); };
+}
+
+// #143: the run's cost detail in the orchestrator card: input + output tokens, the cache tokens apart
+// and the tokens per model with their US$ where known (run-list.js costByModelHtml)
+let costDetailOpen = false;
+const RUN_COST_DETAIL_IDS = { box: 'run-cost-detail-models', model: 'run-cost-detail-model', cache: 'run-cost-detail-cache' };
+function runCostDetail(sum) {
+  if (!sum.figure) return '';
+  const button = `<button type="button" class="btn sm ghost" data-testid="run-cost-detail-toggle" aria-expanded="${costDetailOpen}">${t('run.cost_detail')}</button>`;
+  if (!costDetailOpen) return ` ${button}`;
+  return ` ${button}<div class="run-cost-detail small" data-testid="run-cost-detail"><div data-testid="run-cost-detail-tokens">${t('run.cost_detail_tokens', { figure: fmtTokCost(sum.figure.total) })}</div>${costByModelHtml(sum.byModel, sum.figure.cache, RUN_COST_DETAIL_IDS)}</div>`;
 }
 
 // #320: how the session's next turn starts (session-cache.js), like the run lists' Next turn column
@@ -862,7 +875,7 @@ function renderDetail() {
       <div class="turn">
         <div class="turn-head">
           <span class="t">${I18n.t('run.turn')} ${t.n}</span><span class="muted">${esc(t.stepId || '')}</span>
-          <span class="meta">${t.result ? I18n.t('run.duration_in_value_out_output_cost', { duration: fmtDur(t.result.duration), value: fmtNum((t.result.usage?.input || 0) + (t.result.usage?.cache_read || 0)), output: fmtNum(t.result.usage?.output), cost: t.result.unknown ? I18n.t('run_list.cost_unknown') : fmtCost(t.result.cost) }) : I18n.t('run.in_progress')}</span>
+          <span class="meta">${t.result ? I18n.t('run.duration_in_value_out_output_cost', { duration: fmtDur(t.result.duration), value: fmtNum((t.result.usage?.input || 0) + (t.result.usage?.cache_read || 0)), output: fmtNum(t.result.usage?.output), cost: costInTokens() ? fmtTokCost(SessionCost.tokenFigure(t.result.usage).total) : t.result.unknown ? I18n.t('run_list.cost_unknown') : fmtCost(t.result.cost) }) : I18n.t('run.in_progress')}</span>
         </div>
         <div class="turn-body">
           ${t.prompt != null ? detailsBlock(`${s.id}:${t.n}:prompt`, 'prompt', 'prompt sent', t.prompt) : ''}

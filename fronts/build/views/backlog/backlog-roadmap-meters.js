@@ -15,6 +15,15 @@
   const CLOCK = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 1.5"/></svg>'; // i18n-ignore
   const money = (n, approx = false) => `${approx ? '≈ ' : ''}$${Number(n || 0).toFixed(2)}`; // approx (#72): it includes a cost the app does not know
   const mins = (n) => Estimates.formatMinutes(n);
+  // #143: a cost in the unit of Settings › Show costs in, tokens by default (usage-widget.js costInTokens's
+  // rule, inline: the roadmap's test sandbox has no usage-widget.js). In tokens: the real `actualTokens`
+  // against the estimate's `tokens` (input + output, cache left out); in dollars, as before.
+  const inTokens = () => (typeof state !== 'undefined' ? state?.settings?.costUnit : null) !== 'dollars';
+  const tokens = (n, approx = false) => t('usage_widget.tokens_figure', { figure: `${approx ? '≈ ' : ''}${I18n.formatTokens(n || 0)}` });
+  const tokensMore = (d) => `${tokens(Math.abs(d))} ${d < 0 ? 'less' : 'more'}`;
+  const unitOf = (x, e) => (inTokens()
+    ? { actual: x.actualTokens, est: e ? e.tokens : null, fmt: tokens, more: tokensMore, approx: false }
+    : { actual: x.actualUsd, est: e ? e.usd : null, fmt: money, more: moneyMore, approx: !!x.actualApprox });
 
   // #215: a real value against its estimate, coloured by the verdict (Estimates.verdict) with an
   // arrow, so colour is never the only signal; the difference in the tooltip. `fmt` formats a value,
@@ -63,10 +72,10 @@
     return { verdict: tone, level: LEVEL[tone], sign: tone === 'ok' ? '' : '▲', text: tone === 'ok' ? t('backlog_roadmap.on_track') : pctText(Math.round((ratio - 1) * 100)), ratio };
   }
   function costMeter(x, running) {
-    const sim = RoadmapModel.isSimulated(x), e = !sim && x.estimate; // #31: a simulated run spends nothing, whatever its events recorded
-    if (!e) return meterHtml('cost', { verdict: 'none', value: sim ? money(0) : x.actualUsd != null ? (running ? t('backlog_roadmap.meter_so_far', { value: money(x.actualUsd, x.actualApprox) }) : money(x.actualUsd, x.actualApprox)) : '—', note: sim ? t('backlog_roadmap.simulated') : t('backlog_roadmap.no_estimate_yet'), title: sim ? '' : [t('backlog_roadmap.no_successful_real_run_of_this'), x.actualApprox ? t('run_list.cost_approx_tip') : ''].filter(Boolean).join('\n') });
-    if (x.actualUsd == null) return meterHtml('cost', { verdict: 'estimate', value: `≈ ${money(e.usd)}${e.estimated ? t('backlog_roadmap.meter_est') : ''}`, note: t('backlog_roadmap.meter_estimate'), title: e.basis });
-    return againstHtml('cost', x.actualUsd, e.usd, { fmt: money, more: moneyMore, running, extra: [e.basis, x.actualApprox ? t('run_list.cost_approx_tip') : ''], approx: x.actualApprox });
+    const sim = RoadmapModel.isSimulated(x), u = unitOf(x, !sim && x.estimate), e = !sim && u.est != null && x.estimate; // #31: a simulated run spends nothing, whatever its events recorded
+    if (!e) return meterHtml('cost', { verdict: 'none', value: sim ? u.fmt(0) : u.actual != null ? (running ? t('backlog_roadmap.meter_so_far', { value: u.fmt(u.actual, u.approx) }) : u.fmt(u.actual, u.approx)) : '—', note: sim ? t('backlog_roadmap.simulated') : t('backlog_roadmap.no_estimate_yet'), title: sim ? '' : [t('backlog_roadmap.no_successful_real_run_of_this'), u.approx ? t('run_list.cost_approx_tip') : ''].filter(Boolean).join('\n') });
+    if (u.actual == null) return meterHtml('cost', { verdict: 'estimate', value: `≈ ${u.fmt(u.est)}${e.estimated && !inTokens() ? t('backlog_roadmap.meter_est') : ''}`, note: t('backlog_roadmap.meter_estimate'), title: e.basis });
+    return againstHtml('cost', u.actual, u.est, { fmt: u.fmt, more: u.more, running, extra: [e.basis, u.approx ? t('run_list.cost_approx_tip') : ''], approx: u.approx });
   }
   // `clock`: the run's working time (runClock); while it works, the value is the live timer (#272)
   function timeMeter(x, running, clock) {
@@ -95,11 +104,12 @@
     const plus = e.missing ? ' +' : '';
     const runs = plural(e.runs, 'backlog_roadmap.each_from_past_runs');
     const missing = e.missing ? plural(e.missing, 'backlog_roadmap.items_without_estimate') : '';
-    if (finished && stage.actualUsd != null) {
-      return vsBadge('cost', stage.actualUsd, e.usd, money, moneyMore, [`The real cost of its items' runs against the sum of their estimates${missing}`, stage.actualApprox ? t('run_list.cost_approx_tip') : ''], stage.actualApprox)
+    const u = unitOf(stage, e); // #143
+    if (finished && stage.actualUsd != null && u.actual != null) {
+      return vsBadge('cost', u.actual, u.est, u.fmt, u.more, [`The real cost of its items' runs against the sum of their estimates${missing}`, u.approx ? t('run_list.cost_approx_tip') : ''], u.approx)
         + (stage.actualMinutes && e.minutes ? vsBadge('time', stage.actualMinutes, e.minutes, mins, timeMore, ['Its longest item\'s real duration against its longest estimate (items run in parallel)']) : '');
     }
-    return `<span class="badge rm-estimate" title="${esc(t('backlog_roadmap.the_sum_of_its_items_estimates', { runs, missing }))}">≈ ${money(e.usd)}${plus}</span>`
+    return (u.est != null ? `<span class="badge rm-estimate" title="${esc(t('backlog_roadmap.the_sum_of_its_items_estimates', { runs, missing }))}">≈ ${u.fmt(u.est)}${plus}</span>` : '')
       + (e.minutes ? `<span class="badge rm-estimate rm-time" title="${esc(t('backlog_roadmap.its_longest_item_s_estimate_its', { runs, missing }))}">≈ ${mins(e.minutes)}${plus}</span>` : '');
   }
 
@@ -179,15 +189,16 @@
   // what an item spent of its estimate: the bars' ratios (null: no estimate, or nothing spent yet) and each figure in words
   function spentOf(x, v) {
     const [e, sim] = [x.estimate || {}, RoadmapModel.isSimulated(x)]; // #31: a simulated run spends nothing
-    const usd = sim ? null : x.actualUsd ?? null;
+    const u = unitOf(x, e); // #143: tokens or US$
+    const spent = sim ? null : u.actual ?? null;
     const live = !!v?.clock && (x.status === 'running' || !!x.waiting || x.actualMinutes == null);
     const minutes = live ? v.clock.ms / 60000 : x.actualMinutes ?? null;
     const words = (label, spent, est) => (spent || est ? `${t(label)} ${spent ? `${spent}${est ? ` ${t('backlog_roadmap.meter_of', { value: est })}` : ''}` : `≈ ${est}`}` : '');
     return {
-      cost: usd != null && e.usd > 0 ? usd / e.usd : null,
+      cost: spent != null && u.est > 0 ? spent / u.est : null,
       time: minutes != null && e.minutes > 0 ? minutes / e.minutes : null,
       words: [
-        words('backlog_roadmap.meter_cost', usd != null ? money(usd, x.actualApprox) : '', e.usd > 0 && !sim ? money(e.usd) : ''),
+        words('backlog_roadmap.meter_cost', spent != null ? u.fmt(spent, u.approx) : '', u.est > 0 && !sim ? u.fmt(u.est) : ''),
         words('backlog_roadmap.meter_time', minutes != null ? mins(Math.floor(minutes)) : '', e.minutes > 0 ? mins(e.minutes) : ''),
       ].filter(Boolean),
     };
@@ -221,8 +232,11 @@
   // #555: a planned release (its release entry, no run yet): Planned, the stages it closes and its estimate
   const blockState = (x) => (x.status === 'planned' ? ['', t('backlog_roadmap.release_planned'), t('backlog_roadmap.release_planned_help'), ''] : RELEASE_BLOCK(x.status) || RELEASE_BLOCK('checking'));
   const closesText = (x) => (x.closes || []).map((c) => `${t('backlog_roadmap.stage')} ${c.number}${c.name ? ` ${c.name}` : ''}`).join(', ');
-  const plannedFacts = (x) => [closesText(x) ? t('backlog_roadmap.release_closes', { stages: closesText(x) }) : '',
-    x.estimate?.usd != null ? `≈ ${money(x.estimate.usd)}${x.estimate.minutes ? ` · ${mins(x.estimate.minutes)}` : ''}` : ''].filter(Boolean).join(' · ');
+  function plannedFacts(x) {
+    const u = unitOf(x, x.estimate); // #143
+    return [closesText(x) ? t('backlog_roadmap.release_closes', { stages: closesText(x) }) : '',
+      u.est != null ? `≈ ${u.fmt(u.est)}${x.estimate.minutes ? ` · ${mins(x.estimate.minutes)}` : ''}` : ''].filter(Boolean).join(' · ');
+  }
   // #273: the owner's zone (time-zone.js; a page without it: the computer's)
   const zone = () => (typeof TimeZone !== 'undefined' ? TimeZone.current() : undefined);
   const shortDate = (at) => {

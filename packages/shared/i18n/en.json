@@ -6220,6 +6220,8 @@
   "run.cli_blocked_simulated": "Simulated sessions have no CLI conversation.",
   "run.continue_this_run_where_it_paused": "Continue this run where it paused: no finished turn runs again",
   "run.cost": "cost",
+  "run.cost_detail": "Detail",
+  "run.cost_detail_tokens": "Input + output: {figure}",
   "run.could_not_answer_the_gate": "Could not answer the gate",
   "run.could_not_cancel_the_pause": "Could not cancel the pause",
   "run.could_not_open_the_folder": "Could not open the folder",

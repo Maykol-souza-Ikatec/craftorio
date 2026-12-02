@@ -26,6 +26,7 @@ const recent = H.iso(H.NOW - H.HOUR);
 
 function load() {
   const out = H.loadRoadmap();
+  out.sandbox.state.settings = { costUnit: 'dollars' }; // #143: these tests read the costs in US$
   out.sandbox.navigator = { platform: 'linux' };
   out.sandbox.api.platform = 'linux';
   vm.runInContext(H.read('term-dock.js'), out.sandbox);

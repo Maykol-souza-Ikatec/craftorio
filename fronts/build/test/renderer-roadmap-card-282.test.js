@@ -90,6 +90,7 @@ function runningCard(extra = {}) {
 const runTitle = (r) => `${r.issues?.[0]?.title || r.workflow}${r.issues?.length > 1 ? ` (+${r.issues.length - 1})` : ''}`;
 async function ready() {
   const loaded = H.loadRoadmap({ listWorkflows: async () => DEV_WORKFLOWS.map(wfEntry), runTitle });
+  loaded.sandbox.state.settings = { costUnit: 'dollars' }; // #143: these tests read the costs in US$
   const saved = [];
   loaded.sandbox.api.saveRoadmap = async (projectId, stages, label) => {
     saved.push({ stages: H.clone(stages), label: label ?? null });
