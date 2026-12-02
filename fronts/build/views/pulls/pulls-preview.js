@@ -1,35 +1,27 @@
 // @ts-check
-// PRs screen's Preview tab (lab; proposal B of 2026-12-01): the GitHub-like PR experience. #225: the list is the
-// platform's (pulls:list: a state, filters and a page cursor → counts per state and the PRs). #226: a PR's detail too
-// (pulls:detail: body, labels, reviewers, the run that opened it with its gates and fix rounds, one timeline of the
-// run's and the PR's events), read when the Details open. #227: its files, diffs, commits and sinceReview: the Files
-// changed tab (status, +/-, the owner's viewed mark through pulls:viewed, a diff with both line numbers; a large
-// file's diff read alone through pulls:files with its path), the Commits tab (message, author, age, CI; a commit's
-// own changes through pulls:files with its sha), "All changes" / "Since my review" over both. #229: the Checks tab draws
-// pulls:detail's checks (status, name linking to the platform, duration); a failed one shows its log's end, Rerun
-// (pulls:rerunCheck, statuses repainted) and on a PR no run opened "Open a fix run" (pulls:fixRun, the run shown; kept
-// while a failed check reruns); a refusal is said under the check. #228: the review threads (all, resolved ones
-// collapsed, an agent's answer marked with its round) and the reviews come from pulls:detail too; a thread is answered
-// (pulls:reply) and resolved (pulls:resolveThread) from the Requests tab, shown once the platform accepted it; a
-// comment on a diff line goes to the review draft the app keeps (pulls:draft, draftAdd, draftRemove), published as one
-// review (pulls:submitReview) or sent to the agents as a fix round of the run that opened the PR (pulls:sendToAgents);
-// a refusal is said in the draft (role alert), the draft kept. Shown only in Simulation mode (enabled(): the one
-// check; #215); any other action that would reach the platform or start agents shows a "preview" toast. Three parts:
-// - Inbox: the state tabs (Open / Merged / Closed, counted), the filters (author, from a run, CI, review: each chip
-//   steps through its values) and the debounced search; each change reads pulls:list again (seq: an older answer never
-//   overwrites a newer one). Open PRs grouped by next step (Need you, Agents working, Waiting, Others), a merged /
-//   closed one says when and by whom; "Load more" (or scrolling) reads the next page; empty and error (rate limit)
-//   said in the box. The selected PR beside: its path Issue → Run → CI → Review → Fix → Merge, what it needs, the
-//   requests for the agents (checkboxes + a note), PR details and the platform's external link.
-// - Details: the header (title, body, labels, reviewers, link), the run's and the PR's story in one list (each event
-//   with its actor), the run's panel (run, issue, gates with who and when, fix rounds; none for a PR no run opened),
-//   the inspector's tabs (Requests with the agents' answers, Files, Checks, Commits, Gates), Merge / Open the run.
+// The PRs / MRs screen (proposal B of 2026-12-01; #231: the screen for everyone, drawn by pulls.js into its box, no
+// lab tab, no sample data). #225: the list is pulls:list's (a state, filters, a page cursor → counts per state, the
+// PRs). #226: pulls:detail (body, labels, reviewers, the run with its gates and fix rounds, one timeline of the run's
+// and the PR's events), read when the Details open. #227: the Files changed tab (status, +/-, viewed through
+// pulls:viewed, a diff with both line numbers; a large file's diff and a commit's changes through pulls:files), the
+// Commits tab, "All changes" / "Since my review". #229: the Checks tab (status, name linking to the platform, duration;
+// a failed one's log end, Rerun through pulls:rerunCheck, "Open a fix run" through pulls:fixRun on a PR no run opened).
+// #228: threads (resolved ones collapsed, an agent's answer with its round) and reviews; a thread answered
+// (pulls:reply) and resolved (pulls:resolveThread); a diff line's comment to the review draft (pulls:draft, draftAdd,
+// draftRemove), published (pulls:submitReview) or sent to the agents (pulls:sendToAgents); a refusal said (role alert).
+// #231: the selected PR's Merge / Merge ignoring protection / Close (window.PullsActions, pulls-actions.js: pr-merge,
+// pr-merge-admin, pr-close; the list read again after); open(url) (the run's PR card) shows that PR's Details.
+// - Inbox: state tabs (Open / Merged / Closed, counted), filter chips (author, from a run, CI, review), a debounced
+//   search; each change reads pulls:list again (seq: the latest wins). Open PRs grouped by next step (Need you, Agents
+//   working, Waiting, Others); "Load more" (or scrolling); empty and error (rate limit) said. The selected PR beside:
+//   its path Issue → Run → CI → Review → Fix → Merge, what it needs, details, the platform's link, Merge / Close.
+// - Details: the header, the run's and the PR's story (each event with its actor), the run's panel (gates, fix rounds;
+//   none for a PR no run opened), the tabs (Requests, Files, Checks, Commits, Gates), Open the run, Merge, Close.
 // - Review: the changed files with their fix round, one file's diff with a comment for the agent or the platform, the
-//   review draft (send to the agents, request changes, approve). #230: on a GitLab project (pulls:list's platform) the
-//   words are GitLab's: merge request / MR, !<iid>, "GitLab" on the link (window.PullsView.platformText / platformOf).
-// Uses app.js globals (api, esc, errMsg, t, showToast, simulationMode, window.showRun), window.CurrentProject,
-// window.PullsMockData, window.PrCard (fmtK), window.PullsView.
-// Browser: window.PullsPreview = { enabled, render }.
+//   review draft. #230: on GitLab the words are GitLab's (MR, !<iid>: window.PullsView.platformText / platformOf).
+// Uses app.js globals (api, esc, errMsg, t, showToast, showView, window.showRun), window.CurrentProject,
+// window.PrCard (fmtK), window.PullsActions, window.PullsView.
+// Browser: window.PullsPreview = { open, reload, render }.
 
 (() => {
   const GROUPS = ['needYou', 'agents', 'waiting', 'others'];
@@ -43,7 +35,9 @@
   const FILTERS = { author: ['people', 'bots'], fromRun: ['true', 'false'], ci: ['passed', 'failed', 'running', 'none'], review: ['approved', 'changes_requested', 'required', 'none'] };
   const SEARCH_WAIT = 250;
   const ui = {
-    screen: 'inbox', selected: 0, state: 'open', tab: 'requests', checked: new Set(), checkedFor: 0, note: 'Keep the language test.', since: false,
+    screen: 'inbox', selected: 0, state: 'open', tab: 'requests', since: false,
+    // #231: the PR the run's card asked to open (its url), once the list is read
+    pendingUrl: /** @type {string | null} */ (null),
     // #225: the list read from pulls:list
     filters: /** @type {Record<string, string>} */ ({}), search: '', projectId: /** @type {string | null} */ (null), loaded: false, loading: false, seq: 0,
     pulls: /** @type {any[]} */ ([]), counts: /** @type {Record<string, number> | null} */ (null), cursor: /** @type {string | null} */ (null), error: /** @type {string | null} */ (null), moreError: /** @type {string | null} */ (null),
@@ -66,10 +60,6 @@
     checkError: /** @type {Record<string, string>} */ ({}), failedSeen: new Set(),
   };
 
-  // #215: Simulation mode (Settings › Execution): a tab of sample data, not one of the 5 lab screens of Developer mode
-  const enabled = () => typeof simulationMode === 'function' && simulationMode();
-
-  const data = () => window.PullsMockData || { details: {} };
   // #230: the listed project's platform's words (pulls.js platformText: MR on GitLab), its name and its sign (#, !)
   const L = (key, params) => (window.PullsView?.platformText || ((k, x) => t(k, x)))(`pulls_preview.${key}`, params, ui.platform);
   const platform = () => window.PullsView?.platformOf?.(ui.platform) || null;
@@ -77,14 +67,12 @@
   const pill = (tone, text, testid = '') => `<span class="pulls-pill pulls-tone-${esc(tone)}"${testid ? ` data-testid="${testid}"` : ''}>${esc(text)}</span>`;
   const ICON_OUT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>';
   const githubLink = (p, testid = 'pulls-preview-github') => `<a class="btn sm pulls-ext" data-testid="${testid}" href="${esc(p.url)}" target="_blank" rel="noopener" title="${esc(L('github_title'))}">${esc(platform()?.label || '')}${ICON_OUT}</a>`;
-  const mockBtn = (cls, key, params, attrs = '') => `<button type="button" class="btn sm ${cls}" data-pp-act="mock"${attrs}>${esc(L(key, params))}</button>`;
   const fmtK = (n) => (window.PrCard?.fmtK ? window.PrCard.fmtK(n) : String(n));
   const base = (path) => String(path || '').split('/').pop();
   // #225: what the platform does not say (GitLab's list has no size) is left out, never drawn as 0
   const lines = (p) => (p.additions == null && p.deletions == null ? ''
     : `<span class="pulls-add">+${esc(p.additions ?? 0)}</span> <span class="pulls-del">−${esc(p.deletions ?? 0)}</span>`);
   const sizeText = (p) => (p.commits == null || p.changedFiles == null ? '' : esc(L('commits_files', { commits: p.commits, files: p.changedFiles })));
-  const noteHtml = () => `<p class="pulls-mock-note" data-testid="pulls-preview-note">${esc(L('note'))}</p>`;
   // a run's PR names its run, any other one its author (a person or a bot); none when the platform names nobody
   const originText = (p) => (p.runId ? L('origin_run', { id: p.runId }) : p.author || '');
   const nextText = (p) => L(`next.${p.next.key}`, { count: 0, ...p.next });
@@ -102,21 +90,17 @@
     if (min < 1440) return L('age_hours', { count: Math.round(min / 60) });
     return L('age_days', { count: Math.round(min / 1440) });
   }
-  const mergeBtn = (p) => (p.state !== 'open' ? '' : p.next.key === 'ready' ? mockBtn('primary', 'merge') : `<button type="button" class="btn sm primary" disabled title="${esc(L('merge_blocked'))}">${esc(L('merge'))}</button>`);
-
-  // #226: the parts pulls:detail gives (the rest still comes from the fixture, until their issues)
-  // #227: and the files, diffs, commits and sinceReview (null: the owner never reviewed the PR); #228: threads, reviews
-  // #229: checks
+  // #226: the parts pulls:detail gives; #227: and the files, diffs, commits and sinceReview (null: the owner never
+  // reviewed the PR); #228: threads, reviews; #229: checks
   const LIVE_PARTS = ['body', 'labels', 'reviewers', 'run', 'fixRounds', 'timeline', 'commits', 'diffs', 'files', 'sinceReview', 'changesError', 'threads', 'reviews', 'checks'];
-  // what a PR's details give: pulls:detail's parts once read (empty before), the fixture's for what the channel does
-  // not give yet; #228: the review draft is pulls:draft's, never the fixture's
+  // what a PR's details give: pulls:detail's parts once read (empty before); #228: the review draft is pulls:draft's
   function detailOf(p) {
+    /** @type {Record<string, any>} the channel's shapes (packages/contract) */
     const empty = { body: null, labels: [], reviewers: [], run: null, fixRounds: { used: 0, max: 3, tokens: 0 }, timeline: [], threads: [], reviews: [], files: [], diffs: {}, checks: [], commits: [], reviewDraft: { comments: [] }, sinceReview: { commits: [], files: [] } };
-    const fixture = data().details[p.number] || {};
     const live = ui.detailFor === p.url && ui.detail ? ui.detail : {};
     const own = Object.fromEntries(LIVE_PARTS.filter((k) => live[k] != null || (k === 'sinceReview' && k in live)).map((k) => [k, live[k]]));
     const reviewDraft = ui.draftFor === p.url && ui.draft ? ui.draft : { comments: [] };
-    return { ...empty, ...fixture, ...own, reviewDraft };
+    return /** @type {Record<string, any>} */ ({ ...empty, ...own, reviewDraft });
   }
   const projectOf = () => window.CurrentProject?.get() || ui.projectId;
   // a write channel's answer, a failed call as { ok: false, error } (never thrown into a click)
@@ -205,8 +189,11 @@
     // a page further down that failed keeps the list and its cursor: the error next to Load more, which tries again
     const moreError = ui.moreError ? `<p class="pulls-error" role="alert" data-testid="pulls-preview-more-error">${esc(L('error', { error: ui.moreError }))}</p>` : '';
     const more = ui.cursor ? `${moreError}<button type="button" class="btn sm pulls-more" data-testid="pulls-preview-more" data-pp-act="more"${ui.loading ? ' disabled' : ''}>${esc(L(ui.loading ? 'loading' : 'load_more'))}</button>` : '';
-    // none matched in what was read so far: older PRs may still match (the cursor), Load more reads them
-    if (!list.length) return `<p class="muted pulls-empty" data-testid="pulls-preview-empty">${esc(L('empty_filtered'))}</p>${more}`;
+    // none matched in what was read so far: older PRs may still match (the cursor), Load more reads them; #231: no open
+    // PR at all (no search, no filter) says so in the old list's words (pulls.empty_none)
+    const unfiltered = ui.state === 'open' && !ui.search.trim() && !Object.values(ui.filters).some(Boolean);
+    const emptyText = unfiltered && !ui.cursor ? window.PullsView.platformText('pulls.empty_none', null, ui.platform) : L('empty_filtered');
+    if (!list.length) return `<p class="muted pulls-empty" data-testid="pulls-preview-empty">${esc(emptyText)}</p>${more}`;
     // merged and closed PRs have no next step to group by: one list, the latest first as the platform gives them
     if (ui.state !== 'open') return `${list.map(itemHtml).join('')}${more}`;
     return GROUPS.map((g) => {
@@ -217,15 +204,9 @@
 
   const pathHtml = (steps) => `<div class="pulls-path">${steps.map((s) => `<div class="pulls-step${s.current ? ' current' : ''}${s.later ? ' later' : ''}"><small>${esc(L(`path.${s.step}`))}</small><b class="text-cut" title="${esc(s.value)}">${esc(s.value)}</b>${pill(s.tone, L(`path_state.${s.label}`, s))}</div>`).join('')}</div>`;
 
-  const pickHtml = (r) => `<label class="pulls-pick"><input type="checkbox" data-pp-check="${esc(r.id)}"${ui.checked.has(r.id) ? ' checked' : ''}><span class="pulls-pick-text"><span class="mono muted small">${esc(r.where)} · ${esc(r.author)}</span><span class="text-prose">${esc(r.body)}</span></span></label>`;
-
   function previewHtml(p) {
     const d = detailOf(p);
-    const asks = requestsOf(d).filter((r) => r.state === 'new' || p.next.key === 'changes');
-    if (ui.checkedFor !== p.number) { ui.checked = new Set(asks.filter((r) => r.state === 'fixed').map((r) => r.id)); ui.checkedFor = p.number; }
     const needs = p.group === 'needYou';
-    const pick = asks.length ? `<span class="pulls-label">${esc(L('requests_label'))}</span>${asks.map(pickHtml).join('')}
-      <div class="field"><label for="pulls-pp-note">${esc(L('note_label'))} <span class="muted">${esc(L('optional'))}</span></label><textarea id="pulls-pp-note" rows="2" data-pp-note>${esc(ui.note)}</textarea></div>` : '';
     return `<section class="pulls-preview" aria-label="${esc(L('preview_label'))}">
       <div class="pulls-pane-head">
         <div class="pulls-title-row"><span class="mono pulls-num">${esc(num(p.number))}</span><h2>${esc(p.title)}</h2><div class="pulls-btns"><button type="button" class="btn sm" data-testid="pulls-preview-details" data-pp-act="details">${esc(L('details'))}</button>${githubLink(p)}</div></div>
@@ -233,12 +214,10 @@
       </div>
       <div class="pulls-pane-sec"><span class="pulls-label">${esc(L('path_label'))}</span>${pathHtml(pathOf(p, d))}</div>
       <div class="pulls-pane-sec">
-        <div class="pulls-band pulls-band-${needs ? 'warn' : 'idle'}"><b>${esc(L(`group.${p.group}`))}</b><span>${esc(nextText(p))}${needs && asks.length ? ` · ${esc(L('choose_requests'))}` : ''}</span></div>
-        ${pick}
+        ${p.group ? `<div class="pulls-band pulls-band-${needs ? 'warn' : 'idle'}"><b>${esc(L(`group.${p.group}`))}</b><span>${esc(nextText(p))}</span></div>` : ''}
       </div>
       <div class="pulls-pane-foot">
-        ${asks.length ? mockBtn('pulls-acc', 'ask_fix', { count: ui.checked.size }, ui.checked.size ? ' data-pp-ask' : ' data-pp-ask disabled') : ''}
-        <button type="button" class="btn sm" data-pp-act="review">${esc(L('review_files'))}</button>${mergeBtn(p)}
+        <button type="button" class="btn sm" data-pp-act="review">${esc(L('review_files'))}</button>${window.PullsActions.html(p)}
       </div>
     </section>`;
   }
@@ -247,8 +226,7 @@
     const shown = visible();
     const sel = shown.find((p) => p.number === ui.selected) || shown[0];
     if (sel) ui.selected = sel.number;
-    return `${noteHtml()}
-      <div class="pulls-inbox"><div class="pulls-list" aria-label="${esc(L('list_label'))}">${listHtml()}</div>${sel ? previewHtml(sel) : ''}</div>`;
+    return `<div class="pulls-inbox"><div class="pulls-list" aria-label="${esc(L('list_label'))}">${listHtml()}</div>${sel ? previewHtml(sel) : ''}</div>`;
   }
 
   // ---- Details ----------------------------------------------------------------------------------------
@@ -314,9 +292,8 @@
 
   function requestCardHtml(r) {
     const answer = r.answer ? `<div class="pulls-answer">${pill('run', L('agent_answer', { round: r.answer.round }))}<div class="text-prose">${esc(r.answer.body)}</div></div>` : '';
-    const buttons = r.answer ? mockBtn('', 'see_change') + mockBtn('', 'accept_resolve') : mockBtn('pulls-acc', 'next_round_add');
     return `<article class="pulls-req"><div class="pulls-req-head">${pill(r.answer ? 'ok' : 'warn', L(`request.${r.state}`))}<span class="mono muted small">${esc(r.where)}</span><span class="muted small pulls-push">${esc(r.author)}</span></div>
-      <div class="pulls-req-body"><div class="text-prose">${esc(r.body)}</div>${answer}<div class="pulls-btns">${buttons}${mockBtn('', 'reply')}</div></div></article>`;
+      <div class="pulls-req-body"><div class="text-prose">${esc(r.body)}</div>${answer}</div></article>`;
   }
 
   // #228: one review thread: its file:line and first author lead; a resolved one is collapsed (Show expands it); an
@@ -380,7 +357,7 @@
       const asks = requestsOf(d).filter((q) => !d.threads.some((x) => x.id === q.id));
       const r = d.fixRounds;
       return `<div class="pulls-tab-body">${threadsHtml(d)}${asks.map(requestCardHtml).join('')}</div>
-        <div class="pulls-pane-foot"><span class="muted small">${esc(L('rounds', { used: r.used, max: r.max, tokens: fmtK(r.tokens) }))}</span><span class="pulls-push"></span>${mockBtn('', 'accept_all')}${mockBtn('pulls-acc', 'new_round')}</div>`;
+        <div class="pulls-pane-foot"><span class="muted small">${esc(L('rounds', { used: r.used, max: r.max, tokens: fmtK(r.tokens) }))}</span></div>`;
     }
     if (ui.tab === 'files') return filesTabHtml(d);
     if (ui.tab === 'checks') return checksTabHtml(p, d);
@@ -469,9 +446,8 @@
     const head = `<button type="button" class="link-btn pulls-back" data-pp-act="inbox">← ${esc(L('back_list'))}</button>
       <div class="pulls-detail-head" data-testid="pull-detail-head">
         <div class="pulls-detail-title"><h2>${esc(p.title)} <span class="muted">${esc(num(p.number))}</span></h2><div class="pulls-btns">${pill(p.state === 'open' ? 'ok' : 'idle', L(`pr_state.${p.state}`))}${run}<span class="mono muted small">${esc(p.head)} → ${esc(p.base)}</span></div>${aboutHtml(d)}</div>
-        <div class="pulls-btns">${githubLink(p, 'pull-detail-github')}${d.run ? mockBtn('', 'open_run') : ''}${mergeBtn(p)}</div>
-      </div>
-      ${noteHtml()}`;
+        <div class="pulls-btns">${githubLink(p, 'pull-detail-github')}${d.run ? `<button type="button" class="btn sm" data-testid="pull-detail-open-run" data-pp-act="open-run" data-run="${esc(d.run.id)}">${esc(L('open_run'))}</button>` : ''}${window.PullsActions.html(p)}</div>
+      </div>`;
     // #226: a PR the platform cannot read says why (no run panel, no timeline); the read under way says so
     if (ui.detailError) return `${head}<p class="pulls-error" role="alert" data-testid="pull-detail-error">${esc(L('detail_error', { error: ui.detailError }))}</p>`;
     if (ui.detailLoading || !ui.detail || ui.detailFor !== p.url) return `${head}<p class="muted pulls-loading" data-testid="pull-detail-loading">${esc(L('detail_loading'))}</p>`;
@@ -563,7 +539,6 @@
       : `<p class="muted">${esc(L('review_empty'))}</p>`;
     return `${back}
       <div class="pulls-pp-head"><div><h2>${esc(L('review_title'))}</h2><p class="muted small">${esc(L('review_summary', { files: d.files.length, seen: d.files.filter((f) => f.viewed).length, commits: since.commits.length }))}</p></div></div>
-      ${noteHtml()}
       <div class="pulls-review">
         <aside class="pulls-files"><span class="pulls-label">${esc(L('files_label'))}</span>${files}</aside>
         <section class="pulls-code">${code}</section>
@@ -630,8 +605,32 @@
     ui.counts = project?.counts || ui.counts;
     ui.platform = project?.platform || ui.platform;
     ui.cursor = project?.nextCursor || null;
+    if (!more && ui.pendingUrl && !ui.error) { openPending(); return; }
     if (previewBox) draw(previewBox);
   }
+
+  // #231: the PR the run's card asked for: selected, its Details open; one outside the list read (merged, closed, on
+  // another page) is opened from its url alone (its number, the platform's detail fills the rest)
+  function openPending() {
+    const url = String(ui.pendingUrl);
+    const number = Number(/(\d+)\/?$/.exec(url)?.[1]) || 0;
+    let p = ui.pulls.find((x) => x.url === url);
+    if (!p) ui.pulls = [...ui.pulls, (p = pullOf({ number, url, title: num(number), state: 'open', group: null, head: '', base: '' }))];
+    Object.assign(ui, { pendingUrl: null, selected: p.number, screen: 'inbox' });
+    openPull('details');
+    if (previewBox) draw(previewBox);
+  }
+
+  // #231: the screen with the PR of `url` selected, its Details open (the run's PR card); the Open list read first
+  function open(url) {
+    if (!url) return;
+    Object.assign(ui, { pendingUrl: String(url), screen: 'inbox', state: 'open', filters: {}, search: '' });
+    toolsDrawn = '';
+    showView('pulls');
+  }
+
+  // #231: after a Merge / Close (pulls-actions.js), the list and the menu's count (only: the screen was just read)
+  const pullAction = (el) => window.PullsActions.run(el, { platform: ui.platform, projectId: projectOf(), onDone: async () => { await load(); window.PullsView.refreshCount(false); } });
 
   // #226: reads the PR's detail from pulls:detail (the header's project, the PR's url); the latest read wins (detailSeq),
   // the channel's { error } or a failed call is kept and said, never an empty detail
@@ -875,8 +874,9 @@
     const el = e.target.closest('[data-pp-act]');
     if (!el || el.disabled) return;
     const { ppAct: act, value } = el.dataset;
-    if (act === 'mock') { showToast(L('toast_title'), L('toast_detail')); return; }
     if (act === 'more') { load({ more: true }); return; }
+    if (act === 'pull-action') { pullAction(el); return; }
+    if (act === 'open-run') { window.showRun(el.dataset.run); return; }
     if (checkClick(box, el, act) || writeClick(box, el, act, value)) return;
     if (act === 'state' || act === 'filter') {
       if (act === 'state') ui.state = value;
@@ -954,35 +954,29 @@
     searchTimer = setTimeout(() => { searchTimer = null; load(); }, SEARCH_WAIT);
   }
 
-  function onInput(box, e) {
+  function onInput(e) {
     if (e.target?.dataset && 'ppSearch' in e.target.dataset) return;
-    const id = e.target.dataset?.ppCheck;
-    if (id) {
-      if (e.target.checked) ui.checked.add(id); else ui.checked.delete(id);
-      const ask = box.querySelector('[data-pp-ask]');
-      if (ask) { ask.disabled = !ui.checked.size; ask.textContent = L('ask_fix', { count: ui.checked.size }); }
-    } else if (e.target.matches?.('[data-pp-note]')) ui.note = e.target.value;
     // #228: what is being written is kept across redraws (a reply, the comment, the review's summary and kind)
-    else if (e.target.dataset?.ppReply) ui.replies[e.target.dataset.ppReply] = e.target.value;
+    if (e.target.dataset?.ppReply) ui.replies[e.target.dataset.ppReply] = e.target.value;
     else if (e.target.matches?.('[data-pp-composer]') && ui.composer) ui.composer.body = e.target.value;
     else if (e.target.matches?.('[data-pp-review-body]')) ui.reviewBody = e.target.value;
     else if (e.target.matches?.('[data-pp-kind]') && e.target.checked) ui.reviewKind = e.target.value;
   }
 
-  // draws the Preview into the box pulls.js gives, and its filters into the head's `tools` slot (listeners bound once)
+  // draws the screen into the box pulls.js gives, and its filters into the head's `tools` slot (listeners bound once)
   /** @param {HTMLElement | null} box @param {HTMLElement | null} [tools] */
   function render(box, tools = null) {
     if (!box) return;
     if (!box.dataset.ppBound) {
       box.dataset.ppBound = '1';
       box.addEventListener('click', (e) => onClick(box, e));
-      box.addEventListener('change', (e) => onInput(box, e));
-      box.addEventListener('input', (e) => onInput(box, e));
+      box.addEventListener('change', onInput);
+      box.addEventListener('input', onInput);
       // scroll does not bubble: caught on the way down, for the list's "more on scroll"
       box.addEventListener('scroll', onScroll, true);
     }
     previewBox = box;
-    // a new tools box, or one pulls.js emptied (the other tab): drawn again
+    // a new tools box, or an empty one: drawn again
     if (tools !== toolsBox || !tools?.innerHTML) toolsDrawn = '';
     toolsBox = tools;
     if (tools && !tools.dataset.ppBound) {
@@ -990,11 +984,16 @@
       tools.addEventListener('click', (e) => onClick(box, e));
       tools.addEventListener('input', onSearch);
     }
-    // the first opening, or another project in the header: read the list
+    // the first opening, another project in the header, or a PR to open (#231): read the list
     const projectId = window.CurrentProject?.get() || null;
-    if ((!ui.loaded && !ui.loading) || projectId !== ui.projectId) { ui.selected = 0; load(); return; }
+    if (ui.pendingUrl || (!ui.loaded && !ui.loading) || projectId !== ui.projectId) { ui.selected = 0; load(); return; }
     draw(box);
   }
 
-  window.PullsPreview = { enabled, render };
+  // #231: the list read again (pulls.js's timer and Refresh), the selection kept
+  function reload() {
+    if (previewBox && ui.screen === 'inbox') load();
+  }
+
+  window.PullsPreview = { open, reload, render };
 })();

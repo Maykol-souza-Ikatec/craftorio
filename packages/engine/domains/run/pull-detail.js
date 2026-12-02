@@ -1,7 +1,7 @@
 // @ts-check
 // #226: the detail of one pull/merge request for the PRs screen (channel pulls:detail, service/areas/pulls.js), any PR:
-// a run's, a person's or a bot's. Read with gh / glab (no LLM) → fronts/build/views/pulls/mock-data.js's
-// details[number] contract: { body, labels: [name], reviewers: [{ login, state }],
+// a run's, a person's or a bot's. Read with gh / glab (no LLM) → the PRs screen's
+// contract (pulls:detail's schema, service/channels/pulls.js): { body, labels: [name], reviewers: [{ login, state }],
 // run: { id, workflow, issue, gates: [{ name, status, by, at }] } | null, fixRounds: { used, max, tokens },
 // timeline: [{ kind, at, actor, ... }] }.
 // - The run is the one that opened the PR (run-pr.js runOfPull, listPulls' rule); its gates are its approvals

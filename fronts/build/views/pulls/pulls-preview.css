@@ -1,15 +1,13 @@
-/* PRs screen's Preview tab (lab, views/pulls/pulls-preview.js; data in mock-data.js): the inbox (the list grouped by
+/* PRs / MRs screen (#231: the screen for everyone, views/pulls/pulls-preview.js): the inbox (the list grouped by
    next step beside the selected PR), the PR's details (its story beside the inspector's tabs) and the review (files,
    diff with a comment, the draft for the agents). Every class carries the pulls- prefix; colours and radius come from
    style.css's tokens. Columns wrap at narrow widths. */
-.pulls-lab { margin-left: 6px; padding: 0 6px; border-radius: 4px; background: rgba(125,211,252,.15); color: var(--info); font-size: 10px; font-weight: 700; letter-spacing: .04em; }
 .pulls-pp-box { display: flex; flex-direction: column; gap: 18px; min-width: 0; line-height: 1.45; }
 .pulls-pp-box h2, .pulls-pp-box h3 { text-transform: none; letter-spacing: 0; color: var(--text); }
 .pulls-pp-box h3.pulls-label { color: #a3aabb; }
 .pulls-pp-head { display: flex; gap: 16px; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; }
 .pulls-pp-head h2 { margin: 0 0 4px; font-size: 20px; font-weight: 600; }
 .pulls-pp-head p { margin: 0; }
-.pulls-mock-note { margin: 0; padding: 6px 12px; border: 1px dashed var(--border); border-radius: var(--radius); color: var(--muted); font-size: 12px; }
 .pulls-label { margin: 0; font-size: 12px; font-weight: 600; color: #a3aabb; letter-spacing: .02em; display: flex; align-items: center; gap: 8px; }
 .pulls-num { color: var(--muted); font-size: 12px; }
 .pulls-add { color: var(--green); }
@@ -64,6 +62,8 @@
 .pulls-pane-sec { padding: 18px 22px; display: flex; flex-direction: column; gap: 12px; border-bottom: 1px solid var(--border); }
 .pulls-pane-sec:last-of-type { border-bottom: none; }
 .pulls-pane-foot { margin-top: auto; padding: 14px 22px; border-top: 1px solid var(--border); background: #11131a; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+/* #231: Merge / Merge ignoring protection / Close (PrCard's row) fill the rest of the foot, Close at its end */
+.pulls-pane-foot .pulls-pull-actions { flex: 1 1 auto; }
 .pulls-path { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 10px; }
 .pulls-step { min-width: 0; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: #11131a; }
 .pulls-step small { color: var(--muted); font-size: 11px; }

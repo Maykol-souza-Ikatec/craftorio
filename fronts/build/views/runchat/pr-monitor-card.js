@@ -10,6 +10,8 @@
 // pr-monitor-<line>, pr-monitor-read-at, pr-monitor-read-error (fronts/build/features/steps/pr-monitor.steps.js),
 // pr-merge, pr-merge-admin, pr-close, pr-merge-blocked, pr-merge-error (pr-merge.steps.js).
 // #811: then the PR's requests, the owner's note, Ask for a fix (runs:askFix) and the fix rounds (fixHtml).
+// #231: the head's "Open in PRs" (pr-open-pulls, data-pr-open) shows the PRs screen with that PR's Details
+// (window.PullsPreview.open).
 // Browser: window.PrMonitorCard.
 (function (root) {
   const timeOf = (iso) => (iso ? TimeZone.formatTime(iso, TimeZone.current()) : '');
@@ -25,8 +27,11 @@
     const at = card.checkedAt ? t('pr_card.checked_at', { time: timeOf(card.checkedAt) }) : t('pr_card.not_read');
     const error = card.error ? `<p class="pr-monitor-error small" data-testid="pr-monitor-read-error" role="status">${esc(t('pr_card.read_failed', { error: card.error, time: timeOf(card.checkedAt) || '—' }))}</p>` : '';
     const actions = v.ended ? '' : root.PrCard.actionsHtml({ ...card, blocked: '' }, { runId });
+    // #231: the PR on the PRs screen (its Details); never data-pr-action (that one is a merge / close)
+    const openLabel = t(root.PrCard.kindOf(card.url) === 'MR' ? 'pr_card.open_in_pulls_mr' : 'pr_card.open_in_pulls');
+    const open = card.url ? `<button type="button" class="btn sm ghost pr-open-pulls" data-testid="pr-open-pulls" data-pr-open="${esc(card.url)}">${esc(openLabel)}</button>` : '';
     return `<div class="pr-monitor" data-testid="pr-monitor-card"${item ? ` data-item="${esc(item)}"` : ''}>
-      <div class="pr-monitor-head"><b>${esc(root.PrCard.title(card.state))}</b>${link}<span class="pr-monitor-at muted small" data-testid="pr-monitor-read-at">${esc(at)}</span></div>
+      <div class="pr-monitor-head"><b>${esc(root.PrCard.title(card.state))}</b>${link}<span class="pr-monitor-at muted small" data-testid="pr-monitor-read-at">${esc(at)}</span>${open}</div>
       ${body}${error}${actions}${fixHtml(card, { runId })}</div>`;
   }
 
@@ -159,6 +164,12 @@
   }
   if (typeof document !== 'undefined') {
     document.addEventListener('click', (e) => {
+      const open = e.target?.closest?.('[data-pr-open]');
+      if (open) {
+        e.preventDefault();
+        root.PullsPreview?.open(open.dataset.prOpen);
+        return;
+      }
       const b = e.target?.closest?.('button[data-pr-action]');
       if (!b) return;
       e.preventDefault();

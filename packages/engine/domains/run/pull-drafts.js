@@ -1,5 +1,5 @@
 // @ts-check
-// #228: the review draft the PRs screen keeps per pull request (fronts/build/views/pulls/mock-data.js reviewDraft):
+// #228: the review draft the PRs screen keeps per pull request (the screen's reviewDraft, pulls:draft):
 // the owner's comments on the diff's lines, each to the agents (`agent`: "Send to the agents" starts the run's fix
 // round with them) or to GitHub (`github`: "Publish on GitHub" posts them as one review) / GitLab (`gitlab`, #230:
 // each posted as a diff discussion). One JSON file in the

@@ -3,7 +3,7 @@
 // The merge and the close go through the same rules as the Run screen's card (#810, run-pr.js mergePr / closePr).
 
 // #225: pulls:list takes a state, filters and a page cursor, and answers the counts per state and the PRs
-// (fronts/build/views/pulls/mock-data.js's contract); a value outside the enums is refused (400, contract.js).
+// (the PRs screen's contract, fronts/build/views/pulls/pulls-preview.js); a value outside the enums is refused (400, contract.js).
 
 const {
   PULL_AUTHORS,
@@ -86,7 +86,7 @@ const PROJECT_PULLS = shape({
   groups: OBJECT,
   nextCursor: ORNULL_TEXT,
 }, ['projectId', 'counts', 'pulls', 'groups']);
-// #226: one PR's detail (mock-data.js's details[number]): its run is null for a PR no run opened
+// #226: one PR's detail (the PRs screen's Details): its run is null for a PR no run opened
 const ISSUE = { type: ['integer', 'string', 'null'] };
 const GATE = shape({ name: STRING, status: { type: 'string', enum: GATE_STATUSES }, by: ORNULL_TEXT, at: ORNULL_TEXT }, ['name', 'status']);
 // #227: the PR's files, their diffs ({ [path]: diff }), its commits and what changed since the owner's last review

@@ -1,24 +1,7 @@
-/* PRs / MRs screen (#812, views/pulls/pulls.js): the three groups (Need you, Waiting, Others), each pull request a
-   framed PR card (the run card's band and tiles, packages/shared/pr-card.js; Open run at the head's end), a stack
-   framed together, bottom first. One column that wraps at phone width: the buttons wrap below the card's lines. */
-.pulls-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; max-width: 980px; }
-.pulls-group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; }
-.pulls-group-title { margin: 0; font-size: 14px; display: flex; align-items: center; gap: 8px; }
-.pulls-entry { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 14px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; max-width: none; }
-.pulls-entry-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.pulls-entry-head .pulls-run-link { margin-left: auto; flex: none; }
-.pulls-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
-.pulls-meta { display: flex; gap: 8px; flex-wrap: wrap; min-width: 0; }
-.pulls-meta .mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.pulls-entry-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.pulls-entry-actions .btn { min-height: 28px; }
-.pulls-actions { flex: 1 1 auto; }
-.pulls-stack { border: 1px dashed var(--border); border-radius: var(--radius); padding: 8px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
-.pulls-stack-title { margin: 0 2px; }
-.pulls-empty { margin: 0; }
-.pulls-project-error { margin: 0; }
+/* PRs / MRs screen's shell (#812, views/pulls/pulls.js): the menu entry's count and the head. #231: the screen's body
+   is the new experience's (pulls-preview.css). */
 .nav-item .pulls-menu-count { margin-left: auto; }
-/* the head: the title, the tabs (developer mode) and their tools (the Preview's filters) or Refresh on one row */
+/* the head: the title, the inbox's tools (state tabs, filters, search) and Refresh on one row */
 .pulls-head { justify-content: flex-start; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; }
 .pulls-head h1 { margin: 0; }
 .pulls-tools { margin-left: auto; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }

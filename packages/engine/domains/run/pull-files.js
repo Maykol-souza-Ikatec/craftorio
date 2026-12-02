@@ -1,6 +1,6 @@
 // @ts-check
 // #227: a pull request's Files changed and Commits for the PRs screen, read from the platform (gh's REST API, never
-// the run's worktree), fronts/build/views/pulls/mock-data.js's details[number] contract:
+// the run's worktree), pulls:detail's contract (service/channels/pulls.js):
 // - files: [{ path, status: added | modified | removed | renamed, additions, deletions, fixRound, viewed }] from
 //   `gh api repos/<owner>/<repo>/pulls/<n>/files`, page by page (100 a page, up to GitHub's 3000 files); GitHub's other
 //   statuses (changed, copied, unchanged) read as modified. fixRound: the latest fix round (pr.fix fixed, with a
