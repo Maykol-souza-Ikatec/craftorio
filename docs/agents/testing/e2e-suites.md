@@ -127,9 +127,8 @@ suite (the engine, docs) runs the smoke set only ("E2E: smoke only"), as does a 
 `scripts/e2e.js`). `@slow` and `@webgl` are out of both lanes by default (`playwright.config.js`, like
 `@quarantine`): `CRAFTORIO_E2E_SLOW=1` / `CRAFTORIO_E2E_WEBGL=1` bring them back, and
 `--all-lanes` sets both (the release's E2E step; the Night column is the target of a nightly full
-run, which does not exist yet). The features/steps/fixtures.js software-WebGL switch
-for `@webgl` scenarios is unchanged. A suite a run executes stays at 25 scenarios or fewer (the
-sub-suites of #221).
+run, which does not exist yet). `@webgl` scenarios use the software WebGL of features/steps/fixtures.js.
+A suite a run executes stays at 25 scenarios or fewer (the sub-suites of #221).
 
 The visual baselines stay in `features/__screenshots__/` (the snapshot path is the screenshot's name,
 not the feature file's). Cross-cutting files went to

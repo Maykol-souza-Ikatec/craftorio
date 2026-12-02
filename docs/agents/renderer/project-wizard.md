@@ -194,7 +194,6 @@ and `pt-BR.json` (the same set in both); `apps/desktop/test/i18n-every-screen-33
   project's clone running); access-error takes `--cause no-access | not-found` (hook `CRAFTORIO_E2E_REPO_ACCESS`).
   The imported repository has a manifest with `default` and `kinds` (#790, #791): `--mode analysis
   --click "[data-testid=wizard-workflows-choice-manual]"` shows the Default row.
-- E2E: `features/onboarding.feature` (steps in `features/steps/onboarding.steps.js` and
-  `onboarding-journey.steps.js`), simulated: from the empty Home to the Next steps card, and the
-  no-access path with Edit the URL. `npm run test:e2e -- --grep @issue-644` (#107, #108: `--grep @issue-107`).
+- E2E: `fronts/build/features/project-wizard/<sub-suite>/` (#221; steps in `features/steps/onboarding.steps.js`
+  and `onboarding-journey.steps.js`), simulated: Home to the Next steps card, and the no-access path. `npm run test:e2e -- --grep @issue-644` (#107, #108: `--grep @issue-107`).
 - Spec and plan: `docs/work/2026-10-31-first-project-onboarding/`; the decisions in `docs/agents/decisions.md` (#629).

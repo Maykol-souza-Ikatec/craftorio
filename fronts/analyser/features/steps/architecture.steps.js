@@ -1,4 +1,4 @@
-// Steps of fronts/analyser/features/architecture.feature (#356, #381, #730): a project's City and Health tabs,
+// Steps of fronts/analyser/features/city-and-quality/{city,quality}/*.feature (#221 sub-suites; #356, #381, #730): a project's City and Health tabs,
 // its git facts (the hotspot table), the one action "Analyze this project" with its cost estimate (the
 // project map run with the Oracle's analysis as its last step, no gate), a saved report (summary, findings
 // marked new/gone, "Create issue"), and its states. Locators are roles and data-testid only

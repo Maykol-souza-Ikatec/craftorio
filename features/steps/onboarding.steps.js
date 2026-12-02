@@ -1,4 +1,4 @@
-// Steps of features/onboarding.feature (#641, onboarding step 4 of docs/work/first-project-onboarding/plan.md):
+// Steps of fronts/build/features/project-wizard/*/onboarding-*.feature (#221 sub-suites; #641, onboarding step 4 of docs/work/first-project-onboarding/plan.md):
 // the new-project wizard (fronts/build/views/projects/project-wizard.js) and the onboarding's progress
 // tray. Opening the app reuses app.steps.js ("the app is open").
 //

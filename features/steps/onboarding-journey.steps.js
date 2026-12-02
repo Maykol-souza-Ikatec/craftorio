@@ -1,4 +1,4 @@
-// Steps of features/onboarding.feature's #644 scenarios (onboarding step 7 of
+// Steps of the #644 scenarios in fronts/build/features/project-wizard/*/onboarding-*.feature (onboarding step 7 of
 // docs/work/first-project-onboarding/plan.md): the first start's journey from the empty Home to a ready
 // project, and the no-access path. The wizard's own steps are onboarding.steps.js's; the new workspace and
 // the Setup's Skip are setup.steps.js's; "the project page of {string} is open" is fronts/build's projects.steps.js.

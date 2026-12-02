@@ -3,7 +3,7 @@
 // Architecture tab (its Facts | City switch gone) and no Refactor tab; the Quality tab (#730's Health, the
 // "Health" of these steps' names) shows the Oracle's latest report and its findings, each filed from there,
 // and the git facts folded below them.
-// Scenarios: fronts/build/features/projects.feature and fronts/analyser/features/architecture.feature (@issue-730).
+// Scenarios: fronts/build/features/projects.feature and fronts/analyser/features/city-and-quality/quality/health.feature (@issue-730).
 // Opening the project, its tabs ("I open the {string} project tab", "the project tab {string} is selected") and
 // the seeded git project with its report and synced backlog are projects.steps.js's and architecture.steps.js's.
 // Locators are roles and data-testid only (skills/ui-conventions).
