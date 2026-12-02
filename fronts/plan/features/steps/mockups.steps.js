@@ -863,3 +863,109 @@ Then('the designer chat\'s model is {string}', async ({ e2e }, model) => {
   await expect(select).toBeVisible({ timeout: LOAD_TIMEOUT });
   await expectSelected(select, model, 'chat model');
 });
+
+// ---- #195 the editor in a browser on the engine server (web mode) -----------------------------------
+// The served engine and its browser UI come from features/support/served.js ("the engine is served on
+// this machine" / "I open the served UI in the browser", engine-version.steps.js). In a browser the
+// editor opens inside the page (no second window, no "opens in the desktop app" toast): a full screen view
+// over the shell holding the same editor (mockup-editor, mockup-canvas, mockup-chat), so the editor steps
+// above run against it through e2e.mockupWindow = the page. The canvas and the Kit tab's samples are
+// served by the engine over HTTP (the served origin), never on mockup://. The designer chat is AgentChat
+// (packages/ui-kit/agent-chat.js: agent-chat-input, agent-chat-send, agent-chat-message[data-role]).
+// The developer adds these data-testids:
+//   mockup-editor-page     the full screen view inside the page that holds the editor (web mode)
+//   mockup-editor-close    in it, the "Close" button that returns to the Mockups gallery
+
+const { callEngine } = require('../../../../features/support/engine-api');
+
+const editorPage = (page) => page.getByTestId('mockup-editor-page');
+const servedOrigin = (e2e) => {
+  expect(e2e.url, 'an engine server runs in this scenario').toBeTruthy();
+  return new URL(e2e.url).origin;
+};
+// an iframe's resolved address (its src property: absolute)
+const frameSrc = (frame) => frame.evaluate((el) => el.src || '');
+
+// the project created on the served engine becomes the scenario's project: the seeding steps above
+// (createScreen, writeKit) write into the served workspace (<scratch>/workspace) for its id
+Given('the served engine\'s project is {string}', async ({ e2e }, name) => {
+  const project = await callEngine(e2e, 'projects:create', { name });
+  expect(project?.id, `the served engine created the project "${name}"`).toBeTruthy();
+  e2e.project = project;
+});
+
+When('I open the mockup {string} in the page', async ({ e2e }, title) => {
+  const page = e2e.window;
+  const item = card(page, title);
+  await expect(item).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await item.getByTestId('mockups-open').click();
+  await expect(editorPage(page)).toBeVisible({ timeout: LOAD_TIMEOUT });
+  e2e.mockupWindow = page;
+});
+
+Then('the mockup editor fills the page instead of the gallery', async ({ e2e }) => {
+  const page = e2e.window;
+  const shown = editorPage(page);
+  await expect(shown).toBeVisible();
+  await expect(shown.getByTestId('mockup-editor')).toBeVisible();
+  await expect(shown.getByTestId('mockup-canvas')).toBeVisible();
+  await expect(shown.getByTestId('mockup-chat')).toBeVisible();
+  // inside the page: the browser has no other window
+  expect(e2e.app.windows().filter((w) => !w.isClosed())).toHaveLength(1);
+  // full screen: it covers (almost) the whole viewport, and the gallery is not shown beside it
+  const box = await shown.boundingBox();
+  const vp = await page.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight }));
+  expect(box, 'the editor view is drawn').toBeTruthy();
+  expect(box.width, 'the editor view is as wide as the page').toBeGreaterThanOrEqual(vp.width * 0.95);
+  expect(box.height, 'the editor view is as tall as the page').toBeGreaterThanOrEqual(vp.height * 0.9);
+  await expect(view(page).getByTestId('mockups-gallery')).not.toBeInViewport();
+});
+
+Then('the mockup\'s canvas shows {string} served by the engine', async ({ e2e }, text) => {
+  const canvas = mockupWindow(e2e).getByTestId('mockup-canvas');
+  await expect(canvas).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect.poll(() => frameSrc(canvas), { timeout: LOAD_TIMEOUT, message: 'the canvas is served by the engine over HTTP' })
+    .toMatch(new RegExp(`^${escapeRe(servedOrigin(e2e))}/`));
+  await expect(canvas.contentFrame().locator('body')).toContainText(text, { timeout: LOAD_TIMEOUT });
+});
+
+When('I send {string} in the designer chat', async ({ e2e }, message) => {
+  const chat = mockupWindow(e2e).getByTestId('mockup-chat');
+  const input = chat.getByTestId('agent-chat-input');
+  await expect(input).toBeEditable({ timeout: LOAD_TIMEOUT });
+  await input.fill(message);
+  await chat.getByTestId('agent-chat-send').click();
+});
+
+Then('the designer chat shows my message {string} and the designer\'s reply to it', async ({ e2e }, message) => {
+  const messages = mockupWindow(e2e).getByTestId('mockup-chat').getByTestId('agent-chat-message');
+  await expect(messages.and(mockupWindow(e2e).locator('[data-role="user"]')).filter({ hasText: message })).toHaveCount(1, { timeout: LOAD_TIMEOUT });
+  // the simulated designer's turn quotes the message ("Simulated designer: noted "<message>"")
+  await expect(messages.and(mockupWindow(e2e).locator('[data-role="agent"]')).filter({ hasText: message }).first()).toBeVisible({ timeout: DESIGNER_TIMEOUT });
+  await expect(mockupWindow(e2e).getByTestId('mockup-chat').getByTestId('agent-chat-error')).toHaveCount(0);
+});
+
+When('I close the mockup editor in the page', async ({ e2e }) => {
+  const close = editorPage(e2e.window).getByTestId('mockup-editor-close');
+  await expect(close).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(close).toHaveAccessibleName(/close/i);
+  await close.click();
+});
+
+Then('the page shows no mockup editor', async ({ e2e }) => {
+  await expect(editorPage(e2e.window)).toHaveCount(0, { timeout: LOAD_TIMEOUT });
+  await expect(view(e2e.window)).toBeVisible();
+  await expect(e2e.window.getByTestId('mockup-editor').filter({ visible: true })).toHaveCount(0);
+});
+
+Then('the Kit tab\'s sample of {string} is served by the engine and shows the component', async ({ e2e }, component) => {
+  const sample = kitPanel(e2e.window).getByTestId('mockups-kit-component').filter({ hasText: component }).getByTestId('mockups-kit-preview');
+  await expect(sample).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect.poll(() => frameSrc(sample), { timeout: LOAD_TIMEOUT, message: 'the sample is served by the engine over HTTP' })
+    .toMatch(new RegExp(`^${escapeRe(servedOrigin(e2e))}/`));
+  // not blank: the kit's component (its class from the kit) is drawn in the sample, with a size
+  const klass = component.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  const drawn = sample.contentFrame().locator(`.${klass}`).first();
+  await expect(drawn).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect.poll(async () => ((await drawn.boundingBox())?.width || 0), { message: 'the component is drawn with a size' }).toBeGreaterThan(0);
+});

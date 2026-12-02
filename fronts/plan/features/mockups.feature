@@ -209,3 +209,53 @@ Feature: Project mockups in Plan & Design
     When I open "Mockups" in the sidebar
     And I open the New mockup dialog
     Then the New mockup dialog offers "Grok Build" disabled because it is not installed
+
+  # #195: in a browser on the engine server's web address (web mode) the editor opens inside the page,
+  # a full screen view over the shell with the same canvas, selection and designer chat, instead of the
+  # toast "The editor window opens in the desktop app"; Close returns to the gallery. The canvas and the
+  # Kit tab's samples are served by the engine over HTTP (never mockup://, which nothing serves remotely).
+  # The served engine and its browser UI: features/support/served.js ("the engine is served on this
+  # machine", "I open the served UI in the browser", engine-version.steps.js; Setup done:
+  # terminal-paste.steps.js). "The served engine's project is" creates the project through the engine's
+  # HTTP API and makes it the scenario's project, so the seeding steps above write into the served
+  # workspace. The simulated designer answers "Simulated designer: noted "<message>"".
+  @issue-195
+  Scenario: In a browser on the engine server, a mockup opens in the page and its designer chat answers a message
+    Given the engine is served on this machine
+    And the served engine's project is "demo-app"
+    And the served engine's first-run Setup is done
+    And the project has the mockup "Orders dashboard" with a button "Export"
+    When I open the served UI in the browser
+    And I open "Mockups" in the sidebar
+    And I open the mockup "Orders dashboard" in the page
+    Then the mockup editor fills the page instead of the gallery
+    And no toast says "The editor window opens in the desktop app"
+    And the mockup's canvas shows "Orders dashboard" served by the engine
+    When I click "Export" on the mockup's canvas
+    Then the designer chat shows a selection chip for "Export"
+    When I send "Make the Export button green" in the designer chat
+    Then the designer chat shows my message "Make the Export button green" and the designer's reply to it
+
+  @issue-195
+  Scenario: In a browser on the engine server, closing the mockup editor returns to the gallery
+    Given the engine is served on this machine
+    And the served engine's project is "demo-app"
+    And the served engine's first-run Setup is done
+    And the project has the mockup "Orders dashboard" with a button "Export"
+    When I open the served UI in the browser
+    And I open "Mockups" in the sidebar
+    And I open the mockup "Orders dashboard" in the page
+    And I close the mockup editor in the page
+    Then the page shows no mockup editor
+    And the Mockups gallery shows the mockup "Orders dashboard"
+
+  @issue-195
+  Scenario: In a browser on the engine server, the Kit tab's sample of a component is served by the engine and not blank
+    Given the engine is served on this machine
+    And the served engine's project is "demo-app"
+    And the served engine's first-run Setup is done
+    And the project has a visual kit with the token "--color-primary" and the component "Button/primary"
+    When I open the served UI in the browser
+    And I open "Mockups" in the sidebar
+    And I open the Kit tab of the Mockups screen
+    Then the Kit tab's sample of "Button/primary" is served by the engine and shows the component
