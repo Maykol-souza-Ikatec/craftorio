@@ -29,10 +29,11 @@ const TIMELINE_KINDS = ['checks', 'comment', 'commit', 'fix_round', 'gate', 'ope
 const GATE_STATUSES = ['approved', 'failed', 'passed', 'waiting'];
 const APP = 'craftorio';
 const CI_ACTOR = 'GitHub Actions';
+const UNKNOWN_ACTOR = 'platform';
 const list = (v) => (Array.isArray(v) ? v : []);
 
 // a platform login → the actor's name: GitHub names an app "app/<name>" (app/dependabot → dependabot)
-function actorOf(login, fallback = 'github') {
+function actorOf(login, fallback = UNKNOWN_ACTOR) {
   const s = String(login || '').trim().replace(/^app\//, '');
   return s || fallback;
 }
