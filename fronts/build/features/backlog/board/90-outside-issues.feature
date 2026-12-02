@@ -1,4 +1,4 @@
-@screen-backlog
+@screen-backlog-board
 Feature: Issues opened by outsiders are marked, judged by the Product Owner and wait for the owner before they run
   On a public repository anyone can open an issue, and its text must be treated as data, never as orders (#90).
   The backlog sync records each issue's author and the author's association with the repository: the owner,

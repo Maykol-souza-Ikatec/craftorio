@@ -1,4 +1,4 @@
-@screen-agents-and-oracle
+@screen-agents-and-oracle-oracle
 Feature: The Oracle
   The Oracle's panel, docked on Home and a drawer on the other screens, fits the window:
   the app never shifts sideways and the panel's header stays readable, from a 900 px wide window up.

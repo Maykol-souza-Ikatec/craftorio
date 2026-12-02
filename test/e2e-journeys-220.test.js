@@ -80,7 +80,23 @@ const ISSUES = {
 
 let cached = null;
 const inv = () => (cached ||= loadInventory().inventory({ root: ROOT }));
-const scenariosOf = (suite) => inv().scenarios.filter((s) => s.suite === suite);
+// a suite #223 split into sub-suites (`parent`) counts its sub-suites' scenarios
+const familyOf = (suite) => new Set([suite, ...readSuites()
+  .filter((s) => s.parent && `${s.front}/${s.parent}` === suite).map((s) => `${s.front}/${s.suite}`)]);
+const scenariosOf = (suite) => {
+  const family = familyOf(suite);
+  return inv().scenarios.filter((s) => family.has(s.suite));
+};
+// the budget of a suite, or of its sub-suites: scenarios add up, the step budget is the largest one
+// (each sub-suite stays at or under its parent's step count of 2026-12-02)
+function budgetOf(budgets, suite) {
+  const own = [...familyOf(suite)].map((id) => budgets[id]).filter(Boolean);
+  if (!own.length) return null;
+  return {
+    scenarios: own.reduce((a, b) => a + (b.scenarios || 0), 0),
+    stepDefinitions: Math.max(...own.map((b) => b.stepDefinitions || 0)),
+  };
+}
 
 // the walk of each scenario of a feature file: its Given/When step texts (And/But inherit)
 function walks(featureFile) {
@@ -161,7 +177,7 @@ test('#220 e2e-suites.json lowers each suite\'s scenario budget to its new count
   for (const suite of SUITES) {
     const n = scenariosOf(suite).length;
     total += n;
-    const b = budgets[suite];
+    const b = budgetOf(budgets, suite);
     if (!b) { wrong.push(`${suite}: no budget`); continue; }
     if (b.scenarios !== n) wrong.push(`${suite}: budget ${b.scenarios}, ${n} scenarios`);
     if (!(b.scenarios <= TODAY[suite].scenarios)) wrong.push(`${suite}: scenario budget ${b.scenarios} over today's ${TODAY[suite].scenarios}`);

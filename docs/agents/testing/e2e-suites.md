@@ -6,7 +6,7 @@ The 24 screen suites of the E2E scenarios (`e2e-suites.json`), the inventory scr
 
 The E2E suite grew one feature file per issue (66 files named after an issue number) and nothing said
 which screen a scenario belongs to. The owner decided to regroup the scenarios in 24 screen suites,
-then merge them into journeys per screen (about 525 scenarios), in 8 steps. Step 1 (#216) is this map
+then merge them into journeys per screen (694 scenarios measured by #223), in 8 steps. Step 1 (#216) is this map
 and a baseline, with no scenario changed; the later steps compare against the baseline.
 
 ## The suite map: `e2e-suites.json`
@@ -34,16 +34,19 @@ A suite above 25 scenarios is split into sub-suites of 25 or fewer, and its scen
 journeys by the merge rule of #220: one walk per shared path, at most four originals per scenario,
 every `@issue-<n>` kept, `expect.soft` for independent checks, and the PR lists each original
 scenario and where its checks went. WebGL scenarios (the city, the run's 3D view) are merged and
-tagged `@webgl`, never `@quarantine`; a scenario that waits for an approval gate picks "Validated"
+tagged `@webgl`, never set aside; a scenario that waits for an approval gate picks "Validated"
 for "Validation" before it starts the run (`feature.yaml` defaults to Automatic). The five suites
 split by #221: `build/project-wizard` (sources, new-project, analysis, workflows, review,
 next-steps), `build/roadmap` (board, items, stage-actions, releases, states, findings), `build/run`
 (start, gates, chat, 3d), `shell/settings` (general, execution, agents, connection) and
-`analyser/city-and-quality` (city, quality, ways-of-working).
+`analyser/city-and-quality` (city, quality, ways-of-working). #223 split three more to stay at 25:
+`ai/agents-and-oracle` (agents, oracle), `build/backlog` (board, local), `build/workflows`
+(repository, project).
 
-The 43 suites (24 screen suites, 23 of them as sub-suites of five, and `shell/exploratory`):
+The 46 suites (24 screen suites, 29 sub-suites of eight of them, and `shell/exploratory`):
 
-- `ai/agents-and-oracle`
+- `ai/agents-and-oracle-agents`
+- `ai/agents-and-oracle-oracle`
 - `ai/night-watch`
 - `analyser/city-and-quality-city`
 - `analyser/city-and-quality-quality`
@@ -51,7 +54,8 @@ The 43 suites (24 screen suites, 23 of them as sub-suites of five, and `shell/ex
 - `analyser/reports-and-analyses`
 - `analyser/security`
 - `build/artifacts`
-- `build/backlog`
+- `build/backlog-board`
+- `build/backlog-local`
 - `build/product-owner`
 - `build/project-wizard-analysis`
 - `build/project-wizard-new-project`
@@ -73,7 +77,8 @@ The 43 suites (24 screen suites, 23 of them as sub-suites of five, and `shell/ex
 - `build/run-pull-requests`
 - `build/run-start`
 - `build/runs-list`
-- `build/workflows`
+- `build/workflows-project`
+- `build/workflows-repository`
 - `plan/discovery`
 - `plan/documents`
 - `plan/inbox`
@@ -156,8 +161,8 @@ them; the step's log names each suite chosen and the files that matched it ("E2E
 suite (the engine, docs) runs the smoke set only ("E2E: smoke only"), as does a project without
 `e2e-suites.json`. `--screens roadmap,backlog` names suites directly (a split suite's name, all its
 sub-suites). The workflow input `e2e_selection: smoke` drops `--changed` (smoke and the issue's scenarios only, or a command that is not
-`scripts/e2e.js`). `@slow` and `@webgl` are out of both lanes by default (`playwright.config.js`, like
-`@quarantine`): `CRAFTORIO_E2E_SLOW=1` / `CRAFTORIO_E2E_WEBGL=1` bring them back, and
+`scripts/e2e.js`). `@slow` and `@webgl` are out of both lanes by default (`playwright.config.js`; there is no
+quarantine since #223): `CRAFTORIO_E2E_SLOW=1` / `CRAFTORIO_E2E_WEBGL=1` bring them back, and
 `--all-lanes` sets both (the release's E2E step; the Night column is the target of a nightly full
 run, which does not exist yet). `@webgl` scenarios use the software WebGL of features/steps/fixtures.js.
 A suite a run executes stays at 25 scenarios or fewer (the sub-suites of #221).
@@ -175,25 +180,19 @@ to `shell/setup-and-clis`.
 
 ## The inventory: `npm run e2e:inventory`
 
-What the script parses, prints and writes: [e2e-inventory.md](e2e-inventory.md).
+What the script parses, prints and writes, and the first baseline of #216 (845 scenarios by the
+script, 817 in the study of 2026-12-01): [e2e-inventory.md](e2e-inventory.md).
 
-## Baseline (first run, 2026-12-02, local main `28558d4b`)
+## Measured after the merges (#223, 2026-12-02, WSL)
 
-| | count |
-|---|---|
-| Scenarios | 845 |
-| Feature files | 141 |
-| Step definitions | 2,520 |
-| Used by one scenario | 1,557 |
-| Used by none | 21 (0 after #217 removed them) |
-| Shared-path groups | 108 (319 scenarios) |
-| Whole-suite time | not measured (needs a real `npm run test:e2e`) |
+| | #216 study (817 scenarios) | #223 |
+|---|---|---|
+| Scenarios / feature files | 817 / 134 (845 / 141 by the script) | 694 / 153 (677 in `--all-lanes`) |
+| Step definitions / used by one | 2,434 / 1,397 | 2,509 / 1,613 (0 by none) |
+| `@quarantine` | 64 | 0 (the tag and `CRAFTORIO_E2E_QUARANTINE` are gone) |
+| Largest suite a run executes | 119 | 25 |
+| Whole suite | 21.2 min for 614 (4 workers) | 328 scenarios in 24 min with 2 workers (cut by the turn's limit), about 25 min with 4 |
 
-Scenarios per suite at the baseline: agents-and-oracle 32, night-watch 15, city-and-quality 75,
-reports-and-analyses 16, security 23, artifacts 10, backlog 37, product-owner 25, project-wizard
-119, projects 8, releases 22, roadmap 111, run 78, run-pull-requests 13, runs-list 14, workflows 32,
-discovery 18, documents 16, inbox 6, mockups 23, language 42, settings 65, setup-and-clis 15,
-shell-and-home 30. The study of 2026-12-01 counted 817 scenarios and 2,434 definitions with a
-throwaway parser on an older main; the numbers above are the ones the later steps compare against.
-The issue (#216) carries them too, with the whole-suite time once measured. How it differs from the
-study's table: [e2e-inventory.md](e2e-inventory.md).
+The rule that came out of it: no quarantine (a failing scenario is fixed, merged or dropped) and a
+suite over 25 scenarios is split in sub-suites. The estimates (525 scenarios, under 1,500
+definitions) were not reached: merging more walks is the next lever, not more suites.

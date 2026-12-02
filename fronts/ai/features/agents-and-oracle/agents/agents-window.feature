@@ -1,4 +1,4 @@
-@screen-agents-and-oracle
+@screen-agents-and-oracle-agents
 Feature: The Agents window
   The Oracle, the Product Owner and the Supervisor talk with the owner in one shared chat, in each
   one's drawer or in the Agents window: a second window with a rail of the three agents (an unread

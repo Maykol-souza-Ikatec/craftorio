@@ -1,4 +1,4 @@
-@screen-workflows
+@screen-workflows-repository
 Feature: Importing a workflow on the Workflows screen
   The Definitions tab imports a workflow from a file, a drop or an https URL. Before anything is
   written, a dialog lists what the workflow does (its steps, its agents and their tools, the commands

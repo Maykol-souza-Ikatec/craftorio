@@ -1,4 +1,4 @@
-@screen-workflows
+@screen-workflows-project
 Feature: Start workflow on a project opens the Start panel on the project's default workflow
   A project's "Start workflow" ("Iniciar workflow" in Portuguese), on its page or on its Projects card, opens the
   Start panel on the project's default workflow, the one its page shows as "Default workflow" ("Workflow padrão"),

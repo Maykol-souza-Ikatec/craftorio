@@ -24,7 +24,8 @@ test('#218 withSuites without a --grep selects the suites and the smoke set, nev
 
 test('#218 --screens names suites directly; an unknown one is not chosen', () => {
   const sel = selectE2e({ root: ROOT, files: [], screens: ['backlog', 'nope'] });
-  assert.deepEqual(sel.suites, [{ suite: 'backlog', files: [] }]);
+  // backlog is split into sub-suites (#223): its name selects all of them
+  assert.deepEqual(sel.suites, [{ suite: 'backlog-board', files: [] }, { suite: 'backlog-local', files: [] }]);
 });
 
 test('#218 a changed feature file selects its own suite', () => {

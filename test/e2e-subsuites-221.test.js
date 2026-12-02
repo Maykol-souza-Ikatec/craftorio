@@ -77,8 +77,10 @@ test('#221 the five large suites are split into sub-suites: no flat entry left, 
   for (const id of Object.keys(SPLIT)) {
     assert.equal(subsOf(id).length >= 2, true, `${id}: split into at least two sub-suites (entries with parent "${id.split('/')[1]}")`);
   }
-  // the other suites are untouched: no entry names a parent outside the five
-  const strays = suites.filter((s) => s.parent && !SPLIT[parentId(s)]).map(idOf);
+  // the other suites are untouched: no entry names a parent outside the five, except the three #223
+  // split later to stay at 25 scenarios (test/e2e-subsuites-223.test.js)
+  const LATER = new Set(['ai/agents-and-oracle', 'build/backlog', 'build/workflows']);
+  const strays = suites.filter((s) => s.parent && !SPLIT[parentId(s)] && !LATER.has(parentId(s))).map(idOf);
   assert.deepEqual(strays, [], 'sub-suites of a suite this issue does not split');
 });
 

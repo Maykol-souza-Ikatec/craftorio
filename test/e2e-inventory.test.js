@@ -257,24 +257,31 @@ test('#216 the CLI prints the totals and writes the inventory as JSON', () => {
   assert.deepEqual(written.totals, { scenarios: 4, featureFiles: 2, stepDefinitions: 9, usedByOne: 3, unused: 1 });
 });
 
-// The repository's own map: the suites #221 did not split, plus the sub-suites of the five it split
-// (entries with `parent`, test/e2e-subsuites-221.test.js)
+// The repository's own map: the suites nobody split, plus the sub-suites of the five #221 split and
+// the three #223 split to stay at 25 scenarios (entries with `parent`, test/e2e-subsuites-221.test.js)
 const UNSPLIT_IDS = [
-  'ai/agents-and-oracle', 'ai/night-watch', 'analyser/reports-and-analyses',
-  'analyser/security', 'build/artifacts', 'build/backlog', 'build/product-owner',
+  'ai/night-watch', 'analyser/reports-and-analyses',
+  'analyser/security', 'build/artifacts', 'build/product-owner',
   'build/projects', 'build/releases', 'build/run-pull-requests',
-  'build/runs-list', 'build/workflows', 'plan/discovery', 'plan/documents', 'plan/inbox', 'plan/mockups',
+  'build/runs-list', 'plan/discovery', 'plan/documents', 'plan/inbox', 'plan/mockups',
   'shell/exploratory', 'shell/language', 'shell/setup-and-clis', 'shell/shell-and-home',
 ];
-const SPLIT_IDS = ['analyser/city-and-quality', 'build/project-wizard', 'build/roadmap', 'build/run', 'shell/settings'];
-// the 23 sub-suites of #221, fixed so that a sub-suite added, renamed or dropped is a deliberate change
+const SPLIT_IDS = [
+  'ai/agents-and-oracle', 'analyser/city-and-quality', 'build/backlog', 'build/project-wizard',
+  'build/roadmap', 'build/run', 'build/workflows', 'shell/settings',
+];
+// the 23 sub-suites of #221 and the 6 of #223, fixed so that a sub-suite added, renamed or dropped is
+// a deliberate change
 const SUB_IDS = [
+  'ai/agents-and-oracle-agents', 'ai/agents-and-oracle-oracle',
   'analyser/city-and-quality-city', 'analyser/city-and-quality-quality', 'analyser/city-and-quality-ways-of-working',
+  'build/backlog-board', 'build/backlog-local',
   'build/project-wizard-analysis', 'build/project-wizard-new-project', 'build/project-wizard-next-steps',
   'build/project-wizard-review', 'build/project-wizard-sources', 'build/project-wizard-workflows',
   'build/roadmap-board', 'build/roadmap-findings', 'build/roadmap-items',
   'build/roadmap-releases', 'build/roadmap-stage-actions', 'build/roadmap-states',
   'build/run-3d', 'build/run-chat', 'build/run-gates', 'build/run-start',
+  'build/workflows-project', 'build/workflows-repository',
   'shell/settings-agents', 'shell/settings-connection', 'shell/settings-execution', 'shell/settings-general',
 ];
 const readSuites = () => JSON.parse(fs.readFileSync(path.join(ROOT, 'e2e-suites.json'), 'utf8')).suites;

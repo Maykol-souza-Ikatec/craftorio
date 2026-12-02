@@ -1,4 +1,4 @@
-@screen-agents-and-oracle
+@screen-agents-and-oracle-agents
 Feature: The agents' chat
   The Oracle, the Product Owner and the Supervisor talk with the owner through one shared chat
   (packages/ui-kit/agent-chat.js): the text box empties as soon as the owner sends a message, and the

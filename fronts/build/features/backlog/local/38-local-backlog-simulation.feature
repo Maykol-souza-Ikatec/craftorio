@@ -1,4 +1,4 @@
-@screen-backlog
+@screen-backlog-local
 Feature: In simulation, a project with no repository gets its first issue in its local backlog, marked as simulated
   A project with no repository keeps a local backlog (#35). In simulation, the Product Owner's Create adds the draft
   to that local backlog as a simulated issue, and Create + roadmap also adds it to the roadmap; a simulated issue run

@@ -1,4 +1,4 @@
-@screen-backlog
+@screen-backlog-board
 Feature: Backlog Board and Roadmap
   The demo project's backlog (scripts/screenshot.js demo data): its issues on the Board and its
   roadmap with tonight's runs.

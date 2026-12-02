@@ -1,4 +1,4 @@
-@screen-workflows
+@screen-workflows-repository
 Feature: A repository's own default workflow says it awaits the owner's acceptance
   A repository whose .craftorio/ manifest makes its own copy of a workflow the project's default (as this repository
   does with ai-development-remote-hero) cannot run it until the owner accepts it on the Definitions page. The

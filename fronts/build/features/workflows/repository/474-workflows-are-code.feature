@@ -1,4 +1,4 @@
-@screen-workflows
+@screen-workflows-repository
 Feature: Workflows, skills and seeds are code
   A workflow, a skill or a seed runs commands and prompts agents with tools: it is code, not data.
   The Workflows screen says so, and the app warns once, the first time a workflow, skill or seed that

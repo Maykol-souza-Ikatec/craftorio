@@ -1,4 +1,4 @@
-@screen-agents-and-oracle
+@screen-agents-and-oracle-oracle
 Feature: The Usage screen
   The Usage screen shows tokens and cost per provider, budgets, model prices and the month's GitHub
   Actions minutes. When gh cannot read GitHub's billing usage (it lacks the "user" scope), the GitHub

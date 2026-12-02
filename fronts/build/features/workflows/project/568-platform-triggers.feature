@@ -1,4 +1,4 @@
-@screen-workflows
+@screen-workflows-project
 Feature: Runs start from git platform events, by rules the repository declares
   A repository lists `triggers:` in its `.multiagent/project.yaml`: an issue labelled "ready", an
   "@orchestrator" comment on a pull request or a failed CI run on main starts the workflow the rule

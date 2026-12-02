@@ -1,4 +1,4 @@
-@screen-backlog
+@screen-backlog-board
 Feature: A just-onboarded project's Backlog does not ask for a Backlog Refresh
   A project with no Backlog Refresh run counts from when it was added (#784): right after the onboarding
   its issues cannot cite files moved or tasks done since, so the Backlog shows no refresh banner. Once the

@@ -78,7 +78,7 @@ test('#218 files of two screens select both suites', () => {
 test('#218 one file under two overlapping suites selects both, once each', () => {
   const { selectE2e } = loadScreens();
   const sel = selectE2e({ root: ROOT, files: ['fronts/build/views/backlog/backlog-roadmap.js', 'fronts/build/views/backlog/backlog-kanban.js'], issues: [] });
-  assert.deepEqual(suiteNames(sel), ['backlog', 'roadmap-board', 'roadmap-findings', 'roadmap-items', 'roadmap-releases', 'roadmap-stage-actions', 'roadmap-states']);
+  assert.deepEqual(suiteNames(sel), ['backlog-board', 'roadmap-board', 'roadmap-findings', 'roadmap-items', 'roadmap-releases', 'roadmap-stage-actions', 'roadmap-states']);
 });
 
 test('#218 the issue\'s own scenarios stay selected, anchored (@issue-218 never selects @issue-2180)', () => {
@@ -111,7 +111,8 @@ test('#221 --screens with the name of a sub-suite selects only that one, and an 
   assert.deepEqual(suiteNames(selectE2e({ root: ROOT, screens: ['no-such-screen'] })), []);
   const known = JSON.parse(fs.readFileSync(path.join(ROOT, 'e2e-suites.json'), 'utf8')).suites;
   assert.deepEqual(Array.from(screenSuites(known, 'settings')), ['settings-agents', 'settings-connection', 'settings-execution', 'settings-general']);
-  assert.deepEqual(Array.from(screenSuites(known, 'backlog')), ['backlog']);
+  assert.deepEqual(Array.from(screenSuites(known, 'backlog')), ['backlog-board', 'backlog-local'], 'split by #223');
+  assert.deepEqual(Array.from(screenSuites(known, 'inbox')), ['inbox']);
   assert.deepEqual(Array.from(screenSuites(known, 'no-such-screen')), []);
 });
 

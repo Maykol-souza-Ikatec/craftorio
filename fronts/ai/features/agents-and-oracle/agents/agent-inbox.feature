@@ -1,4 +1,4 @@
-@screen-agents-and-oracle
+@screen-agents-and-oracle-agents
 Feature: Agent inboxes
   The owner sees, in the Product Owner's drawer and in the Supervisor chat, every request another
   agent (the Oracle) sent to them, marked with its origin, with its result and its cost: US$ 0 for

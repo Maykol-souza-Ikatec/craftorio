@@ -1,4 +1,4 @@
-@screen-workflows
+@screen-workflows-project
 Feature: The project decides which workflow runs, by default and for each kind of issue
   The default development workflow comes from the project and its repository's manifest, not from a
   global setting. Each project also names a workflow for Features and one for Fixes, and the Product

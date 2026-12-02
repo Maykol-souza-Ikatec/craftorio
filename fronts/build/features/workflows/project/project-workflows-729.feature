@@ -1,4 +1,4 @@
-@screen-workflows
+@screen-workflows-project
 Feature: A project's workflows, as cards on its Settings tab
   The Workflows block of a project's Settings tab (Projects › <project> › Settings; its Overview until the project screen's tabs) shows only the
   workflows added to the project, one card each (name, category, variant, a short description, a

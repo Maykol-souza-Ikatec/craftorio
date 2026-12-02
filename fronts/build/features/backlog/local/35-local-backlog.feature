@@ -1,4 +1,4 @@
-@screen-backlog
+@screen-backlog-local
 Feature: A project with no remote keeps a local backlog, so its first issue needs no repository
   A project created in the wizard with "Create a new project" and "Also create a private repository" left
   unticked (the default; the simulated app has no gh / glab signed in) has a local backlog: its issues live in

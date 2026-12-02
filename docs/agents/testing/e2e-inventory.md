@@ -1,6 +1,7 @@
 # The E2E inventory script
 
-What `npm run e2e:inventory` parses, prints and writes (#216); its baseline numbers are in the E2E suites topic (`e2e-suites.md`).
+What `npm run e2e:inventory` parses, prints and writes (#216) and its first baseline; the numbers
+measured after the merges (#223) are in the E2E suites topic (`e2e-suites.md`).
 
 ## The inventory: `npm run e2e:inventory`
 
@@ -33,6 +34,25 @@ It prints, then writes the whole inventory as JSON to `--out` (default
   definitions would be missing from the counts).
 - **Unmatched sources**: suite globs that match no source file; a warning.
 - Shared paths group by the step texts: the keyword (`When`, `And`) is ignored, as playwright-bdd does.
+
+## Baseline (first run, 2026-12-02, local main `28558d4b`)
+
+| | count |
+|---|---|
+| Scenarios | 845 |
+| Feature files | 141 |
+| Step definitions | 2,520 |
+| Used by one scenario | 1,557 |
+| Used by none | 21 (0 after #217 removed them) |
+| Shared-path groups | 108 (319 scenarios) |
+| Whole-suite time | 21.2 min for 614 scenarios (2026-11-26, 4 workers, WSL) |
+
+Scenarios per suite at the baseline: agents-and-oracle 32, night-watch 15, city-and-quality 75,
+reports-and-analyses 16, security 23, artifacts 10, backlog 37, product-owner 25, project-wizard
+119, projects 8, releases 22, roadmap 111, run 78, run-pull-requests 13, runs-list 14, workflows 32,
+discovery 18, documents 16, inbox 6, mockups 23, language 42, settings 65, setup-and-clis 15,
+shell-and-home 30. The study of 2026-12-01 counted 817 scenarios and 2,434 definitions with a
+throwaway parser on an older main; the numbers above are the ones the later steps compare against.
 
 ## The baseline against the study
 

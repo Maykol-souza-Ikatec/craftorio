@@ -83,9 +83,11 @@ What `npm test` runs, CI, and the folder and file a new test belongs in.
   the smoke set, the issue's `@issue-<n>` scenarios and the suite of each screen it changed
   (`npm run test:e2e -- --changed <base_branch> --grep "@issue-<n>(?![0-9])|@smoke"`; `--screens <a,b>`
   names suites directly; input `e2e_selection: smoke` for the smoke set only). `@slow` (scenarios over
-  20 s) and `@webgl` (city and 3D) are out of both lanes by default, like `@quarantine`:
+  20 s) and `@webgl` (city and 3D) are out of both lanes by default:
   `CRAFTORIO_E2E_SLOW=1` / `CRAFTORIO_E2E_WEBGL=1` bring them back, `--all-lanes` sets both (the
-  release's E2E step runs every lane; there is no nightly full E2E run yet).
+  release's E2E step runs every lane; there is no nightly full E2E run yet). There is no quarantine
+  (#223): a failing scenario is fixed in its journey, moved to `@slow`/`@webgl` or dropped with the
+  reason in the PR, never set aside with a tag that hides it.
   Workers (#366): unset or `auto` sizes the behaviour lane from the machine,
   `clamp(1, 4, min(floor(threads / 4), floor((freeGB - 4) / 1.5)))` (16 threads and 13 GB free give 4,
   a 4-vCPU runner 1; constants and measurements in `scripts/e2e-workers.js`: the analyser front took

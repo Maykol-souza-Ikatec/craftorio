@@ -1,4 +1,4 @@
-@screen-backlog
+@screen-backlog-local
 Feature: A local issue has its own id, "L-n", that no platform issue shares
   A local issue (a private Security issue filed from the Security tab, an issue of a local backlog) is shown as
   "L-n" on the Security tab, the roadmap cards and the run list; a platform issue keeps "#n" (#207). Until #207 a

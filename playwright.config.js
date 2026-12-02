@@ -16,8 +16,9 @@
 //   visual      the @visual scenarios (and any @serial one), one at a time; each launch takes the
 //               machine's screenshot slot (#199), so a run capturing screenshots elsewhere on the
 //               machine still makes this lane wait.
-// Both leave out @quarantine, @slow and @webgl by default (#218; CRAFTORIO_E2E_QUARANTINE=1,
-// CRAFTORIO_E2E_SLOW=1, CRAFTORIO_E2E_WEBGL=1 bring them back).
+// Both leave out @slow and @webgl by default (#218; CRAFTORIO_E2E_SLOW=1, CRAFTORIO_E2E_WEBGL=1
+// bring them back). There is no quarantine any more (#223): a failing scenario is fixed, merged or
+// dropped, never set aside.
 // A third project, exploratory (#222), replaces both when CRAFTORIO_E2E_EXPLORATORY=1
 // (`npm run test:e2e:exploratory`): the @exploratory scenarios of features/exploratory/ only.
 // E2E_WORKERS (#366): CRAFTORIO_E2E_WORKERS unset or `auto` sizes it from the machine's threads and
@@ -68,24 +69,20 @@ if (process.env.TEST_WORKER_INDEX === undefined) {
 }
 const E2E_WORKERS = choice.workers;
 const SERIAL = /@visual|@serial/;
-// @quarantine: scenarios set aside for the v1.5.0 release (owner, 2026-11-15): they fail on the WSL
-// engine host (no WebGL, no D-Bus keyring) or are stale against intended changes. Excluded by default;
-// CRAFTORIO_E2E_QUARANTINE=1 runs them too. Each comes back out of quarantine through its own issue.
-const QUARANTINE = process.env.CRAFTORIO_E2E_QUARANTINE === '1' ? null : /@quarantine/;
 // @exploratory (#222): the owner's exploratory battery (features/exploratory/), run at release and at
 // night only. Out of both default lanes; CRAFTORIO_E2E_EXPLORATORY=1 (`npm run test:e2e:exploratory`)
 // runs them alone, in their own project, never retried (a flaky journey is a finding, #362).
 const EXPLORATORY = /@exploratory/;
 const EXPLORATORY_RUN = process.env.CRAFTORIO_E2E_EXPLORATORY === '1';
 // @slow and @webgl (#218): scenarios over 20 s, and the city and 3D ones that need WebGL (the engine
-// host has none). Out of both default lanes, like @quarantine; CRAFTORIO_E2E_SLOW=1 /
+// host has none). Out of both default lanes; CRAFTORIO_E2E_SLOW=1 /
 // CRAFTORIO_E2E_WEBGL=1 bring them back (`node scripts/e2e.js --all-lanes` sets both: release, night).
 // features/steps/fixtures.js's software-WebGL switch for @webgl scenarios is unchanged.
 const SLOW = process.env.CRAFTORIO_E2E_SLOW === '1' ? null : /@slow/;
 const WEBGL = process.env.CRAFTORIO_E2E_WEBGL === '1' ? null : /@webgl/;
 const laneOut = (...parts) => new RegExp(parts.filter(Boolean).map((re) => re.source).join('|'));
-const BEHAVIOUR_OUT = laneOut(/@visual|@serial/, QUARANTINE, EXPLORATORY, SLOW, WEBGL);
-const VISUAL_OUT = laneOut(QUARANTINE, EXPLORATORY, SLOW, WEBGL);
+const BEHAVIOUR_OUT = laneOut(/@visual|@serial/, EXPLORATORY, SLOW, WEBGL);
+const VISUAL_OUT = laneOut(EXPLORATORY, SLOW, WEBGL);
 
 const DEFAULT_PROJECTS = [
   { name: 'behaviour', grepInvert: BEHAVIOUR_OUT, workers: E2E_WORKERS, fullyParallel: true },
@@ -93,7 +90,7 @@ const DEFAULT_PROJECTS = [
   { name: 'visual', grep: SERIAL, grepInvert: VISUAL_OUT, workers: 1, fullyParallel: false, metadata: { screenshotSlot: true } },
 ];
 const EXPLORATORY_PROJECTS = [
-  { name: 'exploratory', grep: EXPLORATORY, ...(QUARANTINE ? { grepInvert: QUARANTINE } : {}), workers: E2E_WORKERS, fullyParallel: true, retries: 0 },
+  { name: 'exploratory', grep: EXPLORATORY, workers: E2E_WORKERS, fullyParallel: true, retries: 0 },
 ];
 
 module.exports = defineConfig({

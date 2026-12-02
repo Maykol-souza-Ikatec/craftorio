@@ -1,4 +1,4 @@
-@screen-agents-and-oracle
+@screen-agents-and-oracle-agents
 Feature: Agents, how the agents look
   The Agents screen (AI › Agents) lists the user's agents, the built-in ones and, one section per
   workflow, the workflows' own agents. A workflow's agent is read-only there except for its look:

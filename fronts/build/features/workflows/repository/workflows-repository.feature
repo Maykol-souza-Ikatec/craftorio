@@ -1,4 +1,4 @@
-@screen-workflows
+@screen-workflows-repository
 Feature: Workflows a repository declares
   A repository declares its workflows in its manifest: bundled ones by name, its own copies by file.
   The Workflows screen lists them in their category sections with a "repository @ <short sha>" badge,

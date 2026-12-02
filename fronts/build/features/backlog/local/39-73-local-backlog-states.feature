@@ -1,4 +1,4 @@
-@screen-backlog
+@screen-backlog-local
 Feature: The local backlog of a project with no repository shows no part of a platform-synced backlog
   A project with no repository keeps its issues in the workspace (#35). Its Backlog and its Roadmap say so: no sync
   date, no "{value}", no platform to pick, and the issue run names no platform (#39). A run merged locally has no

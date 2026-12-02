@@ -2,18 +2,33 @@
   "suites": [
     {
       "front": "ai",
-      "suite": "agents-and-oracle",
-      "folder": "fronts/ai/features/agents-and-oracle",
+      "suite": "agents-and-oracle-agents",
+      "parent": "agents-and-oracle",
+      "folder": "fronts/ai/features/agents-and-oracle/agents",
       "sources": [
         "fronts/ai/views/agents/**",
+        "fronts/ai/views/errors/**",
+        "fronts/ai/views/skills/**"
+      ],
+      "budget": {
+        "scenarios": 21,
+        "stepDefinitions": 75
+      }
+    },
+    {
+      "front": "ai",
+      "suite": "agents-and-oracle-oracle",
+      "parent": "agents-and-oracle",
+      "folder": "fronts/ai/features/agents-and-oracle/oracle",
+      "sources": [
         "fronts/ai/views/errors/**",
         "fronts/ai/views/oracle/**",
         "fronts/ai/views/skills/**",
         "fronts/ai/views/usage/**"
       ],
       "budget": {
-        "scenarios": 28,
-        "stepDefinitions": 106
+        "scenarios": 7,
+        "stepDefinitions": 39
       }
     },
     {
@@ -116,14 +131,35 @@
     },
     {
       "front": "build",
-      "suite": "backlog",
-      "folder": "fronts/build/features/backlog",
+      "suite": "backlog-board",
+      "parent": "backlog",
+      "folder": "fronts/build/features/backlog/board",
       "sources": [
-        "fronts/build/views/backlog/**"
+        "fronts/build/views/backlog/backlog-epics*",
+        "fronts/build/views/backlog/backlog-labels*",
+        "fronts/build/views/backlog/backlog-live*",
+        "fronts/build/views/backlog/backlog-outside*",
+        "fronts/build/views/backlog/backlog-po*",
+        "fronts/build/views/backlog/backlog-roadmap*",
+        "fronts/build/views/backlog/backlog.*"
       ],
       "budget": {
-        "scenarios": 30,
-        "stepDefinitions": 157
+        "scenarios": 19,
+        "stepDefinitions": 96
+      }
+    },
+    {
+      "front": "build",
+      "suite": "backlog-local",
+      "parent": "backlog",
+      "folder": "fronts/build/features/backlog/local",
+      "sources": [
+        "fronts/build/views/backlog/backlog-simulated*",
+        "fronts/build/views/backlog/backlog.*"
+      ],
+      "budget": {
+        "scenarios": 11,
+        "stepDefinitions": 79
       }
     },
     {
@@ -467,14 +503,32 @@
     },
     {
       "front": "build",
-      "suite": "workflows",
-      "folder": "fronts/build/features/workflows",
+      "suite": "workflows-project",
+      "parent": "workflows",
+      "folder": "fronts/build/features/workflows/project",
       "sources": [
-        "fronts/build/views/workflows/**"
+        "fronts/build/views/projects/project-triggers*",
+        "fronts/build/views/projects/project-workflows*",
+        "fronts/build/views/workflows/workflows.*"
       ],
       "budget": {
-        "scenarios": 26,
-        "stepDefinitions": 142
+        "scenarios": 11,
+        "stepDefinitions": 79
+      }
+    },
+    {
+      "front": "build",
+      "suite": "workflows-repository",
+      "parent": "workflows",
+      "folder": "fronts/build/features/workflows/repository",
+      "sources": [
+        "fronts/build/views/workflows/builder*",
+        "fronts/build/views/workflows/workflow-import*",
+        "fronts/build/views/workflows/workflows.*"
+      ],
+      "budget": {
+        "scenarios": 15,
+        "stepDefinitions": 77
       }
     },
     {

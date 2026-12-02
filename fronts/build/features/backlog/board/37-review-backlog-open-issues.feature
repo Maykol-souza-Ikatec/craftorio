@@ -1,4 +1,4 @@
-@screen-backlog
+@screen-backlog-board
 Feature: The wizard's review lists only the open issues of the backlog
   The onboarding wizard's step 4 ("Revisão") Backlog card lists and counts only the open issues that are not
   archived ("3 open issues"); a closed issue never appears, and with no open issue the card says "No open issues."

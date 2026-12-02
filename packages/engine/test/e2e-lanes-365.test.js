@@ -67,11 +67,10 @@ test('every scenario of the suite runs in exactly one lane (#365)', () => {
   assert.ok(all.length > 100, `scenarios found: ${all.length}`);
   const wrong = all
     .map((s) => ({ s, n: lanesOf(config, s.text).length }))
-    // @quarantine scenarios run in no lane unless CRAFTORIO_E2E_QUARANTINE=1 (playwright.config.js);
-    // @exploratory ones (#222) in no default lane: only npm run test:e2e:exploratory runs them;
-    // @slow and @webgl ones (#218) unless CRAFTORIO_E2E_SLOW=1 / CRAFTORIO_E2E_WEBGL=1
-    .filter(({ s, n }) => n !== ((s.tags.includes("@quarantine") && process.env.CRAFTORIO_E2E_QUARANTINE !== "1")
-      || (s.tags.includes("@exploratory") && process.env.CRAFTORIO_E2E_EXPLORATORY !== "1")
+    // @exploratory scenarios (#222) run in no default lane: only npm run test:e2e:exploratory runs them;
+    // @slow and @webgl ones (#218) unless CRAFTORIO_E2E_SLOW=1 / CRAFTORIO_E2E_WEBGL=1 (no quarantine
+    // any more, #223)
+    .filter(({ s, n }) => n !== ((s.tags.includes("@exploratory") && process.env.CRAFTORIO_E2E_EXPLORATORY !== "1")
       || (s.tags.includes("@slow") && process.env.CRAFTORIO_E2E_SLOW !== "1")
       || (s.tags.includes("@webgl") && process.env.CRAFTORIO_E2E_WEBGL !== "1") ? 0 : 1))
     .map(({ s, n }) => `${s.file}: ${s.name} (${n} lanes)`);
