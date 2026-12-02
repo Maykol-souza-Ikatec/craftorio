@@ -200,6 +200,9 @@ function styleSheet(files) {
       case 'max-width': st.maxWidth = v; break;
       case 'width': st.width = v; break;
       case 'flex-wrap': st.flexWrap = v; break;
+      // #214: may a flex item shrink below its content? (flex: none / 0 0 auto / flex-shrink: 0 → 0)
+      case 'flex': { const p = v.split(/\s+/); st.flexShrink = v === 'none' ? 0 : v === 'auto' || v === 'initial' ? 1 : p.length > 1 && /^[\d.]+$/.test(p[1]) ? Number(p[1]) : 1; break; }
+      case 'flex-shrink': st.flexShrink = Number(v); break;
       case 'flex-direction': st.flexDirection = v; break;
       case 'flex-flow': for (const x of v.split(/\s+/)) { if (/wrap/.test(x)) st.flexWrap = x; else if (/row|column/.test(x)) st.flexDirection = x; } break;
       case 'grid-template-columns': st.gridTemplateColumns = v; break;
@@ -216,7 +219,7 @@ function styleSheet(files) {
     if (!isEl(el)) return { display: 'block', wrap: 'wrap', overflowX: 'visible', overflowWrap: 'normal', wordBreak: 'normal', fontFamily: '' };
     if (cache.has(el)) return cache.get(el);
     const parent = computed(el.parent);
-    const st = { display: DEFAULT_DISPLAY(el.tag), overflowX: 'visible', textOverflow: 'clip', minWidth: 'auto', maxWidth: 'none', width: 'auto', flexWrap: 'nowrap', flexDirection: 'row', gridTemplateColumns: 'none', padL: '0', padR: '0', lineClamp: 'none' };
+    const st = { display: DEFAULT_DISPLAY(el.tag), overflowX: 'visible', textOverflow: 'clip', minWidth: 'auto', maxWidth: 'none', width: 'auto', flexWrap: 'nowrap', flexShrink: 1, flexDirection: 'row', gridTemplateColumns: 'none', padL: '0', padR: '0', lineClamp: 'none' };
     for (const k of INHERITED) st[k] = parent[k];
     if (el.tag === 'button') st.padL = st.padR = '6px';
     if (el.tag === 'ul' || el.tag === 'ol') st.padL = '40px';
