@@ -94,6 +94,37 @@ test('#218 a suite tag is anchored: @screen-run-chat never selects @screen-run o
   assert.deepEqual(selected(sel.grep), ['runChat', 'smoke']);
 });
 
+test('#221 --screens with the name of a split suite selects all of its sub-suites', () => {
+  const { selectE2e } = loadScreens();
+  const sel = selectE2e({ root: ROOT, screens: ['roadmap'] });
+  assert.deepEqual(suiteNames(sel), ['roadmap-board', 'roadmap-findings', 'roadmap-items', 'roadmap-releases', 'roadmap-stage-actions', 'roadmap-states']);
+  assert.deepEqual(Array.from(sel.suites.flatMap((s) => s.files)), []);
+  const run = selectE2e({ root: ROOT, screens: ['run'] });
+  assert.deepEqual(suiteNames(run), ['run-3d', 'run-chat', 'run-gates', 'run-start'], 'the run\'s sub-suites, never run-pull-requests');
+});
+
+test('#221 --screens with the name of a sub-suite selects only that one, and an unknown name selects nothing', () => {
+  const { selectE2e, screenSuites } = loadScreens();
+  const sel = selectE2e({ root: ROOT, screens: ['run-chat'] });
+  assert.deepEqual(suiteNames(sel), ['run-chat']);
+  assert.deepEqual(selected(sel.grep), ['runChat', 'smoke']);
+  assert.deepEqual(suiteNames(selectE2e({ root: ROOT, screens: ['no-such-screen'] })), []);
+  const known = JSON.parse(fs.readFileSync(path.join(ROOT, 'e2e-suites.json'), 'utf8')).suites;
+  assert.deepEqual(Array.from(screenSuites(known, 'settings')), ['settings-agents', 'settings-connection', 'settings-execution', 'settings-general']);
+  assert.deepEqual(Array.from(screenSuites(known, 'backlog')), ['backlog']);
+  assert.deepEqual(Array.from(screenSuites(known, 'no-such-screen')), []);
+});
+
+test('#221 e2e.js --screens still refuses a name that is neither a suite nor a split suite (before Playwright starts)', () => {
+  let err = null;
+  try {
+    execFileSync(process.execPath, [path.join(ROOT, 'scripts', 'e2e.js'), '--screens', 'roadmap,no-such-screen'], { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 60000 });
+  } catch (e) { err = e; }
+  assert.equal(err === null, false, 'the command fails');
+  assert.equal(err.status, 2);
+  assert.match(String(err.stderr), /--screens names no suite of e2e-suites\.json: no-such-screen$/m);
+});
+
 test('#218 a Windows path (backslashes) maps like its forward-slash form', () => {
   const { selectE2e } = loadScreens();
   const sel = selectE2e({ root: ROOT, files: ['fronts\\plan\\views\\inbox\\inbox.js'], issues: [] });

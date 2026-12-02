@@ -267,14 +267,26 @@ const UNSPLIT_IDS = [
   'shell/exploratory', 'shell/language', 'shell/setup-and-clis', 'shell/shell-and-home',
 ];
 const SPLIT_IDS = ['analyser/city-and-quality', 'build/project-wizard', 'build/roadmap', 'build/run', 'shell/settings'];
+// the 23 sub-suites of #221, fixed so that a sub-suite added, renamed or dropped is a deliberate change
+const SUB_IDS = [
+  'analyser/city-and-quality-city', 'analyser/city-and-quality-quality', 'analyser/city-and-quality-ways-of-working',
+  'build/project-wizard-analysis', 'build/project-wizard-new-project', 'build/project-wizard-next-steps',
+  'build/project-wizard-review', 'build/project-wizard-sources', 'build/project-wizard-workflows',
+  'build/roadmap-board', 'build/roadmap-findings', 'build/roadmap-items',
+  'build/roadmap-releases', 'build/roadmap-stage-actions', 'build/roadmap-states',
+  'build/run-3d', 'build/run-chat', 'build/run-gates', 'build/run-start',
+  'shell/settings-agents', 'shell/settings-connection', 'shell/settings-execution', 'shell/settings-general',
+];
 const readSuites = () => JSON.parse(fs.readFileSync(path.join(ROOT, 'e2e-suites.json'), 'utf8')).suites;
-const SUB_IDS = () => readSuites().filter((s) => s.parent && SPLIT_IDS.includes(`${s.front}/${s.parent}`)).map((s) => `${s.front}/${s.suite}`);
-const suiteIds = () => [...UNSPLIT_IDS, ...SUB_IDS()].sort();
-const SUITE_IDS = suiteIds();
+const SUITE_IDS = [...UNSPLIT_IDS, ...SUB_IDS].sort();
 
 test('#216 e2e-suites.json has the screen suites (the five large ones split in sub-suites, #221) and the exploratory suite (#222), each with its source globs', () => {
   const suites = readSuites();
-  assert.equal(SUB_IDS().length >= SPLIT_IDS.length * 2, true, 'the five large suites are split in sub-suites (#221)');
+  const subs = suites.filter((s) => s.parent).map((s) => `${s.front}/${s.suite}`).sort();
+  assert.deepEqual(subs, SUB_IDS, 'the sub-suites of the five large suites (#221)');
+  for (const s of suites.filter((x) => x.parent)) {
+    assert.equal(SPLIT_IDS.includes(`${s.front}/${s.parent}`), true, `${s.front}/${s.suite}: parent "${s.parent}" is one of the five split suites`);
+  }
   assert.deepEqual(suites.map((s) => `${s.front}/${s.suite}`).sort(), SUITE_IDS);
   for (const s of suites) {
     assert.ok(Array.isArray(s.sources) && s.sources.length > 0, `${s.front}/${s.suite} has source globs`);

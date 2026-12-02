@@ -108,9 +108,10 @@ function fixture(files = {}) {
 
 test('#217 e2e-suites.json gives each suite its folder, which holds its feature files', () => {
   const suites = readSuites();
-  // the 24 screen suites of #217 (five of them split in sub-suites by #221, the ids are checked in
-  // test/e2e-inventory.test.js) and shell/exploratory (#222, run only at release)
-  assert.equal(suites.length >= 25, true);
+  // the 24 screen suites of #217, five of them split by #221 into 23 sub-suites (so 19 + 23), and
+  // shell/exploratory (#222, run only at release); the ids are checked in test/e2e-inventory.test.js
+  assert.equal(suites.length, 43);
+  assert.equal(suites.filter((s) => s.parent).length, 23);
   for (const s of suites) {
     const id = `${s.front}/${s.suite}`;
     assert.equal(s.folder, expectedFolder(s), `${id}: folder`);
