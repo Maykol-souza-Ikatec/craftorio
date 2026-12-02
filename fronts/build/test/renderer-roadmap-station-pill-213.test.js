@@ -132,6 +132,15 @@ function waitingRoadmap() {
     issues: [H.ref(164, 'Issue a')], origin: H.iso(H.NOW - H.HOUR), runId: 'run-a', runs: ['run-a'], error: null, run };
   return { roadmap: { state: 'running', stages: [{ id: 'st1', name: '', note: '', items: [x] }] }, issues: [] };
 }
+// a run back in Develop after a review: its second time there, the pill says the round
+function roundTwoRoadmap() {
+  const start = H.NOW - 20 * H.MIN;
+  const run = H.run({ status: 'running', workflow: FEATURE, startedAt: H.iso(start), groups: wfEntry(FEATURE).groups,
+    progress: [step('develop', 'done', start), step('code_review', 'done', start + 5 * H.MIN), step('develop', 'running', start + 10 * H.MIN, { visit: 2 })] });
+  const x = { id: 'a', status: 'running', workflow: FEATURE, workflowName: 'feature', inputs: {}, mock: false,
+    issues: [H.ref(164, 'Issue a')], origin: H.iso(H.NOW - H.HOUR), runId: 'run-a', runs: ['run-a'], error: null, run };
+  return { roadmap: { state: 'running', stages: [{ id: 'st1', name: '', note: '', items: [x] }] }, issues: [] };
+}
 // the station that holds the pill: its label, the pill's title, the text of its hover card
 function pillStation(html) {
   const stations = H.findAll(H.itemEl(html, 'a').outer, (e) => e.attrs['data-testid'] === 'roadmap-station');
@@ -155,3 +164,21 @@ for (const [lang, word] of [['en', 'Waiting for you'], ['pt-BR', 'Esperando vocÃ
     assert.equal(tip.includes(word.toLocaleLowerCase(lang)), true, `the tooltip ("${st.card}"${st.title ? `, title "${st.title}"` : ''}) does not hold the pill's text "${word}"`);
   });
 }
+
+for (const [lang, word] of [['en', 'Round 2'], ['pt-BR', 'Rodada 2']]) {
+  test(`roadmap (#213, ${lang}): a running station in its second round reads "${word}" on its pill and in its tooltip`, async () => {
+    const { R } = await ready(lang);
+    const st = pillStation(R.html(roundTwoRoadmap(), () => {}, { showAll: true, since: 'total' }));
+    assert.equal(st === null, false, 'the running station has a pill');
+    assert.equal(st.label, word);
+    const tip = `${st.card} ${st.title}`.toLocaleLowerCase(lang);
+    assert.equal(tip.includes(word.toLocaleLowerCase(lang)), true, `the tooltip ("${st.card}"${st.title ? `, title "${st.title}"` : ''}) does not hold the pill's text "${word}"`);
+  });
+}
+
+test('roadmap (#213, en): a tooltip whose state word already reads as the pill does not repeat it', async () => {
+  const { R } = await ready('en');
+  const st = pillStation(R.html(waitingRoadmap(), () => {}, { showAll: true, since: 'total' }));
+  assert.equal(st === null, false, 'the waiting station has a pill');
+  assert.equal(st.card.toLowerCase().split('waiting for you').length - 1, 1, `"waiting for you" once in "${st.card}"`);
+});
