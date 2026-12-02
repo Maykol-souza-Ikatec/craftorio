@@ -42,7 +42,8 @@ function newRun(t) {
   const events = [];
   run.on('event', (ev) => events.push(ev));
   // what the run's agents read so far: 60.4M of its 60M limit (the owner's run of the issue)
-  run.sessions.set('s1', { id: 's1', agent: 'dev', costUsd: 0, tokens: { input: 0, output: 0, cache_read: 60400000, cache_write: 0 } });
+  // (an id the run never gives a session it opens: s1, s2, …)
+  run.sessions.set('earlier', { id: 'earlier', agent: 'dev', costUsd: 0, tokens: { input: 0, output: 0, cache_read: 60400000, cache_write: 0 } });
   return { run, events };
 }
 
@@ -55,12 +56,21 @@ function watch(p) {
   return w;
 }
 
-// waits for the callers to settle, at most 2 s (a caller still waiting stays 'pending' for the assertions)
-function settle(waiters) {
+// waits for the callers to settle, at most `ms` (a caller still waiting stays 'pending' for the assertions)
+function settle(waiters, ms = 2000) {
   let timer;
-  const deadline = new Promise((r) => { timer = setTimeout(r, 2000); });
+  const deadline = new Promise((r) => { timer = setTimeout(r, ms); });
   return Promise.race([Promise.all(waiters.map((w) => w.done)), deadline]).finally(() => clearTimeout(timer));
 }
+
+// waits until `cond()` holds, at most `ms` (the assertions that follow say what did not happen)
+async function until(cond, ms = 5000) {
+  const end = Date.now() + ms;
+  while (!cond() && Date.now() < end) await new Promise((r) => setTimeout(r, 10));
+}
+
+// the steps whose agent turn got its model's answer
+const received = (events) => events.filter((e) => e.type === 'session.message_received').map((e) => e.step_id);
 
 const contextGates = (run) => run.pendingGates().filter((g) => /:context_limit$/.test(g.step_id));
 const asked = (events) => events.filter((e) => e.type === 'approval.requested' && /:context_limit$/.test(e.step_id || '')).map((e) => e.step_id);
@@ -149,9 +159,13 @@ async function oldRun(t) {
   const { run, events } = newRun(t);
   const dev = watch(run.contextGate('develop'));
   await tick();
+  // the supervisor's copy as the code before the fix handled it: Stop (or no Continue) stops the run
   const sup = watch(run.requestApproval({
     id: 'develop:supervisor:context_limit', raw: true, message: 'Paused: past its context limit.',
     choices: [{ id: 'continue', label: 'Continue' }, { id: 'stop', label: 'Stop the run' }],
+  }).then((r) => {
+    if (r.answer !== 'continue') { run.stop(); throw new Error('Cancelled'); }
+    return r;
   }));
   const review = watch(run.requestApproval({ id: 'review', raw: true, message: 'Approve the change?' }));
   await tick();
@@ -190,5 +204,63 @@ test('#212 an old run holding two open context gates: Continue on the developer\
     assert.deepEqual(run.pendingGates().map((g) => g.step_id), ['review']);
   } finally {
     await cleanup(run, [dev, sup, review]);
+  }
+});
+
+test('#212 the closed copy is recorded as a duplicate covered by the owner\'s answer: one resolution by the owner, one by the duplicate rule', async (t) => {
+  const { run, events, dev, sup, review, ids } = await oldRun(t);
+  try {
+    run.resolveApproval(ids['develop:supervisor:context_limit'], 'continue');
+    await settle([dev, sup]);
+    const resolved = events.filter((e) => e.type === 'approval.resolved')
+      .map((e) => ({ step_id: e.step_id, by: e.by, choice: e.choice, covered_by: e.covered_by || null }));
+    assert.deepEqual(resolved, [
+      { step_id: 'develop:supervisor:context_limit', by: 'user', choice: 'continue', covered_by: null },
+      { step_id: 'develop:context_limit', by: 'duplicate', choice: 'continue', covered_by: ids['develop:supervisor:context_limit'] },
+    ]);
+  } finally {
+    await cleanup(run, [dev, sup, review]);
+  }
+});
+
+test('#212 an old run holding two open context gates: Stop on either copy cancels the run, the other copy is never taken as Continue', async (t) => {
+  for (const answered of ['develop:context_limit', 'develop:supervisor:context_limit']) {
+    const { run, events, dev, sup, review, ids } = await oldRun(t);
+    try {
+      run.resolveApproval(ids[answered], 'stop');
+      await settle([dev, sup]);
+      assert.equal(dev.state, 'rejected', `${answered}: the developer's turn ends`);
+      assert.match(dev.error, /Cancelled/);
+      assert.notEqual(sup.value?.answer, 'continue', `${answered}: the supervisor's copy is not answered Continue`);
+      assert.equal(run.abort.signal.aborted, true, `${answered}: the run is stopped`);
+      assert.equal(events.some((e) => e.type === 'approval.resolved' && e.by === 'duplicate'), false, `${answered}: no copy closed as a duplicate`);
+    } finally {
+      await cleanup(run, [dev, sup, review]);
+    }
+  }
+});
+
+// The real path: two agent turns through sendToAgent (the developer's, then the on-call supervisor's
+// `<step>:supervisor` turn) with the mock provider; the gate opens before the first turn's model call.
+test('#212 through real agent turns: the supervisor\'s turn while the developer waits opens no second gate, and Continue lets both turns run', async (t) => {
+  const { run, events } = newRun(t);
+  const turn = (stepId, prompt) => watch(run.sendToAgent('dev', prompt, { stepId, hint: { stepId, visit: 1 } }));
+  const dev = turn('develop', 'Implement it.');
+  await until(() => contextGates(run).length === 1);
+  const sup = turn('develop:supervisor', 'Explain why the run waits.');
+  await until(() => events.some((e) => e.type === 'session.message_sent' && e.step_id === 'develop:supervisor'));
+  await tick();
+  try {
+    assert.deepEqual(asked(events), ['develop:context_limit'], 'one approval.requested');
+    assert.equal(received(events).length, 0, 'no turn ran past the gate');
+    run.resolveApproval(contextGates(run)[0].approval_id, 'continue');
+    await settle([dev, sup], 20000);
+    assert.equal(dev.state, 'resolved', `the developer's turn ran (${dev.error})`);
+    assert.equal(sup.state, 'resolved', `the supervisor's turn ran (${sup.error})`);
+    assert.deepEqual(received(events).sort(), ['develop', 'develop:supervisor']);
+    assert.equal(run.pendingGates().length, 0);
+    assert.equal(asked(events).length, 1);
+  } finally {
+    await cleanup(run, [dev, sup]);
   }
 });
