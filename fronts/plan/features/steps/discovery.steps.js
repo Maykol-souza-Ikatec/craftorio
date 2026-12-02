@@ -38,7 +38,7 @@ const { expect } = require('@playwright/test');
 const { Given, When, Then } = require('../../../../features/steps/fixtures');
 
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const navItem = (page, name) => page.getByRole('navigation').getByRole('button', { name: new RegExp(`^${escapeRe(name)}(\\s+\\d+)?$`) });
+const navItem = (page, name) => page.getByRole('navigation').getByRole('button', { name: new RegExp(`^${escapeRe(name)}(\\s+LAB)?(\\s+\\d+)?(\\s+LAB)?$`) }); // #215: a lab screen's LAB flag
 const inboxCard = (page, title) => page.getByTestId('inbox-list').getByTestId('inbox-card').filter({ hasText: title });
 const board = (page) => page.getByTestId('discovery-board');
 const columnKey = (title) => title.toLowerCase();

@@ -27,7 +27,7 @@ const path = require('path');
 const { expect } = require('@playwright/test');
 const { Given, When, Then } = require('../../../../features/steps/fixtures');
 
-const navItem = (page, name) => page.getByRole('navigation').getByRole('button', { name: new RegExp(`^${name}(\\s+\\d+)?$`) });
+const navItem = (page, name) => page.getByRole('navigation').getByRole('button', { name: new RegExp(`^${name}(\\s+LAB)?(\\s+\\d+)?(\\s+LAB)?$`) }); // #215: a lab screen's LAB flag
 const inboxCards = (page) => page.getByTestId('inbox-list').getByTestId('inbox-card');
 const inboxCard = (page, title) => inboxCards(page).filter({ hasText: title });
 const openedCard = (page) => page.getByTestId('inbox-card-detail');

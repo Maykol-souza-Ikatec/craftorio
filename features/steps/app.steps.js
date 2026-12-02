@@ -22,8 +22,9 @@ const root = path.join(__dirname, '..', '..');
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const sidebar = (page) => page.getByRole('navigation');
 const header = (page) => page.getByRole('banner');
-// a sidebar entry by its label; a count badge may follow it ("Backlog 2", or "Night watch ☾ 0" while a watch is on)
-const entryName = (name) => new RegExp(`^${escapeRe(name)}(\\s+(☾\\s+)?\\d+)?$`);
+// a sidebar entry by its label; a count badge may follow it ("Backlog 2", or "Night watch ☾ 0" while a watch is on),
+// and a lab screen's LAB flag (#215, Developer mode on: "Errors LAB")
+const entryName = (name) => new RegExp(`^${escapeRe(name)}(\\s+LAB)?(\\s+(☾\\s+)?\\d+)?(\\s+LAB)?$`);
 const navItem = (page, name) => sidebar(page).getByRole('button', { name: entryName(name) });
 const menuGroup = (page, name) => sidebar(page).getByRole('group', { name, exact: true });
 // a collapsed group's title may carry a count too (#794: "Workflows 1"), so the toggle matches like an entry

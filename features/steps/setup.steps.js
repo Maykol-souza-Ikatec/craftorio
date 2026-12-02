@@ -17,8 +17,9 @@
 //                                           CLI (AIs step) / without Git (Version control step)
 //   setup-simulation-only                   "Continue with simulations only": the way on while Next is locked
 //   confirm-modal                           the app's confirm dialog (index.html), Skip's confirm
-//   settings-developer-mode                 (#69, the developer adds it) the checkbox of Settings ›
-//                                           Execution › Developer mode (data-setting="developerMode")
+//   settings-simulation-mode                (#215, was settings-developer-mode in #69) the checkbox of Settings ›
+//                                           Execution › Simulation mode (data-setting="simulationMode"); the
+//                                           new Developer mode switch (lab screens) is lab-screens.steps.js'
 // (#643) the last step, First project, opens the project wizard (onboarding.steps.js) by itself on a
 // workspace with no project, as it opened the old New project dialog.
 // "Run setup again" is a button of Settings › Agents & CLIs, by its role and name.
@@ -251,7 +252,7 @@ Then('the workspace settings record the setup as done', async ({ e2e }) => {
   await expect.poll(() => savedSettings(e2e)?.setupDone).toBe(true);
 });
 
-// ---- #69: the Setup leaves the simulation mode (Settings › Execution › Developer mode) as it is -------
+// ---- #69: the Setup leaves the simulation mode (Settings › Execution › Simulation mode, #215) as it is -
 // state: on | off
 function switchState(state) {
   if (!['on', 'off'].includes(state)) throw new Error(`unknown switch state "${state}" (on or off)`);
@@ -267,17 +268,17 @@ When('I finish the Setup', async ({ e2e }) => {
 });
 
 // off: false or not written (the default); an unreadable file is neither
-Then('the workspace settings have developer mode {string}', async ({ e2e }, state) => {
+Then('the workspace settings have simulation mode {string}', async ({ e2e }, state) => {
   const on = switchState(state);
   await expect.poll(() => {
     const saved = savedSettings(e2e);
-    return saved ? !!saved.developerMode : null;
+    return saved ? !!saved.simulationMode : null;
   }).toBe(on);
 });
 
-Then('the developer mode switch is {string}', async ({ e2e }, state) => {
+Then('the simulation mode switch is {string}', async ({ e2e }, state) => {
   const on = switchState(state);
-  await expect(e2e.window.getByTestId('settings-developer-mode')).toBeChecked({ checked: on, timeout: 30000 });
+  await expect(e2e.window.getByTestId('settings-simulation-mode')).toBeChecked({ checked: on, timeout: 30000 });
 });
 
 When('I ask to run the setup again', async ({ e2e }) => {

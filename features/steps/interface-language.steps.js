@@ -23,7 +23,7 @@ const { groupOf, openRow } = require('../support/roadmap-row');
 const LOAD_TIMEOUT = 30000;
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // a sidebar entry by its label; a count badge may follow it (same rule as app.steps.js)
-const navItem = (page, name) => page.getByRole('navigation').getByRole('button', { name: new RegExp(`^${escapeRe(name)}(\\s+(☾\\s+)?\\d+)?$`) });
+const navItem = (page, name) => page.getByRole('navigation').getByRole('button', { name: new RegExp(`^${escapeRe(name)}(\\s+LAB)?(\\s+(☾\\s+)?\\d+)?(\\s+LAB)?$`) }); // #215: LAB flag
 const settingsTab = (page, name) => page.getByTestId('settings-tabs').filter({ visible: true }).getByRole('button', { name, exact: true });
 
 // the entry is gone, not merely late: waits until no sidebar entry carries the label

@@ -5,7 +5,7 @@ Feature: First-run Setup
   without Git (Version control): "Continue with simulations only" is then the way on. Skip, on the last step,
   or Finish marks the setup as done and it never opens by itself again; Settings › Agents & CLIs can run it
   again. An existing workspace is marked as set up on upgrade, so it opens on Home. The Setup never changes the
-  simulation mode (Settings › Execution › Developer mode): off on a new workspace, kept where it is on (#69).
+  simulation mode (Settings › Execution › Simulation mode, #215): off on a new workspace, kept where it is on (#69).
 
   # Assumes a first start is a workspace folder with no settings.json, and that Skip asks the app's
   # confirm dialog before it closes the Setup. The machine has no AI CLI (CRAFTORIO_E2E_CLI_MISSING, simulation
@@ -69,13 +69,13 @@ Feature: First-run Setup
     When I close the project wizard
     And I finish the Setup
     Then the workspace settings record the setup as done
-    And the workspace settings have developer mode "off"
+    And the workspace settings have simulation mode "off"
     When I reload the app
     And I open "Settings" in the sidebar
     And I open the "Execution" settings tab
-    Then the developer mode switch is "off"
+    Then the simulation mode switch is "off"
 
-  # The demo workspace has developer mode on and a project, so First project opens no wizard.
+  # The demo workspace has the simulation mode on and a project, so First project opens no wizard.
   @issue-69
   Scenario: A workspace with the simulation mode on keeps it when the Setup is run again
     Given the app is open
@@ -87,11 +87,11 @@ Feature: First-run Setup
     And I go to the Setup's next step
     And I finish the Setup
     Then the workspace settings record the setup as done
-    And the workspace settings have developer mode "on"
+    And the workspace settings have simulation mode "on"
     When I reload the app
     And I open "Settings" in the sidebar
     And I open the "Execution" settings tab
-    Then the developer mode switch is "on"
+    Then the simulation mode switch is "on"
 
   # #134: Git with no commit identity. The app is launched with GIT_CONFIG_NOSYSTEM=1 and GIT_CONFIG_GLOBAL
   # pointing at a config file of the scenario (HOME is already the scratch folder): an empty one (no

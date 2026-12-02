@@ -13,7 +13,7 @@ const { Given, When, Then } = require('./fixtures');
 
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const sidebar = (page) => page.getByRole('navigation');
-const entryName = (name) => new RegExp(`^${escapeRe(name)}(\\s+(☾\\s+)?\\d+)?$`);
+const entryName = (name) => new RegExp(`^${escapeRe(name)}(\\s+LAB)?(\\s+(☾\\s+)?\\d+)?(\\s+LAB)?$`); // #215: a lab screen's LAB flag
 const navItem = (page, name) => sidebar(page).getByRole('button', { name: entryName(name) });
 const loginScreen = (page) => page.getByTestId('login-screen');
 const accountChip = (page) => page.getByTestId('account-chip');

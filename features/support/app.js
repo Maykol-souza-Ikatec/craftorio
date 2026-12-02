@@ -36,7 +36,10 @@ async function seedWorkspace(wsDir) {
   const project = projects.updateProject(ws.projects, created.id, { repo: demo.DEMO_REPO });
   // #444: English chosen, not "same as the computer" (writeSettings merges one level: keep the language defaults)
   const language = { ...workspace.readSettings(ws).language, interface: 'en' };
-  workspace.writeSettings(ws, { developerMode: true, lastWorkflow: workflows.FEATURE.file, lastProject: project.id, language });
+  // #215: simulationMode is the old "Developer mode" (simulated runs); developerMode now shows the lab screens
+  // (Inbox, Discovery, Documents, Findings, Errors) that many scenarios open, so the demo workspace has both on.
+  // A scenario that wants the default (lab screens hidden) drops developerMode (lab-screens.steps.js).
+  workspace.writeSettings(ws, { simulationMode: true, developerMode: true, lastWorkflow: workflows.FEATURE.file, lastProject: project.id, language });
   fs.mkdirSync(ws.backlog, { recursive: true });
   fs.writeFileSync(path.join(ws.backlog, `${project.id}.json`), JSON.stringify(demo.demoBacklog(project.id, src('domains/backlog/backlog').taskProgress), null, 2));
   demo.demoLocalMerge(ws, project.id);

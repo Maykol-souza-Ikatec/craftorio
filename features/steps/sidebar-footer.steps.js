@@ -25,7 +25,7 @@ const footer = (page) => page.getByTestId('sidebar-footer');
 const runRows = (page) => footer(page).locator('#nav-runs [data-run]');
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // a sidebar entry by its label; a count badge may follow it (as in app.steps.js)
-const entryName = (name) => new RegExp(`^${escapeRe(name)}(\\s+(☾\\s+)?\\d+)?$`);
+const entryName = (name) => new RegExp(`^${escapeRe(name)}(\\s+LAB)?(\\s+(☾\\s+)?\\d+)?(\\s+LAB)?$`); // #215: a lab screen's LAB flag
 const windowHeight = (page) => page.evaluate(() => window.innerHeight);
 const rowBoxes = async (page) => {
   const boxes = [];
