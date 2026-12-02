@@ -515,7 +515,8 @@ Then('no screen of the menu shows a {string} button in the header', async ({ e2e
   const items = [];
   for (const button of await sidebar(page).getByRole('button').filter({ visible: true }).all()) {
     if ((await button.getAttribute('aria-expanded')) !== null) continue;
-    items.push((await button.innerText()).replace(/\s+\d+$/, '').trim());
+    // the label is the first line: a LAB flag (#215) or a count badge may follow it
+    items.push((await button.innerText()).trim().split('\n')[0].replace(/\s+(☾\s+)?\d+$/, '').trim());
   }
   expect(items.length, 'the menu has screens').toBeGreaterThan(5);
   for (const item of items) {

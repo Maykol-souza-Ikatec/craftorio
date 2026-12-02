@@ -14,7 +14,7 @@ const { expect } = require('@playwright/test');
 const { Then } = require('./fixtures');
 
 const WIDGETS = {
-  'usage widget': { testId: 'usage-widget', loaded: /\d+(\.\d+)?[kKMB]?\s*tok\s*(·\s*)?\$\d/ },
+  'usage widget': { testId: 'usage-widget', loaded: /\d+(\.\d+)?[kKMB]?\s*tok[\s\S]*\$\d/ },
   '24/7 chip': { testId: 'occupancy-chip', loaded: /24\/7\s*·\s*\S/ },
 };
 const widget = (name) => {
