@@ -226,14 +226,12 @@ async function readPullDetail({ url, runs = [], runsDir = null, events = null, v
   const reviewers = list(raw.latestReviews).filter((r) => r?.author?.login).map((r) => ({ login: actorOf(r.author.login), state: String(r.state || '') }));
   const body = raw.body ?? raw.description ?? null;
   const onGithub = resolvePlatform(t.platform).id === github.id;
-  // the threads and the files in parallel (each reads empty when it fails)
-  const [rawThreads, { files, diffs }] = onGithub
-    ? await Promise.all([readThreads(t, reader), readPullFiles(t, reader, raw.headRefOid)])
-    : [[], { files: [], diffs: {} }];
+  // the threads read in parallel with #227's files, diffs and commits (the threads read empty when they fail)
+  const threadsRead = onGithub ? readThreads(t, reader) : Promise.resolve([]);
   const reviews = onGithub ? reviewsOf(raw) : [];
   const r = runOfPull(runs, url);
   if (!r || !runsDir) {
-    const changes = await readPullChanges(t, raw, { reader, viewed, actorOf, readError });
+    const [rawThreads, changes] = await Promise.all([threadsRead, readPullChanges(t, raw, { reader, viewed, actorOf, readError })]);
     return { body, labels, reviewers, run: null, fixRounds: { used: 0, max: FIX_ROUNDS, tokens: 0 }, timeline: mergeTimeline(pullEvents(raw)), threads: threadsOf(rawThreads, null), reviews, ...changes };
   }
   const evs = runEventsOfPull(r, runsDir, events);
@@ -241,7 +239,7 @@ async function readPullDetail({ url, runs = [], runsDir = null, events = null, v
   const fixes = fixesOf(evs, url);
   const run = { id: String(r.runId ?? r.id), workflow: r.workflow || null, issue: r.issues?.[0]?.number ?? null, gates };
   // #227: the files, diffs, commits and sinceReview from the platform; each file's fix round from the run's rounds
-  const changes = await readPullChanges(t, raw, { reader, viewed, actorOf, readError, rounds: fixes.rounds });
+  const [rawThreads, changes] = await Promise.all([threadsRead, readPullChanges(t, raw, { reader, viewed, actorOf, readError, rounds: fixes.rounds })]);
   return {
     body, labels, reviewers, run,
     fixRounds: { used: fixes.used, max: FIX_ROUNDS, tokens: fixes.tokens },
