@@ -35,12 +35,13 @@ const prFixMethods = {
     const ask = { prompt: String(prompt), ids: Array.isArray(ids) ? ids.map(String) : [], note: String(note || ''), by, requests: Array.isArray(requests) ? requests : [] };
     if (round <= MAX_FIX_ROUNDS) return this.queuePrFix(target, round, ask);
     this.prFixAsking = true;
+    const queued = /** @type {(() => void) | null} */ (onQueued);
     const done = (/** @type {any} */ a) => {
       this.prFixAsking = false;
       const now = this.prMonitorTarget();
       if (a?.answer === 'allow' && now) {
         this.queuePrFix(now, round, ask);
-        try { if (typeof onQueued === 'function') onQueued(); } catch { /* the caller's bookkeeping never stops the round */ }
+        try { if (typeof queued === 'function') queued(); } catch { /* the caller's bookkeeping never stops the round */ }
       } else this.emitEvent('log', { level: 'info', step_id: target.stepId, message: `Fix round ${round} was not sent: the run took ${MAX_FIX_ROUNDS} fix rounds and the owner did not allow another.` });
     };
     Promise.resolve(this.requestApproval({

@@ -42,5 +42,5 @@
 
   const api = { parsePatch };
   if (typeof module === 'object' && module.exports) module.exports = api;
-  else /** @type {any} */ (root).UnifiedPatch = api;
+  else Object.assign(root, { UnifiedPatch: api });
 })(typeof window !== 'undefined' ? window : globalThis);
