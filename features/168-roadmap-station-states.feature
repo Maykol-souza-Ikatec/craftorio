@@ -51,3 +51,25 @@ Feature: The roadmap row's stations say what did not run and what does not apply
     Then the roadmap item "Upgrade lodash and axios" shows 2 finding lines
     And the roadmap item "Upgrade lodash and axios" shows the finding "lodash 4.17.20" on one line counting 2
     And the roadmap item "Upgrade lodash and axios" shows no two identical finding lines
+
+  # #209: a station's round counts the times the run entered it, not the times a step of no group split its
+  # steps. The run (of a workflow the workspace does not have: drawn from its recorded groups, where rule_check is
+  # in no group and secret_scan is in Develop) went develop → rule_check → secret_scan → code_review and is back
+  # at develop: its second time in Develop, "Round 2" on the station's pill (pt-BR "Rodada 2"), never "Round 3".
+  @issue-209
+  Scenario: A run back in Develop after a check of no group says "Round 2" on the roadmap
+    Given the app is open
+    And the roadmap has a running item "Saving a draft loses its title" whose run took the steps "develop, rule_check, secret_scan, code_review, develop" with "rule_check" in no group
+    When I open "Backlog" in the sidebar
+    And I open the Roadmap
+    Then the "Develop" station of the roadmap item "Saving a draft loses its title" says "Round 2" and not "Round 3"
+
+  # #209: the Run screen's progress row reads the same stations: its Develop station's round is 2 too.
+  @issue-209
+  Scenario: The Run screen's Develop station says round 2 for the same run
+    Given the app is open
+    And the roadmap has a running item "Saving a draft loses its title" whose run took the steps "develop, rule_check, secret_scan, code_review, develop" with "rule_check" in no group
+    When I open "Backlog" in the sidebar
+    And I open the Roadmap
+    And I open the run from the "Develop" station of the roadmap item "Saving a draft loses its title"
+    Then the Run screen's "Develop" station says "round 2" and not "round 3"

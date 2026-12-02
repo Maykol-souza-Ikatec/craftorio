@@ -1,4 +1,4 @@
-// Steps of features/168-roadmap-station-states.feature (#168): the roadmap row's stations
+// Steps of features/168-roadmap-station-states.feature (#168, #209: a station's round): the roadmap row's stations
 // (fronts/build/views/backlog/backlog-roadmap.js stationHtml / stationAvatars, packages/shared/run-progress-model.js
 // pipeline) and a Security item's findings (findingsHtml).
 //
@@ -18,9 +18,10 @@
 // Security item {string} fixing these findings:", "the roadmap item {string} shows {int} finding lines").
 
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { expect } = require('@playwright/test');
-const { Given, Then } = require('./fixtures');
+const { Given, When, Then } = require('./fixtures');
 const { FIX, SECURITY } = require('../support/workflows');
 
 const LOAD_TIMEOUT = 30000;
@@ -182,4 +183,80 @@ Then('the roadmap item {string} shows no two identical finding lines', async ({ 
   const texts = (await lines.allInnerTexts()).map((s) => s.replace(/\s+/g, ' ').trim());
   const repeated = texts.filter((s, i) => texts.indexOf(s) !== i);
   expect(repeated, `finding lines shown twice in ${JSON.stringify(texts)}`).toEqual([]);
+});
+
+// ---- #209: a station's round, with a step of no group in between ---------------------------------------
+// A live run (no summary.json; its runs/<id>/owner.json names a live process on this machine, the test
+// worker, with a fresh heartbeat: packages/engine/domains/run/runs.js liveStatus says "running", run elsewhere)
+// of a workflow the workspace does not have, so the roadmap and the Run screen draw it from what the run
+// recorded: its trail and its groups, as an older hero workflow's run did, where rule_check is in no group and
+// secret_scan is in Develop. The trail develop → rule_check → secret_scan → code_review → develop is the
+// run's second time in Develop (secret_scan right after rule_check is not a new round): "Round 2", never 3.
+
+const ROUND_GROUPS = [
+  { name: 'Develop', steps: ['develop', 'secret_scan', 'secret_found', 'secret_scan_error'] },
+  { name: 'Review', steps: ['code_review'] },
+  { name: 'Validate', steps: ['suite', 'verify_change'] },
+  { name: 'Merge', steps: ['push_main'] },
+];
+const AGENT_OF = { develop: 'developer', code_review: 'reviewer', verify_change: 'verifier' };
+
+Given('the roadmap has a running item {string} whose run took the steps {string} with {string} in no group', async ({ e2e }, title, list, loose) => {
+  const trail = list.split(',').map((s) => s.trim()).filter(Boolean);
+  expect(trail.length, 'a trail of steps').toBeGreaterThan(1);
+  expect(ROUND_GROUPS.flatMap((g) => g.steps), `"${loose}" in no group of the run`).not.toContain(loose);
+  expect(trail, `the trail goes through "${loose}"`).toContain(loose);
+  const min = 6e4;
+  const start = Date.now() - 60 * min;
+  const d = new Date(start).toISOString();
+  const runId = `${d.slice(0, 10).replace(/-/g, '')}-${d.slice(11, 19).replace(/:/g, '')}-run00209`;
+  const workflow = { name: 'dev-loop', file: 'dev-loop.yaml' }; // not in the workspace's workflows
+  const inputs = { task: title, mode: 'local' };
+  const model = 'claude-sonnet-5-5';
+  const iso = (t) => new Date(t).toISOString();
+  const events = [{ ts: iso(start), type: 'workflow.started', workflow: workflow.name, file: workflow.file, project_id: e2e.project.id, mock: false, groups: ROUND_GROUPS, inputs }];
+  let t = start + 1e3;
+  trail.forEach((step, i) => {
+    const agent = AGENT_OF[step] || null;
+    const visit = trail.slice(0, i + 1).filter((s) => s === step).length;
+    events.push({ ts: iso(t), type: 'step.started', step_id: step, step_type: agent ? 'agent' : 'command', visit, ...(agent ? { agent } : {}) });
+    if (agent) events.push({ ts: iso(t + 500), type: 'session.opened', session_id: `s-${step}-${visit}`, session: { agent, provider: 'claude', model } });
+    // the last step is still running
+    if (i < trail.length - 1) events.push({ ts: iso(t + 5 * min), type: 'step.finished', step_id: step, duration_ms: 5 * min });
+    t += 5 * min + 1e3;
+  });
+  const dir = path.join(e2e.scratch, 'workspace', 'runs', runId);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'events.jsonl'), `${events.map((e, i) => JSON.stringify({ seq: i + 1, run_id: runId, ...e })).join('\n')}\n`);
+  // a live owner on this machine; a heartbeat ahead of the clock never goes stale during the scenario
+  fs.writeFileSync(path.join(dir, 'owner.json'), JSON.stringify({ pid: process.pid, host: os.hostname(), started_at: iso(start), heartbeat_at: iso(Date.now() + 6 * 60 * min) }));
+  pushItem(e2e, title, () => ({ workflow: workflow.file, workflowName: workflow.name, inputs: { mode: 'local' }, status: 'running', runId, runs: [runId] }));
+});
+
+// the station the run is at is its pill: it says the round, and so does its accessible name
+Then('the {string} station of the roadmap item {string} says {string} and not {string}', async ({ e2e }, name, title, yes, no) => {
+  const station = await visibleStation(e2e.window, title, name);
+  await expect(station).toHaveAttribute('data-state', 'running');
+  const pill = station.getByRole('button', { name: new RegExp(`\\b${escapeRe(name)}\\b`) });
+  await expect(pill.getByTestId('status-label')).toHaveText(yes);
+  await expect(pill).toHaveAccessibleName(new RegExp(`${escapeRe(yes)}\\)$`, 'i'));
+  await expect(pill).not.toHaveAccessibleName(new RegExp(escapeRe(no), 'i'));
+  await expect(station).not.toContainText(no);
+});
+
+// a click on the station's pill opens the run there
+When('I open the run from the {string} station of the roadmap item {string}', async ({ e2e }, name, title) => {
+  const station = await visibleStation(e2e.window, title, name);
+  await station.getByRole('button', { name: new RegExp(`\\b${escapeRe(name)}\\b`) }).click();
+  await expect(e2e.window.getByTestId('run-side-column').filter({ visible: true }).first()).toBeVisible({ timeout: LOAD_TIMEOUT });
+});
+
+// the Run screen's progress row (fronts/build/views/run/run-header.js runStationsHtml): a station
+// data-testid="run-station" data-step="<group>", its round in its title ("Develop · round 2")
+Then('the Run screen\'s {string} station says {string} and not {string}', async ({ e2e }, name, yes, no) => {
+  const station = e2e.window.locator(`[data-testid="run-station"][data-step="${name}"]`).filter({ visible: true });
+  await expect(station, `the Run screen's "${name}" station`).toHaveCount(1, { timeout: LOAD_TIMEOUT });
+  await expect(station).toHaveAttribute('data-state', 'running');
+  await expect(station).toHaveAttribute('title', new RegExp(`${escapeRe(yes)}$`, 'i'));
+  await expect(station).not.toHaveAttribute('title', new RegExp(escapeRe(no), 'i'));
 });

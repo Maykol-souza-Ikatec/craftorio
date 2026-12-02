@@ -348,3 +348,41 @@ test('estimateProgress: never reports 100% before the run actually ends, even wh
   assert.equal(out.percent, 99); // every known step's weight is already spent, but the run has not finished
   assert.equal(out.leftMs, 0);
 });
+
+// ---- #209: a step in no group between two steps of a group does not count a new round -------------
+
+// the hero workflows' groups as #202 met them: rule_check in no group
+const HERO_GROUPS = [
+  { name: 'Tests', steps: ['acceptance_tests', 'red_check'] },
+  { name: 'Develop', steps: ['warm_up', 'develop', 'testid_check', 'baseline_check', 'developer_screenshots', 'secret_scan'] },
+  { name: 'Review', steps: ['code_review'] },
+];
+// trail entries of the given steps in order, each visit counted per step, the last one running
+function trailEntries(ids) {
+  const visits = new Map();
+  return ids.map((step, i) => {
+    visits.set(step, (visits.get(step) || 0) + 1);
+    return { step, visit: visits.get(step), type: 'agent', status: i === ids.length - 1 ? 'running' : 'done', agents: [], cost: 0, durationMs: 0 };
+  });
+}
+const developRounds = (chips) => chips.filter((c) => c.name === 'Develop').map((c) => c.round);
+
+test('#209 the #202 run back in develop after the review is in Develop round 2, not 3 (rule_check in no group between two Develop steps)', () => {
+  const ids = ['acceptance_tests', 'red_check', 'warm_up', 'develop', 'testid_check', 'baseline_check', 'developer_screenshots', 'rule_check', 'secret_scan', 'code_review', 'develop'];
+  const rounds = developRounds(progressGroups(trailEntries(ids), HERO_GROUPS, 'running'));
+  assert.equal(rounds.at(-1), 2, `Develop rounds: ${JSON.stringify(rounds)}`);
+  assert.equal(Math.max(...rounds), 2, `Develop rounds: ${JSON.stringify(rounds)}`);
+});
+
+test('#209 a real loop back Develop → Review → Develop → Review → Develop still counts round 3', () => {
+  const ids = ['develop', 'code_review', 'develop', 'code_review', 'develop'];
+  const rounds = developRounds(progressGroups(trailEntries(ids), HERO_GROUPS, 'running'));
+  assert.equal(rounds.at(-1), 3, `Develop rounds: ${JSON.stringify(rounds)}`);
+});
+
+test('#209 a step in no group between two steps of a group leaves the group in round 1', () => {
+  const groups = [{ name: 'Develop', steps: ['develop', 'secret_scan'] }];
+  const rounds = developRounds(progressGroups(trailEntries(['develop', 'rule_check', 'secret_scan']), groups, 'running'));
+  assert.ok(rounds.length >= 1, 'a Develop chip shows');
+  assert.deepEqual(rounds.filter((r) => r !== 1), [], `Develop rounds: ${JSON.stringify(rounds)}`);
+});
