@@ -8132,6 +8132,8 @@
   "workflow_texts.release_e2e_suite_opt_skip": "Skip (the project has none)",
   "workflow_texts.release_history_desc": "The runs, issues and commits since the last release, for the developer when a suite is red (filled by the app).",
   "workflow_texts.release_history_label": "History since the last release",
+  "workflow_texts.release_issue_titles_desc": "#224: the titles of the issues merged since the last release, one \"#n Title\" line each, for the release notes (filled by the app; a commit's subject stands in for a missing one).",
+  "workflow_texts.release_issue_titles_label": "Issue titles since the last release",
   "workflow_texts.release_max_rounds_desc": "Fix rounds per suite (the developer, then both suites again) before you are asked.",
   "workflow_texts.release_max_rounds_label": "Max rounds",
   "workflow_texts.release_product_desc": "The product this release is of, when the repository declares more than one (products in .craftorio/project.yaml: the id of one of them). Empty: its only product. Ignored by a repository that declares none.",

@@ -8132,6 +8132,8 @@
   "workflow_texts.release_e2e_suite_opt_skip": "Pular (o projeto não tem)",
   "workflow_texts.release_history_desc": "As execuções, issues e commits desde o último release, para o desenvolvedor quando uma suíte fica vermelha (preenchido pelo app).",
   "workflow_texts.release_history_label": "Histórico desde o último release",
+  "workflow_texts.release_issue_titles_desc": "#224: os títulos das issues integradas desde o último release, uma linha \"#n Título\" cada, para as notas de release (preenchido pelo app; o assunto de um commit substitui um título ausente).",
+  "workflow_texts.release_issue_titles_label": "Títulos das issues desde o último release",
   "workflow_texts.release_max_rounds_desc": "Rodadas de correção por suíte (o desenvolvedor, depois as duas suítes de novo) antes de perguntar a você.",
   "workflow_texts.release_max_rounds_label": "Máximo de rodadas",
   "workflow_texts.release_product_desc": "O produto deste release, quando o repositório declara mais de um (products em .craftorio/project.yaml: o id de um deles). Vazio: o único produto. Ignorado num repositório que não declara nenhum.",
