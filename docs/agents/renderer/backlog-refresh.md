@@ -15,5 +15,5 @@ Full loads versus the light live reloads of the Backlog (#491).
 - Test changes with a temporary Electron script (see `scripts/smoke.js`:
   `npx electron scripts/smoke.js <out.png>` runs a mock run and takes a screenshot) and look at
   the screenshots. Never open real CLI terminals or start real runs in those checks. In a fresh
-  workspace Developer mode is off and the Simulation box is ignored: set
-  `api.setSettings({ developerMode: true })` before clicking Start.
+  workspace Simulation mode is off and the Simulation box is ignored: set
+  `api.setSettings({ simulationMode: true })` before clicking Start.

@@ -101,7 +101,7 @@ the simulated adapter gives every agent `{ type: 'mock' }`, its session records 
   answer (`MOCK_SCENARIOS` / `mockScenario` in `packages/engine/domains/po/product-owner.js`: a pending question, a draft,
   a duplicate, a large draft, a long attachments list, applied and partly applied groups, a large
   answer, an error). Ignored for a real call.
-  Settings `developerMode` (replaces `mockByDefault`) shows the `.dev-only` Simulation checkboxes,
+  Settings `simulationMode` (replaces `mockByDefault`) shows the `.sim-only` Simulation checkboxes,
   checked by default; off = real runs. Simulated `/loop` waits scale with `CRAFTORIO_MOCK_DELAY_SCALE`.
 - To check the flags a real turn gets without a model, point a provider at `node` +
   `packages/engine/test/fixtures/fake-claude.js` (it answers with its own arguments; `test/capabilities.test.js`).
@@ -117,7 +117,7 @@ the simulated adapter gives every agent `{ type: 'mock' }`, its session records 
   runs impossible: `run:start`/`runs:resume` (and its alias `supervisor:resume`)/`backlog:assign` refuse `mock: false` (never
   downgraded to a simulation), CLI terminals (`term:open` cli/cli-new/cli-resume/supervisor, the
   external console) are refused, and `providers.runTurn` refuses every non-mock provider. The UI
-  shows a "Simulation only" badge and behaves as Developer mode. It is set by `scripts/test.js`
+  shows a "Simulation only" badge and behaves as Simulation mode. It is set by `scripts/test.js`
   (`npm test`), `scripts/smoke.js` (which also uses a scratch temporary workspace and fails unless
   every session was `mock`), the CI workflows and the tests' `makeService`/server helpers. A test
   that drives a real provider type at a fake CLI (`fake-claude.js`) lifts it for its duration.
@@ -131,7 +131,7 @@ the simulated adapter gives every agent `{ type: 'mock' }`, its session records 
   `npm run serve`) has `scripts/smoke-remote.js <out-dir>`: a scratch server on 127.0.0.1, the app in
   remote mode on a scratch user data folder, its Settings, its connection page and the engine
   stopping (see [environment.md](../environment.md), "Remote engine").
-- In the UI, a checked Simulation box that can't apply (Developer mode off) fails the start with a
+- In the UI, a checked Simulation box that can't apply (Simulation mode off) fails the start with a
   message (`wantsSimulation` in app.js); it never silently starts a real run.
 - Real-model calls cost the owner's money: say so and keep them minimal (one call to validate).
 - In automated checks that go through `resolveCommand`, put a fake **`.exe`** first on PATH (it

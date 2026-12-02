@@ -989,7 +989,7 @@
   </div>`,
     mount() {
       // the screen is a preview: the blue LAB badge after its label (#215, aria-hidden so the entry's name stays its label)
-      document.querySelector('.nav-item[data-view="duo"]')?.insertAdjacentHTML('beforeend', '<span class="nav-badge nav-lab" aria-hidden="true">LAB</span>');
+      document.querySelector('.nav-item[data-view="duo"]')?.insertAdjacentHTML('beforeend', window.ViewRegistry?.LAB_BADGE || '');
       init();
     },
   });

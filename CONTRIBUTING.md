@@ -25,9 +25,11 @@ CRAFTORIO_AUTH=off npm start          # bash
 $env:CRAFTORIO_AUTH = 'off'; npm start  # PowerShell
 ```
 
-**Developer mode** (Settings › Execution › Developer mode) shows the "Simulation" checkboxes: a
+**Simulation mode** (Settings › Execution › Simulation mode) shows the "Simulation" checkboxes: a
 simulated run goes through the whole workflow with the mock provider, without calling any model,
-so you can try a change for free.
+so you can try a change for free. **Developer mode** (Settings › Execution › Developer mode, off by
+default) shows the screens that are not ready yet (Inbox, Discovery, Documents, Findings, Errors)
+in the sidebar, each with a blue LAB badge. The two switches are independent.
 
 ## Environment variables
 

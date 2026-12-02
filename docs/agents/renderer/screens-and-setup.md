@@ -8,7 +8,7 @@ The views, the first-run Setup dialog and one folder per screen (the sidebar, ad
   settings, run (+ run chat); terminal dock; supervisor drawer. The code map
   ([code-map.md](../code-map.md)) says which file draws which screen.
 - **Setup** (#319, `setup.js` + `setup.css`, top-level: a dialog, not a screen): the first-run Setup,
-  registered with `registerView` for its `modals` only (no section, no menu entry) with a stepper (two steps, Agents · First project; #69: it never writes `developerMode`, the simulation is turned on in Settings › Execution › Developer mode).
+  registered with `registerView` for its `modals` only (no section, no menu entry) with a stepper (two steps, Agents · First project; #69: it never writes `simulationMode`, the simulation is turned on in Settings › Execution › Simulation mode).
   `init()` opens it when `settings.setupDone === false` (strictly: a workspace or a test double
   without the key never sees it); Settings › Agents & CLIs › Run setup again calls
   `window.Setup.open()`, but the CLIs are managed in that Settings section (#740), not here. Its pure parts (status badges, requirement badges, preselection, hidden

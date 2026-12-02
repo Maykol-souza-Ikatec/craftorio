@@ -171,7 +171,8 @@ window.registerView = registerView;
 // #215 lab screens: a view whose nav entry says `lab: true` is not finished yet; its entry shows only
 // in Developer mode (app.js developerMode, read when the entry is drawn and on paintLabNav), with
 // the LAB badge, and showView leads a link to it elsewhere while Developer mode is off (isLabView).
-const LAB_BADGE = '<span class="nav-badge nav-lab" aria-hidden="true">LAB</span>';
+// LAB is the same tag in every interface language (the badge is aria-hidden).
+const LAB_BADGE = '<span class="nav-badge nav-lab" aria-hidden="true">LAB</span>'; // i18n-ignore
 const labShown = () => typeof developerMode === 'function' && developerMode();
 const isLabView = (id) => [].concat(viewRegistry.get(id)?.nav || []).some((e) => e && e.lab);
 /** Shows (on) or hides the lab entries of the menu (#215). */
@@ -249,6 +250,7 @@ window.ViewRegistry = {
   has: (id) => viewRegistry.has(id),
   ids: () => [...viewRegistry.keys()],
   isLabView,
+  LAB_BADGE,
   paintLabNav,
   redrawMarkup,
   relabelNav,

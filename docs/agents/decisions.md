@@ -8,6 +8,15 @@ appears once, in its latest form, naming what it replaced. The hard rules of
 [AGENTS.md](../../AGENTS.md) are not repeated here. This is not the `decision-log` skill (a run's
 own `decisions.tsv`). Dates are the issue's (or the owner session's) date.
 
+- **2026-12-01** (#215): what Settings › Execution › Developer mode did (Simulation checkboxes,
+  simulated runs, Product Owner, Oracle, Discovery filing, Releases) is now **Simulation mode**
+  (`settings.simulationMode`, same behaviour); a workspace saved with `developerMode: true` opens once
+  with Simulation mode on and the new Developer mode off. The new **Developer mode**
+  (`settings.developerMode`, off by default) shows the screens that are not ready yet: Inbox,
+  Discovery, Documents, Findings and Errors (a view's `nav.lab: true`), each with a blue LAB badge;
+  off, they are not in the sidebar and a link to one (a Home card, a notification, a deep link) lands
+  on Home. The two switches are independent. Why: the sidebar showed unfinished screens to every user,
+  and "Developer mode" meant simulation.
 - **2026-11-28** (#142): a project whose repository has its own workflows (`.craftorio/workflows/*.yaml`)
   uses them by default: the wizard's step 3 shows them ("Repository workflows") instead of asking which
   of the app's workflows to use; the app's stay an option ("Also use the app's workflows", off by
@@ -51,9 +60,9 @@ own `decisions.tsv`). Dates are the issue's (or the owner session's) date.
   human gate is never moved past, whatever `settings.oracle.parkAfterMinutes` says, and the morning
   summary lists it. Why: a planned fix could drop out of a release unchosen. Saved choices (a
   `baseCheck`, a permission list) are kept; nothing is migrated. #69: the simulation is off by default, and the first-run Setup has two steps, Agents
-  and First project. Setup never writes `developerMode`: a fresh workspace's Product Owner and Start are
-  real, and a workspace that has developer mode on keeps it. The simulation is turned on in Settings ›
-  Execution › Developer mode; the machine's line is read there too, and Start says a real run uses the
+  and First project. Setup never writes `simulationMode`: a fresh workspace's Product Owner and Start are
+  real, and a workspace that has simulation mode on keeps it. The simulation is turned on in Settings ›
+  Execution › Simulation mode; the machine's line is read there too, and Start says a real run uses the
   CLI subscriptions. Replaces Setup's Try it safely step, which turned the simulation on (#319). Why:
   the same app behaved differently after Next and after Skip, and a new user's first issue was only
   previewed, never filed.

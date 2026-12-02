@@ -36,7 +36,7 @@ The button's badge counts the answers that arrived while the conversation was ou
   against the **daily budget** (Settings › Execution, default 20 USD, 0 = no cap). Once reached,
   the Oracle is paused until the next day (UTC); a refused question stays in the chat. Its spend
   counts in the monthly budgets like the runs. `node scripts/oracle-usage-report.js --dir
-  <workspace>/oracle` prints the spend per day. Developer mode and automated checks answer from the
+  <workspace>/oracle` prints the spend per day. Simulation mode and automated checks answer from the
   simulated Oracle: no model call, no cost.
 - **Woken by run events**: a gate waiting, a merge conflict, a limit, a stall or a supervisor
   decision, repeated invalid outputs. A run that finished, was cancelled or interrupted (or seen in

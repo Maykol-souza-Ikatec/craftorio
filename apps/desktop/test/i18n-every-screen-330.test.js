@@ -218,11 +218,11 @@ function englishOnlyTexts() {
 }
 
 /** Opens one view of the real page in `lang`; returns every text the page shows (strings only). */
-async function render(lang, view, { api = {}, storage = {}, after } = {}) {
+async function render(lang, view, { api = {}, storage = {}, settings = {}, after } = {}) {
   const { loadApp } = require('@craftorio/ui-kit/test/renderer-app-harness');
   const app = loadApp({
     storage: { interfaceLanguage: lang, ...storage },
-    api: { getSettings: async () => ({ lastProject: 'p1', language: { interface: lang } }), ...api },
+    api: { getSettings: async () => ({ lastProject: 'p1', language: { interface: lang }, ...settings }), ...api },
   });
   await app.boot();
   app.run(`showView(${JSON.stringify(view)})`);
@@ -272,6 +272,8 @@ test('#330 (e) the Inbox in Portuguese: the capture form and a card\'s actions h
   const cards = [{ id: '20261004-aaaa', title: 'Older idea', type: 'idea', column: 'inbox', author: 'alice', created: iso(300), updated: iso(300), attachments: [] }];
   await checkPortuguese('inbox', ['Capture', 'A title for the idea', 'Quick capture', 'Accept', 'Move to Discovery › Triage'], {
     storage: { 'craftorio.currentProject': 'p1' },
+    // the Inbox is a lab screen (#215): shown in Developer mode only
+    settings: { developerMode: true },
     api: { listProjects: async () => PROJECTS, listDiscoveryCards: async () => cards },
   });
 });
