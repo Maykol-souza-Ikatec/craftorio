@@ -141,7 +141,8 @@
    *   model, human, steps, cost, durationMs }], cost, durationMs }]
    * `round` counts the times the run entered the group (a loop back shows "Develop ×2"); steps in
    * no group are chips of their own, named after the step. #209: a step in no group between two
-   * steps of a group does not count a return (the group's next chip keeps its round); a group given
+   * steps of a group does not count a return (the group's next chip keeps its round) unless the run
+   * visits again a step of that round (a loop back through steps in no group); a group given
    * `grouped: false` (trailStations' stations of a lone step) counts as no group there.
    * `status` is done for every chip but the last, which takes the run's state: running, waiting
    * (a human gate), done, failed or stopped.
@@ -156,17 +157,24 @@
     const chips = [];
     const rounds = new Map();
     let lastGrouped = null; // #209: the key of the last chip of a group
+    const roundSteps = new Map(); // #209: group key → the steps the run visited in its current round
     for (const e of steps || []) {
       const name = groupOf.get(e.step);
       const key = name != null ? `group:${name}` : `step:${e.step}`;
+      const counts = name != null && !loose.has(name);
       let chip = chips.at(-1);
       if (chip?.key !== key) {
-        const counts = name != null && !loose.has(name);
-        if (!counts || key !== lastGrouped) rounds.set(key, (rounds.get(key) || 0) + 1);
+        // back in the same group after steps in no group: a new round only when it visits again a step of
+        // the round (warm_up after the owner's change request), not when it goes on (secret_scan after rule_check)
+        if (!counts || key !== lastGrouped || roundSteps.get(key)?.has(e.step)) {
+          rounds.set(key, (rounds.get(key) || 0) + 1);
+          if (counts) roundSteps.set(key, new Set());
+        }
         if (counts) lastGrouped = key;
         chip = { key, name: name ?? e.step, grouped: name != null, round: rounds.get(key), status: 'done', current: null, steps: [], agents: [], cost: 0, durationMs: 0 };
         chips.push(chip);
       }
+      if (counts) roundSteps.get(key)?.add(e.step);
       chipStep(chip, e);
     }
     const last = chips.at(-1);

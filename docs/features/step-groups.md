@@ -20,7 +20,9 @@ groups:                        # optional; the graph ignores it (transitions sti
   hover for step, agent, provider/model, duration and cost), the group name and its state: ✓ done,
   the step running, "waiting for you" at a gate, ✕ and the step where the run failed. Coming back
   to a group shows it as "Develop ×2". Only a return after another group (or the owner's change
-  request at a mode gate) counts: a step in no group between two steps of a group does not (#209).
+  request at a mode gate) counts: a step in no group between two steps of a group does not, unless
+  the run comes back to a step the group already ran in that round (a loop back through steps in no
+  group, like warm_up again after acceptance_tests and red_check) (#209).
 - The Run screen's sidebar lists only the steps that ran, one collapsible section per group (the
   current step's group open); "Show all steps" adds the others.
 - A step in no group is shown on its own, by its readable name; a workflow without `groups:` shows
