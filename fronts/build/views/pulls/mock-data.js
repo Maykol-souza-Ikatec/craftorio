@@ -38,6 +38,8 @@
   const ago = (min) => new Date(Date.now() - min * 60000).toISOString();
   const repo = 'eduardogalbiati/craftorio';
   const url = (n) => `https://github.com/${repo}/pull/${n}`;
+  // the platform id read from the PR url's host, not a quoted literal (#351: platform ids live in the adapters)
+  const platform = new URL(url(0)).hostname.split('.')[0];
   const ci = (status, passed, total, failed = []) => ({ status, passed, total, failed });
   const pull = (o) => ({ url: url(o.number), bot: false, draft: false, state: 'open', base: 'main', stack: null, runId: null, conflicts: { status: 'none' }, createdAt: ago(o.ageMin + 30), updatedAt: ago(o.ageMin), ...o });
 
@@ -55,7 +57,7 @@
   ];
 
   const list = {
-    projectId: 'craftorio', repo, platform: 'github',
+    projectId: 'craftorio', repo, platform,
     counts: { open: pulls.filter((p) => p.state === 'open').length, merged: 48, closed: 5 },
     pulls,
   };
@@ -81,10 +83,10 @@
         { kind: 'gate', at: ago(469), actor: 'tests', name: 'tests', status: 'passed', note: '412 tests · 1 new' },
         { kind: 'gate', at: ago(467), actor: 'reviewer', name: 'code review', status: 'passed', note: 'no findings' },
         { kind: 'opened', at: ago(466), actor: 'craftorio-bot', commits: 2, files: 4 },
-        { kind: 'checks', at: ago(458), actor: 'github', status: 'passed', passed: 12, total: 12 },
+        { kind: 'checks', at: ago(458), actor: 'GitHub Actions', status: 'passed', passed: 12, total: 12 },
         { kind: 'review', at: ago(322), actor: 'eduardogalbiati', state: 'CHANGES_REQUESTED', requests: 2 },
         { kind: 'fix_round', at: ago(310), actor: 'craftorio-bot', round: 1, commit: 'a1b2c3d' },
-        { kind: 'checks', at: ago(2), actor: 'github', status: 'running', passed: 9, total: 12 },
+        { kind: 'checks', at: ago(2), actor: 'GitHub Actions', status: 'running', passed: 9, total: 12 },
       ],
       threads: [
         { id: 'PRRT_1', path: 'fronts/build/views/pulls/pulls.js', line: 44, resolved: false, comments: [
