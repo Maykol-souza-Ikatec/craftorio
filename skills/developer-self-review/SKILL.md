@@ -18,10 +18,9 @@ Before your last message, the reviewer's checks on your diff:
    your diff that answer it. A task with no file goes to `left_out` with its reason, never "done"
    (tasks of another step follow your prompt's `left_out` rule). Your summary never claims a task
    the diff does not touch.
-3. **A changeset** (#224, a repository with a `.changeset` folder): a diff that changes a
-   package's code adds `.changeset/<slug>-<issue>.md` naming each package it changed with its bump
-   level (`patch` a fix, `minor` a feature, `major` a breaking change) and one user-facing line;
-   a change of only tests or docs adds no changeset. The release notes are written from it.
+3. **A changeset** (#224, when `.changeset/` exists): a code change adds
+   `.changeset/<slug>-<issue>.md`: each changed package with its bump (`patch` fix, `minor`
+   feature, `major` breaking) and one user-facing line; tests or docs alone need none.
 
 A fix of something broken (a failing test, check or build, a delegated fix) follows the
 `bug-diagnosis` skill: read it from its folder below before the first change.
