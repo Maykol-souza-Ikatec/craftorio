@@ -222,7 +222,7 @@
     // #225: the PRs of every state, their state only (the list's counts)
     pullCountCommand: (target, limit) => cmd(['pr', 'list', '--repo', target, '--state', 'all', '--limit', String(limit), '--json', 'state']),
     // #225: the review and CI filters as gh's search qualifiers ('' for a value gh cannot search: the list filters it)
-    pullSearchTerms: ({ review, ci } = {}) => [
+    pullSearchTerms: (/** @type {{ review?: string, ci?: string }} */ { review, ci } = {}) => [
       { approved: 'review:approved', changes_requested: 'review:changes_requested', required: 'review:required', none: 'review:none' }[review] || '',
       { passed: 'status:success', failed: 'status:failure', running: 'status:pending' }[ci] || '',
     ].filter(Boolean),
