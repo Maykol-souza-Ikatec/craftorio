@@ -5,7 +5,8 @@
 // Spacing, the kit's tokens; Components by kind, MockupModel.kitCatalogue: the ui-kit-map's kind, else the
 // name's prefix, else Other; each kind folds, its variants are leaves) and a pane on the right:
 // - Overview / a kind: a gallery of fitted samples, each a sandboxed iframe on the kit's gallery page in
-//   its single-sample mode (mockup://<id>/kit/components.html?only=<slug>&size=&bg=project): small kinds
+//   its single-sample mode (mockup://<id>/kit/components.html?only=<slug>&size=&bg=project; #195 in a
+//   browser the engine's /mockup/<id>/… route, MockupModel.mockupUrl): small kinds
 //   compact and centred, cards and forms ~460 px, layouts full width drawn at 1280 px and scaled down,
 //   capped with a fade. The page posts { type: 'kit:size', height } and the frame takes that height (times
 //   its scale): no scrollbar, no name or path inside the frame;
@@ -46,7 +47,8 @@
   const frameSrc = (projectId, c, /** @type {FrameLook} */ { size, bg = 'project', state = 'normal' } = {}) => {
     const q = new URLSearchParams({ only: c.slug, size: size || c.size, bg });
     if (state && state !== 'normal') q.set('state', state);
-    return `mockup://${encodeURIComponent(projectId)}/kit/components.html?${q}`;
+    // #195 the engine's /mockup/ route in a browser or a remote desktop window, else mockup://
+    return M().mockupUrl(projectId, 'kit/components.html', `?${q}`, api.platform === 'browser');
   };
   const frame = (projectId, c, /** @type {FrameOptions} */ { rw = 0, cap = 0, size, bg, state, stage = false } = {}) => `
     <div class="mk-fit mk-fit-${esc(size || c.size)}${stage ? ' mk-fit-stage' : ''}">

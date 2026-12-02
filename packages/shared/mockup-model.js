@@ -24,6 +24,7 @@
 // #194 the designer's model: DEFAULT_DESIGNER_MODEL (claude-fable-5-2, a new or recreated screen) and
 // estimateCost(action, { provider, model }) (the action's range scaled to the chosen model's assumed price, MODEL_FACTOR /
 // PROVIDER_FACTOR), defaultDesignerModel(providerId, models) (a CLI's model when none was chosen).
+// #195 mockupUrl(projectId, path, query, browser): the engine's /mockup/ route in a browser, else mockup://.
 // Browser: window.MockupModel; Node: module.exports. The domain is packages/engine/fronts/plan/domains/mockups.js.
 (function (root) {
   'use strict';
@@ -510,6 +511,14 @@
     return name ? `var(${name})` : '#ffffff';
   }
 
+  // #195 the address of a file of a project's mockups folder: in a browser (or the remote desktop's window)
+  // the engine's route /mockup/<id>/<path> on the page's origin (the session's token, never in the address),
+  // else the desktop's mockup:// protocol. `path` comes encoded by the caller; `query` starts with '?' or is empty.
+  function mockupUrl(projectId, path, query = '', browser = false) {
+    const base = browser ? `/mockup/${encodeURIComponent(projectId)}` : `mockup://${encodeURIComponent(projectId)}`;
+    return `${base}/${String(path || '').replace(/^\/+/, '')}${query || ''}`;
+  }
+
   const api = {
     ACTIONS: Object.keys(COSTS),
     KIT_KINDS,
@@ -533,6 +542,7 @@
     flowTarget,
     frozenThumbnail,
     lintMockup,
+    mockupUrl,
     normalizeFlow,
     parseAttachmentName,
     parseDesignerReply,

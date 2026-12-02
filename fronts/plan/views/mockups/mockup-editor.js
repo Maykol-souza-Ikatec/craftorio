@@ -46,6 +46,10 @@
 // Delete (mockups:delete-screen); Open run asks the main window ('mockups:open-run').
 // #837: the components badge says whether the screen uses the project's live Storybook components or the
 // static kit (meta.json `components`); Share a live link stays disabled until the security review (#466–#470).
+// #195 a remote engine: the canvas and Compare frames load from the engine's /mockup/<id>/… route
+// (MockupModel.mockupUrl) when api.platform is 'browser'; mount(el, { projectId, slug, navigate, close }) and
+// unmount() serve the in-page editor of a browser (mockups.js), whose handoffs go to `navigate` instead of
+// the main window; a remote desktop window (window.desktopCapture) crops the selected regions itself.
 // Uses app.js globals at call time (esc, api, errMsg, showToast, fmtCost), AgentChat, MockupModel.
 (() => {
   const query = () => { try { return new URLSearchParams(window.location?.search || ''); } catch { return new URLSearchParams(); } };
@@ -68,12 +72,17 @@
     // #194 screenModel: the screen's own { provider, model } (null before #194); loaderEstimate: the service's
     // generate-screen estimate for it, shown by the first version's loader
     loaderEstimate: null, screenModel: null,
+    // #195 the in-page editor's handoff handler and its close (null in the editor window)
+    navigate: null, close: null,
   };
   const frames = () => window.MockupModel.FRAMES;
   const money = (n) => (window.I18n?.formatCost ? window.I18n.formatCost(n) : `$${(Number(n) || 0).toFixed(2)}`);
   const q = (sel) => ed.root?.querySelector(sel) || null;
-  const screenUrl = (query) => `mockup://${encodeURIComponent(ed.projectId)}/screens/${encodeURIComponent(ed.slug)}/index.html${query}`;
+  // #195 the engine's /mockup/ route in a browser or a remote desktop window, else mockup://
+  const screenUrl = (query) => window.MockupModel.mockupUrl(ed.projectId, `screens/${encodeURIComponent(ed.slug)}/index.html`, query, api.platform === 'browser');
   const canvasUrl = (bust) => screenUrl(bust ? `?v=${encodeURIComponent(bust)}` : '');
+  // #195 a handoff to the main window; the in-page editor (a browser) has no main window: its own page handles it
+  const toMain = (msg) => (ed.navigate ? ed.navigate(msg) : api.navigateMainWindow?.(msg));
 
   function markup() {
     const seg = frames().map((f) => `<button type="button" data-mockup-frame="${esc(f.id)}" aria-pressed="${f.id === ed.frame}" class="${f.id === ed.frame ? 'active' : ''}">${esc(f.label)} <span class="muted mono">${f.width}</span></button>`).join('');
@@ -535,7 +544,7 @@
   }
 
   const openDesignerRun = () => {
-    if (ed.designer?.runId) api.navigateMainWindow?.({ name: 'mockups:open-run', target: { runId: ed.designer.runId } });
+    if (ed.designer?.runId) toMain({ name: 'mockups:open-run', target: { runId: ed.designer.runId } });
   };
   async function retryScreen() {
     if (ed.retrying) return; // one paid run per click
@@ -554,7 +563,7 @@
     try {
       await api.deleteMockupScreen(ed.projectId, ed.slug);
       showToast(t('mockups.deleted_screen', { title }), ed.slug);
-      window.close?.();
+      if (ed.close) ed.close(); else window.close?.();
     } catch (e) { errorLine(errMsg(e)); }
   }
 
@@ -720,9 +729,34 @@
     if (!commit) return;
     try {
       const frozen = await api.freezeMockupVersion(ed.projectId, ed.slug, commit);
-      await api.navigateMainWindow?.({ name: 'mockups:start-run', target: { projectId: ed.projectId, inputs: { mockup: frozen?.dir || '' } } });
+      await toMain({ name: 'mockups:start-run', target: { projectId: ed.projectId, inputs: { mockup: frozen?.dir || '' } } });
       showToast(t('mockups.start_run_opened'), String(commit).slice(0, 7));
     } catch (e) { errorLine(errMsg(e)); }
+  }
+
+  // #195 a remote desktop window (window.desktopCapture, remote-window-preload.js) has no host on the engine to
+  // capture it: the page captures itself and crops each box here (regions[i].data, a PNG data URL, which
+  // mockups:crops keeps as is). Elsewhere (local: the host captures; a browser: placeholders) regions go unchanged.
+  async function cropInPage(regions) {
+    const capture = window.desktopCapture?.capturePage;
+    if (typeof capture !== 'function' || typeof Image !== 'function') return regions;
+    try {
+      const shot = await capture();
+      if (!shot) return regions;
+      const img = new Image();
+      await new Promise((ok, ko) => { img.onload = ok; img.onerror = ko; img.src = shot; });
+      const scale = (img.naturalWidth || img.width) / (window.innerWidth || img.naturalWidth || img.width || 1) || 1;
+      return regions.map((r) => {
+        if (!r.box) return r;
+        const [x, y, w, h] = r.box.map((n) => Math.max(0, Math.round(n * scale)));
+        if (!w || !h) return r;
+        const c = window.document.createElement('canvas');
+        c.width = w;
+        c.height = h;
+        c.getContext('2d').drawImage(img, x, y, w, h, 0, 0, w, h);
+        return { ...r, data: c.toDataURL('image/png') };
+      });
+    } catch { return regions; }
   }
 
   // the selected regions cropped (mockups:crops), then the main window's #258 commit dialog with them
@@ -734,9 +768,9 @@
       // the inspector's box is in the canvas' coordinates: the host captures the window's
       const at = q('#mockup-canvas')?.getBoundingClientRect?.() || { left: 0, top: 0 };
       const inWindow = (b) => (Array.isArray(b) && b.length === 4 ? [b[0] + (at.left || 0), b[1] + (at.top || 0), b[2], b[3]] : null);
-      const regions = ed.selection.map((s) => ({ mid: s.mid, box: inWindow(s.box) }));
+      const regions = await cropInPage(ed.selection.map((s) => ({ mid: s.mid, box: inWindow(s.box) })));
       const crops = await api.saveMockupCrops(ed.projectId, ed.slug, commit, regions);
-      await api.navigateMainWindow?.({ name: 'mockups:prepare-issues', target: { projectId: ed.projectId, slug: ed.slug, commit, crops } });
+      await toMain({ name: 'mockups:prepare-issues', target: { projectId: ed.projectId, slug: ed.slug, commit, crops } });
       errorLine('');
     } catch (e) { errorLine(errMsg(e)); }
   }
@@ -780,8 +814,28 @@
     if (e.target.id === 'mockup-flow-select') chooseFlow(e.target.value);
   }
 
-  function mount(el) {
+  // the page-wide listeners, registered once whatever the number of mounts (#195: the in-page editor mounts
+  // again at each Open); each answers only while an editor is mounted
+  let wired = false;
+  function wireOnce() {
+    if (wired) return;
+    wired = true;
+    window.addEventListener('message', onMessage);
+    api.onMockupsWindowShow?.((m) => { if (ed.root && m?.projectId && m?.slug) load(m.projectId, m.slug); });
+    // a real designer run ends: its version is in the folder
+    api.onEvent?.((ev) => { if (['workflow.finished', 'run.finished'].includes(ev?.type) && ed.root && ed.slug) load(ed.projectId, ed.slug, { bust: String(Date.now()) }); });
+    // #273 the chat's message times follow the zone once it is loaded or changed (its controls redrawn too:
+    // the #192 lock while the designer draws holds)
+    window.TimeZone?.onChange?.(() => ed.chat?.setMessages(ed.history));
+  }
+
+  // el: where the editor draws. The window's page reads the screen from its query; #195 the in-page editor
+  // passes { projectId, slug, navigate (its handoffs, in place of the main window), close (after Delete) }
+  function mount(el, { projectId, slug, navigate, close } = {}) {
+    if (ed.root) unmount();
     ed.root = el;
+    ed.navigate = typeof navigate === 'function' ? navigate : null;
+    ed.close = typeof close === 'function' ? close : null;
     ed.frame = window.MockupModel.DEFAULT_FRAME;
     el.innerHTML = markup();
     el.addEventListener('click', onClick);
@@ -789,16 +843,20 @@
     q('#mockup-name-form').addEventListener('submit', submitName);
     q('#mockup-attach-form').addEventListener('submit', submitAttach);
     q('#mockup-canvas').addEventListener('load', postMode);
-    window.addEventListener('message', onMessage);
+    wireOnce();
     mountChat();
     applyFrame();
-    load(query().get('project'), query().get('slug'));
-    api.onMockupsWindowShow?.((m) => { if (m?.projectId && m?.slug) load(m.projectId, m.slug); });
-    // a real designer run ends: its version is in the folder
-    api.onEvent?.((ev) => { if (['workflow.finished', 'run.finished'].includes(ev?.type) && ed.slug) load(ed.projectId, ed.slug, { bust: String(Date.now()) }); });
-    // #273 the chat's message times follow the zone once it is loaded or changed (its controls redrawn too:
-    // the #192 lock while the designer draws holds)
-    window.TimeZone?.onChange?.(() => ed.chat?.setMessages(ed.history));
+    load(projectId ?? query().get('project'), slug ?? query().get('slug'));
+  }
+
+  // #195 the in-page editor closed: its listeners and timer go, the page-wide ones stay quiet
+  function unmount() {
+    const el = ed.root;
+    if (!el) return;
+    el.removeEventListener('click', onClick);
+    el.removeEventListener('change', onChange);
+    if (ed.tick) { clearInterval(ed.tick); ed.tick = null; }
+    Object.assign(ed, { root: null, chat: null, navigate: null, close: null, projectId: null, slug: null, selection: [], compare: null, flow: null, designer: null });
   }
 
   if (window.document?.addEventListener) {
@@ -812,5 +870,9 @@
     });
   }
 
-  window.MockupEditor = { isWindowPage, mount };
+  window.MockupEditor = {
+    isWindowPage,
+    mount,
+    unmount,
+  };
 })();

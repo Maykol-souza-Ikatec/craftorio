@@ -25,7 +25,11 @@
 // mockups-export-repo, mockups-export-repo-dialog, mockups-export-repo-screen, mockups-export-repo-official,
 // mockups-export-repo-submit, mockups-source-dialog (#191; the Kit tab's own ids are in mockups-kit.js),
 // mockups-kit-badge, mockups-kit-loader, mockups-kit-open-run, mockups-kit-warning, mockups-kit-retry (#189),
-// mockup-card-drawing, mockup-card-failed, mockup-card-retry, mockup-card-delete (#192).
+// mockup-card-drawing, mockup-card-failed, mockup-card-retry, mockup-card-delete (#192),
+// mockup-editor-page, mockup-editor-close (#195).
+// #195: where mockups:open-editor answers { opened: false, reason: 'no-host' } (a browser on the engine's
+// server: no window to open), Open shows the editor inside the page (openInPage: full screen over the shell,
+// MockupEditor.mount, Close back to the gallery); 'refused' is an error line.
 // #189: while the project's ui-kit-map run maps the kit's components (runs:active, or mockups:kit's mapRun)
 // the badge reads "Mapping components" and a large loader (elapsed time, Open run) replaces the empty
 // gallery and the Kit tab; its end (workflow.finished, or the few-second poll) refreshes the screen; a
@@ -400,11 +404,53 @@
     } catch (e) { errorLine(errMsg(e)); }
   }
 
+  // #195 Open: the editor window (the desktop app, local or remote engine); where the engine has no window
+  // to open (a browser on the server), the editor inside this page; a refusal is an error
   async function openEditor(slug) {
     try {
       const out = await api.openMockupEditor(mk.projectId, slug);
-      if (out && out.opened === false) showToast(t('mockups.editor_desktop_only'), slug);
+      if (out?.opened !== false) return;
+      if (out.reason === 'refused') errorLine(t('mockups.editor_refused'));
+      else openInPage(slug);
     } catch (e) { errorLine(errMsg(e)); }
+  }
+
+  // #195 the in-page editor: a full screen view over the shell (body.mockup-editor-open), the same editor
+  // (MockupEditor.mount) and Close back to the gallery; its handoffs (start a run, prepare issues, open a run)
+  // close it and run here (AgentsWindow.navigated: no main window to ask)
+  function openInPage(slug) {
+    closeInPage();
+    const wrap = document.createElement('div');
+    wrap.innerHTML = `
+      <div id="mockup-editor-page" class="mockup-editor-page" data-testid="mockup-editor-page" role="dialog" aria-modal="true" aria-label="${esc(t('mockups.editor_page'))}">
+        <div class="mockup-editor-page-bar">
+          <span class="muted small">${esc(t('mockups.editor_page'))}</span>
+          <button type="button" class="btn sm ghost" data-testid="mockup-editor-close" data-mockup-editor-close>${esc(t('common.close'))}</button>
+        </div>
+        <div id="mockup-editor-page-body" class="mockup-editor-page-body"></div>
+      </div>`;
+    document.body.appendChild(wrap);
+    mk.editorWrap = wrap;
+    const pageEl = document.getElementById('mockup-editor-page');
+    const host = document.getElementById('mockup-editor-page-body');
+    pageEl.onclick = (e) => { if (e.target?.closest?.('[data-mockup-editor-close]')) closeInPage(); };
+    document.body.classList.add('mockup-editor-open');
+    window.MockupEditor?.mount(host, {
+      projectId: mk.projectId,
+      slug,
+      navigate: (m) => { closeInPage(); window.AgentsWindow?.navigated?.(m); },
+      close: () => { closeInPage(); refresh(); },
+    });
+    pageEl.querySelector('[data-mockup-editor-close]')?.focus?.({ preventScroll: true });
+  }
+
+  function closeInPage() {
+    if (!mk.editorWrap) return;
+    window.MockupEditor?.unmount?.();
+    document.getElementById('mockup-editor-page')?.remove();
+    mk.editorWrap.remove();
+    mk.editorWrap = null;
+    document.body.classList.remove('mockup-editor-open');
   }
 
   // the New mockup dialog, or (#836) its recreate mode: a page of the running app, an optional url

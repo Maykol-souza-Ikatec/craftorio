@@ -139,6 +139,11 @@
 /* the editor window */
 body.mockup-window-page > .shell { display: none; }
 #mockup-editor-root { position: fixed; inset: 0; }
+/* #195 the in-page editor of a browser: full screen over the shell, a slim bar with Close */
+body.mockup-editor-open > .shell { display: none; }
+.mockup-editor-page { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; background: var(--bg); }
+.mockup-editor-page-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 14px; border-bottom: 1px solid var(--border); background: var(--panel); }
+.mockup-editor-page-body { flex: 1; min-height: 0; }
 .mockup-editor { display: flex; flex-direction: column; height: 100%; background: var(--bg); color: var(--text); }
 .mockup-editor-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 14px; border-bottom: 1px solid var(--border); background: var(--panel); }
 .mockup-editor-title { display: flex; align-items: center; gap: 8px; min-width: 0; }
