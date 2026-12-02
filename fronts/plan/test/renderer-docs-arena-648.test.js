@@ -99,7 +99,8 @@ test('#648 a new item with "Several writers" on starts write-doc with the chosen
   const starts = app.callsTo('startRun');
   assert.equal(starts.length, 1);
   assert.equal(starts[0][0].file, 'write-doc.yaml');
-  assert.equal(starts[0][0].inputs.item, 'export-runs-as-csv');
+  // #182: a new item's folder starts with its creation date (YYYY-MM-DD-<name>)
+  assert.match(starts[0][0].inputs.item, /^\d{4}-\d{2}-\d{2}-export-runs-as-csv$/);
   assert.equal(starts[0][0].inputs.writers, '4');
 });
 

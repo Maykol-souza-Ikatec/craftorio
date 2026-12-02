@@ -73,9 +73,10 @@ test('#648 card.item is the work item folder named after the card\'s title (writ
   const { dir } = tmp(t);
   const d = load();
   const card = d.createCard(dir, P, { title: 'Exportação de runs em CSV', text: 'x' });
-  assert.equal(d.renderAutomationInputs(dir, P, card.id, { item: '{{ card.item }}' }).item, 'exportacao-de-runs-em-csv');
+  assert.match(d.renderAutomationInputs(dir, P, card.id, { item: '{{ card.item }}' }).item, /^\d{4}-\d{2}-\d{2}-exportacao-de-runs-em-csv$/);
   const bare = d.createCard(dir, P, { title: '!!!', text: 'x' });
-  assert.equal(d.renderAutomationInputs(dir, P, bare.id, { item: '{{ card.item }}' }).item, `card-${bare.id}`);
+  // #182: the folder starts with its creation date (YYYY-MM-DD-<name>)
+  assert.match(d.renderAutomationInputs(dir, P, bare.id, { item: '{{ card.item }}' }).item, new RegExp(`^\\d{4}-\\d{2}-\\d{2}-card-${bare.id}$`));
 });
 
 test('the attachments input holds the card\'s text attachments, never an image', (t) => {

@@ -689,6 +689,68 @@ Then('the item {string} is not shown as done', async ({ e2e }, title) => {
   await expect(row.getByTestId('docs-item-done')).toHaveCount(0);
 });
 
+// ---- #182: dated folders, docs/work/YYYY-MM-DD-<name>/ ------------------------------------------------
+// Assumes these data-testids (the developer adds them):
+//   docs-item-date   inside a docs-item row: the item's creation date (its folder's YYYY-MM-DD) formatted in
+//                    the interface language (uiLocale: en → en-US "11/29/2026", pt-BR "29/11/2026"), its
+//                    text only the date
+//   docs-sort        the Items list's sort control, a <select> (role=combobox) in <main> with the option
+//                    "Newest first" (newest creation date at the top)
+// A row's data-item stays its folder's name (the dated one); docs-item-title shows the name without the date.
+// The dated items are seeded with the #696 step (an accepted intent in the folder given).
+
+const DATED = /^(\d{4})-(\d{2})-(\d{2})-/;
+const anyDate = /\d{4}-\d{2}-\d{2}/;
+const isoDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+Then('the item {string} shows its name {string} without the date of its folder', async ({ e2e }, title, name) => {
+  const row = item(e2e.window, title);
+  await expect(row).toHaveCount(1, { timeout: RUN_TIMEOUT });
+  await expect(row).toHaveAttribute('data-item', DATED);
+  const shown = row.getByTestId('docs-item-title');
+  await expect(shown).toHaveText(new RegExp(`^\\s*${escapeRe(name)}\\s*$`));
+  await expect(shown).not.toContainText(anyDate);
+});
+
+Then('the item {string} shows the date {string}', async ({ e2e }, title, date) => {
+  const row = item(e2e.window, title);
+  await expect(row).toHaveCount(1, { timeout: RUN_TIMEOUT });
+  await expect(row.getByTestId('docs-item-date')).toHaveText(new RegExp(`^\\s*${escapeRe(date)}\\s*$`));
+});
+
+When('I sort the items by {string}', async ({ e2e }, order) => {
+  const sort = e2e.window.getByRole('main').getByTestId('docs-sort');
+  await expect(sort).toBeVisible({ timeout: RUN_TIMEOUT });
+  await sort.selectOption({ label: order });
+  await expect(sort.locator('option:checked')).toHaveText(order);
+});
+
+// the given items, in this order, among the rows ("A, B, C"); other rows may sit between them
+Then('the items are listed in the order {string}', async ({ e2e }, names) => {
+  const page = e2e.window;
+  const expected = listOf(names);
+  for (const name of expected) await expect(item(page, name)).toHaveCount(1, { timeout: RUN_TIMEOUT });
+  await expect.poll(async () => {
+    const titles = (await page.getByTestId('docs-item').getByTestId('docs-item-title').allTextContents()).map((t) => t.trim());
+    return titles.filter((t) => expected.includes(t));
+  }, { message: `the items read ${names}` }).toEqual(expected);
+});
+
+// the row of the folder <date>-<slug of the title>, the date today's (local, or UTC around midnight), shown
+// in the interface language (English: en-US, M/D/YYYY)
+Then('the new item {string} is listed with today\'s date', async ({ e2e }, title) => {
+  const row = e2e.window.locator(`[data-testid="docs-item"][data-item$="-${slugOf(title)}"]`);
+  await expect(row).toHaveCount(1, { timeout: RUN_TIMEOUT });
+  const folder = await row.getAttribute('data-item');
+  const m = DATED.exec(folder || '');
+  expect(m, `the new item's folder "${folder}" starts with its date`).toBeTruthy();
+  const now = new Date();
+  const today = [isoDay(now), now.toISOString().slice(0, 10)];
+  expect(today, `the folder "${folder}" carries today's date`).toContain(`${m[1]}-${m[2]}-${m[3]}`);
+  await expect(row.getByTestId('docs-item-title')).not.toContainText(anyDate);
+  await expect(row.getByTestId('docs-item-date')).toHaveText(new RegExp(`^\\s*${Number(m[2])}/${Number(m[3])}/${m[1]}\\s*$`));
+});
+
 const SDLC_NAMES = ['Plan', 'Design', 'Build', 'Test', 'Deploy', 'Maintain'];
 
 Then('the item {string} shows the stages {string} all done', async ({ e2e }, title, names) => {
