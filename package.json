@@ -56,6 +56,7 @@
     "test:coverage": "node scripts/test.js --experimental-test-coverage",
     "test:e2e": "node scripts/e2e.js",
     "test:e2e:exploratory": "node scripts/e2e.js --exploratory",
+    "test:e2e:exploratory:night": "node scripts/exploratory/night.js",
     "test:e2e:update": "node scripts/e2e.js -- --update-snapshots",
     "test:engine": "node scripts/run.js --mock --auto-approve --task \"Engine test\"",
     "test:root": "node scripts/test.js --workspace .",

@@ -397,7 +397,8 @@ steps:
         on_exhausted: regression_failed
 
   # #222: the exploratory suite (the owner's onboarding battery as @exploratory scenarios, simulation
-  # only), once the whole E2E suite is green: it never runs in a run's E2E step, only here (and at night).
+  # only), once the whole E2E suite is green: it never runs in a run's E2E step, only here (and at night,
+  # without blocking: scripts/exploratory/night.js files an issue when red).
   # A failure blocks the release like any red suite: it goes to the fix round.
   - id: exploratory
     display: Exploratory scenarios
