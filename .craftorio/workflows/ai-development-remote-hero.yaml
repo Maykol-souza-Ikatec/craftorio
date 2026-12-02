@@ -2482,7 +2482,7 @@ steps:
       {% filter translated('engine.check_environment_message') %}No developer round was counted. Fix the environment, then try again: the rule checks run again.{% endfilter %}{% endif %}
     environment: rule_check
     choices:
-      - { id: retry, label: "Try again", label_key: engine.check_environment_retry, help: "{% if previous_step == 'suite' %}Runs the test suite again, once the dependencies are installed.{% else %}Runs the rule checks again, once the dependencies are installed.{% endif %}", help_key: "{% if previous_step == 'suite' %}engine.check_environment_suite_retry_help{% else %}engine.check_environment_retry_help{% endif %}" }
+      - { id: retry, label: "Try again", label_key: engine.check_environment_retry, help: "{% if previous_step == 'suite' %}Runs the test suite again, once the dependencies are installed.{% else %}Runs the rule checks again, once the dependencies are installed.{% endif %}", help_key: "engine.check_environment_retry_help{% if previous_step == 'suite' %}_suite{% endif %}" }
       - { id: stop,  label: "Stop the run as failed", label_key: engine.check_environment_stop, help: "Ends the run as failed; its branch keeps the work to resume it.", help_key: engine.check_environment_stop_help }
     transitions:
       - when: "choice == 'stop'"
