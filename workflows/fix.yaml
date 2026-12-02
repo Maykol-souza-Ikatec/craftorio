@@ -359,10 +359,12 @@ steps:
     transitions:
       # #81: decided when the run started (no test command given or found: `no_test_command`), so the
       # suite step is skipped and the verification runs; no_tests: ask still goes through the suite
-      - when: "output.approved and no_test_command and inputs.no_tests != 'ask'"
+      # #203: a blocking security finding (critical or high, high confidence, an exploit) goes back to
+      # develop like a rejection; the non-blocking notes never stop the run
+      - when: "output.approved and not ((output.security_findings or []) | security_blockers | length) and no_test_command and inputs.no_tests != 'ask'"
         goto: verify_change
         set: { tested: "no test command" }
-      - when: "output.approved"
+      - when: "output.approved and not ((output.security_findings or []) | security_blockers | length)"
         goto: suite
       - when: "true"
         goto: develop
@@ -519,6 +521,11 @@ outputs:
     type: string
     description: The PR/MR the remote mode opened; empty in local mode.
     value: "{{ steps.ci.output.pr_url if steps.ci.output and steps.ci.output.pr_url else '' }}"
+  # #203: the code review's non-blocking security findings (skills/security-review), for the run summary
+  security_notes:
+    type: string
+    description: "The code review's non-blocking security findings (CWE, severity, file:line, fix); empty when the review found none."
+    value: "{% set sn = steps | review_security_findings | security_notes %}{% if sn | length %}Security notes:{% for n in sn %}\n- {{ n.cwe }} ({{ n.severity }}, {{ n.confidence }} confidence) {{ n.file }}{% if n.line %}:{{ n.line }}{% endif %}: {{ n.fix }}{% endfor %}{% endif %}"
   evidence:
     type: object
     description: "The run's evidence (suite, e2e, screenshots, axe) for the post-flow's test.md row; a fix runs no E2E, screenshots or axe."

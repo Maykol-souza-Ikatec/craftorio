@@ -7,6 +7,7 @@
 //   version when both name one), a secret by file, line and commit, a code finding by rule, file and line. Each
 //   tool's report is kept apart (`reports`), so the merged fields follow what the tools say now; a finding no
 //   tool reports any more is fixed (`fixedAt`), and comes back if one reports it again.
+// - applyReview (#203) adds the code review's non-blocking security notes as code findings "from the review".
 // - acceptRisk / reopen: the owner's "risk accepted", with a reason and an end date; it ends by itself at
 //   that date, or before when the finding's severity rises above the accepted one.
 // - setFiled records the issue a finding was filed as; noteDone when that issue closed or its PR merged (the
@@ -21,6 +22,7 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const reviewGate = require('./review-gate');
 const { compareVersions, isMajorUpgrade, SEVERITIES } = require('./security-parsers');
 
 const VERSION = 1;
@@ -163,6 +165,37 @@ function applyRun(state, { toolId, raws, runStamp, now = new Date(), meta = {} }
   return state;
 }
 
+/**
+ * #203: adds the code review's non-blocking security findings (review-gate.js notes: a blocker goes back to the
+ * developer, never here) as code findings "from the review" (`source: 'review'`, the CWE as rule and id). The same
+ * note from two review rounds is one finding (idOf/sameFinding); no tool reports it, so applyRun never marks it
+ * fixed. #158: `private` unless the repository is known to be private (a public or unknown one never gets a public
+ * issue). Returns the state.
+ * @param {State} state
+ * @param {{ findings: any[] | null, runId?: string | null, visibility?: string | null, now?: Date }} review
+ */
+function applyReview(state, { findings, runId = null, visibility = null, now = new Date() }) {
+  const at = now.toISOString();
+  for (const note of reviewGate.notes(findings)) {
+    const cwe = String(note.cwe || '').trim();
+    const raw = { kind: 'code', rule: cwe, file: String(note.file || ''), line: Number.isInteger(note.line) ? note.line : 0 };
+    const known = Object.values(state.findings).find((x) => sameFinding(x, raw));
+    const f = known || { id: idOf(raw), ...raw, reports: {}, firstSeen: at, firstRun: state.lastRun, tools: [] };
+    state.findings[f.id] = {
+      ...f,
+      source: f.source || 'review',
+      ids: [...new Set([...(f.ids || []), cwe].filter(Boolean))],
+      severity: SEVERITIES.includes(note.severity) ? note.severity : (f.severity || 'medium'),
+      title: f.title || `${cwe} in ${raw.file}`.trim(),
+      fix: String(note.fix || f.fix || ''),
+      runId: runId || f.runId || null,
+      private: visibility !== 'private',
+      lastSeen: at,
+    };
+  }
+  return state;
+}
+
 /** Records that tool `toolId` failed now: its earlier findings stay as they are. */
 function applyFailure(state, { toolId, error, now = new Date(), meta = {} }) {
   const before = state.tools[toolId] || {};
@@ -283,6 +316,7 @@ function view(state, { now = new Date(), filedOf = (x) => x } = {}) {
 module.exports = {
   acceptRisk,
   applyFailure,
+  applyReview,
   applyRun,
   emptyState,
   fixGroupOf,

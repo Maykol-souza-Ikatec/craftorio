@@ -3,7 +3,7 @@
 // (`render`, autoescape off) with the filters the workflows use (`to_yaml`, `to_json`, `shuffle(seed)`,
 // `clamp(lo, hi)`, `version_major`, `github_repo`, `pr_url`, `shell_quote`, `git_commits`, `commits_ahead`, `git_log_stat`, `git_tags`, `project_version`,
 // `filed_issues`, `developer_gaps`, `developer_output`, `e2e_scenarios`, `suite_failures`, `missing_test_ids`, `ui_files`, `acceptance_findings`, `light_path`, `screen_not_reviewed`, `check_command`, `checks_off`, `expected_docs`, `issue_numbers`,
-// `issue_lines`, `one_line`, `secret_findings`, `secret_review`, `suite_lines`, `tests_plan_text`, `translated`), `evalExpr` for `when:` conditions, and `testsPlan` (the
+// `issue_lines`, `one_line`, `review_security_findings`, `security_blockers`, `security_notes`, `secret_findings`, `secret_review`, `suite_lines`, `tests_plan_text`, `translated`), `evalExpr` for `when:` conditions, and `testsPlan` (the
 // unit/E2E test inputs as the templates read them). Pure: no run state. nunjucks has no sandbox: the
 // loader's checks (`SHELL_SAFE_FILTERS`, `UNSAFE_TEMPLATE_NAMES`, #469, #474) keep templates safe.
 
@@ -25,6 +25,7 @@ const gateSummary = require('../gate-summary');
 const { lightPath } = require('../light-path');
 const { majorOf } = require('../../domains/security/security-parsers');
 const { projectVersion } = require('../project-version');
+const reviewGate = require('../../domains/security/review-gate');
 const scenarios = require('../scenarios');
 const secretScan = require('../secret-scan');
 const suiteStep = require('../suite-step');
@@ -241,6 +242,15 @@ tpl.addFilter('acceptance_findings', (findings, acc) => {
   const files = new Set([...(acc.tests_added || []), ...(acc.e2e_files || [])].map(findingPath).filter(Boolean));
   return findings.filter((f) => f && files.has(findingPath(f.file)));
 });
+
+// #203: the review's security findings split by the gate rule (packages/engine/domains/security/review-gate.js):
+// the blockers send the run back like a changes-requested review, the notes never block (the next review round,
+// the PR body, the run summary); `review_security_findings` reads them from the run's review step. [] for none.
+//   when: "(output.security_findings or []) | security_blockers | length"
+//   {% set notes = steps | review_security_findings | security_notes %}
+tpl.addFilter('security_blockers', (findings) => reviewGate.blockers(findings));
+tpl.addFilter('security_notes', (findings) => reviewGate.notes(findings));
+tpl.addFilter('review_security_findings', (steps) => reviewGate.reviewFindings(steps));
 
 // #148: the run takes the light path (packages/engine/engine/light-path.js): no warm-up, screenshots,
 // build nor evidence for a small issue whose change touches no UI folder (`vars.light_path: full` once

@@ -346,8 +346,9 @@ steps:
       {% endfor %}{% endif %}{% elif previous_step in ['dependency_check', 'dependency_found'] %}{{ steps.dependency_check.output | dependency_findings }}
       {% elif previous_step == 'dependency_gate' %}The owner refused the new dependencies (#166): remove them from the manifest and the lock file, use an existing dependency or the standard library instead, and commit.
       {{ steps.dependency_check.output | dependency_lines }}
-      {% elif steps.code_review.output and not steps.code_review.output.approved %}The reviewer asked for changes:
+      {% elif steps.code_review.output and (not steps.code_review.output.approved or (steps | review_security_findings | security_blockers | length)) %}The reviewer asked for changes:
       {% for f in steps.code_review.output.findings %}- {{ f }}
+      {% endfor %}{% for f in steps | review_security_findings | security_blockers %}- security (#203) {{ f.cwe }} ({{ f.severity }}) {{ f.file }}{% if f.line %}:{{ f.line }}{% endif %}: {{ f.exploit }}. Fix: {{ f.fix }}
       {% endfor %}{% elif steps.suite.output and steps.suite.output.status not in ['pass', 'not_run'] %}The test suite failed: {{ steps.suite.output.message }}
       {% endif %}Fix it.{% endif %}
       Upgrade within the dependency-audit-policy skill (no major version), regenerate the lock file with the
@@ -385,8 +386,9 @@ steps:
       {% endfor %}{% endif %}{% elif previous_step in ['dependency_check', 'dependency_found'] %}{{ steps.dependency_check.output | dependency_findings }}
       {% elif previous_step == 'dependency_gate' %}The owner refused the new dependencies (#166): remove them from the manifest and the lock file, use an existing dependency or the standard library instead, and commit.
       {{ steps.dependency_check.output | dependency_lines }}
-      {% elif steps.code_review.output and not steps.code_review.output.approved %}The reviewer asked for changes:
+      {% elif steps.code_review.output and (not steps.code_review.output.approved or (steps | review_security_findings | security_blockers | length)) %}The reviewer asked for changes:
       {% for f in steps.code_review.output.findings %}- {{ f }}
+      {% endfor %}{% for f in steps | review_security_findings | security_blockers %}- security (#203) {{ f.cwe }} ({{ f.severity }}) {{ f.file }}{% if f.line %}:{{ f.line }}{% endif %}: {{ f.exploit }}. Fix: {{ f.fix }}
       {% endfor %}{% elif steps.suite.output and steps.suite.output.status not in ['pass', 'not_run'] %}The test suite failed: {{ steps.suite.output.message }}
       {% endif %}Fix it.{% endif %}
       This run's branch is the major upgrade's own branch: nothing of it lands unless the owner takes the
@@ -478,8 +480,9 @@ steps:
       {% endfor %}{% endif %}{% elif previous_step in ['dependency_check', 'dependency_found'] %}{{ steps.dependency_check.output | dependency_findings }}
       {% elif previous_step == 'dependency_gate' %}The owner refused the new dependencies (#166): remove them from the manifest and the lock file, use an existing dependency or the standard library instead, and commit.
       {{ steps.dependency_check.output | dependency_lines }}
-      {% elif steps.code_review.output and not steps.code_review.output.approved %}The reviewer asked for changes:
+      {% elif steps.code_review.output and (not steps.code_review.output.approved or (steps | review_security_findings | security_blockers | length)) %}The reviewer asked for changes:
       {% for f in steps.code_review.output.findings %}- {{ f }}
+      {% endfor %}{% for f in steps | review_security_findings | security_blockers %}- security (#203) {{ f.cwe }} ({{ f.severity }}) {{ f.file }}{% if f.line %}:{{ f.line }}{% endif %}: {{ f.exploit }}. Fix: {{ f.fix }}
       {% endfor %}{% elif steps.suite.output and steps.suite.output.status not in ['pass', 'not_run'] %}The test suite failed: {{ steps.suite.output.message }}
       {% endif %}Fix it.{% endif %}
       The tool's rule hit is the proof: the final check runs the tool again. When the finding can be exploited
@@ -509,8 +512,9 @@ steps:
       {% endfor %}{% endif %}{% elif previous_step in ['dependency_check', 'dependency_found'] %}{{ steps.dependency_check.output | dependency_findings }}
       {% elif previous_step == 'dependency_gate' %}The owner refused the new dependencies (#166): remove them from the manifest and the lock file, use an existing dependency or the standard library instead, and commit.
       {{ steps.dependency_check.output | dependency_lines }}
-      {% elif steps.code_review.output and not steps.code_review.output.approved %}The reviewer asked for changes:
+      {% elif steps.code_review.output and (not steps.code_review.output.approved or (steps | review_security_findings | security_blockers | length)) %}The reviewer asked for changes:
       {% for f in steps.code_review.output.findings %}- {{ f }}
+      {% endfor %}{% for f in steps | review_security_findings | security_blockers %}- security (#203) {{ f.cwe }} ({{ f.severity }}) {{ f.file }}{% if f.line %}:{{ f.line }}{% endif %}: {{ f.exploit }}. Fix: {{ f.fix }}
       {% endfor %}{% elif steps.suite.output and steps.suite.output.status not in ['pass', 'not_run'] %}The test suite failed: {{ steps.suite.output.message }}
       {% endif %}Fix it.{% endif %}
       Replace the secret with an environment variable (or the project's secret store when it has one), document
@@ -540,8 +544,9 @@ steps:
       {% endfor %}{% endif %}{% elif previous_step in ['dependency_check', 'dependency_found'] %}{{ steps.dependency_check.output | dependency_findings }}
       {% elif previous_step == 'dependency_gate' %}The owner refused the new dependencies (#166): remove them from the manifest and the lock file, use an existing dependency or the standard library instead, and commit.
       {{ steps.dependency_check.output | dependency_lines }}
-      {% elif steps.code_review.output and not steps.code_review.output.approved %}The reviewer asked for changes:
+      {% elif steps.code_review.output and (not steps.code_review.output.approved or (steps | review_security_findings | security_blockers | length)) %}The reviewer asked for changes:
       {% for f in steps.code_review.output.findings %}- {{ f }}
+      {% endfor %}{% for f in steps | review_security_findings | security_blockers %}- security (#203) {{ f.cwe }} ({{ f.severity }}) {{ f.file }}{% if f.line %}:{{ f.line }}{% endif %}: {{ f.exploit }}. Fix: {{ f.fix }}
       {% endfor %}{% elif steps.suite.output and steps.suite.output.status not in ['pass', 'not_run'] %}The test suite failed: {{ steps.suite.output.message }}
       {% endif %}Fix it.{% endif %}
       Remove it (and any code that uses it), regenerate the lock file and check that no other entry of the lock
@@ -771,27 +776,36 @@ steps:
       {{ steps.dependency_check.output | dependency_review }}
       Check that it removes the finding's cause (not only what the tool matches), follows the project's
       conventions, adds no new vulnerability and never contains a secret's value. Answer approved: true when it
-      can go on; otherwise approved: false with one finding per line (file:line and what to change). Change
-      nothing yourself.
+      can go on; otherwise approved: false with one finding per line (file:line and what to change). A new
+      vulnerability goes in `security_findings` (the security-review skill). Change nothing yourself.
+      {# #203: the previous round's non-blocking security notes (skills/security-review): never a new round for them #}
+      {% set prev_notes = steps | review_security_findings | security_notes %}
+      {% if prev_notes | length %}
+      Security notes of the previous review round (non-blocking, already carried to the run summary
+      and the PR body): do not raise them again in `security_findings`. A blocking security finding
+      the fix round did not resolve is raised again.
+      {% for n in prev_notes %}- {{ n.cwe }} ({{ n.severity }}) {{ n.file }}{% if n.line %}:{{ n.line }}{% endif %}
+      {% endfor %}
+      {% endif %}
     transitions:
-      - when: "output.approved and no_test_command and inputs.no_tests != 'ask' and inputs.kind == 'secret'"
+      - when: "output.approved and not ((output.security_findings or []) | security_blockers | length) and no_test_command and inputs.no_tests != 'ask' and inputs.kind == 'secret'"
         goto: rotation_gate
         set: { tested: "no test command" }
-      - when: "output.approved and no_test_command and inputs.no_tests != 'ask' and inputs.mode != 'local' and inputs.ci != 'pr+release' and (worktree_dir | commits_ahead(inputs.base_branch)) == 0"
+      - when: "output.approved and not ((output.security_findings or []) | security_blockers | length) and no_test_command and inputs.no_tests != 'ask' and inputs.mode != 'local' and inputs.ci != 'pr+release' and (worktree_dir | commits_ahead(inputs.base_branch)) == 0"
         goto: end
         message: "Nothing to merge (already on {{ inputs.base_branch }}): the run's branch has no commit ahead of it."
-      - when: "output.approved and no_test_command and inputs.no_tests != 'ask' and inputs.mode != 'local' and inputs.ci != 'pr+release'"
+      - when: "output.approved and not ((output.security_findings or []) | security_blockers | length) and no_test_command and inputs.no_tests != 'ask' and inputs.mode != 'local' and inputs.ci != 'pr+release'"
         goto: pr_open
         set: { tested: "no test command" }
-      - when: "output.approved and no_test_command and inputs.no_tests != 'ask' and inputs.mode != 'local'"
+      - when: "output.approved and not ((output.security_findings or []) | security_blockers | length) and no_test_command and inputs.no_tests != 'ask' and inputs.mode != 'local'"
         goto: ci
         set: { tested: "no test command" }
-      - when: "output.approved and no_test_command and inputs.no_tests != 'ask'"
+      - when: "output.approved and not ((output.security_findings or []) | security_blockers | length) and no_test_command and inputs.no_tests != 'ask'"
         merge: local
         goto: push_main
         on_error: resolve_merge
         set: { tested: "no test command" }
-      - when: "output.approved"
+      - when: "output.approved and not ((output.security_findings or []) | security_blockers | length)"
         goto: suite
       - when: "inputs.kind == 'dependency' and inputs.major"
         goto: try_major

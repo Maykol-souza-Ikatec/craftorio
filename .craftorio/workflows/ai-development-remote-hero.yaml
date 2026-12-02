@@ -1054,6 +1054,13 @@ steps:
       Answer those findings in `summary` without touching the acceptance files.
       {% endif %}
       {% endif %}
+      {# #203: the security review's blockers (the security_blockers filter) send the run back even with an approval #}
+      {% set sec_blockers = steps | review_security_findings | security_blockers %}
+      {% if previous_step == 'code_review' and sec_blockers | length %}
+      The security review found these blocking security findings (critical or high, high confidence,
+      a concrete exploit): fix each one, make a new commit and answer it in `summary`:
+      {{ sec_blockers | to_yaml }}
+      {% endif %}
       {% set ui_blocking = ((steps.code_review.output.results.ui_reviewer.ui_findings if steps.code_review.output and steps.code_review.output.results and steps.code_review.output.results.ui_reviewer else none) or []) | selectattr('blocking') | list %}
       {% if previous_step == 'code_review' and vars.ui_review_sent == 'yes' and ui_blocking | length %}
       The UI Reviewer found these UI problems on the screenshots (ui-conventions and design-system
@@ -1894,6 +1901,15 @@ steps:
       {% endfor %}
       {% endif %}
       {% if inputs.e2e_tests != 'off' %}A missing baseline of a new @visual scenario (its PNG not under features/__screenshots__/ on the branch) is blocking (#696): name the file and its update command (`npm run test:e2e:update -- --grep "@issue-<n>(?![0-9])"`), never leave it as a note.{% endif %}
+      {# #203: the previous round's non-blocking security notes (skills/security-review): never a new round for them #}
+      {% set prev_notes = steps | review_security_findings | security_notes %}
+      {% if prev_notes | length %}
+      Security notes of the previous review round (non-blocking, already carried to the run summary
+      and the PR body): do not raise them again in `security_findings`. A blocking security finding
+      the fix round did not resolve is raised again.
+      {% for n in prev_notes %}- {{ n.cwe }} ({{ n.severity }}) {{ n.file }}{% if n.line %}:{{ n.line }}{% endif %}
+      {% endfor %}
+      {% endif %}
       {% endif %}
       {% if inputs.issues | length > 1 and vars.recheck != 'resolution' %}
       This run implements several issues: check the spec axis per issue, and set `issue` (its URL)
@@ -1932,6 +1948,21 @@ steps:
               line:        { type: integer }
               description: { type: string }
               issue:       { type: string }
+        # #203: the security review (skills/security-review): a critical or high finding with high
+        # confidence and a concrete exploit sends the run back (security_blockers); the rest are notes
+        security_findings:
+          type: array
+          items:
+            type: object
+            required: [cwe, severity, confidence, exploit, file, fix]
+            properties:
+              cwe:        { type: string }
+              severity:   { type: string, enum: [critical, high, medium, low] }
+              confidence: { type: string, enum: [high, medium, low] }
+              exploit:    { type: string }
+              file:       { type: string }
+              line:       { type: integer }
+              fix:        { type: string }
         # the ui_reviewer's answer (#151): the visual review of the screenshots (ui-conventions and
         # design-system skills); the reviewer leaves it out
         ui_findings:
@@ -2020,7 +2051,8 @@ steps:
       # the UI is sent back once (vars.ui_review_returned), like evidence did before #151;
       # vars.ui_review_sent: this round shows develop the blocking UI findings (set first, from the
       # flag before this round)
-      - when: "output.results.reviewer.verdict == 'changes_requested'"
+      # #203: a blocking security finding (critical or high, high confidence, an exploit) goes back too
+      - when: "output.results.reviewer.verdict == 'changes_requested' or (output.results.reviewer.security_findings or []) | security_blockers | length"
         goto: develop
         set:
           ui_review_sent: "{% if (output.results.ui_reviewer.ui_findings or []) | selectattr('blocking') | list | length and vars.ui_review_returned != 'yes' %}yes{% else %}no{% endif %}"

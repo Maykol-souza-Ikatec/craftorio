@@ -646,8 +646,9 @@ function mockScenarios(h, statuses = []) {
 }
 
 // The lists empty in a simulated answer: preexisting_failures and ui_findings unless their sequence
-// asks for one, the ui_reviewer's dismissed deterministic findings (#387) always
-const EMPTY_UNLESS_ASKED = ['preexisting_failures', 'ui_findings'];
+// asks for one, the ui_reviewer's dismissed deterministic findings (#387) always; #203: the review's
+// security_findings (a generated one would be a critical blocker and send every simulation back)
+const EMPTY_UNLESS_ASKED = ['preexisting_failures', 'security_findings', 'ui_findings'];
 const mockEmptyList = (key, h) => key === 'dismissed' || (EMPTY_UNLESS_ASKED.includes(key) && !h.sequences?.[key]);
 // The developer's screens to capture (#144): one valid entry of the screenshot command; #57:
 // sequences.screenshots: [[...screens of visit 1], ...] (the last repeating, [] no screen listed)

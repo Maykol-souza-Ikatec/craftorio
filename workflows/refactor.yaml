@@ -422,6 +422,8 @@ steps:
       The reviewer sent the refactor back (same behaviour: {{ review.same_behaviour }}, simpler
       structure: {{ review.simpler_structure }}):
       {{ review.findings | to_yaml }}
+      {% set sec_blockers = steps | review_security_findings | security_blockers %}{% if sec_blockers | length %}Blocking security findings (#203: critical or high, high confidence, a concrete exploit):
+      {{ sec_blockers | to_yaml }}{% endif %}
       Fix it on the same branch with a new structural commit and answer each finding in `summary`.
       {% elif previous_step == 'rule_check' and steps.rule_check.output and steps.rule_check.output.status == 'fail' %}
       The orchestrator ran the project's rule checks after your commit, and they fail:
@@ -692,7 +694,17 @@ steps:
            and judge from your reading. Say which in `complexity_source`.
          Fewer lines alone is not simpler: judge cohesion, duplication and how far a reader jumps.
       `verdict`: approved only when both answers are yes; otherwise changes_requested with the
-      findings the developer must fix (one per problem, with the file and line).
+      findings the developer must fix (one per problem, with the file and line). A security finding
+      goes in `security_findings` (the security-review skill), not in `findings`.
+      {# #203: the previous round's non-blocking security notes (skills/security-review): never a new round for them #}
+      {% set prev_notes = steps | review_security_findings | security_notes %}
+      {% if prev_notes | length %}
+      Security notes of the previous review round (non-blocking, already carried to the run summary
+      and the PR body): do not raise them again in `security_findings`. A blocking security finding
+      the refactor round did not resolve is raised again.
+      {% for n in prev_notes %}- {{ n.cwe }} ({{ n.severity }}) {{ n.file }}{% if n.line %}:{{ n.line }}{% endif %}
+      {% endfor %}
+      {% endif %}
     output_schema:
       type: object
       required: [verdict, same_behaviour, simpler_structure, before, after, findings]
@@ -727,10 +739,26 @@ steps:
               file:        { type: string }
               line:        { type: integer }
               description: { type: string }
+        # #203: a critical or high finding with high confidence and a concrete exploit sends the run
+        # back (security_blockers); the rest are non-blocking notes
+        security_findings:
+          type: array
+          items:
+            type: object
+            required: [cwe, severity, confidence, exploit, file, fix]
+            properties:
+              cwe:        { type: string }
+              severity:   { type: string, enum: [critical, high, medium, low] }
+              confidence: { type: string, enum: [high, medium, low] }
+              exploit:    { type: string }
+              file:       { type: string }
+              line:       { type: integer }
+              fix:        { type: string }
         summary: { type: string }
     transitions:
-      # a behaviour change (or no simpler structure) goes back to the refactor, never on
-      - when: "output.verdict != 'approved' or not output.same_behaviour or not output.simpler_structure"
+      # a behaviour change (or no simpler structure) goes back to the refactor, never on; #203: so does a
+      # blocking security finding
+      - when: "output.verdict != 'approved' or not output.same_behaviour or not output.simpler_structure or (output.security_findings or []) | security_blockers | length"
         goto: refactor
         loop:
           name: review_cycle

@@ -266,7 +266,8 @@ function changeSteps(s, review) {
   ];
   return [
     { id: 'code_review', fragment: 'dev-pipeline', agent: 'reviewer', transitions: [
-      { when: 'output.approved', goto: 'suite' },
+      // #203: a blocking security finding (critical or high, high confidence, an exploit) goes back like a rejection
+      { when: 'output.approved and not ((output.security_findings or []) | security_blockers | length)', goto: 'suite' },
       { when: 'true', goto: 'develop', max_visits: review.rounds, on_exhausted: 'verify_failed' },
     ] },
     { id: 'suite', fragment: 'dev-pipeline', command: literal(s.testCommand), transitions: [
