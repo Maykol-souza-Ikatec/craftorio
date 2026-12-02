@@ -59,6 +59,7 @@ const {
   parseChangeset,
 } = require('./release-notes');
 const { suggestVersion } = require('@craftorio/shared/release-version');
+const TimeZone = require('../analytics/time-zone');
 const { writeJsonSafe } = require('../workspace/state-file');
 
 const PUSH_TIMEOUT_MS = 120e3;
@@ -497,10 +498,13 @@ const productFolders = (product) => [product.folder, ...product.paths];
 
 // The pending changesets of the product's packages ({ file: '.changeset/<name>.md', text }; one that names
 // no package, or of a product without package.json, counts too); null when the repository has none.
+// The names of the product's packages (the package.json of its folders)
+const productPackages = (dir, product) => productFolders(product).map((f) => { try { return JSON.parse(fs.readFileSync(path.join(dir, f, 'package.json'), 'utf8')).name; } catch { return null; } }).filter(Boolean);
+
 function productChangesets(dir, product) {
   const folder = path.join(dir, '.changeset');
   if (!fs.existsSync(folder)) return null;
-  const own = productFolders(product).map((f) => { try { return JSON.parse(fs.readFileSync(path.join(dir, f, 'package.json'), 'utf8')).name; } catch { return null; } }).filter(Boolean);
+  const own = productPackages(dir, product);
   const found = [];
   for (const file of fs.readdirSync(folder).filter((f) => f.endsWith('.md') && f !== 'README.md').sort()) {
     const text = fs.readFileSync(path.join(folder, file), 'utf8');
@@ -518,6 +522,13 @@ function changesetIssues(dir, product) {
   return changesets && new Set(changesets.flatMap((c) => parseChangeset(c.file, c.text).issues));
 }
 
+// #224: a commit's subject as an item's fallback title: without its "WIP " / "#n: " prefix and its "(#n)" suffix
+const commitTitle = (subject) => String(subject || '')
+  .replace(/^\s*WIP\b[\s:]*/i, '')
+  .replace(/^\s*(#\d+[,\s]*)+:\s*/, '')
+  .replace(/\s*\((#\d+[,\s]*)+\)\s*$/, '')
+  .trim();
+
 // What the product's release holds: its last tag (`previous_version`, '' without one), the issues its
 // commits since then close (`issues`; #224 `merged`: each with its title, the commit's subject without
 // its "(#n)"), those with no changeset (`missing_changesets`), the pending changesets of its packages
@@ -528,7 +539,7 @@ async function sinceLastRelease(dir, product, version) {
   const range = previous ? `refs/tags/${previous}..HEAD` : 'HEAD';
   const commits = await closingCommits(dir, ['--no-merges', range, '--', ...productFolders(product).map((f) => `:(literal)${f}`)]);
   const titles = new Map();
-  for (const c of commits) for (const n of c.issues) if (!titles.has(n)) titles.set(n, String(c.subject || '').replace(/\s*\((#\d+[,\s]*)+\)\s*$/, '').trim());
+  for (const c of commits) for (const n of c.issues) if (!titles.has(n)) titles.set(n, commitTitle(c.subject));
   const issues = [...titles.keys()].sort((a, b) => a - b);
   const changesets = productChangesets(dir, product);
   const covered = changesetIssues(dir, product);
@@ -542,23 +553,31 @@ async function sinceLastRelease(dir, product, version) {
   };
 }
 
-// #224: the local date, YYYY-MM-DD
-const today = (now = new Date()) => [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
+
+/** #224: the changelog files of a product's release notes, the source first (default <folder>/CHANGELOG.md). */
+const releaseNotesFiles = (product) => (product.changelog?.length ? product.changelog : [path.posix.join(product.folder, 'CHANGELOG.md')]);
 
 /**
  * #224: the release notes of a product's release, after its version step: a draftNotes section per file of
  * its `changelog` (the source in English, a `.pt-BR.md` translation with its own headings), written as the
  * newest release and committed on `branch` (the run's), the same version's section replaced. `issues`:
  * the merged issues ({ number, title }), `changesets`: the product's ({ file, text }), both read by the
- * version step before its command consumed them. A mock run writes nothing and says what it would write.
- * @param {{ dir: string, product: any, version: string, date?: string, previous?: string, issues?: object[],
- *   changesets?: object[], mock?: boolean, branch?: string|null }} o
+ * version step before its command consumed them. `sections`: a file's section written instead of the draft
+ * (the notes writer's, by file; one that does not start with the version's heading is ignored). The date is
+ * today in `timeZone` (Settings › Time zone; null: the machine's). A mock run writes nothing and says what
+ * it would write.
+ * @param {{ dir: string, product: any, version: string, date?: string, timeZone?: string|null, previous?: string,
+ *   issues?: object[], changesets?: object[], sections?: Record<string, string>, mock?: boolean, branch?: string|null }} o
  * @returns {Promise<{ files: { file: string, language: string, section: string }[], written: boolean, commit: string|null, reason: string }>}
  */
-async function writeReleaseNotes({ dir, product, version, date = today(), previous = '', issues = [], changesets = [], mock = false, branch = null }) {
-  const files = (product.changelog?.length ? product.changelog : [path.posix.join(product.folder, 'CHANGELOG.md')]).map((file) => {
+async function writeReleaseNotes({ dir, product, version, timeZone = null, date = TimeZone.dayKey(new Date(), timeZone), previous = '', issues = [], changesets = [], sections = {}, mock = false, branch = null }) {
+  const packages = productPackages(dir, product);
+  const heading = `## [${version}] - ${date}`;
+  const files = releaseNotesFiles(product).map((file) => {
     const language = changelogLanguage(file);
-    return { file, language, section: draftNotes({ version, date, issues, changesets, language, previous }) };
+    const given = String(sections?.[file] || '').trim();
+    const section = given.startsWith(heading) ? `${given}\n` : draftNotes({ version, date, issues, changesets, language, previous, packages });
+    return { file, language, section };
   });
   const names = files.map((f) => f.file).join(', ');
   const out = { files, written: false, commit: null };

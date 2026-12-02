@@ -16,6 +16,7 @@
 
 'use strict';
 
+const { escapeRegExp } = require('../../engine/source-text');
 const { issuesOf } = require('@craftorio/shared/city-release');
 
 const HEADINGS = {
@@ -36,15 +37,19 @@ function summaryLine(language, count, previous) {
 
 /**
  * A changeset file → { names: package names, level: the highest bump, body: its text, issues: number[] }.
+ * `packages`: the product's package names: the level is the highest of those (a changeset that names none of
+ * them, or no `packages`, counts every package).
  * @param {string} file the file's path or name
  * @param {string} text its whole text, front matter included
+ * @param {string[]} [packages]
  */
-function parseChangeset(file, text) {
+function parseChangeset(file, text, packages = []) {
   const source = String(text || '');
   const match = /^---\r?\n([\s\S]*?)\r?\n?---[^\n]*\n?/.exec(source);
   const front = match?.[1] || '';
   const pairs = [...front.matchAll(/^\s*(['"]?)([^'":\s]+)\1[ \t]*:[ \t]*(\w+)?/gm)];
-  const level = pairs.map((m) => LEVELS.indexOf(String(m[3] || '').toLowerCase())).reduce((a, b) => Math.max(a, b), -1);
+  const own = pairs.filter((m) => packages.includes(m[2]));
+  const level = (own.length ? own : pairs).map((m) => LEVELS.indexOf(String(m[3] || '').toLowerCase())).reduce((a, b) => Math.max(a, b), -1);
   const number = /-(\d+)\.md$/.exec(String(file || ''));
   const issues = [...new Set([...(number ? [Number(number[1])] : []), ...issuesOf(source)])];
   return { names: pairs.map((m) => m[2]), level: LEVELS[level] || 'patch', body: source.slice(match ? match[0].length : 0).trim(), issues };
@@ -60,26 +65,32 @@ function itemLine(text, issues) {
 /**
  * The changelog section of a release (Markdown, ends with a newline).
  * @param {{ version: string, date: string, issues?: { number: number, title?: string }[],
- *   changesets?: { file: string, text: string }[], language?: string, previous?: string }} o
+ *   changesets?: { file: string, text: string }[], language?: string, previous?: string, packages?: string[] }} o
+ *   `packages`: the product's package names (a changeset's bump level is the one of the product's packages)
  */
-function draftNotes({ version, date, issues = [], changesets = [], language = 'en', previous = '' }) {
+function draftNotes({ version, date, issues = [], changesets = [], language = 'en', previous = '', packages = [] }) {
   const words = HEADINGS[language] || HEADINGS.en;
   /** @type {{ added: string[], changed: string[], fixed: string[] }} */
   const groups = { added: [], changed: [], fixed: [] };
   const listed = new Set();
   for (const c of changesets || []) {
-    const parsed = parseChangeset(c.file, c.text);
+    const parsed = parseChangeset(c.file, c.text, packages);
     if (!parsed.body) continue;
     const first = parsed.body.split(/\r?\n\s*\r?\n/)[0];
     groups[parsed.level === 'patch' ? 'fixed' : 'added'].push(itemLine(first, parsed.issues));
     for (const n of parsed.issues) listed.add(n);
   }
+  // issues with no changeset, one item per title (a commit that closes two issues gives one item)
+  /** @type {Map<string, number[]>} */
+  const byTitle = new Map();
   for (const i of issues || []) {
     const n = Number(i?.number);
     if (!n || listed.has(n)) continue;
     listed.add(n);
-    groups.changed.push(itemLine(String(i.title || '').trim() || `#${n}`, [n]));
+    const title = String(i.title || '').trim() || `#${n}`;
+    byTitle.set(title, [...(byTitle.get(title) || []), n]);
   }
+  for (const [title, numbers] of byTitle) groups.changed.push(itemLine(title, numbers));
   const count = groups.added.length + groups.changed.length + groups.fixed.length;
   const out = [`## [${version}] - ${date}`, '', summaryLine(language, count, previous), ''];
   for (const key of ['added', 'changed', 'fixed']) {
@@ -88,8 +99,6 @@ function draftNotes({ version, date, issues = [], changesets = [], language = 'e
   }
   return `${out.join('\n').trimEnd()}\n`;
 }
-
-const escapeRe = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
  * The changelog with `section` as its newest release; the same version's section is replaced.
@@ -103,7 +112,7 @@ function insertSection(changelog, section) {
   const body = String(section).trim().split(/\r?\n/);
   const version = /^## \[?([^\]\s]+)\]?/.exec(body[0])?.[1] || '';
   const heading = (l) => /^## /.test(l);
-  const same = version ? lines.findIndex((l) => new RegExp(`^## \\[?${escapeRe(version)}\\]?(\\s|$)`).test(l)) : -1;
+  const same = version ? lines.findIndex((l) => new RegExp(`^## \\[?${escapeRegExp(version)}\\]?(\\s|$)`).test(l)) : -1;
   let at = same >= 0 ? same : lines.findIndex(heading);
   let end = at;
   if (same >= 0) {

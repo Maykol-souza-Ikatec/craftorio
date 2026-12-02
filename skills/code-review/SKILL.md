@@ -108,6 +108,10 @@ Quote the requirement line for each finding:
 - Mark each standards finding as **hard violation** (breaks a documented repository rule; cite
   it) or **judgement call** (a smell or preference). Judgement calls are `minor` at most.
 - Skip anything the linter/formatter/type checker already enforces.
+- **Changeset** (#224, a repository with a `.changeset` folder): a diff that changes a released
+  package's code (not only tests or docs) adds a `.changeset/<slug>-<issue>.md` naming those
+  packages, a bump level and one user-facing line; a missing one is a `minor` hard violation
+  (the release notes would list the issue from its title only).
 
 ### Reuse pass
 
