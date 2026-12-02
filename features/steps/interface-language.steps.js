@@ -364,7 +364,7 @@ When('I open the Assign dialog for the backlog issue {string}', async ({ e2e }, 
 // English texts:" rule as #28 above on two more parts, both existing: the Descoberta card's panel
 // (data-testid="discovery-card-detail") and the app's confirm dialog ("confirm-modal"). The card and its
 // interview are opened by fronts/plan/features/steps/discovery.steps.js; the commit dialog's texts moved to
-// apps/desktop/test/i18n-ptbr-journeys-220.test.js. Resume goes through the roadmap bar as
+// apps/desktop/test/i18n-ptbr-220.test.js. Resume goes through the roadmap bar as
 // fronts/build/features/steps/backlog.steps.js does, each label (Simulated, Resume, Start anyway) read
 // from the shown language's catalog.
 
@@ -434,4 +434,4 @@ Then('the run waiting at a gate in the sidebar shows none of these English texts
 // ---- #41: a new user's path in the interface language ----------------------------------------------
 // The waiting Roadmap card, the Assign dialog and the Run screen are read by the steps above. The Product
 // Owner's simulated draft and the Descoberta board's texts moved to the unit test
-// apps/desktop/test/i18n-ptbr-journeys-220.test.js (#220).
+// apps/desktop/test/i18n-ptbr-220.test.js (#220).

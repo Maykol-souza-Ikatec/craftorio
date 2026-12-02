@@ -172,7 +172,7 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
 
   # #182: a work item's folder starts with its creation date, docs/work/YYYY-MM-DD-<name>/; the list shows
   # the item's name without that date and the date in the interface language, and sorts by it. The date in
-  # Português (Brasil) ("29/11/2026") is checked by apps/desktop/test/i18n-ptbr-suites-220.test.js (#220).
+  # Português (Brasil) ("29/11/2026") is checked by apps/desktop/test/i18n-ptbr-220.test.js (#220).
   @issue-182
   Scenario: The Documents list shows an item's name without the date of its folder and sorts the items by their creation date, newest first
     Given the app is open

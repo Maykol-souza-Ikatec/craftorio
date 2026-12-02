@@ -36,4 +36,4 @@ Feature: Text fits in narrow panels
       | Português (Brasil) |
       | English            |
 
-  # #437's short Portuguese labels of the status pills: apps/desktop/test/i18n-ptbr-journeys-220.test.js (#220)
+  # #437's short Portuguese labels of the status pills: apps/desktop/test/i18n-ptbr-220.test.js (#220)

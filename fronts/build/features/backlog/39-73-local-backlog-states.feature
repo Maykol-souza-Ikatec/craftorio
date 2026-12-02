@@ -7,7 +7,7 @@ Feature: The local backlog of a project with no repository shows no part of a pl
   # Until #39 both pages said "Sincronizado 31/12/1969, 21:00 de {value}" under "As issues de um projeto,
   # sincronizadas da plataforma git", with a GitHub / GitLab / Bitbucket select, and the empty Roadmap ended with the
   # line "Proposta do Product Owner…". The Portuguese texts of these pages are checked by
-  # apps/desktop/test/i18n-ptbr-suites-220.test.js (#220).
+  # apps/desktop/test/i18n-ptbr-220.test.js (#220).
   @issue-39
   Scenario: In English, the Backlog and the Roadmap of a project with no repository are a local backlog
     Given the app is open

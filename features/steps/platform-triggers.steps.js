@@ -31,6 +31,7 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 const { expect } = require('@playwright/test');
 const { Given, When, Then } = require('./fixtures');
+const { openProjectSettings } = require('../support/project-page');
 const { fileOf } = require('../support/workflows');
 
 const root = path.join(__dirname, '..', '..');
@@ -65,9 +66,7 @@ function ruleLines(event, workflow) {
 const visible = (locator) => locator.filter({ visible: true });
 // the card is on the project's Settings tab since the project screen's tabs (the page opens on Summary)
 async function triggersCard(page) {
-  const projectPage = visible(page.getByTestId('project-page')).first();
-  await expect(projectPage).toBeVisible({ timeout: LOAD_TIMEOUT });
-  await projectPage.getByTestId('project-tab-settings').click();
+  const projectPage = await openProjectSettings(page, LOAD_TIMEOUT);
   return projectPage.getByTestId('project-triggers-card');
 }
 const settingsSwitch = (page, name) => visible(page.getByTestId('settings-triggers-project')).filter({ hasText: name }).first()

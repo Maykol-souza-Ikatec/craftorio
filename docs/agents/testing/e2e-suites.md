@@ -112,7 +112,7 @@ and the first steps of their path are one scenario: it walks the path once and m
 checks in turn, alternating `When` and `Then`, at most four originals per journey, every original's
 `@issue-<n>` kept on its tag line. No two scenarios of a suite walk the same `Given`/`When` steps
 (`test/e2e-journeys-220.test.js`). A check that needs no walk (a Portuguese text the catalog already
-holds) goes to a unit test instead, naming its issue (`apps/desktop/test/i18n-ptbr-journeys-220.test.js`).
+holds) goes to a unit test instead, naming its issue (`apps/desktop/test/i18n-ptbr-220.test.js`).
 Checks of one screen that do not depend on each other use `expect.soft`, so the report shows every
 failed check of a journey, not only the first. From `fronts/build/features/workflows/workflows-repository.feature`
 (two scenarios of two issues before, one launch now; the run's E2E step still finds it by either tag):

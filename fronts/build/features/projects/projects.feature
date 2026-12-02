@@ -10,7 +10,7 @@ Feature: Projects, a screen of the menu with a page per project
   commits not pushed on its local main, and its folder is a plain folder, not a git repository.
 
   # journey (#220): #354's tabs, then #730's tab order (no Refactor and no Architecture tab, the City is the Code
-  # tab's first view); #730's Portuguese tab names are checked by apps/desktop/test/i18n-ptbr-suites-220.test.js
+  # tab's first view); #730's Portuguese tab names are checked by apps/desktop/test/i18n-ptbr-220.test.js
   @issue-354 @issue-730
   Scenario: Projects opens from the menu, and a project's page has the Summary, Runs, Code, Quality, Security, Reports and Settings tabs in this order
     Given the app is open

@@ -230,6 +230,12 @@ Then('no text in the run\'s side column passes the edge of its card', async ({ e
   await expectTextInside(visibleTestId(page, 'run-side-column'), 'the run\'s side column');
 });
 
+// #443 (#220: checked in the run tour of interface-language.feature): the gate card's summary, message and
+// choice buttons stay inside it at the minimum window size
+Then('no text in the gate card passes its edge', async ({ e2e }) => {
+  await expectTextInside(visibleTestId(e2e.window, 'run-gate'), 'the gate card');
+});
+
 // each long path: on one line, cut with "…" (text-overflow: ellipsis on itself, wider than its box),
 // its title the whole path
 Then('the suite card\'s test file paths end in {string} with the whole path in their tooltip', async ({ e2e }, ellipsis) => {

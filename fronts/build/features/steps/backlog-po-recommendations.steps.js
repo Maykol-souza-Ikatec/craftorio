@@ -3,7 +3,7 @@
 // recommendations (grouped decisions, editable in place) whose roadmap item keeps only what was chosen.
 // The scenarios run in English (#220); labels and controls are matched in English or pt-BR. The pt-BR texts
 // (#95's translated inputs, #162's "Complexidade 8: acima de 6") are checked by
-// apps/desktop/test/i18n-ptbr-suites-220.test.js.
+// apps/desktop/test/i18n-ptbr-220.test.js.
 // Reuses backlog.steps.js ("I open the Product Owner", "I click the suggested question {string}", "the
 // Product Owner answers", "I open the Roadmap"), run.steps.js ("I pick {string} for {string}", "{string} is
 // selected for {string}") and roadmap-item-inputs.steps.js ("I edit the inputs of the roadmap item {string}").

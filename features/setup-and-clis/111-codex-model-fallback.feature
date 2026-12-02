@@ -36,7 +36,7 @@ Feature: A Codex account without Codex's usual models is told which model it wil
     And the Setup's Codex card warns that the account offers no model the orchestrator can run on
 
   # The warning's Portuguese text (no English words outside the model names) is checked by
-  # apps/desktop/test/i18n-ptbr-suites-220.test.js (#220).
+  # apps/desktop/test/i18n-ptbr-220.test.js (#220).
   @issue-111
   Scenario: Agents & CLIs shows the Codex models warning and still lets Codex be chosen
     Given the app is open on a machine where "Claude Code" and "Codex CLI" are ready and the Codex account offers only "gpt-6-luna, gpt-5.6-terra, gpt-5.6-luna"

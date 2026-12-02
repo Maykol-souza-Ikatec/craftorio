@@ -18,6 +18,7 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 const { expect } = require('@playwright/test');
 const { Given, When, Then } = require('../../../../features/steps/fixtures');
+const { openProjectSettings } = require('../../../../features/support/project-page');
 
 const LOAD_TIMEOUT = 30000;
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -270,10 +271,8 @@ Given('the demo project\'s folder is a git repository where one author commits s
 });
 
 When('I open the Ways of working interview', async ({ e2e }) => {
-  const page = projectPageOf(e2e.window);
-  await expect(page).toBeVisible({ timeout: LOAD_TIMEOUT });
   // the project screen's tabs: the interview's button is on the Settings tab
-  await page.getByTestId('project-tab-settings').click();
+  const page = await openProjectSettings(e2e.window, LOAD_TIMEOUT);
   await page.getByTestId('project-ways-of-working').first().click();
   await expect(interview(e2e.window)).toBeVisible({ timeout: LOAD_TIMEOUT });
 });
@@ -407,9 +406,7 @@ Then('no ways-of-working analysis has run', async ({ e2e }) => {
 // #27: the "Default workflow: <name>" line (pt-BR "Workflow padrão"), data-testid="project-default-workflow",
 // on the project's Settings tab since the project screen's tabs (the page opens on Summary)
 Then("the project page's default workflow is {string}", async ({ e2e }, name) => {
-  const page = projectPageOf(e2e.window);
-  await expect(page).toBeVisible({ timeout: LOAD_TIMEOUT });
-  await page.getByTestId('project-tab-settings').click();
+  const page = await openProjectSettings(e2e.window, LOAD_TIMEOUT);
   const line = visible(page.getByTestId('project-default-workflow')).first();
   await expect(line).toBeVisible({ timeout: LOAD_TIMEOUT });
   await expect(line).toHaveText(new RegExp(`:\\s*${escapeRe(name)}\\s*$`));

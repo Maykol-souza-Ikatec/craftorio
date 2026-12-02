@@ -5,7 +5,7 @@ Feature: Every screen in the interface language
   not only the sidebar and Settings, and a change re-renders what is open, without a restart.
   Journeys (#220): each tour opens the app once, chooses Português (Brasil) once and visits the screens
   of one front, making the checks of the scenarios it merged in turn. The Portuguese-text checks that need
-  no walk moved to apps/desktop/test/i18n-ptbr-journeys-220.test.js.
+  no walk moved to apps/desktop/test/i18n-ptbr-220.test.js.
 
   # The steps name a label by its English text and read its expected text in the chosen language
   # from the app's catalogs (packages/shared/i18n/en.json and pt-BR.json), so they do not depend on the
@@ -128,14 +128,23 @@ Feature: Every screen in the interface language
   # folder picker opens; the message is Settings › General's data-testid="workspace-folder-error"
   # (role="alert"). #41: the Run screen names its steps ("Red check (TDD)"), its status ("Active"), its
   # agents ("Test writer") and its input chips ("Mode: Local", "Validation: …").
-  @issue-83 @issue-121 @issue-41
+  # Journey (#220): the window is at its minimum size from the start, so the gate card is checked there in
+  # English first (#443, was "A gate card keeps its text and buttons inside it at the minimum window size",
+  # @quarantine), then the run's chat names its steps readably with the step ids in their tooltips (#245, was
+  # "The run chat's step tags name the steps readably, the step ids in their tooltips", @quarantine).
+  @issue-83 @issue-121 @issue-41 @issue-443 @issue-245
   Scenario: In Português (Brasil) a run waiting at a gate reads in Portuguese in the sidebar, in Settings' refusal and on its Run screen
-    Given the app is open
+    Given the app is open in "English" at its minimum window size
     And an empty folder
     When I open the Start panel
     And I pick "Validated" for "Validation"
-    And I start a simulated run with the task "Add a /health endpoint"
+    And I start a simulated run with the task "Add a /health endpoint that reports the database, the queue, the cache and the mail relay, each with its latency and last error"
     Then a gate card waits for my approval
+    And no text in the gate card passes its edge
+    When I switch the run to its chat
+    Then the "run chat steps" shows the step "Develop"
+    And no visible text in the "run chat steps" shows a snake_case step id
+    And the "run chat steps" tooltip contains "develop"
     When I open "Settings" in the sidebar
     And I open the "General" settings tab
     And I choose "Português (Brasil)" as the "Interface" language

@@ -98,14 +98,18 @@ Feature: Backlog Product Owner
   # the item opens the Product Owner's proposal (one issue per phase of the spec), which first shows
   # which issue covers each mockup; a mockup in scope with no issue blocks the proposal, a mockup of a
   # later phase is listed as such. The spec's mockups and the phases naming them are seeded.
+  # journey (#220): the mockup of a later phase (mock-5.jpg) is here, where nothing else blocks the
+  # proposal, so it proves a later phase blocks nothing (was "Mockups of a later phase are listed as later
+  # phases and do not block the proposal")
   @issue-670
-  Scenario: Every mockup of the spec is covered by an issue and the proposal can go to the roadmap
+  Scenario: Every mockup of the spec is covered by an issue, a later phase is listed as later, and the proposal can go to the roadmap
     Given the app is open
     And the demo project's repository has the item "Export runs as CSV" with a signed-off spec and these mockups
       | mockup     | phase   |
       | mock-1.jpg | Phase 1 |
       | mock-2.jpg | Phase 1 |
       | mock-3.jpg | Phase 2 |
+      | mock-5.jpg | Later   |
     When I open "Documents" in the sidebar
     And I choose "Create epic and phase issues" on the item "Export runs as CSV"
     Then the Product Owner's proposal shows the mockup coverage
@@ -113,11 +117,12 @@ Feature: Backlog Product Owner
       | mock-1.jpg | Phase 1 |
       | mock-2.jpg | Phase 1 |
       | mock-3.jpg | Phase 2 |
+    And the proposal lists "mock-5.jpg" as a later phase
     And the proposal says no mockup is missing an issue
     And the proposal can be added to the roadmap
 
   # journey (#220): one spec with a mockup in scope that no issue covers and one of a later phase; the
-  # later one is listed as such and blocks nothing, the uncovered one blocks the proposal
+  # later one is listed as such, the uncovered one blocks the proposal
   @issue-670
   Scenario: A mockup in scope with no issue blocks the proposal, a mockup of a later phase is listed as later
     Given the app is open
@@ -146,7 +151,7 @@ Feature: Backlog Product Owner
   # only the inputs chosen, so the project's configuration reaches the run. #220: the scenarios run in
   # English; the pt-BR texts they checked (#83/#95: "Testes E2E", "Desligado", "Escrever", "Código
   # primeiro", "do projeto"; #785's translated suggestions) are checked by
-  # apps/desktop/test/i18n-ptbr-suites-220.test.js. The project is the issue's: kind backend, variant
+  # apps/desktop/test/i18n-ptbr-220.test.js. The project is the issue's: kind backend, variant
   # fork-code, a Cargo.toml (test command "cargo test"), one open issue, so the simulated plan has one
   # recommendation.
   @issue-785 @issue-806 @issue-95
@@ -220,7 +225,7 @@ Feature: Backlog Product Owner
   # (a note), never a block. The simulated plan groups issues sharing a label ("ui") up to the strategy's cap
   # (the default strategy's: 6), so three small "ui" issues make one run. An issue labelled
   # complexity:8 alone is over that cap: it can still go to the roadmap, with "Add to roadmap anyway". The
-  # warning's pt-BR text ("Complexidade 8: acima de 6") is checked by apps/desktop/test/i18n-ptbr-suites-220.test.js.
+  # warning's pt-BR text ("Complexidade 8: acima de 6") is checked by apps/desktop/test/i18n-ptbr-220.test.js.
   @issue-162
   Scenario: Three small unlabeled issues make one run with no size warning, and it goes to the roadmap
     Given the app is open

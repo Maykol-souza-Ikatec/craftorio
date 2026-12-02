@@ -22,6 +22,7 @@ const { pathToFileURL } = require('url');
 const { execFileSync } = require('child_process');
 const { expect } = require('@playwright/test');
 const { Given, When, Then } = require('./fixtures');
+const { openProjectSettings } = require('../support/project-page');
 const { fileOf } = require('../support/workflows');
 
 const root = path.join(__dirname, '..', '..');
@@ -292,9 +293,7 @@ When('I pick {string} from the workflow list of the recommendation for {string}'
 
 // the block is on the project's Settings tab since the project screen's tabs (the page opens on Summary)
 async function kindWorkflow(page, label) {
-  const projectPage = page.getByTestId('project-page').filter({ visible: true }).first();
-  await expect(projectPage).toBeVisible({ timeout: LOAD_TIMEOUT });
-  await projectPage.getByTestId('project-tab-settings').click();
+  const projectPage = await openProjectSettings(page, LOAD_TIMEOUT);
   return projectPage.getByTestId(`project-kind-workflow-${kindOf(label)}`);
 }
 
