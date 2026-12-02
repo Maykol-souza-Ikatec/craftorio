@@ -849,7 +849,7 @@
       panes.work.innerHTML = '<div class="wtools"><div class="chips" role="group" aria-label="Filter by state">' +
         [['all', 'All', items.length], ['progress', 'In progress', count('progress')], ['planned', 'Planned', count('planned')], ['shipped', 'Shipped', count('shipped')]].map(function (c) {
           return '<button type="button" class="chip c-' + c[0] + '" data-f="' + c[0] + '" aria-pressed="' + (c[0] === filter) + '"><i aria-hidden="true"></i>' + c[1] + '<span>' + c[2] + '</span></button>';
-        }).join('') + '</div><button type="button" class="chip c-sort" data-sort="date" aria-pressed="' + byDate + '">Newest first</button><label class="search" for="work-q"><span class="sr">Search items</span><input id="work-q" type="search" placeholder="Search items, issues, versions" autocomplete="off"></label></div>' +
+        }).join('') + '</div><button type="button" class="chip c-sort" data-testid="work-sort-date" data-sort="date" aria-pressed="' + byDate + '">Newest first</button><label class="search" for="work-q"><span class="sr">Search items</span><input id="work-q" type="search" placeholder="Search items, issues, versions" autocomplete="off"></label></div>' +
         '<div class="wlist"></div>';
       var q = panes.work.querySelector('#work-q'); q.value = query;
       function list() {
@@ -862,7 +862,8 @@
         panes.work.querySelector('.wlist').innerHTML = shown.map(cardBlock).join('') || (items.length ? '<p class="none">No item matches.</p>' : '<p class="none">No work items yet: the first one appears when a workflow writes its <code>intent.md</code>.</p>');
         bindCards(panes.work);
       }
-      panes.work.querySelectorAll('.chip').forEach(function (c) { c.addEventListener('click', function () { filter = c.dataset.f; panes.work.querySelectorAll('.chip').forEach(function (x) { x.setAttribute('aria-pressed', x === c); }); list(); }); });
+      // the state filters only: the sort button beside them keeps its own aria-pressed
+      panes.work.querySelectorAll('.chip[data-f]').forEach(function (c) { c.addEventListener('click', function () { filter = c.dataset.f; panes.work.querySelectorAll('.chip[data-f]').forEach(function (x) { x.setAttribute('aria-pressed', x === c); }); list(); }); });
       q.addEventListener('input', function () { query = q.value.trim(); list(); });
       var sortBtn = panes.work.querySelector('.c-sort');
       sortBtn.addEventListener('click', function () { byDate = !byDate; sortBtn.setAttribute('aria-pressed', byDate); list(); });
@@ -948,7 +949,7 @@
     if (!SAFE.test(name)) { root.innerHTML = '<p class="status-msg">Pick an item on the <a href="' + HOME + '">list</a>.</p>'; return; }
     var names = await listItems().catch(function () { return []; });   // marks the milestones
     // #182 an old link names the folder without its creation day: open the dated id, address replaced
-    var dated = names.indexOf(name) < 0 && !/^\d{4}-\d{2}-\d{2}-/.test(name) ? names.filter(function (n) { return n.replace(/^\d{4}-\d{2}-\d{2}-/, '') === name && n !== name; }).sort().pop() : null;
+    var dated = window.SdlcOrder.datedId(names, name);
     if (dated) { name = dated; history.replaceState(null, '', itemHref(dated) + location.hash); }
     var it = await loadItem(name);
     await loadExtras();

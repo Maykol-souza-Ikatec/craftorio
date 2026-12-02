@@ -21,6 +21,7 @@
 const path = require('path');
 const { childRunCost, loadWorkflow } = require('@craftorio/engine/engine/workflow');
 const simulation = require('@craftorio/engine/engine/simulation');
+const { workItemNames } = require('@craftorio/engine/engine/work-item');
 const chainModel = require('@craftorio/shared/chain-model');
 const discovery = require('@craftorio/engine/domains/discovery/discovery');
 const projects = require('@craftorio/engine/domains/project/projects');
@@ -149,8 +150,9 @@ module.exports = (ctx) => {
       const out = discovery.grillCard(dir(), projectId, cardId);
       return { runId: null, name: what.name, question: out.question || null };
     }
-    const inputs = discovery.renderAutomationInputs(dir(), projectId, cardId, auto.inputs || {});
     const project = projects.readProject(ctx.ws.projects, path.basename(String(projectId)));
+    // #182 the card's work item: its folder of an earlier run when there is one, else dated today
+    const inputs = discovery.renderAutomationInputs(dir(), projectId, cardId, auto.inputs || {}, { items: workItemNames(project?.folder) });
     const first = what.kind === 'pipeline' ? ctx.pipelineAssign(what.file, projectId).workflow : what.file;
     const wf = loadWorkflow(ctx.projectWorkflowFile(projectId, first));
     // the project folder is the agents' context when the workflow takes one

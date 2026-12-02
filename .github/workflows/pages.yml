@@ -20,6 +20,7 @@ on:
       - 'docs/work/**'
       - 'CHANGELOG.md'
       - 'CHANGELOG.pt-BR.md'
+      - 'packages/shared/doc-model.js'
       - 'site/**'
       - '.github/workflows/pages.yml'
   workflow_dispatch:

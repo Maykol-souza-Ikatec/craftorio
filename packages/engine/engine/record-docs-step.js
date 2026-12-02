@@ -16,6 +16,7 @@
 //   - DocModel's lint (lintDoc, lintTranslation) on every document before anything is written: a
 //     problem writes nothing and commits nothing (status invalid, problems listed); else ONE commit
 //     `docs(<item>): record run <run>` on `branch` when the checkout is detached (a run's worktree).
+// #182 an old undated `item` (an issue filed before the rename) reads its dated folder (work-item.js).
 // It reads only those inputs: the run's declared `evidence` output, its merged_commit / pr_url.
 // - recordStage(repoDir, { item, status, summary?, branch?, date? }) (a step with `stage:`, used by
 //   sdlc-test): test.md / test.pt-BR.md get `status` (in review | passed | failed), `date` when they have
@@ -27,6 +28,7 @@ const fs = require('fs');
 const path = require('path');
 const DocModel = require('@craftorio/shared/doc-model');
 const { git, identityArgs } = require('./worktree');
+const { workItemFolder } = require('./work-item');
 
 const SUITE = ['## Suite and tests', '## Suíte e testes'];
 const SHOTS = ['## Before and after screenshots', '## Screenshots de antes e depois'];
@@ -218,7 +220,7 @@ async function writeAndCommit(repoDir, { folder, rel, next, original, images = [
 }
 
 async function recordDocs(repoDir, { item, run, merged_commit: mergedCommit, pr_url: prUrl, issues, evidence, runDir, branch, date } = {}) {
-  const name = String(item ?? '');
+  const name = workItemFolder(repoDir, item); // #182 an issue filed before the rename names the old id
   if (!DocModel.isItemName(name)) throw new Error(`Not a work item of docs/work: ${name}`);
   const runId = String(run ?? '').trim();
   if (!runId) throw new Error('record_docs needs the Code & Build run it records.');
@@ -287,7 +289,7 @@ function withSummary(text, lang, summary) {
 }
 
 async function recordStage(repoDir, { item, status, summary, branch, date } = {}) {
-  const name = String(item ?? '');
+  const name = workItemFolder(repoDir, item);
   const day = date || new Date().toISOString().slice(0, 10);
   if (!DocModel.isItemName(name)) throw new Error(`Not a work item of docs/work: ${name}`);
   const wanted = String(status ?? '').trim();

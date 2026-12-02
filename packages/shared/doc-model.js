@@ -45,7 +45,9 @@
 //   '' when undated; itemLabel(id) → the name without the date; localDay(d?) → the machine's local
 //   calendar day; datedItem(name, day?) → `<day>-<name>` (an already dated id kept); pickItem(names,
 //   item) → the folder among `names` an id reads: the exact one, else the dated one whose name is the
-//   old undated id (the newest), else null;
+//   old undated id (the newest), else null; itemFor(names, name, day?) → the folder a new document of
+//   `name` goes to: an existing one of the same name (dated another day, or by its old id), else
+//   `<day>-<name>` (a second Enrich of an issue reopens its spec);
 // - addTableRow(markdown, headings, row): the row in the first table of the section titled one of
 //   `headings` (`## …` lines), in place of its "nothing yet" row (every cell `—` but the last), else
 //   after its last row; the markdown unchanged without that section.
@@ -472,6 +474,10 @@
     return dated.length ? dated[dated.length - 1] : null;
   }
 
+  function itemFor(names, name, day = localDay()) {
+    return pickItem(names, name) || pickItem(names, itemLabel(name)) || datedItem(name, day);
+  }
+
   function addTableRow(markdown, headings, row) {
     const rows = markdown.split('\n');
     const table = tableBody(rows, headings);
@@ -504,6 +510,7 @@
     isItemName,
     issueRef,
     itemDate,
+    itemFor,
     itemLabel,
     itemName,
     lintDoc,

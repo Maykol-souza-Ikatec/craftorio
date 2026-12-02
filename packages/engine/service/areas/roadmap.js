@@ -29,6 +29,7 @@ const fs = require('fs');
 const path = require('path');
 const { loadWorkflow } = require('../../engine/workflow');
 const simulation = require('../../engine/simulation');
+const { workItemFolder } = require('../../engine/work-item');
 const workspace = require('../../domains/workspace/workspace');
 const projects = require('../../domains/project/projects');
 const backlog = require('../../domains/backlog/backlog');
@@ -166,8 +167,9 @@ module.exports = (ctx) => {
   const projectFolder = (projectId) => projects.listProjects(ctx.ws.projects).find((p) => p.id === path.basename(String(projectId)))?.folder || null;
   function sdlcOf(folder, x) {
     const texts = [x.body, ...(x.issues || []).map((i) => (i && typeof i === 'object' ? `${i.title || ''}\n${i.body || ''}` : ''))];
-    const item = x.inputs?.item || texts.map(chain.planItem).find(Boolean);
-    if (!item || !DocModel.isItemName(item) || !folder) return null;
+    const asked = x.inputs?.item || texts.map(chain.planItem).find(Boolean);
+    if (!asked || !DocModel.isItemName(asked) || !folder) return null;
+    const item = workItemFolder(folder, asked); // #182 an issue filed before the rename names the old id
     const testRunning = !!(x.testRunId && ctx.runAlive(x.testRunId));
     let text = '';
     try { text = fs.readFileSync(path.join(folder, 'docs', 'work', item, 'plan.md'), 'utf8'); } catch { return { item, status: null, testRunning }; }

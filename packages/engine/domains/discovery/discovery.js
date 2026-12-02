@@ -56,7 +56,7 @@ const fs = require('fs');
 const path = require('path');
 const I18n = require('@craftorio/shared/i18n');
 const {
-  datedItem,
+  itemFor,
   itemName,
 } = require('@craftorio/shared/doc-model');
 const { frozenThumbnail } = require('@craftorio/shared/mockup-model');
@@ -668,15 +668,17 @@ function attachmentsText(folder, names) {
 
 // An automation's inputs rendered from the card: each `{{ card.<field> }}` becomes the card's title,
 // document, acceptance, type, document_skill (prd-writing, or rfc-writing for an RFC), item (YYYY-MM-DD-<title slug>,
-// dated today like a new Documents item, #182) or attachments (the text ones); an unknown field renders empty.
-function renderAutomationInputs(dir, projectId, id, inputs = {}) {
+// dated today like a new Documents item, #182; `items`: the project's docs/work folder names, one of the same
+// name reused, so a second run reopens the card's document) or attachments (the text ones); an unknown field
+// renders empty.
+function renderAutomationInputs(dir, projectId, id, inputs = {}, { items = [] } = {}) {
   const folder = existingCard(dir, projectId, id);
   const card = load(folder);
   const fields = {
     acceptance: String(card.acceptance || ''),
     document: String(card.document || ''),
     document_skill: DOC_SKILL[card.type] || DEFAULT_DOC_SKILL,
-    item: datedItem(itemName(String(card.title || '')) || `card-${card.id}`),
+    item: itemFor(items, itemName(String(card.title || '')) || `card-${card.id}`),
     title: String(card.title || ''),
     type: String(card.type || ''),
   };

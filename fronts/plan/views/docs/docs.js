@@ -93,7 +93,7 @@
       await openDoc(item, 'intent', runId);
       const o = docs.open;
       if (!o || o.item !== item) return;
-      o.title = row?.title || it?.title || item;
+      o.title = row?.title || it?.title || window.DocModel.itemLabel(item);
       // validating a draft is the writer's review and Accept gate: the toast says a run started
       if (!runId && (o.data?.status || row?.status) === 'draft') {
         await startWriter();
@@ -295,7 +295,7 @@
     const o = docs.open;
     const status = o.data?.status || 'draft';
     const it = docs.items.find((i) => i.item === o.item);
-    const title = it?.title || o.title || o.item;
+    const title = it?.title || o.title || window.DocModel.itemLabel(o.item);
     const current = stepOfDoc(o.doc);
     const has = (doc) => doc && (doc === 'maintain' ? !!it?.maintain : (it?.docs || []).some((d) => d.doc === doc));
     const steps = SDLC.map((s, i) => {
@@ -898,7 +898,9 @@
   // card, in this editor; the run is the card's (DiscoveryRuns), its document comes back as a version → the run id.
   // #648 Enrich on a Backlog issue (views/backlog/backlog.js, `issue` { number, url, title }, `prompt`): the issue's spec
   window.writeDocForCard = async ({ projectId, cardId, title, issue = null, prompt = '' }) => {
-    const item = window.DocModel.datedItem(slugOf(issue ? `issue-${issue.number}-${title}` : title) || 'card'), doc = issue ? 'spec' : 'intent'; // #182 dated
+    let known = []; // #182 the card's folder of an earlier run (a second Enrich reopens the spec), else dated today
+    try { known = ((projectId && (await api.listDocItems(projectId))) || []).map((i) => i.item); } catch { /* none known */ }
+    const item = window.DocModel.itemFor(known, slugOf(issue ? `issue-${issue.number}-${title}` : title) || 'card'), doc = issue ? 'spec' : 'intent';
     const folder = (state.projects || []).find((p) => p.id === projectId)?.folder || null;
     const out = await runWriter(projectId, folder, { item, doc, title, prompt, issue });
     if (!out?.runId) return null; // the owner kept the ended run's work: no writer, no editor

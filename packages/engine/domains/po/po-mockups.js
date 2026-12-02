@@ -15,7 +15,8 @@ const fs = require('fs');
 const path = require('path');
 // the same file kinds the run's UI review reads in an issue
 const { MOCKUP_EXTENSIONS } = require('../../engine/ui-review-checks');
-const { pickItem } = require('@craftorio/shared/doc-model');
+// #182 the item's folder: the id as given, or the dated folder an old undated id names
+const { workItemFolder: workFolder } = require('../../engine/work-item');
 
 const isMockup = (name) => MOCKUP_EXTENSIONS.includes(path.extname(name).toLowerCase());
 
@@ -28,13 +29,6 @@ function walk(dir, rel, out) {
     else if (e.isFile() && isMockup(e.name)) out.push({ file: e.name, path: relPath });
   }
   return out;
-}
-
-// #182 the item's folder: the id as given, or the dated folder an old undated id names
-function workFolder(projectDir, item) {
-  let names = [];
-  try { names = fs.readdirSync(path.join(projectDir, 'docs', 'work')); } catch { return item; }
-  return pickItem(names, item) || item;
 }
 
 function findMockups(projectDir, item) {

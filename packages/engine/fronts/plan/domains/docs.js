@@ -51,6 +51,7 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 const { engineGitEnv, withSafeGit } = require('@craftorio/engine/engine/engine-git');
 const DocModel = require('@craftorio/shared/doc-model');
+const { workItemFolder } = require('@craftorio/engine/engine/work-item');
 const { parseRepoUrl } = require('@craftorio/shared/platforms');
 const { gitOut } = require('@craftorio/engine/service/common');
 
@@ -122,10 +123,7 @@ function checkItem(item) {
 }
 // #182 the folder an id reads: the exact one, else the dated folder of an old undated id, else the id as given
 function resolveItem(dir, item) {
-  const name = checkItem(item);
-  let names = [];
-  try { names = fs.readdirSync(path.join(dir, 'docs', 'work')); } catch { return name; }
-  return DocModel.pickItem(names, name) || name;
+  return workItemFolder(dir, checkItem(item));
 }
 // the name without the date and the date of a dated id, for the screens
 const labelled = (id) => {
@@ -249,11 +247,12 @@ function createDoc(dir, { item: asked, doc, title, date, exact = false }) {
   const f = files(dir, item, doc);
   if (fs.existsSync(f.full(f.source))) throw new Error(`docs/work/${item}/${doc}.md already exists.`);
   if (!fs.existsSync(path.join(dir, '.git')) && gitOrNull(dir, ['rev-parse', '--is-inside-work-tree']) !== 'true') git(dir, ['init', '-q']);
-  const name = String(title || item).replace(/\s+/g, ' ').trim().slice(0, 200);
+  const name = String(title || f.item).replace(/\s+/g, ' ').trim().slice(0, 200);
   fs.mkdirSync(path.dirname(f.full(f.source)), { recursive: true });
-  fs.writeFileSync(f.full(f.source), skeleton({ item, doc, title: name, date: day, lang: 'en' }));
-  fs.writeFileSync(f.full(f.translation), skeleton({ item, doc, title: name, date: day, lang: 'pt-BR' }));
-  return { item, doc, commit: commit(dir, [f.source, f.translation], `docs(${f.item}):start the ${doc}`) };
+  // `item:` is the folder's name (an old id given with `exact` writes into its dated folder)
+  fs.writeFileSync(f.full(f.source), skeleton({ item: f.item, doc, title: name, date: day, lang: 'en' }));
+  fs.writeFileSync(f.full(f.translation), skeleton({ item: f.item, doc, title: name, date: day, lang: 'pt-BR' }));
+  return { item: f.item, doc, commit: commit(dir, [f.source, f.translation], `docs(${f.item}): start the ${doc}`) };
 }
 
 function lint(doc, source, translation) {
@@ -270,7 +269,7 @@ function applyDraft(dir, { item, doc, source, translation }) {
   fs.writeFileSync(f.full(f.source), en);
   fs.writeFileSync(f.full(f.translation), pt);
   if (!git(dir, ['status', '--porcelain', '--', f.source, f.translation])) return { commit: null, problems };
-  return { commit: commit(dir, [f.source, f.translation], `docs(${f.item}):draft the ${doc}`), problems };
+  return { commit: commit(dir, [f.source, f.translation], `docs(${f.item}): draft the ${doc}`), problems };
 }
 
 const checkLines = (l, what) => {
@@ -296,7 +295,7 @@ function applyRequest(dir, { item, doc, messageId, request, source, translation 
   fs.writeFileSync(f.full(f.source), nextEn);
   if (nextPt !== pt) fs.writeFileSync(f.full(f.translation), nextPt);
   const subject = String(request || `edit the ${doc}`).replace(/\s+/g, ' ').trim().slice(0, 120);
-  const sha = commit(dir, changed, `docs(${f.item}):${subject}\n\nDoc-Request: ${messageId}`);
+  const sha = commit(dir, changed, `docs(${f.item}): ${subject}\n\nDoc-Request: ${messageId}`);
   return { commit: sha, problems: lint(doc, nextEn, nextPt) };
 }
 
@@ -385,7 +384,7 @@ function acceptDoc(dir, { item, doc, approver, date }) {
   // accepted already (a second click after the gate's answer failed): nothing new to commit
   if (!git(dir, ['status', '--porcelain', '--', ...changed])) return { commit: git(dir, ['rev-parse', 'HEAD']), status };
   const verb = { spec: 'sign off the spec', plan: 'accept the plan' }[doc] || 'accept the intent';
-  return { commit: commit(dir, changed, `docs(${f.item}):${verb}`), status };
+  return { commit: commit(dir, changed, `docs(${f.item}): ${verb}`), status };
 }
 
 // #650 the playbook's maintain.md (docs/work/2026-10-31-write-doc/maintain.md), for an item that has none yet
