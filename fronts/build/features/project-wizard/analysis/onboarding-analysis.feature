@@ -85,9 +85,8 @@ Feature: Project wizard › Analysis: what the analyses cost, their jobs, their 
   # Oracle. Once it is done the project's City is grouped by the plan's districts, never "No city plan yet",
   # and "Analyze again" (#782: "Analyze this project" only for a stale or moved plan) only refreshes the plan.
   # The review's "Open the city" finishes the wizard and lands on that City. The simulated plan is drawn
-  # without a model call (CRAFTORIO_SIMULATION_ONLY=1). #221: merged with "After the onboarding's analysis,
-  # the project's City tab already has its city plan" (#730); it draws the city, so it runs in the @webgl lane.
-  @webgl @issue-731 @issue-730
+  # without a model call (CRAFTORIO_SIMULATION_ONLY=1). It draws the city, so it runs in the @webgl lane (#221).
+  @webgl @issue-731
   Scenario: Open the city after the analysis lands on the project's City drawn from its plan, and Analyze only refreshes it
     Given the app is open
     And a local git repository with some code is ready to import
@@ -108,6 +107,25 @@ Feature: Project wizard › Analysis: what the analyses cost, their jobs, their 
     And the city is drawn from its plan, with its districts
     And the City tab does not say there is no city plan yet
     And the City tab offers "Analyze again" only as a refresh of the city plan
+
+  # Finishing the wizard, then opening the City tab, shows the plan too; its checks need no WebGL (#730).
+  @issue-731 @issue-730
+  Scenario: After the onboarding's analysis, the project's City tab already has its city plan
+    Given the app is open
+    And a local git repository with some code is ready to import
+    When I open the project wizard
+    And I choose to import a repository in the wizard
+    And I enter the local repository and the project name "plan-731"
+    And I go to the next step of the wizard
+    And I start the analysis in the wizard
+    Then the progress tray shows the project "plan-731" as analyzed
+    When I go to the next step of the wizard
+    And I finish the wizard
+    Then the project page of "plan-731" is open
+    When I open the "City" project tab
+    Then the City tab offers "Analyze again" only as a refresh of the city plan
+    And the City tab does not say there is no city plan yet
+    And the city is drawn from its plan, with its districts
 
   # The simulated city plan is made to fail (an E2E hook, see onboarding.steps.js): the project map's row
   # says why and retries that job only (#725).
