@@ -19,8 +19,9 @@ Feature: Workflows, skills and seeds are code
 
   # Assumes a workflow file copied into the workspace's workflows folder (not bundled, never confirmed)
   # stands for one imported from someone else; the Builder opens it editable.
+  # journey (#220): a workflow that is not bundled warns once that it is code, then saving it again does not warn
   @issue-474
-  Scenario: Saving a workflow that is not bundled warns once that it is code, and confirming saves it
+  Scenario: Saving a workflow that is not bundled warns once that it is code, confirming saves it, and saving it again does not warn again
     Given the app is open
     And the workspace's workflows folder has a workflow "shared-retrospective.yaml" that is not bundled
     When I open "Builder" in the sidebar
@@ -31,17 +32,6 @@ Feature: Workflows, skills and seeds are code
     And the workflow file "shared-retrospective.yaml" does not hold "Reviews a finished run, shared by a colleague"
     When I confirm the code warning
     Then the workflow file "shared-retrospective.yaml" holds "Reviews a finished run, shared by a colleague"
-
-  @issue-474
-  Scenario: After confirming once, saving the same workflow again does not warn again
-    Given the app is open
-    And the workspace's workflows folder has a workflow "shared-retrospective.yaml" that is not bundled
-    When I open "Builder" in the sidebar
-    And I open the workflow "shared-retrospective.yaml" in the builder
-    And I set the builder's description to "First edit"
-    And I save the workflow in the builder
-    And I confirm the code warning
-    Then the workflow file "shared-retrospective.yaml" holds "First edit"
     When I set the builder's description to "Second edit"
     And I save the workflow in the builder
     Then the workflow file "shared-retrospective.yaml" holds "Second edit"

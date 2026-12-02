@@ -37,8 +37,10 @@ Feature: The project decides which workflow runs, by default and for each kind o
 
   # The simulated plan has one recommendation per issue here: the bug and the issue share no area. The
   # manifest's map gives Fixes `fix` in Remote mode, what protects a repository whose main takes no push.
+  # The table is every workflow of the app that takes a task, and the repository's own one
+  # journey (#220): a plan with a bug and a feature shows each one's kind, then the kind control swaps a workflow
   @issue-791
-  Scenario: A plan with a bug and a feature shows each one's kind, and the bug gets the project's Fix workflow in Remote mode
+  Scenario: A plan with a bug and a feature shows each one's kind with the bug on the project's Fix workflow in Remote mode, and the kind control swaps a recommendation's workflow, Other listing every workflow
     Given the app is open
     And the workspace has a project "shop-api" whose repository declares its own workflow "shop-triage", with "feature" for Features and "fix" in Remote mode for Fixes
     And the backlog of "shop-api" has the open bug "Checkout crashes on an empty cart" and the open issue "Export orders as CSV"
@@ -55,18 +57,6 @@ Feature: The project decides which workflow runs, by default and for each kind o
     And the recommendation for "Checkout crashes on an empty cart" runs the workflow "Fix" in "Remote" mode
     And the recommendation for "Export orders as CSV" runs the workflow "Feature"
     And the recommendation for "Checkout crashes on an empty cart" offers "Feature", "Fix" and "Other", with "Fix" selected
-
-  # The table is every workflow of the app that takes a task, and the repository's own one
-  @issue-791
-  Scenario: The kind control swaps a recommendation's workflow, and Other lists every workflow
-    Given the app is open
-    And the workspace has a project "shop-api" whose repository declares its own workflow "shop-triage", with "feature" for Features and "fix" in Remote mode for Fixes
-    And the backlog of "shop-api" has the open bug "Checkout crashes on an empty cart" and the open issue "Export orders as CSV"
-    When I open "Backlog" in the sidebar
-    And I choose the project "shop-api" in the header
-    And I open the Product Owner
-    And I click the suggested question "Analyze the backlog and propose runs"
-    Then the Product Owner answers
     When I choose "Fix" on the recommendation for "Export orders as CSV"
     Then the recommendation for "Export orders as CSV" runs the workflow "Fix" in "Remote" mode
     And the recommendation for "Export orders as CSV" shows the "Fix" badge

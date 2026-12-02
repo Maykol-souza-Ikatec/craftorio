@@ -22,8 +22,9 @@ Feature: Pasting into a session's terminal in a browser tab
   # - data-testid="term-dock-message" on the terminal bar's message (#term-msg), with the class
   #   "error" while it shows an error, as today.
 
+  # journey (#220): Ctrl+V pastes with no clipboard read, then a right-click's refused read says to use Ctrl+V
   @issue-746
-  Scenario: Ctrl+V pastes into the terminal from the browser's paste, with no clipboard read and no error
+  Scenario: Ctrl+V pastes into the terminal from the browser's paste with no clipboard read and no error, and a refused clipboard read says "Use Ctrl+V to paste", not the browser's error
     Given the engine is served on this machine
     And the served engine has a project "demo-app"
     And the served engine's first-run Setup is done
@@ -41,6 +42,9 @@ Feature: Pasting into a session's terminal in a browser tab
     Then the terminal shows "paste746-42"
     And the page never asked to read the clipboard
     And the terminal bar shows no error
+    When I right-click the terminal to paste
+    Then the terminal bar says "Use Ctrl+V to paste"
+    And the terminal bar does not show the browser's clipboard error
 
   @issue-746
   Scenario: A read-only terminal tab refuses a Ctrl+V paste with its message
@@ -57,19 +61,3 @@ Feature: Pasting into a session's terminal in a browser tab
     And I press Ctrl+V in the terminal with "paste746-readonly" in the clipboard
     Then the terminal bar says "This terminal is read-only."
     And the terminal does not show "paste746-readonly"
-
-  @issue-746
-  Scenario: A refused clipboard read says "Use Ctrl+V to paste", not the browser's error
-    Given the engine is served on this machine
-    And the served engine has a project "demo-app"
-    And the served engine's first-run Setup is done
-    And the browser refuses to let the page read the clipboard
-    When I open the served UI in the browser
-    And I choose the workflow "feature" in the Start panel
-    And I pick "Validated" for "Validation"
-    And I start a simulated run with the task "Add a /health endpoint"
-    Then a gate card waits for my approval
-    When I open the gate card's "Terminal there"
-    And I right-click the terminal to paste
-    Then the terminal bar says "Use Ctrl+V to paste"
-    And the terminal bar does not show the browser's clipboard error

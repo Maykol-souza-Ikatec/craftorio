@@ -4,8 +4,9 @@ Feature: Backlog Product Owner
   simulated Product Owner (no model call). The simulated answer comes fast, so the steps watch the
   drawer while it works and check what it showed then.
 
+  # journey (#220): a suggested question, then a typed one, each watched in the Product Owner's drawer
   @issue-234
-  Scenario: A suggested question locks the pills and Ask until the answer, the text field stays free
+  Scenario: A suggested question and a typed question each lock the pills and Ask until the answer, the typed question in view at once and the text field free
     Given the app is open
     When I open "Backlog" in the sidebar
     And I open the Product Owner
@@ -17,13 +18,7 @@ Feature: Backlog Product Owner
     And the working line reading the "open issues" with its timer showed while the Product Owner worked
     And the suggested questions, "Register an issue" and Ask are enabled again
     And the working line is gone
-
-  @issue-234
-  Scenario: Asking a typed question shows it in view and locks Ask until the answer
-    Given the app is open
-    When I open "Backlog" in the sidebar
-    And I open the Product Owner
-    And I watch the Product Owner's drawer
+    When I watch the Product Owner's drawer
     And I ask the Product Owner "Which issues should go first?"
     Then the Product Owner answers
     And my question "Which issues should go first?" was in view in the conversation as soon as I asked
@@ -270,8 +265,9 @@ Feature: Backlog Product Owner
   # project's question; after a failed turn the text stays in the same project's box. The second
   # project is added to the demo workspace with its own synced backlog; the Product Owner moves to it
   # when the header's project changes. The question is typed (not filled), as a person types it.
+  # journey (#220): text left unsent in demo-app is not in billing-service's box, and its question carries only its text
   @issue-26
-  Scenario: Text left unsent in one project's question box is not in another project's box
+  Scenario: Text left unsent in one project's question box is not in another project's box, and a question asked there carries only that project's text
     Given the app is open
     And the workspace has a second project "billing-service" whose backlog has the open issue "Refund a failed payment"
     When I open "Backlog" in the sidebar
@@ -282,19 +278,7 @@ Feature: Backlog Product Owner
     And I choose the project "billing-service" in the header
     And I open the Product Owner
     Then the Product Owner's question box is empty
-
-  @issue-26
-  Scenario: A question asked in another project carries only that project's text
-    Given the app is open
-    And the workspace has a second project "billing-service" whose backlog has the open issue "Refund a failed payment"
-    When I open "Backlog" in the sidebar
-    And I choose the project "demo-app" in the header
-    And I open the Product Owner
-    And I type "Página inicial com o ingrediente" in the Product Owner's question box
-    And I close the Product Owner
-    And I choose the project "billing-service" in the header
-    And I open the Product Owner
-    And I type "Mostrar o feedback do reembolso" in the Product Owner's question box
+    When I type "Mostrar o feedback do reembolso" in the Product Owner's question box
     And I send my question to the Product Owner
     Then the Product Owner answers
     And my last question to the Product Owner reads exactly "Mostrar o feedback do reembolso"

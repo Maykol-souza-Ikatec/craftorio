@@ -8,8 +8,9 @@ Feature: Artifacts
   # change" (Screenshots & images); test-results.json (Tests); review-report.md (Reports); handoffs/
   # developer-1.md, decisions.tsv and logs/develop-1.log (Process); internal files that are never listed:
   # owner.json, a seeded skill under scratch/ (SKILL.md) and a seeded workflow (software-development.yaml)
+  # journey (#220): a run's Artifacts tab on what it produced, then Show all
   @issue-225
-  Scenario: The run's artifacts open on what it produced, its result summary first
+  Scenario: The run's artifacts open on what it produced, its result summary first, and Show all adds its process files but never its internal files
     Given the app is open
     And a finished demo run "res00225" with a result summary, screenshots, tests, reports, process and internal files
     When I open the demo run "res00225"
@@ -21,14 +22,7 @@ Feature: Artifacts
     And the artifacts do not list "develop-1.log"
     And the artifacts do not list "SKILL.md"
     And the artifacts do not list "owner.json"
-
-  @issue-225
-  Scenario: Show all adds the run's process files but never its internal files
-    Given the app is open
-    And a finished demo run "res00225" with a result summary, screenshots, tests, reports, process and internal files
-    When I open the demo run "res00225"
-    And I open the run's Artifacts tab
-    And I choose "Show all" in the artifacts
+    When I choose "Show all" in the artifacts
     Then the artifacts show "Show all"
     And the artifacts list "developer-1.md"
     And the artifacts list "decisions.tsv"

@@ -76,26 +76,12 @@ Feature: Night watch
     And the never-allowed item "Close issues" is shown locked
     And the never-allowed item "Delete data" is shown locked
 
-  @issue-278
-  Scenario: Turning Self-healing off ends the watch at once
-    Given the app is open
-    When I open "Settings" in the sidebar
-    And I open the "Execution" settings tab
-    And I turn Self-healing on
-    And I open "Night watch" in the sidebar
-    Then the Night watch says "Self-healing is on"
-    When I open "Settings" in the sidebar
-    And I open the "Execution" settings tab
-    And I turn Self-healing off
-    And I open "Night watch" in the sidebar
-    Then the Night watch is off
-    And the Night watch does not say "Self-healing is on"
-
   # #279: "Apply merged fixes to this app", under Self-healing, only applies when the app runs from
   # source and a project of the workspace is this app's repository. The E2E app runs from source, but
   # the demo project (github.com/example/demo-app, no clone) is not this app's repository.
-  @issue-279
-  Scenario: Applying merged fixes to the app is unavailable when no project is this app's repository
+  # journey (#220): Self-healing on, the "Apply merged fixes" switch, then off ends the watch
+  @issue-278 @issue-279
+  Scenario: With Self-healing on, applying merged fixes is unavailable when no project is this app's repository, and turning it off ends the watch at once
     Given the app is open
     When I open "Settings" in the sidebar
     And I open the "Execution" settings tab
@@ -103,6 +89,14 @@ Feature: Night watch
     Then the "Apply merged fixes to this app" switch is disabled
     And applying merged fixes to the app says "no project of this workspace is this app's repository"
     And applying merged fixes to the app names no source
+    When I open "Night watch" in the sidebar
+    Then the Night watch says "Self-healing is on"
+    When I open "Settings" in the sidebar
+    And I open the "Execution" settings tab
+    And I turn Self-healing off
+    And I open "Night watch" in the sidebar
+    Then the Night watch is off
+    And the Night watch does not say "Self-healing is on"
 
   # #335: the morning summary flags a step whose cost or minutes regress against its own history:
   # baseline = median of its older successful real runs (same workflow, step, provider/model/effort),
@@ -144,14 +138,17 @@ Feature: Night watch
   # multiplier (×1.5, ×2 by default, ×3) scales every run's limits for the night (context, cost and
   # duration per run, agent turn timeouts); the nightly budget (Settings › Budget) caps the night's
   # spending. The demo workspace sets no nightly budget (settings.budget.nightlyUsd is null).
+  # journey (#220): the limits ×2 panel with no nightly budget, then the watch on keeps ×2
   @issue-337
-  Scenario: Expanding all limits ×2 shows the doubled limits and keeps them while the watch is on
+  Scenario: Expanding all limits ×2 without a nightly budget shows the doubled limits, warns nothing caps tonight's spending, and keeps ×2 while the watch is on
     Given the app is open
     When I open "Night watch" in the sidebar
     And I start turning the Night watch on
     And I expand all limits to "×2"
     Then the limits tonight say "×2 tonight"
     And the limits tonight say "turns ×2"
+    And the limits tonight warn "No nightly budget: nothing caps tonight's spending"
+    And the limits tonight do not say "nightly budget US$"
     When I confirm turning the Night watch on
     Then the Night watch shows the active limits "×2"
 
@@ -163,12 +160,3 @@ Feature: Night watch
     Then the limits switch "Expand all limits" is off
     And the limits tonight say "Runs keep each workflow's limits"
     And the limits tonight do not say "tonight:"
-
-  @issue-337
-  Scenario: Without a nightly budget the limits warn that nothing caps tonight's spending
-    Given the app is open
-    When I open "Night watch" in the sidebar
-    And I start turning the Night watch on
-    And I expand all limits to "×2"
-    Then the limits tonight warn "No nightly budget: nothing caps tonight's spending"
-    And the limits tonight do not say "nightly budget US$"

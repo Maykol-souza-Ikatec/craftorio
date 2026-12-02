@@ -30,8 +30,11 @@ Feature: Production errors become intents
     And the Errors screen shows its sources and offers "Sources…"
     And the automation line says "diagnose new groups", "fix runs" and "at most 5 diagnoses a day"
 
+  # Assumes the state badge of an error with a fix run opens that run (its Run screen, where the gate
+  # card shows)
+  # journey (#220): a simulated 500 diagnosed into an Inbox card, then "Propose fix" starts a fix run that stops at the gate
   @issue-634
-  Scenario: A simulated 500, diagnosed, becomes an Inbox card with its diagnosis
+  Scenario: A simulated 500, diagnosed, becomes an Inbox card with its diagnosis, and "Propose fix" starts a fix run that stops at the gate
     Given the app is open
     And the demo project's production log records a 500 on "POST /api/checkout" 3 times, from "checkout.js:412"
     And the app watches that log as an error source
@@ -43,18 +46,8 @@ Feature: Production errors become intents
     And I open the Inbox card "POST /api/checkout"
     Then the opened card's document mentions "checkout.js:412"
     And the opened card's document mentions "TypeError: cannot read 'total' of undefined"
-
-  # Assumes the state badge of an error with a fix run opens that run (its Run screen, where the gate
-  # card shows)
-  @issue-634
-  Scenario: "Propose fix" starts a fix run that stops at the gate
-    Given the app is open
-    And the demo project's production log records a 500 on "POST /api/checkout" 3 times, from "checkout.js:412"
-    And the app watches that log as an error source
     When I open "Errors" in the sidebar
-    And I click "Diagnose" on the error "POST /api/checkout"
-    Then the state of the error "POST /api/checkout" reads "intent in Inbox"
-    When I click "Propose fix" on the error "POST /api/checkout"
+    And I click "Propose fix" on the error "POST /api/checkout"
     Then the state of the error "POST /api/checkout" reads "fix run · waiting for you"
     When I open the fix run of the error "POST /api/checkout"
     Then a gate card waits for my approval

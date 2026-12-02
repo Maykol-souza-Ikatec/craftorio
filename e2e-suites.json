@@ -12,7 +12,7 @@
         "fronts/ai/views/usage/**"
       ],
       "budget": {
-        "scenarios": 30,
+        "scenarios": 28,
         "stepDefinitions": 106
       }
     },
@@ -24,7 +24,7 @@
         "fronts/ai/views/nightwatch/**"
       ],
       "budget": {
-        "scenarios": 15,
+        "scenarios": 13,
         "stepDefinitions": 48
       }
     },
@@ -84,7 +84,7 @@
         "packages/shared/architecture-report*"
       ],
       "budget": {
-        "scenarios": 14,
+        "scenarios": 13,
         "stepDefinitions": 52
       }
     },
@@ -110,7 +110,7 @@
         "fronts/build/views/artifacts/**"
       ],
       "budget": {
-        "scenarios": 8,
+        "scenarios": 7,
         "stepDefinitions": 32
       }
     },
@@ -137,7 +137,7 @@
         "packages/ui-kit/po-calibration*"
       ],
       "budget": {
-        "scenarios": 24,
+        "scenarios": 22,
         "stepDefinitions": 123
       }
     },
@@ -461,7 +461,7 @@
         "packages/ui-kit/run-list*"
       ],
       "budget": {
-        "scenarios": 13,
+        "scenarios": 12,
         "stepDefinitions": 60
       }
     },
@@ -473,7 +473,7 @@
         "fronts/build/views/workflows/**"
       ],
       "budget": {
-        "scenarios": 28,
+        "scenarios": 26,
         "stepDefinitions": 142
       }
     },
@@ -499,7 +499,7 @@
         "fronts/plan/views/docs/**"
       ],
       "budget": {
-        "scenarios": 14,
+        "scenarios": 13,
         "stepDefinitions": 62
       }
     },
@@ -631,7 +631,7 @@
         "packages/ui-kit/views/settings/settings-clis*"
       ],
       "budget": {
-        "scenarios": 15,
+        "scenarios": 14,
         "stepDefinitions": 69
       }
     },

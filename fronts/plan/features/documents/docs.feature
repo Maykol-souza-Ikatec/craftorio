@@ -22,13 +22,15 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     And I choose "Accept intent" at the approval gate
     Then the document is shown as "Accepted"
 
-  @issue-647
-  Scenario: The spec of an accepted intent is written and signed off, and the next steps wait for my click
+  # journey (#220): the spec's editor toolbar, then the spec sent to review and signed off
+  @issue-647 @issue-696
+  Scenario: The spec of an accepted intent is written with the toolbar ending in Send to review after Versions, then signed off, and the next steps wait for my click
     Given the app is open
     And the demo project's repository has the item "Export runs as CSV" with an accepted intent
     When I open "Documents" in the sidebar
     And I choose "Write the spec" on the item "Export runs as CSV"
     Then the writer drafts the spec with the section "Requirements"
+    And the toolbar ends with "Send to review" right after "Versions"
     When I send the document to review
     And I choose "Sign off spec" at the approval gate
     Then the document is shown as "Signed off"
@@ -104,15 +106,6 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     Then the title of the item "Export every run of the selected project" is cut with an ellipsis
     And the item "Export every run of the selected project" reads "Export every run of the selected project as a CSV file with its stages, its gates, its reviewers, its costs, its durations and the name of the person who started it · Plan ✓" on one line
     And the item "Export every run of the selected project" shows its status and its actions at the right of its stages
-
-  @issue-696
-  Scenario: The editor's toolbar ends with Send to review, right after Versions
-    Given the app is open
-    And the demo project's repository has the item "Export runs as CSV" with an accepted intent
-    When I open "Documents" in the sidebar
-    And I choose "Write the spec" on the item "Export runs as CSV"
-    Then the writer drafts the spec with the section "Requirements"
-    And the toolbar ends with "Send to review" right after "Versions"
 
   # #650: the front for intents, the "Intents" view of the Documents screen lists every item's intent
   # with its status; a draft one opens in the editor and goes through the same gate
