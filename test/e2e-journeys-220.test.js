@@ -33,10 +33,9 @@ const readSuites = () => JSON.parse(fs.readFileSync(path.join(ROOT, 'e2e-suites.
 // scenarios and budgets on 2026-12-02 (budget = count for every suite then); main later raised
 // build/run-pull-requests' step budget to 85 (#226), then to 92 (#227: the Files changed, diff, per-commit,
 // since-review, viewed and Commits steps), then to 16 scenarios and 108 steps (#228: review threads, the review
-// draft and the permission-refused review; reason in 225-prs-list-states.feature), then to 17 scenarios and 110
-// steps (#230: a GitLab project's merge requests, a new path), so its ceiling follows main
 // draft and the permission-refused review; reason in 225-prs-list-states.feature), then to 17 scenarios and 114
-// steps (#229: the Checks tab, the failed log, rerun and the fix run), so its ceiling follows main
+// steps (#229: the Checks tab, the failed log, rerun and the fix run), then to 18 scenarios and 116 steps (#230:
+// a GitLab project's merge requests, a new path), so its ceiling follows main
 const TODAY = {
   'ai/agents-and-oracle': { scenarios: 32, stepDefinitions: 106 },
   'ai/night-watch': { scenarios: 15, stepDefinitions: 48 },
@@ -47,8 +46,7 @@ const TODAY = {
   'build/product-owner': { scenarios: 25, stepDefinitions: 126 },
   'build/projects': { scenarios: 8, stepDefinitions: 51 },
   'build/releases': { scenarios: 24, stepDefinitions: 89 },
-  'build/run-pull-requests': { scenarios: 17, stepDefinitions: 110 },
-  'build/run-pull-requests': { scenarios: 17, stepDefinitions: 114 },
+  'build/run-pull-requests': { scenarios: 18, stepDefinitions: 116 },
   'build/runs-list': { scenarios: 14, stepDefinitions: 60 },
   'build/workflows': { scenarios: 32, stepDefinitions: 142 },
   'plan/discovery': { scenarios: 18, stepDefinitions: 73 },
