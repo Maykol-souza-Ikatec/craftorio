@@ -288,21 +288,6 @@ Then('the wizard is on its {string} step', async ({ e2e }, step) => {
   await expect(currentStep(e2e.window)).toHaveAttribute('data-step', step, { timeout: IMPORT_TIMEOUT });
 });
 
-Then('the wizard says the repository could not be reached and offers to retry', async ({ e2e }) => {
-  const error = wizard(e2e.window).getByTestId('wizard-error');
-  await expect(error).toBeVisible({ timeout: IMPORT_TIMEOUT });
-  await expect(error).toHaveAttribute('data-error', 'no-access');
-  await expect(error).toContainText(/could not be reached/i);
-  await expect(error.getByRole('button', { name: /Retry/ })).toBeVisible();
-});
-
-Then('the progress tray shows the project {string} as failed with its reason and a Retry', async ({ e2e }, name) => {
-  const item = trayItem(e2e.window, name);
-  await expect(item).toHaveAttribute('data-status', 'failed', { timeout: IMPORT_TIMEOUT });
-  await expect(item).toContainText(/could not be reached/i);
-  await expect(item.getByRole('button', { name: /Retry/ })).toBeVisible();
-});
-
 Then('the progress tray shows the project {string} as {word}', async ({ e2e }, name, status) => {
   await expect(trayItem(e2e.window, name)).toHaveAttribute('data-status', status, { timeout: IMPORT_TIMEOUT });
 });
@@ -406,10 +391,6 @@ Then("the wizard's {string} card has an icon and the points {string}, {string} a
   await expect(card).toBeVisible();
   await expect(card.getByTestId('wizard-card-icon')).toBeVisible();
   await expect(card.getByRole('listitem')).toHaveText([a, b, c]);
-});
-
-Then("the wizard's {string} card cannot be chosen", async ({ e2e }, title) => {
-  await expect(sourceCard(e2e.window, title)).toBeDisabled();
 });
 
 // #632: Create new project is enabled (mock-1 no longer marks it "soon")
@@ -517,13 +498,6 @@ Then('the project page shows the Next steps card', async ({ e2e }) => {
 Then('the project page does not show the Next steps card', async ({ e2e }) => {
   await expect(projectPage(e2e.window)).toBeVisible({ timeout: LOAD_TIMEOUT });
   await expect(nextSteps(e2e.window)).toHaveCount(0);
-});
-
-Then('the Next steps card offers {string}, {string} and {string}', async ({ e2e }, a, b, c) => {
-  for (const words of [a, b, c]) {
-    await expect(nextStepsEntry(e2e.window, words), `the Next steps entry "${words}"`).toBeVisible();
-    await expect(nextStepsAction(e2e.window, words), `the button of the Next steps entry "${words}"`).toBeEnabled();
-  }
 });
 
 Then('the Next steps card offers {string} and {string}', async ({ e2e }, a, b) => {
@@ -1068,13 +1042,6 @@ Then('the wizard shows the import of {string} running with a spinner', async ({ 
   await expect(progress.first()).toBeVisible({ timeout: IMPORT_TIMEOUT });
 });
 
-Then('the wizard shows the import of {string} as {word}', async ({ e2e }, name, status) => {
-  const progress = footer(e2e.window).getByTestId('wizard-clone-progress');
-  await expect(progress).toBeVisible({ timeout: IMPORT_TIMEOUT });
-  await expect(progress).toContainText(name);
-  await expect(progress).toHaveAttribute('data-status', status, { timeout: IMPORT_TIMEOUT });
-});
-
 // The footer's clone progress is for a clone still running or failed: once done it keeps its place and its state
 // (data-status="done", "Clone of <name>") but is not shown any more
 Then('the wizard has the import of {string} done, its progress no longer shown', async ({ e2e }, name) => {
@@ -1466,28 +1433,10 @@ Then('the wizard offers the work models:', async ({ e2e }, table) => {
   }
 });
 
-When('I pick the {string} work model in the wizard', async ({ e2e }, model) => {
-  await workModelRadio(e2e.window, model).click();
-});
-
 Then('the wizard has the {string} work model picked', async ({ e2e }, model) => {
   const section = workModel(e2e.window);
   await expect(workModelRadio(e2e.window, model)).toBeChecked({ timeout: IMPORT_TIMEOUT });
   await expect(section.getByRole('radio', { checked: true }), 'only one work model picked').toHaveCount(1);
-});
-
-Then("the wizard's work model files live {string} in {string} as {string}, {string} and {string}", async ({ e2e }, where, folder, a, b, c) => {
-  const panel = workModelFiles(e2e.window);
-  await expect(panel).toBeVisible({ timeout: IMPORT_TIMEOUT });
-  await expect(panel).toContainText('Where the files live');
-  await expect(panel).toContainText(where);
-  await expect(panel).toContainText(folder);
-  for (const file of [a, b, c]) await expect(panel, `the file ${file}`).toContainText(file);
-});
-
-Then("the wizard's work model files show the chips {string}, {string} and {string}", async ({ e2e }, a, b, c) => {
-  const panel = workModelFiles(e2e.window);
-  for (const chip of [a, b, c]) await expect(panel.getByText(chip, { exact: true }), `the chip "${chip}"`).toBeVisible();
 });
 
 Then("the wizard's work model looks like the baseline {string}", async ({ e2e }, name) => {
@@ -1602,14 +1551,6 @@ When('I clear the repository filter in the wizard', async ({ e2e }) => {
   await expect(box).toHaveValue('');
 });
 
-When('I clear the repository field in the wizard', async ({ e2e }) => {
-  const field = wizard(e2e.window).getByTestId('wizard-repo');
-  await field.click();
-  await field.press('ControlOrMeta+A');
-  await field.press('Backspace');
-  await expect(field).toHaveValue('');
-});
-
 // a table of one repository (owner/name) per row, no header, in the order shown
 Then("the wizard's repository list shows, in order:", async ({ e2e }, table) => {
   const names = table.raw().map((r) => String(r[0] || '').trim()).filter(Boolean);
@@ -1718,20 +1659,6 @@ Then("the review's Backlog card lists no issue", async ({ e2e }) => {
 //   "Review and accept" (pt-BR "Revisar e aceitar") to the Definitions page;
 // - data-testid="next-step-accept-workflows": the project page's Next steps entry "Accept the repository's workflows"
 //   (pt-BR "Aceitar os workflows do repositório"), shown until the repository's workflows are accepted.
-const defaultAwaiting = (page) => wizard(page).getByTestId('wizard-default-awaiting-acceptance').filter({ visible: true });
-
-// Step 3 says it with the workflows' rows (not on the two choices): in the Default row, in its hint's place, the
-// row's select naming the workflow; the review says it under the project's workflows, naming the workflow itself
-Then("the wizard says the default workflow {string} must be reviewed and accepted before it runs, offering {string}", async ({ e2e }, name, label) => {
-  const notice = defaultAwaiting(e2e.window);
-  await expect(notice).toBeVisible({ timeout: LOAD_TIMEOUT });
-  const row = wizard(e2e.window).locator('[data-testid="wizard-workflow"][data-kind="default"]').filter({ has: e2e.window.getByTestId('wizard-default-awaiting-acceptance') });
-  if (await row.count()) await expect(row.getByTestId('wizard-workflow-select'), 'the Default row names the workflow').toHaveValue(name);
-  else await expect(notice).toContainText(name);
-  await expect(notice).toContainText(/accept/i);
-  const action = notice.getByRole('link', { name: label, exact: true }).or(notice.getByRole('button', { name: label, exact: true }));
-  await expect(action.first()).toBeVisible();
-});
 
 // #142: a repository with workflows of its own lists them in the review's project card (wizard-review-workflow,
 // data-file the workflow's file), each saying it is accepted or still needs review
@@ -1797,12 +1724,6 @@ const reviewCard = (page, name) => {
   return review(page).getByTestId(id);
 };
 const workModelLabel = (page, model) => workModelRadio(page, model).locator('xpath=ancestor::label[1]');
-
-Then("the wizard's {string} analysis is left for later, saying why", async ({ e2e }, words) => {
-  const later = jobRow(e2e.window, words).getByTestId(`wizard-job-later-${jobId(words)}`);
-  await expect(later).toBeVisible({ timeout: IMPORT_TIMEOUT });
-  await expect(later).toHaveText(/\S/);
-});
 
 // A new project's step 3 opens on its workflows' rows with no job list (wizard-cost): what is left for later is
 // said on the review, whose City and Findings cards are data-state="later" with the reason in words
@@ -1890,12 +1811,6 @@ Then("the review's project card shows a placeholder for the languages", async ({
 
 When('I go back to the previous step of the wizard', async ({ e2e }) => {
   await footer(e2e.window).getByTestId('wizard-back').click();
-});
-
-Then("the wizard's {string} analysis is ticked", async ({ e2e }, words) => {
-  const row = jobRow(e2e.window, words);
-  await expect(row).toBeVisible({ timeout: IMPORT_TIMEOUT });
-  await expect(row.getByRole('checkbox')).toBeChecked();
 });
 
 Then('the review says {string}', async ({ e2e }, text) => {
@@ -2071,18 +1986,6 @@ Given('the app is open where the {string} analysis costs {float} and the {string
   await e2e.open({ env: { CRAFTORIO_E2E_ONBOARDING_COSTS: JSON.stringify({ [jobId(a)]: costA, [jobId(b)]: costB }) } });
 });
 
-Then("the wizard's {string} analysis shows the amount {string}", async ({ e2e }, words, amount) => {
-  const row = jobRow(e2e.window, words);
-  await expect(row).toBeVisible({ timeout: IMPORT_TIMEOUT });
-  await expect(row).toContainText(amountText(amount), { timeout: LOAD_TIMEOUT });
-});
-
-Then("the wizard's {string} analysis does not say {string}", async ({ e2e }, words, text) => {
-  const row = jobRow(e2e.window, words);
-  await expect(row).toBeVisible({ timeout: IMPORT_TIMEOUT });
-  await expect(row).not.toContainText(text);
-});
-
 // Before anything runs the estimate is one amount, on the Analyze with AI card ("Cost: $1.16"): the sum of what
 // its analyses may cost (the profile's Oracle turn included); each part's amount shows on the review
 Then("the wizard's {string} choice says it may cost {string}", async ({ e2e }, choice, amount) => {
@@ -2095,10 +1998,6 @@ Then("the wizard's {string} choice does not say {string}", async ({ e2e }, choic
   const card = workflowsColumn(e2e.window).getByTestId(choiceTestid(choice));
   await expect(card.getByTestId('wizard-workflows-choice-cost')).toBeVisible({ timeout: IMPORT_TIMEOUT });
   await expect(card).not.toContainText(text);
-});
-
-Then("the wizard's estimated total is {string}", async ({ e2e }, amount) => {
-  await expect(wizard(e2e.window).getByTestId('wizard-cost-total')).toHaveText(amountText(amount), { timeout: LOAD_TIMEOUT });
 });
 
 Then('the review says the {string} analysis cost {string}', async ({ e2e }, words, amount) => {

@@ -195,10 +195,6 @@ Then('the artifact shows no {string} button', async ({ e2e }, name) => {
   await expect(doc.getByRole('button', { name })).toHaveCount(0);
 });
 
-When('I click the link {string} in the artifact', async ({ e2e }, name) => {
-  await preview(e2e.window).getByRole('link', { name, exact: true }).click();
-});
-
 // #466 (#556): the sanitizer keeps the link's words but drops its file: href; whatever element holds
 // the words, none of the document's links points at a local file
 Then('the artifact shows {string} with no link to a local page', async ({ e2e }, words) => {

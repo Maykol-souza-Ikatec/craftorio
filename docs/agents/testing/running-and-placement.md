@@ -54,8 +54,11 @@ What `npm test` runs, CI, and the folder and file a new test belongs in.
 - **The app's E2E suite (#222)**: Playwright + playwright-bdd, `npm run test:e2e` (`scripts/e2e.js`:
   `bddgen`, then `playwright test`; `-- --grep @smoke`: the 6 critical journeys, ~30 s; `-- --grep
   @issue-<n>`: one issue; `-w fronts/<id>`: one front's features, phase 3 of the reorganisation
-  study). Feature files with their packages (the shell's in `features/` and `packages/ui-kit/features/`,
-  a front's in `fronts/<id>/features/`; one per area, every scenario `@issue-<n>`), steps next to them
+  study). Feature files in their screen suite's folder (#217): a new scenario goes into its suite's
+  `folder` of `e2e-suites.json` (`features/<suite>/` for the shell's, `fronts/<front>/features/<suite>/`
+  for a front's), every scenario tagged `@screen-<suite>` (once, a Feature-level tag counts) and
+  `@issue-<n>`; `npm run check`'s `e2e-suites` rule refuses a feature file outside a suite folder and a
+  scenario without its one `@screen-` tag (suites and grep: [e2e-suites.md](e2e-suites.md)). Steps next to them
   (`<folder>/steps/`, every steps folder loaded whatever runs), the launch in
   `features/support/app.js` (`_electron` on a fresh demo workspace seeded with scripts/screenshot.js's
   data, simulation only, window off-screen; `CRAFTORIO_E2E_SHOW=1` shows it). Steps assert through

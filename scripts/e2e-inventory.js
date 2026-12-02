@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The E2E inventory (#216, step 1 of 8 of the regrouping in 24 screen suites): every scenario of the
 // Playwright features (features/, fronts/<id>/features/, the folders of source-tree.featureDirs) with its
-// feature file, suite (from e2e-suites.json), tags, issues (@issue-N), number of steps and the step
+// feature file, suite (the e2e-suites.json suite whose `folder` holds the file, #217), tags, issues (@issue-N), number of steps and the step
 // definition each step resolves to (@cucumber/gherkin + @cucumber/cucumber-expressions); the totals
 // (scenarios, feature files, step definitions, definitions used by one scenario, by none); the shared
 // paths per suite (scenarios sharing their launch step and first three action steps: the merge
@@ -199,12 +199,18 @@ function addTimes(scenarios, results) {
   return { total, suites };
 }
 
+// the suites whose folder holds the feature file (#217); a suite without a `folder` still lists its files
+const suitesOfFile = (suites, feature) => suites.filter((s) => (s.folder ? feature.startsWith(`${s.folder}/`) : (s.features || []).includes(feature)));
+
 function inventory({ root, resultsFile } = {}) {
-  const suiteOf = new Map();
   const suites = readSuites(root);
-  for (const s of suites) for (const f of s.features || []) suiteOf.set(f, `${s.front}/${s.suite}`);
   const { defs, loadErrors } = loadDefinitions(root, stepFiles(root));
   const files = featureFiles(root);
+  const suiteOf = new Map();
+  for (const f of files) {
+    const own = suitesOfFile(suites, f);
+    if (own.length === 1) suiteOf.set(f, `${own[0].front}/${own[0].suite}`);
+  }
   const scenarios = [];
   for (const feature of files) {
     for (const sc of parseFeature(fs.readFileSync(path.join(root, feature), 'utf8'))) {
@@ -293,7 +299,7 @@ function main(argv) {
     code = 1;
   }
   if (inv.unassigned.length) {
-    console.error(`${inv.unassigned.length} feature files have no suite in e2e-suites.json:`);
+    console.error(`${inv.unassigned.length} feature files are in no suite folder of e2e-suites.json (or in two):`);
     for (const f of inv.unassigned) console.error(`  ${f}`);
     code = 1;
   }
@@ -306,5 +312,7 @@ module.exports = {
   featureFiles,
   inventory,
   parseFeature,
+  readSuites,
   stepFiles,
+  suitesOfFile,
 };

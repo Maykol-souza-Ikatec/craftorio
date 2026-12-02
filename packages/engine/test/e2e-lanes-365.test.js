@@ -17,10 +17,8 @@ const loadConfig = () => require('../../../playwright.config.js');
 function scenarios() {
   const out = [];
   // the shell's features and each package's (phase 3 of the reorganisation study: fronts/<id>/features/,
-  // packages/ui-kit/features/), as playwright.config.js lists them
-  const dirs = ['features', 'packages/ui-kit/features', ...fs.readdirSync(path.join(ROOT, 'fronts')).map((id) => `fronts/${id}/features`)]
-    .filter((d) => fs.existsSync(path.join(ROOT, ...d.split('/'))));
-  for (const file of dirs.flatMap((d) => fs.readdirSync(path.join(ROOT, ...d.split('/'))).filter((f) => f.endsWith('.feature')).map((f) => `${d}/${f}`))) {
+  // packages/ui-kit/features/), in their suite folders (#217), as playwright.config.js lists them
+  for (const file of require('../../../scripts/e2e-inventory').featureFiles(ROOT)) {
     const lines = read(path.join(...file.split('/'))).split(/\r?\n/);
     let featureTags = [];
     let pending = [];

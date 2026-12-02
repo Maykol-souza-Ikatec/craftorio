@@ -3,14 +3,7 @@
     {
       "front": "ai",
       "suite": "agents-and-oracle",
-      "features": [
-        "features/agent-chat.feature",
-        "features/agent-inbox.feature",
-        "features/agents-window.feature",
-        "fronts/ai/features/agents.feature",
-        "fronts/ai/features/oracle.feature",
-        "fronts/ai/features/usage.feature"
-      ],
+      "folder": "fronts/ai/features/agents-and-oracle",
       "sources": [
         "fronts/ai/views/agents/**",
         "fronts/ai/views/errors/**",
@@ -22,10 +15,7 @@
     {
       "front": "ai",
       "suite": "night-watch",
-      "features": [
-        "features/214-nightwatch-badge.feature",
-        "fronts/ai/features/nightwatch.feature"
-      ],
+      "folder": "fronts/ai/features/night-watch",
       "sources": [
         "fronts/ai/views/nightwatch/**"
       ]
@@ -33,15 +23,7 @@
     {
       "front": "analyser",
       "suite": "city-and-quality",
-      "features": [
-        "fronts/analyser/features/architecture.feature",
-        "fronts/analyser/features/base-health.feature",
-        "fronts/analyser/features/city-camera.feature",
-        "fronts/analyser/features/city-map-modal.feature",
-        "fronts/analyser/features/city-release.feature",
-        "fronts/analyser/features/project-lizard.feature",
-        "fronts/analyser/features/ways-of-working.feature"
-      ],
+      "folder": "fronts/analyser/features/city-and-quality",
       "sources": [
         "fronts/analyser/city3d/**",
         "fronts/analyser/views/project/project-architecture*",
@@ -54,11 +36,7 @@
     {
       "front": "analyser",
       "suite": "reports-and-analyses",
-      "features": [
-        "features/139-reports-result-modal.feature",
-        "fronts/analyser/features/analytics.feature",
-        "fronts/analyser/features/seeds.feature"
-      ],
+      "folder": "fronts/analyser/features/reports-and-analyses",
       "sources": [
         "fronts/analyser/views/analytics/**",
         "fronts/analyser/views/project/project-seeds*",
@@ -69,12 +47,7 @@
     {
       "front": "analyser",
       "suite": "security",
-      "features": [
-        "features/203-security-review-notes.feature",
-        "features/secret-scan.feature",
-        "fronts/analyser/features/155-security-phase2.feature",
-        "fronts/analyser/features/security.feature"
-      ],
+      "folder": "fronts/analyser/features/security",
       "sources": [
         "fronts/analyser/views/project/project-security*",
         "packages/engine/domains/security/**",
@@ -84,9 +57,7 @@
     {
       "front": "build",
       "suite": "artifacts",
-      "features": [
-        "fronts/build/features/artifacts.feature"
-      ],
+      "folder": "fronts/build/features/artifacts",
       "sources": [
         "fronts/build/views/artifacts/**"
       ]
@@ -94,16 +65,7 @@
     {
       "front": "build",
       "suite": "backlog",
-      "features": [
-        "features/207-local-issue-ids.feature",
-        "features/35-local-backlog.feature",
-        "features/37-review-backlog-open-issues.feature",
-        "features/38-local-backlog-simulation.feature",
-        "features/39-73-local-backlog-states.feature",
-        "features/784-backlog-refresh-baseline.feature",
-        "features/90-outside-issues.feature",
-        "fronts/build/features/backlog.feature"
-      ],
+      "folder": "fronts/build/features/backlog",
       "sources": [
         "fronts/build/views/backlog/**"
       ]
@@ -111,12 +73,7 @@
     {
       "front": "build",
       "suite": "product-owner",
-      "features": [
-        "fronts/analyser/features/prioritize-product-owner-161.feature",
-        "fronts/build/features/local-preview-confirm.feature",
-        "fronts/build/features/product-owner-reorganize-160.feature",
-        "fronts/build/features/product-owner.feature"
-      ],
+      "folder": "fronts/build/features/product-owner",
       "sources": [
         "fronts/analyser/views/project/po-queue*",
         "packages/engine/domains/po/**",
@@ -127,26 +84,7 @@
     {
       "front": "build",
       "suite": "project-wizard",
-      "features": [
-        "features/101-102-103-project-wizard-analyze-later-filter.feature",
-        "features/105-local-import-remote-and-backlog.feature",
-        "features/107-108-project-wizard-import-errors-and-name.feature",
-        "features/122-project-wizard-setup-details.feature",
-        "features/126-project-wizard-fork-at-once.feature",
-        "features/127-project-wizard-step3-back-arrow.feature",
-        "features/140-project-wizard-analysis-terminal.feature",
-        "features/142-project-wizard-repository-workflows.feature",
-        "features/197-sync-fork.feature",
-        "features/20-21-project-wizard-import-manual-new-step3.feature",
-        "features/25-project-without-remote.feature",
-        "features/30-dependencies-not-installed.feature",
-        "features/50-project-checks.feature",
-        "features/79-84-import-push-and-kind.feature",
-        "features/850-851-852-project-wizard-step3-review.feature",
-        "features/98-local-folder-any-folder.feature",
-        "features/onboarding.feature",
-        "features/setup-projects-onboarding.feature"
-      ],
+      "folder": "fronts/build/features/project-wizard",
       "sources": [
         "fronts/build/views/projects/project-wizard*",
         "packages/engine/service/areas/project-onboarding*",
@@ -156,9 +94,7 @@
     {
       "front": "build",
       "suite": "projects",
-      "features": [
-        "fronts/build/features/projects.feature"
-      ],
+      "folder": "fronts/build/features/projects",
       "sources": [
         "fronts/build/views/projects/**"
       ]
@@ -166,10 +102,7 @@
     {
       "front": "build",
       "suite": "releases",
-      "features": [
-        "features/release-update.feature",
-        "fronts/build/features/releases.feature"
-      ],
+      "folder": "fronts/build/features/releases",
       "sources": [
         "fronts/build/views/releases/**"
       ]
@@ -177,22 +110,7 @@
     {
       "front": "build",
       "suite": "roadmap",
-      "features": [
-        "features/168-roadmap-station-states.feature",
-        "features/751-findings-remote-capture.feature",
-        "features/findings.feature",
-        "fronts/build/features/213-roadmap-station-pill.feature",
-        "fronts/build/features/29-code-first-order.feature",
-        "fronts/build/features/backlog-plan-roadmap-605.feature",
-        "fronts/build/features/roadmap-item-inputs.feature",
-        "fronts/build/features/roadmap-refactor-mode-130.feature",
-        "fronts/build/features/roadmap-run-ending-792.feature",
-        "fronts/build/features/roadmap-skip-next-804.feature",
-        "fronts/build/features/roadmap-stack-on-waiting-stage-807.feature",
-        "fronts/build/features/roadmap-test-stage-702.feature",
-        "fronts/build/features/roadmap-waiting-merge-797.feature",
-        "fronts/build/features/roadmap.feature"
-      ],
+      "folder": "fronts/build/features/roadmap",
       "sources": [
         "fronts/build/views/backlog/backlog-roadmap*",
         "packages/engine/domains/roadmap/**",
@@ -204,22 +122,7 @@
     {
       "front": "build",
       "suite": "run",
-      "features": [
-        "features/206-run-chat-no-flicker.feature",
-        "features/codex-run-screens.feature",
-        "features/resume.feature",
-        "features/run-3d-view.feature",
-        "fronts/build/features/local-base-behind-805.feature",
-        "fronts/build/features/resumed-runs.feature",
-        "fronts/build/features/run-card.feature",
-        "fronts/build/features/run-chat-orchestrator-795.feature",
-        "fronts/build/features/run-chat-uniform-201.feature",
-        "fronts/build/features/run-dependency-guard-166.feature",
-        "fronts/build/features/run-tabs.feature",
-        "fronts/build/features/run.feature",
-        "fronts/build/features/simulated-run-cost-31.feature",
-        "fronts/build/features/supervisor-gates-124.feature"
-      ],
+      "folder": "fronts/build/features/run",
       "sources": [
         "fronts/build/views/run/**",
         "fronts/build/views/runchat/**",
@@ -230,13 +133,7 @@
     {
       "front": "build",
       "suite": "run-pull-requests",
-      "features": [
-        "features/pulls.feature",
-        "fronts/build/features/run-pr-checks-wait-184.feature",
-        "fronts/build/features/run-pr-fix-811.feature",
-        "fronts/build/features/run-pr-merge-810.feature",
-        "fronts/build/features/run-pr-monitor-809.feature"
-      ],
+      "folder": "fronts/build/features/run-pull-requests",
       "sources": [
         "fronts/build/views/pulls/**",
         "packages/engine/domains/run/run-pr*"
@@ -245,12 +142,7 @@
     {
       "front": "build",
       "suite": "runs-list",
-      "features": [
-        "features/199-sidebar-run-attempts.feature",
-        "features/monitor.feature",
-        "fronts/build/features/pipelines.feature",
-        "fronts/build/features/workflow-runs.feature"
-      ],
+      "folder": "fronts/build/features/runs-list",
       "sources": [
         "packages/engine/domains/run/runs*",
         "packages/engine/domains/workflow/pipelines*",
@@ -260,16 +152,7 @@
     {
       "front": "build",
       "suite": "workflows",
-      "features": [
-        "features/27-project-start-default-workflow.feature",
-        "features/40-repository-default-awaiting-acceptance.feature",
-        "features/568-platform-triggers.feature",
-        "features/790-791-project-workflow-kinds.feature",
-        "fronts/build/features/474-workflows-are-code.feature",
-        "fronts/build/features/project-workflows-729.feature",
-        "fronts/build/features/workflows-import.feature",
-        "fronts/build/features/workflows-repository.feature"
-      ],
+      "folder": "fronts/build/features/workflows",
       "sources": [
         "fronts/build/views/workflows/**"
       ]
@@ -277,11 +160,7 @@
     {
       "front": "plan",
       "suite": "discovery",
-      "features": [
-        "fronts/plan/features/arena.feature",
-        "fronts/plan/features/discovery.feature",
-        "fronts/plan/features/planning-workflows.feature"
-      ],
+      "folder": "fronts/plan/features/discovery",
       "sources": [
         "fronts/plan/views/arena/**",
         "fronts/plan/views/discovery/**",
@@ -291,9 +170,7 @@
     {
       "front": "plan",
       "suite": "documents",
-      "features": [
-        "fronts/plan/features/docs.feature"
-      ],
+      "folder": "fronts/plan/features/documents",
       "sources": [
         "fronts/plan/views/docs/**"
       ]
@@ -301,9 +178,7 @@
     {
       "front": "plan",
       "suite": "inbox",
-      "features": [
-        "fronts/plan/features/inbox.feature"
-      ],
+      "folder": "fronts/plan/features/inbox",
       "sources": [
         "fronts/plan/views/inbox/**"
       ]
@@ -311,9 +186,7 @@
     {
       "front": "plan",
       "suite": "mockups",
-      "features": [
-        "fronts/plan/features/mockups.feature"
-      ],
+      "folder": "fronts/plan/features/mockups",
       "sources": [
         "fronts/plan/views/mockups/**"
       ]
@@ -321,20 +194,7 @@
     {
       "front": "shell",
       "suite": "language",
-      "features": [
-        "features/110-ptbr-leftover-texts.feature",
-        "features/121-ptbr-leftover-texts.feature",
-        "features/165-ptbr-security-workflow.feature",
-        "features/23-24-ptbr-onboarding-craftorio-name.feature",
-        "features/28-ptbr-first-issue-screens.feature",
-        "features/36-ptbr-roadmap-card-assign-dialog.feature",
-        "features/41-ptbr-new-user-path.feature",
-        "features/70-ptbr-first-run-path.feature",
-        "features/83-ptbr-refactor-workflow-and-sidebar-gate.feature",
-        "features/display-names.feature",
-        "features/interface-language.feature",
-        "features/narrow-panels.feature"
-      ],
+      "folder": "features/language",
       "sources": [
         "packages/shared/i18n*",
         "packages/shared/i18n/**",
@@ -346,20 +206,7 @@
     {
       "front": "shell",
       "suite": "settings",
-      "features": [
-        "features/200-rust-build-cache.feature",
-        "features/215-lab-screens-developer-mode.feature",
-        "features/740-settings-clis.feature",
-        "features/97-orchestrator-ai-choice.feature",
-        "features/account.feature",
-        "features/agent-providers.feature",
-        "features/control-channel.feature",
-        "features/engine-connection-security.feature",
-        "features/engine-version.feature",
-        "features/phone-gates.feature",
-        "features/remote-engine.feature",
-        "features/settings.feature"
-      ],
+      "folder": "features/settings",
       "sources": [
         "packages/ui-kit/views/settings/**"
       ]
@@ -367,12 +214,7 @@
     {
       "front": "shell",
       "suite": "setup-and-clis",
-      "features": [
-        "features/111-codex-model-fallback.feature",
-        "features/472-install-scripts.feature",
-        "features/746-terminal-paste.feature",
-        "features/setup.feature"
-      ],
+      "folder": "features/setup-and-clis",
       "sources": [
         "packages/shared/setup-model*",
         "packages/ui-kit/setup*",
@@ -382,16 +224,7 @@
     {
       "front": "shell",
       "suite": "shell-and-home",
-      "features": [
-        "features/app.feature",
-        "features/costs.feature",
-        "features/header.feature",
-        "features/home.feature",
-        "features/image-viewer.feature",
-        "features/live-updates.feature",
-        "features/navigation.feature",
-        "features/visual.feature"
-      ],
+      "folder": "features/shell-and-home",
       "sources": [
         "apps/desktop/renderer/**",
         "packages/ui-kit/*.js",

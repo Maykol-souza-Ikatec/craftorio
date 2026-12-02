@@ -498,10 +498,6 @@ Then('the Health tab says what the numbers cannot tell', async ({ e2e }) => {
   await expect(limits).not.toBeEmpty();
 });
 
-Then('the Health tab says the project was never analysed', async ({ e2e }) => {
-  await expect(byId(e2e.window, 'architecture-state-never')).toBeVisible({ timeout: LOAD_TIMEOUT });
-});
-
 Then('the City tab offers the {string} button', async ({ e2e }, label) => {
   const button = analyzeButton(e2e.window);
   await expect(button).toBeVisible({ timeout: LOAD_TIMEOUT });

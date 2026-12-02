@@ -99,11 +99,6 @@ Then('the project\'s Workflows block shows exactly the card {string}', async ({ 
   await expectExactCards(e2e, namesOf(a));
 });
 
-Then('the project\'s Workflows block shows no card {string}', async ({ e2e }, name) => {
-  await expect(overviewBlock(e2e.window)).toBeVisible({ timeout: LOAD_TIMEOUT });
-  await expect(cardOf(e2e.window, name), `no workflow card "${name}"`).toHaveCount(0);
-});
-
 Then('the project\'s Workflows block shows exactly the cards {string} and {string}', async ({ e2e }, a, b) => {
   await expectExactCards(e2e, namesOf(a, b));
 });

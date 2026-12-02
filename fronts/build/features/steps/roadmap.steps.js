@@ -511,10 +511,6 @@ Then("the roadmap's menu offers {string}, focused", async ({ e2e }, name) => {
   await expect(entry).toBeFocused();
 });
 
-Then("the roadmap's menu offers {string}", async ({ e2e }, name) => {
-  await expect(rmMenu(e2e.window).getByRole('menuitem', { name, exact: true })).toBeVisible();
-});
-
 Then("the roadmap's menu is closed, its ⋮ button focused", async ({ e2e }) => {
   const page = e2e.window;
   await expect(page.getByRole('menu').filter({ visible: true })).toHaveCount(0);
@@ -1139,13 +1135,6 @@ Then('the roadmap item {string} is parked at {string}', async ({ e2e }, title, g
   await expect(item).toHaveAttribute('data-status', 'parked', { timeout: LOAD_TIMEOUT });
   await expect(parkedLine(e2e.window, title)).toHaveText(new RegExp(`Parked at ${escapeRe(gate)}`));
   await expect(item.getByRole('button', { name: 'Move on', exact: true })).toHaveCount(0);
-});
-
-Then('the roadmap item {string} is not parked', async ({ e2e }, title) => {
-  const item = roadmapItem(e2e.window, title);
-  await expect(item).toBeVisible({ timeout: LOAD_TIMEOUT });
-  await expect(item).not.toHaveAttribute('data-status', 'parked');
-  await expect(parkedLine(e2e.window, title)).toHaveCount(0);
 });
 
 Then('the roadmap bar counts {string}', async ({ e2e }, text) => {

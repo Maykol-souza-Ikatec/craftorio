@@ -1,6 +1,6 @@
 // End-to-end suite (#222): Playwright + playwright-bdd on the real Electron app, deterministic, no
-// LLM at run time. The feature files (features/*.feature, one per area, every scenario tagged
-// @issue-<n>, the critical journeys @smoke) are turned into Playwright tests by `bddgen` (into
+// LLM at run time. The feature files (in their screen suite's folder of e2e-suites.json, #217, every
+// scenario tagged @screen-<suite> and @issue-<n>, the critical journeys @smoke) are turned into Playwright tests by `bddgen` (into
 // .features-gen/); the steps are features/steps/*.js, and features/support/app.js launches the app
 // with _electron on a fresh simulated workspace (CRAFTORIO_SIMULATION_ONLY=1, demo data, never as
 // plain Node: ELECTRON_RUN_AS_NODE removed).

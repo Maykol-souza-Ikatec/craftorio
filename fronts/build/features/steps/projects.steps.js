@@ -114,12 +114,6 @@ Then('the Conflict map tab says the project folder is not a git repository', asy
   await expect(tab).toContainText(/not a git repository/i, { timeout: LOAD_TIMEOUT });
 });
 
-Then('the project tab {string} shows an empty state mentioning {string}', async ({ e2e }, name, word) => {
-  const empty = visible(projectPage(e2e.window).getByTestId(`project-${name.toLowerCase()}-empty`)).first();
-  await expect(empty).toBeVisible({ timeout: LOAD_TIMEOUT });
-  await expect(empty).toContainText(new RegExp(escapeRe(word), 'i'));
-});
-
 Then('the screen shows the link {string}', async ({ e2e }, text) => {
   await expect(conflictMapLink(e2e.window, text)).toBeVisible({ timeout: LOAD_TIMEOUT });
 });

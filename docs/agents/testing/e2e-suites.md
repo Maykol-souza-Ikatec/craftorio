@@ -14,8 +14,9 @@ and a baseline, with no scenario changed; the later steps compare against the ba
 One entry per suite, sorted by `front/suite`:
 
 - `front`, `suite`: the id `front/suite` the inventory reports;
-- `features`: the feature files of the suite, root-relative (a later step moves them into a folder
-  per suite); each feature file is in exactly one suite;
+- `folder`: the suite's folder, root-relative (#217): `features/<suite>` for the shell's suites,
+  `fronts/<front>/features/<suite>` for a front's; the folder decides a feature file's suite (an
+  entry without `folder` may still list its files in `features`, as the inventory's fixtures do);
 - `sources`: the source globs the suite covers (e.g. `fronts/build/views/backlog/backlog-roadmap*`),
   sorted, the code a change must touch for the suite's scenarios to be worth running; they match
   code only (`features/` and `test/` folders are not sources), and the inventory warns about a
@@ -48,8 +49,15 @@ The 24 suites:
 - `shell/setup-and-clis`
 - `shell/shell-and-home`
 
-A new feature file goes into the suite of the screen it tests: the inventory (and its test,
-`test/e2e-inventory.test.js`) fails while a feature file has no suite. Cross-cutting files went to
+A new feature file goes into the folder of the suite of the screen it tests, and each of its
+scenarios carries that suite's tag, `@screen-<suite>`, exactly once (a Feature-level tag above
+`Feature:` counts; #217 put one there in every file). `npm run check`'s `e2e-suites` rule
+(`scripts/e2e-suite-rule.js`) refuses a feature file outside a suite folder and a scenario without
+its one `@screen-` tag, and the inventory exits 1 on an unassigned file. One suite only:
+`npm run test:e2e -- --grep "@screen-run(?![-a-z])"`: anchor the tag, or `@screen-run` also matches
+`@screen-run-pull-requests` and `@screen-runs-list` (the `@issue-<n>(?![0-9])` anchor of #93).
+The visual baselines stay in `features/__screenshots__/` (the snapshot path is the screenshot's name,
+not the feature file's). Cross-cutting files went to
 the suite of the screen they open first: the `ptbr` ones to `shell/language`, costs, the image
 viewer and live updates to `shell/shell-and-home`, the Codex model fallback and the terminal paste
 to `shell/setup-and-clis`.
@@ -80,7 +88,7 @@ It prints, then writes the whole inventory as JSON to `--out` (default
 - **Times**: from a Playwright `results.json` (default `.test-output/e2e/results.json`, written by
   `npm run test:e2e`), each scenario's duration and the share spent in the launch steps
   (`the app is open…`), per suite and in total. Without the file it prints "times missing".
-- **Unassigned**: feature files with no suite; the script lists them and exits 1.
+- **Unassigned**: feature files in no suite folder (or in two); the script lists them and exits 1.
 - **Load errors**: step files that do not load with the stubbed fixtures; listed, exit 1 (their
   definitions would be missing from the counts).
 - **Unmatched sources**: suite globs that match no source file; a warning.
@@ -94,7 +102,7 @@ It prints, then writes the whole inventory as JSON to `--out` (default
 | Feature files | 141 |
 | Step definitions | 2,520 |
 | Used by one scenario | 1,557 |
-| Used by none | 21 |
+| Used by none | 21 (0 after #217 removed them) |
 | Shared-path groups | 108 (319 scenarios) |
 | Whole-suite time | not measured (needs a real `npm run test:e2e`) |
 
