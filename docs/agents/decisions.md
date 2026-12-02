@@ -216,7 +216,7 @@ own `decisions.tsv`). Dates are the issue's (or the owner session's) date.
   tested on its own, and the measurements showed the seam already exists (the service never
   requires the renderer, the renderer never requires the backend) while 135 loose files at the
   root of `src/` made every later step costlier.
-- **2026-10-23** (#476; #469, #474 of 2026-10-22): security defaults. #476: the Linux AppImage keeps its AppRun fallback to `--no-sandbox` when the
+  (2026-10-23, #476; #469, #474 of 2026-10-22, folded here to keep the log short) Security defaults. #476: the Linux AppImage keeps its AppRun fallback to `--no-sandbox` when the
   kernel forbids unprivileged user namespaces (Ubuntu 23.10+), but only as a last resort and never
   silently: the launcher warns on stderr and sets `CRAFTORIO_NO_SANDBOX=1`, Settings › About shows
   the warning, and the README gives the user's own alternative (the sysctl
