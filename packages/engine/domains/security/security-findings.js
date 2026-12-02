@@ -6,7 +6,9 @@
 //   tools is one finding: a dependency matches by package and a shared CVE / GHSA id (and the same installed
 //   version when both name one), a secret by file, line and commit, a code finding by rule, file and line. Each
 //   tool's report is kept apart (`reports`), so the merged fields follow what the tools say now; a finding no
-//   tool reports any more is fixed (`fixedAt`), and comes back if one reports it again.
+//   tool reports any more is fixed (`fixedAt`), and comes back if one reports it again. #155: Trivy's dependency
+//   findings meet npm audit's and OSV-Scanner's by the same rule; Semgrep's and the other phase-2 code findings
+//   by rule, file and line.
 // - applyReview (#203) adds the code review's non-blocking security notes as code findings "from the review".
 // - acceptRisk / reopen: the owner's "risk accepted", with a reason and an end date; it ends by itself at
 //   that date, or before when the finding's severity rises above the accepted one.
@@ -31,7 +33,7 @@ const KEEP_FIXED_DAYS = 90;
 const RECENT_FIXED_DAYS = 30;
 const MAX_REASON = 500;
 // whose words lead when two tools name the same finding
-const TOOL_ORDER = ['npm-audit', 'osv-scanner', 'gitleaks', 'platform-alerts'];
+const TOOL_ORDER = ['npm-audit', 'osv-scanner', 'trivy', 'gitleaks', 'semgrep', 'electronegativity', 'zizmor', 'actionlint', 'platform-alerts'];
 
 const rank = (severity) => { const i = SEVERITIES.indexOf(severity); return i < 0 ? SEVERITIES.length : i; };
 const toolRank = (id) => { const i = TOOL_ORDER.indexOf(id); return i < 0 ? TOOL_ORDER.length : i; };

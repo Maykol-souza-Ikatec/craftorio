@@ -8,6 +8,10 @@
 // - platform-alerts: GitHub's Dependabot, code scanning and secret scanning alerts through `gh api`. A feed the
 //   repository has turned off is skipped (meta.skipped), the others still answer; the secret scanning feed is
 //   read through a --jq filter that leaves the secret itself out.
+// #155 (phase 2): semgrep (`semgrep scan --json --config p/default --metrics off .`), trivy (`trivy fs --format json
+// --scanners vuln,misconfig`), zizmor (`zizmor --format json --offline .`, 10-14 = findings), actionlint
+// (`actionlint -format '{{json .}}'`, 1 = findings), electronegativity (`-i . -o <tmp>.sarif`, the file read, its
+// stdout as fallback). Not covered: `trivy image` / `trivy config` and Kubernetes manifests.
 // #166 (a run's dependency check, domains/security/dependency-guard.js): npmAuditSignatures (`npm audit signatures
 // --json`) and npmRegistryFacts (npm's registry and download counts: publish time, maintainers, install scripts).
 // `find(cli)` resolves a CLI ({ file } or null) and `exec(file, args, { cwd, timeoutMs })` runs one
@@ -18,6 +22,7 @@
 'use strict';
 
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { execShim } = require('../machine/shell');
 const { resolveCommandAsync } = require('../../engine/providers');
@@ -34,6 +39,11 @@ const MAX_SECRET_LOCATIONS = 20;
 const OSV_FOUND = 1;
 const OSV_NOTHING = 128;
 // what gh says of a feed that is off (or that the token may not read) for this repository
+// zizmor ends with 10-14 when it found something (by the highest severity)
+const ZIZMOR_FOUND = [10, 11, 12, 13, 14];
+// Semgrep's rule set: the Registry's default pack, fetched by Semgrep itself (Craftorio ships no rule). Its rules
+// are under the Semgrep Rules License (free to run on one's own code; the owner decides before shipping another).
+const SEMGREP_RULES = 'p/default';
 const FEED_OFF = /HTTP 40[34]|not enabled|is disabled|no analysis found|Advanced Security|archived/i;
 const SECRET_FIELDS = '[.[] | {number, state, secret_type, secret_type_display_name, html_url}]';
 const LOCATION_FIELDS = '[.[] | select(.type == "commit") | .details | {path, start_line, commit_sha}] | .[0]';
@@ -95,6 +105,61 @@ async function osvScanner({ project, find, exec, signal }) {
   const report = parseJson(ended.stdout);
   if (ended.failed || ![0, OSV_FOUND].includes(ended.code) || report === undefined) throw failure('OSV-Scanner', ended);
   return { raws: parsers.parseOsv(report, project.folder) };
+}
+
+// ---- phase 2 (#155) ---------------------------------------------------------------------------
+
+/**
+ * Runs `cli args` in the project's folder and parses its JSON stdout: an exit code out of `okCodes`, a process
+ * that did not end by itself or a stdout that is not JSON fails (an empty stdout is `empty`).
+ * @param {{ project: any, find: Function, exec: Function, signal?: AbortSignal }} ctx
+ * @param {{ cli: string, label: string, args: string[], okCodes: number[], empty?: any }} how
+ */
+async function jsonRun({ project, find, exec, signal }, { cli, label, args, okCodes, empty = undefined }) {
+  const found = await find(cli);
+  if (!found) throw notInstalled(cli);
+  const ended = await exec(found.file, args, { cwd: project.folder, signal });
+  const report = !String(ended.stdout || '').trim() && empty !== undefined ? empty : parseJson(ended.stdout);
+  if (ended.failed || !okCodes.includes(ended.code) || report === undefined) throw failure(label, ended);
+  return report;
+}
+
+async function semgrep(ctx) {
+  // 1 = findings (with --error); Semgrep's metrics stay off
+  const report = await jsonRun(ctx, { cli: 'semgrep', label: 'Semgrep', args: ['scan', '--json', '--config', SEMGREP_RULES, '--metrics', 'off', '.'], okCodes: [0, 1] });
+  return { raws: parsers.parseSemgrep(report, ctx.project.folder) };
+}
+
+async function trivy(ctx) {
+  const report = await jsonRun(ctx, { cli: 'trivy', label: 'Trivy', args: ['fs', '--format', 'json', '--scanners', 'vuln,misconfig', '--quiet', '.'], okCodes: [0] });
+  return { raws: parsers.parseTrivy(report, ctx.project.folder) };
+}
+
+async function zizmor(ctx) {
+  const report = await jsonRun(ctx, { cli: 'zizmor', label: 'zizmor', args: ['--format', 'json', '--offline', '.'], okCodes: [0, ...ZIZMOR_FOUND], empty: [] });
+  return { raws: parsers.parseZizmor(report) };
+}
+
+async function actionlint(ctx) {
+  // 1 = errors found; nothing found may print nothing at all
+  const report = await jsonRun(ctx, { cli: 'actionlint', label: 'actionlint', args: ['-format', '{{json .}}'], okCodes: [0, 1], empty: [] });
+  return { raws: parsers.parseActionlint(report) };
+}
+
+// Electronegativity writes its report to the file after -o (SARIF by the extension); its stdout is the fallback
+async function electronegativity({ project, find, exec, signal }) {
+  const found = await find('electronegativity');
+  if (!found) throw notInstalled('electronegativity');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'craftorio-electronegativity-'));
+  try {
+    const out = path.join(dir, 'report.sarif');
+    const ended = await exec(found.file, ['-i', '.', '-o', out], { cwd: project.folder, signal });
+    const report = readJsonFile(out) ?? parseJson(ended.stdout);
+    if (ended.failed || ended.code !== 0 || report === undefined) throw failure('Electronegativity', ended);
+    return { raws: parsers.parseElectronegativity(report, project.folder) };
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 // #166: `npm audit signatures --json` in `folder` (its installed dependencies) → { invalid: [{ name, version }],
@@ -203,7 +268,17 @@ async function platformAlerts({ detected, find, exec, signal }) {
   };
 }
 
-const RUNNERS = { 'npm-audit': npmAudit, 'osv-scanner': osvScanner, gitleaks, 'platform-alerts': platformAlerts };
+const RUNNERS = {
+  actionlint,
+  electronegativity,
+  gitleaks,
+  'npm-audit': npmAudit,
+  'osv-scanner': osvScanner,
+  'platform-alerts': platformAlerts,
+  semgrep,
+  trivy,
+  zizmor,
+};
 
 // the recorded outputs through the same parsers; the tool's CLI still has to be there
 async function simulatedRun(toolId, { detected }) {
@@ -214,7 +289,7 @@ async function simulatedRun(toolId, { detected }) {
 
 /**
  * #159: tool `toolId`'s raw findings in a recording of security-demo.js demoOutputs()'s shape ({ npmAudit, npmLock,
- * osv, gitleaks, alerts }); a tool the recording lacks reports nothing. → { raws }
+ * osv, gitleaks, alerts, and #155's semgrep, trivy, zizmor, actionlint, electronegativity }); a tool the recording lacks reports nothing. → { raws }
  * @param {string} toolId @param {Record<string, any>} rec
  */
 function recordedRun(toolId, rec) {
@@ -222,6 +297,11 @@ function recordedRun(toolId, rec) {
   if (toolId === 'npm-audit') return { raws: r.npmAudit ? parsers.parseNpmAudit(r.npmAudit, r.npmLock) : [] };
   if (toolId === 'osv-scanner') return { raws: r.osv ? parsers.parseOsv(r.osv) : [] };
   if (toolId === 'gitleaks') return { raws: parsers.parseGitleaks(r.gitleaks || []) };
+  if (toolId === 'semgrep') return { raws: parsers.parseSemgrep(r.semgrep) };
+  if (toolId === 'trivy') return { raws: parsers.parseTrivy(r.trivy) };
+  if (toolId === 'zizmor') return { raws: parsers.parseZizmor(r.zizmor) };
+  if (toolId === 'actionlint') return { raws: parsers.parseActionlint(r.actionlint) };
+  if (toolId === 'electronegativity') return { raws: parsers.parseElectronegativity(r.electronegativity) };
   const a = r.alerts || {};
   return { raws: [...parsers.parseDependabot(a.dependabot || []), ...parsers.parseCodeScanning(a.codeScanning || []), ...parsers.parseSecretScanning(a.secretScanning || [])] };
 }

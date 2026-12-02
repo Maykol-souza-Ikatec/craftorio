@@ -17,7 +17,17 @@ const { highest } = require('./security-workflow');
 const LABEL = 'security';
 const LABEL_COLOR = 'B60205';
 const LABEL_DESCRIPTION = 'A finding of the Security tab';
-const TOOL_NAMES = { 'npm-audit': 'npm audit', 'osv-scanner': 'OSV-Scanner', gitleaks: 'gitleaks', 'platform-alerts': 'the platform\'s alerts' };
+const TOOL_NAMES = {
+  actionlint: 'actionlint',
+  electronegativity: 'Electronegativity',
+  gitleaks: 'gitleaks',
+  'npm-audit': 'npm audit',
+  'osv-scanner': 'OSV-Scanner',
+  'platform-alerts': 'the platform\'s alerts',
+  semgrep: 'Semgrep',
+  trivy: 'Trivy',
+  zizmor: 'zizmor',
+};
 
 const toolNames = (findings) => [...new Set(findings.flatMap((f) => f.tools || []))].map((t) => TOOL_NAMES[t] || t);
 // an advisory's public ids (CVE-, GHSA-, RUSTSEC-, PYSEC-, GO-...), without the platform's own alert numbers

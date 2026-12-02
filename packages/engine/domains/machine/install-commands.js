@@ -9,6 +9,8 @@
 // #196: OSV-Scanner and gitleaks on Linux and on macOS without Homebrew install with Craftorio's own verified
 // download instead (installDownload; tool-download.js, never a shell command: installCommands is unchanged),
 // their prose INSTALL_TEXT (with the releases link) kept for when the download fails.
+// #155: the Security tab's phase-2 tools: Semgrep and zizmor with pipx (Homebrew on macOS), Electronegativity with
+// npm, Trivy and actionlint with winget / Homebrew, else the verified download like OSV-Scanner.
 // A utility (#401): it never requires the engine. Whether Homebrew is installed comes from the
 // callers that resolve commands (`{ brew }`); without it, from the lookup packages/engine/engine/providers.js
 // registers when it loads (`setBrewLookup`), else no Homebrew.
@@ -96,6 +98,12 @@ function installCommands(platform = process.platform, { brew, python, pipx } = {
     glab: win ? 'winget install --id GLab.GLab -e' : mac ? brewOr('brew install glab') : null,
     gitleaks: win ? 'winget install --id Gitleaks.Gitleaks -e' : mac ? brewOr('brew install gitleaks') : null,
     'osv-scanner': win ? 'winget install --id Google.OSVScanner -e' : mac ? brewOr('brew install osv-scanner') : null,
+    // #155: the Security tab's phase-2 tools (Trivy and actionlint download on Linux, see DOWNLOADED)
+    actionlint: win ? 'winget install --id rhysd.actionlint -e' : mac ? brewOr('brew install actionlint') : null,
+    electronegativity: 'npm install -g @doyensec/electronegativity',
+    semgrep: mac ? brewOr('brew install semgrep', 'pipx install semgrep') : 'pipx install semgrep',
+    trivy: win ? 'winget install --id AquaSecurity.Trivy -e' : mac ? brewOr('brew install trivy') : null,
+    zizmor: mac ? brewOr('brew install zizmor', 'pipx install zizmor') : 'pipx install zizmor',
     grok: null,
     lizard: lizardCommand(platform, withBrew, { python, pipx }),
     'whisper-cli': mac ? brewOr('brew install whisper-cpp') : null,
@@ -110,6 +118,8 @@ const INSTALL_TEXT = {
   grok: 'install Grok Build from x.ai (it lands in ~/.grok/bin, which must be on the PATH)',
   lizard: 'install Python 3 and pip with your distribution\'s package manager (e.g. sudo apt install python3-pip pipx, sudo dnf install python3-pip pipx), then: pipx install lizard (or python3 -m pip install --user lizard)',
   'osv-scanner': 'install OSV-Scanner from https://github.com/google/osv-scanner/releases (or: go install github.com/google/osv-scanner/v2/cmd/osv-scanner@latest)',
+  actionlint: 'install actionlint from https://github.com/rhysd/actionlint/releases (or: go install github.com/rhysd/actionlint/cmd/actionlint@latest)',
+  trivy: 'install Trivy with your distribution\'s package manager or from https://github.com/aquasecurity/trivy/releases',
 };
 
 // #398: macOS without Homebrew: what the one-click install needs, and the official alternative (#196: not for
@@ -136,7 +146,12 @@ function installCommand(id, platform = process.platform, opts = {}) {
 }
 
 // #196: the tools tool-download.js installs from their verified GitHub release
-const DOWNLOADED = ['gitleaks', 'osv-scanner'];
+const DOWNLOADED = [
+  'actionlint',
+  'gitleaks',
+  'osv-scanner',
+  'trivy',
+];
 
 // #196: whether `id` installs with Craftorio's download on this platform: Linux, or macOS without Homebrew
 function installDownload(id, platform = process.platform, opts = {}) {

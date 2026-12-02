@@ -8,6 +8,8 @@
 // providers.js knownPosixDirs searches that folder, so the Security tab (security-run.js findCli) finds the tool
 // and every run, terminal and agent gets it on its PATH (withCliPath). A mismatch, a missing checksum, an unknown
 // architecture or a failed download (offline, rate limit) writes nothing and says why: installTool never rejects.
+// #155: Trivy (trivy_<version>_Linux-64bit.tar.gz, trivy_<version>_checksums.txt) and actionlint
+// (actionlint_<version>_linux_amd64.tar.gz, actionlint_<version>_checksums.txt) the same way.
 // A utility: it never requires the engine (providers.js requires it). `fetch` is injected (tests, the service).
 'use strict';
 
@@ -36,6 +38,21 @@ const TOOLS = {
     arch: { arm64: 'arm64', x64: 'x64' },
     asset: (version, osName, arch) => `gitleaks_${version}_${osName}_${arch}.tar.gz`,
     checksums: (version) => `gitleaks_${version}_checksums.txt`,
+    archive: true,
+  },
+  // #155: the Security tab's phase-2 tools
+  trivy: {
+    repo: 'aquasecurity/trivy',
+    arch: { arm64: 'ARM64', x64: '64bit' },
+    asset: (version, osName, arch) => `trivy_${version}_${osName === 'darwin' ? 'macOS' : 'Linux'}-${arch}.tar.gz`,
+    checksums: (version) => `trivy_${version}_checksums.txt`,
+    archive: true,
+  },
+  actionlint: {
+    repo: 'rhysd/actionlint',
+    arch: { arm64: 'arm64', x64: 'amd64' },
+    asset: (version, osName, arch) => `actionlint_${version}_${osName}_${arch}.tar.gz`,
+    checksums: (version) => `actionlint_${version}_checksums.txt`,
     archive: true,
   },
 };

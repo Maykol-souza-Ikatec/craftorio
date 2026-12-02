@@ -16,6 +16,8 @@
 //   coloured block (an icon for a secret or a code finding), what it is, its ids, the fixed version, the tools
 //   that found it, then Create issue / Create issue and prioritize, or where its issue is; open, the problem
 //   and the suggested fix, the dependency path, the references and "Accept the risk" with a reason and a term.
+//   #155: a code finding's place ("src/a.js:12") is a button (security-finding-open, data-pv-goto="code:city",
+//   data-file, data-line) that opens the file at its line in the Code tab (project.js onProjectNavClick).
 // statusOf(row) is a tool's status as [text, badge class]; countTone(worst) the tab count's badge class. A
 // missing tool's Install button carries its command in data-run-command (command-hint.js confirms and runs it);
 // #196: a tool Craftorio downloads itself (row.installDownload) carries data-psec-download instead, with its
@@ -428,6 +430,13 @@
     </div>`;
   }
 
+  // #155: a code finding's place opens its file at its line in the Code tab (project.js reads data-file/data-line)
+  function targetHtml(f) {
+    if (f.kind !== 'code' || !f.file) return `<span class="mono arch-target psec-target" title="${esc(target(f))}">${esc(target(f))}</span>`;
+    const where = place(f);
+    return `<button type="button" class="link-btn mono arch-target psec-target" data-testid="security-finding-open" data-pv-goto="code:city" data-file="${esc(f.file)}" data-line="${esc(f.line || '')}" title="${esc(k('open_file', { place: where }))}">${esc(where)}</button>`;
+  }
+
   function findingHtml(f, m) {
     const open = m.open.has(f.id);
     const id = esc(f.id);
@@ -442,7 +451,7 @@
       <div class="arch-finding-body">
         <div class="arch-finding-line">
           ${isOpen(f) && !f.filed ? `<input type="checkbox" class="psec-select" data-psec-select="${id}" data-testid="security-finding-select" ${m.selected?.has(f.id) ? 'checked' : ''} aria-label="${esc(k('select_finding', { finding: target(f) }))}" />` : ''}
-          <span class="mono arch-target psec-target" title="${esc(target(f))}">${esc(target(f))}</span>
+          ${targetHtml(f)}
           <span class="arch-finding-summary" title="${esc(titleOf(f))}">${esc(titleOf(f))}</span>
           ${state}
           <button type="button" class="link-btn small" data-psec-more="${id}" data-testid="security-finding-more" aria-expanded="${open}">${k(open ? 'less' : 'details')}</button>

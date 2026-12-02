@@ -1,5 +1,5 @@
 {
- "hash": "71b6a0cec6ad",
+ "hash": "623249d87692",
  "entries": [
   {
    "send": "agents-window:agent",
@@ -16182,6 +16182,7 @@
         "electronegativity",
         "trivy",
         "zizmor",
+        "actionlint",
         "scorecard",
         "licenses",
         "zap-baseline"
@@ -16598,6 +16599,7 @@
            "electronegativity",
            "trivy",
            "zizmor",
+           "actionlint",
            "scorecard",
            "licenses",
            "zap-baseline"

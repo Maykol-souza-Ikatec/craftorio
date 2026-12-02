@@ -205,6 +205,10 @@
 .pv-sum-run-title { flex: 1 1 auto; min-width: 0; }
 #project-info { margin: 0; }
 .pv-code-switch { margin-bottom: 12px; }
+.pv-code-file { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--radius); color: var(--muted); min-width: 0; }
+.pv-code-file .text-cut { flex: 1 1 auto; min-width: 0; }
+.pv-code-file .mono { color: var(--text); }
+.pv-code-file .link-btn { min-width: 24px; min-height: 24px; }
 .arch-finding-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 8px; margin-top: 6px; }
 .arch-finding-part { padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel-2); }
 .arch-finding-part > b { font-size: 12px; }

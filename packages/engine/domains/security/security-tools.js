@@ -3,7 +3,9 @@
 // each one needs) and which of them apply to a project (`detect` reads the project's folder for lock files,
 // a Dockerfile, CI workflows, an Electron dependency; `toolsFor` turns that into a row per tool with what
 // suggested it; `rowOf` adds its state from what the service knows of it). Phase 1 tools run (npm audit, OSV-Scanner, gitleaks on the whole history, the platform's
-// alerts); the tools of the later phases (#155, #156) are listed as `soon` and never run. Nothing here
+// alerts), and so do phase 2's (#155): Semgrep (code in any language), Trivy (a Dockerfile or infrastructure as
+// code: *.tf, a docker-compose/compose file), zizmor and actionlint (.github/workflows), Electronegativity (an
+// `electron` dependency). The tools of phase 3 (#156) are listed as `soon` and never run. Nothing here
 // starts a process: the runners are security-run.js.
 
 'use strict';
@@ -27,13 +29,16 @@ const TOOLS = [
   { id: 'electronegativity', name: 'Electronegativity', category: 'code', phase: 2, cli: 'electronegativity' },
   { id: 'trivy', name: 'Trivy', category: 'container', phase: 2, cli: 'trivy' },
   { id: 'zizmor', name: 'zizmor', category: 'container', phase: 2, cli: 'zizmor' },
+  { id: 'actionlint', name: 'actionlint', category: 'container', phase: 2, cli: 'actionlint' },
   { id: 'scorecard', name: 'OpenSSF Scorecard', category: 'posture', phase: 3, cli: 'scorecard' },
   { id: 'licenses', name: 'Licenses', category: 'posture', phase: 3, cli: null },
   { id: 'zap-baseline', name: 'OWASP ZAP baseline', category: 'posture', phase: 3, cli: null },
 ];
 
 // the phase whose tools run today; a later phase's tools are listed as coming
-const AVAILABLE_PHASE = 1;
+const AVAILABLE_PHASE = 2;
+// infrastructure as code Trivy's misconfiguration scanner reads at the project's top folder (Terraform, Compose)
+const IAC_FILE = /^(.+\.tf|docker-compose.*\.ya?ml|compose\.ya?ml)$/i;
 
 // the lock files npm audit reads, and the package manager of each
 const NPM_LOCKS = [['package-lock.json', 'npm'], ['npm-shrinkwrap.json', 'npm'], ['pnpm-lock.yaml', 'pnpm']];
@@ -108,6 +113,7 @@ function detect(project) {
     host: Platforms.parseRepoUrl(project?.repo)?.host || '',
     repo: Platforms.parseRepoUrl(project?.repo)?.path || '',
     dockerfile: top.find((n) => /^Dockerfile(\..+)?$/i.test(n) && isFile(path.join(folder, n))) || null,
+    iac: top.find((n) => IAC_FILE.test(n) && isFile(path.join(folder, n))) || null,
     workflows: isDir(workflows) && names(workflows).some((n) => /\.ya?ml$/i.test(n)),
     electron: 'electron' in deps,
     code,
@@ -123,8 +129,9 @@ const SUGGESTED_BY = {
   'platform-alerts': (d) => (d.host === ALERTS_PLATFORM.host && d.repo ? `${d.host}/${d.repo}` : null),
   semgrep: (d) => d.code,
   electronegativity: (d) => (d.electron ? 'package.json' : null),
-  trivy: (d) => d.dockerfile,
+  trivy: (d) => d.dockerfile || d.iac,
   zizmor: (d) => (d.workflows ? '.github/workflows' : null),
+  actionlint: (d) => (d.workflows ? '.github/workflows' : null),
   scorecard: (d) => (d.platform && d.repo ? d.repo : null),
   licenses: (d) => d.lockfiles[0] || null,
   'zap-baseline': (d) => (d.web ? 'package.json' : null),

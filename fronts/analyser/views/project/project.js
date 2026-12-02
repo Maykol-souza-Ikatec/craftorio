@@ -6,6 +6,8 @@
 //   search answered by the service, #200);
 // - Code: the City (project-architecture.js, #373: the 3D city and its Analyze) and the Conflict map
 //   (project-conflict-map.js), one at a time behind a two-button switch (data-pv-code, remembered per project);
+//   #155: a Security code finding's "file:line" (data-pv-goto with data-file / data-line) opens it, the file and
+//   line shown over the switch (project-code-file) until another tab is picked or it is closed;
 // - Quality (project-health.js, #730's Health tab: the Oracle's findings, each of which becomes an issue, with
 //   the git facts folded below);
 // - Security (project-security.js, #154: security tools run on the project, their findings become issues; its
@@ -347,7 +349,7 @@ function newProjectPage(id) {
   return {
     id, project: state.projects.find((p) => p.id === id) || null, runs: null, error: null, filter: 'all', showSim: false, q: '', expanded: new Set(), msgs: new Map(),
     nextStepProposals: undefined, nextStepIdeas: undefined, nextStepDeps: undefined, nextStepAwaiting: undefined, nextStepKind: undefined, nextStepKindRead: null, nextStepPicked: new Set(), pushStatus: undefined,
-    tab, codeView: code || (PV_CODE_VIEWS.some(([v]) => v === savedCode) ? savedCode : 'city'), reloadSummary: false,
+    tab, codeView: code || (PV_CODE_VIEWS.some(([v]) => v === savedCode) ? savedCode : 'city'), codeFile: null, reloadSummary: false,
   };
 }
 
@@ -480,6 +482,11 @@ const PROJECT_TAB_PAINTERS = {
     });
   },
   code(pv) {
+    const f = pv.codeFile;
+    const place = f ? `${f.file}${f.line ? `:${f.line}` : ''}` : '';
+    $('#project-code-file').innerHTML = f
+      ? `<div class="pv-code-file small" data-testid="project-code-file" role="status"><span class="text-cut" title="${esc(place)}">${t('project.code_file', { place: `<span class="mono">${esc(place)}</span>` })}</span><button type="button" class="link-btn small" data-pv-code-file-close aria-label="${esc(t('common.close'))}">×</button></div>`
+      : '';
     $('#project-code-switch').innerHTML = PV_CODE_VIEWS.map(([id, label]) =>
       `<button type="button" class="${pv.codeView === id ? 'active' : ''}" data-pv-code="${id}" data-testid="project-code-${id}" aria-pressed="${pv.codeView === id}">${t(label)}</button>`).join('');
     for (const [id] of PV_CODE_VIEWS) $(`#project-panel-${id}`).classList.toggle('hidden', pv.codeView !== id);
@@ -531,11 +538,17 @@ function onProjectNavClick(e) {
   const tab = e.target.closest('[data-pv-tab]');
   const go = e.target.closest('[data-pv-goto]');
   const code = e.target.closest('[data-pv-code]');
-  if (tab) selectProjectTab(pv, tab.dataset.pvTab);
-  else if (go) {
+  const closeFile = e.target.closest('[data-pv-code-file-close]');
+  if (closeFile) pv.codeFile = null;
+  else if (tab) {
+    selectProjectTab(pv, tab.dataset.pvTab);
+    pv.codeFile = null;
+  } else if (go) {
     const [to, view] = go.dataset.pvGoto.split(':');
     selectProjectTab(pv, to);
     if (view) selectCodeView(pv, view);
+    // #155: a Security code finding's file and line, shown over the Code tab
+    pv.codeFile = go.dataset.file ? { file: go.dataset.file, line: Number(go.dataset.line) || 0 } : null;
   }
   else if (code) selectCodeView(pv, code.dataset.pvCode);
   else return false;
@@ -593,6 +606,7 @@ registerView({
           <div id="project-runs" class="pr-list"></div>
         </div>
         <div id="project-panel-code" class="hidden" role="tabpanel" aria-label="${t('project.tab_code')}" data-testid="project-code-panel">
+          <div id="project-code-file"></div>
           <div id="project-code-switch" class="seg pv-code-switch" role="group" aria-label="${t('project.code_view')}"></div>
           <div id="project-panel-city" data-testid="project-city">
             <div id="project-city"></div>

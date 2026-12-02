@@ -7,7 +7,10 @@
 // - parseOsv: `osv-scanner --format json`;
 // - parseGitleaks: the findings of engine/secret-scan.js (rule, file, line, commit: never a value);
 // - parseDependabot, parseCodeScanning, parseSecretScanning: GitHub's alerts as `gh api` answers them. A secret
-//   scanning alert's `secret` is never copied, whatever the caller passes.
+//   scanning alert's `secret` is never copied, whatever the caller passes;
+// - #155 (phase 2): parseSemgrep (`semgrep --json`), parseTrivy (`trivy fs --format json`: dependencies and
+//   misconfigurations), parseZizmor (`zizmor --format json`), parseActionlint (`actionlint -format '{{json .}}'`),
+//   parseElectronegativity (its JSON issues). A missing or empty report is no finding.
 // Pure: nothing here reads a file or starts a process. security-findings.js merges what they return.
 
 'use strict';
@@ -251,6 +254,176 @@ function parseGitleaks(findings) {
   }));
 }
 
+// ---- phase 2 (#155): Semgrep, Trivy, zizmor, actionlint, Electronegativity ---------------------
+
+const listOf = (x) => (Array.isArray(x) ? x : []);
+const firstLine = (text) => String(text || '').split('\n')[0].slice(0, 200);
+
+/**
+ * The findings of a `semgrep --json` report: a code finding per result (ERROR high, WARNING medium, INFO low),
+ * its file relative to `root` with forward slashes. A missing report is no finding.
+ * @param {any} report @param {string} [root] the scanned folder
+ */
+function parseSemgrep(report, root = '') {
+  return listOf(report?.results).map((r) => {
+    const meta = r.extra?.metadata || {};
+    return {
+      ...base('semgrep', 'code'),
+      severity: severityOf(r.extra?.severity),
+      title: firstLine(r.extra?.message || r.check_id),
+      rule: String(r.check_id || ''),
+      file: relativeTo(root, r.path),
+      line: Number(r.start?.line) || 0,
+      ids: idsIn(listOf(meta.references), meta.cve),
+      urls: listOf(meta.references).map(String).filter((u) => /^https:\/\//.test(u)).slice(0, 3),
+    };
+  });
+}
+
+// Trivy's package types as the ecosystems OSV-Scanner and the advisories name (so the dependency findings read alike)
+const TRIVY_ECOSYSTEMS = {
+  bundler: 'RubyGems',
+  cargo: 'crates.io',
+  composer: 'Packagist',
+  'dotnet-core': 'NuGet',
+  gemspec: 'RubyGems',
+  gobinary: 'Go',
+  gomod: 'Go',
+  gradle: 'Maven',
+  hex: 'Hex',
+  jar: 'Maven',
+  npm: 'npm',
+  nuget: 'NuGet',
+  pip: 'PyPI',
+  pipenv: 'PyPI',
+  pnpm: 'npm',
+  poetry: 'PyPI',
+  pom: 'Maven',
+  pub: 'Pub',
+  'rust-binary': 'crates.io',
+  uv: 'PyPI',
+  yarn: 'npm',
+};
+
+// the highest CVSS v3 score any source of a Trivy vulnerability gives
+const trivyScore = (cvss) => scoreOf(Math.max(0, ...Object.values(cvss || {}).map((s) => Number(s?.V3Score) || 0)));
+
+/**
+ * The findings of a `trivy fs --format json` report: a dependency finding per vulnerability (package, installed
+ * version, CVE, fixed version, CVSS) and a code finding per failed misconfiguration (its check id as rule, its
+ * file and first line). A missing report or one without results is no finding.
+ * @param {any} report @param {string} [root] the scanned folder
+ */
+function parseTrivy(report, root = '') {
+  const out = [];
+  for (const result of listOf(report?.Results)) {
+    const file = relativeTo(root, result.Target);
+    for (const v of listOf(result.Vulnerabilities)) {
+      const version = String(v.InstalledVersion || '');
+      // "1.2.6, 2.0.1": the first fixed version above the installed one
+      const fixedIn = String(v.FixedVersion || '').split(',').map((s) => s.trim()).filter((s) => s && (!version || compareVersions(s, version) > 0)).sort(compareVersions)[0] || null;
+      const cvss = trivyScore(v.CVSS);
+      out.push({
+        ...base('trivy', 'dependency'),
+        severity: severityOf(v.Severity, severityOfScore(cvss) || 'medium'),
+        cvss,
+        title: firstLine(v.Title || v.VulnerabilityID),
+        package: String(v.PkgName || ''),
+        version,
+        ecosystem: TRIVY_ECOSYSTEMS[String(result.Type || '')] || String(result.Type || ''),
+        // the advisory's GHSA in its references too, so it meets the GHSA-only findings (npm audit's)
+        ids: [...new Set([String(v.VulnerabilityID || '').toUpperCase(), ...idsIn(v.PrimaryURL, listOf(v.References))].filter(Boolean))],
+        file,
+        fixedIn,
+        major: isMajorUpgrade(version, fixedIn),
+        urls: v.PrimaryURL && /^https:\/\//.test(v.PrimaryURL) ? [String(v.PrimaryURL)] : [],
+      });
+    }
+    for (const m of listOf(result.Misconfigurations)) {
+      if (m.Status && m.Status !== 'FAIL') continue;
+      out.push({
+        ...base('trivy', 'code'),
+        severity: severityOf(m.Severity),
+        title: firstLine(m.Title || m.Message || m.ID),
+        rule: String(m.ID || m.AVDID || ''),
+        file,
+        line: Number(m.CauseMetadata?.StartLine) || 0,
+        urls: m.PrimaryURL && /^https:\/\//.test(m.PrimaryURL) ? [String(m.PrimaryURL)] : [],
+      });
+    }
+  }
+  return out;
+}
+
+/**
+ * The findings of a `zizmor --format json` report: a code finding per finding on the workflow file of its primary
+ * location (zizmor's rows are 0-based, the finding's line 1-based), the audit as rule.
+ * @param {any} findings
+ */
+function parseZizmor(findings) {
+  return listOf(findings).filter((f) => f && !f.ignored).map((f) => {
+    const locations = listOf(f.locations);
+    const at = locations.find((l) => l?.symbolic?.kind === 'Primary') || locations[0] || {};
+    const row = at.concrete?.location?.start_point?.row;
+    return {
+      ...base('zizmor', 'code'),
+      severity: severityOf(f.determinations?.severity),
+      title: firstLine(f.desc || f.ident),
+      rule: String(f.ident || ''),
+      file: String(at.symbolic?.key?.Local?.given_path || ''),
+      line: Number.isFinite(Number(row)) && row !== null ? Number(row) + 1 : 0,
+      urls: f.url && /^https:\/\//.test(f.url) ? [String(f.url)] : [],
+    };
+  });
+}
+
+/**
+ * The findings of `actionlint -format '{{json .}}'`: a code finding per error, its check `kind` as rule, its message
+ * as title. actionlint gives no severity: medium.
+ * @param {any} errors
+ */
+function parseActionlint(errors) {
+  return listOf(errors).map((e) => ({
+    ...base('actionlint', 'code'),
+    severity: 'medium',
+    title: firstLine(e.message),
+    rule: String(e.kind || ''),
+    file: String(e.filepath || '').replace(/\\/g, '/'),
+    line: Number(e.line) || 0,
+  }));
+}
+
+// a SARIF report's results (Electronegativity's `-o <file>.sarif`) as Electronegativity's own issues
+const SARIF_LEVELS = { error: 'HIGH', warning: 'MEDIUM', note: 'LOW' };
+const sarifIssues = (report) => listOf(report.runs).flatMap((run) => listOf(run?.results).map((r) => {
+  const at = listOf(r.locations)[0]?.physicalLocation || {};
+  return {
+    id: r.ruleId,
+    description: r.message?.text,
+    file: String(at.artifactLocation?.uri || '').replace(/^file:\/\//, ''),
+    location: { line: at.region?.startLine },
+    severity: { name: r.properties?.severity || SARIF_LEVELS[r.level] || r.level },
+  };
+}));
+
+/**
+ * The findings of Electronegativity's output (its JSON list of issues, or a SARIF report): a code finding per
+ * issue, its check id as rule.
+ * @param {any} issues @param {string} [root] the scanned folder
+ */
+function parseElectronegativity(issues, root = '') {
+  const list = issues && Array.isArray(issues.runs) ? sarifIssues(issues) : listOf(issues);
+  return list.map((i) => ({
+    ...base('electronegativity', 'code'),
+    severity: severityOf(i.severity?.name),
+    title: firstLine(i.description || i.id),
+    rule: String(i.id || ''),
+    file: relativeTo(root, i.file),
+    line: Number(i.location?.line) || 0,
+    urls: i.shortenedURL && /^https:\/\//.test(i.shortenedURL) ? [String(i.shortenedURL)] : [],
+  }));
+}
+
 // ---- GitHub alerts ----------------------------------------------------------------------------
 
 const TOOL_ALERTS = 'platform-alerts';
@@ -317,12 +490,17 @@ module.exports = {
   idsIn,
   isMajorUpgrade,
   majorOf,
+  parseActionlint,
   parseCodeScanning,
   parseDependabot,
+  parseElectronegativity,
   parseGitleaks,
   parseNpmAudit,
   parseOsv,
   parseSecretScanning,
+  parseSemgrep,
+  parseTrivy,
+  parseZizmor,
   SEVERITIES,
   severityOf,
   severityOfScore,

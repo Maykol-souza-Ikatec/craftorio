@@ -3,7 +3,9 @@
 // (CRAFTORIO_SIMULATION_ONLY, the screenshots, the E2E scenarios) reads instead of starting npm, OSV-Scanner,
 // gitleaks or gh. The same parsers read them (security-parsers.js), so the demo project shows a finding of each
 // severity, the same vulnerability named by three tools, two findings one upgrade fixes, a secret (its place,
-// never a value) and a code scanning alert. The advisories are real ones; the project is made up.
+// never a value) and a code scanning alert. #155 (phase 2): Semgrep (src/billing.js:12), Trivy (minimist 1.2.5,
+// merged with npm audit's and OSV-Scanner's, and the Dockerfile's root user), zizmor, actionlint and
+// Electronegativity (one finding each). The advisories are real ones; the project is made up.
 
 'use strict';
 
@@ -89,8 +91,80 @@ const ALERTS = {
   secretScanning: [{ number: 2, state: 'open', html_url: alertUrl('secret-scanning', 2), secret_type: 'stripe_api_key', secret_type_display_name: 'Stripe API Key', location: SECRET_PLACE }],
 };
 
+// ---- phase 2 (#155) ---------------------------------------------------------------------------
+
+// semgrep --json: one code finding on src/billing.js, line 12
+const SEMGREP = {
+  results: [{
+    check_id: 'javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp',
+    path: 'src/billing.js',
+    start: { line: 12, col: 17 },
+    end: { line: 12, col: 44 },
+    extra: { message: 'RegExp() called with a function argument: a user-controlled pattern may cause a ReDoS.', severity: 'WARNING', metadata: { references: ['https://owasp.org/www-community/attacks/Regular_expression_Denial_of_Service_-_ReDoS'] } },
+  }],
+  errors: [],
+};
+
+// trivy fs --format json: minimist 1.2.5 (the vulnerability npm audit and OSV-Scanner report too) and the Dockerfile's root user
+const TRIVY = {
+  SchemaVersion: 2,
+  ArtifactName: '.',
+  ArtifactType: 'filesystem',
+  Results: [
+    {
+      Target: 'package-lock.json', Class: 'lang-pkgs', Type: 'npm',
+      Vulnerabilities: [{
+        VulnerabilityID: 'CVE-2021-44906', PkgName: 'minimist', InstalledVersion: '1.2.5', FixedVersion: '1.2.6', Severity: 'CRITICAL',
+        Title: 'minimist: prototype pollution', PrimaryURL: 'https://avd.aquasec.com/nvd/cve-2021-44906',
+        References: [adv('GHSA-xvch-5gv4-984h')], CVSS: { nvd: { V3Score: 9.8 } },
+      }],
+    },
+    {
+      Target: 'Dockerfile', Class: 'config', Type: 'dockerfile',
+      Misconfigurations: [{ ID: 'DS002', Title: 'Image user should not be \'root\'', Severity: 'HIGH', Status: 'FAIL', PrimaryURL: 'https://avd.aquasec.com/misconfig/ds002', CauseMetadata: { StartLine: 1, EndLine: 1 } }],
+    },
+  ],
+};
+
+// zizmor --format json: the checkout of ci.yml keeps its credentials (rows are 0-based)
+const ZIZMOR = [{
+  ident: 'artipacked',
+  desc: 'credential persistence through GitHub Actions artifacts',
+  url: 'https://docs.zizmor.sh/audits/#artipacked',
+  determinations: { confidence: 'Low', severity: 'Medium', persona: 'Regular' },
+  locations: [{
+    symbolic: { key: { Local: { prefix: '.', given_path: '.github/workflows/ci.yml' } }, annotation: 'does not set persist-credentials: false', kind: 'Primary' },
+    concrete: { location: { start_point: { row: 6, column: 8 }, end_point: { row: 6, column: 34 } } },
+  }],
+  ignored: false,
+}];
+
+// actionlint -format '{{json .}}'
+const ACTIONLINT = [{
+  message: 'the runner of "actions/checkout@v2" action is too old to run on GitHub Actions. update the action\'s version to fix this issue',
+  filepath: '.github/workflows/ci.yml', line: 7, column: 15, kind: 'action',
+}];
+
+// Electronegativity's issues
+const ELECTRONEGATIVITY = [{
+  file: 'src/main.js', location: { line: 8, column: 4 }, id: 'CONTEXT_ISOLATION_JS_CHECK',
+  description: 'Review the use of the contextIsolation option', shortenedURL: 'https://github.com/doyensec/electronegativity/wiki/CONTEXT_ISOLATION_JS_CHECK',
+  severity: { value: 2, name: 'HIGH' }, confidence: { value: 2, name: 'FIRM' },
+}];
+
 /** What each tool answers in a simulation. */
-const demoOutputs = () => ({ npmAudit: NPM_AUDIT, npmLock: NPM_LOCK, osv: OSV, gitleaks: GITLEAKS, alerts: ALERTS });
+const demoOutputs = () => ({
+  actionlint: ACTIONLINT,
+  alerts: ALERTS,
+  electronegativity: ELECTRONEGATIVITY,
+  gitleaks: GITLEAKS,
+  npmAudit: NPM_AUDIT,
+  npmLock: NPM_LOCK,
+  osv: OSV,
+  semgrep: SEMGREP,
+  trivy: TRIVY,
+  zizmor: ZIZMOR,
+});
 
 module.exports = {
   demoOutputs,

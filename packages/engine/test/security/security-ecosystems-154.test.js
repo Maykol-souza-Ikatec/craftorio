@@ -42,9 +42,9 @@ test('a lock file a few folders down is found; one inside dependencies or too de
   assert.equal(applies(p)['osv-scanner'], 'services/api/go.mod');
 });
 
-test('a manifest OSV-Scanner cannot resolve suggests no dependency tool; the code still suggests Semgrep (soon)', (t) => {
+test('a manifest OSV-Scanner cannot resolve suggests no dependency tool; the code still suggests Semgrep (#155: it runs)', (t) => {
   const p = project(t, { 'pyproject.toml': '[project]\nname = "x"\n', 'main.rs': 'fn main() {}\n' });
-  assert.deepEqual(applies(p), { 'platform-alerts': 'github.com/acme/service' });
+  assert.deepEqual(applies(p), { 'platform-alerts': 'github.com/acme/service', semgrep: 'main.rs' });
   assert.equal(tools.toolsFor(tools.detect(p)).find((x) => x.id === 'semgrep').suggestedBy, 'main.rs');
 });
 

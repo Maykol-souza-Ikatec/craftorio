@@ -79,7 +79,7 @@ test('#154 after a run: the tab\'s count, the tiles per severity and a row per f
   assert.equal(text(inside(minimist, 'security-finding-tools')), 'npm audit · OSV-Scanner · GitHub alerts');
   assert.ok(inside(minimist, 'security-create-issue') && inside(minimist, 'security-create-issue-prioritize'), 'Create issue and Create issue and prioritize');
   assert.match(text(findingOf(app, 'config/payments.js:14')), /Secret in the git history/);
-  assert.match(text(one(app, 'security-tools-summary')), /4 available for this project · 4 up to date/);
+  assert.match(text(one(app, 'security-tools-summary')), /6 available for this project · 4 up to date/, '#155: Semgrep and Trivy run too');
   assert.match(text(one(app, 'security-create-issues')), /Create issues \(6\)/, 'one issue per shared fix');
 });
 
