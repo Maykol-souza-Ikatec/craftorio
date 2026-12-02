@@ -54,8 +54,9 @@ schema hash changes selects the tests of every screen that calls it.
 tests (their whole tests when the public globals' hash changed); the screens calling a changed channel
 schema; the guards; the tests that read a changed path. The engine side follows #172 (R5 there).
 
-**R11. E2E by screen.** A run's E2E runs `@issue-<n>`, `@smoke` and the `@smoke` scenarios of the changed
-screens' suites (one or two each). All suites run at release and at night.
+**R11. E2E by screen.** A run's E2E runs `@issue-<n>`, `@smoke` and the suites of the changed screens, as
+#218 decided; the changed files map to suites through the module map, so modules and E2E suites never drift
+apart. All suites run at release and at night.
 
 **R12. No cycle.** The frozen list of R3 reaches zero: no module uses a higher layer or a sibling screen.
 
@@ -96,7 +97,7 @@ flowchart LR
   A[1 · Change<br/>screen + channel + texts] --> B[2 · Own tests<br/>of the changed modules]
   B --> C[3 · Consumers<br/>contract tests]
   C --> D[4 · Screens of a<br/>changed channel schema]
-  D --> E[5 · Guards and<br/>screen smoke E2E]
+  D --> E[5 · Guards and E2E<br/>of the changed screens]
   E -.-> F[6 · Whole suites<br/>release and night]
 ```
 
@@ -128,7 +129,7 @@ flowchart LR
 
 > [!WARNING]
 > **The page shares state.** `window.api`, `localStorage` and the frame's state are everybody's; a contract
-> per module does not see one screen breaking another through them. The screen smoke E2E stays in every run.
+> per module does not see one screen breaking another through them. The E2E suites of the changed screens (#218) run in every run.
 
 > [!NOTE]
 > **Moving 714 test files** (R4) conflicts with open branches: one PR per front, with few runs open.

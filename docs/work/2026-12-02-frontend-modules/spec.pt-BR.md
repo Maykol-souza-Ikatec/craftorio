@@ -56,8 +56,9 @@ dos consumidores (os testes inteiros deles quando o hash das globais públicas m
 schema de canal mudado; as guardas; os testes que leem um caminho mudado. O lado do engine segue o #172
 (R5 de lá).
 
-**R11. E2E por tela.** O E2E de um run roda `@issue-<n>`, `@smoke` e os cenários `@smoke` das suítes das
-telas mudadas (um ou dois cada). Todas as suítes rodam na release e à noite.
+**R11. E2E por tela.** O E2E de um run roda `@issue-<n>`, `@smoke` e as suítes das telas mudadas, como o
+#218 decidiu; os arquivos mudados chegam às suítes pelo mapa de módulos, para que módulos e suítes E2E nunca
+se afastem. Todas as suítes rodam na release e à noite.
 
 **R12. Sem ciclo.** A lista congelada do R3 chega a zero: nenhum módulo usa uma camada acima ou uma tela
 irmã.
@@ -100,7 +101,7 @@ flowchart LR
   A[1 · Mudança<br/>tela + canal + textos] --> B[2 · Testes próprios<br/>dos módulos mudados]
   B --> C[3 · Consumidores<br/>testes de contrato]
   C --> D[4 · Telas de um<br/>schema de canal mudado]
-  D --> E[5 · Guardas e<br/>E2E de fumaça da tela]
+  D --> E[5 · Guardas e E2E<br/>das telas mudadas]
   E -.-> F[6 · Suítes inteiras<br/>release e noite]
 ```
 
@@ -134,7 +135,7 @@ flowchart LR
 
 > [!WARNING]
 > **A página compartilha estado.** `window.api`, o `localStorage` e o estado da moldura são de todos; um
-> contrato por módulo não vê uma tela quebrando outra por eles. O E2E de fumaça da tela fica em todo run.
+> contrato por módulo não vê uma tela quebrando outra por eles. As suítes E2E das telas mudadas (#218) rodam em todo run.
 
 > [!NOTE]
 > **Mover 714 arquivos de teste** (R4) conflita com branches abertos: um PR por front, com poucos runs

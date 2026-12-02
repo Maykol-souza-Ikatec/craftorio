@@ -48,8 +48,7 @@ manter uma segunda.
 - Cada módulo tem **seu próprio namespace no catálogo**; mudar um texto seleciona os testes dos módulos
   donos dele.
 - Cada tela tem um **teste de contrato com os canais que chama**, conferido contra `packages/contract`.
-- Um run que muda uma tela roda **os testes do módulo, os testes de contrato dos consumidores e o E2E de
-  fumaça da tela**; as suítes inteiras de unidade e E2E rodam na release e à noite, como o #172 decidiu.
+- Um run que muda uma tela roda **os testes do módulo, os testes de contrato dos consumidores e as suítes E2E das telas mudadas (#218)**; as suítes inteiras de unidade e E2E rodam na release e à noite, como o #172 decidiu.
 - O ganho é **medido** com os scripts deste estudo, antes e depois.
 
 ## Usuários e sistemas afetados

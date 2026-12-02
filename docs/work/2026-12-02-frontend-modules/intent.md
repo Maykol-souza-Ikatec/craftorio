@@ -46,8 +46,8 @@ and #172 is about to change how a run selects tests: the front should join that 
 - A test that drives a screen **loads that screen's modules**, not the page; the selection knows which.
 - Each module has **its own catalog namespace**; a text change selects the tests of the modules that own it.
 - Each screen has a **contract test with the channels it calls**, checked against `packages/contract`.
-- A run that changes a screen runs **its module's tests, its consumers' contract tests, its screen smoke
-  E2E**; the whole unit and E2E suites run at release and at night, as #172 decided.
+- A run that changes a screen runs **its module's tests, its consumers' contract tests, the E2E
+  suites of the changed screens (#218)**; the whole unit and E2E suites run at release and at night, as #172 decided.
 - The gain is **measured** with the scripts of this study, before and after.
 
 ## Affected users and systems
