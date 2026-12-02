@@ -7,6 +7,8 @@ translation: CONVENTIONS.pt-BR.md
 
 How the AI-native SDLC artifacts in `docs/work/<item>/` are written. Agents (the write doc writer, the documentation agent) and the reader page (`site/`) follow this file. Each block is plain GitHub markdown, so the files also read well on GitHub; the reader turns the blocks into richer views.
 
+An item's folder starts with the day it was created, in ISO form: `docs/work/YYYY-MM-DD-<name>/` (e.g. `docs/work/2026-11-29-modular-monolith/`). The whole folder name is the item's id (the front matter's `item:`, `depends_on:`, the reader's `item.html?item=`); the screens show the name without the date, and the date apart. The reader redirects an old undated id to its dated folder.
+
 ## Files of an item
 
 | File | Stage | Written by | Approved by |
@@ -26,7 +28,7 @@ How the AI-native SDLC artifacts in `docs/work/<item>/` are written. Agents (the
 
 ```yaml
 ---
-item: first-project-onboarding
+item: 2026-10-31-first-project-onboarding
 issue: "#628"
 stage: design            # plan | design | build | test | deploy | maintain
 status: signed off       # proposed | accepted | draft | signed off | not started | …
@@ -37,7 +39,7 @@ translation: spec.pt-BR.md
 ```
 
 Optional fields:
-- `depends_on: write-doc` (or a list: `depends_on:` followed by `- write-doc` lines): the item folders this item builds on, with the reason as a `#` comment. The reader orders an item after the items it depends on and shows "after write-doc" on its card.
+- `depends_on: 2026-10-31-write-doc` (or a list: `depends_on:` followed by `- 2026-10-31-write-doc` lines): the item folders this item builds on, with the reason as a `#` comment. The reader orders an item after the items it depends on and shows "after write-doc" on its card.
 
 ## Requirements
 

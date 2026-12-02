@@ -7,6 +7,8 @@ source: CONVENTIONS.md (English)
 
 Como os artefatos do AI-native SDLC em `docs/work/<item>/` são escritos. Os agentes (o writer do write doc, o agente de documentação) e a página de leitura (`site/`) seguem este arquivo. Cada bloco é markdown comum do GitHub, então os arquivos também ficam legíveis no GitHub; o leitor transforma os blocos em visões mais ricas.
 
+A pasta de um item começa com o dia em que ele foi criado, em formato ISO: `docs/work/YYYY-MM-DD-<nome>/` (ex.: `docs/work/2026-11-29-modular-monolith/`). O nome inteiro da pasta é o id do item (o `item:` do front matter, o `depends_on:`, o `item.html?item=` do leitor); as telas mostram o nome sem a data, e a data à parte. O leitor redireciona um id antigo sem data para a pasta datada.
+
 ## Arquivos de um item
 
 | Arquivo | Etapa | Quem escreve | Quem aprova |
@@ -26,7 +28,7 @@ Como os artefatos do AI-native SDLC em `docs/work/<item>/` são escritos. Os age
 
 ```yaml
 ---
-item: first-project-onboarding
+item: 2026-10-31-first-project-onboarding
 issue: "#628"
 stage: design            # plan | design | build | test | deploy | maintain
 status: signed off       # proposed | accepted | draft | signed off | not started | …
@@ -37,7 +39,7 @@ translation: spec.pt-BR.md
 ```
 
 Campos opcionais:
-- `depends_on: write-doc` (ou uma lista: `depends_on:` seguido de linhas `- write-doc`): as pastas dos itens em que este item se apoia, com o motivo num comentário `#`. O leitor ordena um item depois dos itens de que ele depende e mostra "after write-doc" no cartão dele.
+- `depends_on: 2026-10-31-write-doc` (ou uma lista: `depends_on:` seguido de linhas `- 2026-10-31-write-doc`): as pastas dos itens em que este item se apoia, com o motivo num comentário `#`. O leitor ordena um item depois dos itens de que ele depende e mostra "after write-doc" no cartão dele.
 
 ## Requisitos
 

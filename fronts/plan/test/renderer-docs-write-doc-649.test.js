@@ -6,6 +6,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loadApp } = require('@craftorio/ui-kit/test/renderer-app-harness');
+const { localDay } = require('../../../packages/shared/doc-model');
 
 const PROJECTS = [
   { id: 'p1', name: 'Project One', repo: 'https://github.com/o/r', folder: 'C:/repo' },
@@ -46,7 +47,7 @@ test('#649 Write a document starts one write-doc run in the card\'s project, on 
   assert.equal(req.projectId, 'p2');
   assert.equal(req.inputs.project_path, 'C:/other');
   assert.equal(req.inputs.title, 'Export runs as CSV');
-  assert.equal(req.inputs.item, 'export-runs-as-csv');
+  assert.equal(req.inputs.item, `${localDay()}-export-runs-as-csv`); // #182: dated folder
   assert.equal(req.inputs.document, 'intent');
 });
 
@@ -71,5 +72,5 @@ test('#649 the run started from the card is linked to it, so its document comes 
   const a = await app();
   await writeFor(a, { projectId: 'p2', cardId: 'c1', title: 'Export runs as CSV' });
   const runs = JSON.parse(a.run("localStorage.getItem('discovery.runs')") || '{}');
-  assert.deepEqual(runs['run-wd'], { projectId: 'p2', cardId: 'c1', source: 'write-doc', item: 'export-runs-as-csv', doc: 'intent' });
+  assert.deepEqual(runs['run-wd'], { projectId: 'p2', cardId: 'c1', source: 'write-doc', item: `${localDay()}-export-runs-as-csv`, doc: 'intent' });
 });

@@ -5,6 +5,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loadApp } = require('@craftorio/ui-kit/test/renderer-app-harness');
+const { localDay } = require('../../../packages/shared/doc-model');
 
 // startRun answers, in order (the last one repeats): e.g. an ended run's kept work, then a run
 async function docsApp({ answers = [{ runId: 'r9' }] } = {}) {
@@ -159,10 +160,12 @@ test('#648 Enrich writes the issue\'s spec: item issue-<n>-<title>, document spe
   await app.settle(20);
   assert.equal(out, 'r12');
   const [req] = app.callsTo('startRun').map(([r]) => plain(r));
-  assert.equal(req.inputs.item, 'issue-42-export-runs-as-csv');
+  // #182: a new item's folder starts with the day it was created
+  const item = `${localDay()}-issue-42-export-runs-as-csv`;
+  assert.equal(req.inputs.item, item);
   assert.equal(req.inputs.document, 'spec');
   assert.equal(req.inputs.prompt, 'Issue #42: Export runs as CSV');
   assert.deepEqual(req.issues, [issue]);
-  const reads = app.callsTo('readDoc').map(([p, item, doc]) => `${p}/${item}/${doc}`);
-  assert.equal(reads.includes('p1/issue-42-export-runs-as-csv/spec'), true, JSON.stringify(reads));
+  const reads = app.callsTo('readDoc').map(([p, it, doc]) => `${p}/${it}/${doc}`);
+  assert.equal(reads.includes(`p1/${item}/spec`), true, JSON.stringify(reads));
 });

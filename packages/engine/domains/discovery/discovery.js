@@ -666,13 +666,9 @@ function attachmentsText(folder, names) {
   return parts.join('\n\n');
 }
 
-/**
- * An automation's inputs rendered from the card: each `{{ card.<field> }}` in the given values becomes
- * the card's title, document, acceptance, type, document_skill (prd-writing, or rfc-writing for an
- * RFC), item (today's local day and its title as a docs/work/ folder name, YYYY-MM-DD-<name> (#182),
- * as the Documents screen names a new item) or
- * attachments (the text ones); an unknown field renders empty.
- */
+// An automation's inputs rendered from the card: each `{{ card.<field> }}` becomes the card's title,
+// document, acceptance, type, document_skill (prd-writing, or rfc-writing for an RFC), item (YYYY-MM-DD-<title slug>,
+// dated today like a new Documents item, #182) or attachments (the text ones); an unknown field renders empty.
 function renderAutomationInputs(dir, projectId, id, inputs = {}) {
   const folder = existingCard(dir, projectId, id);
   const card = load(folder);

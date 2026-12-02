@@ -91,7 +91,7 @@ Each `.md` has a front matter and the playbook's sections:
 
 ```
 ---
-item: first-project-onboarding
+item: 2026-10-31-first-project-onboarding
 stage: design
 status: draft         # draft → signed off
 intent: intent.md     # the previous artifact

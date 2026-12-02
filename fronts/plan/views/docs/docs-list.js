@@ -6,7 +6,7 @@
 // docs:list reads from the Backlog's synced issues) and the Intents tab (#650, spec R16: every
 // docs/work/<item>/intent.md with its status and its link back to the maintain.md that opened it).
 // #182 a row shows the item's title, else its name without the date of its folder (YYYY-MM-DD-<name>),
-// and that date in the interface language (docs-item-date); sortHtml: the Items' order (docs-sort).
+// and that date in the interface language (docs-item-date); sortHtml/bindSort: the Items' order (docs-sort).
 // Markup only, from the values docs.js passes; the clicks are docs.js's (data-docs-*). Uses app.js
 // globals (esc, t), DocsPanels.openLabel, DocModel.ACCEPTED and DocModel.issueRef, and window.Platforms
 // (parseRepoUrl, projectPlatform, findPlatform) for the issue links. Browser: window.DocsList.
@@ -203,6 +203,24 @@
               </select>
             </label>`;
   }
+  // the list's bar: the tabs and the Items' order
+  const listBarHtml = (sort) => `<div class="row docs-list-bar">${tabsHtml()}${sortHtml(sort)}</div>`;
+
+  // #182 wires the order's select (its change, or a click on an option's data-docs-sort) to onSort(sort),
+  // the select kept on the chosen value: 'date' (newest first) or 'oldest'
+  function bindSort(onSort) {
+    const select = document.querySelector('#docs-sort');
+    const set = (value) => {
+      const sort = value === 'date' ? 'date' : 'oldest';
+      if (select && select.value !== sort) select.value = sort;
+      onSort(sort);
+    };
+    if (select) select.onchange = (e) => set(e.target.value);
+    document.querySelector('#docs-list-area')?.addEventListener('click', (e) => {
+      const option = e.target.closest?.('[data-docs-sort]');
+      if (option) set(option.dataset.docsSort);
+    });
+  }
 
   // shows the panel of `view` (items | intents) and marks its tab
   function applyView(view) {
@@ -221,11 +239,13 @@
     STAGE_STEP,
     acceptedStatus,
     applyView,
+    bindSort,
     docFile,
     fileName,
     intentsHtml,
     isDone,
     itemsHtml,
+    listBarHtml,
     signedOff,
     sortHtml,
     statusBadge,
