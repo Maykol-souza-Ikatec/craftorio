@@ -12,6 +12,7 @@
 const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
+const { engineGitEnv, withSafeGit } = require('../../engine/engine-git');
 const facts = require('../project/architecture-facts');
 const {
   compareSemver,
@@ -27,7 +28,7 @@ const MAX_BUFFER = 1 << 28;
 
 function git(cwd, args) {
   return new Promise((resolve, reject) => {
-    execFile('git', ['-c', 'core.quotepath=off', ...args], { cwd, timeout: GIT_TIMEOUT_MS, windowsHide: true, maxBuffer: MAX_BUFFER, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } }, (err, stdout, stderr) => {
+    execFile('git', withSafeGit(['-c', 'core.quotepath=off', ...args]), { cwd, timeout: GIT_TIMEOUT_MS, windowsHide: true, maxBuffer: MAX_BUFFER, env: { ...engineGitEnv(), GIT_TERMINAL_PROMPT: '0' } }, (err, stdout, stderr) => {
       if (err) reject(new Error(`git ${args[0]} failed: ${String(stderr || err.message).trim()}`));
       else resolve(String(stdout));
     });

@@ -25,6 +25,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
+const { engineGitEnv, withSafeGit } = require('../engine-git');
 const I18n = require('@craftorio/shared/i18n');
 const { checksOff } = require('@craftorio/shared/run-inputs');
 const {
@@ -83,6 +84,9 @@ function otherRunOwners(runsDir, ownRunDir) {
   }
   return pids;
 }
+
+// #470: a workflow's variables beyond the allowlist (accounts.js envPassthrough), [] for a run without them
+const passthroughOf = (run) => (typeof run.envPassthrough === 'function' ? run.envPassthrough() : []);
 
 // The `dependencies (<which>, <lockfile>): …` line of a deps-cache result (#198)
 function depsLine(which, r) {
@@ -274,6 +278,8 @@ const methods = {
         cacheDir: path.join(path.dirname(path.dirname(this.runDir)), 'cache', 'deps'),
         project: this.projectId || path.basename(this.worktree?.repo || dir),
         env: capabilities.AGENT_ENV,
+        // the workflow's own variables beyond the allowlist (#470), as its agents get them
+        passthrough: passthroughOf(this),
         signal: this.abort.signal,
         previous,
         log: (level, message) => this.emitEvent('log', { level, message }),
@@ -532,7 +538,7 @@ const methods = {
   worktreeHead() {
     if (!this.worktree) return null;
     try {
-      return execFileSync('git', ['rev-parse', 'HEAD'], { cwd: this.worktree.workDir || this.worktree.dir, encoding: 'utf8', windowsHide: true, timeout: 10000 }).trim() || null;
+      return execFileSync('git', withSafeGit(['rev-parse', 'HEAD']), { env: engineGitEnv(), cwd: this.worktree.workDir || this.worktree.dir, encoding: 'utf8', windowsHide: true, timeout: 10000 }).trim() || null;
     } catch { return null; }
   },
 
@@ -540,7 +546,7 @@ const methods = {
   worktreeBranch() {
     if (!this.worktree) return null;
     try {
-      const b = execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: this.worktree.workDir || this.worktree.dir, encoding: 'utf8', windowsHide: true, timeout: 10000 }).trim();
+      const b = execFileSync('git', withSafeGit(['rev-parse', '--abbrev-ref', 'HEAD']), { env: engineGitEnv(), cwd: this.worktree.workDir || this.worktree.dir, encoding: 'utf8', windowsHide: true, timeout: 10000 }).trim();
       return b && b !== 'HEAD' ? b : null;
     } catch { return null; }
   },

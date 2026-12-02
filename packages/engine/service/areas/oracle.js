@@ -34,6 +34,7 @@
 const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
+const { engineGitEnv, withSafeGit } = require('../../engine/engine-git');
 const actions = require('../../domains/oracle/oracle-actions');
 const agentInbox = require('../../domains/agents/agent-inbox');
 const agents = require('../../domains/agents/agents');
@@ -67,7 +68,7 @@ const DELEGATE_TEXT = 8000;
 const COMMIT_BRANCHES = ['main', 'master'];
 
 const git = (folder, args) => new Promise((resolve, reject) => {
-  execFile('git', ['-C', folder, ...args], { timeout: 30e3, windowsHide: true, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } }, (err, stdout, stderr) => (err ? reject(new Error(String(stderr || err.message).trim())) : resolve(String(stdout).trim())));
+  execFile('git', withSafeGit(['-C', folder, ...args]), { timeout: 30e3, windowsHide: true, env: { ...engineGitEnv(), GIT_TERMINAL_PROMPT: '0' } }, (err, stdout, stderr) => (err ? reject(new Error(String(stderr || err.message).trim())) : resolve(String(stdout).trim())));
 });
 const cut = (s, n) => (s.length > n ? `${s.slice(0, n)}…` : s);
 const inside = (root, p) => { const r = path.relative(path.resolve(root), path.resolve(p)); return !r.startsWith('..') && !path.isAbsolute(r); };

@@ -204,6 +204,8 @@
     repoInfoCommand: (path) => cmd(['api', `projects/${encodeURIComponent(path)}`]),
     // the access level that may push: Developer (30) or more (parsePush; #811 run-pr.js, a comment's author)
     WRITE_LEVEL: 30,
+    // `glab api` → the project's member `id` (its groups' members too): { access_level }
+    memberCommand: ({ host, path }, id) => cmd(['api', ...gitlab.apiHostArgs({ host }), `projects/${encodeURIComponent(path)}/members/all/${id}`]),
     // `glab api projects/<path>` → WRITE_LEVEL or more in the project or its group
     // (permissions.project_access / group_access); undefined when the answer has no permissions
     parsePush: (info) => {

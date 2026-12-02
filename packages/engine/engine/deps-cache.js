@@ -19,6 +19,14 @@
 // the entry is complete only once entry.json is written, an entry an agent changed through the link
 // (a package added: the hidden lockfile changed) or emptied (`npm ci`) is marked unusable and never
 // given to a new worktree, and a worktree's link is removed (never followed) before the worktree is.
+// A file changed in place (a `.bin` command or a package's code edited through the link, the hidden
+// lockfile untouched) changes the entry's tree stamp (treeStamp: every path with its size, times and
+// inode, written in entry.json as `tree_sha256`): checked after each step (markIfChanged) and before an
+// entry is given to another worktree, a changed or unstamped entry is marked unusable the same way.
+// The tools' own caches at the tree's top (STAMP_SKIP) are left out; a project whose lifecycle scripts
+// rewrite node_modules on every link gets a fresh install per run (safe, slower).
+// The installs and lifecycle scripts get the allowlisted environment (child-env.js childEnv + AGENT_ENV,
+// SEC-5), never the app's whole one: a repository's `preinstall` reads no key of the owner's.
 // #778: the worktree whose agent changed the entry keeps it (entry.json `changed_by`); the other
 // worktrees linking it are relinked to a usable generation of the key at their next check.
 // #599: an npm workspaces monorepo is cached too. npm links each workspace package into node_modules
@@ -52,6 +60,9 @@ const { samePath: platformSamePath } = require('../domains/machine/platform-path
 const { lockEntries } = require('../domains/project/lock-entries');
 const { workspaceFolders } = require('../domains/project/npm-workspaces');
 const { runShim } = require('../domains/machine/shell');
+const { childEnv: allowlistedEnv } = require('./child-env');
+const { AGENT_ENV } = require('./capabilities');
+const { engineGitEnv, withSafeGit } = require('./engine-git');
 
 // First match wins (npm uses npm-shrinkwrap.json over package-lock.json)
 const MANAGERS = [
@@ -185,10 +196,12 @@ function missingDeps(dir) {
 const installArgs = (d, ignoreScripts) => (ignoreScripts ? [...d.args, '--ignore-scripts'] : d.args);
 
 // Runs `cmd args` (a .cmd shim through the shell on Windows) → { code, output, timedOut }; never rejects.
-function runCommand(cmd, args, /** @type {{ cwd?: string, env?: any, timeoutMs?: number, signal?: AbortSignal }} */ { cwd, env, timeoutMs = INSTALL_TIMEOUT_MS, signal } = {}) {
+// Its environment: the app's reduced to the allowlist (child-env.js, with a workflow's `passthrough`
+// names), the engine's AGENT_ENV, then `env` on top.
+function runCommand(cmd, args, /** @type {{ cwd?: string, env?: any, timeoutMs?: number, signal?: AbortSignal, passthrough?: string[] }} */ { cwd, env, timeoutMs = INSTALL_TIMEOUT_MS, signal, passthrough = [] } = {}) {
   const exe = resolveCommand(cmd);
   if (!exe) return Promise.resolve({ code: null, output: `${cmd} not found in PATH`, timedOut: false });
-  const childEnv = { ...process.env, ...(env || {}) };
+  const childEnv = { ...allowlistedEnv(process.env, { passthrough }), ...AGENT_ENV, ...(env || {}) };
   delete childEnv.ELECTRON_RUN_AS_NODE;
   return new Promise((resolve) => {
     let child;
@@ -267,6 +280,61 @@ function entryUsable(entry) {
   if (!meta || meta.unusable) return false;
   // no sentinel: a lockfile without dependencies (nothing to empty)
   return fs.existsSync(path.join(entry, 'node_modules', meta.sentinel || '.'));
+}
+
+// The tools' caches at a tree's top level, written through the link by a build (never in the stamp)
+const STAMP_SKIP = new Set(['.cache', '.vite', '.vitest']);
+
+/**
+ * The stamp of an installed tree: sha256 over every path (sorted, links never followed) with a file's
+ * size, mtime, ctime and inode and a link's target. A file edited in place, replaced, added or removed
+ * changes it; reading never does.
+ */
+function treeStamp(root) {
+  const h = crypto.createHash('sha256');
+  const walk = (dir, rel) => {
+    let list;
+    try { list = fs.readdirSync(dir, { withFileTypes: true }); } catch { h.update(`! ${rel}\n`); return; }
+    list.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    for (const e of list) {
+      if (!rel && STAMP_SKIP.has(e.name)) continue;
+      const p = path.join(dir, e.name);
+      const r = rel ? `${rel}/${e.name}` : e.name;
+      let st;
+      try { st = fs.lstatSync(p); } catch { h.update(`? ${r}\n`); continue; }
+      if (st.isSymbolicLink()) {
+        let target = '';
+        try { target = fs.readlinkSync(p); } catch { /* unreadable: the empty target */ }
+        h.update(`l ${r} ${target}\n`);
+      } else if (st.isDirectory()) {
+        h.update(`d ${r}\n`);
+        walk(p, r);
+      } else {
+        h.update(`f ${r} ${st.size} ${st.mtimeMs} ${st.ctimeMs} ${st.ino}\n`);
+      }
+    }
+  };
+  walk(root, '');
+  return h.digest('hex');
+}
+
+const TREE_CHANGED = 'a file of its tree changed through a worktree link';
+const UNSTAMPED = 'made before the tree check (no tree stamp)';
+
+// Why an entry's tree is not the one installed (its stamp differs, or it has none), null when it is
+const treeProblem = (entry, meta = entryMeta(entry)) => {
+  if (!meta?.tree_sha256) return UNSTAMPED;
+  return treeStamp(path.join(entry, 'node_modules')) === meta.tree_sha256 ? null : TREE_CHANGED;
+};
+
+// An entry that may be given to a worktree: usable, and its tree the installed one (else marked unusable)
+function entryIntact(entry, log = () => {}) {
+  if (!entryUsable(entry)) return false;
+  const problem = treeProblem(entry);
+  if (!problem) return true;
+  markUnusable(entry, problem);
+  log('warn', `dependency cache: ${path.basename(entry)} is never given to a new worktree: ${problem}`);
+  return false;
 }
 
 // Marks an entry so no new worktree gets it. #778: `by` (the node_modules it was changed through) is
@@ -448,7 +516,7 @@ const lastLines = (s, n = 3) => String(s || '').split(/\r?\n/).map((l) => l.trim
 const LIFECYCLE = ['preinstall', 'install', 'postinstall', 'preprepare', 'prepare', 'postprepare'];
 
 // Runs the worktree's lifecycle scripts after a hit → the names that failed (logged, never fatal)
-async function runLifecycle(workDir, d, { env, signal, log, run }) {
+async function runLifecycle(workDir, d, { env, passthrough = [], signal, log, run }) {
   const failed = [];
   // #599: each workspace package's own scripts first (an install runs them for its links), the root's last
   for (const rel of [...(d.workspaces || []).map((w) => w.dir), '.']) {
@@ -457,7 +525,7 @@ async function runLifecycle(workDir, d, { env, signal, log, run }) {
     for (const name of LIFECYCLE.filter((n) => typeof scripts[n] === 'string')) {
       // npm: each one once, without its own pre/post (they are in the list)
       const args = d.manager === 'npm' ? ['run', '--ignore-scripts', name] : ['run', name];
-      const r = await run(d.manager, args, { cwd, env, signal });
+      const r = await run(d.manager, args, { cwd, env, passthrough, signal });
       if (r.code !== 0) {
         failed.push(rel === '.' ? name : `${rel}: ${name}`);
         log('warn', `dependency cache: ${d.manager} run ${name} exited ${r.code ?? '?'} in ${cwd}: ${lastLines(r.output)}`);
@@ -483,6 +551,9 @@ function markIfChanged(entry, nm, log) {
     // change is the one it is attributed to (the engine checks after each agent step: the changer)
     markUnusable(entry, 'changed through a worktree link', nm);
     log('info', `dependency cache: ${path.basename(entry)} was changed through ${nm} (a package added or removed); new worktrees get a fresh install`);
+  } else if (treeProblem(entry, meta) === TREE_CHANGED) {
+    markUnusable(entry, TREE_CHANGED, nm);
+    log('warn', `dependency cache: a file of ${path.basename(entry)} was changed through ${nm}; new worktrees get a fresh install`);
   }
 }
 
@@ -522,7 +593,7 @@ const DEPS_EXCLUDE = 'node_modules';
 function excludeDepsLink(workDir, log = () => {}) {
   try {
     const { execFileSync } = require('child_process');
-    const rel = execFileSync('git', ['rev-parse', '--git-path', 'info/exclude'], { cwd: workDir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true }).trim();
+    const rel = execFileSync('git', withSafeGit(['rev-parse', '--git-path', 'info/exclude']), { env: engineGitEnv(), cwd: workDir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true }).trim();
     if (!rel) return false;
     const file = path.resolve(workDir, rel);
     const text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
@@ -559,10 +630,10 @@ function installScripts(d, lockText, ignoreScripts, allowScript) {
 // it failed (exited non-zero, stopped, timed out: the entry is not cached under a key that says they ran); the
 // others are named in the log with the way to allow one (the dependency gate only opens for a package the run's
 // diff adds or changes)
-async function runAllowedScripts(workDir, scripts, { env, signal, log, run }) {
+async function runAllowedScripts(workDir, scripts, { env, passthrough = [], signal, log, run }) {
   if (scripts.allowed.length) {
     log('info', `dependency cache: running the allowed install scripts of ${scripts.allowed.join(', ')}`);
-    const rb = await run('npm', ['rebuild', ...scripts.allowed, '--ignore-scripts=false'], { cwd: workDir, env, signal });
+    const rb = await run('npm', ['rebuild', ...scripts.allowed, '--ignore-scripts=false'], { cwd: workDir, env, passthrough, signal });
     if (rb.code !== 0) {
       const why = rb.timedOut ? 'timed out' : rb.code == null ? 'was stopped' : `exited ${rb.code}`;
       return `npm rebuild of the allowed install scripts ${why}: ${lastLines(rb.output)}`;
@@ -576,7 +647,7 @@ async function runAllowedScripts(workDir, scripts, { env, signal, log, run }) {
   return null;
 }
 
-async function ensureDeps({ workDir, cacheDir, project, env, signal, previous = null, log = () => {}, run = runCommand, waitMs = LOCK_WAIT_MS, ignoreScripts = true, allowScript = /** @type {((name: string, version: string) => boolean) | null} */ (null) }) {
+async function ensureDeps({ workDir, cacheDir, project, env, signal, previous = null, log = () => {}, run = runCommand, waitMs = LOCK_WAIT_MS, ignoreScripts = true, allowScript = /** @type {((name: string, version: string) => boolean) | null} */ (null), passthrough = [] }) {
   const t0 = Date.now();
   const d = workDir && fs.existsSync(workDir) ? detect(workDir) : null;
   if (!d) return { status: 'none' };
@@ -595,7 +666,7 @@ async function ensureDeps({ workDir, cacheDir, project, env, signal, previous = 
   // the same lockfile already failed, or stayed in the worktree: not retried until it changes
   if (previous?.key === key && ['failed', 'local'].includes(previous.status)) return previous;
   const projectDir = path.join(cacheDir, projectSlug(project));
-  const usable = () => keyEntries(projectDir, key).find(entryUsable);
+  const usable = () => keyEntries(projectDir, key).find((e) => entryIntact(e, log));
 
   const link = async (entry, status, extra = {}) => {
     excludeDepsLink(workDir, log); // the link the cache makes: the worktree's git never sees it
@@ -613,7 +684,7 @@ async function ensureDeps({ workDir, cacheDir, project, env, signal, previous = 
     else fs.symlinkSync(path.join(entry, 'node_modules'), nm, LINK_TYPE);
     touch(entry, nm);
     // #472: the project's "install without scripts" setting runs none of its lifecycle scripts
-    const failed = ignoreScripts ? [] : await runLifecycle(workDir, d, { env, signal, log, run });
+    const failed = ignoreScripts ? [] : await runLifecycle(workDir, d, { env, passthrough, signal, log, run });
     return {
       status, ...base, key, entry, seconds: (Date.now() - t0) / 1000, ...extra,
       ...(links != null ? { workspace_links: links } : {}), ...(failed.length ? { scripts_failed: failed } : {}),
@@ -657,13 +728,13 @@ async function ensureDeps({ workDir, cacheDir, project, env, signal, previous = 
     if (!clearNodeModules(nm)) return { status: 'failed', ...base, key, reason: `${nm} is in use by a program and could not be replaced` };
     const args = installArgs(d, ignoreScripts);
     log('info', `dependency cache: installing ${d.lockfile} (${d.manager} ${args.join(' ')}) for key ${key}`);
-    const r = await run(d.manager, args, { cwd: workDir, env, signal });
+    const r = await run(d.manager, args, { cwd: workDir, env, passthrough, signal });
     if (r.code !== 0) {
       const reason = r.timedOut ? 'the install timed out' : `${d.manager} ${d.args[0]} exited ${r.code ?? '?'}: ${lastLines(r.output)}`;
       return { status: 'failed', ...base, key, reason, seconds: (Date.now() - t0) / 1000 };
     }
     // #166: the install scripts the owner allowed, once per entry (the key carries them)
-    const rebuildFailed = await runAllowedScripts(workDir, scripts, { env, signal, log, run });
+    const rebuildFailed = await runAllowedScripts(workDir, scripts, { env, passthrough, signal, log, run });
     if (rebuildFailed) {
       log('warn', `dependency cache: ${rebuildFailed}; kept in the worktree, not cached`);
       return { status: 'local', ...base, key, reason: `installed in the worktree; ${rebuildFailed}`, seconds: (Date.now() - t0) / 1000 };
@@ -685,6 +756,7 @@ async function ensureDeps({ workDir, cacheDir, project, env, signal, previous = 
     writeJson(path.join(entry, 'entry.json'), {
       key, ...facets, lockfile: d.lockfile, project: projectSlug(project), sentinel,
       sentinel_sha256: sentinel ? fileHash(path.join(entry, 'node_modules', sentinel)) : null,
+      tree_sha256: treeStamp(path.join(entry, 'node_modules')),
       bytes: dirBytes(path.join(entry, 'node_modules')), install_seconds: seconds, created_at: now, last_used: now,
     });
     touch(entry, nm);
@@ -804,5 +876,6 @@ module.exports = {
   projectSlug,
   pruneDepsCache,
   runCommand,
+  treeStamp,
   unlinkDeps,
 };

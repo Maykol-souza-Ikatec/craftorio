@@ -18,6 +18,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFile, spawn } = require('child_process');
+const { engineGitEnv, withSafeGit } = require('./engine-git');
 const {
   needsInstall,
   portInUse,
@@ -49,7 +50,7 @@ function previewOptions(args = []) {
 }
 
 const gitRun = (cwd, args) => new Promise((resolve, reject) => {
-  execFile('git', args, { cwd, windowsHide: true }, (err, _out, stderr) => (err ? reject(new Error(String(stderr || err.message).trim())) : resolve()));
+  execFile('git', withSafeGit(args), { env: engineGitEnv(), cwd, windowsHide: true }, (err, _out, stderr) => (err ? reject(new Error(String(stderr || err.message).trim())) : resolve()));
 });
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

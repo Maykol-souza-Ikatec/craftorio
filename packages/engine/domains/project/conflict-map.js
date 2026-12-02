@@ -22,6 +22,7 @@
 const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
+const { engineGitEnv, withSafeGit } = require('../../engine/engine-git');
 const {
   commitRanges,
   conflictsOf,
@@ -45,7 +46,7 @@ const LINE_FIX = 'Split this line into one item per line, sorted, so each run ad
 function git(args, cwd, input = null) {
   return new Promise((resolve) => {
     if (!isRepo(cwd)) return resolve(null);
-    const child = execFile('git', ['-c', 'core.quotepath=false', ...args], { cwd, windowsHide: true, maxBuffer: 64 * 1024 * 1024 }, (err, out) => resolve(err ? null : String(out)));
+    const child = execFile('git', withSafeGit(['-c', 'core.quotepath=false', ...args]), { env: engineGitEnv(), cwd, windowsHide: true, maxBuffer: 64 * 1024 * 1024 }, (err, out) => resolve(err ? null : String(out)));
     if (input != null) child.stdin.on('error', () => {}).end(input);
   });
 }

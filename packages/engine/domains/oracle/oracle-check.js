@@ -13,6 +13,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
+const { engineGitEnv, withSafeGit } = require('../../engine/engine-git');
 const { killTree, OWN_GROUP, resolveCommand } = require('../../engine/providers');
 const { runShim } = require('../machine/shell');
 
@@ -106,7 +107,7 @@ function parseCheckCommand(command) {
 }
 
 const git = (cwd, args) => new Promise((resolve, reject) => {
-  execFile('git', ['-C', cwd, ...args], { timeout: 60e3, windowsHide: true, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } }, (err, stdout, stderr) => (err ? reject(new Error(String(stderr || err.message).trim())) : resolve(String(stdout).trim())));
+  execFile('git', withSafeGit(['-C', cwd, ...args]), { timeout: 60e3, windowsHide: true, env: { ...engineGitEnv(), GIT_TERMINAL_PROMPT: '0' } }, (err, stdout, stderr) => (err ? reject(new Error(String(stderr || err.message).trim())) : resolve(String(stdout).trim())));
 });
 
 // runs argv in cwd → { code, output, timedOut, durationMs }

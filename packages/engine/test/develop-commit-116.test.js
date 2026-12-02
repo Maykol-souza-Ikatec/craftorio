@@ -165,7 +165,7 @@ function writableRoots(args) {
   return roots;
 }
 
-test('#116 codex: a writing turn in the run\'s linked worktree may write the worktree\'s git dir and the common git dir, in workspace-write', LIMIT, async (t) => {
+test('#116 codex: a writing turn in the run\'s linked worktree may write the worktree\'s git dir and the common git dir\'s objects, refs and logs (never its config or hooks), in workspace-write', LIMIT, async (t) => {
   const turns = captureTurns(t);
   let gitDir = null;
   let commonDir = null;
@@ -186,7 +186,8 @@ test('#116 codex: a writing turn in the run\'s linked worktree may write the wor
   assert.equal(dev.args.join(' ').includes('danger-full-access'), false, 'never danger-full-access');
   const roots = writableRoots(dev.args);
   assert.ok(roots.includes(norm(gitDir)), `the worktree's git dir is writable (roots: ${roots.join(', ') || 'none'})`);
-  assert.ok(roots.includes(norm(commonDir)), `the common git dir is writable (roots: ${roots.join(', ') || 'none'})`);
+  for (const sub of ['objects', 'refs', 'logs']) assert.ok(roots.includes(norm(path.join(commonDir, sub))), `the common git dir's ${sub}/ is writable (roots: ${roots.join(', ') || 'none'})`);
+  assert.equal(roots.includes(norm(commonDir)), false, 'the common git dir itself (config, hooks) is not writable');
 });
 
 test('#116 codex: a read-only turn gets no writable roots', LIMIT, async (t) => {

@@ -34,6 +34,7 @@ const {
   execFile,
   spawn,
 } = require('child_process');
+const { engineGitEnv, withSafeGit } = require('../../engine/engine-git');
 const {
   buildModel,
   checkComplexity,
@@ -82,15 +83,15 @@ const readsCache = new Map();
 // (a refresh or an uncached read gives new facts, so a new city)
 const cityCache = new WeakMap();
 
-function run(file, args, cwd, timeout = GIT_TIMEOUT_MS) {
+function run(file, args, cwd, timeout = GIT_TIMEOUT_MS, env = { ...process.env, GIT_TERMINAL_PROMPT: '0' }) {
   return new Promise((resolve, reject) => {
-    execFile(file, args, { cwd, timeout, windowsHide: true, maxBuffer: MAX_BUFFER, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } }, (err, stdout, stderr) => {
+    execFile(file, args, { cwd, timeout, windowsHide: true, maxBuffer: MAX_BUFFER, env }, (err, stdout, stderr) => {
       if (err) reject(new Error(`${path.basename(file)} ${args[0]} failed: ${String(stderr || err.message).trim()}`));
       else resolve(String(stdout));
     });
   });
 }
-const git = (cwd, args) => run('git', ['-c', 'core.quotepath=off', ...args], cwd);
+const git = (cwd, args) => run('git', withSafeGit(['-c', 'core.quotepath=off', ...args]), cwd, GIT_TIMEOUT_MS, engineGitEnv());
 const tryGit = (cwd, args) => git(cwd, args).catch(() => null);
 
 // The default branch: { branch, ref }, or null (no commit at all)
@@ -147,7 +148,7 @@ function parseLizard(text) {
 function readBlobs(folder, commit, paths) {
   if (!paths.length) return Promise.resolve({});
   return new Promise((resolve) => {
-    const child = spawn('git', ['cat-file', '--batch'], { cwd: folder, windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
+    const child = spawn('git', withSafeGit(['cat-file', '--batch']), { env: engineGitEnv(), cwd: folder, windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
     const chunks = [];
     const timer = setTimeout(() => child.kill(), GIT_TIMEOUT_MS);
     child.stdout.on('data', (chunk) => chunks.push(chunk));

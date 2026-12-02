@@ -55,6 +55,7 @@ const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
 const { execFileSync } = require('child_process');
+const { engineGitEnv, withSafeGit } = require('@craftorio/engine/engine/engine-git');
 const MockupModel = require('@craftorio/shared/mockup-model');
 const simulation = require('@craftorio/engine/engine/simulation');
 const { gitOut } = require('@craftorio/engine/service/common');
@@ -258,7 +259,7 @@ function listVersions(workspace, projectId, slug) {
 // a file as it was in a commit, byte for byte (git() trims its output); a bad sha throws
 function fileAt(dir, sha, relPath) {
   if (!COMMIT.test(String(sha ?? ''))) throw new Error(`Not a version: ${sha}`);
-  return execFileSync('git', ['show', `${sha}:${relPath}`], { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+  return execFileSync('git', withSafeGit(['show', `${sha}:${relPath}`]), { env: engineGitEnv(), cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
 }
 
 // the full sha of a version (checked by fileAt first)

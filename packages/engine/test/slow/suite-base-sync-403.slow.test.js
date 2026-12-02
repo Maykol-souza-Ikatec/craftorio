@@ -130,12 +130,8 @@ test('#403 a base that conflicts with the branch leaves the round on the branch 
   assert.equal(isAncestor(f.repo, conflicting, suite.commit), false);
 });
 
-test('#403 a rebase git refuses without a conflict (a pre-rebase hook) leaves the round on the branch as it is, with git\'s message', { timeout: 90000 }, async (t) => {
+test('#403 a rebase git refuses without a conflict (an untracked file it would overwrite) leaves the round on the branch as it is, with git\'s message', { timeout: 90000 }, async (t) => {
   const f = fixture(t);
-  // the hooks folder is shared by the repository's worktrees
-  const hooks = path.resolve(f.repo, git(f.repo, 'rev-parse', '--git-path', 'hooks'));
-  fs.mkdirSync(hooks, { recursive: true });
-  fs.writeFileSync(path.join(hooks, 'pre-rebase'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
   let workDir = null;
   let head = null;
   let fix = null;
@@ -146,6 +142,8 @@ test('#403 a rebase git refuses without a conflict (a pre-rebase hook) leaves th
       if (ev.type === 'step.finished' && ev.step_id === 'work') {
         head = commit(workDir, 'feature.txt', 'feature\n', 'the run\'s change');
         fix = commit(f.repo, 'fix.txt', 'fixed\n', 'fix the failing test on main');
+        // an untracked file of the run the base's commit would overwrite: git refuses the rebase
+        fs.writeFileSync(path.join(workDir, 'fix.txt'), 'an untracked file of the run\n');
       }
       return false;
     },
@@ -154,8 +152,8 @@ test('#403 a rebase git refuses without a conflict (a pre-rebase hook) leaves th
   assert.ok(suite, 'the suite round still runs');
   assert.notEqual(suite.status, 'blocked', `a refused rebase does not block the round: ${suite.message}`);
   assert.equal(suite.commit, head, 'the round tested the branch as it was');
-  assert.match(String(suite.message || ''), /not brought in: the rebase failed: .*pre-rebase hook refused/i, 'the round\'s message says why');
-  assert.equal(logs(r.events).some((m) => /pre-rebase hook refused/i.test(m)), true, 'a log line says so');
+  assert.match(String(suite.message || ''), /not brought in: the rebase failed: .*would be overwritten/i, 'the round\'s message says why');
+  assert.equal(logs(r.events).some((m) => /would be overwritten/i.test(m)), true, 'a log line says so');
   assert.equal(isAncestor(f.repo, fix, suite.commit), false);
   assert.equal(git(f.repo, 'rev-parse', 'refs/heads/main'), fix, 'the base itself is not modified');
 });

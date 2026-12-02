@@ -14,6 +14,7 @@
 const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
+const { engineGitEnv, withSafeGit } = require('@craftorio/engine/engine/engine-git');
 const { resolveCommand } = require('@craftorio/engine/engine/providers');
 const runs = require('@craftorio/engine/domains/run/runs');
 const supervisor = require('@craftorio/engine/domains/supervisor/supervisor');
@@ -33,7 +34,7 @@ module.exports = (ctx) => {
     const g = resolveCommand('git');
     if (!g) throw new Error('git is not installed.');
     return new Promise((resolve, reject) => {
-      execFile(g.file, ['-C', dir, '-c', 'core.quotepath=off', '--no-pager', ...args], { windowsHide: true, timeout: 30000, maxBuffer: 256 * 1024 * 1024, encoding: raw ? 'buffer' : 'utf8' }, (err, stdout, stderr) => {
+      execFile(g.file, withSafeGit(['-C', dir, '-c', 'core.quotepath=off', '--no-pager', ...args]), { env: engineGitEnv(), windowsHide: true, timeout: 30000, maxBuffer: 256 * 1024 * 1024, encoding: raw ? 'buffer' : 'utf8' }, (err, stdout, stderr) => {
         if (err) reject(new Error(`git ${args[0]} failed: ${String(stderr || err.message).trim().split('\n')[0]}`));
         else resolve(stdout);
       });

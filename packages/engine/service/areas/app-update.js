@@ -1,8 +1,8 @@
 // Service area: Self-healing applies merged fixes to the app (#279, packages/engine/domains/workspace/app-update.js). The source
 // (the workspace project that is this app's repository) for Settings and the roadmap cards; the
 // trigger the roadmap calls when a marked item merged or a stage ended (appUpdateEvent); the cycle
-// with the roadmaps paused, the runs in progress waited for, `npm install`
-// only on a lockfile change and the restart through the host (apps/desktop/host/main.js, as app:relaunch does);
+// with the roadmaps paused, the runs in progress waited for, the install (`npm install --ignore-scripts`
+// and the allowScripts packages rebuilt) only on a lockfile change and the restart through the host (apps/desktop/host/main.js, as app:relaunch does);
 // and, at the start of the new process, the intent read before the roadmap dispatch
 // (appUpdateAfterRestart). Never in simulation-only mode, never without a host that can restart.
 // #171: the stable branch's release check (domains/workspace/release-check.js): at start
@@ -30,21 +30,25 @@ const SOURCE_TTL_MS = 15000;
 const RELEASE_FRESH_MS = 10 * 60 * 1000;
 const RELEASE_TICK_MS = 60 * 60 * 1000;
 
-// `npm install` in the app folder (not `npm ci`: the running Electron's files stay in place)
-function npmInstall({ cwd }) {
+// one npm command in the app folder
+function runNpm(args, { cwd }) {
   return new Promise((resolve, reject) => {
     const npm = resolveCommand('npm');
     if (!npm) { reject(new Error('npm not found in PATH')); return; }
     let child;
     try {
-      child = runShim(npm.file, ['install', '--no-audit', '--no-fund'], { cwd, windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
+      child = runShim(npm.file, args, { cwd, windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
     } catch (e) { reject(e); return; }
     let err = '';
     child.stderr.on('data', (d) => { err = `${err}${d}`.slice(-2000); });
     child.on('error', reject);
-    child.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`npm install exited with ${code}: ${err.trim().split('\n').pop() || ''}`))));
+    child.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`npm ${args[0]} exited with ${code}: ${err.trim().split('\n').pop() || ''}`))));
   });
 }
+
+// the app folder's dependencies from its committed lockfile, only allowScripts' lifecycle scripts run
+// (domains/workspace/app-update.js installDependencies; not `npm ci`: the running Electron's files stay in place)
+const npmInstall = ({ cwd }) => appUpdate.installDependencies({ cwd, npm: runNpm });
 
 module.exports = (ctx) => {
   const { host } = ctx;

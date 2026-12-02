@@ -13,6 +13,7 @@
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
+const { engineGitEnv, withSafeGit } = require('../engine-git');
 const { sleep } = require('../providers');
 const { parseTarget } = require('../probes');
 const { ciTriggerMethods } = require('../ci-triggers');
@@ -693,7 +694,7 @@ const methods = {
       const wt = this.worktree;
       if (!wt) throw new Error('ship needs the run\'s git worktree (orchestrator.worktree on a git repository).');
       try {
-        execFileSync('git', ['merge-base', '--is-ancestor', `refs/heads/${wt.base}`, 'HEAD'], { cwd: wt.workDir || wt.dir, windowsHide: true, timeout: 10000, stdio: 'ignore' });
+        execFileSync('git', withSafeGit(['merge-base', '--is-ancestor', `refs/heads/${wt.base}`, 'HEAD']), { env: engineGitEnv(), cwd: wt.workDir || wt.dir, windowsHide: true, timeout: 10000, stdio: 'ignore' });
       } catch {
         throw new Error(`ship: the local ${wt.base} has commits this run did not check (it moved since the suites ran). Stop this run and check the release again; nothing was merged or pushed.`);
       }

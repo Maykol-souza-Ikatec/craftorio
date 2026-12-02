@@ -21,7 +21,8 @@
 
   // The isolation and capability flags of one turn (capabilities.providerArgs; `lib`: its helpers).
   // #116: writableRoots, the folders a writing turn may write besides its working folder (a linked
-  // worktree's git dir and the repository's common git dir, so `git switch -c` and `git commit` work),
+  // worktree's git dir and, of the repository's common git dir, only objects/, refs/ and logs/, so `git switch -c`
+  // and `git commit` work and its config and hooks stay out of reach: sessions.js gitWritableRoots),
   // still in workspace-write; a read-only turn gets none.
   function isolationArgs({ caps, isolated, mcp, writableRoots = [] }, lib) {
     const args = [];

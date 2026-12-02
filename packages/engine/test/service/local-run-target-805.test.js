@@ -138,12 +138,13 @@ test('#805 fastForwardBase moves to any target, and a base checked out nowhere m
 
 // The race, through the git on the PATH (a shell script, so not on Windows): main moves to `commitId` just before the
 // first `git update-ref` runs. No hook can do it: reference-transaction fires once the ref is locked and its old value checked.
+// The engine's git puts its `-c core.fsmonitor=false -c core.hooksPath=…` first, so `update-ref` is looked for in any position.
 function moveBeforeUpdateRef(t, f, commitId) {
   const real = path.join(git(f.repo, '--exec-path'), 'git');
   const bin = path.join(f.tmp, 'bin');
   const mark = path.join(f.tmp, 'moved-meanwhile');
   fs.mkdirSync(bin);
-  fs.writeFileSync(path.join(bin, 'git'), `#!/bin/sh\nif [ "$1" = update-ref ] && [ ! -e "${mark}" ]; then\n  : > "${mark}"\n  "${real}" update-ref refs/heads/main ${commitId}\nfi\nexec "${real}" "$@"\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'git'), `#!/bin/sh\nfor a in "$@"; do\n  if [ "$a" = update-ref ] && [ ! -e "${mark}" ]; then\n    : > "${mark}"\n    "${real}" update-ref refs/heads/main ${commitId}\n    break\n  fi\ndone\nexec "${real}" "$@"\n`, { mode: 0o755 });
   const before = process.env.PATH;
   process.env.PATH = `${bin}${path.delimiter}${before}`;
   t.after(() => { process.env.PATH = before; });

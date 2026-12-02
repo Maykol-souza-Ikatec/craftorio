@@ -36,6 +36,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
+const { engineGitEnv, withSafeGit } = require('../../engine/engine-git');
 const backlog = require('../../domains/backlog/backlog');
 const intents = require('../../domains/discovery/intents');
 const actions = require('../../domains/oracle/oracle-actions');
@@ -87,7 +88,7 @@ const FINDING_LINE_CHARS = 1500;
 const REGRESSION_DELAY_MS = 10e3;
 
 const shortstat = (repo, commit) => new Promise((resolve) => {
-  execFile('git', ['-C', repo, 'diff', '--shortstat', `${commit}^1`, commit], { timeout: 15e3, windowsHide: true }, (err, out) => {
+  execFile('git', withSafeGit(['-C', repo, 'diff', '--shortstat', `${commit}^1`, commit]), { env: engineGitEnv(), timeout: 15e3, windowsHide: true }, (err, out) => {
     if (err) { resolve(null); return; }
     const n = (re) => Number(String(out).match(re)?.[1] || 0);
     resolve(n(/(\d+) insertion/) + n(/(\d+) deletion/));
