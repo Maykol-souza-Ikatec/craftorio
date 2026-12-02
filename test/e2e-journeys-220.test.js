@@ -30,7 +30,8 @@ const ROOT = path.join(__dirname, '..');
 const loadInventory = () => require('../scripts/e2e-inventory');
 const readSuites = () => JSON.parse(fs.readFileSync(path.join(ROOT, 'e2e-suites.json'), 'utf8')).suites;
 
-// scenarios and budgets on 2026-12-02 (budget = count for every suite then)
+// scenarios and budgets on 2026-12-02 (budget = count for every suite then); main later raised
+// build/run-pull-requests' step budget to 85 (#226), so its ceiling follows main
 const TODAY = {
   'ai/agents-and-oracle': { scenarios: 32, stepDefinitions: 106 },
   'ai/night-watch': { scenarios: 15, stepDefinitions: 48 },
@@ -41,7 +42,7 @@ const TODAY = {
   'build/product-owner': { scenarios: 25, stepDefinitions: 126 },
   'build/projects': { scenarios: 8, stepDefinitions: 51 },
   'build/releases': { scenarios: 24, stepDefinitions: 89 },
-  'build/run-pull-requests': { scenarios: 15, stepDefinitions: 79 },
+  'build/run-pull-requests': { scenarios: 15, stepDefinitions: 85 },
   'build/runs-list': { scenarios: 14, stepDefinitions: 60 },
   'build/workflows': { scenarios: 32, stepDefinitions: 142 },
   'plan/discovery': { scenarios: 18, stepDefinitions: 73 },
