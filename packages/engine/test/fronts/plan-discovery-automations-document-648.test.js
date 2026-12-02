@@ -25,13 +25,14 @@ async function setup(t) {
   const project = await projects.createProject(ws.projects, { name: 'p1', folder });
   const events = new EventEmitter();
   let n = 0;
+  const starts = [];
   const ctx = {
     ws,
     events,
     liveRun: () => null,
     listPipelines: () => [],
     projectWorkflowFile: (_projectId, file) => path.join(ROOT, 'workflows', path.basename(file)),
-    startWorkflowRun: async () => ({ runId: `run-${++n}` }),
+    startWorkflowRun: async (o) => { starts.push(o); return { runId: `run-${++n}` }; },
   };
   const area = load()(ctx);
   const card = discovery.createCard(ws.discovery, project.id, { title: 'Export CSV', text: 'Old text.', column: 'shape' });
@@ -41,8 +42,24 @@ async function setup(t) {
   };
   const cardNow = () => discovery.readCard(ws.discovery, project.id, card.id);
   const finished = (runId, document, then = null) => events.emit('run:event', { type: 'workflow.finished', run_id: runId, status: 'success', outputs: { document }, ...(then ? { then } : {}) });
-  return { area, events, projectId: project.id, card, writeDoc, cardNow, finished };
+  return { area, events, projectId: project.id, card, writeDoc, cardNow, finished, starts };
 }
+
+test('#182 a card whose item already has a dated folder in the project starts write-doc on that folder', async (t) => {
+  const s = await setup(t);
+  s.writeDoc('2026-11-29-export-csv', 'intent', '# Export CSV\n\nEarlier intent.\n');
+  await s.area.startDiscoveryAutomation({ projectId: s.projectId, cardId: s.card.id, column: 'shape' });
+  assert.equal(s.starts.length, 1);
+  assert.equal(s.starts[0].inputs.item, '2026-11-29-export-csv');
+});
+
+test('#182 a card with no folder of its name in the project starts write-doc on a new dated folder', async (t) => {
+  const s = await setup(t);
+  s.writeDoc('2026-11-29-other-item', 'intent', '# Other\n');
+  await s.area.startDiscoveryAutomation({ projectId: s.projectId, cardId: s.card.id, column: 'shape' });
+  assert.match(s.starts[0].inputs.item, /^\d{4}-\d{2}-\d{2}-export-csv$/);
+  assert.notEqual(s.starts[0].inputs.item, '2026-11-29-export-csv');
+});
 
 test('#648 a write-doc result naming docs/work/<item>/<doc>.md gives the card that document\'s text, read from the project folder', async (t) => {
   const s = await setup(t);

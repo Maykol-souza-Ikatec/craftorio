@@ -278,6 +278,21 @@ test('#702 recordStage: a test.md without `date` gets one, its status set, and D
     ['recorded', 0, 'in review', true, true], JSON.stringify(out.problems));
 });
 
+test('#182 recordStage with an old undated id records into the item\'s dated folder', async (t) => {
+  const dated = (text) => text.replace('item: demo', 'item: 2026-11-01-demo');
+  const r = makeRepo(t, {
+    'src/app.js': 'module.exports = 1;\n',
+    'docs/work/2026-11-01-demo/test.md': dated(TEST_MD),
+    'docs/work/2026-11-01-demo/test.pt-BR.md': dated(TEST_PT),
+  });
+  r.git('config', 'user.name', 't');
+  r.git('config', 'user.email', 't@t');
+  const out = await load().recordStage(r.dir, { item: 'demo', status: 'in review', summary: 'Suite 120 passed.' });
+  assert.deepEqual([out.status, out.item, out.problems.length], ['recorded', '2026-11-01-demo', 0], JSON.stringify(out.problems));
+  assert.equal(DocModel.frontMatter(read(r, 'docs/work/2026-11-01-demo/test.md')).status, 'in review');
+  assert.equal(fs.existsSync(path.join(r.dir, 'docs', 'work', 'demo')), false, 'no undated folder created');
+});
+
 // the engine's `type: record_docs` step (machine-steps.js runRecordDocsStep), called on WorkflowRun.prototype
 // with a small run state, as release-rounds-internals-324-325.test.js does
 function stepState(t, r, inputs, { simulated = false } = {}) {

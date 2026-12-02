@@ -14,13 +14,13 @@ const PROJECTS = [
   { id: 'p3', name: 'No folder', repo: 'https://github.com/o/none' },
 ];
 
-async function app() {
+async function app({ items = [] } = {}) {
   const a = loadApp({
     storage: { 'craftorio.currentProject': 'p1' },
     api: {
       listProjects: async () => PROJECTS,
       getSettings: async () => ({ lastProject: 'p1' }),
-      listDocItems: async () => [],
+      listDocItems: async () => items.map((item) => ({ item, title: '', stage: 'intent', docs: [] })),
       readDoc: async (projectId, item, doc) => ({ item, doc, status: 'draft', source: { file: `docs/work/${item}/${doc}.md`, markdown: '# Intent\n' }, translation: null }),
       listDocChanges: async () => ({ changes: [], unreviewed: [], base: 'abc123' }),
       startRun: async () => ({ runId: 'run-wd' }),
@@ -49,6 +49,21 @@ test('#649 Write a document starts one write-doc run in the card\'s project, on 
   assert.equal(req.inputs.title, 'Export runs as CSV');
   assert.equal(req.inputs.item, `${localDay()}-export-runs-as-csv`); // #182: dated folder
   assert.equal(req.inputs.document, 'intent');
+});
+
+test('#182 Write a document again for the same issue on another day reopens its dated folder instead of a new one', async () => {
+  const a = await app({ items: ['2026-11-29-issue-42-export-csv', '2026-11-30-other-item'] });
+  await writeFor(a, { projectId: 'p2', cardId: 'c1', title: 'Export CSV', issue: { number: 42, url: 'https://github.com/o/other/issues/42', title: 'Export CSV' } });
+  const starts = a.callsTo('startRun');
+  assert.equal(starts.length, 1);
+  assert.equal(starts[0][0].inputs.item, '2026-11-29-issue-42-export-csv');
+  assert.equal(starts[0][0].inputs.document, 'spec');
+});
+
+test('#182 Write a document for a card whose name has no folder yet dates the new one with today, not an unrelated folder\'s date', async () => {
+  const a = await app({ items: ['2026-11-29-export-runs-as-csv-v2'] });
+  await writeFor(a, { projectId: 'p2', cardId: 'c1', title: 'Export runs as CSV' });
+  assert.equal(a.callsTo('startRun')[0][0].inputs.item, `${localDay()}-export-runs-as-csv`);
 });
 
 test('#649 the editor opened from the card reads the document from the card\'s project, not the header\'s', async () => {
