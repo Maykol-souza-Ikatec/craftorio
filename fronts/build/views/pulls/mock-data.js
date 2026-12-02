@@ -17,17 +17,21 @@
 //       (the run's events and the PR's in one list by time: gate { name, status }, opened { commits, files },
 //        checks { passed, total, status }, review { state }, comment { body }, commit { sha, message },
 //        fix_round { round, commit }) };
-// the Preview draws those parts from the channel, never from here. What is left here, details[number]'s:
+// The files and commits are delivered (#227): pulls:detail also answers (domains/run/pull-files.js)
+//   { files: [{ path, status: modified | added | removed | renamed, additions, deletions, fixRound, viewed }]
+//       (from the platform's PR files; fixRound: the agents' round that last touched it; viewed: the owner's mark,
+//        kept by the app through pulls:viewed),
+//     diffs: { [path]: { commit, hunks: [{ header, lines: [{ kind: context | add | del, old, new, text }] }] } }
+//       (a large file is left out: pulls:files with its path reads it; pulls:files with a commit, that commit's),
+//     commits: [{ sha, message, author, at, ci: passed | failed | running }],
+//     sinceReview: { commits: [sha], files: [path] } | null }   (what changed since the owner's last review; null:
+//       the owner never reviewed it);
+// the Preview draws those parts from the channel, never from here (the review screen still falls back to them).
+// What is left here, details[number]'s:
 //   { threads: [{ id, path, line, resolved, comments: [{ id, author, body, at, agent: { round } | null }] }]
 //       (every review thread, resolved ones too; today only the first comment of the unresolved ones is read)
 //     reviews: [{ id, author, state: CHANGES_REQUESTED | APPROVED | COMMENTED, body, at }],
-//     files: [{ path, status: modified | added | removed | renamed, additions, deletions, fixRound, viewed }]
-//       (from the platform's PR files, per commit; fixRound: the agents' round that last touched it; viewed: the
-//        owner's mark, kept by the app),
-//     diffs: { [path]: { commit, hunks: [{ header, lines: [{ kind: context | add | del, old, new, text }] }] } },
 //     checks: [{ name, bucket: pass | fail | pending | skipping, durationSec, url }],
-//     commits: [{ sha, message, author, at, ci: passed | failed | running }],
-//     sinceReview: { commits: [sha], files: [path] },   (what changed since the owner's last review)
 //     reviewDraft: { comments: [{ path, line, body, to: agent | github }] } }   (the owner's pending review, local)
 // Browser: window.PullsMockData = { details }.
 

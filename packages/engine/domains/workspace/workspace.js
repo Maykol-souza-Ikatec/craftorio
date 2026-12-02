@@ -197,6 +197,8 @@ function layout(root) {
     refactor: path.join(root, 'refactor'),
     // the Monitor's sources, error events and groups per project (#634, packages/engine/domains/monitor/monitor-store.js), created on demand
     monitor: path.join(root, 'monitor'),
+    // the PRs screen's "viewed" marks per PR and file (#227, packages/engine/domains/run/pull-files.js), created on demand
+    pulls: path.join(root, 'pulls'),
     settings: path.join(root, 'settings.json'),
     // titles the user gave to CLI sessions on the Sessions screen ({ "<provider>:<id>": title })
     sessionTitles: path.join(root, 'session-titles.json'),

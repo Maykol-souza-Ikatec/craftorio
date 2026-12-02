@@ -1,5 +1,5 @@
 {
- "hash": "e4fdef965356",
+ "hash": "aa72ee2e9937",
  "entries": [
   {
    "send": "agents-window:agent",
@@ -12442,6 +12442,162 @@
            "actor"
           ]
          }
+        },
+        "files": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "properties": {
+           "path": {
+            "type": "string"
+           },
+           "status": {
+            "type": "string",
+            "enum": [
+             "added",
+             "modified",
+             "removed",
+             "renamed"
+            ]
+           },
+           "additions": {
+            "type": "integer"
+           },
+           "deletions": {
+            "type": "integer"
+           },
+           "fixRound": {
+            "type": [
+             "integer",
+             "null"
+            ]
+           },
+           "viewed": {
+            "type": "boolean"
+           }
+          },
+          "required": [
+           "path",
+           "status"
+          ]
+         }
+        },
+        "diffs": {
+         "type": "object",
+         "additionalProperties": {
+          "type": "object",
+          "properties": {
+           "commit": {
+            "type": "string"
+           },
+           "hunks": {
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "header": {
+               "type": "string"
+              },
+              "lines": {
+               "type": "array",
+               "items": {
+                "type": "object",
+                "properties": {
+                 "kind": {
+                  "type": "string",
+                  "enum": [
+                   "add",
+                   "context",
+                   "del"
+                  ]
+                 },
+                 "old": {
+                  "type": [
+                   "integer",
+                   "null"
+                  ]
+                 },
+                 "new": {
+                  "type": [
+                   "integer",
+                   "null"
+                  ]
+                 },
+                 "text": {
+                  "type": "string"
+                 }
+                },
+                "required": [
+                 "kind"
+                ]
+               }
+              }
+             },
+             "required": [
+              "lines"
+             ]
+            }
+           }
+          },
+          "required": [
+           "hunks"
+          ]
+         }
+        },
+        "commits": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "properties": {
+           "sha": {
+            "type": "string"
+           },
+           "message": {
+            "type": "string"
+           },
+           "author": {
+            "type": "string"
+           },
+           "at": {
+            "type": "string"
+           },
+           "ci": {
+            "type": "string",
+            "enum": [
+             "failed",
+             "passed",
+             "running"
+            ]
+           }
+          },
+          "required": [
+           "sha"
+          ]
+         }
+        },
+        "sinceReview": {
+         "type": [
+          "object",
+          "null"
+         ],
+         "properties": {
+          "commits": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          },
+          "files": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          }
+         },
+         "required": [
+          "commits",
+          "files"
+         ]
         }
        },
        "required": [
@@ -12450,6 +12606,181 @@
         "run",
         "fixRounds",
         "timeline"
+       ]
+      },
+      {
+       "type": "object",
+       "properties": {
+        "error": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "error"
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "channel": "pulls:files",
+   "method": "pullRequestFiles",
+   "params": [
+    "projectId",
+    "url",
+    "commit",
+    "path"
+   ],
+   "schema": {
+    "params": {
+     "type": "object",
+     "properties": {
+      "projectId": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 200,
+       "pattern": "^(?!\\.\\.?$)[^\\\\/\\u0000]+$",
+       "title": "project id",
+       "description": "A project id (projects/<projectId>.json)."
+      },
+      "url": {
+       "type": "string",
+       "maxLength": 500,
+       "description": "The pull/merge request's URL, as the list gave it."
+      },
+      "commit": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "maxLength": 64,
+       "description": "A commit of the PR (its sha): only its changes."
+      },
+      "path": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "maxLength": 1000,
+       "description": "A file of the PR: its whole diff."
+      }
+     },
+     "required": [
+      "projectId",
+      "url"
+     ]
+    },
+    "result": {
+     "oneOf": [
+      {
+       "type": "object",
+       "properties": {
+        "files": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "properties": {
+           "path": {
+            "type": "string"
+           },
+           "status": {
+            "type": "string",
+            "enum": [
+             "added",
+             "modified",
+             "removed",
+             "renamed"
+            ]
+           },
+           "additions": {
+            "type": "integer"
+           },
+           "deletions": {
+            "type": "integer"
+           },
+           "fixRound": {
+            "type": [
+             "integer",
+             "null"
+            ]
+           },
+           "viewed": {
+            "type": "boolean"
+           }
+          },
+          "required": [
+           "path",
+           "status"
+          ]
+         }
+        },
+        "diffs": {
+         "type": "object",
+         "additionalProperties": {
+          "type": "object",
+          "properties": {
+           "commit": {
+            "type": "string"
+           },
+           "hunks": {
+            "type": "array",
+            "items": {
+             "type": "object",
+             "properties": {
+              "header": {
+               "type": "string"
+              },
+              "lines": {
+               "type": "array",
+               "items": {
+                "type": "object",
+                "properties": {
+                 "kind": {
+                  "type": "string",
+                  "enum": [
+                   "add",
+                   "context",
+                   "del"
+                  ]
+                 },
+                 "old": {
+                  "type": [
+                   "integer",
+                   "null"
+                  ]
+                 },
+                 "new": {
+                  "type": [
+                   "integer",
+                   "null"
+                  ]
+                 },
+                 "text": {
+                  "type": "string"
+                 }
+                },
+                "required": [
+                 "kind"
+                ]
+               }
+              }
+             },
+             "required": [
+              "lines"
+             ]
+            }
+           }
+          },
+          "required": [
+           "hunks"
+          ]
+         }
+        }
+       },
+       "required": [
+        "files",
+        "diffs"
        ]
       },
       {
@@ -12847,6 +13178,53 @@
      "required": [
       "projectId",
       "url"
+     ]
+    },
+    "result": {
+     "type": "object"
+    }
+   }
+  },
+  {
+   "channel": "pulls:viewed",
+   "method": "pullRequestFileViewed",
+   "params": [
+    "projectId",
+    "url",
+    "path",
+    "viewed"
+   ],
+   "schema": {
+    "params": {
+     "type": "object",
+     "properties": {
+      "projectId": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 200,
+       "pattern": "^(?!\\.\\.?$)[^\\\\/\\u0000]+$",
+       "title": "project id",
+       "description": "A project id (projects/<projectId>.json)."
+      },
+      "url": {
+       "type": "string",
+       "maxLength": 500,
+       "description": "The pull/merge request's URL, as the list gave it."
+      },
+      "path": {
+       "type": "string",
+       "maxLength": 1000,
+       "description": "The file's path in the PR."
+      },
+      "viewed": {
+       "type": "boolean"
+      }
+     },
+     "required": [
+      "projectId",
+      "url",
+      "path",
+      "viewed"
      ]
     },
     "result": {

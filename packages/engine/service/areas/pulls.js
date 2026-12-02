@@ -7,9 +7,13 @@
 // The list itself refuses a merge it does not offer (a stack's PR above the bottom one).
 // #226: pullRequestDetail reads one PR's detail (any PR: domains/run/pull-detail.js readPullDetail), with the run that
 // opened it; a PR the platform cannot read answers { error }.
+// #227: pullRequestFiles reads one commit's changes or one large file's whole diff, pullRequestFileViewed keeps the
+// owner's viewed marks (domains/run/pull-files.js, in the workspace's pulls/ folder).
 
+const path = require('path');
 const projects = require('../../domains/project/projects');
 const pullDetail = require('../../domains/run/pull-detail');
+const pullFiles = require('../../domains/run/pull-files');
 const runs = require('../../domains/run/runs');
 const runPr = require('../../domains/run/run-pr');
 const machineActions = require('../../engine/machine-actions');
@@ -39,7 +43,25 @@ module.exports = (ctx) => {
   // #226: one PR of the project → the detail (body, labels, reviewers, run, fixRounds, timeline) or { error }
   async function pullRequestDetail({ projectId, url } = {}) {
     if (!projectList(projectId).length) throw clientError(`Project ${projectId} does not exist.`);
-    return pullDetail.readPullDetail({ url, runs: runs.listRuns(ctx.ws.runs), runsDir: ctx.ws.runs }, { reader: reader() });
+    return pullDetail.readPullDetail({ url, runs: runs.listRuns(ctx.ws.runs), runsDir: ctx.ws.runs, viewed: viewedOf(url) }, { reader: reader() });
+  }
+
+  // #227: the owner's viewed marks per PR and file (the workspace's pulls/viewed.json)
+  const viewedFile = () => path.join(ctx.ws.pulls, 'viewed.json');
+  const viewedOf = (url) => pullFiles.readViewed(viewedFile(), url);
+
+  // #227: one commit's files and diffs (commit), or one file's whole diff (path) → { files, diffs } or { error }
+  async function pullRequestFiles({ projectId, url, commit, path: file } = {}) {
+    if (!projectList(projectId).length) throw clientError(`Project ${projectId} does not exist.`);
+    return pullDetail.readPullDetailFiles({
+      url, commit: commit || null, path: file || null, runs: runs.listRuns(ctx.ws.runs), runsDir: ctx.ws.runs, viewed: viewedOf(url),
+    }, { reader: reader() });
+  }
+
+  // #227: marks (viewed true) or clears a PR's file as viewed by the owner → { ok, viewed }
+  async function pullRequestFileViewed({ projectId, url, path: file, viewed } = {}) {
+    if (!projectList(projectId).length) throw clientError(`Project ${projectId} does not exist.`);
+    return { ok: true, viewed: pullFiles.setViewed(viewedFile(), url, file, !!viewed) };
   }
 
   // the listed PR `url` of a project (read again: the screen's list may be old) → its entry
@@ -88,5 +110,7 @@ module.exports = (ctx) => {
     listPullRequests,
     mergePullRequest,
     pullRequestDetail,
+    pullRequestFiles,
+    pullRequestFileViewed,
   };
 };

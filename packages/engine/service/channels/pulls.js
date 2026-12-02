@@ -12,11 +12,15 @@ const {
   PULL_STATES,
 } = require('../../domains/run/run-pr');
 const {
+  COMMIT_CI,
+  DIFF_KINDS,
+  FILE_STATUSES,
   GATE_STATUSES,
   TIMELINE_KINDS,
 } = require('../../domains/run/pull-detail');
 const {
   args,
+  BOOL,
   choice,
   described,
   FLAG,
@@ -83,6 +87,19 @@ const PROJECT_PULLS = shape({
 // #226: one PR's detail (mock-data.js's details[number]): its run is null for a PR no run opened
 const ISSUE = { type: ['integer', 'string', 'null'] };
 const GATE = shape({ name: STRING, status: { type: 'string', enum: GATE_STATUSES }, by: ORNULL_TEXT, at: ORNULL_TEXT }, ['name', 'status']);
+// #227: the PR's files, their diffs ({ [path]: diff }), its commits and what changed since the owner's last review
+const FILES = listOf(shape({
+  path: STRING,
+  status: { type: 'string', enum: FILE_STATUSES },
+  additions: INT,
+  deletions: INT,
+  fixRound: ORNULL_INT,
+  viewed: BOOL,
+}, ['path', 'status']));
+const DIFF_LINE = shape({ kind: { type: 'string', enum: DIFF_KINDS }, old: ORNULL_INT, new: ORNULL_INT, text: STRING }, ['kind']);
+const DIFFS = { type: 'object', additionalProperties: shape({ commit: STRING, hunks: listOf(shape({ header: STRING, lines: listOf(DIFF_LINE) }, ['lines'])) }, ['hunks']) };
+const COMMITS = listOf(shape({ sha: STRING, message: STRING, author: STRING, at: STRING, ci: { type: 'string', enum: COMMIT_CI } }, ['sha']));
+const SINCE_REVIEW = orNull(shape({ commits: listOf(STRING), files: listOf(STRING) }, ['commits', 'files']));
 const DETAIL = shape({
   body: ORNULL_TEXT,
   labels: listOf(STRING),
@@ -90,6 +107,10 @@ const DETAIL = shape({
   run: { ...shape({ id: STRING, workflow: ORNULL_TEXT, issue: ISSUE, gates: listOf(GATE) }, ['id', 'gates']), type: ['object', 'null'] },
   fixRounds: shape({ used: INT, max: INT, tokens: INT }, ['used', 'max']),
   timeline: listOf(shape({ kind: { type: 'string', enum: TIMELINE_KINDS }, at: STRING, actor: STRING }, ['kind', 'at', 'actor'])),
+  files: FILES,
+  diffs: DIFFS,
+  commits: COMMITS,
+  sinceReview: SINCE_REVIEW,
 }, ['labels', 'reviewers', 'run', 'fixRounds', 'timeline']);
 const DETAIL_ERROR = shape({ error: STRING }, ['error']);
 
@@ -138,5 +159,33 @@ module.exports = (ctx) => [
     params: ['projectId', 'url'],
     schema: { params: args({ projectId: PROJECT_ID, url: URL_ARG }, ['projectId', 'url']), result: oneOf(DETAIL, DETAIL_ERROR) },
     fn: async (opts) => ctx.pullRequestDetail(opts),
+  },
+  // #227: one commit's files and diffs (commit), or one file's whole diff, a large one too (path) → { files, diffs },
+  // or { error } when the platform cannot read the PR
+  {
+    channel: 'pulls:files',
+    method: 'pullRequestFiles',
+    params: ['projectId', 'url', 'commit', 'path'],
+    schema: {
+      params: args({
+        projectId: PROJECT_ID,
+        url: URL_ARG,
+        commit: orNull(text(64, 'A commit of the PR (its sha): only its changes.')),
+        path: orNull(text(1000, 'A file of the PR: its whole diff.')),
+      }, ['projectId', 'url']),
+      result: oneOf(shape({ files: FILES, diffs: DIFFS }, ['files', 'diffs']), DETAIL_ERROR),
+    },
+    fn: async (opts) => ctx.pullRequestFiles(opts),
+  },
+  // #227: marks (viewed true) or clears a PR's file as viewed by the owner, kept in the workspace → { ok, viewed }
+  {
+    channel: 'pulls:viewed',
+    method: 'pullRequestFileViewed',
+    params: ['projectId', 'url', 'path', 'viewed'],
+    schema: {
+      params: args({ projectId: PROJECT_ID, url: URL_ARG, path: text(1000, 'The file\'s path in the PR.'), viewed: BOOL }, ['projectId', 'url', 'path', 'viewed']),
+      result: OBJECT,
+    },
+    fn: async (opts) => ctx.pullRequestFileViewed(opts),
   },
 ];

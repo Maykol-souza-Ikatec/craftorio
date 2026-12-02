@@ -3,8 +3,11 @@
 // platform's (pulls:list, window.api.listPullRequests: a state, filters and a page cursor → counts per state and the
 // PRs). #226: a PR's detail is the platform's too (pulls:detail, window.api.pullRequestDetail: project and url → body,
 // labels, reviewers, the run that opened it with its gates and fix rounds, one timeline of the run's and the PR's
-// events), read when the Details open; files, threads, checks, commits and the review still draw the sample data of
-// mock-data.js (window.PullsMockData) until their issues deliver them. Shown only in Simulation mode (enabled(): the one check; #215 kept it there); every action
+// events), read when the Details open. #227: its files, diffs, commits and sinceReview too: the Files changed tab
+// (status, +/-, the owner's viewed mark through pulls:viewed, a file's diff with both line numbers; a large file's diff
+// read alone through pulls:files with its path), the Commits tab (message, author, age, CI; a commit shows only its
+// changes through pulls:files with its sha), "All changes" / "Since my review" over both. Threads, checks and the
+// review still draw the sample data of mock-data.js (window.PullsMockData) until their issues deliver them. Shown only in Simulation mode (enabled(): the one check; #215 kept it there); every action
 // that would reach GitHub or start agents shows a "preview" toast. Three parts, drawn in the box pulls.js gives:
 // - Inbox: the head's tools hold the state tabs (Open / Merged / Closed with their counts), the filters (author,
 //   from a run, CI, review: each chip steps through its values) and the text search (debounced); each change reads
@@ -35,13 +38,18 @@
   const FILTERS = { author: ['people', 'bots'], fromRun: ['true', 'false'], ci: ['passed', 'failed', 'running', 'none'], review: ['approved', 'changes_requested', 'required', 'none'] };
   const SEARCH_WAIT = 250;
   const ui = {
-    screen: 'inbox', selected: 0, state: 'open', tab: 'requests', checked: new Set(), checkedFor: 0, note: 'Keep the language test.', since: true,
+    screen: 'inbox', selected: 0, state: 'open', tab: 'requests', checked: new Set(), checkedFor: 0, note: 'Keep the language test.', since: false,
     // #225: the list read from pulls:list
     filters: /** @type {Record<string, string>} */ ({}), search: '', projectId: /** @type {string | null} */ (null), loaded: false, loading: false, seq: 0,
     pulls: /** @type {any[]} */ ([]), counts: /** @type {Record<string, number> | null} */ (null), cursor: /** @type {string | null} */ (null), error: /** @type {string | null} */ (null),
     moreError: /** @type {string | null} */ (null),
     // #226: the selected PR's detail read from pulls:detail (detailFor: its url; detailSeq: the latest read wins)
     detail: /** @type {Record<string, unknown> | null} */ (null), detailFor: /** @type {string | null} */ (null), detailError: /** @type {string | null} */ (null), detailLoading: false, detailSeq: 0,
+    // #227: the open file, the diffs read alone (large files) and the chosen commit's changes (pulls:files; filesSeq:
+    // the latest read wins)
+    openFile: /** @type {string | null} */ (null), fileDiffs: /** @type {Record<string, any>} */ ({}), fileLoading: /** @type {string | null} */ (null),
+    fileError: /** @type {string | null} */ (null), filesSeq: 0,
+    commit: /** @type {{ sha: string, files?: any[], diffs?: Record<string, any>, loading?: boolean, error?: string | null } | null} */ (null),
   };
 
   // #215: Simulation mode (Settings › Execution): a tab of sample data, not one of the 5 lab screens of Developer mode
@@ -80,14 +88,15 @@
   const mergeBtn = (p) => (p.state !== 'open' ? '' : p.next.key === 'ready' ? mockBtn('primary', 'merge') : `<button type="button" class="btn sm primary" disabled title="${esc(L('merge_blocked'))}">${esc(L('merge'))}</button>`);
 
   // #226: the parts pulls:detail gives (the rest still comes from the fixture, until their issues)
-  const LIVE_PARTS = ['body', 'labels', 'reviewers', 'run', 'fixRounds', 'timeline'];
-  // what a PR's details give: pulls:detail's parts once read (empty before), the fixture's files, threads, checks,
-  // commits and review (empty for a PR the fixture does not detail)
+  // #227: and the files, diffs, commits and sinceReview (null: the owner never reviewed the PR)
+  const LIVE_PARTS = ['body', 'labels', 'reviewers', 'run', 'fixRounds', 'timeline', 'commits', 'diffs', 'files', 'sinceReview'];
+  // what a PR's details give: pulls:detail's parts once read (empty before), the fixture's threads, checks and review
+  // (empty for a PR the fixture does not detail)
   function detailOf(p) {
     const empty = { body: null, labels: [], reviewers: [], run: null, fixRounds: { used: 0, max: 3, tokens: 0 }, timeline: [], threads: [], reviews: [], files: [], diffs: {}, checks: [], commits: [], reviewDraft: { comments: [] }, sinceReview: { commits: [], files: [] } };
     const fixture = data().details[p.number] || {};
     const live = ui.detailFor === p.url && ui.detail ? ui.detail : {};
-    const own = Object.fromEntries(LIVE_PARTS.filter((k) => live[k] != null).map((k) => [k, live[k]]));
+    const own = Object.fromEntries(LIVE_PARTS.filter((k) => live[k] != null || (k === 'sinceReview' && k in live)).map((k) => [k, live[k]]));
     return { ...empty, ...fixture, ...own };
   }
 
@@ -297,15 +306,64 @@
       return `<div class="pulls-tab-body">${asks.length ? asks.map(requestCardHtml).join('') : `<p class="muted small">${esc(L('tab_empty'))}</p>`}</div>
         <div class="pulls-pane-foot"><span class="muted small">${esc(L('rounds', { used: r.used, max: r.max, tokens: fmtK(r.tokens) }))}</span><span class="pulls-push"></span>${mockBtn('', 'accept_all')}${mockBtn('pulls-acc', 'new_round')}</div>`;
     }
-    if (ui.tab === 'files') return `<div class="pulls-tab-body">${rowsHtml(d.files, (f) => `<span class="pulls-kind pulls-kind-${kind(f.status)}">${kind(f.status)}</span><span class="mono text-cut" title="${esc(f.path)}">${esc(f.path)}</span>${f.fixRound ? pill('run', L('round_n', { round: f.fixRound })) : ''}`)}<div><button type="button" class="btn sm" data-pp-act="review">${esc(L('review_files'))}</button></div></div>`;
+    if (ui.tab === 'files') return filesTabHtml(d);
     if (ui.tab === 'checks') return `<div class="pulls-tab-body">${rowsHtml(d.checks, (c) => `${pill(BUCKET_TONE[c.bucket] || 'idle', L(`bucket.${c.bucket}`))}<span class="text-cut">${esc(c.name)}</span><span class="muted small pulls-push">${esc(duration(c.durationSec))}</span>`)}</div>`;
-    if (ui.tab === 'commits') return `<div class="pulls-tab-body">${rowsHtml(d.commits, (c) => `<span class="text-cut">${esc(c.message)}</span><span class="muted small pulls-push">${esc(c.author)}</span>${pill(CI_TONE[c.ci] || 'idle', L(`ci.${c.ci}`))}<span class="mono small">${esc(c.sha)}</span>`)}</div>`;
+    if (ui.tab === 'commits') return commitsTabHtml(d);
     return `<div class="pulls-tab-body">${rowsHtml(d.run?.gates || [], (g) => `${pill(gateTone(g.status), L(`tag.${g.status}`))}<span>${esc(g.name)}</span><span class="muted small pulls-push">${esc(g.by)}</span>`)}</div>`;
+  }
+
+  // #227: "All changes" / "Since my review" over the Files changed and Commits tabs; disabled when the owner never
+  // reviewed the PR (sinceReview null)
+  function sinceHtml(d) {
+    const none = !d.sinceReview;
+    const on = sinceOn(d);
+    const btn = (v) => `<button type="button" class="${on === v ? 'active' : ''}" aria-pressed="${on === v}" data-pp-act="since" data-value="${v}"${v ? ` data-testid="pull-since-review"${none ? ` disabled title="${esc(L('since_none'))}"` : ''}` : ''}>${esc(L(v ? 'since_review' : 'all_changes'))}</button>`;
+    return `<div class="seg sm" role="group" aria-label="${esc(L('show_label'))}">${btn(false)}${btn(true)}</div>`;
+  }
+  const sinceOn = (d) => ui.since && !!d.sinceReview;
+
+  // #227: the open file's diff: the chosen commit's, the detail's, or the one read alone (a large file)
+  function openDiffHtml(d) {
+    const path = ui.openFile;
+    if (!path) return '';
+    const diff = ui.commit ? ui.commit.diffs?.[path] : d.diffs[path] || ui.fileDiffs[path];
+    if (diff) return diffHtml(diff, null, path);
+    if (ui.fileLoading === path) return `<p class="muted small pulls-loading" data-testid="pull-diff-loading">${esc(L('diff_loading'))}</p>`;
+    if (ui.fileError) return `<p class="pulls-error" role="alert" data-testid="pull-diff-error">${esc(L('diff_error', { error: ui.fileError }))}</p>`;
+    return `<p class="muted small">${esc(L('diff_none'))}</p>`;
+  }
+
+  // #227: the Files changed tab: the PR's files (or the chosen commit's), each with its status, +/- and the owner's
+  // viewed mark; a file opens its diff below the list
+  function filesTabHtml(d) {
+    if (ui.commit?.loading) return `<div class="pulls-tab-body"><p class="muted small pulls-loading">${esc(L('diff_loading'))}</p></div>`;
+    const commit = ui.commit && !ui.commit.error ? ui.commit : null;
+    const all = commit ? commit.files || [] : d.files;
+    const files = !commit && sinceOn(d) ? all.filter((f) => d.sinceReview.files.includes(f.path)) : all;
+    const band = ui.commit
+      ? `<div class="pulls-btns"><span class="small">${esc(L('commit_only', { sha: ui.commit.sha }))}</span><button type="button" class="link-btn small" data-pp-act="commit_clear">${esc(L('commit_clear'))}</button></div>${ui.commit.error ? `<p class="pulls-error" role="alert">${esc(L('diff_error', { error: ui.commit.error }))}</p>` : ''}`
+      : '';
+    const row = (f) => {
+      const viewed = !!f.viewed;
+      const open = ui.openFile === f.path;
+      return `<div class="pulls-row pulls-file-row${open ? ' on' : ''}${viewed ? ' seen' : ''}" data-testid="pull-file" data-pp-act="file" data-path="${esc(f.path)}" data-status="${esc(f.status)}" data-additions="${esc(f.additions ?? 0)}" data-deletions="${esc(f.deletions ?? 0)}" data-viewed="${viewed}">
+        <span class="pulls-kind pulls-kind-${kind(f.status)}">${kind(f.status)}</span><button type="button" class="link-btn mono text-cut" data-pp-act="file" data-path="${esc(f.path)}" aria-expanded="${open}" title="${esc(f.path)}">${esc(f.path)}</button>${f.fixRound ? pill('run', L('round_n', { round: f.fixRound })) : ''}
+        <span class="small pulls-push">${lines(f)}</span><input type="checkbox" data-testid="pull-file-viewed" data-pp-act="viewed" data-path="${esc(f.path)}" data-value="${!viewed}" data-viewed="${viewed}" aria-label="${esc(L('viewed_label', { path: f.path }))}" title="${esc(L('viewed'))}"${viewed ? ' checked' : ''}></div>`;
+    };
+    return `<div class="pulls-tab-body">${sinceHtml(d)}${band}${files.length ? `<div class="pulls-rows">${files.map(row).join('')}</div>` : `<p class="muted small">${esc(L('tab_empty'))}</p>`}${openDiffHtml(d)}<div><button type="button" class="btn sm" data-pp-act="review">${esc(L('review_files'))}</button></div></div>`;
+  }
+
+  // #227: the Commits tab: each commit with its message, author, age and CI; a commit shows only its changes
+  function commitsTabHtml(d) {
+    const commits = sinceOn(d) ? d.commits.filter((c) => d.sinceReview.commits.includes(c.sha)) : d.commits;
+    const row = (c) => `<div class="pulls-row pulls-commit-row" data-testid="pull-commit" data-pp-act="commit" data-sha="${esc(c.sha)}" data-author="${esc(c.author)}" data-ci="${esc(c.ci)}">
+      <button type="button" class="link-btn text-cut" data-pp-act="commit" data-sha="${esc(c.sha)}" title="${esc(c.message)}">${esc(c.message)}</button><span class="muted small pulls-push">${esc(c.author)}</span><span class="muted small">${esc(age(c.at))}</span>${pill(CI_TONE[c.ci] || 'idle', L(`ci.${c.ci}`))}<span class="mono small">${esc(c.sha)}</span></div>`;
+    return `<div class="pulls-tab-body">${sinceHtml(d)}${commits.length ? `<div class="pulls-rows">${commits.map(row).join('')}</div>` : `<p class="muted small">${esc(L('tab_empty'))}</p>`}</div>`;
   }
 
   function tabCount(p, d, tab) {
     if (tab === 'requests') return requestsOf(d).length;
-    if (tab === 'files') return p.changedFiles ?? 0;
+    if (tab === 'files') return d.files.length || p.changedFiles || 0;
     if (tab === 'checks') return `${p.ci.passed}/${p.ci.total}`;
     if (tab === 'gates') return d.run?.gates.length || 0;
     return d.commits.length;
@@ -321,7 +379,7 @@
   function detailsHtml() {
     const p = selected();
     const d = detailOf(p);
-    const tabs = TABS.map((tab) => `<button type="button" role="tab" class="pulls-tab${ui.tab === tab ? ' on' : ''}" aria-selected="${ui.tab === tab}" data-pp-act="tab" data-value="${tab}">${esc(L(`tab.${tab}`))} <span class="badge">${esc(tabCount(p, d, tab))}</span></button>`).join('');
+    const tabs = TABS.map((tab) => `<button type="button" role="tab" id="pp-tab-${tab}" class="pulls-tab${ui.tab === tab ? ' on' : ''}" aria-selected="${ui.tab === tab}" data-pp-act="tab" data-value="${tab}">${esc(L(`tab.${tab}`))} <span class="badge">${esc(tabCount(p, d, tab))}</span></button>`).join('');
     const run = d.run ? pill('run', L('run_workflow', { id: d.run.id, workflow: d.run.workflow || '—' })) : '';
     const head = `<button type="button" class="link-btn pulls-back" data-pp-act="inbox">← ${esc(L('back_list'))}</button>
       <div class="pulls-detail-head" data-testid="pull-detail-head">
@@ -341,9 +399,14 @@
 
   // ---- Review -----------------------------------------------------------------------------------------
 
-  function diffHtml(diff, comment) {
+  // #227: a file's diff (its path), each hunk and line with its test id and both line numbers ("" on the side it lacks)
+  function diffHtml(diff, comment, path = '') {
     const rows = diff.hunks.flatMap((h) => [{ kind: 'hunk', text: h.header }, ...h.lines]);
-    return `<div class="pulls-diff mono">${rows.map((l) => `<div class="pulls-diff-line pulls-diff-${l.kind}${comment && l.new === comment.line ? ' mark' : ''}"><span class="pulls-diff-n">${esc(l.kind === 'del' ? l.old : l.new ?? '')}</span><span class="pulls-diff-s">${{ add: '+', del: '−' }[l.kind] || ''}</span><span class="pulls-diff-t">${esc(l.text)}</span></div>`).join('')}</div>`;
+    const n = (v) => esc(v ?? '');
+    const row = (l) => (l.kind === 'hunk'
+      ? `<div class="pulls-diff-line pulls-diff-hunk" data-testid="pull-diff-hunk"><span class="pulls-diff-n"></span><span class="pulls-diff-s"></span><span class="pulls-diff-t">${esc(l.text)}</span></div>`
+      : `<div class="pulls-diff-line pulls-diff-${esc(l.kind)}${comment && l.new === comment.line ? ' mark' : ''}" data-testid="pull-diff-line" data-kind="${esc(l.kind)}" data-old="${n(l.old)}" data-new="${n(l.new)}"><span class="pulls-diff-n">${n(l.kind === 'del' ? l.old : l.new)}</span><span class="pulls-diff-s">${{ add: '+', del: '−' }[l.kind] || ''}</span><span class="pulls-diff-t">${esc(l.text)}</span></div>`);
+    return `<div class="pulls-diff mono" data-testid="pull-diff" data-path="${esc(path)}" data-commit="${esc(diff.commit || '')}">${rows.map(row).join('')}</div>`;
   }
 
   function reviewHtml() {
@@ -353,18 +416,19 @@
     const path = d.files.find((f) => d.diffs[f.path])?.path;
     if (!path) return `${back}${noteHtml()}<p class="muted">${esc(L('review_empty'))}</p>`;
     const comment = d.reviewDraft.comments.find((c) => c.path === path);
-    const files = d.files.filter((f) => !ui.since || d.sinceReview.files.includes(f.path) || f.viewed).map((f) => `<div class="pulls-file mono${f.path === path ? ' on' : ''}${f.viewed ? ' seen' : ''}"><span class="pulls-kind pulls-kind-${kind(f.status)}">${kind(f.status)}</span><span class="text-cut" title="${esc(f.path)}">${esc(base(f.path))}</span>${f.fixRound ? pill('run', L('round_n', { round: f.fixRound })) : `<span class="small">✓ ${esc(L('viewed'))}</span>`}</div>`).join('');
+    const since = d.sinceReview || { commits: [], files: [] };
+    const files = d.files.filter((f) => !ui.since || since.files.includes(f.path) || f.viewed).map((f) => `<div class="pulls-file mono${f.path === path ? ' on' : ''}${f.viewed ? ' seen' : ''}"><span class="pulls-kind pulls-kind-${kind(f.status)}">${kind(f.status)}</span><span class="text-cut" title="${esc(f.path)}">${esc(base(f.path))}</span>${f.fixRound ? pill('run', L('round_n', { round: f.fixRound })) : `<span class="small">✓ ${esc(L('viewed'))}</span>`}</div>`).join('');
     const draft = d.reviewDraft.comments.map((c) => `<div class="pulls-note"><span class="mono muted small">${esc(base(c.path))}:${esc(c.line)}</span><span class="text-prose">${esc(c.body)}</span></div>`).join('');
     const fixed = requestsOf(d).filter((r) => r.answer).length;
     const composer = comment ? `<div class="pulls-composer"><div class="pulls-composer-head"><span class="pulls-label">${esc(L('comment_on_line', { line: comment.line }))}</span><div class="seg sm pulls-push" role="group" aria-label="${esc(L('send_to_label'))}"><button type="button" class="active" aria-pressed="true">${esc(L('to_agent'))}</button><button type="button" aria-pressed="false">${esc(L('to_github'))}</button></div></div>
         <label class="pulls-sr" for="pulls-pp-comment">${esc(L('comment_label'))}</label><textarea id="pulls-pp-comment" rows="2">${esc(comment.body)}</textarea>
         <div class="pulls-composer-foot">${mockBtn('', 'cancel')}${mockBtn('pulls-acc', 'add_to_draft')}</div></div>` : '';
     return `${back}
-      <div class="pulls-pp-head"><div><h2>${esc(L('review_title'))}</h2><p class="muted small">${esc(L('review_summary', { files: d.files.length, seen: d.files.filter((f) => f.viewed).length, commits: d.sinceReview.commits.length }))}</p></div></div>
+      <div class="pulls-pp-head"><div><h2>${esc(L('review_title'))}</h2><p class="muted small">${esc(L('review_summary', { files: d.files.length, seen: d.files.filter((f) => f.viewed).length, commits: since.commits.length }))}</p></div></div>
       ${noteHtml()}
       <div class="pulls-review">
         <aside class="pulls-files"><span class="pulls-label">${esc(L('files_label'))}</span>${files}</aside>
-        <section class="pulls-code"><div class="pulls-code-head"><span class="mono small">${esc(path)}</span><span class="muted small">${esc(L('commit_by', { sha: d.diffs[path].commit }))}</span><label class="pulls-push small muted"><input type="checkbox"> ${esc(L('viewed'))}</label></div>${diffHtml(d.diffs[path], comment)}${composer}</section>
+        <section class="pulls-code"><div class="pulls-code-head"><span class="mono small">${esc(path)}</span><span class="muted small">${esc(L('commit_by', { sha: d.diffs[path].commit }))}</span><label class="pulls-push small muted"><input type="checkbox"> ${esc(L('viewed'))}</label></div>${diffHtml(d.diffs[path], comment, path)}${composer}</section>
         <aside class="pulls-draft">
           <div class="pulls-draft-head"><b>${esc(L('draft_title'))}</b><span class="muted small">${esc(L('draft_hint'))}</span></div>
           <div class="pulls-draft-body">${draft}${fixed ? `<div class="pulls-fixed">${esc(L('fixed_threads', { count: fixed }))} <button type="button" class="link-btn" data-pp-act="details">${esc(L('see_resolve'))}</button></div>` : ''}</div>
@@ -455,6 +519,60 @@
     if (previewBox && ui.screen !== 'inbox') draw(previewBox);
   }
 
+  // #227: pulls:files of the selected PR (a commit's changes, or one file's whole diff); the latest read wins (filesSeq)
+  // → the answer, or { error } (a failed call too)
+  async function readFiles(p, commit, path) {
+    const projectId = window.CurrentProject?.get() || ui.projectId;
+    const mine = ++ui.filesSeq;
+    let answer;
+    try {
+      answer = commit ? await api.pullRequestFiles(projectId, p.url, commit) : await api.pullRequestFiles(projectId, p.url, null, path);
+    } catch (e) { answer = { error: errMsg(e) }; }
+    return mine === ui.filesSeq && ui.detailFor === p.url ? answer || { error: '' } : null;
+  }
+
+  // #227: a file absent from the detail's diffs (a large one) is read alone
+  async function loadFileDiff(p, path) {
+    ui.fileLoading = path;
+    ui.fileError = null;
+    if (previewBox) draw(previewBox);
+    const answer = await readFiles(p, null, path);
+    if (!answer) return;
+    ui.fileLoading = null;
+    if (answer.error != null) ui.fileError = answer.error;
+    else if (answer.diffs?.[path]) ui.fileDiffs[path] = answer.diffs[path];
+    if (previewBox) draw(previewBox);
+  }
+
+  // #227: only the commit's changes, in the Files changed tab
+  async function loadCommit(p, sha) {
+    ui.commit = { sha, loading: true };
+    ui.openFile = null;
+    ui.tab = 'files';
+    if (previewBox) draw(previewBox);
+    const answer = await readFiles(p, sha, null);
+    if (!answer) return;
+    ui.commit = answer.error != null ? { sha, error: answer.error } : { sha, files: answer.files || [], diffs: answer.diffs || {} };
+    if (previewBox) draw(previewBox);
+  }
+
+  // #227: the owner's viewed mark (pulls:viewed), drawn at once and kept by the engine
+  async function markViewed(p, path, on) {
+    const projectId = window.CurrentProject?.get() || ui.projectId;
+    const lists = [ui.detail?.files, ui.commit?.files].filter(Array.isArray);
+    const set = (v) => lists.forEach((l) => l.forEach((f) => { if (f.path === path) f.viewed = v; }));
+    set(on);
+    if (previewBox) draw(previewBox);
+    try {
+      const answer = await api.pullRequestFileViewed(projectId, p.url, path, on);
+      if (answer?.error) throw new Error(answer.error);
+    } catch (e) {
+      set(!on);
+      showToast(L('viewed_failed'), errMsg(e));
+      if (previewBox) draw(previewBox);
+    }
+  }
+
   // the list's end in sight: the next page
   function onScroll(e) {
     const list = e.target;
@@ -478,14 +596,36 @@
     else if (act === 'details') {
       // #226: from the list, the selected PR's detail is read again (back from the review keeps the one read)
       const p = selected();
-      if (p && (ui.screen === 'inbox' || ui.detailFor !== p.url)) loadDetail(p);
+      if (p && (ui.screen === 'inbox' || ui.detailFor !== p.url)) {
+        // #227: a new detail forgets the open file, the files read alone and the chosen commit
+        Object.assign(ui, { openFile: null, fileDiffs: {}, fileLoading: null, fileError: null, commit: null });
+        loadDetail(p);
+      }
       ui.screen = 'details';
       ui.tab = 'requests';
     }
     else if (['review', 'inbox'].includes(act)) ui.screen = act;
     else if (act === 'tab') ui.tab = value;
-    else if (act === 'since') ui.since = value === 'true';
+    else if (act === 'since') { ui.since = value === 'true'; ui.commit = null; }
+    else if (act === 'file' || act === 'commit' || act === 'viewed' || act === 'commit_clear') { onFilesClick(el, act); return; }
     draw(box);
+  }
+
+  // #227: the Files changed and Commits tabs' clicks
+  function onFilesClick(el, act) {
+    const p = selected();
+    if (!p) return;
+    const path = el.dataset.path;
+    if (act === 'viewed') { markViewed(p, path, el.dataset.value === 'true'); return; }
+    if (act === 'commit') { loadCommit(p, el.dataset.sha); return; }
+    if (act === 'commit_clear') ui.commit = null;
+    if (act === 'file') {
+      ui.openFile = ui.openFile === path ? null : path;
+      ui.fileError = null;
+      const d = detailOf(p);
+      if (ui.openFile && !ui.commit && !d.diffs[path] && !ui.fileDiffs[path]) { loadFileDiff(p, path); return; }
+    }
+    if (previewBox) draw(previewBox);
   }
 
   // #225: the text search, read again once the typing pauses

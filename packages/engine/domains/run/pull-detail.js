@@ -14,12 +14,21 @@
 // - A PR the platform cannot read (deleted, no access, an invalid URL) answers { error } in words, never rejects.
 // GitLab: `glab mr view` answers its whole JSON; only the description, labels, author and opening are mapped
 // (reviews, commits and checks come with the next issues).
+// #227: the detail also answers files, diffs, commits, sinceReview and the viewed marks (pull-files.js reads them from
+// the platform); readPullDetailFiles answers pulls:files (one commit's changes, or one large file's whole diff).
 
 const path = require('path');
 const { parseTarget } = require('../../engine/probes');
 const github = require('@craftorio/shared/platforms/github');
 const { resolvePlatform } = require('@craftorio/shared/platforms');
 const { FIX_ROUNDS, foldFix, roundsTaken } = require('@craftorio/shared/pr-card');
+const {
+  COMMIT_CI,
+  DIFF_KINDS,
+  FILE_STATUSES,
+  readPullChanges,
+  readPullFiles,
+} = require('./pull-files');
 const { readJson, runOfPull, urlKey } = require('./run-pr');
 const { runEvents } = require('./runs');
 
@@ -138,10 +147,10 @@ function mergeTimeline(...sides) {
 // The detail of the PR `url`; `runs` (runs.js listRuns, newest first) and `runsDir` name its run and read its events
 // (`events(runDir)` replaces the read: runs.js runEvents by default); `reader(cmd, args)` replaces the CLI (tests).
 /**
- * @param {{ url?: string, runs?: any[], runsDir?: string | null, events?: ((dir: string) => any[]) | null }} [where]
+ * @param {{ url?: string, runs?: any[], runsDir?: string | null, events?: ((dir: string) => any[]) | null, viewed?: Set<string> }} [where]
  * @param {{ reader?: (cli: string, args: string[]) => Promise<any> }} [opts]
  */
-async function readPullDetail({ url, runs = [], runsDir = null, events = null } = {}, { reader = readJson } = {}) {
+async function readPullDetail({ url, runs = [], runsDir = null, events = null, viewed = new Set() } = {}, { reader = readJson } = {}) {
   const t = parseTarget(url);
   if (!t || t.kind !== 'pr') return { error: `${JSON.stringify(String(url ?? ''))} is not a pull/merge request URL.` };
   let raw;
@@ -157,27 +166,58 @@ async function readPullDetail({ url, runs = [], runsDir = null, events = null } 
   const body = raw.body ?? raw.description ?? null;
   const r = runOfPull(runs, url);
   if (!r || !runsDir) {
-    return { body, labels, reviewers, run: null, fixRounds: { used: 0, max: FIX_ROUNDS, tokens: 0 }, timeline: mergeTimeline(pullEvents(raw)) };
+    const changes = await readPullChanges(t, raw, { reader, viewed, actorOf });
+    return { body, labels, reviewers, run: null, fixRounds: { used: 0, max: FIX_ROUNDS, tokens: 0 }, timeline: mergeTimeline(pullEvents(raw)), ...changes };
   }
-  const readEvents = events || ((dir) => runEvents(dir));
-  let evs = [];
-  try { evs = list(readEvents(path.join(runsDir, r.runId ?? r.id))); } catch { evs = []; }
+  const evs = runEventsOfPull(r, runsDir, events);
   const gates = gatesOf(evs);
   const fixes = fixesOf(evs, url);
   const run = { id: String(r.runId ?? r.id), workflow: r.workflow || null, issue: r.issues?.[0]?.number ?? null, gates };
+  // #227: the files, diffs, commits and sinceReview from the platform; each file's fix round from the run's rounds
+  const changes = await readPullChanges(t, raw, { reader, viewed, actorOf, rounds: fixes.rounds });
   return {
     body, labels, reviewers, run,
     fixRounds: { used: fixes.used, max: FIX_ROUNDS, tokens: fixes.tokens },
     timeline: mergeTimeline(runEventsOf(evs, run, gates, fixes), pullEvents(raw)),
+    ...changes,
   };
+}
+
+// the events of the run `r` that opened a PR ([] when they cannot be read)
+function runEventsOfPull(r, runsDir, events) {
+  const readEvents = events || ((dir) => runEvents(dir));
+  try { return list(readEvents(path.join(runsDir, r.runId ?? r.id))); } catch { return []; }
+}
+
+// #227 pulls:files: one commit's files and diffs, or one file's whole diff, of the PR `url` → { files, diffs } or
+// { error } in words; each file's fix round from the run that opened it (`runs`, `runsDir` as readPullDetail's)
+/**
+ * @param {{ url?: string, commit?: string | null, path?: string | null, runs?: any[], runsDir?: string | null, viewed?: Set<string> }} [where]
+ * @param {{ reader?: (cli: string, args: string[]) => Promise<any> }} [opts]
+ */
+async function readPullDetailFiles({ url, commit = null, path: file = null, runs = [], runsDir = null, viewed = new Set() } = {}, { reader = readJson } = {}) {
+  const t = parseTarget(url);
+  if (!t || t.kind !== 'pr') return { error: `${JSON.stringify(String(url ?? ''))} is not a pull/merge request URL.` };
+  const r = runOfPull(runs, url);
+  const rounds = r && runsDir ? fixesOf(runEventsOfPull(r, runsDir, null), url).rounds : [];
+  try {
+    return await readPullFiles({ t, commit, path: file }, { reader, rounds, viewed });
+  } catch (e) {
+    return { error: readError(e) };
+  }
 }
 
 module.exports = {
   actorOf,
+  COMMIT_CI,
   DETAIL_FIELDS,
+  DIFF_KINDS,
+  FILE_STATUSES,
   GATE_STATUSES,
   mergeTimeline,
+  readError,
   readPullDetail,
+  readPullDetailFiles,
   REFUSED_CHOICES,
   resolvedStatus,
   TIMELINE_KINDS,
