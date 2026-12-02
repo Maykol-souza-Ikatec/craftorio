@@ -5,8 +5,10 @@
 // Discovery board. A composition without this front shows none of it. Uses the globals of app.js
 // (showView, viewRegistry) at call time and the Inbox's window.InboxActions (views/inbox/inbox.js).
 (function () {
-  // the cards whose question waits: a card that left the Inbox needs the Discovery board (#261) to be answered
-  const canAnswer = (c) => viewRegistry.has(c.column === 'inbox' ? 'inbox' : 'discovery');
+  // the cards whose question waits: a card that left the Inbox needs the Discovery board (#261) to be answered;
+  // #215: neither while it is a lab screen hidden by Developer mode (view-registry.js viewAvailable; Home
+  // leaves out the stages of such a screen too)
+  const canAnswer = (c) => viewAvailable(c.column === 'inbox' ? 'inbox' : 'discovery');
   const inColumns = (own, columns) => own.cards.filter((c) => columns.includes(c.column)).length;
 
   window.HomeCards.register({
@@ -15,7 +17,7 @@
     async read({ projectId, api, list, read }) {
       const [inbox, cards, waiting] = await Promise.all([
         read(() => projectId && api.listDiscoveryCards(projectId, 'inbox')),
-        read(() => projectId && viewRegistry.has('discovery') && api.listDiscoveryCards(projectId)),
+        read(() => projectId && viewAvailable('discovery') && api.listDiscoveryCards(projectId)),
         read(() => projectId && api.listDiscoveryWaiting(projectId)),
       ]);
       return { inbox: list(inbox), cards: list(cards), waiting: list(waiting) };

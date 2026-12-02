@@ -12,7 +12,8 @@
     id: 'ai',
     order: 30,
     async read({ projectId, api, read }) {
-      if (!projectId || typeof api.monitorState !== 'function' || !viewRegistry.has('errors')) return { errors: [] };
+      // #215: no Diagnose row while Errors is a lab screen hidden by Developer mode (view-registry.js viewAvailable)
+      if (!projectId || typeof api.monitorState !== 'function' || !viewAvailable('errors')) return { errors: [] };
       const st = await read(() => api.monitorState({ projectId }));
       return { errors: (Array.isArray(st?.groups) ? st.groups : []).filter((g) => (g.state || 'new') === 'new') };
     },

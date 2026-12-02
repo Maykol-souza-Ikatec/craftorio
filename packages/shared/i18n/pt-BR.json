@@ -6999,6 +6999,8 @@
   "settings.execution.copy_label": "Copiar o caminho do craftorio-ctl",
   "settings.execution.developer": "Modo desenvolvedor",
   "settings.execution.developer_help": "Mostra no menu as telas que ainda não estão prontas (Caixa de entrada, Discovery, Documentos, Achados, Erros), cada uma com o selo LAB. Desligado: elas ficam escondidas.",
+  "settings.execution.developer_lab_hidden": "{screen} ainda não está pronta: ligue o Modo desenvolvedor em Configurações › Execução para abrir.",
+  "settings.execution.developer_lab_screen": "Tela lab",
   "settings.execution.keep_awake": "Manter acordado",
   "settings.execution.keep_awake_help": "Impede que este computador durma enquanto execuções ou um roadmap estão ativos (este workspace; também na tela Workflows). A tela ainda pode desligar; escolher Suspender, fechar a tampa e o plano de energia do Windows continuam valendo.",
   "settings.execution.notify_oracle": "Notificar quando o Oracle agir na Vigília noturna",

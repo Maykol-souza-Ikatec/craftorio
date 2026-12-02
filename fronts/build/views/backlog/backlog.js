@@ -891,8 +891,9 @@
     if (i.state !== 'open') return '';
     const [open, label, n] = [bl.menu === RoadmapModel.issueKey(i), t('backlog.actions_for_number', { number: i.number }), RoadmapModel.issueKey(i)]; // #207: by issue key
     return `<span class="bl-menu-wrap"><button class="btn sm ghost" type="button" data-menu="${n}" data-testid="backlog-issue-menu" aria-haspopup="menu" aria-expanded="${open}" aria-label="${label}" title="${esc(t('backlog.actions'))}">⋯</button>${open ? Menu.menuHtml([
-      // #90: an outside issue waits for the owner's Approve before any run, Enrich's included
-      { id: 'enrich', label: t('backlog.enrich_in_documents'), title: t('backlog.enrich_this_issue_in_write_review'), disabledReason: window.BacklogOutside?.runBlockReason(i) || '', testid: 'backlog-enrich', attrs: `data-enrich="${n}"` },
+      // #90: an outside issue waits for the owner's Approve before any run, Enrich's included;
+      // #215: Documents hidden as a lab screen (Developer mode off) says so instead of starting the writer
+      { id: 'enrich', label: t('backlog.enrich_in_documents'), title: t('backlog.enrich_this_issue_in_write_review'), disabledReason: window.BacklogOutside?.runBlockReason(i) || (window.ViewRegistry?.isLabView('docs') && !viewAvailable('docs') ? labHiddenReason('docs') : ''), testid: 'backlog-enrich', attrs: `data-enrich="${n}"` },
       { id: 'map', label: t('backlog.show_on_the_map'), title: t('backlog.open_the_project_city_with_the'), testid: 'show-on-map', attrs: `data-show-map="${n}"` }, { divider: true },
       { id: 'archive', label: t('backlog.archive'), title: t('backlog.close_it_as_not_planned_on'), disabledReason: archiveBlockReason(i), testid: 'backlog-archive', attrs: `data-archive="${n}"` },
     ], { className: 'bl-menu', label }) : ''}</span>`;

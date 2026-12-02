@@ -261,7 +261,7 @@ async function init() {
   renderDashboard();
   askSlowReads();
   // a Run App copy opens on the screen the change is about (#119)
-  // (#215: a lab screen while Developer mode is off opens Home, showView)
+  // (#215: a lab screen while Developer mode is off opens Home and says why, showView)
   if (viewRegistry.has(appInfo.startView)) showView(appInfo.startView);
 
   // #319: a new workspace opens the first-run Setup once (under the sign-in screen while it shows);
@@ -321,8 +321,8 @@ function scheduleActiveSync() {
 // ---------------------------------------------------------------------------
 function showView(view) {
   // #215: a lab screen hidden from the menu is not opened by a link elsewhere either (a Home card,
-  // a notification, a start view): Home instead
-  if (!developerMode() && window.ViewRegistry?.isLabView(view)) view = 'dashboard';
+  // a notification): Home instead, with a toast that says it is a lab screen and how to open it
+  if (labScreenBlocked(view)) view = 'dashboard';
   state.view = view;
   const def = viewRegistry.get(view);
   // a screen drawn in another one's section (#254: the Roadmap, in the Backlog's)
@@ -431,10 +431,28 @@ function applySimulationMode() {
 // entry with `lab: true`, view-registry.js, and the Findings button) show in the menu with a LAB
 // badge; off, they are hidden and an open one goes back to Home.
 function developerMode() { return !!state.settings?.developerMode; }
+let paintedDeveloperMode = null; // the value the menu and Home were last drawn with
 function applyDeveloperMode() {
-  window.ViewRegistry?.paintLabNav(developerMode());
+  const on = developerMode();
+  const changed = paintedDeveloperMode !== null && paintedDeveloperMode !== on;
+  paintedDeveloperMode = on;
+  window.ViewRegistry?.paintLabNav(on);
   window.Findings?.refresh();
-  if (!developerMode() && window.ViewRegistry?.isLabView(state.view)) showView('dashboard');
+  if (!on && window.ViewRegistry?.isLabView(state.view)) showView('dashboard');
+  // Home's stages and rows that lead to a lab screen follow the switch (ViewRegistry.available)
+  else if (changed && state.view === 'dashboard') renderDashboard();
+}
+/** True, with a toast that says why, when `view` is a lab screen hidden while Developer mode is off (#215). */
+function labScreenBlocked(view) {
+  if (developerMode() || !window.ViewRegistry?.isLabView(view)) return false;
+  showToast(t('settings.execution.developer_lab_screen'), labHiddenReason(view));
+  return true;
+}
+/** Why a shortcut to the lab screen `view` is disabled: it names the screen and the switch (#215). */
+function labHiddenReason(view) {
+  const key = `nav.${view}`;
+  const name = t(key);
+  return t('settings.execution.developer_lab_hidden', { screen: name && name !== key ? name : view });
 }
 
 function openModal(sel) { $(sel).classList.remove('hidden'); }

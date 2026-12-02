@@ -897,7 +897,9 @@
   // #649 "Write a document" on a Discovery card (views/discovery/discovery.js): the writer on a new intent named after the
   // card, in this editor; the run is the card's (DiscoveryRuns), its document comes back as a version → the run id.
   // #648 Enrich on a Backlog issue (views/backlog/backlog.js, `issue` { number, url, title }, `prompt`): the issue's spec
+  // #215: never a run while Documents is a lab screen hidden by Developer mode (labScreenBlocked says why)
   window.writeDocForCard = async ({ projectId, cardId, title, issue = null, prompt = '' }) => {
+    if (labScreenBlocked('docs')) return null;
     let known = []; // #182 the card's folder of an earlier run (a second Enrich reopens the spec), else dated today
     try { known = ((projectId && (await api.listDocItems(projectId))) || []).map((i) => i.item); } catch { /* none known */ }
     const item = window.DocModel.itemFor(known, slugOf(issue ? `issue-${issue.number}-${title}` : title) || 'card'), doc = issue ? 'spec' : 'intent';

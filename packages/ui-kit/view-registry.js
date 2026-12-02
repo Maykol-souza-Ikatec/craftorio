@@ -170,11 +170,16 @@ window.registerView = registerView;
 
 // #215 lab screens: a view whose nav entry says `lab: true` is not finished yet; its entry shows only
 // in Developer mode (app.js developerMode, read when the entry is drawn and on paintLabNav), with
-// the LAB badge, and showView leads a link to it elsewhere while Developer mode is off (isLabView).
+// the LAB badge, and showView leads a link to it elsewhere while Developer mode is off (isLabView) to
+// Home with a toast that says it is a lab screen. A shortcut drawn by another screen (a Home stage or
+// row, "Capture an idea", "Enrich in Documents") asks viewAvailable(id) and is left out, or disabled
+// with its reason, while its screen is hidden.
 // LAB is the same tag in every interface language (the badge is aria-hidden).
-const LAB_BADGE = '<span class="nav-badge nav-lab" aria-hidden="true">LAB</span>'; // i18n-ignore
+const LAB_BADGE = '<span class="nav-badge nav-lab" data-testid="nav-lab-badge" aria-hidden="true">LAB</span>'; // i18n-ignore
 const labShown = () => typeof developerMode === 'function' && developerMode();
 const isLabView = (id) => [].concat(viewRegistry.get(id)?.nav || []).some((e) => e && e.lab);
+/** A screen registered and not hidden as a lab screen (#215): what a shortcut to it asks. */
+function viewAvailable(id) { return viewRegistry.has(id) && (!isLabView(id) || labShown()); }
 /** Shows (on) or hides the lab entries of the menu (#215). */
 function paintLabNav(on) {
   for (const btn of document.querySelectorAll('.nav-item[data-lab]')) btn.classList.toggle('hidden', !on);
@@ -245,6 +250,7 @@ function redrawMarkup() {
   }
 }
 window.ViewRegistry = {
+  available: viewAvailable,
   draw: (container, source) => drawInto(container, source),
   // the registered screens' ids (the smoke checks every screen of the composition registered, scripts/smoke.js)
   has: (id) => viewRegistry.has(id),

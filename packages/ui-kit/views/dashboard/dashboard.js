@@ -89,7 +89,7 @@ async function loadHome() {
 const ownOf = (d, card) => d.cards?.[card.id] || {};
 
 // The flow strip's stages: every card's, those whose screen is registered.
-const homeStages = () => (window.HomeCards ? window.HomeCards.stages() : []).filter((s) => viewRegistry.has(s.view));
+const homeStages = () => (window.HomeCards ? window.HomeCards.stages() : []).filter((s) => viewAvailable(s.view)); // #215: not a lab screen hidden by Developer mode
 
 // What waits for the owner: the shell's rows (the gates of this app's runs, whatever their project;
 // the runs paused after their turn) and the cards', by order.
@@ -229,7 +229,7 @@ const homeEmptyHtml = () => `<div class="empty-state home-empty" data-testid="ho
     <div class="home-steps">
       <div class="home-step"><b>${t('dashboard.n1_create_a_project')}</b><span class="muted small">${t('dashboard.the_repository_or_folder_the_agents')}</span>
         <button type="button" class="btn primary" data-testid="home-empty-create-project" data-home-act="project">${t('dashboard.create_a_project')}</button></div>
-      ${viewRegistry.has('inbox') ? `<div class="home-step"><b>${t('dashboard.n2_capture_a_first_idea')}</b><span class="muted small">${t('dashboard.a_line_in_the_inbox_is')}</span>
+      ${viewAvailable('inbox') ? `<div class="home-step"><b>${t('dashboard.n2_capture_a_first_idea')}</b><span class="muted small">${t('dashboard.a_line_in_the_inbox_is')}</span>
         <button type="button" class="btn" data-testid="home-empty-capture-idea" data-home-act="idea">${t('dashboard.capture_an_idea')}</button></div>` : ''}
       <div class="home-step"><b>${t('dashboard.n3_run_a_workflow')}</b><span class="muted small">${t('dashboard.pick_a_workflow_and_a_task')}</span>
         <button type="button" class="btn" data-testid="home-empty-run-workflow" data-home-act="run">${t('dashboard.run_a_workflow')}</button></div>
@@ -306,7 +306,7 @@ function onHomeClick(e) {
   const act = e.target.closest('[data-home-act]')?.dataset.homeAct;
   // #644: the onboarding wizard when the build front registered it, the old dialog otherwise
   if (act === 'project') return window.Actions.call('openProjectWizard');
-  if (act === 'idea') return viewRegistry.has('inbox') ? showView('inbox') : undefined;
+  if (act === 'idea') return viewAvailable('inbox') ? showView('inbox') : undefined;
   if (act === 'run') return openDrawer();
   const stage = e.target.closest('[data-stage]');
   if (stage) return openHomeStage(stage.dataset.stage);
