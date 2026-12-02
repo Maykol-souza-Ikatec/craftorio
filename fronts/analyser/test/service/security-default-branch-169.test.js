@@ -105,7 +105,8 @@ test('#169 Run all on a clone behind its remote fast-forwards main and every too
   const out = await w.call('security:run');
   assert.equal(w.repo.sha('main'), merged, 'main was fast-forwarded before the tools ran');
   const ids = okIds(out);
-  assert.equal(ids.length, 4, `the four tools ran: ${JSON.stringify(out.ran)}`);
+  // #155: the clone has JavaScript code, so Semgrep applies next to phase 1's four tools
+  assert.deepEqual([...ids].sort(), ['gitleaks', 'npm-audit', 'osv-scanner', 'platform-alerts', 'semgrep'], `the five tools ran: ${JSON.stringify(out.ran)}`);
   for (const id of ids) assert.equal(w.headOf(id), merged, `${id} read origin/main's commit`);
   assert.equal(out.update?.ok, true, `security:run says what the update did: ${JSON.stringify(out.update)}`);
   assert.equal(out.update?.reason, null);
@@ -132,7 +133,7 @@ test('#169 a dirty clone is left as it is, with the reason, and the tools read i
   const out = await w.call('security:run');
   assert.equal(w.repo.sha('main'), w.repo.start, 'main did not move');
   assert.equal(fs.readFileSync(path.join(w.repo.folder, 'src', 'util.js'), 'utf8'), 'module.exports = "wip";\n', 'the change is kept');
-  assert.equal(okIds(out).length, 4, 'the tools still ran');
+  assert.equal(okIds(out).length, 5, `the tools still ran (Semgrep too, #155): ${JSON.stringify(out.ran)}`);
   assert.equal(w.headOf('gitleaks'), w.repo.start, 'on the local commit');
   assert.equal(out.update?.ok, false, `the run says main was not updated: ${JSON.stringify(out.update)}`);
   assert.equal(out.update?.reason, 'dirty');
