@@ -1,4 +1,4 @@
-@exploratory @issue-222
+@exploratory @issue-222 @screen-exploratory
 Feature: Exploratory battery: the eight whole paths, from the Setup to the city and a first simulated run
   The battery's paths P1 to P8 (docs/agents/testing/exploratory.md, part 2): each starts on a real first start
   (an empty workspace and data folder), skips the Setup, creates the project from Home through the wizard

@@ -1,4 +1,4 @@
-@exploratory @issue-222
+@exploratory @issue-222 @screen-exploratory
 Feature: Exploratory battery: after the onboarding, in simulation
   The battery's run checks that need no real model (docs/agents/testing/exploratory.md, part 3: F1, F2, F13,
   F14). Simulation only; F3 to F12, F15 and F16 (real models, projects with planted defects) stay manual.

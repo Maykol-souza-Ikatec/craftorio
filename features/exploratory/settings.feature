@@ -1,4 +1,4 @@
-@exploratory @issue-222
+@exploratory @issue-222 @screen-exploratory
 Feature: Exploratory battery: each Settings option changed, the app restarted, the value still there
   The battery's Settings variants (docs/agents/testing/exploratory.md, C11 to C20 and C22), each from a real
   first start (an empty workspace and data folder, the Setup skipped): an option is changed, its effect checked,

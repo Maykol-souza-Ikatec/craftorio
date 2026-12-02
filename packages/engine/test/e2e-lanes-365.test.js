@@ -67,8 +67,10 @@ test('every scenario of the suite runs in exactly one lane (#365)', () => {
   assert.ok(all.length > 100, `scenarios found: ${all.length}`);
   const wrong = all
     .map((s) => ({ s, n: lanesOf(config, s.text).length }))
-    // @quarantine scenarios run in no lane unless CRAFTORIO_E2E_QUARANTINE=1 (playwright.config.js)
-    .filter(({ s, n }) => n !== (s.tags.includes("@quarantine") && process.env.CRAFTORIO_E2E_QUARANTINE !== "1" ? 0 : 1))
+    // @quarantine scenarios run in no lane unless CRAFTORIO_E2E_QUARANTINE=1 (playwright.config.js);
+    // @exploratory ones (#222) in no default lane: only npm run test:e2e:exploratory runs them
+    .filter(({ s, n }) => n !== ((s.tags.includes("@quarantine") && process.env.CRAFTORIO_E2E_QUARANTINE !== "1")
+      || (s.tags.includes("@exploratory") && process.env.CRAFTORIO_E2E_EXPLORATORY !== "1") ? 0 : 1))
     .map(({ s, n }) => `${s.file}: ${s.name} (${n} lanes)`);
   assert.deepEqual(wrong.slice(0, 10), []);
 });

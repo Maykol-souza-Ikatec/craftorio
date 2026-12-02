@@ -102,9 +102,10 @@ function fixture(files = {}) {
 
 // The repository
 
-test('#217 e2e-suites.json gives each of the 24 suites its folder, which holds its feature files', () => {
+test('#217 e2e-suites.json gives each of the 25 suites its folder, which holds its feature files', () => {
   const suites = readSuites();
-  assert.equal(suites.length, 24);
+  // the 24 screen suites of #217 and shell/exploratory (#222, run only at release)
+  assert.equal(suites.length, 25);
   for (const s of suites) {
     const id = `${s.front}/${s.suite}`;
     assert.equal(s.folder, expectedFolder(s), `${id}: folder`);

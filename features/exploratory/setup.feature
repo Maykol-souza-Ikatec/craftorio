@@ -1,4 +1,4 @@
-@exploratory @issue-222
+@exploratory @issue-222 @screen-exploratory
 Feature: Exploratory battery: the first-run Setup and its variants
   The owner's exploratory battery (docs/agents/testing/exploratory.md, part 1: C1 to C10) walked on a real
   first start: an empty workspace and data folder, so the app opens the Setup. Simulation only; the AI CLIs'
