@@ -257,18 +257,24 @@ test('#216 the CLI prints the totals and writes the inventory as JSON', () => {
   assert.deepEqual(written.totals, { scenarios: 4, featureFiles: 2, stepDefinitions: 9, usedByOne: 3, unused: 1 });
 });
 
-// The repository's own map
-const SUITE_IDS = [
-  'ai/agents-and-oracle', 'ai/night-watch', 'analyser/city-and-quality', 'analyser/reports-and-analyses',
-  'analyser/security', 'build/artifacts', 'build/backlog', 'build/product-owner', 'build/project-wizard',
-  'build/projects', 'build/releases', 'build/roadmap', 'build/run', 'build/run-pull-requests',
+// The repository's own map: the suites #221 did not split, plus the sub-suites of the five it split
+// (entries with `parent`, test/e2e-subsuites-221.test.js)
+const UNSPLIT_IDS = [
+  'ai/agents-and-oracle', 'ai/night-watch', 'analyser/reports-and-analyses',
+  'analyser/security', 'build/artifacts', 'build/backlog', 'build/product-owner',
+  'build/projects', 'build/releases', 'build/run-pull-requests',
   'build/runs-list', 'build/workflows', 'plan/discovery', 'plan/documents', 'plan/inbox', 'plan/mockups',
-  'shell/exploratory', 'shell/language', 'shell/settings', 'shell/setup-and-clis', 'shell/shell-and-home',
+  'shell/exploratory', 'shell/language', 'shell/setup-and-clis', 'shell/shell-and-home',
 ];
+const SPLIT_IDS = ['analyser/city-and-quality', 'build/project-wizard', 'build/roadmap', 'build/run', 'shell/settings'];
 const readSuites = () => JSON.parse(fs.readFileSync(path.join(ROOT, 'e2e-suites.json'), 'utf8')).suites;
+const SUB_IDS = () => readSuites().filter((s) => s.parent && SPLIT_IDS.includes(`${s.front}/${s.parent}`)).map((s) => `${s.front}/${s.suite}`);
+const suiteIds = () => [...UNSPLIT_IDS, ...SUB_IDS()].sort();
+const SUITE_IDS = suiteIds();
 
-test('#216 e2e-suites.json has the 24 screen suites and the exploratory suite (#222), each with its source globs', () => {
+test('#216 e2e-suites.json has the screen suites (the five large ones split in sub-suites, #221) and the exploratory suite (#222), each with its source globs', () => {
   const suites = readSuites();
+  assert.equal(SUB_IDS().length >= SPLIT_IDS.length * 2, true, 'the five large suites are split in sub-suites (#221)');
   assert.deepEqual(suites.map((s) => `${s.front}/${s.suite}`).sort(), SUITE_IDS);
   for (const s of suites) {
     assert.ok(Array.isArray(s.sources) && s.sources.length > 0, `${s.front}/${s.suite} has source globs`);

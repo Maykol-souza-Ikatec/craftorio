@@ -31,7 +31,11 @@ const path = require('path');
 const ROOT = path.join(__dirname, '..');
 const loadInventory = () => require('../scripts/e2e-inventory');
 const readSuites = () => JSON.parse(fs.readFileSync(path.join(ROOT, 'e2e-suites.json'), 'utf8')).suites;
-const expectedFolder = (s) => (s.front === 'shell' ? `features/${s.suite}` : `fronts/${s.front}/features/${s.suite}`);
+// #221: a sub-suite (`parent`, `suite: <parent>-<sub>`) lives in `<parent's folder>/<sub>`
+const expectedFolder = (s) => {
+  const base = s.front === 'shell' ? 'features' : `fronts/${s.front}/features`;
+  return s.parent ? `${base}/${s.parent}/${s.suite.slice(s.parent.length + 1)}` : `${base}/${s.suite}`;
+};
 const screenTags = (tags) => tags.filter((t) => t.startsWith('@screen-'));
 
 // the rules of `npm run check` before #217
@@ -102,10 +106,11 @@ function fixture(files = {}) {
 
 // The repository
 
-test('#217 e2e-suites.json gives each of the 25 suites its folder, which holds its feature files', () => {
+test('#217 e2e-suites.json gives each suite its folder, which holds its feature files', () => {
   const suites = readSuites();
-  // the 24 screen suites of #217 and shell/exploratory (#222, run only at release)
-  assert.equal(suites.length, 25);
+  // the 24 screen suites of #217 (five of them split in sub-suites by #221, the ids are checked in
+  // test/e2e-inventory.test.js) and shell/exploratory (#222, run only at release)
+  assert.equal(suites.length >= 25, true);
   for (const s of suites) {
     const id = `${s.front}/${s.suite}`;
     assert.equal(s.folder, expectedFolder(s), `${id}: folder`);
