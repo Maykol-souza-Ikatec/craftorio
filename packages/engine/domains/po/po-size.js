@@ -6,10 +6,20 @@
 // estimated issues (`estimated`, written as labels on the owner's Apply: service/channels/roadmap.js) and
 // `guessed` says some issue fell back to DEFAULT_COMPLEXITY. The context warning follows the group's workflow
 // `max_total_context` (CALIBRATED_AT tokens when it has none): a group of complexity 7 hit 40M (30 Sep 2026),
-// so the threshold scales with the limit (7 at 40M, 11 at 60M). A warning never blocks the group.
+// so the threshold scales with the limit (7 at 40M, 11 at 60M). #147: a workflow with a scaled allowance
+// (`context_per_point`, floor, ceiling) is read at the group's complexity. A warning never blocks the group.
 
 const I18n = require('@craftorio/shared/i18n');
+// #147: an issue's complexity follows the one shared rule (the roadmap's estimates, the run's context allowance)
+const {
+  complexityOf,
+  DEFAULT_COMPLEXITY,
+} = require('@craftorio/shared/issue-complexity');
 const { parseTokens } = require('../../engine/run/field-rules');
+const {
+  allowanceFor,
+  contextLimits,
+} = require('../../engine/run/context-allowance');
 const {
   issueKey,
   issueKeyOf,
@@ -21,16 +31,6 @@ const CONTEXT_WARN_AT = 7;
 const CONTEXT_WARN_LIMIT = 40e6;
 const DEFAULT_CONTEXT = '60M';
 const TEST_TIME_WARN_AT = 5;
-const DEFAULT_COMPLEXITY = 3;
-
-/** The complexity of an issue from its `complexity:n` label (null when it has none). */
-function complexityOf(issue) {
-  for (const l of issue?.labels || []) {
-    const m = String(l?.name ?? l).match(/^complexity\s*[:=/-]?\s*(\d+)/i);
-    if (m) return Number(m[1]);
-  }
-  return null;
-}
 
 /**
  * Time and cost of a group of `complexity`, from past runs of a similar size (±2), else from every
@@ -55,9 +55,23 @@ function contextWarnAt(limit) {
   return Math.ceil((CONTEXT_WARN_AT * tokens) / CONTEXT_WARN_LIMIT);
 }
 
-/** The workflow's `max_total_context` (the workflows list's, service/areas/workflows.js), DEFAULT_CONTEXT when unknown. */
+/**
+ * The workflow's context limit (the workflows list's, service/areas/workflows.js): its fixed `max_total_context`;
+ * #147: else its scaled allowance `{ context_per_point, context_floor, context_ceiling }` (sizeGroup reads it at the
+ * group's complexity); DEFAULT_CONTEXT when unknown.
+ */
 function contextLimitOf(workflows, file) {
-  return (workflows || []).find((w) => w.file === file)?.max_total_context || DEFAULT_CONTEXT;
+  const w = (workflows || []).find((x) => x.file === file);
+  if (w?.max_total_context) return w.max_total_context;
+  if (w?.context_per_point) return { context_per_point: w.context_per_point, context_floor: w.context_floor ?? null, context_ceiling: w.context_ceiling ?? null };
+  return DEFAULT_CONTEXT;
+}
+
+/** #147: the limit a group of `complexity` gets ('88M' from a scaled allowance; a fixed one as it is). */
+function contextLimitAt(limit, complexity) {
+  if (!limit || typeof limit !== 'object') return limit;
+  const tokens = allowanceFor(contextLimits(limit), complexity);
+  return tokens ? `${+(tokens / 1e6).toFixed(1)}M` : DEFAULT_CONTEXT;
 }
 
 /**
@@ -82,7 +96,7 @@ function estimatesOf(list, issues = []) {
  * @param {Array<number|string>} numbers
  * @param {any[]} issues
  * @param {any} history
- * @param {{ estimates?: any, contextLimit?: string | number | null }} [opts]
+ * @param {{ estimates?: any, contextLimit?: string | number | Record<string, any> | null }} [opts]
  */
 function sizeGroup(numbers, issues, history, { estimates = null, contextLimit = DEFAULT_CONTEXT } = {}) {
   const byNumber = new Map((issues || []).map((i) => [issueKey(i), i]));
@@ -97,7 +111,8 @@ function sizeGroup(numbers, issues, history, { estimates = null, contextLimit = 
     else { guessed = true; complexity += DEFAULT_COMPLEXITY; }
   }
   const warnings = [];
-  if (complexity >= contextWarnAt(contextLimit)) warnings.push(I18n.t('po.group_context_warning', { complexity, limit: String(contextLimit) }));
+  const limit = contextLimitAt(contextLimit, complexity);
+  if (complexity >= contextWarnAt(limit)) warnings.push(I18n.t('po.group_context_warning', { complexity, limit: String(limit) }));
   else if (numbers.length > 1 && complexity >= TEST_TIME_WARN_AT) warnings.push(I18n.t('po.group_test_time_warning', { complexity }));
   return { complexity, guessed, estimated, estimate: estimate(complexity, history), warnings };
 }

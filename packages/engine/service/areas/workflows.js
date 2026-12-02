@@ -154,6 +154,9 @@ module.exports = (ctx) => {
         merge: mergeOf(wf),
         // #162: the run's context budget ('60M'), the Product Owner's size warning threshold
         ...(wf.orchestrator?.limits?.max_total_context != null ? { max_total_context: resolve(wf.orchestrator.limits.max_total_context) } : {}),
+        // #147: its scaled allowance (a base per complexity point, a floor and a ceiling) when it sets no fixed one
+        ...Object.fromEntries(['context_per_point', 'context_floor', 'context_ceiling']
+          .filter((k) => wf.orchestrator?.limits?.[k] != null).map((k) => [k, resolve(wf.orchestrator.limits[k])])),
         // #319: the CLIs it needs with its default inputs ({ clis, forge }), for Setup and Start
         requirements: workflowRequirements(wf),
         // #282: the stations of the roadmap card's pipeline (RunProgress.workflowStations)

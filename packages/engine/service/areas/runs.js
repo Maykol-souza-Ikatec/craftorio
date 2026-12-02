@@ -43,6 +43,7 @@ const projects = require('../../domains/project/projects');
 const workflows = require('../../domains/workflow/workflows');
 const roadmaps = require('../../domains/roadmap/roadmap');
 const agents = require('../../domains/agents/agents');
+const backlog = require('../../domains/backlog/backlog');
 const usage = require('../../domains/usage/usage');
 const sessionCache = require('../../domains/session/session-cache');
 const actionsUsage = require('../../domains/usage/actions-usage');
@@ -489,7 +490,8 @@ module.exports = (ctx) => {
         // Run locally at gates: the project's override of the workflow's orchestrator.local_preview
         localPreview: project?.localPreview?.command ? project.localPreview : null,
         ignoreInstallScripts: installScriptsOff(project, fromUrl, notices),
-        budget, prices: settings.prices, projectId, issues, resume, recover, attachments, mockSequences: mock ? mockSequences : null, then, from,
+        // #147: a new run's issues carry their complexity label (the context allowance); a resumed or recovered one keeps what it recorded
+        budget, prices: settings.prices, projectId, issues: resume || recover ? issues : backlog.withComplexityLabels(ws.backlog, projectId, issues), resume, recover, attachments, mockSequences: mock ? mockSequences : null, then, from,
         agentOverrides, ownerCopy: wfFile.ownerCopy,
         // #97: a bundled default follows the chosen orchestrator AI (runOptionsFromSettings' orchestrator)
         bundledWorkflow: wfFile.repository || ctx.isRepositoryCopy?.(wfFile.file) ? false : workflows.isBundledWorkflowFile(wfFile.file, ws.workflows),

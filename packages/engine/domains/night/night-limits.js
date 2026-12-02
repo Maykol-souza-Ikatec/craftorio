@@ -13,7 +13,11 @@
 const fs = require('fs');
 const path = require('path');
 const yaml = require('js-yaml');
-const { parseDuration, parseTokens } = require('../../engine/run/load');
+const { parseDuration } = require('../../engine/run/load');
+const {
+  contextLimits,
+  largestAllowance,
+} = require('../../engine/run/context-allowance');
 const actions = require('../oracle/oracle-actions');
 const { logNight } = require('./night-watch');
 
@@ -99,7 +103,8 @@ function dayReference(workflowsDir, settings) {
     const lim = wf?.orchestrator?.limits;
     if (!lim || typeof lim !== 'object') continue;
     const value = (raw) => String(raw ?? '').replace(/\{\{\s*inputs\.([\w-]+)\s*\}\}/g, (_, k) => String(wf.inputs?.[k]?.default ?? '')).trim();
-    day.context = Math.max(day.context, parseTokens(value(lim.max_total_context)) || 0);
+    // #147: a workflow without a fixed max_total_context counts the most its scaled allowance gives (its ceiling)
+    day.context = Math.max(day.context, largestAllowance(contextLimits(lim, value)) || 0);
     day.cost = Math.max(day.cost, num(value(lim.max_total_cost_usd)));
     day.duration = Math.max(day.duration, parseDuration(value(lim.max_total_duration) || null, 0) || 0);
   }

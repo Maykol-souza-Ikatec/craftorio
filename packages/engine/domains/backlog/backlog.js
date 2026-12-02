@@ -629,12 +629,37 @@ async function freshIssues({ item, platform, repo, cache = null, fromPlatform = 
 
 /**
  * What a run records of each issue it starts from (workflow.started `issues`): the version read (`updatedAt`) and any
- * fallback; #207: `local: true` for a local issue (its run names L-<n>, never the platform's #<n>).
+ * fallback; #207: `local: true` for a local issue (its run names L-<n>, never the platform's #<n>); #147: `labels`
+ * reduced to its `complexity:n` one (the run's context allowance counts it; none without one).
  */
 const recordedIssues = (issues) => issues.map((i) => {
   const { number, url, title, updatedAt = null, fallback = null, cachedAt = null } = i;
-  return { number, url, title, updatedAt, ...(isLocalRef(i) ? { local: true } : {}), ...(fallback ? { fallback, cachedAt } : {}) };
+  const labels = complexityLabels(i);
+  return { number, url, title, updatedAt, ...(labels.length ? { labels } : {}), ...(isLocalRef(i) ? { local: true } : {}), ...(fallback ? { fallback, cachedAt } : {}) };
 });
+
+/** #147: an issue's labels reduced to its `complexity:n` one ([] without one). */
+function complexityLabels(issue) {
+  const n = complexityOf(issue);
+  return n == null ? [] : [`complexity:${n}`];
+}
+
+/**
+ * #147: the refs a run starts from, each without a complexity label taking the one of its synced issue (url, else
+ * its issue key: runs:start, the triggers and the chain send refs without labels), so the run's context allowance
+ * counts it and workflow.started records it for a resume. Refs unchanged when the backlog has none.
+ */
+function withComplexityLabels(dir, projectId, refs) {
+  if (!refs?.length || !projectId) return refs;
+  let synced = [];
+  try { synced = readBacklog(dir, projectId)?.issues || []; } catch { return refs; }
+  return refs.map((r) => {
+    if (complexityOf(r) != null) return r;
+    const found = synced.find((i) => sameIssue(r, i));
+    const labels = found ? complexityLabels(found) : [];
+    return labels.length ? { ...r, labels } : r;
+  });
+}
 
 const savesFile = (runDir) => path.join(runDir, 'issue-saves.json');
 /** The saves of a run to its issue (issue-saves.json), oldest first. */
@@ -866,6 +891,7 @@ module.exports = {
   saveRunToIssue,
   stagesShape,
   updateCachedIssue,
+  withComplexityLabels,
   withOutsideNotice,
   withSyncedText,
 };

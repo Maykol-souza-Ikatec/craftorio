@@ -28,9 +28,13 @@ const {
   WARN_AT,
 } = require('../../domains/usage/usage');
 const nightLimits = require('../../domains/night/night-limits');
+const {
+  allowanceFor,
+  contextLimits,
+} = require('./context-allowance');
 const sessionCache = require('../../domains/session/session-cache');
 const { render } = require('./templates');
-const { parseDuration, parseTokens } = require('./load');
+const { parseDuration } = require('./load');
 
 const kTokens = (n) => (n == null ? '?' : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
 
@@ -102,16 +106,9 @@ const methods = {
   // (its issues' complexity:n labels, 3 for an issue without one or a run without issues, as the
   // roadmap's estimates count), never below context_floor nor above context_ceiling.
   contextAllowanceOf() {
-    const lim = this.wf.orchestrator?.limits || {};
-    const tokens = (raw) => (raw == null ? null : parseTokens(render(String(raw), this.ctx).trim()) || null);
-    const fixed = tokens(lim.max_total_context);
+    const limits = contextLimits(this.wf.orchestrator?.limits, (raw) => render(String(raw), this.ctx));
     const complexity = complexityOfIssues(this.issues);
-    if (fixed) return { context: fixed, complexity, fixed: true };
-    const perPoint = tokens(lim.context_per_point);
-    if (!perPoint) return { context: null, complexity, fixed: false };
-    const floor = tokens(lim.context_floor) || 0;
-    const ceiling = tokens(lim.context_ceiling) || Infinity;
-    return { context: Math.min(ceiling, Math.max(floor, perPoint * complexity)), complexity, fixed: false };
+    return { context: allowanceFor(limits, complexity), complexity, fixed: !!limits.fixed };
   },
 
   // The line the run's start says (#147): its allowance and why ("complexity 8 → 64M"), null without one
