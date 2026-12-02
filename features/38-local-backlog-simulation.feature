@@ -1,0 +1,74 @@
+Feature: In simulation, a project with no repository gets its first issue in its local backlog, marked as simulated
+  A project with no repository keeps a local backlog (#35). In simulation, the Product Owner's Create adds the draft
+  to that local backlog as a simulated issue, and Create + roadmap also adds it to the roadmap; a simulated issue run
+  files its draft there too. The Backlog and the roadmap card mark these issues as simulated, and one action removes
+  them all (#38). A project with a repository still only previews the filing.
+
+  # Until #38 Create + roadmap only said "Preview (simulated): nothing was filed…", the Backlog stayed at 0 and the
+  # Roadmap empty, and a simulated issue run ended with no issue filed. A request of eight words or more gets a
+  # simulated draft at once.
+  @issue-38
+  Scenario: The Product Owner's Create + roadmap gives a new project with no repository a simulated issue on a roadmap stage, which runs as a simulation
+    Given the app is open
+    When I open the project wizard
+    And I choose to create a new project in the wizard
+    And I name the new project "Garden Log"
+    And I go to the next step of the wizard
+    Then the wizard is on its "analysis" step
+    When I go to the next step of the wizard
+    Then the wizard is on its "review" step
+    When I finish the wizard
+    Then the project page of "Garden Log" is open
+    When I click "Open the PO" in the Next steps card
+    Then the Product Owner's chat is open on "Register an issue" for the project "Garden Log"
+    When I ask the Product Owner "Let gardeners export their planting log as a CSV file from the log screen"
+    Then the Product Owner answers
+    And the Product Owner's drawer shows a draft of the issue, ready to create
+    When I click "Create + roadmap" on the Product Owner's draft
+    Then the Product Owner says the issue was filed in the local backlog
+    When I open "Backlog" in the sidebar
+    And I choose the project "Garden Log" in the header
+    Then the local backlog lists 1 issue, marked as simulated
+    When I open the Roadmap
+    Then the roadmap has one stage, whose one item is marked as simulated
+    When I run stage 1 of the roadmap as a simulation
+    Then stage 1 of the roadmap has started
+
+  @issue-38
+  Scenario: A simulated issue run files its draft in the local backlog as a simulated issue, and one action removes the simulated issues only
+    Given the app is open
+    And the workspace has a project "garden-log" with no repository and the open local issue "Export the harvest"
+    When I open "Backlog" in the sidebar
+    And I choose the project "garden-log" in the header
+    And I choose "New issue…" on the Backlog
+    Then the Start panel opens on the workflow "issue"
+    When I start the issue run in simulation with the request "Let gardeners print their planting log from the log screen"
+    Then the issue run waits for my review of its draft
+    When I choose to create the issue at the review
+    Then the run ends successfully
+    When I open "Backlog" in the sidebar
+    And I choose the project "garden-log" in the header
+    Then the local backlog lists the issue "Export the harvest"
+    And the local backlog lists 1 simulated issue
+    And the local backlog's issue "Export the harvest" is not marked as simulated
+    When I remove the simulated issues from the Backlog
+    Then the local backlog lists the issue "Export the harvest"
+    And the local backlog lists no simulated issue
+
+  @issue-38
+  Scenario: Create and plan at a simulated issue run's review plans its simulated issue on the roadmap
+    Given the app is open
+    And the workspace has a project "garden-log" with no repository and the open local issue "Export the harvest"
+    When I open "Backlog" in the sidebar
+    And I choose the project "garden-log" in the header
+    And I choose "New issue…" on the Backlog
+    Then the Start panel opens on the workflow "issue"
+    When I start the issue run in simulation with the request "Let gardeners print their planting log from the log screen"
+    Then the issue run waits for my review of its draft
+    When I choose to create and plan the issue at the review
+    Then the run ends successfully
+    When I open "Backlog" in the sidebar
+    And I choose the project "garden-log" in the header
+    Then the local backlog lists 1 simulated issue
+    When I open the Roadmap
+    Then the roadmap has one stage, whose one item is marked as simulated

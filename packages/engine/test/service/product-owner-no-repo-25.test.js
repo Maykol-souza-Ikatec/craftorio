@@ -37,7 +37,9 @@ test('#35 po:ask on a project with no repository answers (its local backlog), no
   assert.equal(typeof out?.message, 'object');
 });
 
-test('#35 po:file on a project with no repository previews the draft in simulation, as for a repository', async (t) => {
+// #38: in simulation, po:file on a project with no repository now files a simulated local issue instead of only
+// previewing (po-simulated-local-38.test.js checks that); here only the absence of the old refusal stays.
+test('#35 po:file on a project with no repository answers in simulation, no "no repository" refusal', async (t) => {
   const { api } = makeService(t);
   const p = await noRepoProject(api, t);
   const asked = await api['po:ask']({ ...ASK, projectId: p.id, question: 'Login crashes every time I click save on the settings page', mode: 'issue' });
@@ -45,7 +47,7 @@ test('#35 po:file on a project with no repository previews the draft in simulati
   let out = null;
   const error = await errorOf(async () => { out = await api['po:file']({ projectId: p.id, at: asked.message.ts, action: 'create', preview: true }); });
   assert.equal(error, '');
-  assert.equal(out?.preview, true);
+  assert.equal(typeof out?.message, 'object');
   assert.equal(/no repository/i.test(JSON.stringify(out)), false, 'no "no repository" refusal in the answer');
 });
 

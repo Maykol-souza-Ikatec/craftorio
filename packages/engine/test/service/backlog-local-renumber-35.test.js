@@ -108,12 +108,5 @@ test('#35 a real issue run on a project with no remote ends with its issues outp
   assert.deepEqual(changed.map((e) => [e.projectId, e.file]), [[p.id, 'local-issues']]);
 });
 
-test('#35 a simulated issue run on a project with no remote files nothing', async (t) => {
-  const { service, api, p } = await setup(t, 'run-mock');
-  const { backlogArea, changed } = area(service);
-  const ev = { status: 'success' };
-  backlogArea.fileRunLocally(issueRun(p.id, true), ev);
-  assert.deepEqual((await issuesOf(api, p.id)).map((i) => i.title), []);
-  assert.equal(ev.outputs?.issues ?? null, null);
-  assert.deepEqual(changed, []);
-});
+// #38 replaced "a simulated issue run on a project with no remote files nothing": a simulated run now files its
+// draft as a simulated local issue (backlog-simulated-file-38.test.js).
