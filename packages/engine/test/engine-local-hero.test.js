@@ -11,12 +11,13 @@ const { root } = require('./engine-helpers');
 
 // ---- software-development-local-hero: local worktree, automatic local merge, no CI/PR --------
 
-test('local hero workflow: no CI/PR/deploy, a local worktree, an automatic merge with a resolution path, a 60M context limit', () => {
+test('local hero workflow: no CI/PR/deploy, a local worktree, an automatic merge with a resolution path, a context limit per complexity point (#147)', () => {
   const wf = loadWorkflow(path.join(root, 'workflows', 'feature.yaml'));
   // #630: local (no fetch) in Local mode, the fetched origin/<base> in Remote mode
   assert.equal(render(String(wf.orchestrator.worktree.remote), { inputs: { mode: 'local' } }), 'false');
   assert.equal(render(String(wf.orchestrator.worktree.remote), { inputs: { mode: 'remote' } }), 'true');
-  assert.equal(wf.orchestrator.limits.max_total_context, '60M');
+  assert.equal(wf.orchestrator.limits.max_total_context, undefined);
+  assert.equal(wf.orchestrator.limits.context_per_point, '8M');
   const ids = wf.steps.map((s) => s.id);
   // #630: feature's Remote mode has ci / ci_failed / pr_monitor (#809) (and the ci_pusher); Local mode merges, then push_main
   for (const gone of ['pr_babysitter', 'deploy_test', 'approve_merge', 'deploy_prod', 'approve_local_merge']) assert.ok(!ids.includes(gone), gone);

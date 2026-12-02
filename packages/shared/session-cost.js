@@ -14,6 +14,7 @@
 // turnCost(ev, prices, model) → { usd, approx, unknown? }: the same rule on one turn's event,
 // turnResult(ev, prices, model) → { cost, unknown? }: a turn's cost for the Run screen. Sessions
 // come as snapshots (cost_usd, cost_estimate) or as the lists' views (costUsd, costEstimate).
+// contextTokens(tokens): the context a session read (input + cache read/write, #147).
 // Browser: window.SessionCost; Node: module.exports.
 (function (root) {
   const node = typeof module === 'object' && module.exports;
@@ -22,6 +23,10 @@
 
   // reasoning is already counted inside output, so it is not added to the total
   const totalTokens = (t) => (t ? (t.input || 0) + (t.output || 0) + (t.cache_read || 0) + (t.cache_write || 0) : 0);
+
+  // Context an agent read in its turns: everything sent to the model, cached or not (the run's
+  // context_limit gate and the roadmap's expected context, #147)
+  const contextTokens = (t) => (t ? (t.input || 0) + (t.cache_read || 0) + (t.cache_write || 0) : 0);
 
   // A model's price (US$ per million tokens): settings.prices, else the price table of a CLI adapter (#369)
   function priceOf(model, prices = {}) {
@@ -94,6 +99,7 @@
   }
 
   const api = {
+    contextTokens,
     isApprox,
     priceOf,
     runCost,

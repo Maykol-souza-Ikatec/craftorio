@@ -14,6 +14,8 @@
 // step. A stage's duration is its longest item (its items run in parallel). An item with a run
 // carries its real duration (`actualMinutes`, gate waits left out; elapsed while it runs) and its
 // longest step (`actualTopStep`); a stage the real cost and duration of its items' runs.
+// Context (#147): the same median per complexity point of the tokens the past runs' agents read
+// (input + cache read + cache write), so an estimate also has `context` (null when no run has tokens).
 // Used by the roadmap's view (packages/engine/service/areas/roadmap.js: "≈ $X" per item and stage, the real
 // cost of a finished item next to it) and by its budget cap (packages/engine/domains/usage/budget.js).
 
@@ -24,12 +26,16 @@ const {
   stageActualApprox,
   stageActualUsd,
 } = require('@craftorio/shared/roadmap-model');
-const { runCost, sessionCost, tokenPricedUsd } = require('@craftorio/shared/session-cost');
-const { complexityOf } = require('../roadmap/live-roadmap');
+const {
+  contextTokens,
+  runCost,
+  sessionCost,
+  tokenPricedUsd,
+} = require('@craftorio/shared/session-cost');
+const { complexityOfIssues } = require('@craftorio/shared/issue-complexity');
 
 const HISTORY = 30;
 const SAME_INPUTS = 3;
-const DEFAULT_COMPLEXITY = 3;
 
 // The share of a step's median cost an input value keeps, when too few past runs had that value.
 const STEP_FACTORS = {
@@ -51,12 +57,6 @@ const median = (list) => {
 const round = (n) => Math.round(n * 100) / 100;
 const fileOf = (w) => path.basename(String(w || ''));
 
-/** The complexity of a list of issues (labels), DEFAULT_COMPLEXITY for each issue without one. */
-function complexityOfIssues(issues) {
-  const list = issues || [];
-  return list.length ? list.reduce((a, i) => a + (complexityOf(i) ?? DEFAULT_COMPLEXITY), 0) : DEFAULT_COMPLEXITY;
-}
-
 const MINUTE = 60000;
 const baseStep = (id) => String(id || 'run').split(':')[0];
 
@@ -73,10 +73,13 @@ function stepMinutes(run) {
   return out;
 }
 
-// A past run as the estimate reads it: { complexity, inputs, steps: { stepId: usd }, minutes: { stepId: min }, estimated }.
+// A past run as the estimate reads it: { complexity, inputs, steps: { stepId: usd }, minutes: { stepId: min },
+// context (tokens its agents read, null when no session recorded tokens, #147), estimated }.
 function pastRun(run, byNumber, prices) {
   const steps = {};
   let estimated = false;
+  const withTokens = run.sessions.filter((s) => s.tokens);
+  const context = withTokens.length ? withTokens.reduce((a, s) => a + contextTokens(s.tokens), 0) : null;
   for (const s of run.sessions) {
     const id = String(s.step_id || 'run');
     const cost = sessionCost(s, prices);
@@ -85,7 +88,7 @@ function pastRun(run, byNumber, prices) {
     steps[id] = (steps[id] || 0) + cost;
   }
   const issues = (run.issues || []).map((i) => byNumber.get(Number(i?.number ?? i)) || i);
-  return { complexity: complexityOfIssues(issues), inputs: run.inputs || {}, steps, minutes: stepMinutes(run), estimated };
+  return { complexity: complexityOfIssues(issues), inputs: run.inputs || {}, steps, minutes: stepMinutes(run), context, estimated };
 }
 
 /**
@@ -166,9 +169,12 @@ function estimateItem(item, runs, { issues = [], prices = {}, complexity = null 
   const time = perPointOf(past, 'minutes', inputs);
   const estimated = past.some((r) => r.estimated);
   const runsText = `${past.length} successful run${past.length > 1 ? 's' : ''}`;
+  // #147: the context the item's agents will read, next to the cost (the run's context allowance scales the same way)
+  const read = past.filter((r) => r.context != null);
   return {
     usd: round(perPoint * size),
     minutes: time.runs ? Math.round(time.perPoint * size) : null,
+    context: read.length ? Math.round(median(read.map((r) => r.context / r.complexity)) * size) : null,
     perPoint: round(perPoint),
     complexity: size,
     runs: past.length,

@@ -3,7 +3,9 @@
 // `max_total_cost_usd` checked before every step (`checkLimits`, children included; the duration
 // counts the work, the time waiting for the owner at gates excluded: `gateClockMs`, #416), the limits per
 // model (`modelLimits`, #262), the monthly budget per provider over this run and its peers
-// (`checkBudget`), the `max_total_context` pause gate (`contextGate`; #212: one per run, every turn
+// (`checkBudget`), the context pause gate (`contextGate`; the allowance, #147: a fixed
+// `max_total_context`, else `context_per_point` × the run's complexity between `context_floor` and
+// `context_ceiling`, `contextAllowanceOf`, said at the run's start; #212: one gate per run, every turn
 // that starts while it waits shares its answer, `releaseContextGates` for older duplicates), the supervisor's and the
 // children's spend, the price of a turn on a model Claude Code does not know (`priceUnrecognizedTurn`,
 // #369), and the step timing and context metrics of the summary (`timingSummary`,
@@ -12,7 +14,11 @@
 
 'use strict';
 
-const { unknownUsd } = require('@craftorio/shared/session-cost');
+const {
+  contextTokens,
+  unknownUsd,
+} = require('@craftorio/shared/session-cost');
+const { complexityOfIssues } = require('@craftorio/shared/issue-complexity');
 const {
   priceOf,
   providerId,
@@ -25,9 +31,6 @@ const nightLimits = require('../../domains/night/night-limits');
 const sessionCache = require('../../domains/session/session-cache');
 const { render } = require('./templates');
 const { parseDuration, parseTokens } = require('./load');
-
-// Context an agent read in its turns: everything sent to the model, cached or not.
-const contextTokens = (t) => (t ? (t.input || 0) + (t.cache_read || 0) + (t.cache_write || 0) : 0);
 
 const kTokens = (n) => (n == null ? '?' : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
 
@@ -88,10 +91,35 @@ const methods = {
     const lim = this.wf.orchestrator?.limits || {};
     const rendered = (raw) => (raw == null ? null : render(String(raw), this.ctx).trim());
     return {
-      context: parseTokens(rendered(lim.max_total_context)) || null,
+      context: this.contextAllowanceOf().context,
       cost: this.dayTotalCost(),
       duration: parseDuration(rendered(lim.max_total_duration), null) || null,
     };
+  },
+
+  // The run's context allowance (#147): { context (tokens, null for none), complexity, fixed }.
+  // A fixed orchestrator.limits.max_total_context wins; else context_per_point × the run's complexity
+  // (its issues' complexity:n labels, 3 for an issue without one or a run without issues, as the
+  // roadmap's estimates count), never below context_floor nor above context_ceiling.
+  contextAllowanceOf() {
+    const lim = this.wf.orchestrator?.limits || {};
+    const tokens = (raw) => (raw == null ? null : parseTokens(render(String(raw), this.ctx).trim()) || null);
+    const fixed = tokens(lim.max_total_context);
+    const complexity = complexityOfIssues(this.issues);
+    if (fixed) return { context: fixed, complexity, fixed: true };
+    const perPoint = tokens(lim.context_per_point);
+    if (!perPoint) return { context: null, complexity, fixed: false };
+    const floor = tokens(lim.context_floor) || 0;
+    const ceiling = tokens(lim.context_ceiling) || Infinity;
+    return { context: Math.min(ceiling, Math.max(floor, perPoint * complexity)), complexity, fixed: false };
+  },
+
+  // The line the run's start says (#147): its allowance and why ("complexity 8 → 64M"), null without one
+  contextAllowanceText() {
+    const { context, complexity, fixed } = this.contextAllowanceOf();
+    if (!context) return null;
+    const m = `${+(context / 1e6).toFixed(1)}M`;
+    return fixed ? `Context allowance: ${m} (fixed by the workflow)` : `Context allowance: complexity ${complexity} → ${m}`;
   },
 
   // The limits in force now (#337, packages/engine/domains/night/night-limits.js): the day ones, expanded by tonight's settings
@@ -120,7 +148,7 @@ const methods = {
     }
   },
 
-  // orchestrator.limits.max_total_context (e.g. 20M): the context the run's agents have read
+  // The run's context allowance (contextAllowanceOf, #147): the context the run's agents have read
   // (input + cache read/write, summed over every turn). Past it, the run pauses before the next
   // agent turn until the user answers: Continue grants one more block of the same size, Stop
   // ends the run as cancelled (its branch keeps the work, so it can be resumed). Never cuts a turn.
@@ -146,7 +174,7 @@ const methods = {
     this.emitEvent('limit.exceeded', { limit: 'max_total_context', value: this.contextAllowance, current: used, paused: true });
     const { answer } = await this.requestApproval({
       id: `${stepId}:context_limit`, raw: true,
-      message: `Paused: this run's agents have read ${m(used)} tokens of context, past its limit of ${m(this.contextAllowance)} (orchestrator.limits.max_total_context).\n\nContinue to allow another ${m(lim)}, or stop the run (its branch keeps the work, so it can be resumed).`,
+      message: `Paused: this run's agents have read ${m(used)} tokens of context, past its limit of ${m(this.contextAllowance)} (its allowance, orchestrator.limits).\n\nContinue to allow another ${m(lim)}, or stop the run (its branch keeps the work, so it can be resumed).`,
       choices: [{ id: 'continue', label: `Continue (another ${m(lim)})` }, { id: 'stop', label: 'Stop the run' }],
     });
     if (answer !== 'continue') {

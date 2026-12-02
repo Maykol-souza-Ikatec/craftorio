@@ -140,6 +140,7 @@ const CHECKED = [
   'packages/engine/service/project-onboarding-log.js',
   'packages/engine/service/project-onboarding-push.js',
   'packages/engine/service/upstream-facts.js',
+  'packages/shared/issue-complexity.js',
   'packages/shared/onboarding-model.js',
   'packages/shared/orchestrator-models.js',
   'packages/shared/platforms/github.js',

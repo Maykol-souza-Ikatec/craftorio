@@ -242,6 +242,10 @@
     // #470 (SEC-5): variables passed to agents and commands beyond the allowlist (packages/engine/engine/child-env.js)
     entry('env.passthrough', WORKFLOW, 'variable names', 'env.passthrough must be a non-empty list of variable names.'),
     entry('orchestrator.limits.max_total_context', WORKFLOW, 'token count', 'orchestrator.limits.max_total_context must be a token count such as 20M.', { template: true, present: 'set' }),
+    // #147: the context allowance per complexity point of the run's issues, between a floor and a ceiling
+    entry('orchestrator.limits.context_per_point', WORKFLOW, 'token count', 'orchestrator.limits.context_per_point must be a token count such as 8M.', { template: true, present: 'set' }),
+    entry('orchestrator.limits.context_floor', WORKFLOW, 'token count', 'orchestrator.limits.context_floor must be a token count such as 20M.', { template: true, present: 'set' }),
+    entry('orchestrator.limits.context_ceiling', WORKFLOW, 'token count', 'orchestrator.limits.context_ceiling must be a token count such as 120M.', { template: true, present: 'set' }),
     entry('orchestrator.local_preview.command', WORKFLOW, 'non-blank value', 'orchestrator.local_preview needs a command (e.g. "npm start").', { required: true, present: 'set' }),
     entry('orchestrator.supervisor.on_call', WORKFLOW, 'boolean', 'orchestrator.supervisor.on_call must be true or false.'),
     amount('max_cost_usd', 'orchestrator.supervisor.max_cost_usd must be a number of US$ (0 or more).'),

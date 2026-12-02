@@ -26,11 +26,11 @@ const {
   itemRuns,
   unfinishedItems,
 } = require('@craftorio/shared/roadmap-model');
+const { complexityOf } = require('@craftorio/shared/issue-complexity'); // #147: one rule with the run's context allowance
 
 const DEFAULTS = { complexityCap: 2, maxStages: 3, dailyBudgetUsd: 50, refreshFirst: true };
 const DAY_MS = 24 * 3600e3;
 const REFILL_STATUSES = ['added', 'budget', 'empty', 'failed', 'off', 'refilling'];
-const COMPLEXITY = /^complexity\s*[:=/-]?\s*(\d+)/i;
 // labels that say an issue must be enriched before it is implemented (#103)
 const ENRICH_LABEL = /^(needs[-_ ]?(info|details|enrich\w*)|enrich\w*)$/i;
 
@@ -46,15 +46,6 @@ function liveSettings(settings) {
     dailyBudgetUsd: num(s.dailyBudgetUsd, 0, 10000, DEFAULTS.dailyBudgetUsd),
     refreshFirst: s.refreshFirst !== false,
   };
-}
-
-/** An issue's `complexity:n` label (null when it has none). */
-function complexityOf(issue) {
-  for (const l of issue?.labels || []) {
-    const m = labelName(l).match(COMPLEXITY);
-    if (m) return Number(m[1]);
-  }
-  return null;
 }
 
 /**

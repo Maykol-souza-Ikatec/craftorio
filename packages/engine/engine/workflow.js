@@ -450,6 +450,9 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
     this.recordStart();
     // #148: a notice's `vars` (the light path given up, restoreLightPath) go on its log event too
     for (const n of /** @type {Array<{ level?: string, message: string, vars?: object }>} */ (this.notices)) this.emitEvent('log', { level: n.level || 'info', message: n.message, ...(n.vars ? { vars: n.vars } : {}) });
+    // #147: the run's context allowance and why, said once before the first turn (a resumed run said it already)
+    const allowance = this.recovered ? null : this.contextAllowanceText();
+    if (allowance) this.emitEvent('log', { level: 'info', kind: 'context_allowance', ...this.contextAllowanceOf(), message: allowance });
     this.orchestrator = this.openSession({ agent: 'orchestrator', ...orchestratorChoice.orchestratorSession(this), parentId: null, stepId: null });
     this.setStatus(this.orchestrator, 'active');
     if (this.recovered) this.startRecovered();

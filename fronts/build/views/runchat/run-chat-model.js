@@ -3,6 +3,7 @@
 // lines, human gates with their answers, the supervisor's interventions, and fan-out steps
 // (`agents: [...]`) grouped. No DOM here: runchat.js renders it, a test feeds it engine events.
 // #110: a machine step's message with a message_key reads in the interface language (I18n.translated).
+// #147: the run's context allowance (a `context_allowance` log at its start) is an `allowance` item.
 // Browser: window.RunChatModel; Node: module.exports.
 (function (root) {
   const i18n = () => (typeof module === 'object' && module.exports ? require('@craftorio/shared/i18n') : root.I18n);
@@ -483,6 +484,8 @@
       if (ev.level === 'warn' || ev.level === 'error') this.system(ev, ev.level, clip(message, 400));
       // a persistent conversation that outgrew max_context: the agent's next turn starts fresh from its note
       else if (ev.kind === 'context_rotation') this.system(ev, 'plain', clip(String(ev.message || ''), 400));
+      // #147: the run's context allowance and why ("complexity 8 → 64M"), one line at its start
+      else if (ev.kind === 'context_allowance') this.add({ kind: 'allowance', text: clip(message, 400), ts: ev.ts });
     },
 
     // `merge: local`: the work is on the local base only; the Backlog's Push sends it to origin

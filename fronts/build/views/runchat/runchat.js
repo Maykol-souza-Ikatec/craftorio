@@ -379,6 +379,8 @@
       case 'pr_card': return mould({ who: 'orchestrator', cls: 'rc-pr', attrs: `data-item="${it.id}"`, time: clock(it.checkedAt || it.ts),
         body: window.PrMonitorCard.html(it, { runId: chat.live ? chat.runId : '' }) }); // #810: its buttons act on a live run only
       case 'system': return systemHtml(it);
+      // #147: the run's context allowance and why, said by the orchestrator at the start (never folded)
+      case 'allowance': return mould({ who: 'orchestrator', attrs: `data-item="${it.id}" data-testid="run-chat-context-allowance"`, time: clock(it.ts), body: `<p class="rc-txt">${esc(it.text)}</p>` });
       case 'fail': return `<div class="rc-sys error" data-testid="run-chat-fail" data-item="${it.id}"${it.stepId ? ` data-step="${esc(it.stepId)}"` : ''}><time>${clock(it.ts)}</time><span title="${esc(it.stepId)}">${esc(stepName(it.stepId))} ${t('runchat.failed_2')} ${esc(it.text.slice(0, 400))}</span></div>`;
       case 'reply': return replyHtml(it);
       case 'supervisor': return supervisorHtml(it);
