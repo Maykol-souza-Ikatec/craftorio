@@ -6,21 +6,14 @@ Feature: Settings shows and clears the Rust build cache (#200)
   cached there is nothing to clear.
 
   @issue-200
-  Scenario: Settings shows the Rust build cache's folder and size
+  Scenario: Settings shows the Rust build cache's folder and size, and clearing it empties it
     Given the app is open
     And the workspace's Rust build cache holds 2 toolchains of 1 MB each
     When I open "Settings" in the sidebar
     And I open the "General" settings tab
     Then the Rust build cache shows its folder and a size of "2 MB"
     And the Rust build cache's Clear button is enabled
-
-  @issue-200
-  Scenario: Clearing the Rust build cache empties it
-    Given the app is open
-    And the workspace's Rust build cache holds 2 toolchains of 1 MB each
-    When I open "Settings" in the sidebar
-    And I open the "General" settings tab
-    And I clear the Rust build cache
+    When I clear the Rust build cache
     Then the Rust build cache's size shows "Empty"
     And the Rust build cache's status says it freed "2 MB"
     And the Rust build cache's Clear button is disabled
