@@ -200,6 +200,12 @@
       if (!this.touched.includes(item.id)) this.touched.push(item.id);
     }
 
+    // #206: marks the item changed only when its content differs from `before` (a JSON snapshot taken
+    // before the event), so the chat redraws nothing for an event that changes nothing
+    touchIfChanged(item, before) {
+      if (JSON.stringify(item) !== before) this.touch(item);
+    }
+
     // #201: the step a line is about (a transition's source, else the event's step), for its message's step chip
     system(ev, level, text) {
       return this.add({ kind: 'system', level, text, ts: ev.ts, stepId: ev.from || ev.step_id || null });
@@ -341,17 +347,21 @@
     'step.log'(ev) {
       const it = this.machine.get(ev.step_id);
       if (!it || ev.base) return;
+      const before = JSON.stringify(it);
       Object.assign(it, { log: logRel(ev.path) || it.log, command: ev.command || it.command });
       if (ev.timeout_ms) it.timeoutMin = Math.round(ev.timeout_ms / 60e3);
-      this.touch(it);
+      this.touchIfChanged(it, before);
     },
 
     // #795: the memory came back: the step waiting for it goes on
     'memory.hold'(ev) {
       const it = this.machine.get(ev.step_id);
       if (!it) return;
-      if (ev.recovered && it.state === 'waiting') Object.assign(it, { state: 'running', waitingReason: null });
-      this.touch(it);
+      // #206: a report that recovers nothing changes nothing
+      if (ev.recovered && it.state === 'waiting') {
+        Object.assign(it, { state: 'running', waitingReason: null });
+        this.touch(it);
+      }
     },
 
     'step.finished'(ev) {
@@ -505,6 +515,7 @@
     // the last lines and read time and says why (packages/shared/pr-card.js gives the texts)
     'pr.monitor'(ev) {
       const card = this.prCard || (this.prCard = this.add({ kind: 'pr_card', ts: ev.ts, lines: [], checkedAt: null }));
+      const before = JSON.stringify(card); // #206: a read like the last one changes nothing
       const lines = PrCard.lines(ev, { fork: !!ev.fork });
       Object.assign(card, {
         stepId: baseStep(ev.step_id), url: ev.url || card.url || '', number: ev.number ?? card.number ?? null,
@@ -525,7 +536,7 @@
       const ended = PrCard.ended(card.state);
       card.mergeError = ended ? null : ev.merge_error || card.mergeError || null;
       card.closeError = ended ? null : ev.close_error || null;
-      this.touch(card);
+      this.touchIfChanged(card, before);
     },
 
     // #810: a merge tried from the card: landed → merged, no buttons; refused → the platform's message, the

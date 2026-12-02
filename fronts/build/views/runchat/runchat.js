@@ -22,7 +22,8 @@
   // a run's model, with the user's prices (Usage › Prices) as on the Run screen (#117)
   const newModel = () => new RunChatModel({ prices: typeof state === 'undefined' ? null : state.usage?.prices });
   // openLogs / tails (#795): the orchestrator messages whose log tail is expanded, and the tails read
-  let chat = { model: newModel(), runId: null, live: false, follow: false, loading: false, buffer: [], openLogs: new Set(), tails: new Map() };
+  // html / pending (#206): the last html drawn per item, the items changed since the last frame
+  let chat = { model: newModel(), runId: null, live: false, follow: false, loading: false, buffer: [], openLogs: new Set(), tails: new Map(), html: new Map(), pending: new Set() };
 
   // ---------------------------------------------------------------- avatars
   const isSupervisor = (agent) => /^_?supervisor$/.test(agent || '');
@@ -47,7 +48,14 @@
     return Robots.svg(variant, st, { plaque: who.model ? Robots.plaqueFor(who.model) : undefined, mirror, ...(color ? { color } : {}), ...opts });
   }
   // #117: no brand on the avatar ("CHATGPT" on a Codex turn): the turn's tag names the CLI and model
-  const avatar = (who) => `<span class="duo-robot still" aria-hidden="true">${robot(who, 'idle', { bubble: false, brand: false })}</span>`;
+  // #206: drawn once per agent and look, as SPEAKERS (Robots.svg makes new ids on every call, so a message
+  // redrawn with a new drawing would never read the same); emptied when a look changes (robots:changed)
+  const AVATARS = new Map();
+  const avatar = (who) => {
+    const key = [chat.model.run?.workflow, who.agent, who.provider, who.model, who.side].join('|');
+    if (!AVATARS.has(key)) AVATARS.set(key, `<span class="duo-robot still" aria-hidden="true">${robot(who, 'idle', { bubble: false, brand: false })}</span>`);
+    return AVATARS.get(key);
+  };
 
   // The hover card of an agent: provider, model and effort as recorded in the run, its session mode and turn.
   // the CLI's short name ("Claude"), from the provider registry through run-chat-model.js
@@ -394,29 +402,63 @@
   // ---------------------------------------------------------------- rendering
   // Only what an event added or changed is (re)drawn: open <details> and a half-written
   // gate answer survive new messages.
+  // #206: an item whose html reads as last drawn is left alone; a changed one is updated in place (patch): its
+  // frame and its avatar stay the same nodes, only the parts that changed are written
+  const htmlNode = (html) => { const div = document.createElement('div'); div.innerHTML = html; return div.firstElementChild; };
+  // attributes the owner or a check set on a node (an open <details>, a test's data-e2e-* mark) stay
+  const keepAttr = (el, name) => name.startsWith('data-e2e-') || (name === 'open' && el.localName === 'details');
+  function syncAttrs(el, to) {
+    for (const name of el.getAttributeNames()) if (!to.hasAttribute(name) && !keepAttr(el, name)) el.removeAttribute(name);
+    for (const name of to.getAttributeNames()) {
+      const v = to.getAttribute(name);
+      if (!keepAttr(el, name) && el.getAttribute(name) !== v) el.setAttribute(name, v);
+    }
+  }
+  function morph(el, to) {
+    if (el.nodeType !== to.nodeType || el.nodeName !== to.nodeName) { el.replaceWith(to); return; }
+    if (el.nodeType !== 1) { if (el.data !== to.data) el.data = to.data; return; }
+    if (el.hasAttribute('data-gate-side') && el.classList.contains('ap')) return; // a mounted Artifacts panel (gate-panel.js)
+    syncAttrs(el, to);
+    // an avatar's drawing is never drawn again; a textarea's value is the owner's
+    if (el.matches('.rc-av, .duo-robot, textarea')) return;
+    const kids = [...el.childNodes];
+    const next = [...to.childNodes];
+    next.forEach((n, i) => (i < kids.length ? morph(kids[i], n) : el.appendChild(n)));
+    for (const k of kids.slice(next.length)) k.remove();
+  }
+  const patch = (el, html) => { const to = htmlNode(html); if (to) morph(el, to); else el.remove(); };
+
   function draw(ids) {
     const box = $c('#rc-messages');
     const scroller = $c('#rc-scroll');
     const stick = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 240;
     for (const id of ids) {
       const it = chat.model.byId.get(id);
+      if (!it) continue;
       const el = box.querySelector(`[data-item="${id}"]`);
+      const html = it.kind === 'group' ? groupHtml(it) : itemHtml(it);
+      if (el && chat.html.get(id) === html) continue;
+      chat.html.set(id, html);
       if (el && it.kind === 'group') {
-        el.querySelector('.rc-group-head').outerHTML = new DOMParser().parseFromString(groupHtml(it), 'text/html').querySelector('.rc-group-head').outerHTML;
+        const head = htmlNode(html)?.querySelector('.rc-group-head');
+        if (head) morph(el.querySelector('.rc-group-head'), head);
         continue;
       }
-      const html = itemHtml(it);
       const parent = !el && it.parent && box.querySelector(`[data-item="${it.parent}"] .rc-group-body`);
-      if (el) el.outerHTML = html;
+      if (el) patch(el, html);
       else (parent || box).insertAdjacentHTML('beforeend', html);
       // #795: an expanded message's tail follows its step (the outcome's last lines too)
       if (it.kind === 'orchestrator' && chat.openLogs.has(id)) loadTail(id);
     }
-    // an interrupted run's note stays the last message (#288)
-    box.querySelector('[data-testid="runchat-interrupted-note"]')?.remove();
-    box.querySelector('[data-testid="runchat-elsewhere-note"]')?.remove();
-    if (interrupted()) box.insertAdjacentHTML('beforeend', interruptedHtml());
-    else if (chat.elsewhere && !chat.live && chat.model.run.status === 'running') box.insertAdjacentHTML('beforeend', elsewhereHtml());
+    // an interrupted run's note stays the last message (#288); #206: redrawn only when it changes
+    const note = interrupted() ? interruptedHtml() : chat.elsewhere && !chat.live && chat.model.run.status === 'running' ? elsewhereHtml() : '';
+    const shown = box.querySelector(':scope > [data-testid="runchat-interrupted-note"], :scope > [data-testid="runchat-elsewhere-note"]');
+    if (shown && chat.noteHtml === note) { if (box.lastElementChild !== shown) box.append(shown); }
+    else {
+      shown?.remove();
+      if (note) box.insertAdjacentHTML('beforeend', note);
+      chat.noteHtml = note;
+    }
     groupSystemLines(box);
     // a gate's Artifacts panel and Run App state (app.js)
     window.mountGateSides?.(box);
@@ -437,31 +479,52 @@
   // header (its step, its time), "▸ N events" opening every line with its time
   const FOLDED = '.rc-sys';
   const openGroups = new Set();
+  // #206: incremental: a new line right after a message joins it at the end (the message, its Details and its lines
+  // stay the same nodes), other new lines get their message; then each message's header and last line are refreshed,
+  // written only where they changed
   function groupSystemLines(box) {
-    for (const g of [...box.querySelectorAll(':scope > .rc-events-msg')]) g.replaceWith(...g.querySelector('.rc-events-body').children);
-    const runs = [];
-    let cur = [];
-    for (const el of [...box.children]) {
-      if (el.matches(FOLDED)) cur.push(el);
-      else { if (cur.length) runs.push(cur); cur = []; }
+    const kids = [...box.children];
+    for (let i = 0; i < kids.length; i++) {
+      if (!kids[i].matches(FOLDED)) continue;
+      const lines = [kids[i]];
+      while (kids[i + 1]?.matches(FOLDED)) lines.push(kids[++i]);
+      const prev = lines[0].previousElementSibling;
+      if (prev?.matches('.rc-events-msg')) prev.querySelector('.rc-events-body').append(...lines);
+      else wrapSystemLines(lines);
     }
-    if (cur.length) runs.push(cur);
-    // a single line folds too: one closed line ("Orchestrator · 1 event · a → b") reads shorter than a raw condition
-    for (const lines of runs) {
-      const first = lines[0].dataset.item;
-      const last = lines.at(-1);
-      const failed = lines.some((l) => l.classList.contains('error'));
-      const step = [...lines].reverse().find((l) => l.dataset.step)?.dataset.step;
-      const wrap = document.createElement('div');
-      wrap.innerHTML = mould({ who: 'orchestrator', cls: `rc-events-msg${failed ? ' fail' : ''}`, head: step ? stepTag(step) : '',
-        time: esc(last.querySelector('time')?.textContent || ''),
-        body: `<p class="rc-line rc-events-last">${last.querySelector('span')?.innerHTML || ''}</p><details class="rc-events${failed ? ' failed' : ''}" data-testid="run-chat-events" data-first="${esc(first)}"><summary>${esc(t('runchat.events_count', { count: lines.length }))}</summary><div class="rc-events-body"></div></details>` });
-      const msg = wrap.firstElementChild;
-      const g = msg.querySelector('details');
-      g.open = openGroups.has(first);
-      lines[0].before(msg);
-      g.querySelector('.rc-events-body').append(...lines);
-      g.ontoggle = () => (g.open ? openGroups.add(first) : openGroups.delete(first));
+    for (const msg of box.querySelectorAll(':scope > .rc-events-msg')) refreshEvents(msg);
+  }
+  // a single line folds too: one closed line ("Orchestrator · 1 event · a → b") reads shorter than a raw condition
+  function wrapSystemLines(lines) {
+    const first = lines[0].dataset.item;
+    const wrap = document.createElement('div');
+    wrap.innerHTML = mould({ who: 'orchestrator', cls: 'rc-events-msg', time: '',
+      body: `<p class="rc-line rc-events-last"></p><details class="rc-events" data-testid="run-chat-events" data-first="${esc(first)}"><summary></summary><div class="rc-events-body"></div></details>` });
+    const msg = wrap.firstElementChild;
+    const g = msg.querySelector('details');
+    g.open = openGroups.has(first);
+    lines[0].before(msg);
+    g.querySelector('.rc-events-body').append(...lines);
+    g.ontoggle = () => (g.open ? openGroups.add(first) : openGroups.delete(first));
+  }
+  // the message's step chip, time, last line (its target in the accent), "N events" and failed state, from its lines
+  function refreshEvents(msg) {
+    const g = msg.querySelector('[data-testid="run-chat-events"]');
+    const lines = [...g.querySelector('.rc-events-body').children];
+    const last = lines.at(-1);
+    if (!last) { msg.remove(); return; }
+    const failed = lines.some((l) => l.classList.contains('error'));
+    const step = [...lines].reverse().find((l) => l.dataset.step)?.dataset.step || '';
+    const set = (el, prop, v) => { if (el && el[prop] !== v) el[prop] = v; };
+    set(msg.querySelector('.rc-events-last'), 'innerHTML', last.querySelector('span')?.innerHTML || '');
+    set(msg.querySelector('.rc-h > time'), 'textContent', last.querySelector('time')?.textContent || '');
+    set(g.querySelector('summary'), 'textContent', t('runchat.events_count', { count: lines.length }));
+    if (msg.classList.contains('fail') !== failed) msg.classList.toggle('fail', failed);
+    if (g.classList.contains('failed') !== failed) g.classList.toggle('failed', failed);
+    if (msg.getAttribute('data-events-step') !== step) {
+      msg.setAttribute('data-events-step', step);
+      msg.querySelector('.rc-h > .rc-step')?.remove();
+      if (step) msg.querySelector('.rc-h > .rc-author').insertAdjacentHTML('afterend', stepTag(step));
     }
   }
 
@@ -475,14 +538,32 @@
   }
 
   // Who is working right now, below the last message (several at once in a fan-out).
+  // #206: one line per agent at work (by its key in model.active), its robot drawn once; a state change only
+  // rewrites its label and hover text
+  const typingLabel = (a) => `<b>${esc(nameOf(a.agent))}</b> ${t(DOING[a.state] || DOING.thinking)}… <span class="muted" title="${esc(a.stepId)}">(${esc(stepName(a.stepId))})</span>`;
+  const TYPING_LABELS = new WeakMap(); // a line → the label it shows
+  const typingTitle = (a) => [a.agent, ...(isSupervisor(a.agent) ? [] : cardLines(a))].join('\n');
   function drawTyping() {
     const el = $c('#rc-typing');
-    const active = chat.live ? [...chat.model.active.values()] : [];
-    const key = active.map((a) => `${a.agent}:${a.state}`).join('|');
+    const active = chat.live ? [...chat.model.active.entries()] : [];
+    const key = active.map(([k, a]) => `${k}:${a.agent}:${a.state}:${a.stepId}:${a.turn}`).join('|');
     if (el.dataset.key === key) return;
     el.dataset.key = key;
-    el.innerHTML = active.map((a) => `<div class="duo-typing"${colorStyle(a.agent)} title="${esc([a.agent, ...(isSupervisor(a.agent) ? [] : cardLines(a))].join('\n'))}"><span class="duo-robot" aria-hidden="true">${robot({ ...a, side: 'left' }, a.state)}</span>
-      <span class="duo-dots"><i></i><i></i><i></i></span><span><b>${esc(nameOf(a.agent))}</b> ${t(DOING[a.state] || DOING.thinking)}… <span class="muted" title="${esc(a.stepId)}">(${esc(stepName(a.stepId))})</span></span></div>`).join('');
+    const keys = new Set(active.map(([k]) => String(k)));
+    for (const row of [...el.querySelectorAll(':scope > .duo-typing')]) if (!keys.has(row.dataset.key)) row.remove();
+    for (const [k, a] of active) {
+      const label = typingLabel(a);
+      const title = typingTitle(a);
+      const row = [...el.children].find((r) => r.dataset.key === String(k));
+      if (!row) {
+        el.insertAdjacentHTML('beforeend', `<div class="duo-typing" data-key="${esc(k)}"${colorStyle(a.agent)} title="${esc(title)}"><span class="duo-robot" aria-hidden="true">${robot({ ...a, side: 'left' }, a.state)}</span>
+      <span class="duo-dots"><i></i><i></i><i></i></span><span class="duo-label">${label}</span></div>`);
+        TYPING_LABELS.set(el.lastElementChild, label);
+        continue;
+      }
+      if (TYPING_LABELS.get(row) !== label) { TYPING_LABELS.set(row, label); row.querySelector('.duo-label').innerHTML = label; }
+      if (row.getAttribute('title') !== title) row.setAttribute('title', title);
+    }
   }
 
   function drawHead() {
@@ -504,7 +585,9 @@
   }
 
   function reset(runId) {
-    chat = { model: newModel(), runId, live: false, elsewhere: null, follow: chat.follow, loading: true, buffer: [], openLogs: new Set(), tails: new Map() };
+    chat = { model: newModel(), runId, live: false, elsewhere: null, follow: chat.follow, loading: true, buffer: [], openLogs: new Set(), tails: new Map(), html: new Map(), pending: new Set() };
+    if (frame && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(frame);
+    frame = 0;
     $c('#rc-messages').innerHTML = '';
     openGroups.clear(); // another run's items reuse the same ids
     $c('#rc-typing').innerHTML = '';
@@ -572,7 +655,21 @@
       chat.live = false;
       ids.push(...[...chat.model.gates.values()].map((g) => g.id)); // gates get disabled
     }
-    draw(ids);
+    drawSoon(ids);
+  }
+
+  // #206: the DOM is written once per animation frame, whatever the number of events (a frame is asked for even
+  // with no item changed: the typing line and the header follow the run too)
+  let frame = 0;
+  function drawSoon(ids) {
+    for (const id of ids) chat.pending.add(id);
+    if (frame) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      const due = [...chat.pending];
+      chat.pending.clear();
+      if (chat.runId && !chat.loading) draw(due);
+    });
   }
 
   const visible = () => !$c('#view-runchat').classList.contains('hidden');
@@ -651,7 +748,13 @@
     // the supervisor's look and the workflow agents' looks are customizable in Agents
     document.addEventListener('robots:changed', (e) => {
       if (!['supervisor', 'workflow-agents'].includes(e.detail?.name) || chat.loading || !chat.runId) return;
+      // #206: every avatar and robot drawn again in its new look
+      AVATARS.clear();
+      chat.html.clear();
+      chat.noteHtml = undefined;
       $c('#rc-messages').innerHTML = '';
+      $c('#rc-typing').innerHTML = '';
+      delete $c('#rc-typing').dataset.key;
       draw(chat.model.items.map((it) => it.id));
     });
     api.onEvent(onEvent);
