@@ -17,7 +17,7 @@ const DEFAULTS = (wf) => Object.fromEntries(Object.entries(wf.inputs || {}).filt
 
 // The develop turn's max_requests: the step's own value when it has one, else the developer agent's
 // (over the workflow's defaults), rendered in the run's scope for this complexity and visit of develop.
-function developBudget(file, { complexity, visit = 1 } = {}) {
+function developBudget(file, { complexity, visit = 1, output } = {}) {
   const wf = loadWorkflow(path.join(ROOT, '.craftorio', 'workflows', file));
   const develop = wf.steps.find((s) => s.id === 'develop');
   assert.equal(develop.agent, 'developer');
@@ -28,7 +28,7 @@ function developBudget(file, { complexity, visit = 1 } = {}) {
   if (complexity === undefined) delete inputs.complexity;
   else inputs.complexity = complexity;
   const steps = Object.fromEntries(wf.steps.map((s) => [s.id, { visits: 0, output: null, outputs: [] }]));
-  steps.develop = { visits: visit, output: visit > 1 ? { committed: true } : null, outputs: [] };
+  steps.develop = { visits: visit, output: output !== undefined ? output : (visit > 1 ? { committed: true } : null), outputs: [] };
   const text = render(String(raw), { inputs, steps, vars: {} }).trim();
   assert.match(text, /^\d+$/, `${file}: max_requests renders to a whole number (got "${text}")`);
   return Number(text);
@@ -56,5 +56,23 @@ for (const file of WORKFLOWS) {
     assert.equal(developBudget(file, { complexity: 3, visit: 3 }), 40);
     assert.equal(developBudget(file, { complexity: 0, visit: 2 }), 40);
     assert.equal(developBudget(file, { complexity: 1, visit: 2 }), 40);
+  });
+
+  // review round: cases the acceptance tests left open
+  test(`${file} (#236): a complexity given as text (--input complexity=4) reads as the number`, () => {
+    assert.equal(developBudget(file, { complexity: '2' }), 40);
+    assert.equal(developBudget(file, { complexity: '4' }), 60);
+    assert.equal(developBudget(file, { complexity: '0' }), 60, 'text "0" is unknown complexity');
+    assert.equal(developBudget(file, { complexity: '' }), 60, 'an empty value is unknown complexity');
+  });
+
+  test(`${file} (#236): a later step that delegates a fix to the developer (develop answered once) gets 40`, () => {
+    assert.equal(developBudget(file, { complexity: 5, visit: 1, output: { committed: true } }), 40);
+    assert.equal(developBudget(file, { complexity: 0, visit: 1, output: { committed: true } }), 40);
+  });
+
+  test(`${file} (#236): a first-visit turn cut by its budget continues with the complexity budget (no output yet)`, () => {
+    assert.equal(developBudget(file, { complexity: 4, visit: 1, output: null }), 60);
+    assert.equal(developBudget(file, { complexity: 2, visit: 1, output: null }), 40);
   });
 }
