@@ -44,6 +44,7 @@ The 24 suites:
 - `plan/documents`
 - `plan/inbox`
 - `plan/mockups`
+- `shell/exploratory`
 - `shell/language`
 - `shell/settings`
 - `shell/setup-and-clis`
@@ -61,6 +62,11 @@ not the feature file's). Cross-cutting files went to
 the suite of the screen they open first: the `ptbr` ones to `shell/language`, costs, the image
 viewer and live updates to `shell/shell-and-home`, the Codex model fallback and the terminal paste
 to `shell/setup-and-clis`.
+
+`shell/exploratory` (#222) is not a screen suite: it holds the `@exploratory` scenarios of
+`features/exploratory/` (the onboarding battery of [exploratory.md](exploratory.md)), run only by
+`npm run test:e2e:exploratory` at release, never in the default lanes. Its
+`budgetMinutes` is the suite's time budget (about 7 min with 4 workers, 10 allowed).
 
 ## The inventory: `npm run e2e:inventory`
 

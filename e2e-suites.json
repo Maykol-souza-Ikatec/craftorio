@@ -193,6 +193,20 @@
     },
     {
       "front": "shell",
+      "suite": "exploratory",
+      "budgetMinutes": 10,
+      "features": [
+        "features/exploratory/after-onboarding.feature",
+        "features/exploratory/paths.feature",
+        "features/exploratory/settings.feature",
+        "features/exploratory/setup.feature"
+      ],
+      "sources": [
+        "scripts/exploratory/**"
+      ]
+    },
+    {
+      "front": "shell",
       "suite": "language",
       "folder": "features/language",
       "sources": [

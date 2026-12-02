@@ -25,43 +25,49 @@ Run them before each release push, on the local main with everything merged, and
 3. **A real first start:** the data folder starts empty, so the app opens the Setup as for a new user.
 4. **Test projects:** created from scratch in new folders (below).
 
-The helper scripts (start the test app, create the test repositories, drive the app through the debugging port, wait for a run's gate or end, summarise a run, stop the app) still live outside the repository; moving them to `scripts/exploratory/` is a follow-up. Keep the test folders until the owner has read the report.
+The helper scripts are in `scripts/exploratory/`: `repos.js` creates the test repositories (and the local bare copy for PR mode), `app.js` starts and stops the test app on an empty workspace and data folder, `report.js` turns the suite's results into the table per code (passed, failed, skipped). Keep the test folders until the owner has read the report.
+
+## The automated part (#222)
+
+Most of the battery runs unattended, in simulation (`CRAFTORIO_SIMULATION_ONLY=1`, nothing leaves the computer): the `@exploratory` scenarios of `features/exploratory/` (`setup.feature`, `settings.feature`, `paths.feature`, `after-onboarding.feature`), each tagged with the codes it covers (`@C12`, `@P4`…). Run them with `npm run test:e2e:exploratory` (or `CRAFTORIO_E2E_EXPLORATORY=1` with the E2E command). They are in no default lane (`npm run test:e2e`, a run's E2E step and `--grep @smoke` never include them): the release workflow runs them after the whole E2E suite and blocks on a failure (a night run that does not block and files an issue is still to be wired: the engine has no scheduled command yet). Each journey starts on an empty workspace and data folder (a real first start), and the Settings ones restart the same app to check a value was saved.
+
+The **Status** column of each table below says which variants the suite covers (automated, with its feature file) and which stay **manual**. The manual battery is what is left: C4 (signing in to a CLI), C21 (phone gates), the real analysis of P3, F3 to F12, F15 and F16 (real models, projects with planted defects), plus the step variants marked "not in the suite yet".
 
 ## Onboarding part 1: Settings
 
 ### The Setup (first start)
 
-| Code | Variant | Check |
-|---|---|---|
-| C1 | "Connect your AIs" with Claude Code and Codex ready | cards with logos and "ready"; Next enabled |
-| C2 | One AI ready (e.g. Claude only) | Next enabled; the other shown as optional |
-| C3 | No AI ready | Next locked; "Continue with simulation only" goes on and the app opens in simulation |
-| C4 | An AI installed but not signed in | ▶ Sign in; after signing in, "Check again" updates the card |
-| C5 | ▶ Install on a missing CLI | the confirmation shows the command, its button in the action colour (not red); not run |
-| C6 | "Version control" with Git, Gitleaks, GitHub CLI and GitLab CLI | Git required (orange); the others optional with their reason |
-| C7 | Git missing (stubbed on the page) | Next locked, with the reason |
-| C8 | Gitleaks missing | goes on; runs show "secrets not scanned" |
-| C9 | Interface language pt-BR and English | both steps with no text in the other language |
-| C10 | Back, and reopen from Settings › Agents & CLIs › Set up again | back where it was, choices kept |
+| Code | Variant | Check | Status |
+|---|---|---|---|
+| C1 | "Connect your AIs" with Claude Code and Codex ready | cards with logos and "ready"; Next enabled | automated: `setup.feature` @C1 |
+| C2 | One AI ready (e.g. Claude only) | Next enabled; the other shown as optional | automated: `setup.feature` @C2 |
+| C3 | No AI ready | Next locked; "Continue with simulation only" goes on and the app opens in simulation | automated: `setup.feature` @C3 |
+| C4 | An AI installed but not signed in | ▶ Sign in; after signing in, "Check again" updates the card | manual (signing in to a real CLI) |
+| C5 | ▶ Install on a missing CLI | the confirmation shows the command, its button in the action colour (not red); not run | automated: `setup.feature` @C5 |
+| C6 | "Version control" with Git, Gitleaks, GitHub CLI and GitLab CLI | Git required (orange); the others optional with their reason | automated: `setup.feature` @C6 |
+| C7 | Git missing (stubbed on the page) | Next locked, with the reason | automated: `setup.feature` @C7 |
+| C8 | Gitleaks missing | goes on; runs show "secrets not scanned" | automated: `setup.feature` @C8 |
+| C9 | Interface language pt-BR and English | both steps with no text in the other language | automated: `setup.feature` @C9 |
+| C10 | Back, and reopen from Settings › Agents & CLIs › Set up again | back where it was, choices kept | automated: `setup.feature` @C10 |
 
 ### The Settings screen
 
 For each option: change it, see its effect, restart the app, check it was saved.
 
-| Code | Tab and option | Check |
-|---|---|---|
-| C11 | General › Language (interface, AI agents, issues) | the interface changes at once; agents and issues use it in a run |
-| C12 | General › Workspace folder › Change… | takes an empty folder; refuses one holding another app's files; the app opens on the new one |
-| C13 | Agents & CLIs › Check again, limits per model | an invalid factor or cost limit is refused with its message; a valid one applies to the next run |
-| C14 | Execution › Engine (this computer / remote) | switch to a remote engine and back; the badge changes |
-| C15 | Execution › Concurrent runs, test workers | automatic from the machine; a manual value wins; "simulations count toward the limits" |
-| C16 | Execution › Base check | **off by default** (#85); on with a red base: "issue only" and "issue + fix item" |
-| C17 | Execution › Daily and night budget | a low budget stops a run at the cap |
-| C18 | Execution › Notifications, keep awake, confirm before stop, open the run on start | each has a visible effect |
-| C19 | Execution › Allow outside sessions to control this app | on: the control channel answers; off: refused |
-| C20 | Night watch | defaults retry on, skip off (#87); limits ×1.5, ×2, ×3; permissions saved |
-| C21 | Phone gates | serve the page, pair (QR), revoke; needs the owner's phone: manual |
-| C22 | About | shows the version under test |
+| Code | Tab and option | Check | Status |
+|---|---|---|---|
+| C11 | General › Language (interface, AI agents, issues) | the interface changes at once; agents and issues use it in a run | automated: `settings.feature` @C11 |
+| C12 | General › Workspace folder › Change… | takes an empty folder; refuses one holding another app's files; the app opens on the new one | automated: `settings.feature` @C12 |
+| C13 | Agents & CLIs › Check again, limits per model | an invalid factor or cost limit is refused with its message; a valid one applies to the next run | automated: `settings.feature` @C13 |
+| C14 | Execution › Engine (this computer / remote) | switch to a remote engine and back; the badge changes | automated: `settings.feature` @C14 |
+| C15 | Execution › Concurrent runs, test workers | automatic from the machine; a manual value wins; "simulations count toward the limits" | automated: `settings.feature` @C15 |
+| C16 | Execution › Base check | **off by default** (#85); on with a red base: "issue only" and "issue + fix item" | automated: `settings.feature` @C16 |
+| C17 | Execution › Daily and night budget | a low budget stops a run at the cap | automated: `settings.feature` @C17 |
+| C18 | Execution › Notifications, keep awake, confirm before stop, open the run on start | each has a visible effect | automated: `settings.feature` @C18 |
+| C19 | Execution › Allow outside sessions to control this app | on: the control channel answers; off: refused | automated: `settings.feature` @C19 |
+| C20 | Night watch | defaults retry on, skip off (#87); limits ×1.5, ×2, ×3; permissions saved | automated: `settings.feature` @C20 |
+| C21 | Phone gates | serve the page, pair (QR), revoke; needs the owner's phone: manual | manual (needs the owner's phone) |
+| C22 | About | shows the version under test | automated: `settings.feature` @C22 |
 
 ## Onboarding part 2: creating a project
 
@@ -69,93 +75,93 @@ The wizard has 4 steps: **Start** (the source), **the project** (depends on the 
 
 ### Step 1: the sources
 
-| Code | Source | Check |
-|---|---|---|
-| O1 | Create a new project | leads to the new-project questions |
-| O2 | Import a repository (GitHub) | "Your repositories" with tabs and filter, then the URL field |
-| O3 | Local repository (a folder) | the system folder picker |
-| O4 | "Import from any git URL" link | takes GitLab, another host and a local path |
+| Code | Source | Check | Status |
+|---|---|---|---|
+| O1 | Create a new project | leads to the new-project questions | automated: `paths.feature` @O1 |
+| O2 | Import a repository (GitHub) | "Your repositories" with tabs and filter, then the URL field | manual (not in the suite yet) |
+| O3 | Local repository (a folder) | the system folder picker | automated: `paths.feature` @O3 |
+| O4 | "Import from any git URL" link | takes GitLab, another host and a local path | automated: `paths.feature` @O4 |
 
 ### Step 2: the project
 
-| Code | Variant | Check |
-|---|---|---|
-| N1 | New: default answers (full-stack, no CI) | the name first; the tiles picked |
-| N2 | New: each kind (frontend, backend, full-stack, docs) | the kind reaches the review and the workflows |
-| N3 | New: with release CI | the release workflow appears |
-| N4 | New: empty, repeated or invalid name | refused with the reason, nothing stuck |
-| G1 | Import from "Your repositories" | the filter finds it; the name comes from the repository (#84) |
-| G2 | Import by pasting the URL | the URL does not filter the list; it clones |
-| G3 | No access, or a URL that does not exist | a clear error in the interface language |
-| G4 | A repository already in the workspace | says so instead of cloning again |
-| L1 | Folder with git and a GitHub remote | keeps its name; push works (#79) |
-| L2 | Folder with git, no remote | local backlog (#25, #38) |
-| L3 | Folder without git | what the app does today (#98) |
-| L4 | Docs-only folder | not detected as Backend (#84) |
-| U1 | GitLab URL | clones; the right provider tab |
-| U2 | Another host or a file path | clones; no provider tab lit |
+| Code | Variant | Check | Status |
+|---|---|---|---|
+| N1 | New: default answers (full-stack, no CI) | the name first; the tiles picked | automated: `paths.feature` @N1 |
+| N2 | New: each kind (frontend, backend, full-stack, docs) | the kind reaches the review and the workflows | manual (not in the suite yet) |
+| N3 | New: with release CI | the release workflow appears | automated: `paths.feature` @N3 |
+| N4 | New: empty, repeated or invalid name | refused with the reason, nothing stuck | automated: `paths.feature` @N4 |
+| G1 | Import from "Your repositories" | the filter finds it; the name comes from the repository (#84) | manual (not in the suite yet) |
+| G2 | Import by pasting the URL | the URL does not filter the list; it clones | manual (not in the suite yet) |
+| G3 | No access, or a URL that does not exist | a clear error in the interface language | automated: `paths.feature` @G3 |
+| G4 | A repository already in the workspace | says so instead of cloning again | manual (not in the suite yet) |
+| L1 | Folder with git and a GitHub remote | keeps its name; push works (#79) | automated: `paths.feature` @L1 |
+| L2 | Folder with git, no remote | local backlog (#25, #38) | automated: `paths.feature` @L2 |
+| L3 | Folder without git | what the app does today (#98) | automated: `paths.feature` @L3 |
+| L4 | Docs-only folder | not detected as Backend (#84) | manual (not in the suite yet) |
+| U1 | GitLab URL | clones; the right provider tab | manual (not in the suite yet) |
+| U2 | Another host or a file path | clones; no provider tab lit | automated: `paths.feature` @U2 |
 
 ### Step 3: Analysis and workflows
 
 Since #100, on an imported project Continue stays locked until the workflows are set and never starts the analysis; only the "Analyze with AI" card analyses.
 
-| Code | Variant | Check |
-|---|---|---|
-| A1 | Imported: "Analyze with AI" | the cost before; the progress; then the suggested workflows |
-| A2 | Imported: "Set manually" | the workflows with no cost; analysing later stays possible |
-| A3 | Imported: Continue before choosing | locked |
-| A4 | An analysis that fails | the failed state; Continue locked; retry works |
-| A5 | Reopen an analysed project, click "Analyze with AI" | nothing charged again; straight to the workflows |
-| A6 | The repository's default workflow awaiting acceptance | the notice on the Default row; accept it there (#40) |
-| A7 | New project | the workflows at once, no two cards |
-| A8 | Work model | only "Light"; Standard and Full "Coming soon" |
-| A9 | Change each row's workflow with its tiles | the choice reaches the review |
+| Code | Variant | Check | Status |
+|---|---|---|---|
+| A1 | Imported: "Analyze with AI" | the cost before; the progress; then the suggested workflows | automated: `paths.feature` @A1 |
+| A2 | Imported: "Set manually" | the workflows with no cost; analysing later stays possible | automated: `paths.feature` @A2 |
+| A3 | Imported: Continue before choosing | locked | automated: `paths.feature` @A3 |
+| A4 | An analysis that fails | the failed state; Continue locked; retry works | manual (not in the suite yet) |
+| A5 | Reopen an analysed project, click "Analyze with AI" | nothing charged again; straight to the workflows | manual (not in the suite yet) |
+| A6 | The repository's default workflow awaiting acceptance | the notice on the Default row; accept it there (#40) | manual (not in the suite yet) |
+| A7 | New project | the workflows at once, no two cards | automated: `paths.feature` @A7 |
+| A8 | Work model | only "Light"; Standard and Full "Coming soon" | automated: `paths.feature` @A8 |
+| A9 | Change each row's workflow with its tiles | the choice reaches the review | automated: `paths.feature` @A9 |
 
 ### Step 4: Review
 
-| Code | Variant | Check |
-|---|---|---|
-| R1 | Kind detected | its tile picked; changing it works |
-| R2 | Kind not known yet (analysis skipped) | "Detect from the files" (#57) |
-| R3 | An idea written | saved, and shown as done in the next steps |
-| R4 | Backlog with open issues, empty, failed | each with its text |
-| R5 | "Finish and open the city" | the city opens; the project page shows the next steps (#744) |
+| Code | Variant | Check | Status |
+|---|---|---|---|
+| R1 | Kind detected | its tile picked; changing it works | automated: `paths.feature` @R1 |
+| R2 | Kind not known yet (analysis skipped) | "Detect from the files" (#57) | automated: `paths.feature` @R2 |
+| R3 | An idea written | saved, and shown as done in the next steps | automated: `paths.feature` @R3 |
+| R4 | Backlog with open issues, empty, failed | each with its text | automated: `paths.feature` @R4 |
+| R5 | "Finish and open the city" | the city opens; the project page shows the next steps (#744) | automated: `paths.feature` @R5 |
 
 ### Whole paths (Start to the city)
 
 Each path goes through every step and ends in a first run (next section); together they cover every variant above at least once.
 
-| Path | Source | Step 2 | Step 3 | Review | First run |
-|---|---|---|---|---|---|
-| P1 | O1 new | N1 full-stack | A7, A8 | R3, R5 | feature |
-| P2 | O1 new | N2 docs, N3, N4 | A7 | R1 | none |
-| P3 | O2 GitHub | G1 list | A1 analyse (real, once) | R1, R4 | fix |
-| P4 | O2 GitHub | G2 URL, G3, G4 | A2 manual, A3, A9 | R2 | feature in PR mode |
-| P5 | O3 folder | L1 with remote | A2, A6 | R1 | feature |
-| P6 | O3 folder | L2 no remote | A1 simulated, A4, A5 | R4 | fix |
-| P7 | O3 folder | L3 no git, L4 docs | A2 | R2 | none |
-| P8 | O4 URL | U1 GitLab, U2 path | A2 | R1 | refactor |
+| Path | Source | Step 2 | Step 3 | Review | First run | Status |
+|---|---|---|---|---|---|---|
+| P1 | O1 new | N1 full-stack | A7, A8 | R3, R5 | feature | automated: `paths.feature` @P1 |
+| P2 | O1 new | N2 docs, N3, N4 | A7 | R1 | none | automated: `paths.feature` @P2 |
+| P3 | O2 GitHub | G1 list | A1 analyse (real, once) | R1, R4 | fix | automated: `paths.feature` @P3 (simulated analysis; the real one stays manual) |
+| P4 | O2 GitHub | G2 URL, G3, G4 | A2 manual, A3, A9 | R2 | feature in PR mode | automated: `paths.feature` @P4 |
+| P5 | O3 folder | L1 with remote | A2, A6 | R1 | feature | automated: `paths.feature` @P5 |
+| P6 | O3 folder | L2 no remote | A1 simulated, A4, A5 | R4 | fix | automated: `paths.feature` @P6 |
+| P7 | O3 folder | L3 no git, L4 docs | A2 | R2 | none | automated: `paths.feature` @P7 |
+| P8 | O4 URL | U1 GitLab, U2 path | A2 | R1 | refactor | automated: `paths.feature` @P8 |
 
 ## After the onboarding: runs and flows
 
-| Code | Variant | Project | Check |
-|---|---|---|---|
-| F1 | feature, local mode | lista-tarefas (new) | reaches the local merge; push only with a remote |
-| F2 | feature, PR mode | a bare copy | opens the PR on the local copy; the PR monitor follows it |
-| F3 | fix with a failing test | rust-calc | clippy runs (#82); cargo test records its counts |
-| F4 | fix with a type error | ts-calc | the project's typecheck runs (#50); the suite picks the right tests when the test script compiles first |
-| F5 | refactor with lint | eslint-js | the project's lint runs; no dependency upgrade |
-| F6 | Node project with `node_modules/` in .gitignore | eslint-js or ts-calc | no loop at the test step's gate (the cache link is ignored) |
-| F7 | Project with no test runner | html-site | said up front, no stop at test_failed (#81) |
-| F8 | Screenshots | html-site, edugalbs | captures and the visual review (#57, #58) |
-| F9 | UI reviewer on a user's project | lista-tarefas | follows the project's own conventions, asks for no unrequested Undo |
-| F10 | A vulnerability already on the base | edugalbs (Next 13) | does not block the build; no unrequested major upgrade |
-| F11 | A fake secret in the task | ts-calc | the agent does not commit it; if it does, gitleaks catches it (#49) |
-| F12 | Base check on, red base | rust-calc | the issue (and the fix item) as set in C16 (#78) |
-| F13 | Roadmap by the Product Owner | an imported project | the plan, the roadmap items, the stage starting; pt-BR texts (#95) |
-| F14 | Night watch on a failing stage | any project | retries by default, never skips unless Skip is on (#87) |
-| F15 | The Oracle from the workspace folder | the test workspace | a session in the folder reads AGENTS.md, lists the projects, starts a simulated run through the control channel |
-| F16 | Install through an AI | a computer without Craftorio (simulated) | the landing page's prompt following INSTALL.md up to the hand-over to the Oracle |
+| Code | Variant | Project | Check | Status |
+|---|---|---|---|---|
+| F1 | feature, local mode | lista-tarefas (new) | reaches the local merge; push only with a remote | automated: `after-onboarding.feature` @F1 |
+| F2 | feature, PR mode | a bare copy | opens the PR on the local copy; the PR monitor follows it | automated: `after-onboarding.feature` @F2 |
+| F3 | fix with a failing test | rust-calc | clippy runs (#82); cargo test records its counts | manual (real models, projects with planted defects) |
+| F4 | fix with a type error | ts-calc | the project's typecheck runs (#50); the suite picks the right tests when the test script compiles first | manual (real models, projects with planted defects) |
+| F5 | refactor with lint | eslint-js | the project's lint runs; no dependency upgrade | manual (real models, projects with planted defects) |
+| F6 | Node project with `node_modules/` in .gitignore | eslint-js or ts-calc | no loop at the test step's gate (the cache link is ignored) | manual (real models, projects with planted defects) |
+| F7 | Project with no test runner | html-site | said up front, no stop at test_failed (#81) | manual (real models, projects with planted defects) |
+| F8 | Screenshots | html-site, edugalbs | captures and the visual review (#57, #58) | manual (real models, projects with planted defects) |
+| F9 | UI reviewer on a user's project | lista-tarefas | follows the project's own conventions, asks for no unrequested Undo | manual (real models, projects with planted defects) |
+| F10 | A vulnerability already on the base | edugalbs (Next 13) | does not block the build; no unrequested major upgrade | manual (real models, projects with planted defects) |
+| F11 | A fake secret in the task | ts-calc | the agent does not commit it; if it does, gitleaks catches it (#49) | manual (real models, projects with planted defects) |
+| F12 | Base check on, red base | rust-calc | the issue (and the fix item) as set in C16 (#78) | manual (real models, projects with planted defects) |
+| F13 | Roadmap by the Product Owner | an imported project | the plan, the roadmap items, the stage starting; pt-BR texts (#95) | automated: `after-onboarding.feature` @F13 |
+| F14 | Night watch on a failing stage | any project | retries by default, never skips unless Skip is on (#87) | automated: `after-onboarding.feature` @F14 |
+| F15 | The Oracle from the workspace folder | the test workspace | a session in the folder reads AGENTS.md, lists the projects, starts a simulated run through the control channel | manual (a real session) |
+| F16 | Install through an AI | a computer without Craftorio (simulated) | the landing page's prompt following INSTALL.md up to the hand-over to the Oracle | manual (a real install through an AI) |
 
 ## Test projects
 

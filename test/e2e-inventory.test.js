@@ -263,11 +263,11 @@ const SUITE_IDS = [
   'analyser/security', 'build/artifacts', 'build/backlog', 'build/product-owner', 'build/project-wizard',
   'build/projects', 'build/releases', 'build/roadmap', 'build/run', 'build/run-pull-requests',
   'build/runs-list', 'build/workflows', 'plan/discovery', 'plan/documents', 'plan/inbox', 'plan/mockups',
-  'shell/language', 'shell/settings', 'shell/setup-and-clis', 'shell/shell-and-home',
+  'shell/exploratory', 'shell/language', 'shell/settings', 'shell/setup-and-clis', 'shell/shell-and-home',
 ];
 const readSuites = () => JSON.parse(fs.readFileSync(path.join(ROOT, 'e2e-suites.json'), 'utf8')).suites;
 
-test('#216 e2e-suites.json has the 24 screen suites, each with its source globs', () => {
+test('#216 e2e-suites.json has the 24 screen suites and the exploratory suite (#222), each with its source globs', () => {
   const suites = readSuites();
   assert.deepEqual(suites.map((s) => `${s.front}/${s.suite}`).sort(), SUITE_IDS);
   for (const s of suites) {

@@ -67,7 +67,9 @@ test('release workflow: the last green suite leads through the secret scan (#49)
   const wf = load();
   const review = reviewOf(wf);
   const passOf = (id) => (stepById(wf, id).transitions || []).filter((t) => /pass/.test(String(t.when)));
-  assert.deepEqual(passOf('e2e').map((t) => t.goto), ['secret_scan'], 'a green e2e suite goes to the secret scan');
+  // #222: a green e2e suite goes to the exploratory suite, or to the scan when the project has none
+  assert.deepEqual(passOf('e2e').map((t) => t.goto), ['secret_scan', 'exploratory'], 'a green e2e suite goes to the exploratory suite (or the scan with exploratory_suite skip)');
+  assert.deepEqual(passOf('exploratory').map((t) => t.goto), ['secret_scan'], 'a green exploratory suite goes to the secret scan');
   assert.deepEqual(passOf('unit').filter((t) => /skip/.test(String(t.when))).map((t) => t.goto), ['secret_scan'], 'a green unit suite with e2e_suite skip goes to the secret scan');
   // the scan passed or skipped: the release summary after a fix or a second round of a suite, else straight to ship
   const afterScan = (output, visits) => stepById(wf, 'secret_scan').transitions.find((t) => evalExpr(String(t.when), { output, vars: {}, steps: visits })).goto;

@@ -265,7 +265,7 @@ test('loadWorkflow accepts ship: only on a human gate nobody else answers (#260)
 test('release.yaml: its suites never wave a failure through as failing on the base too, and a project without an E2E suite skips it (#260)', () => {
   const wf = loadWorkflow(path.join(__dirname, '..', '..', '..', '..', 'workflows', 'release.yaml'));
   const suites = wf.steps.filter((s) => s.type === 'suite');
-  assert.deepEqual(suites.map((s) => [s.id, s.base_check]), [['unit', false], ['e2e', false]]);
+  assert.deepEqual(suites.map((s) => [s.id, s.base_check]), [['unit', false], ['e2e', false], ['exploratory', false]]);
   // #49: the green unit suite goes to the secret scan, which leads to the release summary after a fix (#290), else to ship
   const unit = suites[0];
   const skip = unit.transitions.find((t) => /inputs\.e2e_suite == 'skip'/.test(t.when) && t.goto === 'secret_scan');

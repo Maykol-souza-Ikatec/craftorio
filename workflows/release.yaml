@@ -53,6 +53,9 @@
 #           keeps the whole rerun. Each round's output records its commit (`suite_scope` shows it).
 #           Both suites run with `base_check: false`: the worktree is the base, so nothing that
 #           fails there is "pre-existing".
+#    exploratory: a suite step after a green e2e (#222): the exploratory suite (`exploratory_command`,
+#           default npm run test:e2e:exploratory; skipped with `exploratory_suite: skip`, set by the
+#           Releases screen for a project without that script). Red goes to fix like the other suites.
 # 2b. secret_scan (#49): no agent; gitleaks on the commits since the product's last tag (the whole history
 #           without one), once the suites are green. A finding goes to fix at most twice, then to your
 #           gate secret_found; not installed or off: the Ship gate says "secrets not scanned".
@@ -134,6 +137,21 @@ inputs:
     default: ""
     show_if: "e2e_suite == 'run'"
     description: "The command that runs the whole E2E suite, run by the orchestrator (no agent). Empty: the project's own (its run defaults), else npm run test:e2e. After a fix, its failed feature files are passed to it first (npm/pnpm/yarn run <script>), then the whole suite."
+  # #222: the exploratory suite after the whole E2E suite (Craftorio: the onboarding battery in simulation)
+  exploratory_suite:
+    label: "Exploratory suite"
+    type: string
+    enum: [run, skip]
+    default: run
+    options: { run: Run, skip: "Skip (the project has none)" }
+    show_if: "e2e_suite == 'run'"
+    description: "Runs the exploratory E2E suite once the whole E2E suite is green; a failure blocks the release. Skip for a project without one."
+  exploratory_command:
+    label: "Exploratory command"
+    type: string
+    default: ""
+    show_if: "e2e_suite == 'run' and exploratory_suite == 'run'"
+    description: "The command that runs the exploratory suite. Empty: npm run test:e2e:exploratory."
   build_command:
     label: "Build command"
     type: string
@@ -290,7 +308,7 @@ agents:
 
 groups:
   - name: Regression
-    steps: [version, notes, unit, e2e, suite_blocked, secret_scan, secret_found, secret_scan_error]
+    steps: [version, notes, unit, e2e, exploratory, suite_blocked, secret_scan, secret_found, secret_scan_error]
   - name: Fix
     steps: [fix, regression_failed]
   - name: Ship
@@ -364,14 +382,38 @@ steps:
     timeout: "{{ inputs.time_budget_minutes }}m"
     base_check: false
     transitions:
-      - when: "output.status == 'pass'"
+      # a project without the exploratory suite (exploratory_suite: skip): the whole E2E suite decides
+      - when: "output.status == 'pass' and inputs.exploratory_suite == 'skip'"
         goto: secret_scan
+      - when: "output.status == 'pass'"
+        goto: exploratory
       - when: "output.status == 'blocked'"
         goto: suite_blocked
         set: { red_suite: e2e }
       - when: "output.status == 'fail'"
         goto: fix
         set: { red_suite: e2e }
+        max_visits: "{{ inputs.max_rounds }}"
+        on_exhausted: regression_failed
+
+  # #222: the exploratory suite (the owner's onboarding battery as @exploratory scenarios, simulation
+  # only), once the whole E2E suite is green: it never runs in a run's E2E step, only here (and at night).
+  # A failure blocks the release like any red suite: it goes to the fix round.
+  - id: exploratory
+    display: Exploratory scenarios
+    type: suite
+    command: '{{ inputs.exploratory_command or "npm run test:e2e:exploratory" }}'
+    timeout: "{{ inputs.time_budget_minutes }}m"
+    base_check: false
+    transitions:
+      - when: "output.status == 'pass'"
+        goto: secret_scan
+      - when: "output.status == 'blocked'"
+        goto: suite_blocked
+        set: { red_suite: exploratory }
+      - when: "output.status == 'fail'"
+        goto: fix
+        set: { red_suite: exploratory }
         max_visits: "{{ inputs.max_rounds }}"
         on_exhausted: regression_failed
 
@@ -394,7 +436,7 @@ steps:
         goto: secret_found
       # passed or skipped: after a fix or a second round of a suite, the release summary first (#290); one
       # green round of each suite: nothing to review
-      - when: "steps.fix.visits or steps.unit.visits > 1 or (steps.e2e and steps.e2e.visits > 1)"
+      - when: "steps.fix.visits or steps.unit.visits > 1 or (steps.e2e and steps.e2e.visits > 1) or (steps.exploratory and steps.exploratory.visits > 1)"
         goto: review
         set: &secrets_scanned { secret_returns: "0" }
       - when: "true"
@@ -438,6 +480,10 @@ steps:
       {{ steps.e2e.output | suite_failures }}
       Its whole output: {{ run_dir }}/{{ steps.e2e.output.log }} (read the failures from it, not the whole file); the
       failed scenarios' traces and screenshots are where the project's E2E config writes them.
+      {% elif vars.red_suite == 'exploratory' %}The exploratory suite (`{{ steps.exploratory.output.command }}`, round {{ steps.exploratory.visits }}: the onboarding battery in simulation, docs/agents/testing/exploratory.md) fails: {{ steps.exploratory.output.message }}
+      {{ steps.exploratory.output | suite_failures }}
+      Its whole output: {{ run_dir }}/{{ steps.exploratory.output.log }} (read the failures from it, not the whole file); each
+      scenario's tags name the battery codes it covers (@C12, @P4…).
       {% else %}The whole unit suite (`{{ steps.unit.output.command }}`, round {{ steps.unit.visits }}) fails: {{ steps.unit.output.message }}
       {{ steps.unit.output | suite_failures }}
       Its whole output: {{ run_dir }}/{{ steps.unit.output.log }} (read the failures from it, not the whole file).
@@ -701,8 +747,11 @@ steps:
     type: human_approval
     kind: escalation   # the supervisor on call tries first
     message: |
-      The {{ 'E2E' if vars.red_suite == 'e2e' else 'unit' }} suite still fails after {{ inputs.max_rounds }} fix round(s): {{ steps.e2e.output.message if vars.red_suite == 'e2e' else steps.unit.output.message }}
+      {% if vars.red_suite == 'exploratory' %}The exploratory suite still fails after {{ inputs.max_rounds }} fix round(s): {{ steps.exploratory.output.message }}
+      Log: {{ run_dir }}/{{ steps.exploratory.output.log }}
+      {% else %}The {{ 'E2E' if vars.red_suite == 'e2e' else 'unit' }} suite still fails after {{ inputs.max_rounds }} fix round(s): {{ steps.e2e.output.message if vars.red_suite == 'e2e' else steps.unit.output.message }}
       Log: {{ run_dir }}/{{ steps.e2e.output.log if vars.red_suite == 'e2e' else steps.unit.output.log }}
+      {% endif %}
       {% if steps.fix.output %}The developer's last fix: {{ steps.fix.output.summary }}{% endif %}
       Approve: one more fix round. Reject: stop the run as failed (nothing is pushed; its branch keeps the work to resume it).
     transitions:
@@ -717,8 +766,11 @@ steps:
     type: human_approval
     kind: escalation   # the supervisor on call tries first
     message: |
-      The {{ 'E2E' if vars.red_suite == 'e2e' else 'unit' }} suite could not run: {{ (steps.e2e.output.reason or steps.e2e.output.message) if vars.red_suite == 'e2e' else (steps.unit.output.reason or steps.unit.output.message) }}
+      {% if vars.red_suite == 'exploratory' %}The exploratory suite could not run: {{ steps.exploratory.output.reason or steps.exploratory.output.message }}
+      Log: {{ run_dir }}/{{ steps.exploratory.output.log }}
+      {% else %}The {{ 'E2E' if vars.red_suite == 'e2e' else 'unit' }} suite could not run: {{ (steps.e2e.output.reason or steps.e2e.output.message) if vars.red_suite == 'e2e' else (steps.unit.output.reason or steps.unit.output.message) }}
       Log: {{ run_dir }}/{{ steps.e2e.output.log if vars.red_suite == 'e2e' else steps.unit.output.log }}
+      {% endif %}
       Approve: run both suites again (after you fixed the environment). Reject: stop the run as failed (nothing is pushed).
     transitions:
       - when: "approved"

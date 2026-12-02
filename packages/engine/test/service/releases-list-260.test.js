@@ -125,6 +125,8 @@ test('a cut line whose release run was held pauses the roadmap; Resume checks th
   // the project folder has no test:e2e script: the release run skips the E2E suite
   const release = api['runs:active']().find((r) => r.file === 'release.yaml');
   assert.equal(release.inputs.e2e_suite, 'skip');
+  // #222: nor a test:e2e:exploratory script: the exploratory suite is skipped too
+  assert.equal(release.inputs.exploratory_suite, 'skip');
   assert.equal(release.inputs.version, 'v1.0');
 });
 
