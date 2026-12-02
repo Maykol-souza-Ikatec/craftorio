@@ -58,7 +58,11 @@ function runStations(v) {
   const r = v?.run;
   if (!r || typeof RunProgress?.pipeline !== 'function') return [];
   const wf = (state.workflows || []).find((w) => w.file === r.file || w.name === r.workflow) || null;
-  const steps = wf?.steps?.length ? wf.steps : [...(v.steps?.values() || [])].map((s) => ({ id: s.id, type: s.type }));
+  // the workflow as installed, else the steps its workflow.started recorded, else (#209: a workflow the
+  // workspace does not have, as the Roadmap lane draws it) the steps of its trail, with its recorded groups
+  const recorded = [...(v.steps?.values() || [])].map((s) => ({ id: s.id, type: s.type }));
+  const trailed = [...new Map((v.trail?.steps || []).map((e) => [e.step, { id: e.step, type: e.type }])).values()];
+  const steps = wf?.steps?.length ? wf.steps : recorded.length ? recorded : trailed;
   if (!steps.length) return [];
   const groups = wf?.groups?.length ? wf.groups : v.groups || [];
   const mode = r.inputs?.validation ?? r.inputs?.mode ?? null;

@@ -771,11 +771,12 @@ async function hydrateRun(runId) {
   }
   for (const ev of replay) reduceEvent(ev, false);
   // a past run still "running" after its events: in progress in the engine after all (followed
-  // from now on), or it ended with the app (interrupted, no gate)
+  // from now on), alive in another app window or a terminal (its row's runningElsewhere, #112, #209:
+  // read-only here, still running), or it ended with the app (interrupted, no gate)
   if (v.past && v.run?.status === 'running') {
     let active = [];
     try { active = (await api.listActiveRuns?.()) || []; } catch { /* treated as not active */ }
-    if (active.some((a) => a.runId === runId)) { v.past = false; loadActiveRuns(); } else { v.run.status = 'interrupted'; v.approvals.clear(); }
+    if (active.some((a) => a.runId === runId)) { v.past = false; loadActiveRuns(); } else if (!(await runningElsewhere(runId))) { v.run.status = 'interrupted'; v.approvals.clear(); }
   }
   // the gates it still waits at say so, as when they were asked (the badge and gate card read v.approvals)
   const shown = (state.view === 'run' && state.runId === runId) || window.duoShowsRun?.(runId) || window.arenaShowsRun?.(runId) || window.runChatShowsRun?.(runId);
@@ -784,6 +785,15 @@ async function hydrateRun(runId) {
   }
   renderRunListsSoon();
   scheduleRender();
+}
+
+// The { pid, host } of another live process that runs this run (its run row's runningElsewhere, as the
+// run chat reads it), null when none or when the run list cannot be read (the run reads as interrupted).
+async function runningElsewhere(runId) {
+  try {
+    const [row] = (await api.listRuns?.({ ids: [runId] }))?.runs || [];
+    return (row?.status === 'running' && row.runningElsewhere) || null;
+  } catch { return null; }
 }
 
 // Workflow, project and issue of a run, from workflow.started or from runs:active.
