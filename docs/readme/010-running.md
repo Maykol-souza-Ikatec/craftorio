@@ -21,7 +21,7 @@ stepper of two steps you can leave at any time with **Skip** (Esc):
    the project you just added.
 
 Runs are real by default and use your own CLI subscriptions or credits; Start says so before a run
-begins. To see a whole flow for free, turn the simulation on in Settings › Execution › **Developer
+begins. To see a whole flow for free, turn the simulation on in Settings › Execution › **Simulation
 mode**: Start then shows its Simulation checkbox.
 
 Finish or Skip records `setupDone` in `settings.json`, so Setup does not open by itself again;
