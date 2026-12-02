@@ -480,7 +480,14 @@ function prCache({ reader, ttlMs = 5 * 60 * 1000, now = Date.now } = {}) {
 // pullListCommand / parsePulls (no LLM), grouped by what it needs: needYou (ready, conflict, changes requested),
 // waiting (CI running, someone else's review) and others (Dependabot, no run). A stack (#807: a PR whose base is
 // another listed PR's head) stays together, bottom first, in its bottom PR's group; only the bottom one merges.
+// #225: merged and closed PRs too (a state), filters, paging and the counts per state; each PR says its group and
+// what it waits for (next); the open state keeps the groups above.
+// PULL_LIMIT: a page of open PRs (the groups need them all); PAGE_LIMIT: a page of merged / closed ones;
+// COUNT_LIMIT: the most PRs the counts read
 const PULL_LIMIT = 100;
+const PAGE_LIMIT = 30;
+const COUNT_LIMIT = 1000;
+const PULL_STATES = ['open', 'merged', 'closed'];
 const DEPENDABOT = /dependabot/i;
 const emptyGroups = () => ({ needYou: [], waiting: [], others: [] });
 const urlKey = (url) => String(url || '').trim().replace(/\/+$/, '').toLowerCase();
@@ -490,6 +497,37 @@ function pullGroup(pull) {
   if (!pull.runId || DEPENDABOT.test(String(pull.author || ''))) return 'others';
   if (['conflict', 'ready'].includes(pull.state) || pull.review?.status === 'changes_requested') return 'needYou';
   return 'waiting';
+}
+
+// #225: what a listed PR waits for → { key, ...params } (the Preview's next.* words), from its card's state (`state`,
+// PR_STATES) and its lines, in mergeBlockers' order; `below`: the PR under it in its stack (it waits for that one).
+// An open PR that is none of these waits for a review (required) or is just open (a protection rule, unknown).
+function pullNext(pull, below = null) {
+  const { state, ci = {}, review = {}, conflicts = {} } = pull || {};
+  if (prEnded(state)) return { key: state };
+  if (state === 'draft' || pull?.draft) return { key: 'draft' };
+  if (state === 'conflict' || conflicts.status === 'base') return { key: 'conflict' };
+  if (review.status === 'changes_requested') return { key: 'changes', count: review.by?.length || 1 };
+  if (ci.status === 'failed') return { key: 'check_failed', check: ci.failed?.[0] || '' };
+  if (ci.status === 'running') return { key: 'ci', passed: ci.passed ?? 0, total: ci.total ?? 0 };
+  if (below) return { key: 'waits_for', number: below.number };
+  if (state === 'ready') return { key: 'ready' };
+  return { key: review.status === 'required' ? 'review' : 'open' };
+}
+
+// #225: the filters the list keeps → whether a PR passes them (author people | bots, fromRun, ci, review, search:
+// words of the title or the number); the platform's search narrows the read first, this is the rule
+function pullMatches(pull, filters = {}) {
+  const f = filters || {};
+  if (f.author === 'bots' && !pull.bot) return false;
+  if (f.author === 'people' && pull.bot) return false;
+  if (f.fromRun === true && !pull.runId) return false;
+  if (f.fromRun === false && pull.runId) return false;
+  if (f.ci && pull.ci?.status !== f.ci) return false;
+  if (f.review && pull.review?.status !== f.review) return false;
+  const words = String(f.search || '').toLowerCase().split(/\s+/).filter(Boolean);
+  const title = String(pull.title || '').toLowerCase();
+  return words.every((w) => title.includes(w) || String(pull.number) === w.replace(/^#/, ''));
 }
 
 // #812: the list's stacks → [[pull, …]], each bottom first (a PR alone is a stack of one), in the list's order
@@ -544,29 +582,71 @@ function groupPullRequests(pulls, rights = {}) {
   return groups;
 }
 
-// #812: the open PRs of each project → [{ projectId, platform, error, reason (no_remote | no_cli), groups }], in
-// the projects' order; never rejects (a project whose read fails has its error, the others their lists).
+// #225: the open state's groups → the list's PRs, in the groups' order (a stack stays together), each with its group
+// and next; `state` becomes the contract's open and the card's state stays as cardState (PrCard, mergeOptions)
+function groupedPulls(groups) {
+  return Object.entries(groups).flatMap(([group, list]) => list.map((entry, i) => {
+    const below = Number(entry.stack?.position) > 1 ? list[i - 1] : null;
+    return { ...entry, state: 'open', cardState: entry.state, group, next: pullNext(entry, below) };
+  }));
+}
+
+// #225: a merged or closed PR in the list: group others, next merged / closed, no choices (it does not change any more)
+const endedPull = (pull) => ({ ...pull, cardState: pull.state, stack: null, group: 'others', next: pullNext(pull) });
+
+// #225: a page cursor (the offset of the next PR, as a string) → its offset
+const cursorOffset = (cursor) => {
+  const n = Number.parseInt(String(cursor ?? ''), 10);
+  return Number.isInteger(n) && n > 0 ? n : 0;
+};
+
+// #812: the open PRs of each project → [{ projectId, platform, repo, error, reason (no_remote | no_cli), counts,
+// pulls, groups, nextCursor }], in the projects' order; never rejects (a project whose read fails has its error, the
+// platform's message kept: a rate limit is said, never an empty list without one; the others their lists).
 // `runs` ([{ id | runId, pr: { url } }], newest first) name the run of a PR; `reader` and `hasCli` replace the CLI (tests, UI checks).
-async function listPulls(projects, { reader = readJson, runs = [], hasCli = (cli) => !!resolveCommand(cli) } = {}) {
+// #225: `state` open | merged | closed; `filters` { author: people | bots, fromRun, ci, review, search } (pullMatches;
+// review, CI and the text go to the platform's search too); `cursor` (a previous answer's nextCursor) and `limit`
+// read one page (gh has no offset: the page is cut from a read of offset + limit + 1); `counts` { open, merged,
+// closed } are the project's, whatever the state and filters. `groups` only hold the open state's PRs.
+async function listPulls(projects, { reader = readJson, runs = [], hasCli = (cli) => !!resolveCommand(cli), state = 'open', filters = {}, cursor = null, limit = null } = {}) {
   const runOf = new Map();
   for (const r of Array.isArray(runs) ? runs : []) {
     const key = urlKey(r?.pr?.url);
     // runs.js listRuns' entries name their id runId
     if (key && !runOf.has(key)) runOf.set(key, r.id ?? r.runId);
   }
+  const which = PULL_STATES.includes(state) ? state : 'open';
+  const f = filters && typeof filters === 'object' ? filters : {};
+  const size = Number(limit) > 0 ? Math.floor(Number(limit)) : which === 'open' ? PULL_LIMIT : PAGE_LIMIT;
+  const offset = cursorOffset(cursor);
+  const want = offset + size + 1;
   return Promise.all((Array.isArray(projects) ? projects : []).map(async (project) => {
-    const out = { projectId: project?.id ?? null, platform: null, error: null, reason: null, groups: emptyGroups() };
+    const out = { projectId: project?.id ?? null, platform: null, repo: null, error: null, reason: null, counts: null, pulls: [], groups: emptyGroups(), nextCursor: null };
     try {
       // a project on a fork (#738): its PRs live on the upstream
       const at = parseRepoUrl(project?.fork?.upstream || project?.repo);
       const p = at ? projectPlatform(project) : null;
       if (!p) return { ...out, reason: 'no_remote' };
       out.platform = p.id;
+      out.repo = at.path;
       if (!hasCli(p.cli)) return { ...out, reason: 'no_cli' };
-      const c = p.pullListCommand(p.cliTarget(at), PULL_LIMIT);
-      const pulls = p.parsePulls(await reader(c.cli, c.args)).map((x) => ({ ...x, runId: runOf.get(urlKey(x.url)) || null }));
-      const rights = pulls.length ? await readMergeRights({ url: pulls[0].url }, { reader }) : {};
-      return { ...out, groups: groupPullRequests(pulls, { ...rights, fork: !!project?.fork?.upstream }) };
+      const target = p.cliTarget(at);
+      const search = [...p.pullSearchTerms(f), String(f.search || '').trim()].filter(Boolean).join(' ');
+      const c = p.pullListCommand(target, want, { state: which, search });
+      const n = p.pullCountCommand(target, COUNT_LIMIT);
+      const [raw, all] = await Promise.all([reader(c.cli, c.args), reader(n.cli, n.args)]);
+      const read = p.parsePulls(raw);
+      const matching = read
+        .filter((x) => x.state === which || (which === 'open' && !prEnded(x.state)))
+        .map((x) => ({ ...x, runId: runOf.get(urlKey(x.url)) || null }))
+        .filter((x) => pullMatches(x, f));
+      const page = matching.slice(offset, offset + size);
+      const more = matching.length > offset + size || read.length >= want;
+      const answer = { ...out, counts: p.parsePullCounts(all), nextCursor: more && page.length ? String(offset + size) : null };
+      if (which !== 'open') return { ...answer, pulls: page.map(endedPull) };
+      const rights = page.length ? await readMergeRights({ url: page[0].url }, { reader }) : {};
+      const groups = groupPullRequests(page, { ...rights, fork: !!project?.fork?.upstream });
+      return { ...answer, groups, pulls: groupedPulls(groups) };
     } catch (e) {
       return { ...out, error: String(e?.message || e) };
     }
@@ -628,6 +708,8 @@ module.exports = {
   prOfEvents,
   prOfOutput,
   prOnProject,
+  pullMatches,
+  pullNext,
   pullOptions,
   readLogin,
   readMergeRights,

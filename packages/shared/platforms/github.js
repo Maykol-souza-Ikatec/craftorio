@@ -17,7 +17,10 @@
   const ISSUE_FIELDS = 'number,title,state,labels,url,author,assignees,body,createdAt,updatedAt';
   const REQUEST_FIELDS = 'number,title,url,isDraft,body';
   // #812: the PRs screen's list, the fields of a PR card (run-pr.js fetchPrMonitor's) and of a stack (the branches)
-  const PULL_FIELDS = 'number,title,url,author,isDraft,headRefName,baseRefName,state,mergeable,mergeStateStatus,reviewDecision,latestReviews,statusCheckRollup';
+  // #225: and what the list shows of any PR, merged and closed ones too (dates, size, who merged it)
+  const PULL_FIELDS = 'number,title,url,author,isDraft,headRefName,baseRefName,state,mergeable,mergeStateStatus,reviewDecision,latestReviews,statusCheckRollup,createdAt,updatedAt,commits,changedFiles,additions,deletions,mergedAt,mergedBy,closedAt';
+  // #225: the list's states, as gh names them (gh's `closed` lists the merged PRs too)
+  const PULL_STATES = { open: 'open', merged: 'merged', closed: 'closed', all: 'all' };
   const GH_FAILED = ['FAILURE', 'CANCELLED', 'TIMED_OUT', 'ACTION_REQUIRED', 'STARTUP_FAILURE', 'ERROR'];
   const GH_PASSED = ['SUCCESS', 'NEUTRAL', 'SKIPPED'];
   const CLOSING_FIELD = 'closingIssuesReferences';
@@ -70,16 +73,36 @@
     return p.mergeable === 'MERGEABLE' && String(p.mergeStateStatus || '').toUpperCase() === 'CLEAN' ? 'ready' : 'open';
   }
 
-  // #812: one `gh pr list --json` entry → a PR card's entry, read from the list's fields only
+  // #812: one `gh pr list --json` entry → a PR card's entry, read from the list's fields only. #225: with the bot flag,
+  // the dates, the size, who merged it and the CI's counts (passed / total checks, checkBucket's rule; not in pullCi,
+  // the run's monitor reads it as it is)
   function parsePull(p) {
     const ci = pullCi(p);
     const review = pullReview(p);
     const conflict = pullConflict(p);
     const state = pullState(p, ci, conflict);
+    const buckets = (p.statusCheckRollup || []).map(checkBucket);
+    const count = (v) => (Number.isFinite(Number(v)) && v !== null && v !== '' ? Number(v) : null);
     return {
-      number: p.number, title: p.title || '', url: p.url, author: p.author?.login || null, draft: !!p.isDraft,
-      head: p.headRefName || null, base: p.baseRefName || null, state, ci, review, conflicts: { status: conflict ? 'base' : 'none' },
+      number: p.number, title: p.title || '', url: p.url, author: p.author?.login || null, bot: !!p.author?.is_bot, draft: !!p.isDraft,
+      head: p.headRefName || null, base: p.baseRefName || null, state,
+      ci: { ...ci, passed: buckets.filter((b) => b === 'pass').length, total: buckets.length },
+      review, conflicts: { status: conflict ? 'base' : 'none' },
+      createdAt: p.createdAt || null, updatedAt: p.updatedAt || null,
+      commits: Array.isArray(p.commits) ? p.commits.length : count(p.commits?.totalCount),
+      changedFiles: count(p.changedFiles), additions: count(p.additions), deletions: count(p.deletions),
+      mergedAt: p.mergedAt || null, mergedBy: p.mergedBy?.login || null, closedAt: p.closedAt || null,
     };
+  }
+
+  // #225: `gh pr list --state all --json state` → { open, merged, closed }
+  function parsePullCounts(json) {
+    const counts = { open: 0, merged: 0, closed: 0 };
+    for (const p of Array.isArray(json) ? json : []) {
+      const s = String(p?.state || '').toLowerCase();
+      if (s in counts) counts[s] += 1;
+    }
+    return counts;
   }
 
   const github = {
@@ -192,7 +215,18 @@
     requestCloseCommand: (t) => cmd(['pr', 'close', String(t.id), '--repo', `${t.host}/${t.repo}`]),
     runViewCommand: (t) => cmd(['run', 'view', String(t.id), '--repo', `${t.host}/${t.repo}`, '--json', 'status,conclusion,url,name']),
     // #812: the open PRs of a repository (the PRs screen), each with what its card shows
-    pullListCommand: (target, limit) => cmd(['pr', 'list', '--repo', target, '--state', 'open', '--limit', String(limit), '--json', PULL_FIELDS]),
+    // #225: state open (the default) | merged | closed (gh lists the merged ones too) | all; search: gh's search query
+    // (words of the title, qualifiers such as review:changes_requested or status:failure). gh has no offset: a page
+    // further down is read with a higher limit.
+    pullListCommand: (target, limit, { state = 'open', search = '' } = {}) => cmd(['pr', 'list', '--repo', target, '--state', PULL_STATES[state] || 'open', '--limit', String(limit), ...(search ? ['--search', String(search)] : []), '--json', PULL_FIELDS]),
+    // #225: the PRs of every state, their state only (the list's counts)
+    pullCountCommand: (target, limit) => cmd(['pr', 'list', '--repo', target, '--state', 'all', '--limit', String(limit), '--json', 'state']),
+    // #225: the review and CI filters as gh's search qualifiers ('' for a value gh cannot search: the list filters it)
+    pullSearchTerms: ({ review, ci } = {}) => [
+      { approved: 'review:approved', changes_requested: 'review:changes_requested', required: 'review:required', none: 'review:none' }[review] || '',
+      { passed: 'status:success', failed: 'status:failure', running: 'status:pending' }[ci] || '',
+    ].filter(Boolean),
+    parsePullCounts,
     // #812: the list's parsed JSON → [{ number, title, url, author, draft, head, base, state, ci, review, conflicts }], [] when not a list
     parsePulls: (json) => (Array.isArray(json) ? json.filter((p) => p && p.number != null).map(parsePull) : []),
 

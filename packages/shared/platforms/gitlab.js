@@ -57,11 +57,19 @@
     const conflict = pullConflict(m);
     const draft = !!(m.draft || m.work_in_progress);
     const state = pullState(m);
+    // #225: the list's dates and who merged it; the list has no size nor the pipeline's job counts (null)
     return {
-      number: m.iid, title: m.title || '', url: m.web_url, author: m.author?.username || null, draft,
-      head: m.source_branch || null, base: m.target_branch || null, state, ci, review, conflicts: { status: conflict ? 'base' : 'none' },
+      number: m.iid, title: m.title || '', url: m.web_url, author: m.author?.username || null, bot: !!m.author?.bot, draft,
+      head: m.source_branch || null, base: m.target_branch || null, state,
+      ci: { ...ci, passed: null, total: null }, review, conflicts: { status: conflict ? 'base' : 'none' },
+      createdAt: m.created_at || null, updatedAt: m.updated_at || null,
+      commits: null, changedFiles: null, additions: null, deletions: null,
+      mergedAt: m.merged_at || null, mergedBy: m.merged_by?.username || m.merge_user?.username || null, closedAt: m.closed_at || null,
     };
   }
+
+  // #225: the list's states as glab's flags (open is glab's default)
+  const MR_STATE_FLAGS = { open: [], merged: ['--merged'], closed: ['--closed'], all: ['--all'] };
 
   const gitlab = {
     id: 'gitlab',
@@ -165,7 +173,22 @@
     requestCloseCommand: (t) => cmd(['mr', 'close', String(t.id), '--repo', `https://${t.host}/${t.repo}`]),
     runViewCommand: (t) => cmd(['api', `projects/${encodeURIComponent(t.repo)}/pipelines/${t.id}`, '--hostname', t.host]),
     // #812: the open MRs of a project (the MRs screen; open is glab's default)
-    pullListCommand: (target, limit) => cmd(['mr', 'list', '--repo', target, '--per-page', String(limit), '--output', 'json']),
+    // #225: state open (the default) | merged | closed | all as glab's flags; the search is the list's own filter (the
+    // engine filters the titles), glab's search flag differs between versions
+    pullListCommand: (target, limit, { state = 'open' } = {}) => cmd(['mr', 'list', '--repo', target, ...(MR_STATE_FLAGS[state] || []), '--per-page', String(limit), '--output', 'json']),
+    // #225: the MRs of every state (the list's counts)
+    pullCountCommand: (target, limit) => cmd(['mr', 'list', '--repo', target, '--all', '--per-page', String(limit), '--output', 'json']),
+    // #225: glab's list has no review or CI search: the engine filters the list
+    pullSearchTerms: () => [],
+    // #225: the MRs of every state → { open, merged, closed } (GitLab's opened; locked counts as closed)
+    parsePullCounts: (json) => {
+      const counts = { open: 0, merged: 0, closed: 0 };
+      for (const m of Array.isArray(json) ? json : []) {
+        const s = String(m?.state || '').toLowerCase();
+        counts[s === 'opened' ? 'open' : s === 'merged' ? 'merged' : 'closed'] += 1;
+      }
+      return counts;
+    },
     // #812: the list's parsed JSON → [{ number, title, url, author, draft, head, base, state, ci, review, conflicts }], [] when not a list
     parsePulls: (json) => (Array.isArray(json) ? json.filter((m) => m && m.iid != null).map(parsePull) : []),
 

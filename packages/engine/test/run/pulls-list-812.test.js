@@ -177,5 +177,5 @@ test('#812 channel pulls:list (window.api.listPullRequests) hands the project to
   const ctx = { listPullRequests: async (opts) => { seen.push(opts?.projectId); return { projects: [] }; } };
   const entry = channels()(ctx).find((c) => c.channel === 'pulls:list');
   const answer = await entry.fn({ projectId: 'shop' });
-  assert.deepEqual([entry.method, entry.params, seen, answer], ['listPullRequests', ['projectId'], ['shop'], { projects: [] }]);
+  assert.deepEqual([entry.method, entry.params, seen, answer], ['listPullRequests', ['projectId', 'state', 'filters', 'cursor'], ['shop'], { projects: [] }]);
 });

@@ -1,5 +1,5 @@
 {
- "hash": "623249d87692",
+ "hash": "76f7860cf5e9",
  "entries": [
   {
    "send": "agents-window:agent",
@@ -12269,7 +12269,10 @@
    "channel": "pulls:list",
    "method": "listPullRequests",
    "params": [
-    "projectId"
+    "projectId",
+    "state",
+    "filters",
+    "cursor"
    ],
    "schema": {
     "params": {
@@ -12293,6 +12296,87 @@
          "type": "null"
         }
        ]
+      },
+      "state": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "enum": [
+        "open",
+        "merged",
+        "closed",
+        null
+       ],
+       "description": "The PRs' state: open (the default), merged or closed."
+      },
+      "filters": {
+       "type": [
+        "object",
+        "null"
+       ],
+       "properties": {
+        "author": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "enum": [
+          "people",
+          "bots",
+          null
+         ],
+         "description": "people: the PRs of people; bots: the bots' PRs (Dependabot, Renovate…)."
+        },
+        "fromRun": {
+         "type": [
+          "boolean",
+          "null"
+         ],
+         "description": "true: the PRs a run opened; false: the PRs no run opened."
+        },
+        "ci": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "enum": [
+          "passed",
+          "failed",
+          "running",
+          "none",
+          null
+         ],
+         "description": "The CI status of the PRs listed."
+        },
+        "review": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "enum": [
+          "approved",
+          "changes_requested",
+          "required",
+          "none",
+          null
+         ],
+         "description": "The review status of the PRs listed."
+        },
+        "search": {
+         "type": "string",
+         "maxLength": 200,
+         "description": "Words of the title (or a number)."
+        }
+       }
+      },
+      "cursor": {
+       "type": [
+        "string",
+        "null"
+       ],
+       "maxLength": 40,
+       "description": "A previous answer's nextCursor: the next page."
       }
      }
     },
@@ -12302,7 +12386,221 @@
       "projects": {
        "type": "array",
        "items": {
-        "type": "object"
+        "type": "object",
+        "properties": {
+         "projectId": {
+          "type": [
+           "string",
+           "null"
+          ]
+         },
+         "name": {
+          "type": [
+           "string",
+           "null"
+          ]
+         },
+         "platform": {
+          "type": [
+           "string",
+           "null"
+          ]
+         },
+         "repo": {
+          "type": [
+           "string",
+           "null"
+          ]
+         },
+         "error": {
+          "type": [
+           "string",
+           "null"
+          ]
+         },
+         "reason": {
+          "type": [
+           "string",
+           "null"
+          ]
+         },
+         "counts": {
+          "type": [
+           "object",
+           "null"
+          ],
+          "properties": {
+           "open": {
+            "type": "integer"
+           },
+           "merged": {
+            "type": "integer"
+           },
+           "closed": {
+            "type": "integer"
+           }
+          },
+          "required": [
+           "open",
+           "merged",
+           "closed"
+          ]
+         },
+         "pulls": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "number": {
+             "type": "integer"
+            },
+            "title": {
+             "type": "string"
+            },
+            "url": {
+             "type": "string"
+            },
+            "author": {
+             "type": [
+              "string",
+              "null"
+             ]
+            },
+            "bot": {
+             "type": [
+              "boolean",
+              "null"
+             ]
+            },
+            "draft": {
+             "type": [
+              "boolean",
+              "null"
+             ]
+            },
+            "state": {
+             "type": "string",
+             "enum": [
+              "open",
+              "merged",
+              "closed"
+             ]
+            },
+            "createdAt": {
+             "type": [
+              "string",
+              "null"
+             ]
+            },
+            "updatedAt": {
+             "type": [
+              "string",
+              "null"
+             ]
+            },
+            "mergedAt": {
+             "type": [
+              "string",
+              "null"
+             ]
+            },
+            "mergedBy": {
+             "type": [
+              "string",
+              "null"
+             ]
+            },
+            "closedAt": {
+             "type": [
+              "string",
+              "null"
+             ]
+            },
+            "commits": {
+             "type": [
+              "integer",
+              "null"
+             ]
+            },
+            "changedFiles": {
+             "type": [
+              "integer",
+              "null"
+             ]
+            },
+            "additions": {
+             "type": [
+              "integer",
+              "null"
+             ]
+            },
+            "deletions": {
+             "type": [
+              "integer",
+              "null"
+             ]
+            },
+            "ci": {
+             "type": "object"
+            },
+            "review": {
+             "type": "object"
+            },
+            "conflicts": {
+             "type": "object"
+            },
+            "runId": {
+             "type": [
+              "string",
+              "null"
+             ]
+            },
+            "stack": {
+             "type": [
+              "object",
+              "null"
+             ]
+            },
+            "group": {
+             "type": "string"
+            },
+            "next": {
+             "type": "object",
+             "properties": {
+              "key": {
+               "type": "string"
+              }
+             },
+             "required": [
+              "key"
+             ]
+            }
+           },
+           "required": [
+            "number",
+            "url",
+            "state",
+            "group",
+            "next"
+           ]
+          }
+         },
+         "groups": {
+          "type": "object"
+         },
+         "nextCursor": {
+          "type": [
+           "string",
+           "null"
+          ]
+         }
+        },
+        "required": [
+         "projectId",
+         "counts",
+         "pulls",
+         "groups"
+        ]
        }
       }
      },

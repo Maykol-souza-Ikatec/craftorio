@@ -21,9 +21,14 @@ module.exports = (ctx) => {
 
   const projectList = (projectId) => projects.listProjects(ctx.ws.projects).filter((p) => !projectId || p.id === projectId);
 
-  async function listPullRequests({ projectId } = {}) {
+  // #225: state (open by default), filters and cursor go to the list as they are (the channel's schema checked them);
+  // listed() below reads the open state, the one Merge and Close act on
+  async function listPullRequests({ projectId, state, filters, cursor } = {}) {
     const list = projectList(projectId);
-    const answer = await runPr.listPulls(list, { reader: reader(), runs: runs.listRuns(ctx.ws.runs), hasCli: hasCli() });
+    const answer = await runPr.listPulls(list, {
+      reader: reader(), runs: runs.listRuns(ctx.ws.runs), hasCli: hasCli(),
+      state: state || 'open', filters: filters || {}, cursor: cursor || null,
+    });
     return { projects: answer.map((p, i) => ({ ...p, name: list[i]?.name || p.projectId })) };
   }
 
