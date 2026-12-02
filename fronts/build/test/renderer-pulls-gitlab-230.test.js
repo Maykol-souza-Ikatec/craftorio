@@ -96,3 +96,41 @@ test('#230 the platform\'s error in the Preview says the merge requests could no
   const gh = testidText(box(await openScreen('github', { pulls: [], extra: { error } })), 'pulls-preview-error');
   assert.deepEqual([saysMr(gl), saysPr(gl), gl.includes('429'), saysPr(gh)], [true, false, true, true], JSON.stringify([gl, gh]));
 });
+
+// #230 review fix: GitLab has no "request changes" review, so the review draft does not offer it there
+const methodOf = (channel) => require('@craftorio/contract').entries.find((e) => e.channel === channel).method;
+const DETAIL = {
+  body: 'Body.', labels: [], reviewers: [], run: null, fixRounds: { used: 0, max: 3, tokens: 0 }, timeline: [], threads: [], reviews: [],
+  checks: [], reviewDraft: { comments: [] }, files: [], diffs: {}, commits: [], sinceReview: null,
+};
+async function openReview(platform) {
+  const p = PLATFORMS[platform];
+  const n = NUMBER[platform];
+  const answer = { projects: [project(platform, [pull(platform, n)])] };
+  const app = loadApp({
+    api: {
+      listProjects: async () => [{ id: p.id, name: p.name, repo: p.repo }], listPullRequests: async () => answer, getSettings: async () => SETTINGS,
+      [methodOf('pulls:detail')]: async () => DETAIL,
+      [methodOf('pulls:files')]: async () => ({ files: [], diffs: {} }),
+      [methodOf('pulls:draft')]: async () => ({ comments: [] }),
+    },
+    storage: { 'craftorio.currentProject': p.id },
+  });
+  await app.boot();
+  app.run("showView('pulls')");
+  await app.settle(20);
+  await app.click('[data-pulls-tab="preview"]', { dataset: { pullsTab: 'preview' }, within: ['#pulls-tabs'] });
+  await app.settle(20);
+  for (const [sel, dataset] of [[`#pp-entry-${n}`, { ppAct: 'select', number: String(n) }], ['#pp-details', { ppAct: 'details' }], ['#pp-review', { ppAct: 'review' }]]) {
+    await app.click(sel, { dataset, within: ['#pulls-preview'] });
+    await app.settle(30);
+  }
+  return app;
+}
+const reviewKinds = (html) => [...html.matchAll(/<input[^>]*name="pp-review-kind"[^>]*value="([^"]*)"/g)].map((m) => m[1]);
+
+test('#230 the review draft of a GitLab MR offers comment and approve, no "request changes"; a GitHub PR\'s offers all three', async () => {
+  const gl = reviewKinds(box(await openReview('gitlab')));
+  const gh = reviewKinds(box(await openReview('github')));
+  assert.deepEqual([gl, gh], [['comment', 'approve'], ['comment', 'approve', 'request_changes']]);
+});
