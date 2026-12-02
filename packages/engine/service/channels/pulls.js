@@ -6,13 +6,21 @@
 // (fronts/build/views/pulls/mock-data.js's contract); a value outside the enums is refused (400, contract.js).
 
 const {
+  PULL_AUTHORS,
+  PULL_CI,
+  PULL_REVIEW,
+  PULL_STATES,
+} = require('../../domains/run/run-pr');
+const {
   args,
+  choice,
   described,
   FLAG,
   INT,
   listOf,
   OBJECT,
   orNone,
+  orNull,
   PROJECT_ID,
   shape,
   STRING,
@@ -20,17 +28,13 @@ const {
 } = require('../schemas');
 
 const URL_ARG = text(500, 'The pull/merge request\'s URL, as the list gave it.');
-// #225: one value of a list (or none: the default)
-const choice = (values, description) => ({ type: ['string', 'null'], enum: [...values, null], description });
-const ORNULL_INT = { type: ['integer', 'null'] };
-const ORNULL_TEXT = { type: ['string', 'null'] };
-// a schema or null, as a list of types (not oneOf: a refusal names the field inside, e.g. filters.ci)
-const orNull = (schema) => ({ ...schema, type: [schema.type, 'null'] });
+const ORNULL_INT = orNull(INT);
+const ORNULL_TEXT = orNull(STRING);
 const FILTERS = orNull(args({
-  author: choice(['people', 'bots'], 'people: the PRs of people; bots: the bots\' PRs (Dependabot, Renovate…).'),
+  author: choice(PULL_AUTHORS, 'people: the PRs of people; bots: the bots\' PRs (Dependabot, Renovate…).'),
   fromRun: described(FLAG, 'true: the PRs a run opened; false: the PRs no run opened.'),
-  ci: choice(['passed', 'failed', 'running', 'none'], 'The CI status of the PRs listed.'),
-  review: choice(['approved', 'changes_requested', 'required', 'none'], 'The review status of the PRs listed.'),
+  ci: choice(PULL_CI, 'The CI status of the PRs listed.'),
+  review: choice(PULL_REVIEW, 'The review status of the PRs listed.'),
   search: text(200, 'Words of the title (or a number).'),
 }));
 const PULL = shape({
@@ -40,7 +44,7 @@ const PULL = shape({
   author: ORNULL_TEXT,
   bot: FLAG,
   draft: FLAG,
-  state: { type: 'string', enum: ['open', 'merged', 'closed'] },
+  state: { type: 'string', enum: PULL_STATES },
   createdAt: ORNULL_TEXT,
   updatedAt: ORNULL_TEXT,
   mergedAt: ORNULL_TEXT,
@@ -83,7 +87,7 @@ module.exports = (ctx) => [
     schema: {
       params: args({
         projectId: orNone(PROJECT_ID),
-        state: choice(['open', 'merged', 'closed'], 'The PRs\' state: open (the default), merged or closed.'),
+        state: choice(PULL_STATES,'The PRs\' state: open (the default), merged or closed.'),
         filters: FILTERS,
         cursor: orNull(text(40, 'A previous answer\'s nextCursor: the next page.')),
       }),

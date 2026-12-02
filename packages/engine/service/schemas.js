@@ -39,6 +39,10 @@ const OPTIONS = { type: ['object', 'null'] };
 const text = (maxLength, description) => ({ type: 'string', maxLength, ...(description ? { description } : {}) });
 const listOf = (items) => ({ type: 'array', items });
 const nullable = (schema) => ({ oneOf: [schema, NULL] });
+// #225: a schema or null as a list of types (not oneOf: a refusal names the field inside, e.g. filters.ci)
+const orNull = (schema) => ({ ...schema, type: [schema.type, 'null'] });
+// #225: one value of a list, or none (null: the default)
+const choice = (values, description) => ({ type: ['string', 'null'], enum: [...values, null], ...(description ? { description } : {}) });
 const oneOf = (...alternatives) => ({ oneOf: alternatives });
 // an id, or none: '' or null (several channels take "no project" or "no run")
 const orNone = (schema) => oneOf(schema, { type: 'string', maxLength: 0 }, NULL);
@@ -85,6 +89,7 @@ module.exports = {
   BASE_CHOICE,
   BOOL,
   CARD_ID,
+  choice,
   DEFAULT_BRANCH_UPDATE,
   described,
   FLAG,
@@ -103,6 +108,7 @@ module.exports = {
   oneOf,
   OPTIONS,
   orNone,
+  orNull,
   PIPELINE_FILE,
   PROJECT_ID,
   REQUEST_ANSWER,

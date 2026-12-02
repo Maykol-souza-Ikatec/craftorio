@@ -70,6 +70,8 @@
 
   // #225: the list's states as glab's flags (open is glab's default)
   const MR_STATE_FLAGS = { open: [], merged: ['--merged'], closed: ['--closed'], all: ['--all'] };
+  // #225: the most items GitLab's API answers in one page
+  const MAX_PER_PAGE = 100;
 
   const gitlab = {
     id: 'gitlab',
@@ -174,10 +176,17 @@
     runViewCommand: (t) => cmd(['api', `projects/${encodeURIComponent(t.repo)}/pipelines/${t.id}`, '--hostname', t.host]),
     // #812: the open MRs of a project (the MRs screen; open is glab's default)
     // #225: state open (the default) | merged | closed | all as glab's flags; the search is the list's own filter (the
-    // engine filters the titles), glab's search flag differs between versions
-    pullListCommand: (target, limit, { state = 'open' } = {}) => cmd(['mr', 'list', '--repo', target, ...(MR_STATE_FLAGS[state] || []), '--per-page', String(limit), '--output', 'json']),
-    // #225: the MRs of every state (the list's counts)
-    pullCountCommand: (target, limit) => cmd(['mr', 'list', '--repo', target, '--all', '--per-page', String(limit), '--output', 'json']),
+    // engine filters the titles), glab's search flag differs between versions. Known limit: GitLab's API answers at
+    // most 100 per page (MAX_PER_PAGE), so a state lists its newest 100 MRs and the counts count at most 100 MRs.
+    pullListCommand: (target, limit, { state = 'open' } = {}) => cmd(['mr', 'list', '--repo', target, ...(MR_STATE_FLAGS[state] || []), '--per-page', String(Math.min(limit, MAX_PER_PAGE)), '--output', 'json']),
+    // #225: no cheap totals call (the API gives them in a header glab does not answer): the counts count the list
+    pullTotalsCommand: () => null,
+    parsePullTotals: () => null,
+    // #225: the MRs of every state (the list's counts, at most MAX_PER_PAGE)
+    pullCountCommand: (target, limit) => cmd(['mr', 'list', '--repo', target, '--all', '--per-page', String(Math.min(limit, MAX_PER_PAGE)), '--output', 'json']),
+    // #225: glab's list has no commit count (the MR's commits are a call each): commits stays null
+    pullCommitsCommand: () => null,
+    parsePullCommits: () => [],
     // #225: glab's list has no review or CI search: the engine filters the list
     pullSearchTerms: () => [],
     // #225: the MRs of every state → { open, merged, closed } (GitLab's opened; locked counts as closed)

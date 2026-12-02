@@ -14,6 +14,9 @@ const ok = (name) => ({ __typename: 'CheckRun', name, status: 'COMPLETED', concl
 const running = (name) => ({ __typename: 'CheckRun', name, status: 'IN_PROGRESS', conclusion: '' });
 const review = (login, state) => ({ author: { login }, state });
 
+// #225: the Preview's dates (Merged and Closed tabs: gh's state MERGED / CLOSED, who merged it and when)
+const hoursAgo = (h) => new Date(Date.now() - h * 36e5).toISOString();
+
 // gh pr list --json's entries: [number, title, author, head, base, fields]
 const DEMO_PULLS = [
   [41, 'Survive a renamed workspace folder', 'developer', 'fix/workspace-rename', 'main', { mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', reviewDecision: 'APPROVED', latestReviews: [review('ana', 'APPROVED')], statusCheckRollup: [ok('unit'), ok('e2e')] }],
@@ -24,10 +27,13 @@ const DEMO_PULLS = [
   [42, 'Keep the computer awake while a run works', 'developer', 'feat/keep-awake', 'main', { mergeable: 'MERGEABLE', mergeStateStatus: 'BLOCKED', reviewDecision: 'REVIEW_REQUIRED', latestReviews: [], statusCheckRollup: [ok('unit'), ok('e2e')] }],
   [2, 'Bump electron from 38.1.0 to 38.2.1', 'app/dependabot', 'dependabot/npm_and_yarn/electron-38.2.1', 'main', { mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', reviewDecision: '', latestReviews: [], statusCheckRollup: [ok('unit'), ok('e2e')] }],
   [192, 'Try a second layout for the settings screen with the provider accounts grouped by machine and a search box', 'developer', 'spike/settings-layout', 'main', { mergeable: 'MERGEABLE', mergeStateStatus: 'BLOCKED', reviewDecision: 'REVIEW_REQUIRED', latestReviews: [], statusCheckRollup: [] }],
-].map(([number, title, login, headRefName, baseRefName, rest]) => ({ number, title, url: pr(number), author: { login }, isDraft: false, headRefName, baseRefName, state: 'OPEN', ...rest }));
+].map(([number, title, login, headRefName, baseRefName, rest], i) => ({
+  number, title, url: pr(number), author: { login }, isDraft: false, headRefName, baseRefName, state: 'OPEN',
+  // #225: the Preview's age and size of a PR
+  createdAt: hoursAgo(30 + i * 9), updatedAt: hoursAgo(1 + i * 4), changedFiles: 2 + (i % 4), additions: 20 + i * 13, deletions: 3 + i * 2,
+  ...rest,
+}));
 const WITH_RUN = [41, 39, 37, 44, 45, 42];
-// #225: the Preview's Merged and Closed tabs (gh's state MERGED / CLOSED, who merged it and when)
-const hoursAgo = (h) => new Date(Date.now() - h * 36e5).toISOString();
 const DEMO_ENDED = [
   [36, 'Rate limit the login', 'developer', 'MERGED', { mergedAt: hoursAgo(3), closedAt: hoursAgo(3), mergedBy: { login: 'ana' } }],
   [33, 'Paginate the orders list', 'developer', 'MERGED', { mergedAt: hoursAgo(50), closedAt: hoursAgo(50), mergedBy: { login: 'ana' } }],
@@ -65,6 +71,9 @@ function demoReader(mode) {
       return mode === 'empty' ? [] : byState(args);
     }
     if (args[0] === 'api' && args.some((a) => /^repos\/[^/]+\/[^/]+$/.test(a))) return { permissions: { push: true, admin: false } };
+    // #225: the listed PRs' commits, counted (github.js pullCommitsCommand: an alias pN per number)
+    const query = args.find((a) => String(a).startsWith('query=')) || '';
+    if (args[1] === 'graphql' && query.includes('commits{totalCount}')) return [...query.matchAll(/pullRequest\(number:(\d+)\)/g)].map((m) => ({ number: Number(m[1]), commits: 1 + (Number(m[1]) % 5) }));
     return {};
   };
 }

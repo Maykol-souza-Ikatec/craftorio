@@ -35,6 +35,7 @@
     // #225: the list read from pulls:list
     filters: /** @type {Record<string, string>} */ ({}), search: '', projectId: /** @type {string | null} */ (null), loaded: false, loading: false, seq: 0,
     pulls: /** @type {any[]} */ ([]), counts: /** @type {Record<string, number> | null} */ (null), cursor: /** @type {string | null} */ (null), error: /** @type {string | null} */ (null),
+    moreError: /** @type {string | null} */ (null),
   };
 
   // #215: Simulation mode (Settings › Execution): a tab of sample data, not one of the 5 lab screens of Developer mode
@@ -48,17 +49,24 @@
   const mockBtn = (cls, key, params, attrs = '') => `<button type="button" class="btn sm ${cls}" data-pp-act="mock"${attrs}>${esc(L(key, params))}</button>`;
   const fmtK = (n) => (window.PrCard?.fmtK ? window.PrCard.fmtK(n) : String(n));
   const base = (path) => String(path || '').split('/').pop();
-  const lines = (p) => `<span class="pulls-add">+${esc(p.additions ?? 0)}</span> <span class="pulls-del">−${esc(p.deletions ?? 0)}</span>`;
+  // #225: what the platform does not say (GitLab's list has no size) is left out, never drawn as 0
+  const lines = (p) => (p.additions == null && p.deletions == null ? ''
+    : `<span class="pulls-add">+${esc(p.additions ?? 0)}</span> <span class="pulls-del">−${esc(p.deletions ?? 0)}</span>`);
+  const sizeText = (p) => (p.commits == null || p.changedFiles == null ? '' : esc(L('commits_files', { commits: p.commits, files: p.changedFiles })));
   const noteHtml = () => `<p class="pulls-mock-note" data-testid="pulls-preview-note">${esc(L('note'))}</p>`;
-  const originText = (p) => (p.runId ? L('origin_run', { id: p.runId }) : p.bot ? p.author : L('origin_mine'));
+  // a run's PR names its run, any other one its author (a person or a bot); none when the platform names nobody
+  const originText = (p) => (p.runId ? L('origin_run', { id: p.runId }) : p.author || '');
   const nextText = (p) => L(`next.${p.next.key}`, { count: 0, ...p.next });
   // a channel's Pull with the parts the drawing reads (a PR no run opened has no CI or review details)
   const pullOf = (p) => ({ ...p, ci: { status: 'none', passed: 0, total: 0, failed: [], ...p.ci }, review: { status: 'none', by: [], ...p.review }, next: p.next || { key: p.state } });
   const visible = () => ui.pulls;
   const selected = () => ui.pulls.find((p) => p.number === ui.selected) || ui.pulls[0];
   const timeOfDay = (iso) => new Date(iso).toLocaleTimeString(window.I18n?.getLanguage?.() || 'en', { hour: '2-digit', minute: '2-digit' });
+  // '' for an unknown date
   function age(iso) {
-    const min = Math.max(1, Math.round((Date.now() - Date.parse(iso)) / 60000));
+    const at = iso ? Date.parse(iso) : NaN;
+    if (Number.isNaN(at)) return '';
+    const min = Math.max(1, Math.round((Date.now() - at) / 60000));
     if (min < 60) return L('age_min', { count: min });
     if (min < 1440) return L('age_hours', { count: Math.round(min / 60) });
     return L('age_days', { count: Math.round(min / 1440) });
@@ -135,10 +143,12 @@
 
   function itemHtml(p) {
     const on = p.number === ui.selected;
-    const when = p.state === 'open' ? `<span class="pulls-age">${esc(age(p.updatedAt))}</span>` : closedByHtml(p);
+    const updated = age(p.updatedAt);
+    const when = p.state !== 'open' ? closedByHtml(p) : updated ? `<span class="pulls-age">${esc(updated)}</span>` : '';
+    const origin = originText(p);
     return `<button type="button" class="pulls-item${on ? ' on' : ''}" data-testid="pulls-preview-entry" data-number="${p.number}" data-pp-act="select" aria-pressed="${on}">
       <span class="pulls-item-head"><span class="mono pulls-num">#${p.number}</span><b class="text-cut" title="${esc(p.title)}">${esc(p.title)}</b>${p.stack ? pill('idle', L('stack', p.stack)) : ''}</span>
-      <span class="pulls-item-meta">${pill(NEXT_TONE[p.next.key] || 'idle', nextText(p))}${pill('run', originText(p))}${when}</span>
+      <span class="pulls-item-meta">${pill(NEXT_TONE[p.next.key] || 'idle', nextText(p))}${origin ? pill('run', origin) : ''}${when}</span>
     </button>`;
   }
 
@@ -146,8 +156,11 @@
     const list = visible();
     if (ui.error) return `<p class="pulls-error" role="alert" data-testid="pulls-preview-error">${esc(L('error', { error: ui.error }))}</p>`;
     if (!list.length && (ui.loading || !ui.loaded)) return `<p class="muted pulls-loading" data-testid="pulls-preview-loading">${esc(L('loading'))}</p>`;
-    if (!list.length) return `<p class="muted pulls-empty" data-testid="pulls-preview-empty">${esc(L('empty_filtered'))}</p>`;
-    const more = ui.cursor ? `<button type="button" class="btn sm pulls-more" data-testid="pulls-preview-more" data-pp-act="more"${ui.loading ? ' disabled' : ''}>${esc(L(ui.loading ? 'loading' : 'load_more'))}</button>` : '';
+    // a page further down that failed keeps the list and its cursor: the error next to Load more, which tries again
+    const moreError = ui.moreError ? `<p class="pulls-error" role="alert" data-testid="pulls-preview-more-error">${esc(L('error', { error: ui.moreError }))}</p>` : '';
+    const more = ui.cursor ? `${moreError}<button type="button" class="btn sm pulls-more" data-testid="pulls-preview-more" data-pp-act="more"${ui.loading ? ' disabled' : ''}>${esc(L(ui.loading ? 'loading' : 'load_more'))}</button>` : '';
+    // none matched in what was read so far: older PRs may still match (the cursor), Load more reads them
+    if (!list.length) return `<p class="muted pulls-empty" data-testid="pulls-preview-empty">${esc(L('empty_filtered'))}</p>${more}`;
     // merged and closed PRs have no next step to group by: one list, the latest first as the platform gives them
     if (ui.state !== 'open') return `${list.map(itemHtml).join('')}${more}`;
     return GROUPS.map((g) => {
@@ -170,7 +183,7 @@
     return `<section class="pulls-preview" aria-label="${esc(L('preview_label'))}">
       <div class="pulls-pane-head">
         <div class="pulls-title-row"><span class="mono pulls-num">#${p.number}</span><h2>${esc(p.title)}</h2><div class="pulls-btns"><button type="button" class="btn sm" data-testid="pulls-preview-details" data-pp-act="details">${esc(L('details'))}</button>${githubLink(p)}</div></div>
-        <div class="muted small"><span class="mono">${esc(p.head)} → ${esc(p.base)}</span> · ${esc(L('commits_files', { commits: p.commits ?? 0, files: p.changedFiles ?? 0 }))} · ${lines(p)}</div>
+        <div class="muted small">${[`<span class="mono">${esc(p.head)} → ${esc(p.base)}</span>`, sizeText(p), lines(p)].filter(Boolean).join(' · ')}</div>
       </div>
       <div class="pulls-pane-sec"><span class="pulls-label">${esc(L('path_label'))}</span>${pathHtml(pathOf(p, d))}</div>
       <div class="pulls-pane-sec">
@@ -339,6 +352,7 @@
     const mine = ++ui.seq;
     ui.projectId = projectId;
     ui.loading = true;
+    ui.moreError = null;
     if (!more) { ui.pulls = []; ui.cursor = null; ui.error = null; }
     if (previewBox) draw(previewBox);
     let answer = null;
@@ -351,6 +365,11 @@
     const page = (project?.pulls || []).map(pullOf);
     ui.loading = false;
     ui.loaded = true;
+    if (more && (failed || project?.error)) {
+      ui.moreError = failed || project?.error;
+      if (previewBox) draw(previewBox);
+      return;
+    }
     ui.error = failed || project?.error || null;
     ui.pulls = more ? [...ui.pulls, ...page.filter((p) => !ui.pulls.some((q) => q.number === p.number))] : page;
     ui.counts = project?.counts || ui.counts;

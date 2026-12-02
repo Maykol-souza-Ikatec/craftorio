@@ -17,10 +17,13 @@
   const ISSUE_FIELDS = 'number,title,state,labels,url,author,assignees,body,createdAt,updatedAt';
   const REQUEST_FIELDS = 'number,title,url,isDraft,body';
   // #812: the PRs screen's list, the fields of a PR card (run-pr.js fetchPrMonitor's) and of a stack (the branches)
-  // #225: and what the list shows of any PR, merged and closed ones too (dates, size, who merged it)
-  const PULL_FIELDS = 'number,title,url,author,isDraft,headRefName,baseRefName,state,mergeable,mergeStateStatus,reviewDecision,latestReviews,statusCheckRollup,createdAt,updatedAt,commits,changedFiles,additions,deletions,mergedAt,mergedBy,closedAt';
-  // #225: the list's states, as gh names them (gh's `closed` lists the merged PRs too)
-  const PULL_STATES = { open: 'open', merged: 'merged', closed: 'closed', all: 'all' };
+  // #225: and what the list shows of any PR, merged and closed ones too (dates, size, who merged it). Not `commits`:
+  // gh reads it as commits(first:100) with their authors, too heavy for a list of 100 (pullCommitsCommand counts them)
+  const PULL_FIELDS = 'number,title,url,author,isDraft,headRefName,baseRefName,state,mergeable,mergeStateStatus,reviewDecision,latestReviews,statusCheckRollup,createdAt,updatedAt,changedFiles,additions,deletions,mergedAt,mergedBy,closedAt';
+  // #225: the list's states, as gh names them (gh's `closed` lists the merged PRs too: is:unmerged leaves them out)
+  const PULL_STATES = ['open', 'merged', 'closed', 'all'];
+  const PULL_TOTALS_QUERY = 'query($owner:String!,$name:String!){repository(owner:$owner,name:$name){open:pullRequests(states:OPEN){totalCount} merged:pullRequests(states:MERGED){totalCount} closed:pullRequests(states:CLOSED){totalCount}}}';
+  const PULL_TOTALS_JQ = '.data.repository | {open: .open.totalCount, merged: .merged.totalCount, closed: .closed.totalCount}';
   const GH_FAILED = ['FAILURE', 'CANCELLED', 'TIMED_OUT', 'ACTION_REQUIRED', 'STARTUP_FAILURE', 'ERROR'];
   const GH_PASSED = ['SUCCESS', 'NEUTRAL', 'SKIPPED'];
   const CLOSING_FIELD = 'closingIssuesReferences';
@@ -103,6 +106,12 @@
       if (s in counts) counts[s] += 1;
     }
     return counts;
+  }
+
+  // #225: pullTotalsCommand's answer → { open, merged, closed }, null when it is not that (an older server, a fake)
+  function parsePullTotals(json) {
+    const ok = json && ['open', 'merged', 'closed'].every((k) => Number.isInteger(json[k]) && json[k] >= 0);
+    return ok ? { open: json.open, merged: json.merged, closed: json.closed } : null;
   }
 
   const github = {
@@ -215,17 +224,42 @@
     requestCloseCommand: (t) => cmd(['pr', 'close', String(t.id), '--repo', `${t.host}/${t.repo}`]),
     runViewCommand: (t) => cmd(['run', 'view', String(t.id), '--repo', `${t.host}/${t.repo}`, '--json', 'status,conclusion,url,name']),
     // #812: the open PRs of a repository (the PRs screen), each with what its card shows
-    // #225: state open (the default) | merged | closed (gh lists the merged ones too) | all; search: gh's search query
-    // (words of the title, qualifiers such as review:changes_requested or status:failure). gh has no offset: a page
-    // further down is read with a higher limit.
-    pullListCommand: (target, limit, { state = 'open', search = '' } = {}) => cmd(['pr', 'list', '--repo', target, '--state', PULL_STATES[state] || 'open', '--limit', String(limit), ...(search ? ['--search', String(search)] : []), '--json', PULL_FIELDS]),
-    // #225: the PRs of every state, their state only (the list's counts)
+    // #225: state open (the default) | merged | closed (without the merged ones: is:unmerged) | all; search: gh's
+    // search query (pullSearchTerms). gh has no offset: a page further down is read with a higher limit.
+    pullListCommand: (target, limit, { state = 'open', search = '' } = {}) => {
+      const query = [state === 'closed' ? 'is:unmerged' : '', String(search || '')].filter(Boolean).join(' ');
+      return cmd(['pr', 'list', '--repo', target, '--state', PULL_STATES.includes(state) ? state : 'open', '--limit', String(limit), ...(query ? ['--search', query] : []), '--json', PULL_FIELDS]);
+    },
+    // #225: the counts per state in one GraphQL call (totalCount; parsePullTotals); pullCountCommand counts the list
+    // when that answer is not usable (at most `limit` PRs)
+    pullTotalsCommand: ({ host, path }) => {
+      const [owner, name] = path.split('/');
+      return cmd(['api', 'graphql', ...github.apiHostArgs({ host }), '-f', `query=${PULL_TOTALS_QUERY}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '--jq', PULL_TOTALS_JQ]);
+    },
+    parsePullTotals,
     pullCountCommand: (target, limit) => cmd(['pr', 'list', '--repo', target, '--state', 'all', '--limit', String(limit), '--json', 'state']),
-    // #225: the review and CI filters as gh's search qualifiers ('' for a value gh cannot search: the list filters it)
-    pullSearchTerms: (/** @type {{ review?: string, ci?: string }} */ { review, ci } = {}) => [
-      { approved: 'review:approved', changes_requested: 'review:changes_requested', required: 'review:required', none: 'review:none' }[review] || '',
-      { passed: 'status:success', failed: 'status:failure', running: 'status:pending' }[ci] || '',
-    ].filter(Boolean),
+    // #225: the commits of the listed PRs, counted (an alias per number) → [{ number, commits }]; null when none
+    pullCommitsCommand: ({ host, path }, numbers) => {
+      const [owner, name] = path.split('/');
+      const list = (numbers || []).map(Number).filter((n) => Number.isInteger(n) && n > 0);
+      if (!list.length) return null;
+      const query = `query($owner:String!,$name:String!){repository(owner:$owner,name:$name){${list.map((n) => `p${n}:pullRequest(number:${n}){number commits{totalCount}}`).join(' ')}}}`;
+      return cmd(['api', 'graphql', ...github.apiHostArgs({ host }), '-f', `query=${query}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '--jq', '[.data.repository[] | select(. != null) | {number, commits: .commits.totalCount}]']);
+    },
+    parsePullCommits: (json) => (Array.isArray(json) ? json : [])
+      .filter((x) => x && Number.isInteger(x.number) && Number.isInteger(x.commits)).map((x) => ({ number: x.number, commits: x.commits })),
+    // #225: the review, CI and text filters as gh's search qualifiers (a value gh cannot search is left to the list's
+    // filter). GitHub's search matches whole words, so the text is searched in titles only (in:title); a number
+    // (12, #12) is not a word of the search: the list finds it by its number.
+    pullSearchTerms: (/** @type {{ review?: string, ci?: string, search?: string }} */ { review, ci, search } = {}) => {
+      const text = String(search || '').trim();
+      const words = text && !/^#?\d+$/.test(text) ? ['in:title', text] : [];
+      return [
+        { approved: 'review:approved', changes_requested: 'review:changes_requested', required: 'review:required', none: 'review:none' }[review] || '',
+        { passed: 'status:success', failed: 'status:failure', running: 'status:pending' }[ci] || '',
+        ...words,
+      ].filter(Boolean);
+    },
     parsePullCounts,
     // #812: the list's parsed JSON → [{ number, title, url, author, draft, head, base, state, ci, review, conflicts }], [] when not a list
     parsePulls: (json) => (Array.isArray(json) ? json.filter((p) => p && p.number != null).map(parsePull) : []),

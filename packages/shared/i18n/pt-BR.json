@@ -6011,7 +6011,6 @@
   "pulls_preview.of": "{done} de {total}",
   "pulls_preview.open_run": "Abrir o run",
   "pulls_preview.optional": "(opcional)",
-  "pulls_preview.origin_mine": "meu",
   "pulls_preview.origin_run": "Run {id}",
   "pulls_preview.path.ci": "CI",
   "pulls_preview.path.fix": "Correção",
