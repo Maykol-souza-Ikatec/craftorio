@@ -344,8 +344,12 @@ module.exports = {
   'pulls:close': { setup: project, arg: ({ projectId }) => ({ projectId, url: 'https://github.com/o/r/pull/1' }), status: 400, invalid: BAD_PROJECT },
   // #226: a URL that is no pull request answers { error } without reading the platform
   'pulls:detail': { setup: project, arg: ({ projectId }) => ({ projectId, url: 'https://github.com/o/r/issues/1' }), invalid: BAD_PROJECT },
+  // #227: a URL that is no pull request answers { error } without reading the platform
+  'pulls:files': { setup: project, arg: ({ projectId }) => ({ projectId, url: 'https://github.com/o/r/issues/1', path: 'a.js' }), invalid: BAD_PROJECT },
   'pulls:list': { setup: project, arg: ({ projectId }) => ({ projectId }), invalid: BAD_PROJECT },
   'pulls:merge': { setup: project, arg: ({ projectId }) => ({ projectId, url: 'https://github.com/o/r/pull/1' }), status: 400, invalid: BAD_PROJECT },
+  // #227: a viewed mark is kept in the workspace, the platform is not read
+  'pulls:viewed': { setup: project, arg: ({ projectId }) => ({ projectId, url: 'https://github.com/o/r/pull/1', path: 'a.js', viewed: true }), invalid: BAD_PROJECT },
   // #357: an owner proposal, the cadence (off by default), a ranking of no proposal (simulated); the
   // proposal channels refuse an unknown proposal (dismiss, file and addToRoadmap write nothing then)
   'refactor:add': { setup: project, arg: ({ projectId }) => ({ projectId, target: 'src/a.js', improvement: 'Split a', evidence: 'Every fix touches it' }), invalid: BAD_PROJECT },

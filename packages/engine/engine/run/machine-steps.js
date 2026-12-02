@@ -29,6 +29,7 @@ const {
   recordStage,
 } = require('../record-docs-step');
 const scenarios = require('../scenarios');
+const { screenEntries } = require('../screenshot-step');
 const suiteStep = require('../suite-step');
 const { routedStatus } = require('../suite-no-command'); // #71
 const { blockedScriptsOf } = require('../suite-environment'); // #232
@@ -122,20 +123,9 @@ const methods = {
     let watch = /** @type {{ stop(): void } | null} */ (null);
     try {
       const base = step.base ? render(String(step.base), this.ctx).trim() : this.worktree?.ref || null;
-      // #237: no screen listed: with `derive_views: true` (the repository's hero workflows), the screens
-      // of the changed views folders (fronts/<front>/views/<view>/), without asking `from` again; its
-      // no_screens_reason (no visible change) goes to the run log
-      const from = this.ctx.steps[step.from]?.output;
-      let entries = from?.screenshots;
-      if (!Array.isArray(entries) || !entries.length) {
-        const derived = step.derive_views === true ? testIds.viewScreens(from?.files_changed, this.ctx.inputs?.ui_folders) : [];
-        if (derived.length) {
-          entries = derived;
-          this.emitEvent('log', { level: 'info', message: `${step.id}: no screens listed; capturing the changed views: ${derived.map((e) => e.args[1]).join(', ')}` });
-        }
-        const reason = String(from?.no_screens_reason || '').trim();
-        if (reason) this.emitEvent('log', { level: 'info', message: `${step.id}: no screens: ${reason}` });
-      }
+      // #237: no screen listed → the changed views (derive_views: true), logged (screenshot-step.js screenEntries)
+      const { entries, logs } = screenEntries(step, this.ctx.steps[step.from]?.output, this.ctx.inputs?.ui_folders);
+      for (const message of logs) this.emitEvent('log', { level: 'info', message });
       return await this.machine.captureScreenshots({
         entries,
         cwd: this.ctx.worktree_dir,

@@ -89,7 +89,7 @@ function filesAndDiffs(raw, { commit, viewed, rounds, only = null }) {
 // the gh api reads of one PR, each commit read once
 function platformOf(t, reader) {
   const base = `repos/${t.repo}`;
-  const get = (route) => reader('gh', ['api', ...github.apiHostArgs({ host: t.host }), route]);
+  const get = (route) => reader(github.cli, ['api', ...github.apiHostArgs({ host: t.host }), route]);
   const commits = new Map();
   const commit = (sha) => {
     if (!commits.has(sha)) commits.set(sha, get(`${base}/commits/${sha}`).catch(() => null));

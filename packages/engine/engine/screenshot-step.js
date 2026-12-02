@@ -51,6 +51,7 @@ const NOTHING_MATCHES = /^screenshot: nothing matches (.+)$/;
 const NPM_COMMAND = 'npm run screenshot';
 // #649: the screenshot command of a project without a package.json script, committed by its owner
 const { projectFiles } = require('@craftorio/shared/project-dir');
+const { viewScreens } = require('@craftorio/shared/ui-files');
 // T2c: .craftorio/ first, then .multiagent/ (a repository set up before the rename to Craftorio)
 const SCREENSHOT_FILES = [...projectFiles('screenshot.yaml'), ...projectFiles('screenshot.yml')];
 
@@ -312,11 +313,27 @@ async function captureScreenshots({ entries, cwd, runDir, folder, round, base, e
   return finish();
 }
 
+// #237: the entries to capture: `from`'s screenshots; none listed and the step's `derive_views: true` (the
+// repository's hero workflows): the screens of the changed views folders (fronts/<front>/views/<view>/), without
+// asking `from` again. `logs`: the run log lines (the derived views, from's no_screens_reason).
+/** @param {any} step @param {any} from @param {any} uiFolders @returns {{ entries: any, logs: string[] }} */
+function screenEntries(step, from, uiFolders) {
+  const listed = from?.screenshots;
+  if (Array.isArray(listed) && listed.length) return { entries: listed, logs: [] };
+  const logs = [];
+  const derived = step.derive_views === true ? viewScreens(from?.files_changed, uiFolders) : [];
+  if (derived.length) logs.push(`${step.id}: no screens listed; capturing the changed views: ${derived.map((e) => e.args[1]).join(', ')}`);
+  const reason = String(from?.no_screens_reason || '').trim();
+  if (reason) logs.push(`${step.id}: no screens: ${reason}`);
+  return { entries: derived.length ? derived : listed, logs };
+}
+
 module.exports = {
   captureScreenshots,
   captureSource,
   checkEntry,
   MAX_SCREENS,
+  screenEntries,
   screenshotCommand,
   splitArgs,
 };
