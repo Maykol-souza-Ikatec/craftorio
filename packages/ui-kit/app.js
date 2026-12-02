@@ -439,8 +439,9 @@ function applyDeveloperMode() {
   window.ViewRegistry?.paintLabNav(on);
   window.Findings?.refresh();
   if (!on && window.ViewRegistry?.isLabView(state.view)) showView('dashboard');
-  // Home's stages and rows that lead to a lab screen follow the switch (ViewRegistry.available)
-  else if (changed && state.view === 'dashboard') renderDashboard();
+  // Home's stages and rows that lead to a lab screen follow the switch (ViewRegistry.available):
+  // the cards read again, since their reads filter by it (the error row, ai-home.js)
+  else if (changed && state.view === 'dashboard') renderDashboard({ reload: true });
 }
 /** True, with a toast that says why, when `view` is a lab screen hidden while Developer mode is off (#215). */
 function labScreenBlocked(view) {

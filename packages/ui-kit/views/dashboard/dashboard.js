@@ -259,9 +259,10 @@ function paintHome() {
   if (mark) [...body.querySelectorAll(`button[${mark[0]}]`)].find((b) => b.getAttribute(mark[0]) === mark[1])?.focus({ preventScroll: true });
 }
 
-function renderDashboard() {
+// reload: read again even when the last read is recent (a setting changed what the cards read, #215)
+function renderDashboard({ reload = false } = {}) {
   paintHome();
-  if (homeView.asked !== homeProject() || Date.now() - homeView.at > HOME_REFRESH_MS) loadHome().catch((e) => console.error('home:', e));
+  if (reload || homeView.asked !== homeProject() || Date.now() - homeView.at > HOME_REFRESH_MS) loadHome().catch((e) => console.error('home:', e));
   // the cards' banners (#172, the Night watch's morning summary: its window dates "Cost last night");
   // one box, so one card of a composition draws a banner (home-cards.js's contract)
   for (const card of homeCards()) {
