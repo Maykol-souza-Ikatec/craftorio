@@ -236,6 +236,16 @@ async function projectRunDefaults({ project, profile = null } = {}) {
   return runDefaultsWith({ project, profile, defaultBranch });
 }
 
+// The E2E run defaults: off (no command) or the project's command; #218: the changed screens' suites
+// need e2e-suites.json, without it today's @issue-<n>|@smoke
+function e2eDefaults(folder, suite, off) {
+  return {
+    e2e_tests: off ? 'off' : 'write_and_run',
+    e2e_command: off ? '' : suite,
+    e2e_selection: hasE2eSuites(folder) ? 'changed' : 'smoke',
+  };
+}
+
 /** projectRunDefaults with the repository's default branch already read (null: none); synchronous (scripts/run.js). */
 function runDefaultsWith({ project, profile = null, defaultBranch = null } = {}) {
   const folder = project?.folder || null;
@@ -247,7 +257,6 @@ function runDefaultsWith({ project, profile = null, defaultBranch = null } = {})
   // #84: a docs project has no UI either; #57: an undecided one (null, an empty project) keeps screenshots on, no
   // UI folder yet: the feature workflow's UI steps follow the UI files of the developer's change
   const noUi = kind === 'backend' || kind === 'docs';
-  const e2eOff = noUi || !suite || p.tests === 'unit';
   const variant = wizardVariant(project);
   const defaults = {
     kind,
@@ -261,10 +270,7 @@ function runDefaultsWith({ project, profile = null, defaultBranch = null } = {})
     check_command: str(p.checkCommand) || checkCommand(folder) || '',
     check_commands: checkCommands(folder),
     check_rewrites: checkCommand(folder) ? [] : foundChecks(folder).rewrites,
-    e2e_tests: e2eOff ? 'off' : 'write_and_run',
-    e2e_command: e2eOff ? '' : suite,
-    // #218: the changed screens' suites need e2e-suites.json; without it, today's @issue-<n>|@smoke
-    e2e_selection: hasE2eSuites(folder) ? 'changed' : 'smoke',
+    ...e2eDefaults(folder, suite, noUi || !suite || p.tests === 'unit'),
     ui_folders: noUi ? [] : facts.uiFolders,
     screenshots: noUi ? 'off' : 'changed',
     steps_folders: noUi ? [] : facts.stepsFolders,

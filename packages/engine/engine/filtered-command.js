@@ -1,3 +1,4 @@
+// @ts-check
 // The suite's command restricted to some test files (moved out of suite-step.js, #218, which re-exports
 // it): `filteredCommand(command, files, cwd)` → the command, or null when it cannot take files.
 // - npm/pnpm/yarn test: the files after `--`, the project's runner gets them;
