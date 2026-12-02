@@ -1,6 +1,6 @@
 # The E2E inventory script
 
-What `npm run e2e:inventory` parses, prints and writes (#216); its baseline numbers are in [e2e-suites.md](e2e-suites.md).
+What `npm run e2e:inventory` parses, prints and writes (#216); its baseline numbers are in the E2E suites topic (`e2e-suites.md`).
 
 ## The inventory: `npm run e2e:inventory`
 
