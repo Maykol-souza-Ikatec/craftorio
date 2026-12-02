@@ -280,6 +280,8 @@ function cleanItem(raw, known, previous) {
   const origin = String(raw.origin ?? old?.origin ?? '').trim();
   // #527: who added the item ('base-health': the base check's fix item, skipped when its issue is in a live run)
   const source = String(raw.source ?? old?.source ?? '').trim();
+  // #161: when Create issue and prioritize placed it (refactor-cadence.js placeRefactor's few minutes window)
+  const prioritizedAt = String(raw.prioritizedAt ?? old?.prioritizedAt ?? '').trim();
   // what happens with the item's run result when it finishes (#134), given to its start
   const then = normalizeThen(raw.then);
   // the Product Owner's Cost choices (#205), shown on the card
@@ -289,7 +291,7 @@ function cleanItem(raw, known, previous) {
   return {
     id: old ? old.id : newId('item'), workflow, workflowName: raw.workflowName || old?.workflowName || workflow,
     inputs: Object.fromEntries(Object.entries(raw.inputs && typeof raw.inputs === 'object' ? raw.inputs : {}).filter(([, v]) => typeof v !== 'string' || v.trim())), mock: !!raw.mock, // #785: never a blank input
-    ...(reason ? { reason } : {}), ...(modeReason ? { modeReason } : {}), ...(origin ? { origin } : {}), ...(source ? { source } : {}), ...(then ? { then } : {}), ...(cost ? { cost } : {}),
+    ...(reason ? { reason } : {}), ...(modeReason ? { modeReason } : {}), ...(origin ? { origin } : {}), ...(source ? { source } : {}), ...(prioritizedAt ? { prioritizedAt } : {}), ...(then ? { then } : {}), ...(cost ? { cost } : {}),
     // #738: the earlier item this one builds on (roadmap-dependency.js), #807: the item it stacks on, #159: its Security findings
     ...(agentOverrides ? { agentOverrides } : {}), ...dependsOnField(raw, old), ...stacksOnField(raw, old), ...findingsField(raw, old),
     ...issues[0], issues,

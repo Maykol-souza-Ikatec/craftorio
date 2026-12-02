@@ -9,11 +9,15 @@
 // disabled waiting stage of #435 is only recognised on roadmaps saved before (isWaitingStage,
 // dropWaitingSuffix): nothing creates one any more. The service
 // (packages/engine/fronts/analyser/channels/refactor.js) stores the cadence and adds the item through packages/engine/domains/roadmap/roadmap.js.
+// #161: placeRefactor is the quick rule of Create issue and prioritize (Settings › prioritizeMode 'quick'; the
+// default queues the issue for the Product Owner): a manifest and a lock file are no clash between two
+// dependency findings, and an issue prioritized within PRIORITIZED_WINDOW_MS of the last one joins its stage.
 
 'use strict';
 
 const I18n = require('@craftorio/shared/i18n');
 const RoadmapModel = require('@craftorio/shared/roadmap-model');
+const { OSV_LOCKS } = require('../security/security-tools');
 
 const CADENCE_MIN = 3;
 const CADENCE_MAX = 50;
@@ -61,9 +65,17 @@ const filesOf = (p) => [...new Set([...(p?.files || []).map(pathOf), ...(p?.targ
 // the files the conflict map records merge conflicts on (packages/engine/domains/project/conflict-map.js files[].conflicts)
 const conflictFiles = (conflictMap) => new Set((conflictMap?.files || []).filter((f) => f.conflicts > 0).map((f) => f.file));
 
-// whether an item touches what the refactor touches: a shared file, or both touch conflicting files
+// #161: the dependency files (a manifest or a lock file, security-tools OSV_LOCKS plus the manifests) two
+// dependency findings both touch; an item touching only these is a dependency finding
+const DEPENDENCY_FILES = new Set([...OSV_LOCKS, 'Cargo.toml', 'composer.json', 'Gemfile', 'go.sum', 'npm-shrinkwrap.json', 'package.json', 'pyproject.toml']);
+const baseName = (f) => String(f).split(/[\\/]/).pop();
+const onlyDependencyFiles = (files) => files.length > 0 && files.every((f) => DEPENDENCY_FILES.has(baseName(f)));
+
+// whether an item touches what the refactor touches: a shared file, or both touch conflicting files; #161:
+// between two dependency findings the manifest and the lock file are no clash
 function clashes(item, files, hubs) {
   const own = (item.files || []).map(pathOf);
+  if (onlyDependencyFiles(own) && onlyDependencyFiles([...files])) return false;
   if (own.some((f) => files.has(f))) return true;
   return hubs.size > 0 && own.some((f) => hubs.has(f)) && [...files].some((f) => hubs.has(f));
 }
@@ -71,14 +83,37 @@ function clashes(item, files, hubs) {
 // an entry no item goes to: a disabled stage (#284) or a release entry (#555, it keeps no items)
 const notForItems = (s) => !!s.disabled || RoadmapModel.isRelease(s);
 
+// #161: issues prioritized within these minutes of the last one join its stage
+const PRIORITIZED_WINDOW_MS = 10 * 60e3;
+
+// #161: the stage of the item prioritized last, when that was less than the window before `now`, the item is
+// not finished and its stage takes items; -1 otherwise
+function recentStage(stages, now) {
+  const at = typeof now === 'string' ? Date.parse(now) : Number(now);
+  if (!Number.isFinite(at)) return -1;
+  let best = -1;
+  let bestAt = -Infinity;
+  stages.forEach((s, n) => (s.items || []).forEach((x) => {
+    const t = Date.parse(x.prioritizedAt || '');
+    if (Number.isFinite(t) && t > bestAt) { bestAt = t; best = RoadmapModel.isFinished(x) ? -1 : n; }
+  }));
+  if (best < 0 || at - bestAt > PRIORITIZED_WINDOW_MS || notForItems(stages[best])) return -1;
+  return best;
+}
+
 /**
  * The 0-based stage the refactor goes to (stages.length: a new stage at the end): after the last stage
  * it clashes with, never in a stage already finished, a disabled one (#284) nor a release entry (#555).
+ * #161: with `now` (ms or ISO), the stage of an issue prioritized within the last few minutes first.
  */
-function placeRefactor({ roadmap, files, conflictMap = null }) {
+function placeRefactor({ roadmap, files, conflictMap = null, now = null }) {
   const mine = new Set((files || []).map(pathOf).filter(Boolean));
   const hubs = conflictFiles(conflictMap);
   const stages = roadmap?.stages || [];
+  if (now != null) {
+    const recent = recentStage(stages, now);
+    if (recent >= 0) return { stage: recent };
+  }
   let last = -1;
   stages.forEach((s, n) => { if ((s.items || []).some((x) => clashes(x, mine, hubs))) last = n; });
   // #132: a disabled stage's open item (#284) does not keep the finished stages after it open
@@ -89,11 +124,11 @@ function placeRefactor({ roadmap, files, conflictMap = null }) {
 }
 
 /** #435 "run it now": placeRefactor's stage, never before nor inside the stage in progress. */
-function placeRunNow({ roadmap, files, conflictMap = null }) {
+function placeRunNow({ roadmap, files, conflictMap = null, now = null }) {
   const stages = roadmap?.stages || [];
-  const now = RoadmapModel.currentStage(roadmap || { stages: [] });
-  let { stage } = placeRefactor({ roadmap, files, conflictMap });
-  if (now >= 0) stage = Math.max(stage, now + 1);
+  const current = RoadmapModel.currentStage(roadmap || { stages: [] });
+  let { stage } = placeRefactor({ roadmap, files, conflictMap, now });
+  if (current >= 0) stage = Math.max(stage, current + 1);
   while (stage < stages.length && notForItems(stages[stage])) stage++;
   return { stage };
 }
@@ -151,6 +186,7 @@ module.exports = {
   pickNext,
   placeRefactor,
   placeRunNow,
+  PRIORITIZED_WINDOW_MS,
   runsUntilNext,
   unfinishedKeys,
   unfinishedNumbers,

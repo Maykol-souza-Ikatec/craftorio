@@ -79,6 +79,8 @@
 // of a kind in REQUEST_KINDS. The mechanical kinds run the code of the owner's buttons, given by the
 // service (`perform`); `plan` is a question to its model (`ask`). The request and its result are in
 // the conversation, tagged `request: { from, kind, ref }`.
+//
+// #161: planPrioritized plans the prioritized queue (po-prioritized.js; the prioritized* exports are its pure rules).
 
 const fs = require('fs');
 const path = require('path');
@@ -97,6 +99,7 @@ const poSplit = require('./po-split');
 const poMockups = require('./po-mockups');
 const poChosen = require('./po-chosen-inputs');
 const poOutside = require('./po-outside');
+const poPrioritized = require('./po-prioritized');
 const poReorganize = require('./po-reorganize');
 const { mockEpics } = require('./po-mock-epics');
 const {
@@ -1580,6 +1583,29 @@ async function proposeCommit({ backlogDir, projectId, card, workflows, defaultWo
   return { split: discoveryCommit.normalizeSplit(raw, card, { workflow, workflows: files }), model, costUsd, ...(invalid ? { invalid } : {}) };
 }
 
+/**
+ * #161: the Product Owner plans the prioritized queue (po-prioritized.js) with the current roadmap: one turn
+ * (`mock`: the simulated answer, no model call, no cost), the plan recorded in the conversation (mode
+ * 'prioritized': the drawer shows it with Apply). The other options are ask's. → { plan, message, messages }
+ */
+async function planPrioritized({ backlogDir, projectId, queue, roadmap, folder, agent, skillsDirs, resolveCommand, budget, mock, language = null }) {
+  let raw;
+  let costUsd = 0;
+  let model = 'simulated';
+  let invalid = null;
+  if (mock) raw = poPrioritized.mock({ queue, roadmap });
+  else {
+    checkBudget(budget);
+    let tokens;
+    let sessionId;
+    ({ raw, costUsd, model, invalid, tokens, sessionId } = await callAgent({ mode: 'prioritized', report: poPrioritized.prompt({ queue, roadmap }), folder, agent, skillsDirs, resolveCommand, language }));
+    recordUsage(backlogDir, { projectId, model, tokens, costUsd, sessionId });
+  }
+  const plan = poPrioritized.normalize(raw, { queue, roadmap });
+  const message = appendMessage(backlogDir, projectId, { role: 'po', mode: 'prioritized', text: plan.summary, answer: plan, model, costUsd, ...(invalid ? { invalid } : {}) });
+  return { plan, message, messages: readConversation(backlogDir, projectId) };
+}
+
 // What each mode of a Product Owner turn brings: its skills, rules, answer schema and step id.
 const TURNS = {
   commit: { skills: ['issue-writing'], rules: COMMIT_RULES, schema: COMMIT_SCHEMA, stepId: 'product-owner-commit', fallback: () => ({ issues: [] }) },
@@ -1594,6 +1620,7 @@ const TURNS = {
 };
 TURNS.auto = poChosen.autoTurn(TURNS.plan, TURNS.issue);
 TURNS.reorganize = poReorganize.TURN; // #160
+TURNS.prioritized = poPrioritized.TURN; // #161
 
 // One read-only Claude Code turn in the project folder. An answer that does not validate is kept as
 // prose (no second call: one call per question). Mode 'issue': the issue skills, ISSUE_SCHEMA, and
@@ -1717,7 +1744,12 @@ module.exports = {
   monthUsage,
   normalizeAnswer,
   normalizeIssueAnswer,
+  normalizePrioritizedPlan: poPrioritized.normalize,
   packGroups,
+  planPrioritized,
+  prioritizedAutoPlanDue: poPrioritized.autoPlanDue,
+  prioritizedPlanEstimate: poPrioritized.estimate,
+  prioritizedPlanPrompt: poPrioritized.prompt,
   proposeCommit,
   readConversation,
   recordUsage,

@@ -81,6 +81,9 @@ const DEFAULT_SETTINGS = {
   budget: { dailyUsd: null, nightlyUsd: null, dailyTokens: null, nightlyTokens: null, raised: null },
   // #143: how the screens show what work costs: 'tokens' (input + output, the default) or 'dollars'
   costUnit: 'tokens',
+  // #161: where a finding's Create issue and prioritize goes: 'productOwner' (queued, the Product Owner groups and
+  // places the queue, packages/engine/fronts/analyser/channels/refactor.js) or 'quick' (the fixed rule, refactor-cadence.js placeRefactor)
+  prioritizeMode: 'productOwner',
   // the Oracle (packages/engine/domains/oracle/oracle.js): its daily spend limit in USD (0 = no cap) and the context size
   // (tokens) past which its next turn starts a new session from a handoff note; what wakes it (#123,
   // packages/engine/domains/oracle/oracle-wake.js): wakeScope all | watched | off, wakeOn the event kinds; selfHealing (#278):
@@ -137,6 +140,9 @@ const DEFAULT_SETTINGS = {
   releaseCheck: { enabled: null, dismissed: null, lastCheck: null },
 };
 
+// #161: the values of prioritizeMode
+const PRIORITIZE_MODES = ['productOwner', 'quick'];
+
 // settings.json as saved: null when there is none, {} when it is not valid JSON
 function savedSettings(ws) {
   let text;
@@ -164,6 +170,7 @@ function readSettings(ws) {
 
 function writeSettings(ws, patch) {
   if (patch?.timeZone && TimeZone.zoneOf(patch.timeZone) !== patch.timeZone) throw new Error(`Unknown time zone: ${patch.timeZone} (an IANA name, e.g. America/Sao_Paulo).`);
+  if (patch && 'prioritizeMode' in patch && !PRIORITIZE_MODES.includes(patch.prioritizeMode)) throw new Error(`Unknown prioritize mode: ${patch.prioritizeMode} (${PRIORITIZE_MODES.join(' or ')}).`);
   const saved = savedSettings(ws);
   const next = { ...readSettings(ws), ...patch };
   for (const k of Object.keys(next)) if (!(k in DEFAULT_SETTINGS)) delete next[k];
