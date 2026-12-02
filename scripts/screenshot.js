@@ -8,7 +8,8 @@
 //   --view <name>      a seed module of scripts/screenshot/views/ (#249): dashboard, sessions, projects, project, backlog, roadmap, artifacts, workflows, agents,
 //                      skills, usage, analytics, oracle, nightwatch, settings, duo, arena, inbox,
 //                      discovery, run-chat, run, resume, home-empty, setup, onboarding, onboarding-finish,
-//                      nav-runs (#199: the sidebar's run list, retried runs folded under their latest attempt)
+//                      nav-runs (#199: the sidebar's run list, retried runs folded under their latest attempt),
+//                      run-security (#203: a finished run's "Security notes"; --mode clean: none)
 //                      (default dashboard, the menu's Home (#255: the flow strip, "What needs you" and
 //                      "Today" on demo data; its Analytics tab: --view analytics; home-empty: Home in a
 //                      new workspace, no project and no run: how to start; onboarding (#644): the new-project
