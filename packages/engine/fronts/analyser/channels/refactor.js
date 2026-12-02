@@ -24,7 +24,8 @@
 // its issue for the Product Owner (<workspace>/refactor/<project id>/prioritized.json) unless Settings ›
 // prioritizeMode is 'quick' (placeRefactor, as before, with prioritizedAt). refactor:prioritizedQueue lists it with
 // the turn's estimate; refactor:planPrioritized runs the Product Owner's turn (product-owner.js planPrioritized,
-// by itself a few minutes after the last issue queued: an unref'd timer); refactor:applyPrioritized plans its groups.
+// by itself a few minutes after the last issue queued: an unref'd timer, armed again when a queue is read after a
+// restart); refactor:applyPrioritized places its groups again on the roadmap of then and plans them.
 
 const fs = require('fs');
 const path = require('path');
@@ -43,13 +44,19 @@ const notifier = require('@craftorio/engine/domains/workspace/notifications');
 const outcomes = require('../domains/refactor-outcome');
 const priority = require('@craftorio/engine/domains/refactor/refactor-priority');
 const productOwner = require('@craftorio/engine/domains/po/product-owner');
-const { AUTO_PLAN_QUIET_MS } = require('@craftorio/engine/domains/po/po-prioritized');
+const {
+  AUTO_PLAN_QUIET_MS,
+  entryKey,
+  entryRef,
+  stageIndex,
+} = require('@craftorio/engine/domains/po/po-prioritized');
 const projects = require('@craftorio/engine/domains/project/projects');
 const proposals = require('@craftorio/engine/domains/refactor/refactor-proposals');
 const refactorIssues = require('@craftorio/engine/domains/refactor/refactor-issues');
 const roadmaps = require('@craftorio/engine/domains/roadmap/roadmap');
 const runs = require('@craftorio/engine/domains/run/runs');
 const securityIssues = require('@craftorio/engine/domains/security/security-issue');
+const { SECURITY_WORKFLOW } = require('@craftorio/engine/domains/security/security-workflow');
 const simulation = require('@craftorio/engine/engine/simulation');
 const workspace = require('@craftorio/engine/domains/workspace/workspace');
 const { clientError, requireId } = require('@craftorio/engine/service/common');
@@ -73,8 +80,6 @@ const { WORKFLOW } = refactorIssues;
 const WORKFLOW_NAME = 'refactor';
 // what a planned refactor runs on; #159: a Security finding's issue runs on the Security workflow instead
 const REFACTOR_ITEM = { workflow: WORKFLOW, workflowName: 'Refactor', stageName: 'Refactor', inputs: null, score: true };
-// #159: the workflow the Security tab plans its findings on
-const SECURITY_WORKFLOW = 'security.yaml';
 // a run's summary.json (what listRuns reads) is written right after its workflow.finished event
 const AFTER_RUN_MS = 1500;
 // #161: the prioritized queue's check, just past the Product Owner's quiet time
@@ -207,8 +212,7 @@ module.exports = (ctx) => {
     const before = on.score ? outcomes.fileScore(await modelOf(p), target) : null;
     const roadmap = roadmapOf(p.id);
     inRoadmap(roadmap);
-    const planned = plannedFiles(p.id);
-    const enriched = { ...roadmap, stages: roadmap.stages.map((s) => ({ ...s, items: s.items.map((x) => withFiles(x, planned)) })) };
+    const enriched = withPlannedFiles(p.id, roadmap);
     const item = { workflow: on.workflow, workflowName: on.workflowName, ...(on.inputs ? { inputs: on.inputs } : {}), issues: numbers.map((n) => ({ number: n, ...(local ? { local: true } : {}) })), reason, ...(findings ? { findings } : {}), ...(prioritized ? { prioritizedAt: new Date().toISOString() } : {}) };
     const issues = syncedIssues(p.id);
     const write = { issues, alive: ctx.runAlive };
@@ -401,7 +405,8 @@ module.exports = (ctx) => {
   ctx.prioritizeSecurityIssue = async (projectId, plan, { title = '', group = [] } = {}) => {
     const p = projectOf(projectId);
     if (quickRule()) return ctx.planSecurityIssue(p.id, { ...plan, prioritized: true });
-    return enqueue(p, { number: Number(plan.numbers[0]), ...(plan.local ? { local: true } : {}), source: 'security', title, files: plan.files || [], reason: plan.reason, findings: plan.findings || null, group });
+    // `kind`: the run's kind (security-workflow.js runInputsOf), what the Product Owner's groups keep apart
+    return enqueue(p, { number: Number(plan.numbers[0]), ...(plan.local ? { local: true } : {}), source: 'security', kind: plan.inputs?.kind || '', title, files: plan.files || [], reason: plan.reason, findings: plan.findings || null, group });
   };
 
   // ---- the prioritized queue (#161) ---------------------------------------------------------------
@@ -409,8 +414,6 @@ module.exports = (ctx) => {
   // [{ number, local?, source: 'security' | 'quality', title, files, prioritizedAt, reason, findings?, group? }]
   const queueFile = (id) => path.join(root(), path.basename(id), 'prioritized.json');
   const quickRule = () => workspace.readSettings(ctx.ws).prioritizeMode === 'quick';
-  const refOf = (e) => ({ number: Number(e.number), ...(e.local ? { local: true } : {}) });
-  const queuedKey = (e) => RoadmapModel.issueKey(refOf(e));
   function readQueue(id) {
     try {
       const list = JSON.parse(fs.readFileSync(queueFile(id), 'utf8'));
@@ -425,22 +428,29 @@ module.exports = (ctx) => {
   function liveQueue(id) {
     const list = readQueue(id);
     const unfinished = cadenceRules.unfinishedKeys(roadmapOf(id));
-    const live = list.filter((e) => !unfinished.has(queuedKey(e)));
+    const live = list.filter((e) => !unfinished.has(entryKey(e)));
     if (live.length !== list.length) saveQueue(id, live);
     return live;
   }
   // an issue queued already is not queued again
   function enqueue(p, entry) {
     const list = liveQueue(p.id);
-    if (!list.some((e) => queuedKey(e) === queuedKey(entry))) saveQueue(p.id, [...list, { ...entry, prioritizedAt: new Date().toISOString() }]);
+    if (!list.some((e) => entryKey(e) === entryKey(entry))) saveQueue(p.id, [...list, { ...entry, prioritizedAt: new Date().toISOString() }]);
     scheduleAutoPlan(p.id);
     return { queued: true };
   }
   // what architecture.js filedAt reads: the issue keys waiting for the Product Owner
-  ctx.prioritizedQueued = (projectId) => new Set(readQueue(projectId).map(queuedKey));
+  ctx.prioritizedQueued = (projectId) => new Set(readQueue(projectId).map(entryKey));
+  // the roadmap with each item's planned files (what placeRefactor and the Product Owner read)
+  const withPlannedFiles = (id, roadmap = roadmapOf(id)) => {
+    const planned = plannedFiles(id);
+    return { ...roadmap, stages: roadmap.stages.map((s) => ({ ...s, items: (s.items || []).map((x) => withFiles(x, planned)) })) };
+  };
 
   function queueView(p) {
     const list = liveQueue(p.id);
+    // a queue read after a restart (or a workspace opened again) still plans by itself: its timer armed once
+    if (list.length && !autoTimers.has(p.id)) scheduleAutoPlan(p.id);
     const own = productOwner.usageLines(ctx.ws.backlog).filter((u) => u.projectId === p.id);
     const estimate = productOwner.prioritizedPlanEstimate({ usage: own, count: list.length });
     return { count: list.length, issues: list.map(({ number, local, source, title, files, prioritizedAt }) => ({ number, ...(local ? { local } : {}), source, title, files, prioritizedAt })), estimate };
@@ -456,10 +466,7 @@ module.exports = (ctx) => {
     prioritizing.add(p.id);
     try {
       const simulated = !!mock || simulation.simulationOnly();
-      const roadmap = roadmapOf(p.id);
-      const planned = plannedFiles(p.id);
-      const enriched = { ...roadmap, stages: roadmap.stages.map((s) => ({ ...s, items: (s.items || []).map((x) => withFiles(x, planned)) })) };
-      const out = await productOwner.planPrioritized({ ...(simulated ? {} : realOptions(p)), backlogDir: ctx.ws.backlog, projectId: p.id, queue, roadmap: enriched, mock: simulated });
+      const out = await productOwner.planPrioritized({ ...(simulated ? {} : realOptions(p)), backlogDir: ctx.ws.backlog, projectId: p.id, queue, roadmap: withPlannedFiles(p.id), mock: simulated });
       autoPlanned.set(p.id, Date.now());
       if (!simulated) ctx.notify?.(notifier.productOwnerNotice({ project: { id: p.id, name: p.name }, message: out.message }), { projectId: p.id });
       return { plan: out.plan, message: out.message };
@@ -468,37 +475,32 @@ module.exports = (ctx) => {
     }
   }
 
-  // Apply: each group of the plan becomes one item in its stage (1-based on the roadmap the plan read; groups
-  // past its last stage share the new stages they name), on the Security workflow (its findings' inputs) or the
-  // Refactor one; its issues leave the queue → { stages: [the 1-based stage of each item] }
+  // Apply: the plan's groups placed again on the roadmap of now (po-prioritized.js normalize, `rest: false`: an
+  // issue the plan does not name stays queued), so a stage finished, disabled or turned into a release since the
+  // plan is never joined; each group becomes one item in its "Stage N" (stageNumber, past the last one: a new
+  // stage), on the workflow normalize picked (the Security one with its findings' inputs); its issues leave the
+  // queue → { stages: [the stage number of each item] }
   async function applyPrioritized({ projectId, groups }) {
     const p = projectOf(projectId);
     const queue = liveQueue(p.id);
-    const byKey = new Map(queue.map((e) => [queuedKey(e), e]));
-    const refs = queue.map(refOf);
-    const wanted = (Array.isArray(groups) ? groups : [])
-      .map((g) => ({ stage: Number.isInteger(g?.stage) && g.stage > 0 ? g.stage : 1, reason: text(g?.reason, 500), entries: [...new Set((g?.issues || []).map((v) => RoadmapModel.issueKeyOf(v, { issues: refs })))].map((k) => byKey.get(k)).filter(Boolean) }))
-      .filter((g) => g.entries.length)
-      .sort((a, b) => a.stage - b.stage);
-    if (!wanted.length) throw clientError('No issue of this plan is waiting for the Product Owner any more: plan the queue again.');
-    const base = roadmapOf(p.id).stages.length;
-    const added = new Map(); // a plan stage past the roadmap's → the index of the stage it created
+    const byKey = new Map(queue.map((e) => [entryKey(e), e]));
+    const asked = (Array.isArray(groups) ? groups : []).map((g) => ({ name: text(g?.name, 200), issues: Array.isArray(g?.issues) ? g.issues : [], stage: g?.stage, reason: text(g?.reason, 500) }));
+    const plan = productOwner.normalizePrioritizedPlan({ groups: asked }, { queue, roadmap: withPlannedFiles(p.id), rest: false });
+    if (!plan.groups.length) throw clientError('No issue of this plan is waiting for the Product Owner any more: plan the queue again.');
     const placedAt = [];
-    for (const g of wanted) {
-      const length = roadmapOf(p.id).stages.length;
-      const at = g.stage <= base ? g.stage - 1 : added.get(g.stage) ?? length;
-      if (g.stage > base && !added.has(g.stage)) added.set(g.stage, length);
-      const numbers = g.entries.map((e) => Number(e.number));
-      const local = !!g.entries[0].local;
-      const files = [...new Set(g.entries.flatMap((e) => e.files || []))];
-      const security = g.entries[0].source === 'security';
-      const reason = g.reason || g.entries.map((e) => e.reason || e.title).filter(Boolean).join('; ');
-      const out = security
-        ? await ctx.planSecurityIssue(p.id, { ...ctx.securityPlanOf(p.id, numbers, g.entries.flatMap((e) => e.group || []), reason), local, stage: at })
-        : await planIssue(p, { numbers, files, reason, local }, { stage: at });
+    for (const g of plan.groups) {
+      const entries = g.issues.map((k) => byKey.get(k));
+      const numbers = entries.map((e) => Number(e.number));
+      const local = !!entries[0].local;
+      const reason = g.reason || entries.map((e) => e.reason || e.title).filter(Boolean).join('; ');
+      // the stage number on the roadmap as the earlier groups left it (normalize placed them in this order)
+      const at = stageIndex(roadmapOf(p.id), g.stage);
+      const out = g.workflow === SECURITY_WORKFLOW
+        ? await ctx.planSecurityIssue(p.id, { ...ctx.securityPlanOf(p.id, numbers, entries.flatMap((e) => e.group || []), reason), local, stage: at })
+        : await planIssue(p, { numbers, files: g.files, reason, local }, { stage: at });
       placedAt.push(out.stage);
-      const done = new Set(g.entries.map(queuedKey));
-      saveQueue(p.id, readQueue(p.id).filter((e) => !done.has(queuedKey(e))));
+      const done = new Set(g.issues);
+      saveQueue(p.id, readQueue(p.id).filter((e) => !done.has(entryKey(e))));
     }
     return { stages: placedAt };
   }

@@ -178,6 +178,7 @@ module.exports = {
   ALERTS_PLATFORM,
   AVAILABLE_PHASE,
   detect,
+  NPM_LOCKS,
   OSV_LOCKS,
   rowOf,
   runnableIds,

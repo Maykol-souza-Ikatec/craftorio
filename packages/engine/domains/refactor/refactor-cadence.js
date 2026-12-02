@@ -17,7 +17,11 @@
 
 const I18n = require('@craftorio/shared/i18n');
 const RoadmapModel = require('@craftorio/shared/roadmap-model');
-const { OSV_LOCKS } = require('../security/security-tools');
+const { MANIFESTS } = require('../project/project-map');
+const {
+  NPM_LOCKS,
+  OSV_LOCKS,
+} = require('../security/security-tools');
 
 const CADENCE_MIN = 3;
 const CADENCE_MAX = 50;
@@ -65,11 +69,14 @@ const filesOf = (p) => [...new Set([...(p?.files || []).map(pathOf), ...(p?.targ
 // the files the conflict map records merge conflicts on (packages/engine/domains/project/conflict-map.js files[].conflicts)
 const conflictFiles = (conflictMap) => new Set((conflictMap?.files || []).filter((f) => f.conflicts > 0).map((f) => f.file));
 
-// #161: the dependency files (a manifest or a lock file, security-tools OSV_LOCKS plus the manifests) two
-// dependency findings both touch; an item touching only these is a dependency finding
-const DEPENDENCY_FILES = new Set([...OSV_LOCKS, 'Cargo.toml', 'composer.json', 'Gemfile', 'go.sum', 'npm-shrinkwrap.json', 'package.json', 'pyproject.toml']);
-const baseName = (f) => String(f).split(/[\\/]/).pop();
-const onlyDependencyFiles = (files) => files.length > 0 && files.every((f) => DEPENDENCY_FILES.has(baseName(f)));
+// #161: the dependency files two dependency findings both touch (the lock files security-tools.js reads, the
+// manifests project-map.js reads, and the manifests of those locks neither lists; a .NET project file by its
+// extension); an item touching only these is a dependency finding
+const DEPENDENCY_FILES = new Set([...OSV_LOCKS, ...NPM_LOCKS.map(([name]) => name), ...MANIFESTS, 'composer.json', 'Gemfile', 'go.sum', 'mix.exs', 'Pipfile', 'pubspec.yaml']);
+const DEPENDENCY_EXTENSIONS = ['.csproj', '.fsproj', '.vbproj'];
+const baseName = (f) => String(f).split(/[\\/]/).pop() || '';
+const isDependencyFile = (f) => DEPENDENCY_FILES.has(baseName(f)) || DEPENDENCY_EXTENSIONS.some((x) => baseName(f).endsWith(x));
+const onlyDependencyFiles = (files) => files.length > 0 && files.every(isDependencyFile);
 
 // whether an item touches what the refactor touches: a shared file, or both touch conflicting files; #161:
 // between two dependency findings the manifest and the lock file are no clash
@@ -104,18 +111,19 @@ function recentStage(stages, now) {
 /**
  * The 0-based stage the refactor goes to (stages.length: a new stage at the end): after the last stage
  * it clashes with, never in a stage already finished, a disabled one (#284) nor a release entry (#555).
- * #161: with `now` (ms or ISO), the stage of an issue prioritized within the last few minutes first.
+ * #161: with `now` (ms or ISO), the stage of an issue prioritized within the last few minutes, when it comes
+ * after the last stage it clashes with (a real clash still moves it on).
  */
 function placeRefactor({ roadmap, files, conflictMap = null, now = null }) {
   const mine = new Set((files || []).map(pathOf).filter(Boolean));
   const hubs = conflictFiles(conflictMap);
   const stages = roadmap?.stages || [];
-  if (now != null) {
-    const recent = recentStage(stages, now);
-    if (recent >= 0) return { stage: recent };
-  }
   let last = -1;
   stages.forEach((s, n) => { if ((s.items || []).some((x) => clashes(x, mine, hubs))) last = n; });
+  if (now != null) {
+    const recent = recentStage(stages, now);
+    if (recent > last) return { stage: recent };
+  }
   // #132: a disabled stage's open item (#284) does not keep the finished stages after it open
   const open = stages.findIndex((s) => !notForItems(s) && (s.items || []).some((x) => !RoadmapModel.isFinished(x)));
   let stage = Math.max(last + 1, open < 0 ? stages.length : open);
@@ -182,6 +190,7 @@ module.exports = {
   dropWaitingSuffix,
   filesOf,
   isWaitingStage,
+  notForItems,
   pathOf,
   pickNext,
   placeRefactor,

@@ -10,6 +10,10 @@
 //   findings share no fix. A secret's value never is an input: only its file and rule.
 // - kindOf(finding): the run's branch of a finding ('malicious' | 'dependency' | 'code' | 'secret'); a package holds
 //   one kind (#170). highest(versions): the highest version of a list.
+// - packageProblem(group): why the findings of `group` cannot be one run (more than one kind, more than one
+//   malicious package, more than one secret: ALONE_KINDS), or null; the Security tab's packages (#170) and the
+//   Product Owner's groups of prioritized issues (#161, po-prioritized.js) follow it.
+// - SECURITY_WORKFLOW: the workflow file a Security finding's issue runs on (#159).
 // - advisoryIdsOf(group): the group's public ids (CVE, GHSA...), the run's `ids` input.
 // - stillReported(inputs, raws): the raw findings (security-parsers.js) of the tools run again that are still the
 //   run's finding: a dependency or a malicious package by package and one of its `ids` (security-findings.js
@@ -44,8 +48,25 @@ const PACKAGE = 'package';
 const PLATFORM_TOOLS = new Set(['platform-alerts']);
 const MAX_SEEN = 2000;
 
+// #159: the workflow the Security tab plans its findings on
+const SECURITY_WORKFLOW = 'security.yaml';
+// #170: the kinds a run takes one finding of: a malicious package is removed alone, each secret is rotated alone
+const ALONE_KINDS = new Set(['malicious', 'secret']);
+
 const kindOf = (f) => (isMalicious(f) ? 'malicious' : KINDS.includes(f.kind) ? f.kind : 'code');
 const unique = (list) => [...new Set(list.filter(Boolean))];
+
+/**
+ * Why the findings of `group` cannot be one run, or null (see the header).
+ * @param {any[]} group
+ */
+function packageProblem(group) {
+  const kinds = (group || []).map(kindOf);
+  if (unique(kinds).length > 1) return 'A package holds one kind of finding (dependencies, a malicious package, code or a secret): make one package per kind.';
+  if (kinds.filter((k) => k === 'malicious').length > 1) return 'Each malicious package is a package of its own: it is removed first, alone.';
+  if (kinds.filter((k) => k === 'secret').length > 1) return 'Each secret is a package of its own: each needs its own rotation.';
+  return null;
+}
 const highest = (versions) => versions.reduce((best, v) => (!best || compareVersions(v, best) > 0 ? v : best), '');
 
 /**
@@ -172,13 +193,16 @@ function alreadyFixedOf(summary) {
 module.exports = {
   acceptedRiskOf,
   advisoryIdsOf,
+  ALONE_KINDS,
   alreadyFixedOf,
   highest,
   kindOf,
   listOf,
   newOf,
+  packageProblem,
   proofToolOf,
   runInputsOf,
+  SECURITY_WORKFLOW,
   seenOf,
   stillReported,
 };

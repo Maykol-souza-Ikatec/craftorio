@@ -317,6 +317,7 @@ async function analyzeMap({ folder, archRoot, projectId, mock, oracle, agent, on
 module.exports = {
   analyzeMap,
   drawMap,
+  MANIFESTS,
   manifestsOf,
   mapFacts,
   planPrompt,

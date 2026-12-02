@@ -472,9 +472,8 @@ module.exports = (ctx) => {
         throw clientError('No finding left to file: the findings asked are filed, fixed or accepted already.');
       }
       // one run's branch per package: a malicious package always alone (it is removed, not upgraded)
-      if (unique(group.map(securityWorkflow.kindOf)).length > 1) throw clientError('A package holds one kind of finding (dependencies, a malicious package, code or a secret): make one package per kind.');
-      if (group.filter((f) => securityWorkflow.kindOf(f) === 'malicious').length > 1) throw clientError('Each malicious package is a package of its own: it is removed first, alone.');
-      if (group.filter((f) => f.kind === 'secret').length > 1) throw clientError('Each secret is a package of its own: each needs its own rotation.');
+      const problem = securityWorkflow.packageProblem(group);
+      if (problem) throw clientError(problem);
       const filed = await fileGroup(p, group[0], group, false);
       const ids = group.map((f) => f.id);
       const now = findings.readState(root(), p.id);
