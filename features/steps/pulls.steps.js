@@ -533,7 +533,8 @@ Then('the PRs screen is titled {string} and speaks of merge requests, never of p
   await expect(heading).not.toHaveAttribute('title', /pull request|\bPRs?\b/i);
   const shown = async () => (await screen(page).innerText()).replace(/\s+/g, ' ');
   // (an issue's "#<n>" is GitLab's word too: only the request's words are checked)
-  await expect.poll(async () => (await shown()).match(/[^.]{0,40}(pull requests?|\bPRs?\b)[^.]{0,40}/i)?.[0] || null, {
+  // (a branch name such as "e2e/pr-301" is data, not wording: a "pr" glued to "/" or "-" is not the word)
+  await expect.poll(async () => (await shown()).match(/[^.]{0,40}(pull requests?|(?<![\w/-])PRs?\b(?!-))[^.]{0,40}/i)?.[0] || null, {
     timeout: READ_TIMEOUT, message: 'the screen shows no "pull request" nor "PR"',
   }).toBeNull();
 });
