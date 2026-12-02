@@ -1190,7 +1190,7 @@ function filedText(n, url, title, simulated = false) {
   return url ? I18n.t('po.filed_url', { url, title }) : I18n.t('po.filed_issue', { title });
 }
 function previewText(command, epic) {
-  if (command.local) return epic ? I18n.t('po.filed_preview_local_epic', { id: epic.id, title: epic.title }) : I18n.t('po.filed_preview_local');
+  if (command.local) return I18n.t('po.filed_preview_local'); // #38: a local create in preview files (simulated): only a save previews
   return epic ? I18n.t('po.filed_preview_epic', { command: command.display, id: epic.id, title: epic.title }) : I18n.t('po.filed_preview', { command: command.display });
 }
 

@@ -4779,7 +4779,6 @@
   "po.filed_preview_epic": "**Preview** (simulated): nothing was filed. The app would run `{command}`, then place the issue in the epic {id} {title}.",
   "po.filed_preview_list": "**Preview** (simulated): nothing was filed. The app would run:",
   "po.filed_preview_local": "**Preview** (simulated): nothing was filed. The app would add it to the local backlog (in the workspace; nothing is sent to a platform).",
-  "po.filed_preview_local_epic": "**Preview** (simulated): nothing was filed. The app would add it to the local backlog (in the workspace; nothing is sent to a platform), then place the issue in the epic {id} {title}.",
   "po.filed_url": "Filed {url}: {title}.",
   "po.generous": "Generous",
   "po.group_context_warning": "Complexity {complexity}: likely to hit the context limit ({limit} tokens). Consider splitting it.",

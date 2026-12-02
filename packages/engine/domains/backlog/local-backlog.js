@@ -16,7 +16,7 @@
 // that merged it locally does (#73, closeMergedLocalIssues, when the run ends well), with the run and the commit in `closedBy`.
 // #38: in simulation (a mock issue run, the Product Owner's simulated Create) a project with no remote still gets its
 // issues here, with `simulated: true`: never offered for filing on a platform (fileLocalIssues), never planned for a
-// real run (service/areas/backlog.js assignWorkflow), cleared in one action (clearSimulatedIssues, backlog:clear-simulated).
+// real run (simulatedRefusal: service/areas/backlog.js assignWorkflow, service/areas/roadmap.js dispatch), cleared in one action (clearSimulatedIssues, backlog:clear-simulated).
 
 const fs = require('fs');
 const path = require('path');
@@ -41,10 +41,24 @@ function readLocalIssues(dir, projectId) {
   } catch { return null; }
 }
 
+// #38 `lastNumber`: the highest number the project ever used, so a number freed by a removal (the simulated issues
+// cleared) is never given again: a new issue never inherits the runs and the roadmap stage of the removed one
+function lastLocalNumber(dir, projectId) {
+  try { return Number(JSON.parse(fs.readFileSync(fileOf(dir, projectId), 'utf8'))?.lastNumber) || 0; } catch { return 0; }
+}
+
 function writeLocalIssues(dir, projectId, issues) {
   fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(fileOf(dir, projectId), JSON.stringify({ projectId: path.basename(String(projectId)), issues }, null, 2));
+  const lastNumber = Math.max(lastLocalNumber(dir, projectId), ...issues.map((i) => Number(i.number) || 0));
+  fs.writeFileSync(fileOf(dir, projectId), JSON.stringify({ projectId: path.basename(String(projectId)), issues, lastNumber }, null, 2));
   return issues;
+}
+
+/** #38: a simulated issue (filed by a simulated run) is never real work: the message a real run's refusal gives, or null. */
+function simulatedRefusal(issues, labelOf) {
+  const ones = (issues || []).filter((i) => i?.simulated).map(labelOf);
+  if (!ones.length) return null;
+  return `${ones.join(', ')} ${ones.length > 1 ? 'are simulated issues' : 'is a simulated issue'}: only a simulated run takes ${ones.length > 1 ? 'them' : 'it'}.`;
 }
 
 /** The local backlog as backlog:get answers it: the synced cache's shape, no platform, no repository. */
@@ -61,7 +75,7 @@ function createLocalIssue(dir, projectId, { title, body = '', labels = [], taken
   const name = String(title || '').trim();
   if (!name) throw new Error('An issue needs a title.');
   const issues = readLocalIssues(dir, projectId) || [];
-  const number = Math.max(0, ...issues.map((i) => i.number), ...taken.map(Number).filter(Number.isInteger)) + 1;
+  const number = Math.max(lastLocalNumber(dir, projectId), ...issues.map((i) => i.number), ...taken.map(Number).filter(Number.isInteger)) + 1;
   const now = new Date().toISOString();
   const text = String(body || '');
   const issue = {
@@ -165,7 +179,7 @@ function restoreLocalIssues(dir, projectId, { numbers }) {
 function renumberLocalIssues(dir, projectId, taken = []) {
   const own = readLocalIssues(dir, projectId) || [];
   const used = new Set(taken.map(Number).filter(Number.isInteger));
-  let next = Math.max(0, ...used, ...own.map((i) => i.number)) + 1;
+  let next = Math.max(lastLocalNumber(dir, projectId), ...used, ...own.map((i) => i.number)) + 1;
   const moved = {};
   const issues = own.map((i) => {
     if (!used.has(i.number)) return i;
@@ -336,5 +350,6 @@ module.exports = {
   renumberLocalIssues,
   reopenLocalIssue,
   restoreLocalIssues,
+  simulatedRefusal,
   updateLocalIssue,
 };

@@ -132,10 +132,11 @@ module.exports = (ctx) => {
     await backlog.syncBacklog({ dir: ws.backlog, project, platform });
   }
 
-  // #38: a simulated local issue is never real work: a real run refuses it (only a simulated one plans it)
+  // #38: a simulated local issue is never real work: a real run refuses it (only a simulated one plans it); the
+  // roadmap's start refuses it too (service/areas/roadmap.js dispatch, the same localIssues.simulatedRefusal)
   function refuseSimulated(issues) {
-    const ones = issues.filter((i) => i.simulated).map(issueLabel);
-    if (ones.length) throw clientError(`${ones.join(', ')} ${ones.length > 1 ? 'are simulated issues' : 'is a simulated issue'}: only a simulated run takes ${ones.length > 1 ? 'them' : 'it'}. Nothing was assigned.`);
+    const refusal = localIssues.simulatedRefusal(issues, issueLabel);
+    if (refusal) throw clientError(`${refusal} Nothing was assigned.`);
   }
 
   // Assign (#446): plans issues of a project's synced backlog for a workflow in the roadmap, as one

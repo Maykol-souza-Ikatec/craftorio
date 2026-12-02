@@ -22,6 +22,8 @@
 // `inputErrors` on the view (run-inputs inputErrors, resolveInputs' words); the file is not changed.
 // Already fixed (#208): before the view and each dispatch, a planned Security item whose package a later scan
 // found fixed on the base is skipped (ctx.finishFixedSecurityPackages of fronts/analyser/channels/security.js).
+// Simulated issues (#38): a real start of an item with a local issue marked simulated is refused (the item records
+// the error, local-backlog.js simulatedRefusal): whatever planned it, a real run never takes simulated work.
 
 const fs = require('fs');
 const path = require('path');
@@ -30,6 +32,7 @@ const simulation = require('../../engine/simulation');
 const workspace = require('../../domains/workspace/workspace');
 const projects = require('../../domains/project/projects');
 const backlog = require('../../domains/backlog/backlog');
+const localIssues = require('../../domains/backlog/local-backlog');
 const budget = require('../../domains/usage/budget');
 const costEstimate = require('../../domains/usage/cost-estimate');
 const roadmaps = require('../../domains/roadmap/roadmap');
@@ -492,6 +495,14 @@ module.exports = (ctx) => {
     if (!pass.held) memoryHolds.delete(projectId);
   }
 
+  // #38: a real start of an item with a simulated local issue throws (the item records it). By issueKey against the
+  // local backlog: the item's copy of an issue may not carry the flag.
+  function refuseSimulatedStart(projectId, open) {
+    const simulated = new Set((localIssues.readLocalIssues(ctx.ws.backlog, projectId) || []).filter((i) => i.simulated).map((i) => RoadmapModel.issueKey({ ...i, local: true })));
+    const refusal = localIssues.simulatedRefusal(open.map((i) => (simulated.has(RoadmapModel.issueKey(i)) ? { ...i, simulated: true } : i)), RoadmapModel.issueLabel);
+    if (refusal) throw clientError(`${refusal} Start it as a simulated run, or remove the simulated issues.`);
+  }
+
   async function advanceRoadmap(projectId) {
     const { ws } = ctx;
     const before = roadmaps.readRoadmap(ws.backlog, projectId);
@@ -552,6 +563,7 @@ module.exports = (ctx) => {
           roadmapAgain = true;
           continue;
         }
+        if (!mockOf(item)) refuseSimulatedStart(projectId, open);
         const run = { ...item, ...open[0], ...(open.length > 1 ? { issues: open } : { issues: undefined }) };
         const inputs = backlog.runInputs(run, wf, project.folder, seedRuns.runDefaultsNow(ctx, project));
         const baseNotices = await localBaseNotices({ file: item.workflow, inputs, project, mock: mockOf(item) }, basesChecked);

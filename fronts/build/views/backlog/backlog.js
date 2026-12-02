@@ -629,7 +629,7 @@
     if (!list.length) return skipped;
     const wf = (await projectWorkflows(bl.projectId)).find((w) => w.file === workflow);
     await window.BacklogRoadmap.addStage(roadmapCtx(), bl.data, {
-      issues: list, workflow, workflowName: wf?.name || workflow, inputs: inputs || {}, mock: !!state.simulationOnly, group: list.length > 1, reason, modeReason, origin, cost, estimated, // #162: labelled on save
+      issues: list, workflow, workflowName: wf?.name || workflow, inputs: inputs || {}, mock: !!state.simulationOnly || list.some((i) => window.BacklogSimulated?.isSimulatedIssue(i)), group: list.length > 1, reason, modeReason, origin, cost, estimated, // #162: labelled on save; #38: a simulated issue plans a simulated item
     });
     showRoadmap();
     return skipped;
