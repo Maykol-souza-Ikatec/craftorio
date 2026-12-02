@@ -37,6 +37,8 @@ const FILE = 'engine-connection.json';
 // the remote page asks the desktop app for the connection page by opening this path of its own origin
 // (apps/web/renderer/api-http.js openEngineConnection): the remote window runs without a preload
 const CONNECTION_PATH = '/__desktop__/engine-connection';
+// #195 the same for the mockup editor window (api-http.js openMockupEditor): ?project=<id>&slug=<slug>
+const MOCKUP_EDITOR_PATH = '/__desktop__/mockup-editor';
 // added to the remote window's user agent, so the engine's page knows it is inside the desktop app
 const CLIENT_MARK = 'CraftorioRemoteClient';
 const PARTITION = 'persist:remote-engine';
@@ -289,13 +291,17 @@ const startUrl = (url, token) => `${url}/?token=${encodeURIComponent(token)}`;
  * Where a link or navigation of the remote window goes:
  *   'stay'        a page of the engine's own origin: loads in the window
  *   'connection'  the engine's page asks for the connection page (CONNECTION_PATH)
+ *   'mockup-editor'  #195 the engine's page asks for the mockup editor window (MOCKUP_EDITOR_PATH)
  *   'external'    another http(s) address: the system browser
  *   'deny'        anything else
  */
 function routeUrl(url, origin) {
   let u;
   try { u = new URL(url); } catch { return 'deny'; }
-  if (u.origin === origin) return u.pathname === CONNECTION_PATH ? 'connection' : 'stay';
+  if (u.origin === origin) {
+    if (u.pathname === CONNECTION_PATH) return 'connection';
+    return u.pathname === MOCKUP_EDITOR_PATH ? 'mockup-editor' : 'stay';
+  }
   return u.protocol === 'http:' || u.protocol === 'https:' ? 'external' : 'deny';
 }
 
@@ -327,6 +333,7 @@ module.exports = {
   isLoopback,
   isTailscaleIp,
   lanAddresses,
+  MOCKUP_EDITOR_PATH,
   normalizeConnection,
   parseAddress,
   PARTITION,

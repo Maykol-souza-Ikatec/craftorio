@@ -155,6 +155,12 @@
         window.open(`/__desktop__/engine-connection${lang ? `?lang=${encodeURIComponent(lang)}` : ''}`);
         return true;
       },
+      // #195 the mockup editor: the desktop app opens its own window on this engine (the engine has no host to
+      // open one: it would answer "no host"); MOCKUP_EDITOR_PATH in apps/desktop/host/engine-connection.js
+      openMockupEditor: async (projectId, slug) => {
+        window.open(`/__desktop__/mockup-editor?project=${encodeURIComponent(projectId ?? '')}&slug=${encodeURIComponent(slug ?? '')}`);
+        return { opened: true };
+      },
     }),
     // no native folder picker in the browser: the path is typed (a folder on the server)
     pickFolder: async () => window.prompt('Folder path on the server:')?.trim() || null,

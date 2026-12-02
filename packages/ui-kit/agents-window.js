@@ -174,5 +174,6 @@
     });
   }
 
-  root.AgentsWindow = { changed, isWindowPage, mount, onNavigate, open: openWindow, register, select, selected: () => aw.selected, toMainWindow };
+  // navigated: #195 a link handled in this page (the in-page mockup editor of a browser has no main window to ask)
+  root.AgentsWindow = { changed, isWindowPage, mount, navigated, onNavigate, open: openWindow, register, select, selected: () => aw.selected, toMainWindow };
 })(typeof window !== 'undefined' ? window : globalThis);

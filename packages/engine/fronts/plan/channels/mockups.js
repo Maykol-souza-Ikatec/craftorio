@@ -10,7 +10,9 @@
 //   persistent designer session (D8, ../domains/mockup-designer.js, no workflow run), kept in
 //   chat/<slug>.jsonl; → { commit, problems, reply, costUsd, totalUsd } (one commit per turn, D10);
 // - mockups:save-turn / mockups:restore / mockups:save-ref: a turn's html, a version back, a pasted image;
-// - mockups:open-editor: the editor window (ctx.host.openMockupEditor, desktop only; { opened: false } in a browser).
+// - mockups:open-editor: the editor window (ctx.host.openMockupEditor, desktop only); #195 without a host (the
+//   server, a remote engine) { opened: false, reason: 'no-host' } (the page opens the editor in itself), a host
+//   that answers false { opened: false, reason: 'refused' }.
 // #835 (phase 2): mockups:kit-map (a ui-kit-map answer applied: components.css/html, kit.json; the run's own
 // step.finished goes the same way), mockups:promote (Promote to kit), mockups:compare (two versions and the
 // changed data-mids), mockups:variants / create-variant / switch-variant / keep-variant (the repository's
@@ -541,16 +543,18 @@ module.exports = (ctx) => {
       schema: { params: args({ projectId: PROJECT_ID, data: text(20000000), ext: text(8) }, ['projectId', 'data']), result: STRING },
       fn: ({ projectId, data, ext }) => mockups.saveRef(wsRoot(), projectId, { data, ext: ext || 'png' }),
     },
-    // the editor window (desktop); a browser has none
+    // the editor window (desktop); #195 no host here (the server, a remote engine) → reason 'no-host', the page
+    // opens the editor itself; a host that answers false → reason 'refused'
     {
       channel: 'mockups:open-editor',
       method: 'openMockupEditor',
       params: ['projectId', 'slug'],
-      schema: { params: onScreen(), result: shape({ opened: { type: 'boolean' } }, ['opened']) },
+      schema: { params: onScreen(), result: shape({ opened: { type: 'boolean' }, reason: nullable(STRING) }, ['opened']) },
       fn: ({ projectId, slug }) => {
         mockups.screenHtml(wsRoot(), projectId, slug); // an unknown screen is refused
         const open = ctx.host?.openMockupEditor;
-        return { opened: typeof open === 'function' ? !!open({ projectId, slug }) : false };
+        if (typeof open !== 'function') return { opened: false, reason: 'no-host' };
+        return open({ projectId, slug }) ? { opened: true } : { opened: false, reason: 'refused' };
       },
     },
     // #835 a ui-kit-map answer (components.css, components with their file:line source, inferences), one commit

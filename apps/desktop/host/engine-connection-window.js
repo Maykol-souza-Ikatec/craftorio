@@ -10,6 +10,9 @@
 //   to the engine's origin only (webRequest.onBeforeSendHeaders), never in an address (#480); only
 //   the engine's origin loads in it, other http(s) links open in the system browser, and the engine's
 //   page asks for the connection page by opening CONNECTION_PATH (Settings › Execution › Engine, api-http.js).
+// - #195 the engine's page asks for the mockup editor by opening MOCKUP_EDITOR_PATH (?project=&slug=): the
+//   desktop's own editor window opens on the engine's page (?window=mockup&project=&slug=) in the same session,
+//   so its canvas (GET /mockup/<project>/<path>) loads with the token; it may capture itself (its crops).
 // - Saving a plain-http address outside loopback and Tailscale needs the page's "Allow an insecure
 //   connection" (insecure: true, kept in the setting); without it Save answers why, untested (#480).
 // - The engine is tested (GET /api/version) before its window opens; an engine that cannot be
@@ -47,6 +50,7 @@ function createEngineConnection({
   fetch: fetchImpl = globalThis.fetch, devTools = false, env = {}, screen = null, quit = () => {},
 }) {
   let remoteWin = null;
+  let editorWin = null; // #195 the mockup editor window on the remote engine
   let page = null;
   let failure = null; // why the remote engine's window is not shown: { reason, message, url, messageKey?, params? }
   let sessionReady = false;
@@ -152,8 +156,48 @@ function createEngineConnection({
   function follow(url, origin) {
     const where = conn.routeUrl(url, origin);
     if (where === 'connection') openPage({ lang: new URL(url).searchParams.get('lang') });
+    else if (where === 'mockup-editor') openMockupEditor(origin, new URL(url).searchParams);
     else if (where === 'external') shell.openExternal(url);
     return where === 'stay';
+  }
+
+  // #195 the mockup editor window on the remote engine (the engine has no host to open one): the engine's own
+  // page with ?window=mockup&project=&slug=, in the remote session (the token goes as a header with the page and
+  // its canvas, GET /mockup/<project>/<path>), isolated, no Node, sandboxed, with the capture preload; one at a
+  // time (a second open shows the asked screen in it). Its links follow the remote window's rules.
+  function openMockupEditor(origin, params) {
+    const query = new URLSearchParams({ window: 'mockup', project: String(params.get('project') || ''), slug: String(params.get('slug') || '') });
+    const target = `${origin}/?${query}`;
+    const open = live(editorWin);
+    if (open) {
+      open.loadURL(target);
+      if (open.isMinimized()) open.restore();
+      open.focus();
+      return open;
+    }
+    const w = new BrowserWindow({
+      ...windowOptions,
+      title: 'Mockup · Craftorio',
+      webPreferences: {
+        partition: conn.PARTITION,
+        preload: path.join(dirname, 'remote-window-preload.js'),
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+        devTools,
+      },
+    });
+    editorWin = w;
+    w.webContents.setWindowOpenHandler(({ url }) => {
+      follow(url, origin);
+      return { action: 'deny' };
+    });
+    w.webContents.on('will-navigate', (e, url) => { if (!follow(url, origin)) e.preventDefault(); });
+    w.webContents.on('will-attach-webview', (e) => e.preventDefault()); // #466: no webview, in any window
+    w.webContents.on('will-redirect', (e, url) => { if (conn.routeUrl(url, origin) !== 'stay') e.preventDefault(); });
+    w.on('closed', () => { if (editorWin === w) editorWin = null; });
+    w.loadURL(target);
+    return w;
   }
 
   function openRemoteWindow(d) {
@@ -215,9 +259,10 @@ function createEngineConnection({
   });
 
   // #751 the remote window's own pixels (remote-window-preload.js), for that window only: the
-  // capture the local app gets from window:capture (main.js)
+  // capture the local app gets from window:capture (main.js); #195 the mockup editor window too (its crops)
   ipcMain.handle('engine-connection:capture', async (e) => {
-    if (!live(remoteWin) || e.sender !== remoteWin.webContents) throw new Error('Only the remote engine window can capture itself.');
+    const own = [remoteWin, editorWin].some((w) => live(w) && e.sender === w.webContents);
+    if (!own) throw new Error('Only the remote engine window can capture itself.');
     return (await e.sender.capturePage()).toDataURL();
   });
 

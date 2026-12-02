@@ -28,6 +28,10 @@
 //                         that forbids the network and no window.api | 404 unknown or expired | 405 another
 //                         method. Outside the token gate (the link's token admits it), and BLOCKED (403) until
 //                         the security review #466–#470 is done: createServer({ mockupLiveLinks: true }) opens it
+//   GET  /mockup/<project>/<path>  (#195) a mockup's file, as mockup://<project>/<path> answers it on the desktop's
+//                         own engine (the Kit's samples, the editor's canvas in a browser or a remote desktop app):
+//                         behind the token; CSP `sandbox allow-scripts` (no allow-same-origin) and connect-src
+//                         'none'; a traversal or a .git path → 404 (domains/mockup/mockup-serve.js)
 //
 // Every request needs the server token: `Authorization: Bearer <token>`, or the cookie the server
 // sets after POST /session or when a browser opens /?token=<token> (the desktop app's startUrl). The
@@ -51,6 +55,7 @@ const {
 const { contractHash } = require('../service/contract');
 const { tokenCheck } = require('../domains/cli/token-check');
 const { appPackage, appRoot } = require('../domains/workspace/app-root');
+const { serveMockupHttp } = require('../domains/mockup/mockup-serve');
 
 const PKG = appPackage();
 // The UI folder served (relative to the app root, with a trailing /): the root package.json's
@@ -94,6 +99,8 @@ const HOOK_PATH = /^\/hooks\/monitor\/([^/]+)$/;
 const LIVE_PATH = /^\/mockups\/live\/([0-9a-f]{48})$/;
 const LIVE_CSP = "default-src 'none'; connect-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; form-action 'none'; base-uri 'none'; frame-ancestors 'none'";
 const LIVE_BLOCKED = 'Live links are off until the security review (#466–#470) is done.';
+// #195 a mockup's file behind the token (packages/engine/domains/mockup/mockup-serve.js serveMockupHttp)
+const MOCKUP_PATH = /^\/mockup\//;
 // the WebSocket ping and heartbeat period (#603): two heartbeats within the page's watchdog (20 s)
 const WS_PING_INTERVAL_MS = 10000;
 
@@ -296,13 +303,30 @@ function createServer({ service, auth = null, token, root = appRoot(), ui = uiDi
     res.end(req.method === 'HEAD' ? undefined : data);
   }
 
+  // #195 a mockup's file (the Kit's samples, the editor's canvas) from the raw request url (new URL() would fold
+  // `..` away before the check), sandboxed as mockup:// is (see the header)
+  async function mockupFile(req, res) {
+    if (req.method !== 'GET' && req.method !== 'HEAD') throw new HttpError(405, 'Use GET.');
+    const answer = await serveMockupHttp(req.url, service.workspace?.()?.root);
+    res.writeHead(answer.status, {
+      'Content-Type': answer.headers['content-type'],
+      'Content-Security-Policy': answer.headers['content-security-policy'],
+      'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'no-referrer',
+      'Cache-Control': 'no-store',
+    });
+    return res.end(req.method === 'HEAD' ? undefined : answer.body);
+  }
+
   // the routes behind the token (the caller already checked it)
   async function serveAuthorized(req, res, url) {
     if (byCookie(req)) res.setHeader('Set-Cookie', cookieHeader(req));
     if (url.pathname === '/') {
-      res.writeHead(302, { Location: `/${ui}index.html` });
+      // the query goes along (#195: the desktop's mockup editor window opens /?window=mockup&project=…&slug=…)
+      res.writeHead(302, { Location: `/${ui}index.html${url.search}` });
       return res.end();
     }
+    if (MOCKUP_PATH.test(String(req.url))) return await mockupFile(req, res);
     if (url.pathname === '/api/manifest' && req.method === 'GET') return sendJson(res, 200, { result: manifest, contract });
     if (url.pathname === '/api/version' && req.method === 'GET') return sendJson(res, 200, await version());
     if (url.pathname.startsWith('/api/')) return await handleApi(req, res, decodeURIComponent(url.pathname.slice(5)));

@@ -7,17 +7,16 @@
 // `statePath` (a JSON file in the workspace). The same preload and isolation as the main window, and like
 // it the window never navigates (apps/desktop/host/window-guards.js, #466).
 // The canvas is a sandboxed iframe (allow-scripts, no allow-same-origin: an opaque origin without
-// window.api) on the `mockup:` protocol: resolveMockupRequest(url, workspace) maps
-// mockup://<projectId>/<path> to <workspace>/mockups/<projectId>/<path> (null for another scheme, a
-// traversal, plain or percent-encoded, or a .git path) and MOCKUP_CSP is the header of every answer (no
-// network: default-src and connect-src 'none', inline scripts and styles of the agent's markup only).
-// main.js registers the scheme and serves it with protocol.handle, injecting the inspector
-// (fronts/plan/views/mockups/mockup-inspector.js) and axe (D11, when axe-core is installed) into the html.
-// #835: `?at=<sha>` answers the file of that commit (git show, the editor's Compare sides).
-const fs = require('fs');
+// window.api) on the `mockup:` protocol. What it loads (resolveMockupRequest, serveMockup, MOCKUP_CSP: the
+// path check, the inspector and axe injected, #835 `?at=<sha>`) lives in the engine since #195
+// (packages/engine/domains/mockup/mockup-serve.js, also served over HTTP as /mockup/<projectId>/<path>)
+// and is re-exported here; main.js registers the scheme and serves it with protocol.handle.
 const path = require('path');
-const { execFile } = require('child_process');
-const { engineGitEnv, withSafeGit } = require('@craftorio/engine/engine/engine-git');
+const {
+  MOCKUP_CSP,
+  resolveMockupRequest,
+  serveMockup,
+} = require('@craftorio/engine/domains/mockup/mockup-serve');
 const {
   onScreenBounds,
   sideWindowOptions,
@@ -27,53 +26,6 @@ const { guardWindow } = require('./window-guards');
 
 const DEFAULTS = { width: 1440, height: 900 };
 const MIN = { width: 800, height: 560 };
-const MOCKUP_CSP = [
-  "default-src 'none'",
-  "connect-src 'none'",
-  "script-src 'unsafe-inline'",
-  "style-src 'unsafe-inline' mockup:",
-  'img-src mockup: data:',
-  'font-src mockup: data:',
-  "form-action 'none'",
-].join('; ');
-const TYPES = {
-  '.html': 'text/html; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8',
-  '.json': 'application/json; charset=utf-8',
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.gif': 'image/gif',
-  '.webp': 'image/webp',
-  '.svg': 'image/svg+xml',
-  '.woff2': 'font/woff2',
-};
-// the element inspector, run inside the canvas (the index.html page loads the same file for the editor)
-const INSPECTOR = path.join(__dirname, '..', '..', '..', 'fronts', 'plan', 'views', 'mockups', 'mockup-inspector.js');
-
-// D11: axe on every version, inside the canvas (its origin is opaque: the editor cannot reach in), with
-// the screenshot checks' rules (packages/engine/domains/evidence/ui-review-checks.js AXE_RULES); the
-// result goes to the editor as { type: 'mockup:axe', violations: [{ id, impact, help, nodes }] }.
-// axe-core is a development dependency: without it (a packaged app) the canvas only has the inspector.
-let axeScript = null;
-function axeTag() {
-  if (axeScript !== null) return axeScript;
-  axeScript = '';
-  try {
-    const source = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
-    const { AXE_RULES } = require('@craftorio/engine/domains/evidence/ui-review-checks');
-    const run = `window.addEventListener('load', async () => {
-      if (!window.axe || window.parent === window) return;
-      try {
-        const r = await window.axe.run(document, { runOnly: { type: 'rule', values: ${JSON.stringify(Object.keys(AXE_RULES))} }, resultTypes: ['violations'] });
-        window.parent.postMessage({ type: 'mockup:axe', violations: r.violations.map((v) => ({ id: v.id, impact: v.impact, help: v.help, nodes: v.nodes.length })) }, '*');
-      } catch (e) { window.parent.postMessage({ type: 'mockup:axe', error: String((e && e.message) || e) }, '*'); }
-    });`;
-    axeScript = [source, run].map((s) => `<script>${s.replace(/<\/script/gi, '<\\/script')}</script>`).join('');
-  } catch (e) { console.error('[mockups-window] no axe in the canvas:', e.message); }
-  return axeScript;
-}
 
 function createMockupsWindow({ BrowserWindow, statePath, dirname, page = null, devTools = false, screen = null }) {
   let win = null;
@@ -103,55 +55,6 @@ function createMockupsWindow({ BrowserWindow, statePath, dirname, page = null, d
   }
 
   return { open, current };
-}
-
-// mockup://<projectId>/<path> → the file under <workspace>/mockups/<projectId>/, or null
-function resolveMockupRequest(url, workspace) {
-  return locateMockup(url, workspace)?.file ?? null;
-}
-
-// the one check of a mockup:// url: { base: <workspace>/mockups/<projectId>, file }, or null
-function locateMockup(url, workspace) {
-  // the raw string, never new URL(): it would fold `..` and `%2e%2e` away before the check
-  const m = /^mockup:\/\/([^/?#]+)(\/[^?#]*)?/i.exec(String(url ?? ''));
-  if (!m || !workspace) return null;
-  let segments;
-  try { segments = [m[1], ...(m[2] || '').split('/')].map((s) => decodeURIComponent(s)).filter((s) => s !== ''); } catch { return null; }
-  if (segments.length < 2) return null;
-  if (segments.some((s) => s === '.' || s === '..' || /[\\/\0]/.test(s) || s.toLowerCase() === '.git')) return null;
-  const base = path.join(workspace, 'mockups', segments[0]);
-  const file = path.join(base, ...segments.slice(1));
-  return file.startsWith(base + path.sep) ? { base, file } : null;
-}
-
-// What protocol.handle('mockup') answers: { status, headers, body } (the file with MOCKUP_CSP; an html
-// page gets the inspector injected before </body>; 404 for a refused or missing path)
-// #835 Compare: `?at=<sha>` serves the file as it was in that commit of the mockup repository
-function readAt({ base, file }, url) {
-  const at = /[?&]at=([0-9a-f]{7,40})(?:[&#]|$)/i.exec(String(url));
-  if (!at) return fs.promises.readFile(file);
-  const relPath = path.relative(base, file).split(path.sep).join('/');
-  return new Promise((resolve, reject) => {
-    execFile('git', withSafeGit(['show', `${at[1]}:${relPath}`]), { env: engineGitEnv(), cwd: base, encoding: 'buffer', maxBuffer: 32 * 1024 * 1024, windowsHide: true }, (err, out) => (err ? reject(err) : resolve(out)));
-  });
-}
-
-async function serveMockup(url, workspace) {
-  const found = locateMockup(url, workspace);
-  const missing = { status: 404, headers: { 'content-type': 'text/plain', 'content-security-policy': MOCKUP_CSP }, body: 'Not found' };
-  if (!found) return missing;
-  let body;
-  try { body = await readAt(found, url); } catch { return missing; }
-  const ext = path.extname(found.file).toLowerCase();
-  if (ext === '.html') {
-    let inspector = '';
-    try { inspector = await fs.promises.readFile(INSPECTOR, 'utf8'); } catch (e) { console.error('[mockups-window] no inspector:', e.message); }
-    const script = `<script>${inspector.replace(/<\/script/gi, '<\\/script')}</script>${axeTag()}`;
-    const html = body.toString('utf8');
-    const at = html.toLowerCase().lastIndexOf('</body>');
-    body = at >= 0 ? html.slice(0, at) + script + html.slice(at) : html + script;
-  }
-  return { status: 200, headers: { 'content-type': TYPES[ext] || 'application/octet-stream', 'content-security-policy': MOCKUP_CSP }, body };
 }
 
 module.exports = {
