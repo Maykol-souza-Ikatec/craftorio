@@ -22,45 +22,40 @@ Feature: Project mockups in Plan & Design
     And I create the mockup "Orders dashboard" from the prompt "A table of the latest orders with an Export button"
     Then the Mockups gallery shows the mockup "Orders dashboard"
 
-  @issue-625
-  Scenario: Clicking an element of the canvas puts it in the designer chat as a selection chip
+  # journey (#220): four originals in one walk of the editor window: the canvas and its selection chip (#625), the
+  # live link waiting for the security review (#837), the Phone frame and a new variant (#835), then the review
+  # with its cost estimate first (#836).
+  @issue-625 @issue-835 @issue-836 @issue-837
+  Scenario: The mockup editor puts a clicked element in the chat, waits for the security review to share, keeps a new variant and reviews the screen after its cost estimate
     Given the app is open
     And the project has the mockup "Orders dashboard" with a button "Export"
     When I open "Mockups" in the sidebar
     And I open the mockup "Orders dashboard" in its editor window
     Then the mockup editor window shows the canvas
+    And the mockup editor's "Share a live link" is unavailable and says it waits for the security review
     When I click "Export" on the mockup's canvas
     Then the designer chat shows a selection chip for "Export"
+    When I switch the mockup editor's frame to "Phone"
+    Then the mockup's canvas is 390 pixels wide
+    When I create the variant "bold" of the mockup
+    Then the mockup editor shows "bold" as the current variant
+    When I choose "Review this screen" in the mockup editor
+    Then the mockup editor shows a cost estimate to confirm before it runs
+    When I confirm the mockup editor's cost estimate
+    Then the designer chat shows the review's findings on kit conformance, accessibility and layout
 
-  @issue-835
-  Scenario: The Kit tab lists the kit's tokens and components with a live preview
+  # journey (#220): the Kit tab's list (#835), then one of its components opened large (#191)
+  @issue-191 @issue-835
+  Scenario: The Kit tab lists the kit's tokens and components with a live preview, and a component opens large on another background and width
     Given the app is open
     And the project has a visual kit with the token "--color-primary" and the component "Button/primary"
     When I open "Mockups" in the sidebar
     And I open the Kit tab of the Mockups screen
     Then the Kit tab lists the token "--color-primary"
     And the Kit tab lists the component "Button/primary" with a preview
-
-  @issue-191
-  Scenario: A kit component opens large, on another background and at another width
-    Given the app is open
-    And the project has a visual kit with the token "--color-primary" and the component "Button/primary"
-    When I open "Mockups" in the sidebar
-    And I open the Kit tab of the Mockups screen
-    And I open the component "Button/primary" in the Kit tab
+    When I open the component "Button/primary" in the Kit tab
     And I show it on the "Light" background at the "768" width
     Then the Kit tab's stage shows the component "768" wide on the "light" background
-
-  @issue-835
-  Scenario: The editor shows the screen in the Phone frame and keeps a new variant as the current one
-    Given the app is open
-    And the project has the mockup "Orders dashboard" with a button "Export"
-    When I open "Mockups" in the sidebar
-    And I open the mockup "Orders dashboard" in its editor window
-    And I switch the mockup editor's frame to "Phone"
-    Then the mockup's canvas is 390 pixels wide
-    When I create the variant "bold" of the mockup
-    Then the mockup editor shows "bold" as the current variant
 
   @issue-835
   Scenario: Comparing the two latest versions shows them side by side with the changed nodes highlighted
@@ -73,17 +68,8 @@ Feature: Project mockups in Plan & Design
     Then the comparison shows the version with "Export" beside the version with "Download"
     And the comparison highlights the changed nodes
 
-  @issue-836
-  Scenario: Reviewing the screen shows its cost estimate first and the findings only after confirming
-    Given the app is open
-    And the project has the mockup "Orders dashboard" with a button "Export"
-    When I open "Mockups" in the sidebar
-    And I open the mockup "Orders dashboard" in its editor window
-    And I choose "Review this screen" in the mockup editor
-    Then the mockup editor shows a cost estimate to confirm before it runs
-    When I confirm the mockup editor's cost estimate
-    Then the designer chat shows the review's findings on kit conformance, accessibility and layout
-
+  # #220: not in the editor journey above: it already holds four originals, and this one leaves the editor for the
+  # Start panel.
   @issue-836
   Scenario: Starting a development run from the editor opens the Start panel with the mockup's frozen version and starts no run
     Given the app is open
@@ -115,14 +101,6 @@ Feature: Project mockups in Plan & Design
     And I export only the mockup "Orders dashboard" to the repository, making the kit the official design system
     Then the Start panel opens on the workflow "mockups-export.yaml" with the mockup "Orders dashboard" and without "Settings page"
     And the run status shows "idle"
-
-  @issue-837
-  Scenario: The live link of a mockup is unavailable until the security review is done
-    Given the app is open
-    And the project has the mockup "Orders dashboard" with a button "Export"
-    When I open "Mockups" in the sidebar
-    And I open the mockup "Orders dashboard" in its editor window
-    Then the mockup editor's "Share a live link" is unavailable and says it waits for the security review
 
   @issue-837
   Scenario: A project without Storybook keeps the static kit and the editor says so
@@ -220,8 +198,9 @@ Feature: Project mockups in Plan & Design
   # terminal-paste.steps.js). "The served engine's project is" creates the project through the engine's
   # HTTP API and makes it the scenario's project, so the seeding steps above write into the served
   # workspace. The simulated designer answers "Simulated designer: noted "<message>"".
+  # journey (#220): the editor in the page answers in its chat, then Close returns to the gallery
   @issue-195
-  Scenario: In a browser on the engine server, a mockup opens in the page and its designer chat answers a message
+  Scenario: In a browser on the engine server, a mockup opens in the page, its designer chat answers a message, and closing it returns to the gallery
     Given the engine is served on this machine
     And the served engine's project is "demo-app"
     And the served engine's first-run Setup is done
@@ -236,17 +215,7 @@ Feature: Project mockups in Plan & Design
     Then the designer chat shows a selection chip for "Export"
     When I send "Make the Export button green" in the designer chat
     Then the designer chat shows my message "Make the Export button green" and the designer's reply to it
-
-  @issue-195
-  Scenario: In a browser on the engine server, closing the mockup editor returns to the gallery
-    Given the engine is served on this machine
-    And the served engine's project is "demo-app"
-    And the served engine's first-run Setup is done
-    And the project has the mockup "Orders dashboard" with a button "Export"
-    When I open the served UI in the browser
-    And I open "Mockups" in the sidebar
-    And I open the mockup "Orders dashboard" in the page
-    And I close the mockup editor in the page
+    When I close the mockup editor in the page
     Then the page shows no mockup editor
     And the Mockups gallery shows the mockup "Orders dashboard"
 

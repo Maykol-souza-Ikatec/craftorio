@@ -16,8 +16,12 @@ Feature: The Security tab runs security tools on a project and turns their findi
   # findings"), cookie's major upgrade alone, the secret alone and the code finding alone. A later phase's tool is
   # listed as coming only when it applies: OpenSSF Scorecard needs a repository URL, which this project has not,
   # so the coming tool checked is the license check (phase 3), which the package-lock.json makes apply.
-  @issue-154 @issue-170
-  Scenario: The tools that fit the project are suggested, then Run all shows their findings and their packages
+  # Then, on the same findings (#220: four originals, one walk): Create issue on lodash 4.17.20 files one issue
+  # for its two advisories (#154); Create issue on minimist 1.2.5, in a workspace that cannot read the
+  # repository's visibility, files a local issue and says why (#158); accepting cookie 0.4.0's risk takes it out
+  # of the open findings, with its reason and term (#154).
+  @issue-154 @issue-158 @issue-170
+  Scenario: The tools that fit the project are suggested, Run all shows their findings and packages, and Create issue and Accept risk act on them
     Given the app is open
     And the workspace has a git project "billing-service" with a JavaScript and a Python file and no architecture report
     And the project "billing-service" has a package-lock.json
@@ -40,29 +44,12 @@ Feature: The Security tab runs security tools on a project and turns their findi
     And the package of the finding "cookie 0.4.0" holds 1 finding found by "OSV-Scanner"
     And the package of the finding "config/payments.js" holds 1 finding found by "gitleaks"
     And the Security tab does not offer "Fix all without a major upgrade"
-
-  @issue-154
-  Scenario: Create issue files one issue for the findings the same upgrade fixes
-    Given the app is open
-    And the workspace has a git project "billing-service" with a JavaScript and a Python file and no architecture report
-    And the project "billing-service" has a package-lock.json
-    When I open "Projects" in the sidebar
-    And I open the project "billing-service" from the Projects screen
-    And I open the "Security" project tab
-    And I run all the security tools
-    And I create an issue for the finding "lodash 4.17.20"
+    When I create an issue for the finding "lodash 4.17.20"
     Then 2 findings of "lodash 4.17.20" show the same issue
-
-  @issue-154
-  Scenario: An accepted risk leaves the open findings, with its reason and term
-    Given the app is open
-    And the workspace has a git project "billing-service" with a JavaScript and a Python file and no architecture report
-    And the project "billing-service" has a package-lock.json
-    When I open "Projects" in the sidebar
-    And I open the project "billing-service" from the Projects screen
-    And I open the "Security" project tab
-    And I run all the security tools
-    And I accept the risk of the finding "cookie 0.4.0" because "The cookie names are fixed in the code"
+    When I create an issue for the finding "minimist 1.2.5"
+    Then the finding "minimist 1.2.5" says it was filed as a local issue because the repository is public
+    And the finding "minimist 1.2.5" does not link to an issue on the platform
+    When I accept the risk of the finding "cookie 0.4.0" because "The cookie names are fixed in the code"
     Then the Security tab shows 6 findings
     When I show the Security findings in the state "accepted"
     Then the Security tab shows 1 findings
@@ -81,20 +68,10 @@ Feature: The Security tab runs security tools on a project and turns their findi
     Then the Security tab shows 6 findings
 
   # #158: a finding of a public repository, or of one whose visibility cannot be read (the simulated workspace
-  # has no platform to ask), is filed in the project's local backlog, never on the platform.
-  @issue-158
-  Scenario: Create issue on a repository whose visibility is unknown files a local issue and says why
-    Given the app is open
-    And the workspace has a git project "billing-service" with a JavaScript and a Python file and no architecture report
-    And the project "billing-service" has a package-lock.json
-    When I open "Projects" in the sidebar
-    And I open the project "billing-service" from the Projects screen
-    And I open the "Security" project tab
-    And I run all the security tools
-    And I create an issue for the finding "minimist 1.2.5"
-    Then the finding "minimist 1.2.5" says it was filed as a local issue because the repository is public
-    And the finding "minimist 1.2.5" does not link to an issue on the platform
-
+  # has no platform to ask), is filed in the project's local backlog, never on the platform (the unknown
+  # visibility is checked in the first journey).
+  # #220: not merged with the #159 scenario below: each one checks the single roadmap item its prioritize plans
+  # (minimist's here, lodash's group there); one walk would plan both and the roadmap would hold two items.
   @issue-158
   Scenario: Create issue and prioritize on a public repository files a local issue on the roadmap
     Given the app is open
@@ -135,8 +112,10 @@ Feature: The Security tab runs security tools on a project and turns their findi
 
   # #170: "Create issue and prioritize the package" files one issue for all the package's findings and plans one
   # item on the Security workflow; each finding of the package shows that issue and its roadmap stage.
-  @issue-170
-  Scenario: Create issue and prioritize the package files one issue and plans one Security item for its findings
+  # #208, same walk (#220): a later scan of main that no longer reports any of the package's findings shows the
+  # package as fixed, with nothing left to do, and its planned roadmap item as already fixed (listed under All).
+  @issue-170 @issue-208
+  Scenario: Create issue and prioritize the package plans one Security item, shown as fixed once a later scan no longer reports its findings
     Given the app is open
     And the workspace has a git project "billing-service" with a JavaScript and a Python file and no architecture report
     And the project "billing-service" has a package-lock.json
@@ -152,7 +131,20 @@ Feature: The Security tab runs security tools on a project and turns their findi
     And I open the Roadmap
     Then the roadmap has 1 item on the workflow "Security"
     And the roadmap item of the finding "minimist 1.2.5" lists 3 finding lines
+    When a later scan of main no longer reports any finding of the package of the finding "minimist 1.2.5"
+    And I reload the app
+    And I open "Projects" in the sidebar
+    And I open the project "billing-service" from the Projects screen
+    And I open the "Security" project tab
+    Then the package of the finding "minimist 1.2.5" is shown as fixed, with nothing left to do
+    When I open "Backlog" in the sidebar
+    And I choose the project "billing-service" in the header
+    And I open the Roadmap
+    And I switch the roadmap to "All"
+    Then the roadmap item of the finding "minimist 1.2.5" is shown as already fixed, not started
 
+  # #220: not merged with the journey above: it unselects a finding from minimist's package before prioritizing
+  # it, and the journey prioritizes the whole package (one package cannot be both).
   # #170: a finding unselected from a package stays out of its issue and of its roadmap item; a package can also be
   # made by hand by selecting findings in the list.
   @issue-170
@@ -209,6 +201,8 @@ Feature: The Security tab runs security tools on a project and turns their findi
 
   # #169: a clone with uncommitted changes cannot be fast-forwarded: the tools still run, on the commit the clone is
   # at, and the tab says why main was not brought up to the remote and which commit the tools read.
+  # #220: not merged with the scenario above: an uncommitted change before Run all is the opposite state of the
+  # clean clone the stale-tools check brings up to the remote.
   @issue-169
   Scenario: When the project's main cannot be brought up to the remote, Run all says why and names the commit the tools read
     Given the app is open
@@ -224,46 +218,6 @@ Feature: The Security tab runs security tools on a project and turns their findi
     Then the Security tab says main could not be brought up to the remote because of uncommitted changes
     And the Security tab names the commit of the project "billing-service" the tools read
     And the main of the project "billing-service" is still 2 commits behind its remote
-
-  # #208: a prioritized package whose findings are all gone at the latest scan (fixed on main by another change) is
-  # fixed: the tab shows it as such, not as an open package to work on. The simulated tools always report the demo's
-  # findings, so the later scan is written into the project's findings store, then the app reloads.
-  @issue-208
-  Scenario: A package whose findings are all gone at the latest scan is shown as fixed
-    Given the app is open
-    And the workspace has a git project "billing-service" with a JavaScript and a Python file and no architecture report
-    And the project "billing-service" has a package-lock.json
-    When I open "Projects" in the sidebar
-    And I open the project "billing-service" from the Projects screen
-    And I open the "Security" project tab
-    And I run all the security tools
-    And I create the issue and prioritize the package of the finding "minimist 1.2.5"
-    And a later scan of main no longer reports any finding of the package of the finding "minimist 1.2.5"
-    And I reload the app
-    And I open "Projects" in the sidebar
-    And I open the project "billing-service" from the Projects screen
-    And I open the "Security" project tab
-    Then the package of the finding "minimist 1.2.5" is shown as fixed, with nothing left to do
-
-  # #208: the package's planned roadmap item is not started for nothing: it is shown as already fixed (done or
-  # skipped). A done item is listed under All.
-  @issue-208
-  Scenario: The planned roadmap item of a package already fixed on main is shown as already fixed, not started
-    Given the app is open
-    And the workspace has a git project "billing-service" with a JavaScript and a Python file and no architecture report
-    And the project "billing-service" has a package-lock.json
-    When I open "Projects" in the sidebar
-    And I open the project "billing-service" from the Projects screen
-    And I open the "Security" project tab
-    And I run all the security tools
-    And I create the issue and prioritize the package of the finding "minimist 1.2.5"
-    And a later scan of main no longer reports any finding of the package of the finding "minimist 1.2.5"
-    And I reload the app
-    And I open "Backlog" in the sidebar
-    And I choose the project "billing-service" in the header
-    And I open the Roadmap
-    And I switch the roadmap to "All"
-    Then the roadmap item of the finding "minimist 1.2.5" is shown as already fixed, not started
 
   # #196: on Linux (and macOS without Homebrew) a missing OSV-Scanner or gitleaks only had prose ("Install
   # OSV-Scanner from https://github.com/google/osv-scanner/releases ..."), no Install button. Now Install downloads
