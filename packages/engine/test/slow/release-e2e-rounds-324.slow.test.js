@@ -116,7 +116,8 @@ test('release (mock): a focused E2E round that fails goes to fix without the who
 });
 
 test('release (mock): an E2E command that cannot be filtered runs the whole suite in round 2 and says so (#324)', { timeout: 120000 }, async (t) => {
-  const { started, outputs } = await runRelease(t, { inputs: { e2e_command: 'make e2e' }, mockSequences: { suite: { unit: ['pass'], e2e: ['fail', 'pass'] } } });
+  // #218: a command that is not scripts/e2e.js runs as is (e2e_lanes default: no --all-lanes)
+  const { started, outputs } = await runRelease(t, { inputs: { e2e_command: 'make e2e', e2e_lanes: 'default' }, mockSequences: { suite: { unit: ['pass'], e2e: ['fail', 'pass'] } } });
   const e2e = outputs('e2e');
   assert.equal(e2e.length, 2, `two E2E rounds (steps: ${started.join(', ')})`);
   const r2 = e2e[1];
@@ -132,7 +133,8 @@ test('release (mock): an empty E2E command runs npm run test:e2e, focused on the
   const { started, outputs } = await runRelease(t, { inputs: { e2e_command: '' }, mockSequences: { suite: { unit: ['pass'], e2e: ['fail', 'pass'] } } });
   const e2e = outputs('e2e');
   assert.equal(e2e.length, 2, `two E2E rounds (steps: ${started.join(', ')})`);
-  assert.equal(e2e[0].command, 'npm run test:e2e', 'round 1 runs the default E2E command');
+  // #218: every lane at release (e2e_lanes all by default)
+  assert.equal(e2e[0].command, 'npm run test:e2e -- --all-lanes', 'round 1 runs the default E2E command');
   assert.ok(e2e[1].affected, 'round 2 records its focused run');
   assert.match(String(e2e[1].affected.command || ''), /^npm run test:e2e -- /, 'the focused run passes the failed files to the default command');
 });

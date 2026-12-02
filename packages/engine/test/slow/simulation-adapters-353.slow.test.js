@@ -44,6 +44,7 @@
 // #203: code-review pulls security-review through `uses` (one more "skill loaded" log in code_review)
 // and the reviewer's simulated answer carries `security_findings: []` (empty unless asked, so the mock
 // never blocks on a security finding): 407.
+// #218: the e2e step selects the changed screens' suites (`--changed "<base>"` before the --grep).
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
