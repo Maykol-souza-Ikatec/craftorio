@@ -50,6 +50,10 @@ function loadOracleSettings(oracle) {
     $: (sel) => els[sel] || null,
     esc,
     t,
+    // #143: the module-level unit helpers the pulled-out functions call; these tests read the US$ budget
+    inTokens: () => false,
+    budgetLabel: () => {},
+    otherCap: () => '',
     state: { settings: { oracle } },
     api: {
       setSettings: async (patch) => { calls.push(JSON.parse(JSON.stringify(patch))); sandbox.state.settings = { ...sandbox.state.settings, ...patch }; return sandbox.state.settings; },

@@ -25,6 +25,11 @@ function loadOracleSettings({ oracle } = {}) {
   const els = { '#set-oracle-budget': input(), '#set-oracle-compact': input(), '#set-oracle-park': input() };
   const sandbox = {
     $: (sel) => els[sel] || null,
+    // #143: the module-level unit helpers the pulled-out functions call; these tests read the US$ budget
+    // (the budget in tokens: renderer-settings-cost-unit-143)
+    inTokens: () => false,
+    budgetLabel: () => {},
+    otherCap: () => '',
     state: { settings: { oracle } },
     api: {
       setSettings: async (patch) => {
