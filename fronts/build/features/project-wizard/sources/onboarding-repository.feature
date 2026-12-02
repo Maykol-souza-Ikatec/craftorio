@@ -40,29 +40,17 @@ Feature: Project wizard › Repository: importing a repository by its URL, its n
     And the wizard has the import of "sample-644" done, its progress no longer shown
     And the progress tray is not shown
 
-  @issue-669
-  Scenario: Import from any git URL leads to the Repository step's git URL field
+  # #739: the Repository step names the project after the repository until the owner names it.
+  @issue-669 @issue-739
+  Scenario: Import from any git URL leads to the git URL field; pasting or typing a repository URL names the project after it, and a name the owner typed is kept when the URL changes
     Given the app is open
     When I open the project wizard
     And I choose the other source "Import from any git URL" in the wizard
     Then the wizard is on its "repository" step
     And the wizard's git URL field is ready to type in
-
-  # #739: the Repository step names the project after the repository until the owner names it.
-  @issue-739
-  Scenario: Pasting a repository URL names the project after the repository
-    Given the app is open
-    When I open the project wizard
-    And I choose to import a repository in the wizard
-    And I paste the repository "https://gitlab.com/eduardogalbiati/pharmaged" in the wizard
+    When I paste the repository "https://gitlab.com/eduardogalbiati/pharmaged" in the wizard
     Then the wizard's project name reads "Pharmaged"
-
-  @issue-739
-  Scenario: A project name the owner typed is kept when the repository URL changes
-    Given the app is open
-    When I open the project wizard
-    And I choose to import a repository in the wizard
-    And I type the repository "https://gitlab.com/eduardogalbiati/pharmaged" in the wizard
+    When I type the repository "https://gitlab.com/eduardogalbiati/pharmaged" in the wizard
     Then the wizard's project name reads "Pharmaged"
     When I type the project name "My Pharmacy" in the wizard
     And I type the repository "https://github.com/eduardogalbiati/field-notes" in the wizard
@@ -91,48 +79,7 @@ Feature: Project wizard › Repository: importing a repository by its URL, its n
   # what was typed (any case), at most 5; an empty field lists the 5 newest; no match shows no list and Next still
   # imports the typed URL. GitHub's repositories come from an E2E hook standing for gh (newest first).
   @issue-848
-  Scenario: Typing part of a repository's name lists only the matching repository, even one older than the 5 newest
-    Given the app is open where my GitHub account has the repositories:
-      | repository             | updated    |
-      | e2e-owner/shop-api     | 2026-11-19 |
-      | e2e-owner/field-notes  | 2026-11-18 |
-      | e2e-owner/pharmaged    | 2026-11-17 |
-      | acme-labs/billing      | 2026-11-16 |
-      | e2e-owner/city-planner | 2026-11-15 |
-      | e2e-owner/docs-site    | 2026-11-14 |
-      | e2e-owner/legacy-shop  | 2026-11-13 |
-    When I open the project wizard
-    And I choose to import a repository in the wizard
-    And I filter my repositories by "LEGACY" in the wizard
-    Then the wizard's repository list shows, in order:
-      | e2e-owner/legacy-shop |
-
-  @issue-848
-  Scenario: With the repository filter emptied again the list shows the 5 newest repositories
-    Given the app is open where my GitHub account has the repositories:
-      | repository             | updated    |
-      | e2e-owner/shop-api     | 2026-11-19 |
-      | e2e-owner/field-notes  | 2026-11-18 |
-      | e2e-owner/pharmaged    | 2026-11-17 |
-      | acme-labs/billing      | 2026-11-16 |
-      | e2e-owner/city-planner | 2026-11-15 |
-      | e2e-owner/docs-site    | 2026-11-14 |
-      | e2e-owner/legacy-shop  | 2026-11-13 |
-    When I open the project wizard
-    And I choose to import a repository in the wizard
-    And I filter my repositories by "acme" in the wizard
-    Then the wizard's repository list shows, in order:
-      | acme-labs/billing |
-    When I clear the repository filter in the wizard
-    Then the wizard's repository list shows, in order:
-      | e2e-owner/shop-api     |
-      | e2e-owner/field-notes  |
-      | e2e-owner/pharmaged    |
-      | acme-labs/billing      |
-      | e2e-owner/city-planner |
-
-  @issue-848
-  Scenario: The URL field does not filter the list, a filter that matches no repository shows no list, and Next still imports the typed URL
+  Scenario: Typing part of a repository's name lists only the matching ones, even one older than the 5 newest; emptied again the list shows the 5 newest; the URL field does not filter it, no match shows no list, and Next still imports the typed URL
     Given the app is open where my GitHub account has the repositories:
       | repository             | updated    |
       | e2e-owner/shop-api     | 2026-11-19 |
@@ -145,7 +92,20 @@ Feature: Project wizard › Repository: importing a repository by its URL, its n
     And a local git repository is ready to import
     When I open the project wizard
     And I choose to import a repository in the wizard
-    And I filter my repositories by "shop" in the wizard
+    And I filter my repositories by "LEGACY" in the wizard
+    Then the wizard's repository list shows, in order:
+      | e2e-owner/legacy-shop |
+    When I filter my repositories by "acme" in the wizard
+    Then the wizard's repository list shows, in order:
+      | acme-labs/billing |
+    When I clear the repository filter in the wizard
+    Then the wizard's repository list shows, in order:
+      | e2e-owner/shop-api     |
+      | e2e-owner/field-notes  |
+      | e2e-owner/pharmaged    |
+      | acme-labs/billing      |
+      | e2e-owner/city-planner |
+    When I filter my repositories by "shop" in the wizard
     Then the wizard's repository list shows, in order:
       | e2e-owner/shop-api    |
       | e2e-owner/legacy-shop |

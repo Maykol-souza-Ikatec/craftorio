@@ -15,12 +15,17 @@ Feature: A fork that fell behind the original says so on Projects and syncs with
   # - "demo-app" has no fork: it is the project that is not a fork.
 
   @issue-197
-  Scenario: A fork behind the original says by how many commits, and Sync with the original opens the Start panel on Sync fork
+  Scenario: A fork behind the original says by how many commits, a project that is not a fork shows no sync line and no button, and Sync with the original opens the Start panel on Sync fork
     Given the app is open
     And the workspace has a fork project "garden-fork" that is 3 commits behind and 1 commit ahead of the original
     When I open "Projects" in the sidebar
     Then the project "garden-fork" on the Projects screen says it is behind the original by 3 commits and ahead of it by 1 commit
-    When I choose Sync with the original on the project "garden-fork" in the Projects screen
+    And the project "demo-app" on the Projects screen says nothing about syncing with an original
+    When I open the project "demo-app" from the Projects screen
+    Then the project page of "demo-app" is open
+    And the project page says nothing about syncing with an original
+    When I open "Projects" in the sidebar
+    And I choose Sync with the original on the project "garden-fork" in the Projects screen
     Then the Start panel opens on the workflow "Sync fork"
 
   @issue-197
@@ -31,14 +36,3 @@ Feature: A fork that fell behind the original says so on Projects and syncs with
     And I open the project "garden-fork" from the Projects screen
     Then the project page of "garden-fork" is open
     And the project page's Sync with the original button is disabled with the reason "up to date with the original"
-
-  @issue-197
-  Scenario: A project that is not a fork shows no sync line and no Sync with the original button
-    Given the app is open
-    And the workspace has a fork project "garden-fork" that is 2 commits behind and 0 commits ahead of the original
-    When I open "Projects" in the sidebar
-    Then the project "garden-fork" on the Projects screen says it is behind the original by 2 commits
-    And the project "demo-app" on the Projects screen says nothing about syncing with an original
-    When I open the project "demo-app" from the Projects screen
-    Then the project page of "demo-app" is open
-    And the project page says nothing about syncing with an original
