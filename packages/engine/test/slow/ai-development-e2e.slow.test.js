@@ -101,7 +101,10 @@ test('ai-development e2e: the acceptance tests step asks for the issue\'s scenar
   assert.match(full, /<skill name="e2e-test-writer-js"/, 'the E2E test skill is loaded for the scenarios');
   const prompt = ownText(full);
   assert.match(prompt, /@issue-223/, 'the scenarios are tagged with the issue number');
-  assert.match(prompt, /features\/[^\s]*\.feature/, 'the scenarios go to features/*.feature');
+  // #219: the screen's existing scenarios are extended first, in its suite's folder
+  assert.match(prompt, /extend the screen's existing scenarios first/, 'the scenarios extend the screen\'s scenarios');
+  assert.match(prompt, /e2e-suites\.json/, 'the screen\'s suite comes from e2e-suites.json');
+  assert.doesNotMatch(prompt, /at most 3 per issue/i);
   assert.match(prompt, /sub-?agents?/i, 'unit and E2E go to sub-agents');
   assert.match(prompt, /parallel/i, 'the two sub-agents run in parallel');
   assert.match(prompt, /reus/i, 'existing steps are reused first');

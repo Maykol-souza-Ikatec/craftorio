@@ -46,7 +46,8 @@ test('ai-development: a run without an issue number writes no E2E scenario', () 
   const wf = loadWorkflow(path.join(__dirname, '..', '..', '..', 'workflows', 'feature.yaml'));
   const prompt = wf.steps.find((s) => s.id === 'acceptance_tests').prompt;
   const withIssue = render(prompt, { inputs: { e2e_tests: 'write_and_run', issue: 'https://github.com/a/b/issues/223' }, steps: {} });
-  assert.match(withIssue, /tagged `@issue-223`/);
+  // #219: the extended (or new) scenario is tagged with the issue
+  assert.match(withIssue, /tag it `@issue-223`/);
   const noIssue = render(prompt, { inputs: { e2e_tests: 'write_and_run', task: 'x' }, steps: {} });
   assert.match(noIssue, /no issue number[\s\S]*e2e_scope: none/);
   assert.doesNotMatch(noIssue, /@issue-<n>`? plus|sub-agents started together/);
