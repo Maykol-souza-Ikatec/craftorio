@@ -7,6 +7,7 @@
 // #226: a PR's detail (pulls:detail, domains/run/pull-detail.js readPullDetail) reads gh pr view's demo answer: #41's
 // run has a plan gate, a fix round and a timeline of comments, a review, commits and checks; #2 (Dependabot's) has no
 // run; #192 cannot be read (no access: the detail's error state).
+// #228: #41's review threads (one answered by the agents in round 1, one resolved, one open) and its files and diffs.
 // --mode empty: no open pull request (the empty state). --mode error: the project cannot be read (gh's error).
 // A phone: --size 390x844.
 
@@ -97,9 +98,39 @@ function demoView(number, runStart) {
   };
 }
 
+// #228: a PR's review threads (pull-detail.js readThreads): #41's R1 asked in the run's fix round and answered by the
+// agents (marked "round 1"), a resolved one (collapsed) and an open one; the other PRs have none
+function demoThreads(number, runStart) {
+  if (number !== 41 || !runStart) return [];
+  const at = (m) => new Date(runStart + m * 6e4).toISOString();
+  const c = (id, login, body, m) => ({ id, author: { login }, body, createdAt: at(m) });
+  return [
+    { id: 'R1', isResolved: false, path: 'packages/engine/domains/workspace/workspace.js', line: 42, comments: { nodes: [
+      c('C1', 'ana', 'This loses the runs when the folder is renamed back: keep the old path as a fallback.', 22),
+      c('C2', 'developer', 'Addressed in c41b2e0 by an AI agent (craftorio), at the repository owner\'s request. Resolving this thread is left to the reviewer.', 38),
+    ] } },
+    { id: 'R2', isResolved: true, path: 'packages/shared/i18n/en.json', line: 12, comments: { nodes: [c('C3', 'ana', 'Typo: "worskpace".', 23), c('C4', 'developer', 'Fixed.', 37)] } },
+    { id: 'R3', isResolved: false, path: 'packages/engine/domains/workspace/workspace.js', line: 58, comments: { nodes: [c('C5', 'ana', 'Could this log the old path once, so a support request can tell what happened?', 46)] } },
+  ];
+}
+
+// #228: gh api repos/<o>/<r>/pulls/<n>/files's demo answer (pull-files.js): #41's two files with their patches
+const DEMO_FILES = [
+  { filename: 'packages/engine/domains/workspace/workspace.js', status: 'modified', additions: 4, deletions: 1, patch: '@@ -40,6 +40,9 @@ function layout(root) {\n   const runs = path.join(root, \'runs\');\n-  return { root, runs };\n+  // a renamed folder: the old path stays a fallback\n+  const previous = readPrevious(root);\n+  if (previous && !fs.existsSync(runs)) return { root, runs: path.join(previous, \'runs\') };\n+  return { root, runs };\n }\n' },
+  { filename: 'packages/shared/i18n/en.json', status: 'modified', additions: 1, deletions: 1, patch: '@@ -10,4 +10,4 @@\n   "workspace": {\n-    "moved": "The worskpace moved",\n+    "moved": "The workspace moved",\n     "pick": "Pick a folder"\n' },
+];
+
 // gh's answers: the list, and the repository's permissions (the account may merge, not bypass)
 function demoReader(mode, starts = new Map()) {
   return async (_cli, args = []) => {
+    // #228: the review threads (the query asks each comment's createdAt) and the files of a PR
+    const asked = args.find((a) => String(a).startsWith('query=')) || '';
+    if (args[1] === 'graphql' && asked.includes('reviewThreads') && asked.includes('createdAt')) {
+      const n = Number(String(args.find((a) => String(a).startsWith('n=')) || '').slice(2));
+      return { data: { repository: { pullRequest: { reviewThreads: { nodes: demoThreads(n, starts.get(n)) } } } } };
+    }
+    const files = args.map(String).find((a) => /\/pulls\/\d+\/files/.test(a));
+    if (files) return /\/pulls\/41\//.test(files) ? DEMO_FILES : [];
     if (args[0] === 'pr' && args[1] === 'view') return demoView(Number(args[2]), starts.get(Number(args[2])));
     if (args[0] === 'pr' && args[1] === 'list') {
       if (mode === 'error') throw new Error('HTTP 401: Bad credentials (https://api.github.com/graphql). Try authenticating with: gh auth login');
