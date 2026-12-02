@@ -1282,11 +1282,21 @@ steps:
       per acceptance criterion and task of the issue, `evidence` the `file:line` that answers it,
       or null with a `left_out_reason`; in `reuse`, one row per item of the Warm Up's reuse list,
       `used`, or a `why_not`; for each behaviour you changed, check the other places that read or
-      write the same data. A row with neither evidence nor reason sends you back here.
+      write the same data. A row with neither evidence nor reason sends you back here. The tables
+      are for the reviewer: a requirement you did not implement also goes in `left_out`, as above.
+      {% if steps.develop.output %}{% set wreuse = (steps.warm_up.output.reuse if steps.warm_up and steps.warm_up.output else none) or [] %}{% if wreuse | length %}
+      The Warm Up's reuse list (one `reuse` row each): {% for r in wreuse %}`{{ r.name }}` ({{ r.path }}:{{ r.line }}){% if not loop.last %}, {% endif %}{% endfor %}.
+      {% endif %}{% endif %}
       {% if previous_step == 'develop' and vars.table_returned == 'yes' and steps.develop.output | developer_table_gaps | length %}
       Your previous answer had these rows with neither evidence nor reason, so the review was not called:
       {{ steps.develop.output | developer_table_gaps | to_yaml }}
-      Finish them with a new commit and give each its `file:line`, or a `left_out_reason` / `why_not`.
+      Give each its `file:line`, or a `left_out_reason` / `why_not` (a new commit only when a row
+      needs code). Answer again in full, every field: the run goes on from this answer. Your
+      previous answer was `committed: {{ steps.develop.output.committed }}`{% if steps.develop.output.commit_sha %}, `commit_sha: {{ steps.develop.output.commit_sha }}`{% endif %},
+      `files_changed`: {{ (steps.develop.output.files_changed or []) | join(', ') or 'none' }}{% if (steps.develop.output.screenshots or []) | length %},
+      `screenshots`: {{ steps.develop.output.screenshots | to_yaml }}{% else %}.{% endif %}
+      With no new commit, keep `committed: true` (when it was) with the same `commit_sha`,
+      `files_changed` and `screenshots`: the commit still goes through the checks and the review.
       {% endif %}
       {% if inputs.check_command | checks_off %}The project's rule checks are turned off for this run: run none (`checks: off`).
       {% else %}{% set checks = worktree_dir | check_command(inputs.check_command) %}Before your final answer, run the project's check command (`{{ checks or inputs.check_command or 'npm run check' }}`
@@ -1363,7 +1373,7 @@ steps:
             properties:
               criterion:       { type: string }
               evidence:        { type: [string, 'null'] }
-              left_out_reason: { type: string }
+              left_out_reason: { type: [string, 'null'] }
         reuse:
           type: array
           items:
@@ -1372,7 +1382,7 @@ steps:
             properties:
               item:    { type: string }
               used:    { type: boolean }
-              why_not: { type: string }
+              why_not: { type: [string, 'null'] }
         # #238: a fix round's "same pattern elsewhere?" for each review finding
         siblings_checked:
           type: array
