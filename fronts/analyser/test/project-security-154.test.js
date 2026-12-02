@@ -55,9 +55,10 @@ const securityTab = (app) => tabsOf(region(app, 'project-page')).find((x) => x.e
 
 test('#154 before any run: a card per tool that applies, the later phases as soon, no findings', async () => {
   const app = await openTab({ missing: 'osv-scanner' });
-  assert.match(text(one(app, 'security-lead')), /4 tools fit this project/);
-  const states = Object.fromEntries(['npm-audit', 'osv-scanner', 'gitleaks', 'platform-alerts', 'trivy'].map((id) => [id, one(app, `security-tool-${id}`)?.attrs['data-state']]));
-  assert.deepEqual(states, { 'npm-audit': 'never', 'osv-scanner': 'not_installed', gitleaks: 'never', 'platform-alerts': 'never', trivy: 'soon' });
+  // #155: Semgrep (index.js) and Trivy (the Dockerfile) run since phase 2; OpenSSF Scorecard (phase 3) is still coming
+  assert.match(text(one(app, 'security-lead')), /6 tools fit this project/);
+  const states = Object.fromEntries(['npm-audit', 'osv-scanner', 'gitleaks', 'platform-alerts', 'semgrep', 'trivy', 'scorecard'].map((id) => [id, one(app, `security-tool-${id}`)?.attrs['data-state']]));
+  assert.deepEqual(states, { 'npm-audit': 'never', 'osv-scanner': 'not_installed', gitleaks: 'never', 'platform-alerts': 'never', semgrep: 'never', trivy: 'never', scorecard: 'soon' });
   assert.match(text(one(app, 'security-tool-npm-audit')), /Never run.*Suggested by package-lock\.json/s);
   assert.equal(one(app, 'security-install-osv-scanner').attrs['data-run-command'], 'brew install osv-scanner', 'the install runs behind the run-command confirmation');
   assert.equal(one(app, 'security-run-osv-scanner'), null, 'a missing tool has no Run');
@@ -84,7 +85,7 @@ test('#154 after a run: the tab\'s count, the tiles per severity and a row per f
 
 test('#154 the Summary\'s Security card: how many tools apply before a run, then the counts and the worst findings', async () => {
   const cardOf = (app) => text(H.findEl(region(app, 'project-overview'), (e) => e.attrs['data-testid'] === 'project-summary-security'));
-  assert.match(cardOf(await openTab({}, 'summary')), /4 tools fit this project\. Run them in Security\./);
+  assert.match(cardOf(await openTab({}, 'summary')), /6 tools fit this project\. Run them in Security\./);
   const after = await openTab({ state: demoState() }, 'summary');
   assert.match(cardOf(after), /1 critical.*3 high.*2 medium.*1 low/s);
   assert.match(cardOf(after), /minimist 1\.2\.5/);

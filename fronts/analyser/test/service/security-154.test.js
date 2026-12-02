@@ -2,7 +2,7 @@
 // recorded outputs of security-demo.js are read; the host's fileIssue stands in for gh/glab). The project is a
 // scratch git repository with a package-lock.json, a GitHub repository URL and a synced backlog; the host says the
 // repository is private (#158 repoVisibility), so security:createIssue files on the platform.
-// - security:tools lists every tool: the phase 1 ones that apply are "never" run, the later phases' "soon",
+// - security:tools lists every tool: the phase 1 ones that apply are "never" run, phase 3's "soon" (#155: phase 2 runs),
 //   one whose marker the project lacks "not_applicable"; a CLI the E2E hook hides is "not_installed" with its
 //   install command or prose; a commit after a run makes its tools stale;
 // - security:run merges the tools' results into 7 findings (the same vulnerability named by its tools) and a
@@ -79,7 +79,9 @@ test('#154 security:tools: what applies has never run, the later phases are soon
   assert.deepEqual(out.tools.filter((r) => r.state === 'never').map((r) => r.id), ['npm-audit', 'osv-scanner', 'gitleaks', 'platform-alerts']);
   assert.deepEqual({ suggestedBy: rowOf(out, 'npm-audit').suggestedBy, cli: rowOf(out, 'npm-audit').cli }, { suggestedBy: 'package-lock.json', cli: 'npm' });
   assert.equal(rowOf(out, 'platform-alerts').suggestedBy, 'github.com/acme/demo-app');
-  assert.ok(out.tools.filter((r) => r.phase > 1).every((r) => r.state === 'soon'), 'phases 2 and 3 are coming');
+  assert.ok(out.tools.filter((r) => r.phase > 2).every((r) => r.state === 'soon'), 'phase 3 is coming');
+  // #155: the phase-2 tools run now; none fits this project (no code file, Dockerfile, workflow or electron dependency)
+  assert.deepEqual(out.tools.filter((r) => r.phase === 2 && r.state !== 'not_applicable').map((r) => r.id), []);
   assert.equal(rowOf(out, 'trivy').applies, false, 'no Dockerfile');
   assert.equal(rowOf(out, 'scorecard').applies, true);
 });

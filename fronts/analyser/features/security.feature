@@ -17,7 +17,7 @@ Feature: The Security tab runs security tools on a project and turns their findi
     And I open the "Security" project tab
     Then the Security tab lists the tool "npm-audit" as "Never run"
     And the Security tab lists the tool "gitleaks" as "Never run"
-    And the Security tab lists the tool "semgrep" as "soon"
+    And the Security tab lists the tool "scorecard" as "soon"
     When I run all the security tools
     Then the Security tab shows 6 findings
     And the Security tab counts 1 critical, 3 high, 1 medium and 1 low
