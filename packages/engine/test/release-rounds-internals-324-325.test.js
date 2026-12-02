@@ -146,6 +146,36 @@ test('Ship gate: no version commit and no fix: Ship only pushes and tags, and sa
   assert.match(lineOf(message, 'Version:'), /unchanged/);
 });
 
+// #222: with the exploratory suite run after the whole E2E suite, three suites checked the release
+const withExploratory = (ctx) => ({
+  ...ctx,
+  inputs: { ...ctx.inputs, exploratory_suite: 'run' },
+  steps: { ...ctx.steps, exploratory: { visits: 1, output: { status: 'pass', message: 'The exploratory suite passed in round 1.' } } },
+});
+
+test('Ship gate: the summary and the Version line say "the suites" when the exploratory suite ran, "both suites" when it did not (#222)', (t) => {
+  const dir = repo(t, { 'package.json': '{}\n' });
+  const ship = stepOf('ship');
+  const plain = ctxFor(dir, { written: true, fixVisits: 0 });
+  const three = withExploratory(plain);
+  assert.match(render(String(ship.summary), plain).split('\n')[0], /: both suites are green on the local main\./);
+  assert.match(render(String(ship.summary), three).split('\n')[0], /: the suites are green on the local main\./);
+  assert.match(lineOf(render(String(ship.message), plain), 'Version:'), /checked by both suites\)/);
+  assert.match(lineOf(render(String(ship.message), three), 'Version:'), /checked by the suites\)/);
+});
+
+test('Ship gate: the Exploratory line gives the suite\'s message when it ran and "skipped" when it did not (#222)', (t) => {
+  const dir = repo(t, { 'package.json': '{}\n' });
+  const ship = stepOf('ship');
+  const plain = ctxFor(dir, { written: false, fixVisits: 0 });
+  const three = withExploratory(plain);
+  assert.equal(lineOf(render(String(ship.summary), plain), 'Exploratory:'), 'Exploratory: skipped');
+  assert.equal(lineOf(render(String(ship.summary), three), 'Exploratory:'), 'Exploratory: The exploratory suite passed in round 1.');
+  assert.equal(lineOf(render(String(ship.message), three), 'Exploratory:'), 'Exploratory: The exploratory suite passed in round 1.');
+  const skipped = { ...three, inputs: { ...three.inputs, exploratory_suite: 'skip' } };
+  assert.equal(lineOf(render(String(ship.message), skipped), 'Exploratory:'), 'Exploratory: skipped');
+});
+
 test('Try again: the run branch to merge names the version change and the fix (#325)', (t) => {
   const dir = repo(t, { 'package.json': '{}\n' }, { 'a.txt': 'fix\n' });
   const message = render(String(stepOf('ship_failed').message), ctxFor(dir, { written: true, fixVisits: 1 }));

@@ -2,7 +2,16 @@
 // Playwright's JSON report (tags without their @, nested suites, a skipped and a failed scenario).
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { table, tally } = require('../scripts/exploratory/report');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { rowsOf, table, tableOf, tally } = require('../scripts/exploratory/report');
+
+const tempDir = (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'exploratory-report-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  return dir;
+};
 
 const spec = (title, tags, ...statuses) => ({ title, tags, tests: statuses.map((status) => ({ status })) });
 const REPORT = {
@@ -32,4 +41,32 @@ test('table lists the codes in the guide\'s order, C before P before F (#222)', 
   const lines = table(tally(REPORT)).split('\n');
   assert.equal(lines[0], '| Code | Passed | Failed | Skipped |');
   assert.deepEqual(lines.slice(2).map((l) => l.split('|')[1].trim()), ['C1', 'C3', 'C6', 'P1', 'F2']);
+});
+
+test('rowsOf reads a results file into the rows per code; tableOf prints its table (#222)', (t) => {
+  const file = path.join(tempDir(t), 'results.json');
+  fs.writeFileSync(file, JSON.stringify(REPORT));
+  assert.deepEqual(rowsOf(file).C6, { passed: 1, failed: 1, skipped: 0 });
+  const lines = tableOf(file).split('\n');
+  assert.equal(lines[0], '| Code | Passed | Failed | Skipped |');
+  assert.equal(lines[2], '| C1 | 1 | 0 | 0 |');
+  assert.equal(lines.length, 7);
+});
+
+test('a missing or unreadable results file: rowsOf throws, tableOf gives null (the suite died before Playwright wrote it) (#222)', (t) => {
+  const dir = tempDir(t);
+  const missing = path.join(dir, 'none.json');
+  const broken = path.join(dir, 'broken.json');
+  fs.writeFileSync(broken, '{ not json');
+  assert.throws(() => rowsOf(missing));
+  assert.throws(() => rowsOf(broken));
+  assert.equal(tableOf(missing), null);
+  assert.equal(tableOf(broken), null);
+});
+
+test('a report with no code-tagged scenario gives an empty table, header only (#222)', (t) => {
+  const file = path.join(tempDir(t), 'results.json');
+  fs.writeFileSync(file, JSON.stringify({ suites: [{ specs: [spec('Untagged', ['exploratory', 'issue-222'], 'expected')] }] }));
+  assert.deepEqual(rowsOf(file), {});
+  assert.equal(tableOf(file).split('\n').length, 2);
 });
