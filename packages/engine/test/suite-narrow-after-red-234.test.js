@@ -63,20 +63,24 @@ function repo(t) {
   const commit = (f, text, msg = `change ${f}`) => { write(f, text); git(dir, 'add', '-A'); git(dir, 'commit', '-q', '-m', msg); };
   commit('src/x.js', 'module.exports = 2;\n');
   commit('src/z.js', 'module.exports = 2;\n');
-  return { dir, commit };
+  const remove = (f, msg = `remove ${f}`) => { git(dir, 'rm', '-q', f); git(dir, 'commit', '-q', '-m', msg); };
+  return { dir, commit, remove, write };
 }
 
-const TEST_PATH = /test\/[\w./-]+\.test\.js/g;
+const TEST_PATH = /test\/[\w./-]+\.js/g;
 
 // The stubbed suite command. `failing`: the test files that fail now; a whole run (no file on the
 // command, no list) runs them all (WHOLE_TESTS tests), a focused run only those it selects (one test
 // per file). `opts.crashNext`: the next run (focused or whole) exits 1 with no failing test in its log
-// (a runner crash: no file list). Each call is recorded with the files it ran (null: the whole suite).
+// (a runner crash: no file list). `opts.timeoutNext`: the next run times out. `failingVia`: a failing
+// test declared in a helper (helper file → the test file that loads it): it fails, named at the
+// helper, whenever its loader runs. Each call is recorded with the files it ran (null: the whole suite).
 const WHOLE_TESTS = 1000;
 function fakeSuite() {
   const failing = new Set();
+  const failingVia = new Map();
   const calls = [];
-  const opts = { crashNext: false };
+  const opts = { crashNext: false, timeoutNext: false };
   const run = async ({ command, env, logFile }) => {
     const listFile = env?.CRAFTORIO_TEST_FILES;
     const listed = listFile ? fs.readFileSync(path.resolve(listFile), 'utf8').split(/\r?\n/).map((l) => l.trim()).filter(Boolean) : [];
@@ -88,13 +92,19 @@ function fakeSuite() {
       if (logFile) fs.appendFileSync(logFile, 'Error: the worker crashed\n');
       return { code: 1, timedOut: false, error: null };
     }
+    if (opts.timeoutNext) {
+      opts.timeoutNext = false;
+      if (logFile) fs.appendFileSync(logFile, 'ℹ tests 1\nℹ pass 1\nℹ fail 0\n');
+      return { code: null, timedOut: true, error: null };
+    }
     const red = [...failing].filter((f) => !files || files.includes(f));
+    for (const [helper, loader] of failingVia) if (!files || files.includes(loader) || files.includes(helper)) red.push(helper);
     const blocks = red.map((f) => `test at ${f}:3:1\n✖ ${path.basename(f)} breaks (1ms)\n  Error: it broke\n`).join('\n');
     const total = files ? files.length : WHOLE_TESTS;
     if (logFile) fs.appendFileSync(logFile, `${red.length ? `✖ failing tests:\n\n${blocks}\n` : ''}ℹ tests ${total}\nℹ pass ${total - red.length}\nℹ fail ${red.length}\n`);
     return { code: red.length ? 1 : 0, timedOut: false, error: null };
   };
-  return { run, calls, failing, opts, wholeRuns: () => calls.filter((c) => c.files === null).length };
+  return { run, calls, failing, failingVia, opts, wholeRuns: () => calls.filter((c) => c.files === null).length };
 }
 
 // the suite step of the local workflows; the base check is off (its failures stay this run's)
@@ -271,4 +281,112 @@ test('#234 a red round with no file list (the runner crashed) is followed by a r
   assert.ok(files.includes('test/z.test.js'), `the changes since the base still select z: ${shape(suite)}`);
   assert.ok(files.includes('test/c.test.js'), `the new commit's file runs: ${shape(suite)}`);
   assert.equal(two.status, 'pass', two.message);
+});
+
+test('#234 a red narrowed round newer than the run\'s red whole suite is the one the next round counts from', async (t) => {
+  machineFolder(t);
+  const r = repo(t);
+  const { suite, round } = engineRun(t, r.dir);
+
+  // round 1: the affected files pass, the whole suite runs and fails on test/c.test.js
+  suite.failing.add('test/c.test.js');
+  const one = await round();
+  assert.equal(one.status, 'fail', one.message);
+  assert.equal(suite.wholeRuns(), 1);
+
+  // round 2: a commit reaches test/z.test.js; c still red (a narrowed red round)
+  r.commit('src/z.js', 'module.exports = 4;\n');
+  const two = await round();
+  assert.equal(two.status, 'fail', two.message);
+  assert.equal(two.scope, 'files');
+
+  // round 3: a commit reaches the hub; z (passed in round 2, untouched since) does not run again
+  r.commit('src/hub.js', 'module.exports = 2;\n');
+  const three = await round();
+  assert.equal(three.status, 'fail', three.message);
+  assert.equal(three.scope, 'files');
+  const files = [...(lastCall(suite).files || [])].sort();
+  assert.deepEqual(files, ['test/c.test.js', 'test/h1.test.js', 'test/h2.test.js', 'test/h3.test.js', 'test/h4.test.js'], `round 3 counts from round 2: ${shape(suite)}`);
+  assert.match(three.selection?.why || '', /round 2/, `the why names round 2: ${three.selection?.why}`);
+  assert.equal(suite.wholeRuns(), 1, `the whole suite does not run again: ${shape(suite)}`);
+});
+
+test('#234 a red round that timed out does not narrow the next round: it selects as before, from the run\'s base', async (t) => {
+  machineFolder(t);
+  const r = repo(t);
+  const { suite, round } = engineRun(t, r.dir);
+
+  // round 1: a red narrowable round (x fails)
+  suite.failing.add('test/x.test.js');
+  await round();
+  // round 2: it times out
+  r.commit('test/c.test.js', "require('node:test');\n// touched\n");
+  suite.opts.timeoutNext = true;
+  const two = await round();
+  assert.notEqual(two.status, 'pass', two.message);
+
+  // round 3: the selection comes from the base again (z, which no commit since round 1 reaches, is back)
+  r.commit('src/hub.js', 'module.exports = 2;\n');
+  const before = suite.calls.length;
+  await round();
+  const files = suite.calls[before]?.files || [];
+  for (const f of ['test/x.test.js', 'test/z.test.js', 'test/c.test.js', 'test/h1.test.js']) {
+    assert.ok(files.includes(f), `${f} runs, as before #234: ${shape(suite)}`);
+  }
+});
+
+test('#234 a failed test file the fix commit deletes leaves the selection, and the whole suite still runs before the merge', async (t) => {
+  machineFolder(t);
+  const r = repo(t);
+  const { suite, runDir, round } = engineRun(t, r.dir);
+
+  suite.failing.add('test/x.test.js');
+  await round();
+  suite.failing.delete('test/x.test.js');
+  r.remove('test/x.test.js');
+  const before = suite.calls.length;
+  const two = await round();
+  const first = suite.calls[before]?.files || [];
+  assert.equal(first.includes('test/x.test.js'), false, `the deleted file is not selected: ${shape(suite)}`);
+  assert.equal(first.includes('test/z.test.js'), false, `nor a file that passed before: ${shape(suite)}`);
+  assert.equal(two.status, 'pass', two.message);
+  assert.equal(suite.wholeRuns(), 1, `the whole suite runs once before the merge: ${shape(suite)}`);
+  assert.equal(fs.existsSync(path.join(runDir, 'logs', 'suite-2-full.log')), true, 'suite-2-full.log');
+});
+
+test('#234 with more than five selected files, the selection\'s log still names the file that failed', async (t) => {
+  machineFolder(t);
+  const r = repo(t);
+  const { suite, round } = engineRun(t, r.dir);
+
+  suite.failing.add('test/x.test.js');
+  await round();
+  // c and the hub's four tests: six files with x, x sorted last
+  r.commit('test/c.test.js', "require('node:test');\n// touched\n");
+  r.commit('src/hub.js', 'module.exports = 2;\n');
+  const two = await round();
+  assert.equal((lastCall(suite).files || []).length, 6, `six files selected: ${shape(suite)}`);
+  // the selection's own log line (the first of the round), not the command line that lists every file
+  const said = two.logLines[0] || '';
+  assert.match(said, /test\/x\.test\.js/, `the selection's log names the failed file: ${said}`);
+});
+
+test('#234 a failure named at a helper (not a selectable test file) after the whole suite ran: the next round does not pass without running it again', { todo: 'fails on main too (#553: a failed file that is not a test file is dropped from the selection); a follow-up for the owner' }, async (t) => {
+  machineFolder(t);
+  const r = repo(t);
+  r.commit('test/support/helper.js', "module.exports = () => {};\n");
+  const { suite, round } = engineRun(t, r.dir);
+
+  // round 1: the affected files pass; the whole suite fails in a test declared in the helper (loaded by c)
+  suite.failingVia.set('test/support/helper.js', 'test/c.test.js');
+  const one = await round();
+  assert.equal(one.status, 'fail', one.message);
+  assert.equal(suite.wholeRuns(), 1);
+
+  // round 2: an unrelated commit; the helper's test is still red
+  r.commit('src/z.js', 'module.exports = 4;\n');
+  const before = suite.calls.length;
+  const two = await round();
+  const ranHelper = suite.calls.slice(before).some((c) => c.files === null || c.files.includes('test/c.test.js') || c.files.includes('test/support/helper.js'));
+  assert.ok(two.status !== 'pass' || ranHelper, `round 2 passed without running the failing helper's test again: ${shape(suite)}`);
 });
