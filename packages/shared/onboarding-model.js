@@ -334,6 +334,7 @@
     skipAnalysis,
     slugify,
     suggestWorkflows,
+    variantChoicesOf,
     workflowsColumnState,
   };
   if (typeof module === 'object' && module.exports) module.exports = api;

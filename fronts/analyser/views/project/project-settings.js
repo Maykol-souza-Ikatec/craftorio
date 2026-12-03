@@ -5,7 +5,8 @@
 // on top at a narrow width, project-settings.css) beside the open section (project-settings-content,
 // project-settings-section-<id>), every section drawn, the others hidden:
 // - Workflows: a row per kind (settings-workflow-row-<kind>: feature, fix, release, ci) with the new-project wizard's
-//   tiles (settings-workflow-tile, aria-pressed); a tile is a shortcut that fills workflow parameters
+//   tiles (WorkflowTiles, packages/ui-kit/workflow-tiles.js, over OnboardingModel.variantChoicesOf: settings-workflow-tile,
+//   aria-pressed); a tile is a shortcut that fills workflow parameters
 //   (settings-workflow-fills-<kind> says which: mode and test order, the CI parameter; release keeps its cadence in
 //   the project's workflow picks); how the work is documented (#633) and the project's workflows (#486,
 //   project-workflows.js, its #project-workflows box moved in);
@@ -14,7 +15,8 @@
 //   (param-tile-<input>-<value>), `show_if` held over the values being chosen (WorkflowInputs.evalCondition); each
 //   value's origin (param-origin-<input>, data-origin workflow | repository | detected | project: RunInputs.
 //   resolveProjectInputs over the repository's kinds, the detected run defaults and this project's
-//   `workflowInputs`) and, on this project's own value, "Reset to default" (param-reset-<input>);
+//   `workflowInputs` and run defaults) and, on this project's own value, "Reset to default" (param-reset-<input>);
+//   typing in a text parameter redraws around its box, never the box itself (the focus stays);
 // - Documents (#259: data-testid="project-docs", this repository or another project's, its folder project-docs-folder);
 // - General: name, description, repository, folder (… picks one, api.pickFolder), base branch (the run default
 //   base_branch, #735), what a roadmap does when its local base is behind origin (#805, base_behind);
@@ -123,15 +125,19 @@
   // ---- #267: the workflow parameters of each kind ------------------------------------------------------------
 
   const kindLabel = (kind) => t(`project.settings_kind_${kind}`);
-  // the kind's workflow entry (its name from the project, the manifest, the picks; release by its name), or null
+  const fileOf = (wf) => String(wf?.file || `${wf?.name || ''}.yaml`).replace(/^.*[\\/]/, '');
+  // the kind's workflow entry (its name from the project, the manifest, the picks; release by its name; an old name
+  // through its alias: DefaultWorkflow.installedFile), or null
   function workflowOf(p, kind) {
     const name = window.DefaultWorkflow.kindWorkflowName(p, p.manifest, kind);
     if (!name || !loaded?.workflows) return null;
-    const bare = (w) => String(w?.file || w?.name || '').replace(/^.*[\\/]/, '').replace(/\.ya?ml$/i, '');
-    return loaded.workflows.find((w) => bare(w) === name && !w.error) || null;
+    const usable = loaded.workflows.filter((w) => !w.error);
+    const file = window.DefaultWorkflow.installedFile(name, usable.map(fileOf));
+    return (file && usable.find((w) => fileOf(w) === file)) || null;
   }
-  const fileOf = (wf) => String(wf?.file || `${wf?.name || ''}.yaml`).replace(/^.*[\\/]/, '');
   const projectInputs = (wf) => Object.entries(wf?.inputs || {}).filter(([, def]) => def?.project === true);
+  const labelOf = (key, def) => window.WorkflowInputs.label(key, def || {});
+  const hasOwn = (kind, key) => Object.hasOwn(cur.draft[kind] || {}, key);
 
   // the values of a kind and their origins, with this project's draft (mine) or without it (the reset's value);
   // a detected value that is the workflow's own default says "workflow"
@@ -140,7 +146,7 @@
     if (!wf) return { values: {}, origins: {} };
     const out = window.RunInputs.resolveProjectInputs({
       workflow: wf, kind, repository: p.manifest?.kinds || {}, detected: loaded?.hints?.runDefaults || {},
-      project: mine ? { workflowInputs: cur.draft } : {},
+      project: mine ? { workflowInputs: cur.draft, runDefaults: p.runDefaults } : { runDefaults: p.runDefaults },
     });
     for (const [k, origin] of Object.entries(out.origins)) {
       if (origin === 'detected' && same(out.values[k], wf.inputs[k].default)) out.origins[k] = 'workflow';
@@ -160,24 +166,49 @@
     if (!Object.keys(own).length) delete cur.draft[kind];
   }
 
+  // a value's origin badge, the workflow's default and, on this project's own value, "Reset to default"
+  function originLine(kind, wf, key, def, origin) {
+    const fallback = def.default === undefined || def.default === '' ? '' : `<span class="muted small">${esc(t('project.settings_origin_default', { file: fileOf(wf), value: optionText(def, def.default) }))}</span>`;
+    const reset = hasOwn(kind, key)
+      ? `<button type="button" class="btn sm ghost" data-ps-act="reset" data-kind="${esc(kind)}" data-key="${esc(key)}" data-testid="param-reset-${esc(key)}">${esc(t('project.settings_reset'))}</button>` : '';
+    return `<span class="badge ps-origin" data-origin="${origin}" data-testid="param-origin-${esc(key)}">${esc(t(`project.settings_origin_${origin}`))}</span>${fallback}${reset}`;
+  }
+
+  const shownWith = (def, values) => !def.show_if || window.WorkflowInputs.evalCondition(def.show_if, values);
+
   function paramHtml(p, kind, wf, key, def, { values, origins }) {
     const value = values[key];
     const origin = origins[key] || 'workflow';
-    const shown = !def.show_if || window.WorkflowInputs.evalCondition(def.show_if, values);
-    const label = def.label || key;
+    const shown = shownWith(def, values);
+    const label = labelOf(key, def);
     const choices = Array.isArray(def.enum) ? def.enum : def.type === 'boolean' ? [true, false] : null;
     const control = choices && !def.multiple
       ? `<div class="ps-tiles" role="group" aria-label="${esc(label)}">${choices.map((v) => `<button type="button" class="ps-tile" data-ps-act="param" data-kind="${esc(kind)}" data-key="${esc(key)}" data-value="${esc(v)}" data-testid="param-tile-${esc(key)}-${esc(v)}" aria-pressed="${same(v, value)}">${esc(def.type === 'boolean' && !def.options ? t(v ? 'project.settings_yes' : 'project.settings_no') : optionText(def, v))}</button>`).join('')}</div>`
       : `<input type="text" id="ps-param-${esc(kind)}-${esc(key)}" data-ps-input="${esc(key)}" data-kind="${esc(kind)}" aria-label="${esc(label)}" value="${esc(Array.isArray(value) ? value.join(', ') : value ?? '')}" />`;
-    const fallback = def.default === undefined || def.default === '' ? '' : `<span class="muted small">${esc(t('project.settings_origin_default', { file: fileOf(wf), value: optionText(def, def.default) }))}</span>`;
-    const reset = origin === 'project'
-      ? `<button type="button" class="btn sm ghost" data-ps-act="reset" data-kind="${esc(kind)}" data-key="${esc(key)}" data-testid="param-reset-${esc(key)}">${esc(t('project.settings_reset'))}</button>` : '';
-    return `<div class="ps-param" data-testid="workflow-param-${esc(key)}"${shown ? '' : ' hidden'}>
-        <div class="ps-param-name"><b>${esc(label)}</b>${def.help ? `<p class="muted small">${esc(def.help)}</p>` : ''}</div>
+    return `<div class="ps-param" data-testid="workflow-param-${esc(key)}" data-key="${esc(key)}"${shown ? '' : ' hidden'}>
+        <div class="ps-param-name"><b>${esc(label)}</b>${def.description ? `<p class="muted small">${esc(def.description)}</p>` : ''}</div>
         <div class="ps-param-val">${control}
-          <div class="ps-origin-line"><span class="badge ps-origin" data-origin="${origin}" data-testid="param-origin-${esc(key)}">${esc(t(`project.settings_origin_${origin}`))}</span>${fallback}${reset}</div>
+          <div class="ps-origin-line">${originLine(kind, wf, key, def, origin)}</div>
         </div>
       </div>`;
+  }
+
+  // after typing in a text parameter: its box stays (the focus, the cursor); the tabs' dots, each parameter's origin
+  // line and show_if follow the draft
+  function refreshParamsInPlace(p) {
+    const kind = cur.kind;
+    const wf = workflowOf(p, kind);
+    const tabs = $('#ps-params .ps-kind-tabs');
+    if (!wf || !tabs) return;
+    tabs.innerHTML = kindTabs(p);
+    const { values, origins } = resolved(p, kind);
+    for (const [key, def] of projectInputs(wf)) {
+      const row = $(`#ps-params [data-testid="workflow-param-${key}"]`);
+      if (!row) continue;
+      row.hidden = !shownWith(def, values);
+      const line = row.querySelector('.ps-origin-line');
+      if (line) line.innerHTML = originLine(kind, wf, key, def, origins[key] || 'workflow');
+    }
   }
 
   function paramsBody(p) {
@@ -194,13 +225,14 @@
         ${inputs.filter(([, def]) => (def.group || '') === g).map(([key, def]) => paramHtml(p, kind, wf, key, def, res)).join('')}</div>`).join('');
   }
 
+  const kindTabs = (p) => KINDS().map((kind) => {
+    const wf = workflowOf(p, kind);
+    return `<button type="button" class="ps-kind-tab${cur.kind === kind ? ' active' : ''}" role="tab" aria-selected="${cur.kind === kind}" aria-label="${esc(kindLabel(kind))}" data-ps-act="kind" data-kind="${kind}" data-testid="params-kind-${kind}"${wf ? ` title="${esc(fileOf(wf))}"` : ''}>${esc(kindLabel(kind))}${wf ? ` <span class="mono muted">${esc(fileOf(wf))}</span>` : ''}${changedKinds().includes(kind) ? '<span class="ps-dot" aria-hidden="true"></span>' : ''}</button>`;
+  }).join('');
+
   function paramsSection(p) {
-    const tabs = KINDS().map((kind) => {
-      const wf = workflowOf(p, kind);
-      return `<button type="button" class="ps-kind-tab${cur.kind === kind ? ' active' : ''}" role="tab" aria-selected="${cur.kind === kind}" aria-label="${esc(kindLabel(kind))}" data-ps-act="kind" data-kind="${kind}" data-testid="params-kind-${kind}"${wf ? ` title="${esc(fileOf(wf))}"` : ''}>${esc(kindLabel(kind))}${wf ? ` <span class="mono muted">${esc(fileOf(wf))}</span>` : ''}${changedKinds().includes(kind) ? '<span class="ps-dot" aria-hidden="true"></span>' : ''}</button>`;
-    }).join('');
     return `<ol class="ps-chain" aria-label="${esc(t('project.settings_chain'))}">${['workflow', 'repository', 'project', 'run'].map((o) => `<li>${esc(t(`project.settings_chain_${o}`))}</li>`).join('')}</ol>
-      <div class="ps-kind-tabs" role="tablist" aria-label="${esc(t('project.settings_param_kinds'))}">${tabs}</div>
+      <div class="ps-kind-tabs" role="tablist" aria-label="${esc(t('project.settings_param_kinds'))}">${kindTabs(p)}</div>
       <div class="ps-params" role="tabpanel">${paramsBody(p)}</div>`;
   }
 
@@ -213,16 +245,18 @@
     return (p.workflows || []).find((w) => w?.name === name)?.variant || null;
   };
   // the row's choices (fork variants only for a fork) and the picked one, from the values being chosen
+  // #844 (the wizard's rule): a project with no test command known has the fix's no-tests labels
+  const noTests = (p) => !!loaded?.hints && !p.runDefaults?.test_command && !loaded.hints.runDefaults?.test_command;
   function rowOf(p, kind) {
     const C = M().CHOICES;
-    const fork = !!p.fork?.url;
-    const variants = (choices) => Object.entries(choices).filter(([v]) => fork === v.startsWith('fork-'));
-    if (kind === 'release') return { choices: Object.entries(C.release), value: cur.picks.release || savedPick(p, 'release') || 'milestone' };
-    if (kind === 'ci') return { choices: Object.entries(C.ci), value: valueOf(p, 'feature', 'ci') || valueOf(p, 'fix', 'ci') || null };
+    const entries = (choices) => Object.entries(choices).map(([value, label]) => ({ value, label }));
+    if (kind === 'release') return { choices: entries(C.release), value: cur.picks.release || savedPick(p, 'release') || 'milestone' };
+    if (kind === 'ci') return { choices: entries(C.ci), value: valueOf(p, 'feature', 'ci') || valueOf(p, 'fix', 'ci') || null };
     const mode = valueOf(p, kind, 'mode') || window.DefaultWorkflow.kindEntry(p, p.manifest, kind).inputs.mode || 'local';
     const order = kind === 'feature' ? valueOf(p, 'feature', 'test_order') : null;
     const tests = order ? (order === 'code_first' ? 'code' : 'e2e') : String(cur.picks[kind] || savedPick(p, kind) || 'e2e').replace(/^.*-/, '');
-    return { choices: variants(C[kind]), value: `${mode}-${tests}` };
+    const choices = M().variantChoicesOf(kind === 'fix' && noTests(p) ? 'fix_notests' : kind, p.fork?.url ? 'fork' : mode);
+    return { choices, value: `${mode}-${tests}` };
   }
   // what a pick fills: [kind, key, value] of the parameters it sets
   function fillsOf(p, kind, value) {
@@ -239,26 +273,21 @@
   function fillsText(p, kind, value) {
     const wf = workflowOf(p, kind === 'ci' ? 'feature' : kind);
     const items = fillsOf(p, kind, value).filter(([k], i, all) => all.findIndex(([, key]) => key === all[i][1]) === i)
-      .map(([k, key, v]) => { const def = workflowOf(p, k).inputs[key]; return `<b>${esc(def.label || key)}: ${esc(optionText(def, v))}</b>`; });
+      .map(([k, key, v]) => { const def = workflowOf(p, k).inputs[key]; return `<b>${esc(labelOf(key, def))}:${esc(optionText(def, v))}</b>`; });
     const target = wf ? ` → <span class="mono">${esc(fileOf(wf))}</span>` : '';
     if (kind === 'release') return `${esc(t('project.settings_fills_release', { value: t(M().CHOICES.release[value] || '') }))}${target}`;
     return items.length ? `${esc(t('project.settings_fills'))} ${items.join(' · ')}${target}` : `${esc(t('project.settings_fills_nothing'))}${target}`;
   }
   function workflowRow(p, kind) {
-    const icons = window.ProjectWizard?.icons?.() || {};
     const { choices, value } = rowOf(p, kind);
-    const iconOf = (v) => (kind === 'release' || kind === 'ci' ? icons[kind]?.[v] : icons.tests?.[String(v).endsWith('e2e') ? 'e2e' : 'code']) || '';
-    const tile = ([v, key]) => {
-      const label = t(key);
-      const [title, ...rest] = label.split(' · ');
-      return `<button type="button" class="wizard-workflow-tile" title="${esc(label)}" data-ps-act="pick" data-kind="${kind}" data-value="${esc(v)}" data-testid="settings-workflow-tile" aria-pressed="${v === value}">
-          <span class="wizard-tile-icon" aria-hidden="true">${svg(iconOf(v), 16, 16)}</span>
-          <span class="wizard-tile-title">${esc(title)}</span>${rest.length ? `<span class="wizard-tile-text">${esc(rest.join(' · '))}</span>` : ''}</button>`;
-    };
+    const tiles = window.WorkflowTiles.tiles({
+      kind, value, label: kindLabel(kind), act: 'data-ps-act="pick"', testid: 'settings-workflow-tile',
+      choices: choices.map((c) => ({ value: c.value, label: t(c.label) })),
+    });
     return `<div class="ps-kind" data-testid="settings-workflow-row-${kind}">
         <h4>${esc(kindLabel(kind))}</h4>
         <div class="ps-kind-body">
-          <div class="wizard-workflow-tiles" role="group" aria-label="${esc(kindLabel(kind))}" data-count="${choices.length}">${choices.map(tile).join('')}</div>
+          ${tiles}
           <p class="muted small ps-fills" data-testid="settings-workflow-fills-${kind}">${fillsText(p, kind, value)}</p>
         </div>
       </div>`;
@@ -285,7 +314,7 @@
         const def = wf?.inputs?.[key] || {};
         const was = Object.hasOwn(a, key) ? optionText(def, a[key]) : t('project.settings_origin_default_short');
         const now = Object.hasOwn(b, key) ? optionText(def, b[key]) : t('project.settings_origin_default_short');
-        out.push({ kind, text: `${kindLabel(kind)} · ${def.label || key}: ${was} → ${now}` });
+        out.push({ kind, text: `${kindLabel(kind)} · ${labelOf(key, def)}:${was} → ${now}` });
       }
     }
     for (const [kind, v] of Object.entries(cur.picks)) {
@@ -375,13 +404,15 @@
     </div>`;
   }
 
-  // the parts that follow a change: the menu's summaries, the rows, the parameters and the save bar
-  function refresh() {
+  // the parts that follow a change: the menu's summaries, the rows, the parameters and the save bar; `typing` (a
+  // text parameter being typed) keeps the parameters' boxes and redraws only around them
+  function refresh({ typing = false } = {}) {
     const p = cur.p;
     const set = (sel, html) => { const el = $(sel); if (el) el.innerHTML = html; };
     set('#ps-menu', menu(p));
     set('#ps-workflows', workflowsBody(p));
-    set('#ps-params', paramsSection(p));
+    if (typing) refreshParamsInPlace(p);
+    else set('#ps-params', paramsSection(p));
     const list = changes(p);
     set('#ps-savebar-list', list.map((c) => `<li class="ps-change" data-testid="savebar-change">${esc(c.text)}</li>`).join(''));
     const count = $('#ps-savebar-count');
@@ -412,15 +443,20 @@
     }
   }
 
-  // a parameter typed in a text box (not an enum); every other field of the form is a fields change
+  // a parameter typed in a text box (not an enum); every other field of the form is a fields change, but the
+  // project's workflows list (#ps-project-workflows: its selects save on their own, its search finds a workflow)
   function onFieldChange(e) {
     const el = e.target;
+    if (!cur || el?.closest?.('#ps-project-workflows')) return;
     if (el?.dataset?.psInput) {
-      const def = workflowOf(cur.p, el.dataset.kind)?.inputs?.[el.dataset.psInput] || {};
+      const { kind, psInput: key } = el.dataset;
+      const def = workflowOf(cur.p, kind)?.inputs?.[key] || {};
       const v = String(el.value || '').trim();
-      if (!v) resetDraft(el.dataset.kind, el.dataset.psInput);
-      else setDraft(el.dataset.kind, el.dataset.psInput, def.multiple ? v.split(',').map((s) => s.trim()).filter(Boolean) : v);
-    } else cur.dirty = true;
+      if (!v) { if (hasOwn(kind, key)) resetDraft(kind, key); } else setDraft(kind, key, def.multiple ? v.split(',').map((s) => s.trim()).filter(Boolean) : v);
+      refresh({ typing: true });
+      return;
+    }
+    cur.dirty = true;
     refresh();
   }
 
@@ -494,6 +530,7 @@
       window.CurrentProject?.refresh?.();
       window.WorkflowInputs.forgetHints(p.id); // #50: the Start panel reads the saved defaults
       cur.dirty = false;
+      loaded = null; // the detected values and the kinds' workflows are read again
       showToast(t('project.settings_saved', { name: record.name || patch.name }));
       show({ ...p, ...record }, box, { force: true });
     } catch (err) {
@@ -544,6 +581,8 @@
       return;
     }
     const keep = cur?.id === p.id ? { section: cur.section, kind: cur.kind } : { section: 'workflows', kind: 'feature' };
+    // saved fields changed (a kind's workflow picked in the list, a save): the workflows and hints are read again
+    if (cur?.id === p.id && cur.sig !== sig && loaded?.id === p.id) loaded = null;
     cur = { id: p.id, p, dirty: false, detected: null, sig, ...keep, saved: clone(p.workflowInputs), draft: clone(p.workflowInputs), picks: {} };
     moveWorkflowsList(box, false);
     box.innerHTML = markup(p);
@@ -552,7 +591,11 @@
     form.oninput = onFieldChange;
     form.onchange = onFieldChange;
     form.onclick = onClick;
-    form.onsubmit = (e) => save(e, p, box);
+    // Enter in the workflows list's search finds a workflow, it never saves the page
+    form.onsubmit = (e) => {
+      if (document.activeElement?.closest?.('#ps-project-workflows')) { e?.preventDefault?.(); return; }
+      save(e, p, box);
+    };
     $('#ps-save').onclick = (e) => { e?.preventDefault?.(); save(e, p, box); };
     $('#ps-discard').onclick = () => show(p, box, { force: true });
     $('#ps-checks-on').onchange = (e) => { $('#ps-checks').disabled = !$('#ps-checks-on').checked; onFieldChange(e); };

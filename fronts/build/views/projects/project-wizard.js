@@ -373,7 +373,8 @@
   }
 
   // the answers' icons (16px strokes, as ICON), by question and value: the shared tiles' (packages/ui-kit/workflow-tiles.js, #267)
-  const answerIcons = () => window.WorkflowTiles?.ICONS || {};
+  // (a function declaration: the column reads it at load, above)
+  function answerIcons() { return window.WorkflowTiles?.ICONS || {}; }
 
   // one question of the right column: its title and its answers as tiles (an icon, a short title and one
   // line on what it means), the picked one aria-pressed; a tile's accessible name is the answer's whole label

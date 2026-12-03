@@ -10,7 +10,7 @@
 //   value, e.g. 'data-act="workflow-pick"');
 // - tiles({ kind, choices: [{ value, label }], value, label, act, testid, disabled }): a row's tiles in a
 //   role="group" (aria-label `label`).
-// Browser only: window.WorkflowTiles (loaded before app.js; uses no app global but its own escaping).
+// Browser only: window.WorkflowTiles (loaded before the fronts' views; uses no app global but its own escaping).
 (function () {
   const ICONS = {
     mode: { local: 'M2.5 3.5h11v7h-11zM1 13h14', remote: 'M4 5.5v5M5.5 4a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0M5.5 12a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0M13.5 12a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0M12 10.5V7a2 2 0 0 0-2-2H7.5M9 3.5 7.5 5 9 6.5' },
