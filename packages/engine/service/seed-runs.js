@@ -202,6 +202,8 @@ function withProjectDefaults(ctx, { file, inputs, projectId, notices = null }) {
  * #267: the `project: true` layer alone, for a start whose inputs already hold the run defaults (the roadmap's
  * backlog.runInputs, a release's, the Monitor's and a PR fix's own inputs): `run` is what the item or the start
  * itself set (those win), never the run defaults merged in; `notices` gets the log line naming the project values.
+ * @param {any} ctx
+ * @param {{ file: string, inputs: Record<string, any>, projectId: string, run?: Record<string, any>, notices?: any[] | null }} opts
  */
 function withProjectParams(ctx, { file, inputs, projectId, run = inputs, notices = null }) {
   const read = projectRead(ctx, projectId, file);

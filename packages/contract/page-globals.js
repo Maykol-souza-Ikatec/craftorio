@@ -117,3 +117,4 @@ var api;
 /** @type {PageFunction} */ var supervisorScreenContext;
 /** @type {PageObject} */ var ViewRegistry;
 /** @type {PageObject} */ var WorkflowInputs;
+/** @type {PageObject} */ var WorkflowTiles;

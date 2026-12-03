@@ -1,3 +1,4 @@
+// @ts-check
 // #267: the workflow tiles the new-project wizard (fronts/build/views/projects/project-wizard-workflows.js, its
 // answers in project-wizard.js) and the project's Settings › Workflows rows
 // (fronts/analyser/views/project/project-settings.js) draw alike:
@@ -35,5 +36,5 @@
   const tiles = ({ kind, choices, value, label, act, testid, disabled }) => `<div class="wizard-workflow-tiles" role="group" aria-label="${esc(label)}" data-count="${choices.length}">${choices
     .map((c) => tile({ kind, value: c.value, label: c.label, pressed: c.value === value, act, testid, disabled })).join('')}</div>`;
 
-  window.WorkflowTiles = { ICONS, iconOf, tile, tiles };
+  window.WorkflowTiles ={ ICONS, iconOf, tile, tiles };
 })();

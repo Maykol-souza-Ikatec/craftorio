@@ -469,6 +469,7 @@ module.exports = (ctx) => {
 
   // an item's run inputs: its saved inputs over the project's run defaults (backlog.runInputs), then the project's
   // workflow parameters of the file's kind (#267, the item's own saved values win); `notices` gets their log line
+  /** @param {any[] | null} [notices] */
   function itemInputs(item, wf, project, notices = null) {
     const inputs = backlog.runInputs(item, wf, project.folder, seedRuns.runDefaultsNow(ctx, project));
     return seedRuns.withProjectParams(ctx, { file: item.workflow, inputs, projectId: project.id, run: item.inputs || {}, notices });

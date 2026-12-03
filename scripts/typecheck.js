@@ -177,6 +177,7 @@ const CHECKED = [
   'packages/ui-kit/fork-sync.js',
   'packages/ui-kit/release-banner.js',
   'packages/ui-kit/views/settings/settings-release.js',
+  'packages/ui-kit/workflow-tiles.js',
 ];
 
 // files the owner wants checked next (sorted, one per line); a file leaves this list when it opts in
