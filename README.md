@@ -1092,8 +1092,16 @@ whole E2E suite (`e2e_suite: skip` for a project without one), then its explorat
 project with a `test:e2e:exploratory` script; a failure blocks like any red suite), in its own worktree of the local
 base, with no agent while they are green; a test that fails there is never waved through as
 "failing on the base too". A red suite calls the developer with the history since the last release
-(the runs, their issues, decisions and handoff notes, the commits) to find and fix the regression,
-then both suites run again, at most `max_rounds`: the unit suite whole, the E2E suite first only on
+(the runs, their issues, decisions and handoff notes, the commits). First comes a **triage** (#258):
+each failure is classified, with no file changed, as a stale test (the issue or commit that changed
+the behaviour on purpose), a regression (the commit, run, issue that broke it), the environment or a
+flaky test (it passes run alone, or passed on the last green whole run of the same code). The release
+is the first place where the `@slow` / `@webgl` lanes and the exploratory battery run, so a failure
+is often not a regression. Environment only: the red suite runs once more with no change, then
+`regression_failed`. Stale tests: **fix_tests**, the only step where the developer may edit tests
+(`edits_tests: true` there alone), updates just those tests with their evidence and never production
+code. A regression: **fix**, the production fix, tests untouched. Then both suites run again, at
+most `max_rounds`: the unit suite whole, the E2E suite first only on
 the feature files that failed in its previous round, then whole once they pass (#324: only a green
 whole pass leads to Ship). Then the **Ship** gate, yours only (never the supervisor, a timeout or
 `--auto-approve`): **Ship** merges the run's version commit and fix, pushes the local base to
@@ -1104,7 +1112,8 @@ the run with nothing pushed (resume it from the gate to ship later).
 
 When the run needed a fix or a second round, a **Release summary** step runs before Ship (#290): a
 cheap read-only agent (Sonnet, one turn, 5 minutes, no edit, no web) gets the round-by-round trail,
-every fix round's `summary`, `regression`, `test_notes` and commit, both suites' results, the fix
+every triage round's classes and evidence, every test updated as stale (the Ship gate lists them too,
+to read before shipping), every fix round's `summary`, `regression`, `test_notes` and commit, both suites' results, the fix
 branch's `git log --stat`, the release's version, the project's version and its last tags, and
 writes a verdict line, a Timeline table, The fixes (what, why, and whether each was a regression, an
 older defect or the machine), Before you ship (the diff's size, what Ship does, anything that does

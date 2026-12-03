@@ -6,10 +6,13 @@
 # -----------------------------------------------------------------------------
 #   version ──► notes ──► unit (suite, no agent) ──(green)──► e2e (suite, no agent) ──(green)──► exploratory (suite, #222) ──(green)──► secret_scan ──► [review] ──► ship (you)
 #                 ▲   │                               │                               │                                                       ├─ Ship ─► push the local base + tag ─► end
-#                 │   └──────────(red)──► fix ◄─(red)─┴───────────────(red)───────────┘                                                       └─ Hold ─► end (nothing pushed)
+#                 │   └────────(red)──► triage ◄─(red)─┴──────────────(red)───────────┘                                                       └─ Hold ─► end (nothing pushed)
+#                 │                       ├─ stale tests ──► fix_tests ──┐
+#                 │                       ├─ regression ─────────────────┴──► fix
+#                 │                       └─ environment / flaky ──► the red suite again (once)
 #                 └──────────────────── (developer)
 #        exploratory: only with exploratory_suite: run (a project with the script), else e2e goes on to secret_scan
-#        at most max_rounds fixes per suite, then regression_failed (you)
+#        at most max_rounds triage rounds per suite, then regression_failed (you)
 #        review: only after a fix or a second round (nothing to review otherwise)
 #
 # What it is for: the work of many runs merges into the LOCAL base one after another, and nothing
@@ -60,10 +63,20 @@
 # 2b. secret_scan (#49): no agent; gitleaks on the commits since the product's last tag (the whole history
 #           without one), once the suites are green. A finding goes to fix at most twice, then to your
 #           gate secret_found; not installed or off: the Ship gate says "secrets not scanned".
-# 3. fix:   for a red suite (or a finding of the secret scan): the developer gets the history since the last release (the runs,
+# 3. triage (#258): a red suite goes to the developer, who first classifies each failure, changing
+#           no file: a stale test (a test left behind by a decision already taken: the issue or commit
+#           that changed the behaviour on purpose), a regression (the commit, run, issue that broke it),
+#           the environment or a flaky test (it passes run alone, or passed on the last green whole run
+#           of the same code). The release is the first place where the @slow / @webgl lanes and the
+#           exploratory battery run, so a failure is often not a regression. Environment only: the red
+#           suite runs again once, then regression_failed. Stale tests: fix_tests. Else: fix.
+# 3a. fix_tests (#258): the developer updates only the tests the triage marked stale (edits_tests:
+#           true on this step only, never production code), each change citing its evidence, and runs
+#           them; then fix when the triage also found a regression, else both suites run again.
+# 3b. fix:  for a regression (or a finding of the secret scan): the developer gets the history since the last release (the runs,
 #           their issues, decisions and handoff notes, the commits), finds the change that broke it
-#           and fixes the production code on the run's branch; then both suites run again.
-# 3b. review: after the last green suite of a run that needed a fix (or a second round), a cheap
+#           and fixes the production code on the run's branch (never a test); then both suites run again.
+# 3c. review: after the last green suite of a run that needed a fix (or a second round), a cheap
 #           read-only agent writes the release summary (#290: verdict, timeline, the fixes, what to
 #           check before you ship, follow-ups) from the trail, every fix round's output and the fix
 #           branch's log; it leads the Ship gate and is saved as release-summary.md. It never
@@ -263,13 +276,14 @@ agents:
     # developer-self-review (#756): the shared reuse pass and the issue's tasks before handing over
     skills: [long-commands, bug-diagnosis, context-economy, decision-log, developer-self-review, secret-triage]
     system_prompt: |
-      You are a senior software engineer fixing a regression a release check found: a test that
-      passed when its change merged and fails now, on the sum of the runs merged since the last
-      release. Find the change that broke it from that history, then make the smallest
-      production-code fix that addresses the root cause, following the existing architecture.
-      Never create, edit or delete tests or scenarios (the orchestrator refuses a turn that
-      changes one): when one is wrong, say why in your answer. Run a focused check, not the whole
-      suite (the orchestrator runs both suites again after your step).
+      You are a senior software engineer handling what a release check found red, on the sum of the
+      runs merged since the last release. Each step says your job: triage (classify each failure
+      with its evidence, changing no file), fix_tests (update only the tests the triage proved
+      stale) or fix (the smallest production-code fix for a regression, following the existing
+      architecture). Outside fix_tests never create, edit or delete tests or scenarios (the
+      orchestrator refuses a turn that changes one): when one is wrong, say why in your answer.
+      In fix_tests never change production code. Run focused checks, not the whole suite (the
+      orchestrator runs both suites again after your step).
       Work on your own branch in this worktree (it starts at the LOCAL {{ inputs.base_branch }};
       the run's version commit may already be on `release-fix-{{ run_id }}`): stay on
       `release-fix-{{ run_id }}` when it is checked out, else `git switch -c release-fix-{{ run_id }}`
@@ -322,7 +336,7 @@ groups:
   - name: Regression
     steps: [version, notes, unit, e2e, exploratory, suite_blocked, secret_scan, secret_found, secret_scan_error]
   - name: Fix
-    steps: [fix, regression_failed]
+    steps: [triage, fix_tests, fix, regression_failed]
   - name: Ship
     steps: [review, ship, ship_failed, release_ci, release_ci_failed]
 
@@ -378,7 +392,7 @@ steps:
         set: { red_suite: unit }
       # a red suite: the only way to an agent
       - when: "output.status == 'fail'"
-        goto: fix
+        goto: triage
         set: { red_suite: unit }
         max_visits: "{{ inputs.max_rounds }}"
         on_exhausted: regression_failed
@@ -405,7 +419,7 @@ steps:
         goto: suite_blocked
         set: { red_suite: e2e }
       - when: "output.status == 'fail'"
-        goto: fix
+        goto: triage
         set: { red_suite: e2e }
         max_visits: "{{ inputs.max_rounds }}"
         on_exhausted: regression_failed
@@ -427,7 +441,7 @@ steps:
         goto: suite_blocked
         set: { red_suite: exploratory }
       - when: "output.status == 'fail'"
-        goto: fix
+        goto: triage
         set: { red_suite: exploratory }
         max_visits: "{{ inputs.max_rounds }}"
         on_exhausted: regression_failed
@@ -451,7 +465,7 @@ steps:
         goto: secret_found
       # passed or skipped: after a fix or a second round of a suite, the release summary first (#290); one
       # green round of each suite: nothing to review
-      - when: "steps.fix.visits or steps.unit.visits > 1 or (steps.e2e and steps.e2e.visits > 1) or (steps.exploratory and steps.exploratory.visits > 1)"
+      - when: "steps.triage.visits or steps.fix.visits or steps.unit.visits > 1 or (steps.e2e and steps.e2e.visits > 1) or (steps.exploratory and steps.exploratory.visits > 1)"
         goto: review
         set: &secrets_scanned { secret_returns: "0" }
       - when: "true"
@@ -477,6 +491,136 @@ steps:
 
   - id: secret_scan_error
     fragment: secret-scan-pipeline
+
+  # #258: a red suite is classified before anything changes. The release is the first place where the
+  # @slow / @webgl lanes and the exploratory battery run, so a failure is as often a test left behind by
+  # a decision already taken, or the machine, as a regression. The developer changes no file here.
+  - id: triage
+    display: Triage the failures
+    agent: developer
+    edits_tests: false
+    prompt: |
+      {{ inputs.task }}
+      The release check of the local `{{ inputs.base_branch }}` is red.
+      {% if vars.red_suite == 'e2e' %}The {{ 'E2E feature files that failed in the previous round' if steps.e2e.output.scope == 'files' else 'whole E2E suite' }} (`{{ steps.e2e.output.command }}`, round {{ steps.e2e.visits }}) fail: {{ steps.e2e.output.message }}
+      {{ steps.e2e.output | suite_failures }}
+      Its whole output: {{ run_dir }}/{{ steps.e2e.output.log }} (read the failures from it, not the whole file); the
+      failed scenarios' traces and screenshots are where the project's E2E config writes them.
+      {% elif vars.red_suite == 'exploratory' %}The exploratory suite (`{{ steps.exploratory.output.command }}`, round {{ steps.exploratory.visits }}: the onboarding battery in simulation, docs/agents/testing/exploratory.md) fails: {{ steps.exploratory.output.message }}
+      {{ steps.exploratory.output | suite_failures }}
+      Its whole output: {{ run_dir }}/{{ steps.exploratory.output.log }} (read the failures from it, not the whole file); each
+      scenario's tags name the battery codes it covers (@C12, @P4…).
+      {% else %}The whole unit suite (`{{ steps.unit.output.command }}`, round {{ steps.unit.visits }}) fails: {{ steps.unit.output.message }}
+      {{ steps.unit.output | suite_failures }}
+      Its whole output: {{ run_dir }}/{{ steps.unit.output.log }} (read the failures from it, not the whole file).
+      {% endif %}
+      Before anything is changed, classify EACH failing test, changing no file (no edit, no commit):
+      - stale_test: the behaviour changed on purpose and the test was left behind. Evidence: the issue
+        or commit that changed it (its number or hash and what it decided) and what the test still
+        expects. A test of a lane the development runs skip (@slow, @webgl, the exploratory battery)
+        may not have run since that change.
+      - regression: a change merged since the last release broke the behaviour by mistake. Evidence:
+        the commit (run, issue) and how it breaks the test.
+      - environment: the machine, not the code (a missing tool, a port, the screen, fonts, the clock).
+        Evidence: what you checked, e.g. the same commit passing on an earlier whole run, or a tool's output.
+      - flaky: it passes when run alone, or passes and fails on the same code. Evidence: the focused
+        run(s) you made and their result.
+      Run each failing test alone first (a focused run, not the whole suite): a pass is flaky or
+      environment, never a regression. Do not bisect for a test of a lane the development runs skip
+      before you checked whether a decision changed its behaviour.
+      The history since the last release:
+      {% if inputs.history %}{{ inputs.history }}
+      {% endif %}
+      - Commits: `git log --oneline origin/{{ inputs.base_branch }}..HEAD` (what origin does not have; {% if steps.version.output.product %}{% if steps.version.output.previous_version %}since the last release of {{ steps.version.output.product }}, `git log --oneline {{ steps.version.output.previous_version }}..HEAD`{% else %}{{ steps.version.output.product }} has no release yet{% endif %}{% else %}with a
+        release tag, `git log --oneline <last tag>..HEAD`{% endif %}). Each message names the issues it closes (`Closes #n`).
+      - Runs and issues: the `summary.json` files under {{ runs_dir }} whose local merge commit is in
+        that range (run id, workflow, issues, title).
+      - Decisions: each of those runs' `decisions.tsv` (why its agents chose what they did).
+      - Handoff notes: each of those runs' `handoffs/` folder (what its agents left for the next turn).
+      Read a run's decisions and handoff notes, or an issue (`gh issue view <n>`, or the local backlog),
+      only when they explain a failure.
+      {% if steps.triage.visits > 1 %}
+      Your previous triage (round {{ steps.triage.visits - 1 }}): {{ steps.triage.output.summary }}
+      {% if steps.fix_tests.output %}The test update that followed: {{ steps.fix_tests.output.summary }}{% endif %}
+      {% if steps.fix.output %}The fix that followed: {{ steps.fix.output.summary }}{% endif %}
+      The suite is still red: check what that round got wrong before you classify again.
+      {% endif %}
+      Answer with every failing test in `failures` (its class, evidence and the test files it lives in),
+      then has_stale (any stale_test), has_regression (any regression) and environment_only (every
+      failure is environment or flaky), and a short summary.
+    output_schema:
+      type: object
+      required: [failures, has_stale, has_regression, environment_only, summary]
+      properties:
+        failures:
+          type: array
+          items:
+            type: object
+            required: [test, class, evidence]
+            properties:
+              test:     { type: string }
+              class:    { type: string, enum: [stale_test, regression, environment, flaky] }
+              evidence: { type: string }
+              files:    { type: array, items: { type: string } }
+        has_stale:        { type: boolean }
+        has_regression:   { type: boolean }
+        environment_only: { type: boolean }
+        summary:          { type: string }
+    transitions:
+      # the machine or a flaky test: the red suite once more, with no change (a second time is the owner's)
+      - when: "output.environment_only and not output.has_stale and not output.has_regression and vars.red_suite == 'e2e'"
+        goto: e2e
+        max_visits: 1
+        on_exhausted: regression_failed
+      - when: "output.environment_only and not output.has_stale and not output.has_regression and vars.red_suite == 'exploratory'"
+        goto: exploratory
+        max_visits: 1
+        on_exhausted: regression_failed
+      - when: "output.environment_only and not output.has_stale and not output.has_regression"
+        goto: unit
+        max_visits: 1
+        on_exhausted: regression_failed
+      - when: "output.has_stale"
+        goto: fix_tests
+      - when: "true"
+        goto: fix
+
+  # #258: the tests the triage proved stale, updated with their evidence; never production code. The
+  # only step of the release where the developer may change a test (edits_tests: true here only).
+  - id: fix_tests
+    display: Update the stale tests
+    agent: developer
+    edits_tests: true
+    prompt: |
+      {{ inputs.task }}
+      The triage of the red {{ vars.red_suite }} suite (round {{ steps.triage.visits }}) found tests left behind by
+      decisions already taken: {{ steps.triage.output.summary }}
+      {% for f in steps.triage.output.failures or [] %}- [{{ f.class }}] {{ f.test }}: {{ f.evidence }}{% if f.files %} ({{ f.files | join(', ') }}){% endif %}
+      {% endfor %}
+
+      Update ONLY the tests marked stale_test, and only so that they check the behaviour the cited issue
+      or commit decided: never loosen a check to make it pass (no wider timeout or tolerance, no skipped
+      step, no deleted assertion) unless the evidence says that check is what changed. Never change
+      production code here: a regression is the next step's. Keep the project's test conventions (step
+      definitions, budgets, comments naming the issue). Run the tests you changed (a focused run), commit
+      on `release-fix-{{ run_id }}` (create or switch to it as your system prompt says) and report, per
+      test, what changed and the evidence. Tests the triage did not mark stale stay as they are.
+    output_schema:
+      type: object
+      required: [branch, summary, committed]
+      properties:
+        branch:     { type: string }
+        summary:    { type: string }
+        committed:  { type: boolean }
+        commit_sha: { type: string }
+        # one line per updated test: the test, what changed, the issue or commit that decided it
+        updated:    { type: array, items: { type: string } }
+    transitions:
+      - when: "steps.triage.output.has_regression"
+        goto: fix
+      # only tests changed: both suites run again, the unit suite first
+      - when: "true"
+        goto: unit
 
   - id: fix
     display: Fix the regression
@@ -515,6 +659,12 @@ steps:
       - Handoff notes: each of those runs' `handoffs/` folder (what its agents left for the next turn).
       Start from the change that touches the failing behaviour; read a run's decisions and handoff
       notes only when its commits are suspects.
+      {% if steps.triage.output %}
+      The triage (#258) of this round: {{ steps.triage.output.summary }}
+      {% for f in steps.triage.output.failures or [] %}- [{{ f.class }}] {{ f.test }}: {{ f.evidence }}{% if f.files %} ({{ f.files | join(', ') }}){% endif %}
+      {% endfor %}
+      Fix the failures it classified as regression{% if steps.fix_tests.output %}; the stale tests were already updated ({{ steps.fix_tests.output.summary }}){% endif %}.
+      {% endif %}
       {% if steps.fix.visits > 1 %}
       Your previous fix (round {{ steps.fix.visits - 1 }}, branch `{{ steps.fix.output.branch }}`) did not turn the suites green: {{ steps.fix.output.summary }}
       {% endif %}
@@ -574,6 +724,22 @@ steps:
       {% for o in steps.exploratory.outputs %}- exploratory round {{ loop.index }}: {{ o.status }}, {{ o | suite_scope('scenario') }}: {{ o.message | one_line(300) }}
       {% endfor %}{% endif %}
 
+      The triage rounds ({{ steps.triage.visits or 0 }}), oldest first (#258: each failure's class and evidence):
+      {% for tr in steps.triage.outputs %}
+      Triage {{ loop.index }}: {{ tr.summary }}
+      {% for f in tr.failures or [] %}- [{{ f.class }}] {{ f.test }}: {{ f.evidence }}
+      {% endfor %}{% else %}
+      (none)
+      {% endfor %}
+
+      The tests updated as stale ({{ steps.fix_tests.visits or 0 }} round(s)), oldest first:
+      {% for u in steps.fix_tests.outputs %}
+      Update {{ loop.index }}: commit {{ u.commit_sha or '(none)' }}{% if not u.committed %} (not committed){% endif %}: {{ u.summary }}
+      {% for line in u.updated or [] %}- {{ line }}
+      {% endfor %}{% else %}
+      (none)
+      {% endfor %}
+
       The fixes ({{ steps.fix.visits }}), oldest first, as the developer reported them:
       {% for f in steps.fix.outputs %}
       Fix {{ loop.index }}: commit {{ f.commit_sha or '(none)' }} on `{{ f.branch }}`{% if not f.committed %} (not committed){% endif %}
@@ -593,7 +759,9 @@ steps:
          E2E round says whether it was focused or whole, with its scenarios and minutes.
       3. `## The fixes`: one bullet per fix: what changed (files, lines), why, and its kind: a regression
          of issue A by issue B, a defect that was already there, or a failure of the machine or of a
-         flaky test. Say when a later fix makes an earlier one unnecessary.
+         flaky test. Say when a later fix makes an earlier one unnecessary. Then one bullet per test
+         updated as stale, with the issue or commit that decided its new behaviour: the owner checks
+         these before shipping, so say plainly when the evidence is weak.
       4. `## Before you ship`: the size of the diff to read, what Ship will merge, push and tag (the
          run's version commit, e.g. "package.json 0.3.0 → 1.2.0", when there is one), and anything
          that does not match: the release's version against the project's version (after the run's
@@ -644,10 +812,15 @@ steps:
       {% if steps.fix.output.regression %}What broke it: {{ steps.fix.output.regression }}{% endif %}
       Show the diff to read the fix before you ship.
       {% endif %}
+      {% if steps.fix_tests.visits %}
+      Tests updated as stale on `release-fix-{{ run_id }}` (#258), with the decision each one follows:
+      {% for u in steps.fix_tests.outputs %}{% for line in u.updated or [u.summary] %}- {{ line }}
+      {% endfor %}{% endfor %}Read them in the diff before you ship.
+      {% endif %}
       Not on origin yet:
       {{ worktree_dir | git_commits('origin/' ~ inputs.base_branch) }}
       The release history's notes are in Code & Build › Releases: edit them there before you ship.{% if steps.notes.output.written %} The changelog section above is committed on `release-fix-{{ run_id }}`: to change it before it ships, Hold, commit your edit of {{ steps.notes.output.files | join(', ') }} on that branch and resume the run from this gate.{% endif %}
-      {% set branch_has = (['the version commit'] if steps.version.output.written else []).concat(['the release notes'] if steps.notes.output.written else []).concat(['the fix'] if steps.fix.visits else []) | join(' and ') %}Ship: {% if branch_has %}merge {{ branch_has }} into the local {{ inputs.base_branch }}, {% endif %}push the local {{ inputs.base_branch }} to origin and tag it `{{ steps.version.output.tag or inputs.version or ('release-' ~ run_id) }}`{% if inputs.build_command %}, then run `{{ inputs.build_command }}`{% endif %}.
+      {% set branch_has = (['the version commit'] if steps.version.output.written else []).concat(['the release notes'] if steps.notes.output.written else []).concat(['the fix'] if (steps.fix.visits or steps.fix_tests.visits) else []) | join(' and ') %}Ship: {% if branch_has %}merge {{ branch_has }} into the local {{ inputs.base_branch }}, {% endif %}push the local {{ inputs.base_branch }} to origin and tag it `{{ steps.version.output.tag or inputs.version or ('release-' ~ run_id) }}`{% if inputs.build_command %}, then run `{{ inputs.build_command }}`{% endif %}.
       Hold: end the run; nothing is pushed or tagged{% if branch_has %} (the branch keeps {{ branch_has }}: resume the run from this gate to ship it later){% endif %}.
     diff_base: "{{ inputs.base_branch }}"
     choices:
@@ -772,11 +945,15 @@ steps:
       {% else %}The {{ 'E2E' if vars.red_suite == 'e2e' else 'unit' }} suite still fails after {{ inputs.max_rounds }} fix round(s): {{ steps.e2e.output.message if vars.red_suite == 'e2e' else steps.unit.output.message }}
       Log: {{ run_dir }}/{{ steps.e2e.output.log if vars.red_suite == 'e2e' else steps.unit.output.log }}
       {% endif %}
+      {% if steps.triage.output %}The last triage: {{ steps.triage.output.summary }}
+      {% for f in steps.triage.output.failures or [] %}- [{{ f.class }}] {{ f.test }}: {{ f.evidence }}
+      {% endfor %}{% endif %}
+      {% if steps.fix_tests.output %}The last test update: {{ steps.fix_tests.output.summary }}{% endif %}
       {% if steps.fix.output %}The developer's last fix: {{ steps.fix.output.summary }}{% endif %}
-      Approve: one more fix round. Reject: stop the run as failed (nothing is pushed; its branch keeps the work to resume it).
+      Approve: one more round (triage, then the fix it calls for). Reject: stop the run as failed (nothing is pushed; its branch keeps the work to resume it).
     transitions:
       - when: "approved"
-        goto: fix
+        goto: triage
       - when: "rejected"
         goto: end
         status: failed

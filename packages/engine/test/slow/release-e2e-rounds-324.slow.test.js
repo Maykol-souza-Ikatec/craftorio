@@ -102,7 +102,7 @@ test('release (mock): after a focused-then-whole E2E round, the Ship gate report
   assert.doesNotMatch(e2eLine, /selected tests/i);
 });
 
-test('release (mock): a focused E2E round that fails goes to fix without the whole run, and counts as a round (#324)', { timeout: 180000 }, async (t) => {
+test('release (mock): a focused E2E round that fails goes to the triage without the whole run, and counts as a round (#324)', { timeout: 180000 }, async (t) => {
   const { started, outputs } = await runRelease(t, { mockSequences: { suite: { unit: ['pass'], e2e: ['fail', 'fail', 'pass'] } } });
   const e2e = outputs('e2e');
   assert.ok(e2e.length >= 2, `at least two E2E rounds (steps: ${started.join(', ')})`);
@@ -111,8 +111,10 @@ test('release (mock): a focused E2E round that fails goes to fix without the who
   assert.equal(r2.scope, 'files', 'the failing round is the focused run: no whole run after it');
   assert.deepEqual([...(r2.selection?.files || [])].sort(), failedFiles(r1));
   assert.match(JSON.stringify(r2.selection || {}), /failed in round 1/);
-  assert.equal(nextAfter(started, 'e2e', 2), 'fix', `the red focused round goes to fix (steps: ${started.join(', ')})`);
-  assert.equal(started.filter((s) => s === 'fix').length >= 2, true, 'each red E2E round called fix');
+  // #258: a red round goes to the triage first, which calls the fix the failures need
+  assert.equal(nextAfter(started, 'e2e', 2), 'triage', `the red focused round goes to the triage (steps: ${started.join(', ')})`);
+  assert.equal(started.filter((s) => s === 'triage').length >= 2, true, 'each red E2E round called the triage');
+  assert.equal(started.filter((s) => s === 'fix').length >= 2, true, 'each triage of a regression called fix');
 });
 
 test('release (mock): an E2E command that cannot be filtered runs the whole suite in round 2 and says so (#324)', { timeout: 120000 }, async (t) => {

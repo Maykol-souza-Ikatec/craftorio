@@ -8244,6 +8244,8 @@
   "workflow_texts.release_secret_scan_desc": "Antes do gate Ship, o gitleaks procura segredos nos commits desde a última tag do produto, ou no histórico inteiro sem uma (nenhum agente). Ligado: um achado vai para o desenvolvedor, no máximo duas vezes, e depois para você; nada é enviado enquanto ele está aberto. Sem o gitleaks instalado, a execução segue e diz que os segredos não foram varridos. Desligado: para um projeto que tem a própria varredura.",
   "workflow_texts.release_step_e2e": "Cenários E2E",
   "workflow_texts.release_step_exploratory": "Cenários exploratórios",
+  "workflow_texts.release_step_triage": "Triagem das falhas",
+  "workflow_texts.release_step_fix_tests": "Atualizar os testes desatualizados",
   "workflow_texts.release_step_fix": "Corrigir a regressão",
   "workflow_texts.release_step_notes": "Notas da release",
   "workflow_texts.release_step_regression_failed": "Regressão não corrigida",
