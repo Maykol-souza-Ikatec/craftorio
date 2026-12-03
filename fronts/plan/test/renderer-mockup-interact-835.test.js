@@ -53,7 +53,7 @@ function frameWindow(elements) {
     const ev = { target, shiftKey: false, ctrlKey: false, metaKey: false, preventDefault() {}, stopPropagation() {} };
     for (const fn of docListeners.click || []) fn(ev);
   };
-  return { win, parent, posted, message, click };
+  return { win, parent, posted, message, click, listeners: docListeners };
 }
 
 function installed(elements = [element('m1')]) {
@@ -166,4 +166,25 @@ test('#835 a navigate message that does not come from the canvas is ignored', as
   await interact();
   await post({ type: 'mockup:navigate', mid: 'm1' }, { name: 'another window' });
   assert.deepEqual(loadedSlugs(), ['orders-dashboard']);
+});
+
+// Interact mode lets the screen act as a page inside itself: an in-page link (#id), a label, a radio or a
+// checkbox keep their own click (CSS-only tabs and sections), a link to another address stays stopped
+function linkTo(mid, href) {
+  const a = element(mid, 'a');
+  a.attrs.href = href;
+  a.closest = (sel) => (sel.includes('a[href]') || sel === '[data-mid]' ? a : null);
+  return a;
+}
+
+test('Interact mode: an in-page link keeps its click, a link elsewhere is stopped; both still ask the flow', () => {
+  const f = installed();
+  f.message({ type: 'mockup:mode', mode: 'interact' });
+  const prevented = [];
+  for (const target of [linkTo('m1', '#parametros'), linkTo('m2', 'https://example.com/')]) {
+    const ev = { target, shiftKey: false, ctrlKey: false, metaKey: false, preventDefault() { prevented.push(target.attrs['data-mid']); }, stopPropagation() {} };
+    for (const fn of f.listeners.click) fn(ev);
+  }
+  assert.deepEqual(prevented, ['m2']);
+  assert.deepEqual(f.posted.map((p) => [p.type, p.mid]), [['mockup:navigate', 'm1'], ['mockup:navigate', 'm2']]);
 });

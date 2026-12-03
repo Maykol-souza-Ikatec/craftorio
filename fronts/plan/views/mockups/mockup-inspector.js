@@ -67,6 +67,17 @@
     }
   }
 
+  // a click the page itself may handle in Interact mode: an in-page link (#id), a label, a radio or checkbox,
+  // a <summary>; not a link to another address nor a submit button
+  function inPage(target) {
+    const el = target?.closest ? target : target?.parentElement;
+    if (!el?.closest) return false;
+    if (el.closest('button[type="submit"], input[type="submit"]')) return false;
+    const link = el.closest('a[href]');
+    if (link) return /^#[\w-]+$/.test(link.getAttribute('href') || '');
+    return !!el.closest('label, summary, input[type="radio"], input[type="checkbox"]');
+  }
+
   // inside a frame only: a click selects (and does not follow links or submit forms); in Interact mode
   // (#835, { type: 'mockup:mode', mode: 'interact' } from the editor) it posts mockup:navigate instead
   function install(win) {
@@ -82,9 +93,16 @@
     win.document.addEventListener('click', (e) => {
       const d = describeElement(e.target);
       if (!d) return;
+      // Interact mode: the screen behaves as a page inside itself (an in-page link to an #id, a radio, a
+      // checkbox, a <details>, a label: what CSS-only tabs and sections use), and the flow still decides a
+      // jump to another screen; a link elsewhere or a form submit stays stopped (the frame never leaves the screen)
+      if (mode === 'interact') {
+        parent.postMessage({ type: 'mockup:navigate', mid: d.mid }, '*');
+        if (!inPage(e.target)) { e.preventDefault(); e.stopPropagation(); }
+        return;
+      }
       e.preventDefault();
       e.stopPropagation();
-      if (mode === 'interact') { parent.postMessage({ type: 'mockup:navigate', mid: d.mid }, '*'); return; }
       // Shift (or Ctrl/⌘) adds the element to the selection instead of replacing it
       parent.postMessage({ type: 'mockup:select', ...d, add: !!(e.shiftKey || e.ctrlKey || e.metaKey) }, '*');
     }, true);
