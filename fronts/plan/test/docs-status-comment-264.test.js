@@ -81,3 +81,13 @@ test('#264 listItems answers the same status without the comment (as it already 
   const entry = load().listItems(r.dir).find((it) => it.item === ITEM);
   assert.equal(entry?.docs.find((x) => x.doc === 'spec')?.status, 'proposed');
 });
+
+// the editor's stepper shows the Maintain step's status from listItems' item.maintain
+test('#264 listItems answers the maintain document\'s status without its inline comment', (t) => {
+  const r = makeRepo(t, {
+    [`docs/work/${ITEM}/intent.md`]: doc('intent'),
+    [`docs/work/${ITEM}/maintain.md`]: `---\nitem: ${ITEM}\nstage: maintain\nstatus: watching # two incidents last week\n---\n\n# Maintain: Offline mode\n`,
+  });
+  const entry = load().listItems(r.dir).find((it) => it.item === ITEM);
+  assert.deepEqual([entry?.maintain?.file, entry?.maintain?.status], [`docs/work/${ITEM}/maintain.md`, 'watching']);
+});
