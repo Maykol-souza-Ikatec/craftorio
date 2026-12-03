@@ -336,7 +336,9 @@ Feature: A project's City draws its code as a city, with its analysis, its modes
   # (#427). The release project "shop" is the tagged repository of
   # fronts/analyser/features/steps/release-city.steps.js; the city modal covers the side bar (#430), so it
   # is closed before the Releases screen opens (#556).
-  @webgl @issue-375 @issue-429 @issue-427 @issue-440 @issue-556
+  # @serial: three cities and a release city drawn in software WebGL; next to the parallel lane it ran past the 180 s
+  # scenario timeout on its last steps (2026-12-03)
+  @webgl @issue-375 @issue-429 @issue-427 @issue-440 @issue-556 @serial
   Scenario: "Show on the map" opens an issue's expected footprint with its sources, counts line ranges as their files, and a release opened next shows the release mode alone
     Given the app is open
     And the workspace has a git project "billing-service" with a JavaScript and a Python file and a city plan

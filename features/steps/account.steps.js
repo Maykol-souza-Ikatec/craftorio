@@ -106,7 +106,8 @@ Then('no screen of the menu mentions a trial or a plan', async ({ e2e }) => {
   const items = [];
   for (const button of await sidebar(page).getByRole('button').filter({ visible: true }).all()) {
     if ((await button.getAttribute('aria-expanded')) !== null) continue;
-    items.push((await button.innerText()).replace(/\s+\d+$/, '').trim());
+    // the label alone: a lab screen's aria-hidden "LAB" flag (#215) and a count come on lines of their own
+    items.push((await button.innerText()).split('\n')[0].replace(/\s+\d+$/, '').trim());
   }
   expect(items.length, 'the menu has screens').toBeGreaterThan(5);
   for (const item of items) {

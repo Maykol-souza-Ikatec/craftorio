@@ -148,7 +148,7 @@ Feature: Roadmap › Items: a card's timer, meters, mode, stations and the Oracl
 
   @issue-615
   Scenario: A running item's cost meter shows a new session cost of its run without reloading
-    Given the app is open
+    Given the app is open with costs shown in dollars
     When I open "Backlog" in the sidebar
     And I open the Roadmap
     And I note the cost meter of the roadmap item "Keyboard focus is lost after closing a dialog"

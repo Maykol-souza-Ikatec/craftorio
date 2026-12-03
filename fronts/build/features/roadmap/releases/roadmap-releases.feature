@@ -43,7 +43,7 @@ Feature: Roadmap › Releases: release blocks, cut lines, the summary and a rele
 
   @issue-421
   Scenario: The roadmap bar sums up the planned cost and time of what is left, and what was spent
-    Given the app is open
+    Given the app is open with costs shown in dollars
     When I open "Backlog" in the sidebar
     And I open the Roadmap
     Then the roadmap bar shows the planned cost and time of what is left, with its items and stages
@@ -63,7 +63,7 @@ Feature: Roadmap › Releases: release blocks, cut lines, the summary and a rele
 
   @issue-421
   Scenario: Without cut lines the roadmap summary offers no "By release" toggle
-    Given the app is open
+    Given the app is open with costs shown in dollars
     And the roadmap has no cut lines
     When I open "Backlog" in the sidebar
     And I open the Roadmap
@@ -112,7 +112,7 @@ Feature: Roadmap › Releases: release blocks, cut lines, the summary and a rele
 
   @issue-555
   Scenario: A planned release shows its card right after its dashed line, with the stages it closes and its estimate
-    Given the app is open
+    Given the app is open with costs shown in dollars
     When I open "Backlog" in the sidebar
     And I open the Roadmap
     Then the roadmap shows the block "Release v0.10" right after stage 4

@@ -16,7 +16,9 @@ Feature: Project wizard › Analysis: what the analyses cost, their jobs, their 
   # analysis is kept running (an E2E hook of the simulated onboarding, see onboarding.steps.js) so the
   # analyzing look stays on screen for its baseline (@visual: the screenshot lane). #781: the notice with its
   # spinner became the analysis phases, one activity line each.
-  @issue-725 @visual
+  # The baseline onboarding-analysis-analyzing.png (dropped 2026-12-03) pictured the overlay activity lines that #140
+  # removed: the overlay is empty now, the progress is the bar and the jobs above; the step before checks it.
+  @issue-725
   Scenario: Analyzing the repository hides the waiting workflows under the analyzing overlay, and Continue unlocks once the analysis is asked for
     Given the app is open while the "ways of working" analysis keeps running
     And a local git repository with some code is ready to import
@@ -30,7 +32,6 @@ Feature: Project wizard › Analysis: what the analyses cost, their jobs, their 
     When I choose "Analyze with AI" in the wizard's suggested workflows
     Then the wizard's suggested workflows wait, not shown, under the analyzing overlay, with no spinner
     And the wizard lets me continue to the review
-    And the wizard's suggested workflows look like the baseline "onboarding-analysis-analyzing.png"
 
   @issue-725
   Scenario: Defining the workflows manually shows them ready to change at once, and Continue becomes available

@@ -525,3 +525,9 @@ Then('no screen of the menu shows a {string} button in the header', async ({ e2e
     await expect(header(page).getByRole('button', { name: new RegExp(escapeRe(name)) }), `the header on "${item}"`).toHaveCount(0);
   }
 });
+
+// #143 made tokens the default cost unit; the scenarios that read dollar amounts (#72, #117, #369, #421, #555,
+// #615, #833) open with Settings › General › "Show costs in" already on Dollars, as the owner can choose
+Given('the app is open with costs shown in dollars', async ({ e2e }) => {
+  await e2e.open({ settings: { costUnit: 'dollars' } });
+});

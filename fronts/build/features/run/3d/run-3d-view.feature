@@ -16,7 +16,7 @@ Feature: The run's 3D view
   # and every kind of token in its tooltip.
   @webgl @issue-388 @issue-833
   Scenario: A finished run's 3D view stays still once drawn, and its HUD shows the cost per million tokens, then the tokens, Elapsed last
-    Given the app is open
+    Given the app is open with costs shown in dollars
     And the demo project has a finished AI Development run "tok00833"
     And its "developer" turn ran on the known model "claude-opus-5-5" at 1.37
     When I open "Runs" in the sidebar
@@ -31,7 +31,8 @@ Feature: The run's 3D view
     And the 3D view's Tokens card lists every kind of token in its tooltip
 
   # Slow simulated turns (#368) keep an agent at work long enough to watch the live scene
-  @webgl @issue-388
+  # @serial: its frame rate is measured; in software WebGL next to the parallel lane's scenarios it fell to 4 per second
+  @webgl @issue-388 @serial
   Scenario: A live run's 3D view keeps drawing, stops while the window is minimised, draws again once restored, and closing it removes its canvas
     Given the app is open with slow simulated turns
     When I start a simulated run with the task "Add a /health endpoint"

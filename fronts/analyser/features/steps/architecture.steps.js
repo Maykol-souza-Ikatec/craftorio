@@ -446,7 +446,8 @@ Then('the city marks {string} as a collision risk with a link to the Conflict ma
 
 When('I follow the city\'s link to the Conflict map', async ({ e2e }) => {
   const link = visible(tab(e2e.window).getByTestId('city-collision')).first().getByTestId('conflict-map-link');
-  await link.scrollIntoViewIfNeeded();
+  // click() scrolls and finds the link again: the panel re-renders while the Live agents update (no stale handle)
+  await expect(link).toBeVisible({ timeout: LOAD_TIMEOUT });
   await link.click();
 });
 

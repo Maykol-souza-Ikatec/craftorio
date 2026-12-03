@@ -144,7 +144,7 @@ async function pictureOf(page, src) {
 }
 
 Given('the served engine shows the Findings button', async ({ e2e }) => {
-  await callEngineAt(engineUrl(e2e), 'settings:set', { findingsButton: true });
+  await callEngineAt(engineUrl(e2e), 'settings:set', { findingsButton: true, developerMode: true }); // #215: Findings is a lab screen, Developer mode on
 });
 
 Given('the served engine\'s interface language is {string}', async ({ e2e }, language) => {
@@ -181,7 +181,7 @@ Given('the desktop app is open in remote mode on an engine served on this machin
   try {
     server = await startServer(scratch, servedEnv(scratch, { size: '1400x900' }));
     // a new workspace opens the first-run Setup (#319) over every page
-    await callEngineAt(server.url, 'settings:set', { setupDone: true, findingsButton: true });
+    await callEngineAt(server.url, 'settings:set', { setupDone: true, findingsButton: true, developerMode: true }); // #215: Findings needs Developer mode
     const url = new URL(server.url);
     const userData = path.join(scratch, 'desktop-user-data');
     fs.mkdirSync(userData, { recursive: true });

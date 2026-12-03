@@ -60,7 +60,8 @@ Feature: "Show on the map" opens the project city in a modal over the current sc
     Then no city modal is open
     And the Roadmap still shows the stage "Billing fixes"
     And the project page is not shown
-    When I open the Board as a list
+    When I open "Backlog" in the sidebar
+    And I open the Board as a list
     And I click "Show on the map" on the Backlog issue "Change the discount rule"
     Then the city opens in a modal over the "Backlog" screen
     And the city modal shows the impact card of the issue "Change the discount rule"

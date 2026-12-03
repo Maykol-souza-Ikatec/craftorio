@@ -214,6 +214,9 @@ Given('a local git repository is ready to import where every change lands throug
   const [who, email] = OWNER_IDENTITIES[0];
   for (let i = 0; i < 4; i++) repo.pull([who, email], 'ana-lima');
   repo.tag('v1.0.0');
+  // pull requests need a repository to open them on: a folder with no remote works locally (#105, withRemoteMode), so
+  // the wizard would save the local workflows over the pull requests git shows
+  execFileSync('git', ['remote', 'add', 'origin', 'https://github.com/e2e-owner/pr-repo.git'], { cwd: repo.folder });
   e2e.localRepo = repo.url;
 });
 
@@ -796,12 +799,6 @@ Then('the wizard lets me continue to the review', async ({ e2e }) => {
   await expect(next).toBeEnabled();
   await expect(next).toContainText(/Continue/i);
   await expect(wizard(page).getByTestId('wizard-analyze'), '"Analyze and continue" is gone').toHaveCount(0);
-});
-
-// modelled on "the sidebar looks like the baseline" (sidebar-footer.steps.js): the column only (the left
-// one shows the scratch folder's repository URL, which changes per run)
-Then("the wizard's suggested workflows look like the baseline {string}", async ({ e2e }, name) => {
-  await expect(workflowsColumn(e2e.window)).toHaveScreenshot(name);
 });
 
 Then("the wizard's {string} analysis says why it failed and offers to retry it", async ({ e2e }, words) => {

@@ -12,7 +12,7 @@ Feature: The run screens of a run on Codex
   # session card (run-total-cost), which a real run (mock: false) has.
   @issue-117
   Scenario: A Codex turn on a ChatGPT account shows its cost as unknown, never $0.00, and the run's total says it is partial
-    Given the app is open
+    Given the app is open with costs shown in dollars
     And the demo project has a finished real run "cdx00117"
     And its "developer" turn ran on Codex "gpt-6-luna" on a ChatGPT account, which has no API price
     And its "reviewer" turn ran on the known model "claude-opus-5-5" at 0.93
