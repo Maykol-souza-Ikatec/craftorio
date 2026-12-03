@@ -17,7 +17,8 @@
 //   `sources[key]` says which one; what the item or the owner set for a key the workflow lacks stays;
 // - #267 resolveProjectInputs({ workflow, kind, repository, detected, project, run }) → { values, origins }:
 //   per `project: true` input of the workflow, the run's own value > this project's choice
-//   (`project.workflowInputs[kind]`, Settings › Workflow parameters) > the repository's (`repository[kind].inputs`,
+//   (`project.workflowInputs[kind]`, Settings › Workflow parameters, else the run defaults the owner set on the
+//   project, `project.runDefaults`, e.g. Advanced's check command) > the repository's (`repository[kind].inputs`,
 //   .craftorio/project.yaml `kinds`) > what was detected in its files (`detected`, the run defaults) > the
 //   workflow's default; `origins[key]`: run | project | repository | detected | workflow; a value outside the
 //   enum is skipped (the next source is); another kind's values never apply;
@@ -102,7 +103,7 @@
       if (def?.project !== true) continue;
       const picks = [
         ['run', blank(own(run, k)) ? undefined : run[k]],
-        ['project', taken(def, own(mine, k))],
+        ['project', taken(def, own(mine, k)) ?? taken(def, own(project?.runDefaults, k))],
         ['repository', taken(def, own(repo, k))],
         ['detected', projectValue(k, def, detected)],
         ['workflow', def.default],

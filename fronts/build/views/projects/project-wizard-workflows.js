@@ -274,20 +274,12 @@
       };
       // a row's choices as tiles (an icon, the label's first part as the title, the rest as its line), the picked
       // one aria-pressed; a click picks it (data-act="workflow-pick"). The row's select stays for assistive tech and
-      // the tests, not shown. The icon: what the variant tests first (feature, fix: its title says the mode), else the
-      // value's own (release, CI)
-      const tiles = (kind, choices, value) => {
-        const iconOf = (v) => { const set = icons?.() || {}; return (kind === 'release' || kind === 'ci' ? set[kind]?.[v] : set.tests?.[String(v).endsWith('e2e') ? 'e2e' : 'code']) || ''; };
-        const tile = (c) => {
-          // the label's first part is the title, the rest its line; the whole label is the tooltip
-          const label = textOf(c.label);
-          const [title, ...rest] = label.split(' · ');
-          return `<button type="button" class="wizard-workflow-tile" title="${esc(label)}" data-act="workflow-pick" data-kind="${esc(kind)}" data-value="${esc(c.value)}" data-testid="wizard-workflow-tile" aria-pressed="${c.value === value}"${busy ? ' disabled' : ''}>
-            <span class="wizard-tile-icon" aria-hidden="true"><svg viewBox="0 0 16 16" width="16" height="16"><path d="${iconOf(c.value)}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-            <span class="wizard-tile-title">${esc(title)}</span>${rest.length ? `<span class="wizard-tile-text">${esc(rest.join(' · '))}</span>` : ''}</button>`;
-        };
-        return `<div class="wizard-workflow-tiles" role="group" aria-label="${esc(t(`onboarding.workflow_${kind}`))}" data-count="${choices.length}">${choices.map(tile).join('')}</div>`;
-      };
+      // the tests, not shown. The tiles are the shared ones (packages/ui-kit/workflow-tiles.js, #267: the project
+      // settings' Workflows rows draw them too)
+      const tiles = (kind, choices, value) => window.WorkflowTiles.tiles({
+        kind, value, label: t(`onboarding.workflow_${kind}`), act: 'data-act="workflow-pick"', testid: 'wizard-workflow-tile', disabled: busy,
+        choices: choices.map((c) => ({ value: c.value, label: textOf(c.label) })),
+      });
       const row = (kind) => {
         const s = all.find((x) => x.id === kind);
         // #726: "Why:" its own highlighted label, the reason after it in the interface's language

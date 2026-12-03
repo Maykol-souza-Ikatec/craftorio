@@ -463,8 +463,15 @@ module.exports = (ctx) => {
     try {
       const project = projects.readProject(ctx.ws.projects, path.basename(String(projectId)));
       const wf = loadWorkflow(ctx.projectWorkflowFile(project.id, item.workflow));
-      return String(backlog.runInputs(item, wf, project.folder, seedRuns.runDefaultsNow(ctx, project)).mode || '');
+      return String(itemInputs(item, wf, project).mode || '');
     } catch { return String(item?.inputs?.mode || ''); }
+  }
+
+  // an item's run inputs: its saved inputs over the project's run defaults (backlog.runInputs), then the project's
+  // workflow parameters of the file's kind (#267, the item's own saved values win); `notices` gets their log line
+  function itemInputs(item, wf, project, notices = null) {
+    const inputs = backlog.runInputs(item, wf, project.folder, seedRuns.runDefaultsNow(ctx, project));
+    return seedRuns.withProjectParams(ctx, { file: item.workflow, inputs, projectId: project.id, run: item.inputs || {}, notices });
   }
 
   function neverMerges(file, projectId) {
@@ -568,11 +575,12 @@ module.exports = (ctx) => {
         }
         refuseSimulatedStart(projectId, open, mockOf(item));
         const run = { ...item, ...open[0], ...(open.length > 1 ? { issues: open } : { issues: undefined }) };
-        const inputs = backlog.runInputs(run, wf, project.folder, seedRuns.runDefaultsNow(ctx, project));
+        const taken = [];
+        const inputs = itemInputs(run, wf, project, taken);
         const baseNotices = await localBaseNotices({ file: item.workflow, inputs, project, mock: mockOf(item) }, basesChecked);
         const started = await ctx.startWorkflowRun({
           file: item.workflow, inputs: { ...inputs, ...dependencyInputs(roadmap, item, inputs, wf, project), ...stackInputs(roadmap, item, inputs, wf) }, mock: mockOf(item),
-          projectId, issues: backlog.recordedIssues(open), notices: [...warnings.map((message) => ({ level: 'warn', message })), ...baseNotices],
+          projectId, issues: backlog.recordedIssues(open), notices: [...warnings.map((message) => ({ level: 'warn', message })), ...baseNotices, ...taken],
           allowKeptWork: keptWorkAllowed.has(`${projectId}:${item.id}`),
           then: item.then || null,
           agentOverrides: item.agentOverrides || null,
@@ -615,7 +623,7 @@ module.exports = (ctx) => {
       let target = null;
       try {
         const wf = loadWorkflow(ctx.projectWorkflowFile(project.id, item.workflow));
-        target = ctx.localRunTarget({ file: item.workflow, inputs: backlog.runInputs(item, wf, project.folder, seedRuns.runDefaultsNow(ctx, project)), projectId: project.id });
+        target = ctx.localRunTarget({ file: item.workflow, inputs: itemInputs(item, wf, project), projectId: project.id });
       } catch { /* the item's start reports it */ }
       if (target) targets.set(`${target.repo}|${target.base}`, target);
     }

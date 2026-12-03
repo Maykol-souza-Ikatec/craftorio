@@ -28,6 +28,7 @@ const store = require('@craftorio/engine/domains/monitor/monitor-store');
 const intents = require('@craftorio/engine/domains/discovery/intents');
 const { AUTOMATION_MODES } = require('@craftorio/engine/domains/discovery/discovery');
 const projects = require('@craftorio/engine/domains/project/projects');
+const { withProjectParams } = require('@craftorio/engine/service/seed-runs');
 const simulation = require('@craftorio/engine/engine/simulation');
 const TimeZone = require('@craftorio/engine/domains/analytics/time-zone');
 
@@ -304,8 +305,10 @@ module.exports = (ctx) => {
     g = findGroup(state, fingerprint);
     const project = projects.readProject(ctx.ws.projects, plain(projectId));
     if (!project?.folder) return { ok: false, error: 'The project has no folder to fix.' };
-    const inputs = { task: diagnosisText(g, state), repo_path: project.folder, mode: 'local', approve_before_merge: true };
     const notices = [{ level: 'info', message: `Started by the Monitor: a fix for "${g.title}" (${g.count} errors). It waits for your approval before it lands.` }];
+    // #267: the project's fix parameters, under the Monitor's own (local, approval before the merge)
+    const own = { task: diagnosisText(g, state), repo_path: project.folder, mode: 'local', approve_before_merge: true };
+    const inputs = withProjectParams(ctx, { file: FIX_WORKFLOW, inputs: own, projectId: project.id, notices });
     const fixed = g;
     let runId = null;
     const onFinished = (ev) => writePostMortem(projectId, fixed, runId || ev?.run_id, ev);

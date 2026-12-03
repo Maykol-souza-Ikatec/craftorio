@@ -102,11 +102,12 @@ module.exports = (ctx) => {
     // a comment's text is the commenter's, even a collaborator's: the task says so (triggers.js eventNotice)
     notice = `${triggers.eventNotice(event)}${notice}`;
     const { file } = fileOf(ctx.headManifest(project)?.manifest, workflow);
-    const resolved = backlog.withOutsideNotice(withProjectDefaults(ctx, { file, inputs, projectId: project.id }), notice);
+    const taken = []; // #267: the log line naming the project's workflow parameters it took
+    const resolved = backlog.withOutsideNotice(withProjectDefaults(ctx, { file, inputs, projectId: project.id, notices: taken }), notice);
     const started = await ctx.startWorkflowRun({
       file, inputs: resolved, mock: sim, projectId: project.id,
       issues: issuesOf(event),
-      notices: [{ level: 'info', message: `Started by a platform trigger (${trigger.kind}${trigger.url ? `: ${trigger.url}` : ''}).` }],
+      notices: [{ level: 'info', message: `Started by a platform trigger (${trigger.kind}${trigger.url ? `: ${trigger.url}` : ''}).` }, ...taken],
     });
     if (started?.runDir) runPr.writeTrigger(started.runDir, trigger);
     return started;

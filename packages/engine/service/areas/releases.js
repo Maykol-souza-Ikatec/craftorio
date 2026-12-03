@@ -35,6 +35,7 @@ const projects = require('../../domains/project/projects');
 const releases = require('../../domains/releases/releases');
 const roadmaps = require('../../domains/roadmap/roadmap');
 const runs = require('../../domains/run/runs');
+const { withProjectParams } = require('../seed-runs');
 const { isRelease } = require('@craftorio/shared/roadmap-model');
 
 const RELEASE_WORKFLOW = 'release.yaml';
@@ -330,7 +331,10 @@ module.exports = (ctx) => {
     const wf = loadWorkflow(ctx.projectWorkflowFile(project.id, RELEASE_WORKFLOW));
     const line = waitingLine(project.id);
     const name = String(version || '').trim() || line?.name || '';
-    const started = await ctx.startWorkflowRun({ file: RELEASE_WORKFLOW, inputs: releaseInputs(wf, project, name), mock: !!simulated, projectId: project.id });
+    // #267: the project's workflow parameters of the release kind over what the release sets itself
+    const notices = [];
+    const inputs = withProjectParams(ctx, { file: RELEASE_WORKFLOW, inputs: releaseInputs(wf, project, name), projectId: project.id, notices });
+    const started = await ctx.startWorkflowRun({ file: RELEASE_WORKFLOW, inputs, mock: !!simulated, projectId: project.id, notices });
     if (line && line.name === name && !!simulated === !!roadmaps.readRoadmap(ws.backlog, project.id).simulated) {
       roadmaps.takeRelease(ws.backlog, project.id, line.stage, started.runId);
     }

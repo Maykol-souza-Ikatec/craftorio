@@ -376,16 +376,17 @@ function applyProjectHints() {
   if (platform) platform.hidden = !!project && !project.repo;
 }
 
-// #267: the chosen project's own values (Settings › Workflow parameters) for the `project: true` inputs of the
-// chosen workflow, by the kind it serves for that project (feature, fix, release), set in the fields the person
-// has not changed; a value the previous project set goes back to the workflow's default. The fields stay
-// editable: the run sends what they hold. Returns the keys the project set (applyHints' keep).
+// #267: the chosen project's values for the `project: true` inputs of the chosen workflow, by the kind it serves
+// for that project (feature, fix, release): RunInputs.resolveProjectInputs over the repository's kinds
+// (`manifest.kinds`) and this project's own (Settings › Workflow parameters, its run defaults), set in the fields
+// the person has not changed; a value the previous project set goes back to the workflow's default. The fields
+// stay editable: the run sends what they hold. Returns the keys the project set (applyHints' keep).
 function applyProjectInputs(projectId) {
   const wf = state.wf;
   const rec = wf && state.projects.find((p) => p.id === projectId);
-  const kind = rec?.workflowInputs && window.DefaultWorkflow?.kindOfFile(rec, rec.manifest, wf.file);
-  const own = Object.fromEntries(Object.entries((kind && rec.workflowInputs[kind]) || {})
-    .filter(([k, v]) => wf.inputs?.[k]?.project === true && v != null && v !== ''));
+  const kind = rec && window.DefaultWorkflow?.kindOfFile(rec, rec.manifest, wf.file);
+  const res = kind && window.RunInputs ? window.RunInputs.resolveProjectInputs({ workflow: wf, kind, repository: rec.manifest?.kinds || {}, project: rec }) : { values: {}, origins: {} };
+  const own = Object.fromEntries(Object.entries(res.values).filter(([k]) => res.origins[k] === 'project' || res.origins[k] === 'repository'));
   const drawer = $('#drawer');
   const untouched = (k) => !drawer.querySelector(`.wi-field[data-wi-key="${k}"]`)?.dataset.wiTouched;
   for (const k of Object.keys(state.projectInputs || {})) {

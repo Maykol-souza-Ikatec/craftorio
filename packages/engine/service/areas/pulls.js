@@ -299,8 +299,8 @@ module.exports = (ctx) => {
     const mode = target.inputs.mode === 'fork' ? 'fork' : 'remote';
     const typed = { ...target.inputs, task: fixTask(failed, url, read.head, noun), repo_path: project.folder, base_branch: read.head, mode };
     // never merged by the run: no auto-merge input, whatever the project's defaults say
-    const inputs = Object.fromEntries(Object.entries(withProjectDefaults(ctx, { file, inputs: typed, projectId: project.id })).filter(([k]) => !/auto_?merge/i.test(k)));
     const notices = [{ level: 'info', message: `Started from the PRs screen: a fix for the failed check ${name} of ${url}, as a ${noun} on its branch ${read.head}.` }];
+    const inputs = Object.fromEntries(Object.entries(withProjectDefaults(ctx, { file, inputs: typed, projectId: project.id, notices })).filter(([k]) => !/auto_?merge/i.test(k)));
     try {
       const started = await ctx.startWorkflowRun({ file, inputs, mock: simulation.simulationOnly(), projectId: project.id, notices });
       return { runId: String(started.runId) };

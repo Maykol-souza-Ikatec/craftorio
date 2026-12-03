@@ -66,7 +66,7 @@
 // Channels: onboarding:start / create / analyze / retry (packages/engine/service/channels/onboarding.js),
 // architecture:estimate and seeds:estimate (what the analyses may cost), and for the review architecture:city / facts / report,
 // architecture:createIssue (never runNow), the backlog and api.createDiscoveryCard (an Inbox idea).
-// window.ProjectWizard = { analyzing(projectId), close, icons() (#267: the answers' icons, for the project settings), open }: #846 analyzing is true while that project's onboarding clones or analyses it (ACTIVE, from onboarding:changed); the Start drawer then refuses analyze-project.
+// window.ProjectWizard = { analyzing(projectId), close, open }: #846 analyzing is true while that project's onboarding clones or analyses it (ACTIVE, from onboarding:changed); the Start drawer then refuses analyze-project.
 // Uses app.js globals (esc, t, showToast, errMsg), window.Actions and window.ProjectWizardCli.
 
 (function () {
@@ -109,7 +109,7 @@
   const FORK_CALLS = { 'fork-create': 'forkOnboarding', 'push-fix': 'setupGitOnboarding', 'push-switch-ssh': 'switchToSshOnboarding', 'work-locally': 'workLocallyOnboarding' };
   const activity = window.ProjectWizardActivity({ cur: () => cur, loadReview: () => loadReview(), platformLabel: (id) => platformById(id)?.label || id, renderSoon: () => renderSoon() }); // #781
   const terminal = window.ProjectWizardTerminal({ cur: () => cur, jobOf: (id) => jobOf(id), jobs: JOBS, renderSoon: () => renderSoon() }); // #140
-  const column = window.ProjectWizardColumn({ cur: () => cur, jobOf: (id) => jobOf(id), costHint: () => costs.estimateText(), icons: () => ANSWER_ICON, renderSoon: () => renderSoon() });
+  const column = window.ProjectWizardColumn({ cur: () => cur, jobOf: (id) => jobOf(id), costHint: () => costs.estimateText(), icons: answerIcons, renderSoon: () => renderSoon() });
   const workModel = window.ProjectWizardWorkModel({ cur: () => cur, recommended: column.recommended }); // #633: step 3's work model section
   const localFolder = window.ProjectWizardFolder({ cur: () => cur, render: () => render() }); // #98: what the picked folder is
   const resume = window.ProjectWizardResume({ close: () => close(), cur: () => cur, names, remember: (s) => remember(s), render: () => render(), toAnalysis: () => toAnalysis() });
@@ -372,14 +372,8 @@
     return window.Select.markup(attrs, options, remoteProvider());
   }
 
-  // the answers' icons (16px strokes, as ICON), by question and value
-  const ANSWER_ICON = {
-    mode: { local: 'M2.5 3.5h11v7h-11zM1 13h14', remote: 'M4 5.5v5M5.5 4a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0M5.5 12a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0M13.5 12a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0M12 10.5V7a2 2 0 0 0-2-2H7.5M9 3.5 7.5 5 9 6.5' },
-    ci: { none: 'M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11M4.2 11.8l7.6-7.6', release: 'M2.5 5 8 2.5 13.5 5v6L8 13.5 2.5 11zM2.5 5 8 7.5 13.5 5M8 7.5v6', 'pr+release': 'M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11M5.5 8.2l1.8 1.8 3.4-3.8' },
-    release: { milestone: 'M2.5 2.5h5l6 6-5 5-6-6zM5.3 5.3h.01', 'per-merge': 'M6 4a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0M6 12a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0M13 9a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0M4.5 5.5v5M4.5 5.5c0 2.5 2 3.5 5.5 3.5', train: 'M3 3.5h10v9H3zM3 6.5h10M5.5 2v3M10.5 2v3', 'rc-stable': 'M2.5 8h7M7 4.5 10.5 8 7 11.5M13 4v8' },
-    tests: { e2e: 'M2 3.5h12v9H2zM2 6h12M5.8 9.3l1.4 1.4 3-3.1', code: 'M5.5 4.5 2 8l3.5 3.5M10.5 4.5 14 8l-3.5 3.5' },
-    kind: { frontend: 'M2 3.5h12v9H2zM2 6h12', 'full-stack': 'M8 2.5 2.5 5.5 8 8.5l5.5-3zM2.5 8 8 11l5.5-3M2.5 10.5 8 13.5l5.5-3', backend: 'M2.5 3h11v4h-11zM2.5 9h11v4h-11zM5 5h.01M5 11h.01' },
-  };
+  // the answers' icons (16px strokes, as ICON), by question and value: the shared tiles' (packages/ui-kit/workflow-tiles.js, #267)
+  const answerIcons = () => window.WorkflowTiles?.ICONS || {};
 
   // one question of the right column: its title and its answers as tiles (an icon, a short title and one
   // line on what it means), the picked one aria-pressed; a tile's accessible name is the answer's whole label
@@ -387,7 +381,7 @@
     const tile = (v) => {
       const key = `onboarding.tile_${q}_${String(v).replace(/[^a-z0-9]+/gi, '_')}`;
       return `<button type="button" class="wizard-chip" data-act="answer" data-question="${q}" data-value="${esc(v)}" data-testid="wizard-chip" aria-label="${esc(answerLabel(q, v))}" aria-pressed="${cur.answers[q] === v}"${locked}>
-          <span class="wizard-tile-icon" aria-hidden="true">${ANSWER_ICON[q]?.[v] ? svg(ANSWER_ICON[q][v]) : ''}</span>
+          <span class="wizard-tile-icon" aria-hidden="true">${answerIcons()[q]?.[v] ? svg(answerIcons()[q][v]) : ''}</span>
           <span class="wizard-tile-title">${esc(t(key))}</span>
           <span class="wizard-tile-text">${esc(t(`${key}_text`))}</span></button>`;
     };
@@ -993,7 +987,6 @@
   window.ProjectWizard = {
     analyzing: (projectId) => ACTIVE.includes(states.get(projectId)?.status),
     close,
-    icons: () => ANSWER_ICON, // #267: the project settings' Workflows rows draw the same tiles
     open,
   };
   window.Actions.register('openProjectWizard', (opts) => open(opts || {})); // Setup's First project step asks for it (setup.js)

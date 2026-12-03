@@ -9,7 +9,9 @@
 // estimateSeed (#74): what a seed's run may cost, one rule for seeds:estimate and the interview's estimate.
 // runDefaultsOf (#735): a project's run defaults over its last ways-of-working profile, for the run
 // dialog's hints, the Backlog's queue and the Roadmap; withProjectDefaults, a run's inputs over them
-// (#267: and over the project's own workflow parameters of the file's kind, logged); projectKindWorkflows
+// (#267: and over the project's own workflow parameters of the file's kind, logged); withProjectParams (#267):
+// that layer alone, for the starts whose inputs already hold the run defaults (roadmap, release, Monitor, PR fix,
+// platform trigger); projectKindWorkflows
 // (#267): the project's workflow of each Settings kind, what projects:update cleans `workflowInputs` against.
 // productOwnerWorkflows (#790, #791): what the Product Owner may plan on for a project (the channel
 // po:ask, the chains, the live roadmap and the Oracle give it the same).
@@ -186,24 +188,46 @@ function runDefaultsNow(ctx, project) {
  * array, optional) gets one log line naming the project values taken.
  */
 function withProjectDefaults(ctx, { file, inputs, projectId, notices = null }) {
-  if (!projectId) return inputs;
-  let project = null;
-  let wf = null;
-  try {
-    project = projects.readProject(ctx.ws.projects, projectId);
-    wf = loadWorkflow(ctx.projectWorkflowFile(projectId, file));
-  } catch { return inputs; }
-  if (!project?.folder || !wf?.inputs) return inputs;
-  const typed = Object.fromEntries(Object.entries(inputs || {}).filter(([, v]) => v !== undefined && v !== null && v !== ''));
-  const detected = runDefaultsNow(ctx, project);
-  const { values, sources } = runDefaults.resolveRunInputs({ typed, project: detected, workflow: { inputs: wf.inputs } });
+  const read = projectRead(ctx, projectId, file);
+  if (!read) return inputs;
+  const typed = givenOnly(inputs);
+  const detected = runDefaultsNow(ctx, read.project);
+  const { values, sources } = runDefaults.resolveRunInputs({ typed, project: detected, workflow: { inputs: read.wf.inputs } });
   const out = { ...inputs };
   for (const [k, v] of Object.entries(values)) if (sources[k] === 'project') out[k] = v;
+  return overlayParams(read, { file, inputs: out, typed, detected, notices });
+}
+
+/**
+ * #267: the `project: true` layer alone, for a start whose inputs already hold the run defaults (the roadmap's
+ * backlog.runInputs, a release's, the Monitor's and a PR fix's own inputs): `run` is what the item or the start
+ * itself set (those win), never the run defaults merged in; `notices` gets the log line naming the project values.
+ */
+function withProjectParams(ctx, { file, inputs, projectId, run = inputs, notices = null }) {
+  const read = projectRead(ctx, projectId, file);
+  if (!read) return inputs;
+  return overlayParams(read, { file, inputs: { ...inputs }, typed: givenOnly(run), detected: runDefaultsNow(ctx, read.project), notices });
+}
+
+const givenOnly = (inputs) => Object.fromEntries(Object.entries(inputs || {}).filter(([, v]) => v !== undefined && v !== null && v !== ''));
+
+// the project and the workflow a run of `file` reads, or null (no project, no folder, a workflow that does not load)
+function projectRead(ctx, projectId, file) {
+  if (!projectId) return null;
+  try {
+    const project = projects.readProject(ctx.ws.projects, projectId);
+    const wf = loadWorkflow(ctx.projectWorkflowFile(projectId, file));
+    return project?.folder && wf?.inputs ? { project, wf } : null;
+  } catch { return null; }
+}
+
+// the `project: true` values over `inputs` (a run's own value and the workflow's default left), and the log line
+function overlayParams({ project, wf }, { file, inputs, typed, detected, notices }) {
   const params = projectParams(project, { file, wf, typed, detected });
-  for (const [k, v] of Object.entries(params.values)) if (params.origins[k] !== 'run' && params.origins[k] !== 'workflow') out[k] = v;
+  for (const [k, v] of Object.entries(params.values)) if (params.origins[k] !== 'run' && params.origins[k] !== 'workflow') inputs[k] = v;
   const own = Object.keys(params.values).filter((k) => params.origins[k] === 'project');
   if (own.length && Array.isArray(notices)) notices.push({ level: 'info', message: `Project settings: ${own.map((k) => `${k}=${params.values[k]}`).join(', ')}` });
-  return out;
+  return inputs;
 }
 
 // #267: the `project: true` inputs of a run of `file` for this project (resolveProjectInputs over its kind)
@@ -267,6 +291,7 @@ module.exports = {
   projectKindWorkflows,
   projectListing,
   projectOf,
+  projectParams,
   runDefaultsNow,
   runDefaultsOf,
   runSeed,
@@ -275,4 +300,5 @@ module.exports = {
   sinceCreated,
   toolOf,
   withProjectDefaults,
+  withProjectParams,
 };
