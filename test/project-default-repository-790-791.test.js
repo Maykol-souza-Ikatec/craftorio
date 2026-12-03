@@ -27,13 +27,19 @@ function sources(dir) {
 }
 const code = (text) => text.split(/\r?\n/).filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line)).join('\n');
 
-test('#790 this repository declares ai-development-remote-hero as its default', () => {
+// owner, 2026-12-03: this repository's features run on the bundled feature workflow, to try the default
+test('#790 this repository declares feature as its default', () => {
   const out = manifest();
-  assert.deepEqual([out.default, out.errors], ['ai-development-remote-hero', []]);
+  assert.deepEqual([out.default, out.errors], ['feature', []]);
 });
 
-test('#791 this repository\'s Feature is ai-development-remote-hero', () => {
-  assert.deepEqual(manifest().kinds?.feature, { name: 'ai-development-remote-hero', inputs: {} });
+test('#791 this repository\'s Feature is the bundled feature in Remote mode, CI on main and tags only, with its folders', () => {
+  const feature = manifest().kinds?.feature;
+  assert.equal(feature?.name, 'feature');
+  assert.equal(feature.inputs.mode, 'remote');
+  assert.equal(feature.inputs.ci, 'release');
+  assert.ok(feature.inputs.ui_folders.includes('fronts/'));
+  assert.equal(feature.inputs.e2e_command, 'npm run test:e2e');
 });
 
 test('#791 this repository\'s Fix is fix in Remote mode', () => {

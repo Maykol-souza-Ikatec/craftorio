@@ -132,6 +132,7 @@ const CHECKED = [
   'packages/engine/engine/run/refactor-proposals-steps.js',
   'packages/engine/engine/run/release-steps.js',
   'packages/engine/engine/run/resume.js',
+  'packages/engine/engine/run/schema-text.js',
   'packages/engine/engine/run/secret-scan-step.js',
   'packages/engine/engine/run/security-rerun-step.js',
   'packages/engine/engine/run/sessions.js',

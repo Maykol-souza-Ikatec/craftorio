@@ -45,6 +45,8 @@
 // and the reviewer's simulated answer carries `security_findings: []` (empty unless asked, so the mock
 // never blocks on a security finding): 407.
 // #218: the e2e step selects the changed screens' suites (`--changed "<base>"` before the --grep).
+// #238: the developer's simulated answer carries its review tables (requirements, reuse) and
+// siblings_checked; #237's no_screens_reason only when a sequence asks: re-recorded, 407 events.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

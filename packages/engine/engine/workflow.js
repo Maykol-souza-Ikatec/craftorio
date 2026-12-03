@@ -92,6 +92,7 @@ const stepAgentLabel = (s) => (s.agents ? s.agents.join(' · ') : s.agent || nul
 
 // The machine steps whose output is all there is: type → method (run/plain-machine-steps.js)
 const { PLAIN_MACHINE_STEPS } = require('./run/plain-machine-steps');
+const { schemaText } = require('./run/schema-text');
 
 function newRunId() {
   const d = new Date();
@@ -789,7 +790,7 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
     if (extra) prompt += '\n\n---\n' + extra;
     if (schema) {
       prompt += '\n\n---\nAt the end of your response you MUST include a ```json block with an object that validates against this JSON Schema:\n```json\n'
-        + JSON.stringify(schema, null, 2) + '\n```\n'
+        + schemaText(schema) + '\n```\n'
         + Language.outputInstruction(this.agentsLanguageCode());
     }
     const hint = { stepId: step.id, visit, schema, agent: agentName, sequences: this.mockSequences };

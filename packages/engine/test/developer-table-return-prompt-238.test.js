@@ -43,3 +43,24 @@ for (const name of ['ai-development-local-hero.yaml', 'ai-development-remote-her
     assert.ok(prompt.includes('`shellArg` (packages/engine/engine/run/shell.js:12)'), 'the reuse list on a later turn');
   });
 }
+
+// the bundled feature workflow took #238 too (owner, 2026-12-03: Craftorio runs on feature.yaml)
+test("#238 feature.yaml: the table's way back keeps the first commit and lists the Warm Up's reuse items", () => {
+  const prompt = wayBackPrompt(loadWorkflow(path.join(ROOT, "workflows", "feature.yaml")));
+  assert.ok(prompt.includes("The gate shows the failing guard"), "the incomplete row");
+  assert.match(prompt, /Answer again in full/);
+  assert.ok(prompt.includes("commit_sha: def5678"));
+  assert.ok(prompt.includes("`shellArg` (packages/engine/engine/run/shell.js:12)"), "the reuse list on a later turn");
+});
+
+test("#238 feature.yaml: a table row with neither evidence nor reason goes back to develop once per round", () => {
+  const wf = loadWorkflow(path.join(ROOT, "workflows", "feature.yaml"));
+  const back = stepOf(wf, "develop").transitions.find((t) => /developer_table_gaps/.test(t.when || ""));
+  assert.ok(back, "the table way back");
+  assert.equal(back.goto, "develop");
+  assert.deepEqual(back.set, { table_returned: "yes" });
+  assert.ok(stepOf(wf, "develop").output_schema.required.includes("requirements"));
+  assert.ok(stepOf(wf, "develop").output_schema.required.includes("reuse"));
+  const resets = stepOf(wf, "code_review").transitions.filter((t) => t.goto === "develop" && t.set && t.set.table_returned === "no");
+  assert.ok(resets.length >= 2, "code_review's ways back reset the table");
+});

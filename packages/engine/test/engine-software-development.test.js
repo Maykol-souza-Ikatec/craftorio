@@ -18,6 +18,7 @@ test('#98: develop output_schema requires left_out, so an answer cannot skip it'
     const develop = wf.steps.find((s) => s.id === 'develop');
     const output = { branch: 'b', summary: 's', files_changed: [], test_notes: 't', committed: true };
     assert.match(validateSchema(output, develop.output_schema).join(), /left_out: required/, file);
-    assert.deepEqual(validateSchema({ ...output, left_out: [] }, develop.output_schema), [], file);
+    // #238: the review tables are required too
+    assert.deepEqual(validateSchema({ ...output, left_out: [], requirements: [], reuse: [] }, develop.output_schema), [], file);
   }
 });

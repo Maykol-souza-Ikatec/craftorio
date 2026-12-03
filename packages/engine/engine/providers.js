@@ -665,6 +665,19 @@ const MOCK_QUESTION = {
   default: 'off',
 };
 
+// The fields a simulated answer has only when a sequence asks for them (none otherwise):
+// - needs_human: { <step>: n } (#567): an ask_human step asks the owner on its first n visits;
+// - no_screens_reason: [text of visit 1, ...] (#237; '' none): a generated one would skip every
+//   "list your screens" return.
+/** @type {Record<string, (h: any) => any>} */
+const ASKED_ONLY = {
+  needs_human: (h) => (h.visit <= (+h.sequences?.needs_human?.[String(h.stepId).split(':')[0]] || 0) ? structuredClone(MOCK_QUESTION) : null),
+  no_screens_reason: (h) => {
+    const seq = h.sequences?.no_screens_reason;
+    return Array.isArray(seq) && seq.length ? String(seq[Math.min(h.visit - 1, seq.length - 1)] || '') : '';
+  },
+};
+
 // h.sequences (WorkflowRun's mockSequences) overrides the defaults per field
 function mockValue(s, key, h) {
   if (s.enum) {
@@ -688,9 +701,9 @@ function mockValue(s, key, h) {
       /** @type {Record<string, any>} */
       const o = {};
       for (const [k, ps] of Object.entries(s.properties || {})) {
-        // sequences.needs_human: { <step>: n } (#567): an ask_human step asks the owner on its first n visits
-        if (k === 'needs_human') {
-          if (h.visit <= (+h.sequences?.needs_human?.[String(h.stepId).split(':')[0]] || 0)) o[k] = structuredClone(MOCK_QUESTION);
+        if (k in ASKED_ONLY) {
+          const v = ASKED_ONLY[k](h);
+          if (v) o[k] = v;
           continue;
         }
         o[k] = mockValue(ps, k, h);

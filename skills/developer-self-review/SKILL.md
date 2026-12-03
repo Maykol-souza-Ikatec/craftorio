@@ -12,12 +12,11 @@ reads: [reuse-pass, bug-diagnosis]
 
 Before your last message, the reviewer's checks on your diff:
 1. **Reuse pass** (read the `reuse-pass` skill below): for every new function, constant, mapping
-   table or rule of your diff, search for an existing one and reuse it. Your summary carries the
-   reviewer's "reuse pass" line: what you searched, what you reused (or nothing found).
-2. **The issue's tasks, one by one**: list each task, Docs and Tests included, with the file(s) of
-   your diff that answer it. A task with no file goes to `left_out` with its reason, never "done"
-   (tasks of another step follow your prompt's `left_out` rule). Your summary never claims a task
-   the diff does not touch.
+   table or rule of your diff, search for an existing one and reuse it; your summary's "reuse
+   pass" line says what you searched and reused.
+2. **The issue's tasks, one by one** (Docs and Tests included), each with the file(s) of your diff
+   that answer it. A task with no file goes to `left_out` with its reason, never "done"; your
+   summary never claims a task the diff skips. Check the other readers and writers of data you changed.
 3. **A changeset** (#224, when `.changeset/` exists): a code change adds
    `.changeset/<slug>-<issue>.md`: each changed package with its bump (`patch` fix, `minor`
    feature, `major` breaking) and one user-facing line; tests or docs alone need none.

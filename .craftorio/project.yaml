@@ -4,12 +4,23 @@
 # the workspace (workflows/<name>.yaml there), never here.
 # #790 `default`: the project's default development workflow (a clone takes it). #791 `kinds`: the
 # workflow of each kind of issue; `fix` in Remote mode because `main` is protected (a pull request).
+# Owner, 2026-12-03: features run on the bundled `feature` workflow (Remote mode, the pull request;
+# CI on main and tags only, so the run hands the PR over without waiting), to try and improve the
+# default other people use. This repository's folders and commands go in as the kind's inputs. The
+# repository's own heroes stay listed, not the default.
 # #46 `products`: what is released apart, each with its own version, changelog and tag (docs/features/release.md).
 version: 1
 requires: ">=1.0"
-default: ai-development-remote-hero
+default: feature
 kinds:
-  feature: { name: ai-development-remote-hero }
+  feature:
+    name: feature
+    mode: remote
+    ci: release
+    e2e_command: "npm run test:e2e"
+    whole_test_command: "npm run test:affected"
+    ui_folders: [packages/ui-kit/, fronts/, apps/desktop/renderer/, apps/web/renderer/]
+    steps_folders: [features/steps, fronts/ai/features/steps, fronts/analyser/features/steps, fronts/build/features/steps, fronts/plan/features/steps]
   fix: { name: fix, mode: remote }
 products:
   - id: app
