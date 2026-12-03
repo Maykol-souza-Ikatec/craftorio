@@ -241,6 +241,7 @@ function selectWorkflow(file) {
   // a run id is not remembered: the default ("latest") is usually what is wanted next time;
   // nor is the main field: each run starts from an empty task (entries saved before included)
   const values = {};
+  state.projectInputs = {}; // #267: applyProjectHints fills the project's own values into the new fields
   for (const [key, def] of entries) values[key] = (def.type === 'run' || key === mainKey ? null : saved[key]) ?? def.default ?? '';
   // the other inputs: human labels and the control that fits each (workflow-inputs.js, #116)
   const field = ([key, def]) => WorkflowInputs.fieldHtml(key, def, { value: values[key], id: `in-${key}`, attrs: `name="${esc(key)}"`, context: values });
@@ -362,7 +363,9 @@ async function pastedImages() {
 // project, so the project's own language wins over them.
 function applyProjectHints() {
   const projectId = $('#project-select').value;
-  const hinted = state.wf && projectId ? WorkflowInputs.applyHints($('#drawer'), state.wf.inputs, projectId) : null;
+  // #267: the project's own workflow parameters win over the remembered values and the detected run defaults
+  const keep = window.applyProjectInputs?.(projectId) || [];
+  const hinted = state.wf && projectId ? WorkflowInputs.applyHints($('#drawer'), state.wf.inputs, projectId, { keep }) : null;
   // through window: the drawer's unit tests load this function on its own
   Promise.resolve(hinted).then(() => window.renderStartChecks?.());
   // #39: an issue run on a project with no repository has no platform to choose (the engine records `local`);
@@ -371,6 +374,26 @@ function applyProjectHints() {
   const platform = $('#drawer').querySelector('.wi-field[data-wi-key="git_platform"]');
   const project = state.projects.find((p) => p.id === projectId);
   if (platform) platform.hidden = !!project && !project.repo;
+}
+
+// #267: the chosen project's own values (Settings › Workflow parameters) for the `project: true` inputs of the
+// chosen workflow, by the kind it serves for that project (feature, fix, release), set in the fields the person
+// has not changed; a value the previous project set goes back to the workflow's default. The fields stay
+// editable: the run sends what they hold. Returns the keys the project set (applyHints' keep).
+function applyProjectInputs(projectId) {
+  const wf = state.wf;
+  const rec = wf && state.projects.find((p) => p.id === projectId);
+  const kind = rec?.workflowInputs && window.DefaultWorkflow?.kindOfFile(rec, rec.manifest, wf.file);
+  const own = Object.fromEntries(Object.entries((kind && rec.workflowInputs[kind]) || {})
+    .filter(([k, v]) => wf.inputs?.[k]?.project === true && v != null && v !== ''));
+  const drawer = $('#drawer');
+  const untouched = (k) => !drawer.querySelector(`.wi-field[data-wi-key="${k}"]`)?.dataset.wiTouched;
+  for (const k of Object.keys(state.projectInputs || {})) {
+    if (!(k in own) && untouched(k)) WorkflowInputs.set(drawer, k, wf.inputs?.[k]?.default ?? '', { touched: false });
+  }
+  for (const [k, v] of Object.entries(own)) if (untouched(k)) WorkflowInputs.set(drawer, k, v, { touched: false });
+  state.projectInputs = own;
+  return Object.keys(own);
 }
 
 // #50: the rule checks the run will use, once the project's hints are in the fields (applyProjectHints), and again as

@@ -105,6 +105,12 @@ fields (references between steps, agents, transitions, groups) are the named rul
   `inputs.x`, not `inputs.x == 'true'`. UI-only keys the engine ignores (#116, rendered by
   `packages/ui-kit/workflow-inputs.js`): `label` (else derived from the key), `options` (`{ value:
   label }` for an enum), `show_if` (`"mode == 'validated'"`: hidden while false, value kept).
+- An input's `project: true` (#267, a boolean the loader checks, `inputs.*.project` in
+  `field-rules.js`) makes it configurable per project: Project › Settings › Workflow parameters lists
+  it under its `group` (so give it one), and the project's value (`workflowInputs.<kind>` of the
+  project record) applies at the run start between the repository's `kinds.<kind>` and the run's
+  own inputs: workflow default → repository / detected → project → run (`resolveProjectInputs`,
+  `withProjectDefaults`). Per-run inputs (task, issue, repo_path, base_branch…) never carry it.
 - An input's `starts` (#29, `{ <value>: <step id> }`) picks the step a new run starts at for that
   value (the run's value, else the default), instead of the first step: `feature.yaml`'s
   `test_order: { starts: { code_first: warm_up } }`. `startStep` (`packages/shared/run-progress-model.js`)

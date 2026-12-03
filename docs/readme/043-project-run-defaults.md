@@ -7,6 +7,14 @@ workflow's defaults**. The dialog marks the fields filled from the project with 
 project" hint. On the CLI, `--project <id>` (or the project whose folder is `--repo`) picks the
 project.
 
+**The project's workflow parameters** (#267): the inputs a workflow marks `project: true` are set
+per kind in Project › Settings › Workflow parameters. For them the order is **the workflow's
+default → the repository (`.craftorio/project.yaml` `kinds.<kind>`) and what is detected in the
+project's files → this project's value → the run's own inputs** (`resolveProjectInputs`, which also
+returns each value's origin for the screen). The run start fills each such input the run left
+empty with the project's value, and the run's log says which ones it took ("Project settings:
+review=multi_model"). The Start panel opens with them, still editable.
+
 A roadmap item keeps only the inputs chosen for it (#785): what the owner changed in the Product
 Owner's recommendation or in the item's Edit form, or what the plan set on purpose (the Cost step's
 tests and screenshots). A value equal to the one shown anyway is not saved, and neither is an empty

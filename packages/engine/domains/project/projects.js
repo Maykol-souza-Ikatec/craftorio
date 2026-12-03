@@ -314,6 +314,22 @@ function patchDocs(next, patch, dir, id) {
   else delete next.docs;
 }
 
+/** The project's on/off settings of `patch` applied to `next` (updateProject). */
+function patchFlags(next, patch) {
+  // #138: a new issue the Product Owner registers joins the existing epic it matches clearly, with no extra click
+  // #472: the dependency install of a run skips the packages' scripts (--ignore-scripts)
+  // #554: the repository's copy of a workflow runs even when the workspace holds the owner's edited copy
+  // #810: a merge from the app (the PR monitor's card) deletes the merged branch
+  for (const key of [
+    'autoEpic',
+    'deleteBranchAfterMerge',
+    'ignoreInstallScripts',
+    'preferRepositoryWorkflows',
+  ]) {
+    if (patch[key] !== undefined) next[key] = !!patch[key];
+  }
+}
+
 /**
  * The project record with `patch` applied. #267: `workflowsOf(next)` → { <kind>: { inputs } }, the project's
  * workflow of each kind, which `patch.workflowInputs` is cleaned against (none given: nothing is kept).
@@ -324,14 +340,7 @@ function updateProject(dir, id, patch, { workflowsOf = null } = {}) {
   if (patch.name !== undefined) next.name = String(patch.name).trim() || cur.name;
   if (patch.description !== undefined) next.description = String(patch.description).trim();
   if (patch.repo !== undefined) next.repo = String(patch.repo).trim() || null;
-  // #138: a new issue the Product Owner registers joins the existing epic it matches clearly, with no extra click
-  if (patch.autoEpic !== undefined) next.autoEpic = !!patch.autoEpic;
-  // #472: the dependency install of a run skips the packages' scripts (--ignore-scripts)
-  if (patch.ignoreInstallScripts !== undefined) next.ignoreInstallScripts = !!patch.ignoreInstallScripts;
-  // #554: the repository's copy of a workflow runs even when the workspace holds the owner's edited copy
-  if (patch.preferRepositoryWorkflows !== undefined) next.preferRepositoryWorkflows = !!patch.preferRepositoryWorkflows;
-  // #810: a merge from the app (the PR monitor's card) deletes the merged branch
-  if (patch.deleteBranchAfterMerge !== undefined) next.deleteBranchAfterMerge = !!patch.deleteBranchAfterMerge;
+  patchFlags(next, patch);
   // how to run a run's worktree from a gate (Run locally); overrides the workflow's orchestrator.local_preview
   if (patch.localPreview !== undefined) next.localPreview = cleanLocalPreview(patch.localPreview);
   // the fingerprint of the declared run command the owner confirmed (#115): a changed one asks again
