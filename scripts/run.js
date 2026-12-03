@@ -11,7 +11,7 @@
 // --mock-ask <step>: in mock mode, that ask_human step asks the owner once (mockSequences.needs_human).
 // --project <id> (#735): the workspace project the run is for (else the one whose folder is --repo):
 // its run defaults (packages/engine/domains/project/project-run-defaults.js) fill the inputs not given, then
-// (#267) its workflow parameters of the file's kind (seed-runs.js projectParams), printed as "Project settings: …".
+// (#267) its workflow parameters of the file's kind (seed-runs.js overlayParams, the app's rule), printed as "Project settings: …".
 // Settings apply like in an app run (#862): memory guard, idle warning, models, fallbacks, accounts,
 // language and test workers come from packages/engine/engine/run-settings.js, shared with the app.
 // #7: the run owns its folder like an app run: runs/<id>/owner.json (pid, host, heartbeat), removed
@@ -49,7 +49,8 @@ const {
   savedProfile,
 } = require('@craftorio/engine/domains/project/project-run-defaults');
 const {
-  projectParams,
+  givenOnly,
+  overlayParams,
   seedsRoot,
 } = require('@craftorio/engine/service/seed-runs');
 const { loadWorkflow } = require('@craftorio/engine/engine/workflow');
@@ -91,12 +92,10 @@ function withProjectDefaults(file, typed, project) {
   const { values, sources } = resolveRunInputs({ typed, project: defaults, workflow: wf });
   const inputs = { ...typed };
   for (const [k, v] of Object.entries(values)) if (sources[k] === 'project') inputs[k] = v;
-  // #267: the project's workflow parameters of the file's kind (Settings), under what the command line gave
-  const given = Object.fromEntries(Object.entries(typed || {}).filter(([, v]) => v !== undefined && v !== null && v !== ''));
-  const params = projectParams(project, { file: path.basename(file), wf, typed: given, detected: defaults });
-  for (const [k, v] of Object.entries(params.values)) if (params.origins[k] !== 'run' && params.origins[k] !== 'workflow') inputs[k] = v;
-  const own = Object.keys(params.values).filter((k) => params.origins[k] === 'project');
-  if (own.length) console.log(`Project settings: ${own.map((k) => `${k}=${params.values[k]}`).join(', ')}`);
+  // #267: the project's workflow parameters of the file's kind (Settings), under what the command line gave (the app's rule)
+  const notices = [];
+  overlayParams({ project, wf }, { file: path.basename(file), inputs, typed: givenOnly(typed), detected: defaults, notices });
+  for (const n of notices) console.log(n.message);
   return inputs;
 }
 

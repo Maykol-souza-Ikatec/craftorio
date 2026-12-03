@@ -39,6 +39,8 @@ const { withProjectParams } = require('../seed-runs');
 const { isRelease } = require('@craftorio/shared/roadmap-model');
 
 const RELEASE_WORKFLOW = 'release.yaml';
+// #267: the release inputs releaseInputs reads from the project's files (a detected value, not the run's own)
+const DETECTED_RELEASE_INPUTS = ['e2e_lanes', 'e2e_suite', 'exploratory_suite'];
 
 // The discovery card store (packages/engine/domains/discovery/discovery.js, #256), or null in a checkout that does not have it
 // (it was written in parallel with #260): without the store there is no card to mark.
@@ -331,9 +333,14 @@ module.exports = (ctx) => {
     const wf = loadWorkflow(ctx.projectWorkflowFile(project.id, RELEASE_WORKFLOW));
     const line = waitingLine(project.id);
     const name = String(version || '').trim() || line?.name || '';
-    // #267: the project's workflow parameters of the release kind over what the release sets itself
+    // #267: what the release sets itself (task, version, history, product, base, paths) wins over the project's
+    // release parameters; the suites it reads from the project's files are a detected value, replaced by this
+    // project's or the repository's value only
     const notices = [];
-    const inputs = withProjectParams(ctx, { file: RELEASE_WORKFLOW, inputs: releaseInputs(wf, project, name), projectId: project.id, notices });
+    const own = releaseInputs(wf, project, name);
+    const computed = Object.keys(own).filter((k) => DETECTED_RELEASE_INPUTS.includes(k));
+    const run = Object.fromEntries(Object.entries(own).filter(([k]) => !computed.includes(k)));
+    const inputs = withProjectParams(ctx, { file: RELEASE_WORKFLOW, inputs: own, projectId: project.id, run, computed, notices });
     const started = await ctx.startWorkflowRun({ file: RELEASE_WORKFLOW, inputs, mock: !!simulated, projectId: project.id, notices });
     if (line && line.name === name && !!simulated === !!roadmaps.readRoadmap(ws.backlog, project.id).simulated) {
       roadmaps.takeRelease(ws.backlog, project.id, line.stage, started.runId);

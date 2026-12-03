@@ -273,7 +273,7 @@
   function fillsText(p, kind, value) {
     const wf = workflowOf(p, kind === 'ci' ? 'feature' : kind);
     const items = fillsOf(p, kind, value).filter(([k], i, all) => all.findIndex(([, key]) => key === all[i][1]) === i)
-      .map(([k, key, v]) => { const def = workflowOf(p, k).inputs[key]; return `<b>${esc(labelOf(key, def))}:${esc(optionText(def, v))}</b>`; });
+      .map(([k, key, v]) => { const def = workflowOf(p, k).inputs[key]; return `<b>${esc(labelOf(key, def))}: ${esc(optionText(def, v))}</b>`; });
     const target = wf ? ` → <span class="mono">${esc(fileOf(wf))}</span>` : '';
     if (kind === 'release') return `${esc(t('project.settings_fills_release', { value: t(M().CHOICES.release[value] || '') }))}${target}`;
     return items.length ? `${esc(t('project.settings_fills'))} ${items.join(' · ')}${target}` : `${esc(t('project.settings_fills_nothing'))}${target}`;
@@ -314,7 +314,7 @@
         const def = wf?.inputs?.[key] || {};
         const was = Object.hasOwn(a, key) ? optionText(def, a[key]) : t('project.settings_origin_default_short');
         const now = Object.hasOwn(b, key) ? optionText(def, b[key]) : t('project.settings_origin_default_short');
-        out.push({ kind, text: `${kindLabel(kind)} · ${labelOf(key, def)}:${was} → ${now}` });
+        out.push({ kind, text: `${kindLabel(kind)} · ${labelOf(key, def)}: ${was} → ${now}` });
       }
     }
     for (const [kind, v] of Object.entries(cur.picks)) {

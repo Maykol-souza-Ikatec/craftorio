@@ -202,13 +202,15 @@ function withProjectDefaults(ctx, { file, inputs, projectId, notices = null }) {
  * #267: the `project: true` layer alone, for a start whose inputs already hold the run defaults (the roadmap's
  * backlog.runInputs, a release's, the Monitor's and a PR fix's own inputs): `run` is what the item or the start
  * itself set (those win), never the run defaults merged in; `notices` gets the log line naming the project values.
+ * `computed`: the keys of `inputs` the start read from the project's files (a release's suites): a detected
+ * value, so only this project's or the repository's value replaces it.
  * @param {any} ctx
- * @param {{ file: string, inputs: Record<string, any>, projectId: string, run?: Record<string, any>, notices?: any[] | null }} opts
+ * @param {{ file: string, inputs: Record<string, any>, projectId: string, run?: Record<string, any>, computed?: string[], notices?: any[] | null }} opts
  */
-function withProjectParams(ctx, { file, inputs, projectId, run = inputs, notices = null }) {
+function withProjectParams(ctx, { file, inputs, projectId, run = inputs, computed = [], notices = null }) {
   const read = projectRead(ctx, projectId, file);
   if (!read) return inputs;
-  return overlayParams(read, { file, inputs: { ...inputs }, typed: givenOnly(run), detected: runDefaultsNow(ctx, read.project), notices });
+  return overlayParams(read, { file, inputs: { ...inputs }, typed: givenOnly(run), detected: runDefaultsNow(ctx, read.project), computed, notices });
 }
 
 const givenOnly = (inputs) => Object.fromEntries(Object.entries(inputs || {}).filter(([, v]) => v !== undefined && v !== null && v !== ''));
@@ -223,10 +225,20 @@ function projectRead(ctx, projectId, file) {
   } catch { return null; }
 }
 
-// the `project: true` values over `inputs` (a run's own value and the workflow's default left), and the log line
-function overlayParams({ project, wf }, { file, inputs, typed, detected, notices }) {
+/**
+ * #267: the `project: true` values over `inputs` (a run's own value and the workflow's default left; a `computed`
+ * key only under this project's or the repository's value), and the log line in `notices` (scripts/run.js prints it).
+ * @param {{ project: any, wf: any }} read
+ * @param {{ file: string, inputs: Record<string, any>, typed: Record<string, any>, detected: any, computed?: string[], notices?: any[] | null }} opts
+ */
+function overlayParams({ project, wf }, { file, inputs, typed, detected, computed = [], notices }) {
   const params = projectParams(project, { file, wf, typed, detected });
-  for (const [k, v] of Object.entries(params.values)) if (params.origins[k] !== 'run' && params.origins[k] !== 'workflow') inputs[k] = v;
+  const set = (k) => {
+    const origin = params.origins[k];
+    if (computed.includes(k)) return origin === 'project' || origin === 'repository';
+    return origin !== 'run' && origin !== 'workflow';
+  };
+  for (const [k, v] of Object.entries(params.values)) if (set(k)) inputs[k] = v;
   const own = Object.keys(params.values).filter((k) => params.origins[k] === 'project');
   if (own.length && Array.isArray(notices)) notices.push({ level: 'info', message: `Project settings: ${own.map((k) => `${k}=${params.values[k]}`).join(', ')}` });
   return inputs;
@@ -289,6 +301,8 @@ module.exports = {
   commitsSince,
   estimateSeed,
   git,
+  givenOnly,
+  overlayParams,
   productOwnerWorkflows,
   projectKindWorkflows,
   projectListing,
