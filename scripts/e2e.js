@@ -25,7 +25,8 @@
 //                                                 (roadmap) stands for all its sub-suites (#221)
 // The added tags join the `--grep` that follows (or make one: `<suites>|@smoke`).
 //   node scripts/e2e.js --all-lanes               every lane: CRAFTORIO_E2E_SLOW=1 and CRAFTORIO_E2E_WEBGL=1
-//                                                 (the @slow and @webgl scenarios, out by default; release, night)
+//                                                 (the @slow and @webgl scenarios, out by default; release, night);
+//                                                 the @webgl lane builds the 3D bundles first (scripts/build-3d.js)
 // The binaries are node_modules/.bin's, run through runShim (packages/engine/domains/machine/shell.js: a .cmd shim on Windows needs cmd.exe, #218).
 
 'use strict';
@@ -42,6 +43,7 @@ const {
   suiteLines,
   suiteSizes,
 } = require('./e2e-screens');
+const { build: build3d } = require('./build-3d');
 const { readSuites } = require('./e2e-inventory');
 const { DEFAULT_RESULTS, tableOf } = require('./exploratory/report');
 const { fronts } = require('./source-tree');
@@ -135,6 +137,12 @@ async function main(argv = process.argv.slice(2)) {
   // the exploratory suite prints its table per battery code (scripts/exploratory/report.js) after
   // Playwright, so the release step's log and its fix prompt carry it; an earlier report never stands in
   if (exploratory) fs.rmSync(DEFAULT_RESULTS, { force: true });
+  // the @webgl scenarios (the run's 3D view, the project city) load generated/*.js, which only npm's prepare /
+  // prestart / prebuild hooks build: a worktree whose node_modules came without install scripts (a run's shared
+  // dependency cache) has none, so the lane builds them from the current sources first (about a second each)
+  if (env.CRAFTORIO_E2E_WEBGL === '1') {
+    try { await build3d(); } catch (e) { console.error(`e2e: the 3D bundles could not be built: ${e.message}`); return 1; }
+  }
   const gen = await run('bddgen', [], env);
   if (gen !== 0) return gen;
   const code = await run('playwright', ['test', ...args], env);
