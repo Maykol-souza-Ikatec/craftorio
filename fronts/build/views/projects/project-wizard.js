@@ -66,7 +66,7 @@
 // Channels: onboarding:start / create / analyze / retry (packages/engine/service/channels/onboarding.js),
 // architecture:estimate and seeds:estimate (what the analyses may cost), and for the review architecture:city / facts / report,
 // architecture:createIssue (never runNow), the backlog and api.createDiscoveryCard (an Inbox idea).
-// window.ProjectWizard = { analyzing(projectId), close, open }: #846 analyzing is true while that project's onboarding clones or analyses it (ACTIVE, from onboarding:changed); the Start drawer then refuses analyze-project.
+// window.ProjectWizard = { analyzing(projectId), close, icons() (#267: the answers' icons, for the project settings), open }: #846 analyzing is true while that project's onboarding clones or analyses it (ACTIVE, from onboarding:changed); the Start drawer then refuses analyze-project.
 // Uses app.js globals (esc, t, showToast, errMsg), window.Actions and window.ProjectWizardCli.
 
 (function () {
@@ -993,6 +993,7 @@
   window.ProjectWizard = {
     analyzing: (projectId) => ACTIVE.includes(states.get(projectId)?.status),
     close,
+    icons: () => ANSWER_ICON, // #267: the project settings' Workflows rows draw the same tiles
     open,
   };
   window.Actions.register('openProjectWizard', (opts) => open(opts || {})); // Setup's First project step asks for it (setup.js)

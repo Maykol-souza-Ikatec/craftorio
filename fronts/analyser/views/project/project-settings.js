@@ -1,25 +1,51 @@
 /* global api, $, esc, t, state, errMsg, showToast, runAppCommandHtml */
-// #741: the one place to edit a project, on its page's Overview (project.js): the section "Project settings"
-// (data-testid="project-settings", a framed disclosure, closed unless asked: a card's Edit opens it,
-// openProject with { settings: true }). Its fields are what the old New / Edit project dialog had and what the
-// new-project wizard set: name, description, repository, folder (… picks one, api.pickFolder), base branch (the
-// project's run default base_branch, #735: empty follows the repository's default branch), what a roadmap does
-// when its local base is behind origin (#805, the run default base_behind: empty asks at Start), Local preview
-// (install / command / URL, with the command detected in the folder, #115: api.suggestLocalPreview, "Use it"),
-// the rule checks of a run (#50: "Run the project's checks" and "Check commands", the run default check_command,
-// `off` when unchecked; data-testid="project-check-commands" lists what was found in the folder),
-// "Install without scripts" (#472, data-testid="project-ignore-scripts") and "Prefer the repository's workflows"
-// (#554, data-testid="project-prefer-repository-workflows"), and where its SDLC documents live (#259:
-// data-testid="project-docs", this repository or another project's, with its folder data-testid="project-docs-folder").
-// The workflows (project-workflows.js) and the
-// ways of working (project-ways-of-working.js) stay where they are, on the same page. Save (project-settings-save)
-// sends api.updateProject once (the name and the folder are required), Cancel puts the saved values back;
-// nothing saves while typing. The page redraws on run events: the form is drawn again (and the folder's command
-// detected again) only when the project's saved fields changed, never while it has unsaved edits.
-// window.ProjectSettings.show(project, box, { open }). Uses app.js globals.
+// #741: the one place to edit a project, on its page's Settings tab (project.js, #project-settings-box).
+// #267: a page of five sections (data-testid="project-settings"), listed on the left (project-settings-menu, items
+// project-settings-nav-<id> with their summary project-settings-summary-<id>, the open one aria-current="page"; pills
+// on top at a narrow width, project-settings.css) beside the open section (project-settings-content,
+// project-settings-section-<id>), every section drawn, the others hidden:
+// - Workflows: a row per kind (settings-workflow-row-<kind>: feature, fix, release, ci) with the new-project wizard's
+//   tiles (settings-workflow-tile, aria-pressed); a tile is a shortcut that fills workflow parameters
+//   (settings-workflow-fills-<kind> says which: mode and test order, the CI parameter; release keeps its cadence in
+//   the project's workflow picks); how the work is documented (#633) and the project's workflows (#486,
+//   project-workflows.js, its #project-workflows box moved in);
+// - Workflow parameters: one tab per kind (params-kind-<kind>), the inputs its workflow marks `project: true`, read
+//   from the YAML (api.listWorkflows), grouped by `group` (data-param-group), enums as tiles
+//   (param-tile-<input>-<value>), `show_if` held over the values being chosen (WorkflowInputs.evalCondition); each
+//   value's origin (param-origin-<input>, data-origin workflow | repository | detected | project: RunInputs.
+//   resolveProjectInputs over the repository's kinds, the detected run defaults and this project's
+//   `workflowInputs`) and, on this project's own value, "Reset to default" (param-reset-<input>);
+// - Documents (#259: data-testid="project-docs", this repository or another project's, its folder project-docs-folder);
+// - General: name, description, repository, folder (… picks one, api.pickFolder), base branch (the run default
+//   base_branch, #735), what a roadmap does when its local base is behind origin (#805, base_behind);
+// - Advanced: Local preview (install / command / URL, the command detected in the folder, #115:
+//   api.suggestLocalPreview, "Use it"), the rule checks (#50: project-checks-on, project-checks, the run default
+//   check_command, `off` when unchecked; project-check-commands lists what the folder gives), "Install without
+//   scripts" (#472), "Prefer the repository's workflows" (#554) and "Delete the branch after the merge".
+// One save bar (project-settings-savebar, hidden without changes) lists each unsaved change (savebar-change):
+// Discard (project-settings-discard) puts every value back, Save (project-settings-save) sends api.updateProject once
+// (the name and the folder are required) with this project's workflow parameters of every kind; nothing saves while
+// clicking or typing. The page redraws on run events: drawn again only when the project's saved fields changed,
+// never while it has unsaved changes. window.ProjectSettings.show(project, box, { open }). Uses app.js globals.
 
 (function () {
-  let cur = null; // { id, dirty, detected (the suggestion "Use it" took) }
+  // { id, dirty (a field of the form), detected (the suggestion "Use it" took), sig, section, kind, saved / draft
+  // (workflowInputs), picks (a row's pick that fills nothing: the fix's tests, the release cadence) }
+  let cur = null;
+  let loaded = null; // { id, workflows, hints }: read once per project, kept across redraws
+  const SECTIONS = ['workflows', 'params', 'documents', 'general', 'advanced'];
+  const KINDS = () => window.DefaultWorkflow.SETTINGS_KINDS;
+  // the sections' icons (24px strokes, the frozen mockup's line icons)
+  const SECTION_ICON = {
+    workflows: 'M6 3v12M18 3a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM6 15a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM18 9a9 9 0 0 1-9 9',
+    params: 'M4 6h10M18 6h2M4 12h2M10 12h10M4 18h8M16 18h4M16 4v4M8 10v4M14 16v4',
+    documents: 'M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h6',
+    general: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.2 2.2M16.9 16.9l2.2 2.2M4.9 19.1l2.2-2.2M16.9 7.1l2.2-2.2',
+    advanced: 'M4 17l6-5-6-5M12 19h8',
+  };
+  const svg = (d, size = 16, box = 24) => `<svg aria-hidden="true" viewBox="0 0 ${box} ${box}" width="${size}" height="${size}"><path d="${d}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  const clone = (v) => JSON.parse(JSON.stringify(v || {}));
+  const same = (a, b) => String(a ?? '') === String(b ?? '');
 
   const field = (id, label, value, opts = {}) => `<div class="field">
       <label for="${id}">${esc(label)}${opts.optional ? ` <span class="muted">${esc(t('projects.optional'))}</span>` : ''}</label>
@@ -80,9 +106,7 @@
   }
 
   // #50: what the folder gives (the saved analysis' command, else the script or the tools found in it)
-  async function showChecks(p) {
-    let hints = null;
-    try { hints = await api.projectInputHints?.(p.id); } catch { /* an unreadable folder: said below */ }
+  function showChecks(p, hints) {
     const box = $('#ps-checks-found');
     if (!box || cur?.id !== p.id) return;
     const defaults = hints?.runDefaults;
@@ -96,41 +120,308 @@
     return $('#ps-checks-on')?.checked === false ? 'off' : val('#ps-checks') || null;
   }
 
-  function markup(p, open) {
+  // ---- #267: the workflow parameters of each kind ------------------------------------------------------------
+
+  const kindLabel = (kind) => t(`project.settings_kind_${kind}`);
+  // the kind's workflow entry (its name from the project, the manifest, the picks; release by its name), or null
+  function workflowOf(p, kind) {
+    const name = window.DefaultWorkflow.kindWorkflowName(p, p.manifest, kind);
+    if (!name || !loaded?.workflows) return null;
+    const bare = (w) => String(w?.file || w?.name || '').replace(/^.*[\\/]/, '').replace(/\.ya?ml$/i, '');
+    return loaded.workflows.find((w) => bare(w) === name && !w.error) || null;
+  }
+  const fileOf = (wf) => String(wf?.file || `${wf?.name || ''}.yaml`).replace(/^.*[\\/]/, '');
+  const projectInputs = (wf) => Object.entries(wf?.inputs || {}).filter(([, def]) => def?.project === true);
+
+  // the values of a kind and their origins, with this project's draft (mine) or without it (the reset's value);
+  // a detected value that is the workflow's own default says "workflow"
+  function resolved(p, kind, mine = true) {
+    const wf = workflowOf(p, kind);
+    if (!wf) return { values: {}, origins: {} };
+    const out = window.RunInputs.resolveProjectInputs({
+      workflow: wf, kind, repository: p.manifest?.kinds || {}, detected: loaded?.hints?.runDefaults || {},
+      project: mine ? { workflowInputs: cur.draft } : {},
+    });
+    for (const [k, origin] of Object.entries(out.origins)) {
+      if (origin === 'detected' && same(out.values[k], wf.inputs[k].default)) out.origins[k] = 'workflow';
+    }
+    return out;
+  }
+
+  const optionText = (def, v) => (Array.isArray(def?.enum) || def?.options ? window.WorkflowInputs.optionLabel(def, v) : String(v ?? ''));
+
+  function setDraft(kind, key, value) {
+    cur.draft = { ...cur.draft, [kind]: { ...(cur.draft[kind] || {}), [key]: value } };
+  }
+  function resetDraft(kind, key) {
+    const own = { ...(cur.draft[kind] || {}) };
+    delete own[key];
+    cur.draft = { ...cur.draft, [kind]: own };
+    if (!Object.keys(own).length) delete cur.draft[kind];
+  }
+
+  function paramHtml(p, kind, wf, key, def, { values, origins }) {
+    const value = values[key];
+    const origin = origins[key] || 'workflow';
+    const shown = !def.show_if || window.WorkflowInputs.evalCondition(def.show_if, values);
+    const label = def.label || key;
+    const choices = Array.isArray(def.enum) ? def.enum : def.type === 'boolean' ? [true, false] : null;
+    const control = choices && !def.multiple
+      ? `<div class="ps-tiles" role="group" aria-label="${esc(label)}">${choices.map((v) => `<button type="button" class="ps-tile" data-ps-act="param" data-kind="${esc(kind)}" data-key="${esc(key)}" data-value="${esc(v)}" data-testid="param-tile-${esc(key)}-${esc(v)}" aria-pressed="${same(v, value)}">${esc(def.type === 'boolean' && !def.options ? t(v ? 'project.settings_yes' : 'project.settings_no') : optionText(def, v))}</button>`).join('')}</div>`
+      : `<input type="text" id="ps-param-${esc(kind)}-${esc(key)}" data-ps-input="${esc(key)}" data-kind="${esc(kind)}" aria-label="${esc(label)}" value="${esc(Array.isArray(value) ? value.join(', ') : value ?? '')}" />`;
+    const fallback = def.default === undefined || def.default === '' ? '' : `<span class="muted small">${esc(t('project.settings_origin_default', { file: fileOf(wf), value: optionText(def, def.default) }))}</span>`;
+    const reset = origin === 'project'
+      ? `<button type="button" class="btn sm ghost" data-ps-act="reset" data-kind="${esc(kind)}" data-key="${esc(key)}" data-testid="param-reset-${esc(key)}">${esc(t('project.settings_reset'))}</button>` : '';
+    return `<div class="ps-param" data-testid="workflow-param-${esc(key)}"${shown ? '' : ' hidden'}>
+        <div class="ps-param-name"><b>${esc(label)}</b>${def.help ? `<p class="muted small">${esc(def.help)}</p>` : ''}</div>
+        <div class="ps-param-val">${control}
+          <div class="ps-origin-line"><span class="badge ps-origin" data-origin="${origin}" data-testid="param-origin-${esc(key)}">${esc(t(`project.settings_origin_${origin}`))}</span>${fallback}${reset}</div>
+        </div>
+      </div>`;
+  }
+
+  function paramsBody(p) {
+    const kind = cur.kind;
+    if (!loaded?.workflows) return `<p class="muted small">${esc(t('project.settings_params_loading'))}</p>`;
+    if (kind === 'ci') return `<p class="muted small ps-empty">${esc(t('project.settings_params_ci'))}</p>`;
+    const wf = workflowOf(p, kind);
+    if (!wf) return `<p class="muted small ps-empty">${esc(t('project.settings_params_missing'))}</p>`;
+    const inputs = projectInputs(wf);
+    if (!inputs.length) return `<p class="muted small ps-empty">${esc(t('project.settings_params_none', { file: fileOf(wf) }))}</p>`;
+    const res = resolved(p, kind);
+    const groups = [...new Set(inputs.map(([, def]) => def.group || ''))];
+    return groups.map((g) => `<div class="ps-group" data-param-group="${esc(g)}">${g ? `<h4>${esc(g)}</h4>` : ''}
+        ${inputs.filter(([, def]) => (def.group || '') === g).map(([key, def]) => paramHtml(p, kind, wf, key, def, res)).join('')}</div>`).join('');
+  }
+
+  function paramsSection(p) {
+    const tabs = KINDS().map((kind) => {
+      const wf = workflowOf(p, kind);
+      return `<button type="button" class="ps-kind-tab${cur.kind === kind ? ' active' : ''}" role="tab" aria-selected="${cur.kind === kind}" aria-label="${esc(kindLabel(kind))}" data-ps-act="kind" data-kind="${kind}" data-testid="params-kind-${kind}"${wf ? ` title="${esc(fileOf(wf))}"` : ''}>${esc(kindLabel(kind))}${wf ? ` <span class="mono muted">${esc(fileOf(wf))}</span>` : ''}${changedKinds().includes(kind) ? '<span class="ps-dot" aria-hidden="true"></span>' : ''}</button>`;
+    }).join('');
+    return `<ol class="ps-chain" aria-label="${esc(t('project.settings_chain'))}">${['workflow', 'repository', 'project', 'run'].map((o) => `<li>${esc(t(`project.settings_chain_${o}`))}</li>`).join('')}</ol>
+      <div class="ps-kind-tabs" role="tablist" aria-label="${esc(t('project.settings_param_kinds'))}">${tabs}</div>
+      <div class="ps-params" role="tabpanel">${paramsBody(p)}</div>`;
+  }
+
+  // ---- #267: the Workflows rows: the wizard's tiles, a shortcut to the parameters ------------------------------
+
+  const M = () => window.OnboardingModel;
+  const valueOf = (p, kind, key) => resolved(p, kind).values[key];
+  const savedPick = (p, kind) => {
+    const name = kind === 'ci' ? null : window.DefaultWorkflow.kindWorkflowName(p, p.manifest, kind);
+    return (p.workflows || []).find((w) => w?.name === name)?.variant || null;
+  };
+  // the row's choices (fork variants only for a fork) and the picked one, from the values being chosen
+  function rowOf(p, kind) {
+    const C = M().CHOICES;
+    const fork = !!p.fork?.url;
+    const variants = (choices) => Object.entries(choices).filter(([v]) => fork === v.startsWith('fork-'));
+    if (kind === 'release') return { choices: Object.entries(C.release), value: cur.picks.release || savedPick(p, 'release') || 'milestone' };
+    if (kind === 'ci') return { choices: Object.entries(C.ci), value: valueOf(p, 'feature', 'ci') || valueOf(p, 'fix', 'ci') || null };
+    const mode = valueOf(p, kind, 'mode') || window.DefaultWorkflow.kindEntry(p, p.manifest, kind).inputs.mode || 'local';
+    const order = kind === 'feature' ? valueOf(p, 'feature', 'test_order') : null;
+    const tests = order ? (order === 'code_first' ? 'code' : 'e2e') : String(cur.picks[kind] || savedPick(p, kind) || 'e2e').replace(/^.*-/, '');
+    return { choices: variants(C[kind]), value: `${mode}-${tests}` };
+  }
+  // what a pick fills: [kind, key, value] of the parameters it sets
+  function fillsOf(p, kind, value) {
+    const has = (k, key) => !!workflowOf(p, k)?.inputs?.[key];
+    if (kind === 'ci') return ['feature', 'fix'].filter((k) => has(k, 'ci')).map((k) => [k, 'ci', value]);
+    if (kind === 'release') return [];
+    const out = [];
+    const mode = window.DefaultWorkflow.modeOfVariant(value);
+    if (mode && has(kind, 'mode')) out.push([kind, 'mode', mode]);
+    const order = window.DefaultWorkflow.variantTestOrder(value);
+    if (order && has(kind, 'test_order')) out.push([kind, 'test_order', order]);
+    return out;
+  }
+  function fillsText(p, kind, value) {
+    const wf = workflowOf(p, kind === 'ci' ? 'feature' : kind);
+    const items = fillsOf(p, kind, value).filter(([k], i, all) => all.findIndex(([, key]) => key === all[i][1]) === i)
+      .map(([k, key, v]) => { const def = workflowOf(p, k).inputs[key]; return `<b>${esc(def.label || key)}: ${esc(optionText(def, v))}</b>`; });
+    const target = wf ? ` → <span class="mono">${esc(fileOf(wf))}</span>` : '';
+    if (kind === 'release') return `${esc(t('project.settings_fills_release', { value: t(M().CHOICES.release[value] || '') }))}${target}`;
+    return items.length ? `${esc(t('project.settings_fills'))} ${items.join(' · ')}${target}` : `${esc(t('project.settings_fills_nothing'))}${target}`;
+  }
+  function workflowRow(p, kind) {
+    const icons = window.ProjectWizard?.icons?.() || {};
+    const { choices, value } = rowOf(p, kind);
+    const iconOf = (v) => (kind === 'release' || kind === 'ci' ? icons[kind]?.[v] : icons.tests?.[String(v).endsWith('e2e') ? 'e2e' : 'code']) || '';
+    const tile = ([v, key]) => {
+      const label = t(key);
+      const [title, ...rest] = label.split(' · ');
+      return `<button type="button" class="wizard-workflow-tile" title="${esc(label)}" data-ps-act="pick" data-kind="${kind}" data-value="${esc(v)}" data-testid="settings-workflow-tile" aria-pressed="${v === value}">
+          <span class="wizard-tile-icon" aria-hidden="true">${svg(iconOf(v), 16, 16)}</span>
+          <span class="wizard-tile-title">${esc(title)}</span>${rest.length ? `<span class="wizard-tile-text">${esc(rest.join(' · '))}</span>` : ''}</button>`;
+    };
+    return `<div class="ps-kind" data-testid="settings-workflow-row-${kind}">
+        <h4>${esc(kindLabel(kind))}</h4>
+        <div class="ps-kind-body">
+          <div class="wizard-workflow-tiles" role="group" aria-label="${esc(kindLabel(kind))}" data-count="${choices.length}">${choices.map(tile).join('')}</div>
+          <p class="muted small ps-fills" data-testid="settings-workflow-fills-${kind}">${fillsText(p, kind, value)}</p>
+        </div>
+      </div>`;
+  }
+  function workflowsBody(p) {
+    if (!loaded?.workflows) return `<p class="muted small">${esc(t('project.settings_params_loading'))}</p>`;
+    return KINDS().map((kind) => workflowRow(p, kind)).join('');
+  }
+  // #633: how the work is documented; Standard and Full are not ready yet (the wizard's rule): Light only
+  const workModel = (p) => `<div class="ps-block"><h4>${esc(t('onboarding.work_model_title'))}</h4>
+      <div class="wizard-workflow-tiles" role="group" aria-label="${esc(t('onboarding.work_model_title'))}">${M().WORK_MODELS.map((m) => `<button type="button" class="wizard-workflow-tile" aria-pressed="${(p.workModel || M().DEFAULT_WORK_MODEL) === m}"${m === 'light' ? '' : ' disabled'}>
+        <span class="wizard-tile-title">${esc(t(`onboarding.work_model_${m}`))}${m === 'light' ? '' : ` <span class="badge">${esc(t('onboarding.coming_soon'))}</span>`}</span><span class="wizard-tile-text">${esc(t(`onboarding.work_model_${m}_text`))}</span></button>`).join('')}</div></div>`;
+
+  // ---- the unsaved changes and the summaries --------------------------------------------------------------------
+
+  function changes(p) {
+    const out = [];
+    for (const kind of KINDS()) {
+      const wf = workflowOf(p, kind);
+      const a = cur.saved[kind] || {};
+      const b = cur.draft[kind] || {};
+      for (const key of [...new Set([...Object.keys(a), ...Object.keys(b)])]) {
+        if (same(a[key], b[key]) && Object.hasOwn(a, key) === Object.hasOwn(b, key)) continue;
+        const def = wf?.inputs?.[key] || {};
+        const was = Object.hasOwn(a, key) ? optionText(def, a[key]) : t('project.settings_origin_default_short');
+        const now = Object.hasOwn(b, key) ? optionText(def, b[key]) : t('project.settings_origin_default_short');
+        out.push({ kind, text: `${kindLabel(kind)} · ${def.label || key}: ${was} → ${now}` });
+      }
+    }
+    for (const [kind, v] of Object.entries(cur.picks)) {
+      if (v && v !== (savedPick(p, kind) || (kind === 'release' ? 'milestone' : null))) out.push({ kind, text: `${kindLabel(kind)} · ${t(M().CHOICES[kind]?.[v] || '') || v}` });
+    }
+    if (cur.dirty) out.push({ kind: null, text: t('project.settings_change_fields') });
+    return out;
+  }
+  const changedKinds = () => (cur && loaded ? changes(cur.p).map((c) => c.kind).filter(Boolean) : []);
+
+  function summaryOf(p, id) {
+    if (id === 'workflows') {
+      const f = loaded?.workflows ? rowOf(p, 'feature') : null;
+      const feature = f ? t(M().CHOICES.feature[f.value] || '') || f.value : '…';
+      return t('project.settings_summary_workflows', { feature, model: t(`onboarding.work_model_${p.workModel || M().DEFAULT_WORK_MODEL}`) });
+    }
+    if (id === 'params') {
+      const wf = workflowOf(p, 'feature');
+      if (!wf) return t('project.settings_params_loading');
+      const count = (origin) => KINDS().reduce((n, kind) => n + Object.values(resolved(p, kind).origins).filter((o) => o === origin).length, 0);
+      return t('project.settings_summary_params', { file: fileOf(wf), mine: count('project'), repo: count('repository') });
+    }
+    if (id === 'documents') {
+      const folder = p.docs?.folder || 'docs/work';
+      const other = p.docs?.mode === 'repo' ? (state.projects || []).find((x) => x.id === p.docs.project) : null;
+      return other ? `${other.name || other.id} · ${folder}` : t('project.settings_summary_docs_here', { folder });
+    }
+    if (id === 'general') {
+      const where = String(p.repo || p.folder || '').replace(/^https?:\/\/[^/]+\//, '').replace(/\.git$/, '');
+      return `${where} · ${p.runDefaults?.base_branch || t('project.settings_summary_default_branch')}`;
+    }
+    const onOff = (on) => t(on ? 'project.settings_on' : 'project.settings_off');
+    return t('project.settings_summary_advanced', { preview: onOff(!!p.localPreview?.command), checks: onOff(!checksAreOff(p)) });
+  }
+
+  const menu = (p) => SECTIONS.map((id) => `<button type="button" class="ps-nav-item${cur.section === id ? ' active' : ''}" data-ps-act="section" data-section="${id}" data-testid="project-settings-nav-${id}"${cur.section === id ? ' aria-current="page"' : ''}>
+      <span class="ps-nav-icon">${svg(SECTION_ICON[id])}</span><b>${esc(t(`project.settings_section_${id}`))}</b>
+      <span class="ps-nav-summary muted small" data-testid="project-settings-summary-${id}">${esc(summaryOf(p, id))}</span></button>`).join('');
+
+  const section = (id, body) => `<section class="ps-sec${cur.section === id ? '' : ' hidden'}" id="ps-sec-${id}" data-testid="project-settings-section-${id}" aria-labelledby="ps-h-${id}">
+      <div class="ps-sec-head"><h3 id="ps-h-${id}">${esc(t(`project.settings_section_${id}`))}</h3><p class="muted small">${esc(t(`project.settings_lead_${id}`))}</p></div>
+      ${body}
+    </section>`;
+
+  function markup(p) {
     const lp = p.localPreview || {};
-    return `<details class="pr-settings panel" data-testid="project-settings"${open ? ' open' : ''}>
-      <summary><b>${esc(t('project.settings'))}</b> <span class="muted small">${esc(t('project.settings_hint'))}</span></summary>
-      <form id="ps-form" class="pr-settings-form" novalidate>
-        <div class="pr-settings-grid">
-          ${field('ps-name', t('projects.name'), p.name)}
-          ${field('ps-description', t('projects.description'), p.description, { optional: true })}
-          ${field('ps-repo', t('projects.git_repository'), p.repo, { optional: true, placeholder: t('projects.https_github_com_owner_repo_git') })}
-          ${field('ps-folder', t('projects.folder_2'), p.folder, { row: `<button type="button" id="ps-pick" class="btn sm" aria-label="${esc(t('project.settings_pick_folder'))}">…</button>` })}
-          ${field('ps-base', t('project.settings_base_branch'), p.runDefaults?.base_branch, { optional: true, hint: t('project.settings_base_branch_hint') })}
-          ${baseBehind(p.runDefaults?.base_behind)}
-          ${documents(p)}
+    return `<div class="ps-page panel" data-testid="project-settings" aria-label="${esc(t('project.settings'))}">
+      <form id="ps-form" class="ps-layout" novalidate>
+        <nav id="ps-menu" class="ps-menu" data-testid="project-settings-menu" aria-label="${esc(t('project.settings_sections'))}">${menu(p)}</nav>
+        <div class="ps-content" data-testid="project-settings-content">
+          ${section('workflows', `<div id="ps-workflows">${workflowsBody(p)}</div>${workModel(p)}<div id="ps-project-workflows" class="ps-block"></div>`)}
+          ${section('params', `<div id="ps-params">${paramsSection(p)}</div>`)}
+          ${section('documents', `<div class="pr-settings-grid">${documents(p)}</div>`)}
+          ${section('general', `<div class="pr-settings-grid">
+              ${field('ps-name', t('projects.name'), p.name)}
+              ${field('ps-description', t('projects.description'), p.description, { optional: true })}
+              ${field('ps-repo', t('projects.git_repository'), p.repo, { optional: true, placeholder: t('projects.https_github_com_owner_repo_git') })}
+              ${field('ps-folder', t('projects.folder_2'), p.folder, { row: `<button type="button" id="ps-pick" class="btn sm" aria-label="${esc(t('project.settings_pick_folder'))}">…</button>` })}
+              ${field('ps-base', t('project.settings_base_branch'), p.runDefaults?.base_branch, { optional: true, hint: t('project.settings_base_branch_hint') })}
+              ${baseBehind(p.runDefaults?.base_behind)}
+            </div>`)}
+          ${section('advanced', `<div class="field">
+              <label for="ps-lp-command">${esc(t('projects.local_preview'))} <span class="muted">${esc(t('projects.optional'))}</span></label>
+              <div class="row">
+                <input type="text" id="ps-lp-install" value="${esc(lp.install || '')}" placeholder="${esc(t('projects.install_npm_ci'))}" aria-label="${esc(t('projects.install_npm_ci'))}" />
+                <input type="text" id="ps-lp-command" value="${esc(lp.command || '')}" placeholder="${esc(t('projects.run_npm_start'))}" />
+                <input type="text" id="ps-lp-url" value="${esc(lp.url || '')}" placeholder="${esc(t('projects.url_http_localhost_5173'))}" aria-label="${esc(t('projects.url_http_localhost_5173'))}" />
+              </div>
+              <div id="ps-lp-detected" class="hint pj-lp-detected hidden"></div>
+              <div class="hint">${esc(t('projects.how_to_run_a_run_s'))}</div>
+            </div>
+            ${checks(p)}
+            ${check('ps-ignore-scripts', 'project-ignore-scripts', t('projects.install_without_scripts'), t('projects.install_without_scripts_hint'), p.ignoreInstallScripts !== false)}
+            ${check('ps-prefer-repo-workflows', 'project-prefer-repository-workflows', t('projects.prefer_repository_workflows'), t('projects.prefer_repository_workflows_hint'), p.preferRepositoryWorkflows)}
+            ${check('ps-delete-branch', 'project-delete-branch-after-merge', t('projects.delete_branch_after_merge'), t('projects.delete_branch_after_merge_hint'), p.deleteBranchAfterMerge)}`)}
         </div>
-        <div class="field">
-          <label for="ps-lp-command">${esc(t('projects.local_preview'))} <span class="muted">${esc(t('projects.optional'))}</span></label>
-          <div class="row">
-            <input type="text" id="ps-lp-install" value="${esc(lp.install || '')}" placeholder="${esc(t('projects.install_npm_ci'))}" aria-label="${esc(t('projects.install_npm_ci'))}" />
-            <input type="text" id="ps-lp-command" value="${esc(lp.command || '')}" placeholder="${esc(t('projects.run_npm_start'))}" />
-            <input type="text" id="ps-lp-url" value="${esc(lp.url || '')}" placeholder="${esc(t('projects.url_http_localhost_5173'))}" aria-label="${esc(t('projects.url_http_localhost_5173'))}" />
+        <div id="ps-savebar" class="ps-savebar hidden" role="region" aria-label="${esc(t('project.settings_unsaved_region'))}" data-testid="project-settings-savebar">
+          <b id="ps-savebar-count"></b>
+          <ul id="ps-savebar-list" class="ps-changes"></ul>
+          <p id="ps-error" class="error small" role="alert"></p>
+          <div class="ps-savebar-actions">
+            <button type="button" id="ps-discard" class="btn ghost" data-testid="project-settings-discard">${esc(t('project.settings_discard'))}</button>
+            <button type="submit" id="ps-save" class="btn primary" data-testid="project-settings-save">${esc(t('common.save'))}</button>
           </div>
-          <div id="ps-lp-detected" class="hint pj-lp-detected hidden"></div>
-          <div class="hint">${esc(t('projects.how_to_run_a_run_s'))}</div>
-        </div>
-        ${checks(p)}
-        ${check('ps-ignore-scripts', 'project-ignore-scripts', t('projects.install_without_scripts'), t('projects.install_without_scripts_hint'), p.ignoreInstallScripts !== false)}
-        ${check('ps-prefer-repo-workflows', 'project-prefer-repository-workflows', t('projects.prefer_repository_workflows'), t('projects.prefer_repository_workflows_hint'), p.preferRepositoryWorkflows)}
-        ${check('ps-delete-branch', 'project-delete-branch-after-merge', t('projects.delete_branch_after_merge'), t('projects.delete_branch_after_merge_hint'), p.deleteBranchAfterMerge)}
-        <p id="ps-error" class="error small" role="alert"></p>
-        <div class="modal-actions">
-          <button type="button" id="ps-cancel" class="btn ghost" data-testid="project-settings-cancel">${esc(t('common.cancel'))}</button>
-          <button type="submit" id="ps-save" class="btn primary" data-testid="project-settings-save">${esc(t('common.save'))}</button>
         </div>
       </form>
-    </details>`;
+    </div>`;
+  }
+
+  // the parts that follow a change: the menu's summaries, the rows, the parameters and the save bar
+  function refresh() {
+    const p = cur.p;
+    const set = (sel, html) => { const el = $(sel); if (el) el.innerHTML = html; };
+    set('#ps-menu', menu(p));
+    set('#ps-workflows', workflowsBody(p));
+    set('#ps-params', paramsSection(p));
+    const list = changes(p);
+    set('#ps-savebar-list', list.map((c) => `<li class="ps-change" data-testid="savebar-change">${esc(c.text)}</li>`).join(''));
+    const count = $('#ps-savebar-count');
+    if (count) count.textContent = t('project.settings_unsaved', { count: list.length });
+    $('#ps-savebar')?.classList.toggle('hidden', !list.length);
+  }
+
+  function openSection(id) {
+    cur.section = id;
+    for (const s of SECTIONS) $(`#ps-sec-${s}`)?.classList.toggle('hidden', s !== id);
+    refresh();
+  }
+
+  function onClick(e) {
+    const el = e.target?.closest?.('[data-ps-act]');
+    if (!el || !cur) return;
+    const { psAct: act, kind, key, value } = el.dataset;
+    if (act === 'section') openSection(el.dataset.section);
+    else if (act === 'kind') { cur.kind = kind; refresh(); }
+    else if (act === 'param') {
+      const def = workflowOf(cur.p, kind)?.inputs?.[key] || {};
+      setDraft(kind, key, def.type === 'boolean' ? value === 'true' : value);
+      refresh();
+    } else if (act === 'reset') { resetDraft(kind, key); refresh(); } else if (act === 'pick') {
+      for (const [k, input, v] of fillsOf(cur.p, kind, value)) setDraft(k, input, v);
+      if (kind === 'fix' || kind === 'release') cur.picks = { ...cur.picks, [kind]: value };
+      refresh();
+    }
+  }
+
+  // a parameter typed in a text box (not an enum); every other field of the form is a fields change
+  function onFieldChange(e) {
+    const el = e.target;
+    if (el?.dataset?.psInput) {
+      const def = workflowOf(cur.p, el.dataset.kind)?.inputs?.[el.dataset.psInput] || {};
+      const v = String(el.value || '').trim();
+      if (!v) resetDraft(el.dataset.kind, el.dataset.psInput);
+      else setDraft(el.dataset.kind, el.dataset.psInput, def.multiple ? v.split(',').map((s) => s.trim()).filter(Boolean) : v);
+    } else cur.dirty = true;
+    refresh();
   }
 
   // What the folder declares or is detected to run with (#115): "Use it" fills Local preview
@@ -151,11 +442,27 @@
       cur.detected = s;
       cur.dirty = true;
       box.classList.add('hidden');
+      refresh();
     };
   }
 
+  // the project's workflow picks with the rows' new picks (the variant a fix or a release runs with)
+  function picksPatch(p) {
+    const picks = Object.entries(cur.picks).filter(([kind, v]) => v && v !== savedPick(p, kind));
+    if (!picks.length) return {};
+    const list = clone(p.workflows || []);
+    const listed = Array.isArray(list) ? list : [];
+    for (const [kind, variant] of picks) {
+      const name = window.DefaultWorkflow.kindWorkflowName(p, p.manifest, kind);
+      const at = listed.find((w) => w?.name === name);
+      if (at) at.variant = variant;
+      else listed.push({ name, variant });
+    }
+    return { workflows: listed };
+  }
+
   async function save(e, p, box) {
-    e.preventDefault();
+    e?.preventDefault?.();
     const val = (id) => String($(id)?.value || '').trim();
     const command = val('#ps-lp-command');
     // the fields show install / command / URL; a monorepo app's folder and the env are kept
@@ -169,6 +476,9 @@
       deleteBranchAfterMerge: !!$('#ps-delete-branch')?.checked,
       docs: docsOf(val),
       runDefaults: { ...(p.runDefaults || {}), base_branch: base || null, base_behind: val('#ps-base-behind') || null, check_command: checkCommandOf(val) },
+      // #267: this project's workflow parameters of every kind (the engine keeps the workflow's project: true ones)
+      workflowInputs: clone(cur.draft),
+      ...picksPatch(p),
     };
     $('#ps-error').textContent = '';
     if (!patch.name) { $('#ps-error').textContent = t('project.settings_name_required'); return; }
@@ -185,7 +495,7 @@
       window.WorkflowInputs.forgetHints(p.id); // #50: the Start panel reads the saved defaults
       cur.dirty = false;
       showToast(t('project.settings_saved', { name: record.name || patch.name }));
-      show(state.pv?.project || record, box, { open: true, force: true });
+      show({ ...p, ...record }, box, { force: true });
     } catch (err) {
       $('#ps-error').textContent = errMsg(err);
     } finally {
@@ -193,41 +503,72 @@
     }
   }
 
-  // the fields the form shows: the page redraws on run events, the form only when these change
+  // the workflows and the detected values, once per project; a redraw once they are read
+  async function load(p) {
+    if (loaded?.id === p.id) return;
+    loaded = { id: p.id, workflows: null, hints: null };
+    const [workflows, hints] = await Promise.all([
+      Promise.resolve().then(() => api.listWorkflows?.({ projectId: p.id })).catch(() => []),
+      Promise.resolve().then(() => api.projectInputHints?.(p.id)).catch(() => null),
+    ]);
+    if (loaded.id !== p.id) return;
+    const localize = (w) => window.WorkflowInputs.localized?.(w) || w;
+    loaded = { id: p.id, workflows: (Array.isArray(workflows) ? workflows : []).map(localize), hints };
+    if (cur?.id === p.id) { refresh(); showChecks(p, hints); }
+  }
+
+  // #486: the project's workflows (project-workflows.js) live in the Workflows section: the box moves in, and back
+  // out before a redraw replaces the section
+  function moveWorkflowsList(box, into) {
+    const list = $('#project-workflows');
+    const slot = into ? $('#ps-project-workflows') : box;
+    try {
+      if (!list || !slot || list.parentNode === slot) return;
+      if (into) slot.appendChild(list);
+      else box.after?.(list);
+    } catch { /* a page without the list */ }
+  }
+
+  // the fields the page shows: the page redraws on run events, the form only when these change
   const signature = (p) => JSON.stringify([p.name, p.description, p.repo, p.folder, p.localPreview, p.runDefaults?.base_branch, p.runDefaults?.base_behind, p.runDefaults?.check_command,
-    p.ignoreInstallScripts !== false, !!p.preferRepositoryWorkflows, !!p.deleteBranchAfterMerge, p.docs || null]);
+    p.ignoreInstallScripts !== false, !!p.preferRepositoryWorkflows, !!p.deleteBranchAfterMerge, p.docs || null, p.workflowInputs || null, p.workflowKinds || null, p.workflows || null, p.workModel || null]);
+
+  const hasChanges = () => !!cur && (cur.dirty || (loaded ? changes(cur.p).length > 0 : false));
 
   function show(p, box, { open = false, force = false } = {}) {
     if (!p || !box) return;
-    // unsaved edits of this project, or the same saved values, stay as they are (the focus too); open: a card's
-    // Edit asks for the section (#25: a clean form asked open, as Next steps' "Add a repository", is drawn again open)
+    // unsaved changes of this project, or the same saved values, stay as they are (the focus too)
     const sig = signature(p);
-    if (!force && cur?.id === p.id && (cur.dirty || (cur.sig === sig && !open)) && box.querySelector?.('#ps-form')) {
-      if (open) {
-        box.querySelector('details')?.setAttribute('open', '');
-        box.scrollIntoView?.({ block: 'start' });
-      }
+    if (!force && cur?.id === p.id && (hasChanges() || cur.sig === sig) && box.querySelector?.('#ps-form')) {
+      if (open) box.scrollIntoView?.({ block: 'start' });
       return;
     }
-    const wasOpen = !!box.querySelector?.('details[open]') && cur?.id === p.id;
-    cur = { id: p.id, dirty: false, detected: null, sig };
-    box.innerHTML = markup(p, open || wasOpen);
+    const keep = cur?.id === p.id ? { section: cur.section, kind: cur.kind } : { section: 'workflows', kind: 'feature' };
+    cur = { id: p.id, p, dirty: false, detected: null, sig, ...keep, saved: clone(p.workflowInputs), draft: clone(p.workflowInputs), picks: {} };
+    moveWorkflowsList(box, false);
+    box.innerHTML = markup(p);
+    moveWorkflowsList(box, true);
     const form = $('#ps-form');
-    form.oninput = () => { cur.dirty = true; };
-    form.onchange = () => { cur.dirty = true; };
+    form.oninput = onFieldChange;
+    form.onchange = onFieldChange;
+    form.onclick = onClick;
     form.onsubmit = (e) => save(e, p, box);
-    $('#ps-cancel').onclick = () => show(p, box, { open: true, force: true });
-    $('#ps-checks-on').onchange = () => { $('#ps-checks').disabled = !$('#ps-checks-on').checked; };
+    $('#ps-save').onclick = (e) => { e?.preventDefault?.(); save(e, p, box); };
+    $('#ps-discard').onclick = () => show(p, box, { force: true });
+    $('#ps-checks-on').onchange = (e) => { $('#ps-checks').disabled = !$('#ps-checks-on').checked; onFieldChange(e); };
     $('#ps-pick').onclick = async () => {
       const d = await api.pickFolder();
       if (!d) return;
       $('#ps-folder').value = d;
       cur.dirty = true;
+      refresh();
       detect({ ...p, localPreview: null });
     };
     if (open) box.scrollIntoView?.({ block: 'start' });
+    refresh();
     detect(p);
-    showChecks(p);
+    if (loaded?.id === p.id) showChecks(p, loaded.hints);
+    load(p);
   }
 
   window.ProjectSettings = { show };

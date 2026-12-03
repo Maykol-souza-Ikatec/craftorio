@@ -57,12 +57,14 @@ const FILLED = {
   '#ps-ignore-scripts': true, '#ps-prefer-repo-workflows': true,
 };
 
+// #267: the settings are a page of sections (no longer a disclosure): its list and the open section are drawn
 test('#741 a card\'s Edit opens the project page with its settings section open', async () => {
   const { app } = await onSettings();
   assert.equal(app.state().view, 'project');
   const html = settingsMarkup(app);
   assert.match(html, /data-testid="project-settings"/);
-  assert.match(html, /<details[^>]*data-testid="project-settings"[^>]* open/, 'the section is open');
+  assert.match(html, /data-testid="project-settings-menu"/, 'the sections are listed');
+  assert.match(html, /data-testid="project-settings-content"/, 'a section is open');
 });
 
 test('#741 the settings show the project\'s name, description, repository, folder, base branch and Local preview', async () => {
@@ -71,7 +73,7 @@ test('#741 the settings show the project\'s name, description, repository, folde
   for (const v of ['Shop', 'The web shop', 'https://github.com/o/shop.git', 'C:/p/shop', 'develop', 'npm ci', 'npm start', 'http://localhost:5173']) {
     assert.equal(html.includes(`value="${v}"`), true, `the field holding "${v}"`);
   }
-  for (const id of ['project-ignore-scripts', 'project-prefer-repository-workflows', 'project-settings-save', 'project-settings-cancel']) {
+  for (const id of ['project-ignore-scripts', 'project-prefer-repository-workflows', 'project-settings-save', 'project-settings-discard']) {
     assert.equal(html.includes(`data-testid="${id}"`), true, id);
   }
 });

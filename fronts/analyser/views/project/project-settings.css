@@ -1,0 +1,73 @@
+/* #267: the project's Settings as a page of sections (project-settings.js): the sections' list on the left, the
+   open section beside it, one save bar at the bottom; at a narrow window (the app's minimum, 1100 wide) the list is
+   a row of pills above the section. The Workflows rows reuse the wizard's tiles (project-wizard.css). */
+
+.ps-page { padding: 0; }
+.ps-layout { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 0; align-items: start; }
+
+.ps-menu { display: flex; flex-direction: column; gap: 2px; padding: 12px 8px; border-right: 1px solid var(--border); position: sticky; top: 0; }
+.ps-nav-item { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 2px 8px; align-items: center; width: 100%; padding: 8px 10px; border: 1px solid transparent; border-radius: var(--radius); background: none; color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.ps-nav-item:hover { background: var(--panel-2); }
+.ps-nav-item:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+.ps-nav-item[aria-current="page"] { border-color: var(--border); background: var(--panel-2); }
+.ps-nav-item[aria-current="page"] .ps-nav-icon { color: var(--accent); }
+.ps-nav-icon { grid-row: 1 / span 2; display: inline-flex; color: var(--muted); }
+.ps-nav-summary { grid-column: 2; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 11px; }
+
+.ps-content { min-width: 0; padding: 16px 20px; }
+.ps-sec-head { margin-bottom: 14px; }
+.ps-sec-head h3 { margin: 0 0 4px; font-size: 15px; }
+.ps-sec-head p { margin: 0; }
+.ps-block { margin-top: 20px; }
+.ps-block h4, .ps-kind h4, .ps-group h4 { margin: 0 0 8px; font-size: 13px; }
+
+/* Workflows: a row per kind, its tiles and what the pick fills */
+.ps-kind { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 4px 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.ps-kind h4 { margin: 12px 0 0; }
+.ps-kind-body { min-width: 0; }
+.ps-fills { margin: 6px 0 0; }
+.ps-fills b { color: var(--text); font-weight: 600; }
+
+/* Workflow parameters: the precedence, the kinds' tabs, the groups and each parameter */
+.ps-chain { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; padding: 0; list-style: none; font-size: 12px; color: var(--muted); }
+.ps-chain li + li::before { content: "→"; margin-right: 6px; }
+.ps-kind-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 12px; border-bottom: 1px solid var(--border); }
+.ps-kind-tab { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 6px 12px; border: none; border-bottom: 2px solid transparent; background: none; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
+.ps-kind-tab[aria-selected="true"] { border-bottom-color: var(--accent); color: var(--text); }
+.ps-kind-tab:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+.ps-kind-tab .mono { font-family: var(--mono); font-size: 11px; }
+.ps-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--amber); }
+.ps-group { margin-bottom: 16px; }
+.ps-param { display: grid; grid-template-columns: minmax(160px, 240px) minmax(0, 1fr); gap: 6px 16px; padding: 10px 0; border-top: 1px solid var(--border); }
+.ps-param[hidden] { display: none; }
+.ps-param-name b { font-size: 13px; }
+.ps-param-name p { margin: 2px 0 0; }
+.ps-param-val { min-width: 0; }
+.ps-param-val input[type="text"] { width: 100%; font-family: var(--mono); font-size: 12px; }
+.ps-tiles { display: flex; flex-wrap: wrap; gap: 6px; }
+.ps-tile { min-height: 28px; padding: 4px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel-2); color: var(--text); font: inherit; font-size: 12px; cursor: pointer; }
+.ps-tile:hover { border-color: var(--muted); }
+.ps-tile[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); background: rgba(124,156,255,.10); }
+.ps-tile:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+.ps-origin-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
+.ps-origin[data-origin="repository"] { color: var(--purple); }
+.ps-origin[data-origin="detected"] { color: var(--info); }
+.ps-origin[data-origin="project"] { color: var(--accent); }
+.ps-empty { padding: 12px 0; }
+
+/* the one save bar: the unsaved changes, Discard and Save */
+.ps-savebar { grid-column: 1 / -1; position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 10px 20px; border-top: 1px solid var(--accent); background: var(--panel); }
+.ps-savebar.hidden { display: none; }
+.ps-changes { display: flex; flex-wrap: wrap; gap: 4px 12px; flex: 1; min-width: 0; margin: 0; padding: 0; list-style: none; font-size: 12px; color: var(--muted); }
+.ps-savebar-actions { display: flex; gap: 8px; margin-left: auto; }
+.ps-savebar .error:empty { display: none; }
+
+/* a narrow window: the sections are pills above the open section */
+@media (max-width: 1180px) {
+  .ps-layout { grid-template-columns: minmax(0, 1fr); }
+  .ps-menu { flex-direction: row; flex-wrap: wrap; gap: 6px; padding: 10px 12px; border-right: none; border-bottom: 1px solid var(--border); position: static; }
+  .ps-nav-item { display: inline-flex; width: auto; gap: 6px; padding: 4px 12px; border-color: var(--border); border-radius: 999px; }
+  .ps-nav-icon { grid-row: auto; }
+  .ps-nav-summary { display: none; }
+  .ps-param { grid-template-columns: minmax(0, 1fr); }
+}

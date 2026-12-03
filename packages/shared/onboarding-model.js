@@ -302,6 +302,7 @@
   }
 
   const api = {
+    CHOICES,
     CREATE_ANSWERS,
     CREATE_DEFAULTS,
     DEFAULT,
