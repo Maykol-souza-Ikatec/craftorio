@@ -31,6 +31,10 @@
 //   e2e_first | null, project-run-defaults.js and the project's Workflows cards); installedFile(name, files): a workflow name's file, an old name's
 //   through its alias; kindTarget(entry, files) → { file, inputs }: what a kind's entry runs;
 //   KIND_ENTRIES (feature, fix): the kinds with an entry of their own, the map's keys;
+//   #267 SETTINGS_KINDS (feature, fix, release, ci: the kinds a project's Settings tune), kindWorkflowName(project,
+//   manifest, kind) (a kind's workflow name: the entry's, release.yaml's by name, null for ci) and
+//   kindOfFile(project, manifest, file) (the kind a workflow file serves, or null): the engine's run start,
+//   the Settings page and the Start panel read a project's `workflowInputs[kind]` through them;
 //   projectWorkflows(list, project, kinds): the workflows the Product Owner is offered: of `list`
 //   those that take a task and are not Plan & Design, in the project's set or named by its kinds or
 //   default; nothing of the project's known: every one of them.
@@ -179,6 +183,20 @@
     return entry(k, { mode });
   }
 
+  // #267: the kinds a project's Settings tune: the entries, release (release.yaml, by its name) and ci (no workflow of its own)
+  const NAMED_KINDS = Object.freeze(['release']);
+  const SETTINGS_KINDS = Object.freeze([...KIND_ENTRIES, ...NAMED_KINDS, 'ci']);
+  /** #267: the workflow name (no .yaml) of a Settings kind for a project, or null (ci). */
+  function kindWorkflowName(project, manifest, kind) {
+    if (KIND_ENTRIES.includes(kind)) return kindEntry(project, manifest, kind).name;
+    return NAMED_KINDS.includes(kind) ? kind : null;
+  }
+  /** #267: the kind whose workflow `file` is for this project (feature, fix, release), or null. */
+  function kindOfFile(project, manifest, file) {
+    const name = label(fileName(file));
+    return [...KIND_ENTRIES, ...NAMED_KINDS].find((k) => kindWorkflowName(project, manifest, k) === name) || null;
+  }
+
   const fileName = (file) => String(file || '').replace(/^.*[\\/]/, '');
   /** #791: the installed file of a workflow's name among `files`: `<name>.yaml`, else a repository copy of that name, else the file an old name means (ALIASES), else null. */
   function installedFile(name, files) {
@@ -262,7 +280,9 @@
     firstBuild,
     installedFile,
     kindEntry,
+    kindOfFile,
     kindTarget,
+    kindWorkflowName,
     label,
     mergeOf,
     modeOfPicks,
@@ -275,6 +295,7 @@
     projectWorkflows,
     resolve,
     runEnding,
+    SETTINGS_KINDS,
     variantTestOrder,
   };
   if (typeof module === 'object' && module.exports) module.exports = api;

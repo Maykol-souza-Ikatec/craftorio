@@ -350,6 +350,12 @@ function inputStarts(wf) {
     }
   }
 }
+// #267: each input's own fields from the table (`project`), the input checked at the table's path
+function inputFields(wf) {
+  for (const [name, def] of Object.entries(wf.inputs || {})) {
+    runChecks(INPUT_CHECKS, { inputs: { '*': def || {} } }, { prefix: `Input "${name}": ` });
+  }
+}
 
 // The order the checks run in, so a YAML with several problems reports the same one first: a name is
 // the table's entries for that field, a function a named rule
@@ -376,6 +382,7 @@ const STEP_CHECKS = resolveChecks('steps[].', [
   'kind', escalationWithCheck, escalationOnEdit, 'check', checkProbe, checkOnFail, checkRecover,
   'stall.same_output_fields', stallFieldsInSchema, transitions,
 ]);
+const INPUT_CHECKS = resolveChecks('', ['inputs.*.project']);
 const WORKFLOW_CHECKS = resolveChecks('', [
   'steps', 'agents', models, agents, testsPaths, steps,
   'env.passthrough',
@@ -383,7 +390,7 @@ const WORKFLOW_CHECKS = resolveChecks('', [
   'orchestrator.limits.context_per_point', 'orchestrator.limits.context_floor', 'orchestrator.limits.context_ceiling',
   'orchestrator.local_preview.command', 'orchestrator.supervisor.on_call',
   'orchestrator.supervisor.max_cost_usd', 'orchestrator.supervisor.stall.same_output', 'orchestrator.supervisor.stall.slow_factor',
-  groups, outputs, inputStarts,
+  groups, outputs, inputStarts, inputFields,
 ]);
 
 // #389: the parsed YAML of each file, kept while its mtime and size do not change (the Backlog and

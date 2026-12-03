@@ -15,6 +15,12 @@
 // - resolveRunInputs({ typed, roadmap, project, workflow }) → { values, sources }: per input of the
 //   workflow, what the owner typed > the item's saved inputs > the project's > the workflow's default;
 //   `sources[key]` says which one; what the item or the owner set for a key the workflow lacks stays;
+// - #267 resolveProjectInputs({ workflow, kind, repository, detected, project, run }) → { values, origins }:
+//   per `project: true` input of the workflow, the run's own value > this project's choice
+//   (`project.workflowInputs[kind]`, Settings › Workflow parameters) > the repository's (`repository[kind].inputs`,
+//   .craftorio/project.yaml `kinds`) > what was detected in its files (`detected`, the run defaults) > the
+//   workflow's default; `origins[key]`: run | project | repository | detected | workflow; a value outside the
+//   enum is skipped (the next source is); another kind's values never apply;
 // - chosen(inputs, defs, project): the inputs worth saving on an item: never a blank one, never one equal
 //   to what is shown anyway; an input the workflow does not declare stays;
 // - toBoolean(k, v), startValue(k, def, v), startNames(defs, given): the start's own rules, which
@@ -81,6 +87,32 @@
     }
     for (const src of [roadmap, typed]) for (const [k, v] of Object.entries(src || {})) if (!(k in values) && (src === typed ? given(v) : !blank(v))) { values[k] = v; sources[k] = src === typed ? 'typed' : 'roadmap'; }
     return { values, sources };
+  }
+
+  const own = (obj, k) => (obj && typeof obj === 'object' && Object.prototype.hasOwnProperty.call(obj, k) ? obj[k] : undefined);
+  const taken = (def, v) => (blank(v) || !fits(def, v) ? undefined : v);
+
+  /** #267: the `project: true` inputs of a workflow, their value and its origin (see the header). */
+  function resolveProjectInputs({ workflow = {}, kind = null, repository = {}, detected = {}, project = {}, run = {} } = {}) {
+    const values = {};
+    const origins = {};
+    const mine = kind ? own(project?.workflowInputs, kind) : undefined;
+    const repo = kind ? own(own(repository, kind), 'inputs') : undefined;
+    for (const [k, def] of Object.entries(workflow?.inputs || {})) {
+      if (def?.project !== true) continue;
+      const picks = [
+        ['run', blank(own(run, k)) ? undefined : run[k]],
+        ['project', taken(def, own(mine, k))],
+        ['repository', taken(def, own(repo, k))],
+        ['detected', projectValue(k, def, detected)],
+        ['workflow', def.default],
+      ];
+      const found = picks.find(([, v]) => given(v));
+      if (!found) continue;
+      values[k] = found[1];
+      origins[k] = found[0];
+    }
+    return { values, origins };
   }
 
   /** The inputs worth saving (see the header). `defs`: the workflow's inputs; `project`: its run defaults, or null. */
@@ -162,6 +194,7 @@
     keptOption,
     projectValue,
     refusal,
+    resolveProjectInputs,
     resolveRunInputs,
     sameValue,
     shownDefault,

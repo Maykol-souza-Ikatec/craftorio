@@ -55,6 +55,7 @@ inputs:
   # #836: a frozen mockup version (the mockups editor's "Start a development run" fills it); optional.
   mockup:
     label: "Mockup"
+    group: Project
     type: string
     default: ""
     description: "Folder of a frozen mockup version (index.html and kit/) the fixed screen follows. Empty: no mockup."
@@ -70,6 +71,8 @@ inputs:
     description: The branch the work starts from and lands on.
   mode:
     label: "Mode"
+    group: How it runs
+    project: true
     type: string
     enum: [local, remote, fork]
     default: local
@@ -79,6 +82,8 @@ inputs:
   # working); none or release: a Remote / Fork + PR run opens the pull request with no CI wait (pr_open)
   ci:
     label: "CI on pull requests"
+    group: How it runs
+    project: true
     type: string
     enum: [pr+release, release, none]
     default: pr+release
@@ -88,35 +93,43 @@ inputs:
   # #738 Fork + PR: a dependent roadmap item starts from its parent's branch on the fork (set by the roadmap)
   parent_branch:
     label: "Parent branch"
+    group: How it runs
     type: string
     default: ""
     show_if: "mode != 'local'"
     description: "Fork + PR: the branch on your fork this run starts from (the earlier item of a split implementation). Remote (#807, a stacked roadmap stage): the previous stage's branch, also the pull request's base. Empty: the default branch."
   depends_on:
     label: "Depends on"
+    group: How it runs
     type: string
     default: ""
     show_if: "mode == 'fork'"
     description: "Fork + PR: the earlier pull request this one depends on (e.g. #12), written in the pull request's body."
   parent_pr:
     label: "Parent pull request"
+    group: How it runs
     type: string
     default: ""
     show_if: "mode != 'local'"
     description: "Fork + PR: the URL of the earlier pull request to wait for. The pull request opens once it merged upstream, rebased onto the synced default branch. Remote (#807, stacked): the pull request this one builds on; it opens at once and moves to the default branch when that one merges."
   hotfix:
     label: "Hotfix"
+    group: How it runs
     type: boolean
     default: false
     description: "An urgent fix: the smallest change, meant for a patch release from the last tag. For now it guides the agents only: the run still starts from the base branch, and the patch is released with the release workflow."
   # #634: a fix proposed by the Monitor waits for the owner before it lands
   approve_before_merge:
     label: "Approve before merge"
+    group: How it runs
+    project: true
     type: boolean
     default: false
     description: "Wait for your approval after the verification, before the change is merged or a pull request is opened (set by the Monitor's Propose fix)."
   git_platform:
     label: "Git platform"
+    group: How it runs
+    project: true
     type: string
     enum: [gh, gl]
     default: gh
@@ -127,12 +140,16 @@ inputs:
     type: string
     default: ""
     label: Test command
+    group: Tests
+    project: true
     description: "The project's whole-suite command (e.g. npm test, cargo test). Empty: found from the project's files (package.json, go.mod, Cargo.toml, pom.xml, build.gradle, *.csproj, pyproject.toml)."
   # #50: the project's fast rule checks, run after each developer commit (rule_check)
   check_command:
     type: string
     default: ""
     label: Check command
+    group: Checks
+    project: true
     description: "The project's fast rule checks (lint, types...) the orchestrator runs after each developer commit; failures go back to the developer. Empty: the project's `check` script (npm run check), else the linter and the type checker the project itself configures and has installed (only what the change added goes back); a project with none skips the step. off: no checks."
   # #49: gitleaks on the run's own commits (secret_scan); off for a project that has its own scan
   secret_scan:
@@ -140,6 +157,8 @@ inputs:
     enum: ["on", "off"]
     default: "on"
     label: Secret scan
+    group: Checks
+    project: true
     label_key: workflow_texts.feature_secret_scan_label
     help_key: workflow_texts.feature_secret_scan_desc
     options_key: workflow_texts.feature_secret_scan_opt
@@ -151,6 +170,8 @@ inputs:
     enum: [continue, ask]
     default: continue
     label: A project with no tests
+    group: Tests
+    project: true
     options: { continue: Continue, ask: Ask }
     description: "When the project has no test command and no test file. Continue: the run goes on, reported as not tested because the project has no tests. Ask: the verify_failed gate waits for you. A project with test files and no known command goes on to the verification, reported as not tested: no test command."
 

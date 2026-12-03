@@ -114,11 +114,13 @@ inputs:
     description: What this release run is for (e.g. the release it checks). A roadmap's cut line fills it.
   version:
     label: "Version"
+    group: Release
     type: string
     default: ""
     description: "The release's name or version (e.g. v1.4.0): the tag Ship pushes. A semver (a leading v dropped) is also written into a Node project's package.json before the suites. Empty: release-<run id>. A roadmap's cut line fills it with its name. With a product: its version, written by the product's own command; the tag is the product's prefix and the version."
   product:
     label: "Product"
+    group: Release
     type: string
     default: ""
     description: "The product this release is of, when the repository declares more than one (products in .craftorio/project.yaml: the id of one of them). Empty: its only product. Ignored by a repository that declares none."
@@ -134,11 +136,15 @@ inputs:
     description: The local branch the suites run on and Ship pushes.
   unit_command:
     label: "Unit test command"
+    group: Tests
+    project: true
     type: string
     default: ""
     description: "The command that runs the project's whole unit suite, run by the orchestrator (e.g. npm test). Empty: found from the project's files."
   e2e_suite:
     label: "E2E suite"
+    group: Tests
+    project: true
     type: string
     enum: [run, skip]
     default: run
@@ -146,6 +152,8 @@ inputs:
     description: "Skip only for a project without an end-to-end suite: the unit suite alone then decides. A roadmap's cut line skips it when the project has no test:e2e script."
   e2e_command:
     label: "E2E command"
+    group: Tests
+    project: true
     type: string
     # #735: no Node assumption; empty runs npm run test:e2e (the projects whose package.json has it)
     default: ""
@@ -154,6 +162,8 @@ inputs:
   # #218: every lane by default (the slow and WebGL scenarios a development run leaves out)
   e2e_lanes:
     label: "E2E lanes"
+    group: Tests
+    project: true
     type: string
     enum: [all, default]
     default: all
@@ -165,6 +175,8 @@ inputs:
   # screen and a roadmap's cut line turn it on for a project with a test:e2e:exploratory script.
   exploratory_suite:
     label: "Exploratory suite"
+    group: Tests
+    project: true
     type: string
     enum: [run, skip]
     default: skip
@@ -173,12 +185,16 @@ inputs:
     description: "Runs the exploratory E2E suite once the whole E2E suite is green; a failure blocks the release. The Releases screen and a roadmap's cut line turn it on when the project has a test:e2e:exploratory script."
   exploratory_command:
     label: "Exploratory command"
+    group: Tests
+    project: true
     type: string
     default: ""
     show_if: "e2e_suite == 'run' and exploratory_suite == 'run'"
     description: "The command that runs the exploratory suite. Empty: npm run test:e2e:exploratory."
   build_command:
     label: "Build command"
+    group: Release
+    project: true
     type: string
     default: ""
     description: "Optional: a command Ship runs after the push and the tag (e.g. npm run package). Empty: no build."
@@ -188,6 +204,8 @@ inputs:
     enum: ["on", "off"]
     default: "on"
     label: Secret scan
+    group: Checks
+    project: true
     label_key: workflow_texts.feature_secret_scan_label
     help_key: workflow_texts.release_secret_scan_desc
     options_key: workflow_texts.feature_secret_scan_opt
@@ -195,6 +213,8 @@ inputs:
     description: "Before the Ship gate, gitleaks looks for secrets in the commits since the last tag of the product, or in the whole history without one (no agent). On: a finding goes to the developer, at most twice, then to you; nothing is pushed while it is open. Without gitleaks installed the run goes on and says that secrets were not scanned. Off: for a project that has its own scan."
   release_ci:
     label: "Release CI"
+    group: Release
+    project: true
     type: string
     enum: [none, wait]
     default: none
@@ -212,11 +232,13 @@ inputs:
     description: "#224: the titles of the issues merged since the last release, one \"#n Title\" line each, for the release notes (filled by the app; a commit's subject stands in for a missing one)."
   time_budget_minutes:
     label: "E2E time budget (minutes)"
+    group: Tests
     type: integer
     default: 60
     description: The time the whole E2E suite may take in one pass; the suite step stops it after that.
   max_rounds:
     label: "Max rounds"
+    group: Tests
     type: integer
     default: 2
     description: Fix rounds per suite (the developer, then both suites again) before you are asked.

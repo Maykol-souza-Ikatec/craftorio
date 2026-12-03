@@ -29,6 +29,9 @@
 //   A project value outside the input's enum, or for an input the workflow lacks, is left out;
 //   release.yaml's own names take theirs (unit_command ← test_command, e2e_suite ← e2e_tests).
 //   The rule lives in packages/shared/run-inputs.js, shared with the screens; re-exported here.
+// - #267 resolveProjectInputs({ workflow, kind, repository, detected, project, run }) → { values, origins }:
+//   the `project: true` inputs (Settings › Workflow parameters): the run > this project's `workflowInputs[kind]`
+//   > the repository's kinds > the detected run defaults > the workflow; the rule lives in run-inputs.js too.
 // - savedProfile(root, projectId): the last ways-of-working analysis' profile (the seed's model
 //   answer under <workspace>/architecture), or null.
 // Where each input's project value comes from: docs/readme/040-workflows.md (Project run defaults).
@@ -52,7 +55,11 @@ const {
   variantTestOrder,
 } = require('@craftorio/shared/default-workflow');
 const { PROFILE, PROJECT_KINDS: KINDS } = require('@craftorio/shared/onboarding-model');
-const { resolveRunInputs, withAliases } = require('@craftorio/shared/run-inputs');
+const {
+  resolveProjectInputs,
+  resolveRunInputs,
+  withAliases,
+} = require('@craftorio/shared/run-inputs');
 
 // #738: local, remote and fork (Fork + PR), the profile's modes
 const MODES = PROFILE.mode;
@@ -296,6 +303,7 @@ module.exports = {
   OVERRIDABLE,
   projectFacts,
   projectRunDefaults,
+  resolveProjectInputs,
   resolveRunInputs,
   runDefaultsWith,
   savedProfile,

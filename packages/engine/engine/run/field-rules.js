@@ -110,6 +110,7 @@
   // requests, each a turn of its named agent, while it waits
   const GATE = ['human_approval', 'human_edit'];
   const AGENTS = 'agents and defaults';
+  const INPUTS = 'inputs';
   const WORKFLOW = 'workflow';
 
   /**
@@ -141,6 +142,8 @@
     entry('agents.*.protect_files', AGENTS, 'file list', 'protect_files must be a file list: a template or a list of paths.', { template: true }),
     entry('agents.*.read_dirs', AGENTS, 'file list', 'read_dirs must be a folder or a list of folders (templates; an empty one is dropped).', { template: true }),
     entry('agents.*.display', AGENTS, 'display name', `display must be a name of 1 to ${DISPLAY_MAX} characters.`),
+    // #267: a parameter the project's Settings edit per kind of work (load.js checks each input as { inputs: { '*': def } })
+    entry('inputs.*.project', INPUTS, 'boolean', 'project must be true or false.'),
     entry('steps[].display', 'all', 'display name', `display must be a name of 1 to ${DISPLAY_MAX} characters.`),
     entry('steps[].edits_tests', 'all', 'boolean', 'edits_tests must be true or false.'),
     // #220: files its agent may not change (a template, e.g. another step's tests_added)

@@ -19,6 +19,8 @@
 // #640: cloneJob lets the onboarding (packages/engine/service/areas/project-onboarding.js) wait for a clone.
 // #745: `platform` (github / gitlab) for a host its URL does not name (shared/platforms projectPlatform);
 // #735: `kind` (backend / frontend / full-stack) and `runDefaults` the owner set (project-run-defaults.js).
+// #267: `workflowInputs` ({ <kind>: { <input>: value } }), the project's own workflow parameters (Settings), cleaned
+// against each kind's workflow (cleanWorkflowInputs: its `project: true` inputs) by updateProject's `workflowsOf`.
 // #741: `onboarding: { step, picks, finished }`, the new-project wizard's state (service/areas/project-onboarding.js).
 // #742: ownedFolder / folderChanges: the checks before a removal deletes the project's folder.
 // #198: `pushAccess` (true / false), the repository's push permission the onboarding read (readPush).
@@ -53,6 +55,7 @@ const {
   projectDefault,
 } = require('@craftorio/shared/default-workflow');
 const { readManifest } = require('./project-manifest');
+const { fits } = require('@craftorio/shared/run-inputs');
 // #98: a plain folder's import (a new repository from a copy of its files) and its size limit
 const {
   commitFolderFiles,
@@ -311,7 +314,11 @@ function patchDocs(next, patch, dir, id) {
   else delete next.docs;
 }
 
-function updateProject(dir, id, patch) {
+/**
+ * The project record with `patch` applied. #267: `workflowsOf(next)` → { <kind>: { inputs } }, the project's
+ * workflow of each kind, which `patch.workflowInputs` is cleaned against (none given: nothing is kept).
+ */
+function updateProject(dir, id, patch, { workflowsOf = null } = {}) {
   const cur = JSON.parse(fs.readFileSync(metaFile(dir, id), 'utf8'));
   const next = { ...cur };
   if (patch.name !== undefined) next.name = String(patch.name).trim() || cur.name;
@@ -342,6 +349,8 @@ function updateProject(dir, id, patch) {
   // #735: backend / frontend / full-stack as the owner confirmed it, and the run defaults edited on the project page
   if (patch.kind !== undefined) next.kind = cleanKind(patch.kind);
   if (patch.runDefaults !== undefined) next.runDefaults = cleanRunDefaults(patch.runDefaults);
+  // #267: the project's own workflow parameters per kind, against its workflows (workflowKinds already patched)
+  if (patch.workflowInputs !== undefined) next.workflowInputs = cleanWorkflowInputs(patch.workflowInputs, workflowsOf ? workflowsOf(next) : {});
   patchDocs(next, patch, dir, id);
   // #741: the new-project wizard's state (its step, the owner's picks, finished), so an onboarding resumes
   if (patch.onboarding !== undefined) next.onboarding = cleanOnboarding(patch.onboarding);
@@ -462,6 +471,35 @@ function cleanWorkflows(list) {
     out.push({ name, origin: String(w.origin ?? '').trim() || 'workspace', ...(category ? { category } : {}), ...opt('variant', w.variant), ...opt('ci', w.ci) });
   }
   return out;
+}
+
+// #267: one saved value of a workflow parameter: a non-blank text (trimmed), a number, a boolean or a list of texts
+function cleanParamValue(def, v) {
+  const value = typeof v === 'string' ? v.trim()
+    : Array.isArray(v) ? v.map((s) => String(s).trim()).filter(Boolean)
+      : typeof v === 'number' || typeof v === 'boolean' ? v : undefined;
+  if (value === undefined || value === '' || !fits(def, value)) return undefined;
+  return value;
+}
+
+// #267: the project's own workflow parameters, { <kind>: { <input>: value } }, cleaned against `workflows`
+// ({ <kind>: { inputs } }, each kind's workflow): only its `project: true` inputs, values inside their enum;
+// a kind without a workflow is dropped; nothing left: null
+function cleanWorkflowInputs(value, workflows) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const out = {};
+  for (const [kind, given] of Object.entries(value)) {
+    const defs = workflows?.[kind]?.inputs;
+    if (!defs || !given || typeof given !== 'object' || Array.isArray(given)) continue;
+    const kept = {};
+    for (const [k, v] of Object.entries(given)) {
+      if (defs[k]?.project !== true) continue;
+      const clean = cleanParamValue(defs[k], v);
+      if (clean !== undefined) kept[k] = clean;
+    }
+    if (Object.keys(kept).length) out[kind] = kept;
+  }
+  return Object.keys(out).length ? out : null;
 }
 
 // #791: { <kind>: { name, inputs } } with only the known kinds, each a workflow name and a plain object of inputs; null when empty
@@ -632,6 +670,7 @@ async function readUpstreamStatus(folder, base, { fetch = true } = {}) {
 
 module.exports = {
   checkAccess,
+  cleanWorkflowInputs,
   cloneJob,
   createProject,
   FOLDER_IMPORT_LIMIT_BYTES,

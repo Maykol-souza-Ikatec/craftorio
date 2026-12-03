@@ -3,7 +3,10 @@
 
 const projects = require('../../domains/project/projects');
 const projectInputs = require('../../domains/project/project-inputs');
-const { runDefaultsOf } = require('../seed-runs');
+const {
+  projectKindWorkflows,
+  runDefaultsOf,
+} = require('../seed-runs');
 const {
   projectFacts,
   withAliases,
@@ -54,7 +57,7 @@ module.exports = (ctx) => [
   // #197: { projectId, upstream: true } when a background fetch of `upstream` moved a fork's counts (ctx.projectsChanged)
   { event: 'projects:changed', method: 'onProjectsChanged' },
   { channel: 'projects:create', method: 'createProject', params: 'data', schema: { params: PROJECT_DATA, result: OBJECT }, fn: (data) => projects.createProject(ctx.ws.projects, requireObject(data, 'project'), { reposDir: ctx.ws.repos }) },
-  { channel: 'projects:update', method: 'updateProject', params: ['id', 'patch'], schema: { params: args({ id: PROJECT_ID, patch: PROJECT_DATA }, ['id']), result: OBJECT }, fn: ({ id, patch }) => projects.updateProject(ctx.ws.projects, requireId(id, 'project id'), patch) },
+  { channel: 'projects:update', method: 'updateProject', params: ['id', 'patch'], schema: { params: args({ id: PROJECT_ID, patch: PROJECT_DATA }, ['id']), result: OBJECT }, fn: ({ id, patch }) => projects.updateProject(ctx.ws.projects, requireId(id, 'project id'), patch, { workflowsOf: (next) => projectKindWorkflows(ctx, next) }) },
   // #742: a bare id (the record only) or { id, deleteFolder, confirmed, confirmName } (service/areas/project-remove.js)
   {
     channel: 'projects:remove',

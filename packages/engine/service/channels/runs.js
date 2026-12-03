@@ -106,8 +106,10 @@ module.exports = (ctx) => [
       const notice = list && projectId ? backlog.outsideRunNotice(ctx.ws.backlog, projectId, list) : '';
       const kept = list && !confirmed ? ctx.keptWorkForIssues(list) : null;
       if (kept) return { confirm: kept.text, kept, runId: kept.runId };
-      const resolved = backlog.withOutsideNotice(withProjectDefaults(ctx, { file, inputs, projectId }), notice);
-      const start = (notices) => ctx.startWorkflowRun({ file, inputs: resolved, mock, mockSequences, projectId: projectId || undefined, issues: list, allowKeptWork: true, attachments, then, agentOverrides, workspaceWorkflow: !!workspace, notices });
+      // #267: the project's workflow parameters it took, said in the run's log
+      const taken = [];
+      const resolved = backlog.withOutsideNotice(withProjectDefaults(ctx, { file, inputs, projectId, notices: taken }), notice);
+      const start = (notices) => ctx.startWorkflowRun({ file, inputs: resolved, mock, mockSequences, projectId: projectId || undefined, issues: list, allowKeptWork: true, attachments, then, agentOverrides, workspaceWorkflow: !!workspace, notices: [...taken, ...(notices || [])] });
       const target = ctx.localRunTarget({ file, inputs: resolved, projectId: projectId || null, workspaceWorkflow: !!workspace });
       if (!target) return start([]);
       return ctx.prepareLocalBase({ target, choice: baseChoice || null, ask: true, mock: !!mock }).then(async (base) => {

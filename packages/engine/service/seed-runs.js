@@ -8,7 +8,9 @@
 // #140: runSeed's `onItem` also gets each item of the turn (the onboarding's analysis log follows it).
 // estimateSeed (#74): what a seed's run may cost, one rule for seeds:estimate and the interview's estimate.
 // runDefaultsOf (#735): a project's run defaults over its last ways-of-working profile, for the run
-// dialog's hints, the Backlog's queue and the Roadmap; withProjectDefaults, a run's inputs over them.
+// dialog's hints, the Backlog's queue and the Roadmap; withProjectDefaults, a run's inputs over them
+// (#267: and over the project's own workflow parameters of the file's kind, logged); projectKindWorkflows
+// (#267): the project's workflow of each Settings kind, what projects:update cleans `workflowInputs` against.
 // productOwnerWorkflows (#790, #791): what the Product Owner may plan on for a project (the channel
 // po:ask, the chains, the live roadmap and the Oracle give it the same).
 
@@ -179,8 +181,11 @@ function runDefaultsNow(ctx, project) {
  * workflow's own defaults left to the engine; the inputs unchanged without a project or a workflow.
  * Synchronous (runDefaultsNow): run:start (channels/runs.js) and a platform trigger (#568,
  * areas/triggers.js) reserve their run before they return.
+ * #267: the workflow's `project: true` inputs the run left empty follow resolveProjectInputs (this project's
+ * `workflowInputs` of the file's kind > the repository's kinds > the detected run defaults); `notices` (an
+ * array, optional) gets one log line naming the project values taken.
  */
-function withProjectDefaults(ctx, { file, inputs, projectId }) {
+function withProjectDefaults(ctx, { file, inputs, projectId, notices = null }) {
   if (!projectId) return inputs;
   let project = null;
   let wf = null;
@@ -190,9 +195,36 @@ function withProjectDefaults(ctx, { file, inputs, projectId }) {
   } catch { return inputs; }
   if (!project?.folder || !wf?.inputs) return inputs;
   const typed = Object.fromEntries(Object.entries(inputs || {}).filter(([, v]) => v !== undefined && v !== null && v !== ''));
-  const { values, sources } = runDefaults.resolveRunInputs({ typed, project: runDefaultsNow(ctx, project), workflow: { inputs: wf.inputs } });
+  const detected = runDefaultsNow(ctx, project);
+  const { values, sources } = runDefaults.resolveRunInputs({ typed, project: detected, workflow: { inputs: wf.inputs } });
   const out = { ...inputs };
   for (const [k, v] of Object.entries(values)) if (sources[k] === 'project') out[k] = v;
+  const params = projectParams(project, { file, wf, typed, detected });
+  for (const [k, v] of Object.entries(params.values)) if (params.origins[k] !== 'run' && params.origins[k] !== 'workflow') out[k] = v;
+  const own = Object.keys(params.values).filter((k) => params.origins[k] === 'project');
+  if (own.length && Array.isArray(notices)) notices.push({ level: 'info', message: `Project settings: ${own.map((k) => `${k}=${params.values[k]}`).join(', ')}` });
+  return out;
+}
+
+// #267: the `project: true` inputs of a run of `file` for this project (resolveProjectInputs over its kind)
+function projectParams(project, { file, wf, typed, detected }) {
+  const shown = projects.withManifest(project);
+  const kind = DefaultWorkflow.kindOfFile(shown, shown.manifest, file);
+  return runDefaults.resolveProjectInputs({ workflow: { inputs: wf.inputs }, kind, repository: shown.manifest?.kinds || {}, detected, project, run: typed });
+}
+
+/**
+ * #267: the project's workflow of each Settings kind (DefaultWorkflow.SETTINGS_KINDS), { <kind>: { file, inputs } },
+ * what projects:update cleans its saved `workflowInputs` against; a workflow that does not load is left out.
+ */
+function projectKindWorkflows(ctx, project) {
+  const shown = projects.withManifest(project);
+  const out = {};
+  for (const kind of DefaultWorkflow.SETTINGS_KINDS) {
+    const name = DefaultWorkflow.kindWorkflowName(shown, shown.manifest, kind);
+    if (!name) continue;
+    try { out[kind] = { file: `${name}.yaml`, inputs: loadWorkflow(ctx.projectWorkflowFile(project.id, `${name}.yaml`)).inputs || {} }; } catch { /* left out */ }
+  }
   return out;
 }
 
@@ -232,6 +264,7 @@ module.exports = {
   estimateSeed,
   git,
   productOwnerWorkflows,
+  projectKindWorkflows,
   projectListing,
   projectOf,
   runDefaultsNow,
