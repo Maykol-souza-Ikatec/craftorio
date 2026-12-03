@@ -215,6 +215,17 @@ inputs:
     default: local
     options: { local: "Local", remote: "Remote (pull request)", fork: "Fork + PR" }
     description: "Local: merged into the local base branch, then the run pushes it (push main). Remote: the run pushes its branch, opens a pull request and waits for its CI; the team merges it on the platform. Fork + PR (no push access to the original): the run pushes its branch to your fork (origin) and opens the pull request against the original (upstream); the maintainers merge it."
+  # Local mode: whether the run pushes the local base once merged (push_main). No: the change lands in the
+  # local base and stays there; the owner pushes when they want (owner, 2026-12-03, for Craftorio).
+  push_after_merge:
+    label: "Push after the merge"
+    group: How it runs
+    type: string
+    enum: ["yes", "no"]
+    default: "yes"
+    options: { "yes": "Push the local base", "no": "Keep it local" }
+    show_if: "mode == 'local'"
+    description: "Local mode: once the change is merged into the local base, push it (yes) or keep it local for you to push when you want (no)."
   # #184: what the project's CI runs on (the project's run default: the triggers of its CI files, else Ways of
   # working); none or release: a Remote / Fork + PR run opens the pull request with no CI wait (pr_open)
   ci:
@@ -3179,6 +3190,7 @@ steps:
   # #861: the engine pushes it (type: push_base in the fragment), no agent
   - id: push_main
     fragment: local-merge-pipeline
+    push: "{{ inputs.push_after_merge }}"
 
   # ============================ REMOTE MODE ==================================
   # #630: the pull request, its CI and the team's merge (fragments/pr-pipeline.yaml)

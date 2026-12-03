@@ -158,6 +158,7 @@
     entry('steps[].timeout', ['screenshots'], 'duration', 'timeout must be a duration such as 3m.', { elsewhere: 'skip' }),
     // #237: no screen listed in `from`: capture the screens of its changed views/<view>/ folders (--view <view>)
     entry('steps[].derive_views', ['screenshots'], 'boolean', 'derive_views must be true or false, on a screenshots step.'),
+    entry('steps[].push', ['push_base'], 'one of', 'push must be yes or no (a template), on a push_base step.', { values: ['yes', 'no'], template: true }),
     // `type: suite` (#177): the project's whole test suite, once per visit; `type: check` (#404): the
     // project's rule checks (empty = its package.json `check` script)
     entry('steps[].command', ['check', 'suite'], 'text', 'command must be a string (a template; empty = found from the project\'s files).', { template: true, elsewhere: 'skip' }),
