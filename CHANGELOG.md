@@ -6,6 +6,63 @@ translation: CHANGELOG.pt-BR.md
 
 Every release of the app, newest first. Items link to their SDLC documents; `#123` links to the issue.
 
+## [1.5.0] - 2026-12-03
+
+> The PRs screen now works like GitHub on GitHub and GitLab, with reviews, checks and fix runs. Releases write their own notes, and mockups, security and roadmap get many improvements.
+
+### Added
+- A development run's E2E step now runs the smoke set, the issue's scenarios and the suites of the screens it changed (#218). `@slow` and `@webgl` scenarios are skipped by default, and the release runs every lane.
+- The E2E test writer now extends a screen's existing scenarios instead of creating a feature file per issue, and adds a new scenario only for a new path (#219). Each suite has a budget of scenarios and steps that `npm run check` enforces.
+- The PRs screen now works on GitLab projects (#230). It covers merge requests by state with counts, and the detail with its run, timeline, changes, commits and discussions. You can reply, resolve, comment and approve, publish a review draft, and merge or close. The MR's pipeline jobs appear as its checks, with failed-job logs, Rerun and "Open a fix run". Where GitLab has no equivalent, such as "request changes", the screen says so instead of faking it.
+- Mockups: you can choose the designer's provider and model (#194). The default is Claude + Fable 5.2, Grok Build is available, the choice is recorded on the screen, and the estimate prices the chosen model.
+- Mockups now work with a remote engine (#195). The Kit samples and the editor canvas load in a browser and in the desktop app attached to a remote engine. The desktop app opens its own editor window on the engine, and a browser opens the editor inside the page.
+- The PRs screen shows a pull request's checks (#229). Each check has its status, duration and a link to the platform, and a failed check shows its last log lines. You can use Rerun or, on an open pull request no run opened, "Open a fix run" (never merged by itself, and refused on a fork's pull request).
+- The PRs screen shows any pull request's detail from the platform (#226). It covers the description, labels and reviewers, the run that opened it with its gates and fix rounds, and one timeline of the run's and the PR's events. It also says why a PR that cannot be read is not shown.
+- The PRs screen shows a pull request's Files changed and Commits (#227). Each file has its status, +/- and a diff with line numbers, and commits show author, age and CI. There is a "Since my review" toggle and "viewed" marks kept per PR and file.
+- The PRs screen shows every review thread, the reviews and the PR's diff, and lets you act on them (#228). You can reply to and resolve threads, and comment on diff lines into a review draft. You can publish the draft on GitHub as one review (comment, approve or request changes) or send its comments to the run's agents as a fix round. A refused action says why, and nothing is posted twice.
+- The PRs screen lists open, merged and closed pull requests from the platform (#225). It has counts per state, filters (author, from a run, CI, review, search) and paging, and it shows the platform's rate limit errors.
+- The PRs screen is now the GitHub-like experience for everyone (#231): no Preview tab and no sample data. The selected PR offers Merge, Merge ignoring protection and Close, and a run's PR card has "Open in PRs".
+- A release run now writes its release notes (#224). After the version, a `## [x.y.z] - date` section (Added / Changed / Fixed) goes to the product's changelogs, built from the changesets and the issues merged since the last tag, and the Ship gate shows it.
+
+### Changed
+- In simulation, a project with no remote now reaches a first local issue (#38).
+- Costs are shown in tokens by default, with a setting to show dollars instead (#143).
+- A run's context limit now follows its issue's complexity instead of a fixed 40M (#147).
+- Security tab, phase 2: adds Semgrep, Trivy, zizmor and Electronegativity (#155).
+- "Create issue and prioritize" now goes through the Product Owner, who groups and places the prioritized issues (#161).
+- Runs now guard new dependencies: no install scripts by default, packages checked for malicious or suspicious content, and a gate for a new direct dependency (#166).
+- Roadmap row: a station the run skips or that does not apply now looks unfinished, and its hover card no longer says so (#168).
+- A work item's folder now starts with its creation date (YYYY-MM-DD-name), and existing ones are renamed (#182).
+- In a repository with no CI on pull requests, Remote runs no longer wait 10 minutes for checks that never come (#184).
+- A Security run's findings list is collapsed on the roadmap row, with Show more (#187).
+- Mockups show a large loader while the kit's components are mapped, instead of "Kit ready" (#189).
+- A new mockup shows a loader until the designer's first version, instead of a placeholder (#192).
+- Security tab: one-click install of OSV-Scanner and gitleaks on Linux, from the verified release binary (#196).
+- You can sync a fork with the original from the Projects screen, using a workflow that merges upstream and lets the developer resolve conflicts (#197).
+- Clone and fork remotes now use SSH first and HTTPS only when SSH fails, and projects whose origin cannot push are repaired (#198).
+- Sidebar run list: a retried item shows as one card with its attempt, not two identical runs (#199).
+- Rust runs now reuse compilation, with a shared Cargo target (or sccache) per project and affected crates tested first (#200).
+- The app offers to install lizard when the quality facts leave code files unmeasured, with one-click install (and Python if missing) (#202).
+- The code reviewer now includes a security review, with our own skill mixing OWASP, STRIDE and false-positive filtering, and only critical findings block (#203).
+- The run chat no longer flickers while a run is live (#206).
+- Local issues no longer collide with later platform numbers, so the roadmap no longer resolves a GitHub issue to a private local one (#207).
+- A Security run whose finding is already fixed on main no longer waits forever for a pull request that cannot exist (#208).
+- The roadmap no longer shows round 3 for a run in its second round (#209).
+- A release block on the roadmap now has a ⋮ menu with Remove from the roadmap, like the stages (#210).
+- Roadmap station pill: the track line no longer draws over "Esperando você" (#213).
+- Night watch menu item: the badge's moon and count now stack on two lines (#214).
+- Developer mode is now Simulation mode, and a new Developer mode shows the lab screens (#215).
+- E2E feature files now live in a folder per screen suite, tagged @screen-<name> (#217).
+- The scenarios of the 19 smaller E2E suites are merged into journeys per screen (#220).
+- The five large E2E suites are merged into journeys in sub-suites (#221).
+- A new exploratory E2E suite walks the onboarding paths, at release only (#222).
+- The E2E suite was measured again after the merges, with none left in quarantine (#223).
+- UI changes with no visible effect now skip the screens return (#237).
+
+### Fixed
+- Backlog: "Show on the map" in an issue's ⋯ menu now closes the menu, so it no longer stays open over the next issue's row once the city modal closes.
+- Develop's request budget now follows the issue's complexity (#236). In tests-first workflows, develop's first visit gets 60 model requests at complexity 3 and above (unknown counts as 3) and 40 below 3, and fix rounds keep 40.
+
 ## [1.4.0] - 2026-11-29
 
 > A Security tab with its own workflow, a Product Owner that reorganizes the roadmap, and installs from source that follow the releases. The app's number jumps to the engine's (1.4.0); from here each keeps its own.

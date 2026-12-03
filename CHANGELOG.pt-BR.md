@@ -6,6 +6,63 @@ source: CHANGELOG.md (English)
 
 Todas as releases do app, da mais nova para a mais antiga. Os itens levam aos seus documentos do SDLC; `#123` leva à issue.
 
+## [1.5.0] - 2026-12-03
+
+> A tela de PRs agora funciona como o GitHub, no GitHub e no GitLab, com revisões, checks e execuções de correção. As releases escrevem suas próprias notas, e mockups, segurança e roadmap ganham várias melhorias.
+
+### Adicionado
+- A etapa de E2E de uma execução de desenvolvimento agora roda o conjunto smoke, os cenários da issue e as suítes das telas que ela alterou (#218). Cenários `@slow` e `@webgl` ficam de fora por padrão, e a release roda todas as faixas.
+- O redator de testes E2E agora estende os cenários já existentes da tela em vez de criar um arquivo de feature por issue, e só adiciona um cenário para um caminho novo (#219). Cada suíte tem um orçamento de cenários e passos que o `npm run check` verifica.
+- A tela de PRs agora funciona também em projetos GitLab (#230). Ela cobre merge requests por estado com contagens, e o detalhe com execução, linha do tempo, alterações, commits e discussões. Você pode responder, resolver, comentar e aprovar, publicar um rascunho de revisão, e fazer merge ou fechar. Os jobs do pipeline do MR aparecem como seus checks, com logs de job com falha, Rerun e "Open a fix run". Onde o GitLab não tem equivalente, como "solicitar alterações", a tela avisa em vez de simular.
+- Mockups: agora você pode escolher o provedor e o modelo do designer (#194). O padrão é Claude + Fable 5.2, o Grok Build está disponível, a escolha fica registrada na tela, e a estimativa de custo usa o modelo escolhido.
+- Mockups agora funcionam com um motor remoto (#195). As amostras do Kit e o canvas do editor carregam no navegador e no app desktop conectado a um motor remoto. O app desktop abre sua própria janela de editor no motor, e o navegador abre o editor dentro da página.
+- A tela de PRs mostra os checks de um pull request (#229). Cada check tem status, duração e um link para a plataforma, e um check com falha mostra as últimas linhas do log. Você pode usar Rerun ou, em um pull request aberto que nenhuma execução abriu, "Open a fix run" (nunca é mesclado sozinho e é recusado em pull request de fork).
+- A tela de PRs mostra o detalhe de qualquer pull request da plataforma (#226). Isso inclui descrição, labels e revisores, a execução que o abriu com seus gates e rodadas de correção, e uma linha do tempo única dos eventos da execução e do PR. Também explica por que um PR que não pode ser lido não é exibido.
+- A tela de PRs mostra os arquivos alterados e os commits de um pull request (#227). Cada arquivo tem status, +/- e um diff com números de linha, e os commits mostram autor, idade e CI. Há um alternador "Desde minha revisão" e marcas de "visto" guardadas por PR e arquivo.
+- A tela de PRs mostra todas as threads de revisão, as revisões e o diff do PR, e permite agir sobre elas (#228). Você pode responder e resolver threads, e comentar linhas do diff em um rascunho de revisão. Pode publicar o rascunho no GitHub como uma única revisão (comentar, aprovar ou solicitar alterações) ou enviar os comentários aos agentes da execução como uma rodada de correção. Uma ação recusada diz o motivo, e nada é publicado duas vezes.
+- A tela de PRs lista pull requests abertos, mesclados e fechados da plataforma (#225). Ela tem contagens por estado, filtros (autor, vindo de uma execução, CI, revisão, busca) e paginação, e mostra os erros de limite de requisições da plataforma.
+- A tela de PRs agora é a experiência estilo GitHub para todos (#231): sem aba Preview e sem dados de exemplo. O PR selecionado oferece Merge, Merge ignorando proteção e Fechar, e o card de PR da execução tem "Abrir em PRs".
+- Uma execução de release agora escreve suas notas de release (#224). Depois da versão, uma seção `## [x.y.z] - data` (Adicionado / Alterado / Corrigido) vai para os changelogs do produto, montada a partir dos changesets e das issues mescladas desde a última tag, e o gate Ship a exibe.
+
+### Alterado
+- Em simulação, um projeto sem remoto agora chega a uma primeira issue local (#38).
+- Os custos são exibidos em tokens por padrão, com uma configuração para exibir em dólares (#143).
+- O limite de contexto de uma execução agora segue a complexidade da issue, em vez de um valor fixo de 40M (#147).
+- Aba Segurança, fase 2: adiciona Semgrep, Trivy, zizmor e Electronegativity (#155).
+- "Criar issue e priorizar" agora passa pelo Product Owner, que agrupa e posiciona as issues priorizadas (#161).
+- As execuções agora protegem contra novas dependências: sem scripts de instalação por padrão, pacotes verificados contra conteúdo malicioso ou suspeito, e um gate para uma nova dependência direta (#166).
+- Linha do roadmap: uma estação que a execução pula ou que não se aplica agora parece inacabada, e o card de hover não diz mais isso (#168).
+- A pasta de um item de trabalho agora começa com a data de criação (AAAA-MM-DD-nome), e as existentes são renomeadas (#182).
+- Em um repositório sem CI nos pull requests, as execuções Remote não esperam mais 10 minutos por checks que nunca chegam (#184).
+- A lista de achados de uma execução de Segurança fica recolhida na linha do roadmap, com Mostrar mais (#187).
+- Mockups mostram um loader grande enquanto os componentes do kit são mapeados, em vez de "Kit pronto" (#189).
+- Um novo mockup mostra um loader até a primeira versão do designer, em vez de um espaço reservado (#192).
+- Aba Segurança: instalação com um clique do OSV-Scanner e do gitleaks no Linux, a partir do binário de release verificado (#196).
+- Você pode sincronizar um fork com o original pela tela Projetos, com um workflow que mescla o upstream e deixa o desenvolvedor resolver os conflitos (#197).
+- Clone e fork de remotos agora usam SSH primeiro e HTTPS só quando o SSH falha, e projetos cujo origin não aceita push são reparados (#198).
+- Lista de execuções na barra lateral: um item repetido aparece como um único card com sua tentativa, não como duas execuções idênticas (#199).
+- As execuções Rust agora reaproveitam a compilação, com um target do Cargo compartilhado (ou sccache) por projeto e os crates afetados testados primeiro (#200).
+- O app oferece instalar o lizard quando os fatos de qualidade deixam arquivos de código sem medição, com instalação em um clique (e Python, se faltar) (#202).
+- O revisor de código agora inclui uma revisão de segurança, com skill própria que combina OWASP, STRIDE e filtro de falsos positivos, e só achados críticos bloqueiam (#203).
+- O chat da execução não pisca mais enquanto a execução está ao vivo (#206).
+- Issues locais não colidem mais com números posteriores da plataforma, então o roadmap não resolve mais uma issue do GitHub para uma local privada (#207).
+- Uma execução de Segurança cujo achado já foi corrigido na main não espera mais para sempre por um pull request que não pode existir (#208).
+- O roadmap não mostra mais a rodada 3 para uma execução na segunda rodada (#209).
+- Um bloco de release no roadmap agora tem um menu ⋮ com Remover do roadmap, como as etapas (#210).
+- Pílula da estação do roadmap: a linha do trilho não é mais desenhada sobre "Esperando você" (#213).
+- Item de menu Vigília noturna: a lua e a contagem do selo agora ficam empilhadas em duas linhas (#214).
+- O modo Desenvolvedor agora é o modo Simulação, e um novo modo Desenvolvedor mostra as telas de laboratório (#215).
+- Os arquivos de feature E2E agora ficam em uma pasta por suíte de tela, marcados com @screen-<nome> (#217).
+- Os cenários das 19 suítes E2E menores foram reunidos em jornadas por tela (#220).
+- As cinco suítes E2E grandes foram reunidas em jornadas em subsuítes (#221).
+- Uma nova suíte E2E exploratória percorre os caminhos de onboarding, apenas na release (#222).
+- A suíte E2E foi medida de novo após as fusões, sem nenhum cenário em quarentena (#223).
+- Mudanças de UI sem efeito visível agora dispensam o retorno das telas (#237).
+
+### Corrigido
+- Backlog: "Mostrar no mapa" no menu ⋯ de uma issue agora fecha o menu, que não fica mais aberto sobre a linha da issue seguinte depois que o modal da cidade fecha.
+- O orçamento de requisições do Develop agora segue a complexidade da issue (#236). Nos workflows com testes primeiro, a primeira visita do develop recebe 60 requisições ao modelo na complexidade 3 ou mais (desconhecida conta como 3) e 40 abaixo de 3, e as rodadas de correção mantêm 40.
+
 ## [1.4.0] - 2026-11-29
 
 > Uma aba de Segurança com workflow próprio, um Product Owner que reorganiza o roadmap, e instalações pelo código-fonte que acompanham as releases. O número do app pula para o do engine (1.4.0); daqui em diante cada um segue o seu.
