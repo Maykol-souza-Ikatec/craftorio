@@ -731,5 +731,5 @@ module.exports = {
   open,
   run: true,
   seed,
-  tabs: ['overview', 'city', 'health', 'conflicts', 'architecture', 'refactor', 'security'],
+  tabs: ['overview', 'city', 'health', 'conflicts', 'architecture', 'refactor', 'security', 'settings'],
 };
