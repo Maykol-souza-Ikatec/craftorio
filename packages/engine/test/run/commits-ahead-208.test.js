@@ -9,7 +9,11 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 const { render, evalExpr } = require('../../engine/run/templates');
 
-const ENV = { ...process.env, GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: '1' };
+// an empty global config of its own: git on Windows refuses os.devNull (`\\.\nul`) as GIT_CONFIG_GLOBAL
+const CONFIG_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'ahead208-cfg-'));
+fs.writeFileSync(path.join(CONFIG_DIR, 'config'), '');
+process.on('exit', () => fs.rmSync(CONFIG_DIR, { recursive: true, force: true }));
+const ENV = { ...process.env, GIT_CONFIG_GLOBAL: path.join(CONFIG_DIR, 'config'), GIT_CONFIG_NOSYSTEM: '1' };
 const git = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'init.defaultBranch=main', ...args], { cwd, env: ENV, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 
 function tmp(t, name) {
