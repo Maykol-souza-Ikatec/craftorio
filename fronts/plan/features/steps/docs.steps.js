@@ -22,6 +22,8 @@
 //   doc-send-to-review             "Send to review" (ends the human_edit step)
 //   doc-gate-accept                the approval gate's button: "Accept intent" or "Sign off spec"
 //   doc-status                     the document's status ("Draft", "Accepted", "Signed off")
+//   doc-folder                     (#264) the editor head's folder of the document, under its title
+//                                  ("docs/work/<item>/", or the project's own documents folder)
 // After the sign-off, "Create epic and phase issues" and "Start the Build" are buttons of doc-editor,
 // found by their names.
 //
@@ -75,12 +77,16 @@ function workSnapshot(e2e) {
   };
 }
 
+// #264 a draft keeps the inline YAML comment the writer's template gives its status line (as the
+// project's own docs/work/*/intent.md do): the app shows the status without it
+const STATUS_COMMENT = { draft: '          # the owner\'s decisions: accepted, or back to the writer' };
+
 const intentMd = (slug, title, lang, status = 'accepted') => [
   '---',
   `item: ${slug}`,
   'issue: "#1"',
   'stage: intent',
-  `status: ${status}`,
+  `status: ${status}${STATUS_COMMENT[status] || ''}`,
   'approver: Product Owner',
   'date: 2026-10-01',
   lang === 'en' ? 'translation: intent.pt-BR.md' : 'source: intent.md',
@@ -131,7 +137,7 @@ Given('the demo project\'s repository has the item {string} in the folder {strin
   seedAcceptedIntent(e2e, title, slug);
 });
 
-// #650: an intent the writer drafted and nobody accepted yet
+// #650: an intent the writer drafted and nobody accepted yet; #264 its status line keeps an inline comment
 Given('the demo project\'s repository has the item {string} with a draft intent', async ({ e2e }, title) => {
   seedAcceptedIntent(e2e, title, slugOf(title), 'draft');
 });
@@ -223,6 +229,17 @@ When('I choose {string} at the approval gate', async ({ e2e }, action) => {
 
 Then('the document is shown as {string}', async ({ e2e }, status) => {
   await expect(editor(e2e.window).getByTestId('doc-status')).toContainText(status, { timeout: RUN_TIMEOUT });
+});
+
+// #264 the editor's head names the folder the document really is in (the project's documents folder,
+// docs/work/ by default, intents/ in a project that keeps them there), and the current step's status badge
+// reads the status alone, without the inline YAML comment of its front matter line
+Then('the editor names the document\'s folder {string} and its status {string}, without the front matter\'s comment', async ({ e2e }, folder, status) => {
+  const ed = editor(e2e.window);
+  await expect(ed.getByTestId('doc-folder')).toHaveText(folder, { timeout: RUN_TIMEOUT });
+  const badge = ed.getByTestId('doc-stepper').getByTestId('doc-status');
+  await expect(badge).toHaveText(new RegExp(`^\\s*${escapeRe(status)}\\s*$`, 'i'));
+  await expect(badge).not.toContainText('#');
 });
 
 Then('the document offers {string} and {string}', async ({ e2e }, first, second) => {
@@ -532,6 +549,8 @@ Then('the intents list shows the intent {string} as {string}', async ({ e2e }, t
   const row = intentRow(e2e.window, title);
   await expect(row).toHaveCount(1, { timeout: RUN_TIMEOUT });
   await expect(row).toContainText(new RegExp(`(^|\\W)${escapeRe(status)}(\\W|$)`, 'i'));
+  // #264 the status alone, never the front matter's inline YAML comment ("draft # the owner's ...")
+  await expect(row).not.toContainText(/(^|\s)#\s/);
 });
 
 When('I open the intent {string}', async ({ e2e }, title) => {
