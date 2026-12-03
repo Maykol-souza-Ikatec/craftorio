@@ -6,6 +6,7 @@ Feature: Exploratory battery: after the onboarding, in simulation
   # F1 starts on a real first start and goes to the run's first gate. F2 and F14 need what only the demo
   # workspace seeds (a fake platform answering for the pull request; a roadmap with a failed item), so they open
   # on it. F2's PR is the fake platform's file (features/support/electron-main.js), never a real remote.
+  # F1 picks Validation "Validated" (#777) to wait at a gate: "Automatic" ends a simulated run without one (#220).
   @F1
   Scenario: F1, a feature run in Local mode on a project imported from a local repository
     Given the app is open on a new workspace
@@ -22,6 +23,7 @@ Feature: Exploratory battery: after the onboarding, in simulation
     When I choose Start workflow on the project page
     And I choose the workflow "Feature" in the Start panel
     And I pick "Local" for "Mode"
+    And I pick "Validated" for "Validation"
     And I start a simulated run with the task "Add a /health endpoint"
     Then the run is running
     And a gate card waits for my approval

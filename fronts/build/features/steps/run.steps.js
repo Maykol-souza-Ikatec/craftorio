@@ -26,11 +26,14 @@ When('I open the Start panel', async ({ e2e }) => {
 // (e.g. Mode's "Remote (pull request)") is a <select>: both are "the field named {field}".
 When('I pick {string} for {string}', async ({ e2e }, option, field) => {
   const page = e2e.window;
-  const group = page.getByRole('radiogroup', { name: field, exact: true });
+  // the field's accessible name may end with its note, "from the project" or "detected" (workflow-inputs.js
+  // fieldHtml), on a project whose settings or files set the value: the name starts with the field
+  const name = new RegExp(`^${field.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?: (?:from the project|detected))?$`);
+  const group = page.getByRole('radiogroup', { name });
   if (await group.count()) {
-    await group.getByRole('radio', { name: option, exact: true }).click();
+    await group.first().getByRole('radio', { name: option, exact: true }).click();
   } else {
-    await page.getByRole('combobox', { name: field, exact: true }).selectOption({ label: option });
+    await page.getByRole('combobox', { name }).first().selectOption({ label: option });
   }
 });
 

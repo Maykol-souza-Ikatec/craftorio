@@ -9,6 +9,9 @@ Feature: Exploratory battery: the eight whole paths, from the Setup to the city 
   # P3 and P4 import a local repository in place of GitHub's list (G1) and a GitHub URL (G2): no account answers
   # offline. Runs stay in Local mode: the PR-mode run of P4 is after-onboarding.feature's F2 (a fake platform).
   # The real analysis of P3 stays manual.
+  # The feature runs that wait at a gate pick Validation "Validated" (#777): with the default "Automatic" a
+  # simulated run ends without one (#220). The fix workflow has no Validation and no gate by default (only
+  # "Approve before merge", #634), so P3 and P6 follow their fix run to its end.
   @P1 @O1 @N1 @A7 @R3 @R5
   Scenario: P1, a new full-stack project, the idea typed in the review, the city, then a feature run
     Given the app is open on a new workspace
@@ -30,7 +33,8 @@ Feature: Exploratory battery: the eight whole paths, from the Setup to the city 
     Then the project page of "Garden Log" is open
     When I choose Start workflow on the project page
     Then the Start panel opens on the workflow "feature"
-    When I start a simulated run with the task "Add a /health endpoint"
+    When I pick "Validated" for "Validation"
+    And I start a simulated run with the task "Add a /health endpoint"
     Then a gate card waits for my approval
 
   @P2 @N3 @N4 @A7 @R1
@@ -84,7 +88,7 @@ Feature: Exploratory battery: the eight whole paths, from the Setup to the city 
     When I choose Start workflow on the project page
     And I choose the workflow "Fix" in the Start panel
     And I start a simulated run with the task "Fix the /health endpoint returning 500"
-    Then a gate card waits for my approval
+    Then the run ends successfully
 
   @P4 @G3 @A2 @A3 @A9 @R2
   Scenario: P4, a repository that does not exist, edited to a local one, workflows defined by hand, the city
@@ -135,6 +139,7 @@ Feature: Exploratory battery: the eight whole paths, from the Setup to the city 
     When I choose Start workflow on the project page
     And I choose the workflow "Feature" in the Start panel
     And I pick "Local" for "Mode"
+    And I pick "Validated" for "Validation"
     And I start a simulated run with the task "Add a /health endpoint"
     Then a gate card waits for my approval
 
@@ -158,7 +163,7 @@ Feature: Exploratory battery: the eight whole paths, from the Setup to the city 
     When I choose Start workflow on the project page
     And I choose the workflow "Fix" in the Start panel
     And I start a simulated run with the task "Fix the /health endpoint returning 500"
-    Then a gate card waits for my approval
+    Then the run ends successfully
 
   @P7 @O3 @L3 @A2 @R2
   Scenario: P7, a folder that is not a git repository, left unchanged, the type detected, the city, no run

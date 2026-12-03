@@ -77,13 +77,15 @@ Feature: Exploratory battery: each Settings option changed, the app restarted, t
     And the connection page offers to allow an insecure connection
     And the connection page says this computer runs the engine
 
+  # C15 sets 9: the machine profile never proposes more than 6 (machine-profile.js MAX_RUNS), so the value
+  # is a manual one on any machine (3 was this machine's own proposal, and stayed "auto")
   @C15 @C18
   Scenario: Concurrent runs set by hand and the run switches survive a restart
     Given the app is open on a new workspace
     When I skip the Setup and confirm
     And I open "Settings" in the sidebar
     And I open the "Execution" settings tab
-    And I set the maximum concurrent runs to 3
+    And I set the maximum concurrent runs to 9
     Then the machine profile is in manual state
     When I turn off the "Open the run on start" switch
     And I turn off the "Confirm before stopping" switch
@@ -91,7 +93,7 @@ Feature: Exploratory battery: each Settings option changed, the app restarted, t
     And I restart the app
     And I open "Settings" in the sidebar
     And I open the "Execution" settings tab
-    Then the maximum concurrent runs is 3
+    Then the maximum concurrent runs is 9
     And the machine profile is in manual state
     And the "Open the run on start" switch is turned off
     And the "Confirm before stopping" switch is turned off
