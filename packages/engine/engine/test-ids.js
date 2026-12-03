@@ -27,7 +27,10 @@ const DEFAULT_STEPS = 'features/steps';
 const DEFAULT_RENDERER = 'src/renderer';
 const STEP_EXTS = ['.js', '.cjs', '.mjs', '.ts'];
 const RENDERER_EXTS = ['.cjs', '.html', '.js', '.jsx', '.mjs', '.svelte', '.ts', '.tsx', '.vue'];
-const SKIPPED_DIRS = new Set(['.git', 'node_modules']);
+// .test-output: the tests' own scratch (copies of the repository a test plants and removes, Playwright's
+// artifacts): never the project's sources, and a copy being written or deleted made the v1.5.0 Mac build read
+// a file that was gone (visual-baselines.js walks the whole repository)
+const SKIPPED_DIRS = new Set(['.git', '.test-output', 'node_modules']);
 // #80: the folders that hold no UI of a project (builds, tests, docs, tooling): skipped when its UI
 // folders are looked for (domains/project/project-run-defaults.js) and when the renderer is the root
 const NON_UI_DIRS = new Set(['.craftorio', '.git', '.github', '.multiagent', 'build', 'coverage', 'dist', 'docs', 'e2e', 'features', 'node_modules', 'out', 'target', 'test', 'tests', 'vendor']);
