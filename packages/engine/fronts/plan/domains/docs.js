@@ -93,6 +93,8 @@ const TO_WRITE = ['To be written with the writer.', 'A escrever com o writer.'];
 // #259 the folder of the documents (repository-relative, `/`) and its full path
 const docsFolder = (folder) => String(folder || DOCS_FOLDER).replace(/\/+$/, '');
 const workDir = (dir, folder) => path.join(dir, ...docsFolder(folder).split('/'));
+// #264 a front matter status without its inline YAML comment (`proposed # note` → `proposed`); the file is untouched
+const statusOf = (value) => String(value || '').replace(/\s+#.*$/, '').trim();
 
 function git(dir, args) {
   return execFileSync('git', withSafeGit(args), { env: engineGitEnv(), cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true }).trim();
@@ -177,7 +179,7 @@ function listItems(dir, { folder } = {}) {
       if (text === null) continue;
       const fm = DocModel.frontMatter(text);
       // #702: a plan whose Progress is N of N done is built (sdlc-record sets it too); a status's inline comment is not shown
-      const status = (doc === 'plan' ? DocModel.planStatus(text) : String(fm.status || '').replace(/\s+#.*$/, '').trim()) || 'draft';
+      const status = (doc === 'plan' ? DocModel.planStatus(text) : statusOf(fm.status)) || 'draft';
       // #702: a test.md no run wrote yet (`not started`, the skeleton) neither advances the stage nor is the latest document
       if (doc === 'test' && status === 'not started') continue;
       docs.push({ doc, file: `${docsFolder(folder)}/${entry.name}/${doc}.md`, status, translation: fm.translation || null });
@@ -189,7 +191,7 @@ function listItems(dir, { folder } = {}) {
     // #650: the Maintain stage's document, apart from `docs` (the pre-flow's, whose latest is the row's
     // stage and pill) for the editor's stepper
     const text = docs.length ? readText(path.join(work, entry.name, 'maintain.md')) : null;
-    const maintain = text === null ? null : { file: `${docsFolder(folder)}/${entry.name}/maintain.md`, status: DocModel.frontMatter(text).status || 'no incidents' };
+    const maintain = text === null ? null : { file: `${docsFolder(folder)}/${entry.name}/maintain.md`, status: statusOf(DocModel.frontMatter(text).status) || 'no incidents' };
     if (docs.length) items.push({ item: entry.name, ...labelled(entry.name), ...(title ? { title } : {}), stage, docs, ...(issue ? { issue } : {}), ...(maintain ? { maintain } : {}) });
   }
   return items.sort((a, b) => a.item.localeCompare(b.item));
@@ -227,7 +229,7 @@ function readDoc(dir, { item, doc, folder }) {
   return {
     item: f.item,
     doc,
-    status: DocModel.frontMatter(markdown).status || 'draft',
+    status: statusOf(DocModel.frontMatter(markdown).status) || 'draft',
     source: { file: f.source, markdown },
     translation: translation === null ? null : { file: f.translation, markdown: translation },
   };
@@ -523,7 +525,7 @@ function listIntents(dir, { folder } = {}) {
       ...labelled(entry.name),
       ...(title ? { title } : {}),
       file: `${docsFolder(folder)}/${entry.name}/intent.md`,
-      status: fm.status || 'draft',
+      status: statusOf(fm.status) || 'draft',
       from: fm.from || null,
     });
   }

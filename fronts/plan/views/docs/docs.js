@@ -39,7 +39,7 @@
 (() => {
   const FILE = 'write-doc.yaml';
   const slugOf = (title) => window.DocModel.itemName(title); // read when called: the module may load later
-  const { SDLC, acceptedStatus, docFile, fileName, signedOff, statusBadge, statusLabel, stepOfDoc } = window.DocsList;
+  const { SDLC, acceptedStatus, docFile, fileName, itemFolder, signedOff, statusBadge, statusLabel, stepOfDoc } = window.DocsList;
   const WRITTEN = SDLC.filter((s) => s.doc && s.doc !== 'maintain'); // the documents New item can start
   // the spec's cost estimates of a first draft (spec.md, Points of attention › Cost)
   const ESTIMATES = { intent: '$0.30–1.00', spec: '$1.00–3.00' };
@@ -110,7 +110,7 @@
     // the drawer plans for the Backlog's project: this item's, before the Backlog has loaded it
     window.BacklogActions?.focusProject?.(docs.projectId);
     showView('backlog');
-    await window.BacklogPO?.ask(`Create the epic and one issue per phase from the signed-off spec docs/work/${item}/spec.md: every screen task names and embeds its mockup.`);
+    await window.BacklogPO?.ask(`Create the epic and one issue per phase from the signed-off spec ${itemFolder(docs.items.find((i) => i.item === item), item, docs.open?.item === item ? docs.open.data?.source?.file : null)}spec.md: every screen task names and embeds its mockup.`);
   }
 
   function renderList() {
@@ -305,7 +305,7 @@
       return `<li class="docs-step${cur ? ' current' : ''}${i < current ? ' done' : ''}" data-testid="doc-step"${cur ? ' aria-current="step"' : ''}>${inner}</li>`;
     }).join('<li class="docs-step-arrow" aria-hidden="true">→</li>'); // i18n-ignore
     const version = `${esc(docFile(o.doc))} · v${versionOf(o)}${o.gate?.edit ? ` · ${t('docs.pill_editing')}` : ''}`; // i18n-ignore
-    const folder = `docs/work/${o.item}/`; // i18n-ignore
+    const folder = itemFolder(it, o.item, o.data?.source?.file); // #264 the documents' real folder
     $('#docs-editor-head').innerHTML = `
       <div class="docs-titlebar" data-testid="doc-titlebar">
         <button type="button" class="btn sm ghost docs-back" data-docs-back aria-label="${t('docs.back_to_the_list')}" title="${t('docs.back_to_the_list')}">←</button>
@@ -315,7 +315,7 @@
       <div class="docs-itemhead">
         <div class="docs-itemhead-name">
           <b title="${esc(title)}">${esc(title)}</b>
-          <span class="mono muted small" title="${esc(folder)}">${esc(folder)}</span>
+          <span class="mono muted small" data-testid="doc-folder" title="${esc(folder)}">${esc(folder)}</span>
         </div>
         <ol class="docs-stepper" data-testid="doc-stepper">${steps}</ol>
       </div>`; // i18n-ignore
