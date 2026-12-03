@@ -25,6 +25,9 @@
   const STAGE_STEP = { intent: 0, spec: 1, design: 1, plan: 2, build: 2, test: 3, deploy: 4, maintain: 5 };
   const stepOfDoc = (doc) => SDLC.findIndex((s) => s.doc === doc);
   const fileName = (path) => String(path || '').split('/').pop();
+  // #264 the folder an item's documents really are in (`intents/<item>/` with #259's setting): a document's
+  // path (the open one's), else the item's first document (docs:list), else the default docs/work/<item>/
+  const itemFolder = (it, item, file) => (file || it?.docs?.[0]?.file || `docs/work/${item}/`).replace(/[^/]*$/, ''); // i18n-ignore
   const docFile = (doc) => SDLC[stepOfDoc(doc)]?.file || `${doc}.md`;
   // the status past the SDLC gate (DocModel.ACCEPTED), read when drawn: the module may load later
   const acceptedStatus = (doc) => window.DocModel?.ACCEPTED?.[doc];
@@ -147,7 +150,7 @@
     const ordered = sorted.sort((a, b) => Number(isDone(a)) - Number(isDone(b)));
     return ordered.map((it) => `
       <div class="docs-item" data-testid="docs-item" data-item="${esc(it.item)}">
-        <div class="docs-item-main" title="${esc((it.docs?.[0]?.file || `docs/work/${it.item}/x`).replace(/[^/]*$/, ''))}">
+        <div class="docs-item-main" title="${esc(itemFolder(it, it.item))}">
           <b class="docs-item-title" data-testid="docs-item-title" title="${esc(it.title || itemLabel(it.item))}">${esc(it.title || itemLabel(it.item))}</b>
           ${dateHtml(it)}
           <span class="docs-sep muted">·</span>
@@ -244,6 +247,7 @@
     fileName,
     intentsHtml,
     isDone,
+    itemFolder,
     itemsHtml,
     listBarHtml,
     signedOff,

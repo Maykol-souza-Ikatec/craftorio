@@ -114,7 +114,9 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
 
   # #650: the front for intents, the "Intents" view of the Documents screen lists every item's intent
   # with its status; a draft one opens in the editor and goes through the same gate
-  @issue-650
+  # #264: the draft's status line carries an inline YAML comment; the list and the editor show the status
+  # alone, and the editor's head names the document's real folder (the demo project keeps docs/work/)
+  @issue-650 @issue-264
   Scenario: The Intents list opens an item's draft intent, and once accepted it reads "accepted"
     Given the app is open
     And the demo project's repository has the item "Export runs as CSV" with a draft intent
@@ -122,7 +124,8 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     And I open the "Intents" tab of the Documents screen
     Then the intents list shows the intent "Export runs as CSV" as "draft"
     When I open the intent "Export runs as CSV"
-    And I send the document to review
+    Then the editor names the document's folder "docs/work/export-runs-as-csv/" and its status "Draft", without the front matter's comment
+    When I send the document to review
     And I choose "Accept intent" at the approval gate
     Then the document is shown as "Accepted"
     When I open "Documents" in the sidebar
