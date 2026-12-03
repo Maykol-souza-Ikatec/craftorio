@@ -1,5 +1,16 @@
 # @craftorio/web
 
+## 1.6.0
+
+### Patch Changes
+
+- Updated dependencies [a60adf7]
+  - @craftorio/front-analyser@1.6.0
+  - @craftorio/front-ai@1.6.0
+  - @craftorio/front-build@1.6.0
+  - @craftorio/front-plan@1.6.0
+  - @craftorio/ui-kit@1.6.0
+
 ## 1.5.0
 
 ### Patch Changes
