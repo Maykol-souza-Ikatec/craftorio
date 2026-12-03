@@ -78,6 +78,9 @@ When('I press Ctrl+V in the terminal with {string} in the clipboard', async ({ e
     window.addEventListener('keydown', (e) => {
       if (e.ctrlKey && e.key.toLowerCase() === 'v') setTimeout(() => { window.__e2eCtrlV = { defaultPrevented: e.defaultPrevented }; }, 0);
     }, true);
+    // the browser's own paste of the real Ctrl+V carries the machine's clipboard (shared with Windows under WSL, left
+    // with whatever another scenario copied): only the scenario's paste below, with its known text, reaches the terminal
+    window.addEventListener('paste', (e) => { if (e.isTrusted) e.stopImmediatePropagation(); }, true);
   });
   await page.keyboard.press('Control+V');
   await input.evaluate((el, pasted) => {

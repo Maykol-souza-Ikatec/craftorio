@@ -824,7 +824,8 @@ Then("the run chat's header shows that the run spent nothing", async ({ e2e }) =
   const cost = visibleTestId(e2e.window, 'runchat-cost');
   await expect(cost).toBeVisible({ timeout: LOAD_TIMEOUT });
   const text = (await cost.innerText()).trim();
-  const amount = text.match(/\$\s?(\d[\d.,]*)/);
+  // #143: costs read in tokens by default, so no spend is also "0 tokens"
+  const amount = text.match(/\$\s?(\d[\d.,]*)/) || text.match(/^(\d[\d.,]*)\s*tokens?\b/i);
   if (!amount) expect(text, 'the run chat says the run is simulated').toMatch(/\bsimulated\b|\bsimulad[oa]\b/i);
   else expect(Number(amount[1].replace(/[.,]/g, '')), `the run's cost in the run chat's header ("${text}")`).toBe(0);
 });
