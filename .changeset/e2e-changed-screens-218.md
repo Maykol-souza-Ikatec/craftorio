@@ -1,5 +1,4 @@
 ---
-"@craftorio/desktop": minor
 "@craftorio/engine": patch
 ---
 
