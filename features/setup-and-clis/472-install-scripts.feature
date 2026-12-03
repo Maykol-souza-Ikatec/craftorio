@@ -9,7 +9,8 @@ Feature: Installing a repository's dependencies without running their scripts
   The demo project "demo-app" (features/support/app.js) is a project of the user's own, not cloned
   from the Backlog or Discovery; its folder holds a package.json (an npm project).
 
-  @issue-472
+  # #267: the setting now sits in one of the project settings' sections (the steps open the one holding it)
+  @issue-472 @issue-267
   Scenario: A project of your own installs without its dependencies' scripts until you turn the setting off, and the setting is kept
     Given the app is open
     When I open "Projects" in the sidebar

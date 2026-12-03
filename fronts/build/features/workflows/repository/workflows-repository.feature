@@ -79,7 +79,8 @@ Feature: Workflows a repository declares
     When I open "Definitions" in the sidebar
     Then the repository card of the workflow "issue" says a project's run uses it at the repository's latest commit
 
-  @issue-554
+  # #267: the setting now sits in one of the project settings' sections (the steps open the one holding it)
+  @issue-554 @issue-267
   Scenario: A project that prefers the repository's workflows runs the repository's copy over the owner's edited one
     Given the app is open
     And the workspace holds an edited copy of the workflow "issue"

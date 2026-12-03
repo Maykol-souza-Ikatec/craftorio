@@ -3,23 +3,69 @@
 // fronts/analyser/views/project/project-settings.js). features/472-install-scripts.feature and
 // fronts/build/features/workflows-repository.feature turn the per-project flags on there.
 // Opening Edit reuses projects.steps.js ("I choose Edit on the project {string} in the Projects screen").
+// #267: the settings are no longer one collapsible form but a page of five sections (Workflows, Workflow
+// parameters, Documents, General, Advanced) with one save bar (fronts/build/features/projects/projects.feature).
 //
 // What the settings expose (the renderer's contract for these steps):
 // - data-testid="project-settings": the settings panel, inside data-testid="project-page";
 // - each per-project flag is a role="checkbox" named by its label ("Install dependencies without running
-//   their scripts", "Prefer the repository's workflows");
-// - data-testid="project-settings-save": Save; a toast "Saved the settings of <name>" confirms it.
+//   their scripts", "Prefer the repository's workflows"), in one of the sections: a step opens the section
+//   that holds it (features/support/project-page.js revealInProjectSettings);
+// - data-testid="project-settings-save": Save, in the save bar; a toast "Saved the settings of <name>" confirms it.
+// #267 (NEW):
+// - data-testid="project-settings-menu": the sections' list, on the left of data-testid="project-settings-content"
+//   (the open section); at a narrow width (the app's minimum window, 1100 wide) the same items are pills above it;
+// - data-testid="project-settings-nav-<id>" (only these carry the prefix): a section's item, <id> one of
+//   workflows, params, documents, general, advanced (the same contract as the unit tests,
+//   fronts/analyser/test/project-settings-sections-267.test.js); it holds the label and a summary of what the
+//   section has chosen; the open one has aria-current="page" (or aria-selected="true");
+// - Workflows: a row per kind, data-testid="settings-workflow-row-<kind>" (feature, fix, release, ci), its
+//   choices tiles as in the new-project wizard's step 3 (role="button" with aria-pressed, or role="radio" with
+//   aria-checked, named by the choice's label, e.g. "Remote PR · E2E first"); the workflow parameters the picked
+//   tile sets are shown under the row (their labels and values as text, e.g. "Mode" … "Remote (pull request)");
+// - Workflow parameters: one role="tab" per kind (named "Feature", "Fix", "Release", "CI"); each parameter
+//   (a workflow input marked `project: true`) is data-testid="workflow-param-<input key>", shown only when its
+//   `show_if` holds; an enum's choices are tiles (as above, named by the option's label), another input a
+//   control named by its label; data-testid="param-origin-<key>" says where the value comes from ("workflow",
+//   "repository", "detected" or "this project"), and data-testid="param-reset-<key>" ("Reset to default")
+//   shows only on a value this project changed;
+// - data-testid="project-settings-savebar": shown only with unsaved changes, it lists them (each change names
+//   the parameter or the setting, e.g. "Push after the merge") and holds Discard
+//   (data-testid="project-settings-discard") and Save (project-settings-save); nothing is saved before Save.
 
 const { expect } = require('@playwright/test');
 const { Then, When } = require('../../../../features/steps/fixtures');
+const { projectSettings, revealInProjectSettings } = require('../../../../features/support/project-page');
 
 const LOAD_TIMEOUT = 30000;
 const visible = (locator) => locator.filter({ visible: true });
-const settings = (page) => visible(page.getByTestId('project-settings')).first();
+const settings = (page) => projectSettings(page);
 const setting = (page, label) => settings(page).getByRole('checkbox', { name: label, exact: true });
+const escapeRe = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const slug = (label) => String(label).trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const SECTION_IDS = { 'workflow-parameters': 'params' };
+const sectionId = (label) => SECTION_IDS[slug(label)] || slug(label);
+const sectionItem = (page, label) => settings(page).getByTestId(`project-settings-nav-${sectionId(label)}`);
+const sectionItems = (page) => settings(page).getByTestId(/^project-settings-nav-/);
+const saveBar = (page) => visible(settings(page).getByTestId('project-settings-savebar'));
+const workflowRow = (page, kind) => settings(page).getByTestId(`settings-workflow-row-${slug(kind)}`);
+const param = (page, key) => settings(page).getByTestId(`workflow-param-${key}`);
+// a tile (or a radio) of a row or a parameter, named by its label (a tile may add a description after it)
+const choice = (scope, label) => {
+  const name = new RegExp(`^\\s*${escapeRe(label)}`);
+  return scope.getByRole('button', { name }).or(scope.getByRole('radio', { name })).first();
+};
+const isPicked = (el) => el.getAttribute('aria-pressed') === 'true' || el.getAttribute('aria-checked') === 'true';
+const isOpen = (el) => ['page', 'true', 'step', 'location'].includes(el.getAttribute('aria-current') || '') || el.getAttribute('aria-selected') === 'true';
+const rectOf = async (locator) => {
+  const b = await locator.boundingBox();
+  if (!b) throw new Error('not laid out');
+  return b;
+};
 
 Then('the project settings show {string} turned {word}', async ({ e2e }, label, state) => {
   const box = setting(e2e.window, label);
+  await revealInProjectSettings(e2e.window, box, LOAD_TIMEOUT);
   await expect(box, `the project setting "${label}"`).toBeVisible({ timeout: LOAD_TIMEOUT });
   if (state === 'on') await expect(box).toBeChecked();
   else if (state === 'off') await expect(box).not.toBeChecked();
@@ -28,11 +74,157 @@ Then('the project settings show {string} turned {word}', async ({ e2e }, label, 
 
 When('I turn on {string} in the project settings', async ({ e2e }, label) => {
   const box = setting(e2e.window, label);
-  await expect(box).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await revealInProjectSettings(e2e.window, box, LOAD_TIMEOUT);
   await box.check();
 });
 
 When('I save the project settings', async ({ e2e }) => {
   await settings(e2e.window).getByTestId('project-settings-save').click();
   await expect(e2e.window.getByText(/^Saved the settings of /).first()).toBeVisible({ timeout: LOAD_TIMEOUT });
+  e2e.projectSettingsPicks = null; // the picks are the saved values now
+});
+
+// ---- #267: the sections, the Workflows rows, the Workflow parameters and the save bar ----------------------
+
+// in this order, each item holding its label and a summary (more text than the label); the list on the left
+// of the open section, its items one under the other
+Then('the project settings list the sections {string}, {string}, {string}, {string} and {string} on the left, each with a summary', async ({ e2e }, a, b, c, d, e) => {
+  const page = e2e.window;
+  const labels = [a, b, c, d, e];
+  await expect(sectionItems(page)).toHaveCount(labels.length, { timeout: LOAD_TIMEOUT });
+  const ids = await sectionItems(page).evaluateAll((els) => els.map((el) => el.getAttribute('data-testid')));
+  expect(ids, 'the sections, in this order').toEqual(labels.map((l) => `project-settings-nav-${sectionId(l)}`));
+  for (const label of labels) {
+    const item = sectionItem(page, label);
+    await expect(item).toBeVisible();
+    await expect(item).toContainText(label);
+    const text = (await item.innerText()).replace(/\s+/g, ' ').trim();
+    expect.soft(text.length, `the section "${label}" shows a summary next to its label ("${text}")`).toBeGreaterThan(label.length);
+  }
+  const nav = await rectOf(settings(page).getByTestId('project-settings-menu'));
+  const content = await rectOf(settings(page).getByTestId('project-settings-content'));
+  expect(nav.x + nav.width, 'the sections are listed on the left of the open section').toBeLessThanOrEqual(content.x + 1);
+  const first = await rectOf(sectionItem(page, a));
+  const second = await rectOf(sectionItem(page, b));
+  expect(second.y, 'the sections are one under the other').toBeGreaterThanOrEqual(first.y + first.height - 1);
+});
+
+// a narrow window: the same items as pills in a row above the open section
+Then("the project settings' sections are pills above the open section", async ({ e2e }) => {
+  const page = e2e.window;
+  await expect(sectionItems(page).first()).toBeVisible({ timeout: LOAD_TIMEOUT });
+  const nav = await rectOf(settings(page).getByTestId('project-settings-menu'));
+  const content = await rectOf(settings(page).getByTestId('project-settings-content'));
+  expect(nav.y + nav.height, 'the sections sit above the open section').toBeLessThanOrEqual(content.y + 1);
+  const first = await rectOf(sectionItems(page).nth(0));
+  const second = await rectOf(sectionItems(page).nth(1));
+  expect(Math.abs(second.y - first.y), 'the first two sections are pills side by side').toBeLessThan(first.height / 2);
+});
+
+When('I open the {string} section of the project settings', async ({ e2e }, label) => {
+  const item = sectionItem(e2e.window, label);
+  await expect(item).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await item.click();
+  await expect.poll(() => item.evaluate(isOpen), { message: `the section "${label}" is open`, timeout: LOAD_TIMEOUT }).toBe(true);
+});
+
+Then("the project settings' Workflows section has a row for {string}, {string}, {string} and {string}", async ({ e2e }, a, b, c, d) => {
+  for (const kind of [a, b, c, d]) {
+    const row = workflowRow(e2e.window, kind);
+    await expect(row, `the Workflows row of "${kind}"`).toBeVisible({ timeout: LOAD_TIMEOUT });
+    await expect(row).toContainText(kind);
+  }
+});
+
+// remembers the tile picked before, which a Discard puts back ("the project settings have no unsaved changes")
+When('I pick {string} for the {string} workflow in the project settings', async ({ e2e }, label, kind) => {
+  const row = workflowRow(e2e.window, kind);
+  await expect(row).toBeVisible({ timeout: LOAD_TIMEOUT });
+  const picked = row.locator('[aria-pressed="true"], [aria-checked="true"]');
+  const before = (await picked.count())
+    ? await picked.first().evaluate((el) => (el.getAttribute('title') || el.textContent || '').trim() || null)
+    : null;
+  const tile = choice(row, label);
+  await tile.click();
+  await expect.poll(() => tile.evaluate(isPicked), { message: `"${label}" is picked for "${kind}"` }).toBe(true);
+  e2e.projectSettingsPicks = { ...(e2e.projectSettingsPicks || {}), [kind]: { label, before } };
+});
+
+// the workflow parameters the picked tile sets, shown under the row
+Then('the {string} workflow row of the project settings shows {string} for {string}', async ({ e2e }, kind, value, label) => {
+  const row = workflowRow(e2e.window, kind);
+  await expect(row).toContainText(label, { timeout: LOAD_TIMEOUT });
+  await expect(row).toContainText(value);
+});
+
+Then("the project settings' save bar lists the unsaved change {string}", async ({ e2e }, change) => {
+  const bar = saveBar(e2e.window);
+  await expect(bar, 'the save bar shows the unsaved changes').toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(bar).toContainText(change);
+  await expect(bar.getByTestId('project-settings-discard')).toBeVisible();
+  await expect(bar.getByTestId('project-settings-save')).toBeVisible();
+});
+
+// no save bar; a Workflows row picked in this scenario shows its earlier pick again (Discard put it back)
+Then('the project settings have no unsaved changes', async ({ e2e }) => {
+  const page = e2e.window;
+  await expect(settings(page)).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(saveBar(page)).toHaveCount(0, { timeout: LOAD_TIMEOUT });
+  for (const [kind, { label, before }] of Object.entries(e2e.projectSettingsPicks || {})) {
+    if (before === label) continue;
+    const tile = choice(workflowRow(page, kind), label);
+    await expect.poll(() => tile.evaluate(isPicked), { message: `"${label}" is no longer picked for "${kind}"` }).toBe(false);
+    if (before) await expect.poll(() => choice(workflowRow(page, kind), before).evaluate(isPicked), { message: `"${before}" is picked again for "${kind}"` }).toBe(true);
+  }
+});
+
+When("I discard the project settings' changes", async ({ e2e }) => {
+  await saveBar(e2e.window).getByTestId('project-settings-discard').click();
+});
+
+When("I open the {string} tab of the project's workflow parameters", async ({ e2e }, kind) => {
+  const tab = settings(e2e.window).getByRole('tab', { name: kind, exact: true });
+  await expect(tab).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await tab.click();
+  await expect(tab).toHaveAttribute('aria-selected', 'true');
+});
+
+// an enum's tile, else the option of its select
+When("I pick {string} for the project's workflow parameter {string}", async ({ e2e }, option, key) => {
+  const field = param(e2e.window, key);
+  await expect(field).toBeVisible({ timeout: LOAD_TIMEOUT });
+  const select = field.getByRole('combobox');
+  if (await select.count()) await select.first().selectOption({ label: option });
+  else await choice(field, option).click();
+});
+
+// the value shown (the picked tile, or the select's option) and where it comes from; "Reset to default" shows
+// only on a value this project changed
+Then("the project's workflow parameter {string} is {string}, from {string}", async ({ e2e }, key, value, origin) => {
+  const page = e2e.window;
+  const field = param(page, key);
+  await expect(field, `the workflow parameter "${key}"`).toBeVisible({ timeout: LOAD_TIMEOUT });
+  const select = field.getByRole('combobox');
+  if (await select.count()) {
+    await expect.poll(() => select.first().evaluate((el) => el.selectedOptions?.[0]?.textContent?.trim() || ''), { message: `"${key}" shows "${value}"` }).toBe(value);
+  } else {
+    await expect.poll(() => choice(field, value).evaluate(isPicked), { message: `"${key}" shows "${value}"` }).toBe(true);
+  }
+  const from = settings(page).getByTestId(`param-origin-${key}`);
+  await expect(from).toBeVisible();
+  await expect(from).toContainText(new RegExp(escapeRe(origin), 'i'));
+  const reset = visible(settings(page).getByTestId(`param-reset-${key}`));
+  if (origin.toLowerCase() === 'this project') await expect(reset, `"${key}" offers Reset to default`).toHaveCount(1);
+  else await expect(reset, `"${key}" offers no Reset to default`).toHaveCount(0);
+});
+
+// its show_if does not hold (e.g. push_after_merge out of the Local mode)
+Then("the project's workflow parameter {string} is not shown", async ({ e2e }, key) => {
+  await expect(visible(param(e2e.window, key))).toHaveCount(0, { timeout: LOAD_TIMEOUT });
+});
+
+When("I reset the project's workflow parameter {string} to its default", async ({ e2e }, key) => {
+  const reset = settings(e2e.window).getByTestId(`param-reset-${key}`);
+  await expect(reset).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await reset.click();
 });

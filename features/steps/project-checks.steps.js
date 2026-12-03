@@ -13,11 +13,14 @@
 // - data-testid="start-check-commands" (NEW): in the Start panel, for a workflow with the check step, the
 //   commands the run will use, or that they are off (data-state="off"); refreshed after the project's settings
 //   are saved, whatever was read before.
+// #267: the settings are sections shown one at a time; each step first opens the section that holds what it
+// reads (features/support/project-page.js revealInProjectSettings), wherever the renderer put it.
 
 const fs = require('fs');
 const path = require('path');
 const { expect } = require('@playwright/test');
 const { Given, When, Then } = require('./fixtures');
+const { revealInProjectSettings } = require('../support/project-page');
 
 const LOAD_TIMEOUT = 30000;
 const visible = (locator) => locator.filter({ visible: true });
@@ -41,19 +44,19 @@ Given('the demo project has a lint script and a typecheck script, and no check s
 
 Then('the project settings show the checks found {string} and {string}', async ({ e2e }, a, b) => {
   const list = found(e2e.window);
-  await expect(list).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await revealInProjectSettings(e2e.window, list, LOAD_TIMEOUT);
   for (const command of [a, b]) await expect(list).toContainText(command, { timeout: LOAD_TIMEOUT });
 });
 
 When('I change the project\'s check commands to {string}', async ({ e2e }, command) => {
   const box = settings(e2e.window).getByRole('textbox', { name: 'Check commands', exact: true });
-  await expect(box).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await revealInProjectSettings(e2e.window, box, LOAD_TIMEOUT);
   await box.fill(command);
 });
 
 When('I turn off {string} in the project settings', async ({ e2e }, label) => {
   const box = settings(e2e.window).getByRole('checkbox', { name: label, exact: true });
-  await expect(box).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await revealInProjectSettings(e2e.window, box, LOAD_TIMEOUT);
   await box.uncheck();
 });
 

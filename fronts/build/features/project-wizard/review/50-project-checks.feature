@@ -7,7 +7,8 @@ Feature: The owner sees the checks found in a project before a run, and can chan
   The demo project "demo-app" (features/support/app.js) gets a `lint` and a `typecheck` script and no
   `check` script. No run is started here: what the step runs is covered by the engine's tests.
 
-  @issue-50
+  # #267: the checks now sit in one of the project settings' sections (the steps open the one holding them)
+  @issue-50 @issue-267
   Scenario: The project's settings show the checks found, and the owner's change is what the Start panel shows
     Given the app is open
     And the demo project has a lint script and a typecheck script, and no check script
@@ -30,7 +31,7 @@ Feature: The owner sees the checks found in a project before a run, and can chan
     Then the Start panel shows the check "npm run lint"
     And the Start panel shows the check "npm run typecheck"
 
-  @issue-50
+  @issue-50 @issue-267
   Scenario: Checks turned off in the project's settings show as off in the Start panel
     Given the app is open
     And the demo project has a lint script and a typecheck script, and no check script

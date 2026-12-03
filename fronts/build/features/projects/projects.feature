@@ -106,13 +106,58 @@ Feature: Projects, a screen of the menu with a page per project
     And the suggested "feature" workflow still has "Local merge · E2E first" picked
 
   # #741: a card's Edit opens the project's settings, no longer the old New / Edit project dialog.
-  @issue-741
-  Scenario: Edit on a project card opens the project's settings, not the project dialog
+  # #267: the settings are no longer one long collapsible form but five sections listed on the left, each with a
+  # summary of what it has chosen. The Workflows section has a row per kind with the new-project wizard's tiles;
+  # a pick fills the workflow parameters shown under the row and is only an unsaved change (the save bar lists
+  # it) until Save: Discard puts the earlier pick back. The other settings keep working in their sections
+  # (features/setup-and-clis/472-install-scripts.feature, project-wizard/review/50-project-checks.feature,
+  # workflows/repository/workflows-repository.feature).
+  @issue-741 @issue-267
+  Scenario: Edit on a project card opens the project's settings in sections, and a workflow picked there stays unsaved until Discard puts it back
     Given the app is open
     When I open "Projects" in the sidebar
     And I choose Edit on the project "demo-app" in the Projects screen
     Then the settings of the project "demo-app" are open
     And the project dialog is not shown
+    And the project settings list the sections "Workflows", "Workflow parameters", "Documents", "General" and "Advanced" on the left, each with a summary
+    And the project settings have no unsaved changes
+    When I open the "Workflows" section of the project settings
+    Then the project settings' Workflows section has a row for "Feature", "Fix", "Release" and "CI"
+    When I pick "Remote PR · E2E first" for the "Feature" workflow in the project settings
+    Then the "Feature" workflow row of the project settings shows "Remote (pull request)" for "Mode"
+    And the project settings' save bar lists the unsaved change "Feature"
+    When I discard the project settings' changes
+    Then the project settings have no unsaved changes
+
+  # #267: the Workflow parameters section, one tab per kind, lists the kind's workflow inputs marked `project: true`
+  # in the YAML (enums as tiles), each saying where its value comes from (the workflow's default here: the demo
+  # project sets none) with "Reset to default" on a value the project changed. `show_if` holds: "Push after the
+  # merge" shows only in the Local mode. Saved from the one save bar, the value is what the Start panel opens with
+  # for that kind (still changeable per run). The window is the app's minimum (1100 wide), where the sections'
+  # list becomes pills on top. Not merged with the scenario above: it needs that narrow window from the start.
+  @issue-267
+  Scenario: A project's workflow parameter shows where its value comes from and only when it applies, and once saved is what the Start panel opens with
+    Given the app is open in a 1100x800 window
+    When I open "Projects" in the sidebar
+    And I choose Edit on the project "demo-app" in the Projects screen
+    Then the project settings' sections are pills above the open section
+    When I open the "Workflow parameters" section of the project settings
+    And I open the "Feature" tab of the project's workflow parameters
+    Then the project's workflow parameter "mode" is "Local", from "workflow"
+    And the project's workflow parameter "push_after_merge" is "Push the local base", from "workflow"
+    When I pick "Remote (pull request)" for the project's workflow parameter "mode"
+    Then the project's workflow parameter "mode" is "Remote (pull request)", from "this project"
+    And the project's workflow parameter "push_after_merge" is not shown
+    When I reset the project's workflow parameter "mode" to its default
+    Then the project's workflow parameter "mode" is "Local", from "workflow"
+    When I pick "Keep it local" for the project's workflow parameter "push_after_merge"
+    Then the project settings' save bar lists the unsaved change "Push after the merge"
+    When I save the project settings
+    Then the project settings have no unsaved changes
+    And the project's workflow parameter "push_after_merge" is "Keep it local", from "this project"
+    When I choose Start workflow on the project page
+    And I choose the workflow "Feature" in the Start panel
+    Then the Start panel's input "push_after_merge" defaults to "no"
 
   # #742: the Remove project dialog offers "Also delete the folder <path>", unticked. Unticked, Remove only takes
   # the project off the list (the folder stays, as before); ticked, it deletes the folder too. The demo project's

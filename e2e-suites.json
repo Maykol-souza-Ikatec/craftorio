@@ -284,11 +284,12 @@
       "suite": "projects",
       "folder": "fronts/build/features/projects",
       "sources": [
+        "fronts/analyser/views/project/project-settings*",
         "fronts/build/views/projects/**"
       ],
       "budget": {
-        "scenarios": 7,
-        "stepDefinitions": 49
+        "scenarios": 8,
+        "stepDefinitions": 68
       }
     },
     {

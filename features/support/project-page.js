@@ -3,6 +3,7 @@
 // page opens on Summary since the project screen's tabs; data-testid="project-page" is the page (the hidden
 // copies of earlier screens filtered out) and data-testid="project-tab-settings" its Settings tab. Opening the
 // tab is idempotent (it stays selected), so a check that reads the Settings tab may call it first.
+// #267: revealInProjectSettings opens the section of the project settings that holds a setting.
 const { expect } = require('@playwright/test');
 
 /** The visible project page. */
@@ -16,4 +17,28 @@ async function openProjectSettings(page, timeout = 30000) {
   return shown;
 }
 
-module.exports = { openProjectSettings, projectPage };
+/** The visible project settings (data-testid="project-settings", fronts/analyser/views/project/project-settings.js). */
+const projectSettings = (page) => page.getByTestId('project-settings').filter({ visible: true }).first();
+
+/**
+ * #267: the project settings are a page of sections (Workflows, Workflow parameters, Documents, General, Advanced),
+ * one shown at a time, each opened from its item (data-testid="project-settings-nav-<id>", a list on the left
+ * or pills on top). A step that reads or changes one setting (a checkbox, the check commands) finds the section
+ * holding it: the open one, else each section in turn. → the target, visible
+ */
+async function revealInProjectSettings(page, target, timeout = 30000) {
+  await expect(projectSettings(page)).toBeVisible({ timeout });
+  const shown = () => target.first().waitFor({ state: 'visible', timeout: 1500 }).then(() => true, () => false);
+  if (await shown()) return target;
+  const items = projectSettings(page).getByTestId(/^project-settings-nav-/);
+  await expect(items.first(), 'the project settings list their sections').toBeVisible({ timeout });
+  const count = await items.count();
+  for (let i = 0; i < count; i++) {
+    await items.nth(i).click();
+    if (await shown()) return target;
+  }
+  await expect(target.first(), 'the setting is in no section of the project settings').toBeVisible({ timeout: 1000 });
+  return target;
+}
+
+module.exports = { openProjectSettings, projectPage, projectSettings, revealInProjectSettings };
