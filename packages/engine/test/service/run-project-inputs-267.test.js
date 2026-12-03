@@ -141,3 +141,44 @@ test('#267 a release run takes the project\'s values of the release kind and its
   const said = logLines(events).filter((m) => /release_depth/.test(m) && /deep/.test(m));
   assert.deepEqual([startedInputs(events).release_depth, said.length], ['deep', 1], `log lines: ${logLines(events).join(' | ')}`);
 });
+
+// a parameter the release sets itself (releaseInputs: exploratory_suite is `skip` for a project with no
+// test:e2e:exploratory script): the project's value of the release kind wins over the computed one
+const RELEASE_COMPUTED_FIXTURE = `apiVersion: craftorio/v1
+kind: Workflow
+metadata:
+  name: release
+inputs:
+  task: { type: string, default: "" }
+  version: { type: string, default: "" }
+  exploratory_suite: { label: "Exploratory suite", group: Release, type: string, enum: [run, skip], default: skip, project: true }
+agents:
+  a: { provider: claude, model: m, session: ephemeral }
+steps:
+  - id: check
+    agent: a
+    prompt: "check {{ inputs.version }}, exploratory {{ inputs.exploratory_suite }}"
+`;
+
+async function releaseRun(t, workflowInputs) {
+  const { service, api } = makeService(t);
+  fs.writeFileSync(path.join(service.workspace().workflows, 'release.yaml'), RELEASE_COMPUTED_FIXTURE);
+  // a project folder with no package.json: no test:e2e:exploratory script, so the release computes `skip`
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'release-267-'));
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+  const p = await api['projects:create']({ name: 'Rel', folder });
+  const file = path.join(service.workspace().projects, `${p.id}.json`);
+  fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), ...(workflowInputs ? { workflowInputs } : {}) }, null, 2));
+  return firstRunEvents(service, p.id, () => api['releases:start']({ projectId: p.id, version: 'v1.0', simulated: true }));
+}
+
+test('#267 a release run takes the project\'s value over one the release computes itself, and its log names it', async (t) => {
+  const events = await releaseRun(t, { release: { exploratory_suite: 'run' } });
+  const said = logLines(events).filter((m) => /exploratory_suite/.test(m) && /\brun\b/.test(m));
+  assert.deepEqual([startedInputs(events).exploratory_suite, said.length], ['run', 1], `log lines: ${logLines(events).join(' | ')}`);
+});
+
+test('#267 guard: with no project value, a release run keeps the value the release computes', async (t) => {
+  const events = await releaseRun(t, null);
+  assert.equal(startedInputs(events).exploratory_suite, 'skip');
+});

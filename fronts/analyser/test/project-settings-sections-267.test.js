@@ -126,6 +126,14 @@ test('#267 Workflows has one row of tiles per kind (Feature, Fix, Release, CI), 
   assert.deepEqual(rows, [['feature', true, true], ['fix', true, true], ['release', true, true], ['ci', true, true]]);
 });
 
+// what a row fills reads "Label: value", one space after the colon (a lost space reads "Mode:local")
+test('#267 the text under a row of tiles names each parameter it fills as "Label: value"', async () => {
+  const page = await settings();
+  await click(page, 'project-settings-nav-workflows');
+  const fills = textOf(q(page, 'settings-workflow-fills-feature'));
+  assert.deepEqual([/Mode: \S/.test(fills), /Test order: \S/.test(fills), /\w:\S/.test(fills)], [true, true, false], fills);
+});
+
 test('#267 picking another workflow tile is an unsaved change: the save bar shows, nothing is sent', async () => {
   const page = await settings();
   await click(page, 'project-settings-nav-workflows');
@@ -253,6 +261,15 @@ test('#267 changing a parameter shows the save bar listing the change, and sends
   await click(page, 'param-tile-novel_knob-beta');
   const changes = savebarChanges(page);
   assert.deepEqual([shown(q(page, 'project-settings-savebar')), changes.length, changes.some((c) => c.includes('Novel knob')), updates(page).length], [true, 1, true, 0]);
+});
+
+// the change reads "Label: was → now", one space after the colon (a lost space reads "Novel knob:alpha")
+test('#267 a change in the save bar reads "Label: was → now"', async () => {
+  const page = await settings();
+  await params(page);
+  await click(page, 'param-tile-novel_knob-beta');
+  const change = savebarChanges(page).find((c) => c.includes('Novel knob')) || '';
+  assert.match(change, /Novel knob: \S+ → beta/i);
 });
 
 test('#267 Discard puts the value back and hides the save bar, nothing sent', async () => {
