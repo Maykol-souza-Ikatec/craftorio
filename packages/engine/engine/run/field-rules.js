@@ -139,6 +139,7 @@
     entry('agents.*.persona', AGENTS, 'one of', 'persona must be "random".', { values: ['random'] }),
     entry('agents.*.edits_tests', AGENTS, 'boolean', 'edits_tests must be true or false.'),
     entry('agents.*.protect_files', AGENTS, 'file list', 'protect_files must be a file list: a template or a list of paths.', { template: true }),
+    entry('agents.*.read_dirs', AGENTS, 'file list', 'read_dirs must be a folder or a list of folders (templates; an empty one is dropped).', { template: true }),
     entry('agents.*.display', AGENTS, 'display name', `display must be a name of 1 to ${DISPLAY_MAX} characters.`),
     entry('steps[].display', 'all', 'display name', `display must be a name of 1 to ${DISPLAY_MAX} characters.`),
     entry('steps[].edits_tests', 'all', 'boolean', 'edits_tests must be true or false.'),

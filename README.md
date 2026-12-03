@@ -1299,6 +1299,15 @@ or `plan.md`, with its pt-BR translation next to it), started from the **Documen
 **New item** panel. The writer drafts the document, you edit it with the writer by selection, a
 reviewer anchors notes to its sections and you sign it off.
 
+Where the documents live (#259): by default in the project's own repository, `docs/work/`. A project's
+Settings › **Documents live in** can name another project instead, a documents repository such as
+Craftorio's `craftorio-docs`, with its folder (`intents`). The Documents screen then lists, edits and
+accepts there. A write-doc run takes its worktree and its `write-doc/<item>-<doc>-<run>` branch from that
+repository and merges into its default branch at the accept. The writer and the reviewer still read the
+project, the accepted plan's issues are still filed in the project's repository, and nothing is pushed:
+you push the documents repository yourself. The run gets `docs_repo`, `docs_folder` and `docs_branch`
+from the project when it starts; without the setting they are empty and `docs/work`, as before.
+
 | Stage | Who | What it does |
 |---|---|---|
 | scope | writer | Reads the item and lists the screens of the app worth showing |

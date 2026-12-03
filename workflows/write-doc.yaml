@@ -66,6 +66,27 @@ inputs:
     type: string
     default: main
     description: The local branch the run starts from and merges into at the accept (the Documents screen passes the project's default branch).
+  # #259 where the project's documents are, set at the run's start from the project (docs-location.js): empty
+  # docs_repo / docs_branch in its own repository (docs/work); else a separate documents repository whose
+  # worktree, branch and local merge the run uses, never pushed. Not named *_path / *_dir (chain-model.js).
+  docs_repo:
+    label: "Documents repository"
+    type: string
+    required: false
+    default: ""
+    description: A separate documents repository (absolute folder), set from the project's settings; empty, the project's own repository.
+  docs_folder:
+    label: "Documents folder"
+    type: string
+    required: false
+    default: docs/work
+    description: The folder of the work items, relative to the documents repository (docs/work by default).
+  docs_branch:
+    label: "Documents branch"
+    type: string
+    required: false
+    default: ""
+    description: The documents repository's base branch (its default branch); empty, the base branch above.
   item:
     label: "Work item"
     type: string
@@ -171,8 +192,9 @@ orchestrator:
   provider: claude
   model: claude-opus-5-5
   worktree:
-    repo: "{{ inputs.project_path }}"
-    base: "{{ inputs.base_branch }}"
+    # #259 a separate documents repository gets the worktree and the branch, merged into its own base branch
+    repo: "{{ inputs.docs_repo or inputs.project_path }}"
+    base: "{{ inputs.docs_branch or inputs.base_branch }}"
     remote: false
   supervisor:
     enabled: true
@@ -193,10 +215,13 @@ agents:
     skills: ["{% if inputs.document == 'spec' %}spec-writing{% elif inputs.document == 'plan' %}plan-writing{% else %}intent-writing{% endif %}"]
     capabilities: *read_only
     working_dir: "{{ worktree_dir }}"
+    # #259 the documents in a separate repository: the product stays readable
+    read_dirs: ["{{ inputs.project_path if inputs.docs_repo else '' }}"]
     system_prompt: |
       You are the writer of the {{ inputs.document }} of the work item `{{ inputs.item }}`
-      (docs/work/{{ inputs.item }}/{{ inputs.document }}.md, English, and its translation
-      {{ inputs.document }}.pt-BR.md). The current folder is the project, read-only for you: the
+      ({{ inputs.docs_folder or 'docs/work' }}/{{ inputs.item }}/{{ inputs.document }}.md, English, and its translation
+      {{ inputs.document }}.pt-BR.md). The current folder is {% if inputs.docs_repo %}the project's documents repository; the
+      project itself is {{ inputs.project_path }}. Both are{% else %}the project,{% endif %} read-only for you: the
       Documents service writes your answers into the files and commits them. Follow your skill's
       sections and rubric. Nobody answers questions during a turn: state an assumption, and give
       every open decision its **Recommended:** line.
@@ -211,11 +236,13 @@ agents:
     skills: ["{% if inputs.document == 'spec' %}spec-writing{% elif inputs.document == 'plan' %}plan-writing{% else %}intent-writing{% endif %}"]
     capabilities: *read_only
     working_dir: "{{ worktree_dir }}"
+    read_dirs: &product_dir ["{{ inputs.project_path if inputs.docs_repo else '' }}"]
     system_prompt: &arena_writer |
       You are one of several writers of the {{ inputs.document }} of the work item
       `{{ inputs.item }}`: each writes a draft on its own, the best of them is merged into one.
       Work independently and make distinct, specific choices: state assumptions instead of
-      inventing facts. The current folder is the project, read-only for you.
+      inventing facts. The current folder is {% if inputs.docs_repo %}the project's documents repository (the project
+      itself is {{ inputs.project_path }}){% else %}the project{% endif %}, read-only for you.
 
   writer_3:
     enabled: "{{ inputs.writers | int >= 3 }}"
@@ -225,6 +252,7 @@ agents:
     skills: ["{% if inputs.document == 'spec' %}spec-writing{% elif inputs.document == 'plan' %}plan-writing{% else %}intent-writing{% endif %}"]
     capabilities: *read_only
     working_dir: "{{ worktree_dir }}"
+    read_dirs: *product_dir
     system_prompt: *arena_writer
 
   writer_4:
@@ -235,6 +263,7 @@ agents:
     skills: ["{% if inputs.document == 'spec' %}spec-writing{% elif inputs.document == 'plan' %}plan-writing{% else %}intent-writing{% endif %}"]
     capabilities: *read_only
     working_dir: "{{ worktree_dir }}"
+    read_dirs: *product_dir
     system_prompt: *arena_writer
 
   writer_5:
@@ -245,6 +274,7 @@ agents:
     skills: ["{% if inputs.document == 'spec' %}spec-writing{% elif inputs.document == 'plan' %}plan-writing{% else %}intent-writing{% endif %}"]
     capabilities: *read_only
     working_dir: "{{ worktree_dir }}"
+    read_dirs: *product_dir
     system_prompt: *arena_writer
 
   reviewer:
@@ -254,6 +284,7 @@ agents:
     skills: ["{% if inputs.document == 'spec' %}spec-writing{% elif inputs.document == 'plan' %}plan-writing{% else %}intent-writing{% endif %}"]
     capabilities: *read_only
     working_dir: "{{ worktree_dir }}"
+    read_dirs: *product_dir
     system_prompt: |
       You review the {{ inputs.document }} of the work item `{{ inputs.item }}` against your
       skill's rubric. Anchor every note to the section it is about; never rewrite the document.
@@ -265,7 +296,9 @@ agents:
     session: ephemeral
     capabilities: *read_vcs
     skills: ["issue-creator-{{ inputs.git_platform }}"]
-    working_dir: "{{ worktree_dir }}"
+    # #259 the issues go to the project's repository, never to a separate documents repository
+    working_dir: "{{ inputs.project_path if inputs.docs_repo else worktree_dir }}"
+    read_dirs: ["{{ inputs.docs_repo }}"]
     system_prompt: |
       You are the issue filer of the accepted plan of the work item `{{ inputs.item }}`. You file
       one issue per step of its Order of work with {% if inputs.git_platform == 'gl' %}glab{% else %}gh{% endif %}, and report the URLs.
@@ -287,7 +320,7 @@ steps:
   - id: scope
     agent: writer
     prompt: |
-      Read docs/work/{{ inputs.item }}/ (what exists of it) and the app's screens it is about.
+      Read {{ inputs.docs_folder or 'docs/work' }}/{{ inputs.item }}/ (what exists of it) and the app's screens it is about.
       {% if inputs.prompt %}The owner's notes: {{ inputs.prompt }}{% endif %}
       List the screens worth showing in the {{ inputs.document }} as `screenshots` (each with
       `name`, `caption` and `args`, the options of the project's screenshot command), at most 4;
@@ -387,7 +420,7 @@ steps:
   - id: review
     agent: reviewer
     prompt: |
-      Review docs/work/{{ inputs.item }}/{{ inputs.document }}.md as it is now in the project
+      Review {{ inputs.docs_folder or 'docs/work' }}/{{ inputs.item }}/{{ inputs.document }}.md as it is now in the project
       (and its translation). Score it from 0 to 10 on your skill's rubric; each note names the
       `anchor` of its section (e.g. {{ inputs.document }}-r2, {{ inputs.document }}-problem) and
       what must change, "major" blocks the sign-off, "minor" does not.
@@ -460,11 +493,11 @@ steps:
   - id: file_issues
     agent: issue_filer
     prompt: |
-      The plan docs/work/{{ inputs.item }}/plan.md was accepted and merged into {{ inputs.base_branch }}.
+      The plan {% if inputs.docs_repo %}{{ inputs.docs_repo }}/{% endif %}{{ inputs.docs_folder or 'docs/work' }}/{{ inputs.item }}/plan.md was accepted and merged into {{ inputs.docs_branch or inputs.base_branch }}{% if inputs.docs_repo %} of the project's documents repository{% endif %}.
       Read its `## Order of work` and file one issue per step, in order, in the project's
       repository: the title "{{ inputs.title or inputs.item }}: <the step's short name>", a body
       with the step's text, the files the plan lists for it, the part of the Proof that shows it
-      and a link to the plan (docs/work/{{ inputs.item }}/plan.md); add the plan's issue (its
+      and a link to the plan ({{ inputs.docs_folder or 'docs/work' }}/{{ inputs.item }}/plan.md{% if inputs.docs_repo %}, in the project's documents repository{% endif %}); add the plan's issue (its
       front matter's `issue`) as the parent or in a "Part of" line when it has one. Skip a step
       the plan's Progress already marks done or that already names its issue, and list it in your
       `summary`. Create no label.
@@ -495,8 +528,8 @@ steps:
 outputs:
   document:
     type: string
-    description: The accepted document's path in the project (docs/work/<item>/<document>.md), merged into the base branch; the issue and feature workflows read it.
-    value: "docs/work/{{ inputs.item }}/{{ inputs.document }}.md"
+    description: The accepted document's path in the project (docs/work/<item>/<document>.md), merged into the base branch; the issue and feature workflows read it. #259 absolute in a separate documents repository.
+    value: "{% if inputs.docs_repo %}{{ inputs.docs_repo }}/{% endif %}{{ inputs.docs_folder or 'docs/work' }}/{{ inputs.item }}/{{ inputs.document }}.md"
   issue:
     type: object
     description: "The issue the document was written for (number, url, title), when started from one."

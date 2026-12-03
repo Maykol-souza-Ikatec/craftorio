@@ -44,6 +44,9 @@
 // A repository without an identity commits as the person at this machine (user.name/user.email given
 // to that commit only). git(dir, args) and commit(dir, files, message) are shared with the mockups
 // domain (#625, packages/engine/fronts/plan/domains/mockups.js).
+// #259 the documents folder: every function reads `folder` from its options (the options object, or the last
+// argument of listItems / listIntents), relative to `dir`: DOCS_FOLDER (docs/work) by default, the project's
+// own folder in a separate documents repository (packages/engine/domains/project/docs-location.js).
 
 const fs = require('fs');
 const os = require('os');
@@ -51,7 +54,7 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 const { engineGitEnv, withSafeGit } = require('@craftorio/engine/engine/engine-git');
 const DocModel = require('@craftorio/shared/doc-model');
-const { workItemFolder } = require('@craftorio/engine/engine/work-item');
+const { DOCS_FOLDER, workItemFolder } = require('@craftorio/engine/engine/work-item');
 const { parseRepoUrl } = require('@craftorio/shared/platforms');
 const { gitOut } = require('@craftorio/engine/service/common');
 
@@ -87,6 +90,9 @@ const SKELETON = {
 };
 const TITLE = { intent: ['Intent', 'Intenção'], spec: ['Spec', 'Spec'], plan: ['Plan', 'Plano'] };
 const TO_WRITE = ['To be written with the writer.', 'A escrever com o writer.'];
+// #259 the folder of the documents (repository-relative, `/`) and its full path
+const docsFolder = (folder) => String(folder || DOCS_FOLDER).replace(/\/+$/, '');
+const workDir = (dir, folder) => path.join(dir, ...docsFolder(folder).split('/'));
 
 function git(dir, args) {
   return execFileSync('git', withSafeGit(args), { env: engineGitEnv(), cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true }).trim();
@@ -118,12 +124,12 @@ function ensureBranch(dir, branch) {
 
 function checkItem(item) {
   const name = String(item ?? '');
-  if (!DocModel.isItemName(name)) throw new Error(`Not a work item of docs/work: ${name}`);
+  if (!DocModel.isItemName(name)) throw new Error(`Not a work item: ${name}`);
   return name;
 }
 // #182 the folder an id reads: the exact one, else the dated folder of an old undated id, else the id as given
-function resolveItem(dir, item) {
-  return workItemFolder(dir, checkItem(item));
+function resolveItem(dir, item, folder) {
+  return workItemFolder(dir, checkItem(item), docsFolder(folder));
 }
 // the name without the date and the date of a dated id, for the screens
 const labelled = (id) => {
@@ -137,15 +143,15 @@ function checkDoc(doc, allowed = DOCS) {
 
 // { item, source, translation }: the item's folder (an old id resolved, #182), the repository-relative
 // files of a document (`/`) and their full paths
-function files(dir, asked, doc, allowed = DOCS) {
-  const item = resolveItem(dir, asked);
-  const rel = (name) => `docs/work/${item}/${name}`;
+function files(dir, asked, doc, allowed = DOCS, folder = DOCS_FOLDER) {
+  const item = resolveItem(dir, asked, folder);
+  const rel = (name) => `${docsFolder(folder)}/${item}/${name}`;
   const source = rel(`${checkDoc(doc, allowed)}.md`);
   const translation = rel(`${doc}.pt-BR.md`);
   const full = (r) => path.join(dir, ...r.split('/'));
-  const root = path.join(dir, 'docs', 'work', item);
+  const root = path.join(workDir(dir, folder), item);
   for (const f of [source, translation]) {
-    if (path.relative(root, full(f)).startsWith('..')) throw new Error(`Outside docs/work/${item}/: ${f}`);
+    if (path.relative(root, full(f)).startsWith('..')) throw new Error(`Outside ${docsFolder(folder)}/${item}/: ${f}`);
   }
   return { item, source, translation, full };
 }
@@ -156,8 +162,8 @@ const titleOf = (text) => {
   return heading ? heading[1].trim() : null;
 };
 
-function listItems(dir) {
-  const work = path.join(dir, 'docs', 'work');
+function listItems(dir, { folder } = {}) {
+  const work = workDir(dir, folder);
   if (!fs.existsSync(work)) return [];
   const items = [];
   for (const entry of fs.readdirSync(work, { withFileTypes: true })) {
@@ -174,7 +180,7 @@ function listItems(dir) {
       const status = (doc === 'plan' ? DocModel.planStatus(text) : String(fm.status || '').replace(/\s+#.*$/, '').trim()) || 'draft';
       // #702: a test.md no run wrote yet (`not started`, the skeleton) neither advances the stage nor is the latest document
       if (doc === 'test' && status === 'not started') continue;
-      docs.push({ doc, file: `docs/work/${entry.name}/${doc}.md`, status, translation: fm.translation || null });
+      docs.push({ doc, file: `${docsFolder(folder)}/${entry.name}/${doc}.md`, status, translation: fm.translation || null });
       stage = fm.stage || doc;
       if (doc !== 'test') title = titleOf(text) || title;
       // #12 the issue (or the epic's phase issue) the first document names in its `issue:` field
@@ -183,7 +189,7 @@ function listItems(dir) {
     // #650: the Maintain stage's document, apart from `docs` (the pre-flow's, whose latest is the row's
     // stage and pill) for the editor's stepper
     const text = docs.length ? readText(path.join(work, entry.name, 'maintain.md')) : null;
-    const maintain = text === null ? null : { file: `docs/work/${entry.name}/maintain.md`, status: DocModel.frontMatter(text).status || 'no incidents' };
+    const maintain = text === null ? null : { file: `${docsFolder(folder)}/${entry.name}/maintain.md`, status: DocModel.frontMatter(text).status || 'no incidents' };
     if (docs.length) items.push({ item: entry.name, ...labelled(entry.name), ...(title ? { title } : {}), stage, docs, ...(issue ? { issue } : {}), ...(maintain ? { maintain } : {}) });
   }
   return items.sort((a, b) => a.item.localeCompare(b.item));
@@ -213,8 +219,8 @@ function withIssueStates(items, backlog) {
   });
 }
 
-function readDoc(dir, { item, doc }) {
-  const f = files(dir, item, doc, READABLE);
+function readDoc(dir, { item, doc, folder }) {
+  const f = files(dir, item, doc, READABLE, folder);
   const markdown = readText(f.full(f.source));
   if (markdown === null) throw new Error(`No ${doc} for ${item} yet.`);
   const translation = readText(f.full(f.translation));
@@ -237,15 +243,15 @@ function skeleton({ item, doc, title, date, lang }) {
 
 // #182 a new item's folder is dated with its creation day (an existing item, dated or found by its old
 // id, keeps its folder); `exact`: the id as given (a write-doc run, whose prompts read docs/work/<inputs.item>/)
-function createDoc(dir, { item: asked, doc, title, date, exact = false }) {
+function createDoc(dir, { item: asked, doc, title, date, exact = false, folder }) {
   const day = date || DocModel.localDay();
   let item = checkItem(asked);
   if (!exact) {
-    const found = resolveItem(dir, asked);
-    item = fs.existsSync(path.join(dir, 'docs', 'work', found)) ? found : DocModel.datedItem(found, day);
+    const found = resolveItem(dir, asked, folder);
+    item = fs.existsSync(path.join(workDir(dir, folder), found)) ? found : DocModel.datedItem(found, day);
   }
-  const f = files(dir, item, doc);
-  if (fs.existsSync(f.full(f.source))) throw new Error(`docs/work/${item}/${doc}.md already exists.`);
+  const f = files(dir, item, doc, DOCS, folder);
+  if (fs.existsSync(f.full(f.source))) throw new Error(`${f.source} already exists.`);
   if (!fs.existsSync(path.join(dir, '.git')) && gitOrNull(dir, ['rev-parse', '--is-inside-work-tree']) !== 'true') git(dir, ['init', '-q']);
   const name = String(title || f.item).replace(/\s+/g, ' ').trim().slice(0, 200);
   fs.mkdirSync(path.dirname(f.full(f.source)), { recursive: true });
@@ -260,8 +266,8 @@ function lint(doc, source, translation) {
   return translation === null ? problems : [...problems, ...DocModel.lintTranslation(source, translation)];
 }
 
-function applyDraft(dir, { item, doc, source, translation }) {
-  const f = files(dir, item, doc);
+function applyDraft(dir, { item, doc, source, translation, folder }) {
+  const f = files(dir, item, doc, DOCS, folder);
   const en = String(source ?? '');
   const pt = String(translation ?? '');
   const problems = lint(doc, en, pt);
@@ -279,8 +285,8 @@ const checkLines = (l, what) => {
   return { start, end };
 };
 
-function applyRequest(dir, { item, doc, messageId, request, source, translation }) {
-  const f = files(dir, item, doc);
+function applyRequest(dir, { item, doc, messageId, request, source, translation, folder }) {
+  const f = files(dir, item, doc, DOCS, folder);
   if (!MESSAGE_ID.test(String(messageId ?? ''))) throw new Error('A request needs its message id.');
   const en = readText(f.full(f.source));
   if (en === null) throw new Error(`No ${doc} for ${item} yet.`);
@@ -299,10 +305,11 @@ function applyRequest(dir, { item, doc, messageId, request, source, translation 
   return { commit: sha, problems: lint(doc, nextEn, nextPt) };
 }
 
-function listChanges(dir, { base, item, doc } = {}) {
+function listChanges(dir, { base, item, doc, folder } = {}) {
   if (base && !COMMIT.test(String(base))) throw new Error('Not a commit.');
   const range = base ? `${base}..HEAD` : 'HEAD';
-  const scope = item ? [`docs/work/${resolveItem(dir, item)}/${doc ? `${checkDoc(doc, READABLE)}.` : ''}`] : ['docs/work/'];
+  const root = docsFolder(folder);
+  const scope = item ? [`${root}/${resolveItem(dir, item, folder)}/${doc ? `${checkDoc(doc, READABLE)}.` : ''}`] : [`${root}/`];
   const out = gitOrNull(dir, ['log', '--reverse', '--format=%x1e%H%x1f%B%x1f', '--name-only', range, '--', ...scope.map((s) => (s.endsWith('/') ? s : `${s}*`))]);
   if (!out) return [];
   const records = out.split('\x1e').filter(Boolean).map((rec) => {
@@ -339,9 +346,9 @@ function undoChange(dir, { commit: sha }) {
 
 // #671 the source markdown before a change and at it (the editor's Diff tab, mock-3); '' where the file
 // did not exist
-function readAt(dir, { item, doc, commit: sha }) {
+function readAt(dir, { item, doc, commit: sha, folder }) {
   if (!COMMIT.test(String(sha ?? ''))) throw new Error('Not a commit.');
-  const f = files(dir, item, doc);
+  const f = files(dir, item, doc, DOCS, folder);
   const at = (rev) => gitOrNull(dir, ['show', `${rev}:${f.source}`]) || '';
   return { item: f.item, doc, commit: sha, file: f.source, before: at(`${sha}^`), after: at(sha) };
 }
@@ -365,8 +372,8 @@ function unreviewed(dir, runDir, opts = {}) {
   return listChanges(dir, opts).filter((c) => !c.undone && !seen.has(c.commit));
 }
 
-function acceptDoc(dir, { item, doc, approver, date }) {
-  const f = files(dir, item, doc);
+function acceptDoc(dir, { item, doc, approver, date, folder }) {
+  const f = files(dir, item, doc, DOCS, folder);
   const status = DocModel.ACCEPTED[doc];
   const fields = {
     status,
@@ -434,25 +441,26 @@ function addIncidentRow(text, heading, row) {
 const cell = (s) => String(s ?? '').replace(/\s+/g, ' ').trim().replace(/\|/g, '\\|');
 
 // a free item name under docs/work, dated with `day` (#182): the title's, then -2, -3…
-function freeItem(dir, title, day) {
+function freeItem(dir, title, day, folder) {
   const base = DocModel.itemName(title).slice(0, 60).replace(/-+$/, '') || 'incident';
   for (let n = 1; ; n += 1) {
     const name = DocModel.datedItem(n === 1 ? base : `${base}-${n}`, day);
-    if (!fs.existsSync(path.join(dir, 'docs', 'work', name))) return name;
+    if (!fs.existsSync(path.join(workDir(dir, folder), name))) return name;
   }
 }
 
-function recordIncident(dir, { item, date, source, error, diagnosis, title }) {
-  const name = resolveItem(dir, item);
-  const folder = path.join(dir, 'docs', 'work', name);
-  if (!fs.existsSync(folder) || !fs.statSync(folder).isDirectory()) throw new Error(`No work item ${name} in docs/work.`);
+function recordIncident(dir, { item, date, source, error, diagnosis, title, folder: docs }) {
+  const root = docsFolder(docs);
+  const name = resolveItem(dir, item, docs);
+  const folder = path.join(workDir(dir, docs), name);
+  if (!fs.existsSync(folder) || !fs.statSync(folder).isDirectory()) throw new Error(`No work item ${name} in ${root}.`);
   const day = date || DocModel.localDay();
   const what = String(error ?? '').replace(/\s+/g, ' ').trim();
   if (!what) throw new Error('An incident needs its error.');
   const origin = cell(source || 'monitor');
   const headline = String(title || what).replace(/\s+/g, ' ').trim().slice(0, 200);
-  const fresh = freeItem(dir, headline, day);
-  const intentFile = `docs/work/${fresh}/intent.md`;
+  const fresh = freeItem(dir, headline, day, docs);
+  const intentFile = `${root}/${fresh}/intent.md`;
   const back = `../${name}/maintain.md`;
   const intent = ['---', `item: ${fresh}`, 'stage: intent', 'status: draft', `date: ${day}`, `from: ${back}`, '---', '',
     `# Intent: ${headline}`, '',
@@ -462,7 +470,7 @@ function recordIncident(dir, { item, date, source, error, diagnosis, title }) {
     ...SKELETON.intent.slice(1).flatMap((names) => [`## ${names[0]}`, '', TO_WRITE[0], ''])].join('\n');
   const row = `| ${cell(day)} | ${origin} | ${cell(what)} | [${fresh}](../${fresh}/intent.md) | — |`;
   const changed = [];
-  for (const [i, rel] of [`docs/work/${name}/maintain.md`, `docs/work/${name}/maintain.pt-BR.md`].entries()) {
+  for (const [i, rel] of [`${root}/${name}/maintain.md`, `${root}/${name}/maintain.pt-BR.md`].entries()) {
     const full = path.join(dir, ...rel.split('/'));
     let text = readText(full);
     if (text === null) {
@@ -473,16 +481,16 @@ function recordIncident(dir, { item, date, source, error, diagnosis, title }) {
     fs.writeFileSync(full, DocModel.setFrontMatter(text, { status: 'incidents' }));
     changed.push(rel);
   }
-  fs.mkdirSync(path.join(dir, 'docs', 'work', fresh), { recursive: true });
+  fs.mkdirSync(path.join(workDir(dir, docs), fresh), { recursive: true });
   fs.writeFileSync(path.join(dir, ...intentFile.split('/')), intent);
   changed.push(intentFile);
   const subject = `docs(${name}): incident from the ${origin}, new intent ${fresh}`;
   return { commit: commit(dir, changed, subject), intent: { item: fresh, file: intentFile } };
 }
 
-function writePostMortem(dir, { item, intent, text }) {
-  const name = resolveItem(dir, item);
-  const rel = `docs/work/${name}/maintain.md`;
+function writePostMortem(dir, { item, intent, text, folder }) {
+  const name = resolveItem(dir, item, folder);
+  const rel = `${docsFolder(folder)}/${name}/maintain.md`;
   const full = path.join(dir, ...rel.split('/'));
   const markdown = readText(full);
   if (markdown === null) throw new Error(`No maintain for ${name} yet.`);
@@ -500,8 +508,8 @@ function writePostMortem(dir, { item, intent, text }) {
   return { commit: commit(dir, [rel], `docs(${name}): post-mortem${intent ? ` of ${intent}` : ''}`) };
 }
 
-function listIntents(dir) {
-  const work = path.join(dir, 'docs', 'work');
+function listIntents(dir, { folder } = {}) {
+  const work = workDir(dir, folder);
   if (!fs.existsSync(work)) return [];
   const out = [];
   for (const entry of fs.readdirSync(work, { withFileTypes: true })) {
@@ -514,7 +522,7 @@ function listIntents(dir) {
       item: entry.name,
       ...labelled(entry.name),
       ...(title ? { title } : {}),
-      file: `docs/work/${entry.name}/intent.md`,
+      file: `${docsFolder(folder)}/${entry.name}/intent.md`,
       status: fm.status || 'draft',
       from: fm.from || null,
     });
@@ -528,6 +536,7 @@ module.exports = {
   applyRequest,
   commit,
   createDoc,
+  DOCS_FOLDER,
   ensureBranch,
   git,
   listChanges,

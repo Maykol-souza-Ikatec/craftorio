@@ -33,8 +33,9 @@ test('release workflow: a simulated E2E suite fails once, the developer fixes it
   assert.equal(finished.status, 'success', finished.error);
 
   const visited = events.filter((e) => e.type === 'step.finished').map((e) => e.step_id);
-  // workflows/release.yaml: version, notes (#224), unit, e2e (red) > fix > unit, e2e (green) > secret_scan (#49) > review (after a fix) > ship
-  assert.deepEqual(visited, ['version', 'notes', 'unit', 'e2e', 'fix', 'unit', 'e2e', 'secret_scan', 'review', 'ship']);
+  // workflows/release.yaml: version, notes (#224), unit, e2e (red) > triage (#258: the mock flags a stale test and a
+  // regression) > fix_tests > fix > unit, e2e (green) > secret_scan (#49) > review (after a fix) > ship
+  assert.deepEqual(visited, ['version', 'notes', 'unit', 'e2e', 'triage', 'fix_tests', 'fix', 'unit', 'e2e', 'secret_scan', 'review', 'ship']);
   const e2eOutputs = events.filter((e) => e.type === 'step.finished' && e.step_id === 'e2e').map((e) => e.output);
   assert.deepEqual(e2eOutputs.map((o) => o.status), ['fail', 'pass']);
   // the developer only went through the fix loop once (max_rounds), so no regression_failed gate

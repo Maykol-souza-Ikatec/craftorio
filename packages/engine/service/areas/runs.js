@@ -40,6 +40,7 @@ const { pruneBuildCache } = require('../../engine/build-cache');
 const { pruneDepsCache } = require('../../engine/deps-cache');
 const workspace = require('../../domains/workspace/workspace');
 const projects = require('../../domains/project/projects');
+const { docsLocation, docsRunInputs } = require('../../domains/project/docs-location');
 const workflows = require('../../domains/workflow/workflows');
 const roadmaps = require('../../domains/roadmap/roadmap');
 const agents = require('../../domains/agents/agents');
@@ -389,6 +390,22 @@ module.exports = (ctx) => {
     return def && fits(def, 'local') ? { ...inputs, git_platform: 'local' } : inputs;
   }
 
+  // #259 a workflow that declares `docs_folder` gets where the project's documents are (docs-location.js): its
+  // own repository's docs/work (docs_repo and docs_branch empty: today's prompts and worktree), or a separate
+  // documents repository. The project's setting wins over what the caller passed; a project whose documents
+  // project is missing starts with its own docs/work and a warning in the run log.
+  async function withDocsInputs(project, file, inputs) {
+    let declared = false;
+    try { declared = Object.hasOwn(loadWorkflow(file).inputs || {}, 'docs_folder'); } catch { declared = false; }
+    if (!declared || !project) return inputs;
+    let location = null;
+    try { location = docsLocation(ctx.ws.projects, project); } catch (e) {
+      console.warn(`Documents: ${e.message}`);
+      location = null;
+    }
+    return { ...inputs, ...(await docsRunInputs(location || { repo: null, folder: 'docs/work', separate: false })) };
+  }
+
   // mockSequences: simulation scenario ({ field: [value per visit] }, invalid_answers), ignored for real runs
   // allowKeptWork: the owner chose to start these issues again although an ended run kept commits
   // for them (run:start's confirmation, a confirmed roadmap Retry); otherwise that start is refused (#112)
@@ -459,7 +476,8 @@ module.exports = (ctx) => {
         inputs = { ...inputs, repo_path: (await workspace.cloneRepo(inputs.repo_path, ws.repos)).dir };
       }
       const settings = workspace.readSettings(ws);
-      const folders = Object.values(inputs || {}).filter((v) => typeof v === 'string' && /[\\/]/.test(v)).map((v) => path.resolve(v).toLowerCase());
+      // #259 docs_repo (a separate documents repository, itself a project) never names the run's project
+      const folders = Object.entries(inputs || {}).filter(([k, v]) => k !== 'docs_repo' && typeof v === 'string' && /[\\/]/.test(v)).map(([, v]) => path.resolve(v).toLowerCase());
       const projectId = forcedProject || projects.listProjects(ws.projects).find((p) => p.folder && folders.includes(path.resolve(p.folder).toLowerCase()))?.id || null;
       // the project is known now: its own limit applies (a child already waited with its parent's
       // project; one whose project only shows now waits again for a slot of that project)
@@ -489,6 +507,7 @@ module.exports = (ctx) => {
         notices.push({ level: 'warn', message: msg });
       }
       await warnGitIdentity({ mock, inputs, project }, notices);
+      inputs = await withDocsInputs(project, wfFile.file, inputs);
       run = new WorkflowRun({
         // #630: an old workflow name brings its variant's inputs, under the run's own (an old
         // `mode: validated` is the validation, so the alias's mode stays)

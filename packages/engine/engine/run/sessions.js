@@ -502,7 +502,7 @@ const methods = {
     }
     // The provider's `skill_args` grants read access to each skill's folder, which lives
     // outside the working_dir (e.g. claude --add-dir <folder>), and to the folders it `reads` (#300). Every turn.
-    const skillDirs = [...new Set([...agentSkills, ...stepSkills].flatMap((sk) => [sk.path, ...(sk.reads || []).map((r) => r.path)]))];
+    const skillDirs = [...new Set([...agentSkills, ...stepSkills].flatMap((sk) => [sk.path, ...(sk.reads || []).map((r) => r.path)]).concat(readDirsOf(agent, this.ctx)))];
     const skillArgs = skillDirs.flatMap((dir) => (provider?.skill_args || []).map((a) => render(a, { skill_dir: dir })));
     const baseArgs = capabilities.dedupeFlags([...capArgs, ...cliArgs, ...skillArgs], provider?.args || []);
     // a --max-turns of the provider or cli_args wins over the budget
@@ -637,6 +637,13 @@ const methods = {
     this.emitEvent('handoff.saved', { agent: agentName, step_id: stepId, visit, session_id: session.id, path: file, note: text.trim(), fallback: fallback || undefined });
   },
 };
+
+
+// #259 `read_dirs` of an agent: folders it reads besides its working_dir (templates; an empty one is dropped),
+// e.g. the product repository for a writer working in a separate documents repository; read like a skill's folder
+function readDirsOf(agent, ctx) {
+  return [].concat(agent.read_dirs || []).map((d) => render(String(d), ctx).trim()).filter(Boolean);
+}
 
 module.exports = {
   BUNDLED_SKILLS,

@@ -9,7 +9,9 @@
 // the rule checks of a run (#50: "Run the project's checks" and "Check commands", the run default check_command,
 // `off` when unchecked; data-testid="project-check-commands" lists what was found in the folder),
 // "Install without scripts" (#472, data-testid="project-ignore-scripts") and "Prefer the repository's workflows"
-// (#554, data-testid="project-prefer-repository-workflows"). The workflows (project-workflows.js) and the
+// (#554, data-testid="project-prefer-repository-workflows"), and where its SDLC documents live (#259:
+// data-testid="project-docs", this repository or another project's, with its folder data-testid="project-docs-folder").
+// The workflows (project-workflows.js) and the
 // ways of working (project-ways-of-working.js) stay where they are, on the same page. Save (project-settings-save)
 // sends api.updateProject once (the name and the folder are required), Cancel puts the saved values back;
 // nothing saves while typing. The page redraws on run events: the form is drawn again (and the folder's command
@@ -36,6 +38,32 @@
       ${window.Select.markup('id="ps-base-behind" data-testid="project-base-behind"', ['', 'continue', 'update'].map((value) => [value, t(`project.settings_base_behind_${value || 'ask'}`)]), saved || '')}
       <div class="hint">${esc(t('project.settings_base_behind_hint'))}</div>
     </div>`;
+
+  // #259 where the project's SDLC documents live: this repository (docs/work) or another project's repository
+  // (a documents repository such as craftorio-docs) with its folder; the app commits there and never pushes
+  function documents(p) {
+    const others = (state.projects || []).filter((x) => x.id !== p.id && x.folder);
+    const repo = p.docs?.mode === 'repo' ? p.docs.project : '';
+    const options = [['', t('project.settings_docs_here')], ...others.map((x) => [x.id, x.name || x.id])];
+    return `<div class="field">
+        <label for="ps-docs">${esc(t('project.settings_docs'))}</label>
+        ${window.Select.markup('id="ps-docs" data-testid="project-docs"', options, repo)}
+        <div class="hint">${esc(t('project.settings_docs_hint'))}</div>
+      </div>
+      <div class="field">
+        <label for="ps-docs-folder">${esc(t('project.settings_docs_folder'))}</label>
+        <input type="text" id="ps-docs-folder" data-testid="project-docs-folder" value="${esc(p.docs?.folder || '')}" placeholder="${esc(t('project.settings_docs_folder_placeholder'))}" />
+        <div class="hint">${esc(t('project.settings_docs_folder_hint'))}</div>
+      </div>`;
+  }
+
+  // the docs setting the form asks for: null is this repository's docs/work
+  function docsOf(val) {
+    const project = val('#ps-docs');
+    const folder = val('#ps-docs-folder');
+    if (project) return { mode: 'repo', project, folder: folder || 'docs/work' };
+    return folder && folder !== 'docs/work' ? { mode: 'project', folder } : null;
+  }
 
   const checksAreOff = (p) => window.WorkflowInputs.checksOf(p.runDefaults?.check_command).off;
 
@@ -80,6 +108,7 @@
           ${field('ps-folder', t('projects.folder_2'), p.folder, { row: `<button type="button" id="ps-pick" class="btn sm" aria-label="${esc(t('project.settings_pick_folder'))}">…</button>` })}
           ${field('ps-base', t('project.settings_base_branch'), p.runDefaults?.base_branch, { optional: true, hint: t('project.settings_base_branch_hint') })}
           ${baseBehind(p.runDefaults?.base_behind)}
+          ${documents(p)}
         </div>
         <div class="field">
           <label for="ps-lp-command">${esc(t('projects.local_preview'))} <span class="muted">${esc(t('projects.optional'))}</span></label>
@@ -138,6 +167,7 @@
       ignoreInstallScripts: !!$('#ps-ignore-scripts')?.checked,
       preferRepositoryWorkflows: !!$('#ps-prefer-repo-workflows')?.checked,
       deleteBranchAfterMerge: !!$('#ps-delete-branch')?.checked,
+      docs: docsOf(val),
       runDefaults: { ...(p.runDefaults || {}), base_branch: base || null, base_behind: val('#ps-base-behind') || null, check_command: checkCommandOf(val) },
     };
     $('#ps-error').textContent = '';
@@ -165,7 +195,7 @@
 
   // the fields the form shows: the page redraws on run events, the form only when these change
   const signature = (p) => JSON.stringify([p.name, p.description, p.repo, p.folder, p.localPreview, p.runDefaults?.base_branch, p.runDefaults?.base_behind, p.runDefaults?.check_command,
-    p.ignoreInstallScripts !== false, !!p.preferRepositoryWorkflows, !!p.deleteBranchAfterMerge]);
+    p.ignoreInstallScripts !== false, !!p.preferRepositoryWorkflows, !!p.deleteBranchAfterMerge, p.docs || null]);
 
   function show(p, box, { open = false, force = false } = {}) {
     if (!p || !box) return;

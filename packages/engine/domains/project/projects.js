@@ -303,6 +303,14 @@ function patchPushAccess(next, patch) {
   else delete next.pushAccess;
 }
 
+// #259: where the project's SDLC documents live (docs-location.js); none: its own repository, docs/work
+function patchDocs(next, patch, dir, id) {
+  if (patch.docs === undefined) return;
+  const docs = cleanDocs(patch.docs, dir, id);
+  if (docs) next.docs = docs;
+  else delete next.docs;
+}
+
 function updateProject(dir, id, patch) {
   const cur = JSON.parse(fs.readFileSync(metaFile(dir, id), 'utf8'));
   const next = { ...cur };
@@ -334,6 +342,7 @@ function updateProject(dir, id, patch) {
   // #735: backend / frontend / full-stack as the owner confirmed it, and the run defaults edited on the project page
   if (patch.kind !== undefined) next.kind = cleanKind(patch.kind);
   if (patch.runDefaults !== undefined) next.runDefaults = cleanRunDefaults(patch.runDefaults);
+  patchDocs(next, patch, dir, id);
   // #741: the new-project wizard's state (its step, the owner's picks, finished), so an onboarding resumes
   if (patch.onboarding !== undefined) next.onboarding = cleanOnboarding(patch.onboarding);
   // #633: the work model picked at onboarding (light / standard / full); any other value keeps the previous one
@@ -395,6 +404,26 @@ function cleanFork(v, repo) {
     upstream: String(v.upstream || repo || '').trim() || null,
     ...(v.dependentPr === 'depends-on' ? { dependentPr: 'depends-on' } : {}),
   };
+}
+// #259 a documents folder: relative, `/`, no `..`, no `.git`, not absolute
+function cleanDocsFolder(v) {
+  const folder = String(v || '').trim().replace(/\\/g, '/').replace(/^\.\/+|\/+$/g, '');
+  if (!folder || folder.startsWith('/') || /^[A-Za-z]:/.test(folder)) return null;
+  const parts = folder.split('/');
+  return parts.some((p) => !p || p === '.' || p === '..' || p.toLowerCase() === '.git') ? null : folder;
+}
+// #259 where the documents live: { mode: 'repo', project, folder } (another existing project), { mode: 'project',
+// folder } (a folder of its own repository other than docs/work); anything else: null (its own docs/work)
+function cleanDocs(v, dir, id) {
+  if (!v || typeof v !== 'object') return null;
+  const folder = cleanDocsFolder(v.folder);
+  if (v.mode === 'repo') {
+    const other = String(v.project || '').trim();
+    if (!other || other === id || !fs.existsSync(metaFile(dir, other))) return null;
+    return { mode: 'repo', project: other, folder: folder || 'docs/work' };
+  }
+  if (v.mode === 'project' && folder && folder !== 'docs/work') return { mode: 'project', folder };
+  return null;
 }
 // #735: backend / frontend / full-stack, else null (detected from the facts)
 const cleanKind = (v) => (runDefaultsModule().KINDS.includes(v) ? v : null);

@@ -16,6 +16,9 @@
 // A run stopped or failed leaves its commits on its branch, not merged (the worktree keeps them).
 // #650 (spec R16): docs:intents lists every item's intent (the Intents tab); docs:read and docs:changes
 // also read an item's maintain.md (written by the Monitor and the Night watch, areas/docs-maintain.js).
+// #259 where the documents are: the project's docs setting (domains/project/docs-location.js), its own
+// repository's docs/work by default, else another project's repository (craftorio-docs, `intents/`); a run's
+// documents stay where it started (its `docs_folder` / `docs_repo` inputs). Nothing here pushes.
 
 const fs = require('fs');
 const os = require('os');
@@ -23,7 +26,8 @@ const path = require('path');
 const docs = require('../domains/docs');
 const DocModel = require('@craftorio/shared/doc-model');
 const backlog = require('@craftorio/engine/domains/backlog/backlog');
-const projects = require('@craftorio/engine/domains/project/projects');
+const { docsLocation } = require('@craftorio/engine/domains/project/docs-location');
+const { DOCS_FOLDER } = require('@craftorio/engine/engine/work-item');
 const { clientError, gitOut } = require('@craftorio/engine/service/common');
 const schemas = require('@craftorio/engine/service/schemas');
 
@@ -47,19 +51,30 @@ function owner() {
 const gitName = (dir) => gitOut(dir, ['config', 'user.name']);
 
 module.exports = (ctx) => {
-  // the project's repository folder, or a client error for an unknown project
-  const repo = (projectId) => {
-    let folder = null;
-    try { folder = projects.readProject(ctx.ws.projects, projectId).folder; } catch { folder = null; }
-    if (!folder) throw clientError(`Unknown project or a project without a folder: ${projectId}`);
-    return folder;
+  // #259 where the project's documents are ({ repo, folder }), or a client error for an unknown project
+  const location = (projectId) => {
+    let loc = null;
+    try { loc = docsLocation(ctx.ws.projects, projectId); } catch (e) {
+      if (/documents project/.test(e.message)) throw clientError(e.message);
+      loc = null;
+    }
+    if (!loc?.repo) throw clientError(`Unknown project or a project without a folder: ${projectId}`);
+    return loc;
   };
+  // the repository folder the project's documents are in
+  const repo = (projectId) => location(projectId).repo;
   const runDir = (runId) => (ctx.runFolder ? ctx.runFolder(runId) : path.join(ctx.ws.runs, path.basename(String(runId))));
   const liveRun = (runId) => (runId && ctx.active?.get?.(runId)) || null;
   const isDocRun = (r) => r?.wf?.metadata?.name === WORKFLOW;
-  // a run's worktree, else the project's folder
+  // a run's worktree, else the documents' repository folder
   const dirOf = (projectId, runId) => liveRun(runId)?.worktree?.workDir || repo(projectId);
-  const runFolderOf = (r) => r.worktree?.workDir || r.inputs?.project_path || null;
+  const runFolderOf = (r) => r.worktree?.workDir || r.inputs?.docs_repo || r.inputs?.project_path || null;
+  // #259 the documents folder: a run's own (where it started), else the project's
+  const runDocsFolder = (r) => r?.inputs?.docs_folder || DOCS_FOLDER;
+  const folderOf = (projectId, runId) => {
+    const r = liveRun(runId);
+    return r ? runDocsFolder(r) : location(projectId).folder;
+  };
   const savedBase = (runId) => {
     try { return JSON.parse(fs.readFileSync(path.join(runDir(runId), BASE_FILE), 'utf8')); } catch { return null; }
   };
@@ -67,12 +82,13 @@ module.exports = (ctx) => {
   // the write-doc runs of the project in progress, with the item and the document each writes
   const docRuns = (projectId) => [...(ctx.active?.values?.() || [])]
     .filter((r) => isDocRun(r) && r.projectId === projectId && r.inputs?.item)
-    .map((r) => ({ runId: r.runId, item: r.inputs.item, doc: r.inputs.document || 'intent', dir: runFolderOf(r) }));
+    .map((r) => ({ runId: r.runId, item: r.inputs.item, doc: r.inputs.document || 'intent', dir: runFolderOf(r), folder: runDocsFolder(r) }));
 
   function listWithRuns(projectId) {
-    const items = new Map(docs.listItems(repo(projectId)).map((it) => [it.item, it]));
+    const loc = location(projectId);
+    const items = new Map(docs.listItems(loc.repo, { folder: loc.folder }).map((it) => [it.item, it]));
     for (const run of docRuns(projectId)) {
-      const there = run.dir ? docs.listItems(run.dir).find((it) => it.item === run.item) : null;
+      const there = run.dir ? docs.listItems(run.dir, { folder: run.folder }).find((it) => it.item === run.item) : null;
       const date = DocModel.itemDate(run.item);
       const it = there || items.get(run.item) || { item: run.item, name: DocModel.itemLabel(run.item), ...(date ? { date } : {}), stage: run.doc, docs: [] };
       items.set(run.item, { ...it, runId: run.runId, runDoc: run.doc });
@@ -91,11 +107,12 @@ module.exports = (ctx) => {
     const dir = runFolderOf(r);
     const item = r.inputs.item;
     const doc = r.inputs.document || 'intent';
+    const folder = runDocsFolder(r);
     if (r.worktree) docs.ensureBranch(dir, `write-doc/${item}-${doc}-${r.runId}`);
     let fresh = false;
-    try { docs.readDoc(dir, { item, doc }); } catch {
-      // #182 the run's prompts read docs/work/<inputs.item>/: the folder is the item as given (whoever started the run dated it)
-      docs.createDoc(dir, { item, doc, title: r.inputs.title || item, exact: true });
+    try { docs.readDoc(dir, { item, doc, folder }); } catch {
+      // #182 the run's prompts read <docs_folder>/<inputs.item>/: the folder is the item as given (whoever started the run dated it)
+      docs.createDoc(dir, { item, doc, title: r.inputs.title || item, exact: true, folder });
       fresh = true;
     }
     const base = gitOut(dir, ['rev-parse', 'HEAD']);
@@ -108,7 +125,7 @@ module.exports = (ctx) => {
   function writeDraft(r, output) {
     if (!savedBase(r.runId)?.fresh) return;
     const dir = runFolderOf(r);
-    docs.applyDraft(dir, { item: r.inputs.item, doc: r.inputs.document || 'intent', source: output.source_text, translation: output.translation_text || null });
+    docs.applyDraft(dir, { item: r.inputs.item, doc: r.inputs.document || 'intent', source: output.source_text, translation: output.translation_text || null, folder: runDocsFolder(r) });
   }
 
   function onRunEvent(ev) {
@@ -139,9 +156,10 @@ module.exports = (ctx) => {
       params: ['projectId'],
       schema: { params: args({ projectId: PROJECT_ID }, ['projectId']), result: listOf(OBJECT) },
       fn: ({ projectId }) => {
-        const rows = new Map(docs.listIntents(repo(projectId)).map((i) => [i.item, i]));
+        const loc = location(projectId);
+        const rows = new Map(docs.listIntents(loc.repo, { folder: loc.folder }).map((i) => [i.item, i]));
         for (const run of docRuns(projectId)) {
-          const there = run.doc === 'intent' && run.dir ? docs.listIntents(run.dir).find((i) => i.item === run.item) : null;
+          const there = run.doc === 'intent' && run.dir ? docs.listIntents(run.dir, { folder: run.folder }).find((i) => i.item === run.item) : null;
           if (there) rows.set(run.item, { ...there, runId: run.runId });
         }
         return [...rows.values()].sort((a, b) => a.item.localeCompare(b.item));
@@ -153,7 +171,7 @@ module.exports = (ctx) => {
       method: 'readDoc',
       params: ['projectId', 'item', 'doc', 'runId'],
       schema: { params: onDoc(), result: OBJECT },
-      fn: ({ projectId, item, doc, runId }) => docs.readDoc(dirOf(projectId, runId), { item, doc }),
+      fn: ({ projectId, item, doc, runId }) => docs.readDoc(dirOf(projectId, runId), { item, doc, folder: folderOf(projectId, runId) }),
     },
     // a new document from the playbook's skeleton (a new item: its intent), one commit
     {
@@ -161,7 +179,7 @@ module.exports = (ctx) => {
       method: 'createDoc',
       params: ['projectId', 'item', 'doc', 'title', 'runId'],
       schema: { params: onDoc({ title: nullable(STRING) }), result: OBJECT },
-      fn: ({ projectId, item, doc, title, runId }) => docs.createDoc(dirOf(projectId, runId), { item, doc, title: title || item }),
+      fn: ({ projectId, item, doc, title, runId }) => docs.createDoc(dirOf(projectId, runId), { item, doc, title: title || item, folder: folderOf(projectId, runId) }),
     },
     // the writer's whole draft, written only when it passes the machine lint
     {
@@ -169,7 +187,7 @@ module.exports = (ctx) => {
       method: 'applyDocDraft',
       params: ['projectId', 'item', 'doc', 'source', 'translation', 'runId'],
       schema: { params: onDoc({ source: STRING, translation: nullable(STRING) }, ['source']), result: OBJECT },
-      fn: ({ projectId, item, doc, source, translation, runId }) => docs.applyDraft(dirOf(projectId, runId), { item, doc, source, translation }),
+      fn: ({ projectId, item, doc, source, translation, runId }) => docs.applyDraft(dirOf(projectId, runId), { item, doc, source, translation, folder: folderOf(projectId, runId) }),
     },
     // one request: the lines swapped in the source and its translation, one commit
     {
@@ -177,7 +195,7 @@ module.exports = (ctx) => {
       method: 'applyDocRequest',
       params: ['projectId', 'item', 'doc', 'messageId', 'request', 'source', 'translation', 'runId'],
       schema: { params: onDoc({ messageId: text(200), request: nullable(STRING), source: SWAP, translation: nullable(SWAP) }, ['messageId', 'source']), result: OBJECT },
-      fn: ({ projectId, item, doc, messageId, request, source, translation, runId }) => docs.applyRequest(dirOf(projectId, runId), { item, doc, messageId, request, source, translation }),
+      fn: ({ projectId, item, doc, messageId, request, source, translation, runId }) => docs.applyRequest(dirOf(projectId, runId), { item, doc, messageId, request, source, translation, folder: folderOf(projectId, runId) }),
     },
     // the changes by request, newest last; `base` the commit the run started from (the run's own by default)
     {
@@ -187,9 +205,10 @@ module.exports = (ctx) => {
       schema: { params: args({ projectId: PROJECT_ID, item: nullable(ITEM), doc: nullable(DOC), base: nullable(SHA), runId: RUN }, ['projectId']), result: OBJECT },
       fn: ({ projectId, item, doc, base, runId }) => {
         const dir = dirOf(projectId, runId);
+        const folder = folderOf(projectId, runId);
         const from = base || (runId ? savedBase(runId)?.base : null) || null;
-        const changes = docs.listChanges(dir, { base: from, item, doc });
-        const pending = runId ? docs.unreviewed(dir, runDir(runId), { base: from, item, doc }).map((c) => c.commit) : [];
+        const changes = docs.listChanges(dir, { base: from, item, doc, folder });
+        const pending = runId ? docs.unreviewed(dir, runDir(runId), { base: from, item, doc, folder }).map((c) => c.commit) : [];
         return { changes, unreviewed: pending, base: from };
       },
     },
@@ -215,7 +234,7 @@ module.exports = (ctx) => {
       method: 'readDocAt',
       params: ['projectId', 'item', 'doc', 'commit', 'runId'],
       schema: { params: onDoc({ commit: SHA }, ['commit']), result: OBJECT },
-      fn: ({ projectId, item, doc, commit, runId }) => docs.readAt(dirOf(projectId, runId), { item, doc, commit }),
+      fn: ({ projectId, item, doc, commit, runId }) => docs.readAt(dirOf(projectId, runId), { item, doc, commit, folder: folderOf(projectId, runId) }),
     },
     // the SDLC gate: Accept intent / Sign off spec, the front matter of both languages, one commit
     {
@@ -226,7 +245,7 @@ module.exports = (ctx) => {
       // the approver: the repository's git identity, else the person at this machine
       fn: ({ projectId, item, doc, runId }) => {
         const dir = dirOf(projectId, runId);
-        return docs.acceptDoc(dir, { item, doc, approver: gitName(dir) || owner() });
+        return docs.acceptDoc(dir, { item, doc, approver: gitName(dir) || owner(), folder: folderOf(projectId, runId) });
       },
     },
   ];

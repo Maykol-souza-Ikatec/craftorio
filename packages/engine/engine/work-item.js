@@ -13,24 +13,30 @@ const fs = require('fs');
 const path = require('path');
 const DocModel = require('@craftorio/shared/doc-model');
 
-/** @param {string | null | undefined} dir @returns {string[]} */
-function workItemNames(dir) {
+// #259 the documents folder relative to the repository: docs/work by default, `intents` for a separate
+// documents repository (packages/engine/domains/project/docs-location.js)
+const DOCS_FOLDER = 'docs/work';
+const folderPath = (dir, folder) => path.join(dir, ...String(folder || DOCS_FOLDER).split('/'));
+
+/** @param {string | null | undefined} dir @param {string} [folder] @returns {string[]} */
+function workItemNames(dir, folder = DOCS_FOLDER) {
   if (!dir) return [];
-  try { return fs.readdirSync(path.join(dir, 'docs', 'work')); } catch { return []; }
+  try { return fs.readdirSync(folderPath(dir, folder)); } catch { return []; }
 }
 
-/** @param {string | null | undefined} dir @param {unknown} item @returns {string} */
-function workItemFolder(dir, item) {
+/** @param {string | null | undefined} dir @param {unknown} item @param {string} [folder] @returns {string} */
+function workItemFolder(dir, item, folder = DOCS_FOLDER) {
   const id = String(item ?? '');
-  return DocModel.pickItem(workItemNames(dir), id) || id;
+  return DocModel.pickItem(workItemNames(dir, folder), id) || id;
 }
 
-/** @param {string | null | undefined} dir @param {string} name @param {string} [day] @returns {string} */
-function newWorkItem(dir, name, day) {
-  return DocModel.itemFor(workItemNames(dir), name, day);
+/** @param {string | null | undefined} dir @param {string} name @param {string} [day] @param {string} [folder] @returns {string} */
+function newWorkItem(dir, name, day, folder = DOCS_FOLDER) {
+  return DocModel.itemFor(workItemNames(dir, folder), name, day);
 }
 
 module.exports = {
+  DOCS_FOLDER,
   newWorkItem,
   workItemFolder,
   workItemNames,

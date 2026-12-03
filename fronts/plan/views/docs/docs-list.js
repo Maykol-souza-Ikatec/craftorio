@@ -147,7 +147,7 @@
     const ordered = sorted.sort((a, b) => Number(isDone(a)) - Number(isDone(b)));
     return ordered.map((it) => `
       <div class="docs-item" data-testid="docs-item" data-item="${esc(it.item)}">
-        <div class="docs-item-main" title="${esc(`docs/work/${it.item}/`)}">
+        <div class="docs-item-main" title="${esc((it.docs?.[0]?.file || `docs/work/${it.item}/x`).replace(/[^/]*$/, ''))}">
           <b class="docs-item-title" data-testid="docs-item-title" title="${esc(it.title || itemLabel(it.item))}">${esc(it.title || itemLabel(it.item))}</b>
           ${dateHtml(it)}
           <span class="docs-sep muted">·</span>

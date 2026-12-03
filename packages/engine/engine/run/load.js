@@ -355,7 +355,7 @@ function inputStarts(wf) {
 // the table's entries for that field, a function a named rule
 const AGENT_CHECKS = resolveChecks('agents.*.', [
   agentFallbacks, 'session', 'max_context', 'max_requests', 'fresh_after_idle', 'persona', 'edits_tests',
-  'protect_files', agentCapabilities, 'display',
+  'protect_files', 'read_dirs', agentCapabilities, 'display',
 ]);
 const TRANSITION_CHECKS = resolveChecks('steps[].transitions[].', [
   precheck, transitionRecover, 'set', knownTargets, delegateAgent, 'status', statusEndsRun, 'message', 'merge', 'keep_merges', mergeNeedsWorktree,
