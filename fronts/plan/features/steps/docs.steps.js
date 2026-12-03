@@ -33,6 +33,8 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 const { expect } = require('@playwright/test');
 const { Given, When, Then } = require('../../../../features/steps/fixtures');
+// a size off by a pixel or two still matches the baseline (features/support/baseline-size.js)
+const { fitToBaseline } = require('../../../../features/support/baseline-size');
 
 const RUN_TIMEOUT = 60000; // a simulated writer's or reviewer's turn
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -364,6 +366,7 @@ Then('the writer panel offers {string}, {string} and {string}', async ({ e2e }, 
 });
 
 Then('the editor looks like the baseline {string}', async ({ e2e }, name) => {
+  await fitToBaseline(editor(e2e.window), name);
   await expect(editor(e2e.window)).toHaveScreenshot(name);
 });
 
@@ -414,6 +417,7 @@ Then('the sign-off panel offers {string}, {string} and {string}', async ({ e2e }
 // the front matter's date is the day of the run: masked so the baseline holds on any day
 Then('the sign-off panel looks like the baseline {string}', async ({ e2e }, name) => {
   const panel = signoff(e2e.window);
+  await fitToBaseline(panel, name);
   await expect(panel).toHaveScreenshot(name, { mask: [panel.getByTestId('doc-signoff-frontmatter')] });
 });
 

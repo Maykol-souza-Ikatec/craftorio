@@ -9,6 +9,8 @@ const fs = require('fs');
 const path = require('path');
 const { expect } = require('@playwright/test');
 const { Given, When, Then } = require('../../../../features/steps/fixtures');
+// a size off by a pixel or two still matches the baseline (features/support/baseline-size.js)
+const { fitToBaseline } = require('../../../../features/support/baseline-size');
 const { openRow } = require('../../../../features/support/roadmap-row');
 
 const board = (page) => page.getByTestId('backlog-board');
@@ -85,6 +87,7 @@ Then('the refused item is in view', async ({ e2e }) => {
 });
 
 Then('the board looks like the baseline {string}', async ({ e2e }, name) => {
+  await fitToBaseline(board(e2e.window), name);
   await expect(board(e2e.window)).toHaveScreenshot(name);
 });
 

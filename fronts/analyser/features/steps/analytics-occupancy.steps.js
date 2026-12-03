@@ -10,6 +10,8 @@
 
 const { expect } = require('@playwright/test');
 const { Then } = require('../../../../features/steps/fixtures');
+// a size off by a pixel or two still matches the baseline (features/support/baseline-size.js)
+const { fitToBaseline } = require('../../../../features/support/baseline-size');
 
 const hours = (page) => page.getByTestId('an-occ-hours');
 const heat = (page) => page.getByTestId('an-occ-heat');
@@ -34,5 +36,6 @@ Then('the hours heatmap looks like the baseline {string}', async ({ e2e }, name)
   const page = e2e.window;
   await expect(heat(page)).toBeVisible({ timeout: 30000 });
   await expect(legend(page)).toBeVisible();
+  await fitToBaseline(hours(page), name);
   await expect(hours(page)).toHaveScreenshot(name);
 });

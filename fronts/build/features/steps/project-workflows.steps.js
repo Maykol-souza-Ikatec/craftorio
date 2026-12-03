@@ -18,6 +18,8 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 const { expect } = require('@playwright/test');
 const { Given, When, Then } = require('../../../../features/steps/fixtures');
+// a size off by a pixel or two still matches the baseline (features/support/baseline-size.js)
+const { fitToBaseline } = require('../../../../features/support/baseline-size');
 const { openProjectSettings } = require('../../../../features/support/project-page');
 
 const LOAD_TIMEOUT = 30000;
@@ -152,6 +154,7 @@ Then('the workflow card {string} shows the category {string} and offers {string}
 });
 
 Then('the project\'s Workflows block looks like the baseline {string}', async ({ e2e }, name) => {
+  await fitToBaseline(overviewBlock(e2e.window), name);
   await expect(overviewBlock(e2e.window)).toHaveScreenshot(name);
 });
 

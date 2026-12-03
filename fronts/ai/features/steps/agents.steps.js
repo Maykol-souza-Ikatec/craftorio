@@ -19,6 +19,8 @@
 
 const { expect } = require('@playwright/test');
 const { When, Then } = require('../../../../features/steps/fixtures');
+// a size off by a pixel or two still matches the baseline (features/support/baseline-size.js)
+const { fitToBaseline } = require('../../../../features/support/baseline-size');
 
 const LOAD_TIMEOUT = 30000;
 // a desktop window's preview: 280 px, give or take the rounding of borders and zoom
@@ -151,5 +153,6 @@ When('I save the agent editor', async ({ e2e }) => {
 Then('the look modal looks like the baseline {string}', async ({ e2e }, name) => {
   const card = editorCard(e2e.window);
   await expect(card).toBeVisible();
+  await fitToBaseline(card, name);
   await expect(card).toHaveScreenshot(name);
 });

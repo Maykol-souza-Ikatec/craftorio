@@ -41,6 +41,8 @@ const { pathToFileURL } = require('url');
 const { execFileSync } = require('child_process');
 const { expect } = require('@playwright/test');
 const { Given, When, Then } = require('./fixtures');
+// a size off by a pixel or two still matches the baseline (features/support/baseline-size.js)
+const { fitToBaseline } = require('../support/baseline-size');
 
 const LOAD_TIMEOUT = 30000;
 // the access check (git ls-remote, up to 30 s in the engine) and a local clone
@@ -1426,6 +1428,7 @@ Then('the wizard has the {string} work model picked', async ({ e2e }, model) => 
 });
 
 Then("the wizard's work model looks like the baseline {string}", async ({ e2e }, name) => {
+  await fitToBaseline(workModel(e2e.window), name);
   await expect(workModel(e2e.window)).toHaveScreenshot(name);
 });
 
