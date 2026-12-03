@@ -40,6 +40,8 @@ const FEATURE = {
     test_order: { label: 'Test order', group: 'Tests', type: 'string', enum: ['e2e_first', 'code_first'], default: 'e2e_first', project: true },
     // an input no screen knows: added to the YAML later, it shows with no change to the screen
     novel_knob: { label: 'Novel knob', group: 'Novel group', type: 'string', enum: ['alpha', 'beta'], default: 'alpha', project: true },
+    // a free-text parameter (no enum): a text box; its description is the help the tab shows
+    test_command: { label: 'Test command', group: 'Tests', type: 'string', default: 'npm test', description: 'The command that runs the unit suite.', project: true },
     hidden_thing: { label: 'Not a project parameter', type: 'string', default: '' },
   },
 };
@@ -135,6 +137,40 @@ test('#267 picking another workflow tile is an unsaved change: the save bar show
   assert.deepEqual([shown(q(page, 'project-settings-savebar')), updates(page).length], [true, 0]);
 });
 
+// the project's workflows list (project-workflows.js, #791) sits in the Workflows section: its kind's workflow select
+// saves on its own, so changing it is no unsaved change of the page (no save bar)
+test('#267 changing a kind\'s workflow in the workflows list of the Workflows section leaves the page with no unsaved change', { timeout: 30000 }, async () => {
+  const installed = [...WORKFLOWS, { file: 'my-fix.yaml', name: 'my-fix', steps: [], agents: {}, inputs: { task: {} } }].map((w) => ({ category: 'build', origin: 'bundled', ...w }));
+  let record = { ...PROJECT, workflowKinds: { feature: { name: 'feature', inputs: {} }, fix: { name: 'fix', inputs: {} } } };
+  const page = await loadPage({
+    api: {
+      getSettings: async () => ({ setupDone: true }),
+      listProjects: async () => [JSON.parse(JSON.stringify(record))],
+      listWorkflows: async () => JSON.parse(JSON.stringify(installed)),
+      listPipelines: async () => [],
+      projectInputHints: async () => ({ runDefaults: {} }),
+      projectManifest: async () => null,
+      listProjectRuns: async () => ({ runs: [], project: JSON.parse(JSON.stringify(record)), local: null }),
+      getBacklog: async () => ({ platform: 'github', syncedAt: '2026-10-01T00:00:00Z', issues: [], epics: [] }),
+      getRepositoryPerformance: () => new Promise(() => {}),
+      envDetails: async () => [],
+      updateProject: async (id, patch) => { record = { ...record, ...JSON.parse(JSON.stringify(patch)) }; return JSON.parse(JSON.stringify(record)); },
+    },
+  });
+  page.run("openProjectView('p1', { tab: 'settings' })");
+  await settle(40);
+  await click(page, 'project-settings-nav-workflows');
+  const holder = q(page, 'project-kind-workflow-fix');
+  const select = holder && (String(holder.tagName).toUpperCase() === 'SELECT' ? holder : holder.querySelector('select'));
+  assert.equal(!!select, true, 'the Workflows section holds the Fix workflow select');
+  assert.equal(!!select.closest('[data-testid="project-settings-section-workflows"]'), true, 'the select is inside the Workflows section');
+  select.value = 'my-fix.yaml';
+  if (select.value !== 'my-fix.yaml') select.value = 'my-fix';
+  select.dispatchEvent(new page.dom.classes.Event('change', { bubbles: true }));
+  await settle(40);
+  assert.equal(shown(q(page, 'project-settings-savebar')), false);
+});
+
 // ---- Parâmetros do workflow: from the YAML ------------------------------------------------------------
 
 test('#267 Parameters has one tab per kind: Feature, Fix, Release, CI', async () => {
@@ -146,7 +182,7 @@ test('#267 Parameters has one tab per kind: Feature, Fix, Release, CI', async ()
 test('#267 the Feature tab lists the project: true inputs of the workflow, an input added later included, and no other', async () => {
   const page = await settings();
   await params(page, 'feature');
-  assert.deepEqual(paramNames(page), ['mode', 'novel_knob', 'push_after_merge', 'test_order']);
+  assert.deepEqual(paramNames(page), ['mode', 'novel_knob', 'push_after_merge', 'test_command', 'test_order']);
 });
 
 test('#267 the Fix tab lists the fix workflow\'s own project inputs', async () => {
@@ -166,6 +202,31 @@ test('#267 a parameter shows its label and an enum\'s choices as tiles, the curr
   const page = await settings();
   await params(page);
   assert.deepEqual([textOf(q(page, 'workflow-param-novel_knob')).includes('Novel knob'), pressed(page, 'novel_knob', 'alpha'), pressed(page, 'novel_knob', 'beta')], [true, 'true', 'false']);
+});
+
+test('#267 a parameter shows its help text (the input\'s description in the YAML)', async () => {
+  const page = await settings();
+  await params(page);
+  assert.equal(textOf(q(page, 'workflow-param-test_command')).includes('The command that runs the unit suite.'), true);
+});
+
+// typing in a free-text parameter: the box is not redrawn under the cursor (same element, still focused) and the
+// save bar lists the change
+test('#267 typing in a text parameter keeps the same focused box and lists the change in the save bar', async () => {
+  const page = await settings();
+  await params(page);
+  const box = () => q(page, 'workflow-param-test_command')?.querySelector('input, textarea') || null;
+  const before = box();
+  assert.equal(!!before, true, 'test_command is a text box');
+  before.focus();
+  page.dom.type(before, 'npm run test:ci');
+  await settle(20);
+  const after = box();
+  const changes = savebarChanges(page);
+  assert.deepEqual(
+    [after === before, page.document.activeElement === before, String(after?.value ?? ''), changes.some((c) => c.includes('Test command')), updates(page).length],
+    [true, true, 'npm run test:ci', true, 0],
+  );
 });
 
 test('#267 show_if: push_after_merge shows in Local mode only', async () => {

@@ -16,7 +16,8 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { makeService, until } = require('./helpers');
+const { makeService, until, roadmapIssue } = require('./helpers');
+const roadmapModel = require('../../domains/roadmap/roadmap');
 
 const FIXTURE = `apiVersion: craftorio/v1
 kind: Workflow
@@ -24,6 +25,7 @@ metadata:
   name: fixture-267
 inputs:
   task: { type: string, default: "" }
+  issue: { type: string, default: "" }
   review_depth: { label: "Review depth", group: Review, type: string, enum: [quick, deep], default: quick, project: true }
 agents:
   a: { provider: claude, model: m, session: ephemeral }
@@ -57,6 +59,18 @@ async function runEvents(service, api, projectId, inputs) {
   return events.filter((e) => e.run_id === runId);
 }
 
+// starts what `start` starts and resolves with the events of the project's first run once it finished
+async function firstRunEvents(service, projectId, start) {
+  const events = [];
+  const onEv = (ev) => events.push(ev);
+  service.events.on('run:event', onEv);
+  await start();
+  const firstId = () => events.find((e) => e.type === 'workflow.started')?.run_id;
+  await until(() => firstId() && events.some((e) => e.run_id === firstId() && e.type === 'workflow.finished'));
+  service.events.off('run:event', onEv);
+  return events.filter((e) => e.run_id === firstId());
+}
+
 const startedInputs = (events) => events.find((e) => e.type === 'workflow.started')?.inputs || {};
 const logLines = (events) => events.filter((e) => e.type === 'log').map((e) => String(e.message || ''));
 
@@ -83,4 +97,47 @@ test('#267 guard: another kind\'s project values never reach the run (fix values
   const { service, api, p } = await projectWithParams(t, { fix: { review_depth: 'deep' } });
   const events = await runEvents(service, api, p.id, { task: 'Add retries' });
   assert.equal(startedInputs(events).review_depth, 'quick');
+});
+
+// ---- the other ways a run starts: the roadmap (areas/roadmap.js) and a release (areas/releases.js startRelease) ----
+
+test('#267 a run the roadmap starts takes the project\'s values of its kind and its log says which', async (t) => {
+  const { service, api, p } = await projectWithParams(t, { feature: { review_depth: 'deep' } });
+  const ws = service.workspace();
+  fs.mkdirSync(ws.backlog, { recursive: true });
+  fs.writeFileSync(path.join(ws.backlog, `${p.id}.json`), JSON.stringify({ projectId: p.id, platform: 'github', repo: 'https://github.com/o/r', issues: [roadmapIssue(1)], pullRequests: [] }));
+  roadmapModel.saveStages(ws.backlog, p.id, [{ items: [{ workflow: 'fixture-267.yaml', number: 1, mock: true }] }], { issues: [roadmapIssue(1)] });
+  const events = await firstRunEvents(service, p.id, () => api['roadmap:start']({ projectId: p.id, simulated: true }));
+  const said = logLines(events).filter((m) => /review_depth/.test(m) && /deep/.test(m));
+  assert.deepEqual([startedInputs(events).review_depth, said.length], ['deep', 1], `log lines: ${logLines(events).join(' | ')}`);
+});
+
+const RELEASE_FIXTURE = `apiVersion: craftorio/v1
+kind: Workflow
+metadata:
+  name: release
+inputs:
+  task: { type: string, default: "" }
+  version: { type: string, default: "" }
+  release_depth: { label: "Release depth", group: Release, type: string, enum: [quick, deep], default: quick, project: true }
+agents:
+  a: { provider: claude, model: m, session: ephemeral }
+steps:
+  - id: check
+    agent: a
+    prompt: "check {{ inputs.version }} at {{ inputs.release_depth }}"
+`;
+
+test('#267 a release run takes the project\'s values of the release kind and its log says which', async (t) => {
+  const { service, api } = makeService(t);
+  // the workspace's release workflow (this test's scratch workspace), with one project parameter
+  fs.writeFileSync(path.join(service.workspace().workflows, 'release.yaml'), RELEASE_FIXTURE);
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'release-267-'));
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+  const p = await api['projects:create']({ name: 'Rel', folder });
+  const file = path.join(service.workspace().projects, `${p.id}.json`);
+  fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), workflowInputs: { release: { release_depth: 'deep' } } }, null, 2));
+  const events = await firstRunEvents(service, p.id, () => api['releases:start']({ projectId: p.id, version: 'v1.0', simulated: true }));
+  const said = logLines(events).filter((m) => /release_depth/.test(m) && /deep/.test(m));
+  assert.deepEqual([startedInputs(events).release_depth, said.length], ['deep', 1], `log lines: ${logLines(events).join(' | ')}`);
 });

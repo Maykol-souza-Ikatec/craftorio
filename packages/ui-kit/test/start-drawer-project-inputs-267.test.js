@@ -23,11 +23,11 @@ const workflow = (name) => ({ file: `${name}.yaml`, name, steps: [], agents: {},
 const WORKFLOWS = [workflow('feature'), workflow('fix')];
 const PROJECT = { id: 'p1', name: 'Shop', folder: 'C:/p/shop', exists: true, repo: null, workflowInputs: { feature: { review: 'multi_model', novel_knob: 'beta' } } };
 
-async function drawer(file = 'feature.yaml') {
+async function drawer(file = 'feature.yaml', project = PROJECT) {
   const page = await loadPage({
     api: {
       getSettings: async () => ({ setupDone: true }),
-      listProjects: async () => [JSON.parse(JSON.stringify(PROJECT))],
+      listProjects: async () => [JSON.parse(JSON.stringify(project))],
       listPipelines: async () => [],
       listWorkflows: async () => JSON.parse(JSON.stringify(WORKFLOWS)),
       startRun: async () => ({ runId: 'r-267' }),
@@ -57,6 +57,20 @@ test('#267 the project\'s parameters stay changeable: Start sends the value the 
   // what Start sends (start-drawer.js readInputs, the payload's `inputs`)
   const sent = JSON.parse(page.run('JSON.stringify(readInputs())'));
   assert.deepEqual([before, sent.review ?? null, page.callsTo('updateProject').length], ['multi_model', 'single', 0]);
+});
+
+// the repository's kinds (`.craftorio/project.yaml` kinds.<kind>.inputs, on the record as `manifest.kinds`, as
+// projects:list adds it): workflow → repository → this project → the run
+const REPO_KINDS = { kinds: { feature: { name: 'feature', inputs: { review: 'multi_model' } } } };
+
+test('#267 the Start panel opens with the repository\'s value for the kind when the project has none of its own', async () => {
+  const page = await drawer('feature.yaml', { ...PROJECT, workflowInputs: {}, manifest: REPO_KINDS });
+  assert.deepEqual([valueOf(page, 'review'), valueOf(page, 'novel_knob')], ['multi_model', 'alpha']);
+});
+
+test('#267 the project\'s own value wins over the repository\'s in the Start panel', async () => {
+  const page = await drawer('feature.yaml', { ...PROJECT, workflowInputs: { feature: { review: 'single' } }, manifest: REPO_KINDS });
+  assert.equal(valueOf(page, 'review'), 'single');
 });
 
 test('#267 guard: another kind\'s workflow keeps its own default when the project set nothing for that kind', async () => {
