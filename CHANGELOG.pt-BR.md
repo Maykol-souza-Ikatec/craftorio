@@ -6,6 +6,13 @@ source: CHANGELOG.md (English)
 
 Todas as releases do app, da mais nova para a mais antiga. Os itens levam aos seus documentos do SDLC; `#123` leva à issue.
 
+## [1.6.0] - 2026-12-03
+
+> Os projetos agora podem manter seus documentos de SDLC em um repositório de documentos separado.
+
+### Adicionado
+- Um projeto agora pode manter seus documentos no repositório de outro projeto (#259). Em Configurações › "Documents live in", escolha o repositório de documentos e a pasta dele (por exemplo, `craftorio-docs`, `intents`). A tela Documentos passa a listar, editar e aceitar os documentos ali. As execuções de write-doc trabalham nesse repositório e fazem merge na branch padrão dele, sem dar push. O redator e o revisor continuam lendo o seu projeto, e as issues do plano continuam sendo abertas no repositório do projeto. Se você não configurar nada, nada muda: os documentos ficam em `docs/work`, no repositório do próprio projeto.
+
 ## [1.5.0] - 2026-12-03
 
 > A tela de PRs agora funciona como o GitHub, no GitHub e no GitLab, com revisões, checks e execuções de correção. As releases escrevem suas próprias notas, e mockups, segurança e roadmap ganham várias melhorias.

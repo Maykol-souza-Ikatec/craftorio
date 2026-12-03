@@ -6,6 +6,13 @@ translation: CHANGELOG.pt-BR.md
 
 Every release of the app, newest first. Items link to their SDLC documents; `#123` links to the issue.
 
+## [1.6.0] - 2026-12-03
+
+> Projects can now keep their SDLC documents in a separate documents repository.
+
+### Added
+- A project can now keep its documents in another project's repository (#259). In Settings › "Documents live in", choose the documents repository and its folder (e.g. `craftorio-docs`, `intents`). The Documents screen then lists, edits and accepts documents there. write-doc runs work in that repository and merge into its default branch, without pushing it. The writer and the reviewer still read your project, and the issues from the plan are still filed in the project's repository. If you don't set this up, nothing changes: documents stay in `docs/work` in the project's own repository.
+
 ## [1.5.0] - 2026-12-03
 
 > The PRs screen now works like GitHub on GitHub and GitLab, with reviews, checks and fix runs. Releases write their own notes, and mockups, security and roadmap get many improvements.
