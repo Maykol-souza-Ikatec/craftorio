@@ -144,7 +144,10 @@ function runSuite(s) {
 // the notes item: the run's own once it wrote them (they ship with it, reviewed at its Ship gate), else the screen's draft
 function notesReady(n, live) {
   const notes = live?.steps?.notes;
-  if (notes?.state === 'done' && notes.result !== 'skipped') return { id: 'notes_run', ok: atShip(live) };
+  // the notes step ran and was not skipped (a skipped step also ends in state done)
+  const wroteNotes = notes?.state === 'done'
+    && notes.result !== 'skipped';
+  if (wroteNotes) return { id: 'notes_run', ok: atShip(live) };
   return { id: n.generated ? 'notes_generated' : 'notes_reviewed', ok: !n.generated };
 }
 // the suites item: none yet; checking (per suite when the engine says, a link to the run); done at the Ship gate
