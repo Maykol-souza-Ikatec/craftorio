@@ -3,9 +3,12 @@
 // data, ready for the rules to come. Everything it shows comes from window.ReleasesSource
 // (releases-source.js: the engine's releases:overview, or the mock of releases-mock.js, whose shapes
 // the engine keeps; the "Data" switch picks the mock); this file only draws them and answers the
-// clicks that change what is shown (the flow, the issue filter, the notes' tabs, the comparison).
-// Actions that would change something (run the checks, Ship, Hold, Promote…) go to
-// ReleasesSource.action and say in a toast that the prototype has no rule behind them yet.
+// clicks that change what is shown (the flow, the issue filter, the notes' tabs, the comparison, a
+// release's issues / notes / summary). On the engine's data the actions are the Releases screen's own
+// channels (ACTIONS): run the checks (releases:start), the notes (releases:notes, saved when the field
+// is left; Regenerate empties them), Hold and Promote of a candidate (releases:hold / releases:promote,
+// in this view's dialog), a run, the map, the roadmap. What the engine does not keep yet (the train,
+// a release per merge) says so in a toast; on the mock every action only says it is a prototype.
 //
 // Sections, top to bottom: the indicators; the steps of the release; what comes next, drawn by the
 // project's release flow (milestone: the roadmap's release; per_merge: the release going out and the
@@ -18,8 +21,8 @@
 (() => {
   const FLOWS = ['milestone', 'per_merge', 'train', 'rc_stable'];
   const NEXT = '__next__';
-  /** @type {{ data: any, flow: string | null, flowPicked?: string, filter: string, notesTab: string, page: string, base: string | null, target: string | null, useMock: boolean }} */
-  const lab = { data: null, flow: null, filter: 'all', notesTab: 'preview', page: 'main', base: null, target: null, useMock: false };
+  /** @type {{ data: any, flow: string | null, flowPicked?: string, filter: string, notesTab: string, page: string, base: string | null, target: string | null, useMock: boolean, open: Record<string, string>, summaries: Record<string, string>, promote: any, busy: boolean }} */
+  const lab = { data: null, flow: null, filter: 'all', notesTab: 'preview', page: 'main', base: null, target: null, useMock: false, open: {}, summaries: {}, promote: null, busy: false };
   const source = () => (lab.useMock ? window.ReleasesMock : window.ReleasesSource);
   const dash = '—';
   const BUMPS = ['patch', 'minor', 'major'];
@@ -33,7 +36,7 @@
 
   const chip = (text, tone = '') => `<span class="rl-chip${tone ? ` rl-${tone}` : ''}">${text}</span>`;
   const exampleChip = (on) => (on ? chip(t('releases_lab.example'), 'muted') : '');
-  const mockBtn = (label, name, cls = '') => `<button type="button" class="btn sm ${cls}" data-rl-action="${esc(name)}">${label}</button>`;
+  const mockBtn = (label, name, cls = '', arg = '') => `<button type="button" class="btn sm ${cls}" data-rl-action="${esc(name)}"${arg ? ` data-rl-arg="${esc(arg)}"` : ''}>${label}</button>`;
   const bar = (value, tone) => `<div class="rl-bar"><div class="rl-bar-fill rl-bg-${tone}" style="width:${value}%"></div></div>`;
 
   // ---- header, indicators, steps ------------------------------------------------------------------
@@ -48,7 +51,7 @@
         </div>
         <span class="spacer"></span>
         ${d.stable ? `<span class="rl-chip rl-green rl-lg" data-testid="rl-stable">${t('releases_lab.stable_latest', { version: esc(d.stable.version) })}</span>` : ''}
-        ${mockBtn(t('releases_lab.project_map'), 'map')}
+        ${mockBtn(t('releases_lab.project_map'), 'map', '', d.releases[0]?.tag || '')}
       </div>
       <div class="rl-flowbar" role="group" aria-label="${t('releases_lab.flow_mock_label')}">
         <span class="muted small">${t('releases_lab.flow_mock_label')}</span>
@@ -159,8 +162,10 @@
         <div class="rl-lbl">${t('releases_lab.cost_per_run')}</div>
         <div class="rl-costs">${n.runs.map((r) => `<div class="rl-cost"><span class="mono muted" title="${esc(r.runId || '')}">${r.issue != null ? `#${esc(r.issue)}` : dash}</span>${bar(pct(r.cost, max), 'accent')}<span class="mono rl-num">${money(r.cost)}</span></div>`).join('')}</div>
         <span class="spacer-v"></span>
-        <label class="check small"><input type="checkbox" id="rl-simulate" /><span>${t('releases_lab.simulated')}</span></label>
-        ${mockBtn(t('releases_lab.run_checks'), 'run-checks', 'primary rl-block')}
+        ${lab.data?.run ? `<span class="rl-chip rl-info rl-lg rl-center" data-testid="rl-release-run">${lab.data.run.waiting ? t('releases_lab.waiting_ship') : t('releases_lab.release_run_live')}</span>
+        ${mockBtn(t('releases_lab.open_run'), 'open-run', 'primary rl-block', lab.data.run.runId)}`
+        : `<label class="check small sim-only"><input type="checkbox" id="rl-simulate"${state.simulationOnly ? ' checked' : ''} /><span>${t('releases_lab.simulated')}</span></label>
+        ${mockBtn(t('releases_lab.run_checks'), 'run-checks', 'primary rl-block')}`}
         <div class="muted small rl-center">${t('releases_lab.run_checks_hint')}</div>
       </aside>`;
   }
@@ -267,10 +272,10 @@
           <div class="muted small">${esc(c.issues.map((n) => `#${n}`).join(' '))} · ${tests(c)}</div></div>`).join('')}</div>
         <div class="rl-split">
           <div class="rl-box rl-grow2">
-            <div class="rl-row"><b class="mono">${esc(newest.tag)}</b><span class="spacer"></span>${mockBtn(t('releases_lab.open_run'), 'open-run')}</div>
+            <div class="rl-row"><b class="mono">${esc(newest.tag)}</b><span class="spacer"></span>${newest.runId || lab.data?.mock ? mockBtn(t('releases_lab.open_run'), 'open-run', '', newest.runId || '') : ''}</div>
             <div class="muted small">${t('releases_lab.rc_carries', { version: esc(d.stable?.version || dash), count: newest.issues.length })}</div>
             <div class="rl-row rl-wrap">${newest.issues.map((n) => chip(`#${n}`)).join('')}</div>
-            <div class="rl-row">${mockBtn(t('releases_lab.hold'), 'hold')}<span class="spacer"></span>${mockBtn(t('releases_lab.promote'), 'promote', 'primary')}</div>
+            <div class="rl-row">${mockBtn(newest.held ? t('releases_lab.take_off_hold') : t('releases_lab.hold'), 'hold', '', newest.tag)}<span class="spacer"></span>${mockBtn(t('releases_lab.promote'), 'promote', 'primary', newest.tag)}</div>
           </div>
           <div class="rl-box rl-grow1 rl-soft">
             <div class="rl-lbl">${t('releases_lab.on_promote')}</div>
@@ -296,6 +301,21 @@
     return `<div class="rl-stack">${parts.filter((p) => p.count).map((p) => `<div class="rl-bg-${p.tone}" style="width:${pct(p.count, total)}%"></div>`).join('')}</div>`;
   }
 
+  // a shipped release's panel (its issues, notes or run summary), one open at a time per release
+  const panelBtn = (r, panel, label) => `<button type="button" class="btn sm${lab.open[r.id] === panel ? ' rl-on' : ''}" data-rl-panel="${esc(panel)}" data-rl-arg="${esc(r.id)}" aria-expanded="${lab.open[r.id] === panel}">${label}</button>`;
+  function panelHtml(r) {
+    const panel = lab.open[r.id];
+    if (panel === 'issues') {
+      return `<div class="rl-table" data-testid="rl-release-issues">${(r.issueList || []).map((i) => `<div class="rl-tr rl-tr3"><span class="mono muted">#${esc(i.number)}</span><span class="rl-ellipsis" title="${esc(i.title)}">${esc(i.title)}</span>${chip(esc(t(`releases_lab.kind_${i.kind}`)), KIND_TONE[i.kind])}</div>`).join('')}</div>`;
+    }
+    if (panel === 'notes') return `<div class="rl-notes-preview md md-compact" data-testid="rl-release-notes">${markdownHtml(r.notes || '')}</div>`;
+    if (panel === 'summary') {
+      const text = lab.summaries[r.id];
+      return `<div class="rl-notes-preview md md-compact" data-testid="rl-release-summary">${text == null ? `<p class="muted small">${t('releases.loading')}</p>` : markdownHtml(text || t('releases_lab.no_summary'))}</div>`;
+    }
+    return '';
+  }
+
   const labelled = (r) => r.kinds.bug + r.kinds.enhancement + r.kinds.security > 0;
 
   function releaseHtml(r) {
@@ -315,7 +335,8 @@
       <div class="rl-tl-item">
         <div class="rl-tl-rail"><span class="rl-tl-dot${r.latest ? ' on' : ''}"></span><span class="rl-tl-line"></span></div>
         <article class="rl-card rl-pad rl-grow2" data-testid="rl-release">${head}${body}
-          <div class="rl-row rl-wrap">${r.issues ? mockBtn(t('releases_lab.issues_count', { count: r.issues }), 'issues') : ''}${mockBtn(t('releases_lab.notes'), 'notes')}${mockBtn(t('releases_lab.run_summary'), 'summary')}${mockBtn(t('releases_lab.show_on_map'), 'map')}</div>
+          <div class="rl-row rl-wrap">${r.issues ? panelBtn(r, 'issues', t('releases_lab.issues_count', { count: r.issues })) : ''}${r.notes ? panelBtn(r, 'notes', t('releases_lab.notes')) : ''}${r.summary || lab.data?.mock ? panelBtn(r, 'summary', t('releases_lab.run_summary')) : ''}${r.tag ? mockBtn(t('releases_lab.show_on_map'), 'map', '', r.tag) : ''}</div>
+          ${panelHtml(r)}
         </article>
       </div>`;
   }
@@ -389,7 +410,7 @@
               <div class="rl-lbl">${t('releases_lab.files_by_folder')}</div>
               <div class="rl-costs">${code.folders.map((f) => `<div class="rl-cost rl-cost-wide"><span class="mono muted rl-ellipsis">${esc(f.path)}</span>${bar(pct(f.share, code.folders[0].share), 'accent')}<span class="mono rl-num">${esc(String(f.share))}%</span></div>`).join('')}</div>`
               : `<div class="muted">${t('releases_lab.code_unknown')}</div>`}
-            ${mockBtn(t('releases_lab.open_on_map'), 'map')}
+            ${b.tag ? mockBtn(t('releases_lab.open_on_map'), 'map', '', `${b.tag}|${a.tag || ''}`) : ''}
           </section>
         </div>
         <section class="rl-split">${[a, b].map((s) => `<div class="rl-card rl-pad rl-grow1"><div class="rl-row"><b class="mono">${esc(s.label)}</b><span class="muted">${t('releases_lab.notes')}</span></div><div class="md md-compact">${markdownHtml(s.notes || '')}</div></div>`).join('')}</section>
@@ -419,20 +440,129 @@
     render();
   }
 
-  async function mockAction(name) {
-    await source().action(name, { projectId: lab.data?.projectId, flow: lab.flow });
-    showToast(t('releases_lab.mock_action_title'), t('releases_lab.mock_action_text'));
+  const projectOf = () => lab.data?.projectId || null;
+  const candidateOf = (tag) => (lab.data?.flows?.rc_stable?.candidates || []).find((c) => c.tag === tag) || null;
+
+  // run the release checks: the Releases screen's start (the whole unit and E2E suites, then the Ship gate)
+  async function startChecks() {
+    const simulated = !!(/** @type {HTMLInputElement | null} */ ($('#rl-simulate')))?.checked && simulationMode();
+    const version = String((/** @type {HTMLInputElement | null} */ ($('#rl-version')))?.value || '').trim();
+    if (!simulated && !await confirmDialog(t('releases.run_the_release_checks'), t('releases.the_whole_unit_suite_and_the'), t('releases.run'), { tone: 'primary' })) return;
+    const { runId } = await api.startRelease(projectOf(), version, simulated);
+    window.showRun(runId);
+  }
+
+  // the next release's notes as the owner edited them (empty: generated again), then the screen again
+  async function saveNotes(text) {
+    await api.saveReleaseNotes(projectOf(), text);
+    await refresh();
+  }
+
+  // Hold on the candidate, or off when it is held (the night's train never promotes a held one)
+  async function holdCandidate(tag) {
+    const c = candidateOf(tag);
+    await api.holdCandidate(projectOf(), tag, !c?.held);
+    await refresh();
+  }
+
+  // the promotion's dialog: the stable version suggested for the candidate, editable; a refusal stays in it
+  function openPromote(tag) {
+    const c = candidateOf(tag);
+    if (!c) return;
+    lab.promote = { tag, commit: c.commit || '' };
+    $('#rl-promote-title').textContent = t('releases.promote_title', { rc: tag });
+    $('#rl-promote-text').textContent = t('releases.promote_dialog_text', { commit: String(c.commit || '').slice(0, 8) });
+    /** @type {HTMLInputElement} */ ($('#rl-promote-version')).value = c.stable || lab.data?.next?.version?.suggested || '';
+    $('#rl-promote-error').textContent = '';
+    $('#rl-promote-modal').classList.remove('hidden');
+    $('#rl-promote-version').focus({ preventScroll: true });
+  }
+  const closePromote = () => { $('#rl-promote-modal').classList.add('hidden'); lab.promote = null; };
+  async function confirmPromote() {
+    const version = /** @type {HTMLInputElement} */ ($('#rl-promote-version')).value.trim();
+    if (!version) { $('#rl-promote-error').textContent = t('releases.version_needed'); return; }
+    if (!lab.promote || lab.busy) return;
+    lab.busy = true;
+    try {
+      await api.promoteRelease(projectOf(), lab.promote.commit, version);
+      closePromote();
+      await refresh();
+    } catch (e) {
+      $('#rl-promote-error').textContent = errMsg(e);
+    } finally {
+      lab.busy = false;
+    }
+  }
+
+  // the project city at a release (in colour what it changed since the tag before it, or since `from`)
+  function showMap(arg) {
+    const [to, from] = String(arg || '').split('|');
+    if (to) window.ProjectCityRelease?.showRelease(projectOf(), { to, ...(from ? { from } : {}) });
+  }
+
+  // the engine's channels behind the buttons; one not here is something the engine does not keep yet
+  const ACTIONS = {
+    'run-checks': () => startChecks(),
+    'open-run': (arg) => { if (arg) window.showRun(arg); },
+    'regenerate-notes': () => saveNotes(''),
+    hold: (arg) => holdCandidate(arg),
+    promote: (arg) => openPromote(arg),
+    map: (arg) => showMap(arg),
+    'open-roadmap': () => showView('roadmap'),
+  };
+
+  async function runAction(name, arg) {
+    if (!lab.data || lab.data.mock) {
+      await source().action(name, { projectId: projectOf(), flow: lab.flow, arg });
+      showToast(t('releases_lab.mock_action_title'), t('releases_lab.mock_action_text'));
+      return;
+    }
+    const act = ACTIONS[name];
+    if (!act) { showToast(t('releases_lab.not_in_engine_title'), t('releases_lab.not_in_engine_text')); return; }
+    try { await act(arg); } catch (e) { showToast(t('releases_lab.action_failed'), errMsg(e)); }
+  }
+
+  // a release's panel: open, switch or close; the run summary is read once, when first opened
+  async function togglePanel(id, panel) {
+    lab.open[id] = lab.open[id] === panel ? '' : panel;
+    render();
+    const r = (lab.data?.releases || []).find((x) => x.id === id);
+    if (panel !== 'summary' || lab.open[id] !== 'summary' || lab.summaries[id] != null || !r) return;
+    try {
+      lab.summaries[id] = lab.data.mock ? '' : (await api.readReleaseSummary(projectOf(), r.name || r.version)).text || '';
+    } catch (e) {
+      lab.summaries[id] = errMsg(e);
+    }
+    render();
   }
 
   registerView({
     id: 'releases-lab',
-    nav: { label: 'Releases (LAB)', order: 48, group: 'build', lab: true, title: 'The redesigned Releases screen on mocked data', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z" /><circle cx="7.5" cy="7.5" r="1.5" /></svg>' },
+    nav: { label: 'Releases (LAB)', order: 48, group: 'build', lab: true, title: 'The redesigned Releases screen: the engine\'s releases:overview, or its mock', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z" /><circle cx="7.5" cy="7.5" r="1.5" /></svg>' },
     markup: () => `
       <section id="view-releases-lab" class="view hidden">
         <div id="rl-body" class="rl-body"></div>
+        <div id="rl-promote-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="rl-promote-title" data-testid="rl-promote-dialog">
+          <form id="rl-promote-form" class="modal-card">
+            <h3 id="rl-promote-title">${t('releases.promote_to_stable')}</h3>
+            <p id="rl-promote-text" class="muted small"></p>
+            <div class="field">
+              <label for="rl-promote-version">${t('releases.stable_version')}</label>
+              <input type="text" id="rl-promote-version" autocomplete="off" placeholder="${t('releases.version_placeholder')}" />
+              <div class="hint">${t('releases.stable_version_hint')}</div>
+            </div>
+            <p id="rl-promote-error" class="error small" role="alert"></p>
+            <div class="modal-actions">
+              <button type="button" id="rl-promote-cancel" class="btn ghost">${t('common.cancel')}</button>
+              <button type="submit" class="btn primary" data-testid="rl-confirm-promote">${t('releases.promote')}</button>
+            </div>
+          </form>
+        </div>
       </section>`,
     mount() {
       const box = $('#rl-body');
+      $('#rl-promote-form').addEventListener('submit', (e) => { e.preventDefault(); confirmPromote(); });
+      $('#rl-promote-cancel').addEventListener('click', closePromote);
       box.addEventListener('click', (e) => {
         const el = (sel) => e.target.closest(sel);
         if (el('[data-rl-flow]')) { lab.flow = lab.flowPicked = el('[data-rl-flow]').dataset.rlFlow; lab.filter = 'all'; render(); return; }
@@ -443,15 +573,19 @@
         if (el('[data-rl-compare]')) { [lab.base, lab.target] = el('[data-rl-compare]').dataset.rlCompare.split('|'); lab.page = 'compare'; render(); box.scrollIntoView?.({ block: 'start' }); return; }
         if (el('[data-rl-back]')) { lab.page = 'main'; render(); return; }
         if (el('[data-rl-swap]')) { [lab.base, lab.target] = [lab.target, lab.base]; render(); return; }
+        if (el('[data-rl-panel]')) { togglePanel(el('[data-rl-panel]').dataset.rlArg, el('[data-rl-panel]').dataset.rlPanel); return; }
         const action = el('button[data-rl-action]');
-        if (action) mockAction(action.dataset.rlAction);
+        if (action) runAction(action.dataset.rlAction, action.dataset.rlArg || '');
       });
       box.addEventListener('change', (e) => {
         const side = e.target.closest('[data-rl-side]');
         if (side) { lab[side.dataset.rlSide] = side.value; render(); return; }
-        if (e.target.matches('input[type=checkbox][data-rl-action]')) mockAction(e.target.dataset.rlAction);
-        // the notes stay in the page until the real source saves them
-        if (e.target.id === 'rl-notes' && lab.data) lab.data.next.notes.markdown = e.target.value;
+        if (e.target.matches('input[type=checkbox][data-rl-action]')) runAction(e.target.dataset.rlAction, '');
+        // the notes: saved by the engine when the field is left (the mock keeps them in the page)
+        if (e.target.id === 'rl-notes' && lab.data) {
+          lab.data.next.notes.markdown = e.target.value;
+          if (!lab.data.mock) saveNotes(e.target.value).catch((err) => showToast(t('releases_lab.action_failed'), errMsg(err)));
+        }
       });
     },
     show: refresh,

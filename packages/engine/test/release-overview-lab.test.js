@@ -79,6 +79,8 @@ test('shipped releases: the main product only, newest first, kinds, areas, tests
   assert.deepEqual(o.stable, { version: '1.6.0', date: '2026-12-03T19:37:55.766Z' });
   const r = o.releases[1];
   assert.deepEqual(r.kinds, { bug: 1, enhancement: 1, security: 1 });
+  assert.deepEqual(r.issueList.map((i) => [i.number, i.kind]), [[1, 'bug'], [2, 'enhancement'], [3, 'security']]);
+  assert.equal(r.name, '1.5.0');
   assert.deepEqual(r.areas, [{ name: 'engine', count: 2 }]);
   assert.deepEqual(r.tests, { unit: { passed: 18195, failed: 0 }, e2e: { passed: 675, failed: 1 } });
   assert.equal(o.releases[0].code.commits, 7);

@@ -111,8 +111,9 @@ function releaseOf(r, code) {
     if (f.area) areas.set(f.area, (areas.get(f.area) || 0) + 1);
   }
   return {
-    id: r.tag || r.version, version: String(r.version || '').replace(/^v/i, ''), tag: r.tag || null, date: r.date || null, commit: r.commit || null,
+    id: r.tag || r.version, version: String(r.version || '').replace(/^v/i, ''), name: String(r.version || ''), tag: r.tag || null, date: r.date || null, commit: r.commit || null,
     issues: (r.issues || []).length, kinds,
+    issueList: (r.issues || []).map((i) => ({ number: i.number, title: i.title || '', kind: issueFacts(i).kind })),
     areas: [...areas].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, AREAS_SHOWN).map(([name, count]) => ({ name, count })),
     runs: Array.isArray(r.runs) ? r.runs.length : Number(r.runs) || 0, cost: round2(r.cost),
     tests: { unit: suite(r.tests?.unit), e2e: suite(r.tests?.e2e) },

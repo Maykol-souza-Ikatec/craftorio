@@ -96,14 +96,19 @@
       ] },
     },
     releases: [
-      { id: 'v1.6.0', version: '1.6.0', tag: 'v1.6.0', date: '2026-12-03T19:37:55.766Z', commit: 'a76b48aa4c5bd213dc2a67592b33f84cc4d552b2', latest: true,
+      { id: 'v1.6.0', version: '1.6.0', name: '1.6.0', issueList: [], tag: 'v1.6.0', date: '2026-12-03T19:37:55.766Z', commit: 'a76b48aa4c5bd213dc2a67592b33f84cc4d552b2', latest: true,
         issues: 0, kinds: { bug: 0, enhancement: 0, security: 0 }, areas: [], runs: 1, cost: 0.03,
         tests: { unit: { passed: 18208, failed: 0 }, e2e: { passed: 676, failed: 0 } },
         code: { commits: 7, files: 48, added: 913, removed: 151, folders: [
           { path: 'packages/engine', share: 14.5 }, { path: 'apps', share: 8.3 }, { path: 'packages/engine/test', share: 8.3 }, { path: 'fronts', share: 8.3 },
           { path: 'fronts/analyser', share: 6.2 }, { path: 'fronts/plan', share: 6.2 }, { path: '.changeset', share: 6.2 }] },
         notes: '# 1.6.0\n\nNo issue closed by this release.\n\n0 runs.' },
-      { id: 'v1.5.0', version: '1.5.0', tag: 'v1.5.0', date: '2026-12-03T16:39:18.344Z', commit: '39049b814a3de381b8ecaa1bd7bcb322be834a72',
+      { id: 'v1.5.0', version: '1.5.0', name: '1.5.0', tag: 'v1.5.0',
+        issueList: [
+          { number: 7, title: 'A run started with scripts/run.js has no owner.json, so the app resumes it while it is still running', kind: 'bug' },
+          { number: 10, title: 'Gate wait time is forgotten when a run is recovered, so answering Ship trips max_total_duration', kind: 'bug' },
+          { number: 25, title: 'A project created without a remote has a way to its first issue, or is told up front it needs one', kind: 'enhancement' },
+        ], date: '2026-12-03T16:39:18.344Z', commit: '39049b814a3de381b8ecaa1bd7bcb322be834a72',
         issues: 158, kinds: { bug: 82, enhancement: 74, security: 1 }, areas: [{ name: 'engine', count: 32 }, { name: 'workflows', count: 20 }, { name: 'renderer', count: 19 }, { name: 'docs', count: 2 }],
         runs: 143, cost: 3055.79,
         tests: { unit: { passed: 18195, failed: 0 }, e2e: { passed: 675, failed: 1 } },
