@@ -7,9 +7,9 @@
 .fv-close { min-width: 24px; min-height: 24px; }
 .fv-ctx { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-bottom: 1px solid var(--border); background: var(--panel); min-width: 0; }
 .fv-ctx-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fv-ctx .sev-high { color: var(--red); }
-.fv-ctx .sev-medium { color: var(--orange); }
-.fv-ctx .sev-low { color: var(--muted); }
+/* the severity's colour from the caller's sev-* class (--sev: project.css, #154's four levels), as .badge.psec-sev */
+.fv-sev { color: var(--sev, var(--muted)); border-color: var(--sev, var(--border)); }
+.fv-code:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
 .fv-note { margin: 0; padding: 6px 12px; background: color-mix(in srgb, var(--yellow) 10%, var(--panel)); border-bottom: 1px solid var(--border); color: var(--yellow); font-size: 12px; }
 .fv-code { flex: 1; min-height: 0; overflow: auto; font-family: var(--mono); font-size: 12px; padding: 6px 0; }
 .fv-msg, .fv-error { margin: 12px; }

@@ -3185,7 +3185,9 @@
   "file_view.file": "Arquivo",
   "file_view.loading": "Carregando…",
   "file_view.missing": "Este arquivo não existe mais na pasta do projeto: estas são as linhas que a análise leu.",
+  "file_view.missing_unread": "Este arquivo não existe mais na pasta do projeto, e a versão que a análise leu não foi encontrada.",
   "file_view.read_only": "Somente leitura",
+  "file_view.unread": "A versão que a análise leu não foi encontrada: este é o arquivo atual, as linhas podem diferir das da análise.",
 
   "findings.capture_failed": "Não foi possível capturar a tela; as marcas vão numa imagem em branco.",
   "findings.close_without_saving_esc": "Fechar sem salvar (Esc)",

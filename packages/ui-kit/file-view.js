@@ -4,23 +4,25 @@
 // its Security tab. A near-full-screen card over the screen (role="dialog", data-testid="file-view"): the
 // file's path (file-view-path), a "Read-only" badge, the context it was opened for (file-view-title, -kind,
 // -severity), a note when the file changed since the analysis (file-view-changed) or no longer exists
-// (file-view-missing), then the file one line per row (file-view-line, data-line from 1, data-marked on the
+// (file-view-missing), or the analysis's version could not be read (file-view-unread, atCommit false), then the file one line per row (file-view-line, data-line from 1, data-marked on the
 // lines of every range), scrolled to the first marked line. A read that fails shows its message
 // (file-view-error). Esc, the ✕ (file-view-close) or a click on the overlay close it; focus returns to the
-// opener. No textarea, nothing contenteditable.
+// opener; Tab stays inside the dialog. No textarea, nothing contenteditable.
 // FileView.open({ projectId, file, commit, ranges: ['12-20', '4'], context: { title, kind, severity,
 // severityClass } }) reads the file with project:readFile (api.readProjectFile(projectId, file, { commit }):
-// { file, text, changed, missing? }, the text at the analysis's commit). FileView.parseRanges is pure.
+// { file, text, changed, atCommit, missing? }, the text at the analysis's commit). FileView.parseRanges is pure.
 // Uses app.js's globals at call time: api, esc, errMsg, t.
 (() => {
   let cur = null;
   let opened = 0;
 
-  /** ['12-20', '4', ' 7 - 9 '] → [[12, 20], [4, 4], [7, 9]]; bad entries dropped. */
+  /** ['12-20', '4', ' 7 - 9 ', '30-32, 40'] → [[12, 20], [4, 4], [7, 9], [30, 32], [40, 40]]; bad entries dropped
+   *  (a report's `lines` is free text: one entry may name several ranges, split on `,` or `;`). */
   function parseRanges(ranges) {
     const out = [];
-    for (const r of Array.isArray(ranges) ? ranges : [ranges]) {
-      const m = String(r ?? '').match(/^\s*(\d+)\s*(?:[-–]\s*(\d+))?\s*$/);
+    const parts = (Array.isArray(ranges) ? ranges : [ranges]).flatMap((r) => String(r ?? '').split(/[,;]/));
+    for (const r of parts) {
+      const m = r.match(/^\s*(\d+)\s*(?:[-–]\s*(\d+))?\s*$/);
       if (!m) continue;
       const a = Number(m[1]);
       const b = m[2] ? Number(m[2]) : a;
@@ -33,7 +35,7 @@
 
   function contextHtml(ctx) {
     if (!ctx) return '';
-    const sev = ctx.severity ? `<span class="badge ${esc(ctx.severityClass || '')}" data-testid="file-view-severity">${esc(ctx.severity)}</span>` : '';
+    const sev = ctx.severity ? `<span class="badge fv-sev ${esc(ctx.severityClass || '')}" data-testid="file-view-severity">${esc(ctx.severity)}</span>` : '';
     const kind = ctx.kind ? `<span class="badge mono" data-testid="file-view-kind">${esc(ctx.kind)}</span>` : '';
     const title = ctx.title ? `<span class="fv-ctx-title" data-testid="file-view-title" title="${esc(ctx.title)}">${esc(ctx.title)}</span>` : '';
     return sev || kind || title ? `<div class="fv-ctx small">${sev}${kind}${title}</div>` : '';
@@ -57,7 +59,7 @@
         </div>
         ${contextHtml(opts.context)}
         <div class="fv-notes"></div>
-        <div class="fv-code" data-testid="file-view-code"><p class="muted small fv-msg">${t('file_view.loading')}</p></div>
+        <div class="fv-code" data-testid="file-view-code" tabindex="0"><p class="muted small fv-msg">${t('file_view.loading')}</p></div>
       </div>`;
     document.body.appendChild(el);
     const seq = ++opened; // a read that answers after another open (or a close) is dropped
@@ -79,7 +81,10 @@
     }
     if (!cur || cur.seq !== seq) return;
     const notes = [];
-    if (out?.missing) notes.push(`<p class="fv-note" data-testid="file-view-missing">${esc(t('file_view.missing'))}</p>`);
+    // atCommit false: git could not read the analysis's version (shallow clone, untracked then, no commit)
+    const unread = out?.atCommit === false;
+    if (out?.missing) notes.push(`<p class="fv-note" data-testid="file-view-missing">${esc(t(unread ? 'file_view.missing_unread' : 'file_view.missing'))}</p>`);
+    else if (unread) notes.push(`<p class="fv-note" data-testid="file-view-unread">${esc(t('file_view.unread'))}</p>`);
     else if (out?.changed) notes.push(`<p class="fv-note" data-testid="file-view-changed">${esc(t('file_view.changed_since_analysis'))}</p>`);
     cur.el.querySelector('.fv-notes').innerHTML = notes.join('');
     const text = String(out?.text ?? '');
@@ -110,10 +115,22 @@
   }
 
   function onKey(e) {
-    if (!cur || e.key !== 'Escape') return;
+    if (!cur) return;
+    if (e.key === 'Tab') { trapFocus(e); return; }
+    if (e.key !== 'Escape') return;
     e.preventDefault();
     e.stopPropagation(); // the screen behind never sees it
     close();
+  }
+
+  // Tab stays inside the dialog (aria-modal), as image-viewer.js: its close and its scrollable code
+  function trapFocus(e) {
+    const list = [...cur.el.querySelectorAll('button:not([disabled]), [tabindex="0"]')];
+    e.preventDefault();
+    if (!list.length) return;
+    const i = list.indexOf(document.activeElement);
+    const next = e.shiftKey ? (i <= 0 ? list.length - 1 : i - 1) : (i + 1) % list.length;
+    list[next].focus?.({ preventScroll: true });
   }
 
   window.FileView = { close, isOpen: () => !!cur, open, parseRanges };

@@ -177,12 +177,15 @@
     if (p.length <= max) return p;
     const parts = p.split('/');
     let out = parts.pop();
+    let kept = 0;
     for (let i = parts.length - 1; i >= 0; i--) {
       const next = `${parts[i]}/${out}`;
       if (next.length + 2 > max) break;
       out = next;
+      kept++;
     }
-    return `…/${out}`;
+    // a long name at the root (no folder cut): the name alone, never a `…/` hinting at a folder
+    return kept < parts.length ? `…/${out}` : out;
   }
 
   const api = {

@@ -624,7 +624,8 @@
   }
 
   // #257: a finding's file in the shared file view (packages/ui-kit/file-view.js), read at the report's commit,
-  // every range the finding names in that file marked, the finding's title, kind and severity beside the code
+  // every range the finding names in that file marked, the finding's title, kind and severity beside the code;
+  // a gone finding comes from the previous report: read at that report's commit (reportCommit)
   function openFile(index, gone, file) {
     const f = (gone ? cur.view?.gone : cur.view?.findings)?.[index];
     if (!f || !file) return;
@@ -632,7 +633,7 @@
     FileView.open({
       projectId: cur.id,
       file,
-      commit: cur.view?.report?.head?.commit || null,
+      commit: (gone ? f.reportCommit : cur.view?.report?.head?.commit) || null,
       ranges,
       context: { title: f.title || '', kind: f.kind || '', severity: ArchitectureFactsView.severityLabel(f.severity), severityClass: severityClass(f.severity) },
     });

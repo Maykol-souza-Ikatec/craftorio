@@ -82,7 +82,7 @@ module.exports = (ctx) => [
   },
   // #486: a repository's workflows manifest before Create Project clones it: its entries, or null
   { channel: 'projects:manifest', method: 'projectManifest', params: 'target', schema: { params: args({ url: STRING, folder: STRING }), result: nullable(OBJECT) }, fn: (target) => projects.projectManifest(manifestTarget(target)) },
-  // #257: a project file at an analysis's commit for the read-only file view: { file, text, changed, missing? }
+  // #257: a project file at an analysis's commit for the read-only file view: { file, text, changed, atCommit, missing? }
   // (domains/project/project-file.js); a path outside the project folder is the client's error
   {
     channel: 'project:readFile',

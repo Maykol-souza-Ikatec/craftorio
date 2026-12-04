@@ -3185,7 +3185,9 @@
   "file_view.file": "File",
   "file_view.loading": "Loading…",
   "file_view.missing": "This file no longer exists in the project folder: these are the lines the analysis read.",
+  "file_view.missing_unread": "This file no longer exists in the project folder, and the version the analysis read could not be found.",
   "file_view.read_only": "Read-only",
+  "file_view.unread": "The version the analysis read could not be found: this is the current file, its lines may differ from the analysis's.",
 
   "findings.capture_failed": "Could not capture the screen; the marks go on a blank picture.",
   "findings.close_without_saving_esc": "Close without saving (Esc)",

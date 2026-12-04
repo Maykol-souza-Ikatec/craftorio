@@ -1,11 +1,12 @@
 // @ts-check
 // A project file for the read-only file view (#256, #257; service channel project:readFile): the file as it was at
 // an analysis's commit, so the analysis's line ranges match, and whether it changed since or is gone.
-// readProjectFile(folder, file, { commit }) → { file (relative, '/'), text, changed, missing? }:
+// readProjectFile(folder, file, { commit }) → { file (relative, '/'), text, changed, atCommit, missing? }:
 // - only a file inside the project folder (a relative `../x`, an absolute path elsewhere or a symlink leading out
 //   throws an Error with `outside: true`);
 // - `text`: `git show <commit>:./<file>` read whole (never trimmed: the final newline stays), or the working tree's
-//   file when there is no commit or git cannot read it there (then `changed` is false);
+//   file when there is no commit or git cannot read it there (then `changed` is false and `atCommit` false:
+//   the view says the analysis's version could not be read, its lines may differ);
 // - `changed`: the working tree's file differs from the commit's; `missing: true` when it is no longer in the folder.
 const fs = require('fs');
 const path = require('path');
@@ -41,6 +42,7 @@ async function readProjectFile(folder, file, { commit = null } = {}) {
     text: committed ?? working ?? '',
     // line endings aside (core.autocrlf checks a file out with CRLF on Windows)
     changed: committed != null && working != null && lf(working) !== lf(committed),
+    atCommit: committed != null,
     ...(missing ? { missing: true } : {}),
   };
 }
