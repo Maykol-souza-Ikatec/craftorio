@@ -15,6 +15,9 @@
 // spec offers Create epic and phase issues (its list row too: the Backlog's Product Owner proposes them
 // with their mockup coverage, #670) and Start the Build (the Roadmap): nothing is filed or started
 // before that click. A Discovery card's Write a document (#649) and a Backlog issue's Enrich (#648) start their writer here too (writeDocForCard).
+// #263 the toolbar has one highlighted primary action by the document's state (primaryAction): Accept intent /
+// Sign off spec / Accept plan with no run (docs:accept without a runId, after a confirmation), Send to review
+// at the edit gate, the sign-off's Accept at the approval gate, the next stage once accepted.
 // #182 a new item (New item, writeDocForCard) is docs/work/<today>-<name>/ (DocModel.datedItem); docs-sort orders the list.
 // #671 the screens follow the spec's mockups (docs/work/2026-10-31-write-doc/images/): the list rows show their
 // SDLC stage chain and the pill of their latest document, New item is a side panel (mock-1); the
@@ -29,8 +32,7 @@
 // anchors and the reader's page in docs-page.js (DocsPage); the SDLC steps and the list's rows in
 // docs-list.js (DocsList).
 // #650 (spec R16) the list has two tabs: Items and Intents (docs:intents, every docs/work/<item>/intent.md
-// with its status and its link back to the maintain.md that opened it); a draft intent opens with its
-// writer. The Maintain step reads the item's maintain.md (the incidents the Monitor and the Night watch
+// with its status and its link back to the maintain.md that opened it). The Maintain step reads the item's maintain.md (the incidents the Monitor and the Night watch
 // record, the post-mortems) and never starts a writer; the document's mocks run in an opaque-origin
 // iframe (DocsPage.mockFrame: sandbox allow-scripts, a CSP without network).
 // Registers itself with registerView (view-registry.js); uses app.js globals ($, esc, state, api,
@@ -81,8 +83,8 @@
     DocsList.applyView(docs.view);
   }
 
-  // #650 a draft intent opens with the writer (its review and its Accept gate: the intent is validated
-  // there); one a write-doc run has opens with that run
+  // #650 an intent opens in the editor; one a write-doc run has opens with that run. #263 a draft one no
+  // longer starts its writer: the toolbar's primary action accepts it, Edit with the writer starts one
   async function openIntent(item) {
     if (docs.busy) return;
     const row = docs.intents.find((i) => i.item === item);
@@ -94,11 +96,6 @@
       const o = docs.open;
       if (!o || o.item !== item) return;
       o.title = row?.title || it?.title || window.DocModel.itemLabel(item);
-      // validating a draft is the writer's review and Accept gate: the toast says a run started
-      if (!runId && (o.data?.status || row?.status) === 'draft') {
-        await startWriter();
-        if (docs.open === o && o.runId) showToast(t('docs.writer_started_for_intent'), o.title);
-      }
     } catch (e) {
       editorError(errMsg(e));
     } finally { docs.busy = false; }
@@ -356,13 +353,12 @@
       </div>`; // i18n-ignore
   }
 
-  // #671 the toolbar of mock-2: the view tabs, the language, Versions and Send to review (the edit gate)
+  // #671 the toolbar of mock-2: the view tabs, the language, Versions and the primary action (#263)
   function renderToolbar() {
     const o = docs.open;
     const box = $('#docs-toolbar-box');
     if (!o || !box) return;
-    // #696 Send to review is disabled until the edit gate is open and while a request's commit is pending
-    box.innerHTML = window.DocsPanels.toolbar({ tab: o.tab, lang: o.lang, translation: !!o.data?.translation, wait: !o.gate?.edit || !!o.requesting || !!o.answering });
+    box.innerHTML = window.DocsPanels.toolbar({ tab: o.tab, lang: o.lang, translation: !!o.data?.translation, primary: primaryAction(o) });
     $('#docs-editor-body')?.classList.toggle('docs-mode-diff', o.tab === 'diff');
   }
 
@@ -721,14 +717,18 @@
       html = signoffHtml(o, g, wait);
     } else if (o.doc === 'maintain') {
       html = ''; // #650 the Monitor and the Night watch write it, no writer run
+    } else if (atLastStage(o)) {
+      html = `<p class="muted small" data-testid="doc-last-stage">${t('docs.last_stage')}</p>`; // #263
     } else if (o.doc === 'spec' && signedOff(status)) {
+      // #263 secondary: the toolbar's Write the plan is the primary action
       html = `
-        <button type="button" class="btn primary" data-docs-next="backlog">${t('docs.create_epic_and_phase_issues')}</button>
+        <button type="button" class="btn" data-docs-next="backlog">${t('docs.create_epic_and_phase_issues')}</button>
         <button type="button" class="btn" data-docs-next="roadmap">${t('docs.start_the_build')}</button>`;
     } else if (o.starting || o.runId) {
       html = `<p class="muted small" role="status"><span class="spinner" aria-hidden="true"></span> ${t('docs.the_writer_is_working')}</p>`;
     } else if (status !== acceptedStatus(o.doc)) {
-      html = `<button type="button" class="btn primary" data-testid="docs-start-writer" data-docs-start>${t('docs.edit_with_the_writer')}</button>`;
+      // #263 secondary: the toolbar's accept is the primary action
+      html = `<button type="button" class="btn" data-testid="docs-start-writer" data-docs-start>${t('docs.edit_with_the_writer')}</button>`;
     }
     box.innerHTML = html;
     renderToolbar();
@@ -757,6 +757,30 @@
     } catch (e) { editorError(errMsg(e)); } finally { o.answering = false; }
   }
 
+  // #263 a document no run is writing, accepted after a confirmation: docs:accept without a runId writes
+  // its front matter (status, approver, date, both languages) and commits in the documents repository;
+  // nothing is pushed. The list (the stage strip) and the document are read again.
+  async function acceptWithoutRun() {
+    const o = docs.open;
+    if (!o || o.gate || o.runId || o.starting || o.answering) return;
+    const label = (DocsPanels.GATE[o.doc] || DocsPanels.GATE.intent).accept();
+    const message = t('docs.accept_confirm_message', { file: docFile(o.doc), status: acceptedStatus(o.doc) });
+    if (!(await confirmDialog(label, message, label, { tone: 'primary' }))) return;
+    o.answering = true;
+    renderToolbar();
+    try {
+      await api.acceptDoc(docs.projectId, o.item, o.doc);
+    } catch (e) {
+      o.answering = false;
+      renderToolbar();
+      editorError(errMsg(e));
+      return;
+    }
+    o.answering = false;
+    await refresh();
+    await reload();
+  }
+
   // #671 Stop at the sign-off gate: the run stops after a confirmation (nothing is signed off)
   async function stopRun() {
     const o = docs.open;
@@ -783,6 +807,8 @@
     if (reviewed) return markReviewed(reviewed.dataset.docsReviewed);
     const gate = el('[data-docs-gate]');
     if (gate) return answerGate(gate.dataset.docsGate);
+    const primary = el('[data-docs-primary]');
+    if (primary) return onPrimary(primary.dataset.docsPrimary);
     if (el('[data-docs-stop]')) return stopRun();
     if (el('[data-docs-start]')) return startWriter();
     const next = el('[data-docs-next]');

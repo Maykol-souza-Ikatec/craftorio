@@ -247,6 +247,7 @@
     fileName,
     intentsHtml,
     isDone,
+    issueOf,
     itemFolder,
     itemsHtml,
     listBarHtml,

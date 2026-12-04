@@ -1,7 +1,8 @@
 // Documents screen (#671, views/docs/docs.js): the markup of the panels the spec's mockups draw
 // (docs/work/2026-10-31-write-doc/images/): the New item side panel (mock-1), the editor's toolbar (mock-2), the review with its rubric checks
 // and anchored notes (mock-4) and the sign-off gate (mock-5). Markup only, from the values docs.js
-// passes, and the New item panel's Several writers value (#648); the clicks are docs.js's (data-docs-*). Uses app.js globals (esc, t) and Select (select.js). Browser: window.DocsPanels.
+// passes, and the New item panel's Several writers value (#648); #263 the toolbar's one highlighted
+// primary action (data-docs-primary, the sign-off's Accept at the approval gate); the clicks are docs.js's (data-docs-*). Uses app.js globals (esc, t) and Select (select.js). Browser: window.DocsPanels.
 (() => {
   // #648 Several writers: how many may draft (write-doc's `writers`, 2 to 5), three unless chosen
   const WRITER_COUNTS = ['2', '3', '4', '5'];
@@ -110,7 +111,7 @@
         <div class="docs-signoff-next">${next.map(([title, help]) => `
           <div class="docs-next-card" data-testid="doc-signoff-next"><b>${title}</b><p class="muted small">${help}</p></div>`).join('')}</div>
         <div class="row docs-signoff-actions">
-          <button type="button" class="btn primary" data-testid="doc-gate-accept" data-docs-gate="accept"${wait}>${gate.accept()}</button>
+          <button type="button" class="btn primary docs-primary" data-testid="doc-gate-accept" data-docs-primary="accept" data-docs-gate="accept"${wait}>${gate.accept()}</button>
           <button type="button" class="btn ghost" data-testid="doc-gate-revise" data-docs-gate="revise"${wait}>${t('docs.back_to_editing')}</button>
           <button type="button" class="btn ghost" data-testid="doc-gate-cancel" data-docs-stop${wait}>${t('docs.stop')}</button>
           <span class="spacer"></span>
@@ -119,9 +120,27 @@
       </section>`; // i18n-ignore
   }
 
-  // the editor's toolbar (mock-2): the view tabs, the language, then Versions and Send to review at its
-  // right (#696); `wait` disables Send to review
-  function toolbar({ tab: current, lang: language, translation, wait }) {
+  // #263 the label of an accepted document's primary action: the next stage (docs.js's primaryAction)
+  const NEXT_STAGE = {
+    intent: () => t('docs.write_the_spec'),
+    plan: () => t('docs.create_the_issues'),
+    spec: () => t('docs.write_the_plan'),
+  };
+  // #263 the toolbar's one primary action ({ action, label, disabled, why }, null: none): Send to review
+  // at a run's edit gate (data-docs-gate, doc-send-to-review), else data-docs-primary="<action>"
+  // (doc-primary-action); a disabled one says why in its title
+  function primaryButton(primary) {
+    if (!primary) return '';
+    const review = primary.action === 'send_to_review';
+    const testid = review ? 'doc-send-to-review' : 'doc-primary-action';
+    const gate = review ? ' data-docs-gate="send_to_review"' : '';
+    const why = primary.disabled && primary.why ? ` title="${esc(primary.why)}"` : '';
+    return `<button type="button" class="btn sm primary docs-primary" data-testid="${testid}" data-docs-primary="${esc(primary.action)}"${gate}${why}${primary.disabled ? ' disabled' : ''}>${esc(primary.label)}</button>`; // i18n-ignore
+  }
+
+  // the editor's toolbar (mock-2): the view tabs, the language, then Versions and the primary action at
+  // its right (#696, #263: `primary`, see primaryButton)
+  function toolbar({ tab: current, lang: language, translation, primary }) {
     const tab = (id, label) => `<button type="button" role="tab" class="${current === id ? 'active' : ''}" aria-selected="${current === id}" data-docs-tab="${id}">${label}</button>`;
     const lang = (id, label, off) => `<button type="button" class="${language === id ? 'active' : ''}" aria-pressed="${language === id}" data-testid="doc-lang-${id}" data-docs-lang="${id}"${off ? ' disabled' : ''}>${label}</button>`;
     return `
@@ -130,7 +149,7 @@
         <div class="seg sm" role="group" aria-label="${t('docs.language')}">${lang('en', 'EN', false)}${lang('pt', 'PT', !translation)}</div>
         <div class="docs-toolbar-end">
           <button type="button" class="btn sm ghost" data-testid="doc-versions" data-docs-tab="diff" title="${t('docs.versions_help')}">${t('docs.versions')}</button>
-          <button type="button" class="btn sm primary" data-testid="doc-send-to-review" data-docs-gate="send_to_review"${wait ? ' disabled' : ''}>${t('docs.send_to_review')}</button>
+          ${primaryButton(primary)}
         </div>
       </div>`; // i18n-ignore
   }
@@ -157,6 +176,8 @@
   document.addEventListener('change', (e) => { if (e.target?.matches?.('#docs-new-panel [data-testid="docs-new-writers"]')) newItemWriters(); });
 
   window.DocsPanels = {
+    GATE,
+    NEXT_STAGE,
     newItemPanel,
     newItemWriters,
     openLabel,

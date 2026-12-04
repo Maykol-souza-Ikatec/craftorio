@@ -108,6 +108,9 @@
 .docs-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 /* #696 mock-2: Versions and Send to review stay together at the toolbar's right, even when it wraps */
 .docs-toolbar-end { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; margin-left: auto; }
+/* #263 the one action that moves the document on: the screen's highlighted CTA; disabled, its title says why */
+.docs-primary { font-weight: 600; padding-left: 14px; padding-right: 14px; min-height: 24px; white-space: nowrap; }
+.docs-primary:disabled { cursor: not-allowed; }
 
 .docs-chip-box:empty, .docs-queue:empty { display: none; }
 .docs-chip { display: flex; align-items: center; gap: 6px; padding: 4px 8px; border: 1px solid var(--accent); border-radius: var(--radius); min-width: 0; }
