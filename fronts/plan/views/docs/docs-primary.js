@@ -80,10 +80,19 @@
     await reload();
   }
 
+  // the open document's run ended: neither it nor its list item carries the run (DocsList.runOf), so the
+  // primary action is not left on "the writer is working"; the caller reads the list again
+  function forgetRun(o, items) {
+    const it = items.find((i) => i.item === o.item && i.runId === o.runId);
+    if (it) { it.runId = null; it.runDoc = null; }
+    o.runId = null;
+  }
+
   window.DocsPrimary = {
     acceptWithoutRun,
     atLastStage,
     click,
+    forgetRun,
     primaryAction,
   };
 })();

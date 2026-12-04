@@ -227,7 +227,7 @@
     try {
       const run = (await api.listActiveRuns?.() || []).find((r) => r.runId === o.runId);
       if (docs.open !== o) return;
-      if (!run) { o.runId = null; return; }
+      if (!run) { DocsPrimary.forgetRun(o, docs.items); await refresh(); return; }
       const g = (run.gates || [])[0];
       if (g) o.gate = g.edit || g.step_id !== 'edit' ? g : { ...g, edit: { agent: 'writer' } };
     } catch (e) { editorError(errMsg(e)); }
@@ -846,8 +846,9 @@
       if (o.gate?.approval_id === ev.approval_id) o.gate = null;
       renderGate();
     } else if (['workflow.finished', 'run.finished', 'run.failed', 'run.cancelled'].includes(ev.type)) {
-      o.runId = null;
+      DocsPrimary.forgetRun(o, docs.items); // #263 and the list read again
       o.gate = null;
+      await refresh();
       await reload();
     }
   }
