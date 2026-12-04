@@ -35,7 +35,11 @@ const { readManifest } = require('../../domains/project/project-manifest');
 const { hasE2eSuites } = require('../../domains/project/project-run-defaults');
 const projects = require('../../domains/project/projects');
 const releases = require('../../domains/releases/releases');
-const { buildOverview, readCodeBetweenTags } = require('../../domains/releases/release-overview');
+const {
+  buildOverview,
+  readCodeBetweenTags,
+  readCommitsSinceTag,
+} = require('../../domains/releases/release-overview');
 const { git } = require('../../engine/worktree');
 const roadmaps = require('../../domains/roadmap/roadmap');
 const { withReleaseVersionBack } = require('../../domains/roadmap/roadmap-release-remove');
@@ -137,7 +141,10 @@ module.exports = (ctx) => {
     const shipped = list.releases.filter((r) => !r.product);
     // the code between the newest shipped tags (release-overview.js readCodeBetweenTags; tags as refs/tags/<tag>)
     const code = project.folder ? await readCodeBetweenTags(project.folder, shipped, git) : {};
-    return buildOverview({ list, project, roadmap: roadmaps.readRoadmap(ctx.ws.backlog, project.id), code, now: Date.now() });
+    // the commits on the base since the newest shipped tag: none (and no issue) means nothing to release
+    const last = shipped.find((r) => r.tag && (!r.status || r.status === 'shipped'));
+    const ahead = last ? await readCommitsSinceTag(project.folder, last.tag, project.runDefaults?.base_branch || 'main', git) : null;
+    return buildOverview({ list, project, roadmap: roadmaps.readRoadmap(ctx.ws.backlog, project.id), code, now: Date.now(), ahead });
   }
 
   // #489: Hold on a release candidate (the night's train never promotes it), or off. A tag that is

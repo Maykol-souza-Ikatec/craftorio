@@ -122,3 +122,6 @@
 .rl-pad.rl-row { flex-direction: row; align-items: center; }
 .check.rl-box { flex-direction: row; align-items: center; gap: 8px; }
 .rl-pad.rl-gap-lg { gap: 32px; }
+
+/* nothing since the last release: the readiness list gives way to one line saying so */
+.rl-nothing { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1px dashed var(--border); border-radius: 8px; }

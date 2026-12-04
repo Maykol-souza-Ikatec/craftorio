@@ -39,7 +39,10 @@
   const AREA_TONE = ['accent', 'purple', 'green', 'amber', 'info'];
 
   const chip = (text, tone = '') => `<span class="rl-chip${tone ? ` rl-${tone}` : ''}">${text}</span>`;
-  const actBtn = (label, name, cls = '', arg = '') => `<button type="button" class="btn sm ${cls}" data-rl-action="${esc(name)}"${arg ? ` data-rl-arg="${esc(arg)}"` : ''}>${label}</button>`;
+  // blocked: the reason the action cannot run now (the button is disabled and says why)
+  const actBtn = (label, name, cls = '', arg = '', blocked = '') => `<button type="button" class="btn sm ${cls}" data-rl-action="${esc(name)}"${arg ? ` data-rl-arg="${esc(arg)}"` : ''}${blocked ? ` disabled title="${esc(blocked)}"` : ''}>${label}</button>`;
+  // the next release has nothing since the last one (releases:overview's next.nothing): why its actions are off
+  const nothingReason = (n) => (n?.nothing ? t('releases_screen.nothing_to_release_blocked', { version: `v${n.nothing.version}` }) : '');
   const bar = (value, tone) => `<div class="rl-bar"><div class="rl-bar-fill rl-bg-${tone}" style="width:${value}%"></div></div>`;
 
   // ---- header, indicators, steps ------------------------------------------------------------------
@@ -166,7 +169,7 @@
     return `
       <div class="rl-notes">
         <div class="rl-row"><b>${t('releases_screen.release_notes')}</b><span class="spacer"></span>
-          ${tab('preview', t('releases_screen.preview'))}${tab('edit', t('releases_screen.edit'))}${actBtn(t('releases_screen.regenerate'), 'regenerate-notes', 'ghost')}</div>
+          ${tab('preview', t('releases_screen.preview'))}${tab('edit', t('releases_screen.edit'))}${actBtn(t('releases_screen.regenerate'), 'regenerate-notes', 'ghost', '', nothingReason(n))}</div>
         ${lab.notesTab === 'edit'
           ? `<textarea id="rel-notes" class="rl-notes-edit" data-testid="release-notes" rows="9" spellcheck="true" aria-label="${t('releases_screen.release_notes')}">${esc(n.notes.markdown)}</textarea>`
           : `<div class="rl-notes-preview md md-compact" data-testid="rl-notes-preview">${markdownHtml(n.notes.markdown)}</div>`}
@@ -179,8 +182,9 @@
     return `
       <aside class="rl-ready" aria-label="${t('releases_screen.ready_title')}">
         <div class="rl-lbl">${t('releases_screen.ready_title')}</div>
-        <ul class="rl-checks">${n.readiness.map((r) => `<li><span class="${r.ok ? 'rl-text-green' : 'rl-text-yellow'}" aria-hidden="true">${r.ok ? '✔' : '●'}</span>
-          <div>${esc(t(`releases_screen.ready_${r.id}`, r.params || {}))}<div class="muted small"${r.suites ? ' data-testid="rl-ready-suites"' : ''}>${r.suites ? suitesText(r.suites) : esc(t(`releases_screen.ready_${r.id}_hint`, r.params || {}))}${r.runId ? ` ${actBtn(t('releases_screen.open_run'), 'open-run', 'rl-step-run', r.runId)}` : ''}</div></div></li>`).join('')}</ul>
+        ${n.nothing ? `<div class="rl-nothing" role="status" data-testid="rl-nothing"><b>${esc(t('releases_screen.nothing_to_release', { version: `v${n.nothing.version}` }))}</b>
+          <div class="muted small">${esc(t('releases_screen.nothing_to_release_hint', { date: n.nothing.date ? dateOf(n.nothing.date) : '' }))}</div></div>` : `<ul class="rl-checks">${n.readiness.map((r) => `<li><span class="${r.ok ? 'rl-text-green' : 'rl-text-yellow'}" aria-hidden="true">${r.ok ? '✔' : '●'}</span>
+          <div>${esc(t(`releases_screen.ready_${r.id}`, r.params || {}))}<div class="muted small"${r.suites ? ' data-testid="rl-ready-suites"' : ''}>${r.suites ? suitesText(r.suites) : esc(t(`releases_screen.ready_${r.id}_hint`, r.params || {}))}${r.runId ? ` ${actBtn(t('releases_screen.open_run'), 'open-run', 'rl-step-run', r.runId)}` : ''}</div></div></li>`).join('')}</ul>`}
         <div class="rl-sep"></div>
         <div class="rl-lbl">${t('releases_screen.cost_per_run')}</div>
         <div class="rl-costs">${n.runs.map((r) => `<div class="rl-cost"><span class="mono muted" title="${esc(r.runId || '')}">${r.issue != null ? `#${esc(r.issue)}` : dash}</span>${bar(pct(r.cost, max), 'accent')}<span class="mono rl-num">${money(r.cost)}</span></div>`).join('')}</div>
@@ -188,7 +192,7 @@
         ${lab.data?.run ? `<span class="rl-chip rl-info rl-lg rl-center" data-testid="rl-release-run">${runMoment(lab.data.run) === 'ship' ? t('releases_screen.waiting_ship') : lab.data.run.waiting ? t('releases_screen.waiting_you') : t('releases_screen.release_run_live')}</span>
         ${actBtn(t('releases_screen.open_run'), 'open-run', 'primary rl-block', lab.data.run.runId)}`
         : `<label class="check small sim-only"><input type="checkbox" id="rel-simulate"${state.simulationOnly ? ' checked' : ''} title="${t('releases.developer_mode_the_run_is_simulated')}" /><span>${t('releases_screen.simulated')}</span></label>
-        ${actBtn(t('releases_screen.run_checks'), 'run-checks', 'primary rl-block')}`}
+        ${actBtn(t('releases_screen.run_checks'), 'run-checks', 'primary rl-block', '', nothingReason(n))}`}
         <div class="muted small rl-center">${t('releases_screen.run_checks_hint')}</div>
       </aside>`;
   }
@@ -491,6 +495,7 @@
 
   // run the release checks: the Releases screen's start (the whole unit and E2E suites, then the Ship gate)
   async function startChecks() {
+    if (lab.data?.next?.nothing) return;
     const simulated = !!(/** @type {HTMLInputElement | null} */ ($('#rel-simulate')))?.checked && simulationMode();
     const field = /** @type {HTMLInputElement | null} */ ($('#rel-version'));
     const version = String(field ? field.value : versionField(lab.data?.next?.version || {})).trim();
@@ -508,6 +513,7 @@
 
   // Regenerate: empty notes are generated again; edited ones are asked about first (no way back)
   async function regenerateNotes() {
+    if (lab.data?.next?.nothing) return;
     if (!lab.data?.next?.notes?.generated && !await confirmDialog(t('releases_screen.regenerate_title'), t('releases_screen.regenerate_text'), t('releases_screen.regenerate'))) return;
     await api.saveReleaseNotes(projectOf(), '');
     await refresh();

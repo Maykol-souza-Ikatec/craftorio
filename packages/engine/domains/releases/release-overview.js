@@ -112,6 +112,13 @@ async function readCodeBetweenTags(folder, shipped, git, pairs = 6) {
   }));
   return out;
 }
+/** The commits on `base` since the newest shipped tag; null when git cannot tell (no folder, an unknown tag). */
+async function readCommitsSinceTag(folder, tag, base, git) {
+  if (!folder || !tag) return null;
+  try {
+    return Number(String(await git(['rev-list', '--count', `refs/tags/${tag}..${base || 'HEAD'}`], folder)).trim()) || 0;
+  } catch { return null; }
+}
 const passedTotal = (tests) => (tests ? ['unit', 'e2e'].reduce((a, k) => a + (tests[k]?.passed || 0), 0) : 0);
 
 function versionOf(next, last, named = '') {
@@ -269,15 +276,19 @@ function flowsOf({ list, roadmap, next, shipped, now }) {
 
 /**
  * What the redesigned Releases screen draws (fronts/build/views/releases/releases.js).
- * @param {{ list?: any, project?: any, roadmap?: any, code?: Record<string, any>, now?: number }} [o]
+ * ahead: the commits on the base since the newest shipped tag (readCommitsSinceTag), null when unknown.
+ * @param {{ list?: any, project?: any, roadmap?: any, code?: Record<string, any>, now?: number, ahead?: number | null }} [o]
  */
-function buildOverview({ list, project = null, roadmap = null, code = {}, now = Date.now() } = {}) {
+function buildOverview({ list, project = null, roadmap = null, code = {}, now = Date.now(), ahead = null } = {}) {
   // every release, newest first; the main product's ones (#46) make the latest, the indicators and the flows
   const all = (list?.releases || []).map((r) => releaseOf(r, code));
   const shipped = all.filter((r) => !r.product && (!r.status || r.status === 'shipped'));
   if (shipped[0]) shipped[0].latest = true;
   const next = list ? nextOf(list) : null;
   // the last version as it was recorded (a leading "v" kept for the suggestion)
+  // nothing since the last release (no commit since its tag, no issue, no release run): the screen says so and
+  // offers no release to start (owner, 2026-12-04)
+  if (next && shipped[0] && ahead === 0 && !next.issues.length && !list?.run) next.nothing = { version: shipped[0].version, tag: shipped[0].tag, date: shipped[0].date };
   if (next) next.version = versionOf(next, String((list.releases || []).find((r) => !r.product && (!r.status || r.status === 'shipped'))?.version || ''), list.next?.version || list.line?.name || '');
   return {
     projectId: list?.projectId || null,
@@ -301,4 +312,5 @@ module.exports = {
   flowOf,
   issueFacts,
   readCodeBetweenTags,
+  readCommitsSinceTag,
 };
