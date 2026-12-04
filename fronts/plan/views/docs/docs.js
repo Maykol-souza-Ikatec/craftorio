@@ -85,7 +85,7 @@
     if (docs.busy) return;
     const row = docs.intents.find((i) => i.item === item);
     const it = docs.items.find((i) => i.item === item);
-    const runId = it?.runId && it.runDoc === 'intent' ? it.runId : null;
+    const runId = DocsList.runOf(it, 'intent');
     docs.busy = true;
     try {
       await openDoc(item, 'intent', runId);
@@ -699,8 +699,8 @@
     const status = o.data?.status;
     const g = o.gate;
     let html = '';
-    // a request still in flight: its commit lands before the gate is answered
-    const wait = o.requesting || o.answering ? ' disabled' : '';
+    // a request still in flight: its commit lands before the gate is answered (#263 the tooltip says so)
+    const wait = o.requesting || o.answering ? ` disabled title="${esc(t('docs.primary_wait_request'))}"` : '';
     if (g?.edit) {
       html = ''; // #671: Send to review is the toolbar's
     } else if (g && yesNoGate(g)) {
@@ -752,7 +752,7 @@
   }
 
   // #263 what the primary action does (DocsPrimary.click)
-  const primaryHandlers = (o) => ({ answer: answerGate, issues: () => proposeIssues(o.item), open: (doc) => openDoc(o.item, doc, null), write: (doc) => startDoc(o.item, doc, o.title),
+  const primaryHandlers = (o) => ({ answer: answerGate, issues: () => proposeIssues(o.item), open: (doc) => openDoc(o.item, doc, DocsList.runOf(docs.items.find((i) => i.item === o.item), doc)), write: (doc) => startDoc(o.item, doc, o.title),
     accept: () => DocsPrimary.acceptWithoutRun(o, docs.projectId, { refresh, reload, render: renderToolbar, error: editorError }) });
 
   // #671 Stop at the sign-off gate: the run stops after a confirmation (nothing is signed off)
@@ -796,7 +796,7 @@
     if (step) {
       const it = docs.items.find((i) => i.item === o.item);
       const doc = step.dataset.docsStepOpen;
-      return openDoc(o.item, doc, it?.runId && it.runDoc === doc ? it.runId : null);
+      return openDoc(o.item, doc, DocsList.runOf(it, doc));
     }
     const mode = el('[data-docs-mode]');
     if (mode) { o.mode = mode.dataset.docsMode === 'queue' ? 'queue' : 'now'; syncMode(); return docs.chat?.refresh?.(); }

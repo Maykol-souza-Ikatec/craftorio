@@ -12,7 +12,9 @@
   const NEXT_DOC = { intent: 'spec', spec: 'plan' };
   const acceptLabel = (doc) => (DocsPanels.GATE[doc] || DocsPanels.GATE.intent).accept();
   // the document is past its SDLC gate (a spec's `signed-off` too)
-  const isAccepted = (o) => o.data?.status === DocsList.acceptedStatus(o.doc) || (o.doc === 'spec' && DocsList.signedOff(o.data?.status));
+  const isAccepted = (o) => DocsList.isAcceptedStatus(o.doc, o.data?.status);
+  // the next stage's label: Write the spec / Write the plan / Create the issues
+  const nextLabel = (doc) => (NEXT_DOC[doc] ? DocsPanels.NEXT_STAGE[doc]() : DocsPanels.NEXT_STAGE.plan());
 
   // the last stage: an accepted plan whose item has its issue already (or is done), a signed-off spec of a done item without a plan
   function atLastStage(o, items) {
@@ -30,13 +32,16 @@
     const wait = t('docs.primary_wait_request');
     // #696 off while a request's commit is pending
     if (o.gate?.edit) return { action: 'send_to_review', label: t('docs.send_to_review'), disabled: busy, why: wait };
-    if (o.starting || o.runId) return { action: 'wait', label: acceptLabel(o.doc), disabled: true, why: t('docs.the_writer_is_working') };
+    const it = items.find((i) => i.item === o.item);
+    // a run writes this document (opened here without it too): no accept under it; once accepted at its
+    // gate, the next stage's label until the run ends (its merge)
+    if (o.starting || o.runId || DocsList.runOf(it, o.doc)) return { action: 'wait', label: isAccepted(o) ? nextLabel(o.doc) : acceptLabel(o.doc), disabled: true, why: t('docs.the_writer_is_working') };
     if (!isAccepted(o)) return { action: 'accept_without_run', label: acceptLabel(o.doc), disabled: busy, why: wait };
     const next = NEXT_DOC[o.doc];
-    if (!next) return { action: 'issues', label: DocsPanels.NEXT_STAGE.plan(), disabled: busy, why: wait };
-    const it = items.find((i) => i.item === o.item);
-    if ((it?.docs || []).some((d) => d.doc === next)) return { action: `open_${next}`, label: DocsPanels.openLabel(next), disabled: busy, why: wait };
-    return { action: `write_${next}`, label: DocsPanels.NEXT_STAGE[o.doc](), disabled: busy, why: wait };
+    if (!next) return { action: 'issues', label: nextLabel(o.doc), disabled: busy, why: wait };
+    // the next document exists, or a run writes it (before its skeleton exists): open it, with that run
+    if ((it?.docs || []).some((d) => d.doc === next) || DocsList.runOf(it, next)) return { action: `open_${next}`, label: DocsPanels.openLabel(next), disabled: busy, why: wait };
+    return { action: `write_${next}`, label: nextLabel(o.doc), disabled: busy, why: wait };
   }
 
   // a click on a gate answer (data-docs-gate, the edit gate's Send to review too) or on the primary action

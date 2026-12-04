@@ -33,6 +33,10 @@
   const acceptedStatus = (doc) => window.DocModel?.ACCEPTED?.[doc];
   // a spec's front matter writes its status `signed off` or `signed-off`
   const signedOff = (status) => String(status || '').replace(/-/g, ' ') === acceptedStatus('spec');
+  // #263 a document past its SDLC gate (a spec's `signed-off` spelling too)
+  const isAcceptedStatus = (doc, status) => status === acceptedStatus(doc) || signedOff(status);
+  // #263 the run in progress that writes the item's `doc` (docs:list's runId/runDoc), else null
+  const runOf = (it, doc) => (it?.runId && it.runDoc === doc ? it.runId : null);
 
   function statusLabel(status) {
     if (status === 'accepted') return t('docs.status_accepted');
@@ -48,7 +52,7 @@
     // the document a run in progress writes opens with that run (its gate, its queue)
     const names = it.docs.map((d) => d.doc);
     if (it.runId && !names.includes(it.runDoc)) names.push(it.runDoc);
-    const run = (doc) => (it.runId && it.runDoc === doc ? ` data-run="${esc(it.runId)}"` : '');
+    const run = (doc) => (runOf(it, doc) ? ` data-run="${esc(it.runId)}"` : '');
     const open = names.map((doc) => `<button type="button" class="btn sm ghost" data-docs-open="${esc(doc)}" data-item="${esc(it.item)}"${run(doc)}>${DocsPanels.openLabel(doc)}</button>`);
     if (intent?.status === 'accepted' && !spec) open.push(`<button type="button" class="btn sm primary" data-docs-write-spec data-item="${esc(it.item)}">${t('docs.write_the_spec')}</button>`);
     // #633 the plan (plan.md) is written from the signed-off spec, at its own gate
@@ -106,7 +110,7 @@
     const finished = isDone(it);
     const at = Math.max(STAGE_STEP[it.stage] ?? Math.max(0, stepOfDoc(latest?.doc)), finished ? STAGE_STEP.test : 0);
     const current = it.docs.find((d) => d.doc === SDLC[at].doc);
-    const done = (i) => finished || i < at || (i === at && !!current && (current.status === acceptedStatus(current.doc) || signedOff(current.status)));
+    const done = (i) => finished || i < at || (i === at && !!current && isAcceptedStatus(current.doc, current.status));
     return SDLC.slice(0, at + 1).map((s, i) => `<span class="docs-stage${done(i) ? ' done' : ''}">${s.name()}${done(i) ? ' ✓' : ''}</span>`).join('<span class="docs-sep">·</span>'); // i18n-ignore
   }
 
@@ -246,11 +250,13 @@
     docFile,
     fileName,
     intentsHtml,
+    isAcceptedStatus,
     isDone,
     issueOf,
     itemFolder,
     itemsHtml,
     listBarHtml,
+    runOf,
     signedOff,
     sortHtml,
     statusBadge,
