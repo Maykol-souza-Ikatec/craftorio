@@ -332,11 +332,15 @@ module.exports = {
   'phonegates:state': { arg: null },
   'po:clear': { setup: project, arg: ({ projectId }) => ({ projectId }), invalid: BAD_PROJECT },
   'po:history': { setup: project, arg: ({ projectId }) => ({ projectId }), invalid: BAD_PROJECT },
+  // #257: a contract project's folder is empty and not a repository: the file reads as missing
+  'project:readFile': { setup: project, arg: ({ projectId }) => ({ projectId, file: 'README.md' }), invalid: { arg: { projectId: 'p', file: 42 } } },
   'projects:create': { arg: () => ({ name: unique('Contract project') }), invalid: NOT_AN_OBJECT },
   'projects:inputHints': { setup: project, arg: ({ projectId }) => projectId, invalid: { arg: 42 } },
   'projects:list': { arg: null },
   // #486: a folder without .multiagent/project.yaml answers null; an object without url or folder is refused
   'projects:manifest': { arg: () => ({ folder: __dirname }), invalid: { arg: {} } },
+  // #256: the fresh project's folder is empty, so the file resolves { missing: true }
+  'projects:read-file': { setup: project, arg: ({ projectId }) => ({ projectId, file: 'src/gone.js', redact: true }), invalid: BAD_PROJECT },
   'projects:remove': { setup: project, arg: ({ projectId }) => projectId, invalid: { arg: '..' } },
   'projects:runs': { setup: project, arg: ({ projectId }) => ({ id: projectId }), invalid: { arg: { id: 42 } } },
   'projects:update': { setup: project, arg: ({ projectId }) => ({ id: projectId, patch: { name: 'A renamed contract project' } }), invalid: { arg: { id: 42 } } },

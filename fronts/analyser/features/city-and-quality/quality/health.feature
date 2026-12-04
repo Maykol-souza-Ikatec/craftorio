@@ -109,17 +109,33 @@ Feature: A project's Health tab tells the owner where the code hurts and what to
     When I open the caveats of the Health tab
     Then the Health tab shows what the numbers cannot tell
 
-  @issue-386
+  @issue-386 @issue-257
   # the project screen's tabs: the owner wants the problem and the proposal in sight, no longer behind "Read more"
+  # #257: the finding's header names its first file (the folder shortened from the left, the full path as its
+  # tooltip, "+1" for its second file); each "<path>:<lines>" of the open finding opens a read-only file view at
+  # the finding's lines, marked, with the finding's title, kind and severity. tools/export.py gets one more commit
+  # after the report (its first lines unchanged), so its view says it changed since the analysis; src/billing.js
+  # is as the analysis read it.
   Scenario: A finding shows one line with its problem and proposal open, and folds on demand
     Given the app is open
     And the workspace has a git project "billing-service" with a JavaScript and a Python file and a saved architecture report with high, medium and low findings
+    And the file "tools/export.py" of the project "billing-service" changed since the analysis
     When I open "Projects" in the sidebar
     And I open the project "billing-service" from the Projects screen
     And I open the "Quality" project tab
     Then the finding "Discount rule duplicated in the API and the export" shows a score and a one-line summary
     And the details of the finding "Discount rule duplicated in the API and the export" show its evidence and its refactor
-    When I click "Read less" on the finding "Discount rule duplicated in the API and the export"
+    And the finding "Discount rule duplicated in the API and the export" shows its file as "billing.js", its full path "src/billing.js" as a tooltip, and "+1" for the other files
+    When I open "src/billing.js:1-3" of the finding "Discount rule duplicated in the API and the export"
+    Then the file view shows "src/billing.js" read-only, with lines 1 to 3 marked
+    And the file view shows the finding's title "Discount rule duplicated in the API and the export", kind "duplicated-rule" and severity "high"
+    And the file view does not say the file changed since the analysis
+    When I close the file view
+    And I open "tools/export.py:1-2" of the finding "Discount rule duplicated in the API and the export"
+    Then the file view shows "tools/export.py" read-only, with lines 1 to 2 marked
+    And the file view says the file changed since the analysis
+    When I close the file view
+    And I click "Read less" on the finding "Discount rule duplicated in the API and the export"
     Then the details of the finding "Discount rule duplicated in the API and the export" are hidden
     When I filter the findings by "high" severity
     Then the Health tab lists only the 2 high-severity findings

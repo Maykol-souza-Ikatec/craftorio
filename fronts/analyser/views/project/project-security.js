@@ -25,6 +25,9 @@
 //   draft instead; the card says where it went and why (project-security-view.js filedWhere).
 // - Details: the problem, the suggested fix and "Accept the risk" (a reason and a term: security:acceptRisk;
 //   Reopen: security:reopen).
+// - #256: a code or secret finding's file:line reads the file (projects:read-file) into a read-only view above
+//   the findings (project-security-file.js), scrolled to the clicked finding's lines; "Show on the map" is
+//   project.js's (data-pv-goto).
 // Mounted by project.js in the Security tab (#project-security). onData(cb) tells project.js the tab's
 // count ({ id, open, worst }); summary(id) reads the same for the Summary's card. Uses app.js globals (api,
 // esc, errMsg, showToast, t) and onSuggestedCommandExit (command-hint.js).
@@ -33,7 +36,8 @@
   const V = () => window.ProjectSecurityView;
   // { id, box, tools, view, packages, error, busy, creating, toolsOpen, filter, open: Set, risk, timer, update,
   //   unselected: Map<package key, Set<finding id>>, selected: Set<finding id>, made: finding ids,
-  //   installing: Set<tool id> (#196), expanded: Set<package key> (#255: the packages showing every finding) }
+  //   installing: Set<tool id> (#196), expanded: Set<package key> (#255: the packages showing every finding),
+  //   file: the file a finding opened (#256: { file, findingId, loading, text, missing, truncated, binary, error, scrollTop }) }
   let cur = null;
   let onDataCb = null;
 
@@ -53,7 +57,34 @@
     const note = V().updateNote(cur.update) + (window.PoQueue?.html(cur.id, 'security') || '');
     // #203: a finding filed from a run's code review is listed even when no tool has run yet
     if (!m.ran && !m.busy && !cur.view.findings?.length) return `${V().toolbar(m)}${note}${V().first(m)}`;
-    return `${V().toolbar(m)}${note}${V().tiles(cur.view.counts)}${V().tools({ ...m, toolsOpen: m.toolsOpen || m.busy })}${V().packages(m)}${V().findings(m)}`;
+    // #256: the file a finding opened, read-only, above the findings
+    const file = cur.file ? window.ProjectSecurityFile.html(cur.file, m) : '';
+    return `${V().toolbar(m)}${note}${V().tiles(cur.view.counts)}${V().tools({ ...m, toolsOpen: m.toolsOpen || m.busy })}${V().packages(m)}${file}${V().findings(m)}`;
+  }
+
+  // #256: opens finding `findingId`'s file (projects:read-file) in the tab's read-only view, scrolled to its lines
+  async function openFile(findingId) {
+    const f = (cur.view?.findings || []).find((x) => x.id === findingId);
+    if (!f?.file) return;
+    const c = cur;
+    /** @type {{ file: string, findingId: string, loading: boolean, text: string, missing: boolean, error: string | null, scrollTop?: number }} */
+    const state = { file: f.file, findingId, loading: true, text: '', missing: false, error: null };
+    c.file = state;
+    render();
+    try {
+      // a file with a secret finding comes with the engine's baseline redaction, and is masked again when drawn
+      const redact = window.ProjectSecurityFile.findingsOf(c, f.file, findingId).secrets.length > 0;
+      const out = await api.readProjectFolderFile({ projectId: c.id, file: f.file, ...(redact ? { redact } : {}) });
+      Object.assign(state, { text: out?.text || '', missing: !!out?.missing, truncated: !!out?.truncated, binary: !!out?.binary });
+    } catch (e) {
+      state.error = errMsg(e);
+    }
+    state.loading = false;
+    // another finding opened, or another project shown, meanwhile
+    if (cur !== c || c.file !== state) return;
+    render();
+    const focused = c.box.querySelector('[data-testid="security-file-line"][data-focused="true"]') || c.box.querySelector('[data-testid="security-file-view"]');
+    focused?.scrollIntoView?.({ block: 'center' });
   }
 
   function render() {
@@ -61,7 +92,12 @@
     // the reason being typed survives a re-render
     const typed = cur.risk ? cur.box.querySelector(`[data-psec-reason="${cur.risk.id}"]`)?.value : undefined;
     if (typed != null) cur.risk.reason = typed;
+    // #256: the open file's code keeps its scroll across a re-render (the poll, a filter, More, a risk...)
+    const code = cur.box.querySelector('.psec-file-code-box');
+    if (code && cur.file) cur.file.scrollTop = code.scrollTop;
     cur.box.innerHTML = `<section class="psec" data-testid="security-section" aria-label="${t('project.tab_security')}">${bodyHtml()}</section>`;
+    const again = cur.file?.scrollTop ? cur.box.querySelector('.psec-file-code-box') : null;
+    if (again) again.scrollTop = cur.file.scrollTop;
   }
 
   const told = (c) => onDataCb?.({ id: c.id, open: c.view?.counts?.open || 0, worst: c.view?.counts?.worst || null, ran: !!c.view?.ran });
@@ -287,7 +323,7 @@
       cur = {
         id, box, tools: null, view: null, packages: [], error: null, busy: false, creating: false, toolsOpen: false,
         filter: { severity: 'all', state: 'open', tool: 'all' }, open: new Set(), risk: null, timer: null,
-        unselected: new Map(), selected: new Set(), made: [], installing: new Set(), expanded: new Set(),
+        unselected: new Map(), selected: new Set(), made: [], installing: new Set(), expanded: new Set(), file: null,
       };
     }
     cur.box = box;
@@ -327,6 +363,9 @@
     if (el.closest('[data-psec-risk-cancel]')) return () => { cur.risk = null; render(); };
     if ((v = pick('data-psec-risk-save'))) return () => saveRisk(v);
     if ((v = pick('data-psec-reopen'))) return () => reopen(v);
+    // #256: a finding's file:line opens its file; the file view's Close
+    if ((v = pick('data-psec-open'))) return () => openFile(v);
+    if (el.closest('[data-psec-file-close]')) return () => { cur.file = null; render(); };
     return null;
   }
 

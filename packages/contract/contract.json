@@ -1,5 +1,5 @@
 {
- "hash": "60580c5bf923",
+ "hash": "448c78a029dd",
  "entries": [
   {
    "send": "agents-window:agent",
@@ -12013,6 +12013,52 @@
    }
   },
   {
+   "channel": "project:readFile",
+   "method": "readProjectFile",
+   "params": [
+    "projectId",
+    "file",
+    "...opts"
+   ],
+   "schema": {
+    "params": {
+     "type": "object",
+     "properties": {
+      "projectId": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 200,
+       "pattern": "^(?!\\.\\.?$)[^\\\\/\\u0000]+$",
+       "title": "project id",
+       "description": "A project id (projects/<projectId>.json)."
+      },
+      "file": {
+       "type": "string",
+       "maxLength": 4096,
+       "description": "The file, relative to the project folder."
+      },
+      "commit": {
+       "oneOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
+     "required": [
+      "projectId",
+      "file"
+     ]
+    },
+    "result": {
+     "type": "object"
+    }
+   }
+  },
+  {
    "event": "projects:changed",
    "method": "onProjectsChanged"
   },
@@ -12085,6 +12131,62 @@
       {
        "type": "null"
       }
+     ]
+    }
+   }
+  },
+  {
+   "channel": "projects:read-file",
+   "method": "readProjectFolderFile",
+   "params": "data",
+   "schema": {
+    "params": {
+     "type": "object",
+     "properties": {
+      "projectId": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 200,
+       "pattern": "^(?!\\.\\.?$)[^\\\\/\\u0000]+$",
+       "title": "project id",
+       "description": "A project id (projects/<projectId>.json)."
+      },
+      "file": {
+       "type": "string",
+       "maxLength": 4096,
+       "description": "The file, relative to the project's folder."
+      },
+      "redact": {
+       "type": "boolean",
+       "description": "A file with a secret finding: its text with the baseline redaction (token shapes, private key blocks)."
+      }
+     },
+     "required": [
+      "projectId",
+      "file"
+     ]
+    },
+    "result": {
+     "type": "object",
+     "properties": {
+      "text": {
+       "type": "string"
+      },
+      "missing": {
+       "type": "boolean"
+      },
+      "truncated": {
+       "type": "boolean"
+      },
+      "binary": {
+       "type": "boolean"
+      }
+     },
+     "required": [
+      "text",
+      "missing",
+      "truncated",
+      "binary"
      ]
     }
    }
@@ -17227,6 +17329,9 @@
          "line": {
           "type": "integer"
          },
+         "endLine": {
+          "type": "integer"
+         },
          "commit": {
           "type": "string"
          },
@@ -17522,6 +17627,9 @@
           "type": "string"
          },
          "line": {
+          "type": "integer"
+         },
+         "endLine": {
           "type": "integer"
          },
          "commit": {
@@ -17882,6 +17990,9 @@
           "type": "string"
          },
          "line": {
+          "type": "integer"
+         },
+         "endLine": {
           "type": "integer"
          },
          "commit": {
@@ -18295,6 +18406,9 @@
           "type": "string"
          },
          "line": {
+          "type": "integer"
+         },
+         "endLine": {
           "type": "integer"
          },
          "commit": {

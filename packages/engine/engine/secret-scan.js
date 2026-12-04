@@ -36,7 +36,7 @@ const LOG_FORMAT = ['--no-color', '--no-ext-diff', '--no-textconv', '--src-prefi
 
 const NOT_SCANNED = 'Secrets not scanned';
 
-/** @typedef {{ rule: string, file: string, line: number, commit: string }} Finding */
+/** @typedef {{ rule: string, file: string, line: number, endLine?: number, commit: string }} Finding */
 
 // The gitleaks of this machine, or null (also where the E2E hook makes it missing, simulation only)
 async function findGitleaks() {
@@ -154,7 +154,8 @@ function readReport(file) {
   let list;
   try { list = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; }
   if (!Array.isArray(list) || list.some((f) => !f || typeof f.RuleID !== 'string' || typeof f.File !== 'string')) return null;
-  return list.map((f) => ({ rule: f.RuleID, file: f.File, line: Number(f.StartLine) || 0, commit: String(f.Commit || '') }));
+  // #256: the end line too when the secret spans lines (a private key), for the Security tab's file view
+  return list.map((f) => ({ rule: f.RuleID, file: f.File, line: Number(f.StartLine) || 0, ...(Number(f.EndLine) > Number(f.StartLine) ? { endLine: Number(f.EndLine) } : {}), commit: String(f.Commit || '') }));
 }
 
 const findingLine = (f) => `- ${f.rule} ${f.file}:${f.line} (commit ${f.commit.slice(0, 12)})`;

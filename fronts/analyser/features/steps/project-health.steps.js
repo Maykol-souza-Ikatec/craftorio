@@ -27,9 +27,20 @@
 // In simulation the issue is filed into the synced backlog (<workspace>/backlog/<project id>.json) with the
 // next free number, its labels kept (packages/engine/domains/discovery/discovery-commit.js simulatedExec).
 
+// - #257, a finding's files: data-testid="architecture-finding-target" is the finding's header file (its file name,
+//   the folder shortened from the left, title = the full path, "+<n>" for the other files beside it, clickable);
+//   one data-testid="architecture-finding-file" per file of an expanded finding, its text "<path>:<lines>",
+//   clickable. Both open the shared read-only file view data-testid="file-view" (role="dialog"): "file-view-path",
+//   one "file-view-line" per line (data-line="<n>", the finding's lines with the attribute data-marked, the first
+//   one scrolled into view), "file-view-title" / "file-view-kind" / "file-view-severity" (the finding's),
+//   "file-view-changed" when the file changed since the analysis's commit, "file-view-missing" when the file is
+//   gone, "file-view-close". No textarea and no contenteditable inside.
+
+const fs = require('fs');
 const path = require('path');
+const { execFileSync } = require('child_process');
 const { expect } = require('@playwright/test');
-const { When, Then } = require('../../../../features/steps/fixtures');
+const { Given, When, Then } = require('../../../../features/steps/fixtures');
 
 const root = path.join(__dirname, '..', '..', '..', '..');
 const LOAD_TIMEOUT = 30000;
@@ -150,6 +161,79 @@ Then('the synced backlog of {string} has the open issue of {string} labelled {st
   expect((issue.labels || []).map((l) => (typeof l === 'string' ? l : l.name)), `the labels of #${issue.number}`).toContain(label);
   const link = healthFinding(e2e.window, title).getByTestId(ISSUE_LINK);
   await expect(link, 'the finding links this issue').toContainText(`#${issue.number}`);
+});
+
+// ---- a finding's files and the file view (#257) ----------------------------------------------------------
+
+const fileView = (page) => visible(page.getByTestId('file-view')).first();
+const viewLine = (view, n) => view.locator(`[data-testid="file-view-line"][data-line="${n}"]`);
+
+// a commit on the seeded repository (architecture.steps.js seedRepo: scratch/repos/<name>, git with a fixed
+// identity and no machine config) that appends a line to the file: it differs from the report's commit while
+// the finding's lines (at the top of the file) stay as they were
+Given('the file {string} of the project {string} changed since the analysis', async ({ e2e }, file, name) => {
+  const folder = path.join(e2e.scratch, 'repos', name);
+  const target = path.join(folder, file);
+  if (!fs.existsSync(target)) throw new Error(`no "${file}" in the seeded project "${name}"`);
+  fs.appendFileSync(target, '# changed after the analysis\n');
+  const env = { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: path.join(folder, '..', 'empty.gitconfig') };
+  const git = (args) => execFileSync('git', ['-c', 'user.name=E2E', '-c', 'user.email=e2e@example.com', '-c', 'core.autocrlf=false', ...args], { cwd: folder, env, encoding: 'utf8' });
+  git(['add', '-A']);
+  git(['commit', '-q', '-m', `Change ${file} after the analysis`]);
+});
+
+Then('the finding {string} shows its file as {string}, its full path {string} as a tooltip, and {string} for the other files', async ({ e2e }, title, name, full, more) => {
+  const row = healthFinding(e2e.window, title);
+  await expect(row).toBeVisible({ timeout: LOAD_TIMEOUT });
+  const target = row.getByTestId('architecture-finding-target');
+  await expect(target).toBeVisible();
+  await expect(target).toContainText(name);
+  await expect(target).toHaveAttribute('title', full);
+  await expect(row, `the finding's "${more}" beside its file`).toContainText(more);
+});
+
+When('I open {string} of the finding {string}', async ({ e2e }, entry, title) => {
+  const file = healthFinding(e2e.window, title).getByTestId('architecture-finding-file').filter({ hasText: new RegExp(`^\\s*${escapeRe(entry)}\\s*$`) }).first();
+  await expect(file).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await file.click();
+});
+
+Then('the file view shows {string} read-only, with lines {int} to {int} marked', async ({ e2e }, file, from, to) => {
+  const view = fileView(e2e.window);
+  await expect(view).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(view).toHaveRole('dialog');
+  await expect(view.getByTestId('file-view-path')).toContainText(file);
+  for (let n = from; n <= to; n += 1) await expect(viewLine(view, n), `line ${n} is marked`).toHaveAttribute('data-marked');
+  // the line after the range, when the file has it, is not
+  const after = viewLine(view, to + 1);
+  if (await after.count()) await expect(after, `line ${to + 1} is not marked`).not.toHaveAttribute('data-marked');
+  if (from > 1) await expect(viewLine(view, from - 1), `line ${from - 1} is not marked`).not.toHaveAttribute('data-marked');
+  await expect(viewLine(view, from), 'the view is scrolled to the range').toBeInViewport();
+  await expect(view.locator('textarea, [contenteditable]:not([contenteditable="false"])'), 'the file view is read-only').toHaveCount(0);
+});
+
+Then("the file view shows the finding's title {string}, kind {string} and severity {string}", async ({ e2e }, title, kind, severity) => {
+  const view = fileView(e2e.window);
+  await expect(view).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(view.getByTestId('file-view-title')).toContainText(title);
+  // the kind as written in the report ("duplicated-rule") or spelled out ("duplicated rule")
+  await expect(view.getByTestId('file-view-kind')).toContainText(new RegExp(escapeRe(kind).replace(/-/g, '[-\\s]'), 'i'));
+  await expect(view.getByTestId('file-view-severity')).toContainText(new RegExp(escapeRe(severity), 'i'));
+});
+
+Then(/^the file view (says|does not say) the file changed since the analysis$/, async ({ e2e }, verb) => {
+  const view = fileView(e2e.window);
+  await expect(view).toBeVisible({ timeout: LOAD_TIMEOUT });
+  const note = view.getByTestId('file-view-changed');
+  if (verb === 'says') await expect(note).toContainText(/changed since the analysis/i);
+  else await expect(note).toHaveCount(0);
+});
+
+When('I close the file view', async ({ e2e }) => {
+  const view = fileView(e2e.window);
+  await expect(view).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await view.getByTestId('file-view-close').click();
+  await expect(e2e.window.getByTestId('file-view').filter({ visible: true })).toHaveCount(0);
 });
 
 Then('the roadmap of {string} does not plan the issue of {string}', async ({ e2e }, name, title) => {

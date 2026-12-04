@@ -276,7 +276,8 @@ module.exports = (ctx) => {
     const old = new Map(proposals.listProposals(refactorRoot(), p.id).filter((x) => x.source === 'architecture').map((x) => [x.key, x]));
     const places = Object.keys(filed).length || old.size ? placesOf(p) : NO_PLACES;
     return {
-      report: saved, previousId: previous ? previous.id : null, gone: marked.gone,
+      // #257: a gone finding's lines are the previous report's: its commit opens the file as that analysis read it
+      report: saved, previousId: previous ? previous.id : null, gone: marked.gone.map((f) => ({ ...f, reportCommit: previous?.head?.commit || null })),
       findings: marked.findings.map((f) => {
         const key = arch.findingKey(f);
         return { ...f, filed: filedAt(filed[key], places), proposal: proposalView(old.get(key), places) };

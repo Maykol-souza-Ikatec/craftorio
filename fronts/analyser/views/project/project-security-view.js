@@ -19,8 +19,9 @@
 //   coloured block (an icon for a secret or a code finding), what it is, its ids, the fixed version, the tools
 //   that found it, then Create issue / Create issue and prioritize, or where its issue is; open, the problem
 //   and the suggested fix, the dependency path, the references and "Accept the risk" with a reason and a term.
-//   #155: a code finding's place ("src/a.js:12") is a button (security-finding-open, data-pv-goto="code:city",
-//   data-file, data-line) that opens the file at its line in the Code tab (project.js onProjectNavClick).
+//   #256: a code or secret finding's place ("src/a.js:12") is a button (security-finding-open, data-psec-open)
+//   that opens the file read-only with its lines marked (project-security-file.js); "Show on the map"
+//   (security-finding-map, data-pv-goto="code:city", data-file, data-line) keeps #155's City at the file.
 // statusOf(row) is a tool's status as [text, badge class]; countTone(worst) the tab count's badge class. A
 // missing tool's Install button carries its command in data-run-command (command-hint.js confirms and runs it);
 // #196: a tool Craftorio downloads itself (row.installDownload) carries data-psec-download instead, with its
@@ -470,12 +471,17 @@
     </div>`;
   }
 
-  // #155: a code finding's place opens its file at its line in the Code tab (project.js reads data-file/data-line)
+  // #256: a code or secret finding with a file opens it in the tab's read-only file view (project-security.js
+  // openFile, data-psec-open); "Show on the map" (mapHtml) keeps #155's City link
+  const opensFile = (f) => (f.kind === 'code' || f.kind === 'secret') && !!f.file;
   function targetHtml(f) {
-    if (f.kind !== 'code' || !f.file) return `<span class="mono arch-target psec-target" title="${esc(target(f))}">${esc(target(f))}</span>`;
+    if (!opensFile(f)) return `<span class="mono arch-target psec-target" title="${esc(target(f))}">${esc(target(f))}</span>`;
     const where = place(f);
-    return `<button type="button" class="link-btn mono arch-target psec-target" data-testid="security-finding-open" data-pv-goto="code:city" data-file="${esc(f.file)}" data-line="${esc(f.line || '')}" title="${esc(k('open_file', { place: where }))}">${esc(where)}</button>`;
+    return `<button type="button" class="link-btn mono arch-target psec-target" data-testid="security-finding-open" data-psec-open="${esc(f.id)}" data-file="${esc(f.file)}" data-line="${esc(f.line || '')}" title="${esc(k('open_file', { place: where }))}">${esc(where)}</button>`;
   }
+
+  // #155/#256: the Code tab's City at the finding's file (project.js onProjectNavClick reads data-file/data-line)
+  const mapHtml = (f) => (opensFile(f) ? `<button type="button" class="link-btn small" data-testid="security-finding-map" data-pv-goto="code:city" data-file="${esc(f.file)}" data-line="${esc(f.line || '')}">${k('show_on_map')}</button>` : '');
 
   function findingHtml(f, m) {
     const open = m.open.has(f.id);
@@ -505,6 +511,7 @@
           ${fixShort(f)}
           <span data-testid="security-finding-tools">${tools}</span>
           ${where ? `<span class="mono text-cut">${where}</span>` : ''}
+          ${mapHtml(f)}
         </div>
         ${open ? detailsHtml(f, m) : ''}
       </div>
@@ -559,6 +566,7 @@
     target,
     toFile,
     toolbar,
+    toolName,
     tools,
     updateNote,
   };

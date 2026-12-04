@@ -32,6 +32,7 @@ const CONFIGS = ['jsconfig.json', 'jsconfig.pages.json'];
 const CHECKED = [
   'fronts/ai/views/oracle/oracle.js',
   'fronts/analyser/views/project/po-queue.js',
+  'fronts/analyser/views/project/project-security-file.js',
   'fronts/analyser/views/project/project-security-view.js',
   'fronts/analyser/views/project/project-security.js',
   'fronts/build/views/backlog/backlog-po-reorganize.js',
@@ -73,6 +74,7 @@ const CHECKED = [
   'packages/engine/domains/project/lock-entries.js',
   'packages/engine/domains/project/manifests.js',
   'packages/engine/domains/project/npm-workspaces.js',
+  'packages/engine/domains/project/project-file.js',
   'packages/engine/domains/project/project-map.js',
   'packages/engine/domains/releases/release-notes.js',
   'packages/engine/domains/releases/release-overview.js',
@@ -178,6 +180,7 @@ const CHECKED = [
   'packages/shared/types.js',
   'packages/shared/ui-files.js',
   'packages/shared/unified-patch.js',
+  'packages/ui-kit/file-view.js',
   'packages/ui-kit/fork-sync.js',
   'packages/ui-kit/release-banner.js',
   'packages/ui-kit/views/settings/settings-release.js',

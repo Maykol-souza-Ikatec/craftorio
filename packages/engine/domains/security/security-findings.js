@@ -107,8 +107,12 @@ function merged(f) {
   const version = first(reports, (r) => r.version) || '';
   const fixedIn = reports.map((r) => r.fixedIn).filter(Boolean).sort(compareVersions)[0] || null;
   const major = isMajorUpgrade(version, fixedIn);
+  // #256: the finding's last line when a tool gives a range (no key otherwise, so single-line findings read as before)
+  const { endLine: _was, ...own } = f;
+  const endLine = first(reports, (r) => r.endLine);
   return {
-    ...f,
+    ...own,
+    ...(endLine ? { endLine } : {}),
     severity: reports.map((r) => r.severity).sort((a, b) => rank(a) - rank(b))[0],
     cvss: reports.map((r) => r.cvss).filter((n) => n != null).sort((a, b) => b - a)[0] ?? null,
     title: first(reports, (r) => r.title) || '',
