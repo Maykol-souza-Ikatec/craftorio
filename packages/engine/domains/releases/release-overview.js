@@ -1,0 +1,220 @@
+// @ts-check
+// Release overview (proto/2, the redesigned Releases screen, fronts/build/views/releases-lab/): what the
+// screen draws, built from what the engine already keeps. Pure: no files, no git, no clock; the service
+// (packages/engine/service/areas/releases.js `releasesOverview`) reads the project, its releases:list,
+// its roadmap and the code between the tags, and passes `now`.
+//   buildOverview({ list, project, roadmap, code, now }) → the shape releases-mock.js documents
+//     list: releases:list's result; project: projects/<id>.json; roadmap: its roadmap (or null);
+//     code: { [tag]: { commits, files, added, removed, folders } } between each tag and the one before
+//   flowOf(project)        the project's release flow, from its release workflow's variant (the wizard's
+//                          choice, onboarding-model.js CHOICES.release): milestone (default) | per_merge |
+//                          train | rc_stable
+//   issueFacts(issue)      an issue's kind, area, complexity and impact, from its labels
+//   bumpVersion(last, bump) the version after `last` for a patch | minor | major ('' when not a version)
+//   durationText(ms)       a compact duration: "45min", "4h 16min", "3d 2h"
+// What the engine does not keep yet stays empty (null, []) for the screen to say so: the train's
+// departure, a per-merge release going out, the tests of a release candidate.
+
+const { suggestVersion } = require('@craftorio/shared/release-version');
+const { isRelease } = require('@craftorio/shared/roadmap-model');
+
+const FLOW_OF = { milestone: 'milestone', 'per-merge': 'per_merge', train: 'train', 'rc-stable': 'rc_stable' };
+const VERSION = /^([vV]?)(\d+)\.(\d+)(?:\.(\d+))?$/;
+const BUMPS = ['patch', 'minor', 'major'];
+const AREAS_SHOWN = 5;
+
+const flowOf = (project) => FLOW_OF[(project?.workflows || []).find((w) => w?.name === 'release')?.variant] || 'milestone';
+const names = (issue) => (issue?.labels || []).map((l) => String(l?.name ?? l ?? '').trim().toLowerCase()).filter(Boolean);
+const labelValue = (list, prefix) => list.find((n) => n.startsWith(prefix))?.slice(prefix.length).trim() || null;
+const numberOrNull = (v) => (v != null && Number.isFinite(Number(v)) ? Number(v) : null);
+const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+
+/** An issue's kind (breaking | security | enhancement | bug | other), area, complexity and impact, from its labels. */
+function issueFacts(issue) {
+  const list = names(issue);
+  const kind = list.some((n) => /^breaking([ -]change)?$/.test(n)) ? 'breaking'
+    : list.includes('security') ? 'security'
+      : list.includes('enhancement') ? 'enhancement'
+        : list.includes('bug') ? 'bug' : 'other';
+  return { kind, area: labelValue(list, 'area:'), complexity: numberOrNull(labelValue(list, 'complexity:')), impact: numberOrNull(labelValue(list, 'impact:')) };
+}
+
+/** The version after `last` for a patch, minor or major; a leading "v" kept; '' when `last` is not a version. */
+function bumpVersion(last, bump) {
+  const m = VERSION.exec(String(last || '').trim());
+  if (!m) return '';
+  const [major, minor, patch] = [+m[2], +m[3], +(m[4] || 0)];
+  const parts = bump === 'major' ? [major + 1, 0, 0] : bump === 'minor' ? [major, minor + 1, 0] : [major, minor, patch + 1];
+  return `${m[1]}${parts.join('.')}`;
+}
+
+/** A compact duration: "45min", "4h 16min", "3d 2h" ("0min" under a minute). */
+function durationText(ms) {
+  const min = Math.max(0, Math.floor((Number(ms) || 0) / 60000));
+  if (min < 60) return `${min}min`;
+  const h = Math.floor(min / 60);
+  if (h < 48) return `${h}h ${min % 60}min`;
+  return `${Math.floor(h / 24)}d ${h % 24}h`;
+}
+
+// the issue a run worked on: its first "#N" (releases:list's next.runs carry the run's title only)
+const runIssue = (run) => numberOrNull((/#(\d+)/.exec(String(run?.title || '')) || [])[1]);
+
+// a suite's result as { passed, failed } (a release recorded 'pass' / 'fail' has no counts: passed null)
+function suite(t) {
+  if (t == null) return null;
+  if (typeof t === 'string') return { passed: null, failed: t === 'fail' ? 1 : 0 };
+  return { passed: numberOrNull(t.passed), failed: Number(t.failed) || 0 };
+}
+const passedTotal = (tests) => (tests ? ['unit', 'e2e'].reduce((a, k) => a + (tests[k]?.passed || 0), 0) : 0);
+
+function versionOf(next, last) {
+  const s = suggestVersion({ last, issues: next.issues });
+  const counts = { breaking: s.counts.breaking, enhancement: s.counts.enhancement, bug: s.counts.bug };
+  const decidedKind = { major: 'breaking', minor: 'enhancement', patch: 'bug' }[s.bump];
+  const decidedBy = decidedKind ? next.issues.filter((i) => issueFacts(i).kind === decidedKind || names(i).includes(decidedKind)).map((i) => i.number) : [];
+  const alternatives = s.bump && BUMPS.includes(s.bump) ? BUMPS.map((bump) => ({ version: bump === s.bump ? s.version : bumpVersion(last || '', bump), bump })) : [];
+  // reason: release-version.js's own, which the page words with ReleaseVersion.reasonText (the button's text too)
+  return { suggested: s.version, bump: s.bump, last: last || null, counts, decidedBy, alternatives, reason: s.reason };
+}
+
+function nextOf(list) {
+  const n = list.next;
+  if (!n) return null;
+  const costOf = new Map();
+  for (const r of n.runs || []) { const i = runIssue(r); if (i != null) costOf.set(i, round2((costOf.get(i) || 0) + (Number(r.cost) || 0))); }
+  const issues = (n.issues || []).map((i) => ({ number: i.number, title: i.title || '', labels: i.labels || [], ...issueFacts(i), cost: costOf.has(i.number) ? costOf.get(i.number) : null }));
+  const live = list.run;
+  const done = issues.filter((i) => costOf.has(i.number)).length;
+  return {
+    since: n.since || null,
+    commits: Number(n.commits) || 0,
+    cost: round2(n.cost),
+    runs: (n.runs || []).map((r) => ({ runId: r.runId, issue: runIssue(r), cost: round2(r.cost) })),
+    issues,
+    notes: { markdown: String(n.notes || ''), generated: !!n.generated },
+    readiness: [
+      { id: 'runs_done', ok: issues.length > 0 && done === issues.length, params: { done, total: issues.length } },
+      { id: n.generated ? 'notes_generated' : 'notes_reviewed', ok: !n.generated },
+      live ? { id: live.waiting ? 'suites_waiting_ship' : 'suites_running', ok: !!live.waiting } : { id: 'suites_pending', ok: false },
+      Number(n.commits) ? { id: 'commits_unpushed', ok: false, params: { count: Number(n.commits) } } : { id: 'commits_none', ok: true },
+    ],
+  };
+}
+
+function releaseOf(r, code) {
+  const kinds = { bug: 0, enhancement: 0, security: 0 };
+  const areas = new Map();
+  for (const i of r.issues || []) {
+    const f = issueFacts(i);
+    if (f.kind in kinds) kinds[f.kind] += 1;
+    if (f.area) areas.set(f.area, (areas.get(f.area) || 0) + 1);
+  }
+  return {
+    id: r.tag || r.version, version: String(r.version || '').replace(/^v/i, ''), tag: r.tag || null, date: r.date || null, commit: r.commit || null,
+    issues: (r.issues || []).length, kinds,
+    areas: [...areas].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, AREAS_SHOWN).map(([name, count]) => ({ name, count })),
+    runs: Array.isArray(r.runs) ? r.runs.length : Number(r.runs) || 0, cost: round2(r.cost),
+    tests: { unit: suite(r.tests?.unit), e2e: suite(r.tests?.e2e) },
+    code: (r.tag && code?.[r.tag]) || null,
+    notes: String(r.notes || ''), summary: !!r.summary,
+  };
+}
+
+// the indicators, one small builder each: since the last release, the queue, the cost, the tests, the interval
+function sinceLastKpi(last, now) {
+  return { id: 'since_last', value: last?.date ? durationText(now - Date.parse(last.date)) : null, hint: last ? 'since_last_hint' : 'since_last_none', hintParams: last ? { version: `v${last.version}` } : {} };
+}
+
+function queueKpis(next) {
+  const issues = next?.issues.length || 0;
+  return [
+    { id: 'queued', value: issues, unit: 'issues', hint: 'queued_hint', hintParams: { count: next?.commits || 0 } },
+    { id: 'cost', value: next?.cost || 0, unit: 'usd', hint: 'cost_hint', hintParams: { perIssue: issues ? round2(next.cost / issues) : 0, count: next?.runs.length || 0 } },
+  ];
+}
+
+function testsKpi(last, prev) {
+  const tests = last?.tests;
+  const total = passedTotal(tests);
+  if (!total) return { id: 'tests', value: null, unit: 'tests', hint: 'tests_none', hintParams: {}, tone: null };
+  const failed = (tests.unit?.failed || 0) + (tests.e2e?.failed || 0);
+  const hintParams = { unit: tests.unit?.passed || 0, e2e: tests.e2e?.passed || 0, delta: prev ? total - passedTotal(prev.tests) : 0 };
+  return { id: 'tests', value: total, unit: 'tests', hint: 'tests_hint', hintParams, tone: failed ? null : 'ok' };
+}
+
+function intervalKpi(last, prev) {
+  if (!last?.date || !prev?.date) return { id: 'interval', value: null, hint: 'interval_none', hintParams: {} };
+  return { id: 'interval', value: durationText(Date.parse(last.date) - Date.parse(prev.date)), hint: 'interval_hint', hintParams: { from: prev.version, to: last.version } };
+}
+
+function kpisOf(next, shipped, now) {
+  const [last, prev] = shipped;
+  return [sinceLastKpi(last, now), ...queueKpis(next), testsKpi(last, prev), intervalKpi(last, prev)];
+}
+
+// the roadmap's release waiting (milestones are the Craftorio roadmap's): its stages since the release
+// before it, their items done, running and still waiting
+function milestoneOf(roadmap) {
+  const stages = roadmap?.stages || [];
+  const at = stages.findIndex((s) => isRelease(s) && s.status !== 'shipped');
+  if (at < 0) return null;
+  let from = 0;
+  for (let k = at - 1; k >= 0; k--) if (isRelease(stages[k])) { from = k + 1; break; }
+  const items = stages.slice(from, at).filter((s) => !s.disabled).flatMap((s) => s.items || []).filter((x) => x.status !== 'skipped');
+  const done = items.filter((x) => x.status === 'done' || x.status === 'parked');
+  const running = items.filter((x) => ['running', 'waiting_merge'].includes(x.status));
+  const rest = items.filter((x) => !done.includes(x) && !running.includes(x));
+  return {
+    example: false, name: stages[at].name || '', status: stages[at].status || 'planned',
+    done: done.length, running: running.length, waiting: rest.length,
+    remaining: [...running, ...rest].map((x) => ({ number: numberOrNull(x.number), title: x.title || '', state: running.includes(x) ? 'running' : 'backlog' })),
+  };
+}
+
+function flowsOf({ list, roadmap, next, shipped, now }) {
+  const today = new Date(now).toISOString().slice(0, 10);
+  return {
+    milestone: milestoneOf(roadmap),
+    // a release per merge: the engine has no such release yet, so nothing is going out
+    per_merge: { example: false, current: null, queue: (next?.issues || []).map((i) => ({ issue: i.number, version: null })), auto: null,
+      stats: { today: shipped.filter((r) => String(r.date || '').slice(0, 10) === today).length, mergeToTag: null, blocked: null } },
+    // no departure time yet: a project setting still to write
+    train: { example: false, departure: null, closesBeforeHours: null, atRisk: [] },
+    rc_stable: { example: false, candidates: (list.candidates || []).map((c, k) => ({
+      tag: c.tag, commit: c.commit || null, date: c.date || null, runId: c.runId || null, stable: c.stable || null,
+      issues: (c.issues || []).map((i) => i.number), unit: null, e2e: null, held: !!c.held, newest: k === 0,
+    })) },
+  };
+}
+
+/**
+ * What the redesigned Releases screen draws (the shapes of fronts/build/views/releases-lab/releases-mock.js).
+ * @param {{ list?: any, project?: any, roadmap?: any, code?: Record<string, any>, now?: number }} [o]
+ */
+function buildOverview({ list, project = null, roadmap = null, code = {}, now = Date.now() } = {}) {
+  const shipped = (list?.releases || []).filter((r) => !r.product).map((r) => releaseOf(r, code));
+  if (shipped[0]) shipped[0].latest = true;
+  const next = list ? nextOf(list) : null;
+  // the last version as it was recorded (a leading "v" kept for the suggestion)
+  if (next) next.version = versionOf(next, String((list.releases || []).find((r) => !r.product)?.version || ''));
+  return {
+    projectId: list?.projectId || null,
+    mock: false,
+    flow: flowOf(project),
+    stable: shipped[0] ? { version: shipped[0].version, date: shipped[0].date } : null,
+    kpis: kpisOf(next, shipped, now),
+    next,
+    run: list?.run || null,
+    flows: flowsOf({ list: list || {}, roadmap, next, shipped, now }),
+    releases: shipped,
+  };
+}
+
+module.exports = {
+  buildOverview,
+  bumpVersion,
+  durationText,
+  flowOf,
+  issueFacts,
+};

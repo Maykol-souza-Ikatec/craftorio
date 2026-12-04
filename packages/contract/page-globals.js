@@ -13,6 +13,8 @@ var ArchitectureFactsView;
 var ChainModel;
 /** @type {typeof import('../shared/default-workflow')} */
 var DefaultWorkflow;
+/** @type {typeof import('../shared/release-version')} */
+var ReleaseVersion;
 /** @type {typeof import('../shared/display-name').displayName} */
 var displayName;
 /** @type {typeof import('../shared/i18n')} */
@@ -103,6 +105,8 @@ var api;
 /** @type {PageFunction} */ var ProjectWizardWorkModel;
 /** @type {PageFunction} */ var refreshBacklog;
 /** @type {PageObject} */ var ReleaseName;
+/** @type {PageObject} */ var ReleasesMock; // proto/2: fronts/build/views/releases-lab/releases-mock.js
+/** @type {PageObject} */ var ReleasesSource; // proto/2: fronts/build/views/releases-lab/releases-source.js
 /** @type {PageFunction} */ var renderSupervisorFab;
 /** @type {PageObject} */ var RoadmapBaseNotice;
 /** @type {PageObject} */ var RoadmapMergeWait;

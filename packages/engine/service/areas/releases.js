@@ -16,6 +16,8 @@
 // `promoteRelease` tags a candidate's commit as the stable release (only the tag is pushed; nothing
 // in simulation); `releaseTrain` is the night's end (packages/engine/service/channels/nightwatch.js): the last
 // candidate is promoted, proposed or held (night.decideReleaseTrain).
+// proto/2: `releasesOverview` is what the redesigned Releases screen draws (domains/releases/release-overview.js):
+// releases:list with the project's release flow, its roadmap's release waiting and the code between the tags.
 // #46: in a project whose repository declares products, all of it is the main product's (the one tagged
 // vX.Y.Z, releases.mainProduct): the screen and the cut line start its release. Another product's shipped
 // release is recorded apart (`product`, its tag as the version, `otherRelease`).
@@ -33,6 +35,8 @@ const { readManifest } = require('../../domains/project/project-manifest');
 const { hasE2eSuites } = require('../../domains/project/project-run-defaults');
 const projects = require('../../domains/project/projects');
 const releases = require('../../domains/releases/releases');
+const { buildOverview } = require('../../domains/releases/release-overview');
+const { git } = require('../../engine/worktree');
 const roadmaps = require('../../domains/roadmap/roadmap');
 const { withReleaseVersionBack } = require('../../domains/roadmap/roadmap-release-remove');
 const runs = require('../../domains/run/runs');
@@ -107,6 +111,41 @@ module.exports = (ctx) => {
       candidates: candidatesOf(history),
       stable: releases.stableVersion({ history }),
     };
+  }
+
+  // proto/2: the code between each shipped tag and the one before it (the newest CODE_PAIRS pairs), read
+  // with git in the project's folder: { [tag]: { commits, files, added, removed, folders } }. A tag git
+  // does not know (not fetched, renamed) leaves its release without code.
+  const CODE_PAIRS = 6;
+  async function codeBetweenTags(folder, shipped) {
+    const out = {};
+    const pairs = shipped.slice(0, CODE_PAIRS).map((r, k) => [shipped[k + 1]?.tag, r.tag]).filter(([from, to]) => from && to);
+    await Promise.all(pairs.map(async ([from, to]) => {
+      try {
+        const [count, stat, dirs] = await Promise.all([
+          git(['rev-list', '--count', `${from}..${to}`], folder),
+          git(['diff', '--shortstat', from, to], folder),
+          git(['diff', '--dirstat=files,5', from, to], folder),
+        ]);
+        const n = (re) => Number((re.exec(stat) || [])[1]) || 0;
+        out[to] = {
+          commits: Number(count) || 0, files: n(/(\d+) files? changed/), added: n(/(\d+) insertions?/), removed: n(/(\d+) deletions?/),
+          folders: dirs.split('\n').map((l) => /^\s*([\d.]+)%\s+(.+?)\/?$/.exec(l)).filter(Boolean)
+            .map((m) => ({ path: m[2], share: Number(m[1]) })).sort((a, b) => b.share - a.share).slice(0, 8),
+        };
+      } catch { /* a tag git does not know: no code for that release */ }
+    }));
+    return out;
+  }
+
+  // proto/2: what the redesigned Releases screen draws → release-overview.js buildOverview's shape
+  async function releasesOverview({ projectId } = {}) {
+    const list = listReleases({ projectId });
+    if (!list.projectId) return buildOverview({ list: { ...list, projectId: null } });
+    const project = projects.readProject(ctx.ws.projects, idOf(projectId));
+    const shipped = list.releases.filter((r) => !r.product);
+    const code = project.folder ? await codeBetweenTags(project.folder, shipped) : {};
+    return buildOverview({ list, project, roadmap: roadmaps.readRoadmap(ctx.ws.backlog, project.id), code, now: Date.now() });
   }
 
   // #489: Hold on a release candidate (the night's train never promotes it), or off. A tag that is
@@ -523,6 +562,7 @@ module.exports = (ctx) => {
     readReleaseSummary,
     recordPushCandidate,
     releaseRunStarted,
+    releasesOverview,
     releaseTrain,
     roadmapRelease,
     roadmapReleases,

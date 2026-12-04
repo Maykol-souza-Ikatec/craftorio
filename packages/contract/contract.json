@@ -1,5 +1,5 @@
 {
- "hash": "907e9454c33e",
+ "hash": "60580c5bf923",
  "entries": [
   {
    "send": "agents-window:agent",
@@ -15100,6 +15100,96 @@
       "stable": {}
      },
      "required": [
+      "releases"
+     ]
+    }
+   }
+  },
+  {
+   "channel": "releases:overview",
+   "method": "releasesOverview",
+   "params": [
+    "projectId"
+   ],
+   "schema": {
+    "params": {
+     "type": "object",
+     "properties": {
+      "projectId": {
+       "oneOf": [
+        {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 200,
+         "pattern": "^(?!\\.\\.?$)[^\\\\/\\u0000]+$",
+         "title": "project id",
+         "description": "A project id (projects/<projectId>.json)."
+        },
+        {
+         "type": "string",
+         "maxLength": 0
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     }
+    },
+    "result": {
+     "type": "object",
+     "properties": {
+      "projectId": {
+       "oneOf": [
+        {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 200,
+         "pattern": "^(?!\\.\\.?$)[^\\\\/\\u0000]+$",
+         "title": "project id",
+         "description": "A project id (projects/<projectId>.json)."
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "mock": {},
+      "flow": {
+       "type": "string"
+      },
+      "stable": {},
+      "kpis": {
+       "type": "array",
+       "items": {
+        "type": "object"
+       }
+      },
+      "next": {
+       "oneOf": [
+        {
+         "type": "object"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "run": {},
+      "flows": {
+       "type": "object"
+      },
+      "releases": {
+       "type": "array",
+       "items": {
+        "type": "object"
+       }
+      }
+     },
+     "required": [
+      "flow",
+      "kpis",
+      "flows",
       "releases"
      ]
     }

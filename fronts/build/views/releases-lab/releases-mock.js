@@ -1,7 +1,8 @@
-// Releases LAB (proto/2): the screen's data source, mocked. The view (releases-lab.js) reads
-// everything through window.ReleasesSource and never builds data itself, so the real implementation
-// replaces this file with calls to the engine (api.listReleases and the channels still to write)
-// that return the same shapes. Values come from the craftorio project on 2026-12-03 (releases:list,
+// @ts-check
+// Releases LAB (proto/2): the screen's data, mocked (window.ReleasesMock). The view (releases-lab.js) reads
+// everything through window.ReleasesSource (releases-source.js: the engine's releases:overview, built by
+// packages/engine/domains/releases/release-overview.js in these same shapes) and shows this mock when its
+// "Data" switch says so, or when the engine has no releases:overview. Values come from the craftorio project on 2026-12-03 (releases:list,
 // git between the tags); what the engine does not have yet (roadmap progress of a release, the train,
 // candidates of the rc flow) is marked `example: true` so the screen can say so.
 //
@@ -46,6 +47,7 @@
 
   const DATA = {
     projectId: 'craftorio',
+    mock: true,
     flow: 'milestone',
     stable: { version: '1.6.0', date: '2026-12-03T19:37:55.766Z' },
     kpis: [
@@ -112,7 +114,7 @@
 
   const clone = (x) => JSON.parse(JSON.stringify(x));
 
-  window.ReleasesSource = {
+  window.ReleasesMock = {
     mock: true,
     async load(projectId) { return { ...clone(DATA), projectId: projectId || DATA.projectId }; },
     async action(name, payload) { return { ok: true, mock: true, name, payload }; },
