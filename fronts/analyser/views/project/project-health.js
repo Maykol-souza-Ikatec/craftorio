@@ -16,7 +16,11 @@
 // the verdict per area as chips (data-testid="architecture-verdict"), the findings ranked by score, one
 // line each (score on a bar coloured by severity, target, one sentence, new / kept) then its Problem (the
 // evidence) and Proposal (the refactor), "Read less" / "Read more" folding one, filters by severity and new / kept with their counts, the gone ones
-// folded. A finding becomes an issue (#730, architecture:createIssue): "Create issue" files a refactor
+// folded. #257: a finding's header names its first file readably (ArchitectureFactsView.shortPath: the name whole,
+// the folders cut from the left, the full path as tooltip, `+n`; architecture-finding-target); it and each
+// `path:lines` of the details (architecture-finding-file) open the shared read-only file view (FileView,
+// packages/ui-kit/file-view.js; project:readFile at the report's commit), the finding's ranges of that file marked.
+// A finding becomes an issue (#730, architecture:createIssue): "Create issue" files a refactor
 // issue with the finding's text, files and evidence; "Create issue and prioritize" also adds it to the
 // roadmap, enabled (#132); once filed the finding shows its issue's link and its stage instead of
 // the buttons. #161: with Settings' Product Owner mode the prioritized issue waits for the Product Owner instead
@@ -66,11 +70,21 @@
   const ranked = () => ArchitectureFactsView.rankFindings(cur.view?.findings || [], dangerZone());
   const shownFindings = () => ArchitectureFactsView.filterFindings(ranked(), cur.filter);
   const severityClass = (s) => (['high', 'medium', 'low'].includes(s) ? `sev-${s}` : 'sev-low');
-  const filePaths = (f) => (f.files || []).map((x) => x.path).join(', ');
+  // a finding's first file, readable (#257), and `+n` for the others; the kind when it names no file
   const target = (f) => {
     const files = f.files || [];
-    return files.length ? `${files[0].path}${files.length > 1 ? ` +${files.length - 1}` : ''}` : f.kind || '';
+    return files.length ? `${ArchitectureFactsView.shortPath(files[0].path)}${files.length > 1 ? ` +${files.length - 1}` : ''}` : f.kind || '';
   };
+  // #257: the header's target: the first file's name, its folders cut from the left, its full path as the
+  // tooltip, `+n` for the other files; it opens the file view like the details' entries. No file: the kind.
+  const targetHtml = (f) => {
+    const files = f.files || [];
+    if (!files.length) return `<span class="mono arch-target" data-testid="architecture-finding-target">${esc(f.kind || '')}</span>`;
+    const first = files[0].path;
+    return `<button type="button" class="link-btn mono arch-target" data-testid="architecture-finding-target" data-arch-file="${f.index}" data-arch-gone="${f.status === 'gone' ? 1 : 0}" data-path="${esc(first)}" title="${esc(first)}">${esc(target(f))}</button>`;
+  };
+  // #257: a finding's `path:lines`, a button that opens the file view
+  const fileEntryHtml = (f, x) => `<button type="button" class="link-btn mono arch-file" data-testid="architecture-finding-file" data-arch-file="${f.index}" data-arch-gone="${f.status === 'gone' ? 1 : 0}" data-path="${esc(x.path)}" title="${esc(x.path)}">${esc(x.lines ? `${x.path}:${x.lines}` : x.path)}</button>`;
   const findingSummary = (f) => ArchitectureFactsView.firstSentence(f.title || f.evidence || f.kind);
   // a finding's new / kept / gone in the interface language (#447)
   const statusLabel = (s) => ({ gone: t('project_architecture.status_gone'), kept: t('project_architecture.status_kept'), new: t('project_architecture.status_new') })[s] ?? esc(s || '');
@@ -120,11 +134,11 @@
   function findingHtml(f, key) {
     const gone = f.status === 'gone';
     const open = isOpen(key);
-    const files = (f.files || []).map((x) => `<span class="mono" title="${esc(x.path)}">${esc(x.lines ? `${x.path}:${x.lines}` : x.path)}</span>`).join(', ');
+    const files = (f.files || []).map((x) => fileEntryHtml(f, x)).join(', ');
     return `<li class="arch-finding arch-row ${severityClass(f.severity)}${gone ? ' arch-gone' : ''}" data-testid="${gone ? 'architecture-finding-gone' : 'architecture-finding'}">
       <span class="arch-score" data-testid="architecture-finding-score" title="${esc(`${f.severity || 'no'} severity. ${ArchitectureFactsView.SCORE_FORMULA}`)}">${f.score}</span>
       <div class="arch-finding-body">
-        <div class="arch-finding-line"><span class="mono arch-target" title="${esc(filePaths(f))}">${esc(target(f))}</span>
+        <div class="arch-finding-line">${targetHtml(f)}
           <span class="arch-finding-summary" data-testid="architecture-finding-summary" title="${esc(f.title || '')}">${esc(findingSummary(f))}</span>
           ${f.status === 'new' && closedText(f.filed) ? '' : `<span class="badge${f.status === 'new' ? ' live' : ''}" data-testid="architecture-finding-status">${statusLabel(f.status)}</span>`}
           <button type="button" class="link-btn" data-testid="architecture-finding-more" data-arch-more="${esc(key)}" aria-expanded="${open}">${open ? t('project_architecture.read_less') : t('project_architecture.read_more')}</button>${gone ? '' : issueHtml(f)}</div>
@@ -236,7 +250,7 @@
   function overviewHtml(model) {
     const cards = ranked().slice(0, 3).map((f) => `<div class="arch-risk-card ${severityClass(f.severity)}" data-testid="architecture-risk-card" title="${esc(f.title || '')}">
       <span class="arch-score" data-testid="architecture-risk-score" title="${esc(ArchitectureFactsView.SCORE_FORMULA)}">${f.score}</span>
-      <div class="arch-risk-text"><span class="arch-risk-title">${esc(findingSummary(f))}</span><span class="mono small muted">${esc(target(f))}</span></div></div>`).join('');
+      <div class="arch-risk-text"><span class="arch-risk-title">${esc(findingSummary(f))}</span><span class="mono small muted" title="${esc(f.files?.[0]?.path || '')}">${esc(target(f))}</span></div></div>`).join('');
     const measured = model?.complexity?.status === 'measured';
     const count = measured ? `<b class="arch-ov-num">${fmtNum(model.danger_zone.length)}</b> <span class="small muted">${t('project_architecture.files_in_the_danger_zone')}</span>`
       : `<b class="arch-ov-num">—</b> <span class="small muted">${t('project_architecture.danger_zone_complexity_not_measured')}</span>`;
@@ -609,6 +623,21 @@
     else render();
   }
 
+  // #257: a finding's file in the shared file view (packages/ui-kit/file-view.js), read at the report's commit,
+  // every range the finding names in that file marked, the finding's title, kind and severity beside the code
+  function openFile(index, gone, file) {
+    const f = (gone ? cur.view?.gone : cur.view?.findings)?.[index];
+    if (!f || !file) return;
+    const ranges = (f.files || []).filter((x) => x.path === file && x.lines).map((x) => String(x.lines));
+    FileView.open({
+      projectId: cur.id,
+      file,
+      commit: cur.view?.report?.head?.commit || null,
+      ranges,
+      context: { title: f.title || '', kind: f.kind || '', severity: ArchitectureFactsView.severityLabel(f.severity), severityClass: severityClass(f.severity) },
+    });
+  }
+
   // a click → its action, or null
   function clickAction(e) {
     const create = e.target.closest('[data-arch-create]');
@@ -619,6 +648,8 @@
     if (filter) return () => setFilter(filter.dataset.archFilter);
     const more = e.target.closest('[data-arch-more]');
     if (more) return () => toggleMore(more.dataset.archMore);
+    const file = e.target.closest('[data-arch-file]');
+    if (file) return () => openFile(+file.dataset.archFile, file.dataset.archGone === '1', file.dataset.path);
     if (e.target.closest('[data-arch-titles]')) return toggleTitles;
     // the git numbers' summary: the browser folds it, the next draw keeps the owner's choice
     if (e.target.closest('[data-arch-git]')) {

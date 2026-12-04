@@ -170,6 +170,21 @@
    * Health filters; the raw value otherwise. */
   const severityLabel = (s) => ({ high: t('project_architecture.filter_high'), low: t('project_architecture.filter_low'), medium: t('project_architecture.filter_medium') })[s] ?? String(s ?? '');
 
+  /** #257: a file path that fits `max` characters: the file's name whole, its folders cut from the left
+   * (`…/domains/po/product-owner.js`); a path that fits stays whole. */
+  function shortPath(filePath, max = 32) {
+    const p = String(filePath || '');
+    if (p.length <= max) return p;
+    const parts = p.split('/');
+    let out = parts.pop();
+    for (let i = parts.length - 1; i >= 0; i--) {
+      const next = `${parts[i]}/${out}`;
+      if (next.length + 2 > max) break;
+      out = next;
+    }
+    return `…/${out}`;
+  }
+
   const api = {
     SCORE_FORMULA,
     complexityLine,
@@ -182,6 +197,7 @@
     qualityGateRow,
     rankFindings,
     severityLabel,
+    shortPath,
   };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.ArchitectureFactsView = api;

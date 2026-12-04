@@ -3179,6 +3179,14 @@
   "errors.add_source": "Add source",
   "errors.could_not_save": "Could not save the source",
 
+  "file_view.changed_since_analysis": "Changed since the analysis: these are the lines the analysis read.",
+  "file_view.close": "Close (Esc)",
+  "file_view.empty": "The file is empty.",
+  "file_view.file": "File",
+  "file_view.loading": "Loading…",
+  "file_view.missing": "This file no longer exists in the project folder: these are the lines the analysis read.",
+  "file_view.read_only": "Read-only",
+
   "findings.capture_failed": "Could not capture the screen; the marks go on a blank picture.",
   "findings.close_without_saving_esc": "Close without saving (Esc)",
   "findings.could_not_read_the_findings_e": "Could not read the findings: {e}",

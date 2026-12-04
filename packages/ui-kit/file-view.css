@@ -1,0 +1,21 @@
+/* File view (file-view.js, #256/#257): a near-full-screen card over the screen with a project file, read-only,
+   its marked lines highlighted. Colours from the theme's tokens (style.css), as diff-viewer.css. */
+.fv { position: fixed; inset: 0; z-index: 900; background: rgba(0,0,0,.6); display: flex; padding: 16px; }
+.fv-card { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; box-shadow: 0 12px 40px rgba(0,0,0,.5); }
+.fv-bar { display: flex; align-items: center; gap: 12px; padding: 8px 12px; background: var(--panel); border-bottom: 1px solid var(--border); }
+.fv-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.fv-close { min-width: 24px; min-height: 24px; }
+.fv-ctx { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-bottom: 1px solid var(--border); background: var(--panel); min-width: 0; }
+.fv-ctx-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fv-ctx .sev-high { color: var(--red); }
+.fv-ctx .sev-medium { color: var(--orange); }
+.fv-ctx .sev-low { color: var(--muted); }
+.fv-note { margin: 0; padding: 6px 12px; background: color-mix(in srgb, var(--yellow) 10%, var(--panel)); border-bottom: 1px solid var(--border); color: var(--yellow); font-size: 12px; }
+.fv-code { flex: 1; min-height: 0; overflow: auto; font-family: var(--mono); font-size: 12px; padding: 6px 0; }
+.fv-msg, .fv-error { margin: 12px; }
+.fv-error { color: var(--red); }
+.fv-line { display: flex; white-space: pre; line-height: 1.5; }
+.fv-num { flex: 0 0 auto; min-width: 48px; padding: 0 10px; text-align: right; color: var(--muted); user-select: none; }
+.fv-text { flex: 1; padding-right: 12px; }
+.fv-line[data-marked] { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.fv-line[data-marked] .fv-num { color: var(--accent); box-shadow: inset 2px 0 0 var(--accent); }

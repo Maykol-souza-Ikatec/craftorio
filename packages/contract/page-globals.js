@@ -65,6 +65,7 @@ var api;
 /** @type {PageObject} */ var ChainPicker;
 /** @type {PageObject} */ var CurrentProject;
 /** @type {PageObject} */ var Estimates;
+/** @type {PageObject} */ var FileView;
 /** @type {PageObject} */ var GateOracle;
 /** @type {PageObject} */ var LiveTurn;
 /** @type {PageObject} */ var Menu;

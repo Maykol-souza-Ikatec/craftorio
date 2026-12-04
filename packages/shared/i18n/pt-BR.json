@@ -3179,6 +3179,14 @@
   "errors.add_source": "Adicionar fonte",
   "errors.could_not_save": "Não foi possível salvar a fonte",
 
+  "file_view.changed_since_analysis": "Alterado desde a análise: estas são as linhas que a análise leu.",
+  "file_view.close": "Fechar (Esc)",
+  "file_view.empty": "O arquivo está vazio.",
+  "file_view.file": "Arquivo",
+  "file_view.loading": "Carregando…",
+  "file_view.missing": "Este arquivo não existe mais na pasta do projeto: estas são as linhas que a análise leu.",
+  "file_view.read_only": "Somente leitura",
+
   "findings.capture_failed": "Não foi possível capturar a tela; as marcas vão numa imagem em branco.",
   "findings.close_without_saving_esc": "Fechar sem salvar (Esc)",
   "findings.could_not_read_the_findings_e": "Não foi possível ler os achados: {e}",

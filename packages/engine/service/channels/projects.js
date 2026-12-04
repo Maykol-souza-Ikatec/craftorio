@@ -1,8 +1,10 @@
 // Projects screen: the projects (a git folder or a cloned repository) and the runs of each.
 // projects:inputHints: what the workflow input forms prefill (detected language, local branches).
+// project:readFile (#257): a project file at an analysis's commit, for the read-only file view.
 
 const projects = require('../../domains/project/projects');
 const projectInputs = require('../../domains/project/project-inputs');
+const { readProjectFile } = require('../../domains/project/project-file');
 const {
   projectKindWorkflows,
   runDefaultsOf,
@@ -80,6 +82,23 @@ module.exports = (ctx) => [
   },
   // #486: a repository's workflows manifest before Create Project clones it: its entries, or null
   { channel: 'projects:manifest', method: 'projectManifest', params: 'target', schema: { params: args({ url: STRING, folder: STRING }), result: nullable(OBJECT) }, fn: (target) => projects.projectManifest(manifestTarget(target)) },
+  // #257: a project file at an analysis's commit for the read-only file view: { file, text, changed, missing? }
+  // (domains/project/project-file.js); a path outside the project folder is the client's error
+  {
+    channel: 'project:readFile',
+    method: 'readProjectFile',
+    params: ['projectId', 'file', '...opts'],
+    schema: { params: args({ projectId: PROJECT_ID, file: text(4096, 'The file, relative to the project folder.'), commit: nullable(STRING) }, ['projectId', 'file']), result: OBJECT },
+    fn: async ({ projectId, file, commit }) => {
+      const p = projectOf(ctx, projectId);
+      if (!p?.folder) throw clientError('Unknown project, or a project with no folder.');
+      try {
+        return await readProjectFile(p.folder, file, { commit: commit || null });
+      } catch (e) {
+        throw e?.outside ? clientError(e.message) : e;
+      }
+    },
+  },
   // #735: and the project's run defaults (`runDefaults`), what the run dialog prefills before the workflow's own
   {
     channel: 'projects:inputHints',
