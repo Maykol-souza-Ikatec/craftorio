@@ -94,6 +94,15 @@ test('#261 the current step changes its border or colour, not its size', () => {
   assert.equal(/(^|;)\s*(width|min-width|max-width|flex|flex-basis|flex-grow|padding)\s*:/.test(decl), false, `.docs-step.current changes the size: ${decl}`);
 });
 
+test('#261 the head\'s long status is cut with an ellipsis (a class of its doc-status is cut in docs.css)', async () => {
+  const [status] = statusesOf(await editorOn(LONG));
+  const classes = (attr(status.tag, 'class') || '').split(/\s+/).filter(Boolean);
+  const css = CSS();
+  const cut = classes.some((c) => [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)]
+    .some((m) => m[1].split(',').map((s) => s.trim()).includes(`.${c}`) && /text-overflow\s*:\s*ellipsis/.test(m[2]) && /overflow\s*:\s*hidden/.test(m[2])));
+  assert.equal(cut, true, `no rule of doc-status's classes (${classes.join(' ')}) cuts it with an ellipsis`);
+});
+
 test('#261 a step\'s text is cut with an ellipsis', () => {
   const css = CSS();
   const cut = [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)]
