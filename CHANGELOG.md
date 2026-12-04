@@ -6,6 +6,26 @@ translation: CHANGELOG.pt-BR.md
 
 Every release of the app, newest first. Items link to their SDLC documents; `#123` links to the issue.
 
+## [1.7.0] - 2026-12-04
+
+> A redesigned Releases screen, a Project Settings page organized in sections, and read-only file views in the Quality and Security tabs.
+
+### Added
+- Documents editor (#263): the toolbar now highlights one primary action that fits the document's state. You can accept a draft or proposed document from the screen when no run is writing it (Accept intent / Sign off spec / Accept plan). It asks for confirmation and makes one local commit, and nothing is pushed. While a run is editing, the action is Send to review. At the run's approval it is the sign-off's Accept. An accepted document offers the next stage (Write the spec / Write the plan / Create the issues). A disabled action explains why in its tooltip, and the last stage says it is the last. Opening a draft intent no longer starts its writer.
+- Project › Settings is now a page of sections (#267): Workflows (the wizard's tiles per kind, the default workflow, the work model and the project's workflows), Workflow parameters (one tab per kind, with the inputs the workflow marks `project: true`, each showing its origin and "Reset to default"), Documents, General and Advanced, with a single save bar. The project's values are saved in the project record. A run takes values in the order workflow → repository → project → run, its log says which ones it used, and the Start panel opens with them.
+- Quality tab (#257): a finding's header shows its file name with the folder shortened from the left (the full path on hover, `+n` for other files). Each `path:lines`, and the header's file, opens a shared read-only file view. The view marks every range of that file and shows the finding's title, kind and severity beside the code. It adds a note when the file changed since the analysis or no longer exists. The new channel `project:readFile` reads a file inside the project's folder at the analysis's commit.
+- Releases (#270): the Releases screen is redesigned, and its data comes from the engine's new `releases:overview`. At the top are indicators (time since the last release, what waits for the next ship, its cost, the last release's tests, the time between releases) and the steps of a release in the project's release flow. The next release follows that flow: the roadmap's release and its progress, every merge, release train, or RC → stable. The version comes from the roadmap's name or the issues' labels, and "Why vX?" names the issues that decided it. The last releases and "Suggest version" sit above it. Issues show kind, area, weight and run cost. The notes have Preview / Edit / Regenerate, and Regenerate asks first if you edited them. "Ready to ship?" sits beside "Run the release checks". Release candidates show in every flow, each with Hold and Promote to stable. Shipped releases form a timeline with kinds, areas, tests and buttons for their issues, notes, run summary and map. A release from another product says which one. A compare page takes any two releases, or a release and the next. Developer mode alone keeps the flow switcher and a mock to preview every flow. Anything the engine does not keep yet (the train's schedule, #269; a release per merge) says so.
+- A release block created from a release run with no entry (failed or held) can now be removed from the roadmap (#253). Its ⋮ menu offers "Remove from the roadmap". `roadmap:remove-release` also takes a `version` (`removeRoadmapRelease(projectId, releaseId, version)`), hides that version (`removedReleases`) and records the edit for Undo. It refuses while the run is going or when the Roadmap draws no such release. Any new release run of that version (started or resumed) shows it again.
+- Security tab (#256): a code or secret finding's `file:line` opens the file read-only in the tab. Its lines are marked (Semgrep, Trivy and SARIF ranges), every finding of the file is listed and the clicked one is focused. A missing file says so, and a secret's value stays masked. "Show on the map" still opens the Code tab's City. The new channel `projects:read-file` reads a file inside the project's folder only.
+
+### Changed
+- Security tab: a package lists its first findings with 'Ver mais', and code findings always show their file (#255).
+- Documents editor: the stage steps keep a fixed size, and the current one no longer expands (#261).
+
+### Fixed
+- Documents editor (#264): the folder under the title and the Product Owner's "Create the epic and one issue per phase" request now name the documents' real folder (`intents/<item>/` when the project keeps them in another repository, #259). A status no longer shows its front matter's inline comment (`proposed # note` reads `proposed`) in the editor, the list or the Intents tab.
+- Mockups editor, Interact mode: a screen now behaves as a page inside itself. An in-page link (#id), a label, a radio, a checkbox or a <summary> keeps its own click, so CSS-only tabs and sections work. A link to another screen still follows its flow, and a link elsewhere stays blocked.
+
 ## [1.6.0] - 2026-12-03
 
 > Projects can now keep their SDLC documents in a separate documents repository.

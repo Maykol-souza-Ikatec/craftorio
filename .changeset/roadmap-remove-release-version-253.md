@@ -1,7 +1,6 @@
 ---
 "@craftorio/contract": minor
 "@craftorio/engine": minor
-"@craftorio/front-build": minor
 "@craftorio/shared": patch
 ---
 

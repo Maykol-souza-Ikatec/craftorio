@@ -1,6 +1,4 @@
 ---
-"@craftorio/front-analyser": minor
-"@craftorio/ui-kit": minor
 "@craftorio/engine": minor
 "@craftorio/shared": patch
 ---
