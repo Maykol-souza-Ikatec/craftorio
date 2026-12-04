@@ -9,7 +9,7 @@ const os = require('os');
 const path = require('path');
 const roadmaps = require('../../domains/roadmap/roadmap');
 const RoadmapModel = require('@craftorio/shared/roadmap-model');
-const { ISSUE_WORKFLOW, makeService, roadmapProject } = require('./helpers');
+const { ISSUE_WORKFLOW, makeService, roadmapProject, until } = require('./helpers');
 
 const item = (number) => ({ workflow: 'fixture-issue.yaml', number, mock: true });
 const order = (stages) => stages.map((s) => (s.kind === 'release' ? `release:${s.name}` : s.name));
@@ -140,4 +140,41 @@ test('#253 roadmap:remove-release refuses (400) without a releaseId or a version
   const { api, ws, p } = await withReleaseRun(t, 'rm-release-version-none');
   await assert.rejects(() => api['roadmap:remove-release']({ projectId: p.id }), (e) => e.status === 400);
   assert.deepEqual(removed(ws, p), []);
+});
+
+// #253 (review): the release runs started in this process (simulated) are stopped before the service closes
+const stopRuns = async (api) => {
+  for (const r of api['runs:active']()) api['run:stop']({ runId: r.runId });
+  await until(() => !api['runs:active']().length);
+};
+
+test('#253 roadmap:remove-release refuses (400) a version the Roadmap does not draw, and records no mark', async (t) => {
+  const { api, ws, p } = await withReleaseRun(t, 'rm-release-version-unknown');
+  await assert.rejects(() => api['roadmap:remove-release']({ projectId: p.id, version: '9.9.9' }), (e) => e.status === 400 && /9\.9\.9/.test(e.message));
+  assert.deepEqual(removed(ws, p), []);
+  assert.deepEqual(order(roadmaps.readRoadmap(ws.backlog, p.id).stages), ['One', 'Two']);
+});
+
+test('#253 roadmap:remove-release by version refuses (400) a release run going in this app (checking or waiting at Ship)', async (t) => {
+  const { api, ws, p } = await withReleaseRun(t, 'rm-release-version-active');
+  t.after(() => stopRuns(api));
+  await api['releases:start']({ projectId: p.id, version: '2.0.0', simulated: true });
+  assert.equal(viewReleases(api, p).includes('2.0.0'), true, 'the release run going draws its block');
+  await assert.rejects(() => api['roadmap:remove-release']({ projectId: p.id, version: '2.0.0' }), (e) => e.status === 400 && /running|stop/i.test(e.message));
+  assert.equal(removed(ws, p).includes('2.0.0'), false);
+});
+
+test('#253 a resumed release run of a version removed from the roadmap draws its block again', async (t) => {
+  const { api, ws, p } = await withReleaseRun(t, 'rm-release-version-resume');
+  t.after(() => stopRuns(api));
+  // a simulated release run of 3.0.0, stopped (on hold), then removed from the roadmap by its version
+  await api['releases:start']({ projectId: p.id, version: '3.0.0', simulated: true });
+  const runId = api['runs:active']()[0]?.runId;
+  assert.ok(runId, 'the release run is going');
+  await stopRuns(api);
+  await api['roadmap:remove-release']({ projectId: p.id, version: '3.0.0' });
+  assert.equal(viewReleases(api, p).includes('3.0.0'), false);
+  await api['runs:resume']({ runId, step: 'version' });
+  assert.equal(removed(ws, p).includes('3.0.0'), false, 'the resumed run takes back the mark');
+  assert.equal(viewReleases(api, p).includes('3.0.0'), true);
 });
