@@ -13,7 +13,7 @@ Feature: Control channel
   Scenario: The control channel is on by default, says human gates stay closed and shows the craftorio-ctl path to copy; unticking it removes the endpoint file and the path
     Given the app is open
     When I open "Settings" in the sidebar
-    And I open the "Execution" settings tab
+    And I open the "Advanced" settings tab
     Then the "Allow outside sessions to control this app" switch is turned on
     And the "Allow outside sessions to control this app" switch's description mentions "human gates"
     And the workspace's control endpoint file gives a 127.0.0.1 address and a token
@@ -31,7 +31,7 @@ Feature: Control channel
   Scenario: Turning the control channel on shows its port and writes the endpoint file, turning it off again removes it
     Given the app is open
     When I open "Settings" in the sidebar
-    And I open the "Execution" settings tab
+    And I open the "Advanced" settings tab
     And I turn on the "Allow outside sessions to control this app" switch
     Then the workspace's control endpoint file gives a 127.0.0.1 address and a token
     And the control channel status shows the endpoint file's port and path
@@ -45,7 +45,7 @@ Feature: Control channel
   Scenario: A control channel the owner turned off stays off
     Given the app is open on a workspace where the control channel was turned off
     When I open "Settings" in the sidebar
-    And I open the "Execution" settings tab
+    And I open the "Advanced" settings tab
     Then the "Allow outside sessions to control this app" switch is turned off
     And the workspace has no control endpoint file
     And the control channel status shows no port

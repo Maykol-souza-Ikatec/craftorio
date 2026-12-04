@@ -46,7 +46,7 @@ Feature: Costs in tokens or dollars
     And its "developer" turn ran on the known model "claude-opus-5-5" at 0.93
     And its "reviewer" turn ran on the known model "claude-sonnet-5-5" at 0.41
     When I open "Settings" in the sidebar
-    And I open the "General" settings tab
+    And I open the "Interface" settings tab
     Then costs are shown in "Tokens"
     When I choose to show costs in "Dollars"
     And I open "Runs" in the sidebar

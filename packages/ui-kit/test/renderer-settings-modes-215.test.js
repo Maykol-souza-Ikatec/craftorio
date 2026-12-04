@@ -1,11 +1,11 @@
-// #215 acceptance tests (written before the code): Settings › Execution has two switches, Simulation mode
+// #215 acceptance tests (written before the code): Settings › Advanced (Execution, before the page of sections) has two switches, Simulation mode
 // (today's Developer mode: the Simulation checkboxes, simulated runs) and a new Developer mode (the lab
 // screens), each with its help text.
 // Seam: the Settings markup (packages/ui-kit/views/settings/settings-markup.js window.SettingsMarkup,
 // drawn in a vm with the real select.js and the English catalog, as renderer-settings-cost-unit-143.test.js does).
 //
 // Contract assumed (the developer implements it):
-// - the Execution page (data-spage="execution") has an `.s-row` with a switch input
+// - the Advanced page (data-spage="advanced") has an `.s-row` with a switch input
 //   data-setting="simulationMode" (data-testid="settings-simulation-mode") labelled "Simulation mode" whose
 //   help speaks of simulation, and one with data-setting="developerMode" (data-testid="settings-developer-mode")
 //   labelled "Developer mode" whose help speaks of the lab screens (lab / Inbox / Discovery / Errors), not of simulation.
@@ -44,10 +44,10 @@ function switchOf(html, setting) {
   return { page: page?.attrs['data-spage'] || null, type: input.attrs.type || '', testid: input.attrs['data-testid'] || null, label, help: all.slice(label.length).trim() };
 }
 
-test('#215 Settings › Execution: a "Simulation mode" switch (simulationMode) with a help text about simulation', () => {
+test('#215 Settings › Advanced: a "Simulation mode" switch (simulationMode) with a help text about simulation', () => {
   const sw = switchOf(drawnMarkup(), 'simulationMode');
   assert.ok(sw, 'an input data-setting="simulationMode" is drawn');
-  assert.equal(sw.page, 'execution');
+  assert.equal(sw.page, 'advanced');
   assert.equal(sw.type, 'checkbox');
   assert.equal(sw.label, 'Simulation mode');
   assert.equal(sw.testid, 'settings-simulation-mode'); // the id the E2E steps use (features/steps/setup.steps.js)
@@ -55,10 +55,10 @@ test('#215 Settings › Execution: a "Simulation mode" switch (simulationMode) w
   assert.match(sw.help, /simulat/i);
 });
 
-test('#215 Settings › Execution: a "Developer mode" switch (developerMode) whose help speaks of the lab screens, not of simulation', () => {
+test('#215 Settings › Advanced: a "Developer mode" switch (developerMode) whose help speaks of the lab screens, not of simulation', () => {
   const sw = switchOf(drawnMarkup(), 'developerMode');
   assert.ok(sw, 'an input data-setting="developerMode" is drawn');
-  assert.equal(sw.page, 'execution');
+  assert.equal(sw.page, 'advanced');
   assert.equal(sw.type, 'checkbox');
   assert.equal(sw.label, 'Developer mode');
   assert.equal(sw.testid, 'settings-developer-mode'); // features/steps/lab-screens.steps.js

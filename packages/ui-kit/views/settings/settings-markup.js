@@ -1,27 +1,73 @@
-// Settings' markup (#329): the whole <section id="view-settings">, every tab, drawn in the interface
+// Settings' markup (#329): the whole <section id="view-settings">, every section, drawn in the interface
 // language (its texts are settings.* keys of packages/shared/i18n/en.json). A function, so the view is
 // drawn again when the language changes (view-registry.js redrawMarkup); settings.js registers it
 // and fills the values. Uses window.Select, the catalog's t and settings.js's selfHealingHtml and
 // appUpdateHtml, at call time.
+// A page of sections, as the project's Settings (#267): the menu on the left (data-testid="settings-tabs",
+// its items .settings-tab[data-stab], each an icon, a name and a summary, settings-summary-<id>; the open
+// one aria-current="page"; pills at a narrow window) under three captions (App, Factory, System), beside
+// the open section (.settings-page[data-spage]): its title and lead, then its groups under quiet captions.
+// The sections: general (workspace, time zone, languages), interface (appearance, starting and stopping,
+// voice input), notifications (the desktop's, phone gates), agents (CLIs, fallbacks, accounts, limits),
+// execution (engine, keep awake, concurrent runs, memory guard, base check, platform triggers), backlog
+// (backlog, live roadmap), budget (every spending cap: real runs, the live roadmap's, the Oracle's),
+// oracle (repairs, wake-ups, session), data (folders, index, caches), advanced (simulation and developer
+// modes, the control channel, findings) and about. A long description shows its first sentence, the rest
+// behind "more" (shorten).
 (() => {
   // names, not words: the same in every language
   const INDEX_FILE = 'index.db';
   const VOICE_COMMAND = 'whisper-cli';
 
-  window.SettingsMarkup = () => `
+  // the menu: its captions and their sections, in order
+  const NAV = [
+    ['app', ['general', 'interface', 'notifications']],
+    ['factory', ['agents', 'execution', 'backlog', 'budget', 'oracle']],
+    ['system', ['data', 'advanced', 'about']],
+  ];
+  // the sections' icons (24px strokes, as the project's Settings)
+  const ICON = {
+    general: 'M3 11l9-8 9 8M5 10v10h14V10M10 20v-6h4v6',
+    interface: 'M3 5h18v12H3zM8 21h8M12 17v4',
+    notifications: 'M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0',
+    agents: 'M12 3v3M5 8h14v11H5zM9 13v2M15 13v2M2 12v4M22 12v4',
+    execution: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM10 8.5v7l6-3.5z',
+    backlog: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
+    budget: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM15 9.5c-.6-1-1.7-1.5-3-1.5-1.7 0-3 .9-3 2s1.3 2 3 2 3 .9 3 2-1.3 2-3 2c-1.3 0-2.4-.5-3-1.5M12 6v2M12 16v2',
+    oracle: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
+    data: 'M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zM4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6',
+    advanced: 'M4 17l6-5-6-5M12 19h8',
+    about: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v6M12 7.5v.5',
+  };
+  const FIRST = NAV[0][1][0];
+  const svg = (d) => `<svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16"><path d="${d}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  // a menu item: named by its label alone (the summary is not part of its name)
+  const tab = (id) => `<button type="button" class="settings-tab sec-nav-item${id === FIRST ? ' active' : ''}" data-stab="${id}" aria-label="${t(`settings.tabs.${id}`)}"${id === FIRST ? ' aria-current="page"' : ''}>
+              <span class="sec-nav-icon">${svg(ICON[id])}</span><b>${t(`settings.tabs.${id}`)}</b>
+              <span class="sec-nav-summary muted small" data-testid="settings-summary-${id}">${t(`settings.summary.${id}`)}</span></button>`;
+  const menu = () => NAV.map(([group, ids]) => `<h2 class="settings-nav-group">${t(`settings.nav.${group}`)}</h2>${ids.map(tab).join('')}`).join('');
+  // a section's title and what it is for
+  const head = (id) => `<div class="sec-head"><h2 class="settings-title">${t(`settings.tabs.${id}`)}</h2><p class="muted small">${t(`settings.lead.${id}`)}</p></div>`;
+
+  // a long description (a plain <span> of a row's label): its first sentence, the rest behind "more"
+  const FIRST_SENTENCE = /^(.{20,160}?(?<!\b(?:e\.g|i\.e|ex|vs))[.!?])\s+(.+)$/s;
+  const shorten = (html) => html.replace(/<span>([^<>]{130,})<\/span>/g, (all, text) => {
+    const m = FIRST_SENTENCE.exec(text.trim());
+    // the first sentence stays a plain text of the label; a rest too short to hide stays with it
+    return m && m[2].length >= 40 ? `<span>${m[1]}</span><details class="help-more"><summary class="help-more-link small">${t('common.more')}</summary><p class="muted small">${m[2]}</p></details>` : all;
+  });
+
+  window.SettingsMarkup = () => shorten(`
       <section id="view-settings" class="view hidden">
         <div class="settings">
-          <aside class="settings-nav" data-testid="settings-tabs">
+          <aside class="settings-nav" data-testid="settings-tabs" aria-label="${t('settings.nav.label')}">
             <h1>${t('settings.title')}</h1>
-            <button class="settings-tab active" data-stab="general">${t('settings.tabs.general')}</button>
-            <button class="settings-tab" data-stab="agents">${t('settings.tabs.agents')}</button>
-            <button class="settings-tab" data-stab="execution">${t('settings.tabs.execution')}</button>
-            <button class="settings-tab" data-stab="phone">${t('settings.tabs.phone')}</button>
-            <button class="settings-tab" data-stab="about">${t('settings.tabs.about')}</button>
+            ${menu()}
           </aside>
           <div class="settings-body">
             <div class="settings-page" data-spage="general">
-              <h2 class="settings-title">${t('settings.tabs.general')}</h2>
+              ${head('general')}
+              <h3 class="s-subtitle">${t('settings.group.workspace')}</h3>
               <div class="s-group">
                 <div class="s-row">
                   <div class="s-label"><b>${t('settings.general.workspace')}</b><span>${t('settings.general.workspace_help')}</span><code id="set-ws-path" data-testid="settings-workspace-path"></code></div>
@@ -30,10 +76,22 @@
                 <div class="s-row">
                   <div class="s-label"><b>${t('settings.general.registry')}</b><span>${t('settings.general.registry_help')}</span><code id="set-ws-registry"></code></div>
                 </div>
+              </div>
+              <p id="ws-error" class="error small" role="alert" data-testid="workspace-folder-error"></p>
+              <h3 class="s-subtitle">${t('settings.group.date_time')}</h3>
+              <div class="s-group">
                 <div class="s-row">
                   <div class="s-label"><b>${t('settings.time_zone.label')}</b><span>${t('settings.time_zone.help')}</span><span id="set-time-zone-now" class="muted small"></span></div>
                   <div class="s-ctrl">${window.Select.markup(`id="set-time-zone" aria-label="${t('settings.time_zone.label')}" data-testid="settings-time-zone"`)}</div>
                 </div>
+              </div>
+              <div id="set-language"></div>
+            </div>
+
+            <div class="settings-page hidden" data-spage="interface">
+              ${head('interface')}
+              <h3 class="s-subtitle">${t('settings.group.appearance')}</h3>
+              <div class="s-group">
                 <div class="s-row">
                   <div class="s-label"><b>${t('settings.cost_unit.label')}</b><span>${t('settings.cost_unit.help')}</span></div>
                   <div class="s-ctrl"><div id="set-cost-unit" class="seg sm cost-unit" role="radiogroup" aria-label="${t('settings.cost_unit.label')}" data-testid="settings-cost-unit">
@@ -42,65 +100,27 @@
                   </div></div>
                 </div>
                 <div class="s-row">
-                  <div class="s-label"><b>${t('settings.prioritize_mode.label')}</b><span>${t('settings.prioritize_mode.help')}</span></div>
-                  <div class="s-ctrl"><div id="set-prioritize-mode" class="seg sm" role="radiogroup" aria-label="${t('settings.prioritize_mode.label')}" data-testid="settings-prioritize-mode">
-                    <label><input type="radio" name="prioritize-mode" value="productOwner" /><span>${t('settings.prioritize_mode.product_owner')}</span></label>
-                    <label><input type="radio" name="prioritize-mode" value="quick" /><span>${t('settings.prioritize_mode.quick')}</span></label>
-                  </div></div>
+                  <div class="s-label"><b>${t('settings.execution.chip')}</b><span>${t('settings.execution.chip_help')}</span></div>
+                  <label class="switch"><input type="checkbox" data-setting="showOccupancyChip" data-testid="setting-occupancy-chip" /><span></span></label>
+                </div>
+                <div class="s-row">
+                  <div class="s-label"><b>${t('settings.execution.city_glow')}</b><span>${t('settings.execution.city_glow_help')}</span></div>
+                  <label class="switch"><input type="checkbox" data-setting="cityGlow" data-testid="setting-city-glow" aria-label="${t('settings.execution.city_glow')}" /><span></span></label>
                 </div>
               </div>
-              <p id="ws-error" class="error small" role="alert" data-testid="workspace-folder-error"></p>
-              <div id="set-language"></div>
-              <h3 class="s-subtitle">${t('settings.backlog.title')}</h3>
+              <h3 class="s-subtitle">${t('settings.group.start_stop')}</h3>
               <div class="s-group">
                 <div class="s-row">
-                  <div class="s-label"><b>${t('settings.backlog.platform')}</b><span>${t('settings.backlog.platform_help')}</span></div>
-                  <div class="s-ctrl"><select id="set-backlog-platform" aria-label="${t('settings.backlog.platform_label')}"></select></div>
+                  <div class="s-label"><b>${t('settings.execution.open_run')}</b><span>${t('settings.execution.open_run_help')}</span></div>
+                  <label class="switch"><input type="checkbox" data-setting="openRunOnStart" data-testid="setting-open-run-on-start" aria-label="${t('settings.execution.open_run')}" /><span></span></label>
                 </div>
                 <div class="s-row">
-                  <div class="s-label"><b>${t('settings.backlog.group')}</b><span>${t('settings.backlog.group_help')}</span></div>
-                  <div class="s-ctrl"><input type="number" id="set-backlog-group" min="2" max="20" aria-label="${t('settings.backlog.group_label')}" /></div>
+                  <div class="s-label"><b>${t('settings.execution.confirm_stop')}</b><span>${t('settings.execution.confirm_stop_help')}</span></div>
+                  <label class="switch"><input type="checkbox" data-setting="confirmStop" data-testid="setting-confirm-stop" aria-label="${t('settings.execution.confirm_stop')}" /><span></span></label>
                 </div>
                 <div class="s-row">
-                  <div class="s-label"><b>${t('settings.backlog.refresh')}</b><span>${t('settings.backlog.refresh_help')}</span></div>
-                  <div class="s-ctrl"><select id="set-backlog-refresh" aria-label="${t('settings.backlog.refresh')}">
-                    <option value="12">${t('settings.backlog.hours', { count: 12 })}</option>
-                    <option value="24">${t('settings.backlog.hours', { count: 24 })}</option>
-                    <option value="48">${t('settings.backlog.days', { count: 2 })}</option>
-                    <option value="168">${t('settings.backlog.days', { count: 7 })}</option>
-                    <option value="0">${t('settings.off')}</option>
-                  </select></div>
-                </div>
-              </div>
-              <h3 class="s-subtitle">${t('settings.live.title')}</h3>
-              <div id="set-live" class="s-group">
-                <div class="s-row">
-                  <div class="s-label"><b>${t('settings.live.cap')}</b><span>${t('settings.live.cap_help')}</span></div>
-                  <div class="s-ctrl"><input type="number" id="set-live-cap" min="1" max="10" class="s-num" aria-label="${t('settings.live.cap_label')}" /></div>
-                </div>
-                <div class="s-row">
-                  <div class="s-label"><b>${t('settings.live.stages')}</b><span>${t('settings.live.stages_help')}</span></div>
-                  <div class="s-ctrl"><input type="number" id="set-live-stages" min="1" max="10" class="s-num" aria-label="${t('settings.live.stages_label')}" /></div>
-                </div>
-                <div class="s-row">
-                  <div class="s-label"><b>${t('settings.daily_budget')}</b><span>${t('settings.live.budget_help')}</span></div>
-                  <div class="s-ctrl"><input type="number" id="set-live-budget" min="0" max="10000" step="1" class="s-num" aria-label="${t('settings.live.budget_label')}" /></div>
-                </div>
-                <div class="s-row">
-                  <div class="s-label"><b>${t('settings.live.refresh')}</b><span>${t('settings.live.refresh_help')}</span></div>
-                  <div class="s-ctrl"><label class="switch"><input type="checkbox" role="switch" id="set-live-refresh" aria-label="${t('settings.live.refresh_label')}" /><span></span></label></div>
-                </div>
-              </div>
-              <h3 class="s-subtitle">${t('settings.budget.title')}</h3>
-              <p class="muted small">${t('settings.budget.intro')}</p>
-              <div id="set-budget" class="s-group">
-                <div class="s-row">
-                  <div class="s-label"><b>${t('settings.daily_budget')}</b><span>${t('settings.budget.day_help')}</span></div>
-                  <div class="s-ctrl"><input type="number" id="set-budget-day" min="0" max="100000" step="1" class="s-num" placeholder="${t('settings.budget.no_cap')}" aria-label="${t('settings.budget.day_label')}" /></div>
-                </div>
-                <div class="s-row">
-                  <div class="s-label"><b>${t('settings.budget.night')}</b><span>${t('settings.budget.night_help')}</span></div>
-                  <div class="s-ctrl"><input type="number" id="set-budget-night" min="0" max="100000" step="1" class="s-num" placeholder="${t('settings.budget.no_cap')}" aria-label="${t('settings.budget.night_label')}" /></div>
+                  <div class="s-label"><b>${t('settings.execution.ask_install_lizard')}</b><span>${t('settings.execution.ask_install_lizard_help')}</span></div>
+                  <label class="switch"><input type="checkbox" data-setting="askInstallLizard" data-testid="setting-ask-install-lizard" aria-label="${t('settings.execution.ask_install_lizard')}" /><span></span></label>
                 </div>
               </div>
               <h3 class="s-subtitle">${t('settings.voice.title')}</h3>
@@ -119,41 +139,36 @@
                   <div class="s-ctrl"><select id="set-voice-language" aria-label="${t('settings.voice.language_label')}"></select></div>
                 </div>
               </div>
-              <h3 class="s-subtitle">${t('settings.folders.title')}</h3>
-              <div id="set-ws-folders" class="s-group"></div>
-              <h3 class="s-subtitle">${t('settings.index.title')}</h3>
+            </div>
+
+            <div class="settings-page hidden" data-spage="notifications">
+              ${head('notifications')}
+              <h3 class="s-subtitle">${t('settings.group.desktop')}</h3>
               <div class="s-group">
                 <div class="s-row">
-                  <div class="s-label"><b>${INDEX_FILE}</b><span>${t('settings.index.help')} <span id="set-index-status"></span></span><code id="set-index-path"></code></div>
-                  <div class="s-ctrl"><button id="btn-index-rebuild" class="btn sm">${t('settings.index.rebuild')}</button></div>
+                  <div class="s-label"><b>${t('settings.execution.notify_runs')}</b><span>${t('settings.execution.notify_runs_help')}</span></div>
+                  <label class="switch"><input type="checkbox" data-setting="notifyRuns" data-testid="setting-notify-runs" aria-label="${t('settings.execution.notify_runs')}" /><span></span></label>
                 </div>
-              </div>
-              <h3 class="s-subtitle">${t('settings.deps.title')}</h3>
-              <div class="s-group">
                 <div class="s-row">
-                  <div class="s-label"><b>${t('settings.deps.label')} <span id="set-deps-size" class="badge">…</span></b><span>${t('settings.deps.help')} <span id="set-deps-status"></span></span><code id="set-deps-path"></code></div>
-                  <div class="s-ctrl"><button id="btn-deps-clear" class="btn sm">${t('settings.deps.clear')}</button></div>
+                  <div class="s-label"><b>${t('settings.execution.notify_sessions')}</b><span>${t('settings.execution.notify_sessions_help')}</span></div>
+                  <label class="switch"><input type="checkbox" data-setting="notifySessions" /><span></span></label>
                 </div>
-              </div>
-              <h3 class="s-subtitle">${t('settings.build.title')}</h3>
-              <div class="s-group" data-testid="settings-build-cache">
                 <div class="s-row">
-                  <div class="s-label"><b>${t('settings.build.label')} <span id="set-build-size" class="badge" data-testid="build-cache-size">…</span></b><span>${t('settings.build.help')} <span id="set-build-status" data-testid="build-cache-status"></span></span><code id="set-build-path" data-testid="build-cache-path"></code></div>
-                  <div class="s-ctrl"><button id="btn-build-clear" class="btn sm" data-testid="build-cache-clear">${t('settings.build.clear')}</button></div>
+                  <div class="s-label"><b>${t('settings.execution.notify_po')}</b><span>${t('settings.execution.notify_po_help')}</span></div>
+                  <label class="switch"><input type="checkbox" data-setting="notifyPO" /><span></span></label>
                 </div>
-              </div>
-              <h3 class="s-subtitle">${t('settings.findings.title')}</h3>
-              <div class="s-group">
                 <div class="s-row">
-                  <div class="s-label"><b>${t('settings.findings.button')}</b><span>${t('settings.findings.button_help')}</span></div>
-                  <label class="switch"><input type="checkbox" data-setting="findingsButton" data-testid="settings-findings-button" aria-label="${t('settings.findings.button')}" /><span></span></label>
+                  <div class="s-label"><b>${t('settings.execution.notify_oracle')}</b><span>${t('settings.execution.notify_oracle_help')}</span></div>
+                  <label class="switch"><input type="checkbox" data-setting="notifyOracle" /><span></span></label>
                 </div>
-                <div class="s-row fd-list-row">
-                  <div class="s-label"><b>${t('settings.findings.saved')}</b><span>${t('settings.findings.saved_help')}</span>
-                    <ul id="set-findings-list" class="fd-list" data-testid="settings-findings-list" aria-label="${t('settings.findings.saved')}" data-empty="${t('settings.findings.empty')}"></ul>
-                  </div>
+                <div class="s-row">
+                  <div class="s-label"><b>${t('settings.execution.retention')}</b><span>${t('settings.execution.retention_help')}</span></div>
+                  <div class="s-ctrl"><input type="number" id="set-notif-retention" min="0" max="3650" step="1" class="s-num" aria-label="${t('settings.execution.retention_label')}" /></div>
                 </div>
               </div>
+              <!-- #226: answering the human gates from a paired phone (settings-phone.js) -->
+              <h3 class="s-subtitle">${t('settings.tabs.phone')}</h3>
+              <div id="set-phone" data-testid="phone-gates"></div>
             </div>
 
             <div class="settings-page hidden" data-spage="agents">
@@ -199,71 +214,15 @@
             </div>
 
             <div class="settings-page hidden" data-spage="execution">
-              <h2 class="settings-title">${t('settings.tabs.execution')}</h2>
+              ${head('execution')}
               <!-- where the engine runs: this computer or a remote one (settings-engine.js) -->
+              <h3 class="s-subtitle">${t('settings.engine.title')}</h3>
               <div id="set-engine"></div>
               <div class="s-group">
-                <div class="s-row">
-                  <div class="s-label"><b>${t('settings.execution.simulation')}</b><span>${t('settings.execution.simulation_help')}</span></div>
-                  <label class="switch"><input type="checkbox" data-setting="simulationMode" data-testid="settings-simulation-mode" aria-label="${t('settings.execution.simulation')}" /><span></span></label>
-                </div>
-                <!-- #215: the lab screens (view-registry.js nav.lab), independent of Simulation mode -->
-                <div class="s-row">
-                  <div class="s-label"><b>${t('settings.execution.developer')}</b><span>${t('settings.execution.developer_help')}</span></div>
-                  <label class="switch"><input type="checkbox" data-setting="developerMode" data-testid="settings-developer-mode" aria-label="${t('settings.execution.developer')}" /><span></span></label>
-                </div>
-                <div class="s-row">
-                  <div class="s-label"><b>${t('settings.execution.open_run')}</b><span>${t('settings.execution.open_run_help')}</span></div>
-                  <label class="switch"><input type="checkbox" data-setting="openRunOnStart" data-testid="setting-open-run-on-start" aria-label="${t('settings.execution.open_run')}" /><span></span></label>
-                </div>
-                <div class="s-row">
-                  <div class="s-label"><b>${t('settings.execution.confirm_stop')}</b><span>${t('settings.execution.confirm_stop_help')}</span></div>
-                  <label class="switch"><input type="checkbox" data-setting="confirmStop" data-testid="setting-confirm-stop" aria-label="${t('settings.execution.confirm_stop')}" /><span></span></label>
-                </div>
-                <div class="s-row">
-                  <div class="s-label"><b>${t('settings.execution.chip')}</b><span>${t('settings.execution.chip_help')}</span></div>
-                  <label class="switch"><input type="checkbox" data-setting="showOccupancyChip" data-testid="setting-occupancy-chip" /><span></span></label>
-                </div>
-                <div class="s-row">
-                  <div class="s-label"><b>${t('settings.execution.city_glow')}</b><span>${t('settings.execution.city_glow_help')}</span></div>
-                  <label class="switch"><input type="checkbox" data-setting="cityGlow" data-testid="setting-city-glow" aria-label="${t('settings.execution.city_glow')}" /><span></span></label>
-                </div>
-                <div class="s-row">
-                  <div class="s-label"><b>${t('settings.execution.ask_install_lizard')}</b><span>${t('settings.execution.ask_install_lizard_help')}</span></div>
-                  <label class="switch"><input type="checkbox" data-setting="askInstallLizard" data-testid="setting-ask-install-lizard" aria-label="${t('settings.execution.ask_install_lizard')}" /><span></span></label>
-                </div>
                 <div class="s-row">
                   <div class="s-label"><b>${t('settings.execution.keep_awake')}</b><span>${t('settings.execution.keep_awake_help')}</span>
                     <span class="keep-awake-line"><span class="badge keep-awake-status" data-keep-awake-status></span><span class="error small" data-keep-awake-error></span></span></div>
                   <label class="switch"><input type="checkbox" data-keep-awake-toggle aria-label="${t('settings.execution.keep_awake')}" /><span></span></label>
-                </div>
-                <div class="s-row">
-                  <div class="s-label"><b>${t('settings.execution.control')}</b><span>${t('settings.execution.control_help')}</span>
-                    <span class="keep-awake-line"><span class="badge" data-testid="control-channel-status" id="set-control-status"></span><span class="error small" id="set-control-error"></span></span>
-                    <span class="keep-awake-line hidden" id="set-control-ctl"><span class="muted small">${t('settings.execution.control_client')}</span><code class="small" data-testid="control-ctl-path" id="set-control-ctl-path"></code><button type="button" class="btn sm ghost" data-testid="control-ctl-copy" id="btn-control-ctl-copy" aria-label="${t('settings.execution.copy_label')}">${t('settings.execution.copy')}</button></span></div>
-                  <label class="switch"><input type="checkbox" data-setting="controlChannel" data-testid="setting-control-channel" aria-label="${t('settings.execution.control')}" /><span></span></label>
-                </div>
-              </div>
-              <div class="s-group">
-                <div class="s-row">
-                  <div class="s-label"><b>${t('settings.execution.notify_runs')}</b><span>${t('settings.execution.notify_runs_help')}</span></div>
-                  <label class="switch"><input type="checkbox" data-setting="notifyRuns" data-testid="setting-notify-runs" aria-label="${t('settings.execution.notify_runs')}" /><span></span></label>
-                </div>
-                <div class="s-row">
-                  <div class="s-label"><b>${t('settings.execution.notify_sessions')}</b><span>${t('settings.execution.notify_sessions_help')}</span></div>
-                  <label class="switch"><input type="checkbox" data-setting="notifySessions" /><span></span></label>
-                </div>
-                <div class="s-row">
-                  <div class="s-label"><b>${t('settings.execution.notify_po')}</b><span>${t('settings.execution.notify_po_help')}</span></div>
-                  <label class="switch"><input type="checkbox" data-setting="notifyPO" /><span></span></label>
-                </div>
-                <div class="s-row">
-                  <div class="s-label"><b>${t('settings.execution.notify_oracle')}</b><span>${t('settings.execution.notify_oracle_help')}</span></div>
-                  <label class="switch"><input type="checkbox" data-setting="notifyOracle" /><span></span></label>
-                </div>
-                <div class="s-row">
-                  <div class="s-label"><b>${t('settings.execution.retention')}</b><span>${t('settings.execution.retention_help')}</span></div>
-                  <div class="s-ctrl"><input type="number" id="set-notif-retention" min="0" max="3650" step="1" class="s-num" aria-label="${t('settings.execution.retention_label')}" /></div>
                 </div>
               </div>
               <h3 class="s-subtitle">${t('settings.concurrency.title')}</h3>
@@ -325,22 +284,95 @@
               <!-- #568: platform triggers, one switch per project (settings.js renderTriggers) -->
               <h3 class="s-subtitle">${t('settings.triggers.title')}</h3>
               <div id="set-triggers" class="s-group" data-testid="settings-triggers"></div>
+            </div>
+
+            <div class="settings-page hidden" data-spage="backlog">
+              ${head('backlog')}
+              <h3 class="s-subtitle">${t('settings.backlog.title')}</h3>
+              <div class="s-group">
+                <div class="s-row">
+                  <div class="s-label"><b>${t('settings.backlog.platform')}</b><span>${t('settings.backlog.platform_help')}</span></div>
+                  <div class="s-ctrl"><select id="set-backlog-platform" aria-label="${t('settings.backlog.platform_label')}"></select></div>
+                </div>
+                <div class="s-row">
+                  <div class="s-label"><b>${t('settings.prioritize_mode.label')}</b><span>${t('settings.prioritize_mode.help')}</span></div>
+                  <div class="s-ctrl"><div id="set-prioritize-mode" class="seg sm" role="radiogroup" aria-label="${t('settings.prioritize_mode.label')}" data-testid="settings-prioritize-mode">
+                    <label><input type="radio" name="prioritize-mode" value="productOwner" /><span>${t('settings.prioritize_mode.product_owner')}</span></label>
+                    <label><input type="radio" name="prioritize-mode" value="quick" /><span>${t('settings.prioritize_mode.quick')}</span></label>
+                  </div></div>
+                </div>
+                <div class="s-row">
+                  <div class="s-label"><b>${t('settings.backlog.group')}</b><span>${t('settings.backlog.group_help')}</span></div>
+                  <div class="s-ctrl"><input type="number" id="set-backlog-group" min="2" max="20" aria-label="${t('settings.backlog.group_label')}" /></div>
+                </div>
+                <div class="s-row">
+                  <div class="s-label"><b>${t('settings.backlog.refresh')}</b><span>${t('settings.backlog.refresh_help')}</span></div>
+                  <div class="s-ctrl"><select id="set-backlog-refresh" aria-label="${t('settings.backlog.refresh')}">
+                    <option value="12">${t('settings.backlog.hours', { count: 12 })}</option>
+                    <option value="24">${t('settings.backlog.hours', { count: 24 })}</option>
+                    <option value="48">${t('settings.backlog.days', { count: 2 })}</option>
+                    <option value="168">${t('settings.backlog.days', { count: 7 })}</option>
+                    <option value="0">${t('settings.off')}</option>
+                  </select></div>
+                </div>
+              </div>
+              <h3 class="s-subtitle">${t('settings.live.title')}</h3>
+              <div id="set-live" class="s-group">
+                <div class="s-row">
+                  <div class="s-label"><b>${t('settings.live.cap')}</b><span>${t('settings.live.cap_help')}</span></div>
+                  <div class="s-ctrl"><input type="number" id="set-live-cap" min="1" max="10" class="s-num" aria-label="${t('settings.live.cap_label')}" /></div>
+                </div>
+                <div class="s-row">
+                  <div class="s-label"><b>${t('settings.live.stages')}</b><span>${t('settings.live.stages_help')}</span></div>
+                  <div class="s-ctrl"><input type="number" id="set-live-stages" min="1" max="10" class="s-num" aria-label="${t('settings.live.stages_label')}" /></div>
+                </div>
+                <div class="s-row">
+                  <div class="s-label"><b>${t('settings.live.refresh')}</b><span>${t('settings.live.refresh_help')}</span></div>
+                  <div class="s-ctrl"><label class="switch"><input type="checkbox" role="switch" id="set-live-refresh" aria-label="${t('settings.live.refresh_label')}" /><span></span></label></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- every spending cap in one place: the real runs', the live roadmap's and the Oracle's -->
+            <div class="settings-page hidden" data-spage="budget">
+              ${head('budget')}
+              <h3 class="s-subtitle">${t('settings.group.real_runs')}</h3>
+              <p class="muted small">${t('settings.budget.intro')}</p>
+              <div id="set-budget" class="s-group">
+                <div class="s-row">
+                  <div class="s-label"><b>${t('settings.daily_budget')}</b><span>${t('settings.budget.day_help')}</span></div>
+                  <div class="s-ctrl"><input type="number" id="set-budget-day" min="0" max="100000" step="1" class="s-num" placeholder="${t('settings.budget.no_cap')}" aria-label="${t('settings.budget.day_label')}" /></div>
+                </div>
+                <div class="s-row">
+                  <div class="s-label"><b>${t('settings.budget.night')}</b><span>${t('settings.budget.night_help')}</span></div>
+                  <div class="s-ctrl"><input type="number" id="set-budget-night" min="0" max="100000" step="1" class="s-num" placeholder="${t('settings.budget.no_cap')}" aria-label="${t('settings.budget.night_label')}" /></div>
+                </div>
+              </div>
+              <h3 class="s-subtitle">${t('settings.live.title')}</h3>
+              <div class="s-group">
+                <div class="s-row">
+                  <div class="s-label"><b>${t('settings.daily_budget')}</b><span>${t('settings.live.budget_help')}</span></div>
+                  <div class="s-ctrl"><input type="number" id="set-live-budget" min="0" max="10000" step="1" class="s-num" aria-label="${t('settings.live.budget_label')}" /></div>
+                </div>
+              </div>
               <h3 class="s-subtitle">${t('settings.oracle.title')}</h3>
-              <div id="set-oracle" class="s-group">
-                <div class="s-row" id="set-oracle-self-healing-row">${selfHealingHtml({}, null)}</div>
-                <div class="s-row" id="set-app-update-row" data-testid="app-update-row">${appUpdateHtml({}, null)}</div>
+              <div class="s-group">
                 <div class="s-row">
                   <div class="s-label"><b>${t('settings.daily_budget')}</b><span>${t('settings.oracle.budget_help')}</span></div>
                   <div class="s-ctrl"><input type="number" id="set-oracle-budget" min="0" max="10000" step="0.5" class="s-num" aria-label="${t('settings.oracle.budget_label')}" /></div>
                 </div>
-                <div class="s-row">
-                  <div class="s-label"><b>${t('settings.oracle.compact')}</b><span>${t('settings.oracle.compact_help')}</span></div>
-                  <div class="s-ctrl"><input type="number" id="set-oracle-compact" min="10000" max="1000000" step="10000" class="s-num" aria-label="${t('settings.oracle.compact_label')}" /></div>
-                </div>
-                <div class="s-row">
-                  <div class="s-label"><b>${t('settings.oracle.park')}</b><span>${t('settings.oracle.park_help')}</span></div>
-                  <div class="s-ctrl"><input type="number" id="set-oracle-park" min="1" max="1440" step="1" class="s-num" aria-label="${t('settings.oracle.park_label')}" data-testid="settings-oracle-park-after" /></div>
-                </div>
+              </div>
+            </div>
+
+            <div class="settings-page hidden" data-spage="oracle">
+              ${head('oracle')}
+              <h3 class="s-subtitle">${t('settings.group.repairs')}</h3>
+              <div id="set-oracle" class="s-group">
+                <div class="s-row" id="set-oracle-self-healing-row">${selfHealingHtml({}, null)}</div>
+                <div class="s-row" id="set-app-update-row" data-testid="app-update-row">${appUpdateHtml({}, null)}</div>
+              </div>
+              <h3 class="s-subtitle">${t('settings.group.wake')}</h3>
+              <div class="s-group">
                 <div class="s-row">
                   <div class="s-label"><b>${t('settings.oracle.wake')}</b><span>${t('settings.oracle.wake_help')}</span></div>
                   <div class="s-ctrl"><select id="set-oracle-wake" aria-label="${t('settings.oracle.wake_label')}"><option value="all">${t('settings.oracle.wake_all')}</option><option value="watched">${t('settings.oracle.wake_watched')}</option><option value="off">${t('settings.off')}</option></select></div>
@@ -350,19 +382,88 @@
                   <div class="s-ctrl oracle-wake-kinds" id="set-oracle-wake-on"></div>
                 </div>
               </div>
+              <h3 class="s-subtitle">${t('settings.group.session')}</h3>
+              <div class="s-group">
+                <div class="s-row">
+                  <div class="s-label"><b>${t('settings.oracle.compact')}</b><span>${t('settings.oracle.compact_help')}</span></div>
+                  <div class="s-ctrl"><input type="number" id="set-oracle-compact" min="10000" max="1000000" step="10000" class="s-num" aria-label="${t('settings.oracle.compact_label')}" /></div>
+                </div>
+                <div class="s-row">
+                  <div class="s-label"><b>${t('settings.oracle.park')}</b><span>${t('settings.oracle.park_help')}</span></div>
+                  <div class="s-ctrl"><input type="number" id="set-oracle-park" min="1" max="1440" step="1" class="s-num" aria-label="${t('settings.oracle.park_label')}" data-testid="settings-oracle-park-after" /></div>
+                </div>
+              </div>
             </div>
 
-            <!-- #226: answering the human gates from a paired phone (settings-phone.js) -->
-            <div class="settings-page hidden" data-spage="phone">
-              <h2 class="settings-title">${t('settings.tabs.phone')}</h2>
-              <div id="set-phone" data-testid="phone-gates"></div>
+            <div class="settings-page hidden" data-spage="data">
+              ${head('data')}
+              <h3 class="s-subtitle">${t('settings.folders.title')}</h3>
+              <div id="set-ws-folders" class="s-group"></div>
+              <h3 class="s-subtitle">${t('settings.index.title')}</h3>
+              <div class="s-group">
+                <div class="s-row">
+                  <div class="s-label"><b>${INDEX_FILE}</b><span>${t('settings.index.help')} <span id="set-index-status"></span></span><code id="set-index-path"></code></div>
+                  <div class="s-ctrl"><button id="btn-index-rebuild" class="btn sm">${t('settings.index.rebuild')}</button></div>
+                </div>
+              </div>
+              <h3 class="s-subtitle">${t('settings.deps.title')}</h3>
+              <div class="s-group">
+                <div class="s-row">
+                  <div class="s-label"><b>${t('settings.deps.label')} <span id="set-deps-size" class="badge">…</span></b><span>${t('settings.deps.help')} <span id="set-deps-status"></span></span><code id="set-deps-path"></code></div>
+                  <div class="s-ctrl"><button id="btn-deps-clear" class="btn sm">${t('settings.deps.clear')}</button></div>
+                </div>
+              </div>
+              <h3 class="s-subtitle">${t('settings.build.title')}</h3>
+              <div class="s-group" data-testid="settings-build-cache">
+                <div class="s-row">
+                  <div class="s-label"><b>${t('settings.build.label')} <span id="set-build-size" class="badge" data-testid="build-cache-size">…</span></b><span>${t('settings.build.help')} <span id="set-build-status" data-testid="build-cache-status"></span></span><code id="set-build-path" data-testid="build-cache-path"></code></div>
+                  <div class="s-ctrl"><button id="btn-build-clear" class="btn sm" data-testid="build-cache-clear">${t('settings.build.clear')}</button></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="settings-page hidden" data-spage="advanced">
+              ${head('advanced')}
+              <h3 class="s-subtitle">${t('settings.group.testing')}</h3>
+              <div class="s-group">
+                <div class="s-row">
+                  <div class="s-label"><b>${t('settings.execution.simulation')}</b><span>${t('settings.execution.simulation_help')}</span></div>
+                  <label class="switch"><input type="checkbox" data-setting="simulationMode" data-testid="settings-simulation-mode" aria-label="${t('settings.execution.simulation')}" /><span></span></label>
+                </div>
+                <!-- #215: the lab screens (view-registry.js nav.lab), independent of Simulation mode -->
+                <div class="s-row">
+                  <div class="s-label"><b>${t('settings.execution.developer')}</b><span>${t('settings.execution.developer_help')}</span></div>
+                  <label class="switch"><input type="checkbox" data-setting="developerMode" data-testid="settings-developer-mode" aria-label="${t('settings.execution.developer')}" /><span></span></label>
+                </div>
+              </div>
+              <h3 class="s-subtitle">${t('settings.group.automation')}</h3>
+              <div class="s-group">
+                <div class="s-row">
+                  <div class="s-label"><b>${t('settings.execution.control')}</b><span>${t('settings.execution.control_help')}</span>
+                    <span class="keep-awake-line"><span class="badge" data-testid="control-channel-status" id="set-control-status"></span><span class="error small" id="set-control-error"></span></span>
+                    <span class="keep-awake-line hidden" id="set-control-ctl"><span class="muted small">${t('settings.execution.control_client')}</span><code class="small" data-testid="control-ctl-path" id="set-control-ctl-path"></code><button type="button" class="btn sm ghost" data-testid="control-ctl-copy" id="btn-control-ctl-copy" aria-label="${t('settings.execution.copy_label')}">${t('settings.execution.copy')}</button></span></div>
+                  <label class="switch"><input type="checkbox" data-setting="controlChannel" data-testid="setting-control-channel" aria-label="${t('settings.execution.control')}" /><span></span></label>
+                </div>
+              </div>
+              <h3 class="s-subtitle">${t('settings.findings.title')}</h3>
+              <div class="s-group">
+                <div class="s-row">
+                  <div class="s-label"><b>${t('settings.findings.button')}</b><span>${t('settings.findings.button_help')}</span></div>
+                  <label class="switch"><input type="checkbox" data-setting="findingsButton" data-testid="settings-findings-button" aria-label="${t('settings.findings.button')}" /><span></span></label>
+                </div>
+                <div class="s-row fd-list-row">
+                  <div class="s-label"><b>${t('settings.findings.saved')}</b><span>${t('settings.findings.saved_help')}</span>
+                    <ul id="set-findings-list" class="fd-list" data-testid="settings-findings-list" aria-label="${t('settings.findings.saved')}" data-empty="${t('settings.findings.empty')}"></ul>
+                  </div>
+                </div>
+              </div>
             </div>
 
             <div class="settings-page hidden" data-spage="about">
-              <h2 class="settings-title">${t('settings.tabs.about')}</h2>
+              ${head('about')}
               <div id="set-about" class="s-group"></div>
             </div>
           </div>
         </div>
-      </section>`;
+      </section>`);
 })();

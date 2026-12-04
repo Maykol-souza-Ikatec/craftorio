@@ -291,8 +291,8 @@
     if (toMain('oracle:settings', null)) return;
     closeDrawer();
     showView('settings');
-    showSettingsTab('execution');
-    setTimeout(() => { $('#set-oracle-budget')?.focus({ preventScroll: true }); $('#set-oracle')?.scrollIntoView({ block: 'center' }); }, 100);
+    showSettingsTab('budget');
+    setTimeout(() => { $('#set-oracle-budget')?.focus({ preventScroll: true }); $('#set-oracle-budget')?.scrollIntoView({ block: 'center' }); }, 100);
   }
   window.AgentsWindow?.onNavigate?.('oracle:follow', follow);
   window.AgentsWindow?.onNavigate?.('oracle:request', openRequest);

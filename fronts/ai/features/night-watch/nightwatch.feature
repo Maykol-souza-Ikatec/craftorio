@@ -52,12 +52,12 @@ Feature: Night watch
   Scenario: With Self-healing on, the Night watch shows it in place of an end time
     Given the app is open
     When I open "Settings" in the sidebar
-    And I open the "Execution" settings tab
+    And I open the "Oracle" settings tab
     Then Self-healing is off
     When I turn Self-healing on
     And I reload the app
     And I open "Settings" in the sidebar
-    And I open the "Execution" settings tab
+    And I open the "Oracle" settings tab
     Then Self-healing is on
     When I open "Night watch" in the sidebar
     Then the Night watch says "Self-healing is on"
@@ -67,7 +67,7 @@ Feature: Night watch
   Scenario: Self-healing's permissions link opens the Night watch checklist with the never-allowed items locked
     Given the app is open
     When I open "Settings" in the sidebar
-    And I open the "Execution" settings tab
+    And I open the "Oracle" settings tab
     And I open what Self-healing may do alone
     Then the permissions checklist is shown
     And the permission "Retry a failed roadmap item" is ticked
@@ -84,7 +84,7 @@ Feature: Night watch
   Scenario: With Self-healing on, applying merged fixes is unavailable when no project is this app's repository, and turning it off ends the watch at once
     Given the app is open
     When I open "Settings" in the sidebar
-    And I open the "Execution" settings tab
+    And I open the "Oracle" settings tab
     And I turn Self-healing on
     Then the "Apply merged fixes to this app" switch is disabled
     And applying merged fixes to the app says "no project of this workspace is this app's repository"
@@ -92,7 +92,7 @@ Feature: Night watch
     When I open "Night watch" in the sidebar
     Then the Night watch says "Self-healing is on"
     When I open "Settings" in the sidebar
-    And I open the "Execution" settings tab
+    And I open the "Oracle" settings tab
     And I turn Self-healing off
     And I open "Night watch" in the sidebar
     Then the Night watch is off

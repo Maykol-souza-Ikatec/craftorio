@@ -106,7 +106,8 @@ Then('the Start a workflow button is enabled', async ({ e2e }) => {
 });
 
 When('I open the {string} settings tab', async ({ e2e }, name) => {
-  await e2e.window.getByRole('button', { name, exact: true }).click();
+  // a section of Settings' menu (data-testid="settings-tabs"), by its label: the sidebar has a Backlog and the header an Oracle too
+  await e2e.window.getByTestId('settings-tabs').filter({ visible: true }).getByRole('button', { name, exact: true }).click();
 });
 
 // ---- Settings › Execution › Memory guard (#276) -------------------------------------------------------

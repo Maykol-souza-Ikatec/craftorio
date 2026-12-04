@@ -143,7 +143,7 @@
     const until = Date.parse(p.expiresAt);
     const count = ph.state.devices.length;
     ph.poll = setInterval(async () => {
-      const visible = state.view === 'settings' && $('#set-phone') && !$('[data-spage="phone"]').classList.contains('hidden');
+      const visible = state.view === 'settings' && $('#set-phone') && !$('[data-spage="notifications"]').classList.contains('hidden');
       if (!visible || Date.now() > until) { clearInterval(ph.poll); return; }
       try {
         const s = await api.phoneGatesState();

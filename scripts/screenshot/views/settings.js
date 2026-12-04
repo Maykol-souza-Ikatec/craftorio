@@ -126,5 +126,5 @@ module.exports = {
     stable: ['current', 'main', 'update'],
   },
   seed,
-  tabs: ['general', 'agents', 'execution', 'phone', 'about'],
+  tabs: ['general', 'interface', 'notifications', 'agents', 'execution', 'backlog', 'budget', 'oracle', 'data', 'advanced', 'about'],
 };

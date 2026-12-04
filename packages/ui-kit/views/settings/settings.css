@@ -1,13 +1,26 @@
-/* Settings screen (views/settings/settings.js); shared rows (.s-group, .s-row, .switch) are in style.css */
+/* Settings screen (views/settings/settings.js): a page of sections, as the project's Settings (#267). The menu on
+   the left (its items are style.css's .sec-nav-item: an icon, a name, a summary) under three captions, the open
+   section beside it; at a narrow window the menu is a row of pills above the section. The shared rows (.s-group,
+   .s-row, .switch) are in style.css. */
 .settings { display: flex; height: 100%; }
-.settings-nav { width: 220px; flex: none; padding: 28px 12px 28px 20px; border-right: 1px solid var(--border); display: flex; flex-direction: column; gap: 2px; }
-.settings-nav h1 { margin-bottom: 14px; padding-left: 10px; }
-.settings-tab { text-align: left; padding: 7px 10px; border-radius: 7px; border: none; background: none; color: var(--muted); font: inherit; cursor: pointer; }
-.settings-tab:hover { color: var(--text); background: var(--panel-2); }
-.settings-tab.active { color: var(--text); background: var(--panel-2); font-weight: 600; }
-.settings-body { flex: 1; overflow: auto; padding: 28px 40px; }
-.settings-page { max-width: 760px; }
-.settings-title { font-size: 18px; text-transform: none; letter-spacing: 0; color: var(--text); margin: 0 0 14px; }
+.settings-nav { width: 264px; flex: none; overflow: auto; padding: 28px 12px 28px 20px; border-right: 1px solid var(--border); display: flex; flex-direction: column; gap: 2px; }
+.settings-nav h1 { margin-bottom: 4px; padding-left: 10px; }
+.settings-nav-group { margin: 14px 0 4px; padding-left: 10px; }
+.settings-tab.active { font-weight: inherit; }
+.settings-body { flex: 1; min-width: 0; overflow: auto; padding: 28px 40px; }
+.settings-page { max-width: 880px; }
+.settings-title { font-size: 18px; text-transform: none; letter-spacing: 0; color: var(--text); margin: 0 0 4px; }
+.settings-page .sec-head { margin-bottom: 4px; }
+/* a group's caption, quiet (as the project's Settings' groups) */
+.settings-page .s-subtitle { margin: 22px 0 8px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.settings-page .help-more p { margin: 0; }
+@media (max-width: 1180px) {
+  .settings { flex-direction: column; }
+  .settings-nav { width: auto; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px; overflow: visible; padding: 16px 20px 12px; border-right: none; border-bottom: 1px solid var(--border); }
+  .settings-nav h1 { width: 100%; margin: 0 0 4px; padding-left: 0; }
+  .settings-nav-group { display: none; }
+  .settings-body { padding: 20px 24px; }
+}
 /* Settings › Execution › Oracle: the wake-up kinds, two columns of checkboxes (#123) */
 .oracle-wake-kinds { display: grid; grid-template-columns: repeat(2, max-content); gap: 4px 14px; }
 /* Settings › Phone gates (#226, settings-phone.js): the pairing code with its QR code, the setup steps */
