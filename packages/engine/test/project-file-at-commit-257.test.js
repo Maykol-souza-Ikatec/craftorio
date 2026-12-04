@@ -34,3 +34,45 @@ test('#257 readProjectFile: no commit, or a file git cannot read there → worki
   assert.equal(out.text, 'x\n');
   assert.equal(out.changed, false);
 });
+
+test('#257 readProjectFile: a working tree in CRLF against a commit in LF is not "changed"; the text is the commit\'s', { timeout: 60000 }, async (t) => {
+  const { dir, commit } = repo(t);
+  fs.writeFileSync(path.join(dir, 'a.js'), 'one\r\ntwo\r\n');
+  const out = await readProjectFile(dir, 'a.js', { commit });
+  assert.equal(out.changed, false);
+  assert.equal(out.text, 'one\ntwo\n');
+  fs.writeFileSync(path.join(dir, 'a.js'), 'one\r\nTWO\r\n');
+  assert.equal((await readProjectFile(dir, 'a.js', { commit })).changed, true, 'a real change still counts');
+});
+
+test('#257 readProjectFile: a commit that is no hexadecimal sha is never passed to git → working tree, atCommit false', { timeout: 60000 }, async (t) => {
+  const { dir } = repo(t);
+  fs.writeFileSync(path.join(dir, 'a.js'), 'now\n');
+  for (const commit of ['HEAD', '--output=leak.txt', 'zzzzzzz', 'abc']) {
+    const out = await readProjectFile(dir, 'a.js', { commit });
+    assert.equal(out.atCommit, false, `commit ${commit}`);
+    assert.equal(out.text, 'now\n', `commit ${commit}`);
+    assert.equal(out.changed, false, `commit ${commit}`);
+  }
+  assert.equal(fs.existsSync(path.join(dir, 'leak.txt')), false, 'no git option slipped through');
+});
+
+test('#257 readProjectFile: a symlink inside the folder that leads out of it is refused', { timeout: 60000 }, async (t) => {
+  const { dir, commit } = repo(t);
+  const outsideDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pf257-out-'));
+  t.after(() => fs.rmSync(outsideDir, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(outsideDir, 'secret.txt'), 'secret\n');
+  try {
+    fs.symlinkSync(path.join(outsideDir, 'secret.txt'), path.join(dir, 'link.txt'));
+  } catch (e) {
+    t.skip(`symlinks unavailable here: ${e.code}`);
+    return;
+  }
+  await assert.rejects(readProjectFile(dir, 'link.txt', { commit }), (e) => e.outside === true);
+});
+
+test('#257 readProjectFile: a folder of the project is not a file', { timeout: 60000 }, async (t) => {
+  const { dir, commit } = repo(t);
+  fs.mkdirSync(path.join(dir, 'src'));
+  await assert.rejects(readProjectFile(dir, 'src', { commit }), /Not a file/);
+});

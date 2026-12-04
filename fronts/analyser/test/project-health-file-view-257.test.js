@@ -48,11 +48,12 @@ function projectScripts() {
 }
 
 // `files`: what readProjectFile answers per path, an object ({ text, changed, missing }) or an Error (rejects)
-function healthWindow({ findings = FINDINGS, files = {} } = {}) {
+// `gone`: the previous report's findings the latest no longer has (architecture:report's view.gone)
+function healthWindow({ findings = FINDINGS, files = {}, gone = [] } = {}) {
   const calls = { read: [] };
   const view = () => ({
     report: { id: 'r1', date: '2026-10-20T10:00:00Z', head: { commit: hash }, simulated: true, report: { summary: 'A small engine.', areas: [], findings: findings.map(({ status, filed: _f, proposal, ...f }) => f) } },
-    previousId: null, gone: [], runsSince: 0, running: null,
+    previousId: gone.length ? 'r0' : null, gone, runsSince: 0, running: null,
     findings: findings.map((f) => ({ ...f, sent: false, sentTo: null })),
   });
   const api = {
@@ -246,4 +247,32 @@ test('#257 a read that fails (outside the project) shows its message, no crash',
   assert.equal(w.calls.read.length, 1, 'the file was asked for');
   assert.equal(text(w.doc.body).includes(message), true, 'the error\'s message is shown');
   assert.equal(q(w.box, 'project-health') !== null, true, 'the tab is still drawn');
+});
+
+// ---- after the review: a gone finding's commit, the severity badge's colour ---------------------------------
+
+test('#257 a gone finding opens its file at the previous report\'s commit (reportCommit), its range marked', async (t) => {
+  const previous = '0a'.repeat(20);
+  const gone = [{ kind: 'god-file', title: 'The old loop did too much.', severity: 'medium', status: 'gone', score: 40, files: [{ path: 'src/old.js', lines: '4-5' }], evidence: 'Old.', refactor: 'Gone now.', reportCommit: previous }];
+  const w = await openHealth(t, { gone });
+  const entry = qa(w.box, 'architecture-finding-gone').flatMap((el) => qa(el, 'architecture-finding-file')).find((el) => text(el) === 'src/old.js:4-5') || null;
+  assert.equal(entry !== null, true, 'the gone finding lists "src/old.js:4-5"');
+  w.click(entry);
+  await settle();
+  assert.deepEqual(w.calls.read, [{ projectId: 'p1', file: 'src/old.js', commit: previous }], 'read as the previous analysis read it, not at the latest report\'s commit');
+  const view = fileView(w);
+  assert.equal(view !== null, true, 'the file view is open');
+  assert.deepEqual(markedLines(view), [4, 5]);
+  assert.equal(text(q(view, 'file-view-title')), 'The old loop did too much.');
+});
+
+test('#257 the view\'s severity badge carries the list\'s sev-* class (the same colours, decision #154)', async (t) => {
+  for (const [label, sev] of [[`${LONG}:1-3`, 'sev-high'], ['src/run.js:2-3', 'sev-medium'], ['src/a.js:2-3', 'sev-low']]) {
+    const w = await openHealth(t);
+    const view = await openEntry(w, label);
+    const badge = q(view, 'file-view-severity');
+    assert.equal(badge !== null, true, `a severity badge for ${label}`);
+    assert.equal(badge.classList.contains('fv-sev'), true, `fv-sev on ${label}: ${badge.getAttribute('class')}`);
+    assert.equal(badge.classList.contains(sev), true, `${sev} on ${label}: ${badge.getAttribute('class')}`);
+  }
 });
