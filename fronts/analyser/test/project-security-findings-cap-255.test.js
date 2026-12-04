@@ -259,3 +259,29 @@ test('#255 pt-BR: the big package suggests dividing it', async (t) => {
   t.after(w.restore);
   assert.match(text(w.card(BIG)), /dividir/i);
 });
+
+// n code findings in lib/<id>/, one per file
+const many = (id, n) => ({ id: `code:lib/${id}/`, raws: Array.from({ length: n }, (_, i) => code(`lib/${id}/f-${pad(i)}.js`, 1, { rule: `rule.${id}` })) });
+
+test('#255 the split hint starts above 200 findings: 200 has none, 201 has it', async (t) => {
+  const w = await shown([many('a', 200), many('b', 201)]);
+  t.after(w.restore);
+  assert.equal(w.count('code:lib/a/'), '200 findings');
+  assert.equal(w.count('code:lib/b/'), '201 findings');
+  assert.equal(/split/i.test(text(w.card('code:lib/a/'))), false, '200 findings: no split hint');
+  assert.match(text(w.card('code:lib/b/')), /split/i, '201 findings: the split hint');
+});
+
+const PKGS = ['axios', 'express', 'lodash', 'minimist', 'qs'];
+const dep = (name, i) => ({ ...BASE, tool: 'semgrep', kind: 'dependency', ecosystem: 'npm', package: name, version: '1.0.0', ids: [`GHSA-255-000${i}`], title: `${name} advisory`, rule: `dep.${name}` });
+
+test('#255 a dependency package of 5 packages names 3 and "+ 2 more", never "folders"', async (t) => {
+  const w = await shown([{ id: 'deps:npm', raws: PKGS.map(dep) }]);
+  t.after(w.restore);
+  const subject = [...w.card('deps:npm').getElementsByTagName('*')].find((el) => PKGS.every((p) => String(el.getAttribute('title') || '').includes(p))) || null;
+  assert.ok(subject, 'an element whose title names the 5 packages');
+  const shownText = text(subject);
+  assert.equal(PKGS.filter((p) => shownText.includes(p)).length, 3, `3 packages named: ${shownText}`);
+  assert.match(shownText, /\+ ?2 more/);
+  assert.equal(/folder/i.test(shownText), false, `no "folders": ${shownText}`);
+});

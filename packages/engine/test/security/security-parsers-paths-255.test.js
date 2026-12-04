@@ -57,6 +57,15 @@ test('#255 Electronegativity SARIF, WSL: file:///C:/work/proj/... under the fold
   assert.deepEqual(filesOf(raws), ['app/x.js']);
 });
 
+test('#255 Electronegativity SARIF 2.0: physicalLocation.fileLocation.uri gives the file, its line kept', () => {
+  const report = {
+    version: '2.0.0',
+    runs: [{ results: [{ ruleId: 'CONTEXT_ISOLATION_JS_CHECK', level: 'error', message: { text: 'Enable contextIsolation' }, locations: [{ physicalLocation: { fileLocation: { uri: 'file:///home/u/proj/src/window.js' }, region: { startLine: 42 } } }] }] }],
+  };
+  const raws = parsers.parseElectronegativity(report, '/home/u/proj');
+  assert.deepEqual(raws.map((f) => `${f.file}:${f.line}`), ['src/window.js:42']);
+});
+
 test('#255 Electronegativity JSON issues: Windows paths are relative to the folder, with forward slashes', () => {
   const issues = [{ id: 'NODE_INTEGRATION_JS_CHECK', description: 'x', file: 'C:\\work\\proj\\app\\main.js', location: { line: 4 }, severity: { name: 'HIGH' } }];
   const raws = parsers.parseElectronegativity(issues, 'C:\\work\\proj');
