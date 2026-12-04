@@ -44,7 +44,8 @@
     if (status === 'draft') return t('docs.status_draft');
     return esc(status || '');
   }
-  const statusBadge = (status, testid = '') => `<span class="badge${status === 'draft' ? '' : ' docs-done'}"${testid ? ` data-testid="${testid}"` : ''}>${statusLabel(status)}</span>`;
+  // #261 `cls` adds a class and the full status as the tooltip (the editor head cuts a long status)
+  const statusBadge = (status, testid = '', cls = '') => `<span class="badge${status === 'draft' ? '' : ' docs-done'}${cls ? ` ${cls}` : ''}"${testid ? ` data-testid="${testid}"` : ''}${cls ? ` title="${statusLabel(status)}"` : ''}>${statusLabel(status)}</span>`;
 
   function itemActions(it) {
     const intent = it.docs.find((d) => d.doc === 'intent');
