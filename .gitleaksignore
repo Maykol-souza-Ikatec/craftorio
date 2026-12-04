@@ -44,6 +44,3 @@ a93079ac3758613897905365426c747a6fb805f7:test/recorder-baseline-redact-475.test.
 
 # A made-up token shape (readable "C0mmitT0ken...AbCdEf...") the #140 test feeds the onboarding log to check it is masked
 packages/engine/test/project-onboarding-analysis-log-140.test.js:generic-api-key:40
-
-# A made-up Stripe key shape (readable "abcDEF1234567890" tail) the #256 acceptance test feeds a secret finding to check the file view masks it
-fronts/analyser/test/project-security-file-view-256.test.js:stripe-access-token:44

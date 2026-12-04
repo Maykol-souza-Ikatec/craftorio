@@ -5672,7 +5672,7 @@
   "project_security.file_read_only": "Read-only",
   "project_security.file_secret_masked": "The secret's value is hidden.",
   "project_security.file_truncated": "Only the first megabyte of the file is shown.",
-  "project_security.filed_advisory":"Private security advisory: only the repository's maintainers see it",
+  "project_security.filed_advisory": "Private security advisory: only the repository's maintainers see it",
   "project_security.filed_local_public": "Local issue: the repository is public",
   "project_security.filed_local_unknown": "Local issue: the repository's visibility is unknown, so it counts as public",
   "project_security.filed_platform_internal": "Issue on the platform: the repository is internal",

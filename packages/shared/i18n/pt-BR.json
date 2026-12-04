@@ -5672,7 +5672,7 @@
   "project_security.file_read_only": "Somente leitura",
   "project_security.file_secret_masked": "O valor do segredo fica oculto.",
   "project_security.file_truncated": "Só o primeiro megabyte do arquivo aparece.",
-  "project_security.filed_advisory":"Advisory de segurança privado: só os mantenedores do repositório o veem",
+  "project_security.filed_advisory": "Advisory de segurança privado: só os mantenedores do repositório o veem",
   "project_security.filed_local_public": "Issue local: o repositório é público",
   "project_security.filed_local_unknown": "Issue local: a visibilidade do repositório é desconhecida, então conta como pública",
   "project_security.filed_platform_internal": "Issue na plataforma: o repositório é interno",

@@ -253,8 +253,8 @@ function parseOsv(report, root = '') {
 // ---- gitleaks ---------------------------------------------------------------------------------
 
 /**
- * The findings of a gitleaks scan as engine/secret-scan.js reads them: { rule, file, line, commit }.
- * @param {{ rule: string, file: string, line: number, commit: string }[]} findings
+ * The findings of a gitleaks scan as engine/secret-scan.js reads them: { rule, file, line, endLine?, commit }.
+ * @param {{ rule: string, file: string, line: number, endLine?: number, commit: string }[]} findings
  */
 function parseGitleaks(findings) {
   return (findings || []).map((f) => ({
@@ -263,6 +263,7 @@ function parseGitleaks(findings) {
     rule: String(f.rule || ''),
     file: String(f.file || ''),
     line: Number(f.line) || 0,
+    ...endOf(f.line, f.endLine),
     commit: String(f.commit || ''),
   }));
 }

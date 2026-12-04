@@ -2,9 +2,11 @@
 // projects:inputHints: what the workflow input forms prefill (detected language, local branches).
 // project:readFile (#257): a project file at an analysis's commit, for the read-only file view.
 // projects:read-file (#256, renderer readProjectFolderFile): one file inside the project's folder as it is now,
-// read-only, for the Security tab's file view.
+// read-only, for the Security tab's file view; with redact: true (a file with a secret finding) its text goes
+// through the baseline redaction (engine/redact-baseline.js).
 
 const projects = require('../../domains/project/projects');
+const { redactBaseline } = require('../../engine/redact-baseline');
 const projectInputs = require('../../domains/project/project-inputs');
 const {
   readProjectFile,
@@ -126,14 +128,16 @@ module.exports = (ctx) => [
     method: 'readProjectFolderFile',
     params: 'data',
     schema: {
-      params: args({ projectId: PROJECT_ID, file: text(4096, 'The file, relative to the project\'s folder.') }, ['projectId', 'file']),
+      params: args({ projectId: PROJECT_ID, file: text(4096, 'The file, relative to the project\'s folder.'), redact: { ...BOOL, description: 'A file with a secret finding: its text with the baseline redaction (token shapes, private key blocks).' } }, ['projectId', 'file']),
       result: shape({ text: STRING, missing: BOOL, truncated: BOOL, binary: BOOL }, ['text', 'missing', 'truncated', 'binary']),
     },
     fn: (data) => {
-      const { projectId, file } = requireObject(data, 'read-file arguments');
+      const { projectId, file, redact } = requireObject(data, 'read-file arguments');
       const p = projectOf(ctx, requireId(projectId, 'project id'));
       if (!p?.folder) throw clientError(`Unknown project: ${projectId}.`);
-      try { return readProjectFolderFile(p.folder, file); } catch (e) { throw clientError(e.message); }
+      let out;
+      try { out = readProjectFolderFile(p.folder, file); } catch (e) { throw clientError(e.message); }
+      return redact === true ? { ...out, text: redactBaseline(out.text) } : out;
     },
   },
 ];

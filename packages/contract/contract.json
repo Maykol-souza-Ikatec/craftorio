@@ -1,5 +1,5 @@
 {
- "hash": "9cf6e494b208",
+ "hash": "9fa8b9d6e99c",
  "entries": [
   {
    "send": "agents-window:agent",
@@ -12155,6 +12155,10 @@
        "type": "string",
        "maxLength": 4096,
        "description": "The file, relative to the project's folder."
+      },
+      "redact": {
+       "type": "boolean",
+       "description": "A file with a secret finding: its text with the baseline redaction (token shapes, private key blocks)."
       }
      },
      "required": [
@@ -17235,6 +17239,9 @@
          "line": {
           "type": "integer"
          },
+         "endLine": {
+          "type": "integer"
+         },
          "commit": {
           "type": "string"
          },
@@ -17530,6 +17537,9 @@
           "type": "string"
          },
          "line": {
+          "type": "integer"
+         },
+         "endLine": {
           "type": "integer"
          },
          "commit": {
@@ -17890,6 +17900,9 @@
           "type": "string"
          },
          "line": {
+          "type": "integer"
+         },
+         "endLine": {
           "type": "integer"
          },
          "commit": {
@@ -18303,6 +18316,9 @@
           "type": "string"
          },
          "line": {
+          "type": "integer"
+         },
+         "endLine": {
           "type": "integer"
          },
          "commit": {

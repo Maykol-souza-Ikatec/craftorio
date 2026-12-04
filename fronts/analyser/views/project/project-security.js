@@ -37,7 +37,7 @@
   // { id, box, tools, view, packages, error, busy, creating, toolsOpen, filter, open: Set, risk, timer, update,
   //   unselected: Map<package key, Set<finding id>>, selected: Set<finding id>, made: finding ids,
   //   installing: Set<tool id> (#196), expanded: Set<package key> (#255: the packages showing every finding),
-  //   file: the file a finding opened (#256: { file, findingId, loading, text, missing, truncated, binary, error }) }
+  //   file: the file a finding opened (#256: { file, findingId, loading, text, missing, truncated, binary, error, scrollTop }) }
   let cur = null;
   let onDataCb = null;
 
@@ -67,12 +67,14 @@
     const f = (cur.view?.findings || []).find((x) => x.id === findingId);
     if (!f?.file) return;
     const c = cur;
-    /** @type {{ file: string, findingId: string, loading: boolean, text: string, missing: boolean, error: string | null }} */
+    /** @type {{ file: string, findingId: string, loading: boolean, text: string, missing: boolean, error: string | null, scrollTop?: number }} */
     const state = { file: f.file, findingId, loading: true, text: '', missing: false, error: null };
     c.file = state;
     render();
     try {
-      const out = await api.readProjectFolderFile({ projectId: c.id, file: f.file });
+      // a file with a secret finding comes with the engine's baseline redaction, and is masked again when drawn
+      const redact = window.ProjectSecurityFile.findingsOf(c, f.file, findingId).secrets.length > 0;
+      const out = await api.readProjectFolderFile({ projectId: c.id, file: f.file, ...(redact ? { redact } : {}) });
       Object.assign(state, { text: out?.text || '', missing: !!out?.missing, truncated: !!out?.truncated, binary: !!out?.binary });
     } catch (e) {
       state.error = errMsg(e);
@@ -90,7 +92,12 @@
     // the reason being typed survives a re-render
     const typed = cur.risk ? cur.box.querySelector(`[data-psec-reason="${cur.risk.id}"]`)?.value : undefined;
     if (typed != null) cur.risk.reason = typed;
+    // #256: the open file's code keeps its scroll across a re-render (the poll, a filter, More, a risk...)
+    const code = cur.box.querySelector('.psec-file-code-box');
+    if (code && cur.file) cur.file.scrollTop = code.scrollTop;
     cur.box.innerHTML = `<section class="psec" data-testid="security-section" aria-label="${t('project.tab_security')}">${bodyHtml()}</section>`;
+    const again = cur.file?.scrollTop ? cur.box.querySelector('.psec-file-code-box') : null;
+    if (again) again.scrollTop = cur.file.scrollTop;
   }
 
   const told = (c) => onDataCb?.({ id: c.id, open: c.view?.counts?.open || 0, worst: c.view?.counts?.worst || null, ran: !!c.view?.ran });

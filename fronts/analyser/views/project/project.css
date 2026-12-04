@@ -312,6 +312,7 @@
 .psec-file-head { gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--border); }
 .psec-file-path { font-size: 13px; font-weight: 600; min-width: 0; }
 .psec-file-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(200px, 280px); }
+.psec-file-body-alone { grid-template-columns: minmax(0, 1fr); }
 .psec-file-main { min-width: 0; }
 .psec-file-note { margin: 0; padding: 10px 14px; }
 .psec-file-code-box { max-height: 420px; overflow: auto; font-family: var(--mono); font-size: 12px; line-height: 1.6; padding: 6px 0; }
@@ -319,8 +320,8 @@
 .psec-file-line { display: flex; white-space: pre; border-left: 2px solid transparent; }
 .psec-file-no { flex: 0 0 auto; min-width: 5ch; padding: 0 10px 0 6px; text-align: right; color: var(--muted); user-select: none; }
 .psec-file-code { flex: 1 0 auto; padding-right: 14px; }
-.psec-file-marked { background: rgba(250, 204, 21, .08); border-left-color: var(--yellow); }
-.psec-file-focused { background: rgba(248, 113, 113, .14); border-left-color: var(--red); }
+.psec-file-marked { background: color-mix(in srgb, var(--yellow) 8%, transparent); border-left-color: var(--yellow); }
+.psec-file-focused { background: color-mix(in srgb, var(--red) 14%, transparent); border-left-color: var(--red); }
 .psec-file-side { border-left: 1px solid var(--border); max-height: 460px; overflow: auto; }
 .psec-file-findings { list-style: none; margin: 0; padding: 0; }
 .psec-file-finding { display: grid; gap: 4px; padding: 10px 12px; border-bottom: 1px solid var(--border); font-size: 12px; }
