@@ -1,5 +1,16 @@
 # @craftorio/front-plan
 
+## 1.7.0
+
+### Minor Changes
+
+- db37f97: Documents editor (#263): the toolbar shows one highlighted primary action by the document's state. A draft or proposed document no run is writing is accepted from the screen (Accept intent / Sign off spec / Accept plan, after a confirmation, one local commit, nothing pushed); during a run's edit it is Send to review, at its approval the sign-off's Accept, and an accepted document offers the next stage (Write the spec / Write the plan / Create the issues). A disabled one says why in its tooltip, and the last stage says so. A draft intent no longer starts its writer when opened.
+
+### Patch Changes
+
+- a02c1f3: Documents editor (#264): the folder under the title and the Product Owner's "Create the epic and one issue per phase" request name the documents' real folder (`intents/<item>/` when the project keeps them in another repository, #259), and a status never shows its front matter's inline comment (`proposed # note` reads `proposed`) in the editor, the list or the Intents tab.
+- af3496e: Mockups editor, Interact mode: a screen behaves as a page inside itself. An in-page link (#id), a label, a radio, a checkbox or a <summary> keep their own click, so CSS-only tabs and sections work, while a link to another screen still follows its flow and a link elsewhere stays stopped.
+
 ## 1.6.0
 
 No changes in this release.
