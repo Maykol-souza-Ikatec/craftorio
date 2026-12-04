@@ -3,7 +3,7 @@
 // project:readFile (#257): a project file at an analysis's commit, for the read-only file view.
 // projects:read-file (#256, renderer readProjectFolderFile): one file inside the project's folder as it is now,
 // read-only, for the Security tab's file view; with redact: true (a file with a secret finding) its text goes
-// through the baseline redaction (engine/redact-baseline.js).
+// through the baseline redaction (engine/redact-baseline.js), every line kept at its number.
 
 const projects = require('../../domains/project/projects');
 const { redactBaseline } = require('../../engine/redact-baseline');

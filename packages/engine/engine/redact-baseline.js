@@ -11,8 +11,9 @@ const REDACTED = '[REDACTED]';
 
 // One pattern per line: what it matches, and what of the match it keeps (the name, the header)
 const BASELINE = [
-  // PEM private key blocks, whole; a block cut before its END line (outputs are cut at 4,000 chars) to the end
-  { name: 'pem', re: /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g, replace: REDACTED },
+  // PEM private key blocks, whole; a block cut before its END line (outputs are cut at 4,000 chars) to the end.
+  // One [REDACTED] per line of the block, its line breaks kept: every line after it keeps its number (#256)
+  { name: 'pem', re: /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g, replace: (m) => m.replace(/[^\r\n]+/g, REDACTED) },
   // `Authorization: Bearer <token>`: the scheme stays
   { name: 'bearer', re: /\b(Bearer\s+)[^\s"'\\]{8,}/gi, replace: `$1${REDACTED}` },
   // `AWS_SECRET_ACCESS_KEY=…`, `NPM_TOKEN=…`: the variable name stays
