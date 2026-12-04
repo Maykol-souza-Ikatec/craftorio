@@ -309,6 +309,15 @@ for (const [name, statuses, ev, label] of [
   });
 }
 
+// the list still names a run that ended meanwhile: opening the document from the list finds no active run
+test('#263 a draft intent opened from the list with a run that already ended: the primary is an enabled "Accept intent"', async () => {
+  const item = { runId: 'r1', runDoc: 'intent' };
+  const app = await editorApp({ statuses: { intent: 'draft' }, item, api: { listActiveRuns: async () => { delete item.runId; delete item.runDoc; return []; } } });
+  await app.click('#docs-list', { dataset: { item: ITEM, docsOpen: 'intent', run: 'r1' } });
+  await app.settle(20);
+  assert.deepEqual(primaries(app).map((p) => `${p.label}${p.disabled ? ' (disabled)' : ''}`), ['Accept intent']);
+});
+
 test('#263 a failed accept without a run shows the error and enables the primary again', async () => {
   const app = await editorApp({ statuses: { intent: 'proposed' }, api: { acceptDoc: async () => { throw new Error('repository is locked'); } } });
   await open(app, 'intent');
