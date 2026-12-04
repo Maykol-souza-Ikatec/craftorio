@@ -15,9 +15,6 @@
 // spec offers Create epic and phase issues (its list row too: the Backlog's Product Owner proposes them
 // with their mockup coverage, #670) and Start the Build (the Roadmap): nothing is filed or started
 // before that click. A Discovery card's Write a document (#649) and a Backlog issue's Enrich (#648) start their writer here too (writeDocForCard).
-// #263 the toolbar has one highlighted primary action by the document's state (primaryAction): Accept intent /
-// Sign off spec / Accept plan with no run (docs:accept without a runId, after a confirmation), Send to review
-// at the edit gate, the sign-off's Accept at the approval gate, the next stage once accepted.
 // #182 a new item (New item, writeDocForCard) is docs/work/<today>-<name>/ (DocModel.datedItem); docs-sort orders the list.
 // #671 the screens follow the spec's mockups (docs/work/2026-10-31-write-doc/images/): the list rows show their
 // SDLC stage chain and the pill of their latest document, New item is a side panel (mock-1); the
@@ -30,7 +27,7 @@
 // panel, the toolbar, the review and the sign-off markup live in docs-panels.js (DocsPanels); the Diff tab's page of a
 // change (its touched sections, docs:read-at) in docs-diff.js (DocsDiff); the sections with their
 // anchors and the reader's page in docs-page.js (DocsPage); the SDLC steps and the list's rows in
-// docs-list.js (DocsList).
+// docs-list.js (DocsList); #263 the toolbar's one primary action by the document's state in docs-primary.js (DocsPrimary).
 // #650 (spec R16) the list has two tabs: Items and Intents (docs:intents, every docs/work/<item>/intent.md
 // with its status and its link back to the maintain.md that opened it). The Maintain step reads the item's maintain.md (the incidents the Monitor and the Night watch
 // record, the post-mortems) and never starts a writer; the document's mocks run in an opaque-origin
@@ -83,8 +80,7 @@
     DocsList.applyView(docs.view);
   }
 
-  // #650 an intent opens in the editor; one a write-doc run has opens with that run. #263 a draft one no
-  // longer starts its writer: the toolbar's primary action accepts it, Edit with the writer starts one
+  // #650 an intent opens in the editor, with its write-doc run if any (#263 a draft starts no writer)
   async function openIntent(item) {
     if (docs.busy) return;
     const row = docs.intents.find((i) => i.item === item);
@@ -358,7 +354,7 @@
     const o = docs.open;
     const box = $('#docs-toolbar-box');
     if (!o || !box) return;
-    box.innerHTML = window.DocsPanels.toolbar({ tab: o.tab, lang: o.lang, translation: !!o.data?.translation, primary: primaryAction(o) });
+    box.innerHTML = window.DocsPanels.toolbar({ tab: o.tab, lang: o.lang, translation: !!o.data?.translation, primary: DocsPrimary.primaryAction(o, docs.items) });
     $('#docs-editor-body')?.classList.toggle('docs-mode-diff', o.tab === 'diff');
   }
 
@@ -717,17 +713,15 @@
       html = signoffHtml(o, g, wait);
     } else if (o.doc === 'maintain') {
       html = ''; // #650 the Monitor and the Night watch write it, no writer run
-    } else if (atLastStage(o)) {
+    } else if (DocsPrimary.atLastStage(o, docs.items)) {
       html = `<p class="muted small" data-testid="doc-last-stage">${t('docs.last_stage')}</p>`; // #263
     } else if (o.doc === 'spec' && signedOff(status)) {
-      // #263 secondary: the toolbar's Write the plan is the primary action
       html = `
         <button type="button" class="btn" data-docs-next="backlog">${t('docs.create_epic_and_phase_issues')}</button>
         <button type="button" class="btn" data-docs-next="roadmap">${t('docs.start_the_build')}</button>`;
     } else if (o.starting || o.runId) {
       html = `<p class="muted small" role="status"><span class="spinner" aria-hidden="true"></span> ${t('docs.the_writer_is_working')}</p>`;
     } else if (status !== acceptedStatus(o.doc)) {
-      // #263 secondary: the toolbar's accept is the primary action
       html = `<button type="button" class="btn" data-testid="docs-start-writer" data-docs-start>${t('docs.edit_with_the_writer')}</button>`;
     }
     box.innerHTML = html;
@@ -757,29 +751,9 @@
     } catch (e) { editorError(errMsg(e)); } finally { o.answering = false; }
   }
 
-  // #263 a document no run is writing, accepted after a confirmation: docs:accept without a runId writes
-  // its front matter (status, approver, date, both languages) and commits in the documents repository;
-  // nothing is pushed. The list (the stage strip) and the document are read again.
-  async function acceptWithoutRun() {
-    const o = docs.open;
-    if (!o || o.gate || o.runId || o.starting || o.answering) return;
-    const label = (DocsPanels.GATE[o.doc] || DocsPanels.GATE.intent).accept();
-    const message = t('docs.accept_confirm_message', { file: docFile(o.doc), status: acceptedStatus(o.doc) });
-    if (!(await confirmDialog(label, message, label, { tone: 'primary' }))) return;
-    o.answering = true;
-    renderToolbar();
-    try {
-      await api.acceptDoc(docs.projectId, o.item, o.doc);
-    } catch (e) {
-      o.answering = false;
-      renderToolbar();
-      editorError(errMsg(e));
-      return;
-    }
-    o.answering = false;
-    await refresh();
-    await reload();
-  }
+  // #263 what the primary action does (DocsPrimary.click)
+  const primaryHandlers = (o) => ({ answer: answerGate, issues: () => proposeIssues(o.item), open: (doc) => openDoc(o.item, doc, null), write: (doc) => startDoc(o.item, doc, o.title),
+    accept: () => DocsPrimary.acceptWithoutRun(o, docs.projectId, { refresh, reload, render: renderToolbar, error: editorError }) });
 
   // #671 Stop at the sign-off gate: the run stops after a confirmation (nothing is signed off)
   async function stopRun() {
@@ -805,10 +779,8 @@
     if (undo) return undoChange(undo.dataset.docsUndo);
     const reviewed = el('[data-docs-reviewed]');
     if (reviewed) return markReviewed(reviewed.dataset.docsReviewed);
-    const gate = el('[data-docs-gate]');
-    if (gate) return answerGate(gate.dataset.docsGate);
-    const primary = el('[data-docs-primary]');
-    if (primary) return onPrimary(primary.dataset.docsPrimary);
+    const primary = el('[data-docs-gate], [data-docs-primary]');
+    if (primary) return DocsPrimary.click(primary, primaryHandlers(o));
     if (el('[data-docs-stop]')) return stopRun();
     if (el('[data-docs-start]')) return startWriter();
     const next = el('[data-docs-next]');

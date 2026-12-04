@@ -297,6 +297,7 @@ const UNCHECKED = [
   'fronts/plan/views/docs/docs-list.js',
   'fronts/plan/views/docs/docs-page.js',
   'fronts/plan/views/docs/docs-panels.js',
+  'fronts/plan/views/docs/docs-primary.js',
   'fronts/plan/views/docs/docs.js',
   'fronts/plan/views/duo/duo-issue.js',
   'fronts/plan/views/duo/duo.js',
