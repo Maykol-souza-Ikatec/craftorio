@@ -25,6 +25,9 @@ function showSettingsTab(name) {
     if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   });
   document.querySelectorAll('.settings-page').forEach((p) => p.classList.toggle('hidden', p.dataset.spage !== tab));
+  // a section opens at its top, wherever the one before it was scrolled to
+  const body = document.querySelector('.settings-body');
+  if (body) body.scrollTop = 0;
   if (tab === 'agents') renderTools();
   if (tab === 'about') renderAbout();
   if (tab === 'notifications') window.PhoneGatesSettings.render();

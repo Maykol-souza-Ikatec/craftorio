@@ -10,7 +10,8 @@
 // - each setting is in its section: the page of an input, by its id or data-setting;
 // - a long description shows its first sentence, the rest behind "more" (the details.help-more after it), all of
 //   it still there;
-// - both catalogs name every section, summary, lead and menu caption.
+// - both catalogs name every section, summary, lead and menu caption;
+// - opening a section (settings.js showSettingsTab) shows it from its top, whatever the scroll of the one before.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -100,4 +101,26 @@ test('both catalogs name every section, its summary, its lead and the menu capti
     ];
     for (const key of keys) assert.notEqual(translate(key, {}, lang), key, `${lang}: ${key}`);
   }
+});
+
+// the owner's finding (2026-12-04): a section opened from the menu showed where the one before it was scrolled to
+test('opening a section from the menu shows it from its top', () => {
+  const src = fs.readFileSync(path.join(DIR, 'settings.js'), 'utf8');
+  const fn = /function showSettingsTab\(name\) \{[\s\S]*?\n\}/.exec(src);
+  assert.ok(fn, 'settings.js has showSettingsTab(name)');
+  const el = (data) => ({ dataset: data, hidden: false, attrs: {}, classList: { toggle(c, on) { if (c === 'hidden') el.last = on; } }, setAttribute(k, v) { this.attrs[k] = v; }, removeAttribute(k) { delete this.attrs[k]; } });
+  const tabs = SECTIONS.map((id) => el({ stab: id }));
+  const pages = SECTIONS.map((id) => { const p = el({ spage: id }); p.classList = { toggle: (c, on) => { p.hidden = on; } }; return p; });
+  const body = { scrollTop: 640 };
+  const sandbox = {
+    document: { querySelectorAll: (sel) => (sel === '.settings-tab' ? tabs : pages), querySelector: (sel) => (sel === '.settings-body' ? body : null) },
+    renderTools() {}, renderAbout() {}, window: { PhoneGatesSettings: { render() {} } },
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(`${fn[0]}\nshowSettingsTab('oracle');`, sandbox);
+  assert.equal(body.scrollTop, 0, 'the section starts at its top');
+  assert.deepEqual(pages.filter((p) => !p.hidden).map((p) => p.dataset.spage), ['oracle']);
+  assert.equal(tabs.find((b) => b.dataset.stab === 'oracle').attrs['aria-current'], 'page');
+  vm.runInContext("showSettingsTab('phone');", sandbox);
+  assert.deepEqual(pages.filter((p) => !p.hidden).map((p) => p.dataset.spage), ['notifications'], 'the old Phone gates tab is in Notifications');
 });
