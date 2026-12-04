@@ -6501,7 +6501,7 @@
   "releases_screen.scope": "Composição do escopo",
   "releases_screen.shipped": "Entregues",
   "releases_screen.show_on_map": "Ver no mapa",
-  "releases_screen.simulated": "Simulada (modo desenvolvedor)",
+  "releases_screen.simulated": "Simulada",
   "releases_screen.since": "desde {date}",
   "releases_screen.stable_from_candidates": "Sugerida a partir das issues das candidatas desde a estável.",
   "releases_screen.stable_latest": "● Estável v{version} · Mais recente",

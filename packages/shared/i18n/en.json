@@ -6501,7 +6501,7 @@
   "releases_screen.scope": "Scope",
   "releases_screen.shipped": "Shipped",
   "releases_screen.show_on_map": "Show on the map",
-  "releases_screen.simulated": "Simulated (Developer mode)",
+  "releases_screen.simulated": "Simulated",
   "releases_screen.since": "since {date}",
   "releases_screen.stable_from_candidates": "Suggested from the issues of the candidates since the stable.",
   "releases_screen.stable_latest": "● Stable v{version} · Latest",

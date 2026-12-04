@@ -385,6 +385,7 @@ module.exports = {
   // #489: a project without release candidates refuses a Hold and a promotion (nothing is tagged)
   'releases:hold': { setup: project, arg: ({ projectId }) => ({ projectId, tag: 'v1.0.0-rc.1' }), status: 400, invalid: BAD_PROJECT },
   'releases:list': { arg: {}, invalid: BAD_PROJECT },
+  'releases:overview': { arg: {}, invalid: BAD_PROJECT },
   'releases:promote': { setup: project, arg: ({ projectId }) => ({ projectId, commit: 'ffffffff' }), status: 400, invalid: BAD_PROJECT },
   'releases:notes': { setup: project, arg: ({ projectId }) => ({ projectId, notes: 'Contract notes.' }), invalid: BAD_PROJECT },
   'roadmap:clear': { setup: project, arg: ({ projectId }) => ({ projectId }), invalid: BAD_PROJECT },

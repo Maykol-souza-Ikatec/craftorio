@@ -26,8 +26,8 @@
   /** @type {{ data: any, flow: string | null, flowPicked?: string, filter: string, notesTab: string, page: string, base: string | null, target: string | null, useMock: boolean, open: Record<string, string>, summaries: Record<string, string>, summaryErrors: Record<string, string>, promote: any, busy: boolean, version: string | null, loadedKey: string }} */
   const lab = { data: null, flow: null, filter: 'all', notesTab: 'preview', page: 'main', base: null, target: null, useMock: false, open: {}, summaries: {}, summaryErrors: {}, promote: null, busy: false, version: null, loadedKey: '' };
   // the prototype's switches (the flow, the mock) only in Developer mode
-  const devMode = () => typeof developerMode === 'function' && developerMode();
-  const source = () => (lab.useMock && devMode() ? window.ReleasesMock : window.ReleasesSource);
+  const developerOn = () => typeof developerMode === 'function' && developerMode();
+  const source = () => (lab.useMock && developerOn() ? window.ReleasesMock : window.ReleasesSource);
   const dash = '—';
   const BUMPS = ['patch', 'minor', 'major'];
   // a version as shown: one leading "v" (a recorded "v1.6.0" never becomes "vv1.6.0")
@@ -62,7 +62,7 @@
         ${d.stable ? `<span class="rl-chip rl-green rl-lg" data-testid="rl-stable">${t('releases_screen.stable_latest', { version: esc(d.stable.version) })}</span>` : ''}
         ${mockBtn(t('releases_screen.project_map'), 'map', '', d.releases[0]?.tag || '')}
       </div>
-      ${devMode() ? `<div class="rl-flowbar" role="group" aria-label="${t('releases_screen.flow_mock_label')}">
+      ${developerOn() ? `<div class="rl-flowbar" role="group" aria-label="${t('releases_screen.flow_mock_label')}">
         <span class="muted small">${t('releases_screen.flow_mock_label')}</span>
         <div class="rl-segs" data-testid="rl-flows">${flows}</div>
         <span class="muted small">${t('releases_screen.flow_mock_hint')}</span>
@@ -400,8 +400,9 @@
 
   function compareHtml() {
     const d = lab.data;
-    const options = (sel) => [...d.releases.map((r) => [r.id, `v${r.version} · ${dateOf(r.date)}`]), [NEXT, t('releases_screen.next_unreleased')]]
-      .map(([id, label]) => `<option value="${esc(id)}"${id === sel ? ' selected' : ''}>${esc(label)}</option>`).join('');
+    // the releases and the next one, as the app's select builds it (select.js, #383)
+    const choices = [...d.releases.map((r) => [r.id, r.product ? r.name : `${vname(r.version)} · ${dateOf(r.date)}`]), [NEXT, t('releases_screen.next_unreleased')]];
+    const pick = (id, side, value) => window.Select.markup(`id="${id}" data-rl-side="${side}"`, choices, value);
     const a = sideOf(lab.base);
     const b = sideOf(lab.target);
     const delta = (x, y, fmt = num) => (x == null || y == null ? '—' : `${y - x >= 0 ? '+' : '−'}${fmt(Math.abs(y - x))}`);
@@ -425,9 +426,9 @@
         <button type="button" class="btn sm ghost rl-back" data-rl-back>${t('releases_screen.back')}</button>
         <div class="rl-row rl-wrap rl-end">
           <div class="rl-grow1"><h1>${t('releases_screen.compare_title')}</h1><p class="muted small">${t('releases_screen.compare_subtitle')}</p></div>
-          <div class="field"><label for="rel-base">${t('releases_screen.base')}</label><select id="rel-base" data-rl-side="base">${options(lab.base)}</select></div>
+          <div class="field"><label for="rel-base">${t('releases_screen.base')}</label>${pick('rel-base', 'base', lab.base)}</div>
           <button type="button" class="btn sm" data-rl-swap aria-label="${t('releases_screen.swap')}" title="${t('releases_screen.swap')}">⇄</button>
-          <div class="field"><label for="rel-target">${t('releases_screen.target')}</label><select id="rel-target" data-rl-side="target">${options(lab.target)}</select></div>
+          <div class="field"><label for="rel-target">${t('releases_screen.target')}</label>${pick('rel-target', 'target', lab.target)}</div>
         </div>
         <section class="rl-card rl-table rl-cmp" data-testid="rl-compare-table">
           <div class="rl-tr rl-th"><span>${t('releases_screen.indicator')}</span><span>${esc(a.label)}</span><span>${esc(b.label)}</span><span class="rl-num">${t('releases_screen.difference')}</span></div>
@@ -457,7 +458,7 @@
   function render() {
     const box = $('#rel-body');
     const d = lab.data;
-    if (!d) { box.innerHTML = `${devMode() ? `<div class="rl-flowbar">${dataSwitchHtml()}</div>` : ''}<div class="empty-state"><b>${t('releases_screen.no_data')}</b></div>`; return; }
+    if (!d) { box.innerHTML = `${developerOn() ? `<div class="rl-flowbar">${dataSwitchHtml()}</div>` : ''}<div class="empty-state"><b>${t('releases_screen.no_data')}</b></div>`; return; }
     const known = (id) => id === NEXT || d.releases.some((r) => r.id === id);
     if (lab.page === 'compare' && known(lab.base) && known(lab.target)) { box.innerHTML = compareHtml(); return; }
     lab.page = 'main';
@@ -482,7 +483,7 @@
   async function refresh() {
     try {
       lab.data = await load();
-      lab.flow = (devMode() && lab.flowPicked) || lab.data.flow;
+      lab.flow = (developerOn() && lab.flowPicked) || lab.data.flow;
     } catch (e) {
       lab.data = null;
       showToast(t('releases_screen.no_data'), errMsg(e));
