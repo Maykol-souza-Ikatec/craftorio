@@ -1,11 +1,13 @@
 // #489 the promotion dialog of the Releases screen (fronts/build/views/releases/releases.js): "Promote
 // to stable" opens it with the suggested stable version (editable) and the version the rc was built
 // with; Promote calls api.promoteRelease(projectId, commit, version); a refusal is shown in the
-// dialog, which stays open. The page is the real one (test/renderer-app-harness.js).
+// dialog, which stays open. The page is the real one (test/renderer-app-harness.js); #270: its data is
+// releases:overview (./releases-overview-stub.js), where the candidate carries the stable version suggested for it.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const H = require('./roadmap-status-helpers');
 const { loadApp } = require('@craftorio/ui-kit/test/renderer-app-harness');
+const { releasesApi } = require('./releases-overview-stub');
 
 const candidate = (tag, commit, runId, number, title) => ({ tag, commit, date: '2026-10-13T10:00:00.000Z', runId, issues: [{ number, title }], held: false });
 const DATA = {
@@ -22,7 +24,7 @@ const DATA = {
 };
 
 async function openPromote(promoteRelease = async () => DATA) {
-  const app = loadApp({ api: { listReleases: async () => DATA, holdCandidate: async () => DATA, promoteRelease } });
+  const app = loadApp({ api: releasesApi(DATA, { holdCandidate: async () => DATA, promoteRelease }) });
   await app.boot();
   app.sandbox.CurrentProject.get = () => 'p1'; // the project picked in the sidebar
   app.run("showView('releases')");

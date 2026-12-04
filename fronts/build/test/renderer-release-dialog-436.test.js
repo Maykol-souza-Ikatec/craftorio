@@ -19,6 +19,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const H = require('./roadmap-status-helpers');
 const { loadApp } = require('@craftorio/ui-kit/test/renderer-app-harness');
+const { releasesApi } = require('./releases-overview-stub');
 
 // releases:list: the history (newest first) plus, here, one release that has not shipped
 const shipped = (version, date, issues) => ({ version, tag: version, date, issues: Array.from({ length: issues }, (_, k) => ({ number: 100 + k, title: `Issue ${100 + k}` })), runs: [], cost: 1 });
@@ -130,7 +131,7 @@ test('#436 cut line dialog: "Suggest version" fills the name field with the sugg
 const NEXT = { issues: [{ number: 330, title: 'Fix the alert', labels: ['bug'] }, { number: 331, title: 'Fix the bar', labels: ['bug'] }], commits: 2, runs: [], notes: '' };
 
 async function showReleases(releases = RELEASES) {
-  const app = loadApp({ api: { listReleases: async () => ({ projectId: 'p1', releases, next: NEXT, line: null, run: null }) } });
+  const app = loadApp({ api: releasesApi({ projectId: 'p1', releases, next: NEXT, line: null, run: null }) });
   await app.boot();
   app.run("showView('releases')");
   await app.settle(20);

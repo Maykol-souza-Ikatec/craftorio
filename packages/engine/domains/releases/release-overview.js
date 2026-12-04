@@ -1,5 +1,5 @@
 // @ts-check
-// Release overview (proto/2, the redesigned Releases screen, fronts/build/views/releases-lab/): what the
+// Release overview (#270, the Releases screen, fronts/build/views/releases/): what the
 // screen draws, built from what the engine already keeps. Pure but for readCodeBetweenTags, which reads git
 // through the git(args, cwd) it is given; no files, no clock: the service
 // (packages/engine/service/areas/releases.js `releasesOverview`) reads the project, its releases:list,
@@ -170,6 +170,8 @@ function releaseOf(r, code) {
     tests: { unit: suite(r.tests?.unit), e2e: suite(r.tests?.e2e) },
     code: (r.tag && code?.[r.tag]) || null,
     notes: String(r.notes || ''), summary: !!r.summary,
+    // #46: another product's release (never the latest); #489: the release candidate a stable came from
+    product: r.product || null, rc: r.rc || null, status: r.status || null,
   };
 }
 
@@ -244,15 +246,17 @@ function flowsOf({ list, roadmap, next, shipped, now }) {
 }
 
 /**
- * What the redesigned Releases screen draws (the shapes of fronts/build/views/releases-lab/releases-mock.js).
+ * What the redesigned Releases screen draws (the shapes of fronts/build/views/releases/releases-mock.js).
  * @param {{ list?: any, project?: any, roadmap?: any, code?: Record<string, any>, now?: number }} [o]
  */
 function buildOverview({ list, project = null, roadmap = null, code = {}, now = Date.now() } = {}) {
-  const shipped = (list?.releases || []).filter((r) => !r.product).map((r) => releaseOf(r, code));
+  // every release, newest first; the main product's ones (#46) make the latest, the indicators and the flows
+  const all = (list?.releases || []).map((r) => releaseOf(r, code));
+  const shipped = all.filter((r) => !r.product && (!r.status || r.status === 'shipped'));
   if (shipped[0]) shipped[0].latest = true;
   const next = list ? nextOf(list) : null;
   // the last version as it was recorded (a leading "v" kept for the suggestion)
-  if (next) next.version = versionOf(next, String((list.releases || []).find((r) => !r.product)?.version || ''), list.next?.version || list.line?.name || '');
+  if (next) next.version = versionOf(next, String((list.releases || []).find((r) => !r.product && (!r.status || r.status === 'shipped'))?.version || ''), list.next?.version || list.line?.name || '');
   return {
     projectId: list?.projectId || null,
     mock: false,
@@ -261,8 +265,10 @@ function buildOverview({ list, project = null, roadmap = null, code = {}, now = 
     kpis: kpisOf(next, shipped, now),
     next,
     run: list?.run || null,
+    // #489: the stable version releases:list suggests for a promotion (the candidates' own `stable` first)
+    promoteVersion: list?.stable?.version || null,
     flows: flowsOf({ list: list || {}, roadmap, next, shipped, now }),
-    releases: shipped,
+    releases: all,
   };
 }
 

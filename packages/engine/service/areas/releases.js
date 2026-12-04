@@ -16,7 +16,7 @@
 // `promoteRelease` tags a candidate's commit as the stable release (only the tag is pushed; nothing
 // in simulation); `releaseTrain` is the night's end (packages/engine/service/channels/nightwatch.js): the last
 // candidate is promoted, proposed or held (night.decideReleaseTrain).
-// proto/2: `releasesOverview` is what the redesigned Releases screen draws (domains/releases/release-overview.js):
+// #270: `releasesOverview` is what the Releases screen draws (domains/releases/release-overview.js):
 // releases:list with the project's release flow, its roadmap's release waiting and the code between the tags.
 // #46: in a project whose repository declares products, all of it is the main product's (the one tagged
 // vX.Y.Z, releases.mainProduct): the screen and the cut line start its release. Another product's shipped
@@ -113,7 +113,7 @@ module.exports = (ctx) => {
     };
   }
 
-  // proto/2: what the redesigned Releases screen draws → release-overview.js buildOverview's shape
+  // #270: what the Releases screen draws → release-overview.js buildOverview's shape
   async function releasesOverview({ projectId } = {}) {
     const list = listReleases({ projectId });
     if (!list.projectId) return buildOverview({ list: { ...list, projectId: null } });

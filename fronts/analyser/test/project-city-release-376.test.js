@@ -181,7 +181,7 @@ function pageMarkup(app) {
 }
 
 async function showMapButtons() {
-  const app = loadApp({ api: { listReleases: async () => RELEASES } });
+  const app = loadApp({ api: require('../../build/test/releases-overview-stub').releasesApi(RELEASES) });
   await app.boot();
   app.run("showView('releases')");
   await app.settle(20);

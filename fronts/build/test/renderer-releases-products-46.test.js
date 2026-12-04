@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const H = require('./roadmap-status-helpers');
 const { loadApp, text } = require('@craftorio/ui-kit/test/renderer-app-harness');
+const { releasesApi } = require('./releases-overview-stub');
 
 const release = (version, date, more = {}) => ({ version, tag: version, date, issues: [], runs: 1, cost: 1, status: 'shipped', ...more });
 const DATA = {
@@ -21,7 +22,7 @@ const DATA = {
 
 // the Releases screen with these releases: how many rows it lists, and the tags of the rows with the badge
 async function shown(releases) {
-  const app = loadApp({ api: { listReleases: async () => ({ ...DATA, releases }) } });
+  const app = loadApp({ api: releasesApi({ ...DATA, releases }) });
   await app.boot();
   app.run("showView('releases')");
   await app.settle(20);

@@ -1,5 +1,5 @@
 {
- "hash": "448c78a029dd",
+ "hash": "61eef417b859",
  "entries": [
   {
    "send": "agents-window:agent",
@@ -15278,6 +15278,7 @@
        ]
       },
       "run": {},
+      "promoteVersion": {},
       "flows": {
        "type": "object"
       },

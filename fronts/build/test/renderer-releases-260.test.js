@@ -1,4 +1,4 @@
-// Releases (#260) in the UI: a Releases screen (Code & Build › Releases, between Roadmap and
+// Releases (#260; redesigned in #270, its data releases:overview, ./releases-overview-stub.js) in the UI: a Releases screen (Code & Build › Releases, between Roadmap and
 // Sessions) lists the releases (version, date, issues, runs, cost, test results, notes) and the next
 // release, whose notes are editable before Ship; the Roadmap shows a cut line ("Release here" with
 // its name) after a stage carrying `release: { name }`, and none without one.
@@ -15,6 +15,7 @@ const pageFileOf = (rel) => require('../../../scripts/source-tree').pageFile(pat
 const vm = require('vm');
 const { withI18n } = require('@craftorio/shared/test/i18n-sandbox.js');
 const { loadApp, navEntries, text } = require('@craftorio/ui-kit/test/renderer-app-harness');
+const { releasesApi } = require('./releases-overview-stub');
 
 const NAV_GROUPS = pageFileOf('nav-groups.js');
 const navGroups = () => {
@@ -65,7 +66,7 @@ function block(html, testid) {
 }
 
 async function showReleases() {
-  const app = loadApp({ api: { listReleases: async () => RELEASES } });
+  const app = loadApp({ api: releasesApi(RELEASES) });
   await app.boot();
   assert.ok(app.defs.has('releases'), 'a view registered under the id "releases"');
   app.run("showView('releases')");
@@ -74,24 +75,31 @@ async function showReleases() {
   return app;
 }
 
-test('the Releases screen lists a release with its version and its issues (#260)', async () => {
+// #270: a release's card, from its data-testid to the end of the card
+const card = (html, testid) => { const at = html.indexOf(`data-testid="${testid}"`); return at < 0 ? null : html.slice(at, html.indexOf('</article>', at)); };
+
+test('the Releases screen lists a release with its version and its issues (#260, #270)', async () => {
   const app = await showReleases();
-  assert.ok(app.callsTo('listReleases').length > 0, 'the screen asked for the releases');
-  const row = block(pageMarkup(app), 'release-row');
+  assert.ok(app.callsTo('releasesOverview').length > 0, 'the screen asked for the releases (releases:overview)');
+  const row = card(pageMarkup(app), 'release-row');
   assert.ok(row, 'a release row (data-testid="release-row")');
   assert.ok(text(row).includes('v1.2.0'), `the row shows the version: ${text(row)}`);
-  assert.ok(text(row).includes('#12'), `the row shows its issues: ${text(row)}`);
+  // #270: the issues are behind the card's "1 issue" button, which lists them in place
+  assert.ok(text(row).includes('1 issue'), `the row counts its issues: ${text(row)}`);
 });
 
 test('the Releases screen shows the next release with its issues (#260)', async () => {
   const app = await showReleases();
-  const next = block(pageMarkup(app), 'release-next');
+  const html = pageMarkup(app);
+  const at = html.indexOf('data-testid="release-next"');
+  const next = at < 0 ? null : html.slice(at, html.indexOf('</section>', at));
   assert.ok(next, 'the next release (data-testid="release-next")');
   assert.ok(text(next).includes('Refund a failed payment'), `the next release shows its issues: ${text(next)}`);
 });
 
-test('the next release\'s notes are editable in a textarea before Ship (#260)', async () => {
+test('the next release\'s notes are editable in a textarea before Ship (#260; #270: the Edit tab)', async () => {
   const app = await showReleases();
+  await app.click('[data-rl-notes-tab="edit"]', { attrs: { 'data-rl-notes-tab': 'edit' }, dataset: { rlNotesTab: 'edit' }, within: ['#rel-body'] });
   const markup = pageMarkup(app);
   const tag = /<textarea\b[^>]*data-testid="release-notes"[^>]*>/.exec(markup);
   const made = app.created.find((el) => el.tagName === 'TEXTAREA' && el.attrs['data-testid'] === 'release-notes');

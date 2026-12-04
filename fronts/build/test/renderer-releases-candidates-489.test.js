@@ -1,4 +1,5 @@
-// #489 the Releases screen's release candidates (fronts/build/views/releases/releases.js):
+// #489 the Releases screen's release candidates (fronts/build/views/releases/releases.js; #270: its data is
+// releases:overview, ./releases-overview-stub.js builds it from these releases:list fixtures):
 // acceptance tests written before the code. The page is the real one (test/renderer-app-harness.js,
 // as test/renderer-releases-260.test.js and test/renderer-release-dialog-436.test.js do).
 // Contract for the developer:
@@ -12,6 +13,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const H = require('./roadmap-status-helpers');
 const { loadApp, text } = require('@craftorio/ui-kit/test/renderer-app-harness');
+const { releasesApi } = require('./releases-overview-stub');
 
 const candidate = (tag, commit, runId, number, title) => ({ tag, commit, date: '2026-10-13T10:00:00.000Z', runId, issues: [{ number, title }], held: false });
 const DATA = {
@@ -27,7 +29,7 @@ const DATA = {
 };
 
 async function showReleases() {
-  const app = loadApp({ api: { listReleases: async () => DATA, holdCandidate: async () => DATA, promoteRelease: async () => DATA } });
+  const app = loadApp({ api: releasesApi(DATA, { holdCandidate: async () => DATA, promoteRelease: async () => DATA }) });
   await app.boot();
   app.run("showView('releases')");
   await app.settle(20);

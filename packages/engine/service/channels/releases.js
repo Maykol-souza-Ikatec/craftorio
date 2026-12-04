@@ -19,14 +19,14 @@ const {
 
 const VERSION = nullable(text(100));
 const TAG = text(200);
-const OVERVIEW = shape({ projectId: nullable(PROJECT_ID), mock: ANY, flow: STRING, stable: ANY, kpis: listOf(OBJECT), next: nullable(OBJECT), run: ANY, flows: OBJECT, releases: listOf(OBJECT) }, ['flow', 'kpis', 'flows', 'releases']);
+const OVERVIEW = shape({ projectId: nullable(PROJECT_ID), mock: ANY, flow: STRING, stable: ANY, kpis: listOf(OBJECT), next: nullable(OBJECT), run: ANY, promoteVersion: ANY, flows: OBJECT, releases: listOf(OBJECT) }, ['flow', 'kpis', 'flows', 'releases']);
 const RELEASES = shape({ projectId: nullable(PROJECT_ID), releases: listOf(OBJECT), next: nullable(OBJECT), line: ANY, run: nullable(OBJECT), candidates: listOf(OBJECT), stable: ANY }, ['releases']);
 
 module.exports = (ctx) => [
   // → { projectId, releases (newest first), next: { version, issues, runs, commits, cost, notes, generated }, line, run };
   // without a project, an empty history
   { channel: 'releases:list', method: 'listReleases', params: ['projectId'], schema: { params: args({ projectId: orNone(PROJECT_ID) }), result: RELEASES }, fn: (opts) => ctx.listReleases(opts) },
-  // proto/2: what the redesigned Releases screen draws (packages/engine/domains/releases/release-overview.js) → { projectId,
+  // #270: what the Releases screen draws (packages/engine/domains/releases/release-overview.js) → { projectId,
   // flow, stable, kpis, next (issues with kind/area/cost, version with its reason, notes, readiness), run, flows
   // (milestone: the roadmap's release waiting; rc_stable: the candidates; per_merge, train), releases (with the code between tags) }
   { channel: 'releases:overview', method: 'releasesOverview', params: ['projectId'], schema: { params: args({ projectId: orNone(PROJECT_ID) }), result: OVERVIEW }, fn: (opts) => ctx.releasesOverview(opts) },

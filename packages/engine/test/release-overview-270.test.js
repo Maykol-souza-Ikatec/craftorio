@@ -1,4 +1,4 @@
-// proto/2: packages/engine/domains/releases/release-overview.js, the data of the redesigned Releases
+// #270: packages/engine/domains/releases/release-overview.js, the data of the Releases
 // screen built from releases:list, the project, its roadmap and the code between the tags.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -73,9 +73,9 @@ test('the next release: issues with their facts and run cost, the version and it
   assert.deepEqual(o.next.readiness[0].params, { done: 2, total: 3 });
 });
 
-test('shipped releases: the main product only, newest first, kinds, areas, tests and code', () => {
+test('shipped releases: newest first, another product never the latest (#46), kinds, areas, tests and code', () => {
   const o = buildOverview({ list: list(), now: NOW, code: { 'v1.6.0': { commits: 7, files: 48, added: 913, removed: 151, folders: [] } } });
-  assert.deepEqual(o.releases.map((r) => [r.id, !!r.latest]), [['v1.6.0', true], ['v1.5.0', false]]);
+  assert.deepEqual(o.releases.map((r) => [r.id, !!r.latest, r.product]), [['v1.6.0', true, null], ['v1.5.0', false, null], ['other-1', false, 'docs']]);
   assert.deepEqual(o.stable, { version: '1.6.0', date: '2026-12-03T19:37:55.766Z' });
   const r = o.releases[1];
   assert.deepEqual(r.kinds, { bug: 1, enhancement: 1, security: 1 });
@@ -125,7 +125,7 @@ test('a project with nothing shipped yet', () => {
   assert.equal(o.kpis[0].value, null);
 });
 
-// ---- review fixes (proto/2 code review) ------------------------------------------------------------
+// ---- the code review's cases (#270) ------------------------------------------------------------
 const { codeStatsOf, readCodeBetweenTags } = require('../domains/releases/release-overview');
 const { validateSchema } = require('@craftorio/shared/json-schema');
 const releasesDomain = require('../domains/releases/releases');

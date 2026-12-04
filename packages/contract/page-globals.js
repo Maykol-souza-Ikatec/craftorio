@@ -107,8 +107,8 @@ var api;
 /** @type {PageFunction} */ var ProjectWizardWorkModel;
 /** @type {PageFunction} */ var refreshBacklog;
 /** @type {PageObject} */ var ReleaseName;
-/** @type {PageObject} */ var ReleasesMock; // proto/2: fronts/build/views/releases-lab/releases-mock.js
-/** @type {PageObject} */ var ReleasesSource; // proto/2: fronts/build/views/releases-lab/releases-source.js
+/** @type {PageObject} */ var ReleasesMock; // fronts/build/views/releases/releases-mock.js (#270)
+/** @type {PageObject} */ var ReleasesSource; // fronts/build/views/releases/releases-source.js (#270)
 /** @type {PageFunction} */ var renderSupervisorFab;
 /** @type {PageObject} */ var RoadmapBaseNotice;
 /** @type {PageObject} */ var RoadmapMergeWait;

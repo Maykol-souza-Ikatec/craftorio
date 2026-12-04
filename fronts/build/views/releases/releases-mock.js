@@ -1,10 +1,9 @@
 // @ts-check
-// Releases LAB (proto/2): the screen's data, mocked (window.ReleasesMock). The view (releases-lab.js) reads
-// everything through window.ReleasesSource (releases-source.js: the engine's releases:overview, built by
-// packages/engine/domains/releases/release-overview.js in these same shapes) and shows this mock when its
-// "Data" switch says so, or when the engine has no releases:overview. Values come from the craftorio project on 2026-12-03 (releases:list,
-// git between the tags); what the engine does not have yet (roadmap progress of a release, the train,
-// candidates of the rc flow) is marked `example: true` so the screen can say so.
+// Releases screen (#270): its data mocked (window.ReleasesMock), for Developer mode's "Mock" only, to
+// see every release flow. The view (releases.js) reads window.ReleasesSource (releases-source.js: the
+// engine's releases:overview, built by packages/engine/domains/releases/release-overview.js in these same
+// shapes). Values come from the craftorio project on 2026-12-03; what the engine does not keep (the train,
+// a per-merge release) is marked `example: true`.
 //
 // Shapes (all money in USD, dates ISO 8601):
 //   load(projectId) → {
