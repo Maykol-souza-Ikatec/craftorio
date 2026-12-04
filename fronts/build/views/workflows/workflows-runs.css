@@ -1,0 +1,140 @@
+/* Workflows › Runs (views/workflows/workflows-runs.js): the runs screen. Colours and radius from the
+   :root tokens of style.css; every class carries the rnb- prefix. */
+.rnb-body { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.rnb-head-actions { gap: 8px; align-items: center; flex-wrap: nowrap; }
+.rnb-head-actions > * { flex: none; white-space: nowrap; }
+.rnb-ok { color: var(--green); }
+.rnb-bad { color: var(--red); }
+.rnb-warn { color: var(--orange); }
+
+/* summary strip, like the Roadmap's meters */
+.rnb-summary { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; padding: 12px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); }
+.rnb-kpi { background: var(--panel-2); border-radius: var(--radius); padding: 12px 14px; min-width: 0; min-height: 96px; }
+.rnb-kpi-warn { box-shadow: inset 0 0 0 1px rgba(217, 164, 65, .45); }
+.rnb-kpi-warn .rnb-kpi-head { color: var(--amber); }
+.rnb-kpi-warn .rnb-kpi-big { color: var(--yellow); }
+.rnb-kpi-head, .rnb-kpi-foot { color: var(--muted); font-size: 12px; }
+.rnb-kpi-big { font-size: 22px; font-weight: 700; margin: 6px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rnb-kpi-big small { font-size: 13px; font-weight: 600; }
+.rnb-kpi-foot { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rnb-bar { height: 6px; border-radius: 3px; background: rgba(248, 113, 113, .3); overflow: hidden; margin-bottom: 6px; }
+.rnb-bar span { display: block; height: 100%; background: var(--green); }
+
+/* needs you */
+.rnb-attention { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border: 1px solid rgba(217, 164, 65, .45); background: rgba(217, 164, 65, .07); border-radius: var(--radius); min-width: 0; }
+.rnb-attention-badge { flex: none; font-size: 12px; font-weight: 700; color: var(--yellow); padding: 3px 10px; border-radius: 99px; border: 1px solid rgba(217, 164, 65, .45); }
+.rnb-attention-text { flex: 1; min-width: 0; font-size: 13px; }
+.rnb-attention .btn { flex: none; }
+
+/* toolbar */
+.rnb-toolbar { display: flex; flex-direction: column; gap: 10px; }
+.rnb-toolbar-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.rnb-toolbar-row select { width: auto; min-width: 150px; }
+.rnb-chip b { margin-left: 4px; }
+.rnb-chip-waiting { color: var(--yellow); }
+.rnb-chip-success { color: var(--green); }
+.rnb-chip-failed { color: var(--red); }
+.rnb-search { width: 300px; }
+
+/* cards and tables */
+.rnb-card { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; min-width: 0; }
+.rnb-card-head { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--border); }
+.rnb-empty { padding: 20px 16px; margin: 16px; }
+.rnb-head { height: 34px; border-bottom: 1px solid var(--border); font-size: 11px; letter-spacing: .04em; white-space: nowrap; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+.rnb-row { border-bottom: 1px solid var(--border); cursor: pointer; }
+.rnb-row:last-child { border-bottom: 0; }
+.rnb-row:hover { background: var(--panel-2); }
+.rnb-row:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
+.rnb-row-selected { background: rgba(124, 156, 255, .1); box-shadow: inset 3px 0 0 var(--accent); }
+.rnb-row-waiting { background: rgba(217, 164, 65, .07); }
+.rnb-row-parent { background: var(--panel-2); }
+.rnb-grid-run { display: grid; column-gap: 8px; align-items: center; padding: 0 16px; }
+.rnb-grid-run.rnb-row { min-height: 76px; }
+.rnb-grid-done { display: grid; grid-template-columns: 110px minmax(160px, 1fr) 92px 80px 76px 136px; column-gap: 10px; align-items: center; padding: 0 16px; }
+.rnb-grid-done.rnb-row { min-height: 62px; }
+.rnb-c { display: flex; justify-content: center; text-align: center; }
+.rnb-title { font-size: 14px; display: flex; align-items: center; gap: 4px; }
+.rnb-title b { overflow: hidden; text-overflow: ellipsis; }
+.rnb-meta { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; min-width: 0; }
+.rnb-sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
+.rnb-tag { flex: none; font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 99px; border: 1px solid var(--border); background: var(--panel-2); }
+.rnb-tag-origin { color: var(--purple); }
+.rnb-child { padding-left: 16px; border-left: 2px solid var(--border); }
+.rnb-fold { flex: none; width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; border: 0; background: none; color: var(--muted); cursor: pointer; padding: 0; border-radius: 4px; }
+.rnb-fold svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.4; transition: transform .15s; }
+.rnb-fold.open svg { transform: rotate(90deg); }
+.rnb-caret { color: var(--muted); display: inline-flex; }
+.rnb-caret svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.2; }
+
+/* steps */
+.rnb-dot { width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--check-border); display: inline-flex; align-items: center; justify-content: center; flex: none; box-sizing: border-box; }
+.rnb-dot svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 3; }
+.rnb-dot.sm { width: 12px; height: 12px; border-width: 2px; }
+.rnb-dot.ok { border-color: var(--green); color: var(--green); }
+.rnb-dot.bad { border-color: var(--red); color: var(--red); }
+.rnb-dot.live { border-color: var(--accent); background: rgba(124, 156, 255, .25); }
+.rnb-step-skip { color: var(--check-border); }
+.rnb-mini { display: inline-flex; gap: 3px; }
+.rnb-result { text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rnb-result .link-btn { white-space: nowrap; text-align: left; padding: 0; }
+.rnb-segs { display: inline-flex; gap: 2px; width: 64px; height: 8px; border-radius: 4px; overflow: hidden; }
+.rnb-seg { flex: 1; background: var(--check-border); }
+.rnb-seg-success { background: var(--green); }
+.rnb-seg-failed { background: var(--red); }
+
+/* progress ring */
+.rnb-progress { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.rnb-ring { --c: var(--accent); flex: none; width: 38px; height: 38px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font: 600 11px var(--mono);
+  background: radial-gradient(closest-side, var(--panel) 76%, transparent 78%), conic-gradient(var(--c) calc(var(--p) * 1%), var(--border) 0); }
+.rnb-ring.warn { --c: var(--amber); }
+.rnb-progress-text { font-size: 12px; color: var(--muted); line-height: 1.4; white-space: nowrap; }
+
+/* finished + detail */
+.rnb-split { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 18px; align-items: start; }
+.rnb-day { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--border); color: var(--muted); font-size: 12px; }
+.rnb-day b { color: var(--text); }
+.rnb-day .link-btn { margin-left: auto; }
+.rnb-detail { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.rnb-detail-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.rnb-detail-title { margin: 0; font-size: 17px; text-transform: none; letter-spacing: normal; line-height: 1.35; }
+.rnb-kvs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.rnb-kv { background: var(--panel-2); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; }
+.rnb-lbl { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+.rnb-timeline { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; font-size: 13px; }
+.rnb-tl { display: flex; gap: 10px; align-items: flex-start; }
+.rnb-tl-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.rnb-tl-sub.rnb-bad { color: var(--red); }
+.rnb-log { margin: 6px 0 0; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 8px; font: 11px/1.5 var(--mono); white-space: pre-wrap; color: var(--text); }
+.rnb-detail-actions { display: flex; gap: 8px; }
+.rnb-detail-actions .btn.primary { flex: 1; }
+
+/* one lane per workflow in progress (the Roadmap's), its stations as columns */
+.rnb-lane + .rnb-lane { border-top: 1px solid var(--border); }
+.rnb-lane-head { display: flex; align-items: center; gap: 10px; padding: 10px 16px 0; }
+.rnb-dot.stop { border-color: var(--muted); background: rgba(138, 145, 163, .25); }
+.rnb-link { white-space: nowrap; }
+.rnb-detail-sub { margin-top: -8px; }
+.rnb-day-open { border-top: 1px solid var(--border); background: var(--panel-2); }
+.rnb-seg-running, .rnb-seg-waiting { background: var(--accent); }
+.rnb-nowrap { white-space: nowrap; }
+.rnb-head .rnb-c { justify-content: center; overflow: hidden; text-overflow: ellipsis; display: block; }
+
+/* each run is the run lists' .pr-run / .pr-row (run-list.js: its card, its tests' locators), drawn as this screen's row */
+.rnb-run.pr-run { background: none; border: 0; border-radius: 0; border-bottom: 1px solid var(--border); }
+.rnb-run.pr-run:last-child { border-bottom: 0; }
+.rnb-run.pr-run.open { border-color: var(--border); background: rgba(124, 156, 255, .04); }
+.rnb-run > .pr-row.rnb-row { border-bottom: 0; border-radius: 0; }
+.rnb-run.open > .pr-row.rnb-row { border-bottom: 1px solid var(--border); border-radius: 0; }
+.rnb-run > .pr-row.rnb-row:hover { border-radius: 0; }
+.rnb-run > .pr-body { padding: 12px 16px 16px; }
+.rnb-title { display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; white-space: nowrap; }
+.rnb-title-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.rnb-title .badge { flex: none; }
+.rnb-meta-time { margin-left: auto; padding-left: 8px; }
+.rnb-title-text { display: flex; }
+.rnb-detail .rp-strip { margin: 0; }
+/* narrow windows: the title keeps room (the badges give way first), the tables scroll sideways, the detail goes under the list */
+.rnb-title-text { flex: 1 1 auto; min-width: 72px; }
+.rnb-title .badge { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.rnb-card { overflow-x: auto; }
+@media (max-width: 1320px) { .rnb-split { grid-template-columns: minmax(0, 1fr); } }

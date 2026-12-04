@@ -209,3 +209,41 @@ test("buildOverview's result fits the releases:overview channel schema, with and
     assert.deepEqual(validateSchema(value, entry.schema.result), []);
   }
 });
+
+// the "Ready to ship?" panel follows the release run (its steps as releases:list's run gives them)
+const readyOf = (run) => {
+  const o = buildOverview({ list: { ...list(), run }, now: NOW });
+  return Object.fromEntries(o.next.readiness.map((r) => [r.id, r]));
+};
+
+test('#270 readiness: a release run checking gives its suites one by one, with their counts, and a link to the run', () => {
+  const r = readyOf({ runId: 'rel', waiting: false, gate: null, steps: {
+    notes: { state: 'done', result: 'written' },
+    unit: { state: 'done', result: 'pass', passed: 812, failed: 0 },
+    e2e: { state: 'running' },
+  } });
+  assert.deepEqual(r.suites_running, { id: 'suites_running', ok: false, runId: 'rel', suites: { unit: { state: 'pass', passed: 812, failed: 0 }, e2e: { state: 'running' } } });
+  assert.equal(r.notes_run.ok, false, 'the run\'s notes, reviewed at its Ship gate');
+  assert.equal(r.notes_generated, undefined, 'not the screen\'s own draft any more');
+  assert.equal(r.commits_unpushed.ok, false, 'the commits stay until the push');
+});
+
+test('#270 readiness: before the run reaches a suite it waits; a failed one says so; notes not written yet keep the draft', () => {
+  const r = readyOf({ runId: 'rel', waiting: false, gate: null, steps: { notes: { state: 'running' }, unit: { state: 'failed', result: 'fail', passed: 800, failed: 12 }, e2e: { state: 'pending' } } });
+  assert.deepEqual(r.suites_running.suites, { unit: { state: 'fail', passed: 800, failed: 12 }, e2e: { state: 'pending' } });
+  assert.ok(r.notes_generated, 'the notes are not the run\'s yet');
+  const skipped = readyOf({ runId: 'rel', steps: { notes: { state: 'done', result: 'skipped' }, unit: { state: 'running' }, e2e: { state: 'pending' } } });
+  assert.ok(skipped.notes_generated, 'a run that wrote no notes (no product) keeps the screen\'s draft');
+});
+
+test('#270 readiness: at the Ship gate the suites item is green and the run\'s notes are to review there; another gate is not Ship', () => {
+  const steps = { notes: { state: 'done', result: 'written' }, unit: { state: 'done', result: 'pass' }, e2e: { state: 'done', result: 'pass' } };
+  const ship = readyOf({ runId: 'rel', waiting: true, gate: 'ship', steps });
+  assert.deepEqual([ship.suites_waiting_ship.ok, ship.suites_waiting_ship.runId], [true, 'rel']);
+  assert.equal(ship.notes_run.ok, true);
+  const regression = readyOf({ runId: 'rel', waiting: true, gate: 'regression_failed', steps });
+  assert.equal(regression.suites_waiting_ship, undefined, 'a regression not fixed is not the Ship gate');
+  assert.equal(regression.suites_running.ok, false);
+  assert.equal(readyOf({ runId: 'rel', waiting: true }).suites_waiting_ship.ok, true, 'an engine that does not say which gate meant Ship');
+  assert.equal(readyOf({ runId: 'rel', waiting: false }).suites_running.suites, undefined, 'an engine without the run\'s steps: no per-suite detail');
+});

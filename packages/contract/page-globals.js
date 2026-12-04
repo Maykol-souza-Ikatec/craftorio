@@ -109,6 +109,8 @@ var api;
 /** @type {PageObject} */ var ReleaseName;
 /** @type {PageObject} */ var ReleasesSource; // fronts/build/views/releases/releases-source.js (#270)
 /** @type {PageFunction} */ var renderSupervisorFab;
+/** @type {PageObject} */ var RunsBoard; // fronts/build/views/workflows/workflows-runs.js (Workflows › Runs)
+/** @type {PageObject} */ var RunsBoardData; // fronts/build/views/workflows/workflows-runs-data.js
 /** @type {PageObject} */ var RoadmapBaseNotice;
 /** @type {PageObject} */ var RoadmapMergeWait;
 /** @type {PageObject} */ var RoadmapMeters;

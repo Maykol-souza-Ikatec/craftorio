@@ -1,5 +1,5 @@
 {
- "hash": "61eef417b859",
+ "hash": "20ad3779ef8b",
  "entries": [
   {
    "send": "agents-window:agent",
@@ -16754,6 +16754,153 @@
     },
     "result": {
      "type": "object"
+    }
+   }
+  },
+  {
+   "channel": "runs:board",
+   "method": "runsBoard",
+   "params": [
+    "...opts"
+   ],
+   "schema": {
+    "params": {
+     "type": "object",
+     "properties": {
+      "status": {
+       "oneOf": [
+        {
+         "type": "string",
+         "enum": [
+          "all",
+          "running",
+          "waiting",
+          "success",
+          "failed"
+         ]
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "workflow": {
+       "oneOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "origin": {
+       "oneOf": [
+        {
+         "type": "string",
+         "enum": [
+          "all",
+          "manual",
+          "roadmap",
+          "pipeline",
+          "child"
+         ]
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "period": {
+       "oneOf": [
+        {
+         "type": "string",
+         "enum": [
+          "24h",
+          "7d",
+          "30d",
+          "all"
+         ]
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "q": {
+       "oneOf": [
+        {
+         "type": "string",
+         "maxLength": 1000
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "showSim": {
+       "type": [
+        "boolean",
+        "null"
+       ]
+      },
+      "days": {
+       "type": "array",
+       "items": {
+        "type": "string",
+        "maxLength": 10
+       }
+      },
+      "open": {
+       "oneOf": [
+        {
+         "type": "string",
+         "maxLength": 200
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     }
+    },
+    "result": {
+     "type": "object"
+    }
+   }
+  },
+  {
+   "channel": "runs:board-detail",
+   "method": "runsBoardDetail",
+   "params": [
+    "runId"
+   ],
+   "schema": {
+    "params": {
+     "type": "object",
+     "properties": {
+      "runId": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 200,
+       "pattern": "^(?!\\.\\.?$)[^\\\\/\\u0000]+$",
+       "title": "run id",
+       "description": "A run id, its folder under runs/ (e.g. 20261013-000930-076152f0)."
+      }
+     },
+     "required": [
+      "runId"
+     ]
+    },
+    "result": {
+     "oneOf": [
+      {
+       "type": "object"
+      },
+      {
+       "type": "null"
+      }
+     ]
     }
    }
   },

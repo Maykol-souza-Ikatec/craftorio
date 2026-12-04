@@ -112,6 +112,13 @@ async function readCodeBetweenTags(folder, shipped, git, pairs = 6) {
   }));
   return out;
 }
+/** The commits on `base` since the newest shipped tag; null when git cannot tell (no folder, an unknown tag). */
+async function readCommitsSinceTag(folder, tag, base, git) {
+  if (!folder || !tag) return null;
+  try {
+    return Number(String(await git(['rev-list', '--count', `refs/tags/${tag}..${base || 'HEAD'}`], folder)).trim()) || 0;
+  } catch { return null; }
+}
 const passedTotal = (tests) => (tests ? ['unit', 'e2e'].reduce((a, k) => a + (tests[k]?.passed || 0), 0) : 0);
 
 function versionOf(next, last, named = '') {
@@ -123,6 +130,28 @@ function versionOf(next, last, named = '') {
   // reason: release-version.js's own, which the page words with ReleaseVersion.reasonText (the button's text too)
   // named: the roadmap cut line's name for this release (the version its Ship tags), which wins over the suggestion
   return { suggested: s.version, bump: s.bump, last: last || null, named: String(named || '').trim() || null, counts, decidedBy, alternatives, reason: s.reason };
+}
+
+// #270: a release run at its Ship gate (an engine without `gate` meant that one when it waited)
+const atShip = (run) => !!run && (run.gate === 'ship' || (run.waiting && !run.gate));
+// a suite of the release run: pending (not reached), running, or its result (SUITE_STATUSES) with its counts
+function runSuite(s) {
+  if (!s || s.state === 'pending') return { state: 'pending' };
+  if (s.state === 'running') return { state: 'running' };
+  const state = SUITE_STATUSES.includes(s.result) ? s.result : s.state === 'failed' ? 'broken' : 'not_run';
+  return { state, passed: s.passed ?? null, failed: s.failed ?? null };
+}
+// the notes item: the run's own once it wrote them (they ship with it, reviewed at its Ship gate), else the screen's draft
+function notesReady(n, live) {
+  const notes = live?.steps?.notes;
+  if (notes?.state === 'done' && notes.result !== 'skipped') return { id: 'notes_run', ok: atShip(live) };
+  return { id: n.generated ? 'notes_generated' : 'notes_reviewed', ok: !n.generated };
+}
+// the suites item: none yet; checking (per suite when the engine says, a link to the run); done at the Ship gate
+function suitesReady(live) {
+  if (!live) return { id: 'suites_pending', ok: false };
+  if (atShip(live)) return { id: 'suites_waiting_ship', ok: true, runId: live.runId || null };
+  return { id: 'suites_running', ok: false, runId: live.runId || null, ...(live.steps ? { suites: { unit: runSuite(live.steps.unit), e2e: runSuite(live.steps.e2e) } } : {}) };
 }
 
 function nextOf(list) {
@@ -146,8 +175,8 @@ function nextOf(list) {
     notes: { markdown: String(n.notes || ''), generated: !!n.generated },
     readiness: [
       { id: 'runs_done', ok: issues.length > 0 && done === issues.length, params: { done, total: issues.length } },
-      { id: n.generated ? 'notes_generated' : 'notes_reviewed', ok: !n.generated },
-      live ? { id: live.waiting ? 'suites_waiting_ship' : 'suites_running', ok: !!live.waiting } : { id: 'suites_pending', ok: false },
+      notesReady(n, live),
+      suitesReady(live),
       Number(n.commits) ? { id: 'commits_unpushed', ok: false, params: { count: Number(n.commits) } } : { id: 'commits_none', ok: true },
     ],
   };
@@ -247,15 +276,19 @@ function flowsOf({ list, roadmap, next, shipped, now }) {
 
 /**
  * What the redesigned Releases screen draws (fronts/build/views/releases/releases.js).
- * @param {{ list?: any, project?: any, roadmap?: any, code?: Record<string, any>, now?: number }} [o]
+ * ahead: the commits on the base since the newest shipped tag (readCommitsSinceTag), null when unknown.
+ * @param {{ list?: any, project?: any, roadmap?: any, code?: Record<string, any>, now?: number, ahead?: number | null }} [o]
  */
-function buildOverview({ list, project = null, roadmap = null, code = {}, now = Date.now() } = {}) {
+function buildOverview({ list, project = null, roadmap = null, code = {}, now = Date.now(), ahead = null } = {}) {
   // every release, newest first; the main product's ones (#46) make the latest, the indicators and the flows
   const all = (list?.releases || []).map((r) => releaseOf(r, code));
   const shipped = all.filter((r) => !r.product && (!r.status || r.status === 'shipped'));
   if (shipped[0]) shipped[0].latest = true;
   const next = list ? nextOf(list) : null;
   // the last version as it was recorded (a leading "v" kept for the suggestion)
+  // nothing since the last release (no commit since its tag, no issue, no release run): the screen says so and
+  // offers no release to start (owner, 2026-12-04)
+  if (next && shipped[0] && ahead === 0 && !next.issues.length && !list?.run) next.nothing = { version: shipped[0].version, tag: shipped[0].tag, date: shipped[0].date };
   if (next) next.version = versionOf(next, String((list.releases || []).find((r) => !r.product && (!r.status || r.status === 'shipped'))?.version || ''), list.next?.version || list.line?.name || '');
   return {
     projectId: list?.projectId || null,
@@ -279,4 +312,5 @@ module.exports = {
   flowOf,
   issueFacts,
   readCodeBetweenTags,
+  readCommitsSinceTag,
 };

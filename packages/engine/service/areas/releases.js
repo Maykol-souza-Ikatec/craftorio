@@ -35,7 +35,11 @@ const { readManifest } = require('../../domains/project/project-manifest');
 const { hasE2eSuites } = require('../../domains/project/project-run-defaults');
 const projects = require('../../domains/project/projects');
 const releases = require('../../domains/releases/releases');
-const { buildOverview, readCodeBetweenTags } = require('../../domains/releases/release-overview');
+const {
+  buildOverview,
+  readCodeBetweenTags,
+  readCommitsSinceTag,
+} = require('../../domains/releases/release-overview');
 const { git } = require('../../engine/worktree');
 const roadmaps = require('../../domains/roadmap/roadmap');
 const { withReleaseVersionBack } = require('../../domains/roadmap/roadmap-release-remove');
@@ -91,6 +95,20 @@ module.exports = (ctx) => {
   const candidatesOf = (history) => releases.candidatesSinceStable(history).reverse()
     .map((c) => ({ tag: c.tag, commit: c.commit, date: c.date, runId: c.runId || null, issues: c.issues || [], held: !!c.held, stable: releases.stableVersion({ history, upTo: c.date }).version }));
 
+  // #270: the notes and suites of a release run in progress, as its own trail and step outputs say (the Releases
+  // screen's "Ready to ship?" panel): per step { state: pending (not reached) | running | waiting | done | failed,
+  // and once it ran: result (its output's status), passed, failed (a suite's counts) }
+  const RUN_STEPS = ['notes', 'unit', 'e2e'];
+  const countOf = (x) => (Number.isFinite(x) ? x : null);
+  function runStepsOf(live) {
+    return Object.fromEntries(RUN_STEPS.map((id) => {
+      const visit = live.trail?.visitOf?.(id);
+      if (!visit) return [id, { state: 'pending' }];
+      const out = visit.status === 'running' ? null : live.ctx?.steps?.[id]?.output;
+      return [id, { state: visit.status, ...(out ? { result: out.status ?? null, passed: countOf(out.passed), failed: countOf(out.failed) } : {}) }];
+    }));
+  }
+
   // → { projectId, releases (newest first), next, line: the cut line waiting, run: the release run in progress,
   //   candidates (#489, newest first), stable: { version, bump } suggested for a promotion }
   function listReleases({ projectId } = {}) {
@@ -107,7 +125,9 @@ module.exports = (ctx) => {
         .map((r) => (summaryFile(r) && fs.existsSync(summaryFile(r)) ? { ...r, summary: true } : r)),
       next: nextOf(project, list),
       line: waitingLine(project.id),
-      run: live ? { runId: live.runId, mock: !!live.mock, waiting: live.approvals.size > 0 } : null,
+      // gate: the step id of the gate it waits at (ship, regression_failed, suite_blocked, ship_failed, …), so the
+      // Releases screen's steps follow it; null while it runs
+      run: live ? { runId: live.runId, mock: !!live.mock, waiting: live.approvals.size > 0, gate: [...live.approvals.values()][0]?.stepId || null, steps: runStepsOf(live) } : null,
       candidates: candidatesOf(history),
       stable: releases.stableVersion({ history }),
     };
@@ -121,7 +141,10 @@ module.exports = (ctx) => {
     const shipped = list.releases.filter((r) => !r.product);
     // the code between the newest shipped tags (release-overview.js readCodeBetweenTags; tags as refs/tags/<tag>)
     const code = project.folder ? await readCodeBetweenTags(project.folder, shipped, git) : {};
-    return buildOverview({ list, project, roadmap: roadmaps.readRoadmap(ctx.ws.backlog, project.id), code, now: Date.now() });
+    // the commits on the base since the newest shipped tag: none (and no issue) means nothing to release
+    const last = shipped.find((r) => r.tag && (!r.status || r.status === 'shipped'));
+    const ahead = last ? await readCommitsSinceTag(project.folder, last.tag, project.runDefaults?.base_branch || 'main', git) : null;
+    return buildOverview({ list, project, roadmap: roadmaps.readRoadmap(ctx.ws.backlog, project.id), code, now: Date.now(), ahead });
   }
 
   // #489: Hold on a release candidate (the night's train never promotes it), or off. A tag that is

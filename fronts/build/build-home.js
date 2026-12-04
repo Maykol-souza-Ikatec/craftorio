@@ -119,7 +119,7 @@
         // the runs in progress of the header's project (the search matches its name), simulated ones included
         open: (own, d) => {
           state.workflowsTab = 'runs';
-          Object.assign(state.wr, { filter: 'running', showSim: true, workflow: '', q: state.projects.find((p) => p.id === d.projectId)?.name || '' });
+          window.RunsBoard?.setQuery({ status: 'running', showSim: true, workflow: 'all', q: state.projects.find((p) => p.id === d.projectId)?.name || '' });
           showView('workflows');
         },
       },

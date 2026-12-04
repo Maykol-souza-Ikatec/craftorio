@@ -406,6 +406,9 @@ module.exports = {
   'roadmap:versions': { setup: project, arg: ({ projectId }) => ({ projectId }), invalid: BAD_PROJECT },
   'runs:active': { arg: null },
   // #810: the contract run is not waiting in a PR monitor: refused (400)
+  // the Runs board (LAB, packages/engine/fronts/build/channels/runs-board.js): read only
+  'runs:board': { arg: { period: '7d', showSim: true }, invalid: { arg: { period: 'forever' } } },
+  'runs:board-detail': onRun({ arg: ({ runId }) => ({ runId }), invalid: BAD_RUN }),
   'runs:askFix': onRun({ arg: ({ runId }) => ({ runId, ids: ['t1'], note: 'Keep the public API.' }), status: 400, invalid: { arg: { runId: 'r', ids: 'not-a-list' } } }),
   'runs:closePr': onRun({ arg: ({ runId }) => ({ runId }), status: 400, invalid: BAD_RUN }),
   'runs:events': onRun({ arg: ({ runId }) => ({ runId }), invalid: BAD_RUN }),
