@@ -23,7 +23,7 @@ Feature: Developer mode shows the lab screens
   Scenario: Turning Developer mode on shows the lab screens with a LAB flag, and turning it off hides them at once
     Given the app is open on a workspace that never turned on Simulation mode nor Developer mode
     When I open "Settings" in the sidebar
-    And I open the "Execution" settings tab
+    And I open the "Advanced" settings tab
     Then the "Simulation mode" switch is turned off
     And the "Developer mode" switch is turned off
     When I turn on the "Developer mode" switch
@@ -44,7 +44,7 @@ Feature: Developer mode shows the lab screens
   Scenario: Turning Developer mode off while a lab screen is open goes back to Home
     Given the app is open on a workspace that never turned on Simulation mode nor Developer mode
     When I open "Settings" in the sidebar
-    And I open the "Execution" settings tab
+    And I open the "Advanced" settings tab
     And I turn on the "Developer mode" switch
     And I open "Errors" in the sidebar
     Then the Errors screen describes the production errors of "demo-app"

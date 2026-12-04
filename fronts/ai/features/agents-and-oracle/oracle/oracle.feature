@@ -24,7 +24,7 @@ Feature: The Oracle
   Scenario: A run's routine wake-up is a notice in the Oracle's chat, not a model answer
     Given the app is open
     When I open "Settings" in the sidebar
-    And I open the "Execution" settings tab
+    And I open the "Oracle" settings tab
     And I untick the Oracle wake-up "Human gates waiting"
     And I open the Start panel
     And I pick "Validated" for "Validation"

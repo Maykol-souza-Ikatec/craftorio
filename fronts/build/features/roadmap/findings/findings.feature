@@ -22,7 +22,7 @@ Feature: Findings
     And the findings view offers "Open folder"
     When I close the findings view
     And I open "Settings" in the sidebar
-    And I open the "General" settings tab
+    And I open the "Advanced" settings tab
     Then the findings list shows the finding "The run card's status pill overlaps its title" as "Saved"
 
   @issue-361
@@ -34,7 +34,7 @@ Feature: Findings
     And I press Escape
     Then the findings view is closed
     When I open "Settings" in the sidebar
-    And I open the "General" settings tab
+    And I open the "Advanced" settings tab
     Then the findings list has no finding
 
   # "File as issue" sends the finding to the Product Owner (simulated in the E2E app): its request
@@ -54,5 +54,5 @@ Feature: Findings
     Then the request in the Product Owner's drawer shows "The Backlog's empty state has no call to action"
     When I press Escape
     And I open "Settings" in the sidebar
-    And I open the "General" settings tab
+    And I open the "Advanced" settings tab
     Then the findings list shows the finding "The Backlog's empty state has no call to action" as "Filed"

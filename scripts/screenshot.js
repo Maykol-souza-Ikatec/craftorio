@@ -28,7 +28,7 @@
 //                      "#oracle-dock [data-oracle-night]") (unread: on a view other
 //                      than the Dashboard, whose panel reads the answers; the Edit form of its
 //                      memory: --click "#oracle-dock [data-oracle-memory]")
-//   --tab <name>       settings: general | agents | execution | phone | about; workflows: runs | definitions | builder | pipelines;
+//   --tab <name>       settings: general | interface | notifications | agents | execution | backlog | budget | oracle | data | advanced | about; workflows: runs | definitions | builder | pipelines;
 //                      project: overview | conflicts | architecture | refactor | security (#154: its modes in views/project.js; conflicts --mode loading | no-runs | not-git;
 //                      architecture --mode map-refresh: a saved city plan that covers part of the files, #372;
 //                      architecture --mode city: the project city of #373, a demo repository with a city plan;

@@ -87,17 +87,21 @@ Feature: Exploratory battery: each Settings option changed, the app restarted, t
     And I open the "Execution" settings tab
     And I set the maximum concurrent runs to 9
     Then the machine profile is in manual state
-    When I turn off the "Open the run on start" switch
+    When I open the "Interface" settings tab
+    And I turn off the "Open the run on start" switch
     And I turn off the "Confirm before stopping" switch
+    And I open the "Notifications" settings tab
     And I turn off the "Notify on run status changes" switch
     And I restart the app
     And I open "Settings" in the sidebar
-    And I open the "Execution" settings tab
+    And I open the "Interface" settings tab
+    Then the "Open the run on start" switch is turned off
+    And the "Confirm before stopping" switch is turned off
+    When I open the "Notifications" settings tab
+    Then the "Notify on run status changes" switch is turned off
+    When I open the "Execution" settings tab
     Then the maximum concurrent runs is 9
     And the machine profile is in manual state
-    And the "Open the run on start" switch is turned off
-    And the "Confirm before stopping" switch is turned off
-    And the "Notify on run status changes" switch is turned off
     When I go back to auto in the machine profile
     Then the machine profile is in auto state
 
@@ -110,11 +114,12 @@ Feature: Exploratory battery: each Settings option changed, the app restarted, t
     Then the red-base choice offers "Off", "Issue only" and "Issue + fix item", with "Off" selected
     And the base check help mentions "off by default"
     And the workspace's control endpoint file gives a 127.0.0.1 address and a token
-    When I turn off the "Allow outside sessions to control this app" switch
+    When I open the "Advanced" settings tab
+    And I turn off the "Allow outside sessions to control this app" switch
     Then the workspace has no control endpoint file
     When I restart the app
     And I open "Settings" in the sidebar
-    And I open the "Execution" settings tab
+    And I open the "Advanced" settings tab
     Then the "Allow outside sessions to control this app" switch is turned off
     And the workspace has no control endpoint file
     And the control channel status shows no port

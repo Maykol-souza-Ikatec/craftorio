@@ -73,7 +73,7 @@ Feature: First-run Setup
     And the workspace settings have simulation mode "off"
     When I reload the app
     And I open "Settings" in the sidebar
-    And I open the "Execution" settings tab
+    And I open the "Advanced" settings tab
     Then the simulation mode switch is "off"
 
   # The demo workspace has the simulation mode on and a project, so First project opens no wizard.
@@ -91,7 +91,7 @@ Feature: First-run Setup
     And the workspace settings have simulation mode "on"
     When I reload the app
     And I open "Settings" in the sidebar
-    And I open the "Execution" settings tab
+    And I open the "Advanced" settings tab
     Then the simulation mode switch is "on"
 
   # #134: Git with no commit identity. The app is launched with GIT_CONFIG_NOSYSTEM=1 and GIT_CONFIG_GLOBAL

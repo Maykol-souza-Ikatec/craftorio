@@ -1,19 +1,36 @@
 /* global api */
-// Settings screen (Phone gates, #226: settings-phone.js): General (workspace folder, backlog defaults
-// (#790: the default development workflow is each project's, not a setting), voice input, the workspace index and
-// its Rebuild index, packages/engine/domains/workspace/store.js), Agents & CLIs (installed CLIs and
-// their sign-in on the engine's machine, #740: settings-clis.js, also window.Settings.open's deep link), Execution (where the engine runs (settings-engine.js), Simulation mode and Developer mode, Keep awake (keep-awake.js), notifications, concurrent runs, the Oracle's Self-healing switch (#278) and its "Apply merged fixes to this app" row (#279), daily budget and compaction threshold) and About. Registers
+// Settings screen, a page of sections (settings-markup.js): General (workspace folder, time zone, languages),
+// Interface (costs unit, the 24/7 chip, city glow, opening and stopping runs, voice input), Notifications (the
+// desktop's and Phone gates, #226: settings-phone.js), Agents & CLIs (installed CLIs and their sign-in on the
+// engine's machine, #740: settings-clis.js, also window.Settings.open's deep link), Execution (where the engine
+// runs (settings-engine.js), Keep awake (keep-awake.js), concurrent runs, the memory guard, the base check, platform
+// triggers), Backlog and roadmap (backlog defaults (#790: the default development workflow is each project's, not
+// a setting), the live roadmap), Budget (the daily and nightly caps, the live roadmap's and the Oracle's), Oracle
+// (the Self-healing switch (#278) and its "Apply merged fixes to this app" row (#279), wake-ups, the compaction
+// threshold), Data and cache (the workspace folders, the index and its Rebuild index,
+// packages/engine/domains/workspace/store.js, the caches), Advanced (Simulation mode and Developer mode, the control
+// channel, findings) and About. Registers
 // itself with registerView (view-registry.js); uses app.js globals ($, esc, errMsg, state,
 // applyDeveloperMode, renderHeader, renderWorkspacePaths), commandHint (command-hint.js: the install
 // commands of missing CLIs) and window.BACKLOG_PLATFORMS (backlog.js). #329: its markup is
 // settings-markup.js, every text from the catalog through t (packages/shared/i18n.js, settings.* keys).
 
-function showSettingsTab(tab) {
-  document.querySelectorAll('.settings-tab').forEach((b) => b.classList.toggle('active', b.dataset.stab === tab));
+// Opens a section of the page (settings-markup.js: general, interface, notifications, agents, execution,
+// backlog, budget, oracle, data, advanced, about); 'phone', the old Phone gates tab, is in notifications.
+function showSettingsTab(name) {
+  const tab = name === 'phone' ? 'notifications' : name;
+  document.querySelectorAll('.settings-tab').forEach((b) => {
+    const on = b.dataset.stab === tab;
+    b.classList.toggle('active', on);
+    if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  });
   document.querySelectorAll('.settings-page').forEach((p) => p.classList.toggle('hidden', p.dataset.spage !== tab));
+  // a section opens at its top, wherever the one before it was scrolled to
+  const body = document.querySelector('.settings-body');
+  if (body) body.scrollTop = 0;
   if (tab === 'agents') renderTools();
   if (tab === 'about') renderAbout();
-  if (tab === 'phone') window.PhoneGatesSettings.render();
+  if (tab === 'notifications') window.PhoneGatesSettings.render();
 }
 
 // Settings › General › Time zone (#273, time-zone.js): the IANA list, the saved zone (else the

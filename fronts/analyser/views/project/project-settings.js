@@ -56,8 +56,8 @@
     if (!full) return '';
     // a first sentence too long to be short is cut at a word, near 150 characters
     const m = /^(.{20,160}?[.;!?])\s+(.+)$/s.exec(full) || (full.length > 200 ? /^(.{90,150})\s+(.+)$/s.exec(full) : null);
-    if (!m) return `<p class="muted small ps-param-help">${esc(full)}</p>`;
-    return `<details class="ps-param-help"><summary class="muted small">${esc(m[1])} <span class="ps-more">${esc(t('project.settings_more'))}</span></summary><p class="muted small">${esc(m[2])}</p></details>`;
+    if (!m) return `<p class="muted small help-more">${esc(full)}</p>`;
+    return `<details class="help-more"><summary class="muted small">${esc(m[1])} <span class="help-more-link">${esc(t('project.settings_more'))}</span></summary><p class="muted small">${esc(m[2])}</p></details>`;
   }
 
   // a setting's row, the parameters' pattern (owner, 2026-12-03): its name over its short description, the control on
@@ -388,12 +388,12 @@
     return t('project.settings_summary_advanced', { preview: onOff(!!p.localPreview?.command), checks: onOff(!checksAreOff(p)) });
   }
 
-  const menu = (p) => SECTIONS.map((id) => `<button type="button" class="ps-nav-item${cur.section === id ? ' active' : ''}" data-ps-act="section" data-section="${id}" data-testid="project-settings-nav-${id}"${cur.section === id ? ' aria-current="page"' : ''}>
-      <span class="ps-nav-icon">${svg(SECTION_ICON[id])}</span><b>${esc(t(`project.settings_section_${id}`))}</b>
-      <span class="ps-nav-summary muted small" data-testid="project-settings-summary-${id}">${esc(summaryOf(p, id))}</span></button>`).join('');
+  const menu = (p) => SECTIONS.map((id) => `<button type="button" class="sec-nav-item${cur.section === id ? ' active' : ''}" data-ps-act="section" data-section="${id}" data-testid="project-settings-nav-${id}"${cur.section === id ? ' aria-current="page"' : ''}>
+      <span class="sec-nav-icon">${svg(SECTION_ICON[id])}</span><b>${esc(t(`project.settings_section_${id}`))}</b>
+      <span class="sec-nav-summary muted small" data-testid="project-settings-summary-${id}">${esc(summaryOf(p, id))}</span></button>`).join('');
 
   const section = (id, body) => `<section class="ps-sec${cur.section === id ? '' : ' hidden'}" id="ps-sec-${id}" data-testid="project-settings-section-${id}" aria-labelledby="ps-h-${id}">
-      <div class="ps-sec-head"><h3 id="ps-h-${id}">${esc(t(`project.settings_section_${id}`))}</h3><p class="muted small">${esc(t(`project.settings_lead_${id}`))}</p></div>
+      <div class="sec-head"><h3 id="ps-h-${id}">${esc(t(`project.settings_section_${id}`))}</h3><p class="muted small">${esc(t(`project.settings_lead_${id}`))}</p></div>
       ${body}
     </section>`;
 

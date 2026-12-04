@@ -9,7 +9,7 @@ Feature: Settings › Phone gates: pairing a phone
     Given the app is open
     Then no engine version banner shows
     When I open "Settings" in the sidebar
-    And I open the "Phone gates" settings tab
+    And I open the "Notifications" settings tab
     Then the phone gates section lists the paired devices
     And the paired devices list says no phone is paired yet
     When I ask for a code to pair a phone

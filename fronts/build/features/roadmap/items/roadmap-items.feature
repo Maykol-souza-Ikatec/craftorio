@@ -53,7 +53,7 @@ Feature: Roadmap › Items: a card's timer, meters, mode, stations and the Oracl
     Given the app is open
     And the roadmap has a stage of 2 planned items
     When I open "Settings" in the sidebar
-    And I open the "Execution" settings tab
+    And I open the "Oracle" settings tab
     And I turn Self-healing on
     And I open "Backlog" in the sidebar
     And I open the Roadmap
@@ -124,7 +124,7 @@ Feature: Roadmap › Items: a card's timer, meters, mode, stations and the Oracl
     Given the app is open
     And the roadmap has a stage of 2 planned items
     When I open "Settings" in the sidebar
-    And I open the "Execution" settings tab
+    And I open the "Oracle" settings tab
     And I turn Self-healing on
     And I open "Backlog" in the sidebar
     And I open the Roadmap

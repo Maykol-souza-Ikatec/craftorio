@@ -36,9 +36,9 @@
   // #110: the engine's English permission table (night-watch.js PERMISSIONS / NEVER_ALLOWED) in the interface language
   const permText = (x, part) => I18n.translated(`nightwatch.perm_${snake(x.id)}_${part}`, x[part]);
   const neverText = (x) => I18n.translated(`nightwatch.never_${snake(x.id)}`, x.label);
-  // #278: Self-healing (Settings › Execution › Oracle) keeps the watch on with no end time
+  // #278: Self-healing (Settings › Oracle) keeps the watch on with no end time
   const healing = (w) => !!(w?.active && w.selfHealing);
-  const openExecutionSettings = () => { showView('settings'); if (typeof showSettingsTab === 'function') showSettingsTab('execution'); };
+  const openExecutionSettings = () => { showView('settings'); if (typeof showSettingsTab === 'function') showSettingsTab('oracle'); };
 
   // ---- Limits tonight (#337): every run limit expanded while the Night watch is on -----------
   // nightwatch:state `limits` { day: { context, cost, duration, budget }, tonight: { multiplier } | { values } | null }
