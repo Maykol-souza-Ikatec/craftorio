@@ -90,7 +90,9 @@ Then('the Releases list shows the release {string} with its issues, cost and tes
   const row = e2e.window.getByTestId('release-row').filter({ hasText: version });
   await expect(row).toHaveCount(1);
   await expect(row).toBeVisible();
-  await expect(row).toContainText('#12');
+  // #270: a release's issues are behind its "N issues" button, listed in place
+  await row.getByRole('button', { name: /^\d+ issues?$/ }).click();
+  await expect(row.getByTestId('rl-release-issues')).toContainText('#12');
   await expect(row).toContainText(/\$\s?1\.84/);
   await expect(row).toContainText(/unit/i);
   await expect(row).toContainText(/e2e/i);
@@ -101,16 +103,23 @@ Then('the next release lists the issue {string}', async ({ e2e }, title) => {
   await expect(nextRelease(e2e.window)).toContainText(title);
 });
 
+// #270: the notes open on their preview; the Edit tab shows the field
+const editNotes = async (page) => {
+  const field = nextRelease(page).locator('textarea[data-testid="release-notes"]');
+  if (!(await field.isVisible())) await nextRelease(page).getByRole('button', { name: 'Edit', exact: true }).click();
+  return field;
+};
+
 // blurs the field so the notes are saved
 When('I write {string} in the next release\'s notes', async ({ e2e }, text) => {
-  const notes = nextRelease(e2e.window).locator('textarea[data-testid="release-notes"]');
+  const notes = await editNotes(e2e.window);
   await expect(notes).toBeEditable();
   await notes.fill(text);
   await notes.blur();
 });
 
 Then('the next release\'s notes read {string}', async ({ e2e }, text) => {
-  await expect(nextRelease(e2e.window).locator('textarea[data-testid="release-notes"]')).toHaveValue(text);
+  await expect(await editNotes(e2e.window)).toHaveValue(text);
 });
 
 // ---- the release run's Ship gate ----------------------------------------------------------------
