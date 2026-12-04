@@ -12,6 +12,8 @@
 //   A package's `id` stays the same for the same findings, whatever their order, so a prioritized package is
 //   recognised later (a new finding joins it): `dependencies:<ecosystem>`, `major:<ecosystem>:<package>`,
 //   `code:<its first folder>`, `secret:<finding id>`. Pure: no file, no process.
+//   #255: a code finding with no file joins by its rule only (never the root's files under './'); a package of
+//   such findings only is `code:rule:<its first rule>`.
 
 'use strict';
 
@@ -52,7 +54,8 @@ function codeGroups(list) {
   const find = (i) => (parent[i] === i ? i : (parent[i] = find(parent[i])));
   const first = new Map();
   list.forEach((f, i) => {
-    for (const key of [f.rule ? `rule:${f.rule}` : '', `folder:${folderOf(f.file)}`].filter(Boolean)) {
+    // #255: a finding with no file has no folder: it joins by its rule only, never the root's files under './'
+    for (const key of [f.rule ? `rule:${f.rule}` : '', f.file ? `folder:${folderOf(f.file)}` : ''].filter(Boolean)) {
       if (first.has(key)) parent[find(i)] = find(first.get(key));
       else first.set(key, i);
     }
@@ -60,11 +63,21 @@ function codeGroups(list) {
   return [...groupBy(list.map((f, i) => ({ f, i })), (x) => find(x.i)).values()].map((xs) => xs.map((x) => x.f));
 }
 
+// #255: the folders of the findings that name a file
+const foldersOf = (list) => unique(list.filter((f) => f.file).map((f) => folderOf(f.file))).sort();
+
+// #255: a group of file-less findings only is named after its first rule ('code:rule:<rule>'), never 'code:./'
+function codeId(list) {
+  const folder = foldersOf(list)[0];
+  return folder ? `code:${folder}` : `code:rule:${unique(list.map((f) => f.rule)).sort()[0] || list[0]?.id || ''}`;
+}
+
 function codeTitle(list) {
-  const folders = unique(list.map((f) => folderOf(f.file))).sort();
+  const folders = foldersOf(list);
   const rules = unique(list.map((f) => f.rule)).sort();
   const n = plural(list.length, 'code finding');
-  if (folders.length === 1) return `${n} in ${folders[0]}`;
+  if (folders.length === 1 && list.every((f) => f.file)) return `${n} in ${folders[0]}`;
+  if (!folders.length) return `${rules.join(', ') || 'code'} · ${n}`;
   if (rules.length === 1) return `${rules[0]} · ${n}`;
   return `${n} in ${folders.join(', ')}`;
 }
@@ -96,7 +109,7 @@ function suggestPackages(findings) {
     out.push(packageOf(`unfixed:${ecosystemOf(f)}:${packageKey(f.package)}`, 'unfixed', list, `${f.package} · no fixed version · ${plural(list.length, 'finding')}`, { ecosystem: ecosystemOf(f), packages: [f.package] }));
   }
   for (const list of codeGroups(open.filter((f) => f.kind !== 'dependency' && f.kind !== 'secret'))) {
-    out.push(packageOf(`code:${unique(list.map((f) => folderOf(f.file))).sort()[0]}`, 'code', list, codeTitle(list)));
+    out.push(packageOf(codeId(list), 'code', list, codeTitle(list)));
   }
   for (const f of open.filter((x) => x.kind === 'secret')) {
     out.push(packageOf(`secret:${f.id}`, 'secret', [f], `${f.rule || 'secret'} in ${f.file || 'the repository'}${f.line ? `:${f.line}` : ''}`));

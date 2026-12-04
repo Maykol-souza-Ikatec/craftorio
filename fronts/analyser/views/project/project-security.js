@@ -19,6 +19,8 @@
 // - #170 packages (security:packages) above the findings: "Create issue and prioritize the package":
 //   security:createPackageIssue (one issue, one roadmap item, the findings still checked); a finding unchecked in a
 //   package stays out; the findings selected in the list ("Make a package") become a package made by hand.
+//   #255: a package shows its first findings until "Show n more" (cur.expanded, kept while the page is open, across
+//   the polling's redraws); "Uncheck all" / "Check all" act on all its findings, folded or not.
 //   #158: on a public repository the issue is a local one; "Advisory" (GitHub) files a private security advisory
 //   draft instead; the card says where it went and why (project-security-view.js filedWhere).
 // - Details: the problem, the suggested fix and "Accept the risk" (a reason and a term: security:acceptRisk;
@@ -31,7 +33,7 @@
   const V = () => window.ProjectSecurityView;
   // { id, box, tools, view, packages, error, busy, creating, toolsOpen, filter, open: Set, risk, timer, update,
   //   unselected: Map<package key, Set<finding id>>, selected: Set<finding id>, made: finding ids,
-  //   installing: Set<tool id> (#196) }
+  //   installing: Set<tool id> (#196), expanded: Set<package key> (#255: the packages showing every finding) }
   let cur = null;
   let onDataCb = null;
 
@@ -39,6 +41,7 @@
     tools: cur.tools?.tools || [], lastRun: cur.view?.lastRun || null, ran: !!cur.view?.ran, view: cur.view,
     busy: cur.busy || !!cur.tools?.running, creating: cur.creating, toolsOpen: cur.toolsOpen, filter: cur.filter, open: cur.open, risk: cur.risk,
     packages: cur.packages, unselected: cur.unselected, selected: cur.selected, made: cur.made, installing: cur.installing,
+    expanded: cur.expanded,
   });
 
   function bodyHtml() {
@@ -187,11 +190,20 @@
     if (cur === c) await load();
   }
 
-  // #170 the findings of a package still checked (the package made by hand: its own list)
+  // #170 every finding of a package, checked or not (the package made by hand: its own list)
+  const packageAllIds = (c, key) => (key === V().MADE ? c.made : (c.packages.find((p) => p.id === key)?.findingIds || []));
+
+  // #170 the findings of a package still checked
   function packageIds(c, key) {
-    const ids = key === V().MADE ? c.made : (c.packages.find((p) => p.id === key)?.findingIds || []);
     const off = c.unselected.get(key) || new Set();
-    return ids.filter((id) => !off.has(id));
+    return packageAllIds(c, key).filter((id) => !off.has(id));
+  }
+
+  // #255 "Uncheck all" / "Check all": every finding of the package, folded or not
+  function checkAll(key, on) {
+    if (on) cur.unselected.delete(key);
+    else cur.unselected.set(key, new Set(packageAllIds(cur, key)));
+    render();
   }
 
   // #170 "Create issue and prioritize the package": one issue and one Security roadmap item for its checked findings
@@ -275,7 +287,7 @@
       cur = {
         id, box, tools: null, view: null, packages: [], error: null, busy: false, creating: false, toolsOpen: false,
         filter: { severity: 'all', state: 'open', tool: 'all' }, open: new Set(), risk: null, timer: null,
-        unselected: new Map(), selected: new Set(), made: [], installing: new Set(),
+        unselected: new Map(), selected: new Set(), made: [], installing: new Set(), expanded: new Set(),
       };
     }
     cur.box = box;
@@ -299,6 +311,12 @@
     if (el.closest('[data-psec-create-all]')) return () => createAll();
     if ((v = pick('data-psec-package-create'))) return () => createPackage(v);
     if (el.closest('[data-psec-package-make]')) return () => makePackage();
+    // #255: a package's "Show n more" / "Show less" (kept across redraws), "Uncheck all" / "Check all"
+    if ((v = pick('data-psec-package-more'))) return () => { toggleIn(cur.expanded, v, !cur.expanded.has(v)); render(); };
+    if ((v = pick('data-psec-package-all'))) {
+      const on = el.closest('[data-psec-package-all]').getAttribute('data-on') === '1';
+      return () => checkAll(v, on);
+    }
     if ((v = pick('data-psec-create'))) {
       const { dataset } = el.closest('[data-psec-create]');
       return () => createIssue(v, dataset.prioritize !== undefined, dataset.advisory !== undefined);

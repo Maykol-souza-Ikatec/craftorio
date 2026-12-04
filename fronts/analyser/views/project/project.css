@@ -288,6 +288,10 @@
 .psec-package-pick { display: flex; align-items: center; gap: 6px; min-width: 0; cursor: pointer; }
 .psec-package-pick input, .psec-select { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
 .psec-package-pick input:focus-visible, .psec-select:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+/* #255: "Show n more" / "Show less" and "Uncheck all" / "Check all" under a package's findings; the split hint */
+.psec-package-tools-row { gap: 12px; align-items: center; min-height: 24px; }
+.psec-package-tools-row .link-btn { min-height: 24px; }
+.psec-package-split { margin: 0; }
 .psec-list { padding: 12px 14px 14px; }
 .psec-stale { opacity: .6; }
 .psec-busy-note, .psec-none, .psec-update-note { margin: 0; padding: 12px 14px 0; }

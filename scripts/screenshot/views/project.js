@@ -60,7 +60,9 @@
 // security-empty (a run that found nothing), security-running (Run all in progress), security-behind (#169:
 // main behind its remote, every tool "3 commits on the remote since then"), security-not-updated (#169: a Run
 // all that could not update main, uncommitted changes, with the commit the tools read), security-fixed (#208: the
-// security-filed demo whose lodash package a later scan no longer reports: its package badge "Fixed"). The Summary's Security card: --tab overview --mode security.
+// security-filed demo whose lodash package a later scan no longer reports: its package badge "Fixed"), security-large
+// (#255: a 230-finding code package folded to 20, "+ 2 folders", the split hint; open it: --click
+// "[data-testid=security-package-more]"). The Summary's Security card: --tab overview --mode security.
 
 const { execFileSync } = require('child_process');
 const fs = require('fs');
@@ -417,10 +419,24 @@ const SECURITY_MODES = [
   'security-filed',
   'security-first',
   'security-fixed',
+  'security-large',
   'security-missing',
   'security-not-updated',
   'security-running',
 ];
+// #255 --mode security-large: a Semgrep scan with 230 findings of one rule over five folders (one package: its first
+// 20 findings, "Show 210 more", the subject "+ 2 folders", the split hint) and an Electronegativity finding with no
+// file (labelled by its rule and title)
+function largeSecurityRaws(parsers) {
+  const folders = ['lib/db/', 'lib/mail/', 'src/api/', 'src/jobs/', 'src/web/'];
+  const results = Array.from({ length: 230 }, (_, i) => {
+    const j = Math.floor(i / folders.length);
+    return { check_id: 'javascript.express.security.audit.xss.direct-response-write', path: `${folders[i % folders.length]}mod-${String(Math.floor(j / 4)).padStart(2, '0')}.js`, start: { line: 5 + (j % 4) * 3 }, extra: { severity: 'WARNING', message: 'A response written from user input' } };
+  });
+  const noFile = [{ id: 'NODE_INTEGRATION_JS_CHECK', description: 'Disable nodeIntegration for untrusted origins', file: '', location: { line: 7 }, severity: { name: 'HIGH' } }];
+  return { semgrep: parsers.parseSemgrep({ results }), electronegativity: parsers.parseElectronegativity(noFile) };
+}
+
 function seedSecurity(args, ws, project) {
   const findings = require('@craftorio/engine/domains/security/security-findings');
   const parsers = require('@craftorio/engine/domains/security/security-parsers');
@@ -442,6 +458,7 @@ function seedSecurity(args, ws, project) {
     gitleaks: empty ? [] : parsers.parseGitleaks(demo.gitleaks),
     'platform-alerts': empty ? [] : [...parsers.parseDependabot(demo.alerts.dependabot), ...parsers.parseCodeScanning(demo.alerts.codeScanning), ...parsers.parseSecretScanning(demo.alerts.secretScanning)],
   };
+  if (args.mode === 'security-large') Object.assign(raws, largeSecurityRaws(parsers));
   const head = execFileSync('git', ['-C', project.folder, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
   const root = path.join(ws.root, 'security');
   const hour = 36e5;

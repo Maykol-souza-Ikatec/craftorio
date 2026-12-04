@@ -137,7 +137,7 @@ async function trivy(ctx) {
 
 async function zizmor(ctx) {
   const report = await jsonRun(ctx, { cli: 'zizmor', label: 'zizmor', args: ['--format', 'json', '--offline', '.'], okCodes: [0, ...ZIZMOR_FOUND], empty: [] });
-  return { raws: parsers.parseZizmor(report) };
+  return { raws: parsers.parseZizmor(report, ctx.project.folder) };
 }
 
 async function actionlint(ctx) {

@@ -10,7 +10,10 @@
 // - packages(m) (#170): the packages of findings (security:packages) above the findings, the one made by hand
 //   first: each with its kind, what it is about, its count of the findings still checked ("3 npm packages · 4
 //   findings"), its tools, a checkbox per finding (unchecked: left out) and "Create issue and prioritize the
-//   package", or (prioritized) its issue and roadmap stage, also on each of its findings;
+//   package", or (prioritized) its issue and roadmap stage, also on each of its findings. #255: its first 20
+//   findings by file then line, "Show n more" / "Show less" (m.expanded), "Uncheck all" / "Check all", a subject of
+//   at most 3 folders ("+ n folders", all in its tooltip), over 200 findings a hint to split it by folder; a code
+//   finding with no file is labelled by its rule and title, never a bare ':line';
 // - findings(m): the filters (severity, state, tool), "Create issues (n)", "Make a package (n)" (#170: of the
 //   findings selected with each row's checkbox) and a row per finding: the CVSS in the
 //   coloured block (an icon for a secret or a code finding), what it is, its ids, the fixed version, the tools
@@ -45,7 +48,8 @@
   // an advisory's public ids (CVE-, GHSA-, RUSTSEC-, PYSEC-, GO-...), without the platform's own alert numbers
   const publicIds = (f) => (f.ids || []).filter((id) => !/^ALERT-/.test(id));
   const mainId = (f) => publicIds(f).find((id) => id.startsWith('CVE-')) || publicIds(f).find((id) => id.startsWith('GHSA-')) || publicIds(f)[0] || f.rule || '';
-  const place = (f) => `${f.file}${f.line ? `:${f.line}` : ''}`;
+  // #255: '' without a file (never a bare ':5'): target falls back to the rule
+  const place = (f) => (f.file ? `${f.file}${f.line ? `:${f.line}` : ''}` : '');
   const target = (f) => (f.kind === 'dependency' ? `${f.package}${f.version ? ` ${f.version}` : ''}` : place(f) || f.rule);
   const titleOf = (f) => (f.kind === 'secret' ? k('secret_title', { rule: f.title || f.rule }) : f.title || mainId(f));
   const suggested = (row) => (row.suggestedBy === 'git' ? k('suggested_git') : row.suggestedBy || '');
@@ -255,8 +259,26 @@
   const PACKAGE_KINDS = ['malicious', 'dependencies', 'major', 'unfixed', 'code', 'secret', 'manual'];
   const folderOf = (file) => { const s = String(file || '').replace(/\\/g, '/'); const i = s.lastIndexOf('/'); return i < 0 ? './' : `${s.slice(0, i + 1)}`; };
   const uniq = (list) => [...new Set(list.filter(Boolean))];
-  // what a package is about: its dependencies, its folders, its secret's place
-  const subjectOf = (members) => uniq(members.map((f) => (f.kind === 'dependency' ? f.package : f.kind === 'secret' ? place(f) : folderOf(f.file)))).join(', ');
+  // #255: a package lists its first PACKAGE_SHOWN findings until "Show n more"; over PACKAGE_SPLIT_AT it suggests
+  // splitting by folder; its subject names at most SUBJECT_SHOWN folders
+  const PACKAGE_SHOWN = 20;
+  const PACKAGE_SPLIT_AT = 200;
+  const SUBJECT_SHOWN = 3;
+  // what a package is about: its dependencies, its folders, its secret's place; #255: a finding with no file by its
+  // rule (never './')
+  const subjectsOf = (members) => uniq(members.map((f) => (f.kind === 'dependency' ? f.package : !f.file ? f.rule : f.kind === 'secret' ? place(f) : folderOf(f.file))));
+  // #255: the subject's text, cut to SUBJECT_SHOWN names and "+ n folders" ("+ n more" for dependencies)
+  function subjectText(subjects, members) {
+    if (subjects.length <= SUBJECT_SHOWN) return esc(subjects.join(', '));
+    const rest = subjects.length - SUBJECT_SHOWN;
+    const more = members.some((f) => f.kind === 'dependency') ? k('package_more', { count: rest }) : plural(rest, 'package_more_folders');
+    return `${esc(subjects.slice(0, SUBJECT_SHOWN).join(', '))} ${more}`;
+  }
+  // #255: code and secret findings by file, then line (3 before 10); dependencies in their own order
+  const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+  const byPlace = (list) => (list.some((f) => f.kind === 'dependency') ? list : [...list].sort((a, b) => cmp(String(a.file || ''), String(b.file || '')) || (Number(a.line) || 0) - (Number(b.line) || 0)));
+  // #255: a finding's label in its package: its place, a file-less code finding's rule and title
+  const packageLabel = (f) => (f.kind === 'dependency' || place(f) ? target(f) : uniq([f.rule, titleOf(f)]).join(' · '));
   // the tools in the order of the tool list (npm audit · OSV-Scanner)
   const toolOrder = (m) => (id) => { const i = (m.tools || []).findIndex((x) => x.id === id); return i < 0 ? 1e6 : i; };
 
@@ -276,20 +298,36 @@
     const id = esc(f.id);
     const filed = f.filed ? `<span class="mono small">${filedLabel(f.filed)}</span><span class="badge">${esc(stageText(f.filed))}</span>` : '';
     return `<li class="psec-package-finding" data-testid="security-package-finding">
-      <label class="psec-package-pick"><input type="checkbox" data-psec-package-pick="${id}" data-psec-package="${esc(key)}" ${on ? 'checked' : ''} ${locked ? 'disabled' : ''} /><span class="mono text-cut" title="${esc(titleOf(f))}">${esc(target(f))}</span></label>${filed}
+      <label class="psec-package-pick"><input type="checkbox" data-psec-package-pick="${id}" data-psec-package="${esc(key)}" ${on ? 'checked' : ''} ${locked ? 'disabled' : ''} /><span class="mono text-cut" title="${esc(titleOf(f))}">${esc(packageLabel(f))}</span></label>${filed}
     </li>`;
   }
 
+  // #255: under a package's list: "Show n more" / "Show less" (when it has more than PACKAGE_SHOWN), "Uncheck all" /
+  // "Check all" on every finding of the package, folded or not (not once it is prioritized)
+  function packageToolsHtml(key, all, members, open, filed, m) {
+    const more = all.length > PACKAGE_SHOWN
+      ? `<button type="button" class="link-btn small" data-psec-package-more="${esc(key)}" data-testid="security-package-more" aria-expanded="${open}">${open ? k('package_show_less') : k('package_show_more', { count: all.length - PACKAGE_SHOWN })}</button>`
+      : '';
+    const busy = !!m.creating;
+    const picks = filed || all.length < 2 ? '' : `<span class="spacer"></span>
+      <button type="button" class="link-btn small" data-psec-package-all="${esc(key)}" data-on="0" data-testid="security-package-uncheck-all" ${members.length && !busy ? '' : 'disabled'}>${k('package_uncheck_all')}</button>
+      <button type="button" class="link-btn small" data-psec-package-all="${esc(key)}" data-on="1" data-testid="security-package-check-all" ${members.length < all.length && !busy ? '' : 'disabled'}>${k('package_check_all')}</button>`;
+    return more || picks ? `<div class="row psec-package-tools-row">${more}${picks}</div>` : '';
+  }
+
   function packageHtml(pkg, m, key, byId) {
-    const all = (pkg.findingIds || []).map((id) => byId.get(id)).filter(Boolean);
+    const all = byPlace((pkg.findingIds || []).map((id) => byId.get(id)).filter(Boolean));
     if (!all.length) return '';
+    const open = !!m.expanded?.has(key);
+    const listed = open ? all : all.slice(0, PACKAGE_SHOWN);
     const off = m.unselected?.get(key) || new Set();
     const filed = pkg.filed || null;
     const members = filed ? all : all.filter((f) => !off.has(f.id));
     const order = toolOrder(m);
     const tools = uniq(pkg.tools?.length ? pkg.tools : all.flatMap((f) => f.tools || [])).sort((a, b) => order(a) - order(b)).map((id) => esc(toolName(id, m.tools))).join(' · ');
     const kind = PACKAGE_KINDS.includes(pkg.kind) ? pkg.kind : 'manual';
-    const subject = subjectOf(all);
+    const subjects = subjectsOf(all);
+    const split = !filed && all.length > PACKAGE_SPLIT_AT ? `<p class="small muted psec-package-split" data-testid="security-package-split">${esc(k('package_split', { count: PACKAGE_SPLIT_AT }))}</p>` : '';
     // #208: every finding of a prioritized package fixed on the base: "Fixed" instead of its stage, nothing to do
     const state = pkg.state === 'fixed'
       ? `<span class="badge cat-monitor" data-testid="security-package-state" title="${esc(k('package_fixed_title'))}">${k('package_fixed')}</span>`
@@ -300,13 +338,15 @@
     return `<li class="psec-package" data-testid="security-package" data-package="${esc(key)}" data-kind="${esc(kind)}">
       <div class="row psec-package-head">
         <span class="badge ${KIND_TONES[kind] || ''}">${k(`package_kind_${kind}`)}</span>
-        <b class="mono text-cut psec-package-subject" title="${esc(subject)}">${esc(subject)}</b>
+        <b class="mono text-cut psec-package-subject" data-testid="security-package-subject" title="${esc(subjects.join(', '))}">${subjectText(subjects, all)}</b>
         <span class="small" data-testid="security-package-count">${packageCount(pkg, members)}</span>
         <span class="small muted" data-testid="security-package-tools">${tools}</span>
         <span class="spacer"></span>
         ${right}
       </div>
-      <ul class="psec-package-findings">${all.map((f) => packageFindingHtml(f, key, !!filed || !off.has(f.id), !!filed || !!m.creating)).join('')}</ul>
+      ${split}
+      <ul class="psec-package-findings">${listed.map((f) => packageFindingHtml(f, key, !!filed || !off.has(f.id), !!filed || !!m.creating)).join('')}</ul>
+      ${packageToolsHtml(key, all, members, open, filed, m)}
     </li>`;
   }
 

@@ -11,6 +11,8 @@
 // - #155 (phase 2): parseSemgrep (`semgrep --json`), parseTrivy (`trivy fs --format json`: dependencies and
 //   misconfigurations), parseZizmor (`zizmor --format json`), parseActionlint (`actionlint -format '{{json .}}'`),
 //   parseElectronegativity (its JSON issues). A missing or empty report is no finding.
+//   #255: every file path relative to the scanned folder (relativeTo: './' dropped, WSL /mnt/<d>/ as <d>:/, SARIF
+//   URIs decoded), zizmor's too.
 // Pure: nothing here reads a file or starts a process. security-findings.js merges what they return.
 
 'use strict';
@@ -182,10 +184,17 @@ function osvFixed(vuln, { name, version, ecosystem }) {
   return above[0] || null;
 }
 
-// a lock file's path as the report names it (absolute), relative to the scanned folder, with forward slashes
+// #255: a WSL path of a Windows drive in its drive form ('/mnt/c/work' → 'c:/work'), to compare it with the other
+const driveForm = (p) => p.replace(/^\/mnt\/([A-Za-z])(?=\/|$)/, '$1:');
+
+// a lock file's path as the report names it (absolute), relative to the scanned folder, with forward slashes;
+// #255: a relative path without its leading './', the folder compared case-insensitively and across WSL
+// ('/mnt/c/proj' and 'C:/proj')
 function relativeTo(root, file) {
-  const [r, f] = [String(root || '').replace(/\\/g, '/').replace(/\/+$/, ''), String(file || '').replace(/\\/g, '/')];
-  return r && f.toLowerCase().startsWith(`${r.toLowerCase()}/`) ? f.slice(r.length + 1) : f;
+  const r = driveForm(String(root || '').replace(/\\/g, '/').replace(/\/+$/, ''));
+  const f = String(file || '').replace(/\\/g, '/').replace(/^(\.\/)+/, '');
+  const d = driveForm(f);
+  return r && d.toLowerCase().startsWith(`${r.toLowerCase()}/`) ? d.slice(r.length + 1) : f;
 }
 
 /**
@@ -362,10 +371,11 @@ function parseTrivy(report, root = '') {
 
 /**
  * The findings of a `zizmor --format json` report: a code finding per finding on the workflow file of its primary
- * location (zizmor's rows are 0-based, the finding's line 1-based), the audit as rule.
- * @param {any} findings
+ * location (zizmor's rows are 0-based, the finding's line 1-based), the audit as rule. #255: its path relative to
+ * `root` (an absolute given_path, POSIX or Windows), a relative one without './'.
+ * @param {any} findings @param {string} [root] the scanned folder
  */
-function parseZizmor(findings) {
+function parseZizmor(findings, root = '') {
   return listOf(findings).filter((f) => f && !f.ignored).map((f) => {
     const locations = listOf(f.locations);
     const at = locations.find((l) => l?.symbolic?.kind === 'Primary') || locations[0] || {};
@@ -376,7 +386,7 @@ function parseZizmor(findings) {
       title: firstLine(f.desc || f.ident),
       rule: String(f.ident || ''),
       // `zizmor .` names './.github/workflows/ci.yml': the path from the project's folder
-      file: String(at.symbolic?.key?.Local?.given_path || '').replace(/\\/g, '/').replace(/^(\.\/)+/, ''),
+      file: relativeTo(root, at.symbolic?.key?.Local?.given_path),
       line: Number.isFinite(Number(row)) && row !== null ? Number(row) + 1 : 0,
       urls: f.url && /^https:\/\//.test(f.url) ? [String(f.url)] : [],
     };
@@ -399,8 +409,12 @@ function parseActionlint(errors) {
   }));
 }
 
-// a SARIF URI as a path: 'file:///C:/proj/a.js' → 'C:/proj/a.js', 'file:///home/p/a.js' → '/home/p/a.js'
-const sarifPath = (uri) => String(uri || '').replace(/^file:\/\//, '').replace(/^\/([A-Za-z]:\/)/, '$1');
+// a URI's percent escapes decoded ('my%20proj' → 'my proj'); a malformed one as it is
+const decoded = (s) => { try { return decodeURIComponent(s); } catch { return s; } };
+
+// a SARIF URI as a path: 'file:///C:/proj/a.js' → 'C:/proj/a.js', 'file:///home/p/a.js' → '/home/p/a.js';
+// #255: percent escapes decoded, a relative URI ('src/a.js', './src/a.js') as it is
+const sarifPath = (uri) => decoded(String(uri || '').replace(/^file:\/\//, '')).replace(/^\/([A-Za-z]:\/)/, '$1');
 
 // a SARIF report's results (Electronegativity's `-o <file>.sarif`) as Electronegativity's own issues (the SARIF
 // level is a severity word severityOf reads: error, warning, note)
@@ -409,7 +423,8 @@ const sarifIssues = (report) => listOf(report.runs).flatMap((run) => listOf(run?
   return {
     id: r.ruleId,
     description: r.message?.text,
-    file: sarifPath(at.artifactLocation?.uri),
+    // #255: SARIF 2.0 names it fileLocation
+    file: sarifPath(at.artifactLocation?.uri || at.fileLocation?.uri),
     location: { line: at.region?.startLine },
     severity: { name: r.properties?.severity || r.level },
   };
