@@ -50,10 +50,12 @@ const sectionItems = (page) => settings(page).getByTestId(/^project-settings-nav
 const saveBar = (page) => visible(settings(page).getByTestId('project-settings-savebar'));
 const workflowRow = (page, kind) => settings(page).getByTestId(`settings-workflow-row-${slug(kind)}`);
 const param = (page, key) => settings(page).getByTestId(`workflow-param-${key}`);
-// a tile (or a radio) of a row or a parameter, named by its label (a tile may add a description after it)
+// a tile (or a radio) of a row or a parameter, named by its label (a tile may add a description after it, and a
+// workflow tile splits "Title · text" into two spans, its tooltip (title) holding the whole label)
 const choice = (scope, label) => {
   const name = new RegExp(`^\\s*${escapeRe(label)}`);
-  return scope.getByRole('button', { name }).or(scope.getByRole('radio', { name })).first();
+  return scope.getByRole('button', { name }).or(scope.getByRole('radio', { name }))
+    .or(scope.getByTitle(label, { exact: true })).first();
 };
 const isPicked = (el) => el.getAttribute('aria-pressed') === 'true' || el.getAttribute('aria-checked') === 'true';
 const isOpen = (el) => ['page', 'true', 'step', 'location'].includes(el.getAttribute('aria-current') || '') || el.getAttribute('aria-selected') === 'true';
