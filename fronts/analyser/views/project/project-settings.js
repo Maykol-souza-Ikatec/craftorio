@@ -1,7 +1,7 @@
 /* global api, $, esc, t, state, errMsg, showToast, runAppCommandHtml */
 // #741: the one place to edit a project, on its page's Settings tab (project.js, #project-settings-box).
 // #267: a page of five sections (data-testid="project-settings"), listed on the left (project-settings-menu, items
-// project-settings-nav-<id> with their summary project-settings-summary-<id>, the open one aria-current="page"; pills
+// project-settings-nav-<id> (e.g. project-settings-nav-advanced) with their summary project-settings-summary-<id>, the open one aria-current="page"; pills
 // on top at a narrow width, project-settings.css) beside the open section (project-settings-content,
 // project-settings-section-<id>), every section drawn, the others hidden:
 // - Workflows: a row per kind (settings-workflow-row-<kind>: feature, fix, release, ci) with the new-project wizard's

@@ -1,5 +1,5 @@
 {
- "hash": "907e9454c33e",
+ "hash": "9211bcd34cf6",
  "entries": [
   {
    "send": "agents-window:agent",
@@ -12005,6 +12005,52 @@
      },
      "required": [
       "projectId"
+     ]
+    },
+    "result": {
+     "type": "object"
+    }
+   }
+  },
+  {
+   "channel": "project:readFile",
+   "method": "readProjectFile",
+   "params": [
+    "projectId",
+    "file",
+    "...opts"
+   ],
+   "schema": {
+    "params": {
+     "type": "object",
+     "properties": {
+      "projectId": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 200,
+       "pattern": "^(?!\\.\\.?$)[^\\\\/\\u0000]+$",
+       "title": "project id",
+       "description": "A project id (projects/<projectId>.json)."
+      },
+      "file": {
+       "type": "string",
+       "maxLength": 4096,
+       "description": "The file, relative to the project folder."
+      },
+      "commit": {
+       "oneOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
+     "required": [
+      "projectId",
+      "file"
      ]
     },
     "result": {

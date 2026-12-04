@@ -1,3 +1,4 @@
+// @ts-check
 // File view (#256, #257): the one read-only view of a project file with line ranges marked, shared by the
 // Project screen's Quality tab (a finding's `path:lines`, fronts/analyser/views/project/project-health.js) and
 // its Security tab. A near-full-screen card over the screen (role="dialog", data-testid="file-view"): the
@@ -92,13 +93,15 @@
     code.querySelector('[data-marked]')?.scrollIntoView?.({ block: 'center' });
   }
 
+  // The dialog goes, Esc stops listening, the focus returns to what opened it (when still on the page).
   function close() {
-    if (!cur) return;
-    const { el, opener } = cur;
+    const was = cur;
     cur = null;
+    if (!was) return;
     window.removeEventListener('keydown', onKey, true);
-    el.remove();
-    if (opener?.isConnected && typeof opener.focus === 'function') opener.focus({ preventScroll: true });
+    was.el.remove();
+    const back = was.opener;
+    if (back?.isConnected) back.focus?.({ preventScroll: true });
   }
 
   function onClick(e) {

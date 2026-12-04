@@ -1,3 +1,4 @@
+// @ts-check
 // A project file for the read-only file view (#256, #257; service channel project:readFile): the file as it was at
 // an analysis's commit, so the analysis's line ranges match, and whether it changed since or is gone.
 // readProjectFile(folder, file, { commit }) → { file (relative, '/'), text, changed, missing? }:
