@@ -135,6 +135,9 @@ module.exports = (ctx) => {
 
   // #270: what the Releases screen draws → release-overview.js buildOverview's shape
   async function releasesOverview({ projectId } = {}) {
+    // the commits the local base has that origin has not, read again from git (no fetch: quick), so work merged by
+    // hand since the last push or release is counted (owner, 2026-12-04: it said "nothing to push" with 11 commits)
+    if (projectId && ctx.refreshLocal) await ctx.refreshLocal(idOf(projectId), { fetch: false }).catch(() => null);
     const list = listReleases({ projectId });
     if (!list.projectId) return buildOverview({ list: { ...list, projectId: null } });
     const project = projects.readProject(ctx.ws.projects, idOf(projectId));
