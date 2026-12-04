@@ -45,7 +45,6 @@ const CHECKED = [
   'fronts/build/views/pulls/pulls-actions.js',
   'fronts/build/views/pulls/pulls-diff.js',
   'fronts/build/views/pulls/pulls-preview.js',
-  'fronts/build/views/releases/releases-mock.js',
   'fronts/build/views/releases/releases-source.js',
   'fronts/build/views/releases/releases.js',
   'fronts/build/views/run/run-header.js',

@@ -4,7 +4,7 @@
 // through the git(args, cwd) it is given; no files, no clock: the service
 // (packages/engine/service/areas/releases.js `releasesOverview`) reads the project, its releases:list,
 // its roadmap and the code between the tags, and passes `now`.
-//   buildOverview({ list, project, roadmap, code, now }) → the shape releases-mock.js documents
+//   buildOverview({ list, project, roadmap, code, now }) → what the screen draws (its shape below)
 //     list: releases:list's result; project: projects/<id>.json; roadmap: its roadmap (or null);
 //     code: { [tag]: { commits, files, added, removed, folders } } between each tag and the one before
 //   flowOf(project)        the project's release flow, from its release workflow's variant (the wizard's
@@ -220,7 +220,7 @@ function milestoneOf(roadmap) {
   const running = items.filter((x) => ['running', 'waiting_merge'].includes(x.status));
   const rest = items.filter((x) => !done.includes(x) && !running.includes(x));
   return {
-    example: false, name: stages[at].name || '', status: stages[at].status || 'planned',
+    name: stages[at].name || '', status: stages[at].status || 'planned',
     done: done.length, running: running.length, waiting: rest.length,
     remaining: [...running, ...rest].map((x) => ({ number: numberOrNull(x.number), title: x.title || '', state: running.includes(x) ? 'running' : 'backlog' })),
   };
@@ -234,11 +234,11 @@ function flowsOf({ list, roadmap, next, shipped, now }) {
   return {
     milestone: milestoneOf(roadmap),
     // a release per merge: the engine has no such release yet, so nothing is going out
-    per_merge: { example: false, current: null, queue: (next?.issues || []).map((i) => ({ issue: i.number, version: null })), auto: null,
+    per_merge: { queue: (next?.issues || []).map((i) => ({ issue: i.number, version: null })),
       stats: { today: lastDay, mergeToTag: null, blocked: null } },
     // no departure time yet: a project setting still to write
-    train: { example: false, departure: null, closesBeforeHours: null, atRisk: [] },
-    rc_stable: { example: false, candidates: (list.candidates || []).map((c, k) => ({
+    train: { departure: null, closesBeforeHours: null, atRisk: [] },
+    rc_stable: { candidates: (list.candidates || []).map((c, k) => ({
       tag: c.tag, commit: c.commit || null, date: c.date || null, runId: c.runId || null, stable: c.stable || null,
       issues: (c.issues || []).map((i) => i.number), unit: null, e2e: null, held: !!c.held, newest: k === 0,
     })) },
@@ -246,7 +246,7 @@ function flowsOf({ list, roadmap, next, shipped, now }) {
 }
 
 /**
- * What the redesigned Releases screen draws (the shapes of fronts/build/views/releases/releases-mock.js).
+ * What the redesigned Releases screen draws (fronts/build/views/releases/releases.js).
  * @param {{ list?: any, project?: any, roadmap?: any, code?: Record<string, any>, now?: number }} [o]
  */
 function buildOverview({ list, project = null, roadmap = null, code = {}, now = Date.now() } = {}) {
@@ -259,7 +259,6 @@ function buildOverview({ list, project = null, roadmap = null, code = {}, now = 
   if (next) next.version = versionOf(next, String((list.releases || []).find((r) => !r.product && (!r.status || r.status === 'shipped'))?.version || ''), list.next?.version || list.line?.name || '');
   return {
     projectId: list?.projectId || null,
-    mock: false,
     flow: flowOf(project),
     stable: shipped[0] ? { version: shipped[0].version, date: shipped[0].date } : null,
     kpis: kpisOf(next, shipped, now),
