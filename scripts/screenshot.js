@@ -212,6 +212,7 @@ const LAB_VIEWS = [
   'errors',
   'findings',
   'inbox',
+  'runsboard',
 ];
 
 // #329 --lang <code>: the interface language of the capture, one with a catalog (packages/shared/i18n/).

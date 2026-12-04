@@ -1,0 +1,110 @@
+/* Runs board (LAB, views/runsboard/runsboard.js): the redesigned Runs screen. Colours and radius from the
+   :root tokens of style.css; every class carries the rb- prefix. */
+.rb-body { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.rb-head-actions { gap: 8px; align-items: center; flex-wrap: nowrap; }
+.rb-head-actions > * { flex: none; white-space: nowrap; }
+.rb-ok { color: var(--green); }
+.rb-bad { color: var(--red); }
+.rb-warn { color: var(--orange); }
+.rb-issue { color: var(--muted); font-weight: 400; }
+
+/* summary strip, like the Roadmap's meters */
+.rb-summary { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; padding: 12px; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; }
+.rb-kpi { background: var(--panel-2); border-radius: var(--radius); padding: 12px 14px; min-width: 0; min-height: 96px; }
+.rb-kpi-warn { box-shadow: inset 0 0 0 1px rgba(217, 164, 65, .45); }
+.rb-kpi-warn .rb-kpi-head { color: var(--amber); }
+.rb-kpi-warn .rb-kpi-big { color: var(--yellow); }
+.rb-kpi-head, .rb-kpi-foot { color: var(--muted); font-size: 12px; }
+.rb-kpi-big { font-size: 22px; font-weight: 700; margin: 6px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rb-kpi-big small { font-size: 13px; font-weight: 600; }
+.rb-kpi-foot { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rb-bar { height: 6px; border-radius: 3px; background: rgba(248, 113, 113, .3); overflow: hidden; margin-bottom: 6px; }
+.rb-bar span { display: block; height: 100%; background: var(--green); }
+
+/* needs you */
+.rb-attention { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border: 1px solid rgba(217, 164, 65, .45); background: rgba(217, 164, 65, .07); border-radius: 12px; min-width: 0; }
+.rb-attention-badge { flex: none; font-size: 12px; font-weight: 700; color: var(--yellow); padding: 3px 10px; border-radius: 99px; border: 1px solid rgba(217, 164, 65, .45); }
+.rb-attention-text { flex: 1; min-width: 0; font-size: 13px; }
+.rb-attention .btn { flex: none; }
+
+/* toolbar */
+.rb-toolbar { display: flex; flex-direction: column; gap: 10px; }
+.rb-toolbar-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.rb-toolbar-row select { width: auto; min-width: 150px; }
+.rb-chip b { margin-left: 4px; }
+.rb-chip-waiting { color: var(--yellow); }
+.rb-chip-success { color: var(--green); }
+.rb-chip-failed { color: var(--red); }
+.rb-search { width: 300px; }
+
+/* cards and tables */
+.rb-card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; min-width: 0; }
+.rb-card-head { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--border); }
+.rb-empty { padding: 16px; margin: 0; }
+.rb-head { height: 34px; border-bottom: 1px solid var(--border); font-size: 11px; letter-spacing: .04em; white-space: nowrap; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+.rb-row { border-bottom: 1px solid var(--border); cursor: pointer; }
+.rb-row:last-child { border-bottom: 0; }
+.rb-row:hover { background: var(--panel-2); }
+.rb-row:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
+.rb-row-selected { background: rgba(124, 156, 255, .1); box-shadow: inset 3px 0 0 var(--accent); }
+.rb-row-waiting { background: rgba(217, 164, 65, .07); }
+.rb-row-parent { background: var(--panel-2); }
+.rb-grid-run { display: grid; grid-template-columns: minmax(0, 1fr) repeat(6, 86px) 150px 20px; column-gap: 8px; align-items: center; padding: 0 16px; }
+.rb-grid-run.rb-row { min-height: 76px; }
+.rb-grid-done { display: grid; grid-template-columns: 110px minmax(0, 1fr) 92px 80px 76px 136px; column-gap: 10px; align-items: center; padding: 0 16px; }
+.rb-grid-done.rb-row { min-height: 62px; }
+.rb-c { display: flex; justify-content: center; text-align: center; }
+.rb-title { font-size: 14px; display: flex; align-items: center; gap: 4px; }
+.rb-title b { overflow: hidden; text-overflow: ellipsis; }
+.rb-meta { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; min-width: 0; }
+.rb-sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
+.rb-tag { flex: none; font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 99px; border: 1px solid var(--border); background: var(--panel-2); }
+.rb-tag-origin { color: var(--purple); }
+.rb-child { padding-left: 16px; border-left: 2px solid var(--border); }
+.rb-fold { flex: none; width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; border: 0; background: none; color: var(--muted); cursor: pointer; padding: 0; border-radius: 4px; }
+.rb-fold svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.4; transition: transform .15s; }
+.rb-fold.open svg { transform: rotate(90deg); }
+.rb-caret { color: var(--muted); display: inline-flex; }
+.rb-caret svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.2; }
+
+/* steps */
+.rb-dot { width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--check-border); display: inline-flex; align-items: center; justify-content: center; flex: none; box-sizing: border-box; }
+.rb-dot svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 3; }
+.rb-dot.sm { width: 12px; height: 12px; border-width: 2px; }
+.rb-dot.ok { border-color: var(--green); color: var(--green); }
+.rb-dot.bad { border-color: var(--red); color: var(--red); }
+.rb-dot.live { border-color: var(--accent); background: rgba(124, 156, 255, .25); }
+.rb-step-skip { color: var(--check-border); }
+.rb-mini { display: inline-flex; gap: 3px; }
+.rb-result { text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rb-result .link-btn { white-space: nowrap; text-align: left; padding: 0; }
+.rb-segs { display: inline-flex; gap: 2px; width: 64px; height: 8px; border-radius: 4px; overflow: hidden; }
+.rb-seg { flex: 1; background: var(--check-border); }
+.rb-seg-success { background: var(--green); }
+.rb-seg-failed { background: var(--red); }
+
+/* progress ring */
+.rb-progress { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.rb-ring { --c: var(--accent); flex: none; width: 38px; height: 38px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font: 600 11px var(--mono);
+  background: radial-gradient(closest-side, var(--panel) 76%, transparent 78%), conic-gradient(var(--c) calc(var(--p) * 1%), var(--border) 0); }
+.rb-ring.warn { --c: var(--amber); }
+.rb-progress-text { font-size: 12px; color: var(--muted); line-height: 1.4; white-space: nowrap; }
+
+/* finished + detail */
+.rb-split { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 18px; align-items: start; }
+.rb-day { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--border); color: var(--muted); font-size: 12px; }
+.rb-day b { color: var(--text); }
+.rb-day .link-btn { margin-left: auto; }
+.rb-detail { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.rb-detail-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.rb-detail-title { margin: 0; font-size: 17px; text-transform: none; letter-spacing: normal; line-height: 1.35; }
+.rb-kvs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.rb-kv { background: var(--panel-2); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; }
+.rb-lbl { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+.rb-timeline { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; font-size: 13px; }
+.rb-tl { display: flex; gap: 10px; align-items: flex-start; }
+.rb-tl-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.rb-tl-sub.rb-bad { color: var(--red); }
+.rb-log { margin: 6px 0 0; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 8px; font: 11px/1.5 var(--mono); white-space: pre-wrap; color: var(--text); }
+.rb-detail-actions { display: flex; gap: 8px; }
+.rb-detail-actions .btn.primary { flex: 1; }
