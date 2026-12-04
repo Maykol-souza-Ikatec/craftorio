@@ -71,3 +71,19 @@
   .ps-nav-summary { display: none; }
   .ps-param { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* layout fixes after the owner tried #267 in the app (2026-12-03) */
+/* the tiles say all of their label, on two lines rather than with an ellipsis ("On pull requests and …") */
+.ps-content .wizard-workflow-tile .wizard-tile-title,
+.ps-content .wizard-workflow-tile .wizard-tile-text { white-space: normal; overflow: visible; text-overflow: clip; }
+/* how the work is documented: three cards with no icon, the title over its text (not squeezed in the icon column) */
+.ps-workmodel .wizard-workflow-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ps-workmodel .wizard-workflow-tile { grid-template-columns: minmax(0, 1fr); align-content: start; gap: 2px; padding: 10px 12px; }
+.ps-workmodel .wizard-workflow-tile .wizard-tile-title { grid-row: auto; }
+/* the project's workflows box takes the section's width, without a frame of its own inside the section */
+#ps-project-workflows .pj-wf { max-width: none; margin: 0; border: none; padding: 0; background: none; }
+/* the Ways of working card, moved into Advanced: a block of the section, not a card of its own */
+#ps-ways-of-working .pv-wow { max-width: none; margin: 0; padding: 12px 0 0; border: none; border-top: 1px solid var(--border); border-radius: 0; background: none; }
+/* the section never runs wider than its column: the rows' tiles shrink and wrap instead of being cut on the right */
+.ps-content, .ps-kind-body, .ps-content .wizard-workflow-tiles { min-width: 0; max-width: 100%; }
+.ps-content .wizard-workflow-tile { min-width: 0; }

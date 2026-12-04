@@ -297,7 +297,7 @@
     return KINDS().map((kind) => workflowRow(p, kind)).join('');
   }
   // #633: how the work is documented; Standard and Full are not ready yet (the wizard's rule): Light only
-  const workModel = (p) => `<div class="ps-block"><h4>${esc(t('onboarding.work_model_title'))}</h4>
+  const workModel = (p) => `<div class="ps-block ps-workmodel"><h4>${esc(t('onboarding.work_model_title'))}</h4>
       <div class="wizard-workflow-tiles" role="group" aria-label="${esc(t('onboarding.work_model_title'))}">${M().WORK_MODELS.map((m) => `<button type="button" class="wizard-workflow-tile" aria-pressed="${(p.workModel || M().DEFAULT_WORK_MODEL) === m}"${m === 'light' ? '' : ' disabled'}>
         <span class="wizard-tile-title">${esc(t(`onboarding.work_model_${m}`))}${m === 'light' ? '' : ` <span class="badge">${esc(t('onboarding.coming_soon'))}</span>`}</span><span class="wizard-tile-text">${esc(t(`onboarding.work_model_${m}_text`))}</span></button>`).join('')}</div></div>`;
 
@@ -389,7 +389,8 @@
             ${checks(p)}
             ${check('ps-ignore-scripts', 'project-ignore-scripts', t('projects.install_without_scripts'), t('projects.install_without_scripts_hint'), p.ignoreInstallScripts !== false)}
             ${check('ps-prefer-repo-workflows', 'project-prefer-repository-workflows', t('projects.prefer_repository_workflows'), t('projects.prefer_repository_workflows_hint'), p.preferRepositoryWorkflows)}
-            ${check('ps-delete-branch', 'project-delete-branch-after-merge', t('projects.delete_branch_after_merge'), t('projects.delete_branch_after_merge_hint'), p.deleteBranchAfterMerge)}`)}
+            ${check('ps-delete-branch', 'project-delete-branch-after-merge', t('projects.delete_branch_after_merge'), t('projects.delete_branch_after_merge_hint'), p.deleteBranchAfterMerge)}
+            <div id="ps-ways-of-working" class="ps-block"></div>`)}
         </div>
         <div id="ps-savebar" class="ps-savebar hidden" role="region" aria-label="${esc(t('project.settings_unsaved_region'))}" data-testid="project-settings-savebar">
           <b id="ps-savebar-count"></b>
@@ -556,14 +557,18 @@
 
   // #486: the project's workflows (project-workflows.js) live in the Workflows section: the box moves in, and back
   // out before a redraw replaces the section
+  // the Ways of working interview (#487, project.js's card) lives in the Advanced section the same way (owner,
+  // 2026-12-03: no card left under the settings page)
   function moveWorkflowsList(box, into) {
-    const list = $('#project-workflows');
-    const slot = into ? $('#ps-project-workflows') : box;
-    try {
-      if (!list || !slot || list.parentNode === slot) return;
-      if (into) slot.appendChild(list);
-      else box.after?.(list);
-    } catch { /* a page without the list */ }
+    for (const [sel, slotSel] of [['#project-workflows', '#ps-project-workflows'], ['.pv-wow', '#ps-ways-of-working']]) {
+      const el = $(sel);
+      const slot = into ? $(slotSel) : box;
+      try {
+        if (!el || !slot || el.parentNode === slot) continue;
+        if (into) slot.appendChild(el);
+        else box.after?.(el);
+      } catch { /* a page without it */ }
+    }
   }
 
   // the fields the page shows: the page redraws on run events, the form only when these change
