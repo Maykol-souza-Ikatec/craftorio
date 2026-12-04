@@ -21,9 +21,10 @@ const APPROVAL_GATE = { type: 'approval.requested', approval_id: 'a7', step_id: 
 
 // the page with item `write-doc` whose documents have the statuses of `statuses` (doc → status),
 // changed by `acceptDoc` (the service's docs:accept writes the accepted status)
-async function editorApp({ statuses = { intent: 'proposed' }, lang = 'en', api = {} } = {}) {
+async function editorApp({ statuses = { intent: 'proposed' }, lang = 'en', api = {}, item = {} } = {}) {
   const status = { ...statuses };
   const items = () => [{
+    ...item,
     item: ITEM,
     stage: 'intent',
     docs: Object.keys(status).map((doc) => ({ doc, file: `docs/work/${ITEM}/${doc}.md`, status: status[doc], translation: null })),
@@ -183,9 +184,14 @@ test('#263 after an accept without a run the document is read again and the prim
 test('#263 an accept without a run pushes nothing', async () => {
   const app = await editorApp({ statuses: { intent: 'proposed' } });
   await open(app, 'intent');
+  const before = app.apiCalls.length;
   await clickPrimary(app);
   assert.equal(app.callsTo('acceptDoc').length, 1, 'acceptDoc was not called');
-  assert.deepEqual(app.apiCalls.map(([n]) => n).filter((n) => /push/i.test(n)), []);
+  // Only what the click caused, and only writes: reads such as listUnpushed (the boot and a
+  // refresh may call it) push nothing.
+  const pushes = app.apiCalls.slice(before).map(([n]) => n)
+    .filter((n) => /push/i.test(n) && !/^(list|get|read|count|has)/i.test(n));
+  assert.deepEqual(pushes, []);
 });
 
 // ---- a run on the document ----------------------------------------------------------------------
@@ -269,4 +275,26 @@ test('#263 in pt-BR the primary of a proposed intent is translated (not the Engl
   assert.equal(list.length, 1, `primary buttons: ${list.length}`);
   assert.equal(list[0].label.length > 0, true);
   assert.notEqual(list[0].label, 'Accept intent');
+});
+
+// ---- the next document exists, the last stage, a failed accept -----------------------------------
+test('#263 an accepted intent whose spec exists already offers "Open spec", not a second writer', async () => {
+  const app = await editorApp({ statuses: { intent: 'accepted', spec: 'draft' } });
+  await open(app, 'intent');
+  assert.deepEqual(enabledPrimaries(app).map((p) => p.label), ['Open spec']);
+});
+
+test('#263 an accepted plan whose item has its issue is at the last stage: no primary, the screen says so', async () => {
+  const app = await editorApp({ statuses: { intent: 'accepted', spec: 'signed off', plan: 'accepted' }, item: { issue: '#12' } });
+  await open(app, 'plan');
+  assert.equal(primaries(app).length, 0, `primary buttons: ${primaries(app).length}`);
+  assert.equal(editorMarkup(app).includes('data-testid="doc-last-stage"'), true, 'no last-stage message');
+});
+
+test('#263 a failed accept without a run shows the error and enables the primary again', async () => {
+  const app = await editorApp({ statuses: { intent: 'proposed' }, api: { acceptDoc: async () => { throw new Error('repository is locked'); } } });
+  await open(app, 'intent');
+  await clickPrimary(app);
+  assert.equal(String(app.el('#docs-editor-error').textContent || '').includes('repository is locked'), true, 'the error is not shown');
+  assert.deepEqual(enabledPrimaries(app).map((p) => p.label), ['Accept intent']);
 });
