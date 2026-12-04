@@ -1,5 +1,4 @@
 ---
-"@craftorio/front-build": patch
 "@craftorio/engine": patch
 ---
 

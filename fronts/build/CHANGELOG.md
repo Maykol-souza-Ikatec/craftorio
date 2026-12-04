@@ -1,5 +1,16 @@
 # @craftorio/front-build
 
+## 1.8.0
+
+### Minor Changes
+
+- 7c7ffde: Runs: Workflows › Runs is redesigned, its data the engine's new read-only `runs:board` and `runs:board-detail`. At the top: indicators (runs going on and agents working, what waits for you and since when, the last 24 h against the 24 h before, today's spend and its cost per run, the period's average duration and rounds), then "Needs you" (open gates, paused runs, failures nobody resumed). Status chips, workflow, origin (manual, roadmap stage, pipeline, child run) and period filters, Simulated and the search narrow the list. In progress: one lane per workflow with the Roadmap's stations as columns, each run's station pill and estimated progress. Finished: the runs by day in your time zone, with their stations, duration against the workflow's usual time, cost and result (PR merged or open, merged locally, child runs delivered), a parent's child runs under it. A click selects a run (its steps at the right: who worked there, time, cost, rounds, the failed tests) and opens the run's card under it: Resume from step…, Send to supervisor, Open run, its sessions with their terminals, its Artifacts and its Repository. Projects › Project keeps its run list.
+
+### Patch Changes
+
+- 09b9ab9: Releases (#270): with no commit since the last release's tag and no issue, the screen says "Nothing to release since vX" and its Run checks and Regenerate buttons are off, saying why.
+- 12e5d01: Releases (#270): the steps bar follows the release run (Checks while it runs, Ship at its Ship gate, a link to the run on the current step), and so does "Ready to ship?" (its suites one by one with their counts, the notes the run wrote, green at the Ship gate); `releases:list`'s run says which gate it waits at (`gate`) and how its notes and suites stand (`steps`).
+
 ## 1.7.0
 
 ### Minor Changes
