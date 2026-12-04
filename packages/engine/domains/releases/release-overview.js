@@ -1,6 +1,7 @@
 // @ts-check
 // Release overview (proto/2, the redesigned Releases screen, fronts/build/views/releases-lab/): what the
-// screen draws, built from what the engine already keeps. Pure: no files, no git, no clock; the service
+// screen draws, built from what the engine already keeps. Pure but for readCodeBetweenTags, which reads git
+// through the git(args, cwd) it is given; no files, no clock: the service
 // (packages/engine/service/areas/releases.js `releasesOverview`) reads the project, its releases:list,
 // its roadmap and the code between the tags, and passes `now`.
 //   buildOverview({ list, project, roadmap, code, now }) → the shape releases-mock.js documents
@@ -71,15 +72,18 @@ function runIssues(run) {
   return n == null ? [] : [n];
 }
 
-// a suite's result as { passed, failed, status } (a release recorded 'pass' / 'fail' has no counts: passed null);
-// status 'fail' when it failed, with or without counts
+// a suite's result as { passed, failed, status } (a release recorded 'pass' / 'fail' has no counts: passed null).
+// status: the engine's own (pass | fail | broken | blocked | not_run, engine/run/machine-steps.js), 'fail' when
+// tests failed; only 'pass' is green
+const SUITE_STATUSES = ['pass', 'fail', 'broken', 'blocked', 'not_run'];
 function suite(t) {
   if (t == null) return null;
-  if (typeof t === 'string') return { passed: null, failed: 0, status: t === 'fail' ? 'fail' : 'pass' };
-  const failed = Number(t.failed) || 0;
-  return { passed: numberOrNull(t.passed), failed, status: t.status === 'fail' || failed ? 'fail' : 'pass' };
+  const o = typeof t === 'string' ? { status: t } : t;
+  const failed = Number(o.failed) || 0;
+  const known = SUITE_STATUSES.includes(o.status) ? o.status : null;
+  return { passed: numberOrNull(o.passed), failed, status: failed && (!known || known === 'pass') ? 'fail' : known || 'pass' };
 }
-const suiteFailed = (s) => !!s && s.status === 'fail';
+const suiteFailed = (s) => !!s && s.status !== 'pass';
 
 /** git's outputs between two tags as { commits, files, added, removed, folders: [{ path, share }] (the 8 largest shares) }. */
 function codeStatsOf({ count = '', stat = '', dirs = '' } = {}) {

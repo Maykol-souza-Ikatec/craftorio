@@ -151,6 +151,10 @@ test('a suite recorded as failed without counts is a failure, not a green pass',
   assert.deepEqual(o.releases[0].tests, { unit: { passed: null, failed: 0, status: 'fail' }, e2e: { passed: null, failed: 0, status: 'fail' } });
   assert.equal(o.releases[1].tests.e2e.status, 'fail');
   assert.equal(o.releases[1].tests.unit.status, 'pass');
+  const l3 = list();
+  l3.releases[0].tests = { unit: { status: 'broken' }, e2e: 'not_run' };
+  const k = buildOverview({ list: l3, now: NOW });
+  assert.deepEqual([k.releases[0].tests.unit.status, k.releases[0].tests.e2e.status], ['broken', 'not_run']);
 });
 
 test("a run's cost goes to the issues it worked on, shared, not to the first #N of its title", () => {

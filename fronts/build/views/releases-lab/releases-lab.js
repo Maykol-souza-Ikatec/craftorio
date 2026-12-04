@@ -301,12 +301,13 @@
 
   // ---- shipped releases --------------------------------------------------------------------------
 
-  // a suite's result: its counts when recorded, ✖ when it failed (with or without counts)
-  const suiteFailed = (x) => !!x && (x.status === 'fail' || x.failed > 0);
-  const suiteText = (x) => `${x.passed != null ? `${num(x.passed)} ` : ''}${x.status === 'fail' && !x.failed ? '✖' : '✔'}${x.failed ? ` · ${t('releases_lab.failures', { count: x.failed })}` : ''}`;
+  // a suite's result: its counts when recorded; only 'pass' is green, a suite that did not run is neutral
+  const suiteFailed = (x) => !!x && (x.failed > 0 || ['fail', 'broken', 'blocked'].includes(x.status));
+  const suiteMark = (x) => (x.status === 'not_run' ? dash : x.status && x.status !== 'pass' && !x.failed ? '✖' : '✔');
+  const suiteText = (x) => `${x.passed != null ? `${num(x.passed)} ` : ''}${suiteMark(x)}${x.failed ? ` · ${t('releases_lab.failures', { count: x.failed })}` : ''}`;
 
   function testsChips(r) {
-    const s = (name, x) => (x ? chip(`${name} ${suiteText(x)}`, suiteFailed(x) ? 'yellow' : 'green') : '');
+    const s = (name, x) => (x ? chip(`${name} ${suiteText(x)}`, suiteFailed(x) ? 'yellow' : x.status === 'not_run' ? '' : 'green') : '');
     return `${s(t('releases_lab.unit'), r.tests?.unit)}${s(t('releases_lab.e2e'), r.tests?.e2e)}`;
   }
 
@@ -455,7 +456,7 @@
   async function load() {
     const projectId = window.CurrentProject?.get() || null;
     const data = await source().load(projectId);
-    resetFor(`${lab.useMock ? 'mock' : 'engine'}:${data?.projectId || projectId || ''}`);
+    resetFor(`${lab.useMock ? 'mock' : 'engine'}:${data?.projectId || projectId || ''}:${data?.next?.since || ''}`);
     return data;
   }
 
@@ -624,7 +625,8 @@
         if (e.target.matches('input[type=checkbox][data-rl-action]')) runAction(e.target.dataset.rlAction, '');
         // the notes: saved by the engine when the field is left (the mock keeps them in the page)
         if (e.target.id === 'rl-notes' && lab.data) {
-          lab.data.next.notes.markdown = e.target.value;
+          // edited by the owner from now on: Regenerate asks first even before the save comes back
+          Object.assign(lab.data.next.notes, { markdown: e.target.value, generated: false });
           if (!lab.data.mock) saveNotes(e.target.value).catch((err) => showToast(t('releases_lab.action_failed'), errMsg(err)));
         }
       });
