@@ -24,7 +24,6 @@ const { Given, When, Then } = require('./fixtures');
 const LOAD_TIMEOUT = 30000;
 const ANALYSIS_TIMEOUT = 120000;
 
-const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const wizard = (page) => page.getByTestId('project-wizard');
 const review = (page) => wizard(page).getByTestId('wizard-review');
 const firstFinding = (page) => review(page).getByTestId('wizard-review-findings').getByTestId('wizard-review-finding').first();
@@ -57,7 +56,8 @@ Given('a local git repository whose remote is {string} is ready to import', asyn
 Then('the Projects screen shows the repository {string} for the project {string}, not the folder\'s file URL', async ({ e2e }, repo, name) => {
   const card = projectCard(e2e.window, name);
   await expect(card).toBeVisible({ timeout: LOAD_TIMEOUT });
-  await expect(card).toContainText(new RegExp(escapeRe(repo)));
+  // the card shows the repository short (acme/widget) and keeps the whole URL in its title
+  await expect(card.locator('.pj-card-repo')).toHaveAttribute('title', repo);
   await expect(card).not.toContainText('file://');
 });
 

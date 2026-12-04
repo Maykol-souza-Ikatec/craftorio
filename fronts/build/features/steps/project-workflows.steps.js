@@ -276,6 +276,8 @@ Given('the demo project\'s folder is a git repository where one author commits s
 When('I open the Ways of working interview', async ({ e2e }) => {
   // the project screen's tabs: the interview's button is on the Settings tab
   const page = await openProjectSettings(e2e.window, LOAD_TIMEOUT);
+  // owner, 2026-12-03: the interview lives in the Settings tab's Advanced section
+  await page.getByTestId('project-settings-nav-advanced').click();
   await page.getByTestId('project-ways-of-working').first().click();
   await expect(interview(e2e.window)).toBeVisible({ timeout: LOAD_TIMEOUT });
 });
@@ -418,6 +420,9 @@ Then("the project page's default workflow is {string}", async ({ e2e }, name) =>
 Then('the project page lists the proposed workflows as repository workflows', async ({ e2e }) => {
   const page = projectPageOf(e2e.window);
   await expect(page).toBeVisible({ timeout: LOAD_TIMEOUT });
+  // the interview is in the Advanced section; the project's workflows are in the Workflows section
+  const nav = visible(page.getByTestId('project-settings-nav-workflows')).first();
+  if (await nav.count()) await nav.click();
   // a proposed workflow the project already has (feature) keeps its card; the others are repository badges
   const listed = visible(page.getByTestId('project-repository-workflow'));
   const names = Object.values(e2e.proposedWorkflows || {});

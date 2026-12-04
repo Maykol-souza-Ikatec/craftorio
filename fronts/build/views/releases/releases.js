@@ -256,7 +256,7 @@
       <section class="rl-card rl-pad rl-accent-border" data-testid="rl-flow-rc_stable">
         <div class="rl-row rl-wrap"><h2>${t('releases_screen.candidates_since', { version: esc(d.stable?.version || dash) })}</h2><span class="spacer"></span><span class="muted small">${t('releases_screen.night_train_promotes')}</span></div>
         <div class="rl-rcs" data-testid="release-candidates">${f.candidates.map((c) => `<div class="rl-rc${c.newest ? ' newest' : ''}${c.held ? ' held' : ''}" data-testid="release-candidate" data-held="${!!c.held}">
-          <div class="rl-row"><b class="mono"${c.commit ? ` title="${esc(t('releases.commit_sha', { sha: String(c.commit).slice(0, 8) }))}"` : ''}>${esc(c.tag)}</b>${c.newest ? chip(t('releases_screen.newest'), 'green') : ''}${c.held ? `<span class="rl-chip rl-yellow" title="${t('releases.held_tip')}">${t('releases_screen.held')}</span>` : ''}</div>
+          <div class="rl-row"><b class="mono"${c.commit ? ` title="${esc(t('releases.commit_sha', { sha: String(c.commit).slice(0, 8) }))}"` : ''}>${esc(c.tag)}</b> ${c.newest ? chip(t('releases_screen.newest'), 'green') : ''} ${c.held ? `<span class="rl-chip rl-yellow" title="${t('releases.held_tip')}">${t('releases_screen.held')}</span>` : ''}</div>
           <div class="muted small">${esc(c.issues.map((n) => `#${n}`).join(' '))} · ${tests(c)}</div>
           <div class="rl-row rl-wrap">
             ${c.runId ? `<button type="button" class="btn sm ghost mono" data-rl-action="open-run" data-rl-arg="${esc(c.runId)}" title="${t('releases_screen.open_run')}">${esc(c.runId)}</button>` : ''}
@@ -290,7 +290,7 @@
 
   function testsChips(r) {
     const s = (name, x) => (x ? chip(`${name} ${suiteText(x)}`, suiteFailed(x) ? 'yellow' : x.status === 'not_run' ? '' : 'green') : '');
-    return `${s(t('releases_screen.unit'), r.tests?.unit)}${s(t('releases_screen.e2e'), r.tests?.e2e)}`;
+    return `${s(t('releases_screen.unit'), r.tests?.unit)} ${s(t('releases_screen.e2e'), r.tests?.e2e)}`;
   }
 
   function stackHtml(parts) {
@@ -319,9 +319,9 @@
   function releaseHtml(r) {
     const kinds = [{ count: r.kinds.bug, tone: 'red' }, { count: r.kinds.enhancement, tone: 'info' }, { count: r.kinds.security, tone: 'orange' }];
     const areas = r.areas.map((a, k) => ({ count: a.count, tone: AREA_TONE[k % AREA_TONE.length] }));
-    const head = `<div class="rl-row rl-wrap"><b class="rl-big2"${r.tag && r.tag !== r.name ? ` title="${esc(t('releases.tag_name', { tag: r.tag }))}"` : ''}>${esc(r.product ? r.name : vname(r.version))}</b>${r.latest ? `<span class="rl-chip rl-green" data-testid="release-latest" title="${t('releases.latest_tip')}">${t('releases_screen.latest')}</span>` : ''}
+    const head = `<div class="rl-row rl-wrap"><b class="rl-big2"${r.tag && r.tag !== r.name ? ` title="${esc(t('releases.tag_name', { tag: r.tag }))}"` : ''}>${esc(r.product ? r.name : vname(r.version))}</b> ${r.latest ? `<span class="rl-chip rl-green" data-testid="release-latest" title="${t('releases.latest_tip')}">${t('releases_screen.latest')}</span> ` : ''}
       <span class="muted">${r.date ? esc(dateOf(r.date)) : ''}${r.commit ? ` · ${t('releases_screen.commit')} <span class="mono">${esc(String(r.commit).slice(0, 8))}</span>` : ''}</span><span class="spacer"></span>
-      ${testsChips(r)}${chip(`${t('releases_screen.runs_count', { count: r.runs })} · ${money(r.cost)}`)}</div>
+      ${testsChips(r)} ${chip(`${t('releases_screen.runs_count', { count: r.runs })} · ${money(r.cost)}`)}</div>
       ${r.product || r.rc ? `<div class="rl-row rl-wrap small">${r.product ? chip(esc(t('releases_screen.product_release', { product: r.product })), 'info') : ''}${r.rc ? `<span class="muted mono">${esc(t('releases.from_rc', { rc: r.rc }))}</span>` : ''}</div>` : ''}`;
     const body = r.issues
       ? `<div class="rl-grid3">
