@@ -113,8 +113,8 @@
         "packages/shared/security-review*"
       ],
       "budget": {
-        "scenarios": 20,
-        "stepDefinitions": 109
+        "scenarios": 21,
+        "stepDefinitions": 115
       }
     },
     {
