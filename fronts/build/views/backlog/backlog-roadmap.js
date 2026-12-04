@@ -692,13 +692,15 @@
     return `<span class="bl-menu-wrap rm-stage-menu-wrap">${button}${open ? stageMenuBody(stage, s, count, r, done) : ''}</span>`;
   }
   // #210: a release block's ⋮, opened and closed as a stage's (its id `release:<version>`, its facts on its button): Open run;
-  // while its run goes (checking, at its Ship gate) Stop, never Remove; else "Remove from the roadmap" (its entry, cut line and block)
+  // while its run goes (checking, at its Ship gate) Stop, never Remove; else "Remove from the roadmap" (its entry, cut line and block).
+  // #253: a block placed from a release run with no entry (failed, held) is removed by its version
   /** @param {Record<string, string | undefined>} d the block's ⋮ button's dataset */
   function releaseMenuBody({ rmReleaseMenu: version, releaseRun: run, releaseEntry: entry, releaseStatus: status }) {
     const e = (id, icon, label, title, attrs, extra = {}) => ({ id, iconHtml: MI[icon], label: t(`backlog_roadmap.${label}`), title, testid: `roadmap-release-${id === 'open' ? 'open-run' : id}`, attrs: `data-rm-release-action="${id}" data-rm-release-name="${esc(version)}" ${attrs}`, ...extra });
+    const remove = entry ? `data-rm-release-entry="${esc(entry)}"` : `data-rm-release-version="${esc(version)}"`;
     return Menu.menuHtml([run ? e('open', 'openRun', 'open_run_2', t('backlog_roadmap.open_the_release_run_runid', { runId: run }), `data-rm-release-run="${esc(run)}"`) : null, { divider: true },
       releaseGoing(status) ? (run ? e('stop', 'stop', 'stop', t('backlog_roadmap.stop_the_release_run'), `data-rm-release-stop="${esc(run)}"`) : null)
-        : entry ? e('remove', 'remove', 'remove_from_the_roadmap', t('backlog_roadmap.the_stages_below_no_longer_wait'), `data-rm-release-entry="${esc(entry)}"`, { danger: true }) : null,
+        : e('remove', 'remove', 'remove_from_the_roadmap', entry ? t('backlog_roadmap.the_stages_below_no_longer_wait') : '', remove, { danger: true }),
     ], { className: 'rm-stage-menu rm-release-menu', label: t('backlog_roadmap.release_actions') });
   }
   function releaseMenuHtml(x) {
@@ -1832,11 +1834,13 @@
     await save(ctx, r, stages, { label: t('backlog_roadmap.removed_stage_from_the_roadmap', { stage: stageName(stage, s) }) });
     return 'handled';
   }
-  // #210 a release block's "Remove from the roadmap": asks first, then the service drops its entry (a locked one too); its run stays in the history
+  // #210 a release block's "Remove from the roadmap": asks first, then the service drops its entry (a locked one too); its run stays in the history.
+  // #253: a block with no entry (placed from its run) is removed by its version (the service marks it in removedReleases)
   async function removeReleaseClicked({ ctx }, el) {
     const version = el.dataset.rmReleaseName;
+    const entry = el.dataset.rmReleaseEntry || null;
     if (!await confirmDialog(t('backlog_roadmap.remove_release_from_roadmap', { name: t('backlog_roadmap.release_version', { version }) }), '', t('common.remove'))) return 'handled';
-    try { const out = await api.removeRoadmapRelease(ctx.projectId, el.dataset.rmReleaseEntry); ctx.setData(out); undoToast(ctx, out, t('backlog_roadmap.removed_the_cut_line_name', { name: version }), t('backlog_roadmap.the_stages_after_it_no_longer_2')); } catch (err) { failed(ctx, 'save', err); }
+    try { const out = await api.removeRoadmapRelease(ctx.projectId, entry, entry ? null : version); ctx.setData(out); undoToast(ctx, out, t('backlog_roadmap.removed_the_cut_line_name', { name: version }), entry ? t('backlog_roadmap.the_stages_after_it_no_longer_2') : ''); } catch (err) { failed(ctx, 'save', err); }
     ctx.render(); return 'handled';
   }
   const EDITS = [
@@ -1845,7 +1849,7 @@
     { selector: '[data-rm-run-stage]', run: async ({ ctx, r, stages, target }) => { await runStage(ctx, r, locate(stages, target).s); } },
     { selector: '[data-rm-pause-stage], [data-rm-stop-stage]', run: async ({ ctx, stages, target }) => { await pauseStage(ctx, stages, target, !!target.closest('[data-rm-stop-stage]')); } },
     { selector: '[data-rm-remove-stage]', run: removeStageClicked },
-    { selector: '[data-rm-release-entry]', run: removeReleaseClicked }, // #210
+    { selector: '[data-rm-release-entry], [data-rm-release-version]', run: removeReleaseClicked }, // #210, #253
     { acts: ['budget-raise', 'budget-resume'], run: budgetClicked },
     { acts: ['pause', 'pause-stage', 'pause-now', 'cancel-pause', 'stop'], run: async ({ ctx, act }) => (await pauseAct(ctx, act) ? 'handled' : undefined) },
     { acts: ['simulate'], run: ({ ctx, r }) => { simulate = !simulating(r); ctx.render(); focusMenu('[data-rm="simulate"]'); return 'handled'; } }, // #750: the ⋮ menu stays open

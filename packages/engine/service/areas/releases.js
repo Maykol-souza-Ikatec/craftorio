@@ -34,6 +34,7 @@ const { hasE2eSuites } = require('../../domains/project/project-run-defaults');
 const projects = require('../../domains/project/projects');
 const releases = require('../../domains/releases/releases');
 const roadmaps = require('../../domains/roadmap/roadmap');
+const { withReleaseVersionBack } = require('../../domains/roadmap/roadmap-release-remove');
 const runs = require('../../domains/run/runs');
 const { withProjectParams } = require('../seed-runs');
 const { isRelease } = require('@craftorio/shared/roadmap-model');
@@ -344,6 +345,10 @@ module.exports = (ctx) => {
     const started = await ctx.startWorkflowRun({ file: RELEASE_WORKFLOW, inputs, mock: !!simulated, projectId: project.id, notices });
     if (line && line.name === name && !!simulated === !!roadmaps.readRoadmap(ws.backlog, project.id).simulated) {
       roadmaps.takeRelease(ws.backlog, project.id, line.stage, started.runId);
+    }
+    // #253: a new run of a version the owner removed from the Roadmap (by its version) draws its block again
+    if (name && (roadmaps.readRoadmap(ws.backlog, project.id).removedReleases || []).includes(name)) {
+      try { roadmaps.updateRoadmap(ws.backlog, project.id, (r) => withReleaseVersionBack(r, name)); } catch (e) { console.error('roadmap removed releases:', project.id, e.message); }
     }
     return started;
   }

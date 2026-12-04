@@ -1,0 +1,6 @@
+---
+"@craftorio/contract": minor
+"@craftorio/engine": minor
+---
+
+A release block placed from a release run with no entry (failed, held) can leave the roadmap too (#253): `roadmap:remove-release` also takes a `version` (`removeRoadmapRelease(projectId, releaseId, version)`), hides that version (`removedReleases`), records the edit for Undo and refuses while its run goes; a new run of that version shows it again.

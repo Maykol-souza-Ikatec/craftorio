@@ -8,6 +8,8 @@
 // #291); an Undo that brings the entry back draws it again (an entry always wins over the mark).
 // Throws for an id that is no release of the roadmap, and for a release whose run is in progress
 // (as runIsAlive in roadmap.js: with `alive` given its run decides, else `status: 'running'`): stop it first.
+// #253 `withoutReleaseVersion`: a block with no entry (placed from a release run that did not ship) is
+// hidden by its version alone; `withReleaseVersionBack` takes the mark back (Undo, a new run of it).
 const { isRelease } = require('@craftorio/shared/roadmap-model');
 
 /**
@@ -29,10 +31,33 @@ function withoutRelease(roadmap, releaseId, { alive = null } = {}) {
   };
 }
 
+/**
+ * #253: a block placed from a release run that did not ship has no entry: its version alone goes to
+ * `removedReleases` (the stages stay). Refused while its release run goes (`running`, the channel decides).
+ * @param {any} roadmap
+ * @param {string} version
+ * @param {{ running?: boolean }} [opts]
+ */
+function withoutReleaseVersion(roadmap, version, { running = false } = {}) {
+  if (running) throw new RemoveRefused(`Release ${version} is running: stop its run first`);
+  return { ...roadmap, removedReleases: [...new Set([...(roadmap.removedReleases || []), String(version)])] };
+}
+
+/**
+ * #253: the version's mark taken back (Undo of a removal by version, a new release run of that version).
+ * @param {any} roadmap
+ * @param {string} version
+ */
+function withReleaseVersionBack(roadmap, version) {
+  return { ...roadmap, removedReleases: (roadmap.removedReleases || []).filter((/** @type {string} */ v) => v !== String(version)) };
+}
+
 /** The owner's request cannot be done (no such release, a release running): the channel's client error. */
 class RemoveRefused extends Error {}
 
 module.exports = {
   RemoveRefused,
   withoutRelease,
+  withoutReleaseVersion,
+  withReleaseVersionBack,
 };

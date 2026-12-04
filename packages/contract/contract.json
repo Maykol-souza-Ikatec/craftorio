@@ -1,5 +1,5 @@
 {
- "hash": "bfc137d48bab",
+ "hash": "907e9454c33e",
  "entries": [
   {
    "send": "agents-window:agent",
@@ -15729,7 +15729,8 @@
    "method": "removeRoadmapRelease",
    "params": [
     "projectId",
-    "releaseId"
+    "releaseId",
+    "version"
    ],
    "schema": {
     "params": {
@@ -15744,13 +15745,30 @@
        "description": "A project id (projects/<projectId>.json)."
       },
       "releaseId": {
-       "type": "string",
-       "maxLength": 200
+       "oneOf": [
+        {
+         "type": "string",
+         "maxLength": 200
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "version": {
+       "oneOf": [
+        {
+         "type": "string",
+         "maxLength": 200
+        },
+        {
+         "type": "null"
+        }
+       ]
       }
      },
      "required": [
-      "projectId",
-      "releaseId"
+      "projectId"
      ]
     },
     "result": {

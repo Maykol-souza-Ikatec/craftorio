@@ -15,7 +15,11 @@ const history = require('../../domains/roadmap/roadmap-history');
 const merge = require('../../domains/roadmap/roadmap-merge');
 const poLabels = require('../../domains/po/po-labels');
 const roadmaps = require('../../domains/roadmap/roadmap');
-const { RemoveRefused } = require('../../domains/roadmap/roadmap-release-remove');
+const {
+  RemoveRefused,
+  withoutReleaseVersion,
+  withReleaseVersionBack,
+} = require('../../domains/roadmap/roadmap-release-remove');
 const undo = require('../../domains/roadmap/roadmap-undo');
 const simulation = require('../../engine/simulation');
 const RoadmapModel = require('@craftorio/shared/roadmap-model');
@@ -62,13 +66,14 @@ module.exports = (ctx) => {
   // `paused` (#399, a stage pause, which changes the roadmap's state only): recorded although the
   // stages did not change; its Undo resumes the roadmap as it ran before ({ stage, simulated, scope }).
   // #160 `keepAfter`: the version keeps the stages after the edit too (roadmap-history.js saveVersion).
-  function edited(id, before, label, /** @type {{ undoable?: boolean, keepAfter?: boolean, paused?: { stage: string, simulated: boolean, scope: any } | null }} */ { undoable = true, keepAfter = false, paused = null } = {}) {
+  // #253 `removedVersion` (a release block hidden by its version): recorded too, its Undo takes the mark back.
+  function edited(id, before, label, /** @type {{ undoable?: boolean, keepAfter?: boolean, paused?: { stage: string, simulated: boolean, scope: any } | null, removedVersion?: string | null }} */ { undoable = true, keepAfter = false, paused = null, removedVersion = null } = {}) {
     const after = stagesOf(id);
-    if (!paused && JSON.stringify(before) === JSON.stringify(after)) return null;
+    if (!paused && !removedVersion && JSON.stringify(before) === JSON.stringify(after)) return null;
     keep(id, before, label, keepAfter ? after : null);
     if (!undoable) return null;
     edits += 1;
-    const edit = { id: `${Date.now()}-${edits}`, ...undo.recordEdit(before, after, label), ...(paused ? { paused } : {}) };
+    const edit = { id: `${Date.now()}-${edits}`, ...undo.recordEdit(before, after, label), ...(paused ? { paused } : {}), ...(removedVersion ? { removedVersion } : {}) };
     lastEdit.set(id, edit);
     return { id: edit.id, label: edit.label };
   }
@@ -101,6 +106,16 @@ module.exports = (ctx) => {
     const r = roadmaps.readRoadmap(ctx.ws.backlog, id);
     if (r.state !== 'paused' || r.pausedStage !== edit.paused.stage) throw new Error('The roadmap no longer waits at this stage: nothing to resume.');
     await ctx.startRoadmap({ projectId: id, simulated: edit.paused.simulated, stage: edit.paused.scope });
+  };
+  // #253: a release block with no entry hidden by its version; refused while its release run goes
+  // (checking or waiting at Ship in the Roadmap's releases, or its run alive in a process of this host)
+  const removeReleaseVersion = async (projectId, id, before, version) => {
+    const placed = (current(projectId)?.releases?.releases || []).find((x) => x.version === version);
+    const running = !!placed && placed.status !== 'shipped' && (['checking', 'waiting'].includes(placed.status) || (!!placed.runId && !!ctx.runAlive?.(placed.runId)));
+    try { roadmaps.updateRoadmap(ctx.ws.backlog, id, (r) => withoutReleaseVersion(r, version, { running })); } catch (e) { throw e instanceof RemoveRefused ? clientError(e.message) : e; }
+    const edit = edited(id, before, `Removed the release ${version}`, { removedVersion: version });
+    await ctx.dispatchRoadmaps();
+    return withEdit(projectId, edit);
   };
   return [
     { channel: 'roadmap:get', method: 'getRoadmap', params: ['projectId'], schema: { params: ON_PROJECT, result: OBJECT }, fn: ({ projectId }) => ctx.roadmapView(project(projectId)) },
@@ -141,6 +156,7 @@ module.exports = (ctx) => {
         if (!edit || edit.id !== String(editId)) throw new Error('Only the last edit can be undone here: use "Restore an earlier version…" in the roadmap\'s ⋮ menu.');
         const before = stagesOf(id);
         if (edit.paused) await resumePaused(id, edit);
+        else if (edit.removedVersion) roadmaps.updateRoadmap(ctx.ws.backlog, id, (r) => withReleaseVersionBack(r, edit.removedVersion)); // #253
         else putBack(id, (stages) => undo.undoEdit(stages, edit));
         lastEdit.delete(id);
         keep(id, before, `Undid: ${edit.label}`);
@@ -267,14 +283,18 @@ module.exports = (ctx) => {
     },
     // #210: a release block's "Remove from the roadmap" drops the release entry (its cut line and block);
     // its run stays in the history. Refused for a release running (stop it first). Undo puts it back.
+    // #253 `version` (no releaseId): a block placed from a release run with no entry is hidden by its version
+    // (`removedReleases`, the stages stay); refused while that run goes. Undo takes the mark back.
     {
       channel: 'roadmap:remove-release',
       method: 'removeRoadmapRelease',
-      params: ['projectId', 'releaseId'],
-      schema: { params: args({ projectId: PROJECT_ID, releaseId: text(200) }, ['projectId', 'releaseId']), result: BACKLOG },
-      fn: async ({ projectId, releaseId }) => {
+      params: ['projectId', 'releaseId', 'version'],
+      schema: { params: args({ projectId: PROJECT_ID, releaseId: nullable(text(200)), version: nullable(text(200)) }, ['projectId']), result: BACKLOG },
+      fn: async ({ projectId, releaseId, version }) => {
         const id = project(projectId);
         const before = stagesOf(id);
+        if (!releaseId && !version) throw clientError('A release id or a version is required');
+        if (!releaseId) return removeReleaseVersion(projectId, id, before, requireText(version, 'version', 200));
         const releaseKey = requireText(releaseId, 'release id', 200);
         const name = before.find((s) => s.id === releaseKey)?.name;
         try { roadmaps.removeRelease(ctx.ws.backlog, id, releaseKey, { alive: ctx.runAlive }); } catch (e) { throw e instanceof RemoveRefused ? clientError(e.message) : e; }
