@@ -83,7 +83,7 @@ test('runs board: the summary strip and needs you', () => {
   assert.equal(s.last24h.rate, 50);
   assert.equal(s.last24h.prevRate, 100);
   assert.equal(s.spent.usd, 3, 'every run started today, children included');
-  assert.deepEqual(attention.map((a) => `${a.reason}:${a.runId}`), ['review:gate', 'failed:parent']);
+  assert.deepEqual(attention.items.map((a) => `${a.reason}:${a.runId}`), ['review:gate', 'failed:parent']);
 });
 
 test('runs board detail: the stations with who worked there, the failure on the station that failed', () => {
@@ -100,5 +100,32 @@ test('runs board: a live run whose trail waits at a gate counts as waiting witho
   const b = model.board({ runs: [other], now: NOW, tz: TZ, workflowOf: () => WF });
   assert.equal(b.summary.waiting.count, 1);
   assert.equal(b.running[0].runs[0].chip, 'waiting');
-  assert.deepEqual(b.attention.map((a) => a.reason), ['review']);
+  assert.deepEqual(b.attention.items.map((a) => a.reason), ['review']);
+});
+
+test('runs board: an interrupted run (no finishedAt) worked until its trail ended, never until now', () => {
+  const cut = { ...base, runId: 'cut', status: 'interrupted', title: 'Cut', startedAt: iso(20 * 60), durationMs: 20 * 60 * 60000, progress: [{ step: 'tests', status: 'done', agents: [], ts: iso(20 * 60), durationMs: 5 * 60000 }] };
+  const b = model.board({ runs: [cut], now: NOW, tz: TZ, query: { period: '7d' }, workflowOf: () => WF });
+  assert.equal(b.done[0].runs[0].minutes, 5);
+  assert.equal(b.summary.avgMinutes, 5);
+});
+
+test('runs board: a paused run is Waiting and in Needs you; a null in the query keeps the default', () => {
+  const paused = { ...base, runId: 'p', status: 'paused', title: 'Paused', startedAt: iso(50), finishedAt: iso(40), durationMs: 10 * 60000, progress: trail(2), paused: { step: 'review', at: iso(40) } };
+  const b = model.board({ runs: [paused], now: NOW, tz: TZ, query: { status: null, origin: null, workflow: null }, workflowOf: () => WF });
+  assert.equal(b.counts.waiting, 1);
+  assert.equal(b.done[0].runs[0].chip, 'waiting');
+  assert.deepEqual(b.attention.items.map((a) => a.reason), ['paused']);
+});
+
+test('runs board: Needs you lists a failure of the last 24 h that started before the period, with the total apart from the cut list', () => {
+  const runs = Array.from({ length: 8 }, (_, i) => ({ ...base, runId: `f${i}`, status: 'failed', title: `F${i}`, startedAt: iso(30 * 60), finishedAt: iso(60 + i), durationMs: 60000, progress: trail(1, 'failed') }));
+  const b = model.board({ runs, now: NOW, tz: TZ, workflowOf: () => WF });
+  assert.equal(b.attention.total, 8);
+  assert.equal(b.attention.items.length, 6);
+});
+
+test('runs board: an unknown cost is unknown, not $0.00', () => {
+  const codex = { ...base, runId: 'cx', status: 'success', title: 'Codex', startedAt: iso(30), finishedAt: iso(10), durationMs: 20 * 60000, progress: trail(4), usd: 0, costUnknown: true };
+  assert.equal(model.board({ runs: [codex], now: NOW, tz: TZ, workflowOf: () => WF }).done[0].runs[0].usdUnknown, true);
 });

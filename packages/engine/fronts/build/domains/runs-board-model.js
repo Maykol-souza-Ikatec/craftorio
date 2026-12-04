@@ -39,6 +39,8 @@ function gatesOf(r) {
 }
 const keyOf = (r) => r.file || r.workflow || '';
 const usdOf = (r) => r.usd ?? r.costUsd ?? 0;
+// #117: no session has a cost (a Codex run on a ChatGPT account): never a $0.00
+const unknownCost = (r) => !!r.costUnknown && !usdOf(r);
 const startMs = (r) => ms(r.startedAt) ?? 0;
 const endMs = (r) => ms(r.finishedAt) ?? startMs(r);
 const ended = (r) => r.status === 'success' || FAILED.has(r.status);
@@ -46,7 +48,7 @@ const sinceMinutes = (iso, now) => (ms(iso) ? Math.max(0, Math.round((now - ms(i
 
 /** The status chip a run counts under: running | waiting | success | failed (cancelled and interrupted count as failed, as the run lists'). */
 function chipOf(r) {
-  if (isWaiting(r)) return 'waiting';
+  if (isWaiting(r) || r.status === 'paused') return 'waiting'; // #368: a paused run waits for the owner's Resume
   if (isLive(r)) return 'running';
   if (r.status === 'success') return 'success';
   return FAILED.has(r.status) ? 'failed' : r.status;
@@ -59,9 +61,17 @@ function originOf(r, roadmapOf) {
   if (r.chain?.from) return { kind: 'pipeline', from: r.chain.from.run_id || r.chain.from };
   return { kind: 'manual' };
 }
-/** The time agents worked: the run's duration without the wait at human gates. */
+// The end of a run's trail: its last step's start plus its duration (an interrupted run has no finishedAt).
+function trailEnd(r) {
+  return (r.progress || []).reduce((m, e) => Math.max(m, (ms(e.ts) ?? 0) + (+e.durationMs || 0)), 0) || null;
+}
+/** The time agents worked: the run's duration without the wait at human gates. A live run runs until now;
+ * a finished one has its recorded duration; an interrupted one (no finishedAt) ends with its trail. */
 function workMs(r, now) {
-  const total = r.finishedAt || !r.startedAt ? r.durationMs || 0 : now - ms(r.startedAt);
+  const start = ms(r.startedAt);
+  let total = r.durationMs || 0;
+  if (isLive(r) && start != null) total = now - start;
+  else if (!r.finishedAt && start != null) total = Math.max(0, (trailEnd(r) ?? start) - start);
   return Math.max(0, total - (r.gateWaitMs || 0));
 }
 function median(list) {
@@ -131,7 +141,8 @@ function historyOf(visible) {
   return history;
 }
 function contextOf({ runs = [], now = Date.now(), tz = null, query = {}, workflowOf = () => ({}), roadmapOf = () => null }) {
-  const q = { status: 'all', workflow: 'all', origin: 'all', period: '24h', q: '', showSim: false, days: [], ...query };
+  const given = Object.fromEntries(Object.entries(query || {}).filter(([, v]) => v != null));
+  const q = { status: 'all', workflow: 'all', origin: 'all', period: '24h', q: '', showSim: false, days: [], ...given };
   const visible = runs.filter((r) => q.showSim || !r.mock);
   const from = periodStart(q, now, tz);
   const wfCache = new Map();
@@ -151,6 +162,7 @@ function contextOf({ runs = [], now = Date.now(), tz = null, query = {}, workflo
     if (p && p !== r.runId && c.rows.has(p)) (c.childrenOf.get(p) || c.childrenOf.set(p, []).get(p)).push(r.runId);
   }
   c.isChild = (r) => !!(r.parentRun?.run_id && c.rows.has(r.parentRun.run_id));
+  c.visibleIds = new Set(visible.map((r) => r.runId));
   return c;
 }
 const pastOf = (c, r) => (c.history.get(keyOf(r)) || []).filter((x) => x.runId !== r.runId).slice(0, HISTORY);
@@ -193,7 +205,9 @@ function runView(c, id) {
     estimateDeltaPct: isLive(r) ? null : deltaOf(c, r),
     rounds: roundsOf(stations),
     usd: usdOf(r),
-    usdApprox: !!r.costApprox,
+    usdApprox: !!(r.costApprox || r.costPartial),
+    usdUnknown: unknownCost(r),
+    resumedBy: r.resumedBy?.runId ? { runId: r.resumedBy.runId, status: r.resumedBy.status || null } : null,
     tokens: r.tokens?.total || 0,
     stations: stations.map(({ agents, ...st }) => st),
     result: resultOf(r, kids),
@@ -289,14 +303,18 @@ function summaryOf(c) {
     avgRounds: rounds.length ? Math.round(avg(rounds) * 10) / 10 : null,
   };
 }
-/** Needs you: the open gates, oldest first, then the failures of the last 24 h nobody resumed. */
+const ATTENTION_MAX = 6;
+/** Needs you: the open gates and paused runs, oldest first, then the failures of the last 24 h nobody resumed
+ * (whenever they started; a child run only shows through its parent). → { items (ATTENTION_MAX at most), total } */
 function attentionOf(c) {
+  const paused = c.visible.filter((r) => r.status === 'paused').map((r) => ({ runId: r.runId, title: r.title || r.workflow, reason: 'paused', step: r.paused?.step || null, sinceMinutes: sinceMinutes(r.paused?.at || r.finishedAt, c.now) }));
   const gates = c.visible.filter(isWaiting).flatMap((r) => gatesOf(r).map((g) => ({ runId: r.runId, title: r.title || r.workflow, reason: 'review', step: g.step_id || null, sinceMinutes: sinceMinutes(g.requested_at, c.now) })));
   const failures = endedBetween(c, c.now - DAY_MS, c.now + 1)
-    .filter((r) => FAILED.has(r.status) && r.status !== 'cancelled' && !r.resumedBy && !c.isChild(r) && c.rows.has(r.runId))
+    .filter((r) => FAILED.has(r.status) && r.status !== 'cancelled' && !r.resumedBy?.runId && !(r.parentRun?.run_id && c.visibleIds.has(r.parentRun.run_id)))
     .sort((a, b) => String(b.finishedAt).localeCompare(String(a.finishedAt)))
     .map((r) => ({ runId: r.runId, title: r.title || r.workflow, reason: (r.testedFailures || []).length ? 'tests_failed' : 'failed', step: null, sinceMinutes: null }));
-  return [...gates.sort((a, b) => (b.sinceMinutes || 0) - (a.sinceMinutes || 0)), ...failures].slice(0, 6);
+  const all = [...[...gates, ...paused].sort((a, b) => (b.sinceMinutes || 0) - (a.sinceMinutes || 0)), ...failures];
+  return { items: all.slice(0, ATTENTION_MAX), total: all.length };
 }
 /** The workflow filter's options: every workflow a listed run ran, by name. */
 function workflowsOf(c) {
@@ -309,7 +327,7 @@ function board(opts = {}) {
   return {
     source: 'engine',
     summary: summaryOf(c),
-    attention: attentionOf(c),
+    attention: attentionOf(c), // { items, total }
     running: lanesOf(c),
     done: daysOf(c),
     counts: countsOf(c),
@@ -351,6 +369,7 @@ function detail({ run: r, workflow = {}, now = Date.now(), roadmapOf = () => nul
     startedAt: r.startedAt || null,
     minutes: Math.round(workMs(r, now) / 60000),
     usd: usdOf(r),
+    usdUnknown: unknownCost(r),
     tokens: r.tokens?.total || 0,
     rounds: roundsOf(stations),
     pr: r.pr?.number ? { number: r.pr.number, url: r.pr.url || null, state: r.pr.state || null } : null,

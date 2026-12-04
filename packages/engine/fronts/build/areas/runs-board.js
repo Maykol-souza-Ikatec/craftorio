@@ -38,18 +38,21 @@ module.exports = (ctx) => {
       sessions,
       usd: cost.usd,
       costApprox: cost.approx || r.costApprox,
+      costUnknown: cost.unknown,
+      costPartial: cost.partial,
       gates: current ? gatesOf.get(r.runId) || [] : [],
       pr: ctx.withPrState(live?.pr || r.pr, r.mock),
       title: r.title || (current && ctx.liveTitle ? ctx.liveTitle(live).title : null),
     };
   }
 
+  const liveIds = () => new Set([...ctx.active.entries()].filter(([, run]) => run.status === 'running').map(([id]) => id));
+  const marked = (r) => (typeof ctx.withLocalRunIssues === 'function' ? ctx.withLocalRunIssues(r, r.projectId) : r);
+  const openGates = () => new Map(ctx.activeRuns().map((a) => [a.runId, a.gates || []]));
   async function readAll() {
-    const liveIds = new Set([...ctx.active.entries()].filter(([, run]) => run.status === 'running').map(([id]) => id));
     const settings = workspace.readSettings(ctx.ws);
-    const gatesOf = new Map(ctx.activeRuns().map((a) => [a.runId, a.gates || []]));
-    const list = await runs.listRunsAsync(ctx.ws.runs, { live: liveIds });
-    const marked = typeof ctx.withLocalRunIssues === 'function' ? (r) => ctx.withLocalRunIssues(r, r.projectId) : (r) => r;
+    const gatesOf = openGates();
+    const list = await runs.listRunsAsync(ctx.ws.runs, { live: liveIds() });
     return { settings, list: list.map((r) => withLive(marked(r), gatesOf, settings.prices || {})) };
   }
   const workflowOf = (r) => ctx.runWorkflow(ctx.active.has(r.runId) ? r.runId : 'disk', r.file) || {};
@@ -60,10 +63,12 @@ module.exports = (ctx) => {
     return model.board({ runs: list, now: Date.now(), tz: settings.timeZone || null, query, workflowOf, roadmapOf: (id) => stages.get(id) || null });
   }
 
+  // one run (runs.findRun: its row of the index), not the whole listing: the screen asks on every refresh and click
   async function runsBoardDetail(runId) {
-    const { list } = await readAll();
-    const run = list.find((r) => r.runId === runId);
-    if (!run) return null;
+    const found = runs.findRun(ctx.ws.runs, runId, { live: liveIds() });
+    if (!found) return null;
+    const settings = workspace.readSettings(ctx.ws);
+    const run = withLive(marked(found), openGates(), settings.prices || {});
     const stages = roadmapStages();
     return model.detail({ run, workflow: workflowOf(run), now: Date.now(), roadmapOf: (id) => stages.get(id) || null });
   }
