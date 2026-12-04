@@ -1,5 +1,17 @@
 # @craftorio/desktop
 
+## 1.8.1
+
+### Patch Changes
+
+- Updated dependencies [c3fe0b7]
+  - @craftorio/front-build@1.8.1
+  - @craftorio/web@1.8.1
+  - @craftorio/front-ai@1.8.1
+  - @craftorio/front-analyser@1.8.1
+  - @craftorio/front-plan@1.8.1
+  - @craftorio/ui-kit@1.8.1
+
 ## 1.8.0
 
 ### Patch Changes

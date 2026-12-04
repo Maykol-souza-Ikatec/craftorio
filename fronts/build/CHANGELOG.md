@@ -1,5 +1,11 @@
 # @craftorio/front-build
 
+## 1.8.1
+
+### Patch Changes
+
+- c3fe0b7: Releases (#270): the screen fetches origin (at most every 5 minutes) and, when the local main is behind it, says so in "Ready to ship?" and keeps Run checks off until it is updated.
+
 ## 1.8.0
 
 ### Minor Changes
