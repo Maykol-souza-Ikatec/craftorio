@@ -1,0 +1,72 @@
+// Service area: the Runs board (LAB screen Workflows › Runs v2, fronts/build/views/runsboard/). Reads
+// the runs as the run lists do (runs.listRunsAsync, the index), adds what only this process knows (a
+// live run's status, trail, sessions and open gates; the PR's cached state; Settings › prices), the
+// roadmap item each run belongs to and each workflow's definition, and hands them to the pure model
+// (../domains/runs-board-model.js). runs:board and runs:board-detail (../channels/runs-board.js).
+
+const runs = require('@craftorio/engine/domains/run/runs');
+const roadmaps = require('@craftorio/engine/domains/roadmap/roadmap');
+const workspace = require('@craftorio/engine/domains/workspace/workspace');
+const { runCost } = require('@craftorio/shared/session-cost');
+const model = require('../domains/runs-board-model');
+
+module.exports = (ctx) => {
+  // run id → { stage (1-based), name } of the roadmap item it ran (a retry's runs too); read at most every 2 s
+  let stageCache = { at: 0, map: new Map() };
+  function roadmapStages() {
+    if (Date.now() - stageCache.at < 2000) return stageCache.map;
+    const map = new Map();
+    for (const projectId of roadmaps.roadmapProjects(ctx.ws.backlog)) {
+      (roadmaps.readRoadmap(ctx.ws.backlog, projectId).stages || []).forEach((s, i) => {
+        for (const x of s.items || []) for (const id of x.runs || []) map.set(id, { stage: i + 1, name: s.name || null });
+      });
+    }
+    stageCache = { at: Date.now(), map };
+    return map;
+  }
+
+  // a recorded run with what this process adds (the live run's own state wins while it runs)
+  function withLive(r, gatesOf, prices) {
+    const live = ctx.active.get(r.runId);
+    const current = !!live && ['running', 'pending'].includes(live.status);
+    const sessions = current ? [...live.sessions.values()].map((s) => live.snapshot(s)) : r.sessions || [];
+    const cost = runCost(sessions, prices);
+    return {
+      ...r,
+      status: current ? 'running' : r.status,
+      progress: current ? live.trail.steps : r.progress,
+      sessions,
+      usd: cost.usd,
+      costApprox: cost.approx || r.costApprox,
+      gates: current ? gatesOf.get(r.runId) || [] : [],
+      pr: ctx.withPrState(live?.pr || r.pr, r.mock),
+      title: r.title || (current && ctx.liveTitle ? ctx.liveTitle(live).title : null),
+    };
+  }
+
+  async function readAll() {
+    const liveIds = new Set([...ctx.active.entries()].filter(([, run]) => run.status === 'running').map(([id]) => id));
+    const settings = workspace.readSettings(ctx.ws);
+    const gatesOf = new Map(ctx.activeRuns().map((a) => [a.runId, a.gates || []]));
+    const list = await runs.listRunsAsync(ctx.ws.runs, { live: liveIds });
+    const marked = typeof ctx.withLocalRunIssues === 'function' ? (r) => ctx.withLocalRunIssues(r, r.projectId) : (r) => r;
+    return { settings, list: list.map((r) => withLive(marked(r), gatesOf, settings.prices || {})) };
+  }
+  const workflowOf = (r) => ctx.runWorkflow(ctx.active.has(r.runId) ? r.runId : 'disk', r.file) || {};
+
+  async function runsBoard(query = {}) {
+    const { settings, list } = await readAll();
+    const stages = roadmapStages();
+    return model.board({ runs: list, now: Date.now(), tz: settings.timeZone || null, query, workflowOf, roadmapOf: (id) => stages.get(id) || null });
+  }
+
+  async function runsBoardDetail(runId) {
+    const { list } = await readAll();
+    const run = list.find((r) => r.runId === runId);
+    if (!run) return null;
+    const stages = roadmapStages();
+    return model.detail({ run, workflow: workflowOf(run), now: Date.now(), roadmapOf: (id) => stages.get(id) || null });
+  }
+
+  return { runsBoard, runsBoardDetail };
+};

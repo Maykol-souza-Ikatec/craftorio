@@ -49,7 +49,7 @@
 .rb-row-selected { background: rgba(124, 156, 255, .1); box-shadow: inset 3px 0 0 var(--accent); }
 .rb-row-waiting { background: rgba(217, 164, 65, .07); }
 .rb-row-parent { background: var(--panel-2); }
-.rb-grid-run { display: grid; grid-template-columns: minmax(0, 1fr) repeat(6, 86px) 150px 20px; column-gap: 8px; align-items: center; padding: 0 16px; }
+.rb-grid-run { display: grid; column-gap: 8px; align-items: center; padding: 0 16px; }
 .rb-grid-run.rb-row { min-height: 76px; }
 .rb-grid-done { display: grid; grid-template-columns: 110px minmax(0, 1fr) 92px 80px 76px 136px; column-gap: 10px; align-items: center; padding: 0 16px; }
 .rb-grid-done.rb-row { min-height: 62px; }
@@ -108,3 +108,14 @@
 .rb-log { margin: 6px 0 0; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 8px; font: 11px/1.5 var(--mono); white-space: pre-wrap; color: var(--text); }
 .rb-detail-actions { display: flex; gap: 8px; }
 .rb-detail-actions .btn.primary { flex: 1; }
+
+/* one lane per workflow in progress (the Roadmap's), its stations as columns */
+.rb-lane + .rb-lane { border-top: 1px solid var(--border); }
+.rb-lane-head { display: flex; align-items: center; gap: 10px; padding: 10px 16px 0; }
+.rb-dot.stop { border-color: var(--muted); background: rgba(138, 145, 163, .25); }
+.rb-link { white-space: nowrap; }
+.rb-detail-sub { margin-top: -8px; }
+.rb-day-open { border-top: 1px solid var(--border); background: var(--panel-2); }
+.rb-seg-running, .rb-seg-waiting { background: var(--accent); }
+.rb-nowrap { white-space: nowrap; }
+.rb-head .rb-c { justify-content: center; overflow: hidden; text-overflow: ellipsis; display: block; }
