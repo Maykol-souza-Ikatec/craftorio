@@ -14,12 +14,12 @@ Feature: Installing a repository's dependencies without running their scripts
   Scenario: A project of your own installs without its dependencies' scripts until you turn the setting off, and the setting is kept
     Given the app is open
     When I open "Projects" in the sidebar
-    And I choose Edit on the project "demo-app" in the Projects screen
+    And I open the settings of the project "demo-app" from the Projects screen
     Then the project settings show "Install dependencies without running their scripts" turned on
     When I turn off "Install dependencies without running their scripts" in the project settings
     And I save the project settings
     And I open "Projects" in the sidebar
-    And I choose Edit on the project "demo-app" in the Projects screen
+    And I open the settings of the project "demo-app" from the Projects screen
     Then the project settings show "Install dependencies without running their scripts" turned off
 
   @issue-472

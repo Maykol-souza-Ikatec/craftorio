@@ -212,8 +212,10 @@ Then("the project's workflow parameter {string} is {string}, from {string}", asy
   } else {
     await expect.poll(() => choice(field, value).evaluate(isPicked), { message: `"${key}" shows "${value}"` }).toBe(true);
   }
+  // only the exception is shown (owner, 2026-12-03): the badge of a value at the workflow's default is drawn, hidden
   const from = settings(page).getByTestId(`param-origin-${key}`);
-  await expect(from).toBeVisible();
+  if (origin.toLowerCase() === 'workflow') await expect(from, `"${key}" shows no origin badge at the workflow's default`).toBeHidden();
+  else await expect(from).toBeVisible();
   await expect(from).toContainText(new RegExp(escapeRe(origin), 'i'));
   const reset = visible(settings(page).getByTestId(`param-reset-${key}`));
   if (origin.toLowerCase() === 'this project') await expect(reset, `"${key}" offers Reset to default`).toHaveCount(1);

@@ -74,7 +74,7 @@ Feature: Project wizard › Review: the city, the backlogs, the findings and Fin
     And the Start panel is not shown
     And the progress tray shows the project "early-642" as analyzing
     When I open "Projects" in the sidebar
-    And I choose Start workflow on the project "early-642" in the Projects screen
+    And I open the project "early-642" from the Projects screen and choose Start workflow
     And I choose the workflow "analyze-project" in the Start panel
     And I start the chosen workflow from the Start panel
     Then the app says an analysis of the project is already running

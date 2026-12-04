@@ -23,7 +23,8 @@
 // - Advanced: Local preview (install / command / URL, the command detected in the folder, #115:
 //   api.suggestLocalPreview, "Use it"), the rule checks (#50: project-checks-on, project-checks, the run default
 //   check_command, `off` when unchecked; project-check-commands lists what the folder gives), "Install without
-//   scripts" (#472), "Prefer the repository's workflows" (#554) and "Delete the branch after the merge".
+//   scripts" (#472), "Prefer the repository's workflows" (#554), "Delete the branch after the merge" and, last,
+//   Remove project (#742, project-remove: the confirm modal of fronts/build's project-remove.js).
 // One save bar (project-settings-savebar, hidden without changes) lists each unsaved change (savebar-change):
 // Discard (project-settings-discard) puts every value back, Save (project-settings-save) sends api.updateProject once
 // (the name and the folder are required) with this project's workflow parameters of every kind; nothing saves while
@@ -424,7 +425,9 @@
               ${check('ps-ignore-scripts', 'project-ignore-scripts', t('projects.install_without_scripts'), t('projects.install_without_scripts_hint'), p.ignoreInstallScripts !== false)}
               ${check('ps-prefer-repo-workflows', 'project-prefer-repository-workflows', t('projects.prefer_repository_workflows'), t('projects.prefer_repository_workflows_hint'), p.preferRepositoryWorkflows)}
               ${check('ps-delete-branch', 'project-delete-branch-after-merge', t('projects.delete_branch_after_merge'), t('projects.delete_branch_after_merge_hint'), p.deleteBranchAfterMerge)}`)}
-            <div id="ps-ways-of-working" class="ps-block"></div>`)}
+            <div id="ps-ways-of-working" class="ps-block"></div>
+            ${group(t('project.settings_group_danger'), row('ps-remove', t('project.settings_remove'),
+              `<button type="button" id="ps-remove" class="btn sm ghost danger" data-testid="project-remove">${esc(t('project.settings_remove'))}</button>`, { hint: t('project.settings_remove_hint'), tight: true }))}`)}
         </div>
         <div id="ps-savebar" class="ps-savebar hidden" role="region" aria-label="${esc(t('project.settings_unsaved_region'))}" data-testid="project-settings-savebar">
           <b id="ps-savebar-count"></b>
@@ -638,6 +641,8 @@
     $('#ps-save').onclick = (e) => { e?.preventDefault?.(); save(e, p, box); };
     $('#ps-discard').onclick = () => show(p, box, { force: true });
     $('#ps-checks-on').onchange = (e) => { $('#ps-checks').disabled = !$('#ps-checks-on').checked; onFieldChange(e); };
+    // #742: Remove asks in the confirm modal (project-remove.js); a removed project leaves its page for Projects
+    $('#ps-remove').onclick = async () => { if (await window.ProjectRemove?.remove(p)) window.Actions?.call('showProjects'); };
     $('#ps-pick').onclick = async () => {
       const d = await api.pickFolder();
       if (!d) return;

@@ -116,7 +116,7 @@ Feature: Projects, a screen of the menu with a page per project
   Scenario: Edit on a project card opens the project's settings in sections, and a workflow picked there stays unsaved until Discard puts it back
     Given the app is open
     When I open "Projects" in the sidebar
-    And I choose Edit on the project "demo-app" in the Projects screen
+    And I open the settings of the project "demo-app" from the Projects screen
     Then the settings of the project "demo-app" are open
     And the project dialog is not shown
     And the project settings list the sections "Workflows", "Workflow parameters", "Documents", "General" and "Advanced" on the left, each with a summary
@@ -139,7 +139,7 @@ Feature: Projects, a screen of the menu with a page per project
   Scenario: A project's workflow parameter shows where its value comes from and only when it applies, and once saved is what the Start panel opens with
     Given the app is open in a 1100x800 window
     When I open "Projects" in the sidebar
-    And I choose Edit on the project "demo-app" in the Projects screen
+    And I open the settings of the project "demo-app" from the Projects screen
     Then the project settings' sections are pills above the open section
     When I open the "Workflow parameters" section of the project settings
     And I open the "Feature" tab of the project's workflow parameters
@@ -166,7 +166,7 @@ Feature: Projects, a screen of the menu with a page per project
   Scenario: Removing a project without the folder option keeps its folder on the disk
     Given the app is open
     When I open "Projects" in the sidebar
-    And I choose Remove on the project "demo-app" in the Projects screen
+    And I choose Remove project in the settings of the project "demo-app"
     Then the Remove project dialog offers to also delete the folder of "demo-app", unticked
     When I confirm the Remove project dialog
     Then the Projects screen no longer lists the project "demo-app"
@@ -176,7 +176,7 @@ Feature: Projects, a screen of the menu with a page per project
   Scenario: Removing a project with "Also delete the folder" ticked deletes its folder
     Given the app is open
     When I open "Projects" in the sidebar
-    And I choose Remove on the project "demo-app" in the Projects screen
+    And I choose Remove project in the settings of the project "demo-app"
     And I tick "Also delete the folder" in the Remove project dialog
     And I confirm the Remove project dialog
     Then the Projects screen no longer lists the project "demo-app"

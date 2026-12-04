@@ -377,9 +377,10 @@ const withProjects = (list) => {
   };
 };
 async function removeProject(page, id) {
-  page.run("showView('projects')");
+  // Remove project lives in the project's Settings › Advanced (owner, 2026-12-03: the cards hold no button)
+  page.run(`window.Actions.call('openProject', ${JSON.stringify(id)}, { settings: true })`);
   await settle(30);
-  page.$(`[data-testid="project-card"][data-id="${id}"] [data-act="remove"]`).click();
+  page.$('[data-testid="project-remove"]').click();
   await settle(10);
   page.$('#btn-confirm-yes').click();
   await settle(30);

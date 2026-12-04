@@ -42,7 +42,7 @@ Feature: Start workflow on a project opens the Start panel on the project's defa
     Then the project page of "default-27" is open
     And the project page's default workflow is "test-backfill"
     When I open "Projects" in the sidebar
-    And I choose Start workflow on the project "default-27" in the Projects screen
+    And I open the project "default-27" from the Projects screen and choose Start workflow
     Then the Start panel opens on the workflow "test-backfill"
 
   @issue-27

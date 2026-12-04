@@ -285,6 +285,25 @@ body:not(.sim-mode) .sim-only { display: none !important; }
 .card-icon svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
 .card .kv { margin-top: 0; }
 .card-actions { display: flex; align-items: center; gap: 6px; margin-top: auto; padding-top: 6px; }
+/* a project's card (projects.js): the way into the project, the whole card one link with no button of its own */
+.pj-card { gap: 10px; transition: border-color .12s, background .12s; }
+.pj-card:hover, .pj-card:focus-visible { border-color: var(--accent); background: var(--panel-2); }
+.pj-card:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+.pj-card .card-icon svg.pj-mark { fill: currentColor; stroke: none; width: 18px; height: 18px; }
+.pj-card .card-icon { color: var(--text); }
+.pj-card-id { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+.pj-card-id .card-title, .pj-card-repo { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.pj-card-repo { font-size: 11px; }
+.pj-card-repo.pj-card-local { font-family: inherit; }
+.pj-card-go { flex: none; display: inline-flex; color: var(--muted); transition: transform .12s, color .12s; }
+.pj-card-go svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.pj-card:hover .pj-card-go, .pj-card:focus-visible .pj-card-go { color: var(--accent); transform: translateX(2px); }
+.pj-card-desc { -webkit-line-clamp: 2; }
+.pj-card-foot { display: flex; flex-direction: column; gap: 6px; margin-top: auto; }
+.pj-card-chips { display: flex; flex-wrap: wrap; gap: 4px; min-height: 20px; }
+.pj-chip { font-family: inherit; }
+.pj-chip.mono { font-family: var(--mono); }
+.pj-card-folder { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; direction: rtl; text-align: left; font-size: 11px; }
 .clamp { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .warn-text { color: var(--yellow); }
 .badge.warn { color: var(--yellow); }

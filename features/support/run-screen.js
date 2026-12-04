@@ -16,8 +16,9 @@
 //   entries (role=menuitem) of its ⋮ menu: data-testid="run-actions-more" opens data-testid="run-actions-menu"
 //   (runAction finds an action either way).
 // - data-testid="run-screen-id": the run's id, under that row (the stations row, data-testid="run-progress-row").
-// - the Start panel opens from Projects › a project card's "Start workflow" (also Home, Workflows ›
-//   Definitions); its own Start button stays data-testid="start-workflow".
+// - the Start panel opens from Projects › a project's card (it opens the project's page, data-testid=
+//   "project-page") › the page's "Start workflow" (also Home, Workflows › Definitions); a card holds no button
+//   (owner, 2026-12-03); the panel's own Start button stays data-testid="start-workflow".
 
 const { expect } = require('@playwright/test');
 
@@ -54,12 +55,22 @@ async function openProjects(e2e) {
   await expect(demoProjectCard(e2e)).toBeVisible({ timeout: LOAD_TIMEOUT });
 }
 
-// opens the Start panel (from the demo project's card) unless it is open already
+// the demo project's page, opened from its card (the card's title), and the page's Start button named `label`
+// ("Start workflow"; "Iniciar workflow" in Portuguese): the first visible one, in the page's header
+async function demoProjectStart(e2e, label = 'Start workflow') {
+  const page = e2e.window;
+  await openProjects(e2e);
+  await demoProjectCard(e2e).getByText(e2e.project?.name || 'demo-app', { exact: true }).first().click();
+  const projectPage = page.getByTestId('project-page').filter({ visible: true }).first();
+  await expect(projectPage).toBeVisible({ timeout: LOAD_TIMEOUT });
+  return projectPage.getByRole('button', { name: label, exact: true }).filter({ visible: true }).first();
+}
+
+// opens the Start panel (from the demo project's page) unless it is open already
 async function openStartPanel(e2e) {
   const page = e2e.window;
   if (await page.getByTestId('start-workflow').isVisible()) return;
-  await openProjects(e2e);
-  await demoProjectCard(e2e).getByRole('button', { name: 'Start workflow', exact: true }).click();
+  await (await demoProjectStart(e2e)).click();
   await expect(page.getByTestId('start-workflow')).toBeVisible({ timeout: LOAD_TIMEOUT });
 }
 
@@ -74,6 +85,7 @@ module.exports = {
   runScreenId,
   runAction,
   demoProjectCard,
+  demoProjectStart,
   openProjects,
   openStartPanel,
 };

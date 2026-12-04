@@ -265,13 +265,17 @@ Then('the open screen\'s title is {string}', async ({ e2e }, title) => {
   await expect(heading).toHaveText(title, { timeout: LOAD_TIMEOUT });
 });
 
-// Projects › the demo project's card › its Start button, named in the interface language
+// Projects › the demo project's card › its page's Start button, named in the interface language
 // ("Iniciar workflow" in Portuguese); the Start panel opens
-When('I click {string} on the demo project\'s card', async ({ e2e }, label) => {
+When('I click {string} on the demo project\'s page', async ({ e2e }, label) => {
+  // the Projects screen is open already (its menu entry is named in the interface language too)
+  const page = e2e.window;
   const card = demoProjectCard(e2e);
   await expect(card).toBeVisible({ timeout: LOAD_TIMEOUT });
-  await card.getByRole('button', { name: label, exact: true }).click();
-  await expect(e2e.window.getByTestId('start-workflow')).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await card.getByText(e2e.project?.name || 'demo-app', { exact: true }).first().click();
+  const projectPage = page.getByTestId('project-page').filter({ visible: true }).first();
+  await projectPage.getByRole('button', { name: label, exact: true }).filter({ visible: true }).first().click();
+  await expect(page.getByTestId('start-workflow')).toBeVisible({ timeout: LOAD_TIMEOUT });
 });
 
 // a select of the Start panel named by its label, e.g. the chain picker's "Quando terminar"

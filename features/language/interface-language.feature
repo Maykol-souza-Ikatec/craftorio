@@ -181,7 +181,7 @@ Feature: Every screen in the interface language
     And I open the "General" settings tab
     And I choose "Português (Brasil)" as the "Interface" language
     And I open "Projetos" in the sidebar
-    And I click "Iniciar workflow" on the demo project's card
+    And I click "Iniciar workflow" on the demo project's page
     And I choose the workflow "issue" in the Start panel
     Then the Start panel shows the "Quando terminar" list
     And the Start panel shows none of these English texts:

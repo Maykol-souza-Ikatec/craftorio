@@ -15,7 +15,7 @@ const path = require('path');
 const { expect } = require('@playwright/test');
 const { VISUAL_NOW } = require('../support/fixed-clock');
 const { Given, When, Then } = require('./fixtures');
-const { LOAD_TIMEOUT, runScreenStatus, demoProjectCard, openProjects } = require('../support/run-screen');
+const { LOAD_TIMEOUT, runScreenStatus, demoProjectStart } = require('../support/run-screen');
 const { FEATURE } = require('../support/workflows');
 
 const root = path.join(__dirname, '..', '..');
@@ -100,10 +100,9 @@ Then('the run status shows {string}', async ({ e2e }, text) => {
   await expect.soft(runScreenStatus(page)).toHaveAttribute('data-status', text, { timeout: LOAD_TIMEOUT });
 });
 
-// #412: no Start in the header; the Start panel opens from Projects › a project's "Start workflow"
+// #412: no Start in the header; the Start panel opens from Projects › a project's page › "Start workflow"
 Then('the Start a workflow button is enabled', async ({ e2e }) => {
-  await openProjects(e2e);
-  await expect(demoProjectCard(e2e).getByRole('button', { name: 'Start workflow', exact: true })).toBeEnabled();
+  await expect(await demoProjectStart(e2e)).toBeEnabled({ timeout: LOAD_TIMEOUT });
 });
 
 When('I open the {string} settings tab', async ({ e2e }, name) => {

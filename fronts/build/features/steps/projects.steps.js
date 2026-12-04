@@ -58,7 +58,7 @@ Then('the Projects screen lists the project {string}', async ({ e2e }, name) => 
 When('I open the project {string} from the Projects screen', async ({ e2e }, name) => {
   const card = projectCard(projectsScreen(e2e.window), name);
   await expect(card).toBeVisible({ timeout: LOAD_TIMEOUT });
-  // the card's title, not one of its buttons (Start workflow, Open folder…)
+  // the card's title
   await card.getByText(name, { exact: true }).first().click();
 });
 
@@ -158,8 +158,8 @@ When("I choose New project in the Projects screen's header", async ({ e2e }) => 
 // - data-testid="project-onboarding-unfinished": on a project card whose onboarding (the new-project wizard)
 //   was closed before Finish, the badge "Onboarding not finished", next to it a role="button" named
 //   "Continue" that reopens the wizard at the step it was left on, with its picks;
-// - a card's "Edit" opens the project's settings: the project page (project-page) showing
-//   data-testid="project-settings" (its settings section or tab), never the old New / Edit project dialog.
+// - the project's settings are the project page's (project-page) Settings tab, data-testid="project-settings",
+//   never the old New / Edit project dialog.
 
 const unfinishedBadge = (card) => card.getByTestId('project-onboarding-unfinished');
 
@@ -184,18 +184,31 @@ When('I continue the onboarding of the project {string} from the Projects screen
   await card.getByRole('button', { name: 'Continue', exact: true }).click();
 });
 
-// Edit, without expecting the old dialog (what opens is checked by the next step)
-When('I choose Edit on the project {string} in the Projects screen', async ({ e2e }, name) => {
-  const card = projectCard(projectsScreen(e2e.window), name);
+// owner, 2026-12-03: a card holds no button (Start workflow, Open folder, Edit, Remove): a click on it opens the
+// project's page, where those live. The card is opened by its title.
+const openFromCard = async (page, name) => {
+  const card = projectCard(projectsScreen(page), name);
   await expect(card).toBeVisible({ timeout: LOAD_TIMEOUT });
-  await card.getByRole('button', { name: 'Edit', exact: true }).click();
+  await card.getByText(name, { exact: true }).first().click();
+  await expect(projectPage(page)).toBeVisible({ timeout: LOAD_TIMEOUT });
+};
+const openSettingsFromCard = async (page, name) => {
+  await openFromCard(page, name);
+  await projectTab(page, 'Settings').click();
+};
+
+// the project's settings, without expecting the old dialog (what opens is checked by the next step)
+When('I open the settings of the project {string} from the Projects screen', async ({ e2e }, name) => {
+  await openSettingsFromCard(e2e.window, name);
 });
 
-// #846: a card's "Start workflow" opens the Start panel on that project (its Start button data-testid="start-workflow")
-When('I choose Start workflow on the project {string} in the Projects screen', async ({ e2e }, name) => {
-  const card = projectCard(projectsScreen(e2e.window), name);
-  await expect(card).toBeVisible({ timeout: LOAD_TIMEOUT });
-  await card.getByRole('button', { name: 'Start workflow', exact: true }).click();
+// #846: the project page's "Start workflow", reached from the project's card, opens the Start panel on that
+// project (its Start button data-testid="start-workflow")
+When('I open the project {string} from the Projects screen and choose Start workflow', async ({ e2e }, name) => {
+  await openFromCard(e2e.window, name);
+  const start = visible(projectPage(e2e.window).getByRole('button', { name: 'Start workflow', exact: true })).first();
+  await expect(start).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await start.click();
   await expect(e2e.window.getByTestId('start-workflow')).toBeVisible({ timeout: LOAD_TIMEOUT });
 });
 
@@ -231,7 +244,8 @@ Then('the project dialog is not shown', async ({ e2e }) => {
 const confirmModal = (page) => page.getByTestId('confirm-modal');
 const deleteFolderBox = (page) => confirmModal(page).getByRole('checkbox', { name: /^\s*Also delete the folder\b/ });
 
-When('I choose Remove on the project {string} in the Projects screen', async ({ e2e }, name) => {
+// Remove project: the last row of the project's Settings › Advanced (data-testid="project-remove")
+When('I choose Remove project in the settings of the project {string}', async ({ e2e }, name) => {
   const page = e2e.window;
   const card = projectCard(projectsScreen(page), name);
   await expect(card).toBeVisible({ timeout: LOAD_TIMEOUT });
@@ -239,7 +253,11 @@ When('I choose Remove on the project {string} in the Projects screen', async ({ 
   if (!folder) throw new Error(`the project "${name}" has no folder`);
   expect(fs.existsSync(folder), `the folder of "${name}" exists before Remove`).toBe(true);
   e2e.projectFolders = { ...(e2e.projectFolders || {}), [name]: folder };
-  await card.getByRole('button', { name: 'Remove', exact: true }).click();
+  await openSettingsFromCard(page, name);
+  await page.getByTestId('project-settings-nav-advanced').click();
+  const remove = visible(page.getByTestId('project-remove')).first();
+  await expect(remove).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await remove.click();
   await expect(confirmModal(page)).toBeVisible();
 });
 

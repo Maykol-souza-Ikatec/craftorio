@@ -154,3 +154,5 @@
 #ps-project-workflows .pj-wf-title { display: none; }
 .ps-block .ps-group-head { margin-top: 0; }
 #ps-ways-of-working .pv-wow { padding-top: 14px; }
+/* Remove project, the last group of Advanced, keeps its distance from the interview above it */
+#ps-ways-of-working + .ps-group { margin-top: 28px; }

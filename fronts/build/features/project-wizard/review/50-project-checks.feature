@@ -13,7 +13,7 @@ Feature: The owner sees the checks found in a project before a run, and can chan
     Given the app is open
     And the demo project has a lint script and a typecheck script, and no check script
     When I open "Projects" in the sidebar
-    And I choose Edit on the project "demo-app" in the Projects screen
+    And I open the settings of the project "demo-app" from the Projects screen
     Then the settings of the project "demo-app" are open
     And the project settings show the checks found "npm run lint" and "npm run typecheck"
     When I change the project's check commands to "npm run typecheck"
@@ -36,7 +36,7 @@ Feature: The owner sees the checks found in a project before a run, and can chan
     Given the app is open
     And the demo project has a lint script and a typecheck script, and no check script
     When I open "Projects" in the sidebar
-    And I choose Edit on the project "demo-app" in the Projects screen
+    And I open the settings of the project "demo-app" from the Projects screen
     And I turn off "Run the project's checks" in the project settings
     And I save the project settings
     Then the project settings show "Run the project's checks" turned off

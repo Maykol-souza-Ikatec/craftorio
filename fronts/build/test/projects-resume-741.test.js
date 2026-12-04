@@ -201,12 +201,13 @@ test('#741 ProjectWizard.open({ projectId }) opens the wizard on that project\'s
   assert.equal(W.currentStep(app), 'review');
 });
 
-test('#741 the card\'s Edit opens the project\'s page (its settings), not the old project dialog', async () => {
+// owner, 2026-12-03: a card is the way into its project and holds no Edit (nor Start workflow, Open folder,
+// Remove): those live on the project's page, the settings in its Settings tab
+test('#741 a card has no Edit, Start workflow, Open folder or Remove: editing is the project page\'s Settings', async () => {
   const app = await onProjects({ projects: [{ ...UNFINISHED, onboarding: { finished: true, step: 'review' } }] });
-  await clickCard(app, 'edit');
-  await app.settle(10);
+  assert.match(cardsMarkup(app), /data-testid="project-card"/);
+  assert.doesNotMatch(cardsMarkup(app), /data-act="(edit|run|open|remove)"/);
   assert.equal(app.el('#project-modal-title').textContent, '', 'the old dialog was not opened');
-  assert.equal(app.state().view, 'project');
 });
 
 test('#741 the old New / Edit project dialog is gone from the page', () => {
