@@ -21,7 +21,7 @@
 (() => {
   const D = () => window.RunsBoardData;
   const REFRESH_MS = 10000;
-  const DEFAULT_QUERY = { status: 'all', workflow: 'all', origin: 'all', period: '24h', q: '', showSim: false, days: [], open: null };
+  const DEFAULT_QUERY = { status: 'all', workflow: 'all', origin: 'all', period: 'all', q: '', showSim: false, days: [], open: null };
   /** @type {{ query: Record<string, any>, data: Record<string, any> | null, detail: Record<string, any> | null, selected: string | null, closed: Set<string>, view: string, seq: number, timer: ReturnType<typeof setInterval> | undefined, soon: ReturnType<typeof setTimeout> | undefined, lastLoad: number, error: string | null, scrollTo: string | null, wired: boolean }} */
   const rb = { query: { ...DEFAULT_QUERY }, data: null, detail: null, selected: null, closed: new Set(), view: 'list', seq: 0, timer: undefined, soon: undefined, lastLoad: 0, error: null, scrollTo: null, wired: false };
   const wr = () => {
@@ -39,12 +39,12 @@
   const tok = (n) => (n == null ? '—' : I18n.formatTokens(n));
   const tokText = (n) => t('runsboard.tok', { tokens: tok(n) });
   // the run lists' cost text (tokens when Settings › Show costs in says so; #117 unknown; partial)
-  const costHtml = (r) => runCostText({ usd: r.usd, approx: r.usdApprox, unknown: r.usdUnknown, partial: false, runTokens: r.tokensDetail || null }, fmtUsd);
+  const costHtml = (r) => runCostText({ usd: r.usd, approx: r.usdApprox, unknown: r.usdUnknown, partial: r.usdPartial, runTokens: r.tokensDetail || null }, fmtUsd);
   const dur = (m) => (m == null ? '—' : m < 60 ? t('runsboard.minutes', { n: m }) : t('runsboard.hours_minutes', { h: Math.floor(m / 60), m: m % 60 }));
   const time = (iso) => (iso ? (window.TimeZone ? TimeZone.formatTime(iso, TimeZone.current()) : new Date(iso).toLocaleTimeString(I18n.getLanguage(), { hour: '2-digit', minute: '2-digit' })) : '');
   const started = (iso) => (iso ? `<span data-testid="run-list-started"${window.TimeZone ? ` title="${esc(TimeZone.titleOf(iso, TimeZone.current()))}"` : ''}>${esc(dateOf(iso))}</span>` : '');
   const pill = (status) => (status === 'waiting' ? StatusPill.statusPill('running', { waiting: true }) : StatusPill.statusPill(status));
-  const runPill = (r) => (r.chip === 'waiting' && r.status !== 'paused' ? pill('waiting') : StatusPill.runPill(r.status, r.resumedBy));
+  const runPill = (r) => (r.status === 'waiting' ? pill('waiting') : StatusPill.runPill(r.status, r.resumedBy));
   const readable = (id) => String(id || '').replace(/[_-]+/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
   const stationName = (st) => (st.gate ? t('backlog_roadmap.your_check') : st.grouped ? RunProgress.groupName(st.name, t) : readable(st.name));
   const ICON = {
@@ -55,6 +55,7 @@
   const SEP = ' · ';
   // the timeline's dot of each station state (the others: a hollow dot)
   const DOT_CLASS = { done: 'ok', failed: 'bad', running: 'live', waiting: 'live', stopped: 'stop' };
+  const wfLabel = (name) => (typeof displayName === 'function' ? displayName(name) : name);
   const originText = (o = {}) => (o.kind === 'roadmap' ? t('runsboard.origin_roadmap_stage', { stage: o.stage }) : t(`runsboard.origin_${o.kind || 'manual'}`));
 
   // ---- parts -----------------------------------------------------------------------------------
@@ -152,9 +153,9 @@
     const chips = ['all', 'running', 'waiting', 'success', 'failed'].map((s) => `<button type="button" class="chip rnb-chip rnb-chip-${s}${q.status === s ? ' active' : ''}" data-rb-status="${s}" data-testid="runsboard-status-${s}" aria-pressed="${q.status === s}">${t(`runsboard.status_${s}`)} <b>${d.counts[s] ?? 0}</b></button>`).join('');
     const views = ['list', 'workflow', 'timeline'].map((v) => `<button type="button" class="${rb.view === v ? 'active' : ''}" data-rb-view="${v}" aria-pressed="${rb.view === v}">${t(`runsboard.view_${v}`)}</button>`).join('');
     // #310: the runs of one workflow, its count beside its name
-    const wf = Select.markup(`id="rnb-workflow" data-testid="runs-workflow-filter" aria-label="${esc(t('runsboard.workflow'))}" title="${esc(t('workflows.show_the_runs_of_one_workflow'))}"`, [['all', t('runsboard.all_workflows')], ...d.workflows.map((w) => [w.id, `${w.name} (${w.count})`])], q.workflow);
+    const wf = Select.markup(`id="rnb-workflow" data-testid="runs-workflow-filter" aria-label="${esc(t('runsboard.workflow'))}" title="${esc(t('workflows.show_the_runs_of_one_workflow'))}"`, [['all', t('runsboard.all_workflows')], ...d.workflows.map((w) => [w.id, `${wfLabel(w.name)} (${w.count})`])], q.workflow);
     const origin = Select.markup(`id="rnb-origin" data-testid="runsboard-origin" aria-label="${esc(t('runsboard.origin'))}"`, [['all', t('runsboard.origin_all')], ...d.origins.map((o) => [o, t(`runsboard.origin_${o}`)])], q.origin);
-    const period = Select.markup(`id="rnb-period" data-testid="runsboard-period" aria-label="${esc(t('runsboard.period'))}"`, ['24h', '7d', '30d', 'all'].map((p) => [p, t(`runsboard.period_${p}`)]), q.period);
+    const period = Select.markup(`id="rnb-period" data-testid="runsboard-period" aria-label="${esc(t('runsboard.period'))}"`, ['all', '24h', '7d', '30d'].map((p) => [p, t(`runsboard.period_${p}`)]), q.period);
     return `<div class="rnb-toolbar">
       <div class="rnb-toolbar-row" role="group" aria-label="${t('runsboard.status')}">
         <div class="seg sm" role="tablist" aria-label="${t('workflows.runs')}"><button type="button" class="active" role="tab" aria-selected="true">${t('workflows.all_runs')}</button><button type="button" role="tab" id="wf-tab-artifacts" data-rb-act="artifacts" aria-selected="false" title="${t('workflows.the_files_the_runs_produced_a')}">${t('workflows.artifacts')}</button></div>
@@ -162,16 +163,16 @@
         <button type="button" class="btn primary sm" data-rb-act="new_run" data-testid="runsboard-new-run">${t('runsboard.new_run')}</button>
       </div>
       <div class="rnb-toolbar-row">${wf}${origin}${period}
-        <label class="check small rnb-nowrap"><input type="checkbox" id="rnb-sim" data-testid="runsboard-simulated"${q.showSim ? ' checked' : ''} /><span>${t('runsboard.simulated')}${!q.showSim && d.hiddenSim ? ` (${d.hiddenSim})` : ''}</span></label>
+        <label class="check small rnb-nowrap"${!q.showSim && d.hiddenSim ? ` title="${esc(t('run_list.simulated_runs_hidden', { count: d.hiddenSim }))}"` : ''}><input type="checkbox" id="rnb-sim" data-testid="runsboard-simulated"${q.showSim ? ' checked' : ''} /><span>${t('workflows.show_simulated')}</span></label>
         <span class="spacer"></span>
-        <input type="text" id="rnb-search" class="rnb-search" data-testid="runsboard-search" value="${esc(q.q)}" placeholder="${t('runsboard.search')}" aria-label="${t('runsboard.search')}" spellcheck="false" />
+        <input type="text" id="rnb-search" class="rnb-search" data-testid="runsboard-search" value="${esc(q.q)}" placeholder="${t('runsboard.search')}" aria-label="${t('workflows.search_runs')}" spellcheck="false" />
       </div>
     </div>`;
   }
 
   function laneHtml(lane) {
     const cols = lane.columns;
-    const grid = `grid-template-columns: minmax(0, 1fr) repeat(${cols.length}, 100px) 150px 20px`;
+    const grid = `grid-template-columns: minmax(160px, 1fr) repeat(${cols.length}, 100px) 150px 20px`;
     const head = `<div class="rnb-grid-run rnb-head" style="${grid}" aria-hidden="true"><span>${t('runsboard.col_run')}</span>${cols.map((c) => `<span class="rnb-c text-cut" title="${esc(stationName(c))}">${esc(stationName(c))}</span>`).join('')}<span>${t('runsboard.col_progress')}</span><span></span></div>`;
     const row = (r) => {
       const by = new Map(r.stations.map((st) => [st.key, st]));
@@ -179,13 +180,13 @@
         ? `<button type="button" class="link-btn" data-rb-act="review" data-rb-id="${esc(r.id)}">${t('runsboard.open_review')}</button>`
         : r.at ? `<span class="text-cut">${esc(stationName(r.at))}${r.at.agents?.length ? ` · ${esc(r.at.agents.join(', '))}` : ''}${r.rounds > 1 ? ` · ${t('runsboard.round_n', { n: r.rounds })}` : ''}</span>` : '';
       const header = `<div class="fit-box">${titleLine(r)}
-          <div class="rnb-meta"><span class="rnb-tag rnb-tag-origin">${esc(originText(r.origin))}</span>${activity}<span class="rnb-meta-time">${started(r.startedAt)}</span></div></div>
+          <div class="rnb-meta"><span class="rnb-tag rnb-tag-origin">${esc(originText(r.origin))}</span>${activity}<span class="rnb-meta-time">${esc(wfLabel(r.workflowName || ''))} · ${started(r.startedAt)}</span></div></div>
         ${cols.map((c) => `<span class="rnb-c">${stepCell(by.get(c.key))}</span>`).join('')}
         <div class="rnb-progress"><span class="rnb-ring${r.chip === 'waiting' ? ' warn' : ''}" style="--p:${r.progress || 0}" role="img" aria-label="${t('runsboard.progress_pct', { n: r.progress || 0 })}">${r.progress || 0}%</span><span class="rnb-progress-text">${dur(r.minutes)}<br><span data-testid="run-list-cost">${costHtml(r)}</span>${r.tokens ? ` · ${tokText(r.tokens)}` : ''}</span></div>
         <span class="rnb-caret">${ICON.caret}</span>`;
       return rowShell(r, `rnb-grid-run${r.chip === 'waiting' ? ' rnb-row-waiting' : ''}`, header, `style="${grid}"`);
     };
-    return `<div class="rnb-lane" role="group" aria-label="${esc(lane.name)}"><div class="rnb-lane-head"><b>${esc(lane.name)}</b><span class="muted small">${t('runsboard.n_runs', { count: lane.runs.length })}</span></div>${head}${lane.runs.map(row).join('')}</div>`;
+    return `<div class="rnb-lane" role="group" aria-label="${esc(lane.name)}"><div class="rnb-lane-head"><b>${esc(wfLabel(lane.name))}</b><span class="muted small">${t('runsboard.n_runs', { count: lane.runs.length })}</span></div>${head}${lane.runs.map(row).join('')}</div>`;
   }
   function runningHtml(lanes) {
     const all = lanes.flatMap((l) => l.runs);
@@ -199,9 +200,10 @@
   function doneRow(r, child = false) {
     const parent = !!r.children?.length;
     const showKids = parent && !rb.closed.has(r.id);
-    const sub = r.failure ? `<span class="rnb-bad">${esc(failureLine(r.failure))}${r.rounds > 1 ? ` · ${roundsText(r.rounds)}` : ''}</span> · ${started(r.startedAt)}`
-      : parent ? `${t('runsboard.children_line', { n: r.children.length, ok: r.children.filter((c) => c.chip === 'success').length, failed: r.children.filter((c) => c.chip === 'failed').length, time: '' }).replace(/ · $/, '')} · ${started(r.startedAt)}`
-        : [child ? '' : esc(r.workflowName || ''), child ? '' : esc(originText(r.origin)), roundsText(r.rounds), started(r.startedAt)].filter(Boolean).join(' · ');
+    const wf = esc(wfLabel(r.workflowName || ''));
+    const sub = r.failure ? `<span class="rnb-bad">${esc(failureLine(r.failure))}${r.rounds > 1 ? ` · ${roundsText(r.rounds)}` : ''}</span> · ${wf} · ${started(r.startedAt)}`
+      : parent ? `${t('runsboard.children_line', { n: r.children.length, ok: r.children.filter((c) => c.chip === 'success').length, failed: r.children.filter((c) => c.chip === 'failed').length, time: '' }).replace(/ · $/, '')} · ${wf} · ${started(r.startedAt)}`
+        : [wf, child ? '' : esc(originText(r.origin)), roundsText(r.rounds), started(r.startedAt)].filter(Boolean).join(' · ');
     const delta = r.estimateDeltaPct == null ? '' : `<br><span class="${r.estimateDeltaPct <= 0 ? 'rnb-ok' : 'rnb-warn'}" title="${t('runsboard.vs_median')}">${t('runsboard.vs_estimate', { pct: `${r.estimateDeltaPct > 0 ? '+' : '−'}${Math.abs(r.estimateDeltaPct)}%` })}</span>`;
     const tokens = r.tokens && !child ? `<br><span class="muted">${tokText(r.tokens)}</span>` : '';
     const fold = parent ? `<button type="button" class="rnb-fold${showKids ? ' open' : ''}" data-rb-fold="${esc(r.id)}" aria-expanded="${showKids}" aria-label="${t(showKids ? 'runsboard.fold' : 'runsboard.unfold')}">${ICON.caret}</button>` : '';
@@ -242,8 +244,9 @@
     return `<aside class="rnb-detail" aria-label="${t('runsboard.detail')}" data-testid="runsboard-detail">
       <div class="rnb-detail-top">${pill(d.status)}<span class="mono small muted text-cut" title="${esc(d.id)}">${esc(d.id)}</span></div>
       <h2 class="rnb-detail-title">${esc(d.title)}</h2>
-      <div class="rnb-detail-sub muted small">${esc(d.workflowName || '')} · ${esc(originText(d.origin))}</div>
+      <div class="rnb-detail-sub muted small">${esc(wfLabel(d.workflowName || ''))} · ${esc(originText(d.origin))}</div>
       <div class="rnb-kvs">${kv(t('runsboard.col_duration'), dur(d.minutes))}${kv(t('runsboard.col_cost'), detailCost)}${kv(t('runsboard.col_rounds'), d.rounds || '—')}</div>
+      ${runProgressStrip({ ...d, status: d.runStatus })}
       <div class="rnb-lbl">${t('runsboard.timeline')}</div>
       ${d.timeline.length ? `<ol class="rnb-timeline">${d.timeline.map(step).join('')}</ol>` : `<p class="muted small">${t('runsboard.no_steps')}</p>`}
       ${!d.timeline.some((x) => x.failure) && d.failure ? `<p class="small rnb-bad">${esc(failureLine(d.failure))}</p>` : ''}
@@ -315,7 +318,7 @@
       const [data] = await Promise.all([D().load(rb.query), loadCards()]);
       if (seq !== rb.seq) return; // a newer read won
       noteRunMeta(listedRuns(data));
-      if (!rb.selected) rb.selected = firstRun(data);
+      if (!rb.selected || (!rb.scrollTo && !listedRuns(data).some((r) => r.id === rb.selected))) rb.selected = firstRun(data);
       const detail = rb.selected ? await D().detail(rb.selected) : null;
       if (seq !== rb.seq) return;
       rb.data = data;

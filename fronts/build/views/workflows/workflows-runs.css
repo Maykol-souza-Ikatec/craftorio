@@ -50,7 +50,7 @@
 .rnb-row-parent { background: var(--panel-2); }
 .rnb-grid-run { display: grid; column-gap: 8px; align-items: center; padding: 0 16px; }
 .rnb-grid-run.rnb-row { min-height: 76px; }
-.rnb-grid-done { display: grid; grid-template-columns: 110px minmax(0, 1fr) 92px 80px 76px 136px; column-gap: 10px; align-items: center; padding: 0 16px; }
+.rnb-grid-done { display: grid; grid-template-columns: 110px minmax(160px, 1fr) 92px 80px 76px 136px; column-gap: 10px; align-items: center; padding: 0 16px; }
 .rnb-grid-done.rnb-row { min-height: 62px; }
 .rnb-c { display: flex; justify-content: center; text-align: center; }
 .rnb-title { font-size: 14px; display: flex; align-items: center; gap: 4px; }
@@ -131,3 +131,10 @@
 .rnb-title-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .rnb-title .badge { flex: none; }
 .rnb-meta-time { margin-left: auto; padding-left: 8px; }
+.rnb-title-text { display: flex; }
+.rnb-detail .rp-strip { margin: 0; }
+/* narrow windows: the title keeps room (the badges give way first), the tables scroll sideways, the detail goes under the list */
+.rnb-title-text { flex: 1 1 auto; min-width: 72px; }
+.rnb-title .badge { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.rnb-card { overflow-x: auto; }
+@media (max-width: 1320px) { .rnb-split { grid-template-columns: minmax(0, 1fr); } }

@@ -28,7 +28,7 @@ const RUNS = [
   { ...base, runId: 'old', status: 'success', title: 'Old', startedAt: iso(26 * 60), finishedAt: iso(26 * 60 - 20), durationMs: 20 * 60000, progress: trail(4) },
   { ...base, runId: 'sim', status: 'success', title: 'Simulated', startedAt: iso(10), finishedAt: iso(5), durationMs: 5 * 60000, progress: trail(4), mock: true },
 ];
-const board = (query = {}) => model.board({ runs: RUNS, now: NOW, tz: TZ, query, workflowOf: () => WF, roadmapOf: (id) => (id === 'live' ? { stage: 2 } : null) });
+const board = (query = {}) => model.board({ runs: RUNS, now: NOW, tz: TZ, query: { period: '24h', ...query }, workflowOf: () => WF, roadmapOf: (id) => (id === 'live' ? { stage: 2 } : null) });
 
 test('runs board: the runs in progress are one lane per workflow with the Roadmap stations as columns', () => {
   const b = board();
@@ -55,14 +55,17 @@ test('runs board: finished runs by day, a parent with its children under it, sim
   assert.ok(!JSON.stringify(b).includes('"Simulated"'));
 });
 
-test('runs board: the period keeps older days collapsed until asked for', () => {
-  const week = board({ period: '7d' });
-  assert.deepEqual(week.done.map((g) => [g.day, g.collapsed]), [['today', false], ['yesterday', true]]);
-  assert.equal(week.done[1].runs.length, 0);
-  assert.equal(week.done[1].totals.runs, 1);
-  const opened = board({ period: '7d', days: [week.done[1].key] });
-  assert.deepEqual(opened.done[1].runs.map((r) => r.id), ['old']);
+test('runs board: every run by default, the newest days listed in full until 30 runs, the older ones as totals until asked for', () => {
+  const many = Array.from({ length: 30 }, (_, i) => ({ ...base, runId: `t${i}`, status: 'success', title: `T${i}`, startedAt: iso(10 + i), finishedAt: iso(5 + i), durationMs: 60000, progress: trail(4) }));
+  const old = { ...base, runId: 'old', status: 'success', title: 'Old', startedAt: iso(26 * 60), finishedAt: iso(26 * 60 - 20), durationMs: 20 * 60000, progress: trail(4) };
+  const all = (query = {}) => model.board({ runs: [...many, old], now: NOW, tz: TZ, query, workflowOf: () => WF });
+  const b = all();
+  assert.deepEqual(b.done.map((g) => [g.day, g.collapsed]), [['today', false], ['yesterday', true]]);
+  assert.equal(b.done[1].totals.runs, 1);
+  assert.deepEqual(all({ days: [b.done[1].key] }).done[1].runs.map((r) => r.id), ['old']);
+  assert.deepEqual(all({ open: 'old' }).done[1].runs.map((r) => r.id), ['old'], 'a deep link lists the day of its run');
   assert.equal(board().done.some((g) => g.runs.some((r) => r.id === 'old')), false, '24 h leave it out');
+  assert.deepEqual(board({ q: 'Old' }).done.flatMap((g) => g.runs.map((r) => r.id)), ['old'], 'a search looks at every period');
 });
 
 test('runs board: filters and counts', () => {
