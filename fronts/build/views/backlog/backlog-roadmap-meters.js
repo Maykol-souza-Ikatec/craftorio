@@ -228,7 +228,7 @@
     failed: ['error', t('backlog_roadmap.release_failed'), t('backlog_roadmap.release_failed_help'), t('backlog_roadmap.release_failed_waits')],
   })[status];
   // #210: the release run is in progress (checking, waiting at its Ship gate): its block's stations and its ⋮ (Stop, never Remove)
-  const releaseGoing = (status) => status === 'checking' || status === 'waiting';
+  const releaseGoing = (status) => RoadmapModel.releaseGoing(status); // #253: the rule the service refuses a removal by
   // the release workflow's stations (workflows/release.yaml)
   const RELEASE_STATIONS = [['unit', 'Unit tests'], ['e2e', 'E2E scenarios'], ['fix', 'Fix'], ['ship', 'Ship']];
   // #555: a planned release (its release entry, no run yet): Planned, the stages it closes and its estimate

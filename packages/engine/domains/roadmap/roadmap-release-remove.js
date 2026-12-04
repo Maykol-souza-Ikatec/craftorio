@@ -22,7 +22,7 @@ function withoutRelease(roadmap, releaseId, { alive = null } = {}) {
   if (!entry || !isRelease(entry)) throw new RemoveRefused(`No release ${releaseId} in this roadmap`);
   const running = alive ? entry.status !== 'shipped' && !!entry.runId && alive(entry.runId) : entry.status === 'running';
   if (running) throw new RemoveRefused(`Release ${entry.name || releaseId} is running: stop its run first`);
-  const removed = entry.name ? [...new Set([...(roadmap.removedReleases || []), String(entry.name)])] : roadmap.removedReleases;
+  const removed = entry.name ? withMark(roadmap, entry.name) : roadmap.removedReleases;
   return {
     ...roadmap,
     ...(roadmap.releaseHold === releaseId ? { releaseHold: null, error: null } : {}),
@@ -40,8 +40,11 @@ function withoutRelease(roadmap, releaseId, { alive = null } = {}) {
  */
 function withoutReleaseVersion(roadmap, version, { running = false } = {}) {
   if (running) throw new RemoveRefused(`Release ${version} is running: stop its run first`);
-  return { ...roadmap, removedReleases: [...new Set([...(roadmap.removedReleases || []), String(version)])] };
+  return { ...roadmap, removedReleases: withMark(roadmap, version) };
 }
+
+/** The roadmap's removed versions with this one marked (once). */
+const withMark = (/** @type {any} */ roadmap, /** @type {string} */ version) => [...new Set([...(roadmap.removedReleases || []), String(version)])];
 
 /**
  * #253: the version's mark taken back (Undo of a removal by version, a new release run of that version).

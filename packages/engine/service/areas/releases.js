@@ -346,11 +346,21 @@ module.exports = (ctx) => {
     if (line && line.name === name && !!simulated === !!roadmaps.readRoadmap(ws.backlog, project.id).simulated) {
       roadmaps.takeRelease(ws.backlog, project.id, line.stage, started.runId);
     }
-    // #253: a new run of a version the owner removed from the Roadmap (by its version) draws its block again
-    if (name && (roadmaps.readRoadmap(ws.backlog, project.id).removedReleases || []).includes(name)) {
-      try { roadmaps.updateRoadmap(ws.backlog, project.id, (r) => withReleaseVersionBack(r, name)); } catch (e) { console.error('roadmap removed releases:', project.id, e.message); }
-    }
     return started;
+  }
+
+  // #253: every release run that starts (startRelease, a resume, the Run screen) takes back the mark of
+  // the version the Roadmap draws it by (pendingName, '(no version)' too): a block the owner removed by
+  // its version shows again for its new run. Called by startWorkflowRun (areas/runs.js); never throws.
+  // `recover` (#607): a recovered run is that same run, not a new one.
+  function releaseRunStarted(run, recover = null) {
+    if (recover || !isReleaseRun(run) || !run.projectId) return;
+    try {
+      const project = projects.readProject(ctx.ws.projects, idOf(run.projectId));
+      const name = pendingName(run, otherProduct(project, run.inputs?.product));
+      if (!(roadmaps.readRoadmap(ctx.ws.backlog, project.id).removedReleases || []).includes(name)) return;
+      roadmaps.updateRoadmap(ctx.ws.backlog, project.id, (r) => withReleaseVersionBack(r, name));
+    } catch (e) { console.error('roadmap removed releases:', run.projectId, e.message); }
   }
 
   // Whether the project's package.json has this npm script.
@@ -512,6 +522,7 @@ module.exports = (ctx) => {
     promoteRelease,
     readReleaseSummary,
     recordPushCandidate,
+    releaseRunStarted,
     releaseTrain,
     roadmapRelease,
     roadmapReleases,

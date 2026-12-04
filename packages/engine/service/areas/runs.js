@@ -446,6 +446,9 @@ module.exports = (ctx) => {
 
   // recover (#607, areas/recover.js): { runId, events, worktree, personas, owner } a run the app died in,
   // continued in its own folder with its own id; `owner` is its owner.json, already taken over
+  // #253: a release run of a version removed from the Roadmap shows it again (areas/releases.js; a ctx
+  // without the releases area, as some tests build, has nothing to take back)
+  const releaseStarted = (run, recover) => ctx.releaseRunStarted?.(run, recover);
   async function startWorkflowRun(/** @type {import('../../../shared/types').RunStart} */ { file, inputs, mock, mockSequences = null, resume = null, recover = null, projectId: forcedProject = null, issues = null, allowKeptWork = false, notices: startNotices = [], attachments = null, then = null, from = null, parent = null, onFinished = null, signal = null, onSlotWait = null, agentOverrides = null, workspaceWorkflow = false, orchestrator = null }) {
     // simulation-only (automated checks): a real run is refused, never turned into a simulation
     if (!mock) simulation.refuseReal('a real run');
@@ -554,6 +557,7 @@ module.exports = (ctx) => {
     } finally {
       reserved.delete(slot);
     }
+    releaseStarted(run, recover);
     const recorder = new Recorder(run.runDir, run.wf.observability?.capture?.redact);
     const runInfo = {
       runId: run.runId, workflow: run.wf.metadata?.name || path.basename(run.file), mock: !!run.mock,

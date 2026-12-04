@@ -453,6 +453,9 @@
     const removed = new Set(r?.removedReleases || []);
     return list.filter((x) => x.cut || !removed.has(x.version));
   }
+  // #210: a release block's run is in progress (checking, waiting at its Ship gate): its ⋮ offers Stop,
+  // never Remove; #253 the service refuses a removal by the same rule (channels/roadmap.js)
+  const releaseGoing = (status) => status === 'checking' || status === 'waiting';
 
   /**
    * The Roadmap's Releases filter's choice (`wanted`: '' all, 'next' the next release, else a version):
@@ -671,6 +674,7 @@
     refNumber,
     refusedStart,
     releaseEntries,
+    releaseGoing,
     releaseView,
     reorganizable,
     reorganizeLayout,

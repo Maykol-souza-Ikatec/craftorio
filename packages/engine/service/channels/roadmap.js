@@ -108,10 +108,12 @@ module.exports = (ctx) => {
     await ctx.startRoadmap({ projectId: id, simulated: edit.paused.simulated, stage: edit.paused.scope });
   };
   // #253: a release block with no entry hidden by its version; refused while its release run goes
-  // (checking or waiting at Ship in the Roadmap's releases, or its run alive in a process of this host)
+  // (RoadmapModel.releaseGoing, the menu's rule, or its run alive in a process of this host); a version
+  // the Roadmap does not draw is refused as an unknown entry id is
   const removeReleaseVersion = async (projectId, id, before, version) => {
     const placed = (current(projectId)?.releases?.releases || []).find((x) => x.version === version);
-    const running = !!placed && placed.status !== 'shipped' && (['checking', 'waiting'].includes(placed.status) || (!!placed.runId && !!ctx.runAlive?.(placed.runId)));
+    if (!placed) throw clientError(`No release ${version} in this roadmap`);
+    const running = placed.status !== 'shipped' && (RoadmapModel.releaseGoing(placed.status) || (!!placed.runId && !!ctx.runAlive?.(placed.runId)));
     try { roadmaps.updateRoadmap(ctx.ws.backlog, id, (r) => withoutReleaseVersion(r, version, { running })); } catch (e) { throw e instanceof RemoveRefused ? clientError(e.message) : e; }
     const edit = edited(id, before, `Removed the release ${version}`, { removedVersion: version });
     await ctx.dispatchRoadmaps();
