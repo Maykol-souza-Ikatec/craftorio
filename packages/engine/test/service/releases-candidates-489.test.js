@@ -24,14 +24,14 @@ const HISTORY = {
   next: { notes: '' },
 };
 
-function setup(t) {
+function setup(t, active = new Map()) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'svc-rel489-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const ws = { releases: path.join(root, 'releases'), backlog: path.join(root, 'backlog'), runs: path.join(root, 'runs'), projects: path.join(root, 'projects'), discovery: path.join(root, 'discovery') };
   for (const d of Object.values(ws)) fs.mkdirSync(d, { recursive: true });
   fs.writeFileSync(path.join(ws.projects, 'p1.json'), JSON.stringify({ name: 'demo', folder: root }));
   fs.writeFileSync(path.join(ws.releases, 'p1.json'), JSON.stringify(HISTORY));
-  return loadArea()({ ws, active: new Map() });
+  return loadArea()({ ws, active });
 }
 
 test('#489 listReleases lists the candidates since the last stable, newest first, with their run and issues', (t) => {
@@ -50,4 +50,34 @@ test('#489 holdCandidate puts a candidate on Hold and takes it off', async (t) =
   assert.deepEqual(heldOf(), [['v1.3.0-rc.2', true], ['v1.3.0-rc.1', false]]);
   await svc.holdCandidate({ projectId: 'p1', tag: 'v1.3.0-rc.2', held: false });
   assert.deepEqual(heldOf(), [['v1.3.0-rc.2', false], ['v1.3.0-rc.1', false]]);
+});
+
+// #270: the Releases screen's steps follow the release run: releases:list's run says which gate it waits at
+test('#270 listReleases\' run says the gate it waits at (its step id), null while it runs', (t) => {
+  const run = { runId: 'run-rel', projectId: 'p1', file: '/x/workflows/release.yaml', approvals: new Map() };
+  const svc = setup(t, new Map([['run-rel', run]]));
+  const { steps, ...rest } = svc.listReleases({ projectId: 'p1' }).run;
+  assert.deepEqual(rest, { runId: 'run-rel', mock: false, waiting: false, gate: null });
+  assert.deepEqual(steps, { notes: { state: 'pending' }, unit: { state: 'pending' }, e2e: { state: 'pending' } }, 'a run with no trail yet');
+  run.approvals.set('a1', { stepId: 'ship' });
+  assert.equal(svc.listReleases({ projectId: 'p1' }).run.gate, 'ship');
+});
+
+// #270: and its notes and suites, from its own trail and step outputs ("Ready to ship?" follows them)
+test('#270 listReleases\' run gives its notes and suites: the trail\'s state, the output\'s result and counts once done', (t) => {
+  const { StepTrail } = require('@craftorio/shared/run-progress-model');
+  const trail = new StepTrail();
+  for (const ev of [
+    { type: 'step.started', step_id: 'notes', step_type: 'release_notes' }, { type: 'step.finished', step_id: 'notes' },
+    { type: 'step.started', step_id: 'unit', step_type: 'suite' }, { type: 'step.finished', step_id: 'unit' },
+    { type: 'step.started', step_id: 'e2e', step_type: 'suite' },
+  ]) trail.apply(ev);
+  const ctx = { steps: { notes: { output: { status: 'written' } }, unit: { output: { status: 'pass', passed: 812, failed: 0 } }, e2e: { output: { status: 'fail', passed: 1, failed: 2 } } } };
+  const run = { runId: 'run-rel', projectId: 'p1', file: '/x/workflows/release.yaml', approvals: new Map(), trail, ctx };
+  const svc = setup(t, new Map([['run-rel', run]]));
+  assert.deepEqual(svc.listReleases({ projectId: 'p1' }).run.steps, {
+    notes: { state: 'done', result: 'written', passed: null, failed: null },
+    unit: { state: 'done', result: 'pass', passed: 812, failed: 0 },
+    e2e: { state: 'running' },
+  }, 'a suite running again does not show its last round\'s result');
 });

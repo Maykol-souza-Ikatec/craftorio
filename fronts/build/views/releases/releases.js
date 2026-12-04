@@ -73,21 +73,49 @@
         <div class="rl-kpi-value${k.tone === 'ok' ? ' rl-text-green' : ''}">${value(k)}</div><div class="muted small">${hint(k)}</div></div>`).join('')}</section>`;
   }
 
-  // the steps of the release in this flow; `at`: the index of the current one
-  const STEPS = {
-    milestone: { steps: ['merges', 'version_notes', 'checks', 'ship', 'stable'], at: 1 },
-    per_merge: { steps: ['merge', 'checks', 'tag_notes', 'push'], at: 1 },
-    train: { steps: ['boarding', 'boarding_closes', 'checks', 'departure'], at: 0 },
-    rc_stable: { steps: ['merge', 'rc_built', 'night_train', 'promote'], at: 2 },
-  };
+  // the release run's suites in the "Ready to ship?" panel: "Unit: passed (812) · E2E: running"
+  function suitesText(suites) {
+    const one = (label, s) => {
+      const counts = s.passed != null || s.failed != null ? ` (${t('releases_screen.suite_counts', { passed: s.passed ?? 0, failed: s.failed ?? 0 })})` : '';
+      return `${esc(label)}: ${esc(t(`releases_screen.suite_state_${s.state}`))}${esc(counts)}`;
+    };
+    return `${one(t('releases_screen.unit'), suites.unit)} · ${one(t('releases_screen.e2e'), suites.e2e)}`;
+  }
 
-  function stepsHtml() {
-    const { steps, at } = STEPS[lab.flow];
+  // the steps of the release in this flow, and the index of the current one at each moment of the release run
+  // (runMoment): idle (no run; rc_stable with candidates waiting: the night train), checks, ship (its Ship gate)
+  // and after (a gate after Ship: the push or the release CI failed)
+  const STEPS = {
+    milestone: { steps: ['merges', 'version_notes', 'checks', 'ship', 'stable'], idle: 1, checks: 2, ship: 3, after: 3 },
+    per_merge: { steps: ['merge', 'checks', 'tag_notes', 'push'], idle: 0, checks: 1, ship: 2, after: 3 },
+    train: { steps: ['boarding', 'boarding_closes', 'checks', 'departure'], idle: 0, checks: 2, ship: 3, after: 3 },
+    rc_stable: { steps: ['merge', 'rc_built', 'night_train', 'promote'], idle: 0, checks: 1, ship: 1, after: 1, waitingCandidates: 2 },
+  };
+  const AFTER_SHIP = ['ship_failed', 'release_ci_failed'];
+  // releases:overview's run: none, running (gate null), or waiting at the gate `gate` (the step id); an engine
+  // that does not say which gate meant the Ship gate. A gate of the checks (regression_failed, suite_blocked)
+  // stays on the checks.
+  function runMoment(run) {
+    if (!run) return 'idle';
+    if (run.gate === 'ship' || (run.waiting && !run.gate)) return 'ship';
+    return AFTER_SHIP.includes(run.gate) ? 'after' : 'checks';
+  }
+  function currentStep(d) {
+    const flow = STEPS[lab.flow];
+    const moment = runMoment(d?.run);
+    if (moment === 'idle' && flow.waitingCandidates != null && d?.flows?.rc_stable?.candidates?.length) return flow.waitingCandidates;
+    return flow[moment];
+  }
+
+  function stepsHtml(d) {
+    const { steps } = STEPS[lab.flow];
+    const at = currentStep(d);
+    const runLink = d?.run?.runId ? ` ${actBtn(t('releases_screen.open_run'), 'open-run', 'rl-step-run', d.run.runId)}` : '';
     return `<section class="rl-card rl-steps" aria-label="${t('releases_screen.steps')}" data-testid="rl-steps">${steps.map((s, k) => {
       const st = k < at ? 'done' : k === at ? 'now' : 'todo';
-      return `${k ? `<span class="rl-step-line rl-${st}"></span>` : ''}<div class="rl-step rl-${st}">
+      return `${k ? `<span class="rl-step-line rl-${st}"></span>` : ''}<div class="rl-step rl-${st}" data-step="${s}">
         <span class="rl-dot">${st === 'done' ? '✓' : k + 1}</span>
-        <div><b>${esc(t(`releases_screen.step_${s}`))}</b><div class="small ${st === 'now' ? 'rl-text-accent' : 'muted'}">${esc(st === 'now' ? t('releases_screen.you_are_here') : t(`releases_screen.step_${s}_hint`))}</div></div></div>`;
+        <div><b>${esc(t(`releases_screen.step_${s}`))}</b><div class="small ${st === 'now' ? 'rl-text-accent' : 'muted'}">${esc(st === 'now' ? t('releases_screen.you_are_here') : t(`releases_screen.step_${s}_hint`))}${st === 'now' ? runLink : ''}</div></div></div>`;
     }).join('')}</section>`;
   }
 
@@ -152,12 +180,12 @@
       <aside class="rl-ready" aria-label="${t('releases_screen.ready_title')}">
         <div class="rl-lbl">${t('releases_screen.ready_title')}</div>
         <ul class="rl-checks">${n.readiness.map((r) => `<li><span class="${r.ok ? 'rl-text-green' : 'rl-text-yellow'}" aria-hidden="true">${r.ok ? '✔' : '●'}</span>
-          <div>${esc(t(`releases_screen.ready_${r.id}`, r.params || {}))}<div class="muted small">${esc(t(`releases_screen.ready_${r.id}_hint`, r.params || {}))}</div></div></li>`).join('')}</ul>
+          <div>${esc(t(`releases_screen.ready_${r.id}`, r.params || {}))}<div class="muted small"${r.suites ? ' data-testid="rl-ready-suites"' : ''}>${r.suites ? suitesText(r.suites) : esc(t(`releases_screen.ready_${r.id}_hint`, r.params || {}))}${r.runId ? ` ${actBtn(t('releases_screen.open_run'), 'open-run', 'rl-step-run', r.runId)}` : ''}</div></div></li>`).join('')}</ul>
         <div class="rl-sep"></div>
         <div class="rl-lbl">${t('releases_screen.cost_per_run')}</div>
         <div class="rl-costs">${n.runs.map((r) => `<div class="rl-cost"><span class="mono muted" title="${esc(r.runId || '')}">${r.issue != null ? `#${esc(r.issue)}` : dash}</span>${bar(pct(r.cost, max), 'accent')}<span class="mono rl-num">${money(r.cost)}</span></div>`).join('')}</div>
         <span class="spacer-v"></span>
-        ${lab.data?.run ? `<span class="rl-chip rl-info rl-lg rl-center" data-testid="rl-release-run">${lab.data.run.waiting ? t('releases_screen.waiting_ship') : t('releases_screen.release_run_live')}</span>
+        ${lab.data?.run ? `<span class="rl-chip rl-info rl-lg rl-center" data-testid="rl-release-run">${runMoment(lab.data.run) === 'ship' ? t('releases_screen.waiting_ship') : lab.data.run.waiting ? t('releases_screen.waiting_you') : t('releases_screen.release_run_live')}</span>
         ${actBtn(t('releases_screen.open_run'), 'open-run', 'primary rl-block', lab.data.run.runId)}`
         : `<label class="check small sim-only"><input type="checkbox" id="rel-simulate"${state.simulationOnly ? ' checked' : ''} title="${t('releases.developer_mode_the_run_is_simulated')}" /><span>${t('releases_screen.simulated')}</span></label>
         ${actBtn(t('releases_screen.run_checks'), 'run-checks', 'primary rl-block')}`}
@@ -431,7 +459,7 @@
     lab.page = 'main';
     // #489: release candidates show in every flow that has some (an rc per merge into main), not only in RC → stable
     const candidates = lab.flow !== 'rc_stable' && d.flows?.rc_stable?.candidates?.length ? rcHtml(d) : '';
-    box.innerHTML = `${headHtml(d)}${kpisHtml(d)}${stepsHtml()}${d.next ? FLOW_HTML[lab.flow](d) : `<div class="empty-state"><b>${t('releases_screen.no_project')}</b></div>`}${candidates}${shippedHtml(d)}`;
+    box.innerHTML = `${headHtml(d)}${kpisHtml(d)}${stepsHtml(d)}${d.next ? FLOW_HTML[lab.flow](d) : `<div class="empty-state"><b>${t('releases_screen.no_project')}</b></div>`}${candidates}${shippedHtml(d)}`;
   }
 
   // what the screen keeps per project and source: dropped when either changes

@@ -125,6 +125,28 @@ function versionOf(next, last, named = '') {
   return { suggested: s.version, bump: s.bump, last: last || null, named: String(named || '').trim() || null, counts, decidedBy, alternatives, reason: s.reason };
 }
 
+// #270: a release run at its Ship gate (an engine without `gate` meant that one when it waited)
+const atShip = (run) => !!run && (run.gate === 'ship' || (run.waiting && !run.gate));
+// a suite of the release run: pending (not reached), running, or its result (SUITE_STATUSES) with its counts
+function runSuite(s) {
+  if (!s || s.state === 'pending') return { state: 'pending' };
+  if (s.state === 'running') return { state: 'running' };
+  const state = SUITE_STATUSES.includes(s.result) ? s.result : s.state === 'failed' ? 'broken' : 'not_run';
+  return { state, passed: s.passed ?? null, failed: s.failed ?? null };
+}
+// the notes item: the run's own once it wrote them (they ship with it, reviewed at its Ship gate), else the screen's draft
+function notesReady(n, live) {
+  const notes = live?.steps?.notes;
+  if (notes?.state === 'done' && notes.result !== 'skipped') return { id: 'notes_run', ok: atShip(live) };
+  return { id: n.generated ? 'notes_generated' : 'notes_reviewed', ok: !n.generated };
+}
+// the suites item: none yet; checking (per suite when the engine says, a link to the run); done at the Ship gate
+function suitesReady(live) {
+  if (!live) return { id: 'suites_pending', ok: false };
+  if (atShip(live)) return { id: 'suites_waiting_ship', ok: true, runId: live.runId || null };
+  return { id: 'suites_running', ok: false, runId: live.runId || null, ...(live.steps ? { suites: { unit: runSuite(live.steps.unit), e2e: runSuite(live.steps.e2e) } } : {}) };
+}
+
 function nextOf(list) {
   const n = list.next;
   if (!n) return null;
@@ -146,8 +168,8 @@ function nextOf(list) {
     notes: { markdown: String(n.notes || ''), generated: !!n.generated },
     readiness: [
       { id: 'runs_done', ok: issues.length > 0 && done === issues.length, params: { done, total: issues.length } },
-      { id: n.generated ? 'notes_generated' : 'notes_reviewed', ok: !n.generated },
-      live ? { id: live.waiting ? 'suites_waiting_ship' : 'suites_running', ok: !!live.waiting } : { id: 'suites_pending', ok: false },
+      notesReady(n, live),
+      suitesReady(live),
       Number(n.commits) ? { id: 'commits_unpushed', ok: false, params: { count: Number(n.commits) } } : { id: 'commits_none', ok: true },
     ],
   };

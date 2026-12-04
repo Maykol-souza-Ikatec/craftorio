@@ -58,6 +58,7 @@
 .rl-dot { width: 24px; height: 24px; flex: none; border-radius: 50%; border: 1px solid var(--border); color: var(--muted); display: flex; align-items: center; justify-content: center; font-size: 12px; }
 .rl-step.rl-done .rl-dot { border-color: var(--green); color: var(--green); background: color-mix(in srgb, var(--green) 10%, var(--panel)); }
 .rl-step.rl-now .rl-dot { border: 2px solid var(--accent); color: var(--accent); font-weight: 700; }
+.rl-step .rl-step-run { margin-left: 4px; padding: 0 6px; }
 .rl-step-line { height: 2px; flex: 0 0 28px; background: var(--border); }
 .rl-step-line.rl-done, .rl-step-line.rl-now { background: var(--green); }
 /* next release */

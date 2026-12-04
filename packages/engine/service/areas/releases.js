@@ -91,6 +91,20 @@ module.exports = (ctx) => {
   const candidatesOf = (history) => releases.candidatesSinceStable(history).reverse()
     .map((c) => ({ tag: c.tag, commit: c.commit, date: c.date, runId: c.runId || null, issues: c.issues || [], held: !!c.held, stable: releases.stableVersion({ history, upTo: c.date }).version }));
 
+  // #270: the notes and suites of a release run in progress, as its own trail and step outputs say (the Releases
+  // screen's "Ready to ship?" panel): per step { state: pending (not reached) | running | waiting | done | failed,
+  // and once it ran: result (its output's status), passed, failed (a suite's counts) }
+  const RUN_STEPS = ['notes', 'unit', 'e2e'];
+  const countOf = (x) => (Number.isFinite(x) ? x : null);
+  function runStepsOf(live) {
+    return Object.fromEntries(RUN_STEPS.map((id) => {
+      const visit = live.trail?.visitOf?.(id);
+      if (!visit) return [id, { state: 'pending' }];
+      const out = visit.status === 'running' ? null : live.ctx?.steps?.[id]?.output;
+      return [id, { state: visit.status, ...(out ? { result: out.status ?? null, passed: countOf(out.passed), failed: countOf(out.failed) } : {}) }];
+    }));
+  }
+
   // → { projectId, releases (newest first), next, line: the cut line waiting, run: the release run in progress,
   //   candidates (#489, newest first), stable: { version, bump } suggested for a promotion }
   function listReleases({ projectId } = {}) {
@@ -107,7 +121,9 @@ module.exports = (ctx) => {
         .map((r) => (summaryFile(r) && fs.existsSync(summaryFile(r)) ? { ...r, summary: true } : r)),
       next: nextOf(project, list),
       line: waitingLine(project.id),
-      run: live ? { runId: live.runId, mock: !!live.mock, waiting: live.approvals.size > 0 } : null,
+      // gate: the step id of the gate it waits at (ship, regression_failed, suite_blocked, ship_failed, …), so the
+      // Releases screen's steps follow it; null while it runs
+      run: live ? { runId: live.runId, mock: !!live.mock, waiting: live.approvals.size > 0, gate: [...live.approvals.values()][0]?.stepId || null, steps: runStepsOf(live) } : null,
       candidates: candidatesOf(history),
       stable: releases.stableVersion({ history }),
     };
