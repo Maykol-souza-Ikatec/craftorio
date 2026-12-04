@@ -32,6 +32,7 @@ const CONFIGS = ['jsconfig.json', 'jsconfig.pages.json'];
 const CHECKED = [
   'fronts/ai/views/oracle/oracle.js',
   'fronts/analyser/views/project/po-queue.js',
+  'fronts/analyser/views/project/project-security-file.js',
   'fronts/analyser/views/project/project-security-view.js',
   'fronts/analyser/views/project/project-security.js',
   'fronts/build/views/backlog/backlog-po-reorganize.js',

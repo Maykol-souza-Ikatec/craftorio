@@ -307,6 +307,25 @@
 .psec-icon { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .psec-target { color: var(--text); font-weight: 600; flex: 0 1 auto; min-width: 12ch; }
 .psec-meta { gap: 6px 10px; flex-wrap: wrap; align-items: center; }
+/* #256: a finding's file, read-only, its lines marked (project-security-file.js) */
+.psec-file { padding: 0; overflow: hidden; }
+.psec-file-head { gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--border); }
+.psec-file-path { font-size: 13px; font-weight: 600; min-width: 0; }
+.psec-file-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(200px, 280px); }
+.psec-file-main { min-width: 0; }
+.psec-file-note { margin: 0; padding: 10px 14px; }
+.psec-file-code-box { max-height: 420px; overflow: auto; font-family: var(--mono); font-size: 12px; line-height: 1.6; padding: 6px 0; }
+.psec-file-code-box:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
+.psec-file-line { display: flex; white-space: pre; border-left: 2px solid transparent; }
+.psec-file-no { flex: 0 0 auto; min-width: 5ch; padding: 0 10px 0 6px; text-align: right; color: var(--muted); user-select: none; }
+.psec-file-code { flex: 1 0 auto; padding-right: 14px; }
+.psec-file-marked { background: rgba(250, 204, 21, .08); border-left-color: var(--yellow); }
+.psec-file-focused { background: rgba(248, 113, 113, .14); border-left-color: var(--red); }
+.psec-file-side { border-left: 1px solid var(--border); max-height: 460px; overflow: auto; }
+.psec-file-findings { list-style: none; margin: 0; padding: 0; }
+.psec-file-finding { display: grid; gap: 4px; padding: 10px 12px; border-bottom: 1px solid var(--border); font-size: 12px; }
+.psec-file-finding[data-focused="true"] { background: var(--panel); box-shadow: inset 2px 0 0 var(--red); }
+.psec-file-title { font-size: 13px; }
 .badge.psec-sev { color: var(--sev, var(--muted)); border-color: var(--sev, var(--border)); }
 .psec-fix, .psec-fix b { color: var(--green); }
 .psec-details { display: grid; gap: 10px; padding: 4px 0 6px; }

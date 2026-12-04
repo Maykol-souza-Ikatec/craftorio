@@ -47,4 +47,40 @@ async function readProjectFile(folder, file, { commit = null } = {}) {
   };
 }
 
-module.exports = { readProjectFile };
+// #256: one file of the project's folder as it is now, for the Security tab's read-only file view
+// (projects:read-file). Only a relative path inside the folder: an absolute path, a ".." escape or a link pointing
+// outside is refused (throws); a file that is not there (or a folder) is { missing: true }, never an error. At most
+// MAX_BYTES are read ({ truncated: true } past it); a file holding a NUL byte is { binary: true } with no text.
+const MAX_BYTES = 1024 * 1024;
+
+/**
+ * @param {string} folder the project's folder
+ * @param {string} rel the file, relative to the folder (forward or back slashes)
+ * @param {{ maxBytes?: number }} [opts]
+ * @returns {{ text: string, missing: boolean, truncated: boolean, binary: boolean }}
+ */
+function readProjectFolderFile(folder, rel, { maxBytes = MAX_BYTES } = {}) {
+  const name = String(rel || '').trim();
+  if (!name || path.posix.isAbsolute(name) || path.win32.isAbsolute(name)) throw new Error(`${name || '(no file)'} is not a path inside the project's folder.`);
+  const root = fs.realpathSync(folder);
+  const full = path.resolve(root, name);
+  if (!insideFolder(full, root, { strict: true })) throw new Error(`${name} is outside the project's folder.`);
+  const none = { text: '', missing: true, truncated: false, binary: false };
+  if (!fs.existsSync(full)) return none;
+  // a link inside the folder may point outside it
+  const real = fs.realpathSync(full);
+  if (!insideFolder(real, root, { strict: true })) throw new Error(`${name} is outside the project's folder.`);
+  const st = fs.statSync(real);
+  if (!st.isFile()) return none;
+  const buf = Buffer.alloc(Math.min(maxBytes, st.size));
+  const fd = fs.openSync(real, 'r');
+  try { fs.readSync(fd, buf, 0, buf.length, 0); } finally { fs.closeSync(fd); }
+  if (buf.includes(0)) return { text: '', missing: false, truncated: false, binary: true };
+  return { text: buf.toString('utf8'), missing: false, truncated: st.size > buf.length, binary: false };
+}
+
+module.exports = {
+  MAX_BYTES,
+  readProjectFile,
+  readProjectFolderFile,
+};

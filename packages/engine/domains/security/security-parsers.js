@@ -89,6 +89,10 @@ const base = (tool, kind) => ({
   fixedIn: null, major: null, path: [], urls: [],
 });
 
+// #256: a finding's end line when the tool gives one past its first line ({ endLine }), else nothing (no key, so a
+// single-line finding reads as before)
+const endOf = (line, end) => (Number(end) > Number(line) ? { endLine: Number(end) } : {});
+
 // ---- npm audit --------------------------------------------------------------------------------
 
 // the chain from a direct dependency down to `name` through the report's `effects`
@@ -283,6 +287,7 @@ function parseSemgrep(report, root = '') {
       rule: String(r.check_id || ''),
       file: relativeTo(root, r.path),
       line: Number(r.start?.line) || 0,
+      ...endOf(r.start?.line, r.end?.line),
       ids: idsIn(listOf(meta.references), meta.cve),
       urls: listOf(meta.references).map(String).filter((u) => /^https:\/\//.test(u)).slice(0, 3),
     };
@@ -362,6 +367,7 @@ function parseTrivy(report, root = '') {
         rule: String(m.ID || m.AVDID || ''),
         file,
         line: Number(m.CauseMetadata?.StartLine) || 0,
+        ...endOf(m.CauseMetadata?.StartLine, m.CauseMetadata?.EndLine),
         urls: m.PrimaryURL && /^https:\/\//.test(m.PrimaryURL) ? [String(m.PrimaryURL)] : [],
       });
     }
@@ -425,7 +431,7 @@ const sarifIssues = (report) => listOf(report.runs).flatMap((run) => listOf(run?
     description: r.message?.text,
     // #255: SARIF 2.0 names it fileLocation
     file: sarifPath(at.artifactLocation?.uri || at.fileLocation?.uri),
-    location: { line: at.region?.startLine },
+    location: { line: at.region?.startLine, endLine: at.region?.endLine },
     severity: { name: r.properties?.severity || r.level },
   };
 }));
@@ -444,6 +450,7 @@ function parseElectronegativity(issues, root = '') {
     rule: String(i.id || ''),
     file: relativeTo(root, i.file),
     line: Number(i.location?.line) || 0,
+    ...endOf(i.location?.line, i.location?.endLine),
     urls: i.shortenedURL && /^https:\/\//.test(i.shortenedURL) ? [String(i.shortenedURL)] : [],
   }));
 }
@@ -486,6 +493,7 @@ function parseCodeScanning(alerts) {
       rule: String(rule.id || ''),
       file: String(at.path || ''),
       line: Number(at.start_line) || 0,
+      ...endOf(at.start_line, at.end_line),
       urls: a.html_url ? [String(a.html_url)] : [],
     };
   });

@@ -82,6 +82,7 @@ var api;
 /** @type {PageObject} */ var ProjectConflictMap;
 /** @type {PageObject} */ var ProjectHealth;
 /** @type {PageObject} */ var ProjectSecurity;
+/** @type {PageObject} */ var ProjectSecurityFile;
 /** @type {PageObject} */ var ProjectSecurityView;
 /** @type {PageObject} */ var ProjectsView;
 /** @type {PageObject} */ var ProjectWizard;
