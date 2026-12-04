@@ -48,6 +48,8 @@ const { withProjectParams } = require('../seed-runs');
 const { isRelease } = require('@craftorio/shared/roadmap-model');
 
 const RELEASE_WORKFLOW = 'release.yaml';
+// the Releases screen fetches origin at most this often per project (owner, 2026-12-04: it should see a main that moved)
+const FETCH_EVERY_MS = 5 * 60 * 1000;
 // #267: the release inputs releaseInputs reads from the project's files (a detected value, not the run's own)
 const DETECTED_RELEASE_INPUTS = ['e2e_lanes', 'e2e_suite', 'exploratory_suite'];
 
@@ -134,10 +136,18 @@ module.exports = (ctx) => {
   }
 
   // #270: what the Releases screen draws → release-overview.js buildOverview's shape
+  // when releasesOverview last fetched origin, per project (in memory: a restart fetches again)
+  const lastFetch = new Map();
   async function releasesOverview({ projectId } = {}) {
     // the commits the local base has that origin has not, read again from git (no fetch: quick), so work merged by
     // hand since the last push or release is counted (owner, 2026-12-04: it said "nothing to push" with 11 commits)
-    if (projectId && ctx.refreshLocal) await ctx.refreshLocal(idOf(projectId), { fetch: false }).catch(() => null);
+    // and, at most every FETCH_EVERY_MS per project, after fetching origin: a main that moved on GitHub shows as behind
+    if (projectId && ctx.refreshLocal) {
+      const id = idOf(projectId);
+      const fetch = Date.now() - (lastFetch.get(id) || 0) >= FETCH_EVERY_MS;
+      if (fetch) lastFetch.set(id, Date.now());
+      await ctx.refreshLocal(id, { fetch }).catch(() => null);
+    }
     const list = listReleases({ projectId });
     if (!list.projectId) return buildOverview({ list: { ...list, projectId: null } });
     const project = projects.readProject(ctx.ws.projects, idOf(projectId));

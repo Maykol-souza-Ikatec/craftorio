@@ -43,6 +43,8 @@
   const actBtn = (label, name, cls = '', arg = '', blocked = '') => `<button type="button" class="btn sm ${cls}" data-rl-action="${esc(name)}"${arg ? ` data-rl-arg="${esc(arg)}"` : ''}${blocked ? ` disabled title="${esc(blocked)}"` : ''}>${label}</button>`;
   // the next release has nothing since the last one (releases:overview's next.nothing): why its actions are off
   const nothingReason = (n) => (n?.nothing ? t('releases_screen.nothing_to_release_blocked', { version: `v${n.nothing.version}` }) : '');
+  // the local main behind origin: its release would be refused at Ship (update it first, Backlog › Update)
+  const startReason = (n) => nothingReason(n) || (n?.behind ? t('releases_screen.base_behind_blocked', { count: n.behind }) : '');
   const bar = (value, tone) => `<div class="rl-bar"><div class="rl-bar-fill rl-bg-${tone}" style="width:${value}%"></div></div>`;
 
   // ---- header, indicators, steps ------------------------------------------------------------------
@@ -192,7 +194,7 @@
         ${lab.data?.run ? `<span class="rl-chip rl-info rl-lg rl-center" data-testid="rl-release-run">${runMoment(lab.data.run) === 'ship' ? t('releases_screen.waiting_ship') : lab.data.run.waiting ? t('releases_screen.waiting_you') : t('releases_screen.release_run_live')}</span>
         ${actBtn(t('releases_screen.open_run'), 'open-run', 'primary rl-block', lab.data.run.runId)}`
         : `<label class="check small sim-only"><input type="checkbox" id="rel-simulate"${state.simulationOnly ? ' checked' : ''} title="${t('releases.developer_mode_the_run_is_simulated')}" /><span>${t('releases_screen.simulated')}</span></label>
-        ${actBtn(t('releases_screen.run_checks'), 'run-checks', 'primary rl-block', '', nothingReason(n))}`}
+        ${actBtn(t('releases_screen.run_checks'), 'run-checks', 'primary rl-block', '', startReason(n))}`}
         <div class="muted small rl-center">${t('releases_screen.run_checks_hint')}</div>
       </aside>`;
   }
@@ -495,7 +497,7 @@
 
   // run the release checks: the Releases screen's start (the whole unit and E2E suites, then the Ship gate)
   async function startChecks() {
-    if (lab.data?.next?.nothing) return;
+    if (lab.data?.next?.nothing || lab.data?.next?.behind) return;
     const simulated = !!(/** @type {HTMLInputElement | null} */ ($('#rel-simulate')))?.checked && simulationMode();
     const field = /** @type {HTMLInputElement | null} */ ($('#rel-version'));
     const version = String(field ? field.value : versionField(lab.data?.next?.version || {})).trim();
