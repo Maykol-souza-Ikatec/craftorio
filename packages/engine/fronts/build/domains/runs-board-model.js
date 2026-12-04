@@ -1,29 +1,36 @@
-// The Runs board's model (LAB screen Workflows › Runs v2, fronts/build/views/runsboard/): pure, no
+// @ts-check
+// The Runs board's model (LAB screen Workflows › Runs v2, fronts/build/views/workflows/workflows-runs.js): pure, no
 // file or process access. The service area (../areas/runs-board.js) reads the runs and hands them
 // here; the same code answers runs:board (the whole screen) and runs:board-detail (one run).
 //
-// board({ runs, now, tz, query, workflowOf, roadmapOf }) → the snapshot runsboard-data.js documents:
+// board({ runs, now, tz, query, workflowOf, roadmapOf }) → the snapshot workflows-runs-data.js documents:
 // - runs: the recorded runs (packages/engine/domains/run/runs.js readRun) with what this process adds:
 //   status ('running' while live), progress (the live trail), usd (runCost with Settings › prices),
 //   gates (the open human gates: [{ step_id, requested_at }]) and pr ({ number, url, state }).
 // - workflowOf(run) → { steps, groups, inputs, metadata } (the workflow as installed, {} when missing);
 //   roadmapOf(runId) → { stage (1-based), name } of the roadmap item the run belongs to, or null.
 // - query: { status: all|running|waiting|success|failed, workflow (file)|all, origin:
-//   all|manual|roadmap|pipeline|child, period: 24h|7d|30d, q, showSim, days: [day keys to list in full] }.
+//   all|manual|roadmap|pipeline|child, period: 24h|7d|30d|all, q, showSim, days: [day keys to list in full] }.
+// - a run may carry project ({ id, name }, the search matches its name) and retryOf (the roadmap item's run before it):
+//   the rows show the run lists' title, badges and project (run-list.js), so the old list's tests and links keep working.
 // Every station comes from RunProgress.pipeline, the Roadmap's own columns: one per group of the
 // workflow, one per step in no group, the human gates the run met.
 // detail({ run, workflow, now, roadmapOf }) → the selected run: its stations with who worked there,
 // time and cost, the failure on the station that failed.
 
+/** @typedef {{ runs?: any[], now?: number, tz?: string | null, query?: any, workflowOf?: (r: any) => any, roadmapOf?: (id: string) => any }} BoardOpts */
+
 const RunProgress = require('@craftorio/shared/run-progress-model');
 const TimeZone = require('@craftorio/shared/time-zone');
 
 const DAY_MS = 864e5;
-const PERIOD_DAYS = { '24h': 1, '7d': 7, '30d': 30 };
+const PERIOD_DAYS = { '24h': 1, '7d': 7, '30d': 30, all: null }; // all: every run (a deep link to an older run)
 const FAILED = new Set(['failed', 'cancelled', 'interrupted']);
 const LIVE = new Set(['running', 'pending']);
-// RunProgress station states → the board's: a station never reached (todo, a mode's gate, sent back to) is pending
-const STATE = { done: 'done', running: 'running', waiting: 'waiting', failed: 'failed', stopped: 'stopped', skipped: 'skipped', na: 'skipped', todo: 'pending', gate: 'pending', back: 'pending' };
+// RunProgress station states → the board's: one that does not apply (na) counts as not run; one never reached
+// (todo, a mode's gate, sent back to) is pending; the others keep RunProgress's name
+const NOT_REACHED = new Set(['todo', 'gate', 'back']);
+const boardState = (s) => (s === 'na' ? 'skipped' : NOT_REACHED.has(s) || !s ? 'pending' : s);
 const MIN_SAMPLES = 3; // finished successful runs of a workflow before its median duration is the usual time
 const HISTORY = 30; // the latest successful runs of a workflow read for its usual times
 
@@ -35,7 +42,8 @@ const lastStep = (r) => (r.progress || []).at(-1) || null;
 const isWaiting = (r) => isLive(r) && ((r.gates || []).length > 0 || lastStep(r)?.status === 'waiting');
 function gatesOf(r) {
   if ((r.gates || []).length) return r.gates;
-  return isWaiting(r) ? [{ step_id: lastStep(r).step, requested_at: lastStep(r).ts || null }] : [];
+  const last = lastStep(r);
+  return isWaiting(r) && last ? [{ step_id: last.step, requested_at: last.ts || null }] : [];
 }
 const keyOf = (r) => r.file || r.workflow || '';
 const usdOf = (r) => r.usd ?? r.costUsd ?? 0;
@@ -44,7 +52,10 @@ const unknownCost = (r) => !!r.costUnknown && !usdOf(r);
 const startMs = (r) => ms(r.startedAt) ?? 0;
 const endMs = (r) => ms(r.finishedAt) ?? startMs(r);
 const ended = (r) => r.status === 'success' || FAILED.has(r.status);
-const sinceMinutes = (iso, now) => (ms(iso) ? Math.max(0, Math.round((now - ms(iso)) / 60000)) : null);
+function sinceMinutes(iso, now) {
+  const at = ms(iso);
+  return at ? Math.max(0, Math.round((now - at) / 60000)) : null;
+}
 
 /** The status chip a run counts under: running | waiting | success | failed (cancelled and interrupted count as failed, as the run lists'). */
 function chipOf(r) {
@@ -80,7 +91,7 @@ function median(list) {
   const mid = Math.floor(s.length / 2);
   return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
 }
-const avg = (list) => (list.length ? list.reduce((a, b) => a + b, 0) / list.length : null);
+const avg = (/** @type {number[]} */ list) => list.reduce((a, b) => a + b, 0) / (list.length || 1);
 
 const agentView = (a) => ({ agent: a.agent, human: !!a.human, provider: a.provider || null, model: a.model || null, usd: +a.cost || 0, durationMs: +a.durationMs || 0 });
 /** A run's stations, the Roadmap's columns, with what the run did at each. */
@@ -96,7 +107,7 @@ function stationsOf(r, wf = {}) {
     name: st.name,
     grouped: !!st.grouped,
     gate: !!st.gate,
-    state: waiting && st.state === 'running' ? 'waiting' : STATE[st.state] || 'pending',
+    state: waiting && st.state === 'running' ? 'waiting' : boardState(st.state),
     round: st.round || 0,
     agents: (st.agents || []).map(agentView),
   }));
@@ -124,12 +135,13 @@ function failureOf(r) {
 const issueText = (i) => (i && typeof i === 'object' ? `${i.local ? `L-${i.number}` : `#${i.number}`} ${i.title || ''}` : `#${i}`);
 function matchesText(r, q) {
   if (!q) return true;
-  const hay = [r.title, r.task, r.workflow, r.file, r.runId, r.pr?.number ? `#${r.pr.number}` : '', ...(r.issues || []).map(issueText)];
+  const hay = [r.title, r.task, r.workflow, r.file, r.runId, r.project?.name, r.pr?.number ? `#${r.pr.number}` : '', ...(r.issues || []).map(issueText)];
   return hay.filter(Boolean).join('\n').toLowerCase().includes(q);
 }
 
 // ---- the board: one context, then a function per part of the screen ------------------------------
 function periodStart(q, now, tz) {
+  if (q.period === 'all') return -Infinity;
   if (q.period === '24h') return now - DAY_MS;
   return TimeZone.startOfDay(now - ((PERIOD_DAYS[q.period] || 1) - 1) * DAY_MS, tz);
 }
@@ -140,9 +152,10 @@ function historyOf(visible) {
   }
   return history;
 }
+/** @param {BoardOpts} opts */
 function contextOf({ runs = [], now = Date.now(), tz = null, query = {}, workflowOf = () => ({}), roadmapOf = () => null }) {
   const given = Object.fromEntries(Object.entries(query || {}).filter(([, v]) => v != null));
-  const q = { status: 'all', workflow: 'all', origin: 'all', period: '24h', q: '', showSim: false, days: [], ...given };
+  const q = { status: 'all', workflow: 'all', origin: 'all', period: '24h', q: '', showSim: false, days: [], open: null, ...given };
   const visible = runs.filter((r) => q.showSim || !r.mock);
   const from = periodStart(q, now, tz);
   const wfCache = new Map();
@@ -187,9 +200,30 @@ function liveOf(c, r, stations) {
     gate: gate ? { step: gate.step_id, since: gate.requested_at || null } : null,
   };
 }
+// what the run lists draw in a row (run-list.js runListRow: the title, its badges, the project), read by the
+// screen's rows so the old list's links and tests find the same title, status and badges
+function listFields(r) {
+  return {
+    runId: r.runId,
+    customTitle: r.customTitle || null,
+    issues: r.issues || null,
+    task: r.task || null,
+    file: r.file || null,
+    version: r.version || null,
+    pr: r.pr?.number ? r.pr : null,
+    project: r.project || null,
+    current: !!r.current,
+    runningElsewhere: r.runningElsewhere || null,
+    retryOf: r.retryOf || null,
+    chain: r.chain || null,
+    durationMs: r.durationMs || 0,
+    tokensDetail: r.tokens || null,
+  };
+}
 function runView(c, id) {
   const { r, stations, chip, origin } = c.rows.get(id);
   const kids = (c.childrenOf.get(id) || []).map((k) => c.rows.get(k).r);
+  /** @type {any} */
   const view = {
     id: r.runId,
     title: r.title || r.task || r.workflow || r.runId,
@@ -210,6 +244,7 @@ function runView(c, id) {
     resumedBy: r.resumedBy?.runId ? { runId: r.resumedBy.runId, status: r.resumedBy.status || null } : null,
     tokens: r.tokens?.total || 0,
     stations: stations.map(({ agents, ...st }) => st),
+    ...listFields(r),
     result: resultOf(r, kids),
     failure: chip === 'failed' ? failureOf(r) : null,
   };
@@ -254,19 +289,28 @@ function dayTotals(c, ids) {
   const all = ids.flatMap((id) => [id, ...(c.childrenOf.get(id) || [])]).map((id) => c.rows.get(id).r);
   return { runs: all.length, success: all.filter((r) => r.status === 'success').length, failed: all.filter((r) => FAILED.has(r.status)).length, usd: all.reduce((a, r) => a + usdOf(r), 0) };
 }
+// the day of the run a deep link opens (query.open; a child run: its parent's day), listed in full
+function openDayOf(c) {
+  let row = c.q.open ? c.rows.get(c.q.open) : null;
+  if (row && c.isChild(row.r)) row = c.rows.get(row.r.parentRun.run_id);
+  return row && !isLive(row.r) ? TimeZone.dayKey(ms(row.r.startedAt) ?? c.now, c.tz) : null;
+}
 /** Finished, by the owner's day, newest first; the first day and the asked ones listed in full, the others as totals. */
 function daysOf(c) {
   const finished = tops(c).filter((x) => !isLive(x.r)).sort((a, b) => String(b.r.startedAt).localeCompare(String(a.r.startedAt)));
   const today = TimeZone.dayKey(c.now, c.tz);
   const yesterday = TimeZone.shiftDay(today, -1);
+  /** @type {{ key: string, day: string, ids: string[] }[]} */
   const groups = [];
   for (const row of finished) {
     const key = TimeZone.dayKey(ms(row.r.startedAt) ?? c.now, c.tz);
-    if (groups.at(-1)?.key !== key) groups.push({ key, day: key === today ? 'today' : key === yesterday ? 'yesterday' : key, ids: [] });
-    groups.at(-1).ids.push(row.r.runId);
+    let g = groups[groups.length - 1];
+    if (!g || g.key !== key) groups.push(g = { key, day: key === today ? 'today' : key === yesterday ? 'yesterday' : key, ids: [] });
+    g.ids.push(row.r.runId);
   }
+  const openKey = openDayOf(c);
   return groups.map((g, i) => {
-    const open = i === 0 || (c.q.days || []).includes(g.key);
+    const open = i === 0 || g.key === openKey || (c.q.days || []).includes(g.key);
     return { key: g.key, day: g.day, totals: dayTotals(c, g.ids), collapsed: !open, runs: open ? g.ids.map((id) => runView(c, id)) : [] };
   });
 }
@@ -318,10 +362,16 @@ function attentionOf(c) {
 }
 /** The workflow filter's options: every workflow a listed run ran, by name. */
 function workflowsOf(c) {
-  const names = new Map(c.visible.filter((r) => keyOf(r)).map((r) => [keyOf(r), c.wfOf(r).metadata?.name || r.workflow || r.file]));
-  return [...names].map(([id, name]) => ({ id, name })).sort((a, b) => String(a.name).localeCompare(String(b.name)));
+  const names = new Map();
+  for (const r of c.visible.filter((x) => keyOf(x))) {
+    const cur = names.get(keyOf(r)) || { id: keyOf(r), name: c.wfOf(r).metadata?.name || r.workflow || r.file, count: 0 };
+    cur.count += 1;
+    names.set(keyOf(r), cur);
+  }
+  return [...names.values()].sort((a, b) => String(a.name).localeCompare(String(b.name)));
 }
 
+/** @param {BoardOpts} [opts] */
 function board(opts = {}) {
   const c = contextOf(opts);
   return {
@@ -334,6 +384,7 @@ function board(opts = {}) {
     workflows: workflowsOf(c),
     origins: ['manual', 'roadmap', 'pipeline', 'child'],
     hiddenSim: c.hidden,
+    totalRuns: c.visible.length,
   };
 }
 
@@ -354,6 +405,7 @@ function timelineEntry(st, failure, names) {
   };
 }
 /** The selected run: its stations with who worked there, how long and what it cost; the failure on the station that failed. */
+/** @param {{ run?: any, workflow?: any, now?: number, roadmapOf?: (id: string) => any }} [opts] */
 function detail({ run: r, workflow = {}, now = Date.now(), roadmapOf = () => null } = {}) {
   if (!r) return null;
   const stations = stationsOf(r, workflow).filter((st) => st.state !== 'skipped');

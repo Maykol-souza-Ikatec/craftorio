@@ -1,30 +1,50 @@
+// @ts-check
 /* global api */
-// Runs board (LAB, Workflows › Runs v2): the redesigned Runs screen, which replaces Workflows › Runs once
-// it is complete. It reads window.RunsBoardData (runsboard-data.js: the engine's runs:board and
+// Workflows › Runs (the redesigned screen; it replaced the shared run list there, which Projects ›
+// Project still uses): it reads window.RunsBoardData (workflows-runs-data.js: the engine's runs:board and
 // runs:board-detail) and draws a summary strip (now, waiting for you, last 24 h, spent today, average
-// duration), the "Needs you" band (open gates, failures nobody resumed), the status chips and filters,
-// the runs in progress in one lane per workflow with the Roadmap's stations as columns, the finished
-// runs by the owner's day (a parent's child runs folded under it; older days collapsed until Show)
-// and the selected run's detail with its stations (who worked there, time, cost, why it failed).
-// Actions reuse the app's own: Open (showRun), Review (openGateOf), Retry (openResumeDialog), New run
-// (openDrawer), Open folder (api.openPath). Reads again every 10 s while it shows.
-// Registers itself with registerView (view-registry.js); uses app.js globals ($, esc, state, showRun,
-// openGateOf, openDrawer, showToast, errMsg), StatusPill, RunProgress, Select, I18n and TimeZone.
+// duration), the "Needs you" band (open gates, paused runs, failures nobody resumed), the status chips
+// and filters, the runs in progress in one lane per workflow with the Roadmap's stations as columns,
+// the finished runs by the owner's day (a parent's child runs under it; older days as totals until
+// Show) and the selected run's stations (who worked there, time, cost, why it failed).
+// Each run is a `run-list-row` (data-run: its id) whose header (.pr-row) selects it and opens, under it,
+// the run lists' card (run-list.js projectRunBody: the run id, Resume from step…, Send to supervisor,
+// Open run, the task, the agents' sessions with their terminals, the Artifacts and Repository columns),
+// wired by run-list.js wireRunCards on state.wr (the open cards: expanded, their full rows from
+// runs:list { ids }, msgs, arts, repo), so refreshRunRow and the minute tick keep them current.
+// window.RunsBoard: mount, show, render, load, refreshSoon (run events, at most every 10 s), showRun
+// (a deep link: every period, the run's day open, its card open, scrolled to) and setQuery (Home's
+// "running" stage). Reads again every 10 s while it shows. The Artifacts tab (views/artifacts/) is a
+// button of its toolbar. Uses app.js globals ($, esc, state, showView, showRun, openGateOf, openDrawer,
+// showToast, errMsg, noteRunMeta, runTitleHtml, dateOf), run-list.js (projectRunBody, wireRunCards,
+// ensureRunArtifacts, ensureRunRepo, runCostText), StatusPill, RunProgress, Select, I18n and TimeZone.
 (() => {
   const D = () => window.RunsBoardData;
   const REFRESH_MS = 10000;
-  const rb = { query: { status: 'all', workflow: 'all', origin: 'all', period: '24h', q: '', showSim: false, days: [] }, data: null, detail: null, selected: null, open: new Set(), view: 'list', seq: 0, timer: null, error: null };
+  const DEFAULT_QUERY = { status: 'all', workflow: 'all', origin: 'all', period: '24h', q: '', showSim: false, days: [], open: null };
+  /** @type {{ query: Record<string, any>, data: Record<string, any> | null, detail: Record<string, any> | null, selected: string | null, closed: Set<string>, view: string, seq: number, timer: ReturnType<typeof setInterval> | undefined, soon: ReturnType<typeof setTimeout> | undefined, lastLoad: number, error: string | null, scrollTo: string | null, wired: boolean }} */
+  const rb = { query: { ...DEFAULT_QUERY }, data: null, detail: null, selected: null, closed: new Set(), view: 'list', seq: 0, timer: undefined, soon: undefined, lastLoad: 0, error: null, scrollTo: null, wired: false };
+  const wr = () => {
+    const s = /** @type {Record<string, any>} */ (state.wr);
+    if (!s.expanded) s.expanded = new Set();
+    if (!s.msgs) s.msgs = new Map();
+    if (!Array.isArray(s.runs)) s.runs = [];
+    return s;
+  };
+  const visible = () => state.view === 'workflows' && state.workflowsTab === 'runs';
 
   // ---- formats ---------------------------------------------------------------------------------
   const num = (n) => I18n.formatNumber(n);
   const usd = (n) => (n == null ? '—' : I18n.formatCost(n));
   const tok = (n) => (n == null ? '—' : I18n.formatTokens(n));
   const tokText = (n) => t('runsboard.tok', { tokens: tok(n) });
-  // #117: a run whose sessions have no cost reads "—", never $0.00
-  const cost = (r) => (r.usdUnknown ? `<span title="${esc(t('runsboard.cost_unknown'))}">—</span>` : `${r.usdApprox ? '≈ ' : ''}${usd(r.usd)}`);
+  // the run lists' cost text (tokens when Settings › Show costs in says so; #117 unknown; partial)
+  const costHtml = (r) => runCostText({ usd: r.usd, approx: r.usdApprox, unknown: r.usdUnknown, partial: false, runTokens: r.tokensDetail || null }, fmtUsd);
   const dur = (m) => (m == null ? '—' : m < 60 ? t('runsboard.minutes', { n: m }) : t('runsboard.hours_minutes', { h: Math.floor(m / 60), m: m % 60 }));
   const time = (iso) => (iso ? (window.TimeZone ? TimeZone.formatTime(iso, TimeZone.current()) : new Date(iso).toLocaleTimeString(I18n.getLanguage(), { hour: '2-digit', minute: '2-digit' })) : '');
+  const started = (iso) => (iso ? `<span data-testid="run-list-started"${window.TimeZone ? ` title="${esc(TimeZone.titleOf(iso, TimeZone.current()))}"` : ''}>${esc(dateOf(iso))}</span>` : '');
   const pill = (status) => (status === 'waiting' ? StatusPill.statusPill('running', { waiting: true }) : StatusPill.statusPill(status));
+  const runPill = (r) => (r.chip === 'waiting' && r.status !== 'paused' ? pill('waiting') : StatusPill.runPill(r.status, r.resumedBy));
   const readable = (id) => String(id || '').replace(/[_-]+/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
   const stationName = (st) => (st.gate ? t('backlog_roadmap.your_check') : st.grouped ? RunProgress.groupName(st.name, t) : readable(st.name));
   const ICON = {
@@ -32,6 +52,9 @@
     cross: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17" /></svg>',
     caret: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg>',
   };
+  const SEP = ' · ';
+  // the timeline's dot of each station state (the others: a hollow dot)
+  const DOT_CLASS = { done: 'ok', failed: 'bad', running: 'live', waiting: 'live', stopped: 'stop' };
   const originText = (o = {}) => (o.kind === 'roadmap' ? t('runsboard.origin_roadmap_stage', { stage: o.stage }) : t(`runsboard.origin_${o.kind || 'manual'}`));
 
   // ---- parts -----------------------------------------------------------------------------------
@@ -66,6 +89,34 @@
   }
   const roundsText = (n) => (n ? t('runsboard.rounds', { count: n }) : '');
   const failureLine = (f) => (!f ? '' : f.testCount ? t('runsboard.tests_failed_line', { count: f.testCount }) : f.message || t('runsboard.failed_no_reason'));
+  // the run lists' badges (run-list.js runListRow): simulated, this window, another window, retry of, project
+  function badges(r) {
+    return [
+      r.mock ? `<span class="badge p-mock">${t('run_list.simulated')}</span>` : '',
+      r.current ? `<span class="badge live">${t('run_list.this_window')}</span>` : '',
+      r.runningElsewhere ? `<span class="badge" title="${t('run_list.another_app_process_on_this_workspace')}">${t('run_list.another_window')}</span>` : '',
+      r.retryOf ? `<span class="badge" title="${t('run_list.started_by_a_retry_of_the')}">${t('run_list.retry_of')} ${esc(String(r.retryOf).slice(9))}</span>` : '',
+      r.chain && window.ChainModel ? ChainModel.chainBadgesHtml(r.chain) : '',
+      r.project ? `<span class="badge" title="${t('run_list.project')}">${esc(r.project.name)}</span>` : '',
+    ].filter(Boolean).join(' ');
+  }
+  // the card the run lists open under a row; its full row comes from runs:list { ids } (loadCards)
+  function cardHtml(id) {
+    const full = wr().runs.find((x) => x.runId === id);
+    if (!full) return `<div class="pr-body"><p class="muted small">${t('runsboard.loading')}</p></div>`;
+    ensureRunArtifacts(wr(), full, render);
+    ensureRunRepo(wr(), full, render);
+    return projectRunBody(full, wr());
+  }
+  // a run's row: the `run-list-row` around its header (.pr-row) and, open, its card
+  function rowShell(r, cls, header, extra = '') {
+    const open = wr().expanded.has(r.id);
+    return `<div class="pr-run rnb-run${open ? ' open' : ''}${rb.selected === r.id ? ' rnb-row-selected' : ''}" data-testid="run-list-row" data-run="${esc(r.id)}">
+      <div class="pr-row rnb-row ${cls}" ${extra} tabindex="0" aria-expanded="${open}" title="${t(open ? 'run_list.hide_sessions' : 'run_list.show_sessions')}">${header}</div>
+      ${open ? cardHtml(r.id) : ''}
+    </div>`;
+  }
+  const titleLine = (r, lead = '') => `<div class="rnb-title">${lead}<b class="rnb-title-text">${runTitleHtml(r, r.id)}</b>${StatusPill.resumedLink(r.resumedBy)} ${badges(r)}</div>`;
 
   function summaryHtml(s) {
     const card = (cls, head, big, foot, extra = '') => `<div class="rnb-kpi ${cls}"><div class="rnb-kpi-head">${head}</div><div class="rnb-kpi-big">${big}</div>${extra}<div class="rnb-kpi-foot">${foot}</div></div>`;
@@ -87,9 +138,10 @@
     const item = (a) => `<b>${esc(a.title)}</b> ${t(`runsboard.attention_${a.reason}`, { time: dur(a.sinceMinutes) })}`;
     const review = list.find((a) => a.reason === 'review' || a.reason === 'paused');
     const failed = list.filter((a) => a.reason === 'failed' || a.reason === 'tests_failed').length;
+    const titles = list.map((a) => a.title).join(SEP);
     return `<section class="rnb-attention" aria-label="${t('runsboard.needs_you')}" data-testid="runsboard-attention">
       <span class="rnb-attention-badge">${t('runsboard.needs_you_n', { n: total })}</span>
-      <span class="rnb-attention-text text-cut" title="${esc(list.map((a) => a.title).join(' · '))}">${list.map(item).join(' · ')}</span>
+      <span class="rnb-attention-text text-cut" title="${esc(titles)}">${list.map(item).join(SEP)}</span>
       ${review ? `<button type="button" class="btn primary sm" data-rb-act="${review.reason === 'paused' ? 'retry' : 'review'}" data-rb-id="${esc(review.runId)}" data-testid="runsboard-attention-review">${t(review.reason === 'paused' ? 'runsboard.retry' : 'runsboard.review')}</button>` : ''}
       ${failed ? `<button type="button" class="btn sm" data-rb-status="failed">${t('runsboard.see_failures', { count: failed })}</button>` : ''}
     </section>`;
@@ -99,13 +151,18 @@
     const q = rb.query;
     const chips = ['all', 'running', 'waiting', 'success', 'failed'].map((s) => `<button type="button" class="chip rnb-chip rnb-chip-${s}${q.status === s ? ' active' : ''}" data-rb-status="${s}" data-testid="runsboard-status-${s}" aria-pressed="${q.status === s}">${t(`runsboard.status_${s}`)} <b>${d.counts[s] ?? 0}</b></button>`).join('');
     const views = ['list', 'workflow', 'timeline'].map((v) => `<button type="button" class="${rb.view === v ? 'active' : ''}" data-rb-view="${v}" aria-pressed="${rb.view === v}">${t(`runsboard.view_${v}`)}</button>`).join('');
-    const wf = Select.markup(`id="rnb-workflow" data-testid="runsboard-workflow" aria-label="${esc(t('runsboard.workflow'))}"`, [['all', t('runsboard.all_workflows')], ...d.workflows.map((w) => [w.id, w.name])], q.workflow);
+    // #310: the runs of one workflow, its count beside its name
+    const wf = Select.markup(`id="rnb-workflow" data-testid="runs-workflow-filter" aria-label="${esc(t('runsboard.workflow'))}" title="${esc(t('workflows.show_the_runs_of_one_workflow'))}"`, [['all', t('runsboard.all_workflows')], ...d.workflows.map((w) => [w.id, `${w.name} (${w.count})`])], q.workflow);
     const origin = Select.markup(`id="rnb-origin" data-testid="runsboard-origin" aria-label="${esc(t('runsboard.origin'))}"`, [['all', t('runsboard.origin_all')], ...d.origins.map((o) => [o, t(`runsboard.origin_${o}`)])], q.origin);
-    const period = Select.markup(`id="rnb-period" data-testid="runsboard-period" aria-label="${esc(t('runsboard.period'))}"`, ['24h', '7d', '30d'].map((p) => [p, t(`runsboard.period_${p}`)]), q.period);
+    const period = Select.markup(`id="rnb-period" data-testid="runsboard-period" aria-label="${esc(t('runsboard.period'))}"`, ['24h', '7d', '30d', 'all'].map((p) => [p, t(`runsboard.period_${p}`)]), q.period);
     return `<div class="rnb-toolbar">
-      <div class="rnb-toolbar-row" role="group" aria-label="${t('runsboard.status')}">${chips}<span class="spacer"></span><div class="seg sm" role="group" aria-label="${t('runsboard.view')}">${views}</div></div>
+      <div class="rnb-toolbar-row" role="group" aria-label="${t('runsboard.status')}">
+        <div class="seg sm" role="tablist" aria-label="${t('workflows.runs')}"><button type="button" class="active" role="tab" aria-selected="true">${t('workflows.all_runs')}</button><button type="button" role="tab" id="wf-tab-artifacts" data-rb-act="artifacts" aria-selected="false" title="${t('workflows.the_files_the_runs_produced_a')}">${t('workflows.artifacts')}</button></div>
+        ${chips}<span class="spacer"></span><div class="seg sm" role="group" aria-label="${t('runsboard.view')}">${views}</div>
+        <button type="button" class="btn primary sm" data-rb-act="new_run" data-testid="runsboard-new-run">${t('runsboard.new_run')}</button>
+      </div>
       <div class="rnb-toolbar-row">${wf}${origin}${period}
-        <label class="check small rnb-nowrap"><input type="checkbox" id="rnb-sim"${q.showSim ? ' checked' : ''} /><span>${t('runsboard.simulated')}${!q.showSim && d.hiddenSim ? ` (${d.hiddenSim})` : ''}</span></label>
+        <label class="check small rnb-nowrap"><input type="checkbox" id="rnb-sim" data-testid="runsboard-simulated"${q.showSim ? ' checked' : ''} /><span>${t('runsboard.simulated')}${!q.showSim && d.hiddenSim ? ` (${d.hiddenSim})` : ''}</span></label>
         <span class="spacer"></span>
         <input type="text" id="rnb-search" class="rnb-search" data-testid="runsboard-search" value="${esc(q.q)}" placeholder="${t('runsboard.search')}" aria-label="${t('runsboard.search')}" spellcheck="false" />
       </div>
@@ -121,13 +178,12 @@
       const activity = r.chip === 'waiting'
         ? `<button type="button" class="link-btn" data-rb-act="review" data-rb-id="${esc(r.id)}">${t('runsboard.open_review')}</button>`
         : r.at ? `<span class="text-cut">${esc(stationName(r.at))}${r.at.agents?.length ? ` · ${esc(r.at.agents.join(', '))}` : ''}${r.rounds > 1 ? ` · ${t('runsboard.round_n', { n: r.rounds })}` : ''}</span>` : '';
-      return `<div class="rnb-grid-run rnb-row${r.chip === 'waiting' ? ' rnb-row-waiting' : ''}${rb.selected === r.id ? ' rnb-row-selected' : ''}" style="${grid}" data-rb-select="${esc(r.id)}" tabindex="0">
-        <div class="fit-box"><div class="rnb-title text-cut" title="${esc(r.title)}"><b>${esc(r.title)}</b></div>
-          <div class="rnb-meta"><span class="rnb-tag rnb-tag-origin">${esc(originText(r.origin))}</span>${activity}</div></div>
+      const header = `<div class="fit-box">${titleLine(r)}
+          <div class="rnb-meta"><span class="rnb-tag rnb-tag-origin">${esc(originText(r.origin))}</span>${activity}<span class="rnb-meta-time">${started(r.startedAt)}</span></div></div>
         ${cols.map((c) => `<span class="rnb-c">${stepCell(by.get(c.key))}</span>`).join('')}
-        <div class="rnb-progress"><span class="rnb-ring${r.chip === 'waiting' ? ' warn' : ''}" style="--p:${r.progress || 0}" role="img" aria-label="${t('runsboard.progress_pct', { n: r.progress || 0 })}">${r.progress || 0}%</span><span class="rnb-progress-text">${dur(r.minutes)}<br>${cost(r)}${r.tokens ? ` · ${tokText(r.tokens)}` : ''}</span></div>
-        <span class="rnb-caret">${ICON.caret}</span>
-      </div>`;
+        <div class="rnb-progress"><span class="rnb-ring${r.chip === 'waiting' ? ' warn' : ''}" style="--p:${r.progress || 0}" role="img" aria-label="${t('runsboard.progress_pct', { n: r.progress || 0 })}">${r.progress || 0}%</span><span class="rnb-progress-text">${dur(r.minutes)}<br><span data-testid="run-list-cost">${costHtml(r)}</span>${r.tokens ? ` · ${tokText(r.tokens)}` : ''}</span></div>
+        <span class="rnb-caret">${ICON.caret}</span>`;
+      return rowShell(r, `rnb-grid-run${r.chip === 'waiting' ? ' rnb-row-waiting' : ''}`, header, `style="${grid}"`);
     };
     return `<div class="rnb-lane" role="group" aria-label="${esc(lane.name)}"><div class="rnb-lane-head"><b>${esc(lane.name)}</b><span class="muted small">${t('runsboard.n_runs', { count: lane.runs.length })}</span></div>${head}${lane.runs.map(row).join('')}</div>`;
   }
@@ -142,21 +198,20 @@
 
   function doneRow(r, child = false) {
     const parent = !!r.children?.length;
-    const open = parent && rb.open.has(r.id);
-    const sub = r.failure ? `<span class="rnb-bad">${esc(failureLine(r.failure))}${r.rounds > 1 ? ` · ${roundsText(r.rounds)}` : ''}</span>`
-      : parent ? t('runsboard.children_line', { n: r.children.length, ok: r.children.filter((c) => c.chip === 'success').length, failed: r.children.filter((c) => c.chip === 'failed').length, time: time(r.startedAt) })
-        : [child ? '' : esc(r.workflowName || ''), child ? '' : esc(originText(r.origin)), roundsText(r.rounds), child ? '' : time(r.startedAt)].filter(Boolean).join(' · ');
+    const showKids = parent && !rb.closed.has(r.id);
+    const sub = r.failure ? `<span class="rnb-bad">${esc(failureLine(r.failure))}${r.rounds > 1 ? ` · ${roundsText(r.rounds)}` : ''}</span> · ${started(r.startedAt)}`
+      : parent ? `${t('runsboard.children_line', { n: r.children.length, ok: r.children.filter((c) => c.chip === 'success').length, failed: r.children.filter((c) => c.chip === 'failed').length, time: '' }).replace(/ · $/, '')} · ${started(r.startedAt)}`
+        : [child ? '' : esc(r.workflowName || ''), child ? '' : esc(originText(r.origin)), roundsText(r.rounds), started(r.startedAt)].filter(Boolean).join(' · ');
     const delta = r.estimateDeltaPct == null ? '' : `<br><span class="${r.estimateDeltaPct <= 0 ? 'rnb-ok' : 'rnb-warn'}" title="${t('runsboard.vs_median')}">${t('runsboard.vs_estimate', { pct: `${r.estimateDeltaPct > 0 ? '+' : '−'}${Math.abs(r.estimateDeltaPct)}%` })}</span>`;
     const tokens = r.tokens && !child ? `<br><span class="muted">${tokText(r.tokens)}</span>` : '';
-    return `<div class="rnb-grid-done rnb-row${parent ? ' rnb-row-parent' : ''}${rb.selected === r.id ? ' rnb-row-selected' : ''}" data-rb-select="${esc(r.id)}" tabindex="0">
-      <span>${r.resumedBy ? StatusPill.runPill(r.status, r.resumedBy) : pill(r.status)}</span>
-      <div class="fit-box${child ? ' rnb-child' : ''}"><div class="rnb-title text-cut" title="${esc(r.title)}">${parent ? `<button type="button" class="rnb-fold${open ? ' open' : ''}" data-rb-fold="${esc(r.id)}" aria-expanded="${open}" aria-label="${t(open ? 'runsboard.fold' : 'runsboard.unfold')}">${ICON.caret}</button>` : ''}<b>${esc(r.title)}</b></div>
-        <div class="rnb-sub text-cut">${sub}</div></div>
+    const fold = parent ? `<button type="button" class="rnb-fold${showKids ? ' open' : ''}" data-rb-fold="${esc(r.id)}" aria-expanded="${showKids}" aria-label="${t(showKids ? 'runsboard.fold' : 'runsboard.unfold')}">${ICON.caret}</button>` : '';
+    const header = `<span>${runPill(r)}</span>
+      <div class="fit-box${child ? ' rnb-child' : ''}">${titleLine(r, fold)}<div class="rnb-sub text-cut">${sub}</div></div>
       <span>${miniSteps(r)}</span>
       <span class="mono small">${dur(r.minutes)}${delta}</span>
-      <span class="mono small">${cost(r)}${tokens}</span>
-      <span class="small rnb-result">${result(r)}</span>
-    </div>${open ? r.children.map((c) => doneRow(c, true)).join('') : ''}`;
+      <span class="mono small"><span data-testid="run-list-cost">${costHtml(r)}</span>${tokens}</span>
+      <span class="small rnb-result">${result(r)}</span>`;
+    return rowShell(r, `rnb-grid-done${parent ? ' rnb-row-parent' : ''}`, header) + (showKids ? r.children.map((c) => doneRow(c, true)).join('') : '');
   }
 
   function doneHtml(groups) {
@@ -176,18 +231,19 @@
   function detailHtml(d) {
     if (!d) return `<aside class="rnb-detail" aria-label="${t('runsboard.detail')}" data-testid="runsboard-detail"><p class="muted small">${t('runsboard.pick_a_run')}</p></aside>`;
     const kv = (k, v) => `<div class="rnb-kv"><span class="rnb-lbl">${k}</span><span class="mono">${v}</span></div>`;
-    const icon = (s) => (s === 'done' ? `<span class="rnb-dot ok">${ICON.check}</span>` : s === 'failed' ? `<span class="rnb-dot bad">${ICON.cross}</span>` : s === 'running' || s === 'waiting' ? '<span class="rnb-dot live"></span>' : s === 'stopped' ? '<span class="rnb-dot stop"></span>' : '<span class="rnb-dot"></span>');
+    const icon = (s) => `<span class="rnb-dot ${DOT_CLASS[s] || ''}">${s === 'done' ? ICON.check : s === 'failed' ? ICON.cross : ''}</span>`;
     const who = (x) => x.agents.filter((a) => !a.human).map((a) => `${esc(a.name)}${a.model ? ` (${esc(a.model)})` : ''}`).join(', ');
     const step = (x) => `<li class="rnb-tl${x.state === 'pending' ? ' muted' : ''}">${icon(x.state)}<div class="fit-box">
       <div><b>${esc(stationName(x))}</b>${who(x) ? ` · ${who(x)}` : ''}</div>
       <div class="rnb-tl-sub${x.state === 'failed' ? ' rnb-bad' : ''}">${[x.state === 'pending' ? t('runsboard.state_pending') : '', x.minutes != null ? dur(x.minutes) : '', x.usd ? usd(x.usd) : '', x.round > 1 ? t('runsboard.round_n', { n: x.round }) : '', x.failure ? esc(failureLine(x.failure)) : ''].filter(Boolean).join(' · ')}</div>
       ${x.failure?.tests?.length ? `<pre class="rnb-log">${x.failure.tests.map((s) => `✕ ${esc(s)}`).join('\n')}</pre>` : ''}</div></li>`;
     const pr = d.pr?.url ? `<a href="${esc(d.pr.url)}" target="_blank" rel="noopener" class="btn sm">${t('runsboard.open_pr', { pr: d.pr.number })}</a>` : '';
+    const detailCost = d.usdUnknown ? `<span title="${esc(t('runsboard.cost_unknown'))}">—</span>` : usd(d.usd);
     return `<aside class="rnb-detail" aria-label="${t('runsboard.detail')}" data-testid="runsboard-detail">
       <div class="rnb-detail-top">${pill(d.status)}<span class="mono small muted text-cut" title="${esc(d.id)}">${esc(d.id)}</span></div>
       <h2 class="rnb-detail-title">${esc(d.title)}</h2>
       <div class="rnb-detail-sub muted small">${esc(d.workflowName || '')} · ${esc(originText(d.origin))}</div>
-      <div class="rnb-kvs">${kv(t('runsboard.col_duration'), dur(d.minutes))}${kv(t('runsboard.col_cost'), cost(d))}${kv(t('runsboard.col_rounds'), d.rounds || '—')}</div>
+      <div class="rnb-kvs">${kv(t('runsboard.col_duration'), dur(d.minutes))}${kv(t('runsboard.col_cost'), detailCost)}${kv(t('runsboard.col_rounds'), d.rounds || '—')}</div>
       <div class="rnb-lbl">${t('runsboard.timeline')}</div>
       ${d.timeline.length ? `<ol class="rnb-timeline">${d.timeline.map(step).join('')}</ol>` : `<p class="muted small">${t('runsboard.no_steps')}</p>`}
       ${!d.timeline.some((x) => x.failure) && d.failure ? `<p class="small rnb-bad">${esc(failureLine(d.failure))}</p>` : ''}
@@ -200,25 +256,40 @@
     </aside>`;
   }
 
+  function emptyHtml() {
+    return `<div class="empty-state" data-testid="runsboard-empty"><b>${esc(t('workflows.no_workflows_have_run_yet'))}</b><button type="button" class="btn primary" data-rb-act="new_run">${t('run_list.start_workflow')}</button></div>`;
+  }
+  const noRunsAtAll = (d) => !d.totalRuns && !d.hiddenSim;
+
   // ---- drawing and reading -----------------------------------------------------------------------
   function render() {
     const box = $('#runsboard-body');
     if (!box) return;
+    // a run's title being edited stays until it is saved or cancelled (run-meta.js renders again)
+    const active = document.activeElement;
+    if (active && box.contains(active) && active.classList.contains('run-title-input')) return;
     const d = rb.data;
     if (!d) { box.innerHTML = rb.error ? `<p class="error small">${esc(rb.error)}</p>` : `<p class="muted small">${t('runsboard.loading')}</p>`; return; }
     const focus = focusKey();
-    box.innerHTML = `${rb.error ? `<p class="error small">${esc(rb.error)}</p>` : ''}${summaryHtml(d.summary)}${attentionHtml(d.attention)}${toolbarHtml(d)}${runningHtml(d.running)}
+    box.innerHTML = noRunsAtAll(d) ? emptyHtml() : `${rb.error ? `<p class="error small">${esc(rb.error)}</p>` : ''}${summaryHtml(d.summary)}${attentionHtml(d.attention)}${toolbarHtml(d)}${runningHtml(d.running)}
       <div class="rnb-split">${doneHtml(d.done)}${detailHtml(rb.detail)}</div>`;
+    wireRunCards(box, wr(), render, { rows: false });
     restoreFocus(focus);
+    if (rb.scrollTo) {
+      const row = box.querySelector(`[data-testid="run-list-row"][data-run="${CSS.escape(rb.scrollTo)}"]`);
+      if (row) { rb.scrollTo = null; row.scrollIntoView({ block: 'center' }); }
+    }
   }
   // what had the keyboard focus, so a redraw puts it back: the search box (with its caret), a row, a chip, a button
-  const FOCUS_ATTRS = ['data-rb-select', 'data-rb-status', 'data-rb-fold', 'data-rb-day', 'data-rb-view'];
+  const FOCUS_ATTRS = ['data-rb-status', 'data-rb-fold', 'data-rb-day', 'data-rb-view'];
   function focusKey() {
-    const el = document.activeElement;
+    const el = /** @type {HTMLElement | null} */ (document.activeElement);
     if (!el || !$('#runsboard-body')?.contains(el)) return null;
     if (el.id) return `#${CSS.escape(el.id)}`;
+    const run = /** @type {HTMLElement | null} */ (el.closest('[data-run]'));
+    if (el.classList.contains('pr-row') && run) return `[data-run="${CSS.escape(run.dataset.run || '')}"] > .pr-row`;
     const attr = FOCUS_ATTRS.find((a) => el.hasAttribute(a));
-    if (attr) return `[${attr}="${CSS.escape(el.getAttribute(attr))}"]`;
+    if (attr) return `[${attr}="${CSS.escape(el.getAttribute(attr) || '')}"]`;
     if (el.dataset.rbAct) return `[data-rb-act="${CSS.escape(el.dataset.rbAct)}"]${el.dataset.rbId ? `[data-rb-id="${CSS.escape(el.dataset.rbId)}"]` : ''}`;
     return null;
   }
@@ -229,11 +300,21 @@
     if (el.id === 'rnb-search') el.setSelectionRange(el.value.length, el.value.length);
   }
   const firstRun = (d) => d.running[0]?.runs[0]?.id || d.done.find((g) => g.runs.length)?.runs[0]?.id || null;
+  // the open cards' full rows (runs:list { ids }: sessions, artifact count, error, task), noted for the titles
+  async function loadCards() {
+    const ids = [...wr().expanded];
+    if (!ids.length) { wr().runs = []; return; }
+    const res = await api.listRuns({ ids });
+    wr().runs = res?.runs || [];
+    noteRunMeta(wr().runs);
+  }
   async function load() {
     const seq = ++rb.seq;
+    rb.lastLoad = Date.now();
     try {
-      const data = await D().load(rb.query);
+      const [data] = await Promise.all([D().load(rb.query), loadCards()]);
       if (seq !== rb.seq) return; // a newer read won
+      noteRunMeta(listedRuns(data));
       if (!rb.selected) rb.selected = firstRun(data);
       const detail = rb.selected ? await D().detail(rb.selected) : null;
       if (seq !== rb.seq) return;
@@ -244,8 +325,9 @@
       if (seq !== rb.seq) return;
       rb.error = t('runsboard.could_not_read', { error: errMsg(e) });
     }
-    render();
+    if (visible()) render();
   }
+  const listedRuns = (d) => [...d.running.flatMap((l) => l.runs), ...d.done.flatMap((g) => g.runs.flatMap((r) => [r, ...(r.children || [])]))];
   // a click wins over a read in flight (rb.seq): the older read drops its answer
   async function select(id) {
     const seq = ++rb.seq;
@@ -256,6 +338,21 @@
     rb.detail = detail;
     render();
   }
+  // a row's header: selects the run and opens (or closes) its card
+  async function toggle(id) {
+    const open = wr().expanded;
+    if (open.has(id) && rb.selected === id) {
+      open.delete(id);
+      // a reopened card starts on Produced and its first pages again (#289)
+      if (wr().arts?.get(id)) wr().arts.get(id).filter = null;
+      wr().runs = wr().runs.filter((r) => r.runId !== id);
+      return render();
+    }
+    open.add(id);
+    render();
+    try { await loadCards(); } catch (e) { showToast(t('runsboard.could_not_read', { error: errMsg(e) })); }
+    return select(id);
+  }
   async function act(action, id) {
     try {
       if (action === 'open') return showRun(id);
@@ -263,30 +360,37 @@
       if (action === 'retry') return window.openResumeDialog ? window.openResumeDialog(id) : showRun(id);
       if (action === 'new_run') return openDrawer();
       if (action === 'open_folder') return await api.openPath(state.ws.workflows);
+      if (action === 'artifacts') return showView('artifacts');
     } catch (e) { showToast(t('runsboard.action_failed'), errMsg(e)); }
     return null;
   }
 
-  function wire() {
-    const box = $('#runsboard-body');
-    box.addEventListener('click', (e) => {
-      if (e.target.closest('a[href]')) return; // a PR link opens outside
-      const el = e.target.closest('[data-rb-status],[data-rb-view],[data-rb-fold],[data-rb-day],[data-rb-act],[data-rb-select]');
-      if (!el) return;
+  function onClick(e) {
+    if (e.target.closest('a[href]')) return; // a PR link opens outside
+    const el = e.target.closest('[data-rb-status],[data-rb-view],[data-rb-fold],[data-rb-day],[data-rb-act]');
+    if (el) {
       if (el.dataset.rbStatus) { rb.query.status = el.dataset.rbStatus; return load(); }
       if (el.dataset.rbView) {
         rb.view = el.dataset.rbView;
         if (rb.view !== 'list') showToast(t('runsboard.view_not_ready'));
         return render();
       }
-      if (el.dataset.rbFold) { const id = el.dataset.rbFold; rb.open.has(id) ? rb.open.delete(id) : rb.open.add(id); return render(); }
+      if (el.dataset.rbFold) { const id = el.dataset.rbFold; rb.closed.has(id) ? rb.closed.delete(id) : rb.closed.add(id); return render(); }
       if (el.dataset.rbDay) { rb.query.days = [...new Set([...rb.query.days, el.dataset.rbDay])]; return load(); }
-      if (el.dataset.rbAct) return act(el.dataset.rbAct, el.dataset.rbId || null);
-      return select(el.dataset.rbSelect);
-    });
+      return act(el.dataset.rbAct, el.dataset.rbId || null);
+    }
+    // a row's header (not a control inside it: the title's pencil, the Resumed link, a badge link)
+    const header = e.target.closest('.pr-row.rnb-row');
+    if (header && !e.target.closest('button, a, input, select, textarea')) return toggle(header.closest('[data-run]').dataset.run);
+    return null;
+  }
+  function wire() {
+    const box = $('#runsboard-body');
+    if (!box || rb.wired) return;
+    rb.wired = true;
+    box.addEventListener('click', onClick);
     box.addEventListener('keydown', (e) => {
-      const row = e.target.closest('[data-rb-select]');
-      if (row && e.target === row && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); select(row.dataset.rbSelect); }
+      if (e.target.classList?.contains('pr-row') && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggle(e.target.closest('[data-run]').dataset.run); }
     });
     box.addEventListener('change', (e) => {
       const id = e.target.id;
@@ -301,48 +405,35 @@
     box.addEventListener('input', (e) => {
       if (e.target.id !== 'rnb-search') return;
       clearTimeout(timer);
-      timer = setTimeout(() => { rb.query.q = e.target.value; load(); }, 250);
+      timer = setTimeout(() => { rb.query.q = e.target.value.trim(); load(); }, 250);
     });
   }
-  // reads again every REFRESH_MS while the screen shows (a read is local: the run index and the live runs)
+  // reads again every REFRESH_MS while the tab shows (a read is local: the run index and the live runs)
   function startRefresh() {
     clearInterval(rb.timer);
     rb.timer = setInterval(() => {
-      if (state.view !== 'runsboard') { clearInterval(rb.timer); rb.timer = null; return; }
+      if (!visible()) { clearInterval(rb.timer); rb.timer = undefined; return; }
       // not while a select of the toolbar is open or focused: a redraw would close it mid-choice
       const el = document.activeElement;
       if (!document.hidden && !(el?.tagName === 'SELECT' && $('#runsboard-body')?.contains(el))) load();
     }, REFRESH_MS);
   }
+  // run events: one read at most every REFRESH_MS while the tab shows
+  function refreshSoon() {
+    if (rb.soon || !visible()) return;
+    rb.soon = setTimeout(() => { rb.soon = undefined; if (visible()) load(); }, Math.max(0, REFRESH_MS - (Date.now() - rb.lastLoad)));
+  }
+  function show() { wire(); render(); load(); startRefresh(); }
+  // a deep link (app.js openPastRun, Home): every period, the run's day listed, its card open, scrolled to
+  function showRun(runId) {
+    rb.query = { ...DEFAULT_QUERY, period: 'all', showSim: true, open: runId };
+    rb.selected = runId;
+    rb.scrollTo = runId;
+    wr().expanded.add(runId);
+    state.workflowsTab = 'runs';
+    showView('workflows');
+  }
+  function setQuery(patch) { rb.query = { ...rb.query, ...patch, days: [] }; }
 
-  registerView({
-    id: 'runsboard',
-    nav: {
-      // lab (#215): in the menu only in Developer mode
-      label: 'Runs v2', order: 61.5, group: 'workflows', lab: true, title: 'The redesigned Runs screen',
-      icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 9h18M8 14h3M8 17h6" /></svg>',
-    },
-    markup: () => `
-      <section id="view-runsboard" class="view hidden">
-        <div class="page-head">
-          <div>
-            <h1>${t('runsboard.title')}</h1>
-            <p class="muted small">${t('runsboard.hint')}</p>
-          </div>
-          <div class="row rnb-head-actions">
-            <button type="button" class="btn ghost" data-rb-act="open_folder">${t('runsboard.open_folder')}</button>
-            <button type="button" class="btn primary" data-rb-act="new_run">${t('runsboard.new_run')}</button>
-          </div>
-        </div>
-        <div id="runsboard-body" class="rnb-body" data-testid="runsboard"></div>
-      </section>`,
-    mount() {
-      wire();
-      $('#view-runsboard .rnb-head-actions').addEventListener('click', (e) => {
-        const b = e.target.closest('[data-rb-act]');
-        if (b) act(b.dataset.rbAct);
-      });
-    },
-    show: () => { render(); load(); startRefresh(); },
-  });
+  window.RunsBoard = { load, query: () => ({ ...rb.query }), refreshSoon, render: () => { if (visible()) render(); }, setQuery, show, showRun };
 })();

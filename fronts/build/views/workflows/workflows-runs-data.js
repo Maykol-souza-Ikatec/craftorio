@@ -1,4 +1,5 @@
-// Runs board data (LAB, views/runsboard/): the one data source of the redesigned Runs screen, the
+// @ts-check
+// Runs board data (LAB, views/workflows/workflows-runs.js): the one data source of the redesigned Runs screen, the
 // engine's runs:board and runs:board-detail (packages/engine/fronts/build/channels/runs-board.js,
 // their model packages/engine/fronts/build/domains/runs-board-model.js, which documents the shapes).
 // - load(query) → the snapshot: { summary, attention[], running[] (one lane per workflow: { workflow,

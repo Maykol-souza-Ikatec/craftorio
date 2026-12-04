@@ -123,6 +123,14 @@ function renderRunList(rl, { prefix, box: boxSel, empty, start, rerender, reload
   }
   box.querySelector('[data-more-retry]')?.addEventListener('click', () => { rl.moreError = null; rerender(); loadMore(); });
 
+  wireRunCards(box, rl, rerender);
+}
+
+// The clicks of the rows and open cards a box holds (`.pr-run` [data-run] around each; rl: its list's
+// state, rerender: its painter): Resumed → link, the header that opens or closes a card (rows: false
+// when the screen opens cards itself, the Runs screen), the Artifacts and Repository columns, the card's
+// actions and terminals. Shared by renderRunList and the Runs screen (fronts/build/views/workflows/workflows-runs.js).
+function wireRunCards(box, rl, rerender, { rows = true } = {}) {
   // #384: "Resumed → …" opens the run that resumed this one (not the row's sessions)
   box.querySelectorAll('[data-testid="run-resumed-link"]').forEach((a) => (a.onclick = (e) => {
     e.preventDefault();
@@ -130,7 +138,7 @@ function renderRunList(rl, { prefix, box: boxSel, empty, start, rerender, reload
     const r = rl.runs.find((x) => x.runId === a.closest('.pr-run').dataset.run);
     showRun(a.dataset.run, { workflow: r?.workflow });
   }));
-  box.querySelectorAll('.pr-row').forEach((row) => (row.onclick = () => {
+  if (rows) box.querySelectorAll('.pr-row').forEach((row) => (row.onclick = () => {
     const id = row.closest('.pr-run').dataset.run;
     if (rl.expanded.has(id)) {
       rl.expanded.delete(id);

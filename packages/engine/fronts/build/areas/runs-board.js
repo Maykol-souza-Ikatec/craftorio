@@ -1,24 +1,26 @@
-// Service area: the Runs board (LAB screen Workflows › Runs v2, fronts/build/views/runsboard/). Reads
+// @ts-check
+// Service area: the Runs board (LAB screen Workflows › Runs v2, fronts/build/views/workflows/workflows-runs.js). Reads
 // the runs as the run lists do (runs.listRunsAsync, the index), adds what only this process knows (a
 // live run's status, trail, sessions and open gates; the PR's cached state; Settings › prices), the
 // roadmap item each run belongs to and each workflow's definition, and hands them to the pure model
 // (../domains/runs-board-model.js). runs:board and runs:board-detail (../channels/runs-board.js).
 
 const runs = require('@craftorio/engine/domains/run/runs');
+const projects = require('@craftorio/engine/domains/project/projects');
 const roadmaps = require('@craftorio/engine/domains/roadmap/roadmap');
 const workspace = require('@craftorio/engine/domains/workspace/workspace');
 const { runCost } = require('@craftorio/shared/session-cost');
 const model = require('../domains/runs-board-model');
 
 module.exports = (ctx) => {
-  // run id → { stage (1-based), name } of the roadmap item it ran (a retry's runs too); read at most every 2 s
+  // run id → { stage (1-based), name, retryOf (the item's run before it) } of the roadmap item it ran; read at most every 2 s
   let stageCache = { at: 0, map: new Map() };
   function roadmapStages() {
     if (Date.now() - stageCache.at < 2000) return stageCache.map;
     const map = new Map();
     for (const projectId of roadmaps.roadmapProjects(ctx.ws.backlog)) {
       (roadmaps.readRoadmap(ctx.ws.backlog, projectId).stages || []).forEach((s, i) => {
-        for (const x of s.items || []) for (const id of x.runs || []) map.set(id, { stage: i + 1, name: s.name || null });
+        for (const x of s.items || []) (x.runs || []).forEach((id, n) => map.set(id, { stage: i + 1, name: s.name || null, retryOf: n > 0 ? x.runs[n - 1] : null }));
       });
     }
     stageCache = { at: Date.now(), map };
@@ -26,6 +28,12 @@ module.exports = (ctx) => {
   }
 
   // a recorded run with what this process adds (the live run's own state wins while it runs)
+  // the run's project as the run lists name it ({ id, name }), and the roadmap run it retries (#112; a resume is no retry)
+  function withListFacts(r, projectList, stages) {
+    const owner = runs.projectOf(r, projectList);
+    const prev = stages.get(r.runId)?.retryOf;
+    return { ...r, project: owner ? { id: owner.id, name: owner.name } : null, retryOf: prev && prev !== r.resumedFrom ? prev : null };
+  }
   function withLive(r, gatesOf, prices) {
     const live = ctx.active.get(r.runId);
     const current = !!live && ['running', 'pending'].includes(live.status);
@@ -34,6 +42,7 @@ module.exports = (ctx) => {
     return {
       ...r,
       status: current ? 'running' : r.status,
+      current,
       progress: current ? live.trail.steps : r.progress,
       sessions,
       usd: cost.usd,
@@ -53,7 +62,9 @@ module.exports = (ctx) => {
     const settings = workspace.readSettings(ctx.ws);
     const gatesOf = openGates();
     const list = await runs.listRunsAsync(ctx.ws.runs, { live: liveIds() });
-    return { settings, list: list.map((r) => withLive(marked(r), gatesOf, settings.prices || {})) };
+    const projectList = projects.listProjects(ctx.ws.projects);
+    const stages = roadmapStages();
+    return { settings, list: list.map((r) => withLive(withListFacts(marked(r), projectList, stages), gatesOf, settings.prices || {})) };
   }
   const workflowOf = (r) => ctx.runWorkflow(ctx.active.has(r.runId) ? r.runId : 'disk', r.file) || {};
 
@@ -68,7 +79,7 @@ module.exports = (ctx) => {
     const found = runs.findRun(ctx.ws.runs, runId, { live: liveIds() });
     if (!found) return null;
     const settings = workspace.readSettings(ctx.ws);
-    const run = withLive(marked(found), openGates(), settings.prices || {});
+    const run = withLive(withListFacts(marked(found), projects.listProjects(ctx.ws.projects), roadmapStages()), openGates(), settings.prices || {});
     const stages = roadmapStages();
     return model.detail({ run, workflow: workflowOf(run), now: Date.now(), roadmapOf: (id) => stages.get(id) || null });
   }

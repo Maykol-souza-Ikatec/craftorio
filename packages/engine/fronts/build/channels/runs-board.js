@@ -1,4 +1,5 @@
-// The Runs board (LAB screen Workflows › Runs v2, fronts/build/views/runsboard/): runs:board is the
+// @ts-check
+// The Runs board (LAB screen Workflows › Runs v2, fronts/build/views/workflows/workflows-runs.js): runs:board is the
 // whole screen (summary, needs you, runs in progress by workflow, finished runs by day, the counts of
 // the status chips), runs:board-detail the selected run's stations. Both only read
 // (../areas/runs-board.js, ../domains/runs-board-model.js).
@@ -25,10 +26,11 @@ module.exports = (ctx) => [
         status: CHOICE(['all', 'running', 'waiting', 'success', 'failed']),
         workflow: nullable(STRING),
         origin: CHOICE(['all', 'manual', 'roadmap', 'pipeline', 'child']),
-        period: CHOICE(['24h', '7d', '30d']),
+        period: CHOICE(['24h', '7d', '30d', 'all']),
         q: nullable({ type: 'string', maxLength: 1000 }),
         showSim: FLAG,
         days: listOf({ type: 'string', maxLength: 10 }),
+        open: nullable({ type: 'string', maxLength: 200 }),
       }),
       result: OBJECT,
     },

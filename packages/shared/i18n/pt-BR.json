@@ -3810,8 +3810,6 @@
   "nav.releases.title": "O que foi entregue e o que a próxima release traz: verificado pelo workflow de release, enviado só no seu Ship",
   "nav.roadmap": "Roadmap",
   "nav.roadmap.title": "Etapas ordenadas de execuções: cada etapa começa quando a anterior terminou e foi mesclada",
-  "nav.runsboard": "Execuções v2",
-  "nav.runsboard.title": "A nova tela de Execuções",
   "nav.sessions": "Sessões",
   "nav.sessions.title": "Sessões do Claude Code, Codex e Grok nesta máquina, em terminais embutidos",
   "nav.settings": "Configurações",

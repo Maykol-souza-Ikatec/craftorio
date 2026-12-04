@@ -17,7 +17,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loadApp, navEntries } = require('./renderer-app-harness');
 
-const LAB = ['inbox', 'discovery', 'docs', 'errors', 'runsboard'];
+const LAB = ['inbox', 'discovery', 'docs', 'errors'];
 const NON_LAB = ['backlog', 'agents', 'settings', 'dashboard'];
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const camel = (s) => s.replace(/-([a-z])/g, (_, c) => c.toUpperCase());

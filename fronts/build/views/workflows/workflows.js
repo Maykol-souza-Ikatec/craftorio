@@ -2,15 +2,15 @@
 // Workflows screen and its tabs (state.workflowsTab; #254: each is an entry of the menu's Workflows
 // group and a tab of the screen): Definitions (#137: the workflows in sections by category, compact cards with
 // origin badge, Restore default, Open in builder, Run, Download, and the saved pipelines connected; Import of a
-// file, a drop or a URL with its trust dialog, #488, in workflow-import.js), Runs (every run, in the shared run
-// list of run-list.js; its Artifacts tab opens views/artifacts/), Builder (builder.js, with its two dialogs) and Pipelines (the saved
+// file, a drop or a URL with its trust dialog, #488, in workflow-import.js), Runs (the runs screen of
+// views/workflows/workflows-runs.js, window.RunsBoard; its Artifacts tab opens views/artifacts/), Builder (builder.js, with its two dialogs) and Pipelines (the saved
 // pipelines alone). A round Supervisor button in the bottom-right corner on every tab (#409,
 // .po-fab.sup-fab, data-testid=supervisor-fab; its robot and unseen dot drawn by views/supervisor/)
 // opens the Supervisor's chat as a drawer (#264). The header has the
 // Keep awake switch on Runs, Definitions and Pipelines (keep-awake.js, #162). The deep links
 // showRunInList (app.js openPastRun) and showWorkflowDefinition (the Agents menu), and the runs'
-// reload on run events (loadWorkflowRunsThrottled, workflowRunsVisible, renderWorkflowRuns) stay
-// globals. Registers itself with registerView (view-registry.js); uses app.js globals ($, esc, state,
+// reload on run events (loadWorkflowRunsThrottled, workflowRunsVisible, renderWorkflowRuns: the
+// Runs screen's, window.RunsBoard) stay globals. Registers itself with registerView (view-registry.js); uses app.js globals ($, esc, state,
 // api, errMsg, showView, openDrawer, noteRunMeta, confirmDialog, showToast, CATEGORIES).
 
 // each tab's hint and title: catalog keys
@@ -42,54 +42,17 @@ function showWorkflowsTab(tab) {
   if (tab !== 'builder') refreshKeepAwake();
   if (page === 'definitions') refreshWorkflows();
   // back on the list: the pages it had, again (a deep link starts over to reach its run)
-  if (tab === 'runs') { renderWorkflowRuns(); loadWorkflowRuns(state.wr.runs && !state.wr.upTo ? 'refresh' : 'reset'); }
+  if (tab === 'runs') window.RunsBoard?.show();
   if (tab === 'builder') window.showBuilder?.();
 }
 
 const workflowRunsVisible = () => state.view === 'workflows' && state.workflowsTab === 'runs';
 
-// Every run, in the same list as Projects > Project.
-function renderWorkflowRuns() {
-  renderRunList(state.wr, {
-    prefix: 'workflow', box: '#workflow-runs', empty: t('workflows.no_workflows_have_run_yet'),
-    start: () => openDrawer(), rerender: renderWorkflowRuns,
-    reload: () => loadWorkflowRuns(), loadMore: () => loadWorkflowRuns('more'),
-  });
-}
-
-// mode: 'reset' (first page), 'more' (next page), 'refresh' (the loaded pages again): run-list.js
-// loadRunListPage. A reset replaces a load in flight; 'more' and 'refresh' wait for it.
-let wrLoading = null;
-let wrLastLoad = 0;
-let wrTimer = null;
-function loadWorkflowRuns(mode = 'reset') {
-  if (wrLoading && mode !== 'reset') return wrLoading;
-  const wr = state.wr;
-  const p = (async () => {
-    const res = await loadRunListPage(wr, (opts) => api.listRuns(opts), mode);
-    if (res) noteRunMeta(res.runs || []);
-    if (wrLoading === p) wrLoading = null;
-    wrLastLoad = Date.now();
-    if (!workflowRunsVisible()) return;
-    renderWorkflowRuns();
-    // a deep link to a run (showRunInList): the page reached it, scroll there
-    if (res && wr.upTo && mode === 'reset') {
-      const id = wr.upTo;
-      wr.upTo = null;
-      document.querySelector(`.pr-run[data-run="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'center' });
-    }
-  })();
-  wrLoading = p;
-  return p;
-}
-
-// At most one reload of the loaded pages every 10 s from run events while the tab is visible (a run's
-// own row follows its events: refreshRunRow).
-function loadWorkflowRunsThrottled() {
-  if (wrTimer || !workflowRunsVisible()) return;
-  const wait = Math.max(0, 10000 - (Date.now() - wrLastLoad));
-  wrTimer = setTimeout(() => { wrTimer = null; if (workflowRunsVisible()) loadWorkflowRuns('refresh'); }, wait);
-}
+// Workflows › Runs is the runs screen (views/workflows/workflows-runs.js): these names stay for the shell (app.js, run-list.js)
+function renderWorkflowRuns() { window.RunsBoard?.render(); }
+function loadWorkflowRuns() { return window.RunsBoard?.load(); }
+// at most one read every 10 s from run events while the tab is visible
+function loadWorkflowRunsThrottled() { window.RunsBoard?.refreshSoon(); }
 
 // Definitions (#137): the workflows in sections by category (metadata.category; unknown → Other),
 // each a compact card (modes, declared outputs, agents, the steps as a one-line flow that expands),
@@ -493,17 +456,9 @@ function originBadge(w) {
   return (badges[w.origin] || '') + update;
 }
 
-// Opens a run in Workflows › Runs, expanded: the list loads up to it (an older run is past the first
-// page) and scrolls there.
+// Opens a run in Workflows › Runs: every period, its day listed, its card open, scrolled to.
 function showRunInList(runId) {
-  state.workflowsTab = 'runs';
-  state.wr.filter = 'all';
-  state.wr.showSim = true;
-  state.wr.q = '';
-  state.wr.workflow = '';
-  state.wr.upTo = runId;
-  state.wr.expanded.add(runId);
-  showView('workflows');
+  window.RunsBoard?.showRun(runId);
 }
 
 // Opens a workflow in Workflows › Definitions, scrolled to and focused (the Agents menu's
@@ -560,22 +515,8 @@ registerView({
           <button type="button" class="tab" role="tab" data-wtab="pipelines">${t('workflows.pipelines')}</button>
         </div>
         <div data-wpage="runs">
-          <div class="pr-toolbar">
-            <!-- #254: the runs' artifacts (views/artifacts/) are a tab of Runs -->
-            <div class="seg sm" role="tablist" aria-label="${t('workflows.runs')}">
-              <button type="button" class="active" role="tab" aria-selected="true">${t('workflows.all_runs')}</button>
-              <button type="button" role="tab" id="wf-tab-artifacts" aria-selected="false" title="${t('workflows.the_files_the_runs_produced_a')}">${t('workflows.artifacts')}</button>
-            </div>
-            <div id="workflow-run-filters" class="chips"></div>
-            <!-- #310: the runs of one workflow (run-list.js fills it) -->
-            <select id="workflow-run-workflow" data-testid="runs-workflow-filter" aria-label="${t('workflows.workflow')}" title="${t('workflows.show_the_runs_of_one_workflow')}"></select>
-            <span class="spacer"></span>
-            <input type="text" id="workflow-run-search" class="pr-search" placeholder="${t('workflows.search_runs')}" aria-label="${t('workflows.search_runs')}" spellcheck="false" />
-            <label class="check small"><input type="checkbox" id="workflow-show-sim" /><span>${t('workflows.show_simulated')}</span></label>
-            <button id="btn-workflow-runs-refresh" class="btn sm ghost">${t('workflows.refresh')}</button>
-          </div>
-          <p id="workflow-runs-error" class="error small"></p>
-          <div id="workflow-runs" class="pr-list"></div>
+          <!-- the runs screen (views/workflows/workflows-runs.js): its toolbar holds the Artifacts tab (views/artifacts/) -->
+          <div id="runsboard-body" class="rnb-body" data-testid="runsboard"></div>
         </div>
         <div data-wpage="definitions" class="hidden">
           <div class="pr-toolbar wf-toolbar">
@@ -677,16 +618,6 @@ registerView({
     $('[data-testid="supervisor-fab"]').onclick = () => window.openSupervisorChat();
     window.renderSupervisorFab?.();
     document.querySelectorAll('[data-wtab]').forEach((b) => (b.onclick = () => showWorkflowsTab(b.dataset.wtab)));
-    $('#wf-tab-artifacts').onclick = () => showView('artifacts');
-    $('#btn-workflow-runs-refresh').onclick = () => loadWorkflowRuns();
-    $('#workflow-show-sim').onchange = (e) => { state.wr.showSim = e.target.checked; loadWorkflowRuns(); };
-    // #310: kept in state.wr for the session, never saved
-    $('#workflow-run-workflow').onchange = (e) => { state.wr.workflow = e.target.value; renderWorkflowRuns(); loadWorkflowRuns(); };
-    let wrSearchTimer = null;
-    $('#workflow-run-search').oninput = (e) => {
-      clearTimeout(wrSearchTimer);
-      wrSearchTimer = setTimeout(() => { state.wr.q = e.target.value.trim(); loadWorkflowRuns(); }, 250);
-    };
     $('#wf-search').oninput = (e) => { wfDefs.query = e.target.value; renderWorkflowDefinitions(); };
     // #488: Import (file, drop, URL, ?import=<url>) and its dialog
     wireWorkflowImport();

@@ -3810,8 +3810,6 @@
   "nav.releases.title": "What shipped and what the next release holds: checked by the release workflow, pushed only on your Ship",
   "nav.roadmap": "Roadmap",
   "nav.roadmap.title": "Ordered stages of runs: each stage starts when the previous one has finished and merged",
-  "nav.runsboard": "Runs v2",
-  "nav.runsboard.title": "The redesigned Runs screen",
   "nav.sessions": "Sessions",
   "nav.sessions.title": "Claude Code, Codex and Grok sessions on this machine, in embedded terminals",
   "nav.settings": "Settings",

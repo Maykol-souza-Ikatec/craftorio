@@ -1,4 +1,4 @@
-/* Runs board (LAB, views/runsboard/runsboard.js): the redesigned Runs screen. Colours and radius from the
+/* Workflows › Runs (views/workflows/workflows-runs.js): the runs screen. Colours and radius from the
    :root tokens of style.css; every class carries the rnb- prefix. */
 .rnb-body { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
 .rnb-head-actions { gap: 8px; align-items: center; flex-wrap: nowrap; }
@@ -118,3 +118,16 @@
 .rnb-seg-running, .rnb-seg-waiting { background: var(--accent); }
 .rnb-nowrap { white-space: nowrap; }
 .rnb-head .rnb-c { justify-content: center; overflow: hidden; text-overflow: ellipsis; display: block; }
+
+/* each run is the run lists' .pr-run / .pr-row (run-list.js: its card, its tests' locators), drawn as this screen's row */
+.rnb-run.pr-run { background: none; border: 0; border-radius: 0; border-bottom: 1px solid var(--border); }
+.rnb-run.pr-run:last-child { border-bottom: 0; }
+.rnb-run.pr-run.open { border-color: var(--border); background: rgba(124, 156, 255, .04); }
+.rnb-run > .pr-row.rnb-row { border-bottom: 0; border-radius: 0; }
+.rnb-run.open > .pr-row.rnb-row { border-bottom: 1px solid var(--border); border-radius: 0; }
+.rnb-run > .pr-row.rnb-row:hover { border-radius: 0; }
+.rnb-run > .pr-body { padding: 12px 16px 16px; }
+.rnb-title { display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; white-space: nowrap; }
+.rnb-title-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.rnb-title .badge { flex: none; }
+.rnb-meta-time { margin-left: auto; padding-left: 8px; }

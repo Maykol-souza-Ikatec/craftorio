@@ -1,7 +1,8 @@
 // #320: the session table's "Next turn" column and the gate card's "Continue:" line. Acceptance
 // tests, written before the code, through the whole page (test/agent-chat-page-harness.js).
 //
-// - The session table of an expanded run card (renderRunList, packages/ui-kit/run-list.js): a
+// - The session table of an expanded run card (renderRunList, packages/ui-kit/run-list.js; the Runs
+//   screen opens the same card under a run, fronts/build/views/workflows/workflows-runs.js): a
 //   "Next turn" header, and in each row [data-testid="run-session-card"] a cell
 //   [data-testid="session-next-turn"] with data-next-turn="fresh|warm|cold|new" (none for a closed
 //   session), whose text leads with the state ("fresh from note", "warm · 42 min left",
@@ -93,19 +94,28 @@ test('#320 Next turn: an ephemeral agent or one with no turn yet is a new sessio
   assert.equal(text(closed), '—');
 });
 
+// the Runs screen's read (runs:board) with r1 among today's finished runs
+const BOARD = {
+  source: 'engine', attention: { items: [], total: 0 }, running: [], counts: { all: 1, running: 0, waiting: 0, success: 1, failed: 0 },
+  summary: { running: 0, activeAgents: 0, waiting: { count: 0, sinceMinutes: null }, last24h: { success: 1, failed: 0, rate: 100, prevRate: null }, spent: { usd: 0, tokens: 0, perRunUsd: null }, avgMinutes: null, avgRounds: null },
+  done: [{ key: '2026-10-12', day: 'today', totals: { runs: 1, success: 1, failed: 0, usd: 0 }, collapsed: false, runs: [{ id: 'r1', runId: 'r1', title: 'r1', status: 'success', chip: 'success', origin: { kind: 'manual' }, stations: [], result: { kind: 'none' }, minutes: 5, usd: 0, tokens: 0 }] }],
+  workflows: [], origins: ['manual'], hiddenSim: 0, totalRuns: 1,
+};
+
 test('#320 the minute tick redraws an expanded runs list: a warm session turns cold once its lifetime passes', async () => {
-  const page = await loadPage({ api: { listArtifacts: async () => [{ artifacts: [] }], runDiff: async () => null } });
+  let rows = [];
+  const page = await loadPage({ api: { listArtifacts: async () => [{ artifacts: [] }], runDiff: async () => null, runsBoard: async () => BOARD, runsBoardDetail: async () => null, listRuns: async () => ({ runs: rows }) } });
   const t0 = Date.parse('2026-10-12T12:00:00Z');
   page.sandbox.__now = t0;
   page.run('Date.now = () => __now'); // the page's own clock (the sandbox's Date, not the test's)
-  page.sandbox.__runs = [{ ...RUN, sessions: [view('reviewer', {
+  rows = [{ ...RUN, sessions: [view('reviewer', {
     mode: 'persistent', hasNote: false, lastTurnAt: new Date(t0 - 50 * MIN).toISOString(), contextTokens: 70000,
     cacheLifetimeMs: HOUR, nextTurn: { kind: 'warm', until: t0 + 10 * MIN, tokens: 70000 },
   })] }];
-  page.run("if (!document.querySelector('#workflow-runs')) document.body.insertAdjacentHTML('beforeend', '<div id=\"workflow-runs\"></div>')");
-  page.run("state.view = 'workflows'; state.workflowsTab = 'runs'; state.wr = { ...(state.wr || {}), runs: __runs, expanded: new Set(['r1']), arts: new Map(), msgs: new Map() }; renderWorkflowRuns()");
+  page.run("if (!document.querySelector('#runsboard-body')) document.body.insertAdjacentHTML('beforeend', '<div id=\"runsboard-body\"></div>')");
+  page.run("state.view = 'workflows'; state.workflowsTab = 'runs'; state.wr = { ...(state.wr || {}), runs: [], expanded: new Set(['r1']), arts: new Map(), msgs: new Map() }; window.RunsBoard.load()");
   await settle();
-  const sel = '#workflow-runs [data-run="r1"] [data-testid="run-session-card"][data-agent="reviewer"] [data-testid="session-next-turn"]';
+  const sel = '#runsboard-body [data-run="r1"] [data-testid="run-session-card"][data-agent="reviewer"] [data-testid="session-next-turn"]';
   assert.ok(page.$(sel), 'the expanded run lists the reviewer with its Next turn');
   assert.equal(page.$(sel).getAttribute('data-next-turn'), 'warm');
   assert.match(text(page.$(sel)), /^warm · 10 min left/);

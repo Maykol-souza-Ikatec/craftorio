@@ -139,9 +139,11 @@ test('the Running count opens the Runs tab on the project\'s runs in progress, s
   const s = app.state();
   assert.equal(s.view, 'workflows');
   assert.equal(s.workflowsTab, 'runs');
-  assert.equal(s.wr.filter, 'running');
-  assert.equal(s.wr.showSim, true);
-  assert.equal(s.wr.q, 'Project One');
+  // the runs screen's query (fronts/build/views/workflows/workflows-runs.js)
+  const q = app.run('window.RunsBoard.query()');
+  assert.equal(q.status, 'running');
+  assert.equal(q.showSim, true);
+  assert.equal(q.q, 'Project One');
 });
 
 test('the To do and Merged locally counts open the board\'s columns for that visit only, the remembered mode kept (#255)', async () => {
