@@ -257,7 +257,7 @@ module.exports = (ctx) => {
     // the code between the newest shipped tags (release-overview.js readCodeBetweenTags; tags as refs/tags/<tag>)
     const code = project.folder ? await readCodeBetweenTags(project.folder, shipped, git) : {};
     // the commits on the base since the newest shipped tag: none (and no issue) means nothing to release
-    const last = shipped.find((r) => r.tag && (!r.status || r.status === 'shipped'));
+    const last = shipped.find((r) => r.tag && (!r.status || r.status === 'shipped') && !r.prerelease);
     const ahead = last ? await readCommitsSinceTag(project.folder, last.tag, project.runDefaults?.base_branch || 'main', git) : null;
     const overview = buildOverview({ list, project, roadmap: roadmaps.readRoadmap(ctx.ws.backlog, project.id), code, now: Date.now(), ahead });
     // #274: a fork's upstream (no release run here) and a platform that could not be read (the tags still list)
@@ -303,9 +303,11 @@ module.exports = (ctx) => {
     let tagging = false;
     const tagOn = simulation.simulationOnly() ? async () => {} : (o) => releases.tagRelease({ repo: project.folder, ...o });
     const tagCommit = (o) => { tagging = true; return tagOn(o); };
+    // #274: the version follows the newest release of any source, and a tag that exists is refused before tagging
+    const taken = async (name) => !!(project.folder && await importer.takenTag(project.folder, name, [], git));
     let out;
     try {
-      out = await releases.promoteRelease({ dir: ws.releases, projectId: project.id, commit: sha, version, tagCommit });
+      out = await releases.promoteRelease({ dir: ws.releases, projectId: project.id, commit: sha, version, tagCommit, history: mergedHistory(project), taken });
     } catch (e) {
       throw tagging ? e : clientError(e.message);
     }
@@ -326,7 +328,9 @@ module.exports = (ctx) => {
   // promote-release permission), proposed to the owner or held (on Hold, a base check not green).
   // → { action, reason, rc, tag? }
   async function releaseTrain(projectId, { allowed = [] } = {}) {
-    const history = releases.readReleases(ctx.ws.releases, projectId);
+    // #274: with the releases imported (a candidate below a release made outside Craftorio is superseded)
+    const project = (() => { try { return projects.readProject(ctx.ws.projects, idOf(projectId)); } catch { return null; } })();
+    const history = project ? mergedHistory(project) : releases.readReleases(ctx.ws.releases, projectId);
     const last = releases.candidatesSinceStable(history).at(-1) || null;
     const decision = night.decideReleaseTrain({
       mergesSinceStable: releases.mergesSinceStable(history), baseCheck: last ? baseCheckOn(projectId, last.commit) : null, allowed, held: !!last?.held,

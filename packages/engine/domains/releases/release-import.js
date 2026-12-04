@@ -84,12 +84,19 @@ function mergeHistory({ releases = [], tags = [], platform = null, products = []
     return { ...r, source: 'craftorio', ...(p?.url && !r.url ? { url: p.url } : {}), ...(p?.notes && !text(r.notes) ? { notes: p.notes } : {}) };
   });
   const known = new Set([...own.map((r) => r.tag), ...(candidates || [])].filter(Boolean));
+  // one card a version too: "1.4.0" recorded by Craftorio and a "v1.4.0" tag are the same release (by product)
+  const versionKey = (product, semver) => `${product || ''}@${semver}`;
+  const versions = new Set(own.map((r) => {
+    const semver = releaseSemver(r.tag) || releaseSemver(r.version);
+    return semver ? versionKey(r.product, semver) : null;
+  }).filter(Boolean));
   const imported = new Map();
   /** @param {string} tag @param {{ date?: string | null, commit?: string | null }} [at] */
   const add = (tag, { date = null, commit = null } = {}) => {
     if (known.has(tag) || imported.has(tag)) return;
     const kind = classifyTag(tag, products);
-    if (!kind) return;
+    if (!kind || versions.has(versionKey(kind.product, kind.semver))) return;
+    versions.add(versionKey(kind.product, kind.semver));
     const p = byTag.get(tag);
     imported.set(tag, {
       version: tag, tag, date: p?.date || date, commit, source: 'imported', status: 'shipped',

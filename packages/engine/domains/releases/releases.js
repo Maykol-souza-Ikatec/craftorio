@@ -155,10 +155,21 @@ function stableBoundary(history) {
   return String(rc?.date || last.date || '');
 }
 
+// #274: a candidate whose version (vX.Y.Z-rc.N → X.Y.Z) is below the last stable release's, by semver, is superseded:
+// that release is out (made by Craftorio or not, release-import.js), so the candidate is never pending nor promoted.
+// One of the same version stays (#489: promoted again as the next patch).
+function superseded(c, last) {
+  const base = (v) => String(v || '').replace(/[-+].*$/, '');
+  const rc = base(releaseSemver(c?.tag));
+  const stable = base(semverOf(last));
+  return !!(rc && stable && SEMVER.test(rc) && SEMVER.test(stable) && compareSemver(rc, stable) < 0);
+}
+
 /** #489: the release candidates merged after the last stable release (all of them before the first one), oldest first. */
 function candidatesSinceStable(history) {
   const since = stableBoundary(history);
-  return objects(history?.candidates).filter((c) => !since || String(c.date || '') > since).sort(byDate);
+  const last = lastRelease(history);
+  return objects(history?.candidates).filter((c) => (!since || String(c.date || '') > since) && !superseded(c, last)).sort(byDate);
 }
 
 /** #489: how many merges (release candidates) came after the last stable release. */
@@ -226,17 +237,24 @@ function holdCandidate(dir, projectId, tag, held = true) {
  * `tagCommit({ tag, commit })` tags that same commit vX.Y.Z (the git boundary, injected), then the
  * stable release is recorded with the issues since the last stable. A commit without a candidate
  * is refused before anything is tagged.
- * @param {{ dir: string, projectId: string, commit: string, version?: string, tagCommit: Function, date?: string }} o
+ * #274 `history`: the history the version and the check are read from (the service's, with the releases imported
+ * from the project's tags and platform; Craftorio's own file by default); `taken(tag)`: whether the tag already
+ * exists in the repository (checked before anything is tagged). A superseded candidate is refused.
+ * @param {{ dir: string, projectId: string, commit: string, version?: string, tagCommit: Function, date?: string, history?: any, taken?: ((tag: string) => Promise<boolean>) | null }} o
  * @returns {Promise<{ tag, version, commit, rc }>}
  */
-async function promoteRelease({ dir, projectId, commit, version = '', tagCommit, date = null }) {
-  const h = readReleases(dir, projectId);
+async function promoteRelease({ dir, projectId, commit, version = '', tagCommit, date = null, history = null, taken = null }) {
+  const h = history || readReleases(dir, projectId);
   const cand = objects(h.candidates).find((c) => commit && c.commit === commit);
   if (!cand) throw new Error(`The commit ${String(commit || '(none)').slice(0, 8)} has no release candidate (rc): only a merge built as an rc can be promoted. Refresh the Releases screen and promote a listed candidate.`);
+  const last = lastRelease(h);
+  if (superseded(cand, last)) throw new Error(`The release candidate ${cand.tag} is superseded by the release ${last.tag || last.version}: its version is out already. Nothing was tagged.`);
   const v = stableVersion({ history: h, version, upTo: cand.date }).version;
   const tag = tagName(`v${String(v).replace(/^v/i, '')}`);
   if (!tag) throw new Error('A promotion needs a stable version (e.g. 1.3.0).');
-  if (h.releases.some((r) => r.tag === tag)) throw new Error(`The stable release ${tag} already exists: choose another version.`);
+  const semver = releaseSemver(tag);
+  if (h.releases.some((r) => r.tag === tag || (!r.product && semver && semverOf(r) === semver))) throw new Error(`The stable release ${tag} already exists: choose another version. Nothing was tagged.`);
+  if (taken && await taken(tag)) throw new Error(`The tag ${tag} already exists in the repository: choose another version. Nothing was tagged.`);
   // what the candidate's commit holds: the candidates since the last stable up to it
   const issues = issuesSinceStable(h, cand.date);
   const runs = [...new Set(candidatesUpTo(h, cand.date).map((c) => c.runId).filter(Boolean))];

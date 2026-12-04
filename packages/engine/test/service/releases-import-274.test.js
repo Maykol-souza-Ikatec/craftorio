@@ -93,3 +93,28 @@ test('#274 a fork: the upstream\'s releases, labelled; no release run starts', a
   assert.ok(o.releases.every((r) => r.upstream === 'up/proj'));
   await assert.rejects(s.api['releases:start']({ projectId: s.id, version: 'v9.0.0', simulated: true }), /is a fork of up\/proj/);
 });
+
+test('#274 a stable released outside Craftorio supersedes the older rc candidates: none listed, Promote refused before tagging', async (t) => {
+  const f = fixture(t, 'canonical');
+  if (!f) return t.skip('no canonical path spelling on this machine');
+  git(f.repo, 'tag', '1.4.0');
+  const rc = commit(f.repo, 'b.txt', 'b\n', 'rc 1.4.0-rc.1');
+  commit(f.repo, 'c.txt', 'c\n', 'shipped by hand');
+  git(f.repo, 'tag', 'v1.5.0');
+  git(f.repo, 'tag', 'v0.3.0-build.69');
+  const { service, api } = makeService(t);
+  const ws = service.workspace();
+  const p = await api['projects:create']({ name: 'orchestrator', folder: f.repo });
+  fs.mkdirSync(ws.releases, { recursive: true });
+  const record = {
+    releases: [{ version: '1.4.0', tag: '1.4.0', date: '2026-10-27T12:00:00.000Z', commit: 'x', issues: [], runs: [], cost: 0, status: 'shipped' }],
+    candidates: [{ tag: 'v1.4.0-rc.1', commit: rc, date: '2026-11-01T12:00:00.000Z', issues: [{ number: 5, labels: ['enhancement'] }] }],
+    next: { notes: '' },
+  };
+  fs.writeFileSync(path.join(ws.releases, `${p.id}.json`), JSON.stringify(record));
+  const o = await api['releases:overview']({ projectId: p.id });
+  assert.equal(o.releases.find((r) => r.latest).tag, 'v1.5.0', 'the stable made outside Craftorio, not the build tag');
+  assert.deepEqual(o.flows.rc_stable.candidates, [], 'no superseded candidate is pending');
+  await assert.rejects(api['releases:promote']({ projectId: p.id, commit: rc, version: '' }), /superseded by the release v1\.5\.0/);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(ws.releases, `${p.id}.json`), 'utf8')), record, 'the Craftorio record untouched');
+});

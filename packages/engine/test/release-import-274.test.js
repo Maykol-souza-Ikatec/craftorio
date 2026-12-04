@@ -130,3 +130,67 @@ test('#274 on a real repository: the tags with their date and commit, a version 
   assert.deepEqual(found, { [first]: 'v1.0.0', [second]: 'v1.1.0', [third]: null }, 'the oldest stable release holding each commit');
   assert.deepEqual(await imp.readTags(`${repo}-missing`, engineGit), [], 'not a repository: no tags');
 });
+
+// #274 the owner's multiagent-orchestrator (2026-12-04): Craftorio's record ends at 1.4.0 (bare tags) with 31 rc
+// candidates (v1.3.0-rc.*, v1.4.0-rc.1..10 after it), v1.5.0 shipped on GitHub outside Craftorio, old
+// v0.3.0-build.N pre-releases and a preview-pr-85 tag.
+function orchestrator() {
+  const day = (d) => `2026-${d}T12:00:00.000Z`;
+  const releasesList = ['1.0.0', '1.1.0', '1.1.1', '1.1.2', '1.3.0', '1.4.0'].map((v, i) => ({ version: v, tag: v, date: day(`10-${String(5 + i * 4).padStart(2, '0')}`), commit: `c${v}`, issues: [], runs: ['r'], cost: 1, status: 'shipped' }));
+  releasesList[5].date = day('10-27');
+  const candidates = [
+    ...Array.from({ length: 21 }, (_, i) => ({ tag: `v1.3.0-rc.${i + 1}`, commit: `rc13-${i + 1}`, date: day('10-20'), issues: [{ number: i + 1 }] })),
+    ...Array.from({ length: 10 }, (_, i) => ({ tag: `v1.4.0-rc.${i + 1}`, commit: `rc14-${i + 1}`, date: day('11-01'), issues: [{ number: 100 + i, labels: ['enhancement'] }] })),
+  ];
+  const tags = [
+    ...releasesList.map((r) => tag(r.tag, r.date, r.commit)),
+    tag('v1.5.0', day('11-20'), 'c150'), tag('v1.6.0-beta.1', day('11-25'), 'c160b'), tag('preview-pr-85', day('11-02')),
+    ...Array.from({ length: 14 }, (_, i) => tag(`v0.3.0-build.${56 + i}`, day('09-01'))),
+  ];
+  const platform = [
+    { tag: 'v1.5.0', name: 'v1.5.0', date: day('11-20'), notes: 'Five', prerelease: false, url: 'https://github.com/o/mo/releases/tag/v1.5.0' },
+    { tag: 'v0.3.0-build.69', name: 'build 69', date: day('09-01'), notes: '', prerelease: true, url: 'https://github.com/o/mo/releases/tag/v0.3.0-build.69' },
+  ];
+  const own = { releases: releasesList, candidates, next: { notes: '' } };
+  const merged = { ...own, releases: imp.mergeHistory({ releases: releasesList, tags, platform, candidates: candidates.map((c) => c.tag) }) };
+  return { own, merged };
+}
+
+test('#274 orchestrator: v1.5.0 imported is the latest stable; one card a version; build tags are pre-releases, never the latest', () => {
+  const { merged } = orchestrator();
+  const tags = merged.releases.map((r) => r.tag);
+  assert.equal(tags.filter((t) => t === '1.4.0').length, 1, 'never two cards for one tag');
+  assert.ok(!tags.includes('preview-pr-85'), 'a tag that is no release is not listed');
+  assert.equal(merged.releases.find((r) => r.tag === '1.4.0').source, 'craftorio');
+  assert.equal(merged.releases.find((r) => r.tag === 'v1.5.0').source, 'imported');
+  assert.ok(merged.releases.filter((r) => /build/.test(r.tag)).every((r) => r.prerelease), 'every build tag is a pre-release');
+  assert.equal(releases.lastRelease(merged).tag, 'v1.5.0');
+  const { buildOverview } = require('../domains/releases/release-overview');
+  const o = buildOverview({ list: { projectId: 'mo', releases: merged.releases, next: { issues: [], runs: [], commits: 0, notes: '' }, candidates: [] }, now: Date.parse('2026-12-04T00:00:00.000Z') });
+  assert.equal(o.releases.find((r) => r.latest).tag, 'v1.5.0', 'not v1.6.0-beta.1, not a build');
+  assert.equal(o.stable.version, '1.5.0');
+  assert.equal(o.next.version.last, 'v1.5.0');
+});
+
+test('#274 orchestrator: the rc candidates at or below v1.5.0 are superseded: none pending, none promotable', async () => {
+  const { own, merged } = orchestrator();
+  assert.equal(releases.candidatesSinceStable(own).length, 10, 'without the import: the ten v1.4.0-rc.* (the bug the owner saw)');
+  assert.deepEqual(releases.candidatesSinceStable(merged), [], 'with v1.5.0 imported: no pending candidate');
+  assert.equal(releases.mergesSinceStable(merged), 0, 'the night train has nothing to promote');
+  assert.notEqual(releases.stableVersion({ history: merged }).version, 'v1.5.0', 'never suggests a version that is out');
+  let tagged = 0;
+  const tagCommit = async () => { tagged += 1; };
+  await assert.rejects(releases.promoteRelease({ dir: '/nowhere', projectId: 'mo', commit: 'rc14-10', tagCommit, history: merged }), /v1\.4\.0-rc\.10 is superseded by the release v1\.5\.0/);
+  assert.equal(tagged, 0, 'nothing tagged');
+});
+
+test('#274 Promote refuses a version whose tag already exists (in the history of any source, or in the repository), before tagging', async () => {
+  const { merged } = orchestrator();
+  const history = { ...merged, candidates: [...merged.candidates, { tag: 'v1.6.0-rc.1', commit: 'rc16-1', date: '2026-12-01T00:00:00.000Z', issues: [] }] };
+  let tagged = 0;
+  const tagCommit = async () => { tagged += 1; };
+  await assert.rejects(releases.promoteRelease({ dir: '/nowhere', projectId: 'mo', commit: 'rc16-1', version: 'v1.5.0', tagCommit, history }), /The stable release v1\.5\.0 already exists/);
+  await assert.rejects(releases.promoteRelease({ dir: '/nowhere', projectId: 'mo', commit: 'rc16-1', version: '1.4.0', tagCommit, history }), /v1\.4\.0 already exists/, 'the bare 1.4.0 is the same release');
+  await assert.rejects(releases.promoteRelease({ dir: '/nowhere', projectId: 'mo', commit: 'rc16-1', version: 'v1.6.0', tagCommit, history, taken: async (t) => t === 'v1.6.0' }), /The tag v1\.6\.0 already exists in the repository/);
+  assert.equal(tagged, 0);
+});

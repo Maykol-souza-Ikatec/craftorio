@@ -299,14 +299,17 @@ function flowsOf({ list, roadmap, next, shipped, now }) {
 function buildOverview({ list, project = null, roadmap = null, code = {}, now = Date.now(), ahead = null } = {}) {
   // every release, newest first; the main product's ones (#46) make the latest, the indicators and the flows
   const all = (list?.releases || []).map((r) => releaseOf(r, code));
-  const shipped = all.filter((r) => !r.product && (!r.status || r.status === 'shipped'));
+  // #274: a pre-release (v2.0.0-beta.1, v0.3.0-build.69) is never the latest while a stable release exists
+  const mains = all.filter((r) => !r.product && (!r.status || r.status === 'shipped'));
+  const stables = mains.filter((r) => !r.prerelease);
+  const shipped = stables.length ? stables : mains;
   if (shipped[0]) shipped[0].latest = true;
   const next = list ? nextOf(list) : null;
   // the last version as it was recorded (a leading "v" kept for the suggestion)
   // nothing since the last release (no commit since its tag, no issue, no release run): the screen says so and
   // offers no release to start (owner, 2026-12-04)
   if (next && shipped[0] && ahead === 0 && !next.issues.length && !list?.run) next.nothing = { version: shipped[0].version, tag: shipped[0].tag, date: shipped[0].date };
-  if (next) next.version = versionOf(next, String((list.releases || []).find((r) => !r.product && (!r.status || r.status === 'shipped'))?.version || ''), list.next?.version || list.line?.name || '');
+  if (next) next.version = versionOf(next, String(shipped[0]?.name || ''), list.next?.version || list.line?.name || '');
   return {
     projectId: list?.projectId || null,
     flow: flowOf(project),
