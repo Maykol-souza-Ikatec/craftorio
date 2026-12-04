@@ -28,7 +28,14 @@ Feature: The Security tab runs the phase-2 tools: code, workflows, Electron and 
     Then the Security tab shows the tool "semgrep" as up to date
     And the finding "src/billing.js" was found by "Semgrep"
 
-  @issue-155
+  # #255, same walk (extended, no new scenario): a later Semgrep scan reports 205 findings of one rule over five
+  # folders (one package: they share the rule) and one finding with no file. The big package shows its first 20
+  # findings by file then line, "Show 185 more" expands the rest and "Show less" folds them back, the expanded state
+  # survives the redraw an unchecked finding makes; its count counts the checked findings folded or not, and
+  # "Uncheck all" / "Check all" act on the whole package. Its header names 3 folders and "+ 2 folders" (all five in
+  # its tooltip), and over ~200 findings it suggests splitting by folder. The finding with no file shows its rule
+  # and title, never a bare ":7". (The findings are written into the project's findings store, then the app reloads.)
+  @issue-155 @issue-255
   Scenario: A code finding shows its file and line and opens the file in the Code tab
     Given the app is open
     And the workspace has a git project "billing-service" with a JavaScript and a Python file and no architecture report
@@ -40,6 +47,28 @@ Feature: The Security tab runs the phase-2 tools: code, workflows, Electron and 
     When I open the file of the finding "src/billing.js"
     Then the project tab "Code" is selected
     And the Code tab shows the file "src/billing.js" at line 12
+    When a later Semgrep scan of the project "billing-service" reports 205 findings of the rule "javascript.express.security.audit.xss.direct-response-write" over the folders "lib/db/, lib/mail/, src/api/, src/jobs/, src/web/"
+    And a later Semgrep scan of the project "billing-service" reports a finding of the rule "generic.secrets.security.detected-generic-secret" titled "Generic secret in a build setting" at line 7, with no file
+    And I reload the app
+    And I open "Projects" in the sidebar
+    And I open the project "billing-service" from the Projects screen
+    And I open the "Security" project tab
+    Then the package of the finding "lib/db/mod-00.js:5" says "205 findings"
+    And the package of the finding "lib/db/mod-00.js:5" shows 20 of its findings by file and line, and offers "Show 185 more"
+    And the package of the finding "lib/db/mod-00.js:5" names 3 folders then "+ 2 folders" in its header, and all 5 in its tooltip
+    And the package of the finding "lib/db/mod-00.js:5" suggests splitting it by folder
+    And the finding of the rule "generic.secrets.security.detected-generic-secret" with no file shows its rule and the title "Generic secret in a build setting", never a bare line
+    When I press "Show 185 more" in the package of the finding "lib/db/mod-00.js:5"
+    Then the package of the finding "lib/db/mod-00.js:5" shows 205 of its findings by file and line, and offers "Show less"
+    When I unselect the finding "src/web/mod-10.js:5" from the package of the finding "lib/db/mod-00.js:5"
+    Then the package of the finding "lib/db/mod-00.js:5" shows 205 of its findings by file and line, and offers "Show less"
+    When I press "Show less" in the package of the finding "lib/db/mod-00.js:5"
+    Then the package of the finding "lib/db/mod-00.js:5" shows 20 of its findings by file and line, and offers "Show 185 more"
+    And the package of the finding "lib/db/mod-00.js:5" says "204 findings"
+    When I press "Uncheck all" in the package of the finding "lib/db/mod-00.js:5"
+    Then the package of the finding "lib/db/mod-00.js:5" says "0 findings"
+    When I press "Check all" in the package of the finding "lib/db/mod-00.js:5"
+    Then the package of the finding "lib/db/mod-00.js:5" says "205 findings"
 
   # The Dockerfile suggests Trivy; the recorded Trivy output reports minimist 1.2.5 (CVE-2021-44906), which
   # OSV-Scanner and npm audit report too (GHSA-xvch-5gv4-984h): one finding, not two.
