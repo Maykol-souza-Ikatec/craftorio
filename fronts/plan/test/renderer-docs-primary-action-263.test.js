@@ -291,6 +291,24 @@ test('#263 an accepted plan whose item has its issue is at the last stage: no pr
   assert.equal(editorMarkup(app).includes('data-testid="doc-last-stage"'), true, 'no last-stage message');
 });
 
+// the list row carries the document's run (runId, runDoc) until the run ends; once it ends the service's
+// docs:list no longer names it, and the primary must not stay on "the writer is working"
+for (const [name, statuses, ev, label] of [
+  ['an accepted intent whose run finished', { intent: 'accepted' }, 'workflow.finished', 'Write the spec'],
+  ['a draft intent whose run was cancelled', { intent: 'draft' }, 'run.cancelled', 'Accept intent'],
+]) {
+  test(`#263 ${name}: the primary is an enabled "${label}" once the list no longer carries the run`, async () => {
+    const item = { runId: 'r1', runDoc: 'intent' };
+    const app = await editorApp({ statuses, item });
+    await open(app, 'intent');
+    delete item.runId;
+    delete item.runDoc;
+    await app.run(`DocsActions.follow('r1', ${JSON.stringify([{ type: ev }])})`);
+    await app.settle(20);
+    assert.deepEqual(primaries(app).map((p) => `${p.label}${p.disabled ? ' (disabled)' : ''}`), [label]);
+  });
+}
+
 test('#263 a failed accept without a run shows the error and enables the primary again', async () => {
   const app = await editorApp({ statuses: { intent: 'proposed' }, api: { acceptDoc: async () => { throw new Error('repository is locked'); } } });
   await open(app, 'intent');
