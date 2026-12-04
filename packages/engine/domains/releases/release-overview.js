@@ -176,6 +176,8 @@ function nextOf(list) {
   return {
     since: n.since || null,
     commits: Number(n.commits) || 0,
+    // the commits origin has that the local base has not: a release from here would be refused at Ship
+    behind: Number(n.behind) || 0,
     cost: round2(n.cost),
     runs: (n.runs || []).map((r) => ({ runId: r.runId, issue: runIssues(r)[0] ?? null, issues: runIssues(r), cost: round2(r.cost) })),
     issues,
@@ -184,6 +186,7 @@ function nextOf(list) {
       { id: 'runs_done', ok: issues.length > 0 && done === issues.length, params: { done, total: issues.length } },
       notesReady(n, live),
       suitesReady(live),
+      ...(Number(n.behind) ? [{ id: 'base_behind', ok: false, params: { count: Number(n.behind) } }] : []),
       Number(n.commits) ? { id: 'commits_unpushed', ok: false, params: { count: Number(n.commits) } } : { id: 'commits_none', ok: true },
     ],
   };

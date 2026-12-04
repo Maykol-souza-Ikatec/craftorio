@@ -743,7 +743,7 @@ function nextRelease({ history = null, runs = [], local = null, issues = [], ver
   const saved = String(history?.next?.notes || '').trim();
   return {
     version: String(version || '').trim(), since: since || null, issues: list, runs: runList,
-    commits: local?.commits?.length || 0, cost: runList.reduce((a, r) => a + r.cost, 0),
+    commits: local?.commits?.length || 0, behind: Number(local?.behind) || 0, cost: runList.reduce((a, r) => a + r.cost, 0),
     notes: saved || releaseNotes({ version, issues: list, runs: runList }), generated: !saved,
   };
 }
