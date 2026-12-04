@@ -116,6 +116,10 @@
     // a file of the default branch (#486): the repository files API (raw text), else a public raw read
     fileCommand: ({ host, path }, file) => cmd(['api', ...gitlab.apiHostArgs({ host }), `projects/${encodeURIComponent(path)}/repository/files/${encodeURIComponent(file)}/raw?ref=HEAD`]),
     rawFileUrl: ({ host, path }, file) => `https://${host}/${path}/-/raw/HEAD/${file}`,
+    // #274: the project's releases (`glab api`, read a page at a time by packages/engine/domains/releases/release-import.js)
+    // and one of them as { tag, name, date, notes, prerelease (an upcoming release), draft, url }
+    releasesRoute: ({ path }) => `projects/${encodeURIComponent(path)}/releases`,
+    parseRelease: (r) => ({ tag: String(r?.tag_name ?? '').trim(), name: String(r?.name ?? '').trim(), date: r?.released_at || r?.created_at || null, notes: String(r?.description ?? '').trim(), prerelease: !!r?.upcoming_release, draft: false, url: r?._links?.self || null }),
 
     // ---- issues
     issueListCommand: (target) => cmd(['issue', 'list', '--repo', target, '--all', '--per-page', '100', '--output', 'json']),

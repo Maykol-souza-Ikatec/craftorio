@@ -1,5 +1,5 @@
 {
- "hash": "20ad3779ef8b",
+ "hash": "2fdbf49b9ad4",
  "entries": [
   {
    "send": "agents-window:agent",
@@ -15016,7 +15016,10 @@
         "type": "object"
        }
       },
-      "stable": {}
+      "stable": {},
+      "upstream": {},
+      "importError": {},
+      "platformLabel": {}
      },
      "required": [
       "releases"
@@ -15106,7 +15109,10 @@
         "type": "object"
        }
       },
-      "stable": {}
+      "stable": {},
+      "upstream": {},
+      "importError": {},
+      "platformLabel": {}
      },
      "required": [
       "releases"
@@ -15199,7 +15205,10 @@
         "type": "object"
        }
       },
-      "stable": {}
+      "stable": {},
+      "upstream": {},
+      "importError": {},
+      "platformLabel": {}
      },
      "required": [
       "releases"
@@ -15211,7 +15220,8 @@
    "channel": "releases:overview",
    "method": "releasesOverview",
    "params": [
-    "projectId"
+    "projectId",
+    "refresh"
    ],
    "schema": {
     "params": {
@@ -15234,6 +15244,12 @@
         {
          "type": "null"
         }
+       ]
+      },
+      "refresh": {
+       "type": [
+        "boolean",
+        "null"
        ]
       }
      }
@@ -15287,7 +15303,10 @@
        "items": {
         "type": "object"
        }
-      }
+      },
+      "upstream": {},
+      "importError": {},
+      "platformLabel": {}
      },
      "required": [
       "flow",
@@ -15390,7 +15409,10 @@
         "type": "object"
        }
       },
-      "stable": {}
+      "stable": {},
+      "upstream": {},
+      "importError": {},
+      "platformLabel": {}
      },
      "required": [
       "releases"

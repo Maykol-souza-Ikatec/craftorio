@@ -21,6 +21,13 @@
 // #46: in a project whose repository declares products, all of it is the main product's (the one tagged
 // vX.Y.Z, releases.mainProduct): the screen and the cut line start its release. Another product's shipped
 // release is recorded apart (`product`, its tag as the version, `otherRelease`).
+// #274: the history the screen lists is Craftorio's merged with the project's existing releases (its tags and, when
+// the platform answers, its GitHub/GitLab releases; a fork's are the upstream's), domains/releases/release-import.js:
+// read on the screen's open (`refreshImport`: the tags each time, the platform at most every PLATFORM_EVERY_MS unless
+// refreshed by hand) into the workspace's cache/releases-import/<project>.json, merged by `mergedHistory` in
+// releases:list, and so in the last release, "since", the version suggestion and the next release. Never written
+// into the Craftorio history. A release run is refused before it starts for a version whose tag exists, and on a
+// fork (its releases are the upstream's).
 
 const fs = require('fs');
 const path = require('path');
@@ -35,6 +42,9 @@ const { readManifest } = require('../../domains/project/project-manifest');
 const { hasE2eSuites } = require('../../domains/project/project-run-defaults');
 const projects = require('../../domains/project/projects');
 const releases = require('../../domains/releases/releases');
+const importer = require('../../domains/releases/release-import');
+const { readJson } = require('../../domains/run/run-pr');
+const { parseRepoUrl, platformOfRepoUrl, projectPlatform } = require('@craftorio/shared/platforms');
 const {
   buildOverview,
   readCodeBetweenTags,
@@ -50,6 +60,20 @@ const { isRelease } = require('@craftorio/shared/roadmap-model');
 const RELEASE_WORKFLOW = 'release.yaml';
 // #267: the release inputs releaseInputs reads from the project's files (a detected value, not the run's own)
 const DETECTED_RELEASE_INPUTS = ['e2e_lanes', 'e2e_suite', 'exploratory_suite'];
+// #274: how often the screen's open reads the platform's releases again (a Refresh reads them at once), how long
+// it waits for them (then the tags alone, as offline), and how many merged PRs are looked for in the tags
+const PLATFORM_EVERY_MS = 10 * 60e3;
+const PLATFORM_WAIT_MS = 8e3;
+const REFRESH_WAIT_MS = 30e3;
+const CONTRIBUTIONS = 30;
+
+function withTimeout(promise, ms) {
+  let timer;
+  const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`no answer in ${Math.round(ms / 1000)}s`)), ms); });
+  return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+}
+// the number of a PR from its record or its URL
+const prNumber = (pr) => Number(pr?.number) || Number((/\/(\d+)\/?$/.exec(String(pr?.url || '')) || [])[1]) || null;
 
 // The discovery card store (packages/engine/domains/discovery/discovery.js, #256), or null in a checkout that does not have it
 // (it was written in parallel with #260): without the store there is no card to mark.
@@ -82,11 +106,90 @@ module.exports = (ctx) => {
     return products.find((p) => p.id === asked && p !== main) || null;
   }
 
-  // The next release of a project: what merged locally since the last one, named by the cut line waiting.
+  // ---- #274: the project's existing releases ----
+
+  const importFile = (projectId) => path.join(ctx.ws.cache || path.join(path.dirname(ctx.ws.releases), 'cache'), 'releases-import', `${idOf(projectId)}.json`);
+  function readImport(projectId) {
+    try { return JSON.parse(fs.readFileSync(importFile(projectId), 'utf8')); } catch { return null; }
+  }
+  function saveImport(projectId, data) {
+    const file = importFile(projectId);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify(data));
+  }
+  const productsOf = (project) => {
+    try { return project?.folder ? readManifest(project.folder).products || [] : []; } catch { return []; }
+  };
+  // a fork's upstream (#738) as the screen names it: { repo: 'owner/name', url }, or null
+  function upstreamOf(project) {
+    const at = project?.fork && parseRepoUrl(project.fork.upstream || '');
+    return at ? { repo: at.path, url: `https://${at.host}/${at.path}` } : null;
+  }
+  // the runs of the project whose PR merged (#797 mergedCommit), newest first
+  const mergedPrRuns = (list) => list.filter((r) => !r.mock && r.pr?.state === 'merged' && r.pr.mergedCommit)
+    .sort((a, b) => String(b.startedAt || '').localeCompare(String(a.startedAt || ''))).slice(0, CONTRIBUTIONS);
+
+  /**
+   * #274: reads the project's existing releases into the cache: its tags every time (local, quick), its platform's
+   * releases (a fork: the upstream's) when `force` or older than PLATFORM_EVERY_MS, waiting at most PLATFORM_WAIT_MS
+   * (REFRESH_WAIT_MS for a Refresh); a failed read keeps the last one and says why (the tags still list). And the
+   * release each merged PR of the project's runs first shipped in. → the cache, or null without a folder.
+   */
+  async function refreshImport(project, { force = false } = {}) {
+    if (!project?.folder) return null;
+    const was = readImport(project.id) || {};
+    const products = productsOf(project);
+    const out = { ...was, tags: await importer.readTags(project.folder, git), tagsAt: new Date().toISOString() };
+    const url = project.fork?.upstream || project.repo || '';
+    const repo = parseRepoUrl(url);
+    const platform = repo && (platformOfRepoUrl(url) || projectPlatform(project));
+    // automated checks never read a real platform: only the host's reader (tests, E2E) answers there
+    const reader = ctx.host?.readPrJson || (simulation.simulationOnly() ? null : readJson);
+    const due = force || !was.platformAt || !(Date.now() - Date.parse(was.platformAt) < PLATFORM_EVERY_MS) || was.platform?.repo !== repo?.path;
+    if (platform && reader && due) {
+      try {
+        out.platform = { repo: repo.path, label: platform.label || platform.id, releases: await withTimeout(importer.readPlatformReleases({ platform, repo, reader }), force ? REFRESH_WAIT_MS : PLATFORM_WAIT_MS) };
+        out.platformError = null;
+      } catch (e) {
+        out.platformError = `${platform.label || platform.id} (${repo.path}): ${String(e.message || e).slice(0, 300)}`;
+      }
+      out.platformAt = new Date().toISOString();
+    }
+    // a PR found in no release yet is looked for again next time
+    const known = Object.fromEntries(Object.entries(was.containing || {}).filter(([, tag]) => tag));
+    const shas = mergedPrRuns(projectRuns(project)).map((r) => r.pr.mergedCommit).filter((sha) => !(sha in known));
+    out.containing = { ...known, ...(await importer.containingTags(project.folder, shas, products, git)) };
+    saveImport(project.id, out);
+    return out;
+  }
+
+  /**
+   * #274: Craftorio's history with the project's existing releases (the cache refreshImport wrote) merged in by tag:
+   * { ...history, releases (newest first, each with its source), upstream, importError }. Contributions: the merged
+   * PRs of the project's runs on the release that first shipped them.
+   */
+  function mergedHistory(project, history = releases.readReleases(ctx.ws.releases, project.id), list = null) {
+    const cache = readImport(project.id);
+    const upstream = upstreamOf(project);
+    const merged = importer.mergeHistory({
+      releases: history.releases, tags: cache?.tags || [], platform: cache?.platform?.releases || null, products: productsOf(project),
+      upstream: upstream?.repo || null, candidates: (history.candidates || []).map((c) => c.tag),
+    });
+    const byTag = new Map();
+    for (const r of mergedPrRuns(list || projectRuns(project))) {
+      const tag = cache?.containing?.[r.pr.mergedCommit];
+      if (tag) byTag.set(tag, [...(byTag.get(tag) || []), { number: prNumber(r.pr), url: r.pr.url || null, title: r.title || '', runId: r.runId }]);
+    }
+    const withContributions = byTag.size ? merged.map((r) => (byTag.has(r.tag) ? { ...r, contributions: byTag.get(r.tag) } : r)) : merged;
+    return { ...history, releases: withContributions, upstream, importError: cache?.platformError || null, platformLabel: cache?.platform?.label || null };
+  }
+
+  // The next release of a project: what merged locally since the last one (#274: the newest release by semver,
+  // imported ones too), named by the cut line waiting.
   function nextOf(project, list = projectRuns(project)) {
     const { ws } = ctx;
     return releases.nextRelease({
-      history: releases.readReleases(ws.releases, project.id), runs: list, local: backlog.readLocal(ws.backlog, project.id),
+      history: mergedHistory(project, releases.readReleases(ws.releases, project.id), list), runs: list, local: backlog.readLocal(ws.backlog, project.id),
       issues: backlog.readBacklog(ws.backlog, project.id)?.issues || [], version: waitingLine(project.id)?.name || '',
     });
   }
@@ -116,13 +219,17 @@ module.exports = (ctx) => {
     const { ws } = ctx;
     const project = projects.readProject(ws.projects, idOf(projectId));
     const list = projectRuns(project);
-    const history = releases.readReleases(ws.releases, project.id);
+    // #274: Craftorio's releases and the project's existing ones, newest first (by semver)
+    const history = mergedHistory(project, releases.readReleases(ws.releases, project.id), list);
     const live = [...ctx.active.values()].find((r) => r.projectId === project.id && isReleaseRun(r));
     return {
       projectId: project.id,
       // #290: `summary` when its release run wrote release-summary.md (readReleaseSummary reads it)
-      releases: [...history.releases].sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')))
-        .map((r) => (summaryFile(r) && fs.existsSync(summaryFile(r)) ? { ...r, summary: true } : r)),
+      releases: history.releases.map((r) => (summaryFile(r) && fs.existsSync(summaryFile(r)) ? { ...r, summary: true } : r)),
+      // #274: a fork's upstream (its releases are the upstream's, read only) and why the platform could not be read
+      upstream: history.upstream,
+      importError: history.importError,
+      platformLabel: history.platformLabel,
       next: nextOf(project, list),
       line: waitingLine(project.id),
       // gate: the step id of the gate it waits at (ship, regression_failed, suite_blocked, ship_failed, …), so the
@@ -134,10 +241,15 @@ module.exports = (ctx) => {
   }
 
   // #270: what the Releases screen draws → release-overview.js buildOverview's shape
-  async function releasesOverview({ projectId } = {}) {
+  async function releasesOverview({ projectId, refresh = false } = {}) {
     // the commits the local base has that origin has not, read again from git (no fetch: quick), so work merged by
     // hand since the last push or release is counted (owner, 2026-12-04: it said "nothing to push" with 11 commits)
     if (projectId && ctx.refreshLocal) await ctx.refreshLocal(idOf(projectId), { fetch: false }).catch(() => null);
+    // #274: the project's existing releases (tags, platform) read again; a Refresh reads the platform at once
+    if (projectId) {
+      const one = (() => { try { return projects.readProject(ctx.ws.projects, idOf(projectId)); } catch { return null; } })();
+      await refreshImport(one, { force: !!refresh }).catch((e) => console.error('releases import:', projectId, e.message));
+    }
     const list = listReleases({ projectId });
     if (!list.projectId) return buildOverview({ list: { ...list, projectId: null } });
     const project = projects.readProject(ctx.ws.projects, idOf(projectId));
@@ -147,7 +259,9 @@ module.exports = (ctx) => {
     // the commits on the base since the newest shipped tag: none (and no issue) means nothing to release
     const last = shipped.find((r) => r.tag && (!r.status || r.status === 'shipped'));
     const ahead = last ? await readCommitsSinceTag(project.folder, last.tag, project.runDefaults?.base_branch || 'main', git) : null;
-    return buildOverview({ list, project, roadmap: roadmaps.readRoadmap(ctx.ws.backlog, project.id), code, now: Date.now(), ahead });
+    const overview = buildOverview({ list, project, roadmap: roadmaps.readRoadmap(ctx.ws.backlog, project.id), code, now: Date.now(), ahead });
+    // #274: a fork's upstream (no release run here) and a platform that could not be read (the tags still list)
+    return { ...overview, upstream: list.upstream || null, importError: list.importError || null, platformLabel: list.platformLabel || null };
   }
 
   // #489: Hold on a release candidate (the night's train never promotes it), or off. A tag that is
@@ -372,9 +486,15 @@ module.exports = (ctx) => {
     const project = projects.readProject(ws.projects, idOf(projectId));
     const going = [...ctx.active.values()].find((r) => r.projectId === project.id && isReleaseRun(r));
     if (going) throw new Error(`A release run of ${project.name} is in progress (${going.runId}): answer its Ship gate, or stop it first.`);
+    // #274: a fork's product is the upstream's to release: its releases are only read here
+    const upstream = upstreamOf(project);
+    if (upstream) throw clientError(`${project.name} is a fork of ${upstream.repo}: its releases are the upstream's (listed read only on the Releases screen), so no release run starts here.`);
     const wf = loadWorkflow(ctx.projectWorkflowFile(project.id, RELEASE_WORKFLOW));
     const line = waitingLine(project.id);
     const name = String(version || '').trim() || line?.name || '';
+    // #274: a version already tagged is released (by Craftorio or not): the run stops before the suites, saying why
+    const taken = name && project.folder ? await importer.takenTag(project.folder, name, productsOf(project), git) : null;
+    if (taken) throw clientError(`The tag ${taken} already exists in ${project.name}: the release ${name} is out already (the Releases screen lists it). Choose a newer version.`);
     // #267: what the release sets itself (task, version, history, product, base, paths) wins over the project's
     // release parameters; the suites it reads from the project's files are a detected value, replaced by this
     // project's or the repository's value only

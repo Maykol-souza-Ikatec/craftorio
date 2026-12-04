@@ -18,6 +18,10 @@
 //   readCodeBetweenTags(folder, shipped, git, pairs = 6)  those stats between each of the newest shipped tags
 //                          and the one before it, read with the injected git(args, cwd); a tag git does not know
 //                          leaves its release out. Tags go as refs/tags/<tag>, never as an option.
+// #274: a release has its `source`: craftorio (a release run shipped it) or imported (the project's tags and platform
+// releases, release-import.js): an imported one has no runs, cost or tests (null, the screen's "—", never 0), and
+// may carry its platform link (`url`), `prerelease`, a fork's `upstream` and the owner's merged PRs it shipped
+// (`contributions`).
 // What the engine does not keep yet stays empty (null, []) for the screen to say so: the train's
 // departure, a per-merge release going out, the tests of a release candidate.
 
@@ -185,6 +189,16 @@ function nextOf(list) {
   };
 }
 
+// #274: where a release came from, and what of it is known: an imported one has no runs nor cost (null), not zero
+function sourceOf(r) {
+  const own = r.source !== 'imported';
+  return {
+    runs: !own ? null : Array.isArray(r.runs) ? r.runs.length : Number(r.runs) || 0, cost: own ? round2(r.cost) : null,
+    source: own ? 'craftorio' : 'imported', url: r.url || null, title: r.title || null, prerelease: !!r.prerelease,
+    upstream: r.upstream || null, contributions: Array.isArray(r.contributions) ? r.contributions : [],
+  };
+}
+
 function releaseOf(r, code) {
   const kinds = { bug: 0, enhancement: 0, security: 0 };
   const areas = new Map();
@@ -198,7 +212,7 @@ function releaseOf(r, code) {
     issues: (r.issues || []).length, kinds,
     issueList: (r.issues || []).map((i) => ({ number: i.number, title: i.title || '', kind: issueFacts(i).kind })),
     areas: [...areas].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, AREAS_SHOWN).map(([name, count]) => ({ name, count })),
-    runs: Array.isArray(r.runs) ? r.runs.length : Number(r.runs) || 0, cost: round2(r.cost),
+    ...sourceOf(r),
     tests: { unit: suite(r.tests?.unit), e2e: suite(r.tests?.e2e) },
     code: (r.tag && code?.[r.tag]) || null,
     notes: String(r.notes || ''), summary: !!r.summary,

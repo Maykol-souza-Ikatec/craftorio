@@ -30,6 +30,8 @@
 // vX.Y.Z); one of another product carries `product` and never counts as the last release.
 // #224: after the version, the release notes of a product's release go to its `changelog` files
 // (`writeReleaseNotes`, the section drafted by ./release-notes.js from `sinceLastRelease`).
+// #274: the last release is the newest by semver (`lastRelease`, `sortReleases`), so the releases imported from
+// the project's tags and platform (./release-import.js, never written here) count as much as Craftorio's own.
 
 const fs = require('fs');
 const path = require('path');
@@ -108,8 +110,40 @@ function saveNextNotes(dir, projectId, notes) {
 }
 
 const byDate = (a, b) => String(a.date || '').localeCompare(String(b.date || ''));
-/** The project's last shipped release, or null; another product's (#46) does not count. */
-const lastRelease = (history) => (history?.releases || []).filter((r) => !r.product).sort(byDate).at(-1) || null;
+// #274: a release's semver (its tag's, else its name's), or null ("Sprint 12", release-<run id>)
+const semverOf = (r) => releaseSemver(r?.tag) || releaseSemver(r?.version);
+const isPrerelease = (r) => !!r?.prerelease || !!SEMVER.exec(semverOf(r) || '')?.[4];
+
+/**
+ * #274: releases in the order the screen lists them, newest first: the ones named by a semver in semver
+ * order (a backport tagged later stays below the newer version), the others by date, the two lists merged by
+ * date (a total order, whatever the names).
+ */
+function sortReleases(list) {
+  const named = (list || []).filter(semverOf).sort((a, b) => compareSemver(semverOf(b), semverOf(a)) || byDate(b, a));
+  const other = (list || []).filter((r) => !semverOf(r)).sort((a, b) => byDate(b, a));
+  const out = [];
+  while (named.length || other.length) {
+    const take = !other.length || (named.length && String(named[0].date || '') >= String(other[0].date || '')) ? named : other;
+    out.push(take.shift());
+  }
+  return out;
+}
+
+/**
+ * The project's last shipped release, or null; another product's (#46) does not count. #274: the newest by
+ * semver (a pre-release only when there is no stable one), wherever it came from (Craftorio's history or the
+ * tags imported, release-import.js); a release not named by a semver when it is dated after that one.
+ */
+function lastRelease(history) {
+  const mains = (history?.releases || []).filter((r) => !r.product && (!r.status || r.status === 'shipped'));
+  const named = mains.filter(semverOf);
+  const stable = named.filter((r) => !isPrerelease(r));
+  const bySemver = (stable.length ? stable : named).sort((a, b) => compareSemver(semverOf(a), semverOf(b)) || byDate(a, b)).at(-1) || null;
+  const byName = mains.filter((r) => !semverOf(r)).sort(byDate).at(-1) || null;
+  if (!bySemver) return byName;
+  return byName && String(byName.date || '') > String(bySemver.date || '') ? byName : bySemver;
+}
 
 // #489: where the last stable release cuts the candidates: the date of the rc it promoted (by its
 // tag or commit), not the promotion's own time, so a later rc held or red when an older one was
@@ -755,6 +789,7 @@ module.exports = {
   releasesFile,
   saveNextNotes,
   shipRelease,
+  sortReleases,
   stableVersion,
   tagName,
   tagRelease,

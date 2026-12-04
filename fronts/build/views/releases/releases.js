@@ -14,6 +14,10 @@
 // (releases:summary, #290), the map (#376), the roadmap. What the engine does not keep yet (the train's
 // schedule, #269; a release per merge) says so in a toast. #436: the last releases above the version and
 // "Suggest version" (window.ReleaseName).
+// #274: the timeline holds the project's existing releases too (its tags and platform releases, `source: imported`:
+// no runs, cost or tests, "—"; a link to the platform's release; the owner's merged PRs it shipped), shown a page at
+// a time (Show more), with Refresh (releases:overview read again with `refresh`). A fork's are its upstream's
+// ("Releases of owner/repo", read only): Run checks is off, saying why.
 // The flow is the project's own (its release workflow's variant), from the engine.
 // Registers itself with registerView (view-registry.js); uses app.js globals ($, esc, t, dateOf, uiLocale,
 // showToast, markdownHtml, confirmDialog, developerMode, simulationMode, showView) and window.CurrentProject,
@@ -21,8 +25,10 @@
 
 (() => {
   const NEXT = '__next__';
-  /** @type {{ data: any, flow: string | null, filter: string, notesTab: string, page: string, base: string | null, target: string | null, open: Record<string, string>, summaries: Record<string, string>, summaryErrors: Record<string, string>, promote: any, busy: boolean, version: string | null, loadedKey: string }} */
-  const lab = { data: null, flow: null, filter: 'all', notesTab: 'preview', page: 'main', base: null, target: null, open: {}, summaries: {}, summaryErrors: {}, promote: null, busy: false, version: null, loadedKey: '' };
+  /** @type {{ data: any, flow: string | null, filter: string, notesTab: string, page: string, base: string | null, target: string | null, open: Record<string, string>, summaries: Record<string, string>, summaryErrors: Record<string, string>, promote: any, busy: boolean, version: string | null, loadedKey: string, shown: number }} */
+  const lab = { data: null, flow: null, filter: 'all', notesTab: 'preview', page: 'main', base: null, target: null, open: {}, summaries: {}, summaryErrors: {}, promote: null, busy: false, version: null, loadedKey: '', shown: 0 };
+  // #274: the releases the timeline shows at first, and each Show more adds
+  const PAGE = 20;
   const source = () => window.ReleasesSource;
   const dash = '—';
   const BUMPS = ['patch', 'minor', 'major'];
@@ -42,7 +48,9 @@
   // blocked: the reason the action cannot run now (the button is disabled and says why)
   const actBtn = (label, name, cls = '', arg = '', blocked = '') => `<button type="button" class="btn sm ${cls}" data-rl-action="${esc(name)}"${arg ? ` data-rl-arg="${esc(arg)}"` : ''}${blocked ? ` disabled title="${esc(blocked)}"` : ''}>${label}</button>`;
   // the next release has nothing since the last one (releases:overview's next.nothing): why its actions are off
-  const nothingReason = (n) => (n?.nothing ? t('releases_screen.nothing_to_release_blocked', { version: `v${n.nothing.version}` }) : '');
+  // #274: a fork's releases are its upstream's: no release run starts here either
+  const nothingReason = (n) => (n?.nothing ? t('releases_screen.nothing_to_release_blocked', { version: `v${n.nothing.version}` })
+    : lab.data?.upstream ? t('releases_screen.fork_no_release', { repo: lab.data.upstream.repo }) : '');
   const bar = (value, tone) => `<div class="rl-bar"><div class="rl-bar-fill rl-bg-${tone}" style="width:${value}%"></div></div>`;
 
   // ---- header, indicators, steps ------------------------------------------------------------------
@@ -347,15 +355,27 @@
   }
 
   const labelled = (r) => r.kinds.bug + r.kinds.enhancement + r.kinds.security > 0;
+  const imported = (r) => r.source === 'imported';
+  // #274: the platform's page of a release (GitHub, GitLab)
+  const platformLink = (r) => (r.url ? `<a class="btn sm" data-testid="release-platform-link" href="${esc(r.url)}" target="_blank" rel="noopener">${esc(t('releases_screen.view_on', { platform: lab.data?.platformLabel || t('releases_screen.platform') }))}</a>` : '');
+
+  // #274: an imported release's body: its platform name, that nothing of it was recorded by Craftorio, and the owner's
+  // merged PRs it shipped
+  function importedBody(r) {
+    const prs = (r.contributions || []).map((c) => `<span class="rl-chip rl-green" title="${esc(c.title || '')}">${c.url ? `<a href="${esc(c.url)}" target="_blank" rel="noopener">#${esc(c.number ?? '?')}</a>` : `#${esc(c.number ?? '?')}`}${c.title ? ` ${esc(c.title)}` : ''}</span>`).join(' ');
+    return `${r.title ? `<div><b>${esc(r.title)}</b></div>` : ''}<div class="muted small" data-testid="release-imported-hint">${esc(t(r.upstream ? 'releases_screen.imported_upstream_hint' : 'releases_screen.imported_hint', { repo: r.upstream || '' }))}</div>
+      ${prs ? `<div class="rl-row rl-wrap small" data-testid="release-contributions"><span class="muted">${t('releases_screen.your_prs')}</span>${prs}</div>` : ''}`;
+  }
 
   function releaseHtml(r) {
     const kinds = [{ count: r.kinds.bug, tone: 'red' }, { count: r.kinds.enhancement, tone: 'info' }, { count: r.kinds.security, tone: 'orange' }];
     const areas = r.areas.map((a, k) => ({ count: a.count, tone: AREA_TONE[k % AREA_TONE.length] }));
     const head = `<div class="rl-row rl-wrap"><b class="rl-big2"${r.tag && r.tag !== r.name ? ` title="${esc(t('releases.tag_name', { tag: r.tag }))}"` : ''}>${esc(r.product ? r.name : vname(r.version))}</b> ${r.latest ? `<span class="rl-chip rl-green" data-testid="release-latest" title="${t('releases.latest_tip')}">${t('releases_screen.latest')}</span> ` : ''}
       <span class="muted">${r.date ? esc(dateOf(r.date)) : ''}${r.commit ? ` · ${t('releases_screen.commit')} <span class="mono">${esc(String(r.commit).slice(0, 8))}</span>` : ''}</span><span class="spacer"></span>
-      ${testsChips(r)} ${chip(`${t('releases_screen.runs_count', { count: r.runs })} · ${money(r.cost)}`)}</div>
+      ${imported(r) ? `${r.prerelease ? chip(t('releases_screen.prerelease'), 'yellow') : ''} <span class="rl-chip rl-info" data-testid="release-source" data-source="imported" title="${esc(t('releases_screen.imported_tip'))}">${t('releases_screen.imported')}</span> ${chip(esc(t('releases_screen.no_runs_cost', { dash })))}`
+        : `${testsChips(r)} ${chip(`${t('releases_screen.runs_count', { count: r.runs })} · ${money(r.cost)}`)}`}</div>
       ${r.product || r.rc ? `<div class="rl-row rl-wrap small">${r.product ? chip(esc(t('releases_screen.product_release', { product: r.product })), 'info') : ''}${r.rc ? `<span class="muted mono">${esc(t('releases.from_rc', { rc: r.rc }))}</span>` : ''}</div>` : ''}`;
-    const body = r.issues
+    const body = imported(r) ? importedBody(r) : r.issues
       ? `<div class="rl-grid3">
           <div><div class="rl-lbl">${t('releases_screen.issues_by_kind', { count: r.issues })}</div>${labelled(r) ? `${stackHtml(kinds)}<div class="muted small">${esc(t('releases_screen.kinds_line', { bug: r.kinds.bug, enhancement: r.kinds.enhancement, security: r.kinds.security }))}</div>` : `<div class="muted small">${t('releases_screen.no_labels')}</div>`}</div>
           <div><div class="rl-lbl">${t('releases_screen.by_area')}</div>${r.areas.length ? `${stackHtml(areas)}<div class="muted small">${esc(r.areas.map((a) => `${a.name} ${a.count}`).join(' · '))}</div>` : `<div class="muted small">${t('releases_screen.no_area_labels')}</div>`}</div>
@@ -366,7 +386,7 @@
       <div class="rl-tl-item">
         <div class="rl-tl-rail"><span class="rl-tl-dot${r.latest ? ' on' : ''}"></span><span class="rl-tl-line"></span></div>
         <article class="rl-card rl-pad rl-grow2" data-testid="release-row" data-release="${esc(r.id)}">${head}${body}
-          <div class="rl-row rl-wrap">${r.issues ? panelBtn(r, 'issues', t('releases_screen.issues_count', { count: r.issues })) : ''}${r.notes ? panelBtn(r, 'notes', t('releases_screen.notes')) : ''}${r.summary || lab.data?.mock ? panelBtn(r, 'summary', t('releases_screen.run_summary')) : ''}${r.tag ? `<button type="button" class="btn sm" data-testid="release-show-map" data-rl-action="map" data-rl-arg="${esc(r.tag)}" data-tag="${esc(r.tag)}" title="${t('releases.the_project_city_at_the_previous')}">${t('releases_screen.show_on_map')}</button>` : ''}</div>
+          <div class="rl-row rl-wrap">${r.issues ? panelBtn(r, 'issues', t('releases_screen.issues_count', { count: r.issues })) : ''}${r.notes ? panelBtn(r, 'notes', t('releases_screen.notes')) : ''}${r.summary || (lab.data?.mock && !imported(r)) ? panelBtn(r, 'summary', t('releases_screen.run_summary')) : ''}${platformLink(r)}${r.tag ? `<button type="button" class="btn sm" data-testid="release-show-map" data-rl-action="map" data-rl-arg="${esc(r.tag)}" data-tag="${esc(r.tag)}" title="${t('releases.the_project_city_at_the_previous')}">${t('releases_screen.show_on_map')}</button>` : ''}</div>
           ${panelHtml(r)}
         </article>
       </div>`;
@@ -374,12 +394,20 @@
 
   function shippedHtml(d) {
     const [a, b] = d.releases.filter((r) => !r.product);
+    // #274: a fork lists its upstream's releases, read only
+    const title = d.upstream ? t('releases_screen.upstream_releases', { repo: esc(d.upstream.repo) }) : t('releases_screen.shipped');
+    const shown = d.releases.slice(0, lab.shown || PAGE);
+    const more = d.releases.length - shown.length;
     return `
-      <section class="rl-shipped" aria-label="${t('releases_screen.shipped')}">
-        <div class="rl-row rl-wrap"><h2>${t('releases_screen.shipped')}</h2><span class="muted">${t('releases_screen.releases_count', { count: d.releases.length })}</span><span class="spacer"></span>
+      <section class="rl-shipped" aria-label="${esc(title)}">
+        <div class="rl-row rl-wrap"><h2 data-testid="rl-shipped-title">${title}</h2><span class="muted">${t('releases_screen.releases_count', { count: d.releases.length })}</span><span class="spacer"></span>
+          <button type="button" class="btn sm ghost" data-rl-action="refresh-history" data-testid="rl-refresh-history" title="${esc(t('releases_screen.refresh_history_tip'))}">${t('releases_screen.refresh_history')}</button>
           ${b ? `<button type="button" class="btn sm" data-rl-compare="${esc(b.id)}|${esc(a.id)}" data-testid="rl-open-compare">${t('releases_screen.compare_pair', { base: esc(b.version), target: esc(a.version) })}</button>`
             : a ? `<button type="button" class="btn sm" data-rl-compare="${esc(a.id)}|${NEXT}" data-testid="rl-open-compare">${t('releases_screen.compare_next', { base: esc(a.version) })}</button>` : ''}</div>
-        <div class="rl-shipped-list" data-testid="releases-list">${d.releases.map(releaseHtml).join('') || `<div class="empty-state"><b>${t('releases_screen.no_release_yet')}</b><p class="muted">${t('releases.draw_a_cut_line_on_the')}</p></div>`}</div>
+        ${d.upstream ? `<div class="muted small" data-testid="rl-upstream-hint">${esc(t('releases_screen.upstream_hint', { repo: d.upstream.repo }))}</div>` : ''}
+        ${d.importError ? `<div class="small rl-text-yellow" role="status" data-testid="rl-import-error">${esc(t('releases_screen.import_error', { error: d.importError }))}</div>` : ''}
+        <div class="rl-shipped-list" data-testid="releases-list">${shown.map(releaseHtml).join('') || `<div class="empty-state"><b>${t('releases_screen.no_release_yet')}</b><p class="muted">${t('releases.draw_a_cut_line_on_the')}</p></div>`}</div>
+        ${more > 0 ? `<button type="button" class="btn sm" data-rl-more data-testid="rl-show-more">${t('releases_screen.show_more', { count: Math.min(more, PAGE), left: more })}</button>` : ''}
       </section>`;
   }
 
@@ -406,11 +434,15 @@
     const b = sideOf(lab.target);
     const delta = (x, y, fmt = num) => (x == null || y == null ? '—' : `${y - x >= 0 ? '+' : '−'}${fmt(Math.abs(y - x))}`);
     const testCell = (s) => (s ? suiteText(s) : dash);
+    // #274: an imported release has no runs nor cost (null): "—", not 0
+    const numOr = (n) => (n == null ? dash : num(n));
+    const moneyOr = (n) => (n == null ? dash : money(n));
+    const perIssue = (s) => (s.issues && s.cost != null ? money(s.cost / s.issues) : dash);
     const rows = [
       ['issues', num(a.issues), num(b.issues), delta(a.issues, b.issues)],
-      ['runs', num(a.runs), num(b.runs), delta(a.runs, b.runs)],
-      ['cost', money(a.cost), money(b.cost), delta(a.cost, b.cost, money)],
-      ['cost_per_issue', a.issues ? money(a.cost / a.issues) : '—', b.issues ? money(b.cost / b.issues) : '—', '—'],
+      ['runs', numOr(a.runs), numOr(b.runs), delta(a.runs, b.runs)],
+      ['cost', moneyOr(a.cost), moneyOr(b.cost), delta(a.cost, b.cost, money)],
+      ['cost_per_issue', perIssue(a), perIssue(b), '—'],
       ['unit', testCell(a.tests?.unit), testCell(b.tests?.unit), delta(a.tests?.unit?.passed, b.tests?.unit?.passed)],
       ['e2e', testCell(a.tests?.e2e), testCell(b.tests?.e2e), delta(a.tests?.e2e?.passed, b.tests?.e2e?.passed)],
       ['commit', a.commit ? String(a.commit).slice(0, 8) : '—', b.commit ? String(b.commit).slice(0, 8) : '—', ''],
@@ -469,12 +501,13 @@
   // what the screen keeps per project and source: dropped when either changes
   function resetFor(key) {
     if (lab.loadedKey === key) return;
-    Object.assign(lab, { loadedKey: key, open: {}, summaries: {}, summaryErrors: {}, version: null, base: null, target: null, page: 'main', filter: 'all' });
+    Object.assign(lab, { loadedKey: key, open: {}, summaries: {}, summaryErrors: {}, version: null, base: null, target: null, page: 'main', filter: 'all', shown: 0 });
   }
 
-  async function load() {
+  // refresh: the project's existing releases read again from its platform at once (#274)
+  async function load(refresh = false) {
     const projectId = window.CurrentProject?.get() || null;
-    const data = await source().load(projectId);
+    const data = await source().load(projectId, refresh);
     resetFor(`${data?.projectId || projectId || ''}:${data?.next?.since || ''}`);
     return data;
   }
@@ -495,7 +528,7 @@
 
   // run the release checks: the Releases screen's start (the whole unit and E2E suites, then the Ship gate)
   async function startChecks() {
-    if (lab.data?.next?.nothing) return;
+    if (lab.data?.next?.nothing || lab.data?.upstream) return;
     const simulated = !!(/** @type {HTMLInputElement | null} */ ($('#rel-simulate')))?.checked && simulationMode();
     const field = /** @type {HTMLInputElement | null} */ ($('#rel-version'));
     const version = String(field ? field.value : versionField(lab.data?.next?.version || {})).trim();
@@ -564,8 +597,16 @@
     if (to) window.ProjectCityRelease?.showRelease(projectOf(), { to, ...(from ? { from } : {}) });
   }
 
+  // #274: Refresh: the existing releases (tags, the platform's) read again now
+  async function refreshHistory() {
+    lab.data = await load(true);
+    lab.flow = lab.data.flow;
+    render();
+  }
+
   // the engine's channels behind the buttons; one not here is something the engine does not keep yet
   const ACTIONS = {
+    'refresh-history': () => refreshHistory(),
     'run-checks': () => startChecks(),
     'open-run': (arg) => { if (arg) window.showRun(arg); },
     'regenerate-notes': () => regenerateNotes(),
@@ -638,6 +679,7 @@
         if (el('[data-rl-use-version]')) { lab.version = el('[data-rl-use-version]').dataset.rlUseVersion; render(); return; }
         if (el('[data-rl-compare]')) { [lab.base, lab.target] = el('[data-rl-compare]').dataset.rlCompare.split('|'); lab.page = 'compare'; render(); box.scrollIntoView?.({ block: 'start' }); return; }
         if (el('[data-rl-back]')) { lab.page = 'main'; render(); return; }
+        if (el('[data-rl-more]')) { lab.shown = (lab.shown || PAGE) + PAGE; render(); return; }
         if (el('[data-rl-swap]')) { [lab.base, lab.target] = [lab.target, lab.base]; render(); return; }
         if (el('[data-rl-panel]')) { togglePanel(el('[data-rl-panel]').dataset.rlArg, el('[data-rl-panel]').dataset.rlPanel); return; }
         const action = el('[data-rl-action]');

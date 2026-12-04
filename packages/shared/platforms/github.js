@@ -153,6 +153,10 @@
     // a file of the default branch (#486): the contents API (JSON, base64 content), else a public raw read
     fileCommand: ({ host, path }, file) => cmd(['api', ...github.apiHostArgs({ host }), `repos/${path}/contents/${file}`]),
     rawFileUrl: ({ path }, file) => `https://raw.githubusercontent.com/${path}/HEAD/${file}`,
+    // #274: the repository's releases (`gh api`, read a page at a time by packages/engine/domains/releases/release-import.js)
+    // and one of them as { tag, name, date, notes, prerelease, draft, url }
+    releasesRoute: ({ path }) => `repos/${path}/releases`,
+    parseRelease: (r) => ({ tag: String(r?.tag_name ?? '').trim(), name: String(r?.name ?? '').trim(), date: r?.published_at || r?.created_at || null, notes: String(r?.body ?? '').trim(), prerelease: !!r?.prerelease, draft: !!r?.draft, url: r?.html_url || null }),
 
     // ---- issues
     issueListCommand: (target, limit) => cmd(['issue', 'list', '--repo', target, '--state', 'all', '--limit', String(limit), '--json', ISSUE_FIELDS]),

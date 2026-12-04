@@ -6,9 +6,10 @@
 /* global api */
 (() => {
   window.ReleasesSource = {
-    async load(projectId) {
+    // refresh (#274): the project's existing releases read again from its platform at once
+    async load(projectId, refresh = false) {
       if (typeof api === 'undefined' || typeof api.releasesOverview !== 'function') throw new Error(t('releases_screen.engine_too_old'));
-      return api.releasesOverview(projectId);
+      return refresh ? api.releasesOverview(projectId, true) : api.releasesOverview(projectId);
     },
   };
 })();

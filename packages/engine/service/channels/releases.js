@@ -19,8 +19,11 @@ const {
 
 const VERSION = nullable(text(100));
 const TAG = text(200);
-const OVERVIEW = shape({ projectId: nullable(PROJECT_ID), mock: ANY, flow: STRING, stable: ANY, kpis: listOf(OBJECT), next: nullable(OBJECT), run: ANY, promoteVersion: ANY, flows: OBJECT, releases: listOf(OBJECT) }, ['flow', 'kpis', 'flows', 'releases']);
-const RELEASES = shape({ projectId: nullable(PROJECT_ID), releases: listOf(OBJECT), next: nullable(OBJECT), line: ANY, run: nullable(OBJECT), candidates: listOf(OBJECT), stable: ANY }, ['releases']);
+// #274 upstream: a fork's { repo, url } (its releases are the upstream's); importError: why the platform's releases
+// could not be read (the tags still list); platformLabel: the platform they came from (GitHub, GitLab)
+const IMPORT = { upstream: ANY, importError: ANY, platformLabel: ANY };
+const OVERVIEW = shape({ projectId: nullable(PROJECT_ID), mock: ANY, flow: STRING, stable: ANY, kpis: listOf(OBJECT), next: nullable(OBJECT), run: ANY, promoteVersion: ANY, flows: OBJECT, releases: listOf(OBJECT), ...IMPORT }, ['flow', 'kpis', 'flows', 'releases']);
+const RELEASES = shape({ projectId: nullable(PROJECT_ID), releases: listOf(OBJECT), next: nullable(OBJECT), line: ANY, run: nullable(OBJECT), candidates: listOf(OBJECT), stable: ANY, ...IMPORT }, ['releases']);
 
 module.exports = (ctx) => [
   // → { projectId, releases (newest first), next: { version, issues, runs, commits, cost, notes, generated }, line, run };
@@ -29,7 +32,8 @@ module.exports = (ctx) => [
   // #270: what the Releases screen draws (packages/engine/domains/releases/release-overview.js) → { projectId,
   // flow, stable, kpis, next (issues with kind/area/cost, version with its reason, notes, readiness), run, flows
   // (milestone: the roadmap's release waiting; rc_stable: the candidates; per_merge, train), releases (with the code between tags) }
-  { channel: 'releases:overview', method: 'releasesOverview', params: ['projectId'], schema: { params: args({ projectId: orNone(PROJECT_ID) }), result: OVERVIEW }, fn: (opts) => ctx.releasesOverview(opts) },
+  // #274 refresh: the project's existing releases (its platform's) read again at once, not at most every few minutes
+  { channel: 'releases:overview', method: 'releasesOverview', params: ['projectId', 'refresh'], schema: { params: args({ projectId: orNone(PROJECT_ID), refresh: FLAG }), result: OVERVIEW }, fn: ({ projectId, refresh }) => ctx.releasesOverview({ projectId, refresh: !!refresh }) },
   // a shipped release's summary, written by its release run (#290) → { version, runId, text }
   {
     channel: 'releases:summary',
