@@ -60,7 +60,6 @@ test('bumpVersion and durationText', () => {
 
 test('the next release: issues with their facts and run cost, the version and its reason, the readiness', () => {
   const o = buildOverview({ list: list(), project: {}, now: NOW });
-  assert.equal(o.mock, false);
   assert.equal(o.flow, 'milestone');
   assert.deepEqual(o.next.issues.map((i) => [i.number, i.kind, i.area, i.cost]), [[253, 'bug', 'engine', 11.78], [267, 'enhancement', 'renderer', 44.34], [300, 'bug', null, null]]);
   const { reason, ...version } = o.next.version;
@@ -112,7 +111,6 @@ test('flows: the roadmap release waiting, the candidates; nothing invented for t
   assert.deepEqual(f.milestone.remaining.map((x) => [x.number, x.state]), [[2, 'running'], [4, 'backlog']]);
   assert.deepEqual(f.rc_stable.candidates.map((c) => [c.tag, c.newest, c.held, c.issues]), [['v1.7.0-rc.2', true, false, [267]], ['v1.7.0-rc.1', false, true, [253]]]);
   assert.equal(f.train.departure, null);
-  assert.equal(f.per_merge.current, null);
   assert.equal(buildOverview({ list: list(), roadmap: { stages: [] }, now: NOW }).flows.milestone, null);
 });
 

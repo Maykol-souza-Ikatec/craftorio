@@ -107,7 +107,6 @@ var api;
 /** @type {PageFunction} */ var ProjectWizardWorkModel;
 /** @type {PageFunction} */ var refreshBacklog;
 /** @type {PageObject} */ var ReleaseName;
-/** @type {PageObject} */ var ReleasesMock; // fronts/build/views/releases/releases-mock.js (#270)
 /** @type {PageObject} */ var ReleasesSource; // fronts/build/views/releases/releases-source.js (#270)
 /** @type {PageFunction} */ var renderSupervisorFab;
 /** @type {PageObject} */ var RoadmapBaseNotice;

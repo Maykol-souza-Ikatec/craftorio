@@ -14,20 +14,16 @@
 // (releases:summary, #290), the map (#376), the roadmap. What the engine does not keep yet (the train's
 // schedule, #269; a release per merge) says so in a toast. #436: the last releases above the version and
 // "Suggest version" (window.ReleaseName).
-// Developer mode only: the release flow switcher and the Engine / Mock switch (releases-mock.js), to see
-// every flow; everyone else sees the project's own flow, from the engine.
+// The flow is the project's own (its release workflow's variant), from the engine.
 // Registers itself with registerView (view-registry.js); uses app.js globals ($, esc, t, dateOf, uiLocale,
 // showToast, markdownHtml, confirmDialog, developerMode, simulationMode, showView) and window.CurrentProject,
 // window.showRun, window.ReleaseName, window.ProjectCityRelease.
 
 (() => {
-  const FLOWS = ['milestone', 'per_merge', 'train', 'rc_stable'];
   const NEXT = '__next__';
-  /** @type {{ data: any, flow: string | null, flowPicked?: string, filter: string, notesTab: string, page: string, base: string | null, target: string | null, useMock: boolean, open: Record<string, string>, summaries: Record<string, string>, summaryErrors: Record<string, string>, promote: any, busy: boolean, version: string | null, loadedKey: string }} */
-  const lab = { data: null, flow: null, filter: 'all', notesTab: 'preview', page: 'main', base: null, target: null, useMock: false, open: {}, summaries: {}, summaryErrors: {}, promote: null, busy: false, version: null, loadedKey: '' };
-  // the prototype's switches (the flow, the mock) only in Developer mode
-  const developerOn = () => typeof developerMode === 'function' && developerMode();
-  const source = () => (lab.useMock && developerOn() ? window.ReleasesMock : window.ReleasesSource);
+  /** @type {{ data: any, flow: string | null, filter: string, notesTab: string, page: string, base: string | null, target: string | null, open: Record<string, string>, summaries: Record<string, string>, summaryErrors: Record<string, string>, promote: any, busy: boolean, version: string | null, loadedKey: string }} */
+  const lab = { data: null, flow: null, filter: 'all', notesTab: 'preview', page: 'main', base: null, target: null, open: {}, summaries: {}, summaryErrors: {}, promote: null, busy: false, version: null, loadedKey: '' };
+  const source = () => window.ReleasesSource;
   const dash = '—';
   const BUMPS = ['patch', 'minor', 'major'];
   // a version as shown: one leading "v" (a recorded "v1.6.0" never becomes "vv1.6.0")
@@ -43,14 +39,12 @@
   const AREA_TONE = ['accent', 'purple', 'green', 'amber', 'info'];
 
   const chip = (text, tone = '') => `<span class="rl-chip${tone ? ` rl-${tone}` : ''}">${text}</span>`;
-  const exampleChip = (on) => (on ? chip(t('releases_screen.example'), 'muted') : '');
-  const mockBtn = (label, name, cls = '', arg = '') => `<button type="button" class="btn sm ${cls}" data-rl-action="${esc(name)}"${arg ? ` data-rl-arg="${esc(arg)}"` : ''}>${label}</button>`;
+  const actBtn = (label, name, cls = '', arg = '') => `<button type="button" class="btn sm ${cls}" data-rl-action="${esc(name)}"${arg ? ` data-rl-arg="${esc(arg)}"` : ''}>${label}</button>`;
   const bar = (value, tone) => `<div class="rl-bar"><div class="rl-bar-fill rl-bg-${tone}" style="width:${value}%"></div></div>`;
 
   // ---- header, indicators, steps ------------------------------------------------------------------
 
   function headHtml(d) {
-    const flows = FLOWS.map((f) => `<button type="button" class="rl-seg${f === lab.flow ? ' on' : ''}" data-rl-flow="${f}" aria-pressed="${f === lab.flow}">${esc(t(`releases_screen.flow_${f}`))}</button>`).join('');
     return `
       <div class="page-head rl-head">
         <div>
@@ -60,25 +54,11 @@
         <span class="spacer"></span>
         ${chip(esc(t('releases_screen.flow_chip', { flow: t(`releases_screen.flow_${lab.flow}`) })))}
         ${d.stable ? `<span class="rl-chip rl-green rl-lg" data-testid="rl-stable">${t('releases_screen.stable_latest', { version: esc(d.stable.version) })}</span>` : ''}
-        ${mockBtn(t('releases_screen.project_map'), 'map', '', d.releases[0]?.tag || '')}
+        ${actBtn(t('releases_screen.project_map'), 'map', '', d.releases[0]?.tag || '')}
       </div>
-      ${developerOn() ? `<div class="rl-flowbar" role="group" aria-label="${t('releases_screen.flow_mock_label')}">
-        <span class="muted small">${t('releases_screen.flow_mock_label')}</span>
-        <div class="rl-segs" data-testid="rl-flows">${flows}</div>
-        <span class="muted small">${t('releases_screen.flow_mock_hint')}</span>
-        <span class="spacer"></span>
-        ${dataSwitchHtml()}
-      </div>` : ''}`;
+      `;
   }
 
-  // the prototype's Engine / Mock switch
-  function dataSwitchHtml() {
-    return `<span class="muted small">${t('releases_screen.data_label')}</span>
-        <div class="rl-segs" data-testid="rl-data">
-          <button type="button" class="rl-seg${lab.useMock ? '' : ' on'}" data-rl-mock="0" aria-pressed="${!lab.useMock}">${t('releases_screen.data_real')}</button>
-          <button type="button" class="rl-seg${lab.useMock ? ' on' : ''}" data-rl-mock="1" aria-pressed="${lab.useMock}">${t('releases_screen.data_mock')}</button>
-        </div>`;
-  }
 
   function kpisHtml(d) {
     const value = (k) => (k.value == null ? dash : k.unit === 'usd' ? money(k.value) : k.unit === 'issues' ? t('releases_screen.issues_count', { count: k.value }) : k.unit === 'tests' ? `${num(k.value)} ✔` : esc(k.value));
@@ -158,7 +138,7 @@
     return `
       <div class="rl-notes">
         <div class="rl-row"><b>${t('releases_screen.release_notes')}</b><span class="spacer"></span>
-          ${tab('preview', t('releases_screen.preview'))}${tab('edit', t('releases_screen.edit'))}${mockBtn(t('releases_screen.regenerate'), 'regenerate-notes', 'ghost')}</div>
+          ${tab('preview', t('releases_screen.preview'))}${tab('edit', t('releases_screen.edit'))}${actBtn(t('releases_screen.regenerate'), 'regenerate-notes', 'ghost')}</div>
         ${lab.notesTab === 'edit'
           ? `<textarea id="rel-notes" class="rl-notes-edit" data-testid="release-notes" rows="9" spellcheck="true" aria-label="${t('releases_screen.release_notes')}">${esc(n.notes.markdown)}</textarea>`
           : `<div class="rl-notes-preview md md-compact" data-testid="rl-notes-preview">${markdownHtml(n.notes.markdown)}</div>`}
@@ -178,9 +158,9 @@
         <div class="rl-costs">${n.runs.map((r) => `<div class="rl-cost"><span class="mono muted" title="${esc(r.runId || '')}">${r.issue != null ? `#${esc(r.issue)}` : dash}</span>${bar(pct(r.cost, max), 'accent')}<span class="mono rl-num">${money(r.cost)}</span></div>`).join('')}</div>
         <span class="spacer-v"></span>
         ${lab.data?.run ? `<span class="rl-chip rl-info rl-lg rl-center" data-testid="rl-release-run">${lab.data.run.waiting ? t('releases_screen.waiting_ship') : t('releases_screen.release_run_live')}</span>
-        ${mockBtn(t('releases_screen.open_run'), 'open-run', 'primary rl-block', lab.data.run.runId)}`
+        ${actBtn(t('releases_screen.open_run'), 'open-run', 'primary rl-block', lab.data.run.runId)}`
         : `<label class="check small sim-only"><input type="checkbox" id="rel-simulate"${state.simulationOnly ? ' checked' : ''} title="${t('releases.developer_mode_the_run_is_simulated')}" /><span>${t('releases_screen.simulated')}</span></label>
-        ${mockBtn(t('releases_screen.run_checks'), 'run-checks', 'primary rl-block')}`}
+        ${actBtn(t('releases_screen.run_checks'), 'run-checks', 'primary rl-block')}`}
         <div class="muted small rl-center">${t('releases_screen.run_checks_hint')}</div>
       </aside>`;
   }
@@ -196,7 +176,7 @@
       <section class="rl-card rl-next" aria-label="${t('releases_screen.next_release')}" data-testid="release-next" data-flow="milestone">
         <div class="rl-next-main">
           ${window.ReleaseName ? `<div class="rl-recent"><span class="rl-lbl">${t('release_version.last_releases')}</span>${window.ReleaseName.recentHtml(recentOf(d))}</div>` : ''}
-          <div class="rl-row rl-wrap"><h2>${m ? t('releases_screen.roadmap_release', { name: esc(m.name) }) : t('releases_screen.next_release')}</h2>${exampleChip(m?.example)}
+          <div class="rl-row rl-wrap"><h2>${m ? t('releases_screen.roadmap_release', { name: esc(m.name) }) : t('releases_screen.next_release')}</h2>
             ${n.since ? chip(t('releases_screen.since', { date: esc(dateOf(n.since)) })) : ''}<span class="spacer"></span>
             <label class="muted small" for="rel-version">${t('releases_screen.version')}</label>
             <input id="rel-version" class="mono rl-version" value="${esc(versionField(n.version))}" autocomplete="off" />
@@ -207,7 +187,7 @@
             <div class="rl-bg-green" style="width:${pct(m.done, total)}%"></div><div class="rl-bg-accent" style="width:${pct(m.running, total)}%"></div></div>
             <b>${t('releases_screen.ready_of', { done: m.done, total })}</b></div>
           <div class="rl-row rl-wrap muted small"><span><span class="rl-swatch rl-bg-green"></span> ${t('releases_screen.legend_done', { count: m.done })}</span><span><span class="rl-swatch rl-bg-accent"></span> ${t('releases_screen.legend_running', { count: m.running })}</span><span><span class="rl-swatch rl-dim"></span> ${t('releases_screen.legend_waiting', { count: m.waiting })}</span>
-            <span class="spacer"></span>${mockBtn(t('releases_screen.open_roadmap'), 'open-roadmap', 'ghost')}</div>` : `<div class="muted small">${t('releases_screen.no_roadmap_release')}</div>`}
+            <span class="spacer"></span>${actBtn(t('releases_screen.open_roadmap'), 'open-roadmap', 'ghost')}</div>` : `<div class="muted small">${t('releases_screen.no_roadmap_release')}</div>`}
           ${versionHtml(n.version)}
           ${issuesTableHtml(n)}
           ${notesHtml(n)}
@@ -220,25 +200,16 @@
 
   function perMergeHtml(d) {
     const f = d.flows.per_merge;
-    const cur = f.current ? issueById(f.current.issue) : null;
-    const steps = ['merge', 'checks', 'tag_notes', 'push'];
     return `
       <div class="rl-split" data-testid="rl-flow-per_merge">
         <section class="rl-card rl-pad rl-grow2 rl-accent-border">
-          <div class="rl-row"><h2>${t('releases_screen.release_going_out')}</h2>${chip(t('releases_screen.automatic'), 'info')}<span class="spacer"></span>${exampleChip(f.example)}</div>
-          ${f.current ? `<div class="rl-going"><span class="mono rl-big">${esc(vname(f.current.version))}</span>
-            <div class="rl-min0"><div class="rl-ellipsis">${t('releases_screen.merge_of', { issue: `#${esc(f.current.issue)}` })} ${esc(cur?.title || '')}</div>
-            <div class="muted small">${esc(t(`releases_screen.merge_bump_${f.current.bump}`))}</div></div></div>
-          <div class="rl-row rl-wrap">${steps.map((s, k) => `<span class="rl-mini ${k < 1 ? 'done' : k === 1 ? 'now' : ''}">${k < 1 ? '✔' : ''} ${esc(t(`releases_screen.step_${s}`))}${k === 1 ? ` <span class="muted small">${t('releases_screen.unit_progress', { pct: f.current.unitProgress })}</span>` : ''}</span>`).join('')}</div>
-          ${bar(38, 'accent')}` : `<div class="rl-empty-time"><b>${t('releases_screen.nothing_going_out')}</b><div class="muted small">${t('releases_screen.nothing_going_out_hint')}</div></div>`}
-          <div class="rl-row rl-wrap">${mockBtn(t('releases_screen.open_run'), 'open-run')}${mockBtn(t('releases_screen.edit_notes_before_tag'), 'edit-notes')}<span class="spacer"></span><span class="muted small">${t('releases_screen.failure_waits')}</span></div>
+          <div class="rl-row"><h2>${t('releases_screen.release_going_out')}</h2>${chip(t('releases_screen.automatic'), 'info')}</div>
+          <div class="rl-empty-time"><b>${t('releases_screen.nothing_going_out')}</b><div class="muted small">${t('releases_screen.nothing_going_out_hint')}</div></div>
+          <div class="muted small">${t('releases_screen.failure_waits')}</div>
         </section>
         <aside class="rl-card rl-pad rl-grow1">
           <div class="rl-lbl">${t('releases_screen.queue_title')}</div>
           <div class="rl-table">${f.queue.map((q) => `<div class="rl-tr rl-tr3"><span class="mono muted">#${esc(q.issue)}</span><span class="rl-ellipsis">${esc(issueById(q.issue)?.title || '')}</span>${q.version ? chip(esc(vname(q.version))) : ''}</div>`).join('') || `<div class="rl-tr rl-tr3"><span></span><span class="muted">${t('releases_screen.no_issue_yet')}</span><span></span></div>`}</div>
-          <span class="spacer-v"></span>
-          <label class="check rl-box"><input type="checkbox" data-rl-toggle="toggle-auto"${f.auto ? ' checked' : ''} /><span>${t('releases_screen.auto_on')}</span></label>
-          <div class="muted small">${t('releases_screen.auto_hint')}</div>
         </aside>
       </div>
       <section class="rl-card rl-pad rl-row rl-wrap rl-gap-lg">
@@ -259,15 +230,11 @@
           ${f.departure ? `<div class="rl-big">${esc(dateOf(f.departure))}</div>` : `<div class="rl-empty-time"><b>${t('releases_screen.no_departure')}</b><div class="muted small">${t('releases_screen.no_departure_hint')}</div></div>`}
           <div class="muted small">${f.closesBeforeHours == null ? t('releases_screen.boarding_not_set') : t('releases_screen.boarding_closes', { hours: f.closesBeforeHours })}</div>
           <div class="rl-row"><span class="mono rl-big2">${esc(vname(n.version.named || n.version.suggested))}</span>${chip(esc(t(`releases_screen.bump_suggested_${BUMPS.includes(n.version.bump) ? n.version.bump : 'first'}`)), 'info')}</div>
-          <span class="spacer-v"></span>
-          <label class="check small"><input type="checkbox" data-rl-toggle="toggle-depart" disabled /><span>${t('releases_screen.depart_on_time')}</span></label>
-          ${mockBtn(t('releases_screen.depart_now'), 'depart-now', 'rl-block')}
-          ${mockBtn(t('releases_screen.cancel_train'), 'cancel-train', 'rl-block')}
         </div>
         <div class="rl-next-main">
           <div class="rl-row"><h2>${t('releases_screen.boarded')}</h2>${chip(`${t('releases_screen.issues_count', { count: n.issues.length })} · ${money(n.cost)}`)}</div>
-          <div class="rl-table">${n.issues.map((i) => `<div class="rl-tr rl-tr3"><span class="mono muted">#${esc(i.number)}</span><span class="rl-ellipsis">${esc(i.title)}</span>${mockBtn(t('releases_screen.unboard'), 'unboard')}</div>`).join('')}</div>
-          <div class="rl-row"><h3 class="rl-text-yellow">${t('releases_screen.may_miss')}</h3>${exampleChip(f.example)}</div>
+          <div class="rl-table">${n.issues.map((i) => `<div class="rl-tr rl-tr3"><span class="mono muted">#${esc(i.number)}</span><span class="rl-ellipsis">${esc(i.title)}</span><span></span></div>`).join('')}</div>
+          <div class="rl-row"><h3 class="rl-text-yellow">${t('releases_screen.may_miss')}</h3></div>
           ${f.atRisk.length ? `<div class="rl-table rl-warn-border">${f.atRisk.map((r) => `<div class="rl-tr rl-tr3"><span class="mono muted">#${esc(r.number ?? dash)}</span><span class="rl-ellipsis muted">${esc(t(`releases_screen.at_risk_${r.state}`))}</span><span class="small rl-text-yellow">${esc(t(`releases_screen.at_risk_${r.state}_hint`))}</span></div>`).join('')}</div>` : `<div class="muted small">${t('releases_screen.none_at_risk')}</div>`}
           <div class="muted small">${t('releases_screen.next_train_after')}</div>
         </div>
@@ -287,7 +254,7 @@
     }
     return `
       <section class="rl-card rl-pad rl-accent-border" data-testid="rl-flow-rc_stable">
-        <div class="rl-row rl-wrap"><h2>${t('releases_screen.candidates_since', { version: esc(d.stable?.version || dash) })}</h2>${exampleChip(f.example)}<span class="spacer"></span><span class="muted small">${t('releases_screen.night_train_promotes')}</span></div>
+        <div class="rl-row rl-wrap"><h2>${t('releases_screen.candidates_since', { version: esc(d.stable?.version || dash) })}</h2><span class="spacer"></span><span class="muted small">${t('releases_screen.night_train_promotes')}</span></div>
         <div class="rl-rcs" data-testid="release-candidates">${f.candidates.map((c) => `<div class="rl-rc${c.newest ? ' newest' : ''}${c.held ? ' held' : ''}" data-testid="release-candidate" data-held="${!!c.held}">
           <div class="rl-row"><b class="mono"${c.commit ? ` title="${esc(t('releases.commit_sha', { sha: String(c.commit).slice(0, 8) }))}"` : ''}>${esc(c.tag)}</b>${c.newest ? chip(t('releases_screen.newest'), 'green') : ''}${c.held ? `<span class="rl-chip rl-yellow" title="${t('releases.held_tip')}">${t('releases_screen.held')}</span>` : ''}</div>
           <div class="muted small">${esc(c.issues.map((n) => `#${n}`).join(' '))} · ${tests(c)}</div>
@@ -298,7 +265,7 @@
           </div></div>`).join('')}</div>
         <div class="rl-split">
           <div class="rl-box rl-grow2">
-            <div class="rl-row"><b class="mono">${esc(newest.tag)}</b><span class="spacer"></span>${newest.runId || lab.data?.mock ? mockBtn(t('releases_screen.open_run'), 'open-run', '', newest.runId || '') : ''}</div>
+            <div class="rl-row"><b class="mono">${esc(newest.tag)}</b><span class="spacer"></span>${newest.runId ? actBtn(t('releases_screen.open_run'), 'open-run', '', newest.runId || '') : ''}</div>
             <div class="muted small">${t('releases_screen.rc_carries', { version: esc(d.stable?.version || dash), count: newest.issues.length })}</div>
             <div class="rl-row rl-wrap">${newest.issues.map((n) => chip(`#${esc(n)}`)).join('')}</div>
           </div>
@@ -446,7 +413,7 @@
               <div class="rl-lbl">${t('releases_screen.files_by_folder')}</div>
               <div class="rl-costs">${code.folders.map((f) => `<div class="rl-cost rl-cost-wide"><span class="mono muted rl-ellipsis">${esc(f.path)}</span>${bar(pct(f.share, code.folders[0].share), 'accent')}<span class="mono rl-num">${esc(String(f.share))}%</span></div>`).join('')}</div>`
               : `<div class="muted">${t('releases_screen.code_unknown')}</div>`}
-            ${b.tag ? mockBtn(t('releases_screen.open_on_map'), 'map', '', `${b.tag}|${a.tag || ''}`) : ''}
+            ${b.tag ? actBtn(t('releases_screen.open_on_map'), 'map', '', `${b.tag}|${a.tag || ''}`) : ''}
           </section>
         </div>
         <section class="rl-split">${[a, b].map((s) => `<div class="rl-card rl-pad rl-grow1"><div class="rl-row"><b class="mono">${esc(s.label)}</b><span class="muted">${t('releases_screen.notes')}</span></div><div class="md md-compact">${markdownHtml(s.notes || '')}</div></div>`).join('')}</section>
@@ -458,7 +425,7 @@
   function render() {
     const box = $('#rel-body');
     const d = lab.data;
-    if (!d) { box.innerHTML = `${developerOn() ? `<div class="rl-flowbar">${dataSwitchHtml()}</div>` : ''}<div class="empty-state"><b>${t('releases_screen.no_data')}</b></div>`; return; }
+    if (!d) { box.innerHTML = `<div class="empty-state"><b>${t('releases_screen.no_data')}</b></div>`; return; }
     const known = (id) => id === NEXT || d.releases.some((r) => r.id === id);
     if (lab.page === 'compare' && known(lab.base) && known(lab.target)) { box.innerHTML = compareHtml(); return; }
     lab.page = 'main';
@@ -476,14 +443,14 @@
   async function load() {
     const projectId = window.CurrentProject?.get() || null;
     const data = await source().load(projectId);
-    resetFor(`${lab.useMock ? 'mock' : 'engine'}:${data?.projectId || projectId || ''}:${data?.next?.since || ''}`);
+    resetFor(`${data?.projectId || projectId || ''}:${data?.next?.since || ''}`);
     return data;
   }
 
   async function refresh() {
     try {
       lab.data = await load();
-      lab.flow = (developerOn() && lab.flowPicked) || lab.data.flow;
+      lab.flow = lab.data.flow;
     } catch (e) {
       lab.data = null;
       showToast(t('releases_screen.no_data'), errMsg(e));
@@ -575,11 +542,7 @@
   };
 
   async function runAction(name, arg) {
-    if (!lab.data || lab.data.mock) {
-      await source().action(name, { projectId: projectOf(), flow: lab.flow, arg });
-      showToast(t('releases_screen.mock_action_title'), t('releases_screen.mock_action_text'));
-      return;
-    }
+    if (!lab.data) return;
     const act = ACTIONS[name];
     if (!act) { showToast(t('releases_screen.not_in_engine_title'), t('releases_screen.not_in_engine_text')); return; }
     try { await act(arg); } catch (e) { showToast(t('releases_screen.action_failed'), errMsg(e)); }
@@ -593,7 +556,7 @@
     if (panel !== 'summary' || lab.open[id] !== 'summary' || lab.summaries[id] != null || !r) return;
     delete lab.summaryErrors[id];
     try {
-      lab.summaries[id] = lab.data.mock ? '' : (await api.readReleaseSummary(projectOf(), r.name || r.version)).text || '';
+      lab.summaries[id] = (await api.readReleaseSummary(projectOf(), r.name || r.version)).text || '';
     } catch (e) {
       lab.summaryErrors[id] = errMsg(e);
     }
@@ -630,8 +593,6 @@
       $('#rel-promote-cancel').addEventListener('click', closePromote);
       box.addEventListener('click', (e) => {
         const el = (sel) => e.target.closest(sel);
-        if (el('[data-rl-flow]')) { lab.flow = lab.flowPicked = el('[data-rl-flow]').dataset.rlFlow; lab.filter = 'all'; render(); return; }
-        if (el('[data-rl-mock]')) { lab.useMock = el('[data-rl-mock]').dataset.rlMock === '1'; lab.page = 'main'; refresh(); return; }
         if (el('[data-rl-filter]')) { lab.filter = el('[data-rl-filter]').dataset.rlFilter; render(); return; }
         if (el('[data-rl-notes-tab]')) { lab.notesTab = el('[data-rl-notes-tab]').dataset.rlNotesTab; render(); return; }
         if (el('[data-testid="suggest-version"]') && window.ReleaseName && lab.data?.next) {
@@ -652,12 +613,11 @@
       box.addEventListener('change', (e) => {
         const side = e.target.closest('[data-rl-side]');
         if (side) { lab[side.dataset.rlSide] = side.value; render(); return; }
-        if (e.target.closest('[data-rl-toggle]')) runAction(e.target.dataset.rlToggle, '');
-        // the notes: saved by the engine when the field is left (the mock keeps them in the page)
+        // the notes: saved by the engine when the field is left
         if (e.target.id === 'rel-notes' && lab.data) {
           // edited by the owner from now on: Regenerate asks first even before the save comes back
           Object.assign(lab.data.next.notes, { markdown: e.target.value, generated: false });
-          if (!lab.data.mock) saveNotes(e.target.value).catch((err) => showToast(t('releases_screen.action_failed'), errMsg(err)));
+          saveNotes(e.target.value).catch((err) => showToast(t('releases_screen.action_failed'), errMsg(err)));
         }
       });
     },
