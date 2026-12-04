@@ -24,7 +24,8 @@ async function onSettings(runDefaults, hints = async () => ({ runDefaults: { ...
   await app.boot();
   app.run("showView('projects')");
   await app.settle(10);
-  await app.click('[data-testid="project-card"]', { dataset: { act: 'edit', id: 'p1', testid: 'project-card' }, within: ['#projects-list'] });
+  // the project's page on its Settings tab (owner, 2026-12-03: a card holds no Edit, it opens the project)
+  app.run("window.Actions.call('openProject', 'p1', { settings: true })");
   await app.settle(20);
   return { app, updates };
 }

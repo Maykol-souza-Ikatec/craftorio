@@ -36,7 +36,8 @@ async function onSettings() {
   await ctx.app.boot();
   ctx.app.run("showView('projects')");
   await ctx.app.settle(10);
-  await ctx.app.click('[data-testid="project-card"]', { dataset: { act: 'edit', id: 'p1', testid: 'project-card' }, within: ['#projects-list'] });
+  // the project's page on its Settings tab (owner, 2026-12-03: a card holds no Edit, it opens the project)
+  ctx.app.run("window.Actions.call('openProject', 'p1', { settings: true })");
   await ctx.app.settle(20);
   return ctx;
 }
@@ -58,7 +59,7 @@ const FILLED = {
 };
 
 // #267: the settings are a page of sections (no longer a disclosure): its list and the open section are drawn
-test('#741 a card\'s Edit opens the project page with its settings section open', async () => {
+test('#741 the project page opens on its Settings tab, its settings section open', async () => {
   const { app } = await onSettings();
   assert.equal(app.state().view, 'project');
   const html = settingsMarkup(app);
