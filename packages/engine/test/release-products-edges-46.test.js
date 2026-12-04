@@ -119,7 +119,8 @@ test('#46 an output\'s default is a string of a string output', (t) => {
 const declared = (...list) => `version: 1\nproducts:\n${list.map(([id, prefix]) => `  - { id: ${id}, folder: ${id}, tag_prefix: "${prefix}", version_command: bump }\n`).join('')}`;
 function service(t, manifest, history = { releases: [], next: { notes: '' } }) {
   const root = tempDir(t);
-  const ws = Object.fromEntries(['releases', 'backlog', 'runs', 'projects', 'discovery'].map((d) => [d, path.join(root, d)]));
+  // #267: `root` too, as a real workspace has it: a release start reads the project's run defaults under it
+  const ws = { root, ...Object.fromEntries(['releases', 'backlog', 'runs', 'projects', 'discovery'].map((d) => [d, path.join(root, d)])) };
   const folder = path.join(root, 'repo');
   for (const d of [...Object.values(ws), folder]) fs.mkdirSync(d, { recursive: true });
   if (manifest) write(folder, { '.craftorio/project.yaml': manifest });

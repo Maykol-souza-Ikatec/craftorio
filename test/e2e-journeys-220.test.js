@@ -36,7 +36,8 @@ const readSuites = () => JSON.parse(fs.readFileSync(path.join(ROOT, 'e2e-suites.
 // draft and the permission-refused review; reason in 225-prs-list-states.feature), then to 17 scenarios and 114
 // steps (#229: the Checks tab, the failed log, rerun and the fix run), then to 18 scenarios and 116 steps (#230:
 // a GitLab project's merge requests, a new path), then to 117 steps (#231: the run's PR card opens the PR on the
-// PRs screen), so its ceiling follows main
+// PRs screen), so its ceiling follows main; build/projects' step budget rose to 68 (#267: the project settings in
+// sections and the per-kind workflow parameters, 8 scenarios: the new one opens a 1100x800 window from the start)
 const TODAY = {
   'ai/agents-and-oracle': { scenarios: 32, stepDefinitions: 106 },
   'ai/night-watch': { scenarios: 15, stepDefinitions: 48 },
@@ -45,7 +46,7 @@ const TODAY = {
   'build/artifacts': { scenarios: 10, stepDefinitions: 32 },
   'build/backlog': { scenarios: 37, stepDefinitions: 161 },
   'build/product-owner': { scenarios: 25, stepDefinitions: 126 },
-  'build/projects': { scenarios: 8, stepDefinitions: 51 },
+  'build/projects': { scenarios: 8, stepDefinitions: 68 },
   'build/releases': { scenarios: 24, stepDefinitions: 89 },
   'build/run-pull-requests': { scenarios: 18, stepDefinitions: 117 },
   'build/runs-list': { scenarios: 14, stepDefinitions: 60 },
