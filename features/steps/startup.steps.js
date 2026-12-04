@@ -14,7 +14,9 @@ const { expect } = require('@playwright/test');
 const { Then } = require('./fixtures');
 
 const WIDGETS = {
-  'usage widget': { testId: 'usage-widget', loaded: /\d+(\.\d+)?[kKMB]?\s*tok[\s\S]*\$\d/ },
+  // #143: costs show in tokens unless Settings says dollars, so the loaded widget is "<n> tok" and its
+  // "today" part (a "$" amount or a token figure) only shows when something was spent
+  'usage widget': { testId: 'usage-widget', loaded: /\d+(\.\d+)?[kKMB]?\s*tok/ },
   '24/7 chip': { testId: 'occupancy-chip', loaded: /24\/7\s*·\s*\S/ },
 };
 const widget = (name) => {

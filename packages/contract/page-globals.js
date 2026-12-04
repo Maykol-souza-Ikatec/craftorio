@@ -13,6 +13,8 @@ var ArchitectureFactsView;
 var ChainModel;
 /** @type {typeof import('../shared/default-workflow')} */
 var DefaultWorkflow;
+/** @type {typeof import('../shared/release-version')} */
+var ReleaseVersion;
 /** @type {typeof import('../shared/display-name').displayName} */
 var displayName;
 /** @type {typeof import('../shared/i18n')} */
@@ -65,6 +67,7 @@ var api;
 /** @type {PageObject} */ var ChainPicker;
 /** @type {PageObject} */ var CurrentProject;
 /** @type {PageObject} */ var Estimates;
+/** @type {PageObject} */ var FileView;
 /** @type {PageObject} */ var GateOracle;
 /** @type {PageObject} */ var LiveTurn;
 /** @type {PageObject} */ var Menu;
@@ -81,6 +84,7 @@ var api;
 /** @type {PageObject} */ var ProjectConflictMap;
 /** @type {PageObject} */ var ProjectHealth;
 /** @type {PageObject} */ var ProjectSecurity;
+/** @type {PageObject} */ var ProjectSecurityFile;
 /** @type {PageObject} */ var ProjectSecurityView;
 /** @type {PageObject} */ var ProjectsView;
 /** @type {PageObject} */ var ProjectWizard;
@@ -103,6 +107,8 @@ var api;
 /** @type {PageFunction} */ var ProjectWizardWorkModel;
 /** @type {PageFunction} */ var refreshBacklog;
 /** @type {PageObject} */ var ReleaseName;
+/** @type {PageObject} */ var ReleasesMock; // fronts/build/views/releases/releases-mock.js (#270)
+/** @type {PageObject} */ var ReleasesSource; // fronts/build/views/releases/releases-source.js (#270)
 /** @type {PageFunction} */ var renderSupervisorFab;
 /** @type {PageObject} */ var RoadmapBaseNotice;
 /** @type {PageObject} */ var RoadmapMergeWait;

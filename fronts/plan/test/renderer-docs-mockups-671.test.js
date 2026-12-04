@@ -168,7 +168,7 @@ test('#671 New item is a side panel with starts with, what it is about, screens,
 });
 
 // ---- living-doc.jpg + mock-2: the editor ----------------------------------------------------------
-test('#671 the editor stepper shows the six SDLC steps in order with the open document current and its Draft badge', async () => {
+test('#671 the editor stepper shows the six SDLC steps in order with the open document current, its Draft badge in the head (#261)', async () => {
   const app = await editorApp();
   await openSpec(app);
   const html = allMarkup(app);
@@ -181,7 +181,9 @@ test('#671 the editor stepper shows the six SDLC steps in order with the open do
     assert.equal(st.includes(String(i + 1)) && st.includes(name) && st.includes(file), true, `step ${i + 1} is not ${name} ${file}: ${st}`);
   });
   assert.deepEqual(steps.map((s) => /^<[^>]*aria-current="step"/.test(s)), [false, true, false, false, false, false]);
-  assert.equal(text(steps[1]).includes('Draft'), true, 'the Design step has no Draft badge');
+  // #261 the status left the step (the steps keep one size): the head's doc-status shows it
+  assert.equal(text(steps[1]).includes('Draft'), false, 'the Design step still holds the status');
+  assert.equal(text(fragment(html, 'doc-status')).includes('Draft'), true, 'the head has no Draft badge');
 });
 
 test('#671 the editor title bar names the item and the document version, and the folder line shows docs/work/<item>/', async () => {

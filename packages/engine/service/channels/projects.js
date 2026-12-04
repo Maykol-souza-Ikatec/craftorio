@@ -1,8 +1,17 @@
 // Projects screen: the projects (a git folder or a cloned repository) and the runs of each.
 // projects:inputHints: what the workflow input forms prefill (detected language, local branches).
+// project:readFile (#257): a project file at an analysis's commit, for the read-only file view.
+// projects:read-file (#256, renderer readProjectFolderFile): one file inside the project's folder as it is now,
+// read-only, for the Security tab's file view; with redact: true (a file with a secret finding) its text goes
+// through the baseline redaction (engine/redact-baseline.js), every line kept at its number.
 
 const projects = require('../../domains/project/projects');
+const { redactBaseline } = require('../../engine/redact-baseline');
 const projectInputs = require('../../domains/project/project-inputs');
+const {
+  readProjectFile,
+  readProjectFolderFile,
+} = require('../../domains/project/project-file');
 const {
   projectKindWorkflows,
   runDefaultsOf,
@@ -24,6 +33,7 @@ const {
   OBJECT,
   oneOf,
   PROJECT_ID,
+  shape,
   STRING,
   text,
 } = require('../schemas');
@@ -80,6 +90,23 @@ module.exports = (ctx) => [
   },
   // #486: a repository's workflows manifest before Create Project clones it: its entries, or null
   { channel: 'projects:manifest', method: 'projectManifest', params: 'target', schema: { params: args({ url: STRING, folder: STRING }), result: nullable(OBJECT) }, fn: (target) => projects.projectManifest(manifestTarget(target)) },
+  // #257: a project file at an analysis's commit for the read-only file view: { file, text, changed, atCommit, missing? }
+  // (domains/project/project-file.js); a path outside the project folder is the client's error
+  {
+    channel: 'project:readFile',
+    method: 'readProjectFile',
+    params: ['projectId', 'file', '...opts'],
+    schema: { params: args({ projectId: PROJECT_ID, file: text(4096, 'The file, relative to the project folder.'), commit: nullable(STRING) }, ['projectId', 'file']), result: OBJECT },
+    fn: async ({ projectId, file, commit }) => {
+      const p = projectOf(ctx, projectId);
+      if (!p?.folder) throw clientError('Unknown project, or a project with no folder.');
+      try {
+        return await readProjectFile(p.folder, file, { commit: commit || null });
+      } catch (e) {
+        throw e?.outside ? clientError(e.message) : e;
+      }
+    },
+  },
   // #735: and the project's run defaults (`runDefaults`), what the run dialog prefills before the workflow's own
   {
     channel: 'projects:inputHints',
@@ -92,6 +119,25 @@ module.exports = (ctx) => [
       // #75: the kind the files say now, apart from the picked one (`kind` on the record) and from a saved analysis
       const detectedKind = p ? projectFacts(p.folder).kind : null;
       return { ...hints, detectedKind, runDefaults: p ? withAliases(await runDefaultsOf(ctx, p)) : null };
+    },
+  },
+  // #256: one file of the project's folder for the Security tab's file view (domains/project/project-file.js); its
+  // own method name: readProjectFile is #257's project:readFile, with positional arguments
+  {
+    channel: 'projects:read-file',
+    method: 'readProjectFolderFile',
+    params: 'data',
+    schema: {
+      params: args({ projectId: PROJECT_ID, file: text(4096, 'The file, relative to the project\'s folder.'), redact: { ...BOOL, description: 'A file with a secret finding: its text with the baseline redaction (token shapes, private key blocks).' } }, ['projectId', 'file']),
+      result: shape({ text: STRING, missing: BOOL, truncated: BOOL, binary: BOOL }, ['text', 'missing', 'truncated', 'binary']),
+    },
+    fn: (data) => {
+      const { projectId, file, redact } = requireObject(data, 'read-file arguments');
+      const p = projectOf(ctx, requireId(projectId, 'project id'));
+      if (!p?.folder) throw clientError(`Unknown project: ${projectId}.`);
+      let out;
+      try { out = readProjectFolderFile(p.folder, file); } catch (e) { throw clientError(e.message); }
+      return redact === true ? { ...out, text: redactBaseline(out.text) } : out;
     },
   },
 ];

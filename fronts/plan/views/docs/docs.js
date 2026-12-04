@@ -293,7 +293,7 @@
     const has = (doc) => doc && (doc === 'maintain' ? !!it?.maintain : (it?.docs || []).some((d) => d.doc === doc));
     const steps = SDLC.map((s, i) => {
       const cur = i === current;
-      const name = `<span class="docs-step-num">${i + 1}</span><span class="docs-step-text"><b>${s.name()}</b><span class="mono small">${s.file}</span></span>${cur ? statusBadge(status, 'doc-status') : ''}`;
+      const name = `<span class="docs-step-num">${i + 1}</span><span class="docs-step-text"><b>${s.name()}</b><span class="mono small">${s.file}</span></span>`; // #261 the status sits in the title bar, so no step grows
       const inner = !cur && has(s.doc) ? `<button type="button" class="docs-step-open" data-docs-step-open="${s.doc}">${name}</button>` : name;
       return `<li class="docs-step${cur ? ' current' : ''}${i < current ? ' done' : ''}" data-testid="doc-step"${cur ? ' aria-current="step"' : ''}>${inner}</li>`;
     }).join('<li class="docs-step-arrow" aria-hidden="true">→</li>'); // i18n-ignore
@@ -303,6 +303,7 @@
       <div class="docs-titlebar" data-testid="doc-titlebar">
         <button type="button" class="btn sm ghost docs-back" data-docs-back aria-label="${t('docs.back_to_the_list')}" title="${t('docs.back_to_the_list')}">←</button>
         <span class="docs-titlebar-text" title="${esc(title)}">${t('docs.documents')} · ${esc(title)}</span>
+        ${statusBadge(status, 'doc-status', 'docs-head-status')}
         <span class="mono muted small docs-version" data-testid="doc-version" title="${esc(o.data?.source?.file || '')}">${version}</span>
       </div>
       <div class="docs-itemhead">

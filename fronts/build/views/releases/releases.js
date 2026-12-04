@@ -1,246 +1,603 @@
-/* global api */
-// Releases screen (#260; Code & Build › Releases, packages/engine/domains/releases/releases.js): for the project chosen in the
-// header, the next release (what merged locally since the last one: its issues, the commits not
-// pushed, the runs and their cost; notes generated from them, editable until Ship and saved when the
-// field is left; "Run the release checks" starts the release workflow, whose Ship gate is answered
-// in the run) and the releases shipped, newest first (version, date, issues, runs, cost, the unit
-// and E2E results, notes, the release summary its release run wrote: #290, read when it is opened).
-// Nothing here pushes: Ship is the release run's own gate.
-// #376: a tagged release's "Show on the map" opens the project city at the previous tag in grey, what
-// the release changed in colour (window.ProjectCityRelease, views/project/project-city-release.js).
-// #436: the last three releases above the version field and "Suggest version" (window.ReleaseName).
-// #489 "rc + stable": the release candidates since the last stable (an rc per merge into main: its
-// run, its issues), each with "Hold" (the night's train skips it; no confirmation, "Take off hold"
-// undoes it) and "Promote to stable" (a dialog with the stable version suggested from the issues'
-// labels, editable; a refusal, e.g. a commit without an rc, stays in the dialog). The newest stable
-// release reads "Latest" and names the rc it came from.
-// Registers itself with registerView (view-registry.js); uses app.js globals ($, esc, state, api,
-// errMsg, dateOf, simulationMode, confirmDialog, markdownHtml) and window.CurrentProject, window.showRun.
+// @ts-check
+// Releases screen (#260, redesigned in #270; Code & Build › Releases): for the project chosen in the header,
+// everything comes from window.ReleasesSource (releases-source.js: the engine's releases:overview, built by
+// packages/engine/domains/releases/release-overview.js). Top to bottom: the indicators; the steps of the
+// release; what comes next, drawn by the project's release flow (milestone: the roadmap's release and its
+// progress, the version with its reason, the issues, the notes and "Ready to ship?"; per_merge: the release
+// going out and the merges queued; train: the next departure; rc_stable: the candidates since the stable,
+// each with Hold and Promote to stable); the shipped releases as a timeline (#46: another product's
+// release says which, and is never the latest). "Compare" opens a second page: any two releases, or a
+// release and the next.
+// The buttons are the engine's release channels (ACTIONS): run the checks (releases:start, confirmed unless
+// simulated), the notes (releases:notes, saved when the field is left; Regenerate empties them), Hold and
+// Promote (releases:hold / releases:promote, this view's dialog, #489), a release's run summary
+// (releases:summary, #290), the map (#376), the roadmap. What the engine does not keep yet (the train's
+// schedule, #269; a release per merge) says so in a toast. #436: the last releases above the version and
+// "Suggest version" (window.ReleaseName).
+// Developer mode only: the release flow switcher and the Engine / Mock switch (releases-mock.js), to see
+// every flow; everyone else sees the project's own flow, from the engine.
+// Registers itself with registerView (view-registry.js); uses app.js globals ($, esc, t, dateOf, uiLocale,
+// showToast, markdownHtml, confirmDialog, developerMode, simulationMode, showView) and window.CurrentProject,
+// window.showRun, window.ReleaseName, window.ProjectCityRelease.
 
 (() => {
-  // promote: the candidate the promotion dialog is open for ({ tag, commit }), busy: a promotion in flight
-  const rel = { projectId: null, data: null, promote: null, busy: false };
+  const FLOWS = ['milestone', 'per_merge', 'train', 'rc_stable'];
+  const NEXT = '__next__';
+  /** @type {{ data: any, flow: string | null, flowPicked?: string, filter: string, notesTab: string, page: string, base: string | null, target: string | null, useMock: boolean, open: Record<string, string>, summaries: Record<string, string>, summaryErrors: Record<string, string>, promote: any, busy: boolean, version: string | null, loadedKey: string }} */
+  const lab = { data: null, flow: null, filter: 'all', notesTab: 'preview', page: 'main', base: null, target: null, useMock: false, open: {}, summaries: {}, summaryErrors: {}, promote: null, busy: false, version: null, loadedKey: '' };
+  // the prototype's switches (the flow, the mock) only in Developer mode
+  const developerOn = () => typeof developerMode === 'function' && developerMode();
+  const source = () => (lab.useMock && developerOn() ? window.ReleasesMock : window.ReleasesSource);
+  const dash = '—';
+  const BUMPS = ['patch', 'minor', 'major'];
+  // a version as shown: one leading "v" (a recorded "v1.6.0" never becomes "vv1.6.0")
+  const vname = (s) => `v${String(s || '').replace(/^v/i, '')}`;
+  // the version the release checks start with: the owner's (typed or picked), else the roadmap's name, else the suggestion
+  const versionField = (v) => (lab.version != null ? lab.version : v.named || v.suggested || '');
 
-  const plural = (n, key) => t(key, { count: n });
-  const usd = (n) => `$${(Number(n) || 0).toFixed(2)}`;
-  const count = (runs) => (Array.isArray(runs) ? runs.length : Number(runs) || 0);
-  const issuesHtml = (issues) => (issues?.length
-    ? `<ul class="rel-issues">${issues.map((i) => `<li><span class="mono muted">#${esc(i.number)}</span> <span title="${esc(i.title || '')}">${esc(i.title || '')}</span></li>`).join('')}</ul>`
-    : `<p class="muted small rel-none">${t('releases.no_issue')}</p>`);
+  const money = (n) => new Intl.NumberFormat(uiLocale(), { style: 'currency', currency: 'USD' }).format(Number(n) || 0);
+  const num = (n) => new Intl.NumberFormat(uiLocale()).format(Number(n) || 0);
+  const pct = (part, whole) => (whole ? Math.max(2, Math.round((part / whole) * 100)) : 0);
+  const issueById = (n) => (lab.data?.next?.issues || []).find((i) => i.number === n);
+  const KIND_TONE = { bug: 'red', enhancement: 'info', breaking: 'orange', security: 'orange' };
+  const AREA_TONE = ['accent', 'purple', 'green', 'amber', 'info'];
 
-  // A suite's result as a badge: "Unit ✔ 412 passed". `t`: 'pass' | 'fail' | { status?, passed?, failed? }.
-  function suiteBadge(name, t) {
-    if (t == null) return '';
-    const o = typeof t === 'string' ? { status: t } : t;
-    const failed = Number(o.failed) || 0;
-    const ok = o.status ? o.status === 'pass' : !failed;
-    const counts = o.passed != null ? ` ${I18n.t('releases.passed_count', { passed: esc(o.passed) })}${failed ? I18n.t('releases.failed_count_suffix', { failed }) : ''}` : '';
-    return `<span class="badge ${ok ? 'rel-pass' : 'warn'}" title="${esc(I18n.t(ok ? 'releases.suite_green_when_shipped' : 'releases.suite_red_when_shipped', { name }))}">${name} <span aria-hidden="true">${ok ? '✔' : '✖'}</span>${counts}</span>`;
+  const chip = (text, tone = '') => `<span class="rl-chip${tone ? ` rl-${tone}` : ''}">${text}</span>`;
+  const exampleChip = (on) => (on ? chip(t('releases_screen.example'), 'muted') : '');
+  const mockBtn = (label, name, cls = '', arg = '') => `<button type="button" class="btn sm ${cls}" data-rl-action="${esc(name)}"${arg ? ` data-rl-arg="${esc(arg)}"` : ''}>${label}</button>`;
+  const bar = (value, tone) => `<div class="rl-bar"><div class="rl-bar-fill rl-bg-${tone}" style="width:${value}%"></div></div>`;
+
+  // ---- header, indicators, steps ------------------------------------------------------------------
+
+  function headHtml(d) {
+    const flows = FLOWS.map((f) => `<button type="button" class="rl-seg${f === lab.flow ? ' on' : ''}" data-rl-flow="${f}" aria-pressed="${f === lab.flow}">${esc(t(`releases_screen.flow_${f}`))}</button>`).join('');
+    return `
+      <div class="page-head rl-head">
+        <div>
+          <div class="rl-row"><h1>${t('releases_screen.title')}</h1>${chip(esc(d.projectId))}</div>
+          <p class="muted small">${t('releases_screen.subtitle')}</p>
+        </div>
+        <span class="spacer"></span>
+        ${chip(esc(t('releases_screen.flow_chip', { flow: t(`releases_screen.flow_${lab.flow}`) })))}
+        ${d.stable ? `<span class="rl-chip rl-green rl-lg" data-testid="rl-stable">${t('releases_screen.stable_latest', { version: esc(d.stable.version) })}</span>` : ''}
+        ${mockBtn(t('releases_screen.project_map'), 'map', '', d.releases[0]?.tag || '')}
+      </div>
+      ${developerOn() ? `<div class="rl-flowbar" role="group" aria-label="${t('releases_screen.flow_mock_label')}">
+        <span class="muted small">${t('releases_screen.flow_mock_label')}</span>
+        <div class="rl-segs" data-testid="rl-flows">${flows}</div>
+        <span class="muted small">${t('releases_screen.flow_mock_hint')}</span>
+        <span class="spacer"></span>
+        ${dataSwitchHtml()}
+      </div>` : ''}`;
   }
 
-  // The next release: what it holds, its notes (editable until Ship) and the start of its release run.
-  function nextHtml(d) {
-    const n = d.next;
-    if (!n) return '';
-    const what = [plural(n.issues?.length || 0, 'releases.issues_count'), plural(Number(n.commits) || 0, 'releases.commits_not_pushed_count'), plural(count(n.runs), 'releases.runs_count'), ...(n.cost ? [usd(n.cost)] : [])];
-    const version = n.version || d.line?.name || '';
-    const going = d.run
-      ? `<span class="badge live">${d.run.waiting ? t('releases.waiting_for_your_ship') : t('releases.release_run_in_progress')}${d.run.mock ? t('releases.simulated_2') : ''}</span>
-          <button class="btn sm" type="button" data-rel-run="${esc(d.run.runId)}">${t('releases.open_the_run')}</button>`
-      : `<label class="check small sim-only" title="${t('releases.developer_mode_the_run_is_simulated')}"><input type="checkbox" id="rel-simulate"${state.simulationOnly ? ' checked' : ''} /><span>${t('releases.simulated')}</span></label>
-          <button class="btn sm primary" type="button" data-rel-start title="${t('releases.runs_the_whole_unit_suite_and')}">${t('releases.run_the_release_checks')}</button>`;
+  // the prototype's Engine / Mock switch
+  function dataSwitchHtml() {
+    return `<span class="muted small">${t('releases_screen.data_label')}</span>
+        <div class="rl-segs" data-testid="rl-data">
+          <button type="button" class="rl-seg${lab.useMock ? '' : ' on'}" data-rl-mock="0" aria-pressed="${!lab.useMock}">${t('releases_screen.data_real')}</button>
+          <button type="button" class="rl-seg${lab.useMock ? ' on' : ''}" data-rl-mock="1" aria-pressed="${lab.useMock}">${t('releases_screen.data_mock')}</button>
+        </div>`;
+  }
+
+  function kpisHtml(d) {
+    const value = (k) => (k.value == null ? dash : k.unit === 'usd' ? money(k.value) : k.unit === 'issues' ? t('releases_screen.issues_count', { count: k.value }) : k.unit === 'tests' ? `${num(k.value)} ✔` : esc(k.value));
+    const hint = (k) => {
+      const p = { ...(k.hintParams || {}) };
+      if (p.perIssue != null) p.perIssue = money(p.perIssue);
+      for (const n of ['unit', 'e2e', 'delta']) if (p[n] != null) p[n] = num(p[n]);
+      return esc(t(`releases_screen.kpi_${k.hint}`, p));
+    };
+    return `<section class="rl-kpis" aria-label="${t('releases_screen.indicators')}" data-testid="rl-kpis">${d.kpis.map((k) => `
+      <div class="rl-card rl-kpi"><div class="rl-lbl">${esc(t(`releases_screen.kpi_${k.id}`))}</div>
+        <div class="rl-kpi-value${k.tone === 'ok' ? ' rl-text-green' : ''}">${value(k)}</div><div class="muted small">${hint(k)}</div></div>`).join('')}</section>`;
+  }
+
+  // the steps of the release in this flow; `at`: the index of the current one
+  const STEPS = {
+    milestone: { steps: ['merges', 'version_notes', 'checks', 'ship', 'stable'], at: 1 },
+    per_merge: { steps: ['merge', 'checks', 'tag_notes', 'push'], at: 1 },
+    train: { steps: ['boarding', 'boarding_closes', 'checks', 'departure'], at: 0 },
+    rc_stable: { steps: ['merge', 'rc_built', 'night_train', 'promote'], at: 2 },
+  };
+
+  function stepsHtml() {
+    const { steps, at } = STEPS[lab.flow];
+    return `<section class="rl-card rl-steps" aria-label="${t('releases_screen.steps')}" data-testid="rl-steps">${steps.map((s, k) => {
+      const st = k < at ? 'done' : k === at ? 'now' : 'todo';
+      return `${k ? `<span class="rl-step-line rl-${st}"></span>` : ''}<div class="rl-step rl-${st}">
+        <span class="rl-dot">${st === 'done' ? '✓' : k + 1}</span>
+        <div><b>${esc(t(`releases_screen.step_${s}`))}</b><div class="small ${st === 'now' ? 'rl-text-accent' : 'muted'}">${esc(st === 'now' ? t('releases_screen.you_are_here') : t(`releases_screen.step_${s}_hint`))}</div></div></div>`;
+    }).join('')}</section>`;
+  }
+
+  // ---- the next release (the roadmap's milestone) ---------------------------------------------------
+
+  function versionHtml(v, { compact = false } = {}) {
+    if (!BUMPS.includes(v.bump)) {
+      return `<div class="rl-why" data-testid="rl-version-reason"><div class="rl-why-text"><b>${t('releases_screen.why_version', { version: esc(v.suggested || dash) })}</b>
+        <span>${esc(v.bump === 'first' ? t('releases_screen.reason_first') : t('releases_screen.reason_not_version', { last: v.last || '' }))}</span></div></div>`;
+    }
+    const counts = [
+      chip(`${t('releases_screen.label_breaking')} · ${v.counts.breaking}`, 'red'),
+      chip(`${t('releases_screen.label_enhancement')} · ${v.counts.enhancement}`, 'info'),
+      chip(`${t('releases_screen.label_bug')} · ${v.counts.bug}`, 'red'),
+    ].join('');
+    const path = v.alternatives.map((a) => `<span class="rl-ver${a.version === v.suggested ? ' on' : ''}">${esc(a.version)} ${esc(t(`releases_screen.bump_${a.bump}`))}</span>`).join('');
+    const other = v.alternatives.find((a) => a.bump === 'patch' && a.version !== v.suggested);
     return `
-      <section class="rel-next" data-testid="release-next" aria-label="${t('releases.next_release')}">
-        <div class="rel-head">
-          <b class="rel-title">${t('releases.next_release')}</b>
-          ${d.line ? `<span class="badge" title="${t('releases.the_roadmap_s_cut_line_waiting')}">${t('releases.cut_line')} ${esc(d.line.name)}</span>` : ''}
-          <span class="muted small">${esc(what.join(' · '))}${n.since ? ` ${t('releases.since_date', { date: esc(dateOf(n.since)) })}` : ''}</span>
+      <div class="rl-why" data-testid="rl-version-reason">
+        <div class="rl-why-text"><b>${t('releases_screen.why_version', { version: esc(v.suggested) })}</b>
+          <span>${esc(v.reason && window.ReleaseVersion ? ReleaseVersion.reasonText(v.reason) : t(`releases_screen.reason_${v.bump}`, { enhancement: v.counts.enhancement, bug: v.counts.bug, last: v.last }))}</span>
+          ${compact ? '' : `<div class="muted small">${v.decidedBy.length ? t('releases_screen.reason_rule', { issues: esc(v.decidedBy.map((n) => `#${n}`).join(', ')) }) : t('releases_screen.reason_rule_plain')}</div>`}
+          ${!compact && v.named && v.named !== v.suggested ? `<div class="small rl-text-yellow" data-testid="rl-roadmap-name">${t('releases_screen.roadmap_named', { named: esc(v.named), suggested: esc(v.suggested) })}</div>` : ''}</div>
+        ${compact ? '' : `<div class="rl-path mono"><span class="rl-ver">${esc(v.last)}</span><span class="muted">→</span>${path}</div>
+        <div class="rl-row rl-wrap rl-full">${counts}<span class="spacer"></span>${v.named && v.named !== v.suggested ? `<button type="button" class="btn sm ghost" data-rl-use-version="${esc(v.suggested)}">${t('releases_screen.use_anyway', { version: esc(v.suggested) })}</button>` : ''}${other ? `<button type="button" class="btn sm ghost" data-rl-use-version="${esc(other.version)}">${t('releases_screen.use_anyway', { version: esc(other.version) })}</button>` : ''}</div>`}
+      </div>`;
+  }
+
+  function issuesTableHtml(n) {
+    const kinds = ['bug', 'enhancement'].map((k) => ({ k, count: n.issues.filter((i) => i.kind === k).length })).filter((x) => x.count);
+    const shown = n.issues.filter((i) => lab.filter === 'all' || i.kind === lab.filter);
+    const filterBtn = (id, label) => `<button type="button" class="btn sm${lab.filter === id ? ' rl-on' : ' ghost'}" data-rl-filter="${id}" aria-pressed="${lab.filter === id}">${label}</button>`;
+    return `
+      <div class="rl-row rl-wrap">${filterBtn('all', t('releases_screen.filter_all', { count: n.issues.length }))}
+        ${kinds.map(({ k, count }) => filterBtn(k, `<span class="rl-swatch rl-bg-${KIND_TONE[k]}"></span>${esc(t(`releases_screen.filter_${k}`, { count }))}`)).join('')}</div>
+      <div class="rl-table" data-testid="rl-next-issues">
+        <div class="rl-tr rl-th"><span>${t('releases_screen.col_issue')}</span><span>${t('releases_screen.col_title')}</span><span>${t('releases_screen.col_area')}</span><span class="rl-num">${t('releases_screen.col_cost')}</span></div>
+        ${shown.map((i) => `<div class="rl-tr"><span class="mono muted">#${esc(i.number)}</span>
+          <span class="rl-ellipsis" title="${esc(i.title)}">${chip(esc(t(`releases_screen.kind_${i.kind}`)), KIND_TONE[i.kind])} ${esc(i.title)}</span>
+          <span class="rl-row">${i.area ? chip(esc(i.area)) : ''}${i.complexity != null && i.impact != null ? chip(esc(t('releases_screen.weight', { complexity: i.complexity, impact: i.impact }))) : ''}</span>
+          <span class="mono rl-num">${i.cost == null ? dash : money(i.cost)}</span></div>`).join('')}
+        ${shown.length ? '' : `<div class="rl-tr"><span></span><span class="muted">${t('releases_screen.no_issue_yet')}</span><span></span><span></span></div>`}
+      </div>`;
+  }
+
+  function notesHtml(n) {
+    const tab = (id, label) => `<button type="button" class="btn sm${lab.notesTab === id ? ' rl-on' : ' ghost'}" data-rl-notes-tab="${id}" aria-pressed="${lab.notesTab === id}">${label}</button>`;
+    return `
+      <div class="rl-notes">
+        <div class="rl-row"><b>${t('releases_screen.release_notes')}</b><span class="spacer"></span>
+          ${tab('preview', t('releases_screen.preview'))}${tab('edit', t('releases_screen.edit'))}${mockBtn(t('releases_screen.regenerate'), 'regenerate-notes', 'ghost')}</div>
+        ${lab.notesTab === 'edit'
+          ? `<textarea id="rel-notes" class="rl-notes-edit" data-testid="release-notes" rows="9" spellcheck="true" aria-label="${t('releases_screen.release_notes')}">${esc(n.notes.markdown)}</textarea>`
+          : `<div class="rl-notes-preview md md-compact" data-testid="rl-notes-preview">${markdownHtml(n.notes.markdown)}</div>`}
+        <div class="muted small">${t('releases_screen.notes_hint')}</div>
+      </div>`;
+  }
+
+  function readinessHtml(n) {
+    const max = Math.max(...n.runs.map((r) => r.cost), 0.01);
+    return `
+      <aside class="rl-ready" aria-label="${t('releases_screen.ready_title')}">
+        <div class="rl-lbl">${t('releases_screen.ready_title')}</div>
+        <ul class="rl-checks">${n.readiness.map((r) => `<li><span class="${r.ok ? 'rl-text-green' : 'rl-text-yellow'}" aria-hidden="true">${r.ok ? '✔' : '●'}</span>
+          <div>${esc(t(`releases_screen.ready_${r.id}`, r.params || {}))}<div class="muted small">${esc(t(`releases_screen.ready_${r.id}_hint`, r.params || {}))}</div></div></li>`).join('')}</ul>
+        <div class="rl-sep"></div>
+        <div class="rl-lbl">${t('releases_screen.cost_per_run')}</div>
+        <div class="rl-costs">${n.runs.map((r) => `<div class="rl-cost"><span class="mono muted" title="${esc(r.runId || '')}">${r.issue != null ? `#${esc(r.issue)}` : dash}</span>${bar(pct(r.cost, max), 'accent')}<span class="mono rl-num">${money(r.cost)}</span></div>`).join('')}</div>
+        <span class="spacer-v"></span>
+        ${lab.data?.run ? `<span class="rl-chip rl-info rl-lg rl-center" data-testid="rl-release-run">${lab.data.run.waiting ? t('releases_screen.waiting_ship') : t('releases_screen.release_run_live')}</span>
+        ${mockBtn(t('releases_screen.open_run'), 'open-run', 'primary rl-block', lab.data.run.runId)}`
+        : `<label class="check small sim-only"><input type="checkbox" id="rel-simulate"${state.simulationOnly ? ' checked' : ''} title="${t('releases.developer_mode_the_run_is_simulated')}" /><span>${t('releases_screen.simulated')}</span></label>
+        ${mockBtn(t('releases_screen.run_checks'), 'run-checks', 'primary rl-block')}`}
+        <div class="muted small rl-center">${t('releases_screen.run_checks_hint')}</div>
+      </aside>`;
+  }
+
+  // the shipped releases as ReleaseName / ReleaseVersion read them (newest first, as recorded)
+  const recentOf = (d) => (d.releases || []).map((r) => ({ version: r.name || r.version, date: r.date, issues: r.issueList || [], ...(r.status ? { status: r.status } : {}), ...(r.product ? { product: r.product } : {}) }));
+
+  function milestoneHtml(d) {
+    const n = d.next;
+    const m = d.flows.milestone;
+    const total = m ? m.done + m.running + m.waiting : 0;
+    return `
+      <section class="rl-card rl-next" aria-label="${t('releases_screen.next_release')}" data-testid="release-next" data-flow="milestone">
+        <div class="rl-next-main">
+          ${window.ReleaseName ? `<div class="rl-recent"><span class="rl-lbl">${t('release_version.last_releases')}</span>${window.ReleaseName.recentHtml(recentOf(d))}</div>` : ''}
+          <div class="rl-row rl-wrap"><h2>${m ? t('releases_screen.roadmap_release', { name: esc(m.name) }) : t('releases_screen.next_release')}</h2>${exampleChip(m?.example)}
+            ${n.since ? chip(t('releases_screen.since', { date: esc(dateOf(n.since)) })) : ''}<span class="spacer"></span>
+            <label class="muted small" for="rel-version">${t('releases_screen.version')}</label>
+            <input id="rel-version" class="mono rl-version" value="${esc(versionField(n.version))}" autocomplete="off" />
+            ${n.version.named && lab.version == null ? chip(t('releases_screen.named_by_roadmap'), 'info') : chip(esc(t(`releases_screen.bump_suggested_${BUMPS.includes(n.version.bump) ? n.version.bump : 'first'}`)), 'info')}
+            ${window.ReleaseName ? window.ReleaseName.suggestHtml() : ''}</div>
+          ${window.ReleaseName ? window.ReleaseName.reasonHtml('rel-version-reason') : ''}
+          ${m ? `<div class="rl-progress"><div class="rl-stack">
+            <div class="rl-bg-green" style="width:${pct(m.done, total)}%"></div><div class="rl-bg-accent" style="width:${pct(m.running, total)}%"></div></div>
+            <b>${t('releases_screen.ready_of', { done: m.done, total })}</b></div>
+          <div class="rl-row rl-wrap muted small"><span><span class="rl-swatch rl-bg-green"></span> ${t('releases_screen.legend_done', { count: m.done })}</span><span><span class="rl-swatch rl-bg-accent"></span> ${t('releases_screen.legend_running', { count: m.running })}</span><span><span class="rl-swatch rl-dim"></span> ${t('releases_screen.legend_waiting', { count: m.waiting })}</span>
+            <span class="spacer"></span>${mockBtn(t('releases_screen.open_roadmap'), 'open-roadmap', 'ghost')}</div>` : `<div class="muted small">${t('releases_screen.no_roadmap_release')}</div>`}
+          ${versionHtml(n.version)}
+          ${issuesTableHtml(n)}
+          ${notesHtml(n)}
         </div>
-        ${issuesHtml(n.issues)}
-        <div class="field">
-          <label for="rel-notes">${t('releases.release_notes')}</label>
-          <textarea id="rel-notes" data-testid="release-notes" rows="8" spellcheck="true">${esc(n.notes || '')}</textarea>
-          <div class="hint">${t('releases.generated_from_the_issues_and_runs')}</div>
+        ${readinessHtml(n)}
+      </section>`;
+  }
+
+  // ---- the other flows ---------------------------------------------------------------------------
+
+  function perMergeHtml(d) {
+    const f = d.flows.per_merge;
+    const cur = f.current ? issueById(f.current.issue) : null;
+    const steps = ['merge', 'checks', 'tag_notes', 'push'];
+    return `
+      <div class="rl-split" data-testid="rl-flow-per_merge">
+        <section class="rl-card rl-pad rl-grow2 rl-accent-border">
+          <div class="rl-row"><h2>${t('releases_screen.release_going_out')}</h2>${chip(t('releases_screen.automatic'), 'info')}<span class="spacer"></span>${exampleChip(f.example)}</div>
+          ${f.current ? `<div class="rl-going"><span class="mono rl-big">${esc(vname(f.current.version))}</span>
+            <div class="rl-min0"><div class="rl-ellipsis">${t('releases_screen.merge_of', { issue: `#${esc(f.current.issue)}` })} ${esc(cur?.title || '')}</div>
+            <div class="muted small">${esc(t(`releases_screen.merge_bump_${f.current.bump}`))}</div></div></div>
+          <div class="rl-row rl-wrap">${steps.map((s, k) => `<span class="rl-mini ${k < 1 ? 'done' : k === 1 ? 'now' : ''}">${k < 1 ? '✔' : ''} ${esc(t(`releases_screen.step_${s}`))}${k === 1 ? ` <span class="muted small">${t('releases_screen.unit_progress', { pct: f.current.unitProgress })}</span>` : ''}</span>`).join('')}</div>
+          ${bar(38, 'accent')}` : `<div class="rl-empty-time"><b>${t('releases_screen.nothing_going_out')}</b><div class="muted small">${t('releases_screen.nothing_going_out_hint')}</div></div>`}
+          <div class="rl-row rl-wrap">${mockBtn(t('releases_screen.open_run'), 'open-run')}${mockBtn(t('releases_screen.edit_notes_before_tag'), 'edit-notes')}<span class="spacer"></span><span class="muted small">${t('releases_screen.failure_waits')}</span></div>
+        </section>
+        <aside class="rl-card rl-pad rl-grow1">
+          <div class="rl-lbl">${t('releases_screen.queue_title')}</div>
+          <div class="rl-table">${f.queue.map((q) => `<div class="rl-tr rl-tr3"><span class="mono muted">#${esc(q.issue)}</span><span class="rl-ellipsis">${esc(issueById(q.issue)?.title || '')}</span>${q.version ? chip(esc(vname(q.version))) : ''}</div>`).join('') || `<div class="rl-tr rl-tr3"><span></span><span class="muted">${t('releases_screen.no_issue_yet')}</span><span></span></div>`}</div>
+          <span class="spacer-v"></span>
+          <label class="check rl-box"><input type="checkbox" data-rl-toggle="toggle-auto"${f.auto ? ' checked' : ''} /><span>${t('releases_screen.auto_on')}</span></label>
+          <div class="muted small">${t('releases_screen.auto_hint')}</div>
+        </aside>
+      </div>
+      <section class="rl-card rl-pad rl-row rl-wrap rl-gap-lg">
+        <div><div class="rl-lbl">${t('releases_screen.today')}</div><div class="rl-kpi-value">${f.stats.today == null ? dash : num(f.stats.today)}</div></div>
+        <div><div class="rl-lbl">${t('releases_screen.merge_to_tag')}</div><div class="rl-kpi-value">${esc(f.stats.mergeToTag ?? dash)}</div></div>
+        <div><div class="rl-lbl">${t('releases_screen.blocked_checks')}</div><div class="rl-kpi-value">${esc(f.stats.blocked ?? dash)}</div></div>
+        <span class="spacer"></span><span class="muted small rl-narrow">${t('releases_screen.per_merge_note')}</span>
+      </section>`;
+  }
+
+  function trainHtml(d) {
+    const f = d.flows.train;
+    const n = d.next;
+    return `
+      <section class="rl-card rl-next" data-testid="rl-flow-train">
+        <div class="rl-train-side">
+          <div class="rl-lbl">${t('releases_screen.next_train')}</div>
+          ${f.departure ? `<div class="rl-big">${esc(dateOf(f.departure))}</div>` : `<div class="rl-empty-time"><b>${t('releases_screen.no_departure')}</b><div class="muted small">${t('releases_screen.no_departure_hint')}</div></div>`}
+          <div class="muted small">${f.closesBeforeHours == null ? t('releases_screen.boarding_not_set') : t('releases_screen.boarding_closes', { hours: f.closesBeforeHours })}</div>
+          <div class="rl-row"><span class="mono rl-big2">${esc(vname(n.version.named || n.version.suggested))}</span>${chip(esc(t(`releases_screen.bump_suggested_${BUMPS.includes(n.version.bump) ? n.version.bump : 'first'}`)), 'info')}</div>
+          <span class="spacer-v"></span>
+          <label class="check small"><input type="checkbox" data-rl-toggle="toggle-depart" disabled /><span>${t('releases_screen.depart_on_time')}</span></label>
+          ${mockBtn(t('releases_screen.depart_now'), 'depart-now', 'rl-block')}
+          ${mockBtn(t('releases_screen.cancel_train'), 'cancel-train', 'rl-block')}
         </div>
-        <div class="rel-actions">
-          <div class="field rel-version-field">
-            ${window.ReleaseName.recentHtml(d.releases)}
-            <label for="rel-version">${t('releases.version')}</label>
-            <div class="rel-version-row">
-              <input type="text" id="rel-version" value="${esc(version)}" placeholder="${t('releases.version_placeholder')}" autocomplete="off"${d.run ? ' disabled' : ''} />
-              ${d.run ? '' : window.ReleaseName.suggestHtml()}
-            </div>
-            ${window.ReleaseName.reasonHtml('rel-version-reason')}
-          </div>
-          <span class="spacer"></span>
-          ${going}
+        <div class="rl-next-main">
+          <div class="rl-row"><h2>${t('releases_screen.boarded')}</h2>${chip(`${t('releases_screen.issues_count', { count: n.issues.length })} · ${money(n.cost)}`)}</div>
+          <div class="rl-table">${n.issues.map((i) => `<div class="rl-tr rl-tr3"><span class="mono muted">#${esc(i.number)}</span><span class="rl-ellipsis">${esc(i.title)}</span>${mockBtn(t('releases_screen.unboard'), 'unboard')}</div>`).join('')}</div>
+          <div class="rl-row"><h3 class="rl-text-yellow">${t('releases_screen.may_miss')}</h3>${exampleChip(f.example)}</div>
+          ${f.atRisk.length ? `<div class="rl-table rl-warn-border">${f.atRisk.map((r) => `<div class="rl-tr rl-tr3"><span class="mono muted">#${esc(r.number ?? dash)}</span><span class="rl-ellipsis muted">${esc(t(`releases_screen.at_risk_${r.state}`))}</span><span class="small rl-text-yellow">${esc(t(`releases_screen.at_risk_${r.state}_hint`))}</span></div>`).join('')}</div>` : `<div class="muted small">${t('releases_screen.none_at_risk')}</div>`}
+          <div class="muted small">${t('releases_screen.next_train_after')}</div>
         </div>
       </section>`;
   }
 
-  // #489: the release candidates since the last stable (an rc per merge into main), newest first,
-  // each with its run, its issues, "Hold" and "Promote to stable"
-  function candidatesHtml(d) {
-    const list = d.candidates || [];
-    if (!list.length) return '';
-    const row = (c, k) => {
-      const held = !!c.held;
-      return `
-      <article class="rel-row rel-candidate" data-testid="release-candidate" data-held="${held}">
-        <div class="rel-head">
-          <b class="rel-title mono"${c.commit ? ` title="${esc(t('releases.commit_sha', { sha: String(c.commit).slice(0, 8) }))}"` : ''}>${esc(c.tag)}</b>
-          ${held ? `<span class="badge warn" title="${t('releases.held_tip')}">${t('releases.held')}</span>` : ''}
-          <span class="muted small">${c.date ? esc(dateOf(c.date)) : ''}</span>
-          <span class="spacer"></span>
-          ${c.runId ? `<button type="button" class="btn sm ghost mono" data-rel-run="${esc(c.runId)}" title="${t('releases.open_the_run')}">${esc(c.runId)}</button>` : ''}
-          <button type="button" class="btn sm" data-testid="hold-candidate" data-tag="${esc(c.tag)}" data-held="${held}" title="${held ? '' : t('releases.hold_tip')}">${held ? t('releases.take_off_hold') : t('releases.hold')}</button>
-          <button type="button" class="btn sm${k === 0 ? ' primary' : ''}" data-testid="promote-to-stable" data-tag="${esc(c.tag)}" data-commit="${esc(c.commit || '')}">${t('releases.promote_to_stable')}</button>
-        </div>
-        ${issuesHtml(c.issues)}
-      </article>`;
-    };
+  function rcHtml(d) {
+    const f = d.flows.rc_stable;
+    const v = d.next.version;
+    const newest = f.candidates.find((c) => c.newest) || f.candidates[0];
+    const mark = (ok, failed) => (ok == null ? dash : ok ? '✔' : `✖${failed ? ` ${t('releases_screen.failures', { count: failed })}` : ''}`);
+    const tests = (c) => `${t('releases_screen.unit')} ${mark(c.unit)} · ${t('releases_screen.e2e')} ${mark(c.e2e, c.e2eFailed)}`;
+    if (!newest) {
+      return `<section class="rl-card rl-pad rl-accent-border" data-testid="rl-flow-rc_stable">
+        <div class="rl-row rl-wrap"><h2>${t('releases_screen.candidates_since', { version: esc(d.stable?.version || dash) })}</h2></div>
+        <div class="rl-empty-time"><b>${t('releases_screen.no_candidates')}</b><div class="muted small">${t('releases_screen.no_candidates_hint')}</div></div></section>`;
+    }
     return `
-      <h2 class="rel-list-title">${t('releases.candidates')}</h2>
-      <p class="muted small">${t('releases.candidates_hint')}</p>
-      <div class="rel-list" data-testid="release-candidates">${list.map(row).join('')}</div>`;
+      <section class="rl-card rl-pad rl-accent-border" data-testid="rl-flow-rc_stable">
+        <div class="rl-row rl-wrap"><h2>${t('releases_screen.candidates_since', { version: esc(d.stable?.version || dash) })}</h2>${exampleChip(f.example)}<span class="spacer"></span><span class="muted small">${t('releases_screen.night_train_promotes')}</span></div>
+        <div class="rl-rcs" data-testid="release-candidates">${f.candidates.map((c) => `<div class="rl-rc${c.newest ? ' newest' : ''}${c.held ? ' held' : ''}" data-testid="release-candidate" data-held="${!!c.held}">
+          <div class="rl-row"><b class="mono"${c.commit ? ` title="${esc(t('releases.commit_sha', { sha: String(c.commit).slice(0, 8) }))}"` : ''}>${esc(c.tag)}</b>${c.newest ? chip(t('releases_screen.newest'), 'green') : ''}${c.held ? `<span class="rl-chip rl-yellow" title="${t('releases.held_tip')}">${t('releases_screen.held')}</span>` : ''}</div>
+          <div class="muted small">${esc(c.issues.map((n) => `#${n}`).join(' '))} · ${tests(c)}</div>
+          <div class="rl-row rl-wrap">
+            ${c.runId ? `<button type="button" class="btn sm ghost mono" data-rl-action="open-run" data-rl-arg="${esc(c.runId)}" title="${t('releases_screen.open_run')}">${esc(c.runId)}</button>` : ''}
+            <button type="button" class="btn sm" data-testid="hold-candidate" data-rl-action="hold" data-rl-arg="${esc(c.tag)}" data-tag="${esc(c.tag)}" data-held="${!!c.held}"${c.held ? '' : ` title="${t('releases.hold_tip')}"`}>${c.held ? t('releases_screen.take_off_hold') : t('releases_screen.hold')}</button>
+            <button type="button" class="btn sm${c.newest ? ' primary' : ''}" data-testid="promote-to-stable" data-rl-action="promote" data-rl-arg="${esc(c.tag)}" data-tag="${esc(c.tag)}" data-commit="${esc(c.commit || '')}">${t('releases_screen.promote')}</button>
+          </div></div>`).join('')}</div>
+        <div class="rl-split">
+          <div class="rl-box rl-grow2">
+            <div class="rl-row"><b class="mono">${esc(newest.tag)}</b><span class="spacer"></span>${newest.runId || lab.data?.mock ? mockBtn(t('releases_screen.open_run'), 'open-run', '', newest.runId || '') : ''}</div>
+            <div class="muted small">${t('releases_screen.rc_carries', { version: esc(d.stable?.version || dash), count: newest.issues.length })}</div>
+            <div class="rl-row rl-wrap">${newest.issues.map((n) => chip(`#${esc(n)}`)).join('')}</div>
+          </div>
+          <div class="rl-box rl-grow1 rl-soft">
+            <div class="rl-lbl">${t('releases_screen.on_promote')}</div>
+            <div class="rl-row mono"><span class="muted">${esc(newest.tag)}</span><span class="muted">→</span><b class="rl-big2">${esc(vname(newest.stable || d.promoteVersion || v.suggested))}</b></div>
+            ${vname(newest.stable || d.promoteVersion || v.suggested) === vname(v.suggested) ? versionHtml(v, { compact: true }) : `<div class="muted small">${t('releases_screen.stable_from_candidates')}</div>`}
+            <div class="muted small">${t('releases_screen.promote_tag_only')}</div>
+          </div>
+        </div>
+      </section>`;
   }
 
-  // #489: the promotion's dialog: the stable version suggested for the candidate, editable; a refusal
-  // stays in the dialog (promote-error) with the version kept
-  function openPromote(btn) {
-    const c = (rel.data?.candidates || []).find((x) => x.tag === btn.dataset.tag);
-    rel.promote = { tag: btn.dataset.tag, commit: btn.dataset.commit || c?.commit || '' };
-    $('#rel-promote-title').textContent = t('releases.promote_title', { rc: rel.promote.tag });
-    $('#rel-promote-text').textContent = t('releases.promote_dialog_text', { commit: String(rel.promote.commit).slice(0, 8) });
-    $('#rel-promote-version').value = c?.stable || rel.data?.stable?.version || '';
+  const FLOW_HTML = { milestone: milestoneHtml, per_merge: perMergeHtml, train: trainHtml, rc_stable: rcHtml };
+
+  // ---- shipped releases --------------------------------------------------------------------------
+
+  // a suite's result: its counts when recorded; only 'pass' is green, a suite that did not run is neutral
+  const suiteFailed = (x) => !!x && (x.failed > 0 || ['fail', 'broken', 'blocked'].includes(x.status));
+  const suiteMark = (x) => (x.status === 'not_run' ? dash : x.status && x.status !== 'pass' && !x.failed ? '✖' : '✔');
+  const suiteText = (x) => `${x.passed != null ? `${num(x.passed)} ` : ''}${suiteMark(x)}${x.failed ? ` · ${t('releases_screen.failures', { count: x.failed })}` : ''}`;
+
+  function testsChips(r) {
+    const s = (name, x) => (x ? chip(`${name} ${suiteText(x)}`, suiteFailed(x) ? 'yellow' : x.status === 'not_run' ? '' : 'green') : '');
+    return `${s(t('releases_screen.unit'), r.tests?.unit)}${s(t('releases_screen.e2e'), r.tests?.e2e)}`;
+  }
+
+  function stackHtml(parts) {
+    const total = parts.reduce((a, p) => a + p.count, 0);
+    return `<div class="rl-stack">${parts.filter((p) => p.count).map((p) => `<div class="rl-bg-${p.tone}" style="width:${pct(p.count, total)}%"></div>`).join('')}</div>`;
+  }
+
+  // a shipped release's panel (its issues, notes or run summary), one open at a time per release
+  const panelBtn = (r, panel, label) => `<button type="button" class="btn sm${lab.open[r.id] === panel ? ' rl-on' : ''}" data-rl-panel="${esc(panel)}" data-rl-arg="${esc(r.id)}"${panel === 'summary' ? ' data-testid="release-summary-link"' : ''} aria-expanded="${lab.open[r.id] === panel}">${label}</button>`;
+  function panelHtml(r) {
+    const panel = lab.open[r.id];
+    if (panel === 'issues') {
+      return `<div class="rl-table" data-testid="rl-release-issues">${(r.issueList || []).map((i) => `<div class="rl-tr rl-tr3"><span class="mono muted">#${esc(i.number)}</span><span class="rl-ellipsis" title="${esc(i.title)}">${esc(i.title)}</span>${chip(esc(t(`releases_screen.kind_${i.kind}`)), KIND_TONE[i.kind])}</div>`).join('')}</div>`;
+    }
+    if (panel === 'notes') return `<div class="rl-notes-preview md md-compact" data-testid="rl-release-notes">${markdownHtml(r.notes || '')}</div>`;
+    if (panel === 'summary') {
+      const text = lab.summaries[r.id];
+      const error = lab.summaryErrors[r.id];
+      return `<div class="rl-notes-preview md md-compact" data-testid="release-summary">${error ? `<p class="error small">${esc(error)}</p>` : text == null ? `<p class="muted small">${t('releases.loading')}</p>` : markdownHtml(text || t('releases_screen.no_summary'))}</div>`;
+    }
+    return '';
+  }
+
+  const labelled = (r) => r.kinds.bug + r.kinds.enhancement + r.kinds.security > 0;
+
+  function releaseHtml(r) {
+    const kinds = [{ count: r.kinds.bug, tone: 'red' }, { count: r.kinds.enhancement, tone: 'info' }, { count: r.kinds.security, tone: 'orange' }];
+    const areas = r.areas.map((a, k) => ({ count: a.count, tone: AREA_TONE[k % AREA_TONE.length] }));
+    const head = `<div class="rl-row rl-wrap"><b class="rl-big2"${r.tag && r.tag !== r.name ? ` title="${esc(t('releases.tag_name', { tag: r.tag }))}"` : ''}>${esc(r.product ? r.name : vname(r.version))}</b>${r.latest ? `<span class="rl-chip rl-green" data-testid="release-latest" title="${t('releases.latest_tip')}">${t('releases_screen.latest')}</span>` : ''}
+      <span class="muted">${r.date ? esc(dateOf(r.date)) : ''}${r.commit ? ` · ${t('releases_screen.commit')} <span class="mono">${esc(String(r.commit).slice(0, 8))}</span>` : ''}</span><span class="spacer"></span>
+      ${testsChips(r)}${chip(`${t('releases_screen.runs_count', { count: r.runs })} · ${money(r.cost)}`)}</div>
+      ${r.product || r.rc ? `<div class="rl-row rl-wrap small">${r.product ? chip(esc(t('releases_screen.product_release', { product: r.product })), 'info') : ''}${r.rc ? `<span class="muted mono">${esc(t('releases.from_rc', { rc: r.rc }))}</span>` : ''}</div>` : ''}`;
+    const body = r.issues
+      ? `<div class="rl-grid3">
+          <div><div class="rl-lbl">${t('releases_screen.issues_by_kind', { count: r.issues })}</div>${labelled(r) ? `${stackHtml(kinds)}<div class="muted small">${esc(t('releases_screen.kinds_line', { bug: r.kinds.bug, enhancement: r.kinds.enhancement, security: r.kinds.security }))}</div>` : `<div class="muted small">${t('releases_screen.no_labels')}</div>`}</div>
+          <div><div class="rl-lbl">${t('releases_screen.by_area')}</div>${r.areas.length ? `${stackHtml(areas)}<div class="muted small">${esc(r.areas.map((a) => `${a.name} ${a.count}`).join(' · '))}</div>` : `<div class="muted small">${t('releases_screen.no_area_labels')}</div>`}</div>
+          <div><div class="rl-lbl">${t('releases_screen.efficiency')}</div><div>${t('releases_screen.per_issue', { cost: money(r.cost / r.issues) })}</div></div>
+        </div>`
+      : `<div class="muted">${t('releases_screen.technical_release')}</div>`;
+    return `
+      <div class="rl-tl-item">
+        <div class="rl-tl-rail"><span class="rl-tl-dot${r.latest ? ' on' : ''}"></span><span class="rl-tl-line"></span></div>
+        <article class="rl-card rl-pad rl-grow2" data-testid="release-row" data-release="${esc(r.id)}">${head}${body}
+          <div class="rl-row rl-wrap">${r.issues ? panelBtn(r, 'issues', t('releases_screen.issues_count', { count: r.issues })) : ''}${r.notes ? panelBtn(r, 'notes', t('releases_screen.notes')) : ''}${r.summary || lab.data?.mock ? panelBtn(r, 'summary', t('releases_screen.run_summary')) : ''}${r.tag ? `<button type="button" class="btn sm" data-testid="release-show-map" data-rl-action="map" data-rl-arg="${esc(r.tag)}" data-tag="${esc(r.tag)}" title="${t('releases.the_project_city_at_the_previous')}">${t('releases_screen.show_on_map')}</button>` : ''}</div>
+          ${panelHtml(r)}
+        </article>
+      </div>`;
+  }
+
+  function shippedHtml(d) {
+    const [a, b] = d.releases.filter((r) => !r.product);
+    return `
+      <section class="rl-shipped" aria-label="${t('releases_screen.shipped')}">
+        <div class="rl-row rl-wrap"><h2>${t('releases_screen.shipped')}</h2><span class="muted">${t('releases_screen.releases_count', { count: d.releases.length })}</span><span class="spacer"></span>
+          ${b ? `<button type="button" class="btn sm" data-rl-compare="${esc(b.id)}|${esc(a.id)}" data-testid="rl-open-compare">${t('releases_screen.compare_pair', { base: esc(b.version), target: esc(a.version) })}</button>`
+            : a ? `<button type="button" class="btn sm" data-rl-compare="${esc(a.id)}|${NEXT}" data-testid="rl-open-compare">${t('releases_screen.compare_next', { base: esc(a.version) })}</button>` : ''}</div>
+        <div class="rl-shipped-list" data-testid="releases-list">${d.releases.map(releaseHtml).join('') || `<div class="empty-state"><b>${t('releases_screen.no_release_yet')}</b><p class="muted">${t('releases.draw_a_cut_line_on_the')}</p></div>`}</div>
+      </section>`;
+  }
+
+  // ---- compare -----------------------------------------------------------------------------------
+
+  // a release, or the next one, as the comparison's columns read them
+  function sideOf(id) {
+    const d = lab.data;
+    if (id === NEXT) {
+      const n = d.next || { issues: [], runs: [], cost: 0, notes: { markdown: '' } };
+      const kinds = { bug: n.issues.filter((i) => i.kind === 'bug').length, enhancement: n.issues.filter((i) => i.kind === 'enhancement').length, security: 0 };
+      return { id, label: t('releases_screen.next_unreleased'), issues: n.issues.length, runs: n.runs.length, cost: n.cost, kinds, areas: [], tests: null, commit: null, code: null, notes: n.notes.markdown };
+    }
+    const r = d.releases.find((x) => x.id === id);
+    return { ...r, label: `v${r.version}` };
+  }
+
+  function compareHtml() {
+    const d = lab.data;
+    // the releases and the next one, as the app's select builds it (select.js, #383)
+    const choices = [...d.releases.map((r) => [r.id, r.product ? r.name : `${vname(r.version)} · ${dateOf(r.date)}`]), [NEXT, t('releases_screen.next_unreleased')]];
+    const pick = (id, side, value) => window.Select.markup(`id="${id}" data-rl-side="${side}"`, choices, value);
+    const a = sideOf(lab.base);
+    const b = sideOf(lab.target);
+    const delta = (x, y, fmt = num) => (x == null || y == null ? '—' : `${y - x >= 0 ? '+' : '−'}${fmt(Math.abs(y - x))}`);
+    const testCell = (s) => (s ? suiteText(s) : dash);
+    const rows = [
+      ['issues', num(a.issues), num(b.issues), delta(a.issues, b.issues)],
+      ['runs', num(a.runs), num(b.runs), delta(a.runs, b.runs)],
+      ['cost', money(a.cost), money(b.cost), delta(a.cost, b.cost, money)],
+      ['cost_per_issue', a.issues ? money(a.cost / a.issues) : '—', b.issues ? money(b.cost / b.issues) : '—', '—'],
+      ['unit', testCell(a.tests?.unit), testCell(b.tests?.unit), delta(a.tests?.unit?.passed, b.tests?.unit?.passed)],
+      ['e2e', testCell(a.tests?.e2e), testCell(b.tests?.e2e), delta(a.tests?.e2e?.passed, b.tests?.e2e?.passed)],
+      ['commit', a.commit ? String(a.commit).slice(0, 8) : '—', b.commit ? String(b.commit).slice(0, 8) : '—', ''],
+    ];
+    // a release's code is against the release before it: shown only when the base is that one
+    const mains = d.releases.filter((r) => !r.product);
+    const at = (id) => mains.findIndex((r) => r.id === id);
+    const code = b.id !== NEXT && a.id !== NEXT && at(a.id) === at(b.id) + 1 ? b.code : null;
+    const kindsStack = (s) => stackHtml([{ count: s.kinds.bug, tone: 'red' }, { count: s.kinds.enhancement, tone: 'info' }, { count: s.kinds.security, tone: 'orange' }]);
+    return `
+      <div class="rl-compare" data-testid="rl-compare">
+        <button type="button" class="btn sm ghost rl-back" data-rl-back>${t('releases_screen.back')}</button>
+        <div class="rl-row rl-wrap rl-end">
+          <div class="rl-grow1"><h1>${t('releases_screen.compare_title')}</h1><p class="muted small">${t('releases_screen.compare_subtitle')}</p></div>
+          <div class="field"><label for="rel-base">${t('releases_screen.base')}</label>${pick('rel-base', 'base', lab.base)}</div>
+          <button type="button" class="btn sm" data-rl-swap aria-label="${t('releases_screen.swap')}" title="${t('releases_screen.swap')}">⇄</button>
+          <div class="field"><label for="rel-target">${t('releases_screen.target')}</label>${pick('rel-target', 'target', lab.target)}</div>
+        </div>
+        <section class="rl-card rl-table rl-cmp" data-testid="rl-compare-table">
+          <div class="rl-tr rl-th"><span>${t('releases_screen.indicator')}</span><span>${esc(a.label)}</span><span>${esc(b.label)}</span><span class="rl-num">${t('releases_screen.difference')}</span></div>
+          ${rows.map(([k, x, y, z]) => `<div class="rl-tr"><span class="muted">${esc(t(`releases_screen.cmp_${k}`))}</span><span>${esc(x)}</span><span>${esc(y)}</span><span class="rl-num muted">${esc(z)}</span></div>`).join('')}
+        </section>
+        <div class="rl-split">
+          <section class="rl-card rl-pad rl-grow1"><h3>${t('releases_screen.scope')}</h3>
+            ${[a, b].map((s) => `<div><div class="rl-row small"><span class="mono">${esc(s.label)}</span><span class="spacer"></span><span class="muted">${!s.issues ? t('releases_screen.no_issues') : labelled(s) ? esc(t('releases_screen.kinds_line', s.kinds)) : t('releases_screen.no_labels')}</span></div>${s.issues && labelled(s) ? kindsStack(s) : '<div class="rl-stack rl-empty-stack"></div>'}</div>`).join('')}
+          </section>
+          <section class="rl-card rl-pad rl-grow1"><h3>${t('releases_screen.code_between', { base: esc(a.label), target: esc(b.label) })}</h3>
+            ${code ? `<div class="rl-grid3">
+              <div class="rl-soft rl-box"><div class="rl-lbl">${t('releases_screen.commits')}</div><div class="rl-kpi-value">${num(code.commits)}</div></div>
+              <div class="rl-soft rl-box"><div class="rl-lbl">${t('releases_screen.files')}</div><div class="rl-kpi-value">${num(code.files)}</div></div>
+              <div class="rl-soft rl-box"><div class="rl-lbl">${t('releases_screen.lines')}</div><div class="rl-kpi-value"><span class="rl-text-green">+${num(code.added)}</span> <span class="rl-text-red">−${num(code.removed)}</span></div></div></div>
+              <div class="rl-lbl">${t('releases_screen.files_by_folder')}</div>
+              <div class="rl-costs">${code.folders.map((f) => `<div class="rl-cost rl-cost-wide"><span class="mono muted rl-ellipsis">${esc(f.path)}</span>${bar(pct(f.share, code.folders[0].share), 'accent')}<span class="mono rl-num">${esc(String(f.share))}%</span></div>`).join('')}</div>`
+              : `<div class="muted">${t('releases_screen.code_unknown')}</div>`}
+            ${b.tag ? mockBtn(t('releases_screen.open_on_map'), 'map', '', `${b.tag}|${a.tag || ''}`) : ''}
+          </section>
+        </div>
+        <section class="rl-split">${[a, b].map((s) => `<div class="rl-card rl-pad rl-grow1"><div class="rl-row"><b class="mono">${esc(s.label)}</b><span class="muted">${t('releases_screen.notes')}</span></div><div class="md md-compact">${markdownHtml(s.notes || '')}</div></div>`).join('')}</section>
+      </div>`;
+  }
+
+  // ---- drawing and clicks ------------------------------------------------------------------------
+
+  function render() {
+    const box = $('#rel-body');
+    const d = lab.data;
+    if (!d) { box.innerHTML = `${developerOn() ? `<div class="rl-flowbar">${dataSwitchHtml()}</div>` : ''}<div class="empty-state"><b>${t('releases_screen.no_data')}</b></div>`; return; }
+    const known = (id) => id === NEXT || d.releases.some((r) => r.id === id);
+    if (lab.page === 'compare' && known(lab.base) && known(lab.target)) { box.innerHTML = compareHtml(); return; }
+    lab.page = 'main';
+    // #489: release candidates show in every flow that has some (an rc per merge into main), not only in RC → stable
+    const candidates = lab.flow !== 'rc_stable' && d.flows?.rc_stable?.candidates?.length ? rcHtml(d) : '';
+    box.innerHTML = `${headHtml(d)}${kpisHtml(d)}${stepsHtml()}${d.next ? FLOW_HTML[lab.flow](d) : `<div class="empty-state"><b>${t('releases_screen.no_project')}</b></div>`}${candidates}${shippedHtml(d)}`;
+  }
+
+  // what the screen keeps per project and source: dropped when either changes
+  function resetFor(key) {
+    if (lab.loadedKey === key) return;
+    Object.assign(lab, { loadedKey: key, open: {}, summaries: {}, summaryErrors: {}, version: null, base: null, target: null, page: 'main', filter: 'all' });
+  }
+
+  async function load() {
+    const projectId = window.CurrentProject?.get() || null;
+    const data = await source().load(projectId);
+    resetFor(`${lab.useMock ? 'mock' : 'engine'}:${data?.projectId || projectId || ''}:${data?.next?.since || ''}`);
+    return data;
+  }
+
+  async function refresh() {
+    try {
+      lab.data = await load();
+      lab.flow = (developerOn() && lab.flowPicked) || lab.data.flow;
+    } catch (e) {
+      lab.data = null;
+      showToast(t('releases_screen.no_data'), errMsg(e));
+    }
+    render();
+  }
+
+  const projectOf = () => lab.data?.projectId || null;
+  const candidateOf = (tag) => (lab.data?.flows?.rc_stable?.candidates || []).find((c) => c.tag === tag) || null;
+
+  // run the release checks: the Releases screen's start (the whole unit and E2E suites, then the Ship gate)
+  async function startChecks() {
+    const simulated = !!(/** @type {HTMLInputElement | null} */ ($('#rel-simulate')))?.checked && simulationMode();
+    const field = /** @type {HTMLInputElement | null} */ ($('#rel-version'));
+    const version = String(field ? field.value : versionField(lab.data?.next?.version || {})).trim();
+    if (!simulated && !await confirmDialog(t('releases.run_the_release_checks'), t('releases.the_whole_unit_suite_and_the'), t('releases.run'), { tone: 'primary' })) return;
+    const { runId } = await api.startRelease(projectOf(), version, simulated);
+    window.showRun(runId);
+  }
+
+  // the next release's notes as the owner edited them: saved, and the data read again without a redraw
+  // (the field stays as typed; a redraw here could swallow the click that left the field)
+  async function saveNotes(text) {
+    await api.saveReleaseNotes(projectOf(), text);
+    lab.data = await load();
+  }
+
+  // Regenerate: empty notes are generated again; edited ones are asked about first (no way back)
+  async function regenerateNotes() {
+    if (!lab.data?.next?.notes?.generated && !await confirmDialog(t('releases_screen.regenerate_title'), t('releases_screen.regenerate_text'), t('releases_screen.regenerate'))) return;
+    await api.saveReleaseNotes(projectOf(), '');
+    await refresh();
+  }
+
+  // Hold on the candidate, or off when it is held (the night's train never promotes a held one)
+  async function holdCandidate(tag) {
+    const c = candidateOf(tag);
+    await api.holdCandidate(projectOf(), tag, !c?.held);
+    await refresh();
+  }
+
+  // the promotion's dialog: the stable version suggested for the candidate, editable; a refusal stays in it
+  function openPromote(tag) {
+    const c = candidateOf(tag);
+    if (!c) return;
+    lab.promote = { tag, commit: c.commit || '' };
+    $('#rel-promote-title').textContent = t('releases.promote_title', { rc: tag });
+    $('#rel-promote-text').textContent = t('releases.promote_dialog_text', { commit: String(c.commit || '').slice(0, 8) });
+    /** @type {HTMLInputElement} */ ($('#rel-promote-version')).value = c.stable || lab.data?.promoteVersion || lab.data?.next?.version?.suggested || '';
     // the version the rc was built with (package.json's, in its tag): a promotion does not rebuild it
-    const built = (/^v?(.+)-rc\.\d+$/.exec(rel.promote.tag || '') || [])[1] || '';
+    const built = (/^v?(.+)-rc\.\d+$/.exec(tag || '') || [])[1] || '';
     $('#rel-promote-built').textContent = built ? t('releases.promote_built_as', { version: built }) : '';
     $('#rel-promote-error').textContent = '';
     $('#rel-promote-modal').classList.remove('hidden');
     $('#rel-promote-version').focus({ preventScroll: true });
   }
-
-  const closePromote = () => { $('#rel-promote-modal').classList.add('hidden'); rel.promote = null; };
-
+  const closePromote = () => { $('#rel-promote-modal').classList.add('hidden'); lab.promote = null; };
   async function confirmPromote() {
-    const version = $('#rel-promote-version').value.trim();
+    const version = /** @type {HTMLInputElement} */ ($('#rel-promote-version')).value.trim();
     if (!version) { $('#rel-promote-error').textContent = t('releases.version_needed'); return; }
-    if (!rel.promote || rel.busy) return;
-    rel.busy = true;
-    $('#rel-promote-error').textContent = '';
+    if (!lab.promote || lab.busy) return;
+    lab.busy = true;
     try {
-      rel.data = await api.promoteRelease(rel.projectId, rel.promote.commit, version);
+      await api.promoteRelease(projectOf(), lab.promote.commit, version);
       closePromote();
-      render();
+      await refresh();
     } catch (e) {
       $('#rel-promote-error').textContent = errMsg(e);
     } finally {
-      rel.busy = false;
+      lab.busy = false;
     }
   }
 
-  // #489: Hold (no confirmation: it is undone by "Take off hold") or off
-  async function hold(btn) {
-    try {
-      rel.data = btn.dataset.held === 'true'
-        ? await api.holdCandidate(rel.projectId, btn.dataset.tag, false)
-        : await api.holdCandidate(rel.projectId, btn.dataset.tag);
-      $('#rel-error').textContent = '';
-      render();
-    } catch (e) {
-      $('#rel-error').textContent = errMsg(e);
-    }
+  // the project city at a release (in colour what it changed since the tag before it, or since `from`)
+  function showMap(arg) {
+    const [to, from] = String(arg || '').split('|');
+    if (to) window.ProjectCityRelease?.showRelease(projectOf(), { to, ...(from ? { from } : {}) });
   }
 
-  // #46: `latest` is the main product's last release; one of another product (`product`) never is
-  function rowHtml(r, latest) {
-    const tests = r.tests || {};
-    const where = [r.tag && r.tag !== r.version ? t('releases.tag_name', { tag: r.tag }) : '', r.commit ? t('releases.commit_sha', { sha: String(r.commit).slice(0, 8) }) : ''].filter(Boolean).join(' · ');
-    return `
-      <article class="rel-row" data-testid="release-row">
-        <div class="rel-head">
-          <b class="rel-title"${where ? ` title="${esc(where)}"` : ''}>${esc(r.version)}</b>
-          <span class="badge rel-pass">${esc(r.status || t('releases.status_shipped'))}</span>
-          <span class="muted small">${r.date ? esc(dateOf(r.date)) : ''}</span>
-          <span class="spacer"></span>
-          ${suiteBadge('Unit', tests.unit)}${suiteBadge('E2E', tests.e2e)}
-          <span class="badge" title="${t('releases.the_runs_merged_into_this_release')}">${plural(count(r.runs), 'releases.runs_count')}</span>
-          ${r.cost != null ? `<span class="badge" title="${t('releases.what_its_runs_cost')}">${usd(r.cost)}</span>` : ''}
-          ${r.tag ? `<button type="button" class="btn sm" data-testid="release-show-map" data-tag="${esc(r.tag)}" title="${t('releases.the_project_city_at_the_previous')}">${t('releases.show_on_the_map')}</button>` : ''}
-        </div>
-        ${issuesHtml(r.issues)}
-        ${latest || r.rc ? `<div class="rel-head">
-          ${latest ? `<span class="badge rel-pass" data-testid="release-latest" title="${t('releases.latest_tip')}">${t('releases.latest')}</span>` : ''}
-          ${r.rc ? `<span class="muted small mono">${esc(t('releases.from_rc', { rc: r.rc }))}</span>` : ''}
-        </div>` : ''}
-        ${r.notes ? `<details class="rel-notes"><summary class="small muted">${t('releases.notes')}</summary><div class="md md-compact">${markdownHtml(r.notes)}</div></details>` : ''}
-        ${r.summary ? `<details class="rel-notes"><summary class="small muted" data-testid="release-summary-link" data-rel-summary="${esc(r.version)}" title="${t('releases.what_the_release_run_did_its')}">${t('releases.release_summary')}</summary>
-          <div class="md md-compact rel-summary" data-testid="release-summary"><p class="muted small">${t('releases.loading')}</p></div></details>` : ''}
-      </article>`;
-  }
+  // the engine's channels behind the buttons; one not here is something the engine does not keep yet
+  const ACTIONS = {
+    'run-checks': () => startChecks(),
+    'open-run': (arg) => { if (arg) window.showRun(arg); },
+    'regenerate-notes': () => regenerateNotes(),
+    hold: (arg) => holdCandidate(arg),
+    promote: (arg) => openPromote(arg),
+    map: (arg) => showMap(arg),
+    'open-roadmap': () => showView('roadmap'),
+  };
 
-  // #290: a release's summary, read once when its row opens it (an error can be retried)
-  async function openSummary(link) {
-    const box = link.closest('details')?.querySelector('.rel-summary');
-    if (!box || box.dataset.loaded) return;
-    box.dataset.loaded = '1';
-    try {
-      const { text } = await api.readReleaseSummary(rel.projectId, link.dataset.relSummary);
-      box.innerHTML = markdownHtml(text);
-    } catch (e) {
-      delete box.dataset.loaded;
-      box.innerHTML = `<p class="error small">${esc(errMsg(e))}</p>`;
-    }
-  }
-
-  function render() {
-    const d = rel.data;
-    const box = $('#rel-body');
-    if (!d?.next && !d?.releases?.length && !d?.candidates?.length) {
-      box.innerHTML = `<div class="empty-state"><b>${t('releases.no_project_yet')}</b><p class="muted">${t('releases.choose_or_create_a_project_in')}</p></div>`;
+  async function runAction(name, arg) {
+    if (!lab.data || lab.data.mock) {
+      await source().action(name, { projectId: projectOf(), flow: lab.flow, arg });
+      showToast(t('releases_screen.mock_action_title'), t('releases_screen.mock_action_text'));
       return;
     }
-    const latest = d.releases?.find((r) => !r.product);
-    const list = d.releases?.length
-      ? d.releases.map((r) => rowHtml(r, r === latest)).join('')
-      : `<div class="empty-state"><b>${t('releases.no_release_yet')}</b><p class="muted">${t('releases.draw_a_cut_line_on_the')}</p></div>`;
-    box.innerHTML = `${nextHtml(d)}${candidatesHtml(d)}<h2 class="rel-list-title">${t('releases.shipped')}</h2><div class="rel-list" data-testid="releases-list">${list}</div>`;
+    const act = ACTIONS[name];
+    if (!act) { showToast(t('releases_screen.not_in_engine_title'), t('releases_screen.not_in_engine_text')); return; }
+    try { await act(arg); } catch (e) { showToast(t('releases_screen.action_failed'), errMsg(e)); }
   }
 
-  async function refresh() {
-    rel.projectId = window.CurrentProject?.get() || null;
-    $('#rel-error').textContent = '';
+  // a release's panel: open, switch or close; the run summary is read when first opened (again after an error)
+  async function togglePanel(id, panel) {
+    lab.open[id] = lab.open[id] === panel ? '' : panel;
+    render();
+    const r = (lab.data?.releases || []).find((x) => x.id === id);
+    if (panel !== 'summary' || lab.open[id] !== 'summary' || lab.summaries[id] != null || !r) return;
+    delete lab.summaryErrors[id];
     try {
-      rel.data = await api.listReleases(rel.projectId);
+      lab.summaries[id] = lab.data.mock ? '' : (await api.readReleaseSummary(projectOf(), r.name || r.version)).text || '';
     } catch (e) {
-      rel.data = null;
-      $('#rel-error').textContent = errMsg(e);
+      lab.summaryErrors[id] = errMsg(e);
     }
     render();
-  }
-
-  // The notes are saved when the field is left (never on a keystroke); the field is not redrawn.
-  async function saveNotes(field) {
-    try {
-      const d = await api.saveReleaseNotes(rel.projectId, field.value);
-      rel.data = d;
-      $('#rel-error').textContent = '';
-    } catch (e) {
-      $('#rel-error').textContent = errMsg(e);
-    }
-  }
-
-  async function start() {
-    const simulated = !!$('#rel-simulate')?.checked && simulationMode();
-    const version = $('#rel-version').value.trim();
-    if (!simulated && !await confirmDialog(t('releases.run_the_release_checks'), t('releases.the_whole_unit_suite_and_the'), t('releases.run'))) return;
-    try {
-      const { runId } = await api.startRelease(rel.projectId, version, simulated);
-      window.showRun(runId);
-    } catch (e) {
-      $('#rel-error').textContent = errMsg(e);
-    }
   }
 
   registerView({
@@ -248,14 +605,7 @@
     nav: { label: 'Releases', order: 47, group: 'build', title: 'What shipped and what the next release holds: checked by the release workflow, pushed only on your Ship', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z" /><circle cx="7.5" cy="7.5" r="1.5" /></svg>' },
     markup: () => `
       <section id="view-releases" class="view hidden">
-        <div class="page-head">
-          <div>
-            <h1>${t('releases.releases')}</h1>
-            <p class="muted small">${t('releases.what_shipped_and_what_the_next')}</p>
-          </div>
-        </div>
-        <p id="rel-error" class="error small"></p>
-        <div id="rel-body" class="rel-body"></div>
+        <div id="rel-body" class="rl-body"></div>
         <div id="rel-promote-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="rel-promote-title" data-testid="promote-dialog">
           <form id="rel-promote-form" class="modal-card">
             <h3 id="rel-promote-title">${t('releases.promote_to_stable')}</h3>
@@ -278,22 +628,36 @@
       const box = $('#rel-body');
       $('#rel-promote-form').addEventListener('submit', (e) => { e.preventDefault(); confirmPromote(); });
       $('#rel-promote-cancel').addEventListener('click', closePromote);
-      box.addEventListener('change', (e) => { if (e.target.id === 'rel-notes') saveNotes(e.target); });
       box.addEventListener('click', (e) => {
-        const run = e.target.closest('[data-rel-run]');
-        const summary = e.target.closest('[data-rel-summary]');
-        const map = e.target.closest('[data-testid="release-show-map"]');
-        const holdBtn = e.target.closest('[data-testid="hold-candidate"]');
-        const promote = e.target.closest('[data-testid="promote-to-stable"]');
-        if (holdBtn) hold(holdBtn);
-        else if (promote) openPromote(promote);
-        else if (run) window.showRun(run.dataset.relRun);
-        else if (map) window.ProjectCityRelease?.showRelease(rel.projectId, { to: map.dataset.tag });
-        else if (summary) openSummary(summary);
-        else if (e.target.closest('[data-rel-start]')) start();
-        // #436: fills the version from the last release and the next one's issues; never starts it
-        else if (e.target.closest('[data-testid="suggest-version"]')) {
-          window.ReleaseName.suggest({ input: $('#rel-version'), reasonEl: $('#rel-version-reason'), releases: rel.data?.releases, issues: rel.data?.next?.issues });
+        const el = (sel) => e.target.closest(sel);
+        if (el('[data-rl-flow]')) { lab.flow = lab.flowPicked = el('[data-rl-flow]').dataset.rlFlow; lab.filter = 'all'; render(); return; }
+        if (el('[data-rl-mock]')) { lab.useMock = el('[data-rl-mock]').dataset.rlMock === '1'; lab.page = 'main'; refresh(); return; }
+        if (el('[data-rl-filter]')) { lab.filter = el('[data-rl-filter]').dataset.rlFilter; render(); return; }
+        if (el('[data-rl-notes-tab]')) { lab.notesTab = el('[data-rl-notes-tab]').dataset.rlNotesTab; render(); return; }
+        if (el('[data-testid="suggest-version"]') && window.ReleaseName && lab.data?.next) {
+          const input = /** @type {HTMLInputElement} */ ($('#rel-version'));
+          window.ReleaseName.suggest({ input, reasonEl: $('#rel-version-reason'), releases: recentOf(lab.data), issues: lab.data.next.issues });
+          lab.version = input.value;
+          return;
+        }
+        if (el('[data-rl-use-version]')) { lab.version = el('[data-rl-use-version]').dataset.rlUseVersion; render(); return; }
+        if (el('[data-rl-compare]')) { [lab.base, lab.target] = el('[data-rl-compare]').dataset.rlCompare.split('|'); lab.page = 'compare'; render(); box.scrollIntoView?.({ block: 'start' }); return; }
+        if (el('[data-rl-back]')) { lab.page = 'main'; render(); return; }
+        if (el('[data-rl-swap]')) { [lab.base, lab.target] = [lab.target, lab.base]; render(); return; }
+        if (el('[data-rl-panel]')) { togglePanel(el('[data-rl-panel]').dataset.rlArg, el('[data-rl-panel]').dataset.rlPanel); return; }
+        const action = el('[data-rl-action]');
+        if (action) runAction(action.dataset.rlAction, action.dataset.rlArg || '');
+      });
+      box.addEventListener('input', (e) => { if (e.target.id === 'rel-version') lab.version = e.target.value; });
+      box.addEventListener('change', (e) => {
+        const side = e.target.closest('[data-rl-side]');
+        if (side) { lab[side.dataset.rlSide] = side.value; render(); return; }
+        if (e.target.closest('[data-rl-toggle]')) runAction(e.target.dataset.rlToggle, '');
+        // the notes: saved by the engine when the field is left (the mock keeps them in the page)
+        if (e.target.id === 'rel-notes' && lab.data) {
+          // edited by the owner from now on: Regenerate asks first even before the save comes back
+          Object.assign(lab.data.next.notes, { markdown: e.target.value, generated: false });
+          if (!lab.data.mock) saveNotes(e.target.value).catch((err) => showToast(t('releases_screen.action_failed'), errMsg(err)));
         }
       });
     },

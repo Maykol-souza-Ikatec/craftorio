@@ -16,6 +16,8 @@
 // `promoteRelease` tags a candidate's commit as the stable release (only the tag is pushed; nothing
 // in simulation); `releaseTrain` is the night's end (packages/engine/service/channels/nightwatch.js): the last
 // candidate is promoted, proposed or held (night.decideReleaseTrain).
+// #270: `releasesOverview` is what the Releases screen draws (domains/releases/release-overview.js):
+// releases:list with the project's release flow, its roadmap's release waiting and the code between the tags.
 // #46: in a project whose repository declares products, all of it is the main product's (the one tagged
 // vX.Y.Z, releases.mainProduct): the screen and the cut line start its release. Another product's shipped
 // release is recorded apart (`product`, its tag as the version, `otherRelease`).
@@ -33,6 +35,8 @@ const { readManifest } = require('../../domains/project/project-manifest');
 const { hasE2eSuites } = require('../../domains/project/project-run-defaults');
 const projects = require('../../domains/project/projects');
 const releases = require('../../domains/releases/releases');
+const { buildOverview, readCodeBetweenTags } = require('../../domains/releases/release-overview');
+const { git } = require('../../engine/worktree');
 const roadmaps = require('../../domains/roadmap/roadmap');
 const { withReleaseVersionBack } = require('../../domains/roadmap/roadmap-release-remove');
 const runs = require('../../domains/run/runs');
@@ -107,6 +111,17 @@ module.exports = (ctx) => {
       candidates: candidatesOf(history),
       stable: releases.stableVersion({ history }),
     };
+  }
+
+  // #270: what the Releases screen draws → release-overview.js buildOverview's shape
+  async function releasesOverview({ projectId } = {}) {
+    const list = listReleases({ projectId });
+    if (!list.projectId) return buildOverview({ list: { ...list, projectId: null } });
+    const project = projects.readProject(ctx.ws.projects, idOf(projectId));
+    const shipped = list.releases.filter((r) => !r.product);
+    // the code between the newest shipped tags (release-overview.js readCodeBetweenTags; tags as refs/tags/<tag>)
+    const code = project.folder ? await readCodeBetweenTags(project.folder, shipped, git) : {};
+    return buildOverview({ list, project, roadmap: roadmaps.readRoadmap(ctx.ws.backlog, project.id), code, now: Date.now() });
   }
 
   // #489: Hold on a release candidate (the night's train never promotes it), or off. A tag that is
@@ -523,6 +538,7 @@ module.exports = (ctx) => {
     readReleaseSummary,
     recordPushCandidate,
     releaseRunStarted,
+    releasesOverview,
     releaseTrain,
     roadmapRelease,
     roadmapReleases,

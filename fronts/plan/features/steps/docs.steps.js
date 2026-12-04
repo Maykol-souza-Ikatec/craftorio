@@ -257,13 +257,29 @@ When('I click the document\'s primary action and confirm', async ({ e2e }) => {
 
 // #264 the editor's head names the folder the document really is in (the project's documents folder,
 // docs/work/ by default, intents/ in a project that keeps them there), and the current step's status badge
-// reads the status alone, without the inline YAML comment of its front matter line
+// reads the status alone, without the inline YAML comment of its front matter line. #261: the status is shown
+// in the editor's head, outside the stage steps (they keep a fixed size), so it is found in the editor.
 Then('the editor names the document\'s folder {string} and its status {string}, without the front matter\'s comment', async ({ e2e }, folder, status) => {
   const ed = editor(e2e.window);
   await expect(ed.getByTestId('doc-folder')).toHaveText(folder, { timeout: RUN_TIMEOUT });
-  const badge = ed.getByTestId('doc-stepper').getByTestId('doc-status');
+  const badge = ed.getByTestId('doc-status');
   await expect(badge).toHaveText(new RegExp(`^\\s*${escapeRe(status)}\\s*$`, 'i'));
   await expect(badge).not.toContainText('#');
+});
+
+// #261 the six stage steps keep one fixed size: the open one (aria-current="step") is as wide as the others,
+// whatever its document's status, none overlaps the next, and none holds the status badge
+Then('the document\'s six stages have the same width, the open one included', async ({ e2e }) => {
+  const steps = editor(e2e.window).getByTestId('doc-stepper').getByTestId('doc-step');
+  await expect(steps).toHaveCount(6);
+  const stepper = editor(e2e.window).getByTestId('doc-stepper');
+  await expect(stepper.locator('[aria-current="step"]')).toHaveCount(1);
+  await expect(stepper.getByTestId('doc-status')).toHaveCount(0);
+  const boxes = [];
+  for (let i = 0; i < 6; i++) boxes.push(await steps.nth(i).boundingBox());
+  const widths = boxes.map((b) => Math.round(b.width));
+  expect(Math.max(...widths) - Math.min(...widths), `step widths: ${widths.join(', ')}`).toBeLessThanOrEqual(1);
+  for (let i = 1; i < 6; i++) expect(boxes[i].x, `step ${i + 1} overlaps step ${i}`).toBeGreaterThanOrEqual(boxes[i - 1].x + boxes[i - 1].width - 1);
 });
 
 Then('the document offers {string} and {string}', async ({ e2e }, first, second) => {
