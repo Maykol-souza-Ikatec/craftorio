@@ -6370,7 +6370,7 @@
   "releases_screen.flow_per_merge": "Every merge",
   "releases_screen.flow_rc_stable": "RC → stable",
   "releases_screen.flow_train": "Release train",
-  "releases_screen.held": "on hold",
+  "releases_screen.held": "Held",
   "releases_screen.hold": "Hold",
   "releases_screen.indicator": "Indicator",
   "releases_screen.indicators": "Indicators",
