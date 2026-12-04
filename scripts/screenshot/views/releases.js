@@ -156,14 +156,30 @@ function demoReleaseRun(ws, projectId, state) {
   fs.writeFileSync(history, JSON.stringify(h, null, 2));
 }
 
-function seed({ ws, project }) {
+// #274 (--mode candidates): ten release candidates since v0.9 (#489), as the owner's multiagent-orchestrator had
+// them: one with 20 issues, one on Hold, each with its rc run
+function demoCandidates(ws, projectId) {
+  const file = path.join(ws.root, 'releases', `${projectId}.json`);
+  const h = JSON.parse(fs.readFileSync(file, 'utf8'));
+  h.candidates = Array.from({ length: 10 }, (_, i) => ({
+    tag: `v0.10.0-rc.${i + 1}`, commit: `${String(i + 1).padStart(2, '0')}c4e2a91f0d3e5a6c8b9d0e1f2a3b4c5d6e7f80`.slice(0, 40),
+    date: new Date(Date.UTC(2026, 0, 11 + i, 8, 0, 23)).toISOString(), runId: `202601${String(11 + i).padStart(2, '0')}-080023-36042d0${i}`,
+    issues: (i === 3 ? Array.from({ length: 20 }, (_, k) => 100 + k) : [20 + i, 40 + i]).map((number) => ({ number, labels: [number % 3 ? 'bug' : 'enhancement'] })),
+    ...(i === 6 ? { held: true } : {}),
+  }));
+  fs.writeFileSync(file, JSON.stringify(h, null, 2));
+}
+
+function seed({ ws, project, args }) {
   demoLocalMerge(ws, project.id);
   demoReleases(ws, project.id);
+  if (args?.mode === 'candidates') demoCandidates(ws, project.id);
 }
 
 module.exports = {
   demoLocalMerge,
   demoReleaseRun,
   demoReleases,
+  modes: ['candidates'],
   seed,
 };

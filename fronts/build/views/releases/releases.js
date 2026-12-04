@@ -17,7 +17,9 @@
 // #274: the timeline holds the project's existing releases too (its tags and platform releases, `source: imported`:
 // no runs, cost or tests, "—"; a link to the platform's release; the owner's merged PRs it shipped), shown a page at
 // a time (Show more), with Refresh (releases:overview read again with `refresh`). A fork's are its upstream's
-// ("Releases of owner/repo", read only): Run checks is off, saying why.
+// ("Releases of owner/repo", read only): Run checks is off, saying why. The release candidates (#489): the newest
+// three as cards (issues as the first few and "+N", the run as a short link), the older ones a compact list behind
+// a button; Hold on each, Promote on the newest not on hold (another one's in its "⋯" menu).
 // The flow is the project's own (its release workflow's variant), from the engine.
 // Registers itself with registerView (view-registry.js); uses app.js globals ($, esc, t, dateOf, uiLocale,
 // showToast, markdownHtml, confirmDialog, developerMode, simulationMode, showView) and window.CurrentProject,
@@ -25,8 +27,8 @@
 
 (() => {
   const NEXT = '__next__';
-  /** @type {{ data: any, flow: string | null, filter: string, notesTab: string, page: string, base: string | null, target: string | null, open: Record<string, string>, summaries: Record<string, string>, summaryErrors: Record<string, string>, promote: any, busy: boolean, version: string | null, loadedKey: string, shown: number }} */
-  const lab = { data: null, flow: null, filter: 'all', notesTab: 'preview', page: 'main', base: null, target: null, open: {}, summaries: {}, summaryErrors: {}, promote: null, busy: false, version: null, loadedKey: '', shown: 0 };
+  /** @type {{ data: any, flow: string | null, filter: string, notesTab: string, page: string, base: string | null, target: string | null, open: Record<string, string>, summaries: Record<string, string>, summaryErrors: Record<string, string>, promote: any, busy: boolean, version: string | null, loadedKey: string, shown: number, rcAll: boolean }} */
+  const lab = { data: null, flow: null, filter: 'all', notesTab: 'preview', page: 'main', base: null, target: null, open: {}, summaries: {}, summaryErrors: {}, promote: null, busy: false, version: null, loadedKey: '', shown: 0, rcAll: false };
   // #274: the releases the timeline shows at first, and each Show more adds
   const PAGE = 20;
   const source = () => window.ReleasesSource;
@@ -281,12 +283,46 @@
       </section>`;
   }
 
+  // #274: the candidates the screen shows as cards (the newest); the older ones are a compact list behind a button
+  const RC_CARDS = 3;
+  const RC_ISSUES = 6;
+  const rcMark = (ok, failed) => (ok == null ? dash : ok ? '✔' : `✖${failed ? ` ${t('releases_screen.failures', { count: failed })}` : ''}`);
+  const rcTests = (c) => `${t('releases_screen.unit')} ${rcMark(c.unit)} · ${t('releases_screen.e2e')} ${rcMark(c.e2e, c.e2eFailed)}`;
+  // the first issues and "+N" for the rest (all of them in the title)
+  const rcIssues = (c) => {
+    const all = c.issues.map((n) => `#${n}`);
+    const more = all.length - RC_ISSUES;
+    return `<span class="rl-rc-issues" title="${esc(all.join(' '))}">${esc(all.slice(0, RC_ISSUES).join(' '))}${more > 0 ? ` <span class="muted">${esc(t('releases_screen.rc_issues_more', { count: more }))}</span>` : ''}</span>`;
+  };
+  // the run as a short link (its id in the title)
+  const rcRun = (c) => (c.runId ? `<button type="button" class="btn sm ghost" data-testid="candidate-run" data-rl-action="open-run" data-rl-arg="${esc(c.runId)}" title="${esc(t('releases_screen.rc_run_tip', { runId: c.runId }))}">${t('releases_screen.rc_run')}</button>` : '');
+  const holdBtn = (c) => `<button type="button" class="btn sm" data-testid="hold-candidate" data-rl-action="hold" data-rl-arg="${esc(c.tag)}" data-tag="${esc(c.tag)}" data-held="${!!c.held}"${c.held ? '' : ` title="${t('releases.hold_tip')}"`}>${c.held ? t('releases_screen.take_off_hold') : t('releases_screen.hold')}</button>`;
+  const promoteBtn = (c, primary) => `<button type="button" class="btn sm${primary ? ' primary' : ''}" data-testid="promote-to-stable" data-rl-action="promote" data-rl-arg="${esc(c.tag)}" data-tag="${esc(c.tag)}" data-commit="${esc(c.commit || '')}">${t('releases_screen.promote')}</button>`;
+  // Promote: on the candidate the night train would promote (the newest not on hold); another one's in its menu
+  const rcActions = (c, target) => `${rcRun(c)}${holdBtn(c)}${c === target ? promoteBtn(c, true)
+    : `<details class="rl-rc-more"><summary class="btn sm ghost" aria-label="${esc(t('releases_screen.rc_more_actions'))}" title="${esc(t('releases_screen.rc_more_actions'))}">⋯</summary><div class="rl-rc-menu">${promoteBtn(c, false)}</div></details>`}`;
+  const rcAttrs = (c) => `data-testid="release-candidate" data-held="${!!c.held}" data-tag="${esc(c.tag)}"`;
+  const rcTag = (c) => `<b class="mono rl-rc-tag"${c.commit ? ` title="${esc(t('releases.commit_sha', { sha: String(c.commit).slice(0, 8) }))}"` : ''}>${esc(c.tag)}</b>`;
+  // (spaces between the tag, the chips and the rest: a text match reads the tag as a word)
+  const rcChips = (c) => `${c.newest ? chip(t('releases_screen.newest'), 'green') : ''} ${c.held ? `<span class="rl-chip rl-yellow" title="${t('releases.held_tip')}">${t('releases_screen.held')}</span>` : ''}`;
+  function rcCard(c, target) {
+    return `<div class="rl-rc${c.newest ? ' newest' : ''}${c.held ? ' held' : ''}" ${rcAttrs(c)}>
+      <div class="rl-rc-head">${rcTag(c)} <span class="rl-row">${rcChips(c)}</span></div>
+      <div class="muted small">${c.date ? esc(dateOf(c.date)) : ''}</div>
+      <div class="small">${rcIssues(c)}</div>
+      <div class="muted small">${rcTests(c)}</div>
+      <div class="rl-row rl-wrap rl-rc-actions">${rcActions(c, target)}</div></div>`;
+  }
+  function rcRow(c, target) {
+    return `<div class="rl-rc-row${c.held ? ' held' : ''}" ${rcAttrs(c)}>${rcTag(c)} <span class="muted small">${c.date ? esc(dateOf(c.date)) : ''}</span>
+      <span class="small rl-ellipsis">${rcIssues(c)}</span><span class="rl-row">${rcChips(c)}</span><span class="rl-row rl-rc-actions">${rcActions(c, target)}</span></div>`;
+  }
+
   function rcHtml(d) {
     const f = d.flows.rc_stable;
     const v = d.next.version;
-    const newest = f.candidates.find((c) => c.newest) || f.candidates[0];
-    const mark = (ok, failed) => (ok == null ? dash : ok ? '✔' : `✖${failed ? ` ${t('releases_screen.failures', { count: failed })}` : ''}`);
-    const tests = (c) => `${t('releases_screen.unit')} ${mark(c.unit)} · ${t('releases_screen.e2e')} ${mark(c.e2e, c.e2eFailed)}`;
+    // the candidate a promotion is about: the newest not on hold (as the night train), else the newest
+    const newest = f.candidates.find((c) => !c.held) || f.candidates[0];
     if (!newest) {
       return `<section class="rl-card rl-pad rl-accent-border" data-testid="rl-flow-rc_stable">
         <div class="rl-row rl-wrap"><h2>${t('releases_screen.candidates_since', { version: esc(d.stable?.version || dash) })}</h2></div>
@@ -295,14 +331,11 @@
     return `
       <section class="rl-card rl-pad rl-accent-border" data-testid="rl-flow-rc_stable">
         <div class="rl-row rl-wrap"><h2>${t('releases_screen.candidates_since', { version: esc(d.stable?.version || dash) })}</h2><span class="spacer"></span><span class="muted small">${t('releases_screen.night_train_promotes')}</span></div>
-        <div class="rl-rcs" data-testid="release-candidates">${f.candidates.map((c) => `<div class="rl-rc${c.newest ? ' newest' : ''}${c.held ? ' held' : ''}" data-testid="release-candidate" data-held="${!!c.held}">
-          <div class="rl-row"><b class="mono"${c.commit ? ` title="${esc(t('releases.commit_sha', { sha: String(c.commit).slice(0, 8) }))}"` : ''}>${esc(c.tag)}</b> ${c.newest ? chip(t('releases_screen.newest'), 'green') : ''} ${c.held ? `<span class="rl-chip rl-yellow" title="${t('releases.held_tip')}">${t('releases_screen.held')}</span>` : ''}</div>
-          <div class="muted small">${esc(c.issues.map((n) => `#${n}`).join(' '))} · ${tests(c)}</div>
-          <div class="rl-row rl-wrap">
-            ${c.runId ? `<button type="button" class="btn sm ghost mono" data-rl-action="open-run" data-rl-arg="${esc(c.runId)}" title="${t('releases_screen.open_run')}">${esc(c.runId)}</button>` : ''}
-            <button type="button" class="btn sm" data-testid="hold-candidate" data-rl-action="hold" data-rl-arg="${esc(c.tag)}" data-tag="${esc(c.tag)}" data-held="${!!c.held}"${c.held ? '' : ` title="${t('releases.hold_tip')}"`}>${c.held ? t('releases_screen.take_off_hold') : t('releases_screen.hold')}</button>
-            <button type="button" class="btn sm${c.newest ? ' primary' : ''}" data-testid="promote-to-stable" data-rl-action="promote" data-rl-arg="${esc(c.tag)}" data-tag="${esc(c.tag)}" data-commit="${esc(c.commit || '')}">${t('releases_screen.promote')}</button>
-          </div></div>`).join('')}</div>
+        <div data-testid="release-candidates">
+          <div class="rl-rcs">${f.candidates.slice(0, RC_CARDS).map((c) => rcCard(c, newest)).join('')}</div>
+          ${f.candidates.length > RC_CARDS ? `${lab.rcAll ? `<div class="rl-rc-list" data-testid="rl-older-candidates">${f.candidates.slice(RC_CARDS).map((c) => rcRow(c, newest)).join('')}</div>` : ''}
+            <button type="button" class="btn sm ghost" data-rl-rc-all data-testid="rl-older-candidates-toggle" aria-expanded="${!!lab.rcAll}">${esc(t(lab.rcAll ? 'releases_screen.rc_hide_older' : 'releases_screen.rc_show_older', { count: f.candidates.length - RC_CARDS }))}</button>` : ''}
+        </div>
         <div class="rl-split">
           <div class="rl-box rl-grow2">
             <div class="rl-row"><b class="mono">${esc(newest.tag)}</b><span class="spacer"></span>${newest.runId ? actBtn(t('releases_screen.open_run'), 'open-run', '', newest.runId || '') : ''}</div>
@@ -680,6 +713,7 @@
         if (el('[data-rl-compare]')) { [lab.base, lab.target] = el('[data-rl-compare]').dataset.rlCompare.split('|'); lab.page = 'compare'; render(); box.scrollIntoView?.({ block: 'start' }); return; }
         if (el('[data-rl-back]')) { lab.page = 'main'; render(); return; }
         if (el('[data-rl-more]')) { lab.shown = (lab.shown || PAGE) + PAGE; render(); return; }
+        if (el('[data-rl-rc-all]')) { lab.rcAll = !lab.rcAll; render(); return; }
         if (el('[data-rl-swap]')) { [lab.base, lab.target] = [lab.target, lab.base]; render(); return; }
         if (el('[data-rl-panel]')) { togglePanel(el('[data-rl-panel]').dataset.rlArg, el('[data-rl-panel]').dataset.rlPanel); return; }
         const action = el('[data-rl-action]');

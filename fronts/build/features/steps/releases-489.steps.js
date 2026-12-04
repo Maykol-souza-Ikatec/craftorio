@@ -5,9 +5,11 @@
 // has no rc is refused with the reason. Locators are roles and data-testid only (skills/ui-conventions).
 //
 // What the screen exposes (NEW for #489, fronts/build/views/releases/releases.js):
-// - data-testid="release-candidate": one per candidate, newest first, its text holding the rc version,
-//   its run id and its issues ("#12"), and "Held" when held; data-attribute data-held="true" too;
-// - data-testid="promote-to-stable": the candidate's button "Promote to stable";
+// - data-testid="release-candidate": one per candidate, newest first, its text holding the rc version
+//   and its issues ("#12"), and "Held" when held; data-attribute data-held="true" too; its run is a short
+//   link (data-testid="candidate-run") naming the run id in its title (#274);
+// - data-testid="promote-to-stable": the candidate's button "Promote to stable" (#274: shown on the newest
+//   candidate not on hold; another one's sits in its "More actions" menu);
 // - data-testid="hold-candidate": the candidate's button "Hold";
 // - the promotion's confirmation (role dialog, data-testid="promote-dialog") with the textbox "Stable
 //   version" (data-testid="stable-version-input", prefilled with the suggestion), a button "Promote"
@@ -69,9 +71,11 @@ Then('the Releases screen lists the candidates {string} and {string}, newest fir
   for (const version of [newer, older]) {
     const row = candidate(page, version);
     await expect(row).toHaveCount(1);
-    if (RUN_OF[version]) await expect(row, `${version} names its run`).toContainText(RUN_OF[version]);
+    if (RUN_OF[version]) await expect(row.getByTestId('candidate-run'), `${version} links its run`).toHaveAttribute('title', new RegExp(escapeRe(RUN_OF[version])));
     for (const issue of ISSUES_OF[version] || []) await expect(row, `${version} lists #${issue.number}`).toContainText(`#${issue.number}`);
-    await expect(row.getByTestId('promote-to-stable')).toBeVisible();
+    // #274: Promote on the newest candidate not on hold; an older one's is in its "More actions" menu
+    await expect(row.getByTestId('promote-to-stable')).toHaveCount(1);
+    if (version === newer) await expect(row.getByTestId('promote-to-stable')).toBeVisible();
     await expect(row.getByTestId('hold-candidate')).toBeVisible();
   }
 });

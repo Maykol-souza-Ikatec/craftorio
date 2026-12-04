@@ -46,7 +46,8 @@ test('#489 Releases screen lists one candidate per rc with its tag, its run and 
   assert.equal(rows.length, 2);
   const first = text(rows[0].outer);
   assert.equal(first.includes('v1.3.0-rc.2'), true, first);
-  assert.equal(first.includes('run-c'), true, first);
+  // #274: the run is a short link naming its id in the title
+  assert.equal(rows[0].outer.includes('title="Open the run run-c'), true, rows[0].outer);
   assert.equal(first.includes('#16'), true, first);
   assert.equal(text(rows[1].outer).includes('v1.3.0-rc.1'), true);
 });
