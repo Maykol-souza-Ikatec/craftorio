@@ -49,23 +49,37 @@
   const clone = (v) => JSON.parse(JSON.stringify(v || {}));
   const same = (a, b) => String(a ?? '') === String(b ?? '');
 
-  const field = (id, label, value, opts = {}) => `<div class="field">
-      <label for="${id}">${esc(label)}${opts.optional ? ` <span class="muted">${esc(t('projects.optional'))}</span>` : ''}</label>
-      ${opts.row ? `<div class="row"><input type="text" id="${id}" value="${esc(value || '')}" />${opts.row}</div>` : `<input type="text" id="${id}" value="${esc(value || '')}"${opts.placeholder ? ` placeholder="${esc(opts.placeholder)}"` : ''} />`}
-      ${opts.hint ? `<div class="hint">${esc(opts.hint)}</div>` : ''}
-    </div>`;
+  // a description's first sentence, the rest behind "more" (owner: short texts, details on demand)
+  function helpHtml(text) {
+    const full = String(text || '').trim();
+    if (!full) return '';
+    // a first sentence too long to be short is cut at a word, near 150 characters
+    const m = /^(.{20,160}?[.;!?])\s+(.+)$/s.exec(full) || (full.length > 200 ? /^(.{90,150})\s+(.+)$/s.exec(full) : null);
+    if (!m) return `<p class="muted small ps-param-help">${esc(full)}</p>`;
+    return `<details class="ps-param-help"><summary class="muted small">${esc(m[1])} <span class="ps-more">${esc(t('project.settings_more'))}</span></summary><p class="muted small">${esc(m[2])}</p></details>`;
+  }
 
-  const check = (id, testid, label, hint, on) => `<div class="field">
-      <label class="check small"><input type="checkbox" id="${id}" data-testid="${testid}"${on ? ' checked' : ''} /><span>${esc(label)}</span></label>
-      <div class="hint">${esc(hint)}</div>
+  // a setting's row, the parameters' pattern (owner, 2026-12-03): its name over its short description, the control on
+  // the right; `tight` for a switch (the control takes its own width)
+  const row = (id, label, control, { hint = '', optional = false, tight = false } = {}) => `<div class="ps-param ps-row${tight ? '' : ' ps-param-text'}">
+      <div class="ps-param-info">
+        <div class="ps-param-name"><label for="${id}"><b>${esc(label)}</b></label>${optional ? `<span class="muted small">${esc(t('projects.optional'))}</span>` : ''}</div>
+        <div class="ps-param-desc">${helpHtml(hint)}</div>
+      </div>
+      <div class="ps-param-val">${control}</div>
     </div>`;
+  const group = (label, rows, lead = '') => `<div class="ps-group">${label ? `<h4 class="ps-group-head">${esc(label)}</h4>` : ''}${lead}${rows}</div>`;
+
+  const field = (id, label, value, opts = {}) => row(id, label,
+    `${opts.row ? `<div class="ps-inline">` : ''}<input type="text" id="${id}" value="${esc(value || '')}"${opts.placeholder ? ` placeholder="${esc(opts.placeholder)}"` : ''} />${opts.row ? `${opts.row}</div>` : ''}`, opts);
+
+  // an on / off setting: a checkbox drawn as a switch (project-settings.css), named by its label
+  const check = (id, testid, label, hint, on) => row(id, label, `<input type="checkbox" class="ps-switch" id="${id}" data-testid="${testid}"${on ? ' checked' : ''} />`, { hint, tight: true });
 
   // #805: a fixed list, a short control
-  const baseBehind = (saved) => `<div class="field">
-      <label for="ps-base-behind">${esc(t('project.settings_base_behind'))}</label>
-      ${window.Select.markup('id="ps-base-behind" data-testid="project-base-behind"', ['', 'continue', 'update'].map((value) => [value, t(`project.settings_base_behind_${value || 'ask'}`)]), saved || '')}
-      <div class="hint">${esc(t('project.settings_base_behind_hint'))}</div>
-    </div>`;
+  const baseBehind = (saved) => row('ps-base-behind', t('project.settings_base_behind'),
+    window.Select.markup('id="ps-base-behind" data-testid="project-base-behind"', ['', 'continue', 'update'].map((value) => [value, t(`project.settings_base_behind_${value || 'ask'}`)]), saved || ''),
+    { hint: t('project.settings_base_behind_hint') });
 
   // #259 where the project's SDLC documents live: this repository (docs/work) or another project's repository
   // (a documents repository such as craftorio-docs) with its folder; the app commits there and never pushes
@@ -73,16 +87,8 @@
     const others = (state.projects || []).filter((x) => x.id !== p.id && x.folder);
     const repo = p.docs?.mode === 'repo' ? p.docs.project : '';
     const options = [['', t('project.settings_docs_here')], ...others.map((x) => [x.id, x.name || x.id])];
-    return `<div class="field">
-        <label for="ps-docs">${esc(t('project.settings_docs'))}</label>
-        ${window.Select.markup('id="ps-docs" data-testid="project-docs"', options, repo)}
-        <div class="hint">${esc(t('project.settings_docs_hint'))}</div>
-      </div>
-      <div class="field">
-        <label for="ps-docs-folder">${esc(t('project.settings_docs_folder'))}</label>
-        <input type="text" id="ps-docs-folder" data-testid="project-docs-folder" value="${esc(p.docs?.folder || '')}" placeholder="${esc(t('project.settings_docs_folder_placeholder'))}" />
-        <div class="hint">${esc(t('project.settings_docs_folder_hint'))}</div>
-      </div>`;
+    return `${row('ps-docs', t('project.settings_docs'), window.Select.markup('id="ps-docs" data-testid="project-docs"', options, repo), { hint: t('project.settings_docs_hint') })}
+      ${row('ps-docs-folder', t('project.settings_docs_folder'), `<input type="text" id="ps-docs-folder" data-testid="project-docs-folder" value="${esc(p.docs?.folder || '')}" placeholder="${esc(t('project.settings_docs_folder_placeholder'))}" />`, { hint: t('project.settings_docs_folder_hint') })}`;
   }
 
   // the docs setting the form asks for: null is this repository's docs/work
@@ -99,12 +105,8 @@
   function checks(p) {
     const off = checksAreOff(p);
     return `${check('ps-checks-on', 'project-checks-on', t('project.settings_checks_on'), t('project.settings_checks_on_hint'), !off)}
-      <div class="field">
-        <label for="ps-checks">${esc(t('project.settings_checks'))}</label>
-        <input type="text" id="ps-checks" data-testid="project-checks" value="${esc(off ? '' : p.runDefaults?.check_command || '')}"${off ? ' disabled' : ''} />
-        <div class="hint">${esc(t('project.settings_checks_hint'))}</div>
-        <div id="ps-checks-found" class="hint" data-testid="project-check-commands">${esc(t('project.settings_checks_looking'))}</div>
-      </div>`;
+      ${row('ps-checks', t('project.settings_checks'), `<input type="text" id="ps-checks" data-testid="project-checks" value="${esc(off ? '' : p.runDefaults?.check_command || '')}"${off ? ' disabled' : ''} />
+        <div id="ps-checks-found" class="muted small ps-under" data-testid="project-check-commands">${esc(t('project.settings_checks_looking'))}</div>`, { hint: t('project.settings_checks_hint') })}`;
   }
 
   // #50: what the folder gives (the saved analysis' command, else the script or the tools found in it)
@@ -187,16 +189,6 @@
     const text = t(key);
     return text && text !== key ? text : g;
   };
-  // a description's first sentence, the rest behind "more" (owner: short texts, details on demand)
-  function helpHtml(text) {
-    const full = String(text || '').trim();
-    if (!full) return '';
-    // a first sentence too long to be short is cut at a word, near 150 characters
-    const m = /^(.{20,160}?[.:;!?])\s+(.+)$/s.exec(full) || (full.length > 200 ? /^(.{90,150})\s+(.+)$/s.exec(full) : null);
-    if (!m) return `<p class="muted small ps-param-help">${esc(full)}</p>`;
-    return `<details class="ps-param-help"><summary class="muted small">${esc(m[1])} <span class="ps-more">${esc(t('project.settings_more'))}</span></summary><p class="muted small">${esc(m[2])}</p></details>`;
-  }
-
   const shownWith = (def, values) => !def.show_if || window.WorkflowInputs.evalCondition(def.show_if, values);
 
   function paramHtml(p, kind, wf, key, def, { values, origins }) {
@@ -342,7 +334,7 @@
     return KINDS().map((kind) => workflowRow(p, kind)).join('');
   }
   // #633: how the work is documented; Standard and Full are not ready yet (the wizard's rule): Light only
-  const workModel = (p) => `<div class="ps-block ps-workmodel"><h4>${esc(t('onboarding.work_model_title'))}</h4>
+  const workModel = (p) => `<div class="ps-block ps-workmodel"><h4 class="ps-group-head">${esc(t('onboarding.work_model_title'))}</h4>
       <div class="wizard-workflow-tiles" role="group" aria-label="${esc(t('onboarding.work_model_title'))}">${M().WORK_MODELS.map((m) => `<button type="button" class="wizard-workflow-tile" aria-pressed="${(p.workModel || M().DEFAULT_WORK_MODEL) === m}"${m === 'light' ? '' : ' disabled'}>
         <span class="wizard-tile-title">${esc(t(`onboarding.work_model_${m}`))}${m === 'light' ? '' : ` <span class="badge">${esc(t('onboarding.coming_soon'))}</span>`}</span><span class="wizard-tile-text">${esc(t(`onboarding.work_model_${m}_text`))}</span></button>`).join('')}</div></div>`;
 
@@ -410,31 +402,28 @@
       <form id="ps-form" class="ps-layout" novalidate>
         <nav id="ps-menu" class="ps-menu" data-testid="project-settings-menu" aria-label="${esc(t('project.settings_sections'))}">${menu(p)}</nav>
         <div class="ps-content" data-testid="project-settings-content">
-          ${section('workflows', `<div id="ps-workflows">${workflowsBody(p)}</div>${workModel(p)}<div id="ps-project-workflows" class="ps-block"></div>`)}
+          ${section('workflows', `<div id="ps-workflows">${workflowsBody(p)}</div>${workModel(p)}<div class="ps-block"><h4 class="ps-group-head">${esc(t('project.settings_workflow_files'))}</h4><div id="ps-project-workflows"></div></div>`)}
           ${section('params', `<div id="ps-params">${paramsSection(p)}</div>`)}
-          ${section('documents', `<div class="pr-settings-grid">${documents(p)}</div>`)}
-          ${section('general', `<div class="pr-settings-grid">
+          ${section('documents', group('', documents(p)))}
+          ${section('general', `${group(t('project.settings_group_identity'), `
               ${field('ps-name', t('projects.name'), p.name)}
-              ${field('ps-description', t('projects.description'), p.description, { optional: true })}
+              ${field('ps-description', t('projects.description'), p.description, { optional: true })}`)}
+            ${group(t('project.settings_group_source'), `
               ${field('ps-repo', t('projects.git_repository'), p.repo, { optional: true, placeholder: t('projects.https_github_com_owner_repo_git') })}
-              ${field('ps-folder', t('projects.folder_2'), p.folder, { row: `<button type="button" id="ps-pick" class="btn sm" aria-label="${esc(t('project.settings_pick_folder'))}">…</button>` })}
+              ${field('ps-folder', t('projects.folder_2'), p.folder, { row: `<button type="button" id="ps-pick" class="btn sm" aria-label="${esc(t('project.settings_pick_folder'))}">…</button>` })}`)}
+            ${group(t('project.settings_group_branch'), `
               ${field('ps-base', t('project.settings_base_branch'), p.runDefaults?.base_branch, { optional: true, hint: t('project.settings_base_branch_hint') })}
-              ${baseBehind(p.runDefaults?.base_behind)}
-            </div>`)}
-          ${section('advanced', `<div class="field">
-              <label for="ps-lp-command">${esc(t('projects.local_preview'))} <span class="muted">${esc(t('projects.optional'))}</span></label>
-              <div class="row">
-                <input type="text" id="ps-lp-install" value="${esc(lp.install || '')}" placeholder="${esc(t('projects.install_npm_ci'))}" aria-label="${esc(t('projects.install_npm_ci'))}" />
-                <input type="text" id="ps-lp-command" value="${esc(lp.command || '')}" placeholder="${esc(t('projects.run_npm_start'))}" />
-                <input type="text" id="ps-lp-url" value="${esc(lp.url || '')}" placeholder="${esc(t('projects.url_http_localhost_5173'))}" aria-label="${esc(t('projects.url_http_localhost_5173'))}" />
-              </div>
-              <div id="ps-lp-detected" class="hint pj-lp-detected hidden"></div>
-              <div class="hint">${esc(t('projects.how_to_run_a_run_s'))}</div>
-            </div>
-            ${checks(p)}
-            ${check('ps-ignore-scripts', 'project-ignore-scripts', t('projects.install_without_scripts'), t('projects.install_without_scripts_hint'), p.ignoreInstallScripts !== false)}
-            ${check('ps-prefer-repo-workflows', 'project-prefer-repository-workflows', t('projects.prefer_repository_workflows'), t('projects.prefer_repository_workflows_hint'), p.preferRepositoryWorkflows)}
-            ${check('ps-delete-branch', 'project-delete-branch-after-merge', t('projects.delete_branch_after_merge'), t('projects.delete_branch_after_merge_hint'), p.deleteBranchAfterMerge)}
+              ${baseBehind(p.runDefaults?.base_behind)}`)}`)}
+          ${section('advanced', `${group(t('projects.local_preview'), `
+              ${field('ps-lp-install', t('project.settings_lp_install'), lp.install, { optional: true, placeholder: 'npm ci' })}
+              ${field('ps-lp-command', t('project.settings_lp_command'), lp.command, { optional: true, placeholder: 'npm start' })}
+              ${field('ps-lp-url', t('project.settings_lp_url'), lp.url, { optional: true, placeholder: 'http://localhost:5173' })}`,
+              `<div class="ps-group-lead">${helpHtml(t('projects.how_to_run_a_run_s'))}</div><div id="ps-lp-detected" class="muted small pj-lp-detected hidden"></div>`)}
+            ${group(t('project.settings_group_checks'), checks(p))}
+            ${group(t('project.settings_group_runs'), `
+              ${check('ps-ignore-scripts', 'project-ignore-scripts', t('projects.install_without_scripts'), t('projects.install_without_scripts_hint'), p.ignoreInstallScripts !== false)}
+              ${check('ps-prefer-repo-workflows', 'project-prefer-repository-workflows', t('projects.prefer_repository_workflows'), t('projects.prefer_repository_workflows_hint'), p.preferRepositoryWorkflows)}
+              ${check('ps-delete-branch', 'project-delete-branch-after-merge', t('projects.delete_branch_after_merge'), t('projects.delete_branch_after_merge_hint'), p.deleteBranchAfterMerge)}`)}
             <div id="ps-ways-of-working" class="ps-block"></div>`)}
         </div>
         <div id="ps-savebar" class="ps-savebar hidden" role="region" aria-label="${esc(t('project.settings_unsaved_region'))}" data-testid="project-settings-savebar">

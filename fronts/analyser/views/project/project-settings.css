@@ -96,7 +96,7 @@
 /* the parameters (owner, 2026-12-03, second pass): a row is the name over its short description, the control on the
    right; only the exception is said (the origin off the workflow's default, with "Reset to default"), the default is
    a dot on its option; the picked option is filled; a group is a quiet caption; the rows keep a reading width */
-#ps-params { max-width: 1040px; }
+.ps-sec { max-width: 1040px; }
 .ps-params-bar { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin: 0 0 4px; min-height: 24px; }
 .ps-diff { margin-right: auto; }
 .ps-legend { display: inline-flex; align-items: center; gap: 6px; }
@@ -132,3 +132,25 @@
   .ps-param, .ps-param.ps-param-text { grid-template-columns: minmax(0, 1fr); }
   .ps-tiles { justify-content: flex-start; }
 }
+
+/* every section in the parameters' pattern (owner, 2026-12-03): a setting is a row, its name over its short
+   description and its control on the right; an on / off setting is a switch; groups under quiet captions */
+.ps-row label { cursor: pointer; }
+.ps-row .ps-param-val > input[type="text"], .ps-row .ps-inline > input[type="text"] { width: 100%; font-family: inherit; font-size: 13px; }
+.ps-row .ps-param-val .select, .ps-row .ps-param-val select { width: 100%; }
+.ps-inline { display: flex; gap: 6px; }
+.ps-inline > input { flex: 1; min-width: 0; }
+.ps-under { margin-top: 6px; }
+.ps-group-lead { margin: 0 0 8px; }
+.ps-group-lead .ps-param-help { max-width: none; }
+.ps-group > .ps-group-head:first-child { margin-top: 6px; }
+.ps-content input[type="checkbox"].ps-switch { appearance: none; -webkit-appearance: none; position: relative; flex: none; width: 36px; height: 20px; margin: 0; border: none; border-radius: 99px; background: #2c3240; cursor: pointer; transition: background .15s; }
+.ps-content input[type="checkbox"].ps-switch::before { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #d6dae3; -webkit-mask: none; mask: none; transform: none; transition: transform .15s; }
+.ps-content input[type="checkbox"].ps-switch:checked { background: var(--accent); }
+.ps-content input[type="checkbox"].ps-switch:checked::before { transform: translateX(16px); background: #fff; }
+/* Workflows: what a pick fills is a quiet note; the project's workflow files are a block under their own caption */
+.ps-fills { font-size: 11px; }
+.ps-fills b { font-weight: 500; color: var(--muted); }
+#ps-project-workflows .pj-wf-title { display: none; }
+.ps-block .ps-group-head { margin-top: 0; }
+#ps-ways-of-working .pv-wow { padding-top: 14px; }
