@@ -6,6 +6,17 @@ source: CHANGELOG.md (English)
 
 Todas as releases do app, da mais nova para a mais antiga. Os itens levam aos seus documentos do SDLC; `#123` leva à issue.
 
+## [1.8.0] - 2026-12-04
+
+> Uma tela de Runs redesenhada, com um painel ao vivo do que está rodando, do que precisa de você e do que terminou, e uma tela de Releases que agora acompanha a run de release.
+
+### Adicionado
+- Runs: Workflows › Runs foi redesenhada. No topo, indicadores mostram as runs em andamento e os agentes trabalhando, o que está esperando por você e desde quando, as últimas 24 horas comparadas às 24 horas anteriores, o gasto de hoje e seu custo por run, e a duração média e as rodadas do período. Logo abaixo, "Precisa de você" lista gates abertos, runs pausadas e falhas que ninguém retomou. Chips de status, filtros de workflow, origem (manual, etapa do roadmap, pipeline, run filha) e período, Simulado e a busca restringem a lista. Em andamento mostra uma raia por workflow, com as estações do Roadmap como colunas, a pílula de estação de cada run e seu progresso estimado. Concluídas agrupa as runs por dia no seu fuso horário, com suas estações, a duração comparada ao tempo habitual do workflow, o custo e o resultado (PR mesclado ou aberto, mesclado localmente, runs filhas entregues). As runs filhas de uma run pai aparecem abaixo dela. Clique em uma run para ver seus passos à direita (quem trabalhou neles, tempo, custo, rodadas e os testes que falharam). O card da run abre logo abaixo, com Retomar a partir do passo…, Enviar ao supervisor, Abrir run, suas sessões com os terminais, seus Artefatos e seu Repositório. Projetos › Projeto mantém sua lista de runs.
+
+### Corrigido
+- Releases (#270): quando não há commit desde a tag da última release nem issue, a tela agora diz "Nada para lançar desde vX". Os botões Executar verificações e Regenerar ficam desativados, e a tela explica o motivo.
+- Releases (#270): a barra de etapas agora acompanha a run de release. Ela mostra Verificações enquanto a run está em andamento, Publicar no gate Ship e um link para a run na etapa atual. "Pronto para publicar?" também acompanha a run: lista as suítes uma a uma com suas contagens e mostra as notas que a run escreveu. Fica verde no gate Ship. `releases:list` agora informa em qual gate a run está esperando (`gate`) e em que ponto estão suas notas e suítes (`steps`).
+
 ## [1.7.0] - 2026-12-04
 
 > Uma tela de Releases redesenhada, uma página de Configurações do projeto organizada em seções e visualização de arquivos somente leitura nas abas Qualidade e Segurança.

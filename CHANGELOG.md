@@ -6,6 +6,17 @@ translation: CHANGELOG.pt-BR.md
 
 Every release of the app, newest first. Items link to their SDLC documents; `#123` links to the issue.
 
+## [1.8.0] - 2026-12-04
+
+> A redesigned Runs screen with a live board of what's running, what needs you and what finished, plus a Releases screen that now follows the release run.
+
+### Added
+- Runs: Workflows › Runs has been redesigned. At the top, indicators show the runs going on and the agents working, what is waiting for you and since when, the last 24 hours against the 24 hours before, today's spend and its cost per run, and the period's average duration and rounds. Below them, "Needs you" lists open gates, paused runs and failures nobody resumed. Status chips, workflow, origin (manual, roadmap stage, pipeline, child run) and period filters, Simulated and the search narrow the list. In progress shows one lane per workflow, with the Roadmap's stations as columns, each run's station pill and its estimated progress. Finished groups the runs by day in your time zone, with their stations, duration against the workflow's usual time, cost and result (PR merged or open, merged locally, child runs delivered). A parent's child runs appear under it. Click a run to see its steps on the right (who worked there, time, cost, rounds and the failed tests). Its card opens under it, with Resume from step…, Send to supervisor, Open run, its sessions with their terminals, its Artifacts and its Repository. Projects › Project keeps its run list.
+
+### Fixed
+- Releases (#270): when there is no commit since the last release's tag and no issue, the screen now says "Nothing to release since vX". Its Run checks and Regenerate buttons are turned off, and the screen says why.
+- Releases (#270): the steps bar now follows the release run. It shows Checks while the run is going, Ship at its Ship gate, and a link to the run on the current step. "Ready to ship?" follows the run too: it lists the suites one by one with their counts and shows the notes the run wrote. It turns green at the Ship gate. `releases:list` now reports which gate the run is waiting at (`gate`) and where its notes and suites stand (`steps`).
+
 ## [1.7.0] - 2026-12-04
 
 > A redesigned Releases screen, a Project Settings page organized in sections, and read-only file views in the Quality and Security tabs.
