@@ -6,6 +6,13 @@ source: CHANGELOG.md (English)
 
 Todas as releases do app, da mais nova para a mais antiga. Os itens levam aos seus documentos do SDLC; `#123` leva à issue.
 
+## [1.8.1] - 2026-12-04
+
+> A tela de Releases agora avisa quando o main local está atrás do origin, evitando rodar as verificações de release com código desatualizado.
+
+### Corrigido
+- Releases (#270): a tela agora consulta o origin automaticamente (no máximo a cada 5 minutos). Se o main local estiver atrás, "Ready to ship?" avisa e mantém o Run checks desativado até você atualizá-lo.
+
 ## [1.8.0] - 2026-12-04
 
 > Uma tela de Runs redesenhada, com um painel ao vivo do que está rodando, do que precisa de você e do que terminou, e uma tela de Releases que agora acompanha a run de release.

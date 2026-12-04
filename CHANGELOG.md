@@ -6,6 +6,13 @@ translation: CHANGELOG.pt-BR.md
 
 Every release of the app, newest first. Items link to their SDLC documents; `#123` links to the issue.
 
+## [1.8.1] - 2026-12-04
+
+> The Releases screen now warns you when your local main is behind origin, so you don't run release checks on outdated code.
+
+### Fixed
+- Releases (#270): the screen now checks origin automatically (at most every 5 minutes). If your local main is behind, "Ready to ship?" tells you and keeps Run checks disabled until you update it.
+
 ## [1.8.0] - 2026-12-04
 
 > A redesigned Runs screen with a live board of what's running, what needs you and what finished, plus a Releases screen that now follows the release run.
