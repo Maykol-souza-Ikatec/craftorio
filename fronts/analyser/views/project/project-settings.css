@@ -12,7 +12,6 @@
 .ps-nav-item[aria-current="page"] { border-color: var(--border); background: var(--panel-2); }
 .ps-nav-item[aria-current="page"] .ps-nav-icon { color: var(--accent); }
 .ps-nav-icon { grid-row: 1 / span 2; display: inline-flex; color: var(--muted); }
-.ps-nav-summary { grid-column: 2; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 11px; }
 
 .ps-content { min-width: 0; padding: 16px 20px; }
 .ps-sec-head { margin-bottom: 14px; }
@@ -29,8 +28,6 @@
 .ps-fills b { color: var(--text); font-weight: 600; }
 
 /* Workflow parameters: the precedence, the kinds' tabs, the groups and each parameter */
-.ps-chain { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; padding: 0; list-style: none; font-size: 12px; color: var(--muted); }
-.ps-chain li + li::before { content: "→"; margin-right: 6px; }
 .ps-kind-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 12px; border-bottom: 1px solid var(--border); }
 .ps-kind-tab { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 6px 12px; border: none; border-bottom: 2px solid transparent; background: none; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
 .ps-kind-tab[aria-selected="true"] { border-bottom-color: var(--accent); color: var(--text); }
@@ -38,18 +35,10 @@
 .ps-kind-tab .mono { font-family: var(--mono); font-size: 11px; }
 .ps-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--amber); }
 .ps-group { margin-bottom: 16px; }
-.ps-param { display: grid; grid-template-columns: minmax(150px, 210px) minmax(0, 1fr) minmax(200px, 340px); gap: 6px 20px; align-items: start; padding: 10px 0; border-top: 1px solid var(--border); }
 .ps-param[hidden] { display: none; }
-.ps-param-name b { font-size: 13px; }
-.ps-param-name p { margin: 2px 0 0; }
 .ps-param-val { min-width: 0; }
 .ps-param-val input[type="text"] { width: 100%; font-family: var(--mono); font-size: 12px; }
-.ps-tiles { display: flex; flex-wrap: wrap; gap: 6px; }
-.ps-tile { min-height: 28px; padding: 4px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel-2); color: var(--text); font: inherit; font-size: 12px; cursor: pointer; }
-.ps-tile:hover { border-color: var(--muted); }
-.ps-tile[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); background: rgba(124,156,255,.10); }
 .ps-tile:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
-.ps-origin-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
 .ps-origin[data-origin="repository"] { color: var(--purple); }
 .ps-origin[data-origin="detected"] { color: var(--info); }
 .ps-origin[data-origin="project"] { color: var(--accent); }
@@ -69,7 +58,6 @@
   .ps-nav-item { display: inline-flex; width: auto; gap: 6px; padding: 4px 12px; border-color: var(--border); border-radius: 999px; }
   .ps-nav-icon { grid-row: auto; }
   .ps-nav-summary { display: none; }
-  .ps-param { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* layout fixes after the owner tried #267 in the app (2026-12-03) */
@@ -88,25 +76,12 @@
 .ps-content, .ps-kind-body, .ps-content .wizard-workflow-tiles { min-width: 0; max-width: 100%; }
 .ps-content .wizard-workflow-tile { min-width: 0; }
 
-/* the parameters (owner, 2026-12-03): an icon by each name and group, the whole width used, the description short in a
-   third column with "more" for the rest */
-.ps-group-head { display: flex; align-items: center; gap: 8px; color: var(--text); }
-.ps-group-head svg { color: var(--accent); }
-.ps-param-name { display: flex; align-items: center; gap: 8px; min-height: 28px; }
-.ps-param-icon { display: inline-flex; color: var(--muted); }
 .ps-param-desc { min-width: 0; }
-.ps-param-help { margin: 4px 0 0; }
 .ps-param-help summary { cursor: pointer; list-style: none; line-height: 1.45; }
 .ps-param-help summary::-webkit-details-marker { display: none; }
 .ps-param-help p { margin: 4px 0 0; line-height: 1.45; }
 .ps-more { color: var(--accent); white-space: nowrap; }
 .ps-param-help[open] .ps-more { display: none; }
-.ps-tile { display: inline-flex; align-items: center; gap: 6px; }
-.ps-tile svg { flex: none; }
-@media (max-width: 1400px) {
-  .ps-param { grid-template-columns: minmax(150px, 200px) minmax(0, 1fr); }
-  .ps-param-desc { grid-column: 2; }
-}
 /* Advanced (owner, 2026-12-03): a checkbox keeps its gap from its label; the interview is one row, its text beside
    its button, not centred with the button far below */
 .ps-content .field label.check { display: flex; align-items: center; gap: 8px; }
@@ -114,3 +89,46 @@
 #ps-ways-of-working .pv-wow { display: flex; flex-direction: row; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 16px; text-align: left; place-items: initial; min-height: 0; }
 #ps-ways-of-working .pv-wow-text { flex: 1 1 auto; }
 #ps-ways-of-working .pv-wow .btn { flex: none; align-self: center; }
+
+/* the menu's summaries are read whole: two lines at most, never one cut line */
+.ps-nav-summary { grid-column: 2; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 11px; line-height: 1.35; overflow-wrap: anywhere; }
+
+/* the parameters (owner, 2026-12-03, second pass): a row is the name over its short description, the control on the
+   right; only the exception is said (the origin off the workflow's default, with "Reset to default"), the default is
+   a dot on its option; the picked option is filled; a group is a quiet caption; the rows keep a reading width */
+#ps-params { max-width: 1040px; }
+.ps-params-bar { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin: 0 0 4px; min-height: 24px; }
+.ps-diff { margin-right: auto; }
+.ps-legend { display: inline-flex; align-items: center; gap: 6px; }
+.ps-chain-box summary { cursor: pointer; color: var(--accent); list-style: none; }
+.ps-chain-box summary::-webkit-details-marker { display: none; }
+.ps-chain-box summary:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+.ps-chain-pop { position: absolute; right: 0; top: 100%; z-index: 2; max-width: 100%; margin-top: 4px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel-2); }
+.ps-chain-pop p { margin: 0 0 6px; }
+.ps-chain { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: 12px; color: var(--text); }
+.ps-chain li + li::before { content: "→"; margin-right: 6px; color: var(--muted); }
+.ps-group-head { margin: 18px 0 6px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.ps-param { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 24px; align-items: center; padding: 10px 0; border-top: 1px solid var(--border); }
+.ps-param.ps-param-text { grid-template-columns: minmax(0, 1fr) minmax(260px, 420px); }
+.ps-param-info { min-width: 0; }
+.ps-param-name { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.ps-param-name b { font-size: 13px; }
+.ps-origin-line { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.ps-origin[data-origin="workflow"] { display: none; }
+.ps-reset { padding: 0; border: none; background: none; color: var(--accent); font: inherit; font-size: 12px; cursor: pointer; }
+.ps-reset:hover { text-decoration: underline; }
+.ps-reset:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+.ps-param-help { margin: 2px 0 0; max-width: 62ch; }
+.ps-tiles { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; }
+.ps-tile { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; margin-left: -1px; padding: 4px 12px; border: 1px solid var(--border); border-radius: 0; background: none; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; }
+.ps-tile:first-child { margin-left: 0; border-radius: var(--radius) 0 0 var(--radius); }
+.ps-tile:last-child { border-radius: 0 var(--radius) var(--radius) 0; }
+.ps-tile:only-child { border-radius: var(--radius); }
+.ps-tile:hover { color: var(--text); background: var(--panel-2); }
+.ps-tile[aria-pressed="true"] { position: relative; z-index: 1; border-color: var(--accent); background: rgba(124,156,255,.22); color: var(--text); font-weight: 600; }
+.ps-tile svg { flex: none; }
+.ps-default-dot { flex: none; display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: currentColor; opacity: .7; }
+@media (max-width: 1180px) {
+  .ps-param, .ps-param.ps-param-text { grid-template-columns: minmax(0, 1fr); }
+  .ps-tiles { justify-content: flex-start; }
+}
