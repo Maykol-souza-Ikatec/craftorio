@@ -686,7 +686,8 @@ function nextRelease({ history = null, runs = [], local = null, issues = [], ver
   for (const n of local?.issues || []) if (!found.has(Number(n))) found.set(Number(n), titles.get(Number(n)) || '');
   // #436: the labels the Releases screen's "Suggest version" reads (only when the backlog has some)
   const list = [...found].map(([number, title]) => (labels.has(number) ? { number, title, labels: labels.get(number) } : { number, title })).sort((a, b) => a.number - b.number);
-  const runList = merged.map((r) => ({ runId: r.runId, workflow: r.workflow || '', title: r.title || '', cost: Number(r.costUsd) || 0 }));
+  // issues: the numbers the run worked on (the Releases screen's cost per issue, release-overview.js)
+  const runList = merged.map((r) => ({ runId: r.runId, workflow: r.workflow || '', title: r.title || '', cost: Number(r.costUsd) || 0, issues: (r.issues || []).map((i) => Number(i?.number)).filter(Boolean) }));
   const saved = String(history?.next?.notes || '').trim();
   return {
     version: String(version || '').trim(), since: since || null, issues: list, runs: runList,

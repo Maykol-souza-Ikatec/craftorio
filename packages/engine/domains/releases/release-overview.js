@@ -11,7 +11,12 @@
 //                          train | rc_stable
 //   issueFacts(issue)      an issue's kind, area, complexity and impact, from its labels
 //   bumpVersion(last, bump) the version after `last` for a patch | minor | major ('' when not a version)
-//   durationText(ms)       a compact duration: "45min", "4h 16min", "3d 2h"
+//   durationText(ms)       a compact duration: "45min", "4h 16min", "3d 2h" (null when not a number)
+//   codeStatsOf({ count, stat, dirs })  git's rev-list --count, diff --shortstat and diff --dirstat outputs as
+//                          { commits, files, added, removed, folders: [{ path, share }] }
+//   readCodeBetweenTags(folder, shipped, git, pairs = 6)  those stats between each of the newest shipped tags
+//                          and the one before it, read with the injected git(args, cwd); a tag git does not know
+//                          leaves its release out. Tags go as refs/tags/<tag>, never as an option.
 // What the engine does not keep yet stays empty (null, []) for the screen to say so: the train's
 // departure, a per-merge release going out, the tests of a release candidate.
 
@@ -50,39 +55,81 @@ function bumpVersion(last, bump) {
 
 /** A compact duration: "45min", "4h 16min", "3d 2h" ("0min" under a minute). */
 function durationText(ms) {
-  const min = Math.max(0, Math.floor((Number(ms) || 0) / 60000));
+  if (!Number.isFinite(Number(ms))) return null;
+  const min = Math.max(0, Math.floor(Number(ms) / 60000));
   if (min < 60) return `${min}min`;
   const h = Math.floor(min / 60);
   if (h < 48) return `${h}h ${min % 60}min`;
   return `${Math.floor(h / 24)}d ${h % 24}h`;
 }
 
-// the issue a run worked on: its first "#N" (releases:list's next.runs carry the run's title only)
-const runIssue = (run) => numberOrNull((/#(\d+)/.exec(String(run?.title || '')) || [])[1]);
+// the issues a run worked on: the ones releases:list's next.runs carry, else the first "#N" of its title (an older engine)
+function runIssues(run) {
+  const listed = (run?.issues || []).map(numberOrNull).filter((n) => n != null);
+  if (listed.length) return listed;
+  const n = numberOrNull((/#(\d+)/.exec(String(run?.title || '')) || [])[1]);
+  return n == null ? [] : [n];
+}
 
-// a suite's result as { passed, failed } (a release recorded 'pass' / 'fail' has no counts: passed null)
+// a suite's result as { passed, failed, status } (a release recorded 'pass' / 'fail' has no counts: passed null);
+// status 'fail' when it failed, with or without counts
 function suite(t) {
   if (t == null) return null;
-  if (typeof t === 'string') return { passed: null, failed: t === 'fail' ? 1 : 0 };
-  return { passed: numberOrNull(t.passed), failed: Number(t.failed) || 0 };
+  if (typeof t === 'string') return { passed: null, failed: 0, status: t === 'fail' ? 'fail' : 'pass' };
+  const failed = Number(t.failed) || 0;
+  return { passed: numberOrNull(t.passed), failed, status: t.status === 'fail' || failed ? 'fail' : 'pass' };
+}
+const suiteFailed = (s) => !!s && s.status === 'fail';
+
+/** git's outputs between two tags as { commits, files, added, removed, folders: [{ path, share }] (the 8 largest shares) }. */
+function codeStatsOf({ count = '', stat = '', dirs = '' } = {}) {
+  const n = (re) => Number((re.exec(String(stat)) || [])[1]) || 0;
+  return {
+    commits: Number(String(count).trim()) || 0, files: n(/(\d+) files? changed/), added: n(/(\d+) insertions?/), removed: n(/(\d+) deletions?/),
+    folders: String(dirs).split('\n').flatMap((l) => { const m = /^\s*([\d.]+)%\s+(.+?)\/?$/.exec(l); return m ? [{ path: m[2], share: Number(m[1]) }] : []; })
+      .sort((a, b) => b.share - a.share).slice(0, 8),
+  };
+}
+
+/** The code between each of the newest `pairs` shipped tags (newest first) and the one before it: { [tag]: stats }. */
+async function readCodeBetweenTags(folder, shipped, git, pairs = 6) {
+  const out = {};
+  const list = (shipped || []).slice(0, pairs).map((r, k) => [shipped[k + 1]?.tag, r.tag]).filter(([from, to]) => from && to);
+  await Promise.all(list.map(async ([from, to]) => {
+    const [a, b] = [`refs/tags/${from}`, `refs/tags/${to}`];
+    try {
+      const [count, stat, dirs] = await Promise.all([
+        git(['rev-list', '--count', `${a}..${b}`], folder),
+        git(['diff', '--shortstat', a, b], folder),
+        git(['diff', '--dirstat=files,5', a, b], folder),
+      ]);
+      out[to] = codeStatsOf({ count, stat, dirs });
+    } catch { /* a tag git does not know: no code for that release */ }
+  }));
+  return out;
 }
 const passedTotal = (tests) => (tests ? ['unit', 'e2e'].reduce((a, k) => a + (tests[k]?.passed || 0), 0) : 0);
 
-function versionOf(next, last) {
+function versionOf(next, last, named = '') {
   const s = suggestVersion({ last, issues: next.issues });
   const counts = { breaking: s.counts.breaking, enhancement: s.counts.enhancement, bug: s.counts.bug };
   const decidedKind = { major: 'breaking', minor: 'enhancement', patch: 'bug' }[s.bump];
   const decidedBy = decidedKind ? next.issues.filter((i) => issueFacts(i).kind === decidedKind || names(i).includes(decidedKind)).map((i) => i.number) : [];
   const alternatives = s.bump && BUMPS.includes(s.bump) ? BUMPS.map((bump) => ({ version: bump === s.bump ? s.version : bumpVersion(last || '', bump), bump })) : [];
   // reason: release-version.js's own, which the page words with ReleaseVersion.reasonText (the button's text too)
-  return { suggested: s.version, bump: s.bump, last: last || null, counts, decidedBy, alternatives, reason: s.reason };
+  // named: the roadmap cut line's name for this release (the version its Ship tags), which wins over the suggestion
+  return { suggested: s.version, bump: s.bump, last: last || null, named: String(named || '').trim() || null, counts, decidedBy, alternatives, reason: s.reason };
 }
 
 function nextOf(list) {
   const n = list.next;
   if (!n) return null;
+  // a run's cost shared between the issues it worked on
   const costOf = new Map();
-  for (const r of n.runs || []) { const i = runIssue(r); if (i != null) costOf.set(i, round2((costOf.get(i) || 0) + (Number(r.cost) || 0))); }
+  for (const r of n.runs || []) {
+    const list = runIssues(r);
+    for (const i of list) costOf.set(i, round2((costOf.get(i) || 0) + (Number(r.cost) || 0) / list.length));
+  }
   const issues = (n.issues || []).map((i) => ({ number: i.number, title: i.title || '', labels: i.labels || [], ...issueFacts(i), cost: costOf.has(i.number) ? costOf.get(i.number) : null }));
   const live = list.run;
   const done = issues.filter((i) => costOf.has(i.number)).length;
@@ -90,7 +137,7 @@ function nextOf(list) {
     since: n.since || null,
     commits: Number(n.commits) || 0,
     cost: round2(n.cost),
-    runs: (n.runs || []).map((r) => ({ runId: r.runId, issue: runIssue(r), cost: round2(r.cost) })),
+    runs: (n.runs || []).map((r) => ({ runId: r.runId, issue: runIssues(r)[0] ?? null, issues: runIssues(r), cost: round2(r.cost) })),
     issues,
     notes: { markdown: String(n.notes || ''), generated: !!n.generated },
     readiness: [
@@ -139,7 +186,7 @@ function testsKpi(last, prev) {
   const tests = last?.tests;
   const total = passedTotal(tests);
   if (!total) return { id: 'tests', value: null, unit: 'tests', hint: 'tests_none', hintParams: {}, tone: null };
-  const failed = (tests.unit?.failed || 0) + (tests.e2e?.failed || 0);
+  const failed = (tests.unit?.failed || 0) + (tests.e2e?.failed || 0) + (suiteFailed(tests.unit) || suiteFailed(tests.e2e) ? 1 : 0);
   const hintParams = { unit: tests.unit?.passed || 0, e2e: tests.e2e?.passed || 0, delta: prev ? total - passedTotal(prev.tests) : 0 };
   return { id: 'tests', value: total, unit: 'tests', hint: 'tests_hint', hintParams, tone: failed ? null : 'ok' };
 }
@@ -173,13 +220,16 @@ function milestoneOf(roadmap) {
   };
 }
 
+const DAY_MS = 24 * 3600 * 1000;
+
 function flowsOf({ list, roadmap, next, shipped, now }) {
-  const today = new Date(now).toISOString().slice(0, 10);
+  // the releases of the last 24 hours (a calendar day would be the server's, not the owner's)
+  const lastDay = shipped.filter((r) => { const at = Date.parse(r.date || ''); return Number.isFinite(at) && now - at >= 0 && now - at < DAY_MS; }).length;
   return {
     milestone: milestoneOf(roadmap),
     // a release per merge: the engine has no such release yet, so nothing is going out
     per_merge: { example: false, current: null, queue: (next?.issues || []).map((i) => ({ issue: i.number, version: null })), auto: null,
-      stats: { today: shipped.filter((r) => String(r.date || '').slice(0, 10) === today).length, mergeToTag: null, blocked: null } },
+      stats: { today: lastDay, mergeToTag: null, blocked: null } },
     // no departure time yet: a project setting still to write
     train: { example: false, departure: null, closesBeforeHours: null, atRisk: [] },
     rc_stable: { example: false, candidates: (list.candidates || []).map((c, k) => ({
@@ -198,7 +248,7 @@ function buildOverview({ list, project = null, roadmap = null, code = {}, now = 
   if (shipped[0]) shipped[0].latest = true;
   const next = list ? nextOf(list) : null;
   // the last version as it was recorded (a leading "v" kept for the suggestion)
-  if (next) next.version = versionOf(next, String((list.releases || []).find((r) => !r.product)?.version || ''));
+  if (next) next.version = versionOf(next, String((list.releases || []).find((r) => !r.product)?.version || ''), list.next?.version || list.line?.name || '');
   return {
     projectId: list?.projectId || null,
     mock: false,
@@ -215,7 +265,9 @@ function buildOverview({ list, project = null, roadmap = null, code = {}, now = 
 module.exports = {
   buildOverview,
   bumpVersion,
+  codeStatsOf,
   durationText,
   flowOf,
   issueFacts,
+  readCodeBetweenTags,
 };

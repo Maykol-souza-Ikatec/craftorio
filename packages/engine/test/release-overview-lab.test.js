@@ -65,7 +65,7 @@ test('the next release: issues with their facts and run cost, the version and it
   assert.deepEqual(o.next.issues.map((i) => [i.number, i.kind, i.area, i.cost]), [[253, 'bug', 'engine', 11.78], [267, 'enhancement', 'renderer', 44.34], [300, 'bug', null, null]]);
   const { reason, ...version } = o.next.version;
   assert.deepEqual(version, {
-    suggested: '1.7.0', bump: 'minor', last: '1.6.0', counts: { breaking: 0, enhancement: 1, bug: 2 }, decidedBy: [267],
+    suggested: '1.7.0', bump: 'minor', last: '1.6.0', named: null, counts: { breaking: 0, enhancement: 1, bug: 2 }, decidedBy: [267],
     alternatives: [{ version: '1.6.1', bump: 'patch' }, { version: '1.7.0', bump: 'minor' }, { version: '2.0.0', bump: 'major' }],
   });
   assert.equal(reason.key, 'release_version.reason_minor');
@@ -82,7 +82,7 @@ test('shipped releases: the main product only, newest first, kinds, areas, tests
   assert.deepEqual(r.issueList.map((i) => [i.number, i.kind]), [[1, 'bug'], [2, 'enhancement'], [3, 'security']]);
   assert.equal(r.name, '1.5.0');
   assert.deepEqual(r.areas, [{ name: 'engine', count: 2 }]);
-  assert.deepEqual(r.tests, { unit: { passed: 18195, failed: 0 }, e2e: { passed: 675, failed: 1 } });
+  assert.deepEqual(r.tests, { unit: { passed: 18195, failed: 0, status: 'pass' }, e2e: { passed: 675, failed: 1, status: 'fail' } });
   assert.equal(o.releases[0].code.commits, 7);
   assert.equal(r.code, null);
 });
@@ -123,4 +123,87 @@ test('a project with nothing shipped yet', () => {
   assert.equal(o.next.version.suggested, '1.0.0');
   assert.deepEqual(o.next.version.alternatives, []);
   assert.equal(o.kpis[0].value, null);
+});
+
+// ---- review fixes (proto/2 code review) ------------------------------------------------------------
+const { codeStatsOf, readCodeBetweenTags } = require('../domains/releases/release-overview');
+const { validateSchema } = require('@craftorio/shared/json-schema');
+const releasesDomain = require('../domains/releases/releases');
+
+test('versions recorded with a leading "v" keep one, and the roadmap cut line names the release', () => {
+  const l = list();
+  l.releases[0].version = 'v1.6.0';
+  l.next.version = 'v2.0.0';
+  const v = buildOverview({ list: l, now: NOW }).next.version;
+  assert.equal(v.suggested, 'v1.7.0');
+  assert.deepEqual(v.alternatives.map((a) => a.version), ['v1.6.1', 'v1.7.0', 'v2.0.0']);
+  assert.equal(v.named, 'v2.0.0');
+  const l2 = list();
+  l2.line = { name: 'Sprint 12' };
+  assert.equal(buildOverview({ list: l2, now: NOW }).next.version.named, 'Sprint 12');
+  assert.equal(buildOverview({ list: list(), now: NOW }).next.version.named, null);
+});
+
+test('a suite recorded as failed without counts is a failure, not a green pass', () => {
+  const l = list();
+  l.releases[0].tests = { unit: 'fail', e2e: { status: 'fail' } };
+  const o = buildOverview({ list: l, now: NOW });
+  assert.deepEqual(o.releases[0].tests, { unit: { passed: null, failed: 0, status: 'fail' }, e2e: { passed: null, failed: 0, status: 'fail' } });
+  assert.equal(o.releases[1].tests.e2e.status, 'fail');
+  assert.equal(o.releases[1].tests.unit.status, 'pass');
+});
+
+test("a run's cost goes to the issues it worked on, shared, not to the first #N of its title", () => {
+  const l = list();
+  l.next.runs = [{ runId: 'r1', title: 'Fix regression of #9 for #253', cost: 10, issues: [253, 267] }, { runId: 'r2', title: '#300 older engine', cost: 3 }];
+  const o = buildOverview({ list: l, now: NOW });
+  assert.deepEqual(o.next.issues.map((i) => [i.number, i.cost]), [[253, 5], [267, 5], [300, 3]]);
+  assert.deepEqual(o.next.runs.map((r) => [r.runId, r.issues]), [['r1', [253, 267]], ['r2', [300]]]);
+  assert.deepEqual(o.next.readiness[0].params, { done: 3, total: 3 });
+});
+
+test("nextRelease's runs carry the issues they worked on", () => {
+  const n = releasesDomain.nextRelease({ runs: [{ runId: 'r', status: 'success', localMerge: { commit: 'c' }, issues: [{ number: 5, title: 'x' }], costUsd: 1, startedAt: '2026-12-01T00:00:00Z' }] });
+  assert.deepEqual(n.runs[0].issues, [5]);
+});
+
+test('releases of the last 24 hours, and dates that do not parse', () => {
+  const l = list();
+  l.releases[0].date = new Date(NOW - 23 * 3600e3).toISOString();
+  l.releases[1].date = new Date(NOW - 25 * 3600e3).toISOString();
+  assert.equal(buildOverview({ list: l, now: NOW }).flows.per_merge.stats.today, 1);
+  assert.equal(durationText(NaN), null);
+  const bad = list();
+  bad.releases[0].date = 'not a date';
+  assert.equal(buildOverview({ list: bad, now: NOW }).kpis[0].value, null);
+});
+
+test('codeStatsOf reads git rev-list, shortstat and dirstat', () => {
+  assert.deepEqual(codeStatsOf({ count: '7\n', stat: ' 48 files changed, 913 insertions(+), 151 deletions(-)', dirs: '   6.2% .changeset/\n  14.5% packages/engine/\n   8.3% apps/' }), {
+    commits: 7, files: 48, added: 913, removed: 151,
+    folders: [{ path: 'packages/engine', share: 14.5 }, { path: 'apps', share: 8.3 }, { path: '.changeset', share: 6.2 }],
+  });
+  assert.deepEqual(codeStatsOf({ count: '1', stat: ' 1 file changed, 1 insertion(+)', dirs: '' }), { commits: 1, files: 1, added: 1, removed: 0, folders: [] });
+});
+
+test('readCodeBetweenTags passes tags as refs/tags/<tag> and leaves out a tag git does not know', async () => {
+  const calls = [];
+  const git = async (args) => {
+    calls.push(args);
+    if (args.some((a) => a.includes('v0.9'))) throw new Error('unknown revision');
+    return args[0] === 'rev-list' ? '3' : args[1] === '--shortstat' ? ' 2 files changed, 5 insertions(+)' : '';
+  };
+  const shipped = [{ tag: '-v1.1' }, { tag: 'v1.0' }, { tag: 'v0.9' }];
+  const out = await readCodeBetweenTags('/repo', shipped, git);
+  assert.deepEqual(Object.keys(out), ['-v1.1']);
+  assert.equal(out['-v1.1'].commits, 3);
+  for (const args of calls) assert.ok(args.slice(1).every((a) => !a.startsWith('-') || a.startsWith('--count') || a.startsWith('--shortstat') || a.startsWith('--dirstat')), args.join(' '));
+  assert.ok(calls.some((a) => a.includes('refs/tags/v1.0..refs/tags/-v1.1')));
+});
+
+test("buildOverview's result fits the releases:overview channel schema, with and without a project", () => {
+  const entry = require('../service/channels/releases')({}).find((e) => e.channel === 'releases:overview');
+  for (const value of [buildOverview({ list: list(), now: NOW }), buildOverview({ list: { projectId: null, releases: [], next: null, candidates: [] } })]) {
+    assert.deepEqual(validateSchema(value, entry.schema.result), []);
+  }
 });

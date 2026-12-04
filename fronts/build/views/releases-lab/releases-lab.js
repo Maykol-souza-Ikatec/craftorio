@@ -21,11 +21,15 @@
 (() => {
   const FLOWS = ['milestone', 'per_merge', 'train', 'rc_stable'];
   const NEXT = '__next__';
-  /** @type {{ data: any, flow: string | null, flowPicked?: string, filter: string, notesTab: string, page: string, base: string | null, target: string | null, useMock: boolean, open: Record<string, string>, summaries: Record<string, string>, promote: any, busy: boolean }} */
-  const lab = { data: null, flow: null, filter: 'all', notesTab: 'preview', page: 'main', base: null, target: null, useMock: false, open: {}, summaries: {}, promote: null, busy: false };
+  /** @type {{ data: any, flow: string | null, flowPicked?: string, filter: string, notesTab: string, page: string, base: string | null, target: string | null, useMock: boolean, open: Record<string, string>, summaries: Record<string, string>, summaryErrors: Record<string, string>, promote: any, busy: boolean, version: string | null, loadedKey: string }} */
+  const lab = { data: null, flow: null, filter: 'all', notesTab: 'preview', page: 'main', base: null, target: null, useMock: false, open: {}, summaries: {}, summaryErrors: {}, promote: null, busy: false, version: null, loadedKey: '' };
   const source = () => (lab.useMock ? window.ReleasesMock : window.ReleasesSource);
   const dash = '—';
   const BUMPS = ['patch', 'minor', 'major'];
+  // a version as shown: one leading "v" (a recorded "v1.6.0" never becomes "vv1.6.0")
+  const vname = (s) => `v${String(s || '').replace(/^v/i, '')}`;
+  // the version the release checks start with: the owner's (typed or picked), else the roadmap's name, else the suggestion
+  const versionField = (v) => (lab.version != null ? lab.version : v.named || v.suggested || '');
 
   const money = (n) => new Intl.NumberFormat(uiLocale(), { style: 'currency', currency: 'USD' }).format(Number(n) || 0);
   const num = (n) => new Intl.NumberFormat(uiLocale()).format(Number(n) || 0);
@@ -58,12 +62,17 @@
         <div class="rl-segs" data-testid="rl-flows">${flows}</div>
         <span class="muted small">${t('releases_lab.flow_mock_hint')}</span>
         <span class="spacer"></span>
-        <span class="muted small">${t('releases_lab.data_label')}</span>
+        ${dataSwitchHtml()}
+      </div>`;
+  }
+
+  // the prototype's Engine / Mock switch
+  function dataSwitchHtml() {
+    return `<span class="muted small">${t('releases_lab.data_label')}</span>
         <div class="rl-segs" data-testid="rl-data">
           <button type="button" class="rl-seg${lab.useMock ? '' : ' on'}" data-rl-mock="0" aria-pressed="${!lab.useMock}">${t('releases_lab.data_real')}</button>
           <button type="button" class="rl-seg${lab.useMock ? ' on' : ''}" data-rl-mock="1" aria-pressed="${lab.useMock}">${t('releases_lab.data_mock')}</button>
-        </div>
-      </div>`;
+        </div>`;
   }
 
   function kpisHtml(d) {
@@ -115,9 +124,10 @@
       <div class="rl-why" data-testid="rl-version-reason">
         <div class="rl-why-text"><b>${t('releases_lab.why_version', { version: esc(v.suggested) })}</b>
           <span>${esc(v.reason && window.ReleaseVersion ? ReleaseVersion.reasonText(v.reason) : t(`releases_lab.reason_${v.bump}`, { enhancement: v.counts.enhancement, bug: v.counts.bug, last: v.last }))}</span>
-          ${compact ? '' : `<div class="muted small">${t('releases_lab.reason_rule', { issues: esc(v.decidedBy.map((n) => `#${n}`).join(', ')) })}</div>`}</div>
+          ${compact ? '' : `<div class="muted small">${v.decidedBy.length ? t('releases_lab.reason_rule', { issues: esc(v.decidedBy.map((n) => `#${n}`).join(', ')) }) : t('releases_lab.reason_rule_plain')}</div>`}
+          ${!compact && v.named && v.named !== v.suggested ? `<div class="small rl-text-yellow" data-testid="rl-roadmap-name">${t('releases_lab.roadmap_named', { named: esc(v.named), suggested: esc(v.suggested) })}</div>` : ''}</div>
         ${compact ? '' : `<div class="rl-path mono"><span class="rl-ver">${esc(v.last)}</span><span class="muted">→</span>${path}</div>
-        <div class="rl-row rl-wrap rl-full">${counts}<span class="spacer"></span>${other ? `<button type="button" class="btn sm ghost" data-rl-use-version="${esc(other.version)}">${t('releases_lab.use_anyway', { version: esc(other.version) })}</button>` : ''}</div>`}
+        <div class="rl-row rl-wrap rl-full">${counts}<span class="spacer"></span>${v.named && v.named !== v.suggested ? `<button type="button" class="btn sm ghost" data-rl-use-version="${esc(v.suggested)}">${t('releases_lab.use_anyway', { version: esc(v.suggested) })}</button>` : ''}${other ? `<button type="button" class="btn sm ghost" data-rl-use-version="${esc(other.version)}">${t('releases_lab.use_anyway', { version: esc(other.version) })}</button>` : ''}</div>`}
       </div>`;
   }
 
@@ -180,8 +190,8 @@
           <div class="rl-row rl-wrap"><h2>${m ? t('releases_lab.roadmap_release', { name: esc(m.name) }) : t('releases_lab.next_release')}</h2>${exampleChip(m?.example)}
             ${n.since ? chip(t('releases_lab.since', { date: esc(dateOf(n.since)) })) : ''}<span class="spacer"></span>
             <label class="muted small" for="rl-version">${t('releases_lab.version')}</label>
-            <input id="rl-version" class="mono rl-version" value="${esc(n.version.suggested)}" autocomplete="off" />
-            ${chip(esc(t(`releases_lab.bump_suggested_${BUMPS.includes(n.version.bump) ? n.version.bump : 'first'}`)), 'info')}</div>
+            <input id="rl-version" class="mono rl-version" value="${esc(versionField(n.version))}" autocomplete="off" />
+            ${n.version.named && lab.version == null ? chip(t('releases_lab.named_by_roadmap'), 'info') : chip(esc(t(`releases_lab.bump_suggested_${BUMPS.includes(n.version.bump) ? n.version.bump : 'first'}`)), 'info')}</div>
           ${m ? `<div class="rl-progress"><div class="rl-stack">
             <div class="rl-bg-green" style="width:${pct(m.done, total)}%"></div><div class="rl-bg-accent" style="width:${pct(m.running, total)}%"></div></div>
             <b>${t('releases_lab.ready_of', { done: m.done, total })}</b></div>
@@ -205,7 +215,7 @@
       <div class="rl-split" data-testid="rl-flow-per_merge">
         <section class="rl-card rl-pad rl-grow2 rl-accent-border">
           <div class="rl-row"><h2>${t('releases_lab.release_going_out')}</h2>${chip(t('releases_lab.automatic'), 'info')}<span class="spacer"></span>${exampleChip(f.example)}</div>
-          ${f.current ? `<div class="rl-going"><span class="mono rl-big">v${esc(f.current.version)}</span>
+          ${f.current ? `<div class="rl-going"><span class="mono rl-big">${esc(vname(f.current.version))}</span>
             <div class="rl-min0"><div class="rl-ellipsis">${t('releases_lab.merge_of', { issue: `#${esc(f.current.issue)}` })} ${esc(cur?.title || '')}</div>
             <div class="muted small">${esc(t(`releases_lab.merge_bump_${f.current.bump}`))}</div></div></div>
           <div class="rl-row rl-wrap">${steps.map((s, k) => `<span class="rl-mini ${k < 1 ? 'done' : k === 1 ? 'now' : ''}">${k < 1 ? '✔' : ''} ${esc(t(`releases_lab.step_${s}`))}${k === 1 ? ` <span class="muted small">${t('releases_lab.unit_progress', { pct: f.current.unitProgress })}</span>` : ''}</span>`).join('')}</div>
@@ -214,7 +224,7 @@
         </section>
         <aside class="rl-card rl-pad rl-grow1">
           <div class="rl-lbl">${t('releases_lab.queue_title')}</div>
-          <div class="rl-table">${f.queue.map((q) => `<div class="rl-tr rl-tr3"><span class="mono muted">#${esc(q.issue)}</span><span class="rl-ellipsis">${esc(issueById(q.issue)?.title || '')}</span>${q.version ? chip(`v${esc(q.version)}`) : ''}</div>`).join('') || `<div class="rl-tr rl-tr3"><span></span><span class="muted">${t('releases_lab.no_issue_yet')}</span><span></span></div>`}</div>
+          <div class="rl-table">${f.queue.map((q) => `<div class="rl-tr rl-tr3"><span class="mono muted">#${esc(q.issue)}</span><span class="rl-ellipsis">${esc(issueById(q.issue)?.title || '')}</span>${q.version ? chip(esc(vname(q.version))) : ''}</div>`).join('') || `<div class="rl-tr rl-tr3"><span></span><span class="muted">${t('releases_lab.no_issue_yet')}</span><span></span></div>`}</div>
           <span class="spacer-v"></span>
           <label class="check rl-box"><input type="checkbox" data-rl-action="toggle-auto"${f.auto ? ' checked' : ''} /><span>${t('releases_lab.auto_on')}</span></label>
           <div class="muted small">${t('releases_lab.auto_hint')}</div>
@@ -222,8 +232,8 @@
       </div>
       <section class="rl-card rl-pad rl-row rl-wrap rl-gap-lg">
         <div><div class="rl-lbl">${t('releases_lab.today')}</div><div class="rl-kpi-value">${f.stats.today == null ? dash : num(f.stats.today)}</div></div>
-        <div><div class="rl-lbl">${t('releases_lab.merge_to_tag')}</div><div class="rl-kpi-value">${f.stats.mergeToTag ?? '—'}</div></div>
-        <div><div class="rl-lbl">${t('releases_lab.blocked_checks')}</div><div class="rl-kpi-value">${f.stats.blocked ?? '—'}</div></div>
+        <div><div class="rl-lbl">${t('releases_lab.merge_to_tag')}</div><div class="rl-kpi-value">${esc(f.stats.mergeToTag ?? dash)}</div></div>
+        <div><div class="rl-lbl">${t('releases_lab.blocked_checks')}</div><div class="rl-kpi-value">${esc(f.stats.blocked ?? dash)}</div></div>
         <span class="spacer"></span><span class="muted small rl-narrow">${t('releases_lab.per_merge_note')}</span>
       </section>`;
   }
@@ -237,7 +247,7 @@
           <div class="rl-lbl">${t('releases_lab.next_train')}</div>
           ${f.departure ? `<div class="rl-big">${esc(dateOf(f.departure))}</div>` : `<div class="rl-empty-time"><b>${t('releases_lab.no_departure')}</b><div class="muted small">${t('releases_lab.no_departure_hint')}</div></div>`}
           <div class="muted small">${f.closesBeforeHours == null ? t('releases_lab.boarding_not_set') : t('releases_lab.boarding_closes', { hours: f.closesBeforeHours })}</div>
-          <div class="rl-row"><span class="mono rl-big2">v${esc(n.version.suggested)}</span>${chip(esc(t(`releases_lab.bump_suggested_${BUMPS.includes(n.version.bump) ? n.version.bump : 'first'}`)), 'info')}</div>
+          <div class="rl-row"><span class="mono rl-big2">${esc(vname(n.version.named || n.version.suggested))}</span>${chip(esc(t(`releases_lab.bump_suggested_${BUMPS.includes(n.version.bump) ? n.version.bump : 'first'}`)), 'info')}</div>
           <span class="spacer-v"></span>
           <label class="check small"><input type="checkbox" data-rl-action="toggle-depart" disabled /><span>${t('releases_lab.depart_on_time')}</span></label>
           ${mockBtn(t('releases_lab.depart_now'), 'depart-now', 'rl-block')}
@@ -247,7 +257,7 @@
           <div class="rl-row"><h2>${t('releases_lab.boarded')}</h2>${chip(`${t('releases_lab.issues_count', { count: n.issues.length })} · ${money(n.cost)}`)}</div>
           <div class="rl-table">${n.issues.map((i) => `<div class="rl-tr rl-tr3"><span class="mono muted">#${esc(i.number)}</span><span class="rl-ellipsis">${esc(i.title)}</span>${mockBtn(t('releases_lab.unboard'), 'unboard')}</div>`).join('')}</div>
           <div class="rl-row"><h3 class="rl-text-yellow">${t('releases_lab.may_miss')}</h3>${exampleChip(f.example)}</div>
-          ${f.atRisk.length ? `<div class="rl-table rl-warn-border">${f.atRisk.map((r) => `<div class="rl-tr rl-tr3"><span class="mono muted">#${r.number ?? '—'}</span><span class="rl-ellipsis muted">${esc(t(`releases_lab.at_risk_${r.state}`))}</span><span class="small rl-text-yellow">${esc(t(`releases_lab.at_risk_${r.state}_hint`))}</span></div>`).join('')}</div>` : `<div class="muted small">${t('releases_lab.none_at_risk')}</div>`}
+          ${f.atRisk.length ? `<div class="rl-table rl-warn-border">${f.atRisk.map((r) => `<div class="rl-tr rl-tr3"><span class="mono muted">#${esc(r.number ?? dash)}</span><span class="rl-ellipsis muted">${esc(t(`releases_lab.at_risk_${r.state}`))}</span><span class="small rl-text-yellow">${esc(t(`releases_lab.at_risk_${r.state}_hint`))}</span></div>`).join('')}</div>` : `<div class="muted small">${t('releases_lab.none_at_risk')}</div>`}
           <div class="muted small">${t('releases_lab.next_train_after')}</div>
         </div>
       </section>`;
@@ -274,13 +284,13 @@
           <div class="rl-box rl-grow2">
             <div class="rl-row"><b class="mono">${esc(newest.tag)}</b><span class="spacer"></span>${newest.runId || lab.data?.mock ? mockBtn(t('releases_lab.open_run'), 'open-run', '', newest.runId || '') : ''}</div>
             <div class="muted small">${t('releases_lab.rc_carries', { version: esc(d.stable?.version || dash), count: newest.issues.length })}</div>
-            <div class="rl-row rl-wrap">${newest.issues.map((n) => chip(`#${n}`)).join('')}</div>
+            <div class="rl-row rl-wrap">${newest.issues.map((n) => chip(`#${esc(n)}`)).join('')}</div>
             <div class="rl-row">${mockBtn(newest.held ? t('releases_lab.take_off_hold') : t('releases_lab.hold'), 'hold', '', newest.tag)}<span class="spacer"></span>${mockBtn(t('releases_lab.promote'), 'promote', 'primary', newest.tag)}</div>
           </div>
           <div class="rl-box rl-grow1 rl-soft">
             <div class="rl-lbl">${t('releases_lab.on_promote')}</div>
-            <div class="rl-row mono"><span class="muted">${esc(newest.tag)}</span><span class="muted">→</span><b class="rl-big2">v${esc(v.suggested)}</b></div>
-            ${versionHtml(v, { compact: true })}
+            <div class="rl-row mono"><span class="muted">${esc(newest.tag)}</span><span class="muted">→</span><b class="rl-big2">${esc(vname(newest.stable || v.suggested))}</b></div>
+            ${!newest.stable || vname(newest.stable) === vname(v.suggested) ? versionHtml(v, { compact: true }) : `<div class="muted small">${t('releases_lab.stable_from_candidates')}</div>`}
             <div class="muted small">${t('releases_lab.promote_tag_only')}</div>
           </div>
         </div>
@@ -291,8 +301,12 @@
 
   // ---- shipped releases --------------------------------------------------------------------------
 
+  // a suite's result: its counts when recorded, ✖ when it failed (with or without counts)
+  const suiteFailed = (x) => !!x && (x.status === 'fail' || x.failed > 0);
+  const suiteText = (x) => `${x.passed != null ? `${num(x.passed)} ` : ''}${x.status === 'fail' && !x.failed ? '✖' : '✔'}${x.failed ? ` · ${t('releases_lab.failures', { count: x.failed })}` : ''}`;
+
   function testsChips(r) {
-    const s = (name, x) => (x ? chip(`${name}${x.passed != null ? ` ${num(x.passed)}` : ''} ✔${x.failed ? ` · ${t('releases_lab.failures', { count: x.failed })}` : ''}`, x.failed ? 'yellow' : 'green') : '');
+    const s = (name, x) => (x ? chip(`${name} ${suiteText(x)}`, suiteFailed(x) ? 'yellow' : 'green') : '');
     return `${s(t('releases_lab.unit'), r.tests?.unit)}${s(t('releases_lab.e2e'), r.tests?.e2e)}`;
   }
 
@@ -311,7 +325,8 @@
     if (panel === 'notes') return `<div class="rl-notes-preview md md-compact" data-testid="rl-release-notes">${markdownHtml(r.notes || '')}</div>`;
     if (panel === 'summary') {
       const text = lab.summaries[r.id];
-      return `<div class="rl-notes-preview md md-compact" data-testid="rl-release-summary">${text == null ? `<p class="muted small">${t('releases.loading')}</p>` : markdownHtml(text || t('releases_lab.no_summary'))}</div>`;
+      const error = lab.summaryErrors[r.id];
+      return `<div class="rl-notes-preview md md-compact" data-testid="rl-release-summary">${error ? `<p class="error small">${esc(error)}</p>` : text == null ? `<p class="muted small">${t('releases.loading')}</p>` : markdownHtml(text || t('releases_lab.no_summary'))}</div>`;
     }
     return '';
   }
@@ -373,7 +388,7 @@
     const a = sideOf(lab.base);
     const b = sideOf(lab.target);
     const delta = (x, y, fmt = num) => (x == null || y == null ? '—' : `${y - x >= 0 ? '+' : '−'}${fmt(Math.abs(y - x))}`);
-    const testCell = (s) => (s ? `${s.passed != null ? `${num(s.passed)} ` : ''}✔${s.failed ? ` · ${t('releases_lab.failures', { count: s.failed })}` : ''}` : dash);
+    const testCell = (s) => (s ? suiteText(s) : dash);
     const rows = [
       ['issues', num(a.issues), num(b.issues), delta(a.issues, b.issues)],
       ['runs', num(a.runs), num(b.runs), delta(a.runs, b.runs)],
@@ -383,7 +398,9 @@
       ['e2e', testCell(a.tests?.e2e), testCell(b.tests?.e2e), delta(a.tests?.e2e?.passed, b.tests?.e2e?.passed)],
       ['commit', a.commit ? String(a.commit).slice(0, 8) : '—', b.commit ? String(b.commit).slice(0, 8) : '—', ''],
     ];
-    const code = b.code || a.code;
+    // a release's code is against the release before it: shown only when the base is that one
+    const at = (id) => d.releases.findIndex((r) => r.id === id);
+    const code = b.id !== NEXT && a.id !== NEXT && at(a.id) === at(b.id) + 1 ? b.code : null;
     const kindsStack = (s) => stackHtml([{ count: s.kinds.bug, tone: 'red' }, { count: s.kinds.enhancement, tone: 'info' }, { count: s.kinds.security, tone: 'orange' }]);
     return `
       <div class="rl-compare" data-testid="rl-compare">
@@ -422,16 +439,29 @@
   function render() {
     const box = $('#rl-body');
     const d = lab.data;
-    if (!d) { box.innerHTML = `<div class="empty-state"><b>${t('releases_lab.no_data')}</b></div>`; return; }
+    if (!d) { box.innerHTML = `<div class="rl-flowbar">${dataSwitchHtml()}</div><div class="empty-state"><b>${t('releases_lab.no_data')}</b></div>`; return; }
     const known = (id) => id === NEXT || d.releases.some((r) => r.id === id);
     if (lab.page === 'compare' && known(lab.base) && known(lab.target)) { box.innerHTML = compareHtml(); return; }
     lab.page = 'main';
     box.innerHTML = `${headHtml(d)}${kpisHtml(d)}${stepsHtml()}${d.next ? FLOW_HTML[lab.flow](d) : `<div class="empty-state"><b>${t('releases_lab.no_project')}</b></div>`}${shippedHtml(d)}`;
   }
 
+  // what the screen keeps per project and source: dropped when either changes
+  function resetFor(key) {
+    if (lab.loadedKey === key) return;
+    Object.assign(lab, { loadedKey: key, open: {}, summaries: {}, summaryErrors: {}, version: null, base: null, target: null, page: 'main', filter: 'all' });
+  }
+
+  async function load() {
+    const projectId = window.CurrentProject?.get() || null;
+    const data = await source().load(projectId);
+    resetFor(`${lab.useMock ? 'mock' : 'engine'}:${data?.projectId || projectId || ''}`);
+    return data;
+  }
+
   async function refresh() {
     try {
-      lab.data = await source().load(window.CurrentProject?.get() || null);
+      lab.data = await load();
       lab.flow = lab.flowPicked || lab.data.flow;
     } catch (e) {
       lab.data = null;
@@ -446,15 +476,24 @@
   // run the release checks: the Releases screen's start (the whole unit and E2E suites, then the Ship gate)
   async function startChecks() {
     const simulated = !!(/** @type {HTMLInputElement | null} */ ($('#rl-simulate')))?.checked && simulationMode();
-    const version = String((/** @type {HTMLInputElement | null} */ ($('#rl-version')))?.value || '').trim();
+    const field = /** @type {HTMLInputElement | null} */ ($('#rl-version'));
+    const version = String(field ? field.value : versionField(lab.data?.next?.version || {})).trim();
     if (!simulated && !await confirmDialog(t('releases.run_the_release_checks'), t('releases.the_whole_unit_suite_and_the'), t('releases.run'), { tone: 'primary' })) return;
     const { runId } = await api.startRelease(projectOf(), version, simulated);
     window.showRun(runId);
   }
 
-  // the next release's notes as the owner edited them (empty: generated again), then the screen again
+  // the next release's notes as the owner edited them: saved, and the data read again without a redraw
+  // (the field stays as typed; a redraw here could swallow the click that left the field)
   async function saveNotes(text) {
     await api.saveReleaseNotes(projectOf(), text);
+    lab.data = await load();
+  }
+
+  // Regenerate: empty notes are generated again; edited ones are asked about first (no way back)
+  async function regenerateNotes() {
+    if (!lab.data?.next?.notes?.generated && !await confirmDialog(t('releases_lab.regenerate_title'), t('releases_lab.regenerate_text'), t('releases_lab.regenerate'))) return;
+    await api.saveReleaseNotes(projectOf(), '');
     await refresh();
   }
 
@@ -504,7 +543,7 @@
   const ACTIONS = {
     'run-checks': () => startChecks(),
     'open-run': (arg) => { if (arg) window.showRun(arg); },
-    'regenerate-notes': () => saveNotes(''),
+    'regenerate-notes': () => regenerateNotes(),
     hold: (arg) => holdCandidate(arg),
     promote: (arg) => openPromote(arg),
     map: (arg) => showMap(arg),
@@ -522,16 +561,17 @@
     try { await act(arg); } catch (e) { showToast(t('releases_lab.action_failed'), errMsg(e)); }
   }
 
-  // a release's panel: open, switch or close; the run summary is read once, when first opened
+  // a release's panel: open, switch or close; the run summary is read when first opened (again after an error)
   async function togglePanel(id, panel) {
     lab.open[id] = lab.open[id] === panel ? '' : panel;
     render();
     const r = (lab.data?.releases || []).find((x) => x.id === id);
     if (panel !== 'summary' || lab.open[id] !== 'summary' || lab.summaries[id] != null || !r) return;
+    delete lab.summaryErrors[id];
     try {
       lab.summaries[id] = lab.data.mock ? '' : (await api.readReleaseSummary(projectOf(), r.name || r.version)).text || '';
     } catch (e) {
-      lab.summaries[id] = errMsg(e);
+      lab.summaryErrors[id] = errMsg(e);
     }
     render();
   }
@@ -569,7 +609,7 @@
         if (el('[data-rl-mock]')) { lab.useMock = el('[data-rl-mock]').dataset.rlMock === '1'; lab.page = 'main'; refresh(); return; }
         if (el('[data-rl-filter]')) { lab.filter = el('[data-rl-filter]').dataset.rlFilter; render(); return; }
         if (el('[data-rl-notes-tab]')) { lab.notesTab = el('[data-rl-notes-tab]').dataset.rlNotesTab; render(); return; }
-        if (el('[data-rl-use-version]')) { $('#rl-version').value = el('[data-rl-use-version]').dataset.rlUseVersion; return; }
+        if (el('[data-rl-use-version]')) { lab.version = el('[data-rl-use-version]').dataset.rlUseVersion; render(); return; }
         if (el('[data-rl-compare]')) { [lab.base, lab.target] = el('[data-rl-compare]').dataset.rlCompare.split('|'); lab.page = 'compare'; render(); box.scrollIntoView?.({ block: 'start' }); return; }
         if (el('[data-rl-back]')) { lab.page = 'main'; render(); return; }
         if (el('[data-rl-swap]')) { [lab.base, lab.target] = [lab.target, lab.base]; render(); return; }
@@ -577,6 +617,7 @@
         const action = el('button[data-rl-action]');
         if (action) runAction(action.dataset.rlAction, action.dataset.rlArg || '');
       });
+      box.addEventListener('input', (e) => { if (e.target.id === 'rl-version') lab.version = e.target.value; });
       box.addEventListener('change', (e) => {
         const side = e.target.closest('[data-rl-side]');
         if (side) { lab[side.dataset.rlSide] = side.value; render(); return; }
