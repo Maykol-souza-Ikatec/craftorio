@@ -38,7 +38,7 @@
 .ps-kind-tab .mono { font-family: var(--mono); font-size: 11px; }
 .ps-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--amber); }
 .ps-group { margin-bottom: 16px; }
-.ps-param { display: grid; grid-template-columns: minmax(160px, 240px) minmax(0, 1fr); gap: 6px 16px; padding: 10px 0; border-top: 1px solid var(--border); }
+.ps-param { display: grid; grid-template-columns: minmax(150px, 210px) minmax(0, 1fr) minmax(200px, 340px); gap: 6px 20px; align-items: start; padding: 10px 0; border-top: 1px solid var(--border); }
 .ps-param[hidden] { display: none; }
 .ps-param-name b { font-size: 13px; }
 .ps-param-name p { margin: 2px 0 0; }
@@ -87,3 +87,30 @@
 /* the section never runs wider than its column: the rows' tiles shrink and wrap instead of being cut on the right */
 .ps-content, .ps-kind-body, .ps-content .wizard-workflow-tiles { min-width: 0; max-width: 100%; }
 .ps-content .wizard-workflow-tile { min-width: 0; }
+
+/* the parameters (owner, 2026-12-03): an icon by each name and group, the whole width used, the description short in a
+   third column with "more" for the rest */
+.ps-group-head { display: flex; align-items: center; gap: 8px; color: var(--text); }
+.ps-group-head svg { color: var(--accent); }
+.ps-param-name { display: flex; align-items: center; gap: 8px; min-height: 28px; }
+.ps-param-icon { display: inline-flex; color: var(--muted); }
+.ps-param-desc { min-width: 0; }
+.ps-param-help { margin: 4px 0 0; }
+.ps-param-help summary { cursor: pointer; list-style: none; line-height: 1.45; }
+.ps-param-help summary::-webkit-details-marker { display: none; }
+.ps-param-help p { margin: 4px 0 0; line-height: 1.45; }
+.ps-more { color: var(--accent); white-space: nowrap; }
+.ps-param-help[open] .ps-more { display: none; }
+.ps-tile { display: inline-flex; align-items: center; gap: 6px; }
+.ps-tile svg { flex: none; }
+@media (max-width: 1400px) {
+  .ps-param { grid-template-columns: minmax(150px, 200px) minmax(0, 1fr); }
+  .ps-param-desc { grid-column: 2; }
+}
+/* Advanced (owner, 2026-12-03): a checkbox keeps its gap from its label; the interview is one row, its text beside
+   its button, not centred with the button far below */
+.ps-content .field label.check { display: flex; align-items: center; gap: 8px; }
+.ps-content .field label.check input { margin: 0; flex: none; }
+#ps-ways-of-working .pv-wow { display: flex; flex-direction: row; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 16px; text-align: left; place-items: initial; min-height: 0; }
+#ps-ways-of-working .pv-wow-text { flex: 1 1 auto; }
+#ps-ways-of-working .pv-wow .btn { flex: none; align-self: center; }

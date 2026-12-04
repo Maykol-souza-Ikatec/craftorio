@@ -174,6 +174,50 @@
     return `<span class="badge ps-origin" data-origin="${origin}" data-testid="param-origin-${esc(key)}">${esc(t(`project.settings_origin_${origin}`))}</span>${fallback}${reset}`;
   }
 
+  // the parameters' icons (16px strokes, the tiles' style): by key, then by group; the mode's tiles take their own
+  const PARAM_ICONS = {
+    mode: 'M2.5 3.5h11v7h-11zM1 13h14',
+    push_after_merge: 'M8 11V3M5 6l3-3 3 3M3 13h10',
+    ci: 'M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11M5.8 8.2l1.6 1.6 3-3.2',
+    validation: 'M8 2 3 4v4c0 3 2.2 5 5 6 2.8-1 5-3 5-6V4zM5.8 8l1.6 1.6 3-3.1',
+    review: 'M6 7a2 2 0 1 0 0-4 2 2 0 0 0 0 4M2.5 13c0-2 1.6-3.5 3.5-3.5S9.5 11 9.5 13M11 7a1.6 1.6 0 1 0 0-3.2M11.5 9.6c1.3.3 2.2 1.6 2.2 3.4',
+    retrospective: 'M3 8a5 5 0 1 0 1.5-3.5M3 2.5v2.5h2.5',
+    approve_before_merge: 'M2.5 8.5 6 12l7.5-8',
+    git_platform: 'M5 4.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0M5 11.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0M3.5 6v4M14 11.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0M12.5 10V6.5A2 2 0 0 0 10.5 4.5H8',
+    developer_model: 'M4 4h8v8H4zM6 1.5V4M10 1.5V4M6 12v2.5M10 12v2.5M1.5 6H4M1.5 10H4M12 6h2.5M12 10h2.5',
+    developer_effort: 'M2 13h12M4 13V9M8 13V5M12 13V2.5',
+    screenshots: 'M2 4.5h3l1-1.5h4l1 1.5h3v8H2zM8 11a2.2 2.2 0 1 0 0-4.4A2.2 2.2 0 0 0 8 11',
+    ui_folders: 'M2 4h4l1.5 1.5H14V12H2z',
+    steps_folders: 'M2 4h4l1.5 1.5H14V12H2z',
+    check_command: 'M2.5 3.5h11v9h-11zM4.5 6.5 6 8l-1.5 1.5M8 9.5h3',
+    secret_scan: 'M5 7V5a3 3 0 0 1 6 0v2M3.5 7h9v6.5h-9zM8 9.5v1.5',
+    build_command: 'M9.5 2.5 13.5 6.5 6.5 13.5H2.5V9.5z',
+    release_ci: 'M2.5 2.5h5l6 6-5 5-6-6zM5.3 5.3h.01',
+  };
+  const GROUP_ICONS = {
+    'How it runs': 'M8 2v2M8 12v2M2 8h2M12 8h2M3.8 3.8l1.4 1.4M10.8 10.8l1.4 1.4M3.8 12.2l1.4-1.4M10.8 5.2l1.4-1.4M8 10.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5',
+    Tests: 'M2 3.5h12v9H2zM2 6h12M5.8 9.3l1.4 1.4 3-3.1',
+    Checks: 'M8 2 3 4v4c0 3 2.2 5 5 6 2.8-1 5-3 5-6V4zM5.8 8l1.6 1.6 3-3.1',
+    Developer: 'M5.5 4.5 2 8l3.5 3.5M10.5 4.5 14 8l-3.5 3.5',
+    Release: 'M2.5 2.5h5l6 6-5 5-6-6zM5.3 5.3h.01',
+  };
+  const icon16 = (d) => (d ? `<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>` : '');
+  const paramIcon = (key, def) => PARAM_ICONS[key] || (/test|e2e|suite|lane|exploratory/.test(key) ? GROUP_ICONS.Tests : GROUP_ICONS[def.group] || GROUP_ICONS['How it runs']);
+  // a group's name in the interface language (the YAML's English one when there is no key for it)
+  const groupLabel = (g) => {
+    const key = `project.settings_group_${String(g).toLowerCase().replace(/[^a-z0-9]+/g, '_')}`;
+    const text = t(key);
+    return text && text !== key ? text : g;
+  };
+  // a description's first sentence, the rest behind "more" (owner: short texts, details on demand)
+  function helpHtml(text) {
+    const full = String(text || '').trim();
+    if (!full) return '';
+    const m = /^(.{20,160}?[.:;!?])\s+(.+)$/s.exec(full);
+    if (!m) return `<p class="muted small ps-param-help">${esc(full)}</p>`;
+    return `<details class="ps-param-help"><summary class="muted small">${esc(m[1])} <span class="ps-more">${esc(t('project.settings_more'))}</span></summary><p class="muted small">${esc(m[2])}</p></details>`;
+  }
+
   const shownWith = (def, values) => !def.show_if || window.WorkflowInputs.evalCondition(def.show_if, values);
 
   function paramHtml(p, kind, wf, key, def, { values, origins }) {
@@ -183,13 +227,14 @@
     const label = labelOf(key, def);
     const choices = Array.isArray(def.enum) ? def.enum : def.type === 'boolean' ? [true, false] : null;
     const control = choices && !def.multiple
-      ? `<div class="ps-tiles" role="group" aria-label="${esc(label)}">${choices.map((v) => `<button type="button" class="ps-tile" data-ps-act="param" data-kind="${esc(kind)}" data-key="${esc(key)}" data-value="${esc(v)}" data-testid="param-tile-${esc(key)}-${esc(v)}" aria-pressed="${same(v, value)}">${esc(def.type === 'boolean' && !def.options ? t(v ? 'project.settings_yes' : 'project.settings_no') : optionText(def, v))}</button>`).join('')}</div>`
+      ? `<div class="ps-tiles" role="group" aria-label="${esc(label)}">${choices.map((v) => `<button type="button" class="ps-tile" data-ps-act="param" data-kind="${esc(kind)}" data-key="${esc(key)}" data-value="${esc(v)}" data-testid="param-tile-${esc(key)}-${esc(v)}" aria-pressed="${same(v, value)}">${key === 'mode' ? icon16(window.WorkflowTiles?.ICONS?.mode?.[v]) : ''}${esc(def.type === 'boolean' && !def.options ? t(v ? 'project.settings_yes' : 'project.settings_no') : optionText(def, v))}</button>`).join('')}</div>`
       : `<input type="text" id="ps-param-${esc(kind)}-${esc(key)}" data-ps-input="${esc(key)}" data-kind="${esc(kind)}" aria-label="${esc(label)}" value="${esc(Array.isArray(value) ? value.join(', ') : value ?? '')}" />`;
     return `<div class="ps-param" data-testid="workflow-param-${esc(key)}" data-key="${esc(key)}"${shown ? '' : ' hidden'}>
-        <div class="ps-param-name"><b>${esc(label)}</b>${def.description ? `<p class="muted small">${esc(def.description)}</p>` : ''}</div>
+        <div class="ps-param-name"><span class="ps-param-icon">${icon16(paramIcon(key, def))}</span><b>${esc(label)}</b></div>
         <div class="ps-param-val">${control}
           <div class="ps-origin-line">${originLine(kind, wf, key, def, origin)}</div>
         </div>
+        <div class="ps-param-desc">${helpHtml(def.description)}</div>
       </div>`;
   }
 
@@ -221,7 +266,7 @@
     if (!inputs.length) return `<p class="muted small ps-empty">${esc(t('project.settings_params_none', { file: fileOf(wf) }))}</p>`;
     const res = resolved(p, kind);
     const groups = [...new Set(inputs.map(([, def]) => def.group || ''))];
-    return groups.map((g) => `<div class="ps-group" data-param-group="${esc(g)}">${g ? `<h4>${esc(g)}</h4>` : ''}
+    return groups.map((g) => `<div class="ps-group" data-param-group="${esc(g)}">${g ? `<h4 class="ps-group-head">${icon16(GROUP_ICONS[g])}${esc(groupLabel(g))}</h4>` : ''}
         ${inputs.filter(([, def]) => (def.group || '') === g).map(([key, def]) => paramHtml(p, kind, wf, key, def, res)).join('')}</div>`).join('');
   }
 
