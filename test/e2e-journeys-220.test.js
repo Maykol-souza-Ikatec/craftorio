@@ -40,12 +40,14 @@ const readSuites = () => JSON.parse(fs.readFileSync(path.join(ROOT, 'e2e-suites.
 // sections and the per-kind workflow parameters, 8 scenarios: the new one opens a 1100x800 window from the start);
 // analyser/security's step budget rose to 109 (#255: a package folded to 20 findings, "Show n more" / "Show less",
 // "Uncheck all" / "Check all", the folders subject, the split hint, a file-less finding's label and the seed of a
-// package over 20 findings, extending the existing code-finding scenario)
+// package over 20 findings, extending the existing code-finding scenario), then to 115 (#256: a finding's file opens
+// in a read-only view with its lines marked, the finding's context, the missing-file message, the masked secret and
+// "Show on the map"; the one new scenario walks the file view)
 const TODAY = {
   'ai/agents-and-oracle': { scenarios: 32, stepDefinitions: 106 },
   'ai/night-watch': { scenarios: 15, stepDefinitions: 48 },
   'analyser/reports-and-analyses': { scenarios: 16, stepDefinitions: 52 },
-  'analyser/security': { scenarios: 26, stepDefinitions: 109 },
+  'analyser/security': { scenarios: 26, stepDefinitions: 115 },
   'build/artifacts': { scenarios: 10, stepDefinitions: 32 },
   'build/backlog': { scenarios: 37, stepDefinitions: 161 },
   'build/product-owner': { scenarios: 25, stepDefinitions: 126 },
@@ -69,7 +71,7 @@ const ISSUES = {
   'ai/agents-and-oracle': [76, 77, 184, 208, 240, 241, 244, 263, 274, 297, 309, 783],
   'ai/night-watch': [87, 214, 239, 278, 279, 335, 337],
   'analyser/reports-and-analyses': [139, 275, 280, 308, 360, 362, 383],
-  'analyser/security': [49, 154, 155, 158, 159, 169, 170, 196, 203, 208, 255],
+  'analyser/security': [49, 154, 155, 158, 159, 169, 170, 196, 203, 208, 255, 256],
   'build/artifacts': [185, 225, 466, 477, 556],
   'build/backlog': [35, 37, 38, 39, 73, 90, 193, 194, 196, 207, 222, 236, 237, 238, 243, 253, 445, 630, 784],
   'build/product-owner': [26, 95, 160, 161, 162, 234, 242, 481, 609, 670, 785, 806],
