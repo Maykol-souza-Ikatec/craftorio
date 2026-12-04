@@ -3,7 +3,8 @@
 // "Remove from the roadmap" and "Open run"; a release whose run is in progress (checking, waiting at
 // its Ship gate) offers Stop and "Open run", never Remove. Remove asks a confirm naming the release
 // ("Remove Release 1.0.0 from the roadmap? Its run stays in the history"), then asks the service to
-// drop the release entry (its cut line and its block).
+// drop the release entry (its cut line and its block). #253: a block placed from a release run with no
+// entry (failed, held) offers Remove too, removed by its version.
 // Acceptance tests written before the code.
 //
 // Harness: the one of test/renderer-roadmap-stage-menu-748.test.js (backlog-roadmap.js whole in a vm
@@ -31,7 +32,7 @@ const settle = async (n = 6) => { for (let i = 0; i < n; i++) await tick(); };
 
 function loadPage(data, { confirm = true } = {}) {
   const rl = H.loadRunList({ now: H.NOW });
-  const calls = { render: 0, confirm: [], remove: [], save: 0, errors: [] };
+  const calls = { render: 0, confirm: [], remove: [], removeArgs: [], save: 0, errors: [] };
   const sandbox = {
     console,
     esc: H.esc,
@@ -58,8 +59,10 @@ function loadPage(data, { confirm = true } = {}) {
     api: {
       listWorkflows: async () => [],
       saveRoadmap: async (projectId, stages) => { calls.save += 1; return { roadmap: { state: 'planned', stages }, issues: [] }; },
-      removeRoadmapRelease: async (projectId, releaseId) => {
+      removeRoadmapRelease: async (projectId, releaseId, ...rest) => {
         calls.remove.push(`${String(projectId)}:${String(releaseId)}`);
+        // #253: every argument as a primitive (a release without an entry is removed by its version)
+        calls.removeArgs.push([projectId, releaseId, ...rest].map((a) => (a && typeof a === 'object' ? JSON.stringify(a) : a == null ? '' : String(a))));
         return { roadmap: { state: 'paused', stages: [] }, issues: [], edit: { id: 'e1', label: 'Removed Release 1.0.0 from the roadmap' } };
       },
       startRoadmap: async () => ({ roadmap: { state: 'running', stages: [] } }),
@@ -208,13 +211,49 @@ test('#210 Remove refused at the confirm leaves the release where it is (no call
   assert.deepEqual([page.calls.remove.length, page.calls.save], [0, 0]);
 });
 
-test('#210 a release placed by its runs, with no release entry, offers Open run but never Remove', async () => {
-  const data = fixture();
-  // 1.2.0 has no entry any more: the Roadmap places it after stage 3 by its run (#291), `cut` false
-  data.roadmap.stages = data.roadmap.stages.filter((s) => s.id !== 'rel-e-120');
-  const page = loadPage(data);
+// #253 (replaces #210's "a release placed by its runs offers Open run but never Remove"): a block placed
+// from a release run that did not ship (no release entry, no cut line) can leave the roadmap too, by its
+// version. Assumed: api.removeRoadmapRelease(projectId, releaseId, version) with no entry id (empty,
+// null or undefined) and the version, or the version in an object argument ({ version }).
+const withoutEntry = (id) => { const data = fixture(); data.roadmap.stages = data.roadmap.stages.filter((s) => s.id !== id); return data; };
+const ENTRY_IDS = ['rel-e-100', 'rel-e-110', 'rel-e-120', 'rel-e-130', 'rel-e-140'];
+
+test('#253 a failed or held release placed by its run, with no release entry, offers Remove from the roadmap and Open run', async () => {
+  for (const [id, version] of [['rel-e-120', '1.2.0'], ['rel-e-110', '1.1.0']]) {
+    // the version has no entry any more: the Roadmap places it after its stage by its run (#291), `cut` false
+    const page = loadPage(withoutEntry(id));
+    const menu = await openReleaseMenu(page, version);
+    const got = actions(menu);
+    assert.deepEqual([got.includes('remove'), got.includes('open')], [true, true], `Release ${version}: ${got.join(', ')}`);
+    assert.match(labelOf(entry(menu, 'remove')), /^Remove from (the )?roadmap$/, `Release ${version}'s remove label`);
+  }
+});
+
+test('#253 Remove on a release with no entry asks the same confirm, then removes it by its version (no entry id)', async () => {
+  const page = loadPage(withoutEntry('rel-e-120'));
   const menu = await openReleaseMenu(page, '1.2.0');
-  assert.deepEqual(actions(menu).filter((a) => a !== 'recheck'), ['open']);
+  assert.equal(!!entry(menu, 'remove'), true, 'the menu has a remove entry');
+  entry(menu, 'remove').click();
+  await page.done();
+  assert.equal(page.calls.confirm.length, 1, 'one confirm asked');
+  assert.match(page.calls.confirm[0], /Release 1\.2\.0/);
+  assert.match(page.calls.confirm[0], /history/i);
+  assert.equal(page.calls.removeArgs.length, 1, 'one removeRoadmapRelease call');
+  const [projectId, ...rest] = page.calls.removeArgs[0];
+  assert.equal(projectId, 'p1');
+  assert.equal(rest.some((a) => a === '1.2.0' || /"version":"1\.2\.0"/.test(a)), true, `the version is passed: ${rest.join(' | ')}`);
+  assert.equal(rest.some((a) => ENTRY_IDS.some((e) => a.includes(e))), false, `no release entry id is passed: ${rest.join(' | ')}`);
+  assert.deepEqual(page.calls.errors, []);
+});
+
+test('#253 Remove on a release with no entry refused at the confirm makes no call', async () => {
+  const page = loadPage(withoutEntry('rel-e-120'), { confirm: false });
+  const menu = await openReleaseMenu(page, '1.2.0');
+  assert.equal(!!entry(menu, 'remove'), true, 'the menu has a remove entry');
+  entry(menu, 'remove').click();
+  await page.done();
+  assert.equal(page.calls.confirm.length, 1, 'one confirm asked');
+  assert.deepEqual([page.calls.removeArgs.length, page.calls.save], [0, 0]);
 });
 
 test('#210 the confirm text exists in en.json and pt-BR.json with the release name as a placeholder', () => {

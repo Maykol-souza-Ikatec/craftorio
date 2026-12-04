@@ -201,3 +201,27 @@ Feature: Roadmap › Releases: release blocks, cut lines, the summary and a rele
     Then the release actions menu offers "Stop"
     And the release actions menu offers "Open run"
     And the release actions menu does not offer "Remove from the roadmap"
+
+  # ---- #253: a release block from a release run that did not ship, with no release entry ------------------
+  # A release run "1.0.0" (run id ending in "rel00210") failed, started without any cut line or release entry
+  # naming it: the Roadmap places its block by the next release's runs (tonight's done items, stage 2). Its ⋮
+  # menu offers Remove too, with the same confirm as an entry's; the block goes (the run stays in the
+  # history) and Undo brings it back. Assumption: the toast says "Removed the release 1.0.0" (as #210's).
+
+  @issue-253
+  Scenario: A failed release with no cut line is removed from the roadmap from its ⋮ menu, and Undo brings it back
+    Given the app is open
+    And the release run of "1.0.0" failed, with no release entry in the roadmap
+    When I open "Backlog" in the sidebar
+    And I open the Roadmap
+    Then the roadmap shows the release block "1.0.0"
+    And the roadmap does not show the cut line "1.0.0"
+    When I open the ⋮ menu of the release block "1.0.0"
+    Then the release actions menu offers "Remove from the roadmap"
+    When I choose "Remove from the roadmap" in the release actions menu
+    Then the confirm dialog asks "Remove Release 1.0.0 from the roadmap? Its run stays in the history"
+    When I press "Remove" in the confirm dialog
+    Then the roadmap does not show the release block "1.0.0"
+    And a toast says "Removed the release 1.0.0" with an "Undo" button
+    When I click "Undo" in the toast
+    Then the roadmap shows the release block "1.0.0"

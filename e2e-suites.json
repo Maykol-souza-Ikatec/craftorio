@@ -372,8 +372,8 @@
         "packages/shared/roadmap-summary*"
       ],
       "budget": {
-        "scenarios": 13,
-        "stepDefinitions": 45
+        "scenarios": 14,
+        "stepDefinitions": 46
       }
     },
     {

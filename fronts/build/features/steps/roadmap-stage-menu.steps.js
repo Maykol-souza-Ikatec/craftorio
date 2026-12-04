@@ -437,7 +437,8 @@ async function seedReleaseRun(e2e, cut, version, state) {
   } else {
     keepReleaseOwnerAlive(dir, iso(0));
   }
-  editRoadmap(e2e, (r) => {
+  // #253: no cut line: the roadmap is left as the demo has it, the Roadmap places the release by its runs
+  if (cut) editRoadmap(e2e, (r) => {
     const entry = r.stages.find((s) => s.kind === 'release' && s.name === cut);
     const line = r.stages.find((s) => s.release?.name === cut);
     expect(entry || line, `the demo roadmap's cut line "${cut}"`).toBeTruthy();
@@ -454,6 +455,12 @@ Given('the roadmap\'s cut line {string} became the release {string}, whose relea
 
 Given('the roadmap\'s cut line {string} became the release {string}, whose release run is still running', async ({ e2e }, cut, version) => {
   await seedReleaseRun(e2e, cut, version, 'running');
+});
+
+// #253: a release run that did not ship, started without any release entry (no cut line names it): the
+// Roadmap still draws its block (the next release's runs, after the last stage holding one of them)
+Given('the release run of {string} failed, with no release entry in the roadmap', async ({ e2e }, version) => {
+  await seedReleaseRun(e2e, null, version, 'failed');
 });
 
 When('I open the ⋮ menu of the release block {string}', async ({ e2e }, version) => {
