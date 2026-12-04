@@ -39,6 +39,17 @@ const { runWorkflowStep } = require('../workflow-step');
 const testIds = require('../test-ids');
 const visualBaselines = require('../visual-baselines');
 const { render } = require('./templates');
+
+// `push` on a push_base step (a template; "no" keeps the merge local, the owner's choice): the local base
+// stays unpushed and the run ends merged, the owner pushes it when they want (feature.yaml push_after_merge).
+// Plain functions, not methods: the push_base tests run runPushBaseStep on a run without them.
+const keepsMergeLocal = (step, ctx) => step.push !== undefined && /^(no|false|off)$/i.test(render(String(step.push), ctx).trim());
+function keptLocal(run, step, output) {
+  run.ctx.local_push = { pushed: false, target: null, how: null, reason: output.reason };
+  run.emitEvent('action.executed', { command: 'push: local base', skipped: true, output: output.summary });
+  run.emitEvent('log', { level: 'info', kind: 'push_base', step_id: step.id, message: output.summary });
+  return output;
+}
 const { parseDuration, renderFileList } = require('./load');
 const { pausedError } = require('./resume');
 const {
@@ -515,19 +526,6 @@ const methods = {
   // uncommitted changes or a diverged base there, an error) leaves it merged locally, with the reason and the
   // commands in the output and the run's chat (a warn log; #73 a repository with no origin: an info one). → { kind, pushed, summary, target, how, reason,
   // commands }: pushed and summary as the agent's output had them.
-  // `push` on a push_base step (a template; "no" keeps the merge local, the owner's choice): the local base
-  // stays unpushed and the run ends merged, the owner pushes it when they want (feature.yaml push_after_merge)
-  keepsMergeLocal(step) {
-    return step.push !== undefined && /^(no|false|off)$/i.test(render(String(step.push), this.ctx).trim());
-  },
-
-  keptLocal(step, output) {
-    this.ctx.local_push = { pushed: false, target: null, how: null, reason: output.reason };
-    this.emitEvent('action.executed', { command: 'push: local base', skipped: true, output: output.summary });
-    this.emitEvent('log', { level: 'info', kind: 'push_base', step_id: step.id, message: output.summary });
-    return output;
-  },
-
   async runPushBaseStep(step) {
     const wt = this.worktree;
     const out = (pushed, summary, extra = {}) => ({ kind: 'push_base', pushed, summary, target: null, how: null, reason: summary, commands: [], ...extra });
@@ -536,7 +534,7 @@ const methods = {
       this.emitEvent('action.executed', { command: 'push: local base', skipped: true, output: output.summary });
       return output;
     }
-    if (this.keepsMergeLocal(step)) return this.keptLocal(step, out(false, `Merged into the local ${wt.base}, not pushed (push after the merge: no): push it when you want.`));
+    if (keepsMergeLocal(step, this.ctx)) return keptLocal(this, step, out(false, `Merged into the local ${wt.base}, not pushed (push after the merge: no): push it when you want.`));
     let output;
     let noRemote = false;
     try {
