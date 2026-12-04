@@ -116,8 +116,11 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
   # with its status; a draft one opens in the editor and goes through the same gate
   # #264: the draft's status line carries an inline YAML comment; the list and the editor show the status
   # alone, and the editor's head names the document's real folder (the demo project keeps docs/work/)
-  @issue-650 @issue-264
-  Scenario: The Intents list opens an item's draft intent, and once accepted it reads "accepted"
+  # #263: an existing draft opened with no run has one primary action in the toolbar, by its state: it accepts
+  # the intent without a run (docs:accept, after a confirmation), the stage strip and the list follow, and the
+  # primary action becomes the next stage's. Accepting at a run's approval gate stays in the first scenario.
+  @issue-650 @issue-264 @issue-263
+  Scenario: The Intents list opens an item's draft intent, its primary action accepts it without a run, and then it reads "accepted" and offers the spec
     Given the app is open
     And the demo project's repository has the item "Export runs as CSV" with a draft intent
     When I open "Documents" in the sidebar
@@ -125,9 +128,10 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     Then the intents list shows the intent "Export runs as CSV" as "draft"
     When I open the intent "Export runs as CSV"
     Then the editor names the document's folder "docs/work/export-runs-as-csv/" and its status "Draft", without the front matter's comment
-    When I send the document to review
-    And I choose "Accept intent" at the approval gate
+    And the document's primary action reads "Accept intent"
+    When I click the document's primary action and confirm
     Then the document is shown as "Accepted"
+    And the document's primary action reads "Write the spec"
     When I open "Documents" in the sidebar
     And I open the "Intents" tab of the Documents screen
     Then the intents list shows the intent "Export runs as CSV" as "accepted"

@@ -231,6 +231,30 @@ Then('the document is shown as {string}', async ({ e2e }, status) => {
   await expect(editor(e2e.window).getByTestId('doc-status')).toContainText(status, { timeout: RUN_TIMEOUT });
 });
 
+// #263: the toolbar's one highlighted primary action, by the document's state ("Accept intent", "Sign off
+// spec", "Accept plan" for a draft with no run; the next stage's action, "Write the spec", once accepted).
+// Assumes data-testid="doc-primary-action" (the developer adds it): a single button of doc-toolbar, named by
+// its label. A confirmation (the app's confirm dialog, data-testid="confirm-modal") asks before it accepts.
+const primaryAction = (page) => editor(page).getByTestId('doc-toolbar').getByTestId('doc-primary-action');
+
+Then('the document\'s primary action reads {string}', async ({ e2e }, label) => {
+  const primary = primaryAction(e2e.window);
+  await expect(primary).toHaveCount(1, { timeout: RUN_TIMEOUT });
+  await expect(primary).toHaveAccessibleName(label, { timeout: RUN_TIMEOUT });
+  await expect(primary).toBeEnabled();
+});
+
+When('I click the document\'s primary action and confirm', async ({ e2e }) => {
+  const page = e2e.window;
+  const primary = primaryAction(page);
+  await expect(primary).toBeEnabled({ timeout: RUN_TIMEOUT });
+  await primary.click();
+  const confirm = page.getByTestId('confirm-modal');
+  await expect(confirm).toBeVisible();
+  await confirm.getByRole('button').filter({ hasNotText: /^\s*Cancel\s*$/ }).last().click();
+  await expect(confirm).toBeHidden();
+});
+
 // #264 the editor's head names the folder the document really is in (the project's documents folder,
 // docs/work/ by default, intents/ in a project that keeps them there), and the current step's status badge
 // reads the status alone, without the inline YAML comment of its front matter line
