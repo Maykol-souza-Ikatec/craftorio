@@ -162,4 +162,6 @@ steps:
     type: push_docs
     push: "{{ inputs.docs_push }}"
     transitions:
-      - goto: end
+      # #299: an explicit `when` (a transition without one never matches: "No transition matched")
+      - when: "true"
+        goto: end
