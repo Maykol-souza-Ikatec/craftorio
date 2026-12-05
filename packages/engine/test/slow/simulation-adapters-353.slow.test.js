@@ -47,6 +47,9 @@
 // #218: the e2e step selects the changed screens' suites (`--changed "<base>"` before the --grep).
 // #238: the developer's simulated answer carries its review tables (requirements, reuse) and
 // siblings_checked; #237's no_screens_reason only when a sequence asks: re-recorded, 407 events.
+// #279: the commit check (skipped: a simulated run) is a step between secret_scan and dependency_check,
+// visited twice (4 events each time), and the test writer loads commit-message (one more "skill loaded"
+// log in acceptance_tests): re-recorded, two runs gave 416 events.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

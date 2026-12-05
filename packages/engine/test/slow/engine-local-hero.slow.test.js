@@ -95,10 +95,10 @@ test('feature workflow (local mode): validated mode stops at developer_check wit
   const transitions = events.filter((e) => e.type === 'step.transition').map((e) => `${e.from}>${e.to}`);
   // #246/#404/#49: develop's commit goes through testid_check, the screenshots, rule_check and the secret scan
   // and the dependency check (#166) before the owner's gate; after the owner approved, a review fix round skips
-  // the gate (dependency_check>code_review)
-  const gateRoute = transitions.filter((x) => /developer_check|developer_screenshots|secret_scan/.test(x));
-  assert.deepEqual(gateRoute.slice(0, 6), [
-    'testid_check>developer_screenshots', 'developer_screenshots>rule_check', 'rule_check>secret_scan', 'secret_scan>dependency_check', 'dependency_check>developer_check', 'developer_check>code_review',
+  // the gate (dependency_check>code_review). #279: the commit check between the scan and the dependency check
+  const gateRoute = transitions.filter((x) => /developer_check|developer_screenshots|secret_scan|commit_check/.test(x));
+  assert.deepEqual(gateRoute.slice(0, 7), [
+    'testid_check>developer_screenshots', 'developer_screenshots>rule_check', 'rule_check>secret_scan', 'secret_scan>commit_check', 'commit_check>dependency_check', 'dependency_check>developer_check', 'developer_check>code_review',
   ]);
   assert.equal(transitions.filter((x) => x.endsWith('>developer_check')).length, 1, 'the owner is asked once');
 });

@@ -13,7 +13,9 @@
 // by #710); #49 adds the secret_scan step before code_review; #166 adds the dependency_check step
 // between secret_scan and code_review (199 events); #147 adds the context allowance line at the
 // run's start (200 events); #203: code-review pulls security-review through `uses`, one more
-// "skill loaded" log in code_review (201 events). Its _comment says the same.
+// "skill loaded" log in code_review (201 events); #279 adds the commit_check step between secret_scan and
+// dependency_check, and the test writer loads commit-message (one more "skill loaded" log in
+// acceptance_tests): 206 events. Its _comment says the same.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

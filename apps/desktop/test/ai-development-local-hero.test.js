@@ -47,9 +47,9 @@ test('ai-development-local-hero: quality first by default, the change\'s unit te
 const fsRead = (...p) => fs.readFileSync(path.join(__dirname, '..', '..', '..', ...p), 'utf8');
 
 // the goto of the first transition of a step whose `when` holds in this scope (the engine's order); a
-// route to the secret scan (#49) or the dependency check after it (#166) is followed to where a pass sends
-// it (vars.after_scan)
-const PASS_THROUGH = ['dependency_check', 'secret_scan'];
+// route to the secret scan (#49), the commit check (#279) or the dependency check (#166) after it is followed
+// to where a pass sends it (vars.after_scan)
+const PASS_THROUGH = ['dependency_check', 'commit_check', 'secret_scan'];
 function firstGoto(step, scope) {
   const tr = step.transitions.find((x) => x.when === undefined || evalExpr(x.when, scope));
   if (!tr || !PASS_THROUGH.includes(tr.goto)) return tr && tr.goto;

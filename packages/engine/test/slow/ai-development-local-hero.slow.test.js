@@ -81,8 +81,9 @@ test('ai-development-local-hero: the normal path runs the acceptance tests, the 
     // #151: the mock developer lists one screen, so its screenshots are taken in automatic mode too
     'develop>developer_screenshots',
     'developer_screenshots>secret_scan',
-    // #166: the dependency check follows the secret scan
-    'secret_scan>dependency_check',
+    // #279: the commit check (skipped in a simulated run) follows the secret scan, then #166: the dependency check
+    'secret_scan>commit_check',
+    'commit_check>dependency_check',
     'dependency_check>code_review',
     'code_review>suite',
     'suite>build',
@@ -194,7 +195,7 @@ test('ai-development-local-hero (#151): a mock run with a UI change takes the sc
   assert.equal(finished.status, 'success', finished.error);
   assert.ok(transitions.indexOf('develop>developer_screenshots') >= 0, 'the screenshots run after develop');
   const scan = transitions.indexOf('developer_screenshots>secret_scan');
-  assert.ok(scan > transitions.indexOf('develop>developer_screenshots') && transitions[scan + 1] === 'secret_scan>dependency_check' && transitions[scan + 2] === 'dependency_check>code_review', 'then the secret scan (#49), the dependency check (#166) and the review, without the owner\'s gate');
+  assert.ok(scan > transitions.indexOf('develop>developer_screenshots') && transitions[scan + 1] === 'secret_scan>commit_check' && transitions[scan + 2] === 'commit_check>dependency_check' && transitions[scan + 3] === 'dependency_check>code_review', 'then the secret scan (#49), the commit check (#279), the dependency check (#166) and the review, without the owner\'s gate');
   assert.ok(!transitions.some((x) => x.endsWith('>developer_check')), 'automatic mode has no developer_check gate');
   const sessions = sessionsOf(events, 'code_review');
   assert.ok(sessions.reviewer?.length, 'the reviewer ran in code_review');
@@ -304,18 +305,21 @@ test('ai-development-local-hero (#247): changed criteria: acceptance_tests, the 
     mockSequences: { suite: { red_check: ['fail', 'fail'], suite: ['pass'] }, criteria_changed: [true] },
   });
   assert.equal(finished.status, 'success', finished.error);
-  assert.deepEqual(transitions.slice(0, 13), [
+  // #279: the commit check between the secret scan and the dependency check
+  assert.deepEqual(transitions.slice(0, 15), [
     'acceptance_tests>red_check',
     'red_check>warm_up',
     'warm_up>develop',
     'develop>secret_scan',
-    'secret_scan>dependency_check',
+    'secret_scan>commit_check',
+    'commit_check>dependency_check',
     'dependency_check>developer_check',
     'developer_check>acceptance_tests',
     'acceptance_tests>red_check',
     'red_check>develop',
     'develop>secret_scan',
-    'secret_scan>dependency_check',
+    'secret_scan>commit_check',
+    'commit_check>dependency_check',
     'dependency_check>developer_check',
     'developer_check>code_review',
   ]);
@@ -332,17 +336,19 @@ test('ai-development-local-hero (#247): a simple change no test covers goes from
     mockSequences: { suite: { red_check: ['fail'], suite: ['pass'] }, criteria_changed: [false] },
   });
   assert.equal(finished.status, 'success', finished.error);
-  assert.deepEqual(transitions.slice(0, 11), [
+  assert.deepEqual(transitions.slice(0, 13), [
     'acceptance_tests>red_check',
     'red_check>warm_up',
     'warm_up>develop',
     'develop>secret_scan',
-    'secret_scan>dependency_check',
+    'secret_scan>commit_check',
+    'commit_check>dependency_check',
     'dependency_check>developer_check',
     'developer_check>acceptance_tests',
     'acceptance_tests>develop',
     'develop>secret_scan',
-    'secret_scan>dependency_check',
+    'secret_scan>commit_check',
+    'commit_check>dependency_check',
     'dependency_check>developer_check',
   ]);
   assert.equal(transitions.filter((x) => x === 'acceptance_tests>red_check').length, 1, 'the red check runs only after the first visit');
@@ -376,14 +382,15 @@ test('ai-development-local-hero (#247): changed tests the red check cannot run g
   });
   assert.equal(finished.status, 'success', finished.error);
   const gate = transitions.indexOf('developer_check>acceptance_tests');
-  assert.deepEqual(transitions.slice(gate, gate + 8), [
+  assert.deepEqual(transitions.slice(gate, gate + 9), [
     'developer_check>acceptance_tests',
     'acceptance_tests>red_check',
     'red_check>acceptance_tests',
     'acceptance_tests>red_check',
     'red_check>develop',
     'develop>secret_scan',
-    'secret_scan>dependency_check',
+    'secret_scan>commit_check',
+    'commit_check>dependency_check',
     'dependency_check>developer_check',
   ]);
   const fix = withoutSkills(promptsOf('acceptance_tests')[2]);
