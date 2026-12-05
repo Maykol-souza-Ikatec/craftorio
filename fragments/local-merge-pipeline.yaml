@@ -4,6 +4,8 @@
 # resolve_merge (the developer rebases and resolves on the run's branch), and merge_blocked asks the
 # owner when that cannot go on. Once merged, push_main pushes the local base (#630; the engine, #861). A step `{ id, fragment: local-merge-pipeline }`
 # gets the body under its id; the step's own keys win (packages/engine/engine/run/load.js, expandFragments).
+# The branch named (#284): run_branch (the worktree's branch, set before resolve_merge, checkout.js ensureRunBranch),
+# else the developer step's (templates.js developer_output), so a workflow with no develop step (deps, security) names it.
 
 steps:
   resolve_merge:
@@ -11,7 +13,7 @@ steps:
     # a rebase replays the tests' commits: resolving their conflicts is part of the job
     edits_tests: true
     prompt: |
-      Merging branch `{{ steps.develop.output.branch }}` into the local `{{ inputs.base_branch }}` failed:
+      Merging branch `{{ run_branch or (steps | developer_output).branch }}` into the local `{{ inputs.base_branch }}` failed:
       {{ action_error.message if action_error else 'unknown error' }}
       If it is a conflict with the local {{ inputs.base_branch }}: on your branch run
       `git rebase {{ inputs.base_branch }}`, resolve every conflict keeping the intent of both sides,
@@ -43,7 +45,7 @@ steps:
     display: Merge blocked
     # #117: in the interface language (engine.merge_blocked_*); what git and the developer said stays as it came
     message: |
-      {% filter translated('engine.merge_blocked_message', { branch: steps.develop.output.branch, base: inputs.base_branch }) %}Branch `{{ steps.develop.output.branch }}` could not be merged into the local `{{ inputs.base_branch }}`:{% endfilter %}
+      {% filter translated('engine.merge_blocked_message', { branch: run_branch or (steps | developer_output).branch, base: inputs.base_branch }) %}Branch `{{ run_branch or (steps | developer_output).branch }}` could not be merged into the local `{{ inputs.base_branch }}`:{% endfilter %}
       {{ action_error.message if action_error else '' }}
       {% if steps.resolve_merge.output %}{{ 'Developer' | translated('engine.merge_blocked_developer') }}: {{ steps.resolve_merge.output.summary }}{% endif %}
       {% filter translated('engine.merge_blocked_fix_approve', { base: inputs.base_branch }) %}Fix what is in the way (e.g. commit or stash the changes where {{ inputs.base_branch }} is

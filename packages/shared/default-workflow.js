@@ -22,8 +22,8 @@
 // - #278: KINDS holds one kind per issue type (build, chore, ci, docs, feature, fix, perf, refactor, revert,
 //   style, test), each its own entry; kindOfType(type) the kind of an issue type ('feat' → feature), typeOfKind
 //   its inverse (feature → 'feat'; po-issue-type.js, po-kinds.js, the project's Settings); a kind's
-//   bundled default is its own name (docs → write-doc, build → deps; only feature, fix, refactor take a
-//   mode); kindWorkflow(project, manifest, kind, files) → { name, file, inputs, fallback }: a kind whose
+//   bundled default is its own name (docs → write-doc, build → deps; only feature, fix, refactor get the
+//   picks' mode here, deps takes its `mode` from the project's run defaults); kindWorkflow(project, manifest, kind, files) → { name, file, inputs, fallback }: a kind whose
 //   workflow is not installed runs feature's (revert: fix's) and says so in `fallback` { wanted, reason }.
 // - #791 KINDS (the kinds of work the Product Owner tells apart, one per issue type since #278) and
 //   kindEntry(project, manifest, kind) → { name, inputs }: the project's workflow of a kind, the rule
@@ -178,7 +178,8 @@
   const typeOfKind = (kind) => (kind === 'feature' ? 'feat' : KINDS.includes(kind) ? kind : null);
   // #278: a kind's bundled workflow when it is not named after the kind (style and chore: light workflows of their own)
   const KIND_DEFAULTS = { build: 'deps', docs: 'write-doc' };
-  // #278: the kinds whose bundled workflow takes a local | remote | fork `mode`
+  // #278: the kinds whose entry carries the picks' local | remote | fork `mode` (#284: deps also takes a `mode`, a
+  // `project: true` input resolved from the project's run defaults, project-run-defaults.js)
   const MODE_KINDS = ['feature', 'fix', 'refactor'];
   // #278: the kind a kind whose workflow is not installed runs instead
   const fallbackKind = (kind) => (kind === 'revert' ? 'fix' : 'feature');

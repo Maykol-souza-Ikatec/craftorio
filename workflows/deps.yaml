@@ -3,9 +3,9 @@
 # Orchestrator AI (#97): written for Claude; the AI chosen in the Setup or Settings › Agents & CLIs
 # (settings.orchestratorProvider) runs it: on Codex, the orchestrator and every agent move to Codex, each Claude
 # model replaced by its counterpart (packages/shared/orchestrator-models.js, the one mapping table).
-#   update ─► install ─► build ─► suite ─► secret_scan ─► dependency_check ─┬─ Local:  merge: local ─► push_main ─► end
-#                                   │                                     └─ Remote / Fork + PR: ci (PR + every platform's CI) ─► pr_monitor ─► end
-#                                   └─ a major with failing tests ─► upgrade_major (≤ max_major_rounds) ─► install … ─► major_gate
+#   update ─► dependency_check ─► install ─► build ─► suite ─► secret_scan ─┬─ Local:  merge: local ─► push_main ─► end
+#                                                       │                 └─ Remote / Fork + PR: ci (PR + every platform's CI) ─► pr_monitor ─► end
+#                                                       └─ a major with failing build or tests ─► upgrade_major (≤ max_major_rounds) ─► dependency_check … ─► major_gate
 #   - update (the developer): the dependency or tool the task names (input `package`), else the outdated ones of
 #     input `group`, with the lockfile regenerated; says whether it took a major version and its changelog; the
 #     changeset / changelog line (a patch) for an app dependency.
@@ -14,11 +14,14 @@
 #   - suite (fragments/dev-pipeline.yaml, scope full): the whole suite, never only the affected tests.
 #   - #284 breaking upgrade: a major update whose build or suite fails goes to upgrade_major (the developer, with the
 #     upstream changelog) at most inputs.max_major_rounds times, then to you at major_gate.
-#   - secret_scan (no agent, #49): gitleaks on the run's commits (fragments/secret-scan-pipeline.yaml).
 #   - dependency_check (no agent, #166): malicious or suspicious packages, install scripts, a new direct dependency
-#     (fragments/dependency-check-pipeline.yaml).
-#   - Nothing lands (push_main, ci, pr_open) without the build, the suite, the secret scan and the dependency check:
-#     every way back (gates, developer rounds) goes through install and build again.
+#     (fragments/dependency-check-pipeline.yaml), right after every developer turn (update, upgrade_major) and before
+#     the install: a MAL- package never gets installed nor built, and an install script of the new version is
+#     approved at dependency_gate before the install and the suite need it.
+#   - secret_scan (no agent, #49): gitleaks on the run's commits (fragments/secret-scan-pipeline.yaml), the last
+#     check: it picks the landing of the mode.
+#   - Nothing lands (push_main, ci, pr_open) without the dependency check, the build, the suite and the secret scan:
+#     every developer turn goes through the dependency check, the install and the build again.
 #   - Local mode: fragments/local-merge-pipeline.yaml; Remote and Fork + PR: fragments/pr-pipeline.yaml, as fix.yaml.
 # =============================================================================
 apiVersion: craftorio/v1
@@ -27,7 +30,7 @@ kind: Workflow
 metadata:
   name: deps
   version: 0.1.0
-  description: "Updates a dependency or a build tool (or the outdated ones of a group) with its lockfile, then proves it: install, build, the whole suite, the secret scan and the dependency guard. A breaking major upgrade gets developer rounds with the upstream changelog, then your decision. Local mode: merged and pushed; Remote mode: a pull request whose CI builds every platform."
+  description: "Updates a dependency or a build tool (or the outdated ones of a group) with its lockfile, then proves it: the dependency guard, install, build, the whole suite and the secret scan. A breaking major upgrade gets developer rounds with the upstream changelog, then your decision. Local mode: merged and pushed; Remote mode: a pull request whose CI builds every platform."
   tags: [deps, build, dependencies, local, remote, worktree]
   category: build
 
@@ -285,8 +288,14 @@ steps:
       {% else %}Update every outdated dependency to its latest minor or patch version (no major version unless the task names it).
       {% endif %}A build tool (a runtime version file, a wrapper, a CI image, an engines field) is updated where the project pins it, every place it is pinned.
       {% elif previous_step == 'major_gate' %}The owner chose to stay on the current major version: revert the major upgrade, take the latest minor or patch version of the same major instead, and commit. Answer `major: false`.
-      {% elif previous_step in ['install', 'build', 'build_failed'] %}The {{ 'install' if steps.install.output and steps.install.output.install_status == 'failed' else 'build' }} failed after your update:
-      {{ steps.install.output.report if steps.install.output and steps.install.output.install_status == 'failed' else steps.build.output.report }}
+      {% elif previous_step in ['install', 'build', 'build_failed'] and steps.install.output and steps.install.output.install_status == 'failed' %}The install failed after your update:
+      {{ steps.install.output.report }}
+      Fix it (the lockfile, a version constraint) and commit.
+      {% elif previous_step in ['build', 'build_failed'] and steps.build.output and steps.build.output.build_status == 'success' %}The build passes but the dependency audit blocks your update (a critical vulnerability, or a high one in a production dependency, that the update brings):
+      {{ steps.build.output.report }}
+      Take a version without it (a newer patch, or the previous safe version) and commit.
+      {% elif previous_step in ['build', 'build_failed'] %}The build failed after your update:
+      {{ steps.build.output.report }}
       Fix it (the lockfile, a version constraint, the code the update broke) and commit.
       {% elif previous_step in ['suite', 'suite_failed'] %}The test suite failed after your update: {{ steps.suite.output | suite_failures }}
       Fix what the update broke and commit.
@@ -326,9 +335,10 @@ steps:
               name:         { type: string }
               reason:       { type: string }
               alternatives: { type: array, items: { type: string } }
+    # #166 first: the packages the update brings are checked before anything installs or runs them
     transitions:
       - when: "true"
-        goto: install
+        goto: dependency_check
 
   # #284: the install from the new lockfile, its own step (a broken lockfile shows here, not as a failing build)
   - id: install
@@ -410,9 +420,13 @@ steps:
     type: human_approval
     display: Build failed
     message: |
-      The {{ 'install' if steps.install.output and steps.install.output.install_status == 'failed' else 'build' }} of branch `{{ steps.update.output.branch }}` failed:
-      {{ steps.install.output.report if steps.install.output and steps.install.output.install_status == 'failed' else steps.build.output.report }}
-      Nothing was merged or pushed. Fix what is in the way, then approve to run the install and the build again;
+      {% if steps.install.output and steps.install.output.install_status == 'failed' %}The install of branch `{{ steps.update.output.branch }}` failed:
+      {{ steps.install.output.report }}
+      {% elif steps.build.output and steps.build.output.build_status == 'success' %}The build of branch `{{ steps.update.output.branch }}` passes but the dependency audit blocks it (a critical vulnerability, or a high one in a production dependency, that the update brings):
+      {{ steps.build.output.report }}
+      {% else %}The build of branch `{{ steps.update.output.branch }}` failed:
+      {{ steps.build.output.report }}
+      {% endif %}Nothing was merged or pushed. Fix what is in the way, then approve to run the install and the build again;
       reject to stop the run as failed (its branch keeps the work).
     transitions:
       - when: "approved"
@@ -470,11 +484,11 @@ steps:
     agent: developer
     display: Adapt the major upgrade
     prompt: |
-      The update took a major version and {{ 'the build fails' if previous_step == 'build' else 'the tests fail' }} on branch `{{ steps.update.output.branch }}` (round {{ vars.major_rounds or 1 }} of {{ inputs.max_major_rounds }}).
+      {% set build_broke = steps.build.output and steps.build.output.build_status == 'failed' %}The update took a major version and {{ 'the build fails' if build_broke else 'the tests fail' }} on branch `{{ steps.update.output.branch }}` ({{ 'one more round the owner asked for' if previous_step == 'major_gate' else 'round ' ~ (vars.major_rounds or 1) ~ ' of ' ~ inputs.max_major_rounds }}).
       The update: {{ steps.update.output.summary }}
       The upstream changelog (breaking changes):
       {{ steps.update.output.changelog or 'none listed: read the release notes between the two versions' }}
-      {% if previous_step == 'build' %}The build: {{ steps.build.output.report }}
+      {% if build_broke %}The build: {{ steps.build.output.report }}
       {% else %}The suite: {{ steps.suite.output | suite_failures }}
       {% endif %}
       Adapt the code to the new major version following the changelog's migration notes (the API it removed or
@@ -489,7 +503,7 @@ steps:
         files_changed: { type: array, items: { type: string } }
     transitions:
       - when: "true"
-        goto: install
+        goto: dependency_check
 
   # #284: the major still breaks after the developer's rounds. A decision: neither the supervisor nor a retry answers it
   - id: major_gate
@@ -515,15 +529,17 @@ steps:
       - when: "choice == 'minor'"
         goto: update
         set: { major_rounds: "0" }
-      # a gate answered by its first choice must not loop forever
+      # one more round, exactly one: the rounds stay used up, so a failure comes back here. A gate answered by its
+      # first choice must not loop forever
       - when: "true"
         goto: upgrade_major
-        set: { major_rounds: "1" }
+        set: { major_rounds: "{{ inputs.max_major_rounds }}" }
         max_visits: 3
         on_exhausted: end
         status: failed
 
-  # #49: gitleaks on the run's own commits, no agent. A finding goes back to the developer at most twice
+  # #49: gitleaks on the run's own commits, no agent, the last check. A finding goes back to the developer at most
+  # twice; a pass or skipped lands the change (the mode's way)
   - id: secret_scan
     fragment: secret-scan-pipeline
     transitions:
@@ -534,12 +550,20 @@ steps:
         set: { secret_returns: "{{ (vars.secret_returns or 0) | int + 1 }}" }
       - when: "output.status == 'fail'"
         goto: secret_found
+      - when: "inputs.mode != 'local' and inputs.ci != 'pr+release'"
+        goto: pr_open
+        set: { secret_returns: "0" }
+      - when: "inputs.mode != 'local'"
+        goto: ci
+        set: { secret_returns: "0" }
       - when: "true"
-        goto: dependency_check
+        merge: local
+        goto: push_main
+        on_error: resolve_merge
         set: { secret_returns: "0" }
 
-  # #166: the packages the update adds or changes, no agent: malicious packages, signatures, install scripts, a new
-  # direct dependency. A pass or skipped lands the change (the mode's way)
+  # #166: the packages the update adds or changes, no agent, after every developer turn and before the install:
+  # malicious packages, signatures, install scripts, a new direct dependency. A pass or skipped goes to the install
   - id: dependency_check
     fragment: dependency-check-pipeline
     from: update
@@ -552,16 +576,8 @@ steps:
       - when: "output.status == 'gate'"
         goto: dependency_gate
         set: { dependency_returns: "0" }
-      - when: "inputs.mode != 'local' and inputs.ci != 'pr+release'"
-        goto: pr_open
-        set: { dependency_returns: "0" }
-      - when: "inputs.mode != 'local'"
-        goto: ci
-        set: { dependency_returns: "0" }
       - when: "true"
-        merge: local
-        goto: push_main
-        on_error: resolve_merge
+        goto: install
         set: { dependency_returns: "0" }
 
   - id: dependency_found
@@ -582,14 +598,9 @@ steps:
     transitions:
       - when: "choice == 'refuse'"
         goto: update
-      - when: "inputs.mode != 'local' and inputs.ci != 'pr+release'"
-        goto: pr_open
-      - when: "inputs.mode != 'local'"
-        goto: ci
+      # approved: the install scripts it showed are allowed for the install that comes next
       - when: "true"
-        merge: local
-        goto: push_main
-        on_error: resolve_merge
+        goto: install
 
   # #49: a finding that stays. Every way on goes through the scan again
   - id: secret_found
