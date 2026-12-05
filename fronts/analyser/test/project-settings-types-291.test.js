@@ -180,6 +180,19 @@ test('#291 picking another workflow for a type and saving sends workflowKinds.<k
   assert.deepEqual([badge(page, 'perf'), badge(page, 'docs')], ['adjusted', 'adjusted']);
 });
 
+test('#291 picking a saved type\'s own default back and saving drops its entry; the row is "default" again', async () => {
+  const page = await settings({ workflowKinds: { docs: { name: 'feature', inputs: {} }, refactor: { name: 'feature', inputs: {} } } });
+  assert.deepEqual([workflowOf(page, 'docs'), badge(page, 'docs')], ['feature', 'adjusted']);
+  await pick(page, 'docs', 'write-doc');
+  await click(page, 'project-settings-save');
+  const sent = updates(page);
+  assert.equal(sent.length, 1, 'one updateProject');
+  const patch = sent[0][1] || {};
+  assert.deepEqual([patch.workflowKinds?.docs ?? null, patch.workflowKinds?.refactor?.name ?? null], [null, 'feature'], 'the docs entry dropped, the untouched refactor entry kept');
+  assert.deepEqual([page.record().workflowKinds?.docs ?? null, engineRuns(page.record(), 'docs')], [null, 'write-doc']);
+  assert.deepEqual([workflowOf(page, 'docs'), badge(page, 'docs'), badge(page, 'refactor')], ['write-doc', 'default', 'adjusted']);
+});
+
 test('#291 Restore defaults puts every type back and Save drops the project\'s choices', async () => {
   const page = await settings({ workflowKinds: { refactor: { name: 'feature', inputs: {} }, docs: { name: 'feature', inputs: {} } } });
   await click(page, 'settings-type-restore');
