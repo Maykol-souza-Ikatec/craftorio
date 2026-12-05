@@ -266,6 +266,8 @@ test('listAgents(dir, { workflowsDir }) lists every agent of every workflow afte
     'workflow:sync-fork.yaml:ci_pusher',
     'workflow:test-backfill.yaml:test_writer',
     'workflow:test-backfill.yaml:developer',
+    'workflow:test.yaml:test_writer',
+    'workflow:test.yaml:issue_filer',
     'workflow:ui-kit-map.yaml:kit_mapper',
     'workflow:write-doc.yaml:writer',
     'workflow:write-doc.yaml:writer_2',

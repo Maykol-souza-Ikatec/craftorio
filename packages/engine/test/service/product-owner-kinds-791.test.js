@@ -64,7 +64,8 @@ test('#791 po:ask offers only the project\'s workflows (#278: and the installed 
   const workflows = [{ name: 'feature', origin: 'bundled', category: 'build' }, { name: 'fix', origin: 'bundled', category: 'build' }];
   const out = await asked(t, { manifest: null, extra: { workflows } });
   // #284: the build kind's bundled workflow (deps.yaml) is installed now; #282: chore and style too
-  assert.deepEqual(out.workflows.map((w) => w.file).sort(), ['chore.yaml', 'deps.yaml', 'feature.yaml', 'fix.yaml', 'refactor.yaml', 'style.yaml']);
+  // #283: test.yaml is bundled now, so the test kind's default is installed too
+  assert.deepEqual(out.workflows.map((w) => w.file).sort(), ['chore.yaml', 'deps.yaml', 'feature.yaml', 'fix.yaml', 'refactor.yaml', 'style.yaml', 'test.yaml']);
 });
 
 test('#791 a simulated plan gives a bug the project\'s fix workflow in its mode', { timeout: 60000 }, async (t) => {
