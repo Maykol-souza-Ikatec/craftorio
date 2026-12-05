@@ -25,7 +25,7 @@ Which field is valid where, its type and the loader's message: [the field refere
 - [Saved pipelines (#135)](engine/saved-pipelines.md): Saved pipelines (`<workspace>/pipelines/*.yaml`): their shape, how they are checked, and how they run as a chain.
 - [Sessions and handoff notes](engine/sessions-and-handoff-notes.md): Session modes (persistent, ephemeral, handoff), handoff notes, context and request limits, the prompt cache, turn metrics and costs, idle agents.
 - [Step fragments: `fragment: <name>` (#434)](engine/step-fragments.md): Step bodies several workflows share, kept once in `fragments/<name>.yaml` and included by a step's `fragment:` key; a project's workflow set composed from them by the ways-of-working interview (#487).
-- [The suite step](engine/suite-step.md): The orchestrator runs the project's whole test suite (`type: suite`, #177): command, scopes, waits, failures.
+- [The suite step](engine/suite-step.md): The orchestrator runs the project's whole test suite (`type: suite`, #177): command, scopes, waits, failures, test workers shared by the runs active when a suite starts (#272).
 - [Guards around a turn](engine/turn-guards.md): Tool timeouts, test inputs, the environment allowlist, the base worktree, dependencies, the memory guard and self-healing.
 - [A workflow as a step: `type: workflow` (#174)](engine/workflow-step.md): A step that runs another workflow as child runs: inputs, `foreach`, output, limits, stop and resume, parent and child links.
 - [Worktrees and template context](engine/worktrees-and-template-context.md): The run's worktree option, what templates can read, and transition actions.

@@ -1,6 +1,6 @@
 # The suite step
 
-The orchestrator runs the project's whole test suite (`type: suite`, #177): command, scopes, waits, failures.
+The orchestrator runs the project's whole test suite (`type: suite`, #177): command, scopes, waits, failures, test workers shared by the runs active when a suite starts (#272).
 
 - A **suite step** (`type: suite`, no agent, #177; `runSuiteStep` → `packages/engine/engine/suite-step.js`): the
   project's whole test suite, once per visit, run by the orchestrator instead of an agent (an agent
@@ -180,3 +180,14 @@ and `TURBO_CACHE_DIR` (`<workspace>/cache/turbo`, shared by the runs), both adde
 passthrough (#470). Such a runner prints one agent report per workspace, each behind the task's
 prefix; `parseAgentReport` (`packages/engine/engine/agent-test-report.js`) reads them as one report,
 adding the counts and the failures. The base check of each roadmap stage still runs the whole suite.
+
+## Test workers: shared by the runs active when the suite starts (#272)
+
+Each suite step (unit, E2E, whole suite) and each test request asks for its workers when it starts
+(`packages/engine/domains/machine/machine-profile.js suiteWorkers`, through `WorkflowRun`'s
+`suiteWorkers` option): the machine's test workers divided by the real runs active in the engine at
+that moment, bounded by the configured concurrent runs. A run alone gets every machine worker (4 on
+20 threads); two active runs get half each. A run joined later keeps its workers until its next
+suite. A manual `testWorkers` in Settings › Execution wins; an unknown machine keeps the fallback;
+the memory guard (#276) is unchanged. The suite log says it: `E2E: 4 workers (alone in the engine)`.
+Details: [capabilities.md](../capabilities.md).
