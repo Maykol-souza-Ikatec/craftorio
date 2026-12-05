@@ -125,7 +125,8 @@ test('#791 the Oracle offers the Product Owner only the project\'s workflows', {
   const { api, p } = await setup(t, [issue(1)]);
   const calls = capture(t);
   await delegate(api, p);
-  assert.deepEqual(calls[0].workflows.map((w) => w.file).sort(), ['fix.yaml', 'fixture-hero.yaml']);
+  // #278: and the installed workflows its kinds name (refactor.yaml)
+  assert.deepEqual(calls[0].workflows.map((w) => w.file).sort(), ['fix.yaml', 'fixture-hero.yaml', 'refactor.yaml']);
 });
 
 test('#791 a chain offers the Product Owner only the project\'s workflows', { timeout: 60000 }, async (t) => {
@@ -136,5 +137,5 @@ test('#791 a chain offers the Product Owner only the project\'s workflows', { ti
     then: { action: 'product_owner' },
   });
   await untilTrue(() => calls.length === 1 || ['done', 'failed'].includes(api['chain:get']({ runId })?.state));
-  assert.deepEqual(calls[0].workflows.map((w) => w.file).sort(), ['fix.yaml', 'fixture-hero.yaml']);
+  assert.deepEqual(calls[0].workflows.map((w) => w.file).sort(), ['fix.yaml', 'fixture-hero.yaml', 'refactor.yaml']); // #278
 });

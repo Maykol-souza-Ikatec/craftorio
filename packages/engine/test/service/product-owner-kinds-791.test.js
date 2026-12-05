@@ -7,6 +7,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const DefaultWorkflow = require('@craftorio/shared/default-workflow');
 const productOwner = require('../../domains/po/product-owner');
 const { ISSUE_WORKFLOW, makeService, roadmapIssue } = require('./helpers');
 
@@ -53,13 +54,16 @@ async function asked(t, options) {
 
 test('#791 po:ask gives the Product Owner the project\'s kinds, already resolved', async (t) => {
   const { workflowKinds } = await asked(t, {});
-  assert.deepEqual(JSON.parse(JSON.stringify(workflowKinds ?? null)), { feature: { name: 'fixture-hero', inputs: {} }, fix: { name: 'fix', inputs: { mode: 'remote' } } });
+  const kinds = JSON.parse(JSON.stringify(workflowKinds ?? null));
+  assert.deepEqual([kinds.feature, kinds.fix], [{ name: 'fixture-hero', inputs: {} }, { name: 'fix', inputs: { mode: 'remote' } }]);
+  // #278: one entry per kind (every issue type)
+  assert.deepEqual(Object.keys(kinds).sort(), [...DefaultWorkflow.KIND_ENTRIES].sort());
 });
 
-test('#791 po:ask offers only the project\'s workflows', async (t) => {
+test('#791 po:ask offers only the project\'s workflows (#278: and the installed ones its kinds name)', async (t) => {
   const workflows = [{ name: 'feature', origin: 'bundled', category: 'build' }, { name: 'fix', origin: 'bundled', category: 'build' }];
   const out = await asked(t, { manifest: null, extra: { workflows } });
-  assert.deepEqual(out.workflows.map((w) => w.file).sort(), ['feature.yaml', 'fix.yaml']);
+  assert.deepEqual(out.workflows.map((w) => w.file).sort(), ['feature.yaml', 'fix.yaml', 'refactor.yaml']);
 });
 
 test('#791 a simulated plan gives a bug the project\'s fix workflow in its mode', { timeout: 60000 }, async (t) => {

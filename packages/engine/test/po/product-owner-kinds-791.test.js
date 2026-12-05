@@ -56,7 +56,7 @@ test('#791 the model\'s kind wins over a wrong label', () => {
 });
 
 test('#791 a kind that does not exist falls back to the labels', () => {
-  const kinds = [{ issue: 1, kind: 'chore', reason: 'Housekeeping.' }];
+  const kinds = [{ issue: 1, kind: 'epic', reason: 'Housekeeping.' }]; // #278: chore is a kind now
   assert.equal(plan([group([1], { issue_kinds: kinds })], [issue(1, 'bug')])[0].kind, 'fix');
 });
 

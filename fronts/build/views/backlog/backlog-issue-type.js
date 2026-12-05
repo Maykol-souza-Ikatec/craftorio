@@ -20,7 +20,7 @@
 // - #278 typeWorkflow(issues, project, files): the Assign dialog's pre-selection (backlog.js openAssign), the file
 //   the issues' one shared `type:<t>` label runs; fallbackHtml(x): a roadmap item's note on its type's missing
 //   workflow (backlog-roadmap.js, data-testid="backlog-item-workflow-fallback").
-/* global IssueTypes, esc, t */
+/* global DefaultWorkflow, IssueTypes, esc, t */
 (() => {
   const picks = new Map(); // a draft message's ts → the type the owner picked
   const name = (type) => IssueTypes.issueTypeName(type);
@@ -88,14 +88,15 @@
     return type ? `<div class="small bl-type-detail" data-testid="issue-type-detail"><span class="muted">${esc(t('issue_types.type'))}</span> ${chip(type)} <span class="muted">${esc(meaning(type))}</span></div>` : '';
   }
 
-  const DW = () => /** @type {any} */ (window).DefaultWorkflow;
+  const DW = () => (typeof DefaultWorkflow === 'undefined' ? null : DefaultWorkflow);
 
   // #278: the workflow file the issues' one shared explicit `type:<t>` label runs for the project
   // (DefaultWorkflow.kindWorkflow: its own choice, its manifest's, the bundled default, else the fallback), or null
   function typeWorkflow(issues, project, files) {
     const types = [...new Set((issues || []).map((i) => (i?.labels || []).map(IssueTypes.typeOfLabel).find(Boolean) || null))];
-    const kind = types.length === 1 && DW()?.kindWorkflow ? DW().kindOfType(types[0]) : null;
-    return kind ? DW().kindWorkflow(project, project?.manifest, kind, files).file : null;
+    const dw = DW();
+    const kind = types.length === 1 && dw?.kindWorkflow ? dw.kindOfType(types[0]) : null;
+    return dw && kind ? dw.kindWorkflow(project, project?.manifest, kind, files).file : null;
   }
 
   // #278: a roadmap item whose issue type has no installed workflow says which one runs instead and why

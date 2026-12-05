@@ -14,23 +14,22 @@ const projects = require('../../domains/project/projects');
 const task = { task: { type: 'string' } };
 const LIST = 'workflows:\n  - { name: feature, category: solo }\n  - { name: fix, category: fix }\n  - { name: hero, category: solo, file: workflows/solo.yaml }\n  - { name: own, category: solo, file: workflows/own.yaml }\n';
 
-test('#791 kinds.refactor is a manifest error: a refactor uses the Feature entry', () => {
+test('#278 kinds.refactor is accepted: every issue type has an entry of its own', () => {
   const m = parseManifest(`${LIST}kinds:\n  refactor: { name: fix }\n`);
-  assert.equal(m.errors.length, 1);
-  assert.match(m.errors[0], /kinds\.refactor/);
-  assert.deepEqual([m.workflows, m.kinds], [[], {}]);
+  assert.deepEqual(m.errors, []);
+  assert.equal(m.kinds.refactor.name, 'fix');
 });
 
 test('#791 a key that is no kind of the map is a manifest error too', () => {
   assert.match(parseManifest(`${LIST}kinds:\n  bug: { name: fix }\n`).errors[0], /kinds\.bug/);
 });
 
-test('#791 a project\'s map keeps only feature and fix', () => {
+test('#278 a project\'s map keeps every kind, and drops a key that is no kind', () => {
   const dir = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), 'kinds-review-'));
   try {
     fs.writeFileSync(path.join(dir, 'demo.json'), JSON.stringify({ name: 'Demo', folder: dir }));
-    const saved = projects.updateProject(dir, 'demo', { workflowKinds: { refactor: { name: 'fix' }, fix: { name: 'fix', inputs: {} } } });
-    assert.deepEqual(Object.keys(saved.workflowKinds), ['fix']);
+    const saved = projects.updateProject(dir, 'demo', { workflowKinds: { refactor: { name: 'fix' }, bug: { name: 'fix' }, fix: { name: 'fix', inputs: {} } } });
+    assert.deepEqual(Object.keys(saved.workflowKinds).sort(), ['fix', 'refactor']);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 

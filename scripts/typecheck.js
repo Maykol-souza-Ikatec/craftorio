@@ -83,6 +83,7 @@ const CHECKED = [
   'packages/engine/domains/releases/release-import.js',
   'packages/engine/domains/releases/release-notes.js',
   'packages/engine/domains/releases/release-overview.js',
+  'packages/engine/domains/roadmap/roadmap-fallback.js',
   'packages/engine/domains/roadmap/roadmap-findings.js',
   'packages/engine/domains/roadmap/roadmap-issues.js',
   'packages/engine/domains/roadmap/roadmap-release-remove.js',

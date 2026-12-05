@@ -97,6 +97,7 @@ const {
   dependsOnField,
   forgetGoneParents,
 } = require('./roadmap-dependency');
+const { workflowFallbackField } = require('./roadmap-fallback');
 const { findingsField } = require('./roadmap-findings');
 const { reorganized } = require('./roadmap-reorganize');
 const { withoutRelease } = require('./roadmap-release-remove');
@@ -255,12 +256,11 @@ function refreshCopies(dir, projectId, issues) {
   return true;
 }
 
-// An item from what the UI or a proposal sends: { id?, workflow, workflowName?, inputs?, mock?, issues,
-// reason?, modeReason? (or mode_reason), origin?, workflowFallback? (#278) }: the reasons are the Product Owner's (#105, #110), for the
-// group and for its mode; `origin` is the timestamp of the Product Owner's answer the item was added
-// from (#140: its groups show "In roadmap", the others "Already in the roadmap"). The run-related
-// fields (status, runId, runs, error) come from the item with the same id already in the roadmap:
-// editing never loses track of a run.
+// An item from what the UI or a proposal sends: { id?, workflow, workflowName?, inputs?, mock?, issues, reason?,
+// modeReason? (or mode_reason), origin?, workflowFallback? (#278) }: the reasons are the Product Owner's (#105, #110), for
+// the group and for its mode; `origin` is the timestamp of the Product Owner's answer the item was added from (#140: its
+// groups show "In roadmap", the others "Already in the roadmap"). The run-related fields (status, runId, runs, error)
+// come from the item with the same id already in the roadmap: editing never loses track of a run.
 function cleanItem(raw, known, previous) {
   const workflow = path.basename(String(raw?.workflow || ''));
   if (!workflow) throw new Error('Every roadmap item needs a workflow.');
@@ -284,19 +284,14 @@ function cleanItem(raw, known, previous) {
   const then = normalizeThen(raw.then);
   // the Product Owner's Cost choices (#205), shown on the card
   const cost = raw.cost && typeof raw.cost === 'object' ? raw.cost : old?.cost || null;
-  // #278: the issue type whose workflow is not installed and why the item runs this one ({ wanted, reason, type? });
-  // an item moved to another workflow drops it
-  const fallback = raw.workflowFallback && typeof raw.workflowFallback === 'object' ? raw.workflowFallback : old?.workflow === workflow ? old?.workflowFallback : null;
-  const workflowFallback = fallback?.wanted ? { wanted: String(fallback.wanted), reason: String(fallback.reason || ''), ...(fallback.type ? { type: String(fallback.type) } : {}) } : null;
   // #262: the provider / model / effort per agent chosen for the item's run (its Edit's Agents)
   const agentOverrides = raw.agentOverrides && typeof raw.agentOverrides === 'object' && Object.keys(raw.agentOverrides).length ? raw.agentOverrides : null;
   return {
     id: old ? old.id : newId('item'), workflow, workflowName: raw.workflowName || old?.workflowName || workflow,
     inputs: Object.fromEntries(Object.entries(raw.inputs && typeof raw.inputs === 'object' ? raw.inputs : {}).filter(([, v]) => typeof v !== 'string' || v.trim())), mock: !!raw.mock, // #785: never a blank input
     ...(reason ? { reason } : {}), ...(modeReason ? { modeReason } : {}), ...(origin ? { origin } : {}), ...(source ? { source } : {}), ...(then ? { then } : {}), ...(cost ? { cost } : {}),
-    ...(workflowFallback ? { workflowFallback } : {}),
-    // #738: the earlier item this one builds on (roadmap-dependency.js), #807: the item it stacks on, #159: its Security findings (#161: and prioritizedAt)
-    ...(agentOverrides ? { agentOverrides } : {}), ...dependsOnField(raw, old), ...stacksOnField(raw, old), ...findingsField(raw, old),
+    // #738: the item it builds on (roadmap-dependency.js), #807: stacks on, #159: Security findings (#161: prioritizedAt), #278: workflow fallback
+    ...(agentOverrides ? { agentOverrides } : {}), ...dependsOnField(raw, old), ...stacksOnField(raw, old), ...findingsField(raw, old), ...workflowFallbackField(raw, old, workflow),
     ...issues[0], issues,
     ...runState(state),
   };
