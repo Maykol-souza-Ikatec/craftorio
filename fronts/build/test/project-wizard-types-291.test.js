@@ -53,10 +53,11 @@ const ANALYZED = {
 };
 const clone = (x) => JSON.parse(JSON.stringify(x));
 
-function page() {
+function page(over = {}) {
   return loadApp({
     api: {
-      listProjects: async () => [clone(PROJECT)],
+      listProjects: async () => [clone(over.project || PROJECT)],
+      ...(over.manifest ? { projectManifest: async () => clone(over.manifest) } : {}),
       listWorkflows: async (opts) => (opts?.repositoryOnly ? [] : clone(INSTALLED)),
       startOnboarding: async () => clone(CLONING),
       onboardingStatus: async () => clone(ANALYZED),
@@ -155,8 +156,8 @@ async function emit(app, state) {
 }
 
 // The wizard at step 3 with the profile (and its adjustments) known
-async function atWorkflows() {
-  const app = page();
+async function atWorkflows(over) {
+  const app = page(over);
   await app.boot();
   assert.equal(typeof app.sandbox.ProjectWizard?.open, 'function', 'window.ProjectWizard.open()');
   app.sandbox.ProjectWizard.open();
@@ -251,6 +252,21 @@ test('#291 picking a type\'s own default back keeps it "default", and Finish sav
   await finish(app);
   const patch = savedPatch(app);
   assert.deepEqual([patch.workflowKinds?.docs ?? null, patch.workflowTypes ?? null], [null, null], `no docs choice saved: ${JSON.stringify(patch.workflowKinds)}`);
+});
+
+test('#291 with the manifest choosing docs, picking docs\'s default back is the owner\'s choice: Finish saves it and the engine runs it', { timeout: 30000 }, async () => {
+  // a clone of a repository whose .craftorio/project.yaml declares kinds.docs: feature (copied to workflowKinds)
+  const manifest = { kinds: { docs: { name: 'feature', inputs: {} } } };
+  const project = { ...PROJECT, workflowKinds: { docs: { name: 'feature', inputs: {} } } };
+  const app = await atWorkflows({ manifest, project });
+  assert.equal(workflowOf(app, 'docs'), 'feature', 'the docs card shows the manifest\'s choice');
+  await pickType(app, 'docs', 'write-doc');
+  assert.equal(workflowOf(app, 'docs'), 'write-doc');
+  await finish(app);
+  const patch = savedPatch(app);
+  assert.equal(patch.workflowKinds?.docs?.name ?? null, 'write-doc', `the docs choice saved: ${JSON.stringify(patch.workflowKinds)}`);
+  const saved = { ...clone(project), ...patch };
+  assert.equal(DefaultWorkflow.kindWorkflow(saved, manifest, DefaultWorkflow.kindOfType('docs'), INSTALLED.map((w) => w.file)).name, 'write-doc');
 });
 
 test('#291 Finish with no card changed saves no type choice and no Feature / Fix entry (the defaults and step 3\'s picks)', { timeout: 30000 }, async () => {

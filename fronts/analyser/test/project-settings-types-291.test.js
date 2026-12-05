@@ -184,6 +184,7 @@ test('#291 picking a saved type\'s own default back and saving drops its entry; 
   const page = await settings({ workflowKinds: { docs: { name: 'feature', inputs: {} }, refactor: { name: 'feature', inputs: {} } } });
   assert.deepEqual([workflowOf(page, 'docs'), badge(page, 'docs')], ['feature', 'adjusted']);
   await pick(page, 'docs', 'write-doc');
+  assert.deepEqual([workflowOf(page, 'docs'), badge(page, 'docs'), badge(page, 'refactor')], ['write-doc', 'default', 'adjusted'], 'the badge before Save');
   await click(page, 'project-settings-save');
   const sent = updates(page);
   assert.equal(sent.length, 1, 'one updateProject');
