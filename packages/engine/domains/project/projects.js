@@ -12,8 +12,6 @@
 // kind of DefaultWorkflow.KINDS, the clone saving the manifest's `kinds`) and workflowForKind(project, kind),
 // the workflow and inputs of a kind (DefaultWorkflow.kindEntry's order, the manifest read here);
 // withManifest(project): the record the screens get, with its manifest's `default` and `kinds`.
-// #291: `workflowTypes` ({ <issue type>: { name, inputs } }), the project's own workflow of each issue type
-// (Project Settings › Workflows, the wizard's step 3), cleaned by cleanWorkflowTypes; none: the defaults.
 // #639: the clone is a background job: a project has a `status` (`cloning | ready | failed`, none = ready),
 // `cloneError` the reason of a failed clone; a `cloning` record no job of this process runs (the app closed
 // during the clone) reads `failed`; retryClone clones a failed one again; checkAccess runs `git ls-remote`
@@ -52,7 +50,6 @@ const { cleanConfig } = require('../local/local-preview');
 // #790 / #791: the default's order and the kinds' (shared with the screens)
 const {
   KIND_ENTRIES,
-  TYPE_DEFAULTS,
   firstBuild,
   kindEntry,
   projectDefault,
@@ -390,7 +387,6 @@ function patchWorkflows(next, patch) {
   const before = next.defaultWorkflow;
   if (patch.workflows !== undefined) next.workflows = cleanWorkflows(patch.workflows);
   if (patch.defaultWorkflow !== undefined) next.defaultWorkflow = cleanWorkflowName(patch.defaultWorkflow);
-  if (patch.workflowTypes !== undefined) next.workflowTypes = cleanWorkflowTypes(patch.workflowTypes);
   if (patch.workflowKinds !== undefined) next.workflowKinds = cleanWorkflowKinds(patch.workflowKinds);
   else if (next.workflowKinds?.feature && next.defaultWorkflow && next.defaultWorkflow !== before) {
     next.workflowKinds = { ...next.workflowKinds, feature: { ...next.workflowKinds.feature, name: next.defaultWorkflow } };
@@ -518,10 +514,10 @@ function cleanWorkflowInputs(value, workflows) {
 }
 
 // #791: { <kind>: { name, inputs } } with only the known kinds, each a workflow name and a plain object of inputs; null when empty
-function cleanWorkflowKinds(v, keys = KIND_ENTRIES) {
+function cleanWorkflowKinds(v) {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
   const out = {};
-  for (const kind of keys) {
+  for (const kind of KIND_ENTRIES) {
     const e = v[kind];
     const name = cleanWorkflowName(typeof e === 'string' ? e : e?.name);
     if (!name) continue;
@@ -530,10 +526,6 @@ function cleanWorkflowKinds(v, keys = KIND_ENTRIES) {
   }
   return Object.keys(out).length ? out : null;
 }
-
-// #291: { <issue type>: { name, inputs } }, the project's workflow of each issue type (Settings, the wizard's Finish):
-// cleanWorkflowKinds's rule over the 11 types; null or empty: the defaults (DefaultWorkflow.typeRows)
-const cleanWorkflowTypes = (v) => cleanWorkflowKinds(v, Object.keys(TYPE_DEFAULTS));
 
 // #790: the repository's manifest of a project's folder (no folder, or none there: nothing declared)
 const manifestOf = (project) => (project?.folder ? readManifest(project.folder) : null);

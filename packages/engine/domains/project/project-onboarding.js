@@ -1,7 +1,7 @@
 // @ts-check
 // #291: the analysis's adjustments to the default workflow of each issue type (packages/shared/default-workflow.js
 // TYPE_DEFAULTS), shown on the new-project wizard's step 3 badged "from the analysis" with their reason
-// (fronts/build/views/projects/project-wizard-workflows-types.js) and saved on the project's `workflowTypes` at Finish.
+// (fronts/build/views/projects/project-wizard-workflows-types.js) and saved in the project's `workflowKinds` at Finish.
 // - typeAdjustments(facts) → [{ type, name, inputs, reason }]: `facts` is the ways-of-working profile the onboarding's
 //   profile job answers (service/areas/workflow-interview.js: { mode, ci, tests, checkCommand, …, formatter }) or
 //   null; `reason` an i18n { key } (the wizard's textOf). Rules: changes landing through pull requests (mode

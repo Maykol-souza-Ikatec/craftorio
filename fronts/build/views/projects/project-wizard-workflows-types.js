@@ -10,16 +10,18 @@
 // - Restore defaults wizard-type-restore (data-act="type-restore"): the owner's picks dropped, the defaults and the
 //   analysis's adjustments back.
 // The owner's picks live in cur().types ({ <type>: { name, inputs } }, kept on resume: project-wizard-resume.js);
-// patch(project) → what Finish saves on `project` (its record with step 3's workflows and default): workflowTypes (the
-// analysis's adjustments and the owner's picks that differ from the defaults) and, for a feat / fix card the owner
-// changed, the Feature / Fix entries the engine runs (DefaultWorkflow.kindsPatch, the write Project Settings shares;
-// the analysis's feat / fix mode is step 3's pick of that row already).
-// A card whose workflow is not installed yet adds "coming soon · uses <fallback>" to its badge's text.
-// window.ProjectWizardTypes({ cur, profileOf, textOf }) → { gridHtml(busy), onClick(act), onInput(e), patch(project) }.
+// The cards show the choices over step 3's workflows and default (stepProject(): { workflows, defaultWorkflow }).
+// patch(project) → what Finish saves on `project` (its record with step 3's workflows and default): workflowKinds,
+// each type's entry under its kind (DefaultWorkflow.kindOfType: the analysis's adjustments and the owner's picks that
+// differ from the defaults, what the engine's kindWorkflow reads), a feat / fix card the owner changed through
+// DefaultWorkflow.kindsPatch (the write Project Settings shares; the analysis's feat / fix mode is step 3's pick of
+// that row already).
+// A card whose workflow is not installed yet adds "coming soon · uses <what the engine runs>" to its badge's text.
+// window.ProjectWizardTypes({ cur, profileOf, stepProject, textOf }) → { gridHtml(busy), onClick(act), onInput(e), patch(project) }.
 // Uses app.js globals (esc, t, state), window.DefaultWorkflow, window.IssueTypes and window.Select.
 
 (function () {
-  window.ProjectWizardTypes = function ({ cur, profileOf, textOf }) {
+  window.ProjectWizardTypes = function ({ cur, profileOf, stepProject = () => ({}), textOf }) {
     const DW = window.DefaultWorkflow;
     const installed = () => ((typeof state !== 'undefined' && Array.isArray(state.workflows)) ? state.workflows : []).filter((w) => !w.error);
     // the analysis's adjustments by type ({ name, inputs, reason })
@@ -33,10 +35,14 @@
       return out;
     }
     const files = () => DW.workflowFiles(installed());
-    const rows = () => DW.typeRows({ workflowTypes: picked() }, cur().manifest, files());
+    // choices by type as the entries by kind (DefaultWorkflow.kindOfType), the ones the engine reads
+    const kindsOf = (types) => Object.fromEntries(Object.entries(types).map(([type, e]) => [DW.kindOfType(type), e]));
+    // the rows of `choices` over step 3's workflows and default (stepProject), as Finish saves them
+    const rowsOf = (choices) => DW.typeRows({ ...stepProject(), workflowKinds: kindsOf(choices) }, cur().manifest, files());
+    const rows = () => rowsOf(picked());
     const badgeOf = (row) => (own()[row.type] ? 'adjusted' : adjustments()[row.type] ? 'analysis' : row.installed ? 'default' : 'soon');
     const badgeText = (row, badge) => {
-      const soon = t('onboarding.types_badge_soon', { name: DW.typeFallback(row.type) });
+      const soon = t('onboarding.types_badge_soon', { name: row.runsName });
       return badge === 'soon' ? soon : `${t(`onboarding.types_badge_${badge}`)}${row.installed ? '' : ` · ${soon}`}`;
     };
 
@@ -75,7 +81,7 @@
       const base = { ...picked() };
       delete base[type];
       if (adjustments()[type]) base[type] = adjustments()[type];
-      const without = DW.typeRows({ workflowTypes: base }, cur().manifest, files()).find((r) => r.type === type);
+      const without = rowsOf(base).find((r) => r.type === type);
       if (without?.name !== name) types[type] = { name, inputs: {} };
       cur().types = types;
       return true;
@@ -87,22 +93,22 @@
       return true;
     }
 
-    // Finish's patch: a choice equal to the type's default (an adjustment to a workflow not installed yet) is not
-    // saved; feat / fix go to the Feature / Fix entries the engine runs; nothing chosen, nothing saved (the defaults)
+    // Finish's patch: each choice as its kind's workflowKinds entry (the engine's kindEntry / kindWorkflow reads it),
+    // over the record's entries; a choice equal to the type's default (an adjustment to a workflow not installed yet)
+    // is not saved; feat / fix go through DefaultWorkflow.kindsPatch; nothing chosen, nothing saved (the defaults)
     function patch(project) {
-      const types = {};
+      const others = {};
       const given = {};
       for (const [type, e] of Object.entries(picked())) {
         if (e.name === DW.TYPE_DEFAULTS[type] && !Object.keys(e.inputs).length) continue;
         const kind = DW.typeKind(type);
         // the analysis's feat / fix adjustment (a mode) is already step 3's pick of that row (the project's workflows)
         if (kind && own()[type]) given[kind] = e;
-        else if (!kind) types[type] = e;
+        else if (!kind) others[DW.kindOfType(type)] = e;
       }
-      return {
-        ...(Object.keys(types).length ? { workflowTypes: types } : {}),
-        ...(Object.keys(given).length ? DW.kindsPatch(project, cur().manifest, given) : {}),
-      };
+      const out = Object.keys(given).length ? DW.kindsPatch(project, cur().manifest, given) : {};
+      if (!Object.keys(others).length) return out;
+      return { ...out, workflowKinds: { ...(out.workflowKinds || project?.workflowKinds || {}), ...others } };
     }
 
     return { gridHtml, onClick, onInput, patch };

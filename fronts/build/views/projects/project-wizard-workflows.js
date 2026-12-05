@@ -46,7 +46,7 @@
 //   reasons (after the highlighted wizard-workflow-why "Why:" label), the selects' options, the profile line.
 // - #291 under the rows (analyzing dimmed, analyzed, manual): the grid of the issue types' workflows
 //   (project-wizard-workflows-types.js, wizard-type-grid); onClick handles its Restore defaults, onTypeInput(e) a
-//   type's select, typesPatch(project) what Finish saves of them (workflowTypes, the Feature / Fix entries).
+//   type's select, typesPatch(project) what Finish saves of them (their workflowKinds entries).
 // Uses app.js globals (esc, t), window.OnboardingModel and window.Select.
 
 (function () {
@@ -75,7 +75,8 @@
     // #630 (mock-4): the ways-of-working profile { mode, ci, tests } the profile job found, or null
     const profileOf = () => cur().onboarding?.profile || jobOf('profile').profile || null;
     // #291: the grid of the issue types' workflows (project-wizard-workflows-types.js), under the rows
-    const types = window.ProjectWizardTypes({ cur, profileOf, textOf });
+    const stepProject = () => { const workflows = pickedWorkflows(); return { workflows, defaultWorkflow: pickedDefault(workflows) }; };
+    const types = window.ProjectWizardTypes({ cur, profileOf, stepProject, textOf });
     // #850: where step 3's profile line says the profile comes from: a new project's (#632) is its step 2 answers,
     // an import's the git history
     const profileSourceKey = () => (cur().model.source === 'new' ? 'onboarding.profile_found_answers' : 'onboarding.profile_found');

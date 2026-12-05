@@ -5,7 +5,7 @@
 // on top at a narrow width, project-settings.css) beside the open section (project-settings-content,
 // project-settings-section-<id>), every section drawn, the others hidden:
 // - Workflows (#291): the table per issue type first (project-settings-types.js: settings-type-table, its draft
-//   cur.types saved with the page's Save as workflowTypes), the Feature / Fix rows below inside the feat / fix rows' mode
+//   cur.types saved with the page's Save as the kinds' workflowKinds entries), the Feature / Fix rows below inside the feat / fix rows' mode
 //   cells, Release and CI under the table;
 //   a row per kind (settings-workflow-row-<kind>: feature, fix, release, ci) with the new-project wizard's
 //   tiles (WorkflowTiles, packages/ui-kit/workflow-tiles.js, over OnboardingModel.variantChoicesOf: settings-workflow-tile,
@@ -657,7 +657,7 @@
 
   // the fields the page shows: the page redraws on run events, the form only when these change
   const signature = (p) => JSON.stringify([p.name, p.description, p.repo, p.folder, p.localPreview, p.runDefaults?.base_branch, p.runDefaults?.base_behind, p.runDefaults?.check_command,
-    p.ignoreInstallScripts !== false, !!p.preferRepositoryWorkflows, !!p.deleteBranchAfterMerge, p.docs || null, p.workflowInputs || null, p.workflowKinds || null, p.workflowTypes || null, p.workflows || null, p.workModel || null]);
+    p.ignoreInstallScripts !== false, !!p.preferRepositoryWorkflows, !!p.deleteBranchAfterMerge, p.docs || null, p.workflowInputs || null, p.workflowKinds || null, p.workflows || null, p.workModel || null]);
 
   const hasChanges = () => !!cur && (cur.dirty || (loaded ? changes(cur.p).length > 0 : false));
 
@@ -673,7 +673,7 @@
     // saved fields changed (a kind's workflow picked in the list, a save): the workflows and hints are read again
     if (cur?.id === p.id && cur.sig !== sig && loaded?.id === p.id) loaded = null;
     cur = { id: p.id, p, dirty: false, detected: null, sig, ...keep, saved: clone(p.workflowInputs), draft: clone(p.workflowInputs), picks: {},
-      types: { types: clone(p.workflowTypes), restored: false, filter: cur?.id === p.id ? cur.types?.filter || 'all' : 'all' } };
+      types: { types: {}, restored: false, filter: cur?.id === p.id ? cur.types?.filter || 'all' : 'all' } };
     moveWorkflowsList(box, false);
     box.innerHTML = markup(p);
     moveWorkflowsList(box, true);
