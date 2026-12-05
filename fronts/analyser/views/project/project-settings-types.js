@@ -128,17 +128,22 @@
     const out = Object.keys(given).length ? { ...restored, ...ownKinds(base, given, DW().kindsPatch(base, p.manifest, given)) } : { ...restored };
     if (!Object.keys(others).length) return out;
     const kinds = { ...(out.workflowKinds || base.workflowKinds || {}), ...others };
-    types.filter(([type, e]) => !DW().typeKind(type) && isTypeDefault(base, workflows, type, e)).forEach(([type]) => { delete kinds[DW().kindOfType(type)]; });
+    types.filter(([type, e]) => !DW().typeKind(type) && isTypeDefault(base, workflows, type, e)).forEach(([type]) => {
+      const kind = DW().kindOfType(type);
+      if (kind) delete kinds[kind];
+    });
     return { ...out, workflowKinds: kinds };
   }
   // a type's choice that is what the type runs without an entry (its default, no inputs): no entry to keep (the wizard drops it too)
   function isTypeDefault(base, workflows, type, e) {
     if (Object.keys(e?.inputs || {}).length) return false;
     const workflowKinds = { ...(base.workflowKinds || {}) };
-    delete workflowKinds[DW().kindOfType(type)];
+    const kind = DW().kindOfType(type);
+    if (kind) delete workflowKinds[kind];
     const row = DW().typeRows({ ...base, workflowKinds }, base.manifest, DW().workflowFiles(workflows)).find((r) => r.type === type);
     return row?.source === 'default' && row.name === e.name;
-  }  // the entries given or the project already had: an entry the owner did not touch stays resolved (its badge default)
+  }
+  // the entries given or the project already had: an entry the owner did not touch stays resolved (its badge default)
   function ownKinds(base, given, kinds) {
     const keep = (kind) => Object.hasOwn(given, kind) || !!base.workflowKinds?.[kind]?.name;
     return { ...kinds, workflowKinds: Object.fromEntries(Object.entries(kinds.workflowKinds).filter(([kind]) => keep(kind))) };
