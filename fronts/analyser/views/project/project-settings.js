@@ -105,11 +105,22 @@
     return `<p class="muted small" data-testid="docs-location-source">${esc(t('project.settings_docs_from_manifest'))}${where ? `: <span class="mono" title="${esc(where)}">${esc(where)}</span>` : ''}</p>`;
   }
 
+  // #308 with a manifest that declares the location, '' follows the manifest and '.' is the owner's explicit
+  // "this repository" (saved, so it wins over the manifest); without one, '' is this repository as before
+  const manifestDeclared = (p) => loaded?.id === p.id && (loaded.docs?.source === 'manifest' || loaded.docs?.manifest === true);
+  function docsSelect(p) {
+    const others = (state.projects || []).filter((x) => x.id !== p.id && x.folder).map((x) => [x.id, x.name || x.id]);
+    const declared = manifestDeclared(p);
+    const options = declared ? [['', t('project.settings_docs_manifest')], ['.', t('project.settings_docs_here')], ...others] : [['', t('project.settings_docs_here')], ...others];
+    const value = p.docs?.mode === 'repo' ? p.docs.project : declared && p.docs?.mode === 'project' ? '.' : '';
+    return window.Select.markup('id="ps-docs" data-testid="project-docs"', options, value);
+  }
+  // the repository id picked in #ps-docs ('' for this repository or the manifest's)
+  const pickedRepo = () => { const v = $('#ps-docs')?.value || ''; return v === '.' ? '' : v; };
+
   function documents(p) {
-    const others = (state.projects || []).filter((x) => x.id !== p.id && x.folder);
     const repo = p.docs?.mode === 'repo' ? p.docs.project : '';
-    const options = [['', t('project.settings_docs_here')], ...others.map((x) => [x.id, x.name || x.id])];
-    return `${row('ps-docs', t('project.settings_docs'), window.Select.markup('id="ps-docs" data-testid="project-docs"', options, repo), { hint: t('project.settings_docs_hint') })}
+    return `${row('ps-docs', t('project.settings_docs'), docsSelect(p), { hint: t('project.settings_docs_hint') })}
       <div id="ps-docs-source">${manifestNote(p)}</div>
       ${row('ps-docs-folder', t('project.settings_docs_folder'), `<input type="text" id="ps-docs-folder" data-testid="project-docs-folder" value="${esc(p.docs?.folder || '')}" placeholder="${esc(t('project.settings_docs_folder_placeholder'))}" />`, { hint: t('project.settings_docs_folder_hint') })}
       <div id="ps-docs-push-box"${repo || manifestDocs(p)?.separate ? '' : ' class="hidden"'}>
@@ -124,8 +135,9 @@
 
   // #290: the push switch and its warning follow the repository picked in #ps-docs
   function docsPushShown() {
-    const repo = $('#ps-docs')?.value || '';
-    $('#ps-docs-push-box')?.classList.toggle('hidden', !repo && !(cur?.p && manifestDocs(cur.p)?.separate));
+    const repo = pickedRepo();
+    const followsManifest = !($('#ps-docs')?.value) && !!(cur?.p && manifestDocs(cur.p)?.separate);
+    $('#ps-docs-push-box')?.classList.toggle('hidden', !repo && !followsManifest);
     $('#ps-docs-push-warning')?.classList.toggle('hidden', !publicRepo(repo));
   }
 
@@ -133,6 +145,8 @@
   function docsOf(val) {
     const project = val('#ps-docs');
     const folder = val('#ps-docs-folder');
+    // #308 "this repository" picked over a manifest: kept as the owner's choice, docs/work included (cleanDocs)
+    if (project === '.') return { mode: 'project', folder: folder || 'docs/work', explicit: true };
     if (project) return { mode: 'repo', project, folder: folder || 'docs/work', ...($('#ps-docs-push')?.checked ? { push: true } : {}) };
     // #308 push turned on for the manifest's documents repository: saved as the owner's own setting
     const fromManifest = cur?.p ? manifestDocs(cur.p) : null;
@@ -659,6 +673,13 @@
       // #308 the manifest's note and the push switch follow docs:location, the section's fields left as they are
       const box = $('#ps-docs-source');
       if (box) box.innerHTML = manifestNote(cur.p);
+      const select = $('#ps-docs');
+      if (select && manifestDeclared(cur.p)) {
+        const picked = select.value;
+        select.outerHTML = docsSelect(cur.p);
+        const next = $('#ps-docs');
+        if (picked && next && Array.from(next.options || []).some((o) => o.value === picked)) next.value = picked;
+      }
       docsPushShown();
     }
   }

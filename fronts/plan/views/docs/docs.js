@@ -106,11 +106,9 @@
   }
 
   function renderList() {
-    // #12 the project gives the issue links their page; #308 a missing documents repository: its notice, never docs/work/
-    const project = (state.projects || []).find((p) => p.id === docs.projectId) || null;
-    const missing = !!(docs.projectId && docs.location?.missing);
-    $('#docs-list').innerHTML = missing ? DocsAddRepo.html(docs.location, project?.name || docs.projectId) : DocsList.itemsHtml(docs.items, docs.projectId, project, docs.sort);
-    $('#btn-docs-new')?.classList.toggle('hidden', missing); // no New item until the documents repository is added
+    const project = (state.projects || []).find((p) => p.id === docs.projectId) || null; // #12 the issue links' page
+    // #308 a missing documents repository: its notice and no New item, never docs/work/
+    $('#docs-list').innerHTML = DocsAddRepo.notice(docs.projectId, docs.location, project?.name) || DocsList.itemsHtml(docs.items, docs.projectId, project, docs.sort);
   }
 
   function onListClick(e) {

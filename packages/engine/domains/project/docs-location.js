@@ -52,7 +52,7 @@ function projectOfRepo(projectsDir, repo, selfId) {
 // (the Documents screen's Add clones it again, projects:create)
 const cloneReady = (p) => p.status !== 'failed' && p.status !== 'cloning';
 
-/** @typedef {{ mode: string, repo: string | null, folder: string, docsProjectId: string | null, separate: boolean, push: boolean, source: string, missing?: boolean, missingRepo?: string }} DocsLocation */
+/** @typedef {{ mode: string, repo: string | null, folder: string, docsProjectId: string | null, separate: boolean, push: boolean, source: string, missing?: boolean, missingRepo?: string, manifest?: boolean }} DocsLocation */
 
 /**
  * #308 the location the project's manifest declares (`docs` of .craftorio/project.yaml), null when none
@@ -86,15 +86,17 @@ function docsLocation(projectsDir, projectOrId) {
   }
   const setting = docsSetting(project);
   const source = hasSetting(project) ? 'settings' : 'default';
+  // #308 the owner's choice won over a manifest that declares one: Project Settings offers to follow it again
+  const declared = source === 'settings' && !!project.folder && !!readManifest(project.folder).docs ? { manifest: true } : {};
   if (setting.mode !== 'repo') {
-    return { mode: 'project', repo: project.folder || null, folder: setting.folder, docsProjectId: null, separate: false, push: false, source };
+    return { mode: 'project', repo: project.folder || null, folder: setting.folder, docsProjectId: null, separate: false, push: false, source, ...declared };
   }
   let docsProject = null;
   try { docsProject = projects.readProject(projectsDir, setting.project); } catch { docsProject = null; }
   if (!docsProject) throw new Error(`The documents project ${setting.project} of ${project.name || project.id} does not exist: choose another one in the project's Settings.`);
   if (!docsProject.folder) throw new Error(`The documents project ${docsProject.name || docsProject.id} has no folder yet.`);
   const separate = docsProject.folder !== project.folder;
-  return { mode: 'repo', repo: docsProject.folder, folder: setting.folder, docsProjectId: docsProject.id, separate, push: setting.push && separate, source };
+  return { mode: 'repo', repo: docsProject.folder, folder: setting.folder, docsProjectId: docsProject.id, separate, push: setting.push && separate, source, ...declared };
 }
 
 /** @param {{ repo: string | null, folder: string, separate: boolean, push?: boolean }} location */
@@ -104,4 +106,9 @@ async function docsRunInputs(location) {
   return { docs_repo: location.repo, docs_folder: location.folder, docs_branch: defaultBranch || '', docs_push: location.push ? 'yes' : 'no' };
 }
 
-module.exports = { docsLocation, docsRunInputs, docsSetting, projectOfRepo };
+module.exports = {
+  docsLocation,
+  docsRunInputs,
+  docsSetting,
+  projectOfRepo,
+};

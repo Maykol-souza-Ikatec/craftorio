@@ -1,7 +1,8 @@
 /* global api, $, errMsg, t */
 // #308 Documents screen (views/docs/docs.js): the repository's manifest (.craftorio/project.yaml `docs`) names a
-// documents repository that is not a workspace project (docs:location's `missing`). html() draws the notice in the
-// list area (DocsList.missingRepoHtml: "<project>'s documents live in <repo>" with Add <name>); click() handles its
+// documents repository that is not a workspace project (docs:location's `missing`). notice() draws the notice in the
+// list area (DocsList.missingRepoHtml: "<project>'s documents live in <repo>" with Add <name>) and hides New item, so
+// no write-doc run starts meanwhile (runs:start refuses it too); click() handles its
 // Add button (data-docs-add-repo, delegated from #docs-list): projects:create with checkAccess (a private or
 // unreachable repository is refused before anything is cloned, the reason shown in the notice and #docs-list-error),
 // then the list reloads, and again once the clone is ready. Nothing is written to the project's settings: the
@@ -16,7 +17,12 @@
   const cloneUrlOf = (repo) => window.OnboardingModel.repoCloneUrl(repo);
 
   // the notice for docs:location's answer, with why the last Add failed
-  const html = (location, projectName) => window.DocsList.missingRepoHtml(location, projectName, add);
+  // the notice, '' when the project's documents are not missing; New item (#btn-docs-new) hides while they are
+  function notice(projectId, location, projectName) {
+    const missing = !!(projectId && location?.missing);
+    document.getElementById('btn-docs-new')?.classList.toggle('hidden', missing);
+    return missing ? window.DocsList.missingRepoHtml(location, projectName || projectId, add) : '';
+  }
 
   // waits for the new project's clone: throws its error when it failed
   async function cloned(made, name) {
@@ -54,5 +60,5 @@
     if (add.error && box) box.textContent = add.error;
   }
 
-  window.DocsAddRepo = { click, cloneUrlOf, html };
+  window.DocsAddRepo = { click, cloneUrlOf, notice };
 })();
