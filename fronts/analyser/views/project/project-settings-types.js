@@ -13,48 +13,54 @@
 //   settings-type-manifest-note-<type> naming .craftorio/project.yaml;
 // - the filters settings-type-filter-all | -adjusted | -missing (aria-pressed, data-ps-act="type-filter") and
 //   Restore defaults settings-type-restore (data-ps-act="type-restore": the project's choices dropped, unsaved).
+// A choice not installed yet adds "coming soon · uses <fallback>" to its badge's text. Save writes workflowTypes for
+// the other types and feat / fix as the Feature / Fix entries (DefaultWorkflow.kindsPatch, shared with the Overview's
+// selects and the wizard's Finish); the mode tiles are WorkflowTiles.tiles (settings-type-mode-tile).
 // The draft: { types (the project's choices { <type>: { name, inputs } }), restored, filter }.
 // window.ProjectSettingsTypes = { rows, tableHtml, changes, patch, pick, setMode }. Uses app.js globals (esc, t).
 
 (function () {
   const DW = () => window.DefaultWorkflow;
-  const fileOf = (wf) => String(wf?.file || `${wf?.name || ''}.yaml`).replace(/^.*[\\/]/, '');
   const usable = (workflows) => (workflows || []).filter((w) => !w.error);
-  const KIND_OF = { feat: 'feature', fix: 'fix' };
   const MODES = ['local', 'remote'];
   const MODE_ICON = (v) => window.WorkflowTiles?.ICONS?.mode?.[v] || '';
 
-  /** The rows with the draft (the project's choices being made; Restore drops the old Feature / Fix entries too). */
+  /** The rows with the draft (the project's choices being made; Restore drops the Feature / Fix entries and the default too). */
   function rows(p, draft, workflows) {
-    const project = { ...p, workflowTypes: draft.types, workflowKinds: draft.restored ? null : p.workflowKinds };
-    return DW().typeRows(project, p.manifest, usable(workflows).map(fileOf));
+    const restored = draft.restored ? { workflowKinds: null, defaultWorkflow: null } : {};
+    return DW().typeRows({ ...p, ...restored, workflowTypes: draft.types }, p.manifest, DW().workflowFiles(workflows));
   }
-  const savedRows = (p, workflows) => DW().typeRows(p, p.manifest, usable(workflows).map(fileOf));
+  const savedRows = (p, workflows) => DW().typeRows(p, p.manifest, DW().workflowFiles(workflows));
 
   const badgeOf = (row) => (row.source === 'project' ? 'adjusted' : row.source === 'manifest' ? 'repository' : row.installed ? 'default' : 'soon');
-  const badgeText = (row, badge) => t(`project.settings_types_badge_${badge}`, { name: DW().typeFallback(row.type) });
+  // a choice not installed yet still says the fallback it runs
+  const badgeText = (row, badge) => {
+    const soon = t('project.settings_types_badge_soon', { name: DW().typeFallback(row.type) });
+    return badge === 'soon' ? soon : `${t(`project.settings_types_badge_${badge}`)}${row.installed ? '' : ` · ${soon}`}`;
+  };
 
-  // the installed workflows that take a task, with the row's own and default names
+  // the installed workflows that take a task, with the row's own and default names (DefaultWorkflow.typeChoices)
   function selectHtml(row, workflows) {
-    const names = usable(workflows).filter((w) => w.inputs?.task).map((w) => DW().label(fileOf(w)));
-    const all = [...new Set([...names, row.name, row.defaultName])];
-    const installed = new Set(names);
-    const options = all.map((n) => [n, installed.has(n) ? n : `${n} · ${t('onboarding.coming_soon')}`]);
+    const options = DW().typeChoices(row, workflows).map((c) => [c.name, c.installed ? c.name : `${c.name} · ${t('onboarding.coming_soon')}`]);
     const label = t('project.settings_types_col_workflow');
     return window.Select.markup(`id="ps-type-${row.type}" data-ps-type="${esc(row.type)}" data-testid="settings-type-workflow-${row.type}" aria-label="${esc(`${window.IssueTypes.issueTypeName(row.type)} · ${label}`)}"`, options, row.name);
   }
 
+  // the #267 tiles (WorkflowTiles.tiles, the page's markup) of a type's local / remote mode
   function modeTiles(row, value) {
-    return `<div class="ps-tiles" role="group" aria-label="${esc(t('project.settings_types_col_mode'))}">${MODES.map((v) => `<button type="button" class="ps-tile" data-ps-act="type-mode" data-type="${esc(row.type)}" data-value="${v}" aria-pressed="${v === value}"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="${MODE_ICON(v)}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>${esc(t(`project.settings_types_mode_${v}`))}</button>`).join('')}</div>`;
+    return window.WorkflowTiles.tiles({
+      kind: 'mode', value, label: t('project.settings_types_col_mode'), act: `data-ps-act="type-mode" data-type="${esc(row.type)}"`,
+      testid: 'settings-type-mode-tile', choices: MODES.map((v) => ({ value: v, label: t(`project.settings_types_mode_${v}`) })),
+    });
   }
 
   function modeHtml(row, draft, workflows, modeOf) {
     const line = (key, params) => `<span class="muted small">${esc(t(key, params))}</span>`;
     if (row.type === 'docs') return line('project.settings_types_mode_docs');
     if (row.type === 'ci') return line('project.settings_types_mode_ci');
-    if (KIND_OF[row.type]) return modeOf(KIND_OF[row.type]);
+    if (DW().typeKind(row.type)) return modeOf(DW().typeKind(row.type));
     if (!row.installed) return line('project.settings_types_mode_fallback', { name: DW().typeFallback(row.type) });
-    const def = usable(workflows).find((w) => fileOf(w) === row.runs)?.inputs?.mode;
+    const def = usable(workflows).find((w) => DW().workflowFiles([w])[0] === row.runs)?.inputs?.mode;
     if (!MODES.every((m) => def?.enum?.includes(m))) return line('project.settings_types_mode_fixed');
     return modeTiles(row, draft.types?.[row.type]?.inputs?.mode || row.inputs.mode || def.default || 'local');
   }
@@ -91,25 +97,34 @@
       </div>`;
   }
 
-  /** The save bar's items: a type whose workflow (or its source) changed; Restore with nothing to drop is no change. */
+  // a row's change in the save bar's words: the workflow, else (the same workflow) its mode, else its source
+  function changeText(was, now) {
+    if (now.name !== was.name) return `${now.type} · ${was.name} → ${now.name}`;
+    const mode = now.inputs.mode;
+    if (mode && mode !== was.inputs.mode) return `${now.type} · ${now.name} · ${t('project.settings_types_col_mode')}: ${t(`project.settings_types_mode_${mode}`)}`;
+    return `${now.type} · ${now.name} · ${t(`project.settings_types_badge_${badgeOf(now)}`, { name: DW().typeFallback(now.type) })}`;
+  }
+
+  /** The save bar's items: a type whose workflow (or its mode, its source) changed; Restore with nothing to drop is no change. */
   function changes(p, draft, workflows) {
     const before = savedRows(p, workflows);
     return rows(p, draft, workflows).map((r, i) => [before[i], r])
       .filter(([was, now]) => now.name !== was.name || now.source !== was.source || JSON.stringify(now.inputs) !== JSON.stringify(was.inputs))
-      .map(([was, now]) => ({ kind: null, text: `${now.type} · ${was.name} → ${now.name}` }));
+      .map(([was, now]) => ({ kind: null, text: changeText(was, now) }));
   }
 
-  /** The patch of the types (nothing when unchanged): workflowTypes, and the Feature / Fix entries the engine reads (workflowForKind) for feat / fix. */
+  /** The patch of the types (nothing when unchanged): workflowTypes for the other types; feat / fix through the Feature / Fix entries (DefaultWorkflow.kindsPatch, the Overview's and the wizard's write), Restore dropping them and the default. */
   function patch(p, draft, workflows) {
     if (!changes(p, draft, workflows).length && !draft.restored) return {};
     const types = JSON.parse(JSON.stringify(draft.types || {}));
-    const old = draft.restored ? {} : { ...(p.workflowKinds || {}) };
-    const kinds = { ...old };
-    for (const [type, kind] of Object.entries(KIND_OF)) {
-      if (types[type]) kinds[kind] = { ...old[kind], name: types[type].name, inputs: { ...old[kind]?.inputs, ...types[type].inputs } };
+    const given = {};
+    for (const type of Object.keys(types)) {
+      const kind = DW().typeKind(type);
+      if (kind) { given[kind] = types[type]; delete types[type]; }
     }
-    const changedKinds = draft.restored || Object.keys(KIND_OF).some((type) => types[type]);
-    return { workflowTypes: types, ...(changedKinds ? { workflowKinds: Object.keys(kinds).length ? kinds : null } : {}) };
+    const restored = draft.restored ? { workflowKinds: null, defaultWorkflow: null } : {};
+    const kinds = Object.keys(given).length ? DW().kindsPatch({ ...p, ...restored }, p.manifest, given) : restored;
+    return { workflowTypes: types, ...kinds };
   }
 
   /** A workflow picked for a type: the project's choice; the default picked back (nothing else naming it) drops it. */

@@ -4,7 +4,7 @@
 // (fronts/analyser/views/project/project-settings.js) draw alike:
 // - ICONS: the answers' icons (16px strokes), by question and value (mode, ci, release, tests, kind);
 // - iconOf(kind, value): a workflow row's tile icon: what the variant tests first (feature, fix: its title says the
-//   mode), else the value's own (release, CI);
+//   mode), else the value's own (release, CI, mode: #291's per-type mode tiles);
 // - tile({ kind, value, label, pressed, act, testid, disabled }): one tile, a <button class="wizard-workflow-tile">:
 //   the label's first part (before " · ") is its title, the rest its line, the whole label its tooltip; aria-pressed
 //   when picked; data-act / data-kind / data-value for the caller's click handler (`act`: its attribute name and
@@ -23,7 +23,7 @@
 
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-  const iconOf = (kind, value) => (kind === 'release' || kind === 'ci' ? ICONS[kind]?.[value] : ICONS.tests[String(value).endsWith('e2e') ? 'e2e' : 'code']) || '';
+  const iconOf = (kind, value) => (kind === 'release' || kind === 'ci' || kind === 'mode' ? ICONS[kind]?.[value] : ICONS.tests[String(value).endsWith('e2e') ? 'e2e' : 'code']) || '';
 
   function tile({ kind, value, label, pressed = false, act = '', testid = '', disabled = false }) {
     const text = String(label ?? '');

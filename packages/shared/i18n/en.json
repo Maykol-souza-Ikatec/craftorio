@@ -5103,7 +5103,6 @@
   "project.settings_types_mode_remote": "Remote PR",
   "project.settings_types_process": "Release and CI process",
   "project.settings_types_restore": "Restore defaults",
-  "project.settings_types_restored": "Workflows per issue type: defaults restored",
   "project.settings_types_title": "Workflow per issue type",
   "project.settings_lead_advanced": "Local preview, the checks and the install scripts.",
   "project.settings_lead_documents": "Where this project's documents live.",

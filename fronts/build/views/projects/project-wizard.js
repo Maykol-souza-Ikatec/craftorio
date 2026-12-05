@@ -607,8 +607,11 @@
     const idea = cur.idea.trim();
     const running = ACTIVE.includes(cur.onboarding?.status);
     const workflows = pickedWorkflows();
-    const extra = { platform: platformOfRepo(cur.model.repository)?.id || cur.provider || null, kind: cur.kind || null, workModel: workModel.picked(), workflowTypes: column.pickedTypes() }; // #291
+    const extra = { platform: platformOfRepo(cur.model.repository)?.id || cur.provider || null, kind: cur.kind || null, workModel: workModel.picked() };
     const defaultWorkflow = column.pickedDefault(workflows); // #790, #791, read before close()
+    // #291: the types' workflows, a feat / fix card changed as the Feature / Fix entries (over the record's)
+    const known = (typeof state !== 'undefined' && Array.isArray(state.projects) ? state.projects : []).find((p) => p.id === pid) || {};
+    const types = column.typesPatch({ ...known, workflows, defaultWorkflow });
     close();
     if (!pid) return;
     if (running) finished.add(pid);
@@ -618,7 +621,7 @@
     // the project's page opens: its reads (listProjectRuns) then see them; the page opens whether the save succeeds or fails.
     // The saved record goes into state.projects (the backlog's pickers read the set and default there), as project-workflows.js's
     // save() does. #745: the platform picked (a self-hosted host its URL does not name: the Backlog never asks again); #735: the kind
-    const patch = { workflows, defaultWorkflow, ...Object.fromEntries(Object.entries(extra).filter(([, v]) => v)) };
+    const patch = { workflows, defaultWorkflow, ...Object.fromEntries(Object.entries(extra).filter(([, v]) => v)), ...types };
     new Promise((resolve) => resolve(api.updateProject(pid, patch)))
       .then((saved) => {
         if (typeof state === 'undefined' || !Array.isArray(state.projects)) return;
@@ -865,7 +868,8 @@
     if (e.target?.dataset?.testid === 'wizard-kind-select') { pickKind(String(e.target.value || '')); render(); root.querySelector('[data-testid="wizard-kind-select"]')?.focus?.(); return; } // #735; #781: "Detected" goes at once
     // #630: the owner's pick of a suggested workflow's variant (kept across renders)
     if (e.target?.dataset?.testid === 'wizard-workflow-select') { cur.workflows = { ...cur.workflows, [e.target.dataset.workflowKind]: String(e.target.value || '') }; return; }
-    if (workModel.onInput(e) || column.onTypeInput(e)) { render(); return; } // #633: the work model's radios; #291: a type's workflow
+    if (workModel.onInput(e)) { render(); return; } // #633: the work model's radios
+    if (column.onTypeInput(e)) { render(); root.querySelector(`[data-testid="${e.target.dataset.testid}"]`)?.focus?.(); return; } // #291: a type's workflow, the focus kept
     if (onCreateInput(e, id)) return;
     // the list only: the caret stays; #122: the blur's change repeats the last input, and a redraw then would drop
     // the click on the repository whose press blurred the filter

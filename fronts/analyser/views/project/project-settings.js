@@ -535,6 +535,7 @@
     if (el?.dataset?.psType) {
       if (loaded?.workflows) cur.types.types = window.ProjectSettingsTypes.pick(cur.p, cur.types, loaded.workflows, el.dataset.psType, String(el.value || ''));
       refresh();
+      $(`[data-testid="settings-type-workflow-${el.dataset.psType}"]`)?.focus?.(); // the redraw replaced the select
       return;
     }
     if (el?.id === 'ps-docs') docsPushShown();

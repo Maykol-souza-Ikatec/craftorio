@@ -46,7 +46,7 @@
 //   reasons (after the highlighted wizard-workflow-why "Why:" label), the selects' options, the profile line.
 // - #291 under the rows (analyzing dimmed, analyzed, manual): the grid of the issue types' workflows
 //   (project-wizard-workflows-types.js, wizard-type-grid); onClick handles its Restore defaults, onTypeInput(e) a
-//   type's select, pickedTypes() the project's workflowTypes Finish saves.
+//   type's select, typesPatch(project) what Finish saves of them (workflowTypes, the Feature / Fix entries).
 // Uses app.js globals (esc, t), window.OnboardingModel and window.Select.
 
 (function () {
@@ -483,7 +483,7 @@
       // #291: a type's select changed (true: handled, render) and the types' workflows Finish saves
       onTypeInput: types.onInput,
       pickedDefault,
-      pickedTypes: types.picked,
+      typesPatch: types.patch,
       kindField,
       pickedWorkflows,
       profileOf,

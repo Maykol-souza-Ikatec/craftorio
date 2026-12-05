@@ -246,19 +246,28 @@
   });
   /** #291: what an issue type runs while its workflow is not installed: fix for a revert, else feature. */
   const typeFallback = (type) => (type === 'revert' ? 'fix' : 'feature');
-  // #291: the old Feature / Fix entries (workflowKinds, the manifest's kinds) of the feat and fix types
-  const TYPE_KIND = { feat: 'feature', fix: 'fix' };
-  /** #291: one row per issue type → { type, name, defaultName, source: project | manifest | default, installed, runs, inputs }: the project's choice (workflowTypes; an old workflowKinds entry for feat / fix), the manifest's kinds, the default; `runs`: the installed file, else the fallback's. */
+  // #291: the Feature / Fix entries (workflowKinds, the manifest's kinds, kindEntry) of the feat and fix types
+  const TYPE_KIND = Object.freeze({ feat: 'feature', fix: 'fix' });
+  /** #291: the kind whose entry an issue type runs (feat → feature, fix → fix), or null. */
+  const typeKind = (type) => (Object.hasOwn(TYPE_KIND, type) ? TYPE_KIND[type] : null);
+  const sameEntry = (a, b) => label(a?.name) === label(b?.name) && JSON.stringify(a?.inputs || {}) === JSON.stringify(b?.inputs || {});
+  /** #291: what a Feature / Fix entry comes from → [source, { name, inputs }]: kindEntry's order; the clone's copy of the manifest's kinds stays the manifest's; the bundled default with no inputs. */
+  function kindTypeEntry(project, manifest, type, kind) {
+    const own = project?.workflowKinds?.[kind];
+    const declared = manifest?.kinds?.[kind];
+    if (label(own?.name)) return [label(declared?.name) && sameEntry(own, declared) ? 'manifest' : 'project', own];
+    const resolved = kindEntry(project, manifest, kind);
+    if (kind === 'feature' && label(project?.defaultWorkflow)) return [resolved.name === TYPE_DEFAULTS[type] ? 'default' : 'project', resolved];
+    if (label(declared?.name) || (kind === 'feature' && label(manifest?.default))) return ['manifest', resolved];
+    const picked = (project?.workflows || []).some((w) => label(w?.name) === kind);
+    return ['default', picked ? resolved : { name: TYPE_DEFAULTS[type], inputs: {} }];
+  }
+  /** #291: one row per issue type → { type, name, defaultName, source: project | manifest | default, installed, runs, inputs }: the project's choice (workflowTypes), then for feat / fix what the Feature / Fix entry runs (kindTypeEntry), else the default; `runs`: the installed file, else the fallback's. */
   function typeRows(project, manifest, files) {
     return Object.keys(TYPE_DEFAULTS).map((type) => {
-      const kind = TYPE_KIND[type];
-      const picks = [
-        ['project', project?.workflowTypes?.[type]],
-        ['project', kind ? project?.workflowKinds?.[kind] : null],
-        ['manifest', manifest?.kinds?.[type]],
-        ['manifest', kind && kind !== type ? manifest?.kinds?.[kind] : null],
-      ];
-      const [source, given] = picks.find(([, e]) => label(e?.name)) || ['default', null];
+      const kind = typeKind(type);
+      const chosen = project?.workflowTypes?.[type];
+      const [source, given] = label(chosen?.name) ? ['project', chosen] : kind ? kindTypeEntry(project, manifest, type, kind) : ['default', null];
       const name = given ? label(given.name) : TYPE_DEFAULTS[type];
       const file = installedFile(name, files);
       return {
@@ -266,6 +275,24 @@
         runs: file || installedFile(typeFallback(type), files), inputs: { ...(given?.inputs || {}) },
       };
     });
+  }
+  /** #291: the workflow files of a list of workflows (api.listWorkflows), the broken ones left out. */
+  const workflowFiles = (workflows) => (workflows || []).filter((w) => !w?.error).map((w) => fileName(w?.file || `${w?.name || ''}.yaml`));
+  /** #291: a type's select options → [{ name, installed }]: the installed workflows that take a task, then the row's own and default names. */
+  function typeChoices(row, workflows) {
+    const names = (workflows || []).filter((w) => !w?.error && w.inputs?.task).map((w) => label(fileName(w.file || `${w.name || ''}.yaml`)));
+    const installed = new Set(names);
+    return [...new Set([...names, row.name, row.defaultName])].map((name) => ({ name, installed: installed.has(name) }));
+  }
+  /** #291/#791: the one write of Feature / Fix entries (the Overview's selects, Settings, the wizard's Finish): `given` { feature?, fix?: { name, inputs } } over the entries resolved now → { workflowKinds, defaultWorkflow? }: the Feature one is the default too. */
+  function kindsPatch(project, manifest, given) {
+    // #278: every kind has an entry now; only Feature / Fix are written as resolved, the other types' choices are kept
+    const workflowKinds = { ...(project?.workflowKinds || {}), ...Object.fromEntries(TUNED_ENTRIES.map((k) => [k, kindEntry(project, manifest, k)])) };
+    for (const [kind, e] of Object.entries(given || {})) {
+      if (!KIND_ENTRIES.includes(kind) || !label(e?.name)) continue;
+      workflowKinds[kind] = { name: label(e.name), inputs: { ...(workflowKinds[kind]?.inputs || {}), ...(e.inputs || {}) } };
+    }
+    return { workflowKinds, ...(label(given?.feature?.name) ? { defaultWorkflow: workflowKinds.feature.name } : {}) };
   }
 
   // #267: the kinds a project's Settings tune: feature, fix, release (release.yaml, by its name) and ci (no workflow of its own)
@@ -368,6 +395,7 @@
     kindEntry,
     kindOfFile,
     kindOfType,
+    kindsPatch,
     kindTarget,
     kindWorkflow,
     kindWorkflowName,
@@ -385,10 +413,13 @@
     runEnding,
     SETTINGS_KINDS,
     TYPE_DEFAULTS,
+    typeChoices,
     typeFallback,
+    typeKind,
     typeOfKind,
     typeRows,
     variantTestOrder,
+    workflowFiles,
   };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.DefaultWorkflow = api;

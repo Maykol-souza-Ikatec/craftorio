@@ -10,13 +10,15 @@
 // - Restore defaults wizard-type-restore (data-act="type-restore"): the owner's picks dropped, the defaults and the
 //   analysis's adjustments back.
 // The owner's picks live in cur().types ({ <type>: { name, inputs } }, kept on resume: project-wizard-resume.js);
-// picked() → the project's workflowTypes Finish saves: the analysis's adjustments and the owner's picks.
-// window.ProjectWizardTypes({ cur, profileOf, textOf }) → { gridHtml(busy), onClick(act), onInput(e), picked() }.
+// patch(project) → what Finish saves on `project` (its record with step 3's workflows and default): workflowTypes (the
+// analysis's adjustments and the owner's picks that differ from the defaults) and, for a feat / fix card the owner
+// changed, the Feature / Fix entries the engine runs (DefaultWorkflow.kindsPatch, the write Project Settings shares;
+// the analysis's feat / fix mode is step 3's pick of that row already).
+// A card whose workflow is not installed yet adds "coming soon · uses <fallback>" to its badge's text.
+// window.ProjectWizardTypes({ cur, profileOf, textOf }) → { gridHtml(busy), onClick(act), onInput(e), patch(project) }.
 // Uses app.js globals (esc, t, state), window.DefaultWorkflow, window.IssueTypes and window.Select.
 
 (function () {
-  const fileOf = (wf) => String(wf?.file || `${wf?.name || ''}.yaml`).replace(/^.*[\\/]/, '');
-
   window.ProjectWizardTypes = function ({ cur, profileOf, textOf }) {
     const DW = window.DefaultWorkflow;
     const installed = () => ((typeof state !== 'undefined' && Array.isArray(state.workflows)) ? state.workflows : []).filter((w) => !w.error);
@@ -30,13 +32,16 @@
       for (const [type, e] of Object.entries(own())) out[type] = { name: e.name, inputs: { ...(e.inputs || {}) } };
       return out;
     }
-    const rows = () => DW.typeRows({ workflowTypes: picked() }, cur().manifest, installed().map(fileOf));
+    const files = () => DW.workflowFiles(installed());
+    const rows = () => DW.typeRows({ workflowTypes: picked() }, cur().manifest, files());
     const badgeOf = (row) => (own()[row.type] ? 'adjusted' : adjustments()[row.type] ? 'analysis' : row.installed ? 'default' : 'soon');
+    const badgeText = (row, badge) => {
+      const soon = t('onboarding.types_badge_soon', { name: DW.typeFallback(row.type) });
+      return badge === 'soon' ? soon : `${t(`onboarding.types_badge_${badge}`)}${row.installed ? '' : ` · ${soon}`}`;
+    };
 
     function select(row, busy) {
-      const names = installed().filter((w) => w.inputs?.task).map((w) => DW.label(fileOf(w)));
-      const ok = new Set(names);
-      const options = [...new Set([...names, row.name, row.defaultName])].map((n) => [n, ok.has(n) ? n : `${n} · ${t('onboarding.coming_soon')}`]);
+      const options = DW.typeChoices(row, installed()).map((c) => [c.name, c.installed ? c.name : `${c.name} · ${t('onboarding.coming_soon')}`]);
       const attrs = `id="wizard-type-${row.type}" data-type="${esc(row.type)}" data-testid="wizard-type-workflow-${row.type}" aria-label="${esc(window.IssueTypes.issueTypeName(row.type))}"${busy ? ' disabled' : ''}`;
       return window.Select.markup(attrs, options, row.name);
     }
@@ -46,7 +51,7 @@
       const reason = badge === 'analysis' ? textOf(adjustments()[row.type].reason) : window.IssueTypes.issueTypeMeaning(row.type);
       return `<li class="card wizard-type-card" data-testid="wizard-type-card-${row.type}" data-type="${row.type}">
           <div class="wizard-type-head"><span class="badge mono wizard-type-chip" title="${esc(window.IssueTypes.issueTypeName(row.type))}">${esc(row.type)}</span>
-            <span class="badge wizard-type-badge" data-badge="${badge}" data-testid="wizard-type-badge-${row.type}">${esc(t(`onboarding.types_badge_${badge}`, { name: DW.typeFallback(row.type) }))}</span></div>
+            <span class="badge wizard-type-badge" data-badge="${badge}" data-testid="wizard-type-badge-${row.type}">${esc(badgeText(row, badge))}</span></div>
           ${select(row, busy)}
           <p class="muted small wizard-type-reason text-cut" data-testid="wizard-type-reason-${row.type}" title="${esc(reason)}">${esc(reason)}</p>
         </li>`;
@@ -70,7 +75,7 @@
       const base = { ...picked() };
       delete base[type];
       if (adjustments()[type]) base[type] = adjustments()[type];
-      const without = DW.typeRows({ workflowTypes: base }, cur().manifest, installed().map(fileOf)).find((r) => r.type === type);
+      const without = DW.typeRows({ workflowTypes: base }, cur().manifest, files()).find((r) => r.type === type);
       if (without?.name !== name) types[type] = { name, inputs: {} };
       cur().types = types;
       return true;
@@ -82,9 +87,24 @@
       return true;
     }
 
-    // Finish's workflowTypes: none adjusted nor picked, nothing saved (the defaults)
-    const saved = () => { const out = picked(); return Object.keys(out).length ? out : null; };
+    // Finish's patch: a choice equal to the type's default (an adjustment to a workflow not installed yet) is not
+    // saved; feat / fix go to the Feature / Fix entries the engine runs; nothing chosen, nothing saved (the defaults)
+    function patch(project) {
+      const types = {};
+      const given = {};
+      for (const [type, e] of Object.entries(picked())) {
+        if (e.name === DW.TYPE_DEFAULTS[type] && !Object.keys(e.inputs).length) continue;
+        const kind = DW.typeKind(type);
+        // the analysis's feat / fix adjustment (a mode) is already step 3's pick of that row (the project's workflows)
+        if (kind && own()[type]) given[kind] = e;
+        else if (!kind) types[type] = e;
+      }
+      return {
+        ...(Object.keys(types).length ? { workflowTypes: types } : {}),
+        ...(Object.keys(given).length ? DW.kindsPatch(project, cur().manifest, given) : {}),
+      };
+    }
 
-    return { gridHtml, onClick, onInput, picked: saved };
+    return { gridHtml, onClick, onInput, patch };
   };
 }());
