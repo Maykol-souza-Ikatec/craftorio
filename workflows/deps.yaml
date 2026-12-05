@@ -30,8 +30,8 @@ kind: Workflow
 metadata:
   name: deps
   version: 0.1.0
-  description: "Updates a dependency or a build tool (or the outdated ones of a group) with its lockfile, then proves it: the dependency guard, install, build, the whole suite and the secret scan. A breaking major upgrade gets developer rounds with the upstream changelog, then your decision. Local mode: merged and pushed; Remote mode: a pull request whose CI builds every platform."
-  tags: [deps, build, dependencies, local, remote, worktree]
+  description: "Updates a dependency or build tool (or a group's outdated ones) with its lockfile, then proves it: dependency guard, install, build, whole suite, secret scan. A breaking major gets developer rounds with the changelog, then your decision. Local: merged and pushed; Remote: a pull request whose CI builds every platform."
+  tags: [deps, build, local, remote, worktree]
   category: build
 
 inputs:
