@@ -165,14 +165,14 @@ function fakeRun(wf) {
   return { run, events };
 }
 const outcome = (p) => p.then((n) => `next:${n}`, (e) => `error:${e?.message || e}`);
-const recordStepOf = () => {
+const recordStepOf = (id = 'record') => {
   const { loadWorkflow } = require('../engine/workflow');
   const wf = loadWorkflow(path.join(root, 'workflows', 'sdlc-record.yaml'));
-  return { wf, step: wf.steps.find((s) => s.id === 'record') };
+  return { wf, step: wf.steps.find((s) => s.id === id) };
 };
-async function finishRecord(output) {
-  const { wf, step } = recordStepOf();
-  assert.ok(step, 'sdlc-record has a record step');
+async function finishRecord(output, id = 'record') {
+  const { wf, step } = recordStepOf(id);
+  assert.ok(step, `sdlc-record has a ${id} step`);
   const { run, events } = fakeRun(wf);
   const r = await outcome(run.finishStep(step, { visits: 1, iteration: 0, outputs: [] }, output, { ...run.ctx, output }, Date.now()));
   return { r, endStatus: run.endStatus || null, said: `${r} ${JSON.stringify(run.endStatus || null)} ${JSON.stringify(events)}` };
@@ -217,3 +217,11 @@ test('#299 sdlc-record: a skipped record still ends the run without a failure', 
   const { r, endStatus, said } = await finishRecord({ kind: 'record_docs', status: 'skipped', message: 'simulated' });
   assert.deepEqual([r, endStatus?.status ?? null], ['next:end', null], said);
 });
+
+// #290: the push never fails the run (the commit stays local, the log says why); #299 its transition must match
+for (const status of ['pushed', 'waiting', 'blocked', 'rejected', 'failed', 'skipped']) {
+  test(`#299 sdlc-record: push_docs with status ${status} ends the run without a failure, never "No transition matched"`, async () => {
+    const { r, endStatus, said } = await finishRecord({ kind: 'push_docs', status, message: `push ${status}` }, 'push_docs');
+    assert.deepEqual([r, endStatus?.status ?? null], ['next:end', null], said);
+  });
+}
