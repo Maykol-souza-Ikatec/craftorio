@@ -16,11 +16,9 @@
 // the provider call, retries, fallbacks, idle and memory watches) · costs (limits, budgets, the
 // context gate, timing and context metrics) · outputs (`extractJson`, `validateSchema`, declared
 // `outputs:`, the decision log) · supervision (the AI supervisor and the supervisor on call) · checkout
-// (the run's worktree, deps, scratch, processes) · machine-steps (screenshots, suite, test_ids, child
-// workflows, evidence) · test-requests (run-tests requests, the test map, refused test edits) · resume
-// (what a resumed run reuses). A change touches the module of its area; this file only changes with
-// the run loop. The public API (`new WorkflowRun(...)`, `loadWorkflow`, `evalExpr`, `render`, the
-// helpers below and the events) is unchanged by the split.
+// (the run's worktree, deps, scratch, processes) · machine-steps (screenshots, suite, test_ids, child workflows,
+// evidence) · test-requests (run-tests requests, the test map, refused test edits) · resume (what a resumed run
+// reuses). A change touches the module of its area; this file only changes with the run loop.
 
 const fs = require('fs');
 const path = require('path');
