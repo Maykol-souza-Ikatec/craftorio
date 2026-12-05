@@ -32,6 +32,13 @@ const CARD_ONLY = ['display', 'display_key', 'transitions'];
 // Nor a step's type when it is the default `agent` (#279: the commit_check step pushed the list over MAX_CHARS again):
 // a step with no type reads as an agent step, as the engine reads it.
 const isDefault = (k, v) => k === 'type' && v === 'agent';
+// Nor an agent's session when it is the default `persistent` (#283: test.yaml pushed the list over MAX_CHARS again):
+// an agent with no session reads as persistent, as the engine reads it (packages/engine/engine/run/sessions.js).
+// Nor the default ` · web: off` and ` · mcp: none` of its capabilities summary (packages/engine/engine/capabilities.js)
+// (#283: deps.yaml and test.yaml together pushed the list over MAX_CHARS again): a summary without them reads as no
+// web and no MCP servers.
+const compactCapabilities = (s) => (typeof s === 'string' ? s.replace(' · web: off', '').replace(' · mcp: none', '') : s);
+const compactAgents = (agents) => Object.fromEntries(Object.entries(agents || {}).map(([k, v]) => [k, Object.fromEntries(Object.entries(v).filter(([f, x]) => !(f === 'session' && x === 'persistent')).map(([f, x]) => [f, f === 'capabilities' ? compactCapabilities(x) : x]))]));
 const compactStep = (step) => Object.fromEntries(Object.entries(step || {}).filter(([k, v]) => !CARD_ONLY.includes(k) && !isDefault(k, v) && v != null && v !== false && !(Array.isArray(v) && !v.length)));
 // Drops an input's `required: false` and `default: ""` (#277: the issue_type input pushed the list over MAX_CHARS
 // again): an absent field reads the same (packages/engine/engine/run/setup.js checks `def.required`).
@@ -65,10 +72,10 @@ function supervisorTools(ctx) {
       // the tool's description does not name, their type stays; read_workflow has them.
       // Nor the agents' display, max_context and isolated, nor the steps' display_key (#197: sync-fork.yaml pushed
       // them over again): fields the description does not name; read_workflow has them.
-      // Nor the inputs' label_key, help_key and options_key (#284: deps.yaml pushed them over again): the i18n keys
-      // of the label, help line and options it already drops; read_workflow has them.
+      // Nor the inputs' label_key, help_key and options_key (#284: deps.yaml pushed them over again; #283: test.yaml
+      // too): the i18n keys of the label, help line and options it already drops; read_workflow has them.
       run: () => JSON.stringify(ctx.listWorkflows().map(({ file, origin, name, version, description, category, tags, inputs, outputs, agents: a, steps }) => (
-        { file, origin, name, version, description, category, tags, inputs: compactInputs(withoutUi(inputs, 'label', 'label_key', 'help_key', 'options', 'options_key', 'description', 'group', 'show_if')), outputs: withoutUi(outputs, 'value', 'description'), agents: withoutUi(a, 'color', 'display', 'isolated', 'max_context', 'runs_on'), steps: (steps || []).map(compactStep) }))),
+        { file, origin, name, version, description, category, tags, inputs: compactInputs(withoutUi(inputs, 'label', 'label_key', 'help_key', 'options', 'options_key', 'description', 'group', 'show_if')), outputs: withoutUi(outputs, 'value', 'description'), agents: compactAgents(withoutUi(a, 'color', 'display', 'isolated', 'max_context', 'runs_on')), steps: (steps || []).map(compactStep) }))),
     },
     {
       name: 'read_workflow',
