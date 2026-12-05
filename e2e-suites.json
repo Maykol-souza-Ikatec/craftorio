@@ -136,6 +136,7 @@
       "folder": "fronts/build/features/backlog/board",
       "sources": [
         "fronts/build/views/backlog/backlog-epics*",
+        "fronts/build/views/backlog/backlog-issue-type*",
         "fronts/build/views/backlog/backlog-labels*",
         "fronts/build/views/backlog/backlog-live*",
         "fronts/build/views/backlog/backlog-outside*",
@@ -154,6 +155,7 @@
       "parent": "backlog",
       "folder": "fronts/build/features/backlog/local",
       "sources": [
+        "fronts/build/views/backlog/backlog-issue-type*",
         "fronts/build/views/backlog/backlog-simulated*",
         "fronts/build/views/backlog/backlog.*"
       ],
