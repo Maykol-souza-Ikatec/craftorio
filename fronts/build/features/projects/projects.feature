@@ -112,9 +112,14 @@ Feature: Projects, a screen of the menu with a page per project
   # it) until Save: Discard puts the earlier pick back. The other settings keep working in their sections
   # (features/setup-and-clis/472-install-scripts.feature, project-wizard/review/50-project-checks.feature,
   # workflows/repository/workflows-repository.feature).
-  @issue-741 @issue-267
-  Scenario: Edit on a project card opens the project's settings in sections, and a workflow picked there stays unsaved until Discard puts it back
+  # #290: the Documents section offers "Commit and push automatically" (off by default) only while the documents
+  # live in another project's repository, with a one-line warning when that repository is public (the second
+  # project's visibility is seeded as read from its platform); saved, it is still on after a reload. Pushing the
+  # documents themselves is engine work, covered by unit tests.
+  @issue-741 @issue-267 @issue-290
+  Scenario: Edit on a project card opens the project's settings in sections, and a workflow picked there stays unsaved until Discard puts it back, and documents kept in another project's repository can be pushed automatically
     Given the app is open
+    And the workspace has a second project "team-docs" whose repository is public
     When I open "Projects" in the sidebar
     And I open the settings of the project "demo-app" from the Projects screen
     Then the settings of the project "demo-app" are open
@@ -128,6 +133,18 @@ Feature: Projects, a screen of the menu with a page per project
     And the project settings' save bar lists the unsaved change "Feature"
     When I discard the project settings' changes
     Then the project settings have no unsaved changes
+    When I open the "Documents" section of the project settings
+    Then the project settings do not offer "Commit and push automatically"
+    When I keep the project's documents in the repository of "team-docs"
+    Then the project settings show "Commit and push automatically" turned off
+    And the project settings warn that the documents' repository is public
+    When I turn on "Commit and push automatically" in the project settings
+    And I save the project settings
+    And I reload the app
+    And I open "Projects" in the sidebar
+    And I open the settings of the project "demo-app" from the Projects screen
+    And I open the "Documents" section of the project settings
+    Then the project settings show "Commit and push automatically" turned on
 
   # #267: the Workflow parameters section, one tab per kind, lists the kind's workflow inputs marked `project: true`
   # in the YAML (enums as tiles), each saying where its value comes from (the workflow's default here: the demo

@@ -232,3 +232,30 @@ When("I reset the project's workflow parameter {string} to its default", async (
   await expect(reset).toBeVisible({ timeout: LOAD_TIMEOUT });
   await reset.click();
 });
+
+// ---- #290: the Documents section's "Commit and push automatically" -----------------------------------------
+// - data-testid="project-docs": where the documents live (#259, a native select: "This repository" or another
+//   project, named by its name);
+// - data-testid="docs-push-switch" (NEW): "Commit and push automatically", a role="checkbox" named by its label
+//   (as the other flags: "the project settings show … turned …", "I turn on … in the project settings"), off by
+//   default, shown only while the documents live in another project's repository (as soon as it is picked,
+//   before Save); saved as the project's docs.push;
+// - data-testid="docs-push-warning" (NEW): one line next to it, shown only when that repository is public.
+
+When("I keep the project's documents in the repository of {string}", async ({ e2e }, name) => {
+  const where = settings(e2e.window).getByTestId('project-docs');
+  await revealInProjectSettings(e2e.window, where, LOAD_TIMEOUT);
+  await where.selectOption({ label: name });
+});
+
+// a setting the open section does not show
+Then('the project settings do not offer {string}', async ({ e2e }, label) => {
+  await expect(settings(e2e.window).getByTestId('project-settings-content')).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(visible(setting(e2e.window, label)), `the project settings offer no "${label}"`).toHaveCount(0);
+});
+
+Then("the project settings warn that the documents' repository is public", async ({ e2e }) => {
+  const warning = settings(e2e.window).getByTestId('docs-push-warning');
+  await expect(warning, 'the warning that the documents repository is public').toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(warning).toContainText(/public/i);
+});

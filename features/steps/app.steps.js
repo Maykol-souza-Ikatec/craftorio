@@ -261,6 +261,15 @@ Given('the workspace has a second project {string} whose backlog has the open is
   await addProject(e2e, name, title);
 });
 
+// #290: a second project (e.g. a documents repository) whose repository's visibility, as read from its platform
+// (#158's repoVisibility), is "public" or "private"
+Given('the workspace has a second project {string} whose repository is {word}', async ({ e2e }, name, visibility) => {
+  if (!['public', 'private'].includes(visibility)) throw new Error(`"whose repository is ${visibility}": expected "public" or "private"`);
+  await addProject(e2e, name, 'Write the first intent', {
+    patch: { repoVisibility: { value: visibility, repo: `https://github.com/example/${name}` } },
+  });
+});
+
 // #785: what the wizard saves for a Rust service the owner cannot push to (the issue's ai-memory): kind
 // backend, the variant fork-code on its Feature workflow, its fork; its Cargo.toml gives the detected test
 // command, "cargo test"
