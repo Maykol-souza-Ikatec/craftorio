@@ -27,7 +27,8 @@
 // panel, the toolbar, the review and the sign-off markup live in docs-panels.js (DocsPanels); the Diff tab's page of a
 // change (its touched sections, docs:read-at) in docs-diff.js (DocsDiff); the sections with their
 // anchors and the reader's page in docs-page.js (DocsPage); the SDLC steps and the list's rows in
-// docs-list.js (DocsList); #263 the toolbar's one primary action by the document's state in docs-primary.js (DocsPrimary).
+// docs-list.js (DocsList); #263 the toolbar's one primary action by the document's state in docs-primary.js (DocsPrimary);
+// #308 a missing documents repository (docs:location) and its Add in docs-add-repo.js (DocsAddRepo).
 // #650 (spec R16) the list has two tabs: Items and Intents (docs:intents, every docs/work/<item>/intent.md
 // with its status and its link back to the maintain.md that opened it). The Maintain step reads the item's maintain.md (the incidents the Monitor and the Night watch
 // record, the post-mortems) and never starts a writer; the document's mocks run in an opaque-origin
@@ -62,15 +63,14 @@
   async function refresh() {
     const seq = ++docs.seq;
     docs.projectId = await currentProjectId();
-    let items = [];
-    let intents = [];
-    let error = '';
+    let [items, intents, location, error] = [[], [], null, '']; // #308 location: docs:location's answer
     if (docs.projectId) {
       try {
-        [items, intents] = await Promise.all([api.listDocItems(docs.projectId), api.listDocIntents?.(docs.projectId) ?? []]);
+        [items, intents, location] = await Promise.all([api.listDocItems(docs.projectId), api.listDocIntents?.(docs.projectId) ?? [], api.docsLocation?.(docs.projectId) ?? null]);
       } catch (e) { error = errMsg(e); }
     }
     if (seq !== docs.seq) return; // a newer refresh answers
+    docs.location = location || null;
     docs.items = items || [];
     docs.intents = Array.isArray(intents) ? intents : [];
     listError(error);
@@ -109,10 +109,12 @@
   function renderList() {
     // #12 the project (its repo, its platform) gives the issue links their page
     const project = (state.projects || []).find((p) => p.id === docs.projectId) || null;
-    $('#docs-list').innerHTML = DocsList.itemsHtml(docs.items, docs.projectId, project, docs.sort);
+    // #308 the manifest's documents repository is not added: its notice (docs-add-repo.js), never this repository's docs/work/
+    $('#docs-list').innerHTML = docs.projectId && docs.location?.missing ? DocsAddRepo.html(docs.location, project?.name || docs.projectId) : DocsList.itemsHtml(docs.items, docs.projectId, project, docs.sort);
   }
 
   function onListClick(e) {
+    if (DocsAddRepo.click(e, refresh)) return undefined;
     const write = e.target.closest('[data-docs-write-spec], [data-docs-write-plan]');
     if (write) return startDoc(write.dataset.item, 'docsWritePlan' in write.dataset ? 'plan' : 'spec', null);
     const issues = e.target.closest('[data-docs-issues]');

@@ -22,7 +22,8 @@
 //   typing in a text parameter redraws around its box, never the box itself (the focus stays);
 // - Documents (#259: data-testid="project-docs", this repository or another project's, its folder project-docs-folder;
 //   #290: for another project's repository, "Commit and push automatically" docs-push-switch and the public
-//   repository's warning docs-push-warning);
+//   repository's warning docs-push-warning; #308: docs-location-source "from the repository's manifest" when
+//   docs:location says the location comes from .craftorio/project.yaml);
 // - General: name, description, repository, folder (… picks one, api.pickFolder), base branch (the run default
 //   base_branch, #735), what a roadmap does when its local base is behind origin (#805, base_behind);
 // - Advanced: Local preview (install / command / URL, the command detected in the folder, #115:
@@ -93,13 +94,25 @@
   // project's repository, "Commit and push automatically" (docs-push-switch, off by default) lets sdlc-record push
   // its base after the merge, with a one-line warning (docs-push-warning) when that repository is public
   // (repoVisibility, #158); both follow the picked repository at once, before Save (docsPushShown)
+  // #308 when the project has no docs setting, the repository's manifest (.craftorio/project.yaml `docs`) may
+  // name the location (docs:location's source 'manifest'): a note says so, with that repository and folder, and the
+  // push switch shows (off) for a separate documents repository; the owner's choice here still wins once saved
+  const manifestDocs = (p) => (!p.docs && loaded?.id === p.id && loaded.docs?.source === 'manifest' ? loaded.docs : null);
+  function manifestNote(p) {
+    const loc = manifestDocs(p);
+    if (!loc) return '';
+    const where = [loc.missing ? loc.missingRepo : (state.projects || []).find((x) => x.id === loc.docsProjectId)?.name || loc.docsProjectId, loc.folder].filter(Boolean).join(' › ');
+    return `<p class="muted small" data-testid="docs-location-source">${esc(t('project.settings_docs_from_manifest'))}${where ? `: <span class="mono" title="${esc(where)}">${esc(where)}</span>` : ''}</p>`;
+  }
+
   function documents(p) {
     const others = (state.projects || []).filter((x) => x.id !== p.id && x.folder);
     const repo = p.docs?.mode === 'repo' ? p.docs.project : '';
     const options = [['', t('project.settings_docs_here')], ...others.map((x) => [x.id, x.name || x.id])];
     return `${row('ps-docs', t('project.settings_docs'), window.Select.markup('id="ps-docs" data-testid="project-docs"', options, repo), { hint: t('project.settings_docs_hint') })}
+      <div id="ps-docs-source">${manifestNote(p)}</div>
       ${row('ps-docs-folder', t('project.settings_docs_folder'), `<input type="text" id="ps-docs-folder" data-testid="project-docs-folder" value="${esc(p.docs?.folder || '')}" placeholder="${esc(t('project.settings_docs_folder_placeholder'))}" />`, { hint: t('project.settings_docs_folder_hint') })}
-      <div id="ps-docs-push-box"${repo ? '' : ' class="hidden"'}>
+      <div id="ps-docs-push-box"${repo || manifestDocs(p)?.separate ? '' : ' class="hidden"'}>
         ${check('ps-docs-push', 'docs-push-switch', t('project.settings_docs_push'), t('project.settings_docs_push_hint'), repo && p.docs?.push === true)}
         <p id="ps-docs-push-warning" class="muted small${publicRepo(repo) ? '' : ' hidden'}" data-testid="docs-push-warning">${esc(t('project.settings_docs_push_public'))}</p>
       </div>`;
@@ -112,7 +125,7 @@
   // #290: the push switch and its warning follow the repository picked in #ps-docs
   function docsPushShown() {
     const repo = $('#ps-docs')?.value || '';
-    $('#ps-docs-push-box')?.classList.toggle('hidden', !repo);
+    $('#ps-docs-push-box')?.classList.toggle('hidden', !repo && !(cur?.p && manifestDocs(cur.p)?.separate));
     $('#ps-docs-push-warning')?.classList.toggle('hidden', !publicRepo(repo));
   }
 
@@ -121,6 +134,9 @@
     const project = val('#ps-docs');
     const folder = val('#ps-docs-folder');
     if (project) return { mode: 'repo', project, folder: folder || 'docs/work', ...($('#ps-docs-push')?.checked ? { push: true } : {}) };
+    // #308 push turned on for the manifest's documents repository: saved as the owner's own setting
+    const fromManifest = cur?.p ? manifestDocs(cur.p) : null;
+    if (fromManifest?.docsProjectId && $('#ps-docs-push')?.checked) return { mode: 'repo', project: fromManifest.docsProjectId, folder: folder || fromManifest.folder, push: true };
     return folder && folder !== 'docs/work' ? { mode: 'project', folder } : null;
   }
 
@@ -628,15 +644,23 @@
   // the workflows and the detected values, once per project; a redraw once they are read
   async function load(p) {
     if (loaded?.id === p.id) return;
-    loaded = { id: p.id, workflows: null, hints: null };
-    const [workflows, hints] = await Promise.all([
+    loaded = { id: p.id, workflows: null, hints: null, docs: null };
+    const [workflows, hints, docs] = await Promise.all([
       Promise.resolve().then(() => api.listWorkflows?.({ projectId: p.id })).catch(() => []),
       Promise.resolve().then(() => api.projectInputHints?.(p.id)).catch(() => null),
+      Promise.resolve().then(() => api.docsLocation?.(p.id)).catch(() => null), // #308
     ]);
     if (loaded.id !== p.id) return;
     const localize = (w) => window.WorkflowInputs.localized?.(w) || w;
-    loaded = { id: p.id, workflows: (Array.isArray(workflows) ? workflows : []).map(localize), hints };
-    if (cur?.id === p.id) { refresh(); showChecks(p, hints); }
+    loaded = { id: p.id, workflows: (Array.isArray(workflows) ? workflows : []).map(localize), hints, docs: docs || null };
+    if (cur?.id === p.id) {
+      refresh();
+      showChecks(p, hints);
+      // #308 the manifest's note and the push switch follow docs:location, the section's fields left as they are
+      const box = $('#ps-docs-source');
+      if (box) box.innerHTML = manifestNote(cur.p);
+      docsPushShown();
+    }
   }
 
   // #486: the project's workflows (project-workflows.js) live in the Workflows section: the box moves in, and back

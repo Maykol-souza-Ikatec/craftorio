@@ -48,10 +48,17 @@ function projectOfRepo(projectsDir, repo, selfId) {
     && [p.repo, p.source, originOf(p.folder)].some((r) => r && sameRepo(r, url))) || null;
 }
 
-// #308 the location the project's manifest declares (`docs` of .craftorio/project.yaml), null when none
+/** @typedef {{ mode: string, repo: string | null, folder: string, docsProjectId: string | null, separate: boolean, push: boolean, source: string, missing?: boolean, missingRepo?: string }} DocsLocation */
+
+/**
+ * #308 the location the project's manifest declares (`docs` of .craftorio/project.yaml), null when none
+ * @param {string} projectsDir
+ * @param {any} project
+ * @returns {DocsLocation | null}
+ */
 function manifestLocation(projectsDir, project) {
   if (!project.folder) return null;
-  const docs = readManifest(project.folder).docs;
+  const docs = /** @type {any} */ (readManifest(project.folder)).docs;
   if (!docs) return null;
   const base = { folder: docs.folder, push: false, source: 'manifest' };
   if (!docs.repo) return { mode: 'project', repo: project.folder, docsProjectId: null, separate: false, ...base };
@@ -64,6 +71,7 @@ function manifestLocation(projectsDir, project) {
 /**
  * @param {string} projectsDir
  * @param {any} projectOrId
+ * @returns {DocsLocation}
  */
 function docsLocation(projectsDir, projectOrId) {
   const project = typeof projectOrId === 'string' ? projects.readProject(projectsDir, projectOrId) : projectOrId;

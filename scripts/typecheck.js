@@ -318,6 +318,7 @@ const UNCHECKED = [
   'fronts/plan/views/arena/arena.js',
   'fronts/plan/views/discovery/discovery-commit.js',
   'fronts/plan/views/discovery/discovery.js',
+  'fronts/plan/views/docs/docs-add-repo.js',
   'fronts/plan/views/docs/docs-diff.js',
   'fronts/plan/views/docs/docs-list.js',
   'fronts/plan/views/docs/docs-page.js',

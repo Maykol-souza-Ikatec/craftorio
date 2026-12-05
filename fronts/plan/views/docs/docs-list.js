@@ -7,6 +7,7 @@
 // docs/work/<item>/intent.md with its status and its link back to the maintain.md that opened it).
 // #182 a row shows the item's title, else its name without the date of its folder (YYYY-MM-DD-<name>),
 // and that date in the interface language (docs-item-date); sortHtml/bindSort: the Items' order (docs-sort).
+// #308 missingRepoHtml: the notice shown instead of the rows when the manifest's documents repository is not added.
 // Markup only, from the values docs.js passes; the clicks are docs.js's (data-docs-*). Uses app.js
 // globals (esc, t), DocsPanels.openLabel, DocModel.ACCEPTED and DocModel.issueRef, and window.Platforms
 // (parseRepoUrl, projectPlatform, findPlatform) for the issue links. Browser: window.DocsList.
@@ -168,6 +169,23 @@
       </div>`).join('');
   }
 
+  // #308 the name a repository is known by: the last segment of its slug or URL, without .git
+  const repoName = (repo) => String(repo || '').replace(/[\\/]+$/, '').split(/[\\/:]/).pop().replace(/\.git$/i, '') || String(repo || '');
+
+  // #308 the manifest's documents repository is not a workspace project: the notice and its Add button
+  // (data-docs-add-repo, clicked through #docs-list), with why the last Add failed (error) when it did
+  function missingRepoHtml(location, projectName, { error = '', busy = false } = {}) {
+    const repo = location?.missingRepo || '';
+    const name = repoName(repo);
+    return `
+      <div class="empty-state docs-missing-repo" data-testid="docs-missing-repo">
+        <b>${esc(t('docs.documents_live_in', { project: projectName || '', repo }))}</b>
+        <p class="muted">${esc(t('docs.add_repo_help', { name }))}</p>
+        <button type="button" class="btn primary" data-testid="docs-add-repo" data-docs-add-repo="${esc(repo)}"${busy ? ' disabled' : ''}>${esc(t('docs.add_repo', { name }))}</button>
+        ${error ? `<p class="error small" role="alert" data-testid="docs-add-repo-error">${esc(error)}</p>` : ''}
+      </div>`;
+  }
+
   // "checkout" of `../checkout/maintain.md`
   const fromItem = (from) => String(from || '').split('/').filter((s) => s && s !== '..')[0] || from;
 
@@ -257,6 +275,8 @@
     itemFolder,
     itemsHtml,
     listBarHtml,
+    missingRepoHtml,
+    repoName,
     runOf,
     signedOff,
     sortHtml,

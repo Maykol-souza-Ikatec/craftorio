@@ -215,6 +215,7 @@ module.exports = {
   'discovery:waiting': { setup: project, arg: ({ projectId }) => ({ projectId }), invalid: BAD_PROJECT },
   // #650/#774: a fresh project has no docs/work yet, so no item has an intent (it only reads the folder)
   'docs:intents': { setup: project, arg: ({ projectId }) => ({ projectId }), invalid: BAD_PROJECT },
+  'docs:location': { setup: project, arg: ({ projectId }) => ({ projectId }), invalid: BAD_PROJECT },
   'env:check': { arg: null },
   'env:details': { arg: null },
   'findings:list': { arg: null },

@@ -1,5 +1,5 @@
 {
- "hash": "81f59fb42c25",
+ "hash": "272cde14b870",
  "entries": [
   {
    "send": "agents-window:agent",
@@ -6265,6 +6265,34 @@
      "items": {
       "type": "object"
      }
+    }
+   }
+  },
+  {
+   "channel": "docs:location",
+   "method": "docsLocation",
+   "params": [
+    "projectId"
+   ],
+   "schema": {
+    "params": {
+     "type": "object",
+     "properties": {
+      "projectId": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 200,
+       "pattern": "^(?!\\.\\.?$)[^\\\\/\\u0000]+$",
+       "title": "project id",
+       "description": "A project id (projects/<projectId>.json)."
+      }
+     },
+     "required": [
+      "projectId"
+     ]
+    },
+    "result": {
+     "type": "object"
     }
    }
   },
