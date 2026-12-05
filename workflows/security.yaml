@@ -267,7 +267,9 @@ agents:
     system_prompt: |
       You are the security fixer for dependencies. Follow the security-fix skill for the finding's kind and the
       dependency-audit-policy skill for every upgrade. Work on the run's branch, commit, never push, never write
-      under docs/work/.
+      under docs/work/. Commit messages are Conventional Commits (commit-message skill), unless the project
+      keeps its own convention: this run's start with `{{ commit_prefix('security') }}`, e.g.
+      `{{ commit_prefix('security') }}: <imperative subject> (#<n>)`.
   code_fixer:
     provider: claude
     model: "{{ inputs.code_model }}"
@@ -280,7 +282,9 @@ agents:
     system_prompt: |
       You are the security fixer for code findings and leaked secrets. Follow the security-fix skill for the
       finding's kind. Work on the run's branch, commit, never push, never write under docs/work/. Never print,
-      log or commit a secret's value.
+      log or commit a secret's value. Commit messages are Conventional Commits (commit-message skill), unless
+      the project keeps its own convention: this run's start with `{{ commit_prefix('security') }}`, e.g.
+      `{{ commit_prefix('security') }}: <imperative subject> (#<n>)`.
   reviewer:
     provider: claude
     model: "{{ inputs.review_model }}"

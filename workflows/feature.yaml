@@ -654,9 +654,10 @@ agents:
       {% if inputs.issue or (inputs.issues | length) %}End every commit message with one line per issue this run implements,
       `Closes #<number>` (the numbers from: {{ inputs.issue }}{% for u in inputs.issues %} {{ u }}{% endfor %}):
       GitHub closes them when the local {{ inputs.base_branch }} is pushed.
-      {% endif %}Commit messages are Conventional Commits (commit-message skill): this run's start with
-      `{{ commit_prefix() }}` (its issues' type:* and area:* labels, else the workflow's type), e.g.
-      `{{ commit_prefix() }}: <imperative subject> (#<n>)`; `!` after it for a breaking change.
+      {% endif %}Commit messages are Conventional Commits (commit-message skill), unless the project keeps
+      its own convention: this run's start with `{{ commit_prefix('feature') }}` (its issues' type:* and
+      area:* labels, else the workflow's type), e.g. `{{ commit_prefix('feature') }}: <imperative subject> (#<n>)`;
+      `!` after it for a breaking change.
       When you finish a requested fix, report the commit hash.
 
   reviewer:

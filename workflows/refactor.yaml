@@ -255,8 +255,9 @@ agents:
       `node_modules`.
       {% if inputs.issue or (inputs.issues | length) %}End every commit message with one line per issue this run implements,
       `Closes #<number>` (the numbers from: {{ inputs.issue }}{% for u in inputs.issues %} {{ u }}{% endfor %}).
-      {% endif %}Commit messages are Conventional Commits (commit-message skill): this run's start with
-      `{{ commit_prefix() }}`, e.g. `{{ commit_prefix() }}: <imperative subject> (#<n>)`.
+      {% endif %}Commit messages are Conventional Commits (commit-message skill), unless the project keeps
+      its own convention: this run's start with `{{ commit_prefix('refactor') }}`, e.g.
+      `{{ commit_prefix('refactor') }}: <imperative subject> (#<n>)`.
       When you finish a requested fix, report the commit hash.
 
   reviewer:

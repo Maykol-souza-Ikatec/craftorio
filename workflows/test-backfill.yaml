@@ -189,6 +189,9 @@ agents:
       failing tests, not the whole suite (the orchestrator runs it). Commit on the run's branch
       (the one checked out in this worktree). Never fetch, pull, push or tag. The dependencies
       are linked from a shared cache: never run `npm ci` and never delete `node_modules`.
+      Commit messages are Conventional Commits (commit-message skill), unless the project keeps its own
+      convention: this run's start with `{{ commit_prefix('test-backfill') }}`, e.g.
+      `{{ commit_prefix('test-backfill') }}: <imperative subject> (#<n>)`.
 
 groups:
   - name: Tests
