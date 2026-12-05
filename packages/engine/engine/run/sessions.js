@@ -246,6 +246,9 @@ const methods = {
   // `protect_files` (#220; opts.protectFiles: the step's over the agent's, rendered now): the same
   // guard on exactly these files (e.g. the acceptance tests written before the code), whatever
   // edits_tests says, so the agent may still add and edit its own tests.
+  // `edits_code: false` (#283; opts.editsCode: the step's over the agent's): the same guard turned
+  // around, for an agent that writes tests only (workflows/test.yaml): the turn may not change a file
+  // outside tests_paths (`tests.refused` with `production: true`). Opt-in: without the key, no check.
   // Stop pressed at a refusal: the refusal is still reported, but no send-back and no new check (#456).
   async sendToAgent(agentName, prompt, opts = {}) {
     const agent = { ...(this.wf.defaults || {}), ...this.wf.agents[agentName] };
@@ -256,6 +259,10 @@ const methods = {
     const protect = this.wf.agents[agentName] ? renderFileList(opts.protectFiles ?? agent.protect_files, this.ctx) : [];
     const psnap = protect.length ? await this.guardSnapshot(this.workingDir(agent), protect)
       .catch((e) => { throw new Error(`Could not snapshot the protected files before ${agentName}'s turn in ${opts.stepId || 'a delegated turn'} (protect_files): ${e.message}`); }) : null;
+    // #283: the production-code guard; not passed to agentTurn as `guarded` (that denies test edits)
+    const codeGuarded = !!this.wf.agents[agentName] && (opts.editsCode ?? agent.edits_code) === false;
+    const csnap = codeGuarded ? await this.guardSnapshot(this.workingDir(agent), this.wf.tests_paths, { production: true })
+      .catch((e) => { throw new Error(`Could not snapshot the production code before ${agentName}'s turn in ${opts.stepId || 'a delegated turn'} (edits_code: false): ${e.message}`); }) : null;
     let res = await this.agentTurn(agentName, prompt, { ...opts, guarded, protect });
     res = await this.serveTestRequests(agentName, prompt, res, { ...opts, guarded, protect });
     for (let attempt = 1; snap; attempt++) {
@@ -281,15 +288,27 @@ const methods = {
       if (attempt > 2) throw new Error(`${agentName} changed protected files in ${stepId} and did not put them back: ${files.join(', ')}.`);
       res = await this.agentTurn(agentName, this.protectedRefusedPrompt(agentName, prompt, res.text, files, psnap.head), { ...opts, guarded, protect, retry: true });
     }
+    for (let attempt = 1; csnap; attempt++) {
+      const files = await this.guardCheck(csnap)
+        .catch((e) => { throw new Error(`Could not check the production code changed by ${agentName} in ${opts.stepId || 'a delegated turn'} (edits_code: false): ${e.message}`); });
+      if (!files.length) break;
+      const stepId = opts.stepId || 'a delegated turn';
+      this.emitEvent('tests.refused', { agent: agentName, step_id: opts.stepId || null, files, attempt, production: true });
+      this.emitEvent('log', { level: 'warn', kind: 'production_refused', agent: agentName, message: `[${agentName}] changed production code in ${stepId}, which it may not edit (edits_code: false): ${files.join(', ')}` });
+      if (this.abort.signal.aborted) throw new Error('Cancelled');
+      if (attempt > 2) throw new Error(`${agentName} changed production code in ${stepId} and did not put it back: ${files.join(', ')}. This step writes tests only.`);
+      res = await this.agentTurn(agentName, this.productionRefusedPrompt(agentName, prompt, res.text, files, csnap.head), { ...opts, guarded, protect, retry: true });
+    }
     return res;
   },
 
   // #525: the guard's snapshot and check reuse, per run, what a turn cannot change: the repository
   // root and git dir of a working folder, and which base refs exist. HEAD, the local changes and the
   // rebase state are asked again on every snapshot and check.
-  async guardSnapshot(dir, patterns) {
+  // #283 `production`: the production-code guard's snapshot (edits_code: false)
+  async guardSnapshot(dir, patterns, { production = false } = {}) {
     this.guardRepos ??= new Map();
-    const snap = await testPaths.snapshot(dir, patterns, { repo: this.guardRepos.get(dir) });
+    const snap = await testPaths.snapshot(dir, patterns, { repo: this.guardRepos.get(dir), production });
     if (snap) this.guardRepos.set(dir, { root: snap.root, gitDir: snap.gitDir });
     return snap;
   },

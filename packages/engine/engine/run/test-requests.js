@@ -4,7 +4,8 @@
 // the code → tests map written for the agents (`writeTestMap`, #219), the affected test files of a
 // `scope: affected` suite step (`affectedSelection`), the leftover test files a step commits
 // (`commitLeftoverTests`, #209), and the prompts that send back a turn that edited test files or
-// protected files (`testsRefusedPrompt`, `protectedRefusedPrompt`, #220).
+// protected files (`testsRefusedPrompt`, `protectedRefusedPrompt`, #220) or production code
+// (`productionRefusedPrompt`, #283).
 
 'use strict';
 
@@ -224,6 +225,20 @@ const methods = {
       + ' If you rebased or merged and resolved a conflict in one of them, keep only lines of the two sides'
       + ' (the branch\'s and the base\'s versions, dropping none either side added) instead, or answer the'
       + ' conflict as one that needs new test lines when the step lets you hand it over.'
+      + ' Then answer again in full, in the format you were asked for.';
+    const def = { ...(this.wf.defaults || {}), ...this.wf.agents[agentName] };
+    if ((def.session || 'persistent') === 'persistent') return fix;
+    return `${prompt}\n\n---\nYou already answered this task:\n<previous_answer>\n${String(previous).slice(-20000)}\n</previous_answer>\n\n${fix}`;
+  },
+
+  // #283: a turn refused because it changed production code (edits_code: false, the test writer of
+  // workflows/test.yaml). Same shape as testsRefusedPrompt.
+  productionRefusedPrompt(agentName, prompt, previous, files, head) {
+    const fix = 'The orchestrator refused your last turn: it changed production code, and this step writes tests only'
+      + ' (files outside the test paths):\n' + files.map((f) => `- ${f}`).join('\n') + '\n'
+      + `Put them back as they were before your turn (\`git checkout ${head} -- <file>\` for a changed or deleted file, \`git rm\` for a new one)`
+      + ' and commit, keeping your test changes. A test that fails because of a real bug is not fixed here:'
+      + ' drop it or leave it out, and describe the bug in your answer (the step files a `fix` issue for it).'
       + ' Then answer again in full, in the format you were asked for.';
     const def = { ...(this.wf.defaults || {}), ...this.wf.agents[agentName] };
     if ((def.session || 'persistent') === 'persistent') return fix;

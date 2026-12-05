@@ -2,7 +2,7 @@
 // Steps without an agent (#250, from packages/engine/engine/workflow.js): `type: screenshots` (`runScreenshots`,
 // #144), `type: suite` (`runSuiteStep` naming its command for a pause #368, `suiteRounds`, `suiteRound` with the memory guard's waits and reruns #276,
 // the machine-wide suite slot of a whole-suite round and its `suite_slot` log while it waits #455,
-// `redCheckOutput` #220, `failedFirstRound` for `scope: failed` #324), `type: test_ids`
+// `redCheckOutput` #220, `failedFirstRound` for `scope: failed` #324, the `runs: n` stability check `stabilityOutput` #283), `type: test_ids`
 // (`runTestIdsStep`, #246), `type: visual_baselines` (`runVisualBaselinesStep`, #696), `type: check` (`runCheckStep`, the project's rule checks, #404), `type: docs_check`
 // (`runDocsCheckStep`, the docs the issues expect against the diff, #757), `type: record_docs`
 // (`runRecordDocsStep`, a Code & Build run in its work item's docs, #702), `type:
@@ -68,6 +68,36 @@ const { gib } = require('./turns');
 // this many times a round that failed during a memory incident
 const MEMORY_WAIT_MS = 10 * 60e3;
 const MAX_ENV_RERUNS = 2;
+
+// #283: the stability check's output from its runs of the listed files: a pass only when every run
+// passed; `runs` the runs made; `flaky` the files that failed in one run and passed in another (a
+// failed run that names none of the listed files fails them all: the runner cannot tell which).
+// The last failed run's output carries the failures (else the last run's).
+/** @param {any[]} results @param {string[]} files @param {number} runs */
+function stabilityOutput(results, files, runs) {
+  const failedIn = results.map((r) => {
+    if (r.status === 'pass') return new Set();
+    const named = (r.failures || []).map((f) => f.file).filter((f) => files.includes(f));
+    return new Set(named.length ? named : files);
+  });
+  const passedIn = results.map((r, i) => (['blocked', 'not_run'].includes(r.status) ? new Set() : new Set(files.filter((f) => !failedIn[i].has(f)))));
+  const flaky = files.filter((f) => failedIn.some((s) => s.has(f)) && passedIn.some((s) => s.has(f)));
+  const bad = results.filter((r) => r.status !== 'pass');
+  const base = bad[bad.length - 1] || results[results.length - 1];
+  // a run that failed wins; else the last run that could not run says why (blocked, not_run)
+  const status = !bad.length ? 'pass' : bad.some((r) => r.status === 'fail') || flaky.length ? 'fail' : base.status;
+  const summary = `${results.length - bad.length} of ${results.length} run(s) passed`
+    + (results.length < runs ? ` (stopped before run ${results.length + 1} of ${runs})` : '')
+    + (flaky.length ? `; flaky (passed in one run, failed in another): ${flaky.join(', ')}. Fix or drop them.` : '.');
+  return {
+    ...base,
+    status,
+    runs: results.length,
+    flaky,
+    run_results: results.map((r, i) => ({ run: i + 1, status: r.status, log: r.log || null, failed: r.failed ?? null })),
+    message: `Stability check: ${summary}${bad.length ? ` ${base.message || ''}`.trimEnd() : ''}`,
+  };
+}
 
 const methods = {
   // Rebuilds <run_dir>/evidence/manifest.json after a step (#146, packages/engine/domains/evidence/evidence.js): a new image
@@ -198,6 +228,7 @@ const methods = {
   // existing behaviour or are wrong) / broken (cannot run), the status is `broken` when one cannot
   // run (else pass: failing is expected), and `affected_tests` lists the existing tests that reach
   // the sources the new tests import (relatedTests, the code → tests graph). Simulation: default red.
+  // With `runs: n` (#283, the stability check) the listed files run n times, alone (listedFilesRound).
   //
   // The memory guard (#276): each execution waits first while free memory is under the guard's floor
   // (at most MEMORY_WAIT_MS), its command's process tree is watched (a stop is named in its message),
@@ -372,7 +403,7 @@ const methods = {
     };
     let output;
     if (step.files !== undefined) {
-      output = await this.listedFilesRound(step, st, once, mockResult);
+      output = await this.listedFilesRound(step, st, once, mockResult, execution);
     } else if (scope === 'affected') {
       output = await this.affectedRound(step, st, once, tested);
     } else if (scope === 'failed') {
@@ -450,15 +481,31 @@ const methods = {
   },
 
   // A suite step with `files:` runs only the files it lists; `expect: red|green` (#355) checks them.
-  async listedFilesRound(step, st, once, mockResult) {
+  // #283 `runs: n` (the stability check): the listed files run n times, alone, without a base check
+  // (logs <step>-<visit>-run<i>); see stabilityOutput. Simulation: run i of execution e takes entry
+  // (e-1)*n+i of mockSequences.suite.<step> (the last one past its end).
+  async listedFilesRound(step, st, once, mockResult, execution = 1) {
     const cwd = this.ctx.worktree_dir;
     const given = renderFileList(step.files, this.ctx);
     const files = this.machine.existingFiles(cwd, given);
     const missing = given.filter((f) => !files.includes(f));
     const selection = { mode: 'affected', files, reasons: Object.fromEntries(files.map((f) => [f, `listed by ${step.id}`])), why: `the ${files.length} test file(s) the step lists${missing.length ? ` (not found: ${missing.join(', ')})` : ''}` };
-    // new tests are not on the base: no base check for a red or a green check (#355: a pinned test
-    // that fails is never waved through as failing on the base too)
-    let output = await once({ files, selection, logName: `${step.id}-${st.visits}`, mockResult: step.expect === 'red' && mockResult === 'broken' ? 'fail' : mockResult, ...(step.expect ? { base: null } : {}) });
+    const runs = Number(step.runs) > 1 ? Number(step.runs) : 1;
+    let output;
+    if (runs > 1) {
+      const seq = this.mockSequences?.suite?.[step.id];
+      const results = [];
+      for (let i = 1; i <= runs; i++) {
+        const mock = Array.isArray(seq) && seq.length ? seq[Math.min((execution - 1) * runs + i, seq.length) - 1] : mockResult;
+        results.push(await once({ files, selection, logName: `${step.id}-${st.visits}-run${i}`, mockResult: mock, base: null }));
+        if (this.abort.signal.aborted) break;
+      }
+      output = stabilityOutput(results, files, runs);
+    } else {
+      // new tests are not on the base: no base check for a red or a green check (#355: a pinned test
+      // that fails is never waved through as failing on the base too)
+      output = await once({ files, selection, logName: `${step.id}-${st.visits}`, mockResult: step.expect === 'red' && mockResult === 'broken' ? 'fail' : mockResult, ...(step.expect ? { base: null } : {}) });
+    }
     output.missing = missing;
     if (step.expect === 'red') output = this.redCheckOutput(output, files, mockResult);
     if (step.expect === 'green') output = this.greenCheckOutput(output, cwd, given, files, missing);

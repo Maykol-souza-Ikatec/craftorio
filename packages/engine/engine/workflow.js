@@ -805,7 +805,7 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
     // images (#129): those of the inputs its prompt uses, and those of the last gate's feedback
     const attachments = [...this.stepAttachments(step.prompt), ...this.gateImages];
     if (!step.agents) this.gateImages = []; // consumed (in a fan-out, after all of them)
-    const opts = { stepId: step.id, hint, skills, capabilities: step.capabilities, editsTests: step.edits_tests, protectFiles: step.protect_files, attachments };
+    const opts = { stepId: step.id, hint, skills, capabilities: step.capabilities, editsTests: step.edits_tests, editsCode: step.edits_code, protectFiles: step.protect_files, attachments };
     const countTools = (r) => {
       // cutRecs: the turns of this visit cut by their request budget before this one (#302)
       for (const rec of [...(r.cutRecs || []), r.turnRec]) if (rec) st.turnRecs?.push(rec);

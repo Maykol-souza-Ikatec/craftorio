@@ -15,6 +15,8 @@
 // A merge-conflict resolution is not a change either (#380): a file that only combines the branch's
 // and the base's versions (`combinesBothSides`), or a conflict still left to resolve (unmerged).
 // `folderHasTests` (#71): whether a project has any test file (the suite step, the base check).
+// #283: the production mode (`snapshot(dir, patterns, { production: true })`, `edits_code: false`)
+// is the same guard turned around: the files the turn changed that are NOT tests (production code).
 
 const fs = require('fs');
 const path = require('path');
@@ -121,7 +123,9 @@ async function status(root) {
 // content of the test files that already had local changes (the user's, or an earlier turn's).
 // Any other git error rejects: without a snapshot the turn could not be checked.
 // `repo`: `{ root, gitDir }` of an earlier snapshot of `dir` in the same run (#525: they do not change).
-async function snapshot(dir, patterns = TESTS_PATHS, { repo } = {}) {
+// #283 `production`: the guarded files are the ones that do not match `patterns` (kept on the snapshot).
+/** @param {string} dir @param {any} [patterns] @param {{ repo?: any, production?: boolean }} [opts] */
+async function snapshot(dir, patterns = TESTS_PATHS, { repo, production = false } = {}) {
   let { root, gitDir } = repo || {};
   if (!root || !gitDir) {
     try {
@@ -134,10 +138,16 @@ async function snapshot(dir, patterns = TESTS_PATHS, { repo } = {}) {
   // #737: HEAD comes with the status; rev-parse only without a commit yet, for its error
   const local = await status(root);
   const head = local.head || await git(['rev-parse', '--verify', 'HEAD'], root);
-  const isTest = testMatcher(patterns);
+  const guarded = guardedMatcher(patterns, production);
   // inside a rebase HEAD sits on the base: keep the branch's side, the turn may finish the rebase
   const rebaseHead = await rebaseOrigHead(root, gitDir);
-  return { root, gitDir, head, rebaseHead, patterns, dirty: await workingBlobs(root, local.changed.filter(isTest)) };
+  return { root, gitDir, head, rebaseHead, patterns, production, dirty: await workingBlobs(root, local.changed.filter(guarded)) };
+}
+
+// #283: the files a snapshot guards: the tests, or (production) everything else
+function guardedMatcher(patterns, production) {
+  const isTest = testMatcher(patterns);
+  return production ? (f) => !isTest(f) : isTest;
 }
 
 // #525: the refs of `refs` that name a commit, in their order: the full ref names in one process,
@@ -165,7 +175,7 @@ async function existingRefs(root, refs) {
 async function changedTestFiles(snap, { bases = [], existing } = {}) {
   if (!snap) return [];
   const { root, head } = snap;
-  const isTest = testMatcher(snap.patterns);
+  const isTest = guardedMatcher(snap.patterns, snap.production);
   const exclude = existing || await existingRefs(root, bases);
   const [log, local] = await Promise.all([
     git([...G, 'log', '--no-merges', '--name-only', '--format=', 'HEAD', `^${head}`, ...exclude.map((r) => `^${r}`), '--'], root),

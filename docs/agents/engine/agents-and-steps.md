@@ -156,6 +156,12 @@ fields (references between steps, agents, transitions, groups) are the named rul
   untracked files, only those still different from the snapshot). Any → `tests.refused` event + warn, the turn
   is sent back with the list (`testsRefusedPrompt`), twice at most, then it throws (supervisor / `on_error`).
   Not a git work tree → no check. Claude also gets `--disallowedTools Edit(<glob>)`.
+- `edits_code: false` (#283, agent or step; the test writer of `workflows/test.yaml`): the same guard turned
+  around, on the files outside `tests_paths` (`testPaths.snapshot(..., { production: true })`): `tests.refused`
+  with `production: true`, `productionRefusedPrompt`, twice at most, then it throws. No tool rule: the engine
+  check only. Opt-in: without the key nothing is checked. Its suite steps: `runs: <n>` on a suite step with
+  `files` (the stability check, `stabilityOutput` in `run/machine-steps.js`) runs the files n times, alone;
+  pass only when every run passes; output `runs`, `flaky` (files that passed in one run and failed in another).
 - A writing `develop` step (#116, `checkDeveloperCommit` in `run/checkout.js`, any provider): after the turn the
   run's worktree must be on a branch with nothing uncommitted (modified or untracked, `testPaths.localChanges`);
   otherwise the step throws "The developer did not commit: <cause>" (the log line in the interface language), which

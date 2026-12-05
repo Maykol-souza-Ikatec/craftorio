@@ -110,6 +110,10 @@ function filesWithoutScope(s, ctx) {
 function expectWithFiles(s, ctx) {
   if (s.type === 'suite' && s.expect !== undefined && s.files === undefined) fail(ctx, messageOf('steps[].expect'));
 }
+// #283: the stability check runs the listed files (the whole suite is never run n times)
+function runsWithFiles(s, ctx) {
+  if (s.type === 'suite' && s.runs !== undefined && s.files === undefined) fail(ctx, messageOf('steps[].runs'));
+}
 // `type: workflow` (#174): a child run of another workflow, once or per `foreach` item
 function childWorkflow(s, ctx) {
   if (s.type === 'workflow') validateWorkflowStep(s, ctx.file);
@@ -360,7 +364,7 @@ function inputFields(wf) {
 // The order the checks run in, so a YAML with several problems reports the same one first: a name is
 // the table's entries for that field, a function a named rule
 const AGENT_CHECKS = resolveChecks('agents.*.', [
-  agentFallbacks, 'session', 'max_context', 'max_requests', 'fresh_after_idle', 'persona', 'edits_tests',
+  agentFallbacks, 'session', 'max_context', 'max_requests', 'fresh_after_idle', 'persona', 'edits_tests', 'edits_code',
   'protect_files', 'read_dirs', agentCapabilities, 'display',
 ]);
 const TRANSITION_CHECKS = resolveChecks('steps[].transitions[].', [
@@ -368,10 +372,10 @@ const TRANSITION_CHECKS = resolveChecks('steps[].transitions[].', [
   'ship.tag', shipOnHumanGate, shipNeedsWorktree, shellSafeTemplates,
 ]);
 const STEP_CHECKS = resolveChecks('steps[].', [
-  stepCapabilities, namedSchema, 'display', 'edits_tests', 'protect_files', 'test_map', 'ask_human', 'agent', 'agents',
+  stepCapabilities, namedSchema, 'display', 'edits_tests', 'edits_code', 'protect_files', 'test_map', 'ask_human', 'agent', 'agents',
   askHumanShape,
   // the step types without an agent, then the agent steps (one applies to a step)
-  screenshotsFrom, 'folder', 'derive_views', 'push', 'command', 'timeout', 'scope', 'files', filesWithoutScope, 'expect', expectWithFiles,
+  screenshotsFrom, 'folder', 'derive_views', 'push', 'command', 'timeout', 'scope', 'files', filesWithoutScope, 'expect', expectWithFiles, 'runs', runsWithFiles,
   childWorkflow, 'steps', 'renderer', 'issues', 'version', 'product', 'dir', 'guards', 'branch', 'titles', 'item', 'stage', 'stage_summary', 'enabled', 'since', 'scanners', 'target', 'action', projectMapFrom, fanOutGoal, knownAgents, editAgent,
   'goal.until', 'wait', waitOnLoop, 'wait.probe', 'wait.target', 'wait.output', outputNeedsProbe('output'),
   'wait.infra_output', outputNeedsProbe('infra_output'), 'wait.no_trigger_output', outputNeedsProbe('no_trigger_output'), 'wait.grace', 'wait.parent',

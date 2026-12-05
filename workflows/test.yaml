@@ -1,0 +1,382 @@
+# =============================================================================
+# Workflow: Test (#283): a `test` issue (missing coverage, the E2E epic #271) gets tests only,
+# green on the current code and stable over three runs
+# -----------------------------------------------------------------------------
+#   write_tests ──► green ──(pass)──► stable ──(pass)──merge: local──► end
+#    ▲  │  │          │                  │
+#    │  │  │          ├──(fail)──► write_tests (at most max_rounds, then tests_failed: you)
+#    │  │  │          └──(could not run)──► tests_failed (you)
+#    │  │  │                             └──(fail or flaky)──► write_tests (fix or drop it; max_rounds)
+#    │  │  └──(nothing to add)──► end
+#    │  └──(a test fails because of a real bug)──► file_fix_issue ──► write_tests (without that test)
+#    └──────────────────────────────────────────────────────────────┘
+#
+# Unlike test-backfill (tests written after an Economy run, production fixes allowed), this workflow
+# never changes production code (#276):
+# 1. write_tests: in its own worktree of the LOCAL base, the test writer reads the gaps the issue names
+#                 (files, screens, scenarios; coverage when the project measures it) and writes the
+#                 missing tests on the branch `test-<run_id>`. It carries `edits_code: false`: a turn
+#                 that changes a file outside tests_paths is sent back (at most twice, then the step
+#                 fails). A test that fails because of a real bug is not fixed: it is reported.
+# 2. file_fix_issue: one `fix` issue per real bug (gh / glab, input git_platform); the test writer
+#                 then drops the failing test and goes on with the others.
+# 3. green:       the orchestrator runs exactly the new test files on the current code (`expect: green`);
+#                 a failure goes back to the test writer.
+# 4. stable:      the same files run three times, alone (`runs: 3`); a file that passes once and fails
+#                 in another run is flaky: back to the test writer, fixed or dropped.
+# 5. Green and stable: the branch merges into the local base (merge: local, never pushed).
+# Start it from the Backlog (a `test` issue: TYPE_DEFAULTS.test), a roadmap item or by hand. Never
+# pushes, tags or publishes, never crosses a human gate.
+# =============================================================================
+
+apiVersion: craftorio/v1
+kind: Workflow
+
+metadata:
+  name: test
+  version: 0.1.0
+  description: Writes the tests a test issue asks for, and only tests (production code is refused), checks them green on the current code and stable over three runs, files a fix issue for a real bug, and merges the tests into the local base. Never pushes.
+  tags: [test, local, worktree]
+  # Dashboard category: plan (Plan & Design), build (Code & Build) or monitor (Monitor & Improve).
+  category: build
+
+# -----------------------------------------------------------------------------
+inputs:
+  task:
+    label: "Task"
+    type: string
+    required: true
+    default: "Write the missing tests the issue names."
+    description: What to cover. The Backlog fills it with the issue.
+  issue:
+    label: "Issue"
+    type: string
+    default: ""
+    description: "URL of the test issue: the gaps it names (files, screens, scenarios) are what this run covers (set by the Backlog screen)."
+  repo_path:
+    label: "Repository"
+    type: string
+    required: true
+    description: Local repository path (a git repository; no remote needed).
+  # Picks the unit-test-writer-<language> and e2e-test-writer-<language> skills.
+  language:
+    label: "Language"
+    type: string
+    enum: [js, python, go, java, csharp, rust]
+    default: js
+    multiple: true
+    options: { js: JavaScript, python: Python, go: Go, java: Java, csharp: "C#", rust: Rust }
+    description: The project's languages, main one first, for its tests. A run loads the skills of the languages whose files it changed.
+  base_branch:
+    label: "Base branch"
+    type: string
+    default: main
+    description: The local branch the tests are written against, and where they are merged.
+  e2e_tests:
+    type: string
+    enum: ["off", write]
+    default: write
+    label: E2E tests
+    options: { "off": "Off", write: Write }
+    description: "Write: also the end-to-end scenarios the issue asks for (checked to run three times like the unit tests). Off: unit tests only."
+  test_command:
+    type: string
+    default: ""
+    label: Test command
+    description: "The command the orchestrator runs the new test files with (e.g. npm test --). Empty: found from the project's files."
+  # where a real bug's `fix` issue is filed
+  git_platform:
+    type: string
+    enum: [gh, gl]
+    default: gh
+    label: Platform
+    options: { gh: GitHub, gl: GitLab }
+    description: Where a real bug found by a new test is filed as a fix issue (gh = GitHub, gl = GitLab).
+  max_rounds:
+    label: "Max rounds"
+    type: integer
+    default: 2
+    description: Green or stability checks that go back to the test writer before you are asked.
+
+# -----------------------------------------------------------------------------
+providers:
+  claude:
+    type: claude-code
+    command: claude
+    args: ["-p", "--output-format", "stream-json", "--verbose", "--model", "{{ model }}"]
+    resume_args: ["--resume", "{{ session_id }}"]
+    skill_args: ["--add-dir", "{{ skill_dir }}"]
+
+x-tools:
+  # every supported language toolchain: the language skill says which one to use
+  toolchains: &toolchains [bash:git, bash:npm, bash:npx, bash:node, bash:pnpm, bash:yarn, bash:python, bash:python3, bash:py, bash:pip, bash:pytest, bash:uv, bash:poetry, bash:behave, bash:robot, bash:go, bash:mvn, bash:./mvnw, bash:mvnw.cmd, bash:gradle, bash:./gradlew, bash:gradlew.bat, bash:dotnet, bash:cargo]
+  read_vcs: &read_vcs { tools: [read, bash:gh, bash:glab], web: false }
+
+defaults:
+  # #320: a persistent agent idle past its prompt cache's lifetime continues in a fresh session from its handoff note
+  fresh_after_idle: 55m
+  # the run's own git worktree of the local base
+  working_dir: "{{ worktree_dir }}"
+  timeout: 45m
+  max_context: 150k
+  retry:
+    max_attempts: 2
+    backoff: exponential
+    initial_delay: 10s
+
+orchestrator:
+  provider: claude
+  model: claude-sonnet-5-5
+  # <workspace>/worktrees/<run_id>, detached at the LOCAL <base> (remote: false); dependencies linked from the shared cache (#198)
+  worktree:
+    repo: "{{ inputs.repo_path }}"
+    base: "{{ inputs.base_branch }}"
+    remote: false
+  supervisor:
+    enabled: true
+    on_call: true
+    max_interventions: 2
+    max_cost_usd: 5
+  limits:
+    max_total_duration: 6h
+    max_total_cost_usd: 30
+    max_total_context: 40M
+
+# -----------------------------------------------------------------------------
+agents:
+  test_writer:
+    provider: claude
+    model: claude-sonnet-5-5
+    session: persistent
+    capabilities: { tools: [read, edit, write, *toolchains], web: false, subagents: true }
+    # #283: tests only: a turn that changes a file outside tests_paths is sent back
+    edits_code: false
+    skills:
+      - "unit-test-writer-{{ inputs.language }}"
+      - "{% if inputs.e2e_tests != 'off' %}e2e-test-writer-{{ inputs.language }}{% endif %}"
+      - long-commands
+      - context-economy
+      - commit-message
+    system_prompt: |
+      You are the test writer of a test issue: you write the tests it asks for, following the test
+      skill for this language, and only tests. You never change production code (the orchestrator
+      refuses a turn that changes a file outside the test paths). Every new test must pass on the
+      current code: when one fails because of a real bug in the code, keep the code as it is,
+      describe the bug precisely (test, file, error, probable cause) and the orchestrator files a
+      fix issue for it. Run only focused tests: the orchestrator runs your new files after your step,
+      then three more times to catch flaky ones. Commit test files only, on the run's branch.
+      Commit messages: `{{ commit_prefix('test') }}: <imperative subject> (#<n>)` (commit-message skill).
+      Never push, tag or publish. Keep your context small (context-economy).
+
+  # files the fix issue of a real bug; reads only, changes no file
+  issue_filer:
+    provider: claude
+    model: claude-sonnet-5-5
+    session: ephemeral
+    capabilities: *read_vcs
+    skills: ["issue-creator-{{ inputs.git_platform }}"]
+    system_prompt: |
+      You are the issue filer of a test run: you file one `fix` issue per real bug its new tests
+      found, with {% if inputs.git_platform == 'gl' %}glab{% else %}gh{% endif %}, and report the URLs.
+      The current folder is the project, read-only for you: you change no file.
+
+groups:
+  - name: Tests
+    steps: [write_tests, file_fix_issue, green, stable, tests_failed]
+  - name: Merge
+    steps: [merge_blocked]
+
+# -----------------------------------------------------------------------------
+steps:
+
+  - id: write_tests
+    agent: test_writer
+    # the orchestrator runs the new files: a whole-suite command of the test writer is noted (#177)
+    full_suite: warn
+    # test files left uncommitted are committed by the orchestrator before the checks (#209)
+    commit_tests: true
+    prompt: |
+      {{ inputs.task }}
+      {% if inputs.issue %}The issue: {{ inputs.issue }}{% endif %}
+      {% if previous_step == 'green' and steps.green.output and steps.green.output.status == 'fail' %}
+      The orchestrator ran your new test files on the current code and they failed (the full output
+      is in `{{ run_dir }}/{{ steps.green.output.log }}`):
+      {{ steps.green.output.message }}
+      {{ steps.green.output | suite_failures }}
+      A wrong test → fix it and commit. A failure caused by a real bug in the code → do NOT change
+      the code: set `tests_status: bug`, describe it in `bug_report` and drop that test.
+      {% elif previous_step == 'stable' and steps.stable.output and steps.stable.output.status == 'fail' %}
+      The orchestrator ran your new test files three times, alone, and they were not stable:
+      {{ steps.stable.output.message }}
+      Flaky: {{ steps.stable.output.flaky | join(', ') }}
+      Find why each one depends on timing, order or shared state, and fix it; drop the one you
+      cannot make deterministic (list it in `summary`). Commit.
+      {% elif previous_step == 'file_fix_issue' %}
+      The real bugs you reported are filed as fix issues:
+      {{ steps.file_fix_issue.output.summary }}
+      Drop the tests that fail because of them (git rm or revert, and commit), and finish the other
+      tests. `tests_status: none` when no new test is left.
+      {% else %}
+      1. Create the run's branch once: `git switch -c test-{{ run_id }}` (the worktree starts
+         detached at the local `{{ inputs.base_branch }}`). Commit only test files there.
+      2. Find the gaps the issue names: read it ({% if inputs.issue %}{{ inputs.issue }}{% else %}the task above{% endif %}):
+         the files, screens and scenarios it lists; the coverage report when the project has one.
+         Skip what the existing tests already cover (say so in `covered`).
+      3. Write the missing tests, one behaviour at a time, following the test skill (the framework
+         and folder the project already uses){% if inputs.e2e_tests != 'off' %}, and the end-to-end
+         scenarios the issue asks for, following the E2E test skill (extend a screen's existing
+         scenarios first, reuse the existing step definitions){% endif %}.
+      {% endif %}
+      Never change production code: only test files (the orchestrator refuses any other change).
+      Every new test must pass on the current code. A test that fails because of a real bug: keep
+      the code, set `tests_status: bug` and describe each bug in `bug_report` (test, file, error,
+      probable cause); a fix issue is filed for it.
+      Last step, always: `git add` every test file you wrote or changed and commit them on the
+      branch, then set `committed: true` and list them in `tests_added` (repository-relative paths).
+    output_schema:
+      type: object
+      required: [tests_status, tests_added, committed, branch]
+      properties:
+        # pass: tests written; bug: a real bug found (bug_report); none: nothing left to add
+        tests_status: { type: string, enum: [pass, bug, none] }
+        tests_added:  { type: array, items: { type: string } }
+        committed:    { type: boolean }
+        branch:       { type: string }
+        # the gaps of the issue and how each is covered, one line each
+        covered:      { type: array, items: { type: string } }
+        bug_report:   { type: string }
+        summary:      { type: string }
+    transitions:
+      - when: "output.tests_status == 'bug'"
+        goto: file_fix_issue
+        max_visits: 3
+        on_exhausted: tests_failed
+      - when: "output.tests_status == 'none'"
+        goto: end
+      - when: "true"
+        goto: green
+
+  # #283: a real bug becomes a fix issue; the code is never changed here
+  - id: file_fix_issue
+    agent: issue_filer
+    prompt: |
+      The new tests of the test issue {{ inputs.issue or inputs.task }} found real bugs in the code:
+      {{ steps.write_tests.output.bug_report }}
+      File one `fix` issue per real bug, in the project's repository: a title that names the wrong
+      behaviour, a body with the failing test, the file, the error, the probable cause and how to
+      reproduce it, and a "Found by" line with the test issue. Create no label. Change no file.
+      Answer with `filed` (each issue created: action, number, url, title) and `summary` (one
+      sentence for the test writer).
+    output_schema:
+      type: object
+      required: [filed, summary]
+      properties:
+        filed:
+          type: array
+          items:
+            type: object
+            required: [action, number, url, title]
+            properties:
+              action: { type: string, enum: [created, commented, edited] }
+              number: { type: integer }
+              url:    { type: string }
+              title:  { type: string }
+        summary: { type: string }
+    transitions:
+      - when: "true"
+        goto: write_tests
+
+  # The new test files only, on the current code (#355): a listed file missing from the worktree fails it
+  - id: green
+    type: suite
+    command: "{{ inputs.test_command }}"
+    files: "{{ steps.write_tests.output.tests_added }}"
+    expect: green
+    transitions:
+      - when: "output.status == 'pass'"
+        goto: stable
+      - when: "output.status == 'fail'"
+        goto: write_tests
+        max_visits: "{{ inputs.max_rounds }}"
+        on_exhausted: tests_failed
+      - when: "true"
+        goto: tests_failed
+
+  # #283: the same files three times, alone; a flaky one goes back to the test writer, never on
+  - id: stable
+    type: suite
+    command: "{{ inputs.test_command }}"
+    files: "{{ steps.write_tests.output.tests_added }}"
+    expect: green
+    runs: 3
+    transitions:
+      - when: "output.status == 'fail'"
+        goto: write_tests
+        max_visits: "{{ inputs.max_rounds }}"
+        on_exhausted: tests_failed
+      - when: "output.status == 'pass'"
+        merge: local
+        goto: end
+        on_error: merge_blocked
+      - when: "true"
+        goto: tests_failed
+
+  - id: tests_failed
+    type: human_approval
+    kind: escalation   # the supervisor on call tries first
+    message: |
+      {% if previous_step == 'stable' %}The new tests are still not stable over three runs:
+      {{ steps.stable.output.message }}
+      {% elif previous_step == 'green' %}The new tests still fail on the current code{% if steps.green.output.reason %} ({{ steps.green.output.reason }}){% endif %}:
+      {{ steps.green.output | suite_failures }}
+      Set the workflow's `test_command` input when the project's files do not give it.
+      {% else %}The test writer kept finding real bugs:
+      {{ steps.write_tests.output.bug_report }}
+      {% endif %}
+      Approve: one more round of the test writer. Reject: stop the run as failed (its branch keeps the work to resume it).
+    transitions:
+      - when: "approved"
+        goto: write_tests
+      - when: "rejected"
+        goto: end
+        status: failed
+
+  - id: merge_blocked
+    type: human_approval
+    kind: escalation   # the supervisor on call tries first
+    # #117: in the interface language (engine.merge_blocked_local_*); what git said stays as it came
+    message: |
+      {% filter translated('engine.merge_blocked_local_failed', { base: inputs.base_branch }) %}The local merge into {{ inputs.base_branch }} failed:{% endfilter %} {{ action_error.message if action_error else 'unknown error' }}
+      {% filter translated('engine.merge_blocked_local_choices', { base: inputs.base_branch }) %}Approve: try the merge again (after you resolved it, e.g. committed the changes in your checkout of {{ inputs.base_branch }}). Reject: stop the run as failed (the worktree and the branch are kept).{% endfilter %}
+    transitions:
+      - when: "approved"
+        merge: local
+        goto: end
+        on_error: merge_blocked
+      - when: "rejected"
+        goto: end
+        status: failed
+
+# -----------------------------------------------------------------------------
+outputs:
+  tests_added:
+    type: array
+    description: The test files the run added or changed.
+    value: "{{ steps.write_tests.output.tests_added | to_json }}"
+  stable_status:
+    type: string
+    description: "pass, fail or blocked: the last stability check (three runs)."
+    value: "{{ steps.stable.output.status }}"
+
+# -----------------------------------------------------------------------------
+observability:
+  storage:
+    type: jsonl
+    path: "./runs/{{ run_id }}/"
+  capture:
+    prompts: true
+    outputs: true
+    thinking: true
+    tool_calls: true
+    redact:
+      - pattern: "(?i)(api[_-]?key|token|secret|password)\\s*[:=]\\s*\\S+"
