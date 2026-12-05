@@ -2,9 +2,10 @@
 // the dependencies the run's diff adds or changes, with no agent, before the review.
 //
 // Contract (the interface these tests assume; the check itself is in test/security/dependency-guard-166.test.js):
-// - One `type: dependency_check` step with no agent, reached from each developer step (feature, fix and the two
-//   AI Development heroes: develop; refactor: refactor; security: fix_dependency and try_major) through agent-less
-//   steps only, before the reviewer's step (code_review, or review in refactor).
+// - One `type: dependency_check` step with no agent, reached from each developer step (feature and fix: develop;
+//   refactor: refactor; security: fix_dependency and try_major; #306: the repository's hero copies are gone, it
+//   runs the bundled feature.yaml) through agent-less steps only, before the reviewer's step (code_review, or
+//   review in refactor).
 // - Its output: { kind: 'dependency_check', status: 'pass' | 'skipped' | 'fail' | 'gate', packages: [...], message }.
 //   'fail' (a MAL- advisory or a failed signature) goes back to the developer step at once; when it fails again in
 //   the same round, a human gate decides (never the review, never a merge).
@@ -28,8 +29,6 @@ const WORKFLOWS = {
   'workflows/fix.yaml': { developers: ['develop'], reviewer: 'code_review' },
   'workflows/refactor.yaml': { developers: ['refactor'], reviewer: 'review' },
   'workflows/security.yaml': { developers: ['fix_dependency', 'try_major'], reviewer: 'code_review' },
-  '.craftorio/workflows/ai-development-local-hero.yaml': { developers: ['develop'], reviewer: 'code_review' },
-  '.craftorio/workflows/ai-development-remote-hero.yaml': { developers: ['develop'], reviewer: 'code_review' },
 };
 const TYPE = 'dependency_check';
 const gotos = (step) => (step.transitions || []).map((tr) => tr.goto).filter(Boolean);

@@ -2,6 +2,7 @@
 // to a user's to-do app as a blocking finding, and the developer built an Undo toast nobody asked for
 // (exploratory run 20261126-092137-d3e664e6, about US$ 1.5 of extra rounds). In another project the
 // house rules are guidance: never blocking, never a behaviour the task did not ask for.
+// #306: checked on the bundled feature.yaml only (the repository's own hero copies are gone).
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -10,7 +11,7 @@ const { loadWorkflow } = require('../packages/engine/engine/run/load');
 
 const root = path.join(__dirname, '..');
 
-for (const rel of ['workflows/feature.yaml', '.craftorio/workflows/ai-development-local-hero.yaml', '.craftorio/workflows/ai-development-remote-hero.yaml']) {
+for (const rel of ['workflows/feature.yaml']) {
   test(`${rel}: the UI reviewer judges a project by its own conventions, never blocking on this orchestrator's house rules`, () => {
     const wf = loadWorkflow(path.join(root, rel));
     const prompts = wf.steps.map((s) => s.prompt || '').filter((p) => p.includes("agent == 'ui_reviewer'"));

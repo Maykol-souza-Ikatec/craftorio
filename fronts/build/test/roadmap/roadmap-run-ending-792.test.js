@@ -7,10 +7,12 @@
 //   picks; nothing here fixes how the YAML says it): in the card and in the run's progress.
 //
 // Everything real here: the workflows are what the service answers (workflows:list over the bundled
-// files and the repository's ai-development-remote-hero.yaml, copied into the workspace), so a field the
-// change adds to that summary reaches the screen as it will in the app; DefaultWorkflow is the real
-// module, its default the header project's (state.projects, CurrentProject). The run's progress reads a
-// run record the service started (mock), with the trail placed at its last steps.
+// files), so a field the change adds to that summary reaches the screen as it will in the app;
+// DefaultWorkflow is the real module, its default the header project's (state.projects, CurrentProject).
+// The run's progress reads a run record the service started (mock), with the trail placed at its last steps.
+// #306: the repository's own ai-development-remote-hero.yaml (copied into the workspace here before) is
+// gone; the remote default is now feature run in remote mode (variant remote-code), and the hero's PR items
+// are feature or fix items in remote mode.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -22,23 +24,20 @@ const ptBR = require('@craftorio/shared/i18n/pt-BR.json');
 const { makeService, until } = require('@craftorio/engine/test/service/helpers');
 const H = require('../roadmap-status-helpers');
 
-const HERO = 'ai-development-remote-hero.yaml';
-const HERO_FILE = path.join(__dirname, '..', '..', '..', '..', '.craftorio', 'workflows', HERO);
 const FEATURE = 'feature.yaml';
 const FIX = 'fix.yaml';
+const EXPORT = 'mockups-export.yaml';
 const PR_STATION = /^(Abrir PR|Open PR|Pull request)$/;
 const COMMIT = 'abc1234def567890abc1234def567890abc12345';
 
-const REMOTE_DEFAULT = { id: 'p1', defaultWorkflow: 'ai-development-remote-hero' };
+const REMOTE_DEFAULT = { id: 'p1', defaultWorkflow: 'feature', workflows: [{ name: 'feature', variant: 'remote-code' }] };
 const LOCAL_DEFAULT = { id: 'p1', defaultWorkflow: 'feature' };
 
-const addHero = (service) => fs.copyFileSync(HERO_FILE, path.join(service.workspace().workflows, HERO));
 // the summaries the screen receives, read once (plain values: they outlive the first test's service)
 let summaries = null;
 async function workflowList(t) {
   if (summaries) return summaries;
-  const { service, api } = makeService(t);
-  addHero(service);
+  const { api } = makeService(t);
   summaries = H.clone(await api['workflows:list']());
   return summaries;
 }
@@ -94,9 +93,9 @@ const lastStationName = (R, file, inputs) => stationName(stationsOf(draw(R, one(
 
 // ---- criterion 1: every item that merges or opens a PR has a badge, whatever the default ---------------
 
-test('#792 an item ending in a PR shows the "pr" badge under any default: the remote hero (its mode is the validation), feature and fix in remote mode, an item saved under the old remote name', async (t) => {
-  const rows = [[HERO, {}], [HERO, { mode: 'validated' }], [FEATURE, { mode: 'remote' }], [FIX, { mode: 'remote' }], ['software-development.yaml', {}]];
-  assert.deepEqual(await kinds(t, rows), { remote: ['pr', 'pr', 'pr', 'pr', 'pr'], local: ['pr', 'pr', 'pr', 'pr', 'pr'] });
+test('#792 an item ending in a PR shows the "pr" badge under any default: feature and fix in remote mode, an item saved under the old remote name', async (t) => {
+  const rows = [[FEATURE, { mode: 'remote' }], [FIX, { mode: 'remote' }], ['software-development.yaml', {}]];
+  assert.deepEqual(await kinds(t, rows), { remote: ['pr', 'pr', 'pr'], local: ['pr', 'pr', 'pr'] });
 });
 
 test('#792 an item ending in a local merge shows the "local" badge under any default: feature and fix in local mode, feature without a mode or with an old validation mode, refactor', async (t) => {
@@ -126,16 +125,16 @@ test('#792 the badge reads Abre um PR/MR, Merge local and Fork + PR in Portugues
 
 test('#792 a PR item under a local default keeps #195\'s explanation: what it does and the default\'s file', async (t) => {
   const { R } = await screen(t, LOCAL_DEFAULT);
-  const { title } = badge(R, HERO, {});
+  const { title } = badge(R, FIX, { mode: 'remote' });
   assert.match(title, /PR/);
   assert.match(title, /feature\.yaml/);
 });
 
 test('#792 a local item under a remote default gets the explanation too: what it does and the default\'s file', async (t) => {
   const { R } = await screen(t, REMOTE_DEFAULT);
-  const { title } = badge(R, FEATURE, { mode: 'local' });
+  const { title } = badge(R, FIX, { mode: 'local' });
   assert.match(title, /local/i);
-  assert.match(title, /ai-development-remote-hero\.yaml/);
+  assert.match(title, /feature\.yaml/);
 });
 
 test('#792 an item on the default\'s very workflow that ends differently by its mode gets the explanation', async (t) => {
@@ -149,7 +148,7 @@ test('#792 an item ending like the default has no such explanation, on the defau
   const remote = await screen(t, REMOTE_DEFAULT);
   const local = await screen(t, LOCAL_DEFAULT);
   assert.deepEqual([
-    badge(remote.R, HERO, {}), badge(remote.R, FEATURE, { mode: 'remote' }), badge(local.R, FEATURE, {}), badge(local.R, 'refactor.yaml', {}),
+    badge(remote.R, FIX, { mode: 'remote' }), badge(remote.R, FEATURE, { mode: 'remote' }), badge(local.R, FEATURE, {}), badge(local.R, 'refactor.yaml', {}),
   ].map(explains), [false, false, false, false]);
 });
 
@@ -172,7 +171,9 @@ async function clickStart(t, project, items) {
 }
 
 test('#792 the warning still lists an item that pushes under a local default, and cancelling it starts nothing', async (t) => {
-  const { asked, started } = await clickStart(t, LOCAL_DEFAULT, [card(HERO), card(FEATURE, {}, { id: 'b', issues: [H.ref(2, 'Logout')] })]);
+  // #306: the warning is per workflow file whose own merge is remote (the remote hero before; now the bundled
+  // mockups-export.yaml, which opens a PR), not per item mode
+  const { asked, started } = await clickStart(t, LOCAL_DEFAULT, [card(EXPORT), card(FEATURE, {}, { id: 'b', issues: [H.ref(2, 'Logout')] })]);
   assert.equal(asked.length, 1);
   assert.deepEqual(asked[0].ids, ['switch', 'anyway']);
   assert.match(asked[0].message, /#1\b/);
@@ -181,16 +182,11 @@ test('#792 the warning still lists an item that pushes under a local default, an
 });
 
 test('#792 the warning stays away under a remote default: the roadmap starts at once', async (t) => {
-  const { asked, started } = await clickStart(t, REMOTE_DEFAULT, [card(HERO), card(FEATURE, { mode: 'remote' }, { id: 'b', issues: [H.ref(2, 'Logout')] })]);
+  const { asked, started } = await clickStart(t, REMOTE_DEFAULT, [card(EXPORT), card(FEATURE, { mode: 'remote' }, { id: 'b', issues: [H.ref(2, 'Logout')] })]);
   assert.deepEqual([asked.length, started], [0, 1]);
 });
 
 // ---- criterion 3: the last station says how the run ends -----------------------------------------------
-
-test('#792 the remote hero\'s card ends in a PR station', async (t) => {
-  const { R } = await screen(t, REMOTE_DEFAULT);
-  assert.match(lastStationName(R, HERO, {}), PR_STATION);
-});
 
 test('#792 feature and fix in remote or fork mode end in a PR station on the card', async (t) => {
   const { R } = await screen(t, REMOTE_DEFAULT);
@@ -205,8 +201,7 @@ test('#792 feature and fix in local mode, or without a mode, keep Merge as last 
 
 // the run record the service keeps for a run of `file` (mock), the way the runs list reads it
 async function runRecord(t, file, inputs) {
-  const { service, api } = makeService(t);
-  addHero(service);
+  const { api } = makeService(t);
   const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'run-ending-792-'));
   t.after(() => fs.rmSync(repo, { recursive: true, force: true }));
   const { runId } = await api['run:start']({ file, inputs: { task: 'Add login', repo_path: repo, ...inputs }, mock: true });
@@ -221,8 +216,8 @@ function progressName(record, step) {
   return H.visibleText(H.findAll(html, (e) => hasClass(e, 'rp-name')).at(-1).inner);
 }
 
-test('#792 the remote hero\'s run shows the PR name in its progress', async (t) => {
-  assert.match(progressName(await runRecord(t, HERO, {}), 'pr_open'), PR_STATION);
+test('#792 a feature run in remote mode shows the PR name in its progress at pr_open too (the remote hero\'s case before #306)', async (t) => {
+  assert.match(progressName(await runRecord(t, FEATURE, { mode: 'remote' }), 'pr_open'), PR_STATION);
 });
 
 test('#792 a feature run in remote mode shows the PR name in its progress', async (t) => {
@@ -242,18 +237,18 @@ function ranCard(list, file, inputs, status, mergedCommit) {
   return card(file, inputs, { status, runId: 'run-m', runs: ['run-m'], run });
 }
 
-test('#792 a merged run ending in a PR shows its last station done, naming the commit: the remote hero and feature in remote mode', async (t) => {
+test('#792 a merged run ending in a PR shows its last station done, naming the commit: feature and fix in remote mode', async (t) => {
   const { R } = await screen(t, REMOTE_DEFAULT);
   const list = await workflowList(t);
   const last = (file, inputs) => stationsOf(draw(R, one(ranCard(list, file, inputs, 'done', COMMIT), { state: 'done' }))).at(-1);
-  const seen = [last(HERO, {}), last(FEATURE, { mode: 'remote' })].map((st) => [st.attrs['data-state'], /abc1234/.test(glyphName(st))]);
+  const seen = [last(FIX, { mode: 'remote' }), last(FEATURE, { mode: 'remote' })].map((st) => [st.attrs['data-state'], /abc1234/.test(glyphName(st))]);
   assert.deepEqual(seen, [['done', true], ['done', true]]);
 });
 
 test('#792 a PR not merged yet is not shown as merged: the last station is not done and names no commit', async (t) => {
   const { R } = await screen(t, REMOTE_DEFAULT);
   const list = await workflowList(t);
-  const st = stationsOf(draw(R, one(ranCard(list, HERO, {}, 'waiting_merge', null), { state: 'running' }))).at(-1);
+  const st = stationsOf(draw(R, one(ranCard(list, FEATURE, { mode: 'remote' }, 'waiting_merge', null), { state: 'running' }))).at(-1);
   assert.deepEqual([st.attrs['data-state'] === 'done', /merged|commit/i.test(`${st.attrs.title || ''} ${glyphName(st)}`)], [false, false]);
 });
 

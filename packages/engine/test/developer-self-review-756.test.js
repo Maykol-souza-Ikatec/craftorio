@@ -1,6 +1,7 @@
 // #756: the developer self-reviews before handing over: the reuse pass and the issue's tasks.
 // Acceptance tests written before the code. A new skill, skills/developer-self-review, is added to
-// the developer agent of feature, refactor, release, test-backfill and the AI Development local hero:
+// the developer agent of feature, refactor, release and test-backfill (#306: the repository's own hero
+// copies are gone; it runs the bundled feature.yaml):
 // - the reuse pass: for every new function, constant, mapping table or rule of its diff, search the
 //   repository and reuse; the summary carries the same "reuse pass" line the reviewer writes;
 // - the issue's tasks one by one (Docs and Tests included), each with the file(s) of the diff that
@@ -22,8 +23,6 @@ const WORKFLOWS = [
   'workflows/refactor.yaml',
   'workflows/release.yaml',
   'workflows/test-backfill.yaml',
-  '.craftorio/workflows/ai-development-local-hero.yaml',
-  '.craftorio/workflows/ai-development-remote-hero.yaml',
 ];
 
 const developerSkills = (file) => {

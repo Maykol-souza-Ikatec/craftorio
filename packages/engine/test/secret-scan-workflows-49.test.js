@@ -1,5 +1,6 @@
-// #49 on the workflows that scan a run's commits for secrets: feature, fix, release and the two AI Development
-// heroes. Acceptance tests written before the code.
+// #49 on the workflows that scan a run's commits for secrets: feature, fix and release. Acceptance tests written
+// before the code. #306: the repository's own AI Development hero copies are gone; feature.yaml is what they
+// became, and the remote hero's case is feature in Remote mode (a worktree whose base is only on origin).
 //
 // Contract (the interface these tests assume; the step itself is in secret-scan.test.js):
 // - One `type: secret_scan` step with no agent. Every route from the developer to the owner's
@@ -177,15 +178,19 @@ for (const name of Object.keys(FILES)) {
 
 // ---- the code review sees the new entries --------------------------------------------------------
 
-for (const name of Object.keys(FILES).filter((n) => n !== 'release')) {
-  test(`#49 ${name}: the code review's prompt has the entries the run added to .gitleaksignore, not the base's`, LIMIT, async (t) => {
+const REVIEWED = [
+  ...Object.keys(FILES).filter((n) => n !== 'release').map((name) => ({ name, label: name, opts: {} })),
+  { name: 'feature', label: 'feature (Remote mode)', opts: { inputs: { mode: 'remote' }, remote: true } },
+];
+for (const { name, label, opts } of REVIEWED) {
+  test(`#49 ${label}: the code review's prompt has the entries the run added to .gitleaksignore, not the base's`, LIMIT, async (t) => {
     installGitleaks(t);
     const old = `${'0123456789'.repeat(4)}:old/base-49.txt:${RULE}:3`;
     const where = project(t, { '.gitleaksignore': `# an old one\n${old}\n` });
     const sha = commit(where.dir, 'the change', { 'test/new-49.txt': `${planted()}\n` });
     const entry = `${sha}:test/new-49.txt:${RULE}:1`;
     commit(where.dir, 'a made up token', { '.gitleaksignore': `# an old one\n${old}\n# a made up token of the tests\n${entry}\n` });
-    const { wf, step, out, ctx } = await scan(t, name, where);
+    const { wf, step, out, ctx } = await scan(t, name, where, opts);
     assert.equal(out.status, 'pass', out.message);
     const { scope } = setup(name);
     const s = { ...scope(out), ...ctx, output: out, steps: scope(out).steps, previous_step: step.id, agent: 'reviewer' };

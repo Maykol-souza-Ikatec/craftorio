@@ -1,10 +1,11 @@
-// #41 (review): the run screen's group headings, session statuses and the repository hero workflows' stations in pt-BR.
-// - Every progress group of every bundled workflow (workflows/*.yaml) and of the repository's hero workflows
-//   (.craftorio/workflows/*.yaml) has its run_list.group_<name> key in both catalogs, so the next group cannot ship
-//   in English ("Open PR" is translated by run_list.open_pr). RunProgress.groupName draws them.
+// #41 (review): the run screen's group headings, session statuses and the development workflow's stations in pt-BR.
+// - Every progress group of every bundled workflow (workflows/*.yaml) has its run_list.group_<name> key in both
+//   catalogs, so the next group cannot ship in English ("Open PR" is translated by run_list.open_pr).
+//   RunProgress.groupName draws them.
 // - StatusPill.statusLabel: a session's "Active" and "Retrying" read in Portuguese (run.js Sessions, run-list.js).
-// - The hero workflows as Workflows › Definições shows them (loadWorkflow, fragments expanded, WorkflowInputs.localized):
-//   every station, the secret_* ones of the secret-scan-pipeline fragment included, has a pt-BR label.
+// - The development workflow as Workflows › Definições shows it (loadWorkflow, fragments expanded,
+//   WorkflowInputs.localized): every station, the secret_* ones of the secret-scan-pipeline fragment included, has a
+//   pt-BR label. #306: was this repository's hero copies, now the bundled workflows/feature.yaml they became.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -21,8 +22,9 @@ const EN = catalog('en');
 const PT = catalog('pt-BR');
 const snake = (s) => String(s ?? '').replace(/[^a-z0-9]+/gi, '_').toLowerCase();
 const yamlFiles = (dir) => fs.readdirSync(path.join(ROOT, dir)).filter((f) => /\.ya?ml$/.test(f)).sort().map((f) => path.join(dir, f));
-const FILES = [...yamlFiles('workflows'), ...yamlFiles(path.join('.craftorio', 'workflows'))];
-const HEROES = ['ai-development-local-hero.yaml', 'ai-development-remote-hero.yaml'];
+// #306: this repository runs on the bundled workflows (no hero copies in .craftorio/workflows any more)
+const FILES = yamlFiles('workflows');
+const DEVELOPMENT = ['feature.yaml'];
 
 test.afterEach(() => I18n.setLanguage('en'));
 
@@ -59,17 +61,17 @@ test('#41 English unchanged: "Active" and "Retrying"', () => {
   assert.equal(StatusPill.statusLabel('retrying'), 'Retrying');
 });
 
-function loadHero(file) {
+function loadDevelopment(file) {
   const { loadWorkflow } = require('@craftorio/engine/engine/workflow');
-  const wf = loadWorkflow(path.join(ROOT, '.craftorio', 'workflows', file));
-  return { ...wf, name: wf.metadata?.name || file, description: wf.metadata?.description, file, origin: 'repository' };
+  const wf = loadWorkflow(path.join(ROOT, 'workflows', file));
+  return { ...wf, name: wf.metadata?.name || file, description: wf.metadata?.description, file, origin: 'bundled' };
 }
 
-for (const file of HEROES) {
+for (const file of DEVELOPMENT) {
   test(`#41 pt-BR ${file}: every station Definições shows has a Portuguese label (secret_* included)`, () => {
-    const english = WorkflowInputs.localized(loadHero(file));
+    const english = WorkflowInputs.localized(loadDevelopment(file));
     I18n.setLanguage('pt-BR');
-    const shown = WorkflowInputs.localized(loadHero(file));
+    const shown = WorkflowInputs.localized(loadDevelopment(file));
     assert.equal(shown.steps.length, english.steps.length);
     for (const id of ['secret_scan', 'secret_found', 'secret_scan_error']) assert.ok(shown.steps.some((s) => s.id === id), `${file} has ${id}`);
     const untranslated = shown.steps.filter((s, i) => {
@@ -82,7 +84,7 @@ for (const file of HEROES) {
   });
 
   test(`#41 English unchanged ${file}: the secret_* stations keep their English labels`, () => {
-    const shown = WorkflowInputs.localized(loadHero(file));
+    const shown = WorkflowInputs.localized(loadDevelopment(file));
     const labels = shown.steps.filter((s) => s.id.startsWith('secret_')).map((s) => s.display);
     assert.ok(labels.length >= 3);
     for (const l of labels) assert.match(l, /^[\x20-\x7e]+$/, `"${l}" is plain English`);

@@ -45,8 +45,12 @@ test('#41 stepNamesOf: in English the recorded names are unchanged', () => {
 
 test('#41 runStepNames: a repository workflow is read once for its project, then names the steps', async () => {
   I18n.setLanguage('pt-BR');
-  const hero = load(path.join('.craftorio', 'workflows'), 'ai-development-local-hero.yaml', 'repository');
+  // #306: a repository's own copy of feature.yaml whose develop step names its catalog key, as this repository's
+  // hero copies did before they were deleted (the bundled file itself names no display_key)
+  const feature = load('workflows', 'feature.yaml', 'repository');
+  const hero = { ...feature, file: 'own-feature.yaml', steps: feature.steps.map((s) => (s.id === 'develop' ? { ...s, display_key: 'workflow_texts.feature_step_develop' } : s)) };
   const english = hero.steps.find((s) => s.id === 'develop').display;
+  assert.equal(english, 'Develop');
   let calls = 0;
   let redraws = 0;
   globalThis.api = { listWorkflows: async (q) => { calls += 1; assert.deepEqual(q, { projectId: 'p-41', repositoryOnly: true }); return [hero]; } };

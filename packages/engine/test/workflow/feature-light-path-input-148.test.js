@@ -2,18 +2,15 @@
 // default) lets the owner force either path, `complexity` carries the issue's complexity (0: unknown).
 // The input is named `route`, not `path`: an input whose name matches /path|dir/ is filled with the
 // project folder by the backlog and drawn as a folder picker. The routes themselves are checked by
-// whole simulated runs in test/slow/feature-light-path-148.slow.test.js.
+// whole simulated runs in test/slow/feature-light-path-148.slow.test.js. #306: the repository's own hero
+// copies (.craftorio/workflows/) are gone; the bundled Feature workflow is what they became (input mode).
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('path');
 const { loadWorkflow } = require('../../engine/workflow');
 
 const root = path.join(__dirname, '..', '..', '..', '..');
-const FILES = [
-  path.join(root, 'workflows', 'feature.yaml'),
-  path.join(root, '.craftorio', 'workflows', 'ai-development-local-hero.yaml'),
-  path.join(root, '.craftorio', 'workflows', 'ai-development-remote-hero.yaml'),
-];
+const FILES = [path.join(root, 'workflows', 'feature.yaml')];
 
 for (const file of FILES) {
   const name = path.basename(file);

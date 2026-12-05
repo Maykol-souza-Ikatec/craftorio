@@ -1,10 +1,10 @@
 // #836 Mockups phase 3, the workflows:
-// - the dev workflows (workflows/feature.yaml, workflows/fix.yaml and the repository's own
-//   .craftorio/workflows/ai-development-local-hero.yaml) take an OPTIONAL `mockup` input (a string, default
+// - the dev workflows (workflows/feature.yaml and workflows/fix.yaml; #306: the repository's own hero
+//   copy in .craftorio/workflows/ is gone, feature.yaml is what it became) take an OPTIONAL `mockup` input (a string, default
 //   ''): the folder of a frozen mockup version (packages/engine/fronts/plan/domains/mockups.js freezeVersion: its
 //   index.html and kit/); the develop step reads it (the developer sees the screen and its kit), and a run
 //   without it behaves as today;
-// - "Matches the mockup": with a `mockup` input, the UI reviewer (feature and the hero's code_review prompt,
+// - "Matches the mockup": with a `mockup` input, the UI reviewer (feature's code_review prompt,
 //   and its rubric in skills/ui-conventions/SKILL.md, the "Evidence and UI reviewer" section) compares the
 //   screenshots with the frozen screen and reports each difference as a finding;
 // - workflows/mockup-generate.yaml gets a running-app source: `mode` recreate and an optional `app_url`
@@ -17,8 +17,8 @@ const yaml = require('js-yaml');
 const { loadWorkflow } = require('../../engine/workflow');
 
 const ROOT = path.join(__dirname, '..', '..', '..', '..');
-const DEV_WORKFLOWS = ['workflows/feature.yaml', 'workflows/fix.yaml', '.craftorio/workflows/ai-development-local-hero.yaml'];
-const UI_REVIEWED = ['workflows/feature.yaml', '.craftorio/workflows/ai-development-local-hero.yaml'];
+const DEV_WORKFLOWS = ['workflows/feature.yaml', 'workflows/fix.yaml'];
+const UI_REVIEWED = ['workflows/feature.yaml'];
 const raw = (rel) => yaml.load(fs.readFileSync(path.join(ROOT, rel), 'utf8'));
 const step = (wf, id) => (wf.steps || []).find((s) => s.id === id);
 const readsMockup = (text) => /\binputs\.mockup\b/.test(String(text ?? ''));
@@ -36,7 +36,7 @@ test('#836 the `mockup` input is optional: a string, not required, empty by defa
 });
 
 test('#836 every dev workflow still loads with its `mockup` input', () => {
-  assert.deepEqual(DEV_WORKFLOWS.map((f) => loadWorkflow(path.join(ROOT, f)).inputs?.mockup?.default ?? null), ['', '', '']);
+  assert.deepEqual(DEV_WORKFLOWS.map((f) => loadWorkflow(path.join(ROOT, f)).inputs?.mockup?.default ?? null), ['', '']);
 });
 
 test('#836 the develop step of every dev workflow reads the `mockup` input (the developer sees the screen and its kit)', () => {

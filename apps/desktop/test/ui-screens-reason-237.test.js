@@ -1,12 +1,12 @@
-// Acceptance tests for #237: a UI change with no visible effect skips the "list your screens" return
-// in the repository's own tests-first workflows (.craftorio/workflows/ai-development-local-hero.yaml and
-// ai-development-remote-hero.yaml). Three routes after a committed develop turn that changed files
-// under the UI folders and listed no screen (`screenshots: []`):
+// Acceptance tests for #237: a UI change with no visible effect skips the "list your screens" return.
+// #306: on the bundled workflows/feature.yaml (the repository's own hero copies, where #237 landed first,
+// are gone). Two routes after a committed develop turn that changed files under the UI folders and
+// listed no screen (`screenshots: []`):
 // - develop answers `no_screens_reason` (no visible change): the run goes on, never back to develop,
 //   and the reason reaches the UI reviewer;
-// - the changed files are in a screen's views folder (fronts/<front>/views/<view>/): the screens are
-//   derived and captured (developer_screenshots) without asking develop;
-// - neither: back to develop once, as before (#670).
+// - no reason: back to develop once, as before (#670).
+// The heroes' third route (screens derived from a views folder, derive_views, and their baseline_check)
+// is not in feature.yaml: its test went with the copies.
 // The seam: the workflow as loaded, its transitions evaluated in the run's scope, and its prompts rendered.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -15,8 +15,8 @@ const { loadWorkflow, evalExpr } = require('@craftorio/engine/engine/workflow');
 const { render } = require('@craftorio/engine/engine/run/templates');
 
 const ROOT = path.join(__dirname, '..', '..', '..');
-const WORKFLOWS = ['ai-development-local-hero.yaml', 'ai-development-remote-hero.yaml'];
-const load = (file) => loadWorkflow(path.join(ROOT, '.craftorio', 'workflows', file));
+const WORKFLOWS = ['feature.yaml'];
+const load = (file) => loadWorkflow(path.join(ROOT, 'workflows', file));
 const DEFAULTS = (wf) => Object.fromEntries(Object.entries(wf.inputs || {}).filter(([, v]) => v && 'default' in v).map(([k, v]) => [k, v.default]));
 // this repository's UI folders (#588)
 const REPO_UI = ['packages/ui-kit/', 'fronts/', 'apps/desktop/renderer/', 'apps/web/renderer/'];
@@ -47,7 +47,6 @@ function scope(wf, { files, extra = {}, output, vars = {} }) {
 const ROUTES = [
   ['develop', undefined],
   ['testid_check', { kind: 'test_ids', status: 'pass', missing: [] }],
-  ['baseline_check', { status: 'pass', missing: [] }],
 ];
 
 for (const file of WORKFLOWS) {
@@ -82,21 +81,13 @@ for (const file of WORKFLOWS) {
     }
   });
 
-  test(`${file} (#237): files changed in a screen's views folder with no screen listed are captured without asking develop`, () => {
-    const wf = load(file);
-    for (const changed of ['fronts/build/views/run/run.js', 'fronts\\plan\\views\\board\\board.js']) {
-      for (const [id, output] of ROUTES) {
-        const to = firstGoto(wf, step(wf, id), scope(wf, { files: ['packages/engine/engine/workflow.js', changed], output }));
-        assert.equal(to, 'developer_screenshots', `${id}: ${changed} is captured`);
-      }
-    }
-  });
-
-  test(`${file} (#237, #670): UI files changed with no screen, no reason and no views folder still go back to develop once`, () => {
+  test(`${file} (#237, #670): UI files changed with no screen and no reason still go back to develop once`, () => {
     const wf = load(file);
     const files = ['packages/ui-kit/style.css'];
     for (const [id, output] of ROUTES) {
       assert.equal(firstGoto(wf, step(wf, id), scope(wf, { files, output })), 'develop', `${id} sends develop back`);
+      // #306: feature.yaml derives no screens from a views folder: a view's file is asked for too
+      assert.equal(firstGoto(wf, step(wf, id), scope(wf, { files: ['fronts/build/views/run/run.js'], output })), 'develop', `${id}: a views folder file`);
     }
     // once: after the return, the run goes on to the capture
     assert.equal(firstGoto(wf, step(wf, 'develop'), scope(wf, { files, vars: { ui_screens_returned: 'yes' } })), 'developer_screenshots');

@@ -1,10 +1,12 @@
-// #148: Feature (and the repository's local and remote heroes) takes a light path for a small issue
+// #148: Feature (in Local and in Remote mode) takes a light path for a small issue
 // without screens. An issue of complexity 1 or 2 whose change touches no UI folder skips warm_up,
 // developer_screenshots, build and evidence, and keeps the tests, the rule check, the secret scan,
 // the review, the suite and verify_change. The run says at its start which path it takes and why;
 // a change that turns out to touch a UI folder goes back to the full path. The `route` input
 // (full | light | auto, auto by default) lets the owner force either; the issue's complexity comes
 // in the `complexity` input (the backlog's complexity:n label). Whole simulated runs, one per case.
+// #306: the repository's own local and remote hero copies (.craftorio/workflows/) are gone; their light-path
+// cases run the bundled Feature workflow in the mode each hero became.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -33,11 +35,11 @@ function assertLight(events, finished) {
   for (const id of KEPT_ON_LIGHT) assert.ok(visited.includes(id), `light path skipped ${id}: ${visited.join(' ')}`);
 }
 
-async function runHero(file, inputs, mockSequences) {
+async function runMode(mode, inputs, mockSequences) {
   const runsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'runs-'));
   const run = new WorkflowRun({
-    file: path.join(root, '.craftorio', 'workflows', file),
-    inputs: simInputs({ task: 'Engine test', repo_path: root, ...inputs }),
+    file: path.join(root, 'workflows', 'feature.yaml'),
+    inputs: simInputs({ task: 'Engine test', repo_path: root, mode, ...inputs }),
     mock: true, runsDir, mockSequences,
   });
   const events = [];
@@ -112,9 +114,9 @@ test('#148 auto with no known complexity keeps the full path', { timeout: 180000
   for (const id of ['warm_up', 'build', 'evidence']) assert.ok(visited.includes(id), `unknown complexity skipped ${id}: ${visited.join(' ')}`);
 });
 
-for (const file of ['ai-development-local-hero.yaml', 'ai-development-remote-hero.yaml']) {
-  test(`#148 ${file}: a complexity-1 docs issue takes the light path too`, { timeout: 180000 }, async () => {
-    const { events, finished } = await runHero(file, { complexity: 1, ui_folders: UI_FOLDERS }, { verdict: ['approved'], ...DOCS_CHANGE });
+for (const mode of ['local', 'remote']) {
+  test(`#148 feature.yaml in ${mode} mode: a complexity-1 docs issue takes the light path too`, { timeout: 180000 }, async () => {
+    const { events, finished } = await runMode(mode, { complexity: 1, ui_folders: UI_FOLDERS }, { verdict: ['approved'], ...DOCS_CHANGE });
     assertLight(events, finished);
     assert.ok(pathNotice(events, /light path/i), `no light path notice in the run's log: ${logs(events).join(' | ')}`);
   });

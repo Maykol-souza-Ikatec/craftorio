@@ -1,6 +1,7 @@
 // #30: check_environment's retry is bounded. A gate answered by its first choice (--auto-approve,
 // the simulated automations) on an environment nobody fixes must not loop forever between the gate
 // and rule_check: three retries, then the run ends as failed (on_exhausted: end, status: failed).
+// The bundled feature.yaml (#306: what the repository's own AI Development hero copies, now gone, became).
 // Seam: the loaded workflows and the engine's own counter (transitions.js methods.applyCounters, called
 // on a minimal host as deps-cache-shared-entry.test.js calls methods.prepareDeps); no whole run.
 const test = require('node:test');
@@ -13,8 +14,6 @@ const { methods } = require('../engine/run/transitions');
 const ROOT = path.join(__dirname, '..', '..', '..');
 const WORKFLOWS = [
   'workflows/feature.yaml',
-  '.craftorio/workflows/ai-development-local-hero.yaml',
-  '.craftorio/workflows/ai-development-remote-hero.yaml',
 ];
 
 // the first transition whose `when` holds for this answer of the gate

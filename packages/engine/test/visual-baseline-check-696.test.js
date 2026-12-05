@@ -19,9 +19,8 @@
 //     `missingBaselineLines(missing)` → one Markdown line per missing baseline, for a prompt.
 //   - step type `visual_baselines` (no agent), field `issues` (a template: the issue numbers);
 //     output { kind: 'visual_baselines', status: pass | missing | skipped, missing, message }.
-//   - ai-development-local-hero's step `baseline_check`, reached after a develop commit (directly
-//     or after testid_check): status missing goes back to develop at most twice
-//     (vars.baseline_returns), then the run goes on; develop's prompt shows its message.
+//   - a bundled workflow uses that step type: sdlc-test.yaml's `baselines`, before its E2E. (#306: the
+//     `baseline_check` loop back to develop was only in the repository's own local hero copy, now gone.)
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -30,7 +29,7 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 process.env.CRAFTORIO_MOCK_DELAY_SCALE = '0.02';
 
-const WORKFLOW = path.join(__dirname, '..', '..', '..', '.craftorio', 'workflows', 'ai-development-local-hero.yaml');
+const WORKFLOW = path.join(__dirname, '..', '..', '..', 'workflows', 'sdlc-test.yaml');
 
 // the module the change creates: loaded inside each test
 const load = () => require('../engine/visual-baselines');
@@ -236,101 +235,18 @@ test('#696 run: a visual_baselines step reports the missing baseline (file and u
   assert.deepEqual(present.output.missing, []);
 });
 
-// ---- the workflow (.craftorio/workflows/ai-development-local-hero.yaml) ---------------------------
+// ---- the workflow ------------------------------------------------------------------------------
+// #306: the baseline_check step after develop (its returns to develop, develop's prompt, the review's
+// blocking rule) lived only in this repository's own ai-development-local-hero copy, now gone; the
+// bundled feature.yaml has no such step. The step type stays in a bundled workflow: sdlc-test.yaml's
+// `baselines`, before its full E2E.
 
-test('#696 workflow: a baseline_check step without an agent (type visual_baselines)', () => {
+test('#696 workflow: sdlc-test.yaml checks the baselines in a step without an agent (type visual_baselines) before its E2E', () => {
   const wf = engine().loadWorkflow(WORKFLOW);
-  const check = wf.steps.find((s) => s.id === 'baseline_check');
-  assert.ok(check, 'the workflow has a baseline_check step');
+  const check = wf.steps.find((s) => s.id === 'baselines');
+  assert.ok(check, 'the workflow has a baselines step');
   assert.equal(check.agent, undefined, 'no agent: the orchestrator checks the files itself');
   assert.equal(check.agents, undefined, 'no fan-out either');
   assert.equal(check.type, 'visual_baselines');
-});
-
-// the first matching transition of a step: [goto, set]
-function route(wf, id, ctx) {
-  const { evalExpr } = engine();
-  const step = wf.steps.find((s) => s.id === id);
-  const tr = step.transitions.find((x) => x.when === undefined || evalExpr(x.when, ctx));
-  return [tr?.goto ?? null, JSON.parse(JSON.stringify(tr?.set || {}))];
-}
-
-// from a develop commit (automatic mode, scenarios written first, no screenshots, no check command)
-// through the agent-less checks after it: the steps visited, ending at the next agent's step
-function walkAfterDevelop(t, { baselineOutput, vars = {} }) {
-  const wf = engine().loadWorkflow(WORKFLOW);
-  const develop = { committed: true, left_out: [], issues: [], files_changed: ['packages/engine/engine/docs.js'], screenshots: [] };
-  const outputs = {
-    develop,
-    testid_check: { kind: 'test_ids', status: 'pass', missing: [] },
-    baseline_check: baselineOutput,
-    secret_scan: { kind: 'secret_scan', status: 'pass', findings: [], message: 'No secret found.' }, // #49
-    dependency_check: { kind: 'dependency_check', status: 'pass', packages: [], message: 'No new or changed dependency.' }, // #166
-  };
-  const steps = {
-    acceptance_tests: { output: { e2e_scope: 'scenarios', e2e_files: ['features/docs.feature', 'features/steps/docs.steps.js'] } },
-    develop: { output: develop },
-  };
-  const ctx = (output, previous_step) => ({
-    inputs: { mode: 'auto', screenshots: 'off', ui_folders: ['src/renderer/'], steps_folders: ['features/steps'], issue: 'https://github.com/o/r/issues/671', issues: ['https://github.com/o/r/issues/671'], e2e_tests: 'on', check_command: '', base_branch: 'main', task: 'A task without mockups.' },
-    vars,
-    steps,
-    worktree_dir: tmp(t),
-    output,
-    previous_step,
-  });
-  const path_ = [];
-  let at = 'develop';
-  let previous;
-  let set = {};
-  for (let hop = 0; hop < 7; hop++) {
-    const [next, s] = route(wf, at, ctx(outputs[at], previous));
-    path_.push(next);
-    set = s;
-    vars = { ...vars, ...s };
-    if (!['testid_check', 'baseline_check', 'secret_scan', 'dependency_check'].includes(next)) break;
-    steps[next] = { output: outputs[next] };
-    previous = at;
-    at = next;
-  }
-  return { path: path_, set };
-}
-
-const MISSING = {
-  kind: 'visual_baselines',
-  status: 'missing',
-  missing: [{ name: '671-documents.png', file: 'features/__screenshots__/671-documents-win32.png', feature: 'features/docs.feature', scenario: 'The documents list looks like its baseline', command: 'npm run test:e2e:update -- --grep @issue-671' }],
-  message: '1 baseline missing: features/__screenshots__/671-documents-win32.png (npm run test:e2e:update -- --grep @issue-671)',
-};
-
-test('#696 workflow: after a develop commit, a missing baseline sends the run back to develop through baseline_check', (t) => {
-  const { path: visited, set } = walkAfterDevelop(t, { baselineOutput: MISSING });
-  assert.ok(visited.includes('baseline_check'), `baseline_check runs after develop (got ${visited.join(' > ')})`);
-  assert.equal(visited[visited.length - 1], 'develop', `back to develop (got ${visited.join(' > ')})`);
-  assert.ok('baseline_returns' in set, `the return is counted in vars.baseline_returns (got ${JSON.stringify(set)})`);
-});
-
-test('#696 workflow: a baseline still missing after two returns goes on (no loop): the E2E step generates it', (t) => {
-  const { path: visited } = walkAfterDevelop(t, { baselineOutput: MISSING, vars: { baseline_returns: '2' } });
-  assert.ok(visited.includes('baseline_check'), visited.join(' > '));
-  assert.equal(visited[visited.length - 1], 'code_review', visited.join(' > '));
-});
-
-test('#696 workflow: every baseline present, the run goes on from baseline_check to the review (control)', (t) => {
-  const { path: visited } = walkAfterDevelop(t, { baselineOutput: { kind: 'visual_baselines', status: 'pass', missing: [], message: 'Every baseline is there.' } });
-  assert.ok(visited.includes('baseline_check'), visited.join(' > '));
-  assert.equal(visited[visited.length - 1], 'code_review', visited.join(' > '));
-});
-
-test('#696 workflow: develop\'s prompt shows baseline_check\'s message (the files and the update command) when it sent the run back', () => {
-  const wf = engine().loadWorkflow(WORKFLOW);
-  const develop = wf.steps.find((s) => s.id === 'develop');
-  assert.match(String(develop.prompt), /previous_step == 'baseline_check'/);
-  assert.match(String(develop.prompt), /steps\.baseline_check\.output\.message/);
-});
-
-test('#696 workflow: the code review treats a missing baseline of a new @visual scenario as blocking', () => {
-  const wf = engine().loadWorkflow(WORKFLOW);
-  const review = wf.steps.find((s) => s.id === 'code_review');
-  assert.match(String(review.prompt), /\bmissing\b[^.]{0,80}\bbaselines?\b[\s\S]{0,240}\bblocking\b|\bblocking\b[\s\S]{0,240}\bmissing\b[^.]{0,80}\bbaselines?\b/i);
+  assert.deepEqual(check.transitions.map((x) => x.goto), ['e2e']);
 });

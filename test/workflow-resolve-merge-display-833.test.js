@@ -1,5 +1,6 @@
 // #833: the resolve_merge step is shown as "Resolve conflicts" (its `display`) in the bundled
-// feature workflow and in the repo's two hero workflows.
+// feature workflow (#306: the repository's own hero copies are gone; it runs on feature.yaml, local or
+// remote by its mode input).
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -7,11 +8,7 @@ const path = require('node:path');
 const yaml = require('js-yaml');
 
 const ROOT = path.join(__dirname, '..');
-const FILES = [
-  'workflows/feature.yaml',
-  '.craftorio/workflows/ai-development-local-hero.yaml',
-  '.craftorio/workflows/ai-development-remote-hero.yaml',
-];
+const FILES = ['workflows/feature.yaml'];
 
 for (const file of FILES) {
   test(`${file}: the resolve_merge step's display is "Resolve conflicts"`, () => {

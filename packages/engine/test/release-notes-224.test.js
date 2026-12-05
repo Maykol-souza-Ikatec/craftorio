@@ -14,7 +14,8 @@
 //   first and its translations after (default: `<folder>/CHANGELOG.md`); parseManifest returns it.
 // - workflows/release.yaml: a `notes` step right after `version`, before the suites; the Ship gate shows its
 //   notes and no longer says that an issue with no changeset is left out of the changelog.
-// - the developer of the hero, feature and fix workflows adds a changeset when a run changes a product.
+// - the developer of the feature and fix workflows adds a changeset when a run changes a product (#306: the
+//   repository's hero copies, once also checked here, are deleted).
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -165,11 +166,10 @@ test('#224 release.yaml: the Ship gate shows the notes and no longer says an iss
 
 // ---------- changesets from the development runs ----------
 
+// #306: this repository's hero copies are gone (feature.yaml, local or remote mode, is what they became)
 const DEVELOPMENT = [
   'workflows/feature.yaml',
   'workflows/fix.yaml',
-  '.craftorio/workflows/ai-development-local-hero.yaml',
-  '.craftorio/workflows/ai-development-remote-hero.yaml',
 ];
 // what reaches the developer: its agent definition, its skills and the prompts of the steps it runs
 function developerText(file) {

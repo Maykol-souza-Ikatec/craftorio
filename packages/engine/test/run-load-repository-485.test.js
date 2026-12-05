@@ -167,10 +167,16 @@ test('#485 without a policy, the default policy applies: a bundled-like workflow
   assert.throws(() => loadRepositoryWorkflow(files.anyCommand, { accepted: true }), (e) => /\bbash\b/.test(e.message) && /polic/i.test(e.message));
 });
 
-test('#485 this repository\'s own ai-development-local-hero copy loads once accepted, under the default policy', () => {
+// #306: was this repository's own ai-development-local-hero copy, deleted since; a repository's own copy of the
+// bundled feature.yaml under another name is the same case (the hero copy was one)
+test('#485 a repository\'s own copy of the bundled feature workflow loads once accepted, under the default policy', (t) => {
   const { loadRepositoryWorkflow } = load();
-  const file = path.join(__dirname, '..', '..', '..', '.craftorio', 'workflows', 'ai-development-local-hero.yaml');
+  const dir = path.join(tempDir(t, 'own-feature-485-'), '.craftorio', 'workflows');
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, 'own-feature.yaml');
+  const bundled = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'workflows', 'feature.yaml'), 'utf8');
+  fs.writeFileSync(file, bundled.replace(/^(\s*name:\s*)feature\s*$/m, '$1own-feature'));
   const wf = loadRepositoryWorkflow(file, { accepted: true });
-  assert.equal(wf.metadata.name, 'ai-development-local-hero');
-  assert.throws(() => loadRepositoryWorkflow(file, { accepted: false }), (e) => /not accepted/i.test(e.message) && /ai-development-local-hero/.test(e.message));
+  assert.equal(wf.metadata.name, 'own-feature');
+  assert.throws(() => loadRepositoryWorkflow(file, { accepted: false }), (e) => /not accepted/i.test(e.message) && /own-feature/.test(e.message));
 });

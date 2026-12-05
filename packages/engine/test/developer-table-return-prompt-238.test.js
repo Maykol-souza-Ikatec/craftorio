@@ -32,24 +32,15 @@ function wayBackPrompt(wf) {
   });
 }
 
-for (const name of ['ai-development-local-hero.yaml', 'ai-development-remote-hero.yaml']) {
-  test(`#238 ${name}: the table's way back keeps the first commit and lists the Warm Up's reuse items`, () => {
-    const prompt = wayBackPrompt(loadWorkflow(path.join(ROOT, '.craftorio', 'workflows', name)));
-    assert.ok(prompt.includes('The gate shows the failing guard'), 'the incomplete row');
-    assert.match(prompt, /Answer again in full/);
-    assert.ok(prompt.includes('commit_sha: def5678'));
-    assert.ok(prompt.includes('apps/desktop/renderer/gate.js'));
-    assert.ok(prompt.includes('238-gate-default'));
-    assert.ok(prompt.includes('`shellArg` (packages/engine/engine/run/shell.js:12)'), 'the reuse list on a later turn');
-  });
-}
-
-// the bundled feature workflow took #238 too (owner, 2026-12-03: Craftorio runs on feature.yaml)
+// the bundled feature workflow took #238 too (owner, 2026-12-03: Craftorio runs on feature.yaml); #306: the
+// repository's hero copies, checked here before, are gone, so their checks of the first commit are on feature.yaml
 test("#238 feature.yaml: the table's way back keeps the first commit and lists the Warm Up's reuse items", () => {
   const prompt = wayBackPrompt(loadWorkflow(path.join(ROOT, "workflows", "feature.yaml")));
   assert.ok(prompt.includes("The gate shows the failing guard"), "the incomplete row");
   assert.match(prompt, /Answer again in full/);
   assert.ok(prompt.includes("commit_sha: def5678"));
+  assert.ok(prompt.includes("apps/desktop/renderer/gate.js"));
+  assert.ok(prompt.includes("238-gate-default"));
   assert.ok(prompt.includes("`shellArg` (packages/engine/engine/run/shell.js:12)"), "the reuse list on a later turn");
 });
 

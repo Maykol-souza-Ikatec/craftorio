@@ -1,5 +1,6 @@
 // #49 (review): the secret scan's internals: the refs whose commits are not the run's, the prompts' filters,
-// where a round goes after the scan (vars.after_scan), and result.md for a scan that failed.
+// where a round goes after the scan (vars.after_scan), and result.md for a scan that failed. #306: the workflow
+// checks run on the bundled feature (and fix); the repository's own hero copies they also covered are gone.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { RULE, commit, defaults, git, load, plainGit, project } = require('./helpers/fake-gitleaks');
@@ -48,7 +49,7 @@ test('#49 filters: nothing to say is empty; a long list is cut; a failure withou
 });
 
 const firstGoto = (step, scope) => (step.transitions || []).find((tr) => !tr.when || evalExpr(String(tr.when), scope));
-for (const name of ['feature', 'local hero', 'remote hero']) {
+for (const name of ['feature']) {
   test(`#49 ${name}: after the scan a round goes where it was going, whatever step ran before`, () => {
     const wf = load(name);
     const at = (id) => wf.steps.find((s) => s.id === id);
@@ -81,7 +82,7 @@ const skillsFor = (wf, step, scope) => {
   const run = Object.assign(Object.create(WorkflowRun.prototype), { worktree: null, ctx: scope });
   return run.skillNames([...(wf.agents[step.agent].skills || []), ...(step.skills || [])], scope).filter(Boolean);
 };
-for (const name of ['feature', 'local hero', 'remote hero']) {
+for (const name of ['feature']) {
   test(`#49 ${name}: the developer loads secret-triage only on a turn a finding sends back (#418)`, () => {
     const wf = load(name);
     const develop = wf.steps.find((s) => s.id === 'develop');
@@ -94,7 +95,7 @@ for (const name of ['feature', 'local hero', 'remote hero']) {
 }
 
 // the roadmap card's pipeline (#282): the scan's steps and gates move no station and keep the owner's gate
-for (const name of ['feature', 'fix', 'local hero', 'remote hero']) {
+for (const name of ['feature', 'fix']) {
   test(`#49 ${name}: the pipeline's stations keep their order, the Validated gate right after Develop`, () => {
     const wf = load(name);
     const names = (mode) => workflowStations({ steps: wf.steps, groups: wf.groups, mode }).map((st) => (st.gate ? `gate ${st.name}` : st.name));

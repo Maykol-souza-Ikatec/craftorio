@@ -14,8 +14,8 @@
 //   notes (CWE and file) and says they are not raised again; an unresolved blocker is never listed so;
 // - "Security notes": the PR prompt and the `security_notes` output name each non-blocking finding's
 //   CWE, file and severity; nothing of the kind without security findings.
-// The workflows: feature, fix, refactor (its review step is `review`), security and the two
-// ai-development heroes under .craftorio/workflows.
+// The workflows: feature, fix, refactor (its review step is `review`) and security (#306: the repository's
+// own ai-development hero copies are gone; feature.yaml, local or remote mode, is what they became).
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('path');
@@ -29,8 +29,6 @@ const FLOWS = [
   { name: 'fix', file: 'workflows/fix.yaml', step: 'code_review', shape: 'flat' },
   { name: 'refactor', file: 'workflows/refactor.yaml', step: 'review', shape: 'refactor' },
   { name: 'security', file: 'workflows/security.yaml', step: 'code_review', shape: 'flat' },
-  { name: 'ai-development-local-hero', file: '.craftorio/workflows/ai-development-local-hero.yaml', step: 'code_review', shape: 'multi' },
-  { name: 'ai-development-remote-hero', file: '.craftorio/workflows/ai-development-remote-hero.yaml', step: 'code_review', shape: 'multi' },
 ];
 
 const BLOCKER = { cwe: 'CWE-89', severity: 'critical', confidence: 'high', exploit: "GET /orders?id=1' OR '1'='1 returns every customer's orders", file: 'src/db/orders.js', line: 30, fix: 'use a parameterized query' };

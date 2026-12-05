@@ -3,6 +3,7 @@
 // (exploratory run 20261126-093438-c0cc08cc). The build step now blocks only on what the change brings
 // (a vulnerability already on the base goes in `preexisting_vulnerabilities`), and its fix round never
 // upgrades a dependency across a major version unless the task asks.
+// #306: the bundled workflows only (the repository's own hero copies are gone).
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -10,7 +11,7 @@ const path = require('path');
 const { loadWorkflow } = require('../packages/engine/engine/run/load');
 
 const root = path.join(__dirname, '..');
-const WORKFLOWS = ['workflows/feature.yaml', 'workflows/refactor.yaml', '.craftorio/workflows/ai-development-local-hero.yaml', '.craftorio/workflows/ai-development-remote-hero.yaml'];
+const WORKFLOWS = ['workflows/feature.yaml', 'workflows/refactor.yaml'];
 
 for (const rel of WORKFLOWS) {
   test(`${rel}: the build blocks only on vulnerabilities the change brings, and its fix never upgrades a major version`, () => {

@@ -1,5 +1,6 @@
 // #670: an issue's mockups reach the run's UI review. Acceptance tests written before the code, on
-// every bundled workflow with a ui_reviewer (workflows/ and the project's .multiagent/workflows/):
+// every bundled workflow with a ui_reviewer (workflows/; #306: the repository's own hero copies in
+// .craftorio/workflows/ are gone, it runs on the bundled feature.yaml):
 // - the ui_reviewer's prompt (and develop's) carries the issue's mockups, a difference from one being
 //   blocking (back to develop, not a suggestion);
 // - a UI change always has screenshots: develop changing files under the `ui_folders` input while
@@ -13,7 +14,7 @@ const path = require('path');
 const { loadWorkflow, evalExpr } = require('@craftorio/engine/engine/workflow');
 
 const ROOT = path.join(__dirname, '..', '..', '..');
-const DIRS = [path.join(ROOT, 'workflows'), path.join(ROOT, '.craftorio', 'workflows')];
+const DIRS = [path.join(ROOT, 'workflows')];
 
 const stepAgents = (s) => [].concat(s.agents || [], s.agent || []);
 // every Code & Build workflow file (one with a develop step) with a step the ui_reviewer runs in:
@@ -38,9 +39,10 @@ function uiReviewerPrompt(step) {
   return end < 0 ? rest : rest.slice(0, end);
 }
 
-test('#670 the bundled workflows with a ui_reviewer are found (ai-development-local-hero among them)', () => {
+test('#670 the bundled workflows with a ui_reviewer are found (feature among them; sdlc-test has no develop)', () => {
   assert.equal(UI_WORKFLOWS.some((x) => rel(x.file) === 'workflows/feature.yaml'), true);
-  assert.equal(UI_WORKFLOWS.some((x) => rel(x.file) === '.craftorio/workflows/ai-development-local-hero.yaml'), true);
+  assert.equal(ALL_UI_WORKFLOWS.some((x) => rel(x.file) === 'workflows/sdlc-test.yaml'), true);
+  assert.equal(UI_WORKFLOWS.some((x) => rel(x.file) === 'workflows/sdlc-test.yaml'), false);
 });
 
 test('#670 the ui_reviewer\'s prompt carries the issue\'s mockups', () => {

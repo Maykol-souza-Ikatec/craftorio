@@ -6,8 +6,9 @@
 //   ("Failed to load native module", "Cannot find module …/<pkg>/…/*.node"), the output is
 //   `status: 'fail'`, `failure_kind: 'environment'` and a `cause` naming the package; other reds keep
 //   no environment kind.
-// The AI Development heroes route that output to their `check_environment` gate before any route
-// that hands the red to the test writer or the developer.
+// The bundled feature.yaml (#306: what the repository's own AI Development hero copies became) routes
+// that output to its `check_environment` gate before any route that hands the red to the test writer or
+// the developer.
 // runSuite runs with a stubbed `run` (the child-process boundary): no real process is spawned.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -85,9 +86,9 @@ test('#232 an ordinary assertion failure stays a test failure even when a script
   assert.notEqual(out.failure_kind, 'environment');
 });
 
-for (const file of ['ai-development-local-hero.yaml', 'ai-development-remote-hero.yaml']) {
+for (const file of ['feature.yaml']) {
   test(`#232 ${file}: a suite red from the environment goes to check_environment before the test writer or the developer`, () => {
-    const wf = yaml.load(fs.readFileSync(path.join(ROOT, '.craftorio', 'workflows', file), 'utf8'));
+    const wf = yaml.load(fs.readFileSync(path.join(ROOT, 'workflows', file), 'utf8'));
     const suite = wf.steps.find((s) => s.id === 'suite');
     assert.equal(!!wf.steps.find((s) => s.id === 'check_environment'), true, 'the workflow has the check_environment gate');
     const onFail = (suite.transitions || []).filter((tr) => /output\.status == 'fail'/.test(String(tr.when)));

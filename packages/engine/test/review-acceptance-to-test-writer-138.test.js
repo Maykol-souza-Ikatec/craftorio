@@ -3,7 +3,8 @@
 // developer, who may not edit those files (protect_files) and could only answer no_change until the
 // review loop gave up at human_review. After resolve_merge, the test writer rechecks the acceptance
 // files before the review. Checked on the loaded workflows (transitions evaluated, prompts rendered),
-// with no run; the hero workflows and feature.yaml must agree.
+// with no run, on the bundled feature.yaml (#306: the repository's own hero copies are gone; feature.yaml
+// with mode local/remote is what they became).
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -13,8 +14,6 @@ const { loadWorkflow, evalExpr, render } = require('../engine/workflow');
 const ROOT = path.join(__dirname, '..', '..', '..');
 const WORKFLOWS = [
   path.join(ROOT, 'workflows', 'feature.yaml'),
-  path.join(ROOT, '.craftorio', 'workflows', 'ai-development-local-hero.yaml'),
-  path.join(ROOT, '.craftorio', 'workflows', 'ai-development-remote-hero.yaml'),
 ];
 
 const FEATURE_FILE = 'fronts/analyser/features/architecture.feature';

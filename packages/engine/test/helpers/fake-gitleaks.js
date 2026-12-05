@@ -14,12 +14,12 @@ const { execFileSync } = require('child_process');
 const PREFIX = 'zqleak49';
 const RULE = 'fake-token';
 const ROOT = path.join(__dirname, '..', '..', '..', '..');
+// the bundled workflows with a secret scan (#306: the repository's own local and remote hero copies are gone;
+// feature.yaml, local or remote mode, is what they became)
 const FILES = {
   feature: 'workflows/feature.yaml',
   fix: 'workflows/fix.yaml',
   release: 'workflows/release.yaml',
-  'local hero': '.craftorio/workflows/ai-development-local-hero.yaml',
-  'remote hero': '.craftorio/workflows/ai-development-remote-hero.yaml',
 };
 
 // no user git config (identity, hooks, aliases), as on CI
@@ -200,7 +200,7 @@ function project(t, base = {}) {
 }
 
 // the secret_scan step of a bundled workflow in that worktree; → { wf, step, out, ctx, events, runDir }
-async function scan(t, name, where, { inputs = {}, steps = {}, remote = name === 'remote hero' } = {}) {
+async function scan(t, name, where, { inputs = {}, steps = {}, remote = false } = {}) {
   const { WorkflowRun } = require('../../engine/workflow');
   const wf = load(name);
   const step = scanStep(wf, name);

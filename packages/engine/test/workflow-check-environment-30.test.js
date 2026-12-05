@@ -1,5 +1,5 @@
-// #30 on the definitions of the workflows whose rule_check goes back to develop (feature and the AI
-// Development heroes): an environment failure of the rule checks (no dependencies installed) never
+// #30 on the definitions of the workflows whose rule_check goes back to develop (feature; #306: the
+// repository's own AI Development hero copies, now gone, became it): an environment failure of the rule checks (no dependencies installed) never
 // sends the developer back nor counts as a developer round; the run stops once at a gate whose retry
 // runs the check again. A rule failure still goes back to develop as before (#404). Acceptance tests
 // written before the code.
@@ -28,8 +28,6 @@ const { render, evalExpr } = require('../engine/run/templates');
 const ROOT = path.join(__dirname, '..', '..', '..');
 const WORKFLOWS = [
   'workflows/feature.yaml',
-  '.craftorio/workflows/ai-development-local-hero.yaml',
-  '.craftorio/workflows/ai-development-remote-hero.yaml',
 ];
 const defaults = (wf) => Object.fromEntries(Object.entries(wf.inputs || {}).map(([k, v]) => [k, v && v.default !== undefined ? v.default : '']));
 

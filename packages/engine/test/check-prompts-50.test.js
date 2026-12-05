@@ -1,6 +1,6 @@
 // #50: what the developer's prompt says of the rule checks, in every workflow whose develop step names the
-// check command (feature.yaml and the two AI Development heroes): the given command, the commands found in the
-// project, and none when they are off: `off` is no command to run.
+// check command (the bundled feature.yaml; #306: the repository's hero copies are gone): the given command, the
+// commands found in the project, and none when they are off: `off` is no command to run.
 // Seam: the rendered develop prompt (as warm-up-reuse-758.test.js).
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -10,12 +10,7 @@ const path = require('path');
 const { loadWorkflow, render } = require('../engine/workflow');
 
 const ROOT = path.join(__dirname, '..', '..', '..');
-const HEROES = path.join(ROOT, '.craftorio', 'workflows');
-const WORKFLOWS = [
-  path.join(ROOT, 'workflows', 'feature.yaml'),
-  path.join(HEROES, 'ai-development-local-hero.yaml'),
-  path.join(HEROES, 'ai-development-remote-hero.yaml'),
-].filter((f) => fs.existsSync(f));
+const WORKFLOWS = [path.join(ROOT, 'workflows', 'feature.yaml')];
 
 function checkout(t, scripts) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'check-prompts-50-'));

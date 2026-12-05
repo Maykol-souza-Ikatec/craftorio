@@ -1,5 +1,5 @@
-// #757 on the definitions of the workflows that run `rule_check` (feature and the AI Development
-// heroes): a `docs_check` step with no agent, reached from develop through agent-less steps (next to
+// #757 on the definitions of the workflows that run `rule_check` (feature; #306: the repository's hero
+// copies are gone, it runs the bundled feature.yaml): a `docs_check` step with no agent, reached from develop through agent-less steps (next to
 // rule_check, before code_review), that sends a `missing` result back to develop at most once per
 // review round, never to the test writer, and lets `pass` / `skipped` go on.
 // Seam: the loaded workflow (loadWorkflow) and the engine's own expression evaluator for the
@@ -13,8 +13,6 @@ const { render, evalExpr } = require('../engine/run/templates');
 const ROOT = path.join(__dirname, '..', '..', '..');
 const WORKFLOWS = [
   'workflows/feature.yaml',
-  '.craftorio/workflows/ai-development-local-hero.yaml',
-  '.craftorio/workflows/ai-development-remote-hero.yaml',
 ];
 const STEP = 'docs_check';
 const gotos = (step) => (step.transitions || []).map((tr) => tr.goto).filter(Boolean);

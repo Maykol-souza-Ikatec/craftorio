@@ -158,26 +158,6 @@ test('#485 this repository\'s .multiagent/project.yaml declares the four flows w
   }
 });
 
-test('#485 this repository keeps its own ai-development-local-hero copy, without owner model overrides', () => {
-  const { parseManifest } = load();
-  const { loadWorkflow } = require('../../engine/workflow');
-  const m = parseManifest(fs.readFileSync(OWN, 'utf8'), { appVersion: APP_VERSION });
-  const own = m.workflows.find((w) => w.name === 'ai-development-local-hero');
-  assert.ok(own, 'ai-development-local-hero is declared');
-  assert.equal(own.file, 'workflows/ai-development-local-hero.yaml');
-  const copy = path.join(ROOT, '.craftorio', 'workflows', 'ai-development-local-hero.yaml');
-  assert.ok(fs.existsSync(copy), '.craftorio/workflows/ai-development-local-hero.yaml exists');
-  const wf = loadWorkflow(copy);
-  // #630: the bundled copy is feature.yaml now, which added agents (second_reviewer, ci_pusher): the
-  // copy's own agents run on the bundled provider / model / effort
-  const bundled = loadWorkflow(path.join(ROOT, 'workflows', 'feature.yaml'));
-  const runsOn = (w, names) => Object.fromEntries(names.map((k) => [k, `${w.agents[k]?.provider} ${w.agents[k]?.model} ${w.agents[k]?.effort ?? ''}`]));
-  const names = Object.keys(wf.agents);
-  assert.deepEqual(runsOn(wf, names), runsOn(bundled, names), 'every agent runs on the bundled provider / model / effort');
-  assert.equal(String(wf.orchestrator?.model), String(bundled.orchestrator?.model));
-  // #36: the copy may carry its own translation keys (label_key / help_key / options_key) for its texts; the model
-  // choice itself (models, default, labels) stays the bundled one; #267: whether a project's Settings may set it
-  // (`project: true`) is not the model choice
-  const choice = (def) => Object.fromEntries(Object.entries(def || {}).filter(([k]) => !/_key$/.test(k) && k !== 'project'));
-  assert.deepEqual(choice(wf.inputs?.developer_model), choice(bundled.inputs?.developer_model));
-});
+// #306: the test that this repository kept its own ai-development-local-hero copy (without owner model overrides)
+// is gone with the copy; that the manifest declares no `file:` workflow and .craftorio/workflows/ holds no copy is
+// repository-bundled-workflows-306.test.js's.

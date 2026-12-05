@@ -1,6 +1,8 @@
-// #232 (the developer's own test): the AI Development heroes' check_environment gate after a suite red from
+// #232 (the developer's own test): the bundled feature.yaml's check_environment gate after a suite red from
 // the environment (a native module whose install script was blocked): its brief and message show the
 // suite's cause, and Try again reruns the suite (bounded as the rule_check retry), not rule_check.
+// #306: first written on the repository's own AI Development hero copies, now gone; feature.yaml is what
+// they became.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('path');
@@ -16,8 +18,8 @@ const scope = (extra = {}) => ({
 });
 const take = (step, s) => (step.transitions || []).find((tr) => { try { return !tr.when || !!evalExpr(String(tr.when), s); } catch { return false; } });
 
-for (const file of ['ai-development-local-hero.yaml', 'ai-development-remote-hero.yaml']) {
-  const gateOf = () => loadWorkflow(path.join(ROOT, '.craftorio', 'workflows', file)).steps.find((s) => s.id === 'check_environment');
+for (const file of ['feature.yaml']) {
+  const gateOf = () => loadWorkflow(path.join(ROOT, 'workflows', file)).steps.find((s) => s.id === 'check_environment');
 
   test(`#232 ${file}: after the suite, check_environment shows the suite's cause`, () => {
     const gate = gateOf();
@@ -43,8 +45,6 @@ for (const file of ['ai-development-local-hero.yaml', 'ai-development-remote-her
 // takes that route first (even under the owner's "continue" policy for a red outside the change), and
 // the bundled ones (their gate from fragments/check-pipeline.yaml) show the suite's cause and rerun the suite.
 const WORKFLOWS = [
-  ['.craftorio/workflows', 'ai-development-local-hero.yaml'],
-  ['.craftorio/workflows', 'ai-development-remote-hero.yaml'],
   ['workflows', 'feature.yaml'],
   ['workflows', 'fix.yaml'],
   ['workflows', 'refactor.yaml'],

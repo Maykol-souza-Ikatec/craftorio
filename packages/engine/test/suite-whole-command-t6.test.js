@@ -121,12 +121,16 @@ test('T6 one agent report per workspace (Turborepo\'s prefixed lines) reads as o
   assert.equal(parseAgentReport('no report'), null);
 });
 
-test('T6 this repository\'s hero workflows run npm run test:affected for the whole round; feature.yaml leaves it to the project', () => {
+// #306: this repository runs on the bundled feature.yaml (its own hero copies are gone): the workflow leaves the
+// whole round to the project, and this repository's manifest gives its Feature kind npm run test:affected.
+test('T6 feature.yaml leaves the whole round to the project; this repository\'s Feature kind runs npm run test:affected for it', () => {
   const root = path.join(__dirname, '..', '..', '..');
-  for (const f of ['.craftorio/workflows/ai-development-local-hero.yaml', '.craftorio/workflows/ai-development-remote-hero.yaml', 'workflows/feature.yaml']) {
-    const text = fs.readFileSync(path.join(root, f), 'utf8');
-    assert.match(text, /whole_command: "\{\{ inputs\.whole_test_command \}\}"/, f);
-    const def = text.match(/ {2}whole_test_command:\n(?: {4}.*\n)*? {4}default: (.*)/)[1];
-    assert.equal(def, f.startsWith('.craftorio') ? '"npm run test:affected"' : '""', f);
-  }
+  const f = 'workflows/feature.yaml';
+  const text = fs.readFileSync(path.join(root, f), 'utf8');
+  assert.match(text, /whole_command: "\{\{ inputs\.whole_test_command \}\}"/, f);
+  const def = text.match(/ {2}whole_test_command:\n(?: {4}.*\n)*? {4}default: (.*)/)[1];
+  assert.equal(def, '""', f);
+  const manifest = require('js-yaml').load(fs.readFileSync(path.join(root, '.craftorio', 'project.yaml'), 'utf8'));
+  assert.equal(manifest.kinds.feature.name, 'feature');
+  assert.equal(manifest.kinds.feature.whole_test_command, 'npm run test:affected');
 });

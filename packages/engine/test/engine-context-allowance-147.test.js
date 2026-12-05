@@ -169,7 +169,8 @@ test('#147 the run\'s start shows its allowance and why ("complexity 8 → 64M")
 
 // ---- the bundled workflows ----------------------------------------------------------------------
 
-for (const rel of ['workflows/feature.yaml', '.craftorio/workflows/ai-development-local-hero.yaml', '.craftorio/workflows/ai-development-remote-hero.yaml']) {
+// #306: the repository's hero copies are gone; it runs the bundled feature.yaml
+for (const rel of ['workflows/feature.yaml']) {
   test(`#147 ${rel} sets a context base per complexity point with a floor and a ceiling, not one fixed number`, () => {
     const wf = yaml.load(fs.readFileSync(path.join(ROOT, rel), 'utf8'));
     const lim = wf.orchestrator?.limits || {};

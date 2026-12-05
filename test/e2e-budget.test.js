@@ -11,7 +11,7 @@
 //     and list the ones added; without e2e-suites.json: the screen's feature file, one per screen;
 //   - every skills/e2e-test-writer-<suffix>/SKILL.md says where the screen's feature file is and how
 //     to add a check to an existing scenario;
-//   - the test writer's prompt of workflows/feature.yaml and .craftorio/workflows/ai-development-local-hero.yaml
+//   - the test writer's prompt of workflows/feature.yaml (#306: the repository's own hero copy is gone)
 //     no longer asks for "at most 3 per issue" in `features/<area>.feature`;
 //   - docs/agents/testing/e2e-suites.md documents the rule and the budget.
 // Seams: e2e-suites.json, scripts/check.js runChecks(root, rules) with the rules added after #217
@@ -284,8 +284,8 @@ test('#219 every e2e-test-writer-<suffix> says where the screen\'s feature file 
   assert.deepEqual(missing, []);
 });
 
-test('#219 the test writer\'s prompt (feature, local hero) extends the screen\'s scenarios instead of "at most 3 per issue"', () => {
-  for (const rel of ['workflows/feature.yaml', '.craftorio/workflows/ai-development-local-hero.yaml']) {
+test('#219 the test writer\'s prompt (feature) extends the screen\'s scenarios instead of "at most 3 per issue"', () => {
+  for (const rel of ['workflows/feature.yaml']) {
     const text = read(rel);
     const at = text.indexOf('End-to-end scenarios (E2E tests are on in this run)');
     assert.equal(at >= 0, true, `${rel}: the test writer's E2E block`);

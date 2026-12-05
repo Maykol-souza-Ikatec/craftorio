@@ -1,8 +1,8 @@
 // #56: the agents' models are the current ones (Opus 5.5, Fable 5.2, Sonnet 5.5, Haiku 5.5), and a model
 // the owner chose earlier is never lost. Acceptance tests written before the code.
-// - No leftover: every model a bundled workflow (workflows/), a hero of this repository
-//   (.craftorio/workflows/), a built-in agent or a composed workflow names is one the providers' adapters
-//   (packages/shared/providers) offer.
+// - No leftover: every model a bundled workflow (workflows/), a built-in agent or a composed workflow names
+//   is one the providers' adapters (packages/shared/providers) offer. #306: this repository runs on the
+//   bundled workflows; its own hero copies (.craftorio/workflows/) are gone, so their checks are too.
 // - Saved choices: a run, a roadmap item, a project or a workspace copy of a workflow that names an older
 //   model still starts, on that model: every start, resume and roadmap start builds a WorkflowRun with the
 //   saved inputs, so the constructor is the seam.
@@ -21,10 +21,7 @@ const wfs = require('../../domains/workflow/workflows');
 
 const ROOT = path.join(__dirname, '..', '..', '..', '..');
 const BUNDLED = path.join(ROOT, 'workflows');
-const HEROES = path.join(ROOT, '.craftorio', 'workflows');
 const FEATURE = path.join(BUNDLED, 'feature.yaml');
-const LOCAL_HERO = path.join(HEROES, 'ai-development-local-hero.yaml');
-const REMOTE_HERO = path.join(HEROES, 'ai-development-remote-hero.yaml');
 
 const OPUS = 'claude-opus-5-5';
 const SONNET = 'claude-sonnet-5-5';
@@ -89,10 +86,6 @@ test('#56 the bundled workflows name only models their providers offer', () => {
   assert.deepEqual(filesOf(BUNDLED).flatMap((file) => leftovers(rel(file), loadWorkflow(file))), []);
 });
 
-test('#56 the heroes of this repository name only models their providers offer', () => {
-  assert.deepEqual(filesOf(HEROES).flatMap((file) => leftovers(rel(file), loadWorkflow(file))), []);
-});
-
 test('#56 the built-in agents run on models the providers offer', (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-models-56-agents-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -130,7 +123,7 @@ test('#56 the workflows composed for a project name only models their providers 
 
 // --- the developer's and the reviewer's models --------------------------------------------------------
 
-for (const file of [FEATURE, LOCAL_HERO, REMOTE_HERO]) {
+for (const file of [FEATURE]) {
   const name = path.basename(file, '.yaml');
 
   test(`#56 ${name}: the developer's model is a choice between Opus 5.5, the default, and Fable 5.2`, () => {
@@ -147,17 +140,17 @@ for (const file of [FEATURE, LOCAL_HERO, REMOTE_HERO]) {
   });
 }
 
-test('#56 the reviewer of the Feature workflow and of the local hero runs on Fable 5.2', () => {
-  assert.deepEqual([FEATURE, LOCAL_HERO].map((f) => loadWorkflow(f).agents.reviewer.model), [FABLE, FABLE]);
-});
-
-test('#56 the reviewer of the remote hero stays on Opus 5.5', () => {
-  assert.equal(loadWorkflow(REMOTE_HERO).agents.reviewer.model, OPUS);
-});
+// #306: the bundled Feature workflow is the local and the remote hero now (input mode); its reviewer is
+// on Fable 5.2 in both modes (the remote hero's own copy, on Opus 5.5, is gone)
+for (const mode of ['local', 'remote']) {
+  test(`#56 the reviewer of the Feature workflow runs on Fable 5.2 in ${mode} mode`, (t) => {
+    assert.equal(build(t, FEATURE, { mode }).wf.agents.reviewer.model, FABLE);
+  });
+}
 
 // --- saved choices ------------------------------------------------------------------------------------
 
-for (const file of [FEATURE, LOCAL_HERO, REMOTE_HERO]) {
+for (const file of [FEATURE]) {
   const name = path.basename(file, '.yaml');
 
   test(`#56 ${name}: a saved developer model of an earlier version still starts, on that model`, (t) => {

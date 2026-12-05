@@ -1,8 +1,9 @@
 // #209: a step the run passes through between two steps of a group, but in no group itself, made the
 // Roadmap count a new round of that group ("Round 3" in the 2nd round). Acceptance tests written
 // before the change:
-// - the hero workflows (.craftorio/workflows/*-hero.yaml) put rule_check and docs_check, which run
-//   between develop and secret_scan, in develop's group (workflows/feature.yaml already does);
+// - workflows/feature.yaml puts rule_check and docs_check, which run between develop and secret_scan, in
+//   develop's group (#306: it replaced this repository's own hero copies, .craftorio/workflows/*-hero.yaml,
+//   where these checks were first written);
 // - loading a workflow reports, in its `warnings` (loadWorkflow, #286: problems that do not stop a
 //   run), a step in no group that sits between two steps of the same group. A warning, not an error:
 //   a user's workflow laid out so still runs.
@@ -15,12 +16,12 @@ const yaml = require('js-yaml');
 const { loadWorkflow } = require('../../engine/workflow');
 
 const ROOT = path.join(__dirname, '..', '..', '..', '..');
-const HEROES = ['ai-development-local-hero.yaml', 'ai-development-remote-hero.yaml'];
+const WORKFLOWS = ['feature.yaml'];
 const groupOf = (wf, id) => (wf.groups || []).find((g) => (g.steps || []).includes(id))?.name ?? null;
 
-for (const name of HEROES) {
+for (const name of WORKFLOWS) {
   test(`#209 ${name}: rule_check and docs_check are in develop's group`, () => {
-    const wf = loadWorkflow(path.join(ROOT, '.craftorio', 'workflows', name));
+    const wf = loadWorkflow(path.join(ROOT, 'workflows', name));
     const ids = wf.steps.map((s) => s.id);
     const develop = groupOf(wf, 'develop');
     assert.ok(develop, 'develop is in a group');
@@ -30,16 +31,20 @@ for (const name of HEROES) {
     }
   });
 
-  // #209 (review): check_failed and check_environment run between rule_check visits
-  test(`#209 ${name}: check_failed and check_environment are in rule_check's group`, () => {
-    const wf = loadWorkflow(path.join(ROOT, '.craftorio', 'workflows', name));
-    const group = groupOf(wf, 'rule_check');
-    assert.ok(group, 'rule_check is in a group');
-    for (const id of ['check_failed', 'check_environment']) assert.equal(groupOf(wf, id), group, `${id} in the group of rule_check (${group})`);
+  // #209 (review): check_failed and check_environment run between rule_check visits, so neither may be in
+  // no group. #306: the hero copies kept them in rule_check's group; feature.yaml keeps them in Validate,
+  // beside the test failures they also answer, which splits no group (the warning test below).
+  test(`#209 ${name}: check_failed and check_environment are each in a group`, () => {
+    const wf = loadWorkflow(path.join(ROOT, 'workflows', name));
+    assert.ok(groupOf(wf, 'rule_check'), 'rule_check is in a group');
+    for (const id of ['check_failed', 'check_environment']) {
+      assert.ok(wf.steps.some((s) => s.id === id), `${id} is a step of ${name}`);
+      assert.ok(groupOf(wf, id), `${id} is in a group`);
+    }
   });
 
   test(`#209 ${name}: loads with no warning about a step splitting a group`, () => {
-    const wf = loadWorkflow(path.join(ROOT, '.craftorio', 'workflows', name));
+    const wf = loadWorkflow(path.join(ROOT, 'workflows', name));
     assert.deepEqual(warningsOf(wf).filter((w) => /group/i.test(w)), []);
   });
 }

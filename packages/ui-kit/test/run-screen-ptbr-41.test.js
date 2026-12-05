@@ -7,8 +7,9 @@
 //   through (app.js agentLabel, run-list.js), `names` being the workflow.started `display.agents` the engine recorded
 //   when the run started (engine/run/setup.js displayNames(), in English: the run started in English);
 // - steps: WorkflowInputs.localized(wf), the resolver of a workflow's station names in the interface language (the
-//   catalog's workflow_texts.<workflow>_step_<id>, or a step's display_key), over every bundled workflow and the
-//   repository's hero workflows as the engine's loader lists them (fragments included): each step has a pt-BR name;
+//   catalog's workflow_texts.<workflow>_step_<id>, or a step's display_key), over every bundled workflow as the
+//   engine's loader lists them (fragments included): each step has a pt-BR name (#306: the repository's hero copies
+//   are gone; feature.yaml, which they became, is among the bundled ones);
 // - input chips: WorkflowInputs.inputPills(workflow, inputs) with the listed workflow.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -23,8 +24,6 @@ const PT = JSON.parse(fs.readFileSync(path.join(ROOT, 'packages', 'shared', 'i18
 const snake = (s) => String(s ?? '').replace(/\.ya?ml$/, '').replace(/[^a-z0-9]+/gi, '_').toLowerCase();
 const EVERY = [
   ...fs.readdirSync(path.join(ROOT, 'workflows')).filter((f) => /\.ya?ml$/.test(f)).sort().map((f) => ['workflows', f, 'default']),
-  [path.join('.craftorio', 'workflows'), 'ai-development-local-hero.yaml', 'repository'],
-  [path.join('.craftorio', 'workflows'), 'ai-development-remote-hero.yaml', 'repository'],
 ];
 
 test.afterEach(() => I18n.setLanguage('en'));
@@ -69,12 +68,12 @@ test('#41 English unchanged: feature\'s Run screen names "Red check (TDD)" and "
   assert.equal(displayName('red_check', names.steps), 'Red check (TDD)');
 });
 
-test('#41 pt-BR: the hero workflow\'s step "Red check (TDD)" and the agent "Test writer" are not in English on the Run screen', () => {
-  const wf = load(path.join('.craftorio', 'workflows'), 'ai-development-local-hero.yaml', 'repository');
+test('#41 pt-BR: feature\'s step "Red check (TDD)" and the agent "Test writer" are not in English on the Run screen', () => {
+  const wf = load('workflows', 'feature.yaml', 'default');
   const names = recorded(wf);
   I18n.setLanguage('pt-BR');
   const step = WorkflowInputs.localized(wf).steps.find((s) => s.id === 'red_check');
-  assert.ok(step, 'the hero workflow has a red_check step');
+  assert.ok(step, 'feature has a red_check step');
   assert.notEqual(step.display, 'Red check (TDD)');
   assert.notEqual(displayName('test_writer', names.agents), 'Test writer');
 });

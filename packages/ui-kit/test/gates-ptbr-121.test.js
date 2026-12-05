@@ -1,7 +1,7 @@
 // #121 acceptance tests (written before the code): gate texts that stay in English in the Português (Brasil)
 // interface, where #117 did not reach:
-// - the merge_blocked gate of this repository's own workflows (.craftorio/workflows/ai-development-*-hero.yaml):
-//   "Branch … could not be merged into the local …" (the bundled workflows already go through `translated`);
+// - the merge_blocked gate of a local-mode run: "Branch … could not be merged into the local …" (#306: was this
+//   repository's own hero copies, now the bundled workflows/feature.yaml, which goes through `translated`);
 // - the Continue line outside the gate card (gate-panel.js already passes the catalog's words): the Resume
 //   dialog of a run stopped at a limit (resume-dialog.js resumeLimitNote) and the Resume of a paused run
 //   (fronts/build/views/run/run.js resumePausedRun): "every agent starts fresh or warm",
@@ -28,7 +28,8 @@ async function pageIn(lang, api = {}) {
   return page;
 }
 
-// ---- the merge_blocked gate of the repository's own workflows ------------------------------------------
+// ---- the merge_blocked gate of the local-mode workflow (#306: the bundled feature.yaml) -----------------
+const FEATURE = path.join('workflows', 'feature.yaml');
 
 const FAILURE = 'error: Your local changes would be overwritten by merge FAIL-121';
 const BLOCKED = { previous_step: 'merge', action_error: { message: FAILURE }, steps: { develop: { output: { branch: 'feature-121' }, visits: 1 } } };
@@ -36,7 +37,7 @@ const BLOCKED = { previous_step: 'merge', action_error: { message: FAILURE }, st
 function gateRecord(file, id, ctx) {
   const { loadWorkflow } = require('@craftorio/engine/engine/workflow');
   const { methods: gates } = require('@craftorio/engine/engine/run/gates');
-  const step = loadWorkflow(path.join(ROOT, '.craftorio', 'workflows', file)).steps.find((s) => s.id === id);
+  const step = loadWorkflow(path.join(ROOT, file)).steps.find((s) => s.id === id);
   assert.equal(!!step, true, `${file} has a ${id} gate`);
   const events = [];
   const run = {
@@ -68,23 +69,23 @@ async function gateCardShown(lang, file) {
   return String(gate.textContent ?? '').replace(/\s+/g, ' ').trim();
 }
 
-test('#121 pt-BR: the merge_blocked gate of ai-development-local-hero does not say "could not be merged", and keeps what git said', { timeout: 60000 }, async () => {
-  const shown = await gateCardShown('pt-BR', 'ai-development-local-hero.yaml');
+test('#121 pt-BR: the merge_blocked gate card of feature.yaml does not say "could not be merged", and keeps what git said', { timeout: 60000 }, async () => {
+  const shown = await gateCardShown('pt-BR', FEATURE);
   assert.equal(firstMatch(/could not be merged/i, shown), '', shown);
   assert.equal(shown.includes('FAIL-121'), true, shown);
 });
 
-test('#121 pt-BR: the merge_blocked gate of ai-development-remote-hero does not say "could not be merged"', () => {
+test('#121 pt-BR: the engine\'s record of feature.yaml\'s merge_blocked gate does not say "could not be merged"', () => {
   I18n.setLanguage('pt-BR');
-  const text = recordText(gateRecord('ai-development-remote-hero.yaml', 'merge_blocked', BLOCKED));
+  const text = recordText(gateRecord(FEATURE, 'merge_blocked', BLOCKED));
   assert.notEqual(text, '', 'the gate has a message');
   assert.equal(firstMatch(/could not be merged/i, text), '', text);
   assert.equal(text.includes('FAIL-121'), true, text);
 });
 
-test('#121 guard: in English the hero workflows\' merge_blocked gate says the branch could not be merged', { timeout: 60000 }, async () => {
-  assert.match(await gateCardShown('en', 'ai-development-local-hero.yaml'), /could not be merged/);
-  assert.match(recordText(gateRecord('ai-development-remote-hero.yaml', 'merge_blocked', BLOCKED)), /could not be merged/);
+test('#121 guard: in English feature.yaml\'s merge_blocked gate says the branch could not be merged', { timeout: 60000 }, async () => {
+  assert.match(await gateCardShown('en', FEATURE), /could not be merged/);
+  assert.match(recordText(gateRecord(FEATURE, 'merge_blocked', BLOCKED)), /could not be merged/);
 });
 
 // ---- the Continue line of the Resume dialog (a run stopped at a limit) ----------------------------------

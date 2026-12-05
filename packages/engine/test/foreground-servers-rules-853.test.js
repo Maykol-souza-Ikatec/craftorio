@@ -2,7 +2,8 @@
 // The long-commands skill gets a "Servers and watchers" section (never in the foreground; when needed,
 // run_in_background + a short health check with a deadline + stop it before answering), its §1
 // `timeout: 600000` advice says it is for commands that end, never for servers; the developer's
-// prompt of feature.yaml and of the local AI Development hero carries one line about it; the engine
+// prompt of feature.yaml carries one line about it (#306: the repository's local hero copy, checked
+// here before, is gone; it runs the bundled feature.yaml); the engine
 // doc describes the guard (warning `server_in_foreground`) next to the idle watch.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -55,7 +56,7 @@ test('§1 says its long timeout is for commands that end, never for servers', ()
   assert.match(s, /never for (dev )?servers|not for (dev )?servers/i);
 });
 
-for (const rel of ['workflows/feature.yaml', '.craftorio/workflows/ai-development-local-hero.yaml']) {
+for (const rel of ['workflows/feature.yaml']) {
   test(`${rel}: the developer's prompt says never to run a dev server or watcher in the foreground (see long-commands)`, () => {
     const develop = loadWorkflow(path.join(ROOT, rel)).steps.find((s) => s.id === 'develop');
     assert.ok(develop, 'a develop step');

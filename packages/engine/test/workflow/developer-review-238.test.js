@@ -5,7 +5,8 @@
 // row with no evidence and no reason goes back to develop once per round, by a transition (no extra
 // model call), like left_out; a complete table goes on to code_review. In a fix round develop answers
 // "same pattern elsewhere?" for each review finding, and the code reviewer receives the table to
-// verify it. Checked on the loaded AI Development heroes (no run).
+// verify it. Checked on the loaded bundled Feature workflow (no run): #306, it is what the local and the
+// remote AI Development heroes became (input mode), and their copies in .craftorio/workflows/ are gone.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -13,10 +14,7 @@ const path = require('path');
 const { loadWorkflow, evalExpr, render, validateSchema } = require('../../engine/workflow');
 
 const ROOT = path.join(__dirname, '..', '..', '..', '..');
-const FILES = [
-  path.join(ROOT, '.craftorio', 'workflows', 'ai-development-local-hero.yaml'),
-  path.join(ROOT, '.craftorio', 'workflows', 'ai-development-remote-hero.yaml'),
-];
+const FILES = [path.join(ROOT, 'workflows', 'feature.yaml')];
 
 const stepOf = (wf, id) => wf.steps.find((s) => s.id === id);
 const DEFAULTS = (wf) => Object.fromEntries(Object.entries(wf.inputs || {}).filter(([, v]) => v && typeof v === 'object' && 'default' in v).map(([k, v]) => [k, v.default]));
@@ -49,7 +47,8 @@ function developScope(wf, output, { vars = {}, previous_step = 'red_check', step
 
 // the first transition of a step whose `when` holds (the engine's order); a route to the secret scan
 // or the dependency check is followed to where a pass sends it (vars.after_scan)
-const PASS_THROUGH = ['dependency_check', 'secret_scan'];
+// #306: feature.yaml also passes through its commit check (#279) on the way to the dependency check
+const PASS_THROUGH = ['commit_check', 'dependency_check', 'secret_scan'];
 function firstTransition(wf, step, scope) {
   return (step.transitions || []).find((x) => x.when === undefined || evalExpr(x.when, scope)) || null;
 }
@@ -194,13 +193,15 @@ for (const file of FILES) {
     assert.match(prompt, /file:line/, 'evidence as file:line');
     assert.match(prompt, /left_out_reason/);
     assert.match(prompt, /why_not/, 'the reuse table');
-    assert.match(prompt, /same data/i, 'the other places that read or write the same data');
+    // #306: the hero copies also asked here for the other places reading the same data; feature.yaml asks
+    // it in the fix round only (next test), keeping the first develop prompt within its bound (#418)
   });
 
   test(`#238 ${name}: a fix round asks "same pattern elsewhere?" for each review finding`, () => {
     const wf = loadWorkflow(file);
     const prompt = fixRoundPrompt(wf);
     assert.match(prompt, /same pattern elsewhere/i);
+    assert.match(prompt, /same data/i, 'the other places reading the same data');
     assert.ok(prompt.includes('L-n keys are compared with numbers'), 'the finding is shown');
     assert.doesNotMatch(firstTurnPrompt(wf), /same pattern elsewhere/i, 'not asked on the first turn (no finding yet)');
   });
@@ -211,9 +212,10 @@ for (const file of FILES) {
     assert.ok(key, `develop's output declares a sibling check (${Object.keys(schema.properties).join(', ')})`);
     const prop = schema.properties[key];
     assert.equal(prop.type, 'array');
-    const fields = Object.keys(prop.items?.properties || {});
-    assert.ok(fields.some((f) => /finding/i.test(f)), `a row names its finding (${fields.join(', ')})`);
-    assert.ok(fields.some((f) => /checked|places/i.test(f)), `a row lists the places checked (${fields.join(', ')})`);
+    // #306: feature.yaml's rows are lines (the hero copies had { finding, places_checked } objects): its
+    // fix-round prompt asks for one line per finding, the places checked
+    assert.equal(prop.items?.type, 'string');
+    assert.match(fixRoundPrompt(loadWorkflow(file)), new RegExp(`${key}\`? \\(one line\\s+per finding: the places you checked\\)`, 'i'));
     assert.ok(!(schema.required || []).includes(key), 'only a fix round answers it');
   });
 

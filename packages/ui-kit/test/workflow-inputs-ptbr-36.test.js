@@ -7,8 +7,9 @@
 // work to resume it."), shown under the gate's buttons.
 //
 // The workflows are the real files, loaded by the engine's loader (loadWorkflow) while the interface is pt-BR, with
-// the origin the service lists them with (`default`: a bundled copy of workflows/*.yaml; `repository`: the
-// repository's own .craftorio/workflows/*.yaml). The form is drawn as a screen shows a workflow's inputs:
+// the origin the service lists them with (`default`: a bundled copy of workflows/*.yaml; #306: this repository's
+// own hero copies in .craftorio/workflows/ are gone, feature.yaml is what they became). The form is drawn as a
+// screen shows a workflow's inputs:
 // WorkflowInputs.formHtml(WorkflowInputs.localized(wf).inputs) (either seam may carry the translation: a
 // `label_key` / `help_key` in the YAML read by formHtml, a pt-BR fallback in the loader, or localized()). The gate is
 // the engine's own approval record (gates.js requestApproval, with a minimal run around it) drawn by the real
@@ -26,8 +27,6 @@ const ROOT = path.join(__dirname, '..', '..', '..');
 const FILES = [
   ['workflows', 'feature.yaml', 'default'],
   ['workflows', 'refactor.yaml', 'default'],
-  [path.join('.craftorio', 'workflows'), 'ai-development-local-hero.yaml', 'repository'],
-  [path.join('.craftorio', 'workflows'), 'ai-development-remote-hero.yaml', 'repository'],
 ];
 const LABELS = ['Target', 'Language', 'Base branch', 'Mode', 'Developer model', 'Unit tests', 'E2E tests', 'Screenshots', 'UI folders', 'Test command'];
 const OPTIONS = ['Write and run', 'Changed screens', 'Off'];
@@ -75,8 +74,9 @@ for (const [dir, file, origin] of FILES) {
   });
 }
 
-// (the bundled feature.yaml's options are #28's already; refactor.yaml has none of them)
-for (const [dir, file, origin] of FILES.filter(([, , o]) => o === 'repository')) {
+// (#306: was the repository's hero copies; feature.yaml, which they became, carries these options; refactor.yaml
+// has none of them)
+for (const [dir, file, origin] of [FILES[0]]) {
   test(`#36 pt-BR ${file}: the options "Write and run", "Changed screens" and "Off" are not in English`, () => {
     const en = englishOf(dir, file);
     const pairs = Object.entries(en.inputs || {}).flatMap(([k, d]) => (d.enum || []).map((v) => [k, String(v)])
@@ -89,14 +89,14 @@ for (const [dir, file, origin] of FILES.filter(([, , o]) => o === 'repository'))
   });
 }
 
-test('#36 English unchanged: the hero workflow\'s form keeps "Base branch", "Unit tests" and "Write and run"', () => {
-  const html = formOf(load(path.join('.craftorio', 'workflows'), 'ai-development-local-hero.yaml', 'repository'));
+test('#36 English unchanged: feature\'s form keeps "Base branch", "Unit tests" and "Write and run"', () => {
+  const html = formOf(load('workflows', 'feature.yaml', 'default'));
   assert.equal(fieldTexts(html, 'base_branch').label, 'Base branch');
   assert.equal(fieldTexts(html, 'unit_tests').label, 'Unit tests');
   assert.equal(fieldTexts(html, 'unit_tests').options.write_and_run, 'Write and run');
 });
 
-// ---- #41: every input of every bundled workflow (and the repository's hero workflows) ------------------------------
+// ---- #41: every input of every bundled workflow (#306: the repository's hero copies are gone) -----------------------
 // Each input a form draws (Start leaves the path/dir inputs to the project picker) shows its label, its help and each
 // option in Portuguese: differing from the file's English, or the same word on purpose, which its own pt-BR key in
 // pt-BR.json says (the key the UI reads: the input's label_key / help_key / options_key, else a bundled copy's
@@ -108,7 +108,6 @@ const snake = (s) => String(s ?? '').replace(/\.ya?ml$/, '').replace(/[^a-z0-9]+
 const PROPER = /^(JavaScript|TypeScript|Python|Go|Java|C#|Rust|GitHub|GitLab|Claude|Codex|Grok|(Opus|Sonnet|Haiku|Fable|GPT)\b.*)$/;
 const EVERY = [
   ...fs.readdirSync(path.join(ROOT, 'workflows')).filter((f) => /\.ya?ml$/.test(f)).sort().map((f) => ['workflows', f, 'default']),
-  FILES[2], FILES[3],
 ];
 function untranslatedInputs(dir, file, origin) {
   const en = englishOf(dir, file);
@@ -183,7 +182,7 @@ function gateHelpText(lang, record) {
 }
 const GATE_HELP = ['Runs the rule checks again, once the dependencies are installed.', 'Ends the run as failed; its branch keeps the work to resume it.'];
 
-for (const [dir, file, origin] of [FILES[0], FILES[2], FILES[3]]) {
+for (const [dir, file, origin] of [FILES[0]]) {
   test(`#36 pt-BR ${file}: the check_environment gate's choice help is not in English`, () => {
     I18n.setLanguage('pt-BR');
     const html = gateHelpText('pt-BR', gateRecord(load(dir, file, origin), 'check_environment'));
@@ -194,7 +193,7 @@ for (const [dir, file, origin] of [FILES[0], FILES[2], FILES[3]]) {
 
 // #41: the gate's notification reads its brief (gate-summary.js gateBrief, stored on the approval record): the headline
 // "The project's rule checks cannot run: <cause>" comes in the gate's pt-BR text, the cause as the check gave it
-for (const [dir, file, origin] of [FILES[0], FILES[1], FILES[2], FILES[3]]) {
+for (const [dir, file, origin] of FILES) {
   test(`#41 pt-BR ${file}: the check_environment notification does not read "The project's rule checks cannot run"`, () => {
     I18n.setLanguage('pt-BR');
     const record = gateRecord(load(dir, file, origin), 'check_environment');

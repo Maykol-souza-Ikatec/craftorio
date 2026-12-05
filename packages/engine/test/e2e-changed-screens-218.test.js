@@ -2,8 +2,8 @@
 // suite of each screen it changed (scripts/e2e.js --changed <base>), still with the issue's own
 // scenarios; a workflow input keeps "smoke only" available; the release runs every lane.
 //
-// Seams: the `e2e` step of the bundled feature workflow and of the repository's hero workflows, and
-// of workflows/release.yaml, loaded with loadWorkflow and their command rendered with the run's inputs.
+// Seams: the `e2e` step of the bundled feature workflow (#306: the repository's hero copies are gone)
+// and of workflows/release.yaml, loaded with loadWorkflow and their command rendered with the run's inputs.
 // Assumed names (the issue names none): the input `e2e_selection` (`changed` by default, `smoke` for
 // smoke only) and e2e.js's `--all-lanes` option for the release.
 const test = require('node:test');
@@ -14,8 +14,6 @@ const { loadWorkflow, render } = require('../engine/workflow');
 const ROOT = path.join(__dirname, '..', '..', '..');
 const WORKFLOWS = [
   'workflows/feature.yaml',
-  '.craftorio/workflows/ai-development-local-hero.yaml',
-  '.craftorio/workflows/ai-development-remote-hero.yaml',
 ];
 
 const INPUTS = {

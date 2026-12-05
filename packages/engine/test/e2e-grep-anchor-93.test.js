@@ -2,7 +2,7 @@
 // expression, so `@issue-83` also selected `@issue-835`. Every grep the workflows and the engine build
 // for an issue tag must match `@issue-<n>` only when no digit follows.
 //
-// Seams: the `e2e` step of the bundled feature workflow and of the repository's hero workflows
+// Seams: the `e2e` step of the bundled feature workflow (#306: the repository's hero copies are gone)
 // (loaded with loadWorkflow, its command rendered with the run's inputs), and
 // visual-baselines.js `missingBaselines(...).command` (the baseline update command, #696).
 // workflows/fix.yaml has no e2e step (a fix runs no E2E), so it has nothing to anchor.
@@ -16,8 +16,6 @@ const { loadWorkflow, render } = require('../engine/workflow');
 const ROOT = path.join(__dirname, '..', '..', '..');
 const WORKFLOWS = [
   'workflows/feature.yaml',
-  '.craftorio/workflows/ai-development-local-hero.yaml',
-  '.craftorio/workflows/ai-development-remote-hero.yaml',
 ];
 
 const INPUTS = {

@@ -5,8 +5,10 @@
 // the step like a rule finding (failure_kind 'rules', so the workflow sends it back to develop),
 // naming the guard file and its message.
 // Interface assumed (the developer implements it):
-//   - a `type: check` step takes `guards: <path of the guard list, relative to the checkout>`; the
-//     AI Development workflows' rule_check sets `guards: test/guards.json`;
+//   - a `type: check` step takes `guards: <path of the guard list, relative to the checkout>`;
+//     #306: the repository's own hero copies (whose rule_check set `guards: test/guards.json`) are gone;
+//     the bundled workflows/feature.yaml's rule_check (fragment check-pipeline) names no guard list, so
+//     only its route is checked here: a rules failure goes back to develop with the message;
 //   - runCheckStep runs the step's command and, when the list exists, the guard test files it names
 //     (a JSON array of repository-relative test files, as test/guards.json today);
 //   - a guard failure: status 'fail', failure_kind 'rules', the guard's file in `message` and `cause`,
@@ -23,8 +25,7 @@ const path = require('path');
 const { WorkflowRun, loadWorkflow, evalExpr } = require('../engine/workflow');
 
 const REPO = path.join(__dirname, '..', '..', '..');
-const WORKFLOWS = ['ai-development-local-hero.yaml', 'ai-development-remote-hero.yaml']
-  .map((f) => path.join(REPO, '.craftorio', 'workflows', f));
+const WORKFLOWS = [path.join(REPO, 'workflows', 'feature.yaml')];
 
 function tmp(t, name) {
   const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), `check-guards-${name}-`)));
@@ -81,18 +82,11 @@ test('#235 a broken guard fails rule_check even when the check command itself pa
 for (const file of WORKFLOWS) {
   const name = path.basename(file);
 
-  test(`#235 ${name}: rule_check runs the guards of test/guards.json`, () => {
+  test(`#235 ${name}: a rules failure at rule_check (a guard's shape) goes back to develop, before code_review`, () => {
     const wf = loadWorkflow(file);
     const step = wf.steps.find((s) => s.id === 'rule_check');
     assert.ok(step, 'no rule_check step');
     assert.equal(step.type, 'check');
-    assert.equal(String(step.guards || '').trim(), 'test/guards.json', 'rule_check names the guard list');
-  });
-
-  test(`#235 ${name}: a guard failure at rule_check goes back to develop, before code_review`, () => {
-    const wf = loadWorkflow(file);
-    const step = wf.steps.find((s) => s.id === 'rule_check');
-    assert.equal(String(step.guards || '').trim(), 'test/guards.json', 'rule_check names the guard list');
     // what runCheckStep returns for a broken guard (the shape of the test above)
     const output = { kind: 'check', status: 'fail', failure_kind: 'rules', message: 'guard test/docs.test.js fails: README.md is out of date', cause: 'test/docs.test.js fails' };
     const scope = { output, vars: {}, inputs: { task: 'x', mode: 'autonomous' }, worktree_dir: REPO };

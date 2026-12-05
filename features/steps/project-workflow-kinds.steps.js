@@ -148,7 +148,7 @@ Given('the backlog of {string} has the open bug {string} and the open issue {str
 });
 
 // ---- #40: a repository's own default workflow, waiting for the owner's acceptance ------------------------
-// The repository declares, as this repository's .craftorio/project.yaml does, its own copy of a workflow by file
+// The repository declares (as this repository's .craftorio/project.yaml did before #306) its own copy of a workflow by file
 // (.craftorio/workflows/<name>.yaml, a copy of the bundled feature.yaml under that name) and makes it both the
 // project's default and the Feature kind's workflow. A repository's own workflow runs only once the owner accepted
 // it for a commit (fronts/build/features/workflows-repository.feature), so until then the project's default awaits

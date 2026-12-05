@@ -6,9 +6,9 @@
 // roadmap first.". English stays as it is.
 //
 // Harness of renderer-roadmap-card-282.test.js (roadmap-status-helpers.js loadRoadmap, fixed clock, the shared I18n
-// switched with I18n.setLanguage); the workflows are the real files as api.listWorkflows gives them, with the origin
-// the service lists them with: `default` for a bundled copy (workflows/*.yaml), `repository` for the repository's own
-// (.craftorio/workflows/*.yaml). Assertions on the rendered markup's visible text only.
+// switched with I18n.setLanguage); the workflows are the real bundled files (workflows/*.yaml) as api.listWorkflows
+// gives them, origin `default`. #306: the repository's own hero copy (.craftorio/workflows/) is gone, so its station
+// tests now draw feature.yaml, the workflow it became. Assertions on the rendered markup's visible text only.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('path');
@@ -18,7 +18,6 @@ const H = require('./roadmap-status-helpers');
 const ROOT = path.join(__dirname, '..', '..', '..');
 const FEATURE = 'feature.yaml';
 const REFACTOR = 'refactor.yaml';
-const HERO = 'ai-development-local-hero.yaml';
 
 test.afterEach(() => I18n.setLanguage('en'));
 
@@ -43,7 +42,7 @@ function wfEntry(file, dir = 'workflows', origin = 'default') {
     })),
   };
 }
-const WORKFLOWS = () => [wfEntry(FEATURE), wfEntry(REFACTOR), wfEntry(HERO, path.join('.craftorio', 'workflows'), 'repository')];
+const WORKFLOWS = () => [wfEntry(FEATURE), wfEntry(REFACTOR)];
 
 const view = { showAll: true, since: 'total' };
 const ESTIMATE = { usd: 5, minutes: 60, runs: 12, complexity: 9, estimated: false, basis: 'Median of the last 12 successful runs', timeBasis: 'From 12 past runs' };
@@ -201,18 +200,20 @@ test('#36 pt-BR: a refactor item\'s stations Pin and Gates are translated and Re
   assert.equal(names.includes('Revisão'), true);
 });
 
-test('#36 pt-BR: the repository\'s hero workflow stations read "Escrever testes (E2E)", Desenvolver, Revisão, Validar; none is the file\'s English', async () => {
+// #306: these drew the repository's hero copy; feature.yaml (what it became) groups its steps into the
+// stations Tests, Develop, Review, Validate and Merge
+test('#36 pt-BR: a feature item with its default inputs reads Desenvolver, Revisão, Validar; none of its stations is the file\'s English', async () => {
   const { R } = await ready('pt-BR');
-  const names = stationNames(draw(R, one(card({ workflow: HERO, workflowName: 'ai-development-local-hero' }))));
-  const ENGLISH = ['Write tests (E2E)', 'Red check (TDD)', 'Develop', 'Rule checks', 'Docs check', 'Review', 'Validate'];
+  const names = stationNames(draw(R, one(card())));
+  const ENGLISH = ['Tests', 'Write tests (E2E)', 'Red check (TDD)', 'Develop', 'Review', 'Validate'];
   assert.deepEqual(names.filter((n) => ENGLISH.includes(n)), []);
-  for (const pt of ['Escrever testes (E2E)', 'Desenvolver', 'Revisão', 'Validar']) assert.equal(names.includes(pt), true, `${pt} in ${names.join(' › ')}`);
+  for (const pt of ['Desenvolver', 'Revisão', 'Validar']) assert.equal(names.includes(pt), true, `${pt} in ${names.join(' › ')}`);
 });
 
-test('#36 English unchanged: the hero workflow\'s stations keep the file\'s names', async () => {
+test('#36 English unchanged: a feature item\'s stations keep the file\'s names', async () => {
   const { R } = await ready('en');
-  const names = stationNames(draw(R, one(card({ workflow: HERO, workflowName: 'ai-development-local-hero' }))));
-  for (const en of ['Write tests (E2E)', 'Develop', 'Review', 'Validate', 'Merge']) assert.equal(names.includes(en), true, `${en} in ${names.join(' › ')}`);
+  const names = stationNames(draw(R, one(card())));
+  for (const en of ['Develop', 'Review', 'Validate', 'Merge']) assert.equal(names.includes(en), true, `${en} in ${names.join(' › ')}`);
 });
 
 // ---- 1. a stopped run and the "at {where}" step (review of #36) ----------------------------------------
@@ -241,29 +242,30 @@ test('#36 pt-BR: a failed item reads "Falhou em Desenvolver" and its step line "
   assert.equal(/\bat Develop\b/.test(outer), false);
 });
 
-// ---- 2. a hero item with a run: its stations named from run.stepNames (review of #36) -----------------
+// ---- 2. an item with a run carrying run.stepNames (review of #36) ------------------------------------
+// #306: this drew a run of the repository's hero copy; now a run of feature.yaml, the workflow it became
 
-function heroRunCard() {
+function stepNamesRunCard() {
   const start = H.NOW - 20 * H.MIN;
-  const hero = wfEntry(HERO, path.join('.craftorio', 'workflows'), 'repository');
+  const wf = wfEntry(FEATURE);
   // the run's display names come from the file at run start (run.started's display.steps): English
-  const stepNames = Object.fromEntries(hero.steps.filter((s) => s.display).map((s) => [s.id, s.display]));
+  const stepNames = Object.fromEntries(wf.steps.filter((s) => s.display).map((s) => [s.id, s.display]));
   const progress = [step('acceptance_tests', 'done', start), step('red_check', 'done', start + 5 * H.MIN), step('develop', 'running', start + 10 * H.MIN)];
-  return card({ status: 'running', workflow: HERO, workflowName: 'ai-development-local-hero', runId: 'run-h', runs: ['run-h'], run: H.run({ status: 'running', workflow: HERO, startedAt: H.iso(start), progress, groups: hero.groups, stepNames }) });
+  return card({ status: 'running', runId: 'run-h', runs: ['run-h'], run: H.run({ status: 'running', workflow: FEATURE, startedAt: H.iso(start), progress, groups: wf.groups, stepNames }) });
 }
 
-test('#36 pt-BR: a running hero item\'s stations are not the run\'s English step names', async () => {
+test('#36 pt-BR: a running feature item\'s stations are not the run\'s English step names', async () => {
   const { R } = await ready('pt-BR');
-  const names = stationNames(draw(R, one(heroRunCard(), { state: 'running' })));
-  const ENGLISH = ['Write tests (E2E)', 'Red check (TDD)', 'Develop', 'Rule checks', 'Docs check', 'Review', 'Validate'];
+  const names = stationNames(draw(R, one(stepNamesRunCard(), { state: 'running' })));
+  const ENGLISH = ['Tests', 'Write tests (E2E)', 'Red check (TDD)', 'Develop', 'Rule checks', 'Docs check', 'Review', 'Validate'];
   assert.deepEqual(names.filter((n) => ENGLISH.includes(n)), []);
-  for (const pt of ['Escrever testes (E2E)', 'Desenvolver']) assert.equal(names.includes(pt), true, `${pt} in ${names.join(' › ')}`);
+  assert.equal(names.includes('Desenvolver'), true, `Desenvolver in ${names.join(' › ')}`);
 });
 
-test('#36 English unchanged: a running hero item\'s stations keep the run\'s step names', async () => {
+test('#36 English unchanged: a running feature item\'s stations keep the file\'s names', async () => {
   const { R } = await ready('en');
-  const names = stationNames(draw(R, one(heroRunCard(), { state: 'running' })));
-  for (const en of ['Write tests (E2E)', 'Develop']) assert.equal(names.includes(en), true, `${en} in ${names.join(' › ')}`);
+  const names = stationNames(draw(R, one(stepNamesRunCard(), { state: 'running' })));
+  for (const en of ['Develop', 'Review']) assert.equal(names.includes(en), true, `${en} in ${names.join(' › ')}`);
 });
 
 // ---- 3. the Live roadmap ------------------------------------------------------------------------------
