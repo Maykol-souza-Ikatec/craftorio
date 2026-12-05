@@ -713,7 +713,7 @@
       const stages = [...new Set(answer.groups.map((g) => g.stage))].sort((a, b) => a - b).map((s) => ({
         name: `Stage ${s} (Product Owner)`,
         note: '',
-        items: answer.groups.map((g, n) => ({ g, n })).filter(({ g }) => g.stage === s).map(({ g, n }) => ({ workflow: g.workflow, issues: withExtras(g.issues, `${m}:${n}`), inputs: g.inputs, mock: !!state.simulationOnly, reason: g.reason, modeReason: g.modeReason, origin, ...(g.cost ? { cost: g.cost } : {}), ...(g.estimated?.length ? { estimated: g.estimated } : {}) })),
+        items: answer.groups.map((g, n) => ({ g, n })).filter(({ g }) => g.stage === s).map(({ g, n }) => ({ workflow: g.workflow, issues: withExtras(g.issues, `${m}:${n}`), inputs: g.inputs, mock: !!state.simulationOnly, reason: g.reason, modeReason: g.modeReason, origin, ...(g.cost ? { cost: g.cost } : {}), ...(g.workflowFallback ? { workflowFallback: g.workflowFallback } : {}), ...(g.estimated?.length ? { estimated: g.estimated } : {}) })),
       }));
       try {
         const out = await api.proposeRoadmap(po.projectId, { stages }, false);

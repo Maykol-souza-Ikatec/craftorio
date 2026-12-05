@@ -223,14 +223,6 @@
       ${x.reason && x.modeReason ? `<p><span class="muted">${t('backlog_roadmap.mode')}</span> ${esc(x.modeReason)}</p>` : ''}</details>`;
   }
 
-  // #278: an item whose issue type has no installed workflow says which one runs instead and why (its `workflowFallback`)
-  function fallbackHtml(x) {
-    const f = x.workflowFallback;
-    if (!f?.wanted) return '';
-    const params = { type: f.type || '?', wanted: f.wanted, workflow: window.DefaultWorkflow?.label(x.workflow) ?? x.workflow };
-    return `<div class="small muted rm-fallback" data-testid="backlog-item-workflow-fallback" title="${esc(f.reason || '')}"><span class="badge">${esc(f.type || f.wanted)}</span> ${esc(t('backlog_roadmap.workflow_fallback', params))}</div>`;
-  }
-
   // The Edit form: the workflow's inputs (but the mode, which has its toggle) drawn by WorkflowInputs
   // (#116: human labels, pills / switches, show_if against the item's mode); inputs the workflow
   // does not define (added with "add input") as text.
@@ -504,7 +496,7 @@
             <dl class="rm-facts">${fact(t('backlog_roadmap.mode_2'), modeHtml(x, locked))}${fact(t('backlog_roadmap.ending_label'), endingHtml(x))}${fact(t('backlog_roadmap.complexity'), size != null ? `<span title="${t('backlog_roadmap.the_complexity_is_the_sum_of')}">${size}</span>` : '', 'roadmap-complexity')}${fact(t('backlog_roadmap.earlier_runs'), runHistoryHtml(x))}${fact(t('backlog_roadmap.inputs_label'), meta ? `<div class="rm-meta">${meta}</div>` : '')}</dl>
           </div>
           ${x.pr?.state === 'unknown' ? `<div class="small muted rm-error" data-testid="roadmap-item-merge-wait">${esc(x.pr.detail)}</div>` : ''}${window.RoadmapMergeWait?.stackedHtml(x) ?? ''}
-          ${reasonHtml(x)}${fallbackHtml(x)}
+          ${reasonHtml(x)}${window.BacklogIssueType?.fallbackHtml(x) ?? ''}
           ${edit || move ? `<div class="rm-actions">${edit}${move}</div>` : ''}
           ${editingNow ? formHtml(x) : ''}`;
   }

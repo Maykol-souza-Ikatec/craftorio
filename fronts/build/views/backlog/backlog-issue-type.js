@@ -16,7 +16,10 @@
 //   the draft's, else the suggestion), the `type` sent with po:file (backlog-po.js fileDraft; the engine files it
 //   as the draft's type, po-issue-type.js withType);
 // - detailHtml(issue): the open Backlog row's "Type" line (data-testid="issue-type-detail"): the chip and its
-//   meaning (backlog.js issueRow); '' when the issue has no type.
+//   meaning (backlog.js issueRow); '' when the issue has no type;
+// - #278 typeWorkflow(issues, project, files): the Assign dialog's pre-selection (backlog.js openAssign), the file
+//   the issues' one shared `type:<t>` label runs; fallbackHtml(x): a roadmap item's note on its type's missing
+//   workflow (backlog-roadmap.js, data-testid="backlog-item-workflow-fallback").
 /* global IssueTypes, esc, t */
 (() => {
   const picks = new Map(); // a draft message's ts → the type the owner picked
@@ -85,12 +88,33 @@
     return type ? `<div class="small bl-type-detail" data-testid="issue-type-detail"><span class="muted">${esc(t('issue_types.type'))}</span> ${chip(type)} <span class="muted">${esc(meaning(type))}</span></div>` : '';
   }
 
+  const DW = () => /** @type {any} */ (window).DefaultWorkflow;
+
+  // #278: the workflow file the issues' one shared explicit `type:<t>` label runs for the project
+  // (DefaultWorkflow.kindWorkflow: its own choice, its manifest's, the bundled default, else the fallback), or null
+  function typeWorkflow(issues, project, files) {
+    const types = [...new Set((issues || []).map((i) => (i?.labels || []).map(IssueTypes.typeOfLabel).find(Boolean) || null))];
+    const kind = types.length === 1 && DW()?.kindWorkflow ? DW().kindOfType(types[0]) : null;
+    return kind ? DW().kindWorkflow(project, project?.manifest, kind, files).file : null;
+  }
+
+  // #278: a roadmap item whose issue type has no installed workflow says which one runs instead and why
+  // (its `workflowFallback` { wanted, reason, type }, data-testid="backlog-item-workflow-fallback"); '' without one
+  function fallbackHtml(x) {
+    const f = x?.workflowFallback;
+    if (!f?.wanted) return '';
+    const params = { type: f.type || '?', wanted: f.wanted, workflow: DW()?.label(x.workflow) ?? x.workflow };
+    return `<div class="small muted rm-fallback" data-testid="backlog-item-workflow-fallback" title="${esc(f.reason || '')}"><span class="badge">${esc(f.type || f.wanted)}</span> ${esc(t('backlog_roadmap.workflow_fallback', params))}</div>`;
+  }
+
   window.BacklogIssueType = {
     attachPicker,
     chosen,
     detailHtml,
     draftHtml,
+    fallbackHtml,
     proposalHtml,
     typeChip,
+    typeWorkflow,
   };
 })();

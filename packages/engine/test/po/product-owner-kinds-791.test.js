@@ -88,8 +88,8 @@ test('#791 a Feature carries the project\'s feature workflow and its inputs', ()
   assert.deepEqual([g.workflow, { ...g.inputs }], ['hero.yaml', { mode: 'remote' }]);
 });
 
-test('#791 a Refactor carries the project\'s feature workflow', () => {
-  const workflowKinds = { ...KINDS, feature: { name: 'hero', inputs: {} } };
+test('#791 a Refactor carries the project\'s refactor workflow (#278: its own entry)', () => {
+  const workflowKinds = { ...KINDS, refactor: { name: 'hero', inputs: {} } };
   assert.equal(plan([group([1])], [issue(1, 'refactor')], { workflowKinds })[0].workflow, 'hero.yaml');
 });
 

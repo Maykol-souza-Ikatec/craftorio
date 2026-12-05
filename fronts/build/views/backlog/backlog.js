@@ -551,17 +551,6 @@
           : t('backlog.assign_real_runs_note', { ...runCount, what });
   }
 
-  // #278: the workflow file the selected issues' shared explicit type runs for the project (DefaultWorkflow.kindWorkflow:
-  // its own choice, its manifest's, the bundled default, else the fallback), null without one shared type label
-  function typeWorkflow(issues) {
-    const typeOf = window.IssueTypes?.typeOfLabel;
-    if (!typeOf || !DefaultWorkflow.kindWorkflow) return null;
-    const types = [...new Set(issues.map((i) => (i.labels || []).map(typeOf).find(Boolean) || null))];
-    const kind = types.length === 1 ? DefaultWorkflow.kindOfType(types[0]) : null;
-    const project = (state.projects || []).find((p) => p.id === bl.projectId) || null;
-    return kind ? DefaultWorkflow.kindWorkflow(project, project?.manifest, kind, bl.workflows.map((w) => w.file)).file : null;
-  }
-
   // prefill: the Product Owner's proposed group (assignGroup): { workflow, inputs, group }
   async function openAssign(prefill = null) {
     if (!shownSelected().length) return;
@@ -589,9 +578,8 @@
       : options;
     // #40: the preselection never lands on a workflow awaiting acceptance (proposed, remembered or the default)
     const files = [...bl.workflows.filter((w) => !awaiting(w)).map((w) => w.file), ...bl.pipelines.map((p) => PIPE + p.file)];
-    // nothing remembered: the project's default workflow (#195, #486, #790: its own, then its manifest's; its set first in the list)
-    // #278: issues that all carry the same `type:<t>` label open on that type's workflow (or its fallback)
-    sel.value = [prefill?.workflow, typeWorkflow(issues), load(WORKFLOW_KEY), DefaultWorkflow.current().file, files[0]].find((f) => f && files.includes(f));
+    // nothing remembered: the project's default workflow (#195, #486, #790: its own, then its manifest's; its set first in the list); #278: issues of one `type:<t>` label, its workflow
+    sel.value = [prefill?.workflow, window.BacklogIssueType?.typeWorkflow(issues, (state.projects || []).find((p) => p.id === bl.projectId), bl.workflows.map((w) => w.file)), load(WORKFLOW_KEY), DefaultWorkflow.current().file, files[0]].find((f) => f && files.includes(f));
     if (sel.selectedIndex < 0 && sel.options.length) sel.selectedIndex = 0; // every workflow awaits acceptance
     // real runs by default: Simulation is opt-in (checked only where real runs are refused anyway)
     $b('#assign-mock').checked = !!state.simulationOnly;

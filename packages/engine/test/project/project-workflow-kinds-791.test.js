@@ -123,9 +123,10 @@ test('#791 a kind the manifest names wrongly falls through to the next rule', (t
   assert.equal(kindOf({ folder }, 'fix').name, 'fix');
 });
 
-test('#791 Refactor uses the Feature entry', () => {
+test('#791 Refactor has its own entry (#278), no longer the Feature one', () => {
   const entry = { name: 'hero', inputs: { mode: 'remote' } };
-  assert.deepEqual(plain(kindOf({ workflowKinds: { feature: entry } }, 'refactor')), entry);
+  assert.deepEqual(plain(kindOf({ workflowKinds: { refactor: entry } }, 'refactor')), entry);
+  assert.equal(kindOf({ workflowKinds: { feature: entry } }, 'refactor').name, 'refactor');
 });
 
 // ---- the record -----------------------------------------------------------------------------------

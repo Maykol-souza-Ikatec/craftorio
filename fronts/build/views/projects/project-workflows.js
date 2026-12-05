@@ -61,11 +61,12 @@ window.ProjectWorkflows = (() => {
     return `<div class="pj-wf-kinds" data-testid="project-kind-workflows">${KIND_ROWS.map(row).join('')}
         <p class="muted small pj-wf-kind-hint">${esc(t('projects.workflows_kind_hint'))}</p></div>`;
   }
-  // a kind's select changed: the whole map saved (the other kind as resolved now), the Feature one the default too
+  // a kind's select changed: the whole map saved (the other kind as resolved now), the Feature one the default too;
+  // #278: the other issue types' choices (Project Settings) are kept
   function kindChanged(kind, file) {
     const name = bare(fileName(file));
     if (!name) return;
-    const workflowKinds = Object.fromEntries(KIND_ROWS.map((k) => [k, kindEntry(k)]));
+    const workflowKinds = { ...(page.p?.workflowKinds || {}), ...Object.fromEntries(KIND_ROWS.map((k) => [k, kindEntry(k)])) };
     workflowKinds[kind] = { name, inputs: { ...(workflowKinds[kind]?.inputs || {}) } };
     save({ workflowKinds, ...(kind === 'feature' ? { defaultWorkflow: name } : {}) });
   }

@@ -10,7 +10,8 @@
 /* global DefaultWorkflow, esc, t */
 (() => {
   const CHOICES = ['feature', 'fix', 'other'];
-  const GLYPHS = { feature: '✦', fix: '⚒', refactor: '↻', other: '…' };
+  // #278: a glyph per kind (every issue type's), never colour alone
+  const GLYPHS = { build: '▣', chore: '·', ci: '⟳', docs: '¶', feature: '✦', fix: '⚒', other: '…', perf: '⚡', refactor: '↻', revert: '↶', style: '✎', test: '✓' };
 
   const shown = (g, edit) => edit?.kind || g.kind || null;
   const badge = (kind) => (kind ? `<span class="badge po-kind-badge" data-testid="po-kind-badge" data-kind="${esc(kind)}"><span class="po-kind-icon" aria-hidden="true">${GLYPHS[kind] || ''}</span>${esc(t(`po.kind.${kind}`))}</span>` : '');
@@ -30,7 +31,7 @@
   function reasonHtml(g) {
     const list = g.kindReasons?.length ? g.kindReasons : g.kindReason ? [{ reason: g.kindReason }] : [];
     if (!list.length) return '';
-    const text = (r) => (r.reasonKey ? t(r.reasonKey) : r.reason);
+    const text = (r) => (r.reasonKey ? t(r.reasonKey, r.reasonParams) : r.reason); // #278: reason_type names the type
     const body = new Set(list.map(text)).size === 1 ? esc(text(list[0])) : list.map((r) => `<div>#${esc(r.issue)} ${esc(text(r))}</div>`).join('');
     return `<dt>${t('po.kind.reason')}</dt><dd data-testid="po-kind-reason">${body}</dd>`;
   }

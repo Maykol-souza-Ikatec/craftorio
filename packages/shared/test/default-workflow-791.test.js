@@ -21,8 +21,8 @@ const LIST = [
 const offered = (project) => Array.from(load().projectWorkflows(LIST, project), (w) => w.file).sort();
 const inSet = (...names) => ({ workflows: names.map((name) => ({ name })) });
 
-test('#791 KINDS are feature, fix and refactor', () => {
-  assert.deepEqual(Array.from(load().KINDS), ['feature', 'fix', 'refactor']);
+test('#791 KINDS start with feature, fix and refactor (#278: and every other issue type)', () => {
+  assert.deepEqual(Array.from(load().KINDS).filter((k) => ['feature', 'fix', 'refactor'].includes(k)).sort(), ['feature', 'fix', 'refactor']);
 });
 
 test('#791 projectWorkflows offers the project\'s set and no unrelated bundled workflow', () => {

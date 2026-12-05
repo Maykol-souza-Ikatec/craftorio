@@ -121,8 +121,8 @@ test('#791 installedFile: the name\'s file, a repository copy of that name, else
   assert.deepEqual([installedFile('fix', ['fix.yaml']), installedFile('hero.yaml', ['workflows/hero.yaml']), installedFile('ghost', ['fix.yaml']), installedFile('', ['fix.yaml'])], ['fix.yaml', 'workflows/hero.yaml', null, null]);
 });
 
-test('#791 entryKind: a refactor uses the Feature entry', () => {
-  assert.deepEqual(DefaultWorkflow.KINDS.map(DefaultWorkflow.entryKind), ['feature', 'fix', 'feature']);
+test('#791 entryKind: every kind has its own entry (#278: a refactor no longer uses the Feature entry)', () => {
+  assert.deepEqual(DefaultWorkflow.KINDS.map(DefaultWorkflow.entryKind), Array.from(DefaultWorkflow.KINDS));
 });
 
 test('#791 projectWorkflows offers what the record\'s manifest names when no kinds are given', () => {
