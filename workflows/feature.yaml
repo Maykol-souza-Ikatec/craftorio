@@ -654,7 +654,10 @@ agents:
       {% if inputs.issue or (inputs.issues | length) %}End every commit message with one line per issue this run implements,
       `Closes #<number>` (the numbers from: {{ inputs.issue }}{% for u in inputs.issues %} {{ u }}{% endfor %}):
       GitHub closes them when the local {{ inputs.base_branch }} is pushed.
-      {% endif %}When you finish a requested fix, report the commit hash.
+      {% endif %}Commit messages are Conventional Commits (commit-message skill): this run's start with
+      `{{ commit_prefix() }}` (its issues' type:* and area:* labels, else the workflow's type), e.g.
+      `{{ commit_prefix() }}: <imperative subject> (#<n>)`; `!` after it for a breaking change.
+      When you finish a requested fix, report the commit hash.
 
   reviewer:
     color: "#A06BFF" # #224: its role's colour in the run chat and the runs list
@@ -934,7 +937,7 @@ steps:
          the developer); never bend a test to the current code. A criterion that cannot be tested
          automatically goes in `not_testable` with the reason, never a fake test.
       3. Few and precise: one behaviour per test, mocks only at system boundaries.
-      4. Commit the test files on the branch (message: "Acceptance tests for <issues>") and report
+      4. Commit the test files on the branch (message: "test: add acceptance tests (#<n>, …)", commit-message skill) and report
          the commit hash in `commit` and `committed: true`.
       A task with no observable behaviour (docs, refactor, infrastructure): write no test, leave
       `tests_added` empty and say why in `summary`.
@@ -965,7 +968,7 @@ steps:
          real-model call) goes in `not_testable` with the reason, never a fake test.
       5. Few and precise: one behaviour per test, through public seams, mocks only at system
          boundaries, no assertions on internals. Test files only: never production code.
-      6. Commit the test files on the branch (message: "Acceptance tests for <issues>") and report
+      6. Commit the test files on the branch (message: "test: add acceptance tests (#<n>, …)", commit-message skill) and report
          the commit hash in `commit` and `committed: true`.
       A task with no observable behaviour (docs, refactor, infrastructure): write no test, still
       create the branch, leave `tests_added` empty and say why in `summary`.
@@ -1698,7 +1701,7 @@ steps:
         goto: commit_check
         set: *secrets_scanned
 
-  # #279: the run's own commit messages (base to HEAD, merges left out) against Conventional Commits,
+  # #279: the run's own commit messages (the secret scan's range, merges left out) against Conventional Commits,
   # `type(scope)!: subject (#n)` (packages/engine/engine/conventional-commits.js), no agent, no model call. A
   # project that keeps its own convention (.craftorio/project.yaml `commit_convention: free`) passes; a simulated
   # run is skipped. An offending subject goes back to the developer at most twice per round (vars.commit_returns,
@@ -1706,7 +1709,6 @@ steps:
   - id: commit_check
     display: Commit check
     type: commit_check
-    base: "{{ inputs.base_branch }}"
     transitions:
       - when: "output.status == 'fail' and (vars.commit_returns or 0) | int < 2"
         goto: develop

@@ -42,6 +42,7 @@ const {
 const { ending } = require('@craftorio/shared/default-workflow');
 const chain = require('@craftorio/shared/chain-model');
 const { DOCS_FOLDER, findItemByIssue } = require('./work-item'); // #290
+const { commitPrefix } = require('./conventional-commits'); // #279
 const Language = require('@craftorio/shared/language');
 const orchestratorChoice = require('./run/orchestrator-choice');
 const { BUNDLED_SKILLS, methods: sessionsMethods } = require('./run/sessions');
@@ -324,6 +325,9 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
       run_branch: '', // #188: the PR steps' branch (checkout.js ensureRunBranch)
       // folder of a skill (workspace first, then bundled), e.g. to run its script in an action
       skill_dir: (name) => resolveSkill(this.skillsDirs, name).path,
+      // #279: the `type(scope)` the run's commits start with, from its issues' type:*/area:* labels, else the
+      // workflow's kind (`kind` names it when the workflow's name is not one, e.g. a copy of feature)
+      commit_prefix: (kind) => commitPrefix({ issues: this.issues, workflow: kind || this.wf.metadata?.name }),
       // the unit / E2E test inputs (#203), one sentence for the gates and the verifier ('' without them)
       tests_plan: this.testsPlan.map((p) => `${p.label}: ${p.value_label} (${p.source}).`).join(' '),
       tests_plan_items: this.testsPlan, // #70: for a gate in the interface language (tests_plan_text)

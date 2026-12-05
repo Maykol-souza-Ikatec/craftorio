@@ -30,11 +30,14 @@
 //   tells an inbox which requests wait for the owner's click (a paid run, the Night watch's
 //   permissions, content the Oracle read) and logs the night's in the night log; ctx.checkAction and
 //   ctx.restoreAction check a card before it waits and put back an action's backup (the owner's Undo).
+// - #279: workflow.commit refuses a message that is not a Conventional Commit (engine/conventional-commits.js),
+//   unless the project keeps its own convention (.craftorio/project.yaml commit_convention: free).
 
 const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
 const { engineGitEnv, withSafeGit } = require('../../engine/engine-git');
+const conventional = require('../../engine/conventional-commits');
 const actions = require('../../domains/oracle/oracle-actions');
 const agentInbox = require('../../domains/agents/agent-inbox');
 const agents = require('../../domains/agents/agents');
@@ -238,6 +241,9 @@ module.exports = (ctx) => {
       const rels = p.files.map((f) => String(f.path).replace(/\\/g, '/'));
       const dirty = await git(project.folder, ['status', '--porcelain', '--', ...rels]);
       if (dirty) throw new Error(`These files have uncommitted changes: ${dirty.split('\n').join('; ')}. Nothing was committed.`);
+      // #279: a Conventional Commit, unless the project keeps its own convention (commit_convention: free)
+      const bad = conventional.checkCommitMessages([String(p.message)], { convention: conventional.commitConvention(project.folder) }).findings[0];
+      if (bad) throw new Error(`${bad} Nothing was committed.`);
       if (sim) return preview(`write ${rels.join(', ')} and commit them on the local ${branch}`);
       for (const f of p.files) {
         const target = path.resolve(project.folder, String(f.path));

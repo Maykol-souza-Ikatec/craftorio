@@ -801,7 +801,7 @@ function createOnboarding({ projectsDir, reposDir, git = execGit, cli = machineC
     fs.writeFileSync(path.join(folder, 'README.md'), README(name));
     fs.writeFileSync(path.join(folder, '.gitignore'), GITIGNORE);
     await git(['add', 'README.md', '.gitignore'], folder);
-    await folderImport.commitAsIdentity(folder, ['-m', 'Initial commit'], { git });
+    await folderImport.commitAsIdentity(folder, ['-m', 'chore: initial commit'], { git });
   }
 
   /**

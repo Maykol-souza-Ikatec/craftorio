@@ -830,7 +830,7 @@ steps:
          real-model call) goes in `not_testable` with the reason, never a fake test.
       5. Few and precise: one behaviour per test, through public seams, mocks only at system
          boundaries, no assertions on internals. Test files only: never production code.
-      6. Commit the test files on the branch (message: "Acceptance tests for <issues>") and report
+      6. Commit the test files on the branch (message: "test: add acceptance tests (#<n>, …)", commit-message skill) and report
          the commit hash in `commit` and `committed: true`.
       A task with no observable behaviour (docs, refactor, infrastructure): write no test, still
       create the branch, leave `tests_added` empty and say why in `summary`.

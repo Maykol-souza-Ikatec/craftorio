@@ -159,6 +159,7 @@ agents:
       - "unit-test-writer-{{ inputs.language }}"
       - "{% if inputs.e2e_tests != 'off' %}e2e-test-writer-{{ inputs.language }}{% endif %}"
       - context-economy
+      - commit-message
     system_prompt: |
       You are the test writer of a test batch: the features were merged without their tests, and
       you write the missing ones for all of them in this session, following the test skill for
@@ -179,7 +180,7 @@ agents:
     # the tests belong to the test writer
     edits_tests: false
     # developer-self-review (#756): the shared reuse pass and the issue's tasks before handing over
-    skills: [long-commands, bug-diagnosis, context-economy, decision-log, developer-self-review]
+    skills: [long-commands, bug-diagnosis, context-economy, decision-log, developer-self-review, commit-message]
     system_prompt: |
       You are a senior software engineer fixing what a test batch found in code that is already
       merged locally. Make the smallest production-code fix that addresses the root cause,

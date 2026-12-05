@@ -8,12 +8,14 @@
 //                                   `breaking` as text adds `!` and a `BREAKING CHANGE: <text>` footer;
 //                                   convention 'free' (the project keeps its own) → `subject (#n)` only
 //   commitType({ labels, workflow }) → the issue's `type:*` label first (#277), else the workflow's kind
-//   commitScope(labels)           → the `area:*` label's value, or null
+//   commitScope(labels)           → the `area:*` label's value (spaces → '-'), or null
+//   commitPrefix({ issues, workflow }) → 'type(scope)' for the run's issues (ctx.commit_prefix in the prompts)
 //   commitConvention(dir)         → 'free' when .craftorio/project.yaml says `commit_convention: free`, else
 //                                   'conventional' (a commitlint config keeps it)
 //   checkCommitMessages(messages, { convention }) → { status: 'pass'|'fail', findings } (each finding names the
 //                                   offending subject and the expected form)
-//   checkRunCommits({ dir, base, convention }) → the same for the commits of base..HEAD in dir (merges left out)
+//   checkRunCommits({ dir, base, range, convention }) → the same for the run's commits in dir (merges left out):
+//                                   `range` (git log arguments, the secret scan's rule) or base..HEAD
 const fs = require('fs');
 const path = require('path');
 const yaml = require('js-yaml');
@@ -57,6 +59,7 @@ const TYPE_OF_WORKFLOW = {
   fix: 'fix',
   refactor: 'refactor',
   security: 'fix',
+  'test-backfill': 'test',
   'write-doc': 'docs',
 };
 
@@ -106,8 +109,22 @@ function commitType({ labels, workflow } = {}) {
   return TYPE_OF_WORKFLOW[String(workflow || '').toLowerCase()] || 'chore';
 }
 
+// the `area:*` value as a scope the header reads: no space nor parenthesis (`area:release notes` → release-notes)
 /** @param {any[]|null|undefined} labels */
-const commitScope = (labels) => labelValue(names({ labels: labels || [] }), 'area:');
+const commitScope = (labels) => labelValue(names({ labels: labels || [] }), 'area:')?.replace(/[()\s]+/g, '-').replace(/^-+|-+$/g, '') || null;
+
+/**
+ * The `type(scope)` a run's commits start with: the type of the first issue with a known `type:*` label, else the
+ * workflow's; the scope of the first issue with an `area:*` label. Issues given as numbers or URLs carry no label.
+ * @param {{ issues?: any[]|null, workflow?: string|null }} input
+ */
+function commitPrefix({ issues, workflow } = {}) {
+  const list = (issues || []).filter((i) => i && typeof i === 'object');
+  const typed = list.find((i) => TYPE_OF_LABEL[labelValue(names(i), 'type:') || '']);
+  const type = commitType({ labels: typed?.labels, workflow });
+  const scope = list.map((i) => commitScope(i.labels)).find(Boolean);
+  return `${type}${scope ? `(${scope})` : ''}`;
+}
 
 /** @param {string} dir the project's checkout */
 function commitConvention(dir) {
@@ -131,9 +148,13 @@ function checkCommitMessages(messages, { convention = 'conventional' } = {}) {
   return { status: findings.length ? 'fail' : 'pass', findings };
 }
 
-/** @param {{ dir: string, base: string, convention?: string }} input */
-async function checkRunCommits({ dir, base, convention }) {
-  const log = await git(['log', '--no-merges', '--format=%B%x1e', `${base}..HEAD`], dir);
+/**
+ * `range`: the run's own commits as git log arguments (secret-scan.js commitRange + rangeArgs, the rule the secret
+ * scan uses), else `base..HEAD`.
+ * @param {{ dir: string, base?: string, range?: string[], convention?: string }} input
+ */
+async function checkRunCommits({ dir, base = 'HEAD', range, convention }) {
+  const log = await git(['log', '--no-merges', '--format=%B%x1e', ...(range?.length ? range : [`${base}..HEAD`])], dir);
   const messages = log.split('\x1e').map((m) => m.trim()).filter(Boolean);
   return checkCommitMessages(messages, { convention: convention || commitConvention(dir) });
 }
@@ -143,6 +164,7 @@ module.exports = {
   checkCommitMessages,
   checkRunCommits,
   commitConvention,
+  commitPrefix,
   commitScope,
   commitType,
   EXPECTED,

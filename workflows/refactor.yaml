@@ -255,7 +255,9 @@ agents:
       `node_modules`.
       {% if inputs.issue or (inputs.issues | length) %}End every commit message with one line per issue this run implements,
       `Closes #<number>` (the numbers from: {{ inputs.issue }}{% for u in inputs.issues %} {{ u }}{% endfor %}).
-      {% endif %}When you finish a requested fix, report the commit hash.
+      {% endif %}Commit messages are Conventional Commits (commit-message skill): this run's start with
+      `{{ commit_prefix() }}`, e.g. `{{ commit_prefix() }}: <imperative subject> (#<n>)`.
+      When you finish a requested fix, report the commit hash.
 
   reviewer:
     color: "#A06BFF"
@@ -344,7 +346,7 @@ steps:
          internals the refactor will move (private helpers, file layout inside the target).
       4. Run only your new files: they must PASS on the unchanged code (the orchestrator checks it
          right after your turn on exactly `tests_added`).
-      5. Commit them alone, in their own commit (message: "Pin the behaviour of <target>"), and
+      5. Commit them alone, in their own commit (message: "test: pin the behaviour of <target> (#<n>)", commit-message skill), and
          report its hash in `commit`. Never change production code.
       List the target's production files in `target_files` (repository-relative).
       {% endif %}

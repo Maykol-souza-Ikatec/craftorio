@@ -260,6 +260,7 @@ module.exports = {
   NOT_SCANNED,
   notInstalledKey,
   notInstalledMessage,
+  rangeArgs,
   reviewPrompt,
   scanFolder,
   scanSecrets,

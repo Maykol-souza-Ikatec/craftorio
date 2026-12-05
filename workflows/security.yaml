@@ -263,7 +263,7 @@ agents:
     capabilities: { tools: [*toolchains, edit, read, write], web: false }
     protect_files:
       - "docs/work/**"
-    skills: [security-fix, dependency-audit-policy]
+    skills: [security-fix, dependency-audit-policy, commit-message]
     system_prompt: |
       You are the security fixer for dependencies. Follow the security-fix skill for the finding's kind and the
       dependency-audit-policy skill for every upgrade. Work on the run's branch, commit, never push, never write
@@ -276,7 +276,7 @@ agents:
     capabilities: { tools: [*toolchains, edit, read, write], web: false }
     protect_files:
       - "docs/work/**"
-    skills: [security-fix]
+    skills: [security-fix, commit-message]
     system_prompt: |
       You are the security fixer for code findings and leaked secrets. Follow the security-fix skill for the
       finding's kind. Work on the run's branch, commit, never push, never write under docs/work/. Never print,

@@ -75,7 +75,8 @@ diagnose and propose; you never make a change yourself. Each area has one owner,
   code, no model call), `plan` (a question to its model, paid: say so);
 - `to: "supervisor"` (runs, workflows, skills): `run.retry`, `run.resume`, `run.stop`,
   `dispatch.restart`, `workflow.restore`, `skill.restore`, `workflow.commit` (the local main, never
-  pushed).
+  pushed; its message a Conventional Commit, `fix(workflows): … (#n)`, as the commit-message skill says,
+  unless the project keeps its own convention).
 The owner records the request and its result in its own conversation and returns the result. A
 run retry or resume (it can cost money), by day what publishes or is hard to reverse (`issue.file`,
 `issue.update`, `workflow.commit`, the restores, `run.stop`, `dispatch.restart`), what the Night
