@@ -9,7 +9,7 @@
 //   stays).
 // - The old names are aliases, as in #630 (packages/engine/domains/workflow/workflows.js resolveWorkflow,
 //   packages/shared/default-workflow.js aliasOf / resolve); the old files are no longer bundled.
-// - The bundled set is 11 Code & Build workflows (write-doc, a Planning tool, is not part of the count).
+// - The bundled set is 12 Code & Build workflows since #284 (write-doc, a Planning tool, is not part of the count).
 // - Pipelines 6 -> 5: develop-to-retrospective is removed (feature gets a "retrospective after" option);
 //   release-then-refactors chains release -> analyze-project -> the roadmap.
 // - The README documents each of the 11 in its own `workflows/<file>.yaml` section and no workflow that
@@ -35,8 +35,9 @@ const bundledIds = () => fs.readdirSync(WORKFLOWS).filter((f) => /\.ya?ml$/i.tes
 // #648: ai-arena and writer-reviewer became write-doc (a Planning tool), issue-tracker became issue
 // #159: security, the Security tab's findings fixed and proved by their own tool
 // #197: sync-fork, a fork brought up to date with the original from the Projects screen
+// #284: deps, a dependency or build tool updated and proved by the install, the build and the checks
 const CODE_AND_BUILD = [
-  'analyze-project', 'backlog-refresh', 'feature', 'fix', 'issue',
+  'analyze-project', 'backlog-refresh', 'deps', 'feature', 'fix', 'issue',
   'refactor', 'release', 'retrospective', 'security', 'sync-fork', 'test-backfill',
 ];
 // #633: the SDLC flows are not Code & Build
@@ -75,10 +76,10 @@ function offered(input) {
 
 // ---- the bundled set -------------------------------------------------------------------------------
 
-test('#631 the bundled Code & Build set is the workflows of the spec (11 since #197)', () => {
+test('#631 the bundled Code & Build set is the workflows of the spec (12 since #284)', () => {
   const ids = bundledIds().filter((id) => !PLANNING_TOOLS.includes(id));
   assert.deepEqual(ids, CODE_AND_BUILD);
-  assert.equal(ids.length, 11);
+  assert.equal(ids.length, 12);
 });
 
 for (const name of ['analyze-project', 'test-backfill', 'retrospective']) {
