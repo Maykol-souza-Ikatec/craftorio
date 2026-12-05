@@ -315,7 +315,7 @@ Then('the issue type {string} shows the workflow {string} badged {string}, with 
   const row = settings(page).getByTestId(`settings-type-row-${type}`);
   await expect(row, `the row of the issue type "${type}"`).toBeVisible({ timeout: LOAD_TIMEOUT });
   await expectWorkflow(typeSelect(page, type), name, `the issue type "${type}" shows the workflow "${name}"`, LOAD_TIMEOUT);
-  await expectBadge(row.getByTestId(`settings-type-badge-${type}`), words, `the badge of the issue type "${type}"`, LOAD_TIMEOUT);
+  await expectBadge(row.getByTestId(`settings-type-badge-${type}`), words, `the badge of the issue type "${type}"`, LOAD_TIMEOUT, type);
   await expect(row.getByTestId(`settings-type-mode-${type}`), `the mode of the issue type "${type}"`).toHaveText(/\S/);
   await expect(row.getByTestId(`settings-type-proof-${type}`), `what the workflow of "${type}" proves`).toHaveText(/\S/);
 });
