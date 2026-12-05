@@ -8,6 +8,7 @@
 // workflow is not installed yet, the type runs feature meanwhile).
 
 const { expect } = require('@playwright/test');
+const { typeFallback } = require('@craftorio/shared/default-workflow');
 
 const ISSUE_TYPES = ['feat', 'fix', 'perf', 'refactor', 'style', 'test', 'docs', 'build', 'ci', 'chore', 'revert'];
 
@@ -67,8 +68,8 @@ async function expectBadge(badge, words, message, timeout, type) {
   const want = badgeOf(words);
   await expect(badge, message).toBeVisible({ timeout });
   await expect(badge, message).toHaveAttribute('data-badge', want, { timeout });
-  // the fallback of default-workflow.js: fix for a revert, feature for the others
-  const meanwhile = type === 'revert' ? 'fix' : 'feature';
+  // the fallback of default-workflow.js (the demo project sets no Feature / Fix entry: their bundled workflows)
+  const meanwhile = typeFallback(type);
   if (want === 'soon') await expect(badge, `${message}: says it runs ${meanwhile} meanwhile`).toContainText(`uses ${meanwhile}`);
 }
 

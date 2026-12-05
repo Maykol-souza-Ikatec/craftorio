@@ -14,8 +14,9 @@
 //   onboarding's `profile`): profile.typeAdjustments = [{ type, name, inputs, reason }] (the engine's
 //   project-onboarding.js typeAdjustments(facts)); a reason is a key, { key, params } or plain text (textOf).
 // - a change of a type's select is a render (its badge reads adjusted at once).
-// - Finish's one api.updateProject(projectId, patch) carries patch.workflowTypes.<type> = { name, inputs } for
-//   the type the owner changed.
+// - Finish's one api.updateProject(projectId, patch) carries patch.workflowKinds.<kind> = { name, inputs } (kind:
+//   DefaultWorkflow.kindOfType, feat → feature) for the type the owner changed, #278's resolution order that the
+//   engine's kindEntry / kindWorkflow reads; never workflowTypes.
 // - installed workflows: api.listWorkflows (state.workflows): feature, fix, refactor, write-doc, release.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -228,12 +229,17 @@ test('#291 Finish with the feat and fix cards changed also saves the Feature and
   assert.deepEqual([DefaultWorkflow.kindEntry(project, null, 'feature').name, DefaultWorkflow.kindEntry(project, null, 'fix').name], ['refactor', 'feature']);
 });
 
-test('#291 Finish saves the changed type\'s workflow on the project (workflowTypes), with step 3\'s other picks', { timeout: 30000 }, async () => {
+test('#291 Finish saves the changed types\' workflows on the project (workflowKinds), which the engine then runs, with step 3\'s other picks', { timeout: 30000 }, async () => {
   const app = await atWorkflows();
   await pickType(app, 'perf', 'refactor');
+  await pickType(app, 'docs', 'feature');
   await finish(app);
   const patch = savedPatch(app);
-  assert.equal(patch.workflowTypes?.perf?.name ?? null, 'refactor', `workflowTypes.perf: ${JSON.stringify(patch.workflowTypes)}`);
+  assert.deepEqual([patch.workflowKinds?.perf?.name ?? null, patch.workflowKinds?.docs?.name ?? null, patch.workflowTypes ?? null], ['refactor', 'feature', null], `workflowKinds: ${JSON.stringify(patch.workflowKinds)}`);
+  // the round trip: what Finish saved is what the engine's resolution runs (no manifest in this repository)
+  const project = { ...clone(PROJECT), ...patch };
+  const files = INSTALLED.map((w) => w.file);
+  assert.deepEqual(['perf', 'docs'].map((t) => DefaultWorkflow.kindWorkflow(project, null, DefaultWorkflow.kindOfType(t), files).name), ['refactor', 'feature']);
   assert.deepEqual((patch.workflows || []).map((w) => w?.name), ['feature', 'fix', 'release'], 'step 3\'s workflows still saved (#729)');
 });
 
@@ -244,15 +250,14 @@ test('#291 picking a type\'s own default back keeps it "default", and Finish sav
   assert.deepEqual([workflowOf(app, 'docs'), badge(app, 'docs')], ['write-doc', 'default']);
   await finish(app);
   const patch = savedPatch(app);
-  assert.equal(patch.workflowTypes?.docs ?? null, null, `no docs choice saved: ${JSON.stringify(patch.workflowTypes)}`);
+  assert.deepEqual([patch.workflowKinds?.docs ?? null, patch.workflowTypes ?? null], [null, null], `no docs choice saved: ${JSON.stringify(patch.workflowKinds)}`);
 });
 
 test('#291 Finish with no card changed saves no type choice and no Feature / Fix entry (the defaults and step 3\'s picks)', { timeout: 30000 }, async () => {
   const app = await atWorkflows();
   await finish(app);
   const patch = savedPatch(app);
-  const types = patch.workflowTypes ?? null;
-  assert.equal(types === null || JSON.stringify(types) === '{}', true, `no workflowTypes: ${JSON.stringify(types)}`);
+  assert.equal(patch.workflowTypes ?? null, null, `no workflowTypes: ${JSON.stringify(patch.workflowTypes)}`);
   assert.equal(patch.workflowKinds ?? null, null, `no workflowKinds: ${JSON.stringify(patch.workflowKinds)}`);
   assert.deepEqual((patch.workflows || []).map((w) => w?.name), ['feature', 'fix', 'release'], 'step 3\'s workflows still saved (#729)');
 });

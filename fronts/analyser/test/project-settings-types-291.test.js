@@ -4,7 +4,8 @@
 //
 // Harness: packages/ui-kit/test/agent-chat-page-harness.js (the whole page on mini-dom: markup parsed, clicks bubble),
 // opened on the project's Settings tab as project-settings-sections-267.test.js does.
-// Data: the project record (`workflowTypes` { <type>: { name, inputs } } the owner chose, an old `workflowKinds`,
+// Data: the project record (`workflowKinds` { <kind>: { name, inputs } }, the kind of a type DefaultWorkflow.kindOfType
+// (feat → feature): the owner's choice, #278's resolution order that the engine's kindEntry / kindWorkflow reads;
 // `manifest.kinds` the repository's), api.listWorkflows (the installed workflows: feature, fix, refactor, write-doc,
 // release; perf, style, test, deps, ci, chore and revert are not installed yet).
 //
@@ -12,7 +13,7 @@
 // - settings-type-table, with one settings-type-row-<type> per type (feat … revert, IssueTypes order);
 // - settings-type-workflow-<type>: the row's select, its value the workflow name (no .yaml);
 // - settings-type-badge-<type> with data-badge = default | adjusted | repository | soon (soon: not installed, its
-//   text naming the fallback that runs: feature, fix for revert);
+//   text naming the workflow kindWorkflow falls back to: the project's Feature entry, its Fix entry for revert);
 // - settings-type-mode-<type>: Merge local / Remote PR tiles (the picked one aria-pressed="true", data-value the
 //   mode) where the workflow has modes; docs: "in the docs repository"; ci: "always remote PR";
 // - settings-type-proof-<type>: what proves the type done (non-empty);
@@ -20,9 +21,11 @@
 //   or the class `hidden` on the row or an ancestor: both are accepted here);
 // - settings-type-restore: puts every type back to its default (an unsaved change);
 // - settings-type-manifest-note-<type>: on a row the repository's manifest chose, naming .craftorio/project.yaml;
-// - Save (project-settings-save) sends api.updateProject(id, patch) with patch.workflowTypes.<type>.name.
+// - Save (project-settings-save) sends api.updateProject(id, patch) with patch.workflowKinds.<kind>.name, never
+//   workflowTypes (the engine does not read it).
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const DefaultWorkflow = require('@craftorio/shared/default-workflow');
 const { loadPage, settle } = require('@craftorio/ui-kit/test/agent-chat-page-harness');
 
 const TYPES = ['feat', 'fix', 'perf', 'refactor', 'style', 'test', 'docs', 'build', 'ci', 'chore', 'revert'];
@@ -48,8 +51,12 @@ async function settings(project = {}) {
   page.run("openProjectView('p1', { tab: 'settings' })");
   await settle(40);
   await click(page, 'project-settings-nav-workflows');
+  page.record = () => JSON.parse(JSON.stringify(record));
   return page;
 }
+const FILES = WORKFLOWS.map((w) => w.file);
+// what the engine runs for an issue type of the saved record (projects.workflowForKind → kindWorkflow)
+const engineRuns = (record, type) => DefaultWorkflow.kindWorkflow(record, record.manifest || null, DefaultWorkflow.kindOfType(type), FILES).name;
 
 const q = (page, testid) => page.$(`[data-testid="${testid}"]`);
 const shown = (el) => !!el && !el.closest('[hidden], .hidden');
@@ -88,9 +95,20 @@ test('#291 badges: an installed default is "default", a workflow not installed y
   assert.deepEqual([textOf(q(page, 'settings-type-badge-perf')).includes('feature'), textOf(q(page, 'settings-type-badge-revert')).includes('fix')], [true, true]);
 });
 
-test('#291 the project\'s choice is "adjusted"; an old workflowKinds Fix entry is kept with its mode (nothing lost)', async () => {
-  const page = await settings({ workflowTypes: { refactor: { name: 'feature', inputs: {} } }, workflowKinds: { fix: { name: 'fix', inputs: { mode: 'remote' } } } });
-  assert.deepEqual([badge(page, 'refactor'), workflowOf(page, 'refactor'), badge(page, 'fix'), workflowOf(page, 'fix')], ['adjusted', 'feature', 'adjusted', 'fix']);
+test('#291 a "soon" badge names the workflow the engine really runs: the project\'s Feature entry, its Fix entry for revert', async () => {
+  const project = { workflowKinds: { feature: { name: 'refactor', inputs: {} }, fix: { name: 'write-doc', inputs: {} } } };
+  const page = await settings(project);
+  const record = { ...PROJECT, ...project };
+  assert.deepEqual([engineRuns(record, 'perf'), engineRuns(record, 'revert')], ['refactor', 'write-doc'], 'what kindWorkflow runs');
+  assert.deepEqual([badge(page, 'perf'), badge(page, 'revert')], ['soon', 'soon']);
+  const perf = textOf(q(page, 'settings-type-badge-perf'));
+  const revert = textOf(q(page, 'settings-type-badge-revert'));
+  assert.deepEqual([perf.includes('refactor'), revert.includes('write-doc')], [true, true], `perf: "${perf}", revert: "${revert}"`);
+});
+
+test('#291 the project\'s choice (a workflowKinds entry) is "adjusted"; a Fix entry is kept with its mode (nothing lost)', async () => {
+  const page = await settings({ workflowKinds: { refactor: { name: 'feature', inputs: {} }, docs: { name: 'feature', inputs: {} }, fix: { name: 'fix', inputs: { mode: 'remote' } } } });
+  assert.deepEqual([badge(page, 'refactor'), workflowOf(page, 'refactor'), badge(page, 'docs'), workflowOf(page, 'docs'), badge(page, 'fix'), workflowOf(page, 'fix')], ['adjusted', 'feature', 'adjusted', 'feature', 'adjusted', 'fix']);
   const pressed = [...(q(page, 'settings-type-mode-fix')?.querySelectorAll('[aria-pressed="true"]') || [])].map((el) => `${el.getAttribute('data-value') || ''} ${textOf(el)}`.toLowerCase());
   assert.equal(pressed.length, 1, 'one mode picked on the fix row');
   assert.equal(/remote/.test(pressed[0]), true, `the fix row's mode is Remote PR: ${pressed[0]}`);
@@ -108,6 +126,13 @@ test('#291 a row the repository\'s manifest chose is badged "repository" and say
   assert.deepEqual([badge(page, 'fix'), workflowOf(page, 'fix')], ['repository', 'fix']);
   assert.equal(textOf(q(page, 'settings-type-manifest-note-fix')).includes('.craftorio/project.yaml'), true);
   assert.equal(!!q(page, 'settings-type-manifest-note-feat'), false, 'no note on a row the manifest did not choose');
+});
+
+test('#291 a non-feat/fix type the repository\'s manifest chose (kinds.docs) is badged "repository" with the manifest note', async () => {
+  const entry = () => ({ name: 'feature', inputs: {} });
+  const page = await settings({ manifest: { kinds: { docs: entry() } }, workflowKinds: { docs: entry() } });
+  assert.deepEqual([badge(page, 'docs'), workflowOf(page, 'docs')], ['repository', 'feature']);
+  assert.equal(textOf(q(page, 'settings-type-manifest-note-docs')).includes('.craftorio/project.yaml'), true);
 });
 
 test('#291 a mode-only change of a type is listed in the save bar by its mode, not as "<workflow> → <same workflow>"', async () => {
@@ -131,7 +156,7 @@ test('#291 picking a type\'s workflow keeps the focus on that type\'s select', a
 });
 
 test('#291 the filters: Adjusted shows the project\'s choices only, Not installed yet the "soon" rows, All every row', async () => {
-  const page = await settings({ workflowTypes: { refactor: { name: 'feature', inputs: {} } } });
+  const page = await settings({ workflowKinds: { refactor: { name: 'feature', inputs: {} } } });
   await click(page, 'settings-type-filter-adjusted');
   const adjusted = shownRows(page);
   await click(page, 'settings-type-filter-missing');
@@ -140,27 +165,31 @@ test('#291 the filters: Adjusted shows the project\'s choices only, Not installe
   assert.deepEqual([adjusted, missing, shownRows(page)], [['refactor'], ['perf', 'style', 'test', 'build', 'ci', 'chore', 'revert'], TYPES]);
 });
 
-test('#291 picking another workflow for a type and saving sends workflowTypes.<type>.name; the row is then "adjusted"', async () => {
+test('#291 picking another workflow for a type and saving sends workflowKinds.<kind>.name, which the engine then runs; the row is "adjusted"', async () => {
   const page = await settings();
   await pick(page, 'perf', 'refactor');
+  await pick(page, 'docs', 'feature');
   assert.equal(updates(page).length, 0, 'nothing sent before Save');
   await click(page, 'project-settings-save');
   const sent = updates(page);
   assert.equal(sent.length, 1, 'one updateProject');
-  assert.deepEqual([sent[0][0], sent[0][1]?.workflowTypes?.perf?.name ?? null], ['p1', 'refactor']);
-  assert.equal(badge(page, 'perf'), 'adjusted');
+  const patch = sent[0][1] || {};
+  assert.deepEqual([sent[0][0], patch.workflowKinds?.perf?.name ?? null, patch.workflowKinds?.docs?.name ?? null, patch.workflowTypes ?? null], ['p1', 'refactor', 'feature', null]);
+  // the round trip: what Settings saved is what the engine's resolution runs
+  assert.deepEqual([engineRuns(page.record(), 'perf'), engineRuns(page.record(), 'docs')], ['refactor', 'feature']);
+  assert.deepEqual([badge(page, 'perf'), badge(page, 'docs')], ['adjusted', 'adjusted']);
 });
 
-test('#291 Restore defaults puts every type back and Save sends no workflow choice', async () => {
-  const page = await settings({ workflowTypes: { refactor: { name: 'feature', inputs: {} }, docs: { name: 'feature', inputs: {} } } });
+test('#291 Restore defaults puts every type back and Save drops the project\'s choices', async () => {
+  const page = await settings({ workflowKinds: { refactor: { name: 'feature', inputs: {} }, docs: { name: 'feature', inputs: {} } } });
   await click(page, 'settings-type-restore');
   assert.deepEqual([workflowOf(page, 'refactor'), badge(page, 'refactor'), workflowOf(page, 'docs'), badge(page, 'docs')], ['refactor', 'default', 'write-doc', 'default']);
   await click(page, 'project-settings-save');
   const sent = updates(page);
   assert.equal(sent.length, 1, 'one updateProject');
-  const types = sent[0][1]?.workflowTypes;
-  assert.equal('workflowTypes' in (sent[0][1] || {}), true, 'the patch carries workflowTypes');
-  assert.equal(types === null || JSON.stringify(types) === '{}', true, `workflowTypes empty: ${JSON.stringify(types)}`);
+  const patch = sent[0][1] || {};
+  assert.deepEqual(['workflowKinds' in patch, patch.workflowKinds ?? null, patch.workflowTypes ?? null], [true, null, null]);
+  assert.deepEqual([engineRuns(page.record(), 'refactor'), engineRuns(page.record(), 'docs')], ['refactor', 'write-doc']);
 });
 
 test('#291 saving another feat workflow writes the Feature entry and the default workflow, never workflowTypes.feat', async () => {
