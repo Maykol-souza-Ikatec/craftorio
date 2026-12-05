@@ -1,5 +1,6 @@
 // #142 acceptance, written before the code: the onboarding's defaults for a repository with its own workflows
-// (.craftorio/workflows/ai-development-local-hero.yaml and ai-development-remote-hero.yaml). The project's default
+// (fixture copies named ai-development-local-hero.yaml and ai-development-remote-hero.yaml, as this repository
+// kept under .craftorio/workflows/ before #306). The project's default
 // workflow (the roadmap's and the Product Owner's) is the repository's: its local hero in the local way of
 // working, its remote hero in Remote PR; a repository without workflows of its own keeps today's default.
 //

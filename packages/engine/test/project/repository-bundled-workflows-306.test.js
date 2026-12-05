@@ -65,6 +65,21 @@ test('#306 the old name ai-development-local-hero still resolves, in this reposi
   assert.deepEqual(r.inputs, { mode: 'local' });
 });
 
+test('#306 the old name ai-development-remote-hero resolves, in this repository, to the bundled feature workflow in Remote mode', () => {
+  const { resolveWorkflow } = require('../../domains/workflow/workflows');
+  const r = resolveWorkflow('ai-development-remote-hero.yaml', [BUNDLED], { repo: ROOT });
+  assert.equal(path.relative(ROOT, r.file).split(path.sep).join('/'), 'workflows/feature.yaml');
+  assert.deepEqual(r.inputs, { mode: 'remote' });
+});
+
+test('#306 no doc points at the removed hero copies under .craftorio/workflows/', () => {
+  const docs = ['README.md', 'CONTRIBUTING.md', 'AGENTS.md'].map((f) => path.join(ROOT, f)).filter((f) => fs.existsSync(f));
+  const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : e.name.endsWith('.md') ? [path.join(dir, e.name)] : []));
+  docs.push(...walk(path.join(ROOT, 'docs')));
+  const hits = docs.filter((f) => /\.craftorio\/workflows\/ai-development-/.test(fs.readFileSync(f, 'utf8'))).map((f) => path.relative(ROOT, f));
+  assert.deepEqual(hits, []);
+});
+
 test('#306 the old name ai-development-local-hero stays an alias of feature.yaml (a saved setting or roadmap item)', () => {
   const { aliasOf } = require('../../../shared/default-workflow');
   assert.deepEqual(aliasOf('ai-development-local-hero'), { file: 'feature.yaml', inputs: { mode: 'local' } });
