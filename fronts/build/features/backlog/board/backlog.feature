@@ -18,13 +18,15 @@ Feature: Backlog Board and Roadmap
   # journey (#220): the demo roadmap (paused by a refused start; its stage 5 is the unnamed stage with one
   # planned item; the roadmap run of #13 "Run reports" failed, and the plain queue is retired, #446): its
   # stages, the failed run with no Queue alert (#445), Resume then Cancel (#243), then the refused item (#196)
-  @issue-222 @issue-193 @issue-194 @issue-445 @issue-243 @issue-196 @smoke
+  # #277: a roadmap item shows its issue's type (#9 is labelled enhancement, read as feat)
+  @issue-222 @issue-193 @issue-194 @issue-445 @issue-243 @issue-196 @smoke @issue-277
   Scenario: The Roadmap renders its stages and items, a failed run with no queue bar, Resume, and the refused item
     Given the app is open
     When I open "Backlog" in the sidebar
     And I open the Roadmap
     Then the roadmap shows at least 2 stages
     And the roadmap shows the item "Add a /health endpoint"
+    And the issue "Add a /health endpoint" shows the type "feat"
     And the roadmap item "Run reports" shows a run chip reading "Failed"
     And the alerts no longer show "failed: resume to start the next issues"
     And the Backlog shows no queue bar
@@ -132,7 +134,10 @@ Feature: Backlog Board and Roadmap
     And the Epics view lists the epic "Run reports" with its member "Export a run report as Markdown"
     And the Epics view shows the progress of the epic "Run reports"
 
-  @issue-253
+  # #277: each row shows the issue's type; the demo issues still carry the legacy labels, read as types:
+  # #11 "Crash when the workspace folder is renamed" is labelled bug (a fix), #9 "Add a /health endpoint"
+  # enhancement (a feat)
+  @issue-253 @issue-277
   Scenario: The Board list and its count leave the epics out, and an epic cannot be picked for a workflow
     Given the app is open
     When I open "Backlog" in the sidebar
@@ -141,6 +146,8 @@ Feature: Backlog Board and Roadmap
     And the list does not show the issue "Workspace safety and recovery"
     And the list does not show the issue "Run reports"
     And the Board's issue count leaves out the epics
+    And the issue "Crash when the workspace folder is renamed" shows the type "fix"
+    And the issue "Add a /health endpoint" shows the type "feat"
     When I open the Epics view
     Then the epic "Run reports" cannot be selected for a workflow
 

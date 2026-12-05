@@ -8,7 +8,8 @@
 // - data-testid="backlog-description" (NEW): the text under the page's title, on the Backlog and the Roadmap;
 // - data-testid="backlog-platform" / "backlog-platform-select" (exist): hidden for a project with no repository;
 // - data-testid="backlog-issue", "backlog-state-open" / "backlog-state-closed" (exist): the list and its state chips;
-// - data-testid="input-pill" (exists): the run's choices.
+// - data-testid="input-pill" (exists): the run's choices;
+// - data-testid="issue-type-picker" (NEW, #277): New issue's type picker in the Start panel (35-local-backlog.feature).
 //
 // The project is written in the scratch workspace with the engine's own domain functions, then the app reloads to read
 // the project list again (as app.steps.js addProject). Its folder is no git repository, so the app never refreshes the
@@ -116,6 +117,35 @@ When('I start the issue run in simulation with the request {string}', async ({ e
   await page.getByTestId('start-main-input').fill(request);
   await page.getByRole('checkbox', { name: /Simulation mode/ }).check();
   await page.getByTestId('start-workflow').click();
+});
+
+// #277: the request of the issue workflow typed in the Start panel (not started), as a person types it, so the
+// panel can suggest the issue's type from it
+When('I write the request {string} in the Start panel', async ({ e2e }, request) => {
+  const input = e2e.window.getByTestId('start-main-input');
+  await expect(input).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await input.fill('');
+  await input.pressSequentially(request);
+});
+
+// #277: New issue's "what is this issue?" picker (data-testid="issue-type-picker", a select or a radiogroup):
+// each type of the comma-separated list is an option (its text holds the type id, beside its plain name and
+// meaning), and `chosen` is the one selected (the suggestion from the request)
+Then('the issue type picker offers {string}, with {string} selected', async ({ e2e }, types, chosen) => {
+  const picker = e2e.window.getByTestId('issue-type-picker').filter({ visible: true }).first();
+  await expect(picker).toBeVisible({ timeout: LOAD_TIMEOUT });
+  // each option as [its value, its text]: the value may be the id ("fix", "type:fix") and the text its plain name
+  const read = () => picker.evaluate((el) => [...el.querySelectorAll('option, [role="radio"], input[type="radio"]')].map((o) => ({
+    value: o.value || o.dataset.type || '',
+    text: `${o.textContent || ''} ${o.getAttribute('aria-label') || ''} ${o.closest('label')?.textContent || ''}`,
+    checked: !!(o.selected || o.checked || o.getAttribute('aria-checked') === 'true'),
+  })));
+  const is = (o, t) => o.value === t || o.value === `type:${t}` || new RegExp(`\\b${t}\\b`).test(o.text);
+  const offered = await read();
+  for (const t of types.split(',').map((s) => s.trim()).filter(Boolean)) {
+    expect(offered.some((o) => is(o, t)), `the type "${t}" is offered (${offered.map((o) => o.value || o.text.trim()).join(', ')})`).toBe(true);
+  }
+  await expect.poll(async () => (await read()).filter((o) => o.checked).some((o) => is(o, chosen)), { timeout: LOAD_TIMEOUT }).toBe(true);
 });
 
 // checked once the run's other choices are drawn ("the run shows the pill …" before it)

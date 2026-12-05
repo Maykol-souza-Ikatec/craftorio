@@ -189,7 +189,9 @@ Feature: Backlog Product Owner
       | Which issues are too big to run as one? |
       | Organize the open issues into epics     |
 
-  @issue-785 @issue-806 @issue-95
+  # #277: the issue has no type label, so the Product Owner proposes one (feat, as its workflow is Feature)
+  # with the reason, beside its other estimates
+  @issue-785 @issue-806 @issue-95 @issue-277
   Scenario: A recommendation shows its decisions grouped, and Edit changes E2E tests before it goes on the roadmap, saving only that value
     Given the app is open
     And the workspace has a backend fork project "ai-memory" whose backlog has the open issue "Expose the cache metrics"
@@ -199,6 +201,7 @@ Feature: Backlog Product Owner
     And I click the suggested question "Analyze the backlog and propose runs"
     Then the Product Owner answers
     And the recommendation names the workflow "Feature"
+    And the Product Owner proposes the type "feat", with its reason
     And the recommendation shows these decisions, with no input chips
       | group       | decision        | value     | source            |
       | How it runs | Mode            | Fork + PR | from the project  |

@@ -14,7 +14,8 @@
 // - po-recommendation-decisions: a recommendation's grouped decisions; po-decision-group-run / -tests /
 //   -agents: the groups; po-decision-<input key>: one line (label, value, source text); po-decisions-more:
 //   "Mais"; po-decisions-edit: "Editar"; po-decisions-form: the expanded form (WorkflowInputs' controls);
-// - the button that puts a recommendation on the roadmap, disabled once it is there (as today).
+// - the button that puts a recommendation on the roadmap, disabled once it is there (as today);
+// - po-proposal-type (#277): the type proposed for an issue with no type label, with its reason.
 // In the Roadmap item editor (group "Editar as entradas deste item"):
 // - input-<input key> (exists): the control; workflow-input-source-<input key>: its source label.
 
@@ -102,6 +103,15 @@ async function expectDecision(line, value, source) {
 
 Then('the recommendation names the workflow {string}', async ({ e2e }, title) => {
   await expect(decisions(e2e.window).getByTestId('po-decision-group-run')).toContainText(title, { timeout: LOAD_TIMEOUT });
+});
+
+// #277: the type the Product Owner proposes for an issue with no type label (data-testid="po-proposal-type"):
+// it names the type id (e.g. "feat") and gives a reason, more than the type's name alone
+Then('the Product Owner proposes the type {string}, with its reason', async ({ e2e }, type) => {
+  const proposal = poDrawer(e2e.window).getByTestId('po-proposal-type').filter({ hasText: new RegExp(`\\b${type}\\b`) }).first();
+  await expect(proposal).toBeVisible({ timeout: LOAD_TIMEOUT });
+  const text = (await proposal.innerText()).replace(new RegExp(`\\b${type}\\b`, 'g'), '').trim();
+  expect(text.split(/\s+/).length, `the type proposal "${text}" gives a reason`).toBeGreaterThanOrEqual(3);
 });
 
 Then('the recommendation shows these decisions, with no input chips', async ({ e2e }, table) => {

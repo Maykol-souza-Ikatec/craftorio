@@ -3,7 +3,7 @@
 // popover (#236), its Resume confirm (#243) and a finished stage scope (#237), and
 // fronts/build/features/product-owner.feature's Product Owner drawer (#234); epics kept off the Board and
 // listed on the Epics view (#253); the Roadmap opened from the menu (#254); the alerts at the top of
-// the Board and the Roadmap (#270). Locators are roles and data-testid only (skills/ui-conventions).
+// the Board and the Roadmap (#270); the type chip of a Board row or a Roadmap item (#277). Locators are roles and data-testid only (skills/ui-conventions).
 
 const fs = require('fs');
 const path = require('path');
@@ -61,6 +61,17 @@ Then('the roadmap shows at least {int} stages', async ({ e2e }, n) => {
 
 Then('the roadmap shows the item {string}', async ({ e2e }, title) => {
   await expect(e2e.window.getByTestId('roadmap-item').filter({ hasText: title }).first()).toBeVisible();
+});
+
+// #277: the type chip (data-testid="issue-type-chip", its text holds the type id, e.g. "fix") of the issue's
+// visible Board row (backlog-issue) or Roadmap item (roadmap-item); a legacy bug label reads as fix,
+// enhancement as feat
+Then('the issue {string} shows the type {string}', async ({ e2e }, title, type) => {
+  const page = e2e.window;
+  const holder = page.getByTestId('backlog-issue').or(page.getByTestId('roadmap-item'))
+    .filter({ hasText: title }).filter({ visible: true }).first();
+  await expect(holder).toBeVisible();
+  await expect(holder.getByTestId('issue-type-chip').first()).toContainText(new RegExp(`\\b${type}\\b`));
 });
 
 // the demo roadmap's item whose start was refused (#196)
