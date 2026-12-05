@@ -20,6 +20,8 @@
 // - lintDoc({ kind: 'intent' | 'spec' | 'plan' (#633), markdown, exists? }): { ok, problems: [{ rule, message, line? }] },
 //   rules front-matter, section (the playbook's sections, English source only), requirements (R1, R2…
 //   in order), recommended (a decision without its **Recommended:** line), image (a missing file).
+//   #299 the document's stage is `stage:` or, in a documents repository (craftorio-docs, where `stage` is the
+//   initiative's stage of the lead file), `doc_stage:`, one of DOC_STAGES (wins over `stage` when both are set).
 // - lintTranslation(sourceMd, translationMd): [{ rule: 'translation', message }] when the headings or
 //   the labels of the pair differ.
 // - frontMatter(markdown): { key: value } of the front matter.
@@ -69,6 +71,8 @@
     plan: ['Files that change', 'Order of work', 'Risks', 'Proof'],
   };
   const FRONT_MATTER_KEYS = ['item', 'stage', 'status', 'date'];
+  // #299 the values of a document's `doc_stage:` (a documents repository's per-document stage)
+  const DOC_STAGES = ['plan', 'design', 'build', 'test', 'deploy', 'maintain'];
   // #702 a work item's folder name under docs/work/ (isItemName adds: no `..`)
   const ITEM_NAME = /^[a-z0-9][a-z0-9._-]{0,99}$/i;
   // the status of a document past its SDLC gate (Accept intent, Sign off spec, #633 Accept plan)
@@ -290,8 +294,14 @@
     const hasFrontMatter = frontMatterEnd(lines(markdown)) > 0;
     if (!hasFrontMatter) problems.push({ rule: 'front-matter', message: 'the document has no front matter', line: 1 });
     else {
+      const hasDocStage = Object.hasOwn(fields, 'doc_stage');
       for (const key of FRONT_MATTER_KEYS) {
+        if (key === 'stage' && hasDocStage) continue;
         if (!fields[key]) problems.push({ rule: 'front-matter', message: `the front matter has no ${key}`, line: 1 });
+      }
+      if (hasDocStage && !DOC_STAGES.includes(String(fields.doc_stage).trim())) {
+        const said = String(fields.doc_stage).trim() ? `"${fields.doc_stage}" is not a stage` : 'is empty';
+        problems.push({ rule: 'front-matter', message: `the front matter's doc_stage ${said} (${DOC_STAGES.join(', ')})`, line: 1 });
       }
       if (!fields.translation && !fields.source) {
         problems.push({ rule: 'front-matter', message: 'the front matter names neither its translation nor its source', line: 1 });

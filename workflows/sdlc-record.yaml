@@ -146,9 +146,14 @@ steps:
         goto: push_docs
       - when: "output.status == 'recorded' or output.status == 'skipped'"
         goto: end
-      # DocModel's lint refused the documents: nothing written, the problems are in the step's output
-      - goto: end
+      # DocModel's lint refused the documents (or the step refused the item): nothing written; #299 the run
+      # ends with the step's message and each problem (a transition without `when` never matches)
+      - when: "output.status == 'invalid'"
+        goto: end
         status: failed
+        message: |-
+          {{ output.message or 'Nothing recorded.' }}{% for p in output.problems or [] %}
+          - {{ p.file }}: {{ p.message }}{% endfor %}
 
   # #290: the separate documents repository's local base pushed when the project allows it (docs_push yes),
   # after the content check; never forced, never the product repository (no docs_repo: nothing pushed). Off,

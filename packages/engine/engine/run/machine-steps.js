@@ -689,7 +689,7 @@ const methods = {
         output = stage
           ? await recordStage(this.ctx.worktree_dir, { item, status: stage, summary: step.stage_summary ? render(String(step.stage_summary), this.ctx) : '', branch, folder })
           : await recordDocs(this.ctx.worktree_dir, {
-            item, run, branch, folder, merged_commit: inputs.merged_commit, pr_url: inputs.pr_url, issues: inputs.issues, evidence: inputs.evidence,
+            item, run, branch, folder, docsRepo: !!String(inputs.docs_repo || '').trim(), merged_commit: inputs.merged_commit, pr_url: inputs.pr_url, issues: inputs.issues, evidence: inputs.evidence,
             runDir: run ? path.join(path.dirname(this.runDir), run) : null,
           });
       } catch (e) {

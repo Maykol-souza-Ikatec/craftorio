@@ -1,7 +1,7 @@
 // #702 `type: record_docs` (the post-flow sdlc-record, docs/agents/engine/machine-steps.md): records
 // what a successful Code & Build run produced in its work item's documents, without a model. The
 // engine's runRecordDocsStep (run/machine-steps.js) calls it in the run's own worktree.
-// - recordDocs(repoDir, { item, run, merged_commit, pr_url, issues, evidence, runDir?, branch?, date?, folder? })
+// - recordDocs(repoDir, { item, run, merged_commit, pr_url, issues, evidence, runDir?, branch?, date?, folder?, docsRepo? })
 //   → { kind: 'record_docs', status: recorded | invalid, commit, files, problems, built, notes, message }:
 //   #290 `folder` is the documents folder relative to repoDir with `/` (docs/work by default; `intents` in a
 //   separate documents repository, docs-location.js): every path below reads <folder>/<item>/ for docs/work/<item>/,
@@ -15,7 +15,8 @@
 //   - test.md (and test.pt-BR.md): one row under `## Suite and tests` / `## Suíte e testes` (Run | Unit |
 //     E2E | Screenshots | Axe | Result; a 4-column table gets the 6-column header), never an empty cell:
 //     0 screenshots → the run's reason (evidence.screenshots_reason); front matter `status: collecting`
-//     (and `date` when it has none); an item without test.md gets both from the skeleton first;
+//     (and `date` when it has none); an item without test.md gets both from the skeleton first (#299 with
+//     `doc_stage: test` when `docsRepo` is set: a documents repository's `stage` is the initiative's, lead file only);
 //   - the screenshots (absolute paths, or relative to `runDir`, the Code & Build run's folder) copied
 //     to docs/work/<item>/images/ and listed under the screenshots section, each with its run; a name
 //     an earlier run's image already has (same screen) becomes `<run>-<name>`, never overwritten;
@@ -181,11 +182,11 @@ const SKELETON = {
   en: { title: 'Test', evidence: 'evidence', intro: 'The evidence the runs produce: each successful Code & Build run adds its row (sdlc-record); the Test workflow adds the summary and ends at the code owner\'s gate.', evals: ['## Evals', 'Only in the Full work model: the evals\' result.'], shots: 'The original/modified pairs of the runs, with the axe checks.', nothing: 'nothing yet' },
   pt: { title: 'Teste', evidence: 'evidências', intro: 'As evidências que as runs produzem: cada run de Code & Build com sucesso acrescenta sua linha (sdlc-record); o workflow de Test acrescenta o resumo e termina no gate do code owner.', evals: ['## Evals', 'Só no modelo de trabalho Full: o resultado dos evals.'], shots: 'Os pares original/modificado das runs, com as checagens de axe.', nothing: 'nada ainda' },
 };
-function testSkeleton(name, planText, lang, date) {
+function testSkeleton(name, planText, lang, date, { docsRepo = false } = {}) {
   const s = SKELETON[lang];
   const title = (/^# (?:Plan: |Plano: )?(.+)$/m.exec(planText || '') || [])[1] || name;
   return [
-    '---', `item: ${name}`, 'stage: test', 'status: not started', `date: ${date}`,
+    '---', `item: ${name}`, `${docsRepo ? 'doc_stage' : 'stage'}: test`, 'status: not started', `date: ${date}`,
     lang === 'en' ? 'translation: test.pt-BR.md' : 'source: test.md', '---', '',
     `# ${s.title}: ${title.trim()} ${s.evidence}`, '', s.intro, '',
     SUITE[lang === 'en' ? 0 : 1], '', HEADER[lang][0], HEADER[lang][1], `| — | — | — | — | — | ${s.nothing} |`, '',
@@ -250,7 +251,7 @@ async function writeAndCommit(repoDir, { folder, rel, next, original, images = [
   return { files, commit: await git(['rev-parse', 'HEAD'], repoDir) };
 }
 
-async function recordDocs(repoDir, { item, run, merged_commit: mergedCommit, pr_url: prUrl, issues, evidence, runDir, branch, date, folder: docsFolder } = {}) {
+async function recordDocs(repoDir, { item, run, merged_commit: mergedCommit, pr_url: prUrl, issues, evidence, runDir, branch, date, folder: docsFolder, docsRepo } = {}) {
   const where = String(docsFolder || DOCS_FOLDER).replace(/\\/g, '/').replace(/\/+$/, '');
   const name = workItemFolder(repoDir, item, where); // #182 an issue filed before the rename names the old id
   if (!DocModel.isItemName(name)) throw new Error(`Not a work item of ${where}: ${name}`);
@@ -267,8 +268,8 @@ async function recordDocs(repoDir, { item, run, merged_commit: mergedCommit, pr_
   // an item the pre-flow wrote without test.md: both from the skeleton (written with the row, one commit)
   const base = { 'test.md': original['test.md'], 'test.pt-BR.md': original['test.pt-BR.md'] };
   if (base['test.md'] === null) {
-    base['test.md'] = testSkeleton(name, original['plan.md'], 'en', day);
-    base['test.pt-BR.md'] = testSkeleton(name, original['plan.md'], 'pt', day);
+    base['test.md'] = testSkeleton(name, original['plan.md'], 'en', day, { docsRepo });
+    base['test.pt-BR.md'] = testSkeleton(name, original['plan.md'], 'pt', day, { docsRepo });
     notes.push(`${rel('test.md')} created from the skeleton`);
   }
 
