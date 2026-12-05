@@ -41,6 +41,9 @@ const readSuites = () => JSON.parse(fs.readFileSync(path.join(ROOT, 'e2e-suites.
 // Documents section's "Commit and push automatically" switch and its public-repository warning, 4 new phrases
 // and 3 definitions the suite did not use yet; reason in projects.feature), then to 77 (#278: each issue type's
 // workflow listed in the Workflows section and chosen there, 2 new phrases; reason in projects.feature);
+// and 3 definitions the suite did not use yet; reason in projects.feature), then to 78 (#291: the Workflows by issue
+// type table, its badges, filters, Restore defaults and the manifest note, extending the settings scenario; reason
+// in projects.feature);
 // analyser/security's step budget rose to 109 (#255: a package folded to 20 findings, "Show n more" / "Show less",
 // "Uncheck all" / "Check all", the folders subject, the split hint, a file-less finding's label and the seed of a
 // package over 20 findings, extending the existing code-finding scenario), then to 115 (#256: a finding's file opens
@@ -54,7 +57,7 @@ const TODAY = {
   'build/artifacts': { scenarios: 10, stepDefinitions: 32 },
   'build/backlog': { scenarios: 37, stepDefinitions: 161 },
   'build/product-owner': { scenarios: 25, stepDefinitions: 126 },
-  'build/projects': { scenarios: 8, stepDefinitions: 77 },
+  'build/projects': { scenarios: 8, stepDefinitions: 78 },
   'build/releases': { scenarios: 24, stepDefinitions: 89 },
   'build/run-pull-requests': { scenarios: 18, stepDefinitions: 117 },
   'build/runs-list': { scenarios: 14, stepDefinitions: 60 },
