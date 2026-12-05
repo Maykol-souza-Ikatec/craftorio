@@ -61,6 +61,7 @@
     'pr_monitor',
     'project_map',
     'push_base',
+    'push_docs',
     'record_docs',
     'refactor_proposals',
     'release_notes',
@@ -105,7 +106,7 @@
 
   // Where a step field applies: every step type, a list of types, or every type except some
   const AGENT_STEPS = { except: MACHINE_STEP_TYPES };
-  const NO_AGENT_TYPES = ['check', 'dependency_check', 'docs_check', 'pr_monitor', 'project_map', 'push_base', 'record_docs', 'refactor_proposals', 'release_version', 'screenshots', 'secret_scan', 'security_rerun', 'suite', 'test_ids', 'visual_baselines'];
+  const NO_AGENT_TYPES = ['check', 'dependency_check', 'docs_check', 'pr_monitor', 'project_map', 'push_base', 'push_docs', 'record_docs', 'refactor_proposals', 'release_version', 'screenshots', 'secret_scan', 'security_rerun', 'suite', 'test_ids', 'visual_baselines'];
   // The protected gates: only the person ends them; human_edit (#647) also takes the person's edit
   // requests, each a turn of its named agent, while it waits
   const GATE = ['human_approval', 'human_edit'];
@@ -161,7 +162,7 @@
     entry('steps[].timeout', ['screenshots'], 'duration', 'timeout must be a duration such as 3m.', { elsewhere: 'skip' }),
     // #237: no screen listed in `from`: capture the screens of its changed views/<view>/ folders (--view <view>)
     entry('steps[].derive_views', ['screenshots'], 'boolean', 'derive_views must be true or false, on a screenshots step.'),
-    entry('steps[].push', ['push_base'], 'one of', 'push must be yes or no (a template), on a push_base step.', { values: ['yes', 'no'], template: true }),
+    entry('steps[].push', ['push_base', 'push_docs'], 'one of', 'push must be yes or no (a template), on a push_base or push_docs step.', { values: ['yes', 'no'], template: true }),
     // `type: suite` (#177): the project's whole test suite, once per visit; `type: check` (#404): the
     // project's rule checks (empty = its package.json `check` script)
     entry('steps[].command', ['check', 'suite'], 'text', 'command must be a string (a template; empty = found from the project\'s files).', { template: true, elsewhere: 'skip' }),

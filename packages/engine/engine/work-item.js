@@ -6,6 +6,9 @@
 //   Owner's mockups, the sdlc-record step, the Roadmap's plan status);
 // - newWorkItem(dir, name, day?) → the folder a new document of `name` goes to: an existing one of
 //   that name, else dated `day` (DocModel.itemFor; a Discovery card's write-doc run).
+// - findItemByIssue(dir, issue, folder?) (#290) → the item whose front matter (intent.md first, then its other
+//   .md files) lists the issue under `issues:` (an inline list) or `issue:`, else null (the chain of sdlc-record
+//   for an issue no plan path names, workflow.js).
 // @ts-check
 'use strict';
 
@@ -35,8 +38,60 @@ function newWorkItem(dir, name, day, folder = DOCS_FOLDER) {
   return DocModel.itemFor(workItemNames(dir, folder), name, day);
 }
 
+// #290 { repo, number } of a run's issue: a number, '#12', 'owner/repo#12', an issue URL or { number, url }
+/** @param {unknown} issue @returns {{ repo: string | null, number: number } | null} */
+function issueKey(issue) {
+  if (issue && typeof issue === 'object') {
+    const o = /** @type {{ number?: unknown, url?: unknown }} */ (issue);
+    const byUrl = o.url ? DocModel.issueRef(String(o.url)) : null;
+    const number = Number(o.number ?? byUrl?.number);
+    return Number.isInteger(number) && number > 0 ? { repo: byUrl?.repo || null, number } : null;
+  }
+  if (typeof issue === 'number') return Number.isInteger(issue) && issue > 0 ? { repo: null, number: issue } : null;
+  const ref = DocModel.issueRef(/^\d+$/.test(String(issue ?? '').trim()) ? `#${String(issue).trim()}` : issue);
+  return ref ? { repo: ref.repo || null, number: ref.number } : null;
+}
+
+// the refs an item document's front matter lists: `issues: [o/r#11, "#12"]` (an inline list) and `issue: "#40"`
+/** @param {string} text @returns {{ repo: string | null, number: number }[]} */
+function listedIssues(text) {
+  const fm = DocModel.frontMatter(text);
+  const entries = [
+    ...String(fm.issues || '').replace(/^\[|\]$/g, '').split(','),
+    ...(fm.issue ? [fm.issue] : []),
+  ].map((s) => s.trim()).filter(Boolean);
+  return entries.map((e) => DocModel.issueRef(e)).filter(Boolean).map((r) => ({ repo: r.repo || null, number: r.number }));
+}
+
+/**
+ * #290 the item folder (under <dir>/<folder>) whose front matter lists the issue, intent.md first, then its other
+ * .md files; null when none does. A bare `#n` entry matches any repository, `owner/repo#n` only that repository's
+ * issue (when the issue names one).
+ * @param {string | null | undefined} dir @param {unknown} issue @param {string} [folder] @returns {string | null}
+ */
+function findItemByIssue(dir, issue, folder = DOCS_FOLDER) {
+  const key = issueKey(issue);
+  if (!dir || !key) return null;
+  const same = (/** @type {{ repo: string | null, number: number }} */ e) => e.number === key.number
+    && (!e.repo || !key.repo || e.repo.toLowerCase() === key.repo.toLowerCase());
+  for (const name of workItemNames(dir, folder)) {
+    if (!DocModel.isItemName(name)) continue;
+    const at = path.join(folderPath(dir, folder), name);
+    let files = [];
+    try { files = fs.readdirSync(at).filter((f) => f.endsWith('.md')); } catch { continue; }
+    files.sort((a, b) => Number(b === 'intent.md') - Number(a === 'intent.md'));
+    for (const f of files) {
+      let text = '';
+      try { text = fs.readFileSync(path.join(at, f), 'utf8'); } catch { continue; }
+      if (listedIssues(text).some(same)) return name;
+    }
+  }
+  return null;
+}
+
 module.exports = {
   DOCS_FOLDER,
+  findItemByIssue,
   newWorkItem,
   workItemFolder,
   workItemNames,

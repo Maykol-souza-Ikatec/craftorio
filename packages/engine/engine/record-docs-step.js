@@ -1,11 +1,17 @@
 // #702 `type: record_docs` (the post-flow sdlc-record, docs/agents/engine/machine-steps.md): records
 // what a successful Code & Build run produced in its work item's documents, without a model. The
 // engine's runRecordDocsStep (run/machine-steps.js) calls it in the run's own worktree.
-// - recordDocs(repoDir, { item, run, merged_commit, pr_url, issues, evidence, runDir?, branch?, date? })
+// - recordDocs(repoDir, { item, run, merged_commit, pr_url, issues, evidence, runDir?, branch?, date?, folder? })
 //   → { kind: 'record_docs', status: recorded | invalid, commit, files, problems, built, notes, message }:
+//   #290 `folder` is the documents folder relative to repoDir with `/` (docs/work by default; `intents` in a
+//   separate documents repository, docs-location.js): every path below reads <folder>/<item>/ for docs/work/<item>/,
+//   and `files` are repository-relative;
 //   - docs/work/<item>/plan.md (and plan.pt-BR.md): the `## Progress` row of the run's step (an issue
-//     of `issues` in its Step cell, else the first row not done) gets done / feito, the run and the
-//     merged commit (7 characters) or the PR; every row done → front matter `status: built`;
+//     of `issues` in its Step cell or, #290, in a column headed `Issue`, else the first row not done) gets
+//     done / feito, the run and the merged commit (7 characters) or the PR; every row done → `status: built`;
+//   - #290 intent.md (and intent.pt-BR.md) of an initiative (its front matter lists `issues:` / `issue:`):
+//     `stage: building` at its first recorded issue (building / released stay) and `state_note` naming the
+//     steps done, in the same commit;
 //   - test.md (and test.pt-BR.md): one row under `## Suite and tests` / `## Suíte e testes` (Run | Unit |
 //     E2E | Screenshots | Axe | Result; a 4-column table gets the 6-column header), never an empty cell:
 //     0 screenshots → the run's reason (evidence.screenshots_reason); front matter `status: collecting`
@@ -28,7 +34,7 @@ const fs = require('fs');
 const path = require('path');
 const DocModel = require('@craftorio/shared/doc-model');
 const { git, identityArgs } = require('./worktree');
-const { workItemFolder } = require('./work-item');
+const { DOCS_FOLDER, workItemFolder } = require('./work-item');
 
 const SUITE = ['## Suite and tests', '## Suíte e testes'];
 const SHOTS = ['## Before and after screenshots', '## Screenshots de antes e depois'];
@@ -37,8 +43,8 @@ const HEADER = {
   pt: ['| Run | Unit | E2E | Screenshots | Axe | Resultado |', '|---|---|---|---|---|---|'],
 };
 const WORDS = {
-  en: { done: 'done', pass: 'pass', fail: 'fail', notRun: 'not run', passed: 'passed', failed: 'failed', taken: 'taken', none: 'none', noAxe: 'no findings', noReason: 'the run gave no reason' },
-  pt: { done: 'feito', pass: 'passou', fail: 'falhou', notRun: 'não rodou', passed: 'passaram', failed: 'falharam', taken: 'tirados', none: 'nenhum', noAxe: 'nenhum achado', noReason: 'a run não deu o motivo' },
+  en: { stepsDone: 'Steps done', done: 'done', pass: 'pass', fail: 'fail', notRun: 'not run', passed: 'passed', failed: 'failed', taken: 'taken', none: 'none', noAxe: 'no findings', noReason: 'the run gave no reason' },
+  pt: { stepsDone: 'Passos feitos', done: 'feito', pass: 'passou', fail: 'falhou', notRun: 'não rodou', passed: 'passaram', failed: 'falharam', taken: 'tirados', none: 'nenhum', noAxe: 'nenhum achado', noReason: 'a run não deu o motivo' },
 };
 const cell = DocModel.tableCell;
 
@@ -86,11 +92,36 @@ function issueNumbers(issues) {
   }));
 }
 
-// the index (in progressRows) of the run's step: an issue it implemented in the Step cell, else the first row not done
-function stepRow(rows, numbers) {
-  const byIssue = rows.findIndex((r) => [...String(r.cells[0]).matchAll(/#(\d+)\b/g)].some((m) => numbers.has(Number(m[1]))));
+// #290 the column of the Progress table headed `Issue` (the header two lines above its first body row), else -1
+function issueColumn(text, rows) {
+  if (!rows.length) return -1;
+  const header = String(text).split('\n')[rows[0].index - 2] || '';
+  if (!/^\s*\|/.test(header)) return -1;
+  return header.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim().toLowerCase()).indexOf('issue');
+}
+
+// the index (in progressRows) of the run's step: an issue it implemented in the Step cell or (#290) in the
+// column headed `Issue`, else the first row not done
+function stepRow(rows, numbers, column = -1) {
+  const names = (value) => [...String(value ?? '').matchAll(/#(\d+)\b/g)].some((m) => numbers.has(Number(m[1])));
+  const byIssue = rows.findIndex((r) => names(r.cells[0]) || (column > 0 && names(r.cells[column])));
   if (byIssue >= 0) return byIssue;
   return rows.findIndex((r) => !['done', 'feito'].includes(String(r.cells[1] || '').toLowerCase()));
+}
+
+// #290 the initiative's lead file (intent.md / intent.pt-BR.md, an item whose front matter lists its issues):
+// `stage: building` when the first of its issues is recorded (a later stage stays), and `state_note` naming
+// the steps done (the Step cells of the done rows of the recorded plan)
+const STAGES_AFTER_BUILDING = ['building', 'released'];
+function withStage(text, plan, w) {
+  if (text === null || plan === null) return text;
+  const fm = DocModel.frontMatter(text);
+  if (!fm.issues && !fm.issue) return text;
+  const done = DocModel.progressRows(plan).filter((r) => ['done', 'feito'].includes(String(r.cells[1] || '').toLowerCase())).map((r) => r.cells[0]);
+  // quoted: a step's `#12` is no YAML comment
+  const note = `"${cell(`${w.stepsDone}: ${done.join('; ') || w.none}`).replace(/"/g, "'")}"`;
+  const stage = STAGES_AFTER_BUILDING.includes(String(fm.stage || '').trim()) ? {} : { stage: 'building' };
+  return DocModel.setFrontMatter(text, { ...stage, state_note: note });
 }
 
 // the plan's text with row `k` of Progress done, and `status: built` when every row is
@@ -219,14 +250,15 @@ async function writeAndCommit(repoDir, { folder, rel, next, original, images = [
   return { files, commit: await git(['rev-parse', 'HEAD'], repoDir) };
 }
 
-async function recordDocs(repoDir, { item, run, merged_commit: mergedCommit, pr_url: prUrl, issues, evidence, runDir, branch, date } = {}) {
-  const name = workItemFolder(repoDir, item); // #182 an issue filed before the rename names the old id
-  if (!DocModel.isItemName(name)) throw new Error(`Not a work item of docs/work: ${name}`);
+async function recordDocs(repoDir, { item, run, merged_commit: mergedCommit, pr_url: prUrl, issues, evidence, runDir, branch, date, folder: docsFolder } = {}) {
+  const where = String(docsFolder || DOCS_FOLDER).replace(/\\/g, '/').replace(/\/+$/, '');
+  const name = workItemFolder(repoDir, item, where); // #182 an issue filed before the rename names the old id
+  if (!DocModel.isItemName(name)) throw new Error(`Not a work item of ${where}: ${name}`);
   const runId = String(run ?? '').trim();
   if (!runId) throw new Error('record_docs needs the Code & Build run it records.');
-  const folder = path.join(repoDir, 'docs', 'work', name);
-  const rel = (f) => `docs/work/${name}/${f}`;
-  const original = Object.fromEntries(['plan.md', 'plan.pt-BR.md', 'test.md', 'test.pt-BR.md'].map((f) => [f, readText(path.join(folder, f))]));
+  const folder = path.join(repoDir, ...where.split('/'), name);
+  const rel = (f) => `${where}/${name}/${f}`;
+  const original = Object.fromEntries(['plan.md', 'plan.pt-BR.md', 'test.md', 'test.pt-BR.md', 'intent.md', 'intent.pt-BR.md'].map((f) => [f, readText(path.join(folder, f))]));
   if (original['plan.md'] === null) throw new Error(`No plan for ${name}: ${rel('plan.md')} is missing.`);
   const ev = evidence && typeof evidence === 'object' ? evidence : {};
   const day = date || new Date().toISOString().slice(0, 10);
@@ -242,7 +274,7 @@ async function recordDocs(repoDir, { item, run, merged_commit: mergedCommit, pr_
 
   // the plan's Progress row (the same row, by order, in the translation)
   const progress = DocModel.progressRows(original['plan.md']);
-  const k = stepRow(progress, issueNumbers(issues));
+  const k = stepRow(progress, issueNumbers(issues), issueColumn(original['plan.md'], progress));
   if (!progress.length) notes.push(`${rel('plan.md')} has no Progress table`);
   else if (k < 0) notes.push('every Progress row is done already');
   const ref = [mergedCommit ? String(mergedCommit).slice(0, 7) : '', prUrl || ''].filter(Boolean).join(', ') || '—';
@@ -254,6 +286,9 @@ async function recordDocs(repoDir, { item, run, merged_commit: mergedCommit, pr_
   const row = (w) => `| ${[cell(runId), countsCell(ev.suite, w), countsCell(ev.e2e, w), screensCell(images.map((i) => i.name), ev.screenshots_reason, w), axeCell(ev.axe, w), resultCell(ev, w)].join(' | ')} |`;
   next['test.md'] = recordTest(base['test.md'], 'en', row(WORDS.en), images, runId, day);
   next['test.pt-BR.md'] = recordTest(base['test.pt-BR.md'], 'pt', row(WORDS.pt), images, runId, day);
+  // #290 the initiative's stage, in the same commit
+  next['intent.md'] = withStage(original['intent.md'], next['plan.md'], WORDS.en);
+  next['intent.pt-BR.md'] = withStage(original['intent.pt-BR.md'], next['plan.pt-BR.md'] ?? next['plan.md'], WORDS.pt);
 
   // DocModel's lint before anything is written (a docs commit runs no tests, #695)
   const problems = lintRecorded(next, folder, images, rel);
@@ -288,14 +323,15 @@ function withSummary(text, lang, summary) {
   return `${lines.join('\n')}\n`;
 }
 
-async function recordStage(repoDir, { item, status, summary, branch, date } = {}) {
-  const name = workItemFolder(repoDir, item);
+async function recordStage(repoDir, { item, status, summary, branch, date, folder: docsFolder } = {}) {
+  const where = String(docsFolder || DOCS_FOLDER).replace(/\\/g, '/').replace(/\/+$/, '');
+  const name = workItemFolder(repoDir, item, where);
   const day = date || new Date().toISOString().slice(0, 10);
-  if (!DocModel.isItemName(name)) throw new Error(`Not a work item of docs/work: ${name}`);
+  if (!DocModel.isItemName(name)) throw new Error(`Not a work item of ${where}: ${name}`);
   const wanted = String(status ?? '').trim();
   if (!STAGE_STATUSES.includes(wanted)) throw new Error(`Not a Test stage status: ${wanted} (${STAGE_STATUSES.join(', ')})`);
-  const folder = path.join(repoDir, 'docs', 'work', name);
-  const rel = (f) => `docs/work/${name}/${f}`;
+  const folder = path.join(repoDir, ...where.split('/'), name);
+  const rel = (f) => `${where}/${name}/${f}`;
   const original = { 'test.md': readText(path.join(folder, 'test.md')), 'test.pt-BR.md': readText(path.join(folder, 'test.pt-BR.md')) };
   if (original['test.md'] === null) throw new Error(`No test document for ${name}: ${rel('test.md')} is missing.`);
   const next = {};

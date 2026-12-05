@@ -395,15 +395,27 @@ module.exports = (ctx) => {
   // documents repository. The project's setting wins over what the caller passed; a project whose documents
   // project is missing starts with its own docs/work and a warning in the run log.
   async function withDocsInputs(project, file, inputs) {
-    let declared = false;
-    try { declared = Object.hasOwn(loadWorkflow(file).inputs || {}, 'docs_folder'); } catch { declared = false; }
-    if (!declared || !project) return inputs;
+    let declares = {};
+    try { declares = loadWorkflow(file).inputs || {}; } catch { declares = {}; }
+    if (!Object.hasOwn(declares, 'docs_folder') || !project) return inputs;
     let location = null;
     try { location = docsLocation(ctx.ws.projects, project); } catch (e) {
       console.warn(`Documents: ${e.message}`);
       location = null;
     }
-    return { ...inputs, ...(await docsRunInputs(location || { repo: null, folder: 'docs/work', separate: false })) };
+    const { docs_push: docsPush, ...given } = await docsRunInputs(location || { repo: null, folder: 'docs/work', separate: false });
+    // #290 docs_push only reaches a workflow that declares it (sdlc-record), never write-doc's inputs
+    return { ...inputs, ...given, ...(Object.hasOwn(declares, 'docs_push') ? { docs_push: docsPush } : {}) };
+  }
+
+  // #290 a separate documents repository of the run's project ({ repo, folder }, WorkflowRun's `docs`): a Code &
+  // Build run whose issue an item there lists in its front matter chains sdlc-record for it; else undefined
+  function runDocs(project) {
+    if (!project) return undefined;
+    try {
+      const location = docsLocation(ctx.ws.projects, project);
+      return location.separate && location.repo ? { repo: location.repo, folder: location.folder } : undefined;
+    } catch { return undefined; }
   }
 
   // mockSequences: simulation scenario ({ field: [value per visit] }, invalid_answers), ignored for real runs
@@ -519,7 +531,7 @@ module.exports = (ctx) => {
         localPreview: project?.localPreview?.command ? project.localPreview : null,
         ignoreInstallScripts: installScriptsOff(project, fromUrl, notices),
         budget, prices: settings.prices, projectId, issues: runIssues(projectId, issues, resume, recover), resume, recover, attachments, mockSequences: mock ? mockSequences : null, then, from,
-        agentOverrides, ownerCopy: wfFile.ownerCopy,
+        agentOverrides, ownerCopy: wfFile.ownerCopy, docs: runDocs(project),
         // #97: a bundled default follows the chosen orchestrator AI (runOptionsFromSettings' orchestrator)
         bundledWorkflow: wfFile.repository || ctx.isRepositoryCopy?.(wfFile.file) ? false : workflows.isBundledWorkflowFile(wfFile.file, ws.workflows),
         // #862: the options Settings give every run (memory guard, idle warning, models, fallbacks,

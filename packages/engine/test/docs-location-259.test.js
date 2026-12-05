@@ -30,8 +30,8 @@ const INTENT_PT = INTENT.replace('translation: intent.pt-BR.md', 'source: intent
 test('#259 no docs setting: the project\'s own repository, docs/work, and today\'s run inputs', async (t) => {
   const dir = projectsDir(t, [{ id: 'app', name: 'App', folder: '/x/app' }]);
   const loc = docsLocation(dir, 'app');
-  assert.deepEqual(loc, { mode: 'project', repo: '/x/app', folder: 'docs/work', docsProjectId: null, separate: false });
-  assert.deepEqual(await docsRunInputs(loc), { docs_repo: '', docs_folder: 'docs/work', docs_branch: '' });
+  assert.deepEqual(loc, { mode: 'project', repo: '/x/app', folder: 'docs/work', docsProjectId: null, separate: false, push: false });
+  assert.deepEqual(await docsRunInputs(loc), { docs_repo: '', docs_folder: 'docs/work', docs_branch: '', docs_push: 'no' });
 });
 
 test('#259 cleanDocs keeps only another existing project and a safe folder', (t) => {
@@ -60,7 +60,7 @@ test('#259 a documents project: its folder and the setting\'s folder; an unknown
   assert.equal(loc.repo, docsRepo.dir);
   assert.equal(loc.folder, 'intents');
   assert.equal(loc.separate, true);
-  assert.deepEqual(await docsRunInputs(loc), { docs_repo: docsRepo.dir, docs_folder: 'intents', docs_branch: 'main' });
+  assert.deepEqual(await docsRunInputs(loc), { docs_repo: docsRepo.dir, docs_folder: 'intents', docs_branch: 'main', docs_push: 'no' });
   assert.throws(() => docsLocation(dir, 'lost'), /documents project gone of Lost does not exist/);
   assert.deepEqual(workItemNames(docsRepo.dir, 'intents'), ['2026-12-03-demo']);
   assert.equal(workItemFolder(docsRepo.dir, 'demo', 'intents'), '2026-12-03-demo', 'an undated id finds its dated folder');

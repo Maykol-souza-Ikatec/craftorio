@@ -1,7 +1,7 @@
 # =============================================================================
 # Workflow: SDLC record (#633, #651, #702: docs/work/2026-10-31-write-doc/spec.md R16)
 # -----------------------------------------------------------------------------
-#   record (record_docs, no model) ──merge: local──► end
+#   record (record_docs, no model) ──merge: local──► push_docs (push_docs, no model) ──► end
 #                 └── DocModel's lint found a problem ──► end (failed, nothing merged)
 #
 # The post-flow of the AI-native SDLC work model: the Code & Build runs (feature, fix) only take
@@ -15,7 +15,13 @@
 # test.pt-BR.md (suite, E2E, screenshots or the reason none were, axe; `status: collecting`) and copies
 # the screenshots to images/. DocModel's lint runs before its one commit (a docs commit runs no
 # tests, #695). The run works in its own worktree, detached at the LOCAL <base_branch> (remote:
-# false): the step commits on sdlc-record/<item>-<run id>, merged into the local base (never pushed).
+# false): the step commits on sdlc-record/<item>-<run id>, merged into the local base.
+# #290 a project whose documents live in a separate repository (docs_repo, docs_folder, docs_branch, set at the
+# start from the project, docs-location.js) records there (e.g. craftorio-docs/intents/<item>/), the product
+# repository untouched; the chain also starts for an issue an item's front matter lists (`issues:`). Then
+# push_docs pushes that documents repository's base only with docs_push yes (Project Settings › Documents ›
+# Commit and push automatically, off by default), after the content check, never forced and never the product
+# repository; off, rejected or failed, the commit waits in the local base and the run says why (never failed).
 # sdlc-test closes the Test stage at the code owner's gate, sdlc-release writes deploy.md.
 # =============================================================================
 
@@ -41,6 +47,33 @@ inputs:
     type: string
     default: main
     description: The local branch the run starts from and merges into.
+  # #259 / #290 where the project's documents are, set at the run's start from the project (docs-location.js):
+  # empty docs_repo / docs_branch in its own repository (docs/work); else a separate documents repository whose
+  # worktree, branch and local merge the run uses. Not named *_path / *_dir (chain-model.js).
+  docs_repo:
+    label: "Documents repository"
+    type: string
+    required: false
+    default: ""
+    description: A separate documents repository (absolute folder), set from the project's settings; empty, the project's own repository.
+  docs_folder:
+    label: "Documents folder"
+    type: string
+    required: false
+    default: docs/work
+    description: The folder of the work items, relative to the documents repository (docs/work by default).
+  docs_branch:
+    label: "Documents branch"
+    type: string
+    required: false
+    default: ""
+    description: The documents repository's base branch (its default branch); empty, the base branch above.
+  docs_push:
+    label: "Push the documents"
+    type: string
+    enum: ["yes", "no"]
+    default: "no"
+    description: Push the separate documents repository's base after the record (Project Settings › Documents › Commit and push automatically); never the product repository.
   item:
     label: "Work item"
     type: string
@@ -86,8 +119,8 @@ orchestrator:
   provider: claude
   model: claude-sonnet-5-5
   worktree:
-    repo: "{{ inputs.project_path }}"
-    base: "{{ inputs.base_branch }}"
+    repo: "{{ inputs.docs_repo or inputs.project_path }}"
+    base: "{{ inputs.docs_branch or inputs.base_branch }}"
     remote: false
   limits:
     max_total_duration: 30m
@@ -97,7 +130,7 @@ agents: {}
 
 groups:
   - name: Record
-    steps: [record]
+    steps: [record, push_docs]
 
 # -----------------------------------------------------------------------------
 steps:
@@ -112,9 +145,18 @@ steps:
     transitions:
       - when: "output.status == 'recorded' and output.commit"
         merge: local
-        goto: end
+        goto: push_docs
       - when: "output.status == 'recorded' or output.status == 'skipped'"
         goto: end
       # DocModel's lint refused the documents: nothing written, the problems are in the step's output
       - goto: end
         status: failed
+
+  # #290: the separate documents repository's local base pushed when the project allows it (docs_push yes),
+  # after the content check; never forced, never the product repository (no docs_repo: nothing pushed). Off,
+  # blocked, rejected or failed: the commit stays local, the run's log says why, and the run never fails here.
+  - id: push_docs
+    type: push_docs
+    push: "{{ inputs.docs_push }}"
+    transitions:
+      - goto: end

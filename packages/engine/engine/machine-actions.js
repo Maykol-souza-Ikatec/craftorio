@@ -51,6 +51,7 @@ const {
   readStore,
   recordSightings,
 } = require('./base-health-store');
+const { pushDocs } = require('./docs-push');
 const dependencyGuard = require('../domains/security/dependency-guard');
 const securityRun = require('../domains/security/security-run');
 const securityTools = require('../domains/security/security-tools');
@@ -181,6 +182,8 @@ function real() {
     ship: ({ repo, base, tag, expect }) => shipRelease({ repo, base, tag, expect }),
     // #861: a Local run's push_main pushes the local base (a local-folder origin: fast-forwarded there)
     pushBase: ({ repo, base }) => pushBase({ repo, base }),
+    // #290: sdlc-record's push_docs pushes a separate documents repository's base (docs-push.js, never forced)
+    pushDocs: ({ repo, base, files, push }) => pushDocs(repo, { base, files, push }),
     // what a ship needs before it does anything (WorkflowRun.shipGuard): checked
     guardShip: (check) => check(),
     // a transition's action / merge / ship: no simulated failure
@@ -282,6 +285,7 @@ function simulated({ sequences = null } = {}) {
     mergeLocal: () => Promise.resolve({ skipped: true, output: '[mock] local merge not executed' }),
     ship: () => Promise.resolve({ skipped: true, output: '[mock] release not pushed, not tagged' }),
     pushBase: () => Promise.resolve({ skipped: true, pushed: false, commits: [], output: '[mock] local base not pushed' }),
+    pushDocs: ({ base }) => Promise.resolve({ kind: 'push_docs', status: 'waiting', pushed: false, findings: [], reason: '[mock] documents not pushed', message: `[mock] the documents' ${base} not pushed` }),
     // a simulated gate is never the owner's own answer, and nothing ships: no guard
     guardShip: () => {},
     // sequences.action_errors: { step: n } fails the first n actions/merges/ships of that step

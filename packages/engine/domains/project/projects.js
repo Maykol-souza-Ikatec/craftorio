@@ -431,14 +431,16 @@ function cleanDocsFolder(v) {
   return parts.some((p) => !p || p === '.' || p === '..' || p.toLowerCase() === '.git') ? null : folder;
 }
 // #259 where the documents live: { mode: 'repo', project, folder } (another existing project), { mode: 'project',
-// folder } (a folder of its own repository other than docs/work); anything else: null (its own docs/work)
+// folder } (a folder of its own repository other than docs/work); anything else: null (its own docs/work).
+// #290 `push: true` (commit and push the documents repository automatically) only in the repo mode, kept only
+// when it is exactly true: off is the default and the product's own repository is never pushed.
 function cleanDocs(v, dir, id) {
   if (!v || typeof v !== 'object') return null;
   const folder = cleanDocsFolder(v.folder);
   if (v.mode === 'repo') {
     const other = String(v.project || '').trim();
     if (!other || other === id || !fs.existsSync(metaFile(dir, other))) return null;
-    return { mode: 'repo', project: other, folder: folder || 'docs/work' };
+    return { mode: 'repo', project: other, folder: folder || 'docs/work', ...(v.push === true ? { push: true } : {}) };
   }
   if (v.mode === 'project' && folder && folder !== 'docs/work') return { mode: 'project', folder };
   return null;

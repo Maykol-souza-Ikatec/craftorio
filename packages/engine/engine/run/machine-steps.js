@@ -6,7 +6,8 @@
 // (`runTestIdsStep`, #246), `type: visual_baselines` (`runVisualBaselinesStep`, #696), `type: check` (`runCheckStep`, the project's rule checks, #404), `type: docs_check`
 // (`runDocsCheckStep`, the docs the issues expect against the diff, #757), `type: record_docs`
 // (`runRecordDocsStep`, a Code & Build run in its work item's docs, #702), `type:
-// workflow` child runs (`runChildWorkflows`, #174), `type: push_base` (`runPushBaseStep`, #861), and the evidence a step leaves (`recordEvidence`, `saveScenarios`). #465: a suite, check or
+// workflow` child runs (`runChildWorkflows`, #174), `type: push_base` (`runPushBaseStep`, #861), `type: push_docs`
+// (`runPushDocsStep`, a separate documents repository pushed after sdlc-record's merge, #290), and the evidence a step leaves (`recordEvidence`, `saveScenarios`). #465: a suite, check or
 // screenshots step emits step.log { step_id, path, command } when its command's log starts (its live
 // terminal follows it); a wait for memory or the suite slot is written to that log as it starts.
 // A `scope: affected` round's selection (and #200's crates first) is run/affected-round.js; a round's log
@@ -562,6 +563,33 @@ const methods = {
     return output;
   },
 
+  // `type: push_docs` (#290, sdlc-record after the record's `merge: local`): pushes the separate documents
+  // repository's local base (the run's worktree.repo / worktree.base) when `push` (a template, sdlc-record:
+  // `{{ inputs.docs_push }}`) says yes, after the content check on the files the record step committed
+  // (ctx.steps[step.from || 'record'].output.files) (packages/engine/engine/docs-push.js, never forced).
+  // Nothing is pushed without inputs.docs_repo (the documents in the product repository: the product is never
+  // pushed) or when the run merged nothing. Never fails the run; a `log` (kind push_docs) carries the message.
+  async runPushDocsStep(step) {
+    const wt = this.worktree;
+    const inputs = this.ctx.inputs || {};
+    const nothing = (message) => ({ kind: 'push_docs', status: 'skipped', pushed: false, findings: [], reason: message, message });
+    let output;
+    if (!String(inputs.docs_repo || '').trim()) output = nothing('Nothing pushed: the documents live in the product repository, which the app never pushes.');
+    else if (!this.ctx.local_merge || !wt?.repo) output = nothing(`Nothing pushed: ${this.machine.simulated ? 'a simulated run merges nothing locally' : 'the run did not merge into the documents repository\'s local base'}.`);
+    else {
+      const push = step.push !== undefined && /^(yes|true|on)$/i.test(render(String(step.push), this.ctx).trim());
+      const files = this.ctx.steps?.[step.from || 'record']?.output?.files || [];
+      try {
+        output = await this.machine.pushDocs({ repo: wt.repo, base: wt.base, files, push });
+      } catch (e) {
+        output = { ...nothing(`Not pushed: ${String(e.message).split('\n')[0]}. The commit stays in the local ${wt.base}.`), status: 'failed' };
+      }
+    }
+    const level = output.pushed || ['waiting', 'skipped'].includes(output.status) ? 'info' : 'warn';
+    this.emitEvent('log', { level, kind: 'push_docs', step_id: step.id, status: output.status, message: output.message });
+    return output;
+  },
+
   // `type: test_ids` (#246): the test ids the E2E step definitions use and the renderer lacks, in the
   // run's checkout (packages/engine/engine/test-ids.js, the rule test/e2e-playwright.test.js uses too), with the
   // project's own folders when the step names them (`steps`, `renderer`: templates, repository-relative).
@@ -656,16 +684,19 @@ const methods = {
     // sdlc-test's own record (`stage:`): the Test stage's status and summary in test.md
     const stage = step.stage ? render(String(step.stage), this.ctx).trim() : '';
     const branch = (step.branch ? render(String(step.branch), this.ctx) : `sdlc-record/${item}-${this.runId}`).trim();
+    // #290 the documents folder of the project (docs-location.js, `intents` in a separate documents repository)
+    const folder = String(inputs.docs_folder || '').trim() || undefined;
+    const where = folder || 'docs/work';
     const skipped = (message) => ({ kind: 'record_docs', status: 'skipped', item, run, commit: null, files: [], problems: [], built: false, message });
     let output;
-    if (this.machine.simulated) output = skipped(stage ? `Simulated: docs/work/${item}/test.md would be set to status ${stage}.` : `Simulated: run ${run || '(none)'} would be recorded in docs/work/${item}/plan.md (Progress) and test.md (evidence).`);
+    if (this.machine.simulated) output = skipped(stage ? `Simulated: ${where}/${item}/test.md would be set to status ${stage}.` : `Simulated: run ${run || '(none)'} would be recorded in ${where}/${item}/plan.md (Progress) and test.md (evidence).`);
     else if (!this.worktree || !this.ctx.worktree_dir) output = skipped('The run has no worktree of its own: nothing is written in the repository folder.');
     else {
       try {
         output = stage
-          ? await recordStage(this.ctx.worktree_dir, { item, status: stage, summary: step.stage_summary ? render(String(step.stage_summary), this.ctx) : '', branch })
+          ? await recordStage(this.ctx.worktree_dir, { item, status: stage, summary: step.stage_summary ? render(String(step.stage_summary), this.ctx) : '', branch, folder })
           : await recordDocs(this.ctx.worktree_dir, {
-            item, run, branch, merged_commit: inputs.merged_commit, pr_url: inputs.pr_url, issues: inputs.issues, evidence: inputs.evidence,
+            item, run, branch, folder, merged_commit: inputs.merged_commit, pr_url: inputs.pr_url, issues: inputs.issues, evidence: inputs.evidence,
             runDir: run ? path.join(path.dirname(this.runDir), run) : null,
           });
       } catch (e) {

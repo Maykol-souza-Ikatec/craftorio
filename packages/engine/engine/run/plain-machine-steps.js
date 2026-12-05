@@ -6,6 +6,7 @@
 // - docs_check (#757): the docs the issues expect that the diff does not touch;
 // - project_map (#372): the project map's facts, validation and save;
 // - push_base (#861): a Local run's push_main, the engine pushes the local base (never fails the run);
+// - push_docs (#290): sdlc-record pushes a separate documents repository when the project allows it (never fails the run);
 // - record_docs (#702): a Code & Build run in its work item's docs;
 // - refactor_proposals (#378): the Refactor proposals workflow's facts, proposals, ranking and filing;
 // - release_notes (#224): the product's changelog section from what the version step read;
@@ -23,6 +24,7 @@ const PLAIN_MACHINE_STEPS = {
   docs_check: 'runDocsCheckStep',
   project_map: 'runProjectMapStep',
   push_base: 'runPushBaseStep',
+  push_docs: 'runPushDocsStep',
   record_docs: 'runRecordDocsStep',
   refactor_proposals: 'runRefactorProposalsStep',
   release_notes: 'runReleaseNotesStep',

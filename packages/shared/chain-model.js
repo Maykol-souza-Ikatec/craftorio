@@ -226,11 +226,13 @@
    * (the run itself, its evidence, merged commit, PR and issues); else null (a failed or stopped run
    * starts nothing, a run without an item chains nothing). The service applies it at the run's start,
    * so it is shown and editable on the Run screen like any chain.
+   * #290 `item`: the work item the engine already found for the run's issue (an item of the documents'
+   * location whose front matter lists it, work-item.js findItemByIssue), used when no plan path is named.
    */
-  function defaultThen({ status, task, issues } = {}) {
+  function defaultThen({ status, task, issues, item: found } = {}) {
     if (status !== 'success') return null;
     const texts = [task, ...(Array.isArray(issues) ? issues : []).map((i) => (plain(i) ? `${i.title || ''}\n${i.body || ''}` : i))];
-    const item = texts.map(planItem).find(Boolean);
+    const item = texts.map(planItem).find(Boolean) || (docModel()?.isItemName(found) ? String(found) : '');
     if (!item) return null;
     return {
       action: 'workflow',

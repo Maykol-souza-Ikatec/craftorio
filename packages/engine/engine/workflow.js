@@ -41,6 +41,7 @@ const {
 } = require('@craftorio/shared/run-progress-model');
 const { ending } = require('@craftorio/shared/default-workflow');
 const chain = require('@craftorio/shared/chain-model');
+const { DOCS_FOLDER, findItemByIssue } = require('./work-item'); // #290
 const Language = require('@craftorio/shared/language');
 const orchestratorChoice = require('./run/orchestrator-choice');
 const { BUNDLED_SKILLS, methods: sessionsMethods } = require('./run/sessions');
@@ -125,12 +126,14 @@ const thenWithRetrospective = (then, inputs) => (!then && [true, 'true'].include
   ? chain.normalizeThen({ action: 'workflow', workflow: 'retrospective.yaml', map: { run_id: '@run' } })
   : then);
 // #702: a Code & Build run (its workflow declares `evidence`) whose issue names docs/work/<item>/plan.md
-// chains sdlc-record (chain-model defaultThen), unless it was started with a then (Nothing included)
-const sdlcRecordThen = (wf, given, inputs, issues) => (wf.outputs?.evidence && given == null
-  ? chain.normalizeThen(chain.defaultThen({ status: 'success', task: inputs.task, issues: issues || [] })) : null);
+// chains sdlc-record (chain-model defaultThen), unless it was started with a then (Nothing included);
+// #290 or whose issue an item of the project's documents repository (`docs`) lists in its front matter
+const itemOfIssues = (docs, issues) => (docs ? (issues || []).map((i) => findItemByIssue(docs.repo, i, docs.folder)).find(Boolean) || '' : '');
+const sdlcRecordThen = (wf, given, inputs, issues, docs) => (wf.outputs?.evidence && given == null
+  ? chain.normalizeThen(chain.defaultThen({ status: 'success', task: inputs.task, issues: issues || [], item: itemOfIssues(docs, issues) })) : null);
 // the then a run starts with: the given one, the retrospective (#631), else sdlc-record's default (#702);
 // a run with `retrospective: true` chains the retrospective, not sdlc-record (record it by hand then)
-const startThen = (run, given) => thenWithRetrospective(run.then, run.inputs) || sdlcRecordThen(run.wf, given, run.inputs, run.issues);
+const startThen = (run, given) => thenWithRetrospective(run.then, run.inputs) || sdlcRecordThen(run.wf, given, run.inputs, run.issues, run.docs);
 // #396: the failures of the suite steps that ended red, with their class (in or outside the change)
 const testedFailures = (steps) => Object.entries(steps)
   .filter(([, s]) => s?.output?.kind === 'suite' && s.output.status === 'fail')
@@ -216,7 +219,7 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
   //   its own id at its last finished turn (packages/engine/engine/run/resume.js seedRecovery); not a resume
   // orchestrator, bundledWorkflow (#97): settings.orchestratorProvider and whether the file is a bundled
   //   default (undefined = by the workflow's name); a resumed/recovered run keeps its recorded one (run/orchestrator-choice.js).
-  constructor(/** @type {import('../../shared/types').RunOptions} */ { file, inputs, mock, runsDir, skillsDirs, budget, prices, projectId, issues, issue, resume, recover, worktreesDir, mockSequences, notices, stopProcesses, probe, actionsQuota, peerSessions, idleWarnMs, serverForegroundMs, personas, localPreview, attachments, then, from, parent, startChild, memoryGuard, agentOverrides, ownerCopy, fallbacks, accounts, accountCooldownMs, models, nightLimits, testWorkers, machine, architectureOracle, refactorPriorityOptions, language, ignoreInstallScripts, orchestrator, bundledWorkflow }) {
+  constructor(/** @type {import('../../shared/types').RunOptions} */ { file, inputs, mock, runsDir, skillsDirs, budget, prices, projectId, issues, issue, resume, recover, worktreesDir, mockSequences, notices, stopProcesses, probe, actionsQuota, peerSessions, idleWarnMs, serverForegroundMs, personas, localPreview, attachments, then, from, parent, startChild, memoryGuard, agentOverrides, ownerCopy, fallbacks, accounts, accountCooldownMs, models, nightLimits, testWorkers, machine, architectureOracle, refactorPriorityOptions, language, ignoreInstallScripts, orchestrator, bundledWorkflow, docs }) {
     super();
     refreshWindowsPath(); // actions (e.g. gh pr merge) need the refreshed PATH
     this.file = file;
@@ -236,6 +239,8 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
     this.projectId = projectId || null;
     this.ignoreInstallScripts = ignoreInstallScripts !== false; // #472: the cache install runs with --ignore-scripts; #166: on unless false
     this.issues = issues?.length ? issues : issue ? [issue] : null;
+    // #290 the project's separate documents repository ({ repo, folder }), where the item of the run's issue is found
+    this.docs = docs?.repo ? { repo: String(docs.repo), folder: String(docs.folder || DOCS_FOLDER) } : null;
     this.then = chain.normalizeThen(then);
     const pipeline = chain.normalizePipeline(from?.pipeline);
     this.from = from?.run_id ? { run_id: String(from.run_id), workflow: from.workflow ? String(from.workflow) : undefined, ...(pipeline ? { pipeline } : {}) } : null;
