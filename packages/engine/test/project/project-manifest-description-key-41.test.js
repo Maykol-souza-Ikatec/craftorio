@@ -17,14 +17,14 @@ test('#41 an entry without description_key has none', () => {
   assert.equal('description_key' in m.workflows[0], false);
 });
 
-test("#41 this repository's hero entries name catalog keys that exist in both languages", () => {
+// #306 the repository's own hero entries are gone (bundled workflows only): any entry that still names a
+// description_key names one that exists in both languages.
+test("#41 this repository's entries with a description_key name catalog keys that exist in both languages", () => {
   const root = path.join(__dirname, '..', '..', '..', '..');
   const m = parseManifest(fs.readFileSync(path.join(root, '.craftorio', 'project.yaml'), 'utf8'));
   const en = JSON.parse(fs.readFileSync(path.join(root, 'packages', 'shared', 'i18n', 'en.json'), 'utf8'));
   const pt = JSON.parse(fs.readFileSync(path.join(root, 'packages', 'shared', 'i18n', 'pt-BR.json'), 'utf8'));
-  const heroes = m.workflows.filter((w) => /hero/.test(w.name));
-  assert.equal(heroes.length, 2);
-  for (const w of heroes) {
+  for (const w of m.workflows.filter((e) => e.description_key)) {
     assert.equal(en[w.description_key], w.description);
     assert.ok(pt[w.description_key] && pt[w.description_key] !== w.description);
   }

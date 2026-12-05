@@ -2,8 +2,7 @@
 
 A small issue without screens skips the warm-up, the screenshots, the build and the evidence; the `route` and `complexity` inputs and the `light_path` filter.
 
-- **Inputs** (`workflows/feature.yaml`, `.craftorio/workflows/ai-development-local-hero.yaml` and
-  `-remote-hero.yaml`, group How it runs): `route` (`auto` by default, `full`, `light`) and `complexity`
+- **Inputs** (`workflows/feature.yaml`, group How it runs): `route` (`auto` by default, `full`, `light`) and `complexity`
   (a number; `0`: unknown). The input is named `route`, not `path`: an input named like /path|dir/ is
   filled with the project folder and drawn as a folder picker.
 - **Complexity from the backlog**: `runInputs` (`packages/engine/domains/backlog/backlog.js`) fills

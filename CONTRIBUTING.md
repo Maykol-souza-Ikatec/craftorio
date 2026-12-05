@@ -48,8 +48,9 @@ Read when running from source; the packaged app ignores the ones marked "source 
 
 ## Running the app on this repository
 
-`main` is protected and only the maintainer merges. On your own clone, use the
-`ai-development-remote-hero` workflow: it pushes the run's branch, opens a pull request and waits in the
+`main` is protected and only the maintainer merges. This repository runs on the bundled workflows
+only (#306): on your own clone, use `feature` in Remote mode: it pushes the run's branch, opens a pull
+request and waits in the
 PR monitor (CI, review, conflicts, comments) while the maintainer reviews it. There is no Approve:
 the run ends by itself when the pull request merges, and fails if it is closed without merging.
 
@@ -65,9 +66,11 @@ reviewer. A fix that pushes nothing stops at a gate that says why. A run takes a
 then asks you before each one; the card shows the tokens each round spent.
 
 1. Add your clone as a project in the app. The repository's manifest (`.craftorio/project.yaml`)
-   names `ai-development-remote-hero` as the project's default workflow and as the workflow of a
-   Feature: the import sets both, nothing to configure by hand.
-2. On the Workflows screen, accept `ai-development-remote-hero`. Accept it again whenever the file changes.
+   names `feature` as the project's default workflow and as the workflow of a Feature, with this
+   repository's commands and folders: the import sets both. It declares no workflow of its own, so
+   there is nothing to accept on the Workflows screen.
+2. On the project's page, set its Feature workflow's mode to Remote (the manifest's Local mode is the
+   maintainer's: it merges into the local `main`).
 3. Plan it from the Backlog or the Roadmap. The Start drawer lists the workspace's workflows only.
 
 A bug fix lands here through the manifest's Fix workflow: `fix` in Remote mode, which pushes a

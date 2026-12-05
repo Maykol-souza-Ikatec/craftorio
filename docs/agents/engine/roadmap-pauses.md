@@ -45,7 +45,7 @@ stage is current.
 
 ## An item that waits for its PR's merge (#797)
 
-A run that waits for a PR it did not merge itself (`ai-development-remote-hero` waits in its
+A run that waits for a PR it did not merge itself (`feature` in Remote mode waits in its
 `pr_monitor` step since #809, `pr_review` gate in older runs; the merge happens on the platform) is no
 failure: its item is `waiting_merge` (derived in `roadmap-status.js`, never stored), with `error: null`
 and `pr: { number, url, state, detail, checkedAt }`; a run in the monitor adds its last card (`ci`,

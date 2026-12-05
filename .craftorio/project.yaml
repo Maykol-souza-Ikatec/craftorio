@@ -1,13 +1,12 @@
 # The workflows this repository is developed with (#485, docs/agents/engine.md "Repository workflows").
-# A bundled workflow by name; the repository's own copy by file (under .craftorio/workflows/), which
-# the owner accepts per commit on the Workflows screen. The owner's per-agent model choices stay in
-# the workspace (workflows/<name>.yaml there), never here.
+# #306 (owner, 2026-12-05): bundled workflows only, by name; no copy of its own (a `file:` entry under
+# .craftorio/workflows/ would ask to be accepted per commit on the Workflows screen). The owner's
+# per-agent model choices stay in the workspace (workflows/<name>.yaml there), never here.
 # #790 `default`: the project's default development workflow (a clone takes it). #791 `kinds`: the
 # workflow of each kind of issue; `fix` in Remote mode because `main` is protected (a pull request).
 # Owner, 2026-12-03: features run on the bundled `feature` workflow, to try and improve the default other
 # people use: Local mode, merged into the local main and NOT pushed (push_after_merge: no; the owner pushes).
-# This repository's folders and commands go in as the kind's inputs. The repository's own heroes stay
-# listed, not the default.
+# This repository's folders and commands go in as the kind's inputs.
 # #46 `products`: what is released apart, each with its own version, changelog and tag (docs/features/release.md).
 version: 1
 requires: ">=1.0"
@@ -51,13 +50,3 @@ workflows:
   - name: release
     category: release
     description: Tag and publish a release
-  - name: ai-development-local-hero
-    file: workflows/ai-development-local-hero.yaml
-    category: solo
-    description: This repository's own copy of the solo flow
-    description_key: workflow_texts.ai_development_local_hero_manifest_description
-  - name: ai-development-remote-hero
-    file: workflows/ai-development-remote-hero.yaml
-    category: solo
-    description: The solo flow for contributors, ending in a pull request the maintainer merges
-    description_key: workflow_texts.ai_development_remote_hero_manifest_description

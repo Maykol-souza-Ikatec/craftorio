@@ -475,8 +475,8 @@ how to report a vulnerability is in [SECURITY.md](SECURITY.md).
   label, or sync the backlog first. When the sync cannot read the
   authors, it records why in the synced backlog (`authorsError`) and keeps each issue's last known author; an issue never
   seen before stays unknown, so it waits for you.
-- **The secret scan does not find every secret.** Feature, Fix, Release and this repository's own
-  workflows run gitleaks on the commits a run made, before the review (Release: before Ship). It
+- **The secret scan does not find every secret.** Feature, Fix and Release run
+  gitleaks on the commits a run made, before the review (Release: before Ship). It
   knows patterns: a password in plain words, an encoded or split value, a merge commit's own changes
   and what is committed after the scan (the test writer, a merge conflict) can pass. Without
   gitleaks, or turned off, the run says "secrets not scanned". It hides values from the records; a
@@ -1514,9 +1514,9 @@ The manifest's `kinds` map names the workflow, and the inputs, of each kind of i
 import saves on the project and the project's page lets you change (its Feature and Fix workflows):
 
 ```yaml
-default: ai-development-remote-hero
+default: feature
 kinds:
-  feature: { name: ai-development-remote-hero }
+  feature: { name: feature, mode: local }
   fix: { name: fix, mode: remote }
 ```
 

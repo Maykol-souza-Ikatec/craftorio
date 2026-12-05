@@ -14,9 +14,9 @@ The manifest's `kinds` map names the workflow, and the inputs, of each kind of i
 import saves on the project and the project's page lets you change (its Feature and Fix workflows):
 
 ```yaml
-default: ai-development-remote-hero
+default: feature
 kinds:
-  feature: { name: ai-development-remote-hero }
+  feature: { name: feature, mode: local }
   fix: { name: fix, mode: remote }
 ```
 
