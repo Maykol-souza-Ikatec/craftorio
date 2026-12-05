@@ -33,6 +33,9 @@ const CARD_ONLY = ['display', 'display_key', 'transitions'];
 // a step with no type reads as an agent step, as the engine reads it.
 const isDefault = (k, v) => k === 'type' && v === 'agent';
 const compactStep = (step) => Object.fromEntries(Object.entries(step || {}).filter(([k, v]) => !CARD_ONLY.includes(k) && !isDefault(k, v) && v != null && v !== false && !(Array.isArray(v) && !v.length)));
+// Drops an input's `required: false` and `default: ""` (#277: the issue_type input pushed the list over MAX_CHARS
+// again): an absent field reads the same (packages/engine/engine/run/setup.js checks `def.required`).
+const compactInputs = (inputs) => Object.fromEntries(Object.entries(inputs || {}).map(([k, v]) => [k, Object.fromEntries(Object.entries(v).filter(([f, x]) => !(f === 'required' && x === false) && !(f === 'default' && x === '')))]));
 
 /** The tools over a service ctx (packages/engine/service/index.js): [{ name, description, inputSchema, run(args) }]. */
 function supervisorTools(ctx) {
@@ -59,7 +62,7 @@ function supervisorTools(ctx) {
       // Nor the agents' display, max_context and isolated, nor the steps' display_key (#197: sync-fork.yaml pushed
       // them over again): fields the description does not name; read_workflow has them.
       run: () => JSON.stringify(ctx.listWorkflows().map(({ file, origin, name, version, description, category, tags, inputs, outputs, agents: a, steps }) => (
-        { file, origin, name, version, description, category, tags, inputs: withoutUi(inputs, 'label', 'options', 'description', 'group', 'show_if'), outputs: withoutUi(outputs, 'value'), agents: withoutUi(a, 'color', 'display', 'isolated', 'max_context', 'runs_on'), steps: (steps || []).map(compactStep) }))),
+        { file, origin, name, version, description, category, tags, inputs: compactInputs(withoutUi(inputs,'label', 'options', 'description', 'group', 'show_if')), outputs: withoutUi(outputs, 'value'), agents: withoutUi(a, 'color', 'display', 'isolated', 'max_context', 'runs_on'), steps: (steps || []).map(compactStep) }))),
     },
     {
       name: 'read_workflow',
