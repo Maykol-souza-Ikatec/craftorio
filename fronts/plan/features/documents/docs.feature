@@ -190,3 +190,35 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     Then the writer drafts the intent with the section "Problem"
     When I open "Documents" in the sidebar
     Then the new item "Keyboard shortcuts" is listed with today's date
+
+  # #308: the repository's .craftorio/project.yaml names where its documents live (docs: { repo, folder }); when that
+  # repository is not a project of the workspace, the Documents screen says so and offers to add it (projects:create
+  # { repo }), which clones and links it (push off by default), and the screen lists its items, never the old docs/work/
+  # of the project's own repository as if it were the documents. Project Settings > Documents says where the location
+  # came from. No network: the documents repository is a local git repository named by its file:// URL (as
+  # onboarding.feature imports one), and the unreachable one a file:// URL of a folder that does not exist.
+  @screen-documents @issue-308
+  Scenario: A project whose manifest keeps its documents in a repository not in the workspace offers to add it, and one click shows that repository's items
+    Given the app is open
+    And the demo project's repository has the item "Archive old runs" with an accepted intent
+    And the demo project's manifest keeps its documents in the folder "intents" of the repository "craftorio-docs", not in the workspace, which has the item "Export runs as CSV"
+    When I open "Documents" in the sidebar
+    Then the Documents screen says the documents of "demo-app" live in "craftorio-docs" and offers "Add craftorio-docs"
+    And the item "Archive old runs" is not listed
+    When I choose "Add craftorio-docs" on the Documents screen
+    Then the item "Export runs as CSV" shows the stages "Plan ✓"
+    And the item "Archive old runs" is not listed
+    When I open "Projects" in the sidebar
+    And I open the settings of the project "demo-app" from the Projects screen
+    And I open the "Documents" section of the project settings
+    Then the project settings say the documents' location comes "from the repository's manifest"
+    And the project settings show "Commit and push automatically" turned off
+
+  @screen-documents @issue-308
+  Scenario: A documents repository the manifest names that cannot be reached is not added, and the screen says why
+    Given the app is open
+    And the demo project's manifest keeps its documents in the repository "craftorio-docs", which cannot be reached
+    When I open "Documents" in the sidebar
+    Then the Documents screen says the documents of "demo-app" live in "craftorio-docs" and offers "Add craftorio-docs"
+    When I choose "Add craftorio-docs" on the Documents screen
+    Then the Documents screen says why it cannot add "craftorio-docs" and nothing was added

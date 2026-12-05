@@ -32,9 +32,11 @@
 
 const fs = require('fs');
 const path = require('path');
+const { pathToFileURL } = require('url');
 const { execFileSync } = require('child_process');
 const { expect } = require('@playwright/test');
 const { Given, When, Then } = require('../../../../features/steps/fixtures');
+const { projectSettings, revealInProjectSettings } = require('../../../../features/support/project-page');
 // a size off by a pixel or two still matches the baseline (features/support/baseline-size.js)
 const { fitToBaseline } = require('../../../../features/support/baseline-size');
 
@@ -793,6 +795,98 @@ Then('the new item {string} is listed with today\'s date', async ({ e2e }, title
   expect(today, `the folder "${folder}" carries today's date`).toContain(`${m[1]}-${m[2]}-${m[3]}`);
   await expect(row.getByTestId('docs-item-title')).not.toContainText(anyDate);
   await expect(row.getByTestId('docs-item-date')).toHaveText(new RegExp(`^\\s*${Number(m[2])}/${Number(m[3])}/${m[1]}\\s*$`));
+});
+
+// ---- #308: the documents repository the manifest names, not a project of the workspace ------------------------
+// The demo project's .craftorio/project.yaml says `docs: { repo, folder }`. Without network the repository is a
+// local git repository under the scenario's scratch folder named by its file:// URL (as onboarding.steps.js imports
+// one: git ls-remote and git clone accept it, no provider check); the unreachable one is the file:// URL of a folder
+// that does not exist (git ls-remote fails as for a repository with no access). The engine is assumed to accept any
+// git URL in `docs.repo` as it accepts an owner/name, and to name the repository by its last path segment.
+// Assumes these data-testids (the developer adds them):
+//   docs-missing-repo      the Documents screen's notice "<project>'s documents live in <repo>", shown instead of the
+//                          items while the manifest's repository is not a project of the workspace
+//   docs-add-repo          its button "Add <repo name>" (clones it with projects:create { repo }, links it with
+//                          push off); the notice goes away and the list shows that repository's items
+//   docs-add-repo-error    next to it, why it could not add it (no access, offline); nothing else changes
+// Project Settings > Documents shows "from the repository's manifest" next to the location (project-docs).
+
+const missingRepo = (page) => page.getByTestId('docs-missing-repo');
+const ADD_TIMEOUT = 45000; // the access check (git ls-remote) and a local clone, as onboarding.steps.js's IMPORT_TIMEOUT
+
+function writeManifest(e2e, docs) {
+  const folder = demoFolder(e2e);
+  if (!fs.existsSync(path.join(folder, '.git'))) git(e2e, folder, ['init', '-q', '-b', 'main']);
+  fs.mkdirSync(path.join(folder, '.craftorio'), { recursive: true });
+  const lines = ['version: 1', 'docs:', `  repo: ${JSON.stringify(docs.repo)}`, ...(docs.folder ? [`  folder: ${docs.folder}`] : []), ''];
+  fs.writeFileSync(path.join(folder, '.craftorio', 'project.yaml'), lines.join('\n'));
+  git(e2e, folder, ['add', '-A']);
+  git(e2e, folder, ['commit', '-q', '-m', 'Keep the documents in their own repository']);
+}
+
+Given('the demo project\'s manifest keeps its documents in the folder {string} of the repository {string}, not in the workspace, which has the item {string}', async ({ e2e }, docsFolder, name, title) => {
+  const repo = path.join(e2e.scratch, 'folders', name);
+  const slug = slugOf(title);
+  const dir = path.join(repo, docsFolder, slug);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(repo, 'README.md'), `# ${name}\n`);
+  fs.writeFileSync(path.join(dir, 'intent.md'), intentMd(slug, title, 'en'));
+  fs.writeFileSync(path.join(dir, 'intent.pt-BR.md'), intentMd(slug, title, 'pt-BR'));
+  git(e2e, repo, ['init', '-q', '-b', 'main']);
+  git(e2e, repo, ['add', '-A']);
+  git(e2e, repo, ['commit', '-q', '-m', `Accept the intent of ${title}`]);
+  writeManifest(e2e, { repo: pathToFileURL(repo).href, folder: docsFolder });
+});
+
+Given('the demo project\'s manifest keeps its documents in the repository {string}, which cannot be reached', async ({ e2e }, name) => {
+  const repo = path.join(e2e.scratch, 'folders', 'missing', name);
+  expect(fs.existsSync(repo), 'the unreachable repository has no folder').toBe(false);
+  writeManifest(e2e, { repo: pathToFileURL(repo).href, folder: 'intents' });
+});
+
+Then('the Documents screen says the documents of {string} live in {string} and offers {string}', async ({ e2e }, project, repo, action) => {
+  const notice = missingRepo(e2e.window);
+  await expect(notice).toBeVisible({ timeout: RUN_TIMEOUT });
+  await expect(notice).toContainText(new RegExp(`${escapeRe(project)}.{0,4}s documents live in .*${escapeRe(repo)}`));
+  const add = notice.getByTestId('docs-add-repo');
+  await expect(add).toHaveAccessibleName(action);
+  await expect(add).toBeEnabled();
+  await expect(notice.getByTestId('docs-add-repo-error')).toHaveCount(0);
+});
+
+When('I choose {string} on the Documents screen', async ({ e2e }, action) => {
+  const add = missingRepo(e2e.window).getByTestId('docs-add-repo');
+  await expect(add).toHaveAccessibleName(action);
+  e2e.docsReposBefore = reposOf(e2e);
+  await add.click();
+});
+
+// the clone folders of the workspace (<workspace>/repos), to tell that a failed add cloned nothing
+function reposOf(e2e) {
+  const repos = path.join(e2e.scratch, 'workspace', 'repos');
+  return fs.existsSync(repos) ? fs.readdirSync(repos).sort() : [];
+}
+
+Then('the Documents screen says why it cannot add {string} and nothing was added', async ({ e2e }, repo) => {
+  const notice = missingRepo(e2e.window);
+  const error = notice.getByTestId('docs-add-repo-error');
+  await expect(error).toBeVisible({ timeout: ADD_TIMEOUT });
+  // the reason in words: no access, or the repository cannot be reached (offline, not found)
+  await expect(error).toContainText(/access|reach|offline|not found|does not exist/i);
+  await expect(notice).toContainText(repo);
+  await expect(notice.getByTestId('docs-add-repo')).toBeVisible();
+  expect(reposOf(e2e), 'no repository was cloned into the workspace').toEqual(e2e.docsReposBefore);
+  await expect(e2e.window.getByTestId('docs-item')).toHaveCount(0);
+});
+
+Then('the item {string} is not listed', async ({ e2e }, title) => {
+  await expect(item(e2e.window, title)).toHaveCount(0, { timeout: ADD_TIMEOUT });
+});
+
+Then('the project settings say the documents\' location comes {string}', async ({ e2e }, origin) => {
+  const where = projectSettings(e2e.window).getByTestId('project-docs');
+  await revealInProjectSettings(e2e.window, where, RUN_TIMEOUT);
+  await expect(projectSettings(e2e.window).getByText(origin).filter({ visible: true }).first()).toBeVisible({ timeout: RUN_TIMEOUT });
 });
 
 const SDLC_NAMES = ['Plan', 'Design', 'Build', 'Test', 'Deploy', 'Maintain'];
