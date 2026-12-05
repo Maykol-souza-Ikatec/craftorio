@@ -58,7 +58,7 @@ function projectOfRepo(projectsDir, repo, selfId) {
  */
 function manifestLocation(projectsDir, project) {
   if (!project.folder) return null;
-  const docs = /** @type {any} */ (readManifest(project.folder)).docs;
+  const docs = readManifest(project.folder).docs;
   if (!docs) return null;
   const base = { folder: docs.folder, push: false, source: 'manifest' };
   if (!docs.repo) return { mode: 'project', repo: project.folder, docsProjectId: null, separate: false, ...base };
