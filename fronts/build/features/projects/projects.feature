@@ -121,15 +121,25 @@ Feature: Projects, a screen of the menu with a page per project
   # a switch not offered, the public-repository warning: no existing phrase says them) and +3 existing definitions
   # this suite did not use yet (from: a switch shown turned on/off, turn on a switch, save the settings, reload
   # the app; the reload is what proves the switch was saved). Scenarios stay 8: this scenario was extended, none added.
-  # #278: the Workflows section also lists the 11 issue types, each with the workflow it runs (the demo project
-  # sets none and its repository has no manifest, so the bundled defaults): feat → feature, fix → fix, refactor →
-  # refactor, docs → write-doc; perf's bundled perf workflow is not installed, so it shows its fallback feature,
-  # and revert's shows fix. A type's workflow is editable there, an unsaved change until Save, which Discard puts back.
-  # Assumption: the type list sits next to the kind rows (Feature, Fix, Release, CI keep their tiles).
-  # Budget (e2e-suites.json, build/projects): stepDefinitions raised 75 -> 77 for #278: +2 new phrases (the types'
-  # list with their workflows, choosing a type's workflow); the kind rows' tile steps do not fit a per-type select.
-  @issue-741 @issue-267 @issue-290 @issue-278
-  Scenario: Edit on a project card opens the project's settings in sections, and a workflow picked there stays unsaved until Discard puts it back, and documents kept in another project's repository can be pushed automatically
+  # #278: the Workflows section lists the 11 issue types, each with the workflow it runs (the demo project sets none
+  # and its repository has no manifest, so the bundled defaults): feat → feature, fix → fix, refactor → refactor,
+  # docs → write-doc; perf's bundled perf workflow is not installed, so it runs its fallback feature. A type's
+  # workflow is editable there, an unsaved change until Save, which Discard puts back. #291 (below) replaced #278's
+  # list rows with the per-type table: its checks now go through the table's steps, and #278's two phrases (the
+  # types' list as a table, choosing a type's workflow) are gone (budget 77 on main -> 78 with #291's phrases).
+  # #291 (spec R14): the Workflows section's Feature and Fix rows gave way to "Workflow per issue type", a row per
+  # issue type (feat … revert) with its workflow, a badge (default, adjusted, from the repository, or coming soon
+  # · uses feature when the default workflow is not installed yet: perf, style, test, deps, ci, chore and revert),
+  # its mode and what it proves; filters All / Adjusted / Not installed yet and Restore defaults. The Release and CI
+  # rows stay below. A type's pick is an unsaved change until Save (Discard puts it back), kept after a reload;
+  # Restore defaults and Save bring the defaults back. The pick reuses "I pick … for the … workflow" (a type with
+  # no tiles row of its own picks its row's workflow), which the Feature tiles pick used.
+  # Budget (build/projects): stepDefinitions raised 75 -> 78 for #291, the suite was at its limit: +4 phrases no
+  # existing one says (the issue types listed, a type's workflow and badge, the filter, Restore defaults), -1 the
+  # Feature row's "shows … for Mode" (the Feature row is gone); the 4-row phrase became a 2-row one (net 0).
+  # Scenarios stay 8: this scenario was extended, none added.
+  @issue-741 @issue-267 @issue-290 @issue-278 @issue-291
+  Scenario: Edit on a project card opens the project's settings in sections, a workflow per issue type picked there stays unsaved until Discard puts it back and is kept once saved until the defaults are restored, and documents kept in another project's repository can be pushed automatically
     Given the app is open
     And the workspace has a second project "team-docs" whose repository is public
     When I open "Projects" in the sidebar
@@ -139,28 +149,22 @@ Feature: Projects, a screen of the menu with a page per project
     And the project settings list the sections "Workflows", "Workflow parameters", "Documents", "General" and "Advanced" on the left, each with a summary
     And the project settings have no unsaved changes
     When I open the "Workflows" section of the project settings
-    Then the project settings' Workflows section has a row for "Feature", "Fix", "Release" and "CI"
-    When I pick "Remote PR · E2E first" for the "Feature" workflow in the project settings
-    Then the "Feature" workflow row of the project settings shows "Remote (pull request)" for "Mode"
-    And the project settings' save bar lists the unsaved change "Feature"
+    Then the project settings list a workflow for the issue types "feat, fix, perf, refactor, style, test, docs, build, ci, chore, revert"
+    And the issue type "feat" shows the workflow "feature" badged "default", with its mode and what it proves
+    And the issue type "fix" shows the workflow "fix" badged "default", with its mode and what it proves
+    And the issue type "refactor" shows the workflow "refactor" badged "default", with its mode and what it proves
+    And the issue type "docs" shows the workflow "write-doc" badged "default", with its mode and what it proves
+    And the issue type "perf" shows the workflow "perf" badged "coming soon", with its mode and what it proves
+    And the project settings' Workflows section has a row for "Release" and "CI"
+    When I filter the issue types of the project settings by "Not installed yet"
+    Then the project settings list a workflow for the issue types "perf, style, test, build, ci, chore, revert"
+    When I filter the issue types of the project settings by "All"
+    And I pick "fix" for the "revert" workflow in the project settings
+    Then the project settings' save bar lists the unsaved change "revert"
     When I discard the project settings' changes
     Then the project settings have no unsaved changes
-    And the project settings' Workflows section lists each issue type with its workflow
-      | type     | workflow  |
-      | feat     | feature   |
-      | fix      | fix       |
-      | refactor | refactor  |
-      | docs     | write-doc |
-      | perf     | feature   |
-      | revert   | fix       |
-    When I choose the workflow "Fix" for the issue type "docs" in the project settings
-    Then the project settings' save bar lists the unsaved change "docs"
-    When I discard the project settings' changes
-    Then the project settings have no unsaved changes
-    And the project settings' Workflows section lists each issue type with its workflow
-      | type | workflow  |
-      | docs | write-doc |
-    When I open the "Documents" section of the project settings
+    When I pick "fix" for the "revert" workflow in the project settings
+    And I open the "Documents" section of the project settings
     Then the project settings do not offer "Commit and push automatically"
     When I keep the project's documents in the repository of "team-docs"
     Then the project settings show "Commit and push automatically" turned off
@@ -172,6 +176,15 @@ Feature: Projects, a screen of the menu with a page per project
     And I open the settings of the project "demo-app" from the Projects screen
     And I open the "Documents" section of the project settings
     Then the project settings show "Commit and push automatically" turned on
+    When I open the "Workflows" section of the project settings
+    Then the issue type "revert" shows the workflow "fix" badged "adjusted", with its mode and what it proves
+    When I filter the issue types of the project settings by "Adjusted"
+    Then the project settings list a workflow for the issue types "revert"
+    When I filter the issue types of the project settings by "All"
+    And I restore the default workflows of the issue types in the project settings
+    And I save the project settings
+    Then the issue type "revert" shows the workflow "revert" badged "coming soon", with its mode and what it proves
+    And the issue type "feat" shows the workflow "feature" badged "default", with its mode and what it proves
 
   # #267: the Workflow parameters section, one tab per kind, lists the kind's workflow inputs marked `project: true`
   # in the YAML (enums as tiles), each saying where its value comes from (the workflow's default here: the demo

@@ -19,7 +19,9 @@
 //   workflows, params, documents, general, advanced (the same contract as the unit tests,
 //   fronts/analyser/test/project-settings-sections-267.test.js); it holds the label and a summary of what the
 //   section has chosen; the open one has aria-current="page" (or aria-selected="true");
-// - Workflows: a row per kind, data-testid="settings-workflow-row-<kind>" (feature, fix, release, ci), its
+// - Workflows (#291: the Feature and Fix rows gave way to the "Workflow per issue type" table, see the #291
+//   section at the end; the Release and CI rows stay below it): a row per kind,
+//   data-testid="settings-workflow-row-<kind>" (release, ci; feature and fix before #291), its
 //   choices tiles as in the new-project wizard's step 3 (role="button" with aria-pressed, or role="radio" with
 //   aria-checked, named by the choice's label, e.g. "Remote PR · E2E first"); the workflow parameters the picked
 //   tile sets are shown under the row (their labels and values as text, e.g. "Mode" … "Remote (pull request)");
@@ -36,7 +38,7 @@
 const { expect } = require('@playwright/test');
 const { Then, When } = require('../../../../features/steps/fixtures');
 const { projectSettings, revealInProjectSettings } = require('../../../../features/support/project-page');
-const { fileOf } = require('../../../../features/support/workflows');
+const { ISSUE_TYPES, typeList, expectWorkflow, pickWorkflow, expectBadge } = require('../../../../features/support/issue-types');
 
 const LOAD_TIMEOUT = 30000;
 const visible = (locator) => locator.filter({ visible: true });
@@ -51,6 +53,8 @@ const sectionItems = (page) => settings(page).getByTestId(/^project-settings-nav
 const saveBar = (page) => visible(settings(page).getByTestId('project-settings-savebar'));
 const workflowRow = (page, kind) => settings(page).getByTestId(`settings-workflow-row-${slug(kind)}`);
 const param = (page, key) => settings(page).getByTestId(`workflow-param-${key}`);
+const typeTable = (page) => settings(page).getByTestId('settings-type-table');
+const typeSelect = (page, type) => settings(page).getByTestId(`settings-type-workflow-${type}`);
 // a tile (or a radio) of a row or a parameter, named by its label (a tile may add a description after it, and a
 // workflow tile splits "Title · text" into two spans, its tooltip (title) holding the whole label)
 const choice = (scope, label) => {
@@ -131,17 +135,29 @@ When('I open the {string} section of the project settings', async ({ e2e }, labe
   await expect.poll(() => item.evaluate(isOpen), { message: `the section "${label}" is open`, timeout: LOAD_TIMEOUT }).toBe(true);
 });
 
-Then("the project settings' Workflows section has a row for {string}, {string}, {string} and {string}", async ({ e2e }, a, b, c, d) => {
-  for (const kind of [a, b, c, d]) {
+// #291: the Feature and Fix rows gave way to the table of the issue types; the Release and CI process stays below it
+Then("the project settings' Workflows section has a row for {string} and {string}", async ({ e2e }, a, b) => {
+  for (const kind of [a, b]) {
     const row = workflowRow(e2e.window, kind);
     await expect(row, `the Workflows row of "${kind}"`).toBeVisible({ timeout: LOAD_TIMEOUT });
     await expect(row).toContainText(kind);
   }
 });
 
-// remembers the tile picked before, which a Discard puts back ("the project settings have no unsaved changes")
+// remembers the tile picked before, which a Discard puts back ("the project settings have no unsaved changes").
+// #291: a kind with no tiles row of its own that is an issue type ("revert") picks the workflow of that type's
+// row in the "Workflow per issue type" table (its select, settings-type-workflow-<type>)
 When('I pick {string} for the {string} workflow in the project settings', async ({ e2e }, label, kind) => {
   const row = workflowRow(e2e.window, kind);
+  if (ISSUE_TYPES.includes(kind) && !(await row.count())) {
+    const select = typeSelect(e2e.window, kind);
+    await expect(select, `the workflow of the issue type "${kind}"`).toBeVisible({ timeout: LOAD_TIMEOUT });
+    const before = await select.inputValue();
+    const value = await pickWorkflow(select, label, LOAD_TIMEOUT);
+    await expect(select).toHaveValue(value);
+    e2e.projectSettingsPicks = { ...(e2e.projectSettingsPicks || {}), [kind]: { label, before, value, type: true } };
+    return;
+  }
   await expect(row).toBeVisible({ timeout: LOAD_TIMEOUT });
   const picked = row.locator('[aria-pressed="true"], [aria-checked="true"]');
   const before = (await picked.count())
@@ -173,7 +189,12 @@ Then('the project settings have no unsaved changes', async ({ e2e }) => {
   const page = e2e.window;
   await expect(settings(page)).toBeVisible({ timeout: LOAD_TIMEOUT });
   await expect(saveBar(page)).toHaveCount(0, { timeout: LOAD_TIMEOUT });
-  for (const [kind, { label, before }] of Object.entries(e2e.projectSettingsPicks || {})) {
+  for (const [kind, { label, before, value, type }] of Object.entries(e2e.projectSettingsPicks || {})) {
+    if (type) {
+      // an issue type's select shows its earlier workflow again
+      if (before !== value) await expect(typeSelect(page, kind), `the issue type "${kind}" shows its earlier workflow again`).toHaveValue(before, { timeout: LOAD_TIMEOUT });
+      continue;
+    }
     if (before === label) continue;
     const tile = choice(workflowRow(page, kind), label);
     await expect.poll(() => tile.evaluate(isPicked), { message: `"${label}" is no longer picked for "${kind}"` }).toBe(false);
@@ -181,29 +202,10 @@ Then('the project settings have no unsaved changes', async ({ e2e }) => {
   }
 });
 
-// #278 (NEW): the Workflows section lists the 11 issue types (packages/shared/issue-types.js ISSUE_TYPES), each a
-// row data-testid="project-settings-kind-<type>" naming the type and holding one combobox (a select whose option
-// values are workflow files) set to the workflow that type runs for this project: the project's own choice, else the
-// manifest's `kinds`, else the bundled default; a type whose workflow is not installed shows the one it falls back to
-// (feature, revert → fix). A table | type | workflow | (a workflow by its file, name or title).
-const ISSUE_TYPES = ['feat', 'fix', 'perf', 'refactor', 'style', 'test', 'docs', 'build', 'ci', 'chore', 'revert'];
-const typeRow = (page, type) => settings(page).getByTestId(`project-settings-kind-${type}`);
-Then("the project settings' Workflows section lists each issue type with its workflow", async ({ e2e }, table) => {
-  const page = e2e.window;
-  for (const type of ISSUE_TYPES) {
-    await expect(typeRow(page, type), `the Workflows row of the issue type "${type}"`).toBeVisible({ timeout: LOAD_TIMEOUT });
-    await expect(typeRow(page, type)).toContainText(type, { ignoreCase: true });
-  }
-  for (const { type, workflow } of table.hashes()) {
-    await expect(typeRow(page, type).getByRole('combobox').first(), `the workflow of the issue type "${type}"`).toHaveValue(fileOf(workflow), { timeout: LOAD_TIMEOUT });
-  }
-});
-
-When('I choose the workflow {string} for the issue type {string} in the project settings', async ({ e2e }, workflow, type) => {
-  const select = typeRow(e2e.window, type).getByRole('combobox').first();
-  await expect(select).toBeVisible({ timeout: LOAD_TIMEOUT });
-  await select.selectOption(fileOf(workflow));
-});
+// #278's list of the issue types (rows project-settings-kind-<type>, "… lists each issue type with its workflow",
+// "I choose the workflow … for the issue type …") gave way to #291's "Workflow per issue type" table below: the
+// same checks go through its steps (a type's workflow and badge, "I pick … for the … workflow"), ISSUE_TYPES comes
+// from features/support/issue-types.js.
 
 When("I discard the project settings' changes", async ({ e2e }) => {
   await saveBar(e2e.window).getByTestId('project-settings-discard').click();
@@ -283,4 +285,57 @@ Then("the project settings warn that the documents' repository is public", async
   const warning = settings(e2e.window).getByTestId('docs-push-warning');
   await expect(warning, 'the warning that the documents repository is public').toBeVisible({ timeout: LOAD_TIMEOUT });
   await expect(warning).toContainText(/public/i);
+});
+
+// ---- #291: the Workflows section's "Workflow per issue type" table ------------------------------------------
+// (spec R14, mockup settings-workflows-by-type.png of craftorio-docs intents/2026-12-05-workflows-by-intent)
+// - data-testid="settings-type-table": the table, in the Workflows section, above the Release and CI rows;
+// - data-testid="settings-type-row-<type>": a row per issue type (feat, fix, perf, refactor, style, test, docs,
+//   build, ci, chore, revert, in this order); a row the filter hides is not shown (hidden or not rendered);
+// - in a row: settings-type-workflow-<type> (a native select of the workflows, the option's value the workflow's
+//   file name), settings-type-badge-<type> (data-badge="default|adjusted|repository|soon", "soon" read "coming
+//   soon · uses feature"), settings-type-mode-<type> (Local merge / Remote PR, or one line where the workflow has
+//   no modes), settings-type-proof-<type> (what the workflow proves), settings-type-manifest-note-<type> (only
+//   when the repository's manifest sets the type's workflow);
+// - settings-type-filter-all | -adjusted | -missing: the filters All / Adjusted / Not installed yet (the picked
+//   one aria-pressed="true" or aria-selected="true");
+// - settings-type-restore: "Restore defaults", an unsaved change like a pick (the save bar's Save keeps it).
+// A pick is an unsaved change like the others ("I pick {string} for the {string} workflow in the project settings").
+const TYPE_FILTERS = { all: 'all', adjusted: 'adjusted', 'not installed yet': 'missing' };
+
+// exactly these rows are shown, in this order (all 11 with the filter All)
+Then('the project settings list a workflow for the issue types {string}', async ({ e2e }, list) => {
+  const page = e2e.window;
+  const types = typeList(list);
+  await expect(typeTable(page), 'the "Workflow per issue type" table').toBeVisible({ timeout: LOAD_TIMEOUT });
+  const rows = visible(typeTable(page).getByTestId(/^settings-type-row-/));
+  await expect(rows).toHaveCount(types.length, { timeout: LOAD_TIMEOUT });
+  const ids = await rows.evaluateAll((els) => els.map((el) => el.getAttribute('data-testid')));
+  expect(ids, 'the issue types listed, in this order').toEqual(types.map((t) => `settings-type-row-${t}`));
+  for (const t of types) await expect(typeSelect(page, t), `the workflow of the issue type "${t}"`).toBeVisible();
+});
+
+Then('the issue type {string} shows the workflow {string} badged {string}, with its mode and what it proves', async ({ e2e }, type, name, words) => {
+  const page = e2e.window;
+  const row = settings(page).getByTestId(`settings-type-row-${type}`);
+  await expect(row, `the row of the issue type "${type}"`).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expectWorkflow(typeSelect(page, type), name, `the issue type "${type}" shows the workflow "${name}"`, LOAD_TIMEOUT);
+  await expectBadge(row.getByTestId(`settings-type-badge-${type}`), words, `the badge of the issue type "${type}"`, LOAD_TIMEOUT);
+  await expect(row.getByTestId(`settings-type-mode-${type}`), `the mode of the issue type "${type}"`).toHaveText(/\S/);
+  await expect(row.getByTestId(`settings-type-proof-${type}`), `what the workflow of "${type}" proves`).toHaveText(/\S/);
+});
+
+When('I filter the issue types of the project settings by {string}', async ({ e2e }, label) => {
+  const id = TYPE_FILTERS[String(label).trim().toLowerCase()];
+  if (!id) throw new Error(`filter "${label}": expected "All", "Adjusted" or "Not installed yet"`);
+  const filter = settings(e2e.window).getByTestId(`settings-type-filter-${id}`);
+  await expect(filter).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await filter.click();
+  await expect.poll(() => filter.evaluate((el) => el.getAttribute('aria-pressed') === 'true' || el.getAttribute('aria-selected') === 'true'), { message: `the filter "${label}" is on` }).toBe(true);
+});
+
+When('I restore the default workflows of the issue types in the project settings', async ({ e2e }) => {
+  const restore = settings(e2e.window).getByTestId('settings-type-restore');
+  await expect(restore).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await restore.click();
 });

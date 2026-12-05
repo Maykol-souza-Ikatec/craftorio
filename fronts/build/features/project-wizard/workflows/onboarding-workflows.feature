@@ -9,8 +9,17 @@ Feature: Project wizard › Analysis & workflows: the ways of working profile, t
   # #630: step 3 follows docs/work/first-project-onboarding/images/mock-4.jpg: the ways of working
   # profile read from the git history and the suggested feature, fix, release and CI workflows, each
   # with its reason and a selector to change it.
-  @issue-630
-  Scenario: The Analysis & workflows step shows the ways of working profile and suggests feature, fix, release and CI with their reasons
+  # #291 (spec R14): step 3 also shows "Workflow per issue type", a card per issue type (feat … revert) pre-filled
+  # with its default workflow, badged default, from the analysis (with the analysis's reason), coming soon · uses
+  # feature (the default workflow is not installed yet: perf, style, test, deps, ci, chore and revert) or adjusted
+  # once changed by hand; "Restore defaults" brings the defaults back. The sample repository (no pull request, no
+  # CI file) leaves docs on its default. The pick reuses "I pick … for the suggested … workflow" (a type with no row
+  # of its own picks its card's workflow), already used by this suite.
+  # Budget (build/project-wizard-workflows): stepDefinitions raised 85 -> 88 for #291, the suite was at its limit:
+  # +3 phrases no existing one says (the issue types pre-filled, a type's workflow and badge, Restore defaults).
+  # Scenarios stay 18: this scenario was extended, none added.
+  @issue-630 @issue-291
+  Scenario: The Analysis & workflows step shows the ways of working profile, suggests feature, fix, release and CI with their reasons, and pre-fills a workflow per issue type
     Given the app is open
     And a local git repository with some code is ready to import
     When I open the project wizard
@@ -27,6 +36,13 @@ Feature: Project wizard › Analysis & workflows: the ways of working profile, t
     And I can change the suggested "fix" workflow
     And I can change the suggested "release" workflow
     And I can change the suggested "ci" workflow
+    And the wizard pre-fills a workflow for the issue types "feat, fix, perf, refactor, style, test, docs, build, ci, chore, revert", those adjusted by the analysis with their reason
+    And the wizard's issue type "docs" has the workflow "write-doc" badged "default"
+    And the wizard's issue type "perf" has the workflow "perf" badged "coming soon"
+    When I pick "fix" for the suggested "revert" workflow
+    Then the wizard's issue type "revert" has the workflow "fix" badged "adjusted"
+    When I restore the default workflows of the issue types in the wizard
+    Then the wizard's issue type "revert" has the workflow "revert" badged "coming soon"
 
   # #726: every text of step 3's suggested workflows column follows the interface language (the reasons,
   # the selectors' options, the left column's profile line), and the "Why" of each reason is an element of

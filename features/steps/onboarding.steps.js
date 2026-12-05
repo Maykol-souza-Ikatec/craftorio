@@ -43,6 +43,7 @@ const { expect } = require('@playwright/test');
 const { Given, When, Then } = require('./fixtures');
 // a size off by a pixel or two still matches the baseline (features/support/baseline-size.js)
 const { fitToBaseline } = require('../support/baseline-size');
+const { ISSUE_TYPES, typeList, expectWorkflow, pickWorkflow, expectBadge } = require('../support/issue-types');
 
 const LOAD_TIMEOUT = 30000;
 // the access check (git ls-remote, up to 30 s in the engine) and a local clone
@@ -578,6 +579,53 @@ Then('I can change the suggested {string} workflow', async ({ e2e }, kind) => {
   await expect(row.getByTestId('wizard-workflow-select'), `the selector of the "${kind}" workflow`).toBeEnabled();
 });
 
+// ---- #291: step 3's "Workflow per issue type" grid (spec R14, mockup wizard-workflows-by-type.png of
+// craftorio-docs intents/2026-12-05-workflows-by-intent) ----------------------------------------------------
+// - data-testid="wizard-type-grid": the grid, shown with the workflows once they are defined (analyzed or manual);
+// - wizard-type-card-<type>: a card per issue type (feat, fix, perf, refactor, style, test, docs, build, ci,
+//   chore, revert, in this order); inside it wizard-type-workflow-<type> (a select pre-filled with the type's
+//   workflow, the option's value or text starting with the workflow's file name), wizard-type-badge-<type>
+//   (data-badge="default|analysis|soon|adjusted"; "soon" read "coming soon · uses feature") and
+//   wizard-type-reason-<type> (why: the default's line, or the analysis's reason when it adjusted the type);
+// - wizard-type-restore: "Restore defaults".
+const typeGrid = (page) => wizard(page).getByTestId('wizard-type-grid');
+const typeCard = (page, type) => wizard(page).getByTestId(`wizard-type-card-${type}`);
+const typeCardSelect = (page, type) => wizard(page).getByTestId(`wizard-type-workflow-${type}`);
+
+// exactly these cards, in this order, each with a workflow picked; a card the analysis adjusted says why
+Then('the wizard pre-fills a workflow for the issue types {string}, those adjusted by the analysis with their reason', async ({ e2e }, list) => {
+  const page = e2e.window;
+  const types = typeList(list);
+  await expect(typeGrid(page), 'the "Workflow per issue type" grid').toBeVisible({ timeout: IMPORT_TIMEOUT });
+  const cards = typeGrid(page).getByTestId(/^wizard-type-card-/);
+  await expect(cards).toHaveCount(types.length, { timeout: LOAD_TIMEOUT });
+  const ids = await cards.evaluateAll((els) => els.map((el) => el.getAttribute('data-testid')));
+  expect(ids, 'the issue types, in this order').toEqual(types.map((t) => `wizard-type-card-${t}`));
+  for (const t of types) {
+    const select = typeCardSelect(page, t);
+    await expect(select, `the workflow of the issue type "${t}"`).toBeEnabled();
+    await expect.poll(() => select.inputValue(), { message: `the issue type "${t}" comes with a workflow` }).not.toBe('');
+    const badge = typeCard(page, t).getByTestId(`wizard-type-badge-${t}`);
+    await expect(badge, `the badge of the issue type "${t}"`).toHaveAttribute('data-badge', /^(default|analysis|soon|adjusted)$/);
+    if ((await badge.getAttribute('data-badge')) === 'analysis') {
+      await expect(typeCard(page, t).getByTestId(`wizard-type-reason-${t}`), `why the analysis adjusted "${t}"`).toHaveText(/\S/);
+    }
+  }
+});
+
+Then("the wizard's issue type {string} has the workflow {string} badged {string}", async ({ e2e }, type, name, words) => {
+  const page = e2e.window;
+  await expect(typeCard(page, type), `the card of the issue type "${type}"`).toBeVisible({ timeout: IMPORT_TIMEOUT });
+  await expectWorkflow(typeCardSelect(page, type), name, `the issue type "${type}" has the workflow "${name}"`, LOAD_TIMEOUT);
+  await expectBadge(typeCard(page, type).getByTestId(`wizard-type-badge-${type}`), words, `the badge of the issue type "${type}"`, LOAD_TIMEOUT, type);
+});
+
+When('I restore the default workflows of the issue types in the wizard', async ({ e2e }) => {
+  const restore = wizard(e2e.window).getByTestId('wizard-type-restore');
+  await expect(restore).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await restore.click();
+});
+
 // The profile's line (wizard-profile) is the profile job's row, listed only while the analysis runs. Once analyzed,
 // what the profile found shows with the workflows it gives: the way of working on the lead line
 // (wizard-way-of-working data-mode="local|remote|fork") and each row's reason
@@ -928,8 +976,18 @@ Then('the Next steps card offers to install the dependencies with {string}', asy
 const workflowTiles = (page, kind) => workflowRow(page, kind).getByTestId('wizard-workflow-tile');
 const pickedTile = (page, kind) => workflowRow(page, kind).locator('[data-testid="wizard-workflow-tile"][aria-pressed="true"]');
 
+// #291: a kind with no row of its own that is an issue type ("revert") picks the workflow of that type's card
+// (wizard-type-workflow-<type>, a select) in the "Workflow per issue type" grid
 When('I pick {string} for the suggested {string} workflow', async ({ e2e }, label, kind) => {
   const page = e2e.window;
+  if (ISSUE_TYPES.includes(kind) && !(await workflowRow(page, kind).count())) {
+    const select = typeCardSelect(page, kind);
+    await expect(select, `the workflow of the issue type "${kind}"`).toBeVisible({ timeout: IMPORT_TIMEOUT });
+    const value = await pickWorkflow(select, label, IMPORT_TIMEOUT);
+    await expect(select).toHaveValue(value);
+    e2e.workflowPicks = { ...(e2e.workflowPicks || {}), [kind]: { label, value, type: true } };
+    return;
+  }
   const tiles = workflowTiles(page, kind);
   await expect(tiles.first()).toBeEnabled({ timeout: IMPORT_TIMEOUT });
   const value = await tiles.evaluateAll((els, l) => els.find((el) => (el.getAttribute('title') || '').trim() === l)?.getAttribute('data-value') ?? null, label);
