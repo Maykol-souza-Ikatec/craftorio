@@ -8,10 +8,9 @@ used_by: "developer; via `uses` (test writer, builder, verifier)"
 # Long-running commands (suites, builds, installs, audits)
 
 A wait that only matches the happy-path text never ends when that text does not show up (another
-output format, a crash, a hang, the output cut by `tail`). Real case: a suite started in the
-background with `npm test 2>&1 | tail -40`, then `until grep -q "duration_ms" <output>; do sleep 5; done`.
-The last 40 lines never contained `duration_ms`, so the agent sat idle for 10 minutes until the
-tool's own timeout, although the suite had passed in 3.
+output format, a crash, a hang, the output cut by `tail`). Real case: `npm test 2>&1 | tail -40` in
+the background, polled with `until grep -q "duration_ms"`: the cut output never had it, so the agent
+sat idle 10 minutes although the suite had passed in 3.
 
 ## 1. Foreground, with a timeout sized for the project
 
@@ -72,27 +71,16 @@ stop it before you answer (the engine stops it after 90 s).
 
 ## Unattended runs: commands nobody can approve
 
-- A command the CLI would ask about is **refused**, not approved later: nobody is there to answer.
-  Each refusal costs a whole model call over your context.
-- Your current folder already is the worktree: run commands directly, never `cd <worktree> && …`.
-  For another folder use the tool's own path option (`git -C <dir>`, `npm --prefix <dir>`).
-- The environment variables the project needs for checks (e.g. `CRAFTORIO_SIMULATION_ONLY=1`)
-  are already set: never prefix a command with `VAR=value`.
-- Avoid shell expansions the CLI cannot check statically (`$VAR`, `$(...)`, `echo "exit=$?"`):
-  they are refused too. Write paths out; the tool already reports the exit code.
-- **One operation per Bash call**: pipes into read utilities (`tail`, `head`, `grep`, `wc`,
-  `awk`) are fine; `;`/`&&` chains are accepted only when every part is allowed, so when unsure,
-  run one command per call.
-- **No scripts inline**: never `sed -i`, never a heredoc (`cat > file <<'EOF'`, `node - <<'EOF'`),
-  never an inline `node -e "…{…}…"` or `awk '{…}'` program, never a `#` after a newline or a `$`
-  expansion inside a quoted argument: the CLI's parser refuses them. A script goes to a file under `<run_dir>/scratch`,
-  written with the `Write` tool, then `node <file>`.
-- **File tools for files**: `Read` instead of `cat`/`sed -n`, `Grep` instead of `grep -n`, `Glob`
-  instead of `ls`/`find`, `Edit` instead of `sed -i`, `Write` instead of `cat > file`. Bash stays
-  for git, npm, node and test runs.
-- After a refusal, rephrase it **once** into an allowed form (split it, drop the prefix or the
-  `cd`, move the script into a file, move the log into the log folder); never retry variants of
-  the refused call.
+A command the CLI would ask about is **refused** (nobody answers; a whole model call lost):
+- Run commands directly, never `cd <worktree> && …` (another folder: `git -C <dir>`,
+  `npm --prefix <dir>`); never a `VAR=value` prefix (already set) nor a `$VAR`, `$(...)` expansion.
+- **One operation per Bash call**; pipes into `tail`, `head`, `grep`, `wc`, `awk` are fine.
+- **No scripts inline** (`sed -i`, a heredoc, `node -e "…{…}…"`, an `awk '{…}'` program, a `#`
+  after a newline): the script goes to a file under `<run_dir>/scratch`, written with the `Write`
+  tool, then `node <file>`.
+- **File tools for files**: `Read` (not `cat`/`sed -n`), `Grep` (not `grep -n`), `Glob` (not
+  `ls`/`find`), `Edit` (not `sed -i`), `Write` (not `cat > file`).
+- After a refusal, rephrase it **once** into an allowed form; never retry variants.
 
 ## Read-only agents
 
