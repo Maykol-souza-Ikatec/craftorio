@@ -18,7 +18,8 @@
 //                            is "From discovery card <id>"), then commits the card in the store
 //                            (packages/engine/domains/discovery/discovery.js markCommitted: links.issues, off the board). Nothing is
 //                            filed for a card that is refused. The text of each issue is kept in the
-//                            card's filed/ folder.
+//                            card's filed/ folder. #277: a card tagged `type:<t>` (the Inbox's
+//                            picker) files its issues with that label, created first when missing
 //   simulatedExec(…)         the CLI of a simulated commit: no gh/glab, each issue joins the project's
 //                            synced backlog with the next free number
 //   cardDelivery(card, issues, releases)
@@ -37,6 +38,8 @@ const {
   labelsOf,
 } = require('../backlog/local-backlog');
 const discovery = require('./discovery');
+const { ensureLabel } = require('../backlog/issues');
+const IssueTypes = require('@craftorio/shared/issue-types');
 const Language = require('@craftorio/shared/language');
 const poSplit = require('../po/po-split');
 const { platformOrDefault } = require('@craftorio/shared/platforms');
@@ -195,8 +198,12 @@ function issueBody({ card, issue, index, total, siblings = [], issuesLanguage = 
   ].join('\n');
 }
 
-// An issue's labels: its kind from the card's type, and its complexity.
-const issueLabels = (card, issue) => [KINDS[['bug', 'hotfix'].includes(card.type) ? 0 : 1], `complexity:${issue.complexity}`];
+// #277: the `type:<t>` the owner picked in the Inbox (a card tag, fronts/plan/views/inbox/inbox-issue-type.js),
+// null when none: the kind label (bug / enhancement) already reads as fix / feat (IssueTypes.issueTypeOf)
+const pickedType = (card) => IssueTypes.issueTypeOf({ labels: (card.tags || []).filter((tag) => /^type\s*:/i.test(tag)) });
+
+// An issue's labels: its kind from the card's type, its complexity and its picked type.
+const issueLabels = (card, issue) => [KINDS[['bug', 'hotfix'].includes(card.type) ? 0 : 1], `complexity:${issue.complexity}`, ...(pickedType(card) ? [IssueTypes.typeLabel(pickedType(card))] : [])];
 
 /**
  * Commits a card on the owner's click: checks the bar and the split, files each issue, then
@@ -224,7 +231,10 @@ async function commitCard({ dir, projectId, cardId, split, platform, repo, exec 
     }).display);
     return { preview: true, commands, issues: [], card };
   }
-  const known = repo ? await backlog.repoLabels({ platform, repo, exec }) : null;
+  let known = repo ? await backlog.repoLabels({ platform, repo, exec }) : null;
+  // #277: the picked type's label is created when the repository lacks it
+  const typeLabel = IssueTypes.labelOf(pickedType(card));
+  if (known && typeLabel) known = await ensureLabel({ platform, repo, label: typeLabel, exec, known });
   const skipped = new Set();
   const issues = [];
   const failed = [];

@@ -529,7 +529,7 @@
           <span>${esc(c.author)}</span>
           <span>${esc(dateOf(c.created))}</span>
           <span class="mono" title="${t('inbox.the_card_s_folder_in_the')}">${esc(c.id)}</span>
-        </p>
+        </p>${window.InboxIssueType?.pickerHtml(c) || ''}
         <div class="row inbox-triage" role="group" aria-label="${t('inbox.triage')}">
           <button type="button" class="btn sm primary" data-testid="card-accept" data-detail="accept" title="${t('inbox.move_to_discovery_triage')}">${t('inbox.accept')}</button>
           <button type="button" class="btn sm ghost" data-testid="card-merge" data-detail="merge" title="${t('inbox.join_this_card_s_document_and')}">${t('inbox.merge_into')}</button>
@@ -635,6 +635,16 @@
       if (inbox.open?.id !== id) return;
       inbox.editing = false;
       await reloadCard();
+    } catch (e) { detailError(errMsg(e)); }
+  });
+
+  // #277: the card's type rides on its tags (inbox-issue-type.js), the label its issue is filed with
+  const saveIssueType = (type) => once(async () => {
+    const c = inbox.open;
+    if (!c) return;
+    try {
+      await api.updateDiscoveryCard(inbox.projectId, c.id, { tags: window.InboxIssueType.tagsWith(c, type) });
+      if (inbox.open?.id === c.id) await reloadCard();
     } catch (e) { detailError(errMsg(e)); }
   });
 
@@ -943,7 +953,10 @@
 
       const detail = $('#inbox-detail');
       detail.onclick = onDetailClick;
-      detail.addEventListener('change', (e) => { if (e.target.id === 'inbox-detail-file') { attachToCard(e.target.files); e.target.value = ''; } });
+      detail.addEventListener('change', (e) => {
+        if (e.target.id === 'inbox-card-type') return saveIssueType(e.target.value);
+        if (e.target.id === 'inbox-detail-file') { attachToCard(e.target.files); e.target.value = ''; }
+      });
       detail.addEventListener('keydown', (e) => {
         if (e.target.id !== 'inbox-note' || e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
         e.preventDefault();

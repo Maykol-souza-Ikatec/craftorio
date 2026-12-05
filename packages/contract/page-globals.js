@@ -72,6 +72,7 @@ var api;
 /** @type {PageObject} */ var Estimates;
 /** @type {PageObject} */ var FileView;
 /** @type {PageObject} */ var GateOracle;
+/** @type {PageObject} */ var InboxIssueType;
 /** @type {PageObject} */ var LiveTurn;
 /** @type {PageObject} */ var Menu;
 /** @type {PageObject} */ var MockupsKit;

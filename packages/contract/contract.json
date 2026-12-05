@@ -1,5 +1,5 @@
 {
- "hash": "2fdbf49b9ad4",
+ "hash": "81f59fb42c25",
  "entries": [
   {
    "send": "agents-window:agent",
@@ -11705,7 +11705,8 @@
     "action",
     "number",
     "preview",
-    "epic"
+    "epic",
+    "type"
    ],
    "schema": {
     "params": {
@@ -11760,6 +11761,16 @@
        "type": [
         "boolean",
         "null"
+       ]
+      },
+      "type": {
+       "oneOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
        ]
       }
      },
