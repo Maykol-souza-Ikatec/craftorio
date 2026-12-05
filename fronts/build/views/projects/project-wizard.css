@@ -113,6 +113,18 @@
 .wizard-cost-total-row > span:first-child { flex: 1; }
 .wizard-cost-total-row .wizard-amount { color: var(--text); font-size: 13px; }
 .wizard-workflows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+/* #291: the grid of the issue types' workflows (project-wizard-workflows-types.js) */
+.wizard-types { margin-top: 16px; }
+.wizard-types-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.wizard-type-grid { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; }
+.wizard-type-card { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 10px; }
+.wizard-type-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.wizard-type-chip { font-family: var(--mono); font-size: 11px; }
+.wizard-type-badge { font-size: 11px; }
+.wizard-type-badge[data-badge="adjusted"] { color: var(--accent); border-color: var(--accent); }
+.wizard-type-badge[data-badge="analysis"] { color: var(--green); border-color: var(--green); }
+.wizard-type-badge[data-badge="soon"] { color: var(--amber); border-color: var(--amber); }
+.wizard-type-reason { margin: 0; }
 .wizard-workflow { padding: 10px 12px; }
 .wizard-workflow-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; }
 .wizard-workflow select { max-width: 60%; }

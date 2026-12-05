@@ -1,4 +1,5 @@
 /* global esc, t */
+// @ts-check
 // #291: Project Settings › Workflows, "Workflow per issue type" (project-settings.js draws it, keeps its draft and
 // saves it with the page's Save): one row per issue type (DefaultWorkflow.typeRows, IssueTypes order) in
 // data-testid="settings-type-table":

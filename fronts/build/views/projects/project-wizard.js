@@ -607,7 +607,7 @@
     const idea = cur.idea.trim();
     const running = ACTIVE.includes(cur.onboarding?.status);
     const workflows = pickedWorkflows();
-    const extra = { platform: platformOfRepo(cur.model.repository)?.id || cur.provider || null, kind: cur.kind || null, workModel: workModel.picked() };
+    const extra = { platform: platformOfRepo(cur.model.repository)?.id || cur.provider || null, kind: cur.kind || null, workModel: workModel.picked(), workflowTypes: column.pickedTypes() }; // #291
     const defaultWorkflow = column.pickedDefault(workflows); // #790, #791, read before close()
     close();
     if (!pid) return;
@@ -849,7 +849,7 @@
     else if (act === 'retry') { cur.onboarding = null; await next(); } // #107: a refused import, started again
     else if (act === 'edit-repo') {
       // a new import from the same fields; the failed one stays in the tray with its Retry
-      cur = { ...cur, projectId: null, onboarding: null, estimate: undefined, profileEstimate: undefined, estimatedAt: undefined, workflowsMode: undefined, manifest: undefined, manifestFor: undefined, repoWorkflows: undefined, alsoApp: false, ...freshReview() };
+      cur = { ...cur, projectId: null, onboarding: null, estimate: undefined, profileEstimate: undefined, estimatedAt: undefined, workflowsMode: undefined, manifest: undefined, manifestFor: undefined, repoWorkflows: undefined, alsoApp: false, types: {}, ...freshReview() };
       render();
       document.getElementById('wizard-repo')?.focus?.();
     }
@@ -865,7 +865,7 @@
     if (e.target?.dataset?.testid === 'wizard-kind-select') { pickKind(String(e.target.value || '')); render(); root.querySelector('[data-testid="wizard-kind-select"]')?.focus?.(); return; } // #735; #781: "Detected" goes at once
     // #630: the owner's pick of a suggested workflow's variant (kept across renders)
     if (e.target?.dataset?.testid === 'wizard-workflow-select') { cur.workflows = { ...cur.workflows, [e.target.dataset.workflowKind]: String(e.target.value || '') }; return; }
-    if (workModel.onInput(e)) { render(); return; } // #633: the work model's radios
+    if (workModel.onInput(e) || column.onTypeInput(e)) { render(); return; } // #633: the work model's radios; #291: a type's workflow
     if (onCreateInput(e, id)) return;
     // the list only: the caret stays; #122: the blur's change repeats the last input, and a redraw then would drop
     // the click on the repository whose press blurred the filter
@@ -935,7 +935,7 @@
       document.body.appendChild(root);
     }
     // Import is selected when the wizard opens (mock-1); #632: the create step's choices start at mock-3's
-    cur = { model: { ...M.initialState(), source: 'import' }, projectId: null, onboarding: null, estimate: undefined, profileEstimate: undefined, estimatedAt: undefined, busy: false, accounts: undefined, repos: {}, starts: 'readme', remote: false, remoteProvider: null, answers: { ...M.CREATE_DEFAULTS }, workflowsMode: undefined, workModel: undefined, nameTyped: false, alsoApp: false, ...freshReview() };
+    cur = { model: { ...M.initialState(), source: 'import' }, projectId: null, onboarding: null, estimate: undefined, profileEstimate: undefined, estimatedAt: undefined, busy: false, accounts: undefined, repos: {}, starts: 'readme', remote: false, remoteProvider: null, answers: { ...M.CREATE_DEFAULTS }, workflowsMode: undefined, workModel: undefined, nameTyped: false, alsoApp: false, types: {}, ...freshReview() };
     root.hidden = false;
     render();
     tray.refresh(); // #724: hidden while the wizard is open

@@ -1,3 +1,4 @@
+// @ts-check
 // #291: the analysis's adjustments to the default workflow of each issue type (packages/shared/default-workflow.js
 // TYPE_DEFAULTS), shown on the new-project wizard's step 3 badged "from the analysis" with their reason
 // (fronts/build/views/projects/project-wizard-workflows-types.js) and saved on the project's `workflowTypes` at Finish.
@@ -5,7 +6,8 @@
 //   profile job answers (service/areas/workflow-interview.js: { mode, ci, tests, checkCommand, …, formatter }) or
 //   null; `reason` an i18n { key } (the wizard's textOf). Rules: changes landing through pull requests (mode
 //   remote) → fix in Remote PR; a Prettier config found (or a check command running Prettier) → style.
-// The onboarding service (service/areas/project-onboarding.js) puts them on the profile as `typeAdjustments`.
+// - withTypeAdjustments(profile): the profile with them as `typeAdjustments` (only when there are some): the
+//   onboarding service (service/areas/project-onboarding.js) applies it to every profile it keeps.
 
 const PRETTIER = /\bprettier\b/i;
 
@@ -20,4 +22,16 @@ function typeAdjustments(facts) {
   return out;
 }
 
-module.exports = { typeAdjustments };
+/** #291: `profile` with its `typeAdjustments` computed again (after a change of mode), only when there are some. */
+function withTypeAdjustments(profile) {
+  if (!profile) return profile;
+  const rest = { ...profile };
+  delete rest.typeAdjustments;
+  const found = typeAdjustments(rest);
+  return found.length ? { ...rest, typeAdjustments: found } : rest;
+}
+
+module.exports = {
+  typeAdjustments,
+  withTypeAdjustments,
+};

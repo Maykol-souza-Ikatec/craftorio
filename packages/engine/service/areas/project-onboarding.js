@@ -64,7 +64,7 @@ const folderImport = require('../../domains/project/folder-import');
 const issues = require('../../domains/backlog/issues');
 const projectMap = require('../../domains/project/project-map');
 // #291: the analysis's adjustments of the issue types' workflows, on the profile (typeAdjustments)
-const { typeAdjustments } = require('../../domains/project/project-onboarding');
+const { withTypeAdjustments: withTypes } = require('../../domains/project/project-onboarding');
 const projects = require('../../domains/project/projects');
 const { createOnboardingLog } = require('../project-onboarding-log');
 const {
@@ -601,16 +601,6 @@ function createOnboarding({ projectsDir, reposDir, git = execGit, cli = machineC
   function withRemoteMode(profile, project) {
     if (!project?.source) return profile;
     return { ...profile, mode: project.repo ? 'remote' : 'local' };
-  }
-
-  // #291: the profile with the analysis's adjustments of the issue types' workflows (`typeAdjustments`, only when
-  // there are some), computed again after a change of mode
-  function withTypes(profile) {
-    if (!profile) return profile;
-    const rest = { ...profile };
-    delete rest.typeAdjustments;
-    const found = typeAdjustments(rest);
-    return found.length ? { ...rest, typeAdjustments: found } : rest;
   }
 
   // #738: the fork's state, and the profile job's mode with it when the profile is there

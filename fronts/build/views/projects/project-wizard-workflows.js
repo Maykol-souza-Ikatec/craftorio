@@ -44,6 +44,9 @@
 //   (manual, analyzed): back to the two ways in, nothing started, the picks kept; none for a new project.
 // - #726 textOf(x): the model's i18n keys (a key, { key, params }, an array) in the interface's language: the
 //   reasons (after the highlighted wizard-workflow-why "Why:" label), the selects' options, the profile line.
+// - #291 under the rows (analyzing dimmed, analyzed, manual): the grid of the issue types' workflows
+//   (project-wizard-workflows-types.js, wizard-type-grid); onClick handles its Restore defaults, onTypeInput(e) a
+//   type's select, pickedTypes() the project's workflowTypes Finish saves.
 // Uses app.js globals (esc, t), window.OnboardingModel and window.Select.
 
 (function () {
@@ -71,6 +74,8 @@
 
     // #630 (mock-4): the ways-of-working profile { mode, ci, tests } the profile job found, or null
     const profileOf = () => cur().onboarding?.profile || jobOf('profile').profile || null;
+    // #291: the grid of the issue types' workflows (project-wizard-workflows-types.js), under the rows
+    const types = window.ProjectWizardTypes({ cur, profileOf, textOf });
     // #850: where step 3's profile line says the profile comes from: a new project's (#632) is its step 2 answers,
     // an import's the git history
     const profileSourceKey = () => (cur().model.source === 'new' ? 'onboarding.profile_found_answers' : 'onboarding.profile_found');
@@ -208,6 +213,8 @@
 
     // #142: step 3's clicks of its own: the "Also use the app's workflows" checkbox
     function onClick(act) {
+      // #291: Restore defaults of the issue types' grid
+      if (types.onClick(act)) { renderSoon(); return true; }
       if (act !== 'also-app-workflows') return false;
       cur().alsoApp = !cur().alsoApp;
       renderSoon();
@@ -329,7 +336,7 @@
         const overlay = busy ? `<div class="wizard-workflows-analyzing" data-testid="wizard-workflows-analyzing" role="status"></div>` : '';
         // Define manually keeps Analyze the repository on offer
         const analyze = at === 'manual' ? `<div class="wizard-workflows-choices compact">${choiceButton('analyze')}</div>` : '';
-        body = `${busy ? '' : wayOfWorking()}<div class="wizard-workflows-scroll"><div class="wizard-workflows-stage">${list}${overlay}</div>${notice && !cur().manifest?.default ? awaitingNotice('short') : ''}</div>${analyze}`;
+        body = `${busy ? '' : wayOfWorking()}<div class="wizard-workflows-scroll"><div class="wizard-workflows-stage">${list}${overlay}</div>${types.gridHtml(busy)}${notice && !cur().manifest?.default ? awaitingNotice('short') : ''}</div>${analyze}`;
         notice = '';
       }
       // #142: the repository's workflows lead; the app's choice follows only with "Also use the app's workflows"
@@ -473,7 +480,10 @@
       jobReason,
       loadManifest,
       onClick,
+      // #291: a type's select changed (true: handled, render) and the types' workflows Finish saves
+      onTypeInput: types.onInput,
       pickedDefault,
+      pickedTypes: types.picked,
       kindField,
       pickedWorkflows,
       profileOf,

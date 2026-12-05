@@ -4,16 +4,15 @@
 // project-settings-nav-<id> (e.g. project-settings-nav-advanced) with their summary project-settings-summary-<id>, the open one aria-current="page"; pills
 // on top at a narrow width, project-settings.css) beside the open section (project-settings-content,
 // project-settings-section-<id>), every section drawn, the others hidden:
-// - Workflows: a row per kind (settings-workflow-row-<kind>: feature, fix, release, ci) with the new-project wizard's
+// - Workflows (#291): the table per issue type first (project-settings-types.js: settings-type-table, its draft
+//   cur.types saved with the page's Save as workflowTypes), the Feature / Fix rows below inside the feat / fix rows' mode
+//   cells, Release and CI under the table;
+//   a row per kind (settings-workflow-row-<kind>: feature, fix, release, ci) with the new-project wizard's
 //   tiles (WorkflowTiles, packages/ui-kit/workflow-tiles.js, over OnboardingModel.variantChoicesOf: settings-workflow-tile,
 //   aria-pressed); a tile is a shortcut that fills workflow parameters
 //   (settings-workflow-fills-<kind> says which: mode and test order, the CI parameter; release keeps its cadence in
 //   the project's workflow picks); how the work is documented (#633) and the project's workflows (#486,
-//   project-workflows.js, its #project-workflows box moved in); #278: the workflow of each issue type
-//   (project-settings-types, a row project-settings-kind-<type> per IssueTypes.ISSUE_TYPES with a select of the
-//   workflow files that take a task, set to DefaultWorkflow.kindWorkflow's file: the project's choice, the manifest's
-//   kinds, the bundled default, else the fallback with its note project-settings-kind-fallback-<type>); a choice is
-//   an unsaved change (`<type> · <workflow>`), saved as the project's workflowKinds;
+//   project-workflows.js, its #project-workflows box moved in);
 // - Workflow parameters: one tab per kind (params-kind-<kind>), the inputs its workflow marks `project: true`, read
 //   from the YAML (api.listWorkflows), grouped by `group` (data-param-group), enums as tiles
 //   (param-tile-<input>-<value>), `show_if` held over the values being chosen (WorkflowInputs.evalCondition); each
@@ -39,8 +38,8 @@
 
 (function () {
   // { id, dirty (a field of the form), detected (the suggestion "Use it" took), sig, section, kind, saved / draft
-  // (workflowInputs), picks (a row's pick that fills nothing: the fix's tests, the release cadence), kinds (#278: the
-  // issue types' workflows chosen, { <kind>: { name, inputs } }) }
+  // (workflowInputs), picks (a row's pick that fills nothing: the fix's tests, the release cadence), types (#291: the
+  // type table's draft) }
   let cur = null;
   let loaded = null; // { id, workflows, hints }: read once per project, kept across redraws
   const SECTIONS = ['workflows', 'params', 'documents', 'general', 'advanced'];
@@ -315,7 +314,10 @@
     const entries = (choices) => Object.entries(choices).map(([value, label]) => ({ value, label }));
     if (kind === 'release') return { choices: entries(C.release), value: cur.picks.release || savedPick(p, 'release') || 'milestone' };
     if (kind === 'ci') return { choices: entries(C.ci), value: valueOf(p, 'feature', 'ci') || valueOf(p, 'fix', 'ci') || null };
-    const mode = valueOf(p, kind, 'mode') || window.DefaultWorkflow.kindEntry(p, p.manifest, kind).inputs.mode || 'local';
+    // #291: an old workflowKinds entry's mode (a Fix kept as Remote PR) wins over the workflow's default, never over this project's parameter
+    const r = resolved(p, kind);
+    const own = r.origins.mode === 'project' ? null : p.workflowKinds?.[kind]?.inputs?.mode;
+    const mode = own || r.values.mode || window.DefaultWorkflow.kindEntry(p, p.manifest, kind).inputs.mode || 'local';
     const order = kind === 'feature' ? valueOf(p, 'feature', 'test_order') : null;
     const tests = order ? (order === 'code_first' ? 'code' : 'e2e') : String(cur.picks[kind] || savedPick(p, kind) || 'e2e').replace(/^.*-/, '');
     const choices = M().variantChoicesOf(kind === 'fix' && noTests(p) ? 'fix_notests' : kind, p.fork?.url ? 'fork' : mode);
@@ -357,49 +359,9 @@
   }
   function workflowsBody(p) {
     if (!loaded?.workflows) return `<p class="muted small">${esc(t('project.settings_params_loading'))}</p>`;
-    return `${KINDS().map((kind) => workflowRow(p, kind)).join('')}${typesHtml(p)}`;
-  }
-
-  // ---- #278: the workflow of each issue type ---------------------------------------------------------------------
-
-  const DW = () => window.DefaultWorkflow;
-  const usableFiles = () => (loaded?.workflows || []).filter((w) => !w.error).map(fileOf);
-  // what a type runs for the project (its choice, the manifest's kinds, the bundled default, else the fallback);
-  // `draft`: with the type choices being made (cur.kinds)
-  function typeTarget(p, type, draft = true) {
-    const project = draft ? { ...p, workflowKinds: { ...(p.workflowKinds || {}), ...cur.kinds } } : p;
-    return DW().kindWorkflow(project, p.manifest, DW().kindOfType(type), usableFiles());
-  }
-  function typeRow(p, type, options) {
-    const { file, name, fallback } = typeTarget(p, type);
-    const value = file || `${name}.yaml`;
-    const list = options.some((w) => fileOf(w) === value) ? options : [{ file: value, name }, ...options];
-    const select = window.Select.markup(`id="ps-type-${type}" data-ps-type="${type}" aria-label="${esc(t('project.settings_type_aria', { type }))}"`, list.map((w) => [fileOf(w), w.name || fileOf(w)]), value);
-    const note = fallback ? `<p class="muted small" data-testid="project-settings-kind-fallback-${type}" title="${esc(fallback.reason)}">${esc(t('project.settings_type_fallback', { wanted: fallback.wanted, workflow: name }))}</p>` : '';
-    return `<div class="ps-param ps-row ps-param-text" data-testid="project-settings-kind-${type}">
-        <div class="ps-param-info">
-          <div class="ps-param-name"><label for="ps-type-${type}"><b class="mono">${esc(type)}</b></label><span class="muted small">${esc(window.IssueTypes.issueTypeName(type))}</span></div>
-          <div class="ps-param-desc">${note}</div>
-        </div>
-        <div class="ps-param-val">${select}</div>
-      </div>`;
-  }
-  function typesHtml(p) {
-    if (!window.IssueTypes || !DW()?.kindWorkflow) return '';
-    const options = (loaded.workflows || []).filter((w) => !w.error && w.inputs?.task);
-    return `<div class="ps-block" data-testid="project-settings-types">${group(t('project.settings_types'),
-      window.IssueTypes.ISSUE_TYPES.map((type) => typeRow(p, type, options)).join(''), `<div class="ps-group-lead">${helpHtml(t('project.settings_types_hint'))}</div>`)}</div>`;
-  }
-  // a type's select changed: a choice of the draft, none when it is what the type runs already; the kind's
-  // entry keeps its inputs (a `mode: remote` of the manifest or of the project's Workflows list), as kindChanged does
-  function typeChanged(type, file) {
-    const kind = DW().kindOfType(type);
-    const kinds = { ...cur.kinds };
-    delete kinds[kind];
-    cur.kinds = kinds;
-    const inputs = { ...(DW().kindEntry(cur.p, cur.p?.manifest, kind).inputs || {}) };
-    if (typeTarget(cur.p, type, false).file !== file) cur.kinds = { ...kinds, [kind]: { name: DW().label(file), inputs } };
-    refresh();
+    // #291: the table per issue type (the Feature / Fix tiles in their rows), Release and CI below
+    const table = window.ProjectSettingsTypes.tableHtml({ p, draft: cur.types, workflows: loaded.workflows, modeOf: (kind) => workflowRow(p, kind) });
+    return `${table}<h4 class="ps-group-head">${esc(t('project.settings_types_process'))}</h4>${['release', 'ci'].map((kind) => workflowRow(p, kind)).join('')}`;
   }
   // #633: how the work is documented; Standard and Full are not ready yet (the wizard's rule): Light only
   const workModel = (p) => `<div class="ps-block ps-workmodel"><h4 class="ps-group-head">${esc(t('onboarding.work_model_title'))}</h4>
@@ -425,8 +387,7 @@
     for (const [kind, v] of Object.entries(cur.picks)) {
       if (v && v !== (savedPick(p, kind) || (kind === 'release' ? 'milestone' : null))) out.push({ kind, text: `${kindLabel(kind)} · ${t(M().CHOICES[kind]?.[v] || '') || v}` });
     }
-    // #278: a type's workflow (the save bar names the type)
-    for (const [kind, e] of Object.entries(cur.kinds || {})) out.push({ kind: null, text: `${DW().typeOfKind(kind)} · ${e.name}` });
+    if (loaded?.workflows) out.push(...window.ProjectSettingsTypes.changes(p, cur.types, loaded.workflows));
     if (cur.dirty) out.push({ kind: null, text: t('project.settings_change_fields') });
     return out;
   }
@@ -548,6 +509,12 @@
       for (const [k, input, v] of fillsOf(cur.p, kind, value)) setDraft(k, input, v);
       if (kind === 'fix' || kind === 'release') cur.picks = { ...cur.picks, [kind]: value };
       refresh();
+    } else if (act === 'type-filter') { cur.types.filter = el.dataset.filter; refresh(); } else if (act === 'type-restore') {
+      cur.types = { ...cur.types, types: {}, restored: true };
+      refresh();
+    } else if (act === 'type-mode' && loaded?.workflows) {
+      cur.types.types = window.ProjectSettingsTypes.setMode(cur.p, cur.types, loaded.workflows, el.dataset.type, value);
+      refresh();
     }
   }
 
@@ -556,13 +523,18 @@
   function onFieldChange(e) {
     const el = e.target;
     if (!cur || el?.closest?.('#ps-project-workflows')) return;
-    if (el?.dataset?.psType) { if (e.type === 'change') typeChanged(el.dataset.psType, el.value); return; }
     if (el?.dataset?.psInput) {
       const { kind, psInput: key } = el.dataset;
       const def = workflowOf(cur.p, kind)?.inputs?.[key] || {};
       const v = String(el.value || '').trim();
       if (!v) { if (hasOwn(kind, key)) resetDraft(kind, key); } else setDraft(kind, key, def.multiple ? v.split(',').map((s) => s.trim()).filter(Boolean) : v);
       refresh({ typing: true });
+      return;
+    }
+    // #291: a type's workflow picked: the project's choice, in the draft until Save
+    if (el?.dataset?.psType) {
+      if (loaded?.workflows) cur.types.types = window.ProjectSettingsTypes.pick(cur.p, cur.types, loaded.workflows, el.dataset.psType, String(el.value || ''));
+      refresh();
       return;
     }
     if (el?.id === 'ps-docs') docsPushShown();
@@ -607,14 +579,6 @@
     return { workflows: listed };
   }
 
-  // #278: the types' workflows chosen, over the project's current map (state.projects: a change the project's
-  // Workflows list saved meanwhile is kept, not the last redraw's); Feature's is the default too
-  function typesPatch(p) {
-    if (!Object.keys(cur.kinds || {}).length) return {};
-    const now = (state.projects || []).find((x) => x.id === p.id) || p;
-    return { workflowKinds: { ...(now.workflowKinds || {}), ...cur.kinds }, ...(cur.kinds.feature ? { defaultWorkflow: cur.kinds.feature.name } : {}) };
-  }
-
   async function save(e, p, box) {
     e?.preventDefault?.();
     const val = (id) => String($(id)?.value || '').trim();
@@ -633,7 +597,8 @@
       // #267: this project's workflow parameters of every kind (the engine keeps the workflow's project: true ones)
       workflowInputs: clone(cur.draft),
       ...picksPatch(p),
-      ...typesPatch(p),
+      // #291: the workflow of each issue type (and the Feature / Fix entries they carry)
+      ...(loaded?.workflows ? window.ProjectSettingsTypes.patch(p, cur.types, loaded.workflows) : {}),
     };
     $('#ps-error').textContent = '';
     if (!patch.name) { $('#ps-error').textContent = t('project.settings_name_required'); return; }
@@ -691,7 +656,7 @@
 
   // the fields the page shows: the page redraws on run events, the form only when these change
   const signature = (p) => JSON.stringify([p.name, p.description, p.repo, p.folder, p.localPreview, p.runDefaults?.base_branch, p.runDefaults?.base_behind, p.runDefaults?.check_command,
-    p.ignoreInstallScripts !== false, !!p.preferRepositoryWorkflows, !!p.deleteBranchAfterMerge, p.docs || null, p.workflowInputs || null, p.workflowKinds || null, p.workflows || null, p.workModel || null]);
+    p.ignoreInstallScripts !== false, !!p.preferRepositoryWorkflows, !!p.deleteBranchAfterMerge, p.docs || null, p.workflowInputs || null, p.workflowKinds || null, p.workflowTypes || null, p.workflows || null, p.workModel || null]);
 
   const hasChanges = () => !!cur && (cur.dirty || (loaded ? changes(cur.p).length > 0 : false));
 
@@ -706,7 +671,8 @@
     const keep = cur?.id === p.id ? { section: cur.section, kind: cur.kind } : { section: 'workflows', kind: 'feature' };
     // saved fields changed (a kind's workflow picked in the list, a save): the workflows and hints are read again
     if (cur?.id === p.id && cur.sig !== sig && loaded?.id === p.id) loaded = null;
-    cur = { id: p.id, p, dirty: false, detected: null, sig, ...keep, saved: clone(p.workflowInputs), draft: clone(p.workflowInputs), picks: {}, kinds: {} };
+    cur = { id: p.id, p, dirty: false, detected: null, sig, ...keep, saved: clone(p.workflowInputs), draft: clone(p.workflowInputs), picks: {},
+      types: { types: clone(p.workflowTypes), restored: false, filter: cur?.id === p.id ? cur.types?.filter || 'all' : 'all' } };
     moveWorkflowsList(box, false);
     box.innerHTML = markup(p);
     moveWorkflowsList(box, true);
