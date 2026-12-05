@@ -4,14 +4,19 @@
 // carries its `reasonKey`, the i18n key the drawer shows. kindGroups (normalizeAnswer's groups): a group of
 // the model becomes one group per kind (`kind`, `kindReason`, the first; `kindReasons`, each issue's), each
 // on that kind's workflow and inputs from the project's `workflowKinds` (the service's
-// projects.workflowForKind; refactor uses the Feature entry; the owner's chosen workflow still wins, and a
+// projects.workflowForKind; the owner's chosen workflow still wins, and a
 // kind's input wins over the model's), suggesting no issue of another kind. kindsSection: what a plan
 // turn's prompt says of them. The workflows offered are only the project's
 // (DefaultWorkflow.projectWorkflows, #790). #133: a model's input the group's workflow would refuse at the
 // start is dropped (po-chosen-inputs validGroupInputs) and named in the group's `warnings`. #277: each group's
 // `types`, the type proposed for its issues with no `type:*` label (po-issue-type.js groupTypes).
+// #278: a kind per issue type: kindOf reads an explicit `type:<t>` label right after the model (then the labels
+// above, then a native issue type); every kind has its own entry (no longer refactor → Feature); a kind whose
+// workflow is not installed runs feature.yaml (revert: fix.yaml) and its group carries `workflowFallback`
+// { wanted, reason } (DefaultWorkflow.kindWorkflow), never when the owner chose the workflow.
 
 const DefaultWorkflow = require('@craftorio/shared/default-workflow');
+const IssueTypes = require('@craftorio/shared/issue-types');
 const RoadmapModel = require('@craftorio/shared/roadmap-model');
 const poChosen = require('./po-chosen-inputs');
 const poIssueType = require('./po-issue-type');
@@ -31,8 +36,14 @@ const REASON_KEYS = [
   'po.kind.reason_model',
   'po.kind.reason_refactor',
   'po.kind.reason_title_refactor',
+  'po.kind.reason_type',
 ];
 const labelNames = (issue) => (issue?.labels || []).map((l) => String(l?.name ?? l));
+// #278: the kind an issue's type gives it, with its reason (the type in `reasonParams`), or null
+function typeKind(type) {
+  const kind = DefaultWorkflow.kindOfType(type);
+  return kind ? { kind, reason: `Type \`${type}\`: the issue says what kind of change it is.`, reasonKey: 'po.kind.reason_type', reasonParams: { type } } : null;
+}
 
 /**
  * The kind of work an issue is (DefaultWorkflow.KINDS) → { kind, reason, reasonKey? }: the model's
@@ -48,11 +59,23 @@ function kindOf(issue, given = [], keyOf = (v) => RoadmapModel.issueKeyOf(v)) {
     if (!reason) return { kind: model.kind, reason: 'Classified by the Product Owner from the issue.', reasonKey: 'po.kind.reason_model' };
     return { kind: model.kind, reason, ...(REASON_KEYS.includes(model.reasonKey) ? { reasonKey: model.reasonKey } : {}) };
   }
+  // #278: an explicit `type:<t>` label first; with none, the labels as before #278, then a native issue type
+  const typed = typeKind(labelNames(issue).map(IssueTypes.typeOfLabel).find(Boolean));
+  if (typed) return typed;
   for (const [kind, re, reason, reasonKey] of LABEL_KINDS) if (labelNames(issue).some((n) => re.test(n))) return { kind, reason, reasonKey };
+  const native = issue?.issueType ?? issue?.type ? typeKind(IssueTypes.issueTypeOf(issue)) : null;
+  if (native && native.kind !== 'feature') return native;
   return { kind: 'feature', reason: 'No bug or refactor label: new or changed behaviour.', reasonKey: 'po.kind.reason_feature' };
 }
 
 const entryOf = (kind, workflowKinds) => workflowKinds?.[DefaultWorkflow.entryKind(kind)] || null;
+
+// #278: what a kind's group runs when the owner chose nothing: its entry's workflow, else (not installed)
+// feature's (revert: fix's) with `fallback` { wanted, reason }; no entry: no file (the group's or the plan's fallback)
+function kindFile(kind, workflowKinds, files) {
+  if (!entryOf(kind, workflowKinds)) return { file: null, inputs: {}, fallback: null };
+  return DefaultWorkflow.kindWorkflow({ workflowKinds }, null, kind, files);
+}
 
 // the issues that could join a kind's group: open, not in the model's group, of the same kind, once each
 function suggestedOf(g, kind, nums, plan) {
@@ -78,12 +101,14 @@ function simulatedField(g, part, { keep, mock }) {
 // the workflow of a kind's group and its inputs: the kind's only when the group runs on the kind's workflow
 function workflowOf(g, kind, plan) {
   const { chosen, chosenInputs, fallback, files, inputsOf, runDefaults, workflowKinds } = plan;
-  const { file: own, inputs: ownInputs } = DefaultWorkflow.kindTarget(entryOf(kind, workflowKinds), files);
+  const { file: own, inputs: ownInputs, fallback: missing } = kindFile(kind, workflowKinds, files);
   const file = chosen || own || (files.includes(g.workflow) ? g.workflow : fallback);
   const defs = inputsOf(file);
   const { inputs: given, dropped } = poChosen.validGroupInputs(g.inputs, defs, file); // #133: what the start would refuse
   const fromKind = file && own === file ? ownInputs : null;
-  return { workflow: file, inputs: poChosen.groupInputs({ ...given, ...fromKind }, chosenInputs, defs, runDefaults), dropped };
+  // #278: the note names the issue type (a feature is `feat`); the owner's choice carries none
+  const said = missing && own === file ? { workflowFallback: { ...missing, type: kind === 'feature' ? 'feat' : kind } } : {};
+  return { workflow: file, inputs: poChosen.groupInputs({ ...given, ...fromKind }, chosenInputs, defs, runDefaults), ...said, dropped };
 }
 
 /**
@@ -135,10 +160,8 @@ function kindsSection(workflowKinds, planMode) {
   };
   return [
     '## The project\'s workflow of each kind of issue',
-    'Classify every issue of a group in `issue_kinds` ({ issue, kind, reason }: `feature`, `fix` or `refactor`, the reason one line). A `bug` label suggests fix and a `refactor` label suggests refactor, but the issue\'s content decides when a label is missing or wrong. A group holds issues of one kind only (a Fix and a Feature never share a run; groups of different kinds may share a stage), and runs on that kind\'s workflow and inputs, which the orchestrator sets from these:',
-    line('feature'),
-    line('fix'),
-    '- refactor: the Feature workflow',
+    `Classify every issue of a group in \`issue_kinds\` ({ issue, kind, reason }: one of ${DefaultWorkflow.KINDS.map((k) => `\`${k}\``).join(', ')}, the reason one line). A \`type:<t>\` label names the kind (\`type:feat\` is feature), a \`bug\` label suggests fix and a \`refactor\` label suggests refactor, but the issue's content decides when a label is missing or wrong. A group holds issues of one kind only (a Fix and a Feature never share a run; groups of different kinds may share a stage), and runs on that kind's workflow and inputs, which the orchestrator sets from these:`,
+    ...DefaultWorkflow.KINDS.map(line),
     poIssueType.PLAN_RULE,
   ].join('\n');
 }

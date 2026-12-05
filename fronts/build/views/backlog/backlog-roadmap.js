@@ -223,6 +223,14 @@
       ${x.reason && x.modeReason ? `<p><span class="muted">${t('backlog_roadmap.mode')}</span> ${esc(x.modeReason)}</p>` : ''}</details>`;
   }
 
+  // #278: an item whose issue type has no installed workflow says which one runs instead and why (its `workflowFallback`)
+  function fallbackHtml(x) {
+    const f = x.workflowFallback;
+    if (!f?.wanted) return '';
+    const params = { type: f.type || '?', wanted: f.wanted, workflow: window.DefaultWorkflow?.label(x.workflow) ?? x.workflow };
+    return `<div class="small muted rm-fallback" data-testid="backlog-item-workflow-fallback" title="${esc(f.reason || '')}"><span class="badge">${esc(f.type || f.wanted)}</span> ${esc(t('backlog_roadmap.workflow_fallback', params))}</div>`;
+  }
+
   // The Edit form: the workflow's inputs (but the mode, which has its toggle) drawn by WorkflowInputs
   // (#116: human labels, pills / switches, show_if against the item's mode); inputs the workflow
   // does not define (added with "add input") as text.
@@ -496,7 +504,7 @@
             <dl class="rm-facts">${fact(t('backlog_roadmap.mode_2'), modeHtml(x, locked))}${fact(t('backlog_roadmap.ending_label'), endingHtml(x))}${fact(t('backlog_roadmap.complexity'), size != null ? `<span title="${t('backlog_roadmap.the_complexity_is_the_sum_of')}">${size}</span>` : '', 'roadmap-complexity')}${fact(t('backlog_roadmap.earlier_runs'), runHistoryHtml(x))}${fact(t('backlog_roadmap.inputs_label'), meta ? `<div class="rm-meta">${meta}</div>` : '')}</dl>
           </div>
           ${x.pr?.state === 'unknown' ? `<div class="small muted rm-error" data-testid="roadmap-item-merge-wait">${esc(x.pr.detail)}</div>` : ''}${window.RoadmapMergeWait?.stackedHtml(x) ?? ''}
-          ${reasonHtml(x)}
+          ${reasonHtml(x)}${fallbackHtml(x)}
           ${edit || move ? `<div class="rm-actions">${edit}${move}</div>` : ''}
           ${editingNow ? formHtml(x) : ''}`;
   }
@@ -2013,13 +2021,14 @@
 
   /** A new stage at the end with the assign dialog's issues: one item (group) or one per issue; `reason`/`modeReason`/`origin`: the Product Owner's. */
   // then: the items' chain (#134), from the Assign dialog's "When it finishes"
-  async function addStage(ctx, data, { issues: asked, workflow, workflowName, inputs, mock, group, reason, modeReason, origin, then, cost, agentOverrides, estimated }) {
+  async function addStage(ctx, data, { issues: asked, workflow, workflowName, inputs, mock, group, reason, modeReason, origin, then, cost, agentOverrides, estimated, workflowFallback }) {
     // #253: an epic groups issues, it is never planned as work
     const issues = asked.filter((i) => !i?.isEpic);
     if (!issues.length) return;
     const r = roadmapOf(data);
     const stages = clone(r?.stages);
     const why = { ...(reason ? { reason } : {}), ...(modeReason ? { modeReason } : {}), ...(origin ? { origin } : {}), ...(then ? { then } : {}), ...(cost ? { cost } : {}), ...(estimated?.length ? { estimated } : {}), // #162
+      ...(workflowFallback ? { workflowFallback } : {}), // #278: the PO's note on a type's missing workflow
       // #262: the provider / model / effort per agent chosen in the Assign dialog
       ...(agentOverrides && Object.keys(agentOverrides).length ? { agentOverrides } : {}) };
     const items = group ? [{ workflow, workflowName, inputs, mock, issues, ...why }] : issues.map((n) => ({ workflow, workflowName, inputs, mock, issues: [n], ...why }));

@@ -5,6 +5,8 @@
 // after a refresh run (#161, packages/engine/domains/backlog/backlog-refresh.js). "Create and plan" is a chain
 // (packages/engine/service/areas/chain.js). A run's end files its drafts into the local backlog (#35, fileRunLocally;
 // #38 a simulated run's marked simulated, which only a simulated run plans) and closes the local issues it merged (#73, closeMergedIssues).
+// #278: an assigned item whose issues share a type with no installed workflow, run on that type's fallback, carries
+// `workflowFallback` { wanted, reason, type } (typeFallback), which the roadmap row shows.
 
 const path = require('path');
 const { loadWorkflow } = require('../../engine/workflow');
@@ -14,7 +16,13 @@ const projects = require('../../domains/project/projects');
 const backlog = require('../../domains/backlog/backlog');
 const localIssues = require('../../domains/backlog/local-backlog');
 const { render } = require('../../engine/run/templates');
-const { namesOf } = require('@craftorio/shared/default-workflow');
+const {
+  kindOfType,
+  kindWorkflow,
+  namesOf,
+} = require('@craftorio/shared/default-workflow');
+const { issueTypeOf } = require('@craftorio/shared/issue-types');
+const seedRuns = require('../seed-runs');
 const baseHealth = require('../../domains/project/base-health');
 const refreshes = require('../../domains/backlog/backlog-refresh');
 const { git } = require('../../engine/worktree');
@@ -188,9 +196,11 @@ module.exports = (ctx) => {
     roadmaps.dropIssues(ws.backlog, project.id, groups.flat().map(issueKey), { alive: ctx.runAlive });
     const before = new Set(current.stages.map((s) => s.id));
     // a pipeline's first stage keeps its workflow's agents (#262: the overrides were chosen for `workflow`)
+    const fallbackOf = typeFallback(project, file);
     const items = groups.map((list) => ({
       workflow: file, workflowName: wf.metadata?.name || file, inputs: inputs || {}, mock: !!mock, then: chained,
       agentOverrides: pipeline ? null : agentOverrides, issues: list.map((i) => (isLocalRef(i) ? { number: i.number, local: true } : i.number)),
+      ...fallbackOf(list),
     }));
     const { roadmap, dropped } = roadmaps.propose(ws.backlog, project.id, [{ name: '', note: '', items }], { issues: data.issues, alive: ctx.runAlive });
     const added = roadmap.stages.find((s) => !before.has(s.id));
@@ -201,6 +211,19 @@ module.exports = (ctx) => {
     // #805: the stage is planned; its Start waits for the person's answer on the Roadmap (`stage`: the one to start)
     if (answer?.confirm) return { ...withIssueRuns(backlog.projectBacklog(ws.backlog, project)), ...answer, stage: added.id };
     return runNow ? answer : withIssueRuns(backlog.projectBacklog(ws.backlog, project));
+  }
+
+  // #278: an item's `workflowFallback` field: when its issues share a type whose workflow is not installed and it
+  // runs `file`, the one that type falls back to (DefaultWorkflow.kindWorkflow), { wanted, reason, type }; else none
+  function typeFallback(project, file) {
+    const files = seedRuns.projectListing(ctx, project).map((w) => w.file);
+    const manifest = projects.withManifest(project).manifest || null;
+    return (list) => {
+      const types = [...new Set(list.map(issueTypeOf))];
+      const kind = types.length === 1 ? kindOfType(types[0]) : null;
+      const out = kind ? kindWorkflow(project, manifest, kind, files) : null;
+      return out?.fallback && out.file === file ? { workflowFallback: { ...out.fallback, type: types[0] } } : {};
+    };
   }
 
   // Issue tracker (#81) and epics (#138): the created issues join the existing epic the analyzer

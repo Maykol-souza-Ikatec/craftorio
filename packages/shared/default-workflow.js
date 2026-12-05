@@ -19,18 +19,23 @@
 //   entry and the `ending` they give it;
 // - firstBuild(set): a project's default without a given one (#486, packages/engine/domains/project/projects.js and the Overview);
 // - projectFirst(list): the pickers' workflows with the header project's set first (#486).
+// - #278: KINDS holds one kind per issue type (build, chore, ci, docs, feature, fix, perf, refactor, revert,
+//   style, test), each its own entry; kindOfType(type) the kind of an issue type ('feat' → feature); a kind's
+//   bundled default is its own name (docs → write-doc, build → deps; only feature, fix, refactor take a
+//   mode); kindWorkflow(project, manifest, kind, files) → { name, file, inputs, fallback }: a kind whose
+//   workflow is not installed runs feature's (revert: fix's) and says so in `fallback` { wanted, reason }.
 // - #791 KINDS (feature, fix, refactor: the kinds of work the Product Owner tells apart) and
 //   kindEntry(project, manifest, kind) → { name, inputs }: the project's workflow of a kind, the rule
 //   the engine's projects.workflowForKind and the screens share (the project's own `workflowKinds`
 //   entry; for Feature its `defaultWorkflow`; the manifest's `kinds`; for Feature the manifest's
 //   `default`; the wizard's pick of that name with its variant's mode; last `feature` / `fix` in the
 //   project's way of working: the picks' mode, a fork, a repository (remote), else local);
-//   entryKind(kind): the kind whose entry serves it (a refactor uses the Feature entry);
+//   entryKind(kind): the kind whose entry serves it (#278: itself);
 //   modeOfVariant(variant) / modeOfPicks(workflows): the local | remote | fork a wizard pick names
 //   (also project-run-defaults.js); variantTestOrder(variant): the test order it runs (code_first |
 //   e2e_first | null, project-run-defaults.js and the project's Workflows cards); installedFile(name, files): a workflow name's file, an old name's
 //   through its alias; kindTarget(entry, files) → { file, inputs }: what a kind's entry runs;
-//   KIND_ENTRIES (feature, fix): the kinds with an entry of their own, the map's keys;
+//   KIND_ENTRIES (#278: every kind): the kinds with an entry of their own, the map's keys;
 //   #267 SETTINGS_KINDS (feature, fix, release, ci: the kinds a project's Settings tune), kindWorkflowName(project,
 //   manifest, kind) (a kind's workflow name: the entry's, release.yaml's by name, null for ci) and
 //   kindOfFile(project, manifest, file) (the kind a workflow file serves, or null): the engine's run start,
@@ -139,12 +144,33 @@
     return label(project?.defaultWorkflow) || label(manifestDefault) || firstBuild(project?.workflows) || 'feature';
   }
 
-  // #791: the kinds of work (one per run) and the workflow a project gives each one
+  // #791: the kinds of work (one per run) and the workflow a project gives each one; #278: one per issue
+  // type (IssueTypes.ISSUE_TYPES, `feat` is the kind feature)
   const KINDS = Object.freeze([
+    'build',
+    'chore',
+    'ci',
+    'docs',
     'feature',
     'fix',
+    'perf',
     'refactor',
+    'revert',
+    'style',
+    'test',
   ]);
+  /** #278: the kind of an issue type ('feat' → 'feature', any other known type → itself, any case), or null. */
+  function kindOfType(type) {
+    const t = String(type || '').toLowerCase();
+    const kind = t === 'feat' ? 'feature' : t;
+    return t && t !== 'feature' && KINDS.includes(kind) ? kind : null;
+  }
+  // #278: a kind's bundled workflow when it is not named after the kind (style and chore: light workflows of their own)
+  const KIND_DEFAULTS = { build: 'deps', docs: 'write-doc' };
+  // #278: the kinds whose bundled workflow takes a local | remote | fork `mode`
+  const MODE_KINDS = ['feature', 'fix', 'refactor'];
+  // #278: the kind a kind whose workflow is not installed runs instead
+  const fallbackKind = (kind) => (kind === 'revert' ? 'fix' : 'feature');
   // the Workflows screen's Plan & Design section: never a development default
   const PLANNING = ['plan'];
   /** The mode of a wizard variant (local-code, remote-e2e, fork-code, #738), or null. */
@@ -160,9 +186,9 @@
   };
   /** #22/#29: the i18n key that describes workflow `name` run in this test order, or null (no such description). */
   const orderDescriptionKey = (name, order) => (Object.hasOwn(ORDER_DESCRIPTIONS, name) && order ? ORDER_DESCRIPTIONS[name][order] || null : null);
-  /** #791: the kind whose entry serves `kind`: a refactor uses the Feature entry. */
-  const entryKind = (kind) => (kind === 'refactor' ? 'feature' : kind);
-  // #791: the kinds with an entry of their own: the only keys of a project's or a manifest's map
+  /** #791: the kind whose entry serves `kind`; #278: every kind has its own (a refactor no longer uses the Feature entry). */
+  const entryKind = (kind) => kind;
+  // #791: the kinds with an entry of their own: the only keys of a project's or a manifest's map (#278: every kind)
   const KIND_ENTRIES = Object.freeze(KINDS.filter((kind) => entryKind(kind) === kind));
   const entry =(name, inputs) => ({ name: label(name), inputs: { ...(inputs || {}) } });
 
@@ -178,23 +204,36 @@
     const declared = manifest?.kinds?.[k];
     if (label(declared?.name)) return entry(declared.name, declared.inputs);
     if (k === 'feature' && label(manifest?.default)) return entry(manifest.default, {});
-    if (pickOf(k)) return withPick(k);
+    const name = KIND_DEFAULTS[k] || k;
+    if (pickOf(name)) return withPick(name);
+    if (!MODE_KINDS.includes(k)) return entry(name, {});
     const mode = modeOfPicks(picks) || (project?.fork?.url ? 'fork' : project?.repo ? 'remote' : 'local');
-    return entry(k, { mode });
+    return entry(name, { mode });
   }
 
-  // #267: the kinds a project's Settings tune: the entries, release (release.yaml, by its name) and ci (no workflow of its own)
+  /** #278: what a kind runs among `files` → { name, file, inputs, fallback }: its entry's workflow when installed (fallback null), else feature's (revert: fix's) with `fallback` { wanted: the missing workflow's name, reason }. */
+  function kindWorkflow(project, manifest, kind, files) {
+    const wanted = kindEntry(project, manifest, kind);
+    const own = kindTarget(wanted, files);
+    if (own.file || TUNED_ENTRIES.includes(kind)) return { name: wanted.name, ...own, fallback: null };
+    const instead = kindEntry(project, manifest, fallbackKind(kind));
+    const reason = `The ${wanted.name} workflow is not installed: the ${kind} work runs on ${instead.name} until it is installed.`;
+    return { name: instead.name, ...kindTarget(instead, files), fallback: { wanted: wanted.name, reason } };
+  }
+
+  // #267: the kinds a project's Settings tune: feature, fix, release (release.yaml, by its name) and ci (no workflow of its own)
   const NAMED_KINDS = Object.freeze(['release']);
-  const SETTINGS_KINDS = Object.freeze([...KIND_ENTRIES, ...NAMED_KINDS, 'ci']);
+  const TUNED_ENTRIES = Object.freeze(['feature', 'fix']);
+  const SETTINGS_KINDS = Object.freeze([...TUNED_ENTRIES, ...NAMED_KINDS, 'ci']);
   /** #267: the workflow name (no .yaml) of a Settings kind for a project, or null (ci). */
   function kindWorkflowName(project, manifest, kind) {
-    if (KIND_ENTRIES.includes(kind)) return kindEntry(project, manifest, kind).name;
+    if (TUNED_ENTRIES.includes(kind)) return kindEntry(project, manifest, kind).name;
     return NAMED_KINDS.includes(kind) ? kind : null;
   }
   /** #267: the kind whose workflow `file` is for this project (feature, fix, release), or null. */
   function kindOfFile(project, manifest, file) {
     const name = label(fileName(file));
-    return [...KIND_ENTRIES, ...NAMED_KINDS].find((k) => kindWorkflowName(project, manifest, k) === name) || null;
+    return [...TUNED_ENTRIES, ...NAMED_KINDS].find((k) => kindWorkflowName(project, manifest, k) === name) || null;
   }
 
   const fileName = (file) => String(file || '').replace(/^.*[\\/]/, '');
@@ -281,7 +320,9 @@
     installedFile,
     kindEntry,
     kindOfFile,
+    kindOfType,
     kindTarget,
+    kindWorkflow,
     kindWorkflowName,
     label,
     mergeOf,

@@ -279,13 +279,13 @@ function projectListing(ctx, project) {
 /**
  * #790, #791: the Product Owner's workflow options for a project: only the project's workflows
  * (DefaultWorkflow.projectWorkflows of projectListing), its default (projectDefaultWorkflow, the
- * project order, never a setting) and the workflow and inputs of a Feature and a Fix
- * (projects.workflowForKind, already resolved: the manifest is read here, not by the Product Owner).
+ * project order, never a setting) and the workflow and inputs of every kind (#278: one per issue type;
+ * projects.workflowForKind, already resolved: the manifest is read here, not by the Product Owner).
  * `chosen`: a workflow the owner picked (#235, the question's or the last recorded one): it stays on
  * the list even outside the project's, the owner's choice is never dropped.
  */
 function productOwnerWorkflows(ctx, project, chosen = null) {
-  const workflowKinds = project ? { feature: projects.workflowForKind(project, 'feature'), fix: projects.workflowForKind(project, 'fix') } : null;
+  const workflowKinds = project ? Object.fromEntries(DefaultWorkflow.KIND_ENTRIES.map((k) => [k, projects.workflowForKind(project, k)])) : null;
   const all = projectListing(ctx, project);
   const own = DefaultWorkflow.projectWorkflows(all, project, workflowKinds);
   const picked = own.some((w) => w.file === chosen) ? null : all.find((w) => w.file === chosen && w.inputs?.task);

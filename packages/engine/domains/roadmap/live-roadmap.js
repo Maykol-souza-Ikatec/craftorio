@@ -114,6 +114,7 @@ function refillStages(answer, { allowed, maxStages = DEFAULTS.maxStages, maxGrou
     items: groups.filter((g) => (g.stage || 1) === s).map((g) => ({
       workflow: g.workflow, inputs: inputsOf(g), mock: !!mock, issues: g.issues,
       ...(g.reason ? { reason: g.reason } : {}), ...(g.modeReason ? { modeReason: g.modeReason } : {}), ...(origin ? { origin } : {}),
+      ...(g.workflowFallback ? { workflowFallback: g.workflowFallback } : {}), // #278
     })),
   }));
 }

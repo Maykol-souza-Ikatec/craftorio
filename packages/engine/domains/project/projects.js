@@ -8,9 +8,9 @@
 // `defaultWorkflow` (a name); projectManifest reads a repository's `.craftorio/project.yaml` before
 // the project is created. #790: the default comes from the project and its manifest only
 // (projectDefaultWorkflow: the one order of packages/shared/default-workflow.js projectDefault, the
-// clone taking the manifest's `default`); #791: `workflowKinds` ({ feature?, fix?: { name, inputs } },
-// the clone saving the manifest's `kinds`) and workflowForKind(project, kind), the workflow and
-// inputs of a Feature or a Fix (DefaultWorkflow.kindEntry's order, the manifest read here);
+// clone taking the manifest's `default`); #791: `workflowKinds` ({ <kind>?: { name, inputs } }, #278 any
+// kind of DefaultWorkflow.KINDS, the clone saving the manifest's `kinds`) and workflowForKind(project, kind),
+// the workflow and inputs of a kind (DefaultWorkflow.kindEntry's order, the manifest read here);
 // withManifest(project): the record the screens get, with its manifest's `default` and `kinds`.
 // #639: the clone is a background job: a project has a `status` (`cloning | ready | failed`, none = ready),
 // `cloneError` the reason of a failed clone; a `cloning` record no job of this process runs (the app closed
@@ -540,9 +540,9 @@ function projectDefaultWorkflow(project) {
 }
 
 /**
- * #791: the project's workflow of a kind of work (`feature` | `fix` | `refactor`, the last one the
- * Feature entry) → { name, inputs }: the record's `workflowKinds`, the manifest's `kinds`, the
- * wizard's picks, last `feature` / `fix` in the project's way of working (DefaultWorkflow.kindEntry).
+ * #791: the project's workflow of a kind of work (#278: any of DefaultWorkflow.KINDS, one per issue
+ * type, each its own entry) → { name, inputs }: the record's `workflowKinds`, the manifest's `kinds`,
+ * the wizard's picks, last the kind's bundled default (DefaultWorkflow.kindEntry).
  */
 function workflowForKind(project, kind) {
   return kindEntry(project, manifestOf(project), kind);

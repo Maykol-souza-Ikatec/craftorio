@@ -9,8 +9,8 @@
 // loadRepositoryWorkflow; the listing and the acceptance are packages/engine/service/areas/workflows.js's.
 // #790: an optional `default: <name>`, the project's default development workflow (a clone takes it);
 // #791: an optional `kinds` map, the workflow and inputs of each kind of work (`feature: { name }`,
-// `fix: { name: fix, mode: remote }`: every key but `name` is an input; only `feature` and `fix`, a
-// refactor uses the feature entry). Both must name one of the manifest's `workflows`, an entry with a
+// `fix: { name: fix, mode: remote }`: every key but `name` is an input; #278: any kind of
+// DefaultWorkflow.KIND_ENTRIES, one per issue type, `docs: { name: write-doc }`). Both must name one of the manifest's `workflows`, an entry with a
 // `file` named after that file: another name is an error naming it, and that value is ignored
 // (`default` null, the kind left out), as the other manifest problems are. Any error voids the whole
 // manifest: no workflows, so no default and no kinds either.
@@ -111,7 +111,7 @@ function requiresProblem(appVersion, range) {
   return ok ? null : `requires app version ${range}, this app is ${appVersion}.`;
 }
 
-// #791: the kinds a manifest may map (packages/shared/default-workflow.js KIND_ENTRIES; a refactor uses the Feature entry)
+// #791: the kinds a manifest may map (packages/shared/default-workflow.js KIND_ENTRIES; #278: one per issue type)
 const { KIND_ENTRIES, label } = require('@craftorio/shared/default-workflow');
 const EMPTY = () => ({ version: null, requires: null, workflows: [], default: null, kinds: {}, errors: [], products: [], productErrors: [], triggers: [], triggerErrors: [], refusedTriggers: [] });
 const { validateTriggers } = require('../triggers/triggers');
@@ -204,7 +204,7 @@ function parseKinds(doc, list, errors) {
     return out;
   }
   for (const key of Object.keys(kinds).filter((k) => !KIND_ENTRIES.includes(k))) {
-    errors.push(`${MANIFEST_FILE}: kinds.${key} is not a kind of the map (${KIND_ENTRIES.join(' / ')}; a refactor uses the feature entry).`);
+    errors.push(`${MANIFEST_FILE}: kinds.${key} is not a kind of the map (${KIND_ENTRIES.join(' / ')}).`);
   }
   for (const kind of KIND_ENTRIES) {
     const v = kinds[kind];
