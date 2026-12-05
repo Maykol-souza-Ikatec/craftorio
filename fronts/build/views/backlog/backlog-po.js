@@ -774,8 +774,7 @@
   // asks once more; developer or simulated mode only previews (the service never calls gh/glab then).
   async function fileDraft(act, el) {
     const m = Number(el.closest('[data-msg]').dataset.msg);
-    const msg = po.messages[m];
-    const x = msg?.issue;
+    const msg = po.messages[m], x = msg?.issue;
     if (!x || po.busy) return;
     const key = `draft:${m}`;
     if (act === 'revise') { setMode('issue'); $p('#po-question').placeholder = t('backlog_po.what_should_change_in_the_draft'); return; }
@@ -796,8 +795,7 @@
     po.notes[key] = null;
     render();
     try {
-      // #277: Create files the type the draft's select shows (the owner's pick, else the draft's or the suggestion)
-      const type = (action === 'create' && window.BacklogIssueType?.chosen(msg.ts, x.draft)) || null;
+      const type = (action === 'create' && window.BacklogIssueType?.chosen(msg.ts, x.draft)) || null; // #277: the type the draft's select shows
       const out = await api.fileProductOwnerDraft(po.projectId, msg.ts, action, n, simulated, action === 'create' && !!x.draft?.epic && placeEpic(m), type);
       po.messages = out.messages;
       if (out.backlog) actions().showData(out.backlog);

@@ -199,8 +199,14 @@ function issueBody({ card, issue, index, total, siblings = [], issuesLanguage = 
 }
 
 // #277: the card's type as the Inbox picker shows it (fronts/plan/views/inbox/inbox-issue-type.js): the owner's
-// `type:<t>` tag, else the pre-selected one (IssueTypes.cardIssueType), so what the owner accepted is what is filed
-const issueLabels = (card, issue) => [KINDS[['bug', 'hotfix'].includes(card.type) ? 0 : 1], `complexity:${issue.complexity}`, IssueTypes.typeLabel(IssueTypes.cardIssueType(card))];
+// `type:<t>` tag, else the pre-selected one (IssueTypes.cardIssueType), so what the owner accepted is what is filed.
+// Null when the kind label already reads as that type (enhancement → feat, bug → fix): no redundant label.
+const kindLabel = (card) => KINDS[['bug', 'hotfix'].includes(card.type) ? 0 : 1];
+function cardTypeLabel(card) {
+  const type = IssueTypes.cardIssueType(card);
+  return IssueTypes.issueTypeOf({ labels: [kindLabel(card)] }) === type ? null : IssueTypes.typeLabel(type);
+}
+const issueLabels = (card, issue) => [kindLabel(card), `complexity:${issue.complexity}`, cardTypeLabel(card)].filter(Boolean);
 
 /**
  * Commits a card on the owner's click: checks the bar and the split, files each issue, then
@@ -230,7 +236,7 @@ async function commitCard({ dir, projectId, cardId, split, platform, repo, exec 
   }
   let known = repo ? await backlog.repoLabels({ platform, repo, exec }) : null;
   // #277: the card's type label is created when the repository lacks it (refused: skipped like any other)
-  if (known) known = await ensureLabel({ platform, repo, label: IssueTypes.labelOf(IssueTypes.cardIssueType(card)), exec, known, optional: true });
+  if (known && cardTypeLabel(card)) known = await ensureLabel({ platform, repo, label: IssueTypes.labelOf(IssueTypes.cardIssueType(card)), exec, known, optional: true });
   const skipped = new Set();
   const issues = [];
   const failed = [];

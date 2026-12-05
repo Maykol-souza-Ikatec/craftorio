@@ -45,7 +45,7 @@ const groupSchema = (issueId) => ({
   issue_types: { type: 'array', items: { type: 'object', required: ['issue', 'type', 'reason'], properties: { issue: issueId, type: { type: 'string', enum: [...ISSUE_TYPES] }, reason: { type: 'string' } } } },
 });
 
-const PLAN_RULE = `For each issue of a group with no \`type:<t>\` label, propose its intent in \`issue_types\` ({ issue, type, reason }: one of ${ISSUE_TYPES.join(', ')}, the reason one line); the owner confirms it.`;
+const PLAN_RULE = `For each issue of a group with no \`type:<t>\` label, propose its intent in \`issue_types\` ({ issue, type, reason }: one of ${ISSUE_TYPES.join(', ')}, the reason one line); it is shown beside the group as a proposal, nothing is labelled from the plan.`;
 
 /**
  * The type proposed for each issue of `part` with no `type:*` label → [{ issue, type, reason }]: the model's

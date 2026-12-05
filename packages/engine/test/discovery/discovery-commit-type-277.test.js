@@ -14,11 +14,11 @@ const IssueTypes = require('@craftorio/shared/issue-types');
 const P = 'p1';
 const REPO = 'https://github.com/o/r';
 
-function readyCard(t, tags) {
+function readyCard(t, tags, title = 'Export runs as CSV') {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'discovery-commit-type-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const dir = layout(root).discovery;
-  const card = discovery.createCard(dir, P, { title: 'Export runs as CSV', text: '# Export', tags });
+  const card = discovery.createCard(dir, P, { title, text: '# Export', tags });
   discovery.updateCard(dir, P, card.id, { clarity: { score: 90, gaps: [] } });
   discovery.moveCard(dir, P, card.id, 'ready', { by: 'tester' });
   return { dir, id: card.id };
@@ -50,11 +50,20 @@ test('#277 a card tagged type:perf files its issue with type:perf, the label cre
 });
 
 test('#277 a card with no type tag files the type the Inbox picker pre-selects (cardIssueType), the one the owner accepted', async (t) => {
+  const { dir, id } = readyCard(t, ['ux'], 'The export crashes on a long run');
+  const gh = ghStub(['enhancement', 'complexity:1']);
+  await commits.commitCard({ dir, projectId: P, cardId: id, split: SPLIT, platform: 'github', repo: REPO, exec: gh.exec, by: 'tester' });
+  assert.equal(IssueTypes.cardIssueType(discovery.readCard(dir, P, id)), 'fix');
+  assert.equal(gh.calls.find((a) => a[0] === 'label' && a[1] === 'create')?.[2], 'type:fix');
+  assert.deepEqual(labelsOf(gh.calls.find((a) => a[0] === 'issue')), ['enhancement', 'complexity:1', 'type:fix']);
+});
+
+test('#277 a feat card filed with enhancement gets no redundant type:feat (enhancement already reads as feat)', async (t) => {
   const { dir, id } = readyCard(t, ['ux']);
-  const gh = ghStub(['enhancement', 'complexity:1', 'type:feat']);
+  const gh = ghStub(['enhancement', 'complexity:1']);
   await commits.commitCard({ dir, projectId: P, cardId: id, split: SPLIT, platform: 'github', repo: REPO, exec: gh.exec, by: 'tester' });
   assert.equal(gh.calls.some((a) => a[0] === 'label' && a[1] === 'create'), false);
-  assert.deepEqual(labelsOf(gh.calls.find((a) => a[0] === 'issue')), ['enhancement', 'complexity:1', 'type:feat']);
+  assert.deepEqual(labelsOf(gh.calls.find((a) => a[0] === 'issue')), ['enhancement', 'complexity:1']);
 });
 
 test('#277 a type label the repository refuses to create is skipped: the issue is still filed', async (t) => {
