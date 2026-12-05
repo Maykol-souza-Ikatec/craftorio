@@ -117,6 +117,7 @@ const CHECKED = [
   'packages/engine/engine/engine-git.js',
   'packages/engine/engine/expected-files.js',
   'packages/engine/engine/filtered-command.js',
+  'packages/engine/engine/issue-labels.js',
   'packages/engine/engine/light-path.js',
   'packages/engine/engine/output-lines.js',
   'packages/engine/engine/package-script.js',

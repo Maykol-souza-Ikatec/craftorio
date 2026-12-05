@@ -27,6 +27,7 @@
 
 const { suggestVersion } = require('@craftorio/shared/release-version');
 const { isRelease } = require('@craftorio/shared/roadmap-model');
+const { labelValue, names } = require('../../engine/issue-labels');
 
 const FLOW_OF = { milestone: 'milestone', 'per-merge': 'per_merge', train: 'train', 'rc-stable': 'rc_stable' };
 const VERSION = /^([vV]?)(\d+)\.(\d+)(?:\.(\d+))?$/;
@@ -34,8 +35,6 @@ const BUMPS = ['patch', 'minor', 'major'];
 const AREAS_SHOWN = 5;
 
 const flowOf = (project) => FLOW_OF[(project?.workflows || []).find((w) => w?.name === 'release')?.variant] || 'milestone';
-const names = (issue) => (issue?.labels || []).map((l) => String(l?.name ?? l ?? '').trim().toLowerCase()).filter(Boolean);
-const labelValue = (list, prefix) => list.find((n) => n.startsWith(prefix))?.slice(prefix.length).trim() || null;
 const numberOrNull = (v) => (v != null && Number.isFinite(Number(v)) ? Number(v) : null);
 const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
