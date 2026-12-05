@@ -21,7 +21,7 @@ const {
   kindWorkflow,
   namesOf,
 } = require('@craftorio/shared/default-workflow');
-const { issueTypeOf } = require('@craftorio/shared/issue-types');
+const { labelTypeOf } = require('@craftorio/shared/issue-types');
 const seedRuns = require('../seed-runs');
 const baseHealth = require('../../domains/project/base-health');
 const refreshes = require('../../domains/backlog/backlog-refresh');
@@ -219,7 +219,7 @@ module.exports = (ctx) => {
     const files = seedRuns.projectListing(ctx, project).map((w) => w.file);
     const manifest = projects.withManifest(project).manifest || null;
     return (list) => {
-      const types = [...new Set(list.map(issueTypeOf))];
+      const types = [...new Set(list.map(labelTypeOf))]; // the explicit type label only, as the Assign dialog
       const kind = types.length === 1 ? kindOfType(types[0]) : null;
       const out = kind ? kindWorkflow(project, manifest, kind, files) : null;
       return out?.fallback && out.file === file ? { workflowFallback: { ...out.fallback, type: types[0] } } : {};

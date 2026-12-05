@@ -7,6 +7,8 @@
 //   issue type (`issueType` / `type`, a string or { name }: Bug → fix, Feature → feat, Task → chore), else a
 //   legacy label (bug → fix, enhancement → feat); null when none;
 // - typeOfLabel(label): the known type a `type:<t>` label names (any case), null for any other label;
+// - #278 labelTypeOf(issue): its explicit `type:<t>` label only: what picks a kind's workflow (po-kinds.js kindOf,
+//   the Assign dialog, the item's fallback note), so an issue without one behaves as before #278;
 // - suggestIssueType({ title, body }): a conventional prefix of the title (`perf: `, `docs(x): `, `fix!: `), else
 //   crash / broken / error words (English or Portuguese: erro, falha, quebra, trava) → fix, else feat;
 // - issueTypeName(t, lang) / issueTypeMeaning(t, lang): the catalogs' `issue_types.<t>.name` / `.meaning`;
@@ -35,6 +37,10 @@
   /** The known type a label (string or { name }) names, `type:<t>` in any case; null for any other label.
    * @param {any} label @returns {string | null} */
   const typeOfLabel = (label) => known(TYPE_LABEL.exec(labelName(label))?.[1]);
+
+  /** #278: the issue's explicit `type:<known t>` label only (no native type, no legacy label), or null.
+   * @param {any} issue @returns {string | null} */
+  const labelTypeOf = (issue) => (issue?.labels || []).map(typeOfLabel).find(Boolean) || null;
 
   /** @param {any} issue @returns {string | null} */
   function issueTypeOf(issue) {
@@ -88,6 +94,7 @@
     issueTypeName,
     issueTypeOf,
     labelOf,
+    labelTypeOf,
     suggestIssueType,
     typeLabel,
     typeOfLabel,

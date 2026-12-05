@@ -363,7 +363,6 @@
   // ---- #278: the workflow of each issue type ---------------------------------------------------------------------
 
   const DW = () => window.DefaultWorkflow;
-  const typeOfKind = (kind) => (kind === 'feature' ? 'feat' : kind);
   const usableFiles = () => (loaded?.workflows || []).filter((w) => !w.error).map(fileOf);
   // what a type runs for the project (its choice, the manifest's kinds, the bundled default, else the fallback);
   // `draft`: with the type choices being made (cur.kinds)
@@ -391,13 +390,15 @@
     return `<div class="ps-block" data-testid="project-settings-types">${group(t('project.settings_types'),
       window.IssueTypes.ISSUE_TYPES.map((type) => typeRow(p, type, options)).join(''), `<div class="ps-group-lead">${helpHtml(t('project.settings_types_hint'))}</div>`)}</div>`;
   }
-  // a type's select changed: a choice of the draft, none when it is what the type runs already
+  // a type's select changed: a choice of the draft, none when it is what the type runs already; the kind's
+  // entry keeps its inputs (a `mode: remote` of the manifest or of the project's Workflows list), as kindChanged does
   function typeChanged(type, file) {
     const kind = DW().kindOfType(type);
     const kinds = { ...cur.kinds };
     delete kinds[kind];
     cur.kinds = kinds;
-    if (typeTarget(cur.p, type, false).file !== file) cur.kinds = { ...kinds, [kind]: { name: DW().label(file), inputs: {} } };
+    const inputs = { ...(DW().kindEntry(cur.p, cur.p?.manifest, kind).inputs || {}) };
+    if (typeTarget(cur.p, type, false).file !== file) cur.kinds = { ...kinds, [kind]: { name: DW().label(file), inputs } };
     refresh();
   }
   // #633: how the work is documented; Standard and Full are not ready yet (the wizard's rule): Light only
@@ -425,7 +426,7 @@
       if (v && v !== (savedPick(p, kind) || (kind === 'release' ? 'milestone' : null))) out.push({ kind, text: `${kindLabel(kind)} · ${t(M().CHOICES[kind]?.[v] || '') || v}` });
     }
     // #278: a type's workflow (the save bar names the type)
-    for (const [kind, e] of Object.entries(cur.kinds || {})) out.push({ kind: null, text: `${typeOfKind(kind)} · ${e.name}` });
+    for (const [kind, e] of Object.entries(cur.kinds || {})) out.push({ kind: null, text: `${DW().typeOfKind(kind)} · ${e.name}` });
     if (cur.dirty) out.push({ kind: null, text: t('project.settings_change_fields') });
     return out;
   }
@@ -606,10 +607,12 @@
     return { workflows: listed };
   }
 
-  // #278: the types' workflows chosen, over the project's saved map (the other kinds kept); Feature's is the default too
+  // #278: the types' workflows chosen, over the project's current map (state.projects: a change the project's
+  // Workflows list saved meanwhile is kept, not the last redraw's); Feature's is the default too
   function typesPatch(p) {
     if (!Object.keys(cur.kinds || {}).length) return {};
-    return { workflowKinds: { ...(p.workflowKinds || {}), ...cur.kinds }, ...(cur.kinds.feature ? { defaultWorkflow: cur.kinds.feature.name } : {}) };
+    const now = (state.projects || []).find((x) => x.id === p.id) || p;
+    return { workflowKinds: { ...(now.workflowKinds || {}), ...cur.kinds }, ...(cur.kinds.feature ? { defaultWorkflow: cur.kinds.feature.name } : {}) };
   }
 
   async function save(e, p, box) {

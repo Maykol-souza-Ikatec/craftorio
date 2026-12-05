@@ -8,11 +8,11 @@
 // with no `type:*` label, the model's first, else read from its labels / native type, else from its kind.
 // withType: the draft with the owner's pick (po:file `type`), its type label in place of any other.
 
+const DefaultWorkflow = require('@craftorio/shared/default-workflow');
 const IssueTypes = require('@craftorio/shared/issue-types');
 const RoadmapModel = require('@craftorio/shared/roadmap-model');
 
 const { ISSUE_TYPES } = IssueTypes;
-const KIND_TYPES = { feature: 'feat', fix: 'fix', refactor: 'refactor' };
 const oneLine = (s) => String(s || '').split('\n')[0].trim();
 const known = (t) => (ISSUE_TYPES.includes(t) ? t : null);
 const hasTypeLabel = (labels) => (labels || []).some((l) => IssueTypes.typeOfLabel(l));
@@ -61,7 +61,7 @@ function groupTypes(part, { given = [], byNumber, keyOf = (v) => RoadmapModel.is
     if (model) { out.push({ issue: x, type: model.type, reason: oneLine(model.reason) || 'Proposed by the Product Owner from the issue.' }); continue; }
     const read = IssueTypes.issueTypeOf(issue);
     const kind = kindsOf.get(x);
-    const type = read || KIND_TYPES[kind?.kind] || 'feat';
+    const type = read || DefaultWorkflow.typeOfKind(kind?.kind) || 'feat';
     out.push({ issue: x, type, reason: read ? 'Read from the issue\'s labels or its platform type.' : oneLine(kind?.reason) || 'New or changed behaviour.' });
   }
   return out;

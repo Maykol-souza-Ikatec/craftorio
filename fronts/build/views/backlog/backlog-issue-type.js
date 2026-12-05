@@ -93,7 +93,7 @@
   // #278: the workflow file the issues' one shared explicit `type:<t>` label runs for the project
   // (DefaultWorkflow.kindWorkflow: its own choice, its manifest's, the bundled default, else the fallback), or null
   function typeWorkflow(issues, project, files) {
-    const types = [...new Set((issues || []).map((i) => (i?.labels || []).map(IssueTypes.typeOfLabel).find(Boolean) || null))];
+    const types = [...new Set((issues || []).map(IssueTypes.labelTypeOf))];
     const dw = DW();
     const kind = types.length === 1 && dw?.kindWorkflow ? dw.kindOfType(types[0]) : null;
     return dw && kind ? dw.kindWorkflow(project, project?.manifest, kind, files).file : null;

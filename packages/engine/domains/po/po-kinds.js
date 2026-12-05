@@ -1,4 +1,4 @@
-// #791: the kind of work of each issue of a plan (DefaultWorkflow.KINDS: feature, fix, refactor), split out
+// #791: the kind of work of each issue of a plan (DefaultWorkflow.KINDS, one per issue type since #278), split out
 // of product-owner.js (its size cap). kindOf: the model's `issue_kinds` first, else the labels (`bug` a
 // fix, `refactor` a refactor), with a one-line reason; a reason of this code (not the model's words) also
 // carries its `reasonKey`, the i18n key the drawer shows. kindGroups (normalizeAnswer's groups): a group of
@@ -11,7 +11,7 @@
 // start is dropped (po-chosen-inputs validGroupInputs) and named in the group's `warnings`. #277: each group's
 // `types`, the type proposed for its issues with no `type:*` label (po-issue-type.js groupTypes).
 // #278: a kind per issue type: kindOf reads an explicit `type:<t>` label right after the model (then the labels
-// above, then a native issue type); every kind has its own entry (no longer refactor → Feature); a kind whose
+// above; a native issue type never decides); every kind has its own entry (no longer refactor → Feature); a kind whose
 // workflow is not installed runs feature.yaml (revert: fix.yaml) and its group carries `workflowFallback`
 // { wanted, reason } (DefaultWorkflow.kindWorkflow), never when the owner chose the workflow.
 
@@ -57,14 +57,14 @@ function kindOf(issue, given = [], keyOf = (v) => RoadmapModel.issueKeyOf(v)) {
   if (model) {
     const reason = String(model.reason || '').split('\n')[0].trim();
     if (!reason) return { kind: model.kind, reason: 'Classified by the Product Owner from the issue.', reasonKey: 'po.kind.reason_model' };
-    return { kind: model.kind, reason, ...(REASON_KEYS.includes(model.reasonKey) ? { reasonKey: model.reasonKey } : {}) };
+    const params = model.reasonParams && typeof model.reasonParams === 'object' ? { reasonParams: model.reasonParams } : {};
+    return { kind: model.kind, reason, ...(REASON_KEYS.includes(model.reasonKey) ? { reasonKey: model.reasonKey, ...params } : {}) };
   }
-  // #278: an explicit `type:<t>` label first; with none, the labels as before #278, then a native issue type
-  const typed = typeKind(labelNames(issue).map(IssueTypes.typeOfLabel).find(Boolean));
+  // #278: an explicit `type:<t>` label first (IssueTypes.labelTypeOf, as the Assign dialog and the item's note);
+  // with none, the labels as before #278 (a native issue type does not decide: nothing changes without a type label)
+  const typed = typeKind(IssueTypes.labelTypeOf(issue));
   if (typed) return typed;
   for (const [kind, re, reason, reasonKey] of LABEL_KINDS) if (labelNames(issue).some((n) => re.test(n))) return { kind, reason, reasonKey };
-  const native = issue?.issueType ?? issue?.type ? typeKind(IssueTypes.issueTypeOf(issue)) : null;
-  if (native && native.kind !== 'feature') return native;
   return { kind: 'feature', reason: 'No bug or refactor label: new or changed behaviour.', reasonKey: 'po.kind.reason_feature' };
 }
 
@@ -107,7 +107,7 @@ function workflowOf(g, kind, plan) {
   const { inputs: given, dropped } = poChosen.validGroupInputs(g.inputs, defs, file); // #133: what the start would refuse
   const fromKind = file && own === file ? ownInputs : null;
   // #278: the note names the issue type (a feature is `feat`); the owner's choice carries none
-  const said = missing && own === file ? { workflowFallback: { ...missing, type: kind === 'feature' ? 'feat' : kind } } : {};
+  const said = missing && own === file ? { workflowFallback: { ...missing, type: DefaultWorkflow.typeOfKind(kind) } } : {};
   return { workflow: file, inputs: poChosen.groupInputs({ ...given, ...fromKind }, chosenInputs, defs, runDefaults), ...said, dropped };
 }
 
