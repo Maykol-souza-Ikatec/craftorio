@@ -150,6 +150,28 @@ test('list_workflows inputs keep their enum but not the UI\'s label or options (
   assert.equal(release.inputs.e2e_suite.default, 'run');
 });
 
+// #283: test.yaml and deps.yaml pushed the list over MAX_CHARS again; the engine's defaults read the same when absent
+test('list_workflows drops the default session and web/mcp summary and the inputs\' i18n keys, keeps what differs', async () => {
+  const workflows = [{
+    file: 'w.yaml', origin: 'bundled', name: 'w',
+    inputs: { mode: { type: 'enum', enum: ['write', 'off'], label_key: 'k.label', help_key: 'k.help', options_key: 'k.opts' } },
+    agents: {
+      writer: { provider: 'claude', session: 'persistent', capabilities: 'tools: read, edit · web: off · mcp: none' },
+      filer: { provider: 'claude', session: 'ephemeral', capabilities: 'tools: read · web: on · mcp: github' },
+    },
+    steps: [{ id: 's', agent: 'writer' }],
+  }];
+  const tools = supervisorTools({ listWorkflows: () => workflows });
+  const out = await callTool(tools, 'list_workflows', {});
+  assert.equal(out.isError, false);
+  const [w] = JSON.parse(out.text);
+  assert.equal('session' in w.agents.writer, false);
+  assert.equal(w.agents.writer.capabilities, 'tools: read, edit');
+  assert.equal(w.agents.filer.session, 'ephemeral');
+  assert.equal(w.agents.filer.capabilities, 'tools: read · web: on · mcp: github');
+  assert.deepEqual(Object.keys(w.inputs.mode).sort(), ['enum', 'type']);
+});
+
 test('callTool: list_runs answers isError false and its limit, projectId and status filters narrow the list', async (t) => {
   const { ctx, api } = makeCtx(t);
   const tools = supervisorTools(ctx);
