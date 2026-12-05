@@ -325,8 +325,7 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
       run_branch: '', // #188: the PR steps' branch (checkout.js ensureRunBranch)
       // folder of a skill (workspace first, then bundled), e.g. to run its script in an action
       skill_dir: (name) => resolveSkill(this.skillsDirs, name).path,
-      // #279: the `type(scope)` the run's commits start with, from its issues' type:*/area:* labels, else the
-      // workflow's kind (`kind` names it when the workflow's name is not one, e.g. a copy of feature)
+      // #279: the run's commits' `type(scope)`, from its issues' type:*/area:* labels, else the workflow's (or `kind`)
       commit_prefix: (kind) => commitPrefix({ issues: this.issues, workflow: kind || this.wf.metadata?.name }),
       // the unit / E2E test inputs (#203), one sentence for the gates and the verifier ('' without them)
       tests_plan: this.testsPlan.map((p) => `${p.label}: ${p.value_label} (${p.source}).`).join(' '),

@@ -92,7 +92,7 @@ The steps without an agent besides the suite (the SDLC post-flow's `record_docs`
     local merge) `commitLeftoverTests` lists the run worktree's local changes (`localChanges` in
     test-paths.js; no worktree = nothing to do). `committed: false` in the answer → a `log` warn
     `kind: tests_uncommitted`. All of them test files (`tests_paths`) → the engine stages and
-    commits them (`Tests for #<issues> (committed by the orchestrator)`), event
+    commits them (`test: add tests left uncommitted (#<issues>)`, a Conventional Commit, #279), event
     `tests.autocommitted { files, commit }`, a `log` warn `kind: tests_autocommitted`, the output
     gets `committed: true, autocommitted`, `summary.tests_autocommitted`. Other files changed too →
     never committed: the step goes back to its agent once with both lists (`retry`, no new note),

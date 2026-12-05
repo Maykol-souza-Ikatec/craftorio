@@ -25,6 +25,9 @@
 // first and its translations after, default `<folder>/CHANGELOG.md`). A problem of a product is in `errors` like any other and in
 // `productErrors`: the release run stops on it, never releasing the repository as one without products.
 // The other errors do not void the products: they say nothing about the workflows.
+// #279: an optional `commit_convention: free`, the project keeps a commit convention of its own: the run's
+// commit_check step lets every message through. Absent (or anything else): Conventional Commits. Read by
+// packages/engine/engine/conventional-commits.js (commitConvention), not by this parser.
 
 const fs = require('fs');
 const path = require('path');
