@@ -53,24 +53,18 @@ When('I open the gate card\'s {string}', async ({ e2e }, name) => {
   await expect(activePane(e2e.window)).toBeVisible({ timeout: LOAD_TIMEOUT });
 });
 
-When('I open the Live terminal of the run\'s first agent session', async ({ e2e }) => {
+// The first agent session's card, or (#275) the orchestrator's (run-session-card data-id="orchestrator",
+// its Live terminal follows the run's orchestrator log): one definition for both (#219 step budget)
+When(/^I open the Live terminal of the run's (first agent session|orchestrator)$/, async ({ e2e }, who) => {
   const page = e2e.window;
-  const card = page.locator('[data-testid="run-session-card"]:not([data-id="orchestrator"])').filter({ visible: true }).first();
+  const which = who === 'orchestrator' ? '[data-id="orchestrator"]' : ':not([data-id="orchestrator"])';
+  const card = page.locator(`[data-testid="run-session-card"]${which}`).filter({ visible: true }).first();
   await expect(card).toBeVisible({ timeout: LOAD_TIMEOUT });
   await card.click();
   await page.getByRole('button', { name: 'Live terminal', exact: true }).filter({ visible: true }).first().click();
+  if (who === 'orchestrator') return; // the scenario checks the orchestrator's tab itself
   const tab = termDock(page).getByRole('tab', { selected: true });
   await expect(tab).toHaveAttribute('title', /read-only/i, { timeout: LOAD_TIMEOUT });
-});
-
-// #275: the orchestrator's card (run-session-card data-id="orchestrator") and its "Live terminal"
-// (it follows the run's orchestrator log)
-When('I open the Live terminal of the run\'s orchestrator', async ({ e2e }) => {
-  const page = e2e.window;
-  const card = page.locator('[data-testid="run-session-card"][data-id="orchestrator"]').filter({ visible: true }).first();
-  await expect(card).toBeVisible({ timeout: LOAD_TIMEOUT });
-  await card.click();
-  await page.getByRole('button', { name: 'Live terminal', exact: true }).filter({ visible: true }).first().click();
 });
 
 // The key, then the paste the browser fires for it. The keydown is recorded on the window (after the
