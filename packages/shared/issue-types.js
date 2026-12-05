@@ -1,0 +1,66 @@
+// @ts-check
+// An issue's intent (#277): one `type:<t>` label per issue, chosen at creation (Backlog's New issue picker,
+// fronts/build/views/backlog/backlog-issue-type.js) and at triage (the Product Owner's proposal,
+// packages/engine/domains/po/po-issue-type.js), so a workflow can prove that kind of change (#276).
+// - ISSUE_TYPES: the 11 conventional ids, in order; typeLabel(t): 'type:<t>' (null for an unknown type);
+// - issueTypeOf(issue): a `type:<known t>` label (string or { name }, any case), else the platform's native
+//   issue type (`issueType` / `type`, a string or { name }: Bug → fix, Feature → feat, Task → chore), else a
+//   legacy label (bug → fix, enhancement → feat); null when none;
+// - suggestIssueType({ title, body }): a conventional prefix of the title (`perf: `, `docs(x): `, `fix!: `), else
+//   crash / broken / error words → fix, else feat;
+// - issueTypeName(t, lang) / issueTypeMeaning(t, lang): the catalogs' `issue_types.<t>.name` / `.meaning`.
+// Pure. Browser: window.IssueTypes (after i18n.js); Node: module.exports.
+(function (root) {
+  const ISSUE_TYPES = ['feat', 'fix', 'perf', 'refactor', 'style', 'test', 'docs', 'build', 'ci', 'chore', 'revert'];
+  const NATIVE = { bug: 'fix', feature: 'feat', task: 'chore' };
+  const LEGACY = { bug: 'fix', enhancement: 'feat' };
+  const TYPE_LABEL = /^type\s*:\s*(\S+)$/i;
+  const PREFIX = /^\s*(\w+)(\([^)]*\))?!?:/;
+  const FIX_WORDS = /\b(crash\w*|broken|break[s]?|error\w*|bug\w*|fail\w*)\b/i;
+  /** @param {any} l */
+  const labelName = (l) => String(l?.name ?? l ?? '').trim();
+  /** @param {any} t @returns {string | null} */
+  const known = (t) => (ISSUE_TYPES.includes(String(t || '').toLowerCase()) ? String(t).toLowerCase() : null);
+
+  /** @param {any} t @returns {string | null} */
+  const typeLabel = (t) => (ISSUE_TYPES.includes(t) ? `type:${t}` : null);
+
+  /** @param {any} issue @returns {string | null} */
+  function issueTypeOf(issue) {
+    const names = (issue?.labels || []).map(labelName);
+    for (const n of names) {
+      const t = known(TYPE_LABEL.exec(n)?.[1]);
+      if (t) return t;
+    }
+    const native = issue?.issueType ?? issue?.type;
+    const nativeName = labelName(native).toLowerCase();
+    if (native && NATIVE[nativeName]) return NATIVE[nativeName];
+    for (const n of names) if (LEGACY[n.toLowerCase()]) return LEGACY[n.toLowerCase()];
+    return null;
+  }
+
+  /** @param {{ title?: string, body?: string } | null | undefined} draft @returns {string} */
+  function suggestIssueType(draft) {
+    const title = String(draft?.title || '');
+    const prefixed = known(PREFIX.exec(title)?.[1]);
+    if (prefixed) return prefixed;
+    return FIX_WORDS.test(`${title}\n${draft?.body || ''}`) ? 'fix' : 'feat';
+  }
+
+  const i18n = () => (typeof module === 'object' && module.exports ? require('./i18n') : root.I18n);
+  /** @param {string} t @param {string} [lang] */
+  const issueTypeName = (t, lang) => i18n().t(`issue_types.${t}.name`, null, lang);
+  /** @param {string} t @param {string} [lang] */
+  const issueTypeMeaning = (t, lang) => i18n().t(`issue_types.${t}.meaning`, null, lang);
+
+  const api = {
+    ISSUE_TYPES,
+    issueTypeMeaning,
+    issueTypeName,
+    issueTypeOf,
+    suggestIssueType,
+    typeLabel,
+  };
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else root.IssueTypes = api;
+})(typeof window !== 'undefined' ? window : globalThis);

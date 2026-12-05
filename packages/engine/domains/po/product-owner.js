@@ -94,6 +94,7 @@ const RoadmapModel = require('@craftorio/shared/roadmap-model');
 const poSplit = require('./po-split');
 const poMockups = require('./po-mockups');
 const poChosen = require('./po-chosen-inputs');
+const poIssueType = require('./po-issue-type'); // #277: an issue's type (type:<t>)
 const poOutside = require('./po-outside');
 const poReorganize = require('./po-reorganize');
 const { mockEpics } = require('./po-mock-epics');
@@ -171,12 +172,9 @@ const ANSWER_SCHEMA = {
           // #791: the kind of each issue of the group (one kind per group), with a one-line reason
           issue_kinds: {
             type: 'array',
-            items: {
-              type: 'object',
-              required: ['issue', 'kind', 'reason'],
-              properties: { issue: ISSUE_ID, kind: { type: 'string', enum: [...DefaultWorkflow.KINDS] }, reason: { type: 'string' } },
-            },
+            items: { type: 'object', required: ['issue', 'kind', 'reason'], properties: { issue: ISSUE_ID, kind: { type: 'string', enum: [...DefaultWorkflow.KINDS] }, reason: { type: 'string' } } },
           },
+          ...poIssueType.groupSchema(ISSUE_ID), // #277: the type proposed for each issue with no type:* label
           // #162: the PO's complexity estimate of each issue without a complexity:n label, from its content
           complexity_estimates: { type: 'array', items: { type: 'object', required: ['issue', 'complexity'], properties: { issue: ISSUE_ID, complexity: { type: 'integer' } } } },
         },
@@ -885,6 +883,7 @@ const ISSUE_SCHEMA = {
         related: { type: 'array', items: { type: 'integer' } },
         // #138: the id of the existing epic it clearly belongs to ("" when none is clear)
         epic: { type: 'string' },
+        ...poIssueType.DRAFT_SCHEMA, // #277: type (one of the 11 ids) and type_reason
       },
     },
     duplicates: {
@@ -905,7 +904,7 @@ const ISSUE_RULES = [
   'You are the Product Owner of this project, registering an issue with its owner in a conversation inside the orchestrator\'s Backlog screen. The owner describes it in a few words (typed, dictated, sometimes with screenshots); you draft the issue; the owner reviews the draft and files it with a click.',
   poOutside.UNTRUSTED_RULE,
   'Analyse the request with the issue-triage skill, in the project\'s code (your working directory, read-only: docs/agents/code-map.md, grep): the code involved with evidence (file:line, today\'s behaviour), the files likely to change, impact and complexity, duplicates and overlapping issues from the backlog report (open and closed), open pull requests that already cover part of it, and the grouping advice.',
-  'Write the draft with the issue-writing skill: a specific title; a context grounded in the evidence; "Decision (owner): ..." for every decision the owner stated; tasks as verifiable acceptance criteria (for a UI change, UI criteria: the controls, the states, what leads); "Related: #n"; an "## Expected files" section before the tasks, one repository-relative path per line ("- `src/x.js`: why", a file to create marked "(new)"), only the files the change is expected to modify or create, not the ones read as evidence. Add a short "Triage" section: impact and complexity with their reasons and the grouping advice. Labels: `impact:<n>`, `complexity:<n>`, the kind, `area:<...>`.',
+  'Write the draft with the issue-writing skill: a specific title; a context grounded in the evidence; "Decision (owner): ..." for every decision the owner stated; tasks as verifiable acceptance criteria (for a UI change, UI criteria: the controls, the states, what leads); "Related: #n"; an "## Expected files" section before the tasks, one repository-relative path per line ("- `src/x.js`: why", a file to create marked "(new)"), only the files the change is expected to modify or create, not the ones read as evidence. Add a short "Triage" section: impact and complexity with their reasons and the grouping advice. Labels: `impact:<n>`, `complexity:<n>`, the kind, `area:<...>`. ' + poIssueType.RULE,
   'Score the draft with the clarity-score skill: end its "Triage" section with `Clarity: <n>%` ("needs grilling" below 85%) and write every gap the owner has not closed as an open question with the default you took, never as a silent assumption. The interview (Grill me) is not held here: it runs in a discovery card\'s thread.',
   `The owner is here. When the request is ambiguous in a way that changes the issue, ask at most ${MAX_QUESTIONS} short questions in the whole thread (in \`questions\`) and leave the draft's title empty; otherwise draft at once and list your assumptions in \`assumptions\`. Each new message of the owner refines the current draft: always return the whole draft again.`,
   'When the owner asks to add to an existing issue ("add this to #110"), or an open issue already covers the request (`relation: duplicate`), set `existing_issue` to its number and write in `addition` only the new part (a short context, the files it is expected to modify or create in an "## Expected files" section, and the new tasks as a checklist), keeping what the issue already says; otherwise 0 and "".',
@@ -1008,7 +1007,7 @@ function normalizeIssueAnswer(raw, { issues, maxQuestions = MAX_QUESTIONS, epics
       body: String(d.body || '').trim(),
       labels: [...new Set(strings(d.labels))],
       related: [...new Set((d.related || []).map(Number).filter((n) => known.has(n)))],
-      ...(epic ? { epic: epic.id, epicTitle: epic.title } : {}),
+      ...(epic ? { epic: epic.id, epicTitle: epic.title } : {}), ...poIssueType.draftType(d, strings(d.labels)), // #277
     } : null,
     duplicates: (raw?.duplicates || []).filter((x) => known.has(Number(x.number))).map((x) => {
       const i = known.get(Number(x.number));
@@ -1082,7 +1081,7 @@ function mockIssueAnswer({ data, question = '', previous = [], headings: h = Lan
       ].join('\n'),
       labels: ['enhancement', 'impact:3', 'complexity:2'],
       related: close.map((i) => i.number),
-      epic,
+      epic, ...poIssueType.mockType(title, said.join('\n')), // #277
     },
     duplicates: close.map((i) => ({ number: i.number, relation: 'overlaps', reason: 'Shares words with the request (simulated).' })),
     existing_issue: known,
@@ -1123,7 +1122,7 @@ function mockScenario(scenario, { data, question = '', previous = [], files = []
   const head = `**Simulated answer** (scenario "${scenario}": no model was called)`;
   const empty = { title: '', body: '', labels: [], related: [] };
   const issueAnswer = (x) => ({ reply: head, questions: [], draft: empty, duplicates: [], existing_issue: 0, addition: '', assumptions: ['Simulated: the code was not read.'], ...x });
-  const draft = (title, body, extra = {}) => ({ title, body, labels: ['bug', 'impact:3', 'complexity:2'], related: nums.slice(0, 2), epic: '', ...extra });
+  const draft = (title, body, extra = {}) => ({ title, body, labels: ['bug', 'impact:3', 'complexity:2'], related: nums.slice(0, 2), epic: '', ...poIssueType.mockType(title, body), ...extra });
   if (scenario === 'question') {
     return issueAnswer({ reply: `${head}. Two questions before I draft it:`, questions: ['Which screen or command shows it?', 'What should happen instead?'] });
   }

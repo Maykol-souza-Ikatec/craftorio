@@ -8,11 +8,16 @@
 // kind's input wins over the model's), suggesting no issue of another kind. kindsSection: what a plan
 // turn's prompt says of them. The workflows offered are only the project's
 // (DefaultWorkflow.projectWorkflows, #790). #133: a model's input the group's workflow would refuse at the
-// start is dropped (po-chosen-inputs validGroupInputs) and named in the group's `warnings`.
+// start is dropped (po-chosen-inputs validGroupInputs) and named in the group's `warnings`. #277: each group's
+// `types`, the type proposed for its issues with no `type:*` label (po-issue-type.js groupTypes).
 
 const DefaultWorkflow = require('@craftorio/shared/default-workflow');
 const RoadmapModel = require('@craftorio/shared/roadmap-model');
 const poChosen = require('./po-chosen-inputs');
+const poIssueType = require('./po-issue-type');
+
+// #277: a group's `types`, the type proposed for each of its issues with no type:* label (none: no field)
+const typesField = (part, opts) => { const types = poIssueType.groupTypes(part, opts); return types.length ? { types } : {}; };
 
 // what a label says of an issue's kind, with the one-line reason the plan shows and its i18n key
 const LABEL_KINDS = [
@@ -104,6 +109,7 @@ function kindGroups(g, n, plan) {
       kind,
       kindReason: part.map((x) => kindsOf.get(x).reason).find(Boolean) || '',
       kindReasons: part.map((x) => { const { kind: _k, ...why } = kindsOf.get(x); return { issue: x, ...why }; }),
+      ...typesField(part, { given: g.issue_types, byNumber, keyOf, kindsOf }),
       ...target,
       reason: String(g.reason || ''),
       ...(g.mode_reason ? { modeReason: String(g.mode_reason) } : {}),
@@ -133,6 +139,7 @@ function kindsSection(workflowKinds, planMode) {
     line('feature'),
     line('fix'),
     '- refactor: the Feature workflow',
+    poIssueType.PLAN_RULE,
   ].join('\n');
 }
 

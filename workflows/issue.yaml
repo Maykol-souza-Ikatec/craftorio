@@ -95,6 +95,14 @@ inputs:
     # gh = GitHub (gh CLI), gl = GitLab (glab CLI): picks the issue-creator skill. `local` is never offered
     # (not in the enum): the engine records it for a project with no repository (#39), where the filer runs nothing.
     description: Where the issue is filed.
+  issue_type:
+    label: "Issue type"
+    type: string
+    required: false
+    default: ""
+    # #277: one of feat, fix, perf, refactor, style, test, docs, build, ci, chore, revert (Backlog's New issue
+    # picker, fronts/build/views/backlog/backlog-issue-type.js); empty: the writer picks it from the request
+    description: What the issue is for (its type:<t> label), e.g. fix or perf. Empty, the writer picks it from the request.
   related:
     label: "Related issues"
     type: string
@@ -369,7 +377,9 @@ steps:
       Add a short "Triage" section: impact and complexity with their reasons, the estimated files
       (marked as an estimate) and the grouping advice. Split into several issues only when the
       parts can ship independently; cross-link them and say the order in `message`.
-      Labels per issue: `impact:<n>`, `complexity:<n>`, the kind, and `area:<...>` from the areas.
+      Labels per issue: `impact:<n>`, `complexity:<n>`, the kind, and `area:<...>` from the areas,
+      and one `type:<t>` (feat, fix, perf, refactor, style, test, docs, build, ci, chore, revert):
+      {% if inputs.issue_type %}`type:{{ inputs.issue_type }}`, the owner's choice{% else %}the one the request's intent shows{% endif %}.
       When the analyzer found a duplicate (`relation: duplicate`), set `existing_issue` to its
       number and write in `addition` the comment that adds what is new; otherwise 0 and "".
       The analyzer's follow-ups stay out of the issue: list them in `follow_ups`.
@@ -490,6 +500,7 @@ steps:
       {% else %}
       Use the existing labels only; create none.
       {% endif %}
+      The one exception (#277): each issue's `type:<t>` label is created (color ededed) when the repository lacks it.
       {% if choice == 'add_to' %}
       Do not create a new issue. Add this to the existing issue
       {% if steps.write.output.existing_issue %}#{{ steps.write.output.existing_issue }}{% else %}named in the owner's note{% endif %}

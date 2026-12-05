@@ -2,23 +2,29 @@
 // 'create' a new issue, or 'append' / 'comment' on an existing one. With a repository it is the platform CLI's
 // command (gh / glab, packages/engine/domains/backlog/issues.js); with none (#35) it adds to the local backlog
 // (packages/engine/domains/backlog/local-backlog.js: a { local, display, run } command, nothing leaves the machine).
-// A preview reads nothing from the platform.
+// A preview reads nothing from the platform. #277: a draft's `type` is filed as its `type:<t>` label, created
+// on the repository when missing (po-issue-type.js labelOf).
 
 const path = require('path');
 const backlog = require('../backlog/backlog');
+const { ensureLabel } = require('../backlog/issues');
 const Language = require('@craftorio/shared/language');
+const poIssueType = require('./po-issue-type');
 
 // The body filed for a new issue: the draft, with its Related line (in any language, #328) when the body has none.
 const createBody = (draft, issuesLanguage) => (draft.related.length && !Language.relatedPattern().test(draft.body)
   ? `${draft.body}\n\n${Language.issueHeadings(issuesLanguage).related} ${draft.related.map((n) => `#${n}`).join(', ')}\n` : `${draft.body}\n`);
 
 // A new issue: gh refuses a label the repository does not have, so it is filed without it (skippedLabels).
+// #277: its type's label (`type:<t>`) is the exception: created first when the repository lacks it.
 async function createCommand({ issue, preview, platform, repo, backlogDir, projectId, dir, stamp, issuesLanguage, exec }) {
   if (!issue.draft) throw new Error('There is no draft to file yet.');
   const body = createBody(issue.draft, issuesLanguage);
-  let labels = issue.draft.labels;
+  const typeLabel = poIssueType.labelOf(issue.draft.type);
+  let labels = typeLabel && !issue.draft.labels.includes(typeLabel.name) ? [...issue.draft.labels, typeLabel.name] : issue.draft.labels;
   let skippedLabels = [];
-  const names = preview || !repo ? null : await backlog.repoLabels({ platform, repo, exec });
+  let names = preview || !repo ? null : await backlog.repoLabels({ platform, repo, exec });
+  if (names && typeLabel) names = await ensureLabel({ platform, repo, label: typeLabel, exec, known: names });
   if (names) { skippedLabels = labels.filter((l) => !names.includes(l)); labels = labels.filter((l) => names.includes(l)); }
   const file = path.join(dir, `${stamp}-new.md`);
   // #38: a simulated filing (`preview`) into the local backlog marks the new issue simulated

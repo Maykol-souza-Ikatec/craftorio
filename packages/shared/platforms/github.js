@@ -191,6 +191,8 @@
       body: i.body || '',
       createdAt: i.createdAt,
       updatedAt: i.updatedAt,
+      // #277: GitHub's native issue type (Bug, Feature, Task) when the JSON carries it (IssueTypes.issueTypeOf)
+      ...(i.issueType || i.type ? { issueType: i.issueType?.name ?? i.issueType ?? i.type?.name ?? i.type } : {}),
     }),
     // #90: `gh issue list --json` has no authorAssociation: one GraphQL call reads it for the listed issues
     // (an alias per number) → [{ number, authorAssociation }]; null when there is nothing to read
