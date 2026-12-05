@@ -117,13 +117,14 @@
     const types = { ...(draft.types || {}) };
     delete types[type];
     const without = rows(p, { ...draft, types }, workflows).find((r) => r.type === type);
-    if (!(without.source === 'default' && without.name === name)) types[type] = { name, inputs: {} };
+    if (!(without?.source === 'default' && without.name === name)) types[type] = { name, inputs: {} };
     return types;
   }
 
   /** A type's mode tile picked: the row's workflow with that mode, as the project's choice. */
   function setMode(p, draft, workflows, type, mode) {
     const row = rows(p, draft, workflows).find((r) => r.type === type);
+    if (!row) return { ...(draft.types || {}) };
     return { ...(draft.types || {}), [type]: { name: row.name, inputs: { ...row.inputs, mode } } };
   }
 

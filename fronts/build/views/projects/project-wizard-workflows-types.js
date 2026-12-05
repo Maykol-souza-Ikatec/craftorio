@@ -71,7 +71,7 @@
       delete base[type];
       if (adjustments()[type]) base[type] = adjustments()[type];
       const without = DW.typeRows({ workflowTypes: base }, cur().manifest, installed().map(fileOf)).find((r) => r.type === type);
-      if (without.name !== name) types[type] = { name, inputs: {} };
+      if (without?.name !== name) types[type] = { name, inputs: {} };
       cur().types = types;
       return true;
     }
