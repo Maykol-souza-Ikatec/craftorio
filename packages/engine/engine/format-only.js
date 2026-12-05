@@ -35,7 +35,7 @@ function tree(code, file) {
 // (it is code in Python and YAML)
 const normalized = (text) => String(text).replace(/\r\n?/g, '\n').split('\n')
   .map((line) => {
-    const indent = /^[ \t]*/.exec(line)[0];
+    const indent = /^[ \t]*/.exec(line)?.[0] ?? '';
     return indent + line.slice(indent.length).replace(/[ \t]+/g, ' ').trimEnd();
   })
   .filter((line) => line.trim())

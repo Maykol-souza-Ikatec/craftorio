@@ -61,12 +61,14 @@ function supervisorTools(ctx) {
       // field out and when it shows it; read_workflow has them.
       // Nor the outputs' value templates (#159: security.yaml pushed them over again): how the engine fills an
       // output, not what it is (its type and description stay); read_workflow has them.
+      // Nor the outputs' descriptions (#282: chore.yaml and style.yaml pushed them over again, by 3.6k): the outputs
+      // the tool's description does not name, their type stays; read_workflow has them.
       // Nor the agents' display, max_context and isolated, nor the steps' display_key (#197: sync-fork.yaml pushed
       // them over again): fields the description does not name; read_workflow has them.
       // Nor the inputs' label_key, help_key and options_key (#284: deps.yaml pushed them over again): the i18n keys
       // of the label, help line and options it already drops; read_workflow has them.
       run: () => JSON.stringify(ctx.listWorkflows().map(({ file, origin, name, version, description, category, tags, inputs, outputs, agents: a, steps }) => (
-        { file, origin, name, version, description, category, tags, inputs: compactInputs(withoutUi(inputs, 'label', 'label_key', 'help_key', 'options', 'options_key', 'description', 'group', 'show_if')), outputs: withoutUi(outputs, 'value'), agents: withoutUi(a, 'color', 'display', 'isolated', 'max_context', 'runs_on'), steps: (steps || []).map(compactStep) }))),
+        { file, origin, name, version, description, category, tags, inputs: compactInputs(withoutUi(inputs, 'label', 'label_key', 'help_key', 'options', 'options_key', 'description', 'group', 'show_if')), outputs: withoutUi(outputs, 'value', 'description'), agents: withoutUi(a, 'color', 'display', 'isolated', 'max_context', 'runs_on'), steps: (steps || []).map(compactStep) }))),
     },
     {
       name: 'read_workflow',
