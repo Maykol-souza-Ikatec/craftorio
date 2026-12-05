@@ -116,6 +116,11 @@ Feature: Projects, a screen of the menu with a page per project
   # live in another project's repository, with a one-line warning when that repository is public (the second
   # project's visibility is seeded as read from its platform); saved, it is still on after a reload. Pushing the
   # documents themselves is engine work, covered by unit tests.
+  # Budget (e2e-suites.json, build/projects): stepDefinitions raised 68 -> 75 for #290, the suite was at its limit.
+  # +4 new phrases (a second project with a public repository, keep the documents in another project's repository,
+  # a switch not offered, the public-repository warning: no existing phrase says them) and +3 existing definitions
+  # this suite did not use yet (from: a switch shown turned on/off, turn on a switch, save the settings, reload
+  # the app; the reload is what proves the switch was saved). Scenarios stay 8: this scenario was extended, none added.
   @issue-741 @issue-267 @issue-290
   Scenario: Edit on a project card opens the project's settings in sections, and a workflow picked there stays unsaved until Discard puts it back, and documents kept in another project's repository can be pushed automatically
     Given the app is open

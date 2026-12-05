@@ -9,7 +9,8 @@
 //   project-settings-section-documents, rendered (and not inside [hidden] / .hidden) only when the project's
 //   documents live in another project's repository (docs.mode 'repo'); checked when the saved docs.push is true.
 // - data-testid="docs-push-warning": a one-line warning beside it, shown only when the documents project's
-//   record says its repository is public (repoVisibility.value === 'public', projects.js #158).
+//   record says its repository is public (repoVisibility.value === 'public', projects.js #158) or does not know
+//   (no repoVisibility recorded): by the #158 decision an unknown visibility counts as public.
 // - Save sends api.updateProject(id, { docs: { mode: 'repo', project, folder, push: true } }) when the switch is on.
 // - i18n keys (packages/shared/i18n/en.json and pt-BR.json): project.settings_docs_push (the label "Commit and push
 //   automatically"), project.settings_docs_push_hint, project.settings_docs_push_public (the warning).
@@ -23,7 +24,7 @@ const DOCS = { id: 'docs', name: 'Shop docs', description: '', repo: 'https://gi
 const EXTERNAL = { mode: 'repo', project: 'docs', folder: 'intents' };
 
 async function documents({ docs = EXTERNAL, visibility = 'private' } = {}) {
-  const records = [{ ...APP, ...(docs ? { docs } : {}) }, { ...DOCS, repoVisibility: { value: visibility, repo: 'o/shop-docs', at: '2026-12-01T00:00:00.000Z' } }];
+  const records = [{ ...APP, ...(docs ? { docs } : {}) }, { ...DOCS, ...(visibility ? { repoVisibility: { value: visibility, repo: 'o/shop-docs', at: '2026-12-01T00:00:00.000Z' } } : {}) }];
   const page = await loadPage({
     api: {
       getSettings: async () => ({ setupDone: true }),
@@ -67,6 +68,11 @@ test('#290 a public documents repository shows the one-line warning; a private o
   const pub = await documents({ visibility: 'public' });
   const priv = await documents({ visibility: 'private' });
   assert.deepEqual([shown(q(pub, 'docs-push-warning')), shown(q(priv, 'docs-push-warning'))], [true, false]);
+});
+
+test('#290 an unknown visibility of the documents repository (none recorded) counts as public: the warning shows', async () => {
+  const page = await documents({ visibility: null });
+  assert.equal(shown(q(page, 'docs-push-warning')), true);
 });
 
 test('#290 turning the switch on and saving sends docs with push: true', async () => {

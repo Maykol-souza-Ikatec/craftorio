@@ -11,8 +11,11 @@
 //   - pushDocs(repoDir, { base, files, push }) → Promise<{ kind: 'push_docs', status, pushed, findings, reason,
 //     message }>, never throws, never forces (`git push origin <base>`, no --force):
 //       push false → status 'waiting', nothing pushed, the message says the commit waits for the owner's push;
-//       a finding of safeContentFindings(repoDir, files) → status 'blocked', nothing pushed, `findings` listed and
-//         the message names the file (and line);
+//       a finding of the content check → status 'blocked', nothing pushed, `findings` listed and the message names
+//         the file (and line). The check covers `files` and every file changed by the commits of <base> origin
+//         does not have yet, read from those commits (the base may not be checked out in repoDir);
+//       a push the remote refuses ([remote rejected], e.g. a pre-receive hook) → status 'rejected', `reason` the
+//         remote's words, never described as a non-fast-forward;
 //       a non-fast-forward (origin ahead) → status 'rejected', pushed false, `reason` says why, the commit kept local;
 //       no remote reachable / no credentials → status 'failed', pushed false, `reason` says why;
 //       else status 'pushed', pushed true.
@@ -57,7 +60,7 @@ function docsRepo(t, text = '# Test\n\nThe evidence.\n') {
   r.git('push', '-q', 'origin', 'main');
   r.write({ [FILE]: text });
   const commit = r.commit('docs(2026-12-03-demo): record run r1');
-  return { ...r, origin, commit };
+  return { ...r, origin, commit, commitAll: r.commit };
 }
 
 // ---- the content check --------------------------------------------------------------------------------
@@ -124,6 +127,57 @@ test('#290 pushDocs: a finding of the content check blocks the push and says whe
     out.status, out.pushed, remoteHead(r.origin) === before,
     (out.findings || []).map((f) => `${f.file}:${f.line}:${f.rule}`), String(out.message).includes(FILE),
   ], ['blocked', false, true, [`${FILE}:3:token`], true], out.message);
+});
+
+// Review of #290: the push publishes every commit of the base origin does not have yet, so the check covers the
+// files those commits changed (`files` included), read from the commits themselves, not from the working tree.
+const OLD_FILE = 'intents/2026-12-01-older/test.md';
+
+test('#290 pushDocs: two commits ahead of origin, the older one with a home path in a file outside `files`: blocked', async (t) => {
+  const r = docsRepo(t);
+  r.write({ [OLD_FILE]: `# Older\n\nLog at ${HOME_PATH}\n` });
+  r.commitAll('docs(2026-12-01-older): record run r0');
+  r.write({ [FILE]: '# Test\n\nThe evidence, again.\n' });
+  r.commitAll('docs(2026-12-03-demo): record run r2');
+  const before = remoteHead(r.origin);
+  const out = await load().pushDocs(r.dir, { base: 'main', files: [FILE], push: true });
+  assert.deepEqual([out.status, out.pushed, remoteHead(r.origin) === before, String(out.message).includes(OLD_FILE)],
+    ['blocked', false, true, true], out.message);
+});
+
+test('#290 pushDocs: after a blocked push, a clean record of another item does not publish the blocked commit', async (t) => {
+  const r = docsRepo(t, `# Test\n\nKey ${TOKEN}\n`);
+  const before = remoteHead(r.origin);
+  const first = await load().pushDocs(r.dir, { base: 'main', files: [FILE], push: true });
+  r.write({ [OLD_FILE]: '# Older\n\nClean evidence.\n' });
+  r.commitAll('docs(2026-12-01-older): record run r3');
+  const second = await load().pushDocs(r.dir, { base: 'main', files: [OLD_FILE], push: true });
+  assert.deepEqual([first.status, second.status, second.pushed, remoteHead(r.origin) === before, String(second.message).includes(FILE)],
+    ['blocked', 'blocked', false, true, true], second.message);
+});
+
+test('#290 pushDocs: the base not checked out in the repository folder (merged by ref): the check reads the commit', async (t) => {
+  const r = docsRepo(t, `# Test\n\nKey ${TOKEN}\n`);
+  // the folder sits on another branch whose FILE is clean: only the commit of main holds the token
+  r.git('checkout', '-q', '-b', 'elsewhere', 'HEAD~1');
+  const before = remoteHead(r.origin);
+  const out = await load().pushDocs(r.dir, { base: 'main', files: [FILE], push: true });
+  assert.deepEqual([out.status, out.pushed, remoteHead(r.origin) === before, (out.findings || []).map((f) => `${f.file}:${f.rule}`)],
+    ['blocked', false, true, [`${FILE}:token`]], out.message);
+});
+
+test('#290 pushDocs: a push the remote refuses ([remote rejected], a pre-receive hook) says the remote\'s reason, not non-fast-forward', async (t) => {
+  const r = docsRepo(t);
+  const hook = path.join(r.origin, 'hooks', 'pre-receive');
+  fs.writeFileSync(hook, '#!/bin/sh\necho "denied by the docs policy" >&2\nexit 1\n');
+  fs.chmodSync(hook, 0o755);
+  const before = remoteHead(r.origin);
+  let threw = false;
+  let out = null;
+  try { out = await load().pushDocs(r.dir, { base: 'main', files: [FILE], push: true }); } catch { threw = true; }
+  const reason = String(out?.reason || '');
+  assert.deepEqual([threw, out?.status, out?.pushed, remoteHead(r.origin) === before, r.head(), /non-fast-forward|fetch first|behind/i.test(reason), /denied by the docs policy|remote rejected/i.test(reason)],
+    [false, 'rejected', false, true, r.commit, false, true], out?.message);
 });
 
 // ---- the engine step ----------------------------------------------------------------------------------

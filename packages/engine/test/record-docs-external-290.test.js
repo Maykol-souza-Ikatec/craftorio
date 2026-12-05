@@ -292,6 +292,20 @@ test('#290 findItemByIssue: an issue no item lists, or listed for another reposi
   assert.deepEqual([findItemByIssue(docs.dir, 'o/r#12', 'intents'), findItemByIssue(docs.dir, 99, 'intents')], [null, null]);
 });
 
+test('#290 findItemByIssue: `issues:` written as a YAML block list is found too', (t) => {
+  const docs = docsRepo(t, { issues: '\n  - o/r#11\n  - "#12"' });
+  const { findItemByIssue } = loadWorkItem();
+  assert.equal(typeof findItemByIssue, 'function', 'work-item.js exports findItemByIssue');
+  assert.deepEqual([findItemByIssue(docs.dir, 'o/r#11', 'intents'), findItemByIssue(docs.dir, 12, 'intents')], [ITEM, ITEM]);
+});
+
+test('#290 findItemByIssue: a local issue (the local backlog, #105) never matches an item that lists the platform\'s #12', (t) => {
+  const docs = docsRepo(t, { issues: '["#12"]' });
+  const { findItemByIssue } = loadWorkItem();
+  assert.equal(typeof findItemByIssue, 'function', 'work-item.js exports findItemByIssue');
+  assert.equal(findItemByIssue(docs.dir, { number: 12, local: true }, 'intents'), null);
+});
+
 test('#290 a feature run whose issue an item lists in issues: (no plan path named) chains sdlc-record for that item', (t) => {
   const docs = docsRepo(t);
   const { WorkflowRun } = require('../engine/workflow');
