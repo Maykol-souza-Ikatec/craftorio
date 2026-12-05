@@ -95,6 +95,9 @@ orchestrator:
     max_total_duration: 1h
     max_total_cost_usd: 2
 
+# #282: no agent; the formatter, the proof, the suite and the merge are all engine steps
+agents: {}
+
 steps:
   - id: format
     type: check
@@ -131,12 +134,10 @@ steps:
         status: failed
   - id: merge_blocked
     fragment: local-merge-pipeline
+    # no developer in this workflow (#282): the local-merge message, without steps.develop
     message: |
-      {% filter translated('engine.merge_blocked_message', { branch: run.branch, base: inputs.base_branch }) %}Branch `{{ run.branch }}` could not be merged into the local `{{ inputs.base_branch }}`:{% endfilter %}
-      {{ action_error.message if action_error else '' }}
-      {% filter translated('engine.merge_blocked_fix_approve', { base: inputs.base_branch }) %}Fix what is in the way (e.g. commit or stash the changes where {{ inputs.base_branch }} is
-      checked out), then approve to retry the merge; reject to stop the run as failed (its branch
-      keeps the work).{% endfilter %}
+      {% filter translated('engine.merge_blocked_local_failed', { base: inputs.base_branch }) %}The local merge into {{ inputs.base_branch }} failed:{% endfilter %} {{ action_error.message if action_error else 'unknown error' }}
+      {% filter translated('engine.merge_blocked_local_choices', { base: inputs.base_branch }) %}Approve: try the merge again (after you resolved it, e.g. committed the changes in your checkout of {{ inputs.base_branch }}). Reject: stop the run as failed (the worktree and the branch are kept).{% endfilter %}
   - id: push_main
     fragment: local-merge-pipeline
 
@@ -152,7 +153,7 @@ outputs:
   formatted:
     type: string
     description: "The files the formatter changed, formatting only (#282); empty when it changed nothing."
-    value: "{{ (steps.format_proof.output.files or []) | join(', ') if steps.format_proof.output and steps.format_proof.output.status == 'fail' else (steps.format_proof.output.message if steps.format_proof.output else '') }}"
+    value: "{{ (steps.format_proof.output.files or []) | join(', ') if steps.format_proof.output and steps.format_proof.output.status == 'pass' else '' }}"
   refused:
     type: string
     description: "Why the run stopped: the files whose change is more than formatting (a refactor); empty when it was formatting only."

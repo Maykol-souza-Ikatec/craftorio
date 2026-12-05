@@ -23,7 +23,8 @@ const readOrNull = (file) => {
 };
 
 const methods = {
-  // Output: { kind: 'format_check', status: pass | fail | skipped, files, reason, message, round, commit? };
+  // Output: { kind: 'format_check', status: pass | fail | skipped, files, reason, message, round, commit? }
+  // (files: every file the formatter touched on a pass, the ones that are more than formatting on a fail);
   // skipped without a checkout or a base, in a simulated run (no formatter ran) or when git cannot be read.
   async runFormatCheckStep(step, st) {
     const dir = this.ctx.worktree_dir;
@@ -59,7 +60,8 @@ const methods = {
     const proof = formatOnly(changes);
     if (proof.status === 'fail') return { ...proof, message: `${proof.reason}. Run it through the refactor or chore workflow instead.` };
     const commit = await this.commitFormatting(root);
-    return { ...proof, message: `${files.length} file(s) changed, formatting only${commit ? ` (committed ${commit.slice(0, 8)})` : ''}.`, ...(commit ? { commit } : {}) };
+    // a passing proof lists every file the formatter touched (formatOnly lists only the ones that failed)
+    return { ...proof, files, message: `${files.length} file(s) changed, formatting only${commit ? ` (committed ${commit.slice(0, 8)})` : ''}.`, ...(commit ? { commit } : {}) };
   },
 
   // What the formatter left uncommitted, as a Conventional Commit (#279); null when nothing is left

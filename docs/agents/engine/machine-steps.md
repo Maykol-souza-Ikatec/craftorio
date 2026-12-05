@@ -161,6 +161,18 @@ The steps without an agent besides the suite (the SDLC post-flow's `record_docs`
   without a check command): `missing` goes back to develop with the list at most once per review
   round (`vars.docs_returns`, reset when it goes on), then `developer_check` (validated mode) or
   the review.
+- A **format check step** (`type: format_check`, no agent, no model call, #282; `runFormatCheckStep` in
+  `run/format-check-step.js` → `packages/engine/engine/format-only.js` `formatOnly`): every file changed
+  since the base (`changedFiles` of affected-tests.js: committed, uncommitted, untracked), read at the
+  merge-base and on disk, must be formatting only: JavaScript/TypeScript compare their ASTs (the shared
+  `parse` of `@craftorio/shared/code-complexity`, positions and raw literals ignored; an `after` that no
+  longer parses fails), other files their text with whitespace and line endings normalised; an added or a
+  removed file fails. Output `{ kind: 'format_check', status: pass | fail | skipped, files, reason,
+  message, round, commit? }`: `pass` commits what the formatter left uncommitted (`style: format with the
+  project formatter (#n)`) and lists every touched file; `fail` lists the files that are more than
+  formatting and its reason calls it a refactor; `skipped` without a checkout or a base, or in a simulated
+  run. workflows/style.yaml runs it as `format_proof` after the formatter (`type: check`); `fail` ends the
+  run as failed.
 - A **secret scan step** (`type: secret_scan`, no agent, no model call, #49; `runSecretScanStep` in `run/secret-scan-step.js` →
   `packages/engine/engine/secret-scan.js`): gitleaks on the run's own commits, real in a mock run too. The
   range: from the run's base (`baseRefs`, every ref that exists; Remote: not the local one, and a stacked

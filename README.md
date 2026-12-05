@@ -1027,6 +1027,24 @@ that failed before it (skill `bug-diagnosis`). `mode` works as in Feature: `loca
 local base and pushes it, `remote` opens a PR/MR and waits for its CI. `hotfix` marks the urgent lane:
 the smallest change, meant for a patch release from the last tag.
 
+## Chore (`workflows/chore.yaml`)
+
+Code & Build (#282). Small maintenance with few steps and a cheap model (every agent runs Sonnet, no
+verifier): develop → rule checks → secret scan and dependency check → suite → merge. No acceptance
+tests, no screenshots, no visual baselines. The code review runs only when the developer says the
+change touches production code (`touches_production` in its output); a change to config, tooling or
+docs goes straight to the suite. `mode` works as in Fix: `local` merges into the local base and pushes
+it, `remote` and `fork` open a PR/MR and wait for its CI.
+
+## Style (`workflows/style.yaml`)
+
+Code & Build (#282). Formatting only, with no agent: the project's formatter (`format_command`, e.g.
+`npx prettier --write .`) → `format_check` (no agent: the diff against the base is formatting only;
+JavaScript and TypeScript compare their parsed code before and after, other files their text without
+whitespace and line endings) → the affected tests → merged into the local base and pushed. A proof
+that passes commits the formatter's change (`style: …`); one that fails stops the run as failed and
+names the files: a change of logic is a refactor (the refactor or chore workflow).
+
 ## Sync fork (`workflows/sync-fork.yaml`)
 
 Code & Build (#197). Brings the original's work into a fork (Fork + PR: `origin` is your fork,
