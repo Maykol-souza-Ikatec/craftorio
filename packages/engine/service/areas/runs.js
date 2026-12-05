@@ -410,6 +410,11 @@ module.exports = (ctx) => {
       console.warn(`Documents: ${e.message}`);
       location = null;
     }
+    // #308 the manifest's documents repository is not a workspace project yet: today's own docs/work, warned
+    if (location?.missing) {
+      console.warn(`Documents: ${location.missingRepo} is not a workspace project yet: add it from the Documents screen.`);
+      location = null;
+    }
     const { docs_push: docsPush, ...given } = await docsRunInputs(location || { repo: null, folder: 'docs/work', separate: false });
     // #290 docs_push only reaches a workflow that declares it (sdlc-record), never write-doc's inputs
     return { ...inputs, ...given, ...(Object.hasOwn(declares, 'docs_push') ? { docs_push: docsPush } : {}) };

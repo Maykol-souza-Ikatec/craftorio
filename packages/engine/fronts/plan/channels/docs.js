@@ -1,4 +1,4 @@
-// Documents (#647, packages/engine/fronts/plan/domains/docs.js, docs/work/2026-10-31-write-doc/spec.md): the work items'
+// Documents (#647, packages/engine/fronts/plan/domains/docs.js, craftorio-docs intents/2026-10-31-write-doc/spec.md): the work items'
 // stage documents of a project's repository (docs/work/<item>/intent.md and spec.md with their pt-BR
 // translations), the only way the Documents screen reads or writes them. Each request of the editor
 // is one commit (docs:apply-request), listed by docs:changes and undone one by one (docs:undo); the
@@ -19,6 +19,8 @@
 // #259 where the documents are: the project's docs setting (domains/project/docs-location.js), its own
 // repository's docs/work by default, else another project's repository (craftorio-docs, `intents/`); a run's
 // documents stay where it started (its `docs_folder` / `docs_repo` inputs). Nothing here pushes.
+// #308 docs:location says where they are and whether the manifest's documents repository is missing (then
+// docs:list and docs:intents are empty, never the product's own docs/work, and writes are refused).
 
 const fs = require('fs');
 const os = require('os');
@@ -58,11 +60,17 @@ module.exports = (ctx) => {
       if (/documents project/.test(e.message)) throw clientError(e.message);
       loc = null;
     }
+    // #308 the manifest's documents repository is not a workspace project yet: the screen offers to add it
+    if (loc?.missing) return loc;
     if (!loc?.repo) throw clientError(`Unknown project or a project without a folder: ${projectId}`);
     return loc;
   };
   // the repository folder the project's documents are in
-  const repo = (projectId) => location(projectId).repo;
+  const repo = (projectId) => {
+    const loc = location(projectId);
+    if (loc.missing) throw clientError(`The documents live in ${loc.missingRepo}, not a workspace project yet: add it from the Documents screen.`);
+    return loc.repo;
+  };
   const runDir = (runId) => (ctx.runFolder ? ctx.runFolder(runId) : path.join(ctx.ws.runs, path.basename(String(runId))));
   const liveRun = (runId) => (runId && ctx.active?.get?.(runId)) || null;
   const isDocRun = (r) => r?.wf?.metadata?.name === WORKFLOW;
@@ -86,6 +94,7 @@ module.exports = (ctx) => {
 
   function listWithRuns(projectId) {
     const loc = location(projectId);
+    if (loc.missing) return []; // #308 never the product's own docs/work
     const items = new Map(docs.listItems(loc.repo, { folder: loc.folder }).map((it) => [it.item, it]));
     for (const run of docRuns(projectId)) {
       const there = run.dir ? docs.listItems(run.dir, { folder: run.folder }).find((it) => it.item === run.item) : null;
@@ -157,6 +166,7 @@ module.exports = (ctx) => {
       schema: { params: args({ projectId: PROJECT_ID }, ['projectId']), result: listOf(OBJECT) },
       fn: ({ projectId }) => {
         const loc = location(projectId);
+        if (loc.missing) return [];
         const rows = new Map(docs.listIntents(loc.repo, { folder: loc.folder }).map((i) => [i.item, i]));
         for (const run of docRuns(projectId)) {
           const there = run.doc === 'intent' && run.dir ? docs.listIntents(run.dir, { folder: run.folder }).find((i) => i.item === run.item) : null;
@@ -164,6 +174,15 @@ module.exports = (ctx) => {
         }
         return [...rows.values()].sort((a, b) => a.item.localeCompare(b.item));
       },
+    },
+    // #308 where the project's documents are (docs-location.js: source settings / manifest / default), with
+    // `missing` and `missingRepo` when the manifest's documents repository is not a workspace project yet
+    {
+      channel: 'docs:location',
+      method: 'docsLocation',
+      params: ['projectId'],
+      schema: { params: args({ projectId: PROJECT_ID }, ['projectId']), result: OBJECT },
+      fn: ({ projectId }) => location(projectId),
     },
     // one document and its translation, as markdown (a run's: from its worktree)
     {

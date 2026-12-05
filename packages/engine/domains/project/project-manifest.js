@@ -28,12 +28,18 @@
 // #279: an optional `commit_convention: free`, the project keeps a commit convention of its own: the run's
 // commit_check step lets every message through. Absent (or anything else): Conventional Commits. Read by
 // packages/engine/engine/conventional-commits.js (commitConvention), not by this parser.
+// #308: an optional `docs: { repo?, folder }`, where the project's SDLC documents live: `repo` another
+// repository (<owner>/<name> or a git URL, kept as written), none for this one; `folder` relative to it
+// (docs/work by default). Read by domains/project/docs-location.js when the project's Settings have no `docs`.
+// A refused value is an error naming docs (and `docs` null), like the other keys' problems.
 
 const fs = require('fs');
 const path = require('path');
 const yaml = require('js-yaml');
 const { compareSemver } = require('../releases/semver');
 const { WORKFLOW_CATEGORIES } = require('../workflow/workflow-categories');
+const { DOCS_FOLDER } = require('../../engine/work-item');
+const { isGitUrl } = require('@craftorio/shared/onboarding-model');
 const {
   LEGACY_PROJECT_DIR,
   projectDirName,
@@ -113,7 +119,7 @@ function requiresProblem(appVersion, range) {
 
 // #791: the kinds a manifest may map (packages/shared/default-workflow.js KIND_ENTRIES; #278: one per issue type)
 const { KIND_ENTRIES, label } = require('@craftorio/shared/default-workflow');
-const EMPTY = () => ({ version: null, requires: null, workflows: [], default: null, kinds: {}, errors: [], products: [], productErrors: [], triggers: [], triggerErrors: [], refusedTriggers: [] });
+const EMPTY = () => ({ version: null, requires: null, workflows: [], default: null, kinds: {}, docs: null, errors: [], products: [], productErrors: [], triggers: [], triggerErrors: [], refusedTriggers: [] });
 const { validateTriggers } = require('../triggers/triggers');
 
 // #46: a folder of the repository as a relative path with /, or null when it is outside it
@@ -122,6 +128,30 @@ function repoFolder(v) {
   if (!given || given.startsWith('/') || /^[a-z]:/i.test(given)) return null;
   const folder = path.posix.normalize(given).replace(/\/$/, '');
   return folder.split('/').includes('..') ? null : folder;
+}
+
+// #308: a documents repository as written: a GitHub <owner>/<name>, a git URL or a file:// URL, without
+// spaces nor shell characters; null when refused
+const SHELL_CHARS = /[\s;|&$`<>'"\\(){}*?!]/;
+function docsRepo(v) {
+  const given = str(v);
+  if (!given || SHELL_CHARS.test(given)) return null;
+  if (/^[\w.-]+\/[\w.-]+$/.test(given) || isGitUrl(given) || /^file:\/\/\/?\S+$/i.test(given)) return given;
+  return null;
+}
+
+// #308: the optional `docs: { repo?, folder? }`, where the project's documents live -> { repo, folder } or null
+// (absent, or refused with an error naming docs)
+function parseDocs(doc, errors) {
+  const d = doc.docs;
+  if (d == null) return null;
+  const shape = `${MANIFEST_FILE}: docs is { repo?: <owner>/<name> or a git URL, folder: <folder of that repository> }`;
+  if (typeof d !== 'object' || Array.isArray(d)) { errors.push(`${shape}.`); return null; }
+  const folder = d.folder == null ? DOCS_FOLDER : repoFolder(d.folder);
+  if (!folder) { errors.push(`${shape}: folder "${d.folder}" must be a relative folder inside the repository.`); return null; }
+  const repo = d.repo == null ? null : docsRepo(d.repo);
+  if (d.repo != null && !repo) { errors.push(`${shape}: repo "${d.repo}" is neither <owner>/<name> nor a git URL.`); return null; }
+  return { repo, folder };
 }
 
 // #46: one product -> { id, folder, tag_prefix, version_command, paths } or the reasons it is refused
@@ -247,6 +277,7 @@ function parseManifest(text, { appVersion } = {}) {
   out.products = parseProducts(doc, out.productErrors);
   out.productErrors = out.productErrors.map((e) => `${MANIFEST_FILE}: ${e}`);
   out.errors.push(...out.productErrors);
+  out.docs = parseDocs(doc, out.errors);
   if (doc.workflows != null && !Array.isArray(doc.workflows)) {
     out.errors.push(`${MANIFEST_FILE}: workflows must be a list of { name, file?, category? }.`);
     return { ...out, workflows: [] };

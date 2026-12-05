@@ -1,6 +1,5 @@
 // #182 internals: the folder a work item id reads (engine/work-item.js), the folder a new document of a
-// name goes to (DocModel.itemFor), the reader's copy (site/assets/order.js datedId), an old id in
-// recordDocs, and the editor's commit subjects (listChanges / undoChange strip `docs(<item>): `).
+// name goes to (DocModel.itemFor), an old id in recordDocs (#305: the public page's datedId left with site/), and the editor's commit subjects (listChanges / undoChange strip `docs(<item>): `).
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -11,7 +10,6 @@ const DocModel = require('@craftorio/shared/doc-model');
 const { newWorkItem, workItemFolder, workItemNames } = require('../engine/work-item');
 const { recordDocs } = require('../engine/record-docs-step');
 const docs = require('../fronts/plan/domains/docs');
-const { datedId } = require('../../../site/assets/order');
 
 function project(t, folders) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'work-item-182-'));
@@ -39,14 +37,6 @@ test('workItemFolder / newWorkItem read the project\'s docs/work folders', (t) =
   assert.equal(newWorkItem(dir, 'fresh', '2026-12-02'), '2026-12-02-fresh');
   assert.deepEqual(workItemNames(path.join(dir, 'none')), []);
   assert.equal(workItemFolder(null, 'x'), 'x');
-});
-
-test('the reader\'s datedId: an old link opens the newest dated folder of its name', () => {
-  const names = ['2026-10-20-write-doc', '2026-11-01-write-doc', 'plain'];
-  assert.equal(datedId(names, 'write-doc'), '2026-11-01-write-doc');
-  assert.equal(datedId(names, 'plain'), null);
-  assert.equal(datedId(names, '2026-10-20-write-doc'), null);
-  assert.equal(datedId(names, 'missing'), null);
 });
 
 function gitRepo(dir) {

@@ -1,5 +1,5 @@
 /* global api */
-// Documents screen (#647, Plan & Design › Documents, docs/work/2026-10-31-write-doc/spec.md R1, R8-R13): the work
+// Documents screen (#647, Plan & Design › Documents, craftorio-docs intents/2026-10-31-write-doc/spec.md R1, R8-R13): the work
 // items of the header's project, read from its repository's docs/work/ (the docs: channels,
 // packages/engine/fronts/plan/channels/docs.js), each with its stage and its documents' status (and the
 // write-doc runs in progress, reopened with their gate). New item starts the write-doc workflow
@@ -16,7 +16,7 @@
 // with their mockup coverage, #670) and Start the Build (the Roadmap): nothing is filed or started
 // before that click. A Discovery card's Write a document (#649) and a Backlog issue's Enrich (#648) start their writer here too (writeDocForCard).
 // #182 a new item (New item, writeDocForCard) is docs/work/<today>-<name>/ (DocModel.datedItem); docs-sort orders the list.
-// #671 the screens follow the spec's mockups (docs/work/2026-10-31-write-doc/images/): the list rows show their
+// #671 the screens follow the spec's mockups (craftorio-docs intents/2026-10-31-write-doc/images/): the list rows show their
 // SDLC stage chain and the pill of their latest document, New item is a side panel (mock-1); the
 // editor has the item's six SDLC steps, the contents with each requirement, the toolbar (Edit / Diff /
 // Preview, EN / PT, Versions, Send to review) and the writer panel (Apply now or Queue, Attach image)

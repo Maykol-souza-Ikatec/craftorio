@@ -1,6 +1,6 @@
 # Onboarding do primeiro projeto: proposta
 
-**Status:** decidida em 2026-10-31 (intent aceito, spec assinado: [docs/work/2026-10-31-first-project-onboarding/](../work/2026-10-31-first-project-onboarding/spec.md)) · **Épico:** #628 · **Data:** 2026-10-31 · [English](README.md)
+**Status:** decidida em 2026-10-31 (intent aceito, spec assinado: [craftorio-docs intents/2026-10-31-first-project-onboarding/](https://github.com/eduardogalbiati/craftorio-docs/blob/main/intents/2026-10-31-first-project-onboarding/spec.md)) · **Épico:** #628 · **Data:** 2026-10-31 · [English](README.md)
 
 Cadastrar o primeiro projeto é a primeira coisa que alguém faz no app. Tem que ser simples e deixar o projeto pronto para o fluxo completo. A proposta transforma o diálogo "New project" de hoje num assistente de quatro etapas:
 

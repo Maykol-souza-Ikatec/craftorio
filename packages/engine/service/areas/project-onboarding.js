@@ -1,5 +1,5 @@
 // @ts-check
-// Service area (#640, onboarding step 3 of docs/work/2026-10-31-first-project-onboarding/plan.md): the jobs that
+// Service area (#640, onboarding step 3 of craftorio-docs intents/2026-10-31-first-project-onboarding/plan.md): the jobs that
 // follow a new project's import, chained by dependency: clone (#639, packages/engine/domains/project/projects.js)
 // → facts → (the Ways of working profile ∥ the project map). #731: the project map job draws the city plan
 // (project-map.js drawMap: the cartographer's turn, validated and saved) then runs the Oracle's report
@@ -985,6 +985,7 @@ module.exports = (ctx) => {
   };
 };
 
+module.exports.accessReason = accessReason;
 module.exports.cliAccounts = cliAccounts;
 module.exports.createOnboarding = createOnboarding;
 module.exports.E2E_LOGIN = E2E_LOGIN;

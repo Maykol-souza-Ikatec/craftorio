@@ -1,5 +1,5 @@
 // @ts-check
-// The first-project onboarding's pure model (#638, docs/work/2026-10-31-first-project-onboarding/spec.md R1, R3,
+// The first-project onboarding's pure model (#638, craftorio-docs intents/2026-10-31-first-project-onboarding/spec.md R1, R3,
 // R5, R7): the wizard's steps and moves, the workflows suggested from a profile, the cost of the
 // analyses before the click. The wizard and the engine share it; it reads no file and no DOM.
 // - STEPS: the 4 steps in order, [{ id, needs }]: start (a source), repository (a repository and a

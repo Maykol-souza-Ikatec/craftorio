@@ -53,7 +53,7 @@ Read this when planning new work, to avoid redoing a discussion. Ideas the owner
   Local or Local + remote with CI as its own axis, feature / fix / release workflows, a per-project
   work model aligned with Anthropic's AI-native SDLC, and last a Monitor menu group. Intent accepted
   and spec signed off on 2026-10-31: the artifacts are in
-  [docs/work/2026-10-31-first-project-onboarding/](../work/2026-10-31-first-project-onboarding/spec.md), the proposal with
+  [craftorio-docs intents/2026-10-31-first-project-onboarding/](https://github.com/eduardogalbiati/craftorio-docs/blob/main/intents/2026-10-31-first-project-onboarding/spec.md), the proposal with
   the options in [docs/first-project-onboarding-proposal-2026-10/](../first-project-onboarding-proposal-2026-10/README.md).
   The implementing run records the decisions in decisions.md.
 - Write doc (#636, epic): one living document per work item in the project's `docs/work/<item>/`,
@@ -69,13 +69,13 @@ Read this when planning new work, to avoid redoing a discussion. Ideas the owner
 - Project mockups (#625, epic): high-fidelity screens of any project, built from its existing
   design system (detected or imported) or a kit read from its code, edited by selection and a side
   chat. Intent accepted and spec signed off on 2026-10-31:
-  [docs/work/2026-10-31-project-mockups/](../work/2026-10-31-project-mockups/spec.md) (decisions D1-D18). It builds on
+  [craftorio-docs intents/2026-10-31-project-mockups/](https://github.com/eduardogalbiati/craftorio-docs/blob/main/intents/2026-10-31-project-mockups/spec.md) (decisions D1-D18). It builds on
   the write doc's shared artifact editor (#636), so its Build starts after that editor exists.
 - Documentation agent (#658, epic): a final step in feature / fix / release that keeps each item's
   `docs/work/<item>/` files current (plan Progress, test, deploy, CHANGELOG), then maintain.md,
   milestones and incident intents; a new onboarding option turns it on. Its own item, not part of
   the onboarding spec (owner, 2026-10-31): intent proposed in
-  [docs/work/2026-10-31-documentation-agent/](../work/2026-10-31-documentation-agent/intent.md). Depends on the
+  [craftorio-docs intents/2026-10-31-documentation-agent/](https://github.com/eduardogalbiati/craftorio-docs/blob/main/intents/2026-10-31-documentation-agent/intent.md). Depends on the
   onboarding's phases 2 and 5 (#630, #633).
 - Possible app regressions found by the E2E journeys (#220), not confirmed on main and not filed yet:
   ex-quarantine checks run on 2026-12-02 failed against the app and were dropped from E2E, each with

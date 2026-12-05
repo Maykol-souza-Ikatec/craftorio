@@ -1,6 +1,6 @@
 # First project onboarding: proposal
 
-**Status:** decided on 2026-10-31 (intent accepted, spec signed off: [docs/work/2026-10-31-first-project-onboarding/](../work/2026-10-31-first-project-onboarding/spec.md)) · **Epic:** #628 · **Date:** 2026-10-31 · [Português](README.pt-BR.md)
+**Status:** decided on 2026-10-31 (intent accepted, spec signed off: [craftorio-docs intents/2026-10-31-first-project-onboarding/](https://github.com/eduardogalbiati/craftorio-docs/blob/main/intents/2026-10-31-first-project-onboarding/spec.md)) · **Epic:** #628 · **Date:** 2026-10-31 · [Português](README.pt-BR.md)
 
 Adding the first project is the first thing anyone does in the app. It has to be simple, and it has to leave the project ready for the whole flow. This proposal turns today's "New project" dialog into a four-step wizard:
 

@@ -1,5 +1,5 @@
 # =============================================================================
-# Workflow: SDLC test (#633, #651, #702: docs/work/2026-10-31-write-doc/spec.md R16)
+# Workflow: SDLC test (#633, #651, #702: craftorio-docs intents/2026-10-31-write-doc/spec.md R16)
 # -----------------------------------------------------------------------------
 #   suite (full, coverage) ──► baselines (@visual) ──► e2e (full, @visual) ──► ui_review (mockups)
 #     ──► evals (Full work model only) ──► summary ──► in_review (test.md: status in review)

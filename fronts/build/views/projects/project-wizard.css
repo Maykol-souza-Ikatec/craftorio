@@ -1,5 +1,5 @@
 /* The new-project wizard and the onboarding's progress tray (#641, project-wizard.js): a modal panel
-   over a backdrop laid out as the spec's mockups (#669, docs/work/2026-10-31-first-project-onboarding/images): the
+   over a backdrop laid out as the spec's mockups (#669, craftorio-docs intents/2026-10-31-first-project-onboarding/images): the
    numbered step pills over a divider, the step's body (source cards with icons and points, the repository
    fields, the analysis and workflows columns, the review's three cards) and the footer over a divider
    (Cancel / Back on the left, the step's action on the right). #743: the panel has one size on every step

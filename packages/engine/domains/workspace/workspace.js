@@ -414,6 +414,7 @@ module.exports = {
   layout,
   LEGACY_DEFAULT_NAME,
   legacyDefaultWorkspace,
+  originOf,
   pushableUrl,
   readSettings,
   registryStore,

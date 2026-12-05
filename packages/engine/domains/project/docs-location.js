@@ -10,6 +10,10 @@
 // - docsRunInputs(location) → { docs_repo, docs_folder, docs_branch, docs_push }: what a workflow declaring
 //   `docs_folder` gets at its start (service/areas/runs.js): empty docs_repo / docs_branch and docs_push 'no' in
 //   the project's own repository, so its prompts and its worktree are today's (the product is never pushed).
+// #308 the order: the record's Settings `docs` (source 'settings'), else the repository's manifest `docs`
+//   (.craftorio/project.yaml, source 'manifest': its repo matched to a workspace project by its remote, push off;
+//   no such project: { missing: true, missingRepo, repo: null }, never the product's docs/work), else the own
+//   repository's docs/work (source 'default').
 // The names avoid `path` / `dir`: chain-model.js fills those inputs of a chained run with the previous
 // run's folder.
 // @ts-check
@@ -18,12 +22,43 @@
 const projects = require('./projects');
 const { listBranches } = require('./project-inputs');
 const { DOCS_FOLDER } = require('../../engine/work-item');
+const { readManifest } = require('./project-manifest');
+const { originOf, sameRepo } = require('../workspace/workspace');
 
 /** @param {any} project */
 function docsSetting(project) {
   const d = project?.docs;
   if (d && d.mode === 'repo' && d.project) return { mode: 'repo', project: String(d.project), folder: d.folder || DOCS_FOLDER, push: d.push === true };
   return { mode: 'project', project: null, folder: (d && d.mode === 'project' && d.folder) || DOCS_FOLDER, push: false };
+}
+
+// #308 whether the project record carries the owner's own Settings choice (it wins over the manifest)
+const hasSetting = (project) => {
+  const d = project?.docs;
+  return !!d && ((d.mode === 'repo' && !!d.project) || d.mode === 'project');
+};
+
+// #308 a manifest's docs.repo as a URL sameRepo compares: a GitHub <owner>/<name> is its https URL
+const repoUrlOf = (repo) => (/^[\w.-]+\/[\w.-]+$/.test(repo) ? `https://github.com/${repo}` : repo);
+
+// #308 the workspace project whose repository is `repo` (its record's repo / source, or its folder's origin)
+function projectOfRepo(projectsDir, repo, selfId) {
+  const url = repoUrlOf(repo);
+  return projects.listProjects(projectsDir).find((p) => p.id !== selfId && p.folder
+    && [p.repo, p.source, originOf(p.folder)].some((r) => r && sameRepo(r, url))) || null;
+}
+
+// #308 the location the project's manifest declares (`docs` of .craftorio/project.yaml), null when none
+function manifestLocation(projectsDir, project) {
+  if (!project.folder) return null;
+  const docs = readManifest(project.folder).docs;
+  if (!docs) return null;
+  const base = { folder: docs.folder, push: false, source: 'manifest' };
+  if (!docs.repo) return { mode: 'project', repo: project.folder, docsProjectId: null, separate: false, ...base };
+  const docsProject = projectOfRepo(projectsDir, docs.repo, project.id);
+  // never the product's own folder: the Documents screen offers to add the missing repository
+  if (!docsProject) return { mode: 'repo', repo: null, docsProjectId: null, separate: true, missing: true, missingRepo: docs.repo, ...base };
+  return { mode: 'repo', repo: docsProject.folder, docsProjectId: docsProject.id, separate: docsProject.folder !== project.folder, ...base };
 }
 
 /**
@@ -33,16 +68,21 @@ function docsSetting(project) {
 function docsLocation(projectsDir, projectOrId) {
   const project = typeof projectOrId === 'string' ? projects.readProject(projectsDir, projectOrId) : projectOrId;
   if (!project) throw new Error('Unknown project.');
+  if (!hasSetting(project)) {
+    const declared = manifestLocation(projectsDir, project);
+    if (declared) return declared;
+  }
   const setting = docsSetting(project);
+  const source = hasSetting(project) ? 'settings' : 'default';
   if (setting.mode !== 'repo') {
-    return { mode: 'project', repo: project.folder || null, folder: setting.folder, docsProjectId: null, separate: false, push: false };
+    return { mode: 'project', repo: project.folder || null, folder: setting.folder, docsProjectId: null, separate: false, push: false, source };
   }
   let docsProject = null;
   try { docsProject = projects.readProject(projectsDir, setting.project); } catch { docsProject = null; }
   if (!docsProject) throw new Error(`The documents project ${setting.project} of ${project.name || project.id} does not exist: choose another one in the project's Settings.`);
   if (!docsProject.folder) throw new Error(`The documents project ${docsProject.name || docsProject.id} has no folder yet.`);
   const separate = docsProject.folder !== project.folder;
-  return { mode: 'repo', repo: docsProject.folder, folder: setting.folder, docsProjectId: docsProject.id, separate, push: setting.push && separate };
+  return { mode: 'repo', repo: docsProject.folder, folder: setting.folder, docsProjectId: docsProject.id, separate, push: setting.push && separate, source };
 }
 
 /** @param {{ repo: string | null, folder: string, separate: boolean, push?: boolean }} location */

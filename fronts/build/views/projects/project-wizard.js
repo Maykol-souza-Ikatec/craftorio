@@ -1,13 +1,13 @@
 /* global api */
 // @ts-check
-// The new-project wizard (#641, onboarding step 4 of docs/work/2026-10-31-first-project-onboarding/plan.md; spec
+// The new-project wizard (#641, onboarding step 4 of craftorio-docs intents/2026-10-31-first-project-onboarding/plan.md; spec
 // R1-R3, R5): a modal over the page with the steps of OnboardingModel (packages/shared/onboarding-model.js),
 // and the onboarding's progress tray. window.ProjectWizard = { open(), close() } opens it: Projects › New project
 // (projects.js) and the Setup's First project step (#643, packages/ui-kit/setup.js); #741: open({ projectId }) (a
 // card's Continue) resumes that project's onboarding at its saved step, Finish marks it finished, and the step and
 // picks are saved at each change (project-wizard-resume.js); creating a project is the wizard only.
 // - #project-wizard (data-testid="project-wizard", role="dialog"), laid out as the spec's mockups (#669,
-//   docs/work/2026-10-31-first-project-onboarding/images/mock-1, -2, -4, -6.jpg): the numbered pills over a divider
+//   craftorio-docs intents/2026-10-31-first-project-onboarding/images/mock-1, -2, -4, -6.jpg): the numbered pills over a divider
 //   (wizard-steps, one wizard-step-pill data-step="<id>" per step reading "<n> <label>", the current one
 //   aria-current="step", the done ones a check), the step with its own heading (#project-wizard-title), and
 //   the footer over a divider (wizard-footer). The steps: start ("Add a project": wizard-source-import, selected

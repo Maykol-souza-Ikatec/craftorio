@@ -72,7 +72,7 @@ arrive, then the bar, or `wizard-review-languages-failed`. Under `prefers-reduce
 
 ## The steps
 
-The screens follow the spec's mockups (#669, `docs/work/2026-10-31-first-project-onboarding/images/mock-1, 2, 4, 6, 7.jpg`): what
+The screens follow the spec's mockups (#669, `craftorio-docs intents/2026-10-31-first-project-onboarding/images/mock-1, 2, 4, 6, 7.jpg`): what
 phase 1 does not do yet stays visible and disabled. The panel has the numbered step pills (`wizard-steps`, one
 `wizard-step-pill` each, the current one `aria-current="step"`) over a divider, the step's body (its title is
 `#project-wizard-title`) and the footer (`wizard-footer`) over a divider: Cancel (`wizard-cancel`, step 1) or Back on
@@ -196,4 +196,4 @@ and `pt-BR.json` (the same set in both); `apps/desktop/test/i18n-every-screen-33
   --click "[data-testid=wizard-workflows-choice-manual]"` shows the Default row.
 - E2E: `fronts/build/features/project-wizard/<sub-suite>/` (#221; steps in `features/steps/onboarding.steps.js`
   and `onboarding-journey.steps.js`), simulated: Home to the Next steps card, and the no-access path. `npm run test:e2e -- --grep @issue-644` (#107, #108: `--grep @issue-107`).
-- Spec and plan: `docs/work/2026-10-31-first-project-onboarding/`; the decisions in `docs/agents/decisions.md` (#629).
+- Spec and plan: `craftorio-docs intents/2026-10-31-first-project-onboarding/`; the decisions in `docs/agents/decisions.md` (#629).

@@ -1,5 +1,5 @@
 # =============================================================================
-# Workflow: SDLC record (#633, #651, #702: docs/work/2026-10-31-write-doc/spec.md R16)
+# Workflow: SDLC record (#633, #651, #702: craftorio-docs intents/2026-10-31-write-doc/spec.md R16)
 # -----------------------------------------------------------------------------
 #   record (record_docs, no model) ──merge: local──► push_docs (push_docs, no model) ──► end
 #                 └── DocModel's lint found a problem ──► end (failed, nothing merged)

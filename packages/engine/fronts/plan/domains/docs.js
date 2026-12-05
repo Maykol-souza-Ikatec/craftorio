@@ -1,4 +1,4 @@
-// Write doc (#647, docs/work/2026-10-31-write-doc/spec.md R1, R3, R5, R11, R13): the Documents service, the
+// Write doc (#647, craftorio-docs intents/2026-10-31-write-doc/spec.md R1, R3, R5, R11, R13): the Documents service, the
 // only code that writes a work item's stage documents (the write-doc agents only read). Plain
 // synchronous functions, the repository folder first; git runs in that folder with its own config.
 // - listItems(dir) → [{ item, title?, stage, docs: [{ doc, file, status, translation }] }] from the front
@@ -396,7 +396,7 @@ function acceptDoc(dir, { item, doc, approver, date, folder }) {
   return { commit: commit(dir, changed, `docs(${f.item}): ${verb}`), status };
 }
 
-// #650 the playbook's maintain.md (docs/work/2026-10-31-write-doc/maintain.md), for an item that has none yet
+// #650 the playbook's maintain.md (craftorio-docs intents/2026-10-31-write-doc/maintain.md), for an item that has none yet
 const MAINTAIN = {
   incidents: ['## Incidents', '## Incidentes'],
   empty: 'no incidents',

@@ -13,6 +13,9 @@ requires: ">=1.0"
 # #279 this repository keeps its own `Area (#n): subject` commits, so the commit_check guard lets any message
 # through here; the owner decides the switch to `type(area): subject (#n)` before turning it on.
 commit_convention: free
+# #308 Craftorio's SDLC documents live in their own repository (#302, #305): a fresh import's Documents
+# screen offers to add it; the owner's Project Settings › Documents choice still wins over this.
+docs: { repo: eduardogalbiati/craftorio-docs, folder: intents }
 default: feature
 kinds:
   feature:

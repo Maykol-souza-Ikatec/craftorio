@@ -1,5 +1,5 @@
 # =============================================================================
-# Workflow: SDLC release (#633, docs/work/2026-10-31-first-project-onboarding/spec.md R9; #651, docs/work/2026-10-31-write-doc/spec.md R16)
+# Workflow: SDLC release (#633, craftorio-docs intents/2026-10-31-first-project-onboarding/spec.md R9; #651, craftorio-docs intents/2026-10-31-write-doc/spec.md R16)
 # -----------------------------------------------------------------------------
 #   record ──► approval (you) ──► merge: local ──► end
 #

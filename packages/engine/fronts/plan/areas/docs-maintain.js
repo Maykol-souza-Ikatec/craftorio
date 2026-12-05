@@ -1,4 +1,4 @@
-// Service area: Maintain (#650, docs/work/2026-10-31-write-doc/spec.md R16), the Documents service's door for the
+// Service area: Maintain (#650, craftorio-docs intents/2026-10-31-write-doc/spec.md R16), the Documents service's door for the
 // Monitor (packages/engine/fronts/ai/areas/monitor.js) and the Night watch (packages/engine/service/channels/
 // nightwatch.js), which call it as `ctx.recordDocIncident?.()` (this front may not be served).
 // recordDocIncident({ projectId, item, date?, source, title?, error, diagnosis? }) → { commit, intent }:

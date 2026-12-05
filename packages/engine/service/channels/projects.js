@@ -53,6 +53,16 @@ const manifestTarget = (arg) => {
   throw clientError('Invalid manifest target: expected { url } or { folder }.');
 };
 
+// #308 a repository git ls-remote cannot reach: a client error saying why (no access, not found, offline)
+async function requireReachable(repo) {
+  const access = await projects.checkAccess(repo);
+  if (access.status === 'reachable') return;
+  const { accessReason } = require('../areas/project-onboarding');
+  const lead = access.status === 'no-access' ? 'there is no access to it, or it was not found' : null;
+  const reason = accessReason(access);
+  throw clientError(`Could not add ${repo}: ${lead ? `${lead}${reason ? ` (${reason})` : ''}` : reason || access.status}.`);
+}
+
 module.exports = (ctx) => [
   // #197: a fork's record carries its upstream facts and whether a run of it is live (service/upstream-facts.js)
   {
@@ -66,7 +76,13 @@ module.exports = (ctx) => [
   },
   // #197: { projectId, upstream: true } when a background fetch of `upstream` moved a fork's counts (ctx.projectsChanged)
   { event: 'projects:changed', method: 'onProjectsChanged' },
-  { channel: 'projects:create', method: 'createProject', params: 'data', schema: { params: PROJECT_DATA, result: OBJECT }, fn: (data) => projects.createProject(ctx.ws.projects, requireObject(data, 'project'), { reposDir: ctx.ws.repos }) },
+  // #308 `checkAccess: true` (the Documents screen's Add): git ls-remote first, a refused repository is a 400 in words
+  // and nothing is created nor cloned
+  { channel: 'projects:create', method: 'createProject', params: 'data', schema: { params: PROJECT_DATA, result: OBJECT }, fn: async (data) => {
+    const { checkAccess, ...given } = requireObject(data, 'project');
+    if (checkAccess === true && given.repo) await requireReachable(String(given.repo));
+    return projects.createProject(ctx.ws.projects, given, { reposDir: ctx.ws.repos });
+  } },
   { channel: 'projects:update', method: 'updateProject', params: ['id', 'patch'], schema: { params: args({ id: PROJECT_ID, patch: PROJECT_DATA }, ['id']), result: OBJECT }, fn: ({ id, patch }) => projects.updateProject(ctx.ws.projects, requireId(id, 'project id'), patch, { workflowsOf: (next) => projectKindWorkflows(ctx, next) }) },
   // #742: a bare id (the record only) or { id, deleteFolder, confirmed, confirmName } (service/areas/project-remove.js)
   {

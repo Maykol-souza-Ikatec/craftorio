@@ -29,9 +29,6 @@ request build nothing, so no Actions minutes are spent between releases.
   CI tested the same tree.
 - `.github/workflows/release-engine.yml`: the engine. A pushed `engine-vX.Y.Z` tag publishes the engine
   package, on Linux only.
-- `.github/workflows/pages.yml`: the public page (`site/`, `npm run site`) on GitHub Pages, published
-  with each `vX.Y.Z` tag, on a push to `main` that changes `docs/work/`, the changelog or `site/`, or by
-  hand; off until the repository variable `SITE_PAGES` is `on`.
 
 **Releasing the app or the engine** (#46): this repository has two products
 (`products` in `.craftorio/project.yaml`), each with its own version, changelogs and tag.

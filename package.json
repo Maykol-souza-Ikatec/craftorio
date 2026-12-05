@@ -49,7 +49,6 @@
     "run": "node scripts/run.js",
     "screenshot": "electron scripts/screenshot.js",
     "serve": "craftorio-engine",
-    "site": "node scripts/site.js",
     "start": "electron .",
     "test": "node scripts/test.js",
     "test:affected": "node scripts/turbo-affected.js",

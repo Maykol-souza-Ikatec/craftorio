@@ -1,5 +1,5 @@
 // Documents screen (#671, views/docs/docs.js): the markup of the panels the spec's mockups draw
-// (docs/work/2026-10-31-write-doc/images/): the New item side panel (mock-1), the editor's toolbar (mock-2), the review with its rubric checks
+// (craftorio-docs intents/2026-10-31-write-doc/images/): the New item side panel (mock-1), the editor's toolbar (mock-2), the review with its rubric checks
 // and anchored notes (mock-4) and the sign-off gate (mock-5). Markup only, from the values docs.js
 // passes, and the New item panel's Several writers value (#648); #263 the toolbar's one highlighted
 // primary action (data-docs-primary, the sign-off's Accept at the approval gate); the clicks are docs.js's (data-docs-*). Uses app.js globals (esc, t) and Select (select.js). Browser: window.DocsPanels.
