@@ -439,7 +439,7 @@
   }
 
   // ---- assign a workflow -------------------------------------------------------------------
-  const skipInput = (k, def) => k === 'task' || k === 'issue' || k === 'issues' || def.type === 'run' || ((def.type || 'string') === 'string' && /path|dir/i.test(k));
+  const skipInput = (k, def) => k === 'task' || def.was === 'task' || k ==='issue' || k === 'issues' || def.type === 'run' || ((def.type || 'string') === 'string' && /path|dir/i.test(k));
 
   // The workflow's one-line summary (its first sentence) under the select; all of it in "About this workflow".
   const firstSentence = (s) => (String(s || '').match(/^.*?[.!?](?=\s|$)/)?.[0] || String(s || '')).trim();
@@ -557,7 +557,7 @@
     $b('#assign-error').textContent = '';
     try {
       bl.chainWorkflows = (await projectWorkflows(bl.projectId)).filter((w) => !w.error);
-      bl.workflows = bl.chainWorkflows.filter((w) => w.inputs?.task);
+      bl.workflows = bl.chainWorkflows.filter((w) => Object.entries(w.inputs || {}).some(([k, d]) => k === 'task' || d?.was === 'task')); // #278: or renamed (write-doc's prompt, `was: task`)
       // the pipelines whose first workflow can receive the issues (#135)
       const pipes = api.listPipelines ? await api.listPipelines().catch(() => []) : [];
       bl.pipelines = pipes.filter((p) => !p.error && bl.workflows.some((w) => w.file === p.stages[0]?.workflow));
