@@ -562,7 +562,7 @@
       const d = x.draft;
       parts.push(`<div class="po-sec"><div class="sup-h">${t('backlog_po.draft')}</div><div class="po-draft">
         <div class="po-draft-title" title="${esc(d.title)}">${esc(d.title)}</div>
-        <div class="po-draft-meta">${window.BacklogIssueType?.draftHtml(d) || ''}${d.labels.map((l) => `<span class="badge">${esc(l)}</span>`).join('')}
+        <div class="po-draft-meta">${window.BacklogIssueType?.draftHtml(d, m === openDraftIndex() ? po.messages[m]?.ts : null) || ''}${d.labels.map((l) => `<span class="badge">${esc(l)}</span>`).join('')}
           ${d.related.length ? `<span class="muted small">${t('backlog_po.related')}</span> ${d.related.map(issueRef).join('')}` : ''}</div>
         ${d.epic ? `<div class="po-draft-meta"><span class="muted small">${t('backlog_po.epic')}</span> <span class="badge bl-epic" title="${t('backlog_po.epic_epic', { epic: esc(d.epic) })}">${esc(d.epicTitle || d.epic)}</span>
           ${m === openDraftIndex() ? `<label class="check small" title="${t('backlog_po.create_also_places_the_new_issue')}"><input type="checkbox" data-po-epic${placeEpic(m) ? ' checked' : ''} /><span>${t('backlog_po.place_in_epic')}</span></label>` : ''}</div>` : ''}
@@ -796,7 +796,7 @@
     po.notes[key] = null;
     render();
     try {
-      const out = await api.fileProductOwnerDraft(po.projectId, msg.ts, action, n, simulated, action === 'create' && !!x.draft?.epic && placeEpic(m));
+      const out = await api.fileProductOwnerDraft(po.projectId, msg.ts, action, n, simulated, action === 'create' && !!x.draft?.epic && placeEpic(m), action === 'create' ? window.BacklogIssueType?.chosen(msg.ts) || null : null); // #277: the owner's type
       po.messages = out.messages;
       if (out.backlog) actions().showData(out.backlog);
       if (out.syncError) po.notes[key] = { text: t('backlog_po.filed_sync_failed', { error: out.syncError }), error: true };

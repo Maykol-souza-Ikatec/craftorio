@@ -7,13 +7,12 @@
 // line) and groupTypes (normalizeAnswer's groups, po-kinds.js kindGroups): the type proposed for each issue
 // with no `type:*` label, the model's first, else read from its labels / native type, else from its kind.
 // labelOf: the label { name, color, description } a filing creates when the repository lacks it
-// (po-draft-command.js, backlog/issues.js ensureLabel).
+// (po-draft-command.js, backlog/issues.js ensureLabel). withType: the draft with the owner's pick (po:file `type`).
 
 const IssueTypes = require('@craftorio/shared/issue-types');
 const RoadmapModel = require('@craftorio/shared/roadmap-model');
 
 const { ISSUE_TYPES } = IssueTypes;
-const LABEL_COLOR = 'ededed';
 const KIND_TYPES = { feature: 'feat', fix: 'fix', refactor: 'refactor' };
 const TYPE_LABEL = /^type\s*:/i;
 const oneLine = (s) => String(s || '').split('\n')[0].trim();
@@ -71,9 +70,17 @@ function groupTypes(part, { given = [], byNumber, keyOf = (v) => RoadmapModel.is
 }
 
 /** The label a filing adds for type `t` (null for an unknown type). */
-function labelOf(t) {
-  const name = IssueTypes.typeLabel(t);
-  return name ? { name, color: LABEL_COLOR, description: `${IssueTypes.issueTypeName(t, 'en')}: ${IssueTypes.issueTypeMeaning(t, 'en')}` } : null;
+const labelOf = (t) => IssueTypes.labelOf(t);
+
+/**
+ * The draft issue filed with the owner's pick (the drawer's type select, po:file's `type`): its `type` replaced
+ * and any other `type:*` label dropped, so one type is filed. An unknown or missing pick keeps the draft's.
+ */
+function withType(issue, t) {
+  const type = known(String(t || '').trim().toLowerCase());
+  if (!type || !issue?.draft || issue.draft.type === type) return issue;
+  const labels = (issue.draft.labels || []).filter((l) => !TYPE_LABEL.test(String(l)));
+  return { ...issue, draft: { ...issue.draft, type, typeReason: 'Chosen by the owner.', labels } };
 }
 
 module.exports = {
@@ -85,4 +92,5 @@ module.exports = {
   mockType,
   PLAN_RULE,
   RULE,
+  withType,
 };

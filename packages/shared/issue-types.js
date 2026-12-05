@@ -8,7 +8,12 @@
 //   legacy label (bug → fix, enhancement → feat); null when none;
 // - suggestIssueType({ title, body }): a conventional prefix of the title (`perf: `, `docs(x): `, `fix!: `), else
 //   crash / broken / error words → fix, else feat;
-// - issueTypeName(t, lang) / issueTypeMeaning(t, lang): the catalogs' `issue_types.<t>.name` / `.meaning`.
+// - issueTypeName(t, lang) / issueTypeMeaning(t, lang): the catalogs' `issue_types.<t>.name` / `.meaning`;
+// - labelOf(t): the label { name, color, description } a filing creates when the repository lacks it (null for
+//   an unknown type; the Product Owner's po-draft-command.js, the discovery commit);
+// - cardIssueType(card): a discovery card's type (the Inbox picker, discovery-commit.js): its `type:<t>` tag,
+//   else fix for a bug / hotfix card, else suggestIssueType of its title and document;
+// - withTypeTag(tags, t): the card's tags with `type:<t>` in place of any other type tag.
 // Pure. Browser: window.IssueTypes (after i18n.js); Node: module.exports.
 (function (root) {
   const ISSUE_TYPES = ['feat', 'fix', 'perf', 'refactor', 'style', 'test', 'docs', 'build', 'ci', 'chore', 'revert'];
@@ -53,13 +58,33 @@
   /** @param {string} t @param {string} [lang] */
   const issueTypeMeaning = (t, lang) => i18n().t(`issue_types.${t}.meaning`, null, lang);
 
+  /** @param {any} t */
+  function labelOf(t) {
+    const name = typeLabel(t);
+    return name ? { name, color: 'ededed', description: `${issueTypeName(t, 'en')}: ${issueTypeMeaning(t, 'en')}` } : null;
+  }
+
+  /** @param {any} card @returns {string} */
+  function cardIssueType(card) {
+    const tagged = (card?.tags || []).map(labelName).map((n) => known(TYPE_LABEL.exec(n)?.[1])).find(Boolean);
+    if (tagged) return tagged;
+    if (['bug', 'hotfix'].includes(card?.type)) return 'fix';
+    return suggestIssueType({ title: card?.title, body: card?.document });
+  }
+
+  /** @param {any[] | null | undefined} tags @param {string} t @returns {string[]} */
+  const withTypeTag = (tags, t) => [...(tags || []).map(labelName).filter((n) => !TYPE_LABEL.test(n)), ...(typeLabel(t) ? [`type:${t}`] : [])];
+
   const api = {
+    cardIssueType,
     ISSUE_TYPES,
     issueTypeMeaning,
     issueTypeName,
     issueTypeOf,
+    labelOf,
     suggestIssueType,
     typeLabel,
+    withTypeTag,
   };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.IssueTypes = api;

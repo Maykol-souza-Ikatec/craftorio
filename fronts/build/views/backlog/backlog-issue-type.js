@@ -10,9 +10,15 @@
 //   `issue_type` input (data-wi-input), so the advanced form's own field is removed;
 // - proposalHtml(g): the Product Owner's proposed type for a plan group's issues with no type label
 //   (g.types, po-kinds.js), data-testid="po-proposal-type", "feat: <reason>" (backlog-po.js groupHtml);
-// - draftHtml(d): the type of a Product Owner draft (d.type, d.typeReason) beside its labels (issueHtml).
+// - draftHtml(d, ts): the type of a Product Owner draft (d.type, d.typeReason) beside its labels (issueHtml);
+//   for the open draft (`ts`, its message's time) a select (data-testid="po-draft-type", data-po-type) where the
+//   owner confirms or changes it before Create; chosen(ts): that pick (null when unchanged), the `type` sent
+//   with po:file (backlog-po.js fileDraft; the engine files it as the draft's type, po-issue-type.js withType);
+// - detailHtml(issue): the open Backlog row's "Type" line (data-testid="issue-type-detail"): the chip and its
+//   meaning (backlog.js issueRow); '' when the issue has no type.
 /* global IssueTypes, esc, t */
 (() => {
+  const picks = new Map(); // a draft message's ts → the type the owner picked
   const name = (type) => IssueTypes.issueTypeName(type);
   const meaning = (type) => IssueTypes.issueTypeMeaning(type);
   const chip = (type) => `<span class="badge bl-type" data-testid="issue-type-chip" data-type="${esc(type)}" title="${esc(`${name(type)}: ${meaning(type)}`)}">${esc(type)} · ${esc(name(type))}</span>`;
@@ -47,10 +53,37 @@
     return `<dt>${t('issue_types.proposed')}</dt><dd data-testid="po-proposal-type">${body}</dd>`;
   }
 
-  const draftHtml = (d) => (d?.type ? `${chip(d.type)}${d.typeReason ? ` <span class="muted small">${esc(d.typeReason)}</span>` : ''}` : '');
+  const reasonHtml = (d) => (d.typeReason ? ` <span class="muted small">${esc(d.typeReason)}</span>` : '');
+
+  function draftHtml(d, ts) {
+    if (!d) return '';
+    if (ts == null) return d.type ? `${chip(d.type)}${reasonHtml(d)}` : '';
+    const question = t('issue_types.question');
+    const value = picks.get(String(ts)) || d.type || IssueTypes.suggestIssueType({ title: d.title, body: d.body });
+    const options = IssueTypes.ISSUE_TYPES.map((type) => [type, `${type} · ${name(type)}`]);
+    const select = window.Select.markup(`class="bl-type-picker" data-testid="po-draft-type" data-po-type="${esc(ts)}" aria-label="${esc(question)}" title="${esc(`${question} ${meaning(value)}`)}"`, options, value);
+    return `${select}${picks.has(String(ts)) ? '' : reasonHtml(d)}`;
+  }
+
+  const chosen = (ts) => picks.get(String(ts)) || null;
+
+  // the drawer is redrawn often: the pick lives here, read back by draftHtml and fileDraft
+  if (typeof document !== 'undefined') document.addEventListener?.('change', (e) => {
+    const sel = /** @type {HTMLSelectElement | null} */ (e.target instanceof Element ? e.target.closest('[data-po-type]') : null);
+    if (!sel) return;
+    picks.set(String(sel.dataset.poType), sel.value);
+    sel.title = `${t('issue_types.question')} ${meaning(sel.value)}`;
+  });
+
+  function detailHtml(issue) {
+    const type = issue && IssueTypes.issueTypeOf(issue);
+    return type ? `<div class="small bl-type-detail" data-testid="issue-type-detail"><span class="muted">${esc(t('issue_types.proposed'))}</span> ${chip(type)} <span class="muted">${esc(meaning(type))}</span></div>` : '';
+  }
 
   window.BacklogIssueType = {
     attachPicker,
+    chosen,
+    detailHtml,
     draftHtml,
     proposalHtml,
     typeChip,

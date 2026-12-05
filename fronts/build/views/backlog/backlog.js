@@ -929,7 +929,7 @@
         </div>
         ${open ? `
         <div class="pr-body">
-          <div class="muted small">${t('backlog.opened_by_value_on', { value: esc(i.author || 'unknown') })} ${esc(dateOf(i.createdAt))}${i.assignees.length ? t('backlog.assigned_to_value', { value: esc(i.assignees.join(', ')) }) : ''}</div>
+          <div class="muted small">${t('backlog.opened_by_value_on', { value: esc(i.author || 'unknown') })} ${esc(dateOf(i.createdAt))}${i.assignees.length ? t('backlog.assigned_to_value', { value: esc(i.assignees.join(', ')) }) : ''}</div>${window.BacklogIssueType?.detailHtml(i) || ''}
           ${i.pullRequests?.length ? `<div class="bl-prs"><span class="muted small">${t('backlog.open_short_s', { short: platformOf(bl.data?.platform).request.short })}</span>${i.pullRequests.map((p) => `<span class="small">${prBadges({ pullRequests: [p] })} ${esc(p.title)}</span>`).join('')}</div>` : ''}
           ${i.runs?.length ? `<div class="bl-runs"><span class="muted small">${t('backlog.runs')}</span>${i.runs.map(runLink).join('')}</div>` : ''}
           <div class="md bl-md">${i.body.trim() ? markdownHtml(i.body) : `<p class="muted">${t('backlog.no_description')}</p>`}</div>

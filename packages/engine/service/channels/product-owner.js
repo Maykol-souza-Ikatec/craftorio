@@ -333,9 +333,9 @@ module.exports = (ctx) => {
     {
       channel: 'po:file',
       method: 'fileProductOwnerDraft',
-      params: ['projectId', 'at', 'action', 'number', 'preview', 'epic'],
-      schema: { params: onProject({ at: AT, action: nullable(STRING), number: nullable(ISSUE_NUMBER), preview: FLAG, epic: FLAG }), result: FILED },
-      fn: async ({ projectId, at, action, number, preview, epic }) => {
+      params: ['projectId', 'at', 'action', 'number', 'preview', 'epic', 'type'],
+      schema: { params: onProject({ at: AT, action: nullable(STRING), number: nullable(ISSUE_NUMBER), preview: FLAG, epic: FLAG, type: nullable(STRING) }), result: FILED },
+      fn: async ({ projectId, at, action, number, preview, epic, type }) => {
         const t = target(projectId);
         const res = await productOwner.fileDraft({
           backlogDir: ctx.ws.backlog,
@@ -349,6 +349,7 @@ module.exports = (ctx) => {
           repo: t.repo,
           cached: (t.data.issues || []).find((i) => i.number === Number(number)) || null,
           placeEpic: !!epic,
+          type, // #277: the type the owner picked in the drawer (null: the draft's)
           timeZone: workspace.readSettings(ctx.ws).timeZone, // #273: the drawer previews the same day
           issuesLanguage: Language.issuesLanguage(workspace.readSettings(ctx.ws)), // #328
           epicList: t.data.epics || [],

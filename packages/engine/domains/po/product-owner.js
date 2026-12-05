@@ -1200,16 +1200,16 @@ function previewText(command, epic) {
  * The text sent is kept in the thread's folder (runsDir) under filed/.
  * placeEpic (#138): a new issue joins the draft's epic (`epicList`: the cache's epics) once filed.
  * timeZone (#273): the owner's zone (settings.timeZone), the day of an appended "## Update" section.
- * issuesLanguage (#328): the issues language code, the Related line added and the epic's body line.
+ * issuesLanguage (#328): the issues language code, the Related line added and the epic's body line; type (#277): the owner's type.
  * The message recorded reads in the interface language (#70), the issue's own text never.
  * Returns { preview, action, command, body, filed, message, messages, skippedLabels? }.
  */
-async function fileDraft({ backlogDir, projectId, runsDir, at, action, number, preview, platform, repo, cached = null, placeEpic = false, epicList = [], timeZone = null, issuesLanguage = null, exec = backlog.execCli }) {
+async function fileDraft({ backlogDir, projectId, runsDir, at, action, number, preview, platform, repo, cached = null, placeEpic = false, epicList = [], timeZone = null, issuesLanguage = null, type = null, exec = backlog.execCli }) {
   if (!FILE_ACTIONS.includes(action)) throw new Error(`Unknown action: ${action} (${FILE_ACTIONS.join(', ')}).`);
   const messages = readConversation(backlogDir, projectId);
   const open = currentDraft(messages);
   if (!open || open.message.ts !== at) throw new Error('This draft was filed, discarded or revised since: use the latest draft.');
-  const issue = open.message.issue;
+  const issue = poIssueType.withType(open.message.issue, type); // #277: `type`, the owner's pick in the drawer
   const where = { backlogDir, projectId, runsDir };
   const thread = threadOf(messages, projectId);
   const dir = path.join(threadDir(where, thread), 'filed');
