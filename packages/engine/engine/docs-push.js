@@ -60,7 +60,7 @@ function safeContentFindings(repoDir, files) {
 // cannot be read is a finding ('unreadable'), never skipped.
 async function commitFindings(repoDir, base, files) {
   const ref = `refs/heads/${base}`;
-  const ahead = await git(['diff', '--name-only', '--diff-filter=d', `refs/remotes/origin/${base}`, ref, '--'], repoDir)
+  const ahead = await git(['-c', 'core.quotepath=off', 'diff', '--name-only', '--diff-filter=d', `refs/remotes/origin/${base}`, ref, '--'], repoDir)
     .catch(() => git(['ls-tree', '-r', '--name-only', ref], repoDir));
   const all = [...new Set([...(Array.isArray(files) ? files : []).map(String), ...ahead.split('\n').map((l) => l.trim()).filter(Boolean)])];
   const findings = [];

@@ -565,12 +565,10 @@ const methods = {
     return output;
   },
 
-  // `type: push_docs` (#290, sdlc-record after the record's `merge: local`): pushes the separate documents
-  // repository's local base (the run's worktree.repo / worktree.base) when `push` (a template, sdlc-record:
-  // `{{ inputs.docs_push }}`) says yes, after the content check on the files the record step committed
-  // (ctx.steps[step.from || 'record'].output.files) (packages/engine/engine/docs-push.js, never forced).
-  // Nothing is pushed without inputs.docs_repo (the documents in the product repository: the product is never
-  // pushed) or when the run merged nothing. Never fails the run; a `log` (kind push_docs) carries the message.
+  // `type: push_docs` (#290, after the record's `merge: local`): pushes the documents repository's local base
+  // (worktree.repo / .base) when `push` (sdlc-record: `{{ inputs.docs_push }}`) says yes, after the content check
+  // (packages/engine/engine/docs-push.js, never forced). Nothing pushed without inputs.docs_repo (the product is
+  // never pushed) or when nothing merged. Never fails the run; a `log` (kind push_docs) carries the message.
   async runPushDocsStep(step) {
     const wt = this.worktree;
     const nothing = (message, status = 'skipped') => ({ kind: 'push_docs', status, pushed: false, findings: [], reason: message, message });
