@@ -63,7 +63,8 @@ test('#791 po:ask gives the Product Owner the project\'s kinds, already resolved
 test('#791 po:ask offers only the project\'s workflows (#278: and the installed ones its kinds name)', async (t) => {
   const workflows = [{ name: 'feature', origin: 'bundled', category: 'build' }, { name: 'fix', origin: 'bundled', category: 'build' }];
   const out = await asked(t, { manifest: null, extra: { workflows } });
-  assert.deepEqual(out.workflows.map((w) => w.file).sort(), ['feature.yaml', 'fix.yaml', 'refactor.yaml']);
+  // #284: the build kind's bundled workflow (deps.yaml) is installed now
+  assert.deepEqual(out.workflows.map((w) => w.file).sort(), ['deps.yaml', 'feature.yaml', 'fix.yaml', 'refactor.yaml']);
 });
 
 test('#791 a simulated plan gives a bug the project\'s fix workflow in its mode', { timeout: 60000 }, async (t) => {
