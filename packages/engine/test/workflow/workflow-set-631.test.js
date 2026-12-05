@@ -37,9 +37,10 @@ const bundledIds = () => fs.readdirSync(WORKFLOWS).filter((f) => /\.ya?ml$/i.tes
 // #197: sync-fork, a fork brought up to date with the original from the Projects screen
 // #284: deps, a dependency or build tool updated and proved by the install, the build and the checks
 // #282: chore and style, the light workflows of their kinds
+// #283: test, a test issue's workflow (tests only, green on the current code, stable over three runs)
 const CODE_AND_BUILD = [
   'analyze-project', 'backlog-refresh', 'chore', 'deps', 'feature', 'fix', 'issue',
-  'refactor', 'release', 'retrospective', 'security', 'style', 'sync-fork', 'test-backfill',
+  'refactor', 'release', 'retrospective', 'security', 'style', 'sync-fork', 'test', 'test-backfill',
 ];
 // #633: the SDLC flows are not Code & Build
 // #625: the Mockups screen's workflows (a new screen, the visual kit) are Plan & Design tools too
@@ -77,10 +78,10 @@ function offered(input) {
 
 // ---- the bundled set -------------------------------------------------------------------------------
 
-test('#631 the bundled Code & Build set is the workflows of the spec (14 since #284 and #282)', () => {
+test('#631 the bundled Code & Build set is the workflows of the spec (15 since #284, #282 and #283)', () => {
   const ids = bundledIds().filter((id) => !PLANNING_TOOLS.includes(id));
   assert.deepEqual(ids, CODE_AND_BUILD);
-  assert.equal(ids.length, 14);
+  assert.equal(ids.length, 15);
 });
 
 for (const name of ['analyze-project', 'test-backfill', 'retrospective']) {
