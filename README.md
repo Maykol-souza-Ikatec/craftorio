@@ -1313,12 +1313,17 @@ Code & Build (#283), the default workflow of a `test` issue (missing coverage, t
 writes tests only, in its own worktree of the local base: the test writer reads the gaps the issue
 names (files, screens, scenarios; coverage when the project has it) and writes the missing tests on
 the branch `test-<run_id>`. It carries `edits_code: false`: a turn that changes a file outside
-`tests_paths` is sent back (at most twice, then the step fails). A test that fails because of a real
-bug is not fixed: `file_fix_issue` files one `fix` issue per bug and the test writer drops that test.
-Then the orchestrator runs exactly the new files on the current code (`green`, `expect: green`) and
-three more times, alone (`stable`, `runs: 3`): a file that passes in one run and fails in another is
-flaky and goes back to the test writer, fixed or dropped (at most `max_rounds`, then a human gate).
-Green and stable: the branch merges into the local base. It never pushes, tags or publishes.
+`tests_paths` or the tests' support files (E2E hooks under `features/support/`, visual baselines,
+`e2e-suites.json`) is sent back (at most twice, then the step fails); `package.json` and lockfiles
+count as production code. A test that fails because of a real bug is not fixed: `file_fix_issue`
+files one `fix` issue per bug and the test writer drops that test. Then the orchestrator runs exactly
+the new unit test files on the current code (`green`, `expect: green`) and three more times, alone
+(`stable`, `runs: 3`); the new `.feature` files (`e2e_files`, `e2e_tests: write`) run three times
+with their own command (`stable_e2e`, input `e2e_command`, default `npm run test:e2e`). A file that
+passes in one run and fails in another (or only passes when rerun alone) is flaky and goes back to
+the test writer, fixed or dropped (at most `max_rounds`, then a human gate). An answer that lists no
+test file goes back once, then fails. Green and stable: the branch merges into the local base. It
+never pushes, tags or publishes.
 
 ## Refactor (`workflows/refactor.yaml`)
 

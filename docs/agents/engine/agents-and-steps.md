@@ -160,8 +160,10 @@ fields (references between steps, agents, transitions, groups) are the named rul
   around, on the files outside `tests_paths` (`testPaths.snapshot(..., { production: true })`): `tests.refused`
   with `production: true`, `productionRefusedPrompt`, twice at most, then it throws. No tool rule: the engine
   check only. Opt-in: without the key nothing is checked. Its suite steps: `runs: <n>` on a suite step with
-  `files` (the stability check, `stabilityOutput` in `run/machine-steps.js`) runs the files n times, alone;
+  `files` (the stability check, `stabilityOutput` in `run/suite-round-state.js`) runs the files n times, alone;
   pass only when every run passes; output `runs`, `flaky` (files that passed in one run and failed in another).
+  A file the run reran alone after it failed (#146) counts as failed in that run; a blocked/not_run run
+  neither fails nor passes a file. Production guard exceptions: `TEST_SUPPORT_PATHS` in `test-paths.js`.
 - A writing `develop` step (#116, `checkDeveloperCommit` in `run/checkout.js`, any provider): after the turn the
   run's worktree must be on a branch with nothing uncommitted (modified or untracked, `testPaths.localChanges`);
   otherwise the step throws "The developer did not commit: <cause>" (the log line in the interface language), which
