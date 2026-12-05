@@ -31,10 +31,11 @@ function tmp(t, prefix = 'po-277-') {
 }
 
 // gh / glab at the system boundary: `labels` the repository's label names; every call recorded as one string
-function fakeCli(labels) {
+function fakeCli(labels, { refuseLabelCreate = false } = {}) {
   const calls = [];
   const exec = async (cli, args) => {
     calls.push(`${cli} ${args.join(' ')}`);
+    if (refuseLabelCreate && args[0] === 'label' && args[1] === 'create') throw new Error('HTTP 403: Resource not accessible by integration');
     if (args[0] === 'label' && args[1] === 'list') return JSON.stringify(labels.map((name) => ({ name })));
     if (args[0] === 'issue' && args[1] === 'create') return `${GITHUB}/issues/42\n`;
     return '';
@@ -44,9 +45,9 @@ function fakeCli(labels) {
 
 const draft = (extra = {}) => ({ title: 'Cache the city layout', body: '## Tasks\n- [ ] Opens in under a second', labels: ['impact:3'], related: [], ...extra });
 
-async function createCommand(t, { platform = 'github', repo = GITHUB, labels = [], preview = false, issueDraft = draft({ type: 'perf' }) } = {}) {
+async function createCommand(t, { platform = 'github', repo = GITHUB, labels = [], preview = false, issueDraft = draft({ type: 'perf' }), refuseLabelCreate = false } = {}) {
   const { draftCommand } = require('../../domains/po/po-draft-command');
-  const cli = fakeCli(labels);
+  const cli = fakeCli(labels, { refuseLabelCreate });
   const dir = tmp(t);
   const out = await draftCommand({
     action: 'create', issue: { draft: issueDraft }, preview, platform, repo, backlogDir: dir, projectId: 'demo', dir, stamp: '20261205-1200', issuesLanguage: null, exec: cli.exec,
@@ -69,6 +70,11 @@ test('#277 GitHub, the repository has type:perf already: the label is not create
   const { out, calls } = await createCommand(t, { labels: ['impact:3', 'type:perf'] });
   assert.deepEqual(calls.filter((c) => /^gh label create/.test(c)), []);
   assert.deepEqual([labelsOf(out.command).includes('type:perf'), out.skippedLabels.includes('type:perf')], [true, false]);
+});
+
+test('#277 GitHub refuses to create type:perf (no right to add labels): the issue is still filed, the type label skipped', async (t) => {
+  const { out } = await createCommand(t, { labels: ['impact:3'], refuseLabelCreate: true });
+  assert.deepEqual([out.command.cli, labelsOf(out.command), out.skippedLabels], ['gh', ['impact:3'], ['type:perf']]);
 });
 
 test('#277 GitLab: the new issue carries type:perf (glab creates a missing label itself)', async (t) => {
