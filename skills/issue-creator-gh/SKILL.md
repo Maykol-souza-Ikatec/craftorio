@@ -32,7 +32,10 @@ tool, no full paths, no `;`/`&&`/pipes, no files: long bodies go inline with `--
    existing labels (`bug`, `enhancement`, `documentation`…); don't create labels. Only exception:
    your task lists labels a person confirmed creating (the issue-tracker's review gate): create
    exactly those that are still missing, once, `gh label create <name> --repo <r> --color <hex>`.
-4. **Create**: `gh issue create --repo <r> --title "<title>" --label <label> --body "<body>"`.
+   The issue's type label `type:<t>` (#277, one per issue, the task's type or the one you propose)
+   is the other exception: when missing, create it without asking,
+   `gh label create type:<t> --repo <r> --color ededed --description "<the type's meaning>"`.
+4. **Create**: `gh issue create --repo <r> --title "<title>" --label <label> --label type:<t> --body "<body>"`.
    It prints the issue URL. A body with a product-wide "Decision (owner)" line has the Docs task
    "record the decision in `docs/agents/decisions.md`" (see `issue-writing`).
 5. **Link**: reference related issues in the body (`#<n>`); when a new issue splits or follows

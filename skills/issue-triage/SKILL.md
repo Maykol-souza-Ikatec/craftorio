@@ -72,8 +72,12 @@ listed as **separate suggestions**, never bundled into this issue.
 
 ## Labels
 
-`impact:<1-5>`, `complexity:<1-5>`, the kind (`bug`, `enhancement` or `documentation`), and
-optional areas (`area:engine`, `area:renderer`, `area:workflows`, `area:docs`).
+`impact:<1-5>`, `complexity:<1-5>`, the type `type:<t>` (exactly one per issue: `feat`, `fix`,
+`perf`, `refactor`, `style`, `test`, `docs`, `build`, `ci`, `chore` or `revert`), the kind (`bug`,
+`enhancement` or `documentation`), and optional areas (`area:engine`, `area:renderer`,
+`area:workflows`, `area:docs`). An issue with a `type:*` label keeps it; with none, read `bug` as
+`fix`, `enhancement` as `feat` and a native issue type (Bug, Feature, Task) as fix, feat, chore,
+else propose the type with a one-line reason.
 
 ## Done when
 

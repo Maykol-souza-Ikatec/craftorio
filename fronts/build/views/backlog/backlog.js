@@ -426,7 +426,7 @@
   // project with no repository has a local backlog, so New issue works there too.
   function newIssue() {
     if (!project()) return;
-    openDrawer({ workflow: ISSUE_TRACKER, project: bl.projectId, inputs: project().repo ? { git_platform: platformOf(bl.platform).short } : null });
+    openDrawer({ workflow: ISSUE_TRACKER, project: bl.projectId, inputs: project().repo ? { git_platform: platformOf(bl.platform).short } : null }).then(() => window.BacklogIssueType?.attachPicker()); // #277: what is this issue?
   }
 
   // "Review approval" opens its run, where the gate is answered (the run chat, or the Run screen's
@@ -906,7 +906,7 @@
   // Filed from a discovery card (#258, the service's `discoveryCard`): the card's title; a click opens
   // the card on the Discovery board, read-only.
   const discoveryBadge = (i) => (i.discoveryCard
-    ? `<button class="badge bl-discovery" type="button" data-testid="issue-discovery-card" data-discovery-card="${esc(i.discoveryCard.id)}" title="${esc(t('backlog.filed_from_the_discovery_card_title', { title: i.discoveryCard.title }))}">${t('backlog.card')} ${esc(i.discoveryCard.title)}</button>` : '');
+    ? `<button class="badge bl-discovery" type="button" data-testid="issue-discovery-card" data-discovery-card="${esc(i.discoveryCard.id)}" title="${esc(t('backlog.filed_from_the_discovery_card_title', { title: i.discoveryCard.title }))}">${t('backlog.card')} ${esc(i.discoveryCard.title)}</button>` : ''), typeChip = (i) => window.BacklogIssueType?.typeChip(i) || ''; // #277
 
   function issueRow(i) {
     const key = RoadmapModel.issueKey(i), open = bl.expanded.has(key);
@@ -920,7 +920,7 @@
           <span class="bl-num mono">${RoadmapModel.issueLabel(i)}</span>
           <div class="bl-main">
             <div class="bl-title">${esc(i.title)}</div>
-            <div class="bl-labels">${window.BacklogSimulated?.badge(i) || ''}${refreshedBadge(i)}${discoveryBadge(i)}${epicBadge(i)}${triage(i)}${labels(i)}${window.BacklogOutside?.row(i) || ''}</div>
+            <div class="bl-labels">${window.BacklogSimulated?.badge(i) || ''}${typeChip(i)}${refreshedBadge(i)}${discoveryBadge(i)}${epicBadge(i)}${triage(i)}${labels(i)}${window.BacklogOutside?.row(i) || ''}</div>
           </div>
           <span class="bl-status">${prBadges(i)}${status(i)}</span>
           ${tasks(i) || '<span></span>'}
@@ -941,7 +941,7 @@
   const card = (i) => `
     <div class="bl-card${bl.selected.has(RoadmapModel.issueKey(i)) ? ' selected' : ''}" data-n="${i.number}">
       <div class="bl-card-head">${checkbox(i)}<span class="bl-num mono">${RoadmapModel.issueLabel(i)}</span><a class="bl-card-title" href="${esc(i.url)}" target="_blank" rel="noopener" title="${t('backlog.open_on_value', { value: esc(PLATFORMS[bl.data?.platform]?.label || 'the platform') })}">${esc(i.title)}</a>${issueMenu(i)}</div>
-      <div class="bl-labels">${window.BacklogSimulated?.badge(i) || ''}${refreshedBadge(i)}${discoveryBadge(i)}${epicBadge(i)}${triage(i)}${labels(i)}${window.BacklogOutside?.row(i) || ''}</div>
+      <div class="bl-labels">${window.BacklogSimulated?.badge(i) || ''}${typeChip(i)}${refreshedBadge(i)}${discoveryBadge(i)}${epicBadge(i)}${triage(i)}${labels(i)}${window.BacklogOutside?.row(i) || ''}</div>
       ${tasks(i)}<button type="button" class="btn sm ghost bl-card-map" data-show-map="${RoadmapModel.issueKey(i)}" data-testid="show-on-map" title="${t('backlog.open_the_project_city_with_the_2')}">${t('backlog.show_on_the_map')}</button>
       ${prBadges(i) || status(i) ? `<div class="bl-card-run">${prBadges(i)}${status(i)}</div>` : ''}
     </div>`;

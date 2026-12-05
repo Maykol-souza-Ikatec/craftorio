@@ -1,3 +1,4 @@
+// @ts-check
 // #277: the Product Owner's part in an issue's intent (packages/shared/issue-types.js), split out of
 // product-owner.js (its size cap). DRAFT_SCHEMA / RULE: the issue answer's `draft.type` (one of the 11 ids) and
 // `type_reason`, and the prompt line that names them; draftType: the normalized draft's { type, typeReason }
@@ -77,11 +78,11 @@ function labelOf(t) {
 
 module.exports = {
   DRAFT_SCHEMA,
-  PLAN_RULE,
-  RULE,
   draftType,
   groupSchema,
   groupTypes,
   labelOf,
   mockType,
+  PLAN_RULE,
+  RULE,
 };

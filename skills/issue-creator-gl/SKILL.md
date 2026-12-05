@@ -35,7 +35,9 @@ paths, no `;`/`&&`/pipes, no files: long descriptions go inline with `--descript
    labels; don't create labels. Only exception: your task lists labels a person confirmed
    creating (the issue-tracker's review gate): create exactly those that are still missing, once,
    `glab label create --repo <r> --name <name> --color "#<hex>"`.
-4. **Create**: `glab issue create --repo <r> --title "<title>" --label <label> --description "<body>" --yes`.
+   The issue's type label `type:<t>` (#277, one per issue, the task's type or the one you propose)
+   is the other exception: pass it with `--label` even when missing (GitLab creates it).
+4. **Create**: `glab issue create --repo <r> --title "<title>" --label <label>,type:<t> --description "<body>" --yes`.
    It prints the issue URL. A description with a product-wide "Decision (owner)" line has the
    Docs task "record the decision in `docs/agents/decisions.md`" (see `issue-writing`).
 5. **Link**: reference related issues in the description (`#<iid>`); when a new issue splits or

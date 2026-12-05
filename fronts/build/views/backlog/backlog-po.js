@@ -441,7 +441,7 @@
         ${g.kind ? window.BacklogPoKinds.controlHtml({ g, edit: po.edits[key], done, workflows: taskWorkflows(), title: workflowTitle }) : ''}
         ${window.BacklogPoOptions.decisionsHtml({ g, key, edit: po.edits[key], wf, workflows: planWorkflows(), title: workflowTitle, runDefaults: po.runDefaults, done })}
         <dl class="po-secs small">
-          ${window.BacklogPoKinds.reasonHtml(g)}
+          ${window.BacklogPoKinds.reasonHtml(g)}${window.BacklogIssueType?.proposalHtml(g) || ''}
           ${g.reason ? `<dt>${t('backlog_po.why')}</dt><dd class="md md-compact">${markdownHtml(g.reason)}</dd>` : ''}
           ${g.modeReason ? `<dt>${t('backlog_po.mode')}</dt><dd class="md md-compact">${markdownHtml(g.modeReason)}</dd>` : ''}
           ${g.files?.length ? `<dt>${t('backlog_po.files')}</dt><dd>${window.BacklogPoOptions.filesHtml(g.files)}</dd>` : ''}
@@ -562,7 +562,7 @@
       const d = x.draft;
       parts.push(`<div class="po-sec"><div class="sup-h">${t('backlog_po.draft')}</div><div class="po-draft">
         <div class="po-draft-title" title="${esc(d.title)}">${esc(d.title)}</div>
-        <div class="po-draft-meta">${d.labels.map((l) => `<span class="badge">${esc(l)}</span>`).join('')}
+        <div class="po-draft-meta">${window.BacklogIssueType?.draftHtml(d) || ''}${d.labels.map((l) => `<span class="badge">${esc(l)}</span>`).join('')}
           ${d.related.length ? `<span class="muted small">${t('backlog_po.related')}</span> ${d.related.map(issueRef).join('')}` : ''}</div>
         ${d.epic ? `<div class="po-draft-meta"><span class="muted small">${t('backlog_po.epic')}</span> <span class="badge bl-epic" title="${t('backlog_po.epic_epic', { epic: esc(d.epic) })}">${esc(d.epicTitle || d.epic)}</span>
           ${m === openDraftIndex() ? `<label class="check small" title="${t('backlog_po.create_also_places_the_new_issue')}"><input type="checkbox" data-po-epic${placeEpic(m) ? ' checked' : ''} /><span>${t('backlog_po.place_in_epic')}</span></label>` : ''}</div>` : ''}

@@ -19,6 +19,8 @@ var ReleaseVersion;
 var displayName;
 /** @type {typeof import('../shared/i18n')} */
 var I18n;
+/** @type {typeof import('../shared/issue-types')} */
+var IssueTypes;
 /** @type {typeof import('../shared/mockup-model')} */
 var MockupModel;
 /** @type {typeof import('../shared/onboarding-model')} */
@@ -56,6 +58,7 @@ var api;
 /** @type {PageObject} */ var AgentsWindow;
 /** @type {PageFunction} */ var analyticsContext;
 /** @type {PageObject} */ var BacklogActions;
+/** @type {PageObject} */ var BacklogIssueType;
 /** @type {PageObject} */ var BacklogLive;
 /** @type {PageObject} */ var BacklogOutside;
 /** @type {PageObject} */ var BacklogPO;

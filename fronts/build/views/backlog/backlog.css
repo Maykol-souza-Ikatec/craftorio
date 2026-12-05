@@ -205,6 +205,9 @@ button.bl-label { font-family: inherit; cursor: pointer; }
 .bl-triage.lvl-3 { color: var(--yellow); }
 .bl-triage.lvl-4 { color: var(--orange); }
 .bl-triage.lvl-5 { color: var(--red); }
+/* #277: the issue's type (type:<t>, bug → fix, enhancement → feat): its id in mono beside the name, never colour alone */
+.bl-type { font-family: var(--mono); font-size: 11px; padding: 0 6px; color: var(--accent); white-space: nowrap; }
+.bl-type-field .bl-type-picker { max-width: 100%; }
 .bl-tasks { display: flex; align-items: center; gap: 6px; }
 .bl-bar { flex: 1; height: 5px; border-radius: 3px; background: var(--panel-2); overflow: hidden; }
 .bl-bar > span { display: block; height: 100%; background: var(--green); }
