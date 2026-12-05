@@ -292,3 +292,11 @@ test('budgetProblem: null while a 0 (no cap) or unreached budget, a message once
   assert.match(msg, /US\$ 50\.00/);
   assert.match(msg, /no more refills/);
 });
+
+test('#278 refillStages: an item keeps its group\'s fallback note (workflowFallback), and an item without one has none', () => {
+  const note = { wanted: 'perf', reason: 'perf.yaml is not installed', type: 'perf' };
+  const answer = { groups: [{ issues: [1], workflow: 'feature.yaml', workflowFallback: note }, { issues: [2], workflow: 'feature.yaml' }] };
+  const items = live.refillStages(answer, { allowed }).flatMap((s) => s.items);
+  assert.deepEqual(items.map((x) => x.workflowFallback?.wanted), ['perf', undefined]);
+  assert.equal('workflowFallback' in items[1], false);
+});
