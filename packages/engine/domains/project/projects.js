@@ -54,7 +54,10 @@ const {
   kindEntry,
   projectDefault,
 } = require('@craftorio/shared/default-workflow');
-const { readManifest } = require('./project-manifest');
+const {
+  cleanDocsFolder,
+  readManifest,
+} = require('./project-manifest');
 const { fits } = require('@craftorio/shared/run-inputs');
 // #98: a plain folder's import (a new repository from a copy of its files) and its size limit
 const {
@@ -423,15 +426,11 @@ function cleanFork(v, repo) {
     ...(v.dependentPr === 'depends-on' ? { dependentPr: 'depends-on' } : {}),
   };
 }
-// #259 a documents folder: relative, `/`, no `..`, no `.git`, not absolute
-function cleanDocsFolder(v) {
-  const folder = String(v || '').trim().replace(/\\/g, '/').replace(/^\.\/+|\/+$/g, '');
-  if (!folder || folder.startsWith('/') || /^[A-Za-z]:/.test(folder)) return null;
-  const parts = folder.split('/');
-  return parts.some((p) => !p || p === '.' || p === '..' || p.toLowerCase() === '.git') ? null : folder;
-}
 // #259 where the documents live: { mode: 'repo', project, folder } (another existing project), { mode: 'project',
 // folder } (a folder of its own repository other than docs/work); anything else: null (its own docs/work).
+// #308 `explicit: true` keeps { mode: 'project', folder: 'docs/work' }: the owner chose the own repository
+// over what the repository's manifest declares (Project Settings sends it only when there is one).
+// The folder's rule (relative, no `..` nor `.git`) is cleanDocsFolder, shared with the manifest's docs.
 // #290 `push: true` (commit and push the documents repository automatically) only in the repo mode, kept only
 // when it is exactly true: off is the default and the product's own repository is never pushed.
 function cleanDocs(v, dir, id) {
@@ -443,6 +442,7 @@ function cleanDocs(v, dir, id) {
     return { mode: 'repo', project: other, folder: folder || 'docs/work', ...(v.push === true ? { push: true } : {}) };
   }
   if (v.mode === 'project' && folder && folder !== 'docs/work') return { mode: 'project', folder };
+  if (v.mode === 'project' && v.explicit === true) return { mode: 'project', folder: 'docs/work', explicit: true };
   return null;
 }
 // #735: backend / frontend / full-stack, else null (detected from the facts)

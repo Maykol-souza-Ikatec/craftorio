@@ -12,8 +12,8 @@
   const add = { busy: false, error: '' };
   const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
-  // a GitHub owner/name becomes its clone URL; a git URL stays as written
-  const cloneUrlOf = (repo) => (/^[\w.-]+\/[\w.-]+$/.test(repo) ? `https://github.com/${repo.replace(/\.git$/i, '')}.git` : repo);
+  // a GitHub owner/name becomes its clone URL, a git URL stays as written: the engine's own rule (OnboardingModel)
+  const cloneUrlOf = (repo) => window.OnboardingModel.repoCloneUrl(repo);
 
   // the notice for docs:location's answer, with why the last Add failed
   const html = (location, projectName) => window.DocsList.missingRepoHtml(location, projectName, add);

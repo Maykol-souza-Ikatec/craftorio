@@ -108,7 +108,9 @@
   function renderList() {
     // #12 the project gives the issue links their page; #308 a missing documents repository: its notice, never docs/work/
     const project = (state.projects || []).find((p) => p.id === docs.projectId) || null;
-    $('#docs-list').innerHTML = docs.projectId && docs.location?.missing ? DocsAddRepo.html(docs.location, project?.name || docs.projectId) : DocsList.itemsHtml(docs.items, docs.projectId, project, docs.sort);
+    const missing = !!(docs.projectId && docs.location?.missing);
+    $('#docs-list').innerHTML = missing ? DocsAddRepo.html(docs.location, project?.name || docs.projectId) : DocsList.itemsHtml(docs.items, docs.projectId, project, docs.sort);
+    $('#btn-docs-new')?.classList.toggle('hidden', missing); // no New item until the documents repository is added
   }
 
   function onListClick(e) {

@@ -169,8 +169,8 @@
       </div>`).join('');
   }
 
-  // #308 the name a repository is known by: the last segment of its slug or URL, without .git
-  const repoName = (repo) => String(repo || '').replace(/[\\/]+$/, '').split(/[\\/:]/).pop().replace(/\.git$/i, '') || String(repo || '');
+  // #308 the name a repository is known by: the last segment of its slug or URL, without .git (OnboardingModel)
+  const repoName = (repo) => window.OnboardingModel.repoShortName(repo);
 
   // #308 the manifest's documents repository is not a workspace project: the notice and its Add button
   // (data-docs-add-repo, clicked through #docs-list), with why the last Add failed (error) when it did

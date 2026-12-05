@@ -39,7 +39,10 @@ const yaml = require('js-yaml');
 const { compareSemver } = require('../releases/semver');
 const { WORKFLOW_CATEGORIES } = require('../workflow/workflow-categories');
 const { DOCS_FOLDER } = require('../../engine/work-item');
-const { isGitUrl } = require('@craftorio/shared/onboarding-model');
+const {
+  isGitUrl,
+  isRepoSlug,
+} = require('@craftorio/shared/onboarding-model');
 const {
   LEGACY_PROJECT_DIR,
   projectDirName,
@@ -136,8 +139,16 @@ const SHELL_CHARS = /[\s;|&$`<>'"\\(){}*?!]/;
 function docsRepo(v) {
   const given = str(v);
   if (!given || SHELL_CHARS.test(given)) return null;
-  if (/^[\w.-]+\/[\w.-]+$/.test(given) || isGitUrl(given) || /^file:\/\/\/?\S+$/i.test(given)) return given;
+  if (isRepoSlug(given) || isGitUrl(given) || /^file:\/\/\/?\S+$/i.test(given)) return given;
   return null;
+}
+
+// #259 a documents folder: relative, `/`, no `..`, no `.git`, not absolute (Project Settings' and the manifest's)
+function cleanDocsFolder(v) {
+  const folder = String(v || '').trim().replace(/\\/g, '/').replace(/^\.\/+|\/+$/g, '');
+  if (!folder || folder.startsWith('/') || /^[A-Za-z]:/.test(folder)) return null;
+  const parts = folder.split('/');
+  return parts.some((p) => !p || p === '.' || p === '..' || p.toLowerCase() === '.git') ? null : folder;
 }
 
 // #308: the optional `docs: { repo?, folder? }`, where the project's documents live -> { repo, folder } or null
@@ -147,7 +158,7 @@ function parseDocs(doc, errors) {
   if (d == null) return null;
   const shape = `${MANIFEST_FILE}: docs is { repo?: <owner>/<name> or a git URL, folder: <folder of that repository> }`;
   if (typeof d !== 'object' || Array.isArray(d)) { errors.push(`${shape}.`); return null; }
-  const folder = d.folder == null ? DOCS_FOLDER : repoFolder(d.folder);
+  const folder = d.folder == null ? DOCS_FOLDER : cleanDocsFolder(repoFolder(d.folder));
   if (!folder) { errors.push(`${shape}: folder "${d.folder}" must be a relative folder inside the repository.`); return null; }
   const repo = d.repo == null ? null : docsRepo(d.repo);
   if (d.repo != null && !repo) { errors.push(`${shape}: repo "${d.repo}" is neither <owner>/<name> nor a git URL.`); return null; }
@@ -317,6 +328,7 @@ function readManifest(projectDir, opts = {}) {
 module.exports = {
   BUNDLED_CATEGORIES,
   CATEGORIES,
+  cleanDocsFolder,
   LEGACY_MANIFEST_FILE,
   MANIFEST_FILE,
   parseManifest,

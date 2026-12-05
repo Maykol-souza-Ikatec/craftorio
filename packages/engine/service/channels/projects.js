@@ -8,6 +8,7 @@
 const projects = require('../../domains/project/projects');
 const { redactBaseline } = require('../../engine/redact-baseline');
 const projectInputs = require('../../domains/project/project-inputs');
+const { projectOfRepo } = require('../../domains/project/docs-location');
 const {
   readProjectFile,
   readProjectFolderFile,
@@ -59,8 +60,16 @@ async function requireReachable(repo) {
   if (access.status === 'reachable') return;
   const { accessReason } = require('../areas/project-onboarding');
   const lead = access.status === 'no-access' ? 'there is no access to it, or it was not found' : null;
-  const reason = accessReason(access);
+  const reason = String(accessReason(access) || '').trim().replace(/\.+$/, '');
   throw clientError(`Could not add ${repo}: ${lead ? `${lead}${reason ? ` (${reason})` : ''}` : reason || access.status}.`);
+}
+
+// #308 the Documents screen's Add of a repository the workspace already has: that project (a failed clone cloned
+// again), never a second copy; null when there is none
+async function existingOf(ctx, repo) {
+  const found = projectOfRepo(ctx.ws.projects, repo, null);
+  if (!found) return null;
+  return found.status === 'failed' ? projects.retryClone(ctx.ws.projects, found.id) : found;
 }
 
 module.exports = (ctx) => [
@@ -77,10 +86,14 @@ module.exports = (ctx) => [
   // #197: { projectId, upstream: true } when a background fetch of `upstream` moved a fork's counts (ctx.projectsChanged)
   { event: 'projects:changed', method: 'onProjectsChanged' },
   // #308 `checkAccess: true` (the Documents screen's Add): git ls-remote first, a refused repository is a 400 in words
-  // and nothing is created nor cloned
+  // and nothing is created nor cloned; a repository already in the workspace answers its project (existingOf)
   { channel: 'projects:create', method: 'createProject', params: 'data', schema: { params: PROJECT_DATA, result: OBJECT }, fn: async (data) => {
     const { checkAccess, ...given } = requireObject(data, 'project');
-    if (checkAccess === true && given.repo) await requireReachable(String(given.repo));
+    if (checkAccess === true && given.repo) {
+      await requireReachable(String(given.repo));
+      const existing = await existingOf(ctx, String(given.repo));
+      if (existing) return existing;
+    }
     return projects.createProject(ctx.ws.projects, given, { reposDir: ctx.ws.repos });
   } },
   { channel: 'projects:update', method: 'updateProject', params: ['id', 'patch'], schema: { params: args({ id: PROJECT_ID, patch: PROJECT_DATA }, ['id']), result: OBJECT }, fn: ({ id, patch }) => projects.updateProject(ctx.ws.projects, requireId(id, 'project id'), patch, { workflowsOf: (next) => projectKindWorkflows(ctx, next) }) },

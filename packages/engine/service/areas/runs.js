@@ -399,8 +399,9 @@ module.exports = (ctx) => {
 
   // #259 a workflow that declares `docs_folder` gets where the project's documents are (docs-location.js): its
   // own repository's docs/work (docs_repo and docs_branch empty: today's prompts and worktree), or a separate
-  // documents repository. The project's setting wins over what the caller passed; a project whose documents
-  // project is missing starts with its own docs/work and a warning in the run log.
+  // documents repository. The project's setting wins over what the caller passed; a project whose Settings
+  // documents project is missing starts with its own docs/work and a warning in the run log; one whose
+  // manifest's documents repository is not added is refused (#308).
   async function withDocsInputs(project, file, inputs) {
     let declares = {};
     try { declares = loadWorkflow(file).inputs || {}; } catch { declares = {}; }
@@ -410,10 +411,10 @@ module.exports = (ctx) => {
       console.warn(`Documents: ${e.message}`);
       location = null;
     }
-    // #308 the manifest's documents repository is not a workspace project yet: today's own docs/work, warned
+    // #308 the manifest's documents repository is not a workspace project yet (or its clone failed): refused, so
+    // nothing is written to the product's own docs/work (docs:create refuses the same way)
     if (location?.missing) {
-      console.warn(`Documents: ${location.missingRepo} is not a workspace project yet: add it from the Documents screen.`);
-      location = null;
+      throw clientError(`The documents of ${project.name || project.id} live in ${location.missingRepo}, which is not in the workspace: add it from the Documents screen first.`);
     }
     const { docs_push: docsPush, ...given } = await docsRunInputs(location || { repo: null, folder: 'docs/work', separate: false });
     // #290 docs_push only reaches a workflow that declares it (sdlc-record), never write-doc's inputs

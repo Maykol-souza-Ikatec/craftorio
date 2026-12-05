@@ -245,6 +245,19 @@
     return /^(https?|ssh|git):\/\/\S+$/i.test(text) || /^[\w.-]+@[\w.-]+:\S+$/.test(text);
   }
 
+  // #308 a GitHub repository written short, <owner>/<name> (a manifest's docs.repo)
+  const isRepoSlug = (s) => /^[\w.-]+\/[\w.-]+$/.test(String(s ?? '').trim());
+
+  // #308 a repository as written (a GitHub <owner>/<name> or a git URL) → the URL it is cloned from and matched
+  // by: the short form is GitHub's https URL, a URL stays as written; the one rule of the engine and the screens
+  function repoCloneUrl(repo) {
+    const text = String(repo ?? '').trim();
+    return isRepoSlug(text) ? `https://github.com/${text.replace(/\.git$/i, '')}.git` : text;
+  }
+
+  // #308 the short name a repository is known by: its URL's or slug's last part, without .git ("craftorio-docs")
+  const repoShortName = (url) => repoUrlParts(url).pop() || String(url ?? '');
+
   function repoNameFromUrl(url) {
     // owner-repo avoids collisions between forks; #84: a local path (POSIX, C:\…, file://) is its folder's own name
     const parts = isGitUrl(String(url ?? '').trim()) ? repoUrlParts(url).slice(-2) : repoUrlParts(url).join('/').split('\\').join('/').split('/').filter(Boolean).slice(-1);
@@ -322,15 +335,18 @@
     forkSuggestion,
     initialState,
     isGitUrl,
+    isRepoSlug,
     nameRequired,
     newProjectFolderName,
     next,
     profileLine,
+    repoCloneUrl,
     repoDefaultWorkflow,
     repoModeWorkflow,
     repoWorkflowEntries,
     repoWorkflowName,
     repoNameFromUrl,
+    repoShortName,
     skipAnalysis,
     slugify,
     suggestWorkflows,

@@ -12,8 +12,9 @@
 //   the project's own repository, so its prompts and its worktree are today's (the product is never pushed).
 // #308 the order: the record's Settings `docs` (source 'settings'), else the repository's manifest `docs`
 //   (.craftorio/project.yaml, source 'manifest': its repo matched to a workspace project by its remote, push off;
-//   no such project: { missing: true, missingRepo, repo: null }, never the product's docs/work), else the own
-//   repository's docs/work (source 'default').
+//   no such project, or its clone failed or still runs: { missing: true, missingRepo, repo: null }, never the
+//   product's docs/work; a run of write-doc / sdlc-record is refused then), else the own repository's docs/work
+//   (source 'default'). projectOfRepo(projectsDir, repo, selfId): that workspace project, whatever its status.
 // The names avoid `path` / `dir`: chain-model.js fills those inputs of a chained run with the previous
 // run's folder.
 // @ts-check
@@ -24,6 +25,7 @@ const { listBranches } = require('./project-inputs');
 const { DOCS_FOLDER } = require('../../engine/work-item');
 const { readManifest } = require('./project-manifest');
 const { originOf, sameRepo } = require('../workspace/workspace');
+const { repoCloneUrl } = require('@craftorio/shared/onboarding-model');
 
 /** @param {any} project */
 function docsSetting(project) {
@@ -38,15 +40,17 @@ const hasSetting = (project) => {
   return !!d && ((d.mode === 'repo' && !!d.project) || d.mode === 'project');
 };
 
-// #308 a manifest's docs.repo as a URL sameRepo compares: a GitHub <owner>/<name> is its https URL
-const repoUrlOf = (repo) => (/^[\w.-]+\/[\w.-]+$/.test(repo) ? `https://github.com/${repo}` : repo);
-
-// #308 the workspace project whose repository is `repo` (its record's repo / source, or its folder's origin)
+// #308 the workspace project whose repository is `repo` (its record's repo / source, or its folder's origin;
+// a GitHub <owner>/<name> is its https URL, repoCloneUrl), whatever its clone's status
 function projectOfRepo(projectsDir, repo, selfId) {
-  const url = repoUrlOf(repo);
+  const url = repoCloneUrl(repo);
   return projects.listProjects(projectsDir).find((p) => p.id !== selfId && p.folder
     && [p.repo, p.source, originOf(p.folder)].some((r) => r && sameRepo(r, url))) || null;
 }
+
+// #308 a project whose clone failed or is still running holds no documents yet: the location stays missing
+// (the Documents screen's Add clones it again, projects:create)
+const cloneReady = (p) => p.status !== 'failed' && p.status !== 'cloning';
 
 /** @typedef {{ mode: string, repo: string | null, folder: string, docsProjectId: string | null, separate: boolean, push: boolean, source: string, missing?: boolean, missingRepo?: string }} DocsLocation */
 
@@ -64,7 +68,7 @@ function manifestLocation(projectsDir, project) {
   if (!docs.repo) return { mode: 'project', repo: project.folder, docsProjectId: null, separate: false, ...base };
   const docsProject = projectOfRepo(projectsDir, docs.repo, project.id);
   // never the product's own folder: the Documents screen offers to add the missing repository
-  if (!docsProject) return { mode: 'repo', repo: null, docsProjectId: null, separate: true, missing: true, missingRepo: docs.repo, ...base };
+  if (!docsProject || !cloneReady(docsProject)) return { mode: 'repo', repo: null, docsProjectId: null, separate: true, missing: true, missingRepo: docs.repo, ...base };
   return { mode: 'repo', repo: docsProject.folder, docsProjectId: docsProject.id, separate: docsProject.folder !== project.folder, ...base };
 }
 
@@ -100,4 +104,4 @@ async function docsRunInputs(location) {
   return { docs_repo: location.repo, docs_folder: location.folder, docs_branch: defaultBranch || '', docs_push: location.push ? 'yes' : 'no' };
 }
 
-module.exports = { docsLocation, docsRunInputs, docsSetting };
+module.exports = { docsLocation, docsRunInputs, docsSetting, projectOfRepo };
