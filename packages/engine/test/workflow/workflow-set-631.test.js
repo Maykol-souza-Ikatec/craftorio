@@ -9,7 +9,7 @@
 //   stays).
 // - The old names are aliases, as in #630 (packages/engine/domains/workflow/workflows.js resolveWorkflow,
 //   packages/shared/default-workflow.js aliasOf / resolve); the old files are no longer bundled.
-// - The bundled set is 12 Code & Build workflows since #284 (write-doc, a Planning tool, is not part of the count).
+// - The bundled set is 14 Code & Build workflows since #284 and #282 (write-doc, a Planning tool, is not part of the count).
 // - Pipelines 6 -> 5: develop-to-retrospective is removed (feature gets a "retrospective after" option);
 //   release-then-refactors chains release -> analyze-project -> the roadmap.
 // - The README documents each of the 11 in its own `workflows/<file>.yaml` section and no workflow that
