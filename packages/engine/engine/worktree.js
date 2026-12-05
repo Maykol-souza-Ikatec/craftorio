@@ -612,11 +612,14 @@ async function rebaseOnto(dir, ref, root) {
   }
 }
 
+// #279: the engine's merge commits are Conventional Commits too (git's default "Merge branch …" is not)
+const mergeMessage = (ref, branch) => `chore: merge ${ref}${branch ? ` into ${branch}` : ''}`;
+
 // #197: merges <ref> into the worktree's HEAD (a merge commit; syncWithBase keepMerges). A failure lists the
 // unmerged files and aborts the merge left in progress → { ok, files, error, aborted } like rebaseOnto
 async function mergeInto(dir, ref, root) {
   try {
-    await git([...(await identityArgs(root)), 'merge', '--no-edit', '--end-of-options', ref], dir);
+    await git([...(await identityArgs(root)), 'merge', '-m', mergeMessage(ref, await currentBranch(dir)), '--end-of-options', ref], dir);
     return { ok: true, files: [], error: null, aborted: true };
   } catch (e) {
     const files = String(await tryGit(['diff', '--name-only', '--diff-filter=U'], dir) || '').split('\n').filter(Boolean);
@@ -657,7 +660,7 @@ async function mergeLocally({ repo, dir, base, log = () => {}, keepMerges = fals
   if (moved && keepMerges) {
     log('info', `local merge: ${base} moved since ${branch} started; merging it into ${branch} (its merges kept)`);
     try {
-      await git([...(await identityArgs(root)), 'merge', '--no-edit', '--end-of-options', base], dir);
+      await git([...(await identityArgs(root)), 'merge', '-m', mergeMessage(base, branch), '--end-of-options', base], dir);
     } catch {
       const files = String(await tryGit(['diff', '--name-only', '--diff-filter=U'], dir) || '').split('\n').filter(Boolean);
       await tryGit(['merge', '--abort'], dir);

@@ -265,7 +265,7 @@ test('#46 Try again after a Ship that pushed the base and not the tag repeats no
   assert.deepEqual(f.originTags().sort(), ['engine-v1.0.0', 'engine-v1.1.0', 'v1.0.0']);
   assert.equal(f.originRef('engine-v1.1.0'), partial.main);
   // #224: the release notes add their own commit on the changelog
-  assert.deepEqual(git(f.origin, 'log', '--format=%s', 'main', '--', 'engine/CHANGELOG.md').split('\n').filter((s) => s === 'Release engine 1.1.0'), ['Release engine 1.1.0'], 'one version commit');
+  assert.deepEqual(git(f.origin, 'log', '--format=%s', 'main', '--', 'engine/CHANGELOG.md').split('\n').filter((s) => s === 'chore(release): engine 1.1.0'), ['chore(release): engine 1.1.0'], 'one version commit');
   assert.deepEqual([times(r, 'version'), times(r, 'unit')], [1, 1]);
 });
 

@@ -334,6 +334,8 @@ module.exports = {
   durationText,
   flowOf,
   issueFacts,
+  labelValue,
+  names,
   readCodeBetweenTags,
   readCommitsSinceTag,
 };

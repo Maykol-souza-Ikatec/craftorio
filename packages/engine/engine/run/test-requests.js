@@ -12,6 +12,7 @@ const fs = require('fs');
 const path = require('path');
 const { git } = require('../worktree');
 const capabilities = require('../capabilities');
+const { buildCommitMessage } = require('../conventional-commits');
 const { testMap, testMapMarkdown } = require('../affected-tests');
 const testPaths = require('../test-paths');
 const { render } = require('./templates');
@@ -59,7 +60,8 @@ const methods = {
     const commit = async ({ root, tests }) => {
       const nums = (this.issues || []).map((i) => i?.number ?? (/(\d+)\/?$/.exec(String(i?.url ?? i)) || [])[1]).filter(Boolean);
       await git(['add', '-A', '--', ...tests], root);
-      await git(['commit', '-m', `Tests${nums.length ? ` for ${nums.map((n) => `#${n}`).join(', ')}` : ''} (committed by the orchestrator)`], root);
+      // #279: a Conventional Commit, `test: add tests left uncommitted (#n)`
+      await git(['commit', '-m', buildCommitMessage({ type: 'test', subject: 'add tests left uncommitted', issues: nums })], root);
       const hash = await git(['rev-parse', 'HEAD'], root);
       this.testsAutocommitted.push({ step_id: step.id, files: tests, commit: hash });
       this.emitEvent('tests.autocommitted', { step_id: step.id, agent: agentName, files: tests, commit: hash });

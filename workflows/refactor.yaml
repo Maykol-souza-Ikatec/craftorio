@@ -208,7 +208,7 @@ agents:
     session: persistent
     max_context: 120k
     capabilities: { tools: [read, edit, write, *toolchains], web: false, subagents: true }
-    skills: ["unit-test-writer-{{ inputs.language }}", context-economy]
+    skills: ["unit-test-writer-{{ inputs.language }}", context-economy, commit-message]
     system_prompt: |
       You are the test writer of a refactor: you pin the CURRENT behaviour of the target with
       characterization tests before anyone changes its structure, following the test skill for
@@ -232,7 +232,7 @@ agents:
     protect_files:
       - "{{ steps.pin_behaviour.output.tests_added }}"
     # developer-self-review (#756): the shared reuse pass and the issue's tasks before handing over
-    skills: [long-commands, bug-diagnosis, context-economy, decision-log, developer-self-review]
+    skills: [long-commands, bug-diagnosis, context-economy, decision-log, developer-self-review, commit-message]
     system_prompt: |
       You are a senior software engineer doing a REFACTOR: you change the structure of the code,
       never its behaviour. The behaviour is pinned by characterization tests written before you

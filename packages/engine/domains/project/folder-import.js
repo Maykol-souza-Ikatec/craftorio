@@ -128,7 +128,7 @@ async function commitFolderFiles(source, target, { git = execGit, origin = null 
     fs.writeFileSync(path.join(target, '.gitignore'), NEW_PROJECT_GITIGNORE);
     await git(['add', '.gitignore'], target);
   }
-  await commitAsIdentity(target, ['-q', '--no-verify', '--allow-empty', '-m', `Initial commit from ${path.basename(source)}`], { git });
+  await commitAsIdentity(target, ['-q', '--no-verify', '--allow-empty', '-m', `chore: initial commit from ${path.basename(source)}`], { git });
   await git(['reset', '-q', '--hard'], target);
   if (origin) await git(['remote', 'add', 'origin', origin], target);
 }

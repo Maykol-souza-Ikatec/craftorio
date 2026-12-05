@@ -2,6 +2,7 @@
 // The machine steps whose output is all there is (no worktree processes, no supervisor): type → WorkflowRun
 // method (engine/workflow.js runs them). Moved out of workflow.js (#166, the #334 size limit).
 // - check (#404): the project's rule checks (its command sweeps what it leaves running);
+// - commit_check (#279): the run's commit messages against Conventional Commits (run/commit-check-step.js);
 // - dependency_check (#166): the dependencies the diff adds or changes (run/dependency-check-step.js);
 // - docs_check (#757): the docs the issues expect that the diff does not touch;
 // - project_map (#372): the project map's facts, validation and save;
@@ -20,6 +21,7 @@
 
 const PLAIN_MACHINE_STEPS = {
   check: 'runCheckStep',
+  commit_check: 'runCommitCheckStep',
   dependency_check: 'runDependencyCheckStep',
   docs_check: 'runDocsCheckStep',
   project_map: 'runProjectMapStep',

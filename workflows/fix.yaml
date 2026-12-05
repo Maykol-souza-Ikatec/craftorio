@@ -228,7 +228,7 @@ agents:
     protect_files:
       - "docs/work/**"
     # #49: the secret scan's findings
-    skills: [secret-triage]
+    skills: [secret-triage, commit-message]
     system_prompt: |
       You are the developer. You reproduce the bug, then fix its root cause on the run's branch with a
       small change that follows the project's conventions and a regression test that failed before

@@ -40,6 +40,7 @@ const {
   identityArgs,
   repoRoot,
 } = require('../../engine/worktree');
+const { parseCommitMessage } = require('../../engine/conventional-commits');
 const { projectVersion } = require('../../engine/project-version');
 const {
   closingCommits,
@@ -494,7 +495,7 @@ async function writeReleaseVersion({ dir, version, mock = false, branch = null }
   for (const name of out.files) fs.writeFileSync(path.join(dir, name), applyEdits(texts[name], edits[name]));
   try {
     await git(['add', '--', ...out.files], dir);
-    await git([...(await identityArgs(dir)), 'commit', '-q', '--no-verify', '-m', `Release ${out.to}: package.json version`, '--', ...out.files], dir);
+    await git([...(await identityArgs(dir)), 'commit', '-q', '--no-verify', '-m', `chore(release): ${out.to} package.json version`, '--', ...out.files], dir);
   } catch (e) {
     // nothing left half-done: an uncommitted change would stop Ship's local merge
     for (const name of out.files) fs.writeFileSync(path.join(dir, name), texts[name]);
@@ -574,8 +575,9 @@ function changesetIssues(dir, product) {
   return changesets && new Set(changesets.flatMap((c) => parseChangeset(c.file, c.text).issues));
 }
 
-// #224: a commit's subject as an item's fallback title: without its "WIP " / "#n: " prefix and its "(#n)" suffix
-const commitTitle = (subject) => String(subject || '')
+// #224: a commit's subject as an item's fallback title: without its "WIP " / "#n: " prefix and its "(#n)" suffix;
+// #279: a Conventional Commit's `type(scope)!: ` prefix goes too
+const commitTitle = (subject) => String(parseCommitMessage(String(subject || ''))?.subject ?? subject ?? '')
   .replace(/^\s*WIP\b[\s:]*/i, '')
   .replace(/^\s*(#\d+[,\s]*)+:\s*/, '')
   .replace(/\s*\((#\d+[,\s]*)+\)\s*$/, '')
@@ -648,7 +650,7 @@ async function writeReleaseNotes({ dir, product, version, timeZone = null, date 
       fs.writeFileSync(path.join(dir, f.file), after[i]);
     });
     await git(['--literal-pathspecs', 'add', '--', ...changed], dir);
-    await git([...(await identityArgs(dir)), 'commit', '-q', '--no-verify', '-m', `Release ${product.id} ${version}: release notes`, '--', ...changed], dir);
+    await git([...(await identityArgs(dir)), 'commit', '-q', '--no-verify', '-m', `docs(release): ${product.id} ${version} notes`, '--', ...changed], dir);
   } catch (e) {
     // nothing left half-done: an uncommitted change would stop Ship's local merge
     files.forEach((f, i) => {
@@ -681,7 +683,7 @@ async function commitProductVersion({ dir, product, to, branch, run }) {
     const files = [...(await git(['diff', '--name-only', '-z', 'HEAD'], dir)).split('\0').filter(Boolean), ...(await added())];
     await ensureBranch(dir, branch);
     await git(['--literal-pathspecs', 'add', '-A', '--', ...files], dir);
-    await git([...(await identityArgs(dir)), 'commit', '-q', '--no-verify', '-m', `Release ${product.id} ${to}`], dir);
+    await git([...(await identityArgs(dir)), 'commit', '-q', '--no-verify', '-m', `chore(release): ${product.id} ${to}`], dir);
     return { files, commit: await git(['rev-parse', 'HEAD'], dir) };
   } catch (e) {
     await git(['reset', '-q', '--hard', head], dir).catch(() => {});

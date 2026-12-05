@@ -545,7 +545,7 @@ agents:
     # that touch a screen (shared components, controls, the states to capture, the design plan);
     # design-system (#387): the tokens it builds with, the ones the ui_reviewer checks against;
     # developer-self-review (#756): the shared reuse pass and the issue's tasks before handing over
-    skills: [long-commands, context-economy, decision-log, ui-conventions, design-system, developer-self-review]
+    skills: [long-commands, context-economy, decision-log, ui-conventions, design-system, developer-self-review, commit-message]
     system_prompt: |
       You are a senior software engineer. Make small, cohesive changes to the production code
       that follow the architecture and conventions of the existing code.
@@ -639,6 +639,7 @@ agents:
     skills:
       - "{% if inputs.unit_tests == 'write_and_run' %}unit-test-writer-{{ inputs.language }}{% endif %}"
       - "{% if inputs.e2e_tests != 'off' %}e2e-test-writer-{{ inputs.language }}{% endif %}"
+      - commit-message
       - context-economy
     system_prompt: |
       You are the test writer, the only agent of this workflow that writes tests. You write
@@ -730,7 +731,7 @@ agents:
     session: persistent
     # screenshots: false: it reads traces and accessibility snapshots, never captures screenshots
     capabilities: { tools: [read, edit, write, *toolchains], web: false, subagents: true, screenshots: false }
-    skills: ["e2e-test-writer-{{ inputs.language }}", long-commands, context-economy]
+    skills: ["e2e-test-writer-{{ inputs.language }}", long-commands, context-economy, commit-message]
     system_prompt: |
       You are the E2E healer. The orchestrator ran the issue's end-to-end scenarios and one is
       red. You sort each failure: a stale locator or a missing wait in the scenario's step

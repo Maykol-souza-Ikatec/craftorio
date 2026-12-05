@@ -291,7 +291,7 @@
  * (docs/agents/engine/field-reference.md).
  * @typedef {object} WorkflowStep
  * @property {string} id
- * @property {'agent' | 'check' | 'dependency_check' | 'docs_check' | 'human_approval' | 'project_map' | 'push_base' | 'record_docs' | 'refactor_proposals' | 'release_notes' | 'release_version' | 'screenshots' | 'secret_scan' | 'suite' | 'test_ids' | 'visual_baselines' | 'workflow'} [type] agent when missing
+ * @property {'agent' | 'check' | 'commit_check' | 'dependency_check' | 'docs_check' | 'human_approval' | 'project_map' | 'push_base' | 'record_docs' | 'refactor_proposals' | 'release_notes' | 'release_version' | 'screenshots' | 'secret_scan' | 'suite' | 'test_ids' | 'visual_baselines' | 'workflow'} [type] agent when missing
  * @property {string} [agent]
  * @property {string[]} [agents]
  * @property {string} [prompt]

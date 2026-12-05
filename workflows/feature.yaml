@@ -42,6 +42,8 @@
 #   - secret_scan (no agent, #49): gitleaks on the run's own commits, last before the owner's gate or the
 #     review. A finding goes back to develop at most twice, then to secret_found; gitleaks not installed
 #     or `secret_scan: off`: skipped, said as "secrets not scanned" (fragments/secret-scan-pipeline.yaml).
+#   - commit_check (no agent, #279): right after secret_scan, the run's commit messages against Conventional
+#     Commits; an offending subject goes back to develop at most twice per round (skill commit-message).
 #   - unit_tests defaults to write_and_run and so does e2e_tests (off when the project has no E2E suite).
 # The rule "the developer never writes tests" (#47) becomes, here only: the developer never edits
 # the acceptance tests written before it, and may add internal tests.
@@ -627,7 +629,8 @@ agents:
     # that touch a screen (shared components, controls, the states to capture, the design plan);
     # design-system (#387): the tokens it builds with, the ones the ui_reviewer checks against;
     # developer-self-review (#756): the shared reuse pass and the issue's tasks before handing over
-    skills: [long-commands, context-economy, decision-log, ui-conventions, design-system, developer-self-review]
+    # commit-message (#279): Conventional Commits, as the commit_check step checks them
+    skills: [long-commands, context-economy, decision-log, ui-conventions, design-system, developer-self-review, commit-message]
     # #123: the rules the develop prompt and the context-economy skill already carry (acceptance
     # tests, own tests, focused runs, sub-agents, the review next) are not repeated here
     system_prompt: |
@@ -733,6 +736,7 @@ agents:
     skills:
       - "{% if inputs.unit_tests == 'write_and_run' %}unit-test-writer-{{ inputs.language }}{% endif %}"
       - "{% if inputs.e2e_tests != 'off' %}e2e-test-writer-{{ inputs.language }}{% endif %}"
+      - commit-message
       - context-economy
     system_prompt: |
       You are the test writer, the only agent of this workflow that writes tests. You write
@@ -824,7 +828,7 @@ agents:
     session: persistent
     # screenshots: false: it reads traces and accessibility snapshots, never captures screenshots
     capabilities: { tools: [read, edit, write, *toolchains], web: false, subagents: true, screenshots: false }
-    skills: ["e2e-test-writer-{{ inputs.language }}", long-commands, context-economy]
+    skills: ["e2e-test-writer-{{ inputs.language }}", long-commands, context-economy, commit-message]
     system_prompt: |
       You are the E2E healer. The orchestrator ran the issue's end-to-end scenarios and one is
       red. You sort each failure: a stale locator or a missing wait in the scenario's step
@@ -838,7 +842,7 @@ groups:
   - name: Tests
     steps: [acceptance_tests, red_check]
   - name: Develop
-    steps: [warm_up, develop, rule_check, docs_check, testid_check, requirements_left_out, issue_not_done, developer_screenshots, secret_scan, secret_found, secret_scan_error, dependency_check, dependency_found, dependency_gate, developer_check]
+    steps: [warm_up, develop, rule_check, docs_check, testid_check, requirements_left_out, issue_not_done, developer_screenshots, secret_scan, secret_found, secret_scan_error, commit_check, dependency_check, dependency_found, dependency_gate, developer_check]
   - name: Review
     steps: [code_review, human_review]
   - name: Validate
@@ -1297,6 +1301,12 @@ steps:
       {% endif %}
       {% if previous_step in ['secret_scan', 'secret_found'] %}{{ steps.secret_scan.output | secret_findings(inputs.base_branch) }}
       {% endif %}
+      {% if previous_step == 'commit_check' and steps.commit_check.output.status == 'fail' %}
+      The orchestrator checked your commit messages (#279), and they are not Conventional Commits:
+      {{ steps.commit_check.output.message }}
+      Reword them as the commit-message skill says (`git commit --amend`, or `git rebase` for older ones; never
+      change the acceptance tests' commit content), and answer again in full.
+      {% endif %}
       {% if previous_step in ['dependency_check', 'dependency_found'] %}{{ steps.dependency_check.output | dependency_findings }}
       {% endif %}
       {% if previous_step == 'dependency_gate' %}The owner refused the new dependencies (#166): remove them from the manifest and the lock file, use an existing dependency or the standard library instead, commit, and answer again in full.
@@ -1680,13 +1690,34 @@ steps:
       # passed or skipped: where the round was going (vars.after_scan, set by each route to the scan: gate,
       # review, or ui_review right after its screenshots), also after one of the scan's own gates. The mode is named
       # again for the pipeline's stations: they find the mode's gate by it (workflowStations). #166: through the
-      # dependency check first, which routes the same way
+      # commit check (#279) and dependency check (#166) first, which route the same way
       - when: "inputs.validation == 'validated' and vars.after_scan == 'gate'"
-        goto: dependency_check
+        goto: commit_check
         set: &secrets_scanned { secret_returns: "0" }
       - when: "true"
-        goto: dependency_check
+        goto: commit_check
         set: *secrets_scanned
+
+  # #279: the run's own commit messages (base to HEAD, merges left out) against Conventional Commits,
+  # `type(scope)!: subject (#n)` (packages/engine/engine/conventional-commits.js), no agent, no model call. A
+  # project that keeps its own convention (.craftorio/project.yaml `commit_convention: free`) passes; a simulated
+  # run is skipped. An offending subject goes back to the developer at most twice per round (vars.commit_returns,
+  # going on resets it), then the round goes on; never to the test writer.
+  - id: commit_check
+    display: Commit check
+    type: commit_check
+    base: "{{ inputs.base_branch }}"
+    transitions:
+      - when: "output.status == 'fail' and (vars.commit_returns or 0) | int < 2"
+        goto: develop
+        set: { commit_returns: "{{ (vars.commit_returns or 0) | int + 1 }}" }
+      # passed, skipped or the returns used up: where the round was going, through the dependency check
+      - when: "inputs.validation == 'validated' and vars.after_scan == 'gate'"
+        goto: dependency_check
+        set: &commits_checked { commit_returns: "0" }
+      - when: "true"
+        goto: dependency_check
+        set: *commits_checked
 
   # #166: the dependencies the run's diff adds or changes (fragments/dependency-check-pipeline.yaml), no agent. A
   # malicious package or a failed signature goes back to the developer once, then to you at dependency_found; a new
