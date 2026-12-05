@@ -44,6 +44,11 @@
 //   projectWorkflows(list, project, kinds): the workflows the Product Owner is offered: of `list`
 //   those that take a task and are not Plan & Design, in the project's set or named by its kinds or
 //   default; nothing of the project's known: every one of them.
+// - #291 TYPE_DEFAULTS ({ <issue type>: <workflow name> }, the 11 types in order), typeFallback(type) (what a type
+//   runs while its workflow is not installed: fix for revert, else feature) and typeRows(project, manifest, files)
+//   (one row per type, { type, name, defaultName, source: project | manifest | default, installed, runs, inputs }:
+//   the project's `workflowTypes`, an old `workflowKinds` Feature / Fix entry, the manifest's kinds, the default):
+//   the rows of Project Settings › Workflows and the wizard's step 3 grid.
 // - On the screens a project's manifest is the record's `manifest` ({ default, kinds }, added by
 //   projects:list, projects.withManifest): the same order as the engine's.
 // - #630: ALIASES / aliasOf(file): the old bundled names (software-development, the local heroes,
@@ -224,6 +229,45 @@
     return { name: instead.name, ...kindTarget(instead, files), fallback: { wanted: wanted.name, reason } };
   }
 
+  // #291: the default workflow of each issue type (the keys in IssueTypes.ISSUE_TYPES's order; written out here, the
+  // browser loads issue-types.js after this file); perf, style, test, deps, ci, chore and revert are not bundled yet
+  const TYPE_DEFAULTS = Object.freeze({
+    feat: 'feature',
+    fix: 'fix',
+    perf: 'perf',
+    refactor: 'refactor',
+    style: 'style',
+    test: 'test',
+    docs: 'write-doc',
+    build: 'deps',
+    ci: 'ci',
+    chore: 'chore',
+    revert: 'revert',
+  });
+  /** #291: what an issue type runs while its workflow is not installed: fix for a revert, else feature. */
+  const typeFallback = (type) => (type === 'revert' ? 'fix' : 'feature');
+  // #291: the old Feature / Fix entries (workflowKinds, the manifest's kinds) of the feat and fix types
+  const TYPE_KIND = { feat: 'feature', fix: 'fix' };
+  /** #291: one row per issue type → { type, name, defaultName, source: project | manifest | default, installed, runs, inputs }: the project's choice (workflowTypes; an old workflowKinds entry for feat / fix), the manifest's kinds, the default; `runs`: the installed file, else the fallback's. */
+  function typeRows(project, manifest, files) {
+    return Object.keys(TYPE_DEFAULTS).map((type) => {
+      const kind = TYPE_KIND[type];
+      const picks = [
+        ['project', project?.workflowTypes?.[type]],
+        ['project', kind ? project?.workflowKinds?.[kind] : null],
+        ['manifest', manifest?.kinds?.[type]],
+        ['manifest', kind && kind !== type ? manifest?.kinds?.[kind] : null],
+      ];
+      const [source, given] = picks.find(([, e]) => label(e?.name)) || ['default', null];
+      const name = given ? label(given.name) : TYPE_DEFAULTS[type];
+      const file = installedFile(name, files);
+      return {
+        type, name, defaultName: TYPE_DEFAULTS[type], source, installed: !!file,
+        runs: file || installedFile(typeFallback(type), files), inputs: { ...(given?.inputs || {}) },
+      };
+    });
+  }
+
   // #267: the kinds a project's Settings tune: feature, fix, release (release.yaml, by its name) and ci (no workflow of its own)
   const NAMED_KINDS = Object.freeze(['release']);
   const TUNED_ENTRIES = Object.freeze(['feature', 'fix']);
@@ -340,7 +384,10 @@
     resolve,
     runEnding,
     SETTINGS_KINDS,
+    TYPE_DEFAULTS,
+    typeFallback,
     typeOfKind,
+    typeRows,
     variantTestOrder,
   };
   if (typeof module === 'object' && module.exports) module.exports = api;

@@ -96,6 +96,16 @@ function landingOf({ merges, mergers, straight, root, personOf }) {
   return { mode: own >= merges ? 'local' : 'remote', ownerStraightCommits: Math.max(0, own) };
 }
 
+// #291: the formatter whose config the repository holds ('prettier': a .prettierrc*, a prettier.config.* or a
+// `prettier` key in package.json), or null; what step 3's style adjustment reads (domains/project/project-onboarding.js)
+const PRETTIER_FILE = /(^|\/)(\.prettierrc(\.\w+)?|prettier\.config\.\w+)$/m;
+function formatterOf(folder, files) {
+  if (PRETTIER_FILE.test(String(files || ''))) return 'prettier';
+  try {
+    return Object.hasOwn(JSON.parse(fs.readFileSync(path.join(folder, 'package.json'), 'utf8')) || {}, 'prettier') ? 'prettier' : null;
+  } catch { return null; } // no package.json, or not JSON
+}
+
 // The profile of a simulated analysis: what git and the project's files tell without a model; no release style.
 // #781: onGit({ commits, merges, tags, authors }) once git answered, before the files are read
 async function simulatedProfile(project, onGit = null) {
@@ -123,6 +133,7 @@ async function simulatedProfile(project, onGit = null) {
   // #844: no test command and no test file: no tests, never an invented unit style
   // (a file list git could not give, null, is not taken as no test file)
   const noTests = !testCommand && !e2eCommand && files != null && !hasTestFiles(files);
+  const formatter = formatterOf(folder, files);
   return {
     // #630: the ways of working the set is composed from (mode, ci, tests, e2eCommand); who works on it
     // and how it merged stay in the evidence (`team`, `merge`), as the seed says
@@ -137,6 +148,8 @@ async function simulatedProfile(project, onGit = null) {
       languages: (detectLanguage(folder) || '').split(',').filter(Boolean),
       // #735: backend / frontend / full-stack, from the UI folders, web frameworks and servers found
       kind: projectFacts(folder).kind,
+      // #291: only when one is found (step 3 adjusts style)
+      ...(formatter ? { formatter } : {}),
     },
     evidence: {
       // #844: authors are people, their git identities apart

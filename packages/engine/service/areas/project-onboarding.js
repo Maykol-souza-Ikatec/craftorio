@@ -63,6 +63,8 @@ const { oneLine } = require('../../engine/gate-summary');
 const folderImport = require('../../domains/project/folder-import');
 const issues = require('../../domains/backlog/issues');
 const projectMap = require('../../domains/project/project-map');
+// #291: the analysis's adjustments of the issue types' workflows, on the profile (typeAdjustments)
+const { typeAdjustments } = require('../../domains/project/project-onboarding');
 const projects = require('../../domains/project/projects');
 const { createOnboardingLog } = require('../project-onboarding-log');
 const {
@@ -395,7 +397,7 @@ function createOnboarding({ projectsDir, reposDir, git = execGit, cli = machineC
       // #630: the profile job keeps its profile, for the wizard's step 3 (jobs.profile.profile); #738: its mode
       // follows the fork choice (no push access: an external contribution)
       // #105: a local folder's mode follows its remote (withRemoteMode)
-      const profile = result?.profile ? withForkMode(withRemoteMode(result.profile, projectOf(id)), states.get(id)?.fork) : null;
+      const profile = result?.profile ? withTypes(withForkMode(withRemoteMode(result.profile, projectOf(id)), states.get(id)?.fork)) : null;
       // #74: git's profile, the rest of it paid: it waits for the analysis (startPaid)
       if (result?.needsOracle) {
         waitLine(id, name);
@@ -601,11 +603,21 @@ function createOnboarding({ projectsDir, reposDir, git = execGit, cli = machineC
     return { ...profile, mode: project.repo ? 'remote' : 'local' };
   }
 
+  // #291: the profile with the analysis's adjustments of the issue types' workflows (`typeAdjustments`, only when
+  // there are some), computed again after a change of mode
+  function withTypes(profile) {
+    if (!profile) return profile;
+    const rest = { ...profile };
+    delete rest.typeAdjustments;
+    const found = typeAdjustments(rest);
+    return found.length ? { ...rest, typeAdjustments: found } : rest;
+  }
+
   // #738: the fork's state, and the profile job's mode with it when the profile is there
   function forkChange(id, fork) {
     const s = states.get(id);
     const job = s?.jobs?.profile;
-    change(id, { fork }, job?.profile ? { profile: { ...job, profile: withForkMode(job.profile, fork) } } : {});
+    change(id, { fork }, job?.profile ? { profile: { ...job, profile: withTypes(withForkMode(job.profile, fork)) } } : {});
   }
 
   function forkable(projectId) {
@@ -818,7 +830,7 @@ function createOnboarding({ projectsDir, reposDir, git = execGit, cli = machineC
     if (!['readme', 'empty'].includes(starts)) throw clientError('The project starts with readme or empty.');
     const provider = wanted?.provider || null;
     if (provider && !Platforms.findPlatform(provider)?.cli) throw clientError(`No CLI creates repositories on ${provider}.`);
-    const profile = { ...cleanAnswers(answers), tests: 'unit' };
+    const profile = withTypes({ ...cleanAnswers(answers), tests: 'unit' });
     // #57: the kind answered is the owner's pick, saved on the project (runDefaultsWith reads it first)
     const p = await projects.createProject(projectsDir, { name, kind: profile.kind }, { git, reposDir, fresh: true }).catch((e) => { throw clientError(String(e?.message || e)); });
     projects.updateProject(projectsDir, p.id, { onboarding: { step: 'repository', picks: {}, finished: false } });
