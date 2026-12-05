@@ -54,6 +54,8 @@
 // - #630: ALIASES / aliasOf(file): the old bundled names (software-development, the local heroes,
 //   multi-model-review, e2e-release) now mean feature.yaml or release.yaml with the inputs of the old
 //   variant; a saved setting, manifest or roadmap naming one still runs (workflows.js resolveWorkflow);
+//   #306: Craftorio's own retired heroes too (ai-development-local-hero → Local, ai-development-remote-hero
+//   → Remote); a repository that still declares one of these names runs its own copy (resolveWorkflow).
 //   VALIDATION / oldValidation(given) / aliasInputs(alias, given): an old `mode: auto | validated` is
 //   feature's `validation` (the engine's resolveInputs, the run starts, the renderer's toggle).
 // - #631: project-map and refactor-proposals now mean analyze-project.yaml (refactor-proposals is
@@ -69,6 +71,7 @@
   const ALIASES = {
     'ai-arena.yaml': { file: 'write-doc.yaml', inputs: {} },
     'ai-development-local-hero.yaml': { file: 'feature.yaml', inputs: { mode: 'local' } },
+    'ai-development-remote-hero.yaml': { file: 'feature.yaml', inputs: { mode: 'remote' } },
     'e2e-release.yaml': { file: 'release.yaml', inputs: {} },
     'issue-tracker.yaml': { file: 'issue.yaml', inputs: {} },
     'multi-model-review.yaml': { file: 'feature.yaml', inputs: { review: 'multi_model' } },

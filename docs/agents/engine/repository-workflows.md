@@ -54,9 +54,10 @@ A repository's `.craftorio/project.yaml`: the workflows a project is worked on w
   `workflow.started.agents.<name>.from` says where each agent's model came from.
 - **This repository** (#306): Craftorio's own `.craftorio/project.yaml` names bundled workflows only
   (`default: feature`, `kinds`, `products`; no `file:` entry, no `.craftorio/workflows/` folder), so
-  importing it asks nothing to accept. The old name `ai-development-local-hero` of saved settings and
-  roadmap items resolves through the aliases of `packages/shared/default-workflow.js` (`feature.yaml`,
-  mode Local).
+  importing it asks nothing to accept. The old names `ai-development-local-hero` and
+  `ai-development-remote-hero` of saved settings and roadmap items resolve through the aliases of
+  `packages/shared/default-workflow.js` (`feature.yaml`, mode Local and Remote); a repository that
+  declares one of these names in its own manifest keeps running its copy.
 - **Products** (#46): `products: [{ id, folder, tag_prefix, version_command, paths? }]`, what a release
   run releases apart ([release.md](../../features/release.md)). A problem of one is in `errors` and in
   `productErrors` and leaves `products` empty: the release run stops on it. The other errors of the

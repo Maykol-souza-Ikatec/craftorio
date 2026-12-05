@@ -1217,7 +1217,7 @@ The same version written again replaces its section. The files are committed on 
 before the suites, so Ship merges and tags them; the Ship gate shows the section and names the merged
 issues that had no changeset; to change the section before it ships, Hold, commit your edit on that
 branch and resume from the gate. A release without a product skips the step; a simulation writes
-nothing, calls no model and says which files and items it would write. The hero, feature and fix runs add the changesets: the developer adds
+nothing, calls no model and says which files and items it would write. The feature and fix runs add the changesets: the developer adds
 `.changeset/<slug>-<issue>.md` (each package changed, `patch` / `minor` / `major`, one user-facing line)
 when it changes a package's code, none for a change of only tests or docs.
 

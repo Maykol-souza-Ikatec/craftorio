@@ -86,3 +86,8 @@ Read this when planning new work, to avoid redoing a discussion. Ideas the owner
   live updates stop, so a gate already answered elsewhere cannot be answered again (only
   `fronts/build/test/renderer-run-gate-answer-603.test.js` checks "already answered"). (4) #809: the PR
   monitor's Comments tile reads "0 unanswered" for 2 seeded comments (`run-pr-monitor-809.feature`).
+- feature.yaml's groups count an environment failure as a Develop round (#209, found by #306, not
+  filed yet): `check_environment` and `check_failed` sit in Validate, so the trail warm_up, develop,
+  rule_check, check_environment, rule_check, check_failed, develop reads Develop rounds [1, 2, 3]
+  instead of staying in round 1 (the removed ai-development heroes kept them in Develop). The `todo`
+  test in `packages/engine/test/run-progress.test.js` waits for the fix.

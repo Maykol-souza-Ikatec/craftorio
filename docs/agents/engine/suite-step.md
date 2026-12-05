@@ -173,7 +173,7 @@ The orchestrator runs the project's whole test suite (`type: suite`, #177): comm
 
 A `scope: affected` step may name the command of its whole round (the one run per run, after the
 affected test files pass): `whole_command: "{{ inputs.whole_test_command }}"`. Empty, the step's
-`command` runs whole, as before. This repository's hero workflows set it to `npm run test:affected`
+`command` runs whole, as before. This repository sets it to `npm run test:affected` (#306: `kinds.feature.whole_test_command` of its `.craftorio/project.yaml`, read by feature.yaml)
 (`scripts/turbo-affected.js`): every test of the workspaces the change reaches, through Turborepo,
 from the cache where nothing they read changed. The round gets `TURBO_SCM_BASE` (the run's base)
 and `TURBO_CACHE_DIR` (`<workspace>/cache/turbo`, shared by the runs), both added to the suite's

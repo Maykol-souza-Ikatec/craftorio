@@ -113,7 +113,7 @@ The steps without an agent besides the suite (the SDLC post-flow's `record_docs`
   `developer_screenshots` and the UI reviewer. #80: `./` is the root (the pages and stylesheets
   anywhere count); with no folders a page or component counts by its extension; a `renderer` that
   renders empty is the whole repository (step files aside), never `src/renderer`.
-  ai-development-local-hero runs it as `testid_check` after each develop commit when the scenarios
+  feature runs it as `testid_check` after each develop commit when the scenarios
   were written first (`e2e_scope: scenarios`): missing ids go back to develop at most twice
   (`vars.testid_returns`), then develop's own routes follow.
 - A **visual baseline step** (`type: visual_baselines`, no agent, #696; `runVisualBaselinesStep` →
@@ -123,9 +123,9 @@ The steps without an agent besides the suite (the SDLC post-flow's `record_docs`
   with no `features/__screenshots__/<name>-<platform>.png`. Output `{ kind: 'visual_baselines',
   status: pass | missing | skipped, missing: [{ name, file, feature, scenario, command }], round,
   message }`; the message names each file and its `npm run test:e2e:update -- --grep "@issue-<n>(?![0-9])"`.
-  ai-development-local-hero runs it as `baseline_check` right after a passing `testid_check`
-  (scenarios written first): a missing baseline goes back to develop at most twice
-  (`vars.baseline_returns`).
+  sdlc-test.yaml runs it as `baselines`; no development workflow runs it after develop since #306
+  removed this repository's ai-development-local-hero (its `baseline_check` sent a missing baseline
+  back to develop at most twice, `vars.baseline_returns`).
 - A **check step** (`type: check`, no agent, no model call, #404; `runCheckStep` → `packages/engine/engine/check-step.js`):
   the project's rule checks in the run's checkout, `command` (a template; empty: `npm run check` when the project's
   package.json has a `check` script, else every linter and type checker the project configures and has installed,
@@ -134,7 +134,7 @@ The steps without an agent besides the suite (the SDLC post-flow's `record_docs`
   fails is compared with the run's base (`suiteBase`, `check-findings.js`): only new findings fail the step, `notes`
   says the rest, what cannot be compared is reported without blocking. `dir` (a template, #63) runs it in another folder,
   for a workflow without a worktree (backlog-refresh's `repository` step); that folder is never swept. `guards`
-  (#235; `test/guards.json` in the AI Development `rule_check`): after the command, each test file of that list
+  (#235; no bundled workflow sets it since #306 removed the AI Development heroes): after the command, each test file of that list
   runs with `node --test`, the run's test workers at a time, log `check-<visit>-guard-<n>.log`; a failing guard
   is a rule finding naming it (`guards_failed`); checks off, no checkout, an environment failure or a simulated
   run run none. The command runs in a mock run too (local and free, like the test id step). Output `{ kind:
@@ -142,7 +142,7 @@ The steps without an agent besides the suite (the SDLC post-flow's `record_docs`
   last 40 lines, `skipped` when there is no checkout or no command. A missing command is an environment
   failure (#30): exit code 127 or the shell's own line, and on Windows (exit code 1, a translated text) the
   command's program, or the one its npm script starts, found nowhere (#67, `packages/engine/engine/command-missing.js`).
-  feature, fix and refactor (#50) and ai-development-local-hero run it as `rule_check` after each develop
+  feature, fix and refactor (#50) run it as `rule_check` after each develop
   commit (input `check_command`); in feature it is the last agent-less step before the owner's gate or the
   review; the routes into it test `worktree_dir | check_command(...)` (the template filter), so a project
   without a check command never visits it. A failure goes back to develop with the findings at most twice per

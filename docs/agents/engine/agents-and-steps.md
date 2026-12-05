@@ -23,7 +23,7 @@ fields (references between steps, agents, transitions, groups) are the named rul
   `agent_when: { <agent>: <expr> }` (#151) leaves an agent out of a visit when its expression is
   false (output `skipped`, `min_success` capped at the agents that run); `required_agents: [a]`
   fails the step when one of them did not respond, whatever `min_success` says (`runFanOut`).
-  ai-development-local-hero's `code_review` is a parallel fan-out of the `reviewer` and the
+  feature's `code_review` is a parallel fan-out of the `reviewer` and the
   `ui_reviewer` (read-only, Sonnet, skills `ui-conventions` + `design-system`; the developer loads
   the same two since #387, to build with the tokens and the design section): `min_success: 1`,
   `required_agents: [reviewer]` (a failed UI Reviewer never blocks the run), the `ui_reviewer`
@@ -36,7 +36,7 @@ fields (references between steps, agents, transitions, groups) are the named rul
   review step's output carries `security_findings`; only `security_blockers` (critical/high, high
   confidence, a concrete exploit, of the last round and of either reviewer of `review: multi_model`:
   `packages/shared/security-review.js`, shared by the engine and the Run screen) go back to `develop` (in
-  feature, fix, security, refactor's `review` and both hero workflows). The rest are
+  feature, fix, security and refactor's `review`). The rest are
   `security_notes`, added up over every review round (one per CWE + file + line): the next review
   round is told not to raise them again (`security_notes_review`), `pr_open` / `ci` write them as
   "Security notes" in the PR body (`security_notes_pr`), the run's `security_notes` output
@@ -49,21 +49,21 @@ fields (references between steps, agents, transitions, groups) are the named rul
   `ui_reviewer` compares each `*.modified.png` with its mockup (layout, icons, texts, controls,
   order, states): every difference is a blocking `ui_findings` entry (rule/source `mockup`,
   `mockupFindings`) back to develop; an intended one cites the issue's line. No mockup: the review
-  is as before. The `mockup` input (#836, feature, fix and the local hero; optional, `default: ""`)
+  is as before. The `mockup` input (#836, feature and fix; optional, `default: ""`)
   is a frozen mockup version (`frozen/<slug>@<sha7>/` of `mockups:freeze`, filled by the mockup
   editor's Start a development run): develop reads its `index.html` and `kit/`, and the
   `ui_reviewer` adds the "Matches the mockup" item (`skills/ui-conventions`), each difference a
   finding with rule `mockup`. Empty: the run behaves as before. A UI change always has screenshots: develop changing files under `ui_folders`
   (the `ui_files` filter) with no `screenshots` goes back to develop once (`vars.ui_screens_returned`)
-  instead of skipping `developer_screenshots`. Two exceptions (#237, the repository's hero
-  workflows): develop answers `no_screens_reason` (a helper, a test id, a refactor: nothing to see),
-  which goes to the run log at `developer_screenshots` and to the `ui_reviewer`; or every changed UI
-  file is in a screen's `views/<view>/` folder (the `ui_files_without_view` filter is empty), and
-  `developer_screenshots` (with the step option `derive_views: true`, only in these two workflows)
-  captures those screens (`--view <view>`) without asking develop. When none of them could be
-  captured (a views folder the screenshot command has no view for), it sends develop back once.
+  instead of skipping `developer_screenshots`. One exception (#237, feature): develop answers
+  `no_screens_reason` (a helper, a test id, a refactor: nothing to see), which goes to the run log at
+  `developer_screenshots` and to the `ui_reviewer`. The step option `derive_views: true` (every
+  changed UI file in a screen's `views/<view>/` folder, the `ui_files_without_view` filter empty:
+  `developer_screenshots` captures those screens with `--view <view>` without asking develop, and
+  sends develop back once when none could be captured) is used by no bundled workflow since #306
+  removed this repository's heroes.
   Baselines (#696): a new `@visual` scenario's PNG under `features/__screenshots__/` comes with
-  develop's commit (`baseline_check` sends a missing one back); the reviewer treats a missing
+  develop's commit; the reviewer treats a missing
   baseline as blocking, and a baseline the E2E step had to generate (`new_baselines`) is judged by
   the `ui_reviewer` against the issue's mockups.
 - `save_as` (string or list, relative to the run folder; `{ path, content }` saves one field), `on_error: <step>`;

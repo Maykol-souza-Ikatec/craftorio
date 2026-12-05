@@ -407,7 +407,7 @@ test('#209 runs list with feature\'s own groups: the #202 run back in develop af
 // in Validate (workflow-group-split-209.test.js), so with its groups this trail reads Develop rounds [1, 2, 3],
 // although feature.yaml says an environment failure "never ... counts as a round". Left for the developer to decide
 // (feature.yaml's groups, or how the runs list counts a Develop round across Validate's check gates).
-test('#209 runs list with feature\'s own groups: a failed check and its environment check between rule_check visits stay in Develop round 1', { todo: '#306: feature.yaml puts check_environment / check_failed in Validate; the trail reads [1, 2, 3]' }, () => {
+test('#209 runs list with feature\'s own groups: a failed check and its environment check between rule_check visits stay in Develop round 1', { todo: '#306: feature.yaml puts check_environment / check_failed in Validate; the trail reads [1, 2, 3] (follow-up: docs/agents/backlog.md, "feature.yaml\'s groups")' }, () => {
   const ids = ['warm_up', 'develop', 'rule_check', 'check_environment', 'rule_check', 'check_failed', 'develop'];
   const rounds = developRounds(progressGroups(trailEntries(ids), FEATURE_FILE_GROUPS(), 'running'));
   assert.deepEqual(rounds, [1], `Develop rounds: ${JSON.stringify(rounds)}`);

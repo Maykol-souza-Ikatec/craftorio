@@ -1,7 +1,7 @@
 // The visual baselines an issue's E2E scenarios use and the repository lacks (#696). A new @visual
 // scenario carries its baseline before the review: the `type: visual_baselines` step
-// (run/machine-steps.js runVisualBaselinesStep; ai-development-local-hero's baseline_check, after a
-// develop commit) sends the run back to develop with the file and the update command, like the test id
+// (run/machine-steps.js runVisualBaselinesStep; sdlc-test.yaml's baselines; no development workflow
+// runs it after develop since #306) sends the run back to develop with the file and the update command, like the test id
 // check (test-ids.js, #246):
 //   - the scenarios are those tagged @issue-<n> (on the scenario or its Feature) in every .feature
 //     file of the repository (node_modules and .git skipped);

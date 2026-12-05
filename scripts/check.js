@@ -1,5 +1,5 @@
 // The repository's fast, deterministic rule checks in one command (issue #404), run by the developer
-// before its final answer and by the check step of ai-development-local-hero after develop. Each
+// before its final answer and by feature.yaml's rule_check after develop. Each
 // rule calls the same code its test asserts with: lint:lists, layers, the file-size ratchet, code
 // health, the decisions log, docs --check, the Oracle's capabilities list, the workflows' load checks
 // (#469, #474), tests reading no live document under docs/work/ (#695), the generated files and limits
