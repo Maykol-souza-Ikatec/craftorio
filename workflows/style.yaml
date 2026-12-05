@@ -1,0 +1,167 @@
+# =============================================================================
+# Workflow: Style (#282)
+# Formatting only, with no agent when the project's formatter does all of it: no developer, no review, no
+# acceptance tests (#276, #148). The supervisor is called only when a step fails.
+#   format ─► format_proof ─┬─ formatting only: suite ─► merge: local ─► push_main ─► end
+#                           └─ logic changed: end (failed: it is a refactor)
+#   - format (no agent, `type: check`): the project's formatter or linter fix (`format_command`, e.g.
+#     `npx prettier --write .` or `npx eslint --fix .`) in the run's checkout. A command that fails stops
+#     the run as failed with its output.
+#   - format_proof (no agent, #282 `type: format_check`, packages/engine/engine/run/format-check-step.js): the
+#     diff against the base is formatting only (JavaScript and TypeScript: the code parsed before and after
+#     compares equal; another file: the same text once whitespace and line endings are ignored,
+#     packages/engine/engine/format-only.js). It passes: the formatter's change is committed
+#     (`style: format with the project formatter (#n)`). It fails: the run stops as failed and names the files
+#     (a change of logic is a refactor: the refactor or chore workflow).
+#   - suite: the affected tests, a quick check that nothing broke.
+#   - merged into the local base (merge_blocked on a conflict, you decide), then push_main pushes it (no agent,
+#     #861; fragments/local-merge-pipeline.yaml).
+# =============================================================================
+apiVersion: craftorio/v1
+kind: Workflow
+
+metadata:
+  name: style
+  version: 0.1.0
+  description: "Formatting only, with no agent: the project's formatter, a proof that the diff is formatting only (a change of logic stops the run), the affected tests, then merged into the local base branch and pushed (push main)."
+  tags: [style, format, local, worktree]
+  category: build
+
+inputs:
+  task:
+    label: "Task"
+    type: string
+    required: true
+    description: The formatting to apply (what the run is for).
+  issue:
+    label: "Issue"
+    type: string
+    default: ""
+    description: "URL of the issue this run implements (set by the Backlog screen)."
+  issues:
+    label: "Issues"
+    type: array
+    default: []
+    description: "URLs of the issues this run implements together, in one branch (set by the Backlog screen; one per line)."
+  repo_path:
+    label: "Repository"
+    type: string
+    required: true
+    description: Local repository path (a git repository).
+  base_branch:
+    label: "Base branch"
+    type: string
+    default: main
+    description: The branch the work starts from and lands on.
+  format_command:
+    label: "Format command"
+    group: Checks
+    project: true
+    type: string
+    required: true
+    description: "The project's formatter or linter fix, run in the run's checkout (e.g. npx prettier --write ., npx eslint --fix ., gofmt -w ., black .). Only formatting may change: a change of logic stops the run."
+  test_command:
+    type: string
+    default: ""
+    label: Test command
+    group: Tests
+    project: true
+    description: "The project's whole-suite command (e.g. npm test, cargo test). Empty: found from the project's files (package.json, go.mod, Cargo.toml, pom.xml, build.gradle, *.csproj, pyproject.toml)."
+
+providers:
+  claude:
+    type: claude-code
+    command: claude
+    args: ["-p", "--output-format", "stream-json", "--verbose", "--model", "{{ model }}"]
+    resume_args: ["--resume", "{{ session_id }}"]
+
+defaults:
+  working_dir: "{{ worktree_dir }}"
+  timeout: 30m
+
+orchestrator:
+  provider: claude
+  model: claude-sonnet-5-5
+  worktree:
+    repo: "{{ inputs.repo_path }}"
+    base: "{{ inputs.base_branch }}"
+    remote: false
+  supervisor:
+    enabled: true
+    on_call: true
+    max_interventions: 1
+    max_cost_usd: 1
+  limits:
+    max_total_duration: 1h
+    max_total_cost_usd: 2
+
+steps:
+  - id: format
+    type: check
+    display: Formatter
+    command: "{{ inputs.format_command }}"
+    transitions:
+      - when: "output.status == 'fail'"
+        goto: end
+        status: failed
+      - when: "true"
+        goto: format_proof
+  # #282: the proof; a change of logic is a refactor, never merged by a style run
+  - id: format_proof
+    type: format_check
+    display: Formatting only
+    transitions:
+      - when: "output.status == 'fail'"
+        goto: end
+        status: failed
+      - when: "true"
+        goto: suite
+  - id: suite
+    type: suite
+    display: Test suite
+    scope: affected
+    command: "{{ inputs.test_command }}"
+    transitions:
+      - when: "output.status in ['pass', 'not_run']"
+        merge: local
+        goto: push_main
+        on_error: merge_blocked
+      - when: "true"
+        goto: end
+        status: failed
+  - id: merge_blocked
+    fragment: local-merge-pipeline
+    message: |
+      {% filter translated('engine.merge_blocked_message', { branch: run.branch, base: inputs.base_branch }) %}Branch `{{ run.branch }}` could not be merged into the local `{{ inputs.base_branch }}`:{% endfilter %}
+      {{ action_error.message if action_error else '' }}
+      {% filter translated('engine.merge_blocked_fix_approve', { base: inputs.base_branch }) %}Fix what is in the way (e.g. commit or stash the changes where {{ inputs.base_branch }} is
+      checked out), then approve to retry the merge; reject to stop the run as failed (its branch
+      keeps the work).{% endfilter %}
+  - id: push_main
+    fragment: local-merge-pipeline
+
+groups:
+  - name: Check
+    steps: [format, format_proof]
+  - name: Validate
+    steps: [suite]
+  - name: Merge
+    steps: [merge_blocked, push_main]
+
+outputs:
+  formatted:
+    type: string
+    description: "The files the formatter changed, formatting only (#282); empty when it changed nothing."
+    value: "{{ (steps.format_proof.output.files or []) | join(', ') if steps.format_proof.output and steps.format_proof.output.status == 'fail' else (steps.format_proof.output.message if steps.format_proof.output else '') }}"
+  refused:
+    type: string
+    description: "Why the run stopped: the files whose change is more than formatting (a refactor); empty when it was formatting only."
+    value: "{{ steps.format_proof.output.reason if steps.format_proof.output and steps.format_proof.output.status == 'fail' else '' }}"
+  merged_commit:
+    type: string
+    description: The commit the run merged into the local base branch (merge local). Empty when nothing was merged.
+    value: "{{ run.local_merge.commit if run.local_merge else '' }}"
+  issues:
+    type: array
+    description: "The issues the run implemented (number, url, title)."
+    value: "{{ run.issues | to_json }}"

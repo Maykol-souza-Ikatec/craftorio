@@ -180,9 +180,11 @@
   // Whether the core measures the file at `file` (by its extension)
   const measures = (file) => MEASURED.test(String(file || ''));
 
+  // `parse` (Node only) is also the format-only proof's parser (packages/engine/engine/format-only.js, #282)
   const api = {
     measures,
     measureSource,
+    parse,
   };
   if (node) module.exports = api;
   else root.CodeComplexity = api;

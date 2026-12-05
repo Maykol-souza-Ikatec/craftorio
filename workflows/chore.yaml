@@ -1,0 +1,444 @@
+# =============================================================================
+# Workflow: Chore (#282)
+# Small maintenance (a dependency bump, a config or build tweak, a rename) without the feature workflow's
+# acceptance tests, screenshots, visual baselines and several reviews (#276, #148). A cheap model by default:
+# every agent runs Sonnet. Orchestrator AI (#97): on Codex, every Claude model is replaced by its counterpart
+# (packages/shared/orchestrator-models.js).
+#   develop ─► rule_check ─► secret_scan ─► dependency_check ─┬─ production code: code_review ─┐
+#                                                             └─ otherwise ───────────────────┴─► suite ─┬─ Local:  merge: local ─► push_main ─► end
+#                                                                                                        └─ Remote: ci (PR + CI) ─► pr_monitor ─► end
+#   - develop (the developer, Sonnet): the change and the tests it needs; it says whether the change touches
+#     production code (`touches_production`): build files, configs, docs and tests alone skip the review.
+#   - rule_check (no agent, #50), secret_scan (no agent, #49), dependency_check (no agent, #166): as fix.yaml's
+#     (fragments/check-pipeline.yaml, secret-scan-pipeline.yaml, dependency-check-pipeline.yaml).
+#   - code_review (Sonnet): only for a change of production code (fragments/dev-pipeline.yaml).
+#   - suite: the affected tests (fragments/dev-pipeline.yaml); no final verifier.
+#   - Local mode: merged into the local base (resolve_merge / merge_blocked on a conflict), then push_main
+#     pushes it (no agent, #861). Remote and Fork + PR modes: fragments/pr-pipeline.yaml.
+# =============================================================================
+apiVersion: craftorio/v1
+kind: Workflow
+
+metadata:
+  name: chore
+  version: 0.1.0
+  description: "Small maintenance with few steps and a cheap model: develop, the rule checks, a review only when production code changes, the test suite. Local mode: merged into the local base branch, then pushed (push main). Remote mode: a pull request and its CI."
+  tags: [chore, maintenance, local, remote, worktree]
+  category: build
+
+inputs:
+  task:
+    label: "Task"
+    type: string
+    required: true
+    description: The maintenance to do.
+  issue:
+    label: "Issue"
+    type: string
+    default: ""
+    description: "URL of the issue this run implements (set by the Backlog screen)."
+  issues:
+    label: "Issues"
+    type: array
+    default: []
+    description: "URLs of the issues this run implements together, in one branch (set by the Backlog screen; one per line)."
+  repo_path:
+    label: "Repository"
+    type: string
+    required: true
+    description: Local repository path (a git repository).
+  base_branch:
+    label: "Base branch"
+    type: string
+    default: main
+    description: The branch the work starts from and lands on.
+  mode:
+    label: "Mode"
+    group: How it runs
+    project: true
+    type: string
+    enum: [local, remote, fork]
+    default: local
+    options: { local: "Local", remote: "Remote (pull request)", fork: "Fork + PR" }
+    description: "Local: merged into the local base branch, then the run pushes it (push main). Remote: the run pushes its branch, opens a pull request and waits for its CI; the team merges it on the platform. Fork + PR (no push access to the original): the run pushes its branch to your fork (origin) and opens the pull request against the original (upstream); the maintainers merge it."
+  # #184: what the project's CI runs on; none or release: a Remote / Fork + PR run opens the pull request with no CI wait (pr_open)
+  ci:
+    label: "CI on pull requests"
+    group: How it runs
+    project: true
+    type: string
+    enum: [pr+release, release, none]
+    default: pr+release
+    options: { "pr+release": "Runs on pull requests", release: "Main and tags only", none: "No CI" }
+    show_if: "mode != 'local'"
+    description: "Runs on pull requests: the run waits for the pull request's checks. Main and tags only, or No CI: the run opens the pull request, says it was not tested on CI and hands it over with no wait."
+  # #738 Fork + PR / #807 stacked Remote: set by the roadmap
+  parent_branch:
+    label: "Parent branch"
+    group: How it runs
+    type: string
+    default: ""
+    show_if: "mode != 'local'"
+    description: "Fork + PR: the branch on your fork this run starts from (the earlier item of a split implementation). Remote (#807, a stacked roadmap stage): the previous stage's branch, also the pull request's base. Empty: the default branch."
+  depends_on:
+    label: "Depends on"
+    group: How it runs
+    type: string
+    default: ""
+    show_if: "mode == 'fork'"
+    description: "Fork + PR: the earlier pull request this one depends on (e.g. #12), written in the pull request's body."
+  parent_pr:
+    label: "Parent pull request"
+    group: How it runs
+    type: string
+    default: ""
+    show_if: "mode != 'local'"
+    description: "Fork + PR: the URL of the earlier pull request to wait for. The pull request opens once it merged upstream, rebased onto the synced default branch. Remote (#807, stacked): the pull request this one builds on; it opens at once and moves to the default branch when that one merges."
+  git_platform:
+    label: "Git platform"
+    group: How it runs
+    project: true
+    type: string
+    enum: [gh, gl]
+    default: gh
+    options: { gh: GitHub, gl: GitLab }
+    show_if: "mode != 'local'"
+    description: "Where Remote and Fork + PR modes open the pull request (merge request on GitLab)."
+  test_command:
+    type: string
+    default: ""
+    label: Test command
+    group: Tests
+    project: true
+    description: "The project's whole-suite command (e.g. npm test, cargo test). Empty: found from the project's files (package.json, go.mod, Cargo.toml, pom.xml, build.gradle, *.csproj, pyproject.toml)."
+  check_command:
+    type: string
+    default: ""
+    label: Check command
+    group: Checks
+    project: true
+    description: "The project's fast rule checks (lint, types...) the orchestrator runs after each developer commit; failures go back to the developer. Empty: the project's `check` script (npm run check), else the linter and the type checker the project itself configures and has installed (only what the change added goes back); a project with none skips the step. off: no checks."
+  secret_scan:
+    type: string
+    enum: ["on", "off"]
+    default: "on"
+    label: Secret scan
+    group: Checks
+    project: true
+    label_key: workflow_texts.feature_secret_scan_label
+    help_key: workflow_texts.feature_secret_scan_desc
+    options_key: workflow_texts.feature_secret_scan_opt
+    options: { "on": "On", "off": "Off" }
+    description: "Before the code review, gitleaks looks for secrets in the commits of the run (no agent). On: a finding goes back to the developer, at most twice, then to you; nothing is merged or pushed while it is open. Without gitleaks installed the run goes on and says that secrets were not scanned. Off: for a project that has its own scan."
+  no_tests:
+    type: string
+    enum: [continue, ask]
+    default: continue
+    label: A project with no tests
+    group: Tests
+    project: true
+    options: { continue: Continue, ask: Ask }
+    description: "When the project has no test command and no test file. Continue: the run goes on, reported as not tested because the project has no tests. Ask: the verify_failed gate waits for you."
+
+providers:
+  claude:
+    type: claude-code
+    command: claude
+    args: ["-p", "--output-format", "stream-json", "--verbose", "--model", "{{ model }}"]
+    effort_args: ["--effort", "{{ effort }}"]
+    resume_args: ["--resume", "{{ session_id }}"]
+    skill_args: ["--add-dir", "{{ skill_dir }}"]
+
+x-tools:
+  toolchains: &toolchains [bash:git, bash:npm, bash:npx, bash:node, bash:pnpm, bash:yarn, bash:python, bash:python3, bash:py, bash:pip, bash:pytest, bash:go, bash:mvn, bash:gradle, bash:dotnet, bash:cargo]
+  vcs: &vcs [bash:git, bash:gh, bash:glab]
+
+defaults:
+  fresh_after_idle: 55m
+  working_dir: "{{ worktree_dir }}"
+  timeout: 30m
+  max_context: 150k
+  retry:
+    max_attempts: 2
+    backoff: exponential
+    initial_delay: 10s
+
+orchestrator:
+  provider: claude
+  model: claude-sonnet-5-5
+  worktree:
+    repo: "{{ inputs.repo_path }}"
+    base: "{{ inputs.base_branch }}"
+    remote: "{{ inputs.mode != 'local' }}"
+    fork: "{{ inputs.mode == 'fork' }}"
+  supervisor:
+    enabled: true
+    on_call: true
+    max_interventions: 2
+    max_cost_usd: 2
+  limits:
+    max_total_duration: 4h
+    max_total_cost_usd: 20
+
+# #282: a cheap model by default, Sonnet for every agent (no test writer, no verifier)
+agents:
+  developer:
+    provider: claude
+    model: claude-sonnet-5-5
+    effort: medium
+    session: persistent
+    capabilities: { tools: [*toolchains, edit, read, write], web: false }
+    protect_files:
+      - "docs/work/**"
+    skills: [secret-triage, commit-message]
+    system_prompt: |
+      You are the developer of a small maintenance change (a chore). Keep it small, follow the project's
+      conventions, run the focused tests it needs and commit on the run's branch. Never write under
+      docs/work/. Never push.
+      Answer `touches_production: true` when the change touches production code (what the project ships or
+      runs), false when it only touches build files, configs, dependencies' versions, docs or tests: a change
+      of production code gets a code review.
+      Commit messages are Conventional Commits (commit-message skill), unless the project keeps its own
+      convention: this run's start with `{{ commit_prefix('chore') }}`, e.g.
+      `{{ commit_prefix('chore') }}: <imperative subject> (#<n>)`.
+  reviewer:
+    provider: claude
+    model: claude-sonnet-5-5
+    effort: medium
+    session: persistent
+    capabilities: { tools: [read, bash:git], web: false }
+    skills: [code-review]
+    system_prompt: |
+      You are the code reviewer. Follow the code-review skill; you change nothing. Read the project's
+      REVIEW.md (repository root) when it exists and apply its rules (#633).
+  ci_pusher:
+    provider: claude
+    model: claude-sonnet-5-5
+    session: handoff
+    capabilities: { tools: [read, *vcs], web: false }
+    skills: ["ci-pipeline-{{ inputs.git_platform }}"]
+    system_prompt: |
+      You are the CI Pusher. You push the branch, make sure a PR/MR is open and watch CI until it
+      passes. You do not fix code and you do not merge.
+
+steps:
+  # #282: dev-pipeline's develop, with the developer's word on production code (the review's condition)
+  - id: develop
+    fragment: dev-pipeline
+    agent: developer
+    output_schema:
+      type: object
+      required: [branch, summary, files_changed, touches_production]
+      properties:
+        branch:        { type: string }
+        summary:       { type: string }
+        files_changed: { type: array, items: { type: string } }
+        touches_production: { type: boolean, description: "true when the change touches production code; false for build files, configs, docs or tests only" }
+    transitions:
+      - when: "true"
+        goto: rule_check
+  - id: rule_check
+    fragment: check-pipeline
+    transitions:
+      - when: "output.status == 'fail' and output.failure_kind == 'environment'"
+        goto: check_environment
+      - when: "output.status == 'fail' and (vars.check_returns or 0) | int < 2"
+        goto: develop
+        set: { check_returns: "{{ (vars.check_returns or 0) | int + 1 }}" }
+      - when: "output.status == 'fail'"
+        goto: check_failed
+      - when: "true"
+        goto: secret_scan
+        set: { check_returns: "0" }
+  - id: secret_scan
+    fragment: secret-scan-pipeline
+    transitions:
+      - when: "output.status == 'error'"
+        goto: secret_scan_error
+      - when: "output.status == 'fail' and (vars.secret_returns or 0) | int < 2"
+        goto: develop
+        set: { secret_returns: "{{ (vars.secret_returns or 0) | int + 1 }}" }
+      - when: "output.status == 'fail'"
+        goto: secret_found
+      - when: "true"
+        goto: dependency_check
+        set: { secret_returns: "0" }
+  # #282: the review only for a change of production code; otherwise straight to the suite
+  - id: dependency_check
+    fragment: dependency-check-pipeline
+    from: develop
+    transitions:
+      - when: "output.status == 'fail' and (vars.dependency_returns or 0) | int < 1"
+        goto: develop
+        set: { dependency_returns: "{{ (vars.dependency_returns or 0) | int + 1 }}" }
+      - when: "output.status == 'fail'"
+        goto: dependency_found
+      - when: "output.status == 'gate'"
+        goto: dependency_gate
+        set: { dependency_returns: "0" }
+      - when: "steps.develop.output.touches_production"
+        goto: code_review
+        set: { dependency_returns: "0" }
+      - when: "true"
+        goto: suite
+        set: { dependency_returns: "0" }
+
+  - id: dependency_found
+    fragment: dependency-check-pipeline
+    transitions:
+      - when: "choice == 'stop'"
+        goto: end
+        status: failed
+      - when: "true"
+        goto: develop
+        set: { dependency_returns: "0" }
+        max_visits: 3
+        on_exhausted: end
+        status: failed
+
+  - id: dependency_gate
+    fragment: dependency-check-pipeline
+    transitions:
+      - when: "choice == 'refuse'"
+        goto: develop
+      - when: "steps.develop.output.touches_production"
+        goto: code_review
+      - when: "true"
+        goto: suite
+
+  - id: secret_found
+    fragment: secret-scan-pipeline
+    transitions:
+      - when: "choice == 'stop'"
+        goto: end
+        status: failed
+      - when: "choice == 'rescan'"
+        goto: secret_scan
+      - when: "true"
+        goto: develop
+        set: { secret_returns: "0" }
+        max_visits: 3
+        on_exhausted: end
+        status: failed
+
+  - id: secret_scan_error
+    fragment: secret-scan-pipeline
+  - id: code_review
+    fragment: dev-pipeline
+    agent: reviewer
+    transitions:
+      - when: "output.approved and not ((output.security_findings or []) | security_blockers | length)"
+        goto: suite
+      - when: "true"
+        goto: develop
+        max_visits: 2
+        on_exhausted: verify_failed
+  - id: suite
+    fragment: dev-pipeline
+    command: "{{ inputs.test_command }}"
+    transitions:
+      - when: "output.status == 'fail' and output.failure_kind == 'environment'"
+        goto: check_environment
+      - when: "output.status == 'blocked' or (output.status == 'not_run' and not output.no_command and inputs.no_tests == 'ask')"
+        goto: verify_failed
+      - when: "output.status not in ['pass', 'not_run']"
+        goto: develop
+        max_visits: 2
+        on_exhausted: verify_failed
+      - when: "inputs.mode != 'local' and inputs.ci != 'pr+release'"
+        goto: pr_open
+        set: { tested: "{{ ('no test command' if output.no_command else 'no tests') if output.status == 'not_run' else '' }}" }
+      - when: "inputs.mode != 'local'"
+        goto: ci
+        set: { tested: "{{ ('no test command' if output.no_command else 'no tests') if output.status == 'not_run' else '' }}" }
+      - when: "true"
+        merge: local
+        goto: push_main
+        on_error: resolve_merge
+        set: { tested: "{{ ('no test command' if output.no_command else 'no tests') if output.status == 'not_run' else '' }}" }
+  - id: verify_failed
+    fragment: dev-pipeline
+    transitions:
+      - when: "approved and inputs.mode != 'local' and inputs.ci != 'pr+release'"
+        goto: pr_open
+      - when: "approved and inputs.mode != 'local'"
+        goto: ci
+      - when: "approved"
+        merge: local
+        goto: push_main
+        on_error: resolve_merge
+      - when: "rejected"
+        goto: end
+        status: failed
+
+  - id: check_failed
+    fragment: check-pipeline
+    choices:
+      - { id: continue, label: "Continue to the review anyway", label_key: engine.check_failed_continue, help: "The review and the suite run; the change is reported as not passing the rule checks.", help_key: engine.check_failed_continue_help }
+      - { id: stop,     label: "Stop the run as failed (branch kept to resume)", label_key: engine.merge_blocked_stop, help: "Ends the run as failed; nothing is merged and its branch keeps the work to resume it.", help_key: engine.merge_blocked_stop_help }
+    transitions:
+      - when: "choice == 'stop'"
+        goto: end
+        status: failed
+      - when: "true"
+        goto: secret_scan
+        set: { check_returns: "0" }
+
+  - id: check_environment
+    fragment: check-pipeline
+
+  # ============================ LOCAL MODE ===================================
+  - id: resolve_merge
+    fragment: local-merge-pipeline
+    agent: developer
+  - id: merge_blocked
+    fragment: local-merge-pipeline
+  - id: push_main
+    fragment: local-merge-pipeline
+
+  # ============================ REMOTE MODE ==================================
+  - id: ci
+    fragment: pr-pipeline
+    agent: ci_pusher
+  - id: ci_failed
+    fragment: pr-pipeline
+  - id: pr_monitor
+    fragment: pr-pipeline
+  - id: pr_open
+    fragment: pr-pipeline
+    agent: ci_pusher
+  - id: stack_follow
+    fragment: pr-pipeline
+    agent: ci_pusher
+
+groups:
+  - name: Develop
+    steps: [develop, rule_check, secret_scan, secret_found, secret_scan_error, dependency_check, dependency_found, dependency_gate]
+  - name: Review
+    steps: [code_review]
+  - name: Validate
+    steps: [suite, check_failed, check_environment, verify_failed]
+  - name: Merge
+    steps: [resolve_merge, merge_blocked, push_main, ci, ci_failed, pr_open, stack_follow, pr_monitor]
+
+outputs:
+  branch:
+    type: string
+    description: The branch the developer worked on.
+    value: "{{ steps.develop.output.branch }}"
+  merged_commit:
+    type: string
+    description: The commit the run merged into the local base branch (merge local). Empty when nothing was merged.
+    value: "{{ run.local_merge.commit if run.local_merge else '' }}"
+  issues:
+    type: array
+    description: "The issues the run implemented (number, url, title)."
+    value: "{{ run.issues | to_json }}"
+  pr_url:
+    type: string
+    description: The PR/MR the remote mode opened; empty in local mode.
+    value: "{{ steps.ci.output.pr_url if steps.ci.output and steps.ci.output.pr_url else '' }}"
+  reviewed:
+    type: string
+    description: "Whether the change was reviewed: only a change of production code is (#282)."
+    value: "{{ 'yes' if steps.code_review.output else 'no: no production code changed' }}"

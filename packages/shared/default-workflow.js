@@ -178,10 +178,9 @@
   const typeOfKind = (kind) => (kind === 'feature' ? 'feat' : KINDS.includes(kind) ? kind : null);
   // #278: a kind's bundled workflow when it is not named after the kind (style and chore: light workflows of their own)
   const KIND_DEFAULTS = { build: 'deps', docs: 'write-doc' };
-  // #278: the kinds whose entry carries the picks' local | remote | fork `mode` (#284: deps also takes a `mode`, a
-  // `project: true` input resolved from the project's run defaults, project-run-defaults.js)
-  const MODE_KINDS = ['feature', 'fix', 'refactor'];
-  // #278: the kind a kind whose workflow is not installed runs instead
+  // #278: the kinds whose entry carries the picks' local | remote | fork `mode` (#282: chore too; #284: deps also
+  // takes a `mode`, a `project: true` input resolved from the project's run defaults, project-run-defaults.js)
+  const MODE_KINDS = ['chore', 'feature', 'fix', 'refactor'];  // #278: the kind a kind whose workflow is not installed runs instead
   const fallbackKind = (kind) => (kind === 'revert' ? 'fix' : 'feature');
   // the Workflows screen's Plan & Design section: never a development default
   const PLANNING = ['plan'];
@@ -234,8 +233,8 @@
   }
 
   // #291: the issue types in IssueTypes.ISSUE_TYPES's order (written out here: the browser loads issue-types.js after
-  // this file), each with its kind's bundled workflow (KIND_DEFAULTS); perf, style, test, deps, ci, chore and revert
-  // are not bundled yet
+  // this file), each with its kind's bundled workflow (KIND_DEFAULTS); perf, test, deps, ci and revert are not
+  // bundled yet (#282: style and chore are, workflows/style.yaml and workflows/chore.yaml)
   const TYPE_DEFAULTS = Object.freeze(Object.fromEntries(
     ['feat', 'fix', 'perf', 'refactor', 'style', 'test', 'docs', 'build', 'ci', 'chore', 'revert']
       .map((type) => [type, KIND_DEFAULTS[kindOfType(type)] || kindOfType(type)]),
