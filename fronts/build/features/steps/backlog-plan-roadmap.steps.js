@@ -81,6 +81,15 @@ Then('the Assign dialog marks the workflow {string} as awaiting acceptance', asy
   await expect(marker).toContainText(/accept/i);
 });
 
+// #278: the owner changes the workflow the issue's type chose (the select labelled "Workflow", exists); a name, a
+// title or a file of workflows/ (features/support/workflows.js)
+When('I choose the workflow {string} in the Assign dialog', async ({ e2e }, title) => {
+  const select = assignDialog(e2e.window).getByRole('combobox', { name: 'Workflow', exact: true });
+  await expect(select).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await select.selectOption(workflows.fileOf(title));
+  await expect(select).toHaveValue(workflows.fileOf(title));
+});
+
 Then('the Assign dialog does not have the workflow {string} chosen', async ({ e2e }, name) => {
   const select = assignDialog(e2e.window).getByRole('combobox', { name: 'Workflow', exact: true });
   await expect(select).toHaveValue(/\S/, { timeout: LOAD_TIMEOUT });

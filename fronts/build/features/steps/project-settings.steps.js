@@ -36,6 +36,7 @@
 const { expect } = require('@playwright/test');
 const { Then, When } = require('../../../../features/steps/fixtures');
 const { projectSettings, revealInProjectSettings } = require('../../../../features/support/project-page');
+const { fileOf } = require('../../../../features/support/workflows');
 
 const LOAD_TIMEOUT = 30000;
 const visible = (locator) => locator.filter({ visible: true });
@@ -178,6 +179,30 @@ Then('the project settings have no unsaved changes', async ({ e2e }) => {
     await expect.poll(() => tile.evaluate(isPicked), { message: `"${label}" is no longer picked for "${kind}"` }).toBe(false);
     if (before) await expect.poll(() => choice(workflowRow(page, kind), before).evaluate(isPicked), { message: `"${before}" is picked again for "${kind}"` }).toBe(true);
   }
+});
+
+// #278 (NEW): the Workflows section lists the 11 issue types (packages/shared/issue-types.js ISSUE_TYPES), each a
+// row data-testid="project-settings-kind-<type>" naming the type and holding one combobox (a select whose option
+// values are workflow files) set to the workflow that type runs for this project: the project's own choice, else the
+// manifest's `kinds`, else the bundled default; a type whose workflow is not installed shows the one it falls back to
+// (feature, revert → fix). A table | type | workflow | (a workflow by its file, name or title).
+const ISSUE_TYPES = ['feat', 'fix', 'perf', 'refactor', 'style', 'test', 'docs', 'build', 'ci', 'chore', 'revert'];
+const typeRow = (page, type) => settings(page).getByTestId(`project-settings-kind-${type}`);
+Then("the project settings' Workflows section lists each issue type with its workflow", async ({ e2e }, table) => {
+  const page = e2e.window;
+  for (const type of ISSUE_TYPES) {
+    await expect(typeRow(page, type), `the Workflows row of the issue type "${type}"`).toBeVisible({ timeout: LOAD_TIMEOUT });
+    await expect(typeRow(page, type)).toContainText(type, { ignoreCase: true });
+  }
+  for (const { type, workflow } of table.hashes()) {
+    await expect(typeRow(page, type).getByRole('combobox').first(), `the workflow of the issue type "${type}"`).toHaveValue(fileOf(workflow), { timeout: LOAD_TIMEOUT });
+  }
+});
+
+When('I choose the workflow {string} for the issue type {string} in the project settings', async ({ e2e }, workflow, type) => {
+  const select = typeRow(e2e.window, type).getByRole('combobox').first();
+  await expect(select).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await select.selectOption(fileOf(workflow));
 });
 
 When("I discard the project settings' changes", async ({ e2e }) => {

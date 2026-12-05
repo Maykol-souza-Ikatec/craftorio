@@ -38,6 +38,12 @@ Given('the backlog has the open issues {string} and {string}', async ({ e2e }, a
   addIssues(e2e, [{ title: a }, { title: b }]);
 });
 
+// #278: two open issues, each labelled with its type ("type:docs", "type:perf"; packages/shared/issue-types.js)
+Given('the backlog has the open issue {string} of type {string} and the open issue {string} of type {string}', async ({ e2e }, a, typeA, b, typeB) => {
+  const label = (type) => [{ name: `type:${type}`, color: '#c5def5' }];
+  addIssues(e2e, [{ title: a, labels: label(typeA) }, { title: b, labels: label(typeB) }]);
+});
+
 Given('the backlog has the archived issue {string}', async ({ e2e }, title) => {
   addIssues(e2e, [{ title, state: 'closed', labels: [{ name: 'archived', color: '#ededed' }] }]);
 });

@@ -121,7 +121,14 @@ Feature: Projects, a screen of the menu with a page per project
   # a switch not offered, the public-repository warning: no existing phrase says them) and +3 existing definitions
   # this suite did not use yet (from: a switch shown turned on/off, turn on a switch, save the settings, reload
   # the app; the reload is what proves the switch was saved). Scenarios stay 8: this scenario was extended, none added.
-  @issue-741 @issue-267 @issue-290
+  # #278: the Workflows section also lists the 11 issue types, each with the workflow it runs (the demo project
+  # sets none and its repository has no manifest, so the bundled defaults): feat → feature, fix → fix, refactor →
+  # refactor, docs → write-doc; perf's bundled perf workflow is not installed, so it shows its fallback feature,
+  # and revert's shows fix. A type's workflow is editable there, an unsaved change until Save, which Discard puts back.
+  # Assumption: the type list sits next to the kind rows (Feature, Fix, Release, CI keep their tiles).
+  # Budget (e2e-suites.json, build/projects): stepDefinitions raised 75 -> 77 for #278: +2 new phrases (the types'
+  # list with their workflows, choosing a type's workflow); the kind rows' tile steps do not fit a per-type select.
+  @issue-741 @issue-267 @issue-290 @issue-278
   Scenario: Edit on a project card opens the project's settings in sections, and a workflow picked there stays unsaved until Discard puts it back, and documents kept in another project's repository can be pushed automatically
     Given the app is open
     And the workspace has a second project "team-docs" whose repository is public
@@ -138,6 +145,21 @@ Feature: Projects, a screen of the menu with a page per project
     And the project settings' save bar lists the unsaved change "Feature"
     When I discard the project settings' changes
     Then the project settings have no unsaved changes
+    And the project settings' Workflows section lists each issue type with its workflow
+      | type     | workflow  |
+      | feat     | feature   |
+      | fix      | fix       |
+      | refactor | refactor  |
+      | docs     | write-doc |
+      | perf     | feature   |
+      | revert   | fix       |
+    When I choose the workflow "Fix" for the issue type "docs" in the project settings
+    Then the project settings' save bar lists the unsaved change "docs"
+    When I discard the project settings' changes
+    Then the project settings have no unsaved changes
+    And the project settings' Workflows section lists each issue type with its workflow
+      | type | workflow  |
+      | docs | write-doc |
     When I open the "Documents" section of the project settings
     Then the project settings do not offer "Commit and push automatically"
     When I keep the project's documents in the repository of "team-docs"

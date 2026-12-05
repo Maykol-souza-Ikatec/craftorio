@@ -710,6 +710,18 @@ Then('the Workflow band of the roadmap item {string} names the workflow {string}
   await expect(groupOf(e2e.window, title).getByTestId('roadmap-workflow-name')).toHaveText(new RegExp(`^${escapeRe(name)}$`, 'i'), { timeout: LOAD_TIMEOUT });
 });
 
+// #278 (NEW): an item whose issue type has no installed workflow runs the fallback one (feature; revert → fix) and
+// says so in its row: data-testid="backlog-item-workflow-fallback", naming the type and the workflow it runs instead
+// (the why: that type's workflow is not installed)
+Then('the roadmap item {string} says its type {string} has no installed workflow, so it runs {string}', async ({ e2e }, title, type, name) => {
+  const item = await openRow(roadmapItem(e2e.window, title), LOAD_TIMEOUT);
+  const note = item.getByTestId('backlog-item-workflow-fallback');
+  await expect(note).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(note).toContainText(type, { ignoreCase: true });
+  await expect(note).toContainText(name, { ignoreCase: true });
+  await expect(note).toContainText(/install/i);
+});
+
 Then('the roadmap item {string} is in {string} mode', async ({ e2e }, title, label) => {
   await expect(modeButton(e2e.window, title, label)).toHaveAttribute('aria-pressed', 'true', { timeout: LOAD_TIMEOUT });
   for (const other of Object.keys(MODES).filter((x) => x !== label)) {
