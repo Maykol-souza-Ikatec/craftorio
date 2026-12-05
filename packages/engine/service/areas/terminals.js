@@ -135,6 +135,8 @@ module.exports = (ctx) => {
     // #465: a deterministic step's log (`path` in the run's logs/) or the base check's (`projectId`),
     // followed in this process as it grows; read-only like a live session
     if (kind === 'log' || kind === 'base-check') {
+      // #275: a base-check terminal names the project it follows: say so when it is missing
+      if (kind === 'base-check') requireId(opts.projectId ?? sessionId, 'project id');
       const target = ctx.logTarget(kind === 'log' ? { runId, logPath: opts.path ?? sessionId } : { projectId: opts.projectId ?? sessionId });
       return terminals.openVirtual({ title: target.title, start: (write) => followFile(target.file, write) });
     }

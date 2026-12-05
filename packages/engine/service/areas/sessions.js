@@ -68,6 +68,8 @@ module.exports = (ctx) => {
   function terminalSpec(runId, sessionId, mode) {
     // #465: a step's log (sessionId: its path in the run folder) or the base check's (sessionId: the project)
     if (mode === 'log' || mode === 'base-check') {
+      // #275: a base-check terminal names the project it follows: say so when it is missing
+      if (mode === 'base-check') requireId(sessionId, 'project id');
       const target = logTarget(mode === 'log' ? { runId, logPath: sessionId } : { projectId: sessionId });
       const tail = tailCommand(!!host.isPackaged, resolveCommand);
       return {
