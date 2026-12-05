@@ -289,7 +289,7 @@
     // #278: every kind has an entry now; only Feature / Fix are written as resolved, the other types' choices are kept
     const workflowKinds = { ...(project?.workflowKinds || {}), ...Object.fromEntries(TUNED_ENTRIES.map((k) => [k, kindEntry(project, manifest, k)])) };
     for (const [kind, e] of Object.entries(given || {})) {
-      if (!KIND_ENTRIES.includes(kind) || !label(e?.name)) continue;
+      if (!TUNED_ENTRIES.includes(kind) || !label(e?.name)) continue;
       workflowKinds[kind] = { name: label(e.name), inputs: { ...(workflowKinds[kind]?.inputs || {}), ...(e.inputs || {}) } };
     }
     return { workflowKinds, ...(label(given?.feature?.name) ? { defaultWorkflow: workflowKinds.feature.name } : {}) };
