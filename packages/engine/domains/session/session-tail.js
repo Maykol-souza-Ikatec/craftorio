@@ -129,6 +129,8 @@ function readNew() {
 
 out(dim(`Following ${file}\n`));
 readNew();
+// #275: a long history scrolls the header away: name the file again where the live part starts
+if (offset > 0) out(dim(`\nCaught up · following ${file}`));
 const timer = setInterval(readNew, 400);
 return () => clearInterval(timer);
 }

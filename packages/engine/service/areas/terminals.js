@@ -143,7 +143,9 @@ module.exports = (ctx) => {
     const spec = ctx.terminalSpec(runId, sessionId, kind === 'cli' ? 'cli' : 'live');
     if (kind !== 'cli') {
       // live: follow the log in this process (see packages/engine/domains/machine/terminals.js for why not a child process)
-      const [, runDir, id] = spec.args;
+      // #275: the run folder and the session id are the last two args: the native craftorio-tail
+      // binary takes no script argument before them (Node's session-tail.js does)
+      const [runDir, id] = spec.args.slice(-2);
       return terminals.openVirtual({ title: spec.title, start: (write) => followSession(runDir, id, write) });
     }
     return openProgram(spec, cols, rows);
