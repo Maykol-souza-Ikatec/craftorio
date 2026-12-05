@@ -516,6 +516,13 @@ function demoHealthOf(mode, ws, projectId) {
   if (mode === 'filed-closed') demoFiledClosed(ws, projectId);
 }
 
+// #290: the documents' project (created without a repository: createProject would clone it), public
+async function demoDocsRepo(ws, projects, project) {
+  const docs = await projects.createProject(ws.projects, { name: 'craftorio-docs', description: 'Documents of the demo project (simulated data)' });
+  projects.updateProject(ws.projects, docs.id, { repo: 'https://github.com/example/craftorio-docs', repoVisibility: { value: 'public', repo: 'example/craftorio-docs' } });
+  projects.updateProject(ws.projects, project.id, { docs: { mode: 'repo', project: docs.id, folder: 'intents', push: true } });
+}
+
 function seed({ appDir, args, projects, ws, project }) {
   demoLocalMerge(ws, project.id);
   demoRoadmap(ws, project.id, args.live, args.budget, args.roadmap);
@@ -530,6 +537,9 @@ function seed({ appDir, args, projects, ws, project }) {
     demoFork(ws, projects, project, { behind: args.mode === 'fork' ? 3 : 0 });
     return;
   }
+  // #290: --tab settings --mode docs-repo: the documents live in a second, public project (craftorio-docs,
+  // folder intents) with "Commit and push automatically" on: the Documents section shows the switch and its warning
+  if (args.tab === 'settings' && args.mode === 'docs-repo') return demoDocsRepo(ws, projects, project);
   // #729: --mode workflows gives the Overview's Workflows block the wizard's picks as cards
   if (!args.tab && args.mode === 'workflows') {
     projects.updateProject(ws.projects, project.id, {
@@ -744,7 +754,7 @@ async function afterOpen({ args, click, js, project }) {
 
 module.exports = {
   afterOpen,
-  modes: ['analyzing', 'security', 'security-empty', 'security-filed', 'security-first', 'security-fixed', 'security-large', 'security-missing', 'security-running', 'city', 'city-agents', 'city-issue', 'city-large', 'city-no-folder', 'city-release', 'city-stage', 'city-unmeasured', 'empty', 'error', 'facts-large', 'fork', 'fork-synced', 'large', 'lizard-hint', 'lizard-prompt', 'loading', 'map-refresh', 'never', 'next-steps', 'next-steps-deps', 'next-steps-deps-failed', 'next-steps-detected', 'next-steps-empty', 'next-steps-no-repo', 'no-folder', 'no-runs', 'not-git', 'po-queue', 'seeds', 'seeds-error', 'seeds-running', 'workflows'],
+  modes: ['analyzing', 'security', 'security-empty', 'security-filed', 'security-first', 'security-fixed', 'security-large', 'security-missing', 'security-running', 'city', 'city-agents', 'city-issue', 'city-large', 'city-no-folder', 'city-release', 'city-stage', 'city-unmeasured', 'docs-repo', 'empty', 'error', 'facts-large', 'fork', 'fork-synced', 'large', 'lizard-hint', 'lizard-prompt', 'loading', 'map-refresh', 'never', 'next-steps', 'next-steps-deps', 'next-steps-deps-failed', 'next-steps-detected', 'next-steps-empty', 'next-steps-no-repo', 'no-folder', 'no-runs', 'not-git', 'po-queue', 'seeds', 'seeds-error', 'seeds-running', 'workflows'],
   open,
   run: true,
   seed,
