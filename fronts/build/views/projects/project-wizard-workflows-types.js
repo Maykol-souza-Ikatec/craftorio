@@ -95,12 +95,16 @@
 
     // Finish's patch: each choice as its kind's workflowKinds entry (the engine's kindEntry / kindWorkflow reads it),
     // over the record's entries; a choice equal to the type's default (an adjustment to a workflow not installed yet)
-    // is not saved; feat / fix go through DefaultWorkflow.kindsPatch; nothing chosen, nothing saved (the defaults)
+    // is not saved unless the record or the manifest names another workflow for it (the owner's choice then wins);
+    // feat / fix go through DefaultWorkflow.kindsPatch; nothing chosen, nothing saved (the defaults)
     function patch(project) {
       const others = {};
       const given = {};
+      const recordRows = DW.typeRows({ ...stepProject(), ...(project || {}) }, cur().manifest, files());
+      const runsAlready = (type, e) => !Object.keys(e.inputs).length && e.name === DW.TYPE_DEFAULTS[type]
+        && recordRows.find((r) => r.type === type)?.name === e.name;
       for (const [type, e] of Object.entries(picked())) {
-        if (e.name === DW.TYPE_DEFAULTS[type] && !Object.keys(e.inputs).length) continue;
+        if (runsAlready(type, e)) continue;
         const kind = DW.typeKind(type);
         // the analysis's feat / fix adjustment (a mode) is already step 3's pick of that row (the project's workflows)
         if (kind && own()[type]) given[kind] = e;

@@ -32,7 +32,13 @@
   function rows(p, draft, workflows) {
     const restored = draft.restored ? { workflowKinds: null, defaultWorkflow: null } : {};
     const base = { ...p, ...restored };
-    return DW().typeRows({ ...base, workflowKinds: { ...(base.workflowKinds || {}), ...kindsOf(draft.types) } }, p.manifest, DW().workflowFiles(workflows));
+    const workflowKinds = { ...(base.workflowKinds || {}), ...kindsOf(draft.types) };
+    // a type's own default picked back drops its entry already (what Save does): the row reads "default" before Save
+    Object.entries(draft.types || {}).filter(([type, e]) => !DW().typeKind(type) && isTypeDefault(base, workflows, type, e)).forEach(([type]) => {
+      const kind = DW().kindOfType(type);
+      if (kind) delete workflowKinds[kind];
+    });
+    return DW().typeRows({ ...base, workflowKinds }, p.manifest, DW().workflowFiles(workflows));
   }
   const savedRows = (p, workflows) => DW().typeRows(p, p.manifest, DW().workflowFiles(workflows));
 
