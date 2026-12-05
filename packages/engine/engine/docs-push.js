@@ -7,12 +7,16 @@
 //   published (`files` repository-relative with `/`, `line` 1-based): 'home-folder' (a /home/<user>/ or
 //   /Users/<user>/ path), 'windows-user' (<drive>:\Users\<user>\) and 'token' (the token shapes of
 //   redact-baseline.js BASELINE, the one list; its `env-pair` left out: documents name variables like
-//   `NPM_TOKEN=<yours>` in prose). [] for clean files; a file that cannot be read is skipped.
+//   `NPM_TOKEN=<yours>` in prose; its `bearer` only with a digit in the value, not "Bearer authentication").
+//   [] for clean files; a file of the working tree that cannot be read is skipped.
 // - pushDocs(repoDir, { base, files, push }) → Promise<{ kind: 'push_docs', status, pushed, findings, reason,
 //   message }>, never throws, never forces (`git push origin <base>`):
 //   push false → 'waiting' (the commit waits for the owner's push); a content finding → 'blocked' (the
-//   message names each file:line); a non-fast-forward → 'rejected'; any other error (no remote, no network,
-//   no credentials) → 'failed'; else 'pushed'. The commit always stays in the local base.
+//   message names each file:line). The check covers `files` and every file changed by the commits of <base>
+//   origin lacks, read from refs/heads/<base> (an unreadable file is a finding); a non-fast-forward →
+//   'rejected', a refusal of the remote ([remote rejected], a hook) → 'rejected' with the remote's words; any
+//   other error (no remote, no network, no credentials) → 'failed'; else 'pushed'. The commit always stays in
+//   the local base.
 'use strict';
 
 const fs = require('fs');
@@ -24,43 +28,82 @@ const PUSH_TIMEOUT_MS = 120e3;
 const RULES = [
   { rule: 'home-folder', re: /(?:^|[^\w.-])\/(?:home|Users)\/[^/\s]+\//g },
   { rule: 'windows-user', re: /\b[A-Za-z]:[\\/]+Users[\\/]+[^\\/\s]+[\\/]/gi },
-  ...BASELINE.filter((b) => b.name !== 'env-pair').map((b) => ({ rule: 'token', re: b.re })),
+  ...BASELINE.filter((b) => b.name !== 'env-pair' && b.name !== 'bearer').map((b) => ({ rule: 'token', re: b.re })),
+  // BASELINE's bearer with a digit in the value: prose ("Bearer authentication") is no token
+  { rule: 'token', re: /\bBearer\s+(?=[^\s"'\\]*\d)[^\s"'\\]{8,}/gi },
 ];
+
+// the findings of one file's text (an image, with a NUL byte, has no text to check)
+function textFindings(file, text) {
+  const findings = [];
+  if (text.includes('\u0000')) return findings;
+  text.split('\n').forEach((l, i) => {
+    const rules = new Set(RULES.filter(({ re }) => new RegExp(re.source, re.flags.replace('g', '')).test(l)).map((r) => r.rule));
+    for (const rule of rules) findings.push({ file: String(file), line: i + 1, rule });
+  });
+  return findings;
+}
 
 function safeContentFindings(repoDir, files) {
   const findings = [];
   for (const file of Array.isArray(files) ? files : []) {
     let text;
     try { text = fs.readFileSync(path.join(repoDir, ...String(file).split('/')), 'utf8'); } catch { continue; }
-    if (text.includes('\u0000')) continue; // an image: no text to check
-    text.split('\n').forEach((l, i) => {
-      const rules = new Set(RULES.filter(({ re }) => new RegExp(re.source, re.flags.replace('g', '')).test(l)).map((r) => r.rule));
-      for (const rule of rules) findings.push({ file: String(file), line: i + 1, rule });
-    });
+    findings.push(...textFindings(file, text));
+  }
+  return findings;
+}
+
+// The check of what the push publishes: `files` and every file the commits of <base> origin lacks changed
+// (all of the base's files without an origin/<base>), read from refs/heads/<base> (the base may not be checked
+// out in repoDir, mergeLocally moves it by update-ref). A deleted file publishes nothing; any other file that
+// cannot be read is a finding ('unreadable'), never skipped.
+async function commitFindings(repoDir, base, files) {
+  const ref = `refs/heads/${base}`;
+  const ahead = await git(['diff', '--name-only', '--diff-filter=d', `refs/remotes/origin/${base}`, ref, '--'], repoDir)
+    .catch(() => git(['ls-tree', '-r', '--name-only', ref], repoDir));
+  const all = [...new Set([...(Array.isArray(files) ? files : []).map(String), ...ahead.split('\n').map((l) => l.trim()).filter(Boolean)])];
+  const findings = [];
+  for (const file of all) {
+    let text;
+    try { text = await git(['show', `${ref}:${file}`], repoDir); } catch (e) {
+      if (/does not exist in|exists on disk, but not in/i.test(String(e.message))) continue;
+      findings.push({ file, line: 0, rule: 'unreadable' });
+      continue;
+    }
+    findings.push(...textFindings(file, text));
   }
   return findings;
 }
 
 const firstLine = (s) => String(s || '').split('\n').map((l) => l.trim()).find(Boolean) || '';
 
+// why git refused the push: a non-fast-forward (origin ahead) apart, the remote's own words (its `remote:` lines
+// and git's `! [remote rejected] … (reason)` line, e.g. a pre-receive hook or a protected branch)
+function refusal(said, base) {
+  if (/non-fast-forward|fetch first|\[rejected\]/i.test(said)) return `origin/${base} has commits the local ${base} lacks (non-fast-forward); never forced`;
+  const lines = said.split('\n').map((l) => l.trim());
+  const remote = lines.filter((l) => /^remote:/i.test(l)).map((l) => l.replace(/^remote:\s*/i, '')).filter(Boolean);
+  const bang = lines.find((l) => /^!\s*\[remote rejected\]/i.test(l));
+  return [bang ? bang.replace(/^!\s*/, '') : '', ...remote].filter(Boolean).join('; ') || 'the remote rejected the push';
+}
+
 /** @param {string} repoDir @param {{ base?: string, files?: string[], push?: boolean }} [opts] */
 async function pushDocs(repoDir, { base = '', files = [], push = false } = {}) {
   const out = (status, message, extra = {}) => ({ kind: 'push_docs', status, pushed: status === 'pushed', findings: [], reason: status === 'pushed' ? '' : message, message, ...extra });
   try {
     if (!push) return out('waiting', `The documents commit is in the local ${base}, waiting for the owner's push (Project Settings › Documents › Commit and push automatically is off).`);
-    const findings = safeContentFindings(repoDir, files);
+    const findings = await commitFindings(repoDir, base, files);
     if (findings.length) {
-      const where = findings.map((f) => `${f.file}:${f.line} (${f.rule})`).join(', ');
+      const where = findings.map((f) => (f.line ? `${f.file}:${f.line} (${f.rule})` : `${f.file} (${f.rule})`)).join(', ');
       return out('blocked', `Not pushed: the content check found what must not be published in ${where}. The commit stays in the local ${base}: fix it and push by hand.`, { findings });
     }
     try {
       await git(['push', 'origin', `refs/heads/${base}:refs/heads/${base}`], repoDir, { timeout: PUSH_TIMEOUT_MS, auth: true });
     } catch (e) {
       const said = String(e.message || e);
-      const rejected = /non-fast-forward|\[rejected\]|fetch first|\brejected\b/i.test(said);
-      const why = rejected
-        ? `origin/${base} has commits the local ${base} lacks (non-fast-forward); never forced`
-        : firstLine(said.replace(/^git push failed:\s*/, '')) || 'git push failed';
+      const rejected = /non-fast-forward|\[rejected\]|fetch first|\[remote rejected\]/i.test(said);
+      const why = rejected ? refusal(said, base) : firstLine(said.replace(/^git push failed:\s*/, '')) || 'git push failed';
       return out(rejected ? 'rejected' : 'failed', `Not pushed: ${why}. The commit stays in the local ${base}.`, { reason: why });
     }
     return out('pushed', `Pushed the documents repository's ${base} to origin.`);

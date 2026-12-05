@@ -34,7 +34,8 @@
 // - tableCell(value): one markdown table cell (whitespace joined, `|` escaped);
 // - progressRows(markdown): [{ index, cells }] of the plan's `## Progress` (`## Progresso`) table, its
 //   body rows only (index: 0-based line of the markdown);
-// - planBuilt(markdown): every Progress row done (`done` / `feito`), at least one row;
+// - rowDone(row) (#290): a progressRows row whose Status cell is `done` / `feito`;
+// - planBuilt(markdown): every Progress row done (rowDone), at least one row;
 // - planStatus(markdown): the plan's effective status, `built` when planBuilt, else its front matter's
 //   `status` without an inline `# comment` ('' without one);
 // - issueRef(value) (#12): an `issue:` front matter value (quotes dropped) → { text, repo, number, epic:
@@ -403,9 +404,12 @@
     return table ? table.body.map((index) => ({ index, cells: cellsOf(rows[index]) })) : [];
   }
 
+  // #290 a Progress row (progressRows) whose Status cell says done (`done` / `feito`)
+  const rowDone = (row) => DONE.includes(String((row && row.cells && row.cells[1]) || '').toLowerCase());
+
   function planBuilt(markdown) {
     const rows = progressRows(markdown);
-    return rows.length > 0 && rows.every((r) => DONE.includes(String(r.cells[1] || '').toLowerCase()));
+    return rows.length > 0 && rows.every(rowDone);
   }
 
   function planStatus(markdown) {
@@ -521,6 +525,7 @@
     planStatus,
     progressRows,
     replaceLines,
+    rowDone,
     sections,
     selectionPayload,
     setFrontMatter,

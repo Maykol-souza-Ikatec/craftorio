@@ -101,8 +101,9 @@
       </div>`;
   }
 
-  // #290: the documents project's record says its repository is public
-  const publicRepo = (id) => !!id && (state.projects || []).find((x) => x.id === id)?.repoVisibility?.value === 'public';
+  // #290: the documents project's repository may be public: its record says neither private nor internal (an
+  // unknown visibility counts as public, #158)
+  const publicRepo = (id) => !!id && !['private', 'internal'].includes((state.projects || []).find((x) => x.id === id)?.repoVisibility?.value);
 
   // #290: the push switch and its warning follow the repository picked in #ps-docs
   function docsPushShown() {

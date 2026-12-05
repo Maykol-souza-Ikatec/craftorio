@@ -7,14 +7,16 @@
 // - newWorkItem(dir, name, day?) → the folder a new document of `name` goes to: an existing one of
 //   that name, else dated `day` (DocModel.itemFor; a Discovery card's write-doc run).
 // - findItemByIssue(dir, issue, folder?) (#290) → the item whose front matter (intent.md first, then its other
-//   .md files) lists the issue under `issues:` (an inline list) or `issue:`, else null (the chain of sdlc-record
-//   for an issue no plan path names, workflow.js).
+//   .md files) lists the issue under `issues:` (an inline or a block list) or `issue:`, else null (the chain of
+//   sdlc-record for an issue no plan path names, workflow.js); a local issue (L-12) never matches.
+// - listedIssues(text) (#290) → [{ repo, number }] a document's front matter lists (record-docs-step.js withStage).
 // @ts-check
 'use strict';
 
 const fs = require('fs');
 const path = require('path');
 const DocModel = require('@craftorio/shared/doc-model');
+const RoadmapModel = require('@craftorio/shared/roadmap-model');
 
 // #259 the documents folder relative to the repository: docs/work by default, `intents` for a separate
 // documents repository (packages/engine/domains/project/docs-location.js)
@@ -38,10 +40,12 @@ function newWorkItem(dir, name, day, folder = DOCS_FOLDER) {
   return DocModel.itemFor(workItemNames(dir, folder), name, day);
 }
 
-// #290 { repo, number } of a run's issue: a number, '#12', 'owner/repo#12', an issue URL or { number, url }
+// #290 { repo, number } of a run's issue: a number, '#12', 'owner/repo#12', an issue URL or { number, url };
+// null for a local issue (`local: true`, L-12: its own identity since #207, RoadmapModel.isLocalRef)
 /** @param {unknown} issue @returns {{ repo: string | null, number: number } | null} */
 function issueKey(issue) {
   if (issue && typeof issue === 'object') {
+    if (RoadmapModel.isLocalRef(issue)) return null;
     const o = /** @type {{ number?: unknown, url?: unknown }} */ (issue);
     const byUrl = o.url ? DocModel.issueRef(String(o.url)) : null;
     const number = Number(o.number ?? byUrl?.number);
@@ -52,12 +56,31 @@ function issueKey(issue) {
   return ref ? { repo: ref.repo || null, number: ref.number } : null;
 }
 
-// the refs an item document's front matter lists: `issues: [o/r#11, "#12"]` (an inline list) and `issue: "#40"`
+// the `- entry` lines of a YAML block list under `<key>:` (an empty value) in the front matter
+/** @param {string} text @param {string} key @returns {string[]} */
+function blockList(text, key) {
+  const rows = String(text || '').split('\n').map((l) => l.replace(/\r$/, ''));
+  if (rows[0]?.trim() !== '---') return [];
+  const at = rows.findIndex((l, i) => i > 0 && new RegExp(`^${key}:\\s*$`).test(l));
+  const end = rows.findIndex((l, i) => i > 0 && l.trim() === '---');
+  if (at < 0 || (end > 0 && at > end)) return [];
+  const out = [];
+  for (let i = at + 1; i < rows.length && i !== end; i += 1) {
+    const m = rows[i].match(/^\s*-\s+(.*)$/);
+    if (!m) break;
+    out.push(m[1]);
+  }
+  return out;
+}
+
+// the refs an item document's front matter lists: `issues: [o/r#11, "#12"]` (an inline list), `issues:` with
+// `- o/r#11` lines (a block list) and `issue: "#40"`
 /** @param {string} text @returns {{ repo: string | null, number: number }[]} */
 function listedIssues(text) {
   const fm = DocModel.frontMatter(text);
   const entries = [
     ...String(fm.issues || '').replace(/^\[|\]$/g, '').split(','),
+    ...blockList(text, 'issues'),
     ...(fm.issue ? [fm.issue] : []),
   ].map((s) => s.trim()).filter(Boolean);
   return entries.flatMap((e) => {
@@ -95,6 +118,7 @@ function findItemByIssue(dir, issue, folder = DOCS_FOLDER) {
 module.exports = {
   DOCS_FOLDER,
   findItemByIssue,
+  listedIssues,
   newWorkItem,
   workItemFolder,
   workItemNames,

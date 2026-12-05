@@ -45,6 +45,8 @@ const { render } = require('./templates');
 // stays unpushed and the run ends merged, the owner pushes it when they want (feature.yaml push_after_merge).
 // Plain functions, not methods: the push_base tests run runPushBaseStep on a run without them.
 const keepsMergeLocal = (step, ctx) => step.push !== undefined && /^(no|false|off)$/i.test(render(String(step.push), ctx).trim());
+// #290 its sibling for push_docs, off by default: only "yes" (true/on) pushes the documents repository
+const pushesOn = (step, ctx) => step.push !== undefined && /^(yes|true|on)$/i.test(render(String(step.push), ctx).trim());
 function keptLocal(run, step, output) {
   run.ctx.local_push = { pushed: false, target: null, how: null, reason: output.reason };
   run.emitEvent('action.executed', { command: 'push: local base', skipped: true, output: output.summary });
@@ -572,7 +574,7 @@ const methods = {
   async runPushDocsStep(step) {
     const wt = this.worktree;
     const nothing = (message, status = 'skipped') => ({ kind: 'push_docs', status, pushed: false, findings: [], reason: message, message });
-    const push = step.push !== undefined && /^(yes|true|on)$/i.test(render(String(step.push), this.ctx).trim());
+    const push = pushesOn(step, this.ctx);
     const files = this.ctx.steps?.[step.from || 'record']?.output?.files || [];
     let output;
     if (!String(this.ctx.inputs?.docs_repo || '').trim()) output = nothing('Nothing pushed: the documents live in the product repository, which the app never pushes.');

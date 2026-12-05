@@ -34,7 +34,7 @@ const fs = require('fs');
 const path = require('path');
 const DocModel = require('@craftorio/shared/doc-model');
 const { git, identityArgs } = require('./worktree');
-const { DOCS_FOLDER, workItemFolder } = require('./work-item');
+const { DOCS_FOLDER, listedIssues, workItemFolder } = require('./work-item');
 
 const SUITE = ['## Suite and tests', '## Suíte e testes'];
 const SHOTS = ['## Before and after screenshots', '## Screenshots de antes e depois'];
@@ -106,7 +106,7 @@ function stepRow(rows, numbers, column = -1) {
   const names = (value) => [...String(value ?? '').matchAll(/#(\d+)\b/g)].some((m) => numbers.has(Number(m[1])));
   const byIssue = rows.findIndex((r) => names(r.cells[0]) || (column > 0 && names(r.cells[column])));
   if (byIssue >= 0) return byIssue;
-  return rows.findIndex((r) => !['done', 'feito'].includes(String(r.cells[1] || '').toLowerCase()));
+  return rows.findIndex((r) => !DocModel.rowDone(r));
 }
 
 // #290 the initiative's lead file (intent.md / intent.pt-BR.md, an item whose front matter lists its issues):
@@ -116,8 +116,8 @@ const STAGES_AFTER_BUILDING = ['building', 'released'];
 function withStage(text, plan, w) {
   if (text === null || plan === null) return text;
   const fm = DocModel.frontMatter(text);
-  if (!fm.issues && !fm.issue) return text;
-  const done = DocModel.progressRows(plan).filter((r) => ['done', 'feito'].includes(String(r.cells[1] || '').toLowerCase())).map((r) => r.cells[0]);
+  if (!listedIssues(text).length) return text;
+  const done = DocModel.progressRows(plan).filter(DocModel.rowDone).map((r) => r.cells[0]);
   // quoted: a step's `#12` is no YAML comment
   const note = `"${cell(`${w.stepsDone}: ${done.join('; ') || w.none}`).replace(/"/g, "'")}"`;
   const stage = STAGES_AFTER_BUILDING.includes(String(fm.stage || '').trim()) ? {} : { stage: 'building' };
