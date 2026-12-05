@@ -99,6 +99,35 @@ test('#308 the manifest names a repository no workspace project has: missing, na
   assert.deepEqual([loc.missing, loc.missingRepo, loc.source, loc.repo === product.dir], [true, SLUG, 'manifest', false]);
 });
 
+for (const status of ['failed', 'cloning']) {
+  test(`#308 a documents project whose clone is ${status} holds no documents yet: the location stays missing`, (t) => {
+    const product = productRepo(t, `docs: { repo: ${SLUG}, folder: intents }`);
+    const docsRepo = docsRepoWithOrigin(t, HTTPS);
+    const dir = projectsDir(t, [{ id: 'app', name: 'App', folder: product.dir }, { id: 'cdocs', name: 'craftorio-docs', folder: docsRepo.dir, repo: HTTPS, status }]);
+    const loc = loadLocation().docsLocation(dir, 'app');
+    assert.deepEqual([loc.missing, loc.missingRepo, loc.repo, loc.docsProjectId], [true, SLUG, null, null]);
+  });
+}
+
+test('#308 the owner\'s explicit "this repository, docs/work" in Settings wins over the manifest', (t) => {
+  const product = productRepo(t, `docs: { repo: ${SLUG}, folder: intents }`);
+  const docsRepo = docsRepoWithOrigin(t, HTTPS);
+  const dir = projectsDir(t, [{ id: 'app', name: 'App', folder: product.dir }, { id: 'cdocs', name: 'craftorio-docs', folder: docsRepo.dir, repo: HTTPS }]);
+  const saved = projects.updateProject(dir, 'app', { docs: { mode: 'project', folder: 'docs/work', explicit: true } }).docs;
+  assert.deepEqual(saved, { mode: 'project', folder: 'docs/work', explicit: true });
+  const loc = loadLocation().docsLocation(dir, 'app');
+  assert.deepEqual([loc.source, loc.repo, loc.folder, loc.separate, !!loc.missing, loc.manifest], ['settings', product.dir, 'docs/work', false, false, true]);
+});
+
+test('#308 the same choice without explicit is no Settings choice: the manifest still decides', (t) => {
+  const product = productRepo(t, `docs: { repo: ${SLUG}, folder: intents }`);
+  const docsRepo = docsRepoWithOrigin(t, HTTPS);
+  const dir = projectsDir(t, [{ id: 'app', name: 'App', folder: product.dir }, { id: 'cdocs', name: 'craftorio-docs', folder: docsRepo.dir, repo: HTTPS }]);
+  projects.updateProject(dir, 'app', { docs: { mode: 'project', folder: 'docs/work' } });
+  const loc = loadLocation().docsLocation(dir, 'app');
+  assert.deepEqual([loc.source, loc.repo, loc.folder], ['manifest', docsRepo.dir, 'intents']);
+});
+
 test('#308 docs:list of a project whose documents repository is missing lists none of the product\'s docs/work items', (t) => {
   const product = productRepo(t, `docs: { repo: ${SLUG}, folder: intents }`);
   const dir = projectsDir(t, [{ id: 'app', name: 'App', folder: product.dir }]);

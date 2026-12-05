@@ -52,6 +52,9 @@ test('#308 a refused docs value is an error naming docs, and docs is null', () =
     'docs: [intents]',
     'docs: { folder: ../up }',
     'docs: { folder: /abs }',
+    'docs: { folder: .git }',
+    'docs: { folder: intents/.git/hooks }',
+    'docs: { folder: . }',
     'docs: { repo: craftorio-docs, folder: intents }',
     'docs: { repo: "https://evil.example/x/y; rm -rf", folder: intents }',
   ];

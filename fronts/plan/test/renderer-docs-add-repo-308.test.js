@@ -56,6 +56,11 @@ test('#308 documents in the project\'s own repository: no Add button', async () 
   assert.equal(shownMarkup(app).includes('data-testid="docs-add-repo"'), false);
 });
 
+test('#308 New item is hidden while the documents repository is missing, shown otherwise', async () => {
+  const hidden = async (location) => (await documents({ location: () => location })).el('#btn-docs-new').classList.contains('hidden');
+  assert.deepEqual([await hidden(MISSING), await hidden(FOUND), await hidden(HERE)], [true, false, false]);
+});
+
 test('#308 Add craftorio-docs creates the documents project from its repository and reloads the list', async () => {
   let made = false;
   const app = await documents({ location: () => (made ? FOUND : MISSING), create: async (data) => { made = true; return { id: 'craftorio-docs', name: data?.name, status: 'cloning' }; } });
@@ -65,6 +70,7 @@ test('#308 Add craftorio-docs creates the documents project from its repository 
   const creates = app.callsTo('createProject');
   assert.equal(creates.length, 1, 'one projects:create');
   assert.equal(String(creates[0][0]?.repo || '').includes(SLUG), true, `repo: ${creates[0][0]?.repo}`);
+  assert.equal(creates[0][0]?.checkAccess, true, 'the access is checked first, and an existing project is reused');
   assert.equal(app.callsTo('listDocItems').length > listsBefore, true, 'the list is asked again');
 });
 

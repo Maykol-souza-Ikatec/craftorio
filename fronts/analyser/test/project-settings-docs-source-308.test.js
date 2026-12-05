@@ -49,6 +49,28 @@ test('#308 a location from the manifest: Documents says "from the repository\'s 
   assert.deepEqual([shown(el), inDocuments(el), String(el?.textContent || '').includes('from the repository\'s manifest')], [true, true, true]);
 });
 
+test('#308 with a manifest location, choosing "this repository" and saving sends the explicit docs/work choice', async () => {
+  const page = await documents({ location: FROM_MANIFEST });
+  const select = page.$('#ps-docs');
+  assert.equal(!!select, true, 'the documents select exists');
+  assert.equal(/value="\."/.test(String(select.outerHTML || select.innerHTML || '')), true, 'the select offers "this repository" (.)');
+  select.value = '.';
+  page.$('[data-testid="project-settings-save"]').click();
+  await settle(20);
+  const sent = page.callsTo('updateProject');
+  const docs = sent[sent.length - 1]?.[1]?.docs || null;
+  assert.deepEqual([sent.length, docs?.mode, docs?.folder, docs?.explicit], [1, 'project', 'docs/work', true]);
+});
+
+test('#308 with a manifest location, leaving the select on "follow the manifest" saves no docs choice', async () => {
+  const page = await documents({ location: FROM_MANIFEST });
+  page.$('[data-testid="project-settings-save"]').click();
+  await settle(20);
+  const sent = page.callsTo('updateProject');
+  const docs = sent[sent.length - 1]?.[1]?.docs ?? null;
+  assert.deepEqual([sent.length, docs?.explicit === true, docs?.mode === 'repo' && !docs?.push], [1, false, false]);
+});
+
 test('#308 a location from the project\'s own setting: no manifest note', async () => {
   const page = await documents({ record: { ...APP, docs: { mode: 'repo', project: DOCS.id, folder: 'intents' } }, location: FROM_SETTINGS });
   assert.equal(shown(source(page)), false);
