@@ -29,7 +29,10 @@ const withoutUi = (map, ...fields) => Object.fromEntries(Object.entries(map || {
 // Nor a station's display (#166: the dependency steps pushed the list over MAX_CHARS again): the card's label of a
 // step the supervisor names by its id, as it already drops the agents' display; read_workflow has it.
 const CARD_ONLY = ['display', 'display_key', 'transitions'];
-const compactStep = (step) => Object.fromEntries(Object.entries(step || {}).filter(([k, v]) => !CARD_ONLY.includes(k) && v != null && v !== false && !(Array.isArray(v) && !v.length)));
+// Nor a step's type when it is the default `agent` (#279: the commit_check step pushed the list over MAX_CHARS again):
+// a step with no type reads as an agent step, as the engine reads it.
+const isDefault = (k, v) => k === 'type' && v === 'agent';
+const compactStep = (step) => Object.fromEntries(Object.entries(step || {}).filter(([k, v]) => !CARD_ONLY.includes(k) && !isDefault(k, v) && v != null && v !== false && !(Array.isArray(v) && !v.length)));
 
 /** The tools over a service ctx (packages/engine/service/index.js): [{ name, description, inputSchema, run(args) }]. */
 function supervisorTools(ctx) {
