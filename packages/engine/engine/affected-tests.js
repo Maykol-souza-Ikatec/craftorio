@@ -55,7 +55,8 @@ const isTest = (f) => TEST.test(f) && !/(^|\/)(node_modules|fixtures)\//.test(f)
 const isSlow = (f) => SLOW.test(f);
 
 function git(root, args) {
-  return execFileSync('git', withSafeGit(args), { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true, maxBuffer: 64e6 });
+  // core.quotePath=false: a non-ASCII file name comes back as it is, not quoted and escaped (#282)
+  return execFileSync('git', withSafeGit(['-c', 'core.quotePath=false', ...args]), { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true, maxBuffer: 64e6 });
 }
 const lines = (s) => String(s || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map(slash);
 

@@ -7,9 +7,10 @@
 //     added file, `after: null` a deleted one: both fail, a formatter neither adds nor deletes files)
 //     JavaScript and TypeScript (code-complexity's `measures`): both texts parsed (code-complexity's `parse`)
 //     and the trees compared without positions and raw text (quotes, semicolons, trailing commas and line
-//     breaks never reach the tree); `after` that no longer parses fails; `before` that never parsed falls
-//     back to the text rule. Any other file: the same text once line endings, repeated blanks, blanks at
-//     the line ends and empty lines are ignored.
+//     breaks never reach the tree); `after` that no longer parses fails; neither parsing (a TypeScript enum
+//     or namespace) compares the tokens without semicolons and trailing commas; only `before` failing falls
+//     back to the text rule. Any other file: the same text once line endings, repeated inner blanks, blanks
+//     at the line ends and empty lines are ignored (the leading indentation counts: Python, YAML).
 //     fail: `files` the files whose change is more than formatting (in input order), `reason` names them
 'use strict';
 
@@ -30,20 +31,36 @@ function tree(code, file) {
   }
 }
 
-// the text without what a formatter may change in a file that is not code
+// the text without what a formatter may change in a file that is not code; the leading indentation stays
+// (it is code in Python and YAML)
 const normalized = (text) => String(text).replace(/\r\n?/g, '\n').split('\n')
-  .map((line) => line.replace(/[ \t]+/g, ' ').trim())
-  .filter(Boolean)
+  .map((line) => {
+    const indent = /^[ \t]*/.exec(line)[0];
+    return indent + line.slice(indent.length).replace(/[ \t]+/g, ' ').trimEnd();
+  })
+  .filter((line) => line.trim())
   .join('\n');
+
+// string literals, words and single symbols: a script's tokens, whatever its blanks and line breaks
+const TOKEN = /'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`|[\w$]+|\S/g;
+const CLOSERS = new Set([')', ']', '}']);
+
+// the tokens of a script the parser refuses (TypeScript enum and namespace in Node's strip mode), without
+// semicolons and the trailing commas a formatter adds or removes
+function tokens(code) {
+  const list = (String(code).match(TOKEN) || []).filter((token) => token !== ';');
+  return list.filter((token, i) => !(token === ',' && CLOSERS.has(list[i + 1]))).join('\n');
+}
 
 // whether one file's change is formatting only
 function sameCode({ file, before, after }) {
   if (before == null || after == null) return false;
   if (measures(file)) {
     const next = tree(after, file);
-    if (next == null) return false;
     const prev = tree(before, file);
-    if (prev != null) return prev === next;
+    if (next != null && prev != null) return prev === next;
+    if (next == null && prev != null) return false;
+    if (next == null) return tokens(before) === tokens(after);
   }
   return normalized(before) === normalized(after);
 }
