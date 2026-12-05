@@ -1,0 +1,665 @@
+# =============================================================================
+# Workflow: Deps (#284, spec R8 Code & Build)
+# Orchestrator AI (#97): written for Claude; the AI chosen in the Setup or Settings › Agents & CLIs
+# (settings.orchestratorProvider) runs it: on Codex, the orchestrator and every agent move to Codex, each Claude
+# model replaced by its counterpart (packages/shared/orchestrator-models.js, the one mapping table).
+#   update ─► install ─► build ─► suite ─► secret_scan ─► dependency_check ─┬─ Local:  merge: local ─► push_main ─► end
+#                                   │                                     └─ Remote / Fork + PR: ci (PR + every platform's CI) ─► pr_monitor ─► end
+#                                   └─ a major with failing tests ─► upgrade_major (≤ max_major_rounds) ─► install … ─► major_gate
+#   - update (the developer): the dependency or tool the task names (input `package`), else the outdated ones of
+#     input `group`, with the lockfile regenerated; says whether it took a major version and its changelog; the
+#     changeset / changelog line (a patch) for an app dependency.
+#   - install, build (the builder, build-audit-<language>): the install from the new lockfile, then the project's
+#     build on this machine. Remote / Fork + PR mode: the pull request's CI builds every platform it runs on (ci).
+#   - suite (fragments/dev-pipeline.yaml, scope full): the whole suite, never only the affected tests.
+#   - #284 breaking upgrade: a major update whose build or suite fails goes to upgrade_major (the developer, with the
+#     upstream changelog) at most inputs.max_major_rounds times, then to you at major_gate.
+#   - secret_scan (no agent, #49): gitleaks on the run's commits (fragments/secret-scan-pipeline.yaml).
+#   - dependency_check (no agent, #166): malicious or suspicious packages, install scripts, a new direct dependency
+#     (fragments/dependency-check-pipeline.yaml).
+#   - Nothing lands (push_main, ci, pr_open) without the build, the suite, the secret scan and the dependency check:
+#     every way back (gates, developer rounds) goes through install and build again.
+#   - Local mode: fragments/local-merge-pipeline.yaml; Remote and Fork + PR: fragments/pr-pipeline.yaml, as fix.yaml.
+# =============================================================================
+apiVersion: craftorio/v1
+kind: Workflow
+
+metadata:
+  name: deps
+  version: 0.1.0
+  description: "Updates a dependency or a build tool (or the outdated ones of a group) with its lockfile, then proves it: install, build, the whole suite, the secret scan and the dependency guard. A breaking major upgrade gets developer rounds with the upstream changelog, then your decision. Local mode: merged and pushed; Remote mode: a pull request whose CI builds every platform."
+  tags: [deps, build, dependencies, local, remote, worktree]
+  category: build
+
+inputs:
+  task:
+    label: "Task"
+    type: string
+    required: true
+    description: The dependency or tool update to make (e.g. "Update electron to 40").
+  issue:
+    label: "Issue"
+    type: string
+    default: ""
+    description: "URL of the issue this run implements (set by the Backlog screen)."
+  repo_path:
+    label: "Repository"
+    type: string
+    required: true
+    description: Local repository path (a git repository).
+  base_branch:
+    label: "Base branch"
+    label_key: workflow_texts.fix_base_branch_label
+    help_key: workflow_texts.fix_base_branch_desc
+    type: string
+    default: main
+    description: The branch the work starts from and lands on.
+  # #284: the dependency or tool the issue names; empty: the outdated ones of `group`
+  package:
+    label: "Dependency or tool"
+    type: string
+    default: ""
+    description: "The dependency or build tool to update, with its target version when the issue names one (e.g. electron@40, node 24, the Gradle wrapper). Empty: every outdated dependency of the group below."
+  group:
+    label: "Group"
+    type: string
+    default: ""
+    description: "When no dependency is named: the group whose outdated dependencies are updated together (e.g. dev, eslint*, @types/*, a workspace). Empty: every outdated dependency, minor and patch versions only."
+  # #284: the developer rounds a breaking major upgrade gets before major_gate
+  max_major_rounds:
+    label: "Major upgrade rounds"
+    group: How it runs
+    type: integer
+    default: 2
+    description: "A major version whose build or tests fail goes back to the developer with the upstream changelog at most this many times, then to you."
+  mode:
+    label: "Mode"
+    label_key: workflow_texts.fix_mode_label
+    help_key: workflow_texts.fix_mode_desc
+    options_key: workflow_texts.fix_mode_opt
+    group: How it runs
+    project: true
+    type: string
+    enum: [local, remote, fork]
+    default: local
+    options: { local: "Local", remote: "Remote (pull request)", fork: "Fork + PR" }
+    description: "Local: merged into the local base branch, then the run pushes it (push main). Remote: the run pushes its branch, opens a pull request and waits for its CI; the team merges it on the platform. Fork + PR (no push access to the original): the run pushes its branch to your fork (origin) and opens the pull request against the original (upstream); the maintainers merge it."
+  # #184: a project whose CI does not run on pull requests gets the pull request with no CI wait (pr_open)
+  ci:
+    label: "CI on pull requests"
+    label_key: workflow_texts.fix_ci_label
+    help_key: workflow_texts.fix_ci_desc
+    options_key: workflow_texts.fix_ci_opt
+    group: How it runs
+    project: true
+    type: string
+    enum: [pr+release, release, none]
+    default: pr+release
+    options: { "pr+release": "Runs on pull requests", release: "Main and tags only", none: "No CI" }
+    show_if: "mode != 'local'"
+    description: "Runs on pull requests: the run waits for the pull request's checks. Main and tags only, or No CI: the run opens the pull request, says it was not tested on CI and hands it over with no wait."
+  parent_branch:
+    label: "Parent branch"
+    label_key: workflow_texts.fix_parent_branch_label
+    help_key: workflow_texts.fix_parent_branch_desc
+    group: How it runs
+    type: string
+    default: ""
+    show_if: "mode != 'local'"
+    description: "Fork + PR: the branch on your fork this run starts from (the earlier item of a split implementation). Remote (#807, a stacked roadmap stage): the previous stage's branch, also the pull request's base. Empty: the default branch."
+  depends_on:
+    label: "Depends on"
+    label_key: workflow_texts.fix_depends_on_label
+    help_key: workflow_texts.fix_depends_on_desc
+    group: How it runs
+    type: string
+    default: ""
+    show_if: "mode == 'fork'"
+    description: "Fork + PR: the earlier pull request this one depends on (e.g. #12), written in the pull request's body."
+  parent_pr:
+    label: "Parent pull request"
+    label_key: workflow_texts.fix_parent_pr_label
+    help_key: workflow_texts.fix_parent_pr_desc
+    group: How it runs
+    type: string
+    default: ""
+    show_if: "mode != 'local'"
+    description: "Fork + PR: the URL of the earlier pull request to wait for. The pull request opens once it merged upstream, rebased onto the synced default branch. Remote (#807, stacked): the pull request this one builds on; it opens at once and moves to the default branch when that one merges."
+  git_platform:
+    label: "Git platform"
+    label_key: workflow_texts.fix_git_platform_label
+    help_key: workflow_texts.fix_git_platform_desc
+    group: How it runs
+    project: true
+    type: string
+    enum: [gh, gl]
+    default: gh
+    options: { gh: GitHub, gl: GitLab }
+    show_if: "mode != 'local'"
+    description: "Where Remote and Fork + PR modes open the pull request (merge request on GitLab)."
+  # Picks the build-audit-<language> skill (builder)
+  language:
+    label: "Language"
+    label_key: workflow_texts.feature_language_label
+    help_key: workflow_texts.feature_language_desc
+    group: Project
+    type: string
+    enum: [js, python, go, java, csharp, rust]
+    default: js
+    multiple: true
+    options: { js: JavaScript, python: Python, go: Go, java: Java, csharp: "C#", rust: Rust }
+    description: The project's languages, main one first, for its tests and build checks. A repository that mixes several (e.g. JavaScript and Rust) takes them all; a run loads the skills of the languages whose files it changed.
+  install_command:
+    label: "Install command"
+    group: Tests
+    project: true
+    type: string
+    default: ""
+    description: "The project's install command (e.g. npm ci, pip install -r requirements.txt). Empty: the builder uses the package manager of the project's lockfile."
+  build_command:
+    label: "Build command"
+    group: Tests
+    project: true
+    type: string
+    default: ""
+    description: "The project's build command (e.g. npm run build, cargo build --release). Empty: the builder finds it with the build skill of the language."
+  test_command:
+    type: string
+    default: ""
+    label: Test command
+    label_key: workflow_texts.fix_test_command_label
+    help_key: workflow_texts.fix_test_command_desc
+    group: Tests
+    project: true
+    description: "The project's whole-suite command (e.g. npm test, cargo test). Empty: found from the project's files (package.json, go.mod, Cargo.toml, pom.xml, build.gradle, *.csproj, pyproject.toml)."
+  # #49: gitleaks on the run's own commits (secret_scan); off for a project that has its own scan
+  secret_scan:
+    type: string
+    enum: ["on", "off"]
+    default: "on"
+    label: Secret scan
+    group: Checks
+    project: true
+    label_key: workflow_texts.feature_secret_scan_label
+    help_key: workflow_texts.feature_secret_scan_desc
+    options_key: workflow_texts.feature_secret_scan_opt
+    options: { "on": "On", "off": "Off" }
+    description: "Before the code review, gitleaks looks for secrets in the commits of the run (no agent). On: a finding goes back to the developer, at most twice, then to you; nothing is merged or pushed while it is open. Without gitleaks installed the run goes on and says that secrets were not scanned. Off: for a project that has its own scan."
+
+providers:
+  claude:
+    type: claude-code
+    command: claude
+    args: ["-p", "--output-format", "stream-json", "--verbose", "--model", "{{ model }}"]
+    effort_args: ["--effort", "{{ effort }}"]
+    resume_args: ["--resume", "{{ session_id }}"]
+    skill_args: ["--add-dir", "{{ skill_dir }}"]
+
+x-tools:
+  toolchains: &toolchains [bash:git, bash:npm, bash:npx, bash:node, bash:pnpm, bash:yarn, bash:python, bash:python3, bash:py, bash:pip, bash:pytest, bash:go, bash:mvn, bash:gradle, bash:dotnet, bash:cargo]
+  vcs: &vcs [bash:git, bash:gh, bash:glab]
+
+defaults:
+  fresh_after_idle: 55m
+  working_dir: "{{ worktree_dir }}"
+  timeout: 30m
+  max_context: 150k
+  retry:
+    max_attempts: 2
+    backoff: exponential
+    initial_delay: 10s
+
+orchestrator:
+  provider: claude
+  model: claude-sonnet-5-5
+  # as fix.yaml (#630, #738): the local <base> in Local mode, the fetched origin/<base> in Remote, the synced fork in Fork + PR
+  worktree:
+    repo: "{{ inputs.repo_path }}"
+    base: "{{ inputs.base_branch }}"
+    remote: "{{ inputs.mode != 'local' }}"
+    fork: "{{ inputs.mode == 'fork' }}"
+  supervisor:
+    enabled: true
+    on_call: true
+    max_interventions: 2
+    max_cost_usd: 5
+  limits:
+    max_total_duration: 8h
+    max_total_cost_usd: 40
+
+agents:
+  # `developer`: the pr-pipeline's and local-merge-pipeline's fixes are delegated to this name
+  developer:
+    provider: claude
+    model: claude-opus-5-5
+    effort: high
+    session: persistent
+    capabilities: { tools: [*toolchains, edit, read, write], web: true }
+    protect_files:
+      - "docs/work/**"
+    # #49: the secret scan's findings
+    skills: [secret-triage, commit-message]
+    system_prompt: |
+      You are the developer of a dependency update. You update dependencies and build tools on the run's
+      branch, regenerate their lockfile with the project's own package manager, and adapt the code only
+      as far as an upgrade needs it, following the project's conventions. Never write under docs/work/.
+      Never push. You run unattended: when something is ambiguous, record your assumption and go on.
+      Commit messages are Conventional Commits (commit-message skill), unless the project keeps its own
+      convention: this run's start with `{{ commit_prefix('chore') }}`, e.g.
+      `{{ commit_prefix('chore') }}: update <package> to <version> (#<n>)`.
+  builder:
+    color: "#E6C229"
+    provider: claude
+    model: claude-sonnet-5-5
+    session: persistent
+    capabilities: { tools: [read, *toolchains], web: false }
+    skills: ["build-audit-{{ inputs.language }}"]
+    system_prompt: |
+      You are the builder. You install the project's dependencies and build the application, following
+      the build skill for this language, and audit the dependencies for vulnerabilities. You do not change
+      code and you do not run the test suite (the orchestrator runs it). Vulnerability policy:
+      - blocks: any critical; high in production dependencies
+      - report only: moderate/low, and anything in development-only dependencies
+  ci_pusher:
+    provider: claude
+    model: claude-sonnet-5-5
+    session: handoff
+    capabilities: { tools: [read, *vcs], web: false }
+    skills: ["ci-pipeline-{{ inputs.git_platform }}"]
+    system_prompt: |
+      You are the CI Pusher. You push the branch, make sure a PR/MR is open and watch CI until it
+      passes. You do not fix code and you do not merge.
+
+steps:
+  # #284: the update itself, lockfile included. `major` drives the breaking-upgrade path after the suite
+  - id: update
+    agent: developer
+    display: Update
+    prompt: |
+      {% if steps.update.visits == 1 %}Update on the run's branch (based on `{{ inputs.base_branch }}`):
+      <task>
+      {{ inputs.task }}
+      </task>
+      {% if inputs.package %}The dependency or tool to update: `{{ inputs.package }}`; take the version the task names, else its latest stable version.
+      {% elif inputs.group %}Update every outdated dependency of the group `{{ inputs.group }}` (the package manager's outdated list), to its latest version of the same major unless the task asks for a major.
+      {% else %}Update every outdated dependency to its latest minor or patch version (no major version unless the task names it).
+      {% endif %}A build tool (a runtime version file, a wrapper, a CI image, an engines field) is updated where the project pins it, every place it is pinned.
+      {% elif previous_step == 'major_gate' %}The owner chose to stay on the current major version: revert the major upgrade, take the latest minor or patch version of the same major instead, and commit. Answer `major: false`.
+      {% elif previous_step in ['install', 'build', 'build_failed'] %}The {{ 'install' if steps.install.output and steps.install.output.install_status == 'failed' else 'build' }} failed after your update:
+      {{ steps.install.output.report if steps.install.output and steps.install.output.install_status == 'failed' else steps.build.output.report }}
+      Fix it (the lockfile, a version constraint, the code the update broke) and commit.
+      {% elif previous_step in ['suite', 'suite_failed'] %}The test suite failed after your update: {{ steps.suite.output | suite_failures }}
+      Fix what the update broke and commit.
+      {% elif previous_step in ['dependency_check', 'dependency_found'] %}{{ steps.dependency_check.output | dependency_findings }}
+      {% elif previous_step == 'dependency_gate' %}The owner refused the new dependencies (#166): remove them from the manifest and the lockfile, keep the update without them, and commit.
+      {{ steps.dependency_check.output | dependency_lines }}
+      {% elif previous_step in ['secret_scan', 'secret_found'] %}The secret scan found secrets in the run's commits (secret-triage skill): {{ steps.secret_scan.output.message }}
+      Remove them and commit.
+      {% endif %}
+      Regenerate the lockfile with the project's own package manager (never edit a lockfile by hand) and commit
+      the manifest and the lockfile together. Run the focused tests the update touches, not the whole suite (the
+      orchestrator runs the install, the build and the whole suite next).
+      Read the upstream changelog (release notes) between the old and the new version of each package you updated.
+      Note: in a repository with a `.changeset` folder (#224), an update of an app dependency (a production
+      dependency of a package) adds `.changeset/<slug>-<issue>.md` naming each package it changed with `patch` and one
+      user-facing line (e.g. "Update electron to 40.0.0"); without `.changeset`, a project that keeps a CHANGELOG.md
+      gets that changelog line under its unreleased section. A development-only dependency or a build tool adds none.
+      Answer with the branch, a summary (each package `old -> new`), the files you changed, `major` (true when a
+      package moved to a new major version) and `changelog` (the breaking changes and notable changes, one per line,
+      with the changelog's link; empty when nothing upstream lists one). A new direct dependency goes in
+      `new_dependencies` with its reason and the alternatives you considered.
+    output_schema:
+      type: object
+      required: [branch, summary, files_changed, major, changelog]
+      properties:
+        branch:        { type: string }
+        summary:       { type: string }
+        files_changed: { type: array, items: { type: string } }
+        major:         { type: boolean }
+        changelog:     { type: string }
+        new_dependencies:
+          type: array
+          items:
+            type: object
+            required: [name, reason]
+            properties:
+              name:         { type: string }
+              reason:       { type: string }
+              alternatives: { type: array, items: { type: string } }
+    transitions:
+      - when: "true"
+        goto: install
+
+  # #284: the install from the new lockfile, its own step (a broken lockfile shows here, not as a failing build)
+  - id: install
+    agent: builder
+    display: Install
+    prompt: |
+      On branch `{{ steps.update.output.branch }}`, after the update ({{ steps.update.output.summary }}):
+      Install the dependencies from the lockfile{% if inputs.install_command %} with `{{ inputs.install_command }}`{% else %} with the package manager of the project's lockfile{% endif %}.
+      When the dependency folder links a shared cache (e.g. `node_modules` is a link), never delete it nor run a
+      clean install: check instead that the installed dependencies match the manifest and the lockfile
+      (e.g. `npm ls --all`, `pip check`, `go mod verify`, `cargo fetch --locked`).
+      When the install fails, set failure_class: code = a commit on the branch can fix it (the lockfile, a
+      version constraint); infra = no commit can (network, a locked file, permissions); unknown = you could not tell.
+    output_schema:
+      type: object
+      required: [install_status, report]
+      properties:
+        install_status: { type: string, enum: [success, failed] }
+        failure_class:  { type: string, enum: [code, infra, unknown] }
+        report:         { type: string }
+    transitions:
+      - when: "output.install_status == 'success'"
+        goto: build
+      - when: "output.failure_class == 'infra'"
+        goto: build_failed
+      - when: "true"
+        goto: update
+        max_visits: 2
+        on_exhausted: build_failed
+
+  # #284: the project's build on this machine (build-audit-<language>). Every platform: the pull request's CI (ci)
+  - id: build
+    agent: builder
+    display: Build
+    prompt: |
+      On branch `{{ steps.update.output.branch }}`:
+      1. Build the project{% if inputs.build_command %} with `{{ inputs.build_command }}`{% else %} following the build skill{% endif %}.
+         This builds the platform of this machine; in Remote and Fork + PR mode the pull request's CI builds
+         every platform it runs on afterwards.
+      2. Audit the dependencies following the build skill, separating production from development. In
+         `vulnerabilities`, report the PRODUCTION counts of what this update brings (a package it added or whose
+         version it changed); a vulnerability already on the base goes in `report`, never in `vulnerabilities`.
+      When the build fails, set failure_class: code = a commit on the branch can fix it; infra = no commit can
+      (a locked file, permissions, network, disk); unknown = you could not tell.
+    output_schema:
+      type: object
+      required: [build_status, vulnerabilities, report]
+      properties:
+        build_status:  { type: string, enum: [success, failed] }
+        failure_class: { type: string, enum: [code, infra, unknown] }
+        vulnerabilities:
+          type: object
+          required: [critical, high, moderate, low]
+          properties:
+            critical: { type: integer }
+            high:     { type: integer }
+            moderate: { type: integer }
+            low:      { type: integer }
+        report: { type: string }
+    transitions:
+      - when: "output.build_status == 'success' and output.vulnerabilities.critical == 0 and output.vulnerabilities.high == 0"
+        goto: suite
+      # the environment, not the code: a developer round can't change it, a human can
+      - when: "output.build_status == 'failed' and output.failure_class == 'infra'"
+        goto: build_failed
+      # #284: a major upgrade that breaks the build gets the same rounds as one that breaks the tests
+      - when: "output.build_status == 'failed' and steps.update.output.major and (vars.major_rounds or 0) | int < inputs.max_major_rounds | int"
+        goto: upgrade_major
+        set: { major_rounds: "{{ (vars.major_rounds or 0) | int + 1 }}" }
+      - when: "output.build_status == 'failed' and steps.update.output.major"
+        goto: major_gate
+      - when: "true"
+        goto: update
+        max_visits: 2
+        on_exhausted: build_failed
+
+  # the install or the build cannot go on: you fix the environment and run them again, or stop
+  - id: build_failed
+    type: human_approval
+    display: Build failed
+    message: |
+      The {{ 'install' if steps.install.output and steps.install.output.install_status == 'failed' else 'build' }} of branch `{{ steps.update.output.branch }}` failed:
+      {{ steps.install.output.report if steps.install.output and steps.install.output.install_status == 'failed' else steps.build.output.report }}
+      Nothing was merged or pushed. Fix what is in the way, then approve to run the install and the build again;
+      reject to stop the run as failed (its branch keeps the work).
+    transitions:
+      - when: "approved"
+        goto: install
+      - when: "rejected"
+        goto: end
+        status: failed
+
+  # the whole suite (#284), not only the affected tests
+  - id: suite
+    fragment: dev-pipeline
+    scope: full
+    command: "{{ inputs.test_command }}"
+    transitions:
+      - when: "output.status == 'pass'"
+        goto: secret_scan
+        set: { tested: "", major_rounds: "0" }
+      # #71: a project with no tests is not a failure; the run says it was not tested
+      - when: "output.status == 'not_run'"
+        goto: secret_scan
+        set: { tested: "{{ 'no test command' if output.no_command else 'no tests' }}" }
+      - when: "output.status == 'blocked'"
+        goto: suite_failed
+      # #232: the environment, not a test to fix
+      - when: "output.status == 'fail' and output.failure_kind == 'environment'"
+        goto: suite_failed
+      # #284: a major with failing tests: the developer with the upstream changelog, at most max_major_rounds times
+      - when: "output.status == 'fail' and steps.update.output.major and (vars.major_rounds or 0) | int < inputs.max_major_rounds | int"
+        goto: upgrade_major
+        set: { major_rounds: "{{ (vars.major_rounds or 0) | int + 1 }}" }
+      - when: "output.status == 'fail' and steps.update.output.major"
+        goto: major_gate
+      # a minor or patch update that breaks a test: the developer, twice, then you
+      - when: "true"
+        goto: update
+        max_visits: 2
+        on_exhausted: suite_failed
+
+  - id: suite_failed
+    type: human_approval
+    display: Suite failed
+    message: |
+      The whole suite does not pass on branch `{{ steps.update.output.branch }}` ({{ steps.suite.output.status }}): {{ steps.suite.output.message }}
+      Nothing was merged or pushed. Fix what is in the way (the environment, a flaky test), then approve to run the
+      install, the build and the suite again; reject to stop the run as failed (its branch keeps the work).
+    transitions:
+      - when: "approved"
+        goto: install
+      - when: "rejected"
+        goto: end
+        status: failed
+
+  # #284: the breaking upgrade, adapted with the upstream changelog; every round goes through install and build again
+  - id: upgrade_major
+    agent: developer
+    display: Adapt the major upgrade
+    prompt: |
+      The update took a major version and {{ 'the build fails' if previous_step == 'build' else 'the tests fail' }} on branch `{{ steps.update.output.branch }}` (round {{ vars.major_rounds or 1 }} of {{ inputs.max_major_rounds }}).
+      The update: {{ steps.update.output.summary }}
+      The upstream changelog (breaking changes):
+      {{ steps.update.output.changelog or 'none listed: read the release notes between the two versions' }}
+      {% if previous_step == 'build' %}The build: {{ steps.build.output.report }}
+      {% else %}The suite: {{ steps.suite.output | suite_failures }}
+      {% endif %}
+      Adapt the code to the new major version following the changelog's migration notes (the API it removed or
+      renamed, the new defaults), keep the version the update took, run the focused tests of what you changed and
+      commit. Never weaken or skip a test to make it pass. Answer with the branch, a summary and the files you changed.
+    output_schema:
+      type: object
+      required: [branch, summary, files_changed]
+      properties:
+        branch:        { type: string }
+        summary:       { type: string }
+        files_changed: { type: array, items: { type: string } }
+    transitions:
+      - when: "true"
+        goto: install
+
+  # #284: the major still breaks after the developer's rounds. A decision: neither the supervisor nor a retry answers it
+  - id: major_gate
+    type: human_approval
+    kind: decision
+    display: Major upgrade
+    summary: |
+      The major upgrade still fails after {{ vars.major_rounds or 0 }} developer round(s); read the changelog before you decide.
+    message: |
+      The update took a major version: {{ steps.update.output.summary }}
+      Changelog (breaking changes): {{ steps.update.output.changelog or 'none listed' }}
+      {% if steps.build.output and steps.build.output.build_status == 'failed' %}The build fails: {{ steps.build.output.report }}{% else %}The tests fail ({{ steps.suite.output.failed or 0 }} failing): {{ steps.suite.output.message }}{% endif %}
+      Nothing was merged or pushed. Another round sends the developer back with the changelog; staying on the current
+      major takes the latest minor or patch version instead; the install, the build and the suite run again either way.
+    choices:
+      - { id: retry, label: "Another developer round", label_key: workflow_texts.deps_major_gate_retry, help: "The developer adapts the code to the new major again, with the changelog; the install, the build and the suite run again.", help_key: workflow_texts.deps_major_gate_retry_help }
+      - { id: minor, label: "Stay on the current major", label_key: workflow_texts.deps_major_gate_minor, help: "The developer reverts the major upgrade and takes the latest minor or patch version; the checks run again.", help_key: workflow_texts.deps_major_gate_minor_help }
+      - { id: stop, label: "Stop the run as failed", label_key: engine.check_environment_stop, help: "Ends the run as failed; its branch keeps the work to resume it.", help_key: engine.check_environment_stop_help }
+    transitions:
+      - when: "choice == 'stop'"
+        goto: end
+        status: failed
+      - when: "choice == 'minor'"
+        goto: update
+        set: { major_rounds: "0" }
+      # a gate answered by its first choice must not loop forever
+      - when: "true"
+        goto: upgrade_major
+        set: { major_rounds: "1" }
+        max_visits: 3
+        on_exhausted: end
+        status: failed
+
+  # #49: gitleaks on the run's own commits, no agent. A finding goes back to the developer at most twice
+  - id: secret_scan
+    fragment: secret-scan-pipeline
+    transitions:
+      - when: "output.status == 'error'"
+        goto: secret_scan_error
+      - when: "output.status == 'fail' and (vars.secret_returns or 0) | int < 2"
+        goto: update
+        set: { secret_returns: "{{ (vars.secret_returns or 0) | int + 1 }}" }
+      - when: "output.status == 'fail'"
+        goto: secret_found
+      - when: "true"
+        goto: dependency_check
+        set: { secret_returns: "0" }
+
+  # #166: the packages the update adds or changes, no agent: malicious packages, signatures, install scripts, a new
+  # direct dependency. A pass or skipped lands the change (the mode's way)
+  - id: dependency_check
+    fragment: dependency-check-pipeline
+    from: update
+    transitions:
+      - when: "output.status == 'fail' and (vars.dependency_returns or 0) | int < 1"
+        goto: update
+        set: { dependency_returns: "{{ (vars.dependency_returns or 0) | int + 1 }}" }
+      - when: "output.status == 'fail'"
+        goto: dependency_found
+      - when: "output.status == 'gate'"
+        goto: dependency_gate
+        set: { dependency_returns: "0" }
+      - when: "inputs.mode != 'local' and inputs.ci != 'pr+release'"
+        goto: pr_open
+        set: { dependency_returns: "0" }
+      - when: "inputs.mode != 'local'"
+        goto: ci
+        set: { dependency_returns: "0" }
+      - when: "true"
+        merge: local
+        goto: push_main
+        on_error: resolve_merge
+        set: { dependency_returns: "0" }
+
+  - id: dependency_found
+    fragment: dependency-check-pipeline
+    transitions:
+      - when: "choice == 'stop'"
+        goto: end
+        status: failed
+      - when: "true"
+        goto: update
+        set: { dependency_returns: "0" }
+        max_visits: 3
+        on_exhausted: end
+        status: failed
+
+  - id: dependency_gate
+    fragment: dependency-check-pipeline
+    transitions:
+      - when: "choice == 'refuse'"
+        goto: update
+      - when: "inputs.mode != 'local' and inputs.ci != 'pr+release'"
+        goto: pr_open
+      - when: "inputs.mode != 'local'"
+        goto: ci
+      - when: "true"
+        merge: local
+        goto: push_main
+        on_error: resolve_merge
+
+  # #49: a finding that stays. Every way on goes through the scan again
+  - id: secret_found
+    fragment: secret-scan-pipeline
+    transitions:
+      - when: "choice == 'stop'"
+        goto: end
+        status: failed
+      - when: "choice == 'rescan'"
+        goto: secret_scan
+      - when: "true"
+        goto: update
+        set: { secret_returns: "0" }
+        max_visits: 3
+        on_exhausted: end
+        status: failed
+
+  - id: secret_scan_error
+    fragment: secret-scan-pipeline
+
+  # ============================ LOCAL MODE ===================================
+  - id: resolve_merge
+    fragment: local-merge-pipeline
+    agent: developer
+  - id: merge_blocked
+    fragment: local-merge-pipeline
+  - id: push_main
+    fragment: local-merge-pipeline
+
+  # ============================ REMOTE MODE ==================================
+  # the pull request's CI builds and tests every platform it runs on (#284)
+  - id: ci
+    fragment: pr-pipeline
+    agent: ci_pusher
+  - id: ci_failed
+    fragment: pr-pipeline
+  - id: pr_monitor
+    fragment: pr-pipeline
+  # #184: the pull request with no CI wait, for a project whose CI does not run on pull requests
+  - id: pr_open
+    fragment: pr-pipeline
+    agent: ci_pusher
+  - id: stack_follow
+    fragment: pr-pipeline
+    agent: ci_pusher
+
+groups:
+  - name: Update
+    steps: [update, upgrade_major, major_gate]
+  - name: Build
+    steps: [install, build, build_failed]
+  - name: Validate
+    steps: [suite, suite_failed, secret_scan, secret_found, secret_scan_error, dependency_check, dependency_found, dependency_gate]
+  - name: Merge
+    steps: [resolve_merge, merge_blocked, push_main, ci, ci_failed, pr_open, stack_follow, pr_monitor]
+
+outputs:
+  branch:
+    type: string
+    description: The branch the update was made on.
+    value: "{{ steps.update.output.branch }}"
+  merged_commit:
+    type: string
+    description: The commit the run merged into the local base branch (merge local). Empty when nothing was merged.
+    value: "{{ run.local_merge.commit if run.local_merge else '' }}"
+  issues:
+    type: array
+    description: "The issues the run implemented (number, url, title)."
+    value: "{{ run.issues | to_json }}"
+  pr_url:
+    type: string
+    description: The PR/MR the remote mode opened; empty in local mode.
+    value: "{{ steps.ci.output.pr_url if steps.ci.output and steps.ci.output.pr_url else '' }}"
