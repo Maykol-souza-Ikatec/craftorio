@@ -1,3 +1,4 @@
+// @ts-check
 // #290 the push of a separate documents repository after sdlc-record's merge (`type: push_docs`,
 // run/machine-steps.js runPushDocsStep), when the project's setting "Commit and push automatically"
 // (Project Settings › Documents, docs.push, docs-location.js) is on. Never the product repository: the
@@ -42,7 +43,8 @@ function safeContentFindings(repoDir, files) {
 
 const firstLine = (s) => String(s || '').split('\n').map((l) => l.trim()).find(Boolean) || '';
 
-async function pushDocs(repoDir, { base, files = [], push = false } = {}) {
+/** @param {string} repoDir @param {{ base?: string, files?: string[], push?: boolean }} [opts] */
+async function pushDocs(repoDir, { base = '', files = [], push = false } = {}) {
   const out = (status, message, extra = {}) => ({ kind: 'push_docs', status, pushed: status === 'pushed', findings: [], reason: status === 'pushed' ? '' : message, message, ...extra });
   try {
     if (!push) return out('waiting', `The documents commit is in the local ${base}, waiting for the owner's push (Project Settings › Documents › Commit and push automatically is off).`);

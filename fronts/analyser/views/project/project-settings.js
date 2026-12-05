@@ -17,7 +17,9 @@
 //   resolveProjectInputs over the repository's kinds, the detected run defaults and this project's
 //   `workflowInputs` and run defaults) and, on this project's own value, "Reset to default" (param-reset-<input>);
 //   typing in a text parameter redraws around its box, never the box itself (the focus stays);
-// - Documents (#259: data-testid="project-docs", this repository or another project's, its folder project-docs-folder);
+// - Documents (#259: data-testid="project-docs", this repository or another project's, its folder project-docs-folder;
+//   #290: for another project's repository, "Commit and push automatically" docs-push-switch and the public
+//   repository's warning docs-push-warning);
 // - General: name, description, repository, folder (… picks one, api.pickFolder), base branch (the run default
 //   base_branch, #735), what a roadmap does when its local base is behind origin (#805, base_behind);
 // - Advanced: Local preview (install / command / URL, the command detected in the folder, #115:
@@ -83,20 +85,37 @@
     { hint: t('project.settings_base_behind_hint') });
 
   // #259 where the project's SDLC documents live: this repository (docs/work) or another project's repository
-  // (a documents repository such as craftorio-docs) with its folder; the app commits there and never pushes
+  // (a documents repository such as craftorio-docs) with its folder; the app commits there. #290: for another
+  // project's repository, "Commit and push automatically" (docs-push-switch, off by default) lets sdlc-record push
+  // its base after the merge, with a one-line warning (docs-push-warning) when that repository is public
+  // (repoVisibility, #158); both follow the picked repository at once, before Save (docsPushShown)
   function documents(p) {
     const others = (state.projects || []).filter((x) => x.id !== p.id && x.folder);
     const repo = p.docs?.mode === 'repo' ? p.docs.project : '';
     const options = [['', t('project.settings_docs_here')], ...others.map((x) => [x.id, x.name || x.id])];
     return `${row('ps-docs', t('project.settings_docs'), window.Select.markup('id="ps-docs" data-testid="project-docs"', options, repo), { hint: t('project.settings_docs_hint') })}
-      ${row('ps-docs-folder', t('project.settings_docs_folder'), `<input type="text" id="ps-docs-folder" data-testid="project-docs-folder" value="${esc(p.docs?.folder || '')}" placeholder="${esc(t('project.settings_docs_folder_placeholder'))}" />`, { hint: t('project.settings_docs_folder_hint') })}`;
+      ${row('ps-docs-folder', t('project.settings_docs_folder'), `<input type="text" id="ps-docs-folder" data-testid="project-docs-folder" value="${esc(p.docs?.folder || '')}" placeholder="${esc(t('project.settings_docs_folder_placeholder'))}" />`, { hint: t('project.settings_docs_folder_hint') })}
+      <div id="ps-docs-push-box"${repo ? '' : ' class="hidden"'}>
+        ${check('ps-docs-push', 'docs-push-switch', t('project.settings_docs_push'), t('project.settings_docs_push_hint'), repo && p.docs?.push === true)}
+        <p id="ps-docs-push-warning" class="muted small${publicRepo(repo) ? '' : ' hidden'}" data-testid="docs-push-warning">${esc(t('project.settings_docs_push_public'))}</p>
+      </div>`;
+  }
+
+  // #290: the documents project's record says its repository is public
+  const publicRepo = (id) => !!id && (state.projects || []).find((x) => x.id === id)?.repoVisibility?.value === 'public';
+
+  // #290: the push switch and its warning follow the repository picked in #ps-docs
+  function docsPushShown() {
+    const repo = $('#ps-docs')?.value || '';
+    $('#ps-docs-push-box')?.classList.toggle('hidden', !repo);
+    $('#ps-docs-push-warning')?.classList.toggle('hidden', !publicRepo(repo));
   }
 
   // the docs setting the form asks for: null is this repository's docs/work
   function docsOf(val) {
     const project = val('#ps-docs');
     const folder = val('#ps-docs-folder');
-    if (project) return { mode: 'repo', project, folder: folder || 'docs/work' };
+    if (project) return { mode: 'repo', project, folder: folder || 'docs/work', ...($('#ps-docs-push')?.checked ? { push: true } : {}) };
     return folder && folder !== 'docs/work' ? { mode: 'project', folder } : null;
   }
 
@@ -378,7 +397,8 @@
     if (id === 'documents') {
       const folder = p.docs?.folder || 'docs/work';
       const other = p.docs?.mode === 'repo' ? (state.projects || []).find((x) => x.id === p.docs.project) : null;
-      return other ? `${other.name || other.id} · ${folder}` : t('project.settings_summary_docs_here', { folder });
+      if (!other) return t('project.settings_summary_docs_here', { folder });
+      return `${other.name || other.id} · ${folder}${p.docs.push === true ? ` · ${t('project.settings_summary_docs_push')}` : ''}`;
     }
     if (id === 'general') {
       const where = String(p.repo || p.folder || '').replace(/^(https?:\/\/[^/]+\/|git@[^:]+:)/, '').replace(/\.git$/, '');
@@ -494,6 +514,7 @@
       refresh({ typing: true });
       return;
     }
+    if (el?.id === 'ps-docs') docsPushShown();
     cur.dirty = true;
     refresh();
   }

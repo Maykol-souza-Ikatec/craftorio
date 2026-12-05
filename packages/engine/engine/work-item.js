@@ -60,7 +60,10 @@ function listedIssues(text) {
     ...String(fm.issues || '').replace(/^\[|\]$/g, '').split(','),
     ...(fm.issue ? [fm.issue] : []),
   ].map((s) => s.trim()).filter(Boolean);
-  return entries.map((e) => DocModel.issueRef(e)).filter(Boolean).map((r) => ({ repo: r.repo || null, number: r.number }));
+  return entries.flatMap((e) => {
+    const r = DocModel.issueRef(e);
+    return r ? [{ repo: r.repo || null, number: r.number }] : [];
+  });
 }
 
 /**

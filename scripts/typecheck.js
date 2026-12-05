@@ -112,6 +112,7 @@ const CHECKED = [
   'packages/engine/engine/check-findings.js',
   'packages/engine/engine/check-tools.js',
   'packages/engine/engine/ci-triggers.js',
+  'packages/engine/engine/docs-push.js',
   'packages/engine/engine/engine-git.js',
   'packages/engine/engine/expected-files.js',
   'packages/engine/engine/filtered-command.js',

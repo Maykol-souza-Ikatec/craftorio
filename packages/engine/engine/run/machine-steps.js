@@ -571,20 +571,13 @@ const methods = {
   // pushed) or when the run merged nothing. Never fails the run; a `log` (kind push_docs) carries the message.
   async runPushDocsStep(step) {
     const wt = this.worktree;
-    const inputs = this.ctx.inputs || {};
-    const nothing = (message) => ({ kind: 'push_docs', status: 'skipped', pushed: false, findings: [], reason: message, message });
+    const nothing = (message, status = 'skipped') => ({ kind: 'push_docs', status, pushed: false, findings: [], reason: message, message });
+    const push = step.push !== undefined && /^(yes|true|on)$/i.test(render(String(step.push), this.ctx).trim());
+    const files = this.ctx.steps?.[step.from || 'record']?.output?.files || [];
     let output;
-    if (!String(inputs.docs_repo || '').trim()) output = nothing('Nothing pushed: the documents live in the product repository, which the app never pushes.');
+    if (!String(this.ctx.inputs?.docs_repo || '').trim()) output = nothing('Nothing pushed: the documents live in the product repository, which the app never pushes.');
     else if (!this.ctx.local_merge || !wt?.repo) output = nothing(`Nothing pushed: ${this.machine.simulated ? 'a simulated run merges nothing locally' : 'the run did not merge into the documents repository\'s local base'}.`);
-    else {
-      const push = step.push !== undefined && /^(yes|true|on)$/i.test(render(String(step.push), this.ctx).trim());
-      const files = this.ctx.steps?.[step.from || 'record']?.output?.files || [];
-      try {
-        output = await this.machine.pushDocs({ repo: wt.repo, base: wt.base, files, push });
-      } catch (e) {
-        output = { ...nothing(`Not pushed: ${String(e.message).split('\n')[0]}. The commit stays in the local ${wt.base}.`), status: 'failed' };
-      }
-    }
+    else output = await Promise.resolve().then(() => this.machine.pushDocs({ repo: wt.repo, base: wt.base, files, push })).catch((e) => nothing(`Not pushed: ${String(e.message).split('\n')[0]}. The commit stays in the local ${wt.base}.`, 'failed'));
     const level = output.pushed || ['waiting', 'skipped'].includes(output.status) ? 'info' : 'warn';
     this.emitEvent('log', { level, kind: 'push_docs', step_id: step.id, status: output.status, message: output.message });
     return output;
