@@ -227,3 +227,117 @@ test('#284 the note: the changelog or changeset line of an app dependency, as a 
   assert.ok(prompts.some((p) => /changeset|changelog (line|entry)/i.test(p) && /patch/i.test(p)),
     'an agent prompt asks for the changelog/changeset line (patch)');
 });
+
+// ---- review round: the guard's order, the gate's one more round, the merge's branch, the audit's text ----
+
+const dependencyOut = (status) => ({ kind: 'dependency_check', status, packages: [], message: `dependencies ${status}` });
+
+test('#284 #166 the dependency guard runs before anything installs: update and upgrade_major lead straight to dependency_check', () => {
+  const wf = load();
+  const inputs = inputsOf(wf);
+  for (const id of ['update', 'upgrade_major']) {
+    assert.equal(take(stepOf(wf, id), scopeOf(inputs)).goto, 'dependency_check', `${id} goes to dependency_check`);
+    const without = reachable(wf, id, new Set(['dependency_check']));
+    assert.equal(without.has('install'), false, `${id} reaches install without dependency_check`);
+    assert.equal(without.has('build'), false, `${id} reaches build without dependency_check`);
+  }
+});
+
+test('#284 #166 the guard\'s answers: a pass goes on to install, a gate stops at dependency_gate, a malicious package back to update', () => {
+  const wf = load();
+  const inputs = inputsOf(wf);
+  const check = stepOf(wf, 'dependency_check');
+  assert.equal(take(check, scopeOf(inputs, { output: dependencyOut('pass') })).goto, 'install');
+  assert.equal(take(check, scopeOf(inputs, { output: dependencyOut('skipped') })).goto, 'install');
+  assert.equal(take(check, scopeOf(inputs, { output: dependencyOut('gate') })).goto, 'dependency_gate');
+  const failed = take(check, scopeOf(inputs, { output: dependencyOut('fail') }));
+  assert.equal(failed.goto, 'update', 'a malicious package goes back to the developer before it is installed');
+  assert.equal(take(check, scopeOf(inputs, { output: dependencyOut('fail'), vars: failed.vars })).goto, 'dependency_found');
+});
+
+test('#284 #166 dependency_gate: approving goes on to install (the allowed install script runs then), refusing goes back to update', () => {
+  const wf = load();
+  const gate = stepOf(wf, 'dependency_gate');
+  const inputs = inputsOf(wf);
+  assert.equal(take(gate, scopeOf(inputs, { choice: 'refuse' })).goto, 'update');
+  const others = (gate.choices || []).map((c) => c.id).filter((id) => id !== 'refuse');
+  assert.ok(others.length > 0, 'the gate has an approving choice');
+  for (const choice of others) assert.equal(take(gate, scopeOf(inputs, { choice })).goto, 'install', `choice ${choice}`);
+});
+
+test('#284 major_gate "another round" gives exactly one more upgrade_major round, then a failure comes back to the gate', () => {
+  const wf = load();
+  const inputs = inputsOf(wf, { max_major_rounds: 2 });
+  const steps = { update: { output: updateOutput(true), visits: 1 }, suite: { output: failingSuite, visits: 1 } };
+  const retry = take(stepOf(wf, 'major_gate'), scopeOf(inputs, { choice: 'retry', vars: { major_rounds: '2' }, steps }));
+  assert.equal(retry.goto, 'upgrade_major');
+  // the suite fails again after that round
+  const suite = take(stepOf(wf, 'suite'), scopeOf(inputs, { output: failingSuite, vars: retry.vars, steps, previous: 'upgrade_major' }));
+  assert.equal(suite.goto, 'major_gate', 'a failing suite after the extra round goes back to the gate');
+  // or the build fails again after that round
+  const failedBuild = { build_status: 'failed', failure_class: 'code', vulnerabilities: { critical: 0, high: 0, moderate: 0, low: 0 }, report: 'tsc: 4 errors' };
+  const build = take(stepOf(wf, 'build'), scopeOf(inputs, { output: failedBuild, vars: retry.vars, steps: { ...steps, build: { output: failedBuild, visits: 1 } }, previous: 'upgrade_major' }));
+  assert.equal(build.goto, 'major_gate', 'a failing build after the extra round goes back to the gate');
+});
+
+test('#284 major_gate "stay on the current major" sends the developer back to update with the rounds reset', () => {
+  const wf = load();
+  const r = take(stepOf(wf, 'major_gate'), scopeOf(inputsOf(wf), { choice: 'minor', vars: { major_rounds: '2' } }));
+  assert.equal(r.goto, 'update');
+  assert.equal(Number(r.vars.major_rounds), 0);
+  const stop = take(stepOf(wf, 'major_gate'), scopeOf(inputsOf(wf), { choice: 'stop' }));
+  assert.equal(stop.goto, 'end');
+});
+
+test('#284 a major that breaks the build gets the developer rounds with the changelog, as a failing suite does', () => {
+  const wf = load();
+  const inputs = inputsOf(wf);
+  const failedBuild = { build_status: 'failed', failure_class: 'code', vulnerabilities: { critical: 0, high: 0, moderate: 0, low: 0 }, report: 'tsc: 4 errors' };
+  const steps = { update: { output: updateOutput(true), visits: 1 }, build: { output: failedBuild, visits: 1 } };
+  const r = take(stepOf(wf, 'build'), scopeOf(inputs, { output: failedBuild, steps }));
+  assert.equal(r.goto, 'upgrade_major');
+  const prompt = render(String(stepOf(wf, 'upgrade_major').prompt), scopeOf(inputs, { vars: r.vars, steps, previous: 'build' }));
+  assert.ok(prompt.includes(CHANGELOG), 'the changelog is in the prompt');
+  assert.ok(prompt.includes('tsc: 4 errors'), 'the build\'s report is in the prompt');
+});
+
+test('#284 a build that passes but whose audit blocks the update goes back to update, never to the suite, and both texts say so', () => {
+  const wf = load();
+  const inputs = inputsOf(wf);
+  const blocked = { build_status: 'success', vulnerabilities: { critical: 1, high: 0, moderate: 0, low: 0 }, report: 'GHSA-xxxx-1234 critical in electron 40.0.0' };
+  const steps = { update: { output: updateOutput(false), visits: 1 }, build: { output: blocked, visits: 1 } };
+  const r = take(stepOf(wf, 'build'), scopeOf(inputs, { output: blocked, steps }));
+  assert.notEqual(r.goto, 'suite');
+  assert.equal(r.goto, 'update');
+  const prompt = render(String(stepOf(wf, 'update').prompt), scopeOf(inputs, { steps: { ...steps, update: { output: updateOutput(false), visits: 2 } }, previous: 'build' }));
+  assert.match(prompt, /build passes but the dependency audit blocks/i);
+  assert.doesNotMatch(prompt, /The build failed/);
+  assert.ok(prompt.includes('GHSA-xxxx-1234'), 'the audit report is in the prompt');
+  const gate = render(String(stepOf(wf, 'build_failed').message), scopeOf(inputs, { steps }));
+  assert.match(gate, /passes but the dependency audit blocks/i);
+  assert.doesNotMatch(gate, /build of branch `[^`]*` failed/);
+  assert.ok(gate.includes('GHSA-xxxx-1234'));
+});
+
+test('#284 a build that fails says it failed, in the update prompt and at build_failed', () => {
+  const wf = load();
+  const inputs = inputsOf(wf);
+  const failed = { build_status: 'failed', failure_class: 'code', vulnerabilities: { critical: 0, high: 0, moderate: 0, low: 0 }, report: 'tsc: 4 errors' };
+  const steps = { update: { output: updateOutput(false), visits: 2 }, build: { output: failed, visits: 1 } };
+  const prompt = render(String(stepOf(wf, 'update').prompt), scopeOf(inputs, { steps, previous: 'build' }));
+  assert.match(prompt, /The build failed after your update/);
+  assert.doesNotMatch(prompt, /dependency audit blocks/);
+  const gate = render(String(stepOf(wf, 'build_failed').message), scopeOf(inputs, { steps }));
+  assert.match(gate, /build of branch `deps-284` failed/);
+});
+
+test('#284 the local merge names the run\'s branch in a workflow with no develop step (resolve_merge, merge_blocked)', () => {
+  const wf = load();
+  assert.equal(wf.steps.some((s) => s.id === 'develop'), false, 'deps has no develop step');
+  const scope = { ...scopeOf(inputsOf(wf), { steps: { update: { output: updateOutput(false), visits: 1 } } }), run_branch: 'run/run-284', action_error: { message: 'CONFLICT (content): package-lock.json' } };
+  const prompt = render(String(stepOf(wf, 'resolve_merge').prompt), scope);
+  assert.ok(prompt.includes('`run/run-284`'), prompt.split('\n')[0]);
+  const message = render(String(stepOf(wf, 'merge_blocked').message), scope);
+  assert.ok(message.includes('run/run-284'), message.split('\n')[0]);
+  assert.doesNotMatch(prompt.split('\n')[0], /``/, 'never an empty branch name');
+});
