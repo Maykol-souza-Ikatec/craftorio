@@ -102,6 +102,19 @@ test('#275 a log terminal with neither a path nor a session id is a client error
   assert.throws(() => service.terminalSpec(runId, undefined, 'log'), (e) => e?.status === 400);
 });
 
+const isMissingProjectError = (e) => e?.status === 400 && /project/i.test(String(e.message));
+
+test('#275 a base-check terminal with no project is a client error naming the project, in term:open and terminalSpec', async (t) => {
+  const { service, api } = makeService(t);
+  const { runId } = runFolder(service);
+  for (const projectId of [undefined, null, '']) {
+    assert.throws(() => api['term:open']({ kind: 'base-check', projectId, cols: 80, rows: 24 }), isMissingProjectError, `term:open projectId ${JSON.stringify(projectId)}`);
+    assert.throws(() => api['term:open']({ kind: 'base-check', runId, sessionId: projectId, cols: 80, rows: 24 }), isMissingProjectError, `term:open sessionId ${JSON.stringify(projectId)}`);
+    assert.throws(() => service.terminalSpec(runId, projectId, 'base-check'), isMissingProjectError, `terminalSpec ${JSON.stringify(projectId)}`);
+  }
+  assert.deepEqual(undefinedEntries(service.workspace().root), [], 'nothing named undefined* in the workspace');
+});
+
 test('#275 a refused terminal creates no file named undefined* in the run, the workspace or the current folder', async (t) => {
   const { service, api } = makeService(t);
   const { runId } = runFolder(service);

@@ -18,7 +18,7 @@ const DOCK_MARKUP = `<section id="term-dock" class="term-dock hidden"><div id="t
   <button id="btn-term-popout"></button><button id="btn-term-collapse"></button></div>
   <div id="term-body" class="term-body"></div></section>`;
 
-function loadDock() {
+function loadDock({ openSessionTerminal } = {}) {
   const { createDom } = require('./mini-dom.js');
   const { withI18n } = require('@craftorio/shared/test/i18n-sandbox.js');
   const appSrc = fs.readFileSync(path.join(UI_KIT, 'app.js'), 'utf8');
@@ -58,7 +58,10 @@ function loadDock() {
     api: {
       platform: 'linux',
       termOpen: async (opts) => { calls.termOpen.push({ kind: opts.kind, runId: opts.runId, sessionId: opts.sessionId }); return { id: `pty-${calls.termOpen.length}` }; },
-      openSessionTerminal: async (sessionId, mode, runId) => { calls.external.push([sessionId, mode, runId]); return true; },
+      openSessionTerminal: async (sessionId, mode, runId) => {
+        calls.external.push([sessionId, mode, runId]);
+        return openSessionTerminal ? openSessionTerminal(sessionId, mode, runId) : true;
+      },
       termInput() {},
       termResize() {},
       termKill: async () => {},
@@ -70,10 +73,14 @@ function loadDock() {
   document.body.innerHTML = DOCK_MARKUP;
   sandbox.$ = (sel) => document.querySelector(sel);
   vm.createContext(withI18n(sandbox));
-  vm.runInContext(`${helpers}\n${dockSrc}\nthis.termAction = termAction;`, sandbox);
+  vm.runInContext(`${helpers}\n${dockSrc}\nthis.termAction = termAction; this.openTerminal = openTerminal; this.popOutActive = popOutActive;`, sandbox);
   return {
     calls,
     termAction: (btn, opts) => sandbox.termAction(btn, opts),
+    // the dock bar's ↗ (#btn-term-popout) pops the active tab out; resolves to nothing (a primitive is compared)
+    openTerminal: async (opts) => { await sandbox.openTerminal(opts); },
+    popOut: () => sandbox.popOutActive(),
+    message: () => ({ text: String(document.querySelector('#term-msg').textContent || ''), error: document.querySelector('#term-msg').classList.contains('error') }),
     tabTitles: () => Array.from(document.querySelectorAll('#term-tabs *')).map((el) => String(el.textContent || '')).join(' | '),
     panes: () => document.querySelectorAll('[data-testid="term-pane"], .term-pane').length,
   };
@@ -111,4 +118,26 @@ test('#275 a session terminal button with no session id asks the engine nothing 
   assert.equal(d.calls.external.length, 0, 'no session:terminal');
   assert.equal(d.panes(), 0, 'no terminal tab opened');
   assert.equal(/undefined/.test(d.tabTitles()), false, `no tab titled undefined: ${d.tabTitles()}`);
+});
+
+// The dock bar's ↗ (popOutActive) pops the active tab out with the session id that tab was opened with.
+test('#275 the dock bar\'s ↗ pops the orchestrator\'s Live tab out with sessionId "orchestrator" and the run id', async () => {
+  const d = loadDock();
+  await d.openTerminal({ kind: 'live', sessionId: 'orchestrator', runId: 'r-275', label: 'orchestrator' });
+  await d.popOut();
+  assert.deepEqual(d.calls.external, [['orchestrator', 'live', 'r-275']]);
+  assert.equal(d.message().error, false, `no error: ${d.message().text}`);
+  assert.equal(/undefined/.test(d.message().text), false, d.message().text);
+});
+
+test('#275 the dock bar\'s ↗ on a tab with no session id shows the engine\'s refusal, never a success', async () => {
+  // the engine refuses a missing session id with a client error (service terminalSpec, requireId)
+  const refusal = Object.assign(new Error('Missing session id: expected a name.'), { status: 400 });
+  const d = loadDock({ openSessionTerminal: async () => { throw refusal; } });
+  await d.openTerminal({ kind: 'preview', runId: 'r-275', label: 'Run the app', open: async () => ({ id: 'pty-preview' }) });
+  await d.popOut();
+  const msg = d.message();
+  assert.equal(msg.error, true, `an error is shown: ${msg.text}`);
+  assert.match(msg.text, /session id/i);
+  assert.equal(/external window/i.test(msg.text), false, `not reported as opened: ${msg.text}`);
 });
