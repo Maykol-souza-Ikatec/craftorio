@@ -3,8 +3,9 @@
 // Settings like an app run and a new setting cannot reach only one of them. App-only options (UI
 // callbacks, child runs, the PR probe, peer sessions) stay in runs.js.
 //
-//   runOptionsFromSettings({ settings, ws, mock }) -> { memoryGuard, idleWarnMs, models, fallbacks,
-//     accounts, accountCooldownMs, language, testWorkers, orchestrator }
+//   runOptionsFromSettings({ settings, ws, mock, activeRuns }) -> { memoryGuard, idleWarnMs, models, fallbacks,
+//     accounts, accountCooldownMs, language, testWorkers, suiteWorkers, orchestrator }
+//     activeRuns (#272): () => the real runs active in the engine now (missing: the run is alone)
 //   configureGuardFromSettings(settings) -> the shared memory guard (#276), or null when turned off
 //
 // configureGuardFromSettings configures the process's shared memory guard from settings.memoryGuard
@@ -24,6 +25,7 @@ const {
 const {
   readMachine,
   resolveLimits,
+  suiteWorkers,
 } = require('../domains/machine/machine-profile');
 
 // #262: Settings' providers.<name>.fallbacks as the WorkflowRun `fallbacks` option ({ <provider>: [entries] })
@@ -44,7 +46,8 @@ function configureGuardFromSettings(settings) {
   return sharedMemoryGuard();
 }
 
-function runOptionsFromSettings({ settings, ws, mock }) {
+/** @param {{ settings: any, ws: any, mock?: boolean, activeRuns?: (() => number) | null }} opts */
+function runOptionsFromSettings({ settings, ws, mock, activeRuns = null }) {
   const guard = configureGuardFromSettings(settings);
   return {
     // null when the owner turned the guard off, and for a simulation run
@@ -61,6 +64,8 @@ function runOptionsFromSettings({ settings, ws, mock }) {
     language: () => readSettings(ws).language,
     // #367: the machine profile's test workers per run (auto from this machine, or the owner's)
     testWorkers: resolveLimits(settings, readMachine()).testWorkers,
+    // #272: each suite step's workers, the machine's shared by the runs active when it starts (alone: all)
+    suiteWorkers: () => suiteWorkers(settings, readMachine(), { activeRuns: typeof activeRuns === 'function' ? activeRuns() : 1 }),
     // #97: the orchestrator AI chosen in the Setup, read once at the start (a change reaches the next run)
     orchestrator: orchestratorOf(settings.orchestratorProvider),
   };

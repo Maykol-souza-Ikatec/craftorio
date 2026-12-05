@@ -118,8 +118,8 @@ function runMachine(machine, mock, sequences) {
   return m;
 }
 
-// The run's test workers (#367): { testWorkers } for a whole number from 1, else null (not set).
-const runWorkers = (testWorkers) => (Number.isInteger(testWorkers) && testWorkers >= 1 ? { testWorkers } : null);
+// The run's test workers (#367): { testWorkers, suite } for a whole number from 1, else null; suite (#272): the suiteWorkers hook, else the number.
+const runWorkers = (testWorkers, suiteWorkers) => (Number.isInteger(testWorkers) && testWorkers >= 1 ? { testWorkers, suite: functionOrNull(suiteWorkers) || testWorkers } : null);
 // A service hook given as an option (architectureOracle, refactorPriorityOptions): the function, else null
 const functionOrNull = (f) => (typeof f === 'function' ? f : null);
 // #631: feature.yaml's "Retrospective after" (the old develop-to-retrospective pipeline): the
@@ -208,7 +208,7 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
   // nightLimits (#337): () => tonight's limits ({ multiplier } | { values }) or null, called at each check
   //   (packages/engine/domains/night/night-limits.js tonightLimits; see effectiveLimits in packages/engine/engine/run/costs.js).
   // testWorkers (#367): the machine profile's test workers per run (packages/engine/domains/machine/machine-profile.js), given to
-  //   the agents and the suite as CRAFTORIO_TEST_WORKERS / CRAFTORIO_E2E_WORKERS; null = not set.
+  //   the agents and the suite as CRAFTORIO_TEST_WORKERS / CRAFTORIO_E2E_WORKERS; null = not set. suiteWorkers (#272): () => { testWorkers, reason } (machine-profile.js suiteWorkers), asked when each suite step starts.
   // architectureOracle (#381): () => { oracle, agent }, the service's Oracle ({ oneTurn, budgetRefusal }
   //   of packages/engine/domains/oracle/oracle.js) and its agent, for a `type: project_map` step's analyze action
   //   (packages/engine/engine/run/project-map-steps.js); null = no Oracle (a simulation needs none).
@@ -221,7 +221,7 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
   //   its own id at its last finished turn (packages/engine/engine/run/resume.js seedRecovery); not a resume
   // orchestrator, bundledWorkflow (#97): settings.orchestratorProvider and whether the file is a bundled
   //   default (undefined = by the workflow's name); a resumed/recovered run keeps its recorded one (run/orchestrator-choice.js).
-  constructor(/** @type {import('../../shared/types').RunOptions} */ { file, inputs, mock, runsDir, skillsDirs, budget, prices, projectId, issues, issue, resume, recover, worktreesDir, mockSequences, notices, stopProcesses, probe, actionsQuota, peerSessions, idleWarnMs, serverForegroundMs, personas, localPreview, attachments, then, from, parent, startChild, memoryGuard, agentOverrides, ownerCopy, fallbacks, accounts, accountCooldownMs, models, nightLimits, testWorkers, machine, architectureOracle, refactorPriorityOptions, language, ignoreInstallScripts, orchestrator, bundledWorkflow, docs }) {
+  constructor(/** @type {import('../../shared/types').RunOptions} */ { file, inputs, mock, runsDir, skillsDirs, budget, prices, projectId, issues, issue, resume, recover, worktreesDir, mockSequences, notices, stopProcesses, probe, actionsQuota, peerSessions, idleWarnMs, serverForegroundMs, personas, localPreview, attachments, then, from, parent, startChild, memoryGuard, agentOverrides, ownerCopy, fallbacks, accounts, accountCooldownMs, models, nightLimits, testWorkers, suiteWorkers, machine, architectureOracle, refactorPriorityOptions, language, ignoreInstallScripts, orchestrator, bundledWorkflow, docs }) {
     super();
     refreshWindowsPath(); // actions (e.g. gh pr merge) need the refreshed PATH
     this.file = file;
@@ -260,7 +260,7 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
     // suites while memory is low; the app's guard for a real run (null when turned off), none for a
     // simulation unless one is given
     this.memoryGuard = memoryGuard !== undefined ? memoryGuard : this.mock ? null : sharedMemoryGuard();
-    this.workers = runWorkers(testWorkers);
+    this.workers = runWorkers(testWorkers, suiteWorkers);
     this.memoryNotes = new Map(); // agent -> [what the guard stopped], told in its next prompt
     this.memoryStops = new Map(); // `${step}\n${command}` -> stops (the second one notifies the owner)
     this.probe = probe || ((args) => this.machine.probe(args));
@@ -868,7 +868,7 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
       file: found, inputs, mock: this.mock, runsDir: this.ctx.runs_dir, skillsDirs: this.skillsDirs.filter((d) => d !== BUNDLED_SKILLS),
       budget: this.budget, prices: this.prices, projectId: this.projectId, worktreesDir: this.worktreesDir, parent,
       accounts: this.providerAccounts, accountCooldownMs: this.accountCooldownMs, orchestrator: this.orchestratorAI, // #97
-      ...(this.stopProcesses === null ? { stopProcesses: null } : {}), idleWarnMs: this.idleWarnMs, serverForegroundMs: this.serverForegroundMs, testWorkers: this.workers?.testWorkers,
+      ...(this.stopProcesses === null ? { stopProcesses: null } : {}), idleWarnMs: this.idleWarnMs, serverForegroundMs: this.serverForegroundMs, testWorkers: this.workers?.testWorkers, suiteWorkers: this.workers?.suite,
       notices: [{ level: 'info', message: `Child run of ${this.runId} (step ${parent.step_id}${label ? `, ${label}` : ''}).` }],
     });
     const finished = new Promise((resolve) => child.on('event', (ev) => {

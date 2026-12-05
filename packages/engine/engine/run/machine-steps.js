@@ -313,7 +313,8 @@ const methods = {
           round: st.visits,
           env: { ...process.env, ...capabilities.agentEnv(null, null, { scripts: true }), ...(this.buildEnv || {}) },
           passthrough: this.envPassthrough(),
-          testWorkers: this.workers?.testWorkers,
+          // #272: the share of the runs active when this suite step starts, else the run's own
+          testWorkers: this.workers?.suite,
           mockResult,
           preexisting: this.preexisting,
           testsPaths: this.wf?.tests_paths,

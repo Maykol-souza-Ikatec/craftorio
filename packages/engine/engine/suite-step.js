@@ -692,13 +692,24 @@ async function rerunFlaky(out, { mock, childEnv, cwd, signal, run, runDir, logNa
   });
 }
 
+// #272: runSuite's testWorkers as { testWorkers, reason }: a number (the run's share, given at its start)
+// or a function (sync or async) asked now, when the suite step starts; nothing set: { testWorkers: null }.
+async function suiteWorkersNow(testWorkers) {
+  const got = typeof testWorkers === 'function' ? await testWorkers() : testWorkers;
+  const value = typeof got === 'object' && got ? got.testWorkers : got;
+  const n = Math.floor(Number(value));
+  if (!Number.isFinite(n) || n < 1) return { testWorkers: null, reason: null };
+  return { testWorkers: n, reason: (typeof got === 'object' && got?.reason) || 'the run\'s share' };
+}
+
 // The suite log's header: the command, and what the suite gets, so a slow round can be compared with
 // a shell (#210), and the base commit the round tests on (#403).
 // logPrefix (#465): lines the log already holds (a wait written before the round), kept first.
-function writeLogHeader(logFile, out, { mock, childEnv, timeoutWhy, baseCommit, logPrefix = '' }) {
+function writeLogHeader(logFile, out, { mock, childEnv, timeoutWhy, baseCommit, logPrefix = '', workers = null }) {
   fs.mkdirSync(path.dirname(logFile), { recursive: true });
   const about = mock ? '' : `# engine: os.availableParallelism()=${os.availableParallelism()}, cpus=${os.cpus().length}; timeout ${Math.round(out.timeout_ms / 60e3)} min (${timeoutWhy})\n`
-    + `# env: removed ${childEnv.removed.join(', ') || 'nothing'}; set CRAFTORIO_SIMULATION_ONLY=1, CRAFTORIO_AGENT_MODE=1, CRAFTORIO_LOCKS_DIR=${childEnv.env.CRAFTORIO_LOCKS_DIR}, CRAFTORIO_TEST_HUMAN_LOG=${humanLog(logFile)}\n`;
+    + `# env: removed ${childEnv.removed.join(', ') || 'nothing'}; set CRAFTORIO_SIMULATION_ONLY=1, CRAFTORIO_AGENT_MODE=1, CRAFTORIO_LOCKS_DIR=${childEnv.env.CRAFTORIO_LOCKS_DIR}, CRAFTORIO_TEST_HUMAN_LOG=${humanLog(logFile)}\n`
+    + (workers?.testWorkers ? `# workers: ${plural(workers.testWorkers, 'worker')} (${workers.reason})\n` : '');
   const onBase = baseCommit ? `# base: tested on top of ${baseCommit}\n` : '';
   fs.writeFileSync(logFile, `${logPrefix}$ ${out.command}${mock ? '   (simulated: nothing was run)' : ''}\n${about}${onBase}`);
 }
@@ -718,7 +729,8 @@ function writeLogHeader(logFile, out, { mock, childEnv, timeoutWhy, baseCommit, 
 // has node's coverage report, <run_dir>/coverage/coverage-summary.md (the totals and the changed files',
 // changedFiles(): the files the run changed) is written and `coverage` added to the output.
 // onSpawn(pid): the command's process, watched by the memory guard (#276).
-// testWorkers (#367): the run's test workers per run, in the env and on the command (withWorkers).
+// testWorkers (#367): the run's test workers per run, in the env and on the command (withWorkers);
+// #272: or a function returning { testWorkers, reason }, asked when the step starts, named in the log.
 // sweep (#390): false when cwd is not a folder the run owns (no worktree): runCommand then stops only
 // the command's own tree, not every process running from cwd.
 // platform (#400): whose command-line limit the filtered command (with its wrappers) must fit; #553:
@@ -759,6 +771,9 @@ async function runSuite({ command, cwd, runDir, round, env, mock, mockResult = '
     else if (!out.command) Object.assign(out, await suiteWithoutCommand(cwd, testsPaths));
     if (out.reason) return finish();
   }
+  // #272: the workers asked for now, when this suite step starts (a function: the share of the runs active now)
+  const workers = await suiteWorkersNow(testWorkers);
+  testWorkers = workers.testWorkers;
   const hist = history?.file && history.project ? { file: history.file, key: `${history.project}\n${out.command}` } : null;
   let measure = true;
   let list = false;
@@ -788,7 +803,7 @@ async function runSuite({ command, cwd, runDir, round, env, mock, mockResult = '
   const listEnv = writeFileList(out, { list, tmpDir, files, logName, round, runDir });
   const childEnv = mock ? null : suiteEnv(env || process.env, { locksDir: path.join(runDir, 'locks'), testWorkers, tmpDir, passthrough });
   if (logFile) {
-    writeLogHeader(logFile, out, { mock, childEnv, timeoutWhy, baseCommit, logPrefix });
+    writeLogHeader(logFile, out, { mock, childEnv, timeoutWhy, baseCommit, logPrefix, workers });
     onLog?.({ path: out.log, command: out.command, timeout_ms: out.timeout_ms });
   }
   // #455: a whole-suite round waits for the machine-wide suite slot; the wait is not the round's time

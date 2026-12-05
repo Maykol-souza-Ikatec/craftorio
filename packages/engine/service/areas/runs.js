@@ -536,7 +536,8 @@ module.exports = (ctx) => {
         bundledWorkflow: wfFile.repository || ctx.isRepositoryCopy?.(wfFile.file) ? false : workflows.isBundledWorkflowFile(wfFile.file, ws.workflows),
         // #862: the options Settings give every run (memory guard, idle warning, models, fallbacks,
         // accounts, language, test workers), shared with the CLI (scripts/run.js)
-        ...runOptionsFromSettings({ settings, ws, mock }),
+        // #272: the real runs active when a suite step starts share the machine's test workers
+        ...runOptionsFromSettings({ settings, ws, mock, activeRuns: () => [...active.values()].filter((r) => !r.mock).length }),
         // #97: a child run's parent's orchestrator AI over the setting (a resumed or recovered run keeps its recorded one)
         ...(orchestrator ? { orchestrator } : {}),
         // #337: tonight's limits, read at each check (a raise reaches the run at its next one)

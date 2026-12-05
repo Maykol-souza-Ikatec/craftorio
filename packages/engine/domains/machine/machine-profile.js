@@ -10,6 +10,8 @@
 // - suggestFromMemoryGuard(events, { now, concurrentRuns, timeZone }): one run fewer when the memory
 //   guard (#276) held or stopped runs on 2+ days of the last 7, with the days and runs; null otherwise.
 //   It only suggests: Settings applies it on the owner's click;
+// - suiteWorkers(settings, machine, { activeRuns }) → { testWorkers, reason } (#272): one suite step's
+//   workers, shared by the runs active when it starts (alone: every machine worker);
 // - workerEnv({ testWorkers }): what every run's agents and suite receive (packages/engine/engine/capabilities.js
 //   agentEnv, packages/engine/engine/suite-step.js suiteEnv). Never touches the memory guard's own limits.
 
@@ -90,6 +92,21 @@ function resolveLimits(settings, machine) {
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
+// #272: the test workers of one suite step, read when it starts: the machine's workers shared by the runs
+// active now (this run included; missing, 0 or invalid counts as 1), bounded by the configured maximum
+// (resolveLimits' concurrentRuns), so a run alone gets every machine worker. A manual testWorkers wins;
+// an unknown machine keeps the fallback. → { testWorkers, reason } (reason: for the suite's log line).
+function suiteWorkers(settings, machine, { activeRuns } = {}) {
+  const limits = resolveLimits(settings, machine);
+  if (limits.state === 'manual' && posInt(settings?.machineProfile?.testWorkers)) {
+    return { testWorkers: limits.testWorkers, reason: 'set in Settings › Execution' };
+  }
+  if (!limits.proposal) return { testWorkers: limits.testWorkers, reason: 'machine unknown, the default' };
+  const sharing = Math.min(posInt(activeRuns) || 1, limits.concurrentRuns);
+  const testWorkers = Math.max(1, Math.floor(machineWorkers(machine.threads) / sharing));
+  return { testWorkers, reason: sharing === 1 ? 'alone in the engine' : `shared by ${sharing} active runs` };
+}
+
 function machineLine(resolved) {
   const p = resolved?.proposal;
   const m = resolved?.machine;
@@ -131,5 +148,6 @@ module.exports = {
   readMachine,
   resolveLimits,
   suggestFromMemoryGuard,
+  suiteWorkers,
   workerEnv,
 };
