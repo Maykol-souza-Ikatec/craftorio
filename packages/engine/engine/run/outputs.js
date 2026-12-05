@@ -201,9 +201,16 @@ const methods = {
     const fix = `Your last response did not validate against the JSON Schema:\n- ${errs.join('\n- ')}\n`
       + `Reply again with only a \`\`\`json block that validates against this schema, keeping the content of your answer, ${Language.retryLanguage(this.agentsLanguageCode())}:\n`
       + `\`\`\`json\n${JSON.stringify(schema, null, 2)}\n\`\`\``;
+    return this.followUpPrompt(agentName, prompt, previous, fix);
+  },
+
+  // A follow-up turn's prompt (retryPrompt, the guards' send-backs, a test request's results): a
+  // persistent agent gets only `next`; a handoff or ephemeral agent answers in a fresh session, so the
+  // task and its previous answer go along.
+  followUpPrompt(agentName, prompt, previous, next) {
     const def = { ...(this.wf.defaults || {}), ...this.wf.agents[agentName] };
-    if ((def.session || 'persistent') === 'persistent') return fix;
-    return `${prompt}\n\n---\nYou already answered this task:\n<previous_answer>\n${String(previous).slice(-20000)}\n</previous_answer>\n\n${fix}`;
+    if ((def.session || 'persistent') === 'persistent') return next;
+    return `${prompt}\n\n---\nYou already answered this task:\n<previous_answer>\n${String(previous).slice(-20000)}\n</previous_answer>\n\n${next}`;
   },
 
   // `save_as`: writes the agent's response to a file (a path or a list;

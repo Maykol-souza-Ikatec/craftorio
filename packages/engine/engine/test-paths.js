@@ -17,6 +17,9 @@
 // `folderHasTests` (#71): whether a project has any test file (the suite step, the base check).
 // #283: the production mode (`snapshot(dir, patterns, { production: true })`, `edits_code: false`)
 // is the same guard turned around: the files the turn changed that are NOT tests (production code).
+// The tests' own support files (TEST_SUPPORT_PATHS: E2E hooks and world, visual baselines, the E2E
+// suites' budget file) are not production code there; package.json and lockfiles still are (a new
+// test framework is a dependency change, not a test).
 
 const fs = require('fs');
 const path = require('path');
@@ -28,6 +31,14 @@ const git = (args, cwd, opts) => worktree.git(args, cwd, opts).catch(() => workt
 
 // the default patterns and the glob rule are shared with the Architecture tab (#356)
 const { globToRegExp, TESTS_PATHS } = require('@craftorio/shared/globs');
+
+// #283: files a test writer adds with its tests that are not test files themselves (edits_code: false)
+const TEST_SUPPORT_PATHS = [
+  '**/__screenshots__/**',
+  '**/*-snapshots/**',
+  '**/features/support/**',
+  'e2e-suites.json',
+];
 
 // patterns → (file) => true when it is a test file
 function testMatcher(patterns = TESTS_PATHS) {
@@ -144,10 +155,12 @@ async function snapshot(dir, patterns = TESTS_PATHS, { repo, production = false 
   return { root, gitDir, head, rebaseHead, patterns, production, dirty: await workingBlobs(root, local.changed.filter(guarded)) };
 }
 
-// #283: the files a snapshot guards: the tests, or (production) everything else
+// #283: the files a snapshot guards: the tests, or (production) everything else but the tests and
+// their support files (TEST_SUPPORT_PATHS)
 function guardedMatcher(patterns, production) {
-  const isTest = testMatcher(patterns);
-  return production ? (f) => !isTest(f) : isTest;
+  if (!production) return testMatcher(patterns);
+  const isTest = testMatcher([...[patterns ?? TESTS_PATHS].flat(), ...TEST_SUPPORT_PATHS]);
+  return (f) => !isTest(f);
 }
 
 // #525: the refs of `refs` that name a commit, in their order: the full ref names in one process,
@@ -244,6 +257,7 @@ module.exports = {
   hasTestFiles,
   localChanges,
   snapshot,
+  TEST_SUPPORT_PATHS,
   testMatcher,
   TESTS_PATHS,
   validateTestsPaths,

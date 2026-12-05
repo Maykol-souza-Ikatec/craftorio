@@ -195,22 +195,17 @@ const methods = {
   // agent answers in a fresh session, so the task and its previous answer go along.
   testResultsPrompt(agentName, prompt, previous, summary) {
     const next = `${summary}\n\nGo on with your task from here. Answer in full, in the format you were asked for (another run-tests block only if you need another run).`;
-    const def = { ...(this.wf.defaults || {}), ...this.wf.agents[agentName] };
-    if ((def.session || 'persistent') === 'persistent') return next;
-    return `${prompt}\n\n---\nYou already answered this task:\n<previous_answer>\n${String(previous).slice(-20000)}\n</previous_answer>\n\n${next}`;
+    return this.followUpPrompt(agentName, prompt, previous, next);
   },
 
-  // A turn refused because it changed test files. As in retryPrompt, a handoff or ephemeral agent
-  // answers in a fresh session, so the task and its previous answer go along.
+  // A turn refused because it changed test files (followUpPrompt, run/outputs.js).
   testsRefusedPrompt(agentName, prompt, previous, files, head) {
     const fix = 'The orchestrator refused your last turn: it changed test files, and you never create, edit or delete tests'
       + ' (only the test writer does):\n' + files.map((f) => `- ${f}`).join('\n') + '\n'
       + `Put them back as they were before your turn (\`git checkout ${head} -- <file>\` for a changed or deleted file, \`git rm\` for a new one)`
       + ' and commit, keeping your production changes. Describe what should be tested in your answer instead (in `test_notes` when the answer has it).'
       + ' Then answer again in full, in the format you were asked for.';
-    const def = { ...(this.wf.defaults || {}), ...this.wf.agents[agentName] };
-    if ((def.session || 'persistent') === 'persistent') return fix;
-    return `${prompt}\n\n---\nYou already answered this task:\n<previous_answer>\n${String(previous).slice(-20000)}\n</previous_answer>\n\n${fix}`;
+    return this.followUpPrompt(agentName, prompt, previous, fix);
   },
 
   // A turn refused because it changed protected files (#220, protect_files: e.g. the acceptance
@@ -226,9 +221,7 @@ const methods = {
       + ' (the branch\'s and the base\'s versions, dropping none either side added) instead, or answer the'
       + ' conflict as one that needs new test lines when the step lets you hand it over.'
       + ' Then answer again in full, in the format you were asked for.';
-    const def = { ...(this.wf.defaults || {}), ...this.wf.agents[agentName] };
-    if ((def.session || 'persistent') === 'persistent') return fix;
-    return `${prompt}\n\n---\nYou already answered this task:\n<previous_answer>\n${String(previous).slice(-20000)}\n</previous_answer>\n\n${fix}`;
+    return this.followUpPrompt(agentName, prompt, previous, fix);
   },
 
   // #283: a turn refused because it changed production code (edits_code: false, the test writer of
@@ -240,9 +233,7 @@ const methods = {
       + ' and commit, keeping your test changes. A test that fails because of a real bug is not fixed here:'
       + ' drop it or leave it out, and describe the bug in your answer (the step files a `fix` issue for it).'
       + ' Then answer again in full, in the format you were asked for.';
-    const def = { ...(this.wf.defaults || {}), ...this.wf.agents[agentName] };
-    if ((def.session || 'persistent') === 'persistent') return fix;
-    return `${prompt}\n\n---\nYou already answered this task:\n<previous_answer>\n${String(previous).slice(-20000)}\n</previous_answer>\n\n${fix}`;
+    return this.followUpPrompt(agentName, prompt, previous, fix);
   },
 };
 

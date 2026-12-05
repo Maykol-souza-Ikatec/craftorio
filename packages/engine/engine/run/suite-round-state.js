@@ -70,29 +70,37 @@ async function stabilityRuns(once, { files, selection, logName, runs, seq, execu
 // #283: the stability check's output from its runs of the listed files: a pass only when every run
 // passed; `runs` the runs made; `flaky` the files that failed in one run and passed in another (a
 // failed run that names none of the listed files fails them all: the runner cannot tell which).
+// A file runSuite reran alone after it failed (#146, the run's own `flaky`) failed in that run, even
+// when the run says pass. A run that could not run (blocked, not_run) tells nothing about a file: it
+// neither fails nor passes one, and only stops the check when no run failed.
 // The last failed run's output carries the failures (else the last run's).
 /** @param {any[]} results @param {string[]} files @param {number} runs */
 function stabilityOutput(results, files, runs) {
+  const stopped = (r) => ['blocked', 'not_run'].includes(r.status);
   const failedIn = results.map((r) => {
-    if (r.status === 'pass') return new Set();
-    const named = (r.failures || []).map((f) => f.file).filter((f) => files.includes(f));
+    if (stopped(r)) return new Set();
+    const alone = (r.flaky || []).map((f) => f.file).filter((f) => files.includes(f));
+    if (r.status === 'pass') return new Set(alone.length || !r.flaky?.length ? alone : files);
+    const named = [...(r.failures || []).map((f) => f.file), ...alone].filter((f) => files.includes(f));
     return new Set(named.length ? named : files);
   });
-  const passedIn = results.map((r, i) => (['blocked', 'not_run'].includes(r.status) ? new Set() : new Set(files.filter((f) => !failedIn[i].has(f)))));
+  const passedIn = results.map((r, i) => (stopped(r) ? new Set() : new Set(files.filter((f) => !failedIn[i].has(f)))));
   const flaky = files.filter((f) => failedIn.some((s) => s.has(f)) && passedIn.some((s) => s.has(f)));
-  const bad = results.filter((r) => r.status !== 'pass');
-  const base = bad[bad.length - 1] || results[results.length - 1];
+  const failed = results.filter((r, i) => r.status === 'fail' || failedIn[i].size);
+  const bad = results.filter((r, i) => r.status !== 'pass' || failedIn[i].size);
+  const base = failed[failed.length - 1] || bad[bad.length - 1] || results[results.length - 1];
   // a run that failed wins; else the last run that could not run says why (blocked, not_run)
-  const status = !bad.length ? 'pass' : bad.some((r) => r.status === 'fail') || flaky.length ? 'fail' : base.status;
+  const status = !bad.length ? 'pass' : failed.length || flaky.length ? 'fail' : base.status;
   const summary = `${results.length - bad.length} of ${results.length} run(s) passed`
     + (results.length < runs ? ` (stopped before run ${results.length + 1} of ${runs})` : '')
-    + (flaky.length ? `; flaky (passed in one run, failed in another): ${flaky.join(', ')}. Fix or drop them.` : '.');
+    + (flaky.length ? `; flaky (passed in one run, failed in another): ${flaky.join(', ')}. Fix or drop them.` : '.')
+    + (results.some((r, i) => r.status === 'pass' && failedIn[i].size) ? ' A file that failed and then passed alone (rerun) counts as failed in that run.' : '');
   return {
     ...base,
     status,
     runs: results.length,
     flaky,
-    run_results: results.map((r, i) => ({ run: i + 1, status: r.status, log: r.log || null, failed: r.failed ?? null })),
+    run_results: results.map((r, i) => ({ run: i + 1, status: r.status === 'pass' && failedIn[i].size ? 'fail' : r.status, log: r.log || null, failed: r.failed ?? null })),
     message: `Stability check: ${summary}${bad.length ? ` ${base.message || ''}`.trimEnd() : ''}`,
   };
 }

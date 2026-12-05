@@ -2,12 +2,13 @@
 # Workflow: Test (#283): a `test` issue (missing coverage, the E2E epic #271) gets tests only,
 # green on the current code and stable over three runs
 # -----------------------------------------------------------------------------
-#   write_tests ──► green ──(pass)──► stable ──(pass)──merge: local──► end
-#    ▲  │  │          │                  │
-#    │  │  │          ├──(fail)──► write_tests (at most max_rounds, then tests_failed: you)
-#    │  │  │          └──(could not run)──► tests_failed (you)
-#    │  │  │                             └──(fail or flaky)──► write_tests (fix or drop it; max_rounds)
-#    │  │  └──(nothing to add)──► end
+#   write_tests ──► green ──(pass)──► stable ──(pass, no scenario)──merge: local──► end
+#    ▲  │  │  │       │                  │  └──(pass, scenarios)──► stable_e2e ──(pass)──merge: local──► end
+#    │  │  │  │       ├──(fail)──► write_tests (at most max_rounds, then tests_failed: you)
+#    │  │  │  │       └──(could not run)──► tests_failed (you)
+#    │  │  │  │                          └──(fail or flaky)──► write_tests (fix or drop it; max_rounds)
+#    │  │  │  └──(scenarios only)──► stable_e2e     (fail or flaky: write_tests; max_rounds)
+#    │  │  └──(nothing to add) ──► end; (no file listed) ──► write_tests once, then tests_failed
 #    │  └──(a test fails because of a real bug)──► file_fix_issue ──► write_tests (without that test)
 #    └──────────────────────────────────────────────────────────────┘
 #
@@ -16,15 +17,21 @@
 # 1. write_tests: in its own worktree of the LOCAL base, the test writer reads the gaps the issue names
 #                 (files, screens, scenarios; coverage when the project measures it) and writes the
 #                 missing tests on the branch `test-<run_id>`. It carries `edits_code: false`: a turn
-#                 that changes a file outside tests_paths is sent back (at most twice, then the step
-#                 fails). A test that fails because of a real bug is not fixed: it is reported.
+#                 that changes a file outside tests_paths (and the tests' support files) is sent back
+#                 (at most twice, then the step fails); package.json and lockfiles count as production
+#                 code: a project without a test framework gets a feature issue, not one here. A test
+#                 that fails because of a real bug is not fixed: it is reported. It lists the run's
+#                 unit test files in tests_added and its feature files in e2e_files; a pass listing
+#                 neither goes back to it once.
 # 2. file_fix_issue: one `fix` issue per real bug (gh / glab, input git_platform); the test writer
 #                 then drops the failing test and goes on with the others.
 # 3. green:       the orchestrator runs exactly the new test files on the current code (`expect: green`);
 #                 a failure goes back to the test writer.
 # 4. stable:      the same files run three times, alone (`runs: 3`); a file that passes once and fails
 #                 in another run is flaky: back to the test writer, fixed or dropped.
-# 5. Green and stable: the branch merges into the local base (merge: local, never pushed).
+# 5. stable_e2e:  (e2e_tests: write, when scenarios were written) the feature files three times with
+#                 the E2E command (`runs: 3`): a first red run is not green, a later one is flaky.
+# 6. Green and stable: the branch merges into the local base (merge: local, never pushed).
 # Start it from the Backlog (a `test` issue: TYPE_DEFAULTS.test), a roadmap item or by hand. Never
 # pushes, tags or publishes, never crosses a human gate.
 # =============================================================================
@@ -78,12 +85,17 @@ inputs:
     default: write
     label: E2E tests
     options: { "off": "Off", write: Write }
-    description: "Write: also the end-to-end scenarios the issue asks for (checked to run three times like the unit tests). Off: unit tests only."
+    description: "Write: also the end-to-end scenarios the issue asks for (their feature files run three times with the E2E command, after the unit tests). Off: unit tests only."
   test_command:
     type: string
     default: ""
     label: Test command
     description: "The command the orchestrator runs the new test files with (e.g. npm test --). Empty: found from the project's files."
+  e2e_command:
+    type: string
+    default: ""
+    label: E2E command
+    description: "The command the orchestrator runs the new or changed feature files with (they follow it after --). Empty: npm run test:e2e."
   # where a real bug's `fix` issue is filed
   git_platform:
     type: string
@@ -182,7 +194,7 @@ agents:
 
 groups:
   - name: Tests
-    steps: [write_tests, file_fix_issue, green, stable, tests_failed]
+    steps: [write_tests, file_fix_issue, green, stable, stable_e2e, tests_failed]
   - name: Merge
     steps: [merge_blocked]
 
@@ -211,6 +223,18 @@ steps:
       Flaky: {{ steps.stable.output.flaky | join(', ') }}
       Find why each one depends on timing, order or shared state, and fix it; drop the one you
       cannot make deterministic (list it in `summary`). Commit.
+      {% elif previous_step == 'stable_e2e' and steps.stable_e2e.output and steps.stable_e2e.output.status == 'fail' %}
+      The orchestrator ran your feature files three times with the E2E command, and they did not pass
+      every time (the logs are under `{{ run_dir }}/logs/`):
+      {{ steps.stable_e2e.output.message }}
+      {{ steps.stable_e2e.output | suite_failures }}
+      Flaky: {{ steps.stable_e2e.output.flaky | join(', ') or 'none (they failed in every run they ran)' }}
+      A wrong scenario or step → fix it; a flaky one → make it deterministic or drop it; a real bug
+      → do NOT change the code: `tests_status: bug` and `bug_report`. Commit.
+      {% elif previous_step == 'write_tests' %}
+      You answered `tests_status: pass` without listing a test file: nothing could be checked. List
+      every test file of this run in `tests_added`{% if inputs.e2e_tests != 'off' %} and every feature file in `e2e_files`{% endif %},
+      or answer `tests_status: none` when no new test is needed.
       {% elif previous_step == 'file_fix_issue' %}
       The real bugs you reported are filed as fix issues:
       {{ steps.file_fix_issue.output.summary }}
@@ -232,7 +256,14 @@ steps:
       the code, set `tests_status: bug` and describe each bug in `bug_report` (test, file, error,
       probable cause); a fix issue is filed for it.
       Last step, always: `git add` every test file you wrote or changed and commit them on the
-      branch, then set `committed: true` and list them in `tests_added` (repository-relative paths).
+      branch, then set `committed: true` and list them (repository-relative paths): the complete
+      lists of this run, the files of your earlier turns included (the orchestrator checks only what
+      you list), so far `tests_added`: {{ ((steps.write_tests.output.tests_added if steps.write_tests.output else []) or []) | join(', ') or 'none' }}.
+      - `tests_added`: the unit and integration test files, the ones the test command runs;
+      {% if inputs.e2e_tests != 'off' %}- `e2e_files`: the `.feature` files you wrote or changed, the ones the E2E command runs
+        (so far: {{ ((steps.write_tests.output.e2e_files if steps.write_tests.output else []) or []) | join(', ') or 'none' }}); step definitions and
+        support files are committed, not listed (they run through the feature files).
+      {% endif %}
     output_schema:
       type: object
       required: [tests_status, tests_added, committed, branch]
@@ -240,6 +271,8 @@ steps:
         # pass: tests written; bug: a real bug found (bug_report); none: nothing left to add
         tests_status: { type: string, enum: [pass, bug, none] }
         tests_added:  { type: array, items: { type: string } }
+        # the feature files of the run (e2e_tests: write), checked by stable_e2e
+        e2e_files:    { type: array, items: { type: string } }
         committed:    { type: boolean }
         branch:       { type: string }
         # the gaps of the issue and how each is covered, one line each
@@ -253,6 +286,13 @@ steps:
         on_exhausted: tests_failed
       - when: "output.tests_status == 'none'"
         goto: end
+      # a pass that lists no file: nothing would be checked before the merge; once more, then you
+      - when: "(output.tests_added or []) | length == 0 and (output.e2e_files or []) | length == 0"
+        goto: write_tests
+        max_visits: 1
+        on_exhausted: tests_failed
+      - when: "(output.tests_added or []) | length == 0"
+        goto: stable_e2e
       - when: "true"
         goto: green
 
@@ -314,6 +354,30 @@ steps:
         goto: write_tests
         max_visits: "{{ inputs.max_rounds }}"
         on_exhausted: tests_failed
+      - when: "output.status == 'pass' and inputs.e2e_tests != 'off' and (steps.write_tests.output.e2e_files or []) | length > 0"
+        goto: stable_e2e
+      - when: "output.status == 'pass'"
+        merge: local
+        goto: end
+        on_error: merge_blocked
+      - when: "true"
+        goto: tests_failed
+
+  # #283: the run's feature files three times with the E2E command (they follow it after --, #324):
+  # a red first run is not green, a red later one is flaky; both go back to the test writer
+  - id: stable_e2e
+    display: Stability check (E2E)
+    type: suite
+    command: '{{ inputs.e2e_command or "npm run test:e2e" }}'
+    files: "{{ steps.write_tests.output.e2e_files }}"
+    expect: green
+    runs: 3
+    timeout: 30m
+    transitions:
+      - when: "output.status == 'fail'"
+        goto: write_tests
+        max_visits: "{{ inputs.max_rounds }}"
+        on_exhausted: tests_failed
       - when: "output.status == 'pass'"
         merge: local
         goto: end
@@ -327,6 +391,10 @@ steps:
     message: |
       {% if previous_step == 'stable' %}The new tests are still not stable over three runs:
       {{ steps.stable.output.message }}
+      {% elif previous_step == 'stable_e2e' %}The new E2E scenarios still do not pass three runs in a row:
+      {{ steps.stable_e2e.output.message }}
+      Set the workflow's `e2e_command` input when `npm run test:e2e` is not the project's E2E command.
+      {% elif previous_step == 'write_tests' and steps.write_tests.output.tests_status == 'pass' %}The test writer answered twice without listing a test file: nothing could be checked.
       {% elif previous_step == 'green' %}The new tests still fail on the current code{% if steps.green.output.reason %} ({{ steps.green.output.reason }}){% endif %}:
       {{ steps.green.output | suite_failures }}
       Set the workflow's `test_command` input when the project's files do not give it.
@@ -363,6 +431,10 @@ outputs:
     type: array
     description: The test files the run added or changed.
     value: "{{ steps.write_tests.output.tests_added | to_json }}"
+  e2e_files:
+    type: array
+    description: The feature files the run added or changed.
+    value: "{{ (steps.write_tests.output.e2e_files or []) | to_json }}"
   stable_status:
     type: string
     description: "pass, fail or blocked: the last stability check (three runs)."
