@@ -131,13 +131,14 @@ Feature: Projects, a screen of the menu with a page per project
   # issue type (feat … revert) with its workflow, a badge (default, adjusted, from the repository, or coming soon
   # · uses feature when the default workflow is not installed yet: perf, style, test, deps, ci, chore and revert),
   # its mode and what it proves; filters All / Adjusted / Not installed yet and Restore defaults. The Release and CI
-  # rows stay below. A type's pick is an unsaved change until Save (Discard puts it back), kept after a reload;
+  # rows stay below. The Feature tiles (Remote PR · E2E first, its Mode) live in the feat row's mode cell and keep
+  # working (nothing lost). A type's pick is an unsaved change until Save (Discard puts it back), kept after a reload;
   # Restore defaults and Save bring the defaults back. The pick reuses "I pick … for the … workflow" (a type with
   # no tiles row of its own picks its row's workflow), which the Feature tiles pick used.
-  # Budget (build/projects): stepDefinitions raised 75 -> 78 for #291, the suite was at its limit: +4 phrases no
-  # existing one says (the issue types listed, a type's workflow and badge, the filter, Restore defaults), -1 the
-  # Feature row's "shows … for Mode" (the Feature row is gone); the 4-row phrase became a 2-row one (net 0).
-  # Scenarios stay 8: this scenario was extended, none added.
+  # Budget (build/projects): stepDefinitions raised 75 -> 78 for #291, the suite was at its limit: +3 phrases no
+  # existing one says (the issue types listed, a type's workflow and badge, the buttons above the table: a filter
+  # or Restore defaults, merged into one definition); the 4-row phrase became a 2-row one (net 0); the Feature
+  # row's "shows … for Mode" is kept. Scenarios stay 8: this scenario was extended, none added.
   @issue-741 @issue-267 @issue-290 @issue-278 @issue-291
   Scenario: Edit on a project card opens the project's settings in sections, a workflow per issue type picked there stays unsaved until Discard puts it back and is kept once saved until the defaults are restored, and documents kept in another project's repository can be pushed automatically
     Given the app is open
@@ -156,10 +157,13 @@ Feature: Projects, a screen of the menu with a page per project
     And the issue type "docs" shows the workflow "write-doc" badged "default", with its mode and what it proves
     And the issue type "perf" shows the workflow "perf" badged "coming soon", with its mode and what it proves
     And the project settings' Workflows section has a row for "Release" and "CI"
-    When I filter the issue types of the project settings by "Not installed yet"
+    When I choose "Not installed yet" above the issue types in the project settings
     Then the project settings list a workflow for the issue types "perf, style, test, build, ci, chore, revert"
-    When I filter the issue types of the project settings by "All"
-    And I pick "fix" for the "revert" workflow in the project settings
+    When I choose "All" above the issue types in the project settings
+    And I pick "Remote PR · E2E first" for the "Feature" workflow in the project settings
+    Then the "Feature" workflow row of the project settings shows "Remote (pull request)" for "Mode"
+    And the project settings' save bar lists the unsaved change "Feature"
+    When I pick "fix" for the "revert" workflow in the project settings
     Then the project settings' save bar lists the unsaved change "revert"
     When I discard the project settings' changes
     Then the project settings have no unsaved changes
@@ -178,10 +182,10 @@ Feature: Projects, a screen of the menu with a page per project
     Then the project settings show "Commit and push automatically" turned on
     When I open the "Workflows" section of the project settings
     Then the issue type "revert" shows the workflow "fix" badged "adjusted", with its mode and what it proves
-    When I filter the issue types of the project settings by "Adjusted"
+    When I choose "Adjusted" above the issue types in the project settings
     Then the project settings list a workflow for the issue types "revert"
-    When I filter the issue types of the project settings by "All"
-    And I restore the default workflows of the issue types in the project settings
+    When I choose "All" above the issue types in the project settings
+    And I choose "Restore defaults" above the issue types in the project settings
     And I save the project settings
     Then the issue type "revert" shows the workflow "revert" badged "coming soon", with its mode and what it proves
     And the issue type "feat" shows the workflow "feature" badged "default", with its mode and what it proves

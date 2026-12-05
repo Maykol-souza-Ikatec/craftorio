@@ -202,11 +202,6 @@ Then('the project settings have no unsaved changes', async ({ e2e }) => {
   }
 });
 
-// #278's list of the issue types (rows project-settings-kind-<type>, "… lists each issue type with its workflow",
-// "I choose the workflow … for the issue type …") gave way to #291's "Workflow per issue type" table below: the
-// same checks go through its steps (a type's workflow and badge, "I pick … for the … workflow"), ISSUE_TYPES comes
-// from features/support/issue-types.js.
-
 When("I discard the project settings' changes", async ({ e2e }) => {
   await saveBar(e2e.window).getByTestId('project-settings-discard').click();
 });
@@ -325,17 +320,20 @@ Then('the issue type {string} shows the workflow {string} badged {string}, with 
   await expect(row.getByTestId(`settings-type-proof-${type}`), `what the workflow of "${type}" proves`).toHaveText(/\S/);
 });
 
-When('I filter the issue types of the project settings by {string}', async ({ e2e }, label) => {
-  const id = TYPE_FILTERS[String(label).trim().toLowerCase()];
-  if (!id) throw new Error(`filter "${label}": expected "All", "Adjusted" or "Not installed yet"`);
+// the buttons above the table: a filter ("All", "Adjusted", "Not installed yet", then on) or "Restore defaults"
+// (one definition for both: the build/projects suite's step budget, #291 review)
+When('I choose {string} above the issue types in the project settings', async ({ e2e }, label) => {
+  const key = String(label).trim().toLowerCase();
+  if (key === 'restore defaults') {
+    const restore = settings(e2e.window).getByTestId('settings-type-restore');
+    await expect(restore).toBeVisible({ timeout: LOAD_TIMEOUT });
+    await restore.click();
+    return;
+  }
+  const id = TYPE_FILTERS[key];
+  if (!id) throw new Error(`"${label}": expected "All", "Adjusted", "Not installed yet" or "Restore defaults"`);
   const filter = settings(e2e.window).getByTestId(`settings-type-filter-${id}`);
   await expect(filter).toBeVisible({ timeout: LOAD_TIMEOUT });
   await filter.click();
   await expect.poll(() => filter.evaluate((el) => el.getAttribute('aria-pressed') === 'true' || el.getAttribute('aria-selected') === 'true'), { message: `the filter "${label}" is on` }).toBe(true);
-});
-
-When('I restore the default workflows of the issue types in the project settings', async ({ e2e }) => {
-  const restore = settings(e2e.window).getByTestId('settings-type-restore');
-  await expect(restore).toBeVisible({ timeout: LOAD_TIMEOUT });
-  await restore.click();
 });
