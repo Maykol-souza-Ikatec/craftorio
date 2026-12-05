@@ -796,7 +796,7 @@
     po.notes[key] = null;
     render();
     try {
-      const out = await api.fileProductOwnerDraft(po.projectId, msg.ts, action, n, simulated, action === 'create' && !!x.draft?.epic && placeEpic(m), action === 'create' ? window.BacklogIssueType?.chosen(msg.ts) || null : null); // #277: the owner's type
+      const picked = action === 'create' && window.BacklogIssueType?.chosen(msg.ts), out = picked ? await api.fileProductOwnerDraft(po.projectId, msg.ts, action, n, simulated, !!x.draft?.epic && placeEpic(m), picked) : await api.fileProductOwnerDraft(po.projectId, msg.ts, action, n, simulated, action === 'create' && !!x.draft?.epic && placeEpic(m));
       po.messages = out.messages;
       if (out.backlog) actions().showData(out.backlog);
       if (out.syncError) po.notes[key] = { text: t('backlog_po.filed_sync_failed', { error: out.syncError }), error: true };
