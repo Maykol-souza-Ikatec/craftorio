@@ -245,12 +245,13 @@ trip per refusal (136 of 2,437 tool calls in 7 real runs, #96). The engine remov
 - **Suite workers by active runs (#272)**: a suite step (unit, E2E, whole suite) and a test request
   ask for their workers when they start (`machine-profile.js suiteWorkers`, through the
   `suiteWorkers` option of `WorkflowRun`, `run-settings.js`): the machine's workers shared by the
-  real runs active in the engine at that moment, bounded by the configured concurrent runs. A run
-  alone gets every machine worker (4 on 20 threads), two active runs get half each. The share is
+  real runs holding a slot at that moment (`slotHolders` in `service/areas/runs.js`: a parent
+  lending its slot, a parked run or one in its PR monitor does not count), bounded by the configured
+  concurrent runs. A run alone gets every machine worker (5 on 20 threads), two get half each. The share is
   taken at the suite's start: a run joined later keeps its workers until its next suite. A manual
   `testWorkers` in Settings › Execution wins; an unknown machine keeps the fallback; the agents'
   env keeps the per-run value of #367; the memory guard (#276) is unchanged. The suite log's header
-  says it: `# workers: 4 workers (alone in the engine)` / `(shared by 2 active runs)`.
+  says it: `# workers: 5 workers (alone in the engine)` / `(shared by 2 active runs)`.
 - **`cd` into the worktree** and **writes outside it**: the engine creates `<run_dir>/logs`,
   `<run_dir>/scratch` and `<run_dir>/evidence` (`RUN_DIRS`; screenshots go to the step's round
   folder `evidence/<step>/round-<n>`, see engine/evidence.md) for agents with commands, passes them with

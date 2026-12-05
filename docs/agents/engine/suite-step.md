@@ -185,9 +185,10 @@ adding the counts and the failures. The base check of each roadmap stage still r
 
 Each suite step (unit, E2E, whole suite) and each test request asks for its workers when it starts
 (`packages/engine/domains/machine/machine-profile.js suiteWorkers`, through `WorkflowRun`'s
-`suiteWorkers` option): the machine's test workers divided by the real runs active in the engine at
-that moment, bounded by the configured concurrent runs. A run alone gets every machine worker (4 on
-20 threads); two active runs get half each. A run joined later keeps its workers until its next
-suite. A manual `testWorkers` in Settings › Execution wins; an unknown machine keeps the fallback;
-the memory guard (#276) is unchanged. The suite log says it: `E2E: 4 workers (alone in the engine)`.
+`suiteWorkers` option): the machine's test workers divided by the real runs holding a slot at that
+moment (a parent lending its slot, a parked run or one in its PR monitor does not count), bounded by
+the configured concurrent runs. A run alone gets every machine worker (5 on 20 threads); two get
+half each. A run joined later keeps its workers until its next suite. A manual `testWorkers` in
+Settings › Execution wins; an unknown machine keeps the fallback; the memory guard (#276) is
+unchanged. The suite log's header says it: `# workers: 5 workers (alone in the engine)`.
 Details: [capabilities.md](../capabilities.md).

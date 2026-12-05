@@ -239,18 +239,25 @@ module.exports = (ctx) => {
   // Child runs of `type: workflow` steps count like any run (#175), and a parent waiting for its children
   // lends them its slot: it does not count for its own descendants, nor for anyone while one of its
   // children holds the slot (a limit of 1 runs the children one at a time instead of never).
-  function slotProblem({ mock, projectId, parentRunId = null }, /** @type {object | null} */ self = null) {
-    const c = concurrency();
-    if (mock && !c.countSimulations) return '';
-    const all = [...active.values(), ...[...reserved].filter((x) => x !== self)];
-    const parentOf = (r) => r?.parent?.run_id || r?.parentRunId || null;
-    const ancestors = new Set();
-    for (let id = parentRunId; id && !ancestors.has(id); id = parentOf(active.get(id))) ancestors.add(id);
+  const parentOf = (r) => r?.parent?.run_id || r?.parentRunId || null;
+
+  // The runs of `all` that hold a slot. A parent lends its slot to its children (#175) and to the
+  // asking run when it is one of its `ancestors`; slotProblem and the suite workers' share (#272) count them.
+  function slotHolders(all, { ancestors = new Set(), countSimulations = false } = {}) {
     const lends = (r) => !!r.runId && (ancestors.has(r.runId) || all.some((x) => parentOf(x) === r.runId));
     // #395: a parked roadmap item's run waiting at its gate holds no slot (the roadmap moved on past it)
     const parked = (r) => r.approvals?.size > 0 && !!ctx.parkedRun?.(r.runId, r.projectId);
     // #809: nor does a run waiting in its PR monitor (no agent: it may wait days for a person's merge)
-    const taken = all.filter((r) => (c.countSimulations || !r.mock) && !lends(r) && !parked(r) && !r.prMonitor);
+    return all.filter((r) => (countSimulations || !r.mock) && !lends(r) && !parked(r) && !r.prMonitor);
+  }
+
+  function slotProblem({ mock, projectId, parentRunId = null }, /** @type {object | null} */ self = null) {
+    const c = concurrency();
+    if (mock && !c.countSimulations) return '';
+    const all = [...active.values(), ...[...reserved].filter((x) => x !== self)];
+    const ancestors = new Set();
+    for (let id = parentRunId; id && !ancestors.has(id); id = parentOf(active.get(id))) ancestors.add(id);
+    const taken = slotHolders(all, { ancestors, countSimulations: c.countSimulations });
     if (taken.length >= c.max) {
       return c.enabled ? `${taken.length} of ${c.max} runs in progress: wait for one to finish, or raise the limit in Settings › Execution.` : 'A workflow is already running.';
     }
@@ -536,8 +543,9 @@ module.exports = (ctx) => {
         bundledWorkflow: wfFile.repository || ctx.isRepositoryCopy?.(wfFile.file) ? false : workflows.isBundledWorkflowFile(wfFile.file, ws.workflows),
         // #862: the options Settings give every run (memory guard, idle warning, models, fallbacks,
         // accounts, language, test workers), shared with the CLI (scripts/run.js)
-        // #272: the real runs active when a suite step starts share the machine's test workers
-        ...runOptionsFromSettings({ settings, ws, mock, activeRuns: () => [...active.values()].filter((r) => !r.mock).length }),
+        // #272: the real runs holding a slot when a suite step starts share the machine's test workers
+        // (not a parent lending its slot, a parked run or one in its PR monitor); the asking run counts at least once
+        ...runOptionsFromSettings({ settings, ws, mock, activeRuns: () => Math.max(1, slotHolders([...active.values()]).length) }),
         // #97: a child run's parent's orchestrator AI over the setting (a resumed or recovered run keeps its recorded one)
         ...(orchestrator ? { orchestrator } : {}),
         // #337: tonight's limits, read at each check (a raise reaches the run at its next one)
