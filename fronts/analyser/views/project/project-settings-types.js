@@ -15,7 +15,7 @@
 //   Restore defaults settings-type-restore (data-ps-act="type-restore": the project's choices dropped, unsaved).
 // A choice not installed yet adds "coming soon · uses <fallback>" to its badge's text. Save writes workflowTypes for
 // the other types and feat / fix as the Feature / Fix entries (DefaultWorkflow.kindsPatch, shared with the Overview's
-// selects and the wizard's Finish); the mode tiles are WorkflowTiles.tiles (settings-type-mode-tile).
+// selects and the wizard's Finish; only the entries given or already set are kept); the mode tiles are WorkflowTiles.tiles (settings-type-mode-tile).
 // The draft: { types (the project's choices { <type>: { name, inputs } }), restored, filter }.
 // window.ProjectSettingsTypes = { rows, tableHtml, changes, patch, pick, setMode }. Uses app.js globals (esc, t).
 
@@ -123,8 +123,14 @@
       if (kind) { given[kind] = types[type]; delete types[type]; }
     }
     const restored = draft.restored ? { workflowKinds: null, defaultWorkflow: null } : {};
-    const kinds = Object.keys(given).length ? DW().kindsPatch({ ...p, ...restored }, p.manifest, given) : restored;
+    const base = { ...p, ...restored };
+    const kinds = Object.keys(given).length ? ownKinds(base, given, DW().kindsPatch(base, p.manifest, given)) : restored;
     return { workflowTypes: types, ...kinds };
+  }
+  // the entries given or the project already had: an entry the owner did not touch stays resolved (its badge default)
+  function ownKinds(base, given, kinds) {
+    const keep = (kind) => Object.hasOwn(given, kind) || !!base.workflowKinds?.[kind]?.name;
+    return { ...kinds, workflowKinds: Object.fromEntries(Object.entries(kinds.workflowKinds).filter(([kind]) => keep(kind))) };
   }
 
   /** A workflow picked for a type: the project's choice; the default picked back (nothing else naming it) drops it. */
