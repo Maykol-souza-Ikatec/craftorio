@@ -76,6 +76,13 @@ test('#290 safeContentFindings: a clean file finds nothing', (t) => {
   assert.deepEqual(load().safeContentFindings(r.dir, [FILE]), []);
 });
 
+test('#290 safeContentFindings: "Bearer" in prose is no token; a Bearer value with a digit is', (t) => {
+  const bearer = ['Bear', 'er ', 'k3yV4lu3', 'Zq9Xw2'].join('');
+  const r = makeRepo(t, { [FILE]: `# Test\n\nThe API uses Bearer authentication over HTTPS.\nAuthorization: ${bearer}\n` });
+  const found = load().safeContentFindings(r.dir, [FILE]).map((f) => `${f.line}:${f.rule}`);
+  assert.deepEqual(found, ['4:token']);
+});
+
 // ---- pushDocs -----------------------------------------------------------------------------------------
 
 test('#290 pushDocs with push on pushes the documents repository\'s base to origin', async (t) => {
@@ -164,6 +171,28 @@ test('#290 pushDocs: the base not checked out in the repository folder (merged b
   const out = await load().pushDocs(r.dir, { base: 'main', files: [FILE], push: true });
   assert.deepEqual([out.status, out.pushed, remoteHead(r.origin) === before, (out.findings || []).map((f) => `${f.file}:${f.rule}`)],
     ['blocked', false, true, [`${FILE}:token`]], out.message);
+});
+
+test('#290 pushDocs: a commit ahead of origin with a non-ASCII file name holding a home path: blocked, the file named', async (t) => {
+  const r = docsRepo(t);
+  const accented = 'intents/2026-12-01-older/decisão.md';
+  r.write({ [accented]: `# Decisão\n\nLog at ${HOME_PATH}\n` });
+  r.commitAll('docs(2026-12-01-older): record run r4');
+  const before = remoteHead(r.origin);
+  const out = await load().pushDocs(r.dir, { base: 'main', files: [FILE], push: true });
+  assert.deepEqual([out.status, out.pushed, remoteHead(r.origin) === before, String(out.message).includes(accented)],
+    ['blocked', false, true, true], out.message);
+});
+
+test('#290 pushDocs: with no origin/<base> known, every file of the base is checked (an old token blocks the push)', async (t) => {
+  const r = makeRepo(t, { 'intents/2026-11-01-old/test.md': `# Old\n\nKey ${TOKEN}\n`, [FILE]: '# Test\n' });
+  const origin = bare(t);
+  r.git('remote', 'add', 'origin', origin);
+  const out = await load().pushDocs(r.dir, { base: 'main', files: [FILE], push: true });
+  let pushedRef = true;
+  try { remoteHead(origin); } catch { pushedRef = false; }
+  assert.deepEqual([out.status, out.pushed, pushedRef, String(out.message).includes('intents/2026-11-01-old/test.md')],
+    ['blocked', false, false, true], out.message);
 });
 
 test('#290 pushDocs: a push the remote refuses ([remote rejected], a pre-receive hook) says the remote\'s reason, not non-fast-forward', async (t) => {
