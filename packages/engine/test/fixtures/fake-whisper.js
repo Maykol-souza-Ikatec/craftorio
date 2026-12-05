@@ -15,7 +15,11 @@ if (process.env.FAKE_WHISPER_LOG) fs.writeFileSync(process.env.FAKE_WHISPER_LOG,
 
 function respond() {
   if (process.env.FAKE_WHISPER_FAIL) { process.stderr.write('synthetic failure\n'); process.exit(1); }
-  const of = argv[argv.indexOf('-of') + 1];
+  // #275: no '-of <base>' (a bare `node --test` on the tree runs this file with no arguments): write
+  // nothing, never `undefined.txt` in the current folder.
+  const at = argv.indexOf('-of');
+  const of = at >= 0 ? argv[at + 1] : '';
+  if (!of) return;
   fs.writeFileSync(`${of}.txt`, process.env.FAKE_WHISPER_TEXT ?? 'hello world');
 }
 

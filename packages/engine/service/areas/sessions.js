@@ -15,9 +15,11 @@ const cliSessions = require('../../domains/cli/cli-sessions');
 const cliTrust = require('../../domains/cli/cli-trust');
 const { tailCommand } = require('../../domains/machine/native-bin');
 const {
+  clientError,
   cliEnv,
   cliReason,
   folderMatcher,
+  requireId,
   resumeArgsOf,
   sessionView,
 } = require('../common');
@@ -49,8 +51,10 @@ module.exports = (ctx) => {
       const file = ctx.baseCheckLog(path.basename(String(projectId)));
       return { dir: path.dirname(file), rel: path.basename(file), file, title: 'Base check · log' };
     }
+    // #275: neither a log path nor a project is the caller's mistake (a client error), never a path
+    if (logPath == null || logPath === '') throw clientError('Missing log path: a log terminal needs the log\'s path in the run folder.');
     const runDir = ctx.runFolder(runId);
-    const rel = String(logPath || '').replace(/\\/g, '/');
+    const rel = String(logPath).replace(/\\/g, '/');
     const file = path.resolve(runDir, rel);
     const logs = path.join(path.resolve(runDir), 'logs');
     const inside = folderMatcher();
@@ -71,6 +75,8 @@ module.exports = (ctx) => {
         args: [...tail.args, target.dir, '--file', target.rel], env: { ...cliEnv(), ...tail.env, FORCE_COLOR: '1' },
       };
     }
+    // #275: a live or CLI terminal follows a session: never look up (or name anything after) a missing id
+    requireId(sessionId, 'session id');
     const found = findSession(runId, sessionId);
     if (!found) throw new Error('Session not found.');
     const { run, sess } = found;

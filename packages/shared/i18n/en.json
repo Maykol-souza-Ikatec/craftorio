@@ -8125,6 +8125,7 @@
   "term_dock.label_in_an_external_window": "{label} in an external window",
   "term_dock.live_terminal": "Live terminal",
   "term_dock.log_title": "Follow this step's log as it grows (read-only)",
+  "term_dock.no_session_to_open": "No session to open: reopen the run and try again.",
   "term_dock.open_in_cli": "Open in CLI",
   "term_dock.opened_in_an_external_window": "Opened in an external window.",
   "term_dock.this_terminal_is_read_only": "This terminal is read-only.",

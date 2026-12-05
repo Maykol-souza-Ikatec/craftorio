@@ -33,6 +33,8 @@ function cliBlocked(s) {
 // Runs a terminal button: embedded tab or external window. Returns the inline message.
 async function termAction(btn, { sessionId, runId, label }) {
   const kind = btn.dataset.term;
+  // #275: a session terminal (live / cli) with no session id asks the engine nothing (no tab titled "undefined")
+  if ((kind === 'live' || kind === 'cli') && !sessionId) return { text: I18n.t('term_dock.no_session_to_open'), error: true };
   try {
     if (btn.dataset.ext) {
       await api.openSessionTerminal(sessionId, kind, runId);

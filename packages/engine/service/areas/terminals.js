@@ -32,6 +32,7 @@ const {
   cliEnv,
   folderMatcher,
   q,
+  requireId,
 } = require('../common');
 
 module.exports = (ctx) => {
@@ -124,6 +125,8 @@ module.exports = (ctx) => {
       return { ...openProgram(spec, cols, rows), cwd: spec.cwd };
     }
     if (kind === 'cli-resume' || kind === 'cli-new') {
+      // #275: resuming needs the conversation's id (a new one has none yet)
+      if (kind === 'cli-resume') requireId(sessionId, 'session id');
       const spec = ctx.cliSessionSpec({ kind, sessionId, ...opts });
       const opened = openProgram(spec, cols, rows);
       waiting.watch(opened.id, { title: spec.title });

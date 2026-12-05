@@ -8125,6 +8125,7 @@
   "term_dock.label_in_an_external_window": "{label} em uma janela externa",
   "term_dock.live_terminal": "Terminal ao vivo",
   "term_dock.log_title": "Acompanhar o log deste passo enquanto cresce (somente leitura)",
+  "term_dock.no_session_to_open": "Nenhuma sessão para abrir: reabra a execução e tente de novo.",
   "term_dock.open_in_cli": "Abrir na CLI",
   "term_dock.opened_in_an_external_window": "Aberto em uma janela externa.",
   "term_dock.this_terminal_is_read_only": "Este terminal é somente leitura.",
