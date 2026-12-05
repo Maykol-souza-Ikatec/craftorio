@@ -11,6 +11,9 @@
 # #46 `products`: what is released apart, each with its own version, changelog and tag (docs/features/release.md).
 version: 1
 requires: ">=1.0"
+# #279 this repository keeps its own `Area (#n): subject` commits, so the commit_check guard lets any message
+# through here; the owner decides the switch to `type(area): subject (#n)` before turning it on.
+commit_convention: free
 default: feature
 kinds:
   feature:

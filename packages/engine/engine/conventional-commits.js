@@ -139,13 +139,13 @@ async function checkRunCommits({ dir, base, convention }) {
 }
 
 module.exports = {
-  EXPECTED,
-  TYPES,
   buildCommitMessage,
   checkCommitMessages,
   checkRunCommits,
   commitConvention,
   commitScope,
   commitType,
+  EXPECTED,
   parseCommitMessage,
+  TYPES,
 };

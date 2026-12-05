@@ -52,10 +52,12 @@ for (const name of ['feature', 'local hero', 'remote hero']) {
   test(`#49 ${name}: after the scan a round goes where it was going, whatever step ran before`, () => {
     const wf = load(name);
     const at = (id) => wf.steps.find((s) => s.id === id);
-    // #166: a passing scan goes through the dependency check, which a pass sends where the round was going
+    // #166: a passing scan goes through the commit check (#279, feature) and the dependency check, which a pass
+    // sends where the round was going
     const through = (scope) => {
-      const tr = firstGoto(at('secret_scan'), scope);
-      return tr && tr.goto === 'dependency_check' ? firstGoto(at('dependency_check'), scope) : tr;
+      let tr = firstGoto(at('secret_scan'), scope);
+      while (tr && ['commit_check', 'dependency_check'].includes(tr.goto)) tr = firstGoto(at(tr.goto), scope);
+      return tr;
     };
     const scope = (vars, previous) => ({ inputs: { ...defaults(wf), mode: 'validated', validation: 'validated', task: 't', screenshots: 'changed' }, vars, output: { status: 'pass' }, choice: 'continue', previous_step: previous, worktree_dir: '', steps: { develop: { output: { committed: false, screenshots: [{}], issues: [] } } } });
     for (const previous of ['develop', 'secret_found', 'secret_scan_error']) {

@@ -81,7 +81,9 @@ test('ai-development e2e: a UI issue gets its scenarios written first, run by th
     'develop>developer_screenshots',
     'developer_screenshots>secret_scan',
     // #166: the dependency check after the scan (skipped in a simulated run without its hook) goes on
-    'secret_scan>dependency_check',
+    // #279: and the commit check before it (skipped in a simulated run)
+    'secret_scan>commit_check',
+    'commit_check>dependency_check',
     'dependency_check>code_review',
     'code_review>suite',
     'suite>e2e',

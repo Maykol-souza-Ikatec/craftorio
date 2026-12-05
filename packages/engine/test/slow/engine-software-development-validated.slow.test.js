@@ -15,8 +15,9 @@ const { root, runSoftwareDevelopment } = require('../engine-helpers');
 // ---- #104: validated mode (validation input, developer_check gate) ------------------------
 
 // #246/#404/#49/#166: develop's commit goes through testid_check, the screenshots, rule_check, the secret scan and
-// the dependency check before the gate
-const GATE_ROUTE = ['testid_check>developer_screenshots', 'developer_screenshots>rule_check', 'rule_check>secret_scan', 'secret_scan>dependency_check', 'dependency_check>developer_check'];
+// the dependency check before the gate (#279: the commit check between them, which the filter below leaves out
+// past its entry)
+const GATE_ROUTE = ['testid_check>developer_screenshots', 'developer_screenshots>rule_check', 'rule_check>secret_scan', 'secret_scan>commit_check', 'dependency_check>developer_check'];
 const gateRoute = (transitions) => transitions.filter((x) => /developer_check|developer_screenshots|secret_scan/.test(x));
 
 test('feature.yaml (remote): validated mode stops at developer_check with the diff and worktree details; auto mode (the default) skips it', { timeout: 120000 }, async () => {

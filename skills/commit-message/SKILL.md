@@ -1,6 +1,6 @@
 ---
 name: commit-message
-description: How a run writes its commit messages (#279) - Conventional Commits, `type(scope)!: subject (#n)`, the type from the issue's type:* label or the workflow, the scope from area:*, footers, and the project's own convention first. Use for every agent that commits.
+description: "How a run writes its commit messages (#279) - Conventional Commits, `type(scope)!: subject (#n)`, the type from the issue's type:* label or the workflow, the scope from area:*, footers, and the project's own convention first. Use for every agent that commits."
 summary: "Commit messages as `type(scope)!: subject (#n)`; the project's own convention wins"
 used_by: "developer, test_writer, healer"
 ---

@@ -8463,6 +8463,7 @@
   "workflow_texts.feature_step_ci": "CI",
   "workflow_texts.feature_step_ci_failed": "CI failed",
   "workflow_texts.feature_step_code_review": "Code review",
+  "workflow_texts.feature_step_commit_check": "Commit check",
   "workflow_texts.feature_step_dependency_check": "Dependency check",
   "workflow_texts.feature_step_dependency_found": "Dependency found",
   "workflow_texts.feature_step_dependency_gate": "Dependency approval",
