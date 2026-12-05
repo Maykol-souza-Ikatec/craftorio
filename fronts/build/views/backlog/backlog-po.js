@@ -796,7 +796,9 @@
     po.notes[key] = null;
     render();
     try {
-      const picked = action === 'create' && window.BacklogIssueType?.chosen(msg.ts), out = picked ? await api.fileProductOwnerDraft(po.projectId, msg.ts, action, n, simulated, !!x.draft?.epic && placeEpic(m), picked) : await api.fileProductOwnerDraft(po.projectId, msg.ts, action, n, simulated, action === 'create' && !!x.draft?.epic && placeEpic(m));
+      // #277: Create files the type the draft's select shows (the owner's pick, else the draft's or the suggestion)
+      const type = (action === 'create' && window.BacklogIssueType?.chosen(msg.ts, x.draft)) || null;
+      const out = await api.fileProductOwnerDraft(po.projectId, msg.ts, action, n, simulated, action === 'create' && !!x.draft?.epic && placeEpic(m), type);
       po.messages = out.messages;
       if (out.backlog) actions().showData(out.backlog);
       if (out.syncError) po.notes[key] = { text: t('backlog_po.filed_sync_failed', { error: out.syncError }), error: true };

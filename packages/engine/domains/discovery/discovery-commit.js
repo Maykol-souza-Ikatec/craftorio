@@ -198,12 +198,9 @@ function issueBody({ card, issue, index, total, siblings = [], issuesLanguage = 
   ].join('\n');
 }
 
-// #277: the `type:<t>` the owner picked in the Inbox (a card tag, fronts/plan/views/inbox/inbox-issue-type.js),
-// null when none: the kind label (bug / enhancement) already reads as fix / feat (IssueTypes.issueTypeOf)
-const pickedType = (card) => IssueTypes.issueTypeOf({ labels: (card.tags || []).filter((tag) => /^type\s*:/i.test(tag)) });
-
-// An issue's labels: its kind from the card's type, its complexity and its picked type.
-const issueLabels = (card, issue) => [KINDS[['bug', 'hotfix'].includes(card.type) ? 0 : 1], `complexity:${issue.complexity}`, ...(pickedType(card) ? [IssueTypes.typeLabel(pickedType(card))] : [])];
+// #277: the card's type as the Inbox picker shows it (fronts/plan/views/inbox/inbox-issue-type.js): the owner's
+// `type:<t>` tag, else the pre-selected one (IssueTypes.cardIssueType), so what the owner accepted is what is filed
+const issueLabels = (card, issue) => [KINDS[['bug', 'hotfix'].includes(card.type) ? 0 : 1], `complexity:${issue.complexity}`, IssueTypes.typeLabel(IssueTypes.cardIssueType(card))];
 
 /**
  * Commits a card on the owner's click: checks the bar and the split, files each issue, then
@@ -232,9 +229,8 @@ async function commitCard({ dir, projectId, cardId, split, platform, repo, exec 
     return { preview: true, commands, issues: [], card };
   }
   let known = repo ? await backlog.repoLabels({ platform, repo, exec }) : null;
-  // #277: the picked type's label is created when the repository lacks it
-  const typeLabel = IssueTypes.labelOf(pickedType(card));
-  if (known && typeLabel) known = await ensureLabel({ platform, repo, label: typeLabel, exec, known });
+  // #277: the card's type label is created when the repository lacks it (refused: skipped like any other)
+  if (known) known = await ensureLabel({ platform, repo, label: IssueTypes.labelOf(IssueTypes.cardIssueType(card)), exec, known, optional: true });
   const skipped = new Set();
   const issues = [];
   const failed = [];

@@ -493,7 +493,8 @@ test('fileDraft (the owner\'s click): every "create" variant files action "creat
   assert.match(fn, /const action = act\.startsWith\('create'\) \? 'create' : act;/); // append/comment/discard/revise pass through unchanged
   assert.match(fn, /if \(!simulated\) \{[\s\S]*?if \(!await confirmDialog\(\.\.\.what\)\) return;/); // a real (non-simulated) filing is confirmed first
   // #138: a draft that names its epic (x.draft.epic) joins it on Create only, and only while "Place in epic" is checked
-  assert.match(fn, /await api\.fileProductOwnerDraft\(po\.projectId, msg\.ts, action, n, simulated, action === 'create' && !!x\.draft\?\.epic && placeEpic\(m\)\);/);
+  // #277: and with the type the draft's select shows (null when not a Create)
+  assert.match(fn, /await api\.fileProductOwnerDraft\(po\.projectId, msg\.ts, action, n, simulated, action === 'create' && !!x\.draft\?\.epic && placeEpic\(m\), type\);/);
 });
 
 // ---- a drafted issue may join its epic (#138) --------------------------------------------------------

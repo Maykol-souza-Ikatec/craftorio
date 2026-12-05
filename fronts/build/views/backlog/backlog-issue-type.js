@@ -12,8 +12,9 @@
 //   (g.types, po-kinds.js), data-testid="po-proposal-type", "feat: <reason>" (backlog-po.js groupHtml);
 // - draftHtml(d, ts): the type of a Product Owner draft (d.type, d.typeReason) beside its labels (issueHtml);
 //   for the open draft (`ts`, its message's time) a select (data-testid="po-draft-type", data-po-type) where the
-//   owner confirms or changes it before Create; chosen(ts): that pick (null when unchanged), the `type` sent
-//   with po:file (backlog-po.js fileDraft; the engine files it as the draft's type, po-issue-type.js withType);
+//   owner confirms or changes it before Create; chosen(ts, draft): the type that select shows (the pick, else
+//   the draft's, else the suggestion), the `type` sent with po:file (backlog-po.js fileDraft; the engine files it
+//   as the draft's type, po-issue-type.js withType);
 // - detailHtml(issue): the open Backlog row's "Type" line (data-testid="issue-type-detail"): the chip and its
 //   meaning (backlog.js issueRow); '' when the issue has no type.
 /* global IssueTypes, esc, t */
@@ -55,17 +56,21 @@
 
   const reasonHtml = (d) => (d.typeReason ? ` <span class="muted small">${esc(d.typeReason)}</span>` : '');
 
+  // the type the open draft's select shows: the owner's pick, else the draft's, else the suggestion of its text
+  const shown = (ts, d) => picks.get(String(ts)) || d?.type || IssueTypes.suggestIssueType({ title: d?.title, body: d?.body });
+
   function draftHtml(d, ts) {
     if (!d) return '';
     if (ts == null) return d.type ? `${chip(d.type)}${reasonHtml(d)}` : '';
     const question = t('issue_types.question');
-    const value = picks.get(String(ts)) || d.type || IssueTypes.suggestIssueType({ title: d.title, body: d.body });
+    const value = shown(ts, d);
     const options = IssueTypes.ISSUE_TYPES.map((type) => [type, `${type} · ${name(type)}`]);
     const select = window.Select.markup(`class="bl-type-picker" data-testid="po-draft-type" data-po-type="${esc(ts)}" aria-label="${esc(question)}" title="${esc(`${question} ${meaning(value)}`)}"`, options, value);
     return `${select}${picks.has(String(ts)) ? '' : reasonHtml(d)}`;
   }
 
-  const chosen = (ts) => picks.get(String(ts)) || null;
+  // what Create files: the type the select shows, so a draft the model left without one is filed as displayed
+  const chosen = (ts, d) => (d ? shown(ts, d) : null);
 
   // the drawer is redrawn often: the pick lives here, read back by draftHtml and fileDraft
   if (typeof document !== 'undefined') document.addEventListener?.('change', (e) => {
@@ -77,7 +82,7 @@
 
   function detailHtml(issue) {
     const type = issue && IssueTypes.issueTypeOf(issue);
-    return type ? `<div class="small bl-type-detail" data-testid="issue-type-detail"><span class="muted">${esc(t('issue_types.proposed'))}</span> ${chip(type)} <span class="muted">${esc(meaning(type))}</span></div>` : '';
+    return type ? `<div class="small bl-type-detail" data-testid="issue-type-detail"><span class="muted">${esc(t('issue_types.type'))}</span> ${chip(type)} <span class="muted">${esc(meaning(type))}</span></div>` : '';
   }
 
   window.BacklogIssueType = {

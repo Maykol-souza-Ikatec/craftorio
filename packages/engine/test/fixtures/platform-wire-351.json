@@ -19,7 +19,7 @@
         "api",
         "graphql",
         "-f",
-        "query=query($owner:String!,$name:String!){repository(owner:$owner,name:$name){i12:issue(number:12){number authorAssociation}}}",
+        "query=query($owner:String!,$name:String!){repository(owner:$owner,name:$name){i12:issue(number:12){number authorAssociation issueType{name}}}}",
         "-f",
         "owner=o",
         "-f",

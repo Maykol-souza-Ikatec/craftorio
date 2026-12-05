@@ -4,7 +4,8 @@
 // - INSIDE / isOutsideAssociation: the owner, a member and a collaborator are inside; anything else is outside,
 //   an unknown or missing association too (fail closed);
 // - gitlabAssociation: a GitLab member's access level as an association (the adapter's WRITE_LEVEL may push);
-// - withAuthors: the synced issues with `authorAssociation` (their own, else the adapter's authors read) and `outside`;
+// - withAuthors: the synced issues with `authorAssociation` (their own, else the adapter's authors read) and `outside`,
+//   and (#277) the native `issueType` that read carries (GitHub) when the issue has none;
 // - awaitsOwner: an outside issue the owner has not approved, or edited since (textHash, approvalHolds), never planned
 //   nor run (roadmap.js propose and cleanItem, backlog.js runInputs, the runs:start channel);
 // - proposalAwaitingOwner: the numbers of a PO proposal that still await the owner (propose leaves them out and says so);
@@ -40,9 +41,12 @@ function associationOf(issue, byNumber, byLogin) {
 function withAuthors(issues, authors = []) {
   const byNumber = new Map(authors.filter((a) => a.number != null).map((a) => [Number(a.number), a.authorAssociation || null]));
   const byLogin = new Map(authors.filter((a) => a.login).map((a) => [a.login, a.accessLevel]));
+  // #277: the native issue type the same read carries (GitHub), when the issue has none of its own
+  const types = new Map(authors.filter((a) => a.number != null && a.issueType).map((a) => [Number(a.number), a.issueType]));
   return issues.map((i) => {
     const authorAssociation = associationOf(i, byNumber, byLogin);
-    return { ...i, authorAssociation, outside: isOutsideAssociation(authorAssociation) };
+    const issueType = i.issueType || types.get(i.number);
+    return { ...i, authorAssociation, outside: isOutsideAssociation(authorAssociation), ...(issueType ? { issueType } : {}) };
   });
 }
 

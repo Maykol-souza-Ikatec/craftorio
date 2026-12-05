@@ -49,12 +49,27 @@ test('#277 a card tagged type:perf files its issue with type:perf, the label cre
   assert.deepEqual(labelsOf(issue), ['enhancement', 'complexity:1', 'type:perf']);
 });
 
-test('#277 a card with no type tag files no type label and creates none (bug / enhancement already read as fix / feat)', async (t) => {
+test('#277 a card with no type tag files the type the Inbox picker pre-selects (cardIssueType), the one the owner accepted', async (t) => {
   const { dir, id } = readyCard(t, ['ux']);
-  const gh = ghStub(['enhancement', 'complexity:1']);
+  const gh = ghStub(['enhancement', 'complexity:1', 'type:feat']);
   await commits.commitCard({ dir, projectId: P, cardId: id, split: SPLIT, platform: 'github', repo: REPO, exec: gh.exec, by: 'tester' });
   assert.equal(gh.calls.some((a) => a[0] === 'label' && a[1] === 'create'), false);
-  assert.deepEqual(labelsOf(gh.calls.find((a) => a[0] === 'issue')), ['enhancement', 'complexity:1']);
+  assert.deepEqual(labelsOf(gh.calls.find((a) => a[0] === 'issue')), ['enhancement', 'complexity:1', 'type:feat']);
+});
+
+test('#277 a type label the repository refuses to create is skipped: the issue is still filed', async (t) => {
+  const { dir, id } = readyCard(t, ['type:perf']);
+  const calls = [];
+  const exec = async (cli, args) => {
+    calls.push(args);
+    if (args[0] === 'label' && args[1] === 'list') return JSON.stringify([{ name: 'enhancement' }, { name: 'complexity:1' }]);
+    if (args[0] === 'label') throw new Error('HTTP 403: Must have admin rights to Repository.');
+    return `${REPO}/issues/101\n`;
+  };
+  const out = await commits.commitCard({ dir, projectId: P, cardId: id, split: SPLIT, platform: 'github', repo: REPO, exec, by: 'tester' });
+  assert.equal(out.issues.length, 1);
+  assert.deepEqual(labelsOf(calls.find((a) => a[0] === 'issue')), ['enhancement', 'complexity:1']);
+  assert.deepEqual(out.skippedLabels, ['type:perf']);
 });
 
 test('#277 an existing type label is not created again', async (t) => {

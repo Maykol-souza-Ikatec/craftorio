@@ -3534,6 +3534,7 @@
   "issue_types.style.name": "Style",
   "issue_types.test.meaning": "Adds or fixes tests only.",
   "issue_types.test.name": "Test",
+  "issue_types.type": "Type",
 
   "keep_awake.keep_awake_value_the_display_may": "Keep awake: {value}. The display may still turn off.",
 

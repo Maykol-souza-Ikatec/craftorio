@@ -6,8 +6,9 @@
 // - issueTypeOf(issue): a `type:<known t>` label (string or { name }, any case), else the platform's native
 //   issue type (`issueType` / `type`, a string or { name }: Bug → fix, Feature → feat, Task → chore), else a
 //   legacy label (bug → fix, enhancement → feat); null when none;
+// - typeOfLabel(label): the known type a `type:<t>` label names (any case), null for any other label;
 // - suggestIssueType({ title, body }): a conventional prefix of the title (`perf: `, `docs(x): `, `fix!: `), else
-//   crash / broken / error words → fix, else feat;
+//   crash / broken / error words (English or Portuguese: erro, falha, quebra, trava) → fix, else feat;
 // - issueTypeName(t, lang) / issueTypeMeaning(t, lang): the catalogs' `issue_types.<t>.name` / `.meaning`;
 // - labelOf(t): the label { name, color, description } a filing creates when the repository lacks it (null for
 //   an unknown type; the Product Owner's po-draft-command.js, the discovery commit);
@@ -21,7 +22,8 @@
   const LEGACY = { bug: 'fix', enhancement: 'feat' };
   const TYPE_LABEL = /^type\s*:\s*(\S+)$/i;
   const PREFIX = /^\s*(\w+)(\([^)]*\))?!?:/;
-  const FIX_WORDS = /\b(crash\w*|broken|break[s]?|error\w*|bug\w*|fail\w*)\b/i;
+  // English and Portuguese words of a defect (the New issue request may be written in either)
+  const FIX_WORDS = /(?<![\p{L}\d_])(crash\w*|broken|break[s]?|error\w*|bug\w*|fail\w*|erro[s]?|falha\p{L}*|quebr\p{L}*|trava\p{L}*|trav[aeo]u)(?![\p{L}\d_])/iu;
   /** @param {any} l */
   const labelName = (l) => String(l?.name ?? l ?? '').trim();
   /** @param {any} t @returns {string | null} */
@@ -30,11 +32,15 @@
   /** @param {any} t @returns {string | null} */
   const typeLabel = (t) => (ISSUE_TYPES.includes(t) ? `type:${t}` : null);
 
+  /** The known type a label (string or { name }) names, `type:<t>` in any case; null for any other label.
+   * @param {any} label @returns {string | null} */
+  const typeOfLabel = (label) => known(TYPE_LABEL.exec(labelName(label))?.[1]);
+
   /** @param {any} issue @returns {string | null} */
   function issueTypeOf(issue) {
     const names = (issue?.labels || []).map(labelName);
     for (const n of names) {
-      const t = known(TYPE_LABEL.exec(n)?.[1]);
+      const t = typeOfLabel(n);
       if (t) return t;
     }
     const native = issue?.issueType ?? issue?.type;
@@ -66,7 +72,7 @@
 
   /** @param {any} card @returns {string} */
   function cardIssueType(card) {
-    const tagged = (card?.tags || []).map(labelName).map((n) => known(TYPE_LABEL.exec(n)?.[1])).find(Boolean);
+    const tagged = (card?.tags || []).map(typeOfLabel).find(Boolean);
     if (tagged) return tagged;
     if (['bug', 'hotfix'].includes(card?.type)) return 'fix';
     return suggestIssueType({ title: card?.title, body: card?.document });
@@ -84,6 +90,7 @@
     labelOf,
     suggestIssueType,
     typeLabel,
+    typeOfLabel,
     withTypeTag,
   };
   if (typeof module === 'object' && module.exports) module.exports = api;

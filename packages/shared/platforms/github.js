@@ -195,18 +195,26 @@
       ...(i.issueType || i.type ? { issueType: i.issueType?.name ?? i.issueType ?? i.type?.name ?? i.type } : {}),
     }),
     // #90: `gh issue list --json` has no authorAssociation: one GraphQL call reads it for the listed issues
-    // (an alias per number) → [{ number, authorAssociation }]; null when there is nothing to read
-    issueAuthorsCommand: ({ host, path }, numbers) => {
+    // (an alias per number) → [{ number, authorAssociation, issueType? }]; null when there is nothing to read.
+    // #277: the same call reads the native issue type (`issueType{name}`, gh's --json has none); `types: false` for
+    // a host whose schema lacks the field (issueTypesMissing: issues.js readAuthors asks again without it)
+    issueAuthorsCommand: ({ host, path }, numbers, { types = true } = {}) => {
       const [owner, name] = path.split('/');
       const list = (numbers || []).map(Number).filter((n) => Number.isInteger(n) && n > 0);
       if (!list.length) return null;
-      const query = `query($owner:String!,$name:String!){repository(owner:$owner,name:$name){${list.map((n) => `i${n}:issue(number:${n}){number authorAssociation}`).join(' ')}}}`;
+      const fields = types ? 'number authorAssociation issueType{name}' : 'number authorAssociation';
+      const query = `query($owner:String!,$name:String!){repository(owner:$owner,name:$name){${list.map((n) => `i${n}:issue(number:${n}){${fields}}`).join(' ')}}}`;
       return cmd(['api', 'graphql', ...github.apiHostArgs({ host }), '-f', `query=${query}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '--jq', '[.data.repository[] | select(. != null)]']);
     },
+    issueTypesMissing: (message) => /issueType/.test(String(message || '')),
     parseIssueAuthors: (out) => {
       const list = JSON.parse(out || '[]');
       return (Array.isArray(list) ? list : []).filter((x) => x && x.number != null)
-        .map((x) => ({ number: Number(x.number), authorAssociation: String(x.authorAssociation ?? x.author_association ?? '').toUpperCase() || null }));
+        .map((x) => ({
+          number: Number(x.number),
+          authorAssociation: String(x.authorAssociation ?? x.author_association ?? '').toUpperCase() || null,
+          ...(x.issueType?.name ? { issueType: x.issueType.name } : {}),
+        }));
     },
 
     // ---- labels

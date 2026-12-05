@@ -3534,6 +3534,7 @@
   "issue_types.style.name": "Estilo",
   "issue_types.test.meaning": "Acrescenta ou corrige só testes.",
   "issue_types.test.name": "Teste",
+  "issue_types.type": "Tipo",
 
   "keep_awake.keep_awake_value_the_display_may": "Manter acordado: {value}. A tela ainda pode desligar.",
 

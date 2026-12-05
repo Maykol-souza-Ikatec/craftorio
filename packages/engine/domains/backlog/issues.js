@@ -110,9 +110,19 @@ async function readIssueSteps(p, parsed, exec, onProgress) {
 // #90: who wrote the listed issues (the adapter's authors read). A read that fails answers no authors and its
 // error: an issue whose author stays unknown is outside (issue-author.js, fail closed), and the sync keeps the
 // association it knew (backlog.js syncBacklog, authorsError)
+// #277: GitHub's read also carries the native issue types; a host without that field is asked again without it
 async function readAuthors(p, parsed, list, exec) {
-  const c = p.issueAuthorsCommand(parsed, list.map((i) => i.number));
-  try { return { authors: c ? p.parseIssueAuthors(await runCommand(exec, c)) : [], error: null }; } catch (e) {
+  const numbers = list.map((i) => i.number);
+  const read = async (types) => {
+    const c = p.issueAuthorsCommand(parsed, numbers, { types });
+    return c ? p.parseIssueAuthors(await runCommand(exec, c)) : [];
+  };
+  try {
+    try { return { authors: await read(true), error: null }; } catch (e) {
+      if (!p.issueTypesMissing?.(e.message)) throw e;
+      return { authors: await read(false), error: null };
+    }
+  } catch (e) {
     console.error('issue authors:', e.message);
     return { authors: [], error: e.message || String(e) };
   }
@@ -188,18 +198,26 @@ async function repoLabels({ platform, repo, exec = execCli }) {
 /**
  * Creates label `label` ({ name, color, description }) when the repository lacks it (a platform that reads labels;
  * GitLab creates a missing label itself). `known`: the repository's label names already read (else read here).
- * Answers the label names known after it.
+ * Answers the label names known after it. `optional` (#277, a filing's type label): a creation the platform
+ * refuses (no right to add labels on that repository) is logged and answers the names without it, so the label is
+ * skipped like any other missing one instead of failing the filing.
  * @param {{ platform: string, repo: string, label: { name: string, color?: string, description?: string },
- *   exec?: (cli: string, args: string[]) => Promise<any>, known?: string[] | null }} opts
+ *   exec?: (cli: string, args: string[]) => Promise<any>, known?: string[] | null, optional?: boolean }} opts
  * @returns {Promise<string[] | null>}
  */
-async function ensureLabel({ platform, repo, label, exec = execCli, known = undefined }) {
+async function ensureLabel({ platform, repo, label, exec = execCli, known = undefined, optional = false }) {
   const p = adapterOf(platform);
   if (!p?.readsLabels) return null;
   const names = known === undefined ? await repoLabels({ platform, repo, exec }) : known;
   if ((names || []).some((n) => sameLabel(n, String(label.name).toLowerCase()))) return names;
   const c = p.labelCreateCommand({ target: cliTarget(platform, repo), name: label.name, color: label.color, description: label.description, force: true });
-  if (c) await runCommand(exec, c);
+  try {
+    if (c) await runCommand(exec, c);
+  } catch (e) {
+    if (!optional) throw e;
+    console.error(`label ${label.name}:`, e.message);
+    return names;
+  }
   return [...(names || []), label.name];
 }
 
@@ -219,6 +237,8 @@ const issueFields = (i) => ({
   ...(isLocalRef(i) ? { local: true } : {}),
   // #90: who wrote it, whether it came from outside and the owner's approval
   ...trustFields(i),
+  // #277: the platform's native issue type, read as the issue's type when it has no `type:*` label
+  ...(i.issueType ? { issueType: i.issueType } : {}),
 });
 /** The issues of a queue item: its `issues` (a group), or the item itself. */
 const itemIssues = (item) => (Array.isArray(item.issues) && item.issues.length ? item.issues : [issueFields(item)]);
