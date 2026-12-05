@@ -63,6 +63,16 @@ When('I open the Live terminal of the run\'s first agent session', async ({ e2e 
   await expect(tab).toHaveAttribute('title', /read-only/i, { timeout: LOAD_TIMEOUT });
 });
 
+// #275: the orchestrator's card (run-session-card data-id="orchestrator") and its "Live terminal"
+// (it follows the run's orchestrator log)
+When('I open the Live terminal of the run\'s orchestrator', async ({ e2e }) => {
+  const page = e2e.window;
+  const card = page.locator('[data-testid="run-session-card"][data-id="orchestrator"]').filter({ visible: true }).first();
+  await expect(card).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await card.click();
+  await page.getByRole('button', { name: 'Live terminal', exact: true }).filter({ visible: true }).first().click();
+});
+
 // The key, then the paste the browser fires for it. The keydown is recorded on the window (after the
 // terminal's own handlers) to see whether the page let the browser paste (defaultPrevented false).
 When('I press Ctrl+V in the terminal with {string} in the clipboard', async ({ e2e }, text) => {
