@@ -87,6 +87,14 @@ const handoffInstructions = (code) => `${HANDOFF_INSTRUCTIONS}\n${Language.hando
 // #327: a turn's [Language] line, unless its prompt already carries it (the supervisor's prompts)
 const languagePart = (prompt, line) => (String(prompt).includes(line) ? [] : [line]);
 
+// The checkout guards of sendToAgent (refusedLoop): what each refuses, the key named in its messages,
+// its `tests.refused` flag, log kind and send-back prompt (edits_tests, protect_files #220, edits_code #283)
+const GUARDS = {
+  tests: { what: 'test files', key: 'edits_tests: false', may: ', which it may not edit (edits_tests: false)', them: 'them', tail: ' Only the test writer edits tests.', flag: {}, kind: 'tests_refused', prompt: 'testsRefusedPrompt' },
+  protect: { what: 'protected files', key: 'protect_files', may: ' (protect_files)', them: 'them', tail: '', flag: { protected: true }, kind: 'protected_refused', prompt: 'protectedRefusedPrompt' },
+  production: { what: 'production code', key: 'edits_code: false', may: ', which it may not edit (edits_code: false)', them: 'it', tail: ' This step writes tests only.', flag: { production: true }, kind: 'production_refused', prompt: 'productionRefusedPrompt' },
+};
+
 // Ends the prompt of a step with an output schema: project instructions (e.g. a CLAUDE.md asking for
 // another chat language) must not turn the final message into prose the engine cannot parse (#94).
 // The English text; another agents language keeps keys and enum values (Language.outputInstruction, #327).
@@ -263,41 +271,28 @@ const methods = {
     const codeGuarded = !!this.wf.agents[agentName] && (opts.editsCode ?? agent.edits_code) === false;
     const csnap = codeGuarded ? await this.guardSnapshot(this.workingDir(agent), this.wf.tests_paths, { production: true })
       .catch((e) => { throw new Error(`Could not snapshot the production code before ${agentName}'s turn in ${opts.stepId || 'a delegated turn'} (edits_code: false): ${e.message}`); }) : null;
-    let res = await this.agentTurn(agentName, prompt, { ...opts, guarded, protect });
-    res = await this.serveTestRequests(agentName, prompt, res, { ...opts, guarded, protect });
+    const turnOpts = { ...opts, guarded, protect };
+    let res = await this.agentTurn(agentName, prompt, { ...turnOpts });
+    res = await this.serveTestRequests(agentName, prompt, res, { ...turnOpts });
+    res = await this.refusedLoop(agentName, prompt, res, snap, GUARDS.tests, turnOpts);
+    res = await this.refusedLoop(agentName, prompt, res, psnap, GUARDS.protect, turnOpts);
+    return this.refusedLoop(agentName, prompt, res, csnap, GUARDS.production, turnOpts);
+  },
+
+  // One guard of sendToAgent (GUARDS): checks the checkout against its snapshot (none: no check) and
+  // sends the turn back with the files it changed, at most twice; then the step fails. An unchecked
+  // turn fails the step too: passing it would let the changes through the guard.
+  async refusedLoop(agentName, prompt, res, snap, guard, turnOpts) {
+    const stepId = turnOpts.stepId || 'a delegated turn';
     for (let attempt = 1; snap; attempt++) {
-      // an unchecked turn fails the step: passing it would let test changes through the guard
       const files = await this.guardCheck(snap)
-        .catch((e) => { throw new Error(`Could not check the test files changed by ${agentName} in ${opts.stepId || 'a delegated turn'} (edits_tests: false): ${e.message}`); });
+        .catch((e) => { throw new Error(`Could not check the ${guard.what} changed by ${agentName} in ${stepId} (${guard.key}): ${e.message}`); });
       if (!files.length) break;
-      const stepId = opts.stepId || 'a delegated turn';
-      this.emitEvent('tests.refused', { agent: agentName, step_id: opts.stepId || null, files, attempt });
-      this.emitEvent('log', { level: 'warn', kind: 'tests_refused', agent: agentName, message: `[${agentName}] changed test files in ${stepId}, which it may not edit (edits_tests: false): ${files.join(', ')}` });
+      this.emitEvent('tests.refused', { agent: agentName, step_id: turnOpts.stepId || null, files, attempt, ...guard.flag });
+      this.emitEvent('log', { level: 'warn', kind: guard.kind, agent: agentName, message: `[${agentName}] changed ${guard.what} in ${stepId}${guard.may}: ${files.join(', ')}` });
       if (this.abort.signal.aborted) throw new Error('Cancelled');
-      if (attempt > 2) throw new Error(`${agentName} changed test files in ${stepId} and did not put them back: ${files.join(', ')}. Only the test writer edits tests.`);
-      res = await this.agentTurn(agentName, this.testsRefusedPrompt(agentName, prompt, res.text, files, snap.head), { ...opts, guarded, protect, retry: true });
-    }
-    for (let attempt = 1; psnap; attempt++) {
-      const files = await this.guardCheck(psnap)
-        .catch((e) => { throw new Error(`Could not check the protected files changed by ${agentName} in ${opts.stepId || 'a delegated turn'} (protect_files): ${e.message}`); });
-      if (!files.length) break;
-      const stepId = opts.stepId || 'a delegated turn';
-      this.emitEvent('tests.refused', { agent: agentName, step_id: opts.stepId || null, files, attempt, protected: true });
-      this.emitEvent('log', { level: 'warn', kind: 'protected_refused', agent: agentName, message: `[${agentName}] changed protected files in ${stepId} (protect_files): ${files.join(', ')}` });
-      if (this.abort.signal.aborted) throw new Error('Cancelled');
-      if (attempt > 2) throw new Error(`${agentName} changed protected files in ${stepId} and did not put them back: ${files.join(', ')}.`);
-      res = await this.agentTurn(agentName, this.protectedRefusedPrompt(agentName, prompt, res.text, files, psnap.head), { ...opts, guarded, protect, retry: true });
-    }
-    for (let attempt = 1; csnap; attempt++) {
-      const files = await this.guardCheck(csnap)
-        .catch((e) => { throw new Error(`Could not check the production code changed by ${agentName} in ${opts.stepId || 'a delegated turn'} (edits_code: false): ${e.message}`); });
-      if (!files.length) break;
-      const stepId = opts.stepId || 'a delegated turn';
-      this.emitEvent('tests.refused', { agent: agentName, step_id: opts.stepId || null, files, attempt, production: true });
-      this.emitEvent('log', { level: 'warn', kind: 'production_refused', agent: agentName, message: `[${agentName}] changed production code in ${stepId}, which it may not edit (edits_code: false): ${files.join(', ')}` });
-      if (this.abort.signal.aborted) throw new Error('Cancelled');
-      if (attempt > 2) throw new Error(`${agentName} changed production code in ${stepId} and did not put it back: ${files.join(', ')}. This step writes tests only.`);
-      res = await this.agentTurn(agentName, this.productionRefusedPrompt(agentName, prompt, res.text, files, csnap.head), { ...opts, guarded, protect, retry: true });
+      if (attempt > 2) throw new Error(`${agentName} changed ${guard.what} in ${stepId} and did not put ${guard.them} back: ${files.join(', ')}.${guard.tail}`);
+      res = await this.agentTurn(agentName, this[guard.prompt](agentName, prompt, res.text, files, snap.head), { ...turnOpts, retry: true });
     }
     return res;
   },

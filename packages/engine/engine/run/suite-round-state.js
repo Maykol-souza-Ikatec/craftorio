@@ -3,7 +3,8 @@
 // 800-line cap): `testedTree` (the commit a round tests and whether the worktree was clean, #364,
 // one `git status` #737), `lastWholeRound` (the last round that ran the whole suite to the end, #364)
 // and `redRoundOf` (a red round's failed files for the next affected round, #234); the round log's name
-// (`roundLogName`, #223 / #276's environment reruns).
+// (`roundLogName`, #223 / #276's environment reruns); the `runs: n` stability check's runs and
+// their combined output (`stabilityRuns`, `stabilityOutput`, #283).
 
 'use strict';
 
@@ -51,10 +52,57 @@ function redRoundOf(output, round, tested) {
   return { round, commit: tested.commit, failed: [...new Set(failures.map((f) => f.file))] };
 }
 
+// #283 `runs: n` (the stability check, from run/machine-steps.js listedFilesRound): the listed files
+// run n times, alone, without a base check (logs <step>-<visit>-run<i>), until a stop. Simulation: run
+// i of execution e takes entry (e-1)*n+i of mockSequences.suite.<step> (the last one past its end),
+// else the round's own mock.
+/** @param {(opts: any) => Promise<any>} once @param {{ files: string[], selection: any, logName: string, runs: number, seq?: any, execution: number, mockResult: any, signal?: AbortSignal }} opts */
+async function stabilityRuns(once, { files, selection, logName, runs, seq, execution, mockResult, signal }) {
+  const results = [];
+  for (let i = 1; i <= runs; i++) {
+    const mock = Array.isArray(seq) && seq.length ? seq[Math.min((execution - 1) * runs + i, seq.length) - 1] : mockResult;
+    results.push(await once({ files, selection, logName: `${logName}-run${i}`, mockResult: mock, base: null }));
+    if (signal?.aborted) break;
+  }
+  return stabilityOutput(results, files, runs);
+}
+
+// #283: the stability check's output from its runs of the listed files: a pass only when every run
+// passed; `runs` the runs made; `flaky` the files that failed in one run and passed in another (a
+// failed run that names none of the listed files fails them all: the runner cannot tell which).
+// The last failed run's output carries the failures (else the last run's).
+/** @param {any[]} results @param {string[]} files @param {number} runs */
+function stabilityOutput(results, files, runs) {
+  const failedIn = results.map((r) => {
+    if (r.status === 'pass') return new Set();
+    const named = (r.failures || []).map((f) => f.file).filter((f) => files.includes(f));
+    return new Set(named.length ? named : files);
+  });
+  const passedIn = results.map((r, i) => (['blocked', 'not_run'].includes(r.status) ? new Set() : new Set(files.filter((f) => !failedIn[i].has(f)))));
+  const flaky = files.filter((f) => failedIn.some((s) => s.has(f)) && passedIn.some((s) => s.has(f)));
+  const bad = results.filter((r) => r.status !== 'pass');
+  const base = bad[bad.length - 1] || results[results.length - 1];
+  // a run that failed wins; else the last run that could not run says why (blocked, not_run)
+  const status = !bad.length ? 'pass' : bad.some((r) => r.status === 'fail') || flaky.length ? 'fail' : base.status;
+  const summary = `${results.length - bad.length} of ${results.length} run(s) passed`
+    + (results.length < runs ? ` (stopped before run ${results.length + 1} of ${runs})` : '')
+    + (flaky.length ? `; flaky (passed in one run, failed in another): ${flaky.join(', ')}. Fix or drop them.` : '.');
+  return {
+    ...base,
+    status,
+    runs: results.length,
+    flaky,
+    run_results: results.map((r, i) => ({ run: i + 1, status: r.status, log: r.log || null, failed: r.failed ?? null })),
+    message: `Stability check: ${summary}${bad.length ? ` ${base.message || ''}`.trimEnd() : ''}`,
+  };
+}
+
 module.exports = {
   envSuffix,
   lastWholeRound,
   redRoundOf,
   roundLogName,
+  stabilityOutput,
+  stabilityRuns,
   testedTree,
 };
