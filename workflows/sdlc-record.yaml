@@ -53,19 +53,16 @@ inputs:
   docs_repo:
     label: "Documents repository"
     type: string
-    required: false
     default: ""
     description: A separate documents repository (absolute folder), set from the project's settings; empty, the project's own repository.
   docs_folder:
     label: "Documents folder"
     type: string
-    required: false
     default: docs/work
     description: The folder of the work items, relative to the documents repository (docs/work by default).
   docs_branch:
     label: "Documents branch"
     type: string
-    required: false
     default: ""
     description: The documents repository's base branch (its default branch); empty, the base branch above.
   docs_push:
@@ -73,6 +70,7 @@ inputs:
     type: string
     enum: ["yes", "no"]
     default: "no"
+    options: { "yes": "Push the documents", "no": "Keep them local" }
     description: Push the separate documents repository's base after the record (Project Settings › Documents › Commit and push automatically); never the product repository.
   item:
     label: "Work item"
