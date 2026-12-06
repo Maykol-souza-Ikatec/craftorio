@@ -410,6 +410,28 @@ test('#325 Retry and Stop of a merge gate, off while the answer is on its way, s
   assert.deepEqual(reasons, []);
 });
 
+// #322 a failed answer gives the gate back: its buttons and the next step on again, no "wait" status left
+test('#325 a gate answer that fails turns the gate buttons and the next step back on', async () => {
+  const SIGNOFF_GATE = { type: 'approval.requested', approval_id: 'a4', step_id: 'approval', message: 'Sign off the spec?' };
+  const GATE_IDS =['doc-gate-accept', 'doc-gate-revise', 'doc-gate-cancel', 'doc-gate-retry', 'doc-gate-stop'];
+  const fail = async () => { throw new Error('the answer failed'); };
+  const cases = [
+    { name: 'acceptDoc rejects at the sign-off gate', events: [SIGNOFF_GATE], choice: 'accept', api: { acceptDoc: fail }, shown: ['doc-gate-accept', 'doc-gate-revise', 'doc-gate-cancel'] },
+    { name: 'resolveApproval rejects at the merge gate', events: [MERGE_GATE], choice: 'yes', api: { resolveApproval: fail }, shown: ['doc-gate-retry', 'doc-gate-stop'] },
+  ];
+  for (const c of cases) {
+    const app = await editorApp({ api: c.api });
+    await openSpec(app, c.events);
+    await app.click('#docs-editor', { dataset: { docsGate: c.choice } });
+    await app.settle(10);
+    const gate = controls(app).filter((b) => GATE_IDS.includes(b.attrs['data-testid']));
+    assert.deepEqual(gate.map((b) => b.attrs['data-testid']), c.shown, `${c.name}: the gate's buttons`);
+    assert.deepEqual(gate.filter(isDisabled).map((b) => b.attrs['data-testid']), [], `${c.name}: gate buttons still off after the error`);
+    assert.equal(nextStep(app).disabled, false, `${c.name}: the next step is still off after the error`);
+    assert.equal(liveText(app, 'docs-next-step-status').includes('Wait for the current request to finish.'), false, `${c.name}: the status line still says to wait`);
+  }
+});
+
 // ---- the writer drawer ------------------------------------------------------------------------------
 test('#325 the writer drawer is closed by default; its button opens it and closes it again', async () => {
   const app = await editorApp();
