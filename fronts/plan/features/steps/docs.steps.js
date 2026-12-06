@@ -5,11 +5,11 @@
 // the writer's draft, its turns and the review come from the mock provider.
 //
 // Assumes these data-testids (the developer adds them; skills/ui-conventions):
-//   docs-new-item                  the Documents screen's "New item" button
-//   docs-new-item-title            the New item dialog's (role=dialog) title textbox
-//   docs-new-item-start            and its button that starts the intent
-//   docs-item                      an item of the list (its title, its stage, its actions as buttons
-//                                  named by their label, e.g. "Write the spec")
+//   docs-new-item                  (#319) the New item composer on top of the list, data-moment="idea|writing|ready"
+//                                  (see the #319 block below for its controls)
+//   docs-item-card                 (#319) an item's card in the list, data-item (its folder) and data-state; its
+//                                  title (docs-item-title), its actions as buttons named by their label
+//                                  (data-action="<id>", e.g. "Write the spec")
 //   doc-editor                     the editor, data-stage="intent|spec"; the reader's <iframe> inside
 //                                  it renders the document (headings by role, blocks with data-src)
 //   doc-selection-chip             the selection chip above the writer's chat (shown once a passage
@@ -52,7 +52,10 @@ const firstBlock = (page, section) => heading(page, section).locator('xpath=foll
 const chat = (page) => editor(page);
 const changes = (page) => editor(page).getByTestId('doc-changes');
 const change = (page, text) => changes(page).getByTestId('doc-change').filter({ hasText: text });
-const item = (page, title) => page.getByTestId('docs-item').filter({ hasText: title });
+// #319: an item of the list is a card (it was a one-line row, docs-item)
+const CARD = 'docs-item-card';
+const item = (page, title) => page.getByTestId(CARD).filter({ hasText: title });
+const composer = (page) => page.getByTestId('docs-new-item');
 
 // git in the project's folder with a fixed identity, never the machine's config
 function git(e2e, cwd, args) {
@@ -120,14 +123,16 @@ const intentMd = (slug, title, lang, status = 'accepted') => [
 
 // ---- the Documents screen ---------------------------------------------------------------------------
 
+// #319: New item is the composer on top of the list (it was the #671 side panel): the idea, the title (the
+// suggestion overwritten with the given one), start; once the draft is ready, "Open and review" opens it in the editor
 When('I start a new item {string}', async ({ e2e }, title) => {
-  const page = e2e.window;
-  // #671: New item is the side panel of mock-1 (no dialog)
-  await page.getByTestId('docs-new-item').click();
-  const panel = page.getByTestId('docs-new-panel');
-  await expect(panel).toBeVisible();
-  await panel.getByTestId('docs-new-item-title').fill(title);
-  await panel.getByTestId('docs-new-item-start').click();
+  const c = composer(e2e.window);
+  await expect(c).toHaveAttribute('data-moment', 'idea', { timeout: RUN_TIMEOUT });
+  await c.getByTestId('docs-new-idea').fill(title);
+  await c.getByTestId('docs-new-title').fill(title);
+  await c.getByTestId('docs-new-start').click();
+  await expect(c).toHaveAttribute('data-moment', 'ready', { timeout: RUN_TIMEOUT });
+  await c.getByRole('button', { name: 'Open and review', exact: true }).click();
 });
 
 Given('the demo project\'s repository has the item {string} with an accepted intent', async ({ e2e }, title) => {
@@ -302,77 +307,41 @@ Then('no issue was filed and no build was started', async ({ e2e }) => {
 });
 
 // ---- #671: the screens as in the mockups (docs/work/write-doc/images/mock-1..5.jpg, living-doc.jpg) ----
-// Assumes the data-testids of the #671 contract: docs-item-stages, docs-item-pill (a row's stage chain
-// and status pill); docs-new-panel (the New item side panel) with docs-new-starts-with (a <select>),
-// docs-new-item-title, docs-new-screens, docs-new-writers, docs-new-item-start; doc-stepper with six
-// doc-step (aria-current="step" on the open one); doc-toc; doc-toolbar (tabs by role, doc-lang-en,
-// doc-lang-pt, doc-versions, doc-send-to-review); doc-writer-panel (doc-apply-now, doc-queue,
-// doc-attach-image); doc-review-score, doc-review-note (doc-note-apply, -edit, -dismiss); doc-signoff
-// with doc-signoff-frontmatter, doc-signoff-next and doc-gate-accept / doc-gate-revise / doc-gate-cancel.
+// Assumes the data-testids of the #671 contract: doc-stepper with six doc-step (aria-current="step" on the
+// open one); doc-toc; doc-toolbar (tabs by role, doc-lang-en, doc-lang-pt, doc-versions, doc-send-to-review);
+// doc-writer-panel (doc-apply-now, doc-queue, doc-attach-image); doc-review-score, doc-review-note
+// (doc-note-apply, -edit, -dismiss); doc-signoff with doc-signoff-frontmatter, doc-signoff-next and
+// doc-gate-accept / doc-gate-revise / doc-gate-cancel. The list and the New item panel of #671 were redrawn by
+// #319 (its block below).
 
-const newPanel = (page) => page.getByTestId('docs-new-panel');
 const listOf = (s) => s.split(',').map((x) => x.trim()).filter(Boolean);
 const signoff = (page) => editor(page).getByTestId('doc-signoff');
 
-Then('the item {string} shows the stages {string}', async ({ e2e }, title, stages) => {
-  const row = item(e2e.window, title);
-  await expect(row).toBeVisible({ timeout: RUN_TIMEOUT });
-  await expect(row.getByTestId('docs-item-stages')).toContainText(stages);
-});
+// a toggle is on: a checkbox checked, or a button aria-pressed / a radio aria-checked
+const isOn = (control) => control.evaluate((el) => (el.matches('input') ? el.checked
+  : el.getAttribute('aria-pressed') === 'true' || el.getAttribute('aria-checked') === 'true'));
 
-Then('the item {string} shows the status of {string}', async ({ e2e }, title, file) => {
-  const pill = item(e2e.window, title).getByTestId('docs-item-pill');
-  await expect(pill).toBeVisible();
-  // "<file> · <state>"
-  await expect(pill).toHaveText(new RegExp(`^\\s*${escapeRe(file)}\\s*·\\s*\\S`));
-});
+// #648 / #319: the controls of the New item composer the discovery suite turns on, by their label
+const NEW_ITEM_FIELDS = { 'Several writers': 'docs-new-writers' };
 
+// #319: the New item panel became the composer on top of the list, always shown (nothing to open)
 When('I open the New item panel', async ({ e2e }) => {
-  const page = e2e.window;
-  await page.getByTestId('docs-new-item').click();
-  await expect(newPanel(page)).toBeVisible();
-  await expect(newPanel(page).getByRole('heading', { name: 'New item', exact: true })).toBeVisible();
+  const c = composer(e2e.window);
+  await expect(c).toBeVisible({ timeout: RUN_TIMEOUT });
+  await expect(c).toHaveAttribute('data-moment', 'idea');
 });
 
-Then('the New item panel starts with {string}', async ({ e2e }, option) => {
-  const select = newPanel(e2e.window).getByTestId('docs-new-starts-with');
-  await expect(select).toBeVisible();
-  await expect(select.locator('option:checked')).toHaveText(option);
-});
-
-// each asked field: its label, and the control the contract names for it
-const NEW_ITEM_FIELDS = {
-  'What it is about': 'docs-new-item-title',
-  'Screens to capture first': 'docs-new-screens',
-  'Several writers': 'docs-new-writers',
-};
-
-Then('the New item panel asks {string}, {string} and {string}', async ({ e2e }, a, b, c) => {
-  const panel = newPanel(e2e.window);
-  for (const label of [a, b, c]) {
-    await expect(panel.getByText(label, { exact: true })).toBeVisible();
-    const testId = NEW_ITEM_FIELDS[label];
-    if (testId) await expect(panel.getByTestId(testId)).toBeVisible();
-  }
-  await expect(panel.getByTestId('docs-new-writers')).not.toBeChecked();
-  await expect(panel.getByTestId('docs-new-screen-add')).toBeVisible();
-});
-
-// #648: "Several writers" (Arena mode) is no longer disabled
+// #648: "Several writers" (Arena mode) is no longer disabled; #319 it may be a toggle button (aria-pressed)
 When('I turn on {string} in the New item panel', async ({ e2e }, label) => {
-  const control = newPanel(e2e.window).getByTestId(NEW_ITEM_FIELDS[label]);
+  const control = composer(e2e.window).getByTestId(NEW_ITEM_FIELDS[label]);
   await expect(control).toBeEnabled();
-  await control.check();
+  if (!(await isOn(control))) await control.click();
+  await expect.poll(() => isOn(control), { message: `"${label}" is on` }).toBe(true);
 });
 
 Then('the New item panel has {string} turned on', async ({ e2e }, label) => {
-  await expect(newPanel(e2e.window).getByTestId(NEW_ITEM_FIELDS[label])).toBeChecked();
-});
-
-Then('the New item panel offers {string}', async ({ e2e }, name) => {
-  const start = newPanel(e2e.window).getByTestId('docs-new-item-start');
-  await expect(start).toHaveAccessibleName(name);
-  await expect(start).toBeVisible();
+  const control = composer(e2e.window).getByTestId(NEW_ITEM_FIELDS[label]);
+  await expect.poll(() => isOn(control), { message: `"${label}" is on` }).toBe(true);
 });
 
 Then('the Documents screen looks like the baseline {string}', async ({ e2e }, name) => {
@@ -480,9 +449,9 @@ Then('the sign-off panel looks like the baseline {string}', async ({ e2e }, name
   await expect(panel).toHaveScreenshot(name, { mask: [panel.getByTestId('doc-signoff-frontmatter')] });
 });
 
-// ---- #696: the list rows on one line (mock-1) and Send to review at the toolbar's right (mock-2) ------
-// Assumes these data-testids (besides the #671 ones: docs-item-stages, docs-item-pill, doc-toolbar,
-// doc-versions, doc-send-to-review): docs-item-title, the title of a list row.
+// ---- #696: a long title cut with an ellipsis and Send to review at the toolbar's right (mock-2) --------
+// Assumes these data-testids (besides the #671 ones: doc-toolbar, doc-versions, doc-send-to-review):
+// docs-item-title, the title of an item's card (#319; the one-line rows of #696 became cards).
 
 const boxOf = async (locator, what) => {
   await expect(locator, what).toBeVisible();
@@ -497,45 +466,6 @@ const expectSameLine = (a, b, what) => {
   expect(inside(middle(a), b) && inside(middle(b), a), `${what} are on one line`).toBe(true);
 };
 const paddingRight = (locator) => locator.evaluate((el) => parseFloat(getComputedStyle(el).paddingRight) || 0);
-const oneSpace = (s) => s.replace(/\s+/g, ' ').trim();
-
-Then('the item {string} reads {string} on one line', async ({ e2e }, title, text) => {
-  const row = item(e2e.window, title);
-  await expect(row).toBeVisible({ timeout: RUN_TIMEOUT });
-  const name = row.getByTestId('docs-item-title');
-  const stages = row.getByTestId('docs-item-stages');
-  const read = oneSpace(`${await name.textContent()} ${await row.getByText('·', { exact: true }).first().textContent()} ${await stages.textContent()}`);
-  expect(read, 'the row reads its title, a dot and its stages').toBe(oneSpace(text));
-  const titleBox = await boxOf(name, 'the title');
-  expectSameLine(titleBox, await boxOf(stages, 'the stages'), 'the title and the stages');
-  // every dot between the title and the stages, and between the stages, sits on the title's line
-  const dots = row.getByText('·', { exact: true });
-  const count = await dots.count();
-  expect(count, 'the row separates its title and its stages with a dot').toBeGreaterThan(0);
-  for (let i = 0; i < count; i += 1) expectSameLine(titleBox, await boxOf(dots.nth(i), `dot ${i + 1}`), `the title and dot ${i + 1}`);
-});
-
-Then('the item {string} shows its status and its actions at the right of its stages', async ({ e2e }, title) => {
-  const row = item(e2e.window, title);
-  const titleBox = await boxOf(row.getByTestId('docs-item-title'), 'the title');
-  const stages = await boxOf(row.getByTestId('docs-item-stages'), 'the stages');
-  const pill = await boxOf(row.getByTestId('docs-item-pill'), 'the status');
-  expectSameLine(titleBox, pill, 'the title and the status');
-  expect(pill.x, 'the status is right of the stages').toBeGreaterThanOrEqual(stages.x + stages.width);
-  const buttons = row.getByRole('button');
-  const n = await buttons.count();
-  expect(n, 'the row offers an action').toBeGreaterThan(0);
-  let rightmost = pill.x + pill.width;
-  for (let i = 0; i < n; i += 1) {
-    const b = await boxOf(buttons.nth(i), `action ${i + 1}`);
-    expectSameLine(titleBox, b, `the title and action ${i + 1}`);
-    expect(b.x, `action ${i + 1} is right of the stages`).toBeGreaterThanOrEqual(stages.x + stages.width);
-    rightmost = Math.max(rightmost, b.x + b.width);
-  }
-  // the status and the actions end at the row's right edge (inside its padding)
-  const rowBox = await boxOf(row, 'the row');
-  expect(rightmost, 'the status and the actions sit at the right of the row').toBeGreaterThanOrEqual(rowBox.x + rowBox.width - (await paddingRight(row)) - 2);
-});
 
 Then('the title of the item {string} is cut with an ellipsis', async ({ e2e }, title) => {
   const name = item(e2e.window, title).getByTestId('docs-item-title');
@@ -605,7 +535,7 @@ When('I open the intent {string}', async ({ e2e }, title) => {
 When('I open the {string} stage of the item {string}', async ({ e2e }, stage, title) => {
   const page = e2e.window;
   // the row by its slug (data-item): a title can be part of another item's, as "checkout" is of "POST /api/checkout"
-  const row = page.locator(`[data-testid="docs-item"][data-item="${slugOf(title)}"]`);
+  const row = page.locator(`[data-testid="${CARD}"][data-item="${slugOf(title)}"]`);
   await expect(row).toBeVisible({ timeout: RUN_TIMEOUT });
   // the row's own "Open intent" button opens the item in the editor (its title is not a control)
   await row.getByRole('button', { name: 'Open intent', exact: true }).click();
@@ -631,7 +561,7 @@ Then('the document links back to the maintain of the item {string}', async ({ e2
 });
 
 // ---- #12: a row reads its documents' `issue:` front matter, and a built and tested item is done --------
-// Assumes these data-testids (the developer adds them), inside a docs-item row:
+// Assumes these data-testids (the developer adds them), inside an item's card (docs-item-card, #319):
 //   docs-item-issue-link   the link to the issue named in the item's documents' `issue:` front matter,
 //                          its text holding the issue's number ("#629") (its href depends on the
 //                          project's remote, not checked); absent when no document names an issue
@@ -737,7 +667,7 @@ Then('the item {string} is not shown as done', async ({ e2e }, title) => {
 
 // ---- #182: dated folders, docs/work/YYYY-MM-DD-<name>/ ------------------------------------------------
 // Assumes these data-testids (the developer adds them):
-//   docs-item-date   inside a docs-item row: the item's creation date (its folder's YYYY-MM-DD) formatted in
+//   docs-item-date   inside an item's card (docs-item-card, #319): the item's creation date (its folder's YYYY-MM-DD) formatted in
 //                    the interface language (uiLocale: en → en-US "11/29/2026", pt-BR "29/11/2026"), its
 //                    text only the date
 //   docs-sort        the Items list's sort control, a <select> (role=combobox) in <main> with the option
@@ -777,7 +707,7 @@ Then('the items are listed in the order {string}', async ({ e2e }, names) => {
   const expected = listOf(names);
   for (const name of expected) await expect(item(page, name)).toHaveCount(1, { timeout: RUN_TIMEOUT });
   await expect.poll(async () => {
-    const titles = (await page.getByTestId('docs-item').getByTestId('docs-item-title').allTextContents()).map((t) => t.trim());
+    const titles = (await page.getByTestId(CARD).getByTestId('docs-item-title').allTextContents()).map((t) => t.trim());
     return titles.filter((t) => expected.includes(t));
   }, { message: `the items read ${names}` }).toEqual(expected);
 });
@@ -785,7 +715,7 @@ Then('the items are listed in the order {string}', async ({ e2e }, names) => {
 // the row of the folder <date>-<slug of the title>, the date today's (local, or UTC around midnight), shown
 // in the interface language (English: en-US, M/D/YYYY)
 Then('the new item {string} is listed with today\'s date', async ({ e2e }, title) => {
-  const row = e2e.window.locator(`[data-testid="docs-item"][data-item$="-${slugOf(title)}"]`);
+  const row = e2e.window.locator(`[data-testid="${CARD}"][data-item$="-${slugOf(title)}"]`);
   await expect(row).toHaveCount(1, { timeout: RUN_TIMEOUT });
   const folder = await row.getAttribute('data-item');
   const m = DATED.exec(folder || '');
@@ -876,7 +806,7 @@ Then('the Documents screen says why it cannot add {string} and nothing was added
   await expect(notice).toContainText(repo);
   await expect(notice.getByTestId('docs-add-repo')).toBeVisible();
   expect(reposOf(e2e), 'no repository was cloned into the workspace').toEqual(e2e.docsReposBefore);
-  await expect(e2e.window.getByTestId('docs-item')).toHaveCount(0);
+  await expect(e2e.window.getByTestId(CARD)).toHaveCount(0);
 });
 
 Then('the item {string} is not listed', async ({ e2e }, title) => {
@@ -889,25 +819,145 @@ Then('the project settings say the documents\' location comes {string}', async (
   await expect(projectSettings(e2e.window).getByText(origin).filter({ visible: true }).first()).toBeVisible({ timeout: RUN_TIMEOUT });
 });
 
-const SDLC_NAMES = ['Plan', 'Design', 'Build', 'Test', 'Deploy', 'Maintain'];
-
-Then('the item {string} shows the stages {string} all done', async ({ e2e }, title, names) => {
-  const stages = item(e2e.window, title).getByTestId('docs-item-stages');
-  await expect(stages).toBeVisible({ timeout: RUN_TIMEOUT });
-  const expected = listOf(names);
-  for (const name of expected) await expect(stages).toContainText(`${name} ✓`);
-  // no stage of the chain is left open: every stage it shows is one of these, checked
-  const text = (await stages.textContent()) || '';
-  expect((text.match(/✓/g) || []).length, 'every stage of the chain is checked').toBe(expected.length);
-  for (const name of SDLC_NAMES.filter((n) => !expected.includes(n))) expect(text, `the chain stops at "${expected[expected.length - 1]}"`).not.toContain(name);
-});
-
 Then('the item {string} is listed after the item {string}', async ({ e2e }, later, earlier) => {
   const page = e2e.window;
   await expect(item(page, later)).toBeVisible({ timeout: RUN_TIMEOUT });
   await expect(item(page, earlier)).toBeVisible();
-  const titles = await page.getByTestId('docs-item').getByTestId('docs-item-title').allTextContents();
+  const titles = await page.getByTestId(CARD).getByTestId('docs-item-title').allTextContents();
   const at = (title) => titles.findIndex((t) => t.includes(title));
   expect(at(earlier), `"${earlier}" is listed`).toBeGreaterThanOrEqual(0);
   expect(at(later), `"${later}" is listed after "${earlier}"`).toBeGreaterThan(at(earlier));
+});
+
+// ---- #319: the Documents screen redesign (frozen mockup documentos-proposta@2026-12-06) -------------------------
+// One centred column: the New item composer on top (no side panel), then the items' cards. Assumes (the developer
+// adds them):
+//   docs-new-item       the composer, data-moment="idea" (asking the idea), "writing" (the writer works), "ready"
+//                       (the draft is ready: its title, the time taken, the open decisions, "Open and review" and
+//                       "New item" as buttons named by their label)
+//   docs-new-idea       its idea text box; docs-new-title its title (an input, the suggestion editable);
+//                       docs-new-folder the folder under it, its text "docs/work/<YYYY-MM-DD>-<slug>/"
+//   [data-docs-start="intent|spec|plan"]  the three start choices, the chosen one aria-pressed="true" (or
+//                       aria-checked="true" as a radio), its name in its text
+//   docs-new-start      the start button, named by what it does ("Write the intent"), disabled with no idea
+//   docs-new-step       one of the writer's four steps while writing; a progressbar (role) and a "Stop" button
+//   docs-item-card      an item's card, data-item (its folder) and data-state; inside it docs-item-title,
+//                       docs-item-summary (its summary line), docs-item-date, docs-item-badge (the state badge),
+//                       five [data-stage="intent|spec|plan|build|shipped"] in that order with data-status one of
+//                       done|running|waiting|failed|pending|skipped (done, agents working, waits for me, failed,
+//                       to do, skipped), and the state's actions as buttons with data-action="<id>"
+//   docs-legend         the legend of the track's colours
+//   [data-docs-filter="all|you|running|done|stopped"]  the filters, each with its count (a number) in its text
+
+const STAGES = ['intent', 'spec', 'plan', 'build', 'shipped'];
+const STATUS_WORDS = { done: 'done', working: 'running', 'waiting for me': 'waiting', failed: 'failed', 'to do': 'pending', skipped: 'skipped' };
+const FILTERS = { All: 'all', 'Needs you': 'you', 'In progress': 'running', Shipped: 'done', Stopped: 'stopped' };
+const countIn = async (locator) => Number(((await locator.textContent()) || '').match(/\d+/)?.[0]);
+const centreX = (b) => b.x + b.width / 2;
+
+Then('the New item composer sits on top of the list with the start choices {string}, {string} chosen, and its {string} button disabled with no idea', async ({ e2e }, choices, chosen, start) => {
+  const page = e2e.window;
+  const c = composer(page);
+  await expect(c).toBeVisible({ timeout: RUN_TIMEOUT });
+  await expect(c).toHaveAttribute('data-moment', 'idea');
+  await expect(page.getByTestId('docs-new-panel'), 'no New item side panel any more').toHaveCount(0);
+  // on top of the cards, in their centred column
+  const box = await boxOf(c, 'the composer');
+  const first = page.getByTestId(CARD).first();
+  if (await first.count()) {
+    const card = await boxOf(first, 'the first card');
+    expect(box.y + box.height, 'the composer is above the first card').toBeLessThanOrEqual(card.y + 1);
+    expect(Math.abs(centreX(box) - centreX(card)), 'the composer and the cards share one centred column').toBeLessThanOrEqual(2);
+  }
+  for (const name of listOf(choices)) {
+    const choice = c.locator(`[data-docs-start="${name.toLowerCase()}"]`);
+    await expect(choice).toBeVisible();
+    await expect(choice).toContainText(name);
+    expect(await isOn(choice), `"${name}" is ${name === chosen ? '' : 'not '}the chosen start`).toBe(name === chosen);
+  }
+  await expect(c.getByTestId('docs-new-idea')).toHaveValue('');
+  const button = c.getByTestId('docs-new-start');
+  await expect(button).toHaveAccessibleName(start);
+  await expect(button).toBeDisabled();
+});
+
+When('I type the idea {string} in the New item composer', async ({ e2e }, idea) => {
+  const c = composer(e2e.window);
+  await c.getByTestId('docs-new-idea').fill(idea);
+  await expect(c.getByTestId('docs-new-start')).toBeEnabled();
+});
+
+// the folder carries today's date (local, or UTC around midnight) and the title's slug
+Then('the New item composer suggests the title {string}, in a folder of today\'s date', async ({ e2e }, title) => {
+  const c = composer(e2e.window);
+  await expect(c.getByTestId('docs-new-title')).toHaveValue(title);
+  await expect(c.getByTestId('docs-new-title')).toBeEditable();
+  const now = new Date();
+  const days = [isoDay(now), now.toISOString().slice(0, 10)].map(escapeRe).join('|');
+  await expect(c.getByTestId('docs-new-folder')).toHaveText(new RegExp(`^\\s*docs/work/(${days})-${escapeRe(slugOf(title))}/\\s*$`));
+});
+
+When('I start the new item from the composer', async ({ e2e }) => {
+  await composer(e2e.window).getByTestId('docs-new-start').click();
+});
+
+Then('the composer shows the writer\'s four steps and Stop, with the item {string} first in the list', async ({ e2e }, title) => {
+  const page = e2e.window;
+  const c = composer(page);
+  await expect(c).toHaveAttribute('data-moment', 'writing', { timeout: RUN_TIMEOUT });
+  await expect(c.getByTestId('docs-new-step')).toHaveCount(4);
+  await expect(c.getByRole('progressbar')).toBeVisible();
+  await expect(c.getByRole('button', { name: 'Stop', exact: true })).toBeEnabled();
+  await expect(page.getByTestId(CARD).first().getByTestId('docs-item-title')).toContainText(title);
+});
+
+Then('the composer says the draft of {string} is ready and offers {string} and {string}', async ({ e2e }, title, first, second) => {
+  const c = composer(e2e.window);
+  await expect(c).toHaveAttribute('data-moment', 'ready', { timeout: RUN_TIMEOUT });
+  await expect(c).toContainText(title);
+  for (const name of [first, second]) await expect(c.getByRole('button', { name, exact: true })).toBeEnabled();
+});
+
+// "Intent" or "Intent, Spec, Plan, Build" as "done" | "working" | "waiting for me" | "failed" | "to do" | "skipped"
+Then('the item {string} shows {string} as {string} on its track', async ({ e2e }, title, names, status) => {
+  const card = item(e2e.window, title);
+  await expect(card).toHaveCount(1, { timeout: RUN_TIMEOUT });
+  expect(STATUS_WORDS[status], `"${status}" is a status of the track`).toBeTruthy();
+  for (const name of listOf(names)) {
+    await expect(card.locator(`[data-stage="${name.toLowerCase()}"]`)).toHaveAttribute('data-status', STATUS_WORDS[status], { timeout: RUN_TIMEOUT });
+  }
+});
+
+Then('the item {string} shows its title, its summary, its date, its badge, its five stages and its actions', async ({ e2e }, title) => {
+  const card = item(e2e.window, title);
+  await expect(card).toHaveCount(1, { timeout: RUN_TIMEOUT });
+  await expect(card).toHaveAttribute('data-state', /\S/);
+  await expect(card.getByTestId('docs-item-title')).toContainText(title);
+  for (const part of ['docs-item-summary', 'docs-item-date', 'docs-item-badge']) {
+    await expect(card.getByTestId(part)).toBeVisible();
+    await expect(card.getByTestId(part)).toHaveText(/\S/);
+  }
+  const stages = card.locator('[data-stage]');
+  await expect(stages).toHaveCount(STAGES.length);
+  for (const [i, stage] of STAGES.entries()) {
+    await expect(stages.nth(i)).toHaveAttribute('data-stage', stage);
+    await expect(stages.nth(i)).toHaveAttribute('data-status', new RegExp(`^(${Object.values(STATUS_WORDS).join('|')})$`));
+  }
+  const actions = card.locator('button[data-action]');
+  expect(await actions.count(), 'the card offers its state\'s actions').toBeGreaterThan(0);
+  await expect(actions.first()).toBeEnabled();
+});
+
+Then('the Documents screen shows the track\'s legend and the filters {string}, each with its count', async ({ e2e }, labels) => {
+  const page = e2e.window;
+  await expect(page.getByTestId('docs-legend')).toBeVisible();
+  for (const label of listOf(labels)) {
+    const filter = page.locator(`[data-docs-filter="${FILTERS[label]}"]`);
+    await expect(filter, `the filter "${label}"`).toBeVisible();
+    await expect(filter).toContainText(label);
+    await expect(filter).toContainText(/\d+/);
+  }
+  // "All" counts every card
+  await expect.poll(async () => (await countIn(page.locator('[data-docs-filter="all"]'))) === await page.getByTestId(CARD).count(),
+    { message: 'the "All" filter counts every card' }).toBe(true);
 });

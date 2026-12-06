@@ -8,7 +8,8 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
   "Write the spec", which ends with "Sign off spec"; then "Create epic and phase issues" and
   "Start the Build" are offered, and nothing is filed or started until I click them.
 
-  @smoke @issue-647
+  # #319: "I start a new item" walks the New item composer on top of the list up to the draft's "Open and review"
+  @smoke @issue-647 @issue-319
   Scenario: A new item's intent is drafted, changed on a selected passage, reviewed and accepted
     Given the app is open
     When I open "Documents" in the sidebar
@@ -46,18 +47,19 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
 
   # #671: the screens match the spec's mockups (docs/work/write-doc/images/mock-1..5.jpg, living-doc.jpg),
   # drawn in the dark theme (baselines: npm run test:e2e:update -- --grep @issue-671)
-  @issue-671 @visual
-  Scenario: The Documents list shows each item's stages and status, next to the New item panel
+  # #319: the list was redrawn (frozen mockup documentos-proposta@2026-12-06): one centred column, the New item
+  # composer on top (no side panel), then the cards with their five-stage track, badge and actions, the legend of
+  # the track's colours and the filters with their counts (baseline: npm run test:e2e:update -- --grep @issue-319)
+  @issue-671 @issue-319 @visual
+  Scenario: The Documents list shows each item's card with its five-stage track, badge and actions, under the New item composer
     Given the app is open in the dark theme
     And the demo project's repository has the item "Export runs as CSV" with an accepted intent
     When I open "Documents" in the sidebar
-    Then the item "Export runs as CSV" shows the stages "Plan ✓"
-    And the item "Export runs as CSV" shows the status of "intent.md"
-    When I open the New item panel
-    Then the New item panel starts with "intent.md (Plan)"
-    And the New item panel asks "What it is about", "Screens to capture first" and "Several writers"
-    And the New item panel offers "Start"
-    And the Documents screen looks like the baseline "671-documents.png"
+    Then the item "Export runs as CSV" shows its title, its summary, its date, its badge, its five stages and its actions
+    And the item "Export runs as CSV" shows "Intent" as "done" on its track
+    And the Documents screen shows the track's legend and the filters "All, Needs you, In progress, Shipped, Stopped", each with its count
+    And the New item composer sits on top of the list with the start choices "Intent, Spec, Plan", "Intent" chosen, and its "Write the intent" button disabled with no idea
+    And the Documents screen looks like the baseline "319-documents.png"
 
   # not merged with the sign-off scenario below (#220): both compare screenshots with @visual baselines, which
   # this branch could not regenerate (no Linux baseline for visual.feature); a merged walk would change the
@@ -93,24 +95,25 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     And the sign-off panel offers "Sign off spec", "Back to editing" and "Stop"
     And the sign-off panel looks like the baseline "671-signoff.png"
 
-  # #696: a list row is one line, "Title · Plan ✓ · Design", its status and actions at the right (mock-1);
-  # the editor's toolbar ends with Send to review, after Versions (mock-2)
-  @issue-696
-  Scenario: A document's row shows its title and its stages on one line, with its status at the right
+  # #696: a list row was one line, "Title · Plan ✓ · Design" (mock-1); the editor's toolbar ends with Send to
+  # review, after Versions (mock-2). #319: the row became a card (frozen mockup documentos-proposta@2026-12-06): its
+  # title and summary line, its date, its state badge, its five-stage track and its state's actions; a draft intent
+  # waits for me at its Intent stage, and a long title is still cut with an ellipsis
+  @issue-696 @issue-319
+  Scenario: A document's card shows its title, its summary, its badge, its five-stage track and its actions, its draft intent waiting for me
     Given the app is open
-    And the demo project's repository has the item "Export runs as CSV" with an accepted intent
+    And the demo project's repository has the item "Export runs as CSV" with a draft intent
     When I open "Documents" in the sidebar
-    Then the item "Export runs as CSV" reads "Export runs as CSV · Plan ✓" on one line
-    And the item "Export runs as CSV" shows its status and its actions at the right of its stages
+    Then the item "Export runs as CSV" shows its title, its summary, its date, its badge, its five stages and its actions
+    And the item "Export runs as CSV" shows "Intent" as "waiting for me" on its track
 
-  @issue-696
-  Scenario: A long title is cut with an ellipsis and its row stays on one line
+  @issue-696 @issue-319
+  Scenario: A long title is cut with an ellipsis on its card
     Given the app is open
     And the demo project's repository has the item "Export every run of the selected project as a CSV file with its stages, its gates, its reviewers, its costs, its durations and the name of the person who started it" in the folder "long-title" with an accepted intent
     When I open "Documents" in the sidebar
     Then the title of the item "Export every run of the selected project" is cut with an ellipsis
-    And the item "Export every run of the selected project" reads "Export every run of the selected project as a CSV file with its stages, its gates, its reviewers, its costs, its durations and the name of the person who started it · Plan ✓" on one line
-    And the item "Export every run of the selected project" shows its status and its actions at the right of its stages
+    And the item "Export every run of the selected project" shows its title, its summary, its date, its badge, its five stages and its actions
 
   # #650: the front for intents, the "Intents" view of the Documents screen lists every item's intent
   # with its status; a draft one opens in the editor and goes through the same gate
@@ -156,14 +159,15 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     Then the item "Export runs as CSV" offers "Write the plan" and "Create epic and phase issues"
     And the item "Export runs as CSV" links to no issue
 
-  @issue-12
+  # #319: the stages are the card's five-stage track (Intent, Spec, Plan, Build, Shipped), no longer the SDLC chain
+  @issue-12 @issue-319
   Scenario: A built item whose test passed is shown as done, its stages complete, after the items in progress
     Given the app is open
     And the demo project's repository has the item "Archive old runs" built and tested, its test passed
     And the demo project's repository has the item "Export runs as CSV" with an accepted intent
     When I open "Documents" in the sidebar
     Then the item "Archive old runs" is shown as "Done"
-    And the item "Archive old runs" shows the stages "Plan, Design, Build, Test" all done
+    And the item "Archive old runs" shows "Intent, Spec, Plan, Build" as "done" on its track
     And the item "Export runs as CSV" is not shown as done
     And the item "Archive old runs" is listed after the item "Export runs as CSV"
 
@@ -182,14 +186,24 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     Then the items are listed in the order "Modular monolith, Archive old runs, Export runs as CSV"
     And the item "Modular monolith" shows the date "11/29/2026"
 
-  @issue-182
-  Scenario: A new item started on the Documents screen gets a folder with today's date and shows it
+  # #319: New item is the composer on top of the list (frozen mockup documentos-proposta@2026-12-06): one idea box,
+  # the title suggested with its dated folder under it, the start button naming what it does, disabled with no idea;
+  # while the writer works the composer shows its four steps and Stop, the item already first in the list; then the
+  # draft is ready ("Open and review", "New item") and its card waits for me at its Intent stage. Opening the draft
+  # in the editor stays in the @smoke #647 scenario ("I start a new item" walks the composer up to "Open and review").
+  @issue-182 @issue-319
+  Scenario: A new item started from the composer on top of the Documents screen gets a folder with today's date, is drafted and waits for me on its card
     Given the app is open
     When I open "Documents" in the sidebar
-    And I start a new item "Keyboard shortcuts"
-    Then the writer drafts the intent with the section "Problem"
-    When I open "Documents" in the sidebar
-    Then the new item "Keyboard shortcuts" is listed with today's date
+    Then the New item composer sits on top of the list with the start choices "Intent, Spec, Plan", "Intent" chosen, and its "Write the intent" button disabled with no idea
+    When I type the idea "Keyboard shortcuts" in the New item composer
+    Then the New item composer suggests the title "Keyboard shortcuts", in a folder of today's date
+    When I start the new item from the composer
+    Then the composer shows the writer's four steps and Stop, with the item "Keyboard shortcuts" first in the list
+    And the composer says the draft of "Keyboard shortcuts" is ready and offers "Open and review" and "New item"
+    And the new item "Keyboard shortcuts" is listed with today's date
+    And the item "Keyboard shortcuts" shows "Intent" as "waiting for me" on its track
+    And the item "Keyboard shortcuts" shows its title, its summary, its date, its badge, its five stages and its actions
 
   # #308: the repository's .craftorio/project.yaml names where its documents live (docs: { repo, folder }); when that
   # repository is not a project of the workspace, the Documents screen says so and offers to add it (projects:create
@@ -197,7 +211,8 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
   # of the project's own repository as if it were the documents. Project Settings > Documents says where the location
   # came from. No network: the documents repository is a local git repository named by its file:// URL (as
   # onboarding.feature imports one), and the unreachable one a file:// URL of a folder that does not exist.
-  @screen-documents @issue-308
+  # #319: the added repository's item is read on its card's five-stage track (was the row's "Plan ✓")
+  @screen-documents @issue-308 @issue-319
   Scenario: A project whose manifest keeps its documents in a repository not in the workspace offers to add it, and one click shows that repository's items
     Given the app is open
     And the demo project's repository has the item "Archive old runs" with an accepted intent
@@ -206,7 +221,7 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     Then the Documents screen says the documents of "demo-app" live in "craftorio-docs" and offers "Add craftorio-docs"
     And the item "Archive old runs" is not listed
     When I choose "Add craftorio-docs" on the Documents screen
-    Then the item "Export runs as CSV" shows the stages "Plan ✓"
+    Then the item "Export runs as CSV" shows "Intent" as "done" on its track
     And the item "Archive old runs" is not listed
     When I open "Projects" in the sidebar
     And I open the settings of the project "demo-app" from the Projects screen
