@@ -48,7 +48,10 @@ const readSuites = () => JSON.parse(fs.readFileSync(path.join(ROOT, 'e2e-suites.
 // "Uncheck all" / "Check all", the folders subject, the split hint, a file-less finding's label and the seed of a
 // package over 20 findings, extending the existing code-finding scenario), then to 115 (#256: a finding's file opens
 // in a read-only view with its lines marked, the finding's context, the missing-file message, the masked secret and
-// "Show on the map"; the one new scenario walks the file view)
+// "Show on the map"; the one new scenario walks the file view);
+// plan/documents' step budget rose to 76 (#308: a manifest naming a documents repository not in the workspace, its
+// Add button and the unreachable repository: 7 new phrases in docs.steps.js and 3 Project Settings definitions of
+// build/projects; two new scenarios, the paths start from another state)
 const TODAY = {
   'ai/agents-and-oracle': { scenarios: 32, stepDefinitions: 106 },
   'ai/night-watch': { scenarios: 15, stepDefinitions: 48 },
@@ -63,7 +66,7 @@ const TODAY = {
   'build/runs-list': { scenarios: 14, stepDefinitions: 60 },
   'build/workflows': { scenarios: 32, stepDefinitions: 142 },
   'plan/discovery': { scenarios: 18, stepDefinitions: 73 },
-  'plan/documents': { scenarios: 16, stepDefinitions: 68 },
+  'plan/documents': { scenarios: 16, stepDefinitions: 76 },
   'plan/inbox': { scenarios: 6, stepDefinitions: 24 },
   'plan/mockups': { scenarios: 23, stepDefinitions: 81 },
   'shell/language': { scenarios: 42, stepDefinitions: 145 },
