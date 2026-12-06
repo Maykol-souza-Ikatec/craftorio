@@ -92,7 +92,36 @@ function workSnapshot(e2e) {
 // project's own docs/work/*/intent.md do): the app shows the status without it
 const STATUS_COMMENT = { draft: '          # the owner\'s decisions: accepted, or back to the writer' };
 
-const intentMd = (slug, title, lang, status = 'accepted') => [
+// #327 the open decisions of a draft, as the writers write them (**D<n>. question**, then its recommended option and
+// its alternatives, the house format of docs/write-doc-proposal-2026-10): each one becomes an option card
+const OPEN_DECISIONS = {
+  en: [
+    '**D1. Which runs the file holds**',
+    '- **Recommended:** The runs shown on the Runs screen.',
+    '- Alternatives:',
+    '  - Every run of the project.',
+    '  - The runs of the last 30 days.',
+    '',
+    '**D2. The separator between the columns**',
+    '- **Recommended:** A comma.',
+    '- Alternatives:',
+    '  - A semicolon.',
+  ],
+  'pt-BR': [
+    '**D1. Quais execuções o arquivo leva**',
+    '- **Recomendado:** As execuções mostradas na tela Runs.',
+    '- Alternativas:',
+    '  - Todas as execuções do projeto.',
+    '  - As execuções dos últimos 30 dias.',
+    '',
+    '**D2. O separador entre as colunas**',
+    '- **Recomendado:** Uma vírgula.',
+    '- Alternativas:',
+    '  - Um ponto e vírgula.',
+  ],
+};
+
+const intentMd = (slug, title, lang, status = 'accepted', decisions = false) => [
   '---',
   `item: ${slug}`,
   'issue: "#1"',
@@ -123,7 +152,7 @@ const intentMd = (slug, title, lang, status = 'accepted') => [
   '',
   '## Open questions',
   '',
-  'None.',
+  ...(decisions ? OPEN_DECISIONS[lang === 'en' ? 'en' : 'pt-BR'] : ['None.']),
   '',
 ].join('\n');
 
@@ -151,17 +180,18 @@ Given('the demo project\'s repository has the item {string} in the folder {strin
 });
 
 // #650: an intent the writer drafted and nobody accepted yet; #264 its status line keeps an inline comment
-Given('the demo project\'s repository has the item {string} with a draft intent', async ({ e2e }, title) => {
-  seedAcceptedIntent(e2e, title, slugOf(title), 'draft');
+// #327 "and its open decisions": its Open questions hold two open decisions (OPEN_DECISIONS) instead of "None."
+Given(/^the demo project's repository has the item "([^"]*)" with a draft intent( and its open decisions)?$/, async ({ e2e }, title, decisions) => {
+  seedAcceptedIntent(e2e, title, slugOf(title), 'draft', !!decisions);
 });
 
-function seedAcceptedIntent(e2e, title, slug, status = 'accepted') {
+function seedAcceptedIntent(e2e, title, slug, status = 'accepted', decisions = false) {
   const folder = demoFolder(e2e);
   const dir = path.join(folder, 'docs', 'work', slug);
   fs.mkdirSync(dir, { recursive: true });
   if (!fs.existsSync(path.join(folder, '.git'))) git(e2e, folder, ['init', '-q', '-b', 'main']);
-  fs.writeFileSync(path.join(dir, 'intent.md'), intentMd(slug, title, 'en', status));
-  fs.writeFileSync(path.join(dir, 'intent.pt-BR.md'), intentMd(slug, title, 'pt-BR', status));
+  fs.writeFileSync(path.join(dir, 'intent.md'), intentMd(slug, title, 'en', status, decisions));
+  fs.writeFileSync(path.join(dir, 'intent.pt-BR.md'), intentMd(slug, title, 'pt-BR', status, decisions));
   git(e2e, folder, ['add', '-A']);
   git(e2e, folder, ['commit', '-q', '-m', `${status === 'accepted' ? 'Accept' : 'Draft'} the intent of ${title}`]);
   e2e.docItem = { title, slug, dir };
@@ -263,11 +293,21 @@ Then('the document is shown as {string}', async ({ e2e }, status) => {
 const nextStepBar = (page) => page.getByTestId('docs-next-step-bar');
 const primaryAction = (page) => nextStepBar(page).getByTestId('docs-next-step');
 
-Then('the document\'s primary action reads {string}', async ({ e2e }, label) => {
+// #327 ", disabled with the reason ...": the button is there but waits, its reason in its tooltip (title, or its
+// wrapper's, #322) and in the bar's status line (docs-next-step-status)
+Then(/^the document's primary action reads "([^"]*)"(?:, disabled with the reason "([^"]*)")?$/, async ({ e2e }, label, reason) => {
   const page = e2e.window;
   const primary = primaryAction(page);
   await expect(primary).toHaveCount(1, { timeout: RUN_TIMEOUT });
   await expect(primary).toHaveAccessibleName(label, { timeout: RUN_TIMEOUT });
+  if (reason) {
+    const said = new RegExp(escapeRe(reason), 'i');
+    await expect(primary).toBeDisabled();
+    await expect(nextStepBar(page).getByTestId('docs-next-step-status')).toContainText(said);
+    const tip = (await primary.getAttribute('title')) || (await primary.locator('xpath=..').getAttribute('title')) || '';
+    expect(tip, `the tooltip of "${label}"`).toMatch(said);
+    return;
+  }
   await expect(primary).toBeEnabled();
   const filled = await primary.evaluate((el) => getComputedStyle(el).backgroundColor);
   expect(filled, 'the next step is a filled button').not.toMatch(/^(transparent|rgba\(0, 0, 0, 0\))$/);
@@ -279,11 +319,16 @@ Then('the document\'s primary action reads {string}', async ({ e2e }, label) => 
   expect(others, `"${label}" is the only filled button`).toEqual([]);
 });
 
-When('I click the document\'s primary action and confirm', async ({ e2e }) => {
+// #327 without " and confirm" (e.g. "Record N decisions", which asks nothing): the writer's chat is counted first, for
+// "the writer gets the {int} answers in one request"
+When(/^I click the document's primary action( and confirm)?$/, async ({ e2e }, confirmed) => {
   const page = e2e.window;
   const primary = primaryAction(page);
   await expect(primary).toBeEnabled({ timeout: RUN_TIMEOUT });
+  const messages = (role) => chat(page).locator(`[data-testid="agent-chat-message"][data-role="${role}"]`);
+  e2e.docChatBefore = { user: await messages('user').count(), agent: await messages('agent').count() };
   await primary.click();
+  if (!confirmed) return;
   const confirm = page.getByTestId('confirm-modal');
   await expect(confirm).toBeVisible();
   await confirm.getByRole('button').filter({ hasNotText: /^\s*Cancel\s*$/ }).last().click();
@@ -1246,4 +1291,109 @@ Then('the {string} section reads again as it did before the change', async ({ e2
   expect(before && before.section, 'the passage was selected before the change').toBe(section);
   await expect.poll(async () => normalised(await firstBlock(e2e.window, section).innerText()),
     { message: `the "${section}" section reads as before the change`, timeout: RUN_TIMEOUT }).toBe(normalised(before.text));
+});
+
+// ---- #327: the open decisions as option cards, recorded in one writer pass ---------------------------------------
+// Each open decision (**D<n>.** under "Open questions") is a card in the section pane with its options, the recommended
+// one marked, and "Other" with a free text; after an answer the focus moves to the next unanswered decision; one control
+// accepts every recommendation (every decision takes its recommended option); the next step bar's filled button
+// "Record N decisions" sends every answer to the writer in ONE request, disabled with its reason while a decision has
+// no answer or "Other" has no text. A draft opened with no run gets its writer for that pass (a write-doc run on the
+// existing document: prepareRun keeps it as it is).
+// Assumes these data-testids (the developer adds them; the unit tests use the same):
+//   docs-decision-card          one per open decision, inside docs-section-pane, data-docs-decision="D<n>" (its label),
+//                               data-answered="true" once it has an answer (an option, or "Other" with a text)
+//   docs-decision-option        one of the writer's options of a card (a button, its text the option; aria-pressed="true"
+//                               on the chosen one, or a radio with aria-checked), data-recommended="true" on the
+//                               recommended one, which shows "Recommended" (docs.decision_recommended) in its text
+//   docs-decision-other         the card's "Other" option (same on/off attribute); docs-decision-other-text its free
+//                               text box, shown once "Other" is chosen
+//   docs-decisions-accept-all   the control that accepts every recommendation
+//   docs-next-step              (#325) the next step bar's filled button, named "Record N decisions" while the document
+//                               has open decisions; disabled, its reason in its tooltip (title, or its wrapper's) and in
+//                               docs-next-step-status: "<n> decision(s) has/have no answer yet", "D<n>: Other needs a text"
+// The request is the writer's chat message of the person (agent-chat-message data-role="user"), each decision's label
+// with its answer; the writer's turn ends with its reply (data-role="agent").
+
+const decisionCards = (page) => page.getByTestId('docs-section-pane').getByTestId('docs-decision-card');
+const decisionCard = (page, label) => decisionCards(page).and(page.locator(`[data-docs-decision="${label}"]`));
+const chosenIn = (card) => card.locator('[data-testid="docs-decision-option"], [data-testid="docs-decision-other"]')
+  .and(card.locator('[aria-pressed="true"], [aria-checked="true"]'));
+const asText = (s) => new RegExp(escapeRe(s), 'i');
+
+Then('the section pane shows {int} decision cards, each with its options, the recommended one marked {string}, and {string} for a free text', async ({ e2e }, n, recommended, other) => {
+  const cards = decisionCards(e2e.window);
+  await expect(cards).toHaveCount(n, { timeout: RUN_TIMEOUT });
+  for (let i = 0; i < n; i++) {
+    const card = cards.nth(i);
+    await expect(card).toBeVisible();
+    await expect(card).toHaveAttribute('data-docs-decision', /^D\d+$/);
+    await expect(card).not.toHaveAttribute('data-answered', 'true');
+    const options = card.getByTestId('docs-decision-option');
+    expect(await options.count(), `the options of card ${i + 1}`).toBeGreaterThanOrEqual(2);
+    const marked = options.and(card.locator('[data-recommended="true"]'));
+    await expect(marked, `card ${i + 1} marks one recommended option`).toHaveCount(1);
+    await expect(marked).toContainText(recommended);
+    await expect(card.getByTestId('docs-decision-other')).toContainText(other);
+    await expect(chosenIn(card), `card ${i + 1} has no answer yet`).toHaveCount(0);
+  }
+});
+
+// "Other" chooses the card's Other option (a click only when it is not chosen yet), "with the text" writes its free
+// text; with ", and the focus moves ...", the focus lands in the first card still without an answer, another one
+When(/^I choose the option "([^"]*)" on the decision "([^"]*)"(?: with the text "([^"]*)")?(, and the focus moves to the next unanswered decision)?$/, async ({ e2e }, option, label, text, focus) => {
+  const page = e2e.window;
+  const card = decisionCard(page, label);
+  await expect(card).toBeVisible({ timeout: RUN_TIMEOUT });
+  const target = option === 'Other' ? card.getByTestId('docs-decision-other')
+    : card.getByTestId('docs-decision-option').filter({ hasText: asText(option) });
+  await expect(target).toHaveCount(1);
+  if (!(await isOn(target))) await target.click();
+  await expect.poll(() => isOn(target), { message: `"${option}" is chosen on ${label}` }).toBe(true);
+  if (text !== undefined && text !== null) {
+    const input = card.getByTestId('docs-decision-other-text');
+    await expect(input).toBeVisible({ timeout: RUN_TIMEOUT });
+    await input.fill(text);
+  }
+  if (!focus) return;
+  const next = decisionCards(page).and(page.locator(':not([data-answered="true"])')).first();
+  await expect(next, 'a decision is still unanswered').toBeVisible();
+  expect(await next.getAttribute('data-docs-decision'),'the focus moves to another decision').not.toBe(label);
+  await expect.poll(() => next.evaluate((el) => el.contains(document.activeElement)),
+    { message: 'the focus is on the next unanswered decision', timeout: RUN_TIMEOUT }).toBe(true);
+});
+
+// the chosen option reads the answer, or "Other" is chosen and its free text holds it
+Then('the decision {string} is answered {string}', async ({ e2e }, label, answer) => {
+  const card = decisionCard(e2e.window, label);
+  await expect(card).toHaveAttribute('data-answered', 'true', { timeout: RUN_TIMEOUT });
+  const chosen = chosenIn(card);
+  await expect(chosen, `${label} has one answer`).toHaveCount(1);
+  if ((await chosen.getAttribute('data-testid')) === 'docs-decision-other') {
+    await expect(card.getByTestId('docs-decision-other-text')).toHaveValue(answer);
+  } else {
+    await expect(chosen).toContainText(asText(answer));
+  }
+});
+
+When('I accept every recommendation', async ({ e2e }) => {
+  const all = e2e.window.getByTestId('docs-section-pane').getByTestId('docs-decisions-accept-all');
+  await expect(all).toBeEnabled({ timeout: RUN_TIMEOUT });
+  await all.click();
+});
+
+// after "I click the document's primary action" on "Record N decisions": one request of the person holds every
+// decision's label (D1..Dn) and the given answer; the writer answers it once
+Then('the writer gets the {int} answers in one request, the decision {string} answered {string}', async ({ e2e }, n, label, answer) => {
+  const page = e2e.window;
+  const before = e2e.docChatBefore;
+  expect(before, 'the primary action was clicked').toBeTruthy();
+  const user = chat(page).locator('[data-testid="agent-chat-message"][data-role="user"]');
+  const agent = chat(page).locator('[data-testid="agent-chat-message"][data-role="agent"]');
+  await expect(user, 'one request for every answer').toHaveCount(before.user + 1, { timeout: RUN_TIMEOUT });
+  const request = user.last();
+  for (let i = 1; i <= n; i++) await expect(request).toContainText(new RegExp(`\\bD${i}\\b`));
+  await expect(request).toContainText(new RegExp(`\\b${escapeRe(label)}\\b[\\s\\S]*${escapeRe(answer)}`, 'i'));
+  await expect(agent, 'the writer answered in one pass').toHaveCount(before.agent + 1, { timeout: RUN_TIMEOUT });
+  await expect(user, 'still one request').toHaveCount(before.user + 1);
 });

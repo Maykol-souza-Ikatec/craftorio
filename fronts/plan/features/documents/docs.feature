@@ -215,6 +215,40 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     And I open the "Intents" tab of the Documents screen
     Then the intents list shows the intent "Export runs as CSV" as "accepted"
 
+  # #327: a new path, a draft whose Open questions hold open decisions (the simulated writer's draft has none, and the
+  # #650 walk above accepts its draft with no run, which recording decisions would end). Each open decision is a card with
+  # its options, "Recommended" marked and "Other" with a free text; an answer moves the focus to the next unanswered
+  # decision; one control accepts every recommendation (assumed: every decision takes its recommended option, an earlier
+  # answer included); "Record N decisions" is the next step bar's filled button, disabled with its reason while a decision
+  # has no answer or "Other" has no text, and sends every answer to the writer in one request.
+  # Budget (#327): scenarios 16 → 17 (this new path) and step definitions 90 → 95: the decision cards, an option chosen
+  # (with "Other"'s text and the focus), a decision's answer, "accept every recommendation" and the one writer request;
+  # the seed, the disabled reason and the click merged into the existing draft-intent, primary-action and click steps
+  @issue-327
+  Scenario: A draft's open decisions are answered on their option cards, every recommendation accepted at once, and recorded in one writer pass
+    Given the app is open
+    And the demo project's repository has the item "Export runs as CSV" with a draft intent and its open decisions
+    When I open "Documents" in the sidebar
+    And I open the "Intents" tab of the Documents screen
+    And I open the intent "Export runs as CSV"
+    Then the section "Open questions" is shown in the section list as "with open decisions"
+    When I open the section "Open questions" from the section list
+    Then the section pane shows 2 decision cards, each with its options, the recommended one marked "Recommended", and "Other" for a free text
+    When I choose the option "Every run of the project" on the decision "D1", and the focus moves to the next unanswered decision
+    Then the decision "D1" is answered "Every run of the project"
+    And the document's primary action reads "Record 2 decisions", disabled with the reason "1 decision has no answer yet"
+    When I accept every recommendation
+    Then the decision "D1" is answered "The runs shown on the Runs screen"
+    And the decision "D2" is answered "A comma"
+    And the document's primary action reads "Record 2 decisions"
+    When I choose the option "Other" on the decision "D2"
+    Then the document's primary action reads "Record 2 decisions", disabled with the reason "D2: Other needs a text"
+    When I choose the option "Other" on the decision "D2" with the text "A tab"
+    Then the decision "D2" is answered "A tab"
+    And the document's primary action reads "Record 2 decisions"
+    When I click the document's primary action
+    Then the writer gets the 2 answers in one request, the decision "D2" answered "A tab"
+
   # #12: a row reads the item's documents' `issue:` front matter: an item already filed links to its issue
   # instead of offering to file it again, and a built and tested item reads "Done" below the ones in progress
   @issue-12
