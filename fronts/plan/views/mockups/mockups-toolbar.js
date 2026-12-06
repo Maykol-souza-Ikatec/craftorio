@@ -133,20 +133,18 @@
   }
 
   // a keydown → [action, value] for the editor, or null (typing and Ctrl / ⌘ / Alt combinations never count)
+  // Shift + a digit (by its code, or the US layout's character) and the plain keys
+  const SHIFT_KEYS = { Digit1: ['zoom', 'fit'], '!': ['zoom', 'fit'], Digit0: ['zoom', '100'], ')': ['zoom', '100'], Digit5: ['zoom', '50'], '%': ['zoom', '50'] };
+  const KEYS = { '-': ['zoom', 'out'], _: ['zoom', 'out'], '+': ['zoom', 'in'], '=': ['zoom', 'in'], v: ['mode', 'select'], i: ['mode', 'interact'], f: ['focus'] };
   function actionFor(e) {
     if (!e || e.ctrlKey || e.metaKey || e.altKey) return null;
     const k = String(e.key || '');
-    const code = String(e.code || '');
-    if (e.shiftKey && (code === 'Digit1' || k === '!')) return ['zoom', 'fit'];
-    if (e.shiftKey && (code === 'Digit0' || k === ')')) return ['zoom', '100'];
-    if (e.shiftKey && (code === 'Digit5' || k === '%')) return ['zoom', '50'];
-    if (k === '-' || k === '_') return ['zoom', 'out'];
-    if (k === '+' || k === '=') return ['zoom', 'in'];
+    if (e.shiftKey) {
+      const shifted = SHIFT_KEYS[String(e.code || '')] || SHIFT_KEYS[k];
+      if (shifted) return shifted;
+    }
     if (/^[1-3]$/.test(k)) return ['frame', window.MockupModel.FRAMES[Number(k) - 1]?.id];
-    if (k === 'v' || k === 'V') return ['mode', 'select'];
-    if (k === 'i' || k === 'I') return ['mode', 'interact'];
-    if (k === 'f' || k === 'F') return ['focus'];
-    return null;
+    return KEYS[k.toLowerCase()] || null;
   }
 
   window.MockupsToolbar = {

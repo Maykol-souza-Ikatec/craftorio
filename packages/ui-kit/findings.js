@@ -89,8 +89,6 @@
   }
 
   async function refresh() {
-    // #343 the Mockups editor's window hides the shell (its sidebar): no Findings there
-    if (new URLSearchParams(window.location?.search || '').get('window') === 'mockup') { visible = false; return false; }
     try {
       info = info || await api.appInfo();
       // #215: a lab screen, shown only in Developer mode (with its LAB badge); the rest of the rule is
@@ -100,6 +98,9 @@
     } catch {
       visible = false;
     }
+    // #343 the Mockups editor's window hides the shell (its sidebar): no Findings there (read after the
+    // awaits: the window's query string is final by then)
+    if (new URLSearchParams(window.location?.search || '').get('window') === 'mockup') { visible = false; return false; }
     mountButton();
     button.classList.toggle('hidden', !visible);
     return visible;

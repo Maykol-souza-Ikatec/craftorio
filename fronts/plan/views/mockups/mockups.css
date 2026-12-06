@@ -158,12 +158,43 @@ body.mockup-editor-open > .shell { display: none; }
 .mockup-flows-pick { align-items: center; gap: 6px; }
 .mockup-flows-pick select { flex: 1; min-width: 0; }
 .mockup-flow-links { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
-.mockup-editor-title h1 { margin: 0; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mockup-editor > .error:empty { display: none; }
-.mockup-editor-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 360px; }
-.mockup-stage { overflow: auto; padding: 14px; background: var(--panel-2); }
-.mockup-canvas { display: block; height: 100%; min-height: 480px; max-width: none; margin: 0 auto; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); }
-.mockup-side { display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--border); background: var(--panel); }
+/* #343 the shell: a one-line header, the canvas first (scaled to fit, its own scroll), a floating toolbar,
+   a bottom bar with the one next step; the stage's padding matches MockupsToolbar's PAD (64 / 24 / 24) */
+body.mockup-window-page { overflow: hidden; }
+.mockup-editor { position: relative; overflow: hidden; }
+.mockups-header { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 14px; border-bottom: 1px solid var(--border); background: var(--panel); }
+.mockups-title { margin: 0; font-size: 14px; font-weight: 600; white-space: normal; overflow-wrap: anywhere; }
+.mockups-variant { cursor: pointer; }
+.mockups-health { cursor: pointer; }
+.mockups-popover { position: absolute; z-index: 30; top: 44px; display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); box-shadow: 0 8px 24px rgba(0, 0, 0, .35); }
+.mockups-popover p { margin: 0; }
+.mockups-variants-pop { left: 14px; }
+.mockups-health-details { left: 14px; min-width: 260px; max-width: 420px; }
+.mockups-health-list { margin: 0; padding-left: 16px; }
+.mockups-body { position: relative; flex: 1; min-height: 0; display: flex; }
+.mockups-canvas-area { position: relative; flex: 1; min-width: 0; display: flex; }
+.mockup-stage { position: relative; flex: 1; min-width: 0; overflow: auto; padding: 64px 24px 24px; background: var(--panel-2); }
+.mockup-stage.mockups-pannable { cursor: grab; }
+.mockup-stage.mockups-panning { cursor: grabbing; user-select: none; }
+.mockups-frame-sizer { position: relative; margin: 0 auto; }
+.mockups-frame-wrap { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
+.mockup-canvas { display: block; max-width: none; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); }
+.mockups-toolbar { position: absolute; z-index: 20; top: 12px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 4px; padding: 4px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); box-shadow: 0 8px 24px rgba(0, 0, 0, .35); }
+.mockups-tool-group { display: flex; align-items: center; gap: 2px; padding: 0 4px; }
+.mockups-tool-group + .mockups-tool-group { border-left: 1px solid var(--border); }
+.mockups-toolbar button { min-width: 28px; min-height: 28px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
+.mockups-zoom-label { min-width: 84px; text-align: center; font-size: 12px; color: var(--muted); }
+.mockup-side { width: 360px; flex: none; display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--border); background: var(--panel); }
+.mockups-panel-head { align-items: center; justify-content: space-between; gap: 8px; }
+.mockups-panel-title { margin: 0; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.mockups-bottom-bar { display: flex; align-items: center; gap: 4px; padding: 6px 14px; border-top: 1px solid var(--border); background: var(--panel); }
+.mockups-bottom-bar .spacer { flex: 1; }
+.mockups-bar-btn, .mockups-next-step { display: inline-flex; align-items: center; gap: 6px; }
+.mockups-bar-btn[aria-pressed="true"] { color: var(--accent); }
+.mockups-focus-exit { position: absolute; z-index: 40; top: 12px; right: 12px; display: inline-flex; align-items: center; gap: 6px; box-shadow: 0 8px 24px rgba(0, 0, 0, .35); }
+.mockups-focus .mockup-side { display: none; }
+.mockups-focus .mockup-stage { padding-top: 24px; }
 .mockup-versions-box { padding: 8px 12px; border-bottom: 1px solid var(--border); }
 .mockup-versions { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 180px; overflow: auto; }
 .mockup-versions li { gap: 8px; align-items: center; }

@@ -78,18 +78,24 @@ async function editor({ api = {} } = {}) {
 
 // ---- the editor's controls -----------------------------------------------------------------------------
 
+// #343 the three actions are the bottom bar's one next step (Review this screen → Freeze → Start a development
+// run) and the More menu (Prepare issues)
 test('#836 the editor offers "Review this screen"', async () => {
   const { markup } = await editor();
-  assert.equal(textOf(markup(), 'mockup-review-screen', 'button'), 'Review this screen');
+  assert.equal(textOf(markup(), 'mockups-next-step', 'button'), 'Review this screen');
 });
 
 test('#836 the editor offers "Start a development run"', async () => {
-  const { markup } = await editor();
-  assert.equal(textOf(markup(), 'mockup-start-run', 'button'), 'Start a development run');
+  const { app, press } = await editor();
+  await press('mockupReviewScreen');
+  await press('mockupReviewConfirm');
+  await press('mockupsNextStep');
+  assert.equal(text(app.el('#mockups-next-step').innerHTML), 'Start a development run');
 });
 
 test('#836 the editor offers "Prepare issues"', async () => {
-  const { markup } = await editor();
+  const { press, markup } = await editor();
+  await press('mockupsMore');
   assert.equal(textOf(markup(), 'mockup-prepare-issues', 'button'), 'Prepare issues');
 });
 
@@ -126,10 +132,10 @@ test('#836 the review\'s findings are drawn', async () => {
 
 // never a review on every turn: the editor that offers it does not run it on a load or a finished run
 test('#836 loading the screen and a finished run never review it', async () => {
-  const { app, markup } = await editor();
+  const { app } = await editor();
   for (const fn of app.apiHandlers.onEvent || []) fn({ type: 'run.finished' });
   await app.settle(10);
-  assert.deepEqual([markup().includes('data-testid="mockup-review-screen"'), app.callsTo('reviewMockupScreen').length], [true, 0]);
+  assert.deepEqual([text(app.el('#mockups-next-step').innerHTML), app.callsTo('reviewMockupScreen').length], ['Review this screen', 0]);
 });
 
 // ---- Start a development run: the run start opened with the mockup, never a run ------------------------
