@@ -3,7 +3,7 @@
 // of src/ never branches on the platform. Resolve it through the registry (./index.js, by either
 // vocabulary: `github` or `gh`); the GitLab twin (./gitlab.js) has the same members.
 // - identity: id, short (workflow input `git_platform`, skill suffix `-gh`), cli, label, host;
-// - request: the terms of a pull request ("PR #12"); epics, readsLabels, closeReason, actionsQuota:
+// - request: the terms of a pull request ("PR #12"); epics, readsLabels, closeReason, actionsQuota, releasePipeline:
 //   what the platform offers (epics are issues whose sub-issues are their members, packages/engine/domains/backlog/epics.js);
 // - cliTarget / apiHostArgs / issuesUrl / issueUrl / settingsUrl: a repository ({ host, path }) as the CLI and links want it;
 // - olderCli / issuesDisabled: what a CLI error message means (an older CLI; Issues turned off, #845);
@@ -130,6 +130,8 @@
     closeReason: 'not planned',
     // GitHub Actions minutes can run out (packages/engine/engine/probes.js withQuota)
     actionsQuota: true,
+    // #285: the release flow's pipeline file (packages/engine/domains/releases/release-flow-templates.js)
+    releasePipeline: '.github/workflows/release.yml',
     // the check conclusions and a PR's card lines (#812: one copy, used by the engine's probes.js and run-pr.js)
     GH_FAILED,
     GH_PASSED,

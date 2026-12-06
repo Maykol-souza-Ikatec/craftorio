@@ -96,6 +96,8 @@
     requestsChanges: false,
     closeReason: null,
     actionsQuota: false,
+    // #285: the release flow's pipeline file (packages/engine/domains/releases/release-flow-templates.js)
+    releasePipeline: '.gitlab-ci.yml',
     // the pipeline states and an MR's card lines (#812: one copy, used by the engine's probes.js and run-pr.js)
     GL_FAILED,
     GL_PENDING,

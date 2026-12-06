@@ -69,7 +69,13 @@ function dedupeCapabilities(agents) {
 // Nor an agent's provider when its model starts with `<provider>-` (#281): `claude-sonnet-5-5` already names claude.
 const namedByModel = (a, f, x) => f === 'provider' && typeof x === 'string' && typeof a.model === 'string' && a.model.startsWith(`${x}-`);
 const compactAgents = (agents) => dedupeCapabilities(Object.fromEntries(Object.entries(agents || {}).map(([k, v]) => [k, Object.fromEntries(Object.entries(v).filter(([f, x]) => !(f === 'session' && x === 'persistent') && !(f === 'skills' && Array.isArray(x) && !x.length) && !namedByModel(v, f, x)).map(([f, x]) => [f, f === 'capabilities' ? compactCapabilities(x) : x]))])));
-const compactStep = (step) => Object.fromEntries(Object.entries(step || {}).filter(([k, v]) => !CARD_ONLY.includes(k) && !isDefault(k, v) && !isCardLabel(step, k) && v != null && v !== false && !(Array.isArray(v) && !v.length)));
+// Nor the routes its `next` already lists (#285: ci.yaml and revert.yaml together pushed the list over MAX_CHARS
+// again): the roadmap card's station entries (packages/engine/service/areas/workflows.js); a route `next` lacks stays.
+const newRoutes = (step) => (Array.isArray(step?.routes) && Array.isArray(step.next) ? { ...step, routes: step.routes.filter((r) => !step.next.includes(r)) } : step);
+const compactStep = (s) => {
+  const step = newRoutes(s);
+  return Object.fromEntries(Object.entries(step || {}).filter(([k, v]) => !CARD_ONLY.includes(k) && !isDefault(k, v) && !isCardLabel(step, k) && v != null && v !== false && !(Array.isArray(v) && !v.length)));
+};
 // The steps as a map keyed by their id, in the workflow's order (#281: perf.yaml pushed the list over MAX_CHARS
 // again): `"<id>":{…}` instead of `{"id":"<id>",…}`, 7 characters per step. A step without an id keeps its index.
 // An all-digit key reads `#<key>`: a JavaScript object (and JSON.parse) puts integer-like keys first, out of order.
@@ -79,10 +85,24 @@ const compactSteps = (steps) => Object.fromEntries((steps || []).map((s, i) => {
 // again): an absent field reads the same (packages/engine/engine/run/setup.js checks `def.required`).
 // Nor its `type: string` (#284: deps.yaml pushed the list over MAX_CHARS again): an input with no type reads as a
 // string, as setup.js reads it (it only special-cases run and array).
+// Nor its `default: []` and `default: false` (#285: ci.yaml and revert.yaml together pushed the list over MAX_CHARS
+// again): like `default: ""`, an empty list or a no reads the same as no default.
+const EMPTY_DEFAULT = (x) => x === '' || x === false || (Array.isArray(x) && !x.length);
+const compactInputs = (inputs) => Object.fromEntries(Object.entries(inputs || {}).map(([k, v]) => [k, Object.fromEntries(Object.entries(v).filter(([f, x]) => !(f === 'required' && x === false) && !(f === 'default' && EMPTY_DEFAULT(x)) && !(f === 'type' && x === 'string')))]));
+
 // Nor an output's `type: string` (#287: revert.yaml pushed the list over MAX_CHARS again): as for the inputs, an
 // output with no type reads as a string.
-const compactOutputs = (outputs) => Object.fromEntries(Object.entries(outputs || {}).map(([k, v]) => [k, Object.fromEntries(Object.entries(v).filter(([f, x]) => !(f === 'type' && x === 'string')))]));
-const compactInputs = (inputs) => Object.fromEntries(Object.entries(inputs || {}).map(([k, v]) => [k, Object.fromEntries(Object.entries(v).filter(([f, x]) => !(f === 'required' && x === false) && !(f === 'default' && x === '') && !(f === 'type' && x === 'string')))]));
+// An output whose only field left is its type reads as that type (#285: ci.yaml pushed the list over MAX_CHARS
+// again): { count: 'number' } for { count: { type: 'number' } }.
+const compactOutputs = (outputs) => Object.fromEntries(Object.entries(outputs || {}).map(([k, v]) => {
+  const kept = Object.fromEntries(Object.entries(v || {}).filter(([f, x]) => !(f === 'type' && x === 'string')));
+  const keys = Object.keys(kept);
+  return [k, keys.length === 1 && keys[0] === 'type' ? kept.type : kept];
+}));
+
+// Drops a tag that repeats the workflow's category or name (#285: ci.yaml and revert.yaml together pushed the list
+// over MAX_CHARS again): the item already says it.
+const compactTags = (tags, category, name) => (Array.isArray(tags) ? tags.filter((t) => t !== category && t !== name) : tags);
 
 /** The tools over a service ctx (packages/engine/service/index.js): [{ name, description, inputSchema, run(args) }]. */
 function supervisorTools(ctx) {
@@ -115,9 +135,10 @@ function supervisorTools(ctx) {
       // Nor the inputs' project flag (#287: revert.yaml pushed them over again): that Settings › Workflow parameters
       // shows the field per project; the run report has the values a run resolved, read_workflow the flag.
       // Nor a tag that repeats the workflow's name or category (#281: revert.yaml and perf.yaml together pushed them
-      // over again): the item already names both.
+      // over again): the item already names both. Nor the inputs' main flag (#285: ci.yaml and revert.yaml together
+      // pushed them over again): read_workflow has it.
       run: () => JSON.stringify(ctx.listWorkflows().map(({ file, origin, name, version, description, category, tags, inputs, outputs, agents: a, steps }) => (
-        { file, origin, name, version, description, category, tags: Array.isArray(tags) ? tags.filter((t) => t !== name && t !== category) : tags, inputs: compactInputs(withoutUi(inputs, 'label', 'label_key', 'help_key', 'options', 'options_key', 'description', 'group', 'show_if', 'project')), outputs: compactOutputs(withoutUi(outputs, 'value', 'description')), agents: compactAgents(withoutUi(a, 'color', 'display', 'isolated', 'max_context', 'runs_on')), steps: compactSteps(steps) }))),
+        { file, origin, name, version, description, category, tags: compactTags(tags, category, name), inputs: compactInputs(withoutUi(inputs, 'label', 'label_key', 'help_key', 'options', 'options_key', 'description', 'group', 'show_if', 'project', 'main')), outputs: compactOutputs(withoutUi(outputs, 'value', 'description')), agents: compactAgents(withoutUi(a, 'color', 'display', 'isolated', 'max_context', 'runs_on')), steps: compactSteps(steps) }))),
     },
     {
       name: 'read_workflow',

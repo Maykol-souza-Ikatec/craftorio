@@ -20,6 +20,7 @@
 const fs = require('fs');
 const path = require('path');
 const yaml = require('js-yaml');
+const { DEFAULT_PLATFORM, platformOrDefault } = require('@craftorio/shared/platforms');
 const { FLOW_OF } = require('./release-overview');
 
 const RELEASE_FLOWS = Object.freeze(Object.keys(FLOW_OF));
@@ -180,7 +181,10 @@ const GL_FLOWS = {
   },
 };
 
-const isGitlab = (platform) => platform === 'gitlab' || platform === 'gl';
+// the platform's pipeline file comes from its adapter (#351): GitLab CI's one file, else GitHub Actions
+const GITLAB_CI = '.gitlab-ci.yml';
+const pipelinePath = (platform) => platformOrDefault(platform).releasePipeline;
+const isGitlab = (platform) => pipelinePath(platform) === GITLAB_CI;
 /** The secrets a flow's pipeline needs on the platform. */
 const secretsOf = (flow, platform) => (isGitlab(platform) && GL_FLOWS[flow].push ? [NPM_SECRET, GL_PUSH_SECRET] : [NPM_SECRET]);
 
@@ -200,12 +204,12 @@ function pipelineFile(flow, platform, base) {
       '',
     ]);
     const text = [`# Release flow: ${flow} (Craftorio #285). Add ${secrets} as masked CI/CD variables; never commit their values.`, ...jobs].join('\n');
-    return { path: '.gitlab-ci.yml', text };
+    return { path: pipelinePath(platform), text };
   }
   const f = GH_FLOWS[flow];
   const on = typeof f.on === 'function' ? f.on(base) : f.on;
   const text = [`# Release flow: ${flow} (Craftorio #285)`, 'name: Release', '', ...on, '', 'jobs:', '  release:', ...GH_SETUP, ...f.steps, ''].join('\n');
-  return { path: '.github/workflows/release.yml', text };
+  return { path: pipelinePath(platform), text };
 }
 
 /** Merges `release_flow: <flow>` into a manifest's text (its other keys kept). */
@@ -238,7 +242,7 @@ function changesetText(base, current) {
  * @param {string} flow
  * @param {{ platform?: string, base?: string, manifest?: string, changeset?: string }} [opts]
  */
-function templateFiles(flow, { platform = 'github', base = 'main', manifest = '', changeset = '' } = {}) {
+function templateFiles(flow, { platform = DEFAULT_PLATFORM, base = 'main', manifest = '', changeset = '' } = {}) {
   checkFlow(flow);
   return {
     files: [
@@ -251,9 +255,9 @@ function templateFiles(flow, { platform = 'github', base = 'main', manifest = ''
 }
 
 /** The template as a prompt section: '' without a flow. */
-function templateText(flow, platform = 'github') {
+function templateText(flow, platform = DEFAULT_PLATFORM) {
   if (!flow) return '';
-  const { files, secrets } = templateFiles(String(flow), { platform: String(platform || 'github') });
+  const { files, secrets } = templateFiles(String(flow), { platform: String(platform || DEFAULT_PLATFORM) });
   const parts = files.map((f) => `${f.path}${f.path.endsWith('project.yaml') || f.path.endsWith('config.json') ? ' (merge into the existing file, keep its other keys)' : ''}:\n\`\`\`\n${f.text}\`\`\``);
   return [`The "${flow}" release-flow template (adapt it to the project's package manager and existing pipeline):`, ...parts,
     `Secrets the pipeline needs (list them in \`secrets\`, never write a value): ${secrets.join(', ')}`].join('\n');
@@ -267,7 +271,7 @@ const readOr = (file) => { try { return fs.readFileSync(file, 'utf8'); } catch {
  * @param {string} flow
  * @param {{ platform?: string, base?: string }} [opts]
  */
-function applyReleaseFlowTemplate(repoDir, flow, { platform = 'github', base = 'main' } = {}) {
+function applyReleaseFlowTemplate(repoDir, flow, { platform = DEFAULT_PLATFORM, base = 'main' } = {}) {
   checkFlow(flow);
   const manifest = readOr(path.join(repoDir, '.craftorio', 'project.yaml'));
   const changeset = readOr(path.join(repoDir, '.changeset', 'config.json'));
