@@ -336,6 +336,20 @@ When('I click {string} next to the release version', async ({ e2e }, name) => {
   await button.click();
 });
 
+// #285: an action of the Releases screen itself (its header, next to the "Release flow: …" chip). "Change to
+// release candidates" (NEW: data-testid="release-flow-switch", a button shown while the project's flow is
+// not RC → stable) starts the ci workflow with the rc-stable release-flow template: it opens the Start panel
+// on "ci" with that template chosen (checked with run.steps.js' Start panel steps).
+const SCREEN_ACTIONS = { 'Change to release candidates': 'release-flow-switch' };
+When('I click {string} on the Releases screen', async ({ e2e }, name) => {
+  const page = e2e.window;
+  const testId = SCREEN_ACTIONS[name];
+  const button = testId ? page.getByTestId(testId).filter({ visible: true }) : page.getByRole('button', { name, exact: true }).filter({ visible: true });
+  await expect(button, `the Releases screen offers "${name}"`).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(button).toHaveAccessibleName(name);
+  await button.click();
+});
+
 // one bump of `previous` (x.y.z): patch, minor or major, and the reason names that bump and `previous`
 async function expectSuggestion(field, reason, previous) {
   const [M, m, p] = previous.split('.').map(Number);

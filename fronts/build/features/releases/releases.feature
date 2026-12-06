@@ -207,14 +207,22 @@ Feature: Releases
     When I confirm the promotion
     Then the candidate "v1.3.0-rc.2" shows as the stable release "1.3.0", marked latest
 
-  @issue-489
-  Scenario: Holding a release candidate marks it held, so the night train does not promote it
+  # #285: extended. The demo project's release flow is the default (milestones), so the screen offers
+  # "Change to release candidates": it starts the ci workflow on the rc-stable release-flow template (the
+  # Start panel opens on "ci" with its input "template" set to "rc-stable"; the input's name is an
+  # assumption the developer confirms). The flow setting changing after the merge, and the ci gate's
+  # before/after summary and secrets list, are covered by unit tests (no merge in the E2E suite).
+  @issue-489 @issue-285
+  Scenario: Holding a release candidate marks it held, so the night train does not promote it, and the screen offers to change to release candidates
     Given the app is open
     And the project has the release candidates "v1.3.0-rc.1" and "v1.3.0-rc.2" since the stable release "1.2.0"
     When I open "Releases" in the sidebar
     And I click "Hold" on the candidate "v1.3.0-rc.2"
     Then the candidate "v1.3.0-rc.2" is marked held
     And the candidate "v1.3.0-rc.1" is not marked held
+    When I click "Change to release candidates" on the Releases screen
+    Then the Start panel opens on the workflow "ci"
+    And the Start panel's input "template" defaults to "rc-stable"
 
   # The candidate's rc disappears outside the app (another window, a script) while the screen is open:
   # its commit has no rc any more, so the promotion is refused with the reason and nothing is stable.
