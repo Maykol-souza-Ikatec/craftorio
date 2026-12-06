@@ -144,7 +144,7 @@
   function versionHtml(v, { compact = false } = {}) {
     if (!BUMPS.includes(v.bump)) {
       return `<div class="rl-why" data-testid="rl-version-reason"><div class="rl-why-text"><b>${t('releases_screen.why_version', { version: esc(v.suggested || dash) })}</b>
-        <span>${esc(v.bump === 'first' ? t('releases_screen.reason_first') : t('releases_screen.reason_not_version', { last: v.last || '' }))}</span></div></div>`;
+        <span>${esc(v.bump === 'first' ? t('releases_screen.reason_first') : v.bump === 'none' && v.reason && window.ReleaseVersion ? ReleaseVersion.reasonText(v.reason) : t('releases_screen.reason_not_version', { last: v.last || '' }))}</span></div></div>`;
     }
     const counts = [
       chip(`${t('releases_screen.label_breaking')} · ${v.counts.breaking}`, 'red'),

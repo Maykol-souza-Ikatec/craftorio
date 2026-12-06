@@ -68,8 +68,9 @@ test('#224 the app\'s notes go to both files, in their languages, in one commit 
     assert.equal(text.indexOf('## [1.1.0] - 2026-12-02') > -1, true, text);
     assert.match(text, /Runs list sorts by start time.*#41/);
   }
-  assert.match(en, /### Changed/);
-  assert.match(pt, /### Alterado/);
+  // #280: an issue with no type nor changeset goes under Other
+  assert.match(en, /### Other/);
+  assert.match(pt, /### Outros/);
   assert.doesNotMatch(pt.slice(0, pt.indexOf('## [1.0.0]')), /### (Added|Changed|Fixed)/, 'the translation has its own headings');
 });
 
@@ -155,7 +156,7 @@ test('#224 a changeset\'s bump level is the one of the product\'s packages, not 
   assert.equal(parseChangeset('.changeset/fix-5.md', text, ['motor']).level, 'patch');
   assert.equal(parseChangeset('.changeset/fix-5.md', text).level, 'major', 'without the product\'s packages: the highest');
   const section = draftNotes({ version: '1.1.0', date: DATE, changesets: [{ file: '.changeset/fix-5.md', text }], packages: ['motor'] });
-  assert.match(section, /### Fixed\n- A fix \(#5\)/);
+  assert.match(section, /### Fixes\n- A fix \(#5\)/);
 });
 
 test('#224 two issues closed under the same title give one item with both numbers', () => {

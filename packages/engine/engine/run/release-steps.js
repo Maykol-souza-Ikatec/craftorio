@@ -139,7 +139,7 @@ const methods = {
     const schema = { type: 'object', required: ['sections'], properties: { sections: { type: 'object', additionalProperties: { type: 'string' } } } };
     const prompt = [
       `Write the release notes of ${draft.product.id} ${draft.version}${draft.previous ? ` (since ${draft.previous})` : ''}: one section per changelog file below, drafted from the merged issues and their changesets.`,
-      'Keep each section\'s heading line, its groups (Added / Changed / Fixed, or their translation) and every `#n`; replace the summary line (`> ...`) with a one-line, user-facing summary of the release; reword the items for users; translate the whole section of a `.pt-BR.md` file into Brazilian Portuguese. Do not edit any file: answer only.',
+      'Keep each section\'s heading line, its sections by type (Breaking changes / Features / Fixes / Performance / Other, or their translation; each item under its issue\'s type) and every `#n`; replace the summary line (`> ...`) with a one-line, user-facing summary of the release; reword the items for users; translate the whole section of a `.pt-BR.md` file into Brazilian Portuguese. Do not edit any file: answer only.',
       ...files.map((f) => `### ${f.file} (${f.language})\n\n${f.section}`),
       '---\nAt the end of your response you MUST include a ```json block with an object that validates against this JSON Schema (`sections`: the section of each file, by its path above):\n```json\n'
         + `${JSON.stringify(schema, null, 2)}\n\`\`\``,

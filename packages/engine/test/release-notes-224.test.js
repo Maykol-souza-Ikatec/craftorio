@@ -70,18 +70,19 @@ test('#224 an issue with a changeset is listed once (its changeset line, not als
   assert.equal(section.includes('Warm theme'), false, `the title of an issue with a changeset is not a second item: ${section}`);
 });
 
-test('#224 the English notes group the items under Added / Changed / Fixed', () => {
+// #280: the groups became the sections by type (Added / Changed / Fixed before)
+test('#224 the English notes group the items under the type sections', () => {
   const found = headings(draft('en'));
   assert.equal(found.length > 0, true, 'at least one group');
-  assert.deepEqual(found.filter((h) => !['Added', 'Changed', 'Fixed'].includes(h)), [], `groups: ${found.join(', ')}`);
+  assert.deepEqual(found.filter((h) => !['Breaking changes', 'Features', 'Fixes', 'Performance', 'Other'].includes(h)), [], `groups: ${found.join(', ')}`);
 });
 
-test('#224 the pt-BR notes have the same version line and items, under Adicionado / Alterado / Corrigido', () => {
+test('#224 the pt-BR notes have the same version line and items, under the type sections in Portuguese', () => {
   const section = draft('pt-BR');
   assert.equal(lines(section.trim())[0], '## [2.1.0] - 2026-12-02');
   const found = headings(section);
   assert.equal(found.length > 0, true, 'at least one group');
-  assert.deepEqual(found.filter((h) => !['Adicionado', 'Alterado', 'Corrigido'].includes(h)), [], `groups: ${found.join(', ')}`);
+  assert.deepEqual(found.filter((h) => !['Mudanças incompatíveis', 'Funcionalidades', 'Correções', 'Desempenho', 'Outros'].includes(h)), [], `groups: ${found.join(', ')}`);
   for (const n of ['#41', '#42', '#43']) assert.equal(count(section, n), 1, `${n} once: ${section}`);
 });
 

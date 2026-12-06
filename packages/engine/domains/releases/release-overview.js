@@ -127,8 +127,8 @@ const passedTotal = (tests) => (tests ? ['unit', 'e2e'].reduce((a, k) => a + (te
 function versionOf(next, last, named = '') {
   const s = suggestVersion({ last, issues: next.issues });
   const counts = { breaking: s.counts.breaking, enhancement: s.counts.enhancement, bug: s.counts.bug };
-  const decidedKind = { major: 'breaking', minor: 'enhancement', patch: 'bug' }[s.bump];
-  const decidedBy = decidedKind ? next.issues.filter((i) => issueFacts(i).kind === decidedKind || names(i).includes(decidedKind)).map((i) => i.number) : [];
+  // #280: the issues whose type (or breaking label) decided the bump, as release-version.js tells
+  const decidedBy = BUMPS.includes(s.bump) ? s.reason?.values?.issues || [] : [];
   const alternatives = s.bump && BUMPS.includes(s.bump) ? BUMPS.map((bump) => ({ version: bump === s.bump ? s.version : bumpVersion(last || '', bump), bump })) : [];
   // reason: release-version.js's own, which the page words with ReleaseVersion.reasonText (the button's text too)
   // named: the roadmap cut line's name for this release (the version its Ship tags), which wins over the suggestion

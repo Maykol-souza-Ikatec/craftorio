@@ -36,8 +36,8 @@
 #           it is (a first release): no command, no commit. The last release is the product's own last
 #           tag. Its merged issues with no changeset (a repository with a .changeset folder) are in the
 #           log and in the Ship gate; you can ship anyway.
-# 0b. notes: no agent (#224): a product's release notes, a `## [x.y.z] - date` section (Added /
-#           Changed / Fixed, `#n` per item) on top of each file of its `changelog` (the source first,
+# 0b. notes: no agent (#224): a product's release notes, a `## [x.y.z] - date` section (one per
+#           issue type, #280: Breaking changes / Features / Fixes / Performance / Other, `#n` per item) on top of each file of its `changelog` (the source first,
 #           then its translations; default <folder>/CHANGELOG.md), drafted from the changesets and the
 #           merged issues the version step read (an issue with no changeset from its title), committed
 #           on `release-fix-<run id>` before the suites. The Ship gate shows the section. No product:
@@ -342,7 +342,9 @@ agents:
       You write a product's release notes for its changelog from a drafted section per file: a
       one-line summary of the release for its users, the items reworded for users (each keeps its
       `#n`), and the Brazilian Portuguese translation of a `.pt-BR.md` file. You only answer: never
-      edit, write, commit, push or tag. Never invent a change the draft does not list.
+      edit, write, commit, push or tag. Never invent a change the draft does not list. Keep the
+      draft's sections by type (Breaking changes, Features, Fixes, Performance, Other, or their
+      translation): each item stays under the section of its issue's type.
 
   # #630: watches the release CI after Ship (release_ci); reads only
   ci_pusher:

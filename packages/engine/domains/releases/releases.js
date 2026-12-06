@@ -60,6 +60,9 @@ const {
   draftNotes,
   insertSection,
   parseChangeset,
+  sectionHeading,
+  sectionOf,
+  SECTIONS,
 } = require('./release-notes');
 const { suggestVersion } = require('@craftorio/shared/release-version');
 const TimeZone = require('../analytics/time-zone');
@@ -277,13 +280,18 @@ const runCount = (runs) => (Array.isArray(runs) ? runs.length : Number(runs) || 
 const usd = (n) => `$${(Number(n) || 0).toFixed(2)}`;
 
 /**
- * The release notes (Markdown) generated from the release's issues and runs.
- * @param {{ version?: string, issues?: { number, title }[], runs?: { runId, workflow, cost }[] | number }} release
+ * The release notes (Markdown) generated from the release's issues and runs; #280: the issues grouped under
+ * their type's section (release-notes.js sectionOf: Breaking changes, Features, Fixes, Performance, Other).
+ * @param {{ version?: string, issues?: { number, title, labels? }[], runs?: { runId, workflow, cost }[] | number }} release
  */
 function releaseNotes({ version = '', issues = [], runs = [] } = {}) {
   const lines = [`# ${String(version || '').trim() || 'Next release'}`, ''];
-  if (issues.length) lines.push(...issues.map((i) => `- #${i.number} ${String(i.title || '').trim()}`.trimEnd()));
-  else lines.push('No issue closed by this release.');
+  for (const section of SECTIONS) {
+    const listed = issues.filter((i) => (sectionOf(i) || 'other') === section);
+    if (listed.length) lines.push(`## ${sectionHeading(section)}`, ...listed.map((i) => `- #${i.number} ${String(i.title || '').trim()}`.trimEnd()), '');
+  }
+  if (!issues.length) lines.push('No issue closed by this release.');
+  else lines.pop();
   const n = runCount(runs);
   const cost = Array.isArray(runs) ? runs.reduce((a, r) => a + (Number(r?.cost) || 0), 0) : 0;
   lines.push('', `${n} run${n === 1 ? '' : 's'}${cost ? `, ${usd(cost)}` : ''}.`);
@@ -583,24 +591,35 @@ const commitTitle = (subject) => String(parseCommitMessage(String(subject || '')
   .replace(/\s*\((#\d+[,\s]*)+\)\s*$/, '')
   .trim();
 
+// #280: a commit's intent as an issue's labels, `type:<t>` from its Conventional Commit prefix and `breaking`
+// (`type!:` or a BREAKING CHANGE footer), so work merged without a changeset reaches the notes by its type
+function commitLabels(message) {
+  const parsed = parseCommitMessage(String(message || ''));
+  return parsed?.type ? [`type:${parsed.type}`, ...(parsed.breaking ? ['breaking'] : [])] : [];
+}
+
 // What the product's release holds: its last tag (`previous_version`, '' without one), the issues its
 // commits since then close (`issues`; #224 `merged`: each with its title, the commit's subject without
-// its "(#n)"), those with no changeset (`missing_changesets`), the pending changesets of its packages
+// its "(#n)", #280 and its `labels` from the commit's type), those with no changeset (`missing_changesets`), the pending changesets of its packages
 // (`changesets`, read before its version command consumes them) and the repository's newest commits
 // since that tag (`history`).
 async function sinceLastRelease(dir, product, version) {
   const previous = await lastProductTag(dir, product, version);
   const range = previous ? `refs/tags/${previous}..HEAD` : 'HEAD';
-  const commits = await closingCommits(dir, ['--no-merges', range, '--', ...productFolders(product).map((f) => `:(literal)${f}`)]);
+  const commits = await closingCommits(dir, ['--no-merges', range, '--', ...productFolders(product).map((f) => `:(literal)${f}`)], { withMessage: true });
   const titles = new Map();
-  for (const c of commits) for (const n of c.issues) if (!titles.has(n)) titles.set(n, commitTitle(c.subject));
+  const labels = new Map();
+  for (const c of commits) for (const n of c.issues) {
+    if (!titles.has(n)) titles.set(n, commitTitle(c.subject));
+    if (!labels.has(n)) labels.set(n, commitLabels(c.message || c.subject));
+  }
   const issues = [...titles.keys()].sort((a, b) => a - b);
   const changesets = productChangesets(dir, product);
   const covered = changesetIssues(dir, product);
   return {
     previous_version: previous || '',
     issues,
-    merged: issues.map((number) => ({ number, title: titles.get(number) })),
+    merged: issues.map((number) => ({ number, title: titles.get(number), labels: labels.get(number) })),
     missing_changesets: covered ? issues.filter((n) => !covered.has(n)) : [],
     changesets: changesets || [],
     history: await git(['log', '--oneline', '--no-decorate', '-n', String(HISTORY_LINES), range], dir),

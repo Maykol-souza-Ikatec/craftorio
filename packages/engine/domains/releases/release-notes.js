@@ -5,9 +5,14 @@
 // - `parseChangeset(file, text)`: a .changeset/*.md file → its packages and bump levels (front matter),
 //   its user-facing text and its issues (`<slug>-<n>.md`, or a `#n` in its text);
 // - `draftNotes({ version, date, issues, changesets, language, previous })`: the section in the existing
-//   style: `## [x.y.z] - YYYY-MM-DD`, a one-line summary, then Added / Changed / Fixed (pt-BR: Adicionado /
-//   Alterado / Corrigido). A changeset's line goes under Added (major, minor) or Fixed (patch) with its
-//   `#n`; a merged issue with no changeset is listed under Changed from its title; an issue is listed once;
+//   style: `## [x.y.z] - YYYY-MM-DD`, a one-line summary, then one section per intent (#280, the issues'
+//   types, #277): Breaking changes / Features / Fixes / Performance / Other (pt-BR: Mudanças incompatíveis /
+//   Funcionalidades / Correções / Desempenho / Outros). A changeset's line goes under its issue's type, else by
+//   its level (major, minor → Features, patch → Fixes), with its `#n`; a merged issue with no changeset is
+//   listed from its title under its own type (no type: Other), so work without a changeset is never missed;
+//   docs / test / chore / ci / refactor / style / build / revert fold under Other; an issue is listed once;
+// - `sectionOf(issue)`: an issue's section key (breaking | features | fixes | performance | other), null when
+//   it has no type; `sectionHeading(key, language)`: its heading; SECTIONS: the keys in the notes' order;
 // - `insertSection(changelog, section)`: the section as the newest release (after the front matter, the
 //   title and the intro); a section of the same version (`## [1.2.0]` or Changesets' `## 1.2.0`) is replaced;
 // - `changelogLanguage(file)`: `CHANGELOG.pt-BR.md` → pt-BR, any other file → en.
@@ -18,12 +23,27 @@
 
 const { escapeRegExp } = require('../../engine/source-text');
 const { issuesOf } = require('@craftorio/shared/city-release');
+const { issueTypeOf } = require('@craftorio/shared/issue-types');
+const { names } = require('../../engine/issue-labels');
 
+const SECTIONS = ['breaking', 'features', 'fixes', 'performance', 'other'];
 const HEADINGS = {
-  en: { added: 'Added', changed: 'Changed', fixed: 'Fixed' },
-  'pt-BR': { added: 'Adicionado', changed: 'Alterado', fixed: 'Corrigido' },
+  en: { breaking: 'Breaking changes', features: 'Features', fixes: 'Fixes', performance: 'Performance', other: 'Other' },
+  'pt-BR': { breaking: 'Mudanças incompatíveis', features: 'Funcionalidades', fixes: 'Correções', performance: 'Desempenho', other: 'Outros' },
 };
+// an issue's type → its section; every other known type folds under Other
+const SECTION_OF_TYPE = { feat: 'features', fix: 'fixes', perf: 'performance' };
 const LEVELS = ['patch', 'minor', 'major'];
+
+/** An issue's section: breaking (its `breaking` label) or its type's; null when it has no type. @param {any} issue */
+function sectionOf(issue) {
+  if (names(issue).some((n) => /^breaking([ -]change)?$/.test(n))) return 'breaking';
+  const type = issueTypeOf(issue);
+  return type ? SECTION_OF_TYPE[type] || 'other' : null;
+}
+
+/** A section's heading in the file's language (en for any other). @param {string} key @param {string} [language] */
+const sectionHeading = (key, language) => (HEADINGS[language || 'en'] || HEADINGS.en)[key] || key;
 
 // "1 item" / "3 items" since the last tag, in the file's language
 function summaryLine(language, count, previous) {
@@ -64,38 +84,42 @@ function itemLine(text, issues) {
 
 /**
  * The changelog section of a release (Markdown, ends with a newline).
- * @param {{ version: string, date: string, issues?: { number: number, title?: string }[],
+ * @param {{ version: string, date: string, issues?: { number: number, title?: string, labels?: any[] }[],
  *   changesets?: { file: string, text: string }[], language?: string, previous?: string, packages?: string[] }} o
  *   `packages`: the product's package names (a changeset's bump level is the one of the product's packages)
  */
 function draftNotes({ version, date, issues = [], changesets = [], language = 'en', previous = '', packages = [] }) {
-  const words = HEADINGS[language] || HEADINGS.en;
-  /** @type {{ added: string[], changed: string[], fixed: string[] }} */
-  const groups = { added: [], changed: [], fixed: [] };
+  /** @type {Record<string, string[]>} */
+  const groups = Object.fromEntries(SECTIONS.map((k) => [k, []]));
+  /** @type {Map<number, string | null>} */
+  const sectionByIssue = new Map((issues || []).map((i) => [Number(i?.number), sectionOf(i)]));
   const listed = new Set();
   for (const c of changesets || []) {
     const parsed = parseChangeset(c.file, c.text, packages);
     if (!parsed.body) continue;
     const first = parsed.body.split(/\r?\n\s*\r?\n/)[0];
-    groups[parsed.level === 'patch' ? 'fixed' : 'added'].push(itemLine(first, parsed.issues));
+    const typed = parsed.issues.map((n) => sectionByIssue.get(n)).find(Boolean);
+    groups[typed || (parsed.level === 'patch' ? 'fixes' : 'features')].push(itemLine(first, parsed.issues));
     for (const n of parsed.issues) listed.add(n);
   }
-  // issues with no changeset, one item per title (a commit that closes two issues gives one item)
-  /** @type {Map<string, number[]>} */
+  // issues with no changeset, one item per title and section (a commit that closes two issues gives one item)
+  /** @type {Map<string, { section: string, title: string, numbers: number[] }>} */
   const byTitle = new Map();
   for (const i of issues || []) {
     const n = Number(i?.number);
     if (!n || listed.has(n)) continue;
     listed.add(n);
     const title = String(i.title || '').trim() || `#${n}`;
-    byTitle.set(title, [...(byTitle.get(title) || []), n]);
+    const section = sectionByIssue.get(n) || 'other';
+    const key = `${section}\n${title}`;
+    byTitle.set(key, { section, title, numbers: [...(byTitle.get(key)?.numbers || []), n] });
   }
-  for (const [title, numbers] of byTitle) groups.changed.push(itemLine(title, numbers));
-  const count = groups.added.length + groups.changed.length + groups.fixed.length;
+  for (const { section, title, numbers } of byTitle.values()) groups[section].push(itemLine(title, numbers));
+  const count = SECTIONS.reduce((a, k) => a + groups[k].length, 0);
   const out = [`## [${version}] - ${date}`, '', summaryLine(language, count, previous), ''];
-  for (const key of ['added', 'changed', 'fixed']) {
+  for (const key of SECTIONS) {
     if (!groups[key].length) continue;
-    out.push(`### ${words[key]}`, ...groups[key], '');
+    out.push(`### ${sectionHeading(key, language)}`, ...groups[key], '');
   }
   return `${out.join('\n').trimEnd()}\n`;
 }
@@ -140,4 +164,7 @@ module.exports = {
   draftNotes,
   insertSection,
   parseChangeset,
+  sectionHeading,
+  sectionOf,
+  SECTIONS,
 };

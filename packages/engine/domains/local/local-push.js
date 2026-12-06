@@ -53,12 +53,13 @@ async function defaultBase(repo) {
 /** The issues a commit message closes: "Closes #12", "Fixes #3, #4" (closing keywords only). */
 const closedIssues = (message) => referencedIssues({ body: message });
 
-/** The commits `git log <args>` lists, newest first, with the issues each message closes: { sha, subject, issues }[]. */
-async function closingCommits(root, args) {
+/** The commits `git log <args>` lists, newest first, with the issues each message closes: { sha, subject, issues }[]
+ * (#280 `withMessage`: and the whole `message`, for its footers such as BREAKING CHANGE). */
+async function closingCommits(root, args, { withMessage = false } = {}) {
   const log = await git(['log', '--format=%H%x1f%s%x1f%B%x1e', ...args], root);
   return log.split('\x1e').map((c) => c.trim()).filter(Boolean).map((c) => {
     const [sha, subject, message] = c.split('\x1f');
-    return { sha, subject, issues: closedIssues(message) };
+    return { sha, subject, issues: closedIssues(message), ...(withMessage ? { message } : {}) };
   });
 }
 
