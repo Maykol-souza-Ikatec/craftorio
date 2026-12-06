@@ -1,7 +1,7 @@
 # =============================================================================
 # Workflow: SDLC release (#633, craftorio-docs intents/2026-10-31-first-project-onboarding/spec.md R9; #651, craftorio-docs intents/2026-10-31-write-doc/spec.md R16)
 # -----------------------------------------------------------------------------
-#   record ──► release (record_release, no model) ──► approval (you) ──► merge: local ──► end
+#   record ──► release (record_release, no model) ──► approval (you) ──merge: local──► push_docs (no model) ──► end
 #
 # The last step of the AI-native SDLC work model's post-flow, after sdlc-record and sdlc-test:
 # #651: records the Deploy stage of a work item in docs/work/<item>/deploy.md (the review findings
@@ -60,6 +60,12 @@ inputs:
     type: string
     default: ""
     description: The documents repository's base branch (its default branch); empty, the base branch above.
+  docs_push:
+    label: "Push the documents"
+    type: string
+    enum: ["yes", "no"]
+    default: "no"
+    description: Push the separate documents repository's base after the accept (Project Settings › Documents › Commit and push automatically); never the product repository.
   item:
     label: "Work item"
     type: string
@@ -107,6 +113,8 @@ agents:
     model: claude-sonnet-5-5
     session: persistent
     capabilities: { tools: [read, write, edit, bash:git], web: false }
+    # #304 (as write-doc, #259) the documents in a separate repository: the product's tags and merges stay readable
+    read_dirs: ["{{ inputs.project_path if inputs.docs_repo else '' }}"]
     skills: [plan-writing]
     system_prompt: |
       You are the release recorder of the work item `{{ inputs.item }}`. You write only under
@@ -115,7 +123,7 @@ agents:
 
 groups:
   - name: Record
-    steps: [record, release, approval]
+    steps: [record, release, approval, push_docs]
 
 # -----------------------------------------------------------------------------
 steps:
@@ -163,15 +171,28 @@ steps:
     type: record_release
     from: record
 
+  # #304 the gate shows the release step's result (released, skipped and why, or the lint's refusal) and merges into
+  # the documents' branch (docs_branch of a separate documents repository, else the base branch)
   - id: approval
     type: human_approval
     message: |
       {{ steps.record.output.summary }}
-      Approve: merge {{ (steps.record.output.files | join(', ')) if steps.record.output.files | length else steps.record.output.file }} into the local {{ inputs.base_branch }}. Reject: stop; the branch is kept, not merged.
+      {{ steps.release.output.message }}
+      Approve: merge {{ (steps.record.output.files | join(', ')) if steps.record.output.files | length else steps.record.output.file }} into the local {{ inputs.docs_branch or inputs.base_branch }}. Reject: stop; the branch is kept, not merged.
     transitions:
       - when: "approved"
         merge: local
-        goto: end
+        goto: push_docs
       - when: "rejected"
         goto: end
         status: cancelled
+
+  # #304 (as sdlc-record, #290): the separate documents repository's local base pushed when the project allows it
+  # (docs_push yes), after the content check; never forced, never the product repository. Off, blocked or failed:
+  # the commit stays local, the run's log says why, and the run never fails here.
+  - id: push_docs
+    type: push_docs
+    push: "{{ inputs.docs_push }}"
+    transitions:
+      - when: "true"
+        goto: end

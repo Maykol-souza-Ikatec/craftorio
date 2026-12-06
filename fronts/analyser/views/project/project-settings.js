@@ -123,9 +123,10 @@
 
   function documents(p) {
     const repo = p.docs?.mode === 'repo' ? p.docs.project : '';
+    // #304 local documents have no folder to pick (docs/work in the workspace's folder): the field hides
     return `${row('ps-docs', t('project.settings_docs'), docsSelect(p), { hint: t('project.settings_docs_hint') })}
       <div id="ps-docs-source">${manifestNote(p)}</div>
-      ${row('ps-docs-folder', t('project.settings_docs_folder'), `<input type="text" id="ps-docs-folder" data-testid="project-docs-folder" value="${esc(p.docs?.folder || '')}" placeholder="${esc(t('project.settings_docs_folder_placeholder'))}" />`, { hint: t('project.settings_docs_folder_hint') })}
+      <div id="ps-docs-folder-box"${p.docs?.mode === 'local' ? ' class="hidden"' : ''}>${row('ps-docs-folder', t('project.settings_docs_folder'), `<input type="text" id="ps-docs-folder" data-testid="project-docs-folder" value="${esc(p.docs?.folder || '')}" placeholder="${esc(t('project.settings_docs_folder_placeholder'))}" />`, { hint: t('project.settings_docs_folder_hint') })}</div>
       <div id="ps-docs-push-box"${repo || manifestDocs(p)?.separate ? '' : ' class="hidden"'}>
         ${check('ps-docs-push', 'docs-push-switch', t('project.settings_docs_push'), t('project.settings_docs_push_hint'), repo && p.docs?.push === true)}
         <p id="ps-docs-push-warning" class="muted small${publicRepo(repo) ? '' : ' hidden'}" data-testid="docs-push-warning">${esc(t('project.settings_docs_push_public'))}</p>
@@ -142,6 +143,7 @@
     const followsManifest = !($('#ps-docs')?.value) && !!(cur?.p && manifestDocs(cur.p)?.separate);
     $('#ps-docs-push-box')?.classList.toggle('hidden', !repo && !followsManifest);
     $('#ps-docs-push-warning')?.classList.toggle('hidden', !publicRepo(repo));
+    $('#ps-docs-folder-box')?.classList.toggle('hidden', $('#ps-docs')?.value === LOCAL_DOCS);
   }
 
   // the docs setting the form asks for: null is this repository's docs/work
@@ -441,6 +443,7 @@
       return count ? t('project.settings_summary_params', { count }) : t('project.settings_summary_params_none');
     }
     if (id === 'documents') {
+      if (p.docs?.mode === 'local') return t('project.settings_docs_local');
       const folder = p.docs?.folder || 'docs/work';
       const other = p.docs?.mode === 'repo' ? (state.projects || []).find((x) => x.id === p.docs.project) : null;
       if (!other) return t('project.settings_summary_docs_here', { folder });

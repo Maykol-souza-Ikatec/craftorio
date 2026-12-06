@@ -586,8 +586,10 @@ async function prepareBaseWorktree({ repo, base, dir, log = () => {}, remote = t
 // onboarding's injected one), answering null on an error.
 async function identityArgs(repo, run = tryGit) {
   const email = await run(['config', 'user.email'], repo);
-  return email ? [] : ['-c', 'user.name=Craftorio', '-c', 'user.email=orchestrator@localhost'];
+  return email ? [] : [...FALLBACK_IDENTITY];
 }
+// the fixed identity of identityArgs (#304: projects.js initLocalDocs uses it in its synchronous commit)
+const FALLBACK_IDENTITY = Object.freeze(['-c', 'user.name=Craftorio', '-c', 'user.email=orchestrator@localhost']);
 
 // A rebase stopped half-way (a conflict) leaves one of these folders in the worktree's git dir
 async function rebaseInProgress(dir) {
@@ -926,6 +928,7 @@ function removeEndedRunFolders({ worktreesDir, runsDir, scratchDays, log }) {
 module.exports = {
   prepareWorktree, removeWorktree, mergeLocally, cleanupWorktrees, listWorktrees, isMerged, repoRoot, currentBranch, samePath, canonicalPath,
   git, gitStderr, identityArgs, FETCH_TIMEOUT_MS,
+  FALLBACK_IDENTITY,
   baseCheckMessage,
   checkLocalBase,
   compareWithOrigin,

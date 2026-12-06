@@ -10,15 +10,17 @@
 // - candidates(): the workspace's other projects with a folder, never the one the wizard makes (id, repository, name);
 // - patch(): the project's `docs` at Finish ({ mode: 'local' } | { mode: 'repo', project } | { mode: 'new', name,
 //   visibility }), null for this repository (cleanDocs, packages/engine/domains/project/projects.js);
-// - onClick(act, e) / onInput(e, id): a documents' answer (redrawn) or field (no redraw); true when it was one.
+// - complete(): false while "Another repository" lacks its repository or its new name (step 1's Next stays off);
+// - onClick(act, e) / onInput(e, id): a documents' answer (redrawn) or field (no redraw, then afterInput); true
+//   when it was one.
 // cur().docs is never in cur().answers: onboarding:create validates those. Uses app.js globals (esc, t), window.Select.
 
 (function () {
   /** @param {unknown} u */
   const bare = (u) => String(u || '').trim().replace(/\.git$/, '').toLowerCase();
 
-  /** @param {{ cur: () => any, question: (q: string, locked: string, opts: object) => string, render: () => void }} deps */
-  window.ProjectWizardDocs = function ({ cur, question, render }) {
+  /** @param {{ cur: () => any, question: (q: string, locked: string, opts: object) => string, render: () => void, afterInput?: () => void }} deps */
+  window.ProjectWizardDocs = function ({ cur, question, render, afterInput = () => {} }) {
     /** @param {string} q @param {string[]} answers @param {string | undefined} picked @param {string} [title] */
     const ask = (q, answers, picked, title) => question(q, '', { answers, picked, act: 'docs-answer', plain: true, title });
 
@@ -49,6 +51,15 @@
       return `<div class="wizard-docs" data-testid="wizard-docs">${ask('docs', ['project', 'repo', 'local'], d.where)}${more}</div>`;
     }
 
+    // whether the choice can be saved: "Another repository" needs its repository picked or its new name typed, so an
+    // incomplete one keeps step 1's Next off instead of falling back to this repository at Finish
+    function complete() {
+      const d = cur().docs || {};
+      if (d.where !== 'repo') return true;
+      if (d.repo === 'existing') return !!d.project;
+      return d.repo === 'new' && !!String(d.name || '').trim();
+    }
+
     function patch() {
       const d = cur().docs || {};
       const name = String(d.name || '').trim();
@@ -77,9 +88,10 @@
       if (!field) return false;
       const c = cur();
       c.docs = { ...(c.docs || {}), [field]: String(e.target.value || '') };
+      afterInput(); // no redraw (the caret stays): Next follows complete()
       return true;
     }
 
-    return { candidates, html, onClick, onInput, patch };
+    return { candidates, complete, html, onClick, onInput, patch };
   };
 })();

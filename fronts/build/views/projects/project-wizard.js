@@ -104,7 +104,7 @@
   // the workflows to be defined, by hand or by the analysis (a new project's rows show at once)
   const canNext = () => (cur.model.step === 'analysis' ? M.canGoNext(cur.model) && column.defined()
     : M.canGoNext(cur.model) && cur.onboarding?.status !== 'failed' && !cur.busy && !(pickedFolder() && localFolder.blocks())
-      && !(cur.model.step === 'repository' && newFolder.taken())); // #99: its folder in repos/ is taken
+      && !(cur.model.step === 'repository' && (newFolder.taken() || !docs.complete()))); // #99: its folder in repos/ is taken; #304 the documents' choice incomplete
   // #738: the fork notice's two choices, each one engine call; the answer moves on to analysis
   // #79: push-fix, the push notice's setup-git button; #198 push-switch-ssh, its Switch to SSH button
   const FORK_CALLS = { 'fork-create': 'forkOnboarding', 'push-fix': 'setupGitOnboarding', 'push-switch-ssh': 'switchToSshOnboarding', 'work-locally': 'workLocallyOnboarding' };
@@ -346,7 +346,7 @@
   const newSlug = () => M.slugify(cur.model.name);
   // #99 (project-wizard-new-folder.js): <workspace>/repos/<name>, #108 <slug>-2…; a folder there already taken
   const newFolder = window.ProjectWizardNewFolder({ cur: () => cur });
-  const docs = window.ProjectWizardDocs({ cur: () => cur, question: (q, locked, opts) => question(q, locked, opts), render: () => render() }); // #304
+  const docs = window.ProjectWizardDocs({ cur: () => cur, question: (q, locked, opts) => question(q, locked, opts), render: () => render(), afterInput: () => afterRepoInput() }); // #304
   async function loadTaken() {
     const list = await Promise.resolve(api.listProjects?.()).catch(() => null);
     if (!cur || !Array.isArray(list)) return;

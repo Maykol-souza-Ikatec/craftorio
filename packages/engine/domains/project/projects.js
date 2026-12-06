@@ -51,6 +51,7 @@ const {
 const { insideFolder } = require('../machine/platform-paths');
 const { childEnv, PLATFORM_CLIS } = require('../../engine/child-env');
 const { cleanConfig } = require('../local/local-preview');
+const { simulationOnly } = require('../../engine/simulation');
 // #486: without a given default, the first checked development (solo, team or build) workflow;
 // #790 / #791: the default's order and the kinds' (shared with the screens)
 const {
@@ -342,7 +343,21 @@ function initLocalDocs(folder) {
   const git = (args) => execFileSync('git', withSafeGit(args), { cwd: folder, env: engineGitEnv(), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
   git(['init', '-q']);
   git(['symbolic-ref', 'HEAD', 'refs/heads/main']);
-  git(['-c', 'user.name=Craftorio', '-c', 'user.email=craftorio@localhost', '-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'docs: start the local documents']);
+  // the run identity's rule (worktree.js identityArgs): the user's own when git has one, else the fixed one
+  let email = '';
+  try { email = String(git(['config', 'user.email'])).trim(); } catch { /* none configured */ }
+  const identity = email ? [] : [...require('../../engine/worktree').FALLBACK_IDENTITY];
+  git([...identity, '-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'docs: start the local documents']);
+}
+
+// #304 a new documents repository ({ mode: 'new', name, visibility }, the wizard's "Another repository › A new
+// one"): never dropped silently (the documents would fall back to the product's docs/work). A simulated engine
+// creates nothing outside the machine; a real one does not create it here either (the platform's CLI, the
+// lockdown): both refuse with what to do, the project's record unchanged (updateProject writes nothing)
+function refuseNewDocsRepo(v) {
+  const name = String(v.name || '').trim() || '(no name)';
+  if (simulationOnly()) throw new Error(`Simulation only: no documents repository is created (${name}); pick an existing repository or keep this one.`);
+  throw new Error(`The documents repository ${name} is not created by Craftorio yet: create it on your platform${v.visibility === 'public' ? '' : ' (private)'}, add it to the workspace, then pick it in Project Settings › Documents.`);
 }
 
 /** The project's on/off settings of `patch` applied to `next` (updateProject). */
@@ -465,6 +480,7 @@ function cleanFork(v, repo) {
 function cleanDocs(v, dir, id) {
   if (!v || typeof v !== 'object') return null;
   if (v.mode === 'local') return { mode: 'local' };
+  if (v.mode === 'new') refuseNewDocsRepo(v);
   const folder = cleanDocsFolder(v.folder);
   if (v.mode === 'repo') {
     const other = String(v.project || '').trim();

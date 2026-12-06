@@ -109,11 +109,17 @@ function issueColumn(text, rows) {
   return header.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim().toLowerCase()).indexOf('issue');
 }
 
+// whether a Progress row is the step of one of `numbers` (a Set): `#n` in its Step cell or (#290) in the column
+// headed `Issue`; a `#n` in any other cell (a note, a commit) is not its issue (stepRow, recordRelease #304)
+function rowNamesIssue(row, numbers, column = -1) {
+  const names = (value) => [...String(value ?? '').matchAll(/#(\d+)\b/g)].some((m) => numbers.has(Number(m[1])));
+  return names(row.cells[0]) || (column > 0 && names(row.cells[column]));
+}
+
 // the index (in progressRows) of the run's step: an issue it implemented in the Step cell or (#290) in the
 // column headed `Issue`, else the first row not done
 function stepRow(rows, numbers, column = -1) {
-  const names = (value) => [...String(value ?? '').matchAll(/#(\d+)\b/g)].some((m) => numbers.has(Number(m[1])));
-  const byIssue = rows.findIndex((r) => names(r.cells[0]) || (column > 0 && names(r.cells[column])));
+  const byIssue = rows.findIndex((r) => rowNamesIssue(r, numbers, column));
   if (byIssue >= 0) return byIssue;
   return rows.findIndex((r) => !DocModel.rowDone(r));
 }
@@ -401,8 +407,9 @@ async function recordRelease(repoDir, { item, version, issues, branch, folder: d
   if (!listed.length) return skipped(`${rel('intent.md')} lists no issues: no initiative to mark released.`);
   if (String(DocModel.frontMatter(original['intent.md']).stage || '').trim() === 'released') return skipped(`${name} is released already.`);
   const shipped = issueNumbers(issues);
-  const doneRows = original['plan.md'] === null ? [] : DocModel.progressRows(original['plan.md']).filter(DocModel.rowDone);
-  const done = (n) => doneRows.some((r) => r.cells.some((c) => new RegExp(`#${n}\\b`).test(String(c))));
+  const progress = original['plan.md'] === null ? [] : DocModel.progressRows(original['plan.md']);
+  const column = issueColumn(original['plan.md'], progress);
+  const done = (n) => progress.some((r) => DocModel.rowDone(r) && rowNamesIssue(r, new Set([n]), column));
   const pending = listed.filter((n) => !shipped.has(n) && !done(n));
   if (!listed.some((n) => shipped.has(n))) return skipped(`${released} holds none of ${name}'s issues: its initiative keeps its stage.`);
   if (pending.length) return skipped(`${name} still has ${pending.map((n) => `#${n}`).join(', ')} to ship: its initiative keeps its stage.`);
