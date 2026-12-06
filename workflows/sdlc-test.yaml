@@ -5,8 +5,13 @@
 #     ──► evals (Full work model only) ──► summary ──► in_review (test.md: status in review)
 #     ──► approval (the code owner, human_approval)
 #           ├── approved ──► record_passed (status passed) ──merge: local──► end
+#           │                  └── documents repository (#303) ──► push_passed (docs_push) ──► end
 #           └── rejected ──► record_failed (status failed) ──► file_fixes (fix issues) ──► end (failed)
+#                              └── documents repository (#303) ──► push_failed (docs_push) ──► file_fixes
 #
+# #303: with a separate documents repository (docs_repo) the item is read and test.md recorded there, at
+# <docs_repo>/<docs_folder>/<item>/test.md, committed on that checkout's branch (the product worktree stays
+# untouched, nothing merged); push_passed / push_failed push it when the project's docs.push is on.
 # The Test stage of a work item of the AI-native SDLC work model, started from the Roadmap on a built
 # item only ("Start Test", never automatically): its plan's Progress is N of N (sdlc-record set
 # `status: built`) and test.md holds one evidence row per Code & Build run. This run runs the
@@ -28,7 +33,7 @@ kind: Workflow
 metadata:
   name: sdlc-test
   version: 0.2.0
-  description: Closes the Test stage of a built work item (full suite with coverage, full E2E with @visual, screens against the mockups, evals) at the code owner's gate, recorded in docs/work/<item>/test.md.
+  description: Closes the Test stage of a built work item (full suite with coverage, full E2E with @visual, screens against the mockups, evals) at the code owner's gate, recorded in the item's test.md (docs/work/<item>/ or the documents repository's folder).
   tags: [sdlc, documents, test]
   category: plan
 
@@ -38,7 +43,7 @@ inputs:
     label: "Project folder"
     type: string
     required: true
-    description: The project whose docs/work/ holds the item.
+    description: The project whose documents (its docs/work/ or its documents repository) hold the item.
   base_branch:
     label: "Base branch"
     type: string
@@ -48,7 +53,7 @@ inputs:
     label: "Work item"
     type: string
     required: true
-    description: The item's folder name under docs/work/ (e.g. 2026-10-31-write-doc); its plan is built.
+    description: The item's folder name under the documents folder (e.g. 2026-10-31-write-doc); its plan is built.
   issues:
     label: "Issues"
     type: array
@@ -83,6 +88,41 @@ inputs:
     type: array
     default: [features/steps]
     description: "The folders of the project's E2E step definitions, repository-relative, read by the baseline check."
+  # #303 where the project's documents are, set at the run's start from the project (docs-location.js): empty
+  # docs_repo in its own repository (docs/work, recorded in the run's worktree); else the stage records commit in
+  # the separate documents repository's checkout (docs_branch) and push_docs pushes it when docs_push says yes.
+  # Not named *_path / *_dir (chain-model.js).
+  docs_repo:
+    label: "Documents repository"
+    label_key: workflow_texts.sdlc_record_docs_repo_label
+    help_key: workflow_texts.sdlc_record_docs_repo_desc
+    type: string
+    default: ""
+    description: A separate documents repository (absolute folder), set from the project's settings; empty, the project's own repository.
+  docs_folder:
+    label: "Documents folder"
+    label_key: workflow_texts.sdlc_record_docs_folder_label
+    help_key: workflow_texts.sdlc_record_docs_folder_desc
+    type: string
+    default: docs/work
+    description: The folder of the work items, relative to the documents repository (docs/work by default).
+  docs_branch:
+    label: "Documents branch"
+    label_key: workflow_texts.sdlc_record_docs_branch_label
+    help_key: workflow_texts.sdlc_record_docs_branch_desc
+    type: string
+    default: ""
+    description: The documents repository's base branch (its default branch); empty, the base branch above.
+  docs_push:
+    label: "Push the documents"
+    label_key: workflow_texts.sdlc_record_docs_push_label
+    help_key: workflow_texts.sdlc_record_docs_push_desc
+    options_key: workflow_texts.sdlc_record_docs_push_opt
+    type: string
+    enum: ["yes", "no"]
+    default: "no"
+    options: { "yes": "Push the documents", "no": "Keep them local" }
+    description: Push the separate documents repository's base after the record (Project Settings › Documents › Commit and push automatically); never the product repository.
 
 # -----------------------------------------------------------------------------
 providers:
@@ -127,6 +167,8 @@ agents:
     model: claude-sonnet-5-5
     session: persistent
     capabilities: { tools: [read, bash:git], web: false }
+    # #303 the spec and its mockups of a separate documents repository are read there
+    read_dirs: ["{{ inputs.docs_repo }}"]
     skills: [ui-conventions, design-system]
     system_prompt: |
       You are the UI Reviewer of the Test stage of `{{ inputs.item }}`. You review how its screens
@@ -160,7 +202,7 @@ groups:
   - name: Review
     steps: [summary, in_review, approval]
   - name: Close
-    steps: [record_passed, record_failed, file_fixes]
+    steps: [record_passed, push_passed, record_failed, push_failed, file_fixes]
 
 # -----------------------------------------------------------------------------
 steps:
@@ -201,8 +243,8 @@ steps:
   - id: ui_review
     agent: ui_reviewer
     prompt: |
-      {% set spec = 'docs/work/' ~ inputs.item ~ '/spec.md' %}
-      Review the screens of the work item `{{ inputs.item }}` (its spec: `{{ spec }}`, its issues:
+      {% set spec = (inputs.docs_folder or 'docs/work') ~ '/' ~ inputs.item ~ '/spec.md' %}
+      Review the screens of the work item `{{ inputs.item }}` (its spec: `{{ spec }}`{% if inputs.docs_repo %} in the documents repository {{ inputs.docs_repo }}{% endif %}, its issues:
       {{ inputs.issues | join(', ') or 'see the spec' }}).
       The E2E run: {{ steps.e2e.output.message if steps.e2e.output else 'not run' }}; its screenshots
       and the @visual baselines are under the project's features/__screenshots__/ and `{{ run_dir }}`.
@@ -254,7 +296,7 @@ steps:
     agent: summarizer
     prompt: |
       Summarize the Test stage of `{{ inputs.item }}` for its code owner, from these results
-      (read docs/work/{{ inputs.item }}/test.md for the evidence rows of the Code & Build runs):
+      (read {{ inputs.docs_folder or 'docs/work' }}/{{ inputs.item }}/test.md{% if inputs.docs_repo %} in the documents repository {{ inputs.docs_repo }}{% endif %} for the evidence rows of the Code & Build runs):
       - Suite (full, coverage): {{ steps.suite.output.message if steps.suite.output else 'not run' }}
       - @visual baselines: {{ steps.baselines.output.message if steps.baselines.output else 'not checked' }}
       {% for m in (steps.baselines.output.missing if steps.baselines.output else []) or [] %}  - missing: {{ m.file }} ({{ m.feature }}: {{ m.scenario }})
@@ -294,7 +336,7 @@ steps:
   - id: approval
     type: human_approval
     message: |
-      The code owner's gate of the Test stage of `{{ inputs.item }}`: read docs/work/{{ inputs.item }}/test.md
+      The code owner's gate of the Test stage of `{{ inputs.item }}`: read {{ inputs.docs_folder or 'docs/work' }}/{{ inputs.item }}/test.md{% if inputs.docs_repo %} in the documents repository {{ inputs.docs_repo }}{% endif %}
       (the evidence rows of the runs and this run's summary) and approve by what was proven.
       {{ steps.summary.output.summary }}
       Approve: test.md gets `status: passed` and is merged into the local {{ inputs.base_branch }} (the item moves to Deploy).
@@ -314,8 +356,22 @@ steps:
       - when: "output.status == 'invalid'"
         goto: end
         status: failed
+      # #303 a separate documents repository: test.md was committed there, the product worktree has nothing to merge
+      - when: "inputs.docs_repo"
+        goto: push_passed
       - when: "true"
         merge: local
+        goto: end
+
+  # #303: the separate documents repository's branch pushed when the project allows it (docs_push yes), after the
+  # content check; never forced, never the product repository (no docs_repo: nothing pushed, the run never fails here)
+  - id: push_passed
+    type: push_docs
+    from: record_passed
+    push: "{{ inputs.docs_push }}"
+    transitions:
+      # #299: an explicit `when` (a transition without one never matches)
+      - when: "true"
         goto: end
 
   - id: record_failed
@@ -326,8 +382,18 @@ steps:
     transitions:
       - when: "output.status == 'invalid'"
         goto: file_fixes
+      - when: "inputs.docs_repo"
+        goto: push_failed
       - when: "true"
         merge: local
+        goto: file_fixes
+
+  - id: push_failed
+    type: push_docs
+    from: record_failed
+    push: "{{ inputs.docs_push }}"
+    transitions:
+      - when: "true"
         goto: file_fixes
 
   - id: file_fixes
@@ -338,7 +404,7 @@ steps:
       {{ steps.summary.output.summary }}
       File one fix issue per finding in the project's repository: a title "{{ inputs.item }}: fix <the
       finding in a few words>", a body with the finding, the evidence (test, screenshot, mockup) and
-      a link to docs/work/{{ inputs.item }}/test.md. Create no label.
+      a link to {{ inputs.docs_folder or 'docs/work' }}/{{ inputs.item }}/test.md{% if inputs.docs_repo %} (in the documents repository {{ inputs.docs_repo }}){% endif %}. Create no label.
       Answer with `filed` (each issue: number, url, title) and `summary` (one sentence).
     output_schema:
       type: object

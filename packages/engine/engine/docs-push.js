@@ -17,6 +17,8 @@
 //   'rejected', a refusal of the remote ([remote rejected], a hook) → 'rejected' with the remote's words; any
 //   other error (no remote, no network, no credentials) → 'failed'; else 'pushed'. The commit always stays in
 //   the local base.
+// - pushTarget({ recorded, inputs, worktree, localMerge, simulated }) → { repo, base, files } | { skip }: the
+//   repository a push_docs step pushes (#303: sdlc-test's stage record, the documents checkout's docs_branch).
 'use strict';
 
 const fs = require('fs');
@@ -112,7 +114,25 @@ async function pushDocs(repoDir, { base = '', files = [], push = false } = {}) {
   }
 }
 
+// #303 what a push_docs step pushes: { repo, base, files } or { skip: why nothing is pushed }. sdlc-record merged
+// its worktree into the documents repository's local base (worktree.repo / .base, after `merge: local`);
+// sdlc-test's stage record (recordStage's output carries `status_set`) committed in the documents checkout
+// itself, whose `docs_branch` is pushed with the record's files. Never the product (no docs_repo: skip).
+/** @param {{ recorded?: any, inputs?: any, worktree?: any, localMerge?: any, simulated?: boolean }} run */
+function pushTarget({ recorded = {}, inputs = {}, worktree = null, localMerge = null, simulated = false }) {
+  const docsRepo = String(inputs.docs_repo || '').trim();
+  const files = recorded.files || [];
+  if (!docsRepo) return { skip: 'Nothing pushed: the documents live in the product repository, which the app never pushes.' };
+  if (Object.hasOwn(recorded, 'status_set')) {
+    if (!files.length) return { skip: 'Nothing pushed: the run recorded nothing in the documents repository.' };
+    return { repo: docsRepo, base: String(inputs.docs_branch || '').trim() || 'main', files };
+  }
+  if (!localMerge || !worktree?.repo) return { skip: `Nothing pushed: ${simulated ? 'a simulated run merges nothing locally' : 'the run did not merge into the documents repository\'s local base'}.` };
+  return { repo: worktree.repo, base: worktree.base, files };
+}
+
 module.exports = {
   pushDocs,
+  pushTarget,
   safeContentFindings,
 };

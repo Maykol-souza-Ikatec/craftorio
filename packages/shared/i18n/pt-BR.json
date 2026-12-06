@@ -9175,6 +9175,8 @@
   "workflow_texts.sdlc_test_step_evals": "Evals (modelo de trabalho Completo)",
   "workflow_texts.sdlc_test_step_file_fixes": "Registrar correções",
   "workflow_texts.sdlc_test_step_in_review": "Em revisão",
+  "workflow_texts.sdlc_test_step_push_failed": "Enviar documentos (reprovado)",
+  "workflow_texts.sdlc_test_step_push_passed": "Enviar documentos (aprovado)",
   "workflow_texts.sdlc_test_step_record_failed": "Registrar reprovado",
   "workflow_texts.sdlc_test_step_record_passed": "Registrar aprovado",
   "workflow_texts.sdlc_test_step_suite": "Rodar a suíte (unitária, cobertura)",

@@ -9175,6 +9175,8 @@
   "workflow_texts.sdlc_test_step_evals": "Evals (Full work model)",
   "workflow_texts.sdlc_test_step_file_fixes": "file_fixes",
   "workflow_texts.sdlc_test_step_in_review": "in_review",
+  "workflow_texts.sdlc_test_step_push_failed": "push docs (failed)",
+  "workflow_texts.sdlc_test_step_push_passed": "push docs (passed)",
   "workflow_texts.sdlc_test_step_record_failed": "record_failed",
   "workflow_texts.sdlc_test_step_record_passed": "record_passed",
   "workflow_texts.sdlc_test_step_suite": "Run suite (Unit, coverage)",

@@ -23,6 +23,7 @@ const I18n = require('@craftorio/shared/i18n');
 const capabilities = require('../capabilities');
 const checkStep = require('../check-step');
 const { childEnv } = require('../child-env');
+const { pushTarget } = require('../docs-push'); // #303
 const evidence = require('../../domains/evidence/evidence');
 const expectedFiles = require('../expected-files');
 const {
@@ -570,24 +571,13 @@ const methods = {
   // (worktree.repo / .base) when `push` (sdlc-record: `{{ inputs.docs_push }}`) says yes, after the content check
   // (packages/engine/engine/docs-push.js, never forced). Nothing pushed without inputs.docs_repo (the product is
   // never pushed) or when nothing merged. Never fails the run; a `log` (kind push_docs) carries the message.
-  // #303 a run whose worktree is the product's (sdlc-test) committed in the documents repository itself
-  // (record_docs `stage:`): that checkout's `docs_branch` is pushed, with the files of the `from` step.
+  // #303 sdlc-test's stage record committed in the documents checkout itself: its docs_branch (pushTarget).
   async runPushDocsStep(step) {
-    const wt = this.worktree;
     const nothing = (message, status = 'skipped') => ({ kind: 'push_docs', status, pushed: false, findings: [], reason: message, message });
     const push = pushesOn(step, this.ctx);
-    const recorded = this.ctx.steps?.[step.from || 'record']?.output || {};
-    const files = recorded.files || [];
-    const docsRepo = String(this.ctx.inputs?.docs_repo || '').trim();
-    // a stage record (recordStage's output carries `status_set`) committed in the documents checkout itself
-    const target = Object.hasOwn(recorded, 'status_set')
-      ? { repo: docsRepo, base: String(this.ctx.inputs?.docs_branch || '').trim() || 'main', direct: true }
-      : { repo: wt?.repo, base: wt?.base, direct: false };
-    let output;
-    if (!docsRepo) output = nothing('Nothing pushed: the documents live in the product repository, which the app never pushes.');
-    else if (target.direct && !files.length) output = nothing('Nothing pushed: the run recorded nothing in the documents repository.');
-    else if (!target.direct && (!this.ctx.local_merge || !wt?.repo)) output = nothing(`Nothing pushed: ${this.machine.simulated ? 'a simulated run merges nothing locally' : 'the run did not merge into the documents repository\'s local base'}.`);
-    else output = await Promise.resolve().then(() => this.machine.pushDocs({ repo: target.repo, base: target.base, files, push })).catch((e) => nothing(`Not pushed: ${String(e.message).split('\n')[0]}. The commit stays in the local ${target.base}.`, 'failed'));
+    const target = pushTarget({ recorded: this.ctx.steps?.[step.from || 'record']?.output || {}, inputs: this.ctx.inputs, worktree: this.worktree, localMerge: this.ctx.local_merge, simulated: this.machine.simulated });
+    const output = target.skip ? nothing(target.skip)
+      : await Promise.resolve().then(() => this.machine.pushDocs({ repo: target.repo, base: target.base, files: target.files, push })).catch((e) => nothing(`Not pushed: ${String(e.message).split('\n')[0]}. The commit stays in the local ${target.base}.`, 'failed'));
     const level = output.pushed || ['waiting', 'skipped'].includes(output.status) ? 'info' : 'warn';
     this.emitEvent('log', { level, kind: 'push_docs', step_id: step.id, status: output.status, message: output.message });
     return output;
@@ -690,20 +680,17 @@ const methods = {
     // #290 the documents folder of the project (docs-location.js, `intents` in a separate documents repository)
     const folder = String(inputs.docs_folder || '').trim() || undefined;
     const where = folder || 'docs/work';
-    // #303 sdlc-test's stage record goes to the documents repository when the project has one (its worktree
-    // stays the product's, where the suites run): committed on the documents checkout's branch
-    const docsRepo = String(inputs.docs_repo || '').trim();
-    const stageDir = stage && docsRepo ? docsRepo : this.ctx.worktree_dir;
+    const docsRepo = String(inputs.docs_repo || '').trim(); // #303 sdlc-test's stage record goes to the documents checkout
     const skipped = (message) => ({ kind: 'record_docs', status: 'skipped', item, run, commit: null, files: [], problems: [], built: false, message });
     let output;
-    if (this.machine.simulated) output = skipped(stage ? `Simulated: ${where}/${item}/test.md${docsRepo ? ` of ${docsRepo}` : ''} would be set to status ${stage}.` : `Simulated: run ${run || '(none)'} would be recorded in ${where}/${item}/plan.md (Progress) and test.md (evidence).`);
-    else if (!(stage && docsRepo) && (!this.worktree || !this.ctx.worktree_dir)) output = skipped('The run has no worktree of its own: nothing is written in the repository folder.');
+    if (this.machine.simulated) output = skipped(stage ? `Simulated: ${where}/${item}/test.md would be set to status ${stage}.` : `Simulated: run ${run || '(none)'} would be recorded in ${where}/${item}/plan.md (Progress) and test.md (evidence).`);
+    else if (!this.worktree || !this.ctx.worktree_dir) output = skipped('The run has no worktree of its own: nothing is written in the repository folder.');
     else {
       try {
         output = stage
-          ? await recordStage(stageDir, { item, status: stage, summary: step.stage_summary ? render(String(step.stage_summary), this.ctx) : '', branch, folder })
+          ? await recordStage(docsRepo || this.ctx.worktree_dir, { item, status: stage, summary: step.stage_summary ? render(String(step.stage_summary), this.ctx) : '', branch, folder })
           : await recordDocs(this.ctx.worktree_dir, {
-            item, run, branch, folder, docsRepo: !!String(inputs.docs_repo || '').trim(), merged_commit: inputs.merged_commit, pr_url: inputs.pr_url, issues: inputs.issues, evidence: inputs.evidence,
+            item, run, branch, folder, docsRepo: !!docsRepo, merged_commit: inputs.merged_commit, pr_url: inputs.pr_url, issues: inputs.issues, evidence: inputs.evidence,
             runDir: run ? path.join(path.dirname(this.runDir), run) : null,
           });
       } catch (e) {
