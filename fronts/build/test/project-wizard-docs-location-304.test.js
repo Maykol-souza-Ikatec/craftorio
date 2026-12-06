@@ -22,7 +22,11 @@
 // - the review's project card data-testid="wizard-review-project" says "Local only" when it is picked;
 // - Finish's api.updateProject patch: no `docs` (or { mode: 'project' }) by default; { mode: 'repo', project } for
 //   an existing repository; { mode: 'local' } for local only; { mode: 'new', name, visibility: 'public' |
-//   'private' } for a new repository (the engine creates it, the private one with craftorio-docs' lockdown).
+//   'private' } for a new repository (the engine creates it, the private one with craftorio-docs' lockdown);
+// - an incomplete choice ("An existing one" with no repository, "A new one" with no name) keeps the wizard on step 1:
+//   Next does not start the import, so nothing falls back to this repository silently;
+// - the engine's side of a new repository (projects.updateProject): a simulated engine refuses it with an error
+//   naming the simulation, the project's record left unchanged (the wizard's Finish toast shows the error).
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -241,4 +245,59 @@ test('#304 choosing a new public repository saves its public visibility', { time
   await finish(app);
   const docs = savedDocs(app);
   assert.deepEqual([docs?.mode, docs?.visibility], ['new', 'public']);
+});
+
+// ---- an incomplete choice never falls back to this repository (review of #304) ------------------------------
+
+// Next on step 1 with the documents' choice incomplete: the import does not start and the wizard stays on step 1
+async function nextRefused(app) {
+  const before = W.currentStep(app);
+  await W.press(app, 'wizard-next');
+  await app.settle(10);
+  return [W.currentStep(app) === before, app.callsTo('startOnboarding').length];
+}
+
+test('#304 "An existing one" with no repository picked keeps the wizard on step 1', { timeout: 30000 }, async () => {
+  const app = await atStepOne();
+  await answer(app, DOCS_QUESTION, 'Another repository');
+  await answer(app, 'Which repository', 'An existing one');
+  assert.deepEqual(await nextRefused(app), [true, 0]);
+});
+
+test('#304 "A new one" with no name keeps the wizard on step 1', { timeout: 30000 }, async () => {
+  const app = await atStepOne();
+  await answer(app, DOCS_QUESTION, 'Another repository');
+  await answer(app, 'Which repository', 'A new one');
+  await answer(app, 'Visibility', 'Private');
+  assert.deepEqual(await nextRefused(app), [true, 0]);
+});
+
+// ---- a new documents repository on the engine's side (review of #304) ----------------------------------------
+// The wizard's patch { mode: 'new', name, visibility } reaches projects.updateProject, which creates the repository
+// (the private one locked down as craftorio-docs). A simulated engine (CRAFTORIO_SIMULATION_ONLY=1, set for every
+// check) creates nothing: it refuses with an error that names the simulation (the wizard's Finish shows it in its
+// toast) and the project's record is left as it was, never quietly moved to the product's docs/work.
+
+function engineRecord(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wizard-304-new-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const projectsDir = path.join(dir, 'projects');
+  fs.mkdirSync(projectsDir);
+  for (const p of [PROJECT, DOCS]) fs.writeFileSync(path.join(projectsDir, `${p.id}.json`), JSON.stringify(p, null, 2));
+  const file = path.join(projectsDir, `${W.PID}.json`);
+  return { projectsDir, file, before: fs.readFileSync(file, 'utf8') };
+}
+
+for (const visibility of ['private', 'public']) {
+  test(`#304 a new ${visibility} documents repository is refused by a simulated engine, with the simulation named`, (t) => {
+    assert.equal(process.env.CRAFTORIO_SIMULATION_ONLY, '1', 'the checks run simulation-only');
+    const { projectsDir } = engineRecord(t);
+    assert.throws(() => loadProjects().updateProject(projectsDir, W.PID, { docs: { mode: 'new', name: 'shop-docs-new', visibility } }), /simulat/i);
+  });
+}
+
+test('#304 a refused new documents repository leaves the project\'s record unchanged', (t) => {
+  const { projectsDir, file, before } = engineRecord(t);
+  try { loadProjects().updateProject(projectsDir, W.PID, { docs: { mode: 'new', name: 'shop-docs-new', visibility: 'private' } }); } catch { /* the refusal is the previous test's */ }
+  assert.equal(fs.readFileSync(file, 'utf8') === before, true);
 });

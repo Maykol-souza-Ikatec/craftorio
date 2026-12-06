@@ -204,6 +204,7 @@
       "folder": "fronts/build/features/project-wizard/new-project",
       "sources": [
         "fronts/build/views/projects/project-wizard-cli*",
+        "fronts/build/views/projects/project-wizard-docs*",
         "fronts/build/views/projects/project-wizard-folder*",
         "fronts/build/views/projects/project-wizard-new-folder*",
         "fronts/build/views/projects/project-wizard.*",
@@ -238,6 +239,7 @@
       "parent": "project-wizard",
       "folder": "fronts/build/features/project-wizard/review",
       "sources": [
+        "fronts/build/views/projects/project-wizard-docs*",
         "fronts/build/views/projects/project-wizard-review*",
         "fronts/build/views/projects/project-wizard.*",
         "packages/engine/service/areas/project-onboarding*",

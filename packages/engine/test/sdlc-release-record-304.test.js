@@ -14,7 +14,11 @@
 //   { status: 'recorded' | 'skipped' | 'invalid', commit, files }: intent.md (and intent.pt-BR.md) of the item get
 //   `stage: released` and `release: <version>` when every issue the front matter lists is in `issues` or its
 //   Progress row is done and only `issues` leave none pending (the release contains its last issue); else nothing
-//   changes. One commit, DocModel's lint first (as recordStage).
+//   changes. One commit, DocModel's lint first (as recordStage). A Progress row counts as an issue shipped only
+//   when it is done and names the issue in its Step cell (the first column), never in another cell.
+// - machine-steps.js runRecordReleaseStep(step): version and issues from `from`'s output (default `record`),
+//   status `skipped` in a simulated run (nothing written), `invalid` when the released intent fails DocModel's lint.
+// - the approval gate's message shows the release step's result (steps.release.output.message).
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('path');
@@ -144,4 +148,98 @@ test('#304 recordRelease: the release is one commit in the documents repository'
   await recordRelease(r.dir, { item: ITEM, version: '1.4.0', issues: [ISSUE(11), ISSUE(12)], folder: 'intents', branch: 'sdlc-release/demo-run-304' });
   const files = r.git('show', '--name-only', '--format=', 'HEAD').split('\n').map((s) => s.trim()).filter(Boolean).sort();
   assert.deepEqual([r.git('rev-list', '--count', `${before}..HEAD`), files.includes(`intents/${ITEM}/intent.md`)], ['1', true]);
+});
+
+// ---- an issue shipped earlier: the plan's Progress (review of #304) ---------------------------------------
+
+// plan.md with a Progress table (Step | Status | Run | Commit / PR), committed in the documents repository
+function withPlan(r, rows) {
+  const table = rows.map(([step, status, run, commit]) => `| ${step} | ${status} | ${run} | ${commit} |`).join('\n');
+  fs.writeFileSync(path.join(r.dir, 'intents', ITEM, 'plan.md'), `${fm({ item: ITEM, stage: 'plan', status: 'accepted', date: '2026-12-03' })}
+# Plan: Demo
+
+## Progress
+
+| Step | Status | Run | Commit / PR |
+|---|---|---|---|
+${table}
+`);
+  r.git('add', '-A');
+  r.git('commit', '-q', '-m', 'plan');
+}
+
+test('#304 recordRelease: an issue outside the release whose Progress row is done counts as shipped', async (t) => {
+  const r = docsRepo(t);
+  withPlan(r, [['1. #12 the importer', 'done', 'cb-run-1', 'abc1234']]);
+  const { recordRelease } = loadRecord();
+  assert.equal(typeof recordRelease, 'function', 'record-docs-step.js exports recordRelease');
+  await recordRelease(r.dir, { item: ITEM, version: '1.4.0', issues: [ISSUE(11)], folder: 'intents', branch: 'sdlc-release/demo-run-304' });
+  assert.equal(String(front(r, 'intent.md').stage), 'released');
+});
+
+test('#304 recordRelease: a done row that cites the issue only outside its Step cell does not ship it', async (t) => {
+  const r = docsRepo(t);
+  // #12 appears only in the Commit / PR cell of a done row about another step: #12 is still to ship
+  withPlan(r, [['1. #11 the reader', 'done', 'cb-run-1', 'abc1234 (see #12)']]);
+  const before = r.head();
+  const { recordRelease } = loadRecord();
+  assert.equal(typeof recordRelease, 'function', 'record-docs-step.js exports recordRelease');
+  await recordRelease(r.dir, { item: ITEM, version: '1.4.0', issues: [ISSUE(11)], folder: 'intents', branch: 'sdlc-release/demo-run-304' });
+  assert.deepEqual([String(front(r, 'intent.md').stage), r.git('rev-list', '--count', `${before}..HEAD`)], ['building', '0']);
+});
+
+// ---- the machine step `type: record_release` (runRecordReleaseStep) ---------------------------------------
+
+function releaseRun(r, { simulated = false, recordOutput = {} } = {}) {
+  const machineActions = require('../engine/machine-actions');
+  const { methods } = require('../engine/run/machine-steps');
+  assert.equal(typeof methods.runRecordReleaseStep, 'function', 'machine-steps.js has runRecordReleaseStep');
+  const events = [];
+  const run = Object.assign(Object.create(methods), {
+    runId: 'run-304', mock: simulated, machine: simulated ? machineActions.simulated() : machineActions.real(),
+    worktree: { repo: r.dir, base: 'main' },
+    ctx: { worktree_dir: r.dir, inputs: { item: ITEM, docs_folder: 'intents' }, steps: { record: { output: { summary: 'Recorded.', file: `intents/${ITEM}/deploy.md`, ...recordOutput } } } },
+    emitEvent: (type, ev) => events.push({ type, ...ev }),
+  });
+  return { run, events, step: (s = {}) => methods.runRecordReleaseStep.call(run, { id: 'release', type: 'record_release', from: 'record', ...s }) };
+}
+
+test('#304 the record_release step takes the version and the issues from the record step\'s output', async (t) => {
+  const r = docsRepo(t);
+  const { step } = releaseRun(r, { recordOutput: { version: '1.4.0', issues: [11, 12] } });
+  const out = await step();
+  const f = front(r, 'intent.md');
+  assert.deepEqual([out.status, String(f.stage), String(f.release).replace(/^["']|["']$/g, '')], ['recorded', 'released', '1.4.0']);
+});
+
+test('#304 the record_release step writes nothing in a simulated run', async (t) => {
+  const r = docsRepo(t);
+  const before = r.head();
+  const { step } = releaseRun(r, { simulated: true, recordOutput: { version: '1.4.0', issues: [11, 12] } });
+  const out = await step();
+  assert.deepEqual([out.status, String(front(r, 'intent.md').stage), r.git('rev-list', '--count', `${before}..HEAD`)], ['skipped', 'building', '0']);
+});
+
+test('#304 the record_release step answers invalid when the released intent fails DocModel\'s lint, nothing written', async (t) => {
+  // an intent without its required sections: marking it released would commit a document the lint refuses
+  const r = makeRepo(t, { [`intents/${ITEM}/intent.md`]: `${fm({ item: ITEM, stage: 'building', status: 'accepted', date: '2026-12-03', issues: '[o/r#11]' })}\n# Intent: Demo\n` });
+  r.git('config', 'user.name', 't');
+  r.git('config', 'user.email', 't@t');
+  const before = r.head();
+  const { step } = releaseRun(r, { recordOutput: { version: '1.4.0', issues: [11] } });
+  const out = await step();
+  assert.deepEqual([out.status, r.git('rev-list', '--count', `${before}..HEAD`)], ['invalid', '0']);
+});
+
+// ---- the gate shows the release step's result -------------------------------------------------------------
+
+test('#304 sdlc-release\'s approval gate shows the result of the release step', () => {
+  const wf = loadWorkflow(WORKFLOW);
+  const gate = wf.steps.find((s) => s.type === 'human_approval');
+  const MESSAGE = `${ITEM} is released in 1.4.0: 2 file(s).`;
+  const shown = render(String(gate.message || ''), { ...ctx(), steps: {
+    record: { output: { summary: 'Recorded the deploy.', file: `docs/work/${ITEM}/deploy.md`, files: [`docs/work/${ITEM}/deploy.md`] } },
+    release: { output: { kind: 'record_release', status: 'recorded', version: '1.4.0', message: MESSAGE } },
+  } });
+  assert.equal(shown.includes(MESSAGE), true, shown);
 });
