@@ -26,8 +26,11 @@ Feature: Project mockups in Plan & Design
   # live link waiting for the security review (#837), the Phone frame and a new variant (#835), then the review
   # with its cost estimate first (#836). #343: the slim header (name, variant, version, one health pill), the
   # toolbar over the canvas and the bottom bar; Share sits in the More menu, disabled with its reason; the review
-  # is the bottom bar's next step.
-  @issue-625 @issue-835 @issue-836 @issue-837 @issue-343
+  # is the bottom bar's next step. #344: the designer is a drawer, closed by default; a clicked element shows the
+  # floating selection bar, whose Ask the designer opens the drawer (with the cost of a turn and of the mockup so
+  # far, no longer a header line); the drawer is closed again before the review (an open drawer's next step is
+  # sending to the designer, design frame Cd).
+  @issue-625 @issue-835 @issue-836 @issue-837 @issue-343 @issue-344
   Scenario: The mockup editor puts a clicked element in the chat, waits for the security review to share, keeps a new variant and reviews the screen after its cost estimate
     Given the app is open
     And the project has the mockup "Orders dashboard" with a button "Export"
@@ -36,9 +39,16 @@ Feature: Project mockups in Plan & Design
     Then the mockup editor window shows the canvas
     And the mockup editor shows the slim header with only "Orders dashboard", its variant, its version and its health pill, the toolbar and the bottom bar
     And the mockup editor's "bottom bar" offers "Ask the designer, Versions, Kit, More"
+    And the designer drawer is closed
     And the mockup editor's "Share" is unavailable and says "security review"
     When I click "Export" on the mockup's canvas
-    Then the designer chat shows a selection chip for "Export"
+    Then the mockup editor's "selection bar" offers "Ask the designer, Link to a screen, Promote to the kit"
+    And the designer drawer is closed
+    When I choose "Ask the designer" in the mockup editor's "selection bar"
+    Then the designer drawer is open and shows the cost of each turn and of this mockup so far
+    And the designer chat shows a selection chip for "Export"
+    When I choose "Close" in the mockup editor's "designer drawer"
+    Then the designer drawer is closed
     When I switch the mockup editor's frame to "Phone"
     Then the mockup's canvas is 390 pixels wide
     When I create the variant "bold" of the mockup
@@ -84,15 +94,19 @@ Feature: Project mockups in Plan & Design
     And I show it on the "Light" background at the "768" width
     Then the Kit tab's stage shows the component "768" wide on the "light" background
 
-  # #343: Compare is reached from the bottom bar's Versions
-  @issue-835 @issue-343
+  # #343: Compare is reached from the bottom bar's Versions. #344: Versions opens the versions and variants as a
+  # strip in a bottom drawer, Compare is a mode of that strip.
+  @issue-835 @issue-343 @issue-344
   Scenario: Comparing the two latest versions shows them side by side with the changed nodes highlighted
     Given the app is open
     And the project has the mockup "Orders dashboard" with a button "Export"
     And the mockup "Orders dashboard" has a newer version where the button reads "Download"
     When I open "Mockups" in the sidebar
     And I open the mockup "Orders dashboard" in its editor window
-    And I compare the two latest versions of the mockup
+    And I choose "Versions" in the mockup editor's "bottom bar"
+    Then the mockup editor shows the versions strip at the bottom with "v2" and "v1"
+    And the mockup editor's "versions strip" offers "Compare"
+    When I compare the two latest versions of the mockup
     Then the comparison shows the version with "Export" beside the version with "Download"
     And the comparison highlights the changed nodes
 
@@ -197,6 +211,42 @@ Feature: Project mockups in Plan & Design
     When I open "Mockups" in the sidebar
     Then the Mockups gallery card of "Orders dashboard" shows "Failed" with "Try again"
     And the Mockups gallery card of "Orders dashboard" does not show "Drawing…"
+
+  # #344 the designer's moments on a screen that already has a version (a new path: a turn still drawing, then a
+  # failed turn; #192 above is the first version). The simulated designer is slowed or made to fail by the E2E
+  # hooks CRAFTORIO_E2E_DESIGNER_DELAY_MS / CRAFTORIO_E2E_DESIGNER_FAIL (simulation only, see the steps file).
+  # Requests sent while it draws wait in the drawer's queue and go to the designer together, in one turn, once the
+  # version on its way is drawn (by the bottom bar's next step "Send 2 requests…" of design frame Cd, or on their own).
+  @issue-344
+  Scenario: While the designer draws the next version the canvas keeps the current one, and requests sent meanwhile wait in a queue and go together afterwards
+    Given the app is open with a designer that takes 20 seconds per turn
+    And the project has the mockup "Orders dashboard" with a button "Export"
+    When I open "Mockups" in the sidebar
+    And I open the mockup "Orders dashboard" in its editor window
+    And I choose "Ask the designer" in the mockup editor's "bottom bar"
+    Then the designer drawer is open and shows the cost of each turn and of this mockup so far
+    When I send "Make the Export button green" in the designer chat
+    Then the designer drawer says "Drawing v2", how long it has taken and how long it usually takes
+    And the mockup's canvas still shows v1 with the chip "v2 on its way"
+    When I send "Add a Print button" in the designer chat
+    And I send "Move the title to the left" in the designer chat
+    Then the designer drawer's queue holds "Add a Print button" and "Move the title to the left"
+    And the mockup editor shows v2 on the canvas
+    And the designer gets "Add a Print button" and "Move the title to the left" together in one request
+
+  @issue-344
+  Scenario: When the designer fails to draw the next version the editor says what failed, keeps the current version and offers Try again
+    Given the app is open with a designer whose first turn fails
+    And the project has the mockup "Orders dashboard" with a button "Export"
+    When I open "Mockups" in the sidebar
+    And I open the mockup "Orders dashboard" in its editor window
+    And I choose "Ask the designer" in the mockup editor's "bottom bar"
+    And I send "Make the Export button green" in the designer chat
+    Then the designer drawer says the designer could not draw v2 and why
+    And the mockup's canvas still shows v1 with the chip "v2 failed · v1 kept"
+    And the mockup editor's next step is "Try again"
+    When I choose "Try again" in the mockup editor
+    Then the mockup editor shows v2 on the canvas
 
   # #194: the New mockup dialog chooses the designer's provider and model (window.ChatModels), Claude Code /
   # Fable 5.2 by default and recommended for mockups; the estimate follows the chosen model; the choice is

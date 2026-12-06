@@ -130,7 +130,8 @@ Then('the mockup editor window shows the canvas', async ({ e2e }) => {
   const win = mockupWindow(e2e);
   await expect(win.getByTestId('mockup-editor')).toBeVisible();
   await expect(win.getByTestId('mockup-canvas')).toBeVisible();
-  await expect(win.getByTestId('mockup-chat')).toBeVisible();
+  // #344 the designer chat is in a drawer, closed by default: the bottom bar's Ask the designer opens it
+  await expect(win.getByTestId('mockups-bottom-bar')).toBeVisible();
 });
 
 When('I click {string} on the mockup\'s canvas', async ({ e2e }, text) => {
@@ -297,14 +298,15 @@ Given('the mockup {string} has a newer version where the button reads {string}',
 
 When('I compare the two latest versions of the mockup', async ({ e2e }) => {
   const win = mockupWindow(e2e);
-  const open = win.getByTestId('mockup-compare-open');
-  // #343 Compare is reached from the bottom bar's Versions
+  // #343 Compare is reached from the bottom bar's Versions; #344 it is a mode of the versions strip (a toggle)
+  const open = win.getByTestId('mockups-versions-strip').getByTestId('mockup-compare-open');
   await expect(win.getByTestId('mockups-bottom-bar')).toBeVisible({ timeout: LOAD_TIMEOUT });
   if (!(await open.isVisible())) await bottomBarButton(win, 'Versions').click();
   await expect(open).toBeVisible({ timeout: LOAD_TIMEOUT });
   await expect(open).toBeEnabled();
   await open.click();
   await expect(win.getByTestId('mockup-compare')).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(open).toHaveAttribute('aria-pressed', 'true');
 });
 
 Then('the comparison shows the version with {string} beside the version with {string}', async ({ e2e }, before, after) => {
@@ -354,6 +356,8 @@ const EDITOR_ACTIONS = {
   Freeze: nextStep,
   'Prepare issues': nextStep,
   'Start a development run': nextStep,
+  // #344 after a failed designer turn the next step is Try again (the previous version kept)
+  'Try again': nextStep,
   'Recreate from the running app': (win) => win.getByTestId('mockup-recreate-from-app'),
 };
 const CONFIRM = /^(review|run the review|confirm|continue|start)\b/i;
@@ -754,6 +758,7 @@ Then('the mockup editor shows {string} instead of the canvas', async ({ e2e }, t
 });
 
 Then('the designer chat cannot be written in', async ({ e2e }) => {
+  await openDesignerDrawer(mockupWindow(e2e));
   const chat = mockupWindow(e2e).getByTestId('mockup-chat');
   await expect(chat).toBeVisible({ timeout: LOAD_TIMEOUT });
   const fields = chat.getByRole('textbox');
@@ -867,6 +872,7 @@ Then('the New mockup dialog offers {string} disabled because it is not installed
 });
 
 Then('the designer chat\'s model is {string}', async ({ e2e }, model) => {
+  await openDesignerDrawer(mockupWindow(e2e));
   const select = mockupWindow(e2e).getByTestId('mockup-chat').getByTestId('mockups-chat-model');
   await expect(select).toBeVisible({ timeout: LOAD_TIMEOUT });
   await expectSelected(select, model, 'chat model');
@@ -917,7 +923,8 @@ Then('the mockup editor fills the page instead of the gallery', async ({ e2e }) 
   await expect(shown).toBeVisible();
   await expect(shown.getByTestId('mockup-editor')).toBeVisible();
   await expect(shown.getByTestId('mockup-canvas')).toBeVisible();
-  await expect(shown.getByTestId('mockup-chat')).toBeVisible();
+  // #344 the designer chat is in a drawer, closed by default: the bottom bar's Ask the designer opens it
+  await expect(shown.getByTestId('mockups-bottom-bar')).toBeVisible();
   // inside the page: the browser has no other window
   expect(e2e.app.windows().filter((w) => !w.isClosed())).toHaveLength(1);
   // full screen: it covers (almost) the whole viewport, and the gallery is not shown beside it
@@ -938,6 +945,7 @@ Then('the mockup\'s canvas shows {string} served by the engine', async ({ e2e },
 });
 
 When('I send {string} in the designer chat', async ({ e2e }, message) => {
+  await openDesignerDrawer(mockupWindow(e2e));
   const chat = mockupWindow(e2e).getByTestId('mockup-chat');
   const input = chat.getByTestId('agent-chat-input');
   await expect(input).toBeEditable({ timeout: LOAD_TIMEOUT });
@@ -1072,17 +1080,26 @@ Then('the mockup editor shows the slim header with only {string}, its variant, i
   await expect(win.getByTestId('mockups-focus-exit').filter({ visible: true })).toHaveCount(0);
 });
 
+// a place of the editor holding controls (#344: the selection bar, the designer drawer, the versions strip)
+const EDITOR_PLACES = {
+  toolbar: async (win) => win.getByTestId('mockups-toolbar'),
+  'bottom bar': async (win) => win.getByTestId('mockups-bottom-bar'),
+  'More menu': (win) => openMoreMenu(win),
+  'selection bar': async (win) => win.getByTestId('mockups-selection-bar'),
+  'designer drawer': async (win) => win.getByTestId('mockups-designer-drawer'),
+  'versions strip': async (win) => win.getByTestId('mockups-versions-strip'),
+};
+async function editorPlace(win, place) {
+  expect(Boolean(EDITOR_PLACES[place]), `the mockup editor has a "${place}" (one of ${Object.keys(EDITOR_PLACES).join(', ')})`).toBe(true);
+  await expect(win.getByTestId('mockup-editor')).toBeVisible({ timeout: LOAD_TIMEOUT });
+  const scope = await EDITOR_PLACES[place](win);
+  await expect(scope).toBeVisible({ timeout: LOAD_TIMEOUT });
+  return scope;
+}
+
 Then('the mockup editor\'s {string} offers {string}', async ({ e2e }, place, list) => {
   const win = mockupWindow(e2e);
-  const PLACES = {
-    toolbar: async () => win.getByTestId('mockups-toolbar'),
-    'bottom bar': async () => win.getByTestId('mockups-bottom-bar'),
-    'More menu': () => openMoreMenu(win),
-  };
-  expect(Boolean(PLACES[place]), `the mockup editor has a "${place}" (one of ${Object.keys(PLACES).join(', ')})`).toBe(true);
-  await expect(win.getByTestId('mockup-editor')).toBeVisible({ timeout: LOAD_TIMEOUT });
-  const scope = await PLACES[place]();
-  await expect(scope).toBeVisible({ timeout: LOAD_TIMEOUT });
+  const scope = await editorPlace(win, place);
   for (const label of list.split(',').map((s) => s.trim()).filter(Boolean)) {
     const control = controlIn(scope, label);
     await expect(control, `the ${place} offers "${label}"`).toBeVisible({ timeout: LOAD_TIMEOUT });
@@ -1219,4 +1236,177 @@ Then('the mockup editor\'s next step is {string}', async ({ e2e }, label) => {
   // the one filled button of the bar, and never repeated elsewhere in the editor
   expect(await bar.evaluate((el) => [...el.querySelectorAll('button.primary, [role="button"].primary')].filter((b) => b.offsetParent !== null).map((b) => b.dataset.testid)), 'the next step is the one filled button').toEqual(['mockups-next-step']);
   await expect(win.getByRole('button', { name: nameRe(label) }).filter({ visible: true })).toHaveCount(1);
+});
+
+// ---- #344 the designer as a drawer: its moments (drawing, failed), its queue, the versions strip ----------------
+// The developer adds these data-testids (in the editor, mockup-editor):
+//   mockups-designer-drawer   the designer's bottom drawer (right above the bottom bar, the editor's width), closed
+//                             by default; opened by the bottom bar's "Ask the designer" (aria-expanded on it) or by
+//                             the selection bar's; it holds the designer chat (mockup-chat) and a "Close" button
+//   mockups-designer-cost     in the drawer, the discreet cost line: each turn's estimate and this mockup's total so
+//                             far (mockups.chat_cost: "Each turn $0.05–$0.45 · this mockup so far $0.82"); no cost
+//                             in the header any more
+//   mockups-designer-moment   in the drawer, the moment line (role=status; role=alert when failed): "Drawing v<n> ·
+//                             <elapsed> · usually takes ~<usual>" while a turn draws; after a failed turn what failed
+//                             in words ("The designer could not draw v<n>: <the error>. v<n-1> stays on the canvas.")
+//   mockups-designer-queue    in the drawer, the requests sent while the designer draws ("In the queue · 2 requests",
+//                             one row each with a remove button); they go to the designer together, in one turn, once
+//                             the version on its way is drawn: on their own, or by the bottom bar's next step "Send 2
+//                             requests…" (design frame Cd). The chat (agent-chat-input / agent-chat-send) stays
+//                             writable while the designer draws: sending then queues
+//   mockups-version-chip      on the canvas (inside mockups-canvas), the version chip: "v<n> on its way · you are
+//                             seeing v<n-1>" while the designer draws (the canvas keeps the previous version, no
+//                             loader), "v<n> failed · v<n-1> kept" after a failed turn
+//   mockups-selection-bar     the floating bar a clicked element shows: Ask the designer, Link to a screen, Promote to
+//                             the kit (icon buttons); clicking an element no longer opens the drawer on its own
+//   mockups-versions-strip    the bottom drawer the bottom bar's Versions opens (right above the bottom bar, the
+//                             editor's width; the side panel's mockups-versions-panel is gone): the versions (and
+//                             variants) as a row of cards, mockups-version each ("v2 current", "v1" with Restore),
+//                             and Compare (mockup-compare-open, a toggle: aria-pressed, "Close compare" while on)
+// After a failed turn the bottom bar's next step is "Try again" (mockups-next-step), never a second button.
+// E2E HOOKS THE DEVELOPER MUST ADD, read only when CRAFTORIO_SIMULATION_ONLY=1, in the simulated designer turn
+// (packages/engine/fronts/plan/domains/mockup-designer.js simulatedTurn / designerTurn):
+//   CRAFTORIO_E2E_DESIGNER_DELAY_MS=<ms>  each simulated designer turn waits that long before it answers
+//   CRAFTORIO_E2E_DESIGNER_FAIL=<n>       the first <n> simulated designer turns of the app's life throw "The
+//                                         simulated designer failed (e2e): the model answered no html"; the turns
+//                                         after them answer as usual (so Try again draws the version)
+
+const drawer = (win) => win.getByTestId('mockups-designer-drawer');
+const moment = (win) => drawer(win).getByTestId('mockups-designer-moment');
+const versionChip = (win) => win.getByTestId('mockups-canvas').getByTestId('mockups-version-chip');
+
+// the drawer open, through the bottom bar's Ask the designer when it is closed (the chat lives in it)
+async function openDesignerDrawer(win) {
+  await expect(win.getByTestId('mockup-editor')).toBeVisible({ timeout: LOAD_TIMEOUT });
+  if (await win.getByTestId('mockup-chat').isVisible()) return;
+  await bottomBarButton(win, 'Ask the designer').click();
+  await expect(drawer(win)).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(drawer(win).getByTestId('mockup-chat')).toBeVisible();
+}
+
+// the version the header shows ("v2 · 9dd465c")
+const headerVersion = (win, n) => expect(win.getByTestId('mockups-header')).toContainText(new RegExp(`\\bv${n}\\b`), { timeout: DESIGNER_TIMEOUT });
+
+// a bottom drawer: right above the bottom bar, as wide as most of the editor
+async function expectBottomDrawer(win, box, what) {
+  const d = await box.boundingBox();
+  const bar = await win.getByTestId('mockups-bottom-bar').boundingBox();
+  const vw = await win.evaluate(() => window.innerWidth);
+  expect(d && bar, `the ${what} and the bottom bar are drawn`).toBeTruthy();
+  expect(d.y + d.height, `the ${what} sits right above the bottom bar`).toBeLessThanOrEqual(bar.y + 2);
+  expect(d.width, `the ${what} spans the editor`).toBeGreaterThanOrEqual(vw * 0.6);
+}
+
+Given('the app is open with a designer that takes {int} seconds per turn', async ({ e2e }, seconds) => {
+  await e2e.open({ env: { CRAFTORIO_E2E_DESIGNER_DELAY_MS: String(seconds * 1000) } });
+});
+
+Given('the app is open with a designer whose first turn fails', async ({ e2e }) => {
+  await e2e.open({ env: { CRAFTORIO_E2E_DESIGNER_FAIL: '1' } });
+});
+
+When('I choose {string} in the mockup editor\'s {string}', async ({ e2e }, label, place) => {
+  const scope = await editorPlace(mockupWindow(e2e), place);
+  const control = controlIn(scope, label);
+  await expect(control, `the ${place} offers "${label}"`).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(control).toBeEnabled();
+  await control.click();
+});
+
+Then('the designer drawer is closed', async ({ e2e }) => {
+  const win = mockupWindow(e2e);
+  await expect(win.getByTestId('mockup-editor')).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(drawer(win)).toBeHidden({ timeout: LOAD_TIMEOUT });
+  await expect(win.getByTestId('mockup-chat')).toBeHidden();
+  await expect(bottomBarButton(win, 'Ask the designer')).toHaveAttribute('aria-expanded', 'false');
+});
+
+Then('the designer drawer is open and shows the cost of each turn and of this mockup so far', async ({ e2e }) => {
+  const win = mockupWindow(e2e);
+  const box = drawer(win);
+  await expect(box).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(box.getByTestId('mockup-chat')).toBeVisible();
+  await expect(bottomBarButton(win, 'Ask the designer')).toHaveAttribute('aria-expanded', 'true');
+  await expectBottomDrawer(win, box, 'designer drawer');
+  // the cost, discreetly in the drawer: a turn's estimate and the mockup's total so far, not in the header
+  const cost = box.getByTestId('mockups-designer-cost');
+  await expect(cost).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(cost).toContainText(/each turn/i);
+  await expect(cost).toContainText(/so far/i);
+  await expect(cost).toContainText(/\$\s?\d/);
+  await expect(win.getByTestId('mockups-header')).not.toContainText(/so far|\$\s?\d/i);
+});
+
+Then('the designer drawer says {string}, how long it has taken and how long it usually takes', async ({ e2e }, text) => {
+  const line = moment(mockupWindow(e2e));
+  await expect(line).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(line).toContainText(looseText(text), { timeout: LOAD_TIMEOUT });
+  await expect(line).toContainText(/\b\d+\s*(s|sec|min)\b/i);
+  await expect(line).toContainText(/usually takes\s*~\s*\d/i);
+});
+
+Then('the mockup\'s canvas still shows v{int} with the chip {string}', async ({ e2e }, n, text) => {
+  const win = mockupWindow(e2e);
+  // the previous version stays on the canvas: no loader in its place
+  await expect(win.getByTestId('mockup-canvas')).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(win.getByTestId('mockup-designer-loader')).toBeHidden();
+  const chip = versionChip(win);
+  await expect(chip).toBeVisible({ timeout: DESIGNER_TIMEOUT });
+  await expect(chip).toContainText(looseText(text));
+  await headerVersion(win, n);
+});
+
+Then('the designer drawer\'s queue holds {string} and {string}', async ({ e2e }, first, second) => {
+  const queue = drawer(mockupWindow(e2e)).getByTestId('mockups-designer-queue');
+  await expect(queue).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(queue).toContainText(/queue/i);
+  await expect(queue).toContainText(first);
+  await expect(queue).toContainText(second);
+});
+
+Then('the mockup editor shows v{int} on the canvas', async ({ e2e }, n) => {
+  const win = mockupWindow(e2e);
+  await headerVersion(win, n);
+  await expect(win.getByTestId('mockup-canvas')).toBeVisible();
+  await expect(win.getByTestId('mockup-designer-loader')).toBeHidden();
+  // no chip saying this version is still on its way or failed (the next one may already be on its way)
+  const chips = versionChip(win).filter({ hasText: new RegExp(`\\bv${n}\\s+(on its way|failed)`, 'i') });
+  await expect(chips).toHaveCount(0, { timeout: LOAD_TIMEOUT });
+});
+
+Then('the designer gets {string} and {string} together in one request', async ({ e2e }, first, second) => {
+  const win = mockupWindow(e2e);
+  // the queue goes on its own, or by the next step that sends it (design frame Cd: "Send 2 requests…")
+  const send = win.getByTestId('mockups-bottom-bar').getByTestId('mockups-next-step').filter({ hasText: /^\s*send\b.*\b(queue|requests?)\b/i });
+  await expect.poll(async () => (await send.isVisible()) || (await drawer(win).getByTestId('mockups-designer-queue').isHidden()),
+    { timeout: DESIGNER_TIMEOUT, message: 'the queue is sent, or offered to send' }).toBe(true);
+  if (await send.isVisible()) await send.click();
+  // one turn: the simulated designer's one reply quotes both requests ("Simulated designer: noted "…"")
+  const replies = win.getByTestId('mockup-chat').getByTestId('agent-chat-message').and(win.locator('[data-role="agent"]'));
+  await expect(replies.filter({ hasText: first }).filter({ hasText: second })).toHaveCount(1, { timeout: DESIGNER_TIMEOUT });
+  await expect(drawer(win).getByTestId('mockups-designer-queue')).toBeHidden({ timeout: DESIGNER_TIMEOUT });
+});
+
+Then('the designer drawer says the designer could not draw v{int} and why', async ({ e2e }, n) => {
+  const line = moment(mockupWindow(e2e));
+  await expect(line).toBeVisible({ timeout: DESIGNER_TIMEOUT });
+  await expect(line).toContainText(new RegExp(`could not draw v${n}\\b`, 'i'), { timeout: DESIGNER_TIMEOUT });
+  // in words: the error of the simulated turn (CRAFTORIO_E2E_DESIGNER_FAIL), and the version kept
+  await expect(line).toContainText(/simulated designer failed/i);
+  await expect(line).toContainText(new RegExp(`\\bv${n - 1}\\b`));
+});
+
+Then('the mockup editor shows the versions strip at the bottom with {string} and {string}', async ({ e2e }, newer, older) => {
+  const win = mockupWindow(e2e);
+  const strip = win.getByTestId('mockups-versions-strip');
+  await expect(strip).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expectBottomDrawer(win, strip, 'versions strip');
+  // its versions side by side, in a row
+  const versionCard = (label) => strip.getByTestId('mockups-version').filter({ hasText: new RegExp(`\\b${escapeRe(label)}\\b`) }).first();
+  await expect(versionCard(newer)).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(versionCard(older)).toBeVisible();
+  const a = await versionCard(newer).boundingBox();
+  const b = await versionCard(older).boundingBox();
+  expect(a && b, 'both versions are drawn').toBeTruthy();
+  expect(Math.abs(a.y - b.y), 'the versions are side by side in a row').toBeLessThan(Math.max(a.height, b.height) / 2);
 });

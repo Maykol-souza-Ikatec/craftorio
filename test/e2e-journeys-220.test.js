@@ -68,7 +68,7 @@ const TODAY = {
   'plan/discovery': { scenarios: 18, stepDefinitions: 73 },
   'plan/documents': { scenarios: 17, stepDefinitions: 95 }, // #325, #326: the editor redesign's new steps (90, 2026-12-06); #327: the open decisions' option cards, a new path (a draft with open decisions): 1 scenario, 5 new phrases
   'plan/inbox': { scenarios: 6, stepDefinitions: 24 },
-  'plan/mockups': { scenarios: 23, stepDefinitions: 91 }, // #343: the canvas shell's fit / zoom / pan / focus scenario: 11 new phrases, 1 removed
+  'plan/mockups': { scenarios: 23, stepDefinitions: 103 }, // #343: the canvas shell's fit / zoom / pan / focus scenario: 11 new phrases, 1 removed; #344: the designer drawer, its drawing / queue / failed moments and the versions strip: 12 new phrases
   'shell/language': { scenarios: 42, stepDefinitions: 145 },
   'shell/setup-and-clis': { scenarios: 15, stepDefinitions: 70 },
   'shell/shell-and-home': { scenarios: 30, stepDefinitions: 128 },
