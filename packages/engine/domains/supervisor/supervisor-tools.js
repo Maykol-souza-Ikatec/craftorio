@@ -86,7 +86,10 @@ const shortType = (step) => (step.type === 'human_approval' ? { ...step, type: '
 // A step's only next step reads as its id, `"next":"end"` (#303: the documents-repository inputs and sdlc-test's
 // push steps pushed the list over MAX_CHARS again): most steps go one way; a step with several keeps the list.
 const oneNext = (step) => (Array.isArray(step.next) && step.next.length === 1 ? { ...step, next: step.next[0] } : step);
-const compactSteps = (steps) => Object.fromEntries((steps || []).map((s, i) => { const { id, ...rest } = oneNext(shortType(compactStep(s))); return [stepKey(id, i), rest]; }));
+// Nor a `next` that only names the following step, or `end` after the last one (#303): a step with no `next` goes
+// there, as the engine runs it (packages/engine/engine/run/transitions.js, a step with no transitions).
+const sequentialNext = (step, following) => (step.next === (following?.id ?? 'end') ? (({ next, ...rest }) => rest)(step) : step);
+const compactSteps = (steps) => Object.fromEntries((steps || []).map((s, i) => { const { id, ...rest } = sequentialNext(oneNext(shortType(compactStep(s))), steps[i + 1]); return [stepKey(id, i), rest]; }));
 // Drops an input's `required: false` and `default: ""` (#277: the issue_type input pushed the list over MAX_CHARS
 // again): an absent field reads the same (packages/engine/engine/run/setup.js checks `def.required`).
 // Nor its `type: string` (#284: deps.yaml pushed the list over MAX_CHARS again): an input with no type reads as a

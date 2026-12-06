@@ -68,7 +68,7 @@ inputs:
     group: Project
     type: string
     default: ""
-    description: A separate documents repository (absolute folder), set from the project's settings; empty, the project's own repository.
+    description: A separate documents repository (absolute folder) from the project's settings; empty, the project's own.
   # #303 empty reads as docs/work everywhere (docs-location.js, the mockups filter): no default here, so
   # list_workflows stays under the supervisor's MAX_CHARS
   docs_folder:
@@ -78,7 +78,7 @@ inputs:
     group: Project
     type: string
     default: ""
-    description: The folder of the work items, relative to the documents repository; empty, docs/work.
+    description: The work items' folder in the documents repository; empty, docs/work.
   repo_path:
     label: "Repository"
     type: string

@@ -82,7 +82,7 @@ inputs:
     help_key: workflow_texts.sdlc_record_docs_repo_desc
     type: string
     default: ""
-    description: A separate documents repository (absolute folder), set from the project's settings; empty, the project's own repository.
+    description: A separate documents repository (absolute folder) from the project's settings; empty, the project's own.
   docs_folder:
     label: "Documents folder"
     label_key: workflow_texts.sdlc_record_docs_folder_label
@@ -90,7 +90,7 @@ inputs:
     type: string
     # #303 empty reads as docs/work (no default: list_workflows stays under the supervisor's MAX_CHARS)
     default: ""
-    description: The folder of the work items, relative to the documents repository; empty, docs/work.
+    description: The work items' folder in the documents repository; empty, docs/work.
   project_path:
     label: "Project folder"
     type: string

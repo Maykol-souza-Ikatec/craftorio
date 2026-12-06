@@ -33,7 +33,7 @@ kind: Workflow
 metadata:
   name: sdlc-test
   version: 0.2.0
-  description: Closes the Test stage of a built work item (full suite with coverage, full E2E with @visual, screens against the mockups, evals) at the code owner's gate, recorded in the item's test.md (docs/work/<item>/ or the documents repository's folder).
+  description: Closes a built work item's Test stage (suite with coverage, E2E with @visual, screens against the mockups, evals) at the code owner's gate, in its test.md.
   tags: [sdlc, documents, test]
   category: plan
 
@@ -98,7 +98,7 @@ inputs:
     help_key: workflow_texts.sdlc_record_docs_repo_desc
     type: string
     default: ""
-    description: A separate documents repository (absolute folder), set from the project's settings; empty, the project's own repository.
+    description: A separate documents repository (absolute folder) from the project's settings; empty, the project's own.
   docs_folder:
     label: "Documents folder"
     label_key: workflow_texts.sdlc_record_docs_folder_label
@@ -106,14 +106,14 @@ inputs:
     type: string
     # #303 empty reads as docs/work (no default: list_workflows stays under the supervisor's MAX_CHARS)
     default: ""
-    description: The folder of the work items, relative to the documents repository; empty, docs/work.
+    description: The work items' folder in the documents repository; empty, docs/work.
   docs_branch:
     label: "Documents branch"
     label_key: workflow_texts.sdlc_record_docs_branch_label
     help_key: workflow_texts.sdlc_record_docs_branch_desc
     type: string
     default: ""
-    description: The documents repository's base branch (its default branch); empty, the base branch above.
+    description: The documents repository's base branch; empty, the base branch above.
   docs_push:
     label: "Push the documents"
     label_key: workflow_texts.sdlc_record_docs_push_label
@@ -123,7 +123,7 @@ inputs:
     enum: ["yes", "no"]
     default: "no"
     options: { "yes": "Push the documents", "no": "Keep them local" }
-    description: Push the separate documents repository's base after the record (Project Settings › Documents › Commit and push automatically); never the product repository.
+    description: Push the separate documents repository's base after the record (Project Settings › Documents); never the product repository.
 
 # -----------------------------------------------------------------------------
 providers:
