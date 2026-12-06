@@ -20,6 +20,8 @@
 
 const fs = require('fs');
 const path = require('path');
+const github = require('@craftorio/shared/platforms/github');
+const gitlab = require('@craftorio/shared/platforms/gitlab');
 const {
   BASE_BRANCHES,
   ciFiles,
@@ -149,7 +151,7 @@ async function analyzeReleaseProcess(folder, { tags } = {}) {
   const hasRc = names.some((n) => RC_TAG.test(n));
   const changelogFile = CHANGELOG_FILES.find((f) => exists(path.join(folder, f))) || null;
   const pieces = {
-    ci: gh ? 'github' : gl ? 'gitlab' : null,
+    ci: gh ? github.id : gl ? gitlab.id : null,
     ciOnTag,
     versioning,
     changelog: versioning !== 'manual' ? versioning : changelogFile,
