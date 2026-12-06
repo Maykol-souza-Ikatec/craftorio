@@ -106,6 +106,27 @@ test('#331 placePlanIssues: the intent\'s existing epic takes the issues, no new
   assert.equal(calls.filter((c) => c.join(' ').includes('sub_issues') && c.includes('POST')).length, 3);
 });
 
+test('#331 placePlanIssues: no issue filed does nothing: no epic, no platform call, the roadmap untouched', async (t) => {
+  const dir = tmp(t, 'signoff-roadmap-');
+  const { res, calls } = await place(t, { roadmapDir: dir, stage: 'new', issues: [] });
+  assert.deepEqual({ epic: res.epic, linked: [...res.linked], stage: res.stage }, { epic: null, linked: [], stage: null });
+  assert.equal(calls.length, 0);
+  assert.deepEqual(fs.readdirSync(dir), []);
+});
+
+test('#331 placePlanIssues: a sub-issue link failing after the new epic was created carries the epic in the error', async (t) => {
+  const dir = tmp(t, 'signoff-roadmap-');
+  const gh = fakeGh();
+  const exec = async (cli, args) => {
+    if (args.join(' ').includes('sub_issues')) throw new Error('gh: HTTP 502');
+    return gh.exec(cli, args);
+  };
+  const err = await place(t, { roadmapDir: dir, stage: 'new', exec }).then(() => null, (e) => e);
+  assert.equal(err === null, false, 'the failure is reported');
+  assert.match(String(err.message), /502/);
+  assert.equal(err.epic?.number, 99, 'a retry must not create a second epic');
+});
+
 // ---- Roadmap stage -------------------------------------------------------------------------------------
 
 test('#331 placePlanIssues: "new stage" adds a stage with the issues after the existing ones, nothing starts', async (t) => {

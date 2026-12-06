@@ -65,6 +65,30 @@ function load(lang = 'en') {
 
 test.afterEach(() => require('@craftorio/shared/i18n').setLanguage('en'));
 
+// ---- the plan's issues read from plan.md (steps) ------------------------------------------------------
+
+const PLAN = [
+  '# Plan', '', '## Order of work', '', '1. Summary calculations.', '2. Screen and menu entry', '3. Docs and version', '',
+  '## Progress', '', '| Step | Status |', '|---|---|', '| 1. Summary calculations | done |', '| 2. Screen and menu entry | planned |', '',
+].join('\n');
+const PLAN_PT = ['# Plano', '', '## Ordem do trabalho', '', '1. Contas do resumo', '2. Tela e item do menu', '3. Documentação e versão', ''].join('\n');
+
+test('#331 steps: one issue per step of the order of work, titled "<item>: <step>" in both languages', () => {
+  const { steps } = load();
+  const out = steps({ source: PLAN, translation: PLAN_PT, title: 'Monthly summary' });
+  assert.deepEqual(Array.from(out, (s) => s.titles.en), ['Monthly summary: Summary calculations', 'Monthly summary: Screen and menu entry', 'Monthly summary: Docs and version']);
+  assert.deepEqual(Array.from(out, (s) => s.titles['pt-BR']), ['Monthly summary: Contas do resumo', 'Monthly summary: Tela e item do menu', 'Monthly summary: Documentação e versão']);
+});
+
+test('#331 steps: a step the plan\'s Progress marks done files no issue and leaves the button\'s count', () => {
+  const { steps, preview } = load();
+  const out = steps({ source: PLAN, translation: PLAN_PT, title: 'Monthly summary' });
+  assert.deepEqual(Array.from(out, (s) => !!s.skip),[true, false, false]);
+  const v = preview({ issues: out, language: 'en', epic: { isNew: true, title: 'Monthly summary' }, stage: 'new', roadmap: { state: 'planned', stages: [] } });
+  assert.equal(v.count, 2);
+  assert.equal(v.acceptLabel, 'Accept the plan, create 2 issues and put them on the roadmap');
+});
+
 const STEPS = [
   { titles: { en: 'Prepare the sample data', 'pt-BR': 'Preparar os dados de exemplo' }, labels: ['enhancement'], skip: 'already done' },
   { titles: { en: 'Summary calculations', 'pt-BR': 'Contas do resumo' }, labels: ['enhancement'] },
