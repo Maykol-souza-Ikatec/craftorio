@@ -26,6 +26,7 @@
       <div class="docs-section-head"><h3>${t('docs.review')}</h3>${score !== undefined ? `<span class="docs-pill done" data-testid="doc-review-score">${t('docs.review_score', { score: esc(score) })}</span>` : ''}</div>
       ${checks.length ? `<ul class="docs-check-list">${checks.map((c) => `
         <li class="docs-check" data-testid="doc-review-check"><span class="docs-check-name" title="${esc(c.name)}">${esc(c.name)}</span>${result(c.result)}</li>`).join('')}</ul>` : ''}
+      ${!canApply && notes.some((n) => !n.queued) ? `<p class="muted small" data-testid="doc-note-apply-why">${t('docs.the_writer_is_not_waiting')}</p>` : ''}
       <ul class="docs-note-list">${notes.map((n, i) => `
         <li class="docs-note${n.severity === 'major' ? ' major' : ''}" data-testid="doc-review-note" data-anchor="${esc(n.anchor)}">
           <div class="docs-note-top"><b class="mono">#${esc(key(n.anchor))}</b><span class="muted small">${t('docs.reviewer')}</span>${n.queued ? `<span class="docs-pill editing" data-testid="doc-note-queued">${t('docs.note_queued')}</span>` : ''}</div>

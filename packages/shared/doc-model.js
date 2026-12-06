@@ -550,6 +550,7 @@
     datedItem,
     decisionCount,
     frontMatter,
+    isDecisionRow,
     isItemName,
     issueRef,
     itemDate,

@@ -197,7 +197,7 @@
     if (!docs.chat) mountChat();
     docs.open = {
       item, doc, data: null, runId: runId || null, creating, base: null, gate: null, changes: [], unreviewed: [], notes: [], checks: [], messages: [], selection: null, problems: [],
-      tab: 'edit', lang: 'en', source: false, mode: 'now', queue: [], pendingNotes: [], changeOpen: null, lastAnchor: null,
+      tab: 'edit', lang: 'en', source: false, mode: 'now', queue: [], pendingNotes: [], changeOpen: null,
       section: 0, reviewed: [],
     };
     $('#docs-list-area').classList.add('hidden');
@@ -436,7 +436,6 @@
       if (docs.open !== o) return { messages: o.messages };
       o.problems = done.problems || [];
       o.selection = null;
-      o.lastAnchor = payload.anchor || null;
       o.changeOpen = null;
       o.messages = [...o.messages, { role: 'agent', text: out.reply || turn.text || '', ts: new Date().toISOString() }];
       o.requesting = false;
@@ -511,7 +510,12 @@
     const o = docs.open;
     if (!o?.gate?.edit) return;
     o.mode = 'now';
-    const start = (q) => Number(String(q.selection?.src || '0').split('-')[0]);
+    // #321 a pt-BR selection's src is the translation's line: order by the source's line (selectionPayload's rule)
+    const start = (q) => {
+      try {
+        return window.DocModel.selectionPayload({ selection: q.selection, source: o.data.source, translation: o.data.translation }).lines.start;
+      } catch { return Number(String(q.selection?.src || '0').split('-')[0]); }
+    };
     const list = [...o.queue].sort((a, b) => start(b) - start(a));
     for (const q of list) {
       if (docs.open !== o || !o.gate?.edit) break;
@@ -639,7 +643,8 @@
     o.notes = o.notes.filter((x) => x !== n);
     if (action === 'edit') {
       o.selection = noteSelection(n);
-      if (docs.chat?.input) docs.chat.input.value = n.text;
+      setDrawer(true); // #325 the text box is in the drawer, closed by default
+      if (docs.chat?.input) { docs.chat.input.value = n.text; docs.chat.input.focus?.(); }
       renderChip();
       if (o.gate && !o.gate.edit && !yesNoGate(o.gate)) await answerGate('revise');
     }
@@ -690,7 +695,8 @@
     if (g?.edit) {
       html = ''; // #325: Send to review is the next step bar's
     } else if (g && DocsPrimary.yesNoGate(g)) {
-      // merge_blocked: the local merge failed, a yes/no gate (try again, stop as failed)
+      // merge_blocked: the local merge failed, a yes/no gate (try again, stop as failed); #322 the bar says why they are off
+      if (wait) note = t('docs.primary_wait_request');
       html = `
         <p class="muted small docs-gate-message" title="${esc(g.message || '')}">${esc(g.message || '')}</p>
         <button type="button" class="btn" data-testid="doc-gate-retry" data-docs-gate="yes"${wait}>${t('docs.retry_the_merge')}</button>
@@ -724,6 +730,7 @@
     const g = o?.gate;
     if (!g || o.answering || o.requesting) return;
     o.answering = true;
+    renderGate(); // #322 its answers off, with the reason, while this one is on its way
     try {
       const yesNo = yesNoGate(g);
       // the SDLC gate: the front matter changes and commits before the run hears accept

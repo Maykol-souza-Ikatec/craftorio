@@ -28,8 +28,10 @@
   function html(md, { doc = 'doc', kicker = '', preview = false, source = false, range = null, changed = [] } = {}) {
     const rows = String(md || '').split('\n');
     const ids = new Map(outline(md || '', doc).map((s) => [s.first.start, s]));
-    const inRange = (b) => !range || (b.start >= range.start && b.end <= range.end);
-    const marks = (b) => `${changed.some((r) => r.start <= b.end && r.end >= b.start) ? ' chg' : ''}${/^\*\*D\d+\./.test(rows[b.start - 1] || '') ? ' dec' : ''}`;
+    // a block belongs to the section its first line is in (an unclosed fence may run past the section's end)
+    const inRange = (b) => !range || (b.start >= range.start && b.start <= range.end);
+    const isDecision = (b) => !!window.DocModel?.isDecisionRow({ fenced: false, text: rows[b.start - 1] || '' });
+    const marks = (b) => `${changed.some((r) => r.start <= b.end && r.end >= b.start) ? ' chg' : ''}${isDecision(b) ? ' dec' : ''}`;
     const body = source ? `<pre class="src">${esc(md || '')}</pre>` : (window.DocModel ? window.DocModel.blocks(md || '') : []).filter(inRange).map((b) => {
       const src = `${b.start}-${b.end}`;
       const sec = ids.get(b.start);

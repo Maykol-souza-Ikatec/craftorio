@@ -137,7 +137,7 @@
           <b class="docs-diff-title" title="${esc(subject)}">v${from} → v${to} · <span class="mono">${esc(file)}</span> · “${esc(subject)}”</b>
           <span class="spacer"></span>
           ${canUndo ? `<button type="button" class="btn sm ghost" data-testid="doc-undo-change" data-docs-undo="${esc(commit)}">${t('docs.undo_this_change')}</button>` : ''}
-          ${unreviewed && canUndo ? `<button type="button" class="btn sm primary" data-testid="doc-mark-reviewed" data-docs-reviewed="${esc(commit)}">${t('docs.mark_reviewed')}</button>` : ''}
+          ${unreviewed && canUndo ? `<button type="button" class="btn sm" data-testid="doc-mark-reviewed" data-docs-reviewed="${esc(commit)}">${t('docs.mark_reviewed')}</button>` : ''}
         </div>
         <div class="docs-diff-page">${pageHtml({ doc, diff })}</div>
         <p class="muted small">${t('docs.only_the_sections_this_request_touched')}</p>
