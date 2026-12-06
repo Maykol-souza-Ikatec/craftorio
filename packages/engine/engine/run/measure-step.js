@@ -2,7 +2,7 @@
 // `type: measure` (#281): the Perf workflow's baseline and after measures, with no agent and no model call.
 // The rendered `command` runs `runs` times (default 5, each within `timeout`, default 10 min; the processes it
 // leaves are swept once after the runs, outside the timing) in the run's checkout, or on the base with
-// `checkout: base` (suiteBase, the baseline), one log each under logs/measure-<step>-<visit>-<i>.log. Each run
+// `checkout: base` (a template: suiteBase, the baseline), one log each under logs/measure-<step>-<visit>-<i>.log. Each run
 // gives the numbers of the JSON line it printed (engine/measure-step.js parseMeasure), or its wall time
 // (`wall_ms`) when it printed none; every measure is summarized (median, spread). With `compare` (a template
 // of the baseline's output, e.g. "{{ steps.baseline.output | to_json }}") the step gates the medians on
@@ -42,7 +42,7 @@ const methods = {
   // Output: { kind: 'measure', status: pass | fail | blocked, round, command, runs, dir, measures, gain_pct,
   // regressions, table, message, reason? } (measures: { <name>: { n, median, min, max, spread } }).
   async runMeasureStep(step, st) {
-    const [command, runsText, compareText, targetText] = [step.command, step.runs, step.compare, step.target].map((v) => (v == null ? '' : render(String(v), this.ctx).trim()));
+    const [command, runsText, compareText, targetText, checkoutText] = [step.command, step.runs, step.compare, step.target, step.checkout].map((v) => (v == null ? '' : render(String(v), this.ctx).trim()));
     const runs = parseRequests(runsText) || DEFAULT_RUNS;
     const base = { kind: 'measure', round: st.visits, command, runs, measures: {}, gain_pct: null, regressions: [], table: '' };
     const finish = (output) => {
@@ -52,12 +52,14 @@ const methods = {
     if (this.machine?.simulated) return finish({ ...base, status: 'pass', simulated: true, message: 'Measure skipped: a simulated run.' });
     const blocked = (reason) => finish({ ...base, status: 'blocked', reason, message: `Measure blocked: ${reason}.` });
     if (!command) return blocked('the step has no measure command');
-    const checkout = step.checkout === 'base' ? await this.suiteBase() : null;
-    if (step.checkout === 'base' && !checkout) return blocked('the base checkout could not be prepared');
-    const dir = checkout?.dir || this.ctx.worktree_dir;
-    if (!dir || !fs.existsSync(dir)) return blocked('the run has no checkout');
+    // checked before anything runs: the baseline catches a bad target before the agents' turns (#281 review)
     const target = parseTarget(targetText);
     if (target.error) return blocked(target.error);
+    if (checkoutText && !['base', 'run'].includes(checkoutText)) return blocked(`checkout "${checkoutText}" is neither base nor run`);
+    const checkout = checkoutText === 'base' ? await this.suiteBase() : null;
+    if (checkoutText === 'base' && !checkout) return blocked('the base checkout could not be prepared');
+    const dir = checkout?.dir || this.ctx.worktree_dir;
+    if (!dir || !fs.existsSync(dir)) return blocked('the run has no checkout');
     // without a timeout runCommand's timer would fire at once (#281 review)
     const timeoutText = step.timeout == null ? '' : render(String(step.timeout), this.ctx).trim();
     const timeoutMs = timeoutText ? parseDuration(timeoutText, DEFAULT_TIMEOUT_MS) : DEFAULT_TIMEOUT_MS;

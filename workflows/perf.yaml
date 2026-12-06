@@ -241,7 +241,7 @@ agents:
       side effects), a change that trades the measure for another one (memory for time) unless the
       issue asks for it, a rename of a public interface the issue does not name. Profile before you
       change: find where the measure goes, then change that.
-      The orchestrator measures after your turn with `{{ inputs.measure_command }}`, {{ inputs.runs }}
+      The orchestrator measures after your turn with `{{ steps.baseline.output.command }}`, {{ inputs.runs }}
       times: you may run it yourself to check a change, in the foreground.
       Keep your context small (context-economy): start one exploration sub-agent that maps the code
       to optimize, its callers and its tests with line numbers before your first edit. Run only the
@@ -331,7 +331,8 @@ steps:
       {% else %}Measure: none given. Find the measure the issue names (a benchmark script, a command's time,
       memory, bundle size) and return in `measure_command` a command that runs it in the repository, exits 0
       and prints one JSON line of numbers, lower is better, the target's measure first (e.g.
-      {"duration_ms": 120}); add a small benchmark script with your tests when the repository has none.
+      {"duration_ms": 120}); add a small benchmark script with your tests when the repository has none
+      (commit it with them: the baseline then runs on your branch, before any production change).
       {% endif %}
       {% if previous_step == 'green_check' %}
       The orchestrator ran your tests on the UNCHANGED code and they do not pass:
@@ -398,12 +399,16 @@ steps:
 
   # #281: the measure before the change (no agent): the command `runs` times on the base checkout,
   # each measure's median and spread. A command that fails or cannot run stops at perf_blocked.
+  # A command the test writer gave may need its new benchmark script, which only the run's branch has:
+  # then the run's checkout, before optimize (its production code still is the base's). The target is
+  # checked here, before any agent turn.
   - id: baseline
     display: Baseline (before)
     type: measure
     command: "{{ inputs.measure_command or steps.pin_behaviour.output.measure_command }}"
     runs: "{{ inputs.runs }}"
-    checkout: base
+    target: "{{ inputs.target }}"
+    checkout: "{{ 'base' if inputs.measure_command else 'run' }}"
     transitions:
       - when: "output.status == 'pass'"
         goto: optimize
@@ -451,6 +456,7 @@ steps:
       {% elif previous_step in ['measure', 'perf_blocked'] and steps.measure.output %}
       The orchestrator measured your change ({{ steps.measure.output.runs }} runs, medians) and it misses the gate:
       {{ steps.measure.output.message }}
+      {{ steps.measure.output.table }}
       Find where the measure still goes and change that, on the same branch, with a new commit.
       {% elif previous_step == 'rule_check' and steps.rule_check.output and steps.rule_check.output.status == 'fail' %}
       The orchestrator ran the project's rule checks after your commit, and they fail:
@@ -468,7 +474,7 @@ steps:
       Code the measure exercises: {{ (pin.target_files or []) | join(', ') or 'see the task' }}.
       Existing tests that reach it: {{ (pin.affected_tests or []) | join(', ') or 'none named' }};
       for the other files you change, search the code → tests map: {{ test_map }} (do not read it whole).
-      The baseline, measured on the base with `{{ steps.baseline.output.command }}`: {{ steps.baseline.output.message }}
+      The baseline, measured before your change with `{{ steps.baseline.output.command }}`: {{ steps.baseline.output.message }}
       Stay on that branch; do not create another.
       {% endif %}
       Every test (pinned or existing) passes unchanged before and after each commit. Commit with a
@@ -581,8 +587,8 @@ steps:
       {% if steps.measure.output and steps.measure.output.table %}The change still misses the performance gate after {{ steps.measure.visits }} measure(s):
       {{ steps.measure.output.message }}
       {% elif steps.measure.output %}The measure after the change could not run: {{ steps.measure.output.reason }}
-      {% elif steps.baseline.output %}The baseline could not be measured on the base: {{ steps.baseline.output.reason }}
-      Check the measure command (the workflow's `measure_command` input, else the test writer's): it must run in the repository and exit 0.
+      {% elif steps.baseline.output %}The baseline could not be measured: {{ steps.baseline.output.reason }}
+      Check the measure command (the workflow's `measure_command` input, else the test writer's): it must run in the repository and exit 0; and the `target` input: a gain in percent, or empty.
       {% endif %}
       {{ steps.measure.output.table if steps.measure.output else '' }}
     choices:
@@ -758,7 +764,7 @@ steps:
       The behaviour was pinned at commit `{{ pin.commit }}` (tests: {{ pin.tests_added | join(', ') }});
       the change is `git diff {{ pin.commit }} {{ steps.optimize.output.branch }}`. The suite and the
       build passed after it.
-      The orchestrator measured `{{ inputs.measure_command }}` {{ inputs.runs }} times on the base and on the change (medians):
+      The orchestrator measured `{{ steps.baseline.output.command }}` {{ inputs.runs }} times before and after the change (medians):
       {{ steps.measure.output.table if steps.measure.output else 'not measured' }}
       1. Same behaviour (`same_behaviour`): read the diff against the code-review skill's correctness
          axis. A changed output, error, side effect or public interface the task does not name is a

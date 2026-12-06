@@ -176,7 +176,7 @@
     // (the baseline), `compare` is the baseline's output it gates against with `target` (a gain in percent)
     entry('steps[].command', ['measure'], 'non-blank text', 'command must be the measure command (a template), on a measure step.', { template: true, required: true, elsewhere: 'skip' }),
     entry('steps[].timeout', ['measure'], 'duration', 'timeout must be a duration such as 10m.', { template: true, elsewhere: 'skip' }),
-    entry('steps[].checkout', ['measure'], 'one of', 'checkout must be "base" (the baseline on the base) or "run" (the run\'s checkout), on a measure step.', { values: ['base', 'run'], elsewhere: 'skip' }),
+    entry('steps[].checkout', ['measure'], 'one of', 'checkout must be "base" (the baseline on the base) or "run" (the run\'s checkout), on a measure step.', { values: ['base', 'run'], template: true, elsewhere: 'skip' }),
     text('compare', ['measure']),
     entry('steps[].timeout', ['check', 'suite'], 'duration', 'timeout must be a duration such as 30m.', { template: true, elsewhere: 'skip' }),
     // #212: affected = the affected test files each visit, the whole suite once when they pass;

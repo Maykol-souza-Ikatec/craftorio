@@ -1392,7 +1392,9 @@ noise; anything but a number ≥ 0 blocks the measure).
    on the unchanged code, as in Refactor (`pin_failed` asks you after two red rounds). Without a
    `measure_command`, it also returns the measure command (`measure_command` in its output).
 2. **Baseline** (`baseline`, `type: measure`, no agent): the measure command runs `runs` times on the
-   base checkout (`checkout: base`). The command prints one JSON line of numbers, lower is better, the
+   base checkout (`checkout: base`) when the `measure_command` input is set; when the test writer gave
+   the command (its benchmark script may exist only on the run's branch), on the run's checkout, before
+   any production change. An invalid `target` stops here, before any agent turn. The command prints one JSON line of numbers, lower is better, the
    target's measure first (`{"duration_ms": 120, "rss_mb": 80}`); a command that prints none is timed
    (`wall_ms`). Each measure records its median, min, max and spread (max − min). Each run has the
    step's `timeout` (default 10 min); the processes it leaves are stopped once after the runs, outside
