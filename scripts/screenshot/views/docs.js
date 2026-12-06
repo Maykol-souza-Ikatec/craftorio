@@ -2,14 +2,15 @@
 // with three work items written through the Documents service (packages/engine/fronts/plan/domains/docs.js),
 // so each request is its own commit:
 // - write-doc: an accepted intent and a draft spec with three requests (one undone);
-// - offline-mode: a draft intent, still the skeleton but for its Problem;
+// - offline-mode: a draft intent, still the skeleton but for its Problem and two open decisions (#327);
 // - keyboard-shortcuts-for-the-run-log-and-the-command-palette (a long name): a signed-off spec;
 // - annual-report: started at the spec, its intent skipped (the dashed stage, #319).
 // --mode list (default): the New item composer over the item cards (#319); idea: an idea typed in the
 // composer; editor: write-doc's spec in the editor; changes: the same with
 // the changes by request in view; review: the spec with a simulated reviewer's anchored notes and the
 // Sign off spec gate (DocsActions.follow); sign-off: the signed-off spec offering Create epic and
-// phase issues and Start the Build.
+// phase issues and Start the Build; decisions: offline-mode's intent at its Open questions, the
+// decision cards and "Record N decisions" (#327).
 
 const fs = require('fs');
 const path = require('path');
@@ -46,6 +47,11 @@ function demoDocs(appDir, dir) {
 
   docs.createDoc(dir, { item: 'offline-mode', doc: 'intent', title: 'Offline mode' });
   f('offline-mode', 'intent', 'Problem', 'Without a network the app cannot start a run, even a simulated one.', 'Sem rede o app não inicia uma execução, nem simulada.', 'Say what breaks offline');
+  // #327 two open decisions, the cards of --mode decisions
+  f('offline-mode', 'intent', 'Open questions',
+    '**D1. Where do offline runs keep their results until the network is back?** **Recommended:** In the workspace folder, synced on reconnect.\n- Alternative: In memory only, lost on restart.\n\n**D2. Which providers run offline?**\n- **Recommended:** Only the simulated provider.\n- Alternatives:\n  - Every provider with a local model.\n  - None: offline only reads.',
+    '**D1. Onde as execuções offline guardam os resultados até a rede voltar?** **Recomendado:** Na pasta do workspace, sincronizada ao reconectar.\n- Alternativa: Só na memória, perdidos ao reiniciar.\n\n**D2. Quais provedores rodam offline?**\n- **Recomendado:** Só o provedor simulado.\n- Alternativas:\n  - Todo provedor com modelo local.\n  - Nenhum: offline só lê.',
+    'List the open decisions');
 
   docs.createDoc(dir, { item: LONG, doc: 'intent', title: 'Keyboard shortcuts' });
   docs.acceptDoc(dir, { item: LONG, doc: 'intent', approver: 'maintainer' });
@@ -78,6 +84,13 @@ async function open({ args, click, js, pause }) {
     await pause(300);
     return;
   }
+  if (mode === 'decisions') { // #327: offline-mode's intent at its Open questions, the decision cards
+    await js('await window.DocsActions.openDoc(\'offline-mode\', \'intent\');');
+    await pause(500);
+    await click('[data-testid="docs-section-item"][data-docs-section="open-questions"]');
+    await pause(500);
+    return;
+  }
   const item = mode === 'sign-off' ? LONG : 'write-doc';
   await js(`await window.DocsActions.openDoc(${JSON.stringify(item)}, 'spec');`);
   if (mode === 'changes') await js('document.querySelector(\'[data-testid="doc-changes"]\')?.scrollIntoView();');
@@ -97,7 +110,7 @@ async function open({ args, click, js, pause }) {
 }
 
 module.exports = {
-  modes: ['list', 'idea', 'editor', 'changes', 'review', 'sign-off'],
+  modes: ['list', 'idea', 'editor', 'changes', 'review', 'sign-off', 'decisions'],
   open,
   seed,
 };
