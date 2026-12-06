@@ -11,7 +11,8 @@
 // #791: an edit with a `kind` (Feature / Fix chosen on the card) starts from that kind's inputs
 // (`kindInputs`, the project's) instead of the PO's.
 // valueChanged keeps what the form changed; workflowTitle and filesHtml: how the card names a workflow and
-// its files.
+// its files (a known variant or a name prefixed by an installed one: "Base, suffix"; a workflow installed
+// under its own name keeps its own title, #286).
 // #95: the summary, "Mais" and the form read the localized workflow (WorkflowInputs.localized, as the Roadmap
 // does); withEdits and valueChanged keep the workflow's own inputs, so the roadmap gets the option's value.
 // "Show more options" (wf-more-toggle) in the form is the viewer's choice (localStorage, not per project).
@@ -133,7 +134,9 @@
     const slug = String(wf?.name || file || '').replace(/\.ya?ml$/i, '');
     // a known variant names its base even when the base workflow is not installed (#235: AI Development, local hero)
     const variant = VARIANTS.find((v) => slug.endsWith(`-${v}`));
-    const base = (workflows || []).map((w) => w.name).filter((s) => s && slug.startsWith(`${s}-`)).sort((a, b) => b.length - a.length)[0]
+    // a workflow installed under its own name keeps it (#286: test-backfill is not a variant of test)
+    const own = !variant && (workflows || []).some((w) => w?.name === slug);
+    const base = own ? '' : (workflows || []).map((w) => w.name).filter((s) => s && slug.startsWith(`${s}-`)).sort((a, b) => b.length - a.length)[0]
       || (variant ? slug.slice(0, -variant.length - 1) : '');
     return base ? `${words(base)}, ${words(slug.slice(base.length + 1)).replace(/^\w/, (c) => c.toLowerCase())}` : words(slug);
   }
