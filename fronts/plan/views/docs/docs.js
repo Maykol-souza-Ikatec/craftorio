@@ -17,14 +17,14 @@
 // before that click. A Discovery card's Write a document (#649) and a Backlog issue's Enrich (#648) start their writer here too (writeDocForCard).
 // #182 a new item (New item, writeDocForCard) is docs/work/<today>-<name>/ (DocModel.datedItem); docs-sort orders the list.
 // #671 the screens follow the spec's mockups (craftorio-docs intents/2026-10-31-write-doc/images/): the list rows show their
-// SDLC stage chain and the pill of their latest document, New item is a side panel (mock-1); the
+// SDLC stage chain (#319: one centred column, the New item composer on top, docs-new-item.js (DocsNewItem), and the
+// items as cards with their five-stage track, state badge, actions and filters, DocModel.itemState); the
 // editor has the item's six SDLC steps, the contents with each requirement, the toolbar (Edit / Diff /
 // Preview, EN / PT, Versions, Send to review) and the writer panel (Apply now or Queue, Attach image)
 // (living-doc, mock-2); each change by request is a versioned card whose detail holds Undo this change
 // and Mark reviewed (mock-3); the review shows its score, its rubric checks and the anchored notes with
 // Apply / Edit / Dismiss (mock-4); the approval gate is the sign-off panel (mock-5). Several writers is
-// write-doc's Arena mode (#648); Screens to capture first (captures, phase 3) is shown disabled. The New item
-// panel, the toolbar, the review and the sign-off markup live in docs-panels.js (DocsPanels); the Diff tab's page of a
+// write-doc's Arena mode (#648); a reference screen (captures, phase 3) is shown disabled. The toolbar, the review and the sign-off markup live in docs-panels.js (DocsPanels); the Diff tab's page of a
 // change (its touched sections, docs:read-at) in docs-diff.js (DocsDiff); the sections with their
 // anchors and the reader's page in docs-page.js (DocsPage); the SDLC steps and the list's rows in
 // docs-list.js (DocsList); #263 the toolbar's one primary action by the document's state in docs-primary.js (DocsPrimary); #308 a missing documents repository (docs:location) and its Add in docs-add-repo.js (DocsAddRepo).
@@ -39,9 +39,6 @@
   const FILE = 'write-doc.yaml';
   const slugOf = (title) => window.DocModel.itemName(title); // read when called: the module may load later
   const { SDLC, acceptedStatus, docFile, fileName, itemFolder, signedOff, statusBadge, statusLabel, stepOfDoc } = window.DocsList;
-  const WRITTEN = SDLC.filter((s) => s.doc && s.doc !== 'maintain'); // the documents New item can start
-  // the spec's cost estimates of a first draft (spec.md, Points of attention › Cost)
-  const ESTIMATES = { intent: '$0.30–1.00', spec: '$1.00–3.00' };
 
   // open: the document in the editor { item, doc, data (docs:read), runId, base (the commit the
   // run started from, docs:changes'), gate (the run's waiting approval.requested), changes,
@@ -49,7 +46,8 @@
   // flight), tab (edit | diff | preview), lang (en | pt), source (the markdown shown), mode (now |
   // queue), queue (the queued requests), pendingNotes (applied at the next edit gate), changeOpen }
   // #650 view: the list's tab (items | intents), intents: docs:intents' rows; #182 sort: the Items' order (oldest | date)
-  const docs = { projectId: null, items: [], intents: [], view: 'items', sort: 'oldest', seq: 0, open: null, chat: null, busy: false, early: [] };
+  // #319 filter: the cards' filter group (all | you | running | done | stopped)
+  const docs = { projectId: null, items: [], intents: [], view: 'items', sort: 'oldest', filter: 'all', seq: 0, open: null, chat: null, busy: false, early: [] };
 
   const projectFolder = () => (state.projects || []).find((p) => p.id === docs.projectId)?.folder || null;
   const listError = (msg) => { $('#docs-list-error').textContent = msg || ''; };
@@ -108,50 +106,44 @@
   function renderList() {
     const project = (state.projects || []).find((p) => p.id === docs.projectId) || null; // #12 the issue links' page
     // #308 a missing documents repository: its notice and no New item, never docs/work/
-    $('#docs-list').innerHTML = DocsAddRepo.notice(docs.projectId, docs.location, project?.name) || DocsList.itemsHtml(docs.items, docs.projectId, project, docs.sort);
+    const notice = DocsAddRepo.notice(docs.projectId, docs.location, project?.name);
+    // #319 the filters with their counts and the track's legend, above the cards (none with the notice)
+    const tools = $('#docs-list-tools');
+    if (tools) tools.innerHTML = notice || !docs.projectId || !docs.items.length ? '' : DocsList.filtersHtml(window.DocModel.filterCounts(docs.items), docs.filter) + DocsList.legendHtml();
+    $('#docs-list').innerHTML = notice || DocsList.itemsHtml(docs.items, docs.projectId, project, docs.sort, { filter: docs.filter, pinned: window.DocsNewItem?.pinned?.() });
+  }
+
+  // #319 a card's action (data-action): the documents' open in the editor, the build's on their own screens
+  const VIEW_OF = { merge: 'pulls', 'view-pr': 'pulls', roadmap: 'roadmap', 'view-issues': 'backlog', 'create-release': 'releases' };
+  function onAction(id, item) {
+    const it = docs.items.find((i) => i.item === item);
+    if (!it) return undefined;
+    if (id === 'write-spec' || id === 'write-plan') return startDoc(item, id === 'write-plan' ? 'plan' : 'spec', null);
+    if (id === 'create-issues') return proposeIssues(item);
+    if (VIEW_OF[id]) return showView(VIEW_OF[id]);
+    if (id === 'open-site') return it.release?.url ? window.open(it.release.url, '_blank', 'noopener') : undefined;
+    const run = ['open-run', 'answer', 'retry', 'view-error'].includes(id) ? it.build?.runId : id === 'resume' ? it.runId : null;
+    if (run) return window.showRun(run);
+    // the rest opens the document the item's run writes, else its latest one (at its gate when it has one)
+    const doc = (it.runId && it.runDoc) || it.docs[it.docs.length - 1]?.doc || 'intent';
+    return openDoc(item, doc, DocsList.runOf(it, doc));
   }
 
   function onListClick(e) {
     if (DocsAddRepo.click(e, refresh)) return undefined;
-    const write = e.target.closest('[data-docs-write-spec], [data-docs-write-plan]');
-    if (write) return startDoc(write.dataset.item, 'docsWritePlan' in write.dataset ? 'plan' : 'spec', null);
-    const issues = e.target.closest('[data-docs-issues]');
-    if (issues) return proposeIssues(issues.dataset.item);
+    const action = e.target.closest('[data-action]');
+    if (action && !action.disabled) return onAction(action.dataset.action, action.dataset.item);
     const open = e.target.closest('[data-docs-open]');
     if (open) return openDoc(open.dataset.item, open.dataset.docsOpen, open.dataset.run || null);
     return undefined;
   }
 
-  // ---- New item (#671: the side panel of mock-1) -------------------------------------------------
-  const estimateText = (doc) => t('docs.estimate', { cost: ESTIMATES[doc] || ESTIMATES.intent });
-
-  function openNewItem() {
-    $('#docs-new-title').value = '';
-    $('#docs-new-starts').value = 'intent';
-    $('#docs-new-estimate').textContent = estimateText('intent');
-    $('#docs-new-error').textContent = '';
-    DocsPanels.newItemWriters(false);
-    $('#docs-new-panel').classList.remove('hidden');
-    $('#docs-list-area').classList.add('docs-with-panel');
-    $('#docs-new-title').focus({ preventScroll: true });
-  }
-
-  function closeNewItem() {
-    $('#docs-new-panel').classList.add('hidden');
-    $('#docs-list-area').classList.remove('docs-with-panel');
-  }
-
-  async function submitNewItem(e) {
-    e.preventDefault();
-    const title = String($('#docs-new-title').value || '').trim();
-    const doc = $('#docs-new-starts').value === 'spec' ? 'spec' : 'intent';
-    const name = slugOf(title);
-    if (!docs.projectId) { $('#docs-new-error').textContent = t('docs.choose_a_project_in_the_header'); return; }
-    if (!name) { $('#docs-new-error').textContent = t('docs.give_the_item_a_title'); return; }
-    // #182 the folder is today's date and the name; an item of the same name, whatever its date, exists already
-    if (docs.items.some((it) => window.DocModel.itemLabel(it.item) === name)) { $('#docs-new-error').textContent = t('docs.an_item_with_this_name_exists', { item: name }); return; }
-    closeNewItem();
-    await startDoc(window.DocModel.datedItem(name), doc, title, DocsPanels.newItemWriters());
+  // #319 a filter (on #docs-list-area: the filters are drawn above the list) shows that group only
+  function onFilterClick(e) {
+    const f = e.target.closest?.('[data-docs-filter]')?.dataset?.docsFilter || e.target?.dataset?.docsFilter;
+    if (!f) return;
+    docs.filter = ['you', 'running', 'done', 'stopped'].includes(f) ? f : 'all';
+    renderList();
   }
 
   // A new document: its write-doc run creates the skeleton in the run's worktree, drafts and edits it; `writers`: Arena mode (#648)
@@ -926,16 +918,16 @@
             <div class="page-head">
               <div>
                 <h1>${t('docs.documents')}</h1>
-                <p class="muted small">${t('docs.proposals_rfcs_and_prds')}</p>
+                <p class="muted docs-lead">${t('docs.lead')}</p>
               </div>
-              <button type="button" id="btn-docs-new" class="btn primary" data-testid="docs-new-item">${t('docs.new_item')}</button>
             </div>
+            <section id="docs-new-item" class="docs-new-item" data-testid="docs-new-item" data-moment="idea" aria-labelledby="docs-new-heading"></section>
             ${DocsList.listBarHtml(docs.sort)}
+            <div id="docs-list-tools" class="docs-list-tools"></div>
             <p id="docs-list-error" class="error small"></p>
             <div id="docs-list" class="docs-list" data-testid="docs-list" role="tabpanel"></div>
             <div id="docs-intents" class="docs-list hidden" data-testid="docs-intents" role="tabpanel"></div>
           </div>
-          ${DocsPanels.newItemPanel(WRITTEN, estimateText('intent'))}
         </div>
         <div id="docs-editor-area" class="hidden">
           <div id="docs-editor" class="docs-editor" data-testid="doc-editor" data-stage="intent">
@@ -963,8 +955,19 @@
         </div>
       </section>`,
     mount() {
-      $('#btn-docs-new').onclick = openNewItem;
       $('#docs-list').onclick = onListClick;
+      $('#docs-list-area').addEventListener('click', onFilterClick);
+      // #319 the New item composer: Start runs the writer (runWriter) and the list shows the new item first
+      DocsNewItem.mount({
+        start: async (req) => {
+          if (!docs.projectId) throw new Error(t('docs.choose_a_project_in_the_header'));
+          return runWriter(docs.projectId, projectFolder(), req);
+        },
+        changed: () => refresh(),
+        open: (item, doc, runId) => openDoc(item, doc, runId),
+        folder: () => itemFolder(docs.items[0], '').replace(/[^/]*\/$/, '') || 'docs/work',
+        items: () => docs.items,
+      });
       $('#docs-intents').onclick = (e) => { const row = e.target.closest('[data-docs-intent]'); if (row) openIntent(row.dataset.docsIntent); };
       $('#docs-views').onclick = (e) => {
         const tab = e.target.closest('[data-docs-view]');
@@ -973,18 +976,12 @@
         DocsList.applyView(docs.view);
       };
       DocsList.bindSort((sort) => { docs.sort = sort; renderList(); }); // #182 the Items' order
-      $('#docs-new-form').onsubmit = submitNewItem;
-      $('#btn-docs-new-close').onclick = closeNewItem;
-      $('#docs-new-starts').onchange = (e) => { $('#docs-new-estimate').textContent = estimateText(e.target.value); };
       $('#docs-editor').addEventListener('click', onEditorClick);
       // the page has no script of its own: the selection is read from here
       $('#docs-reader').addEventListener('load', () => {
         const doc = $('#docs-reader').contentDocument;
         doc?.addEventListener('mouseup', () => setTimeout(onReaderSelect, 0));
         doc?.addEventListener('keyup', () => onReaderSelect());
-      });
-      document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && state.view === 'docs' && !$('#docs-new-panel').classList.contains('hidden')) closeNewItem();
       });
       api.onEvent?.((ev) => { onRunEvent(ev); });
     },
@@ -995,6 +992,6 @@
       $('#docs-editor-area').classList.add('hidden');
       $('#docs-list-area').classList.remove('hidden');
     },
-    show: () => (docs.open ? reload() : refresh()),
+    show: () => { DocsNewItem.render(); return docs.open ? reload() : refresh(); },
   });
 })();

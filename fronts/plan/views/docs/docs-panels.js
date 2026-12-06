@@ -1,54 +1,9 @@
 // Documents screen (#671, views/docs/docs.js): the markup of the panels the spec's mockups draw
-// (craftorio-docs intents/2026-10-31-write-doc/images/): the New item side panel (mock-1), the editor's toolbar (mock-2), the review with its rubric checks
+// (craftorio-docs intents/2026-10-31-write-doc/images/): the editor's toolbar (mock-2), the review with its rubric checks
 // and anchored notes (mock-4) and the sign-off gate (mock-5). Markup only, from the values docs.js
-// passes, and the New item panel's Several writers value (#648); #263 the toolbar's one highlighted
+// passes (#319: the New item side panel became the composer of docs-new-item.js); #263 the toolbar's one highlighted
 // primary action (data-docs-primary, the sign-off's Accept at the approval gate); the clicks are docs.js's (data-docs-*). Uses app.js globals (esc, t) and Select (select.js). Browser: window.DocsPanels.
 (() => {
-  // #648 Several writers: how many may draft (write-doc's `writers`, 2 to 5), three unless chosen
-  const WRITER_COUNTS = ['2', '3', '4', '5'];
-  const SEVERAL_WRITERS = '3';
-  // the side panel next to the list: starts with, what it is about, the screens (a later phase,
-  // disabled), Several writers (#648: write-doc's Arena mode), the estimate and Start; `steps` the SDLC steps a document starts at
-  function newItemPanel(steps, estimate) {
-    return `
-          <aside id="docs-new-panel" class="docs-new-panel hidden" data-testid="docs-new-panel" aria-labelledby="docs-new-heading">
-            <form id="docs-new-form" class="docs-new-form">
-              <div class="docs-new-head">
-                <h2 id="docs-new-heading">${t('docs.new_item')}</h2>
-                <button type="button" id="btn-docs-new-close" class="docs-chip-x" aria-label="${t('common.close')}" title="${t('common.close')}">×</button>
-              </div>
-              <div class="field">
-                <label for="docs-new-starts">${t('docs.starts_with')}</label>
-                ${Select.markup('id="docs-new-starts" data-testid="docs-new-starts-with"', steps.map((s) => [s.doc, `${s.file} (${s.name()})`]))}
-              </div>
-              <div class="field">
-                <label for="docs-new-title">${t('docs.what_it_is_about')}</label>
-                <textarea id="docs-new-title" data-testid="docs-new-item-title" rows="3" maxlength="200" placeholder="${t('docs.what_the_item_is_about')}"></textarea>
-              </div>
-              <div class="field">
-                <span class="docs-new-label">${t('docs.screens_to_capture_first')}</span>
-                <div class="docs-new-screens" data-testid="docs-new-screens">
-                  <button type="button" class="chip" data-testid="docs-new-screen-add" disabled title="${t('docs.later_phase')}">${t('docs.add_screen')}</button>
-                </div>
-              </div>
-              <label class="docs-new-writers">
-                <input type="checkbox" data-testid="docs-new-writers" />
-                <span><b>${t('docs.several_writers')}</b><span class="muted small">${t('docs.several_writers_help')}</span></span>
-              </label>
-              <div class="field docs-new-writers-count hidden" data-docs-writers-count>
-                <label for="docs-new-writers-count">${t('docs.how_many_writers')}</label>
-                ${Select.markup('id="docs-new-writers-count" data-testid="docs-new-writers-count"', WRITER_COUNTS.map((n) => [n, n]), SEVERAL_WRITERS)}
-              </div>
-              <p id="docs-new-error" class="error small"></p>
-              <div class="docs-new-foot">
-                <span id="docs-new-estimate" class="mono muted small" data-testid="docs-new-estimate">${estimate}</span>
-                <span class="spacer"></span>
-                <button type="submit" class="btn primary" data-testid="docs-new-item-start">${t('docs.start')}</button>
-              </div>
-            </form>
-          </aside>`;
-  }
-
   // the reviewer's score, its rubric checks and its notes (`key` the anchor a note shows), each with
   // Apply / Edit / Dismiss; '' before the review. A note applied at the approval gate stays, queued,
   // until the writer has answered it; Apply is off without a run to send it to (`canApply`)
@@ -158,28 +113,9 @@
   const OPEN_LABEL = { intent: 'docs.open_intent', spec: 'docs.open_spec', plan: 'docs.open_plan' };
   const openLabel = (doc) => t(OPEN_LABEL[doc] || OPEN_LABEL.intent);
 
-  // #648: the New item panel's "Several writers" (write-doc's Arena mode): the `writers` input it asks
-  // for (write-doc's text enum "1"-"5": the count chosen, 2 to 5, shown while the box is on), null when
-  // off (the workflow's one writer); `on` sets the box first (off: the count back to its default)
-  function newItemWriters(on) {
-    const box = document.querySelector('#docs-new-panel [data-testid="docs-new-writers"]');
-    const count = document.querySelector('#docs-new-writers-count');
-    if (box && typeof on === 'boolean') {
-      box.checked = on;
-      if (!on && count) count.value = SEVERAL_WRITERS;
-    }
-    document.querySelector('#docs-new-panel [data-docs-writers-count]')?.classList.toggle('hidden', !box?.checked);
-    if (!box?.checked) return null;
-    return WRITER_COUNTS.includes(count?.value) ? count.value : SEVERAL_WRITERS;
-  }
-  // the count shows as soon as the box is turned on
-  document.addEventListener('change', (e) => { if (e.target?.matches?.('#docs-new-panel [data-testid="docs-new-writers"]')) newItemWriters(); });
-
   window.DocsPanels = {
     GATE,
     NEXT_STAGE,
-    newItemPanel,
-    newItemWriters,
     openLabel,
     review,
     signoff,

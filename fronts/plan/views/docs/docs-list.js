@@ -8,6 +8,9 @@
 // #182 a row shows the item's title, else its name without the date of its folder (YYYY-MM-DD-<name>),
 // and that date in the interface language (docs-item-date); sortHtml/bindSort: the Items' order (docs-sort).
 // #308 missingRepoHtml: the notice shown instead of the rows when the manifest's documents repository is not added.
+// #319 the rows became cards (cardHtml, frozen mockup documentos-proposta@2026-12-06): the title, a summary, the
+// date, a badge in words, the five-stage track (trackHtml; each written document opens from its stage's name,
+// once), a detail line and the actions of DocModel.itemState; filtersHtml (with their counts) and legendHtml.
 // Markup only, from the values docs.js passes; the clicks are docs.js's (data-docs-*). Uses app.js
 // globals (esc, t), DocsPanels.openLabel, DocModel.ACCEPTED and DocModel.issueRef, and window.Platforms
 // (parseRepoUrl, projectPlatform, findPlatform) for the issue links. Browser: window.DocsList.
@@ -225,27 +228,19 @@
   // 'date': newest first (an undated folder last), else the folders' order (oldest first)
   const byDate = (a, b) => (itemDate(b.item) || '').localeCompare(itemDate(a.item) || '') || a.item.localeCompare(b.item);
 
-  // the Items tab: one row per docs/work/<item>/
+  // the Items tab: one card per docs/work/<item>/
   // #12 project: the project's { repo, platform } for the issue links (optional); done items come last
-  // #182 sort: 'date' (newest first) or the folders' order; the row shows the title, else the name without the date
-  function itemsHtml(items, projectId, project = null, sort = 'oldest') {
+  // #182 sort: 'date' (newest first) or the folders' order
+  // #319 filter: the filter group shown (DocModel.itemState's), 'all' every card; pinned: the item the New item
+  // composer's run writes, the first card
+  function itemsHtml(items, projectId, project = null, sort = 'oldest', { filter = 'all', pinned = '' } = {}) {
     if (!projectId) return noProject();
     if (!items.length) return `<div class="empty-state" data-testid="docs-empty"><b>${t('docs.no_item_yet')}</b><p class="muted">${t('docs.start_with_new_item')}</p></div>`;
     const sorted = sort === 'date' ? [...items].sort(byDate) : [...items];
-    const ordered = sorted.sort((a, b) => Number(isDone(a)) - Number(isDone(b)));
-    return ordered.map((it) => `
-      <div class="docs-item" data-testid="docs-item" data-item="${esc(it.item)}">
-        <div class="docs-item-main" title="${esc(itemFolder(it, it.item))}">
-          <b class="docs-item-title" data-testid="docs-item-title" title="${esc(it.title || itemLabel(it.item))}">${esc(it.title || itemLabel(it.item))}</b>
-          ${dateHtml(it)}
-          <span class="docs-sep muted">·</span>
-          <span class="docs-item-stages muted" data-testid="docs-item-stages">${stagesHtml(it)}</span>
-        </div>
-        ${issueLink(it, project)}
-        ${isDone(it) ? `<span class="badge docs-done" data-testid="docs-item-done">${t('docs.item_done')}</span>` : ''}
-        ${pillHtml(it)}
-        <div class="row docs-item-actions">${itemActions(it)}</div>
-      </div>`).join('');
+    const ordered = sorted.sort((a, b) => Number(b.item === pinned) - Number(a.item === pinned) || Number(isDone(a)) - Number(isDone(b)));
+    const shown = filter === 'all' ? ordered : ordered.filter((it) => window.DocModel.itemState(it).filter === filter);
+    if (!shown.length) return `<div class="empty-state" data-testid="docs-filter-empty"><b>${t('docs.filter_empty')}</b><p class="muted">${t('docs.filter_empty_help')}</p></div>`;
+    return shown.map((it) => cardHtml(it, project)).join('');
   }
 
   // #308 the name a repository is known by: the last segment of its slug or URL, without .git (OnboardingModel)
@@ -345,14 +340,17 @@
     acceptedStatus,
     applyView,
     bindSort,
+    cardHtml,
     docFile,
     fileName,
+    filtersHtml,
     intentsHtml,
     isAcceptedStatus,
     isDone,
     issueOf,
     itemFolder,
     itemsHtml,
+    legendHtml,
     listBarHtml,
     missingRepoHtml,
     repoName,
@@ -363,5 +361,6 @@
     statusLabel,
     stepOfDoc,
     tabsHtml,
+    trackHtml,
   };
 })();
