@@ -11,6 +11,7 @@ test('#647 the docs screenshot view exports a seed function', () => {
   assert.equal(typeof load().seed, 'function');
 });
 
-test('#647 the docs screenshot view has the modes list, editor, changes, review and sign-off', () => {
-  assert.deepEqual(load().modes, ['list', 'editor', 'changes', 'review', 'sign-off']);
+// #319 adds `idea`: the New item composer with an idea typed and its title suggested
+test('#647 #319 the docs screenshot view has the modes list, idea, editor, changes, review and sign-off', () => {
+  assert.deepEqual(load().modes, ['list', 'idea', 'editor', 'changes', 'review', 'sign-off']);
 });
