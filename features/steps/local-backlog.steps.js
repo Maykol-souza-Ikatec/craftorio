@@ -148,6 +148,15 @@ Then('the issue type picker offers {string}, with {string} selected', async ({ e
   await expect.poll(async () => (await read()).filter((o) => o.checked).some((o) => is(o, chosen)), { timeout: LOAD_TIMEOUT }).toBe(true);
 });
 
+// #288: a checkbox of the Start panel by its label, offered unticked and enabled, e.g. New issue's "Breaking change"
+// (data-testid="issue-breaking-checkbox", role checkbox)
+Then('the Start panel offers the checkbox {string}, unticked', async ({ e2e }, label) => {
+  const box = e2e.window.getByRole('checkbox', { name: label, exact: true }).filter({ visible: true }).first();
+  await expect(box).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(box).toBeEnabled();
+  await expect(box).not.toBeChecked();
+});
+
 // checked once the run's other choices are drawn ("the run shows the pill …" before it)
 Then('the run shows no input pill {string}', async ({ e2e }, label) => {
   const pills = e2e.window.getByTestId('input-pill').filter({ visible: true });

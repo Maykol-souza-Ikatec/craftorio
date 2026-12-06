@@ -48,6 +48,19 @@ Given('the backlog has the archived issue {string}', async ({ e2e }, title) => {
   addIssues(e2e, [{ title, state: 'closed', labels: [{ name: 'archived', color: '#ededed' }] }]);
 });
 
+// #288: a demo issue gets one more label in the scratch workspace's backlog (e.g. "breaking", a breaking
+// change); the Board rows and the Roadmap items read the issue's labels from this file when shown
+Given('the issue {string} is labelled {string}', async ({ e2e }, title, label) => {
+  const file = backlogFile(e2e);
+  const data = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const issue = data.issues.find((i) => i.title === title);
+  expect(issue, `the demo backlog's issue "${title}"`).toBeTruthy();
+  issue.labels = [...(issue.labels || []).filter((l) => l.name !== label), { name: label, color: '#b60205' }];
+  const tmp = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(data, null, 2));
+  fs.renameSync(tmp, file);
+});
+
 // ---- the Board's list, its state chips and its rows ---------------------------------------------------
 
 const list = (page) => page.getByTestId('backlog-list');

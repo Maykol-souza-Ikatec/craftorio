@@ -19,14 +19,17 @@ Feature: Backlog Board and Roadmap
   # planned item; the roadmap run of #13 "Run reports" failed, and the plain queue is retired, #446): its
   # stages, the failed run with no Queue alert (#445), Resume then Cancel (#243), then the refused item (#196)
   # #277: a roadmap item shows its issue's type (#9 is labelled enhancement, read as feat)
-  @issue-222 @issue-193 @issue-194 @issue-445 @issue-243 @issue-196 @smoke @issue-277
+  # #288: #9 is labelled breaking here (no demo issue is), so its roadmap item shows the breaking badge beside the type
+  @issue-222 @issue-193 @issue-194 @issue-445 @issue-243 @issue-196 @smoke @issue-277 @issue-288
   Scenario: The Roadmap renders its stages and items, a failed run with no queue bar, Resume, and the refused item
     Given the app is open
+    And the issue "Add a /health endpoint" is labelled "breaking"
     When I open "Backlog" in the sidebar
     And I open the Roadmap
     Then the roadmap shows at least 2 stages
     And the roadmap shows the item "Add a /health endpoint"
     And the issue "Add a /health endpoint" shows the type "feat"
+    And the issue "Add a /health endpoint" shows the breaking badge
     And the roadmap item "Run reports" shows a run chip reading "Failed"
     And the alerts no longer show "failed: resume to start the next issues"
     And the Backlog shows no queue bar
@@ -136,10 +139,11 @@ Feature: Backlog Board and Roadmap
 
   # #277: each row shows the issue's type; the demo issues still carry the legacy labels, read as types:
   # #11 "Crash when the workspace folder is renamed" is labelled bug (a fix), #9 "Add a /health endpoint"
-  # enhancement (a feat)
-  @issue-253 @issue-277
+  # enhancement (a feat); #288: #9 is labelled breaking here (no demo issue is), so its row shows the breaking badge
+  @issue-253 @issue-277 @issue-288
   Scenario: The Board list and its count leave the epics out, and an epic cannot be picked for a workflow
     Given the app is open
+    And the issue "Add a /health endpoint" is labelled "breaking"
     When I open "Backlog" in the sidebar
     And I open the Board as a list
     Then the list shows the issue "Add a /health endpoint"
@@ -148,6 +152,7 @@ Feature: Backlog Board and Roadmap
     And the Board's issue count leaves out the epics
     And the issue "Crash when the workspace folder is renamed" shows the type "fix"
     And the issue "Add a /health endpoint" shows the type "feat"
+    And the issue "Add a /health endpoint" shows the breaking badge
     When I open the Epics view
     Then the epic "Run reports" cannot be selected for a workflow
 

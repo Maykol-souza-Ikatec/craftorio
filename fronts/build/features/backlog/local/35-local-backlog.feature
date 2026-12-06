@@ -36,8 +36,9 @@ Feature: A project with no remote keeps a local backlog, so its first issue need
     And the Product Owner's drawer does not say the project has no repository
 
   # #277: New issue asks what the issue is: a type picker offering the 11 types, the one suggested by the
-  # request pre-selected (a request that fixes a crash suggests fix)
-  @issue-35 @issue-277
+  # request pre-selected (a request that fixes a crash suggests fix); #288: and whether it is a breaking change, a
+  # "Breaking change" checkbox left unticked
+  @issue-35 @issue-277 @issue-288
   Scenario: The Backlog of a project with no repository offers New issue…, which opens the Start panel on the issue workflow, and no Sync
     Given the app is open
     When I open the project wizard
@@ -58,3 +59,4 @@ Feature: A project with no remote keeps a local backlog, so its first issue need
     Then the Start panel opens on the workflow "issue"
     When I write the request "Fix the crash when the harvest list is empty" in the Start panel
     Then the issue type picker offers "feat, fix, perf, refactor, style, test, docs, build, ci, chore, revert", with "fix" selected
+    And the Start panel offers the checkbox "Breaking change", unticked

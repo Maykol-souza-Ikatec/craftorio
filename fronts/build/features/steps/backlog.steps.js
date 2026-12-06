@@ -74,6 +74,17 @@ Then('the issue {string} shows the type {string}', async ({ e2e }, title, type) 
   await expect(holder.getByTestId('issue-type-chip').first()).toContainText(new RegExp(`\\b${type}\\b`));
 });
 
+// #288: an issue labelled `breaking` shows the breaking badge (data-testid="issue-breaking-badge") beside its
+// type chip, on its visible Board row (backlog-issue) or Roadmap item (roadmap-item)
+Then('the issue {string} shows the breaking badge', async ({ e2e }, title) => {
+  const page = e2e.window;
+  const holder = page.getByTestId('backlog-issue').or(page.getByTestId('roadmap-item'))
+    .filter({ hasText: title }).filter({ visible: true }).first();
+  await expect(holder).toBeVisible();
+  await expect(holder.getByTestId('issue-type-chip').first()).toBeVisible();
+  await expect(holder.getByTestId('issue-breaking-badge').first()).toBeVisible();
+});
+
 // the demo roadmap's item whose start was refused (#196)
 const refused = (page) => page.getByTestId('roadmap-item').filter({ has: page.getByRole('button', { name: 'Retry', exact: true }) }).first();
 
