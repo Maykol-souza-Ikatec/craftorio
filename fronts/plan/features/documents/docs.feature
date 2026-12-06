@@ -9,29 +9,51 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
   "Start the Build" are offered, and nothing is filed or started until I click them.
 
   # #319: "I start a new item" walks the New item composer on top of the list up to the draft's "Open and review"
-  @smoke @issue-647 @issue-319
+  # #325: the editor is a section list on the left and the chosen section on the right, in a 1440×900 window that
+  # never scrolls as a whole; the writer's chat is a drawer at the bottom, closed until its button or a selected
+  # passage opens it (in English and in the pt-BR text, #321); every disabled control says what it waits for (#322);
+  # after the review, the gate's "Accept intent" is the next step bar's only filled button
+  @smoke @issue-647 @issue-319 @issue-325
   Scenario: A new item's intent is drafted, changed on a selected passage, reviewed and accepted
     Given the app is open
     When I open "Documents" in the sidebar
     And I start a new item "Export runs as CSV"
     Then the writer drafts the intent with the section "Problem"
+    And the section list shows the sections "Problem, Proposed outcome, Affected users and systems, Constraints, Open questions", each with its review state
+    And the section pane shows the section "Problem" with its previous and next section links
+    And the writer's drawer is closed
+    And the editor fits a 1440×900 window, the page not scrolling as a whole and each panel scrolling inside
+    When I open the writer's drawer
+    Then the writer's drawer is open
+    And every disabled control of the editor says what it waits for, in its tooltip and in a visible line
+    When I close the writer's drawer
+    Then the writer's drawer is closed
     When I select a passage of the "Problem" section
-    And I ask the writer "Say who exports the runs" about the selected passage
+    Then the writer's drawer is open
+    When I ask the writer "Say who exports the runs" about the selected passage
     Then the changes by request show the change "Say who exports the runs"
     And the document has 1 unreviewed change
+    And the section "Problem" is shown in the section list as "with changes to review"
+    When I switch the document to "PT"
+    And I select a passage of the "Problema" section
+    And I ask the writer "Diga quem exporta as execuções" about the selected passage
+    Then the changes by request show the change "Diga quem exporta as execuções"
+    And the document has 2 unreviewed changes
     When I send the document to review
-    And I choose "Accept intent" at the approval gate
+    Then the document's primary action reads "Accept intent"
+    When I choose "Accept intent" at the approval gate
     Then the document is shown as "Accepted"
 
   # journey (#220): the spec's editor toolbar, then the spec sent to review and signed off
-  @issue-647 @issue-696
-  Scenario: The spec of an accepted intent is written with the toolbar ending in Send to review after Versions, then signed off, and the next steps wait for my click
+  # #325: "Send to review" left the toolbar's right end (#696) for the next step bar, its only filled button
+  @issue-647 @issue-696 @issue-325
+  Scenario: The spec of an accepted intent is written with Send to review as its next step, then signed off, and the next steps wait for my click
     Given the app is open
     And the demo project's repository has the item "Export runs as CSV" with an accepted intent
     When I open "Documents" in the sidebar
     And I choose "Write the spec" on the item "Export runs as CSV"
     Then the writer drafts the spec with the section "Requirements"
-    And the toolbar ends with "Send to review" right after "Versions"
+    And the document's primary action reads "Send to review"
     When I send the document to review
     And I choose "Sign off spec" at the approval gate
     Then the document is shown as "Signed off"
@@ -64,19 +86,23 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
   # not merged with the sign-off scenario below (#220): both compare screenshots with @visual baselines, which
   # this branch could not regenerate (no Linux baseline for visual.feature); a merged walk would change the
   # state the baselines were taken in
-  @issue-671 @visual
-  Scenario: The editor shows the item's six stages, the contents, the toolbar and the writer panel
+  # #325: the outline column became the section list, "Send to review" the next step bar's button and the writer
+  # panel a drawer opened by its button; the baseline 671-editor.png shows the old 3-column editor and is taken again
+  # on purpose for the new layout (npm run test:e2e:update -- --grep @issue-325)
+  @issue-671 @issue-325 @visual
+  Scenario: The editor shows the item's six stages, the section list, the toolbar, the next step and the writer's drawer
     Given the app is open in the dark theme
     And the demo project's repository has the item "Export runs as CSV" with an accepted intent
     When I open "Documents" in the sidebar
     And I choose "Write the spec" on the item "Export runs as CSV"
     Then the writer drafts the spec with the section "Requirements"
     And the document's stages are "Plan, Design, Build, Test, Deploy, Maintain" with "Design" open
-    And the contents list "Requirements" and "Markdown source"
+    And the section list shows the sections "Requirements, Design, Areas of concern, Open questions", each with its review state
     And the toolbar offers the tabs "Edit", "Diff" and "Preview"
     And the toolbar switches the language between "EN" and "PT"
-    And the toolbar offers "Versions" and "Send to review"
-    And the writer panel offers "Apply now", "Queue" and "Attach image"
+    And the document's primary action reads "Send to review"
+    When I open the writer's drawer
+    Then the writer panel offers "Apply now", "Queue" and "Attach image"
     And the editor looks like the baseline "671-editor.png"
 
   @issue-671 @visual
@@ -123,7 +149,9 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
   # the intent without a run (docs:accept, after a confirmation), the stage strip and the list follow, and the
   # primary action becomes the next stage's. Accepting at a run's approval gate stays in the first scenario.
   # #261: the six stage steps keep one fixed size; the open one does not grow to fit its status, shown in the head
-  @issue-650 @issue-264 @issue-263 @issue-261
+  # #325: a click on a section of the list shows it on the right, with its previous and next section links (the
+  # last one has no next); the primary action is the next step bar's only filled button
+  @issue-650 @issue-264 @issue-263 @issue-261 @issue-325
   Scenario: The Intents list opens an item's draft intent, its primary action accepts it without a run, and then it reads "accepted" and offers the spec
     Given the app is open
     And the demo project's repository has the item "Export runs as CSV" with a draft intent
@@ -133,6 +161,14 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     When I open the intent "Export runs as CSV"
     Then the editor names the document's folder "docs/work/export-runs-as-csv/" and its status "Draft", without the front matter's comment
     And the document's six stages have the same width, the open one included
+    And the section list shows the sections "Problem, Proposed outcome, Affected users and systems, Constraints, Open questions", each with its review state
+    And the section "Constraints" is shown in the section list as "to read"
+    When I open the section "Constraints" from the section list
+    Then the section pane shows the section "Constraints" with its previous and next section links
+    When I open the section "Open questions" with the next section link
+    Then the section pane shows the section "Open questions" with its previous and next section links
+    When I open the section "Constraints" with the previous section link
+    Then the section pane shows the section "Constraints" with its previous and next section links
     And the document's primary action reads "Accept intent"
     When I click the document's primary action and confirm
     Then the document is shown as "Accepted"

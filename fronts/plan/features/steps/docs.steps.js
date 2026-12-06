@@ -19,7 +19,8 @@
 //   doc-changes                    the changes by request; doc-change one entry per request (its text
 //                                  holds the request), inside it doc-undo-change ("Undo this change")
 //   doc-unreviewed-count           the count of unreviewed changes
-//   doc-send-to-review             "Send to review" (ends the human_edit step)
+//   doc-send-to-review             "Send to review" (ends the human_edit step); #325 it is the next step bar's
+//                                  docs-next-step when it is the person's next step (see the #325 block below)
 //   doc-gate-accept                the approval gate's button: "Accept intent" or "Sign off spec"
 //   doc-status                     the document's status ("Draft", "Accepted", "Signed off")
 //   doc-folder                     (#264) the editor head's folder of the document, under its title
@@ -56,6 +57,11 @@ const change = (page, text) => changes(page).getByTestId('doc-change').filter({ 
 const CARD = 'docs-item-card';
 const item = (page, title) => page.getByTestId(CARD).filter({ hasText: title });
 const composer = (page) => page.getByTestId('docs-new-item');
+// #325 the section list on the left (one docs-section-item per `##` heading) and the label of the review request
+const sectionList = (page) => page.getByTestId('docs-section-list');
+const sectionItem = (page, name) => sectionList(page).getByTestId('docs-section-item')
+  .filter({ hasText: new RegExp(`(^|\\W)${escapeRe(name)}(\\W|$)`) });
+const SEND_TO_REVIEW = /^\s*Send to review\s*$/;
 
 // git in the project's folder with a fixed identity, never the machine's config
 function git(e2e, cwd, args) {
@@ -180,6 +186,12 @@ Then('the writer drafts the {word} with the section {string}', async ({ e2e }, s
 
 When('I select a passage of the {string} section', async ({ e2e }, section) => {
   const page = e2e.window;
+  // #325 the section pane shows one section: the section is chosen in the section list first
+  const entry = sectionItem(page, section);
+  if (await entry.count() && (await entry.first().getAttribute('aria-current')) !== 'true') {
+    await entry.first().click();
+    await expect(entry.first()).toHaveAttribute('aria-current', 'true');
+  }
   const block = firstBlock(page, section);
   await expect(block).toBeVisible();
   e2e.docBefore = { section, text: (await block.innerText()).trim() };
@@ -221,8 +233,12 @@ Then('the document has {int} unreviewed change(s)', async ({ e2e }, n) => {
 When('I send the document to review', async ({ e2e }) => {
   const page = e2e.window;
   e2e.docWorkBefore = workSnapshot(e2e);
-  const send = editor(page).getByTestId('doc-send-to-review');
-  await expect(send).toHaveAccessibleName('Send to review');
+  // #325 "Send to review" is the next step bar's button (docs-next-step) when it is the person's next step;
+  // otherwise a button of the editor named so
+  const next = page.getByTestId('docs-next-step-bar').getByTestId('docs-next-step');
+  const send = (await next.count()) && SEND_TO_REVIEW.test(((await next.textContent()) || '').trim())
+    ? next : editor(page).getByRole('button', { name: SEND_TO_REVIEW }).first();
+  await expect(send).toHaveAccessibleName(SEND_TO_REVIEW);
   await send.click();
   // the simulated reviewer runs, then the approval gate waits for the person
   await expect(editor(page).getByTestId('doc-gate-accept')).toBeEnabled({ timeout: RUN_TIMEOUT });
@@ -238,17 +254,29 @@ Then('the document is shown as {string}', async ({ e2e }, status) => {
   await expect(editor(e2e.window).getByTestId('doc-status')).toContainText(status, { timeout: RUN_TIMEOUT });
 });
 
-// #263: the toolbar's one highlighted primary action, by the document's state ("Accept intent", "Sign off
-// spec", "Accept plan" for a draft with no run; the next stage's action, "Write the spec", once accepted).
-// Assumes data-testid="doc-primary-action" (the developer adds it): a single button of doc-toolbar, named by
-// its label. A confirmation (the app's confirm dialog, data-testid="confirm-modal") asks before it accepts.
-const primaryAction = (page) => editor(page).getByTestId('doc-toolbar').getByTestId('doc-primary-action');
+// #263: the one highlighted primary action, by the document's state ("Accept intent", "Sign off spec", "Accept
+// plan" for a draft with no run; the next stage's action, "Write the spec", once accepted; "Send to review" while
+// editing; the gate's "Accept intent" after the review). #325: it is the person's one next step in the bottom bar
+// (docs-next-step-bar > docs-next-step, it was the toolbar's doc-primary-action), the only filled button: no other
+// visible button of the screen has its background (toggles and tabs that are on, aria-pressed / aria-selected,
+// aside). A confirmation (the app's confirm dialog, data-testid="confirm-modal") asks before it accepts.
+const nextStepBar = (page) => page.getByTestId('docs-next-step-bar');
+const primaryAction = (page) => nextStepBar(page).getByTestId('docs-next-step');
 
 Then('the document\'s primary action reads {string}', async ({ e2e }, label) => {
-  const primary = primaryAction(e2e.window);
+  const page = e2e.window;
+  const primary = primaryAction(page);
   await expect(primary).toHaveCount(1, { timeout: RUN_TIMEOUT });
   await expect(primary).toHaveAccessibleName(label, { timeout: RUN_TIMEOUT });
   await expect(primary).toBeEnabled();
+  const filled = await primary.evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(filled, 'the next step is a filled button').not.toMatch(/^(transparent|rgba\(0, 0, 0, 0\))$/);
+  const others = await page.getByRole('main').locator('button:visible').evaluateAll((els, next) => els
+    .filter((el) => el.getAttribute('data-testid') !== 'docs-next-step')
+    .filter((el) => el.getAttribute('aria-pressed') !== 'true' && el.getAttribute('aria-selected') !== 'true' && el.getAttribute('role') !== 'tab')
+    .filter((el) => getComputedStyle(el).backgroundColor === next)
+    .map((el) => (el.getAttribute('aria-label') || el.textContent || '').trim()), filled);
+  expect(others, `"${label}" is the only filled button`).toEqual([]);
 });
 
 When('I click the document\'s primary action and confirm', async ({ e2e }) => {
@@ -308,8 +336,9 @@ Then('no issue was filed and no build was started', async ({ e2e }) => {
 
 // ---- #671: the screens as in the mockups (docs/work/write-doc/images/mock-1..5.jpg, living-doc.jpg) ----
 // Assumes the data-testids of the #671 contract: doc-stepper with six doc-step (aria-current="step" on the
-// open one); doc-toc; doc-toolbar (tabs by role, doc-lang-en, doc-lang-pt, doc-versions, doc-send-to-review);
-// doc-writer-panel (doc-apply-now, doc-queue, doc-attach-image); doc-review-score, doc-review-note
+// open one); doc-toolbar (tabs by role, doc-lang-en, doc-lang-pt, doc-versions, doc-send-to-review);
+// doc-writer-panel (doc-apply-now, doc-queue, doc-attach-image; #325 inside the writer's drawer, the outline
+// doc-toc replaced by the section list); doc-review-score, doc-review-note
 // (doc-note-apply, -edit, -dismiss); doc-signoff with doc-signoff-frontmatter, doc-signoff-next and
 // doc-gate-accept / doc-gate-revise / doc-gate-cancel. The list and the New item panel of #671 were redrawn by
 // #319 (its block below).
@@ -359,11 +388,6 @@ Then('the document\'s stages are {string} with {string} open', async ({ e2e }, n
   }
 });
 
-Then('the contents list {string} and {string}', async ({ e2e }, first, second) => {
-  const toc = editor(e2e.window).getByTestId('doc-toc');
-  for (const entry of [first, second]) await expect(toc.getByText(entry, { exact: true })).toBeVisible();
-});
-
 Then('the toolbar offers the tabs {string}, {string} and {string}', async ({ e2e }, a, b, c) => {
   const toolbar = editor(e2e.window).getByTestId('doc-toolbar');
   for (const name of [a, b, c]) await expect(toolbar.getByRole('tab', { name, exact: true })).toBeVisible();
@@ -373,11 +397,6 @@ Then('the toolbar switches the language between {string} and {string}', async ({
   const toolbar = editor(e2e.window).getByTestId('doc-toolbar');
   await expect(toolbar.getByTestId('doc-lang-en')).toHaveText(en);
   await expect(toolbar.getByTestId('doc-lang-pt')).toHaveText(pt);
-});
-
-Then('the toolbar offers {string} and {string}', async ({ e2e }, a, b) => {
-  const toolbar = editor(e2e.window).getByTestId('doc-toolbar');
-  for (const name of [a, b]) await expect(toolbar.getByRole('button', { name, exact: true })).toBeVisible();
 });
 
 const WRITER_CONTROLS = { 'Apply now': 'doc-apply-now', Queue: 'doc-queue', 'Attach image': 'doc-attach-image' };
@@ -449,9 +468,10 @@ Then('the sign-off panel looks like the baseline {string}', async ({ e2e }, name
   await expect(panel).toHaveScreenshot(name, { mask: [panel.getByTestId('doc-signoff-frontmatter')] });
 });
 
-// ---- #696: a long title cut with an ellipsis and Send to review at the toolbar's right (mock-2) --------
-// Assumes these data-testids (besides the #671 ones: doc-toolbar, doc-versions, doc-send-to-review):
-// docs-item-title, the title of an item's card (#319; the one-line rows of #696 became cards).
+// ---- #696: a long title cut with an ellipsis (mock-2) ----------------------------------------------------
+// Assumes docs-item-title, the title of an item's card (#319; the one-line rows of #696 became cards).
+// #325: "Send to review" left the toolbar's right end for the next step bar ("the toolbar ends with ... right
+// after ..." is gone; the scenario checks it with "the document's primary action reads").
 
 const boxOf = async (locator, what) => {
   await expect(locator, what).toBeVisible();
@@ -459,13 +479,6 @@ const boxOf = async (locator, what) => {
   expect(box, `${what} has a box on the screen`).toBeTruthy();
   return box;
 };
-// two boxes are on one line when each one's vertical middle falls inside the other one
-const middle = (b) => b.y + b.height / 2;
-const inside = (y, b) => y >= b.y && y <= b.y + b.height;
-const expectSameLine = (a, b, what) => {
-  expect(inside(middle(a), b) && inside(middle(b), a), `${what} are on one line`).toBe(true);
-};
-const paddingRight = (locator) => locator.evaluate((el) => parseFloat(getComputedStyle(el).paddingRight) || 0);
 
 Then('the title of the item {string} is cut with an ellipsis', async ({ e2e }, title) => {
   const name = item(e2e.window, title).getByTestId('docs-item-title');
@@ -474,27 +487,6 @@ Then('the title of the item {string} is cut with an ellipsis', async ({ e2e }, t
   await expect(name).toHaveCSS('white-space', 'nowrap');
   const cut = await name.evaluate((el) => el.scrollWidth > el.clientWidth);
   expect(cut, 'the title is wider than its room, so the ellipsis shows').toBe(true);
-});
-
-Then('the toolbar ends with {string} right after {string}', async ({ e2e }, last, before) => {
-  const toolbar = editor(e2e.window).getByTestId('doc-toolbar');
-  const send = toolbar.getByTestId('doc-send-to-review');
-  const versions = toolbar.getByTestId('doc-versions');
-  await expect(send).toHaveAccessibleName(last);
-  await expect(versions).toHaveAccessibleName(before);
-  await expect(send).toBeEnabled({ timeout: RUN_TIMEOUT });
-  const sendBox = await boxOf(send, `"${last}"`);
-  const versionsBox = await boxOf(versions, `"${before}"`);
-  expectSameLine(versionsBox, sendBox, `"${before}" and "${last}"`);
-  expect(sendBox.x, `"${last}" is right of "${before}"`).toBeGreaterThanOrEqual(versionsBox.x + versionsBox.width);
-  // nothing of the toolbar comes after it, and it ends at the toolbar's right edge
-  const controls = toolbar.locator('button:visible, [role="tab"]:visible');
-  for (let i = 0; i < await controls.count(); i += 1) {
-    const b = await controls.nth(i).boundingBox();
-    if (b) expect(b.x + b.width, `no control of the toolbar is right of "${last}"`).toBeLessThanOrEqual(sendBox.x + sendBox.width + 1);
-  }
-  const bar = await boxOf(toolbar, 'the toolbar');
-  expect(sendBox.x + sendBox.width, `"${last}" sits at the toolbar's right`).toBeGreaterThanOrEqual(bar.x + bar.width - (await paddingRight(toolbar)) - 2);
 });
 
 // ---- #650: Maintain (maintain.md's incidents) and the front for intents --------------------------------
@@ -960,4 +952,168 @@ Then('the Documents screen shows the track\'s legend and the filters {string}, e
   // "All" counts every card
   await expect.poll(async () => (await countIn(page.locator('[data-docs-filter="all"]'))) === await page.getByTestId(CARD).count(),
     { message: 'the "All" filter counts every card' }).toBe(true);
+});
+
+// ---- #325: the editor's sections layout -------------------------------------------------------------------------
+// The 3-column editor (outline, document, writer's chat, queue, changes, review) became a section list on the left
+// and the chosen section on the right, the person's one next step in a bottom bar and the writer's chat in a compact
+// drawer at the bottom, closed by default, in a window that never scrolls as a whole (each panel scrolls inside).
+// Assumes these data-testids (the developer adds them; the unit tests use the same):
+//   docs-section-list      the section list on the left: one docs-section-item per `##` heading of the document,
+//                          its name in its text, data-state="to-read|decisions|changes|reviewed" (to read, has
+//                          open decisions, has changes to review, reviewed), aria-current="true" on the chosen one;
+//                          a click shows that section in the section pane
+//   docs-section-pane      the chosen section as text (the reader, with its open decisions and changes marked);
+//                          docs-section-prev / docs-section-next its previous / next section links (disabled or
+//                          absent at the first / last section)
+//   docs-next-step-bar     the bottom bar: docs-next-step its one filled button (the person's next step, named by
+//                          its label), docs-next-step-status the status line on its left saying why it is disabled
+//   docs-writer-drawer     the writer's chat drawer at the bottom (the `hidden` attribute when closed), opened by
+//                          docs-writer-toggle or by selecting a passage; the toggle closes it too
+// The language switch is the toolbar's doc-lang-en / doc-lang-pt (#671, aria-pressed on the shown one). A disabled
+// control's reason (#322) is its title (or its wrapper's, as a disabled button gets no hover), the same text shown
+// as a visible line of the screen.
+
+const SECTION_STATES = { 'to read': 'to-read', 'with open decisions': 'decisions', 'with changes to review': 'changes', reviewed: 'reviewed' };
+const drawer = (page) => page.getByTestId('docs-writer-drawer');
+
+Then('the section list shows the sections {string}, each with its review state', async ({ e2e }, names) => {
+  const page = e2e.window;
+  const items = sectionList(page).getByTestId('docs-section-item');
+  const expected = listOf(names);
+  await expect(sectionList(page)).toBeVisible({ timeout: RUN_TIMEOUT });
+  for (const name of expected) await expect(sectionItem(page, name), `the section "${name}" is listed`).toHaveCount(1, { timeout: RUN_TIMEOUT });
+  // in the document's order (other sections may sit between them)
+  const texts = (await items.allTextContents()).map((t) => t.trim());
+  const at = expected.map((name) => texts.findIndex((t) => new RegExp(`(^|\\W)${escapeRe(name)}(\\W|$)`).test(t)));
+  expect(at, `the sections read ${names}, in order`).toEqual([...at].sort((a, b) => a - b));
+  const states = await items.evaluateAll((els) => els.map((el) => el.getAttribute('data-state')));
+  for (const [i, state] of states.entries()) expect(Object.values(SECTION_STATES), `the review state of "${texts[i]}"`).toContain(state);
+  await expect(items.and(page.locator('[aria-current="true"]'))).toHaveCount(1);
+  // on the left of the section pane
+  const list = await boxOf(sectionList(page), 'the section list');
+  const pane = await boxOf(page.getByTestId('docs-section-pane'), 'the section pane');
+  expect(list.x + list.width, 'the section list is left of the section pane').toBeLessThanOrEqual(pane.x + 1);
+});
+
+// the section's heading in the pane, chosen in the list; its previous / next links by its place in the list
+Then('the section pane shows the section {string} with its previous and next section links', async ({ e2e }, section) => {
+  const page = e2e.window;
+  const pane = page.getByTestId('docs-section-pane');
+  await expect(sectionItem(page, section)).toHaveAttribute('aria-current', 'true', { timeout: RUN_TIMEOUT });
+  await expect(heading(page, section)).toBeVisible({ timeout: RUN_TIMEOUT });
+  const items = sectionList(page).getByTestId('docs-section-item');
+  const current = await items.evaluateAll((els) => els.findIndex((el) => el.getAttribute('aria-current') === 'true'));
+  const last = (await items.count()) - 1;
+  for (const [testId, edge] of [['docs-section-prev', current === 0], ['docs-section-next', current === last]]) {
+    const link = pane.getByTestId(testId);
+    if (edge) {
+      if (await link.count()) await expect(link, `${testId} at the edge`).toBeDisabled();
+    } else {
+      await expect(link, testId).toBeVisible();
+      await expect(link, testId).toBeEnabled();
+    }
+  }
+});
+
+When(/^I open the section "([^"]*)" (from the section list|with the next section link|with the previous section link)$/, async ({ e2e }, section, how) => {
+  const page = e2e.window;
+  const target = /list/.test(how) ? sectionItem(page, section)
+    : page.getByTestId('docs-section-pane').getByTestId(/next/.test(how) ? 'docs-section-next' : 'docs-section-prev');
+  await expect(target).toBeEnabled({ timeout: RUN_TIMEOUT });
+  await target.click();
+  await expect(sectionItem(page, section)).toHaveAttribute('aria-current', 'true');
+});
+
+// "to read" | "with open decisions" | "with changes to review" | "reviewed"
+Then('the section {string} is shown in the section list as {string}', async ({ e2e }, section, state) => {
+  expect(SECTION_STATES[state], `"${state}" is a review state of a section`).toBeTruthy();
+  await expect(sectionItem(e2e.window, section)).toHaveAttribute('data-state', SECTION_STATES[state], { timeout: RUN_TIMEOUT });
+});
+
+// open: shown at the bottom, compact (at most half the window); closed: hidden
+Then('the writer\'s drawer is {word}', async ({ e2e }, state) => {
+  const page = e2e.window;
+  expect(['open', 'closed'], `"${state}" is open or closed`).toContain(state);
+  const d = drawer(page);
+  await expect(d).toHaveCount(1, { timeout: RUN_TIMEOUT });
+  if (state === 'closed') {
+    await expect(d).toBeHidden();
+    expect(await d.evaluate((el) => el.hasAttribute('hidden')), 'the closed drawer has the hidden attribute').toBe(true);
+    return;
+  }
+  await expect(d).toBeVisible({ timeout: RUN_TIMEOUT });
+  const box = await boxOf(d, 'the writer\'s drawer');
+  const view = await page.evaluate(() => ({ height: window.innerHeight }));
+  const pane = await boxOf(page.getByTestId('docs-section-pane'), 'the section pane');
+  expect(box.y + box.height, 'the drawer sits in the window').toBeLessThanOrEqual(view.height + 1);
+  expect(box.y, 'the drawer is at the bottom, below the section pane\'s top').toBeGreaterThan(pane.y);
+  expect(box.height, 'the drawer is compact').toBeLessThanOrEqual(view.height / 2);
+});
+
+When('I {word} the writer\'s drawer', async ({ e2e }, action) => {
+  expect(['open', 'close'], `"${action}" is open or close`).toContain(action);
+  const page = e2e.window;
+  const toggle = page.getByTestId('docs-writer-toggle');
+  await expect(toggle).toBeVisible({ timeout: RUN_TIMEOUT });
+  await toggle.click();
+  if (action === 'open') await expect(drawer(page)).toBeVisible();
+  else await expect(drawer(page)).toBeHidden();
+});
+
+// #322: every visible disabled control of the screen says what it waits for, in its tooltip and in a visible line;
+// the next step's reason is the status line on its left
+Then('every disabled control of the editor says what it waits for, in its tooltip and in a visible line', async ({ e2e }) => {
+  const page = e2e.window;
+  const main = page.getByRole('main');
+  await expect(editor(page)).toBeVisible({ timeout: RUN_TIMEOUT });
+  const controls = main.locator('button:disabled:visible, input:disabled:visible, select:disabled:visible, textarea:disabled:visible, [aria-disabled="true"]:visible');
+  const all = await controls.all();
+  expect(all.length, 'disabled controls on the screen').toBeGreaterThan(0);
+  for (const control of all) {
+    const name = ((await control.getAttribute('aria-label')) || (await control.textContent()) || (await control.getAttribute('data-testid')) || '').trim();
+    const reason = ((await control.getAttribute('title')) || (await control.locator('xpath=..').getAttribute('title')) || '').trim();
+    expect(reason, `the tooltip of the disabled control "${name}"`).not.toBe('');
+    await expect(main.getByText(reason, { exact: true }).filter({ visible: true }).first(), `the visible reason of "${name}"`).toBeVisible();
+  }
+  const next = primaryAction(page);
+  if (await next.count() && await next.isDisabled()) {
+    const status = nextStepBar(page).getByTestId('docs-next-step-status');
+    await expect(status, 'the next step\'s status line says why').toHaveText(/\S/);
+    const s = await boxOf(status, 'the status line');
+    const b = await boxOf(next, 'the next step');
+    expect(s.x + s.width, 'the status line is left of the next step').toBeLessThanOrEqual(b.x + 1);
+  }
+});
+
+// the window's content set to the size, then: the page does not scroll (nor the editor), the editor ends inside
+// the window, and the section list and the section pane scroll inside (overflow-y auto or scroll)
+Then('the editor fits a {int}×{int} window, the page not scrolling as a whole and each panel scrolling inside', async ({ e2e }, width, height) => {
+  const page = e2e.window;
+  const native = await e2e.app.browserWindow(page);
+  await native.evaluate((win, size) => win.setContentSize(size.width, size.height), { width, height });
+  await expect.poll(() => page.evaluate(() => [window.innerWidth, window.innerHeight]), { message: `the window is ${width}×${height}` }).toEqual([width, height]);
+  const doc = await page.evaluate(() => {
+    const el = document.scrollingElement || document.documentElement;
+    return { sh: el.scrollHeight, ch: el.clientHeight, sw: el.scrollWidth, cw: el.clientWidth };
+  });
+  expect(doc.sh, 'the page does not scroll down').toBeLessThanOrEqual(doc.ch);
+  expect(doc.sw, 'the page does not scroll sideways').toBeLessThanOrEqual(doc.cw);
+  const ed = editor(page);
+  expect(await ed.evaluate((el) => el.scrollHeight <= el.clientHeight + 1), 'the editor does not scroll as a whole').toBe(true);
+  const box = await boxOf(ed, 'the editor');
+  expect(box.y + box.height, 'the editor ends inside the window').toBeLessThanOrEqual(height + 1);
+  const bar = await boxOf(nextStepBar(page), 'the next step bar');
+  expect(bar.y + bar.height, 'the next step bar is inside the window').toBeLessThanOrEqual(height + 1);
+  for (const testId of ['docs-section-list', 'docs-section-pane']) {
+    await expect(page.getByTestId(testId), `${testId} scrolls inside`).toHaveCSS('overflow-y', /^(auto|scroll)$/);
+  }
+});
+
+// "EN" | "PT": the toolbar's language switch (doc-lang-en / doc-lang-pt)
+When('I switch the document to {string}', async ({ e2e }, label) => {
+  const lang = editor(e2e.window).getByTestId(`doc-lang-${label.toLowerCase()}`);
+  await expect(lang).toBeEnabled({ timeout: RUN_TIMEOUT });
+  await lang.click();
+  await expect(lang).toHaveAttribute('aria-pressed', 'true');
 });
