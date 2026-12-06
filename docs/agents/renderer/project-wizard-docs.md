@@ -11,6 +11,11 @@ How the new-project wizard asks where a project's intents, specs and plans are w
   wizard's picks (`project-wizard-resume.js`) and shown on the review's project card (`wizard-review-docs`).
 - Finish saves it as the project's `docs` with `api.updateProject`: `{ mode: 'local' }` (the engine makes
   `<workspace>/documents/<id>`, a git repository without a remote), `{ mode: 'repo', project }`, or
-  `{ mode: 'new', name, visibility }`; nothing for this repository. The engine does not keep `mode: 'new'` yet
-  (`cleanDocs` drops it): creating the repository on the platform, the private one locked down as craftorio-docs
-  is, is a follow-up.
+  `{ mode: 'new', name, visibility }`; nothing for this repository. An incomplete choice (An existing one with
+  no project, A new one with no name) keeps Next disabled (`docs.complete()`), so nothing falls back to this
+  repository silently.
+- The engine refuses `mode: 'new'` (`refuseNewDocsRepo` in `projects.js`, called by `cleanDocs`): a simulated
+  engine names the simulation, a real one says to create the repository by hand and pick it in Project
+  Settings. `projects:update` saves the rest of Finish's patch (workflows, kind) first, so only the documents
+  choice fails, in Finish's toast. Creating the repository on the platform, the private one locked down as
+  craftorio-docs is, is a follow-up.

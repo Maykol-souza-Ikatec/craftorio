@@ -96,7 +96,17 @@ module.exports = (ctx) => [
     }
     return projects.createProject(ctx.ws.projects, given, { reposDir: ctx.ws.repos });
   } },
-  { channel: 'projects:update', method: 'updateProject', params: ['id', 'patch'], schema: { params: args({ id: PROJECT_ID, patch: PROJECT_DATA }, ['id']), result: OBJECT }, fn: ({ id, patch }) => projects.updateProject(ctx.ws.projects, requireId(id, 'project id'), patch, { workflowsOf: (next) => projectKindWorkflows(ctx, next) }) },
+  // #304 a new documents repository ({ docs: { mode: 'new' } }) is refused by updateProject, which writes nothing:
+  // the rest of the wizard's Finish (workflows, kind) is saved first, then the refusal reaches the toast
+  { channel: 'projects:update', method: 'updateProject', params: ['id', 'patch'], schema: { params: args({ id: PROJECT_ID, patch: PROJECT_DATA }, ['id']), result: OBJECT }, fn: ({ id, patch }) => {
+    const pid = requireId(id, 'project id');
+    const opts = { workflowsOf: (next) => projectKindWorkflows(ctx, next) };
+    if (patch?.docs?.mode === 'new') {
+      const { docs, ...rest } = patch;
+      if (Object.keys(rest).length) projects.updateProject(ctx.ws.projects, pid, rest, opts);
+    }
+    return projects.updateProject(ctx.ws.projects, pid, patch, opts);
+  } },
   // #742: a bare id (the record only) or { id, deleteFolder, confirmed, confirmName } (service/areas/project-remove.js)
   {
     channel: 'projects:remove',

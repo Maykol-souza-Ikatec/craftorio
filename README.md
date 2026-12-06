@@ -1446,6 +1446,11 @@ repository and merges into its default branch at the accept. The writer and the 
 project, the accepted plan's issues are still filed in the project's repository, and nothing is pushed:
 you push the documents repository yourself. The run gets `docs_repo`, `docs_folder` and `docs_branch`
 from the project when it starts; without the setting they are empty and `docs/work`, as before.
+**Local only** (#304) keeps the documents in a git folder of the workspace that is never pushed nor part
+of any repository; the Documents screen and the runs work the same. The project wizard asks where the
+documents live when a project is created or imported (this repository by default, another repository,
+local only); a new documents repository is not created by Craftorio yet, so that choice is refused with
+what to do (create it on the platform, add it to the workspace, pick it in Settings).
 
 | Stage | Who | What it does |
 |---|---|---|
