@@ -919,7 +919,7 @@ Then('the wizard does not offer to analyze everything again', async ({ e2e }) =>
 // - data-testid="wizard-workflow-why" (new): in each wizard-workflow row with a reason, the word "Why:" /
 //   "Por quê:" as an element of its own, bold and in the accent colour (var(--accent)), before the reason;
 // - wizard-workflow-select's options: the labels of packages/shared/onboarding-model.js CHOICES, now read
-//   from the catalogs (an entry whose English value is the label, e.g. "Local merge · E2E first").
+//   from the catalogs (an entry whose English value is the label, e.g. "Local merge · tests first").
 // A language switch with the wizard open: what Settings › General › Language saves (window.api.setSettings,
 // 'settings:set'), pushed to every window as 'settings:changed' (packages/ui-kit/interface-language.js);
 // the wizard re-renders in the new language and keeps the owner's picks (cur.workflows).

@@ -23,7 +23,7 @@
 //   section at the end; the Release and CI rows stay below it): a row per kind,
 //   data-testid="settings-workflow-row-<kind>" (release, ci; feature and fix before #291), its
 //   choices tiles as in the new-project wizard's step 3 (role="button" with aria-pressed, or role="radio" with
-//   aria-checked, named by the choice's label, e.g. "Remote PR · E2E first"); the workflow parameters the picked
+//   aria-checked, named by the choice's label, e.g. "Remote PR · tests first"); the workflow parameters the picked
 //   tile sets are shown under the row (their labels and values as text, e.g. "Mode" … "Remote (pull request)");
 // - Workflow parameters: one role="tab" per kind (named "Feature", "Fix", "Release", "CI"); each parameter
 //   (a workflow input marked `project: true`) is data-testid="workflow-param-<input key>", shown only when its

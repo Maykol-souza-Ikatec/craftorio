@@ -107,8 +107,8 @@ Feature: Exploratory battery: the eight whole paths, from the Setup to the city 
     And the wizard does not let me continue before the workflows are defined
     When I choose "Define manually" in the wizard's suggested workflows
     Then the wizard lets me continue to the review
-    When I pick "Local merge · E2E first" for the suggested "feature" workflow
-    Then the suggested "feature" workflow has "Local merge · E2E first" picked
+    When I pick "Local merge · tests first" for the suggested "feature" workflow
+    Then the suggested "feature" workflow has "Local merge · tests first" picked
     When I go to the next step of the wizard
     Then the wizard is on its "review" step
     And the review says "The analyses were skipped: you can start them later."

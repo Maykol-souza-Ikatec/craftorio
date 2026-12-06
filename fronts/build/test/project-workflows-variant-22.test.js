@@ -128,7 +128,8 @@ test('#22 in pt-BR the local-code feature card says what runs in Portuguese, nev
 test('#22 in pt-BR the local-e2e feature card has a Portuguese description', { timeout: 20000 }, async () => {
   const app = await overviewWith({ feature: 'local-e2e' }, { lang: 'pt-BR' });
   const says = saysOf(cardOf(app, 'feature'));
-  assert.equal(says.includes('Merge local · E2E primeiro'), true, `the variant's label in pt-BR: ${says}`);
+  // #316: the card does not know the project's E2E suite: tests first, no E2E promised
+  assert.equal(says.includes('Merge local · testes primeiro'), true, `the variant's label in pt-BR: ${says}`);
   assert.equal(/tests first|the test writer|before any code/i.test(says), false, `no English description: ${says}`);
   assert.equal(CODE_FIRST.test(says), false, `no "código primeiro" on an E2E-first card: ${says}`);
 });

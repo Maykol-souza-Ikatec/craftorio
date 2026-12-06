@@ -13,6 +13,9 @@
 //   'unit' | 'unit+e2e', #844 or 'none' / null with no test command: no unit tests promised }, each with its reason and its selector (the value the profile picks among
 //   choices [{ value, label }]); an empty or unknown profile gets the default profile's and
 //   defaulted: true; ciChoice(profile) is step 3's CI row, profileLine(profile) the profile in one line;
+//   #316 a Feature / Fix row's labels follow the profile's tests (variantSetOf: "Tests first" / "Code first" without
+//   an E2E suite, the fix one card per mode), the values stay *-e2e / *-code; variantLabelOf(kind, value) a saved
+//   variant's label key;
 //   PROFILE (each field's values) and PROFILE_LABELS (value → label) are the one list of the profile's
 //   mode / ci / tests (the engine's workflow-compose.js reads them too);
 // - #725 workflowsColumnState({ mode, profileJob }): step 3's right column, 'choose' | 'analyzing' |
@@ -124,6 +127,11 @@
     fix: keysOf('choice_fix', VARIANTS),
     // #844: the fix's labels for a project without tests (no "Code + unit"), the same values
     fix_notests: keysOf('choice_fix_notests', VARIANTS),
+    // #316: a project without an E2E suite: a *-e2e variant is tests first (feature.yaml's test_order e2e_first, its
+    // E2E scenarios off without a suite), so the feature cards read "Tests first" / "Code first", the same values; fix.yaml
+    // runs no E2E and has no test order, so its two variants run alike: one card per mode, the *-code one
+    feature_noe2e: keysOf('choice_feature_noe2e', VARIANTS),
+    fix_noe2e: keysOf('choice_fix_noe2e', VARIANTS.filter((v) => v.endsWith('-code'))),
     release: keysOf('choice_release', ['milestone', 'per-merge', 'train', 'rc-stable']),
     ci: PROFILE_LABELS.ci,
   };
@@ -143,6 +151,12 @@
   const choicesOf = (kind) => Object.entries(CHOICES[kind]).map(([value, label]) => ({ value, label }));
   // #738: the fork-* variants only for a Fork + PR profile; the local/remote ones for the others
   const variantChoicesOf = (kind, mode) => choicesOf(kind).filter((c) => (mode === 'fork') === c.value.startsWith('fork-'));
+  // #316: the label set (a CHOICES key) of a Feature / Fix row: a project without tests has the fix's no-tests labels
+  // (#844), one without an E2E suite the no-E2E ones, one with an E2E suite the feature's and fix's own
+  const variantSetOf = (kind, { e2e = false, none = false } = {}) => (kind === 'fix' && none ? 'fix_notests' : e2e ? kind : `${kind}_noe2e`);
+  // #316: a saved variant's label key whatever the project's tests (the project's Workflows cards): the no-E2E set's
+  // first (the default profile's), else the kind's own; null for an unknown value
+  const variantLabelOf = (kind, value) => CHOICES[`${kind}_noe2e`]?.[value] || CHOICES[kind]?.[value] || null;
 
   // #142: the project's default among the repository's own workflows (entries with origin 'repository', accepted or
   // not: one not accepted runs once accepted): the one whose name carries the way of working's token (local /
@@ -189,7 +203,7 @@
       id,
       reason: valid ? reason : { key: 'onboarding.why_no_profile', params: { reason } },
       value,
-      choices: id === 'release' ? choicesOf(id) : variantChoicesOf(id === 'fix' && none ? 'fix_notests' : id, modeOf(id)),
+      choices: id === 'release' ? choicesOf(id) : variantChoicesOf(variantSetOf(id, { e2e, none }), modeOf(id)),
     }));
     return { suggestions, defaulted: !valid };
   }
@@ -374,6 +388,8 @@
     slugify,
     suggestWorkflows,
     variantChoicesOf,
+    variantLabelOf,
+    variantSetOf,
     workflowsColumnState,
   };
   if (typeof module === 'object' && module.exports) module.exports = api;

@@ -47,6 +47,15 @@ test('#316 project with an E2E suite: the tests-first Feature card names both te
   assert.match(text, /E2E/);
 });
 
+test('#316 a saved variant keeps a label on the project\'s Workflows cards, never promising E2E for the feature', () => {
+  const M = load();
+  assert.equal(I18n.t(M.variantLabelOf('feature', 'remote-e2e'), undefined, 'en'), 'Remote PR · tests first');
+  assert.equal(I18n.t(M.variantLabelOf('feature', 'fork-code'), undefined, 'en'), 'Fork PR · code first');
+  assert.ok(M.variantLabelOf('fix', 'local-e2e'), 'a fix saved as local-e2e before #316 still has a label');
+  assert.equal(M.variantLabelOf('ci', 'none'), M.CHOICES.ci.none);
+  assert.equal(M.variantLabelOf('feature', 'nope'), null);
+});
+
 test('#316 project without tests: the Fix row keeps the fix_notests labels (#844)', () => {
   const fix = row(NONE, 'fix');
   for (const c of fix.choices) assert.match(c.label, /^onboarding\.choice_fix_notests_/);

@@ -9,7 +9,8 @@
 //   cells, Release and CI under the table;
 //   a row per kind (settings-workflow-row-<kind>: feature, fix, release, ci) with the new-project wizard's
 //   tiles (WorkflowTiles, packages/ui-kit/workflow-tiles.js, over OnboardingModel.variantChoicesOf: settings-workflow-tile,
-//   aria-pressed); a tile is a shortcut that fills workflow parameters
+//   aria-pressed; #316 the wizard's label sets too, OnboardingModel.variantSetOf: no E2E suite known, "Tests first" /
+//   "Code first" and one Fix tile per mode); a tile is a shortcut that fills workflow parameters
 //   (settings-workflow-fills-<kind> says which: mode and test order, the CI parameter; release keeps its cadence in
 //   the project's workflow picks); how the work is documented (#633) and the project's workflows (#486,
 //   project-workflows.js, its #project-workflows box moved in);
@@ -346,6 +347,14 @@
   // the row's choices (fork variants only for a fork) and the picked one, from the values being chosen
   // #844 (the wizard's rule): a project with no test command known has the fix's no-tests labels
   const noTests = (p) => !!loaded?.hints && !p.runDefaults?.test_command && !loaded.hints.runDefaults?.test_command;
+  // #316: an E2E suite the runs use (an E2E command, E2E not turned off; the project's run defaults over the detected
+  // ones): without one the rows have the no-E2E labels
+  const hasE2e = (p) => {
+    const rd = { ...loaded?.hints?.runDefaults, ...p.runDefaults };
+    return !!rd.e2e_command && rd.e2e_tests !== 'off';
+  };
+  // #316: a pick's label as its row shows it, else the value itself
+  const pickLabel = (p, kind, v) => t(rowOf(p, kind).choices.find((c) => c.value === v)?.label || '') || v;
   function rowOf(p, kind) {
     const C = M().CHOICES;
     const entries = (choices) => Object.entries(choices).map(([value, label]) => ({ value, label }));
@@ -357,8 +366,10 @@
     const mode = own || r.values.mode || window.DefaultWorkflow.kindEntry(p, p.manifest, kind).inputs.mode || 'local';
     const order = kind === 'feature' ? valueOf(p, 'feature', 'test_order') : null;
     const tests = order ? (order === 'code_first' ? 'code' : 'e2e') : String(cur.picks[kind] || savedPick(p, kind) || 'e2e').replace(/^.*-/, '');
-    const choices = M().variantChoicesOf(kind === 'fix' && noTests(p) ? 'fix_notests' : kind, p.fork?.url ? 'fork' : mode);
-    return { choices, value: `${mode}-${tests}` };
+    const choices = M().variantChoicesOf(M().variantSetOf(kind, { e2e: hasE2e(p), none: noTests(p) }), p.fork?.url ? 'fork' : mode);
+    // #316: a Fix without an E2E suite has one tile per mode (its *-e2e variant runs as the *-code one)
+    const value = choices.some((c) => c.value === `${mode}-${tests}`) ? `${mode}-${tests}` : `${mode}-code`;
+    return { choices, value };
   }
   // what a pick fills: [kind, key, value] of the parameters it sets
   function fillsOf(p, kind, value) {
@@ -422,7 +433,7 @@
       }
     }
     for (const [kind, v] of Object.entries(cur.picks)) {
-      if (v && v !== (savedPick(p, kind) || (kind === 'release' ? 'milestone' : null))) out.push({ kind, text: `${kindLabel(kind)} · ${t(M().CHOICES[kind]?.[v] || '') || v}` });
+      if (v && v !== (savedPick(p, kind) || (kind === 'release' ? 'milestone' : null))) out.push({ kind, text: `${kindLabel(kind)} · ${pickLabel(p, kind, v)}` });
     }
     if (loaded?.workflows) out.push(...window.ProjectSettingsTypes.changes(p, cur.types, loaded.workflows));
     if (cur.dirty) out.push({ kind: null, text: t('project.settings_change_fields') });
@@ -433,7 +444,7 @@
   function summaryOf(p, id) {
     if (id === 'workflows') {
       const f = loaded?.workflows ? rowOf(p, 'feature') : null;
-      const feature = f ? t(M().CHOICES.feature[f.value] || '') || f.value : '…';
+      const feature = f ? pickLabel(p, 'feature', f.value) : '…';
       return t('project.settings_summary_workflows', { feature, model: t(`onboarding.work_model_${p.workModel || M().DEFAULT_WORK_MODEL}`) });
     }
     if (id === 'params') {

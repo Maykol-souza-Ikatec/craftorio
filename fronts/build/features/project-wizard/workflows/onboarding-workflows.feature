@@ -18,7 +18,10 @@ Feature: Project wizard › Analysis & workflows: the ways of working profile, t
   # Budget (build/project-wizard-workflows): stepDefinitions raised 85 -> 88 for #291, the suite was at its limit:
   # +3 phrases no existing one says (the issue types pre-filled, a type's workflow and badge, Restore defaults).
   # Scenarios stay 18: this scenario was extended, none added.
-  @issue-630 @issue-291
+  # #316: the sample repository has unit tests and no E2E suite: the Feature cards read "tests first" / "code first"
+  # (a *-e2e variant writes the acceptance tests before the code, its E2E scenarios off without a suite) and the Fix
+  # row has one card per mode, so no "E2E first" nor "…, then E2E" card. No new phrase: the English-texts check reused.
+  @issue-630 @issue-291 @issue-316
   Scenario: The Analysis & workflows step shows the ways of working profile, suggests feature, fix, release and CI with their reasons, and pre-fills a workflow per issue type
     Given the app is open
     And a local git repository with some code is ready to import
@@ -36,6 +39,9 @@ Feature: Project wizard › Analysis & workflows: the ways of working profile, t
     And I can change the suggested "fix" workflow
     And I can change the suggested "release" workflow
     And I can change the suggested "ci" workflow
+    And the wizard's "suggested workflows" shows none of these English texts:
+      | E2E first |
+      | then E2E  |
     And the wizard pre-fills a workflow for the issue types "feat, fix, perf, refactor, style, test, docs, build, ci, chore, revert", those adjusted by the analysis with their reason
     And the wizard's issue type "docs" has the workflow "write-doc" badged "default"
     And the wizard's issue type "perf" has the workflow "perf" badged "default"
@@ -90,10 +96,10 @@ Feature: Project wizard › Analysis & workflows: the ways of working profile, t
     Then the wizard is on its "analysis" step
     When I choose "Analyze with AI" in the wizard's suggested workflows
     Then every suggested workflow shows its "Why:" label, set apart from the reason
-    When I pick "Local merge · E2E first" for the suggested "feature" workflow
+    When I pick "Local merge · tests first" for the suggested "feature" workflow
     And the interface language is switched to "Português (Brasil)" while the wizard stays open
     Then every suggested workflow shows its "Por quê:" label, set apart from the reason
-    And the suggested "feature" workflow still has "Local merge · E2E first" picked, read in "Português (Brasil)"
+    And the suggested "feature" workflow still has "Local merge · tests first" picked, read in "Português (Brasil)"
     And the wizard's "suggested workflows" shows none of these English texts:
       | Why:                                   |
       | Remote PR                              |

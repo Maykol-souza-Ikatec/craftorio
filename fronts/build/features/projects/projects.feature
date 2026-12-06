@@ -71,13 +71,13 @@ Feature: Projects, a screen of the menu with a page per project
     And I go to the next step of the wizard
     Then the wizard is on its "analysis" step
     When I choose "Define manually" in the wizard's suggested workflows
-    And I pick "Local merge · E2E first" for the suggested "feature" workflow
+    And I pick "Local merge · tests first" for the suggested "feature" workflow
     And I close the project wizard
     Then the project wizard is not shown
     And the project "resume-741" on the Projects screen says its onboarding is not finished and offers Continue
     When I continue the onboarding of the project "resume-741" from the Projects screen
     Then the wizard is on its "analysis" step
-    And the suggested "feature" workflow still has "Local merge · E2E first" picked
+    And the suggested "feature" workflow still has "Local merge · tests first" picked
     When I go to the next step of the wizard
     Then the wizard is on its "review" step
     When I finish the wizard
@@ -96,14 +96,14 @@ Feature: Projects, a screen of the menu with a page per project
     And I go to the next step of the wizard
     Then the wizard is on its "analysis" step
     When I choose "Define manually" in the wizard's suggested workflows
-    And I pick "Local merge · E2E first" for the suggested "feature" workflow
+    And I pick "Local merge · tests first" for the suggested "feature" workflow
     And I close the project wizard
     And I choose New project in the Projects screen's header
     And I choose to import a repository in the wizard
     And I enter the local repository and the project name "again-741"
     And I go to the next step of the wizard
     Then the wizard is on its "analysis" step
-    And the suggested "feature" workflow still has "Local merge · E2E first" picked
+    And the suggested "feature" workflow still has "Local merge · tests first" picked
 
   # #741: a card's Edit opens the project's settings, no longer the old New / Edit project dialog.
   # #267: the settings are no longer one long collapsible form but five sections listed on the left, each with a
@@ -131,7 +131,7 @@ Feature: Projects, a screen of the menu with a page per project
   # issue type (feat … revert) with its workflow, a badge (default, adjusted, from the repository, or coming soon
   # · uses feature when the default workflow is not installed yet: style, test, deps, ci, chore and revert; perf ships since #281),
   # its mode and what it proves; filters All / Adjusted / Not installed yet and Restore defaults. The Release and CI
-  # rows stay below. The Feature tiles (Remote PR · E2E first, its Mode) live in the feat row's mode cell and keep
+  # rows stay below. The Feature tiles (Remote PR · tests first, its Mode) live in the feat row's mode cell and keep
   # working (nothing lost). A type's pick is an unsaved change until Save (Discard puts it back), kept after a reload;
   # Restore defaults and Save bring the defaults back. The pick reuses "I pick … for the … workflow" (a type with
   # no tiles row of its own picks its row's workflow), which the Feature tiles pick used.
@@ -157,7 +157,7 @@ Feature: Projects, a screen of the menu with a page per project
     And the issue type "docs" shows the workflow "write-doc" badged "default", with its mode and what it proves
     And the issue type "perf" shows the workflow "perf" badged "default", with its mode and what it proves
     And the project settings' Workflows section has a row for "Release" and "CI"
-    And I pick "Remote PR · E2E first" for the "Feature" workflow in the project settings
+    And I pick "Remote PR · tests first" for the "Feature" workflow in the project settings
     Then the "Feature" workflow row of the project settings shows "Remote (pull request)" for "Mode"
     And the project settings' save bar lists the unsaved change "Feature"
     When I pick "fix" for the "revert" workflow in the project settings

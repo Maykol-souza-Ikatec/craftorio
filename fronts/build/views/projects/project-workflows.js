@@ -77,12 +77,12 @@ window.ProjectWorkflows = (() => {
   let adding = null;
   let searchTimer = null;
 
-  // the wizard's pick as step 3 names it ('remote-code' → "Remote PRs · code first"), else the value itself
+  // the wizard's pick as step 3 names it ('remote-code' → "Remote PR · Code first"), else the value itself;
+  // #316: OnboardingModel.variantLabelOf, which never promises E2E (the card does not know the project's suite)
   function choiceLabel(kind, value) {
     const M = window.OnboardingModel;
     if (!value || !M) return value || '';
-    const s = kind === 'ci' ? M.ciChoice(null) : M.suggestWorkflows(null).suggestions.find((x) => x.id === kind);
-    const label = s?.choices?.find((c) => c.value === value)?.label; // #726: an i18n key
+    const label = M.variantLabelOf(kind, value); // #726: an i18n key
     return label ? t(label) : value;
   }
 

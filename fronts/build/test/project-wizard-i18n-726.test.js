@@ -331,7 +331,7 @@ test('#726 (pt-BR) every select option reads in pt-BR, its value unchanged', { t
 test('#726 (en) the select options and the profile line still read in English', { timeout: 20000 }, async () => {
   const app = await profiled();
   const texts = KINDS.flatMap((kind) => optionsOf(rowOf(app, kind)).map((o) => norm(H.visibleText(o.inner))));
-  assert.equal(texts.includes('Remote PR · E2E first'), true, `the English options: ${texts.join(' | ')}`); // reworded (singular)
+  assert.equal(texts.includes('Remote PR · tests first · with E2E'), true, `the English options: ${texts.join(' | ')}`); // #316: tests first, E2E named
   assert.equal(texts.includes('On pull requests and releases'), true, `the English options: ${texts.join(' | ')}`);
   // the tiles carry the same labels as the options
   for (const kind of KINDS) assert.deepEqual(tileLabels(rowOf(app, kind)), optionsOf(rowOf(app, kind)).map((o) => norm(H.visibleText(o.inner))), `the ${kind} tiles`);

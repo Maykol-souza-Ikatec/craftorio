@@ -163,8 +163,9 @@ test('#29 the feature reason of a unit-tests-only profile says it implements fir
   for (const mode of ['local', 'remote']) {
     const r = suggestion({ mode, ci: 'none', tests: 'unit' }, 'feature').reason;
     assert.equal(keysOf(r).includes('onboarding.why_feature_unit'), true, `${mode}: the reason holds why_feature_unit`);
-    assert.match(resolve(r, 'en'), /implements first, then writes the unit tests/);
-    assert.match(resolve(r, 'pt-BR'), /implementa primeiro e depois escreve os testes/);
+    // #316: code first runs the acceptance tests after the code, not only unit tests
+    assert.match(resolve(r, 'en'), /implements first: the code and its unit tests, then the acceptance tests/);
+    assert.match(resolve(r, 'pt-BR'), /implementa primeiro: o código e seus testes unitários, depois os testes de aceitação/);
   }
 });
 
