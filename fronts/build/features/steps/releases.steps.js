@@ -420,6 +420,39 @@ Then('the release version holds the version suggested after {string}, with the r
   await expectSuggestion(releaseVersionField(page), nextRelease(page).getByTestId('suggest-version-reason'), previous);
 });
 
+// ---- #280: the suggestion and the notes read the issues' types -------------------------------------
+// The demo's next release holds #11 ("Crash when the workspace folder is renamed", label bug → type fix,
+// merged locally by scripts/screenshot/views/releases.js demoLocalMerge): a patch decided by #11. The
+// reason (data-testid="suggest-version-reason", as #436) names the issues that decided the bump. The notes
+// preview (data-testid="rl-notes-preview", as #270) groups the generated notes by type under headings
+// (Features, Fixes, Performance, Breaking changes, Other), each line citing its issue.
+Then('the version\'s reason names the issue {string} that decided it', async ({ e2e }, issue) => {
+  const reason = nextRelease(e2e.window).getByTestId('suggest-version-reason');
+  await expect(reason).toBeVisible();
+  await expect(reason).toContainText(new RegExp(`${escapeRe(issue)}(?!\\d)`));
+});
+
+// the issue is cited between the section's heading and the next heading of the same or a higher level
+Then('the next release\'s notes preview lists the issue {string} under {string}', async ({ e2e }, issue, section) => {
+  const page = e2e.window;
+  const tab = nextRelease(page).getByRole('button', { name: 'Preview', exact: true });
+  if (await tab.isVisible() && (await tab.getAttribute('aria-pressed')) !== 'true') await tab.click();
+  const preview = nextRelease(page).getByTestId('rl-notes-preview');
+  await expect(preview).toBeVisible({ timeout: LOAD_TIMEOUT });
+  const heading = preview.getByRole('heading', { name: new RegExp(`^\\s*${escapeRe(section)}\\s*$`) });
+  await expect(heading, `the notes preview has the section "${section}"`).toHaveCount(1);
+  const under = await heading.evaluate((h) => {
+    const level = Number(h.tagName.slice(1));
+    const parts = [];
+    for (let el = h.nextElementSibling; el; el = el.nextElementSibling) {
+      if (/^H[1-6]$/.test(el.tagName) && Number(el.tagName.slice(1)) <= level) break;
+      parts.push(el.innerText);
+    }
+    return parts.join('\n');
+  });
+  expect(under, `the section "${section}" cites ${issue}`).toMatch(new RegExp(`${escapeRe(issue)}(?!\\d)`));
+});
+
 // ---- #454: saving the cut line dialog: the toast with Undo, a refused save -----------------------
 // What the screen exposes: the dialog (data-testid="cut-line-modal", role dialog, the textbox "Release
 // name", buttons "Add cut line" and "Cancel"); data-testid="cut-line-error" (NEW) on the dialog's

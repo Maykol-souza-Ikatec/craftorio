@@ -141,7 +141,10 @@ Feature: Releases
   # tag, no CI file, no CHANGELOG; the release history file is not read for it) is "Manual", with the findings
   # no-tag-build and no-changelog. Read-only until applied: Apply files an issue of type ci in the project's
   # backlog (see fronts/build/features/steps/releases.steps.js).
-  @issue-436 @issue-286
+  # #280: extended. The suggestion and the notes read the issues' types: the demo's next release holds #11 (label
+  # bug, so type fix, merged locally), so the reason names #11 as what decided the bump and the generated notes
+  # cite #11 under "Fixes".
+  @issue-436 @issue-286 @issue-280
   Scenario: Suggest version on the Releases screen fills the version field, saying why, and the release process card files a suggested change as a ci issue
     Given the app is open
     And the project shipped these releases:
@@ -151,6 +154,8 @@ Feature: Releases
     When I open "Releases" in the sidebar
     And I click "Suggest version" next to the release version
     Then the release version holds the version suggested after "1.1.2", with the reason
+    And the version's reason names the issue "#11" that decided it
+    And the next release's notes preview lists the issue "#11" under "Fixes"
     And the Releases screen shows the release process "Manual" with the findings "no-tag-build" and "no-changelog", each offering "Apply"
     When I click "Apply" on the release process finding "no-changelog"
     Then the release process finding "no-changelog" shows the issue it filed, of type "ci"
