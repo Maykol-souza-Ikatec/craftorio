@@ -80,15 +80,30 @@
   }
 
   // #326 a markdown passage as the text a reader sees: no heading marks, emphasis, inline code ticks or link
-  // targets (a list item keeps a bullet)
-  const plain = (md) => String(md || '').split('\n').map((row) => row
+  // targets (a list item keeps a bullet); a fenced block's code as written without its fences, a table's cells
+  // without the pipes or the separator row
+  const FENCE = /^\s*(```|~~~)/;
+  const TABLE_RULE = /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/;
+  const inline = (row) => row
     .replace(/^\s*#{1,6}\s+/, '')
     .replace(/^(\s*)[-*+]\s+/, '$1• ')
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/(\*\*|__)(.+?)\1/g, '$2')
     .replace(/\*([^*\s][^*]*?)\*/g, '$1')
     .replace(/(^|[^\w])_([^_\s][^_]*?)_(?=[^\w]|$)/g, '$1$2')
-    .replace(/`([^`]*)`/g, '$1')).join('\n');
+    .replace(/`([^`]*)`/g, '$1');
+  const cells = (row) => row.trim().replace(/^\||\|$/g, '').split('|').map((c) => inline(c.trim())).join('   ');
+  function plain(md) {
+    const out = [];
+    let code = false;
+    for (const row of String(md || '').split('\n')) {
+      if (FENCE.test(row)) { code = !code; continue; }
+      if (code) out.push(row);
+      else if (/^\s*\|/.test(row) && TABLE_RULE.test(row)) continue;
+      else out.push(/^\s*\|.*\|\s*$/.test(row) ? cells(row) : inline(row));
+    }
+    return out.join('\n');
+  }
 
   // #326 { before, after }: [{ text, changed }] each, the two passages as text (plain), only the words removed
   // (before) or added (after) changed: a word whose markdown alone changed is the same text

@@ -4,13 +4,14 @@
 // from the request's subject (docs.js's noteRequest, #327's "Record the chosen option for …"); items({ changes,
 // unreviewed, reads }) → one item per live change and per `##` section it touched (DocsSections.split of the source
 // before the change and at it, read with docs:read-at), oldest first, with the changed passage (the paragraphs that
-// differ) and reviewed (out of the queue, or a chosen option: it enters reviewed); pending(items) → { [section id]: n }.
+// differ) and reviewed (not in toReview); pending(items) → { [section id]: n }; toReview(changes, unreviewed) → the
+// changes still to review (live, queued, not a chosen option: it enters reviewed), the rule every counter uses.
 // Page part: create(ctx) → { render, pendingBySection, remaining, adjust }: the chosen section's first change still to
 // review in #docs-change-box (named "<kind> · <section>", "1 of N", before and after as text with DocsDiff.textDiff,
 // Looks good / Undo / Ask for an adjustment, a discreet link to the git-like Diff tab until #330); the focus moves to
 // the next change after an answer (o.focusReview). Sections of the shown text (PT too) match the source's by index.
 // ctx: { docs, liveChanges(o), shownMarkdown(o), sectionAt(o, list), renderChip, setDrawer }. Uses app.js globals ($,
-// esc, t). Browser: window.DocsChanges; Node: module.exports (items, kindOf, pending).
+// esc, t). Browser: window.DocsChanges; Node: module.exports (items, kindOf, pending, toReview).
 (function (root) {
   'use strict';
 
@@ -28,6 +29,11 @@
     if (OPTION.test(s)) return 'option';
     return 'request';
   }
+
+  // the changes still to review: live, in the run's queue and not a chosen option (it enters reviewed); the one rule
+  // the review, the section list, the Diff tab's cards and the sign-off all count with
+  /** @param {Array<{ commit: string, subject?: string, undone?: boolean }>} changes @param {string[]} unreviewed */
+  const toReview = (changes, unreviewed) => (changes || []).filter((c) => !c.undone && (unreviewed || []).includes(c.commit) && kindOf(c) !== 'option');
 
   // a section's text without its heading line, as paragraphs (blank lines between them)
   /** @param {string} text */
@@ -52,6 +58,7 @@
   function items({ changes, unreviewed, reads }) {
     const S = sections();
     const out = [];
+    const todo = new Set(toReview(changes, unreviewed).map((c) => c.commit));
     for (const c of changes || []) {
       const read = reads?.[c.commit];
       if (c.undone || !read || typeof read.before !== 'string' || typeof read.after !== 'string') continue;
@@ -67,7 +74,7 @@
           kind,
           section: s.id,
           sectionTitle: s.title,
-          reviewed: !(unreviewed || []).includes(c.commit) || kind === 'option',
+          reviewed: !todo.has(c.commit),
           ...passage(prev ? prev.text : '', s.text),
         });
       }
@@ -88,6 +95,7 @@
       items,
       kindOf,
       pending,
+      toReview,
     };
     return;
   }
@@ -125,14 +133,11 @@
       return out;
     }
 
-    // the changes still to review before Send to review: those read with a section still to review, and those not
-    // read yet (never a guessed "nothing left"); a chosen option counts nowhere
+    // the changes still to review before Send to review (toReview): read or not, with a section item or not (a removed
+    // section, a `#` title or the front matter alone still counts: never a guessed "nothing left")
     function remaining() {
       const o = docs.open;
-      if (!o) return 0;
-      const list = all(o);
-      return ctx.liveChanges(o).filter((/** @type {any} */ c) => (o.unreviewed || []).includes(c.commit) && kindOf(c) !== 'option'
-        && (o.diffs?.[c.commit]?.after === undefined || list.some((i) => i.commit === c.commit && !i.reviewed))).length;
+      return o ? toReview(ctx.liveChanges(o), o.unreviewed).length : 0;
     }
 
     // the chosen section's items still to review, oldest first, with its shown title
@@ -167,7 +172,7 @@
             <div class="docs-change-side after"><span class="docs-change-side-label">${t('docs.change_after')}</span><p class="docs-change-text" data-testid="docs-change-after">${partsHtml(d.after)}</p></div>
           </div>
           <div class="row docs-change-review-actions">
-            <button type="button" class="btn sm" data-testid="docs-change-accept" data-docs-reviewed="${esc(i.commit)}"${o.runId ? '' : ` disabled title="${esc(t('docs.the_writer_is_not_waiting'))}"`}>${t('docs.change_looks_good')}</button>
+            <button type="button" class="btn sm" data-testid="docs-change-accept" data-docs-reviewed="${esc(i.commit)}">${t('docs.change_looks_good')}</button>
             ${o.runId ? `<button type="button" class="btn sm ghost" data-testid="docs-change-undo" data-docs-undo="${esc(i.commit)}">${t('docs.change_undo')}</button>` : ''}
             <button type="button" class="btn sm ghost" data-testid="docs-change-adjust" data-docs-adjust="${esc(i.commit)}">${t('docs.change_adjust')}</button>
             <span class="spacer"></span>
@@ -176,11 +181,12 @@
         </section>`; // i18n-ignore
       if (o.focusReview || hadFocus) {
         o.focusReview = false;
-        box.querySelector?.('[data-docs-reviewed]:not([disabled]), [data-docs-adjust]')?.focus?.();
+        box.querySelector?.('[data-docs-reviewed]')?.focus?.();
       }
     }
 
-    // Ask for an adjustment: the change's passage in the current source as the selection, the writer's drawer open
+    // Ask for an adjustment: the change's passage in the current source as the selection, cut to its first block (the
+    // writer gets one block, DocModel.selectionPayload: the chip shows exactly what is sent), the writer's drawer open
     /** @param {string} commit */
     function adjust(commit) {
       const o = docs.open;
@@ -199,6 +205,8 @@
       const from = want[0] ? rows.findIndex((r, n) => n >= s.start && n < s.end && r.trim() === want[0].trim()) : -1;
       if (from >= 0) { start = from + 1; end = Math.min(s.end, from + want.length); }
       while (start < end && !rows[start - 1].trim()) start += 1;
+      const block = g.DocModel.sections(md).flatMap((/** @type {any} */ x) => x.blocks).find((/** @type {any} */ b) => b.start <= start && start <= b.end);
+      if (block) end = Math.min(end, block.end);
       o.selection = { file: o.data.source.file, src: `${start}-${end}`, text: rows.slice(start - 1, end).join('\n'), title: shown[at]?.title || s.title };
       ctx.renderChip();
       ctx.setDrawer(true);
@@ -213,5 +221,6 @@
     items,
     kindOf,
     pending,
+    toReview,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

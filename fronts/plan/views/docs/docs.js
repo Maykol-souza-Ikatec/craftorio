@@ -544,14 +544,17 @@
   // the change whose page is open: the one clicked, else the newest unreviewed one, else the newest
   function openChange(o) {
     const list = liveChanges(o);
-    return list.find((c) => c.commit === o.changeOpen) || [...list].reverse().find((c) => o.unreviewed.includes(c.commit)) || list[list.length - 1] || null;
+    return list.find((c) => c.commit === o.changeOpen) || [...DocsChanges.toReview(list, o.unreviewed)].pop() || list[list.length - 1] || null;
   }
+
+  // #326 the commits still to review (DocsChanges.toReview: a chosen option enters reviewed)
+  const toReviewIds = (o) => DocsChanges.toReview(liveChanges(o), o.unreviewed).map((c) => c.commit);
 
   function renderChanges() {
     const o = docs.open;
     const box = $('#docs-changes');
     if (!o || !box) return;
-    box.innerHTML = DocsDiff.cards({ list: liveChanges(o), open: openChange(o), unreviewed: o.unreviewed, problems: o.problems });
+    box.innerHTML = DocsDiff.cards({ list: liveChanges(o), open: openChange(o), unreviewed: toReviewIds(o), problems: o.problems });
     renderDiff();
   }
 
@@ -574,7 +577,7 @@
       subject: c.subject,
       commit: c.commit,
       canUndo: !!o.runId,
-      unreviewed: o.unreviewed.includes(c.commit),
+      unreviewed: toReviewIds(o).includes(c.commit),
       diff: o.diffs[c.commit],
     });
   }
@@ -679,7 +682,7 @@
       to: acceptedStatus(o.doc),
       score: o.score,
       open: o.notes.length,
-      pending: liveChanges(o).filter((c) => o.unreviewed.includes(c.commit) && DocsChanges.kindOf(c) !== 'option').length, // #326 a chosen option enters reviewed
+      pending: toReviewIds(o).length,
       message: g.message,
       versions: versionOf(o),
       wait,
@@ -819,7 +822,7 @@
       if (note) return onNote(action, Number(note.getAttribute(`data-docs-note-${action}`)));
     }
     const change = el('[data-docs-change]');
-    if (change) { o.changeOpen = change.dataset.docsChange; o.tab = 'diff'; o.selection = null; renderToolbar(); renderChip(); return renderChanges(); }
+    if (change) { o.changeOpen = change.dataset.docsChange; o.tab = 'diff'; o.selection = null; renderToolbar(); review.render(); renderChip(); return renderChanges(); }
     return undefined;
   }
 

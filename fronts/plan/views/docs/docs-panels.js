@@ -104,9 +104,10 @@
   // #325 the bottom bar: the status line on the left (why the next step is off, or `note`), the next step on
   // the right, always in the same place
   // #326 `remaining`: the writer's changes still to review, said before the next step (nothing when none)
+  const remainingText = (n) => t(n === 1 ? 'docs.changes_remaining_one' : 'docs.changes_remaining', { count: n });
   function nextStepBar(primary, note = '', remaining = 0) {
     const status = primary?.disabled ? primary.why || '' : note;
-    const left = remaining > 0 ? t(remaining === 1 ? 'docs.changes_remaining_one' : 'docs.changes_remaining', { count: remaining }) : '';
+    const left = remaining > 0 ? remainingText(remaining) : '';
     return `
       <div id="docs-next-step-bar" class="docs-next-step-bar" data-testid="docs-next-step-bar">
         <p id="docs-next-step-status" class="muted small docs-next-step-status" data-testid="docs-next-step-status" role="status" title="${esc(status)}">${esc(status)}</p>
@@ -150,7 +151,7 @@
       const st = states[s.id] || null;
       const n = Number(pending[s.id] || 0);
       return `<li><button type="button" class="docs-section-item" data-testid="docs-section-item" data-docs-section="${esc(s.id)}"${st ? ` data-state="${st}"` : ''}${i === current ? ' aria-current="true"' : ''} title="${esc(sectionTitle(s))}">
-        <span class="docs-section-name">${esc(sectionTitle(s))}</span>${st ? `<span class="docs-section-state">${SECTION_STATE[st]()}</span>` : ''}${n > 0 ? `<span class="badge warn docs-section-pending" data-testid="docs-section-pending" title="${esc(t('docs.changes_remaining', { count: n }))}">${n}</span>` : ''}</button></li>`;
+        <span class="docs-section-name">${esc(sectionTitle(s))}</span>${st ? `<span class="docs-section-state">${SECTION_STATE[st]()}</span>` : ''}${n > 0 ? `<span class="badge warn docs-section-pending" data-testid="docs-section-pending" title="${esc(remainingText(n))}">${n}</span>` : ''}</button></li>`;
     };
     return `<ol class="docs-section-items">${sections.map(item).join('')}</ol>`; // i18n-ignore
   }

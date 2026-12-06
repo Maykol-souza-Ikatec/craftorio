@@ -41,7 +41,7 @@
     // the lines of the shown text that changes still to review touched ({ start, end }): [] without such a change,
     // undefined while one is being read or could not be read (not known: no state is guessed)
     function changeRanges(o) {
-      const pending = ctx.liveChanges(o).filter((c) => o.unreviewed.includes(c.commit));
+      const pending = window.DocsChanges.toReview(ctx.liveChanges(o), o.unreviewed); // #326 a chosen option enters reviewed
       if (!pending.length) return [];
       if (!api.readDocAt) return undefined;
       pending.forEach((c) => loadDiff(o, c));

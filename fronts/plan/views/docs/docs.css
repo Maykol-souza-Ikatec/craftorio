@@ -263,6 +263,7 @@ button.docs-track-name:focus-visible { outline: var(--focus-ring); outline-offse
 .docs-diff-anc { position: absolute; top: 10px; right: 12px; font: 11px var(--mono); color: var(--muted); }
 .docs-diff-body { font-size: 13px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
 .docs-diff-body ins { text-decoration: none; background: color-mix(in srgb, var(--green) 22%, transparent); }
+.docs-diff-body del { color: var(--red); background: color-mix(in srgb, var(--red) 16%, transparent); }
 /* #326 the one-at-a-time change review in the section pane (design C1) */
 .docs-change-box { flex: 0 0 auto; max-height: 45%; overflow: auto; }
 .docs-change-box:empty { display: none; }
@@ -282,7 +283,6 @@ button.docs-track-name:focus-visible { outline: var(--focus-ring); outline-offse
 .docs-section-item:has(.docs-section-pending) { padding-right: 32px; }
 .docs-section-pending { position: absolute; top: 6px; right: 8px; }
 .docs-changes-remaining { flex: 0 0 auto; }
-.docs-diff-body del { color: var(--red); background: color-mix(in srgb, var(--red) 16%, transparent); }
 
 .docs-notes { display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); }
 .docs-check { display: flex; align-items: center; gap: 8px; font-size: 12px; }
