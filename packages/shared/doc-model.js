@@ -545,6 +545,6 @@
     version,
   };
   // #319 itemState and filterCounts (doc-item-state.js, loaded before this file in the browser)
-  if (typeof module === 'object' && module.exports) module.exports = Object.assign(api, require('./doc-item-state'));
-  else root.DocModel = Object.assign(api, root.DocItemState || {});
+  if (typeof module === 'object' && module.exports) module.exports = Object.assign(api, require('./doc-item-state').withModel(api));
+  else root.DocModel = Object.assign(api, root.DocItemState?.withModel(api) || {});
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -12,15 +12,16 @@
 //   waitsForOwner: the next step is the owner's (filter `you`); filter: you | running | done | stopped | null;
 //   actions: the state's action ids, the primary first (the renderer names them, docs.action_<id>).
 // - filterCounts(items) → { all, you, running, done, stopped } (an item of unknown state counts in `all` only).
-// Merged into DocModel (doc-model.js); ACCEPTED and issueRef are read from it when called.
-// Browser: window.DocItemState; Node: module.exports.
+// Merged into DocModel (doc-model.js), which hands itself in with withModel(DocModel); ACCEPTED and issueRef are read
+// from it when called. Browser: window.DocItemState; Node: module.exports.
 (function (root) {
   'use strict';
 
   const STAGES = ['intent', 'spec', 'plan', 'build', 'shipped'];
   const DOCS = ['intent', 'spec', 'plan'];
   const FILTERS = ['you', 'running', 'done', 'stopped'];
-  const model = () => (typeof module === 'object' && module.exports ? require('./doc-model') : root.DocModel);
+  let bound = null; // DocModel, handed in by withModel
+  const model = () => bound || root.DocModel;
 
   // a document past its SDLC gate (a spec's `signed-off` spelling, a built plan too)
   const accepted = (doc) => {
@@ -136,10 +137,13 @@
     return counts;
   }
 
-  const api = {
-    filterCounts,
-    itemState,
-  };
+  // DocModel hands itself in (no require back to doc-model.js: no cycle) and gets the functions to merge
+  function withModel(m) {
+    bound = m;
+    return { filterCounts, itemState };
+  }
+
+  const api = { withModel };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.DocItemState = api;
 })(typeof window !== 'undefined' ? window : globalThis);
