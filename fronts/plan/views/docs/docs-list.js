@@ -9,7 +9,7 @@
 // and that date in the interface language (docs-item-date); sortHtml/bindSort: the Items' order (docs-sort).
 // #308 missingRepoHtml: the notice shown instead of the rows when the manifest's documents repository is not added.
 // #319 the rows became cards (cardHtml, frozen mockup documentos-proposta@2026-12-06): the title, a summary, the
-// date, a badge in words, the five-stage track (trackHtml; each written document opens from its stage's name,
+// date (an undated folder's: docs:list's `created`, its oldest document's day), a badge in words, the five-stage track (trackHtml; each written document opens from its stage's name,
 // once), a detail line and the actions of DocModel.itemState; filtersHtml (with their counts) and legendHtml.
 // Markup only, from the values docs.js passes; the clicks are docs.js's (data-docs-*). Uses app.js
 // globals (esc, t), DocsPanels.openLabel, DocModel.ACCEPTED and DocModel.issueRef, and window.Platforms
@@ -221,7 +221,7 @@
     return new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))).toLocaleDateString(uiLocale(), { timeZone: 'UTC' });
   }
   const dateHtml = (it) => {
-    const day = itemDate(it.item);
+    const day = itemDate(it.item) || it.created || '';
     return day ? `<span class="docs-item-date muted small" data-testid="docs-item-date" title="${esc(day)}">${esc(dateText(day))}</span>` : '';
   };
   // 'date': newest first (an undated folder last), else the folders' order (oldest first)

@@ -166,6 +166,16 @@ const titleOf = (text) => {
   return heading ? heading[1].trim() : null;
 };
 
+// #319 the local day of the oldest of the item's stage documents (their files' modification time): the card's
+// date of an undated folder (an old one, before #182); a dated folder's date stays its name's
+function createdDay(work, name) {
+  let oldest = Infinity;
+  for (const doc of LISTED) {
+    try { oldest = Math.min(oldest, fs.statSync(path.join(work, name, `${doc}.md`)).mtimeMs); } catch { /* not written */ }
+  }
+  return Number.isFinite(oldest) ? DocModel.localDay(new Date(oldest)) : '';
+}
+
 // one item folder's stage documents: { docs, stage, title, summary, issue }
 function readItemDocs(work, name, folder) {
   const docs = [];
@@ -203,7 +213,8 @@ function listItems(dir, { folder } = {}) {
     // stage and pill) for the editor's stepper
     const text = docs.length ? readText(path.join(work, entry.name, 'maintain.md')) : null;
     const maintain = text === null ? null : { file: `${docsFolder(folder)}/${entry.name}/maintain.md`, status: statusOf(DocModel.frontMatter(text).status) || 'no incidents' };
-    if (docs.length) items.push({ item: entry.name, ...labelled(entry.name), ...(title ? { title } : {}), ...(summary ? { summary } : {}), stage, docs, ...(issue ? { issue } : {}), ...(maintain ? { maintain } : {}) });
+    const created = docs.length && !DocModel.itemDate(entry.name) ? createdDay(work, entry.name) : '';
+    if (docs.length) items.push({ item: entry.name, ...labelled(entry.name), ...(created ? { created } : {}), ...(title ? { title } : {}), ...(summary ? { summary } : {}), stage, docs, ...(issue ? { issue } : {}), ...(maintain ? { maintain } : {}) });
   }
   return items.sort((a, b) => a.item.localeCompare(b.item));
 }
