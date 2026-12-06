@@ -623,8 +623,10 @@ steps:
     }
   });
 
+  // concurrent runs off (one run at a time; #356: a new workspace has them on) hold the second child back
+  // until the first is done
+  api['settings:set']({ concurrentRuns: { enabled: false, max: 2, perProject: null, countSimulations: false } });
   const { runId: parentId } = await api['run:start']({ file: 'fixture-parent-resume.yaml', inputs: {}, mock: true });
-  // the default concurrency (one run at a time) holds the second child back until the first is done
   await until(() => gates.size === 1);
   const [finishNow] = [...gates.keys()];
   api['approval:resolve']({ runId: finishNow, id: gates.get(finishNow), answer: true });
