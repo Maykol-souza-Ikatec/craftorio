@@ -9,7 +9,9 @@
 //                                   convention 'free' (the project keeps its own) → `subject (#n)` only
 //   commitType({ labels, workflow }) → the issue's `type:*` label first (#277), else the workflow's kind
 //   commitScope(labels)           → the `area:*` label's value (spaces → '-'), or null
-//   commitPrefix({ issues, workflow }) → 'type(scope)' for the run's issues (ctx.commit_prefix in the prompts)
+//   commitPrefix({ issues, workflow, breaking }) → 'type(scope)' for the run's issues (ctx.commit_prefix in the
+//                                   prompts), with `!` when `breaking` or an issue is breaking (#288)
+//   breakingRun({ inputs, issues }) → #288: the run's input `breaking` or a breaking issue (ctx.breaking)
 //   commitConvention(dir)         → 'free' when .craftorio/project.yaml says `commit_convention: free`, else
 //                                   'conventional' (a commitlint config keeps it)
 //   checkCommitMessages(messages, { convention }) → { status: 'pass'|'fail', findings } (each finding names the
@@ -19,6 +21,7 @@
 const fs = require('fs');
 const path = require('path');
 const yaml = require('js-yaml');
+const { isBreakingIssue } = require('@craftorio/shared/issue-types');
 const { projectFiles } = require('@craftorio/shared/project-dir');
 const { labelValue, names } = require('./issue-labels');
 const { git } = require('./worktree');
@@ -116,15 +119,24 @@ const commitScope = (labels) => labelValue(names({ labels: labels || [] }), 'are
 /**
  * The `type(scope)` a run's commits start with: the type of the first issue with a known `type:*` label, else the
  * workflow's; the scope of the first issue with an `area:*` label. Issues given as numbers or URLs carry no label.
- * @param {{ issues?: any[]|null, workflow?: string|null }} input
+ * #288: a `!` after it when the run is breaking (`breaking`) or one of its issues is.
+ * @param {{ issues?: any[]|null, workflow?: string|null, breaking?: boolean }} input
  */
-function commitPrefix({ issues, workflow } = {}) {
+function commitPrefix({ issues, workflow, breaking = false } = {}) {
   const list = (issues || []).filter((i) => i && typeof i === 'object');
   const typed = list.find((i) => TYPE_OF_LABEL[labelValue(names(i), 'type:') || '']);
   const type = commitType({ labels: typed?.labels, workflow });
   const scope = list.map((i) => commitScope(i.labels)).find(Boolean);
-  return `${type}${scope ? `(${scope})` : ''}`;
+  return `${type}${scope ? `(${scope})` : ''}${breaking || list.some(isBreakingIssue) ? '!' : ''}`;
 }
+
+/**
+ * #288: whether a run carries a breaking change: its input `breaking` (true or 'true') or one of its issues
+ * (labelled `breaking`, or titled `type!:`); the template context's `breaking`.
+ * @param {{ inputs?: Record<string, any>|null, issues?: any[]|null }} input
+ */
+const breakingRun = ({ inputs, issues } = {}) => inputs?.breaking === true || String(inputs?.breaking) === 'true'
+  || (issues || []).some((i) => i && typeof i === 'object' && isBreakingIssue(i));
 
 /** @param {string} dir the project's checkout */
 function commitConvention(dir) {
@@ -160,6 +172,7 @@ async function checkRunCommits({ dir, base = 'HEAD', range, convention }) {
 }
 
 module.exports = {
+  breakingRun,
   buildCommitMessage,
   checkCommitMessages,
   checkRunCommits,

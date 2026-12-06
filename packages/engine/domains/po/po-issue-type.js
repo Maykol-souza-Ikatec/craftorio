@@ -20,18 +20,21 @@ const hasTypeLabel = (labels) => (labels || []).some((l) => IssueTypes.typeOfLab
 const DRAFT_SCHEMA = {
   type: { type: 'string', enum: [...ISSUE_TYPES] },
   type_reason: { type: 'string' },
+  breaking: { type: 'boolean' }, // #288
 };
 
-const RULE = `The issue's intent: set \`draft.type\` to one of ${ISSUE_TYPES.map((t) => `\`${t}\``).join(', ')} (one per issue, filed as the label \`type:<t>\`) and \`draft.type_reason\` to one line saying why; a \`type:<t>\` label already on the issue wins, and \`bug\` reads as fix, \`enhancement\` as feat.`;
+const RULE = `The issue's intent: set \`draft.type\` to one of ${ISSUE_TYPES.map((t) => `\`${t}\``).join(', ')} (one per issue, filed as the label \`type:<t>\`) and \`draft.type_reason\` to one line saying why; a \`type:<t>\` label already on the issue wins, and \`bug\` reads as fix, \`enhancement\` as feat. Set \`draft.breaking\` to true only when the change breaks what users rely on (they must change something to upgrade): it is a modifier of the type, filed as the label \`${IssueTypes.BREAKING_LABEL}\`.`;
 
-/** The normalized draft's type: { type, typeReason } or {} (none, or an unknown one). `labels`: the draft's. */
+/** The normalized draft's type: { type, typeReason, breaking? } or {} (none, or an unknown one). `labels`: the
+ * draft's. #288: `breaking: true` for a draft marked breaking or labelled `breaking`, whatever its type. */
 function draftType(d, labels) {
+  const breaking = d?.breaking === true || IssueTypes.isBreakingIssue({ labels }) ? { breaking: true } : {};
   const own = hasTypeLabel(labels) ? IssueTypes.issueTypeOf({ labels }) : null;
-  if (own) return { type: own, typeReason: `Label \`type:${own}\`.` };
+  if (own) return { type: own, typeReason: `Label \`type:${own}\`.`, ...breaking };
   const type = known(String(d?.type || '').trim().toLowerCase());
-  if (!type) return {};
+  if (!type) return breaking;
   const reason = oneLine(d.type_reason);
-  return { type, ...(reason ? { typeReason: reason } : {}) };
+  return { type, ...(reason ? { typeReason: reason } : {}), ...breaking };
 }
 
 /** A simulated draft's proposal (raw answer fields): the type suggested by its title and body. */

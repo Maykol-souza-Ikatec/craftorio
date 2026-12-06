@@ -177,6 +177,15 @@ inputs:
     type: array
     default: []
     description: "URLs of the issues this run implements together, in one branch (set by the Backlog screen; one per line)."
+  # #288: a modifier (feat!), also read from an issue labelled `breaking`: migration notes and a human gate before landing
+  breaking:
+    label: "Breaking change"
+    label_key: workflow_texts.breaking_label
+    help_key: workflow_texts.breaking_desc
+    group: How it runs
+    type: boolean
+    default: false
+    description: "The change breaks what users rely on: the run writes migration notes (deprecation, docs, the commit's ! and BREAKING CHANGE: footer) and waits for your approval before it lands. On by itself for an issue labelled breaking."
   # #836: a frozen mockup version (the mockups editor's "Start a development run" fills it); optional,
   # a run without it behaves as before.
   mockup:
@@ -873,7 +882,7 @@ groups:
   - name: Review
     steps: [code_review, human_review]
   - name: Validate
-    steps: [test, suite, e2e, heal, check_failed, check_environment, test_failed, build, build_failed, evidence, verify_change, verify_failed]
+    steps: [test, suite, e2e, heal, check_failed, check_environment, test_failed, build, build_failed, evidence, verify_change, verify_failed, migration_notes, breaking_gate]
   - name: Merge
     steps: [resolve_merge, merge_blocked, push_main, ci, ci_failed, pr_open, stack_follow, pr_monitor]
 
@@ -3073,6 +3082,9 @@ steps:
               verdict:  { type: string, enum: [verified, not_verified, inconclusive] }
               evidence: { type: string }
     transitions:
+      # #288: a breaking change writes its migration notes and waits for the owner before it lands
+      - when: "breaking and output.verdict != 'not_verified'"
+        goto: migration_notes
       - when: "output.verdict != 'not_verified' and inputs.mode != 'local' and inputs.ci != 'pr+release'"
         goto: pr_open
       - when: "output.verdict != 'not_verified' and inputs.mode != 'local'"
@@ -3117,6 +3129,8 @@ steps:
       {% if steps.e2e.output %}E2E run: {{ steps.e2e.output.message }}{% endif %}
       Merge anyway: merge it into the local {{ inputs.base_branch }} as it is. Stop the run: the run ends as failed (its branch keeps the work to resume it).
     transitions:
+      - when: "approved and breaking"
+        goto: migration_notes
       - when: "approved and inputs.mode != 'local' and inputs.ci != 'pr+release'"
         goto: pr_open
       - when: "approved and inputs.mode != 'local'"
@@ -3125,6 +3139,27 @@ steps:
         merge: local
         goto: push_main
         on_error: resolve_merge
+      - when: "rejected"
+        goto: end
+        status: failed
+
+  # #288: a breaking run's migration notes and its human gate (fragments/breaking-pipeline.yaml), then the
+  # landing; a failed local merge here ends the run (its branch keeps the work) instead of going back to the
+  # developer, so nothing after the owner's approval reaches the gate again
+  - id: migration_notes
+    fragment: breaking-pipeline
+  - id: breaking_gate
+    fragment: breaking-pipeline
+    diff_base: "{{ inputs.base_branch }}"
+    transitions:
+      - when: "approved and inputs.mode != 'local' and inputs.ci != 'pr+release'"
+        goto: pr_open
+      - when: "approved and inputs.mode != 'local'"
+        goto: ci
+      - when: "approved"
+        merge: local
+        goto: push_main
+        on_error: fail
       - when: "rejected"
         goto: end
         status: failed

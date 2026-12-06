@@ -3,11 +3,13 @@
 // (packages/shared/issue-types.js issueTypeOf: a type:* label, else the native type, else bug / enhancement).
 // - typeChip(issue): the type chip (data-testid="issue-type-chip", data-type, its text the id and the plain
 //   name, its meaning on hover; never colour alone) on Backlog rows and cards (backlog.js) and roadmap items
-//   (backlog-roadmap.js); '' when the issue has no type;
+//   (backlog-roadmap.js); '' when the issue has no type; #288 followed by the breaking badge
+//   (data-testid="issue-breaking-badge", the text `breaking`) for an issue IssueTypes.isBreakingIssue reads as breaking;
 // - attachPicker(): New issue's "What is this issue?" (data-testid="issue-type-picker"), a select of the 11
 //   ISSUE_TYPES (id · name: meaning) under the Start panel's request, the suggestIssueType of the request
 //   pre-selected and followed as the owner types until they pick one by hand; it is the issue workflow's
-//   `issue_type` input (data-wi-input), so the advanced form's own field is removed;
+//   `issue_type` input (data-wi-input), so the advanced form's own field is removed; #288 then the "Breaking
+//   change" checkbox (data-testid="issue-breaking-checkbox", unticked), the workflow's `breaking` input;
 // - proposalHtml(g): the Product Owner's proposed type for a plan group's issues with no type label
 //   (g.types, po-kinds.js), data-testid="po-proposal-type", "feat: <reason>" (backlog-po.js groupHtml);
 // - draftHtml(d, ts): the type of a Product Owner draft (d.type, d.typeReason) beside its labels (issueHtml);
@@ -27,9 +29,12 @@
   const meaning = (type) => IssueTypes.issueTypeMeaning(type);
   const chip = (type) => `<span class="badge bl-type" data-testid="issue-type-chip" data-type="${esc(type)}" title="${esc(`${name(type)}: ${meaning(type)}`)}">${esc(type)} · ${esc(name(type))}</span>`;
 
+  // #288: a breaking change is a modifier of the type: its label id as text (never colour alone), the meaning on hover
+  const breakingBadge = () => `<span class="badge bl-breaking" data-testid="issue-breaking-badge" title="${esc(t('issue_types.breaking_meaning'))}">${esc(IssueTypes.BREAKING_LABEL)}</span>`;
+
   function typeChip(issue) {
     const type = issue && IssueTypes.issueTypeOf(issue);
-    return type ? chip(type) : '';
+    return `${type ? chip(type) : ''}${IssueTypes.isBreakingIssue(issue) ? breakingBadge() : ''}`;
   }
 
   // the picker goes under the request (#inputs-form); the select's value is the run's issue_type input
@@ -41,7 +46,9 @@
     const options = IssueTypes.ISSUE_TYPES.map((type) => [type, `${type} · ${name(type)}: ${meaning(type)}`]);
     const question = t('issue_types.question');
     const select = window.Select.markup(`id="issue-type-picker" class="bl-type-picker" data-testid="issue-type-picker" data-wi-input="issue_type" aria-label="${esc(question)}"`, options, suggested());
-    (main.closest('.field') || main).insertAdjacentHTML('afterend', `<div class="field bl-type-field"><label for="issue-type-picker">${esc(question)}</label>${select}</div>`);
+    document.querySelector('#adv-form .wi-field[data-wi-key="breaking"]')?.remove(); // #288: the checkbox below is the input
+    const breaking = `<div class="field bl-breaking-field"><label><input type="checkbox" id="issue-breaking-checkbox" data-testid="issue-breaking-checkbox" data-wi-input="breaking" /> ${esc(t('issue_types.breaking'))}</label></div>`;
+    (main.closest('.field') || main).insertAdjacentHTML('afterend', `<div class="field bl-type-field"><label for="issue-type-picker">${esc(question)}</label>${select}</div>${breaking}`);
     const picker = /** @type {HTMLSelectElement | null} */ (document.getElementById('issue-type-picker'));
     if (!picker) return;
     let chosen = false;

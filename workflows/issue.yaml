@@ -120,6 +120,13 @@ inputs:
     # #277: one of feat, fix, perf, refactor, style, test, docs, build, ci, chore, revert (Backlog's New issue
     # picker, fronts/build/views/backlog/backlog-issue-type.js); empty: the writer picks it from the request
     description: What the issue is for (its type:<t> label), e.g. fix or perf. Empty, the writer picks it from the request.
+  breaking:
+    label: "Breaking change"
+    type: boolean
+    default: false
+    # #288: a modifier of the type (feat!, fix!), Backlog's New issue checkbox; filed as the label `breaking`, it makes
+    # the carrying workflows write migration notes and stop at a human gate before landing, and the release a major
+    description: The change breaks what users rely on (they must change something to upgrade); filed with the label breaking.
   related:
     label: "Related issues"
     type: string
@@ -414,6 +421,9 @@ steps:
       {{ steps.review.output.feedback }}
       Revise the draft(s) to address it. Always return every issue complete.
       {% endif %}
+      {% if inputs.breaking %}The owner marked it a breaking change (#288): add the label `breaking` too, and a "Migration"
+      section saying what users must change to upgrade (and what can be deprecated first instead of removed).
+      {% endif %}
       {% if feedback | length %}
       The owner's decisions so far (record them verbatim as "Decision (owner): ..."):
       {% for f in feedback %}- {{ f.text }}
@@ -523,7 +533,8 @@ steps:
       {% else %}
       Use the existing labels only; create none.
       {% endif %}
-      The one exception (#277): each issue's `type:<t>` label is created (color ededed) when the repository lacks it.
+      The one exception (#277): each issue's `type:<t>` label is created (color ededed) when the repository lacks it{% if inputs.breaking %},
+      and so is the label `breaking` (#288, color b60205){% endif %}.
       {% if choice == 'add_to' %}
       Do not create a new issue. Add this to the existing issue
       {% if steps.write.output.existing_issue %}#{{ steps.write.output.existing_issue }}{% else %}named in the owner's note{% endif %}

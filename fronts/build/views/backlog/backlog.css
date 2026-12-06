@@ -208,6 +208,9 @@ button.bl-label { font-family: inherit; cursor: pointer; }
 /* #277: the issue's type (type:<t>, bug → fix, enhancement → feat): its id in mono beside the name, never colour alone */
 .bl-type { font-family: var(--mono); font-size: 11px; padding: 0 6px; color: var(--accent); white-space: nowrap; }
 .bl-type-field .bl-type-picker { max-width: 100%; }
+/* #288: a breaking change, a modifier beside the type chip: its label in mono, in the warning colour, never colour alone */
+.bl-breaking { font-family: var(--mono); font-size: 11px; padding: 0 6px; margin-left: 4px; color: var(--orange); white-space: nowrap; }
+.bl-breaking-field label { display: inline-flex; gap: 6px; align-items: center; font-size: 12px; }
 .po-draft-meta .bl-type-picker { max-width: 220px; font-size: 12px; }
 .bl-type-detail { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 4px; }
 .bl-tasks { display: flex; align-items: center; gap: 6px; }

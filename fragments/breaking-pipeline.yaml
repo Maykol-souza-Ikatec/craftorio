@@ -1,0 +1,66 @@
+# #288: a breaking change is a modifier of feat / fix / refactor / build (`feat!`), not a type of its own, so the
+# extra care is one shared step set used by every workflow that can carry it (feature, fix, refactor, deps, ci):
+# - migration_notes: the developer writes the migration notes (what users must change), deprecates where it can
+#   instead of removing, updates the docs and commits with the `!` and a `BREAKING CHANGE:` footer;
+# - breaking_gate: a human gate, always (no supervisor, no timeout: never `kind: escalation`), that shows the notes
+#   and the diff before the run lands.
+# A run is breaking when its input `breaking` is on or one of its issues carries the label `breaking` (or a
+# `type!:` title): the template context's `breaking` (engine/conventional-commits.js breakingRun). Each workflow
+# enters migration_notes only through a transition whose `when` reads `breaking`, and keeps breaking_gate's
+# transitions (its own landing: merge: local, pr_open, ci or merge); a step `{ id, fragment: breaking-pipeline }`
+# gets the body under its id, the step's own keys win (packages/engine/engine/run/load.js, expandFragments).
+# No way after the gate goes back to a developer: a rejection ends the run as failed (its branch keeps the work).
+# Every carrier's input `breaking` shares its catalog keys (label_key workflow_texts.breaking_label, help_key
+# workflow_texts.breaking_desc), as these steps share theirs (display_key).
+
+steps:
+  migration_notes:
+    display: Migration notes
+    display_key: workflow_texts.breaking_step_migration_notes
+    agent: developer
+    prompt: |
+      This change is a breaking change (#288): {% if inputs.breaking %}the owner marked the run breaking{% else %}its issue is labelled `breaking`{% endif %}.
+      Users of the project must change something to upgrade, so before it lands, on the run's branch:
+      1. Migration notes: write what users must change, step by step (before → after, the renamed or removed
+         names, the new defaults), in the project's changelog or upgrade guide (a changeset when `.changeset/`
+         exists, with the `major` bump), and return them in `migration_notes` (plain Markdown, at most 30 lines).
+      2. Deprecation where possible: keep the old name or behaviour working with a deprecation warning that
+         points to the new one, instead of removing it at once; list what you deprecated in `deprecations`, and
+         say in the notes when nothing could be kept.
+      3. Docs: update the documentation (README, docs, usage examples, help texts) that shows the old behaviour;
+         list the files in `docs_updated`.
+      4. Commit with the breaking marker: the subject `{{ commit_prefix() }}: <what breaks>` (the `!` after the
+         type), and a footer `BREAKING CHANGE: <one line of the migration>` in the body; give the commit in `commit_sha`.
+      Change no behaviour beyond the notes, the deprecation shims and the docs; the owner reads your notes at
+      the next gate before anything lands.
+    output_schema:
+      type: object
+      required: [migration_notes, summary]
+      properties:
+        migration_notes: { type: string }
+        deprecations: { type: array, items: { type: string } }
+        docs_updated: { type: array, items: { type: string } }
+        commit_sha: { type: string }
+        summary: { type: string }
+    transitions:
+      - when: "true"
+        goto: breaking_gate
+
+  # always a human: neither the supervisor nor a timeout answers it
+  breaking_gate:
+    type: human_approval
+    display: Breaking change
+    display_key: workflow_texts.breaking_step_breaking_gate
+    summary: |
+      Breaking change: {{ steps.migration_notes.output.summary | one_line(200) }}
+    message: |
+      This run carries a breaking change: users must change something to upgrade. The migration notes:
+
+      {{ steps.migration_notes.output.migration_notes }}
+      {% if steps.migration_notes.output.deprecations %}
+      Deprecated (kept working, with a warning): {{ steps.migration_notes.output.deprecations | join(', ') }}
+      {% endif %}{% if steps.migration_notes.output.docs_updated %}Docs updated: {{ steps.migration_notes.output.docs_updated | join(', ') }}
+      {% endif %}
+      Approve: the change lands with these notes (the release suggestion becomes a major). Reject: stop the run
+      as failed; its branch keeps the work.
+    diff_base: "{{ inputs.base_branch or '' }}"

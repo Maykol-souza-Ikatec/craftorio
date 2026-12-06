@@ -40,7 +40,7 @@ const {
 const { ending } = require('@craftorio/shared/default-workflow');
 const chain = require('@craftorio/shared/chain-model');
 const { DOCS_FOLDER, findItemByIssue } = require('./work-item'); // #290
-const { commitPrefix } = require('./conventional-commits'); // #279
+const { breakingRun, commitPrefix } = require('./conventional-commits'); // #279, #288
 const Language = require('@craftorio/shared/language');
 const orchestratorChoice = require('./run/orchestrator-choice');
 const { BUNDLED_SKILLS, methods: sessionsMethods } = require('./run/sessions');
@@ -320,11 +320,11 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
       vars: {},
       // how to run the worktree locally ({ install, command, url }) or null; gates' messages show it
       local_preview: null,
-      run_branch: '', // #188: the PR steps' branch (checkout.js ensureRunBranch)
+      run_branch: '', breaking: breakingRun({ inputs: this.inputs, issues: this.issues }), // #188 the PR steps' branch; #288 a breaking run (input or issue)
       // folder of a skill (workspace first, then bundled), e.g. to run its script in an action
       skill_dir: (name) => resolveSkill(this.skillsDirs, name).path,
-      // #279: the run's commits' `type(scope)`, from its issues' type:*/area:* labels, else the workflow's (or `kind`)
-      commit_prefix: (kind) => commitPrefix({ issues: this.issues, workflow: kind || this.wf.metadata?.name }),
+      // #279: the run's commits' `type(scope)` (#288 with `!` when breaking), from its issues' type:*/area:* labels, else the workflow's (or `kind`)
+      commit_prefix: (kind) => commitPrefix({ issues: this.issues, workflow: kind || this.wf.metadata?.name, breaking: this.ctx?.breaking }),
       // the unit / E2E test inputs (#203), one sentence for the gates and the verifier ('' without them)
       tests_plan: this.testsPlan.map((p) => `${p.label}: ${p.value_label} (${p.source}).`).join(' '),
       tests_plan_items: this.testsPlan, // #70: for a gate in the interface language (tests_plan_text)
@@ -896,7 +896,7 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
     const summary = {
       run_id: this.runId, workflow: this.wf.metadata?.name, project_id: this.projectId, issues: this.issues || undefined, status,
       started_at: new Date(this.startedAt).toISOString(), finished_at: new Date().toISOString(),
-      duration_ms: Date.now() - this.startedAt, inputs: this.inputs, mock: this.mock, worktree: this.worktreeSummary(),
+      duration_ms: Date.now() - this.startedAt, inputs: this.inputs, mock: this.mock, worktree: this.worktreeSummary(), breaking: this.ctx.breaking,
       ...paused,
       // `merge: local`: what landed on the local base, not pushed (Backlog: "Local" column, Push)
       local_merge: this.ctx.local_merge ? { branch: this.ctx.local_merge.branch, base: this.ctx.local_merge.base, commit: this.ctx.local_merge.commit } : null,

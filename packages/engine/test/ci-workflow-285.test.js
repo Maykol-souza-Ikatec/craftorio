@@ -269,7 +269,8 @@ test('#285 no automation crosses the release gate: only its approval leads to me
   assert.deepEqual(exhaustedTo, [], 'no used-up loop lands on release_gate (a supervised gate)');
   // merge (pr_monitor) may come back to itself (the fragment's "Ask for a fix": delegate, then goto merge)
   const toMerge = wf.steps.filter((s) => s.id !== 'merge' && targets(s).includes('merge')).map((s) => s.id);
-  assert.deepEqual(toMerge, ['release_gate']);
+  // #288: breaking_gate (a breaking change's migration notes) also merges, only after release_gate's approval
+  assert.deepEqual(toMerge, ['release_gate', 'breaking_gate']);
   assert.ok(reachable(wf, 'change').has('merge'), 'change can reach merge');
   for (const id of ['release_gate', 'ci']) {
     assert.equal(reachable(wf, 'change', new Set([id])).has('merge'), false, `a path from change merges without ${id}`);

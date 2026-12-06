@@ -45,6 +45,14 @@ inputs:
     type: string
     default: ""
     description: "URL of the issue this run implements (set by the Backlog screen)."
+  # #288: a modifier (build!), also read from an issue labelled `breaking`: migration notes and a human gate before landing
+  breaking:
+    label: "Breaking change"
+    label_key: workflow_texts.breaking_label
+    help_key: workflow_texts.breaking_desc
+    type: boolean
+    default: false
+    description: "The change breaks what users rely on: the run writes migration notes (deprecation, docs, the commit's ! and BREAKING CHANGE: footer) and waits for your approval before it lands. On by itself for an issue labelled breaking."
   repo_path:
     label: "Repository"
     type: string
@@ -550,6 +558,11 @@ steps:
         set: { secret_returns: "{{ (vars.secret_returns or 0) | int + 1 }}" }
       - when: "output.status == 'fail'"
         goto: secret_found
+      # #288: a breaking update (a major that changes what users rely on) writes its migration notes and waits
+      # for the owner before it lands
+      - when: "breaking"
+        goto: migration_notes
+        set: { secret_returns: "0" }
       - when: "inputs.mode != 'local' and inputs.ci != 'pr+release'"
         goto: pr_open
         set: { secret_returns: "0" }
@@ -561,6 +574,25 @@ steps:
         goto: push_main
         on_error: resolve_merge
         set: { secret_returns: "0" }
+
+  # #288: a breaking run's migration notes and its human gate (fragments/breaking-pipeline.yaml), then the landing
+  - id: migration_notes
+    fragment: breaking-pipeline
+  - id: breaking_gate
+    fragment: breaking-pipeline
+    diff_base: "{{ inputs.base_branch }}"
+    transitions:
+      - when: "approved and inputs.mode != 'local' and inputs.ci != 'pr+release'"
+        goto: pr_open
+      - when: "approved and inputs.mode != 'local'"
+        goto: ci
+      - when: "approved"
+        merge: local
+        goto: push_main
+        on_error: resolve_merge
+      - when: "rejected"
+        goto: end
+        status: failed
 
   # #166: the packages the update adds or changes, no agent, after every developer turn and before the install:
   # malicious packages, signatures, install scripts, a new direct dependency. A pass or skipped goes to the install
@@ -653,7 +685,7 @@ groups:
   - name: Build
     steps: [install, build, build_failed]
   - name: Validate
-    steps: [suite, suite_failed, secret_scan, secret_found, secret_scan_error, dependency_check, dependency_found, dependency_gate]
+    steps: [suite, suite_failed, secret_scan, secret_found, secret_scan_error, dependency_check, dependency_found, dependency_gate, migration_notes, breaking_gate]
   - name: Merge
     steps: [resolve_merge, merge_blocked, push_main, ci, ci_failed, pr_open, stack_follow, pr_monitor]
 

@@ -1005,7 +1005,7 @@ function normalizeIssueAnswer(raw, { issues, maxQuestions = MAX_QUESTIONS, epics
     draft: title ? {
       title,
       body: String(d.body || '').trim(),
-      labels: [...new Set(strings(d.labels))],
+      labels: [...new Set([...strings(d.labels), ...(d.breaking === true ? ['breaking'] : [])])], // #288 IssueTypes.BREAKING_LABEL
       related: [...new Set((d.related || []).map(Number).filter((n) => known.has(n)))],
       ...(epic ? { epic: epic.id, epicTitle: epic.title } : {}), ...poIssueType.draftType(d, strings(d.labels)), // #277
     } : null,

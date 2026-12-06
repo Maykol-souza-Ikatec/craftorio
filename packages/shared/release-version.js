@@ -25,7 +25,8 @@
   const VERSION = /^([vV]?)(\d+)\.(\d+)(?:\.(\d+))?$/;
   const types = () => (node ? require('./issue-types') : root.IssueTypes);
   const KINDS = ['breaking', 'enhancement', 'bug', 'performance', 'documentation'];
-  const isBreaking = (label) => /^breaking([ -]change)?$/.test(String(label?.name ?? label ?? '').trim().toLowerCase());
+  // #288: the rule lives in issue-types.js (isBreakingLabel), shared with the Backlog and the runs
+  const isBreaking = (label) => types().isBreakingLabel(label);
   // an issue's type → the count it adds to (the legacy label names, so the counts read as before #280)
   const KIND_OF_TYPE = { docs: 'documentation', feat: 'enhancement', fix: 'bug', perf: 'performance' };
   // semantic-release's rules: the other types (docs, test, chore, ci, refactor, style, build, revert) bump nothing

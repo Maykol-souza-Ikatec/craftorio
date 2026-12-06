@@ -17,6 +17,10 @@
 // - cardIssueType(card): a discovery card's type (the Inbox picker, discovery-commit.js): its `type:<t>` tag,
 //   else fix for a bug / hotfix card, else suggestIssueType of its title and document;
 // - withTypeTag(tags, t): the card's tags with `type:<t>` in place of any other type tag.
+// - #288 a breaking change is a modifier of a type, not a type: BREAKING_LABEL ('breaking') is the label a filing
+//   adds; isBreakingLabel(label): `breaking` / `breaking change` / `breaking-change` (any case, string or
+//   { name }; release-version.js isBreaking delegates here); isBreakingIssue(issue): such a label or a title
+//   with the `!` of a conventional prefix of a known type (`feat!:`, `refactor(api)!:`).
 // Pure. Browser: window.IssueTypes (after i18n.js); Node: module.exports.
 (function (root) {
   const ISSUE_TYPES = ['feat', 'fix', 'perf', 'refactor', 'style', 'test', 'docs', 'build', 'ci', 'chore', 'revert'];
@@ -24,6 +28,9 @@
   const LEGACY = { bug: 'fix', enhancement: 'feat' };
   const TYPE_LABEL = /^type\s*:\s*(\S+)$/i;
   const PREFIX = /^\s*(\w+)(\([^)]*\))?!?:/;
+  // #288: the same prefix with its `!` required (a breaking change)
+  const BREAKING_PREFIX = /^\s*(\w+)(\([^)]*\))?!:/;
+  const BREAKING_LABEL = 'breaking';
   // English and Portuguese words of a defect (the New issue request may be written in either)
   const FIX_WORDS = /(?<![\p{L}\d_])(crash\w*|broken|break[s]?|error\w*|bug\w*|fail\w*|erro[s]?|falha\p{L}*|quebr\p{L}*|trava\p{L}*|trav[aeo]u)(?![\p{L}\d_])/iu;
   /** @param {any} l */
@@ -84,11 +91,23 @@
     return suggestIssueType({ title: card?.title, body: card?.document });
   }
 
+  /** #288: a `breaking` / `breaking change` / `breaking-change` label (any case, a name or { name }).
+   * @param {any} label @returns {boolean} */
+  const isBreakingLabel = (label) => /^breaking([ -]change)?$/.test(labelName(label).toLowerCase());
+
+  /** #288: an issue labelled breaking, or titled `type(scope)!:` with a known type; false for none.
+   * @param {any} issue @returns {boolean} */
+  const isBreakingIssue = (issue) => Boolean((issue?.labels || []).some(isBreakingLabel)
+    || known(BREAKING_PREFIX.exec(String(issue?.title || ''))?.[1]));
+
   /** @param {any[] | null | undefined} tags @param {string} t @returns {string[]} */
   const withTypeTag = (tags, t) => [...(tags || []).map(labelName).filter((n) => !TYPE_LABEL.test(n)), ...(typeLabel(t) ? [`type:${t}`] : [])];
 
   const api = {
+    BREAKING_LABEL,
     cardIssueType,
+    isBreakingIssue,
+    isBreakingLabel,
     ISSUE_TYPES,
     issueTypeMeaning,
     issueTypeName,
