@@ -22,10 +22,11 @@ test('feature.yaml (remote): a PR closed without merging ends the run as failed 
   assert.equal(finished.summary.outputs.merged_commit, null);
 });
 // #134: merged_commit is the commit the RUN merged (run.local_merge.commit), never the branch's own
-// last commit. In remote mode the team merges on the platform: the run records no merge.
-test('feature.yaml (remote): merged_commit comes from run.local_merge, so a remote run that ends green records none', { timeout: 120000 }, async () => {
+// last commit. #341: in remote mode the team merges on the platform: it is that PR's merge commit
+// (pr_monitor's output.commit); the simulated merge has none, so a simulated remote run records none.
+test('feature.yaml (remote): merged_commit comes from run.local_merge, else the PR\'s merge commit; a simulated merge records none', { timeout: 120000 }, async () => {
   const wf = loadWorkflow(path.join(root, 'workflows', 'feature.yaml'));
-  assert.equal(wf.outputs.merged_commit.value, "{{ run.local_merge.commit if run.local_merge else '' }}");
+  assert.match(wf.outputs.merged_commit.value, /^\{\{ run\.local_merge\.commit if run\.local_merge else \(steps\.pr_monitor\.output\.commit if /);
 
   const { finished, transitions } = await run();
   assert.equal(finished.status, 'success', finished.error);

@@ -288,7 +288,7 @@ const methods = {
     if (action === 'merge') {
       this.emitEvent('pr.merge', { ...base, admin: !!admin, merged: !!merged, ...(merged ? (commit ? { commit } : {}) : { error: String(error || 'the merge failed') }) });
       this.prMergeError = merged ? null : String(error || 'the merge failed');
-      if (merged && commit) this.prMergedCommit = String(commit); // #341: the monitor's output.commit (endPrMonitor)
+      if (merged && commit) this.prMergedCommit = String(commit); // #341: pr_monitor's output.commit (endPrMonitor)
       this.prCloseError = null;
       failed = !merged;
     } else if (closed) {
@@ -367,19 +367,15 @@ const methods = {
     this.emitEvent('log', { level: 'info', step_id: step.id, message: `worktree: ${this.worktree.dir} is kept while the run waits for the merge, unused (no agent, no run slot): the end of the run removes it, deleting its branch once merged, or keeps the work on its branch if the pull/merge request closes.` });
   },
 
-  // #809: the PR/MR merged (success) or closed without merging (failed, saying so): the monitor step ends.
-  // #341: a merged one keeps its merge commit in the output (`commit`: the app's merge, prActedFromApp, else the
-  // platform's, run-pr.js fetchPrMonitor mergedCommit): the workflows' merged_commit falls back to it, so the
-  // chain to sdlc-record goes on as after a local merge.
+  // #809: the PR/MR merged (success) or closed without merging (failed, saying so): the monitor step ends. #341: a
+  // merged one keeps its merge commit (`commit`: the app's merge, else the platform's): merged_commit falls back to it.
   async endPrMonitor(step, st, r, card, target, t0) {
     this.prMonitor = null;
     const closed = r.state === 'closed';
-    // #810: closed from the app says who closed it
     const said = `The pull/merge request ${target} was closed without merging${this.prClosedBy ? `: closed from the app (${this.prClosedBy})` : ''}.`;
-    if (closed) this.emitEvent('log', { level: 'warn', step_id: step.id, message: said });
+    if (closed) this.emitEvent('log', { level: 'warn', step_id: step.id, message: said }); // #810: closed from the app says who
     const commit = closed ? null : this.prMergedCommit || r.mergedCommit || null;
-    const output = { state: r.state, detail: card.detail, url: target, ...(commit ? { commit } : {}), ...(closed && this.prClosedBy ? { closed_by: this.prClosedBy } : {}) };
-    st.output = output;
+    const output = (st.output = { state: r.state, detail: card.detail, url: target, ...(commit ? { commit } : {}), ...(closed && this.prClosedBy ? { closed_by: this.prClosedBy } : {}) });
     const next = await this.finishStep(step, st, output, { ...this.ctx, output }, t0);
     if (closed && this.endStatus?.status === 'failed') this.endStatus.message = said;
     return next;
@@ -770,8 +766,7 @@ function prMonitorIntervalMs(sinceChangeMs) {
   return sinceChangeMs > 24 * 36e5 ? 5 * 60e3 : 60e3;
 }
 
-// #809: a read's fingerprint (pollPrMonitor): a change of it is a change of the card
-// (#811: with the head commit and the requests, what the card's "Ask for a fix" lists)
+// #809: a read's fingerprint (pollPrMonitor), a change of it is a change of the card (#811: with the head and the requests)
 const monitorSeen = (r) => JSON.stringify([r.state, r.ci, r.review, r.conflicts, r.comments, r.result, r.head || null, (r.requests || []).map((q) => [q.id, q.trusted])]);
 
 // #809: what a run recovered in its PR monitor (resume.js seedRecovery) knows before its first read, from
