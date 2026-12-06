@@ -11,5 +11,11 @@
       if (typeof api === 'undefined' || typeof api.releasesOverview !== 'function') throw new Error(t('releases_screen.engine_too_old'));
       return refresh ? api.releasesOverview(projectId, true) : api.releasesOverview(projectId);
     },
+    // #286: the release process read from the project's files (releases:analysis, read-only and offline); null
+    // when the engine lacks the channel or the folder can't be read (the card is then left out)
+    async loadProcess(projectId) {
+      if (typeof api === 'undefined' || typeof api.releaseAnalysis !== 'function') return null;
+      return Promise.resolve().then(() => api.releaseAnalysis(projectId)).catch(() => null);
+    },
   };
 })();

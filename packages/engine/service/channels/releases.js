@@ -69,4 +69,22 @@ module.exports = (ctx) => [
     schema: { params: args({ projectId: PROJECT_ID, commit: TAG, version: VERSION }, ['projectId', 'commit']), result: RELEASES },
     fn: ({ projectId, commit, version }) => ctx.promoteRelease({ projectId, commit, version: version || '' }),
   },
+  // #286: the project's release process read from its folder (tags, CI files, changesets, release tools): { flow,
+  // pieces, findings }. Read-only and offline: nothing is written and the platform is never read.
+  {
+    channel: 'releases:analysis',
+    method: 'releaseAnalysis',
+    params: ['projectId'],
+    schema: { params: args({ projectId: PROJECT_ID }, ['projectId']), result: shape({ flow: STRING, pieces: OBJECT, findings: listOf(OBJECT) }, ['flow', 'pieces', 'findings']) },
+    fn: ({ projectId }) => ctx.releaseAnalysis({ projectId }),
+  },
+  // #286: the owner's Apply on a finding's suggested change (`finding`, its id) or a "change flow" (`flow`): files
+  // ONE issue of type ci in the project's backlog for the ci workflow → { issue }. Nothing is applied without it.
+  {
+    channel: 'releases:apply-suggestion',
+    method: 'applyReleaseSuggestion',
+    params: ['projectId', 'finding', 'flow'],
+    schema: { params: args({ projectId: PROJECT_ID, finding: nullable(text(100)), flow: nullable(text(100)) }, ['projectId']), result: shape({ issue: OBJECT }, ['issue']) },
+    fn: ({ projectId, finding, flow }) => ctx.applyReleaseSuggestion({ projectId, finding: finding || null, flow: flow || null }),
+  },
 ];

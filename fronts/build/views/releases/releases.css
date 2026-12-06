@@ -31,6 +31,8 @@
 .rl-block { width: 100%; justify-content: center; }
 .spacer-v { flex: 1; }
 .rl-sep { border-top: 1px solid var(--border); }
+/* #286: the "Release process" card's findings, one per row under a rule */
+.rl-process-finding { gap: 10px; padding-top: 8px; border-top: 1px solid var(--border); }
 .rl-text-green { color: var(--green); }
 .rl-text-red { color: var(--red); }
 .rl-text-yellow { color: var(--yellow); }

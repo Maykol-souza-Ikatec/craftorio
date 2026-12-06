@@ -28,6 +28,10 @@
 // releases:list, and so in the last release, "since", the version suggestion and the next release. Never written
 // into the Craftorio history. A release run is refused before it starts for a version whose tag exists, and on a
 // fork (its releases are the upstream's).
+// #286: `releaseAnalysis` is the project's release process read from its folder (domains/releases/release-analysis.js:
+// flow, pieces, findings), read-only and offline (never the platform); `applyReleaseSuggestion` is the owner's Apply on
+// a finding's suggested change, or a "change flow": ONE issue of type ci in the project's backlog (local without a
+// repository, the simulated CLI in simulation, gh/glab otherwise) for the ci workflow (#285) to run. Nothing else.
 
 const fs = require('fs');
 const path = require('path');
@@ -35,6 +39,10 @@ const { readStore: readBaseHealth } = require('../../engine/base-health-store');
 const simulation = require('../../engine/simulation');
 const { loadWorkflow } = require('../../engine/workflow');
 const backlog = require('../../domains/backlog/backlog');
+const { ensureLabel } = require('../../domains/backlog/issues');
+const localBacklog = require('../../domains/backlog/local-backlog');
+const { simulatedExec } = require('../../domains/discovery/discovery-commit');
+const IssueTypes = require('@craftorio/shared/issue-types');
 const { tokenFigure } = require('@craftorio/shared/session-cost');
 const { clientError } = require('../common');
 const night = require('../../domains/night/night-watch');
@@ -51,8 +59,13 @@ const {
   readCommitsSinceTag,
 } = require('../../domains/releases/release-overview');
 const {
+  analyzeReleaseProcess,
+  flowSuggestion,
+} = require('../../domains/releases/release-analysis');
+const {
   RELEASE_FLOWS,
   projectAfterFlowSwitch,
+  templateText,
 } = require('../../domains/releases/release-flow-templates');
 const { git } = require('../../engine/worktree');
 const roadmaps = require('../../domains/roadmap/roadmap');
@@ -671,6 +684,53 @@ module.exports = (ctx) => {
     ctx.notify({ kind: 'run', event: 'succeeded', title: 'Release flow changed', body: `The project's release flow is now ${flow}.`, target: { view: 'releases', projectId: run.projectId } }, { projectId: run.projectId });
   }
 
+  // #286: the project's release process, from its folder only (no platform read, no fetch, nothing written)
+  async function releaseAnalysis({ projectId }) {
+    const project = projects.readProject(ctx.ws.projects, idOf(projectId));
+    return analyzeReleaseProcess(project.folder);
+  }
+
+  // #286: the owner's Apply on a finding (`finding`, its id) or a "change flow" (`flow`, a RELEASE_FLOWS flow): one
+  // issue labelled type:ci in the project's backlog, for the ci workflow (#285) to run → { issue }. An unknown finding
+  // or flow is the client's error, before anything is filed.
+  async function applyReleaseSuggestion({ projectId, finding = null, flow = null }) {
+    const id = idOf(projectId);
+    const project = projects.readProject(ctx.ws.projects, id);
+    const platformId = projectPlatform(project)?.id || backlog.DEFAULT_PLATFORM;
+    let title;
+    let body;
+    if (flow) {
+      if (!RELEASE_FLOWS.includes(String(flow))) throw clientError(`Unknown release flow "${flow}" (one of ${RELEASE_FLOWS.join(', ')}).`);
+      const s = flowSuggestion(String(flow));
+      title = s.title;
+      body = `${s.body}\n\n${templateText(String(flow), platformId)}`;
+    } else {
+      const found = (await analyzeReleaseProcess(project.folder)).findings.find((f) => f.id === finding);
+      if (!found) throw clientError(`Unknown release process finding "${finding}": analyse the project again.`);
+      ({ title, body } = found.suggestion);
+      body = `${body}\n\nFound by Craftorio's release process analysis (${found.id}): ${found.title}.`;
+    }
+    const label = IssueTypes.typeLabel('ci');
+    const synced = backlog.readBacklog(ctx.ws.backlog, id);
+    const repo = synced?.repo || project.repo || null;
+    // #35: no repository, a local issue (simulated or not: nothing leaves the machine)
+    if (!repo) {
+      const taken = (synced?.issues || []).map((i) => i.number);
+      return { issue: localBacklog.createLocalIssue(ctx.ws.backlog, id, { title, body, labels: [label], taken }) };
+    }
+    const platform = synced?.platform || platformId;
+    const exec = simulation.simulationOnly() ? simulatedExec({ backlogDir: ctx.ws.backlog, projectId: id, platform, repo }) : backlog.execCli;
+    const known = await ensureLabel({ platform, repo, label: IssueTypes.labelOf('ci'), exec, optional: true });
+    const labels = !known || known.includes(label) ? [label] : [];
+    const file = path.join(ctx.ws.cache || path.join(path.dirname(ctx.ws.releases), 'cache'), 'release-suggestions', `${id}-${Date.now()}.md`);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, body);
+    const command = backlog.issueCreateCommand({ platform, repo, title, labels, file, text: body });
+    const { url, number } = localBacklog.filedIssue(await exec(command.cli, command.args), command);
+    const filed = number && (backlog.readBacklog(ctx.ws.backlog, id)?.issues || []).find((i) => i.number === number);
+    return { issue: filed || { number, title, body, labels, url } };
+  }
+
   // A roadmap reached a cut line (#260, roadmaps.advance `release`): its release run starts once
   // (the stages after the line wait for it). A run that ended without shipping pauses the roadmap
   // at the line (its end usually did already: `afterRelease`; here for a run that ended while the
@@ -711,6 +771,7 @@ module.exports = (ctx) => {
   return {
     afterFlowSwitch,
     afterRelease,
+    applyReleaseSuggestion,
     holdCandidate,
     isReleaseRun,
     listReleases,
@@ -718,6 +779,7 @@ module.exports = (ctx) => {
     promoteRelease,
     readReleaseSummary,
     recordPushCandidate,
+    releaseAnalysis,
     releaseRunStarted,
     releasesOverview,
     releaseTrain,

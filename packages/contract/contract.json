@@ -1,5 +1,5 @@
 {
- "hash": "272cde14b870",
+ "hash": "e5bdc77630d8",
  "entries": [
   {
    "send": "agents-window:agent",
@@ -14967,6 +14967,113 @@
   {
    "event": "release:changed",
    "method": "onReleaseChanged"
+  },
+  {
+   "channel": "releases:analysis",
+   "method": "releaseAnalysis",
+   "params": [
+    "projectId"
+   ],
+   "schema": {
+    "params": {
+     "type": "object",
+     "properties": {
+      "projectId": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 200,
+       "pattern": "^(?!\\.\\.?$)[^\\\\/\\u0000]+$",
+       "title": "project id",
+       "description": "A project id (projects/<projectId>.json)."
+      }
+     },
+     "required": [
+      "projectId"
+     ]
+    },
+    "result": {
+     "type": "object",
+     "properties": {
+      "flow": {
+       "type": "string"
+      },
+      "pieces": {
+       "type": "object"
+      },
+      "findings": {
+       "type": "array",
+       "items": {
+        "type": "object"
+       }
+      }
+     },
+     "required": [
+      "flow",
+      "pieces",
+      "findings"
+     ]
+    }
+   }
+  },
+  {
+   "channel": "releases:apply-suggestion",
+   "method": "applyReleaseSuggestion",
+   "params": [
+    "projectId",
+    "finding",
+    "flow"
+   ],
+   "schema": {
+    "params": {
+     "type": "object",
+     "properties": {
+      "projectId": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 200,
+       "pattern": "^(?!\\.\\.?$)[^\\\\/\\u0000]+$",
+       "title": "project id",
+       "description": "A project id (projects/<projectId>.json)."
+      },
+      "finding": {
+       "oneOf": [
+        {
+         "type": "string",
+         "maxLength": 100
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "flow": {
+       "oneOf": [
+        {
+         "type": "string",
+         "maxLength": 100
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
+     "required": [
+      "projectId"
+     ]
+    },
+    "result": {
+     "type": "object",
+     "properties": {
+      "issue": {
+       "type": "object"
+      }
+     },
+     "required": [
+      "issue"
+     ]
+    }
+   }
   },
   {
    "channel": "releases:hold",

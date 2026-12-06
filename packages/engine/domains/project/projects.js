@@ -139,6 +139,10 @@ function startClone(dir, id, { git, defaultWorkflow = null, onStep = null }) {
         const workflowKinds = cleanWorkflowKinds(manifest?.kinds);
         if (workflowKinds && !cleanWorkflowKinds(p.workflowKinds)) patch.workflowKinds = workflowKinds;
       }
+      // #286: the release flow read from the clone (after the manifest: a release_flow it names wins)
+      const listed = patch.workflows || cleanWorkflows(p.workflows);
+      const withFlow = await withDetectedReleaseFlow(p.folder, listed);
+      if (withFlow !== listed) patch.workflows = withFlow;
       patchMeta(dir, id, patch);
     } catch (e) {
       try { patchMeta(dir, id, { status: 'failed', cloneError: String(e?.message || e) }); } catch { /* the project was removed */ }
@@ -250,8 +254,10 @@ async function createProject(dir, data, /** @type {{ git?: typeof execGit, repos
   const ignoreInstallScripts = typeof data.ignoreInstallScripts === 'boolean' ? data.ignoreInstallScripts : true;
   // #486: the workflows checked in Create Project's Workflows block, and the project's default;
   // none checked for a repository being cloned (its manifest could not be read before): the clone job reads it
-  const workflows = cleanWorkflows(data.workflows);
-  const defaultWorkflow = cleanWorkflowName(data.defaultWorkflow) || (workflows.length ? firstBuild(workflows) : null);
+  const given = cleanWorkflows(data.workflows);
+  const defaultWorkflow = cleanWorkflowName(data.defaultWorkflow) || (given.length ? firstBuild(given) : null);
+  // #286: an existing checkout's release flow, read from its files (a cloned one: after the clone, startClone)
+  const workflows = cloned ? given : await withDetectedReleaseFlow(folder, given);
   // #791: the workflow of each kind, given (the wizard's or a caller's) or the manifest's at the clone
   const workflowKinds = cleanWorkflowKinds(data.workflowKinds);
   // #745: the platform the wizard picked for a host its URL does not name; #735: the confirmed kind
@@ -483,6 +489,22 @@ function cleanWorkflows(list) {
     out.push({ name, origin: String(w.origin ?? '').trim() || 'workspace', ...(category ? { category } : {}), ...opt('variant', w.variant), ...opt('ci', w.ci) });
   }
   return out;
+}
+
+// #286: `workflows` (cleaned) with the release flow the repository's files show (release-analysis.js) as the release
+// entry's variant (flowOf reads it); the same list when a variant is already given, the folder is no repository, or
+// the flow is the default (milestone) or manual. A release entry added here is `origin: 'detected'`: it names the
+// flow only, not a workflow the owner picked (the Product Owner's offer ignores it, default-workflow.js).
+async function withDetectedReleaseFlow(folder, workflows) {
+  if (workflows.some((w) => w.name === 'release' && w.variant) || !folder || !isDir(path.join(folder, '.git'))) return workflows;
+  try {
+    const { flow } = await require('../releases/release-analysis').analyzeReleaseProcess(folder);
+    const { projectAfterFlowSwitch, RELEASE_FLOWS } = require('../releases/release-flow-templates');
+    if (flow === 'milestone' || !RELEASE_FLOWS.includes(flow)) return workflows;
+    return cleanWorkflows(projectAfterFlowSwitch({ workflows }, flow).workflows.map((w) => (w.name === 'release' && !w.origin ? { ...w, origin: 'detected' } : w)));
+  } catch {
+    return workflows;
+  }
 }
 
 // #267: one saved value of a workflow parameter: a non-blank text (trimmed), a number, a boolean or a list of texts

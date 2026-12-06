@@ -83,6 +83,7 @@ const CHECKED = [
   'packages/engine/domains/project/project-file.js',
   'packages/engine/domains/project/project-map.js',
   'packages/engine/domains/project/project-onboarding.js',
+  'packages/engine/domains/releases/release-analysis.js',
   'packages/engine/domains/releases/release-flow-templates.js',
   'packages/engine/domains/releases/release-import.js',
   'packages/engine/domains/releases/release-notes.js',

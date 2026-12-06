@@ -324,7 +324,8 @@
   function projectWorkflows(list, project, kinds = { ...project?.manifest?.kinds, ...project?.workflowKinds }) {
     const usable = (list || []).filter((w) => !w.error && w.inputs?.task && !planning(w));
     const names = new Set([
-      ...(project?.workflows || []).map((w) => label(w?.name)),
+      // #286: a release entry the import detected names the release flow only, not a workflow the owner picked
+      ...(project?.workflows || []).filter((w) => w?.origin !== 'detected').map((w) => label(w?.name)),
       ...Object.values(kinds || {}).map((e) => label(e?.name)),
       label(project?.defaultWorkflow),
       label(project?.manifest?.default),

@@ -32,6 +32,9 @@
 // - #21 sourceKey(key): step 3's text key for the source, `<key>_new` for a new project (heading, subtitle, suggestions).
 // - #851 recommended(): the wizard-recommended label, on Analyze the repository here and on Light (work model).
 // - #790 loadManifest(): reads cur.manifest for the Default row; pickedDefault(workflows): Finish's default.
+//   #286: with the clone's folder known it also reads cur.releaseProcess (api.releaseAnalysis): above the rows
+//   (analyzed, manual) wizard-release-process shows the detected flow and its pieces, and a profile without a
+//   release pick starts the release row on that flow (workflowChoices), still editable.
 // - #40 awaitingNotice(): wizard-default-awaiting-acceptance (step 3 and the review) while the project's default is a
 //   repository workflow refused until accepted (cur.repoWorkflows, read by loadManifest), with Review and accept (data-act="review-accept").
 // - #142 a repository with workflows of its own (repoEntries(): cur.repoWorkflows, origin 'repository'): step 3 shows
@@ -180,7 +183,32 @@
 
     // one row per suggested workflow (feature, fix, release) and the CI row, each with why the profile
     // suggests it and its selector on the profile's pick (#630); the owner's pick stays (cur.workflows)
-    const workflowChoices = () => [...M.suggestWorkflows(profileOf()).suggestions, M.ciChoice(profileOf())];
+    // #286: a profile without a release pick starts the release row on the flow read from the repository
+    // (cur.releaseProcess, releases:analysis), still editable
+    const workflowChoices = () => {
+      const detected = cur().releaseProcess?.flow;
+      const seed = !profileOf()?.release && M.CHOICES.release[detected];
+      const suggestions = M.suggestWorkflows(profileOf()).suggestions.map((s) => (seed && s.id === 'release' ? { ...s, value: detected } : s));
+      return [...suggestions, M.ciChoice(profileOf())];
+    };
+
+    // #286: wizard-release-process, the release process read from the repository (its tags, CI files,
+    // changesets…): the detected flow's label (the release row's own labels, "Manual" else) and its pieces
+    function releaseSection() {
+      const found = cur().releaseProcess;
+      if (!found?.flow) return '';
+      const label = M.CHOICES.release[found.flow] ? t(`onboarding.choice_release_${found.flow.replace(/-/g, '_')}`) : t('onboarding.release_process_manual');
+      const p = found.pieces || {};
+      const pieces = [
+        [t('onboarding.release_process_ci'), p.ci ? `${p.ci}${p.ciOnTag ? ` · ${t('onboarding.release_process_on_tag')}` : ''}` : t('onboarding.release_process_none')],
+        [t('onboarding.release_process_versioning'), p.versioning || t('onboarding.release_process_none')],
+        [t('onboarding.release_process_changelog'), p.changelog || t('onboarding.release_process_none')],
+      ];
+      return `<section class="card wizard-release-process" data-testid="wizard-release-process">
+          <p class="small"><span class="muted">${esc(t('onboarding.release_process_title'))}</span> <span class="badge" data-flow="${esc(found.flow)}">${esc(label)}</span></p>
+          <p class="muted small text-cut">${pieces.map(([k, v]) => `${esc(k)}: <span class="mono">${esc(v)}</span>`).join(' · ')}</p>
+        </section>`;
+    }
 
     // #142: the repository's own workflows (.craftorio/workflows, cur.repoWorkflows read by loadManifest): the real
     // workflow entries only (M.repoWorkflowEntries: not the manifest's error entry), named by their file
@@ -337,7 +365,7 @@
         const overlay = busy ? `<div class="wizard-workflows-analyzing" data-testid="wizard-workflows-analyzing" role="status"></div>` : '';
         // Define manually keeps Analyze the repository on offer
         const analyze = at === 'manual' ? `<div class="wizard-workflows-choices compact">${choiceButton('analyze')}</div>` : '';
-        body = `${busy ? '' : wayOfWorking()}<div class="wizard-workflows-scroll"><div class="wizard-workflows-stage">${list}${overlay}</div>${types.gridHtml(busy)}${notice && !cur().manifest?.default ? awaitingNotice('short') : ''}</div>${analyze}`;
+        body = `${busy ? '' : wayOfWorking() + releaseSection()}<div class="wizard-workflows-scroll"><div class="wizard-workflows-stage">${list}${overlay}</div>${types.gridHtml(busy)}${notice && !cur().manifest?.default ? awaitingNotice('short') : ''}</div>${analyze}`;
         notice = '';
       }
       // #142: the repository's workflows lead; the app's choice follows only with "Also use the app's workflows"
@@ -449,6 +477,14 @@
         cur().repoWorkflows = Array.isArray(list) ? list : [];
         renderSoon();
       }).catch(() => { if (current()) cur().repoWorkflows = []; });
+      // #286: the release process read from the clone's files (read-only, offline): wizard-release-process and
+      // the release row's starting flow
+      if (!folder || typeof api.releaseAnalysis !== 'function') return;
+      Promise.resolve().then(() => api.releaseAnalysis(pid)).then((found) => {
+        if (!current()) return;
+        cur().releaseProcess = found && typeof found === 'object' ? found : null;
+        renderSoon();
+      }).catch(() => { if (current()) cur().releaseProcess = null; });
     }
 
     // #790: the default Finish saves: the owner's pick in the Default row, else the repository manifest's

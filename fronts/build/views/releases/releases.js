@@ -21,14 +21,18 @@
 // three as cards (issues as the first few and "+N", the run as a short link), the older ones a compact list behind
 // a button; Hold on each, Promote on the newest not on hold (another one's in its "⋯" menu).
 // The flow is the project's own (its release workflow's variant), from the engine.
+// #286: under the steps, the "Release process" card (release-process, processHtml): the flow read from the
+// project's files (ReleasesSource.loadProcess, releases:analysis, read-only and offline) in release-process-flow,
+// one release-process-finding data-finding per gap or risk with Apply (releases:apply-suggestion: an issue of type
+// ci with the suggested change), then release-process-filed naming the issue (#n).
 // Registers itself with registerView (view-registry.js); uses app.js globals ($, esc, t, dateOf, uiLocale,
 // showToast, markdownHtml, confirmDialog, developerMode, simulationMode, showView) and window.CurrentProject,
 // window.showRun, window.ReleaseName, window.ProjectCityRelease.
 
 (() => {
   const NEXT = '__next__';
-  /** @type {{ data: any, flow: string | null, filter: string, notesTab: string, page: string, base: string | null, target: string | null, open: Record<string, string>, summaries: Record<string, string>, summaryErrors: Record<string, string>, promote: any, busy: boolean, version: string | null, loadedKey: string, shown: number, rcAll: boolean }} */
-  const lab = { data: null, flow: null, filter: 'all', notesTab: 'preview', page: 'main', base: null, target: null, open: {}, summaries: {}, summaryErrors: {}, promote: null, busy: false, version: null, loadedKey: '', shown: 0, rcAll: false };
+  /** @type {{ data: any, flow: string | null, filter: string, notesTab: string, page: string, base: string | null, target: string | null, open: Record<string, string>, summaries: Record<string, string>, summaryErrors: Record<string, string>, promote: any, busy: boolean, version: string | null, loadedKey: string, shown: number, rcAll: boolean, process: any, filed: Record<string, number> }} */
+  const lab = { data: null, flow: null, filter: 'all', notesTab: 'preview', page: 'main', base: null, target: null, open: {}, summaries: {}, summaryErrors: {}, promote: null, busy: false, version: null, loadedKey: '', shown: 0, rcAll: false, process: null, filed: {} };
   // #274: the releases the timeline shows at first, and each Show more adds
   const PAGE = 20;
   const source = () => window.ReleasesSource;
@@ -520,6 +524,36 @@
       </div>`;
   }
 
+  // #286: the "Release process" card: the flow read from the project's files (releases:analysis, read-only),
+  // then one row per finding (a gap or a risk) with its suggested change and Apply, which files it as a ci issue;
+  // a filed one names its issue (#n) instead of Apply. No card when the engine could not read it.
+  function processHtml() {
+    const p = lab.process;
+    if (!p?.flow) return '';
+    const label = p.flow === 'manual' ? t('releases_screen.process_flow_manual') : t(`onboarding.choice_release_${String(p.flow).replace(/-/g, '_')}`);
+    const finding = (f) => {
+      const filed = lab.filed[f.id];
+      const act = filed ? `<span class="badge" data-testid="release-process-filed" title="${esc(t('releases_screen.process_filed', { number: filed }))}">#${esc(String(filed))}</span>`
+        : actBtn(t('releases_screen.process_apply'), 'apply-suggestion', '', f.id);
+      return `<div class="rl-row rl-process-finding" data-testid="release-process-finding" data-finding="${esc(f.id)}">
+          <div class="rl-grow1"><b>${esc(f.title || f.id)}</b><div class="muted small rl-ellipsis" title="${esc(f.suggestion?.title || '')}">${esc(f.suggestion?.title || '')}</div></div>${act}</div>`;
+    };
+    const findings = (p.findings || []).length ? p.findings.map(finding).join('') : `<div class="muted small">${t('releases_screen.process_none')}</div>`;
+    return `<article class="rl-card rl-pad" data-testid="release-process">
+        <div class="rl-row"><h3>${t('releases_screen.process_title')}</h3><span class="spacer"></span><span data-testid="release-process-flow">${chip(esc(label))}</span></div>
+        ${findings}
+      </article>`;
+  }
+
+  // Apply: the finding's suggested change filed as a ci issue (releases:apply-suggestion); nothing else changes
+  async function applySuggestion(id) {
+    if (!id || lab.filed[id]) return;
+    const { issue } = await api.applyReleaseSuggestion(projectOf(), id, null);
+    lab.filed[id] = issue.number;
+    showToast(t('releases_screen.process_filed', { number: issue.number }));
+    render();
+  }
+
   // ---- drawing and clicks ------------------------------------------------------------------------
 
   function render() {
@@ -531,13 +565,13 @@
     lab.page = 'main';
     // #489: release candidates show in every flow that has some (an rc per merge into main), not only in RC → stable
     const candidates = lab.flow !== 'rc_stable' && d.flows?.rc_stable?.candidates?.length ? rcHtml(d) : '';
-    box.innerHTML = `${headHtml(d)}${kpisHtml(d)}${stepsHtml(d)}${d.next ? FLOW_HTML[lab.flow](d) : `<div class="empty-state"><b>${t('releases_screen.no_project')}</b></div>`}${candidates}${shippedHtml(d)}`;
+    box.innerHTML = `${headHtml(d)}${kpisHtml(d)}${stepsHtml(d)}${processHtml()}${d.next ? FLOW_HTML[lab.flow](d) : `<div class="empty-state"><b>${t('releases_screen.no_project')}</b></div>`}${candidates}${shippedHtml(d)}`;
   }
 
   // what the screen keeps per project and source: dropped when either changes
   function resetFor(key) {
     if (lab.loadedKey === key) return;
-    Object.assign(lab, { loadedKey: key, open: {}, summaries: {}, summaryErrors: {}, version: null, base: null, target: null, page: 'main', filter: 'all', shown: 0 });
+    Object.assign(lab, { loadedKey: key, open: {}, summaries: {}, summaryErrors: {}, version: null, base: null, target: null, page: 'main', filter: 'all', shown: 0, filed: {} });
   }
 
   // refresh: the project's existing releases read again from its platform at once (#274)
@@ -550,8 +584,11 @@
 
   async function refresh() {
     try {
-      lab.data = await load();
+      // #286: the release process is read beside the overview (its own failure only leaves the card out)
+      const [data, process] = await Promise.all([load(), source().loadProcess?.(window.CurrentProject?.get() || null) ?? null]);
+      lab.data = data;
       lab.flow = lab.data.flow;
+      lab.process = process;
     } catch (e) {
       lab.data = null;
       showToast(t('releases_screen.no_data'), errMsg(e));
@@ -650,6 +687,8 @@
     promote: (arg) => openPromote(arg),
     map: (arg) => showMap(arg),
     'open-roadmap': () => showView('roadmap'),
+    // #286: a release process finding's suggested change, filed as a ci issue
+    'apply-suggestion': (arg) => applySuggestion(arg),
     // #285: the ci workflow applies the rc-stable template through a PR; the flow setting follows after merge
     // (the same request as releaseFlowSwitchRun, packages/engine/domains/releases/release-flow-templates.js)
     'flow-switch': () => openDrawer({
