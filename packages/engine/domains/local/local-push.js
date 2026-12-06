@@ -227,8 +227,8 @@ function conflictTask({ base, files = [], commits = [], issues = [] }) {
 }
 
 module.exports = {
-  CLOSING_LOG_FORMAT,
   closedIssues,
+  CLOSING_LOG_FORMAT,
   closingCommits,
   conflictTask,
   defaultBase,
