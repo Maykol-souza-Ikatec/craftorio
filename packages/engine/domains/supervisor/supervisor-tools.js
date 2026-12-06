@@ -46,9 +46,27 @@ const isCardLabel = (step, k) => k === 'agent' && Array.isArray(step.agents) && 
 // Python launchers of Linux/macOS and Windows and the runner npm ships; python and npm already say it.
 const WRAPPER_LAUNCHERS = / (\.\/mvnw|mvnw\.cmd|\.\/gradlew|gradlew\.bat|python3|py|npx)(?= |$)/g;
 const compactCapabilities = (s) => (typeof s === 'string' ? s.replace(' · web: off', '').replace(' · mcp: none', '').replace(WRAPPER_LAUNCHERS, '') : s);
+// Nor a capabilities summary an earlier agent of the same workflow already gave (#281: perf.yaml pushed the list over
+// MAX_CHARS again, by 4k): the same summary reads `as <agent>`, the same bash allowlist `bash: as <agent>` (the
+// toolchain list alone is 160 characters, repeated by most agents of feature, refactor and perf).
+const BASH = / bash: ([^·,]+?)(?= ·|$)/;
+function dedupeCapabilities(agents) {
+  const summaries = new Map();
+  const lists = new Map();
+  return Object.fromEntries(Object.entries(agents).map(([name, a]) => {
+    const s = a.capabilities;
+    if (typeof s !== 'string') return [name, a];
+    if (summaries.has(s)) return [name, { ...a, capabilities: `as ${summaries.get(s)}` }];
+    summaries.set(s, name);
+    const list = BASH.exec(s)?.[1];
+    if (!list || list === '*') return [name, a];
+    if (!lists.has(list)) { lists.set(list, name); return [name, a]; }
+    return [name, { ...a, capabilities: s.replace(BASH, ` bash: as ${lists.get(list)}`) }];
+  }));
+}
 // Nor its empty skills (#287: revert.yaml pushed the list over MAX_CHARS again): an agent with no skills reads the
 // same, as compactStep drops a step's empty fields.
-const compactAgents = (agents) => Object.fromEntries(Object.entries(agents || {}).map(([k, v]) => [k, Object.fromEntries(Object.entries(v).filter(([f, x]) => !(f === 'session' && x === 'persistent') && !(f === 'skills' && Array.isArray(x) && !x.length)).map(([f, x]) => [f, f === 'capabilities' ? compactCapabilities(x) : x]))]));
+const compactAgents = (agents) => dedupeCapabilities(Object.fromEntries(Object.entries(agents || {}).map(([k, v]) => [k, Object.fromEntries(Object.entries(v).filter(([f, x]) => !(f === 'session' && x === 'persistent') && !(f === 'skills' && Array.isArray(x) && !x.length)).map(([f, x]) => [f, f === 'capabilities' ? compactCapabilities(x) : x]))])));
 const compactStep = (step) => Object.fromEntries(Object.entries(step || {}).filter(([k, v]) => !CARD_ONLY.includes(k) && !isDefault(k, v) && !isCardLabel(step, k) && v != null && v !== false && !(Array.isArray(v) && !v.length)));
 // Drops an input's `required: false` and `default: ""` (#277: the issue_type input pushed the list over MAX_CHARS
 // again): an absent field reads the same (packages/engine/engine/run/setup.js checks `def.required`).
