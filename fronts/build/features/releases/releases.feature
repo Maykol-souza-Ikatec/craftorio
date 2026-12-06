@@ -153,8 +153,7 @@ Feature: Releases
       | 1.1.2   | 2026-10-13 | 4      |
     When I open "Releases" in the sidebar
     And I click "Suggest version" next to the release version
-    Then the release version holds the version suggested after "1.1.2", with the reason
-    And the version's reason names the issue "#11" that decided it
+    Then the release version holds the version suggested after "1.1.2", with the reason naming the issue "#11"
     And the next release's notes preview lists the issue "#11" under "Fixes"
     And the Releases screen shows the release process "Manual" with the findings "no-tag-build" and "no-changelog", each offering "Apply"
     When I click "Apply" on the release process finding "no-changelog"

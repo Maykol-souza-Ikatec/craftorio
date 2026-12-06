@@ -415,20 +415,17 @@ Then('the cut line dialog is still open', async ({ e2e }) => {
   await expect(cutLineDialog(e2e.window)).toBeVisible();
 });
 
-Then('the release version holds the version suggested after {string}, with the reason', async ({ e2e }, previous) => {
-  const page = e2e.window;
-  await expectSuggestion(releaseVersionField(page), nextRelease(page).getByTestId('suggest-version-reason'), previous);
-});
-
 // ---- #280: the suggestion and the notes read the issues' types -------------------------------------
 // The demo's next release holds #11 ("Crash when the workspace folder is renamed", label bug → type fix,
 // merged locally by scripts/screenshot/views/releases.js demoLocalMerge): a patch decided by #11. The
-// reason (data-testid="suggest-version-reason", as #436) names the issues that decided the bump. The notes
-// preview (data-testid="rl-notes-preview", as #270) groups the generated notes by type under headings
-// (Features, Fixes, Performance, Breaking changes, Other), each line citing its issue.
-Then('the version\'s reason names the issue {string} that decided it', async ({ e2e }, issue) => {
-  const reason = nextRelease(e2e.window).getByTestId('suggest-version-reason');
-  await expect(reason).toBeVisible();
+// reason (data-testid="suggest-version-reason", as #436) names the issues that decided the bump: the #436
+// step takes the deciding issue as a parameter (merged, so the suite's step count grows by one, not two).
+// The notes preview (data-testid="rl-notes-preview", as #270) groups the generated notes by type under
+// headings (Features, Fixes, Performance, Breaking changes, Other), each line citing its issue.
+Then('the release version holds the version suggested after {string}, with the reason naming the issue {string}', async ({ e2e }, previous, issue) => {
+  const page = e2e.window;
+  const reason = nextRelease(page).getByTestId('suggest-version-reason');
+  await expectSuggestion(releaseVersionField(page), reason, previous);
   await expect(reason).toContainText(new RegExp(`${escapeRe(issue)}(?!\\d)`));
 });
 
