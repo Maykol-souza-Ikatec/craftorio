@@ -98,6 +98,39 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     And the document offers "Create epic and phase issues" and "Start the Build"
     And no issue was filed and no build was started
 
+  # #331: a plan's sign-off finishes the job (frozen design frame assets/issues/editor-redesign/C5b, intent
+  # 2026-12-06-documents-screens C5). Before the click it lists the issues the accept creates (title, labels, their
+  # language chosen there), their epic (an existing epic of the intent first, otherwise "new epic: <title>") and the
+  # roadmap stage (a new stage, the next open stage, or "Don't put on the roadmap now"); the accept names the count and
+  # follows the stage. "N" stands for the number of issues listed, "K" for the stage's number. With the roadmap running,
+  # the issues enter after the current stage and nothing starts by itself. Done: the issues with their numbers, the
+  # epic's link and "Put on the roadmap" when left out, then "In stage K of the Roadmap" and "Open the Roadmap".
+  # Not merged into the spec's walk above: the plan is a third document written on top of the signed-off spec.
+  @issue-331
+  Scenario: A plan's sign-off lists the issues it creates, their epic and the roadmap stage before the click, then shows them created and puts them on the roadmap
+    Given the app is open
+    And the roadmap is running as a simulation
+    And the demo project's repository has the item "Export runs as CSV" with a signed-off spec and no issue
+    When I open "Documents" in the sidebar
+    And I choose "Write the plan" on the item "Export runs as CSV"
+    Then the writer drafts the plan with the section "Order of work"
+    When I send the document to review
+    Then the sign-off lists the issues the accept will create, each with its title and its labels
+    And the sign-off writes the issues in "English", with "Portuguese" to choose instead
+    And the sign-off links the issues to "new epic: Export runs as CSV"
+    And the sign-off puts the issues in the roadmap stage "new", offering "next open" and "Don't put on the roadmap now"
+    And the sign-off's roadmap stage says "the issues enter after the current stage" and "Nothing starts by itself"
+    And the sign-off's accept reads "Accept the plan, create N issues and put them on the roadmap"
+    When I choose "Don't put on the roadmap now" at the sign-off
+    Then the sign-off's accept reads "Accept the plan and create N issues"
+    When I choose "Accept the plan and create N issues" at the approval gate
+    Then the sign-off shows the issues created, each with its number, and the link to their epic
+    And the sign-off's done state says "out of the roadmap for now" and offers "Put on the roadmap"
+    When I choose "Put on the roadmap" at the sign-off
+    Then the sign-off's done state says "In stage K of the Roadmap" and offers "Open the Roadmap"
+    When I choose "Open the Roadmap" at the sign-off
+    Then stage K of the roadmap holds the issues created
+
   # #647 "Undoing a change in the unreviewed queue brings the previous text back" (was @quarantine):
   # dropped (#220). Run out of quarantine on 2026-12-02, the change row has no "Undo this change"
   # button (doc-undo-change): a possible regression of the app, which this suite does not change, reported in

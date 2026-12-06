@@ -274,8 +274,11 @@ When('I send the document to review', async ({ e2e }) => {
   await expect(editor(page).getByTestId('doc-gate-accept')).toBeEnabled({ timeout: RUN_TIMEOUT });
 });
 
-When('I choose {string} at the approval gate', async ({ e2e }, action) => {
+// #331 "N" in a plan's accept ("Accept the plan and create N issues") is the number of issues its sign-off lists
+When('I choose {string} at the approval gate', async ({ e2e }, label) => {
   const gate = editor(e2e.window).getByTestId('doc-gate-accept');
+  const listed = /\bN\b/.test(label) ? await editor(e2e.window).getByTestId('signoff-preview').getByTestId('signoff-issue').count() : 0;
+  const action = listed ? label.replace(/\bN\b/g, String(listed)) : label;
   await expect(gate).toHaveAccessibleName(action);
   await gate.click();
 });
@@ -1286,6 +1289,129 @@ When(/^I answer "([^"]*)" to the change under review(, and the focus moves to th
     { message: 'the review panel moved to the next change', timeout: RUN_TIMEOUT }).not.toBe(was);
   await expect.poll(() => panel.evaluate((el) => el.contains(document.activeElement)),
     { message: 'the focus is on the next change', timeout: RUN_TIMEOUT }).toBe(true);
+});
+
+// ---- #331: a plan's sign-off previews the issues, links the epic and puts them on the roadmap ---------
+// Frozen design frame craftorio-docs assets/issues/editor-redesign/C5b.dc.html. Assumes these data-testids (the
+// developer adds them, fronts/plan/views/docs/docs-signoff.js), inside doc-editor:
+//   signoff-preview        at a plan's approval gate, the issues the accept will create
+//   signoff-issue          one row per issue (one per step of the plan's Order of work); inside it
+//                          signoff-issue-title (its title) and signoff-issue-label (one per label); once created
+//                          the row's text holds the issue's number ("#12")
+//   signoff-language       the group choosing the issues' language: buttons named by the language ("English",
+//                          "Portuguese"), the chosen one aria-pressed="true"
+//   signoff-epic           the epic: "new epic: <title>" before the accept (an existing epic of the intent first);
+//                          once created, a link to the epic ("#9 · <title>")
+//   signoff-stage          the group choosing the roadmap stage: buttons (aria-pressed) or radios (aria-checked)
+//                          whose names hold "new" ("Stage 6 · new"), "next open" ("Stage 3 · next open") and
+//                          "Don't put on the roadmap now"; signoff-stage-note its line (with the roadmap running:
+//                          the issues enter after the current stage, nothing starts by itself)
+//   signoff-done           the done state after the accept: the created issues (signoff-issue rows), the epic's link
+//                          (signoff-epic), its line ("In stage K of the Roadmap" / "out of the roadmap for now") and
+//                          its buttons by name ("Open the Roadmap", "Put on the roadmap")
+// The accept is the gate's doc-gate-accept (in doc-signoff) and the next step bar's docs-next-step, both with the
+// label that names the count and the stage. "N" in a phrase stands for the number of issues listed, "K" for the
+// roadmap stage's number (read from the done state, then looked for on the Roadmap).
+
+const signoffPreview = (page) => editor(page).getByTestId('signoff-preview');
+const signoffDone = (page) => editor(page).getByTestId('signoff-done');
+const pressed = (group, name) => group.getByRole('button', { name, pressed: true }).or(group.getByRole('radio', { name, checked: true }));
+const choice = (group, name) => group.getByRole('button', { name }).or(group.getByRole('radio', { name }));
+const roadmapStage = (page, n) => page.getByTestId('roadmap-stage').filter({ hasText: new RegExp(`\\bStage ${n}\\b`) }).first();
+
+Then('the sign-off lists the issues the accept will create, each with its title and its labels', async ({ e2e }) => {
+  const rows = signoffPreview(e2e.window).getByTestId('signoff-issue');
+  await expect(rows.first()).toBeVisible({ timeout: RUN_TIMEOUT });
+  const n = await rows.count();
+  for (let k = 0; k < n; k += 1) {
+    await expect(rows.nth(k).getByTestId('signoff-issue-title')).toHaveText(/\S/);
+    expect(await rows.nth(k).getByTestId('signoff-issue-label').count(), `issue ${k + 1} shows its labels`).toBeGreaterThan(0);
+    await expect(rows.nth(k)).not.toContainText(/#\d+/);
+  }
+  e2e.signoffIssues = n;
+});
+
+Then('the sign-off writes the issues in {string}, with {string} to choose instead', async ({ e2e }, chosen, other) => {
+  const group = signoffPreview(e2e.window).getByTestId('signoff-language');
+  await expect(pressed(group, chosen)).toHaveCount(1);
+  await expect(choice(group, other)).toBeEnabled();
+  await expect(pressed(group, other)).toHaveCount(0);
+});
+
+Then('the sign-off links the issues to {string}', async ({ e2e }, epic) => {
+  await expect(signoffPreview(e2e.window).getByTestId('signoff-epic')).toContainText(epic);
+});
+
+Then('the sign-off puts the issues in the roadmap stage {string}, offering {string} and {string}', async ({ e2e }, chosen, a, b) => {
+  const group = signoffPreview(e2e.window).getByTestId('signoff-stage');
+  await expect(pressed(group, chosen)).toHaveCount(1);
+  for (const name of [a, b]) {
+    await expect(choice(group, name).first()).toBeEnabled();
+    await expect(pressed(group, name)).toHaveCount(0);
+  }
+});
+
+Then('the sign-off\'s roadmap stage says {string} and {string}', async ({ e2e }, a, b) => {
+  const note = signoffPreview(e2e.window).getByTestId('signoff-stage-note');
+  for (const text of [a, b]) await expect(note).toContainText(text, { ignoreCase: true });
+});
+
+// "N" in the label is the number of issues the sign-off lists
+Then('the sign-off\'s accept reads {string}', async ({ e2e }, label) => {
+  const n = await signoffPreview(e2e.window).getByTestId('signoff-issue').count();
+  expect(n, 'the sign-off lists issues').toBeGreaterThan(0);
+  const name = label.replace(/\bN\b/g, String(n));
+  await expect(editor(e2e.window).getByTestId('doc-signoff').getByTestId('doc-gate-accept')).toHaveAccessibleName(name);
+  await expect(primaryAction(e2e.window)).toHaveAccessibleName(name);
+});
+
+// a choice of the sign-off: a roadmap stage before the accept (then it is the chosen one), or a button of the done
+// state after it ("Put on the roadmap", "Open the Roadmap")
+When('I choose {string} at the sign-off', async ({ e2e }, name) => {
+  const page = e2e.window;
+  const done = signoffDone(page);
+  if (await done.isVisible()) {
+    await done.getByRole('button', { name, exact: true }).or(done.getByRole('link', { name, exact: true })).first().click();
+    return;
+  }
+  const group = signoffPreview(page).getByTestId('signoff-stage');
+  await choice(group, name).first().click();
+  await expect(pressed(group, name)).toHaveCount(1);
+});
+
+Then('the sign-off shows the issues created, each with its number, and the link to their epic', async ({ e2e }) => {
+  const done = signoffDone(e2e.window);
+  await expect(done).toBeVisible({ timeout: RUN_TIMEOUT });
+  const rows = done.getByTestId('signoff-issue');
+  if (e2e.signoffIssues) await expect(rows).toHaveCount(e2e.signoffIssues, { timeout: RUN_TIMEOUT });
+  const n = await rows.count();
+  expect(n, 'the done state lists the issues created').toBeGreaterThan(0);
+  e2e.signoffNumbers = [];
+  for (let k = 0; k < n; k += 1) {
+    await expect(rows.nth(k)).toContainText(/#\d+/, { timeout: RUN_TIMEOUT });
+    e2e.signoffNumbers.push(((await rows.nth(k).textContent()) || '').match(/#\d+/)[0]);
+  }
+  const epic = done.getByTestId('signoff-epic').getByRole('link');
+  await expect(epic).toBeVisible();
+  await expect(epic).toContainText(/#\d+/);
+});
+
+// "K" in the line is the roadmap stage's number, kept for the Roadmap
+Then('the sign-off\'s done state says {string} and offers {string}', async ({ e2e }, line, action) => {
+  const done = signoffDone(e2e.window);
+  const pattern = new RegExp(escapeRe(line).replace(/\bK\b/g, '(\\d+)'), 'i');
+  await expect(done).toContainText(pattern, { timeout: RUN_TIMEOUT });
+  const k = ((await done.textContent()) || '').match(pattern)?.[1];
+  if (k) e2e.signoffStage = Number(k);
+  await expect(done.getByRole('button', { name: action, exact: true }).or(done.getByRole('link', { name: action, exact: true })).first()).toBeEnabled();
+});
+
+Then('stage K of the roadmap holds the issues created', async ({ e2e }) => {
+  expect(e2e.signoffStage, 'the done state named the roadmap stage').toBeTruthy();
+  expect(e2e.signoffNumbers && e2e.signoffNumbers.length, 'the done state listed the issues created').toBeTruthy();
+  const target = roadmapStage(e2e.window, e2e.signoffStage);
+  await expect(target).toBeAttached({ timeout: RUN_TIMEOUT });
+  for (const number of e2e.signoffNumbers) await expect(target).toContainText(number);
 });
 
 // the undo really reverted the file: the section's first block on the page reads as it did when its passage was selected
