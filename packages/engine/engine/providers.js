@@ -739,9 +739,17 @@ function mockValue(s, key, h) {
       return seq && seq.every((v) => typeof v === 'boolean') ? seq[Math.min(h.visit - 1, seq.length - 1)] : true;
     }
     case 'number': return 1.5;
-    default: return mockString(key);
+    default: return mockText(key, h);
   }
 }
+
+// A writer's edit (#326): each answer of a step after its first differs, so a request on a passage the
+// simulated writer already wrote (an adjustment) still changes the text and commits
+const PER_CALL_TEXT = new Set([
+  'source_text',
+  'translation_text',
+]);
+const mockText = (key, h) => (PER_CALL_TEXT.has(key) && h?.call > 1 ? `${mockString(key)} (${h.call})` : mockString(key));
 
 // The project map's cartographer (#372) without mockSequences.city_plan: one district that takes
 // every file, so the plan passes the validation of any repository

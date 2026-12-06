@@ -203,6 +203,8 @@ button.docs-track-name:focus-visible { outline: var(--focus-ring); outline-offse
 .docs-writer-drawer { max-height: 50vh; overflow-y: auto; flex-shrink: 0; }
 .docs-writer-drawer[hidden] { display: none; }
 .docs-writer-drawer .docs-chat { min-height: 200px; }
+/* #326 Send waiting for a request is not filled: the next step bar's button stays the screen's only filled one */
+.docs-writer-drawer .agent-chat-send:disabled { background: var(--panel-2); border-color: var(--border); color: var(--muted); opacity: 1; }
 
 .docs-kicker { margin: 0 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
 .docs-section-items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }

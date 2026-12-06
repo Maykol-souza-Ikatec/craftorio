@@ -58,7 +58,11 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
 html { overflow: clip; }
+/* the views' drawers added to the body (registerView modals: Oracle, PO…) wait closed off its right edge:
+   clipped here, they no longer widen the page (#326) */
 body {
+  position: relative;
+  overflow: clip;
   background: var(--bg);
   color: var(--text);
   font: 13px/1.45 "Segoe UI", system-ui, sans-serif;
