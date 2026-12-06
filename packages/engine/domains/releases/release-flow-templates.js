@@ -134,7 +134,8 @@ const GL_PUSH_SECRET = 'GITLAB_TOKEN';
 const GL_COMMIT = (message, onNothing) => [
   '    - git config user.name "gitlab-ci"',
   '    - git config user.email "gitlab-ci@noreply.gitlab.com"',
-  `    - git add -A && git commit -m "${message} [skip ci]" || { ${onNothing}; }`,
+  // single-quoted: the commit message's `: ` would make an unquoted scalar a YAML map
+  `    - 'git add -A && git commit -m "${message} [skip ci]" || { ${onNothing}; }'`,
 ];
 const GL_PUSH = '    - git push "https://oauth2:${' + GL_PUSH_SECRET + '}@${CI_SERVER_HOST}/${CI_PROJECT_PATH}.git" HEAD:${CI_COMMIT_REF_NAME} --follow-tags';
 const GL_FLOWS = {

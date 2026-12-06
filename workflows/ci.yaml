@@ -385,7 +385,7 @@ steps:
       Last error: {{ steps.ci.output.failure_log or none_reported }}{% endfilter %}
       {% filter translated('engine.ci_failed_pr_choices') %}Approve to check CI again (after a re-run or a fix of yours); reject to stop the run as failed
       (the branch and the PR/MR keep the work).{% endfilter %}
-      {% else %}{% set no_reason = '(no reason reported)' | translated('engine.ci_failed_no_reason') %}{% filter translated('engine.ci_failed_no_pr', { reason: (steps.pr_open.output.detail if steps.pr_open.output else '') or no_reason }) %}CI failed: no PR was opened: {{ (steps.pr_open.output.detail if steps.pr_open.output else '') or no_reason }}{% endfilter %}
+      {% else %}{% set no_reason = '(no reason reported)' | translated('engine.ci_failed_no_reason') %}{% set no_pr_reason = (steps.ci.output.failure_log if steps.ci.output else '') or (steps.pr_open.output.detail if steps.pr_open.output else '') or no_reason %}{% filter translated('engine.ci_failed_no_pr', { reason: no_pr_reason }) %}CI failed: no PR was opened: {{ no_pr_reason }}{% endfilter %}
       {% filter translated('engine.ci_failed_no_pr_choices') %}Approve to try again (after fixing what stopped it, e.g. git's credentials: `gh auth setup-git` on GitHub); reject to stop
       the run as failed (the run's branch keeps the work).{% endfilter %}
       {% endif %}

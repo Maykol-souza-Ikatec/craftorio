@@ -572,8 +572,8 @@ const AFTER_CLONE = 'The repository could not be read without credentials: its w
 async function projectManifest(target, { exec, fetch = globalThis.fetch } = {}) {
   const { LEGACY_MANIFEST_FILE, MANIFEST_FILE, parseManifest } = require('./project-manifest');
   const entries = (text) => {
-    const { workflows, default: def, kinds, errors } = parseManifest(text);
-    return { workflows, default: def, kinds, ...(errors.length ? { errors } : {}) };
+    const { workflows, default: def, kinds, errors, release_flow: releaseFlow } = parseManifest(text);
+    return { workflows, default: def, kinds, ...(releaseFlow ? { release_flow: releaseFlow } : {}), ...(errors.length ? { errors } : {}) };
   };
   if (target?.folder) {
     const file = [MANIFEST_FILE, LEGACY_MANIFEST_FILE].map((f) => path.join(String(target.folder), ...f.split('/'))).find((f) => fs.existsSync(f));
