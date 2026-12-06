@@ -4,7 +4,7 @@
 // - idea: "What is the idea?" with one large box, three example chips that fill it, the title suggested from the idea
 //   (editable) with its dated folder under it (<folder>/<today>-<slug>/, DocModel.localDay/itemName), where to start
 //   (Intent recommended, Spec, Plan) with one line about the chosen one, "+ Reference screen" (a later phase, disabled)
-//   and "Several writers" (write-doc's Arena mode, #648: writers "3"), the estimate (time and cost) of the chosen
+//   and "Several writers" (write-doc's Arena mode, #648: writers "3", 2 to 5 once on), the estimate (time and cost) of the chosen
 //   start and the button that names what it does, disabled without an idea;
 // - writing: the write-doc run's four steps (reading the code once its `evidence` step finished, the problem while it
 //   drafts, the result, the open decisions), a progress bar and Stop (confirmDialog, runs:stop); the screen stays
@@ -16,15 +16,18 @@
 // window.DocsNewItem.
 (() => {
   const STARTS = ['intent', 'spec', 'plan'];
-  // #648 Several writers: write-doc's Arena mode with three writers
+  // #648 Several writers: write-doc's Arena mode, two to five writers (three by default, as the old side panel)
+  const WRITER_COUNTS = ['2', '3', '4', '5'];
   const SEVERAL_WRITERS = '3';
   // a first draft's time (minutes) and cost (US$) per start (spec.md, Points of attention › Cost)
   const ESTIMATES = { intent: [2, 3, 0.3, 1], spec: [4, 6, 1, 3], plan: [3, 5, 0.5, 2] };
+  // write-doc has no progress finer than its steps: scope/evidence → reading the code, draft → the problem, the draft
+  // finished → the result done and the open decisions current, the edit gate → moment 3
   const STEPS = ['reading', 'problem', 'result', 'decisions'];
   const CHIPS = [1, 2, 3];
-  const ENDED = ['workflow.finished', 'run.finished', 'run.failed', 'run.cancelled'];
+  const ended = (type) => (window.DocsList?.RUN_ENDED || []).includes(type);
   // the composer's state: moment, the idea and title typed, the start chosen, the run it follows
-  const c = { moment: 'idea', idea: '', title: '', titleEdited: false, start: 'intent', writers: false, busy: false, error: '', runId: null, item: null, doc: 'intent', step: 0, startedAt: 0, took: 0, decisions: null, early: [] };
+  const c = { moment: 'idea', idea: '', title: '', titleEdited: false, start: 'intent', writers: false, writerCount: SEVERAL_WRITERS, busy: false, error: '', runId: null, item: null, doc: 'intent', step: 0, startedAt: 0, took: 0, decisions: null, early: [] };
   let hooks = { start: async () => null, changed: async () => {}, open: async () => {}, folder: () => 'docs/work', items: () => [] };
 
   const root = () => $('#docs-new-item');
@@ -73,6 +76,7 @@
           <div class="docs-new-extras">
             <button type="button" id="docs-new-screen-add" class="btn" data-testid="docs-new-screen-add" disabled title="${esc(t('docs.later_phase'))}">${t('docs.new_reference_screen')}</button>
             <button type="button" id="docs-new-writers" class="btn" data-testid="docs-new-writers" aria-pressed="${c.writers}" title="${esc(t('docs.several_writers_help'))}">${writersLabel()}</button>
+            ${c.writers ? `<div class="seg sm" role="radiogroup" aria-label="${esc(t('docs.new_writers_count'))}" data-testid="docs-new-writer-count">${WRITER_COUNTS.map((n) => `<button type="button" role="radio" class="${c.writerCount === n ? 'active' : ''}" aria-checked="${c.writerCount === n}" data-writer-count="${n}">${n}</button>`).join('')}</div>` : ''}
           </div>
           <div class="docs-new-go">
             <span id="docs-new-estimate" class="docs-new-estimate" data-testid="docs-new-estimate">${esc(estimate(c.start))}</span>
@@ -95,6 +99,7 @@
         <div class="docs-new-bar" role="progressbar" aria-label="${esc(t(`docs.new_writing_${c.doc}`))}" aria-valuemin="0" aria-valuemax="${STEPS.length}" aria-valuenow="${c.step}"><i style="width:${pct}%"></i></div>
         <ol class="docs-new-steps">${STEPS.map((s, i) => `
           <li class="docs-new-step ${status(i)}" data-testid="docs-new-step" data-status="${status(i)}"><span class="docs-new-dot" aria-hidden="true">${status(i) === 'done' ? '✓' : i + 1}</span><span>${t(`docs.new_step_${s}`)}<span class="sr-only"> · ${t(`docs.new_step_${status(i)}`)}</span></span></li>`).join('')}</ol>
+        <p id="docs-new-error" class="error small" role="alert">${esc(c.error)}</p>
         <p class="muted small docs-new-meanwhile">${t('docs.new_meanwhile')}</p>`;
   }
 
@@ -162,7 +167,7 @@
   }
 
   function reset() {
-    Object.assign(c, { moment: 'idea', idea: '', title: '', titleEdited: false, start: 'intent', writers: false, busy: false, error: '', runId: null, item: null, step: 0, took: 0, decisions: null, early: [] });
+    Object.assign(c, { moment: 'idea', idea: '', title: '', titleEdited: false, start: 'intent', writers: false, writerCount: SEVERAL_WRITERS, busy: false, error: '', runId: null, item: null, step: 0, took: 0, decisions: null, early: [] });
     render();
   }
 
@@ -172,7 +177,7 @@
     if (!name) { c.error = t('docs.give_the_item_a_title'); sync(); return; }
     // #182 the folder is today's date and the name; an item of the same name, whatever its date, exists already
     if ((hooks.items() || []).some((it) => model().itemLabel(it.item) === name)) { c.error = t('docs.an_item_with_this_name_exists', { item: name }); sync(); return; }
-    const req = { item: model().datedItem(name), doc: c.start, title: title(), prompt: c.idea.trim(), writers: c.writers ? SEVERAL_WRITERS : null };
+    const req = { item: model().datedItem(name), doc: c.start, title: title(), prompt: c.idea.trim(), writers: c.writers ? c.writerCount : null };
     c.busy = true;
     c.error = '';
     c.early = [];
@@ -191,30 +196,32 @@
 
   async function stop() {
     if (!c.runId || !(await confirmDialog(t('docs.stop_the_run'), t('docs.stop_the_run_message'), t('docs.stop')))) return;
+    c.error = '';
     try { await api.stopRun(c.runId); } catch (e) { c.error = errMsg(e); }
+    render();
   }
 
-  // the open decisions the draft recommends ("**Recommended:**" in its Open questions)
-  const decisionsOf = (text) => (typeof text === 'string' ? (text.match(/\*\*(Recommended|Recomendado):\*\*/g) || []).length : null);
-
-  // the followed run's events: its steps, its draft, its edit gate (moment 3), its end
+  // the followed run's events: its steps, its draft, its edit gate (moment 3), its end (also once the draft is ready:
+  // accepted or stopped from the card, the composer goes back to the idea and unpins the item)
   async function onRunEvent(ev) {
     if (!ev) return;
     if (c.busy && !c.runId) { c.early.push(ev); return; }
-    if (!c.runId || ev.run_id !== c.runId || c.moment !== 'writing') return;
+    if (!c.runId || ev.run_id !== c.runId) return;
+    if (c.moment === 'ready' && ended(ev.type)) { reset(); await hooks.changed(ev.run_id); return; }
+    if (c.moment !== 'writing') return;
     const before = c.step;
     if (ev.type === 'step.finished' && ev.step_id === 'evidence') c.step = Math.max(c.step, 1);
     else if (ev.type === 'step.started' && ev.step_id === 'draft') c.step = Math.max(c.step, 1);
     else if (ev.type === 'step.finished' && ev.step_id === 'draft') {
       c.step = Math.max(c.step, 3);
-      const n = decisionsOf(ev.output?.source_text);
+      const n = model().decisionCount(ev.output?.source_text);
       if (n !== null) c.decisions = n;
     } else if (ev.type === 'approval.requested' && ev.step_id === 'edit') {
       Object.assign(c, { moment: 'ready', took: Date.now() - c.startedAt });
       render();
       await hooks.changed();
       return;
-    } else if (ENDED.includes(ev.type)) {
+    } else if (ended(ev.type)) {
       const runId = c.runId;
       reset();
       c.error = t('docs.new_writer_ended');
@@ -236,7 +243,9 @@
       sync();
       return $('#docs-new-idea')?.focus?.();
     }
-    if (at('#docs-new-writers')) { c.writers = !c.writers; return sync(); }
+    if (at('#docs-new-writers')) { c.writers = !c.writers; return render(); }
+    const count = at('[data-writer-count]');
+    if (count) { c.writerCount = WRITER_COUNTS.includes(count.dataset.writerCount) ? count.dataset.writerCount : SEVERAL_WRITERS; return render(); }
     if (at('#docs-new-start')) return start();
     if (at('#docs-new-stop')) return stop();
     if (at('#docs-new-open')) {

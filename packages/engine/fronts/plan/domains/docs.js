@@ -8,6 +8,7 @@
 //   a `#N`); [] without docs/work;
 // - withIssueStates(items, backlog) (#12): the items with issueState / epicState, the states of the issue
 //   and of the epic their `issue:` names, from the Backlog's synced issues (no network call);
+// - withDelivery(items, { backlog, onRoadmap, releases }) (#319): the epic's issues, Roadmap place, open PR, release;
 // - readDoc(dir, { item, doc }) → { item, doc, status, source: { file, markdown }, translation: { file, markdown } | null };
 // - createDoc(dir, { item, doc, title, date, exact? }) → { item, doc, commit }: the playbook's skeleton of the
 //   document and its pt-BR translation (the sections of DocModel's lint, one line each to write), one
@@ -203,13 +204,19 @@ function listItems(dir, { folder } = {}) {
 // Limit: the Backlog keeps the newest issues only (MAX_ISSUES, domains/backlog/issues.js), so an old closed
 // epic, or a project never synced, has no state: unknown counts as open (Write the plan stays, no Done by epic).
 // A phase number without repository (`#629 (phase 1 of epic o/r#628)`) is in its epic's repository.
-function withIssueStates(items, backlog) {
+// the Backlog's synced issue a ref names, null for a ref to another repository or an issue not synced
+function backlogIssue(backlog) {
   const issues = Array.isArray(backlog?.issues) ? backlog.issues : [];
-  if (!issues.length) return items;
+  if (!issues.length) return () => null;
   const here = String(parseRepoUrl(backlog.repo)?.path || '').toLowerCase();
+  return (ref, repo) => (!ref || (repo && repo.toLowerCase() !== here) ? null : issues.find((i) => Number(i?.number) === Number(ref.number)) || null);
+}
+
+function withIssueStates(items, backlog) {
+  if (!Array.isArray(backlog?.issues) || !backlog.issues.length) return items;
+  const find = backlogIssue(backlog);
   const stateOf = (ref, repo) => {
-    if (!ref || (repo && repo.toLowerCase() !== here)) return null;
-    const found = issues.find((i) => Number(i?.number) === ref.number);
+    const found = find(ref, repo);
     return found?.state ? String(found.state).toLowerCase() : null;
   };
   return items.map((it) => {
@@ -218,6 +225,36 @@ function withIssueStates(items, backlog) {
     const issueState = stateOf(ref, ref.repo || ref.epic?.repo);
     const epicState = ref.epic ? stateOf(ref.epic, ref.epic.repo) : null;
     return { ...it, ...(issueState ? { issueState } : {}), ...(epicState ? { epicState } : {}) };
+  });
+}
+
+// #319 the Documents card's delivery data (DocModel.itemState), only what the engine already keeps: the epic's issues
+// (the synced Backlog's epics[].members: issues [{ number, state, url }]) and whether one is on the Roadmap (roadmap,
+// from onRoadmap(number), left out without a Roadmap), the open PR of one of them (the Backlog's pullRequests: pr
+// { number, url, state: 'open' }, without CI state), the release that shipped all of them (release { version }).
+// Not known here, so left out: a merged PR waiting for a release, the next release, the build run.
+function withDelivery(items, { backlog = null, onRoadmap = null, releases = [] } = {}) {
+  const find = backlogIssue(backlog);
+  const epics = Array.isArray(backlog?.epics) ? backlog.epics : [];
+  const shipped = Array.isArray(releases) ? releases : [];
+  return items.map((it) => {
+    const ref = it.issue ? DocModel.issueRef(it.issue) : null;
+    const epicRef = ref?.epic || ref;
+    const own = epicRef ? find(epicRef, epicRef.repo || ref.repo) : null;
+    if (!own) return it;
+    const members = (epics.find((e) => Number(e?.number) === Number(own.number))?.members || []).map((n) => find({ number: n }, null)).filter(Boolean);
+    const out = { ...it };
+    if (members.length) {
+      out.issues = members.map((i) => ({ number: Number(i.number), state: String(i.state || '').toLowerCase(), ...(i.url ? { url: i.url } : {}) }));
+      if (typeof onRoadmap === 'function') out.roadmap = out.issues.some((i) => onRoadmap(i.number));
+    }
+    const targets = members.length ? members : [own];
+    const pull = targets.map((i) => (Array.isArray(i.pullRequests) ? i.pullRequests[0] : null)).find(Boolean);
+    if (pull?.number) out.pr = { number: Number(pull.number), state: 'open', ...(pull.url ? { url: pull.url } : {}) };
+    const releaseOf = (n) => shipped.find((r) => (r?.issues || []).some((i) => Number(i?.number) === Number(n)));
+    const all = targets.map((i) => releaseOf(i.number));
+    if (all.every(Boolean) && all[0]?.version) out.release = { version: String(all[all.length - 1].version) };
+    return out;
   });
 }
 
@@ -550,6 +587,7 @@ module.exports = {
   recordIncident,
   undoChange,
   unreviewed,
+  withDelivery,
   withIssueStates,
   writePostMortem,
 };

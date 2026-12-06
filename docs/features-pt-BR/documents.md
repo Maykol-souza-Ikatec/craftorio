@@ -35,9 +35,16 @@ vermelha. A legenda explica as cores, e o selo e a sub-linha dizem o mesmo em pa
 Filtros: **Todos**, **Precisa de você**, **Em andamento**, **Entregues**, **Parados**, cada um com
 sua contagem.
 
-Cada estado vem do que o engine sabe: o front matter e a tabela Progress dos documentos, a run
-write-doc e seu gate, as issues, o item do Roadmap, a run e seu gate, o PR e a release. Um estado que
-o engine ainda não sabe dizer fica fora do selo, nunca é adivinhado.
+Cada estado vem do que o engine já guarda: o front matter dos documentos, o resumo do intent, a run
+write-doc em andamento, seu gate e a nota e as observações do revisor, as issues do épico no Backlog
+sincronizado, se alguma está no Roadmap, um PR aberto de uma delas e a release que as entregou. Um
+estado que o engine ainda não sabe dizer fica fora do selo, nunca é adivinhado. Ainda não: a run de
+construção e seu gate, uma construção que falhou, um PR com merge esperando a release, uma run
+write-doc parada e a contagem de mockups da spec.
+
+Os quatro passos do writer seguem os passos da própria run (lendo o código até `evidence` terminar,
+o problema enquanto escreve, o resultado e as decisões em aberto quando o rascunho termina): não há
+progresso mais fino que isso. **Vários writers** escolhe de 2 a 5 writers (3 por padrão).
 
 A aba Intents, a ordenação, os documentos em outro repositório (#302) e os documentos só locais
 (#304) continuam funcionando.

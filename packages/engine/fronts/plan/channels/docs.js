@@ -21,6 +21,10 @@
 // documents stay where it started (its `docs_folder` / `docs_repo` inputs). Nothing here pushes.
 // #308 docs:location says where they are and whether the manifest's documents repository is missing (then
 // docs:list and docs:intents are empty, never the product's own docs/work, and writes are refused).
+// #319 docs:list also carries what the Documents card reads (DocModel.itemState): the intent's summary, a live
+// write-doc run's state and its reviewer's score and notes, and docs.withDelivery's issues, Roadmap place, open PR and
+// release. Limits (left out, never guessed): a build run, a merged PR waiting for a release, a stopped write-doc run,
+// the spec's mockups.
 
 const fs = require('fs');
 const os = require('os');
@@ -29,6 +33,8 @@ const docs = require('../domains/docs');
 const DocModel = require('@craftorio/shared/doc-model');
 const backlog = require('@craftorio/engine/domains/backlog/backlog');
 const { docsLocation } = require('@craftorio/engine/domains/project/docs-location');
+const releases = require('@craftorio/engine/domains/releases/releases');
+const roadmaps = require('@craftorio/engine/domains/roadmap/roadmap');
 const { DOCS_FOLDER } = require('@craftorio/engine/engine/work-item');
 const { clientError, gitOut } = require('@craftorio/engine/service/common');
 const schemas = require('@craftorio/engine/service/schemas');
@@ -91,7 +97,10 @@ module.exports = (ctx) => {
   // else running (the step it is in, prevStepId); a status it does not have is left out, never guessed
   function runState(r) {
     const gate = r.pendingGates?.()?.[0];
-    if (gate?.step_id) return { runStatus: 'waiting', runStep: gate.step_id, gate: { step: gate.step_id } };
+    // the reviewer's score and how many notes (write-doc's review step), once it reviewed
+    const review = r.ctx?.steps?.review?.output;
+    const reviewed = Number.isFinite(review?.score) ? { review: { score: review.score, notes: Array.isArray(review.notes) ? review.notes.length : 0 } } : {};
+    if (gate?.step_id) return { runStatus: 'waiting', runStep: gate.step_id, gate: { step: gate.step_id }, ...reviewed };
     if (r.status !== 'running') return {};
     return { runStatus: 'running', ...(r.prevStepId ? { runStep: r.prevStepId } : {}) };
   }
@@ -104,14 +113,40 @@ module.exports = (ctx) => {
   function listWithRuns(projectId) {
     const loc = location(projectId);
     if (loc.missing) return []; // #308 never the product's own docs/work
-    const items = new Map(docs.listItems(loc.repo, { folder: loc.folder }).map((it) => [it.item, it]));
+    const items = new Map(docs.listItems(loc.repo, { folder: loc.folder }).map((it) => [it.item, withSummary(loc.repo, loc.folder, it)]));
     for (const run of docRuns(projectId)) {
       const there = run.dir ? docs.listItems(run.dir, { folder: run.folder }).find((it) => it.item === run.item) : null;
       const date = DocModel.itemDate(run.item);
-      const it = there || items.get(run.item) || { item: run.item, name: DocModel.itemLabel(run.item), ...(date ? { date } : {}), stage: run.doc, docs: [] };
+      const it = (there && withSummary(run.dir, run.folder, there)) || items.get(run.item) || { item: run.item, name: DocModel.itemLabel(run.item), ...(date ? { date } : {}), stage: run.doc, docs: [] };
       items.set(run.item, { ...it, runId: run.runId, runDoc: run.doc, ...run.state });
     }
-    return docs.withIssueStates([...items.values()].sort((a, b) => a.item.localeCompare(b.item)), syncedBacklog(projectId));
+    const synced = syncedBacklog(projectId);
+    const listed = docs.withIssueStates([...items.values()].sort((a, b) => a.item.localeCompare(b.item)), synced);
+    return docs.withDelivery(listed, { backlog: synced, onRoadmap: roadmapCheck(projectId), releases: shippedReleases(projectId) });
+  }
+
+  // #319 the card's one-line summary: the intent's first paragraph under its first H2 (DocModel.summaryOf)
+  function withSummary(dir, folder, it) {
+    if (!it.docs?.some((d) => d.doc === 'intent')) return it;
+    try {
+      const summary = DocModel.summaryOf(docs.readDoc(dir, { item: it.item, doc: 'intent', folder }).source.markdown);
+      return summary ? { ...it, summary } : it;
+    } catch { return it; }
+  }
+
+  // #319 whether an issue number is on the project's Roadmap, null without a workspace Backlog folder
+  function roadmapCheck(projectId) {
+    if (!ctx.ws?.backlog) return null;
+    try {
+      const on = roadmaps.issueStages(roadmaps.readRoadmap(ctx.ws.backlog, projectId));
+      return (n) => on.has(n) || on.has(String(n));
+    } catch { return null; }
+  }
+
+  // #319 the project's shipped releases (releases.json), [] without them
+  function shippedReleases(projectId) {
+    if (!ctx.ws?.releases) return [];
+    try { return releases.readReleases(ctx.ws.releases, projectId)?.releases || []; } catch { return []; }
   }
 
   // #12 the project's Backlog as last synced (closed issues included), null without one: the items' issue states

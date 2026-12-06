@@ -515,12 +515,34 @@
     return rows.join('\n');
   }
 
+  // #319 the open decisions a draft lists: its **D<n>.** lines outside code blocks; null without text
+  function decisionCount(markdown) {
+    if (typeof markdown !== 'string') return null;
+    return bodyRows(markdown).filter((row) => !row.fenced && /^\s*(?:[-*]\s+)?\*\*D\d+\.\*\*/.test(row.text)).length;
+  }
+
+  // #319 an item card's one-line summary: the first paragraph under the document's first H2, '' without one
+  function summaryOf(markdown) {
+    if (typeof markdown !== 'string') return '';
+    const rows = bodyRows(markdown);
+    const h2 = rows.findIndex((row) => !row.fenced && /^##\s/.test(row.text));
+    if (h2 < 0) return '';
+    const para = [];
+    for (const row of rows.slice(h2 + 1)) {
+      if (!row.fenced && HEADING.test(row.text)) break;
+      if (row.fenced || !row.text.trim()) { if (para.length) break; continue; }
+      para.push(row.text.trim());
+    }
+    return para.join(' ');
+  }
+
   const api = {
     ACCEPTED,
     addTableRow,
     alignedLines,
     blocks,
     datedItem,
+    decisionCount,
     frontMatter,
     isItemName,
     issueRef,
@@ -541,6 +563,7 @@
     selectionPayload,
     setFrontMatter,
     slug,
+    summaryOf,
     tableCell,
     version,
   };
