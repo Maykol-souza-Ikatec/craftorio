@@ -32,12 +32,13 @@ const lastItem = (api, projectId) => {
   return r.stages[r.stages.length - 1].items[0];
 };
 
-test('#278 assigning a `type:perf` issue to feature.yaml (perf not installed) gives the item a note naming perf and why', async (t) => {
-  const { api, p } = await setup(t, 'assign-perf-278', { 1: ['type:perf'] });
+// #281: perf.yaml is bundled now; `ci` is a type whose workflow is still not installed
+test('#278 assigning a `type:ci` issue to feature.yaml (ci not installed) gives the item a note naming ci and why', async (t) => {
+  const { api, p } = await setup(t, 'assign-ci-278', { 1: ['type:ci'] });
   await api['backlog:assign']({ projectId: p.id, numbers: [1], workflow: 'feature.yaml', mock: true });
   const f = lastItem(api, p.id).workflowFallback;
-  assert.equal(f?.wanted, 'perf');
-  assert.equal(f?.type, 'perf');
+  assert.equal(f?.wanted, 'ci');
+  assert.equal(f?.type, 'ci');
   assert.equal(typeof f?.reason, 'string');
   assert.ok(f.reason.length > 0, 'the note says why');
 });
@@ -50,14 +51,14 @@ test('#278 a `type:revert` issue assigned to fix.yaml (revert not installed) car
   assert.deepEqual([lastItem(api, p.id).workflowFallback?.wanted, lastItem(api, p.id).workflowFallback?.type], ['revert', 'revert']);
 });
 
-test('#278 a `type:perf` issue the owner assigns to another workflow than the fallback carries no note', async (t) => {
-  const { api, p } = await setup(t, 'assign-perf-other-278', { 1: ['type:perf'] });
+test('#278 a `type:ci` issue the owner assigns to another workflow than the fallback carries no note', async (t) => {
+  const { api, p } = await setup(t, 'assign-ci-other-278', { 1: ['type:ci'] });
   await api['backlog:assign']({ projectId: p.id, numbers: [1], workflow: 'fixture-issue.yaml', mock: true });
   assert.equal(lastItem(api, p.id).workflowFallback, undefined);
 });
 
-test('#278 a group of issues of different types (perf and docs) carries no note', async (t) => {
-  const { api, p } = await setup(t, 'assign-mixed-278', { 1: ['type:perf'], 2: ['type:docs'] });
+test('#278 a group of issues of different types (ci and docs) carries no note', async (t) => {
+  const { api, p } = await setup(t, 'assign-mixed-278', { 1: ['type:ci'], 2: ['type:docs'] });
   await api['backlog:assign']({ projectId: p.id, numbers: [1, 2], workflow: 'feature.yaml', mock: true, group: true });
   assert.equal(lastItem(api, p.id).workflowFallback, undefined);
 });

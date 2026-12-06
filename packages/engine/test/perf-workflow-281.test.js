@@ -6,7 +6,9 @@
 //   names: a benchmark script, a command whose time, memory, bundle size or tokens are measured), `runs`
 //   (N: how many times each measure runs), `target` (the gain the issue asks for; empty: any significant gain);
 // - steps: `pin_behaviour` (the test writer, as refactor's: tests_added + commit) → `green_check` (suite,
-//   `expect: green` on those files) → `baseline` (type `measure`, on the base) → `optimize` (the developer,
+//   `expect: green` on those files) → `baseline` (type `measure`, before the change: on the base checkout when
+//   the `measure_command` input names the command, on the run's checkout when the test writer gives it, its
+//   script only on the run's branch) → `optimize` (the developer,
 //   the pinned tests protected) → `measure` (type `measure`, the same command and runs as `baseline`,
 //   compared with it) → back to `optimize` while the gate fails, at most N rounds, then `perf_blocked` (a
 //   human gate with the before/after table) → the full suite, the review and the merge as feature;
@@ -20,6 +22,7 @@ const path = require('path');
 const { WorkflowRun, loadWorkflow, evalExpr } = require('../engine/workflow');
 const { MACHINE_STEP_TYPES } = require('../engine/run/load');
 const { simInputs } = require('./helpers/sim-inputs');
+const { render } = require('../engine/run/templates');
 
 const root = path.join(__dirname, '..', '..', '..');
 const WORKFLOW = path.join(root, 'workflows', 'perf.yaml');
@@ -62,7 +65,46 @@ test('#281 perf workflow: measure is a step type of the engine (no agent)', () =
   assert.ok(MACHINE_STEP_TYPES.includes('measure'));
 });
 
-test('#281 perf workflow: the baseline and the after measure are measure steps with the same method, the baseline on the base', () => {
+test('#281 perf workflow: the baseline runs on the base checkout with the given command, on the run\'s checkout with the test writer\'s', () => {
+  const wf = load();
+  const baseline = stepOf(wf, 'baseline');
+  const pinned = { pin_behaviour: { output: { measure_command: 'node bench/parse.bench.js' } } };
+  const given = { inputs: { measure_command: 'node bench.js' }, steps: pinned };
+  const fromWriter = { inputs: { measure_command: '' }, steps: pinned };
+  assert.equal(render(String(baseline.checkout), given).trim(), 'base');
+  assert.equal(render(String(baseline.command), given).trim(), 'node bench.js');
+  assert.equal(render(String(baseline.checkout), fromWriter).trim(), 'run', 'the test writer\'s script exists only on the run\'s branch');
+  assert.equal(render(String(baseline.command), fromWriter).trim(), 'node bench/parse.bench.js');
+  // the after measure always runs on the change (the run's checkout), never on the base
+  const measure = stepOf(wf, 'measure');
+  for (const scope of [given, fromWriter]) {
+    const where = measure.checkout === undefined ? 'run' : render(String(measure.checkout), scope).trim();
+    assert.equal(where, 'run');
+  }
+});
+
+test('#281 perf workflow: a baseline that cannot be measured stops at perf_blocked before any optimization', () => {
+  const baseline = stepOf(load(), 'baseline');
+  assert.equal(routeOf(baseline, { status: 'pass' }).goto, 'optimize');
+  assert.equal(routeOf(baseline, { status: 'blocked' }).goto, 'perf_blocked');
+});
+
+test('#281 perf workflow: perf_blocked\'s choices measure the baseline again while it never passed, else retry or continue', () => {
+  const gate = stepOf(load(), 'perf_blocked');
+  const route = (choice, baselineStatus) => {
+    const scope = { choice, approved: false, rejected: false, output: { choice }, inputs: { mode: 'local', ci: 'pr+release', measure_command: '' }, vars: {}, steps: { baseline: { output: { status: baselineStatus } }, measure: { output: baselineStatus === 'pass' ? { status: 'fail' } : null } } };
+    return gate.transitions.find((tr) => evalExpr(tr.when, scope));
+  };
+  assert.equal(route('retry', 'blocked').goto, 'baseline', 'the test writer\'s command could not run: measure the baseline again');
+  assert.equal(route('continue', 'blocked').goto, 'baseline', 'nothing to compare without a baseline');
+  assert.equal(route('retry', 'pass').goto, 'optimize');
+  assert.equal(route('continue', 'pass').goto, 'suite');
+  const stop = route('stop', 'blocked');
+  assert.equal(stop.goto, 'end');
+  assert.equal(stop.status, 'failed');
+});
+
+test('#281 perf workflow: the baseline and the after measure are measure steps with the same method', () => {
   const wf = load();
   const baseline = stepOf(wf, 'baseline');
   const measure = stepOf(wf, 'measure');
@@ -72,7 +114,6 @@ test('#281 perf workflow: the baseline and the after measure are measure steps w
   assert.equal(measure.command, baseline.command, 'same command');
   assert.equal(String(measure.runs), String(baseline.runs), 'same number of runs');
   assert.match(String(baseline.runs), /inputs\.runs/);
-  assert.match(JSON.stringify(baseline), /base/, 'the baseline runs on the base');
   assert.match(JSON.stringify(measure), /baseline/, 'the after measure is compared with the baseline');
   assert.match(JSON.stringify(measure), /inputs\.target/, 'the after measure gates on the issue\'s target');
 });

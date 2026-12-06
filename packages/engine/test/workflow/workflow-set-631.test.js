@@ -39,8 +39,9 @@ const bundledIds = () => fs.readdirSync(WORKFLOWS).filter((f) => /\.ya?ml$/i.tes
 // #282: chore and style, the light workflows of their kinds
 // #283: test, a test issue's workflow (tests only, green on the current code, stable over three runs)
 // #287: revert, a merged change undone, its regression proved gone, its issue reopened
+// #281: perf, a performance change measured before and after and gated on the issue's target
 const CODE_AND_BUILD = [
-  'analyze-project', 'backlog-refresh', 'chore', 'deps', 'feature', 'fix', 'issue',
+  'analyze-project', 'backlog-refresh', 'chore', 'deps', 'feature', 'fix', 'issue', 'perf',
   'refactor', 'release', 'retrospective', 'revert', 'security', 'style', 'sync-fork', 'test', 'test-backfill',
 ];
 // #633: the SDLC flows are not Code & Build
@@ -79,10 +80,10 @@ function offered(input) {
 
 // ---- the bundled set -------------------------------------------------------------------------------
 
-test('#631 the bundled Code & Build set is the workflows of the spec (16 since #284, #282, #283 and #287)', () => {
+test('#631 the bundled Code & Build set is the workflows of the spec (17 since #284, #282, #283, #287 and #281)', () => {
   const ids = bundledIds().filter((id) => !PLANNING_TOOLS.includes(id));
   assert.deepEqual(ids, CODE_AND_BUILD);
-  assert.equal(ids.length, 16);
+  assert.equal(ids.length, 17);
 });
 
 for (const name of ['analyze-project', 'test-backfill', 'retrospective']) {

@@ -51,7 +51,7 @@ const methods = {
     const env = { ...childEnv(process.env, { passthrough: this.envPassthrough() }), ...capabilities.AGENT_ENV, ...(this.buildEnv || {}), ...(checkout?.env || {}) };
     const samples = await this.measureSamples({ step, st, command, runs, dir, env, timeoutMs });
     if (samples.error) return blocked(samples.error);
-    const measures = Object.fromEntries(Object.entries(samples.values).map(([name, values]) => [name, summarize(values)]));
+    const measures = Object.fromEntries(Object.entries(samples.values || {}).map(([name, values]) => [name, summarize(values)]));
     const recorded = { ...base, dir, measures };
     if (!compareText) return finish({ ...recorded, status: 'pass', message: `Baseline: ${Object.entries(measures).map(([n, s]) => `${n} median ${s.median} (spread ${s.spread})`).join(', ')} over ${runs} run(s).` });
     const before = baselineOf(compareText);
@@ -73,7 +73,7 @@ const methods = {
       const logFile = path.join(this.runDir, 'logs', `measure-${step.id}-${st.visits}-${i}.log`);
       this.emitEvent('step.log', { step_id: step.id, path: `logs/${path.basename(logFile)}`, command });
       const started = process.hrtime.bigint();
-      const result = await runCommand({ command, cwd: dir, env, timeoutMs, signal: this.abort.signal, logFile, sweep: !!this.worktree?.dir });
+      const result = await runCommand({ command, cwd: dir, env, timeoutMs, signal: this.abort.signal, logFile, onSpawn: null, sweep: !!this.worktree?.dir });
       const wall = Number(process.hrtime.bigint() - started) / 1e6;
       if (result.timedOut) return { error: `run ${i} of \`${command}\` timed out` };
       if (result.code !== 0) return { error: `run ${i} of \`${command}\` exited with ${result.code ?? result.error} (logs/${path.basename(logFile)})` };

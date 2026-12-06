@@ -241,6 +241,12 @@ test('listAgents(dir, { workflowsDir }) lists every agent of every workflow afte
     // #837: the export of the mockups to the repository by PR
     'workflow:mockups-export.yaml:developer',
     'workflow:mockups-export.yaml:ci_pusher',
+    // #281: the perf workflow
+    'workflow:perf.yaml:test_writer',
+    'workflow:perf.yaml:developer',
+    'workflow:perf.yaml:reviewer',
+    'workflow:perf.yaml:builder',
+    'workflow:perf.yaml:ci_pusher',
     'workflow:refactor.yaml:test_writer',
     'workflow:refactor.yaml:developer',
     'workflow:refactor.yaml:reviewer',
