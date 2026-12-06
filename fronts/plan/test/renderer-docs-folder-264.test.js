@@ -91,7 +91,7 @@ test('#264 Create epic and phase issues from the editor names the spec under int
 
 test('#264 Create epic and phase issues from the list names the spec under intents/', async () => {
   const app = await documents('intents');
-  await app.click('#docs-list', { dataset: { docsIssues: '', item: ITEM } });
+  await app.click('#docs-list', { dataset: { action: 'create-issues', item: ITEM } }); // #319: the card's action button (data-action)
   await app.settle(10);
   assert.equal(app.asks.length, 1, `asks: ${JSON.stringify(app.asks)}`);
   assert.equal(app.asks[0].includes(`intents/${ITEM}/spec.md`), true, app.asks[0]);
