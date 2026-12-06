@@ -66,7 +66,7 @@ const TODAY = {
   'build/runs-list': { scenarios: 14, stepDefinitions: 60 },
   'build/workflows': { scenarios: 32, stepDefinitions: 142 },
   'plan/discovery': { scenarios: 18, stepDefinitions: 73 },
-  'plan/documents': { scenarios: 16, stepDefinitions: 76 },
+  'plan/documents': { scenarios: 16, stepDefinitions: 90 /* #325, #326: the editor redesign's new steps (2026-12-06) */ },
   'plan/inbox': { scenarios: 6, stepDefinitions: 24 },
   'plan/mockups': { scenarios: 23, stepDefinitions: 91 }, // #343: the canvas shell's fit / zoom / pan / focus scenario: 11 new phrases, 1 removed
   'shell/language': { scenarios: 42, stepDefinitions: 145 },
