@@ -52,10 +52,7 @@
 //   saved as the project's kind) with their wizard-chip buttons (aria-pressed on the
 //   pick, OnboardingModel.CREATE_ANSWERS / CREATE_DEFAULTS). Next (api.createOnboarding) creates it, ready at
 //   once: step 3 ("Workflows") without the clone; a private repository not made shows wizard-remote-warning.
-// - #304 where the documents live, on the repository step of both (wizard-docs, project-wizard-docs.js): wizard-question data-question="docs"
-//   ("This repository" by default | "Another repository" | "Local only"), then data-question="docs-repo" ("An existing
-//   one": the select wizard-docs-repo of the workspace's other projects; "A new one": wizard-docs-new-name and
-//   data-question="docs-visibility", Private by default, wizard-docs-lockdown when private). Finish saves `docs`.
+// - #304 where the documents live (wizard-docs, data-question="docs"), on both repository steps: project-wizard-docs.js; Finish saves `docs`.
 // - errors: wizard-error data-error="no-access" | "clone-failed" with the engine's reason and Retry
 //   (api.retryOnboarding); no-access also offers Edit the URL (wizard-edit-repo: the fields open again for a new
 //   import, the failed one stays in the tray); #107: an import refused before anything was made (no projectId)
@@ -343,15 +340,13 @@
       ${o ? cliWarning(o.cli) : ''}`;
   }
 
-  // #632 (mock-3): Create new project. The accounts signed in with gh / glab, the platform the private
-  // repository goes to (the owner's pick, else the first signed in), the new project's slug and folder
+  // #632 (mock-3): Create new project. The accounts signed in, the platform (the pick, else the first signed in), slug and folder
   const signedIn = () => (cur.accounts || []).filter((a) => a.signedIn && providers().includes(a.provider));
   const remoteProvider = () => cur.remoteProvider || signedIn()[0]?.provider || providers()[0];
   const newSlug = () => M.slugify(cur.model.name);
   // #99 (project-wizard-new-folder.js): <workspace>/repos/<name>, #108 <slug>-2…; a folder there already taken
   const newFolder = window.ProjectWizardNewFolder({ cur: () => cur });
-  // #304 (project-wizard-docs.js): where the documents live, on both step 1s, saved at Finish
-  const docs = window.ProjectWizardDocs({ cur: () => cur, question: (q, locked, opts) => question(q, locked, opts), render: () => render() });
+  const docs = window.ProjectWizardDocs({ cur: () => cur, question: (q, locked, opts) => question(q, locked, opts), render: () => render() }); // #304
   async function loadTaken() {
     const list = await Promise.resolve(api.listProjects?.()).catch(() => null);
     if (!cur || !Array.isArray(list)) return;
@@ -359,12 +354,10 @@
     cur.workspaceProjects = list; // #304 the documents' repository to pick (docsCandidates)
     if (cur.model.source === 'new' && cur.model.step === 'repository') refreshCreate();
   }
-  // the answer's i18n key: pr+release → onboarding.new_ci_pr_release
-  // #57: the kind's chips read the kinds' own labels (KIND_LABELS)
+  // the answer's i18n key: pr+release → onboarding.new_ci_pr_release; #57 the kind's chips read KIND_LABELS
   const answerLabel = (q, v) => t(q === 'kind' && M.KIND_LABELS?.[v] ? M.KIND_LABELS[v] : `onboarding.new_${q}_${String(v).replace(/[^a-z0-9]+/gi, '_')}`);
 
-  // under the box: the repository it makes (<account>/<slug>), or how to sign in when no CLI is
-  function remoteHint() {
+  function remoteHint() { // under the box: the repository it makes (<account>/<slug>), or how to sign in when no CLI is
     if (!signedIn().length) return t('onboarding.new_remote_hint_none', { clis: providers().map((id) => platformById(id)?.cli || id).join(' / ') });
     const on = remoteProvider();
     const account = signedIn().find((a) => a.provider === on)?.account;
@@ -380,29 +373,24 @@
     return window.Select.markup(attrs, options, remoteProvider());
   }
 
-  // the answers' icons (16px strokes, as ICON), by question and value: the shared tiles' (packages/ui-kit/workflow-tiles.js, #267)
-  // (a function declaration: the column reads it at load, above)
+  // the answers' icons (16px strokes) by question and value: the shared tiles' (workflow-tiles.js, #267; a declaration, read at load)
   function answerIcons() { return window.WorkflowTiles?.ICONS || {}; }
 
-  // one question of the right column: its title and its answers as tiles (an icon, a short title and one
-  // line on what it means), the picked one aria-pressed; a tile's accessible name is the answer's whole label
-  // #304 `plain`: chips with their label only (the documents' questions), `act` their click, `picked` the chosen value
+  // one question of the right column: its title and its answers as tiles (icon, title, one line), the picked one
+  // aria-pressed, a tile named by the answer's label; #304 `plain` label-only chips, `act` their click, `picked` the value
   function question(q, locked, { answers = M.CREATE_ANSWERS[q], picked = cur.answers[q], act = 'answer', plain = false, title = '' } = {}) {
     const k = q.replace(/-/g, '_'); // #304 docs-repo → onboarding.new_docs_repo
     const tile = (v) => {
       const key = `onboarding.tile_${k}_${String(v).replace(/[^a-z0-9]+/gi, '_')}`;
       const label = answerLabel(k, v);
-      const body = plain ? `<span class="wizard-tile-title">${esc(label)}</span>`
-        : `<span class="wizard-tile-icon" aria-hidden="true">${answerIcons()[q]?.[v] ? svg(answerIcons()[q][v]) : ''}</span>
-          <span class="wizard-tile-title">${esc(t(key))}</span>
-          <span class="wizard-tile-text">${esc(t(`${key}_text`))}</span>`;
-      return `<button type="button" class="wizard-chip" data-act="${act}" data-question="${q}" data-value="${esc(v)}" data-testid="wizard-chip" aria-label="${esc(label)}" aria-pressed="${picked === v}"${locked}>
-          ${body}</button>`;
+      const icon = answerIcons()[q]?.[v];
+      const body = plain ? `<span class="wizard-tile-title">${esc(label)}</span>` : `<span class="wizard-tile-icon" aria-hidden="true">${icon ? svg(icon) : ''}</span>
+          <span class="wizard-tile-title">${esc(t(key))}</span><span class="wizard-tile-text">${esc(t(`${key}_text`))}</span>`;
+      return `<button type="button" class="wizard-chip" data-act="${act}" data-question="${q}" data-value="${esc(v)}" data-testid="wizard-chip" aria-label="${esc(label)}" aria-pressed="${picked === v}"${locked}>${body}</button>`;
     };
     return `<div class="wizard-question" data-testid="wizard-question" data-question="${q}" role="group" aria-labelledby="wizard-question-${q}">
         <span class="wizard-question-title" id="wizard-question-${q}">${esc(t(title || `onboarding.new_${k}`))}</span>
-        <div class="wizard-chips" data-count="${answers.length}">${answers.map(tile).join('')}</div>
-      </div>`;
+        <div class="wizard-chips" data-count="${answers.length}">${answers.map(tile).join('')}</div></div>`;
   }
 
   function createStep() {
