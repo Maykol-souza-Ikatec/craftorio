@@ -260,14 +260,17 @@ When('I switch the mockup editor\'s frame to {string}', async ({ e2e }, label) =
   await expect(button).toHaveAttribute('aria-pressed', 'true');
 });
 
+// #343 the screen keeps its real width (its layout width) however it is scaled on the canvas (a CSS transform)
 Then('the mockup\'s canvas is {int} pixels wide', async ({ e2e }, width) => {
   const canvas = mockupWindow(e2e).getByTestId('mockup-canvas');
   await expect(canvas).toBeVisible();
-  await expect.poll(async () => Math.round((await canvas.boundingBox())?.width || 0), { timeout: LOAD_TIMEOUT, message: `the canvas is ${width} px wide` }).toBe(width);
+  await expect.poll(() => canvas.evaluate((el) => el.offsetWidth), { timeout: LOAD_TIMEOUT, message: `the canvas is ${width} px wide` }).toBe(width);
 });
 
 When('I create the variant {string} of the mockup', async ({ e2e }, name) => {
   const win = mockupWindow(e2e);
+  // #343 the header's variant opens the variants (with New variant) when New variant is not shown at once
+  if (!(await win.getByTestId('mockup-variant-new').isVisible())) await win.getByTestId('mockup-variant-current').click();
   await win.getByTestId('mockup-variant-new').click();
   const dialog = win.getByRole('dialog', { name: /new variant/i });
   await expect(dialog).toBeVisible();
@@ -293,6 +296,9 @@ Given('the mockup {string} has a newer version where the button reads {string}',
 When('I compare the two latest versions of the mockup', async ({ e2e }) => {
   const win = mockupWindow(e2e);
   const open = win.getByTestId('mockup-compare-open');
+  // #343 Compare is reached from the bottom bar's Versions
+  await expect(win.getByTestId('mockups-bottom-bar')).toBeVisible({ timeout: LOAD_TIMEOUT });
+  if (!(await open.isVisible())) await bottomBarButton(win, 'Versions').click();
   await expect(open).toBeVisible({ timeout: LOAD_TIMEOUT });
   await expect(open).toBeEnabled();
   await open.click();
@@ -318,29 +324,34 @@ Then('the comparison highlights the changed nodes', async ({ e2e }) => {
 
 // ---- #836: Review this screen, Start a development run, Prepare issues ---------------------------
 // The developer adds these data-testids (in the editor window unless said otherwise):
-//   mockup-review-screen         the "Review this screen" button (an on-demand review: kit conformance,
-//                                axe, layout; never on every turn)
-//   mockup-start-run             the "Start a development run" button: opens the main window's Start
-//                                panel with the `mockup` input filled with a frozen version; never starts
-//                                a run on its own
+//   (#343) the bottom bar's next step (mockups-next-step, see the #343 section) is "Review this screen" (an
+//                                on-demand review: kit conformance, axe, layout; never on every turn), then
+//                                "Freeze", then "Prepare issues" or "Start a development run" (opens the main
+//                                window's Start panel with the `mockup` input filled with the frozen version;
+//                                never starts a run on its own)
 //   mockup-recreate-from-app     the "Recreate from the running app" button (not exercised here)
 //   mockup-cost-estimate         the cost estimate shown before a paid action (the review, the recreation),
 //                                in a dialog (role=dialog) or a box holding its confirm button (named
 //                                "Review", "Run the review", "Confirm", "Continue" or "Start")
-//   mockup-prepare-issues        in a row of mockup-versions (the first row is the current version):
-//                                "Prepare issues", opens the Discovery commit dialog (#258)
+//   (#343) "Prepare issues" (the next step, and in the More menu) opens the Discovery commit dialog (#258)
 //   discovery-commit-crop        in discovery-commit-dialog: one cropped image per selected region
 // The review's findings are written in the designer chat (mockup-chat). The Start panel is the existing
 // one (start-workflow its Start button; an input's control carries data-wi-input="<key>", as in
 // fronts/build/features/steps/run.steps.js). The commit dialog is the existing discovery-commit-dialog
 // with its discovery-commit-issue rows, looked for in the editor window and in the main window. The
 // simulated commit files into <workspace>/backlog/<projectId>.json (discovery-commit.js simulatedExec):
-// "nothing filed" compares its issues with their count when "Prepare issues" was chosen.
+// "nothing filed" compares its issues with their count when the editor's last action was chosen.
 
-// the editor's buttons by their visible label (literal getByTestId calls, so testid-check-588 sees them)
+// the editor's buttons by their visible label (literal getByTestId calls, so testid-check-588 sees them).
+// #343: Review this screen, Freeze, Prepare issues and Start a development run are the bottom bar's one next
+// step (mockups-next-step), shown one at a time in that order (the last: Prepare issues for a mockup attached
+// to a Discovery card, else Start a development run)
+const nextStep = (win) => win.getByTestId('mockups-bottom-bar').getByTestId('mockups-next-step');
 const EDITOR_ACTIONS = {
-  'Review this screen': (win) => win.getByTestId('mockup-review-screen'),
-  'Start a development run': (win) => win.getByTestId('mockup-start-run'),
+  'Review this screen': nextStep,
+  Freeze: nextStep,
+  'Prepare issues': nextStep,
+  'Start a development run': nextStep,
   'Recreate from the running app': (win) => win.getByTestId('mockup-recreate-from-app'),
 };
 const CONFIRM = /^(review|run the review|confirm|continue|start)\b/i;
@@ -354,12 +365,6 @@ const estimateBox = (win) => win.getByRole('dialog').filter({ has: win.getByTest
   .or(win.getByTestId('mockup-cost-estimate').locator('xpath=ancestor::*[@role="group"][1]'))
   .filter({ visible: true }).first();
 const startInput = (page, key) => page.locator(`#inputs-form [data-wi-input="${key}"], #adv-form [data-wi-input="${key}"]`);
-// the Versions list sits in a collapsed <details>; open it before its rows (e.g. mockup-prepare-issues) can be used
-async function openVersionsPanel(win) {
-  const details = win.getByTestId('mockup-versions').locator('xpath=ancestor::details[1]');
-  const isOpen = await details.evaluate((el) => el.open).catch(() => true);
-  if (!isOpen) await details.locator('summary').first().click();
-}
 
 function backlogIssues(e2e) {
   const file = path.join(e2e.scratch, 'workspace', 'backlog', `${path.basename(String(e2e.project.id))}.json`);
@@ -380,8 +385,11 @@ When('I choose {string} in the mockup editor', async ({ e2e }, label) => {
   expect(Boolean(locate), `the mockup editor has a button "${label}"`).toBe(true);
   const button = locate(mockupWindow(e2e));
   await expect(button).toBeVisible({ timeout: LOAD_TIMEOUT });
-  await expect(button).toHaveAccessibleName(label);
+  // the next step changes once the step before it is done (the review answers in the chat)
+  await expect(button).toHaveAccessibleName(new RegExp(`^${escapeRe(label)}\\b`, 'i'), { timeout: REVIEW_TIMEOUT });
   await expect(button).toBeEnabled();
+  // Prepare issues files nothing before the owner confirms: count the backlog's issues before the click
+  e2e.backlogIssuesBefore = backlogIssues(e2e);
   await button.click();
 });
 
@@ -420,16 +428,6 @@ Then('the Start panel\'s input {string} holds the current version of the mockup 
   await expect(input).toHaveValue(new RegExp(String(current.commit).slice(0, 7)));
 });
 
-When('I choose {string} on the mockup\'s current version', async ({ e2e }, label) => {
-  const win = mockupWindow(e2e);
-  await openVersionsPanel(win);
-  const button = win.getByTestId('mockup-versions').getByTestId('mockup-prepare-issues').first();
-  await expect(button).toBeVisible({ timeout: LOAD_TIMEOUT });
-  await expect(button).toHaveAccessibleName(new RegExp(`^${label}\\b`, 'i'));
-  e2e.backlogIssuesBefore = backlogIssues(e2e);
-  await button.click();
-});
-
 Then('the commit dialog lists the proposed issues with {int} cropped region(s)', async ({ e2e }, count) => {
   await expect.poll(async () => !!(await commitDialogWindow(e2e)), { timeout: DESIGNER_TIMEOUT, message: 'the Discovery commit dialog opened' }).toBe(true);
   const dialog = (await commitDialogWindow(e2e)).getByTestId('discovery-commit-dialog');
@@ -464,11 +462,11 @@ Then('no issue has been filed to the project\'s backlog', async ({ e2e }) => {
 //                                main window's Start panel on workflows/mockups-export.yaml with the chosen
 //                                screens in its `screens` input (data-wi-input="screens", the slugs) and
 //                                never starts a run on its own (the PR is made by that run)
-//   mockup-live-link             in the editor, the "Share a live link" button: disabled (or aria-disabled)
-//                                until the security review #466-#470 is done
-//   mockup-live-link-blocked     next to it, the message saying why (mentions the security review)
-//   mockup-components-source     in the editor, where the screen's components come from: the project's
-//                                Storybook ("live components") or the static kit, saying why
+//   (#343) "Share" in the editor's More menu: disabled (or aria-disabled) until the security review
+//                                #466-#470 is done, saying why (mentions the security review)
+//   mockup-components-source     in the editor (#343: in the health pill's details), where the screen's
+//                                components come from: the project's Storybook ("live components") or the
+//                                static kit, saying why
 // "No Storybook": the demo project's folder (when it has one) holds no .storybook/ folder and its
 // package.json has no storybook dependency or script.
 
@@ -508,16 +506,24 @@ Then('the Start panel opens on the workflow {string} with the mockup {string} an
   await expect(input).not.toHaveValue(new RegExp(escapeRe(slugOf(e2e, left))));
 });
 
-Then('the mockup editor\'s {string} is unavailable and says it waits for the security review', async ({ e2e }, label) => {
+// #343 every disabled control says why: the reason is the control's tooltip (title), its aria-label, its accessible
+// description (aria-describedby / aria-description) or a line of text in it or next to it. A control the
+// editor does not show at once is looked for in the More menu (opened, then closed again).
+Then('the mockup editor\'s {string} is unavailable and says {string}', async ({ e2e }, label, reason) => {
   const win = mockupWindow(e2e);
-  const button = win.getByTestId('mockup-live-link');
-  await expect(button).toBeVisible({ timeout: LOAD_TIMEOUT });
-  await expect(button).toHaveAccessibleName(new RegExp(`^${escapeRe(label)}\\b`, 'i'));
-  // disabled, or aria-disabled: either way a click shares nothing
-  await expect.poll(() => button.evaluate((el) => el.disabled === true || el.getAttribute('aria-disabled') === 'true'), { message: `"${label}" is unavailable` }).toBe(true);
-  const why = win.getByTestId('mockup-live-link-blocked');
-  await expect(why).toBeVisible();
-  await expect(why).toContainText(/security review/i);
+  await expect(win.getByTestId('mockup-editor')).toBeVisible({ timeout: LOAD_TIMEOUT });
+  let control = editorControl(win.getByTestId('mockup-editor'), label);
+  const opened = !(await control.count());
+  if (opened) control = editorControl(await openMoreMenu(win), label);
+  await expect(control).toBeVisible({ timeout: LOAD_TIMEOUT });
+  // disabled, or aria-disabled: either way a click does nothing
+  await expect.poll(() => control.evaluate((el) => el.disabled === true || el.getAttribute('aria-disabled') === 'true'), { message: `"${label}" is unavailable` }).toBe(true);
+  await expect.poll(() => control.evaluate((el) => {
+    const described = (el.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean).map((id) => document.getElementById(id)?.textContent || '');
+    const around = el.closest('li, [role="none"], [role="group"], .menu-item') || el.parentElement;
+    return [el.title, el.getAttribute('aria-label') || '', el.getAttribute('aria-description') || '', ...described, el.textContent, around?.textContent || ''].join(' ');
+  }), { message: `"${label}" says why it is unavailable: "${reason}"` }).toMatch(looseText(reason));
+  if (opened) await closeMoreMenu(win);
 });
 
 Given('the project has no Storybook', async ({ e2e }) => {
@@ -968,4 +974,239 @@ Then('the Kit tab\'s sample of {string} is served by the engine and shows the co
   const drawn = sample.contentFrame().locator(`.${klass}`).first();
   await expect(drawn).toBeVisible({ timeout: LOAD_TIMEOUT });
   await expect.poll(async () => ((await drawn.boundingBox())?.width || 0), { message: 'the component is drawn with a size' }).toBeGreaterThan(0);
+});
+
+// ---- #343 the editor: canvas first, floating toolbar, slim header, bottom bar, More menu, Focus -------------
+// The developer adds these data-testids (in the editor, mockup-editor):
+//   mockups-header        the slim header: only the mockup's name in full (a heading, never cut), its variant
+//                         (mockup-variant-current, which opens the variants and New variant), its version
+//                         ("v<n> · <commit>") and the health pill
+//   mockups-health-pill   in the header, one button saying the problems in words ("1 problem", "No problems");
+//                         it opens the lint / axe / Storybook details (mockup-components-source among them)
+//   mockups-canvas        the canvas area (the stage, #mockup-stage) around the screen (mockup-canvas, the iframe at the device's real
+//                         width: Desktop 1440, Tablet 768, Phone 390, scaled by a CSS transform); at 100% it
+//                         scrolls / pans inside itself on a drag, the window never scrolls sideways
+//   mockups-toolbar       floating over the canvas: Draw | Interact, the device size (mockup-frames), the zoom
+//                         and Focus; icon buttons whose tooltip (title, aria-keyshortcuts or description)
+//                         names their shortcut ("Focus (F)")
+//   mockups-zoom-label    in the toolbar, the zoom: "Fit · <n>%" by default; it offers Fit, 100%, 50%,
+//                         Zoom out and Zoom in (buttons, or menu items it opens)
+//   mockups-bottom-bar    left: Ask the designer, Versions (Compare inside), Kit, More (icon buttons); right:
+//                         the one filled next step
+//   mockups-next-step     in the bottom bar, the next step (see EDITOR_ACTIONS), never repeated elsewhere
+//   mockups-more-menu     the menu the bottom bar's More opens: Export .zip, Attach to a Discovery card, the
+//                         linked document's line (when linked), Prepare issues (disabled: "Freeze a version
+//                         first"), Share (disabled: waits for the security review), Delete this screen
+//   mockups-focus-exit    in Focus mode (F; Esc leaves) the small "Leave focus" chip, the only thing shown
+//                         besides the canvas
+
+// a control by the start of its accessible name ("Fit" matches "Fit · 63%"), visible
+const nameRe = (label) => new RegExp(`^\\s*${escapeRe(label)}(?!\\w)`, 'i');
+function controlIn(scope, label, { except } = {}) {
+  const name = nameRe(label);
+  let found = scope.getByRole('button', { name })
+    .or(scope.getByRole('menuitem', { name }))
+    .or(scope.getByRole('menuitemradio', { name }))
+    .or(scope.getByRole('option', { name }))
+    .or(scope.getByRole('radio', { name }));
+  if (except) found = found.and(scope.locator(`:not([data-testid="${except}"])`));
+  return found.filter({ visible: true }).first();
+}
+const editorControl = controlIn;
+function bottomBarButton(win, label) {
+  return controlIn(win.getByTestId('mockups-bottom-bar'), label);
+}
+async function openMoreMenu(win) {
+  const menu = win.getByTestId('mockups-more-menu');
+  if (!(await menu.isVisible())) await bottomBarButton(win, 'More').click();
+  await expect(menu).toBeVisible({ timeout: LOAD_TIMEOUT });
+  return menu;
+}
+async function closeMoreMenu(win) {
+  const menu = win.getByTestId('mockups-more-menu');
+  if (await menu.isVisible()) await bottomBarButton(win, 'More').click();
+  await expect(menu).toBeHidden();
+}
+// the window itself never scrolls sideways
+const windowScrollsSideways = (win) => win.evaluate(() => {
+  const root = document.scrollingElement || document.documentElement;
+  return root.scrollWidth > window.innerWidth + 1 || window.scrollX !== 0;
+});
+// where the screen sits on the canvas: the canvas area's scroll and the screen's drawn box
+async function canvasPosition(win) {
+  const area = win.getByTestId('mockups-canvas');
+  const scroll = await area.evaluate((el) => ({ left: el.scrollLeft, top: el.scrollTop }));
+  const box = await area.getByTestId('mockup-canvas').boundingBox();
+  return { ...scroll, x: Math.round(box?.x || 0), y: Math.round(box?.y || 0) };
+}
+const MOVED_CONTROLS = /^\s*(compare|new variant|review this screen|freeze|prepare issues|start a development run|share|interact|draw|focus|export)/i;
+
+Then('the mockup editor shows the slim header with only {string}, its variant, its version and its health pill, the toolbar and the bottom bar', async ({ e2e }, title) => {
+  const win = mockupWindow(e2e);
+  const header = win.getByTestId('mockups-header');
+  await expect(header).toBeVisible({ timeout: LOAD_TIMEOUT });
+  // the name in full, never cut
+  const name = header.getByRole('heading', { name: title });
+  await expect(name).toBeVisible({ timeout: LOAD_TIMEOUT });
+  expect(await name.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), `the name "${title}" is shown in full`).toBe(true);
+  await expect(header.getByTestId('mockup-variant-current')).toBeVisible();
+  await expect(header).toContainText(/\bv\d+\b/);
+  const pill = header.getByTestId('mockups-health-pill');
+  await expect(pill).toBeVisible();
+  await expect(pill).toHaveText(/\b(no|\d+)\s+problems?\b/i, { timeout: LOAD_TIMEOUT });
+  // nothing else of the old two-row header up there
+  for (const testId of ['mockups-toolbar', 'mockups-bottom-bar', 'mockups-next-step', 'mockup-frames', 'mockup-compare-open']) {
+    await expect(header.getByTestId(testId), `the header holds no ${testId}`).toHaveCount(0);
+  }
+  await expect(header.getByRole('button', { name: MOVED_CONTROLS }).filter({ visible: true })).toHaveCount(0);
+  // the toolbar floats over the canvas
+  const toolbar = win.getByTestId('mockups-toolbar');
+  await expect(toolbar).toBeVisible();
+  const t = await toolbar.boundingBox();
+  const c = await win.getByTestId('mockups-canvas').boundingBox();
+  expect(t && c, 'the toolbar and the canvas are drawn').toBeTruthy();
+  expect(t.x >= c.x - 1 && t.y >= c.y - 1 && t.x + t.width <= c.x + c.width + 1 && t.y + t.height <= c.y + c.height + 1, 'the toolbar floats over the canvas').toBe(true);
+  await expect(win.getByTestId('mockups-bottom-bar')).toBeVisible();
+  await expect(win.getByTestId('mockups-focus-exit').filter({ visible: true })).toHaveCount(0);
+});
+
+Then('the mockup editor\'s {string} offers {string}', async ({ e2e }, place, list) => {
+  const win = mockupWindow(e2e);
+  const PLACES = {
+    toolbar: async () => win.getByTestId('mockups-toolbar'),
+    'bottom bar': async () => win.getByTestId('mockups-bottom-bar'),
+    'More menu': () => openMoreMenu(win),
+  };
+  expect(Boolean(PLACES[place]), `the mockup editor has a "${place}" (one of ${Object.keys(PLACES).join(', ')})`).toBe(true);
+  await expect(win.getByTestId('mockup-editor')).toBeVisible({ timeout: LOAD_TIMEOUT });
+  const scope = await PLACES[place]();
+  await expect(scope).toBeVisible({ timeout: LOAD_TIMEOUT });
+  for (const label of list.split(',').map((s) => s.trim()).filter(Boolean)) {
+    const control = controlIn(scope, label);
+    await expect(control, `the ${place} offers "${label}"`).toBeVisible({ timeout: LOAD_TIMEOUT });
+    // an icon on every button
+    expect(await control.evaluate((el) => !!el.querySelector('svg, img, [data-icon], .icon, [class*="icon"]')), `"${label}" has an icon`).toBe(true);
+  }
+  if (place === 'More menu') await closeMoreMenu(win);
+});
+
+Then('the mockup editor\'s tooltip of {string} names the shortcut {string}', async ({ e2e }, label, key) => {
+  const control = controlIn(mockupWindow(e2e).getByTestId('mockups-toolbar'), label);
+  await expect(control).toBeVisible({ timeout: LOAD_TIMEOUT });
+  const tip = await control.evaluate((el) => {
+    const described = (el.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean).map((id) => document.getElementById(id)?.textContent || '');
+    return [el.title, el.getAttribute('aria-keyshortcuts') || '', el.getAttribute('aria-description') || '', el.dataset.tooltip || '', ...described].join(' ');
+  });
+  expect(tip, `the tooltip of "${label}" names the shortcut "${key}"`).toMatch(new RegExp(`(^|[^\\w])${escapeRe(key)}([^\\w]|$)`));
+});
+
+Then('the mockup is shown whole inside the canvas, scaled to fit', async ({ e2e }) => {
+  const win = mockupWindow(e2e);
+  const area = win.getByTestId('mockups-canvas');
+  const screen = area.getByTestId('mockup-canvas');
+  await expect(screen).toBeVisible({ timeout: LOAD_TIMEOUT });
+  const label = win.getByTestId('mockups-zoom-label');
+  await expect(label).toHaveText(/^\s*fit\b.*\d+\s*%/i, { timeout: LOAD_TIMEOUT });
+  await expect.poll(async () => {
+    const a = await area.boundingBox();
+    const s = await screen.boundingBox();
+    const real = await screen.evaluate((el) => el.offsetWidth);
+    if (!a || !s || !real) return 'not drawn';
+    if (s.x < a.x - 1 || s.y < a.y - 1 || s.x + s.width > a.x + a.width + 1 || s.y + s.height > a.y + a.height + 1) return 'cut by the canvas';
+    if (await area.evaluate((el) => el.scrollWidth > el.clientWidth + 1)) return 'the canvas scrolls sideways';
+    // the label's percentage is the scale the screen is drawn at
+    const shown = Number(((await label.innerText()).match(/(\d+)\s*%/) || [])[1]);
+    return Math.abs(shown - Math.round((s.width / real) * 100)) <= 1 ? 'whole' : `drawn at ${Math.round((s.width / real) * 100)}%, the label says ${shown}%`;
+  }, { timeout: LOAD_TIMEOUT, message: 'the whole screen fits in the canvas at the zoom the label says' }).toBe('whole');
+  expect(await windowScrollsSideways(win), 'the window does not scroll sideways').toBe(false);
+});
+
+When('I set the mockup\'s zoom to {string}', async ({ e2e }, level) => {
+  const win = mockupWindow(e2e);
+  const toolbar = win.getByTestId('mockups-toolbar');
+  await expect(toolbar).toBeVisible({ timeout: LOAD_TIMEOUT });
+  const label = win.getByTestId('mockups-zoom-label');
+  // the zoom's choices: in the toolbar, or in the menu the zoom label opens (never the label itself)
+  const except = 'mockups-zoom-label';
+  let option = controlIn(toolbar, level, { except });
+  if (!(await option.count())) {
+    await label.click();
+    option = controlIn(win.locator('body'), level, { except });
+  }
+  await expect(option).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await option.click();
+  if (/^fit$/i.test(level)) await expect(label).toHaveText(/^\s*fit\b/i, { timeout: LOAD_TIMEOUT });
+  else if (/^\d+%$/.test(level)) await expect(label).toHaveText(new RegExp(`^\\s*${level.replace('%', '\\s*%')}\\s*$`), { timeout: LOAD_TIMEOUT });
+});
+
+When('I drag the mockup\'s canvas sideways', async ({ e2e }) => {
+  const win = mockupWindow(e2e);
+  const area = win.getByTestId('mockups-canvas');
+  await expect(area).toBeVisible({ timeout: LOAD_TIMEOUT });
+  const box = await area.boundingBox();
+  expect(box, 'the canvas is drawn').toBeTruthy();
+  e2e.canvasBefore = await canvasPosition(win);
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await win.mouse.move(x, y);
+  await win.mouse.down();
+  await win.mouse.move(x - Math.min(300, box.width / 3), y - Math.min(100, box.height / 4), { steps: 10 });
+  await win.mouse.up();
+});
+
+Then('the mockup\'s canvas has panned inside itself and the window does not scroll sideways', async ({ e2e }) => {
+  const win = mockupWindow(e2e);
+  const before = e2e.canvasBefore;
+  expect(before, 'the canvas was dragged in this scenario').toBeTruthy();
+  await expect.poll(async () => {
+    const now = await canvasPosition(win);
+    return now.left !== before.left || now.top !== before.top || now.x !== before.x || now.y !== before.y;
+  }, { timeout: LOAD_TIMEOUT, message: 'the screen moved inside the canvas' }).toBe(true);
+  expect(await windowScrollsSideways(win), 'the window does not scroll sideways').toBe(false);
+});
+
+When('I press {string} in the mockup editor', async ({ e2e }, key) => {
+  const win = mockupWindow(e2e);
+  await expect(win.getByTestId('mockup-editor')).toBeVisible({ timeout: LOAD_TIMEOUT });
+  // the key goes to the editor, not to the screen's iframe or a field that had the focus
+  await win.evaluate(() => {
+    if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
+  });
+  await win.keyboard.press(key);
+});
+
+Then('the mockup editor shows only the canvas and {string}', async ({ e2e }, label) => {
+  const win = mockupWindow(e2e);
+  const chip = win.getByTestId('mockups-focus-exit');
+  await expect(chip).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(chip).toHaveAccessibleName(nameRe(label));
+  await expect(win.getByTestId('mockup-canvas')).toBeVisible();
+  for (const testId of ['mockups-header', 'mockups-toolbar', 'mockups-bottom-bar', 'mockup-chat']) {
+    await expect(win.getByTestId(testId), `Focus hides ${testId}`).toBeHidden();
+  }
+  // a small chip
+  const box = await chip.boundingBox();
+  const vw = await win.evaluate(() => window.innerWidth);
+  expect(box && box.width <= vw * 0.25, 'the chip is small').toBe(true);
+});
+
+When('I open the mockup editor\'s health pill', async ({ e2e }) => {
+  const pill = mockupWindow(e2e).getByTestId('mockups-header').getByTestId('mockups-health-pill');
+  await expect(pill).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await pill.click();
+  await expect(pill).not.toHaveAttribute('aria-expanded', 'false');
+});
+
+Then('the mockup editor\'s next step is {string}', async ({ e2e }, label) => {
+  const win = mockupWindow(e2e);
+  const bar = win.getByTestId('mockups-bottom-bar');
+  await expect(bar).toBeVisible({ timeout: LOAD_TIMEOUT });
+  const step = bar.getByTestId('mockups-next-step');
+  await expect(step).toHaveCount(1);
+  // the step before it may still be running (the review answers in the chat)
+  await expect(step).toHaveAccessibleName(nameRe(label), { timeout: REVIEW_TIMEOUT });
+  await expect(step).toBeEnabled();
+  // the one filled button of the bar, and never repeated elsewhere in the editor
+  expect(await bar.evaluate((el) => [...el.querySelectorAll('button.primary, [role="button"].primary')].filter((b) => b.offsetParent !== null).map((b) => b.dataset.testid)), 'the next step is the one filled button').toEqual(['mockups-next-step']);
+  await expect(win.getByRole('button', { name: nameRe(label) }).filter({ visible: true })).toHaveCount(1);
 });

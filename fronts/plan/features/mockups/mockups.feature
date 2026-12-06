@@ -24,15 +24,19 @@ Feature: Project mockups in Plan & Design
 
   # journey (#220): four originals in one walk of the editor window: the canvas and its selection chip (#625), the
   # live link waiting for the security review (#837), the Phone frame and a new variant (#835), then the review
-  # with its cost estimate first (#836).
-  @issue-625 @issue-835 @issue-836 @issue-837
+  # with its cost estimate first (#836). #343: the slim header (name, variant, version, one health pill), the
+  # toolbar over the canvas and the bottom bar; Share sits in the More menu, disabled with its reason; the review
+  # is the bottom bar's next step.
+  @issue-625 @issue-835 @issue-836 @issue-837 @issue-343
   Scenario: The mockup editor puts a clicked element in the chat, waits for the security review to share, keeps a new variant and reviews the screen after its cost estimate
     Given the app is open
     And the project has the mockup "Orders dashboard" with a button "Export"
     When I open "Mockups" in the sidebar
     And I open the mockup "Orders dashboard" in its editor window
     Then the mockup editor window shows the canvas
-    And the mockup editor's "Share a live link" is unavailable and says it waits for the security review
+    And the mockup editor shows the slim header with only "Orders dashboard", its variant, its version and its health pill, the toolbar and the bottom bar
+    And the mockup editor's "bottom bar" offers "Ask the designer, Versions, Kit, More"
+    And the mockup editor's "Share" is unavailable and says "security review"
     When I click "Export" on the mockup's canvas
     Then the designer chat shows a selection chip for "Export"
     When I switch the mockup editor's frame to "Phone"
@@ -43,6 +47,29 @@ Feature: Project mockups in Plan & Design
     Then the mockup editor shows a cost estimate to confirm before it runs
     When I confirm the mockup editor's cost estimate
     Then the designer chat shows the review's findings on kit conformance, accessibility and layout
+
+  # #343 canvas first: a new path (zoom, panning and the keyboard's Focus mode) the journey above, already holding
+  # four originals, does not walk. The Desktop frame is 1440 px wide at its real size, scaled to fit by default.
+  @issue-343
+  Scenario: The mockup editor shows the whole screen at its real size scaled to fit, pans inside the canvas at 100%, and Focus hides everything but the way out
+    Given the app is open
+    And the project has the mockup "Orders dashboard" with a button "Export"
+    When I open "Mockups" in the sidebar
+    And I open the mockup "Orders dashboard" in its editor window
+    Then the mockup's canvas is 1440 pixels wide
+    And the mockup is shown whole inside the canvas, scaled to fit
+    And the mockup editor's "toolbar" offers "Draw, Interact, Fit, Focus"
+    And the mockup editor's tooltip of "Focus" names the shortcut "F"
+    When I set the mockup's zoom to "100%"
+    And I drag the mockup's canvas sideways
+    Then the mockup's canvas has panned inside itself and the window does not scroll sideways
+    When I set the mockup's zoom to "50%"
+    And I set the mockup's zoom to "Fit"
+    Then the mockup is shown whole inside the canvas, scaled to fit
+    When I press "F" in the mockup editor
+    Then the mockup editor shows only the canvas and "Leave focus"
+    When I press "Escape" in the mockup editor
+    Then the mockup editor shows the slim header with only "Orders dashboard", its variant, its version and its health pill, the toolbar and the bottom bar
 
   # journey (#220): the Kit tab's list (#835), then one of its components opened large (#191)
   @issue-191 @issue-835
@@ -57,7 +84,8 @@ Feature: Project mockups in Plan & Design
     And I show it on the "Light" background at the "768" width
     Then the Kit tab's stage shows the component "768" wide on the "light" background
 
-  @issue-835
+  # #343: Compare is reached from the bottom bar's Versions
+  @issue-835 @issue-343
   Scenario: Comparing the two latest versions shows them side by side with the changed nodes highlighted
     Given the app is open
     And the project has the mockup "Orders dashboard" with a button "Export"
@@ -69,18 +97,27 @@ Feature: Project mockups in Plan & Design
     And the comparison highlights the changed nodes
 
   # #220: not in the editor journey above: it already holds four originals, and this one leaves the editor for the
-  # Start panel.
-  @issue-836
+  # Start panel. #343: the bottom bar's one next step walks Review this screen, Freeze, then (a mockup attached to
+  # no Discovery card) Start a development run.
+  @issue-836 @issue-343
   Scenario: Starting a development run from the editor opens the Start panel with the mockup's frozen version and starts no run
     Given the app is open
     And the project has the mockup "Orders dashboard" with a button "Export"
     When I open "Mockups" in the sidebar
     And I open the mockup "Orders dashboard" in its editor window
-    And I choose "Start a development run" in the mockup editor
+    Then the mockup editor's next step is "Review this screen"
+    When I choose "Review this screen" in the mockup editor
+    And I confirm the mockup editor's cost estimate
+    Then the mockup editor's next step is "Freeze"
+    When I choose "Freeze" in the mockup editor
+    Then the mockup editor's next step is "Start a development run"
+    When I choose "Start a development run" in the mockup editor
     Then the Start panel's input "mockup" holds the current version of the mockup "Orders dashboard"
     And the run status shows "idle"
 
-  @issue-836
+  # #343: the More menu lists its actions, Prepare issues disabled until a version is frozen; a mockup attached to
+  # a Discovery card ends its next steps on Prepare issues.
+  @issue-836 @issue-343
   Scenario: Preparing issues from a version opens the commit dialog with the selected region cropped and files nothing before confirming
     Given the app is open
     And the project has the mockup "Orders dashboard" with a button "Export"
@@ -88,7 +125,14 @@ Feature: Project mockups in Plan & Design
     When I open "Mockups" in the sidebar
     And I open the mockup "Orders dashboard" in its editor window
     And I click "Export" on the mockup's canvas
-    And I choose "Prepare issues" on the mockup's current version
+    Then the mockup editor's "More menu" offers "Export .zip, Attach to a Discovery card, Prepare issues, Share, Delete this screen"
+    And the mockup editor's "Prepare issues" is unavailable and says "Freeze a version first"
+    When I choose "Review this screen" in the mockup editor
+    And I confirm the mockup editor's cost estimate
+    Then the mockup editor's next step is "Freeze"
+    When I choose "Freeze" in the mockup editor
+    Then the mockup editor's next step is "Prepare issues"
+    When I choose "Prepare issues" in the mockup editor
     Then the commit dialog lists the proposed issues with 1 cropped region
     And no issue has been filed to the project's backlog
 
@@ -102,13 +146,15 @@ Feature: Project mockups in Plan & Design
     Then the Start panel opens on the workflow "mockups-export.yaml" with the mockup "Orders dashboard" and without "Settings page"
     And the run status shows "idle"
 
-  @issue-837
+  # #343: where the components come from is in the health pill's details
+  @issue-837 @issue-343
   Scenario: A project without Storybook keeps the static kit and the editor says so
     Given the app is open
     And the project has no Storybook
     And the project has the mockup "Orders dashboard" with a button "Export"
     When I open "Mockups" in the sidebar
     And I open the mockup "Orders dashboard" in its editor window
+    And I open the mockup editor's health pill
     Then the mockup editor says the screen uses the static kit because the project has no Storybook
 
   @issue-189
