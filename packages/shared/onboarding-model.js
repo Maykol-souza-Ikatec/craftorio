@@ -202,6 +202,7 @@
   // step and the Releases screen's "Release process" card say it: the flow's label key (the release row's own labels,
   // Manual else) and its pieces, [label key, parts] rows, each part a value or a { key } the interface translates
   // (joined with ' · '): CI (and whether it builds on a tag), versioning, changelog, who tags, signing/checksums
+  /** @returns {{ flow: string, pieces: [string, Array<string | { key: string }>][] }} */
   function releaseProcessLines(found) {
     const p = (found && found.pieces) || {};
     const none = { key: keyOf('release_process', 'none') };

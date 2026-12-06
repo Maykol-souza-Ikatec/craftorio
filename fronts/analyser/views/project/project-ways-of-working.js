@@ -245,7 +245,7 @@
 
   // #733: the project's chosen workflows (saved on the project by the wizard, #729) as the current set
   function currentSetHtml() {
-    const list = cur.project.workflows || [];
+    const list = window.DefaultWorkflow?.chosenWorkflows(cur.project) || cur.project.workflows || [];
     if (!list.length) return '';
     return `<section data-testid="ways-of-working-current-set" aria-label="${t('ways_of_working.current_set')}">
       <h3 class="arch-sub">${t('ways_of_working.current_set')}</h3>

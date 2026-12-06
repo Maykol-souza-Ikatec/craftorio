@@ -140,7 +140,7 @@ async function analyzeReleaseProcess(folder, { tags } = {}) {
   const files = ciFiles(folder);
   const gh = readGithub(files);
   const gl = readGitlab(files);
-  const ci = [gh, gl].filter(Boolean);
+  const ci = [gh, gl].flatMap((c) => (c ? [c] : []));
   const versioning = versioningOf(folder, pkg);
   const releaseText = `${gh?.releaseText || ''}${gl?.releaseText || ''}`;
   const ciOnTag = ci.some((c) => c.onTag);

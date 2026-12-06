@@ -125,8 +125,8 @@ window.ProjectWorkflows = (() => {
   // the Workflows screen's sections, filtered by the search
   function addHtml() {
     const { p, list } = page;
-    const on = new Set((p.workflows || []).map((w) => bare(w?.name)));
-    const q = adding.query.trim().toLowerCase();
+    const on = new Set(DefaultWorkflow.chosenWorkflows(p).map((w) => bare(w?.name)));
+    const q =adding.query.trim().toLowerCase();
     const rows = list.map((x) => ({ name: nameOf(x), origin: x.origin || 'workspace', category: x.category, description: x.description }))
       .filter((r) => r.name && !on.has(r.name) && (!q || r.name.toLowerCase().includes(q)));
     const by = new Map();
@@ -166,7 +166,7 @@ window.ProjectWorkflows = (() => {
     const known = new Map(list.map((w) => [nameOf(w), w]));
     // #790: the project order (its own, the manifest's, the first build one, feature): always a value
     const def = DefaultWorkflow.projectDefault(p, manifest?.default);
-    const mine = (p.workflows || []).filter((w) => bare(w?.name));
+    const mine = DefaultWorkflow.chosenWorkflows(p).filter((w) => bare(w?.name));
     const on = new Set(mine.map((w) => bare(w.name)));
     // #487: the workflows the repository's .craftorio/ declares, not on the project
     const repo = [...new Set((manifest?.workflows || []).map((w) => bare(w?.name)).filter((n) => n && !on.has(n)))];
@@ -270,7 +270,10 @@ window.ProjectWorkflows = (() => {
 
   function addPatch(name) {
     const x = (page?.list || []).find((w) => nameOf(w) === name);
-    const workflows = [...(state.pv.project?.workflows || []), { name, origin: x?.origin || 'workspace', ...(x?.category ? { category: x.category } : {}) }];
+    // #286: the release entry the import detected becomes the owner's, its flow (variant) kept
+    const all = state.pv.project?.workflows || [];
+    const detected = all.find((w) => w?.origin === 'detected' && bare(w?.name) === name);
+    const workflows = [...all.filter((w) => w !== detected), { ...(detected?.variant ? { variant: detected.variant } : {}), name, origin: x?.origin || 'workspace', ...(x?.category ? { category: x.category } : {}) }];
     const cur = bare(state.pv.project?.defaultWorkflow);
     return { workflows, defaultWorkflow: cur || DefaultWorkflow.firstBuild(workflows) };
   }

@@ -112,8 +112,9 @@ function loadNextStepProposals(pv) {
   });
   // mock-7's "3 workflows": the project's own workflow set; a project without one (the wizard's import)
   // shows no count, since everything the workspace can run is not the project's
+  // (#286: without the release entry the import detected)
   const set = pv.project?.workflows;
-  pv.nextStepWorkflows = Array.isArray(set) ? set.length : 0;
+  pv.nextStepWorkflows = Array.isArray(set) ? (window.DefaultWorkflow?.chosenWorkflows(pv.project) || set).length : 0;
 }
 
 // #22: the project's Inbox, read with a guard of its own (the view's show() clears it, so an idea noted through
@@ -264,7 +265,7 @@ function nextStepsMarkup(pv) {
       ${later ? `<span class="muted small" data-testid="next-step-reason">${reason}</span>` : ''}`;
   };
   // #850: the release CI step of a project that has a release workflow does not say it needs one (still a later version)
-  const hasRelease = (pv.project?.workflows || []).some((w) => w?.name === 'release');
+  const hasRelease = (window.DefaultWorkflow?.chosenWorkflows(pv.project) || pv.project?.workflows || []).some((w) => w?.name === 'release');
   const reasonOf = (step, later) => (step === 'release-ci' && hasRelease ? 'onboarding.next_steps_release_ci_reason_ready' : later);
   // #30: the install entry names the exact command (npm ci, --ignore-scripts per the project) and why a try failed
   const depsLine = () => {

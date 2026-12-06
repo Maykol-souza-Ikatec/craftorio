@@ -43,7 +43,8 @@
 //   the Settings page and the Start panel read a project's `workflowInputs[kind]` through them;
 //   projectWorkflows(list, project, kinds): the workflows the Product Owner is offered: of `list`
 //   those that take a task and are not Plan & Design, in the project's set or named by its kinds or
-//   default; nothing of the project's known: every one of them.
+//   default; nothing of the project's known: every one of them. #286 chosenWorkflows(project): the
+//   project's `workflows` without the release entry the import detected (`origin: 'detected'`).
 // - #291 TYPE_DEFAULTS ({ <issue type>: <workflow name> }, the 11 types in order, KIND_DEFAULTS of kindOfType),
 //   typeFallback(type) (fallbackKind of its kind) and typeRows(project, manifest, files) (one row per type,
 //   { type, name, defaultName, source: project | manifest | default, installed, runs, runsName, inputs }: the type's
@@ -319,13 +320,15 @@
     return { file, inputs: { ...(aliased ? aliasInputs(aliasOf(given.name), given.inputs) : given?.inputs) } };
   }
 
+  /** #286: the project's workflow set the owner chose: a release entry the import detected (`origin: 'detected'`) names the release flow only. */
+  const chosenWorkflows = (project) => (project?.workflows || []).filter((w) => w?.origin !== 'detected');
+
   const planning = (w) => PLANNING.includes(w?.category) || PLANNING.includes(w?.metadata?.category);
   /** #791: the workflows the Product Owner is offered (see the header); `kinds`: the project's resolved kinds, by default its record's over its manifest's. */
   function projectWorkflows(list, project, kinds = { ...project?.manifest?.kinds, ...project?.workflowKinds }) {
     const usable = (list || []).filter((w) => !w.error && w.inputs?.task && !planning(w));
     const names = new Set([
-      // #286: a release entry the import detected names the release flow only, not a workflow the owner picked
-      ...(project?.workflows || []).filter((w) => w?.origin !== 'detected').map((w) => label(w?.name)),
+      ...chosenWorkflows(project).map((w) => label(w?.name)),
       ...Object.values(kinds || {}).map((e) => label(e?.name)),
       label(project?.defaultWorkflow),
       label(project?.manifest?.default),
@@ -361,7 +364,7 @@
   /** #486: `list` (workflows with a file) with the header project's set first, each part in its order. */
   function projectFirst(list) {
     const g = typeof state !== 'undefined' ? state : {};
-    const set = new Set((headerProject(g)?.workflows || []).map((w) => label(w.name)));
+    const set = new Set(chosenWorkflows(headerProject(g)).map((w) => label(w.name)));
     if (!set.size) return list;
     const own = (w) => set.has(label(w.file));
     return [...list.filter(own), ...list.filter((w) => !own(w))];
@@ -375,6 +378,7 @@
     aliasOf,
     ALIASES,
     BUILD,
+    chosenWorkflows,
     KIND_ENTRIES,
     KINDS,
     LOCAL,
