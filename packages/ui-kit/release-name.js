@@ -2,7 +2,8 @@
 // backlog-roadmap.js) and the Releases screen's version field (releases.js) share. The last three
 // shipped releases as text above the field ("1.1.2 · 2026-10-13 · 4 issues"), a "Suggest version"
 // button and the line under the field saying why. The suggestion is packages/shared/release-version.js's
-// (window.ReleaseVersion), from labels only: no model call; the button fills the field, never submits.
+// (window.ReleaseVersion), from the issues' types and, on the Releases screen, the commits and changesets
+// since the last tag (#280): no model call; the button fills the field, never submits.
 // The cut line's dialog itself is here too (cutLineDialog, #454: saved while it stays open).
 // Uses app.js's esc and errMsg, the api and the catalog's t.
 
@@ -22,10 +23,11 @@
 
   // Fills `input` with the suggestion for `issues` ({ number, labels? }; `catalog`: the Backlog's
   // issues, whose labels win) after the last shipped release, and writes why into `reasonEl`.
-  function suggest({ input, reasonEl, releases, issues, catalog = [] }) {
+  // #280 `commits` and `changesets`: what the engine read since the last tag (the overview's next.intent).
+  function suggest({ input, reasonEl, releases, issues, catalog = [], commits = [], changesets = [] }) {
     const labels = new Map(catalog.map((i) => [i.number, i.labels]));
     const last = RV()?.recentReleases(releases, 1)[0]?.version || null;
-    const out = RV().suggestVersion({ last, issues: (issues || []).map((i) => ({ number: i.number, labels: labels.get(i.number) || i.labels || [] })) });
+    const out = RV().suggestVersion({ last, commits, changesets, issues: (issues || []).map((i) => ({ number: i.number, labels: labels.get(i.number) || i.labels || [] })) });
     if (out.version) input.value = out.version;
     if (reasonEl) reasonEl.textContent = RV().reasonText(out.reason);
     return out;

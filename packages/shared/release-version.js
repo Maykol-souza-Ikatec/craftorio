@@ -5,12 +5,16 @@
 //     `type:<t>`, a native type, the legacy bug / enhancement labels) and each commit's Conventional Commit prefix
 //     (#279, commits: [{ sha, subject, body }]): breaking (the `breaking` label, `type!:`, a `BREAKING CHANGE:`
 //     footer) a major, feat a minor, fix / perf a patch, the other types no bump on their own (bump 'none',
-//     version ''); nothing typed at all a patch, as before. Changesets ([{ file, text }], front matter
-//     `"pkg": minor`) win when there are some; `mismatch: { changesets, types }` when the types say otherwise.
+//     version ''); an issue with no type a patch, as before the types (alone or next to typed ones); a commit
+//     with no known prefix says nothing; nothing at all a patch. A commit's issues: its `issues` (the engine's
+//     closingCommits) or the `#n` of its subject. Changesets ([{ file, text }], front matter `"pkg": minor`,
+//     their issue from `.changeset/<slug>-<n>.md` or a `#n` in the text) win when there are some;
+//     `mismatch: { changesets, types }` when the types say otherwise.
 //     A leading "v" kept; '1.0.0' when nothing shipped; '' when the last name is not a version.
 //     → { version, bump, counts, mismatch, reason: { key, values: { since, counts, issues, commits, ... } } }
 //     reason.values.issues: the issues that decided the bump; .commits: the deciding commits with no issue
 //   reasonText(reason)                 that reason in the interface language ("Minor: 6 enhancements… decided by #21")
+//   isBreaking(label)                  a `breaking` / `breaking change` / `breaking-change` label (a name or { name })
 //   recentReleases(releases, n = 3)    the last n shipped releases of releases:list, newest first (not another product's, #46)
 //   releaseIssues(stages, at, since)   the issues of a cut line after stage `at`: the ones done since the
 //     last release (`since`, releases:list's next.issues) and the ones planned up to the cut
@@ -49,14 +53,24 @@
     enhancement: 'release_version.count_enhancement',
     performance: 'release_version.count_performance',
   };
-  const issueNumbers = (text) => [...String(text || '').matchAll(/#(\d+)\b/g)].map((m) => Number(m[1]));
+  const LEVEL_KEYS = {
+    major: 'release_version.level_major',
+    minor: 'release_version.level_minor',
+    none: 'release_version.level_none',
+    patch: 'release_version.level_patch',
+  };
+  // the `#n` of a text (city-release.js's rule)
+  const issuesOf = (text) => [...(node ? require('./city-release') : root.CityRelease).issuesOf(text)];
+  const commitIssues = (c) => (Array.isArray(c?.issues) ? c.issues.map(Number) : issuesOf(c?.subject));
+  // a changeset's issues: `.changeset/<slug>-<n>.md` (the repository's convention) and the `#n` of its text
+  const changesetIssues = (c) => [...new Set([...(/-(\d+)\.md$/.exec(String(c?.file || '')) || []).slice(1).map(Number), ...issuesOf(c?.text)])];
   const highest = (levels) => levels.reduce((a, l) => (RANK[l] > RANK[a] ? l : a), 'none');
 
-  // an issue's level, or null when it says nothing (no type, no breaking label)
+  // an issue's level: major (breaking label), its type's, or a patch when it has no type (as before the types)
   function issueLevel(issue) {
     if ((issue?.labels || []).some(isBreaking)) return 'major';
     const type = types().issueTypeOf(issue);
-    return type ? LEVEL_OF_TYPE[type] || 'none' : null;
+    return type ? LEVEL_OF_TYPE[type] || 'none' : 'patch';
   }
 
   // a commit's level, or null when its subject has no known Conventional Commit type
@@ -93,12 +107,12 @@
     if (!name) return { version: '1.0.0', bump: 'first', counts, mismatch: null, reason: { key: REASONS.first, values: {} } };
     const m = VERSION.exec(name);
     if (!m) return { version: '', bump: null, counts, mismatch: null, reason: { key: REASONS.notVersion, values: { last: name } } };
-    const typedIssues = (issues || []).map((i) => ({ number: i?.number, level: issueLevel(i) })).filter((i) => i.level);
-    const typedCommits = (commits || []).map((c) => ({ issues: issueNumbers(c?.subject), level: commitLevel(c) })).filter((c) => c.level);
+    const typedIssues = (issues || []).map((i) => ({ number: i?.number, level: issueLevel(i) }));
+    const typedCommits = (commits || []).map((c) => ({ issues: commitIssues(c), level: commitLevel(c) })).filter((c) => c.level);
     const typed = typedIssues.length + typedCommits.length > 0;
-    // nothing typed at all (no type, no prefix): a patch, as before the types
+    // nothing at all (no issue, no typed commit): a patch, as before the types
     const fromTypes = typed ? highest([...typedIssues, ...typedCommits].map((x) => x.level)) : 'patch';
-    const sets = (changesets || []).map((c) => ({ issues: issueNumbers(c?.text), level: changesetLevel(c) })).filter((c) => c.level);
+    const sets = (changesets || []).map((c) => ({ issues: changesetIssues(c), level: changesetLevel(c) })).filter((c) => c.level);
     const bump = sets.length ? highest(sets.map((c) => c.level)) : fromTypes;
     const mismatch = sets.length && typed && fromTypes !== bump ? { changesets: bump, types: fromTypes } : null;
     // who decided: the issues (and the commits with no issue) at the winning level
@@ -123,10 +137,12 @@
     const and = (list) => (list.length > 1 ? `${list.slice(0, -1).join(', ')} ${t('release_version.and')} ${list.at(-1)}` : list[0] || '');
     const what = and(KINDS.filter((k) => counts[k]).map((k) => t(COUNT_KEYS[k], { count: counts[k] }))) || t('release_version.no_labelled_issue');
     const by = [...(v.issues || []).map((n) => `#${n}`), ...(v.commits ? [t('release_version.count_commit', { count: v.commits })] : [])];
-    const text = t(reason.key, { ...v, what });
-    const decided = by.length ? ` ${t('release_version.decided_by', { list: and(by) })}` : '';
-    const mismatch = v.mismatch ? ` ${t('release_version.mismatch', { types: v.mismatch.types, changesets: v.mismatch.changesets })}` : '';
-    return `${text}${decided}${mismatch}`;
+    const level = (l) => (LEVEL_KEYS[l] ? t(LEVEL_KEYS[l]) : l);
+    const text = t(reason.key, { ...v, what, level: level(v.bump) });
+    // the sentence ends with "(decided by …)." or its own full stop
+    const said = by.length ? `${text} ${t('release_version.decided_by', { list: and(by) })}` : text.replace(/([^.])$/, '$1.');
+    const mismatch = v.mismatch ? ` ${t('release_version.mismatch', { types: level(v.mismatch.types), changesets: level(v.mismatch.changesets) })}` : '';
+    return `${said}${mismatch}`;
   }
 
   function recentReleases(releases, n = 3) {
@@ -149,6 +165,7 @@
   }
 
   const api = {
+    isBreaking,
     reasonText,
     recentReleases,
     releaseIssues,

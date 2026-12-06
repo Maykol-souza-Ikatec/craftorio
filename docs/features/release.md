@@ -106,17 +106,20 @@ the main product's last release. A simulation reads the same things and writes, 
 A repository without `products` is released as described above.
 
 **Release notes** (#224). Right after the version, the **Release notes** step (`type: release_notes`)
-writes the product's notes: a `## [x.y.z] - YYYY-MM-DD` section, its items under Added /
-Changed / Fixed with their `#n`, on top of each file of the product's `changelog` (default
+writes the product's notes: a `## [x.y.z] - YYYY-MM-DD` section, its items grouped by type
+(#280: Breaking changes / Features / Fixes / Performance / Other) with their `#n`, on top of each file of the product's `changelog` (default
 `<folder>/CHANGELOG.md`; this repository: `CHANGELOG.md` and its translation `CHANGELOG.pt-BR.md` for the
 app, `packages/engine/CHANGELOG.md` for the engine). The items come from what merged since the product's
 last tag, read before the version command consumes the changesets: each changeset of the product's
-packages gives its user-facing line (a `minor` or `major` one under Added, a `patch` one under Fixed),
-and a merged issue with no changeset is still listed, under Changed, from its real title (the app passes
-the titles of the next release's issues as the `issue_titles` input; the commit's subject, without its
-`WIP ` / `#n:` prefix, only stands in for a missing one). This deterministic draft gives a translation
-file (`CHANGELOG.<language>.md`) the same items under translated headings (Adicionado / Alterado /
-Corrigido). In a real run the step's agent, `notes_writer` (the cheap model, one turn: about one paid
+packages gives its user-facing line, under its issue's type (the issue's `type:*` label, else the
+strongest conventional prefix of the commits that close it: breaking > feat > fix > perf), else by its
+level (`major` / `minor` under Features, `patch` under Fixes; a `minor` or `major` one never goes below
+Features), and a merged issue with no changeset is still listed, under its own type (no type: Other), from
+its real title (the app passes the titles of the next release's issues as the `issue_titles` input; the
+commit's subject, without its `WIP ` / `#n:` prefix, only stands in for a missing one). docs / test /
+chore / ci / refactor and the other types fold under Other. This deterministic draft gives a translation
+file (`CHANGELOG.<language>.md`) the same items under translated headings (Mudanças incompatíveis /
+Funcionalidades / Correções / Desempenho / Outros). In a real run the step's agent, `notes_writer` (the cheap model, one turn: about one paid
 call per release), gets the drafted sections and writes the one-line summary, user-facing wording and
 the pt-BR translation; a failed turn or an unusable answer keeps the draft, with a warning in the log.
 The same version written again replaces its section. The files are committed on `release-fix-<run id>`

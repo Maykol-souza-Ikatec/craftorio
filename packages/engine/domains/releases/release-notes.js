@@ -8,7 +8,8 @@
 //   style: `## [x.y.z] - YYYY-MM-DD`, a one-line summary, then one section per intent (#280, the issues'
 //   types, #277): Breaking changes / Features / Fixes / Performance / Other (pt-BR: Mudanças incompatíveis /
 //   Funcionalidades / Correções / Desempenho / Outros). A changeset's line goes under its issue's type, else by
-//   its level (major, minor → Features, patch → Fixes), with its `#n`; a merged issue with no changeset is
+//   its level (major, minor → Features, patch → Fixes), with its `#n`; a minor / major one never goes below
+//   Features; a merged issue with no changeset is
 //   listed from its title under its own type (no type: Other), so work without a changeset is never missed;
 //   docs / test / chore / ci / refactor / style / build / revert fold under Other; an issue is listed once;
 // - `sectionOf(issue)`: an issue's section key (breaking | features | fixes | performance | other), null when
@@ -24,6 +25,7 @@
 const { escapeRegExp } = require('../../engine/source-text');
 const { issuesOf } = require('@craftorio/shared/city-release');
 const { issueTypeOf } = require('@craftorio/shared/issue-types');
+const { isBreaking } = require('@craftorio/shared/release-version');
 const { names } = require('../../engine/issue-labels');
 
 const SECTIONS = ['breaking', 'features', 'fixes', 'performance', 'other'];
@@ -37,7 +39,7 @@ const LEVELS = ['patch', 'minor', 'major'];
 
 /** An issue's section: breaking (its `breaking` label) or its type's; null when it has no type. @param {any} issue */
 function sectionOf(issue) {
-  if (names(issue).some((n) => /^breaking([ -]change)?$/.test(n))) return 'breaking';
+  if (names(issue).some(isBreaking)) return 'breaking';
   const type = issueTypeOf(issue);
   return type ? SECTION_OF_TYPE[type] || 'other' : null;
 }
@@ -99,7 +101,10 @@ function draftNotes({ version, date, issues = [], changesets = [], language = 'e
     if (!parsed.body) continue;
     const first = parsed.body.split(/\r?\n\s*\r?\n/)[0];
     const typed = parsed.issues.map((n) => sectionByIssue.get(n)).find(Boolean);
-    groups[typed || (parsed.level === 'patch' ? 'fixes' : 'features')].push(itemLine(first, parsed.issues));
+    const byLevel = parsed.level === 'patch' ? 'fixes' : 'features';
+    // a minor / major changeset stays at least a feature: a type (e.g. a round's `fix:` commit) never demotes it
+    const demoted = typed && byLevel === 'features' && !['breaking', 'features'].includes(typed);
+    groups[!typed || demoted ? byLevel : typed].push(itemLine(first, parsed.issues));
     for (const n of parsed.issues) listed.add(n);
   }
   // issues with no changeset, one item per title and section (a commit that closes two issues gives one item)

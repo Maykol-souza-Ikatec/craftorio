@@ -229,7 +229,7 @@
             ${n.since ? chip(t('releases_screen.since', { date: esc(dateOf(n.since)) })) : ''}<span class="spacer"></span>
             <label class="muted small" for="rel-version">${t('releases_screen.version')}</label>
             <input id="rel-version" class="mono rl-version" value="${esc(versionField(n.version))}" autocomplete="off" />
-            ${n.version.named && lab.version == null ? chip(t('releases_screen.named_by_roadmap'), 'info') : chip(esc(t(`releases_screen.bump_suggested_${BUMPS.includes(n.version.bump) ? n.version.bump : 'first'}`)), 'info')}
+            ${n.version.named && lab.version == null ? chip(t('releases_screen.named_by_roadmap'), 'info') : chip(esc(t(`releases_screen.bump_suggested_${BUMPS.includes(n.version.bump) || n.version.bump === 'none' ? n.version.bump : 'first'}`)), 'info')}
             ${window.ReleaseName ? window.ReleaseName.suggestHtml() : ''}</div>
           ${window.ReleaseName ? window.ReleaseName.reasonHtml('rel-version-reason') : ''}
           ${m ? `<div class="rl-progress"><div class="rl-stack">
@@ -278,7 +278,7 @@
           <div class="rl-lbl">${t('releases_screen.next_train')}</div>
           ${f.departure ? `<div class="rl-big">${esc(dateOf(f.departure))}</div>` : `<div class="rl-empty-time"><b>${t('releases_screen.no_departure')}</b><div class="muted small">${t('releases_screen.no_departure_hint')}</div></div>`}
           <div class="muted small">${f.closesBeforeHours == null ? t('releases_screen.boarding_not_set') : t('releases_screen.boarding_closes', { hours: f.closesBeforeHours })}</div>
-          <div class="rl-row"><span class="mono rl-big2">${esc(vname(n.version.named || n.version.suggested))}</span>${chip(esc(t(`releases_screen.bump_suggested_${BUMPS.includes(n.version.bump) ? n.version.bump : 'first'}`)), 'info')}</div>
+          <div class="rl-row"><span class="mono rl-big2">${esc(vname(n.version.named || n.version.suggested))}</span>${chip(esc(t(`releases_screen.bump_suggested_${BUMPS.includes(n.version.bump) || n.version.bump === 'none' ? n.version.bump : 'first'}`)), 'info')}</div>
         </div>
         <div class="rl-next-main">
           <div class="rl-row"><h2>${t('releases_screen.boarded')}</h2>${chip(`${t('releases_screen.issues_count', { count: n.issues.length })} · ${money(n.cost)}`)}</div>
@@ -765,7 +765,7 @@
         if (el('[data-rl-notes-tab]')) { lab.notesTab = el('[data-rl-notes-tab]').dataset.rlNotesTab; render(); return; }
         if (el('[data-testid="suggest-version"]') && window.ReleaseName && lab.data?.next) {
           const input = /** @type {HTMLInputElement} */ ($('#rel-version'));
-          window.ReleaseName.suggest({ input, reasonEl: $('#rel-version-reason'), releases: recentOf(lab.data), issues: lab.data.next.issues });
+          window.ReleaseName.suggest({ input, reasonEl: $('#rel-version-reason'), releases: recentOf(lab.data), issues: lab.data.next.issues, ...lab.data.next.intent });
           lab.version = input.value;
           return;
         }

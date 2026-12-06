@@ -23,6 +23,8 @@
 // (`promoteRelease`): its commit is tagged vX.Y.Z (.github/workflows/deploy.yml then turns the rc's
 // GitHub release into the latest one) and recorded with `rc`, the issues since the last stable
 // (`issuesSinceStable`) and the version packages/shared/release-version.js suggests (`stableVersion`).
+// #280: what the commits' prefixes and the pending changesets since a tag say (`intentSince`) goes to that
+// suggestion too; a suggestion of no new version is refused at a promotion, before anything is tagged.
 // A held candidate (`holdCandidate`) is never promoted by the night's train (packages/engine/domains/night/night-watch.js).
 // #46 products: a repository that declares products in its manifest (packages/engine/domains/project/project-manifest.js)
 // releases one at a time (`productOf`): its own version command, tag (`productTag`) and last release
@@ -195,13 +197,14 @@ const rcTag = ({ version, mergesSinceStable: n }) => `v${String(version || '').t
 /**
  * #489: the stable version of a promotion: the owner's `version` when given, else
  * packages/shared/release-version.js's suggestion over the issues since the last stable release (up to
- * the candidate dated `upTo`, the one promoted).
+ * the candidate dated `upTo`, the one promoted) and, #280, the `commits` / `changesets` since that release
+ * (intentSince). version '' with bump 'none' when only docs / tests / chores shipped.
  * @returns {{ version: string, bump: string|null }}
  */
-function stableVersion({ history, version = '', upTo = null } = {}) {
+function stableVersion({ history, version = '', upTo = null, commits = [], changesets = [] } = {}) {
   const own = String(version || '').trim();
   if (own) return { version: own, bump: null };
-  const s = suggestVersion({ last: lastRelease(history)?.version || '', issues: issuesSinceStable(history, upTo) });
+  const s = suggestVersion({ last: lastRelease(history)?.version || '', issues: issuesSinceStable(history, upTo), commits, changesets });
   return { version: s.version, bump: s.bump };
 }
 
@@ -244,17 +247,22 @@ function holdCandidate(dir, projectId, tag, held = true) {
  * #274 `history`: the history the version and the check are read from (the service's, with the releases imported
  * from the project's tags and platform; Craftorio's own file by default); `taken(tag)`: whether the tag already
  * exists in the repository (checked before anything is tagged). A superseded candidate is refused.
- * @param {{ dir: string, projectId: string, commit: string, version?: string, tagCommit: Function, date?: string, history?: any, taken?: ((tag: string) => Promise<boolean>) | null }} o
+ * #280 `commits`: the commits since the last stable release up to the candidate (intentSince), whose prefixes count;
+ * a suggestion of no new version (only docs / tests / chores) is refused before anything is tagged.
+ * @param {{ dir: string, projectId: string, commit: string, version?: string, tagCommit: Function, date?: string, history?: any, taken?: ((tag: string) => Promise<boolean>) | null, commits?: any[] }} o
  * @returns {Promise<{ tag, version, commit, rc }>}
  */
-async function promoteRelease({ dir, projectId, commit, version = '', tagCommit, date = null, history = null, taken = null }) {
+async function promoteRelease({ dir, projectId, commit, version = '', tagCommit, date = null, history = null, taken = null, commits = [] }) {
   const h = history || readReleases(dir, projectId);
   const cand = objects(h.candidates).find((c) => commit && c.commit === commit);
   if (!cand) throw new Error(`The commit ${String(commit || '(none)').slice(0, 8)} has no release candidate (rc): only a merge built as an rc can be promoted. Refresh the Releases screen and promote a listed candidate.`);
   const last = lastRelease(h);
   if (superseded(cand, last)) throw new Error(`The release candidate ${cand.tag} is superseded by the release ${last.tag || last.version}: its version is out already. Nothing was tagged.`);
-  const v = stableVersion({ history: h, version, upTo: cand.date }).version;
+  const { version: v, bump } = stableVersion({ history: h, version, upTo: cand.date, commits });
+  if (!String(v || '').trim() && bump === 'none') throw new Error(`Nothing to release: only docs, tests, chores or CI since ${last?.tag || last?.version || 'the last release'}. Give a version to promote ${cand.tag} anyway. Nothing was tagged.`);
   const tag = tagName(`v${String(v).replace(/^v/i, '')}`);
+  // a version made only of the "v" prefix is no version
+  if (tag === 'v') throw new Error('A promotion needs a stable version (e.g. 1.3.0). Nothing was tagged.');
   if (!tag) throw new Error('A promotion needs a stable version (e.g. 1.3.0).');
   const semver = releaseSemver(tag);
   if (h.releases.some((r) => r.tag === tag || (!r.product && semver && semverOf(r) === semver))) throw new Error(`The stable release ${tag} already exists: choose another version. Nothing was tagged.`);
@@ -598,6 +606,25 @@ function commitLabels(message) {
   return parsed?.type ? [`type:${parsed.type}`, ...(parsed.breaking ? ['breaking'] : [])] : [];
 }
 
+// #280: how strong an intent commitLabels gives (breaking > feat > fix > perf > the other types > none): an issue
+// closed by a `feat:` and then by a round's `fix:` keeps its feat
+const INTENT_RANK = { 'type:feat': 3, 'type:fix': 2, 'type:perf': 1 };
+const intentRank = (labels) => (labels.includes('breaking') ? 4 : labels.length ? INTENT_RANK[labels[0]] || 0.5 : 0);
+
+// #280: what the commits since `tag` on `base` (a branch or a commit) and the pending changesets of the main
+// product say, for the version suggestion (packages/shared/release-version.js): { commits: [{ sha, subject,
+// body, issues }], changesets: [{ file, text }] }; empty without a folder or a tag, or when git cannot tell.
+async function intentSince(folder, tag, base = 'HEAD') {
+  if (!folder || !tag) return { commits: [], changesets: [] };
+  const commits = await closingCommits(folder, ['--no-merges', `refs/tags/${tag}..${base || 'HEAD'}`], { withMessage: true }).catch(() => []);
+  let changesets = [];
+  try { changesets = productChangesets(folder, mainProduct(readManifest(folder).products)) || []; } catch { /* no manifest: no changesets */ }
+  return {
+    commits: commits.map((c) => ({ sha: c.sha, subject: c.subject, body: String(c.message || '').split('\n').slice(1).join('\n').trim(), issues: c.issues })),
+    changesets,
+  };
+}
+
 // What the product's release holds: its last tag (`previous_version`, '' without one), the issues its
 // commits since then close (`issues`; #224 `merged`: each with its title, the commit's subject without
 // its "(#n)", #280 and its `labels` from the commit's type), those with no changeset (`missing_changesets`), the pending changesets of its packages
@@ -611,7 +638,9 @@ async function sinceLastRelease(dir, product, version) {
   const labels = new Map();
   for (const c of commits) for (const n of c.issues) {
     if (!titles.has(n)) titles.set(n, commitTitle(c.subject));
-    if (!labels.has(n)) labels.set(n, commitLabels(c.message || c.subject));
+    // the strongest intent among the commits that close it, not the newest one's
+    const own = commitLabels(c.message || c.subject);
+    if (!labels.has(n) || intentRank(own) > intentRank(labels.get(n))) labels.set(n, own);
   }
   const issues = [...titles.keys()].sort((a, b) => a - b);
   const changesets = productChangesets(dir, product);
@@ -806,6 +835,7 @@ module.exports = {
   historyError,
   historyText,
   holdCandidate,
+  intentSince,
   issuesSinceStable,
   lastRelease,
   mainProduct,

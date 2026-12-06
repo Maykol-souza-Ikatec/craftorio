@@ -287,8 +287,11 @@ module.exports = (ctx) => {
     const code = project.folder ? await readCodeBetweenTags(project.folder, shipped, git) : {};
     // the commits on the base since the newest shipped tag: none (and no issue) means nothing to release
     const last = shipped.find((r) => r.tag && (!r.status || r.status === 'shipped') && !r.prerelease);
-    const ahead = last ? await readCommitsSinceTag(project.folder, last.tag, project.runDefaults?.base_branch || 'main', git) : null;
-    const overview = buildOverview({ list, project, roadmap: roadmaps.readRoadmap(ctx.ws.backlog, project.id), code, now: Date.now(), ahead });
+    const base = project.runDefaults?.base_branch || 'main';
+    const ahead = last ? await readCommitsSinceTag(project.folder, last.tag, base, git) : null;
+    // #280: the commits' prefixes and the pending changesets since that tag, for the version suggestion
+    const intent = last ? await releases.intentSince(project.folder, last.tag, base) : null;
+    const overview = buildOverview({ list, project, roadmap: roadmaps.readRoadmap(ctx.ws.backlog, project.id), code, now: Date.now(), ahead, intent });
     // #274: a fork's upstream (no release run here) and a platform that could not be read (the tags still list)
     return { ...overview, upstream: list.upstream || null, importError: list.importError || null, platformLabel: list.platformLabel || null };
   }
@@ -334,9 +337,13 @@ module.exports = (ctx) => {
     const tagCommit = (o) => { tagging = true; return tagOn(o); };
     // #274: the version follows the newest release of any source, and a tag that exists is refused before tagging
     const taken = async (name) => !!(project.folder && await importer.takenTag(project.folder, name, [], git));
+    const history = mergedHistory(project);
+    // #280: the commits since the last stable tag up to the candidate count for its version
+    const lastTag = releases.lastRelease(history)?.tag;
+    const { commits } = version || !sha ? { commits: [] } : await releases.intentSince(project.folder, lastTag, sha);
     let out;
     try {
-      out = await releases.promoteRelease({ dir: ws.releases, projectId: project.id, commit: sha, version, tagCommit, history: mergedHistory(project), taken });
+      out = await releases.promoteRelease({ dir: ws.releases, projectId: project.id, commit: sha, version, tagCommit, history, taken, commits });
     } catch (e) {
       throw tagging ? e : clientError(e.message);
     }

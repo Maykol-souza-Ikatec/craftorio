@@ -4,7 +4,7 @@
 // through the git(args, cwd) it is given; no files, no clock: the service
 // (packages/engine/service/areas/releases.js `releasesOverview`) reads the project, its releases:list,
 // its roadmap and the code between the tags, and passes `now`.
-//   buildOverview({ list, project, roadmap, code, now }) → what the screen draws (its shape below)
+//   buildOverview({ list, project, roadmap, code, now, ahead, intent }) → what the screen draws (its shape below)
 //     list: releases:list's result; project: projects/<id>.json; roadmap: its roadmap (or null);
 //     code: { [tag]: { commits, files, added, removed, folders } } between each tag and the one before
 //   flowOf(project)        the project's release flow, from its release workflow's variant (the wizard's
@@ -25,7 +25,10 @@
 // What the engine does not keep yet stays empty (null, []) for the screen to say so: the train's
 // departure, a per-merge release going out, the tests of a release candidate.
 
-const { suggestVersion } = require('@craftorio/shared/release-version');
+const {
+  isBreaking,
+  suggestVersion,
+} = require('@craftorio/shared/release-version');
 const { isRelease } = require('@craftorio/shared/roadmap-model');
 const { labelValue, names } = require('../../engine/issue-labels');
 
@@ -41,7 +44,7 @@ const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 /** An issue's kind (breaking | security | enhancement | bug | other), area, complexity and impact, from its labels. */
 function issueFacts(issue) {
   const list = names(issue);
-  const kind = list.some((n) => /^breaking([ -]change)?$/.test(n)) ? 'breaking'
+  const kind = list.some(isBreaking) ? 'breaking'
     : list.includes('security') ? 'security'
       : list.includes('enhancement') ? 'enhancement'
         : list.includes('bug') ? 'bug' : 'other';
@@ -124,15 +127,18 @@ async function readCommitsSinceTag(folder, tag, base, git) {
 }
 const passedTotal = (tests) => (tests ? ['unit', 'e2e'].reduce((a, k) => a + (tests[k]?.passed || 0), 0) : 0);
 
-function versionOf(next, last, named = '') {
-  const s = suggestVersion({ last, issues: next.issues });
+// intent: the commits ({ sha, subject, body, issues }) and pending changesets ({ file, text }) since the last
+// tag (releases.js intentSince, #280): the commits' prefixes count, the changesets win
+/** @param {{ commits?: any[], changesets?: any[] } | null} [intent] */
+function versionOf(next, last, named = '', intent = null) {
+  const s = suggestVersion({ last, issues: next.issues, commits: intent?.commits || [], changesets: intent?.changesets || [] });
   const counts = { breaking: s.counts.breaking, enhancement: s.counts.enhancement, bug: s.counts.bug };
   // #280: the issues whose type (or breaking label) decided the bump, as release-version.js tells
   const decidedBy = BUMPS.includes(s.bump) ? s.reason?.values?.issues || [] : [];
   const alternatives = s.bump && BUMPS.includes(s.bump) ? BUMPS.map((bump) => ({ version: bump === s.bump ? s.version : bumpVersion(last || '', bump), bump })) : [];
   // reason: release-version.js's own, which the page words with ReleaseVersion.reasonText (the button's text too)
   // named: the roadmap cut line's name for this release (the version its Ship tags), which wins over the suggestion
-  return { suggested: s.version, bump: s.bump, last: last || null, named: String(named || '').trim() || null, counts, decidedBy, alternatives, reason: s.reason };
+  return { suggested: s.version, bump: s.bump, last: last || null, named: String(named || '').trim() || null, counts, decidedBy, alternatives, reason: s.reason, ...(s.mismatch ? { mismatch: s.mismatch } : {}) };
 }
 
 // #270: a release run at its Ship gate (an engine without `gate` meant that one when it waited)
@@ -296,9 +302,10 @@ function flowsOf({ list, roadmap, next, shipped, now }) {
 /**
  * What the redesigned Releases screen draws (fronts/build/views/releases/releases.js).
  * ahead: the commits on the base since the newest shipped tag (readCommitsSinceTag), null when unknown.
- * @param {{ list?: any, project?: any, roadmap?: any, code?: Record<string, any>, now?: number, ahead?: number | null }} [o]
+ * intent (#280): { commits, changesets } since that tag (releases.js intentSince), read by the version suggestion.
+ * @param {{ list?: any, project?: any, roadmap?: any, code?: Record<string, any>, now?: number, ahead?: number | null, intent?: { commits?: any[], changesets?: any[] } | null }} [o]
  */
-function buildOverview({ list, project = null, roadmap = null, code = {}, now = Date.now(), ahead = null } = {}) {
+function buildOverview({ list, project = null, roadmap = null, code = {}, now = Date.now(), ahead = null, intent = null } = {}) {
   // every release, newest first; the main product's ones (#46) make the latest, the indicators and the flows
   const all = (list?.releases || []).map((r) => releaseOf(r, code));
   // #274: a pre-release (v2.0.0-beta.1, v0.3.0-build.69) is never the latest while a stable release exists
@@ -311,7 +318,9 @@ function buildOverview({ list, project = null, roadmap = null, code = {}, now = 
   // nothing since the last release (no commit since its tag, no issue, no release run): the screen says so and
   // offers no release to start (owner, 2026-12-04)
   if (next && shipped[0] && ahead === 0 && !next.issues.length && !list?.run) next.nothing = { version: shipped[0].version, tag: shipped[0].tag, date: shipped[0].date };
-  if (next) next.version = versionOf(next, String(shipped[0]?.name || ''), list.next?.version || list.line?.name || '');
+  if (next) next.version = versionOf(next, String(shipped[0]?.name || ''), list.next?.version || list.line?.name || '', intent);
+  // #280: the same intent for the screen's Suggest version button (release-name.js suggest)
+  if (next) next.intent = { commits: intent?.commits || [], changesets: intent?.changesets || [] };
   return {
     projectId: list?.projectId || null,
     flow: flowOf(project),
