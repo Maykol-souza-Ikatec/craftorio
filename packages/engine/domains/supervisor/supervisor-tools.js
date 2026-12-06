@@ -72,7 +72,9 @@ const compactAgents = (agents) => dedupeCapabilities(Object.fromEntries(Object.e
 const compactStep = (step) => Object.fromEntries(Object.entries(step || {}).filter(([k, v]) => !CARD_ONLY.includes(k) && !isDefault(k, v) && !isCardLabel(step, k) && v != null && v !== false && !(Array.isArray(v) && !v.length)));
 // The steps as a map keyed by their id, in the workflow's order (#281: perf.yaml pushed the list over MAX_CHARS
 // again): `"<id>":{…}` instead of `{"id":"<id>",…}`, 7 characters per step. A step without an id keeps its index.
-const compactSteps = (steps) => Object.fromEntries((steps || []).map((s, i) => { const { id, ...rest } = compactStep(s); return [id ?? String(i), rest]; }));
+// An all-digit key reads `#<key>`: a JavaScript object (and JSON.parse) puts integer-like keys first, out of order.
+const stepKey = (id, i) => { const k = id == null ? String(i) : String(id); return /^\d+$/.test(k) ? `#${k}` : k; };
+const compactSteps = (steps) => Object.fromEntries((steps || []).map((s, i) => { const { id, ...rest } = compactStep(s); return [stepKey(id, i), rest]; }));
 // Drops an input's `required: false` and `default: ""` (#277: the issue_type input pushed the list over MAX_CHARS
 // again): an absent field reads the same (packages/engine/engine/run/setup.js checks `def.required`).
 // Nor its `type: string` (#284: deps.yaml pushed the list over MAX_CHARS again): an input with no type reads as a
