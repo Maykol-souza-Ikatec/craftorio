@@ -137,7 +137,9 @@ When('I click {string} on the mockup\'s canvas', async ({ e2e }, text) => {
   const canvas = mockupWindow(e2e).frameLocator('[data-testid="mockup-canvas"]');
   const element = canvas.locator('[data-mid]').filter({ hasText: text }).last();
   await expect(element).toBeVisible({ timeout: LOAD_TIMEOUT });
-  await element.click();
+  // #343 the screen is drawn scaled by a CSS transform: Playwright's hit-target check inside a scaled
+  // iframe reports <body> as intercepting, so the click event is sent to the element itself
+  await element.dispatchEvent('click');
 });
 
 Then('the designer chat shows a selection chip for {string}', async ({ e2e }, text) => {
