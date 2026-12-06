@@ -6,6 +6,33 @@ translation: CHANGELOG.pt-BR.md
 
 Every release of the app, newest first. Items link to their SDLC documents; `#123` links to the issue.
 
+## [1.9.0] - 2026-12-06
+
+> Issues now carry a type and a breaking-change flag, each type runs its own workflow, Craftorio understands how your project releases, and documents can live in a separate or local-only repository.
+
+### Added
+- Mark any issue as a "Breaking change" (#288): when you create it, or when the Product Owner flags it at triage. The Backlog and roadmap show a breaking badge. The feature, fix, refactor, deps and CI workflows then write migration notes (with deprecations and docs), commit with `!` and a `BREAKING CHANGE:` footer, and always stop at a human gate that shows the notes before merging. The release suggestion becomes a major version.
+- A new CI workflow changes your pipeline and release process through a pull request that is proven on the platform (#285). The developer edits the pipeline (or applies a release-flow template: milestone, per merge, train, release candidates + stable), validates it locally and lists the secrets you need to add. The pull request's checks run in the PR monitor, and red results go back with the job log. You approve a before/after of the release process before the merge. "Change to release candidates" on the Releases screen starts it, and the project's release flow updates once the pull request is merged.
+- Documents can now live only on this machine (#304). Project Settings › Documents and the project wizard offer **Local only**: a git folder in the workspace that is never pushed. The wizard asks where the documents live (this repository, another repository or local only) when you create or import a project. sdlc-release writes `deploy.md` in the documents' location, and moves an initiative to `stage: released` with its version once the release holds its last issue. It pushes the documents repository when the project's documents push is on. Craftorio does not create a new documents repository yet: that choice is refused, with what to do instead.
+- Issues carry their intent (#277). A `type:<t>` label (feat, fix, perf, refactor, style, test, docs, build, ci, chore, revert) is picked in New issue (with a suggestion from the title), proposed with its reason by the Product Owner at triage (you confirm or change it on the draft before Create), and picked on an Inbox card (its issues are filed with it). It is created on GitHub when missing as the issue is filed, and read from the legacy `bug` / `enhancement` labels and GitHub's native issue type. It shows as a chip on Backlog rows, roadmap items and the issue's detail.
+- Each issue type runs its default workflow (#278). The map covers the 11 types (docs → write-doc, build → deps, test, perf, ci, revert…), taken from the project's choice, then `kinds` in `.craftorio/project.yaml`, then the bundled default. If a type's workflow is not installed, the issue runs Feature (Fix for revert) and its roadmap item says so. Project Settings lists every type with its workflow, and you can edit it. Projects without type labels behave as before.
+- Craftorio reads how an imported project releases (#286): its tags, CI release jobs, changesets, semantic-release or release-please, changelog and checksums. The import sets the project's release flow from what it finds, and the wizard's analysis step shows the process found (still editable). The Releases screen's "Release process" card lists gaps and risks (no tag-triggered build, no changelog, versions out of sync, release candidates published as latest), each with Apply, which files the suggested change as a ci issue. Nothing changes until you apply, and it works offline from the files.
+- Choose a workflow per issue type (#291). Project Settings › Workflows lists the 11 issue types with their workflow (badged default, adjusted, from the repository, or coming soon with the workflow that runs instead), mode and proof, with filters and "Restore defaults". Step 3 of the project wizard shows the same grid, pre-filled with the defaults and the analysis's adjustments (with their reason). Each choice is saved as the type's entry in the project's `workflowKinds`, which is what the engine runs.
+- The Workflows screen groups workflows by intent (#289). Code & Build comes first, with one card per issue type (its workflow, what it proves, steps, mode, Default / Adjusted), the filters All / Adjusted / Not installed and an "Import a workflow" card. Ship & Maintain follows (release, security, test backfill, sync fork), then Planning & Design beside Monitor & Improve. The AI Arena stays in the sidebar only.
+
+### Changed
+- The perf workflow measures before and after, and gates on the target (#281).
+- The build/deps workflow updates a dependency or tool and proves it on every platform (#284).
+- The revert workflow undoes a merged change, proves the regression is gone and reopens the issue (#287).
+- Runs record their work in the project's documents repository, and a project setting lets the app push it (#290).
+- Documents in a separate repository (phase 4): `docs/work` and the old portal are removed from the product repository (#305).
+- The documents' location is stored in `.craftorio/project.yaml`, and the Documents screen offers to add a missing documents repository (#308).
+
+### Fixed
+- The Product Owner's recommendation names Test backfill by its own title again, instead of "Test, backfill" (a variant of the bundled Test workflow) (#286).
+- Releases now read the intent (#280). The suggested version comes from the issues' types and the commits' prefixes since the last release (breaking → major, feat → minor, fix/perf → patch, others no bump), and the reason names the issues that decided it. Changesets still win, with a mismatch pointed out. Release notes group by type (Breaking changes, Features, Fixes, Performance, Other) in en and pt-BR, so work merged without a changeset still reaches them.
+- Terminals (#275): a live, CLI or resumed-CLI terminal with no session id, and a log terminal with no log path, are now refused with an error naming what is missing, instead of building a lookup or a path from `undefined`. The terminal buttons show an inline message without asking the engine. The test whisper stand-in no longer writes `undefined.txt` in the current folder when a bare `node --test` runs it without arguments.
+
 ## [1.8.1] - 2026-12-04
 
 > The Releases screen now warns you when your local main is behind origin, so you don't run release checks on outdated code.
