@@ -80,7 +80,10 @@ const compactStep = (s) => {
 // again): `"<id>":{…}` instead of `{"id":"<id>",…}`, 7 characters per step. A step without an id keeps its index.
 // An all-digit key reads `#<key>`: a JavaScript object (and JSON.parse) puts integer-like keys first, out of order.
 const stepKey = (id, i) => { const k = id == null ? String(i) : String(id); return /^\d+$/.test(k) ? `#${k}` : k; };
-const compactSteps = (steps) => Object.fromEntries((steps || []).map((s, i) => { const { id, ...rest } = compactStep(s); return [stepKey(id, i), rest]; }));
+// A human gate's type reads `gate` (#283 and #285 merged pushed the list over MAX_CHARS again: 111 steps of the
+// bundled workflows are `human_approval`); read_workflow has the YAML's own word.
+const shortType = (step) => (step.type === 'human_approval' ? { ...step, type: 'gate' } : step);
+const compactSteps = (steps) => Object.fromEntries((steps || []).map((s, i) => { const { id, ...rest } = shortType(compactStep(s)); return [stepKey(id, i), rest]; }));
 // Drops an input's `required: false` and `default: ""` (#277: the issue_type input pushed the list over MAX_CHARS
 // again): an absent field reads the same (packages/engine/engine/run/setup.js checks `def.required`).
 // Nor its `type: string` (#284: deps.yaml pushed the list over MAX_CHARS again): an input with no type reads as a
@@ -88,7 +91,10 @@ const compactSteps = (steps) => Object.fromEntries((steps || []).map((s, i) => {
 // Nor its `default: []` and `default: false` (#285: ci.yaml and revert.yaml together pushed the list over MAX_CHARS
 // again): like `default: ""`, an empty list or a no reads the same as no default.
 const EMPTY_DEFAULT = (x) => x === '' || x === false || (Array.isArray(x) && !x.length);
-const compactInputs = (inputs) => Object.fromEntries(Object.entries(inputs || {}).map(([k, v]) => [k, Object.fromEntries(Object.entries(v).filter(([f, x]) => !(f === 'required' && x === false) && !(f === 'default' && EMPTY_DEFAULT(x)) && !(f === 'type' && x === 'string')))]));
+// Nor a `type` its default already says (#283 and #285 merged pushed the list over MAX_CHARS again): `type: integer`
+// with an integer default, `type: boolean` with a boolean one.
+const TYPED_BY_DEFAULT = (v, x) => (x === 'integer' && Number.isInteger(v.default)) || (x === 'boolean' && typeof v.default === 'boolean');
+const compactInputs = (inputs) => Object.fromEntries(Object.entries(inputs || {}).map(([k, v]) => [k, Object.fromEntries(Object.entries(v).filter(([f, x]) => !(f === 'required' && x === false) && !(f === 'default' && EMPTY_DEFAULT(x)) && !(f === 'type' && (x === 'string' || TYPED_BY_DEFAULT(v, x)))))]));
 
 // Nor an output's `type: string` (#287: revert.yaml pushed the list over MAX_CHARS again): as for the inputs, an
 // output with no type reads as a string.

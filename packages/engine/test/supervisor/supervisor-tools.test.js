@@ -319,3 +319,17 @@ test('describeTools: the MCP tool list has a name, a description and an inputSch
   assert.deepEqual(described, [{ name: 't', description: 'd', inputSchema: { type: 'object' } }]);
   assert.ok(!('run' in described[0]));
 });
+
+test('list_workflows drops an input type its default already says (integer, boolean), keeps the others', async (t) => {
+  const { ctx } = makeCtx(t);
+  const list = JSON.parse((await callTool(supervisorTools(ctx), 'list_workflows', {})).text);
+  const inputs = list.flatMap((w) => Object.values(w.inputs || {}));
+  assert.ok(!inputs.some((i) => (i.type === 'integer' && Number.isInteger(i.default)) || (i.type === 'boolean' && typeof i.default === 'boolean')));
+  assert.ok(inputs.some((i) => Number.isInteger(i.default) && !('type' in i)));
+});
+
+test('list_workflows gives a human_approval step as type gate', async () => {
+  const [w] = await listed([{ file: 'w.yaml', name: 'w', steps: [{ id: 'ok', type: 'human_approval', next: ['end'] }, { id: 'work', agent: 'a', next: ['ok'] }] }]);
+  assert.equal(w.steps.ok.type, 'gate');
+  assert.equal(w.steps.work.type, undefined);
+});
