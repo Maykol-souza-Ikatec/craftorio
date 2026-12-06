@@ -27,14 +27,17 @@ Feature: Assigned issues go to the roadmap, the Backlog has no queue of its own
 
   # #278: an issue's type picks the workflow the Assign dialog opens on (the demo project sets none and has no
   # manifest, so the bundled defaults: docs → write-doc, installed); the owner can still change it for that item.
-  # perf's bundled workflow (perf) is not installed, so its issue goes on Feature and its roadmap item says which and
-  # why. The "Plan me" issues have no type label: they open on Feature as before. Nothing is started (no Run now).
+  # perf's workflow ships since #281, so the scenario removes perf.yaml from the workspace first: its issue then goes on
+  # Feature and its roadmap item says which and why. The "Plan me" issues have no type label: they open on Feature as
+  # before. Nothing is started (no Run now).
   # Budget (e2e-suites.json, build/roadmap-board): stepDefinitions raised 113 -> 117 for #278: +3 new phrases (typed
   # issues in the backlog, choosing a workflow in the Assign dialog, the item's fallback note: no existing phrase says
   # them) and +1 existing definition this suite did not use yet (the Workflow band names the workflow). Scenarios stay 13.
+  # 117 -> 118 for #281: +1 new phrase (a workflow not installed in the workspace: no existing phrase removes one).
   @issue-605 @issue-446 @issue-278
   Scenario: The Backlog shows no queue bar or Queue alert; assigning issues without Run now plans a new last stage, starts nothing, and the Roadmap offers no "Move into the roadmap"
     Given the app is open
+    And the workflow "perf" is not installed in the workspace
     And the backlog has the open issues "Plan me: a dark theme" and "Plan me: export to PDF"
     And the backlog has the open issue "Document the export API" of type "docs" and the open issue "Speed up the board" of type "perf"
     When I open "Backlog" in the sidebar

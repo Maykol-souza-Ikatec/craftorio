@@ -16,11 +16,22 @@
 //   data-status; data-testid="run-chip" (exists) on an item once a run started for it.
 // - the plain queue's bar data-testid="queue-bar" and the alerts data-testid="page-alert" (exist).
 
+const fs = require('fs');
+const path = require('path');
 const { expect } = require('@playwright/test');
-const { When, Then } = require('../../../../features/steps/fixtures');
+const { Given, When, Then } = require('../../../../features/steps/fixtures');
 const workflows = require('../../../../features/support/workflows');
 
 const LOAD_TIMEOUT = 30000;
+
+// #278/#281: every issue type's workflow ships with the app now (perf.yaml since #281), so a type whose workflow is
+// not installed is one the owner removed from the scratch workspace's workflows/ (the seed never copies a deleted
+// default back, packages/engine/domains/seed/seed.js); the Assign dialog lists the workflows when it opens
+Given('the workflow {string} is not installed in the workspace', async ({ e2e }, name) => {
+  const file = path.join(e2e.scratch, 'workspace', 'workflows', `${name}.yaml`);
+  fs.rmSync(file, { force: true });
+  expect(fs.existsSync(file), `${name}.yaml removed from the workspace`).toBe(false);
+});
 
 const assignDialog = (page) => page.getByTestId('assign-modal');
 const runNow = (page) => {
