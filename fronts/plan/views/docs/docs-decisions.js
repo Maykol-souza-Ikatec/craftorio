@@ -175,8 +175,8 @@
   }
 
   // ---- the page ---------------------------------------------------------------------------------------
-  /** @param {Decision} d @param {Answers} answers @param {string | null} focus */
-  function cardHtml(d, answers, focus) {
+  /** @param {Decision} d @param {Answers} answers @param {string | null} focus @param {number} total */
+  function cardHtml(d, answers, focus, total) {
     const a = answers?.[d.id];
     const chosen = a && Number.isInteger(a.option) ? Number(a.option) : null;
     const isOther = !!a && chosen === null && typeof a.other === 'string';
@@ -189,11 +189,15 @@
     const field = isOther ? `
         <label class="docs-decision-other-field"><span class="muted small">${t('docs.decision_other_label')}</span>
           <textarea rows="2" class="docs-decision-other-text" data-testid="docs-decision-other-text" data-docs-decision="${id}" placeholder="${esc(t('docs.decision_other_placeholder'))}">${esc(a?.other || '')}</textarea></label>` : '';
+    const answered = valid(d, answers);
+    // the frame's decided note: an answer is kept here until "Record N decisions" sends it to the writer
+    const status = answered ? `
+        <p class="docs-decision-status" data-testid="docs-decision-status"><span class="docs-decision-dot" aria-hidden="true"></span>${esc(t('docs.decision_staged', { label: t('docs.decisions_record', { count: total }) }))}</p>` : '';
     return `
-      <article class="docs-decision-card" data-testid="docs-decision-card" data-docs-decision="${id}"${valid(d, answers) ? ' data-answered="true"' : ''}${focus === d.id ? ' aria-current="true"' : ''} aria-labelledby="${qid}">
+      <article class="docs-decision-card" data-testid="docs-decision-card" data-docs-decision="${id}"${answered ? ' data-answered="true"' : ''}${focus === d.id ? ' aria-current="true"' : ''} aria-labelledby="${qid}">
         <p id="${qid}" class="docs-decision-question"><span class="mono docs-decision-id">${id}</span> ${esc(d.question)}</p>
         <div class="docs-decision-options" role="group" aria-labelledby="${qid}">${d.options.map(option).join('')}${other}${field}
-        </div>
+        </div>${status}
       </article>`;
   }
 
@@ -204,10 +208,9 @@
       <section class="docs-decisions" data-testid="docs-decisions" aria-labelledby="docs-decisions-title">
         <div class="docs-decisions-head">
           <b id="docs-decisions-title" class="docs-decisions-title">${t('docs.decisions_title')}</b>
-          <span class="spacer"></span>
           <button type="button" class="btn sm" data-testid="docs-decisions-accept-all" data-docs-decisions-accept-all title="${esc(t('docs.decisions_accept_all_help'))}">${t('docs.decisions_accept_all')}</button>
         </div>
-        ${decisions.map((d) => cardHtml(d, answers, focus)).join('')}
+        ${decisions.map((d) => cardHtml(d, answers, focus, decisions.length)).join('')}
         <p class="muted small docs-decisions-help">${t('docs.decisions_help')}</p>
       </section>`; // i18n-ignore
   }

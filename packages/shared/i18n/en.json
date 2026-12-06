@@ -2690,6 +2690,7 @@
   "docs.decision_other_label": "Write your answer for this decision",
   "docs.decision_other_placeholder": "Your answer",
   "docs.decision_recommended": "Recommended",
+  "docs.decision_staged": "Not in the document yet. It goes in when you click \"{label}\".",
   "docs.decisions_accept_all": "Accept all recommendations",
   "docs.decisions_accept_all_help": "Marks each open decision with its recommended option; nothing is recorded yet",
   "docs.decisions_help": "Choosing an option keeps the answer and takes you to the next decision. The writer records them all at once with \"Record decisions\".",

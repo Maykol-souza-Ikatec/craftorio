@@ -2690,6 +2690,7 @@
   "docs.decision_other_label": "Escreva a sua resposta para esta decisão",
   "docs.decision_other_placeholder": "A sua resposta",
   "docs.decision_recommended": "Recomendado",
+  "docs.decision_staged": "Ainda não está no documento. Entra quando você clicar em \"{label}\".",
   "docs.decisions_accept_all": "Aceitar todas as recomendações",
   "docs.decisions_accept_all_help": "Marca cada decisão em aberto com a opção recomendada; nada é gravado ainda",
   "docs.decisions_help": "Escolher uma opção guarda a resposta e leva você à próxima decisão. O writer grava todas de uma vez em \"Gravar decisões\".",
