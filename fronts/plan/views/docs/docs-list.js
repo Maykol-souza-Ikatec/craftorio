@@ -35,10 +35,12 @@
   const docFile = (doc) => SDLC[stepOfDoc(doc)]?.file || `${doc}.md`;
   // the status past the SDLC gate (DocModel.ACCEPTED), read when drawn: the module may load later
   const acceptedStatus = (doc) => window.DocModel?.ACCEPTED?.[doc];
+  // #263 a document past its SDLC gate (a spec's `signed-off` spelling too): DocModel's one rule, read when called
+  const isAcceptedStatus = (doc, status) => !!window.DocModel?.isAcceptedStatus?.(doc, status);
   // a spec's front matter writes its status `signed off` or `signed-off`
-  const signedOff = (status) => String(status || '').replace(/-/g, ' ') === acceptedStatus('spec');
-  // #263 a document past its SDLC gate (a spec's `signed-off` spelling too)
-  const isAcceptedStatus = (doc, status) => status === acceptedStatus(doc) || signedOff(status);
+  const signedOff = (status) => isAcceptedStatus('spec', status);
+  // #319 the events that end a write-doc run (the editor and the New item composer both follow them)
+  const RUN_ENDED = ['workflow.finished', 'run.finished', 'run.failed', 'run.cancelled'];
   // #263 the run in progress that writes the item's `doc` (docs:list's runId/runDoc), else null
   const runOf = (it, doc) => (it?.runId && it.runDoc === doc ? it.runId : null);
 
@@ -85,15 +87,9 @@
     return `<a class="docs-item-issue small" data-testid="docs-item-issue-link"${href ? ` href="${esc(href)}" target="_blank" rel="noopener"` : ''} title="${esc(ref.text)}">${esc(label)}</a>`;
   }
 
-  // #12 the platform states docs:list adds from the Backlog's synced issues (issueState, epicState), unknown: open
-  const closed = (state) => state === 'closed';
-  // its epic is closed: the epic it names, else its issue (an item's own issue is its epic, "#625")
-  const epicClosed = (it) => {
-    const ref = issueOf(it);
-    return !!ref && closed(ref.epic ? it.epicState : it.issueState);
-  };
-  // #12 a built plan whose test passed, or a closed epic: the item is done
-  const isDone = (it) => epicClosed(it) || (it.docs.some((d) => d.doc === 'plan' && d.status === 'built') && it.docs.some((d) => d.doc === 'test' && d.status === 'passed'));
+  // #12 a built plan whose test passed, or a closed epic (docs:list's issueState/epicState): DocModel.isDone, the
+  // same rule as the card's state
+  const isDone = (it) => !!window.DocModel?.isDone?.(it);
 
   // ---- #319 the item cards (frozen mockup documentos-proposta@2026-12-06) -----------------------------------
   // the five stages of the track (DocModel.itemState's), each with its name and a status said in words too
@@ -101,6 +97,7 @@
   const STATUS_WORD = { done: 'docs.legend_done', running: 'docs.legend_running', waiting: 'docs.legend_waiting', failed: 'docs.legend_failed', skipped: 'docs.legend_skipped', pending: 'docs.status_pending' };
   const LEGEND = ['done', 'running', 'waiting', 'failed', 'skipped'];
   const FILTERS = ['all', 'you', 'running', 'done', 'stopped'];
+  const GATE_ACTIONS = ['accept', 'back', 'back-to-edit', 'send-review', 'signoff'];
   const stateKey = (state) => String(state || '').replace(/-/g, '_');
   const number = (n) => Number(n).toLocaleString(uiLocale());
 
@@ -172,7 +169,9 @@
       const primary = i === 0 && (s.waitsForOwner || s.state === 'building');
       const off = id === 'archive' || (id === 'open-site' && !it.release?.url);
       const testid = id === 'write-plan' ? 'docs-write-plan' : `docs-action-${id}`;
-      return `<button type="button" class="btn sm${primary ? ' primary' : ''}" data-testid="${testid}" data-action="${id}" data-item="${esc(it.item)}"${off ? ` disabled title="${esc(t('docs.later_phase'))}"` : ''}>${label}</button>`;
+      // a gate's answer opens the document at its gate, the owner confirms there (the tooltip says so)
+      const hint = off ? ` disabled title="${esc(t('docs.later_phase'))}"` : GATE_ACTIONS.includes(id) ? ` title="${esc(t('docs.action_opens_gate'))}"` : '';
+      return `<button type="button" class="btn sm${primary ? ' primary' : ''}" data-testid="${testid}" data-action="${id}" data-item="${esc(it.item)}"${hint}>${label}</button>`;
     }).join('');
   }
 
@@ -332,12 +331,16 @@
     }
     document.querySelector('#docs-list')?.classList.toggle('hidden', view !== 'items');
     document.querySelector('#docs-intents')?.classList.toggle('hidden', view !== 'intents');
+    // #319 the filters and the legend belong to the Items' cards
+    document.querySelector('#docs-list-tools')?.classList.toggle('hidden', view !== 'items');
   }
 
   window.DocsList = {
+    RUN_ENDED,
     SDLC,
     STAGE_STEP,
     acceptedStatus,
+    actionDoc,
     applyView,
     bindSort,
     cardHtml,

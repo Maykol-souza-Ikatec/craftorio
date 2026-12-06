@@ -2731,7 +2731,7 @@
   "docs.language": "Idioma",
   "docs.last_stage": "Último estágio: não há mais nada a escrever para este item aqui.",
   "docs.later_phase": "Vem numa fase seguinte",
-  "docs.lead": "Cada item vai da ideia à entrega: intent, spec, plano, construção e release. Você aprova cada etapa; os documentos ficam em docs/work/.",
+  "docs.lead": "Cada item vai da ideia à entrega: intent, spec, plano, construção e release. Você aprova cada etapa; os documentos ficam em {folder}/.",
   "docs.legend_done": "feito",
   "docs.legend_failed": "falhou",
   "docs.legend_running": "agentes trabalhando",

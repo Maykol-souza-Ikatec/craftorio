@@ -108,13 +108,16 @@
     // #308 a missing documents repository: its notice and no New item, never docs/work/
     const notice = DocsAddRepo.notice(docs.projectId, docs.location, project?.name);
     // #319 the filters with their counts and the track's legend, above the cards (none with the notice)
+    $('#docs-lead').textContent = t('docs.lead', { folder: docs.location?.folder || 'docs/work' }); // #259/#302 where they live
     const tools = $('#docs-list-tools');
     if (tools) tools.innerHTML = notice || !docs.projectId || !docs.items.length ? '' : DocsList.filtersHtml(window.DocModel.filterCounts(docs.items), docs.filter) + DocsList.legendHtml();
     $('#docs-list').innerHTML = notice || DocsList.itemsHtml(docs.items, docs.projectId, project, docs.sort, { filter: docs.filter, pinned: window.DocsNewItem?.pinned?.() });
   }
 
-  // #319 a card's action (data-action): the documents' open in the editor, the build's on their own screens
+  // #319 a card's action (data-action): the documents' open in the editor (a gate's answer focused there: the owner
+  // confirms it, never the card), the build's on their own screens
   const VIEW_OF = { merge: 'pulls', 'view-pr': 'pulls', roadmap: 'roadmap', 'view-issues': 'backlog', 'create-release': 'releases' };
+  const GATE_OF = { accept: 'accept', signoff: 'accept', back: 'revise', 'back-to-edit': 'revise', 'send-review': 'send_to_review' };
   function onAction(id, item) {
     const it = docs.items.find((i) => i.item === item);
     if (!it) return undefined;
@@ -125,8 +128,8 @@
     const run = ['open-run', 'answer', 'retry', 'view-error'].includes(id) ? it.build?.runId : id === 'resume' ? it.runId : null;
     if (run) return window.showRun(run);
     // the rest opens the document the item's run writes, else its latest one (at its gate when it has one)
-    const doc = (it.runId && it.runDoc) || it.docs[it.docs.length - 1]?.doc || 'intent';
-    return openDoc(item, doc, DocsList.runOf(it, doc));
+    const doc = DocsList.actionDoc(it);
+    return openDoc(item, doc, DocsList.runOf(it, doc)).then(() => GATE_OF[id] && document.querySelector(`[data-docs-gate="${GATE_OF[id]}"]`)?.focus?.());
   }
 
   function onListClick(e) {
@@ -838,7 +841,7 @@
     } else if (ev.type === 'approval.resolved') {
       if (o.gate?.approval_id === ev.approval_id) o.gate = null;
       renderGate();
-    } else if (['workflow.finished', 'run.finished', 'run.failed', 'run.cancelled'].includes(ev.type)) {
+    } else if (DocsList.RUN_ENDED.includes(ev.type)) {
       DocsPrimary.forgetRun(o, docs.items); // #263 and the list read again
       o.gate = null;
       await refresh();
@@ -918,7 +921,7 @@
             <div class="page-head">
               <div>
                 <h1>${t('docs.documents')}</h1>
-                <p class="muted docs-lead">${t('docs.lead')}</p>
+                <p id="docs-lead" class="muted docs-lead">${t('docs.lead', { folder: 'docs/work' })}</p>
               </div>
             </div>
             <section id="docs-new-item" class="docs-new-item" data-testid="docs-new-item" data-moment="idea" aria-labelledby="docs-new-heading"></section>
@@ -965,7 +968,7 @@
         },
         changed: () => refresh(),
         open: (item, doc, runId) => openDoc(item, doc, runId),
-        folder: () => itemFolder(docs.items[0], '').replace(/[^/]*\/$/, '') || 'docs/work',
+        folder: () => docs.location?.folder || 'docs/work', // #259/#302 where the project's documents live
         items: () => docs.items,
       });
       $('#docs-intents').onclick = (e) => { const row = e.target.closest('[data-docs-intent]'); if (row) openIntent(row.dataset.docsIntent); };

@@ -12,6 +12,8 @@
 //   waitsForOwner: the next step is the owner's (filter `you`); filter: you | running | done | stopped | null;
 //   actions: the state's action ids, the primary first (the renderer names them, docs.action_<id>).
 // - filterCounts(items) → { all, you, running, done, stopped } (an item of unknown state counts in `all` only).
+// - isAcceptedStatus(doc, status), epicClosed(item), isDone(item): the one rule of "past its gate" and "done" (#12,
+//   #263), read by the cards' Done badge and order and the editor's primary action (docs-list.js, docs-primary.js).
 // Merged into DocModel (doc-model.js), which hands itself in with withModel(DocModel); ACCEPTED and issueRef are read
 // from it when called. Browser: window.DocItemState; Node: module.exports.
 (function (root) {
@@ -23,11 +25,10 @@
   let bound = null; // DocModel, handed in by withModel
   const model = () => bound || root.DocModel;
 
-  // a document past its SDLC gate (a spec's `signed-off` spelling, a built plan too)
-  const accepted = (doc) => {
-    const status = String(doc?.status || '').replace(/-/g, ' ');
-    return status === model().ACCEPTED[doc?.doc] || (doc?.doc === 'plan' && status === 'built');
-  };
+  // #263 a status past `doc`'s SDLC gate (DocModel.ACCEPTED; a spec's `signed-off` spelling too)
+  const isAcceptedStatus = (doc, status) => String(status || '').replace(/-/g, ' ') === model().ACCEPTED[doc];
+  // a document past its SDLC gate, a built plan too
+  const accepted = (doc) => isAcceptedStatus(doc?.doc, doc?.status) || (doc?.doc === 'plan' && doc?.status === 'built');
   const stage = (status, key, sub) => ({ status, ...(key ? { key } : {}), ...(sub !== undefined && sub !== null && sub !== '' ? { sub: String(sub) } : {}) });
 
   // the five stages: before `at` done (a document never written: skipped), `at` itself `current`, after it pending;
@@ -53,11 +54,13 @@
   const docOf = (it, d) => (Array.isArray(it?.docs) ? it.docs : []).find((x) => x.doc === d) || null;
   const result = (state, stages, filter, actions) => ({ state, stages, waitsForOwner: filter === 'you', filter, actions });
 
-  // #12 the item's issues all closed / its epic closed (docs:list's issueState, epicState from the synced Backlog)
-  const refOf = (it) => (it.issue ? model().issueRef?.(it.issue) || null : null);
+  // #12 the item's epic closed (docs:list's issueState, epicState from the synced Backlog): the epic it names, else
+  // its issue (an item's own issue is its epic, "#625")
+  const refOf = (it) => (it?.issue ? model().issueRef?.(it.issue) || null : null);
   const closed = (s) => s === 'closed';
-  const issuesClosed = (it) => { const ref = refOf(it); return !!ref && closed(it.issueState) && (!ref.epic || closed(it.epicState)); };
   const epicClosed = (it) => { const ref = refOf(it); return !!ref && closed(ref.epic ? it.epicState : it.issueState); };
+  // #12 done: the epic closed, or the plan built and its test passed (the Documents card's Done badge and order too)
+  const isDone = (it) => epicClosed(it) || (docOf(it, 'plan')?.status === 'built' && docOf(it, 'test')?.status === 'passed');
 
   // released, then its PR, then its build run
   function fromDelivery(it) {
@@ -98,9 +101,8 @@
   // documents only (no run, or a run whose status is not given): what the front matter says
   function fromDocs(it) {
     const [intent, spec, plan] = DOCS.map((d) => docOf(it, d));
-    // #12 done: the epic closed, or the plan built and its test passed; built only: in test, not done yet
-    const tested = docOf(it, 'test')?.status === 'passed';
-    if (epicClosed(it) || (plan?.status === 'built' && tested)) return result('done', track(it, 4, stage('pending'), { build: stage('done') }), 'done', ['view-docs']);
+    // #12 done (isDone); built only: in test, not done yet
+    if (isDone(it)) return result('done', track(it, 4, stage('pending'), { build: stage('done') }), 'done', ['view-docs']);
     if (plan?.status === 'built') return result('built', track(it, 4, stage('pending', 'in_test'), { build: stage('done') }), 'running', ['view-docs']);
     if (plan && accepted(plan)) {
       const issues = Array.isArray(it.issues) ? it.issues : [];
@@ -112,8 +114,7 @@
     const draft = (at) => result('draft-ready', track(it, at, stage('waiting', 'draft_ready')), 'you', ['edit']);
     if (plan) return draft(2);
     if (spec && accepted(spec)) {
-      const actions = [...(issuesClosed(it) ? [] : ['write-plan']), ...(refOf(it) ? [] : ['create-issues'])];
-      return result('spec-signed-off', track(it, 2, stage('waiting', 'to_write')), 'you', actions.length ? actions : ['view-docs']);
+      return result('spec-signed-off', track(it, 2, stage('waiting', 'to_write')), 'you', ['write-plan', ...(refOf(it) ? [] : ['create-issues'])]);
     }
     if (spec) return draft(1);
     if (intent && accepted(intent)) return result('intent-accepted', track(it, 1, stage('waiting', 'to_write')), 'you', ['write-spec']);
@@ -140,7 +141,13 @@
   // DocModel hands itself in (no require back to doc-model.js: no cycle) and gets the functions to merge
   function withModel(m) {
     bound = m;
-    return { filterCounts, itemState };
+    return {
+      epicClosed,
+      filterCounts,
+      isAcceptedStatus,
+      isDone,
+      itemState,
+    };
   }
 
   const api = { withModel };

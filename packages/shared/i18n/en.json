@@ -2731,7 +2731,7 @@
   "docs.language": "Language",
   "docs.last_stage": "Last stage: nothing is left to write for this item here.",
   "docs.later_phase": "Comes in a later phase",
-  "docs.lead": "Each item goes from the idea to the release: intent, spec, plan, build and release. You approve each stage; the documents live in docs/work/.",
+  "docs.lead": "Each item goes from the idea to the release: intent, spec, plan, build and release. You approve each stage; the documents live in {folder}/.",
   "docs.legend_done": "done",
   "docs.legend_failed": "failed",
   "docs.legend_running": "agents working",
