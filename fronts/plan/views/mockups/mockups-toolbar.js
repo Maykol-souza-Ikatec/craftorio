@@ -1,3 +1,5 @@
+// @ts-check
+/* global esc, t */
 // The Mockups editor's floating toolbar and its canvas zoom (#343, canvas first): one bar over the canvas
 // (#mockups-toolbar, role toolbar) with Draw | Interact (data-mockups-mode="select" | "interact"; Interact keeps
 // #mockup-interact), the device sizes (data-mockup-frame, inside mockup-frames: Desktop 1440, Tablet 768, Phone
@@ -24,6 +26,7 @@
   const frameOf = (ed) => window.MockupModel.FRAMES.find((f) => f.id === ed.frame) || window.MockupModel.FRAMES[0];
 
   // one icon button: its name (aria-label, or its visible text), its title with the shortcut
+  /** @param {{ label: string, keys: string, attrs?: string, iconName: string, text?: string, pressed?: boolean | null }} opts */
   function tool({ label, keys, attrs = '', iconName, text = '', pressed = null }) {
     const named = text ? '' : ` aria-label="${esc(label)}"`;
     const press = pressed === null ? '' : ` aria-pressed="${pressed}"`;

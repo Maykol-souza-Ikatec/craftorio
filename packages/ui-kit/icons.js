@@ -1,3 +1,4 @@
+// @ts-check
 // The app's line icons (#343): one set, 16 px on a 16 × 16 grid, 1.5 px stroke in the current colour, so a
 // screen draws its toolbar, bar, menu and selection buttons with the same icons instead of its own SVGs.
 // - names() → [name]: the icons of the set (pointer, hand, desktop, tablet, phone, fit, zoom-in, zoom-out,

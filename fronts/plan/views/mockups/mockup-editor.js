@@ -62,9 +62,9 @@
 // Delete this screen. Focus mode (F, not while typing; Esc or mockups-focus-exit leaves) keeps the canvas only.
 // Test ids (#343): mockups-header, mockups-health-pill, mockups-health-details, mockups-canvas, mockups-toolbar,
 // mockups-zoom-label, mockups-bottom-bar, mockups-next-step, mockups-more-menu, mockups-focus-exit,
-// mockups-side, mockups-versions-panel, mockups-kit-panel.
+// mockups-side, mockups-versions-panel, mockups-editor-kit-panel (the shell's markup and panels: mockups-shell.js).
 // Uses app.js globals at call time (esc, api, errMsg, showToast, fmtCost), AgentChat, MockupModel, Menu, Icons,
-// MockupsToolbar, MockupsActions (mockups.js).
+// MockupsToolbar, MockupsShell (created at mount), MockupsActions (mockups.js).
 (() => {
   const query = () => { try { return new URLSearchParams(window.location?.search || ''); } catch { return new URLSearchParams(); } };
   const isWindowPage = () => query().get('window') === 'mockup';
@@ -105,112 +105,9 @@
   // #195 a handoff to the main window; the in-page editor (a browser) has no main window: its own page handles it
   const toMain = (msg) => (ed.navigate ? ed.navigate(msg) : api.navigateMainWindow?.(msg));
 
-  // #343 a bottom bar button: its icon, then its label
-  const barButton = (label, iconName, attrs) => `<button type="button" class="btn sm ghost mockups-bar-btn" ${attrs}>${icon(iconName)}<span>${esc(label)}</span></button>`;
-
-  function markup() {
-    return `
-      <div class="mockup-editor" data-testid="mockup-editor">
-        ${dialogsMarkup()}
-        <header id="mockups-header" class="mockups-header" data-testid="mockups-header">
-          <h1 id="mockup-title" class="mockups-title"></h1>
-          <button type="button" id="mockup-variant-current" class="badge neutral mono mockups-variant" data-testid="mockup-variant-current" data-mockups-variant-menu aria-haspopup="true" aria-expanded="false" aria-controls="mockups-variants-pop" title="${esc(t('mockups.variant_current'))}"></button>
-          <span id="mockup-version" class="badge neutral mono"></span>
-          <button type="button" id="mockups-health-pill" class="badge mockups-health" data-testid="mockups-health-pill" data-mockups-health aria-expanded="false" aria-controls="mockups-health-details"></button>
-        </header>
-        <div id="mockups-variants-pop" class="mockups-popover mockups-variants-pop hidden" role="group" aria-label="${esc(t('mockups.variants'))}">
-          <div id="mockup-variants" class="seg sm" role="group" aria-label="${esc(t('mockups.variants'))}" data-testid="mockup-variants"></div>
-          <div class="row">
-            <button type="button" class="btn sm" data-testid="mockup-variant-new" data-mockup-variant-new>${icon('branch')}<span>${t('mockups.variant_new')}</span></button>
-            <button type="button" class="btn sm ghost hidden" id="mockup-variant-keep" data-testid="mockup-variant-keep" data-mockup-variant-keep>${icon('check')}<span>${t('mockups.keep_variant')}</span></button>
-          </div>
-        </div>
-        <div id="mockups-health-details" class="mockups-popover mockups-health-details hidden" role="group" aria-label="${esc(t('mockups.health'))}" data-testid="mockups-health-details">
-          <p><span id="mockup-lint" class="badge" data-testid="mockup-lint"></span></p>
-          <p><span id="mockup-axe" class="badge neutral hidden" data-testid="mockup-axe"></span></p>
-          <ul id="mockups-health-axe" class="mockups-health-list small"></ul>
-          <p><span id="mockup-components-source" class="badge neutral" data-testid="mockup-components-source"></span></p>
-        </div>
-        <p id="mockup-error" class="error small" role="alert"></p>
-        <div class="mockups-body">
-          <div class="mockups-canvas-area">
-            <div id="mockup-stage" class="mockup-stage" data-testid="mockups-canvas">
-              <div id="mockup-frame-sizer" class="mockups-frame-sizer">
-                <div id="mockup-frame-wrap" class="mockups-frame-wrap">
-                  <iframe id="mockup-canvas" class="mockup-canvas" data-testid="mockup-canvas" sandbox="allow-scripts" title="${t('mockups.canvas')}"></iframe>
-                </div>
-              </div>
-              <div id="mockup-compare" class="mockup-compare hidden" data-testid="mockup-compare"></div>
-              <div id="mockup-designer" class="mockup-designer hidden"></div>
-            </div>
-            ${window.MockupsToolbar.markup(ed)}
-          </div>
-          <aside id="mockups-side" class="mockup-side" data-testid="mockups-side">
-            <section id="mockups-versions-panel" class="mockup-versions-box hidden" data-testid="mockups-versions-panel" aria-label="${esc(t('mockups.versions'))}">
-              <div class="row mockups-panel-head">
-                <h2 class="mockups-panel-title">${t('mockups.versions')}</h2>
-                <button type="button" class="btn sm" id="mockup-compare-open" data-testid="mockup-compare-open" data-mockup-compare disabled>${icon('compare')}<span>${t('mockups.compare')}</span></button>
-              </div>
-              <ol id="mockup-versions" class="mockup-versions" data-testid="mockup-versions"></ol>
-              <details class="mockups-flows-box" data-testid="mockup-flows">
-                <summary>${icon('flow')} ${t('mockups.flows')}</summary>
-                <div id="mockup-flows" class="mockup-flows"></div>
-              </details>
-            </section>
-            <section id="mockups-kit-panel" class="mockup-versions-box hidden" data-testid="mockups-kit-panel" aria-label="${esc(t('mockups.kit_tab'))}">
-              <h2 class="mockups-panel-title">${t('mockups.kit_tab')}</h2>
-              <p id="mockups-kit-source" class="small"></p>
-              <p class="muted small">${t('mockups.kit_panel_help')}</p>
-              <button type="button" id="mockups-kit-promote" class="btn sm" data-mockup-promote>${icon('kit')}<span>${t('mockups.promote')}</span></button>
-            </section>
-            <div id="mockup-chat" class="mockup-chat" data-testid="mockup-chat"></div>
-          </aside>
-        </div>
-        <footer id="mockups-bottom-bar" class="mockups-bottom-bar" data-testid="mockups-bottom-bar">
-          ${barButton(t('mockups.ask_designer'), 'chat', 'id="mockups-designer-btn" data-mockups-designer aria-pressed="true"')}
-          ${barButton(t('mockups.versions'), 'history', 'id="mockups-versions-btn" data-mockups-versions aria-pressed="false"')}
-          ${barButton(t('mockups.kit_tab'), 'kit', 'id="mockups-kit-btn" data-mockups-kit aria-pressed="false"')}
-          ${barButton(t('mockups.more'), 'more', 'id="mockups-more-btn" data-mockups-more aria-haspopup="menu" aria-expanded="false"')}
-          <span class="spacer"></span>
-          <button type="button" id="mockups-next-step" class="btn primary mockups-next-step" data-testid="mockups-next-step" data-mockups-next-step>${icon('check')}<span>${t('mockups.review_screen')}</span></button>
-        </footer>
-        <div id="mockups-more-host" class="mockups-more-host"></div>
-        <button type="button" id="mockups-focus-exit" class="btn sm mockups-focus-exit hidden" data-testid="mockups-focus-exit" data-mockups-focus-exit title="${esc(t('mockups.focus_exit'))} (Esc)">${icon('close')}<span>${t('mockups.focus_exit')}</span></button>
-      </div>`;
-  }
-
-  // the name and attach dialogs (modals: drawn first, apart from the bars)
-  function dialogsMarkup() {
-    return `
-        <div id="mockup-name-dialog" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="mockup-name-heading" data-testid="mockup-name-dialog">
-          <form id="mockup-name-form" class="modal-card mockups-new-form">
-            <h3 id="mockup-name-heading"></h3>
-            <label for="mockup-name-input">${t('mockups.name')}</label>
-            <input id="mockup-name-input" type="text" maxlength="80" autocomplete="off" />
-            <p id="mockup-name-help" class="muted small"></p>
-            <p id="mockup-name-error" class="error small" role="alert"></p>
-            <div class="modal-actions">
-              <button type="button" class="btn ghost" data-mockup-name-cancel>${t('common.cancel')}</button>
-              <button type="submit" id="mockup-name-submit" class="btn primary"></button>
-            </div>
-          </form>
-        </div>
-        <div id="mockup-attach-dialog" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="mockup-attach-heading" data-testid="mockup-attach-dialog">
-          <form id="mockup-attach-form" class="modal-card mockups-new-form">
-            <h3 id="mockup-attach-heading">${t('mockups.attach_to_card')}</h3>
-            <label for="mockup-attach-card">${t('mockups.attach_card')}</label>
-            ${window.Select.markup('id="mockup-attach-card"')}
-            <p class="muted small">${t('mockups.attach_help')}</p>
-            <p id="mockup-attach-error" class="error small" role="alert"></p>
-            <div class="modal-actions">
-              <button type="button" class="btn ghost" data-mockup-attach-cancel>${t('common.cancel')}</button>
-              <button type="submit" class="btn primary">${t('mockups.attach')}</button>
-            </div>
-          </form>
-        </div>`;
-  }
-
   const errorLine = (msg) => { const p = q('#mockup-error'); if (p) p.textContent = msg || ''; };
+  // #343 the shell (mockups-shell.js): focus mode, the side panels, the popovers, the More menu; made at mount
+  let shell = null;
 
   // ---- the canvas and its frame -----------------------------------------------------------------
   function applyFrame() {
@@ -405,97 +302,6 @@
     renderTools();
   }
 
-  // ---- #343 the shell: focus mode, the side panels, the popovers, the More menu ---------------------
-  function setFocus(on) {
-    ed.focus = !!on;
-    ed.root?.classList.toggle('mockups-focus', ed.focus);
-    for (const id of ['#mockups-header', '#mockups-toolbar', '#mockups-bottom-bar']) q(id)?.classList.toggle('hidden', ed.focus);
-    q('#mockups-focus-exit')?.classList.toggle('hidden', !ed.focus);
-    if (ed.focus) { closePopovers(); closeMore(); }
-    if (ed.zoom === 'fit') window.MockupsToolbar.apply(ed, q);
-  }
-
-  // the side panel: the chat (Ask the designer), Versions or Kit above it; the stage takes the room left
-  function renderSide() {
-    q('#mockups-versions-panel')?.classList.toggle('hidden', ed.panel !== 'versions');
-    q('#mockups-kit-panel')?.classList.toggle('hidden', ed.panel !== 'kit');
-    q('#mockup-chat')?.classList.toggle('hidden', !ed.chatOpen);
-    q('#mockups-side')?.classList.toggle('hidden', !ed.chatOpen && !ed.panel);
-    q('#mockups-designer-btn')?.setAttribute('aria-pressed', String(ed.chatOpen));
-    q('#mockups-versions-btn')?.setAttribute('aria-pressed', String(ed.panel === 'versions'));
-    q('#mockups-kit-btn')?.setAttribute('aria-pressed', String(ed.panel === 'kit'));
-    if (ed.zoom === 'fit') window.MockupsToolbar.apply(ed, q);
-  }
-  const togglePanel = (panel) => { ed.panel = ed.panel === panel ? null : panel; renderSide(); };
-  function openChat() {
-    ed.chatOpen = true;
-    renderSide();
-  }
-  function toggleChat() {
-    ed.chatOpen = !ed.chatOpen;
-    renderSide();
-    if (ed.chatOpen) q('#mockup-chat textarea')?.focus?.({ preventScroll: true });
-  }
-
-  const POPOVERS = { health: ['#mockups-health-details', '#mockups-health-pill'], variants: ['#mockups-variants-pop', '#mockup-variant-current'] };
-  function togglePopover(name) {
-    const [box, anchor] = POPOVERS[name];
-    const open = q(box)?.classList.contains('hidden');
-    closePopovers();
-    q(box)?.classList.toggle('hidden', !open);
-    q(anchor)?.setAttribute('aria-expanded', String(!!open));
-  }
-  function closePopovers() {
-    for (const [box, anchor] of Object.values(POPOVERS)) {
-      q(box)?.classList.add('hidden');
-      q(anchor)?.setAttribute('aria-expanded', 'false');
-    }
-  }
-
-  // More: Menu.menuHtml / bindMenu / place; a refused entry says why in its title (aria-disabled)
-  function moreItems() {
-    const commit = ed.versions[0]?.commit;
-    return [
-      { id: 'export', iconHtml: icon('download'), label: t('mockups.export_zip') },
-      { id: 'attach', iconHtml: icon('paperclip'), label: t('mockups.attach_to_card'), disabledReason: commit ? '' : t('mockups.next_step_wait') },
-      { id: 'prepare', iconHtml: icon('issues'), label: t('mockups.prepare_issues'), testid: 'mockup-prepare-issues', disabledReason: ed.frozen ? '' : t('mockups.freeze_first'), title: t('mockups.prepare_issues_help') },
-      { id: 'share', iconHtml: icon('share'), label: t('mockups.share'), disabledReason: t('mockups.live_link_blocked') },
-      { divider: true },
-      { id: 'delete', iconHtml: icon('trash'), label: t('mockups.delete_this_screen'), danger: true },
-    ];
-  }
-  function openMore() {
-    const host = q('#mockups-more-host');
-    const anchor = q('#mockups-more-btn');
-    if (!host) return;
-    host.innerHTML = window.Menu.menuHtml(moreItems(), { label: t('mockups.more'), testid: 'mockups-more-menu', className: 'mockups-more-menu' });
-    const menu = host.querySelector('.ui-menu');
-    anchor?.setAttribute('aria-expanded', 'true');
-    const picks = {
-      export: () => window.MockupsActions?.exportZip?.(ed.projectId, errorLine),
-      attach: () => openAttach(ed.versions[0]?.commit),
-      prepare: prepareIssues,
-      delete: deleteScreen,
-    };
-    window.Menu.place(menu, anchor);
-    // bound once the click that opened it is over (it must not count as a click outside)
-    const opened = { bound: null, close() { this.bound?.close(); } };
-    ed.menu = opened;
-    setTimeout(() => {
-      if (ed.menu !== opened) return;
-      opened.bound = window.Menu.bindMenu(menu, { anchor, onPick: (id) => { closeMore(); picks[id]?.(); }, onClose: () => closeMore() });
-      menu?.querySelector?.(window.Menu.ENTRY)?.focus?.({ preventScroll: true });
-    }, 0);
-  }
-  function closeMore() {
-    ed.menu?.close();
-    ed.menu = null;
-    const host = q('#mockups-more-host');
-    if (host) host.innerHTML = '';
-    q('#mockups-more-btn')?.setAttribute('aria-expanded', 'false');
-  }
-  const toggleMore = () => (ed.menu ? closeMore() : openMore());
-
   // ---- #835 Compare: the two latest versions side by side, the changed data-mids highlighted --------
   async function openCompare() {
     const [newer, older] = ed.versions;
@@ -659,7 +465,7 @@
     if (!add) ed.selection = [picked];
     else if (at >= 0) ed.selection.splice(at, 1);
     else ed.selection.push(picked);
-    if (!ed.chatOpen && !ed.focus) openChat(); // the selection chip is in the chat
+    if (!ed.chatOpen && !ed.focus) shell.openChat(); // the selection chip is in the chat
     renderChips();
     ed.chat?.refresh?.();
   }
@@ -874,7 +680,7 @@
   // load or a finished run, and the editor never starts a run nor files an issue.
   const reviewBox = () => ed.chat?.slot?.('top') || null;
   function openReview() {
-    openChat();
+    shell.openChat();
     const box = reviewBox();
     if (!box) return;
     const e = window.MockupModel.estimateCost('review-screen');
@@ -1010,14 +816,14 @@
     if (mode) { setMode(mode.dataset.mockupsMode); return; }
     const actions = {
       mockupsNextStep: () => nextStep().run(),
-      mockupsHealth: () => togglePopover('health'),
-      mockupsVariantMenu: () => togglePopover('variants'),
-      mockupsDesigner: toggleChat,
-      mockupsVersions: () => togglePanel('versions'),
-      mockupsKit: () => togglePanel('kit'),
-      mockupsMore: toggleMore,
-      mockupsFocus: () => setFocus(!ed.focus),
-      mockupsFocusExit: () => setFocus(false),
+      mockupsHealth: () => shell.togglePopover('health'),
+      mockupsVariantMenu: () => shell.togglePopover('variants'),
+      mockupsDesigner: () => shell.toggleChat(),
+      mockupsVersions: () => shell.togglePanel('versions'),
+      mockupsKit: () => shell.togglePanel('kit'),
+      mockupsMore: () => shell.toggleMore(),
+      mockupsFocus: () => shell.setFocus(!ed.focus),
+      mockupsFocusExit: () => shell.setFocus(false),
       mockupVariantNew: () => openNameDialog('variant'),
       mockupVariantKeep: keepVariant,
       mockupCompare: openCompare,
@@ -1061,7 +867,7 @@
     // #343 the canvas' shortcuts (never while typing); Esc leaves Focus and closes the popovers
     window.document?.addEventListener?.('keydown', onKey);
     window.document?.addEventListener?.('click', (e) => {
-      if (ed.root && !e.target?.closest?.('.mockups-popover, [data-mockups-health], [data-mockups-variant-menu]')) closePopovers();
+      if (ed.root && !e.target?.closest?.('.mockups-popover, [data-mockups-health], [data-mockups-variant-menu]')) shell?.closePopovers();
     });
     window.addEventListener('resize', () => { if (ed.root) window.MockupsToolbar.apply(ed, q); });
   }
@@ -1070,8 +876,8 @@
     if (!ed.root) return;
     // Esc leaves Focus whoever else answers it (a page-wide Esc handler may have taken it first)
     if (e.key === 'Escape') {
-      if (ed.focus) setFocus(false);
-      closePopovers();
+      if (ed.focus) shell.setFocus(false);
+      shell.closePopovers();
       return;
     }
     const el = e.target;
@@ -1079,7 +885,7 @@
     const [action, value] = window.MockupsToolbar.actionFor(e) || [];
     if (!action) return;
     e.preventDefault?.();
-    if (action === 'focus') setFocus(!ed.focus);
+    if (action === 'focus') shell.setFocus(!ed.focus);
     else if (action === 'zoom') window.MockupsToolbar.setZoom(ed, q, value);
     else if (action === 'mode') setMode(value);
     else if (action === 'frame' && value && value !== ed.frame) { ed.frame = value; applyFrame(); reloadCanvas(); }
@@ -1093,7 +899,8 @@
     ed.navigate = typeof navigate === 'function' ? navigate : null;
     ed.close = typeof close === 'function' ? close : null;
     ed.frame = window.MockupModel.DEFAULT_FRAME;
-    el.innerHTML = markup();
+    shell = window.MockupsShell.create(ed, q, { openAttach, prepareIssues, deleteScreen, errorLine });
+    el.innerHTML = window.MockupsShell.markup(ed);
     el.addEventListener('click', onClick);
     el.addEventListener('change', onChange);
     q('#mockup-name-form').addEventListener('submit', submitName);
@@ -1107,7 +914,7 @@
       ed.observer = new window.ResizeObserver(() => { if (ed.zoom === 'fit') window.MockupsToolbar.apply(ed, q); });
       ed.observer.observe(stage);
     }
-    renderSide();
+    shell.renderSide();
     applyFrame();
     load(projectId ?? query().get('project'), slug ?? query().get('slug'));
   }
@@ -1120,7 +927,7 @@
     el.removeEventListener('change', onChange);
     if (ed.tick) { clearInterval(ed.tick); ed.tick = null; }
     ed.observer?.disconnect?.();
-    closeMore();
+    shell?.closeMore();
     Object.assign(ed, { observer: null, zoom: 'fit', focus: false, panel: null, chatOpen: true, root: null, chat: null, navigate: null, close: null, projectId: null, slug: null, selection: [], compare: null, flow: null, designer: null });
   }
 
