@@ -172,6 +172,73 @@ test('list_workflows drops the default session and web/mcp summary and the input
   assert.deepEqual(Object.keys(w.inputs.mode).sort(), ['enum', 'type']);
 });
 
+// #281: perf.yaml pushed the list over MAX_CHARS again; what an earlier agent, the model or the item already says is not repeated
+const listed = async (workflows) => {
+  const out = await callTool(supervisorTools({ listWorkflows: () => workflows }), 'list_workflows', {});
+  assert.equal(out.isError, false);
+  return JSON.parse(out.text);
+};
+
+test('list_workflows gives a repeated capabilities summary as "as <agent>" and a repeated bash list as "bash: as <agent>", per workflow', async () => {
+  const agents = {
+    a: { provider: 'claude', model: 'm', capabilities: 'tools: read, edit, bash: npm git · web: off · mcp: none' },
+    b: { provider: 'claude', model: 'm', capabilities: 'tools: read, edit, bash: npm git · web: off · mcp: none' },
+    c: { provider: 'claude', model: 'm', capabilities: 'tools: read, bash: npm git · web: on · mcp: none' },
+    d: { provider: 'claude', model: 'm', capabilities: 'tools: read, bash: * · web: off · mcp: none' },
+    e: { provider: 'claude', model: 'm', capabilities: 'tools: edit, bash: * · web: on · mcp: none' },
+  };
+  const [first, second] = await listed([
+    { file: 'one.yaml', name: 'one', agents, steps: [] },
+    { file: 'two.yaml', name: 'two', agents: { z: agents.b }, steps: [] },
+  ]);
+  assert.equal(first.agents.a.capabilities, 'tools: read, edit, bash: npm git');
+  assert.equal(first.agents.b.capabilities, 'as a');
+  assert.equal(first.agents.c.capabilities, 'tools: read, bash: as a · web: on');
+  assert.equal(first.agents.d.capabilities, 'tools: read, bash: *');
+  assert.equal(first.agents.e.capabilities, 'tools: edit, bash: * · web: on');
+  assert.equal(second.agents.z.capabilities, 'tools: read, edit, bash: npm git');
+});
+
+test('list_workflows drops an agent\'s provider only when its model starts with "<provider>-"', async () => {
+  const [w] = await listed([{
+    file: 'w.yaml', name: 'w', steps: [],
+    agents: {
+      named: { provider: 'claude', model: 'claude-sonnet-5-5' },
+      other: { provider: 'grok', model: 'claude-sonnet-5-5' },
+      bare: { provider: 'claude', model: 'claude' },
+      plain: { provider: 'codex', model: 'm' },
+      nomodel: { provider: 'claude' },
+    },
+  }]);
+  assert.equal('provider' in w.agents.named, false);
+  assert.equal(w.agents.named.model, 'claude-sonnet-5-5');
+  assert.equal(w.agents.other.provider, 'grok');
+  assert.equal(w.agents.bare.provider, 'claude');
+  assert.equal(w.agents.plain.provider, 'codex');
+  assert.equal(w.agents.nomodel.provider, 'claude');
+});
+
+test('list_workflows gives the steps as a map keyed by id in the workflow\'s order, a step without id under its index', async () => {
+  const [w] = await listed([{
+    file: 'w.yaml', name: 'w', agents: {},
+    steps: [{ id: 'zeta', agent: 'a', prompt: 'p' }, { id: 'alpha', type: 'suite' }, { type: 'measure', command: 'node b.js' }],
+  }]);
+  assert.deepEqual(Object.keys(w.steps), ['zeta', 'alpha', '2']);
+  assert.deepEqual(w.steps.zeta, { agent: 'a', prompt: 'p' });
+  assert.deepEqual(w.steps.alpha, { type: 'suite' });
+  assert.deepEqual(w.steps['2'], { type: 'measure', command: 'node b.js' });
+});
+
+test('list_workflows drops a tag that repeats the workflow\'s name or category, keeps the others', async () => {
+  const [w, untagged] = await listed([
+    { file: 'perf.yaml', name: 'perf', category: 'build', tags: ['perf', 'build', 'benchmark'], agents: {}, steps: [] },
+    { file: 'x.yaml', name: 'x', agents: {}, steps: [] },
+  ]);
+  assert.deepEqual(w.tags, ['benchmark']);
+  assert.equal(w.category, 'build');
+  assert.equal('tags' in untagged, false);
+});
+
 test('callTool: list_runs answers isError false and its limit, projectId and status filters narrow the list', async (t) => {
   const { ctx, api } = makeCtx(t);
   const tools = supervisorTools(ctx);
