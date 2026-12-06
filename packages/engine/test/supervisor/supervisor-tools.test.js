@@ -218,15 +218,17 @@ test('list_workflows drops an agent\'s provider only when its model starts with 
   assert.equal(w.agents.nomodel.provider, 'claude');
 });
 
-test('list_workflows gives the steps as a map keyed by id in the workflow\'s order, a step without id under its index', async () => {
+// an integer-like key would come first in any object, JSON.parse's too: a step without id or with a digits-only id reads "#<key>"
+test('list_workflows gives the steps as a map keyed by id in the workflow\'s order, a step without id under "#<index>"', async () => {
   const [w] = await listed([{
     file: 'w.yaml', name: 'w', agents: {},
-    steps: [{ id: 'zeta', agent: 'a', prompt: 'p' }, { id: 'alpha', type: 'suite' }, { type: 'measure', command: 'node b.js' }],
+    steps: [{ id: 'zeta', agent: 'a', prompt: 'p' }, { id: 'alpha', type: 'suite' }, { type: 'measure', command: 'node b.js' }, { id: '7', type: 'suite' }],
   }]);
-  assert.deepEqual(Object.keys(w.steps), ['zeta', 'alpha', '2']);
+  assert.deepEqual(Object.keys(w.steps), ['zeta', 'alpha', '#2', '#7']);
   assert.deepEqual(w.steps.zeta, { agent: 'a', prompt: 'p' });
   assert.deepEqual(w.steps.alpha, { type: 'suite' });
-  assert.deepEqual(w.steps['2'], { type: 'measure', command: 'node b.js' });
+  assert.deepEqual(w.steps['#2'], { type: 'measure', command: 'node b.js' });
+  assert.deepEqual(w.steps['#7'], { type: 'suite' });
 });
 
 test('list_workflows drops a tag that repeats the workflow\'s name or category, keeps the others', async () => {
