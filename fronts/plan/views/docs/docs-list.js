@@ -95,7 +95,8 @@
   // the five stages of the track (DocModel.itemState's), each with its name and a status said in words too
   const TRACK = ['intent', 'spec', 'plan', 'build', 'shipped'];
   const STATUS_WORD = { done: 'docs.legend_done', running: 'docs.legend_running', waiting: 'docs.legend_waiting', failed: 'docs.legend_failed', skipped: 'docs.legend_skipped', pending: 'docs.status_pending' };
-  const LEGEND = ['done', 'running', 'waiting', 'failed', 'skipped'];
+  // the legend: every stage status but pending, in STATUS_WORD's order (one list, not a copy of the roadmap's states)
+  const LEGEND = Object.keys(STATUS_WORD).filter((s) => s !== 'pending');
   const FILTERS = ['all', 'you', 'running', 'done', 'stopped'];
   const GATE_ACTIONS = ['accept', 'back', 'back-to-edit', 'send-review', 'signoff'];
   const stateKey = (state) => String(state || '').replace(/-/g, '_');
