@@ -10,7 +10,8 @@
 # runs and the release workflow never write docs/work/: this run records what they produced.
 # The run works in its own worktree, detached at the LOCAL <base_branch> (remote: false): the
 # recorder writes on the branch sdlc-release/<item>-<run id>, the accept merges it into the local
-# base (never pushed).
+# base. The product repository is never pushed; a separate documents repository is pushed only with
+# docs_push yes (push_docs).
 # #304 where the project's documents live (docs_repo, docs_folder, docs_branch, set at the start from the
 # project, docs-location.js): deploy.md goes to <docs_folder>/<item>/ of that repository (a separate documents
 # repository such as craftorio-docs/intents/<item>/, or the workspace's local folder), the product repository
@@ -65,6 +66,7 @@ inputs:
     type: string
     enum: ["yes", "no"]
     default: "no"
+    options: { "yes": "Push the documents", "no": "Keep them local" }
     description: Push the separate documents repository's base after the accept (Project Settings › Documents › Commit and push automatically); never the product repository.
   item:
     label: "Work item"

@@ -5,7 +5,8 @@
 // (`cur()`: docs, model, projectId, workspaceProjects):
 // - html(): wizard-docs, the wizard-question data-question="docs" ("This repository" by default | "Another
 //   repository" | "Local only"), then for another repository data-question="docs-repo" ("An existing one": the
-//   select wizard-docs-repo of candidates(); "A new one": wizard-docs-new-name and data-question="docs-visibility",
+//   select wizard-docs-repo of candidates(); "A new one": wizard-docs-new-manual (Craftorio does not create it yet),
+//   wizard-docs-new-name and data-question="docs-visibility",
 //   Private by default, wizard-docs-lockdown when private), each its own group (`question` is the wizard's renderer);
 // - candidates(): the workspace's other projects with a folder, never the one the wizard makes (id, repository, name);
 // - patch(): the project's `docs` at Finish ({ mode: 'local' } | { mode: 'repo', project } | { mode: 'new', name,
@@ -42,7 +43,9 @@
           more += `<label class="wizard-field"><span>${esc(t('onboarding.new_docs_repo_label'))}</span>
           ${window.Select.markup(`id="wizard-docs-repo" data-testid="wizard-docs-repo" aria-label="${esc(t('onboarding.new_docs_repo_label'))}"`, options, d.project || '')}</label>`;
         } else if (d.repo === 'new') {
-          more += `<label class="wizard-field"><span>${esc(t('onboarding.new_docs_name_label'))}</span>
+          // said here, not only in Finish's toast: Craftorio does not create the repository yet (refuseNewDocsRepo)
+          more += `<p class="muted small" data-testid="wizard-docs-new-manual">${esc(t('onboarding.new_docs_manual'))}</p>
+          <label class="wizard-field"><span>${esc(t('onboarding.new_docs_name_label'))}</span>
           <input id="wizard-docs-new-name" data-testid="wizard-docs-new-name" type="text" spellcheck="false" value="${esc(d.name || '')}"></label>
           ${ask('docs-visibility', ['public', 'private'], d.visibility)}
           ${d.visibility === 'private' ? `<p class="muted small" data-testid="wizard-docs-lockdown">${esc(t('onboarding.new_docs_lockdown'))}</p>` : ''}`;
@@ -53,11 +56,9 @@
 
     // whether the choice can be saved: "Another repository" needs its repository picked or its new name typed, so an
     // incomplete one keeps step 1's Next off instead of falling back to this repository at Finish
+    // (patch() holds the rule: an answered "Another repository" gives a patch)
     function complete() {
-      const d = cur().docs || {};
-      if (d.where !== 'repo') return true;
-      if (d.repo === 'existing') return !!d.project;
-      return d.repo === 'new' && !!String(d.name || '').trim();
+      return (cur().docs || {}).where !== 'repo' || !!patch();
     }
 
     function patch() {

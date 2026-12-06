@@ -5,7 +5,8 @@ How the new-project wizard asks where a project's intents, specs and plans are w
 - Both step 1s (import and create) end with the question (`wizard-docs`, `fronts/build/views/projects/project-wizard-docs.js`):
   `data-question="docs"` (This repository, the default | Another repository | Local only), then for another
   repository `docs-repo` ("Which repository": An existing one, the select `wizard-docs-repo` of the workspace's
-  other projects, never the one being made; A new one, `wizard-docs-new-name` and `docs-visibility`, Private by
+  other projects, never the one being made; A new one, the note `wizard-docs-new-manual` (Craftorio does not create
+  it yet, so the person learns it before Finish), `wizard-docs-new-name` and `docs-visibility`, Private by
   default, `wizard-docs-lockdown` when private). Each is its own `wizard-question` group.
 - The choice lives in `cur.docs`, never in `cur.answers` (`onboarding:create` validates those), is resumed with the
   wizard's picks (`project-wizard-resume.js`) and shown on the review's project card (`wizard-review-docs`).
