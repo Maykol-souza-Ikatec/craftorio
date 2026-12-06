@@ -70,16 +70,22 @@
     return turns[Math.floor(turns.length / 2)];
   }
 
-  /** @param {{ send: (text: string, selection: any[]) => any, onChange?: () => void }} o */
+  // a queued request's paragraph in a combined send: the elements it was asked about lead it ("[Header] Smaller title")
+  function requestParagraph(/** @type {{ text: string, selection: any[] }} */ x) {
+    const names = x.selection.map((s) => String(s?.text || s?.mid || '').trim()).filter(Boolean);
+    return names.length ? `${names.map((n) => `[${n}]`).join(' ')} ${x.text}` : x.text;
+  }
+
+  /** @param {{ send: (text: string, selection: any[], refs: any[]) => any, onChange?: () => void }} o */
   function createQueue({ send, onChange }) {
-    /** @type {Array<{ text: string, selection: any[] }>} */
+    /** @type {Array<{ text: string, selection: any[], refs: any[] }>} */
     let items = [];
     let inFlight = false;
     const changed = () => { try { onChange?.(); } catch (e) { console.error(e); } };
-    function run(/** @type {string} */ text, /** @type {any[]} */ selection) {
+    function run(/** @type {string} */ text, /** @type {any[]} */ selection, /** @type {any[]} */ refs) {
       inFlight = true;
       let out;
-      try { out = Promise.resolve(send(text, selection)); } catch (e) { out = Promise.reject(e); }
+      try { out = Promise.resolve(send(text, selection, refs)); } catch (e) { out = Promise.reject(e); }
       changed();
       return out.then(() => true, () => false).then((ok) => {
         inFlight = false;
@@ -90,17 +96,21 @@
     }
     function flush() {
       if (!items.length || inFlight) return Promise.resolve();
-      // the queued requests in one send: their texts joined, the elements each one was asked about together
-      const text = items.map((x) => x.text).join('\n\n');
+      // the queued requests in one send: one paragraph each, led by the elements it was asked about (the designer
+      // knows which is about which), all their elements and images together
+      const text = items.length > 1 ? items.map(requestParagraph).join('\n\n') : items[0].text;
       const selection = items.flatMap((x) => x.selection);
+      const refs = items.flatMap((x) => x.refs);
       items = [];
-      return run(text, selection);
+      return run(text, selection, refs);
     }
     return {
-      submit(/** @type {string} */ text, /** @type {any[] | undefined} */ selection) {
+      // refs: the images pasted with this request; they travel with it (a cleared queue drops them too)
+      submit(/** @type {string} */ text, /** @type {any[] | undefined} */ selection, /** @type {any[] | undefined} */ refs) {
         const sel = Array.isArray(selection) ? selection.slice() : [];
-        if (inFlight) { items.push({ text: String(text), selection: sel }); changed(); return false; }
-        run(String(text), sel);
+        const own = Array.isArray(refs) ? refs.slice() : [];
+        if (inFlight) { items.push({ text: String(text), selection: sel, refs: own }); changed(); return false; }
+        run(String(text), sel, own);
         return true;
       },
       queued: () => items.map((x) => x.text),
@@ -170,8 +180,7 @@
     }
     // one designer turn on the screen it was asked on: the canvas keeps the current version under its chip; a
     // failure keeps it and says why; the turn keeps the elements it was asked about (Try again sends them again)
-    async function runTurn(/** @type {string} */ text, /** @type {any[]} */ selection) {
-      const refs = ed.refs.splice(0);
+    async function runTurn(/** @type {string} */ text, /** @type {any[]} */ selection, /** @type {any[]} */ refs = []) {
       const slug = ed.slug;
       ed.turn = { version: ed.versions.length + 1, startedAt: Date.now(), message: text, selection, slug };
       ed.history = [...ed.history, { role: 'user', text, at: new Date().toISOString() }];
@@ -189,15 +198,17 @@
     }
     const queue = createQueue({ send: runTurn, onChange: () => h.redraw() });
     async function send(/** @type {string} */ text, /** @type {any[]} */ attachments) {
+      // the images pasted with the request and the element selected when it was asked travel with it, queued or
+      // not: a queue cleared on another screen drops them with it
+      const refs = [];
       for (const a of attachments || []) {
         if (!a?.dataUrl) continue;
         const ext = (/^data:image\/(\w+)/.exec(a.dataUrl) || [])[1] || 'png';
-        ed.refs.push(await h.saveRef(a.dataUrl, ext));
+        refs.push(await h.saveRef(a.dataUrl, ext));
       }
-      // the element selected when it was asked travels with the request, queued or not
       const selection = ed.selection || [];
       ed.selection = [];
-      queue.submit(text, selection);
+      queue.submit(text, selection, refs);
       return { ok: true, messages: ed.history };
     }
     // Try again: the failed turn's request again (its images and elements too); a screen whose own run failed:
@@ -207,8 +218,7 @@
       if (!failed?.failed) { if (ed.designer?.failed) h.retryScreen(); return; }
       const { message, refs, selection } = failed;
       ed.turn = null;
-      ed.refs.unshift(...(refs || []));
-      queue.submit(message, selection);
+      queue.submit(message, selection, refs);
     }
     return { momentText, queue, renderMoment, retryTurn, send, state, tickMoment };
   }

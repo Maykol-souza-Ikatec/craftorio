@@ -100,8 +100,8 @@
     zoom: 'fit', fitPct: 100, focus: false, stepFor: null, reviewed: false, frozen: null, attachedCard: false,
     panel: null, chatOpen: false, menu: null, observer: null,
     // #344 turn: the chat's turn on its way ({ version, startedAt, message }) or failed ({ failed, error, message,
-    // version }), null otherwise; queue: MockupsDesigner.createQueue (made at mount); refs: images of queued requests
-    turn: null, queue: null, refs: [],
+    // version }), null otherwise; queue: MockupsDesigner.createQueue (made at mount; each request keeps its images)
+    turn: null, queue: null,
   };
   const MD = () => window.MockupsDesigner;
   const icon = (name) => window.Icons.icon(name);
@@ -977,7 +977,7 @@
     ed.queue?.clear();
     ed.observer?.disconnect?.();
     shell?.closeMore();
-    Object.assign(ed, { observer: null, zoom: 'fit', focus: false, panel: null, chatOpen: false, turn: null, refs: [], root: null, chat: null, navigate: null, close: null, projectId: null, slug: null, selection: [], compare: null, flow: null, designer: null, stepFor: null, reviewed: false, frozen: null, attachedCard: false });
+    Object.assign(ed, { observer: null, zoom: 'fit', focus: false, panel: null, chatOpen: false, turn: null, root: null, chat: null, navigate: null, close: null, projectId: null, slug: null, selection: [], compare: null, flow: null, designer: null, stepFor: null, reviewed: false, frozen: null, attachedCard: false });
   }
 
   if (window.document?.addEventListener) {
