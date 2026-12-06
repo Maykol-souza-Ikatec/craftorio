@@ -298,8 +298,9 @@ tpl.addFilter('screen_not_reviewed', (develop, inputs) => testIds.screenNotRevie
 
 // The mockups an issue's text embeds or links (#670, packages/engine/engine/ui-review-checks.js):
 // [{ file, ref }]; [] for an issue without mockups, whose screens are reviewed as before.
-//   {% for m in inputs.task | mockups %}- {{ m.file }}: {{ m.ref }}{% endfor %}
-tpl.addFilter('mockups', (text) => uiReviewChecks.issueMockups(text));
+// #303 the documents folder as an argument (docs/work when empty):
+//   {% for m in inputs.task | mockups(inputs.docs_folder) %}- {{ m.file }}: {{ m.ref }}{% endfor %}
+tpl.addFilter('mockups', (text, folder) => uiReviewChecks.issueMockups(text, folder || undefined));
 
 // The docs an issue's text lists under `## Expected files` (#757, packages/engine/engine/expected-files.js):
 // [] for a task without the section or without docs in it, whose run never visits docs_check.

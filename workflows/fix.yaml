@@ -59,6 +59,22 @@ inputs:
     type: string
     default: ""
     description: "Folder of a frozen mockup version (index.html and kit/) the fixed screen follows. Empty: no mockup."
+  # #303 where the project's documents are, set at the run's start from the project (docs-location.js): a task
+  # naming an item (`<docs_folder>/<item>/…`) is read there. Not named *_path / *_dir (chain-model.js).
+  docs_repo:
+    label: "Documents repository"
+    label_key: workflow_texts.sdlc_record_docs_repo_label
+    help_key: workflow_texts.sdlc_record_docs_repo_desc
+    type: string
+    default: ""
+    description: A separate documents repository (absolute folder), set from the project's settings; empty, the project's own repository.
+  docs_folder:
+    label: "Documents folder"
+    label_key: workflow_texts.sdlc_record_docs_folder_label
+    help_key: workflow_texts.sdlc_record_docs_folder_desc
+    type: string
+    default: docs/work
+    description: The folder of the work items, relative to the documents repository (docs/work by default).
   repo_path:
     label: "Repository"
     type: string
@@ -227,6 +243,8 @@ agents:
     # #633: the SDLC documents are the pre-flow's (write-doc) and the post-flow's (sdlc-*), never the run's
     protect_files:
       - "docs/work/**"
+    # #303 a task naming an item of a separate documents repository is read there
+    read_dirs: ["{{ inputs.docs_repo }}"]
     # #49: the secret scan's findings
     skills: [secret-triage, commit-message]
     system_prompt: |

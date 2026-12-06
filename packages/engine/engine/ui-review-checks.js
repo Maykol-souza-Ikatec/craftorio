@@ -8,12 +8,14 @@
 //   axeFindings(results, { screen, changed })   axe's `{ violations }` → findings
 //   nativeControlFindings(html, { screen })     a bare <select>, date or datetime-local field → findings
 //   screenChecks({ modified, original, screen }) both checks of one screen, baselines from the original
-//   issueMockups(text)                           the mockups an issue embeds or links (#670), [{ file, ref }]
+//   issueMockups(text, folder)                   the mockups an issue embeds or links (#670), [{ file, ref }]
+//                                                (#303 folder: the documents folder, docs/work by default)
 //   mockupFindings(comparison, { screen, mockup }) the ui_reviewer's screenshot-vs-mockup differences (#670)
 //   checksPath(png), readChecks(png)             the `<name>.<side>.checks.json` the pass writes
 'use strict';
 
 const fs = require('fs');
+const { escapeRegExp } = require('./source-text');
 
 // the axe rules the pass runs (AXE_RULES) and the convention each one checks
 const AXE_RULES = {
@@ -99,14 +101,16 @@ const MOCKUP_FILE = new RegExp(`(?:${MOCKUP_EXTENSIONS.map((e) => `\\${e}`).join
 const fileOf = (ref) => String(ref || '').split(/[?#]/)[0].split(/[\\/]/).pop();
 
 // #670: the mockups an issue's text embeds or links: `![mock-1.jpg](url)`, `[mock-1.jpg](url)` and
-// the spec's own files (`docs/work/<item>/mock-1.jpg`) → [{ file, ref }] (ref: the url or the
+// the spec's own files (`<folder>/<item>/mock-1.jpg`) → [{ file, ref }] (ref: the url or the
 // repository path), each file once; [] for an issue without mockups (reviewed as before). An HTML
-// mockup is one of the spec's files: a link to an outside page (`[guide](https://site/page.html)`) is not
-function issueMockups(text) {
+// mockup is one of the spec's files: a link to an outside page (`[guide](https://site/page.html)`) is not.
+// #303 `folder`: the documents folder (docs/work, or `intents` in a separate documents repository)
+function issueMockups(text, folder = 'docs/work') {
+  const dir = escapeRegExp(String(folder || 'docs/work').replace(/^\/+|\/+$/g, ''));
   const out = new Map();
   const add = (file, ref) => {
     if (!file || !MOCKUP_FILE.test(file) || out.has(file)) return;
-    if (/\.html$/i.test(file) && !/\bdocs\/work\//.test(ref)) return;
+    if (/\.html$/i.test(file) && !new RegExp(`(?<!\\w)${dir}/`).test(ref)) return;
     out.set(file, { file, ref });
   };
   const s = String(text || '');
@@ -114,7 +118,7 @@ function issueMockups(text) {
     const alt = m[1].trim();
     add(MOCKUP_FILE.test(alt) ? fileOf(alt) : fileOf(m[2]), m[2]);
   }
-  for (const m of s.matchAll(/\bdocs\/work\/[\w.\/-]+/g)) add(fileOf(m[0]), m[0]);
+  for (const m of s.matchAll(new RegExp(`(?<!\\w)${dir}/[\\w./-]+`, 'g'))) add(fileOf(m[0]), m[0]);
   return [...out.values()];
 }
 

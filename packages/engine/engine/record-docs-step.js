@@ -28,7 +28,8 @@
 // - recordStage(repoDir, { item, status, summary?, branch?, date? }) (a step with `stage:`, used by
 //   sdlc-test): test.md / test.pt-BR.md get `status` (in review | passed | failed), `date` when they have
 //   none, and the summary under `## Summary` / `## Resumo`; the same lint, then ONE commit
-//   `docs(<item>): test stage <status>`.
+//   `docs(<item>): test stage <status>`. #303 with a separate documents repository, repoDir is that
+//   repository's checkout (machine-steps.js runRecordDocsStep): committed on its branch, the product untouched.
 'use strict';
 
 const fs = require('fs');

@@ -185,6 +185,22 @@ inputs:
     type: string
     default: ""
     description: "Folder of a frozen mockup version (index.html and kit/) the screens of this run follow. Empty: no mockup."
+  # #303 where the project's documents are, set at the run's start from the project (docs-location.js): a task
+  # naming an item (`<docs_folder>/<item>/…`) is read there. Not named *_path / *_dir (chain-model.js).
+  docs_repo:
+    label: "Documents repository"
+    label_key: workflow_texts.sdlc_record_docs_repo_label
+    help_key: workflow_texts.sdlc_record_docs_repo_desc
+    type: string
+    default: ""
+    description: A separate documents repository (absolute folder), set from the project's settings; empty, the project's own repository.
+  docs_folder:
+    label: "Documents folder"
+    label_key: workflow_texts.sdlc_record_docs_folder_label
+    help_key: workflow_texts.sdlc_record_docs_folder_desc
+    type: string
+    default: docs/work
+    description: The folder of the work items, relative to the documents repository (docs/work by default).
   repo_path:
     label: "Repository"
     type: string
@@ -622,6 +638,8 @@ agents:
       - "{% if inputs.e2e_tests != 'off' %}{{ steps.acceptance_tests.output.e2e_files }}{% endif %}"
       # #633: the SDLC documents are the pre-flow's (write-doc) and the post-flow's (sdlc-*), never the run's
       - "docs/work/**"
+    # #303 a task naming an item of a separate documents repository is read there
+    read_dirs: ["{{ inputs.docs_repo }}"]
     # bug-diagnosis (fixes delegated after failures) is read on demand through developer-self-review's
     # `reads` (#123); merge-conflict-resolver is a step skill of resolve_merge (#418: both kept out of
     # the develop prompt's 40K budget, under 36K for a margin, #123);
@@ -733,6 +751,8 @@ agents:
     # edits test files only (a convention of its role: the tools can't tell tests from code)
     # subagents: exploration sub-agents map the behaviours and tests, so the main context stays small
     capabilities: { tools: [read, edit, write, *toolchains], web: false, subagents: true }
+    # #303 a task naming an item of a separate documents repository is read there
+    read_dirs: ["{{ inputs.docs_repo }}"]
     # only the parts the run's unit_tests / e2e_tests turn on (#203)
     skills:
       - "{% if inputs.unit_tests == 'write_and_run' %}unit-test-writer-{{ inputs.language }}{% endif %}"
@@ -773,6 +793,8 @@ agents:
     session: ephemeral
     # subagents: it fans out exploration sub-agents, one per area of the task
     capabilities: { tools: [read, bash:git], web: false, subagents: true }
+    # #303 a task naming an item of a separate documents repository is read there
+    read_dirs: ["{{ inputs.docs_repo }}"]
     skills: [code-mapping]
     system_prompt: |
       You are the mapper of this workflow. Before the developer starts, you map the code the task
@@ -872,7 +894,7 @@ steps:
     test_map: true
     prompt: |
       Task: {{ inputs.task }}
-      {% if 'docs/work/' in (inputs.task or '') %}The task is an accepted document's path (#648, enrich-issue): read it, it is the task; the images and HTML files of its folder are the mockups of its screens.{% endif %}
+      {% if ((inputs.docs_folder or 'docs/work') ~ '/') in (inputs.task or '') %}The task is an accepted document's path (#648, enrich-issue){% if inputs.docs_repo %} in the documents repository {{ inputs.docs_repo }}{% endif %}: read it, it is the task; the images and HTML files of its folder are the mockups of its screens.{% endif %}
       {% if inputs.issues | length > 1 %}This run implements these issues together: {% for u in inputs.issues %}{{ u }} {% endfor %}{% endif %}
 
       {% if steps.red_check.output and steps.red_check.output.status == 'broken' %}
@@ -1126,7 +1148,7 @@ steps:
       reads your map first and then only the files it names, at the lines it points to.
 
       Task: {{ inputs.task }}
-      {% if 'docs/work/' in (inputs.task or '') %}The task is an accepted document's path (#648, enrich-issue): read it, it is the task; the images and HTML files of its folder are the mockups of its screens.{% endif %}
+      {% if ((inputs.docs_folder or 'docs/work') ~ '/') in (inputs.task or '') %}The task is an accepted document's path (#648, enrich-issue){% if inputs.docs_repo %} in the documents repository {{ inputs.docs_repo }}{% endif %}: read it, it is the task; the images and HTML files of its folder are the mockups of its screens.{% endif %}
       {% if inputs.issue %}Issue: {{ inputs.issue }}
       {% endif %}{% if inputs.issues | length %}Issues (one section of the map per issue): {{ inputs.issues | join(', ') }}
       {% endif %}
@@ -1189,7 +1211,7 @@ steps:
     # and reuse tables, sibling checks in a fix round), in its own turn, without a reviewer sub-agent
     prompt: |
       Task: {{ inputs.task }}
-      {% if 'docs/work/' in (inputs.task or '') %}The task is an accepted document's path (#648, enrich-issue): read it, it is the task; the images and HTML files of its folder are the mockups of its screens.{% endif %}
+      {% if ((inputs.docs_folder or 'docs/work') ~ '/') in (inputs.task or '') %}The task is an accepted document's path (#648, enrich-issue){% if inputs.docs_repo %} in the documents repository {{ inputs.docs_repo }}{% endif %}: read it, it is the task; the images and HTML files of its folder are the mockups of its screens.{% endif %}
 
       {% if inputs.issues | length > 1 %}
       This run implements {{ inputs.issues | length }} issues together, in one branch:
@@ -1244,7 +1266,7 @@ steps:
       again and the UI Reviewer looks once more.
       {% endif %}
       {# #670: the issue's mockups are the specification of its screens #}
-      {% set mocks = inputs.task | mockups %}
+      {% set mocks = inputs.task | mockups(inputs.docs_folder) %}
       {% if mocks | length %}
       The issue's mockups are the specification of its screens: the screens you build or change
       match them (layout, icons, texts, controls, order, states); what this issue's phase does not
@@ -1841,7 +1863,7 @@ steps:
     transitions:
       # #670: an issue with mockups: the developer looks at its screenshots next to them once
       # before the review (vars.mockup_self_check), and fixes what differs
-      - when: "inputs.task | mockups | length and output.taken and vars.mockup_self_check != 'yes'"
+      - when: "inputs.task | mockups(inputs.docs_folder) | length and output.taken and vars.mockup_self_check != 'yes'"
         goto: develop
         set: { mockup_self_check: "yes" }
       # #404: the project's rule checks before the owner's gate or the review
@@ -2031,7 +2053,7 @@ steps:
       as `<name>.original.png` (the base) and `<name>.modified.png` (the change){% endif %}.
       {% if shots and (shots.screenshots or []) | length %}{{ shots.screenshots | to_yaml }}{% endif %}
       {% if (steps.develop.output.no_screens_reason or '') | trim and not (steps.develop.output.screenshots or []) | length %}No screens listed: the developer says nothing a person sees changes: {{ steps.develop.output.no_screens_reason | trim }}{% endif %}
-      {% set mocks = inputs.task | mockups %}
+      {% set mocks = inputs.task | mockups(inputs.docs_folder) %}
       {% if mocks | length %}
       The issue's mockups are the specification of its screens (#670), in
       `{{ run_dir }}/evidence/mockups/` (else at their path in the worktree, or the link):
