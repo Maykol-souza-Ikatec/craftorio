@@ -66,6 +66,7 @@
     'push_base',
     'push_docs',
     'record_docs',
+    'record_release',
     'refactor_proposals',
     'release_notes',
     'release_version',
@@ -109,7 +110,7 @@
 
   // Where a step field applies: every step type, a list of types, or every type except some
   const AGENT_STEPS = { except: MACHINE_STEP_TYPES };
-  const NO_AGENT_TYPES = ['check', 'commit_check', 'dependency_check', 'docs_check', 'format_check', 'measure', 'pr_monitor', 'project_map', 'push_base', 'push_docs', 'record_docs', 'refactor_proposals', 'release_version', 'screenshots', 'secret_scan', 'security_rerun', 'suite', 'test_ids', 'visual_baselines'];
+  const NO_AGENT_TYPES = ['check', 'commit_check', 'dependency_check', 'docs_check', 'format_check', 'measure', 'pr_monitor', 'project_map', 'push_base', 'push_docs', 'record_docs', 'record_release', 'refactor_proposals', 'release_version', 'screenshots', 'secret_scan', 'security_rerun', 'suite', 'test_ids', 'visual_baselines'];
   // The protected gates: only the person ends them; human_edit (#647) also takes the person's edit
   // requests, each a turn of its named agent, while it waits
   const GATE = ['human_approval', 'human_edit'];
@@ -197,8 +198,9 @@
     folder('renderer'),
     // `type: visual_baselines` (#696): the baselines the issues' @visual scenarios use and the checkout lacks
     text('issues', ['visual_baselines']),
-    // `type: release_version` (#325): the release's version into the project's package.json
-    text('version', ['release_version']),
+    // `type: release_version` (#325): the release's version into the project's package.json; #304 `type:
+    // record_release`: the version that shipped the initiative (default `from`'s version output)
+    text('version', ['record_release', 'release_version']),
     // #46: the product the release is of, when the repository declares some
     text('product', ['release_version']),
     // `type: check` (#63): the folder it runs in (default the run's checkout); release_version and
@@ -206,11 +208,11 @@
     text('dir', ['check', 'release_notes', 'release_version']),
     // #235: the guard list (test/guards.json) whose test files a check runs after its command
     text('guards', ['check']),
-    text('branch', ['record_docs', 'release_notes', 'release_version']),
+    text('branch', ['record_docs', 'record_release', 'release_notes', 'release_version']),
     // #224: the merged issues' real titles, "#n Title" lines (release.yaml's issue_titles input)
     text('titles', ['release_notes']),
     // `type: record_docs` (#702): the work item whose docs record the Code & Build run (default inputs.item)
-    text('item', ['record_docs']),
+    text('item', ['record_docs', 'record_release']),
     // sdlc-test's own record: the Test stage's status (in review | passed | failed) and its summary
     text('stage', ['record_docs']),
     text('stage_summary', ['record_docs']),

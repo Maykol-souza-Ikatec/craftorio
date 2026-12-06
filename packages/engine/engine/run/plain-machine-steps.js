@@ -11,6 +11,7 @@
 // - push_base (#861): a Local run's push_main, the engine pushes the local base (never fails the run);
 // - push_docs (#290): sdlc-record pushes a separate documents repository when the project allows it (never fails the run);
 // - record_docs (#702): a Code & Build run in its work item's docs;
+// - record_release (#304): sdlc-release marks the initiative released with the version of its last issue;
 // - refactor_proposals (#378): the Refactor proposals workflow's facts, proposals, ranking and filing;
 // - release_notes (#224): the product's changelog section from what the version step read;
 // - release_version (#325): the output says what was written, only a product's release (#46) fails the run;
@@ -32,6 +33,7 @@ const PLAIN_MACHINE_STEPS = {
   push_base: 'runPushBaseStep',
   push_docs: 'runPushDocsStep',
   record_docs: 'runRecordDocsStep',
+  record_release: 'runRecordReleaseStep',
   refactor_proposals: 'runRefactorProposalsStep',
   release_notes: 'runReleaseNotesStep',
   release_version: 'runReleaseVersionStep',

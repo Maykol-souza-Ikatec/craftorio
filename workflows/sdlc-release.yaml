@@ -1,7 +1,7 @@
 # =============================================================================
 # Workflow: SDLC release (#633, craftorio-docs intents/2026-10-31-first-project-onboarding/spec.md R9; #651, craftorio-docs intents/2026-10-31-write-doc/spec.md R16)
 # -----------------------------------------------------------------------------
-#   record ──► approval (you) ──► merge: local ──► end
+#   record ──► release (record_release, no model) ──► approval (you) ──► merge: local ──► end
 #
 # The last step of the AI-native SDLC work model's post-flow, after sdlc-record and sdlc-test:
 # #651: records the Deploy stage of a work item in docs/work/<item>/deploy.md (the review findings
@@ -11,6 +11,12 @@
 # The run works in its own worktree, detached at the LOCAL <base_branch> (remote: false): the
 # recorder writes on the branch sdlc-release/<item>-<run id>, the accept merges it into the local
 # base (never pushed).
+# #304 where the project's documents live (docs_repo, docs_folder, docs_branch, set at the start from the
+# project, docs-location.js): deploy.md goes to <docs_folder>/<item>/ of that repository (a separate documents
+# repository such as craftorio-docs/intents/<item>/, or the workspace's local folder), the product repository
+# and its CHANGELOG.md untouched. The machine step `release` (type: record_release, record-docs-step.js
+# recordRelease) then moves the initiative (intent.md, its `issues:`) to `stage: released` with
+# `release: <version>` when the shipped release holds its last issue, in one commit of the same branch.
 # =============================================================================
 
 apiVersion: craftorio/v1
@@ -19,7 +25,7 @@ kind: Workflow
 metadata:
   name: sdlc-release
   version: 0.1.0
-  description: Records a work item's review findings and its release with the Ship in docs/work/<item>/deploy.md and adds it to the changelog, for you to accept.
+  description: Records a work item's review findings and its release with the Ship in its deploy.md, where the project's documents live, marks its initiative released and adds it to the changelog, for you to accept.
   tags: [sdlc, documents, release]
   category: plan
 
@@ -35,6 +41,25 @@ inputs:
     type: string
     default: main
     description: The local branch the run starts from and merges into at the accept.
+  # #304 (as sdlc-record, #259 / #290) where the project's documents are, set at the run's start from the project
+  # (docs-location.js): empty docs_repo / docs_branch in its own repository (docs/work); else a separate documents
+  # repository (or the local folder) whose worktree, branch and local merge the run uses. Not named *_path / *_dir
+  # (chain-model.js).
+  docs_repo:
+    label: "Documents repository"
+    type: string
+    default: ""
+    description: A separate documents repository (absolute folder), set from the project's settings; empty, the project's own repository.
+  docs_folder:
+    label: "Documents folder"
+    type: string
+    default: docs/work
+    description: The folder of the work items, relative to the documents repository (docs/work by default).
+  docs_branch:
+    label: "Documents branch"
+    type: string
+    default: ""
+    description: The documents repository's base branch (its default branch); empty, the base branch above.
   item:
     label: "Work item"
     type: string
@@ -65,8 +90,8 @@ orchestrator:
   provider: claude
   model: claude-sonnet-5-5
   worktree:
-    repo: "{{ inputs.project_path }}"
-    base: "{{ inputs.base_branch }}"
+    repo: "{{ inputs.docs_repo or inputs.project_path }}"
+    base: "{{ inputs.docs_branch or inputs.base_branch }}"
     remote: false
   supervisor:
     enabled: true
@@ -85,12 +110,12 @@ agents:
     skills: [plan-writing]
     system_prompt: |
       You are the release recorder of the work item `{{ inputs.item }}`. You write only under
-      docs/work/{{ inputs.item }}/ and the project's CHANGELOG.md, and change no other file; you
+      {{ inputs.docs_folder or 'docs/work' }}/{{ inputs.item }}/{% if not inputs.docs_repo %} and the project's CHANGELOG.md{% endif %}, and change no other file; you
       never tag or push. Nobody answers questions during a turn: state an assumption.
 
 groups:
   - name: Record
-    steps: [record, approval]
+    steps: [record, release, approval]
 
 # -----------------------------------------------------------------------------
 steps:
@@ -98,22 +123,27 @@ steps:
   - id: record
     agent: recorder
     # #651: the Deploy stage in deploy.md (review, release with the Ship) and the changelog
+    # #304: in the documents' location (docs_folder of docs_repo); a separate one holds no product CHANGELOG.md
     prompt: |
-      Read docs/work/{{ inputs.item }}/intent.md, plan.md (its Progress: the runs, commits and PRs)
+      Read {{ inputs.docs_folder or 'docs/work' }}/{{ inputs.item }}/intent.md, plan.md (its Progress: the runs, commits and PRs)
       and test.md (what exists), the review findings of those PRs or runs (the merge commits'
       messages, the review notes the project keeps; "not recorded" when none), and the tags of {{ inputs.base_branch }} (`git tag --contains` on the item's
-      commits). Switch to the branch `sdlc-release/{{ inputs.item }}-{{ run_id }}`, then:
-      1. In docs/work/{{ inputs.item }}/deploy.md, the `## Review` table (PR / run | Findings | Fixed | Kept):
+      commits{% if inputs.docs_repo %}, in the project's repository {{ inputs.project_path }}{% endif %}). Switch to the branch `sdlc-release/{{ inputs.item }}-{{ run_id }}`, then:
+      1. In {{ inputs.docs_folder or 'docs/work' }}/{{ inputs.item }}/deploy.md, the `## Review` table (PR / run | Findings | Fixed | Kept):
          one row per PR or run with its review findings, what was fixed, and what was kept and why.
       2. In the same file, the `## Release` table (Version | Items | Release CI | Ship): the version
          or tag that shipped the item, its issues, the release CI run and who pressed Ship
          ("not released yet" when no tag contains the commits).
-      3. In the project's CHANGELOG.md (create it when missing, newest first): the item's entry
+      {% if not inputs.docs_repo %}3. In the project's CHANGELOG.md (create it when missing, newest first): the item's entry
          under its version (or "Unreleased"), what changed for the person who uses it, in plain
          words, one bullet each, with the issues.
-      Keep deploy.md's front matter and set its status; update its translation (`deploy.pt-BR.md`)
-      when it exists. Commit them ("docs(work): record the deploy of {{ inputs.item }}").
-      Answer with `summary` (one sentence), `file` (deploy.md's path) and `files` (every path you wrote).
+      {% else %}3. The documents live apart from the product: leave the product repository and its changelog untouched.
+      {% endif %}Keep deploy.md's front matter and set its status; update its translation (`deploy.pt-BR.md`)
+      when it exists. Leave intent.md's stage alone: the next step marks the initiative released.
+      Commit them ("docs(work): record the deploy of {{ inputs.item }}").
+      Answer with `summary` (one sentence), `file` (deploy.md's path), `files` (every path you wrote),
+      `version` (the version or tag that shipped the item; empty when not released yet) and `issues`
+      (the issue numbers that version shipped).
     output_schema:
       type: object
       required: [summary, file]
@@ -123,6 +153,15 @@ steps:
         files:
           type: array
           items: { type: string }
+        version: { type: string }
+        issues:  { type: array }
+
+  # #304: the initiative (intent.md and its translation) moves to `stage: released` with `release: <version>` when
+  # the version holds its last issue (record-docs-step.js recordRelease, no model, reading `from`'s version and
+  # issues); else nothing changes
+  - id: release
+    type: record_release
+    from: record
 
   - id: approval
     type: human_approval

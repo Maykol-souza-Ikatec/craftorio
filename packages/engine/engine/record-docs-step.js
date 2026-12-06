@@ -33,6 +33,9 @@
 //   pushes; checked out elsewhere or detached: through a temporary worktree of it), the product untouched.
 // - recordStep(worktreeDir, { stage, summary, docsRepo, docsBranch, item, run, branch, folder, inputs, runsDir }):
 //   the step's choice between the two (runRecordDocsStep's write).
+// - #304 recordRelease(repoDir, { item, version, issues, branch?, folder?, docsBranch? }) (sdlc-release's
+//   `type: record_release`, runRecordReleaseStep): intent.md / intent.pt-BR.md get `stage: released` and
+//   `release: "<version>"` when the release holds the initiative's last issue; else skipped, nothing written.
 'use strict';
 
 const fs = require('fs');
@@ -377,6 +380,48 @@ async function recordStage(repoDir, { item, status, summary, branch, date, folde
   return { ...base, status: 'recorded', commit, files, message: `The Test stage of ${name} is ${wanted}: ${files.length} file(s).` };
 }
 
+// #304 sdlc-release's `type: record_release`: the initiative (intent.md and intent.pt-BR.md, whose front matter lists
+// its `issues:`) gets `stage: released` and `release: "<version>"` when the release holds its last issue: every
+// listed issue is in `issues` or its Progress row (plan.md) is done, and at least one is in `issues`. Else nothing
+// changes (skipped). DocModel's lint first, then ONE commit `docs(<item>): released <version>`.
+async function recordRelease(repoDir, { item, version, issues, branch, folder: docsFolder, docsBranch } = {}) {
+  if (docsBranch) return onDocsBranch(repoDir, docsBranch, (dir) => recordRelease(dir, { item, version, issues, folder: docsFolder }));
+  const where = String(docsFolder || DOCS_FOLDER).replace(/\\/g, '/').replace(/\/+$/, '');
+  const name = workItemFolder(repoDir, item, where);
+  if (!DocModel.isItemName(name)) throw new Error(`Not a work item of ${where}: ${name}`);
+  const released = String(version ?? '').trim();
+  const folder = path.join(repoDir, ...where.split('/'), name);
+  const rel = (f) => `${where}/${name}/${f}`;
+  const original = Object.fromEntries(['intent.md', 'intent.pt-BR.md', 'plan.md'].map((f) => [f, readText(path.join(folder, f))]));
+  const base = { kind: 'record_release', item: name, version: released, problems: [] };
+  const skipped = (message) => ({ ...base, status: 'skipped', commit: null, files: [], message });
+  if (!released) return skipped(`No version shipped ${name} yet: its initiative keeps its stage.`);
+  if (original['intent.md'] === null) return skipped(`${rel('intent.md')} is missing: no initiative to mark released.`);
+  const listed = listedIssues(original['intent.md']).map((r) => r.number);
+  if (!listed.length) return skipped(`${rel('intent.md')} lists no issues: no initiative to mark released.`);
+  if (String(DocModel.frontMatter(original['intent.md']).stage || '').trim() === 'released') return skipped(`${name} is released already.`);
+  const shipped = issueNumbers(issues);
+  const doneRows = original['plan.md'] === null ? [] : DocModel.progressRows(original['plan.md']).filter(DocModel.rowDone);
+  const done = (n) => doneRows.some((r) => r.cells.some((c) => new RegExp(`#${n}\\b`).test(String(c))));
+  const pending = listed.filter((n) => !shipped.has(n) && !done(n));
+  if (!listed.some((n) => shipped.has(n))) return skipped(`${released} holds none of ${name}'s issues: its initiative keeps its stage.`);
+  if (pending.length) return skipped(`${name} still has ${pending.map((n) => `#${n}`).join(', ')} to ship: its initiative keeps its stage.`);
+  // quoted: a version such as 1.10 is no YAML number
+  const fields = { stage: 'released', release: `"${released.replace(/"/g, "'")}"` };
+  const next = {
+    'intent.md': DocModel.setFrontMatter(original['intent.md'], fields),
+    'intent.pt-BR.md': original['intent.pt-BR.md'] === null ? null : DocModel.setFrontMatter(original['intent.pt-BR.md'], fields),
+  };
+  const exists = (target) => fs.existsSync(path.join(folder, target));
+  const problems = [
+    ...DocModel.lintDoc({ kind: 'intent', markdown: next['intent.md'], exists }).problems.map((p) => ({ file: rel('intent.md'), ...p })),
+    ...(next['intent.pt-BR.md'] ? DocModel.lintTranslation(next['intent.md'], next['intent.pt-BR.md']).map((p) => ({ file: rel('intent.pt-BR.md'), ...p })) : []),
+  ];
+  if (problems.length) return { ...base, status: 'invalid', commit: null, files: [], problems, message: `Nothing recorded: DocModel's lint found ${problems.length} problem(s) in the intent of ${name}.` };
+  const { files, commit } = await writeAndCommit(repoDir, { folder, rel, next, original, branch, message: `docs(${name}): released ${released}` });
+  return { ...base, status: 'recorded', commit, files, message: `${name} is released in ${released}: ${files.length} file(s).` };
+}
+
 // The write of a `type: record_docs` step (runRecordDocsStep): with `stage`, sdlc-test's stage record, #303 in the
 // documents checkout `docsRepo` when set (on its branch `docsBranch`, default main); else the run's record in
 // worktreeDir, reading the run's `inputs` (merged_commit, pr_url, issues, evidence) and its folder under `runsDir`.
@@ -391,6 +436,7 @@ function recordStep(worktreeDir, { stage, summary, docsRepo, docsBranch, item, r
 
 module.exports = {
   recordDocs,
+  recordRelease,
   recordStage,
   recordStep,
   STAGE_STATUSES,
