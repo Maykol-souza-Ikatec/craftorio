@@ -384,6 +384,10 @@ module.exports = {
   'refactor:proposals': { setup: project, arg: ({ projectId }) => ({ projectId }), invalid: BAD_PROJECT },
   'refactor:setCadence': { setup: project, arg: ({ projectId }) => ({ projectId, on: false, every: 10 }), invalid: BAD_PROJECT },
   // #489: a project without release candidates refuses a Hold and a promotion (nothing is tagged)
+  // #286: the release process of the contract project, read from its files (offline, read only)
+  'releases:analysis': { setup: project, arg: ({ projectId }) => ({ projectId }), invalid: BAD_PROJECT },
+  // #286: an Apply on a finding the analysis never made files nothing (400)
+  'releases:apply-suggestion': { setup: project, arg: ({ projectId }) => ({ projectId, finding: 'no-such-finding' }), status: 400, invalid: BAD_PROJECT },
   'releases:hold': { setup: project, arg: ({ projectId }) => ({ projectId, tag: 'v1.0.0-rc.1' }), status: 400, invalid: BAD_PROJECT },
   'releases:list': { arg: {}, invalid: BAD_PROJECT },
   'releases:overview': { arg: {}, invalid: BAD_PROJECT },

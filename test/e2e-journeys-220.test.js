@@ -61,7 +61,7 @@ const TODAY = {
   'build/backlog': { scenarios: 37, stepDefinitions: 161 },
   'build/product-owner': { scenarios: 25, stepDefinitions: 126 },
   'build/projects': { scenarios: 8, stepDefinitions: 78 },
-  'build/releases': { scenarios: 24, stepDefinitions: 92 }, // #285: the release flow switch's steps
+  'build/releases': { scenarios: 24, stepDefinitions: 95 }, // #285: the release flow switch's steps; #286: the Release process card's steps
   'build/run-pull-requests': { scenarios: 18, stepDefinitions: 117 },
   'build/runs-list': { scenarios: 14, stepDefinitions: 60 },
   'build/workflows': { scenarios: 32, stepDefinitions: 142 },
