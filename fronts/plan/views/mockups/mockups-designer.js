@@ -9,16 +9,18 @@
 //   drawing, "v3 failed · v2 kept" after a failure, '' otherwise (`current` the version shown).
 // - failedText({ current, reason? }) → what failed in words: the version that failed, the reason, the one kept.
 // - usualMs(history) → how long a turn usually takes: the median of the chat's measured turns (an owner's entry
-//   `at` → the designer's answer `at`, mockups.appendChat), else TYPICAL_TURN_MS (assumed: frame Cd's "~1 min").
-// - createQueue({ send, onChange? }) → { submit, queued, flush, remove, busy }: submit sends at once (true) unless a
-//   turn is in flight, then the text waits (false); once the turn ends well the queue goes in ONE send (its texts
-//   joined by a blank line); after a failed turn it waits for Try again (flush is a no-op when empty or busy).
+//   `at` → the designer's answer `at`, mockups.appendChat), else null (nothing measured: the moment leaves "usually" out).
+// - createQueue({ send, onChange? }) → { submit, queued, flush, remove, clear, busy }: submit(text, selection?) sends
+//   at once (true) unless a turn is in flight, then the request waits with its selection (false); once the turn
+//   ends well the queue goes in ONE send (texts joined by a blank line, selections together); after a failed turn
+//   it waits for Try again (flush is a no-op when empty or busy); clear empties it (another screen, unmount).
 // - queueHtml(texts) → the drawer's queue (mockups-designer-queue's content: "In the queue · 2 requests", a row
 //   each with its remove button); versionCardsHtml(versions) / variantsHtml(variants, variant) / compareHtml(on)
 //   → the versions strip's content (mockups-version cards in a row, the variants, Compare as a toggle: "Close
 //   compare" while on); compareBoxHtml({ older, newer, changed, url }) → Compare's two versions side by side.
-// - createDrawer(ed, hooks) → { send, retryTurn, renderMoment, momentText, queue, state }: the editor's drawer wiring
-//   (Send through the queue, one turn at a time in ed.turn, the moment, the chip and the queue drawn).
+// - createDrawer(ed, hooks) → { send, retryTurn, renderMoment, tickMoment, momentText, queue, state }: the editor's
+//   drawer wiring (Send through the queue, one turn at a time in ed.turn, tied to its screen's slug and selection;
+//   the moment, the chip and the queue drawn only when they change; tickMoment updates the elapsed time alone).
 // Browser: window.MockupsDesigner; Node: module.exports.
 (function (root) {
   const node = typeof module === 'object' && module.exports;
@@ -28,9 +30,6 @@
   const clockText = (ms) => (node ? require('@craftorio/shared/run-progress-model') : root.RunProgress).clockText(ms);
   const esc = (/** @type {unknown} */ s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
   const icon = (/** @type {string} */ name) => root.Icons?.icon?.(name) || '';
-
-  // assumed: a chat turn of the designer usually takes about a minute (design frame Cd) until the chat measures one
-  const TYPICAL_TURN_MS = 60000;
 
   function usualText(/** @type {number} */ ms) {
     const s = Math.round(ms / 1000);
@@ -66,21 +65,21 @@
       const ms = Date.parse(String(b?.at)) - Date.parse(String(a?.at));
       if (a?.role === 'user' && b?.role !== 'user' && ms >= 1000) turns.push(ms);
     }
-    if (!turns.length) return TYPICAL_TURN_MS;
+    if (!turns.length) return null;
     turns.sort((x, y) => x - y);
     return turns[Math.floor(turns.length / 2)];
   }
 
-  /** @param {{ send: (text: string) => any, onChange?: () => void }} o */
+  /** @param {{ send: (text: string, selection: any[]) => any, onChange?: () => void }} o */
   function createQueue({ send, onChange }) {
-    /** @type {string[]} */
+    /** @type {Array<{ text: string, selection: any[] }>} */
     let items = [];
     let inFlight = false;
     const changed = () => { try { onChange?.(); } catch (e) { console.error(e); } };
-    function run(/** @type {string} */ text) {
+    function run(/** @type {string} */ text, /** @type {any[]} */ selection) {
       inFlight = true;
       let out;
-      try { out = Promise.resolve(send(text)); } catch (e) { out = Promise.reject(e); }
+      try { out = Promise.resolve(send(text, selection)); } catch (e) { out = Promise.reject(e); }
       changed();
       return out.then(() => true, () => false).then((ok) => {
         inFlight = false;
@@ -91,19 +90,23 @@
     }
     function flush() {
       if (!items.length || inFlight) return Promise.resolve();
-      const text = items.join('\n\n');
+      // the queued requests in one send: their texts joined, the elements each one was asked about together
+      const text = items.map((x) => x.text).join('\n\n');
+      const selection = items.flatMap((x) => x.selection);
       items = [];
-      return run(text);
+      return run(text, selection);
     }
     return {
-      submit(/** @type {string} */ text) {
-        if (inFlight) { items.push(String(text)); changed(); return false; }
-        run(String(text));
+      submit(/** @type {string} */ text, /** @type {any[] | undefined} */ selection) {
+        const sel = Array.isArray(selection) ? selection.slice() : [];
+        if (inFlight) { items.push({ text: String(text), selection: sel }); changed(); return false; }
+        run(String(text), sel);
         return true;
       },
-      queued: () => items.slice(),
+      queued: () => items.map((x) => x.text),
       flush,
       remove(/** @type {number} */ i) { items.splice(i, 1); changed(); },
+      clear() { if (items.length) { items = []; changed(); } },
       busy: () => inFlight,
     };
   }
@@ -113,14 +116,24 @@
    * writable), one turn at a time (ed.turn: { version, startedAt, message } on its way, { failed, error, message,
    * refs } after a failure); the moment line, the canvas chip and the queue drawn from ed.turn or ed.designer.
    * @param {any} ed the editor's state (mockup-editor.js `ed`)
-   * @param {{ q: (sel: string) => any, sendChat: (text: string, selection: any[], refs: any[]) => Promise<any>,
+   * @param {{ q: (sel: string) => any, sendChat: (text: string, selection: any[], refs: any[], slug: string) => Promise<any>,
    *   saveRef: (dataUrl: string, ext: string) => Promise<any>, loaded: (out: any) => Promise<any>, redraw: () => void,
    *   retryScreen: () => void, errText: (e: unknown) => string }} h
    */
   function createDrawer(ed, h) {
-    const state = () => ed.turn || ed.designer;
+    // a turn belongs to its screen (ed.turn.slug): another screen shows its own run's state, never this turn's
+    const turn = () => (ed.turn && ed.turn.slug === ed.slug ? ed.turn : null);
+    const state = () => turn() || ed.designer;
     const startedMs = (/** @type {any} */ d) => (typeof d.startedAt === 'number' ? d.startedAt : Date.parse(d.startedAt || ''));
     const momentText = (/** @type {any} */ d) => drawingText({ version: ed.versions.length + 1, elapsedMs: Math.max(0, Date.now() - (startedMs(d) || Date.now())), usualMs: usualMs(ed.history) });
+    // what was last drawn in each box: a redraw with the same state leaves the box alone (focus, spinner, clicks)
+    /** @type {Map<any, string>} */
+    const drawn = new Map();
+    const draw = (/** @type {any} */ el, /** @type {string} */ key, /** @type {() => string} */ html) => {
+      if (drawn.get(el) === key) return;
+      drawn.set(el, key);
+      el.innerHTML = html();
+    };
     // on a screen that has a version: the canvas chip, the drawer's moment and its queue
     function renderMoment() {
       const d = ed.versions.length ? state() : null;
@@ -136,30 +149,40 @@
         line.classList.toggle('hidden', !d);
         line.classList.toggle('error', !!d?.failed);
         line.setAttribute('role', d?.failed ? 'alert' : 'status');
-        line.innerHTML = !d ? '' : d.failed ? `${icon('alert')}<span>${esc(failedText({ current, reason: d.error }))}</span>`
-          : `<span class="spinner" aria-hidden="true"></span><span>${esc(momentText(d))}</span>`;
+        const why = d?.failed ? failedText({ current, reason: d.error }) : '';
+        draw(line, !d ? '' : d.failed ? `failed:${why}` : `drawing:${current}`, () => (!d ? '' : d.failed
+          ? `${icon('alert')}<span>${esc(why)}</span>`
+          : `<span class="spinner" aria-hidden="true"></span><span data-mockups-moment-text>${esc(momentText(d))}</span>`));
+        if (d && !d.failed) tickMoment();
       }
       const box = h.q('#mockups-designer-queue');
       if (box) {
         const texts = queue.queued();
         box.classList.toggle('hidden', !texts.length);
-        box.innerHTML = queueHtml(texts);
+        draw(box, JSON.stringify(texts), () => queueHtml(texts));
       }
     }
-    // one designer turn: the canvas keeps the current version under its chip; a failure keeps it and says why
-    async function runTurn(/** @type {string} */ text) {
+    // the timer's redraw: only the moment's text (the elapsed time), nothing else is rebuilt
+    function tickMoment() {
+      const d = ed.versions.length ? state() : null;
+      const span = d && !d.failed ? h.q('[data-mockups-moment-text]') : null;
+      if (span) span.textContent = momentText(d);
+    }
+    // one designer turn on the screen it was asked on: the canvas keeps the current version under its chip; a
+    // failure keeps it and says why; the turn keeps the elements it was asked about (Try again sends them again)
+    async function runTurn(/** @type {string} */ text, /** @type {any[]} */ selection) {
       const refs = ed.refs.splice(0);
-      const selection = ed.selection;
-      ed.turn = { version: ed.versions.length + 1, startedAt: Date.now(), message: text };
+      const slug = ed.slug;
+      ed.turn = { version: ed.versions.length + 1, startedAt: Date.now(), message: text, selection, slug };
       ed.history = [...ed.history, { role: 'user', text, at: new Date().toISOString() }];
-      ed.selection = [];
       h.redraw();
       try {
-        const out = await h.sendChat(text, selection, refs);
-        ed.turn = null;
-        await h.loaded(out);
+        const out = await h.sendChat(text, selection, refs, slug);
+        if (ed.turn?.slug === slug) ed.turn = null;
+        if (ed.slug === slug) await h.loaded(out);
+        else h.redraw();
       } catch (e) {
-        ed.turn = { failed: true, error: h.errText(e), message: text, refs };
+        ed.turn = { failed: true, error: h.errText(e), message: text, selection, refs, slug };
         h.redraw();
         throw e;
       }
@@ -171,18 +194,23 @@
         const ext = (/^data:image\/(\w+)/.exec(a.dataUrl) || [])[1] || 'png';
         ed.refs.push(await h.saveRef(a.dataUrl, ext));
       }
-      queue.submit(text);
+      // the element selected when it was asked travels with the request, queued or not
+      const selection = ed.selection || [];
+      ed.selection = [];
+      queue.submit(text, selection);
       return { ok: true, messages: ed.history };
     }
-    // Try again: the failed turn's request again (its images too); a screen whose own run failed: retryScreen
+    // Try again: the failed turn's request again (its images and elements too); a screen whose own run failed:
+    // retryScreen
     function retryTurn() {
-      if (!ed.turn?.failed) { if (ed.designer?.failed) h.retryScreen(); return; }
-      const { message, refs } = ed.turn;
+      const failed = turn();
+      if (!failed?.failed) { if (ed.designer?.failed) h.retryScreen(); return; }
+      const { message, refs, selection } = failed;
       ed.turn = null;
       ed.refs.unshift(...(refs || []));
-      queue.submit(message);
+      queue.submit(message, selection);
     }
-    return { momentText, queue, renderMoment, retryTurn, send, state };
+    return { momentText, queue, renderMoment, retryTurn, send, state, tickMoment };
   }
 
   // the drawer's queue: its title and one row per request with its remove button
@@ -242,7 +270,6 @@
     drawingText,
     failedText,
     queueHtml,
-    TYPICAL_TURN_MS,
     usualMs,
     variantsHtml,
     versionCardsHtml,

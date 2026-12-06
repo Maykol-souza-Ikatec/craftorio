@@ -192,9 +192,19 @@
       q('#mockups-kit-btn')?.setAttribute('aria-pressed', String(ed.panel === 'kit'));
       refit();
     }
-    const togglePanel = (/** @type {string} */ panel) => { ed.panel = ed.panel === panel ? null : panel; renderSide(); };
+    // the designer drawer and the versions strip never share the bottom (frames Cd/Ce: openChat closes Versions,
+    // Versions closes the chat)
+    const togglePanel = (/** @type {string} */ panel) => {
+      ed.panel = ed.panel === panel ? null : panel;
+      if (ed.panel === 'versions') ed.chatOpen = false;
+      renderSide();
+    };
+    const chatShown = (/** @type {boolean} */ open) => {
+      ed.chatOpen = open;
+      if (open && ed.panel === 'versions') ed.panel = null;
+    };
     function openChat() {
-      ed.chatOpen = true;
+      chatShown(true);
       renderSide();
     }
     function closeChat() {
@@ -202,7 +212,7 @@
       renderSide();
     }
     function toggleChat() {
-      ed.chatOpen = !ed.chatOpen;
+      chatShown(!ed.chatOpen);
       renderSide();
       if (ed.chatOpen) q('#mockup-chat textarea')?.focus?.({ preventScroll: true });
     }

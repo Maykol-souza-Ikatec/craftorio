@@ -522,7 +522,7 @@
     return Number.isNaN(at) ? '—' : fmtDur(Math.max(0, Date.now() - at));
   };
   // #344 the designer's state: the chat's own turn (ed.turn), else the screen's run (mockups:list `designer`)
-  const designerState = () => ed.turn || ed.designer;
+  const designerState = () => (drawer ? drawer.state() : ed.designer);
   const renderMoment = () => drawer?.renderMoment();
 
   function renderDesigner() {
@@ -537,7 +537,7 @@
       ed.tick = setInterval(() => {
         const el = q('[data-mockup-elapsed]');
         if (el && ed.designer && !ed.designer.failed) el.textContent = elapsedText(ed.designer.startedAt);
-        renderMoment();
+        drawer?.tickMoment(); // the elapsed time only: the chip, the spinner and the queue stay as drawn
       }, 1000);
     }
     if (box) {
@@ -652,8 +652,8 @@
   }
 
   async function load(projectId, slug, { bust = null } = {}) {
-    ed.projectId = projectId;
-    ed.slug = slug;
+    if (slug !== ed.slug) ed.queue?.clear(); // #344 a queue belongs to its screen (a turn too: drawer.state)
+    Object.assign(ed, { projectId, slug });
     errorLine('');
     if (!projectId || !slug) { errorLine(t('mockups.no_screen_chosen')); return; }
     const canvas = q('#mockup-canvas');
@@ -683,7 +683,7 @@
   function mountChat() {
     drawer = MD().createDrawer(ed, {
       q,
-      sendChat: (text, selection, refs) => api.sendMockupChat(ed.projectId, ed.slug, text, selection, refs, null, ed.frame, ed.provider, ed.model),
+      sendChat: (text, selection, refs, slug) => api.sendMockupChat(ed.projectId, slug, text, selection, refs, null, ed.frame, ed.provider, ed.model),
       saveRef: (dataUrl, ext) => api.saveMockupRef(ed.projectId, dataUrl, ext),
       loaded: (out) => { ed.problems = Array.isArray(out?.problems) ? out.problems : []; return load(ed.projectId, ed.slug, { bust: out?.commit || String(Date.now()) }); },
       redraw: () => { renderDesigner(); renderNextStep(); },
@@ -869,7 +869,7 @@
       // #344 the designer drawer, the selection bar, the queue and the turn's next steps
       mockupsDesignerClose: () => shell.closeChat(),
       mockupsSelectionAsk: () => shell.openChat(),
-      mockupsSelectionLink: () => { ed.panel = 'versions'; shell.renderSide(); const box = q('.mockups-flows-box'); if (box) box.open = true; },
+      mockupsSelectionLink: () => { Object.assign(ed, { panel: 'versions', chatOpen: false }); shell.renderSide(); const box = q('.mockups-flows-box'); if (box) box.open = true; },
       mockupsSelectionPromote: () => openNameDialog('promote'),
       mockupsQueueRemove: () => ed.queue.remove(Number(e.target.closest('[data-mockups-queue-remove]').dataset.mockupsQueueRemove)),
       mockupRetryTurn: retryTurn,
@@ -974,6 +974,7 @@
     el.removeEventListener('click', onClick);
     el.removeEventListener('change', onChange);
     if (ed.tick) { clearInterval(ed.tick); ed.tick = null; }
+    ed.queue?.clear();
     ed.observer?.disconnect?.();
     shell?.closeMore();
     Object.assign(ed, { observer: null, zoom: 'fit', focus: false, panel: null, chatOpen: false, turn: null, refs: [], root: null, chat: null, navigate: null, close: null, projectId: null, slug: null, selection: [], compare: null, flow: null, designer: null, stepFor: null, reviewed: false, frozen: null, attachedCard: false });
