@@ -3976,6 +3976,7 @@
   "mockups.health_clean": "No problems",
   "mockups.health_problems": { "one": "{count} problem", "other": "{count} problems" },
   "mockups.kit_panel_help": "The components this screen is drawn with. Select one element on the canvas to promote it to the kit.",
+  "mockups.linked_document": "Document: {title}",
   "mockups.more": "More",
   "mockups.next_step_wait": "Waits for the designer's first version",
   "mockups.promote_select_one": "Select one element on the canvas first",

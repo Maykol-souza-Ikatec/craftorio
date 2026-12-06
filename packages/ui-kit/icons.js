@@ -3,7 +3,7 @@
 // screen draws its toolbar, bar, menu and selection buttons with the same icons instead of its own SVGs.
 // - names() → [name]: the icons of the set (pointer, hand, desktop, tablet, phone, fit, zoom-in, zoom-out,
 //   focus, chat, history, kit, more, check, freeze, play, issues, download, paperclip, share, trash, compare,
-//   branch, flow, alert, close, zoom).
+//   branch, flow, alert, close, zoom, document).
 // - icon(name) → '<svg …>' markup (viewBox="0 0 16 16", width/height 16, fill="none", stroke="currentColor",
 //   stroke-width="1.5", round caps and joins, aria-hidden="true": the button's text or aria-label names it);
 //   an unknown name draws an empty icon of the same size (the slot keeps its place).
@@ -19,6 +19,7 @@
     close: '<path d="m4 4 8 8"/><path d="m12 4-8 8"/>',
     compare: '<rect x="2" y="3" width="5" height="10" rx="1"/><rect x="9" y="3" width="5" height="10" rx="1"/>',
     desktop: '<rect x="1.5" y="2.5" width="13" height="8.5" rx="1"/><path d="M5.5 14h5"/><path d="M8 11v3"/>',
+    document: '<path d="M4 1.5h5.5l3 3v10H4z"/><path d="M9.5 1.5v3h3"/><path d="M6 8.5h4.5"/><path d="M6 11h4.5"/>',
     download: '<path d="M8 2.5v8"/><path d="m4.5 7 3.5 3.5L11.5 7"/><path d="M2.5 13.5h11"/>',
     fit: '<path d="M2.5 6V2.5H6"/><path d="M10 2.5h3.5V6"/><path d="M13.5 10v3.5H10"/><path d="M6 13.5H2.5V10"/>',
     flow: '<rect x="1.5" y="2.5" width="5" height="4" rx="1"/><rect x="9.5" y="9.5" width="5" height="4" rx="1"/><path d="M4 6.5v3.5h5.5"/>',

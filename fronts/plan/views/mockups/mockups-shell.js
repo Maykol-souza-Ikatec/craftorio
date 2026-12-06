@@ -5,13 +5,14 @@
 // floating toolbar of mockups-toolbar.js, the side panel with Versions, Kit and the chat, the bottom bar with
 // the one next step, the name and attach dialogs), Focus mode (setFocus: the canvas only, a "Leave focus"
 // chip), the side panel's toggles (Ask the designer, Versions, Kit), the header's popovers and the More menu
-// (Menu.menuHtml / bindMenu / place: Export .zip, Attach to a Discovery card, Prepare issues refused until
-// frozen, Share refused until the security review, Delete this screen; a refused entry says why).
+// (Menu.menuHtml / bindMenu / place: Export .zip, Attach to a Discovery card, the linked document's line when
+// the mockups:list item names a `document` ({ path, title? }, #334; opens it with api.openPath), Prepare issues
+// refused until frozen, Share refused until the security review, Delete this screen; a refused entry says why).
 // window.MockupsShell.create(ed, q, { openAttach, prepareIssues, deleteScreen, errorLine }) → { markup,
 // setFocus, renderSide, togglePanel, openChat, toggleChat, togglePopover, closePopovers, openMore, closeMore,
 // toggleMore }: ed is the editor's state, q its root's querySelector; the hooks are the editor's actions.
 // Test ids: mockups-header, mockups-health-pill, mockups-health-details, mockups-canvas, mockups-bottom-bar,
-// mockups-next-step, mockups-more-menu, mockups-focus-exit, mockups-side, mockups-versions-panel,
+// mockups-next-step, mockups-more-menu, mockups-linked-document, mockups-focus-exit, mockups-side, mockups-versions-panel,
 // mockups-editor-kit-panel, mockup-name-dialog, mockup-attach-dialog.
 (() => {
   const icon = (/** @type {string} */ name) => window.Icons.icon(name);
@@ -177,12 +178,20 @@
       }
     }
 
+    // #334 the document this screen is linked to: the mockups:list item's `document` ({ path, title? }), null when unlinked
+    function linkedDocument() {
+      const doc = ed.screens.find((/** @type {any} */ s) => s.slug === ed.slug)?.document;
+      return doc && typeof doc.path === 'string' && doc.path ? doc : null;
+    }
+
     // More's entries; a refused one says why in its title (aria-disabled)
     function moreItems() {
       const commit = ed.versions[0]?.commit;
+      const doc = linkedDocument();
       return [
         { id: 'export', iconHtml: icon('download'), label: t('mockups.export_zip') },
         { id: 'attach', iconHtml: icon('paperclip'), label: t('mockups.attach_to_card'), disabledReason: commit ? '' : t('mockups.next_step_wait') },
+        ...(doc ? [{ id: 'document', iconHtml: icon('document'), label: t('mockups.linked_document', { title: doc.title || doc.path.split('/').pop() }), testid: 'mockups-linked-document', title: doc.path }] : []),
         { id: 'prepare', iconHtml: icon('issues'), label: t('mockups.prepare_issues'), testid: 'mockup-prepare-issues', disabledReason: ed.frozen ? '' : t('mockups.freeze_first'), title: t('mockups.prepare_issues_help') },
         { id: 'share', iconHtml: icon('share'), label: t('mockups.share'), disabledReason: t('mockups.live_link_blocked') },
         { divider: true },
@@ -200,6 +209,7 @@
       const picks = {
         export: () => window.MockupsActions?.exportZip?.(ed.projectId, hooks.errorLine),
         attach: () => hooks.openAttach(ed.versions[0]?.commit),
+        document: () => Promise.resolve(window.api.openPath?.(linkedDocument()?.path)).catch((e) => hooks.errorLine(String(e?.message || e))),
         prepare: () => hooks.prepareIssues(),
         delete: () => hooks.deleteScreen(),
       };
