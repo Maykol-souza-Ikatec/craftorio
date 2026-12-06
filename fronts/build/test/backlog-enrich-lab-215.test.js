@@ -1,7 +1,7 @@
-// #215 the Backlog issue menu's "Enrich in Documents" (data-testid="backlog-enrich") leads to Documents, a lab
-// screen: with Developer mode off (the default) the entry is shown disabled (aria-disabled) with a reason that names
-// the Developer mode switch, and pressing it starts no run; with Developer mode on it is enabled. Through the real
-// Backlog screen (renderer-app-harness.js), the menu opened by its ⋯ button (data-menu).
+// #215 / #351 the Backlog issue menu's "Enrich in Documents" (data-testid="backlog-enrich") leads to Documents. #215
+// made Documents a lab screen and disabled the entry with Developer mode off; since #351 Documents is a regular screen,
+// so the entry is enabled whatever Developer mode, with no reason naming the switch. Through the real Backlog screen
+// (renderer-app-harness.js), the menu opened by its ⋯ button (data-menu).
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loadApp, text } = require('@craftorio/ui-kit/test/renderer-app-harness');
@@ -48,25 +48,12 @@ async function clickList(app, dataset, attrs = {}) {
 // the rendered "Enrich in Documents" entry's opening tag, or ''
 const enrichTag = (app) => (String(app.el('#bl-list').innerHTML).match(/<[a-z]+\b[^>]*data-testid="backlog-enrich"[^>]*>/) || [''])[0];
 
-test('#215 Developer mode off: the menu shows Enrich in Documents disabled, with a reason naming Developer mode', async () => {
-  const { app } = await backlog(false, []);
-  const tag = enrichTag(app);
-  assert.notEqual(tag, '', 'the menu shows data-testid="backlog-enrich"');
-  assert.match(tag, /aria-disabled="true"/);
-  assert.match(text(tag.match(/title="([^"]*)"/)?.[1] || ''), /Developer mode/);
-});
-
-test('#215 Developer mode off: pressing the disabled Enrich in Documents starts no run and opens no lab screen', async () => {
-  const calls = [];
-  const { app, key } = await backlog(false, calls);
-  await clickList(app, { enrich: key }, { 'aria-disabled': 'true' });
-  assert.deepEqual(calls, []);
-  assert.notEqual(app.run('state.view'), 'docs');
-});
-
-test('#215 Developer mode on: Enrich in Documents is enabled', async () => {
-  const { app } = await backlog(true, []);
-  const tag = enrichTag(app);
-  assert.notEqual(tag, '', 'the menu shows data-testid="backlog-enrich"');
-  assert.doesNotMatch(tag, /aria-disabled="true"/);
+test('#351 Enrich in Documents is enabled whatever Developer mode, with no reason naming the switch', async () => {
+  for (const developerMode of [false, true]) {
+    const { app } = await backlog(developerMode, []);
+    const tag = enrichTag(app);
+    assert.notEqual(tag, '', `the menu shows data-testid="backlog-enrich" (developerMode ${developerMode})`);
+    assert.doesNotMatch(tag, /aria-disabled="true"/, `enabled (developerMode ${developerMode})`);
+    assert.doesNotMatch(text(tag.match(/title="([^"]*)"/)?.[1] || ''), /Developer mode/, `no lab reason (developerMode ${developerMode})`);
+  }
 });

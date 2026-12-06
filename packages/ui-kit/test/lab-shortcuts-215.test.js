@@ -1,6 +1,7 @@
 // #215 shortcuts to lab screens while Developer mode is off (the default): Home leaves out the Inbox, Discovery and
-// Ready stages and the production-error row, a link to a lab screen stays on Home with a toast that names the switch,
-// and "Enrich in Documents" (writeDocForCard) never starts a run. Through the page (renderer-app-harness.js).
+// Ready stages and the production-error row, and a link to a lab screen stays on Home with a toast that names the
+// switch. "Enrich in Documents" (writeDocForCard) starts its run: Documents is a regular screen since #351. Through
+// the page (renderer-app-harness.js).
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loadApp, text } = require('./renderer-app-harness');
@@ -71,11 +72,10 @@ test('Developer mode turned off while Home is open: the lab stages and the error
   assert.doesNotMatch(body, /data-home-errors=/);
 });
 
-test('Developer mode off: Enrich in Documents starts no run', async () => {
+test('#351 Developer mode off: Enrich in Documents starts its run (Documents is a regular screen)', async () => {
   let started = 0;
   const app = await home(false, { startRun: async () => { started++; return { runId: 'r1' }; } });
   const out = await app.run("writeDocForCard({ projectId: 'p1', title: 'Spec', issue: { number: 1, title: 'Spec' } })");
-  assert.equal(out, null);
-  assert.equal(started, 0);
-  assert.equal(app.run('state.view'), 'dashboard');
+  assert.equal(out, 'r1');
+  assert.equal(started, 1);
 });
