@@ -192,6 +192,7 @@ const CHECKED = [
   'packages/engine/fronts/plan/channels/plan-signoff.js',
   'packages/engine/fronts/plan/domains/kit-fonts.js',
   'packages/engine/fronts/plan/domains/plan-signoff.js',
+  'packages/engine/fronts/plan/domains/run-files.js',
   'packages/engine/service/areas/oracle.js',
   'packages/engine/service/areas/project-onboarding.js',
   'packages/engine/service/areas/roadmap.js',

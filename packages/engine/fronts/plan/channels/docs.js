@@ -30,8 +30,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const docs = require('../domains/docs');
+const runFiles = require('../domains/run-files');
 const DocModel = require('@craftorio/shared/doc-model');
-const backlog = require('@craftorio/engine/domains/backlog/backlog');
 const { docsLocation } = require('@craftorio/engine/domains/project/docs-location');
 const releases = require('@craftorio/engine/domains/releases/releases');
 const roadmaps = require('@craftorio/engine/domains/roadmap/roadmap');
@@ -77,7 +77,7 @@ module.exports = (ctx) => {
     if (loc.missing) throw clientError(`The documents live in ${loc.missingRepo}, not a workspace project yet: add it from the Documents screen.`);
     return loc.repo;
   };
-  const runDir = (runId) => (ctx.runFolder ? ctx.runFolder(runId) : path.join(ctx.ws.runs, path.basename(String(runId))));
+  const runDir = (runId) => runFiles.runDir(ctx, runId);
   const liveRun = (runId) => (runId && ctx.active?.get?.(runId)) || null;
   const isDocRun = (r) => r?.wf?.metadata?.name === WORKFLOW;
   // a run's worktree, else the documents' repository folder
@@ -141,10 +141,7 @@ module.exports = (ctx) => {
   }
 
   // #12 the project's Backlog as last synced (closed issues included), null without one: the items' issue states
-  function syncedBacklog(projectId) {
-    if (!ctx.ws?.backlog) return null;
-    try { return backlog.readBacklog(ctx.ws.backlog, projectId); } catch { return null; }
-  }
+  const syncedBacklog = (projectId) => runFiles.syncedBacklog(ctx, projectId);
 
   // the run's first step: its branch, the skeleton of a new document and its base commit
   function prepareRun(r) {

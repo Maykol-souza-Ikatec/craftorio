@@ -9,7 +9,9 @@
 //   goes on and the new items wait their turn); 'next': the issues join the next open stage after the current one
 //   (RoadmapModel.openStageAfterCurrent, roadmap.saveStages: ids and run states kept), a new stage when there is
 //   none; 'none': the roadmap is not touched (nor created). One item per issue, each running `workflow`.
-// Used by the docs:place-issues channel (packages/engine/fronts/plan/channels/docs.js).
+// - no issue filed: nothing is done (no empty epic), { epic: null, linked: [], stage: null };
+// - the epic done and the roadmap failing: the error carries `epic` (a retry places them without a second epic).
+// Used by packages/engine/fronts/plan/channels/plan-signoff.js (file_issues' end, docs:place-issues).
 const epics = require('@craftorio/engine/domains/backlog/epics');
 const roadmaps = require('@craftorio/engine/domains/roadmap/roadmap');
 const RoadmapModel = require('@craftorio/shared/roadmap-model');
@@ -44,9 +46,14 @@ function placeOnRoadmap({ roadmapDir, projectId, issues, stage, workflow }) {
 async function placePlanIssues({ roadmapDir, projectId, platform, repo, issues = [], epic, epics: known = [], stage = 'new', workflow, epicDir, issuesLanguage = null, exec }) {
   if (!STAGES.includes(stage)) throw new Error(`Unknown roadmap stage choice "${stage}".`);
   const filed = (issues || []).filter((i) => i && Number(i.number));
+  if (!filed.length) return { epic: null, linked: [], stage: null };
   const res = await epics.applyEpic({ platform, repo, epic, issues: filed.map((i) => i.number), epics: known, dir: epicDir, issuesLanguage, ...(exec ? { exec } : {}) });
-  const placed = stage === 'none' || !filed.length ? null : placeOnRoadmap({ roadmapDir, projectId, issues: filed, stage, workflow });
-  return { epic: res.epic, linked: res.linked, stage: placed };
+  try {
+    const placed = stage === 'none' ? null : placeOnRoadmap({ roadmapDir, projectId, issues: filed, stage, workflow });
+    return { epic: res.epic, linked: res.linked, stage: placed };
+  } catch (e) {
+    throw Object.assign(e instanceof Error ? e : new Error(String(e)), { epic: res.epic });
+  }
 }
 
 module.exports = {

@@ -515,8 +515,9 @@ steps:
       and a link to the plan ({{ inputs.docs_folder or 'docs/work' }}/{{ inputs.item }}/plan.md{% if inputs.docs_repo %}, in the project's documents repository{% endif %}); add the plan's issue (its
       front matter's `issue`) as the parent or in a "Part of" line when it has one. Skip a step
       the plan's Progress already marks done or that already names its issue, and list it in your
-      `summary`. Create no label.
-      {% if steps.approval.output and steps.approval.output.feedback %}Write the issues' titles and bodies in the language the owner chose at sign-off ({{ steps.approval.output.feedback }}): `en` English, `pt-BR` Brazilian Portuguese (the plan's translation gives the steps' Portuguese names).
+      `summary`. Label each issue `enhancement`, the label the sign-off showed the owner
+      (fronts/plan/views/docs/docs-signoff.js); create no label: without it in the repository, file the issue unlabelled.
+      {% if steps.approval.output and steps.approval.output.feedback %}Write the issues' titles and bodies in the language the owner chose at sign-off ({{ steps.approval.output.feedback }}): `en` English, `pt-BR` Brazilian Portuguese (the plan's translation gives the steps' Portuguese names). For these issues this choice wins over the [Language] line.
       {% endif %}The Documents screen puts the issues you create under the plan's epic and on the Roadmap stage the owner chose (#331): do neither yourself.
       Answer with `filed` (each issue created: action, number, url, title) and `summary` (one
       sentence for the owner).

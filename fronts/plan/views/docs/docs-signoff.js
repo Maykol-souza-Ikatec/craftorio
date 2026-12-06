@@ -1,13 +1,15 @@
 // @ts-check
 // Documents screen (#331, views/docs/docs.js): a plan's sign-off (design frame C5b). Before the click, at the plan's
-// approval gate: the issues the accept will create (one per numbered step of `## Order of work`, the PT translation's
-// steps giving the Portuguese titles; a step that already names an issue files none; a plan without numbered steps
-// files one issue named after the item), their labels, the issues' language chosen right there, the epic they go under
-// (the intent's existing epic first, else "new epic: <title>") and the roadmap stage (a new stage, the next open stage,
-// or not on the roadmap now), with the accept's label naming the count and following the stage. After the accept: the
-// issues created with their numbers, the epic's link, "In stage K of the Roadmap" and Open the Roadmap, or Put on the
-// roadmap when they were left out (docs:plan-signoff, polled until write-doc's file_issues filed them; kept for the
-// session only).
+// approval gate: the issues the accept will create (one per numbered step of `## Order of work`, titled
+// "<item's title>: <step>" as the filer does, the PT translation's steps giving the Portuguese titles; a step that
+// already names an issue or that the plan's Progress marks done files none; a plan without numbered steps files one
+// issue named after the item), their labels (the ones write-doc's filer applies), the issues' language chosen right
+// there, the epic they go under (the intent's existing epic first, else "new epic: <title>") and the roadmap stage (a
+// new stage, the next open stage, or not on the roadmap now), with the accept's label naming the count and following
+// the stage. After the accept: the issues created with their numbers, the epic's link, "In stage K of the Roadmap" and
+// Open the Roadmap, or Put on the roadmap when they were left out; a failed placement shows its error and Try again
+// (docs:plan-signoff, polled until write-doc's file_issues filed them, the run ended or 10 minutes passed). Kept by
+// item and run; an accepted plan with no run on it shows its latest sign-off's done state (read from the engine).
 // Pure part (Node and page): suggestEpic({ item, epics }), preview({ issues, language, epic, stage, roadmap }),
 // done({ created, epic, stage }), steps({ source, translation, title }) (fronts/plan/test/docs-signoff-331.test.js).
 // Page part: create(ctx) → { html(o), acceptLabel(o), choose(o), feedback(o, choice), click(el) }; ctx: { docs, render, error, showView }.
@@ -18,9 +20,10 @@
 
   const g = root;
   const ORDER = ['## Order of work', '## Ordem do trabalho'];
-  const DEFAULT_LABELS = ['enhancement'];
+  const DEFAULT_LABELS = ['enhancement']; // the label write-doc's file_issues applies (workflows/write-doc.yaml)
   const LANGS = [['en', 'docs.signoff_lang_en'], ['pt-BR', 'docs.signoff_lang_pt']];
   const POLL_MS = 1500;
+  const POLL_MAX = 400; // 10 minutes: the merge and the filer's turn after the accept
 
   // ---- pure part ---------------------------------------------------------------------------------
 
@@ -37,14 +40,31 @@
     return out;
   }
 
-  // the plan's issues: [{ titles: { en, 'pt-BR' }, labels, skip? }]; a step naming an issue (#n) files none
+  // the steps the plan's Progress marks done (their numbers and names): the filer skips them
+  function doneSteps(source) {
+    const M = g.DocModel;
+    const rows = source && M?.progressRows ? M.progressRows(String(source)).filter(M.rowDone) : [];
+    return rows.map((r) => String(r.cells[0] || '').trim()).map((cell) => {
+      const m = /^(\d+)[.)]?\s*(.*)$/.exec(cell);
+      return { n: m ? Number(m[1]) : 0, name: (m ? m[2] : cell).replace(/\.$/, '').toLowerCase() };
+    });
+  }
+
+  // the plan's issues: [{ titles: { en, 'pt-BR' }, labels, skip? }], titled "<item's title>: <step>" as write-doc's
+  // filer titles them; a step naming an issue (#n) or marked done in the plan's Progress files none
   function steps({ source, translation, title }) {
     const en = orderSteps(source);
     const pt = orderSteps(translation);
     if (!en.length) return [{ titles: { en: title, 'pt-BR': title }, labels: DEFAULT_LABELS }];
+    const done = doneSteps(source);
+    const named = (s) => (title ? `${title}: ${s}` : s); // i18n-ignore
     return en.map((s, k) => {
       const ref = /#\d+\b/.exec(s);
-      return { titles: { en: s, 'pt-BR': pt[k] || s }, labels: DEFAULT_LABELS, ...(ref ? { skip: t('docs.signoff_already', { ref: ref[0] }) } : {}) };
+      const finished = done.some((d) => d.n === k + 1 || (d.name && d.name === s.toLowerCase()));
+      let skip = null;
+      if (ref) skip = t('docs.signoff_already', { ref: ref[0] });
+      else if (finished) skip = t('docs.signoff_step_done');
+      return { titles: { en: named(s), 'pt-BR': named(pt[k] || s) }, labels: DEFAULT_LABELS, ...(skip ? { skip } : {}) };
     });
   }
 
@@ -126,19 +146,22 @@
       </section>`; // i18n-ignore
   }
 
-  function doneHtml(record) {
+  // the done state; a failed placement shows what was done, the error and Try again (the epic once, the stage)
+  function doneHtml(record, busy) {
     const v = done(record.result);
-    const button = (a) => `<button type="button" class="btn sm" data-docs-signoff-action="${a.id}">${esc(a.label)}</button>`; // i18n-ignore
+    const off = busy ? ' disabled' : '';
+    const button = (a, testid) => `<button type="button" class="btn sm"${testid ? ` data-testid="${testid}"` : ''} data-docs-signoff-action="${a.id}"${off}>${esc(a.label)}</button>`; // i18n-ignore
+    const epic = v.epicLabel ? `<span data-testid="signoff-epic"><a href="${esc(v.epicUrl || '#')}" target="_blank" rel="noreferrer">${esc(v.epicLabel)}</a></span>` : ''; // i18n-ignore
+    const line = record.error
+      ? `<span class="small error" role="alert" data-testid="signoff-error">${esc(t('docs.signoff_error', { error: record.error }))}</span>${button({ id: 'retry', label: t('docs.signoff_retry') }, 'signoff-retry')}`
+      : `<span class="muted small">· ${esc(v.where || t('docs.signoff_out'))}</span>${button(v.action)}`; // i18n-ignore
     return `
       <section class="docs-plan-signoff" data-testid="signoff-done" aria-label="${esc(t('docs.signoff_title'))}">
         <div class="docs-plan-signoff-head"><b>${t('docs.signoff_done_title', { count: v.rows.length })}</b></div>
         <ol class="docs-plan-signoff-rows">${v.rows.map((r) => `
           <li class="docs-plan-signoff-row" data-testid="signoff-issue"><span class="docs-plan-signoff-title" title="${esc(r.title)}">${esc(r.title)}</span>
             ${r.url ? `<a class="mono" href="${esc(r.url)}" target="_blank" rel="noreferrer">${esc(r.ref)}</a>` : `<span class="mono">${esc(r.ref)}</span>`}</li>`).join('')}</ol>
-        <div class="row docs-plan-signoff-line"><span class="muted small">${t('docs.signoff_epic_issues')}</span>
-          <span data-testid="signoff-epic"><a href="${esc(v.epicUrl || '#')}" target="_blank" rel="noreferrer">${esc(v.epicLabel)}</a></span>
-          <span class="muted small">· ${esc(v.where || t('docs.signoff_out'))}</span>${button(v.action)}</div>
-        ${record.error ? `<p class="small error">${esc(t('docs.signoff_error', { error: record.error }))}</p>` : ''}
+        <div class="row docs-plan-signoff-line">${epic ? `<span class="muted small">${t('docs.signoff_epic_issues')}</span>${epic}` : ''}${line}</div>
       </section>`; // i18n-ignore
   }
 
@@ -154,8 +177,20 @@
     };
     const isPlanGate = (o) => o?.doc === 'plan' && o.gate && !o.gate.edit && !g.DocsPrimary.yesNoGate(o.gate);
 
+    // the latest sign-off of an accepted plan with no run on it (after a restart too): its done state
+    function loadRecord(o) {
+      s = { item: o.item, openRun: null, runId: null, record: null, ready: false };
+      const mine = s;
+      api.planSignoff(docs.projectId, o.item, null).then((rec) => {
+        if (s !== mine || !rec?.result) return;
+        mine.record = rec;
+        mine.runId = rec.runId || null;
+        ctx.render();
+      }).catch(() => { /* no record: nothing to show */ });
+    }
+
     function load(o) {
-      s = { item: o.item, runId: null, language: issuesLanguage(), stage: 'new', epic: null, epics: [], roadmap: null, record: null, ready: false };
+      s = { item: o.item, openRun: o.runId || null, runId: null, language: issuesLanguage(), stage: 'new', epic: null, epics: [], roadmap: null, record: null, ready: false };
       const mine = s;
       const it = docs.items.find((i) => i.item === o.item) || { item: o.item };
       Promise.all([api.getBacklog(docs.projectId).catch(() => null), api.getRoadmap(docs.projectId).catch(() => null)]).then(([b, r]) => {
@@ -169,11 +204,16 @@
     }
 
     // the sign-off's state for the open document; null when it has none
+    // kept by item and run: another run's sign-off of the same plan starts afresh; once its run ended the done
+    // state stays (read from the run's record when the screen opens the plan again)
     function stateOf(o) {
       if (!o || o.doc !== 'plan') return null;
-      if (s?.item !== o.item) {
-        if (!isPlanGate(o)) return null;
-        load(o);
+      const run = o.runId || null;
+      const kept = s?.item === o.item && (s.openRun === run || (!run && s.record));
+      if (!kept) {
+        if (isPlanGate(o)) load(o);
+        else if (!run) loadRecord(o);
+        else return null;
       }
       return s;
     }
@@ -188,22 +228,23 @@
 
     function html(o) {
       const st = stateOf(o);
-      if (st?.record?.result) return doneHtml(st.record);
+      if (st?.record?.result) return doneHtml(st.record, st.busy);
       const v = current(o);
       return v ? previewHtml(v, st) : '';
     }
 
-    // the record read again until file_issues filed the issues (or failed placing them)
-    function poll() {
+    // the record read again until file_issues filed the issues (or failed placing them); stops when the run
+    // ended without them (merge refused, run stopped, nothing filed) or after POLL_MAX reads
+    function poll(tries = 0) {
       clearTimeout(timer);
       const mine = s;
-      if (!mine?.runId || mine.record?.result || mine.record?.error) return;
+      if (!mine?.runId || mine.record?.result || tries >= POLL_MAX) return;
       timer = setTimeout(async () => {
         if (s !== mine) return;
-        try { mine.record = await api.planSignoff(mine.runId); } catch { /* read again */ }
+        try { mine.record = await api.planSignoff(docs.projectId, mine.item, mine.runId); } catch { /* read again */ }
         if (s !== mine) return;
-        if (mine.record?.result || mine.record?.error) ctx.render();
-        else poll();
+        if (mine.record?.result) ctx.render();
+        else if (mine.record?.live !== false) poll(tries + 1);
       }, POLL_MS);
     }
 
@@ -221,10 +262,15 @@
     // the accept's feedback to the run: the issues' language chosen at sign-off (write-doc's file_issues reads it)
     const feedback = (o, choice) => (choice === 'accept' && s?.runId && s.runId === o?.runId ? `issues_language: ${s.language}` : ''); // i18n-ignore
 
+    // Open the Roadmap; Put on the roadmap (issues left out); Try again (a failed placement)
     async function act(id) {
       if (id === 'open-roadmap') return ctx.showView('roadmap');
-      if (id !== 'put-on-roadmap' || !s?.runId) return undefined;
-      try { s.record = await api.placePlanOnRoadmap(docs.projectId, s.runId); } catch (e) { ctx.error(errMsg(e)); }
+      const mine = s;
+      if (!['put-on-roadmap', 'retry'].includes(id) || !mine?.runId || mine.busy) return undefined;
+      mine.busy = true;
+      ctx.render();
+      try { mine.record = await api.placePlanOnRoadmap(docs.projectId, mine.runId); } catch (e) { ctx.error(errMsg(e)); }
+      mine.busy = false;
       return ctx.render();
     }
 
