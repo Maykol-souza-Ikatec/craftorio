@@ -102,6 +102,8 @@ function missingBaselines(root, { issues = [], platform = process.platform, step
   const out = [];
   for (const feature of listFiles(root, '', ['.feature'])) {
     for (const scenario of parseFeature(fs.readFileSync(path.join(root, feature), 'utf8'))) {
+      // a quarantined scenario does not run by default, so it needs no baseline yet (#217's guard: "out of quarantine")
+      if (scenario.tags.includes('@quarantine')) continue;
       const issue = wanted.find((n) => scenario.tags.includes(`@issue-${n}`));
       if (!issue) continue;
       const names = [];

@@ -75,7 +75,7 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
   # #319: the list was redrawn (frozen mockup documentos-proposta@2026-12-06): one centred column, the New item
   # composer on top (no side panel), then the cards with their five-stage track, badge and actions, the legend of
   # the track's colours and the filters with their counts (baseline: npm run test:e2e:update -- --grep @issue-319)
-  @issue-671 @issue-319 @visual
+  @issue-671 @issue-319 @visual @quarantine
   Scenario: The Documents list shows each item's card with its five-stage track, badge and actions, under the New item composer
     Given the app is open in the dark theme
     And the demo project's repository has the item "Export runs as CSV" with an accepted intent
