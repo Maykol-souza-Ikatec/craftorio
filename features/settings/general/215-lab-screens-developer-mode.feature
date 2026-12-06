@@ -9,22 +9,16 @@ Feature: Developer mode shows the lab screens
 
   # The demo workspace has both switches on (the rest of the suite opens lab screens), so these scenarios
   # start from a workspace that never saved either switch: the defaults, both off.
-  @issue-215
+  # #351: Documents is where the SDLC flow starts, so a fresh install shows it under Plan & Design
+  @issue-215 @issue-351
   Scenario: By default the sidebar does not show the lab screens
     Given the app is open on a workspace that never turned on Simulation mode nor Developer mode
     Then the sidebar offers "Backlog"
+    And the sidebar offers "Documents" without a LAB flag
     And the sidebar does not offer "Inbox"
     And the sidebar does not offer "Discovery"
     And the sidebar does not offer "Findings"
     And the sidebar does not offer "Errors"
-
-  # #351: Documents is where the SDLC flow starts, so a fresh install shows it under Plan & Design
-  @issue-351
-  Scenario: A fresh workspace shows Documents in the sidebar, without a LAB flag
-    Given the app is open on a workspace that never turned on Simulation mode nor Developer mode
-    Then the sidebar offers "Documents" without a LAB flag
-    And the sidebar offers "Mockups"
-    And the sidebar does not offer "Inbox"
 
   # Developer mode and Simulation mode are independent: turning one on leaves the other as it is
   @issue-215

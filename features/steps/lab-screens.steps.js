@@ -24,18 +24,15 @@ Given('the app is open on a workspace that never turned on Simulation mode nor D
   await expect(navItem(e2e.window, 'Home')).toBeVisible({ timeout: LOAD_TIMEOUT });
 });
 
-Then('the sidebar offers {string} with a LAB flag', async ({ e2e }, name) => {
+// "with a LAB flag": a lab screen in Developer mode; "without" (#351): a regular screen such as Documents,
+// in the sidebar whatever Developer mode, with no LAB flag
+Then(/^the sidebar offers "([^"]*)" (with|without) a LAB flag$/, async ({ e2e }, name, withOrWithout) => {
   const item = navItem(e2e.window, name);
   await expect(item).toBeVisible({ timeout: LOAD_TIMEOUT });
   // the badge's data-testid (LAB_BADGE, packages/ui-kit/view-registry.js)
-  await expect(item.getByTestId('nav-lab-badge')).toHaveText('LAB');
-});
-
-// #351: a regular screen (Documents) is in the sidebar whatever Developer mode, and has no LAB flag
-Then('the sidebar offers {string} without a LAB flag', async ({ e2e }, name) => {
-  const item = navItem(e2e.window, name);
-  await expect(item).toBeVisible({ timeout: LOAD_TIMEOUT });
-  await expect(item.getByTestId('nav-lab-badge')).toHaveCount(0);
+  const badge = item.getByTestId('nav-lab-badge');
+  if (withOrWithout === 'with') await expect(badge).toHaveText('LAB');
+  else await expect(badge).toHaveCount(0);
 });
 
 // what Settings › Execution saves, without leaving the open screen: the save is pushed back as settings:changed
