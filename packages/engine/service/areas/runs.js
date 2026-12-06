@@ -300,6 +300,8 @@ module.exports = (ctx) => {
     ctx.afterBacklogRefresh(run).catch((e) => console.error('backlog refresh sync:', e.message));
     // a release run (#260): a shipped release is recorded and its cut line lets the roadmap go on
     ctx.afterRelease(run, ev).catch((e) => console.error('release:', e.message));
+    // #285: a merged ci run with a release-flow template switches the project's release flow
+    ctx.afterFlowSwitch?.(run, ev)?.catch((e) => console.error('release flow:', e.message));
     // #405: a base check deferred while this release run held the base runs now
     try { ctx.afterBaseReleased(run); } catch (e) { console.error('base health:', e.message); }
     // a merged run changes the conflict map the Product Owner plans with (#150)

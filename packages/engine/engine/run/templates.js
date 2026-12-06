@@ -2,7 +2,7 @@
 // Templates and expressions of a run (#250, from packages/engine/engine/workflow.js): the nunjucks environment
 // (`render`, autoescape off) with the filters the workflows use (`to_yaml`, `to_json`, `shuffle(seed)`,
 // `clamp(lo, hi)`, `version_major`, `github_repo`, `pr_url`, `shell_quote`, `git_commits`, `commits_ahead`, `git_log_stat`, `git_tags`, `project_version`,
-// `filed_issues`, `developer_gaps`, `developer_output`, `developer_table_gaps`, `e2e_scenarios`, `suite_failures`, `missing_test_ids`, `ui_files`, `ui_files_without_view`,`acceptance_findings`, `light_path`, `screen_not_reviewed`, `check_command`, `checks_off`, `expected_docs`, `issue_numbers`,
+// `filed_issues`, `release_flow_template`, `developer_gaps`, `developer_output`, `developer_table_gaps`, `e2e_scenarios`, `suite_failures`, `missing_test_ids`, `ui_files`, `ui_files_without_view`,`acceptance_findings`, `light_path`, `screen_not_reviewed`, `check_command`, `checks_off`, `expected_docs`, `issue_numbers`,
 // `issue_lines`, `one_line`, `review_security_findings`, `review_security_notes`, `security_blockers`, `security_notes`, `security_notes_pr`, `security_notes_review`, `security_notes_summary`,`secret_findings`, `secret_review`, `suite_lines`, `tests_plan_text`, `translated`), `evalExpr` for `when:` conditions, and `testsPlan` (the
 // unit/E2E test inputs as the templates read them). Pure: no run state. nunjucks has no sandbox: the
 // loader's checks (`SHELL_SAFE_FILTERS`, `UNSAFE_TEMPLATE_NAMES`, #469, #474) keep templates safe.
@@ -25,6 +25,7 @@ const gateSummary = require('../gate-summary');
 const { lightPath } = require('../light-path');
 const { majorOf } = require('../../domains/security/security-parsers');
 const { projectVersion } = require('../project-version');
+const releaseFlowTemplates = require('../../domains/releases/release-flow-templates');
 const reviewGate = require('../../domains/security/review-gate');
 const scenarios = require('../scenarios');
 const secretScan = require('../secret-scan');
@@ -226,6 +227,13 @@ tpl.addFilter('secret_review', (output) => secretScan.reviewPrompt(output));
 tpl.addFilter('dependency_findings', (output) => dependencyGuard.findingsPrompt(output));
 tpl.addFilter('dependency_review', (output) => dependencyGuard.reviewPrompt(output));
 tpl.addFilter('dependency_lines', (output) => dependencyGuard.gateLines(output));
+
+// #285: a release-flow template's files and secrets for ci.yaml's change step (packages/engine/domains/releases/
+// release-flow-templates.js); '' without a flow. An unknown flow is said, never thrown: a prompt never fails on it.
+//   {{ inputs.template | release_flow_template(inputs.git_platform) }}
+tpl.addFilter('release_flow_template', (flow, platform) => {
+  try { return releaseFlowTemplates.templateText(flow, platform); } catch (e) { return `Unknown release-flow template: ${String(flow)} (${e.message})`; }
+});
 
 // The test ids the E2E step definitions of a checkout use and its renderer lacks (#246, the rule of
 // packages/engine/engine/test-ids.js), one line per id with the step files that use it; '' when none or without

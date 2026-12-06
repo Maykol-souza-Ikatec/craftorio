@@ -50,6 +50,10 @@ const {
   readCodeBetweenTags,
   readCommitsSinceTag,
 } = require('../../domains/releases/release-overview');
+const {
+  RELEASE_FLOWS,
+  projectAfterFlowSwitch,
+} = require('../../domains/releases/release-flow-templates');
 const { git } = require('../../engine/worktree');
 const roadmaps = require('../../domains/roadmap/roadmap');
 const { withReleaseVersionBack } = require('../../domains/roadmap/roadmap-release-remove');
@@ -58,6 +62,8 @@ const { withProjectParams } = require('../seed-runs');
 const { isRelease } = require('@craftorio/shared/roadmap-model');
 
 const RELEASE_WORKFLOW = 'release.yaml';
+// #285: the CI / release-process workflow, whose merged template switches the project's release flow
+const CI_WORKFLOW = 'ci.yaml';
 // the Releases screen fetches origin at most this often per project (owner, 2026-12-04: it should see a main that moved)
 const FETCH_EVERY_MS = 5 * 60 * 1000;
 // #267: the release inputs releaseInputs reads from the project's files (a detected value, not the run's own)
@@ -651,6 +657,19 @@ module.exports = (ctx) => {
     await ctx.refreshLocal(run.projectId, { fetch: false, base: release?.base || run.inputs?.base_branch || null });
   }
 
+  // #285: a ci run that applied a release-flow template ended with its pull request merged: the project's release
+  // flow becomes the template's (its release entry's variant, which flowOf and the Releases screen read).
+  async function afterFlowSwitch(run, ev) {
+    const flow = String(run?.inputs?.template || '');
+    if (path.basename(String(run?.file || '')) !== CI_WORKFLOW || !flow || run.mock || !run.projectId || !ctx.ws) return;
+    if (ev?.summary?.status !== 'success' || !RELEASE_FLOWS.includes(flow)) return;
+    if (!roadmaps.mergedPullRequest(path.join(ctx.ws.runs, idOf(run.runId)))) return;
+    const id = idOf(run.projectId);
+    const project = projects.readProject(ctx.ws.projects, id);
+    projects.updateProject(ctx.ws.projects, id, { workflows: projectAfterFlowSwitch(project, flow).workflows });
+    ctx.notify({ kind: 'run', event: 'succeeded', title: 'Release flow changed', body: `The project's release flow is now ${flow}.`, target: { view: 'releases', projectId: run.projectId } }, { projectId: run.projectId });
+  }
+
   // A roadmap reached a cut line (#260, roadmaps.advance `release`): its release run starts once
   // (the stages after the line wait for it). A run that ended without shipping pauses the roadmap
   // at the line (its end usually did already: `afterRelease`; here for a run that ended while the
@@ -689,6 +708,7 @@ module.exports = (ctx) => {
   }
 
   return {
+    afterFlowSwitch,
     afterRelease,
     holdCandidate,
     isReleaseRun,

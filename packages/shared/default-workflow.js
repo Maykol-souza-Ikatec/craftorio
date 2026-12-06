@@ -38,7 +38,7 @@
 //   through its alias; kindTarget(entry, files) → { file, inputs }: what a kind's entry runs;
 //   KIND_ENTRIES (#278: every kind): the kinds with an entry of their own, the map's keys;
 //   #267 SETTINGS_KINDS (feature, fix, release, ci: the kinds a project's Settings tune), kindWorkflowName(project,
-//   manifest, kind) (a kind's workflow name: the entry's, release.yaml's by name, null for ci) and
+//   manifest, kind) (a kind's workflow name: the entry's, release.yaml's and ci.yaml's by name, #285) and
 //   kindOfFile(project, manifest, file) (the kind a workflow file serves, or null): the engine's run start,
 //   the Settings page and the Start panel read a project's `workflowInputs[kind]` through them;
 //   projectWorkflows(list, project, kinds): the workflows the Product Owner is offered: of `list`
@@ -233,9 +233,9 @@
   }
 
   // #291: the issue types in IssueTypes.ISSUE_TYPES's order (written out here: the browser loads issue-types.js after
-  // this file), each with its kind's bundled workflow (KIND_DEFAULTS); ci is not bundled yet
-  // (#284: deps is, workflows/deps.yaml; #282: style and chore are; #283: test is,
-  // workflows/test.yaml; #287: revert is, workflows/revert.yaml; #281: perf is, workflows/perf.yaml)
+  // this file), each with its kind's bundled workflow (KIND_DEFAULTS); every kind's workflow is bundled
+  // (#284: deps is, workflows/deps.yaml; #282: style and chore are; #283: test is, workflows/test.yaml;
+  // #287: revert is, workflows/revert.yaml; #281: perf is, workflows/perf.yaml; #285: ci is, workflows/ci.yaml)
   const TYPE_DEFAULTS = Object.freeze(Object.fromEntries(
     ['feat', 'fix', 'perf', 'refactor', 'style', 'test', 'docs', 'build', 'ci', 'chore', 'revert']
       .map((type) => [type, KIND_DEFAULTS[kindOfType(type)] || kindOfType(type)]),
@@ -287,11 +287,11 @@
     return { workflowKinds, ...(label(given?.feature?.name) ? { defaultWorkflow: workflowKinds.feature.name } : {}) };
   }
 
-  // #267: the kinds a project's Settings tune: feature, fix, release (release.yaml, by its name) and ci (no workflow of its own)
-  const NAMED_KINDS = Object.freeze(['release']);
+  // #267: the kinds a project's Settings tune: feature, fix, release (release.yaml, by its name) and ci (#285: ci.yaml, by its name)
+  const NAMED_KINDS = Object.freeze(['release', 'ci']);
   const TUNED_ENTRIES = Object.freeze(['feature', 'fix']);
-  const SETTINGS_KINDS = Object.freeze([...TUNED_ENTRIES, ...NAMED_KINDS, 'ci']);
-  /** #267: the workflow name (no .yaml) of a Settings kind for a project, or null (ci). */
+  const SETTINGS_KINDS = Object.freeze([...TUNED_ENTRIES, ...NAMED_KINDS]);
+  /** #267: the workflow name (no .yaml) of a Settings kind for a project, or null. */
   function kindWorkflowName(project, manifest, kind) {
     if (TUNED_ENTRIES.includes(kind)) return kindEntry(project, manifest, kind).name;
     return NAMED_KINDS.includes(kind) ? kind : null;

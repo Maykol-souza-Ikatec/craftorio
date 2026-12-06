@@ -1,0 +1,435 @@
+# =============================================================================
+# Workflow: CI (#285, spec R8 Code & Build)
+# Orchestrator AI (#97): written for Claude; the AI chosen in the Setup or Settings › Agents & CLIs
+# (settings.orchestratorProvider) runs it: on Codex, the orchestrator and every agent move to Codex, each Claude
+# model replaced by its counterpart (packages/shared/orchestrator-models.js, the one mapping table).
+#   change ─► validate ─► secret_scan ─► pr_open ─► ci (the PR's checks) ─► release_gate (you) ─► merge ─► end
+#     ▲          │ lint fails (≤ 2) ─► change, then validate_gate        │ red (≤ max_ci_rounds) ─► change, then ci_gate
+#     └──────────┴─────────────────────────────────────────────────────┘
+#   - CI and release changes cannot be proven on this machine: the run is always Remote (a branch, a pull request,
+#     the platform's checks). No Local mode, no push_main, nothing merges on this machine.
+#   - change (the developer, ci-pipeline-<platform>): edits the pipeline files (.github/workflows/*.yml,
+#     .gitlab-ci.yml, .changeset/config.json, .craftorio/project.yaml) or applies the release-flow template of the
+#     input `template` (packages/engine/domains/releases/release-flow-templates.js, shown in its prompt by the
+#     release_flow_template filter); answers the release process before and after (who tags, when, what is
+#     published) and the secrets the pipeline needs. A secret is never written into a file: only its name.
+#   - validate (read-only): lints the pipeline locally (actionlint for GitHub Actions, `glab ci lint` for GitLab
+#     CI); a finding goes back to change, twice, then to you (validate_gate).
+#   - secret_scan (no agent, #49): gitleaks on the run's commits (fragments/secret-scan-pipeline.yaml).
+#   - pr_open, ci (fragments/pr-pipeline.yaml): the pull request, then its checks in the PR monitor (wait pr_checks);
+#     a red CI goes back to change with the job's log, at most inputs.max_ci_rounds times, then to ci_gate.
+#   - release_gate (you, never the supervisor): what changes in the release process before the merge. Approving it
+#     merges the pull request (gh pr merge / glab mr merge); merge (pr_monitor) ends the run on the merge.
+#   - After the merge of a run with a template, the service records the project's new release flow
+#     (packages/engine/service/areas/releases.js afterFlowSwitch).
+# =============================================================================
+apiVersion: craftorio/v1
+kind: Workflow
+
+metadata:
+  name: ci
+  version: 0.1.0
+  description: "Changes the CI pipeline or the release process (or applies a release-flow template) through a pull request: local lint, secret scan, the platform's checks with developer rounds on a red CI, then your approval of the release process before and after, and the merge."
+  tags: [ci, release, build, remote, worktree]
+  category: build
+
+inputs:
+  task:
+    label: "Task"
+    type: string
+    required: true
+    description: The pipeline or release-process change to make (e.g. "Publish a release candidate on every merge").
+  issue:
+    label: "Issue"
+    label_key: workflow_texts.ci_issue_label
+    help_key: workflow_texts.ci_issue_desc
+    type: string
+    default: ""
+    description: "URL of the issue this run implements (set by the Backlog screen)."
+  repo_path:
+    label: "Repository"
+    type: string
+    required: true
+    description: Local repository path (a git repository).
+  base_branch:
+    label: "Base branch"
+    label_key: workflow_texts.fix_base_branch_label
+    help_key: workflow_texts.fix_base_branch_desc
+    type: string
+    default: main
+    description: The branch the work starts from and lands on.
+  # #285: the release flow to switch to; empty: only the task's change
+  template:
+    label: "Release-flow template"
+    type: string
+    enum: ["", milestone, per-merge, train, rc-stable]
+    default: ""
+    options: { "": "None", milestone: "Milestones", per-merge: "Every merge", train: "Release train", rc-stable: "Release candidates, then stable" }
+    description: "The release flow to apply: its pipeline, changesets config and project setting. After the merge the project's release flow becomes this one. None: only the change the task asks for."
+  max_ci_rounds:
+    label: "CI rounds"
+    group: How it runs
+    type: integer
+    default: 3
+    description: "A red CI on the pull request goes back to the developer with the job's log at most this many times, then to you."
+  git_platform:
+    label: "Git platform"
+    label_key: workflow_texts.fix_git_platform_label
+    help_key: workflow_texts.fix_git_platform_desc
+    group: How it runs
+    project: true
+    type: string
+    enum: [gh, gl]
+    default: gh
+    options: { gh: GitHub, gl: GitLab }
+    description: "Where Remote and Fork + PR modes open the pull request (merge request on GitLab)."
+  test_command:
+    type: string
+    default: ""
+    label: Test command
+    label_key: workflow_texts.fix_test_command_label
+    help_key: workflow_texts.fix_test_command_desc
+    group: Tests
+    project: true
+    description: "The project's whole-suite command (e.g. npm test, cargo test). Empty: found from the project's files (package.json, go.mod, Cargo.toml, pom.xml, build.gradle, *.csproj, pyproject.toml)."
+  # #49: gitleaks on the run's own commits (secret_scan); off for a project that has its own scan
+  secret_scan:
+    type: string
+    enum: ["on", "off"]
+    default: "on"
+    label: Secret scan
+    group: Checks
+    project: true
+    label_key: workflow_texts.feature_secret_scan_label
+    help_key: workflow_texts.feature_secret_scan_desc
+    options_key: workflow_texts.feature_secret_scan_opt
+    options: { "on": "On", "off": "Off" }
+    description: "Before the code review, gitleaks looks for secrets in the commits of the run (no agent). On: a finding goes back to the developer, at most twice, then to you; nothing is merged or pushed while it is open. Without gitleaks installed the run goes on and says that secrets were not scanned. Off: for a project that has its own scan."
+
+providers:
+  claude:
+    type: claude-code
+    command: claude
+    args: ["-p", "--output-format", "stream-json", "--verbose", "--model", "{{ model }}"]
+    effort_args: ["--effort", "{{ effort }}"]
+    resume_args: ["--resume", "{{ session_id }}"]
+    skill_args: ["--add-dir", "{{ skill_dir }}"]
+
+x-tools:
+  toolchains: &toolchains [bash:git, bash:npm, bash:npx, bash:node, bash:pnpm, bash:yarn, bash:python, bash:python3, bash:py, bash:pip, bash:pytest, bash:go, bash:mvn, bash:gradle, bash:dotnet, bash:cargo]
+  vcs: &vcs [bash:git, bash:gh, bash:glab]
+
+defaults:
+  fresh_after_idle: 55m
+  working_dir: "{{ worktree_dir }}"
+  timeout: 30m
+  max_context: 150k
+  retry:
+    max_attempts: 2
+    backoff: exponential
+    initial_delay: 10s
+
+orchestrator:
+  provider: claude
+  model: claude-sonnet-5-5
+  # always Remote (#285): the fetched origin/<base>; a pipeline is proven on the platform, never on this machine
+  worktree:
+    repo: "{{ inputs.repo_path }}"
+    base: "{{ inputs.base_branch }}"
+    remote: true
+  supervisor:
+    enabled: true
+    on_call: true
+    max_interventions: 2
+    max_cost_usd: 5
+  limits:
+    max_total_duration: 8h
+    max_total_cost_usd: 30
+
+agents:
+  # `developer`: the pr-pipeline's fixes are delegated to this name
+  developer:
+    provider: claude
+    model: claude-opus-5-5
+    effort: high
+    session: persistent
+    capabilities: { tools: [*toolchains, edit, read, write], web: true }
+    protect_files:
+      - "docs/work/**"
+    # #49: the secret scan's findings
+    skills: ["ci-pipeline-{{ inputs.git_platform }}", secret-triage, commit-message]
+    system_prompt: |
+      You are the developer of a CI pipeline and release-process change. You edit the pipeline files
+      (GitHub Actions workflows, GitLab CI), the release tooling's configuration and the project's
+      release settings on the run's branch, following the project's conventions. Never write a secret
+      value into a file: refer to it by name and list it for the owner. Never write under docs/work/.
+      Never push. You run unattended: when something is ambiguous, record your assumption and go on.
+      Commit messages are Conventional Commits (commit-message skill), unless the project keeps its own
+      convention: this run's start with `{{ commit_prefix('ci') }}`, e.g.
+      `{{ commit_prefix('ci') }}: publish a release candidate on every merge (#<n>)`.
+  validator:
+    color: "#E6C229"
+    provider: claude
+    model: claude-sonnet-5-5
+    session: persistent
+    capabilities: { tools: [read, bash:git, bash:actionlint, bash:glab, bash:npx], web: false }
+    system_prompt: |
+      You are the pipeline validator. You lint the run's pipeline files with the platform's own linter and
+      report what it finds. You never change a file.
+  ci_pusher:
+    provider: claude
+    model: claude-sonnet-5-5
+    session: handoff
+    capabilities: { tools: [read, *vcs], web: false }
+    skills: ["ci-pipeline-{{ inputs.git_platform }}"]
+    system_prompt: |
+      You are the CI Pusher. You push the branch, make sure a PR/MR is open and watch CI until it
+      passes. You do not fix code and you do not merge.
+
+steps:
+  # #285: the pipeline change itself, or the release-flow template applied
+  - id: change
+    agent: developer
+    display: Change the pipeline
+    prompt: |
+      {% if steps.change.visits == 1 %}Change on the run's branch (based on `{{ inputs.base_branch }}`):
+      <task>
+      {{ inputs.task }}
+      </task>
+      {% if inputs.template %}Apply the release-flow template `{{ inputs.template }}`.
+      {{ inputs.template | release_flow_template(inputs.git_platform) }}
+      {% endif %}{% elif previous_step == 'ci' %}The pull request's CI failed (round {{ vars.ci_rounds or 1 }} of {{ inputs.max_ci_rounds }}). The failing job's log:
+      {{ steps.ci.output.failure_log }}
+      Fix the pipeline on the run's branch and commit; the run pushes it and checks CI again.
+      {% elif previous_step in ['validate', 'validate_gate'] %}The local lint of the pipeline found problems:
+      {{ steps.validate.output.findings }}
+      Fix them and commit.
+      {% elif previous_step in ['secret_scan', 'secret_found'] %}The secret scan found secrets in the run's commits (secret-triage skill): {{ steps.secret_scan.output.message }}
+      Remove them and commit.
+      {% elif previous_step == 'release_gate' %}The owner refused the release-process change{% if steps.release_gate.output and steps.release_gate.output.feedback %}: {{ steps.release_gate.output.feedback }}{% endif %}.
+      Change it as asked and commit.
+      {% elif previous_step in ['pr_open', 'merge'] %}The pull request needs a change: {{ steps.pr_open.output.detail if steps.pr_open.output else '' }}
+      Make it on the run's branch and commit.
+      {% endif %}
+      The pipeline files: `.github/workflows/*.yml` on GitHub, `.gitlab-ci.yml` on GitLab ({{ 'GitLab' if inputs.git_platform == 'gl' else 'GitHub' }} here),
+      plus the release tooling's configuration (`.changeset/config.json`) and the project's release settings (`.craftorio/project.yaml`).
+      Never write a secret value into a file: refer to it (`${{ '{{' }} secrets.NAME {{ '}}' }}` on GitHub, a masked CI/CD variable `$NAME` on GitLab) and list its name in `secrets`.
+      Lint what you changed when the linter is installed (actionlint for GitHub Actions, `glab ci lint` for GitLab CI); the run lints it again next.
+      Answer with the branch, a summary, the files you changed, `release_before` and `release_after` (the release
+      process before and after your change: who tags, when, what is published, e.g. "Milestone: the owner tags vX.Y.Z
+      when a milestone closes; the tag publishes to npm"), and `secrets` (the names of the secrets the owner must add
+      on the platform; [] when none).
+    output_schema:
+      type: object
+      required: [branch, summary, files_changed, release_before, release_after, secrets]
+      properties:
+        branch:         { type: string }
+        summary:        { type: string }
+        files_changed:  { type: array, items: { type: string } }
+        release_before: { type: string }
+        release_after:  { type: string }
+        secrets:        { type: array, items: { type: string } }
+    transitions:
+      - when: "true"
+        goto: validate
+
+  # #285: the pipeline linted on this machine before anything reaches the platform
+  - id: validate
+    agent: validator
+    display: Validate the pipeline
+    prompt: |
+      On branch `{{ steps.change.output.branch }}`, the pipeline files changed: {{ steps.change.output.files_changed | join(', ') }}.
+      Lint them with the platform's own linter:
+      - GitHub Actions (`.github/workflows/*.yml`): `actionlint` (when it is not installed, read the files against the
+        workflow syntax and say actionlint was not available);
+      - GitLab CI (`.gitlab-ci.yml`): `glab ci lint` (GitLab's CI lint API);
+      - `.changeset/config.json`: valid JSON; `.craftorio/project.yaml`: valid YAML.
+      Also check that no file holds a secret value (only references such as `${{ '{{' }} secrets.NAME {{ '}}' }}`).
+      Answer `valid` (true when nothing blocks) and `findings` (one line per problem with its file and line; empty when none).
+    output_schema:
+      type: object
+      required: [valid, findings]
+      properties:
+        valid:    { type: boolean }
+        findings: { type: string }
+    transitions:
+      - when: "not output.valid and (vars.validate_returns or 0) | int < 2"
+        goto: change
+        set: { validate_returns: "{{ (vars.validate_returns or 0) | int + 1 }}" }
+      - when: "not output.valid"
+        goto: validate_gate
+      - when: "true"
+        goto: secret_scan
+        set: { validate_returns: "0" }
+
+  - id: validate_gate
+    type: human_approval
+    display: Lint failed
+    message: |
+      The pipeline of branch `{{ steps.change.output.branch }}` still does not pass the local lint after {{ vars.validate_returns or 0 }} developer round(s):
+      {{ steps.validate.output.findings }}
+      Nothing was pushed. Approve to send the developer back with these findings; reject to stop the run as failed
+      (its branch keeps the work).
+    transitions:
+      - when: "approved"
+        goto: change
+        set: { validate_returns: "0" }
+      - when: "rejected"
+        goto: end
+        status: failed
+
+  # #49: gitleaks on the run's own commits, no agent. A finding goes back to the developer at most twice
+  - id: secret_scan
+    fragment: secret-scan-pipeline
+    transitions:
+      - when: "output.status == 'error'"
+        goto: secret_scan_error
+      - when: "output.status == 'fail' and (vars.secret_returns or 0) | int < 2"
+        goto: change
+        set: { secret_returns: "{{ (vars.secret_returns or 0) | int + 1 }}" }
+      - when: "output.status == 'fail'"
+        goto: secret_found
+      - when: "true"
+        goto: pr_open
+        set: { secret_returns: "0" }
+
+  - id: secret_found
+    fragment: secret-scan-pipeline
+    transitions:
+      - when: "choice == 'stop'"
+        goto: end
+        status: failed
+      - when: "choice == 'rescan'"
+        goto: secret_scan
+      - when: "true"
+        goto: change
+        set: { secret_returns: "0" }
+        max_visits: 3
+        on_exhausted: end
+        status: failed
+
+  - id: secret_scan_error
+    fragment: secret-scan-pipeline
+
+  # the pull request, opened before its checks are followed (ci)
+  - id: pr_open
+    fragment: pr-pipeline
+    agent: ci_pusher
+    transitions:
+      - when: "output.conflict"
+        goto: change
+        max_visits: 3
+        on_exhausted: ci_gate
+      - when: "not output.pr_url"
+        goto: end
+        status: failed
+        message: "No pull/merge request was opened: {{ output.detail or 'pr_open reported no URL and no reason' }}"
+      - when: "true"
+        goto: ci
+
+  # the pull request's checks on the platform (wait pr_checks); a red CI goes back to change with the job's log
+  - id: ci
+    fragment: pr-pipeline
+    agent: ci_pusher
+    goal:
+      description: "CI green on the PR/MR {{ steps.pr_open.output.pr_url if steps.pr_open.output else '' }}"
+      until: "output.ci_status == 'success' or output.ci_status == 'untested'"
+      on_exhausted: ci_gate
+    transitions:
+      - when: "output.ci_status == 'pending'"
+        goto: ci
+      - when: "output.ci_status == 'success'"
+        goto: release_gate
+      # a pipeline change must be proven by a run on the platform: untested is your decision
+      - when: "output.ci_status == 'untested'"
+        goto: ci_gate
+      - when: "output.ci_status == 'failed' and output.failure_class == 'infra'"
+        goto: ci_gate
+      - when: "output.ci_status == 'failed'"
+        goto: change
+        set: { ci_rounds: "{{ (vars.ci_rounds or 0) | int + 1 }}" }
+        max_visits: "{{ inputs.max_ci_rounds }}"
+        on_exhausted: ci_gate
+
+  - id: ci_gate
+    type: human_approval
+    display: CI failed
+    message: |
+      {% if steps.ci.output and steps.ci.output.pr_url %}CI on {{ steps.ci.output.pr_url }} did not pass (status: {{ steps.ci.output.ci_status }}){% if vars.ci_rounds %} after {{ vars.ci_rounds }} developer round(s){% endif %}.
+      Last error: {{ steps.ci.output.failure_log or '(none reported)' }}
+      {% else %}No pull request is being checked: {{ steps.pr_open.output.detail if steps.pr_open.output else '(no reason reported)' }}
+      {% endif %}Nothing was merged. Approve to check CI again (after a re-run or a fix of yours); reject to stop the run as
+      failed (the branch and the PR/MR keep the work).
+    transitions:
+      - when: "approved"
+        goto: ci
+      - when: "rejected"
+        goto: end
+        status: failed
+
+  # #285: what changes in the release process, before the merge. Yours only: no supervisor, no timeout
+  - id: release_gate
+    type: human_approval
+    display: Release process
+    summary: |
+      CI is green on {{ steps.ci.output.pr_url if steps.ci.output else 'the pull request' }}. Approving merges it and changes the release process (who tags, when, what is published).
+    message: |
+      The release process (who tags, when, what is published) changes with this pull request:
+      Before: {{ steps.change.output.release_before }}
+      After: {{ steps.change.output.release_after }}
+      {% if steps.change.output.secrets | length %}Secrets to add on the platform before the first release (never in a file): {{ steps.change.output.secrets | join(', ') }}
+      {% else %}No secret to add.
+      {% endif %}{% if inputs.template %}After the merge, the project's release flow becomes `{{ inputs.template }}`.
+      {% endif %}Approve to merge the pull request; reject to send the change back to the developer with your note.
+    transitions:
+      - when: "approved"
+        action: "{% if inputs.git_platform == 'gl' %}glab mr merge {{ steps.ci.output.pr_number }} --yes{% else %}gh pr merge {{ steps.ci.output.pr_number }} --squash{% endif %}"
+        goto: merge
+      - when: "rejected"
+        goto: change
+
+  # the merge landing on the platform ends the run (pr_monitor, #809)
+  - id: merge
+    type: pr_monitor
+    display: Waiting for the merge
+    target: "{{ steps.ci.output.pr_url }}"
+    transitions:
+      - when: "output.fix"
+        goto: change
+      - when: "output.state == 'merged'"
+        goto: end
+      - when: "output.state == 'closed'"
+        goto: end
+        status: failed
+
+groups:
+  - name: Change
+    steps: [change, validate, validate_gate]
+  - name: Validate
+    steps: [secret_scan, secret_found, secret_scan_error]
+  - name: Pull request
+    steps: [pr_open, ci, ci_gate]
+  - name: Release
+    steps: [release_gate, merge]
+
+outputs:
+  branch:
+    type: string
+    description: The branch the change was made on.
+    value: "{{ steps.change.output.branch }}"
+  pr_url:
+    type: string
+    description: The PR/MR the run opened.
+    value: "{{ steps.ci.output.pr_url if steps.ci.output and steps.ci.output.pr_url else '' }}"
+  release_before:
+    type: string
+    description: The release process before the change.
+    value: "{{ steps.change.output.release_before }}"
+  release_after:
+    type: string
+    description: The release process after the change.
+    value: "{{ steps.change.output.release_after }}"
+  secrets:
+    type: array
+    description: The secrets the owner must add on the platform.
+    value: "{{ (steps.change.output.secrets or []) | to_json }}"
