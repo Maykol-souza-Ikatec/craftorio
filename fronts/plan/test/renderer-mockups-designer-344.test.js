@@ -32,7 +32,10 @@
 //    - the drawer's cost, discreet: #mockups-designer-cost (data-testid mockups-designer-cost), the next turn's
 //      estimate (chat-edit, $0.03–$0.30) and this mockup's total so far; no cost in the header (mockups-header);
 //    - the drawer's moment: #mockups-designer-moment (data-testid mockups-designer-moment): drawingText while
-//      drawing ("Desenhando a v3 · …"), failedText after a failure (the reason in words);
+//      drawing ("Desenhando a v3 · …"), failedText after a failure (the reason in words); "costuma levar" only
+//      from the chat's measured turns (a request's `at` → the answer's `at`), never an assumed time;
+//    - a queued request and Try again send the element selected when the request was made (sendMockupChat's
+//      selection); a turn belongs to its screen: another screen shows neither its chip nor "Tentar de novo";
 //    - the selection bar: #mockups-selection-bar (data-testid mockups-selection-bar), shown when a canvas element
 //      is selected (mockup:select), with Pedir ao designer [data-mockups-selection-ask], Vincular a uma tela
 //      [data-mockups-selection-link] and Promover ao kit [data-mockups-selection-promote];
@@ -227,6 +230,28 @@ test('#344 while v3 is drawn the canvas keeps v2 under a "v3 on its way" chip an
   );
 });
 
+// review of #344: the usual time comes from the chat's measured turns (a request's `at` → the designer's answer
+// `at`); with none measured the moment leaves "costuma levar" out instead of assuming one
+test('#344 on a screen whose chat has no measured turn the drawing moment leaves "costuma levar" out', async () => {
+  const { app } = await editor({ designer: { runId: 'r3', startedAt: new Date(Date.now() - 65000).toISOString() } });
+  assert.deepEqual([/^Desenhando a v3 · \d+:\d{2}/.test(moment(app)), moment(app).includes('costuma levar')], [true, false], moment(app));
+});
+
+test('#344 on a screen whose chat measured its turns the drawing moment says how long a turn usually takes', async () => {
+  const at = (s) => new Date(Date.UTC(2026, 11, 6, 10, 0, s)).toISOString();
+  const measured = [
+    { role: 'user', text: 'Desenhe a tela Resumo do mês', at: at(0) },
+    { role: 'agent', text: 'v1', costUsd: 0.05, at: at(20) },
+    { role: 'user', text: 'Inclua Sem categoria', at: at(30) },
+    { role: 'agent', text: 'v2', costUsd: 0.1, at: at(50) },
+  ];
+  const { app } = await editor({
+    designer: { runId: 'r3', startedAt: new Date(Date.now() - 65000).toISOString() },
+    api: { readMockupChat: async () => measured },
+  });
+  assert.ok(moment(app).includes('costuma levar ~20 s'), moment(app));
+});
+
 test('#344 the version chip: "v3 on its way" while drawing, "v3 failed · v2 kept" after a failure, nothing otherwise', () => {
   const { versionChip } = load();
   const drawing = versionChip({ current: 2, drawing: true });
@@ -258,6 +283,107 @@ test('#344 once the turn ends the queued requests go together in one send', asyn
   await new Promise((r) => setImmediate(r));
   const second = sent[1] || '';
   assert.deepEqual([sent.length, second.includes('Inclua Sem categoria'), second.includes('Título menor'), q.queued().length], [2, true, true, 0], JSON.stringify(sent));
+});
+
+// ---- review of #344: the selected element travels with a queued request and with Try again ---------------------
+// Through the page: Send in the designer chat (its form's submit, as renderer-mockups-model-194.test.js) and
+// api.sendMockupChat(projectId, slug, text, selection, refs, …): `selection` (args[3]) names the selected elements.
+
+async function sendChat(app, message) {
+  const input = app.el('[data-testid="agent-chat-input"]');
+  for (const fn of app.el('[data-agent-chat-form]').listeners.submit || []) {
+    input.value = message;
+    fn({ type: 'submit', preventDefault() {}, stopPropagation() {} });
+  }
+  await app.settle(20);
+}
+const selectionOf = (call) => JSON.stringify((call || [])[3] ?? null);
+const pick = (mid, label) => ({ ...select, mid, text: label });
+
+test('#344 a request queued while the designer draws is sent with the element selected when it was asked', async () => {
+  const turns = [];
+  const { app, post } = await editor({ api: { sendMockupChat: () => new Promise((resolve) => { turns.push(resolve); }) } });
+  await post(pick('m7', 'Alimentação'));
+  await sendChat(app, 'Barra mais fina');
+  await post(pick('m8', 'Transporte'));
+  await sendChat(app, 'Título menor');
+  const queuedCalls = app.callsTo('sendMockupChat').length;
+  turns[0]?.({ commit: null, problems: [], reply: 'Feito.', costUsd: 0.05 });
+  await app.settle(30);
+  const calls = app.callsTo('sendMockupChat');
+  const second = calls[1] || [];
+  assert.deepEqual(
+    [queuedCalls, calls.length, String(second[2] || '').includes('Título menor'), selectionOf(second).includes('m8')],
+    [1, 2, true, true], `selection sent with the queue: ${selectionOf(second)}`,
+  );
+});
+
+test('#344 "Tentar de novo" sends the failed request again with the element that was selected', async () => {
+  let n = 0;
+  const { app, post, press } = await editor({
+    api: { sendMockupChat: async () => { n += 1; if (n === 1) throw new Error('o modelo não devolveu html'); return { commit: null, problems: [], reply: 'Feito.', costUsd: 0.05 }; } },
+  });
+  await post(pick('m7', 'Alimentação'));
+  await sendChat(app, 'Barra mais fina');
+  const step = nextStep(app);
+  await press('mockupRetryTurn');
+  await app.settle(20);
+  const calls = app.callsTo('sendMockupChat');
+  const retry = calls[1] || [];
+  assert.deepEqual(
+    [step, calls.length, String(retry[2] || ''), selectionOf(retry).includes('m7')],
+    ['Tentar de novo', 2, 'Barra mais fina', true], `selection sent again: ${selectionOf(retry)}`,
+  );
+});
+
+// ---- review of #344: a turn belongs to its screen ------------------------------------------------------------------
+// Interact mode with a flow (as renderer-mockup-interact-835.test.js): a click on a linked element loads the next
+// screen; the turn in flight or failed on the first screen shows no chip and no "Tentar de novo" on the other.
+
+const FLOW = { name: 'checkout', links: [{ from: { screen: SLUG, mid: 'm1' }, to: 'pagamento' }] };
+async function twoScreens(sendMockupChat) {
+  const ctx = await editor({
+    api: {
+      sendMockupChat,
+      listMockupFlows: async () => [{ name: 'checkout' }],
+      readMockupFlow: async () => FLOW,
+      listMockups: async () => [{ slug: SLUG, title: TITLE, components: 'static-kit' }, { slug: 'pagamento', title: 'Pagamento', components: 'static-kit' }],
+    },
+  });
+  const { app, post } = ctx;
+  const goNext = async () => {
+    const root = app.el('#mockup-editor-root');
+    for (const fn of root.listeners.change || []) await fn({ target: { id: 'mockup-flow-select', value: 'checkout' } });
+    await app.settle(5);
+    await app.click('#mockup-interact', { dataset: { mockupInteract: '' }, within: ['#mockup-editor-root'] });
+    await app.settle(5);
+    await post({ type: 'mockup:navigate', mid: 'm1' });
+    await app.settle(10);
+  };
+  const loadedSlugs = () => app.callsTo('listMockupVersions').map((args) => args[1]);
+  return { ...ctx, goNext, loadedSlugs };
+}
+
+test('#344 another screen opened while a turn is drawn shows no "a caminho" chip', async () => {
+  const { app, goNext, loadedSlugs } = await twoScreens(() => new Promise(() => {}));
+  await sendChat(app, 'Barra mais fina');
+  const before = chip(app);
+  await goNext();
+  assert.deepEqual(
+    [before.startsWith('v3 a caminho'), loadedSlugs().at(-1), chip(app), /^Desenhando/.test(moment(app))],
+    [true, 'pagamento', '', false], `before: ${before} | after: ${chip(app)} | moment: ${moment(app)}`,
+  );
+});
+
+test('#344 another screen opened after a turn failed shows no failed chip and no "Tentar de novo"', async () => {
+  const { app, goNext, loadedSlugs } = await twoScreens(async () => { throw new Error('o modelo não devolveu html'); });
+  await sendChat(app, 'Barra mais fina');
+  const before = [chip(app), nextStep(app)];
+  await goNext();
+  assert.deepEqual(
+    [before, loadedSlugs().at(-1), chip(app), nextStep(app) === 'Tentar de novo'],
+    [['v3 falhou · v2 mantida', 'Tentar de novo'], 'pagamento', '', false], `after: ${chip(app)} | next: ${nextStep(app)}`,
+  );
 });
 
 // ---- a failed version ----------------------------------------------------------------------------------------------

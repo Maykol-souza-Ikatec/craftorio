@@ -226,7 +226,7 @@ Feature: Project mockups in Plan & Design
     And I choose "Ask the designer" in the mockup editor's "bottom bar"
     Then the designer drawer is open and shows the cost of each turn and of this mockup so far
     When I send "Make the Export button green" in the designer chat
-    Then the designer drawer says "Drawing v2", how long it has taken and how long it usually takes
+    Then the designer drawer says "Drawing v2" and how long it has taken, with no usual time before a turn is measured
     And the mockup's canvas still shows v1 with the chip "v2 on its way"
     When I send "Add a Print button" in the designer chat
     And I send "Move the title to the left" in the designer chat

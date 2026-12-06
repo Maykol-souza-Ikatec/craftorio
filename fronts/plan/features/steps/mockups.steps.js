@@ -1337,12 +1337,14 @@ Then('the designer drawer is open and shows the cost of each turn and of this mo
   await expect(win.getByTestId('mockups-header')).not.toContainText(/so far|\$\s?\d/i);
 });
 
-Then('the designer drawer says {string}, how long it has taken and how long it usually takes', async ({ e2e }, text) => {
+// review of #344: the mockup's chat has no measured turn yet, so the usual time is unknown and left out (the task:
+// "usual left out when unknown"); never an assumed time
+Then('the designer drawer says {string} and how long it has taken, with no usual time before a turn is measured', async ({ e2e }, text) => {
   const line = moment(mockupWindow(e2e));
   await expect(line).toBeVisible({ timeout: LOAD_TIMEOUT });
   await expect(line).toContainText(looseText(text), { timeout: LOAD_TIMEOUT });
-  await expect(line).toContainText(/\b\d+\s*(s|sec|min)\b/i);
-  await expect(line).toContainText(/usually takes\s*~\s*\d/i);
+  await expect(line).toContainText(/\b\d+:\d{2}\b/);
+  await expect(line).not.toContainText(/usually takes/i);
 });
 
 Then('the mockup\'s canvas still shows v{int} with the chip {string}', async ({ e2e }, n, text) => {
