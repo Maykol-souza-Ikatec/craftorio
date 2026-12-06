@@ -33,6 +33,32 @@ test('#285 the GitLab rc-stable flow publishes candidates on merge and promotes 
   assert.match(promote, /npx changeset publish\n/);
 });
 
+// a `script:` line with ": " in a plain scalar (git commit -m "chore(release): …") parses as a mapping, which
+// GitLab refuses: every generated pipeline must parse, and every script item be a string
+test('#285 every GitLab and GitHub pipeline template is valid YAML whose script / run lines are strings', () => {
+  const yaml = require('js-yaml');
+  for (const flow of ['milestone', 'per-merge', 'train', 'rc-stable']) {
+    const gl = yaml.load(pipelineOf(gitlabCi(flow)));
+    assert.equal(typeof gl, 'object', `${flow}: .gitlab-ci.yml is a mapping`);
+    const jobs = Object.entries(gl).filter(([, v]) => v && typeof v === 'object' && !Array.isArray(v) && (v.script || v.before_script));
+    assert.ok(jobs.length > 0, `${flow}: at least one GitLab job with a script`);
+    for (const [name, job] of jobs) {
+      for (const key of ['before_script', 'script', 'after_script']) {
+        if (job[key] == null) continue;
+        assert.ok(Array.isArray(job[key]), `${flow}: ${name}.${key} is a list`);
+        const bad = job[key].filter((line) => typeof line !== 'string').map((line) => JSON.stringify(line));
+        assert.deepEqual(bad, [], `${flow}: ${name}.${key} items that are not strings`);
+      }
+    }
+    const ghFile = templateFiles(flow).files.find((f) => f.path.startsWith('.github/workflows/'));
+    const gh = yaml.load(ghFile.text);
+    const steps = Object.values(gh.jobs || {}).flatMap((j) => j.steps || []);
+    assert.ok(steps.length > 0, `${flow}: GitHub jobs have steps`);
+    const badRun = steps.filter((s) => s.run != null && typeof s.run !== 'string').map((s) => JSON.stringify(s.run));
+    assert.deepEqual(badRun, [], `${flow}: GitHub run steps that are not strings`);
+  }
+});
+
 test('#285 the GitHub templates keep a single secret', () => {
   for (const flow of ['milestone', 'per-merge', 'train', 'rc-stable']) assert.deepEqual(templateFiles(flow).secrets, ['NPM_TOKEN']);
 });

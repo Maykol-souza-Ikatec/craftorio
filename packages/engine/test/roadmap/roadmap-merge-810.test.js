@@ -34,3 +34,14 @@ test('#810 mergedPullRequest: a merge from the app that failed never reads as me
   ]);
   assert.equal(roadmaps.mergedPullRequest(dir), false);
 });
+
+// #285: the ci workflow's PR monitor (merge, pr_monitor) sees a merge done on the platform; it counts only when the
+// caller asks for it ({ monitored: true }), so the roadmap's reading stays #810's.
+test('#285 mergedPullRequest: a merge the PR monitor saw counts with { monitored: true } only', (t) => {
+  const dir = runDir(t, [{ type: 'pr.monitor', step_id: 'merge', url: URL, state: 'merged' }]);
+  assert.equal(roadmaps.mergedPullRequest(dir, { monitored: true }), true);
+  assert.equal(roadmaps.mergedPullRequest(dir), false);
+  const open = runDir(t, [{ type: 'pr.monitor', step_id: 'merge', url: URL, state: 'open' }, { type: 'pr.monitor', step_id: 'merge', url: URL, state: 'closed' }]);
+  assert.equal(roadmaps.mergedPullRequest(open, { monitored: true }), false);
+});
+
