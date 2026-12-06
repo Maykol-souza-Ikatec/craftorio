@@ -4531,6 +4531,7 @@
   "onboarding.transport_reason_ssh_url": "SSH URL",
   "onboarding.tray_title": "Imports",
   "onboarding.turn_on": "Turn on",
+  "onboarding.way_from_manifest": "from .craftorio/project.yaml",
   "onboarding.way_no_pull_request": "no pull request",
   "onboarding.way_of_working": "Ways of working",
   "onboarding.why_ci_none": "no CI file was found: the runs rely on the local suite only.",

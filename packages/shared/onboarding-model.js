@@ -168,26 +168,28 @@
 
   // feature, fix and release, always (spec D9), each with its reason from the profile's rules (R7);
   // an empty or unknown profile gets the default profile's, with defaulted: true
-  function suggestWorkflows(profile) {
+  // #315: `modes` { feature?, fix? }, the mode a row's kind declares (the repository's .craftorio/project.yaml), over the profile's
+  function suggestWorkflows(profile, { modes = {} } = {}) {
     const valid = validProfile(profile);
     const p = valid ? profile : DEFAULT_PROFILE;
     const e2e = p.tests === 'unit+e2e';
-    const variant = `${p.mode}-${e2e ? 'e2e' : 'code'}`;
+    const modeOf = (kind) => (PROFILE.mode.includes(modes[kind]) ? modes[kind] : p.mode);
+    const variant = (kind) => `${modeOf(kind)}-${e2e ? 'e2e' : 'code'}`;
     const release = CHOICES.release[profile?.release] ? profile.release : 'milestone';
     // #726: each reason is { key, params }, a param a key or { key, params } itself (the interface resolves them)
     // #844: a project without tests is not promised unit tests
     const none = valid && noTests(p);
     const tests = e2e ? 'e2e' : none ? 'none' : 'unit';
     const why = [
-      ['feature', variant, { key: 'onboarding.why_feature', params: { lands: `onboarding.why_lands_${p.mode}`, tests: `onboarding.why_feature_${tests}` } }],
-      ['fix', variant, { key: `onboarding.why_fix_${tests}`, params: { hotfix: 'onboarding.why_fix_hotfix' } }],
+      ['feature', variant('feature'), { key: 'onboarding.why_feature', params: { lands: `onboarding.why_lands_${modeOf('feature')}`, tests: `onboarding.why_feature_${tests}` } }],
+      ['fix', variant('fix'), { key: `onboarding.why_fix_${tests}`, params: { hotfix: 'onboarding.why_fix_hotfix' } }],
       ['release', release, { key: p.ci === 'none' ? 'onboarding.why_release_none' : `onboarding.why_release_ci${e2e ? '_e2e' : ''}` }],
     ];
     const suggestions = why.map(([id, value, reason]) => ({
       id,
       reason: valid ? reason : { key: 'onboarding.why_no_profile', params: { reason } },
       value,
-      choices: id === 'release' ? choicesOf(id) : variantChoicesOf(id === 'fix' && none ? 'fix_notests' : id, p.mode),
+      choices: id === 'release' ? choicesOf(id) : variantChoicesOf(id === 'fix' && none ? 'fix_notests' : id, modeOf(id)),
     }));
     return { suggestions, defaulted: !valid };
   }

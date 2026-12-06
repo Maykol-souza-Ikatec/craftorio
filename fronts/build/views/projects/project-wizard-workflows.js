@@ -15,6 +15,10 @@
 //   cur.workflows.default is the project's default at Finish).
 //   #738: above the rows (analyzed and manual), wizard-way-of-working: Local / Remote / Fork + PR, from the
 //   fork choice of a repository the owner can't push to, else the profile's mode.
+//   #315: a valid manifest's kinds.feature / kinds.fix `mode` wins over the profile's (the git history's guess):
+//   the way of working and those rows' variants follow it, with wizard-way-source "from .craftorio/project.yaml";
+//   the fork choice still wins over it. A manifest voided by its errors shows them (wizard-manifest-errors, the
+//   Workflows screen's text) in every state of the column.
 //   Each row's choices are also tiles (wizard-workflow-tile data-kind data-value, the picked one aria-pressed, a click
 //   is the wizard's workflow-pick); the select is kept, not shown, but for the Default row, which carries the
 //   acceptance notice (#40) in its hint's place. #100 defined(): whether the rows show (the wizard's Next waits
@@ -162,23 +166,49 @@
       return `<p class="muted small text-cut" data-testid="wizard-clone-transport" data-transport="${esc(kind)}" title="${esc(reason)}">${esc(t(`onboarding.clone_transport_${kind}`, { reason }))}</p>`;
     }
 
-    // #738: the way of working (Local / Remote / Fork + PR): the fork choice of a repository the owner
-    // can't push to (made or reused: fork, declined: local) over the profile's mode; null while unknown
-    const wayOf = () => {
+    // #738: the fork choice of a repository the owner can't push to (made or reused: fork, declined: local), or null
+    const forkWay = () => {
       const fork = cur().onboarding?.fork;
       if (['created', 'reused'].includes(fork?.status)) return 'fork';
       if (fork?.status === 'declined') return 'local';
-      return profileOf()?.mode || null;
+      return null;
+    };
+    // #315: the modes the repository declares (.craftorio/project.yaml kinds.<kind>.mode, api.projectManifest's
+    // kinds.<kind>.inputs.mode) for the feature and fix rows; none under a fork choice (it wins) or from a manifest
+    // voided by its errors (its kinds are ignored)
+    const declaredModes = () => {
+      const manifest = cur().manifest;
+      if (forkWay() || !manifest || manifest.errors?.length) return {};
+      const modeOf = (kind) => manifest.kinds?.[kind]?.inputs?.mode;
+      return Object.fromEntries(['feature', 'fix'].filter((k) => M.PROFILE.mode.includes(modeOf(k))).map((k) => [k, modeOf(k)]));
+    };
+    // #738: the way of working (Local / Remote / Fork + PR): the fork choice, else (#315, the owner's decision: what
+    // the repository declares wins over the git history's guess) the manifest's mode (feature's, else fix's), else the
+    // profile's mode; null while unknown. wayFrom(): where it came from ('manifest' or '')
+    const wayFrom = () => (!forkWay() && Object.keys(declaredModes()).length ? 'manifest' : '');
+    const wayOf = () => {
+      const declared = declaredModes();
+      return forkWay() || declared.feature || declared.fix || profileOf()?.mode || null;
     };
 
     // #738: wizard-way-of-working, the mode's label as a badge (Local adds "no pull request"), shown in the
-    // analyzed and manual states (Define manually keeps the fork choice)
+    // analyzed and manual states (Define manually keeps the fork choice); #315: wizard-way-source "from
+    // .craftorio/project.yaml" when the mode came from the manifest
     function wayOfWorking() {
       const mode = wayOf();
       if (!mode) return '';
       const label = [t(`onboarding.profile_mode_${mode}`), mode === 'local' ? t('onboarding.way_no_pull_request') : ''].filter(Boolean).join(' · ');
+      const source = wayFrom() === 'manifest' ? ` <span class="muted" data-testid="wizard-way-source">${esc(t('onboarding.way_from_manifest'))}</span>` : '';
       return `<p class="small wizard-way-of-working"><span class="muted">${esc(t('onboarding.way_of_working'))}</span>
-          <span class="badge" data-testid="wizard-way-of-working" data-mode="${esc(mode)}">${esc(label)}</span></p>`;
+          <span class="badge" data-testid="wizard-way-of-working" data-mode="${esc(mode)}">${esc(label)}</span>${source}</p>`;
+    }
+
+    // #315: wizard-manifest-errors, a manifest voided by its errors (its workflows, default and kinds ignored), with
+    // the text of the project's Workflows screen (projects.workflows_manifest_errors)
+    function manifestErrors() {
+      const errors = cur().manifest?.errors;
+      if (!Array.isArray(errors) || !errors.length) return '';
+      return `<p class="error small" data-testid="wizard-manifest-errors">${esc(t('projects.workflows_manifest_errors', { errors: errors.join('; ') }))}</p>`;
     }
 
     // one row per suggested workflow (feature, fix, release) and the CI row, each with why the profile
@@ -188,7 +218,8 @@
     const workflowChoices = () => {
       const detected = cur().releaseProcess?.flow;
       const seed = !profileOf()?.release && M.CHOICES.release[detected];
-      const suggestions = M.suggestWorkflows(profileOf()).suggestions.map((s) => (seed && s.id === 'release' ? { ...s, value: detected } : s));
+      // #315: the feature and fix rows start on the mode their kind declares in the manifest
+      const suggestions = M.suggestWorkflows(profileOf(), { modes: declaredModes() }).suggestions.map((s) => (seed && s.id === 'release' ? { ...s, value: detected } : s));
       return [...suggestions, M.ciChoice(profileOf())];
     };
 
@@ -366,14 +397,14 @@
       }
       // #142: the repository's workflows lead; the app's choice follows only with "Also use the app's workflows"
       const repo = repoEntries().length ? repoSection() : '';
-      return `<div class="wizard-column wizard-workflows-column" data-testid="wizard-workflows-column" data-state="${at}">${repo}${head}${body}${notice}
+      return `<div class="wizard-column wizard-workflows-column" data-testid="wizard-workflows-column" data-state="${at}">${repo}${head}${manifestErrors()}${body}${notice}
         <p class="muted small">${esc(t('onboarding.workflows_more'))}</p></div>`;
     }
 
     // #142: the repository's workflows alone (nothing of the app's asked): the way of working, then the section
     function repoColumn() {
       return `<div class="wizard-column wizard-workflows-column" data-testid="wizard-workflows-column" data-state="repository">
-          <h3 class="sr-only">${esc(t('onboarding.workflows_title'))}</h3>${wayOfWorking()}${repoSection()}</div>`;
+          <h3 class="sr-only">${esc(t('onboarding.workflows_title'))}</h3>${manifestErrors()}${wayOfWorking()}${repoSection()}</div>`;
     }
 
     // #40: the project's default (the Default row's pick, the manifest's, the record's) when it is one of the

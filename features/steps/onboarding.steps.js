@@ -111,6 +111,23 @@ Given('a local git repository with some code is ready to import', async ({ e2e }
   e2e.localRepo = makeRepository(e2e.scratch, 'sample-repo', { withCode: true });
 });
 
+// #315: the sample repository with code (straight commits on main, no merge: the git history reads `local`) whose
+// .craftorio/project.yaml declares the bundled feature and fix workflows with `mode` for both kinds
+Given('a local git repository whose manifest declares the {string} mode for feature and fix is ready to import', async ({ e2e }, mode) => {
+  if (!e2e.scratch) throw new Error('no scratch folder: open the app first');
+  const manifest = [
+    'version: 1',
+    'workflows:',
+    '  - name: feature',
+    '  - name: fix',
+    'kinds:',
+    `  feature: { name: feature, mode: ${mode} }`,
+    `  fix: { name: fix, mode: ${mode} }`,
+    '',
+  ].join('\n');
+  e2e.localRepo = makeRepository(e2e.scratch, 'sample-repo', { withCode: true, files: { '.craftorio/project.yaml': manifest } });
+});
+
 // #286: the repository made by a step above, tagged before the import (its last commit, lightweight tags, the same
 // machine-free git config as makeRepository): its release process is read from the tags
 Given('the repository is tagged {string} and {string}', async ({ e2e }, a, b) => {

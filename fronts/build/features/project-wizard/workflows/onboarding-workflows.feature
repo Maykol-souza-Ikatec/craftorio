@@ -152,5 +152,24 @@ Feature: Project wizard › Analysis & workflows: the ways of working profile, t
     And the wizard has the "Light" work model picked
     And the "Standard" work model cannot be picked yet, marked "Coming soon"
 
+  # #315 (owner's decision, 2026-12-06): the mode the repository declares in .craftorio/project.yaml wins over the one
+  # guessed from the git history. The sample repository has straight commits on main and no merge, so its history
+  # reads Local; its manifest says Remote for feature and fix, and step 3 says where the mode came from.
+  # Budget (build/project-wizard-workflows): scenarios 18 -> 19 (a new path: a repository whose manifest declares its
+  # way of working), stepDefinitions 88 -> 91: its repository (new) and #738's two checks of the way of working and
+  # of the column's text (fork scenarios, new to this suite; no phrase of the suite reads either).
+  @issue-315
+  Scenario: A repository whose manifest declares the Remote mode gets Remote PR in step 3, whatever its git history says
+    Given the app is open
+    And a local git repository whose manifest declares the "remote" mode for feature and fix is ready to import
+    When I open the project wizard
+    And I choose to import a repository in the wizard
+    And I enter the local repository and the project name "manifest-mode-315"
+    And I go to the next step of the wizard
+    Then the wizard is on its "analysis" step
+    When I choose "Analyze with AI" in the wizard's suggested workflows
+    Then the wizard's suggested workflows use the "Remote" way of working
+    And the wizard's suggested workflows say "from .craftorio/project.yaml"
+
   # #781's three activity lines of step 3 (git history, files, Oracle) gave way to the analysis terminal (#140):
   # features/140-project-wizard-analysis-terminal.feature follows the analysis there.
