@@ -21,7 +21,8 @@ test('#647 the pt-BR catalog translates nav.docs and every docs.* key of the Eng
   const pt = catalog('pt-BR');
   const keys = ['nav.docs', ...docsKeys(en)];
   assert.equal(keys.length > 1, true, 'no docs.* key in en.json');
-  // a plural key (#327: docs.decisions_record) is an object of forms, each translated
+  // A plural key (#327: docs.decisions_record, #331: docs.signoff_accept_create) is an object of forms:
+  // each pt-BR form is filled, and each English form has its pt-BR text.
   const translated = (v) => (typeof v === 'string' ? v.trim() !== ''
     : !!v && typeof v === 'object' && Object.keys(v).length > 0 && Object.values(v).every((f) => typeof f === 'string' && f.trim() !== ''));
   assert.deepEqual(keys.filter((k) => !translated(pt[k])), []);

@@ -209,6 +209,12 @@ Then('the writer drafts the {word} with the section {string}', async ({ e2e }, s
   const page = e2e.window;
   await expect(editor(page)).toBeVisible();
   await expect(editor(page)).toHaveAttribute('data-stage', stage);
+  // #325 the section pane shows one section (the first): choose the named one in the section list when it is another
+  const entry = sectionItem(page, section);
+  if (await entry.count() && (await entry.first().getAttribute('aria-current')) !== 'true') {
+    await entry.first().click();
+    await expect(entry.first()).toHaveAttribute('aria-current', 'true');
+  }
   await expect(heading(page, section)).toBeVisible({ timeout: RUN_TIMEOUT });
   await expect(firstBlock(page, section)).not.toHaveText('');
   await expect(chat(page).getByTestId('agent-chat-input')).toBeEnabled({ timeout: RUN_TIMEOUT });
