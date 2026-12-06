@@ -119,8 +119,12 @@ Then('the Workflows screen reports that the repository\'s manifest is malformed'
   await expect(error).toContainText(/project\.yaml/i);
 });
 
+// #289: a workflow an issue type runs (feature, fix…) may be listed by its type's card in Code & Build
 Then('the workflow {string} is listed on the Workflows screen', async ({ e2e }, name) => {
-  await expect(card(e2e.window, name)).toBeVisible({ timeout: LOAD_TIMEOUT });
+  const page = e2e.window;
+  const listed = visible(page.locator('[data-testid="workflow-card"], [data-testid="repository-workflow"], [data-testid="workflow-type-card"]'))
+    .filter({ has: page.getByRole('heading', { name: new RegExp(`^\\s*${escapeRe(name)}(\\s|$)`, 'i') }) }).first();
+  await expect(listed).toBeVisible({ timeout: LOAD_TIMEOUT });
 });
 
 // #631: a bundled workflow merged or renamed away; the screen is loaded (some card shows) before checking

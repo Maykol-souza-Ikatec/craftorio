@@ -31,10 +31,10 @@ const pageFileOf = (rel) => require('../../../scripts/source-tree').pageFile(ROO
 
 const TYPES = ['feat', 'fix', 'perf', 'refactor', 'style', 'test', 'docs', 'build', 'ci', 'chore', 'revert'];
 
-function wf(file, name, category, { steps = 3, description = `${name} proves its work`, origin = 'default' } = {}) {
+function wf(file, name, category, { steps = 3, description = `${name} proves its work`, origin = 'default', inputs = {} } = {}) {
   return {
     file, name, category, origin, description,
-    agents: {}, modes: [], outputs: {}, inputs: { task: {} },
+    agents: {}, modes: [], outputs: {}, inputs: { task: {}, ...inputs },
     steps: Array.from({ length: steps }, (_, i) => ({ id: `step${i + 1}`, type: 'agent' })),
   };
 }
@@ -42,7 +42,7 @@ function wf(file, name, category, { steps = 3, description = `${name} proves its
 // the bundled workflows (workflows/*.yaml) the way api.listWorkflows lists them
 function bundled() {
   return [
-    wf('feature.yaml', 'Feature', 'build', { steps: 9, description: 'Proves a feature with acceptance tests' }),
+    wf('feature.yaml', 'Feature', 'build', { steps: 9, description: 'Proves a feature with acceptance tests', inputs: { mode: { type: 'string', project: true, enum: ['local', 'remote', 'fork'], default: 'local' } } }),
     wf('fix.yaml', 'Fix', 'build', { steps: 6 }),
     wf('perf.yaml', 'Performance', 'build'),
     wf('refactor.yaml', 'Refactor', 'build'),
@@ -177,6 +177,36 @@ test('#289 the project\'s own choice for a type is marked Adjusted and shows its
   assert.match(fix.html, /data-testid="workflow-type-badge"[^>]*>\s*Adjusted\s*</);
   assert.match(text(fix.html), /My careful fix/);
   assert.match(typeCard(html, 'feat').html, /data-testid="workflow-type-badge"[^>]*>\s*Default\s*</);
+});
+
+test('#289 a type adjusted by the repository\'s manifest (its kinds) is marked Adjusted too', async () => {
+  const workflows = [...bundled(), wf('my-fix.yaml', 'My careful fix', 'build', { origin: 'custom' })];
+  const projects = [{ id: 'p1', name: 'Shop', manifest: { kinds: { fix: { name: 'my-fix', inputs: {} } } } }];
+  const html = await renderDefinitions({ workflows, projects, currentProject: 'p1' });
+  assert.match(typeCard(html, 'fix').html, /data-testid="workflow-type-badge"[^>]*>\s*Adjusted\s*</);
+  assert.match(text(typeCard(html, 'fix').html), /My careful fix/);
+  assert.match(typeCard(html, 'feat').html, /data-testid="workflow-type-badge"[^>]*>\s*Default\s*</);
+});
+
+test('#289 a type card shows the mode its entry runs in: a project with a remote and no own choice runs feat as a remote PR', async () => {
+  const local = await renderDefinitions();
+  assert.match(text(typeCard(local, 'feat').html), /Local merge/);
+  const projects = [{ id: 'p1', name: 'Shop', repo: 'acme/shop' }];
+  const remote = await renderDefinitions({ projects, currentProject: 'p1' });
+  assert.match(text(typeCard(remote, 'feat').html), /Remote PR/);
+  assert.doesNotMatch(text(typeCard(remote, 'feat').html), /Local merge/);
+});
+
+// A workflow a type card shows keeps what its card offered before #289: Open in builder, Download, Show in
+// Start (and Run), on the screen with its file, so showWorkflowDefinition and the Agents menu still reach it
+test('#289 a workflow shown by a type card keeps its card actions on the screen, reachable by its file', async () => {
+  const html = await renderDefinitions();
+  const byFile = blocks(html, 'workflow-card').filter((b) => attr(b.tag, 'data-file') === 'feature.yaml').map((b) => b.html).join('');
+  const reach = typeCard(html, 'feat').html + byFile;
+  assert.match(html, /data-file="feature\.yaml"/, 'an element of the screen carries data-file="feature.yaml"');
+  for (const id of ['workflow-open-builder', 'workflow-download', 'workflow-show-in-start']) {
+    assert.match(reach, new RegExp(`data-testid="${id}"`), `${id} reachable for feature.yaml`);
+  }
 });
 
 test('#289 a type whose workflow is not installed is marked Not installed', async () => {

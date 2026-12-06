@@ -5,7 +5,8 @@ Feature: Workflows a repository declares
   read-only. A repository workflow stays off until the owner accepts it for that commit: until then
   it sits highlighted at the top of the page, with an orange count in the menu, and accepting moves
   it to its category section. A malformed manifest is reported on the Workflows screen and the
-  project runs on the workspace's workflows. Each category section says in one line what it is for.
+  project runs on the workspace's workflows. The Definitions tab groups the workflows by what they are
+  for (#289): Code & Build, Ship & Maintain, Planning & Design, Monitor & Improve.
 
   # Assumes the demo project's folder made a git repository with one commit holding the manifest and
   # the repository's own copy of a workflow (category "intake").
@@ -57,8 +58,8 @@ Feature: Workflows a repository declares
     Then the Workflows screen reports that the repository's manifest is malformed
     And the workflow "feature" is listed on the Workflows screen
 
-  # Each workflow category explains in one line what it is for: the Definitions journey of
-  # 474-workflows-are-code.feature (#220)
+  # The Definitions tab's groups by intent (#289, they replaced the categories' one-line explanations of
+  # #485): the Definitions journey of 474-workflows-are-code.feature (#220)
 
   # #554: a repository's copy of a workflow no longer shadows the owner's edited workspace copy of the same
   # name; both cards say which copy a project's run uses. The workspace's "issue" is the seeded
