@@ -732,6 +732,16 @@ Then('the private repository option cannot be ticked', async ({ e2e }) => {
   await expect(remote).not.toBeChecked();
 });
 
+// #304: where the documents live is a wizard-question (data-question="docs", "This repository", "Another repository",
+// "Local only"); "Another repository" adds the questions "Which repository" ("An existing one", "A new one") and
+// "Visibility" ("Public", "Private"), each its own wizard-question group. A new private one is locked down as
+// craftorio-docs is: wizard-docs-lockdown says so.
+Then('the wizard says the private documents repository is locked down like craftorio-docs', async ({ e2e }) => {
+  const note = wizard(e2e.window).getByTestId('wizard-docs-lockdown');
+  await expect(note).toBeVisible();
+  await expect(note).toContainText('craftorio-docs');
+});
+
 Then('the next step of the wizard is unavailable', async ({ e2e }) => {
   await expect(wizard(e2e.window).getByTestId('wizard-next')).toBeDisabled();
 });

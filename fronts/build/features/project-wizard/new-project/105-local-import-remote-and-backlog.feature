@@ -11,14 +11,16 @@ Feature: A local folder import keeps its real remote and its local backlog
   # repository is not a recognizable git URL: file:///…", Create issue on a review finding failed, and step 3's
   # manual workflows ignored the folder's GitHub remote. The folder is a real git repository under the scenario's
   # scratch folder; its GitHub remote is never reached (the simulated app has no gh signed in: the import goes on).
-  @issue-105
+  # #304: an import asks where the documents live too, this repository by default
+  @issue-105 @issue-304
   Scenario: Importing a folder whose git has a GitHub remote gives the project that remote, and step 3 defaults to Remote PR
     Given the app is open
     And a local git repository whose remote is "https://github.com/acme/widget.git" is ready to import
     When I open the project wizard
     And I choose to import a repository in the wizard
     And I enter the local repository and the project name "widget-105"
-    And I go to the next step of the wizard
+    Then the wizard asks "Where the documents live" with "This repository" chosen
+    When I go to the next step of the wizard
     Then the wizard is on its "analysis" step
     When I choose "Define manually" in the wizard's suggested workflows
     Then the wizard's suggested workflows use the "Remote" way of working

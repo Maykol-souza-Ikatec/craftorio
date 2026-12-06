@@ -14,12 +14,15 @@ Feature: The project wizard's step 3 and review say what really happens
   # A new project has no history to analyze: nothing is skipped by the owner, so no "Skip, analyze later".
   # A new project has no files yet: the review's Project kind (wizard-kind-select) asks, it does not detect (#57).
   # A new project with no code has no screenshots step (#75) unless the kind picked says it has an interface (#22).
-  @issue-850 @issue-57
+  # #304: the documents kept local only (in the workspace on this machine, never in a repository) is saved with the
+  # project, and the review's project card says so.
+  @issue-850 @issue-57 @issue-304
   Scenario: A new Local project leaves the city analysis for later with a reason, the review shows the Local answer and asks the kind instead of detecting it, and the kind picked is the one its project page goes by
     Given the app is open
     When I open the project wizard
     And I choose to create a new project in the wizard
     And I answer "Local merge, then push main" to "How changes reach main" in the wizard
+    And I answer "Local only" to "Where the documents live" in the wizard
     And I name the new project "Garden Log"
     And I go to the next step of the wizard
     Then the wizard is on its "analysis" step
@@ -29,6 +32,7 @@ Feature: The project wizard's step 3 and review say what really happens
     Then the wizard is on its "review" step
     And the review's "City" card says its analysis is left for later, and where to start it
     And the review's project card says "Local merge, then push main"
+    And the review's project card says "Local only"
     And the review does not say "The analyses were skipped: you can start them later."
     And the review does not say "Read by the Ways of working profile when it is done."
     And the review's Project type offers "Frontend", "Full-stack" and "Backend (no UI)"

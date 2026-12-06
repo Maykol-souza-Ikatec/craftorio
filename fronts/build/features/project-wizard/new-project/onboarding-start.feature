@@ -68,8 +68,10 @@ Feature: Project wizard › Start: the first step, a first start from the empty 
   # a git repository in <workspace>/repos/<name> (#99) with a README, a .gitignore and a first commit on main,
   # three questions with their defaults, then the Analysis & workflows step. The simulated E2E app has no
   # GitHub / GitLab CLI signed in, so the private repository option cannot be ticked there.
-  @issue-632
-  Scenario: Creating a new project makes a git repository with a first commit on main and goes on to the workflows
+  # #304: the wizard asks where the documents live, this repository by default; another repository, new and
+  # private, is locked down as craftorio-docs is, and the wizard says so. The scenario goes back to the default.
+  @issue-632 @issue-304
+  Scenario: Creating a new project makes a git repository with a first commit on main and goes on to the workflows, after asking where the documents live
     Given the app is open
     When I open the project wizard
     And I choose to create a new project in the wizard
@@ -79,6 +81,13 @@ Feature: Project wizard › Start: the first step, a first start from the empty 
     And the wizard asks "CI (automatic builds and tests)" with "None" chosen
     And the wizard asks "How you release" with "Milestones (tags)" chosen
     And the wizard asks "What you are building" with "Full-stack" chosen
+    And the wizard asks "Where the documents live" with "This repository" chosen
+    When I answer "Another repository" to "Where the documents live" in the wizard
+    And I answer "A new one" to "Which repository" in the wizard
+    And I answer "Private" to "Visibility" in the wizard
+    Then the wizard says the private documents repository is locked down like craftorio-docs
+    When I answer "This repository" to "Where the documents live" in the wizard
+    Then the wizard asks "Where the documents live" with "This repository" chosen
     When I name the new project "Field Notes"
     Then the new project will be created in "repos/field-notes" of the workspace
     When I go to the next step of the wizard
