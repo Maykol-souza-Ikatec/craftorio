@@ -129,7 +129,7 @@ Feature: Projects, a screen of the menu with a page per project
   # types' list as a table, choosing a type's workflow) are gone (budget 77 on main -> 78 with #291's phrases).
   # #291 (spec R14): the Workflows section's Feature and Fix rows gave way to "Workflow per issue type", a row per
   # issue type (feat … revert) with its workflow, a badge (default, adjusted, from the repository, or coming soon
-  # · uses feature when the default workflow is not installed yet: perf, style, test, deps, ci, chore and revert),
+  # · uses feature when the default workflow is not installed yet: style, test, deps, ci, chore and revert; perf ships since #281),
   # its mode and what it proves; filters All / Adjusted / Not installed yet and Restore defaults. The Release and CI
   # rows stay below. The Feature tiles (Remote PR · E2E first, its Mode) live in the feat row's mode cell and keep
   # working (nothing lost). A type's pick is an unsaved change until Save (Discard puts it back), kept after a reload;
@@ -155,11 +155,8 @@ Feature: Projects, a screen of the menu with a page per project
     And the issue type "fix" shows the workflow "fix" badged "default", with its mode and what it proves
     And the issue type "refactor" shows the workflow "refactor" badged "default", with its mode and what it proves
     And the issue type "docs" shows the workflow "write-doc" badged "default", with its mode and what it proves
-    And the issue type "perf" shows the workflow "perf" badged "coming soon", with its mode and what it proves
+    And the issue type "perf" shows the workflow "perf" badged "default", with its mode and what it proves
     And the project settings' Workflows section has a row for "Release" and "CI"
-    When I choose "Not installed yet" above the issue types in the project settings
-    Then the project settings list a workflow for the issue types "perf, style, test, build, ci, chore, revert"
-    When I choose "All" above the issue types in the project settings
     And I pick "Remote PR · E2E first" for the "Feature" workflow in the project settings
     Then the "Feature" workflow row of the project settings shows "Remote (pull request)" for "Mode"
     And the project settings' save bar lists the unsaved change "Feature"
@@ -187,7 +184,7 @@ Feature: Projects, a screen of the menu with a page per project
     When I choose "All" above the issue types in the project settings
     And I choose "Restore defaults" above the issue types in the project settings
     And I save the project settings
-    Then the issue type "revert" shows the workflow "revert" badged "coming soon", with its mode and what it proves
+    Then the issue type "revert" shows the workflow "revert" badged "default", with its mode and what it proves
     And the issue type "feat" shows the workflow "feature" badged "default", with its mode and what it proves
 
   # #267: the Workflow parameters section, one tab per kind, lists the kind's workflow inputs marked `project: true`

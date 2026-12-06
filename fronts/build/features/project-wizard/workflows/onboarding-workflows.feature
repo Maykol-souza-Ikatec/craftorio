@@ -11,7 +11,7 @@ Feature: Project wizard › Analysis & workflows: the ways of working profile, t
   # with its reason and a selector to change it.
   # #291 (spec R14): step 3 also shows "Workflow per issue type", a card per issue type (feat … revert) pre-filled
   # with its default workflow, badged default, from the analysis (with the analysis's reason), coming soon · uses
-  # feature (the default workflow is not installed yet: perf, style, test, deps, ci, chore and revert) or adjusted
+  # feature (the default workflow is not installed yet: style, test, deps, ci, chore and revert; perf ships since #281) or adjusted
   # once changed by hand; "Restore defaults" brings the defaults back. The sample repository (no pull request, no
   # CI file) leaves docs on its default. The pick reuses "I pick … for the suggested … workflow" (a type with no row
   # of its own picks its card's workflow), already used by this suite.
@@ -38,11 +38,11 @@ Feature: Project wizard › Analysis & workflows: the ways of working profile, t
     And I can change the suggested "ci" workflow
     And the wizard pre-fills a workflow for the issue types "feat, fix, perf, refactor, style, test, docs, build, ci, chore, revert", those adjusted by the analysis with their reason
     And the wizard's issue type "docs" has the workflow "write-doc" badged "default"
-    And the wizard's issue type "perf" has the workflow "perf" badged "coming soon"
+    And the wizard's issue type "perf" has the workflow "perf" badged "default"
     When I pick "fix" for the suggested "revert" workflow
     Then the wizard's issue type "revert" has the workflow "fix" badged "adjusted"
     When I restore the default workflows of the issue types in the wizard
-    Then the wizard's issue type "revert" has the workflow "revert" badged "coming soon"
+    Then the wizard's issue type "revert" has the workflow "revert" badged "default"
 
   # #726: every text of step 3's suggested workflows column follows the interface language (the reasons,
   # the selectors' options, the left column's profile line), and the "Why" of each reason is an element of
