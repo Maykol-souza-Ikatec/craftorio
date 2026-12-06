@@ -8,6 +8,8 @@
 
 'use strict';
 
+const { median } = require('@craftorio/shared/architecture-model');
+
 /** @typedef {{ n: number, median: number, min: number, max: number, spread: number }} Summary */
 
 // The numbers of the last JSON-object line of `text`; {} when there is none
@@ -30,13 +32,20 @@ function summarize(samples) {
   const sorted = samples.map(Number).filter(Number.isFinite).sort((a, b) => a - b);
   const n = sorted.length;
   if (!n) return { n: 0, median: 0, min: 0, max: 0, spread: 0 };
-  const mid = Math.floor(n / 2);
-  const median = n % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
-  return { n, median, min: sorted[0], max: sorted[n - 1], spread: sorted[n - 1] - sorted[0] };
+  return { n, median: median(sorted), min: sorted[0], max: sorted[n - 1], spread: sorted[n - 1] - sorted[0] };
 }
 
 // percent lower than before (positive = better); 0 when before is 0
 const gainOf = (before, after) => (before ? ((before - after) / before) * 100 : 0);
+
+// The issue's target in percent ("20", "20%", 20): { value } (null when empty) or { error } when it is not a
+// number ≥ 0
+function parseTarget(target) {
+  if (target === '' || target == null) return { value: null };
+  const value = Number(String(target).replace('%', '').trim());
+  if (!Number.isFinite(value) || value < 0) return { error: `the target "${target}" is not a gain in percent (a number ≥ 0)` };
+  return { value };
+}
 
 /**
  * @param {Record<string, Summary>} before
@@ -46,7 +55,7 @@ const gainOf = (before, after) => (before ? ((before - after) / before) * 100 : 
 function compareMeasures(before, after, opts = {}) {
   const names = Object.keys(before || {}).filter((name) => after?.[name]);
   const metric = opts.metric && names.includes(opts.metric) ? opts.metric : names[0];
-  const target = opts.target_pct === '' || opts.target_pct == null ? null : Number(String(opts.target_pct).replace('%', ''));
+  const target = parseTarget(opts.target_pct).value ?? null;
   const rows = names.map((name) => {
     const b = before[name];
     const a = after[name];
@@ -57,7 +66,7 @@ function compareMeasures(before, after, opts = {}) {
   const gain_pct = main ? -main.change_pct : 0;
   const regressions = rows.filter((r) => r.metric !== metric && r.regressed).map((r) => r.metric);
   const met = !main ? false
-    : target != null && Number.isFinite(target) ? gain_pct >= target
+    : target != null ? gain_pct >= target
       : main.before - main.after > main.noise;
   return { status: met && !regressions.length ? 'pass' : 'fail', metric: metric || '', target_pct: target, gain_pct, regressions, rows };
 }
@@ -80,5 +89,6 @@ module.exports = {
   compareMeasures,
   measureTable,
   parseMeasure,
+  parseTarget,
   summarize,
 };

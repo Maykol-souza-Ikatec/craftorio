@@ -1,6 +1,7 @@
 // @ts-check
 // `type: measure` (#281): the Perf workflow's baseline and after measures, with no agent and no model call.
-// The rendered `command` runs `runs` times (default 5) in the run's checkout, or on the base with
+// The rendered `command` runs `runs` times (default 5, each within `timeout`, default 10 min; the processes it
+// leaves are swept once after the runs, outside the timing) in the run's checkout, or on the base with
 // `checkout: base` (suiteBase, the baseline), one log each under logs/measure-<step>-<visit>-<i>.log. Each run
 // gives the numbers of the JSON line it printed (engine/measure-step.js parseMeasure), or its wall time
 // (`wall_ms`) when it printed none; every measure is summarized (median, spread). With `compare` (a template
@@ -18,6 +19,7 @@ const {
   compareMeasures,
   measureTable,
   parseMeasure,
+  parseTarget,
   summarize,
 } = require('../measure-step');
 const { runCommand } = require('../suite-step');
@@ -25,6 +27,8 @@ const { parseDuration, parseRequests } = require('./load');
 const { render } = require('./templates');
 
 const DEFAULT_RUNS = 5;
+// each run's limit when the step sets no `timeout` (as check-step.js)
+const DEFAULT_TIMEOUT_MS = 10 * 60e3;
 
 // the baseline's output from the rendered `compare` (JSON), or null
 const baselineOf = (text) => {
@@ -52,21 +56,32 @@ const methods = {
     if (step.checkout === 'base' && !checkout) return blocked('the base checkout could not be prepared');
     const dir = checkout?.dir || this.ctx.worktree_dir;
     if (!dir || !fs.existsSync(dir)) return blocked('the run has no checkout');
-    const timeoutMs = step.timeout ? parseDuration(render(String(step.timeout), this.ctx).trim(), undefined) : undefined;
+    const target = parseTarget(targetText);
+    if (target.error) return blocked(target.error);
+    // without a timeout runCommand's timer would fire at once (#281 review)
+    const timeoutText = step.timeout == null ? '' : render(String(step.timeout), this.ctx).trim();
+    const timeoutMs = timeoutText ? parseDuration(timeoutText, DEFAULT_TIMEOUT_MS) : DEFAULT_TIMEOUT_MS;
     const env = { ...childEnv(process.env, { passthrough: this.envPassthrough() }), ...capabilities.AGENT_ENV, ...(this.buildEnv || {}), ...(checkout?.env || {}) };
-    const samples = await this.measureSamples({ step, st, command, runs, dir, env, timeoutMs });
+    let samples;
+    try {
+      samples = await this.measureSamples({ step, st, command, runs, dir, env, timeoutMs });
+    } finally {
+      // swept once after the runs, not inside each one: the sweep would add its own time to wall_ms
+      if (this.worktree?.dir) await this.stopProcessesIn(dir, `measure ${step.id}`);
+    }
     if (samples.error) return blocked(samples.error);
     const measures = Object.fromEntries(Object.entries(samples.values || {}).map(([name, values]) => [name, summarize(values)]));
     const recorded = { ...base, dir, measures };
     if (!compareText) return finish({ ...recorded, status: 'pass', message: `Baseline: ${Object.entries(measures).map(([n, s]) => `${n} median ${s.median} (spread ${s.spread})`).join(', ')} over ${runs} run(s).` });
     const before = baselineOf(compareText);
     if (!before) return blocked('the baseline to compare with has no measures');
-    const comparison = compareMeasures(before.measures, measures, { target_pct: targetText });
+    const comparison = compareMeasures(before.measures, measures, { target_pct: target.value });
     const table = measureTable(comparison);
-    const target = comparison.target_pct == null ? 'a gain beyond the noise' : `the target of ${comparison.target_pct} %`;
-    const verdict = comparison.status === 'pass' ? `${comparison.metric} is ${comparison.gain_pct.toFixed(1)} % lower: meets ${target}`
-      : `${comparison.metric} is ${comparison.gain_pct.toFixed(1)} % lower: ${comparison.regressions.length ? `regressions in ${comparison.regressions.join(', ')}` : `misses ${target}`}`;
-    return finish({ ...recorded, status: comparison.status, metric: comparison.metric, target_pct: comparison.target_pct, gain_pct: comparison.gain_pct, regressions: comparison.regressions, table, message: `${verdict}.\n${table}` });
+    const goal = comparison.target_pct == null ? 'a gain beyond the noise' : `the target of ${comparison.target_pct} %`;
+    const verdict = comparison.status === 'pass' ? `${comparison.metric} is ${comparison.gain_pct.toFixed(1)} % lower: meets ${goal}`
+      : `${comparison.metric} is ${comparison.gain_pct.toFixed(1)} % lower: ${comparison.regressions.length ? `regressions in ${comparison.regressions.join(', ')}` : `misses ${goal}`}`;
+    // the table is its own field (the gate and the review show it once)
+    return finish({ ...recorded, status: comparison.status, metric: comparison.metric, target_pct: comparison.target_pct, gain_pct: comparison.gain_pct, regressions: comparison.regressions, table, message: `${verdict}.` });
   },
 
   // The command run `runs` times → { values: { <name>: number[] } } or { error }
@@ -78,7 +93,7 @@ const methods = {
       const logFile = path.join(this.runDir, 'logs', `measure-${step.id}-${st.visits}-${i}.log`);
       this.emitEvent('step.log', { step_id: step.id, path: `logs/${path.basename(logFile)}`, command });
       const started = process.hrtime.bigint();
-      const result = await runCommand({ command, cwd: dir, env, timeoutMs, signal: this.abort.signal, logFile, onSpawn: null, sweep: !!this.worktree?.dir });
+      const result = await runCommand({ command, cwd: dir, env, timeoutMs, signal: this.abort.signal, logFile, onSpawn: null, sweep: false });
       const wall = Number(process.hrtime.bigint() - started) / 1e6;
       if (result.timedOut) return { error: `run ${i} of \`${command}\` timed out` };
       if (result.code !== 0) return { error: `run ${i} of \`${command}\` exited with ${result.code ?? result.error} (logs/${path.basename(logFile)})` };

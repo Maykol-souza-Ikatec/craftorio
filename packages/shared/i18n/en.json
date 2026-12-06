@@ -8907,7 +8907,7 @@
   "workflow_texts.perf_issues_label": "Issues",
   "workflow_texts.perf_language_desc": "The project's languages, main one first, for the pinned tests and the build checks. A repository that mixes several takes them all; a run loads the skills of the languages whose files it changed.",
   "workflow_texts.perf_language_label": "Language",
-  "workflow_texts.perf_measure_command_desc": "The command that measures the code to optimize, run in the checkout (e.g. node bench/parse.js). It prints one JSON line of numbers, lower is better, the target's measure first (e.g. {\"duration_ms\": 120, \"rss_mb\": 80}); a command that prints none is timed.",
+  "workflow_texts.perf_measure_command_desc": "The command that measures the code to optimize, run in the checkout (e.g. node bench/parse.js). It prints one JSON line of numbers, lower is better, the target's measure first (e.g. {\"duration_ms\": 120, \"rss_mb\": 80}); a command that prints none is timed. Empty: the measure the issue names, which the test writer turns into a command while pinning the behaviour.",
   "workflow_texts.perf_measure_command_label": "Measure command",
   "workflow_texts.perf_mode_desc": "Local: merged into the local base branch, then the run pushes it (push main). Remote: the run pushes its branch, opens a pull request and waits for its CI; the team merges it on the platform. Fork + PR (no push access to the original): the run pushes its branch to your fork (origin) and opens the pull request against the original (upstream); the maintainers merge it.",
   "workflow_texts.perf_mode_label": "Mode",

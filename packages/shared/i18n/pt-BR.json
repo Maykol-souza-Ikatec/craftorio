@@ -8907,7 +8907,7 @@
   "workflow_texts.perf_issues_label": "Issues",
   "workflow_texts.perf_language_desc": "As linguagens do projeto, a principal primeiro, para os testes fixados e as verificações de build. Um repositório que mistura várias recebe todas; uma execução carrega as skills das linguagens cujos arquivos ela alterou.",
   "workflow_texts.perf_language_label": "Linguagem",
-  "workflow_texts.perf_measure_command_desc": "O comando que mede o código a otimizar, rodado no checkout (por exemplo node bench/parse.js). Ele imprime uma linha JSON de números, menor é melhor, a medida do alvo primeiro (por exemplo {\"duration_ms\": 120, \"rss_mb\": 80}); um comando que não imprime nenhuma é cronometrado.",
+  "workflow_texts.perf_measure_command_desc": "O comando que mede o código a otimizar, rodado no checkout (por exemplo node bench/parse.js). Ele imprime uma linha JSON de números, menor é melhor, a medida do alvo primeiro (por exemplo {\"duration_ms\": 120, \"rss_mb\": 80}); um comando que não imprime nenhuma é cronometrado. Vazio: a medida que a issue cita, que o test writer transforma em comando ao fixar o comportamento.",
   "workflow_texts.perf_measure_command_label": "Comando de medida",
   "workflow_texts.perf_mode_desc": "Local: mesclado no branch base local, depois a execução o envia (push da main). Remoto: a execução envia o branch, abre um pull request e espera o CI; o time faz o merge na plataforma. Fork + PR (sem permissão de push no original): a execução envia o branch para o seu fork (origin) e abre o pull request contra o original (upstream); os mantenedores fazem o merge.",
   "workflow_texts.perf_mode_label": "Modo",

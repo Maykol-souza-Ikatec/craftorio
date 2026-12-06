@@ -233,9 +233,9 @@
   }
 
   // #291: the issue types in IssueTypes.ISSUE_TYPES's order (written out here: the browser loads issue-types.js after
-  // this file), each with its kind's bundled workflow (KIND_DEFAULTS); perf and ci are not
-  // bundled yet (#284: deps is, workflows/deps.yaml; #282: style and chore are; #283: test is,
-  // workflows/test.yaml; #287: revert is, workflows/revert.yaml)
+  // this file), each with its kind's bundled workflow (KIND_DEFAULTS); ci is not bundled yet
+  // (#284: deps is, workflows/deps.yaml; #282: style and chore are; #283: test is,
+  // workflows/test.yaml; #287: revert is, workflows/revert.yaml; #281: perf is, workflows/perf.yaml)
   const TYPE_DEFAULTS = Object.freeze(Object.fromEntries(
     ['feat', 'fix', 'perf', 'refactor', 'style', 'test', 'docs', 'build', 'ci', 'chore', 'revert']
       .map((type) => [type, KIND_DEFAULTS[kindOfType(type)] || kindOfType(type)]),

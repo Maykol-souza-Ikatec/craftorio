@@ -137,8 +137,8 @@ inputs:
   measure_command:
     label: "Measure command"
     type: string
-    required: true
-    description: "The command that measures the code to optimize, run in the checkout (e.g. node bench/parse.js). It prints one JSON line of numbers, lower is better, the target's measure first (e.g. {\"duration_ms\": 120, \"rss_mb\": 80}); a command that prints none is timed."
+    default: ""
+    description: "The command that measures the code to optimize, run in the checkout (e.g. node bench/parse.js). It prints one JSON line of numbers, lower is better, the target's measure first (e.g. {\"duration_ms\": 120, \"rss_mb\": 80}); a command that prints none is timed. Empty: the measure the issue names, which the test writer turns into a command while pinning the behaviour."
   runs:
     label: "Runs"
     type: string
@@ -327,7 +327,12 @@ steps:
       Performance task: {{ inputs.task }}
       {% if inputs.issue %}Issue: {{ inputs.issue }}
       {% endif %}{% if inputs.issues | length %}Issues: {{ inputs.issues | join(', ') }}
-      {% endif %}Measure: `{{ inputs.measure_command }}`
+      {% endif %}{% if inputs.measure_command %}Measure: `{{ inputs.measure_command }}`
+      {% else %}Measure: none given. Find the measure the issue names (a benchmark script, a command's time,
+      memory, bundle size) and return in `measure_command` a command that runs it in the repository, exits 0
+      and prints one JSON line of numbers, lower is better, the target's measure first (e.g.
+      {"duration_ms": 120}); add a small benchmark script with your tests when the repository has none.
+      {% endif %}
       {% if previous_step == 'green_check' %}
       The orchestrator ran your tests on the UNCHANGED code and they do not pass:
       {{ steps.green_check.output | suite_failures }}
@@ -360,6 +365,8 @@ steps:
         tests_added:    { type: array, items: { type: string } }
         affected_tests: { type: array, items: { type: string } }
         target_files:   { type: array, items: { type: string } }
+        # the measure the issue names as a command, when the measure_command input is empty
+        measure_command: { type: string }
         commit:         { type: string }
         committed:      { type: boolean }
         summary:        { type: string }
@@ -394,7 +401,7 @@ steps:
   - id: baseline
     display: Baseline (before)
     type: measure
-    command: "{{ inputs.measure_command }}"
+    command: "{{ inputs.measure_command or steps.pin_behaviour.output.measure_command }}"
     runs: "{{ inputs.runs }}"
     checkout: base
     transitions:
@@ -461,7 +468,7 @@ steps:
       Code the measure exercises: {{ (pin.target_files or []) | join(', ') or 'see the task' }}.
       Existing tests that reach it: {{ (pin.affected_tests or []) | join(', ') or 'none named' }};
       for the other files you change, search the code → tests map: {{ test_map }} (do not read it whole).
-      The baseline, measured on the base with `{{ inputs.measure_command }}`: {{ steps.baseline.output.message }}
+      The baseline, measured on the base with `{{ steps.baseline.output.command }}`: {{ steps.baseline.output.message }}
       Stay on that branch; do not create another.
       {% endif %}
       Every test (pinned or existing) passes unchanged before and after each commit. Commit with a
@@ -553,7 +560,7 @@ steps:
   - id: measure
     display: Measure (after)
     type: measure
-    command: "{{ inputs.measure_command }}"
+    command: "{{ inputs.measure_command or steps.pin_behaviour.output.measure_command }}"
     runs: "{{ inputs.runs }}"
     compare: "{{ steps.baseline.output | to_json }}"
     target: "{{ inputs.target }}"
@@ -575,7 +582,7 @@ steps:
       {{ steps.measure.output.message }}
       {% elif steps.measure.output %}The measure after the change could not run: {{ steps.measure.output.reason }}
       {% elif steps.baseline.output %}The baseline could not be measured on the base: {{ steps.baseline.output.reason }}
-      Check the workflow's `measure_command` input: it must run in the repository and exit 0.
+      Check the measure command (the workflow's `measure_command` input, else the test writer's): it must run in the repository and exit 0.
       {% endif %}
       {{ steps.measure.output.table if steps.measure.output else '' }}
     choices:
@@ -588,6 +595,9 @@ steps:
         goto: baseline
       - when: "choice == 'retry'"
         goto: optimize
+      # nothing was optimized yet without a baseline: measure it again rather than skip to the suite
+      - when: "choice == 'continue' and steps.baseline.output.status != 'pass'"
+        goto: baseline
       - when: "choice == 'continue'"
         goto: suite
       - when: "choice == 'stop'"
