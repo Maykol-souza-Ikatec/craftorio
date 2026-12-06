@@ -7,7 +7,7 @@
 // "out" | "in" | "fit" | "100" | "50") and Focus (data-mockups-focus). Every button has an icon of the kit's set
 // (packages/ui-kit/icons.js) and a title naming its shortcut (aria-keyshortcuts): V, I, 1/2/3, -, +, Shift+1,
 // Shift+0, Shift+5, F; actionFor(keydown) turns a key into [action, value] for the editor.
-// The screen is drawn at its real size (the iframe's width is the frame's, its height FRAME_HEIGHTS) inside
+// The screen is drawn at its real size (the iframe's width and height: MockupModel.FRAMES' width / height) inside
 // #mockup-frame-wrap, scaled by a CSS transform (transform-origin 0 0); #mockup-frame-sizer takes the scaled
 // size, so the stage (#mockup-stage, mockups-canvas) scrolls only when the screen is larger than it. Fit is the
 // largest whole percentage that shows the whole screen inside the stage's padding (PAD, the same as
@@ -15,12 +15,12 @@
 // over the screen itself the inspector relays the drag (mockup:pan, mockup-inspector.js), see pan().
 // Used by mockup-editor.js at mount: window.MockupsToolbar = { markup, apply, setZoom, wirePan, pan, actionFor }.
 (() => {
-  // the stage's padding (mockups.css .mockup-stage): room for the toolbar above the screen
+  // the stage's padding (mockups.css .mockup-stage): room for the toolbar above the screen; Focus mode
+  // (.mockups-focus .mockup-stage) has no toolbar and a top padding of FOCUS_TOP
   const PAD = { top: 64, side: 24, bottom: 24 };
-  // the screen's height at its real size, per frame (the canvas is as tall as a common device of that width)
-  const FRAME_HEIGHTS = { 'desktop-1440': 900, 'tablet-768': 1024, 'phone-390': 844 };
+  const FOCUS_TOP = 24;
+  const DEFAULT_HEIGHT = 900;
   const STEPS = [10, 25, 33, 50, 67, 75, 90, 100, 125, 150, 200];
-  const FRAME_ICONS = { 'desktop-1440': 'desktop', 'tablet-768': 'tablet', 'phone-390': 'phone' };
   const icon = (name) => window.Icons.icon(name);
 
   const frameOf = (ed) => window.MockupModel.FRAMES.find((f) => f.id === ed.frame) || window.MockupModel.FRAMES[0];
@@ -35,14 +35,14 @@
 
   function markup(ed) {
     const frames = window.MockupModel.FRAMES.map((f, i) => tool({
-      label: `${f.label} ${f.width}`, keys: String(i + 1), iconName: FRAME_ICONS[f.id] || 'desktop',
+      label: `${f.label} ${f.width}`, keys: String(i + 1), iconName: f.icon || 'desktop',
       attrs: `data-mockup-frame="${esc(f.id)}"`, pressed: f.id === ed.frame,
     })).join('');
     return `
       <div id="mockups-toolbar" class="mockups-toolbar" role="toolbar" aria-label="${esc(t('mockups.canvas_tools'))}" data-testid="mockups-toolbar">
         <div class="mockups-tool-group" role="group" aria-label="${esc(t('mockups.draw'))} / ${esc(t('mockups.interact'))}">
           ${tool({ label: t('mockups.draw'), keys: 'V', iconName: 'pointer', attrs: 'data-mockups-mode="select"', pressed: ed.mode !== 'interact' })}
-          ${tool({ label: t('mockups.interact'), keys: 'I', iconName: 'hand', attrs: 'id="mockup-interact" data-testid="mockup-interact" data-mockups-mode="interact"', pressed: ed.mode === 'interact' })}
+          ${tool({ label: t('mockups.interact'), keys: 'I', iconName: 'hand', attrs: 'id="mockup-interact" data-testid="mockup-interact" data-mockup-interact data-mockups-mode="interact"', pressed: ed.mode === 'interact' })}
         </div>
         <div class="mockups-tool-group" role="group" aria-label="${esc(t('mockups.frame'))}" data-testid="mockup-frames">${frames}</div>
         <div class="mockups-tool-group" role="group" aria-label="${esc(t('mockups.zoom'))}">
@@ -60,23 +60,23 @@
   }
 
   // the largest whole percentage that shows the whole screen inside the stage (100 before the stage is laid out)
-  function fitPct(stage, width, height) {
+  function fitPct(stage, width, height, focus) {
     const w = Number(stage?.clientWidth) || 0;
     const h = Number(stage?.clientHeight) || 0;
     if (!w) return 100;
     const byWidth = (w - 2 * PAD.side) / width;
-    const byHeight = h ? (h - PAD.top - PAD.bottom) / height : byWidth;
+    const byHeight = h ? (h - (focus ? FOCUS_TOP : PAD.top) - PAD.bottom) / height : byWidth;
     return Math.max(5, Math.floor(Math.min(byWidth, byHeight) * 100));
   }
 
   // draws the screen at the chosen zoom: its real size, the scale, the sizer, the label and the pressed states
   function apply(ed, q) {
     const f = frameOf(ed);
-    const height = FRAME_HEIGHTS[f.id] || 900;
+    const height = f.height || DEFAULT_HEIGHT;
     const stage = q('#mockup-stage');
     const canvas = q('#mockup-canvas');
     if (canvas) canvas.style.height = `${height}px`;
-    ed.fitPct = fitPct(stage, f.width, height);
+    ed.fitPct = fitPct(stage, f.width, height, !!ed.focus);
     const pct = ed.zoom === 'fit' ? ed.fitPct : Number(ed.zoom) || 100;
     const wrap = q('#mockup-frame-wrap');
     if (wrap) wrap.style.transform = `scale(${pct / 100})`;

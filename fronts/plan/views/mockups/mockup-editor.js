@@ -131,6 +131,13 @@
     renderHead();
   }
 
+  // #343 Compare, the first version's loader or its failure take the canvas' place: the canvas and the sizer
+  // that keeps its scaled room both leave the stage's flow (what replaces them starts at the top)
+  function showCanvas(on) {
+    q('#mockup-canvas')?.classList.toggle('hidden', !on);
+    q('#mockup-frame-sizer')?.classList.toggle('hidden', !on);
+  }
+
   // the canvas' inspector follows the editor's mode after every load (a flow's click loads another screen)
   function postMode() {
     q('#mockup-canvas')?.contentWindow?.postMessage({ type: 'mockup:mode', mode: ed.mode }, '*');
@@ -159,18 +166,22 @@
   }
 
   // #343 the one filled next step: Review this screen → Freeze → Prepare issues (attached) / Start a development run
+  // attr: the step's own action attribute on the button (onClick's actions: data-mockup-review-screen, …)
+  const STEP_ATTRS = ['data-mockup-review-screen', 'data-mockup-freeze', 'data-mockup-prepare-issues', 'data-mockup-start-run'];
   function nextStep() {
-    if (!ed.reviewed) return { label: t('mockups.review_screen'), iconName: 'check', run: openReview };
-    if (!ed.frozen) return { label: t('mockups.freeze'), iconName: 'freeze', run: freeze, help: t('mockups.freeze_help') };
+    if (!ed.reviewed) return { label: t('mockups.review_screen'), iconName: 'check', run: openReview, attr: STEP_ATTRS[0] };
+    if (!ed.frozen) return { label: t('mockups.freeze'), iconName: 'freeze', run: freeze, help: t('mockups.freeze_help'), attr: STEP_ATTRS[1] };
     return ed.attachedCard
-      ? { label: t('mockups.prepare_issues'), iconName: 'issues', run: prepareIssues, help: t('mockups.prepare_issues_help') }
-      : { label: t('mockups.start_run'), iconName: 'play', run: startRun, help: t('mockups.start_run_help') };
+      ? { label: t('mockups.prepare_issues'), iconName: 'issues', run: prepareIssues, help: t('mockups.prepare_issues_help'), attr: STEP_ATTRS[2] }
+      : { label: t('mockups.start_run'), iconName: 'play', run: startRun, help: t('mockups.start_run_help'), attr: STEP_ATTRS[3] };
   }
   function renderNextStep() {
     const btn = q('#mockups-next-step');
     if (!btn) return;
     const step = nextStep();
     const why = ed.designer || !ed.versions.length ? t('mockups.next_step_wait') : '';
+    STEP_ATTRS.forEach((a) => btn.removeAttribute?.(a));
+    btn.setAttribute?.(step.attr, '');
     btn.innerHTML = `${icon(step.iconName)}<span>${esc(step.label)}</span>`;
     btn.disabled = !!why;
     btn.title = why || step.help || '';
@@ -264,14 +275,14 @@
       <div class="row mockup-flows-pick">
         <label class="sr-only" for="mockup-flow-select">${t('mockups.flows')}</label>
         ${window.Select.markup('id="mockup-flow-select" data-testid="mockup-flow-select"', [['', t('mockups.flow_none')], ...ed.flows.map((f) => [f.name, f.name])], ed.flow?.name ?? '')}
-        <button type="button" class="btn sm ghost" data-testid="mockup-flow-new" data-mockup-flow-new>${t('mockups.flow_new')}</button>
+        <button type="button" class="btn sm ghost" data-testid="mockup-flow-new" data-mockup-flow-new>${icon('flow')}<span>${t('mockups.flow_new')}</span></button>
       </div>
       ${ed.flow ? `
         <ul class="mockup-flow-links small">${links.length ? links.map((l) => `<li><span class="mono">${esc(l.from.mid)}</span> → ${esc(l.to)}</li>`).join('') : `<li class="muted">${t('mockups.flow_no_links')}</li>`}</ul>
         <div class="row mockup-flows-pick">
           <label class="sr-only" for="mockup-link-target">${t('mockups.link_to')}</label>
           ${window.Select.markup(`id="mockup-link-target" data-testid="mockup-link-target"${others.length ? '' : ' disabled'}`, others.map((s) => [s.slug, s.title || s.slug]))}
-          <button type="button" class="btn sm" data-testid="mockup-link" data-mockup-link${one && others.length ? '' : ' disabled'} title="${esc(t('mockups.link_help'))}">${t('mockups.link_selection')}</button>
+          <button type="button" class="btn sm" data-testid="mockup-link" data-mockup-link${one && others.length ? '' : ' disabled'} title="${esc(t('mockups.link_help'))}">${icon('flow')}<span>${t('mockups.link_selection')}</span></button>
         </div>` : `<p class="muted small">${t('mockups.flow_help')}</p>`}`;
   }
 
@@ -293,7 +304,6 @@
     } catch (e) { errorLine(errMsg(e)); }
   }
 
-  function toggleInteract() { setMode(ed.mode === 'interact' ? 'select' : 'interact'); }
   // #343 the toolbar's Draw | Interact
   function setMode(mode) {
     ed.mode = mode === 'interact' ? 'interact' : 'select';
@@ -320,19 +330,19 @@
       <div class="row mockup-compare-head">
         <span class="badge ${ed.compare.changed.length ? 'warning' : 'neutral'}">${t('mockups.compare_changed', { count: ed.compare.changed.length })}</span>
         <span class="spacer"></span>
-        <button type="button" class="btn sm ghost" data-testid="mockup-compare-close" data-mockup-compare-close>${t('mockups.compare_close')}</button>
+        <button type="button" class="btn sm ghost" data-testid="mockup-compare-close" data-mockup-compare-close>${icon('close')}<span>${t('mockups.compare_close')}</span></button>
       </div>
       <div class="mockup-compare-sides">${side('mockup-compare-before', older.commit, t('mockups.compare_before'))}${side('mockup-compare-after', newer.commit, t('mockups.compare_after'))}</div>`;
     box.querySelectorAll('iframe').forEach((f) => f.addEventListener('load', () => f.contentWindow?.postMessage({ type: 'mockup:highlight', mids: ed.compare?.changed || [] }, '*')));
     box.classList.remove('hidden');
-    q('#mockup-canvas').classList.add('hidden');
+    showCanvas(false);
   }
 
   function closeCompare() {
     ed.compare = null;
     const box = q('#mockup-compare');
     if (box) { box.innerHTML = ''; box.classList.add('hidden'); }
-    q('#mockup-canvas')?.classList.remove('hidden');
+    showCanvas(!ed.designer);
   }
 
   // ---- #835 the name dialog: New variant, Promote to kit, New flow --------------------------------
@@ -416,6 +426,8 @@
       const bytes = new TextEncoder().encode(JSON.stringify(att, null, 2));
       const data = btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join(''));
       await api.addDiscoveryAttachment(ed.projectId, cardId, undefined, att.name, data);
+      ed.attachedCard = true; // #343 a card holds the screen now: the last next step is Prepare issues
+      renderNextStep();
       closeModal('#mockup-attach-dialog');
       showToast(t('mockups.attached', { commit: String(att.commit).slice(0, 7) }), att.name);
     } catch (x) { q('#mockup-attach-error').textContent = errMsg(x); }
@@ -439,10 +451,10 @@
       <span class="mockup-chip" data-testid="mockup-selection-chip" title="${esc(s.selector || '')}">
         <span class="mono small">${esc(s.kit || s.selector?.split(' > ').pop() || s.mid)}</span>
         <span class="mockup-chip-text">${esc(s.text || '')}</span>
-        <button type="button" class="btn sm ghost" data-mockup-unselect="${i}" aria-label="${t('mockups.remove_selection')}">×</button>
+        <button type="button" class="btn sm ghost" data-mockup-unselect="${i}" aria-label="${t('mockups.remove_selection')}">${icon('close')}</button>
       </span>`).join('')
       // #835 one selected element can become a kit component
-      + (ed.selection.length === 1 ? `<button type="button" class="btn sm ghost" data-testid="mockup-promote" data-mockup-promote>${t('mockups.promote')}</button>` : '');
+      + (ed.selection.length === 1 ? `<button type="button" class="btn sm ghost" data-testid="mockup-promote" data-mockup-promote>${icon('kit')}<span>${t('mockups.promote')}</span></button>` : '');
     renderFlows();
   }
 
@@ -492,10 +504,9 @@
   };
   function renderDesigner() {
     const box = q('#mockup-designer');
-    const canvas = q('#mockup-canvas');
     const d = ed.designer;
     if (ed.tick && (!d || d.failed)) { clearInterval(ed.tick); ed.tick = null; }
-    canvas?.classList.toggle('hidden', !!d);
+    showCanvas(!d && !ed.compare);
     if (box) {
       box.classList.toggle('hidden', !d);
       const title = esc(ed.screens.find((s) => s.slug === ed.slug)?.title || ed.slug || '');
@@ -584,9 +595,10 @@
       const cards = await api.listDiscoveryCards?.(projectId);
       ed.attachedCard = (Array.isArray(cards) ? cards : []).some((c) => window.MockupModel.attachedTo(c, slug));
     } catch { ed.attachedCard = false; }
-    // a new version starts the next steps over (reviewed and frozen hold for one version)
+    // a new version (or another screen: one commit may touch two) starts the next steps over
     const commit = ed.versions[0]?.commit || null;
-    if (ed.stepFor !== commit) Object.assign(ed, { stepFor: commit, reviewed: false, frozen: null });
+    const stepFor = commit ? `${slug}@${commit}` : null;
+    if (ed.stepFor !== stepFor) Object.assign(ed, { stepFor, reviewed: false, frozen: null });
   }
 
   // the screen's designer run, its loader estimate and the chat's model, from its screen-list item
@@ -828,17 +840,19 @@
       mockupVariantKeep: keepVariant,
       mockupCompare: openCompare,
       mockupCompareClose: closeCompare,
-      mockupInteract: toggleInteract,
+      mockupInteract: () => setMode(ed.mode === 'interact' ? 'select' : 'interact'),
       mockupPromote: () => openNameDialog('promote'),
       mockupFlowNew: () => openNameDialog('flow'),
       mockupLink: linkSelection,
       mockupNameCancel: () => closeModal('#mockup-name-dialog'),
       mockupAttachCancel: () => closeModal('#mockup-attach-dialog'),
+      // the next step's own actions (its button carries the current one's attribute, STEP_ATTRS)
       mockupReviewScreen: openReview,
-      mockupReviewConfirm: confirmReview,
-      mockupReviewCancel: closeReview,
+      mockupFreeze: freeze,
       mockupStartRun: startRun,
       mockupPrepareIssues: prepareIssues,
+      mockupReviewConfirm: confirmReview,
+      mockupReviewCancel: closeReview,
       mockupOpenRun: openDesignerRun,
       mockupRetry: retryScreen,
       mockupDelete: deleteScreen,
@@ -928,7 +942,7 @@
     if (ed.tick) { clearInterval(ed.tick); ed.tick = null; }
     ed.observer?.disconnect?.();
     shell?.closeMore();
-    Object.assign(ed, { observer: null, zoom: 'fit', focus: false, panel: null, chatOpen: true, root: null, chat: null, navigate: null, close: null, projectId: null, slug: null, selection: [], compare: null, flow: null, designer: null });
+    Object.assign(ed, { observer: null, zoom: 'fit', focus: false, panel: null, chatOpen: true, root: null, chat: null, navigate: null, close: null, projectId: null, slug: null, selection: [], compare: null, flow: null, designer: null, stepFor: null, reviewed: false, frozen: null, attachedCard: false });
   }
 
   if (window.document?.addEventListener) {

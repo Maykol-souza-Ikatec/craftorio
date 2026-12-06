@@ -10,7 +10,8 @@
 // html (outerHTML, at most 300 characters) }. The main window loads it too: there (not in a frame) it
 // installs nothing. #835: the editor's { type: 'mockup:mode', mode } switches a click to
 // { type: 'mockup:navigate', mid } (Interact mode, the flow decides the target); { type: 'mockup:highlight',
-// mids } marks a Compare side's changed elements (data-testid mockup-changed, an outline). Only messages from
+// mids } marks a Compare side's changed elements (data-testid mockup-changed, an outline). #343: a drag on the
+// screen posts { type: 'mockup:pan', dx, dy } (the editor pans its stage) and selects nothing. Only messages from
 // the parent count. UMD: module.exports in Node, window.MockupInspector in the browser.
 (function (root, factory) {
   const api = factory();
@@ -23,6 +24,7 @@
   const MAX_HTML = 300;
   const MAX_TEXT = 200;
   const DEPTH = 4; // ancestors kept in the selector
+  const PAN_START = 4; // pixels a press moves before it is a drag (#343), not a click
 
   // tag.class of one element (the first two classes)
   function part(el) {
@@ -90,7 +92,31 @@
       if (e.data?.type === 'mockup:mode') mode = e.data.mode === 'interact' ? 'interact' : 'select';
       if (e.data?.type === 'mockup:highlight') highlight(win.document, e.data.mids);
     });
+    // #343 a drag on the screen (past PAN_START pixels, so a click still selects) pans the editor's stage:
+    // { type: 'mockup:pan', dx, dy } in screen pixels (screenX / screenY: the frame itself moves as it pans);
+    // the click that ends a drag selects nothing
+    let drag = null;
+    let dragged = false;
+    win.document.addEventListener('pointerdown', (e) => {
+      dragged = false;
+      drag = e.button === 0 || e.button === 1 ? { x: Number(e.screenX) || 0, y: Number(e.screenY) || 0, moving: false } : null;
+    }, true);
+    win.document.addEventListener('pointermove', (e) => {
+      if (!drag) return;
+      const x = Number(e.screenX) || 0;
+      const y = Number(e.screenY) || 0;
+      if (!drag.moving && Math.hypot(x - drag.x, y - drag.y) < PAN_START) return;
+      drag.moving = true;
+      dragged = true;
+      parent.postMessage({ type: 'mockup:pan', dx: x - drag.x, dy: y - drag.y }, '*');
+      drag.x = x;
+      drag.y = y;
+    }, true);
+    const endDrag = () => { drag = null; };
+    win.document.addEventListener('pointerup', endDrag, true);
+    win.document.addEventListener('pointercancel', endDrag, true);
     win.document.addEventListener('click', (e) => {
+      if (dragged) { dragged = false; e.preventDefault(); e.stopPropagation(); return; }
       const d = describeElement(e.target);
       if (!d) return;
       // Interact mode: the screen behaves as a page inside itself (an in-page link to an #id, a radio, a

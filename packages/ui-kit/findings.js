@@ -100,7 +100,7 @@
     }
     // #343 the Mockups editor's window hides the shell (its sidebar): no Findings there (read after the
     // awaits: the window's query string is final by then)
-    if (new URLSearchParams(window.location?.search || '').get('window') === 'mockup') { visible = false; return false; }
+    if (window.MockupEditor?.isWindowPage?.()) { visible = false; return false; }
     mountButton();
     button.classList.toggle('hidden', !visible);
     return visible;

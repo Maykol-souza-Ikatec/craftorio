@@ -183,6 +183,9 @@
       const doc = ed.screens.find((/** @type {any} */ s) => s.slug === ed.slug)?.document;
       return doc && typeof doc.path === 'string' && doc.path ? doc : null;
     }
+    // path:open takes an absolute path inside the workspace (assumed #334 format): a relative one, or a page
+    // without api.openPath (a browser), cannot open it, and the line says so instead of failing silently
+    const canOpenDocument = (/** @type {{ path: string }} */ doc) => typeof window.api?.openPath === 'function' && /^(\/|[a-zA-Z]:[\\/]|\\\\)/.test(doc.path);
 
     // More's entries; a refused one says why in its title (aria-disabled)
     function moreItems() {
@@ -191,7 +194,7 @@
       return [
         { id: 'export', iconHtml: icon('download'), label: t('mockups.export_zip') },
         { id: 'attach', iconHtml: icon('paperclip'), label: t('mockups.attach_to_card'), disabledReason: commit ? '' : t('mockups.next_step_wait') },
-        ...(doc ? [{ id: 'document', iconHtml: icon('document'), label: t('mockups.linked_document', { title: doc.title || doc.path.split('/').pop() }), testid: 'mockups-linked-document', title: doc.path }] : []),
+        ...(doc ? [{ id: 'document', iconHtml: icon('document'), label: t('mockups.linked_document', { title: doc.title || doc.path.split('/').pop() }), testid: 'mockups-linked-document', title: doc.path, disabledReason: canOpenDocument(doc) ? '' : `${t('mockups.linked_document_unavailable')} · ${doc.path}` }] : []),
         { id: 'prepare', iconHtml: icon('issues'), label: t('mockups.prepare_issues'), testid: 'mockup-prepare-issues', disabledReason: ed.frozen ? '' : t('mockups.freeze_first'), title: t('mockups.prepare_issues_help') },
         { id: 'share', iconHtml: icon('share'), label: t('mockups.share'), disabledReason: t('mockups.live_link_blocked') },
         { divider: true },
@@ -209,7 +212,7 @@
       const picks = {
         export: () => window.MockupsActions?.exportZip?.(ed.projectId, hooks.errorLine),
         attach: () => hooks.openAttach(ed.versions[0]?.commit),
-        document: () => Promise.resolve(window.api.openPath?.(linkedDocument()?.path)).catch((e) => hooks.errorLine(String(e?.message || e))),
+        document: () => Promise.resolve(window.api.openPath(linkedDocument()?.path)).catch((e) => hooks.errorLine(String(e?.message || e))),
         prepare: () => hooks.prepareIssues(),
         delete: () => hooks.deleteScreen(),
       };

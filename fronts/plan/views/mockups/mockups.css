@@ -145,9 +145,6 @@ body.mockup-editor-open > .shell { display: none; }
 .mockup-editor-page-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 14px; border-bottom: 1px solid var(--border); background: var(--panel); }
 .mockup-editor-page-body { flex: 1; min-height: 0; }
 .mockup-editor { display: flex; flex-direction: column; height: 100%; background: var(--bg); color: var(--text); }
-.mockup-editor-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 14px; border-bottom: 1px solid var(--border); background: var(--panel); }
-.mockup-editor-title { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.mockup-editor-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 /* #835 Compare: the two versions side by side */
 .mockup-compare { display: flex; flex-direction: column; gap: 8px; height: 100%; }
 .mockup-compare-head { align-items: center; gap: 8px; }

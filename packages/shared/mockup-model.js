@@ -1,5 +1,5 @@
 // Project mockups (#625, Plan & Design › Mockups): the pure rules of a project's mockups, no fs and no
-// Electron. FRAMES (Q-5: desktop 1440, tablet 768, phone 390) and DEFAULT_FRAME; slugify(title) (a
+// Electron. FRAMES (Q-5: desktop 1440, tablet 768, phone 390; #343 each with its height and icon) and DEFAULT_FRAME; slugify(title) (a
 // screen's folder, DocModel's slug, never empty); addMids(html) (data-mid="m<n>" on every element of the
 // body, the existing ones kept, idempotent: what the inspector returns on a click); buildChatMessage(...)
 // (what goes with each designer chat message: mockup, version, frame, selection, area, refs, message);
@@ -31,9 +31,10 @@
   'use strict';
 
   const FRAMES = [
-    { id: 'desktop-1440', label: 'Desktop', width: 1440 },
-    { id: 'tablet-768', label: 'Tablet', width: 768 },
-    { id: 'phone-390', label: 'Phone', width: 390 },
+    // height: the canvas drawn at its real size (#343, a common device of that width); icon: the kit's icon name
+    { id: 'desktop-1440', label: 'Desktop', width: 1440, height: 900, icon: 'desktop' },
+    { id: 'tablet-768', label: 'Tablet', width: 768, height: 1024, icon: 'tablet' },
+    { id: 'phone-390', label: 'Phone', width: 390, height: 844, icon: 'phone' },
   ];
   const DEFAULT_FRAME = 'desktop-1440';
   // D15: the order of magnitude of each action's cost (not measured yet), its default model (Q-3), the range

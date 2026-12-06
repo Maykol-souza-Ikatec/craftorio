@@ -1,5 +1,6 @@
 ---
 "@craftorio/front-plan": minor
+"@craftorio/shared": minor
 "@craftorio/ui-kit": minor
 ---
 
