@@ -35,6 +35,8 @@ function renderRunTitle(r) {
   const html = `<b class="run-screen-name">${runTitleHtml(r)}</b>${StatusPill.resumedLink(resumedOfRun.get(r.id)?.by)} ${prBadge(r)}${testedPillHtml(r)}`
     + `<span class="small muted run-screen-wf">${esc(r.workflow || '')}${r.version ? ` v${esc(r.version)}` : ''}</span>`
     + `${r.mock ? ` <span class="badge p-mock">${t('run.simulated')}</span>` : ''}`
+    // #288: a breaking run (its input or a breaking issue): migration notes and a human gate before it lands
+    + `${r.breaking ? ` <span class="badge p-breaking" data-testid="run-breaking-badge" title="${esc(t('issue_types.breaking_meaning'))}">${esc(t('issue_types.breaking'))}</span>` : ''}`
     + `${past ? ` <span class="small muted" title="${t('run.opened_from_its_recorded_events_nothing')}">${t('run.read_only')}</span>` : ''}`;
   if (box._html === html) return;
   box._html = html;

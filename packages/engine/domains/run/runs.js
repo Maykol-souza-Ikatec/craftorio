@@ -29,6 +29,13 @@ const {
 const { readRunSummary } = require('./run-record');
 const { sessionsOfEvents, upgradeRunRecord } = require('@craftorio/shared/run-record');
 const { runCost } = require('@craftorio/shared/session-cost');
+const { breakingRun } = require('../../engine/conventional-commits');
+
+// #288: a breaking run (summary.json's, else its input or a breaking issue): the run screen's badge
+function runIsBreaking(summary, inputs, issues) {
+  if (summary && summary.breaking != null) return !!summary.breaking;
+  return !!breakingRun({ inputs, issues: issues || [] });
+}
 
 // The saves of a run's document to its issue (written by backlog.saveRunToIssue), oldest first.
 function readIssueSaves(dir) {
@@ -208,6 +215,7 @@ function readRun(runsDir, runId) {
     file: started?.file || null,
     status,
     mock: !!(summary?.mock ?? started?.mock),
+    breaking: runIsBreaking(summary, inputs, issues),
     startedAt,
     finishedAt,
     durationMs: summary?.duration_ms ?? (startedAt ? Date.now() - Date.parse(startedAt) : 0),

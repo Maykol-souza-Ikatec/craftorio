@@ -20,16 +20,16 @@
 // - #288 a breaking change is a modifier of a type, not a type: BREAKING_LABEL ('breaking') is the label a filing
 //   adds; isBreakingLabel(label): `breaking` / `breaking change` / `breaking-change` (any case, string or
 //   { name }; release-version.js isBreaking delegates here); isBreakingIssue(issue): such a label or a title
-//   with the `!` of a conventional prefix of a known type (`feat!:`, `refactor(api)!:`).
+//   with the `!` of a conventional prefix of a known type (`feat!:`, `refactor(api)!:`); breakingLabelOf(): the
+//   label { name, color, description } a filing creates when the repository lacks it (po-draft-command.js).
 // Pure. Browser: window.IssueTypes (after i18n.js); Node: module.exports.
 (function (root) {
   const ISSUE_TYPES = ['feat', 'fix', 'perf', 'refactor', 'style', 'test', 'docs', 'build', 'ci', 'chore', 'revert'];
   const NATIVE = { bug: 'fix', feature: 'feat', task: 'chore' };
   const LEGACY = { bug: 'fix', enhancement: 'feat' };
   const TYPE_LABEL = /^type\s*:\s*(\S+)$/i;
-  const PREFIX = /^\s*(\w+)(\([^)]*\))?!?:/;
-  // #288: the same prefix with its `!` required (a breaking change)
-  const BREAKING_PREFIX = /^\s*(\w+)(\([^)]*\))?!:/;
+  // a conventional prefix: type, scope, #288 the `!` of a breaking change
+  const PREFIX = /^\s*(\w+)(\([^)]*\))?(!)?:/;
   const BREAKING_LABEL = 'breaking';
   // English and Portuguese words of a defect (the New issue request may be written in either)
   const FIX_WORDS = /(?<![\p{L}\d_])(crash\w*|broken|break[s]?|error\w*|bug\w*|fail\w*|erro[s]?|falha\p{L}*|quebr\p{L}*|trava\p{L}*|trav[aeo]u)(?![\p{L}\d_])/iu;
@@ -97,14 +97,21 @@
 
   /** #288: an issue labelled breaking, or titled `type(scope)!:` with a known type; false for none.
    * @param {any} issue @returns {boolean} */
-  const isBreakingIssue = (issue) => Boolean((issue?.labels || []).some(isBreakingLabel)
-    || known(BREAKING_PREFIX.exec(String(issue?.title || ''))?.[1]));
+  function isBreakingIssue(issue) {
+    if ((issue?.labels || []).some(isBreakingLabel)) return true;
+    const prefix = PREFIX.exec(String(issue?.title || ''));
+    return Boolean(prefix?.[3] && known(prefix[1]));
+  }
+
+  /** #288: the `breaking` label a filing creates when the repository lacks it (the colour of issue.yaml's). */
+  const breakingLabelOf = () => ({ name: BREAKING_LABEL, color: 'b60205', description: 'Breaking change: users must change something (migration notes)' });
 
   /** @param {any[] | null | undefined} tags @param {string} t @returns {string[]} */
   const withTypeTag = (tags, t) => [...(tags || []).map(labelName).filter((n) => !TYPE_LABEL.test(n)), ...(typeLabel(t) ? [`type:${t}`] : [])];
 
   const api = {
     BREAKING_LABEL,
+    breakingLabelOf,
     cardIssueType,
     isBreakingIssue,
     isBreakingLabel,

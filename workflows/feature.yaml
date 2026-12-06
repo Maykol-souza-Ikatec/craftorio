@@ -3082,7 +3082,10 @@ steps:
               verdict:  { type: string, enum: [verified, not_verified, inconclusive] }
               evidence: { type: string }
     transitions:
-      # #288: a breaking change writes its migration notes and waits for the owner before it lands
+      # #288: a breaking change writes its migration notes and waits for the owner before it lands; back here
+      # after a refused merge (resolve_merge), its notes are written: straight to the gate again
+      - when: "breaking and steps.migration_notes.output and output.verdict != 'not_verified'"
+        goto: breaking_gate
       - when: "breaking and output.verdict != 'not_verified'"
         goto: migration_notes
       - when: "output.verdict != 'not_verified' and inputs.mode != 'local' and inputs.ci != 'pr+release'"
@@ -3144,8 +3147,8 @@ steps:
         status: failed
 
   # #288: a breaking run's migration notes and its human gate (fragments/breaking-pipeline.yaml), then the
-  # landing; a failed local merge here ends the run (its branch keeps the work) instead of going back to the
-  # developer, so nothing after the owner's approval reaches the gate again
+  # landing; a failed local merge here goes to resolve_merge like any other, and the resolved change comes back
+  # through verify_change to this gate (its notes kept), so the owner approves what lands
   - id: migration_notes
     fragment: breaking-pipeline
   - id: breaking_gate
@@ -3159,7 +3162,7 @@ steps:
       - when: "approved"
         merge: local
         goto: push_main
-        on_error: fail
+        on_error: resolve_merge
       - when: "rejected"
         goto: end
         status: failed

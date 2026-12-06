@@ -69,6 +69,7 @@ const { refreshCopies } = require('../roadmap/roadmap');
 const TimeZone = require('../analytics/time-zone');
 const { ARCHIVED_LABEL, archiveBlockReason } = require('@craftorio/shared/backlog-archive');
 const { namesOf } = require('@craftorio/shared/default-workflow');
+const IssueTypes = require('@craftorio/shared/issue-types');
 const {
   LIVE_ITEM_STATES,
   isLocalRef,
@@ -632,7 +633,7 @@ async function freshIssues({ item, platform, repo, cache = null, fromPlatform = 
  * What a run records of each issue it starts from (workflow.started `issues`): the version read (`updatedAt`) and any
  * fallback; #207: `local: true` for a local issue (its run names L-<n>, never the platform's #<n>); #147: `labels`
  * reduced to its `complexity:n` one (the run's context allowance counts it; none without one), #279: and its
- * `type:*` / `area:*` ones (the commit prefix of the run, workflow.js commit_prefix).
+ * `type:*` / `area:*` ones (the commit prefix of the run, workflow.js commit_prefix), #288: and its `breaking` one.
  */
 const recordedIssues = (issues) => issues.map((i) => {
   const { number, url, title, updatedAt = null, fallback = null, cachedAt = null } = i;
@@ -649,16 +650,20 @@ function complexityLabels(issue) {
   return n == null ? [] : [`complexity:${n}`];
 }
 
-/** #147/#279: the labels a run keeps of an issue: `complexity:n`, then its `type:*` and `area:*` ones. */
+/** #288: an issue's breaking label, kept as IssueTypes.BREAKING_LABEL ([] without one). */
+const breakingLabels = (issue) => (names(issue).some(IssueTypes.isBreakingLabel) ? [IssueTypes.BREAKING_LABEL] : []);
+
+/** #147/#279: the labels a run keeps of an issue: `complexity:n`, then its `type:*` and `area:*` ones, #288 then
+ * its breaking one (the run's breaking steps and the commit's `!`). */
 function runLabels(issue) {
-  return [...complexityLabels(issue), ...names(issue).filter((n) => RUN_LABEL_PREFIXES.some((p) => n.startsWith(p)))];
+  return [...complexityLabels(issue), ...names(issue).filter((n) => RUN_LABEL_PREFIXES.some((p) => n.startsWith(p))), ...breakingLabels(issue)];
 }
 
 /**
  * #147: the refs a run starts from, each without a complexity label taking the one of its synced issue (url, else
  * its issue key: runs:start, the triggers and the chain send refs without labels), so the run's context allowance
  * counts it and workflow.started records it for a resume; #279: the same for its `type:*` / `area:*` labels (the
- * commit prefix). Refs unchanged when the backlog has none to add.
+ * commit prefix), #288 and its `breaking` one. Refs unchanged when the backlog has none to add.
  */
 function withComplexityLabels(dir, projectId, refs) {
   if (!refs?.length || !projectId) return refs;
@@ -668,8 +673,12 @@ function withComplexityLabels(dir, projectId, refs) {
     const found = synced.find((i) => sameIssue(r, i));
     if (!found) return r;
     const own = names(r);
-    const has = (prefix) => (prefix === 'complexity:' ? complexityOf(r) != null : own.some((n) => n.startsWith(prefix)));
-    const added = runLabels(found).filter((l) => !has(['complexity:', ...RUN_LABEL_PREFIXES].find((p) => l.startsWith(p)) || ''));
+    const has = (label) => {
+      if (label === IssueTypes.BREAKING_LABEL) return own.some(IssueTypes.isBreakingLabel);
+      if (label.startsWith('complexity:')) return complexityOf(r) != null;
+      return own.some((n) => RUN_LABEL_PREFIXES.some((p) => label.startsWith(p) && n.startsWith(p)));
+    };
+    const added = runLabels(found).filter((l) => !has(l));
     return added.length ? { ...r, labels: [...(r.labels || []), ...added] } : r;
   });
 }

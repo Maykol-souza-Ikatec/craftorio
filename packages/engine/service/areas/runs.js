@@ -329,6 +329,7 @@ module.exports = (ctx) => {
       if (phoneLink) gates = gates.map((g) => ({ ...g, phoneUrl: phoneLink(r.runId, g.approval_id) }));
       return {
         runId: r.runId, workflow: r.wf.metadata?.name || path.basename(r.file), file: path.basename(r.file), mock: r.mock,
+        breaking: !!r.ctx?.breaking, // #288 the run screen's badge
         projectId: r.projectId, issues: r.issues, startedAt: r.startedAt ? new Date(r.startedAt).toISOString() : null,
         status: r.status, waiting: gates.length, gates, inputs: r.inputs, agent_names: r.agentNames(), display: r.displayNames(),
         // #368: pausing after the current turn ({ state: 'pausing', step, agents?, command?, at }), else null

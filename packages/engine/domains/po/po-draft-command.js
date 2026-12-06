@@ -3,7 +3,8 @@
 // command (gh / glab, packages/engine/domains/backlog/issues.js); with none (#35) it adds to the local backlog
 // (packages/engine/domains/backlog/local-backlog.js: a { local, display, run } command, nothing leaves the machine).
 // A preview reads nothing from the platform. #277: a draft's `type` is filed as its `type:<t>` label, created
-// on the repository when missing (IssueTypes.labelOf; best effort: a refused creation files without it).
+// on the repository when missing (IssueTypes.labelOf; best effort: a refused creation files without it); #288 the
+// same for the `breaking` label of a breaking draft (IssueTypes.breakingLabelOf).
 
 const path = require('path');
 const backlog = require('../backlog/backlog');
@@ -26,6 +27,8 @@ async function createCommand({ issue, preview, platform, repo, backlogDir, proje
   let skippedLabels = [];
   let names = preview || !repo ? null : await backlog.repoLabels({ platform, repo, exec });
   if (names && typeLabel) names = await ensureLabel({ platform, repo, label: typeLabel, exec, known: names, optional: true });
+  const breaking = labels.find(IssueTypes.isBreakingLabel);
+  if (names && breaking) names = await ensureLabel({ platform, repo, label: { ...IssueTypes.breakingLabelOf(), name: breaking }, exec, known: names, optional: true });
   if (names) { skippedLabels = labels.filter((l) => !names.includes(l)); labels = labels.filter((l) => names.includes(l)); }
   const file = path.join(dir, `${stamp}-new.md`);
   // #38: a simulated filing (`preview`) into the local backlog marks the new issue simulated

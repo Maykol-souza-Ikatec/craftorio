@@ -570,6 +570,7 @@ input.s-num.invalid { border-color: var(--red); outline-color: var(--red); }
 .badge.p-claude, .badge.p-claude-code { color: var(--orange); }
 .badge.p-codex, .badge.p-codex-cli { color: var(--green); }
 .badge.p-mock { color: var(--purple); }
+.badge.p-breaking { color: var(--orange); } /* #288 a breaking run (run-header.js) */
 .badge.p-grok { color: var(--purple); }
 .badge.p-engine { color: var(--accent); }
 

@@ -314,7 +314,8 @@ steps:
       - when: "output.status == 'fail'"
         goto: secret_found
       # #288: a breaking pipeline change writes its migration notes first: they go in the pull request
-      - when: "breaking"
+      # (once: a round back from a red CI keeps the notes already written)
+      - when: "breaking and not steps.migration_notes.output"
         goto: migration_notes
         set: { secret_returns: "0" }
       - when: "true"

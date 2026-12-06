@@ -6,6 +6,7 @@
 // simulated draft's proposal. For a plan: groupSchema (a group's `issue_types`), PLAN_RULE (kindsSection's
 // line) and groupTypes (normalizeAnswer's groups, po-kinds.js kindGroups): the type proposed for each issue
 // with no `type:*` label, the model's first, else read from its labels / native type, else from its kind.
+// #288 draftLabels: the draft's labels with `breaking` added once for a draft marked breaking.
 // withType: the draft with the owner's pick (po:file `type`), its type label in place of any other.
 
 const DefaultWorkflow = require('@craftorio/shared/default-workflow');
@@ -36,6 +37,11 @@ function draftType(d, labels) {
   const reason = oneLine(d.type_reason);
   return { type, ...(reason ? { typeReason: reason } : {}), ...breaking };
 }
+
+/** #288: the normalized draft's labels: its own, plus IssueTypes.BREAKING_LABEL for a draft marked breaking that
+ * carries no breaking label yet (one breaking label per issue). */
+const draftLabels = (d, labels) => (d?.breaking === true && !IssueTypes.isBreakingIssue({ labels })
+  ? [...labels, IssueTypes.BREAKING_LABEL] : labels);
 
 /** A simulated draft's proposal (raw answer fields): the type suggested by its title and body. */
 function mockType(title, body) {
@@ -84,6 +90,7 @@ function withType(issue, t) {
 
 module.exports = {
   DRAFT_SCHEMA,
+  draftLabels,
   draftType,
   groupSchema,
   groupTypes,
