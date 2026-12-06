@@ -772,6 +772,7 @@
     renderToolbar();
     renderSections();
     renderReader();
+    decisions.render(); renderGate(); // #327 no cards over the Markdown source
   }
 
   // the writer panel's controls (Apply now / Queue, Attach image, the queue): true when the click was one of them
@@ -825,7 +826,7 @@
       if (note) return onNote(action, Number(note.getAttribute(`data-docs-note-${action}`)));
     }
     const change = el('[data-docs-change]');
-    if (change) { o.changeOpen = change.dataset.docsChange; o.tab = 'diff'; o.selection = null; renderToolbar(); review.render(); decisions.render(); renderChip(); return renderChanges(); }
+    if (change) { o.changeOpen = change.dataset.docsChange; o.tab = 'diff'; o.selection = null; renderToolbar(); review.render(); decisions.render(); renderGate(); renderChip(); return renderChanges(); }
     return undefined;
   }
 
@@ -861,7 +862,8 @@
       renderGate();
     } else if (DocsList.RUN_ENDED.includes(ev.type)) {
       DocsPrimary.forgetRun(o, docs.items); // #263 and the list read again
-      o.gate = null;
+      o.gate = null; o.pendingDecisions = null; // #327 ended before its edit gate: "Record N decisions" usable again
+      renderGate();
       await refresh();
       await reload();
     }

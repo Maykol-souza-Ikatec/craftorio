@@ -13,8 +13,10 @@
 // is a chosen option, DocsChanges.kindOf, and enters reviewed); openBySection(markdown) → { [section id]: n }.
 // Page part: cardsHtml({ decisions, answers, focus }) → the cards (one option per button, aria-pressed, the
 // recommended one badged, "Other" with its free text, the focused card aria-current) and Accept all recommendations;
-// create(ctx) → the editor's cards in #docs-decision-box (the chosen section's), their clicks, "Other"'s typing, and
-// the ONE writer turn (run:request-edit with the batch, then one docs:apply-request), a run started first when none.
+// create(ctx) → the editor's cards in #docs-decision-box (the chosen section's; read in PT, the translation's texts of
+// the same id), their clicks, "Other"'s typing, and the ONE writer turn (run:request-edit with the batch, then one
+// docs:apply-request: the source from the first decision to its section's end, the translation from its aligned
+// block to the end of the section of the same index), a run started first when none (forgotten when none starts).
 // Uses app.js globals ($, esc, t, api, errMsg) in the page. Browser: window.DocsDecisions; Node: module.exports.
 (function (root) {
   'use strict';
@@ -27,7 +29,7 @@
   const DECISION = /^\*\*(D\d+)\.\s*(.*?)\*\*(.*)$/; // DocModel's isDecisionRow (`**D<n>.`), with its question
   const OPEN_SECTION = /^(open-questions|decisoes-em-aberto|perguntas-em-aberto)(-\d+)?$/; // DocsSections.split's ids
   const RECOMMENDED = /\*\*(Recommended|Recomendado):\*\*\s*(.*)$/; // DocModel's RECOMMENDED
-  const CHOSEN = /\*\*(Chosen|Escolhido):\*\*/;
+  const CHOSEN = /\*\*(Chosen|Escolhido):\*\*/; // DocModel's CHOSEN (isChosenLine)
   const ALTERNATIVE = /^\s*-\s*(Alternative|Alternativa):\s*(.+)$/;
   const ALTERNATIVES = /^\s*-\s*(Alternatives|Alternativas):\s*$/;
   const ITEM = /^\s+-\s+(.+)$/;
@@ -235,6 +237,32 @@
       return list.filter((d) => d.section === id);
     }
 
+    // the cards' texts in the language read: in PT the translation's decision of the same id (when it has as many
+    // options); the batch sent to the writer keeps the source's
+    /** @param {any} o @param {Decision[]} list @returns {Decision[]} */
+    function readable(o, list) {
+      if (o.lang !== 'pt' || !o.data?.translation) return list;
+      const pt = new Map(parse(o.data.translation.markdown).map((d) => [d.id, d]));
+      return list.map((d) => {
+        const tr = pt.get(d.id);
+        return tr && tr.options.length === d.options.length ? { ...d, question: tr.question, options: tr.options } : d;
+      });
+    }
+
+    // the translation's lines that match the source's `lines` (the first decision to the end of its section): from
+    // the block aligned with the first decision to the end of the translation's section of the same index
+    /** @param {any} o @param {{ start: number, end: number }} lines */
+    function translationLines(o, lines) {
+      const md = o.data.source.markdown;
+      const tr = o.data.translation?.markdown;
+      if (typeof tr !== 'string') return null;
+      const first = g.DocModel.alignedLines(md, tr, lines);
+      const src = sections().split(md);
+      const at = src.findIndex((/** @type {any} */ s) => s.start <= lines.end && lines.end <= s.end);
+      const end = sections().split(tr)[at]?.end;
+      return first && end && end >= first.start ? { start: first.start, end } : null;
+    }
+
     // "Other"'s text typed: kept, the card marked answered and the next step bar drawn again (not the cards: the
     // field keeps its focus)
     /** @param {Event} e */
@@ -257,7 +285,7 @@
       o.decisionsShown = list.length > 0; // the next step bar's "Record N decisions" (DocsPrimary)
       const answers = o.answers || {};
       const focus = list.some((d) => d.id === o.decisionFocus) ? o.decisionFocus : nextOpen(list, answers);
-      box.innerHTML = cardsHtml({ decisions: list, answers, focus });
+      box.innerHTML = cardsHtml({ decisions: readable(o, list), answers, focus });
       box.oninput = onInput;
       const move = o.moveDecisionFocus;
       o.moveDecisionFocus = null;
@@ -318,7 +346,7 @@
         const turn = await api.requestEdit(o.runId, o.gate.approval_id, prompt, undefined, b);
         const out = turn?.output || {};
         if (typeof out.source_text !== 'string') throw new Error(t('docs.the_writer_gave_no_text'));
-        const tr = o.data.translation ? g.DocModel.alignedLines(md, o.data.translation.markdown, lines) : null;
+        const tr = translationLines(o, lines);
         const done = await api.applyDocRequest(docs.projectId, o.item, o.doc, `req-${Date.now()}`, request, { lines, text: out.source_text },
           tr && typeof out.translation_text === 'string' ? { lines: tr, text: out.translation_text } : null, o.runId);
         if (docs.open !== o) return;
@@ -347,6 +375,8 @@
       if (o.runId || o.starting || o.gate) return;
       o.pendingDecisions = { answers: o.answers };
       await ctx.startWriter();
+      // no run (no folder, startRun failed, the ended run's work kept): nothing waits for the answers
+      if (!o.runId && o.pendingDecisions) { o.pendingDecisions = null; ctx.renderGate(); }
     }
 
     // the writer waits at the edit gate: the answers recorded with no run are sent now

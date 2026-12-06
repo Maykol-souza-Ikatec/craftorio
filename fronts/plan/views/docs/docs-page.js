@@ -30,7 +30,9 @@
     const ids = new Map(outline(md || '', doc).map((s) => [s.first.start, s]));
     // a block belongs to the section its first line is in (an unclosed fence may run past the section's end)
     const inRange = (b) => !range || (b.start >= range.start && b.start <= range.end);
-    const isDecision = (b) => !!window.DocModel?.isDecisionRow({ fenced: false, text: rows[b.start - 1] || '' });
+    // an open decision's block: its decision row, no **Chosen:** line in it (#327, an answered one is not marked)
+    const isDecision = (b) => !!window.DocModel?.isDecisionRow({ fenced: false, text: rows[b.start - 1] || '' })
+      && !rows.slice(b.start - 1, b.end).some((r) => window.DocModel.isChosenLine?.(r));
     const marks = (b) => `${changed.some((r) => r.start <= b.end && r.end >= b.start) ? ' chg' : ''}${isDecision(b) ? ' dec' : ''}`;
     const body = source ? `<pre class="src">${esc(md || '')}</pre>` : (window.DocModel ? window.DocModel.blocks(md || '') : []).filter(inRange).map((b) => {
       const src = `${b.start}-${b.end}`;

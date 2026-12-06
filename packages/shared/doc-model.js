@@ -19,7 +19,8 @@
 //   and each labelled paragraph; name: the bold text after the label ("**R1. Documents.**" → Documents).
 // - lintDoc({ kind: 'intent' | 'spec' | 'plan' (#633), markdown, exists? }): { ok, problems: [{ rule, message, line? }] },
 //   rules front-matter, section (the playbook's sections, English source only), requirements (R1, R2…
-//   in order), recommended (a decision without its **Recommended:** line), image (a missing file).
+//   in order), recommended (a decision without its **Recommended:** line, #327 or its **Chosen:** /
+//   **Escolhido:** line, isChosenLine), image (a missing file).
 //   #299 the document's stage is `stage:` or, in a documents repository (craftorio-docs, where `stage` is the
 //   initiative's stage of the lead file), `doc_stage:`, one of DOC_STAGES (wins over `stage` when both are set).
 // - lintTranslation(sourceMd, translationMd): [{ rule: 'translation', message }] when the headings or
@@ -79,6 +80,8 @@
   // the status of a document past its SDLC gate (Accept intent, Sign off spec, #633 Accept plan)
   const ACCEPTED = { intent: 'accepted', spec: 'signed off', plan: 'accepted' };
   const RECOMMENDED = /\*\*(Recommended|Recomendado):\*\*/;
+  // #327 an answered decision's line (the decision cards record it in place of the open question)
+  const CHOSEN = /\*\*(Chosen|Escolhido):\*\*/;
   const IMAGE = /!\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
 
   // [{ text, offset }] per line, offsets into the raw markdown (a trailing \r stays out of text).
@@ -295,6 +298,22 @@
     return !row.fenced && /^\*\*D\d+\./.test(row.text);
   }
 
+  // #327 a line that records a decision's answer (the decision cards' "Record N decisions" writes it)
+  function isChosenLine(text) {
+    return CHOSEN.test(String(text || ''));
+  }
+
+  // #327 the texts of the decision at body[i]: its row and the rows up to the next heading or label
+  function decisionTexts(body, i) {
+    const out = [body[i].text];
+    for (let j = i + 1; j < body.length; j += 1) {
+      const next = body[j];
+      if (!next.fenced && (HEADING.test(next.text) || LABEL.test(next.text))) break;
+      out.push(next.text);
+    }
+    return out;
+  }
+
   function lintDoc({ kind, markdown, exists }) {
     const problems = [];
     const fields = frontMatter(markdown);
@@ -331,12 +350,9 @@
     const body = bodyRows(markdown);
     body.forEach((row, i) => {
       if (!isDecisionRow(row)) return;
-      let recommended = RECOMMENDED.test(row.text);
-      for (let j = i + 1; !recommended && j < body.length; j += 1) {
-        const next = body[j];
-        if (!next.fenced && (HEADING.test(next.text) || LABEL.test(next.text))) break;
-        recommended = RECOMMENDED.test(next.text);
-      }
+      // #327 an answered decision (**Chosen:** / **Escolhido:**) needs no recommendation any more
+      const texts = decisionTexts(body, i);
+      const recommended = texts.some((text) => RECOMMENDED.test(text) || isChosenLine(text));
       if (!recommended) {
         problems.push({ rule: 'recommended', message: `decision ${row.text.match(LABEL)[1]} has no **Recommended:** line`, line: row.line });
       }
@@ -521,10 +537,12 @@
     return rows.join('\n');
   }
 
-  // #319 the open decisions a draft lists: its decision rows (isDecisionRow, the lint's rule); null without text
+  // #319 the open decisions a draft lists: its decision rows (isDecisionRow, the lint's rule), #327 the answered
+  // ones (a **Chosen:** line) left out; null without text
   function decisionCount(markdown) {
     if (typeof markdown !== 'string') return null;
-    return bodyRows(markdown).filter(isDecisionRow).length;
+    const body = bodyRows(markdown);
+    return body.filter((row, i) => isDecisionRow(row) && !decisionTexts(body, i).some(isChosenLine)).length;
   }
 
   // #319 an item card's one-line summary: the first paragraph under the document's first H2, '' without one
@@ -550,6 +568,7 @@
     datedItem,
     decisionCount,
     frontMatter,
+    isChosenLine,
     isDecisionRow,
     isItemName,
     issueRef,
