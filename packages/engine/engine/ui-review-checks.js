@@ -110,7 +110,9 @@ function issueMockups(text, folder = 'docs/work') {
   const out = new Map();
   const add = (file, ref) => {
     if (!file || !MOCKUP_FILE.test(file) || out.has(file)) return;
-    if (/\.html$/i.test(file) && !new RegExp(`(?<!\\w)${dir}/`).test(ref)) return;
+    // #361: an HTML mockup is one of the spec's files, or a frozen design frame under the documents
+    // repository's assets/issues/ (a link to it, e.g. raw.githubusercontent.com/<owner>/<docs>/main/assets/issues/x/C1.dc.html)
+    if (/\.html$/i.test(file) && !new RegExp(`(?<!\\w)${dir}/`).test(ref) && !/(?:^|\/)assets\/issues\/[\w.-]+\/[\w.-]+\.html$/i.test(ref.split(/[?#]/)[0])) return;
     out.set(file, { file, ref });
   };
   const s = String(text || '');
