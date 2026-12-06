@@ -193,18 +193,16 @@ test('#671 the editor title bar names the item and the document version, and the
   assert.equal(text(html).includes('docs/work/write-doc/'), true, 'no folder line');
 });
 
-test('#671 the contents list the headings, each requirement as a sub-entry and the markdown source, with their legend', async () => {
+// #325 the section list took the contents' place; the Markdown source is the toolbar's
+test('#671 the section list shows the stage and file kicker and the headings; the toolbar keeps the markdown source', async () => {
   const app = await editorApp();
   await openSpec(app);
   const html = allMarkup(app);
-  const toc = text(fragment(html, 'doc-toc'));
-  for (const s of ['Design · spec.md', 'Requirements', 'R1 · Documents screen', 'R2 · The living document', 'Markdown source']) {
-    assert.equal(toc.includes(s), true, `the contents have no "${s}": ${toc}`);
+  const list = text(String(app.el('#docs-section-items').innerHTML || ''));
+  for (const s of ['Design · spec.md', 'Requirements']) {
+    assert.equal(list.includes(s), true, `the section list has no "${s}": ${list}`);
   }
-  assert.match(toc, /R2 · The living document[\s\S]*Design[\s\S]*Markdown source$/);
-  const legend = text(fragment(html, 'doc-toc-legend'));
-  assert.match(legend, /changed in v\d+/);
-  assert.equal(legend.includes('has a review note'), true);
+  assert.equal(text(fragment(html, 'doc-source')), 'Markdown source');
 });
 
 test('#671 the toolbar has the Edit, Diff and Preview tabs, EN and PT, Versions and Send to review at the edit gate', async () => {
@@ -218,7 +216,7 @@ test('#671 the toolbar has the Edit, Diff and Preview tabs, EN and PT, Versions 
   assert.equal(text(fragment(html, 'doc-lang-en')), 'EN');
   assert.equal(text(fragment(html, 'doc-lang-pt')), 'PT');
   assert.equal(text(fragment(html, 'doc-versions')).includes('Versions'), true, 'no Versions button');
-  assert.equal(text(fragment(html, 'doc-send-to-review')), 'Send to review');
+  assert.equal(text(fragment(html, 'docs-next-step')), 'Send to review'); // #325 the next step bar's
 });
 
 test('#671 the reader page anchors each requirement and shows its stage and file kicker', async () => {

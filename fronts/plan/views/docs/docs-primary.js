@@ -1,7 +1,7 @@
 /* global api */
 // Documents screen (#263, views/docs/docs.js): the editor's one highlighted primary action, by the open
-// document's state: Send to review at a write-doc run's edit gate; none at its approval gate (the sign-off's
-// Accept is the primary) nor at its merge gate (Retry); while the writer works, the accept drawn disabled
+// document's state: Send to review at a write-doc run's edit gate; #325 the gate's accept at its approval gate
+// (the next step bar's, data-docs-gate="accept"); none at its merge gate (Retry, yesNoGate); while the writer works, the accept drawn disabled
 // with its reason; a draft or proposed document no run is writing is accepted (Accept intent / Sign off
 // spec / Accept plan, after a confirmation: docs:accept without a runId writes the front matter and
 // commits, nothing is pushed); an accepted one offers the next stage (Write the spec / Write the plan /
@@ -25,13 +25,21 @@
     return o.doc === 'spec' && !it.docs.some((d) => d.doc === 'plan') && DocsList.isDone(it);
   }
 
+  // a gate without choices answers true or false (merge_blocked); a gate restored without its
+  // choices is the SDLC one only at the `approval` step
+  function yesNoGate(g) {
+    return Array.isArray(g.choices) ? !g.choices.length : g.step_id !== 'approval';
+  }
+
   // { action, label, disabled, why } (null: none); `items` docs:list's rows (the next document may exist)
   function primaryAction(o, items) {
-    if (o.doc === 'maintain' || (o.gate && !o.gate.edit) || atLastStage(o, items)) return null;
+    if (o.doc === 'maintain' || (o.gate && !o.gate.edit && yesNoGate(o.gate)) || atLastStage(o, items)) return null;
     const busy = !!o.requesting || !!o.answering;
     const wait = t('docs.primary_wait_request');
+    // #325 the approval gate's accept is the next step bar's (the sign-off panel keeps its own answers)
+    if (o.gate && !o.gate.edit) return { action: 'accept', label: acceptLabel(o.doc), gate: 'accept', disabled: busy, why: wait };
     // #696 off while a request's commit is pending
-    if (o.gate?.edit) return { action: 'send_to_review', label: t('docs.send_to_review'), disabled: busy, why: wait };
+    if (o.gate?.edit) return { action: 'send_to_review', label: t('docs.send_to_review'), gate: 'send_to_review', disabled: busy, why: wait };
     const it = items.find((i) => i.item === o.item);
     // a run writes this document (opened here without it too): no accept under it; once accepted at its
     // gate, the next stage's label until the run ends (its merge)
@@ -94,5 +102,6 @@
     click,
     forgetRun,
     primaryAction,
+    yesNoGate,
   };
 })();

@@ -142,7 +142,10 @@ test('#671 the Diff tab says it is reading the change while docs:read-at has not
   const page = boxHtml(app, '#docs-diff');
   assert.equal(page.includes('role="status"'), true, 'no status line');
   assert.equal(text(page).includes('Reading the change…'), true, text(page));
-  assert.deepEqual(app.callsTo('readDocAt').map((a) => Array.from(a).join('|')), ['p1|write-doc|spec|c2bbbbbbbb|r1']);
+  // #325 the unreviewed change is read at open too (the section list's states), again once the run is followed
+  const calls = app.callsTo('readDocAt').map((a) => Array.from(a).join('|'));
+  assert.equal(calls.at(-1), 'p1|write-doc|spec|c2bbbbbbbb|r1', calls.join(', '));
+  assert.equal(calls.filter((c) => c.endsWith('|r1')).length, 1, calls.join(', '));
 });
 
 test('#671 the Diff tab shows the error when the change cannot be read', async () => {
@@ -186,7 +189,8 @@ test('#671 a click on a change card opens the Diff tab on that change, read once
   const diffTab = elementsWith(allMarkup(app), 'data-docs-tab="diff"').find((f) => f.includes('role="tab"')) || '';
   assert.equal(openTag(diffTab).includes('aria-selected="true"'), true, openTag(diffTab));
   await clickIn(app, 'data-docs-change', 'c1aaaaaaaa');
-  assert.equal(app.callsTo('readDocAt').length, 1);
+  // #325 the unreviewed c2 is read for the section list's states; the clicked c1 once
+  assert.equal(app.callsTo('readDocAt').filter((a) => a[3] === 'c1aaaaaaaa').length, 1);
 });
 
 // ---- the review notes (mock-4) -----------------------------------------------------------------------

@@ -170,33 +170,50 @@ button.docs-track-name:focus-visible { outline: var(--focus-ring); outline-offse
 .docs-step-open { display: flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; }
 .docs-step-open:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
 
-.docs-gate { gap: 8px; flex-wrap: wrap; }
-.docs-gate:empty { display: none; }
+/* #325 the editor fills the view (C2, 1440×900): the page never scrolls, each panel scrolls inside */
+#view-docs:not(.hidden):has(#docs-editor-area:not(.hidden)) { display: flex; flex-direction: column; overflow: hidden; }
+#view-docs:has(#docs-editor-area:not(.hidden)) > #docs-editor-area { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+#docs-editor-area > .docs-editor { flex: 1; min-height: 0; overflow: hidden; }
+.docs-editor-error:empty, #docs-editor-error:empty { display: none; }
+
+/* the foot: the writer's button, then the gate's answers over the next step bar */
+.docs-editor-foot { display: flex; align-items: flex-end; gap: 10px; min-width: 0; padding-top: 8px; border-top: 1px solid var(--border); }
+.docs-writer-toggle { flex-shrink: 0; }
+.docs-gate { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.docs-gate-panel { gap: 8px; flex-wrap: wrap; max-height: 40vh; overflow-y: auto; }
+.docs-gate-panel:empty { display: none; }
 .docs-gate-message { flex-basis: 100%; margin: 0; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.docs-next-step-bar { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.docs-next-step-status { flex: 1; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* toc | toolbar + reader | review + writer; in Diff the changes take the reader's place */
-.docs-editor-body { display: grid; grid-template-columns: minmax(180px, 220px) minmax(360px, 1fr) minmax(300px, 380px); grid-template-rows: auto 1fr; gap: 10px 14px; align-items: start; }
-.docs-left { grid-column: 1; grid-row: 1 / span 2; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-.docs-toolbar-box { grid-column: 2; grid-row: 1; min-width: 0; }
-.docs-reader { grid-column: 2; grid-row: 2; width: 100%; height: calc(100vh - 250px); min-height: 360px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); }
-.docs-side { grid-column: 3; grid-row: 1 / span 2; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-.docs-diff { grid-column: 2; grid-row: 2; display: none; flex-direction: column; gap: 8px; min-width: 0; }
-.docs-mode-diff .docs-toc-box, .docs-mode-diff .docs-reader { display: none; }
+/* #325 section list | section pane (toolbar, the section, its mocks, previous / next); in Diff the changes take the reader's place */
+.docs-editor-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 240px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 14px; }
+.docs-section-list { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.docs-section-pane { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.docs-toolbar-box { min-width: 0; }
+.docs-reader { flex: 1 0 auto; width: 100%; min-height: 320px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); }
+.docs-diff { display: none; flex-direction: column; gap: 8px; min-width: 0; }
+.docs-mode-diff .docs-reader, .docs-mode-diff .docs-section-nav { display: none; }
 .docs-mode-diff .docs-diff { display: flex; }
+.docs-section-nav { display: flex; justify-content: space-between; gap: 8px; }
+.docs-section-nav:empty { display: none; }
+.docs-section-link { max-width: 48%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.docs-toc-box { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+/* #325 the writer's drawer, closed by default (the hidden attribute), at most half the window */
+.docs-writer-drawer { max-height: 50vh; overflow-y: auto; flex-shrink: 0; }
+.docs-writer-drawer[hidden] { display: none; }
+.docs-writer-drawer .docs-chat { min-height: 200px; }
+
 .docs-kicker { margin: 0 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
-.docs-toc-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
-.docs-toc-entry { display: block; width: 100%; min-height: 24px; padding: 2px 6px; text-align: left; background: none; border: 0; border-radius: 6px; color: var(--text); font: inherit; font-size: 12px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.docs-toc-entry.sub, .docs-toc-entry.h3 { padding-left: 16px; color: var(--muted); }
-.docs-toc-entry.active { background: var(--panel); color: var(--accent); }
-.docs-toc-entry.changed { box-shadow: inset 2px 0 0 var(--yellow); }
-.docs-toc-entry.noted { box-shadow: inset 2px 0 0 var(--accent); }
-.docs-toc-entry:focus-visible { outline: var(--focus-ring); }
-.docs-toc-legend { display: flex; flex-direction: column; gap: 2px; }
-.docs-dot { display: inline-block; width: 8px; height: 8px; border-radius: 999px; margin-right: 6px; }
-.docs-dot.changed { background: var(--yellow); }
-.docs-dot.noted { background: var(--accent); }
+.docs-section-items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.docs-section-item { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; min-height: 24px; padding: 6px 8px; text-align: left; background: none; border: 0; border-radius: 6px; box-shadow: inset 2px 0 0 transparent; color: var(--text); font: inherit; font-size: 12px; cursor: pointer; }
+.docs-section-item[aria-current="true"] { background: var(--panel); color: var(--accent); }
+.docs-section-item:focus-visible { outline: var(--focus-ring); }
+.docs-section-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.docs-section-state { font-size: 11px; color: var(--muted); }
+.docs-section-item[data-state="decisions"] { box-shadow: inset 2px 0 0 var(--accent); }
+.docs-section-item[data-state="changes"] { box-shadow: inset 2px 0 0 var(--yellow); }
+.docs-section-item[data-state="reviewed"] .docs-section-state { color: var(--green); }
 .docs-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 /* #696 mock-2: Versions and Send to review stay together at the toolbar's right, even when it wraps */
 .docs-toolbar-end { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; margin-left: auto; }
@@ -268,11 +285,10 @@ button.docs-track-name:focus-visible { outline: var(--focus-ring); outline-offse
 .docs-next-card p { margin: 4px 0 0; }
 .docs-signoff-actions { gap: 8px; flex-wrap: wrap; }
 @media (max-width: 1100px) {
-  .docs-editor-body { grid-template-columns: minmax(160px, 200px) minmax(0, 1fr); }
-  /* auto: under the mocks (row 3) when the document has some, in row 3 when not (#650) */
-  .docs-side { grid-column: 1 / span 2; grid-row: auto; }
+  .docs-editor-body { grid-template-columns: 200px minmax(0, 1fr); }
 }
+/* #325 a narrow window: the section list collapses to a short strip above the pane */
 @media (max-width: 900px) {
-  .docs-editor-body { grid-template-columns: 1fr; }
-  .docs-left, .docs-toolbar-box, .docs-reader, .docs-diff, .docs-mocks, .docs-side { grid-column: 1; grid-row: auto; }
+  .docs-editor-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .docs-section-list { max-height: 120px; }
 }

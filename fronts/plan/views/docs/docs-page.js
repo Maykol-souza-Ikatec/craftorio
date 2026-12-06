@@ -23,10 +23,14 @@
     });
   }
 
-  function html(md, { doc = 'doc', kicker = '', preview = false, source = false } = {}) {
+  // #325 range { start, end }: only the blocks of those lines (one section), their data-src still the whole file's;
+  // changed [{ start, end }]: the blocks changes still to review touched (.chg); an open decision's block is .dec
+  function html(md, { doc = 'doc', kicker = '', preview = false, source = false, range = null, changed = [] } = {}) {
     const rows = String(md || '').split('\n');
     const ids = new Map(outline(md || '', doc).map((s) => [s.first.start, s]));
-    const body = source ? `<pre class="src">${esc(md || '')}</pre>` : (window.DocModel ? window.DocModel.blocks(md || '') : []).map((b) => {
+    const inRange = (b) => !range || (b.start >= range.start && b.end <= range.end);
+    const marks = (b) => `${changed.some((r) => r.start <= b.end && r.end >= b.start) ? ' chg' : ''}${/^\*\*D\d+\./.test(rows[b.start - 1] || '') ? ' dec' : ''}`;
+    const body = source ? `<pre class="src">${esc(md || '')}</pre>` : (window.DocModel ? window.DocModel.blocks(md || '') : []).filter(inRange).map((b) => {
       const src = `${b.start}-${b.end}`;
       const sec = ids.get(b.start);
       const id = sec ? ` id="${esc(sec.id)}"` : '';
@@ -36,12 +40,12 @@
       }
       const text = rows.slice(b.start - 1, b.end).join('\n');
       const anchor = sec?.label && !preview ? `<span class="anc" aria-hidden="true">#${esc(sec.id)}</span>` : '';
-      return `${anchor}<div class="blk${sec?.label ? ' req' : ''}"${id} data-src="${src}">${typeof markdownHtml === 'function' ? markdownHtml(text) : esc(text)}</div>`;
+      return `${anchor}<div class="blk${sec?.label ? ' req' : ''}${preview ? '' : marks(b)}"${id} data-src="${src}">${typeof markdownHtml === 'function' ? markdownHtml(text) : esc(text)}</div>`;
     }).join('\n');
     let css = '';
     try {
       const v = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-      css = `body{background:${v('--panel')};color:${v('--text')};font:13px/1.55 system-ui,sans-serif;margin:16px 20px;max-width:760px}h1,h2,h3{margin:18px 0 6px}.blk>*{margin:0 0 8px}code{font-family:${v('--mono')}}::selection{background:${v('--accent')};color:${v('--bg')}}.kicker{font:11px ${v('--mono')};letter-spacing:.08em;text-transform:uppercase;color:${v('--accent')};margin:0 0 8px}.anc{float:right;font:11px ${v('--mono')};color:${v('--muted')};user-select:none;margin-left:8px}.req{border-left:2px solid ${v('--border')};padding-left:10px}.src{white-space:pre-wrap;font:12px/1.5 ${v('--mono')}}`; // i18n-ignore
+      css = `body{background:${v('--panel')};color:${v('--text')};font:13px/1.55 system-ui,sans-serif;margin:16px 20px;max-width:760px}h1,h2,h3{margin:18px 0 6px}.blk>*{margin:0 0 8px}code{font-family:${v('--mono')}}::selection{background:${v('--accent')};color:${v('--bg')}}.kicker{font:11px ${v('--mono')};letter-spacing:.08em;text-transform:uppercase;color:${v('--accent')};margin:0 0 8px}.anc{float:right;font:11px ${v('--mono')};color:${v('--muted')};user-select:none;margin-left:8px}.req{border-left:2px solid ${v('--border')};padding-left:10px}.src{white-space:pre-wrap;font:12px/1.5 ${v('--mono')}}.chg{box-shadow:-6px 0 0 ${v('--yellow')}}.dec{border-left:2px solid ${v('--accent')};padding-left:10px}`; // i18n-ignore
     } catch { /* the default look */ }
     const top = kicker && !preview ? `<p class="kicker" aria-hidden="true">${esc(kicker)}</p>` : '';
     return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:"><style>${css}</style></head><body>${top}${body}</body></html>`; // i18n-ignore

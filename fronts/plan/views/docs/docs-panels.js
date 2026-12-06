@@ -2,8 +2,16 @@
 // (craftorio-docs intents/2026-10-31-write-doc/images/): the editor's toolbar (mock-2), the review with its rubric checks
 // and anchored notes (mock-4) and the sign-off gate (mock-5). Markup only, from the values docs.js
 // passes (#319: the New item side panel became the composer of docs-new-item.js); #263 the toolbar's one highlighted
-// primary action (data-docs-primary, the sign-off's Accept at the approval gate); the clicks are docs.js's (data-docs-*). Uses app.js globals (esc, t) and Select (select.js). Browser: window.DocsPanels.
+// primary action (data-docs-primary, the sign-off's Accept at the approval gate); the clicks are docs.js's (data-docs-*). #325 the editor's frame (editorHtml), its section list and links, the next step bar. Uses app.js globals (esc, t) and Select (select.js). Browser: window.DocsPanels.
 (() => {
+  // #322 a disabled control says what it waits for: ' disabled title="…"' ('' when enabled)
+  const off = (why) => ` disabled title="${esc(why)}"`;
+  // a note's Apply: off while it is queued, or without a run to send it to (#325 no longer a primary button)
+  const applyOff = (canApply, n) => {
+    if (n.queued) return off(t('docs.note_queued'));
+    return canApply ? '' : off(t('docs.the_writer_is_not_waiting'));
+  };
+
   // the reviewer's score, its rubric checks and its notes (`key` the anchor a note shows), each with
   // Apply / Edit / Dismiss; '' before the review. A note applied at the approval gate stays, queued,
   // until the writer has answered it; Apply is off without a run to send it to (`canApply`)
@@ -24,7 +32,7 @@
           ${n.quote ? `<blockquote class="docs-note-quote">“${esc(n.quote)}”</blockquote>` : ''}
           <p class="docs-note-text">${esc(n.text)}</p>
           <div class="row docs-note-actions">
-            <button type="button" class="btn sm primary" data-testid="doc-note-apply" data-docs-note-apply="${i}"${canApply && !n.queued ? '' : ' disabled'}>${t('docs.apply')}</button>
+            <button type="button" class="btn sm" data-testid="doc-note-apply" data-docs-note-apply="${i}"${applyOff(canApply, n)}>${t('docs.apply')}</button>
             <button type="button" class="btn sm ghost" data-testid="doc-note-edit" data-docs-note-edit="${i}">${t('docs.edit')}</button>
             <button type="button" class="btn sm ghost" data-testid="doc-note-dismiss" data-docs-note-dismiss="${i}">${t('docs.dismiss')}</button>
           </div>
@@ -66,7 +74,7 @@
         <div class="docs-signoff-next">${next.map(([title, help]) => `
           <div class="docs-next-card" data-testid="doc-signoff-next"><b>${title}</b><p class="muted small">${help}</p></div>`).join('')}</div>
         <div class="row docs-signoff-actions">
-          <button type="button" class="btn primary docs-primary" data-testid="doc-gate-accept" data-docs-primary="accept" data-docs-gate="accept"${wait}>${gate.accept()}</button>
+          <button type="button" class="btn" data-testid="doc-gate-accept" data-docs-gate="accept"${wait}>${gate.accept()}</button>
           <button type="button" class="btn ghost" data-testid="doc-gate-revise" data-docs-gate="revise"${wait}>${t('docs.back_to_editing')}</button>
           <button type="button" class="btn ghost" data-testid="doc-gate-cancel" data-docs-stop${wait}>${t('docs.stop')}</button>
           <span class="spacer"></span>
@@ -81,33 +89,108 @@
     plan: () => t('docs.create_the_issues'),
     spec: () => t('docs.write_the_plan'),
   };
-  // #263 the toolbar's one primary action ({ action, label, disabled, why }, null: none): Send to review
-  // at a run's edit gate (data-docs-gate, doc-send-to-review), else data-docs-primary="<action>"
-  // (doc-primary-action); a disabled one says why in its title
+  // #263 the one primary action ({ action, label, gate, disabled, why }, null: none), #325 the next step bar's
+  // only filled button (docs-next-step): a gate answer carries data-docs-gate (Send to review at a run's edit
+  // gate, the accept at its approval gate), every one data-docs-primary="<action>"; a disabled one says why in
+  // its title (and in the bar's status line, nextStepBar)
   function primaryButton(primary) {
     if (!primary) return '';
-    const review = primary.action === 'send_to_review';
-    const testid = review ? 'doc-send-to-review' : 'doc-primary-action';
-    const gate = review ? ' data-docs-gate="send_to_review"' : '';
-    const why = primary.disabled && primary.why ? ` title="${esc(primary.why)}"` : '';
-    return `<button type="button" class="btn sm primary docs-primary" data-testid="${testid}" data-docs-primary="${esc(primary.action)}"${gate}${why}${primary.disabled ? ' disabled' : ''}>${esc(primary.label)}</button>`; // i18n-ignore
+    const gate = primary.gate ? ` data-docs-gate="${esc(primary.gate)}"` : '';
+    const state = primary.disabled ? off(primary.why || '') : '';
+    return `<button type="button" id="docs-next-step" class="btn primary docs-primary" data-testid="docs-next-step" data-docs-primary="${esc(primary.action)}"${gate}${state}>${esc(primary.label)}</button>`; // i18n-ignore
   }
 
-  // the editor's toolbar (mock-2): the view tabs, the language, then Versions and the primary action at
-  // its right (#696, #263: `primary`, see primaryButton)
-  function toolbar({ tab: current, lang: language, translation, primary }) {
+  // #325 the bottom bar: the status line on the left (why the next step is off, or `note`), the next step on
+  // the right, always in the same place
+  function nextStepBar(primary, note = '') {
+    const status = primary?.disabled ? primary.why || '' : note;
+    return `
+      <div id="docs-next-step-bar" class="docs-next-step-bar" data-testid="docs-next-step-bar">
+        <p id="docs-next-step-status" class="muted small docs-next-step-status" data-testid="docs-next-step-status" role="status" title="${esc(status)}">${esc(status)}</p>
+        ${primaryButton(primary)}
+      </div>`; // i18n-ignore
+  }
+
+  // the editor's toolbar (mock-2): the view tabs, the language, the Markdown source toggle and Versions (#325:
+  // the primary action left it for the next step bar); PT off without a translation says why, visibly too
+  function toolbar({ tab: current, lang: language, translation, source }) {
     const tab = (id, label) => `<button type="button" role="tab" class="${current === id ? 'active' : ''}" aria-selected="${current === id}" data-docs-tab="${id}">${label}</button>`;
-    const lang = (id, label, off) => `<button type="button" class="${language === id ? 'active' : ''}" aria-pressed="${language === id}" data-testid="doc-lang-${id}" data-docs-lang="${id}"${off ? ' disabled' : ''}>${label}</button>`;
+    const lang = (id, label, why) => `<button type="button" class="${language === id ? 'active' : ''}" aria-pressed="${language === id}" data-testid="doc-lang-${id}" data-docs-lang="${id}"${why ? off(why) : ''}>${label}</button>`;
+    const noPt = translation ? '' : t('docs.pt_unavailable');
     return `
       <div class="docs-toolbar" data-testid="doc-toolbar">
         <div class="seg sm" role="tablist" aria-label="${t('docs.view')}">${tab('edit', t('docs.edit'))}${tab('diff', t('docs.diff'))}${tab('preview', t('docs.preview'))}</div>
-        <div class="seg sm" role="group" aria-label="${t('docs.language')}">${lang('en', 'EN', false)}${lang('pt', 'PT', !translation)}</div>
+        <div class="seg sm" role="group" aria-label="${t('docs.language')}">${lang('en', 'EN', '')}${lang('pt', 'PT', noPt)}</div>
+        ${noPt ? `<span class="muted small docs-toolbar-why" data-testid="doc-lang-why">${esc(noPt)}</span>` : ''}
         <div class="docs-toolbar-end">
+          <button type="button" class="btn sm ghost${source ? ' active' : ''}" data-testid="doc-source" data-docs-toc="source" aria-pressed="${!!source}">${t('docs.markdown_source')}</button>
           <button type="button" class="btn sm ghost" data-testid="doc-versions" data-docs-tab="diff" title="${t('docs.versions_help')}">${t('docs.versions')}</button>
-          ${primaryButton(primary)}
         </div>
       </div>`; // i18n-ignore
   }
+
+  // #325 the review state of a section in words (DocsSections.states' values)
+  const SECTION_STATE = {
+    changes: () => t('docs.section_state_changes'),
+    decisions: () => t('docs.section_state_decisions'),
+    reviewed: () => t('docs.section_state_reviewed'),
+    'to-read': () => t('docs.section_state_to_read'),
+  };
+  const sectionTitle = (s) => s.title || t('docs.section_intro');
+
+  // #325 the section list ({ sections: DocsSections.split's, states: DocsSections.states', current: the chosen
+  // index }): one button per section with its title and its state in words; a state that cannot be told is left out
+  function sectionList({ sections, states, current }) {
+    const item = (s, i) => {
+      const st = states[s.id] || null;
+      return `<li><button type="button" class="docs-section-item" data-testid="docs-section-item" data-docs-section="${esc(s.id)}"${st ? ` data-state="${st}"` : ''}${i === current ? ' aria-current="true"' : ''} title="${esc(sectionTitle(s))}">
+        <span class="docs-section-name">${esc(sectionTitle(s))}</span>${st ? `<span class="docs-section-state">${SECTION_STATE[st]()}</span>` : ''}</button></li>`;
+    };
+    return `<ol class="docs-section-items">${sections.map(item).join('')}</ol>`; // i18n-ignore
+  }
+
+  // #325 the previous / next section links under the section ({ prev, next }: sections or null, absent at an edge)
+  function sectionNav({ prev, next }) {
+    const link = (s, testid, label, arrow) => (s
+      ? `<button type="button" class="btn sm ghost docs-section-link" data-testid="${testid}" data-docs-section="${esc(s.id)}" aria-label="${esc(`${label}: ${sectionTitle(s)}`)}">${arrow === '←' ? `← ${esc(sectionTitle(s))}` : `${esc(sectionTitle(s))} →`}</button>`
+      : '<span></span>');
+    return `${link(prev, 'docs-section-prev', t('docs.previous_section'), '←')}${link(next, 'docs-section-next', t('docs.next_section'), '→')}`; // i18n-ignore
+  }
+
+  // #325 the editor's frame: the section list (with the changes by request and the review) on the left, the section
+  // pane (toolbar, reader iframe, Diff page, mocks, previous / next) on the right, the writer's drawer (closed) and
+  // the foot with the drawer's button and the next step bar (#docs-gate); docs.js fills each box
+  const editorHtml = () => `
+    <div id="docs-editor-area" class="hidden">
+      <div id="docs-editor" class="docs-editor" data-testid="doc-editor" data-stage="intent">
+        <div id="docs-editor-head" class="docs-editor-head"></div>
+        <p id="docs-editor-error" class="error small"></p>
+        <div id="docs-editor-body" class="docs-editor-body">
+          <nav id="docs-section-list" class="docs-section-list" data-testid="docs-section-list" aria-label="${t('docs.sections')}">
+            <div id="docs-section-items"></div>
+            <section id="docs-changes" class="docs-changes" data-testid="doc-changes"></section>
+            <section id="docs-notes" class="docs-notes hidden"></section>
+          </nav>
+          <section id="docs-section-pane" class="docs-section-pane" data-testid="docs-section-pane" aria-label="${t('docs.the_document')}">
+            <div id="docs-toolbar-box" class="docs-toolbar-box"></div>
+            <iframe id="docs-reader" class="docs-reader" sandbox="allow-same-origin" title="${t('docs.the_document')}"></iframe>
+            <section id="docs-diff" class="docs-diff" data-testid="doc-diff" aria-label="${t('docs.diff')}"></section>
+            <section id="docs-mocks" class="docs-mocks hidden" data-testid="doc-mocks" aria-label="${t('docs.mocks')}"></section>
+            <div id="docs-section-nav" class="docs-section-nav"></div>
+          </section>
+        </div>
+        <section id="docs-writer-drawer" class="docs-writer-drawer" data-testid="docs-writer-drawer" aria-label="${t('docs.writer')}" hidden>
+          <div class="docs-writer" data-testid="doc-writer-panel">
+            <div class="docs-section-head"><h3>${t('docs.writer')}</h3></div>
+            <div id="docs-chat" class="docs-chat"></div>
+          </div>
+        </section>
+        <div class="docs-editor-foot">
+          <button type="button" id="docs-writer-toggle" class="btn sm ghost docs-writer-toggle" data-testid="docs-writer-toggle" data-docs-writer-toggle aria-controls="docs-writer-drawer" aria-expanded="false">${t('docs.writer_open')}</button>
+          <div id="docs-gate" class="docs-gate" role="group" aria-label="${t('docs.next_step')}"></div>
+        </div>
+      </div>
+    </div>`;
 
   // the list's button that opens each document (#633: plan.md, written from the signed-off spec)
   const OPEN_LABEL = { intent: 'docs.open_intent', spec: 'docs.open_spec', plan: 'docs.open_plan' };
@@ -116,8 +199,12 @@
   window.DocsPanels = {
     GATE,
     NEXT_STAGE,
+    editorHtml,
+    nextStepBar,
     openLabel,
     review,
+    sectionList,
+    sectionNav,
     signoff,
     toolbar,
   };

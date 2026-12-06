@@ -32,6 +32,12 @@
 // with its status and its link back to the maintain.md that opened it). The Maintain step reads the item's maintain.md (the incidents the Monitor and the Night watch
 // record, the post-mortems) and never starts a writer; the document's mocks run in an opaque-origin
 // iframe (DocsPage.mockFrame: sandbox allow-scripts, a CSP without network).
+// #325 (model C, "review by sections") the editor fits the window: the document's `##` sections with their review
+// state on the left (docs-sections.js, DocsSections; drawn with the writer's drawer by docs-section-view.js; the changes to review read from the unreviewed changes'
+// touched sections), the chosen section on the right with its previous / next links, the person's one next step in
+// the bottom bar (DocsPanels.nextStepBar, a status line saying why it is off) and the writer's chat in a drawer,
+// closed until its button or a selected passage (the English or, #321, the pt-BR text) opens it; #322 every
+// disabled control has a title saying what it waits for.
 // Registers itself with registerView (view-registry.js); uses app.js globals ($, esc, state, api,
 // errMsg, openModal, closeModal, showToast, showView, confirmDialog), markdownHtml (artifact-render.js),
 // DocModel (packages/shared/doc-model.js), CurrentProject and AgentChat.
@@ -44,7 +50,8 @@
   // run started from, docs:changes'), gate (the run's waiting approval.requested), changes,
   // unreviewed, notes and checks (the reviewer's), messages, selection, requesting (a request in
   // flight), tab (edit | diff | preview), lang (en | pt), source (the markdown shown), mode (now |
-  // queue), queue (the queued requests), pendingNotes (applied at the next edit gate), changeOpen }
+  // queue), queue (the queued requests), pendingNotes (applied at the next edit gate), changeOpen,
+  // #325 section (the chosen section's index), reviewed (the section ids marked reviewed: none is kept yet) }
   // #650 view: the list's tab (items | intents), intents: docs:intents' rows; #182 sort: the Items' order (oldest | date)
   // #319 filter: the cards' filter group (all | you | running | done | stopped)
   const docs = { projectId: null, items: [], intents: [], view: 'items', sort: 'oldest', filter: 'all', seq: 0, open: null, chat: null, busy: false, early: [] };
@@ -191,9 +198,11 @@
     docs.open = {
       item, doc, data: null, runId: runId || null, creating, base: null, gate: null, changes: [], unreviewed: [], notes: [], checks: [], messages: [], selection: null, problems: [],
       tab: 'edit', lang: 'en', source: false, mode: 'now', queue: [], pendingNotes: [], changeOpen: null, lastAnchor: null,
+      section: 0, reviewed: [],
     };
     $('#docs-list-area').classList.add('hidden');
     $('#docs-editor-area').classList.remove('hidden');
+    setDrawer(false);
     $('#docs-editor').dataset.stage = doc;
     editorError('');
     docs.chat?.setMessages([]);
@@ -251,7 +260,7 @@
     const o = docs.open;
     if (!o) return;
     renderHead();
-    renderToc();
+    renderSections();
     renderToolbar();
     renderReader();
     renderChip();
@@ -305,71 +314,62 @@
     return a === sec.id || a === sec.key || a === sec.slug || `${doc}-${a}` === sec.id;
   };
 
-  // #671 the contents (living-doc.jpg): the headings, each requirement as a sub-entry, the markdown
-  // source last; a dot marks the section of the last change and the ones with a review note
-  function renderToc() {
-    const o = docs.open;
-    const box = $('#docs-toc-box');
-    if (!box) return;
-    const list = outline(shownMarkdown(o), o.doc);
-    const entry = (s) => {
-      const note = o.notes.some((n) => matchesNote(s, o.doc, n.anchor));
-      const cls = [s.label ? 'sub' : `h${s.level}`, o.lastAnchor === s.id ? 'changed' : '', note ? 'noted' : ''].filter(Boolean).join(' ');
-      return `<li><button type="button" class="docs-toc-entry ${cls}" data-docs-toc="${esc(s.id)}" title="${esc(s.text)}">${esc(s.text)}</button></li>`;
-    };
-    box.innerHTML = `
-      <nav class="docs-toc" data-testid="doc-toc" aria-label="${t('docs.contents')}">
-        <p class="docs-kicker">${stepName(o.doc)} · ${esc(docFile(o.doc))}</p>
-        <ul class="docs-toc-list">${list.map(entry).join('')}<li><button type="button" class="docs-toc-entry${o.source ? ' active' : ''}" data-docs-toc="source" aria-pressed="${o.source}">${t('docs.markdown_source')}</button></li></ul>
-      </nav>
-      <div class="docs-toc-legend muted small" data-testid="doc-toc-legend">
-        <span><i class="docs-dot changed" aria-hidden="true"></i>${t('docs.changed_in_version', { version: versionOf(o) })}</span>
-        <span><i class="docs-dot noted" aria-hidden="true"></i>${t('docs.has_a_review_note')}</span>
-      </div>`; // i18n-ignore
-  }
+  // ---- #325 the sections and the writer's drawer (docs-section-view.js) ----------------------------
+  const { changeRanges, chooseSection, drawerOpen, loadDiff, renderSections, sectionAt, sectionsOf, setDrawer } = DocsSectionView.create({
+    docs, shownMarkdown, liveChanges, kicker: (o) => `${stepName(o.doc)} · ${docFile(o.doc)}`, renderDiff, renderReader, renderToolbar }); // i18n-ignore
 
-  // #671 the toolbar of mock-2: the view tabs, the language, Versions and the primary action (#263)
+  // #671 the toolbar of mock-2: the view tabs, the language, the Markdown source and Versions
   function renderToolbar() {
     const o = docs.open;
     const box = $('#docs-toolbar-box');
     if (!o || !box) return;
-    box.innerHTML = window.DocsPanels.toolbar({ tab: o.tab, lang: o.lang, translation: !!o.data?.translation, primary: DocsPrimary.primaryAction(o, docs.items) });
+    box.innerHTML = window.DocsPanels.toolbar({ tab: o.tab, lang: o.lang, translation: !!o.data?.translation, source: o.source });
     $('#docs-editor-body')?.classList.toggle('docs-mode-diff', o.tab === 'diff');
   }
 
-  // the reader's page (docs-page.js), in a sandboxed iframe without scripts
+  // the reader's page (docs-page.js), in a sandboxed iframe without scripts: #325 the chosen section only (the
+  // whole file in Markdown source), the blocks changes still to review touched marked
   function renderReader() {
     const frame = $('#docs-reader');
     const o = docs.open;
     if (!frame || !o) return;
-    frame.srcdoc = DocsPage.html(shownMarkdown(o), { doc: o.doc, kicker: `${stepName(o.doc)} · ${docFile(o.doc)} · v${versionOf(o)}`, preview: o.tab === 'preview', source: o.source }); // i18n-ignore
+    const list = sectionsOf(o);
+    const sec = list[sectionAt(o, list)] || null;
+    const changed = changeRanges(o) || [];
+    o.drawnChanges = JSON.stringify(changed);
+    frame.srcdoc = DocsPage.html(shownMarkdown(o), { doc: o.doc, kicker: `${stepName(o.doc)} · ${docFile(o.doc)} · v${versionOf(o)}`, preview: o.tab === 'preview', source: o.source, range: sec, changed }); // i18n-ignore
     renderMocks();
   }
 
-  // #650 the document's ```html mock blocks, each running in its own opaque-origin frame (DocsPage.mockFrame)
+  // #650 the document's ```html mock blocks, each running in its own opaque-origin frame (DocsPage.mockFrame);
+  // #325 the chosen section's
   function renderMocks() {
     const box = $('#docs-mocks');
     const o = docs.open;
     if (!box || !o) return;
-    const list = o.source ? [] : DocsPage.mocks(shownMarkdown(o));
+    const secs = sectionsOf(o);
+    const list = o.source ? [] : DocsPage.mocks(secs[sectionAt(o, secs)]?.text ?? shownMarkdown(o));
     box.classList.toggle('hidden', !list.length);
     DocsPage.mountMocks(box, list.length
       ? `<div class="docs-section-head"><h3>${t('docs.mocks')}</h3><span class="muted small">${t('docs.mocks_help')}</span></div>${list.map((m) => DocsPage.mockFrame(m.html, { title: t('docs.mock_title', { title: m.title }) })).join('')}`
       : '');
   }
 
-  // A selection on the page: the block it starts in (its data-src) and its text, for the chip. Only
-  // the English source in the Edit tab maps back to the lines a request replaces.
+  // A selection on the page: the block it starts in (its data-src) and its text, for the chip. The Edit
+  // tab's text maps back to the lines a request replaces: the English source's, or (#321) the pt-BR
+  // text's, which DocModel.selectionPayload maps to the source's lines. #325 it opens the writer's drawer.
   function onReaderSelect() {
     const o = docs.open;
     const doc = $('#docs-reader')?.contentDocument;
     const sel = doc?.getSelection?.();
-    if (!o?.data || !sel || sel.isCollapsed || o.tab !== 'edit' || o.lang !== 'en' || o.source) return;
+    if (!o?.data || !sel || sel.isCollapsed || o.tab !== 'edit' || o.source) return;
     const node = sel.getRangeAt(0).startContainer;
     const block = (node.nodeType === 1 ? node : node.parentElement)?.closest('[data-src]');
     if (!block) return;
-    o.selection = { file: o.data.source.file, src: block.dataset.src, text: sel.toString().trim(), title: sectionTitle(block) };
+    const file = o.lang === 'pt' && o.data.translation ? o.data.translation.file : o.data.source.file;
+    o.selection = { file, src: block.dataset.src, text: sel.toString().trim(), title: sectionTitle(block) };
     renderChip();
+    setDrawer(true);
     docs.chat?.refresh?.();
   }
 
@@ -379,16 +379,25 @@
     return '';
   }
 
+  // #322 what a disabled Send waits for ('' when it can send): the chat's title on Send, shown under the chip too
+  function sendWhy(o) {
+    if (!o) return '';
+    if (o.requesting || o.answering) return t('docs.primary_wait_request');
+    if (o.mode === 'queue' ? !o.data : !o.gate?.edit) return t('docs.the_writer_is_not_waiting');
+    return o.selection ? '' : t('docs.select_a_passage_on_the_page');
+  }
+
   function renderChip() {
     const box = $('#docs-chip');
     const s = docs.open?.selection;
     if (!box) return;
+    const why = sendWhy(docs.open);
     box.innerHTML = `<span class="muted small docs-chip-label">${t('docs.selected')}</span>${s ? `
       <span class="docs-chip" data-testid="doc-selection-chip" title="${esc(s.text)}">
         <span class="badge">${esc(s.title || t('docs.selection'))}</span>
         <span class="docs-chip-text">${esc(s.text)}</span>
         <button type="button" class="docs-chip-x" data-docs-unselect aria-label="${t('docs.clear_the_selection')}">×</button>
-      </span>` : `<p class="muted small">${t('docs.select_a_passage_on_the_page')}</p>`}`;
+      </span>` : ''}${why || !s ? `<p class="muted small" data-testid="doc-send-why">${esc(why || t('docs.select_a_passage_on_the_page'))}</p>` : ''}`;
   }
 
   // One request: a writer turn of the edit gate with the selection payload, its answer swapped into
@@ -461,9 +470,12 @@
     const box = $('#docs-queue');
     if (!o || !box) return;
     const canApply = !!(o.gate?.edit && o.runId && !o.requesting && !o.answering);
+    // #322 off: why, in its title and beside it
+    const why = canApply ? '' : t(o.requesting || o.answering ? 'docs.primary_wait_request' : 'docs.queue_wait');
     box.innerHTML = o.queue.length ? `
       <div class="docs-queue-head"><span class="small muted">${t('docs.queued_requests', { count: o.queue.length })}</span>
-        <button type="button" class="btn sm ghost" data-docs-queue-apply${canApply ? '' : ' disabled'}>${t('docs.apply_queued')}</button></div>
+        ${why ? `<span class="small muted docs-queue-why">${esc(why)}</span>` : ''}
+        <button type="button" class="btn sm ghost" data-docs-queue-apply${why ? ` disabled title="${esc(why)}"` : ''}>${t('docs.apply_queued')}</button></div>
       <ul class="docs-queue-list">${o.queue.map((q, i) => `
         <li><span class="docs-queue-text" title="${esc(q.text)}">“${esc(q.text)}”</span>
           ${q.error ? `<span class="error small docs-queue-error" title="${esc(q.error)}">${esc(q.error)}</span>` : ''}
@@ -537,7 +549,7 @@
   }
 
   // The Diff tab's page (mock-3): the open change's head and actions, the sections it touched (read
-  // at the change and its parent, docs:read-at, once per change) and the footnote
+  // at the change and its parent, docs:read-at, once per change: loadDiff) and the footnote
   function renderDiff() {
     const o = docs.open;
     const box = $('#docs-diff');
@@ -545,13 +557,7 @@
     const c = openChange(o);
     if (!c) { box.innerHTML = `<p class="muted small">${t('docs.no_change_yet')}</p>`; return; }
     o.diffs = o.diffs || {};
-    if (o.tab === 'diff' && !o.diffs[c.commit] && api.readDocAt) {
-      o.diffs[c.commit] = { loading: true };
-      api.readDocAt(docs.projectId, o.item, o.doc, c.commit, o.runId).then(
-        (r) => ({ sections: DocsDiff.compare(r.before, r.after) }),
-        (e) => ({ error: errMsg(e) }),
-      ).then((d) => { o.diffs[c.commit] = d; if (docs.open === o) renderDiff(); });
-    }
+    if (o.tab === 'diff') loadDiff(o, c);
     const v = liveChanges(o).indexOf(c) + 2;
     box.innerHTML = DocsDiff.panel({
       doc: o.doc,
@@ -610,7 +616,7 @@
   // the list of notes redrawn, and the sign-off's open notes pill with it
   function notesChanged() {
     renderNotes();
-    renderToc();
+    renderSections();
     if (docs.open?.gate) renderGate();
   }
 
@@ -678,15 +684,16 @@
     const status = o.data?.status;
     const g = o.gate;
     let html = '';
+    let note = ''; // #325 the next step bar's status line when the step is not off
     // a request still in flight: its commit lands before the gate is answered (#263 the tooltip says so)
     const wait = o.requesting || o.answering ? ` disabled title="${esc(t('docs.primary_wait_request'))}"` : '';
     if (g?.edit) {
-      html = ''; // #671: Send to review is the toolbar's
-    } else if (g && yesNoGate(g)) {
+      html = ''; // #325: Send to review is the next step bar's
+    } else if (g && DocsPrimary.yesNoGate(g)) {
       // merge_blocked: the local merge failed, a yes/no gate (try again, stop as failed)
       html = `
         <p class="muted small docs-gate-message" title="${esc(g.message || '')}">${esc(g.message || '')}</p>
-        <button type="button" class="btn primary" data-testid="doc-gate-retry" data-docs-gate="yes"${wait}>${t('docs.retry_the_merge')}</button>
+        <button type="button" class="btn" data-testid="doc-gate-retry" data-docs-gate="yes"${wait}>${t('docs.retry_the_merge')}</button>
         <button type="button" class="btn ghost" data-testid="doc-gate-stop" data-docs-gate="no"${wait}>${t('docs.stop_as_failed')}</button>`;
     } else if (g) {
       html = signoffHtml(o, g, wait);
@@ -699,21 +706,18 @@
         <button type="button" class="btn" data-docs-next="backlog">${t('docs.create_epic_and_phase_issues')}</button>
         <button type="button" class="btn" data-docs-next="roadmap">${t('docs.start_the_build')}</button>`;
     } else if (o.starting || o.runId) {
-      html = `<p class="muted small" role="status"><span class="spinner" aria-hidden="true"></span> ${t('docs.the_writer_is_working')}</p>`;
+      note = t('docs.the_writer_is_working'); // #325 the bar's status line says it
     } else if (status !== acceptedStatus(o.doc)) {
       html = `<button type="button" class="btn" data-testid="docs-start-writer" data-docs-start>${t('docs.edit_with_the_writer')}</button>`;
     }
-    box.innerHTML = html;
+    box.innerHTML = `<div class="row docs-gate-panel">${html}</div>${DocsPanels.nextStepBar(DocsPrimary.primaryAction(o, docs.items), note)}`; // i18n-ignore
     renderToolbar();
     renderQueue();
+    renderChip();
     docs.chat?.refresh?.();
   }
 
-  // a gate without choices answers true or false (merge_blocked); a gate restored without its
-  // choices is the SDLC one only at the `approval` step
-  function yesNoGate(g) {
-    return Array.isArray(g.choices) ? !g.choices.length : g.step_id !== 'approval';
-  }
+  const yesNoGate = (g) => DocsPrimary.yesNoGate(g);
 
   async function answerGate(choice) {
     const o = docs.open;
@@ -732,7 +736,7 @@
 
   // #263 what the primary action does (DocsPrimary.click)
   const primaryHandlers = (o) => ({ answer: answerGate, issues: () => proposeIssues(o.item), open: (doc) => openDoc(o.item, doc, DocsList.runOf(docs.items.find((i) => i.item === o.item), doc)), write: (doc) => startDoc(o.item, doc, o.title),
-    accept: () => DocsPrimary.acceptWithoutRun(o, docs.projectId, { refresh, reload, render: renderToolbar, error: editorError }) });
+    accept: () => DocsPrimary.acceptWithoutRun(o, docs.projectId, { refresh, reload, render: renderGate, error: editorError }) });
 
   // #671 Stop at the sign-off gate: the run stops after a confirmation (nothing is signed off)
   async function stopRun() {
@@ -742,17 +746,34 @@
     try { await api.stopRun(o.runId); } catch (e) { editorError(errMsg(e)); }
   }
 
-  function onTocClick(id) {
+  // the toolbar's Markdown source: the whole file, then back to the chosen section
+  function toggleSource() {
     const o = docs.open;
-    if (id === 'source') { o.source = !o.source; renderToc(); renderReader(); return; }
-    if (o.source) { o.source = false; renderToc(); renderReader(); }
-    $('#docs-reader')?.contentDocument?.getElementById(id)?.scrollIntoView({ block: 'start' });
+    o.source = !o.source;
+    renderToolbar();
+    renderSections();
+    renderReader();
+  }
+
+  // the writer panel's controls (Apply now / Queue, Attach image, the queue): true when the click was one of them
+  function onWriterClick(el, o) {
+    const mode = el('[data-docs-mode]');
+    if (mode) { o.mode = mode.dataset.docsMode === 'queue' ? 'queue' : 'now'; syncMode(); docs.chat?.refresh?.(); return true; }
+    if (el('[data-docs-attach]')) { $('#docs-attach-file')?.click(); return true; }
+    if (el('[data-docs-queue-apply]')) { applyQueue(); return true; }
+    const qr = el('[data-docs-queue-remove]');
+    if (qr) { o.queue = o.queue.filter((_, i) => i !== Number(qr.dataset.docsQueueRemove)); renderQueue(); return true; }
+    return false;
   }
 
   function onEditorClick(e) {
     const el = (sel) => e.target.closest(sel);
     const o = docs.open;
     if (el('[data-docs-back]')) return closeDoc();
+    if (!o) return undefined;
+    const section = el('[data-docs-section]'); // #325 a section item, a previous / next link
+    if (section) return chooseSection(section.dataset.docsSection);
+    if (el('[data-docs-writer-toggle]')) return setDrawer(!drawerOpen());
     if (el('[data-docs-unselect]')) { o.selection = null; renderChip(); return docs.chat?.refresh?.(); }
     const undo = el('[data-docs-undo]');
     if (undo) return undoChange(undo.dataset.docsUndo);
@@ -768,21 +789,15 @@
     const tab = el('[data-docs-tab]');
     if (tab) { o.tab = tab.dataset.docsTab; o.selection = o.tab === 'edit' ? o.selection : null; renderToolbar(); renderReader(); renderDiff(); renderChip(); return docs.chat?.refresh?.(); }
     const lang = el('[data-docs-lang]');
-    if (lang) { o.lang = lang.dataset.docsLang; renderToolbar(); renderToc(); return renderReader(); }
-    const toc = el('[data-docs-toc]');
-    if (toc) return onTocClick(toc.dataset.docsToc);
+    if (lang) { o.lang = lang.dataset.docsLang; o.selection = null; renderToolbar(); renderSections(); renderChip(); return renderReader(); }
+    if (el('[data-docs-toc]')?.dataset.docsToc === 'source') return toggleSource();
     const step = el('[data-docs-step-open]');
     if (step) {
       const it = docs.items.find((i) => i.item === o.item);
       const doc = step.dataset.docsStepOpen;
       return openDoc(o.item, doc, DocsList.runOf(it, doc));
     }
-    const mode = el('[data-docs-mode]');
-    if (mode) { o.mode = mode.dataset.docsMode === 'queue' ? 'queue' : 'now'; syncMode(); return docs.chat?.refresh?.(); }
-    if (el('[data-docs-attach]')) return $('#docs-attach-file')?.click();
-    if (el('[data-docs-queue-apply]')) return applyQueue();
-    const qr = el('[data-docs-queue-remove]');
-    if (qr) { o.queue = o.queue.filter((_, i) => i !== Number(qr.dataset.docsQueueRemove)); return renderQueue(); }
+    if (onWriterClick(el, o)) return undefined;
     for (const action of ['apply', 'edit', 'dismiss']) {
       const note = el(`[data-docs-note-${action}]`);
       if (note) return onNote(action, Number(note.getAttribute(`data-docs-note-${action}`)));
@@ -810,9 +825,10 @@
       o.checks = Array.isArray(ev.output.checks) ? ev.output.checks : [];
       o.score = ev.output.score;
       renderNotes();
-      renderToc();
+      renderSections();
     } else if (ev.type === 'approval.requested') {
       o.gate = ev;
+      if (!ev.edit) setDrawer(false); // #325 the sign-off's answers and the next step lead, the chat waits
       renderGate();
       renderHead();
       // the review notes applied at the approval gate: sent now that the writer waits again
@@ -844,6 +860,7 @@
       send: (text, attachments) => sendRequest(text, attachments),
       canSend: () => !!(docs.open?.selection && !docs.open.answering && (docs.open.mode === 'queue' ? docs.open.data : docs.open.gate?.edit)),
       inputEnabled: () => !!(docs.open?.mode === 'queue' ? docs.open?.data : docs.open?.gate?.edit),
+      sendTitle: () => sendWhy(docs.open), // #322 a disabled Send says what it waits for
       emptyHtml: () => `<p class="muted small">${t('docs.the_writer_answers_here')}</p>`,
     });
     const compose = docs.chat.slot?.('compose');
@@ -867,6 +884,7 @@
     openDoc: async (item, doc) => { showView('docs'); await openDoc(item, doc, null); },
     follow: async (runId, events = []) => {
       if (!docs.open) return;
+      if (docs.open.runId !== runId) docs.open.diffs = {}; // #325 the changes read from that run's worktree
       docs.open.runId = runId;
       for (const ev of events) await onRunEvent({ run_id: runId, ...ev });
     },
@@ -915,30 +933,7 @@
             <div id="docs-intents" class="docs-list hidden" data-testid="docs-intents" role="tabpanel"></div>
           </div>
         </div>
-        <div id="docs-editor-area" class="hidden">
-          <div id="docs-editor" class="docs-editor" data-testid="doc-editor" data-stage="intent">
-            <div id="docs-editor-head" class="docs-editor-head"></div>
-            <p id="docs-editor-error" class="error small"></p>
-            <div id="docs-gate" class="row docs-gate" role="group" aria-label="${t('docs.next_step')}"></div>
-            <div id="docs-editor-body" class="docs-editor-body">
-              <div class="docs-left">
-                <div id="docs-toc-box" class="docs-toc-box"></div>
-                <section id="docs-changes" class="docs-changes" data-testid="doc-changes"></section>
-              </div>
-              <div id="docs-toolbar-box" class="docs-toolbar-box"></div>
-              <iframe id="docs-reader" class="docs-reader" sandbox="allow-same-origin" title="${t('docs.the_document')}"></iframe>
-              <section id="docs-diff" class="docs-diff" data-testid="doc-diff" aria-label="${t('docs.diff')}"></section>
-              <section id="docs-mocks" class="docs-mocks hidden" data-testid="doc-mocks" aria-label="${t('docs.mocks')}"></section>
-              <aside class="docs-side">
-                <section id="docs-notes" class="docs-notes hidden"></section>
-                <section class="docs-writer" data-testid="doc-writer-panel">
-                  <div class="docs-section-head"><h3>${t('docs.writer')}</h3></div>
-                  <div id="docs-chat" class="docs-chat"></div>
-                </section>
-              </aside>
-            </div>
-          </div>
-        </div>
+        ${DocsPanels.editorHtml()}
       </section>`,
     mount() {
       $('#docs-list').onclick = onListClick;

@@ -1,0 +1,107 @@
+// Documents screen (#325, views/docs/docs.js): the editor's section list and the writer's drawer, split out of
+// docs.js. create(ctx) → { sectionsOf, sectionAt, changeRanges, loadDiff, renderSections, chooseSection, drawerOpen, setDrawer }:
+// the shown text's `##` sections (DocsSections.split) and the chosen one (o.section, kept by index across languages);
+// the lines that changes still to review touched (each unreviewed change's touched sections, DocsDiff.compare of
+// docs:read-at, read once per change in o.diffs, found again by key in the current source with DocModel.sections,
+// in PT their DocModel.alignedLines); the list with each section's review state (DocsSections.states, DocsPanels.sectionList)
+// and the previous / next links (DocsPanels.sectionNav); the drawer closed by default, opened by its button or a selection.
+// ctx: { docs (docs.js' state), shownMarkdown(o), liveChanges(o), kicker(o), renderDiff, renderReader, renderToolbar }.
+// Uses app.js globals ($, esc, t, api, errMsg). Browser: window.DocsSectionView.
+(() => {
+  function create(ctx) {
+    const { docs } = ctx;
+    const sectionsOf = (o) => DocsSections.split(ctx.shownMarkdown(o));
+    const sectionAt = (o, list) => (list.length ? Math.min(Math.max(0, o.section), list.length - 1) : -1);
+
+    // the change to review of commit `c`: its touched sections, read once per change (o.diffs), then the section
+    // list, the Diff page and the marks of the reader drawn again
+    function loadDiff(o, c) {
+      o.diffs = o.diffs || {};
+      if (o.diffs[c.commit] || !api.readDocAt) return;
+      const entry = { loading: true };
+      o.diffs[c.commit] = entry;
+      // an answer without the two texts is an error too (never a guessed "no section changed")
+      api.readDocAt(docs.projectId, o.item, o.doc, c.commit, o.runId)
+        .then((r) => ({ sections: DocsDiff.compare(r.before, r.after) }))
+        .catch((e) => ({ error: errMsg(e) }))
+        .then((d) => {
+          if (o.diffs[c.commit] !== entry) return; // read again since (another run followed)
+          o.diffs[c.commit] = d;
+          if (docs.open !== o) return;
+          ctx.renderDiff();
+          renderSections();
+          if (JSON.stringify(changeRanges(o) || []) !== o.drawnChanges) ctx.renderReader();
+        });
+    }
+
+    // the lines of the shown text that changes still to review touched ({ start, end }): [] without such a change,
+    // undefined while one is being read or could not be read (not known: no state is guessed)
+    function changeRanges(o) {
+      const pending = ctx.liveChanges(o).filter((c) => o.unreviewed.includes(c.commit));
+      if (!pending.length) return [];
+      if (!api.readDocAt) return undefined;
+      pending.forEach((c) => loadDiff(o, c));
+      const diffs = pending.map((c) => o.diffs[c.commit]);
+      if (diffs.some((d) => !d?.sections)) return undefined;
+      const M = window.DocModel;
+      const src = o.data?.source?.markdown || '';
+      const tr = o.lang === 'pt' ? o.data?.translation?.markdown : null;
+      const now = new Map(M.sections(src).map((s) => [s.key, s]));
+      const out = [];
+      for (const s of diffs.flatMap((d) => d.sections)) {
+        const cur = s.touched && !s.removed ? now.get(s.key) : null;
+        if (!cur) continue;
+        const r = { start: cur.blocks[0].start, end: cur.blocks[cur.blocks.length - 1].end };
+        if (!tr) { out.push(r); continue; }
+        const [a, b] = [M.alignedLines(src, tr, { start: r.start }), M.alignedLines(src, tr, { start: r.end })];
+        if (a && b) out.push({ start: a.start, end: b.end });
+      }
+      return out;
+    }
+
+    // the section list on the left (the stage and file kicker, each section with its review state) and the
+    // previous / next links under the chosen section
+    function renderSections() {
+      const o = docs.open;
+      const box = $('#docs-section-items');
+      if (!o || !box) return;
+      const list = sectionsOf(o);
+      const i = sectionAt(o, list);
+      const states = DocsSections.states(list, { changes: changeRanges(o), reviewed: o.reviewed });
+      box.innerHTML = `<p class="docs-kicker">${esc(ctx.kicker(o))}</p>${DocsPanels.sectionList({ sections: list, states, current: i })}`; // i18n-ignore
+      const nav = $('#docs-section-nav');
+      if (nav) nav.innerHTML = i < 0 || o.source ? '' : DocsPanels.sectionNav({ prev: list[i - 1] || null, next: list[i + 1] || null });
+    }
+
+    // a section chosen in the list or with a previous / next link: shown in the pane (the Markdown source left)
+    function chooseSection(id) {
+      const o = docs.open;
+      const at = sectionsOf(o).findIndex((s) => s.id === id);
+      if (at < 0) return;
+      o.section = at;
+      o.source = false;
+      ctx.renderToolbar();
+      renderSections();
+      ctx.renderReader();
+    }
+
+    // the writer's drawer at the bottom; its button says what it does next
+    const drawerOpen = () => $('#docs-writer-drawer')?.hidden === false;
+    function setDrawer(open) {
+      const d = $('#docs-writer-drawer');
+      if (!d) return;
+      d.hidden = !open;
+      d.toggleAttribute('hidden', !open);
+      const b = $('#docs-writer-toggle');
+      if (b) {
+        b.setAttribute('aria-expanded', String(open));
+        b.textContent = open ? t('docs.writer_close') : t('docs.writer_open');
+      }
+      if (open) docs.chat?.refresh?.();
+    }
+
+    return { changeRanges, chooseSection, drawerOpen, loadDiff, renderSections, sectionAt, sectionsOf, setDrawer };
+  }
+
+  window.DocsSectionView = { create };
+})();

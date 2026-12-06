@@ -105,7 +105,8 @@
    * (markup, '' to skip one, undefined for the default), roleOf(m), emptyHtml(), pendingHtml(flight),
    * afterHtml() (after the live turn), onRender(log), workingText(), workingLine(time) (#781: the working line as
    * ActivityLine's options, null for the default one; time: the elapsed m:ss), canSend() / inputEnabled() (the
-   * controls' state besides busy), beforeSend(text, attachments) (false: not sent, the text stays),
+   * controls' state besides busy), sendTitle() (#322: the reason a disabled Send or text box shows in its
+   * title), beforeSend(text, attachments) (false: not sent, the text stays),
    * hasDraft() (something to send besides the text), onInput(value), onPaste(event), onStop(),
    * onDone() (after a send ends), pasteImages, ids / classes ({ root, messages, foot, form, input,
    * send, working }).
@@ -204,6 +205,12 @@
       const busy = isBusy();
       sendBtn.disabled = busy || (o.canSend ? !o.canSend() : false);
       if (o.inputEnabled) input.disabled = !o.inputEnabled();
+      // #322 a disabled Send (and text box) says what it waits for
+      if (o.sendTitle) {
+        const why = String(o.sendTitle() || '');
+        sendBtn.title = sendBtn.disabled ? why : '';
+        input.title = input.disabled ? why : '';
+      }
       slots.pills?.querySelectorAll('button, select').forEach((b) => {
         if (busy && !b.disabled) { b.disabled = true; b.setAttribute('data-agent-chat-locked', ''); } else if (!busy && b.hasAttribute('data-agent-chat-locked')) { b.disabled = false; b.removeAttribute('data-agent-chat-locked'); }
       });
