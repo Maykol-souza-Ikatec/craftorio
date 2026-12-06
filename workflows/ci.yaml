@@ -334,8 +334,11 @@ steps:
     transitions:
       - when: "output.conflict"
         goto: change
+        # never ci_gate: its "go on without CI proof" would reach release_gate without a CI run
         max_visits: 3
-        on_exhausted: ci_gate
+        on_exhausted: end
+        status: failed
+        message: "The pull/merge request still conflicts with the base after 3 developer rounds: {{ output.detail or 'no detail reported' }}"
       - when: "not output.pr_url"
         goto: end
         status: failed

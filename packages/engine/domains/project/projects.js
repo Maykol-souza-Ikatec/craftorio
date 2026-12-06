@@ -133,7 +133,8 @@ function startClone(dir, id, { git, defaultWorkflow = null, onStep = null }) {
       const patch = { status: 'ready', cloneError: null, ...(cloneTransport ? { cloneTransport } : {}) };
       if (!cleanWorkflows(p.workflows).length) {
         const manifest = await projectManifest({ folder: p.folder });
-        const workflows = cleanWorkflows(manifest?.workflows?.map((w) => ({ ...w, origin: 'manifest' })));
+        // #285: the manifest's `release_flow` (the release-flow templates write it) is the release entry's variant
+        const workflows = cleanWorkflows(manifest?.workflows?.map((w) => ({ ...w, origin: 'manifest', ...(w.name === 'release' && manifest.release_flow ? { variant: manifest.release_flow } : {}) })));
         if (workflows.length) Object.assign(patch, { workflows, defaultWorkflow: cleanWorkflowName(defaultWorkflow) || manifest.default || firstBuild(workflows) });
         const workflowKinds = cleanWorkflowKinds(manifest?.kinds);
         if (workflowKinds && !cleanWorkflowKinds(p.workflowKinds)) patch.workflowKinds = workflowKinds;

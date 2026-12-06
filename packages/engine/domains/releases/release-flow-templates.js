@@ -128,31 +128,77 @@ const GH_FLOWS = {
   },
 };
 
+// GitLab: the job token cannot push, so a flow that commits its version bump pushes with a project access token
+// (write_repository) the owner adds as a masked CI/CD variable; `[skip ci]` keeps the bump from starting a pipeline
+const GL_PUSH_SECRET = 'GITLAB_TOKEN';
+const GL_COMMIT = (message, onNothing) => [
+  '    - git config user.name "gitlab-ci"',
+  '    - git config user.email "gitlab-ci@noreply.gitlab.com"',
+  `    - git add -A && git commit -m "${message} [skip ci]" || { ${onNothing}; }`,
+];
+const GL_PUSH = '    - git push "https://oauth2:${' + GL_PUSH_SECRET + '}@${CI_SERVER_HOST}/${CI_PROJECT_PATH}.git" HEAD:${CI_COMMIT_REF_NAME} --follow-tags';
 const GL_FLOWS = {
-  milestone: { rules: ['    - if: $CI_COMMIT_TAG =~ /^v\\d+\\.\\d+\\.\\d+$/'], script: ['    - npm publish'] },
-  'per-merge': { rules: ['    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'], script: ['    - npx changeset version', '    - npx changeset publish'] },
-  train: { rules: ['    - if: $CI_PIPELINE_SOURCE == "schedule"', '    - if: $CI_PIPELINE_SOURCE == "web"'], script: ['    - npx changeset version', '    - npx changeset publish'] },
+  milestone: { jobs: [{ name: 'release', rules: ['    - if: $CI_COMMIT_TAG =~ /^v\\d+\\.\\d+\\.\\d+$/'], script: ['    - npm publish'] }] },
+  'per-merge': {
+    push: true,
+    jobs: [{
+      name: 'release',
+      rules: ['    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'],
+      script: ['    - npx changeset version', ...GL_COMMIT('chore(release): version packages', 'echo "nothing to version"; exit 0'), '    - npx changeset publish', GL_PUSH],
+    }],
+  },
+  train: {
+    push: true,
+    jobs: [{
+      name: 'release',
+      rules: ['    - if: $CI_PIPELINE_SOURCE == "schedule"', '    - if: $CI_PIPELINE_SOURCE == "web"'],
+      script: ['    - npx changeset version', ...GL_COMMIT('chore(release): release train', 'echo "nothing to ship"; exit 0'), '    - npx changeset publish', GL_PUSH],
+    }],
+  },
+  // a merge to the default branch publishes a candidate; a pipeline started by hand with PROMOTE=true ships the stable
   'rc-stable': {
-    rules: ['    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $PROMOTE != "true"'],
-    script: ['    - "[ -f .changeset/pre.json ] || npx changeset pre enter rc"', '    - npx changeset version', '    - npx changeset publish --tag next'],
+    push: true,
+    jobs: [
+      {
+        name: 'release',
+        rules: ['    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $PROMOTE != "true"'],
+        script: [
+          '    - "[ -f .changeset/pre.json ] || npx changeset pre enter rc"', '    - npx changeset version',
+          ...GL_COMMIT('chore(release): release candidate', 'echo "nothing to release"; exit 0'), '    - npx changeset publish --tag next', GL_PUSH,
+        ],
+      },
+      {
+        name: 'promote',
+        rules: ['    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "web" && $PROMOTE == "true"'],
+        script: [
+          '    - npx changeset pre exit', '    - npx changeset version',
+          ...GL_COMMIT('chore(release): stable release', 'echo "nothing to promote"; exit 1'), '    - npx changeset publish', GL_PUSH,
+        ],
+      },
+    ],
   },
 };
 
+const isGitlab = (platform) => platform === 'gitlab' || platform === 'gl';
+/** The secrets a flow's pipeline needs on the platform. */
+const secretsOf = (flow, platform) => (isGitlab(platform) && GL_FLOWS[flow].push ? [NPM_SECRET, GL_PUSH_SECRET] : [NPM_SECRET]);
+
 /** The platform's pipeline file of a flow. */
 function pipelineFile(flow, platform, base) {
-  if (platform === 'gitlab' || platform === 'gl') {
+  if (isGitlab(platform)) {
     const f = GL_FLOWS[flow];
-    const text = [
-      `# Release flow: ${flow} (Craftorio #285). Add ${NPM_SECRET} as a masked CI/CD variable; never commit its value.`,
-      'release:',
+    const secrets = secretsOf(flow, platform).join(' and ');
+    const jobs = f.jobs.flatMap((job) => [
+      `${job.name}:`,
       '  image: node:22',
-      '  rules:', ...f.rules,
+      '  rules:', ...job.rules,
       '  script:',
       '    - npm ci',
       '    - echo "//registry.npmjs.org/:_authToken=${' + NPM_SECRET + '}" > .npmrc',
-      ...f.script,
+      ...job.script,
       '',
-    ].join('\n');
+    ]);
+    const text = [`# Release flow: ${flow} (Craftorio #285). Add ${secrets} as masked CI/CD variables; never commit their values.`, ...jobs].join('\n');
     return { path: '.gitlab-ci.yml', text };
   }
   const f = GH_FLOWS[flow];
@@ -199,7 +245,7 @@ function templateFiles(flow, { platform = 'github', base = 'main', manifest = ''
       { path: '.changeset/config.json', text: changesetText(base, changeset) },
       { path: '.craftorio/project.yaml', text: manifestText(flow, manifest) },
     ],
-    secrets: [NPM_SECRET],
+    secrets: secretsOf(flow, platform),
   };
 }
 
