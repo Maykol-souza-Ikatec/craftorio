@@ -34,7 +34,10 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     Then the changes by request show the change "Say who exports the runs"
     And the document has 1 unreviewed change
     And the section "Problem" is shown in the section list as "with changes to review"
-    When I switch the document to "PT"
+    When I open the "Diff" tab of the Documents screen
+    Then the document's primary action reads "Send to review"
+    When I open the "Edit" tab of the Documents screen
+    And I switch the document to "PT"
     And I select a passage of the "Problema" section
     And I ask the writer "Diga quem exporta as execuções" about the selected passage
     Then the changes by request show the change "Diga quem exporta as execuções"

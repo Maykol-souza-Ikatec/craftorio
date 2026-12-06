@@ -76,6 +76,17 @@ const STATES = ['to-read', 'decisions', 'changes', 'reviewed'];
 
 const EDIT_GATE = { type: 'approval.requested', approval_id: 'a3', step_id: 'edit', edit: { agent: 'writer' } };
 const WORKING = { type: 'approval.resolved', approval_id: 'none' }; // a run followed, no gate open
+const MERGE_GATE = { type: 'approval.requested', approval_id: 'a7', step_id: 'merge', choices: null, message: 'The merge into main failed.' };
+const REVIEW = { type: 'step.finished', step_id: 'review', output: {
+  score: 8, summary: 'ok', checks: [],
+  notes: [{ anchor: 'r1', severity: 'minor', quote: 'Documents screen', text: 'Name the offline case.' }],
+} };
+// one change by request still to review (the review queue's Mark reviewed / Undo this change)
+const CHANGES = {
+  changes: [{ commit: 'c2bbbbbbbb', messageId: 'req-2', subject: 'Add the offline case to R1', files: [`docs/work/${ITEM}/spec.md`], undone: false }],
+  unreviewed: ['c2bbbbbbbb'],
+  base: 'abc123',
+};
 
 async function editorApp({ lang = 'en', status = 'draft', translated = true, api = {} } = {}) {
   const app = loadApp({
@@ -259,6 +270,32 @@ async function sendFromChat(app, message, sent) {
   }
 }
 
+// the spec opened from its card while run r1 waits at the edit gate, with one unreviewed change (`api` overrides)
+async function withChange(api = {}) {
+  const app = await editorApp({ api: {
+    listDocItems: async () => [{ item: ITEM, stage: 'design', runId: 'r1', runDoc: 'spec', docs: [
+      { doc: 'intent', file: `docs/work/${ITEM}/intent.md`, status: 'accepted', translation: 'intent.pt-BR.md' },
+      { doc: 'spec', file: `docs/work/${ITEM}/spec.md`, status: 'draft', translation: 'spec.pt-BR.md' },
+    ] }],
+    listActiveRuns: async () => [{ runId: 'r1', gates: [{ approval_id: 'a3', step_id: 'edit', edit: { agent: 'writer' } }] }],
+    listDocChanges: async () => CHANGES,
+    ...api,
+  } });
+  await app.click('#docs-list', { dataset: { item: ITEM, docsOpen: 'spec', run: 'r1' } });
+  await app.settle(10);
+  return app;
+}
+const primaryButtons = (app) => controls(app).filter((c) => c.tag === 'button' && String(c.attrs.class || '').split(/\s+/).includes('primary'))
+  .map((c) => c.attrs['data-testid'] || c.text);
+// the view tab shown (data-docs-tab of the role="tab" button aria-selected="true")
+const currentTab = (app) => controls(app).filter((c) => c.attrs.role === 'tab' && c.attrs['aria-selected'] === 'true').map((c) => c.attrs['data-docs-tab']);
+// #322 each disabled control's reason, its title, must also be visible text of the editor
+function hiddenReasons(app) {
+  const visible = text(editorHtml(app));
+  return controls(app).filter(isDisabled).map((c) => ({ id: c.attrs['data-testid'] || c.text || c.tag, why: text(c.attrs.title || '') }))
+    .filter((c) => !c.why || !visible.includes(c.why)).map((c) => `${c.id}: "${c.why}"`);
+}
+
 // ---- the section list -------------------------------------------------------------------------------
 test('#325 the section list has one item per ## section, in order, each with a real state; the decision section says so', async () => {
   const app = await editorApp();
@@ -323,6 +360,14 @@ test('#325 the next-step bar holds the only primary button of the editor (a draf
   }
 });
 
+test('#325 with a change still to review and its Diff open, the next step stays the only primary button (Mark reviewed is not filled)', async () => {
+  const app = await withChange();
+  await clickIn(app, 'data-docs-tab', 'diff');
+  assert.equal(controls(app).some((c) => c.attrs['data-testid'] === 'doc-mark-reviewed'), true, 'no Mark reviewed for the unreviewed change');
+  assert.deepEqual(primaryButtons(app), ['docs-next-step']);
+  assert.equal(nextStep(app).inBar, true, 'docs-next-step is not inside docs-next-step-bar');
+});
+
 test('#325 while the writer works the next step is disabled, with a title and a status line saying why', async () => {
   const app = await editorApp();
   await openSpec(app, [WORKING]);
@@ -343,6 +388,28 @@ test('#325 every disabled control of the editor has a title saying what it waits
   }
 });
 
+test('#325 a review note\'s Apply off without a run says why in visible text, not only in its title', async () => {
+  const app = await editorApp();
+  await openSpec(app, [REVIEW, { type: 'run.finished' }]);
+  const apply = controls(app).find((c) => c.attrs['data-testid'] === 'doc-note-apply');
+  assert.equal(apply ? isDisabled(apply) : null, true, 'Apply is not off without a run');
+  assert.deepEqual(hiddenReasons(app), []);
+});
+
+test('#325 Retry and Stop of a merge gate, off while the answer is on its way, say why in visible text', async () => {
+  let release = () => {};
+  const app = await editorApp({ api: { resolveApproval: () => new Promise((resolve) => { release = resolve; }) } });
+  await openSpec(app, [MERGE_GATE]);
+  const clicked = app.click('#docs-editor', { dataset: { docsGate: 'yes' } }); // the answer stays on its way
+  await app.settle(10);
+  const off = controls(app).filter((c) => ['doc-gate-retry', 'doc-gate-stop'].includes(c.attrs['data-testid'])).map((c) => isDisabled(c));
+  const reasons = hiddenReasons(app);
+  release({});
+  await clicked;
+  assert.deepEqual(off, [true, true], 'Retry and Stop are not off while the answer is on its way');
+  assert.deepEqual(reasons, []);
+});
+
 // ---- the writer drawer ------------------------------------------------------------------------------
 test('#325 the writer drawer is closed by default; its button opens it and closes it again', async () => {
   const app = await editorApp();
@@ -354,6 +421,30 @@ test('#325 the writer drawer is closed by default; its button opens it and close
   assert.equal(drawerOpen(app), true, 'the button did not open the drawer');
   await toggleDrawer(app);
   assert.equal(drawerOpen(app), false, 'the button did not close the drawer');
+});
+
+test('#325 Edit on a review note opens the writer drawer with the note\'s text in its box', async () => {
+  const app = await editorApp();
+  await openSpec(app, [REVIEW, EDIT_GATE]);
+  assert.equal(drawerOpen(app), false, 'the drawer is open before Edit');
+  await clickIn(app, 'data-docs-note-edit', '0');
+  assert.equal(drawerOpen(app), true, 'Edit did not open the writer drawer');
+  assert.equal(app.el('[data-testid="agent-chat-input"]').value, 'Name the offline case.');
+});
+
+// a panel opened over another: Versions (the Diff) over the chosen section, the drawer over the Diff
+test('#325 closing a panel opened over another returns to the previous one: the Diff under the drawer, then the same section', async () => {
+  const app = await editorApp();
+  await openSpec(app, [EDIT_GATE]);
+  await chooseSection(app, 'design');
+  await clickIn(app, 'data-docs-tab', 'diff');
+  assert.deepEqual(currentTab(app), ['diff']);
+  await toggleDrawer(app);
+  assert.equal(drawerOpen(app), true, 'the drawer did not open over the Diff');
+  await toggleDrawer(app);
+  assert.deepEqual([drawerOpen(app), currentTab(app)], [false, ['diff']], 'closing the drawer did not return to the Diff');
+  await clickIn(app, 'data-docs-tab', 'edit');
+  assert.deepEqual([currentIds(app), shown(app)], [['design'], ['design']], 'leaving the Diff did not return to the section shown before');
 });
 
 // ---- a selected passage is a writer request ---------------------------------------------------------
