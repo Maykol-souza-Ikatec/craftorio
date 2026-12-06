@@ -191,9 +191,11 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
   # while the writer works the composer shows its four steps and Stop, the item already first in the list; then the
   # draft is ready ("Open and review", "New item") and its card waits for me at its Intent stage. Opening the draft
   # in the editor stays in the @smoke #647 scenario ("I start a new item" walks the composer up to "Open and review").
+  # Turns of a few seconds: at the default speed the writer reaches its edit gate in milliseconds and the
+  # "writing" moment is gone before its steps and Stop are checked.
   @issue-182 @issue-319
   Scenario: A new item started from the composer on top of the Documents screen gets a folder with today's date, is drafted and waits for me on its card
-    Given the app is open
+    Given the app is open with simulated turns of a few seconds
     When I open "Documents" in the sidebar
     Then the New item composer sits on top of the list with the start choices "Intent, Spec, Plan", "Intent" chosen, and its "Write the intent" button disabled with no idea
     When I type the idea "Keyboard shortcuts" in the New item composer
