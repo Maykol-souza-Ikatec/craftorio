@@ -419,7 +419,7 @@ class WorkflowRun extends /** @type {new () => EventEmitter & RunParts} */ (/** 
     if (this.recovered) return;
     this.emitEvent('workflow.started', {
       workflow: this.wf.metadata?.name, version: this.wf.metadata?.version, project_id: this.projectId,
-      issues: this.issues || undefined,
+      issues: this.issues || undefined, breaking: this.ctx.breaking || undefined, // #288 the run screens' badge (app.js runInfo)
       file: path.basename(this.file), inputs: this.inputs, mock: this.mock, run_dir: this.runDir,
       // #233: each turn's cost_usd is its own (runs without it recorded Claude's cumulative totals)
       cost_accounting: 'per_turn',
