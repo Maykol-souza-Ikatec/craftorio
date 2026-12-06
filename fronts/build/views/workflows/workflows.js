@@ -83,12 +83,13 @@ const wfSectionOf = (category) => (category && Object.hasOwn(WF_SECTIONS, catego
 const wfSectionName = (key) => CATEGORIES[key] || { intake: t('workflows.section_intake'), solo: t('workflows.section_solo'), team: t('workflows.section_team'), release: t('workflows.section_release') }[key] || t('workflows.section_other');
 const isManifestError = (w) => w.origin === 'repository' && w.error && w.name === '.craftorio/project.yaml';
 const wfByFile = (file) => state.workflows.find((w) => w.file === file);
-// #289: the Definitions tab's groups by intent, in page order: [title, hint] catalog keys
+// #289: the Definitions tab's groups by intent, in page order: [title, hint] catalog keys (Code & Build and
+// Monitor & Improve are the app's categories, CATEGORIES in app.js)
 const WF_GROUPS = {
-  'code-build': ['workflows.group_code_build', 'workflows.group_code_build_hint'],
+  'code-build': ['app.category_build', 'workflows.group_code_build_hint'],
   'ship-maintain': ['workflows.group_ship_maintain', 'workflows.group_ship_maintain_hint'],
-  'planning-design': ['workflows.group_planning_design', 'workflows.group_planning_design_hint'],
-  'monitor-improve': ['workflows.group_monitor_improve', 'workflows.group_monitor_improve_hint'],
+  'planning-design': ['workflows.group_planning_design', 'workflows.section_plan_hint'],
+  'monitor-improve': ['app.category_monitor', 'workflows.group_monitor_improve_hint'],
 };
 // #289: the bundled workflows not tied to an issue type
 const WF_SHIP = [
@@ -109,15 +110,19 @@ function wfGroupOf(w) {
 // A pipeline sits in its own category's group, else in its first workflow's.
 const pipeGroup = (p) => wfGroupOf(p.category ? { category: p.category } : wfByFile(p.stages[0]?.workflow));
 // #289: one row per issue type (DefaultWorkflow.typeRows) on the header project's choices, with the
-// workflow its entry names (null: not installed)
+// workflow its entry names (null: not installed) and the mode its run takes (kindWorkflow: a project
+// with a remote and no own choice runs remote, which typeRows' default entry does not say)
 function wfTypeRows() {
   if (typeof DefaultWorkflow === 'undefined') return [];
   const project = (state.projects || []).find((p) => p.id === window.CurrentProject?.get?.()) || null;
   const files = DefaultWorkflow.workflowFiles(state.workflows);
+  const runMode = (type) => DefaultWorkflow.kindWorkflow(project, project?.manifest, DefaultWorkflow.kindOfType(type), files).inputs?.mode;
   return DefaultWorkflow.typeRows(project, project?.manifest, files)
-    .map((row) => ({ ...row, workflow: wfByFile(DefaultWorkflow.installedFile(row.name, files)) || null }));
+    .map((row) => ({ ...row, runMode: runMode(row.type), workflow: wfByFile(DefaultWorkflow.installedFile(row.name, files)) || null }));
 }
-// #289: the Code & Build filter (the idiom of Project Settings' type table, #291)
+// #289: the Code & Build filter (the idiom of Project Settings' type table, #291), with one difference:
+// Adjusted is any choice that is not the bundled default (the project's or its repository manifest's,
+// source !== 'default'), as the card's two-state badge says; Settings' Adjusted is the project's alone
 const typeShownBy = (filter, row) => (filter === 'adjusted' ? row.source !== 'default' : filter === 'missing' ? !row.installed : true);
 
 function wfMatches(w, q) {
@@ -195,13 +200,13 @@ function renderWorkflowDefinitions() {
   const workflows = pipesOnly ? [] : [...state.workflows, ...wfDefs.repository].filter((w) => !awaits(w) && wfMatches(w, q));
   const pipelines = wfDefs.pipelines.filter((p) => pipeMatches(p, q));
   const yours = (w) => w.origin === 'custom' || w.origin === 'repository';
-  // #289: the issue types' cards lead Code & Build; the workflows they show are not listed again there
+  // #289: the issue types' cards lead Code & Build; the workflows they show keep their full card below
+  // (its actions, steps, badges and warnings; showWorkflowDefinition and a pipeline stage reach it)
   const rows = pipesOnly ? [] : wfTypeRows();
-  const typed = new Set(rows.flatMap((r) => [r.runs, r.workflow?.file]).filter(Boolean));
   const types = rows.filter((r) => !q || r.type.includes(q) || wfMatches(r.workflow || { name: r.name }, q));
   const inGroup = (key) => ({
     // bundled workflows first, then yours and the repositories', each by name
-    workflows: workflows.filter((w) => wfGroupOf(w) === key && !(key === 'code-build' && w.origin !== 'repository' && typed.has(w.file)))
+    workflows: workflows.filter((w) => wfGroupOf(w) === key)
       .sort((a, b) => yours(a) - yours(b) || byName(a, b)),
     pipelines: pipelines.filter((p) => pipeGroup(p) === key),
     types: key === 'code-build' ? types : [],
@@ -311,18 +316,18 @@ function typeCard(row) {
             <span class="badge mono wf-type-chip" data-testid="workflow-type-chip" title="${esc(chipTip)}">${esc(row.type)}</span>
             <span class="badge${adjusted ? ' cat-build' : ''}" data-testid="workflow-type-badge">${esc(t(adjusted ? 'workflows.type_badge_adjusted' : 'workflows.type_badge_default'))}</span>
           </div>
-          <h3 title="${esc(w?.file || name)}">${esc(name)}</h3>
+          <h3 title="${esc(w?.file || name)}">${w ? `<button type="button" class="link-btn" data-goto="${esc(w.file)}" title="${esc(t('workflows.type_card_goto_tip'))}">${esc(name)}</button>` : esc(name)}</h3>
           <p class="muted small wf-type-desc" title="${esc(proof)}">${esc(w?.description || proof)}</p>
           <div class="wf-tags">${steps ? `<span class="badge">${t('workflows.steps_count', { count: steps })}</span>` : ''}${mode ? `<span class="pill pill-idle">${esc(mode)}</span>` : ''}${row.installed ? '' : `<span class="badge warn">${esc(t('workflows.type_not_installed'))}</span>`}</div>
         </article>`;
 }
 
-// #289: a type's mode as Project Settings words it (#291): docs and ci fixed, else the entry's or the
-// workflow's local / remote default; '' when the workflow has no such mode
+// #289: a type's mode as Project Settings words it (#291): docs and ci fixed, else the mode its run
+// takes (kindWorkflow, wfTypeRows) or the workflow's local / remote default; '' when the workflow has no such mode
 function typeMode(row, w) {
   if (row.type === 'docs' || row.type === 'ci') return t(`project.settings_types_mode_${row.type}`);
   const def = w?.inputs?.mode;
-  const mode = row.inputs?.mode || def?.default;
+  const mode = row.runMode || row.inputs?.mode || def?.default;
   return ['local', 'remote'].includes(mode) && def?.enum?.includes(mode) ? t(`project.settings_types_mode_${mode}`) : '';
 }
 
@@ -384,7 +389,7 @@ function workflowCard(w) {
         <label class="wf-show-start small" title="${t('workflows.off_start_does_not_offer_it')}"><label class="switch"><input type="checkbox" data-show-start data-testid="workflow-show-in-start" aria-label="${t('workflows.show_in_start_name', { name: esc(w.name) })}" ${shown ? 'checked' : ''} /><span></span></label>${t('workflows.show_in_start')}</label>
         <span class="spacer"></span>
         ${download}
-        <button class="btn ghost sm" data-builder ${w.error ? 'disabled' : ''} title="${esc(builderTip)}">${t('workflows.open_in_builder')}</button>
+        <button class="btn ghost sm" data-builder data-testid="workflow-open-builder" ${w.error ? 'disabled' : ''} title="${esc(builderTip)}">${t('workflows.open_in_builder')}</button>
         <button class="btn primary sm" data-run ${w.error ? 'disabled' : ''}>${t('workflows.run')}</button>`;
   }
 
