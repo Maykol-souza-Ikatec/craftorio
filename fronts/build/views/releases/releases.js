@@ -651,7 +651,7 @@
     map: (arg) => showMap(arg),
     'open-roadmap': () => showView('roadmap'),
     // #285: the ci workflow applies the rc-stable template through a PR; the flow setting follows after merge
-    'flow-switch': () => window.openDrawer?.({ project: projectOf(), workflow: 'ci.yaml', inputs: { template: 'rc-stable' } }),
+    'flow-switch': () => openDrawer({ project: projectOf(), workflow: 'ci.yaml', inputs: { template: 'rc-stable' } }),
   };
 
   async function runAction(name, arg) {

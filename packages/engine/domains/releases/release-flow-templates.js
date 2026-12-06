@@ -268,9 +268,9 @@ function projectAfterFlowSwitch(project, flow) {
 }
 
 module.exports = {
-  RELEASE_FLOWS,
   applyReleaseFlowTemplate,
   projectAfterFlowSwitch,
+  RELEASE_FLOWS,
   releaseFlowSwitchRun,
   templateFiles,
   templateText,

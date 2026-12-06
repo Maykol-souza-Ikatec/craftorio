@@ -327,11 +327,11 @@ function buildOverview({ list, project = null, roadmap = null, code = {}, now = 
 }
 
 module.exports = {
-  FLOW_OF,
   buildOverview,
   bumpVersion,
   codeStatsOf,
   durationText,
+  FLOW_OF,
   flowOf,
   issueFacts,
   readCodeBetweenTags,

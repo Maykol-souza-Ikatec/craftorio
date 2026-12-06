@@ -151,6 +151,7 @@ const EXCEPTIONS = [
   { from: 'packages/engine/engine/run/sessions.js', to: 'packages/engine/domains/usage/usage.js', reason: 'totalTokens of the usage module counts a session\'s tokens' },
   { from: 'packages/engine/engine/run/setup.js', to: 'packages/engine/domains/agents/skills.js', reason: 'a run leaves out the agents\' skills that no longer exist (resolveSkill)' },
   { from: 'packages/engine/engine/run/supervision.js', to: 'packages/engine/domains/supervisor/supervisor.js', reason: 'the engine calls the AI supervisor when a step fails; supervisor.js uses the engine\'s providers' },
+  { from: 'packages/engine/engine/run/templates.js', to: 'packages/engine/domains/releases/release-flow-templates.js', reason: 'the release_flow_template filter (#285) shows ci.yaml\'s change step the files and secrets of a release-flow template, the same files the Releases screen\'s flow switch applies' },
   { from: 'packages/engine/engine/run/templates.js', to: 'packages/engine/domains/security/dependency-guard.js', reason: 'the dependency_findings, dependency_review and dependency_lines filters (#166) word a dependency_check\'s output for the developer, the reviewer and the gate with the guard\'s lines' },
   { from: 'packages/engine/engine/run/turns.js', to: 'packages/engine/domains/usage/usage.js', reason: 'sessionCost of the usage module prices each turn' },
   { from: 'packages/engine/engine/workflow.js', to: 'packages/engine/domains/agents/skills.js', reason: 'the templates\' skill_dir(name) resolves a skill\'s folder (workspace first, then bundled)' },

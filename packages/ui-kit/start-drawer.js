@@ -29,6 +29,7 @@ const drawerChoice = () => (state.pipeline ? `${PIPE}${state.pipeline.file}` : s
 // Right drawer: start workflow
 // `inputs` prefills fields of the picked workflow (e.g. the Backlog's New issue sets git_platform).
 // `pipeline`: a saved pipeline's file to start (Workflows › Definitions' Run pipeline).
+/** @param {{ category?: string | null, workflow?: string | null, project?: string | null, inputs?: Record<string, unknown> | null, pipeline?: string | null }} [opts] */
 async function openDrawer({ category = null, workflow = null, project = null, inputs = null, pipeline = null } = {}) {
   state.category = category;
   state.pendingProject = project;
