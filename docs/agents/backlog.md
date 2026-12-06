@@ -91,3 +91,10 @@ Read this when planning new work, to avoid redoing a discussion. Ideas the owner
   rule_check, check_environment, rule_check, check_failed, develop reads Develop rounds [1, 2, 3]
   instead of staying in round 1 (the removed ai-development heroes kept them in Develop). The `todo`
   test in `packages/engine/test/run-progress.test.js` waits for the fix.
+- A new documents repository created by Craftorio (#304 follow-up, not filed yet; the owner chose a
+  follow-up issue): the wizard offers Another repository › A new one (public, or private locked down
+  like craftorio-docs), but `projects:update` refuses `{ docs: { mode: 'new' } }` with instructions
+  (`packages/engine/domains/project/projects.js`, `cleanDocs`). Left to define: what the lockdown is
+  (branch protection, who may push, visibility), creating it with `gh`/`glab repo create` from
+  `machineRemote` (`service/areas/project-onboarding.js`), registering it as a project and saving
+  `{ mode: 'repo', project }`; a visible failure when the CLI is not signed in or in simulation.
