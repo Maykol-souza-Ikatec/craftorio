@@ -207,7 +207,9 @@
       while (start < end && !rows[start - 1].trim()) start += 1;
       const block = g.DocModel.sections(md).flatMap((/** @type {any} */ x) => x.blocks).find((/** @type {any} */ b) => b.start <= start && start <= b.end);
       if (block) end = Math.min(end, block.end);
-      o.selection = { file: o.data.source.file, src: `${start}-${end}`, text: rows.slice(start - 1, end).join('\n'), title: shown[at]?.title || s.title };
+      const text = rows.slice(start - 1, end).join('\n');
+      // a change that emptied its section leaves no passage: no selection rather than an empty one (the drawer still opens)
+      o.selection = text.trim() ? { file: o.data.source.file, src: `${start}-${end}`, text, title: shown[at]?.title || s.title } : null;
       ctx.renderChip();
       ctx.setDrawer(true);
       docs.chat?.refresh?.();

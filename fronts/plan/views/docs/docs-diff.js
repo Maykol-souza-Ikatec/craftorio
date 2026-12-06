@@ -92,7 +92,9 @@
     .replace(/\*([^*\s][^*]*?)\*/g, '$1')
     .replace(/(^|[^\w])_([^_\s][^_]*?)_(?=[^\w]|$)/g, '$1$2')
     .replace(/`([^`]*)`/g, '$1');
-  const cells = (row) => row.trim().replace(/^\||\|$/g, '').split('|').map((c) => inline(c.trim())).join('   ');
+  // an escaped pipe (\|) is the cell's text, not a column: split on the unescaped ones, then unescape
+  const cells = (row) => row.trim().replace(/^\|/, '').replace(/(^|[^\\])\|$/, '$1').split(/(?<!\\)\|/)
+    .map((c) => inline(c.trim().replace(/\\\|/g, '|'))).join('   ');
   function plain(md) {
     const out = [];
     let code = false;
