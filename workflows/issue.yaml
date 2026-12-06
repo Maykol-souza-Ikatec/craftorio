@@ -88,8 +88,9 @@ inputs:
     label_key: workflow_texts.sdlc_record_docs_folder_label
     help_key: workflow_texts.sdlc_record_docs_folder_desc
     type: string
-    default: docs/work
-    description: The folder of the work items, relative to the documents repository (docs/work by default).
+    # #303 empty reads as docs/work (no default: list_workflows stays under the supervisor's MAX_CHARS)
+    default: ""
+    description: The folder of the work items, relative to the documents repository; empty, docs/work.
   project_path:
     label: "Project folder"
     type: string

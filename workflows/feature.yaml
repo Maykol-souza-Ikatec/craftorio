@@ -191,16 +191,20 @@ inputs:
     label: "Documents repository"
     label_key: workflow_texts.sdlc_record_docs_repo_label
     help_key: workflow_texts.sdlc_record_docs_repo_desc
+    group: Project
     type: string
     default: ""
     description: A separate documents repository (absolute folder), set from the project's settings; empty, the project's own repository.
+  # #303 empty reads as docs/work everywhere (docs-location.js, the mockups filter): no default here, so
+  # list_workflows stays under the supervisor's MAX_CHARS
   docs_folder:
     label: "Documents folder"
     label_key: workflow_texts.sdlc_record_docs_folder_label
     help_key: workflow_texts.sdlc_record_docs_folder_desc
+    group: Project
     type: string
-    default: docs/work
-    description: The folder of the work items, relative to the documents repository (docs/work by default).
+    default: ""
+    description: The folder of the work items, relative to the documents repository; empty, docs/work.
   repo_path:
     label: "Repository"
     type: string
