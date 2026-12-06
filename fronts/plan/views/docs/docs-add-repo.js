@@ -16,8 +16,8 @@
   // a GitHub owner/name becomes its clone URL, a git URL stays as written: the engine's own rule (OnboardingModel)
   const cloneUrlOf = (repo) => window.OnboardingModel.repoCloneUrl(repo);
 
-  // the notice for docs:location's answer, with why the last Add failed
-  // the notice, '' when the project's documents are not missing; #319 the New item composer (#docs-new-item) hides while they are
+  // the notice for docs:location's answer, with why the last Add failed, '' when the project's documents are not
+  // missing; #319 the New item composer (#docs-new-item) hides while they are
   function notice(projectId, location, projectName) {
     const missing = !!(projectId && location?.missing);
     document.querySelector('#docs-new-item')?.classList.toggle('hidden', missing);

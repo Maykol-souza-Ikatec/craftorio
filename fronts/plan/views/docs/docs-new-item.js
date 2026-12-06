@@ -47,7 +47,7 @@
 
   function ideaHtml() {
     const start = (doc) => `
-            <button type="button" role="radio" class="docs-new-start-choice${c.start === doc ? ' active' : ''}" aria-checked="${c.start === doc}" data-docs-start="${doc}">${word(doc)}<small>${t(`docs.start_${doc}_note`)}</small></button>`;
+            <button type="button" role="radio" class="docs-new-start-choice${c.start === doc ? ' active' : ''}" aria-checked="${c.start === doc}" data-testid="docs-new-start-${doc}" data-docs-start="${doc}">${word(doc)}<small>${t(`docs.start_${doc}_note`)}</small></button>`;
     return `
         <div class="docs-new-head">
           <h2 id="docs-new-heading">${t('docs.new_what_is_the_idea')}</h2>

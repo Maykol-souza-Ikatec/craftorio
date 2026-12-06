@@ -44,70 +44,46 @@ test('#648 the New item panel\'s "Several writers" option can be turned on (no l
   assert.equal(/\sdisabled(\s|=|\/|>)/.test(tag), false, `the option is still disabled: ${tag}`);
 });
 
-// ---- the writers count (2 to 5) and the run's `writers` input ----------------------------------------
+// ---- "Several writers" (#319: a toggle in the New item composer, three writers) and the run's `writers` input ----
 
-const BOX = '#docs-new-panel [data-testid="docs-new-writers"]';
-const COUNT = '#docs-new-writers-count';
-const COUNT_ROW = '#docs-new-panel [data-docs-writers-count]';
 const plain = (v) => JSON.parse(JSON.stringify(v ?? null)); // a page object as a plain one
+const writersOn = (app) => app.el('#docs-new-writers').getAttribute('aria-pressed') === 'true';
 
-// fills the New item panel and submits it (the panel's Start)
-async function startNewItem(app, title, { writers = null, count = null } = {}) {
-  app.run('DocsPanels.newItemWriters(false)'); // the panel as it opens
-  app.el('#docs-new-title').value = title;
-  app.el('#docs-new-starts').value = 'intent';
-  if (writers !== null) app.el(BOX).checked = writers;
-  if (count !== null) app.el(COUNT).value = count;
-  app.run('DocsPanels.newItemWriters()'); // the box's change
-  await app.el('#docs-new-form').onsubmit({ preventDefault() {} });
+// #319 the New item composer: the idea typed (the title is suggested from it), "Several writers" toggled, then
+// its start button (the helper of renderer-base-started-toast-805.test.js)
+async function startNewItem(app, idea, { writers = false } = {}) {
+  const box = app.el('#docs-new-idea');
+  box.value = idea;
+  box.dataset.testid = 'docs-new-idea';
+  for (const fn of app.el('#docs-new-item').listeners.input || []) await fn({ type: 'input', target: box });
+  if (writers) await app.click('#docs-new-writers', { within: ['#docs-new-item'] });
+  await app.click('#docs-new-start', { dataset: { testid: 'docs-new-start' }, within: ['#docs-new-item'] });
   await app.settle(20);
 }
 
-test('#648 the writers count shows only while "Several writers" is on, three by default', async () => {
+test('#648 "Several writers" is off by default and the toggle turns it on and off again', async () => {
   const app = await docsApp();
-  assert.equal(app.run('DocsPanels.newItemWriters(false)'), null, 'off: no writers input');
-  assert.equal(app.el(COUNT_ROW).classList.contains('hidden'), true);
-  app.el(BOX).checked = true;
-  assert.equal(app.run('DocsPanels.newItemWriters()'), '3');
-  assert.equal(app.el(COUNT_ROW).classList.contains('hidden'), false);
+  assert.equal(writersOn(app), false);
+  await app.click('#docs-new-writers', { within: ['#docs-new-item'] });
+  assert.equal(writersOn(app), true);
+  await app.click('#docs-new-writers', { within: ['#docs-new-item'] });
+  assert.equal(writersOn(app), false);
 });
 
-test('#648 the writers count is 2 to 5; another value falls back to three', async () => {
+test('#648 a new item with "Several writers" on starts write-doc with three writers as its writers input', async () => {
   const app = await docsApp();
-  app.el(BOX).checked = true;
-  for (const n of ['2', '3', '4', '5']) {
-    app.el(COUNT).value = n;
-    assert.equal(app.run('DocsPanels.newItemWriters()'), n);
-  }
-  for (const n of ['1', '6', '']) {
-    app.el(COUNT).value = n;
-    assert.equal(app.run('DocsPanels.newItemWriters()'), '3', `count ${JSON.stringify(n)}`);
-  }
-});
-
-test('#648 turning "Several writers" off puts the count back to three', async () => {
-  const app = await docsApp();
-  app.el(BOX).checked = true;
-  app.el(COUNT).value = '5';
-  assert.equal(app.run('DocsPanels.newItemWriters(false)'), null);
-  assert.equal(app.el(BOX).checked, false);
-  assert.equal(app.el(COUNT).value, '3');
-});
-
-test('#648 a new item with "Several writers" on starts write-doc with the chosen count as its writers input', async () => {
-  const app = await docsApp();
-  await startNewItem(app, 'Export runs as CSV', { writers: true, count: '4' });
+  await startNewItem(app, 'Export runs as CSV', { writers: true });
   const starts = app.callsTo('startRun');
   assert.equal(starts.length, 1);
   assert.equal(starts[0][0].file, 'write-doc.yaml');
   // #182: a new item's folder starts with its creation date (YYYY-MM-DD-<name>)
   assert.match(starts[0][0].inputs.item, /^\d{4}-\d{2}-\d{2}-export-runs-as-csv$/);
-  assert.equal(starts[0][0].inputs.writers, '4');
+  assert.equal(starts[0][0].inputs.writers, '3');
 });
 
 test('#648 a new item with "Several writers" off sends no writers input (the workflow\'s one writer)', async () => {
   const app = await docsApp();
-  await startNewItem(app, 'Export runs as CSV', { writers: false, count: '5' });
+  await startNewItem(app, 'Export runs as CSV');
   const starts = app.callsTo('startRun');
   assert.equal(starts.length, 1);
   assert.equal('writers' in starts[0][0].inputs, false, JSON.stringify(plain(starts[0][0].inputs)));
@@ -141,14 +117,14 @@ test('#648 kept work, the owner keeps it: no new run, no editor, writeDocForCard
   assert.equal(app.callsTo('readDoc').length, 0, 'no editor opened');
 });
 
-test('#648 kept work on a new item: from scratch keeps the writers count in the confirmed run', async () => {
+test('#648 kept work on a new item: from scratch keeps "Several writers" in the confirmed run', async () => {
   const app = await docsApp({ answers: [KEPT, { runId: 'r11' }] });
   app.run("window.keptWorkDialog = async () => 'scratch';");
-  await startNewItem(app, 'Export runs as CSV', { writers: true, count: '2' });
+  await startNewItem(app, 'Export runs as CSV', { writers: true });
   const starts = app.callsTo('startRun').map(([req]) => plain(req));
   assert.equal(starts.length, 2);
   assert.equal(starts[1].confirmed, true);
-  assert.equal(starts[1].inputs.writers, '2');
+  assert.equal(starts[1].inputs.writers, '3');
 });
 
 // ---- Enrich on a Backlog issue (views/backlog/backlog.js enrichIssue → writeDocForCard) ---------------

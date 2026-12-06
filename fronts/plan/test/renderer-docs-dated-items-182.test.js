@@ -2,14 +2,14 @@
 // its folder under docs/work/, is `YYYY-MM-DD-<name>` with its creation day. Acceptance tests written
 // before the code: the real page in the renderer harness (packages/ui-kit/test/renderer-app-harness.js)
 // with a fake window.api. The contract assumed here:
-// - each item row ([data-testid="docs-item"], data-item = the dated id) shows the item's name without
+// - each item card ([data-testid="docs-item-card"] since #319, data-item = the dated id) shows the item's name without
 //   the date (the title when the item has one, else the name: 'modular-monolith', never
 //   '2026-11-29-modular-monolith' as text) and its date formatted in the interface language
 //   (pt-BR: 29/11/2026). The screen derives both from the dated id: the fake list gives only `item`;
 // - a sort control, NEW: a button id="docs-sort-date" data-testid="docs-sort-date" data-docs-sort="date";
 //   clicking it (its own onclick, or a click delegated from #docs-list-area, #docs-list or the document)
 //   orders the items by date, NEWEST FIRST (the list comes from docs:list sorted by id, oldest first);
-// - New item: the write-doc run starts with inputs.item = '<today, local>-<name from the title>'.
+// - New item (#319 the composer: the idea, its suggested title): the write-doc run starts with inputs.item = '<today, local>-<name from the title>'.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loadApp, text } = require('@craftorio/ui-kit/test/renderer-app-harness');
@@ -47,7 +47,7 @@ async function documents({ lang = 'en', items = ITEMS, api = {} } = {}) {
 const listHtml = (app) => String(app.el('#docs-list').innerHTML || '');
 // the list's rows, each its id and its text, in the order drawn
 function rows(app) {
-  return listHtml(app).split('data-testid="docs-item"').slice(1).map((chunk) => ({
+  return listHtml(app).split('data-testid="docs-item-card"').slice(1).map((chunk) => ({
     item: (/data-item="([^"]*)"/.exec(chunk) || [])[1] || '',
     text: text(`<x ${chunk}`).replace(/<[^>]*$/, '').trim(), // the next row's opening tag cut off
   }));
@@ -99,10 +99,12 @@ test('#182 sorting by date puts the newest item first', async () => {
 test('#182 a new item starts its write-doc run with a dated item: today (local) and the title\'s name', async () => {
   const app = await documents({ items: [] });
   const before = localDay();
-  app.run('DocsPanels.newItemWriters(false)');
-  app.el('#docs-new-title').value = 'Export runs as CSV';
-  app.el('#docs-new-starts').value = 'intent';
-  await app.el('#docs-new-form').onsubmit({ preventDefault() {} });
+  // #319 the New item composer: the idea typed (the title is suggested from it), then its start button
+  const idea = app.el('#docs-new-idea');
+  idea.value = 'Export runs as CSV';
+  idea.dataset.testid = 'docs-new-idea';
+  for (const fn of app.el('#docs-new-item').listeners.input || []) await fn({ type: 'input', target: idea });
+  await app.click('#docs-new-start', { dataset: { testid: 'docs-new-start' }, within: ['#docs-new-item'] });
   await app.settle(20);
   const after = localDay();
   const starts = app.callsTo('startRun');

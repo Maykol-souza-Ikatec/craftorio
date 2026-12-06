@@ -1,8 +1,8 @@
 // #671 the Documents screens (fronts/plan/views/docs/docs.js, #647) match the spec's mockups
 // (docs/work/write-doc/images/mock-1..5.jpg and living-doc.jpg). The real page in the renderer harness
 // (packages/ui-kit/test/renderer-app-harness.js) with a fake window.api; the contract is the testids and
-// the English texts of the mockups: the list rows (SDLC stage chain, status pill), the New item side
-// panel, the editor (stepper, title bar, contents, toolbar, reader anchors, writer panel), the changes
+// the English texts of the mockups: the item cards (stage track, state badge) and the New item composer
+// (#319), the editor (stepper, title bar, contents, toolbar, reader anchors, writer panel), the changes
 // by request, the review with anchored notes and the sign-off gate. The #647 behaviour is unchanged.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -120,51 +120,49 @@ function elementsWith(html, mark) {
 }
 const fragment = (html, id) => fragments(html, id)[0] || '';
 const has = (html, id) => html.includes(`data-testid="${id}"`);
-const row = (app, item) => fragments(allMarkup(app), 'docs-item').find((f) => f.includes(`data-item="${item}"`)) || '';
+const row = (app, item) => fragments(allMarkup(app), 'docs-item-card').find((f) => f.includes(`data-item="${item}"`)) || '';
+// a card's track as `stage=status`, in order (#319)
+const track = (card) => [...card.matchAll(/data-stage="(\w+)" data-status="(\w+)"/g)].map((m) => `${m[1]}=${m[2]}`).join(' ');
 
-// ---- mock-1: Documents and New item ----------------------------------------------------------------
-test('#671 the Documents page says what documents are and where approved ones are committed', async () => {
+// ---- mock-1: Documents and New item (#319: the frozen mockup documentos-proposta@2026-12-06) ----------------
+test('#671 the Documents page says what an item goes through and where the documents live', async () => {
   const app = await editorApp();
-  assert.equal(text(allMarkup(app)).includes('Proposals, RFCs and PRDs you write with the agents and review here. Approved documents are committed to the project under docs/work/.'), true);
+  assert.equal(text(allMarkup(app)).includes('Each item goes from the idea to the release: intent, spec, plan, build and release. You approve each stage; the documents live in docs/work/.'), true);
 });
 
-test('#671 the list row shows its SDLC stages with the done ones checked', async () => {
+test('#671 the item card shows its stage track with the done stages done and the next one waiting', async () => {
   const app = await editorApp();
-  const writeDoc = fragment(row(app, 'write-doc'), 'docs-item-stages');
-  const offline = fragment(row(app, 'offline-mode'), 'docs-item-stages');
-  assert.equal(writeDoc !== '', true, 'the write-doc row has no docs-item-stages');
-  assert.match(text(writeDoc), /^Plan\s*✓\s*·\s*Design$/);
-  assert.match(text(offline), /^Plan$/);
+  assert.equal(track(row(app, 'write-doc')), 'intent=done spec=waiting plan=pending build=pending shipped=pending');
+  assert.equal(track(row(app, 'offline-mode')), 'intent=waiting spec=pending plan=pending build=pending shipped=pending');
 });
 
-test('#671 the list row shows the pill of its latest document with its state', async () => {
+test('#671 the item card shows a badge with its state in words', async () => {
   const app = await editorApp();
-  assert.match(text(fragment(row(app, 'write-doc'), 'docs-item-pill')), /spec\.md\s*·\s*draft/);
-  assert.match(text(fragment(row(app, 'offline-mode'), 'docs-item-pill')), /intent\.md\s*·\s*draft/);
+  assert.match(text(fragment(row(app, 'write-doc'), 'docs-item-badge')), /Draft ready/);
+  assert.match(text(fragment(row(app, 'offline-mode'), 'docs-item-badge')), /Draft ready/);
 });
 
-test('#671 the list row of a document a writer run is editing shows the editing pill', async () => {
-  const app = await editorApp({ listDocItems: async () => [{ ...ITEMS[0], runId: 'r1', runDoc: 'spec' }] });
-  assert.match(text(fragment(row(app, 'write-doc'), 'docs-item-pill')), /editing/);
+test('#671 the item card of a document a writer run is writing says it is being written', async () => {
+  const app = await editorApp({ listDocItems: async () => [{ ...ITEMS[0], runId: 'r1', runDoc: 'spec', runStatus: 'running', runStep: 'draft' }] });
+  const card = row(app, 'write-doc');
+  assert.match(track(card), /spec=running/);
+  assert.notEqual(text(fragment(card, 'docs-item-badge')), '');
 });
 
-test('#671 New item is a side panel with starts with, what it is about, screens, several writers, estimate and Start', async () => {
+test('#671 New item is a composer with the idea, where to start, a reference screen, several writers, the estimate and its start', async () => {
   const app = await editorApp();
   const html = allMarkup(app);
   const t = text(html);
-  assert.equal(has(html, 'docs-new-panel'), true, 'no docs-new-panel');
-  assert.equal(text(fragment(html, 'docs-new-panel')).includes('New item'), true, 'the panel has no New item heading');
-  for (const id of ['docs-new-starts-with', 'docs-new-item-title', 'docs-new-screens', 'docs-new-screen-add', 'docs-new-writers', 'docs-new-estimate', 'docs-new-item-start']) {
+  assert.equal(has(html, 'docs-new-panel'), false, 'the old side panel is gone');
+  for (const id of ['docs-new-item', 'docs-new-idea', 'docs-new-title', 'docs-new-folder', 'docs-new-start-intent', 'docs-new-screen-add', 'docs-new-writers', 'docs-new-estimate', 'docs-new-start']) {
     assert.equal(has(html, id), true, `no ${id}`);
   }
-  const firstOption = /<option[^>]*>([\s\S]*?)<\/option>/.exec(fragment(html, 'docs-new-starts-with'))?.[1] || '';
-  assert.equal(text(firstOption), 'intent.md (Plan)');
-  for (const s of ['Starts with', 'What it is about', 'Screens to capture first', 'Several writers', 'Up to five models draft it; the best is merged (AI Arena).']) {
+  for (const s of ['What is the idea?', 'Where to start', 'Several writers']) {
     assert.equal(t.includes(s), true, `no "${s}"`);
   }
-  assert.equal(text(fragment(html, 'docs-new-screen-add')), '+ add');
+  assert.equal(text(fragment(html, 'docs-new-screen-add')), '+ Reference screen');
   assert.match(text(fragment(html, 'docs-new-estimate')), /est\. \$/);
-  assert.equal(text(fragment(html, 'docs-new-item-start')), 'Start');
+  assert.equal(text(fragment(html, 'docs-new-start')), 'Write the intent');
 });
 
 // ---- living-doc.jpg + mock-2: the editor ----------------------------------------------------------
