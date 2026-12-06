@@ -7943,7 +7943,7 @@
   "settings.execution.copy": "Copy",
   "settings.execution.copy_label": "Copy the craftorio-ctl path",
   "settings.execution.developer": "Developer mode",
-  "settings.execution.developer_help": "Shows the screens that are not finished yet (Inbox, Discovery, Documents, Findings, Errors) in the sidebar, each with a LAB badge. Off: they are hidden.",
+  "settings.execution.developer_help": "Shows the screens that are not finished yet (Inbox, Discovery, Findings, Errors) in the sidebar, each with a LAB badge. Off: they are hidden.",
   "settings.execution.developer_lab_hidden": "{screen} is not finished yet: turn on Developer mode in Settings › Advanced to open it.",
   "settings.execution.developer_lab_screen": "Lab screen",
   "settings.execution.keep_awake": "Keep awake",

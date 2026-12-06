@@ -7943,7 +7943,7 @@
   "settings.execution.copy": "Copiar",
   "settings.execution.copy_label": "Copiar o caminho do craftorio-ctl",
   "settings.execution.developer": "Modo desenvolvedor",
-  "settings.execution.developer_help": "Mostra no menu as telas que ainda não estão prontas (Caixa de entrada, Discovery, Documentos, Achados, Erros), cada uma com o selo LAB. Desligado: elas ficam escondidas.",
+  "settings.execution.developer_help": "Mostra no menu as telas que ainda não estão prontas (Caixa de entrada, Discovery, Achados, Erros), cada uma com o selo LAB. Desligado: elas ficam escondidas.",
   "settings.execution.developer_lab_hidden": "{screen} ainda não está pronta: ligue o Modo desenvolvedor em Configurações › Avançado para abrir.",
   "settings.execution.developer_lab_screen": "Tela lab",
   "settings.execution.keep_awake": "Manter acordado",

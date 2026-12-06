@@ -16,65 +16,11 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loadApp, navEntries } = require('./renderer-app-harness');
+const { hasLabBadge, labBadged, navButtons, page, shownCount } = require('./sidebar-nav-helpers');
 
 const LAB = ['inbox', 'discovery', 'errors']; // #351: Documents (docs) left the lab
 const NON_LAB = ['backlog', 'agents', 'settings', 'dashboard'];
-const clone = (x) => JSON.parse(JSON.stringify(x));
-const camel = (s) => s.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
-
-// the harness's querySelectorAll answers []: this one finds the page's created elements by the last
-// compound of a selector (#id, .class, tag, [data-x], [data-x="v"]; pseudo-classes ignored)
-function simpleMatch(el, sel) {
-  return String(sel).split(',').some((part) => {
-    const last = part.trim().split(/\s+|>/).filter(Boolean).pop() || '';
-    const compound = last.replace(/:[\w-]+(\([^)]*\))?/g, '');
-    if (!compound) return false;
-    const m = /^([a-zA-Z][\w-]*|\*)?(.*)$/.exec(compound);
-    if (m[1] && m[1] !== '*' && el.tagName !== m[1].toUpperCase()) return false;
-    for (const t of m[2].matchAll(/([#.])([\w-]+)|\[([\w-]+)(?:="([^"]*)")?\]/g)) {
-      if (t[1] === '#') { if (el.id !== t[2]) return false; continue; }
-      if (t[1] === '.') { if (!el.classList.contains(t[2])) return false; continue; }
-      const name = t[3];
-      const dataKey = name.startsWith('data-') ? camel(name.slice(5)) : null;
-      const v = dataKey && dataKey in el.dataset ? el.dataset[dataKey] : el.attrs[name];
-      if (v === undefined) return false;
-      if (t[4] !== undefined && String(v) !== t[4]) return false;
-    }
-    return true;
-  });
-}
-
-// The page on a workspace with these settings (setSettings merges like the engine), its
-// querySelectorAll able to find the sidebar's buttons, booted
-async function page({ settings = {}, appInfo = {} } = {}) {
-  let saved = { setupDone: true, ...clone(settings) };
-  const app = loadApp({
-    api: {
-      appInfo: async () => ({ simulationOnly: false, ...appInfo }),
-      getSettings: async () => clone(saved),
-      setSettings: async (patch) => { saved = { ...saved, ...clone(patch || {}) }; return clone(saved); },
-    },
-  });
-  const qsa = (sel) => app.created.filter((el) => el.isConnected !== false && simpleMatch(el, sel));
-  app.sandbox.document.querySelectorAll = qsa;
-  for (const el of [...app.created, ...app.elements.values()]) el.querySelectorAll = qsa;
-  await app.boot();
-  return app;
-}
-
-const shown = (el) => !el.classList.contains('hidden') && el.hidden !== true && !('hidden' in el.attrs)
-  && el.isConnected !== false && el.style.display !== 'none';
-const navButtons = (app, view) => app.created.filter((el) => el.classList.contains('nav-item') && el.dataset.view === view);
 const findingsButtons = (app) => app.created.filter((el) => el.dataset.testid === 'findings-button');
-const shownCount = (els) => els.filter(shown).length;
-// a LAB badge inside the button: in its markup or as an appended element
-function hasLabBadge(el) {
-  const html = String(el.innerHTML || '');
-  if (/class="[^"]*\bnav-badge\b[^"]*\bnav-lab\b|class="[^"]*\bnav-lab\b[^"]*\bnav-badge\b/.test(html)) return true;
-  if (el.classList?.contains('nav-badge') && el.classList.contains('nav-lab')) return true;
-  return (el.appended || []).some((c) => c && typeof c === 'object' && hasLabBadge(c));
-}
-const labBadged = (els) => els.filter(shown).some(hasLabBadge);
 
 test('#215 the lab views register their nav entry with lab: true; the other views do not', () => {
   const app = loadApp();
