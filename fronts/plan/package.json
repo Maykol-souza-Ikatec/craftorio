@@ -1,6 +1,6 @@
 {
   "name": "@craftorio/front-plan",
-  "version": "1.8.1",
+  "version": "1.9.0",
   "private": true,
   "description": "The Design & Plan front: the Inbox, Discovery and the ideation tools (AI Arena, Write & Review); its screens, their CSS, its features and its tests.",
   "license": "MIT",

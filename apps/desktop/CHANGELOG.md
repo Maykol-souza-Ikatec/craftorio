@@ -1,5 +1,27 @@
 # @craftorio/desktop
 
+## 1.9.0
+
+### Patch Changes
+
+- Updated dependencies [6fad88c]
+- Updated dependencies [3f50de3]
+- Updated dependencies [6507eda]
+- Updated dependencies [20d14d7]
+- Updated dependencies [4a6de3f]
+- Updated dependencies [5c1eeb4]
+- Updated dependencies [b917db4]
+- Updated dependencies [f88e17d]
+- Updated dependencies [df1d4e5]
+- Updated dependencies [6a100d9]
+- Updated dependencies [87a7cea]
+  - @craftorio/front-build@1.9.0
+  - @craftorio/ui-kit@1.9.0
+  - @craftorio/front-analyser@1.9.0
+  - @craftorio/front-plan@1.9.0
+  - @craftorio/web@1.9.0
+  - @craftorio/front-ai@1.9.0
+
 ## 1.8.1
 
 ### Patch Changes
