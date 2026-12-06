@@ -59,16 +59,19 @@ function withStatus(roadmap, runOf) {
 }
 
 /** Whether a run's events show a PR/MR merged by its action (`gh pr merge` / `glab mr merge`, exit 0), or by a
- * merge from the app that landed (#810: `pr.merge` merged; one that did not land never counts). */
-function mergedPullRequest(runDir) {
+ * merge from the app that landed (#810: `pr.merge` merged; one that did not land never counts). With `monitored`
+ * (#285), a merge done on the platform that the run's PR monitor saw (`pr.monitor` state merged) counts too. */
+function mergedPullRequest(runDir, { monitored = false } = {}) {
   let text;
   try { text = fs.readFileSync(path.join(runDir, 'events.jsonl'), 'utf8'); } catch { return false; }
   return text.split('\n').some((l) => {
     const fromApp = l.includes('"pr.merge"');
-    if (!fromApp && !l.includes('"action.executed"')) return false;
+    const seen = monitored && l.includes('"pr.monitor"');
+    if (!fromApp && !seen && !l.includes('"action.executed"')) return false;
     try {
       const ev = JSON.parse(l);
       if (ev.type === 'pr.merge') return ev.merged === true;
+      if (ev.type === 'pr.monitor') return monitored && ev.state === 'merged';
       return ev.exit_code === 0 && !ev.skipped && /\b(gh\s+pr|glab\s+mr)\s+merge\b/.test(ev.command || '');
     } catch { return false; }
   });

@@ -663,7 +663,8 @@ module.exports = (ctx) => {
     const flow = String(run?.inputs?.template || '');
     if (path.basename(String(run?.file || '')) !== CI_WORKFLOW || !flow || run.mock || !run.projectId || !ctx.ws) return;
     if (ev?.summary?.status !== 'success' || !RELEASE_FLOWS.includes(flow)) return;
-    if (!roadmaps.mergedPullRequest(path.join(ctx.ws.runs, idOf(run.runId)))) return;
+    // the release gate's merge action, or a merge by hand on the platform that the merge step's PR monitor saw
+    if (!roadmaps.mergedPullRequest(path.join(ctx.ws.runs, idOf(run.runId)), { monitored: true })) return;
     const id = idOf(run.projectId);
     const project = projects.readProject(ctx.ws.projects, id);
     projects.updateProject(ctx.ws.projects, id, { workflows: projectAfterFlowSwitch(project, flow).workflows });

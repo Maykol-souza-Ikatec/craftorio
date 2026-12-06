@@ -32,10 +32,14 @@
 // repository (<owner>/<name> or a git URL, kept as written), none for this one; `folder` relative to it
 // (docs/work by default). Read by domains/project/docs-location.js when the project's Settings have no `docs`.
 // A refused value is an error naming docs (and `docs` null), like the other keys' problems.
+// #285: an optional `release_flow: milestone | per-merge | train | rc-stable`, the release flow the repository's
+// pipeline runs (the ci workflow's release-flow templates write it). Present only when set: `release_flow`; another
+// value is an error naming it. A clone takes it as its release workflow's variant (projects.js, flowOf).
 
 const fs = require('fs');
 const path = require('path');
 const yaml = require('js-yaml');
+const { FLOW_OF } = require('../releases/release-overview');
 const { compareSemver } = require('../releases/semver');
 const { WORKFLOW_CATEGORIES } = require('../workflow/workflow-categories');
 const { DOCS_FOLDER } = require('../../engine/work-item');
@@ -289,6 +293,10 @@ function parseManifest(text, { appVersion } = {}) {
   out.productErrors = out.productErrors.map((e) => `${MANIFEST_FILE}: ${e}`);
   out.errors.push(...out.productErrors);
   out.docs = parseDocs(doc, out.errors);
+  if (doc.release_flow != null) {
+    if (Object.hasOwn(FLOW_OF, String(doc.release_flow))) out.release_flow = String(doc.release_flow);
+    else out.errors.push(`${MANIFEST_FILE}: release_flow must be one of ${Object.keys(FLOW_OF).join(', ')}.`);
+  }
   if (doc.workflows != null && !Array.isArray(doc.workflows)) {
     out.errors.push(`${MANIFEST_FILE}: workflows must be a list of { name, file?, category? }.`);
     return { ...out, workflows: [] };

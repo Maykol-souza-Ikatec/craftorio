@@ -19,7 +19,9 @@
 #   - pr_open, ci (fragments/pr-pipeline.yaml): the pull request, then its checks in the PR monitor (wait pr_checks);
 #     a red CI goes back to change with the job's log, at most inputs.max_ci_rounds times, then to ci_gate.
 #   - release_gate (you, never the supervisor): what changes in the release process before the merge. Approving it
-#     merges the pull request (gh pr merge / glab mr merge); merge (pr_monitor) ends the run on the merge.
+#     merges the pull request (gh pr merge / glab mr merge; refused by the platform: merge waits for yours); merge
+#     (pr_monitor) ends the run on the merge. Reject: your note (feedback) goes back to change. An untested CI (the
+#     repository's CI does not run on pull requests) stops at ci_gate, where you may go on without CI proof.
 #   - After the merge of a run with a template, the service records the project's new release flow
 #     (packages/engine/service/areas/releases.js afterFlowSwitch).
 # =============================================================================
@@ -73,6 +75,19 @@ inputs:
     type: integer
     default: 3
     description: "A red CI on the pull request goes back to the developer with the job's log at most this many times, then to you."
+  # #285: read by the pr-pipeline fragment's pr_open (its "Not tested on CI" line). Not a project setting: this
+  # workflow exists to prove the change on the pull request's CI, whatever the project's CI does today
+  ci:
+    label: "CI on pull requests"
+    label_key: workflow_texts.fix_ci_label
+    help_key: workflow_texts.fix_ci_desc
+    options_key: workflow_texts.fix_ci_opt
+    group: How it runs
+    type: string
+    enum: [pr+release]
+    default: pr+release
+    options: { "pr+release": "Runs on pull requests" }
+    description: "The run waits for the pull request's checks: a pipeline change is proven on the platform."
   git_platform:
     label: "Git platform"
     label_key: workflow_texts.fix_git_platform_label
@@ -164,7 +179,7 @@ agents:
       (GitHub Actions workflows, GitLab CI), the release tooling's configuration and the project's
       release settings on the run's branch, following the project's conventions. Never write a secret
       value into a file: refer to it by name and list it for the owner. Never write under docs/work/.
-      Never push. You run unattended: when something is ambiguous, record your assumption and go on.
+      Never push, except a fix the owner asks for on the waiting pull request. You run unattended: when something is ambiguous, record your assumption and go on.
       Commit messages are Conventional Commits (commit-message skill), unless the project keeps its own
       convention: this run's start with `{{ commit_prefix('ci') }}`, e.g.
       `{{ commit_prefix('ci') }}: publish a release candidate on every merge (#<n>)`.
@@ -209,8 +224,8 @@ steps:
       Remove them and commit.
       {% elif previous_step == 'release_gate' %}The owner refused the release-process change{% if steps.release_gate.output and steps.release_gate.output.feedback %}: {{ steps.release_gate.output.feedback }}{% endif %}.
       Change it as asked and commit.
-      {% elif previous_step in ['pr_open', 'merge'] %}The pull request needs a change: {{ steps.pr_open.output.detail if steps.pr_open.output else '' }}
-      Make it on the run's branch and commit.
+      {% elif previous_step == 'pr_open' %}The pull request conflicts with the base: {{ steps.pr_open.output.detail if steps.pr_open.output else '' }}
+      Rebase the run's branch on `{{ inputs.base_branch }}`, resolve it and commit.
       {% endif %}
       The pipeline files: `.github/workflows/*.yml` on GitHub, `.gitlab-ci.yml` on GitLab ({{ 'GitLab' if inputs.git_platform == 'gl' else 'GitHub' }} here),
       plus the release tooling's configuration (`.changeset/config.json`) and the project's release settings (`.craftorio/project.yaml`).
@@ -341,7 +356,8 @@ steps:
         goto: ci
       - when: "output.ci_status == 'success'"
         goto: release_gate
-      # a pipeline change must be proven by a run on the platform: untested is your decision
+      # a pipeline change must be proven by a run on the platform: untested is your decision (ci_gate: go on
+      # without CI proof to release_gate, or stop)
       - when: "output.ci_status == 'untested'"
         goto: ci_gate
       - when: "output.ci_status == 'failed' and output.failure_class == 'infra'"
@@ -352,16 +368,28 @@ steps:
         max_visits: "{{ inputs.max_ci_rounds }}"
         on_exhausted: ci_gate
 
+  # in the interface language, with the pr-pipeline's ci_failed texts (engine.ci_failed_*); an untested CI (the
+  # repository's CI does not run on pull requests) has its own text and lets you go on to release_gate without proof
   - id: ci_gate
     type: human_approval
     display: CI failed
+    approve_label: "{% if steps.ci.output and steps.ci.output.ci_status == 'untested' %}{{ 'Go on without CI proof' | translated('engine.ci_gate_untested_approve') }}{% endif %}"
     message: |
-      {% if steps.ci.output and steps.ci.output.pr_url %}CI on {{ steps.ci.output.pr_url }} did not pass (status: {{ steps.ci.output.ci_status }}){% if vars.ci_rounds %} after {{ vars.ci_rounds }} developer round(s){% endif %}.
-      Last error: {{ steps.ci.output.failure_log or '(none reported)' }}
-      {% else %}No pull request is being checked: {{ steps.pr_open.output.detail if steps.pr_open.output else '(no reason reported)' }}
-      {% endif %}Nothing was merged. Approve to check CI again (after a re-run or a fix of yours); reject to stop the run as
-      failed (the branch and the PR/MR keep the work).
+      {% if steps.ci.output and steps.ci.output.ci_status == 'untested' %}{% filter translated('engine.ci_gate_untested', { url: steps.ci.output.pr_url }) %}CI did not run on {{ steps.ci.output.pr_url }}: the repository's CI does not run on pull requests, so the pipeline change is not proven on the platform.{% endfilter %}
+      {% filter translated('engine.ci_gate_untested_choices') %}Approve to go on to the release gate without CI proof; reject to stop the run as failed
+      (the branch and the PR/MR keep the work).{% endfilter %}
+      {% elif steps.ci.output and steps.ci.output.pr_url %}{% set none_reported = '(none reported)' | translated('engine.ci_failed_none_reported') %}{% filter translated('engine.ci_failed_pr', { url: steps.ci.output.pr_url, status: steps.ci.output.ci_status, error: steps.ci.output.failure_log or none_reported }) %}CI on {{ steps.ci.output.pr_url }} did not pass (status: {{ steps.ci.output.ci_status }}).
+      Last error: {{ steps.ci.output.failure_log or none_reported }}{% endfilter %}
+      {% filter translated('engine.ci_failed_pr_choices') %}Approve to check CI again (after a re-run or a fix of yours); reject to stop the run as failed
+      (the branch and the PR/MR keep the work).{% endfilter %}
+      {% else %}{% set no_reason = '(no reason reported)' | translated('engine.ci_failed_no_reason') %}{% filter translated('engine.ci_failed_no_pr', { reason: (steps.pr_open.output.detail if steps.pr_open.output else '') or no_reason }) %}CI failed: no PR was opened: {{ (steps.pr_open.output.detail if steps.pr_open.output else '') or no_reason }}{% endfilter %}
+      {% filter translated('engine.ci_failed_no_pr_choices') %}Approve to try again (after fixing what stopped it, e.g. git's credentials: `gh auth setup-git` on GitHub); reject to stop
+      the run as failed (the run's branch keeps the work).{% endfilter %}
+      {% endif %}
     transitions:
+      # the owner's choice: a CI that cannot run on pull requests, approved without proof
+      - when: "approved and steps.ci.output and steps.ci.output.ci_status == 'untested'"
+        goto: release_gate
       - when: "approved"
         goto: ci
       - when: "rejected"
@@ -372,8 +400,10 @@ steps:
   - id: release_gate
     type: human_approval
     display: Release process
+    # the owner's note: what the developer changes after a reject (steps.release_gate.output.feedback)
+    feedback: { label: "Your note for the developer (what to change when you reject)", placeholder: "e.g. Keep the owner tagging stable releases; publish a candidate on every merge.", label_key: engine.ci_release_gate_feedback, placeholder_key: engine.ci_release_gate_feedback_placeholder }
     summary: |
-      CI is green on {{ steps.ci.output.pr_url if steps.ci.output else 'the pull request' }}. Approving merges it and changes the release process (who tags, when, what is published).
+      {% if steps.ci.output and steps.ci.output.ci_status == 'untested' %}CI did not run on {{ steps.ci.output.pr_url }}: you chose to go on without CI proof.{% else %}CI is green on {{ steps.ci.output.pr_url if steps.ci.output else 'the pull request' }}.{% endif %} Approving merges it and changes the release process (who tags, when, what is published).
     message: |
       The release process (who tags, when, what is published) changes with this pull request:
       Before: {{ steps.change.output.release_before }}
@@ -385,18 +415,34 @@ steps:
     transitions:
       - when: "approved"
         action: "{% if inputs.git_platform == 'gl' %}glab mr merge {{ steps.ci.output.pr_number }} --yes{% else %}gh pr merge {{ steps.ci.output.pr_number }} --squash{% endif %}"
+        # a merge the platform refuses (squash disabled, branch protection, a required review): merge waits for
+        # the merge in the PR monitor, where you merge it on the platform or from the card
+        on_error: merge
         goto: merge
       - when: "rejected"
         goto: change
 
-  # the merge landing on the platform ends the run (pr_monitor, #809)
+  # the merge landing on the platform ends the run (pr_monitor, #809). "Ask for a fix" on its card (#811): the
+  # developer fixes it on the run's branch and pushes, then the run comes back here (as the pr-pipeline's pr_monitor)
   - id: merge
     type: pr_monitor
     display: Waiting for the merge
     target: "{{ steps.ci.output.pr_url }}"
     transitions:
       - when: "output.fix"
-        goto: change
+        delegate:
+          agent: developer
+          prompt: |
+            The pull/merge request {{ output.url }} is waiting for its merge, and the owner asks you for a fix.
+
+            {{ output.fix_prompt }}
+
+            Work on the run's branch `{{ run_branch or steps.change.output.branch }}` (if the worktree is not on it:
+            `git fetch origin {{ run_branch or steps.change.output.branch }}` and check it out). Make the change asked for,
+            lint the pipeline files you changed, commit, then push the branch (`git push origin HEAD:{{ run_branch or steps.change.output.branch }}`).
+            Never write a secret value into a file. Do not reply on the pull request, nor resolve its threads: the run
+            replies with your commit. Report the commit hash; if you could not fix it, say why and push nothing.
+        goto: merge
       - when: "output.state == 'merged'"
         goto: end
       - when: "output.state == 'closed'"
