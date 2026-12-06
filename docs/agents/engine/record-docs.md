@@ -7,7 +7,9 @@ How the SDLC post-flow records a run in its work item's documents without a mode
   Build run in its work item's documents (`<folder>/<item>/`, `docs/work` by default), in the run's own worktree. #290: with the project's documents in another repository, `sdlc-record`'s worktree is that repository (`docs_repo` / `docs_branch`) and `folder` its `docs_folder` (e.g. `intents/`); the chain also starts when the run's issue is listed in an item's front matter `issues:` / `issue:` (`work-item.js` `findItemByIssue`), the Progress row is the one whose Step cell or Issue column names the issue, and the item's `intent.md` (and `intent.pt-BR.md`) `stage` becomes `building` with a `state_note` of the done steps, in the same commit. It reads
   only the step's inputs: `item`, `run`, the run's declared `evidence` output, `merged_commit`,
   `pr_url`, `issues`. It writes plan.md's `## Progress` row (done, the run, the commit or the PR; every
-  row done → `status: built`, the reader then shows the item in Test) and one test.md row (EN and
+  row done → `status: built`, the reader then shows the item in Test; #313 a plan with no Progress table
+  first gets one, a row per numbered step of `## Order of work`, else per issue of the run, in both
+  languages) and one test.md row (EN and
   pt-BR: run, unit and E2E counts, screenshots taken or the run's reason for none, axe findings, never
   an empty cell; `status: collecting`; an item without test.md gets it from the skeleton), copies the
   screenshots to `images/` (a name an earlier run's image has becomes `<run>-<name>`), runs DocModel's

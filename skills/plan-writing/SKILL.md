@@ -24,7 +24,8 @@ issue, never a separate brief. The runs never write `docs/work/`: the post-flow 
 
 ## Required structure
 
-Front matter (`item`, `stage: plan`, `status: draft`, `date`), then exactly these sections:
+Front matter (`item`, `stage: plan`, `status: draft`, `date`), then exactly these sections, the
+Progress table last:
 
 ```
 # Plan: <Item title>
@@ -42,9 +43,24 @@ mitigation.
 ## Proof
 How each requirement is shown done: the tests (unit, E2E scenarios), the screenshots, a
 simulated run.
+
+## Progress
+| Step | Status | Run | Commit / PR | Issue |
+|---|---|---|---|---|
+| 1. <step 1 of the order of work> | not started |  |  |  |
 ```
 
-A `## Progress` section may follow; the post-flow (`sdlc-record`) fills it, never the writer.
+The plan always ends with `## Progress`: one row per step of the order of work, in the same order,
+Status `not started`, Run, Commit / PR and Issue empty (Issue gets the `#n` when the step names its
+issue). The writer never fills Run or Commit / PR: the post-flow (`sdlc-record`) marks the row of
+each run. The pt-BR translation ends with the same table:
+
+```
+## Progresso
+| Passo | Status | Run | Commit / PR | Issue |
+|---|---|---|---|---|
+| 1. <passo 1 da ordem do trabalho> | não iniciado |  |  |  |
+```
 
 ## Scoring rubric (0–10 each)
 
@@ -61,5 +77,6 @@ Final score = simple average of the criteria, one decimal place.
 
 ## Done when
 
-The four sections are present in both languages, the front matter is complete, every requirement
+The four sections and the Progress table (one row per step) are present in both languages, the
+front matter is complete, every requirement
 of the spec has a step and a proof, and every open decision has its **Recommended:** line.

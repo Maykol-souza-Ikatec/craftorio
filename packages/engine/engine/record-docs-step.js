@@ -9,6 +9,9 @@
 //   - docs/work/<item>/plan.md (and plan.pt-BR.md): the `## Progress` row of the run's step (an issue
 //     of `issues` in its Step cell or, #290, in a column headed `Issue`, else the first row not done) gets
 //     done / feito, the run and the merged commit (7 characters) or the PR; every row done → `status: built`;
+//     #313 a plan with no Progress row first gets the table (`| Step | Status | Run | Commit / PR | Issue |`,
+//     `| Passo | … |` in pt-BR), one row per numbered step of `## Order of work` (else per issue of the run),
+//     `not started` / `não iniciado`, the Issue cell the `#n` the step names; the note says it was added;
 //   - #290 intent.md (and intent.pt-BR.md) of an initiative (its front matter lists `issues:` / `issue:`):
 //     `stage: building` at its first recorded issue (building / released stay) and `state_note` naming the
 //     steps done, in the same commit;
@@ -51,9 +54,15 @@ const HEADER = {
   en: ['| Run | Unit | E2E | Screenshots | Axe | Result |', '|---|---|---|---|---|---|'],
   pt: ['| Run | Unit | E2E | Screenshots | Axe | Resultado |', '|---|---|---|---|---|---|'],
 };
+// #313 the Progress table a plan written without one gets (plan-writing's table)
+const ORDER = ['## Order of work', '## Ordem do trabalho'];
+const PROGRESS = {
+  en: ['## Progress', '| Step | Status | Run | Commit / PR | Issue |', '|---|---|---|---|---|'],
+  pt: ['## Progresso', '| Passo | Status | Run | Commit / PR | Issue |', '|---|---|---|---|---|'],
+};
 const WORDS = {
-  en: { stepsDone: 'Steps done', done: 'done', pass: 'pass', fail: 'fail', notRun: 'not run', passed: 'passed', failed: 'failed', taken: 'taken', none: 'none', noAxe: 'no findings', noReason: 'the run gave no reason' },
-  pt: { stepsDone: 'Passos feitos', done: 'feito', pass: 'passou', fail: 'falhou', notRun: 'não rodou', passed: 'passaram', failed: 'falharam', taken: 'tirados', none: 'nenhum', noAxe: 'nenhum achado', noReason: 'a run não deu o motivo' },
+  en: { notStarted: 'not started', stepsDone: 'Steps done', done: 'done', pass: 'pass', fail: 'fail', notRun: 'not run', passed: 'passed', failed: 'failed', taken: 'taken', none: 'none', noAxe: 'no findings', noReason: 'the run gave no reason' },
+  pt: { notStarted: 'não iniciado', stepsDone: 'Passos feitos', done: 'feito', pass: 'passou', fail: 'falhou', notRun: 'não rodou', passed: 'passaram', failed: 'falharam', taken: 'tirados', none: 'nenhum', noAxe: 'nenhum achado', noReason: 'a run não deu o motivo' },
 };
 const cell = DocModel.tableCell;
 
@@ -137,6 +146,49 @@ function withStage(text, plan, w) {
   const note = `"${cell(`${w.stepsDone}: ${done.join('; ') || w.none}`).replace(/"/g, "'")}"`;
   const stage = STAGES_AFTER_BUILDING.includes(String(fm.stage || '').trim()) ? {} : { stage: 'building' };
   return DocModel.setFrontMatter(text, { ...stage, state_note: note });
+}
+
+// #313 the numbered steps (`1. …`, top level) of the plan's `## Order of work`: [{ step, issue }], `issue` the
+// `#n` refs the step names ('' without one)
+function orderSteps(text) {
+  const lines = String(text ?? '').split('\n');
+  const at = lines.findIndex((l) => ORDER.includes(l.trim()));
+  if (at < 0) return [];
+  const steps = [];
+  for (let i = at + 1; i < lines.length && !/^#{1,2}\s/.test(lines[i]); i += 1) {
+    const m = /^(\d+)[.)]\s+(.+?)\s*$/.exec(lines[i]);
+    if (m) steps.push({ step: `${steps.length + 1}. ${m[2].replace(/\.$/, '')}`, issue: [...m[2].matchAll(/#(\d+)\b/g)].map((x) => `#${x[1]}`).join(', ') });
+  }
+  return steps;
+}
+
+// #313 the rows of the Progress table a plan without one gets: one per numbered step of its order of work,
+// else one per issue of the run
+function progressSteps(text, issues) {
+  const steps = orderSteps(text);
+  if (steps.length) return steps;
+  return (Array.isArray(issues) ? issues : [issues]).flatMap((x) => {
+    const [n] = issueNumbers([x]);
+    const title = x && typeof x === 'object' ? String(x.title || '').trim() : '';
+    return n ? [{ issue: `#${n}`, title }] : [];
+  }).map((s, i) => ({ step: `${i + 1}. ${s.title || s.issue}`, issue: s.issue }));
+}
+
+// #313 the plan with a Progress table built from `steps` when it has no row (unchanged when it has rows, or
+// when there is no step): at the end of the plan, or under its `## Progress` heading when it has one
+function withProgressTable(text, lang, steps) {
+  if (text === null || !steps.length || DocModel.progressRows(text).length) return text;
+  const [heading, ...head] = PROGRESS[lang];
+  const table = [...head, ...steps.map((s) => `| ${cell(s.step)} | ${WORDS[lang].notStarted} |  |  | ${cell(s.issue)} |`)];
+  const lines = text.replace(/\n*$/, '').split('\n');
+  const at = lines.findIndex((l) => [PROGRESS.en[0], PROGRESS.pt[0]].includes(l.trim()));
+  if (at < 0) return `${[...lines, '', heading, '', ...table].join('\n')}\n`;
+  // a Progress heading with no rows: its prose stays under the new table, an empty table gives way to it
+  let end = lines.findIndex((l, i) => i > at && /^#{1,2}\s/.test(l));
+  if (end < 0) end = lines.length;
+  const prose = lines.slice(at + 1, end).filter((l) => !/^\s*\|/.test(l)).join('\n').trim();
+  lines.splice(at + 1, end - at - 1, '', ...table, ...(prose ? ['', prose] : []), ...(end < lines.length ? [''] : []));
+  return `${lines.join('\n')}\n`;
 }
 
 // the plan's text with row `k` of Progress done, and `status: built` when every row is
@@ -287,15 +339,22 @@ async function recordDocs(repoDir, { item, run, merged_commit: mergedCommit, pr_
     notes.push(`${rel('test.md')} created from the skeleton`);
   }
 
+  // #313 a plan written without a Progress table gets one (its order of work, else the run's issues), the
+  // translation the same rows (its own step texts when it has as many steps)
+  const steps = progressSteps(original['plan.md'], issues);
+  const stepsPt = orderSteps(original['plan.pt-BR.md']);
+  const plan = withProgressTable(original['plan.md'], 'en', steps);
+  const planPt = withProgressTable(original['plan.pt-BR.md'], 'pt', stepsPt.length === steps.length ? stepsPt : steps);
   // the plan's Progress row (the same row, by order, in the translation)
-  const progress = DocModel.progressRows(original['plan.md']);
-  const k = stepRow(progress, issueNumbers(issues), issueColumn(original['plan.md'], progress));
+  const progress = DocModel.progressRows(plan);
+  const k = stepRow(progress, issueNumbers(issues), issueColumn(plan, progress));
   if (!progress.length) notes.push(`${rel('plan.md')} has no Progress table`);
-  else if (k < 0) notes.push('every Progress row is done already');
+  else if (plan !== original['plan.md']) notes.push(`${rel('plan.md')} had no Progress table: added it (${progress.length} row(s))`);
+  if (progress.length && k < 0) notes.push('every Progress row is done already');
   const ref = [mergedCommit ? String(mergedCommit).slice(0, 7) : '', prUrl || ''].filter(Boolean).join(', ') || '—';
   const next = {
-    'plan.md': markProgress(original['plan.md'], k, { run: runId, ref }, WORDS.en),
-    'plan.pt-BR.md': markProgress(original['plan.pt-BR.md'], k, { run: runId, ref }, WORDS.pt),
+    'plan.md': markProgress(plan, k, { run: runId, ref }, WORDS.en),
+    'plan.pt-BR.md': markProgress(planPt, k, { run: runId, ref }, WORDS.pt),
   };
   // the evidence row, EN and pt-BR
   const row = (w) => `| ${[cell(runId), countsCell(ev.suite, w), countsCell(ev.e2e, w), screensCell(images.map((i) => i.name), ev.screenshots_reason, w), axeCell(ev.axe, w), resultCell(ev, w)].join(' | ')} |`;

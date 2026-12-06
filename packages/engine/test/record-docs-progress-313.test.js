@@ -100,8 +100,24 @@ test('#313 record_docs: a plan with no Progress table gets one, a row per step o
   assert.deepEqual(pt.map((row) => row.cells[1]), ['não iniciado', 'feito', 'não iniciado']);
   assert.equal(en[1].cells[2], RUN);
   assert.equal(en[1].cells[3].includes(r.merged.slice(0, 7)), true);
+  assert.deepEqual(en.map((row) => row.cells[4]), ['#21', '#22', '#23'], 'the Issue column names the step\'s issue');
+  assert.deepEqual([en[0].cells[2], en[0].cells[3]], ['', ''], 'a step not run yet keeps Run and Commit empty');
   assert.equal(out.notes.some((n) => /added/i.test(n) && /Progress/.test(n)), true, `notes: ${out.notes.join('; ')}`);
   assert.equal(out.notes.some((n) => /has no Progress table/.test(n)), false);
+});
+
+test('#313 record_docs: a plan with no numbered step and no table gets one row per issue of the run, done', async (t) => {
+  const r = repo(t, { progress: false });
+  for (const file of ['plan.md', 'plan.pt-BR.md']) {
+    fs.writeFileSync(path.join(r.dir, 'docs', 'work', 'demo', file), read(r, `docs/work/demo/${file}`).replace(/^\d+\. .+$/gm, '- A step without a number.'));
+  }
+  const out = await record(r);
+  assert.equal(out.status, 'recorded', JSON.stringify(out.problems));
+  const en = DocModel.progressRows(read(r, 'docs/work/demo/plan.md'));
+  const pt = DocModel.progressRows(read(r, 'docs/work/demo/plan.pt-BR.md'));
+  assert.deepEqual(en.map((row) => [row.cells[0], row.cells[1], row.cells[2], row.cells[4]]), [['1. Show the goals', 'done', RUN, '#22']]);
+  assert.deepEqual(pt.map((row) => row.cells[1]), ['feito']);
+  assert.equal(DocModel.frontMatter(read(r, 'docs/work/demo/plan.md')).status, 'built');
 });
 
 test('#313 record_docs: a plan that has the Progress table is recorded as before, the Issue column picks the row', async (t) => {
