@@ -6,8 +6,10 @@
 //   #290 `folder` is the documents folder relative to repoDir with `/` (docs/work by default; `intents` in a
 //   separate documents repository, docs-location.js): every path below reads <folder>/<item>/ for docs/work/<item>/,
 //   and `files` are repository-relative;
-//   - docs/work/<item>/plan.md (and plan.pt-BR.md): the `## Progress` row of the run's step (an issue
-//     of `issues` in its Step cell or, #290, in a column headed `Issue`, else the first row not done) gets
+//   - docs/work/<item>/plan.md (and plan.pt-BR.md): #342 the `## Progress` row of each of the run's issues
+//     (the issue in its Step cell or, #290, in a column headed `Issue`, else the row whose step the issue's
+//     title "<item>: <short name>" names, its `#n` then written in the Issue cell; an issue no row is goes in
+//     `notes`; a run with no issue: the first row not done) gets
 //     done / feito, the run and the merged commit (7 characters) or the PR; every row done → `status: built`;
 //     #313 a plan with no Progress row first gets the table (`| Step | Status | Run | Commit / PR | Issue |`,
 //     `| Passo | … |` in pt-BR), one row per numbered step of `## Order of work` (else per issue of the run),
@@ -119,18 +121,63 @@ function issueColumn(text, rows) {
 }
 
 // whether a Progress row is the step of one of `numbers` (a Set): `#n` in its Step cell or (#290) in the column
-// headed `Issue`; a `#n` in any other cell (a note, a commit) is not its issue (stepRow, recordRelease #304)
+// headed `Issue`; a `#n` in any other cell (a note, a commit) is not its issue (runRows, recordRelease #304)
 function rowNamesIssue(row, numbers, column = -1) {
   const names = (value) => [...String(value ?? '').matchAll(/#(\d+)\b/g)].some((m) => numbers.has(Number(m[1])));
   return names(row.cells[0]) || (column > 0 && names(row.cells[column]));
 }
 
-// the index (in progressRows) of the run's step: an issue it implemented in the Step cell or (#290) in the
-// column headed `Issue`, else the first row not done
-function stepRow(rows, numbers, column = -1) {
-  const byIssue = rows.findIndex((r) => rowNamesIssue(r, numbers, column));
-  if (byIssue >= 0) return byIssue;
-  return rows.findIndex((r) => !DocModel.rowDone(r));
+// #342 a step's text or an issue's short name, compared: lowercase, no Markdown emphasis or code marks, one
+// space, no trailing period or ellipsis
+const stepKey = (text) => String(text ?? '').normalize('NFC').replace(/[*`]/g, '').replace(/\s+/g, ' ')
+  .replace(/(?:…|\.{2,}|\.)\s*$/, '').trim().toLowerCase();
+// whether a Step cell ("2. Show the goals: a screen") is the step a short name ("Show the goals") names: the
+// same text, or one starting with the other up to a word boundary
+function stepNamed(stepCell, short) {
+  const step = stepKey(String(stepCell ?? '').replace(/^\s*\d+[.)]\s*/, ''));
+  if (!step || !short) return false;
+  const starts = (a, b) => a.startsWith(b) && !/[\p{L}\p{N}]/u.test(a.charAt(b.length));
+  return step === short || starts(step, short) || starts(short, step);
+}
+// #342 the short names an issue title "<item or its title>: <the step's short name>" (write-doc's
+// file_issues) may carry, the longest first: the text after each `: ` (an item title may hold one too), then
+// the whole title (an issue filed by hand)
+function shortNames(title) {
+  const text = String(title ?? '');
+  const names = [];
+  for (let at = text.indexOf(': '); at >= 0; at = text.indexOf(': ', at + 1)) names.push(stepKey(text.slice(at + 2)));
+  return [...names, stepKey(text)].filter(Boolean);
+}
+
+// the rows (indexes in progressRows) of the run's steps, #342 one per issue it implemented: the row naming
+// the issue in its Step cell or (#290) in the column headed `Issue`, else the row whose step the issue's
+// title names (`fill`: the rows whose Issue cell gets the number); `unmatched` the issues no row is. A run
+// with no issue marks the first row not done, as before.
+function runRows(rows, issues, column = -1) {
+  const list = (Array.isArray(issues) ? issues : [issues]).flatMap((x) => {
+    const [n] = issueNumbers([x]);
+    return n ? [{ n, title: x && typeof x === 'object' ? x.title : '' }] : [];
+  });
+  if (!list.length) {
+    const k = rows.findIndex((r) => !DocModel.rowDone(r));
+    return { rows: k < 0 ? [] : [k], fill: [], unmatched: [] };
+  }
+  const picked = new Map(); // row → the number its Issue cell gets ('' when it names its issue already)
+  const unmatched = [];
+  for (const { n, title } of list) {
+    const byNumber = rows.findIndex((r) => rowNamesIssue(r, new Set([n]), column));
+    if (byNumber >= 0) {
+      if (!picked.has(byNumber)) picked.set(byNumber, '');
+      continue;
+    }
+    // a row another issue claimed, or whose Issue cell names another issue, is not this one's
+    const free = (r, k) => !picked.has(k) && !(column > 0 && /#\d+/.test(String(r.cells[column] ?? '')));
+    const byTitle = shortNames(title).map((short) => rows.findIndex((r, k) => free(r, k) && stepNamed(r.cells[0], short))).find((k) => k >= 0);
+    if (byTitle === undefined) unmatched.push(n);
+    else picked.set(byTitle, column > 0 ? `#${n}` : '');
+  }
+  const ks = [...picked.keys()].sort((a, b) => a - b);
+  return { rows: ks, fill: ks.filter((k) => picked.get(k)).map((k) => ({ k, issue: picked.get(k) })), unmatched };
 }
 
 // #290 the initiative's lead file (intent.md / intent.pt-BR.md, an item whose front matter lists its issues):
@@ -191,14 +238,19 @@ function withProgressTable(text, lang, steps) {
   return `${lines.join('\n')}\n`;
 }
 
-// the plan's text with row `k` of Progress done, and `status: built` when every row is
-function markProgress(text, k, values, w) {
-  if (text === null || k < 0) return text;
+// the plan's text with the rows `ks` of Progress done (#342 every step of the run), the number of each `fill`
+// in its row's Issue cell, and `status: built` when every row is
+function markProgress(text, { rows: ks, fill }, values, w) {
+  if (text === null || !ks.length) return text;
   const rows = DocModel.progressRows(text);
-  if (!rows[k]) return text;
+  const column = issueColumn(text, rows);
   const lines = text.split('\n');
-  const c = rows[k].cells;
-  lines[rows[k].index] = `| ${[c[0], w.done, cell(values.run), cell(values.ref), ...c.slice(4)].join(' | ')} |`;
+  for (const k of ks.filter((i) => rows[i])) {
+    const c = [...rows[k].cells];
+    const issue = fill.find((f) => f.k === k);
+    if (issue && column > 0 && column < c.length && !String(c[column] ?? '').trim()) c[column] = issue.issue;
+    lines[rows[k].index] = `| ${[c[0], w.done, cell(values.run), cell(values.ref), ...c.slice(4)].join(' | ')} |`;
+  }
   const next = lines.join('\n');
   return DocModel.planBuilt(next) ? DocModel.setFrontMatter(next, { status: 'built' }) : next;
 }
@@ -345,16 +397,17 @@ async function recordDocs(repoDir, { item, run, merged_commit: mergedCommit, pr_
   const stepsPt = orderSteps(original['plan.pt-BR.md']);
   const plan = withProgressTable(original['plan.md'], 'en', steps);
   const planPt = withProgressTable(original['plan.pt-BR.md'], 'pt', stepsPt.length === steps.length ? stepsPt : steps);
-  // the plan's Progress row (the same row, by order, in the translation)
+  // #342 the plan's Progress rows of the run's issues (the same rows, by order, in the translation)
   const progress = DocModel.progressRows(plan);
-  const k = stepRow(progress, issueNumbers(issues), issueColumn(plan, progress));
+  const marked = runRows(progress, issues, issueColumn(plan, progress));
   if (!progress.length) notes.push(`${rel('plan.md')} has no Progress table`);
   else if (plan !== original['plan.md']) notes.push(`${rel('plan.md')} had no Progress table: added it (${progress.length} row(s))`);
-  if (progress.length && k < 0) notes.push('every Progress row is done already');
+  if (progress.length && marked.unmatched.length) notes.push(`no Progress row is the step of ${marked.unmatched.map((n) => `#${n}`).join(', ')}`);
+  else if (progress.length && !marked.rows.length) notes.push('every Progress row is done already');
   const ref = [mergedCommit ? String(mergedCommit).slice(0, 7) : '', prUrl || ''].filter(Boolean).join(', ') || '—';
   const next = {
-    'plan.md': markProgress(plan, k, { run: runId, ref }, WORDS.en),
-    'plan.pt-BR.md': markProgress(planPt, k, { run: runId, ref }, WORDS.pt),
+    'plan.md': markProgress(plan, marked, { run: runId, ref }, WORDS.en),
+    'plan.pt-BR.md': markProgress(planPt, marked, { run: runId, ref }, WORDS.pt),
   };
   // the evidence row, EN and pt-BR
   const row = (w) => `| ${[cell(runId), countsCell(ev.suite, w), countsCell(ev.e2e, w), screensCell(images.map((i) => i.name), ev.screenshots_reason, w), axeCell(ev.axe, w), resultCell(ev, w)].join(' | ')} |`;
