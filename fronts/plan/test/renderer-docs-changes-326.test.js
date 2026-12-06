@@ -72,8 +72,8 @@ const EDIT_GATE = { type: 'approval.requested', approval_id: 'a3', step_id: 'edi
 
 // the spec opened from its card while run r1 waits at the edit gate, the three changes unreviewed; the fake
 // channels keep the queue and the undone changes in step with the answers
-async function withChanges({ lang = 'en' } = {}) {
-  const state = { unreviewed: CHANGES.map((c) => c.commit), undone: [] };
+async function withChanges({ lang = 'en', changes = CHANGES, reads = READS, source = S3 } = {}) {
+  const state = { unreviewed: changes.map((c) => c.commit), undone: [] };
   const app = loadApp({
     storage: { 'craftorio.currentProject': 'p1' },
     api: {
@@ -84,13 +84,13 @@ async function withChanges({ lang = 'en' } = {}) {
         { doc: 'spec', file: `docs/work/${ITEM}/spec.md`, status: 'draft', translation: 'spec.pt-BR.md' },
       ] }],
       listActiveRuns: async () => [{ runId: 'r1', gates: [{ approval_id: 'a3', step_id: 'edit', edit: { agent: 'writer' } }] }],
-      readDoc: async () => ({ item: ITEM, doc: 'spec', status: 'draft', source: { file: `docs/work/${ITEM}/spec.md`, markdown: S3 }, translation: { file: `docs/work/${ITEM}/spec.pt-BR.md`, markdown: SPEC_PT } }),
+      readDoc: async () => ({ item: ITEM, doc: 'spec', status: 'draft', source: { file: `docs/work/${ITEM}/spec.md`, markdown: source }, translation: { file: `docs/work/${ITEM}/spec.pt-BR.md`, markdown: SPEC_PT } }),
       listDocChanges: async () => ({
-        changes: CHANGES.map((c) => ({ ...c, undone: state.undone.includes(c.commit) })),
+        changes: changes.map((c) => ({ ...c, undone: state.undone.includes(c.commit) })),
         unreviewed: state.unreviewed.filter((c) => !state.undone.includes(c)),
         base: 'abc123',
       }),
-      readDocAt: async (project, item, doc, commit) => ({ item, doc, commit, file: `docs/work/${ITEM}/spec.md`, ...READS[commit] }),
+      readDocAt: async (project, item, doc, commit) => ({ item, doc, commit, file: `docs/work/${ITEM}/spec.md`, ...reads[commit] }),
       markDocReviewed: async (runId, commit) => { state.unreviewed = state.unreviewed.filter((c) => c !== commit); return [commit]; },
       undoDocChange: async (project, commit) => { state.undone.push(commit); return { commit: 'u1eeeeeeee' }; },
       requestEdit: async () => ({ output: { source_text: 'x', reply: 'Done.' } }),
@@ -290,4 +290,74 @@ test('#326 a discreet link in the review opens the git-like Diff view', async ()
   assert.equal(String(attrsOf(link).class || '').split(/\s+/).includes('primary'), false, 'the link is a primary button');
   await press(app, 'docs-change-git-view');
   assert.deepEqual(currentTab(app), ['diff']);
+});
+
+// ---- review findings (edge cases) ------------------------------------------------------------------------
+// the chat's submit, as renderer-docs-sections-325.test.js sends a request from the writer's drawer
+async function sendFromChat(app, message, sent) {
+  const input = app.el('[data-testid="agent-chat-input"]');
+  for (const fn of [...(app.el('[data-agent-chat-form]').listeners.submit || [])].reverse()) {
+    input.value = message;
+    fn({ type: 'submit', preventDefault() {} });
+    await app.settle(10);
+    if (sent()) return;
+  }
+}
+const unescape = (s) => String(s).replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+const squash = (s) => String(s).replace(/\s+/g, ' ').trim();
+// the full selected text the chip holds (its title: the visible text may be cut)
+const chipSelection = (app) => unescape(attrsOf(fragment([...app.elements.values(), ...app.created].map((e) => String(e.innerHTML || '')).join('\n'), 'data-testid="doc-selection-chip"')).title || '');
+
+test('#326 Ask for an adjustment on a change of two paragraphs: the chip holds exactly the passage sent to the writer', async () => {
+  const both = BASE.replace('and their documents.', 'and their documents, also offline.').replace('edited by request, one commit each.', 'edited by the writer, one commit per request.');
+  const app = await withChanges({
+    changes: [{ commit: 'c4dddddddd', messageId: 'req-4', subject: 'Tighten both requirements', files: [`docs/work/${ITEM}/spec.md`] }],
+    reads: { c4dddddddd: { before: BASE, after: both } },
+    source: both,
+  });
+  await press(app, 'docs-change-adjust');
+  const chip = chipSelection(app);
+  assert.notEqual(chip, '', 'no selection chip after Ask for an adjustment');
+  await sendFromChat(app, 'Shorter, please.', () => app.callsTo('requestEdit').length > 0);
+  const calls = app.callsTo('requestEdit');
+  assert.equal(calls.length, 1, `requestEdit calls: ${calls.length}`);
+  const line = String(calls[0][2]).split('\n').find((l) => l.startsWith('{') && l.includes('"passage"')) || '{}';
+  const passage = String(JSON.parse(line).passage || '');
+  assert.notEqual(passage, '', 'no selection payload in the request');
+  assert.equal(squash(chip), squash(passage), `chip "${squash(chip)}" vs sent passage "${squash(passage)}"`);
+});
+
+test('#326 opening the Diff tab from a change card of Changes by request hides the one-at-a-time review', async () => {
+  const app = await withChanges();
+  assert.notEqual(review(app), '', 'no review before opening the card');
+  clicks += 1;
+  await app.click(`#t-press-${clicks}`, { dataset: { docsChange: 'c1aaaaaaaa' }, attrs: { 'data-docs-change': 'c1aaaaaaaa' }, within: ['#docs-editor'] });
+  await app.settle(10);
+  assert.deepEqual(currentTab(app), ['diff']);
+  assert.equal(byTestid(app, 'docs-change-review').length, 0, 'the review is still drawn over the Diff tab');
+});
+
+test('#326 a section whose only change is a chosen option is not "with changes" and is not counted as unreviewed', async () => {
+  const app = await withChanges();
+  const item = byTestid(app, 'docs-section-item').find((h) => attrsOf(h)['data-docs-section'] === 'open-questions') || '';
+  assert.notEqual(item, '', 'no open-questions item in the section list');
+  assert.notEqual(attrsOf(item)['data-state'] || '', 'changes', 'a chosen option shows the section with changes to review');
+  await press(app, 'docs-change-git-view');
+  const unreviewed = text(byTestid(app, 'doc-unreviewed-count')[0] || '');
+  assert.notEqual(unreviewed, '', 'no doc-unreviewed-count in the Diff tab');
+  assert.equal(count(unreviewed), 2, `doc-unreviewed-count "${unreviewed}"`);
+});
+
+test('#326 a change that removes a whole section or only changes the # title still counts in the remaining changes', async () => {
+  const removed = S1.replace('## Design\n\nThe editor draws the document in a sandboxed page.\n\n', '');
+  const retitled = removed.replace('# Write doc', '# Write the doc');
+  const app = await withChanges({
+    changes: [
+      { commit: 'c5eeeeeeee', messageId: 'req-5', subject: 'Drop the design section', files: [`docs/work/${ITEM}/spec.md`] },
+      { commit: 'c6ffffffff', messageId: 'req-6', subject: 'Rename the document', files: [`docs/work/${ITEM}/spec.md`] },
+    ],
+    reads: { c5eeeeeeee: { before: S1, after: removed }, c6ffffffff: { before: removed, after: retitled } },
+    source: retitled,
+  });
+  assert.equal(count(remaining(app)), 2, `remaining "${remaining(app)}"`);
 });

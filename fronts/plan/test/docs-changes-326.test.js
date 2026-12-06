@@ -186,3 +186,24 @@ test('#326 textDiff does not mark a word whose markdown only changed (bold to pl
   const d = textDiff('The **screen** lists the items.', 'The screen lists the items.');
   assert.deepEqual([marked(d.before), marked(d.after)], [[], []]);
 });
+
+test('#326 textDiff on a fenced code block: the code as text, no fence, only the changed token marked', () => {
+  const { textDiff } = loadDiff();
+  const d = textDiff('Run it:\n\n```bash\nnpm run build\n```', 'Run it:\n\n```bash\nnpm run package\n```');
+  for (const side of [joined(d.before), joined(d.after)]) {
+    assert.equal(side.includes('```'), false, `fence left in "${side}"`);
+    assert.equal(side.includes('npm run'), true, `the code is gone: "${side}"`);
+  }
+  assert.deepEqual([marked(d.before), marked(d.after)], [['build'], ['package']]);
+});
+
+test('#326 textDiff on a table: the cells as text, no pipes or separator row, only the changed cell word marked', () => {
+  const { textDiff } = loadDiff();
+  const table = (v) => `| Screen | State |\n| --- | --- |\n| Documents | ${v} |\n| Runs | done |`;
+  const d = textDiff(table('draft'), table('accepted'));
+  for (const side of [joined(d.before), joined(d.after)]) {
+    assert.equal(/\||---/.test(side), false, `table markup left in "${side}"`);
+    assert.equal(['Screen', 'State', 'Documents', 'Runs', 'done'].every((w) => side.includes(w)), true, `a cell is gone: "${side}"`);
+  }
+  assert.deepEqual([marked(d.before), marked(d.after)], [['draft'], ['accepted']]);
+});
