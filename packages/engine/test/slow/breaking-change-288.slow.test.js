@@ -1,7 +1,7 @@
 // #288: whole mock runs of a workflow that carries a breaking change (refactor.yaml, one of feature, fix, refactor,
 // deps and ci, which share fragments/breaking-pipeline.yaml): marked breaking, the run writes migration notes and
 // stops at the human gate `breaking_gate` with them before it lands, and the run records that it is breaking
-// (summary.json `breaking`, what the run screens show); not marked, it never visits those steps. The cheaper
+// (summary.json `breaking` and workflow.started `breaking`, what the run screens show); not marked, it never visits those steps. The cheaper
 // checks are in test/breaking-change-288.test.js. Tests first: the workflow is loaded inside each run.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -68,7 +68,7 @@ async function runRefactor(t, inputs = {}) {
 }
 
 test('#288 a breaking refactor run writes migration notes and stops at the breaking gate with them before it lands', { timeout: 120000 }, async (t) => {
-  const { run, gates, visited, summary, finished } = await runRefactor(t, { breaking: true });
+  const { run, events, gates, visited, summary, finished } = await runRefactor(t, { breaking: true });
   assert.equal(finished?.status, 'success', finished?.error);
   const notesAt = visited.indexOf('migration_notes');
   const gateAt = visited.indexOf('breaking_gate');
@@ -78,13 +78,16 @@ test('#288 a breaking refactor run writes migration notes and stops at the break
   const gate = gates.find((g) => g.step === 'breaking_gate');
   assert.equal(notes !== '' && Boolean(gate) && gate.message.includes(notes), true, `gate message: ${gate?.message.slice(0, 200)}`);
   assert.equal(summary.breaking, true);
+  // workflow.started records it too: the run screen of a live or replayed run reads it there (app.js runInfo)
+  assert.equal(events.find((e) => e.type === 'workflow.started')?.breaking, true);
 });
 
 test('#288 a refactor run not marked breaking never writes migration notes nor stops at the breaking gate', { timeout: 120000 }, async (t) => {
-  const { visited, gates, summary, finished } = await runRefactor(t);
+  const { events, visited, gates, summary, finished } = await runRefactor(t);
   assert.equal(finished?.status, 'success', finished?.error);
+  const started = events.find((e) => e.type === 'workflow.started');
   assert.deepEqual(
-    [visited.includes('migration_notes'), visited.includes('breaking_gate'), gates.some((g) => g.step === 'breaking_gate'), Boolean(summary.breaking)],
-    [false, false, false, false],
+    [visited.includes('migration_notes'), visited.includes('breaking_gate'), gates.some((g) => g.step === 'breaking_gate'), Boolean(summary.breaking), Boolean(started?.breaking)],
+    [false, false, false, false, false],
   );
 });

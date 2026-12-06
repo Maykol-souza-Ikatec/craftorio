@@ -41,6 +41,35 @@ test('#288 the run screen\'s title shows a breaking badge (run-breaking-badge) f
   assert.deepEqual([/run-breaking-badge/.test(fn), /\br\.breaking\b/.test(fn)], [true, true]);
 });
 
+// The badge's data path: runInfo (packages/ui-kit/app.js) builds state.runs' run, the `r` renderRunTitle draws,
+// from a runs:active entry (camelCase) or a workflow.started event (snake_case); it keeps the source's `breaking`
+// (runs:active's from the live run, workflow.started's recorded at start: test/slow/breaking-change-288.slow.test.js).
+// runInfo is taken out of app.js into a vm, as packages/ui-kit/test/nav-runs-attempts-internals-199.test.js does.
+function runInfoOf(x) {
+  const vm = require('vm');
+  const kit = path.join(__dirname, '..', '..', '..', 'packages', 'ui-kit');
+  const src = ['app.js', 'run-meta.js'].map((f) => fs.readFileSync(path.join(kit, f), 'utf8')).join('\n');
+  const take = (re) => { const m = re.exec(src); assert.ok(m, `${re} not found`); return m[0]; };
+  const sandbox = { state: { projects: [{ id: 'demo', name: 'Demo', folder: '/p' }] }, ChainModel: require('@craftorio/shared/chain-model') };
+  vm.createContext(sandbox);
+  vm.runInContext(`${take(/const issuesOfRun = [^\n]+/)}\n${take(/function runInfo\(x\) \{[\s\S]*?\n\}/)}\nthis.out = JSON.stringify(runInfo(${JSON.stringify(x)}).breaking);`, sandbox);
+  return sandbox.out === undefined ? undefined : JSON.parse(sandbox.out);
+}
+
+test('#288 the run object keeps `breaking` from runs:active and from workflow.started, so the run title can show the badge', () => {
+  assert.deepEqual([
+    runInfoOf({ runId: 'b', workflow: 'Refactor', projectId: 'demo', breaking: true }),
+    runInfoOf({ run_id: 'b', type: 'workflow.started', workflow: 'Refactor', project_id: 'demo', breaking: true }),
+  ], [true, true]);
+});
+
+test('#288 a run whose source is not breaking (false or no field) reads as not breaking', () => {
+  assert.deepEqual([
+    Boolean(runInfoOf({ runId: 'b', workflow: 'Refactor', projectId: 'demo', breaking: false })),
+    Boolean(runInfoOf({ run_id: 'b', type: 'workflow.started', workflow: 'Refactor', project_id: 'demo' })),
+  ], [false, false]);
+});
+
 test('#288 an issue that is not breaking shows no breaking badge', () => {
   const api = loadIssueType();
   assert.equal(BADGE.test(String(api.typeChip({ labels: [{ name: 'type:feat' }] }))), false);
