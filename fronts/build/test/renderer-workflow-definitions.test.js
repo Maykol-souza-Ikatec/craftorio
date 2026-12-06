@@ -57,7 +57,16 @@ function loadDefs({ workflows = [], pipelines = [], api = {} } = {}) {
     extract('wfSectionOf', /const wfSectionOf = [^\n]+;/),
     extract('wfSectionName', /const wfSectionName = [^\n]+;/),
     extract('wfByFile', /const wfByFile = [^\n]+;/),
-    extract('pipeSection', /const pipeSection = [^\n]+;/),
+    extract('WF_GROUPS', /const WF_GROUPS = \{[\s\S]*?\n\};/),
+    extract('WF_SHIP', /const WF_SHIP = \[[\s\S]*?\n\];/),
+    extract('wfBaseName', /const wfBaseName = [^\n]+;/),
+    extract('wfGroupOf', /function wfGroupOf\(w\) \{[\s\S]*?\n\}/),
+    extract('pipeGroup', /const pipeGroup = [^\n]+;/),
+    extract('wfTypeRows', /function wfTypeRows\(\) \{[\s\S]*?\n\}/),
+    extract('typeShownBy', /const typeShownBy = [^\n]+;/),
+    extract('typeGrid', /function typeGrid\(rows, matching\) \{[\s\S]*?\n\}/),
+    extract('typeCard', /function typeCard\(row\) \{[\s\S]*?\n\}/),
+    extract('typeMode', /function typeMode\(row, w\) \{[\s\S]*?\n\}/),
     extract('wfMatches', /function wfMatches\(w, q\) \{[\s\S]*?\n\}/),
     extract('pipeMatches', /function pipeMatches\(p, q\) \{[\s\S]*?\n\}/),
     extract('renderWorkflowDefinitions', /function renderWorkflowDefinitions\(\) \{[\s\S]*?\n\}/),
@@ -68,7 +77,7 @@ function loadDefs({ workflows = [], pipelines = [], api = {} } = {}) {
     extract('stepList', /function stepList\(w\) \{[\s\S]*?\n\}/),
     extract('originBadge', /function originBadge\(w\) \{[\s\S]*?\n\}/),
     extract('showWorkflowDefinition', /function showWorkflowDefinition\(file\) \{[\s\S]*?\n\}/),
-    'this.helpers = { wfDefs, wfSectionOf, wfSectionName, wfByFile, pipeSection, wfMatches, pipeMatches, '
+    'this.helpers = { wfDefs, wfSectionOf, wfSectionName, wfByFile, wfGroupOf, pipeGroup, wfMatches, pipeMatches, '
       + 'renderWorkflowDefinitions, stepFlow, workflowCard, pipelineCard, wireWorkflowDefinitions, stepList, '
       + 'originBadge, showWorkflowDefinition };',
   ];
@@ -283,29 +292,41 @@ function workflow(file, name, category, origin = 'default') {
   return { file, name, category, origin, agents: {}, steps: [] };
 }
 
-test('renderWorkflowDefinitions: workflows land in the right section, with the right counts; "Other" shows only when non-empty', () => {
+test('renderWorkflowDefinitions (#289): workflows land in their group, with the right counts; an unknown category goes to Code & Build', () => {
   const workflows = [workflow('a.yaml', 'Alpha', 'plan'), workflow('b.yaml', 'Beta', 'build'), workflow('c.yaml', 'Gamma', 'weird')];
   const { helpers, box, filters } = loadDefs({ workflows });
   helpers.renderWorkflowDefinitions();
   assert.match(filters.innerHTML, /data-section="all"[^>]*>All <span class="muted">3<\/span>/);
-  assert.match(filters.innerHTML, /data-section="plan"[^>]*>Plan &amp; Design <span class="muted">1<\/span>/);
-  assert.match(filters.innerHTML, /data-section="build"[^>]*>Code &amp; Build <span class="muted">1<\/span>/);
-  assert.match(filters.innerHTML, /data-section="monitor"[^>]*>Monitor &amp; Improve <span class="muted">0<\/span>/);
-  assert.match(filters.innerHTML, /data-section="other"[^>]*>Other <span class="muted">1<\/span>/);
-  assert.match(box.innerHTML, /Alpha[\s\S]*Beta[\s\S]*Gamma/);
+  assert.match(filters.innerHTML, /data-section="planning-design"[^>]*>Planning &amp; Design <span class="muted">1<\/span>/);
+  assert.match(filters.innerHTML, /data-section="code-build"[^>]*>Code &amp; Build <span class="muted">2<\/span>/);
+  assert.match(filters.innerHTML, /data-section="monitor-improve"[^>]*>Monitor &amp; Improve <span class="muted">0<\/span>/);
+  assert.match(filters.innerHTML, /data-section="ship-maintain"[^>]*>Ship &amp; Maintain <span class="muted">0<\/span>/);
+  assert.match(box.innerHTML, /data-group="code-build"[\s\S]*Beta[\s\S]*Gamma[\s\S]*data-group="planning-design"[\s\S]*Alpha/);
 });
 
-test('renderWorkflowDefinitions: the "Other" pill is absent when every workflow has a known category', () => {
-  const workflows = [workflow('a.yaml', 'Alpha', 'plan'), workflow('b.yaml', 'Beta', 'build')];
-  const { helpers, filters } = loadDefs({ workflows });
+test('wfGroupOf (#289): the ship files and the release flow → Ship & Maintain; plan and intake → Planning & Design; monitor → Monitor & Improve; the rest → Code & Build', () => {
+  const { helpers } = loadDefs();
+  assert.equal(helpers.wfGroupOf({ file: 'security.yaml', category: 'build' }), 'ship-maintain');
+  assert.equal(helpers.wfGroupOf({ file: 'workflows/sync-fork.yaml', category: 'build' }), 'ship-maintain');
+  assert.equal(helpers.wfGroupOf({ file: 'cut.yaml', category: 'release' }), 'ship-maintain');
+  assert.equal(helpers.wfGroupOf({ file: 'triage.yaml', category: 'intake' }), 'planning-design');
+  assert.equal(helpers.wfGroupOf({ file: 'issue.yaml', category: 'plan' }), 'planning-design');
+  assert.equal(helpers.wfGroupOf({ file: 'retrospective.yaml', category: 'monitor' }), 'monitor-improve');
+  assert.equal(helpers.wfGroupOf({ file: 'x.yaml', category: 'team' }), 'code-build');
+  assert.equal(helpers.wfGroupOf(undefined), 'code-build');
+});
+
+test('renderWorkflowDefinitions (#289): Planning & Design and Monitor & Improve share one side-by-side row', () => {
+  const workflows = [workflow('a.yaml', 'Alpha', 'plan'), workflow('m.yaml', 'Mon', 'monitor')];
+  const { helpers, box } = loadDefs({ workflows });
   helpers.renderWorkflowDefinitions();
-  assert.doesNotMatch(filters.innerHTML, /data-section="other"/);
+  assert.match(box.innerHTML, /<div class="wf-group-pair">\s*<section[^>]*data-group="planning-design"[\s\S]*data-group="monitor-improve"/);
 });
 
-test('renderWorkflowDefinitions: the section pill narrows the list to its own workflows', () => {
+test('renderWorkflowDefinitions: the group pill narrows the list to its own workflows', () => {
   const workflows = [workflow('a.yaml', 'Alpha', 'plan'), workflow('b.yaml', 'Beta', 'build')];
   const { helpers, box } = loadDefs({ workflows });
-  helpers.wfDefs.section = 'build';
+  helpers.wfDefs.section = 'code-build';
   helpers.renderWorkflowDefinitions();
   assert.match(box.innerHTML, /Beta/);
   assert.doesNotMatch(box.innerHTML, /Alpha/);
@@ -413,13 +434,15 @@ test('wireWorkflowDefinitions: without api.runPipeline, Run pipeline opens the S
 
 test('showWorkflowDefinition: resets the section and the search box so a filtered-out card becomes visible', () => {
   const { helpers, search, calls } = loadDefs();
-  helpers.wfDefs.section = 'monitor';
+  helpers.wfDefs.section = 'monitor-improve';
+  helpers.wfDefs.typeFilter = 'missing';
   helpers.wfDefs.query = 'something else';
   search.value = 'something else';
 
   helpers.showWorkflowDefinition('wf.yaml');
 
   assert.equal(helpers.wfDefs.section, 'all');
+  assert.equal(helpers.wfDefs.typeFilter, 'all');
   assert.equal(helpers.wfDefs.query, '');
   assert.equal(search.value, '');
   assert.deepEqual(calls.showView, [['workflows']]);

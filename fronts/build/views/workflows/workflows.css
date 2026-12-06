@@ -1,4 +1,5 @@
-/* Workflows screen › Definitions (views/workflows/workflows.js): sections by category, compact
+/* Workflows screen › Definitions (views/workflows/workflows.js): groups by intent (#289: Code & Build's
+   3-column grid of issue type cards and its import card, Planning & Design beside Monitor & Improve), compact
    workflow cards and pipeline cards (#137); the Builder's rules are in builder.css, the run list's
    (.pr-*), the category badges (.badge.cat-*), .chip and .step-chip in style.css */
 /* #409: the Supervisor's round button (.po-fab, backlog.css) in the app's purple; room under every
@@ -21,6 +22,26 @@
 .wf-section-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
 .wf-section-head h2 { margin: 0; font-size: 15px; }
 .wf-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); align-items: start; }
+/* #289: the groups; a manifest flow's section inside one (#485) has a lighter head */
+.wf-group { gap: 12px; }
+.wf-flow-section .wf-section-head { border-bottom-style: dashed; }
+.wf-flow-section .wf-section-head h3 { margin: 0; font-size: 13px; }
+.wf-type-filters { margin: 0; }
+.wf-type-grid { display: grid; gap: 12px; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: stretch; }
+.wf-type-card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 6px; min-width: 0; }
+.wf-type-card[hidden] { display: none; }
+.wf-type-card.adjusted { border-left: 3px solid var(--accent); }
+.wf-type-card[data-installed="false"] { border-style: dashed; }
+.wf-type-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.wf-type-card h3 { margin: 0; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wf-type-desc { margin: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.wf-import-card { font: inherit; color: inherit; cursor: pointer; display: grid; place-content: center; justify-items: center; gap: 4px; min-height: 120px; padding: 12px 14px; background: transparent; border: 1px dashed rgba(124,156,255,.45); border-radius: 12px; text-align: center; }
+.wf-import-card:hover { border-color: var(--accent); }
+.wf-import-card:focus-visible { outline: var(--focus-ring); outline-offset: 1px; }
+.wf-import-plus { font-size: 16px; color: var(--accent); }
+/* #289: Planning & Design and Monitor & Improve side by side, their cards smaller */
+.wf-group-pair { display: grid; gap: 22px; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+.wf-group-pair .wf-grid { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
 .wf-card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; transition: border-color .15s, box-shadow .15s; }
 .wf-card.custom { border-left: 3px solid var(--accent); }
 /* #794: a repository workflow not accepted at HEAD: the block that leads the page and its cards */

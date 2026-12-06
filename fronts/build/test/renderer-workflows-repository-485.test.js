@@ -121,8 +121,10 @@ test('#485 a repository workflow changed since its accepted commit shows the dif
   assert.equal(norm(textOf(keptCard)).includes('never shown'), false, 'an accepted workflow shows no diff');
 });
 
+// #289: the sections sit inside the groups by intent and show only when they hold a workflow (here, the
+// repository workflows accepted, so none waits on top of the page)
 test('#485 the four categories are sections with a one-line explanation each', async () => {
-  const page = await definitions();
+  const page = await definitions({ listWorkflows: async () => WORKFLOWS.map((w) => (w.origin === 'repository' ? { ...w, accepted: true } : w)) });
   const text = norm(textOf(page.$('#view-workflows')));
   for (const name of ['Intake', 'Solo', 'Team', 'Release']) assert.equal(text.includes(name), true, `${name} section`);
   assert.match(text, /issues/i, 'Intake: issues');

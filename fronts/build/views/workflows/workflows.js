@@ -1,6 +1,11 @@
 /* global api */
 // Workflows screen and its tabs (state.workflowsTab; #254: each is an entry of the menu's Workflows
-// group and a tab of the screen): Definitions (#137: the workflows in sections by category, compact cards with
+// group and a tab of the screen): Definitions (#289: the workflows in four groups by intent, data-testid
+// workflow-group: Code & Build first, one card per issue type (wfTypeRows, typeCard: type chip, workflow, what
+// it proves, steps, mode, Default / Adjusted badge) with the filters All / Adjusted / Not installed and an
+// "Import a workflow" card; Ship & Maintain below it (WF_SHIP: release, security, test-backfill, sync-fork);
+// Planning & Design and Monitor & Improve side by side; the AI Arena is a sidebar entry only, never here.
+// #137: compact cards with
 // origin badge, Restore default, Open in builder, Run, Download, and the saved pipelines connected; Import of a
 // file, a drop or a URL with its trust dialog, #488, in workflow-import.js), Runs (the runs screen of
 // views/workflows/workflows-runs.js, window.RunsBoard; its Artifacts tab opens views/artifacts/), Builder (builder.js, with its two dialogs) and Pipelines (the saved
@@ -72,13 +77,48 @@ const WF_SECTIONS = {
 };
 // repository: the projects' repository workflows (origin 'repository'), manifestErrors: a malformed
 // manifest's entry per project (#485); both apart from state.workflows, which other screens read
-const wfDefs = { section: 'all', query: '', open: new Set(), pipelines: [], pipelinesError: null, repository: [], manifestErrors: [] };
+// #289: section is a group key (WF_GROUPS) or 'all'; typeFilter the Code & Build filter (all | adjusted | missing)
+const wfDefs = { section: 'all', typeFilter: 'all', query: '', open: new Set(), pipelines: [], pipelinesError: null, repository: [], manifestErrors: [] };
 const wfSectionOf = (category) => (category && Object.hasOwn(WF_SECTIONS, category) ? category : 'other');
 const wfSectionName = (key) => CATEGORIES[key] || { intake: t('workflows.section_intake'), solo: t('workflows.section_solo'), team: t('workflows.section_team'), release: t('workflows.section_release') }[key] || t('workflows.section_other');
 const isManifestError = (w) => w.origin === 'repository' && w.error && w.name === '.craftorio/project.yaml';
 const wfByFile = (file) => state.workflows.find((w) => w.file === file);
-// A pipeline sits in its own category's section, else in its first workflow's.
-const pipeSection = (p) => wfSectionOf(p.category || wfByFile(p.stages[0]?.workflow)?.category);
+// #289: the Definitions tab's groups by intent, in page order: [title, hint] catalog keys
+const WF_GROUPS = {
+  'code-build': ['workflows.group_code_build', 'workflows.group_code_build_hint'],
+  'ship-maintain': ['workflows.group_ship_maintain', 'workflows.group_ship_maintain_hint'],
+  'planning-design': ['workflows.group_planning_design', 'workflows.group_planning_design_hint'],
+  'monitor-improve': ['workflows.group_monitor_improve', 'workflows.group_monitor_improve_hint'],
+};
+// #289: the bundled workflows not tied to an issue type
+const WF_SHIP = [
+  'release.yaml',
+  'security.yaml',
+  'sync-fork.yaml',
+  'test-backfill.yaml',
+];
+const wfBaseName = (file) => String(file || '').replace(/^.*[\\/]/, '');
+// #289: a workflow's group: Ship & Maintain (WF_SHIP or the release flow), Planning & Design (plan, intake),
+// Monitor & Improve (monitor), Code & Build for the rest (build, solo, team, unknown)
+function wfGroupOf(w) {
+  const category = w?.category;
+  if (WF_SHIP.includes(wfBaseName(w?.file)) || category === 'release') return 'ship-maintain';
+  if (category === 'plan' || category === 'intake') return 'planning-design';
+  return category === 'monitor' ? 'monitor-improve' : 'code-build';
+}
+// A pipeline sits in its own category's group, else in its first workflow's.
+const pipeGroup = (p) => wfGroupOf(p.category ? { category: p.category } : wfByFile(p.stages[0]?.workflow));
+// #289: one row per issue type (DefaultWorkflow.typeRows) on the header project's choices, with the
+// workflow its entry names (null: not installed)
+function wfTypeRows() {
+  if (typeof DefaultWorkflow === 'undefined') return [];
+  const project = (state.projects || []).find((p) => p.id === window.CurrentProject?.get?.()) || null;
+  const files = DefaultWorkflow.workflowFiles(state.workflows);
+  return DefaultWorkflow.typeRows(project, project?.manifest, files)
+    .map((row) => ({ ...row, workflow: wfByFile(DefaultWorkflow.installedFile(row.name, files)) || null }));
+}
+// #289: the Code & Build filter (the idiom of Project Settings' type table, #291)
+const typeShownBy = (filter, row) => (filter === 'adjusted' ? row.source !== 'default' : filter === 'missing' ? !row.installed : true);
 
 function wfMatches(w, q) {
   if (!q) return true;
@@ -143,9 +183,8 @@ function renderWorkflowDefinitions() {
     return;
   }
   const q = wfDefs.query.trim().toLowerCase();
-  // the four flows (the sections the app's CATEGORIES do not name) lead, 'other' closes
-  const flows = Object.keys(WF_SECTIONS).filter((k) => k !== 'other' && !CATEGORIES[k]);
-  const keys = [...flows, ...Object.keys(CATEGORIES), 'other'];
+  // #289: the groups by intent, Code & Build first
+  const keys = Object.keys(WF_GROUPS);
   // #794: the current project's repository workflows not accepted at HEAD lead the page in one block,
   // highlighted, each once (no project chosen in the header: every project's); the others stay in
   // place. The rule is the sidebar count's (workflows-acceptance.js awaitsAcceptance)
@@ -156,24 +195,29 @@ function renderWorkflowDefinitions() {
   const workflows = pipesOnly ? [] : [...state.workflows, ...wfDefs.repository].filter((w) => !awaits(w) && wfMatches(w, q));
   const pipelines = wfDefs.pipelines.filter((p) => pipeMatches(p, q));
   const yours = (w) => w.origin === 'custom' || w.origin === 'repository';
-  const inSection = (key) => ({
+  // #289: the issue types' cards lead Code & Build; the workflows they show are not listed again there
+  const rows = pipesOnly ? [] : wfTypeRows();
+  const typed = new Set(rows.flatMap((r) => [r.runs, r.workflow?.file]).filter(Boolean));
+  const types = rows.filter((r) => !q || r.type.includes(q) || wfMatches(r.workflow || { name: r.name }, q));
+  const inGroup = (key) => ({
     // bundled workflows first, then yours and the repositories', each by name
-    workflows: workflows.filter((w) => wfSectionOf(w.category) === key)
-      .sort((a, b) => yours(a) - yours(b) || String(a.name).localeCompare(String(b.name))),
-    pipelines: pipelines.filter((p) => pipeSection(p) === key),
+    workflows: workflows.filter((w) => wfGroupOf(w) === key && !(key === 'code-build' && w.origin !== 'repository' && typed.has(w.file)))
+      .sort((a, b) => yours(a) - yours(b) || byName(a, b)),
+    pipelines: pipelines.filter((p) => pipeGroup(p) === key),
+    types: key === 'code-build' ? types : [],
   });
-  const sections = Object.fromEntries(keys.map((k) => [k, inSection(k)]));
-  const count = (k) => sections[k].workflows.length + sections[k].pipelines.length;
-  const pills = [['all', t('workflows.section_all'), waiting.length + workflows.length + pipelines.length], ...keys.filter((k) => k !== 'other' || count(k)).map((k) => [k, wfSectionName(k), count(k)])];
+  const groups = Object.fromEntries(keys.map((k) => [k, inGroup(k)]));
+  const count = (k) => groups[k].workflows.length + groups[k].pipelines.length + groups[k].types.length;
+  const pills = [['all', t('workflows.section_all'), waiting.length + keys.reduce((sum, k) => sum + count(k), 0)], ...keys.map((k) => [k, t(WF_GROUPS[k][0]), count(k)])];
   if (wfDefs.section !== 'all' && !keys.includes(wfDefs.section)) wfDefs.section = 'all';
   filters.innerHTML = pills.map(([k, label, n]) => `<button class="chip ${wfDefs.section === k ? 'active' : ''}" data-section="${k}" aria-pressed="${wfDefs.section === k}">${esc(label)} <span class="muted">${n}</span></button>`).join('');
   filters.querySelectorAll('[data-section]').forEach((b) => (b.onclick = () => { wfDefs.section = b.dataset.section; renderWorkflowDefinitions(); }));
 
-  // the four flows stay visible, empty too, unless a search narrows the list
-  const always = (k) => !pipesOnly && !q && flows.includes(k);
-  const shown = keys.filter((k) => (wfDefs.section === 'all' || wfDefs.section === k) && (count(k) || always(k)));
+  // #289: every group stays visible, empty too, unless a search narrows the list (Pipelines: the groups with one)
+  const always = !pipesOnly && !q;
+  const shown = keys.filter((k) => (wfDefs.section === 'all' || wfDefs.section === k) && (count(k) || always));
   if (!shown.length && !waiting.length) {
-    box.innerHTML = `<div class="empty-state"><b>${t(pipesOnly ? 'workflows.no_pipeline_matches' : 'workflows.no_workflow_matches')}</b><p class="muted">${t(q ? 'workflows.nothing_matches_query_in_section' : 'workflows.nothing_in_section', { query: esc(wfDefs.query.trim()), section: esc(wfDefs.section === 'all' ? t('workflows.any_section') : wfSectionName(wfDefs.section)) })}</p><button class="btn ghost sm" data-clear>${t('workflows.clear_the_filters')}</button></div>`;
+    box.innerHTML = `<div class="empty-state"><b>${t(pipesOnly ? 'workflows.no_pipeline_matches' : 'workflows.no_workflow_matches')}</b><p class="muted">${t(q ? 'workflows.nothing_matches_query_in_section' : 'workflows.nothing_in_section', { query: esc(wfDefs.query.trim()), section: esc(wfDefs.section === 'all' ? t('workflows.any_section') : t(WF_GROUPS[wfDefs.section][0])) })}</p><button class="btn ghost sm" data-clear>${t('workflows.clear_the_filters')}</button></div>`;
     box.querySelector('[data-clear]').onclick = () => { wfDefs.section = 'all'; wfDefs.query = ''; $('#wf-search').value = ''; renderWorkflowDefinitions(); };
     return;
   }
@@ -187,22 +231,43 @@ function renderWorkflowDefinitions() {
       </header>
       <div class="wf-grid">${waiting.map(workflowCard).join('')}</div>
     </section>` : '';
-  box.innerHTML = pipesError + manifestErrors + awaiting + shown.map((k) => {
-    const s = sections[k];
-    const n = (x, key) => t(key, { count: x });
+  const n = (x, key) => t(key, { count: x });
+  const grid = (list) => (list.length ? `<div class="wf-grid">${list.map(workflowCard).join('')}</div>` : '');
+  // #485: the four flows a repository's manifest files its workflows under keep a section inside their group
+  const flows = Object.keys(WF_SECTIONS).filter((k) => k !== 'other' && !CATEGORIES[k]);
+  const flowSection = (c, list) => `
+      <section class="wf-section wf-flow-section" data-section="${c}" data-testid="workflow-category" data-category="${c}">
+        <header class="wf-section-head">
+          <h3>${esc(wfSectionName(c))}</h3>
+          <span class="badge cat-${c}">${n(list.length, 'workflows.workflows_count')}</span>
+          <span class="muted small" data-testid="workflow-category-explanation">${esc(t(WF_SECTIONS[c]))}</span>
+        </header>
+        ${grid(list)}
+      </section>`;
+  const groupHtml = (k) => {
+    const g = groups[k];
+    const byFlow = flows.map((c) => [c, g.workflows.filter((w) => w.category === c)]).filter(([, list]) => list.length);
+    const typeArea = k === 'code-build' && !pipesOnly;
     return `
-    <section class="wf-section" data-section="${k}" data-testid="workflow-category" data-category="${k}">
+    <section class="wf-section wf-group wf-group-${k}" data-testid="workflow-group" data-group="${k}" aria-labelledby="wf-group-${k}">
       <header class="wf-section-head">
-        <h2>${esc(wfSectionName(k))}</h2>
-        ${pipesOnly ? '' : `<span class="badge cat-${k}">${n(s.workflows.length, 'workflows.workflows_count')}</span>`}
-        ${s.pipelines.length ? `<span class="badge${pipesOnly ? ` cat-${k}` : ''}">${n(s.pipelines.length, 'workflows.pipelines_count')}</span>` : ''}
-        <span class="muted small" data-testid="workflow-category-explanation">${esc(t(WF_SECTIONS[k]))}</span>
+        <h2 id="wf-group-${k}">${esc(t(WF_GROUPS[k][0]))}</h2>
+        ${pipesOnly ? '' : `<span class="badge">${n(g.workflows.length + g.types.length, 'workflows.workflows_count')}</span>`}
+        ${g.pipelines.length ? `<span class="badge">${n(g.pipelines.length, 'workflows.pipelines_count')}</span>` : ''}
+        <span class="muted small">${esc(t(WF_GROUPS[k][1]))}</span>
       </header>
-      ${s.pipelines.length ? `<div class="wf-pipes">${s.pipelines.map(pipelineCard).join('')}</div>` : ''}
-      ${s.workflows.length ? `<div class="wf-grid">${s.workflows.map(workflowCard).join('')}</div>` : ''}
-      ${count(k) ? '' : `<p class="muted small">${t('workflows.section_empty')}</p>`}
+      ${typeArea ? typeGrid(rows, g.types) : ''}
+      ${g.pipelines.length ? `<div class="wf-pipes">${g.pipelines.map(pipelineCard).join('')}</div>` : ''}
+      ${grid(g.workflows.filter((w) => !flows.includes(w.category)))}
+      ${byFlow.map(([c, list]) => flowSection(c, list)).join('')}
+      ${count(k) || typeArea ? '' : `<p class="muted small">${t('workflows.section_empty')}</p>`}
     </section>`;
-  }).join('');
+  };
+  // #289: Planning & Design and Monitor & Improve side by side, under Code & Build and Ship & Maintain
+  const pair = ['planning-design', 'monitor-improve'];
+  const paired = shown.filter((k) => pair.includes(k));
+  box.innerHTML = pipesError + manifestErrors + awaiting + shown.filter((k) => !pair.includes(k)).map(groupHtml).join('')
+    + (paired.length ? `<div class="wf-group-pair">${paired.map(groupHtml).join('')}</div>` : '');
   wireWorkflowDefinitions(box);
 }
 
@@ -216,6 +281,49 @@ function stepFlow(w) {
   const chip = (s) => `<span class="step-chip ${s.type === 'human_approval' ? 'human' : ''}" title="${esc(s.type === 'human_approval' ? t('workflows.id_human_approval', { id: s.id }) : s.id)}">${esc(wfReadable(s.id, s))}</span>`;
   const shown = steps.length > 7 ? steps.slice(0, 6) : steps;
   return `${shown.map(chip).join('<span class="arrow">›</span>')}${shown.length < steps.length ? `<span class="muted small">${t('workflows.value_more', { value: steps.length - shown.length })}</span>` : ''}`;
+}
+
+// #289: Code & Build's filters (All / Adjusted / Not installed, with their counts over every type), the
+// issue types' cards (`matching`: the ones the search keeps; the filter hides the others) and the import card
+function typeGrid(rows, matching) {
+  const filter = (id) => `<button type="button" class="chip${wfDefs.typeFilter === id ? ' active' : ''}" data-filter="${id}" data-testid="workflow-type-filter" aria-pressed="${wfDefs.typeFilter === id}">${esc(t(`workflows.type_filter_${id}`))} <span class="muted">${rows.filter((r) => typeShownBy(id, r)).length}</span></button>`;
+  return `<div class="chips wf-type-filters" role="group" aria-label="${esc(t('workflows.type_filters'))}">${['all', 'adjusted', 'missing'].map(filter).join('')}</div>
+      <div class="wf-type-grid">${matching.map(typeCard).join('')}
+        <button type="button" class="wf-import-card" data-testid="workflow-import-card" title="${esc(t('workflows.import_file_tip'))}"><span class="wf-import-plus" aria-hidden="true">+</span><b>${esc(t('workflows.import_card'))}</b><span class="muted small">${esc(t('workflows.import_card_hint'))}</span></button>
+      </div>`;
+}
+
+// #289: an issue type's card: its type chip, the workflow its entry names, what it proves (the workflow's
+// description; the type's proof on hover), its steps and mode, Default / Adjusted (the project's or its
+// repository's own choice) and Not installed
+function typeCard(row) {
+  const w = row.workflow ? WorkflowInputs.localized(row.workflow) : null;
+  const name = w?.name || row.name;
+  const adjusted = row.source !== 'default';
+  const steps = (w?.steps || []).length;
+  const mode = typeMode(row, w);
+  const proof = t(`project.settings_type_proof_${row.type}`);
+  const types = window.IssueTypes;
+  const chipTip = types ? `${types.issueTypeName(row.type)}: ${types.issueTypeMeaning(row.type)}` : row.type;
+  return `
+        <article class="wf-type-card${adjusted ? ' adjusted' : ''}" data-testid="workflow-type-card" data-type="${esc(row.type)}"${row.installed ? '' : ' data-installed="false"'}${typeShownBy(wfDefs.typeFilter, row) ? '' : ' hidden'}>
+          <div class="wf-type-head">
+            <span class="badge mono wf-type-chip" data-testid="workflow-type-chip" title="${esc(chipTip)}">${esc(row.type)}</span>
+            <span class="badge${adjusted ? ' cat-build' : ''}" data-testid="workflow-type-badge">${esc(t(adjusted ? 'workflows.type_badge_adjusted' : 'workflows.type_badge_default'))}</span>
+          </div>
+          <h3 title="${esc(w?.file || name)}">${esc(name)}</h3>
+          <p class="muted small wf-type-desc" title="${esc(proof)}">${esc(w?.description || proof)}</p>
+          <div class="wf-tags">${steps ? `<span class="badge">${t('workflows.steps_count', { count: steps })}</span>` : ''}${mode ? `<span class="pill pill-idle">${esc(mode)}</span>` : ''}${row.installed ? '' : `<span class="badge warn">${esc(t('workflows.type_not_installed'))}</span>`}</div>
+        </article>`;
+}
+
+// #289: a type's mode as Project Settings words it (#291): docs and ci fixed, else the entry's or the
+// workflow's local / remote default; '' when the workflow has no such mode
+function typeMode(row, w) {
+  if (row.type === 'docs' || row.type === 'ci') return t(`project.settings_types_mode_${row.type}`);
+  const def = w?.inputs?.mode;
+  const mode = row.inputs?.mode || def?.default;
+  return ['local', 'remote'].includes(mode) && def?.enum?.includes(mode) ? t(`project.settings_types_mode_${mode}`) : '';
 }
 
 function workflowCard(w) {
@@ -402,6 +510,10 @@ function wireWorkflowDefinitions(box) {
     try { await api.restorePipeline(file); } catch (e) { showToast(t('workflows.restore_failed'), errMsg(e)); }
     refreshWorkflows();
   }));
+  // #289: Code & Build's filters, and its import card (the toolbar's file input, workflow-import.js)
+  box.querySelectorAll('[data-testid="workflow-type-filter"]').forEach((b) => (b.onclick = () => { wfDefs.typeFilter = b.dataset.filter; renderWorkflowDefinitions(); }));
+  const importCard = box.querySelector('[data-testid="workflow-import-card"]');
+  if (importCard) importCard.onclick = () => $('#wf-import-file').click();
   // hovering a workflow lights up its pipelines, hovering a pipeline (or a "Used in" link) its workflows
   const light = (on, files, pipes) => {
     box.querySelectorAll('.wf-card').forEach((c) => c.classList.toggle('linked', on && files.includes(c.dataset.file)));
@@ -468,6 +580,7 @@ function showWorkflowDefinition(file) {
   state.workflowsTab = 'definitions';
   // the card may be filtered out
   wfDefs.section = 'all';
+  wfDefs.typeFilter = 'all';
   wfDefs.query = '';
   const search = document.querySelector('#wf-search');
   if (search) search.value = '';
