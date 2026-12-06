@@ -166,33 +166,39 @@ const titleOf = (text) => {
   return heading ? heading[1].trim() : null;
 };
 
+// one item folder's stage documents: { docs, stage, title, summary, issue }
+function readItemDocs(work, name, folder) {
+  const docs = [];
+  let stage = null;
+  let title = null;
+  let issue = null;
+  let summary = '';
+  for (const doc of LISTED) {
+    const text = readText(path.join(work, name, `${doc}.md`));
+    if (text === null) continue;
+    const fm = DocModel.frontMatter(text);
+    // #702: a plan whose Progress is N of N done is built (sdlc-record sets it too); a status's inline comment is not shown
+    const status = (doc === 'plan' ? DocModel.planStatus(text) : statusOf(fm.status)) || 'draft';
+    // #702: a test.md no run wrote yet (`not started`, the skeleton) neither advances the stage nor is the latest document
+    if (doc === 'test' && status === 'not started') continue;
+    docs.push({ doc, file: `${docsFolder(folder)}/${name}/${doc}.md`, status, translation: fm.translation || null });
+    stage = fm.stage || doc;
+    if (doc !== 'test') title = titleOf(text) || title;
+    // #319 the card's one-line summary: the intent's first paragraph under its first H2, from the text in hand
+    if (doc === 'intent') summary = DocModel.summaryOf(text);
+    // #12 the issue (or the epic's phase issue) the first document names in its `issue:` field
+    issue = issue || DocModel.issueRef(fm.issue)?.text || null;
+  }
+  return { docs, stage, title, summary, issue };
+}
+
 function listItems(dir, { folder } = {}) {
   const work = workDir(dir, folder);
   if (!fs.existsSync(work)) return [];
   const items = [];
   for (const entry of fs.readdirSync(work, { withFileTypes: true })) {
     if (!entry.isDirectory() || !DocModel.isItemName(entry.name)) continue;
-    const docs = [];
-    let stage = null;
-    let title = null;
-    let issue = null;
-    let summary = '';
-    for (const doc of LISTED) {
-      const text = readText(path.join(work, entry.name, `${doc}.md`));
-      if (text === null) continue;
-      const fm = DocModel.frontMatter(text);
-      // #702: a plan whose Progress is N of N done is built (sdlc-record sets it too); a status's inline comment is not shown
-      const status = (doc === 'plan' ? DocModel.planStatus(text) : statusOf(fm.status)) || 'draft';
-      // #702: a test.md no run wrote yet (`not started`, the skeleton) neither advances the stage nor is the latest document
-      if (doc === 'test' && status === 'not started') continue;
-      docs.push({ doc, file: `${docsFolder(folder)}/${entry.name}/${doc}.md`, status, translation: fm.translation || null });
-      stage = fm.stage || doc;
-      if (doc !== 'test') title = titleOf(text) || title;
-      // #319 the card's one-line summary: the intent's first paragraph under its first H2, from the text in hand
-      if (doc === 'intent') summary = DocModel.summaryOf(text);
-      // #12 the issue (or the epic's phase issue) the first document names in its `issue:` field
-      issue = issue || DocModel.issueRef(fm.issue)?.text || null;
-    }
+    const { docs, stage, title, summary, issue } = readItemDocs(work, entry.name, folder);
     // #650: the Maintain stage's document, apart from `docs` (the pre-flow's, whose latest is the row's
     // stage and pill) for the editor's stepper
     const text = docs.length ? readText(path.join(work, entry.name, 'maintain.md')) : null;
