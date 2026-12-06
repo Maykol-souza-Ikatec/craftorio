@@ -25,14 +25,16 @@
 //     `docs(<item>): record run <run>` on `branch` when the checkout is detached (a run's worktree).
 // #182 an old undated `item` (an issue filed before the rename) reads its dated folder (work-item.js).
 // It reads only those inputs: the run's declared `evidence` output, its merged_commit / pr_url.
-// - recordStage(repoDir, { item, status, summary?, branch?, date? }) (a step with `stage:`, used by
+// - recordStage(repoDir, { item, status, summary?, branch?, date?, folder?, docsBranch? }) (a step with `stage:`, used by
 //   sdlc-test): test.md / test.pt-BR.md get `status` (in review | passed | failed), `date` when they have
 //   none, and the summary under `## Summary` / `## Resumo`; the same lint, then ONE commit
 //   `docs(<item>): test stage <status>`. #303 with a separate documents repository, repoDir is that
-//   repository's checkout (machine-steps.js runRecordDocsStep): committed on its branch, the product untouched.
+//   repository's checkout (machine-steps.js runRecordDocsStep): committed on `docsBranch` (the branch push_docs
+//   pushes; checked out elsewhere or detached: through a temporary worktree of it), the product untouched.
 'use strict';
 
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const DocModel = require('@craftorio/shared/doc-model');
 const { git, identityArgs } = require('./worktree');
@@ -325,7 +327,25 @@ function withSummary(text, lang, summary) {
   return `${lines.join('\n')}\n`;
 }
 
-async function recordStage(repoDir, { item, status, summary, branch, date, folder: docsFolder } = {}) {
+// #303 the documents checkout on another branch (or detached): a temporary worktree of refs/heads/<docsBranch>,
+// so the commit lands on the branch push_docs pushes and the owner's checkout is left as it was
+async function onDocsBranch(repoDir, docsBranch, record) {
+  const current = await git(['symbolic-ref', '-q', '--short', 'HEAD'], repoDir).catch(() => '');
+  if (current.trim() === docsBranch) return record(repoDir);
+  if (!(await git(['rev-parse', '-q', '--verify', `refs/heads/${docsBranch}`], repoDir).catch(() => ''))) throw new Error(`The documents repository has no branch ${docsBranch}.`);
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'craftorio-docs-'));
+  try {
+    await git(['worktree', 'add', '-q', tmp, docsBranch], repoDir);
+    return await record(tmp);
+  } finally {
+    await git(['worktree', 'remove', '--force', tmp], repoDir).catch(() => {});
+    fs.rmSync(tmp, { recursive: true, force: true });
+    await git(['worktree', 'prune'], repoDir).catch(() => {});
+  }
+}
+
+async function recordStage(repoDir, { item, status, summary, branch, date, folder: docsFolder, docsBranch } = {}) {
+  if (docsBranch) return onDocsBranch(repoDir, docsBranch, (dir) => recordStage(dir, { item, status, summary, date, folder: docsFolder }));
   const where = String(docsFolder || DOCS_FOLDER).replace(/\\/g, '/').replace(/\/+$/, '');
   const name = workItemFolder(repoDir, item, where);
   const day = date || new Date().toISOString().slice(0, 10);

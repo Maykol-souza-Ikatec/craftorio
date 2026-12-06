@@ -688,7 +688,7 @@ const methods = {
     else {
       try {
         output = stage
-          ? await recordStage(docsRepo || this.ctx.worktree_dir, { item, status: stage, summary: step.stage_summary ? render(String(step.stage_summary), this.ctx) : '', branch, folder })
+          ? await recordStage(docsRepo || this.ctx.worktree_dir, { item, status: stage, summary: step.stage_summary ? render(String(step.stage_summary), this.ctx) : '', branch, folder, docsBranch: docsRepo ? String(inputs.docs_branch || '').trim() || 'main' : '' })
           : await recordDocs(this.ctx.worktree_dir, {
             item, run, branch, folder, docsRepo: !!docsRepo, merged_commit: inputs.merged_commit, pr_url: inputs.pr_url, issues: inputs.issues, evidence: inputs.evidence,
             runDir: run ? path.join(path.dirname(this.runDir), run) : null,
