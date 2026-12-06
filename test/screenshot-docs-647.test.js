@@ -12,6 +12,7 @@ test('#647 the docs screenshot view exports a seed function', () => {
 });
 
 // #319 adds `idea`: the New item composer with an idea typed and its title suggested
-test('#647 #319 the docs screenshot view has the modes list, idea, editor, changes, review and sign-off', () => {
-  assert.deepEqual(load().modes, ['list', 'idea', 'editor', 'changes', 'review', 'sign-off']);
+// #327 adds `decisions`: a draft's open decisions as option cards
+test('#647 #319 #327 the docs screenshot view has the modes list, idea, editor, changes, review, sign-off and decisions', () => {
+  assert.deepEqual(load().modes, ['list', 'idea', 'editor', 'changes', 'review', 'sign-off', 'decisions']);
 });
