@@ -63,12 +63,9 @@
 // Test ids (#343): mockups-header, mockups-health-pill, mockups-health-details, mockups-canvas, mockups-toolbar,
 // mockups-zoom-label, mockups-bottom-bar, mockups-next-step, mockups-more-menu, mockups-focus-exit,
 // mockups-side, mockups-editor-kit-panel (the shell's markup and panels: mockups-shell.js).
-// #344 the designer is a bottom drawer, closed by default (Ask the designer, or the floating selection bar a clicked
-// element shows: Ask the designer with the element as context, Link to a screen, Promote to the kit), the cost in the
-// chat's head; a turn is local (ed.turn): the canvas keeps the current version under a "v3 on its way" chip, the
-// drawer says "Drawing v3 · elapsed · usually ~", requests sent meanwhile wait in its queue and go together once the
-// turn ends; a failed turn says why ("v3 failed · v2 kept") and the next step is Try again. Versions is a bottom
-// strip (cards in a row, the variants, Compare as its toggle). Pure parts: mockups-designer.js. Test ids (#344):
+// #344 the designer is a bottom drawer, closed by default (Ask the designer, or the floating selection bar), its turns
+// local (ed.turn: a "v3 on its way" chip, a queue, Try again after a failure: mockups-designer.js); Versions is a
+// bottom strip with Compare as its toggle. Test ids (#344):
 // mockups-designer-drawer, mockups-designer-cost, mockups-designer-moment, mockups-designer-context,
 // mockups-designer-queue, mockups-version-chip, mockups-selection-bar, mockups-versions-strip, mockups-version.
 // Uses app.js globals at call time (esc, api, errMsg, showToast, fmtCost), AgentChat, MockupModel, Menu, Icons,
@@ -201,7 +198,7 @@
     const step = nextStep();
     // #344 while the designer draws, the step waits and says why (the moment)
     const d = designerState();
-    const why = !ed.versions.length ? t('mockups.next_step_wait') : d && !d.failed ? momentText(d) : '';
+    const why = !ed.versions.length ? t('mockups.next_step_wait') : d && !d.failed ? drawer.momentText(d) : '';
     STEP_ATTRS.forEach((a) => btn.removeAttribute?.(a));
     btn.setAttribute?.(step.attr, '');
     btn.innerHTML = `${icon(step.iconName)}<span>${esc(step.label)}</span>`;
@@ -342,19 +339,8 @@
       const r = await api.compareMockupVersions(ed.projectId, ed.slug, older.commit, newer.commit);
       ed.compare = { from: older.commit, to: newer.commit, changed: Array.isArray(r?.changed) ? r.changed : [] };
     } catch (e) { errorLine(errMsg(e)); return; }
-    const side = (id, commit, label) => `
-      <figure class="mockup-compare-side">
-        <figcaption class="small"><span class="muted">${label}</span> <span class="mono">${esc(String(commit).slice(0, 7))}</span></figcaption>
-        <iframe class="mockup-compare-frame" data-testid="${id}" sandbox="allow-scripts" title="${esc(`${label} ${String(commit).slice(0, 7)}`)}" src="${screenUrl(`?at=${encodeURIComponent(commit)}`)}"></iframe>
-      </figure>`;
     const box = q('#mockup-compare');
-    box.innerHTML = `
-      <div class="row mockup-compare-head">
-        <span class="badge ${ed.compare.changed.length ? 'warning' : 'neutral'}">${t('mockups.compare_changed', { count: ed.compare.changed.length })}</span>
-        <span class="spacer"></span>
-        <button type="button" class="btn sm ghost" data-testid="mockup-compare-close" data-mockup-compare-close>${icon('close')}<span>${t('mockups.compare_close')}</span></button>
-      </div>
-      <div class="mockup-compare-sides">${side('mockup-compare-before', older.commit, t('mockups.compare_before'))}${side('mockup-compare-after', newer.commit, t('mockups.compare_after'))}</div>`;
+    box.innerHTML = MD().compareBoxHtml({ older: older.commit, newer: newer.commit, changed: ed.compare.changed.length, url: (commit) => screenUrl(`?at=${encodeURIComponent(commit)}`) });
     box.querySelectorAll('iframe').forEach((f) => f.addEventListener('load', () => f.contentWindow?.postMessage({ type: 'mockup:highlight', mids: ed.compare?.changed || [] }, '*')));
     box.classList.remove('hidden');
     showCanvas(false);
@@ -537,33 +523,7 @@
   };
   // #344 the designer's state: the chat's own turn (ed.turn), else the screen's run (mockups:list `designer`)
   const designerState = () => ed.turn || ed.designer;
-  const startedMs = (d) => (typeof d.startedAt === 'number' ? d.startedAt : Date.parse(d.startedAt || ''));
-  const momentText = (d) => MD().drawingText({ version: ed.versions.length + 1, elapsedMs: Math.max(0, Date.now() - (startedMs(d) || Date.now())), usualMs: MD().usualMs(ed.history) });
-  // #344 on a screen that has a version: the canvas chip, the drawer's moment and its queue
-  function renderMoment() {
-    const d = ed.versions.length ? designerState() : null;
-    const current = ed.versions.length;
-    const chip = q('#mockups-version-chip');
-    if (chip) {
-      chip.textContent = d ? MD().versionChip({ current, drawing: !d.failed, failed: !!d.failed }) : '';
-      chip.className = `badge mockups-version-chip ${d?.failed ? 'danger' : 'info'}${d ? '' : ' hidden'}`;
-      chip.setAttribute('data-mockups-version-chip', d ? (d.failed ? 'failed' : 'incoming') : '');
-    }
-    const line = q('#mockups-designer-moment');
-    if (line) {
-      line.classList.toggle('hidden', !d);
-      line.classList.toggle('error', !!d?.failed);
-      line.setAttribute('role', d?.failed ? 'alert' : 'status');
-      line.innerHTML = !d ? '' : d.failed ? `${icon('alert')}<span>${esc(MD().failedText({ current, reason: d.error }))}</span>`
-        : `<span class="spinner" aria-hidden="true"></span><span>${esc(momentText(d))}</span>`;
-    }
-    const queue = q('#mockups-designer-queue');
-    if (queue) {
-      const texts = ed.queue?.queued() || [];
-      queue.classList.toggle('hidden', !texts.length);
-      queue.innerHTML = MD().queueHtml(texts);
-    }
-  }
+  const renderMoment = () => drawer?.renderMoment();
 
   function renderDesigner() {
     const box = q('#mockup-designer');
@@ -701,8 +661,9 @@
     await loadScreenData(projectId, slug);
     applyScreenItem(slug);
     ed.axe = null; // the new version's axe comes from the canvas
-    // #192 a screen still being drawn (or whose run failed) has no canvas yet: the loader or the failure
-    if (canvas && !ed.designer) canvas.src = canvasUrl(bust || ed.versions[0]?.commit || '');
+    // #192 a screen still being drawn (or whose run failed) has no canvas yet: the loader or the failure (#344 a
+    // screen with a version keeps it on the canvas while the next one is drawn)
+    if (canvas && (!ed.designer || ed.versions.length)) canvas.src = canvasUrl(bust || ed.versions[0]?.commit || '');
     renderDesigner();
     renderHead();
     renderComponentsSource();
@@ -716,32 +677,30 @@
   }
 
   // ---- the designer chat ------------------------------------------------------------------------
-  async function send(text, attachments) {
-    const refs = [];
-    for (const a of attachments || []) {
-      if (!a?.dataUrl) continue;
-      const ext = (/^data:image\/(\w+)/.exec(a.dataUrl) || [])[1] || 'png';
-      refs.push(await api.saveMockupRef(ed.projectId, a.dataUrl, ext));
-    }
-    const out = await api.sendMockupChat(ed.projectId, ed.slug, text, ed.selection, refs, null, ed.frame, ed.provider, ed.model);
-    ed.problems = Array.isArray(out?.problems) ? out.problems : [];
-    ed.selection = [];
-    renderChips();
-    await load(ed.projectId, ed.slug, { bust: out?.commit || String(Date.now()) });
-    return { ok: true };
-  }
-
+  // #344 the drawer (MockupsDesigner.createDrawer): Send through the queue, one turn at a time (ed.turn)
+  let drawer = null;
+  const retryTurn = () => drawer.retryTurn();
   function mountChat() {
+    drawer = MD().createDrawer(ed, {
+      q,
+      sendChat: (text, selection, refs) => api.sendMockupChat(ed.projectId, ed.slug, text, selection, refs, null, ed.frame, ed.provider, ed.model),
+      saveRef: (dataUrl, ext) => api.saveMockupRef(ed.projectId, dataUrl, ext),
+      loaded: (out) => { ed.problems = Array.isArray(out?.problems) ? out.problems : []; return load(ed.projectId, ed.slug, { bust: out?.commit || String(Date.now()) }); },
+      redraw: () => { renderDesigner(); renderNextStep(); },
+      retryScreen,
+      errText: errMsg,
+    });
+    ed.queue = drawer.queue;
     if (!window.AgentChat?.create) return;
     ed.chat = window.AgentChat.create(q('#mockup-chat'), {
       agent: t('mockups.designer'),
       agentId: 'designer',
       placeholder: t('mockups.say_what_to_change'),
       pasteImages: true,
-      send: (text, attachments) => send(text, attachments),
+      send: (text, attachments) => drawer.send(text, attachments),
       // #192 nothing to edit before the designer's first version
-      canSend: () => !ed.designer,
-      inputEnabled: () => !ed.designer,
+      canSend: () => !ed.designer || ed.versions.length > 0,
+      inputEnabled: () => !ed.designer || ed.versions.length > 0,
       emptyHtml: () => `<p class="muted small">${t('mockups.select_then_ask')}</p>`,
     });
   }
@@ -905,8 +864,16 @@
       mockupsFocusExit: () => shell.setFocus(false),
       mockupVariantNew: () => openNameDialog('variant'),
       mockupVariantKeep: keepVariant,
-      mockupCompare: openCompare,
+      mockupCompare: () => (ed.compare ? closeCompare() : openCompare()),
       mockupCompareClose: closeCompare,
+      // #344 the designer drawer, the selection bar, the queue and the turn's next steps
+      mockupsDesignerClose: () => shell.closeChat(),
+      mockupsSelectionAsk: () => shell.openChat(),
+      mockupsSelectionLink: () => { ed.panel = 'versions'; shell.renderSide(); const box = q('.mockups-flows-box'); if (box) box.open = true; },
+      mockupsSelectionPromote: () => openNameDialog('promote'),
+      mockupsQueueRemove: () => ed.queue.remove(Number(e.target.closest('[data-mockups-queue-remove]').dataset.mockupsQueueRemove)),
+      mockupRetryTurn: retryTurn,
+      mockupSendQueue: () => ed.queue.flush(),
       mockupInteract: () => setMode(ed.mode === 'interact' ? 'select' : 'interact'),
       mockupPromote: () => openNameDialog('promote'),
       mockupFlowNew: () => openNameDialog('flow'),
@@ -1009,7 +976,7 @@
     if (ed.tick) { clearInterval(ed.tick); ed.tick = null; }
     ed.observer?.disconnect?.();
     shell?.closeMore();
-    Object.assign(ed, { observer: null, zoom: 'fit', focus: false, panel: null, chatOpen: true, root: null, chat: null, navigate: null, close: null, projectId: null, slug: null, selection: [], compare: null, flow: null, designer: null, stepFor: null, reviewed: false, frozen: null, attachedCard: false });
+    Object.assign(ed, { observer: null, zoom: 'fit', focus: false, panel: null, chatOpen: false, turn: null, refs: [], root: null, chat: null, navigate: null, close: null, projectId: null, slug: null, selection: [], compare: null, flow: null, designer: null, stepFor: null, reviewed: false, frozen: null, attachedCard: false });
   }
 
   if (window.document?.addEventListener) {

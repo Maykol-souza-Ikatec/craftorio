@@ -16,7 +16,9 @@
 // - queueHtml(texts) → the drawer's queue (mockups-designer-queue's content: "In the queue · 2 requests", a row
 //   each with its remove button); versionCardsHtml(versions) / variantsHtml(variants, variant) / compareHtml(on)
 //   → the versions strip's content (mockups-version cards in a row, the variants, Compare as a toggle: "Close
-//   compare" while on).
+//   compare" while on); compareBoxHtml({ older, newer, changed, url }) → Compare's two versions side by side.
+// - createDrawer(ed, hooks) → { send, retryTurn, renderMoment, momentText, queue, state }: the editor's drawer wiring
+//   (Send through the queue, one turn at a time in ed.turn, the moment, the chip and the queue drawn).
 // Browser: window.MockupsDesigner; Node: module.exports.
 (function (root) {
   const node = typeof module === 'object' && module.exports;
@@ -106,6 +108,83 @@
     };
   }
 
+  /**
+   * The drawer's wiring for mockup-editor.js: Send goes through the queue and answers at once (the chat stays
+   * writable), one turn at a time (ed.turn: { version, startedAt, message } on its way, { failed, error, message,
+   * refs } after a failure); the moment line, the canvas chip and the queue drawn from ed.turn or ed.designer.
+   * @param {any} ed the editor's state (mockup-editor.js `ed`)
+   * @param {{ q: (sel: string) => any, sendChat: (text: string, selection: any[], refs: any[]) => Promise<any>,
+   *   saveRef: (dataUrl: string, ext: string) => Promise<any>, loaded: (out: any) => Promise<any>, redraw: () => void,
+   *   retryScreen: () => void, errText: (e: unknown) => string }} h
+   */
+  function createDrawer(ed, h) {
+    const state = () => ed.turn || ed.designer;
+    const startedMs = (/** @type {any} */ d) => (typeof d.startedAt === 'number' ? d.startedAt : Date.parse(d.startedAt || ''));
+    const momentText = (/** @type {any} */ d) => drawingText({ version: ed.versions.length + 1, elapsedMs: Math.max(0, Date.now() - (startedMs(d) || Date.now())), usualMs: usualMs(ed.history) });
+    // on a screen that has a version: the canvas chip, the drawer's moment and its queue
+    function renderMoment() {
+      const d = ed.versions.length ? state() : null;
+      const current = ed.versions.length;
+      const chip = h.q('#mockups-version-chip');
+      if (chip) {
+        chip.textContent = d ? versionChip({ current, drawing: !d.failed, failed: !!d.failed }) : '';
+        chip.className = `badge mockups-version-chip ${d?.failed ? 'danger' : 'info'}${d ? '' : ' hidden'}`;
+        chip.setAttribute('data-mockups-version-chip', d ? (d.failed ? 'failed' : 'incoming') : '');
+      }
+      const line = h.q('#mockups-designer-moment');
+      if (line) {
+        line.classList.toggle('hidden', !d);
+        line.classList.toggle('error', !!d?.failed);
+        line.setAttribute('role', d?.failed ? 'alert' : 'status');
+        line.innerHTML = !d ? '' : d.failed ? `${icon('alert')}<span>${esc(failedText({ current, reason: d.error }))}</span>`
+          : `<span class="spinner" aria-hidden="true"></span><span>${esc(momentText(d))}</span>`;
+      }
+      const box = h.q('#mockups-designer-queue');
+      if (box) {
+        const texts = queue.queued();
+        box.classList.toggle('hidden', !texts.length);
+        box.innerHTML = queueHtml(texts);
+      }
+    }
+    // one designer turn: the canvas keeps the current version under its chip; a failure keeps it and says why
+    async function runTurn(/** @type {string} */ text) {
+      const refs = ed.refs.splice(0);
+      const selection = ed.selection;
+      ed.turn = { version: ed.versions.length + 1, startedAt: Date.now(), message: text };
+      ed.history = [...ed.history, { role: 'user', text, at: new Date().toISOString() }];
+      ed.selection = [];
+      h.redraw();
+      try {
+        const out = await h.sendChat(text, selection, refs);
+        ed.turn = null;
+        await h.loaded(out);
+      } catch (e) {
+        ed.turn = { failed: true, error: h.errText(e), message: text, refs };
+        h.redraw();
+        throw e;
+      }
+    }
+    const queue = createQueue({ send: runTurn, onChange: () => h.redraw() });
+    async function send(/** @type {string} */ text, /** @type {any[]} */ attachments) {
+      for (const a of attachments || []) {
+        if (!a?.dataUrl) continue;
+        const ext = (/^data:image\/(\w+)/.exec(a.dataUrl) || [])[1] || 'png';
+        ed.refs.push(await h.saveRef(a.dataUrl, ext));
+      }
+      queue.submit(text);
+      return { ok: true, messages: ed.history };
+    }
+    // Try again: the failed turn's request again (its images too); a screen whose own run failed: retryScreen
+    function retryTurn() {
+      if (!ed.turn?.failed) { if (ed.designer?.failed) h.retryScreen(); return; }
+      const { message, refs } = ed.turn;
+      ed.turn = null;
+      ed.refs.unshift(...(refs || []));
+      queue.submit(message);
+    }
+    return { momentText, queue, renderMoment, retryTurn, send, state };
+  }
+
   // the drawer's queue: its title and one row per request with its remove button
   function queueHtml(/** @type {string[]} */ texts) {
     if (!texts.length) return '';
@@ -138,8 +217,27 @@
   // Compare's own content: a toggle of the strip ("Close compare" while on)
   const compareHtml = (/** @type {boolean} */ on) => `${icon(on ? 'close' : 'compare')}<span>${esc(t(on ? 'mockups.compare_close' : 'mockups.compare'))}</span>`;
 
+  // Compare's mode (#835): the two latest versions side by side, the count of changed elements, Close compare
+  /** @param {{ older: string, newer: string, changed: number, url: (commit: string) => string }} o */
+  function compareBoxHtml({ older, newer, changed, url }) {
+    const side = (/** @type {string} */ id, /** @type {string} */ commit, /** @type {string} */ label) => `
+      <figure class="mockup-compare-side">
+        <figcaption class="small"><span class="muted">${esc(label)}</span> <span class="mono">${esc(String(commit).slice(0, 7))}</span></figcaption>
+        <iframe class="mockup-compare-frame" data-testid="${id}" sandbox="allow-scripts" title="${esc(`${label} ${String(commit).slice(0, 7)}`)}" src="${esc(url(commit))}"></iframe>
+      </figure>`;
+    return `
+      <div class="row mockup-compare-head">
+        <span class="badge ${changed ? 'warning' : 'neutral'}">${esc(t('mockups.compare_changed', { count: changed }))}</span>
+        <span class="spacer"></span>
+        <button type="button" class="btn sm ghost" data-testid="mockup-compare-close" data-mockup-compare-close>${icon('close')}<span>${esc(t('mockups.compare_close'))}</span></button>
+      </div>
+      <div class="mockup-compare-sides">${side('mockup-compare-before', older, t('mockups.compare_before'))}${side('mockup-compare-after', newer, t('mockups.compare_after'))}</div>`;
+  }
+
   const api = {
+    compareBoxHtml,
     compareHtml,
+    createDrawer,
     createQueue,
     drawingText,
     failedText,

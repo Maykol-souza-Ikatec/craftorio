@@ -59,6 +59,7 @@ const CHECKED = [
   'fronts/plan/views/docs/docs-changes.js',
   'fronts/plan/views/docs/docs-decisions.js',
   'fronts/plan/views/inbox/inbox-issue-type.js',
+  'fronts/plan/views/mockups/mockups-designer.js',
   'fronts/plan/views/mockups/mockups-kit.js',
   'fronts/plan/views/mockups/mockups-shell.js',
   'fronts/plan/views/mockups/mockups-toolbar.js',

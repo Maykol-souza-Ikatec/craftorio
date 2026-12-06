@@ -193,6 +193,36 @@ body.mockup-window-page .drawer:not(.open), body.mockup-editor-open .drawer:not(
 .mockups-bottom-bar .spacer { flex: 1; }
 .mockups-bar-btn, .mockups-next-step { display: inline-flex; align-items: center; gap: 6px; }
 .mockups-bar-btn[aria-pressed="true"] { color: var(--accent); }
+/* #344 the bottom drawers (the designer, the versions strip): right above the bottom bar, the editor's width (the
+   writer drawer of #328); the stage takes the room left */
+.mockups-drawer { flex: none; display: flex; flex-direction: column; gap: 6px; max-height: 50vh; overflow: auto; padding: 8px 14px; border-top: 1px solid var(--border); background: var(--panel); }
+#mockups-designer-drawer { height: 40vh; }
+.mockups-drawer-head { align-items: center; gap: 8px; min-width: 0; }
+.mockups-drawer-head .spacer { flex: 1; }
+.mockups-panel-title { display: inline-flex; align-items: center; gap: 6px; }
+.mockups-designer-context { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mockups-designer-moment { display: flex; align-items: center; gap: 8px; margin: 0; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel-2); }
+.mockups-designer-moment.error { border-color: var(--red); color: var(--red); }
+.mockups-designer-queue { padding: 6px 10px; border: 1px dashed var(--border); border-radius: var(--radius); }
+.mockups-queue-title { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--muted); }
+.mockups-queue-list { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.mockups-queue-item { align-items: center; gap: 6px; }
+.mockups-queue-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mockups-drawer .mockup-chat { padding: 0; min-height: 160px; }
+.mockups-version-row { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: row; gap: 8px; overflow-x: auto; }
+.mockups-version-card { flex: none; width: 200px; display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel-2); }
+.mockups-version-card.active { border-color: var(--accent); }
+.mockups-version-name { align-items: center; gap: 6px; }
+.mockups-version-msg { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mockups-strip-variants { align-items: center; gap: 6px; margin: 0; }
+.mockups-strip-variants:empty { display: none; }
+.mockups-strip-variant { cursor: pointer; }
+.mockups-strip-variant.active { border-color: var(--accent); color: var(--accent); }
+/* #344 on the canvas: the version chip under the toolbar, the floating selection bar at the bottom */
+.mockups-version-chip { position: absolute; z-index: 15; top: 56px; left: 24px; }
+.mockups-selection-bar { position: absolute; z-index: 20; bottom: 16px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 4px; padding: 4px 8px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); box-shadow: 0 8px 24px rgba(0, 0, 0, .35); }
+.mockups-selection-name { max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.mockups-focus .mockups-drawer, .mockups-focus .mockups-selection-bar { display: none; }
 .mockups-focus-exit { position: absolute; z-index: 40; top: 12px; right: 12px; display: inline-flex; align-items: center; gap: 6px; box-shadow: 0 8px 24px rgba(0, 0, 0, .35); }
 .mockups-focus .mockup-side { display: none; }
 .mockups-focus .mockup-stage { padding-top: 24px; }
