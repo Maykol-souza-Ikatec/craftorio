@@ -91,7 +91,6 @@ const { methods: securityRerunStepMethods } = require('./run/security-rerun-step
 const { methods: testRequestsMethods } = require('./run/test-requests');
 const { methods: resumeMethods, pausedError } = require('./run/resume');
 const { methods: setupMethods } = require('./run/setup');
-
 const stepAgentLabel = (s) => (s.agents ? s.agents.join(' · ') : s.agent || null);
 const { PLAIN_MACHINE_STEPS } = require('./run/plain-machine-steps'); // machine steps: type → method
 const { schemaText } = require('./run/schema-text');
@@ -956,8 +955,7 @@ const mixin = (proto, ...sets) => {
     }
   }
 };
-mixin(
-  WorkflowRun.prototype,
+mixin(WorkflowRun.prototype,
   outputsMethods,
   transitionsMethods,
   gatesMethods,
