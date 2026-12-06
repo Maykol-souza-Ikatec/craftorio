@@ -151,7 +151,7 @@
       const st = states[s.id] || null;
       const n = Number(pending[s.id] || 0);
       return `<li><button type="button" class="docs-section-item" data-testid="docs-section-item" data-docs-section="${esc(s.id)}"${st ? ` data-state="${st}"` : ''}${i === current ? ' aria-current="true"' : ''} title="${esc(sectionTitle(s))}">
-        <span class="docs-section-name">${esc(sectionTitle(s))}</span>${st ? `<span class="docs-section-state">${SECTION_STATE[st]()}</span>` : ''}${n > 0 ? `<span class="badge warn docs-section-pending" data-testid="docs-section-pending" title="${esc(remainingText(n))}">${n}</span>` : ''}</button></li>`;
+        <span class="docs-section-name">${esc(sectionTitle(s))}</span>${st ? ` <span class="docs-section-state">${SECTION_STATE[st]()}</span>` : ''}${n > 0 ? ` <span class="badge warn docs-section-pending" data-testid="docs-section-pending" title="${esc(remainingText(n))}">${n}</span>` : ''}</button></li>`;
     };
     return `<ol class="docs-section-items">${sections.map(item).join('')}</ol>`; // i18n-ignore
   }
