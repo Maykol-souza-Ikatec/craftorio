@@ -68,7 +68,7 @@ const TODAY = {
   'plan/discovery': { scenarios: 18, stepDefinitions: 73 },
   'plan/documents': { scenarios: 16, stepDefinitions: 76 },
   'plan/inbox': { scenarios: 6, stepDefinitions: 24 },
-  'plan/mockups': { scenarios: 23, stepDefinitions: 81 },
+  'plan/mockups': { scenarios: 23, stepDefinitions: 91 }, // #343: the canvas shell's fit / zoom / pan / focus scenario: 11 new phrases, 1 removed
   'shell/language': { scenarios: 42, stepDefinitions: 145 },
   'shell/setup-and-clis': { scenarios: 15, stepDefinitions: 70 },
   'shell/shell-and-home': { scenarios: 30, stepDefinitions: 128 },
