@@ -1031,10 +1031,15 @@ Then('the section {string} is shown in the section list as {string}', async ({ e
   await expect(sectionItem(e2e.window, section)).toHaveAttribute('data-state', SECTION_STATES[state], { timeout: RUN_TIMEOUT });
 });
 
-// open: shown at the bottom, compact (at most half the window); closed: hidden
-Then('the writer\'s drawer is {word}', async ({ e2e }, state) => {
+// open: shown at the bottom, compact (at most half the window); closed: hidden. #326 "with the passage of the
+// change": "Ask for an adjustment" opened it with the change's passage as the selection (its chip), ready for a request
+Then(/^the writer's drawer is (open|closed)( with the passage of the change)?$/, async ({ e2e }, state, withPassage) => {
   const page = e2e.window;
-  expect(['open', 'closed'], `"${state}" is open or closed`).toContain(state);
+  if (withPassage) {
+    await expect(drawer(page)).toBeVisible({ timeout: RUN_TIMEOUT });
+    await expect(editor(page).getByTestId('doc-selection-chip'), 'the change\'s passage is the selection').toBeVisible();
+    await expect(chat(page).getByTestId('agent-chat-input')).toBeEnabled({ timeout: RUN_TIMEOUT });
+  }
   const d = drawer(page);
   await expect(d).toHaveCount(1, { timeout: RUN_TIMEOUT });
   if (state === 'closed') {
@@ -1116,4 +1121,129 @@ When('I switch the document to {string}', async ({ e2e }, label) => {
   await expect(lang).toBeEnabled({ timeout: RUN_TIMEOUT });
   await lang.click();
   await expect(lang).toHaveAttribute('aria-pressed', 'true');
+});
+
+// ---- #326: the writer's changes reviewed one at a time in the section pane ------------------------------
+// Assumes these data-testids (the developer adds them; the unit tests use the same):
+//   docs-change-review      the review panel of the change under review, inside docs-section-pane
+//   docs-change-title       its name in plain words, after the request and its section ("Reviewer note · Constraints")
+//   docs-change-counter     "1 of N"
+//   docs-change-before      the passage before the change, as rendered text (not markdown)
+//   docs-change-after       the passage after it, as rendered text, the changed words (only them) inside <mark>
+//   docs-change-accept      "Looks good"; docs-change-undo "Undo" (reverts the text); docs-change-adjust "Ask for an
+//                           adjustment" (opens the writer's drawer with the passage); after an answer the focus moves
+//                           to the next change
+//   docs-change-git-view    the discreet link to the git-like view (docs-diff.js)
+//   docs-section-pending    in a docs-section-item, how many changes the section still has to review (none or 0 when
+//                           there are none)
+//   docs-changes-remaining  in the next step bar, how many changes are left to review before "Send to review"
+// A change that only records a chosen option enters reviewed (#326 task 4): no E2E path picks an option in the
+// simulated writer's draft, so the unit tests cover it.
+
+const changeReview = (page) => page.getByTestId('docs-section-pane').getByTestId('docs-change-review');
+const CHANGE_ANSWERS = { 'Looks good': 'docs-change-accept', Undo: 'docs-change-undo', 'Ask for an adjustment': 'docs-change-adjust' };
+const words = (s) => String(s || '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+const normalised = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+// a count: the number shown, or (for 0) the badge absent, hidden or reading 0
+async function expectCount(locator, n, what) {
+  if (n === 0) {
+    await expect(locator.filter({ hasText: /[1-9]/ }).filter({ visible: true }), `${what}: none left`).toHaveCount(0, { timeout: RUN_TIMEOUT });
+    return;
+  }
+  await expect(locator, what).toBeVisible({ timeout: RUN_TIMEOUT });
+  await expect(locator, what).toHaveText(new RegExp(`(^|\\D)${n}(\\D|$)`), { timeout: RUN_TIMEOUT });
+}
+
+Then('the section {string} shows {int} change(s) left to review in the section list', async ({ e2e }, section, n) => {
+  await expect(sectionItem(e2e.window, section)).toHaveCount(1, { timeout: RUN_TIMEOUT });
+  await expectCount(sectionItem(e2e.window, section).getByTestId('docs-section-pending'), n, `the changes left in "${section}"`);
+});
+
+Then(/^the next step bar says (\d+) changes? (?:is|are) left to review before sending the document to review$/, async ({ e2e }, n) => {
+  await expectCount(nextStepBar(e2e.window).getByTestId('docs-changes-remaining'), Number(n), 'the changes left before Send to review');
+});
+
+// the name reads in plain words: the section's name in it, no commit hash, no "docs(<item>):" subject, no markdown
+Then('the section pane shows the change {int} of {int}, named in plain words after the section {string}', async ({ e2e }, n, total, section) => {
+  const panel = changeReview(e2e.window);
+  await expect(panel).toBeVisible({ timeout: RUN_TIMEOUT });
+  await expect(panel.getByTestId('docs-change-counter')).toHaveText(new RegExp(`(^|\\D)${n}\\D+${total}(\\D|$)`));
+  const title = panel.getByTestId('docs-change-title');
+  await expect(title).toContainText(section);
+  const text = normalised(await title.textContent());
+  expect(text, 'the change\'s name has no commit hash').not.toMatch(/\b[0-9a-f]{7,40}\b/);
+  expect(text, 'the change\'s name is not a commit subject').not.toMatch(/docs\(|Doc-Request/);
+  expect(text, 'the change\'s name has no markdown').not.toMatch(/[#*`]/);
+});
+
+// before and after as rendered text (no markdown syntax), different; the changed words in <mark>, only them: the
+// words both sides share stay outside the marks
+Then('the change shows its passage before and after as text, only the changed words marked', async ({ e2e }) => {
+  const panel = changeReview(e2e.window);
+  const before = panel.getByTestId('docs-change-before');
+  const after = panel.getByTestId('docs-change-after');
+  await expect(before).toHaveText(/\S/, { timeout: RUN_TIMEOUT });
+  await expect(after).toHaveText(/\S/);
+  const b = normalised(await before.innerText());
+  const a = normalised(await after.innerText());
+  expect(a, 'the passage changed').not.toBe(b);
+  for (const [side, text] of [['before', b], ['after', a]]) {
+    expect(text, `the ${side} text is rendered, not markdown`).not.toMatch(/(^|\s)#{1,6}\s|\*\*|__|`|^\s*[-*]\s|\[[^\]]*\]\([^)]*\)/);
+  }
+  const marks = after.locator('mark');
+  await expect(marks.first(), 'the changed words are marked').toBeVisible();
+  const marked = normalised((await marks.allInnerTexts()).join(' '));
+  const shared = words(a).filter((w) => words(b).includes(w));
+  const unmarked = words(await after.evaluate((el) => {
+    const copy = el.cloneNode(true);
+    copy.querySelectorAll('mark').forEach((m) => m.remove());
+    return copy.textContent;
+  }));
+  if (shared.length) expect(unmarked.length, `the words kept ("${shared.slice(0, 5).join(' ')}") are not marked (marked: "${marked}")`).toBeGreaterThan(0);
+});
+
+// the three answers as buttons named in the interface language; the git-like view a discreet link, not a filled button
+Then('the change offers {string}, {string} and {string}, and a discreet link to the git-like view', async ({ e2e }, a, b, c) => {
+  const panel = changeReview(e2e.window);
+  for (const label of [a, b, c]) {
+    expect(CHANGE_ANSWERS[label], `"${label}" is an answer to a change`).toBeTruthy();
+    const button = panel.getByTestId(CHANGE_ANSWERS[label]);
+    await expect(button).toBeVisible({ timeout: RUN_TIMEOUT });
+    await expect(button).toHaveAccessibleName(label);
+    await expect(button).toBeEnabled();
+  }
+  const link = e2e.window.getByTestId('docs-change-git-view');
+  await expect(link).toBeVisible();
+  const background = await link.evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(background, 'the git-like view is a discreet link, not a filled button').toMatch(/^(transparent|rgba\(0, 0, 0, 0\))$/);
+});
+
+// "Looks good" | "Undo" | "Ask for an adjustment" on the change under review; with "and the focus moves to the next
+// change", another change takes its place in the review panel and the focus is in it
+When(/^I answer "([^"]*)" to the change under review(, and the focus moves to the next change)?$/, async ({ e2e }, label, next) => {
+  const page = e2e.window;
+  expect(CHANGE_ANSWERS[label], `"${label}" is an answer to a change`).toBeTruthy();
+  const panel = changeReview(page);
+  await expect(panel).toBeVisible({ timeout: RUN_TIMEOUT });
+  const title = panel.getByTestId('docs-change-title');
+  const counter = panel.getByTestId('docs-change-counter');
+  const was = `${normalised(await title.textContent())} | ${normalised(await counter.textContent())}`;
+  const button = panel.getByTestId(CHANGE_ANSWERS[label]);
+  await expect(button).toHaveAccessibleName(label);
+  await expect(button).toBeEnabled({ timeout: RUN_TIMEOUT });
+  await button.click();
+  if (!next) return;
+  await expect(panel, 'a next change is under review').toBeVisible({ timeout: RUN_TIMEOUT });
+  await expect.poll(async () => `${normalised(await title.textContent())} | ${normalised(await counter.textContent())}`,
+    { message: 'the review panel moved to the next change', timeout: RUN_TIMEOUT }).not.toBe(was);
+  await expect.poll(() => panel.evaluate((el) => el.contains(document.activeElement)),
+    { message: 'the focus is on the next change', timeout: RUN_TIMEOUT }).toBe(true);
+});
+
+// the undo really reverted the file: the section's first block on the page reads as it did when its passage was selected
+Then('the {string} section reads again as it did before the change', async ({ e2e }, section) => {
+  const before = e2e.docBefore;
+  expect(before && before.section, 'the passage was selected before the change').toBe(section);
+  await expect.poll(async () => normalised(await firstBlock(e2e.window, section).innerText()),
+    { message: `the "${section}" section reads as before the change`, timeout: RUN_TIMEOUT }).toBe(normalised(before.text));
 });

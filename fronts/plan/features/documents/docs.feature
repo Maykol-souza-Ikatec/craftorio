@@ -13,7 +13,10 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
   # never scrolls as a whole; the writer's chat is a drawer at the bottom, closed until its button or a selected
   # passage opens it (in English and in the pt-BR text, #321); every disabled control says what it waits for (#322);
   # after the review, the gate's "Accept intent" is the next step bar's only filled button
-  @smoke @issue-647 @issue-319 @issue-325
+  # #326: the section pane reviews the writer's changes one at a time, named in plain words with "1 of N", before
+  # and after as text with only the changed words marked; the section list and the next step bar count the changes
+  # left; "Looks good" moves the focus to the next change (both requests touch the section Problem / Problema)
+  @smoke @issue-647 @issue-319 @issue-325 @issue-326
   Scenario: A new item's intent is drafted, changed on a selected passage, reviewed and accepted
     Given the app is open
     When I open "Documents" in the sidebar
@@ -34,6 +37,11 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     Then the changes by request show the change "Say who exports the runs"
     And the document has 1 unreviewed change
     And the section "Problem" is shown in the section list as "with changes to review"
+    And the section "Problem" shows 1 change left to review in the section list
+    And the next step bar says 1 change is left to review before sending the document to review
+    And the section pane shows the change 1 of 1, named in plain words after the section "Problem"
+    And the change shows its passage before and after as text, only the changed words marked
+    And the change offers "Looks good", "Undo" and "Ask for an adjustment", and a discreet link to the git-like view
     When I open the "Diff" tab of the Documents screen
     Then the document's primary action reads "Send to review"
     When I open the "Edit" tab of the Documents screen
@@ -42,10 +50,37 @@ Feature: Write an item's intent and spec with the writer, change by change, up t
     And I ask the writer "Diga quem exporta as execuções" about the selected passage
     Then the changes by request show the change "Diga quem exporta as execuções"
     And the document has 2 unreviewed changes
+    And the next step bar says 2 changes are left to review before sending the document to review
+    When I answer "Looks good" to the change under review, and the focus moves to the next change
+    Then the next step bar says 1 change is left to review before sending the document to review
+    When I answer "Looks good" to the change under review
+    Then the section "Problema" shows 0 changes left to review in the section list
+    And the next step bar says 0 changes are left to review before sending the document to review
     When I send the document to review
     Then the document's primary action reads "Accept intent"
     When I choose "Accept intent" at the approval gate
     Then the document is shown as "Accepted"
+
+  # #326: "Undo" on the change under review really reverts the passage's text (the #647 undo of the change list left
+  # E2E, see below); "Ask for an adjustment" opens the writer's drawer with the change's passage, ready for a request
+  @screen-documents @issue-326
+  Scenario: A writer's change undone in the section pane brings the passage's text back, and another one is sent back to the writer for an adjustment
+    Given the app is open
+    When I open "Documents" in the sidebar
+    And I start a new item "Export runs as CSV"
+    And I select a passage of the "Problem" section
+    And I ask the writer "Say who exports the runs" about the selected passage
+    Then the section pane shows the change 1 of 1, named in plain words after the section "Problem"
+    When I answer "Undo" to the change under review
+    Then the "Problem" section reads again as it did before the change
+    And the section "Problem" shows 0 changes left to review in the section list
+    When I select a passage of the "Problem" section
+    And I ask the writer "Say who exports the runs" about the selected passage
+    And I close the writer's drawer
+    And I answer "Ask for an adjustment" to the change under review
+    Then the writer's drawer is open with the passage of the change
+    When I ask the writer "Name the owners who export them" about the selected passage
+    Then the changes by request show the change "Name the owners who export them"
 
   # journey (#220): the spec's editor toolbar, then the spec sent to review and signed off
   # #325: "Send to review" left the toolbar's right end (#696) for the next step bar, its only filled button
