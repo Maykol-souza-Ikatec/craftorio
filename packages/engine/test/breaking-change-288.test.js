@@ -13,6 +13,9 @@
 // - each of those workflows has the input `breaking` (boolean, default false); the engine's template context
 //   has `breaking`, true when inputs.breaking is or a run issue carries the `breaking` label.
 // - commitPrefix (conventional-commits.js, the templates' commit_prefix) adds `!` for an issue labelled `breaking`.
+// - review of #288: the label's real path is kept: backlog.js recordedIssues and withComplexityLabels keep an
+//   issue's `breaking` label (breakingRun then true, the commit prefix with `!`), and the Product Owner's filing
+//   (po-draft-command.js 'create') creates the `breaking` label on a repository that lacks it, as `type:<t>`.
 // - issue.yaml: the input `breaking` (boolean, default false, label "Breaking change": the New issue form's
 //   checkbox in the Start panel); the writer's prompt
 //   then asks for the `breaking` label.
@@ -27,7 +30,9 @@ const root = path.join(__dirname, '..', '..', '..');
 const loadWorkflow = (name) => require('../engine/workflow').loadWorkflow(path.join(root, 'workflows', `${name}.yaml`));
 const { render } = require('../engine/workflow');
 const CARRIERS = ['feature', 'fix', 'refactor', 'deps', 'ci'];
-const LANDING = ['resolve_merge', 'push_main', 'ci', 'pr_open', 'merge'];
+// the steps where the change lands (resolve_merge is not one: it resolves a refused merge and may send the run
+// back to the developer, so the run meets the gate again, review finding of #288)
+const LANDING = ['push_main', 'ci', 'pr_open', 'merge'];
 const stepOf = (wf, id, name) => {
   const step = wf.steps.find((s) => s.id === id);
   assert.ok(step, `step "${id}" in workflows/${name}.yaml`);
@@ -96,7 +101,8 @@ for (const name of CARRIERS) {
     assert.notDeepEqual(landing, [], 'the workflow has a landing step');
     const after = reachable(wf, 'breaking_gate');
     assert.equal(landing.some((id) => after.has(id)), true, `breaking_gate leads to one of ${landing.join(', ')}`);
-    assert.equal(reachable(wf, landing.find((id) => after.has(id))).has('breaking_gate'), false, 'the gate is not after the landing');
+    // (a second pass through the gate after a refused merge or a red CI is allowed: the order is checked by the
+    // whole mock run, test/slow/breaking-change-288.slow.test.js)
   });
 }
 
@@ -119,6 +125,82 @@ test('#288 the commit prefix of a run with no breaking issue has no `!`', () => 
   assert.deepEqual(
     [commitPrefix({ issues: [{ labels: ['type:feat', 'area:ui'] }], workflow: 'feature' }), commitPrefix({ issues: ['https://github.com/o/r/issues/1'], workflow: 'fix' })],
     ['feat(ui)', 'fix'],
+  );
+});
+
+// ---- the label's real path: backlog → the run's recorded issues → ctx.breaking and the commit's `!` -----------
+// (domains/backlog/backlog.js recordedIssues / withComplexityLabels keep the labels a run reads, #147/#279; the
+// run's `breaking` is conventional-commits.js breakingRun, the templates' `breaking`)
+
+const tmpDir = (t, prefix) => {
+  const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), prefix));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 }));
+  return dir;
+};
+
+test('#288 a run started from an issue labelled breaking records the label, so the run is breaking and its commits carry the `!`', () => {
+  const backlog = require('../domains/backlog/backlog');
+  const { breakingRun, commitPrefix } = require('../engine/conventional-commits');
+  const [recorded] = backlog.recordedIssues([
+    { number: 7, url: 'https://github.com/o/r/issues/7', title: 'Rename the run API', labels: [{ name: 'type:feat' }, { name: 'breaking' }, { name: 'impact:3' }] },
+  ]);
+  assert.deepEqual(
+    [(recorded.labels || []).includes('breaking'), breakingRun({ inputs: {}, issues: [recorded] }), commitPrefix({ issues: [recorded], workflow: 'feature' })],
+    [true, true, 'feat!'],
+  );
+});
+
+test('#288 a ref without labels takes its synced issue\'s `breaking` label, even when it already has a type and a complexity', (t) => {
+  const backlog = require('../domains/backlog/backlog');
+  const { breakingRun } = require('../engine/conventional-commits');
+  const dir = tmpDir(t, 'breaking-288-');
+  fs.writeFileSync(path.join(dir, 'p1.json'), JSON.stringify({ issues: [
+    { number: 1, url: 'https://x/1', title: 'a', labels: [{ name: 'type:feat' }, { name: 'breaking' }, { name: 'complexity:2' }] },
+    { number: 2, url: 'https://x/2', title: 'b', labels: [{ name: 'type:refactor' }, { name: 'breaking' }] },
+  ] }));
+  const out = backlog.withComplexityLabels(dir, 'p1', [
+    { number: 1, url: 'https://x/1', title: 'a' },
+    { number: 2, url: 'https://x/2', title: 'b', labels: ['type:refactor', 'complexity:1'] },
+  ]);
+  assert.deepEqual(
+    out.map((r) => [(r.labels || []).includes('breaking'), breakingRun({ inputs: {}, issues: [r] })]),
+    [[true, true], [true, true]],
+  );
+});
+
+test('#288 a run whose issues are not breaking (and no input) is not breaking', () => {
+  const backlog = require('../domains/backlog/backlog');
+  const { breakingRun } = require('../engine/conventional-commits');
+  const recorded = backlog.recordedIssues([{ number: 3, url: 'u3', title: 'Add a filter', labels: [{ name: 'type:feat' }] }]);
+  assert.deepEqual([breakingRun({ inputs: { breaking: false }, issues: recorded }), breakingRun({ inputs: {}, issues: [] })], [false, false]);
+});
+
+// ---- filed by the Product Owner: the `breaking` label exists on the repository ------------------------------
+// (po-draft-command.js draftCommand 'create', gh faked at the exec boundary as po-issue-type-277.test.js does)
+
+function fakeGh(labels) {
+  const calls = [];
+  const exec = async (cli, args) => {
+    calls.push(`${cli} ${args.join(' ')}`);
+    if (args[0] === 'label' && args[1] === 'list') return JSON.stringify(labels.map((name) => ({ name })));
+    if (args[0] === 'issue' && args[1] === 'create') return 'https://github.com/example/repo/issues/42\n';
+    return '';
+  };
+  return { exec, calls };
+}
+const labelsOf = (command) => command.args.flatMap((a, i) => (command.args[i - 1] === '--label' ? String(a).split(',') : []));
+
+test('#288 GitHub, the repository lacks `breaking`: filing a breaking draft creates the label, the issue carries it', async (t) => {
+  const { draftCommand } = require('../domains/po/po-draft-command');
+  const gh = fakeGh(['impact:3', 'type:feat']);
+  const dir = tmpDir(t, 'po-288-');
+  const out = await draftCommand({
+    action: 'create', issue: { draft: { title: 'Rename the run API', body: '## Tasks\n- [ ] Rename', labels: ['impact:3', 'breaking'], related: [], type: 'feat', breaking: true } },
+    preview: false, platform: 'github', repo: 'https://github.com/example/repo', backlogDir: dir, projectId: 'demo', dir, stamp: '20261206-1200', issuesLanguage: null, exec: gh.exec,
+  });
+  assert.deepEqual(
+    [gh.calls.filter((c) => /^gh label create breaking\b/.test(c)).length, labelsOf(out.command).includes('breaking'), (out.skippedLabels || []).includes('breaking')],
+    [1, true, false],
   );
 });
 

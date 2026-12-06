@@ -32,6 +32,15 @@ test('#288 a breaking issue (labelled `breaking`) shows the breaking badge besid
   assert.deepEqual([/data-type="feat"/.test(html), BADGE.test(html)], [true, true]);
 });
 
+// The run screen's title row (views/run/run-header.js renderRunTitle, beside the Simulated badge) shows a breaking
+// badge, data-testid="run-breaking-badge", for a breaking run (the run's `breaking`, recorded in summary.json).
+// renderRunTitle has no cheap render seam (it writes into the page): its source is checked, as #277 does.
+test('#288 the run screen\'s title shows a breaking badge (run-breaking-badge) for a breaking run', () => {
+  const src = fs.readFileSync(pageFileOf('views/run/run-header.js'), 'utf8');
+  const fn = /function renderRunTitle\(r\) \{[\s\S]*?\n\}/.exec(src)?.[0] || '';
+  assert.deepEqual([/run-breaking-badge/.test(fn), /\br\.breaking\b/.test(fn)], [true, true]);
+});
+
 test('#288 an issue that is not breaking shows no breaking badge', () => {
   const api = loadIssueType();
   assert.equal(BADGE.test(String(api.typeChip({ labels: [{ name: 'type:feat' }] }))), false);
