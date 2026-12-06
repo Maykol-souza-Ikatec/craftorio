@@ -92,9 +92,7 @@ const { methods: resumeMethods, pausedError } = require('./run/resume');
 const { methods: setupMethods } = require('./run/setup');
 
 const stepAgentLabel = (s) => (s.agents ? s.agents.join(' · ') : s.agent || null);
-
-// The machine steps whose output is all there is: type → method (run/plain-machine-steps.js)
-const { PLAIN_MACHINE_STEPS } = require('./run/plain-machine-steps');
+const { PLAIN_MACHINE_STEPS } = require('./run/plain-machine-steps'); // machine steps: type → method
 const { schemaText } = require('./run/schema-text');
 
 function newRunId() {

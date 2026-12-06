@@ -14,7 +14,12 @@ const fs = require('fs');
 const path = require('path');
 const capabilities = require('../capabilities');
 const { childEnv } = require('../child-env');
-const { compareMeasures, measureTable, parseMeasure, summarize } = require('../measure-step');
+const {
+  compareMeasures,
+  measureTable,
+  parseMeasure,
+  summarize,
+} = require('../measure-step');
 const { runCommand } = require('../suite-step');
 const { parseDuration, parseRequests } = require('./load');
 const { render } = require('./templates');
