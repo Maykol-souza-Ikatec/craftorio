@@ -12,7 +12,8 @@
 //   result: { created, epic, stage }, error? } (`error`: the placement failed; `result` keeps what was done);
 // - docs:plan-signoff { projectId, item, runId? } → the run's record (waiting for a placement in progress; `live`
 //   whether the run still goes on, so the screen stops waiting for a run that ended without its issues), else
-//   the item's latest record (the done state after a restart), null when none;
+//   the item's latest record with a result (the done state after a restart; a newer one never filed is skipped),
+//   null when none;
 // - docs:place-issues { projectId, runId } → after a failure, the placement again ("Try again": the epic once, the
 //   chosen stage); else "Put on the roadmap" for issues left out: a new stage, the record kept.
 // Simulation (CRAFTORIO_SIMULATION_ONLY or a mock run): no platform call; the mock filer's issue and the epic get
@@ -49,13 +50,14 @@ module.exports = (ctx) => {
   const synced = (projectId) => runFiles.syncedBacklog(ctx, projectId);
   const workflowOf = (projectId) => projects.projectDefaultWorkflow(projectOf(projectId) || {});
 
-  // the item's latest record (run ids start with their time): the done state outlives the session
+  // the item's latest placed record (run ids start with their time): the done state outlives the session; a newer
+  // record with no result (chosen, never filed) is skipped, the screen shows nothing for it
   function latestOf(projectId, item) {
     let names = [];
     try { names = fs.readdirSync(ctx.ws.runs).sort().reverse(); } catch { return null; }
     for (const name of names) {
       const record = fs.existsSync(fileOf(name)) ? read(name) : null;
-      if (record?.projectId === projectId && record.item === item) return { ...record, runId: record.runId || name };
+      if (record?.projectId === projectId && record.item === item && record.result) return { ...record, runId: record.runId || name };
     }
     return null;
   }

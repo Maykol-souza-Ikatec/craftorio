@@ -209,22 +209,28 @@ async function applyEpic({ platform, repo, epic, issues = [], epics = [], dir, p
     }
   }
   const linked = [];
-  for (const n of members) {
-    if (made.number && n === made.number) continue;
-    if (subIssueStyle) {
-      const id = (await run(p.issueIdCommand(t, n))).trim() || `<id of #${n}>`;
-      await run(p.addSubIssueCommand(t, made.number || '<epic>', id));
-    } else if (made.kind === 'group') {
-      const raw = await run(p.projectIssueCommand(t, n));
-      const id = preview ? `<id of #${n}>` : JSON.parse(raw || '{}').id;
-      await run(p.groupEpicAddIssueCommand(t, made.groupId, made.iid, id));
-    } else {
-      // a scoped label replaces the issue's other epic::* label
-      await run(p.issueLabelCommand({ target, n: String(n), label: `${SCOPE}${made.slug}`, add: true }));
+  const result = { id: made.id, number: made.number, title, url: made.url, kind: made.kind };
+  try {
+    for (const n of members) {
+      if (made.number && n === made.number) continue;
+      if (subIssueStyle) {
+        const id = (await run(p.issueIdCommand(t, n))).trim() || `<id of #${n}>`;
+        await run(p.addSubIssueCommand(t, made.number || '<epic>', id));
+      } else if (made.kind === 'group') {
+        const raw = await run(p.projectIssueCommand(t, n));
+        const id = preview ? `<id of #${n}>` : JSON.parse(raw || '{}').id;
+        await run(p.groupEpicAddIssueCommand(t, made.groupId, made.iid, id));
+      } else {
+        // a scoped label replaces the issue's other epic::* label
+        await run(p.issueLabelCommand({ target, n: String(n), label: `${SCOPE}${made.slug}`, add: true }));
+      }
+      linked.push(n);
     }
-    linked.push(n);
+  } catch (e) {
+    // a link failing after the epic exists: the error carries the epic and the issues already linked (no second epic on a retry)
+    throw Object.assign(e instanceof Error ? e : new Error(String(e)), { epic: result, linked });
   }
-  return { preview: !!preview, commands, epic: { id: made.id, number: made.number, title, url: made.url, kind: made.kind }, linked };
+  return { preview: !!preview, commands, epic: result, linked };
 }
 
 /**

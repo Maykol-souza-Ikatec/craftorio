@@ -10,7 +10,8 @@
 //   (RoadmapModel.openStageAfterCurrent, roadmap.saveStages: ids and run states kept), a new stage when there is
 //   none; 'none': the roadmap is not touched (nor created). One item per issue, each running `workflow`.
 // - no issue filed: nothing is done (no empty epic), { epic: null, linked: [], stage: null };
-// - the epic done and the roadmap failing: the error carries `epic` (a retry places them without a second epic).
+// - the epic created and a sub-issue link or the roadmap failing: the error carries `epic` (a retry places them
+//   without a second epic).
 // Used by packages/engine/fronts/plan/channels/plan-signoff.js (file_issues' end, docs:place-issues).
 const epics = require('@craftorio/engine/domains/backlog/epics');
 const roadmaps = require('@craftorio/engine/domains/roadmap/roadmap');
@@ -47,12 +48,15 @@ async function placePlanIssues({ roadmapDir, projectId, platform, repo, issues =
   if (!STAGES.includes(stage)) throw new Error(`Unknown roadmap stage choice "${stage}".`);
   const filed = (issues || []).filter((i) => i && Number(i.number));
   if (!filed.length) return { epic: null, linked: [], stage: null };
-  const res = await epics.applyEpic({ platform, repo, epic, issues: filed.map((i) => i.number), epics: known, dir: epicDir, issuesLanguage, ...(exec ? { exec } : {}) });
+  let res = null;
   try {
+    res = await epics.applyEpic({ platform, repo, epic, issues: filed.map((i) => i.number), epics: known, dir: epicDir, issuesLanguage, ...(exec ? { exec } : {}) });
     const placed = stage === 'none' ? null : placeOnRoadmap({ roadmapDir, projectId, issues: filed, stage, workflow });
     return { epic: res.epic, linked: res.linked, stage: placed };
   } catch (e) {
-    throw Object.assign(e instanceof Error ? e : new Error(String(e)), { epic: res.epic });
+    // applyEpic's own error carries the epic when a link failed after it was created
+    const err = e instanceof Error ? e : new Error(String(e));
+    throw Object.assign(err, { epic: res?.epic || /** @type {any} */ (err).epic || null });
   }
 }
 
