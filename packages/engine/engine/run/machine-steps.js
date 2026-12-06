@@ -10,7 +10,7 @@
 // (`runPushDocsStep`, a separate documents repository pushed after sdlc-record's merge, #290), and the evidence a step leaves (`recordEvidence`, `saveScenarios`). #465: a suite, check or
 // screenshots step emits step.log { step_id, path, command } when its command's log starts (its live
 // terminal follows it); a wait for memory or the suite slot is written to that log as it starts.
-// `type: record_release` (#304) is run/record-release-step.js, spread into these methods.
+// `type: record_release` (#304) is run/record-release-step.js, its own WorkflowRun methods module.
 // A `scope: affected` round's selection (and #200's crates first) is run/affected-round.js; a round's log
 // name, what it tested and the red round the next one narrows from, run/suite-round-state.js.
 // The steps' own logic is packages/engine/engine/suite-step.js, screenshot-step.js, test-ids.js, check-step.js and workflow-step.js;
@@ -53,7 +53,6 @@ function keptLocal(run, step, output) {
   return output;
 }
 const { parseDuration, renderFileList } = require('./load');
-const { methods: recordReleaseMethods } = require('./record-release-step'); // #304
 const { pausedError } = require('./resume');
 const {
   envSuffix,
@@ -696,9 +695,6 @@ const methods = {
     this.emitEvent('log', { level: output.status === 'invalid' ? 'warn' : 'info', kind: 'record_docs', step_id: step.id, status: output.status, message: `${step.id}: ${output.message}${problems ? `\n${problems}` : ''}` });
     return output;
   },
-
-  // #304 `type: record_release`: run/record-release-step.js
-  ...recordReleaseMethods,
 
   // `type: check` (#404): the project's rule checks in the run's checkout (packages/engine/engine/check-step.js),
   // `command` rendered (empty: the project's `check` script), `timeout` optional, the log under

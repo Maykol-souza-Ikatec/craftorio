@@ -155,6 +155,7 @@ const CHECKED = [
   'packages/engine/engine/run/plain-machine-steps.js',
   'packages/engine/engine/run/pr-fix.js',
   'packages/engine/engine/run/project-map-steps.js',
+  'packages/engine/engine/run/record-release-step.js',
   'packages/engine/engine/run/refactor-proposals-steps.js',
   'packages/engine/engine/run/release-steps.js',
   'packages/engine/engine/run/resume.js',

@@ -1,6 +1,6 @@
 // @ts-check
 // #304 `type: record_release` (sdlc-release), a step without an agent as those of machine-steps.js
-// (`runRecordReleaseStep`, spread into its methods): the initiative of the release's work item moves to
+// (`runRecordReleaseStep`, a WorkflowRun method mixed in by workflow.js): the initiative of the release's work item moves to
 // `stage: released` with the version that shipped it. packages/engine/engine/record-docs-step.js
 // (recordRelease) writes and commits it.
 

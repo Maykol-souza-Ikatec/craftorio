@@ -83,6 +83,7 @@ const { methods: formatCheckStepMethods } = require('./run/format-check-step');
 const { methods: machineStepsMethods } = require('./run/machine-steps');
 const { methods: measureStepMethods } = require('./run/measure-step');
 const { methods: projectMapStepsMethods } = require('./run/project-map-steps');
+const { methods: recordReleaseStepMethods } = require('./run/record-release-step');
 const { methods: refactorProposalsStepsMethods } = require('./run/refactor-proposals-steps');
 const { methods: releaseStepsMethods } = require('./run/release-steps');
 const { methods: secretScanStepMethods } = require('./run/secret-scan-step');
@@ -973,6 +974,7 @@ mixin(
   machineStepsMethods,
   measureStepMethods,
   projectMapStepsMethods,
+  recordReleaseStepMethods,
   refactorProposalsStepsMethods,
   releaseStepsMethods,
   secretScanStepMethods,
