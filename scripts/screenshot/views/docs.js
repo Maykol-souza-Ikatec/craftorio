@@ -3,7 +3,8 @@
 // so each request is its own commit:
 // - write-doc: an accepted intent and a draft spec with three requests (one undone);
 // - offline-mode: a draft intent, still the skeleton but for its Problem;
-// - keyboard-shortcuts-for-the-run-log-and-the-command-palette (a long name): a signed-off spec.
+// - keyboard-shortcuts-for-the-run-log-and-the-command-palette (a long name): a signed-off spec;
+// - annual-report: started at the spec, its intent skipped (the dashed stage, #319).
 // --mode list (default): the New item composer over the item cards (#319); idea: an idea typed in the
 // composer; editor: write-doc's spec in the editor; changes: the same with
 // the changes by request in view; review: the spec with a simulated reviewer's anchored notes and the
@@ -51,6 +52,9 @@ function demoDocs(appDir, dir) {
   docs.createDoc(dir, { item: LONG, doc: 'spec', title: 'Keyboard shortcuts' });
   f(LONG, 'spec', 'Requirements', '**R1.** Ctrl+K opens the command palette on every screen.', '**R1.** Ctrl+K abre a paleta de comandos em toda tela.', 'Start with the palette');
   docs.acceptDoc(dir, { item: LONG, doc: 'spec', approver: 'maintainer' });
+
+  docs.createDoc(dir, { item: 'annual-report', doc: 'spec', title: 'Annual report' });
+  f('annual-report', 'spec', 'Requirements', '**R1.** The whole year by category and by month.', '**R1.** O ano inteiro por categoria e por mês.', 'Start at the spec');
 }
 
 function seed({ appDir, project, projects, ws }) {
@@ -69,8 +73,8 @@ async function open({ args, click, js, pause }) {
   if (mode === 'list') return;
   if (mode === 'idea') {
     await js(`const box = document.querySelector('#docs-new-idea');
-      box.value = 'Let the owner pause a run from the phone and resume it later from the desktop.';
-      box.dispatchEvent(new Event('input', { bubbles: true }));`);
+      if (box) box.value = 'Let the owner pause a run from the phone and resume it later from the desktop.';
+      box?.dispatchEvent(new Event('input', { bubbles: true }));`);
     await pause(300);
     return;
   }

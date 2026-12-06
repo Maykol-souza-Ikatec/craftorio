@@ -83,10 +83,12 @@
 .docs-track-stage.failed .docs-seg { background: var(--red); }
 .docs-track-stage.skipped .docs-seg { background: none; border: 1px dashed var(--muted); height: 2px; }
 .docs-track-name { align-self: flex-start; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: 13px; text-align: left; }
-.docs-track-stage.done .docs-track-name, .docs-track-stage.running .docs-track-name, .docs-track-stage.waiting .docs-track-name, .docs-track-stage.failed .docs-track-name { color: var(--text); }
-.docs-track-stage.skipped .docs-track-name { text-decoration: line-through; }
-button.docs-track-name { min-height: 24px; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
-button.docs-track-name:hover { color: var(--accent); }
+.docs-track-stage.done .docs-track-name { color: var(--green); }
+.docs-track-stage.running .docs-track-name { color: var(--text); font-weight: 600; }
+.docs-track-stage.waiting .docs-track-name { color: var(--amber); font-weight: 600; }
+.docs-track-stage.failed .docs-track-name { color: var(--red); font-weight: 600; }
+button.docs-track-name { min-height: 24px; cursor: pointer; }
+button.docs-track-name:hover { text-decoration: underline; text-underline-offset: 3px; }
 button.docs-track-name:focus-visible { outline: var(--focus-ring); outline-offset: 2px; border-radius: 4px; }
 .docs-track-sub { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: 16px; }
 .docs-track-stage.waiting .docs-track-sub { color: var(--amber); }
@@ -97,7 +99,10 @@ button.docs-track-name:focus-visible { outline: var(--focus-ring); outline-offse
 /* #319 the New item composer: idea, writing, ready */
 .docs-new-item { display: flex; flex-direction: column; gap: 16px; padding: 20px 24px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); }
 .docs-new-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px; }
-.docs-new-head h2 { margin: 0; font-size: 16px; font-weight: 700; text-transform: none; letter-spacing: normal; }
+.docs-new-head h2 { margin: 0; font-size: 18px; font-weight: 700; color: var(--text); text-transform: none; letter-spacing: normal; }
+.docs-new-hint { margin-left: auto; }
+.docs-new-item input[type=text] { width: 100%; }
+#docs-new-error:empty { display: none; }
 .docs-new-item textarea { width: 100%; min-height: 88px; resize: vertical; font-size: 14px; }
 .docs-new-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .docs-new-chip { min-height: 28px; padding: 0 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--panel-2); color: var(--text); font: inherit; font-size: 12px; cursor: pointer; }
@@ -113,7 +118,7 @@ button.docs-track-name:focus-visible { outline: var(--focus-ring); outline-offse
 .docs-new-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding-top: 16px; border-top: 1px solid var(--border); }
 .docs-new-extras, .docs-new-go { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .docs-new-go { gap: 14px; }
-.docs-new-estimate { font-family: var(--mono); font-size: 12px; color: var(--muted); text-align: right; }
+.docs-new-estimate { font-family: var(--mono); font-size: 12px; line-height: 1.4; color: var(--muted); text-align: right; white-space: pre-line; }
 .docs-new-big { min-height: 40px; padding: 0 16px; font-size: 14px; }
 #docs-new-writers[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
 .docs-new-item button:focus-visible, .docs-new-item textarea:focus-visible, .docs-new-item input:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }

@@ -51,7 +51,7 @@
     return `
         <div class="docs-new-head">
           <h2 id="docs-new-heading">${t('docs.new_what_is_the_idea')}</h2>
-          <span class="muted small">${t('docs.new_idea_help')}</span>
+          <span class="muted small docs-new-hint">${t('docs.new_idea_help')}</span>
         </div>
         <label class="sr-only" for="docs-new-idea">${t('docs.new_the_idea')}</label>
         <textarea id="docs-new-idea" data-testid="docs-new-idea" rows="3" maxlength="2000" placeholder="${esc(t('docs.new_idea_placeholder'))}">${esc(c.idea)}</textarea>
@@ -59,7 +59,7 @@
         <div class="docs-new-grid">
           <div class="docs-new-field">
             <label class="docs-new-label" for="docs-new-title">${t('docs.new_title')} <span class="muted">· ${t('docs.new_suggested')}</span></label>
-            <input id="docs-new-title" data-testid="docs-new-title" maxlength="200" autocomplete="off" value="${esc(title())}" />
+            <input type="text" id="docs-new-title" data-testid="docs-new-title" maxlength="200" autocomplete="off" value="${esc(title())}" />
             <span id="docs-new-folder" class="mono muted small docs-new-folder" data-testid="docs-new-folder">${esc(folder())}</span>
           </div>
           <div class="docs-new-field">

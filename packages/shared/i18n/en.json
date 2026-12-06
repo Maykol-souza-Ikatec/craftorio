@@ -2750,7 +2750,7 @@
   "docs.new_decisions": "{count} open decisions for product, each with a recommendation.",
   "docs.new_decisions_one": "1 open decision for product, with a recommendation.",
   "docs.new_draft_ready": "Draft ready · {took}",
-  "docs.new_estimate": "{time} · est. {cost}",
+  "docs.new_estimate": "{time}\nest. {cost}",
   "docs.new_idea_help": "Write it as a product person would. The writer reads the code first.",
   "docs.new_idea_placeholder": "E.g.: I want to see where my money went this month, by category, with a chart.",
   "docs.new_item": "New item",
