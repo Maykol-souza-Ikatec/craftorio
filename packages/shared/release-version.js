@@ -61,7 +61,8 @@
   };
   // the `#n` of a text (city-release.js's rule)
   const issuesOf = (text) => [...(node ? require('./city-release') : root.CityRelease).issuesOf(text)];
-  const commitIssues = (c) => (Array.isArray(c?.issues) ? c.issues.map(Number) : issuesOf(c?.subject));
+  // a commit's issues: those it closes and the `#n` its subject names (`feat: x (#41)` without a Closes footer)
+  const commitIssues = (c) => [...new Set([...(Array.isArray(c?.issues) ? c.issues.map(Number) : []), ...issuesOf(c?.subject)])];
   // a changeset's issues: `.changeset/<slug>-<n>.md` (the repository's convention) and the `#n` of its text
   const changesetIssues = (c) => [...new Set([...(/-(\d+)\.md$/.exec(String(c?.file || '')) || []).slice(1).map(Number), ...issuesOf(c?.text)])];
   const highest = (levels) => levels.reduce((a, l) => (RANK[l] > RANK[a] ? l : a), 'none');

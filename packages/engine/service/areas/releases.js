@@ -44,7 +44,11 @@ const localBacklog = require('../../domains/backlog/local-backlog');
 const { simulatedExec } = require('../../domains/discovery/discovery-commit');
 const IssueTypes = require('@craftorio/shared/issue-types');
 const { tokenFigure } = require('@craftorio/shared/session-cost');
-const { clientError } = require('../common');
+const {
+  clientError,
+  gitOut,
+} = require('../common');
+const { CLOSING_LOG_FORMAT, parseClosingLog } = require('../../domains/local/local-push');
 const night = require('../../domains/night/night-watch');
 const { readManifest } = require('../../domains/project/project-manifest');
 const { hasE2eSuites } = require('../../domains/project/project-run-defaults');
@@ -215,9 +219,18 @@ module.exports = (ctx) => {
     });
   }
 
+  // #280: the commits since the last stable tag up to a candidate's commit, read synchronously for the screen, so
+  // its suggestion is the one promoteRelease (intentSince) gives; none without a folder, a tag or a commit
+  function commitsUpTo(project, history, commit) {
+    const tag = releases.lastRelease(history)?.tag;
+    if (!project?.folder || !tag || !commit) return [];
+    const log = gitOut(project.folder, ['log', CLOSING_LOG_FORMAT, '--no-merges', `refs/tags/${tag}..${commit}`]);
+    return log ? releases.intentCommits(parseClosingLog(log, { withMessage: true })) : [];
+  }
+
   // #489: the release candidates since the last stable, newest first
-  const candidatesOf = (history) => releases.candidatesSinceStable(history).reverse()
-    .map((c) => ({ tag: c.tag, commit: c.commit, date: c.date, runId: c.runId || null, issues: c.issues || [], held: !!c.held, stable: releases.stableVersion({ history, upTo: c.date }).version }));
+  const candidatesOf = (history, project) => releases.candidatesSinceStable(history).reverse()
+    .map((c) => ({ tag: c.tag, commit: c.commit, date: c.date, runId: c.runId || null, issues: c.issues || [], held: !!c.held, stable: releases.stableVersion({ history, upTo: c.date, commits: commitsUpTo(project, history, c.commit) }).version }));
 
   // #270: the notes and suites of a release run in progress, as its own trail and step outputs say (the Releases
   // screen's "Ready to ship?" panel): per step { state: pending (not reached) | running | waiting | done | failed,
@@ -243,6 +256,7 @@ module.exports = (ctx) => {
     // #274: Craftorio's releases and the project's existing ones, newest first (by semver)
     const history = mergedHistory(project, releases.readReleases(ws.releases, project.id), list);
     const live = [...ctx.active.values()].find((r) => r.projectId === project.id && isReleaseRun(r));
+    const candidates = candidatesOf(history, project);
     return {
       projectId: project.id,
       // #290: `summary` when its release run wrote release-summary.md (readReleaseSummary reads it)
@@ -256,8 +270,9 @@ module.exports = (ctx) => {
       // gate: the step id of the gate it waits at (ship, regression_failed, suite_blocked, ship_failed, …), so the
       // Releases screen's steps follow it; null while it runs
       run: live ? { runId: live.runId, mock: !!live.mock, waiting: live.approvals.size > 0, gate: [...live.approvals.values()][0]?.stepId || null, steps: runStepsOf(live) } : null,
-      candidates: candidatesOf(history),
-      stable: releases.stableVersion({ history }),
+      candidates,
+      // the newest candidate's commits, as the train promotes it
+      stable: releases.stableVersion({ history, commits: commitsUpTo(project, history, candidates[0]?.commit) }),
     };
   }
 

@@ -56,8 +56,13 @@ const closedIssues = (message) => referencedIssues({ body: message });
 /** The commits `git log <args>` lists, newest first, with the issues each message closes: { sha, subject, issues }[]
  * (#280 `withMessage`: and the whole `message`, for its footers such as BREAKING CHANGE). */
 async function closingCommits(root, args, { withMessage = false } = {}) {
-  const log = await git(['log', '--format=%H%x1f%s%x1f%B%x1e', ...args], root);
-  return log.split('\x1e').map((c) => c.trim()).filter(Boolean).map((c) => {
+  return parseClosingLog(await git(['log', CLOSING_LOG_FORMAT, ...args], root), { withMessage });
+}
+
+/** #280: the `git log` format closingCommits reads, and its parser (for a caller that runs git synchronously). */
+const CLOSING_LOG_FORMAT = '--format=%H%x1f%s%x1f%B%x1e';
+function parseClosingLog(log, { withMessage = false } = {}) {
+  return String(log || '').split('\x1e').map((c) => c.trim()).filter(Boolean).map((c) => {
     const [sha, subject, message] = c.split('\x1f');
     return { sha, subject, issues: closedIssues(message), ...(withMessage ? { message } : {}) };
   });
@@ -222,6 +227,7 @@ function conflictTask({ base, files = [], commits = [], issues = [] }) {
 }
 
 module.exports = {
+  CLOSING_LOG_FORMAT,
   closedIssues,
   closingCommits,
   conflictTask,
@@ -229,6 +235,7 @@ module.exports = {
   localStatus,
   NO_REMOTE,
   originUrl,
+  parseClosingLog,
   pushBase,
   updateAndPush,
 };

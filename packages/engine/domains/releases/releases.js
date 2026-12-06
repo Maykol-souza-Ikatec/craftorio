@@ -619,11 +619,12 @@ async function intentSince(folder, tag, base = 'HEAD') {
   const commits = await closingCommits(folder, ['--no-merges', `refs/tags/${tag}..${base || 'HEAD'}`], { withMessage: true }).catch(() => []);
   let changesets = [];
   try { changesets = productChangesets(folder, mainProduct(readManifest(folder).products)) || []; } catch { /* no manifest: no changesets */ }
-  return {
-    commits: commits.map((c) => ({ sha: c.sha, subject: c.subject, body: String(c.message || '').split('\n').slice(1).join('\n').trim(), issues: c.issues })),
-    changesets,
-  };
+  return { commits: intentCommits(commits), changesets };
 }
+
+// #280: closingCommits' commits (withMessage) in the version suggestion's shape: { sha, subject, body, issues }
+const intentCommits = (commits) => (commits || [])
+  .map((c) => ({ sha: c.sha, subject: c.subject, body: String(c.message || '').split('\n').slice(1).join('\n').trim(), issues: c.issues }));
 
 // What the product's release holds: its last tag (`previous_version`, '' without one), the issues its
 // commits since then close (`issues`; #224 `merged`: each with its title, the commit's subject without
@@ -835,6 +836,7 @@ module.exports = {
   historyError,
   historyText,
   holdCandidate,
+  intentCommits,
   intentSince,
   issuesSinceStable,
   lastRelease,
