@@ -49,7 +49,7 @@ kind: Workflow
 metadata:
   name: analyze-project
   version: 0.3.0
-  description: "The project's architecture in one workflow: the cartographer reads the repository (read-only) and writes the city plan (zones, districts, landmarks and ports as path rules, validated by rules and saved), then the Oracle analyses the project's hotspots. With `since` (a tag or a commit, e.g. after a release) it suggests refactors instead: the analysis of the files changed since then and the Danger Zone (one real model call), the findings as Refactor tab proposals, ranked by the Product Owner, the top ones filed as `refactor` issues."
+  description: "The project's architecture: the cartographer reads the repository and writes the city plan (zones, districts, landmarks and ports as path rules), then the Oracle analyses its hotspots. With `since` (a tag or a commit) it suggests refactors instead: the files changed since then and the Danger Zone (one real model call), as Refactor tab proposals ranked by the Product Owner, the top ones filed as `refactor` issues."
   tags: [architecture, map, refactor, read-only]
   # Dashboard category: plan (Plan & Design), build (Code & Build) or monitor (Monitor & Improve).
   category: monitor

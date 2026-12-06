@@ -26,7 +26,7 @@ kind: Workflow
 metadata:
   name: sdlc-release
   version: 0.1.0
-  description: Records a work item's review findings and its release with the Ship in its deploy.md, where the project's documents live, marks its initiative released and adds it to the changelog, for you to accept.
+  description: Records a work item's review findings and release in its deploy.md, marks its initiative released and adds it to the changelog, for you to accept.
   tags: [sdlc, documents, release]
   category: plan
 
