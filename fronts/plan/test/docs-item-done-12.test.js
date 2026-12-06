@@ -82,7 +82,8 @@ function loadDocsList() {
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const DocModel = require(path.join(ROOT, 'packages', 'shared', 'doc-model.js'));
   const DocsPanels = { openLabel: (doc) => `Open ${doc}` };
-  const sandbox = { esc, t: (...a) => i18n.t(...a), DocModel, DocsPanels, console };
+  // app.js's uiLocale (docs-list.js formats numbers and dates with it)
+  const sandbox = { esc, t: (...a) => i18n.t(...a), uiLocale: () => 'en-US', DocModel, DocsPanels, console };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
   vm.runInContext(fs.readFileSync(DOCS_LIST, 'utf8'), sandbox, { filename: DOCS_LIST });
