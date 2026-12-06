@@ -56,3 +56,10 @@ test('#286 projectWorkflows ignores a release entry the import detected (origin 
   const picked = { workflows: [{ name: 'release', variant: 'rc-stable', origin: 'bundled' }] };
   assert.deepEqual(offer(picked), ['release.yaml']);
 });
+
+test('#286 chosenWorkflows lists the owner\'s workflows, never the release entry the import detected', () => {
+  const project = { workflows: [{ name: 'feature', origin: 'bundled' }, { name: 'release', variant: 'rc-stable', origin: 'detected' }, { name: 'ci', origin: 'bundled' }] };
+  assert.deepEqual(Array.from(load().chosenWorkflows(project), (w) => w.name), ['feature', 'ci']);
+  assert.deepEqual(Array.from(load().chosenWorkflows({ workflows: [{ name: 'release', variant: 'train', origin: 'detected' }] })), []);
+  assert.deepEqual(Array.from(load().chosenWorkflows(null)), []);
+});

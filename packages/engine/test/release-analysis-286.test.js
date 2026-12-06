@@ -307,6 +307,18 @@ test('#286 rc tags and npm publish --tag next: no prerelease-latest', async (t) 
   assert.equal(ids(a).includes('prerelease-latest'), false);
 });
 
+// pieces.tagger: who creates the release tag — a release tool, a CI job publishing on push to main / on a schedule, else a person
+test('#286 pieces.tagger: a release tool, a CI publishing on main or on a schedule, else a person (a tag workflow included)', async (t) => {
+  const { analyzeReleaseProcess } = load();
+  const tagger = async (files) => (await analyzeReleaseProcess(folderWith(t, files), { tags: ['v1.0.0'] })).pieces.tagger;
+  assert.equal(await tagger({ '.releaserc.json': '{"branches":["main"]}', 'package.json': pkg('1.0.0') }), 'tool');
+  assert.equal(await tagger({ 'release-please-config.json': '{"packages":{".":{}}}', 'package.json': pkg('1.0.0') }), 'tool');
+  assert.equal(await tagger({ '.github/workflows/publish.yml': MAIN_PUBLISH_WORKFLOW, 'package.json': pkg('1.0.0') }), 'ci');
+  assert.equal(await tagger({ '.github/workflows/release.yml': SCHEDULE_WORKFLOW, 'package.json': pkg('1.0.0') }), 'ci');
+  assert.equal(await tagger({ '.github/workflows/release.yml': TAG_WORKFLOW(), 'package.json': pkg('1.0.0') }), 'person', 'a tag workflow builds the tag a person pushed');
+  assert.equal(await tagger({}), 'person');
+});
+
 test('#286 the analysis writes nothing: the folder\'s files and contents unchanged', async (t) => {
   const { analyzeReleaseProcess } = load();
   const dir = folderWith(t, {

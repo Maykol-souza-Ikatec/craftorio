@@ -155,6 +155,19 @@ test('#286 Apply twice on the same finding files one issue (the second answers t
   assert.equal(second.number, first.number);
 });
 
+test('#286 releases:analysis marks a finding already applied with the issue it filed (filed), the others without', async (t) => {
+  const s = await project(t, ['v1.0.0'], { workflow: false, patch: { repo: null } });
+  if (!s) return t.skip('no canonical path spelling on this machine');
+  const analysis = channel(s.api, 'releases:analysis');
+  const fresh = await analysis({ projectId: s.id });
+  assert.deepEqual(fresh.findings.filter((f) => f.filed).map((f) => f.id), [], 'nothing filed before Apply');
+  const { issue } = await channel(s.api, 'releases:apply-suggestion')({ projectId: s.id, finding: 'no-tag-build' });
+  const again = await analysis({ projectId: s.id });
+  const applied = again.findings.find((f) => f.id === 'no-tag-build');
+  assert.equal(applied.filed?.number, issue.number);
+  assert.deepEqual(again.findings.filter((f) => f.filed).map((f) => f.id), ['no-tag-build'], 'only the applied finding');
+});
+
 test('#286 Apply of an unknown finding is refused, and files nothing', async (t) => {
   const s = await project(t, ['v1.0.0'], { workflow: false, patch: { repo: null } });
   if (!s) return t.skip('no canonical path spelling on this machine');

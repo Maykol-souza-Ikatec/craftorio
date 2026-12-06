@@ -299,7 +299,8 @@
       "suite": "releases",
       "folder": "fronts/build/features/releases",
       "sources": [
-        "fronts/build/views/releases/**"
+        "fronts/build/views/releases/**",
+        "packages/shared/onboarding-model*"
       ],
       "budget": {
         "scenarios": 23,
