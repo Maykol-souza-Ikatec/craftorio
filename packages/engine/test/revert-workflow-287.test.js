@@ -186,6 +186,127 @@ test('#287 a regression still there never lands nor reopens the issue', () => {
   assert.notEqual(ok, goto, 'gone and still there take different ways');
 });
 
+// ---- review round: the PR body of a reopened issue, the regression from the issue, the owner's notes ----
+
+const transitionOf = (step, scope) => {
+  const { evalExpr } = engine();
+  return (step.transitions || []).find((tr) => {
+    try { return !tr.when || !!evalExpr(String(tr.when), scope); } catch { return false; }
+  }) || null;
+};
+const remoteInputs = (wf, extra = {}) => inputsOf(wf, { mode: 'remote', git_platform: 'gh', ...extra });
+
+for (const id of ['pr_open', 'ci']) {
+  test(`#287 ${id}: the pull request of a revert whose issue stays open says Refs #<n>, never Closes`, () => {
+    const wf = load();
+    for (const ci of ['pr+release', 'release']) {
+      const scope = scopeOf(remoteInputs(wf, { ci }), { vars: { issue_stays_open: 'yes' }, steps: baseSteps() });
+      const prompt = renderPrompt(wf, id, scope);
+      assert.match(prompt, /Refs #<number>/, `ci ${ci}`);
+      assert.doesNotMatch(prompt, /Closes #<number>/, `ci ${ci}`);
+    }
+  });
+
+  test(`#287 ${id}: without issue_stays_open the shared PR fragment still closes the issue (fix.yaml)`, () => {
+    const fix = engine().loadWorkflow(path.join(root, 'workflows', 'fix.yaml'));
+    const inputs = { ...defaults(fix), task: 'Fix the queue', repo_path: '/repos/demo', base_branch: 'main', issue: '#250', mode: 'remote' };
+    const prompt = renderPrompt(fix, id, scopeOf(inputs, { steps: { develop: { output: { branch: 'fix-250', summary: 'fixed' }, visits: 1 } } }));
+    assert.match(prompt, /Closes #<number>/);
+    assert.doesNotMatch(prompt, /Refs #<number>/);
+  });
+}
+
+test('#287 reopen_issue: the remote landings mark the issue as staying open, the local one does not', () => {
+  const wf = load();
+  const reopen = stepOf(wf, 'reopen_issue');
+  const out = { reopened: true, link: 'https://github.com/o/r/issues/250#issuecomment-1', summary: 'reopened' };
+  for (const [mode, ci] of [['remote', 'pr+release'], ['remote', 'release'], ['fork', 'pr+release']]) {
+    const tr = transitionOf(reopen, scopeOf(inputsOf(wf, { mode, ci }), { output: out, steps: baseSteps() }));
+    assert.ok(tr, `${mode}/${ci}: a transition holds`);
+    assert.equal(tr.set?.issue_stays_open, 'yes', `${mode}/${ci} -> ${tr.goto}`);
+  }
+  const local = transitionOf(reopen, scopeOf(inputsOf(wf, { mode: 'local' }), { output: out, steps: baseSteps() }));
+  assert.ok(local, 'local: a transition holds');
+  assert.equal(local.set?.issue_stays_open, undefined, `local -> ${local.goto}`);
+});
+
+test('#287 regression_check: with no regression input it checks the one find quoted from the issue', () => {
+  const wf = load();
+  const fromIssue = 'test/queue.test.js > keeps the last item';
+  const steps = { ...baseSteps(), find: { output: { ...findOutput, regression: fromIssue }, visits: 1 } };
+  const prompt = renderPrompt(wf, 'regression_check', scopeOf(inputsOf(wf, { regression: '' }), { steps, previous: 'suite' }));
+  const quoted = prompt.match(/<regression>([\s\S]*?)<\/regression>/);
+  assert.ok(quoted, 'the regression is quoted between <regression> tags');
+  assert.equal(quoted[1].trim(), fromIssue);
+});
+
+test('#287 regression_check: the run\'s regression input wins over the one find quoted', () => {
+  const wf = load();
+  const steps = { ...baseSteps(), find: { output: { ...findOutput, regression: 'something else' }, visits: 1 } };
+  const prompt = renderPrompt(wf, 'regression_check', scopeOf(inputsOf(wf), { steps, previous: 'suite' }));
+  const quoted = prompt.match(/<regression>([\s\S]*?)<\/regression>/);
+  assert.ok(quoted, 'quoted');
+  assert.equal(quoted[1].trim(), REGRESSION);
+});
+
+test('#287 regression_check: with no regression anywhere it says none was named, never an empty quote', () => {
+  const wf = load();
+  const prompt = renderPrompt(wf, 'regression_check', scopeOf(inputsOf(wf, { regression: '' }), { steps: baseSteps(), previous: 'suite' }));
+  assert.doesNotMatch(prompt, /<regression>/);
+  assert.match(prompt, /names the regression/i);
+  assert.match(prompt, /regression_gone/);
+});
+
+test('#287 find: the owner\'s note at nothing_found reaches the next search', () => {
+  const wf = load();
+  const note = 'It landed as 9f9f9f9 on main.';
+  const steps = { find: { output: { commits: [], summary: 'none found' }, visits: 1 }, nothing_found: { output: { feedback: note }, visits: 1 } };
+  const prompt = renderPrompt(wf, 'find', scopeOf(inputsOf(wf), { steps, previous: 'nothing_found', choice: true }));
+  assert.ok(prompt.includes(note), 'the note is in the prompt');
+  const first = renderPrompt(wf, 'find', scopeOf(inputsOf(wf), { steps: {} }));
+  assert.equal(first.includes(note), false, 'not on the first search');
+});
+
+test('#287 find: after regression_failed it gets the evidence, the owner\'s note and the commits already reverted', () => {
+  const wf = load();
+  const note = 'There is a follow-up fix in #251.';
+  const steps = {
+    ...baseSteps(),
+    regression_check: { output: { regression_gone: false, evidence: 'still fails: expected 0, got -1', summary: 'still' }, visits: 1 },
+    regression_failed: { output: { feedback: note }, visits: 1 },
+  };
+  const prompt = renderPrompt(wf, 'find', scopeOf(inputsOf(wf), { steps, previous: 'regression_failed', choice: true }));
+  assert.ok(prompt.includes(note), 'the note');
+  assert.ok(prompt.includes('still fails: expected 0, got -1'), 'the evidence');
+  assert.ok(prompt.includes('1a2b3c4d5e6f'), 'the commits of the first round');
+});
+
+test('#287 nothing_found and regression_failed: approving looks again (find), rejecting stops the run', () => {
+  const wf = load();
+  for (const id of ['nothing_found', 'regression_failed']) {
+    const gate = stepOf(wf, id);
+    assert.equal(gate.type, 'human_approval');
+    assert.ok(gate.feedback, `${id} takes a note`);
+    assert.equal(take(gate, scopeOf(inputsOf(wf), { choice: true, steps: baseSteps() })), 'find', `${id} approved`);
+    assert.equal(take(gate, scopeOf(inputsOf(wf), { choice: false, steps: baseSteps() })), 'end', `${id} rejected`);
+  }
+});
+
+test('#287 find: no commit found stops at nothing_found, never at revert', () => {
+  const wf = load();
+  const goto = take(stepOf(wf, 'find'), scopeOf(inputsOf(wf), { output: { commits: [], summary: 'none' } }));
+  assert.equal(goto, 'nothing_found');
+});
+
+test('#287 revert: a commit the branch already reverted is skipped (a second round)', () => {
+  const wf = load();
+  const prompt = renderPrompt(wf, 'revert', scopeOf(inputsOf(wf), { steps: baseSteps() }));
+  assert.match(prompt, /skip/i);
+  assert.match(prompt, /already reverted/i);
+  assert.ok(prompt.includes('1a2b3c4d5e6f'), 'the commit to revert');
+  assert.doesNotMatch(prompt, /^\s*Closes #/m, 'no Closes line in the revert commit');
+});
+
 test('#287 close the loop: the reverted issue is reopened with a link, only after the proof', () => {
   const wf = load();
   const reopen = stepOf(wf, 'reopen_issue');
