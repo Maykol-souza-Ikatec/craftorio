@@ -258,15 +258,28 @@ module.exports = (ctx) => {
     const ancestors = new Set();
     for (let id = parentRunId; id && !ancestors.has(id); id = parentOf(active.get(id))) ancestors.add(id);
     const taken = slotHolders(all, { ancestors, countSimulations: c.countSimulations });
+    // #356: the refusal names the runs in the way and the setting that lets one more start
     if (taken.length >= c.max) {
-      return c.enabled ? `${taken.length} of ${c.max} runs in progress: wait for one to finish, or raise the limit in Settings › Execution.` : 'A workflow is already running.';
+      return c.enabled
+        ? `${taken.length} of ${c.max} runs in progress (${runLabels(taken)}): wait for one to finish, or raise the limit in Settings › Execution.`
+        : `A workflow is already running (${runLabels(taken)}): wait for it to finish, or allow several workflows at once in Settings › Execution.`;
     }
-    const same = projectId ? taken.filter((r) => r.projectId === projectId).length : 0;
-    if (c.perProject && same >= c.perProject) {
-      return `${same} of ${c.perProject} runs of this project in progress: wait for one to finish, or raise the limit per project in Settings › Execution.`;
+    const mine = projectId ? taken.filter((r) => r.projectId === projectId) : [];
+    if (c.perProject && mine.length >= c.perProject) {
+      return `${mine.length} of ${c.perProject} runs of this project in progress (${runLabels(mine)}): wait for one to finish, or raise the limit per project in Settings › Execution.`;
     }
     return '';
   }
+
+  // "write-doc "Resumo do mês"" per run holding a slot; a reservation (a run still starting) has no workflow yet
+  function runLabel(r) {
+    if (!r.wf && !r.file) return 'a workflow starting';
+    const name = r.wf?.metadata?.name || path.basename(String(r.file), '.yaml');
+    let title = typeof r.inputs?.title === 'string' ? r.inputs.title.trim() : '';
+    if (!title && r.runId) try { title = String(ctx.liveTitle?.(r)?.title || ''); } catch { title = ''; }
+    return title && title !== name ? `${name} "${title}"` : name;
+  }
+  const runLabels = (list) => list.map(runLabel).join(', ');
 
   // Usage of the other real runs that count toward a run's budget (see WorkflowRun peerSessions).
   function peerSessions(run) {

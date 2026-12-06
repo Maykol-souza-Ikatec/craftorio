@@ -10,8 +10,13 @@ const {
   ISSUE_WORKFLOW, WORKFLOW, makeService, until, untilTrue, watchRuns,
 } = require('./helpers');
 
+// Settings › Execution's concurrent runs off: one run at a time, simulations included (#356: a new
+// workspace has them on)
+const oneAtATime = (api) => api['settings:set']({ concurrentRuns: { enabled: false, max: 2, perProject: null, countSimulations: false } });
+
 test('runs a mock workflow, pushes its events and resolves the human gate', async (t) => {
   const { service, api } = makeService(t);
+  oneAtATime(api);
   const events = [];
   const finished = new Promise((resolve) => {
     service.events.on('run:event', (ev) => {
@@ -95,7 +100,8 @@ test('concurrent runs: each run resolves its own gates, stop affects only its ru
   const { gates, finished } = watchRuns(service);
   const start = () => api['run:start']({ file: 'fixture-service.yaml', inputs: {}, mock: true });
 
-  // off by default: one run at a time
+  // off: one run at a time
+  oneAtATime(api);
   const first = await start();
   await assert.rejects(start(), /already running/);
   api['settings:set']({ concurrentRuns: { enabled: true, max: 2, perProject: null, countSimulations: true } });
@@ -143,6 +149,7 @@ test('concurrent runs: simulations do not count unless the setting says so', asy
 test('concurrent runs: a `type: workflow` step\'s child run takes a slot its idle parent lends it, even with the default limit of one', async (t) => {
   const { service, api } = makeService(t);
   const { gates, finished } = watchRuns(service);
+  oneAtATime(api);
   fs.writeFileSync(path.join(service.workspace().workflows, 'fixture-parent.yaml'), `apiVersion: craftorio/v1
 kind: Workflow
 metadata:

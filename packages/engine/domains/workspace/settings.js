@@ -43,9 +43,11 @@ const DEFAULT_SETTINGS = {
   // per refill, the spend over 24 h (USD, runs and refills; 0 = no cap) past which refills stop, and
   // whether the backlog is synced before the Product Owner reads it
   liveRoadmap: { complexityCap: 2, maxStages: 3, dailyBudgetUsd: 50, refreshFirst: true },
-  // several workflows at the same time (Settings › Execution); disabled = one run at a time.
+  // several workflows at the same time (Settings › Execution); disabled = one run at a time. #356: on in a
+  // new workspace (the spec is written while the mockup is made), up to the machine profile's maximum; a
+  // workspace saved before keeps its setting, off when it saved none (readSettings).
   // perProject: null = no limit per project; simulations count toward the limits only if countSimulations.
-  concurrentRuns: { enabled: false, max: 2, perProject: null, countSimulations: false },
+  concurrentRuns: { enabled: true, max: 2, perProject: null, countSimulations: false },
   // Machine profile (#367, packages/engine/domains/machine/machine-profile.js): 'auto' sizes the concurrent runs' maximum and the
   // test workers per run from this machine; 'manual' keeps { concurrentRuns, testWorkers } as set
   machineProfile: { mode: 'auto' },
@@ -173,7 +175,10 @@ function readSettings(ws) {
   // #215: no simulationMode saved yet = before #215, when developerMode meant simulation; the next
   // write saves the migrated pair (writeSettings starts from this), so it happens once
   const modes = 'simulationMode' in saved ? {} : { simulationMode: saved.developerMode === true, developerMode: false };
-  return { ...DEFAULT_SETTINGS, hiddenWorkflows: [], setupDone: true, ...saved, ...modes, machineProfile, memoryGuard, timeZone: saved.timeZone || TimeZone.systemZone() };
+  // #356: concurrent runs are on in a new workspace only; one saved before, without the switch, had it off
+  const savedRuns = saved.concurrentRuns && typeof saved.concurrentRuns === 'object' ? saved.concurrentRuns : {};
+  const concurrentRuns = { ...DEFAULT_SETTINGS.concurrentRuns, enabled: false, ...savedRuns };
+  return { ...DEFAULT_SETTINGS, hiddenWorkflows: [], setupDone: true, ...saved, ...modes, concurrentRuns, machineProfile, memoryGuard, timeZone: saved.timeZone || TimeZone.systemZone() };
 }
 
 function writeSettings(ws, patch) {

@@ -43,6 +43,9 @@
 // follows the model; Create / Recreate pass provider and model and remember them per project
 // (localStorage craftorio.mockups.designer). Test ids: mockups-new-provider, mockups-new-model,
 // mockups-new-model-hint, mockups-new-estimate.
+// #356: Create refused by the concurrent run limit names the run in the way in the interface language
+// (runs:active; "The spec of X is being written") with a link to Settings › Execution. Test ids:
+// mockups-run-limit, mockups-run-limit-settings.
 // Registers itself with registerView (view-registry.js); uses app.js globals ($, esc, api, errMsg,
 // openModal, closeModal, showToast, showView), MockupModel (packages/shared/mockup-model.js), CurrentProject.
 (() => {
@@ -512,7 +515,45 @@
       rememberChoice(projectId, designer);
       closeModal('#mockups-new-dialog');
       await refresh();
-    } catch (x) { $('#mockups-new-error').textContent = errMsg(x); } finally { mk.busy = false; }
+    } catch (x) { await showNewError(x); } finally { mk.busy = false; }
+  }
+
+  // #356: the concurrent run limit's refusal (packages/engine/service/areas/runs.js slotProblem, in English)
+  // says in the interface language which run is in the way (runs:active) and links to Settings › Execution.
+  // 'off': one workflow at a time; 'max': the limit is reached; null: another error, shown as it is.
+  const runLimitKind = (msg) => {
+    if (!/Settings › Execution/.test(msg)) return null;
+    if (/\balready running\b/.test(msg)) return 'off';
+    return /\bruns (of this project )?in progress\b/.test(msg) ? 'max' : null;
+  };
+  function runInTheWay(run) {
+    const workflow = String(run?.workflow || '');
+    const title = String(run?.inputs?.title || run?.title || run?.inputs?.item || '').trim();
+    const doc = run?.inputs?.document;
+    if (workflow === 'write-doc' && title && ['intent', 'spec', 'plan'].includes(doc)) return t(`mockups.run_limit_${doc}`, { title });
+    if (!workflow) return t('mockups.run_limit_other');
+    return title && title !== workflow ? t('mockups.run_limit_workflow_titled', { workflow, title }) : t('mockups.run_limit_workflow', { workflow });
+  }
+  async function showNewError(x) {
+    const msg = errMsg(x);
+    const box = $('#mockups-new-error');
+    const kind = runLimitKind(msg);
+    if (!kind) { box.textContent = msg; return; }
+    let runs = [];
+    try { runs = (await api.listActiveRuns?.()) || []; } catch { runs = []; }
+    const real = runs.filter((r) => !r.mock);
+    const inTheWay = (real.length ? real : runs).map(runInTheWay);
+    const who = inTheWay.length ? inTheWay.join(' · ') : t('mockups.run_limit_other');
+    box.innerHTML = `<span data-testid="mockups-run-limit">${esc(who)}. ${esc(t(`mockups.run_limit_hint_${kind}`))} <a href="#" id="mockups-run-limit-settings" data-testid="mockups-run-limit-settings">${esc(t('mockups.run_limit_settings'))}</a>.</span>`;
+    const link = $('#mockups-run-limit-settings');
+    if (link) {
+      link.onclick = (ev) => {
+        ev?.preventDefault?.();
+        closeModal('#mockups-new-dialog');
+        showView('settings');
+        if (typeof showSettingsTab === 'function') showSettingsTab('execution');
+      };
+    }
   }
 
   // ---- #837 Export to the repository: the chosen screens and the kit, by a mockups-export.yaml PR run ----

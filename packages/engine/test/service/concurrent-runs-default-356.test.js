@@ -39,6 +39,15 @@ test('#356 a fresh workspace allows several workflows at once', (t) => {
   assert.equal(workspace.readSettings(ctx.ws).concurrentRuns.enabled, true);
 });
 
+test('#356 a workspace saved before keeps its setting: off when it saved none, on when it chose it', (t) => {
+  const ctx = freshCtx(t);
+  fs.writeFileSync(ctx.ws.settings, JSON.stringify({ language: { interface: 'pt-BR' } }));
+  assert.equal(workspace.readSettings(ctx.ws).concurrentRuns.enabled, false);
+  assert.match(ctx.slotProblem({ mock: false, projectId: 'craftorio-demo' }), /already running/);
+  fs.writeFileSync(ctx.ws.settings, JSON.stringify({ concurrentRuns: { enabled: true, max: 2, perProject: null, countSimulations: false } }));
+  assert.equal(workspace.readSettings(ctx.ws).concurrentRuns.enabled, true);
+});
+
 test('#356 a fresh workspace starts a mockup designer run while a write-doc run is active', (t) => {
   const ctx = freshCtx(t);
   assert.equal(ctx.slotProblem({ mock: false, projectId: 'craftorio-demo' }), '');
