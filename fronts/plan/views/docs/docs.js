@@ -738,7 +738,10 @@
       await api.resolveApproval(g.approval_id, yesNo ? choice === 'yes' : choice, '', o.runId);
       if (o.gate === g) o.gate = null;
       await reload();
-    } catch (e) { editorError(errMsg(e)); } finally { o.answering = false; }
+    } catch (e) { editorError(errMsg(e)); } finally {
+      o.answering = false;
+      if (docs.open === o) renderGate(); // a failed answer gives the gate back (#322)
+    }
   }
 
   // #263 what the primary action does (DocsPrimary.click)
