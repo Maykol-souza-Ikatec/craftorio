@@ -1,0 +1,563 @@
+# =============================================================================
+# Workflow: Revert (#287, spec R8 Code & Build)
+# Orchestrator AI (#97): written for Claude; the AI chosen in the Setup or Settings › Agents & CLIs
+# (settings.orchestratorProvider) runs it: on Codex, the orchestrator and every agent move to Codex, each Claude
+# model replaced by its counterpart (packages/shared/orchestrator-models.js, the one mapping table).
+#   find ─► revert ─┬─ conflicts ─► resolve_conflicts (the developer) ─┐
+#                   └─ none ──────────────────────────────────────────┴─► suite ─► regression_check ─┬─ gone ─► reopen_issue ─► landing (Local: merge local ─► push_main; Remote / Fork + PR: ci or pr_open)
+#                                                                        └─ fails ─► fix_revert     └─ still there ─► regression_failed (you)
+#   - find (the reverter): the commit(s) of the issue (input `issue`) or of the run (input `run`) the task names, in
+#     the local base's history (the issue's number in subjects and `Closes` lines, the run's merge commit and branch).
+#   - revert (the reverter): `git revert --no-commit` of each commit, newest first, one commit each:
+#     `revert: <original subject>` with `This reverts commit <sha>.` in its body. Never a history rewrite: the
+#     reverted commits stay in the history. Conflicts go to resolve_conflicts (the developer); none go on.
+#   - suite (fragments/dev-pipeline.yaml, scope full): the whole suite; a failure goes to fix_revert (the developer,
+#     twice), then to you at suite_failed.
+#   - regression_check (the tester, no edits): the regression that motivated the revert (input `regression`, else
+#     the failing test or scenario the issue gives) runs on the reverted branch and must pass. Still there: nothing
+#     lands, the issue stays as it is, you decide at regression_failed (look for more commits, or stop).
+#   - reopen_issue (the issue keeper, gh/glab): only after the suite and the regression check, the reverted issue is
+#     reopened with a comment linking the revert (its commits, the branch or pull request) and the proof.
+#   - Nothing lands (push_main, ci, pr_open) without the suite and the regression check. Local mode:
+#     fragments/local-merge-pipeline.yaml; Remote and Fork + PR: fragments/pr-pipeline.yaml, as fix.yaml.
+#   - Known limit: a local issue (the app's own backlog) the run was started for is closed again when the run merges
+#     locally (#73, closeMergedLocalIssues); start the revert from its own issue, not from the reverted one's card.
+# =============================================================================
+apiVersion: craftorio/v1
+kind: Workflow
+
+metadata:
+  name: revert
+  version: 0.1.0
+  description: "Undoes a merged change: finds the commits of the issue or run, reverts them with git revert (never a history rewrite; conflicts go to the developer), proves the whole suite passes and the regression that motivated it is gone, then reopens the issue with a link. Local: merged and pushed; Remote: a pull request."
+  tags: [revert, build, local, remote, worktree]
+  category: build
+
+inputs:
+  task:
+    label: "Task"
+    type: string
+    required: true
+    description: What to undo and why (e.g. "Revert #250: it broke the queue").
+  issue:
+    label: "Issue to revert"
+    type: string
+    default: ""
+    description: "The issue whose merged change is undone (a URL or #number). It is reopened with a link to the revert once the revert is proved."
+  run:
+    label: "Run to revert"
+    type: string
+    default: ""
+    description: "Or the run whose merged change is undone (its id, e.g. 20261201-101010-abcd1234). Empty: the commits of the issue above."
+  regression:
+    label: "Regression"
+    type: string
+    default: ""
+    description: "The failing test or scenario that motivated the revert (a test file and name, a command, steps to reproduce). Empty: the one the issue gives."
+  repo_path:
+    label: "Repository"
+    type: string
+    required: true
+    description: Local repository path (a git repository).
+  base_branch:
+    label: "Base branch"
+    label_key: workflow_texts.fix_base_branch_label
+    help_key: workflow_texts.fix_base_branch_desc
+    type: string
+    default: main
+    description: The branch the reverted change was merged into, where the revert lands.
+  mode:
+    label: "Mode"
+    label_key: workflow_texts.fix_mode_label
+    help_key: workflow_texts.fix_mode_desc
+    options_key: workflow_texts.fix_mode_opt
+    group: How it runs
+    project: true
+    type: string
+    enum: [local, remote, fork]
+    default: local
+    options: { local: "Local", remote: "Remote (pull request)", fork: "Fork + PR" }
+    description: "Local: merged into the local base branch, then the run pushes it (push main). Remote: the run pushes its branch, opens a pull request and waits for its CI; the team merges it on the platform. Fork + PR (no push access to the original): the run pushes its branch to your fork (origin) and opens the pull request against the original (upstream); the maintainers merge it."
+  # #184: a project whose CI does not run on pull requests gets the pull request with no CI wait (pr_open)
+  ci:
+    label: "CI on pull requests"
+    label_key: workflow_texts.fix_ci_label
+    help_key: workflow_texts.fix_ci_desc
+    options_key: workflow_texts.fix_ci_opt
+    group: How it runs
+    project: true
+    type: string
+    enum: [pr+release, release, none]
+    default: pr+release
+    options: { "pr+release": "Runs on pull requests", release: "Main and tags only", none: "No CI" }
+    show_if: "mode != 'local'"
+    description: "Runs on pull requests: the run waits for the pull request's checks. Main and tags only, or No CI: the run opens the pull request, says it was not tested on CI and hands it over with no wait."
+  parent_branch:
+    label: "Parent branch"
+    label_key: workflow_texts.fix_parent_branch_label
+    help_key: workflow_texts.fix_parent_branch_desc
+    group: How it runs
+    type: string
+    default: ""
+    show_if: "mode != 'local'"
+    description: "Fork + PR: the branch on your fork this run starts from. Remote (#807, a stacked roadmap stage): the previous stage's branch, also the pull request's base. Empty: the default branch."
+  depends_on:
+    label: "Depends on"
+    label_key: workflow_texts.fix_depends_on_label
+    help_key: workflow_texts.fix_depends_on_desc
+    group: How it runs
+    type: string
+    default: ""
+    show_if: "mode == 'fork'"
+    description: "Fork + PR: the earlier pull request this one depends on (e.g. #12), written in the pull request's body."
+  parent_pr:
+    label: "Parent pull request"
+    label_key: workflow_texts.fix_parent_pr_label
+    help_key: workflow_texts.fix_parent_pr_desc
+    group: How it runs
+    type: string
+    default: ""
+    show_if: "mode != 'local'"
+    description: "Fork + PR: the URL of the earlier pull request to wait for. Remote (#807, stacked): the pull request this one builds on."
+  git_platform:
+    label: "Git platform"
+    label_key: workflow_texts.fix_git_platform_label
+    help_key: workflow_texts.fix_git_platform_desc
+    group: How it runs
+    project: true
+    type: string
+    enum: [gh, gl]
+    default: gh
+    options: { gh: GitHub, gl: GitLab }
+    description: "Where the reverted issue is reopened, and where Remote and Fork + PR modes open the pull request (merge request on GitLab)."
+  test_command:
+    type: string
+    default: ""
+    label: Test command
+    label_key: workflow_texts.fix_test_command_label
+    help_key: workflow_texts.fix_test_command_desc
+    group: Tests
+    project: true
+    description: "The project's whole-suite command (e.g. npm test, cargo test). Empty: found from the project's files (package.json, go.mod, Cargo.toml, pom.xml, build.gradle, *.csproj, pyproject.toml)."
+
+providers:
+  claude:
+    type: claude-code
+    command: claude
+    args: ["-p", "--output-format", "stream-json", "--verbose", "--model", "{{ model }}"]
+    effort_args: ["--effort", "{{ effort }}"]
+    resume_args: ["--resume", "{{ session_id }}"]
+    skill_args: ["--add-dir", "{{ skill_dir }}"]
+
+x-tools:
+  toolchains: &toolchains [bash:git, bash:npm, bash:npx, bash:node, bash:pnpm, bash:yarn, bash:python, bash:python3, bash:py, bash:pip, bash:pytest, bash:go, bash:mvn, bash:gradle, bash:dotnet, bash:cargo]
+  vcs: &vcs [bash:git, bash:gh, bash:glab]
+
+defaults:
+  fresh_after_idle: 55m
+  working_dir: "{{ worktree_dir }}"
+  timeout: 30m
+  max_context: 150k
+  retry:
+    max_attempts: 2
+    backoff: exponential
+    initial_delay: 10s
+
+orchestrator:
+  provider: claude
+  model: claude-sonnet-5-5
+  # as fix.yaml (#630, #738): the local <base> in Local mode, the fetched origin/<base> in Remote, the synced fork in Fork + PR
+  worktree:
+    repo: "{{ inputs.repo_path }}"
+    base: "{{ inputs.base_branch }}"
+    remote: "{{ inputs.mode != 'local' }}"
+    fork: "{{ inputs.mode == 'fork' }}"
+  supervisor:
+    enabled: true
+    on_call: true
+    max_interventions: 2
+    max_cost_usd: 5
+  limits:
+    max_total_duration: 4h
+    max_total_cost_usd: 20
+
+agents:
+  # finds the commits and reverts them: git only, no code edits of its own
+  reverter:
+    color: "#C0392B"
+    provider: claude
+    model: claude-sonnet-5-5
+    session: persistent
+    capabilities: { tools: [read, *vcs], web: false }
+    system_prompt: |
+      You are the reverter. You find the commits that brought a merged change and undo them with `git revert`
+      on the run's branch, one revert commit per reverted commit. The reverted commits stay in the history:
+      never reset, rebase, amend or force-push anything. Never push. You do not edit code by hand: a conflict
+      is reported, not resolved. You run unattended: when something is ambiguous, record your assumption and go on.
+  # `developer`: the conflicts, the suite's failures, and the pr-pipeline's and local-merge-pipeline's fixes
+  developer:
+    provider: claude
+    model: claude-opus-5-5
+    effort: high
+    session: persistent
+    capabilities: { tools: [*toolchains, edit, read, write], web: false }
+    skills: [commit-message]
+    system_prompt: |
+      You are the developer of a revert. The run undoes a merged change with `git revert`; you resolve its
+      conflicts and adapt what depended on the reverted change, keeping the revert's intent: the reverted
+      behaviour is gone. Never rewrite history: never reset, rebase, amend or force-push the revert commits.
+      Never push. Never weaken or skip a test. You run unattended: record your assumption and go on.
+      A revert commit is `revert: <original subject>` with `This reverts commit <sha>.` in its body; any other
+      commit of yours is a Conventional Commit starting with `{{ commit_prefix('fix') }}`.
+  # runs the regression on the reverted branch: reads and runs, never edits
+  tester:
+    color: "#2E86AB"
+    provider: claude
+    model: claude-sonnet-5-5
+    session: handoff
+    capabilities: { tools: [read, *toolchains], web: false }
+    system_prompt: |
+      You are the tester of a revert. You run the regression that motivated it on the reverted branch and say
+      whether it is gone, with the evidence (the command and its result). You never edit files or commit.
+  issue_keeper:
+    provider: claude
+    model: claude-sonnet-5-5
+    session: handoff
+    capabilities: { tools: [read, *vcs], web: false }
+    system_prompt: |
+      You keep the issue tracker in step with the code: you reopen an issue whose change was reverted, with a
+      comment that links the revert. You never change code, push or merge.
+  ci_pusher:
+    provider: claude
+    model: claude-sonnet-5-5
+    session: handoff
+    capabilities: { tools: [read, *vcs], web: false }
+    skills: ["ci-pipeline-{{ inputs.git_platform }}"]
+    system_prompt: |
+      You are the CI Pusher. You push the branch, make sure a PR/MR is open and watch CI until it
+      passes. You do not fix code and you do not merge.
+
+steps:
+  # #287: the commits of the issue or run, oldest first, in the local base's history
+  - id: find
+    agent: reverter
+    display: Find the commits
+    prompt: |
+      Find the merged commits to undo on `{{ inputs.base_branch }}`:
+      <task>
+      {{ inputs.task }}
+      </task>
+      {% if inputs.issue %}The issue whose change is undone: {{ inputs.issue }}. Its commits name it in their subject
+      (`(#<n>)`) or in a `Closes #<n>` / `Fixes #<n>` line (`git log --grep`); read the issue (`{{ inputs.git_platform == 'gl' and 'glab issue view' or 'gh issue view' }}`) when its number alone is ambiguous.
+      {% endif %}{% if inputs.run %}The run whose change is undone: {{ inputs.run }}. Its change landed with a merge commit
+      `chore: merge <its branch> into {{ inputs.base_branch }}` or the commits of its branch (`git log --grep "{{ inputs.run }}"`,
+      the branch named in the task); a merge commit is reverted whole (`git revert -m 1`).
+      {% endif %}{% if previous_step == 'regression_failed' %}The regression was still there after the revert of {% for c in steps.find.output.commits %}{{ c.sha }}{% if not loop.last %}, {% endif %}{% endfor %}:
+      {{ steps.regression_check.output.evidence }}
+      Look for the other commits of the change (a follow-up fix, a later commit of the same issue) and list them all.
+      {% endif %}Only commits already on `{{ inputs.base_branch }}`. Change nothing yet. Answer with `commits` (oldest first,
+      each with its full `sha`, its `subject` and `merge: true` for a merge commit), the `issue` they belong to and a summary.
+      No commit found: an empty `commits` list and the reason in the summary.
+    output_schema:
+      type: object
+      required: [commits, summary]
+      properties:
+        commits:
+          type: array
+          items:
+            type: object
+            required: [sha, subject]
+            properties:
+              sha:     { type: string }
+              subject: { type: string }
+              merge:   { type: boolean }
+        issue:   { type: string }
+        summary: { type: string }
+    transitions:
+      - when: "output.commits | length > 0"
+        goto: revert
+      - when: "true"
+        goto: nothing_found
+
+  # nothing to revert: you name the commits (in the task) and look again, or stop
+  - id: nothing_found
+    type: human_approval
+    display: No commit found
+    message: |
+      No merged commit of {{ inputs.issue or inputs.run or 'the task' }} was found on `{{ inputs.base_branch }}`:
+      {{ steps.find.output.summary }}
+      Nothing was changed. Approve to look again (name the commits in the run's chat); reject to stop the run.
+    transitions:
+      - when: "approved"
+        goto: find
+        max_visits: 3
+        on_exhausted: end
+        status: failed
+      - when: "rejected"
+        goto: end
+        status: failed
+
+  # #287: git revert, newest first, one commit per reverted commit; conflicts are listed and left in progress
+  - id: revert
+    agent: reverter
+    display: Revert
+    prompt: |
+      On the run's branch (based on `{{ inputs.base_branch }}`; when the worktree is detached, `git switch -c revert-{{ (inputs | issue_numbers | first) or 'run' }}` first),
+      undo these commits, newest first:
+      {% for c in steps.find.output.commits | reverse %}- {{ c.sha }} {{ c.subject }}{% if c.merge %} (merge commit: `-m 1`){% endif %}
+      {% endfor %}
+      For each one: `git revert --no-commit [-m 1] <sha>`, then
+      `git commit -m "revert: <original subject>" -m "This reverts commit <sha>."` (the original subject as it is,
+      e.g. `revert: feat(queue): drop finished items (#250)`). Never a `Closes` line: the reverted issue gets reopened.
+      Never rewrite history: no reset, rebase, amend, cherry-pick of the old state or force push.
+      When a revert conflicts: stop there, leave the revert in progress (never `git revert --abort`), and answer
+      `conflicts` with the conflicting files (`git diff --name-only --diff-filter=U`) and `pending` with the shas
+      not reverted yet (the conflicting one first). No conflict: `conflicts: []`.
+      Answer with the branch, `conflicts`, `reverted` (the shas reverted and committed), `pending` and a summary.
+    output_schema:
+      type: object
+      required: [branch, conflicts, reverted, summary]
+      properties:
+        branch:    { type: string }
+        conflicts: { type: array, items: { type: string } }
+        reverted:  { type: array, items: { type: string } }
+        pending:   { type: array, items: { type: string } }
+        summary:   { type: string }
+    transitions:
+      - when: "output.conflicts | length > 0"
+        goto: resolve_conflicts
+      - when: "true"
+        goto: suite
+
+  # #287: the conflicts of the revert, resolved by the developer, keeping the revert's intent
+  - id: resolve_conflicts
+    agent: developer
+    display: Resolve the conflicts
+    prompt: |
+      The revert on branch `{{ steps.revert.output.branch }}` stopped on conflicts in:
+      {% for f in steps.revert.output.conflicts %}- {{ f }}
+      {% endfor %}
+      Commits still to revert, the conflicting one first: {{ (steps.revert.output.pending or []) | join(', ') or 'see `git status`' }}.
+      The commits being undone: {% for c in steps.find.output.commits %}{{ c.sha }} "{{ c.subject }}"{% if not loop.last %}, {% endif %}{% endfor %}.
+      Resolve each conflict so the reverted change is gone and what the later commits added stays, `git add` the
+      files, then commit with `git commit -m "revert: <original subject>" -m "This reverts commit <sha>."`. Revert the
+      pending commits the same way (`git revert --no-commit`, then that commit message), resolving their conflicts too.
+      Run the focused tests of the files you resolved (the orchestrator runs the whole suite next).
+      Something you cannot resolve without guessing what the code should do: leave the revert in progress and answer
+      `resolved: false` with the reason. Answer with `resolved`, the files you resolved and a summary.
+    output_schema:
+      type: object
+      required: [resolved, files_changed, summary]
+      properties:
+        resolved:      { type: boolean }
+        files_changed: { type: array, items: { type: string } }
+        summary:       { type: string }
+    transitions:
+      - when: "output.resolved"
+        goto: suite
+      - when: "true"
+        goto: revert_blocked
+
+  - id: revert_blocked
+    type: human_approval
+    display: Revert blocked
+    message: |
+      The revert on branch `{{ steps.revert.output.branch }}` could not be finished: {{ steps.resolve_conflicts.output.summary }}
+      Conflicting files: {{ steps.revert.output.conflicts | join(', ') }}
+      Nothing was merged or pushed. Resolve the conflicts in the run's worktree and commit, then approve to run the
+      suite and the regression check; reject to stop the run as failed (its branch keeps the work).
+    transitions:
+      - when: "approved"
+        goto: suite
+      - when: "rejected"
+        goto: end
+        status: failed
+
+  # the whole suite, not only the affected tests
+  - id: suite
+    fragment: dev-pipeline
+    scope: full
+    command: "{{ inputs.test_command }}"
+    transitions:
+      - when: "output.status == 'pass'"
+        goto: regression_check
+        set: { tested: "" }
+      # #71: a project with no tests is not a failure; the regression check still runs
+      - when: "output.status == 'not_run'"
+        goto: regression_check
+        set: { tested: "{{ 'no test command' if output.no_command else 'no tests' }}" }
+      - when: "output.status == 'blocked'"
+        goto: suite_failed
+      # #232: the environment, not a test to fix
+      - when: "output.status == 'fail' and output.failure_kind == 'environment'"
+        goto: suite_failed
+      - when: "true"
+        goto: fix_revert
+        max_visits: 2
+        on_exhausted: suite_failed
+
+  # a test that depended on the reverted change: the developer adapts it, never brings the change back
+  - id: fix_revert
+    agent: developer
+    display: Fix after the revert
+    prompt: |
+      The whole suite fails on branch `{{ steps.revert.output.branch }}` after the revert: {{ steps.suite.output | suite_failures }}
+      Find why: a test or code added after the reverted commits that relied on them. Adapt it so the suite passes
+      with the change still reverted (never revert the revert, never weaken or skip a test that guards other
+      behaviour), run the focused tests and commit. Answer with the branch, a summary and the files you changed.
+    output_schema:
+      type: object
+      required: [branch, summary, files_changed]
+      properties:
+        branch:        { type: string }
+        summary:       { type: string }
+        files_changed: { type: array, items: { type: string } }
+    transitions:
+      - when: "true"
+        goto: suite
+
+  - id: suite_failed
+    type: human_approval
+    display: Suite failed
+    message: |
+      The whole suite does not pass on branch `{{ steps.revert.output.branch }}` after the revert ({{ steps.suite.output.status }}): {{ steps.suite.output.message }}
+      Nothing was merged or pushed and the issue was not reopened. Fix what is in the way (the environment, a flaky
+      test), then approve to run the suite again; reject to stop the run as failed (its branch keeps the work).
+    transitions:
+      - when: "approved"
+        goto: suite
+      - when: "rejected"
+        goto: end
+        status: failed
+
+  # #287: the regression that motivated the revert must be gone, not only the suite green
+  - id: regression_check
+    agent: tester
+    display: Regression check
+    prompt: |
+      On branch `{{ steps.revert.output.branch }}`, after the revert of {% for c in steps.find.output.commits %}{{ c.sha }}{% if not loop.last %}, {% endif %}{% endfor %}:
+      {% if inputs.regression %}The regression that motivated the revert:
+      <regression>
+      {{ inputs.regression }}
+      </regression>
+      {% else %}The regression that motivated the revert is the failing test or scenario the issue gives ({{ inputs.issue or inputs.task }}): read it from the issue.
+      {% endif %}Run it on this branch (the test by its file and name, the command, or the scenario's steps) and say whether
+      it is gone: `regression_gone: true` only when it now passes; it still fails, or you could not run it, is
+      `false`. Change nothing. Answer with `regression_gone`, the `evidence` (the command and its result) and a summary.
+    output_schema:
+      type: object
+      required: [regression_gone, evidence, summary]
+      properties:
+        regression_gone: { type: boolean }
+        evidence:        { type: string }
+        summary:         { type: string }
+    transitions:
+      - when: "output.regression_gone"
+        goto: reopen_issue
+      - when: "true"
+        goto: regression_failed
+
+  # the regression is still there: the revert did not undo it. Nothing lands and the issue stays as it is
+  - id: regression_failed
+    type: human_approval
+    display: Regression still there
+    message: |
+      The regression is still there on branch `{{ steps.revert.output.branch }}` after the revert:
+      {{ steps.regression_check.output.evidence }}
+      Nothing was merged or pushed and the issue was not reopened. Approve to look for more commits of the change
+      (they are reverted and proved again); reject to stop the run as failed (its branch keeps the work).
+    transitions:
+      - when: "approved"
+        goto: find
+        max_visits: 3
+        on_exhausted: end
+        status: failed
+      - when: "rejected"
+        goto: end
+        status: failed
+
+  # #287: close the loop, only after the suite and the regression check: the reverted issue is reopened with a link
+  - id: reopen_issue
+    agent: issue_keeper
+    display: Reopen the issue
+    prompt: |
+      {% set number = steps.find.output.issue or inputs.issue %}{% if number %}Reopen the issue {{ number }}: its change was reverted and the revert is proved.
+      Reopen it (`{{ inputs.git_platform == 'gl' and 'glab issue reopen' or 'gh issue reopen' }}`) with a comment that links the revert:
+      - the revert commits on branch `{{ steps.revert.output.branch }}` ({{ (steps.revert.output.reverted or []) | join(', ') }}), each `This reverts commit <sha>`; {% if inputs.mode == 'local' %}they land on `{{ inputs.base_branch }}` next{% else %}the pull request opens next{% endif %};
+      - why: {{ inputs.task }};
+      - the proof: the whole suite passes and the regression is gone ({{ steps.regression_check.output.evidence }}).
+      Already open: add the comment only. A local issue (no platform issue to reopen) or no access: change nothing and
+      say so. Answer with `reopened`, the `link` of the comment (or the issue) and a summary.
+      {% else %}No issue to reopen (the revert names none): answer `reopened: false` with that reason.{% endif %}
+    output_schema:
+      type: object
+      required: [reopened, summary]
+      properties:
+        reopened: { type: boolean }
+        link:     { type: string }
+        summary:  { type: string }
+    # the landing of the mode: a reopen that could not be done does not hold the proved revert back
+    transitions:
+      - when: "inputs.mode != 'local' and inputs.ci != 'pr+release'"
+        goto: pr_open
+      - when: "inputs.mode != 'local'"
+        goto: ci
+      - when: "true"
+        merge: local
+        goto: push_main
+        on_error: resolve_merge
+
+  # ============================ LOCAL MODE ===================================
+  - id: resolve_merge
+    fragment: local-merge-pipeline
+    agent: developer
+  - id: merge_blocked
+    fragment: local-merge-pipeline
+  - id: push_main
+    fragment: local-merge-pipeline
+
+  # ============================ REMOTE MODE ==================================
+  - id: ci
+    fragment: pr-pipeline
+    agent: ci_pusher
+  - id: ci_failed
+    fragment: pr-pipeline
+  - id: pr_monitor
+    fragment: pr-pipeline
+  # #184: the pull request with no CI wait, for a project whose CI does not run on pull requests
+  - id: pr_open
+    fragment: pr-pipeline
+    agent: ci_pusher
+  - id: stack_follow
+    fragment: pr-pipeline
+    agent: ci_pusher
+
+groups:
+  - name: Revert
+    steps: [find, nothing_found, revert, resolve_conflicts, revert_blocked]
+  - name: Prove
+    steps: [suite, fix_revert, suite_failed, regression_check, regression_failed]
+  - name: Merge
+    steps: [reopen_issue, resolve_merge, merge_blocked, push_main, ci, ci_failed, pr_open, stack_follow, pr_monitor]
+
+outputs:
+  branch:
+    type: string
+    description: The branch the revert was made on.
+    value: "{{ steps.revert.output.branch }}"
+  reverted:
+    type: array
+    description: The commits the run reverted (sha and subject).
+    value: "{{ steps.find.output.commits | to_json }}"
+  merged_commit:
+    type: string
+    description: The commit the run merged into the local base branch (merge local). Empty when nothing was merged.
+    value: "{{ run.local_merge.commit if run.local_merge else '' }}"
+  issues:
+    type: array
+    description: "The issues the run implemented (number, url, title)."
+    value: "{{ run.issues | to_json }}"
+  pr_url:
+    type: string
+    description: The PR/MR the remote mode opened; empty in local mode.
+    value: "{{ steps.ci.output.pr_url if steps.ci.output and steps.ci.output.pr_url else '' }}"
