@@ -326,6 +326,7 @@ steps:
   # human gate (breaking_gate) comes after release_gate and runs the merge
   - id: migration_notes
     fragment: breaking-pipeline
+    display_key: workflow_texts.breaking_step_migration_notes
     transitions:
       - when: "true"
         goto: pr_open
@@ -452,6 +453,7 @@ steps:
   # #288: the breaking change's migration notes, approved by the owner before the merge (fragments/breaking-pipeline.yaml)
   - id: breaking_gate
     fragment: breaking-pipeline
+    display_key: workflow_texts.breaking_step_breaking_gate
     transitions:
       - when: "approved"
         action: "{% if inputs.git_platform == 'gl' %}glab mr merge {{ steps.ci.output.pr_number }} --yes{% else %}gh pr merge {{ steps.ci.output.pr_number }} --squash{% endif %}"

@@ -518,8 +518,10 @@ steps:
   # #288: a breaking run's migration notes and its human gate (fragments/breaking-pipeline.yaml), then the landing
   - id: migration_notes
     fragment: breaking-pipeline
+    display_key: workflow_texts.breaking_step_migration_notes
   - id: breaking_gate
     fragment: breaking-pipeline
+    display_key: workflow_texts.breaking_step_breaking_gate
     diff_base: "{{ inputs.base_branch }}"
     transitions:
       - when: "approved and inputs.mode != 'local' and inputs.ci != 'pr+release'"

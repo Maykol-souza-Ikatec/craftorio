@@ -44,7 +44,10 @@ const isCardLabel = (step, k) => k === 'agent' && Array.isArray(step.agents) && 
 // again): mvn and gradle already say the agent builds with them; read_workflow has the full allowlist.
 // Nor python3 and py next to python, nor npx next to npm (#287: the same, by a few hundred characters more): the
 // Python launchers of Linux/macOS and Windows and the runner npm ships; python and npm already say it.
-const WRAPPER_LAUNCHERS = / (\.\/mvnw|mvnw\.cmd|\.\/gradlew|gradlew\.bat|python3|py|npx)(?= |$)/g;
+// Nor pnpm and yarn next to npm (#288: the breaking pipeline's steps pushed the list over MAX_CHARS again): the
+// package managers Node ships through corepack; npm already says the agent installs JavaScript packages. Nor uv and
+// poetry next to pip, for the same reason: pip already says the agent installs Python packages.
+const WRAPPER_LAUNCHERS = / (\.\/mvnw|mvnw\.cmd|\.\/gradlew|gradlew\.bat|python3|py|npx|pnpm|yarn|uv|poetry)(?= |$)/g;
 const compactCapabilities = (s) => (typeof s === 'string' ? s.replace(' · web: off', '').replace(' · mcp: none', '').replace(WRAPPER_LAUNCHERS, '') : s);
 // Nor a capabilities summary an earlier agent of the same workflow already gave (#281: perf.yaml pushed the list over
 // MAX_CHARS again, by 4k): the same summary reads `as <agent>`, the same bash allowlist `bash: as <agent>` (the
@@ -67,8 +70,13 @@ function dedupeCapabilities(agents) {
 // Nor its empty skills (#287: revert.yaml pushed the list over MAX_CHARS again): an agent with no skills reads the
 // same, as compactStep drops a step's empty fields.
 // Nor an agent's provider when its model starts with `<provider>-` (#281): `claude-sonnet-5-5` already names claude.
-const namedByModel = (a, f, x) => f === 'provider' && typeof x === 'string' && typeof a.model === 'string' && a.model.startsWith(`${x}-`);
-const compactAgents = (agents) => dedupeCapabilities(Object.fromEntries(Object.entries(agents || {}).map(([k, v]) => [k, Object.fromEntries(Object.entries(v).filter(([f, x]) => !(f === 'session' && x === 'persistent') && !(f === 'skills' && Array.isArray(x) && !x.length) && !namedByModel(v, f, x)).map(([f, x]) => [f, f === 'capabilities' ? compactCapabilities(x) : x]))])));
+// Nor when its model is a template whose default does (#288: the breaking pipeline's steps pushed the list over
+// MAX_CHARS again): `{{ inputs.developer_model or 'claude-opus-5-5' }}` names claude too.
+const namedByModel = (a, f, x) => f === 'provider' && typeof x === 'string' && typeof a.model === 'string' && (a.model.startsWith(`${x}-`) || a.model.includes(` or '${x}-`));
+// An agent's or a step's only skill reads as its id, `"skills":"code-review"` (#288: the breaking pipeline's
+// migration_notes and breaking_gate steps pushed the list over MAX_CHARS again), as a step's only next does.
+const oneSkill = (x) => (Array.isArray(x.skills) && x.skills.length === 1 ? { ...x, skills: x.skills[0] } : x);
+const compactAgents = (agents) => dedupeCapabilities(Object.fromEntries(Object.entries(agents || {}).map(([k, v]) => [k, oneSkill(Object.fromEntries(Object.entries(v).filter(([f, x]) => !(f === 'session' && x === 'persistent') && !(f === 'skills' && Array.isArray(x) && !x.length) && !namedByModel(v, f, x)).map(([f, x]) => [f, f === 'capabilities' ? compactCapabilities(x) : x])))])));
 // Nor the routes its `next` already lists (#285: ci.yaml and revert.yaml together pushed the list over MAX_CHARS
 // again): the roadmap card's station entries (packages/engine/service/areas/workflows.js); a route `next` lacks stays.
 const newRoutes = (step) => (Array.isArray(step?.routes) && Array.isArray(step.next) ? { ...step, routes: step.routes.filter((r) => !step.next.includes(r)) } : step);
@@ -89,7 +97,7 @@ const oneNext = (step) => (Array.isArray(step.next) && step.next.length === 1 ? 
 // Nor a `next` that only names the following step, or `end` after the last one (#303): a step with no `next` goes
 // there, as the engine runs it (packages/engine/engine/run/transitions.js, a step with no transitions).
 const sequentialNext = (step, following) => (step.next === (following?.id ?? 'end') ? (({ next, ...rest }) => rest)(step) : step);
-const compactSteps = (steps) => Object.fromEntries((steps || []).map((s, i) => { const { id, ...rest } = sequentialNext(oneNext(shortType(compactStep(s))), steps[i + 1]); return [stepKey(id, i), rest]; }));
+const compactSteps = (steps) => Object.fromEntries((steps || []).map((s, i) => { const { id, ...rest } = sequentialNext(oneNext(oneSkill(shortType(compactStep(s)))), steps[i + 1]); return [stepKey(id, i), rest]; }));
 // Drops an input's `required: false` and `default: ""` (#277: the issue_type input pushed the list over MAX_CHARS
 // again): an absent field reads the same (packages/engine/engine/run/setup.js checks `def.required`).
 // Nor its `type: string` (#284: deps.yaml pushed the list over MAX_CHARS again): an input with no type reads as a
