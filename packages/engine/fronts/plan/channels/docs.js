@@ -87,10 +87,19 @@ module.exports = (ctx) => {
     try { return JSON.parse(fs.readFileSync(path.join(runDir(runId), BASE_FILE), 'utf8')); } catch { return null; }
   };
 
+  // #319 a live run's state for the Documents card (DocModel.itemState): waiting at an open gate (its step),
+  // else running (the step it is in, prevStepId); a status it does not have is left out, never guessed
+  function runState(r) {
+    const gate = r.pendingGates?.()?.[0];
+    if (gate?.step_id) return { runStatus: 'waiting', runStep: gate.step_id, gate: { step: gate.step_id } };
+    if (r.status !== 'running') return {};
+    return { runStatus: 'running', ...(r.prevStepId ? { runStep: r.prevStepId } : {}) };
+  }
+
   // the write-doc runs of the project in progress, with the item and the document each writes
   const docRuns = (projectId) => [...(ctx.active?.values?.() || [])]
     .filter((r) => isDocRun(r) && r.projectId === projectId && r.inputs?.item)
-    .map((r) => ({ runId: r.runId, item: r.inputs.item, doc: r.inputs.document || 'intent', dir: runFolderOf(r), folder: runDocsFolder(r) }));
+    .map((r) => ({ runId: r.runId, item: r.inputs.item, doc: r.inputs.document || 'intent', dir: runFolderOf(r), folder: runDocsFolder(r), state: runState(r) }));
 
   function listWithRuns(projectId) {
     const loc = location(projectId);
@@ -100,7 +109,7 @@ module.exports = (ctx) => {
       const there = run.dir ? docs.listItems(run.dir, { folder: run.folder }).find((it) => it.item === run.item) : null;
       const date = DocModel.itemDate(run.item);
       const it = there || items.get(run.item) || { item: run.item, name: DocModel.itemLabel(run.item), ...(date ? { date } : {}), stage: run.doc, docs: [] };
-      items.set(run.item, { ...it, runId: run.runId, runDoc: run.doc });
+      items.set(run.item, { ...it, runId: run.runId, runDoc: run.doc, ...run.state });
     }
     return docs.withIssueStates([...items.values()].sort((a, b) => a.item.localeCompare(b.item)), syncedBacklog(projectId));
   }

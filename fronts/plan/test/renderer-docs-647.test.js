@@ -3,7 +3,7 @@
 // (packages/ui-kit/test/renderer-app-harness.js) with a fake window.api. The contract assumed here:
 // - the view registers as id 'docs' with nav { label: t('nav.docs') = 'Documents', group: 'plan' };
 // - show() calls window.api.listDocItems (channel docs:list) and draws each item
-//   ([data-testid="docs-item"]) with its name and stage, and a New item control ([data-testid="docs-new-item"]);
+//   ([data-testid="docs-item-card"], #319) with its name and stage, and a New item control ([data-testid="docs-new-item"]);
 // - Write & Review (duo) and AI Arena (arena) stay in the menu until phase 2.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -53,7 +53,7 @@ test('#647 opening Documents lists each item with its name and stage', async () 
   assert.equal(t.includes('write-doc'), true, 'the write-doc item is not shown');
   assert.equal(t.includes('offline-mode'), true, 'the offline-mode item is not shown');
   assert.match(t, /design/i);
-  assert.equal(html.includes('data-testid="docs-item"'), true, 'the items are not marked docs-item');
+  assert.equal(html.includes('data-testid="docs-item-card"'), true, 'the items are not marked docs-item-card');
 });
 
 test('#647 the Documents screen offers New item', async () => {
@@ -145,7 +145,7 @@ test('#647 the approval gate restored without its choices still offers sign off 
 
 test('#647 writing the spec of an item starts write-doc from the project default branch', async () => {
   const app = await editorApp({ projectInputHints: async () => ({ defaultBranch: 'develop' }), readDoc: async () => { throw new Error('No spec for offline-mode yet.'); } });
-  await app.click('#docs-list', { dataset: { docsWriteSpec: 'yes', item: 'offline-mode' } });
+  await app.click('#docs-list', { dataset: { action: 'write-spec', item: 'offline-mode' } });
   await app.settle(10);
   const runs = app.callsTo('startRun');
   assert.equal(runs.length, 1, 'startRun was not called once');
@@ -155,7 +155,7 @@ test('#647 writing the spec of an item starts write-doc from the project default
 
 test('#647 without the project hints the run starts with no base_branch input', async () => {
   const app = await editorApp({ projectInputHints: async () => { throw new Error('no remote'); }, readDoc: async () => { throw new Error('No spec for offline-mode yet.'); } });
-  await app.click('#docs-list', { dataset: { docsWriteSpec: 'yes', item: 'offline-mode' } });
+  await app.click('#docs-list', { dataset: { action: 'write-spec', item: 'offline-mode' } });
   await app.settle(10);
   const runs = app.callsTo('startRun');
   assert.equal(runs.length, 1, 'startRun was not called once');
@@ -165,7 +165,7 @@ test('#647 without the project hints the run starts with no base_branch input', 
 
 test('#647 a new document shows no error while its run has not written the skeleton', async () => {
   const app = await editorApp({ readDoc: async () => { throw new Error('No spec for offline-mode yet.'); } });
-  await app.click('#docs-list', { dataset: { docsWriteSpec: 'yes', item: 'offline-mode' } });
+  await app.click('#docs-list', { dataset: { action: 'write-spec', item: 'offline-mode' } });
   await app.settle(10);
   assert.equal(app.callsTo('readDoc').length > 0, true, 'the document was not read');
   assert.equal(editorError(app), '');

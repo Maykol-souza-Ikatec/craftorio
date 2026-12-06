@@ -2,7 +2,7 @@
 // already have their GitHub issues or are done. Real folders in a temp dir (docs/work/<item>/*.md) are read
 // by listItems (packages/engine/fronts/plan/domains/docs.js) and drawn by DocsList.itemsHtml in a vm sandbox
 // (app.js's esc, the real English t). The contract is the HTML: no "Create epic and phase issues"
-// (data-docs-issues) once any document has an `issue:` field, the issue shown in the row instead; no
+// (data-action="create-issues") once any document has an `issue:` field, the issue shown in the row instead; no
 // "Write the plan" when a plan exists; a built plan with a passed test.md reads "Done" with its stage chain
 // complete, and done rows come after the rows in progress.
 const test = require('node:test');
@@ -97,7 +97,7 @@ function render(t) {
 
 // [{ item, html }] in the order drawn: each row from its opening tag (data-testid="docs-item") to the next
 function rows(html) {
-  const opens = [...html.matchAll(/<[a-z]+\b[^>]*\bdata-testid="docs-item"[^>]*>/g)];
+  const opens = [...html.matchAll(/<[a-z]+\b[^>]*\bdata-testid="docs-item-card"[^>]*>/g)];
   return opens.map((m, i) => ({
     item: (/\bdata-item="([^"]*)"/.exec(m[0]) || [])[1] || '',
     html: html.slice(m.index, i + 1 < opens.length ? opens[i + 1].index : html.length),
@@ -107,16 +107,15 @@ const rowOf = (html, item) => rows(html).find((r) => r.item === item)?.html || '
 const visibleText = (html) => html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
 // "Done" as a word in the row's text (English i18n) or a docs-item-done testid
 const showsDone = (row) => /\bDone\b/.test(visibleText(row)) || /data-testid="docs-item-done"/.test(row);
-// the stage chain: "Name:done|undone" per stage span
+// the stage track (#319): "stage:done|undone" per data-stage
 function stageChain(row) {
-  const stages = (/data-testid="docs-item-stages"[^>]*>([\s\S]*?)<\/span>\s*<\/div>/.exec(row) || [])[1] || '';
-  return [...stages.matchAll(/<span class="docs-stage([^"]*)"[^>]*>([^<]*)<\/span>/g)]
-    .map((m) => `${m[2].replace('✓', '').trim()}:${/\bdone\b/.test(m[1]) ? 'done' : 'undone'}`);
+  return [...row.matchAll(/data-stage="([^"]*)" data-status="([^"]*)"/g)]
+    .map((m) => `${m[1]}:${m[2] === 'done' ? 'done' : 'undone'}`);
 }
 
 test('#12 an item whose plan.md has an issue field shows no "Create epic and phase issues" button', (t) => {
   const row = rowOf(render(t), 'first-project-onboarding');
-  assert.deepEqual([row !== '', row.includes('data-docs-issues')], [true, false]);
+  assert.deepEqual([row !== '', row.includes('data-action="create-issues"')], [true, false]);
 });
 
 test('#12 an item whose plan.md issue names its epic shows the epic issue in its row', (t) => {
@@ -126,7 +125,7 @@ test('#12 an item whose plan.md issue names its epic shows the epic issue in its
 
 test('#12 an item whose spec.md has an issue field shows no "Create epic and phase issues" button', (t) => {
   const row = rowOf(render(t), 'project-mockups');
-  assert.deepEqual([row !== '', row.includes('data-docs-issues')], [true, false]);
+  assert.deepEqual([row !== '', row.includes('data-action="create-issues"')], [true, false]);
 });
 
 test('#12 an item whose spec.md has an issue field shows that issue in its row', (t) => {
@@ -136,23 +135,23 @@ test('#12 an item whose spec.md has an issue field shows that issue in its row',
 
 test('#12 a built item still in test with an issue field shows its issue and no create-issues button', (t) => {
   const row = rowOf(render(t), 'write-doc');
-  assert.deepEqual([row !== '', row.includes('data-docs-issues'), /#636\b/.test(visibleText(row))], [true, false, true]);
+  assert.deepEqual([row !== '', row.includes('data-action="create-issues"'), /#636\b/.test(visibleText(row))], [true, false, true]);
 });
 
 test('#12 an item with only an accepted intent shows no create-issues button', (t) => {
   const row = rowOf(render(t), 'documentation-agent');
-  assert.deepEqual([row !== '', row.includes('data-docs-issues')], [true, false]);
+  assert.deepEqual([row !== '', row.includes('data-action="create-issues"')], [true, false]);
 });
 
 test('#12 control: a signed-off spec with no plan and no issue keeps "Write the plan" and "Create epic and phase issues"', (t) => {
   const row = rowOf(render(t), 'offline-mode');
-  assert.deepEqual([row.includes('data-docs-write-plan'), row.includes('data-docs-issues')], [true, true]);
+  assert.deepEqual([row.includes('data-action="write-plan"'), row.includes('data-action="create-issues"')], [true, true]);
 });
 
 test('#12 guard: no "Write the plan" on an item whose plan already exists', (t) => {
   const html = render(t);
   assert.deepEqual(
-    ['first-project-onboarding', 'project-mockups', 'write-doc'].map((item) => rowOf(html, item).includes('data-docs-write-plan')),
+    ['first-project-onboarding', 'project-mockups', 'write-doc'].map((item) => rowOf(html, item).includes('data-action="write-plan"')),
     [false, false, false],
   );
 });
@@ -162,12 +161,9 @@ test('#12 a built plan with a passed test.md shows the item as Done', (t) => {
   assert.deepEqual([showsDone(rowOf(html, 'first-project-onboarding')), showsDone(rowOf(html, 'project-mockups'))], [true, true]);
 });
 
-test('#12 a Done item shows its stage chain complete up to Test, every stage checked', (t) => {
+test('#12 a Done item shows its stage track complete up to Build, every stage before it done', (t) => {
   const chain = stageChain(rowOf(render(t), 'first-project-onboarding'));
-  assert.deepEqual(
-    [chain.slice(0, 4).join(','), chain.filter((s) => s.endsWith(':undone')).join(',')],
-    ['Plan:done,Design:done,Build:done,Test:done', ''],
-  );
+  assert.deepEqual(chain.slice(0, 4).join(','), 'intent:done,spec:done,plan:done,build:done');
 });
 
 test('#12 a built plan whose test.md is still collecting is not Done', (t) => {

@@ -28,10 +28,12 @@ const SCREENS = {
   Documents: async (app) => {
     app.run("showView('docs')");
     await app.settle(10);
-    app.run('DocsPanels.newItemWriters(false)');
-    app.el('#docs-new-title').value = 'Export runs as CSV';
-    app.el('#docs-new-starts').value = 'intent';
-    await app.el('#docs-new-form').onsubmit({ preventDefault() {} });
+    // #319 the New item composer: the idea typed, then its start button
+    const idea = app.el('#docs-new-idea');
+    idea.value = 'Export runs as CSV';
+    idea.dataset.testid = 'docs-new-idea';
+    for (const fn of app.el('#docs-new-item').listeners.input || []) await fn({ type: 'input', target: idea });
+    await app.click('#docs-new-start', { dataset: { testid: 'docs-new-start' }, within: ['#docs-new-item'] });
     await app.settle(20);
   },
   'Write & Review': async (app) => {

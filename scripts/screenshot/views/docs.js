@@ -4,7 +4,8 @@
 // - write-doc: an accepted intent and a draft spec with three requests (one undone);
 // - offline-mode: a draft intent, still the skeleton but for its Problem;
 // - keyboard-shortcuts-for-the-run-log-and-the-command-palette (a long name): a signed-off spec.
-// --mode list (default): the list with the New item side panel open (#671); editor: write-doc's spec in the editor; changes: the same with
+// --mode list (default): the New item composer over the item cards (#319); idea: an idea typed in the
+// composer; editor: write-doc's spec in the editor; changes: the same with
 // the changes by request in view; review: the spec with a simulated reviewer's anchored notes and the
 // Sign off spec gate (DocsActions.follow); sign-off: the signed-off spec offering Create epic and
 // phase issues and Start the Build.
@@ -64,9 +65,12 @@ async function open({ args, click, js, pause }) {
   const mode = args.mode || 'list';
   await click('.nav-item[data-view="docs"]');
   await pause(800);
-  // #671 mock-1: the list next to the New item side panel
-  if (mode === 'list') {
-    await click('[data-testid="docs-new-item"]');
+  // #319: the New item composer is always on top of the list; idea: an idea typed, its title suggested
+  if (mode === 'list') return;
+  if (mode === 'idea') {
+    await js(`const box = document.querySelector('#docs-new-idea');
+      box.value = 'Let the owner pause a run from the phone and resume it later from the desktop.';
+      box.dispatchEvent(new Event('input', { bubbles: true }));`);
     await pause(300);
     return;
   }
@@ -89,7 +93,7 @@ async function open({ args, click, js, pause }) {
 }
 
 module.exports = {
-  modes: ['list', 'editor', 'changes', 'review', 'sign-off'],
+  modes: ['list', 'idea', 'editor', 'changes', 'review', 'sign-off'],
   open,
   seed,
 };

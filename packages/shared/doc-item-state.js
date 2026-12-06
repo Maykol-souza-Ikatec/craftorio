@@ -5,7 +5,7 @@
 // - itemState(item) → { state, stages, waitsForOwner, filter, actions }:
 //   state: intent-writing | spec-writing | plan-writing | draft-ready | in-review | awaiting-accept | sent-back |
 //   spec-signoff | intent-accepted | spec-signed-off | plan-ready | plan-accepted | building | run-gate | pr-waiting |
-//   failed | on-main | shipped | stopped | done; null when the data cannot tell (never guessed: a build or a run
+//   failed | on-main | shipped | stopped | built (in test) | done; null when the data cannot tell (never guessed: a build or a run
 //   whose status is not given, an item on the Roadmap with no build yet);
 //   stages: { intent, spec, plan, build, shipped }, each { status: done | running | waiting | failed | skipped |
 //   pending, key?: the sub-line's word (docs.sub_<key>), sub?: its data (an issue count, `2/4` steps, `#12`, a version) };
@@ -97,7 +97,10 @@
   // documents only (no run, or a run whose status is not given): what the front matter says
   function fromDocs(it) {
     const [intent, spec, plan] = DOCS.map((d) => docOf(it, d));
-    if (epicClosed(it) || plan?.status === 'built') return result('done', track(it, 4, stage('pending'), { build: stage('done') }), 'done', ['view-docs']);
+    // #12 done: the epic closed, or the plan built and its test passed; built only: in test, not done yet
+    const tested = docOf(it, 'test')?.status === 'passed';
+    if (epicClosed(it) || (plan?.status === 'built' && tested)) return result('done', track(it, 4, stage('pending'), { build: stage('done') }), 'done', ['view-docs']);
+    if (plan?.status === 'built') return result('built', track(it, 4, stage('pending', 'in_test'), { build: stage('done') }), 'running', ['view-docs']);
     if (plan && accepted(plan)) {
       const issues = Array.isArray(it.issues) ? it.issues : [];
       const planned = stage('done', 'issues', issues.length);

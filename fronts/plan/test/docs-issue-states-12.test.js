@@ -65,14 +65,14 @@ test('#12 a Done item (closed epic, phase state unknown) offers no Write the pla
   const it = specOnly('#629 (phase 1 of epic o/r#628)', { epicState: 'closed' });
   const html = String(L.itemsHtml([it], 'p1', { repo: 'https://github.com/me/proj.git' }));
   assert.match(html, /data-testid="docs-item-done"/);
-  assert.doesNotMatch(html, /data-docs-write-plan/);
+  assert.doesNotMatch(html, /data-action="write-plan"/);
   assert.match(html, /href="https:\/\/github\.com\/o\/r\/issues\/628"/);
 });
 
 test('#12 a signed-off spec without plan whose issues are all closed offers no Write the plan, and is Done', () => {
   const L = loadDocsList();
   const html = String(L.itemsHtml([specOnly('#625', { issueState: 'closed' })], 'p1'));
-  assert.doesNotMatch(html, /data-docs-write-plan/);
+  assert.doesNotMatch(html, /data-action="write-plan"/);
   assert.match(html, /data-testid="docs-item-done"/);
 });
 
@@ -103,7 +103,7 @@ test('#12 a bare #N in a project without a repository draws the link without hre
   const html = String(L.itemsHtml([specOnly('#625')], 'p1', null));
   const link = linkHtml(html);
   assert.equal([link !== '', /#625/.test(link), hrefOf(link)].join('|'), 'true|true|');
-  assert.doesNotMatch(html, /data-docs-issues/);
+  assert.doesNotMatch(html, /data-action="create-issues"/);
 });
 
 test('#12 issueRef reads the first issue of a range or a pair glued together ("#835–#837", "#628/#629")', () => {
@@ -123,8 +123,8 @@ test('#12 "epic #628" alone names the epic once in the row\'s link', () => {
 
 test('#12 an open issue keeps Write the plan; a closed phase of an open epic is not Done', () => {
   const L = loadDocsList();
-  assert.match(String(L.itemsHtml([specOnly('#636', { issueState: 'open' })], 'p1')), /data-docs-write-plan/);
+  assert.match(String(L.itemsHtml([specOnly('#636', { issueState: 'open' })], 'p1')), /data-action="write-plan"/);
   const phase = specOnly('#629 (phase 1 of epic #628)', { issueState: 'closed', epicState: 'open' });
   assert.equal(L.isDone(phase), false);
-  assert.match(String(L.itemsHtml([phase], 'p1')), /data-docs-write-plan/);
+  assert.match(String(L.itemsHtml([phase], 'p1')), /data-action="write-plan"/);
 });

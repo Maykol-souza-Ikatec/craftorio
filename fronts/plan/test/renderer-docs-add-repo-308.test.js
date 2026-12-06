@@ -57,7 +57,7 @@ test('#308 documents in the project\'s own repository: no Add button', async () 
 });
 
 test('#308 New item is hidden while the documents repository is missing, shown otherwise', async () => {
-  const hidden = async (location) => (await documents({ location: () => location })).el('#btn-docs-new').classList.contains('hidden');
+  const hidden = async (location) => (await documents({ location: () => location })).el('#docs-new-item').classList.contains('hidden');
   assert.deepEqual([await hidden(MISSING), await hidden(FOUND), await hidden(HERE)], [true, false, false]);
 });
 
