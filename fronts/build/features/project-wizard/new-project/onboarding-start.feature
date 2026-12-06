@@ -85,7 +85,7 @@ Feature: Project wizard › Start: the first step, a first start from the empty 
     When I answer "Another repository" to "Where the documents live" in the wizard
     And I answer "A new one" to "Which repository" in the wizard
     And I answer "Private" to "Visibility" in the wizard
-    Then the wizard says the private documents repository is locked down like craftorio-docs
+    Then the wizard says "A new private documents repository is locked down the way craftorio-docs is."
     When I answer "This repository" to "Where the documents live" in the wizard
     Then the wizard asks "Where the documents live" with "This repository" chosen
     When I name the new project "Field Notes"
