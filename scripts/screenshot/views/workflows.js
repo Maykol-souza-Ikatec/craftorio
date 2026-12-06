@@ -1,7 +1,7 @@
 // Screenshot seed of Workflows (--view workflows): its tabs (one menu entry each), the demo roadmap's
 // runs (views/roadmap.js), a run with a turn of unknown cost (#72, views/usage.js), a parent run with its child runs (demoChildRuns, #174), a long run history
-// (demoRunHistory, #200; both also on Project), edited and custom workflows and pipelines (#137) and a
-// simulated run.
+// (demoRunHistory, #200; both also on Project), edited and custom workflows and pipelines (#137), the
+// project's own workflow for two issue types (demoTypeChoices, #289) and a simulated run.
 
 const fs = require('fs');
 const path = require('path');
@@ -141,13 +141,26 @@ function demoRepositoryWorkflows(project, appDir) {
   git(['commit', '-q', '-m', 'Declare the repository workflows']);
 }
 
-function seed({ appDir, args, ws, project }) {
+// #289: the project's own choices for two issue types, so Code & Build's type cards show each state:
+// refactor runs software-development locally (Adjusted) and perf names a workflow that is not
+// installed (Adjusted, Not installed); the other types stay Default
+function demoTypeChoices(ws, projects, project) {
+  projects.updateProject(ws.projects, project.id, {
+    workflowKinds: {
+      perf: { name: 'perf-bench', inputs: {} },
+      refactor: { name: 'software-development', inputs: { mode: 'local' } },
+    },
+  });
+}
+
+function seed({ appDir, args, ws, project, projects }) {
   demoRoadmap(ws, project.id, args.live, args.budget, args.roadmap);
   demoChildRuns(ws, project.id);
   demoRunHistory(ws, project.id);
   demoUnknownCostRun(ws, project.id);
   demoPipelines(ws, appDir);
   demoRepositoryWorkflows(project, appDir);
+  demoTypeChoices(ws, projects, project);
 }
 
 // #254: one menu entry per tab
