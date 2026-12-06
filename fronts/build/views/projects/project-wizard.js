@@ -357,7 +357,7 @@
   // the answer's i18n key: pr+release → onboarding.new_ci_pr_release; #57 the kind's chips read KIND_LABELS
   const answerLabel = (q, v) => t(q === 'kind' && M.KIND_LABELS?.[v] ? M.KIND_LABELS[v] : `onboarding.new_${q}_${String(v).replace(/[^a-z0-9]+/gi, '_')}`);
 
-  function remoteHint() { // under the box: the repository it makes (<account>/<slug>), or how to sign in when no CLI is
+  function remoteHint() { // under the box: the repository it makes (account/slug), or how to sign in when no CLI is
     if (!signedIn().length) return t('onboarding.new_remote_hint_none', { clis: providers().map((id) => platformById(id)?.cli || id).join(' / ') });
     const on = remoteProvider();
     const account = signedIn().find((a) => a.provider === on)?.account;

@@ -10,6 +10,7 @@
 // (`runPushDocsStep`, a separate documents repository pushed after sdlc-record's merge, #290), and the evidence a step leaves (`recordEvidence`, `saveScenarios`). #465: a suite, check or
 // screenshots step emits step.log { step_id, path, command } when its command's log starts (its live
 // terminal follows it); a wait for memory or the suite slot is written to that log as it starts.
+// `type: record_release` (#304) is run/record-release-step.js, spread into these methods.
 // A `scope: affected` round's selection (and #200's crates first) is run/affected-round.js; a round's log
 // name, what it tested and the red round the next one narrows from, run/suite-round-state.js.
 // The steps' own logic is packages/engine/engine/suite-step.js, screenshot-step.js, test-ids.js, check-step.js and workflow-step.js;
@@ -26,10 +27,7 @@ const { childEnv } = require('../child-env');
 const { pushTarget } = require('../docs-push'); // #303
 const evidence = require('../../domains/evidence/evidence');
 const expectedFiles = require('../expected-files');
-const {
-  recordRelease,
-  recordStep,
-} = require('../record-docs-step');
+const { recordStep } = require('../record-docs-step');
 const scenarios = require('../scenarios');
 const { screenEntries } = require('../screenshot-step');
 const suiteStep = require('../suite-step');
@@ -55,6 +53,7 @@ function keptLocal(run, step, output) {
   return output;
 }
 const { parseDuration, renderFileList } = require('./load');
+const { methods: recordReleaseMethods } = require('./record-release-step'); // #304
 const { pausedError } = require('./resume');
 const {
   envSuffix,
@@ -698,35 +697,8 @@ const methods = {
     return output;
   },
 
-  // #304 `type: record_release` (sdlc-release): the initiative of `item` (default inputs.item) moves to
-  // `stage: released` with the version that shipped its last issue (record-docs-step.js recordRelease). The
-  // version and issues come from `from`'s output (default record: its `version`, `issues`), `version` / `branch`
-  // (default sdlc-release/<item>-<run id>) may be templates; in the run's own worktree (the documents repository
-  // when they live apart), a simulation writes nothing. Output: { kind: 'record_release', status: recorded |
-  // skipped | invalid, commit, files, problems, version, message }.
-  async runRecordReleaseStep(step) {
-    const inputs = this.ctx.inputs || {};
-    const item = (step.item ? render(String(step.item), this.ctx) : String(inputs.item ?? '')).trim();
-    const from = this.ctx.steps?.[step.from || 'record']?.output || {};
-    const version = (step.version ? render(String(step.version), this.ctx) : String(from.version ?? '')).trim();
-    const issues = Array.isArray(from.issues) ? from.issues : String(from.issues ?? '').split(',').filter((s) => s.trim());
-    const branch = (step.branch ? render(String(step.branch), this.ctx) : `sdlc-release/${item}-${this.runId}`).trim();
-    const folder = String(inputs.docs_folder || '').trim() || undefined;
-    const skipped = (message) => ({ kind: 'record_release', status: 'skipped', item, version, commit: null, files: [], problems: [], message });
-    let output;
-    if (this.machine.simulated) output = skipped(`Simulated: the initiative ${folder || 'docs/work'}/${item}/intent.md would be released in ${version || '(no version)'}.`);
-    else if (!this.worktree || !this.ctx.worktree_dir) output = skipped('The run has no worktree of its own: nothing is written in the repository folder.');
-    else {
-      try {
-        output = await recordRelease(this.ctx.worktree_dir, { item, version, issues, branch, folder });
-      } catch (e) {
-        output = { ...skipped(`Nothing recorded: ${e.message}`), status: 'invalid' };
-      }
-    }
-    const problems = (output.problems || []).map((p) => `- ${p.file}: ${p.message}`).join('\n');
-    this.emitEvent('log', { level: output.status === 'invalid' ? 'warn' : 'info', kind: 'record_release', step_id: step.id, status: output.status, message: `${step.id}: ${output.message}${problems ? `\n${problems}` : ''}` });
-    return output;
-  },
+  // #304 `type: record_release`: run/record-release-step.js
+  ...recordReleaseMethods,
 
   // `type: check` (#404): the project's rule checks in the run's checkout (packages/engine/engine/check-step.js),
   // `command` rendered (empty: the project's `check` script), `timeout` optional, the log under
