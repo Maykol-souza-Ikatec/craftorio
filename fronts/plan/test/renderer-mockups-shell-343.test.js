@@ -420,7 +420,9 @@ test('#343 a screen attached to a Discovery card from Mais in the same session e
     [[['card-1', `${SLUG}@c41e2a9.mockup.json`]], 'Preparar as issues']);
 });
 
-test('#343 at 100% a drag that starts over the screen itself (the canvas iframe) pans the stage', async () => {
+// the editor at 100% with the inspector installed in a fake canvas window; fire(type, x, buttons) sends a
+// pointer / mouse event to the screen inside the canvas (buttons: 1 while pressed, 0 after release by default)
+async function editorWithScreen() {
   const { install } = require('../views/mockups/mockup-inspector.js');
   const { app, press } = await editor();
   // the canvas' window: the inspector runs in it; what it posts reaches the editor as a message from the canvas
@@ -447,11 +449,42 @@ test('#343 at 100% a drag that starts over the screen itself (the canvas iframe)
   await app.settle(5);
   await press('mockupsZoom', '100');
   const screenEl = { nodeType: 1, tagName: 'DIV', localName: 'div', attrs: {}, dataset: {}, getAttribute: () => null, hasAttribute: () => false, matches: () => false, closest: () => null, parentElement: null };
-  const fire = (type, x) => {
-    const ev = { type, clientX: x, clientY: 300, screenX: x, screenY: 300, pageX: x, pageY: 300, button: 0, buttons: type.endsWith('up') ? 0 : 1, pointerId: 1, target: screenEl, preventDefault() {}, stopPropagation() {} };
+  const fire = (type, x, buttons = type.endsWith('up') ? 0 : 1) => {
+    const ev = { type, clientX: x, clientY: 300, screenX: x, screenY: 300, pageX: x, pageY: 300, button: 0, buttons, pointerId: 1, target: screenEl, preventDefault() {}, stopPropagation() {} };
     for (const fn of [...(docListeners[type] || []), ...(winListeners[type] || [])]) fn(ev);
   };
+  return { app, fire };
+}
+
+test('#343 at 100% a drag that starts over the screen itself (the canvas iframe) pans the stage', async () => {
+  const { app, fire } = await editorWithScreen();
   for (const [kind, x] of [['down', 500], ['move', 450], ['move', 400], ['up', 400]]) { fire(`pointer${kind}`, x); fire(`mouse${kind}`, x); }
+  await app.settle(5);
+  assert.equal(Math.round(Number(app.el('#mockup-stage').scrollLeft) || 0), 100);
+});
+
+// a drag released outside (over the side panel, another window): the release never reaches where it started;
+// the pointer coming back with no button pressed must not keep panning
+test('#343 a drag on the stage released outside it stops panning when the pointer comes back without a button', async () => {
+  const { app, press } = await editor();
+  await press('mockupsZoom', '100');
+  const stage = app.el('#mockup-stage');
+  const ev = (type, x, buttons) => ({ type, clientX: x, clientY: 300, pageX: x, pageY: 300, button: 0, buttons, pointerId: 1, target: stage, currentTarget: stage, preventDefault() {}, stopPropagation() {} });
+  stage.dispatchEvent(ev('pointerdown', 500, 1));
+  stage.dispatchEvent(ev('pointermove', 400, 1));
+  app.sandbox.dispatchEvent(ev('pointerup', 900, 0));
+  stage.dispatchEvent(ev('pointermove', 200, 0));
+  app.sandbox.dispatchEvent(ev('pointermove', 200, 0));
+  await app.settle(5);
+  assert.equal(Math.round(Number(stage.scrollLeft) || 0), 100);
+});
+
+test('#343 a drag over the screen released outside the canvas stops panning when the pointer comes back without a button', async () => {
+  const { app, fire } = await editorWithScreen();
+  for (const [kind, x] of [['down', 500], ['move', 450], ['move', 400]]) { fire(`pointer${kind}`, x); fire(`mouse${kind}`, x); }
+  // released over the side panel: the canvas never gets the pointerup; the pointer comes back unpressed
+  fire('pointermove', 200, 0);
+  fire('mousemove', 200, 0);
   await app.settle(5);
   assert.equal(Math.round(Number(app.el('#mockup-stage').scrollLeft) || 0), 100);
 });
