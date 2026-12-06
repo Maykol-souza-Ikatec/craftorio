@@ -55,8 +55,9 @@ async function placePlanIssues({ roadmapDir, projectId, platform, repo, issues =
     return { epic: res.epic, linked: res.linked, stage: placed };
   } catch (e) {
     // applyEpic's own error carries the epic when a link failed after it was created
+    /** @type {Error & { epic?: object | null }} */
     const err = e instanceof Error ? e : new Error(String(e));
-    throw Object.assign(err, { epic: res?.epic || /** @type {any} */ (err).epic || null });
+    throw Object.assign(err, { epic: res?.epic || err.epic || null });
   }
 }
 
