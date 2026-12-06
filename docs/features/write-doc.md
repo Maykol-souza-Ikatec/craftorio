@@ -6,9 +6,12 @@ order: 300
 ## Write doc (`workflows/write-doc.yaml`)
 
 Plan & Design. One run per stage document of a work item (`docs/work/<item>/intent.md`, `spec.md`
-or `plan.md`, with its pt-BR translation next to it), started from the **Documents** screen's
-**New item** panel. The writer drafts the document, you edit it with the writer by selection, a
-reviewer anchors notes to its sections and you sign it off.
+or `plan.md`, with its pt-BR translation next to it), started from the **New item** composer at
+the top of the **Documents** screen (#319): the idea, a suggested title with its dated folder, where
+to start (Intent, Spec or Plan), a reference screen and several writers (AI Arena), with the time and
+cost estimate. While the writer works the composer shows the run's four steps and Stop; when the draft
+is ready, **Open and review**. The writer drafts the document, you edit it with the writer by
+selection, a reviewer anchors notes to its sections and you sign it off.
 
 Where the documents live (#259): by default in the project's own repository, `docs/work/`. A project's
 Settings › **Documents live in** can name another project instead, a documents repository such as
