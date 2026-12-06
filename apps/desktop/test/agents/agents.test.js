@@ -215,6 +215,10 @@ test('listAgents(dir, { workflowsDir }) lists every agent of every workflow afte
     'workflow:chore.yaml:developer',
     'workflow:chore.yaml:reviewer',
     'workflow:chore.yaml:ci_pusher',
+    // #285: the ci workflow's developer, its read-only lint agent and its PR pusher
+    'workflow:ci.yaml:developer',
+    'workflow:ci.yaml:validator',
+    'workflow:ci.yaml:ci_pusher',
     'workflow:deps.yaml:developer',
     'workflow:deps.yaml:builder',
     'workflow:deps.yaml:ci_pusher',

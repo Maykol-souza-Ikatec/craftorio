@@ -65,6 +65,7 @@ inputs:
     enum: ["", milestone, per-merge, train, rc-stable]
     default: ""
     options: { "": "None", milestone: "Milestones", per-merge: "Every merge", train: "Release train", rc-stable: "Release candidates, then stable" }
+    options_key: workflow_texts.ci_template_opt
     description: "The release flow to apply: its pipeline, changesets config and project setting. After the merge the project's release flow becomes this one. None: only the change the task asks for."
   max_ci_rounds:
     label: "CI rounds"

@@ -68,6 +68,7 @@
         </div>
         <span class="spacer"></span>
         ${chip(esc(t('releases_screen.flow_chip', { flow: t(`releases_screen.flow_${lab.flow}`) })))}
+        ${lab.flow !== 'rc_stable' ? `<button type="button" class="btn sm" data-testid="release-flow-switch" data-rl-action="flow-switch" title="${esc(t('releases_screen.flow_switch_tip'))}">${esc(t('releases_screen.flow_switch'))}</button>` : ''}
         ${d.stable ? `<span class="rl-chip rl-green rl-lg" data-testid="rl-stable">${t('releases_screen.stable_latest', { version: esc(d.stable.version) })}</span>` : ''}
         ${actBtn(t('releases_screen.project_map'), 'map', '', d.releases[0]?.tag || '')}
       </div>
@@ -649,6 +650,8 @@
     promote: (arg) => openPromote(arg),
     map: (arg) => showMap(arg),
     'open-roadmap': () => showView('roadmap'),
+    // #285: the ci workflow applies the rc-stable template through a PR; the flow setting follows after merge
+    'flow-switch': () => window.openDrawer?.({ project: projectOf(), workflow: 'ci.yaml', inputs: { template: 'rc-stable' } }),
   };
 
   async function runAction(name, arg) {
