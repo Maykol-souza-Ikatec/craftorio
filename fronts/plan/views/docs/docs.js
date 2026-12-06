@@ -37,7 +37,7 @@
 // touched sections), the chosen section on the right with its previous / next links, the person's one next step in
 // the bottom bar (DocsPanels.nextStepBar, a status line saying why it is off) and the writer's chat in a drawer,
 // closed until its button or a selected passage (the English or, #321, the pt-BR text) opens it; #322 every
-// disabled control has a title saying what it waits for.
+// disabled control has a title saying what it waits for. #326 the writer's changes reviewed one at a time in the section pane (docs-changes.js, DocsChanges).
 // Registers itself with registerView (view-registry.js); uses app.js globals ($, esc, state, api,
 // errMsg, openModal, closeModal, showToast, showView, confirmDialog), markdownHtml (artifact-render.js),
 // DocModel (packages/shared/doc-model.js), CurrentProject and AgentChat.
@@ -263,6 +263,7 @@
     renderSections();
     renderToolbar();
     renderReader();
+    review.render();
     renderChip();
     renderQueue();
     renderChanges();
@@ -316,7 +317,9 @@
 
   // ---- #325 the sections and the writer's drawer (docs-section-view.js) ----------------------------
   const { changeRanges, chooseSection, drawerOpen, loadDiff, renderSections, sectionAt, sectionsOf, setDrawer } = DocsSectionView.create({
-    docs, shownMarkdown, liveChanges, kicker: (o) => `${stepName(o.doc)} · ${docFile(o.doc)}`, renderDiff, renderReader, renderToolbar }); // i18n-ignore
+    docs, shownMarkdown, liveChanges, kicker: (o) => `${stepName(o.doc)} · ${docFile(o.doc)}`, renderDiff, renderReader, renderToolbar, // i18n-ignore
+    pendingBySection: (o) => review.pendingBySection(o), renderReview: () => { review.render(); renderGate(); } });
+  const review = DocsChanges.create({ docs, liveChanges, shownMarkdown, sectionAt, renderChip, setDrawer }); // #326 one change at a time
 
   // #671 the toolbar of mock-2: the view tabs, the language, the Markdown source and Versions
   function renderToolbar() {
@@ -582,6 +585,7 @@
     try {
       await api.undoDocChange(docs.projectId, commit, o.runId);
       o.changeOpen = null;
+      o.focusReview = true; // #326 the focus moves to the next change
       await reload();
       showToast(t('docs.change_undone'), change?.subject || '');
     } catch (e) { editorError(errMsg(e)); }
@@ -590,7 +594,7 @@
   async function markReviewed(commit) {
     const o = docs.open;
     if (!o?.runId) return;
-    try { await api.markDocReviewed(o.runId, commit); await reload(); } catch (e) { editorError(errMsg(e)); }
+    try { await api.markDocReviewed(o.runId, commit); o.focusReview = true; await reload(); } catch (e) { editorError(errMsg(e)); }
   }
 
   // ---- the review (#671: mock-4) -------------------------------------------------------------------
@@ -675,7 +679,7 @@
       to: acceptedStatus(o.doc),
       score: o.score,
       open: o.notes.length,
-      pending: liveChanges(o).filter((c) => o.unreviewed.includes(c.commit)).length,
+      pending: liveChanges(o).filter((c) => o.unreviewed.includes(c.commit) && DocsChanges.kindOf(c) !== 'option').length, // #326 a chosen option enters reviewed
       message: g.message,
       versions: versionOf(o),
       wait,
@@ -716,7 +720,7 @@
     } else if (status !== acceptedStatus(o.doc)) {
       html = `<button type="button" class="btn" data-testid="docs-start-writer" data-docs-start>${t('docs.edit_with_the_writer')}</button>`;
     }
-    box.innerHTML = `<div class="row docs-gate-panel">${html}</div>${DocsPanels.nextStepBar(DocsPrimary.primaryAction(o, docs.items), note)}`; // i18n-ignore
+    box.innerHTML = `<div class="row docs-gate-panel">${html}</div>${DocsPanels.nextStepBar(DocsPrimary.primaryAction(o, docs.items), note, review.remaining())}`; // i18n-ignore
     renderToolbar();
     renderQueue();
     renderChip();
@@ -789,6 +793,8 @@
     if (undo) return undoChange(undo.dataset.docsUndo);
     const reviewed = el('[data-docs-reviewed]');
     if (reviewed) return markReviewed(reviewed.dataset.docsReviewed);
+    const adjust = el('[data-docs-adjust]'); // #326 Ask for an adjustment
+    if (adjust) return review.adjust(adjust.dataset.docsAdjust);
     const primary = el('[data-docs-gate], [data-docs-primary]');
     if (primary) return DocsPrimary.click(primary, primaryHandlers(o));
     if (el('[data-docs-stop]')) return stopRun();
@@ -797,9 +803,9 @@
     if (next?.dataset.docsNext === 'backlog') return proposeIssues(o.item);
     if (next) return showView(next.dataset.docsNext);
     const tab = el('[data-docs-tab]');
-    if (tab) { o.tab = tab.dataset.docsTab; o.selection = o.tab === 'edit' ? o.selection : null; renderToolbar(); renderReader(); renderDiff(); renderChip(); return docs.chat?.refresh?.(); }
+    if (tab) { o.tab = tab.dataset.docsTab; o.selection = o.tab === 'edit' ? o.selection : null; renderToolbar(); renderReader(); review.render(); renderDiff(); renderChip(); return docs.chat?.refresh?.(); }
     const lang = el('[data-docs-lang]');
-    if (lang) { o.lang = lang.dataset.docsLang; o.selection = null; renderToolbar(); renderSections(); renderChip(); return renderReader(); }
+    if (lang) { o.lang = lang.dataset.docsLang; o.selection = null; renderToolbar(); renderSections(); review.render(); renderChip(); return renderReader(); }
     if (el('[data-docs-toc]')?.dataset.docsToc === 'source') return toggleSource();
     const step = el('[data-docs-step-open]');
     if (step) {

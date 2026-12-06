@@ -5,7 +5,9 @@
 // panel(...) draws the change's head (v<n-1> → v<n>, the file, the request, Undo this change, Mark
 // reviewed), the touched sections highlighted with their insertions and deletions, their neighbours
 // greyed out ("Unchanged in this request") and the footnote. The clicks are docs.js's (data-docs-*).
-// Browser: window.DocsDiff (markup with app.js globals esc, t); Node: module.exports (compare, words).
+// #326 textDiff(before, after): two markdown passages as rendered text, only the changed words flagged (the
+// one-at-a-time review of docs-changes.js); this page stays the git-like view until #330.
+// Browser: window.DocsDiff (markup with app.js globals esc, t); Node: module.exports (compare, textDiff, words).
 (function (root) {
   'use strict';
 
@@ -77,7 +79,37 @@
     return out.map((s, i) => ({ ...s, near: !s.touched && (!!out[i - 1]?.touched || !!out[i + 1]?.touched) }));
   }
 
-  if (typeof module === 'object' && module.exports) { module.exports = { compare, words }; return; }
+  // #326 a markdown passage as the text a reader sees: no heading marks, emphasis, inline code ticks or link
+  // targets (a list item keeps a bullet)
+  const plain = (md) => String(md || '').split('\n').map((row) => row
+    .replace(/^\s*#{1,6}\s+/, '')
+    .replace(/^(\s*)[-*+]\s+/, '$1• ')
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/(\*\*|__)(.+?)\1/g, '$2')
+    .replace(/\*([^*\s][^*]*?)\*/g, '$1')
+    .replace(/(^|[^\w])_([^_\s][^_]*?)_(?=[^\w]|$)/g, '$1$2')
+    .replace(/`([^`]*)`/g, '$1')).join('\n');
+
+  // #326 { before, after }: [{ text, changed }] each, the two passages as text (plain), only the words removed
+  // (before) or added (after) changed: a word whose markdown alone changed is the same text
+  function textDiff(beforeMd, afterMd) {
+    const before = [];
+    const after = [];
+    for (const p of words(plain(beforeMd), plain(afterMd))) {
+      if (p.op !== '+') before.push({ text: p.text, changed: p.op === '-' });
+      if (p.op !== '-') after.push({ text: p.text, changed: p.op === '+' });
+    }
+    return { after, before };
+  }
+
+  if (typeof module === 'object' && module.exports) {
+    module.exports = {
+      compare,
+      textDiff,
+      words,
+    };
+    return;
+  }
 
   const headOf = (s) => (s.label ? [s.label.toUpperCase(), s.name].filter(Boolean).join(' · ') : s.title || ''); // i18n-ignore
   const partHtml = (p) => {
@@ -148,6 +180,7 @@
     cards,
     compare,
     panel,
+    textDiff,
     words,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

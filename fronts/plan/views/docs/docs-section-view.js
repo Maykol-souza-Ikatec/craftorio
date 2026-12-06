@@ -5,7 +5,10 @@
 // docs:read-at, read once per change in o.diffs, found again by key in the current source with DocModel.sections,
 // in PT their DocModel.alignedLines); the list with each section's review state (DocsSections.states, DocsPanels.sectionList)
 // and the previous / next links (DocsPanels.sectionNav); the drawer closed by default, opened by its button or a selection.
-// ctx: { docs (docs.js' state), shownMarkdown(o), liveChanges(o), kicker(o), renderDiff, renderReader, renderToolbar }.
+// #326 each section item with how many changes it still has to review (ctx.pendingBySection, DocsChanges), the
+// review pane drawn again once a change is read (ctx.renderReview).
+// ctx: { docs (docs.js' state), shownMarkdown(o), liveChanges(o), kicker(o), renderDiff, renderReader, renderToolbar,
+// pendingBySection(o), renderReview }.
 // Uses app.js globals ($, esc, t, api, errMsg). Browser: window.DocsSectionView.
 (() => {
   function create(ctx) {
@@ -22,7 +25,7 @@
       o.diffs[c.commit] = entry;
       // an answer without the two texts is an error too (never a guessed "no section changed")
       api.readDocAt(docs.projectId, o.item, o.doc, c.commit, o.runId)
-        .then((r) => ({ sections: DocsDiff.compare(r.before, r.after) }))
+        .then((r) => ({ sections: DocsDiff.compare(r.before, r.after), before: r.before, after: r.after })) // #326 the texts for DocsChanges
         .catch((e) => ({ error: errMsg(e) }))
         .then((d) => {
           if (o.diffs[c.commit] !== entry) return; // read again since (another run followed)
@@ -30,6 +33,7 @@
           if (docs.open !== o) return;
           ctx.renderDiff();
           renderSections();
+          ctx.renderReview?.();
           if (JSON.stringify(changeRanges(o) || []) !== o.drawnChanges) ctx.renderReader();
         });
     }
@@ -68,7 +72,8 @@
       const list = sectionsOf(o);
       const i = sectionAt(o, list);
       const states = DocsSections.states(list, { changes: changeRanges(o), reviewed: o.reviewed });
-      box.innerHTML = `<p class="docs-kicker">${esc(ctx.kicker(o))}</p>${DocsPanels.sectionList({ sections: list, states, current: i })}`; // i18n-ignore
+      const pending = ctx.pendingBySection?.(o) || {}; // #326 the changes each section still has to review
+      box.innerHTML = `<p class="docs-kicker">${esc(ctx.kicker(o))}</p>${DocsPanels.sectionList({ sections: list, states, current: i, pending })}`; // i18n-ignore
       const nav = $('#docs-section-nav');
       if (nav) nav.innerHTML = i < 0 || o.source ? '' : DocsPanels.sectionNav({ prev: list[i - 1] || null, next: list[i + 1] || null });
     }
@@ -83,6 +88,7 @@
       ctx.renderToolbar();
       renderSections();
       ctx.renderReader();
+      ctx.renderReview?.();
     }
 
     // the writer's drawer at the bottom; its button says what it does next

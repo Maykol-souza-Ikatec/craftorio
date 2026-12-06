@@ -263,6 +263,25 @@ button.docs-track-name:focus-visible { outline: var(--focus-ring); outline-offse
 .docs-diff-anc { position: absolute; top: 10px; right: 12px; font: 11px var(--mono); color: var(--muted); }
 .docs-diff-body { font-size: 13px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
 .docs-diff-body ins { text-decoration: none; background: color-mix(in srgb, var(--green) 22%, transparent); }
+/* #326 the one-at-a-time change review in the section pane (design C1) */
+.docs-change-box { flex: 0 0 auto; max-height: 45%; overflow: auto; }
+.docs-change-box:empty { display: none; }
+.docs-change-review { display: flex; flex-direction: column; gap: 8px; margin: 8px 0; padding: 12px; background: var(--panel); border: 1px solid var(--border); border-left: 2px solid var(--yellow); border-radius: var(--radius); }
+.docs-change-review-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.docs-change-review-title { flex: 1; min-width: 0; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.docs-change-review-ask { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.docs-change-review-sides { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.docs-change-side { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 8px; background: var(--panel-2); border-radius: 6px; }
+.docs-change-side-label { font-size: 11px; color: var(--muted); text-transform: uppercase; }
+.docs-change-text { margin: 0; font-size: 13px; line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; }
+.docs-change-side.before mark { color: var(--text); background: color-mix(in srgb, var(--red) 22%, transparent); text-decoration: line-through; }
+.docs-change-side.after mark { color: var(--text); background: color-mix(in srgb, var(--green) 22%, transparent); }
+.docs-change-review-actions { gap: 6px; }
+.docs-change-git { color: var(--muted); }
+.docs-section-item { position: relative; }
+.docs-section-item:has(.docs-section-pending) { padding-right: 32px; }
+.docs-section-pending { position: absolute; top: 6px; right: 8px; }
+.docs-changes-remaining { flex: 0 0 auto; }
 .docs-diff-body del { color: var(--red); background: color-mix(in srgb, var(--red) 16%, transparent); }
 
 .docs-notes { display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); }

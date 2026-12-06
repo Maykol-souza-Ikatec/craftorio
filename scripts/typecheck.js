@@ -56,6 +56,7 @@ const CHECKED = [
   'fronts/build/views/supervisor/supervisor.js',
   'fronts/build/views/workflows/workflows-runs-data.js',
   'fronts/build/views/workflows/workflows-runs.js',
+  'fronts/plan/views/docs/docs-changes.js',
   'fronts/plan/views/inbox/inbox-issue-type.js',
   'fronts/plan/views/mockups/mockups-kit.js',
   'packages/contract/node-globals.js',

@@ -2,7 +2,7 @@
 // (craftorio-docs intents/2026-10-31-write-doc/images/): the editor's toolbar (mock-2), the review with its rubric checks
 // and anchored notes (mock-4) and the sign-off gate (mock-5). Markup only, from the values docs.js
 // passes (#319: the New item side panel became the composer of docs-new-item.js); #263 the toolbar's one highlighted
-// primary action (data-docs-primary, the sign-off's Accept at the approval gate); the clicks are docs.js's (data-docs-*). #325 the editor's frame (editorHtml), its section list and links, the next step bar. Uses app.js globals (esc, t) and Select (select.js). Browser: window.DocsPanels.
+// primary action (data-docs-primary, the sign-off's Accept at the approval gate); the clicks are docs.js's (data-docs-*). #325 the editor's frame (editorHtml), its section list and links, the next step bar; #326 the section pane's change review box (docs-changes.js), each section's changes still to review and the bar's count. Uses app.js globals (esc, t) and Select (select.js). Browser: window.DocsPanels.
 (() => {
   // #322 a disabled control says what it waits for: ' disabled title="…"' ('' when enabled)
   const off = (why) => ` disabled title="${esc(why)}"`;
@@ -103,11 +103,14 @@
 
   // #325 the bottom bar: the status line on the left (why the next step is off, or `note`), the next step on
   // the right, always in the same place
-  function nextStepBar(primary, note = '') {
+  // #326 `remaining`: the writer's changes still to review, said before the next step (nothing when none)
+  function nextStepBar(primary, note = '', remaining = 0) {
     const status = primary?.disabled ? primary.why || '' : note;
+    const left = remaining > 0 ? t(remaining === 1 ? 'docs.changes_remaining_one' : 'docs.changes_remaining', { count: remaining }) : '';
     return `
       <div id="docs-next-step-bar" class="docs-next-step-bar" data-testid="docs-next-step-bar">
         <p id="docs-next-step-status" class="muted small docs-next-step-status" data-testid="docs-next-step-status" role="status" title="${esc(status)}">${esc(status)}</p>
+        ${left ? `<span id="docs-changes-remaining" class="badge warn docs-changes-remaining" data-testid="docs-changes-remaining">${esc(left)}</span>` : ''}
         ${primaryButton(primary)}
       </div>`; // i18n-ignore
   }
@@ -141,11 +144,13 @@
 
   // #325 the section list ({ sections: DocsSections.split's, states: DocsSections.states', current: the chosen
   // index }): one button per section with its title and its state in words; a state that cannot be told is left out
-  function sectionList({ sections, states, current }) {
+  // #326 pending: { [id]: n } the changes a section still has to review, a badge (nothing at 0)
+  function sectionList({ sections, states, current, pending = {} }) {
     const item = (s, i) => {
       const st = states[s.id] || null;
+      const n = Number(pending[s.id] || 0);
       return `<li><button type="button" class="docs-section-item" data-testid="docs-section-item" data-docs-section="${esc(s.id)}"${st ? ` data-state="${st}"` : ''}${i === current ? ' aria-current="true"' : ''} title="${esc(sectionTitle(s))}">
-        <span class="docs-section-name">${esc(sectionTitle(s))}</span>${st ? `<span class="docs-section-state">${SECTION_STATE[st]()}</span>` : ''}</button></li>`;
+        <span class="docs-section-name">${esc(sectionTitle(s))}</span>${st ? `<span class="docs-section-state">${SECTION_STATE[st]()}</span>` : ''}${n > 0 ? `<span class="badge warn docs-section-pending" data-testid="docs-section-pending" title="${esc(t('docs.changes_remaining', { count: n }))}">${n}</span>` : ''}</button></li>`;
     };
     return `<ol class="docs-section-items">${sections.map(item).join('')}</ol>`; // i18n-ignore
   }
@@ -174,6 +179,7 @@
           </nav>
           <section id="docs-section-pane" class="docs-section-pane" data-testid="docs-section-pane" aria-label="${t('docs.the_document')}">
             <div id="docs-toolbar-box" class="docs-toolbar-box"></div>
+            <div id="docs-change-box" class="docs-change-box"></div>
             <iframe id="docs-reader" class="docs-reader" sandbox="allow-same-origin" title="${t('docs.the_document')}"></iframe>
             <section id="docs-diff" class="docs-diff" data-testid="doc-diff" aria-label="${t('docs.diff')}"></section>
             <section id="docs-mocks" class="docs-mocks hidden" data-testid="doc-mocks" aria-label="${t('docs.mocks')}"></section>
