@@ -75,7 +75,8 @@ function fakeEl() {
 }
 
 // Runs the page script and renders the Definitions tab; `projects` / `currentProject`: the header's project.
-async function renderDefinitions({ workflows = bundled(), projects = [], currentProject = null } = {}) {
+// `then`: a script run in the page after the first render (e.g. pick a section pill and render again).
+async function renderDefinitions({ workflows = bundled(), projects = [], currentProject = null, then = '' } = {}) {
   const els = new Map();
   const el = (sel) => { if (!els.has(sel)) els.set(sel, fakeEl()); return els.get(sel); };
   const sandbox = {
@@ -108,6 +109,7 @@ async function renderDefinitions({ workflows = bundled(), projects = [], current
   vm.runInContext(fs.readFileSync(pageFileOf('views/workflows/workflows.js'), 'utf8'), sandbox);
   assert.equal(typeof sandbox.refreshWorkflows, 'function', 'the page script defines refreshWorkflows');
   await sandbox.refreshWorkflows();
+  if (then) vm.runInContext(then, sandbox);
   return String(el('#workflows-list').innerHTML) + String(el('#wf-sections').innerHTML);
 }
 
@@ -207,6 +209,37 @@ test('#289 a workflow shown by a type card keeps its card actions on the screen,
   for (const id of ['workflow-open-builder', 'workflow-download', 'workflow-show-in-start']) {
     assert.match(reach, new RegExp(`data-testid="${id}"`), `${id} reachable for feature.yaml`);
   }
+});
+
+// A type card and the full card below it show the same workflow: the counts say how many workflows the
+// group holds, each once (10 build workflows here, 11 if docs' write-doc counts in Code & Build too)
+test('#289 Code & Build counts each workflow once, though a type card and its full card both show it', async () => {
+  const html = await renderDefinitions();
+  const build = group(html, 'code-build');
+  const head = text(build.slice(0, build.indexOf('</header>')));
+  const badge = Number((/(\d+) workflows?\b/.exec(head) || [])[1]);
+  assert.ok([10, 11].includes(badge), `the Code & Build header says ${badge} workflows (bundled: 10 build workflows + write-doc for docs)`);
+  const pill = /data-section="code-build"[^>]*>[^<]*<span[^>]*>\s*(\d+)\s*</.exec(html);
+  assert.ok(pill, 'the Code & Build section pill shows a count');
+  assert.ok([10, 11].includes(Number(pill[1])), `the Code & Build pill says ${pill[1]}`);
+});
+
+// The workflow name on a type card leads to that workflow's full card: the card it points to is on the
+// screen, also with the "Code & Build" pill picked and the workflow in another group (docs → write-doc)
+test('#289 a type card\'s workflow name points to a full card on the screen, with the Code & Build pill picked too', async () => {
+  const check = (html, when) => {
+    const shown = new Set(blocks(html, 'workflow-card').map((b) => attr(b.tag, 'data-file')));
+    for (const c of typeCards(html)) {
+      const goto = (/data-goto="([^"]+)"/.exec(c.html) || [])[1];
+      if (goto) assert.ok(shown.has(goto), `${when}: the ${c.type} card points to ${goto}, whose card is on the screen`);
+    }
+  };
+  const all = await renderDefinitions();
+  assert.equal(/data-goto="feature\.yaml"/.test(typeCard(all, 'feat').html), true, 'the feat card links to feature.yaml');
+  check(all, 'all sections');
+  const picked = await renderDefinitions({ then: "wfDefs.section = 'code-build'; renderWorkflowDefinitions();" });
+  assert.equal(groups(picked).map((g) => g.key).join(','), 'code-build', 'the pill shows Code & Build alone');
+  check(picked, 'Code & Build pill');
 });
 
 test('#289 a type whose workflow is not installed is marked Not installed', async () => {
