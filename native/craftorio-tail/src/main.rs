@@ -69,10 +69,17 @@ fn main() -> ExitCode {
             tz: TimeZone::system(),
         },
     };
-    let head = format!(
+    let mut head = format!(
         "\x1b]0;{session_id} · craftorio\x07{}\n",
         format::dim(&format!("Following {file}\n"))
     );
+    // #275: a long history scrolls the header away: name the file again where the live part starts
+    // (session-tail.js prints the same line after its first read)
+    head.push_str(&tail.read_new());
+    if tail.offset > 0 {
+        head.push_str(&format::dim(&format!("\nCaught up · following {file}")));
+        head.push('\n');
+    }
     follow(&head, || tail.read_new())
 }
 
