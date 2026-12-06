@@ -3,15 +3,16 @@
 //   the `pr.merge` event's commit; on the platform: its merge commit); a closed one has none;
 // - domains/run/run-pr.js fetchPrMonitor: the read of a merged PR/MR gives its merge commit (`mergedCommit`,
 //   as fetchPrState: GitHub `mergeCommit.oid`, GitLab `merge_commit_sha`);
-// - workflows/feature.yaml, fix.yaml `merged_commit`: the local merge's commit, else the PR's merge commit, else
-//   empty; shared/chain-model.js blockedReason then lets the chain go on (a closed PR still pauses it).
+// - workflows/feature.yaml, fix.yaml (and the other development workflows with a pr_monitor) `merged_commit`: the
+//   local merge's commit, else the PR's merge commit, else empty; shared/chain-model.js blockedReason then lets the
+//   chain go on and sdlc-record gets merged_commit and pr_url (a closed PR still pauses it).
 // The fake run is pr-monitor-actions-810.test.js's (the PR is read through the fake `probe`).
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 const yaml = require('js-yaml');
-const { blockedReason } = require('@craftorio/shared/chain-model');
+const { blockedReason, defaultThen, nextInputs } = require('@craftorio/shared/chain-model');
 const { loadWorkflow } = require('../../engine/run/load');
 const outputs = require('../../engine/run/outputs');
 const runPr = require('../../domains/run/run-pr');
@@ -69,15 +70,20 @@ async function monitorOutput(opts) {
   return { next, output: st.output, status: run.endStatus?.status ?? 'success' };
 }
 
-// the workflow's declared outputs of a remote run (no local merge) whose pr_monitor ended with `monitor`
-function remoteOutputs(name, monitor) {
+// the development workflows that declare merged_commit and have a pr_monitor
+const DEV_WORKFLOWS = ['chore', 'deps', 'feature', 'fix', 'perf', 'refactor', 'revert', 'security'];
+
+// the workflow's declared outputs of a run whose pr_monitor ended with `monitor` (null: no monitor), with
+// `localMerge` (ctx.local_merge) when it merged locally
+function remoteOutputs(name, monitor, localMerge = null) {
   const wf = loadWorkflow(path.join(WORKFLOWS, `${name}.yaml`));
   const pr = { pr_url: PR.url, pr_number: PR.number, ci_status: 'success' };
+  const steps = { develop: { output: { branch: 'fix/341-x' } }, ci: { output: pr }, pr_open: { output: pr }, ...(monitor ? { pr_monitor: { output: monitor } } : {}) };
   const run = {
     ...outputs.methods,
     wf,
     issues: [{ number: 341, url: 'https://github.com/acme/widgets/issues/341', title: 'x' }],
-    ctx: { inputs: { mode: 'remote', base_branch: 'main' }, vars: {}, steps: { develop: { output: { branch: 'fix/341-x' } }, ci: { output: pr }, pr_open: { output: pr }, pr_monitor: { output: monitor } } },
+    ctx: { inputs: { mode: 'remote', base_branch: 'main' }, vars: {}, steps, ...(localMerge ? { local_merge: localMerge } : {}) },
     emitEvent: () => {},
   };
   return { out: run.computeOutputs(), outputDefs: wf.outputs };
@@ -109,11 +115,23 @@ test('#341 fetchPrMonitor: a merged GitHub PR and a merged GitLab MR give their 
   assert.deepEqual([ghRead.state, ghRead.mergedCommit ?? null, glRead.state, glRead.mergedCommit ?? null], ['merged', PLATFORM_COMMIT, 'merged', PLATFORM_COMMIT]);
 });
 
-test('#341 a remote feature/fix run whose PR merged: merged_commit is the PR\'s merge commit and the chain goes on', () => {
+test('#341 a remote feature/fix run whose PR merged: merged_commit is the PR\'s merge commit and sdlc-record starts with it and pr_url', () => {
+  const sdlcInputs = loadWorkflow(path.join(WORKFLOWS, 'sdlc-record.yaml')).inputs;
+  const then = defaultThen({ status: 'success', task: 'Plan: `docs/work/write-doc/plan.md`, step 2.', issues: [] });
   for (const name of ['feature', 'fix']) {
     const { out, outputDefs } = remoteOutputs(name, { state: 'merged', detail: 'merged', url: PR.url, commit: APP_COMMIT });
     assert.equal(out.merged_commit, APP_COMMIT, name);
     assert.equal(blockedReason({ status: 'success', outputs: out, outputDefs, mock: false }), '', name);
+    const inputs = nextInputs(then, { outputs: out, inputs: {}, runId: 'run-341' }, sdlcInputs);
+    assert.deepEqual([inputs.merged_commit, inputs.pr_url], [APP_COMMIT, PR.url], name);
+  }
+});
+
+test('#341 merged_commit: the local merge\'s commit first, else the PR\'s merge commit, in every development workflow with a pr_monitor', () => {
+  for (const name of DEV_WORKFLOWS) {
+    assert.equal(remoteOutputs(name, { state: 'merged', detail: 'merged', url: PR.url, commit: PLATFORM_COMMIT }).out.merged_commit, PLATFORM_COMMIT, name);
+    assert.equal(remoteOutputs(name, null, { commit: 'abc1234' }).out.merged_commit, 'abc1234', `${name}: local merge`);
+    assert.equal(remoteOutputs(name, { state: 'merged', detail: 'merged', url: PR.url }).out.merged_commit || '', '', `${name}: no commit`);
   }
 });
 

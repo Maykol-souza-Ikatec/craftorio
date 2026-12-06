@@ -120,7 +120,7 @@ test('#651 a successful local feature/fix run (a merged commit) goes on to its c
   }
 });
 
-test('#651 a remote feature/fix run (a PR, no merged commit) pauses its chain: sdlc-record is started by hand', () => {
+test('#651 a feature/fix run with a PR but no merge commit pauses its chain (#341: a merged PR has one)', () => {
   const { blockedReason } = require('@craftorio/shared/chain-model');
   for (const name of ['feature', 'fix']) {
     const outputDefs = loadWorkflow(path.join(WORKFLOWS, `${name}.yaml`)).outputs;

@@ -909,8 +909,8 @@ outputs:
     value: "{{ steps.optimize.output.branch }}"
   merged_commit:
     type: string
-    description: The commit the run merged into the local base branch. Empty when nothing was merged.
-    value: "{{ run.local_merge.commit if run.local_merge else '' }}"
+    description: The commit the run merged into the local base branch (merge local), else the merge commit of its pull/merge request once merged (Remote, Fork + PR). Empty when nothing was merged.
+    value: "{{ run.local_merge.commit if run.local_merge else (steps.pr_monitor.output.commit if steps.pr_monitor and steps.pr_monitor.output and steps.pr_monitor.output.commit else '') }}"
   pr_url:
     type: string
     description: The PR/MR the Remote or Fork + PR mode opened; empty in Local mode.

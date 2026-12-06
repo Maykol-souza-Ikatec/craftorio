@@ -9371,7 +9371,7 @@
   "workflow_texts.sdlc_record_issues_label": "Issues",
   "workflow_texts.sdlc_record_item_desc": "O nome da pasta do item em docs/work/ (por exemplo 2026-10-31-write-doc).",
   "workflow_texts.sdlc_record_item_label": "Item de trabalho",
-  "workflow_texts.sdlc_record_merged_commit_desc": "O commit que a execução mesclou na branch base local. Uma cadeia só inicia esta execução quando ele está definido (uma execução remota que abriu um PR pausa a cadeia); para registrar um PR, inicie o sdlc-record à mão com a execução e o PR dela.",
+  "workflow_texts.sdlc_record_merged_commit_desc": "O commit que a execução mesclou na branch base local, ou o commit de merge do pull request dela depois do merge. Uma cadeia só inicia esta execução quando ele está definido (um pull request fechado sem merge não inicia nada).",
   "workflow_texts.sdlc_record_merged_commit_label": "Commit mesclado",
   "workflow_texts.sdlc_record_pr_url_desc": "O PR ou MR que a execução abriu no modo remoto; vazio no modo local.",
   "workflow_texts.sdlc_record_pr_url_label": "PR / MR",

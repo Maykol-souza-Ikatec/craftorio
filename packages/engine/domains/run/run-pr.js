@@ -110,7 +110,8 @@ async function fetchPrState(pr, { reader = readJson } = {}) {
 // ci: { status: passed | failed | running | manual (GitLab: waits for a manual job) | none (no CI on PRs), failed: [jobs] },
 // review: { status: approved | changes_requested | required (approvals missing) | none, by: [logins] },
 // conflicts: { status: none | base }, comments: { unanswered }, result: { ready, blockers: [what blocks the merge] } }.
-// A merged or closed PR/MR is only its state. A failed read rejects: the monitor keeps its last card.
+// A merged or closed PR/MR is only its state (a merged one with its merge commit, `mergedCommit`, #341). A failed
+// read rejects: the monitor keeps its last card.
 // #811: also `head` (the PR's head commit: a pushed fix moves it) and `requests` (what the PR asks for, each with its
 // author's write access: see ghRequests / glRequests).
 const MONITOR_FIELDS = `${REQUEST_FIELDS},reviewDecision,latestReviews,comments,reviews,headRefOid`;
@@ -123,7 +124,8 @@ async function fetchPrMonitor(pr, { reader = readJson } = {}) {
   const c = p.requestViewCommand(t, MONITOR_FIELDS);
   const raw = await reader(c.cli, c.args);
   const shown = DISPLAY[p.id](raw);
-  if (prEnded(shown.state)) return { state: shown.state, detail: shown.detail };
+  // #341: a merged PR/MR keeps its merge commit (pr_monitor's output.commit → the run's merged_commit)
+  if (prEnded(shown.state)) return { state: shown.state, detail: shown.detail, ...(shown.mergedCommit ? { mergedCommit: shown.mergedCommit } : {}) };
   const card = await (p.id === gitlab.id ? glMonitor(raw, t, reader, pr.url) : ghMonitor(raw, t, reader, pr.url));
   return { state: shown.state, detail: shown.detail, ...card, result: monitorResult(shown, card) };
 }

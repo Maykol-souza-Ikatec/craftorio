@@ -16,8 +16,10 @@ Declared run outputs and `then`: what a finished run hands to the next one, and 
   analyze-project `issues`, `report`; retrospective `findings`. #651, the SDLC post-flow: sdlc-record
   takes `run` (`type: run`, mapped with `'@run'`), `merged_commit`, `pr_url`, `issues` and `evidence`
   (a `then` from a successful feature/fix run, `then.inputs.item` the work item) and writes plan.md's
-  Progress row and test.md's evidence row. A remote run (a PR, no `merged_commit`) pauses the chain
-  (see below), so its PR is recorded by starting sdlc-record by hand. The default `then` (#702,
+  Progress row and test.md's evidence row. #341: a remote or Fork + PR run's `merged_commit` is its
+  PR/MR's merge commit (`pr_monitor`'s `output.commit`: the app's merge, else the platform's merge
+  commit), so a merged PR goes on to sdlc-record as a local merge does; a PR closed without merging
+  ends the run failed and starts nothing. The default `then` (#702,
   `chain-model.js defaultThen`, applied when the run starts without a then by a workflow that
   declares `evidence`): a run whose task names `docs/work/<item>/plan.md` chains sdlc-record with
   `inputs.item`; shown and editable on the Run screen like any then; a failed or stopped run, or one

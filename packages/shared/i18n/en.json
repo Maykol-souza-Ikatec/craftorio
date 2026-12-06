@@ -9371,7 +9371,7 @@
   "workflow_texts.sdlc_record_issues_label": "Issues",
   "workflow_texts.sdlc_record_item_desc": "The item's folder name under docs/work/ (e.g. 2026-10-31-write-doc).",
   "workflow_texts.sdlc_record_item_label": "Work item",
-  "workflow_texts.sdlc_record_merged_commit_desc": "The commit the run merged into the local base branch. A chain only starts this run when it is set (a remote run that opened a PR pauses the chain); to record a PR, start sdlc-record by hand with the run and its PR.",
+  "workflow_texts.sdlc_record_merged_commit_desc": "The commit the run merged into the local base branch, or its pull request's merge commit once merged. A chain only starts this run when it is set (a pull request closed without merging starts nothing).",
   "workflow_texts.sdlc_record_merged_commit_label": "Merged commit",
   "workflow_texts.sdlc_record_pr_url_desc": "The PR or MR the run opened in remote mode; empty in local mode.",
   "workflow_texts.sdlc_record_pr_url_label": "PR / MR",

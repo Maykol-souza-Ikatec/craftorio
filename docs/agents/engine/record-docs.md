@@ -16,8 +16,9 @@ How the SDLC post-flow records a run in its work item's documents without a mode
   lint (`lintDoc`, `lintTranslation`) on every document first (a problem writes nothing: `status:
   invalid`), then makes one docs commit (a docs commit runs no tests, #695). With `stage:` (in review
   | passed | failed) it records the Test stage instead: test.md's status and the run's summary.
-  `sdlc-record` merges `local` only: a project that works with PRs pauses the chain (no
-  `merged_commit`) and its record stays a local commit until the owner pushes it.
+  `sdlc-record` merges `local` only: a project that works with PRs starts it once its PR merged
+  (#341: `merged_commit` is the PR's merge commit) and its record stays a local commit until the
+  owner pushes it.
   Output `{ kind: 'record_docs', status: recorded | invalid, commit, files, problems, built, message }`.
   Used by `sdlc-record` (one step, then the merge the project works with) and `sdlc-test` (the full
   suite with coverage, the full E2E with `@visual` baselines, the ui_reviewer against the spec's

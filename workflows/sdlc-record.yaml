@@ -88,7 +88,7 @@ inputs:
     type: string
     required: false
     default: ""
-    description: The commit the run merged into the local base branch. A chain only starts this run when it is set (a remote run that opened a PR pauses the chain); to record a PR, start sdlc-record by hand with the run and its PR.
+    description: The commit the run merged into the local base branch, or its pull request's merge commit once merged. A chain only starts this run when it is set (a pull request closed without merging starts nothing).
   pr_url:
     label: "PR / MR"
     type: string
@@ -134,8 +134,8 @@ groups:
 steps:
 
   # #702: plan.md's Progress row (and `status: built` at N of N), test.md's evidence row, the images.
-  # Known limit: the record merges `local` only. A project that works with PRs pauses the chain (its run
-  # has no merged_commit, chaining.md): started by hand, the record stays a local commit until pushed.
+  # Known limit: the record merges `local` only. A project that works with PRs starts it once its PR merged
+  # (#341: merged_commit is the PR's merge commit, chaining.md): the record stays a local commit until pushed.
   - id: record
     type: record_docs
     item: "{{ inputs.item }}"
