@@ -52,7 +52,8 @@
     plan: { accept: () => t('docs.accept_plan'), next: () => [[t('docs.create_epic_and_phase_issues'), t('docs.next_plan_issues_help')], [t('docs.start_the_build'), t('docs.next_plan_build_help')]] },
   };
 
-  function signoff({ doc, file, from, to, score, open, pending, message, versions, wait }) {
+  // #331 `accept`: a plan's accept naming its issues and the roadmap stage (docs-signoff.js), else the gate's word
+  function signoff({ doc, file, from, to, score, open, pending, message, versions, wait, accept }) {
     const today = new Date().toISOString().slice(0, 10);
     const spec = doc === 'spec';
     const gate = GATE[doc] || GATE.intent;
@@ -75,7 +76,7 @@
         <div class="docs-signoff-next">${next.map(([title, help]) => `
           <div class="docs-next-card" data-testid="doc-signoff-next"><b>${title}</b><p class="muted small">${help}</p></div>`).join('')}</div>
         <div class="row docs-signoff-actions">
-          <button type="button" class="btn" data-testid="doc-gate-accept" data-docs-gate="accept"${wait}>${gate.accept()}</button>
+          <button type="button" class="btn" data-testid="doc-gate-accept" data-docs-gate="accept"${wait}>${esc(accept || gate.accept())}</button>
           <button type="button" class="btn ghost" data-testid="doc-gate-revise" data-docs-gate="revise"${wait}>${t('docs.back_to_editing')}</button>
           <button type="button" class="btn ghost" data-testid="doc-gate-cancel" data-docs-stop${wait}>${t('docs.stop')}</button>
           <span class="spacer"></span>

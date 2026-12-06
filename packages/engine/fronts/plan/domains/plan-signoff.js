@@ -45,7 +45,7 @@ async function placePlanIssues({ roadmapDir, projectId, platform, repo, issues =
 }
 
 module.exports = {
-  STAGES,
   placeOnRoadmap,
   placePlanIssues,
+  STAGES,
 };

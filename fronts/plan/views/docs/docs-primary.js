@@ -55,8 +55,9 @@
     if (o.doc === 'maintain' || (o.gate && !o.gate.edit && yesNoGate(o.gate)) || atLastStage(o, items)) return null;
     const busy = !!o.requesting || !!o.answering;
     const wait = t('docs.primary_wait_request');
-    // #325 the approval gate's accept is the next step bar's (the sign-off panel keeps its own answers)
-    if (o.gate && !o.gate.edit) return { action: 'accept', label: acceptLabel(o.doc), gate: 'accept', disabled: busy, why: wait };
+    // #325 the approval gate's accept is the next step bar's (the sign-off panel keeps its own answers); #331 a plan's
+    // names its issues and the roadmap stage (o.signoffAccept, docs-signoff.js)
+    if (o.gate && !o.gate.edit) return { action: 'accept', label: o.signoffAccept || acceptLabel(o.doc), gate: 'accept', disabled: busy, why: wait };
     const it = items.find((i) => i.item === o.item);
     const record = recordAction(o, it, busy, wait);
     if (record) return record;

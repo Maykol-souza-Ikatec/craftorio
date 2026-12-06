@@ -39,6 +39,7 @@
 // closed until its button or a selected passage (the English or, #321, the pt-BR text) opens it; #322 every
 // disabled control has a title saying what it waits for. #326 the writer's changes reviewed one at a time in the section pane (docs-changes.js, DocsChanges).
 // #327 the open decisions as option cards in the section pane, every answer recorded in one writer pass (docs-decisions.js, DocsDecisions).
+// #331 a plan's sign-off previews its issues, epic and roadmap stage, then shows them created (docs-signoff.js, DocsSignoff).
 // Registers itself with registerView (view-registry.js); uses app.js globals ($, esc, state, api,
 // errMsg, openModal, closeModal, showToast, showView, confirmDialog), markdownHtml (artifact-render.js),
 // DocModel (packages/shared/doc-model.js), CurrentProject and AgentChat.
@@ -322,6 +323,7 @@
     pendingBySection: (o) => review.pendingBySection(o), renderReview: () => { review.render(); decisions.render(); renderGate(); } });
   const review = DocsChanges.create({ docs, liveChanges, shownMarkdown, sectionAt, renderChip, setDrawer }); // #326 one change at a time
   const decisions = DocsDecisions.create({ docs, sectionsOf, sectionAt, renderGate, reload: () => reload(), startWriter: () => startWriter(), editorError: (m) => editorError(m) }); // #327
+  const signoff = DocsSignoff.create({ docs, render: () => renderGate(), error: (m) => editorError(m), showView: (v) => showView(v) }); // #331 a plan's issues
 
   // #671 the toolbar of mock-2: the view tabs, the language, the Markdown source and Versions
   function renderToolbar() {
@@ -688,6 +690,7 @@
       message: g.message,
       versions: versionOf(o),
       wait,
+      accept: o.signoffAccept,
     });
   }
 
@@ -697,6 +700,7 @@
     if (!o || !box) return;
     const status = o.data?.status;
     const g = o.gate;
+    o.signoffAccept = signoff.acceptLabel(o); // #331 a plan's accept names its issues and the roadmap stage
     let html = '';
     let note = ''; // #325 the next step bar's status line when the step is not off
     // a request still in flight: its commit lands before the gate is answered (#263 the tooltip says so)
@@ -725,7 +729,7 @@
     } else if (status !== acceptedStatus(o.doc)) {
       html = `<button type="button" class="btn" data-testid="docs-start-writer" data-docs-start>${t('docs.edit_with_the_writer')}</button>`;
     }
-    box.innerHTML = `<div class="row docs-gate-panel">${html}</div>${DocsPanels.nextStepBar(DocsPrimary.primaryAction(o, docs.items), note, review.remaining())}`; // i18n-ignore
+    box.innerHTML = `${signoff.html(o)}<div class="row docs-gate-panel">${html}</div>${DocsPanels.nextStepBar(DocsPrimary.primaryAction(o, docs.items), note, review.remaining())}`; // i18n-ignore
     renderToolbar();
     renderQueue();
     renderChip();
@@ -733,7 +737,6 @@
   }
 
   const yesNoGate = (g) => DocsPrimary.yesNoGate(g);
-
   async function answerGate(choice) {
     const o = docs.open;
     const g = o?.gate;
@@ -742,9 +745,9 @@
     renderGate(); // #322 its answers off, with the reason, while this one is on its way
     try {
       const yesNo = yesNoGate(g);
-      // the SDLC gate: the front matter changes and commits before the run hears accept
-      if (choice === 'accept' && !yesNo) await api.acceptDoc(docs.projectId, o.item, o.doc, o.runId);
-      await api.resolveApproval(g.approval_id, yesNo ? choice === 'yes' : choice, '', o.runId);
+      // the SDLC gate: the front matter changes and commits before the run hears accept; #331 a plan's sign-off choices first
+      if (choice === 'accept' && !yesNo) await signoff.choose(o).then(() => api.acceptDoc(docs.projectId, o.item, o.doc, o.runId));
+      await api.resolveApproval(g.approval_id, yesNo ? choice === 'yes' : choice, signoff.feedback(o, choice), o.runId);
       if (o.gate === g) o.gate = null;
       await reload();
     } catch (e) { editorError(errMsg(e)); } finally {
@@ -805,6 +808,7 @@
     const primary = el('[data-docs-gate], [data-docs-primary]');
     if (primary) return DocsPrimary.click(primary, primaryHandlers(o));
     if (el('[data-docs-stop]')) return stopRun();
+    if (signoff.click(el)) return undefined; // #331 the issues' language, the roadmap stage, the done state's buttons
     if (el('[data-docs-start]')) return startWriter();
     const next = el('[data-docs-next]');
     if (next?.dataset.docsNext === 'backlog') return proposeIssues(o.item);

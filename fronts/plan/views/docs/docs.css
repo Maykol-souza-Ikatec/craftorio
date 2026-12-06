@@ -331,6 +331,16 @@ button.docs-track-name:focus-visible { outline: var(--focus-ring); outline-offse
 .docs-next-card { padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius); }
 .docs-next-card p { margin: 4px 0 0; }
 .docs-signoff-actions { gap: 8px; flex-wrap: wrap; }
+/* #331 a plan's sign-off (design C5b): the issues it creates, their epic and roadmap stage, then the issues created */
+.docs-plan-signoff { display: flex; flex-direction: column; gap: 10px; margin-bottom: 10px; padding: 16px 20px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); }
+.docs-plan-signoff-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.docs-plan-signoff-head b { font-size: 15px; }
+.docs-plan-signoff-line { gap: 10px; align-items: center; flex-wrap: wrap; font-size: 13px; }
+.docs-plan-signoff p { margin: 0; }
+.docs-plan-signoff-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.docs-plan-signoff-row { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel-2); }
+.docs-plan-signoff-row.skipped .docs-plan-signoff-title { color: var(--muted); text-decoration: line-through; }
+.docs-plan-signoff-title { flex: 1 1 auto; min-width: 0; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 1100px) {
   .docs-editor-body { grid-template-columns: 200px minmax(0, 1fr); }
 }

@@ -26,7 +26,9 @@
 #              the document back to the edit.
 # 7. file_issues (#651, spec R16, a plan only): once the accepted plan is merged, the issue filer
 #              files one issue per step of its Order of work (gh / glab, input git_platform); the
-#              Build workflows take those issues, the `issues` output hands them to a chain.
+#              Build workflows take those issues, the `issues` output hands them to a chain. #331 the
+#              plan's sign-off chose their language (the approval's feedback), their epic and roadmap
+#              stage: the service places them (packages/engine/fronts/plan/channels/plan-signoff.js).
 # The writer keeps one persistent session across the whole run (the requests build on each other)
 # and goes fresh from its handoff note after 55m idle.
 # #648 Arena mode ("Several writers", `writers` 2-5; writer-reviewer.yaml and ai-arena.yaml are
@@ -514,6 +516,8 @@ steps:
       front matter's `issue`) as the parent or in a "Part of" line when it has one. Skip a step
       the plan's Progress already marks done or that already names its issue, and list it in your
       `summary`. Create no label.
+      {% if steps.approval.output and steps.approval.output.feedback %}Write the issues' titles and bodies in the language the owner chose at sign-off ({{ steps.approval.output.feedback }}): `en` English, `pt-BR` Brazilian Portuguese (the plan's translation gives the steps' Portuguese names).
+      {% endif %}The Documents screen puts the issues you create under the plan's epic and on the Roadmap stage the owner chose (#331): do neither yourself.
       Answer with `filed` (each issue created: action, number, url, title) and `summary` (one
       sentence for the owner).
     output_schema:
