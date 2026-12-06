@@ -5,7 +5,8 @@
 // overlay that stays until Save / File as issue / Cancel, so nothing updates under the marks. A capture
 // that fails says so in the interface language and the marks go on a blank picture. When it shows (#215): a lab
 // screen, only in Developer mode (Settings › Execution), with the LAB badge; never in a scripts/screenshot.js
-// capture unless Settings › General › "Findings button" asks for it (FindingsModel.buttonVisible).
+// capture unless Settings › General › "Findings button" asks for it (FindingsModel.buttonVisible); never in
+// the Mockups editor's window (body.mockup-window-page hides the sidebar it lives in, #343).
 // - Marks: numbered pins (each resolved to the element under it: its data-testid, the view and tab,
 //   the ids it carries, its box; FindingsModel.resolvePin), circle, box, arrow and freehand, each with
 //   an optional note in the side list; a note for the finding. Ctrl+Z removes the last mark.
@@ -88,6 +89,8 @@
   }
 
   async function refresh() {
+    // #343 the Mockups editor's window hides the shell (its sidebar): no Findings there
+    if (new URLSearchParams(window.location?.search || '').get('window') === 'mockup') { visible = false; return false; }
     try {
       info = info || await api.appInfo();
       // #215: a lab screen, shown only in Developer mode (with its LAB badge); the rest of the rule is

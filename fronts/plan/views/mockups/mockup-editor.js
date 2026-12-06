@@ -111,6 +111,7 @@
   function markup() {
     return `
       <div class="mockup-editor" data-testid="mockup-editor">
+        ${dialogsMarkup()}
         <header id="mockups-header" class="mockups-header" data-testid="mockups-header">
           <h1 id="mockup-title" class="mockups-title"></h1>
           <button type="button" id="mockup-variant-current" class="badge neutral mono mockups-variant" data-testid="mockup-variant-current" data-mockups-variant-menu aria-haspopup="true" aria-expanded="false" aria-controls="mockups-variants-pop" title="${esc(t('mockups.variant_current'))}"></button>
@@ -175,6 +176,12 @@
         </footer>
         <div id="mockups-more-host" class="mockups-more-host"></div>
         <button type="button" id="mockups-focus-exit" class="btn sm mockups-focus-exit hidden" data-testid="mockups-focus-exit" data-mockups-focus-exit title="${esc(t('mockups.focus_exit'))} (Esc)">${icon('close')}<span>${t('mockups.focus_exit')}</span></button>
+      </div>`;
+  }
+
+  // the name and attach dialogs (modals: drawn first, apart from the bars)
+  function dialogsMarkup() {
+    return `
         <div id="mockup-name-dialog" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="mockup-name-heading" data-testid="mockup-name-dialog">
           <form id="mockup-name-form" class="modal-card mockups-new-form">
             <h3 id="mockup-name-heading"></h3>
@@ -200,8 +207,7 @@
               <button type="submit" class="btn primary">${t('mockups.attach')}</button>
             </div>
           </form>
-        </div>
-      </div>`;
+        </div>`;
   }
 
   const errorLine = (msg) => { const p = q('#mockup-error'); if (p) p.textContent = msg || ''; };
@@ -403,6 +409,7 @@
   function setFocus(on) {
     ed.focus = !!on;
     ed.root?.classList.toggle('mockups-focus', ed.focus);
+    for (const id of ['#mockups-header', '#mockups-toolbar', '#mockups-bottom-bar']) q(id)?.classList.toggle('hidden', ed.focus);
     q('#mockups-focus-exit')?.classList.toggle('hidden', !ed.focus);
     if (ed.focus) { closePopovers(); closeMore(); }
     if (ed.zoom === 'fit') window.MockupsToolbar.apply(ed, q);
@@ -867,6 +874,7 @@
   // load or a finished run, and the editor never starts a run nor files an issue.
   const reviewBox = () => ed.chat?.slot?.('top') || null;
   function openReview() {
+    openChat();
     const box = reviewBox();
     if (!box) return;
     const e = window.MockupModel.estimateCost('review-screen');
@@ -905,17 +913,39 @@
       const out = await api.reviewMockupScreen(ed.projectId, ed.slug, ed.axe?.violations || []);
       box.innerHTML = findingsHtml(Array.isArray(out?.findings) ? out.findings : []);
       if (Number(out?.costUsd) > 0) { ed.totalUsd += Number(out.costUsd); renderCost(); }
+      ed.reviewed = true; // #343 the next step moves on to Freeze
+      renderNextStep();
     } catch (e) { box.innerHTML = ''; errorLine(errMsg(e)); }
   }
 
   const closeReview = () => { const box = reviewBox(); if (box) box.innerHTML = ''; };
 
-  // the current version frozen (mockups:freeze), then the main window's Start panel with the `mockup` input
+  // #343 the current version frozen once (mockups:freeze): { commit, dir }, kept for the next step
+  async function freezeOnce() {
+    const commit = ed.versions[0]?.commit;
+    if (!commit) return null;
+    if (ed.frozen?.commit !== commit) {
+      const out = await api.freezeMockupVersion(ed.projectId, ed.slug, commit);
+      ed.frozen = { commit, dir: out?.dir || '' };
+    }
+    return ed.frozen;
+  }
+  async function freeze() {
+    try {
+      const frozen = await freezeOnce();
+      if (!frozen) return;
+      showToast(t('mockups.frozen'), String(frozen.commit).slice(0, 7));
+      renderNextStep();
+    } catch (e) { errorLine(errMsg(e)); }
+  }
+
+  // the current version frozen (once), then the main window's Start panel with the `mockup` input
   async function startRun() {
     const commit = ed.versions[0]?.commit;
     if (!commit) return;
     try {
-      const frozen = await api.freezeMockupVersion(ed.projectId, ed.slug, commit);
+      const frozen = await freezeOnce();
+      renderNextStep();
       await toMain({ name: 'mockups:start-run', target: { projectId: ed.projectId, inputs: { mockup: frozen?.dir || '' } } });
       showToast(t('mockups.start_run_opened'), String(commit).slice(0, 7));
     } catch (e) { errorLine(errMsg(e)); }
@@ -973,7 +1003,21 @@
     if (variant) { if (variant.dataset.mockupVariant !== ed.variant) switchVariant(variant.dataset.mockupVariant); return; }
     const attach = e.target.closest('[data-mockup-attach]');
     if (attach) { openAttach(attach.dataset.mockupAttach); return; }
+    // #343 the toolbar's zoom and Draw | Interact
+    const zoom = e.target.closest('[data-mockups-zoom]');
+    if (zoom) { window.MockupsToolbar.setZoom(ed, q, zoom.dataset.mockupsZoom); return; }
+    const mode = e.target.closest('[data-mockups-mode]');
+    if (mode) { setMode(mode.dataset.mockupsMode); return; }
     const actions = {
+      mockupsNextStep: () => nextStep().run(),
+      mockupsHealth: () => togglePopover('health'),
+      mockupsVariantMenu: () => togglePopover('variants'),
+      mockupsDesigner: toggleChat,
+      mockupsVersions: () => togglePanel('versions'),
+      mockupsKit: () => togglePanel('kit'),
+      mockupsMore: toggleMore,
+      mockupsFocus: () => setFocus(!ed.focus),
+      mockupsFocusExit: () => setFocus(false),
       mockupVariantNew: () => openNameDialog('variant'),
       mockupVariantKeep: keepVariant,
       mockupCompare: openCompare,
@@ -1014,6 +1058,31 @@
     // #273 the chat's message times follow the zone once it is loaded or changed (its controls redrawn too:
     // the #192 lock while the designer draws holds)
     window.TimeZone?.onChange?.(() => ed.chat?.setMessages(ed.history));
+    // #343 the canvas' shortcuts (never while typing); Esc leaves Focus and closes the popovers
+    window.document?.addEventListener?.('keydown', onKey);
+    window.document?.addEventListener?.('click', (e) => {
+      if (ed.root && !e.target?.closest?.('.mockups-popover, [data-mockups-health], [data-mockups-variant-menu]')) closePopovers();
+    });
+    window.addEventListener('resize', () => { if (ed.root) window.MockupsToolbar.apply(ed, q); });
+  }
+
+  function onKey(e) {
+    if (!ed.root) return;
+    // Esc leaves Focus whoever else answers it (a page-wide Esc handler may have taken it first)
+    if (e.key === 'Escape') {
+      if (ed.focus) setFocus(false);
+      closePopovers();
+      return;
+    }
+    const el = e.target;
+    if (e.defaultPrevented || (el && (['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName) || el.isContentEditable))) return;
+    const [action, value] = window.MockupsToolbar.actionFor(e) || [];
+    if (!action) return;
+    e.preventDefault?.();
+    if (action === 'focus') setFocus(!ed.focus);
+    else if (action === 'zoom') window.MockupsToolbar.setZoom(ed, q, value);
+    else if (action === 'mode') setMode(value);
+    else if (action === 'frame' && value && value !== ed.frame) { ed.frame = value; applyFrame(); reloadCanvas(); }
   }
 
   // el: where the editor draws. The window's page reads the screen from its query; #195 the in-page editor
@@ -1032,6 +1101,13 @@
     q('#mockup-canvas').addEventListener('load', postMode);
     wireOnce();
     mountChat();
+    const stage = q('#mockup-stage');
+    window.MockupsToolbar.wirePan(stage);
+    if (typeof window.ResizeObserver === 'function' && stage) {
+      ed.observer = new window.ResizeObserver(() => { if (ed.zoom === 'fit') window.MockupsToolbar.apply(ed, q); });
+      ed.observer.observe(stage);
+    }
+    renderSide();
     applyFrame();
     load(projectId ?? query().get('project'), slug ?? query().get('slug'));
   }
@@ -1043,7 +1119,9 @@
     el.removeEventListener('click', onClick);
     el.removeEventListener('change', onChange);
     if (ed.tick) { clearInterval(ed.tick); ed.tick = null; }
-    Object.assign(ed, { root: null, chat: null, navigate: null, close: null, projectId: null, slug: null, selection: [], compare: null, flow: null, designer: null });
+    ed.observer?.disconnect?.();
+    closeMore();
+    Object.assign(ed, { observer: null, zoom: 'fit', focus: false, panel: null, chatOpen: true, root: null, chat: null, navigate: null, close: null, projectId: null, slug: null, selection: [], compare: null, flow: null, designer: null });
   }
 
   if (window.document?.addEventListener) {
