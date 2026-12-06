@@ -6,7 +6,7 @@
     "feature.yaml (remote): an infra build failure skips the fix rounds; \"retry\" builds again",
     "feature.yaml (remote): a code build failure still goes to the developer first",
     "feature.yaml (remote): a PR closed without merging ends the run as failed at pr_monitor; nothing was merged, so merged_commit is empty",
-    "feature.yaml (remote): merged_commit comes from run.local_merge, so a remote run that ends green records none",
+    "feature.yaml (remote): merged_commit comes from run.local_merge, else the PR merge commit, so a simulated remote run records none",
     "feature.yaml (remote): a run for several issues records them, and its commits close each one",
     "feature.yaml (remote): an issue of the group that cannot be done stops at the owner\\'s gate",
     "#98: requirements_left_out is a human gate; neither a retry nor the supervisor can answer it",
