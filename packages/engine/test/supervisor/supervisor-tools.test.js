@@ -328,6 +328,21 @@ test('list_workflows drops an input type its default already says (integer, bool
   assert.ok(inputs.some((i) => Number.isInteger(i.default) && !('type' in i)));
 });
 
+test('list_workflows omits a next that only names the following step or end after the last one, keeps every other next (#303)', async () => {
+  const [w] = await listed([{ file: 'w.yaml', name: 'w', steps: [
+    { id: 'plan', agent: 'a', next: ['build'] },
+    { id: 'build', agent: 'a', next: ['review', 'end'] },
+    { id: 'review', agent: 'a', next: ['plan'] },
+    { id: 'abort', agent: 'a', next: ['end'] },
+    { id: 'ship', agent: 'a', next: ['end'] },
+  ] }]);
+  assert.equal('next' in w.steps.plan, false, 'plan goes to the following step: no next');
+  assert.deepEqual(w.steps.build.next, ['review', 'end'], 'several ways keep the list');
+  assert.equal(w.steps.review.next, 'plan', 'a jump back keeps its next');
+  assert.equal(w.steps.abort.next, 'end', 'end before the last step keeps its next');
+  assert.equal('next' in w.steps.ship, false, 'end after the last step: no next');
+});
+
 test('list_workflows gives a human_approval step as type gate', async () => {
   const [w] = await listed([{ file: 'w.yaml', name: 'w', steps: [{ id: 'ok', type: 'human_approval', next: ['end'] }, { id: 'work', agent: 'a', next: ['ok'] }] }]);
   assert.equal(w.steps.ok.type, 'gate');
