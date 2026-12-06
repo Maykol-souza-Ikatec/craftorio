@@ -221,6 +221,20 @@ test('#327 lintDoc: a recorded decision (its **Chosen:** / **Escolhido:** answer
   assert.deepEqual(flagged(recorded(['**D1. Offline?** Should the list work offline?'])), [11], 'an open decision with no recommendation is still flagged');
 });
 
+test('#327 the reader marks only the open decisions\' blocks (.dec), not an answered one', () => {
+  const sandbox = { console, esc: escHtml, t: (k) => k };
+  sandbox.window = sandbox;
+  for (const f of [path.join(ROOT, 'packages', 'shared', 'doc-model.js'), path.join(DIR, 'docs-page.js')]) {
+    vm.runInNewContext(fs.readFileSync(f, 'utf8'), sandbox, { filename: path.basename(f) });
+  }
+  const html = String(sandbox.DocsPage.html(DOC, { doc: 'spec' }));
+  const marked = [...html.matchAll(/<[a-zA-Z][^>]*class="([^"]*)"[^>]*data-src="(\d+)-\d+"|<[a-zA-Z][^>]*data-src="(\d+)-\d+"[^>]*class="([^"]*)"/g)]
+    .map((m) => ({ cls: m[1] ?? m[4], start: Number(m[2] ?? m[3]) }))
+    .filter((b) => b.cls.split(/\s+/).includes('dec'))
+    .map((b) => b.start);
+  assert.deepEqual(marked, [14, 16, 22], html.slice(html.indexOf('Open questions'), html.indexOf('Open questions') + 1500));
+});
+
 // ---- the cards (the page part) --------------------------------------------------------------------------
 const escHtml = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 function page() {

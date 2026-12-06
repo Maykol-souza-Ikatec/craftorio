@@ -253,3 +253,33 @@ test('#327 a document no run is writing: "Record" whose writer fails to start is
   assert.equal(liveText(app, 'docs-next-step-status').includes('The writer is working'), false, liveText(app, 'docs-next-step-status'));
   assert.equal(step.title.includes('The writer is working'), false, step.title);
 });
+
+test('#327 a document no run is writing: a writer run that ends before its edit gate leaves "Record" usable again', async () => {
+  const app = await withDecisions({ run: false, api: { startRun: async () => ({ runId: 'r9' }) } });
+  await acceptAll(app);
+  await record(app);
+  assert.equal(app.callsTo('startRun').length, 1, 'Record did not start the writer');
+  await app.run(`DocsActions.follow('r9', ${JSON.stringify([{ type: 'run.failed', run_id: 'r9' }])})`);
+  await app.settle(20);
+  assert.equal(app.callsTo('requestEdit').length, 0, 'answers sent with no edit gate');
+  const step = nextStep(app);
+  assert.deepEqual([step.text, step.disabled], ['Record 2 decisions', false], `next step "${step.text}" disabled=${step.disabled} title="${step.title}"`);
+  assert.equal(liveText(app, 'docs-next-step-status').includes('The writer is working'), false, liveText(app, 'docs-next-step-status'));
+});
+
+test('#327 read in PT, the cards show the translation\'s questions and options; Record still sends the source\'s texts', async () => {
+  const app = await withDecisions();
+  clicks += 1;
+  await app.click(`#t-lang-${clicks}`, { dataset: { docsLang: 'pt', testid: 'doc-lang-pt' }, attrs: { 'data-docs-lang': 'pt', 'data-testid': 'doc-lang-pt' }, within: ['#docs-toolbar-box', '#docs-editor'] });
+  await app.settle(10);
+  const shown = cards(app).map((c) => c.text).join(' ');
+  assert.deepEqual(['Onde fica a exportação', 'um botão na lista', 'Um item de menu', 'Uma tela separada'].filter((w) => !shown.includes(w)), [], shown);
+  assert.equal(shown.includes('A menu entry'), false, shown);
+  await pressHtml(app, option(app, 'D1', 0), PANE);
+  await pressHtml(app, option(app, 'D2', 1), PANE);
+  await record(app);
+  const turns = app.callsTo('requestEdit');
+  assert.equal(turns.length, 1, `writer turns: ${turns.length}`);
+  const decisions = JSON.stringify(turns[0][4] ?? null);
+  assert.deepEqual(['yes', 'A menu entry'].filter((w) => !decisions.includes(w)), [], decisions);
+});

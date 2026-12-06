@@ -17,6 +17,17 @@ test('decisionCount counts the writer\'s **D<n>. question** lines, not code bloc
   assert.equal(DocModel.decisionCount(undefined), null);
 });
 
+test('#327 decisionCount leaves out the decisions already answered (**Chosen:** / **Escolhido:**)', () => {
+  const md = [
+    '# Title', '', '## Open questions', '',
+    '**D1. Offline?** **Chosen:** yes.', '',
+    '**D2. Where the export lives**', '- **Escolhido:** um botão na lista.', '',
+    '**D3. Export format**', '- **Recommended:** CSV.', '',
+  ].join('\n');
+  assert.equal(DocModel.decisionCount(md), 1);
+  assert.deepEqual(['**Chosen:** yes.', '- **Escolhido:** sim', '**Recommended:** a', ''].map((s) => DocModel.isChosenLine(s)), [true, true, false, false]);
+});
+
 test('summaryOf returns the first paragraph under the first H2', () => {
   const md = ['# Idea', '', '## Problem', '', 'The row has', 'no name.', '', 'Second paragraph.', '## Next', 'x'].join('\n');
   assert.equal(DocModel.summaryOf(md), 'The row has no name.');
