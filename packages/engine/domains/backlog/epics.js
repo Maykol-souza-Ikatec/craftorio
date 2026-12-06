@@ -163,6 +163,8 @@ const epicBodyLine = (p, issuesLanguage) => Language.issueHeadings(issuesLanguag
  * dir: where the text sent is kept (gh reads the new epic's body from a file there).
  * issuesLanguage (#328): the language of a new epic's body line.
  * Returns { preview, commands: string[], epic: { id, number, title, url }, linked: number[] }.
+ * @param {{ platform: string, repo: string, epic: any, issues?: number[], epics?: any[], dir: string, preview?: boolean,
+ *   issuesLanguage?: string | null, exec?: Function }} args
  */
 async function applyEpic({ platform, repo, epic, issues = [], epics = [], dir, preview = false, issuesLanguage = null, exec = execCli }) {
   const p = platformOf(platform);

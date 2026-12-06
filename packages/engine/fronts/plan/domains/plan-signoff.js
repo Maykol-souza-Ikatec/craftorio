@@ -1,3 +1,4 @@
+// @ts-check
 // #331 Plan sign-off: the issues filed from an accepted plan (write-doc's file_issues, workflows/write-doc.yaml) go
 // under an epic, as its sub-issues, and onto the Roadmap at the stage chosen at sign-off (the preview is
 // fronts/plan/views/docs/docs-signoff.js, design frame C5b).
@@ -36,6 +37,10 @@ function placeOnRoadmap({ roadmapDir, projectId, issues, stage, workflow }) {
   return k < 0 ? null : { id: roadmap.stages[k].id, number: RoadmapModel.stageNumber(roadmap, k) };
 }
 
+/**
+ * @param {{ roadmapDir: string, projectId: string, platform: string, repo: string, issues?: any[], epic: any,
+ *   epics?: any[], stage?: string, workflow: string, epicDir: string, issuesLanguage?: string | null, exec?: any }} args
+ */
 async function placePlanIssues({ roadmapDir, projectId, platform, repo, issues = [], epic, epics: known = [], stage = 'new', workflow, epicDir, issuesLanguage = null, exec }) {
   if (!STAGES.includes(stage)) throw new Error(`Unknown roadmap stage choice "${stage}".`);
   const filed = (issues || []).filter((i) => i && Number(i.number));

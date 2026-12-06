@@ -1,3 +1,4 @@
+// @ts-check
 // #331 Plan sign-off (design frame C5b): what the Documents screen chose at a plan's approval gate, and what it
 // finished once write-doc's file_issues step (workflows/write-doc.yaml) filed the plan's issues.
 // - docs:signoff-choose { runId, choices: { epic: { id } | { title }, stage: 'new' | 'next' | 'none', language } }:

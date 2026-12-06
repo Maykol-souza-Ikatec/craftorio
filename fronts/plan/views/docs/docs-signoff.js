@@ -1,3 +1,4 @@
+// @ts-check
 // Documents screen (#331, views/docs/docs.js): a plan's sign-off (design frame C5b). Before the click, at the plan's
 // approval gate: the issues the accept will create (one per numbered step of `## Order of work`, the PT translation's
 // steps giving the Portuguese titles; a step that already names an issue files none; a plan without numbered steps
