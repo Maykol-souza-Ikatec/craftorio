@@ -467,12 +467,20 @@ module.exports = (ctx) => {
     } catch { return String(item?.inputs?.mode || ''); }
   }
 
+  // #357: the inputs only the roadmap sets on an item's run (a stacked or dependent item's parent)
+  const ROADMAP_ONLY_INPUTS = ['parent_branch', 'parent_pr', 'depends_on'];
+
   // an item's run inputs: its saved inputs over the project's run defaults (backlog.runInputs), then the project's
   // workflow parameters of the file's kind (#267, the item's own saved values win); `notices` gets their log line
   /** @param {any[] | null} [notices] */
   function itemInputs(item, wf, project, notices = null) {
-    const inputs = backlog.runInputs(item, wf, project.folder, seedRuns.runDefaultsNow(ctx, project));
-    return seedRuns.withProjectParams(ctx, { file: item.workflow, inputs, projectId: project.id, run: item.inputs || {}, notices });
+    // #357: parent_branch / parent_pr / depends_on are the roadmap's to set at the start (stackInputs,
+    // dependencyInputs): a value saved on the item (the assign dialog keeps every form field) is dropped
+    const saved = { ...(item.inputs || {}) };
+    for (const k of ROADMAP_ONLY_INPUTS) delete saved[k];
+    const own = { ...item, inputs: saved };
+    const inputs = backlog.runInputs(own, wf, project.folder, seedRuns.runDefaultsNow(ctx, project));
+    return seedRuns.withProjectParams(ctx, { file: item.workflow, inputs, projectId: project.id, run: saved, notices });
   }
 
   function neverMerges(file, projectId) {

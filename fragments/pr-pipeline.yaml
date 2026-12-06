@@ -114,7 +114,7 @@ steps:
         ci_note:       { type: string }
     transitions:
       # #807 a stacked run keeps following its parent until it merges (transitions.js holdForStackParent)
-      - when: "(output.ci_status == 'success' or output.ci_status == 'untested') and inputs.parent_branch and inputs.mode != 'fork' and not steps.ci.parentMerged"
+      - when: "(output.ci_status == 'success' or output.ci_status == 'untested') and inputs.parent_branch and inputs.parent_branch != inputs.base_branch and inputs.mode != 'fork' and not steps.ci.parentMerged"
         goto: ci
       - when: "output.ci_status == 'success'"
         goto: pr_monitor
@@ -241,7 +241,8 @@ steps:
         goto: end
         status: failed
         message: "No pull/merge request was opened: {{ output.detail or 'pr_open reported no URL and no reason' }}"
-      - when: "inputs.parent_branch and inputs.mode != 'fork'"
+      # #357: a parent_branch equal to the base is no stack (an item saved with every form field had "main")
+      - when: "inputs.parent_branch and inputs.parent_branch != inputs.base_branch and inputs.mode != 'fork'"
         goto: stack_follow
       - when: "true"
         goto: pr_monitor
