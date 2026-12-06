@@ -341,9 +341,10 @@ test('#344 "Tentar de novo" sends the failed request again with the element that
 // screen; the turn in flight or failed on the first screen shows no chip and no "Tentar de novo" on the other.
 
 const FLOW = { name: 'checkout', links: [{ from: { screen: SLUG, mid: 'm1' }, to: 'pagamento' }] };
-async function twoScreens(sendMockupChat) {
+async function twoScreens(sendMockupChat, extra = {}) {
   const ctx = await editor({
     api: {
+      ...extra,
       sendMockupChat,
       listMockupFlows: async () => [{ name: 'checkout' }],
       readMockupFlow: async () => FLOW,
@@ -431,5 +432,113 @@ test('#344 Compare is a mode of the versions strip: it stays open and the button
   assert.deepEqual(
     [hasButton, !app.el('#mockup-compare').classList.contains('hidden'), shown(app, 'mockups-versions-strip', 'mockups-versions-strip'), strip.includes('Fechar comparação')],
     [true, true, true, true], strip,
+  );
+});
+
+// ---- review round 2: one bottom drawer at a time ---------------------------------------------------------------------
+
+test('#344 opening Versões closes the designer drawer, and Pedir ao designer closes the versions strip', async () => {
+  const { app, press } = await editor();
+  await press('mockupsDesigner');
+  await press('mockupsVersions');
+  const afterVersions = [closed(app, 'mockups-designer-drawer'), shown(app, 'mockups-versions-strip', 'mockups-versions-strip')];
+  await press('mockupsDesigner');
+  const afterAsk = [shown(app, 'mockups-designer-drawer', 'mockups-designer-drawer'), closed(app, 'mockups-versions-strip')];
+  assert.deepEqual([afterVersions, afterAsk], [[true, true], [true, true]]);
+});
+
+test('#344 the selection bar\'s Vincular a uma tela closes the designer drawer and opens the versions strip', async () => {
+  const { app, post, press } = await editor();
+  await post(select);
+  await press('mockupsSelectionAsk');
+  const before = shown(app, 'mockups-designer-drawer', 'mockups-designer-drawer');
+  await press('mockupsSelectionLink');
+  assert.deepEqual(
+    [before, closed(app, 'mockups-designer-drawer'), shown(app, 'mockups-versions-strip', 'mockups-versions-strip')],
+    [true, true, true],
+  );
+});
+
+// ---- review round 2: the 1 s tick only touches the elapsed time --------------------------------------------------
+// Through MockupsDesigner.createDrawer(ed, hooks) (the editor's drawer wiring): renderMoment draws the chip, the moment
+// and the queue; tickMoment, called by the editor's 1 s timer, updates [data-mockups-moment-text] alone.
+
+function fakeEl() {
+  const classes = new Set();
+  return {
+    innerHTML: '', textContent: '', className: '', attrs: {},
+    classList: { toggle: (c, on) => { if (on ?? !classes.has(c)) classes.add(c); else classes.delete(c); }, contains: (c) => classes.has(c), add: (c) => classes.add(c), remove: (c) => classes.delete(c) },
+    setAttribute(k, v) { this.attrs[k] = String(v); },
+  };
+}
+
+test('#344 the 1 s tick updates only the moment\'s elapsed time and leaves the moment and the queue as drawn', () => {
+  const { createDrawer } = load();
+  const els = { '#mockups-version-chip': fakeEl(), '#mockups-designer-moment': fakeEl(), '#mockups-designer-queue': fakeEl(), '[data-mockups-moment-text]': fakeEl() };
+  const ed = { slug: SLUG, versions: [{ commit: V2 }, { commit: V1 }], history: [], refs: [], selection: [], turn: null, designer: { runId: 'r3', startedAt: Date.now() - 5000 } };
+  const drawer = createDrawer(ed, { q: (sel) => els[sel] || null, sendChat: async () => ({}), saveRef: async () => 'refs/x.png', loaded: async () => {}, redraw() {}, retryScreen() {}, errText: (e) => String(e?.message || e) });
+  drawer.renderMoment();
+  els['#mockups-designer-moment'].innerHTML = 'MOMENT AS DRAWN';
+  els['#mockups-designer-queue'].innerHTML = 'QUEUE AS DRAWN';
+  ed.designer = { runId: 'r3', startedAt: Date.now() - 65000 };
+  drawer.tickMoment();
+  drawer.renderMoment(); // a redraw with the same state rebuilds nothing either
+  assert.deepEqual(
+    [els['#mockups-designer-moment'].innerHTML, els['#mockups-designer-queue'].innerHTML, els['[data-mockups-moment-text]'].textContent],
+    ['MOMENT AS DRAWN', 'QUEUE AS DRAWN', 'Drawing v3 · 1:05'],
+  );
+});
+
+// ---- review round 2: a queued request's image stays on its screen ------------------------------------------------
+// The image is pasted in the chat box (AgentChat's paste: a FileReader data URL, saved by api.saveMockupRef as a
+// ref) and sent with a request queued on the first screen; that screen is left before the queue goes.
+
+test('#344 an image pasted in a request queued on one screen is not sent with a turn on another screen', async () => {
+  const turns = [];
+  const { app, goNext } = await twoScreens(() => new Promise((resolve) => { turns.push(resolve); }), {
+    saveMockupRef: async () => 'refs/referencia.png',
+  });
+  app.sandbox.FileReader = class { readAsDataURL() { this.result = 'data:image/png;base64,QUFB'; this.onload?.(); } };
+  await sendChat(app, 'Barra mais fina');
+  const input = app.el('[data-testid="agent-chat-input"]');
+  const file = { name: 'referencia.png', type: 'image/png', size: 3 };
+  for (const fn of input.listeners.paste || []) fn({ type: 'paste', clipboardData: { items: [{ kind: 'file', type: 'image/png', getAsFile: () => file }] }, preventDefault() {} });
+  await app.settle(5);
+  await sendChat(app, 'Use esta imagem');
+  const saved = app.callsTo('saveMockupRef').length;
+  await goNext();
+  turns[0]?.({ commit: null, problems: [], reply: 'Feito.', costUsd: 0.05 });
+  await app.settle(30);
+  await sendChat(app, 'Título menor');
+  const onB = app.callsTo('sendMockupChat').find((c) => c[1] === 'pagamento') || [];
+  assert.deepEqual(
+    [saved, String(onB[2] || ''), JSON.stringify(onB[4] ?? []).includes('referencia')],
+    [1, 'Título menor', false], `refs sent on the other screen: ${JSON.stringify(onB[4] ?? null)}`,
+  );
+});
+
+// ---- review round 2: the designer knows which queued request is about which element ----------------------------
+// Either the combined text carries each request's element in the request's own paragraph, or each element sent
+// names its own request (and not the other one).
+
+test('#344 two queued requests about different elements reach the designer telling which is about which', async () => {
+  const { createQueue } = load();
+  const sent = [];
+  const turns = [];
+  const q = createQueue({ send: (msg, selection) => { sent.push({ text: String(msg), selection: selection || [] }); return new Promise((resolve) => { turns.push(resolve); }); } });
+  q.submit('Primeiro pedido', []);
+  q.submit('Barra mais fina', [pick('m7', 'Alimentação')]);
+  q.submit('Título menor', [pick('m8', 'Transporte')]);
+  turns[0]({ commit: 'v3' });
+  await new Promise((r) => setImmediate(r));
+  if (q.queued().length) await Promise.race([q.flush(), new Promise((r) => setImmediate(r))]);
+  await new Promise((r) => setImmediate(r));
+  const combined = sent[1] || { text: '', selection: [] };
+  const paragraphs = combined.text.split(/\n{2,}/);
+  const tells = (request, other, mid, label) => paragraphs.some((p) => p.includes(request) && !p.includes(other) && (p.includes(label) || p.includes(mid)))
+    || combined.selection.some((s) => s && s.mid === mid && JSON.stringify(s).includes(request) && !JSON.stringify(s).includes(other));
+  assert.deepEqual(
+    [sent.length, tells('Barra mais fina', 'Título menor', 'm7', 'Alimentação'), tells('Título menor', 'Barra mais fina', 'm8', 'Transporte')],
+    [2, true, true], JSON.stringify(combined),
   );
 });
