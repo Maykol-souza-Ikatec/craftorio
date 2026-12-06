@@ -8,17 +8,19 @@ appears once, in its latest form, naming what it replaced. The hard rules of
 [AGENTS.md](../../AGENTS.md) are not repeated here. This is not the `decision-log` skill (a run's
 own `decisions.tsv`). Dates are the issue's (or the owner session's) date.
 
-- **2026-12-01** (#215): what Settings › Execution › Developer mode did (Simulation checkboxes,
+- **2026-12-06** (#215, #351): what Settings › Execution › Developer mode did (Simulation checkboxes,
   simulated runs, Product Owner, Oracle, Discovery filing, Releases) is now **Simulation mode**
   (`settings.simulationMode`, same behaviour); a workspace saved with `developerMode: true` opens once
   with Simulation mode on and the new Developer mode off. The new **Developer mode**
   (`settings.developerMode`, off by default) shows the screens that are not ready yet: Inbox,
-  Discovery, Documents, Findings and Errors (a view's `nav.lab: true`), each with a blue LAB badge;
+  Discovery, Findings and Errors (a view's `nav.lab: true`), each with a blue LAB badge;
   off, they are not in the sidebar, the shortcuts to them are hidden or disabled with the reason
   (Home's stages and rows, "Capture an idea", "Enrich in Documents": `ViewRegistry.available`), and a
   link that remains (a notification, the Project's "idea" step, a deep link) stays on Home with a toast
   that names it a lab screen. The two switches are independent. Why: the sidebar showed unfinished screens to every user,
-  and "Developer mode" meant simulation.
+  and "Developer mode" meant simulation. Documents, a lab screen from #215, is a regular screen since
+  #351 (2026-12-06): always under Plan & Design, no LAB badge. Why: it is where the SDLC flow starts,
+  and a new user or a demo audience did not find it, or found it labelled "not ready".
 - **2026-11-28** (#142): a project whose repository has its own workflows (`.craftorio/workflows/*.yaml`)
   uses them by default: the wizard's step 3 shows them ("Repository workflows") instead of asking which
   of the app's workflows to use; the app's stay an option ("Also use the app's workflows", off by

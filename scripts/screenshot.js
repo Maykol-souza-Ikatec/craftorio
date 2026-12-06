@@ -208,7 +208,6 @@ const KEEP_AWAKE = ['off', 'idle', 'active', 'error'];
 // keeps it equal to the views' `nav.lab`.
 const LAB_VIEWS = [
   'discovery',
-  'docs',
   'errors',
   'findings',
   'inbox',

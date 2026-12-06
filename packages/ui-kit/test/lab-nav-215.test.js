@@ -3,8 +3,8 @@
 // The page is the real one (test/renderer-app-harness.js loads index.html's scripts in a vm sandbox).
 //
 // Contract assumed (the developer implements it):
-// - a view's nav entry may carry `lab: true` (view-registry.js). The lab entries are Inbox, Discovery,
-//   Documents (docs) and Errors, plus the Findings button (findings.js, data-testid="findings-button").
+// - a view's nav entry may carry `lab: true` (view-registry.js). The lab entries are Inbox, Discovery
+//   and Errors (Documents left the lab in #351), plus the Findings button (findings.js, data-testid="findings-button").
 // - Developer mode off: a lab entry is not shown in the sidebar (its button not drawn, removed, or
 //   hidden with the `hidden` class / attribute). On: shown, with a LAB badge, an element of class
 //   `nav-badge nav-lab` inside the button. Non-lab entries are never affected and have no LAB badge.
@@ -17,7 +17,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loadApp, navEntries } = require('./renderer-app-harness');
 
-const LAB = ['inbox', 'discovery', 'docs', 'errors'];
+const LAB = ['inbox', 'discovery', 'errors']; // #351: Documents (docs) left the lab
 const NON_LAB = ['backlog', 'agents', 'settings', 'dashboard'];
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const camel = (s) => s.replace(/-([a-z])/g, (_, c) => c.toUpperCase());

@@ -11,8 +11,8 @@ const DEFAULT_SETTINGS = {
   // Simulation mode (#215, Developer mode before it): shows the Simulation checkboxes (checked by
   // default) and the simulation scenarios; off = real runs only
   simulationMode: false,
-  // Developer mode (#215): shows the lab screens (nav `lab: true`: Inbox, Discovery, Documents,
-  // Findings, Errors) with a LAB badge; off = hidden. A settings.json saved before #215 with
+  // Developer mode (#215): shows the lab screens (nav `lab: true`: Inbox, Discovery,
+  // Findings, Errors; Documents left the lab in #351) with a LAB badge; off = hidden. A settings.json saved before #215 with
   // developerMode true and no simulationMode meant simulation (readSettings migrates it once)
   developerMode: false,
   openRunOnStart: true,   // when a workflow starts, switch to the run screen

@@ -1,7 +1,7 @@
 // Steps of features/215-lab-screens-developer-mode.feature (#215): Settings › Execution's old "Developer mode"
 // (simulated runs) is now "Simulation mode" (data-setting="simulationMode", data-testid="settings-simulation-mode");
 // a new "Developer mode" switch (data-setting="developerMode", data-testid="settings-developer-mode", off by
-// default) shows the sidebar's lab screens: Inbox, Discovery, Documents, Findings, Errors, each with a blue LAB
+// default) shows the sidebar's lab screens: Inbox, Discovery, Findings, Errors (Documents is regular, #351), each with a blue LAB
 // flag (span.nav-badge.nav-lab, data-testid="nav-lab-badge", text "LAB") in its usual place. Off, they are not in the sidebar, and a lab
 // screen that is open goes back to Home.
 // The switches are turned with control-channel.steps.js ("I turn on the {string} switch", by the checkbox's
@@ -29,6 +29,13 @@ Then('the sidebar offers {string} with a LAB flag', async ({ e2e }, name) => {
   await expect(item).toBeVisible({ timeout: LOAD_TIMEOUT });
   // the badge's data-testid (LAB_BADGE, packages/ui-kit/view-registry.js)
   await expect(item.getByTestId('nav-lab-badge')).toHaveText('LAB');
+});
+
+// #351: a regular screen (Documents) is in the sidebar whatever Developer mode, and has no LAB flag
+Then('the sidebar offers {string} without a LAB flag', async ({ e2e }, name) => {
+  const item = navItem(e2e.window, name);
+  await expect(item).toBeVisible({ timeout: LOAD_TIMEOUT });
+  await expect(item.getByTestId('nav-lab-badge')).toHaveCount(0);
 });
 
 // what Settings › Execution saves, without leaving the open screen: the save is pushed back as settings:changed
