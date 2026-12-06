@@ -212,15 +212,24 @@ function renderWorkflowDefinitions() {
     types: key === 'code-build' ? types : [],
   });
   const groups = Object.fromEntries(keys.map((k) => [k, inGroup(k)]));
-  const count = (k) => groups[k].workflows.length + groups[k].pipelines.length + groups[k].types.length;
-  const pills = [['all', t('workflows.section_all'), waiting.length + keys.reduce((sum, k) => sum + count(k), 0)], ...keys.map((k) => [k, t(WF_GROUPS[k][0]), count(k)])];
+  // #289: a type card and the full card below show the same workflow: count each file once (a type's
+  // workflow filed in another group, docs → write-doc, counts here too; a type not installed is no workflow)
+  const files = (list) => new Set(list.map((w) => w.file));
+  const typeFiles = (k, inList) => [...new Set(groups[k].types.map((r) => r.workflow?.file).filter(Boolean))].filter((f) => !inList.has(f)).length;
+  const wfCount = (k) => groups[k].workflows.length + typeFiles(k, files(groups[k].workflows));
+  const count = (k) => wfCount(k) + groups[k].pipelines.length;
+  const listed = files(keys.flatMap((k) => groups[k].workflows));
+  const total = waiting.length + keys.reduce((sum, k) => sum + groups[k].workflows.length + groups[k].pipelines.length + typeFiles(k, listed), 0);
+  const pills = [['all', t('workflows.section_all'), total], ...keys.map((k) => [k, t(WF_GROUPS[k][0]), count(k)])];
   if (wfDefs.section !== 'all' && !keys.includes(wfDefs.section)) wfDefs.section = 'all';
   filters.innerHTML = pills.map(([k, label, n]) => `<button class="chip ${wfDefs.section === k ? 'active' : ''}" data-section="${k}" aria-pressed="${wfDefs.section === k}">${esc(label)} <span class="muted">${n}</span></button>`).join('');
   filters.querySelectorAll('[data-section]').forEach((b) => (b.onclick = () => { wfDefs.section = b.dataset.section; renderWorkflowDefinitions(); }));
 
   // #289: every group stays visible, empty too, unless a search narrows the list (Pipelines: the groups with one)
   const always = !pipesOnly && !q;
-  const shown = keys.filter((k) => (wfDefs.section === 'all' || wfDefs.section === k) && (count(k) || always));
+  const shown = keys.filter((k) => (wfDefs.section === 'all' || wfDefs.section === k) && (count(k) || groups[k].types.length || always));
+  // #289: a type card links its workflow's full card only when that card is on the screen
+  const onScreen = files([...waiting, ...shown.flatMap((k) => groups[k].workflows)]);
   if (!shown.length && !waiting.length) {
     box.innerHTML = `<div class="empty-state"><b>${t(pipesOnly ? 'workflows.no_pipeline_matches' : 'workflows.no_workflow_matches')}</b><p class="muted">${t(q ? 'workflows.nothing_matches_query_in_section' : 'workflows.nothing_in_section', { query: esc(wfDefs.query.trim()), section: esc(wfDefs.section === 'all' ? t('workflows.any_section') : t(WF_GROUPS[wfDefs.section][0])) })}</p><button class="btn ghost sm" data-clear>${t('workflows.clear_the_filters')}</button></div>`;
     box.querySelector('[data-clear]').onclick = () => { wfDefs.section = 'all'; wfDefs.query = ''; $('#wf-search').value = ''; renderWorkflowDefinitions(); };
@@ -257,11 +266,11 @@ function renderWorkflowDefinitions() {
     <section class="wf-section wf-group wf-group-${k}" data-testid="workflow-group" data-group="${k}" aria-labelledby="wf-group-${k}">
       <header class="wf-section-head">
         <h2 id="wf-group-${k}">${esc(t(WF_GROUPS[k][0]))}</h2>
-        ${pipesOnly ? '' : `<span class="badge">${n(g.workflows.length + g.types.length, 'workflows.workflows_count')}</span>`}
+        ${pipesOnly ? '' : `<span class="badge">${n(wfCount(k), 'workflows.workflows_count')}</span>`}
         ${g.pipelines.length ? `<span class="badge">${n(g.pipelines.length, 'workflows.pipelines_count')}</span>` : ''}
         <span class="muted small">${esc(t(WF_GROUPS[k][1]))}</span>
       </header>
-      ${typeArea ? typeGrid(rows, g.types) : ''}
+      ${typeArea ? typeGrid(rows, g.types, onScreen) : ''}
       ${g.pipelines.length ? `<div class="wf-pipes">${g.pipelines.map(pipelineCard).join('')}</div>` : ''}
       ${grid(g.workflows.filter((w) => !flows.includes(w.category)))}
       ${byFlow.map(([c, list]) => flowSection(c, list)).join('')}
@@ -289,11 +298,12 @@ function stepFlow(w) {
 }
 
 // #289: Code & Build's filters (All / Adjusted / Not installed, with their counts over every type), the
-// issue types' cards (`matching`: the ones the search keeps; the filter hides the others) and the import card
-function typeGrid(rows, matching) {
+// issue types' cards (`matching`: the ones the search keeps; the filter hides the others; `onScreen`: the
+// files whose full card is shown) and the import card
+function typeGrid(rows, matching, onScreen) {
   const filter = (id) => `<button type="button" class="chip${wfDefs.typeFilter === id ? ' active' : ''}" data-filter="${id}" data-testid="workflow-type-filter" aria-pressed="${wfDefs.typeFilter === id}">${esc(t(`workflows.type_filter_${id}`))} <span class="muted">${rows.filter((r) => typeShownBy(id, r)).length}</span></button>`;
   return `<div class="chips wf-type-filters" role="group" aria-label="${esc(t('workflows.type_filters'))}">${['all', 'adjusted', 'missing'].map(filter).join('')}</div>
-      <div class="wf-type-grid">${matching.map(typeCard).join('')}
+      <div class="wf-type-grid">${matching.map((r) => typeCard(r, onScreen)).join('')}
         <button type="button" class="wf-import-card" data-testid="workflow-import-card" title="${esc(t('workflows.import_file_tip'))}"><span class="wf-import-plus" aria-hidden="true">+</span><b>${esc(t('workflows.import_card'))}</b><span class="muted small">${esc(t('workflows.import_card_hint'))}</span></button>
       </div>`;
 }
@@ -301,8 +311,9 @@ function typeGrid(rows, matching) {
 // #289: an issue type's card: its type chip, the workflow its entry names, what it proves (the workflow's
 // description; the type's proof on hover), its steps and mode, Default / Adjusted (the project's or its
 // repository's own choice) and Not installed
-function typeCard(row) {
+function typeCard(row, onScreen) {
   const w = row.workflow ? WorkflowInputs.localized(row.workflow) : null;
+  const linked = w && (!onScreen || onScreen.has(w.file));
   const name = w?.name || row.name;
   const adjusted = row.source !== 'default';
   const steps = (w?.steps || []).length;
@@ -316,7 +327,7 @@ function typeCard(row) {
             <span class="badge mono wf-type-chip" data-testid="workflow-type-chip" title="${esc(chipTip)}">${esc(row.type)}</span>
             <span class="badge${adjusted ? ' cat-build' : ''}" data-testid="workflow-type-badge">${esc(t(adjusted ? 'workflows.type_badge_adjusted' : 'workflows.type_badge_default'))}</span>
           </div>
-          <h3 title="${esc(w?.file || name)}">${w ? `<button type="button" class="link-btn" data-goto="${esc(w.file)}" title="${esc(t('workflows.type_card_goto_tip'))}">${esc(name)}</button>` : esc(name)}</h3>
+          <h3 title="${esc(w?.file || name)}">${linked ? `<button type="button" class="link-btn" data-goto="${esc(w.file)}" title="${esc(t('workflows.type_card_goto_tip'))}">${esc(name)}</button>` : esc(name)}</h3>
           <p class="muted small wf-type-desc" title="${esc(proof)}">${esc(w?.description || proof)}</p>
           <div class="wf-tags">${steps ? `<span class="badge">${t('workflows.steps_count', { count: steps })}</span>` : ''}${mode ? `<span class="pill pill-idle">${esc(mode)}</span>` : ''}${row.installed ? '' : `<span class="badge warn">${esc(t('workflows.type_not_installed'))}</span>`}</div>
         </article>`;
