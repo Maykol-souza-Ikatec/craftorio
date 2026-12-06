@@ -8,7 +8,8 @@
 # its body saying it was not tested on CI. #184: ci itself ends at once, untested, when it sees no check and the
 # worktree has no CI trigger for the PR/MR (wait.no_trigger_output, transitions.js ciRunsOnPrs). A step `{ id, fragment: pr-pipeline }`
 # gets the body under its id; the step's own keys win (packages/engine/engine/run/load.js,
-# expandFragments). Reads the inputs base_branch and issue and the steps develop, ci and pr_open.
+# expandFragments). Reads the inputs base_branch and issue and the steps develop, ci and pr_open. #287: a run
+# that `set:`s `issue_stays_open` (revert.yaml: the issue was reopened) gets `Refs #<n>` in the body, never `Closes`.
 # #130: the developer's branch and summary come from `dev` (`steps | developer_output`, packages/engine/engine/run/templates.js):
 # the step develop, else refactor (refactor.yaml). #188: the branch is the run's own (`run_branch`: the worktree's
 # branch; detached: the developer's, else run/<run id>, checkout.js ensureRunBranch), else the developer's, so a
@@ -70,7 +71,8 @@ steps:
       2. Make sure a pull request from the fork to the original is open (reuse it if it exists; else
          `gh pr create --repo <upstream owner/name> --head <fork owner>:{{ branch }} --base {{ inputs.base_branch }}`,
          on GitLab `glab mr create` with the original as the target project,
-         with a short title and this summary: {{ dev.summary or inputs.task }}){% if inputs.issue %}, its body
+         with a short title and this summary: {{ dev.summary or inputs.task }}){% if inputs.issue and vars.issue_stays_open %}, its body
+         linking {{ inputs.issue }} with a line `Refs #<number>` (never `Closes`: the issue stays open){% elif inputs.issue %}, its body
          closing {{ inputs.issue }} with a line `Closes #<number>`{% endif %}{% if inputs.depends_on %}, and a
          line `Depends on {{ inputs.depends_on }}`{% endif %}. Follow the repository's CONTRIBUTING.md (or
          .github/CONTRIBUTING.md): its commit format and required checks; fill the sections of its pull
@@ -81,12 +83,14 @@ steps:
       2. Make sure a PR/MR to the parent's branch is open (reuse it if it exists; else
          `gh pr create --base {{ inputs.parent_branch }} --head {{ branch }}`, on GitLab
          `glab mr create --target-branch {{ inputs.parent_branch }}`, with a short title and this summary:
-         {{ dev.summary or inputs.task }}), its body saying `Builds on {{ inputs.parent_pr }}`{% if inputs.issue %} and
+         {{ dev.summary or inputs.task }}), its body saying `Builds on {{ inputs.parent_pr }}`{% if inputs.issue and vars.issue_stays_open %} and
+         linking {{ inputs.issue }} with a line `Refs #<number>` (never `Closes`: the issue stays open){% elif inputs.issue %} and
          closing {{ inputs.issue }} with a line `Closes #<number>`{% endif %}. Once the parent merges, the
          orchestrator rebases the branch onto `{{ inputs.base_branch }}` and tells you to move the PR/MR's base there.
       {% else %}1. Push the branch to the remote.
       2. Make sure a PR/MR to the base is open (reuse it if it exists; else create one with a short
-         title and this summary: {{ dev.summary or inputs.task }}){% if inputs.issue %}, its body
+         title and this summary: {{ dev.summary or inputs.task }}){% if inputs.issue and vars.issue_stays_open %}, its body
+         linking {{ inputs.issue }} with a line `Refs #<number>` (never `Closes`: the issue stays open){% elif inputs.issue %}, its body
          closing {{ inputs.issue }} with a line `Closes #<number>`{% endif %}.
       {% endif %}{% endif %}3. Check its mergeability first: a conflict with the base never starts CI, answer ci_status:
          failed with a failure_log saying so.
@@ -176,7 +180,8 @@ steps:
       2. Make sure a pull request from the fork to the original is open (reuse it if it exists; else
          `gh pr create --repo <upstream owner/name> --head <fork owner>:{{ branch }} --base {{ inputs.base_branch }}`,
          on GitLab `glab mr create` with the original as the target project,
-         with a short title and this summary: {{ dev.summary or inputs.task }}){% if inputs.issue %}, its body
+         with a short title and this summary: {{ dev.summary or inputs.task }}){% if inputs.issue and vars.issue_stays_open %}, its body
+         linking {{ inputs.issue }} with a line `Refs #<number>` (never `Closes`: the issue stays open){% elif inputs.issue %}, its body
          closing {{ inputs.issue }} with a line `Closes #<number>`{% endif %}{% if inputs.depends_on %}, and a
          line `Depends on {{ inputs.depends_on }}`{% endif %}. Follow the repository's CONTRIBUTING.md (or
          .github/CONTRIBUTING.md): its commit format and required checks; fill the sections of its pull
@@ -187,12 +192,14 @@ steps:
       2. Make sure a PR/MR to the parent's branch is open (reuse it if it exists; else
          `gh pr create --base {{ inputs.parent_branch }} --head {{ branch }}`, on GitLab
          `glab mr create --target-branch {{ inputs.parent_branch }}`, with a short title and this summary:
-         {{ dev.summary or inputs.task }}), its body saying `Builds on {{ inputs.parent_pr }}`{% if inputs.issue %} and
+         {{ dev.summary or inputs.task }}), its body saying `Builds on {{ inputs.parent_pr }}`{% if inputs.issue and vars.issue_stays_open %} and
+         linking {{ inputs.issue }} with a line `Refs #<number>` (never `Closes`: the issue stays open){% elif inputs.issue %} and
          closing {{ inputs.issue }} with a line `Closes #<number>`{% endif %}. Once the parent merges, the
          orchestrator rebases the branch onto `{{ inputs.base_branch }}` and tells you to move the PR/MR's base there.
       {% else %}1. Push the branch to the remote.
       2. Make sure a PR/MR to the base is open (reuse it if it exists; else create one with a short
-         title and this summary: {{ dev.summary or inputs.task }}){% if inputs.issue %}, its body
+         title and this summary: {{ dev.summary or inputs.task }}){% if inputs.issue and vars.issue_stays_open %}, its body
+         linking {{ inputs.issue }} with a line `Refs #<number>` (never `Closes`: the issue stays open){% elif inputs.issue %}, its body
          closing {{ inputs.issue }} with a line `Closes #<number>`{% endif %}.
       {% endif %}{% endif %}{% if inputs.ci != 'pr+release' %}   The PR/MR body says "Not tested on CI: the repository's CI does not run on pull requests" (#184).
       {% endif %}3. Check its mergeability: a conflict with the base → conflict: true with what conflicts in

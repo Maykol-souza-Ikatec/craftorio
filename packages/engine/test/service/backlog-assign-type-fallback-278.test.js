@@ -24,7 +24,7 @@ async function setup(t, name, labels) {
   fs.writeFileSync(path.join(ws.workflows, 'fixture-issue.yaml'), ISSUE_WORKFLOW);
   const p = await roadmapProject(api, ws, t, Object.keys(labels).map(Number), name);
   labelIssues(ws, p.id, labels);
-  return { api, p };
+  return { api, p, ws };
 }
 
 const lastItem = (api, projectId) => {
@@ -43,7 +43,9 @@ test('#278 assigning a `type:perf` issue to feature.yaml (perf not installed) gi
 });
 
 test('#278 a `type:revert` issue assigned to fix.yaml (revert not installed) carries the note', async (t) => {
-  const { api, p } = await setup(t, 'assign-revert-278', { 1: ['type:revert'] });
+  const { api, p, ws } = await setup(t, 'assign-revert-278', { 1: ['type:revert'] });
+  // #287: revert.yaml is bundled now; the workspace without it is the "not installed" case
+  fs.rmSync(path.join(ws.workflows, 'revert.yaml'), { force: true });
   await api['backlog:assign']({ projectId: p.id, numbers: [1], workflow: 'fix.yaml', mock: true });
   assert.deepEqual([lastItem(api, p.id).workflowFallback?.wanted, lastItem(api, p.id).workflowFallback?.type], ['revert', 'revert']);
 });
