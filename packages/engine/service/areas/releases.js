@@ -43,6 +43,7 @@ const { ensureLabel } = require('../../domains/backlog/issues');
 const localBacklog = require('../../domains/backlog/local-backlog');
 const { simulatedExec } = require('../../domains/discovery/discovery-commit');
 const IssueTypes = require('@craftorio/shared/issue-types');
+const { tagPrefixOf } = require('@craftorio/shared/release-version');
 const { tokenFigure } = require('@craftorio/shared/session-cost');
 const {
   clientError,
@@ -145,6 +146,14 @@ module.exports = (ctx) => {
   const productsOf = (project) => {
     try { return project?.folder ? readManifest(project.folder).products || [] : []; } catch { return []; }
   };
+  // #314: the prefix of the next release's tag (the new release form's "Tag: v0.3.0"): with products the main one's
+  // tag_prefix, else the newest semver tag's among the tags refreshImport read (releases.releaseTagOf's rule); null: unknown
+  function tagPrefixFor(project) {
+    const main = releases.mainProduct(productsOf(project));
+    if (main) return main.tag_prefix;
+    const tags = [...(readImport(project.id)?.tags || [])].sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+    return tagPrefixOf(tags.map((t) => t.tag));
+  }
   // a fork's upstream (#738) as the screen names it: { repo: 'owner/name', url }, or null
   function upstreamOf(project) {
     const at = project?.fork && parseRepoUrl(project.fork.upstream || '');
@@ -265,7 +274,7 @@ module.exports = (ctx) => {
       upstream: history.upstream,
       importError: history.importError,
       platformLabel: history.platformLabel,
-      next: nextOf(project, list),
+      next: { ...nextOf(project, list), tagPrefix: tagPrefixFor(project) },
       line: waitingLine(project.id),
       // gate: the step id of the gate it waits at (ship, regression_failed, suite_blocked, ship_failed, …), so the
       // Releases screen's steps follow it; null while it runs

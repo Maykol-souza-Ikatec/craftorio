@@ -18,6 +18,11 @@
 //   recentReleases(releases, n = 3)    the last n shipped releases of releases:list, newest first (not another product's, #46)
 //   releaseIssues(stages, at, since)   the issues of a cut line after stage `at`: the ones done since the
 //     last release (`since`, releases:list's next.issues) and the ones planned up to the cut
+//   tagName(name)                      a release name as a git tag ("Sprint 12: beta" → "Sprint-12-beta")
+//   tagPrefixOf(tags)                  #314: the prefix of the repository's release tags (names, newest first): the
+//     newest semver tag's ("v" for v0.2.0, "" for 1.5.0, "name@" for name@1.0.0), null when none is a semver
+//   releaseTag(name, prefix)           #314: the tag a release named `name` gets: a semver typed with or without
+//     the prefix (or a leading v) takes it; a name that is not a semver, or no prefix known (null), as typed
 (function (root) {
   const node = typeof module === 'object' && module.exports;
   const t = (...a) => (node ? require('./i18n') : root.I18n)?.t(...a) ?? a[0];
@@ -38,6 +43,11 @@
   const BREAKING_FOOTER = /^BREAKING[ -]CHANGE:\s/m;
   // a changeset's front matter line `"@scope/pkg": minor`
   const CHANGESET_LEVEL = /^\s*["']?[^"'\n:]+["']?\s*:\s*(major|minor|patch)\s*$/gm;
+  // #314: a semver (the engine's semver.js SEMVER) and a release tag: a prefix (none, or one that ends in neither
+  // a digit nor a dot, so v01.2.3 is no tag of prefix "v0") and a semver
+  const SEMVER_TEXT = '(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?';
+  const SEMVER = new RegExp(`^${SEMVER_TEXT}$`);
+  const RELEASE_TAG = new RegExp(`^((?:.*?[^0-9.])?)${SEMVER_TEXT}$`);
   const REASONS = {
     changesets: 'release_version.reason_changesets',
     first: 'release_version.reason_first',
@@ -166,12 +176,38 @@
     return [...(held ? [] : since || []), ...planned].filter((i) => i && !seen.has(i.number) && seen.add(i.number));
   }
 
+  // A release name as a git tag: spaces become dashes, what a ref cannot hold goes ("Sprint 12: beta" → "Sprint-12-beta").
+  function tagName(name) {
+    return String(name || '').trim().replace(/\s+/g, '-').replace(/[~^:?*[\]\\\x00-\x1f\x7f]/g, '').replace(/\.{2,}/g, '.')
+      .replace(/@\{/g, '').replace(/\/{2,}/g, '/').replace(/^[-./]+|[./]+$/g, '').replace(/\.lock$/i, '');
+  }
+
+  // #314: the prefix of the newest semver tag (tags: names, newest first), or null when none is a semver
+  function tagPrefixOf(tags) {
+    for (const tag of tags || []) {
+      const m = RELEASE_TAG.exec(String(tag || '').trim());
+      if (m) return m[1];
+    }
+    return null;
+  }
+
+  // #314: the tag of a release named `name` in a repository whose release tags start with `prefix` (null: unknown)
+  function releaseTag(name, prefix = null) {
+    const asked = String(name || '').trim();
+    if (prefix == null) return tagName(asked);
+    const rest = prefix && asked.startsWith(prefix) ? asked.slice(prefix.length) : asked.replace(/^v(?=\d)/i, '');
+    return tagName(SEMVER.test(rest) ? `${prefix}${rest}` : asked);
+  }
+
   const api = {
     isBreaking,
     reasonText,
     recentReleases,
     releaseIssues,
+    releaseTag,
     suggestVersion,
+    tagName,
+    tagPrefixOf,
   };
   if (node) module.exports = api;
   else root.ReleaseVersion = api;

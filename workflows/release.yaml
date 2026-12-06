@@ -117,7 +117,7 @@ inputs:
     group: Release
     type: string
     default: ""
-    description: "The release's name or version (e.g. v1.4.0): the tag Ship pushes. A semver (a leading v dropped) is also written into a Node project's package.json before the suites. Empty: release-<run id>. A roadmap's cut line fills it with its name. With a product: its version, written by the product's own command; the tag is the product's prefix and the version."
+    description: "The release's name or version (e.g. v1.4.0): the tag Ship pushes, in the form of the repository's existing tags (#314: 0.3.0 is tagged v0.3.0 where the tags are v0.1.0, v0.2.0). A semver (a leading v dropped) is also written into a Node project's package.json before the suites. Empty: release-<run id>. A roadmap's cut line fills it with its name. With a product: its version, written by the product's own command; the tag is the product's prefix and the version."
   product:
     label: "Product"
     group: Release
@@ -821,7 +821,8 @@ steps:
     message: |
       {% if steps.review.output and not steps.review.output.release_summary %}The release summary is missing: its step failed ({{ steps.review.output.error | one_line(200) }}); the run's chat has the rounds.
       {% endif %}Release {{ steps.version.output.tag or inputs.version or ('release-' ~ run_id) }}: the whole unit suite {{ 'passes (the E2E suite was skipped: the project has none)' if inputs.e2e_suite == 'skip' else 'and the whole E2E suite pass' }} on the local {{ inputs.base_branch }}.
-      Unit: {{ steps.unit.output.message }}
+      {% if steps.version.output.tag and inputs.version and steps.version.output.tag != inputs.version %}Tag: Ship creates `{{ steps.version.output.tag }}`, the form of the repository's {{ 'product tags' if steps.version.output.product else 'existing tags' }} (the release was named `{{ inputs.version }}`).
+      {% endif %}Unit: {{ steps.unit.output.message }}
       {% if inputs.e2e_suite != 'skip' %}E2E: {{ steps.e2e.output.message }}{% endif %}
       Exploratory: {{ 'skipped' if (inputs.e2e_suite == 'skip' or inputs.exploratory_suite == 'skip' or not steps.exploratory.output) else steps.exploratory.output.message }}
       {% if steps.secret_scan.output %}{{ steps.secret_scan.output.message if steps.secret_scan.output.status == 'skipped' else 'Secret scan: ' ~ steps.secret_scan.output.message }}{% endif %}

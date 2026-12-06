@@ -6723,6 +6723,8 @@
   "releases_screen.suite_state_pending": "waiting",
   "releases_screen.suite_state_running": "running",
   "releases_screen.swap": "Swap base and target",
+  "releases_screen.tag_preview": "Tag: {tag}",
+  "releases_screen.tag_preview_tip": "The tag Ship creates: the repository's tags start with \"{prefix}\"",
   "releases_screen.take_off_hold": "Take off hold",
   "releases_screen.target": "Target",
   "releases_screen.technical_release": "Technical release: no issue closed.",

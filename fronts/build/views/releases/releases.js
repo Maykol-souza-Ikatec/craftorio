@@ -42,6 +42,18 @@
   const vname = (s) => `v${String(s || '').replace(/^v/i, '')}`;
   // the version the release checks start with: the owner's (typed or picked), else the roadmap's name, else the suggestion
   const versionField = (v) => (lab.version != null ? lab.version : v.named || v.suggested || '');
+  // #314: "Tag: v0.3.0", the tag Ship creates for the name in the field (the repository's tag prefix, next.tagPrefix:
+  // ReleaseVersion.releaseTag, the engine's own rule); '' for an empty name (the run is then release-<run id>)
+  const tagPreview = (name) => {
+    const tag = window.ReleaseVersion ? window.ReleaseVersion.releaseTag(name, lab.data?.next?.tagPrefix ?? null) : String(name || '').trim();
+    return tag ? t('releases_screen.tag_preview', { tag }) : '';
+  };
+  const tagPreviewHtml = (name) => {
+    const prefix = lab.data?.next?.tagPrefix;
+    const tip = prefix ? ` title="${esc(t('releases_screen.tag_preview_tip', { prefix }))}"` : '';
+    return `<span id="rel-version-tag" class="mono muted small" data-testid="rl-release-tag"${tip}>${esc(tagPreview(name))}</span>`;
+  };
+  const showTagPreview = (name) => { const el = $('#rel-version-tag'); if (el) el.textContent = tagPreview(name); };
 
   const money = (n) => new Intl.NumberFormat(uiLocale(), { style: 'currency', currency: 'USD' }).format(Number(n) || 0);
   const num = (n) => new Intl.NumberFormat(uiLocale()).format(Number(n) || 0);
@@ -229,6 +241,7 @@
             ${n.since ? chip(t('releases_screen.since', { date: esc(dateOf(n.since)) })) : ''}<span class="spacer"></span>
             <label class="muted small" for="rel-version">${t('releases_screen.version')}</label>
             <input id="rel-version" class="mono rl-version" value="${esc(versionField(n.version))}" autocomplete="off" />
+            ${tagPreviewHtml(versionField(n.version))}
             ${n.version.named && lab.version == null ? chip(t('releases_screen.named_by_roadmap'), 'info') : chip(esc(t(`releases_screen.bump_suggested_${BUMPS.includes(n.version.bump) || n.version.bump === 'none' ? n.version.bump : 'first'}`)), 'info')}
             ${window.ReleaseName ? window.ReleaseName.suggestHtml() : ''}</div>
           ${window.ReleaseName ? window.ReleaseName.reasonHtml('rel-version-reason') : ''}
@@ -767,6 +780,7 @@
           const input = /** @type {HTMLInputElement} */ ($('#rel-version'));
           window.ReleaseName.suggest({ input, reasonEl: $('#rel-version-reason'), releases: recentOf(lab.data), issues: lab.data.next.issues, ...lab.data.next.intent });
           lab.version = input.value;
+          showTagPreview(input.value);
           return;
         }
         if (el('[data-rl-use-version]')) { lab.version = el('[data-rl-use-version]').dataset.rlUseVersion; render(); return; }
@@ -779,7 +793,7 @@
         const action = el('[data-rl-action]');
         if (action) runAction(action.dataset.rlAction, action.dataset.rlArg || '');
       });
-      box.addEventListener('input', (e) => { if (e.target.id === 'rel-version') lab.version = e.target.value; });
+      box.addEventListener('input', (e) => { if (e.target.id === 'rel-version') { lab.version = e.target.value; showTagPreview(e.target.value); } });
       box.addEventListener('change', (e) => {
         const side = e.target.closest('[data-rl-side]');
         if (side) { lab[side.dataset.rlSide] = side.value; render(); return; }

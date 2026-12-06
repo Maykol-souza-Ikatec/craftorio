@@ -91,7 +91,8 @@ test('#46 a product asked of a repository without products is ignored with a war
   const events = [];
   const state = { mock: false, machine: machineActions.real(), runDir: dir, worktree: { repo: dir, base: 'main' }, ctx: { worktree_dir: dir }, emitEvent: (type, data) => events.push({ type, ...data }) };
   const out = await WorkflowRun.prototype.runReleaseVersionStep.call(state, { id: 'version', type: 'release_version', version: '1.1.0', product: 'engine' });
-  assert.deepEqual([out.written, out.to, out.tag], [true, '1.1.0', undefined]);
+  // #314: the tag Ship makes, the name as typed in a repository with no tags yet
+  assert.deepEqual([out.written, out.to, out.tag], [true, '1.1.0', '1.1.0']);
   assert.deepEqual(events.filter((e) => e.level === 'warn').map((e) => /declares no products.*engine is ignored/.test(e.message)), [true]);
 });
 

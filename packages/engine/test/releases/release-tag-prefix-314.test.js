@@ -10,6 +10,7 @@ const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const { writeReleaseVersion, productTag } = require('../../domains/releases/releases');
+const { loadWorkflow, render } = require('../../engine/workflow');
 
 // No user git config (identity, hooks, aliases), as on CI.
 const emptyConfig = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'gitcfg-')), 'config');
@@ -60,6 +61,27 @@ test('no tags yet: the name as typed (#314)', async (t) => {
   const dir = repoTagged(t, []);
   assert.equal(await tagOf(dir, '0.1.0'), '0.1.0');
   assert.equal(await tagOf(dir, 'v0.1.0'), 'v0.1.0');
+});
+
+test('the Ship gate names the tag Ship creates when it is not the name typed (#314)', async (t) => {
+  const dir = repoTagged(t, ['v0.1.0', 'v0.2.0']);
+  const ship = loadWorkflow(path.join(__dirname, '..', '..', '..', '..', 'workflows', 'release.yaml')).steps.find((s) => s.id === 'ship');
+  const ctxFor = async (version) => ({
+    run_id: 'run1', worktree_dir: dir,
+    inputs: { version, base_branch: 'main', e2e_suite: 'run', build_command: '' },
+    steps: {
+      version: { visits: 1, output: await writeReleaseVersion({ dir, version, mock: true }) },
+      unit: { visits: 1, output: { status: 'pass', message: 'The suite passed in round 1.' } },
+      e2e: { visits: 1, output: { status: 'pass', message: 'The suite passed in round 1.' } },
+      fix: { visits: 0 }, review: { visits: 0 },
+    },
+  });
+  const lines = (text) => text.split('\n').map((l) => l.trim());
+  const typed = lines(render(String(ship.message), await ctxFor('0.2.1')));
+  assert.ok(typed.some((l) => /^Tag: Ship creates `v0\.2\.1`.*named `0\.2\.1`/.test(l)), typed.join('\n'));
+  assert.ok(typed.some((l) => l.startsWith('Ship:') && l.includes('tag it `v0.2.1`')), 'Ship tags v0.2.1');
+  const same = lines(render(String(ship.message), await ctxFor('v0.2.1')));
+  assert.equal(same.some((l) => l.startsWith('Tag:')), false, 'no Tag line when the name is the tag');
 });
 
 test('a product keeps its tag_prefix (#46, #314)', () => {

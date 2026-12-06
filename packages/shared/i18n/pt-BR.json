@@ -6723,6 +6723,8 @@
   "releases_screen.suite_state_pending": "aguardando",
   "releases_screen.suite_state_running": "rodando",
   "releases_screen.swap": "Inverter base e alvo",
+  "releases_screen.tag_preview": "Tag: {tag}",
+  "releases_screen.tag_preview_tip": "A tag que o Ship cria: as tags do repositório começam com \"{prefix}\"",
   "releases_screen.take_off_hold": "Tirar da espera",
   "releases_screen.target": "Alvo",
   "releases_screen.technical_release": "Release técnica: nenhuma issue fechada.",

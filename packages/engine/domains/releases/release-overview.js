@@ -183,6 +183,8 @@ function nextOf(list) {
     commits: Number(n.commits) || 0,
     // the commits origin has that the local base has not: a release from here would be refused at Ship
     behind: Number(n.behind) || 0,
+    // #314: the prefix the release's tag takes (releases:list), null when unknown: the form's tag preview
+    tagPrefix: typeof n.tagPrefix === 'string' ? n.tagPrefix : null,
     cost: round2(n.cost),
     runs: (n.runs || []).map((r) => ({ runId: r.runId, issue: runIssues(r)[0] ?? null, issues: runIssues(r), cost: round2(r.cost) })),
     issues,

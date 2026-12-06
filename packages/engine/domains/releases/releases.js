@@ -30,6 +30,7 @@
 // releases one at a time (`productOf`): its own version command, tag (`productTag`) and last release
 // (`writeProductVersion`). The history's releases are the main product's (`mainProduct`: the one tagged
 // vX.Y.Z); one of another product carries `product` and never counts as the last release.
+// #314: without products, the tag follows the prefix of the repository's newest semver tag (`releaseTagOf`).
 // #224: after the version, the release notes of a product's release go to its `changelog` files
 // (`writeReleaseNotes`, the section drafted by ./release-notes.js from `sinceLastRelease`).
 // #274: the last release is the newest by semver (`lastRelease`, `sortReleases`), so the releases imported from
@@ -66,7 +67,12 @@ const {
   sectionOf,
   SECTIONS,
 } = require('./release-notes');
-const { suggestVersion } = require('@craftorio/shared/release-version');
+const {
+  releaseTag,
+  suggestVersion,
+  tagName,
+  tagPrefixOf,
+} = require('@craftorio/shared/release-version');
 const TimeZone = require('../analytics/time-zone');
 const { writeJsonSafe } = require('../workspace/state-file');
 
@@ -278,10 +284,14 @@ async function promoteRelease({ dir, projectId, commit, version = '', tagCommit,
   return { tag, version: tag, commit, rc: cand.tag };
 }
 
-// A release name as a git tag: spaces become dashes, what a ref cannot hold goes ("Sprint 12: beta" → "Sprint-12-beta").
-function tagName(name) {
-  return String(name || '').trim().replace(/\s+/g, '-').replace(/[~^:?*[\]\\\x00-\x1f\x7f]/g, '').replace(/\.{2,}/g, '.')
-    .replace(/@\{/g, '').replace(/\/{2,}/g, '/').replace(/^[-./]+|[./]+$/g, '').replace(/\.lock$/i, '');
+/**
+ * #314: the tag a release named `name` of the checkout `dir` gets when the repository declares no products: the
+ * prefix of its newest semver tag (v0.1.0, v0.2.0 → "0.3.0" and "v0.3.0" are tagged v0.3.0), the name as typed
+ * when none is a semver or git cannot tell (packages/shared/release-version.js tagPrefixOf, releaseTag).
+ */
+async function releaseTagOf(dir, name) {
+  const tags = dir ? await git(['for-each-ref', '--sort=-v:refname', '--sort=-creatordate', '--format=%(refname:strip=2)', 'refs/tags'], dir).catch(() => '') : '';
+  return releaseTag(name, tagPrefixOf(tags.split(/\r?\n/)));
 }
 
 const runCount = (runs) => (Array.isArray(runs) ? runs.length : Number(runs) || 0);
@@ -479,12 +489,13 @@ async function ensureBranch(dir, branch) {
  * key order and line endings are kept, no npm, workspace packages untouched. Nothing is written (with
  * a `reason`) when the name is not a semver, there is no package.json, the file already names the
  * version or a higher one (never downgrades); a mock run only says what it would set. Throws only
- * when git fails (the engine's step logs it and the release goes on).
+ * when git fails (the engine's step logs it and the release goes on). #314: `tag`, the tag Ship makes
+ * (releaseTagOf: the repository's tag prefix), whatever is written.
  * @param {{ dir: string, version: string, mock?: boolean, branch?: string }} o
- * @returns {Promise<{ written: boolean, from: string|null, to: string|null, files: string[], commit: string|null, reason: string }>}
+ * @returns {Promise<{ written: boolean, from: string|null, to: string|null, tag: string, files: string[], commit: string|null, reason: string }>}
  */
 async function writeReleaseVersion({ dir, version, mock = false, branch = null }) {
-  const out = { written: false, from: null, to: releaseSemver(version), files: [], commit: null, reason: '' };
+  const out = { written: false, from: null, to: releaseSemver(version), tag: await releaseTagOf(dir, version), files: [], commit: null, reason: '' };
   const pkgFile = path.join(String(dir || ''), 'package.json');
   if (!out.to) return { ...out, reason: `The release's name "${version || ''}" is not a semver version (e.g. 1.2.0 or v1.2.0): package.json is left as it is.` };
   if (!dir || !fs.existsSync(pkgFile)) return { ...out, reason: 'The project has no package.json: no version is written (only Node projects get one).' };
@@ -857,6 +868,7 @@ module.exports = {
   releaseCards,
   releaseNotes,
   releaseSemver,
+  releaseTagOf,
   releasesFile,
   saveNextNotes,
   shipRelease,

@@ -15,6 +15,7 @@ const { previousTag } = require('../../domains/releases/release-city');
 const {
   productOf,
   releaseSemver,
+  releaseTagOf,
   writeReleaseNotes,
 } = require('../../domains/releases/releases');
 const TimeZone = require('@craftorio/shared/time-zone');
@@ -66,7 +67,9 @@ const methods = {
     }
     // what ships with the release (a simulation: what a real run would write)
     const change = r.written || (simulated && r.files.length) ?`package.json ${r.from || '(no version)'} → ${r.to}` : '';
-    const output = { kind: 'release_version', status: r.written ? 'written' : 'unchanged', version, ...r, change, previous_version: await previousReleaseTag(dir, version), message: r.reason };
+    // #314: the tag Ship makes (the repository's tag prefix), also when nothing could be written
+    const tag = r.tag ?? await releaseTagOf(dir, version);
+    const output = { kind: 'release_version', status: r.written ? 'written' : 'unchanged', version, ...r, tag, change, previous_version: await previousReleaseTag(dir, version), message: r.reason };
     this.emitEvent('log', { level: error ? 'warn' : 'info', kind: 'release_version', step_id: step.id, message: `${step.id}: ${r.reason}` });
     return output;
   },
