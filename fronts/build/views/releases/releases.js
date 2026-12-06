@@ -31,8 +31,8 @@
 
 (() => {
   const NEXT = '__next__';
-  /** @type {{ data: any, flow: string | null, filter: string, notesTab: string, page: string, base: string | null, target: string | null, open: Record<string, string>, summaries: Record<string, string>, summaryErrors: Record<string, string>, promote: any, busy: boolean, version: string | null, loadedKey: string, shown: number, rcAll: boolean, process: any, filed: Record<string, number> }} */
-  const lab = { data: null, flow: null, filter: 'all', notesTab: 'preview', page: 'main', base: null, target: null, open: {}, summaries: {}, summaryErrors: {}, promote: null, busy: false, version: null, loadedKey: '', shown: 0, rcAll: false, process: null, filed: {} };
+  /** @type {{ data: any, flow: string | null, filter: string, notesTab: string, page: string, base: string | null, target: string | null, open: Record<string, string>, summaries: Record<string, string>, summaryErrors: Record<string, string>, promote: any, busy: boolean, version: string | null, loadedKey: string, shown: number, rcAll: boolean, process: any, filed: Record<string, number>, applying: Record<string, boolean> }} */
+  const lab = { data: null, flow: null, filter: 'all', notesTab: 'preview', page: 'main', base: null, target: null, open: {}, summaries: {}, summaryErrors: {}, promote: null, busy: false, version: null, loadedKey: '', shown: 0, rcAll: false, process: null, filed: {}, applying: {} };
   // #274: the releases the timeline shows at first, and each Show more adds
   const PAGE = 20;
   const source = () => window.ReleasesSource;
@@ -527,31 +527,42 @@
   // #286: the "Release process" card: the flow read from the project's files (releases:analysis, read-only),
   // then one row per finding (a gap or a risk) with its suggested change and Apply, which files it as a ci issue;
   // a filed one names its issue (#n) instead of Apply. No card when the engine could not read it.
+  // The pieces line (CI, versioning, changelog, who tags, signing) and the flow's label: the wizard's own
+  // (OnboardingModel.releaseProcessLines). A finding Applied before (`filed`, from the engine) names its issue too.
   function processHtml() {
     const p = lab.process;
     if (!p?.flow) return '';
-    const label = p.flow === 'manual' ? t('releases_screen.process_flow_manual') : t(`onboarding.choice_release_${String(p.flow).replace(/-/g, '_')}`);
+    const lines = window.OnboardingModel.releaseProcessLines(p);
+    const pieces = lines.pieces.map(([k, parts]) => `${t(k)}: ${parts.map((v) => (typeof v === 'string' ? v : t(v.key))).join(' · ')}`).join(' · ');
     const finding = (f) => {
-      const filed = lab.filed[f.id];
+      const filed = lab.filed[f.id] || f.filed?.number;
       const act = filed ? `<span class="badge" data-testid="release-process-filed" title="${esc(t('releases_screen.process_filed', { number: filed }))}">#${esc(String(filed))}</span>`
-        : actBtn(t('releases_screen.process_apply'), 'apply-suggestion', '', f.id);
+        : actBtn(t('releases_screen.process_apply'), 'apply-suggestion', '', f.id, lab.applying[f.id] ? t('releases_screen.process_applying') : '');
       return `<div class="rl-row rl-process-finding" data-testid="release-process-finding" data-finding="${esc(f.id)}">
           <div class="rl-grow1"><b>${esc(f.title || f.id)}</b><div class="muted small rl-ellipsis" title="${esc(f.suggestion?.title || '')}">${esc(f.suggestion?.title || '')}</div></div>${act}</div>`;
     };
     const findings = (p.findings || []).length ? p.findings.map(finding).join('') : `<div class="muted small">${t('releases_screen.process_none')}</div>`;
     return `<article class="rl-card rl-pad" data-testid="release-process">
-        <div class="rl-row"><h3>${t('releases_screen.process_title')}</h3><span class="spacer"></span><span data-testid="release-process-flow">${chip(esc(label))}</span></div>
+        <div class="rl-row"><h3>${t('releases_screen.process_title')}</h3><span class="spacer"></span><span data-testid="release-process-flow">${chip(esc(t(lines.flow)))}</span></div>
+        <div class="muted small rl-ellipsis" data-testid="release-process-pieces" title="${esc(pieces)}">${esc(pieces)}</div>
         ${findings}
       </article>`;
   }
 
-  // Apply: the finding's suggested change filed as a ci issue (releases:apply-suggestion); nothing else changes
+  // Apply: the finding's suggested change filed as a ci issue (releases:apply-suggestion); nothing else changes.
+  // The button is off while the call runs (a second click files nothing); the engine answers an issue already filed.
   async function applySuggestion(id) {
-    if (!id || lab.filed[id]) return;
-    const { issue } = await api.applyReleaseSuggestion(projectOf(), id, null);
-    lab.filed[id] = issue.number;
-    showToast(t('releases_screen.process_filed', { number: issue.number }));
+    if (!id || lab.filed[id] || lab.applying[id]) return;
+    lab.applying[id] = true;
     render();
+    try {
+      const { issue } = await api.applyReleaseSuggestion(projectOf(), id, null);
+      lab.filed[id] = issue.number;
+      showToast(t('releases_screen.process_filed', { number: issue.number }));
+    } finally {
+      delete lab.applying[id];
+      render();
+    }
   }
 
   // ---- drawing and clicks ------------------------------------------------------------------------

@@ -9,29 +9,34 @@
 //                                       git repository when omitted, [] outside one). flow: rc-stable (-rc.N tags) >
 //                                       per-merge (semantic-release, release-please, a CI publish on push to main) >
 //                                       train (a scheduled release workflow) > milestone (CI on tag pushes) > manual.
-//                                       pieces: { ci: github|gitlab|null, ciOnTag, versioning, changelog, signing }.
-//                                       findings: [{ id, title, suggestion: { title, body } }], ids FINDING_IDS.
-//   FINDING_IDS                         no-changelog | no-tag-build | prerelease-latest | versions-out-of-sync
-//   flowSuggestion(flow)                → { title, body } of the "change flow" issue (a RELEASE_FLOWS flow)
+//                                       pieces: { ci: github|gitlab|null, ciOnTag, versioning, changelog, signing,
+//                                       tagger: tool (semantic-release, release-please) | ci (a job publishing on push
+//                                       to main or on a schedule) | person }.
+//                                       findings: [{ id, title, suggestion: { title, body } }], ids the FINDINGS keys:
+//                                       no-changelog | no-tag-build (no tag job, no CI publish, no release tool) |
+//                                       prerelease-latest | versions-out-of-sync.
+//   The CI files are read by engine/ci-triggers.js (ciFiles, githubEvents, BASE_BRANCHES).
+//   flowSuggestion(flow)               → { title, body } of the "change flow" issue (a RELEASE_FLOWS flow)
 
 const fs = require('fs');
 const path = require('path');
-const yaml = require('js-yaml');
+const {
+  BASE_BRANCHES,
+  ciFiles,
+  githubEvents,
+  GITLAB_CI_FILE,
+  INVALID,
+} = require('../../engine/ci-triggers');
 const { git } = require('../../engine/worktree');
 const { readTags } = require('./release-import');
-const { compareSemver, releaseSemver } = require('./semver');
-
-const FINDING_IDS = Object.freeze([
-  'no-changelog',
-  'no-tag-build',
-  'prerelease-latest',
-  'versions-out-of-sync',
-]);
+const {
+  newestStableSemver,
+  releaseSemver,
+} = require('./semver');
 
 const RC_TAG = /-rc\.?\d+$/i;
 const PUBLISH = /\b(npm|pnpm|yarn)\s+publish\b|\bgh\s+release\s+create\b|\bgit\s+tag\b|changesets\/action|\bsemantic-release\b/;
 const SIGNING = /\bsha256sum\b|SHA256SUMS|\bchecksums?\b|\bcosign\b|\bgpg\s+--detach-sign\b|\bminisign\b/i;
-const MAIN_BRANCHES = ['main', 'master'];
 const SEMANTIC_RELEASE_FILES = ['.releaserc', '.releaserc.json', '.releaserc.yaml', '.releaserc.yml', '.releaserc.js', '.releaserc.cjs', 'release.config.js', 'release.config.cjs', 'release.config.mjs'];
 const CHANGELOG_FILES = ['CHANGELOG.md', 'CHANGES.md', 'HISTORY.md'];
 
@@ -40,30 +45,18 @@ const exists = (file) => { try { return fs.statSync(file).isFile(); } catch { re
 const readJson = (file) => { try { return JSON.parse(readText(file) || ''); } catch { return null; } };
 const listOf = (v) => (Array.isArray(v) ? v : v == null ? [] : [v]).map(String);
 
-/** The `on:` triggers of a GitHub workflow as an object ({ push: {...}, schedule: [...] }). */
-function triggersOf(doc) {
-  const on = doc && typeof doc === 'object' ? doc.on : null;
-  if (typeof on === 'string') return { [on]: {} };
-  if (Array.isArray(on)) return Object.fromEntries(on.map((k) => [String(k), {}]));
-  return on && typeof on === 'object' ? on : {};
-}
-
-/** The GitHub workflows' release facts: what runs on tags, on a schedule, publishing on main, and their text. */
-function readGithub(folder) {
-  const dir = path.join(folder, '.github', 'workflows');
-  let names = [];
-  try { names = fs.readdirSync(dir).filter((n) => /\.ya?ml$/i.test(n)); } catch { return null; }
-  if (!names.length) return null;
+/** The GitHub workflows' release facts (engine/ci-triggers.js reads the files): tags, schedule, publish on main. */
+function readGithub(files) {
+  const workflows = files.filter((f) => f.file !== GITLAB_CI_FILE);
+  if (!workflows.length) return null;
   const out = { onTag: false, schedule: false, mainPublish: false, releaseText: '' };
-  for (const name of names) {
-    const text = readText(path.join(dir, name)) || '';
-    let doc = null;
-    try { doc = yaml.load(text); } catch { continue; }
-    const on = triggersOf(doc);
+  for (const { doc, text } of workflows) {
+    if (doc === INVALID) continue;
+    const on = githubEvents(doc);
     const push = on.push && typeof on.push === 'object' ? on.push : {};
     const onTag = 'tags' in push || 'release' in on;
     const schedule = 'schedule' in on && PUBLISH.test(text);
-    const mainPublish = listOf(push.branches).some((b) => MAIN_BRANCHES.includes(b)) && PUBLISH.test(text);
+    const mainPublish = listOf(push.branches).some((b) => BASE_BRANCHES.includes(b)) && PUBLISH.test(text);
     if (onTag || schedule || mainPublish) out.releaseText += `${text}\n`;
     out.onTag ||= onTag;
     out.schedule ||= schedule;
@@ -73,8 +66,8 @@ function readGithub(folder) {
 }
 
 /** .gitlab-ci.yml's release facts, from its text (rules and `only:` vary too much for a structural read). */
-function readGitlab(folder) {
-  const text = readText(path.join(folder, '.gitlab-ci.yml'));
+function readGitlab(files) {
+  const text = files.find((f) => f.file === GITLAB_CI_FILE)?.text;
   if (text == null) return null;
   return {
     onTag: /\$CI_COMMIT_TAG\b|^\s*-\s*tags\s*$|only:\s*\[?\s*tags/m.test(text),
@@ -90,12 +83,6 @@ function versioningOf(folder, pkg) {
   if (exists(path.join(folder, 'release-please-config.json'))) return 'release-please';
   if (exists(path.join(folder, '.changeset', 'config.json'))) return 'changesets';
   return 'manual';
-}
-
-/** The newest stable (no pre-release) semver of the tags, or null. */
-function newestStable(tags) {
-  const stable = tags.map(releaseSemver).filter((v) => v && !v.includes('-'));
-  return stable.sort(compareSemver).pop() || null;
 }
 
 const FINDINGS = {
@@ -150,12 +137,15 @@ function finding(id, detail = '') {
 async function analyzeReleaseProcess(folder, { tags } = {}) {
   const names = Array.isArray(tags) ? tags.map(String) : (await readTags(folder, git)).map((t) => t.tag);
   const pkg = readJson(path.join(folder, 'package.json'));
-  const gh = readGithub(folder);
-  const gl = readGitlab(folder);
-  const ci = gh || gl;
+  const files = ciFiles(folder);
+  const gh = readGithub(files);
+  const gl = readGitlab(files);
+  const ci = [gh, gl].filter(Boolean);
   const versioning = versioningOf(folder, pkg);
   const releaseText = `${gh?.releaseText || ''}${gl?.releaseText || ''}`;
-  const ciOnTag = !!(gh?.onTag || gl?.onTag);
+  const ciOnTag = ci.some((c) => c.onTag);
+  // a CI job that publishes on push to main or on a schedule builds the release without a tag trigger
+  const ciPublishes = ci.some((c) => c.mainPublish || c.schedule);
   const hasRc = names.some((n) => RC_TAG.test(n));
   const changelogFile = CHANGELOG_FILES.find((f) => exists(path.join(folder, f))) || null;
   const pieces = {
@@ -164,9 +154,10 @@ async function analyzeReleaseProcess(folder, { tags } = {}) {
     versioning,
     changelog: versioning !== 'manual' ? versioning : changelogFile,
     signing: SIGNING.test(releaseText),
+    tagger: toolTags(versioning) ? 'tool' : ciPublishes ? 'ci' : 'person',
   };
-  const flow = flowOf({ hasRc, ci: [gh, gl].filter(Boolean), pieces });
-  const findings = findingsOf({ pieces, hasCi: !!ci, hasRc, releaseText, version: releaseSemver(pkg?.version), newest: newestStable(names) });
+  const flow = detectedFlow({ hasRc, ciPublishes: ci.some((c) => c.mainPublish), scheduled: ci.some((c) => c.schedule), pieces });
+  const findings = findingsOf({ pieces, hasCi: ci.length > 0, ciPublishes, hasRc, releaseText, version: releaseSemver(pkg?.version), newest: newestStableSemver(names) });
   return { flow, pieces, findings };
 }
 
@@ -175,23 +166,23 @@ const toolTags = (versioning) => versioning === 'semantic-release' || versioning
 
 /**
  * The flow by priority: rc-stable > per-merge > train > milestone > manual.
- * @param {{ hasRc: boolean, ci: any[], pieces: { versioning: string, ciOnTag: boolean } }} facts
+ * @param {{ hasRc: boolean, ciPublishes: boolean, scheduled: boolean, pieces: { versioning: string, ciOnTag: boolean } }} facts
  */
-function flowOf({ hasRc, ci, pieces }) {
+function detectedFlow({ hasRc, ciPublishes, scheduled, pieces }) {
   if (hasRc) return 'rc-stable';
-  if (toolTags(pieces.versioning) || ci.some((c) => c.mainPublish)) return 'per-merge';
-  if (ci.some((c) => c.schedule)) return 'train';
+  if (toolTags(pieces.versioning) || ciPublishes) return 'per-merge';
+  if (scheduled) return 'train';
   return pieces.ciOnTag ? 'milestone' : 'manual';
 }
 
 /**
  * The gaps and risks, each with its suggested change.
- * @param {{ pieces: any, hasCi: boolean, hasRc: boolean, releaseText: string, version: string | null, newest: string | null }} facts
+ * @param {{ pieces: any, hasCi: boolean, ciPublishes: boolean, hasRc: boolean, releaseText: string, version: string | null, newest: string | null }} facts
  */
-function findingsOf({ pieces, hasCi, hasRc, releaseText, version, newest }) {
+function findingsOf({ pieces, hasCi, ciPublishes, hasRc, releaseText, version, newest }) {
   const findings = [];
   if (!pieces.changelog) findings.push(finding('no-changelog'));
-  if (!pieces.ciOnTag && !toolTags(pieces.versioning)) findings.push(finding('no-tag-build', hasCi ? '' : 'The repository has no CI configuration at all.'));
+  if (!pieces.ciOnTag && !ciPublishes && !toolTags(pieces.versioning)) findings.push(finding('no-tag-build', hasCi ? '' : 'The repository has no CI configuration at all.'));
   if (hasRc && /\bnpm\s+publish\b(?![^\n]*--tag)/.test(releaseText)) findings.push(finding('prerelease-latest'));
   if (version && newest && version !== newest) findings.push(finding('versions-out-of-sync', `package.json says ${version}; the newest stable tag is ${newest}.`));
   return findings;
@@ -208,6 +199,5 @@ function flowSuggestion(flow) {
 
 module.exports = {
   analyzeReleaseProcess,
-  FINDING_IDS,
   flowSuggestion,
 };

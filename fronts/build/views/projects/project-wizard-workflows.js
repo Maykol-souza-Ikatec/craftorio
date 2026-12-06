@@ -193,20 +193,16 @@
     };
 
     // #286: wizard-release-process, the release process read from the repository (its tags, CI files,
-    // changesets…): the detected flow's label (the release row's own labels, "Manual" else) and its pieces
+    // changesets…): the detected flow's label and its pieces (M.releaseProcessLines: CI, versioning, changelog,
+    // who tags, signing), cut with the whole line on hover
     function releaseSection() {
       const found = cur().releaseProcess;
       if (!found?.flow) return '';
-      const label = M.CHOICES.release[found.flow] ? t(`onboarding.choice_release_${found.flow.replace(/-/g, '_')}`) : t('onboarding.release_process_manual');
-      const p = found.pieces || {};
-      const pieces = [
-        [t('onboarding.release_process_ci'), p.ci ? `${p.ci}${p.ciOnTag ? ` · ${t('onboarding.release_process_on_tag')}` : ''}` : t('onboarding.release_process_none')],
-        [t('onboarding.release_process_versioning'), p.versioning || t('onboarding.release_process_none')],
-        [t('onboarding.release_process_changelog'), p.changelog || t('onboarding.release_process_none')],
-      ];
+      const lines = M.releaseProcessLines(found);
+      const pieces = lines.pieces.map(([k, parts]) => `${t(k)}: ${parts.map((v) => (typeof v === 'string' ? v : t(v.key))).join(' · ')}`);
       return `<section class="card wizard-release-process" data-testid="wizard-release-process">
-          <p class="small"><span class="muted">${esc(t('onboarding.release_process_title'))}</span> <span class="badge" data-flow="${esc(found.flow)}">${esc(label)}</span></p>
-          <p class="muted small text-cut">${pieces.map(([k, v]) => `${esc(k)}: <span class="mono">${esc(v)}</span>`).join(' · ')}</p>
+          <p class="small"><span class="muted">${esc(t('onboarding.release_process_title'))}</span> <span class="badge" data-flow="${esc(found.flow)}">${esc(t(lines.flow))}</span></p>
+          <p class="muted small text-cut" title="${esc(pieces.join(' · '))}">${pieces.map((s) => esc(s)).join(' · ')}</p>
         </section>`;
     }
 

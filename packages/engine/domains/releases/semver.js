@@ -29,8 +29,16 @@ function compareSemver(a, b) {
   return 0;
 }
 
+// The newest stable (no pre-release) semver among release names (tags), or null; shared by the release check
+// (domains/workspace/release-check.js) and the release analysis (release-analysis.js, #286).
+function newestStableSemver(names) {
+  const stable = names.map(releaseSemver).filter((v) => v && !v.includes('-'));
+  return stable.sort(compareSemver).pop() || null;
+}
+
 module.exports = {
   compareSemver,
+  newestStableSemver,
   releaseSemver,
   SEMVER,
 };

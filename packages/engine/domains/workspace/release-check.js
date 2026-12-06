@@ -15,7 +15,11 @@
 const os = require('os');
 const { execFile } = require('child_process');
 const appUpdate = require('./app-update');
-const { compareSemver, releaseSemver } = require('../releases/semver');
+const {
+  compareSemver,
+  newestStableSemver,
+  releaseSemver,
+} = require('../releases/semver');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const GIT_TIMEOUT_MS = 30000;
@@ -81,11 +85,7 @@ const versionOf = (pkgText) => {
 // A packaged app: the repository's latest release tag (pre-releases left out) against its version.
 async function checkPackaged({ currentVersion, repoUrl = REPO_URL, releasesUrl = RELEASES_URL }) {
   const out = await git(os.tmpdir(), ['ls-remote', '--tags', repoUrl]);
-  const versions = out.split('\n')
-    .map((l) => /refs\/tags\/(v[^\s^]+)$/.exec(l.trim())?.[1])
-    .map((tag) => releaseSemver(tag))
-    .filter((v) => v && !v.includes('-'));
-  const latest = versions.sort(compareSemver).pop();
+  const latest = newestStableSemver(out.split('\n').map((l) => /refs\/tags\/(v[^\s^]+)$/.exec(l.trim())?.[1]));
   const current = releaseSemver(currentVersion);
   if (!latest || (current && compareSemver(latest, current) <= 0)) return { status: 'current' };
   return { status: 'download', version: latest, url: `${releasesUrl}/tag/v${latest}` };

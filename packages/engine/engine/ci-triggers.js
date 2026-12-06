@@ -13,6 +13,8 @@
 // - ciKindOf(folder, { branch, base }): none (no CI file), release (CI files, none on pull/merge requests) or
 //   pr+release; the profile's `ci` (service/areas/workflow-interview.js ciOf) and a project's run default
 //   (domains/project/project-run-defaults.js).
+// - ciFiles(folder) / githubEvents(doc) / BASE_BRANCHES: the CI files read once with their text, a GitHub workflow's
+//   `on:` normalised, main / master; shared with the release analysis (domains/releases/release-analysis.js, #286).
 // - ciTriggerMethods.ciRunsOnPrs / noCheckYet: the engine's `ci` step asks them before its grace (run/transitions.js pollStep).
 
 'use strict';
@@ -58,12 +60,18 @@ function pushRuns(/** @type {any} */ push, /** @type {string} */ branch, /** @ty
   return ignore.length > 0 || branches.some((p) => !p.startsWith('!') && !bases.includes(p));
 }
 
+/** A GitHub workflow document's `on:` as an object of events ({ push: {...}, schedule: [...] }); {} when none. */
+function githubEvents(/** @type {any} */ doc) {
+  if (!doc || typeof doc !== 'object') return {};
+  // YAML 1.1 readers take `on` for true
+  const on = doc.on ?? doc['true'];
+  return typeof on === 'string' ? { [on]: null } : Array.isArray(on) ? Object.fromEntries(on.map((e) => [String(e), null])) : on && typeof on === 'object' ? on : {};
+}
+
 // a GitHub workflow document → whether it runs on the branch's pull request
 function githubRunsOnPr(/** @type {any} */ doc, /** @type {string} */ branch, /** @type {string[]} */ bases) {
   if (!doc || typeof doc !== 'object') return false;
-  // YAML 1.1 readers take `on` for true
-  const on = doc.on ?? doc['true'];
-  const events = typeof on === 'string' ? { [on]: null } : Array.isArray(on) ? Object.fromEntries(on.map((e) => [String(e), null])) : on && typeof on === 'object' ? on : {};
+  const events = githubEvents(doc);
   if (PR_EVENTS.some((e) => e in events)) return true;
   return 'push' in events && pushRuns(events.push, branch, bases);
 }
@@ -148,15 +156,20 @@ function gitlabRunsOnMr(/** @type {any} */ doc, /** @type {string} */ branch = '
   return jobs.some((job) => gitlabJobRuns(job, branch, bases));
 }
 
-// the CI files of the folder: [{ runsOnPr, doc }], each with the reader of its own format (no platform literal, #351)
+// the CI files of the folder: [{ runsOnPr, doc, text, file }], each with the reader of its own format (no platform
+// literal, #351); `file` the path relative to the folder (also read by domains/releases/release-analysis.js, #286)
+const GITLAB_CI_FILE = '.gitlab-ci.yml';
 function ciFiles(/** @type {string} */ folder) {
   const out = [];
-  const mrFile = readText(path.join(folder, '.gitlab-ci.yml'));
-  if (mrFile) out.push({ runsOnPr: gitlabRunsOnMr, doc: load(mrFile) });
+  const mrFile = readText(path.join(folder, GITLAB_CI_FILE));
+  if (mrFile) out.push({ runsOnPr: gitlabRunsOnMr, doc: load(mrFile), text: mrFile, file: GITLAB_CI_FILE });
   const dir = path.join(folder, '.github', 'workflows');
   let names = [];
   try { names = fs.readdirSync(dir).filter((f) => /\.ya?ml$/i.test(f)).sort(); } catch { /* no GitHub workflows */ }
-  for (const f of names) out.push({ runsOnPr: githubRunsOnPr, doc: load(readText(path.join(dir, f))) });
+  for (const f of names) {
+    const text = readText(path.join(dir, f));
+    out.push({ runsOnPr: githubRunsOnPr, doc: load(text), text, file: `.github/workflows/${f}` });
+  }
   return out;
 }
 
@@ -200,7 +213,12 @@ const ciTriggerMethods = {
 };
 
 module.exports = {
+  BASE_BRANCHES,
+  ciFiles,
   ciKindOf,
   ciTriggerMethods,
+  githubEvents,
+  GITLAB_CI_FILE,
+  INVALID,
   runsOnPullRequests,
 };

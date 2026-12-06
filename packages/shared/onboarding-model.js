@@ -198,6 +198,25 @@
     return { id: 'ci', reason: keyOf('why_ci', ci), value: ci, choices: choicesOf('ci') };
   }
 
+  // #286: the release process found (packages/engine/domains/releases/release-analysis.js) as the wizard's analysis
+  // step and the Releases screen's "Release process" card say it: the flow's label key (the release row's own labels,
+  // Manual else) and its pieces, [label key, parts] rows, each part a value or a { key } the interface translates
+  // (joined with ' · '): CI (and whether it builds on a tag), versioning, changelog, who tags, signing/checksums
+  function releaseProcessLines(found) {
+    const p = (found && found.pieces) || {};
+    const none = { key: keyOf('release_process', 'none') };
+    return {
+      flow: CHOICES.release[found && found.flow] || keyOf('release_process', 'manual'),
+      pieces: [
+        [keyOf('release_process', 'ci'), p.ci ? [p.ci, ...(p.ciOnTag ? [{ key: keyOf('release_process', 'on_tag') }] : [])] : [none]],
+        [keyOf('release_process', 'versioning'), [p.versioning || none]],
+        [keyOf('release_process', 'changelog'), [p.changelog || none]],
+        [keyOf('release_process', 'tagger'), [{ key: keyOf('release_process_tagger', p.tagger || 'person') }]],
+        [keyOf('release_process', 'signing'), [p.signing ? { key: keyOf('release_process', 'signed') } : none]],
+      ],
+    };
+  }
+
   // the profile in one line, as step 3's "Ways of working profile" says it: #726 its three label keys
   // (the interface joins them with ' · '), '' without a valid profile
   function profileLine(profile) {
@@ -340,6 +359,7 @@
     newProjectFolderName,
     next,
     profileLine,
+    releaseProcessLines,
     repoCloneUrl,
     repoDefaultWorkflow,
     repoModeWorkflow,

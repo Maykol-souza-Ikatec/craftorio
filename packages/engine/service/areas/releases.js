@@ -686,8 +686,25 @@ module.exports = (ctx) => {
 
   // #286: the project's release process, from its folder only (no platform read, no fetch, nothing written)
   async function releaseAnalysis({ projectId }) {
-    const project = projects.readProject(ctx.ws.projects, idOf(projectId));
-    return analyzeReleaseProcess(project.folder);
+    const id = idOf(projectId);
+    const project = projects.readProject(ctx.ws.projects, id);
+    const analysis = await analyzeReleaseProcess(project.folder);
+    // a finding already Applied carries its open issue (`filed`), so the card offers no second Apply after a restart
+    const findings = analysis.findings.map((f) => {
+      const issue = openSuggestionIssue(id, f.suggestion.title);
+      return issue ? { ...f, filed: { number: issue.number, url: issue.url || null, local: !!issue.local } } : f;
+    });
+    return { ...analysis, findings };
+  }
+
+  // #286: the open type:ci issue of the backlog (synced and local, backlog.readBacklog) titled `title`, or null: an
+  // Apply already filed it, so Apply answers it instead of filing a duplicate
+  function openSuggestionIssue(id, title) {
+    const label = IssueTypes.typeLabel('ci');
+    const issues = backlog.readBacklog(ctx.ws.backlog, id)?.issues || [];
+    return issues.find((i) => i.title === title
+      && String(i.state || 'open').toLowerCase() !== 'closed'
+      && localBacklog.labelsOf(i.labels).some((l) => l.name === label)) || null;
   }
 
   // #286: the owner's Apply on a finding (`finding`, its id) or a "change flow" (`flow`, a RELEASE_FLOWS flow): one
@@ -711,6 +728,9 @@ module.exports = (ctx) => {
       body = `${body}\n\nFound by Craftorio's release process analysis (${found.id}): ${found.title}.`;
     }
     const label = IssueTypes.typeLabel('ci');
+    // Apply twice (a second click, the card reopened): the issue already filed, no duplicate
+    const already = openSuggestionIssue(id, title);
+    if (already) return { issue: already };
     const synced = backlog.readBacklog(ctx.ws.backlog, id);
     const repo = synced?.repo || project.repo || null;
     // #35: no repository, a local issue (simulated or not: nothing leaves the machine)
@@ -727,7 +747,8 @@ module.exports = (ctx) => {
     fs.writeFileSync(file, body);
     const command = backlog.issueCreateCommand({ platform, repo, title, labels, file, text: body });
     const { url, number } = localBacklog.filedIssue(await exec(command.cli, command.args), command);
-    const filed = number && (backlog.readBacklog(ctx.ws.backlog, id)?.issues || []).find((i) => i.number === number);
+    if (!number) throw new Error(`The ci issue "${title}" may have been filed, but its number could not be read: sync the backlog before applying again.`);
+    const filed =(backlog.readBacklog(ctx.ws.backlog, id)?.issues || []).find((i) => i.number === number);
     return { issue: filed || { number, title, body, labels, url } };
   }
 
