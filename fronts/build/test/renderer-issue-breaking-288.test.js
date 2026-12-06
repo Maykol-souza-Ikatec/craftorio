@@ -33,12 +33,41 @@ test('#288 a breaking issue (labelled `breaking`) shows the breaking badge besid
 });
 
 // The run screen's title row (views/run/run-header.js renderRunTitle, beside the Simulated badge) shows a breaking
-// badge, data-testid="run-breaking-badge", for a breaking run (the run's `breaking`, recorded in summary.json).
-// renderRunTitle has no cheap render seam (it writes into the page): its source is checked, as #277 does.
-test('#288 the run screen\'s title shows a breaking badge (run-breaking-badge) for a breaking run', () => {
-  const src = fs.readFileSync(pageFileOf('views/run/run-header.js'), 'utf8');
-  const fn = /function renderRunTitle\(r\) \{[\s\S]*?\n\}/.exec(src)?.[0] || '';
-  assert.deepEqual([/run-breaking-badge/.test(fn), /\br\.breaking\b/.test(fn)], [true, true]);
+// badge, data-testid="run-breaking-badge", for a breaking run (the run's `breaking`, recorded in summary.json and
+// workflow.started).
+// run-header.js runs in a vm with the app.js globals it reads stubbed and the real English catalog; renderRunTitle
+// writes the title into a stub #run-screen-title, whose innerHTML (a string) is checked.
+function runTitleHtmlOf(run) {
+  const vm = require('vm');
+  const en = require('@craftorio/shared/i18n/en.json');
+  const box = { innerHTML: '', querySelector: () => null, querySelectorAll: () => [] };
+  const ctx = {
+    $: (sel) => (sel === '#run-screen-title' ? box : null),
+    document: { activeElement: {} },
+    esc: (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'),
+    t: (k) => en[k] ?? k,
+    selectedView: () => ({ past: false }),
+    runTitleHtml: (r) => String(r.id),
+    resumedOfRun: new Map(),
+    StatusPill: { resumedLink: () => '' },
+    prBadge: () => '',
+    testedPillHtml: () => '',
+  };
+  vm.runInNewContext(`${fs.readFileSync(pageFileOf('views/run/run-header.js'), 'utf8')}\nrenderRunTitle(${JSON.stringify(run)});`, ctx);
+  return String(box.innerHTML);
+}
+const RUN_BADGE = /<span[^>]*data-testid="run-breaking-badge"[^>]*>Breaking change<\/span>/;
+
+test('#288 the run screen\'s title shows a breaking badge (run-breaking-badge, "Breaking change") for a breaking run', () => {
+  const html = runTitleHtmlOf({ id: 'r1', workflow: 'Refactor', mock: true, breaking: true });
+  assert.deepEqual([RUN_BADGE.test(html), /title="Breaking change: users must change/.test(html), /p-mock/.test(html)], [true, true, true]);
+});
+
+test('#288 the run screen\'s title shows no breaking badge for a run that is not breaking', () => {
+  assert.deepEqual(
+    [runTitleHtmlOf({ id: 'r1', workflow: 'Refactor', breaking: false }), runTitleHtmlOf({ id: 'r2', workflow: 'Refactor' })].map((h) => /run-breaking-badge/.test(h)),
+    [false, false],
+  );
 });
 
 // The badge's data path: runInfo (packages/ui-kit/app.js) builds state.runs' run, the `r` renderRunTitle draws,
