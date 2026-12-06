@@ -34,7 +34,9 @@ const lastItem = (api, projectId) => {
 
 // #281: perf.yaml is bundled now; `ci` is a type whose workflow is still not installed
 test('#278 assigning a `type:ci` issue to feature.yaml (ci not installed) gives the item a note naming ci and why', async (t) => {
-  const { api, p } = await setup(t, 'assign-ci-278', { 1: ['type:ci'] });
+  const { api, p, ws } = await setup(t, 'assign-ci-278', { 1: ['type:ci'] });
+  // #285: ci.yaml is bundled now; the workspace without it is the "not installed" case
+  fs.rmSync(path.join(ws.workflows, 'ci.yaml'), { force: true });
   await api['backlog:assign']({ projectId: p.id, numbers: [1], workflow: 'feature.yaml', mock: true });
   const f = lastItem(api, p.id).workflowFallback;
   assert.equal(f?.wanted, 'ci');
