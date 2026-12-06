@@ -159,6 +159,9 @@ body.mockup-editor-open > .shell { display: none; }
 /* #343 the shell: a one-line header, the canvas first (scaled to fit, its own scroll), a floating toolbar,
    a bottom bar with the one next step; the stage's padding matches MockupsToolbar's PAD (64 / 24 / 24) */
 body.mockup-window-page { overflow: hidden; }
+/* the app's closed drawers (the Oracle's, the supervisor's) wait off-screen to the right: over the editor they
+   would widen the page, so the window would scroll sideways */
+body.mockup-window-page .drawer:not(.open), body.mockup-editor-open .drawer:not(.open) { display: none; }
 .mockup-editor { position: relative; overflow: hidden; }
 .mockups-header { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 14px; border-bottom: 1px solid var(--border); background: var(--panel); }
 .mockups-title { margin: 0; font-size: 14px; font-weight: 600; white-space: normal; overflow-wrap: anywhere; }
@@ -169,7 +172,8 @@ body.mockup-window-page { overflow: hidden; }
 .mockups-variants-pop { left: 14px; }
 .mockups-health-details { left: 14px; min-width: 260px; max-width: 420px; }
 .mockups-health-list { margin: 0; padding-left: 16px; }
-.mockups-body { position: relative; flex: 1; min-height: 0; display: flex; }
+/* the editor's body: the canvas beside the side panel (the Gallery's .mockups-body above stays a column) */
+.mockup-editor .mockups-body { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: row; gap: 0; }
 .mockups-canvas-area { position: relative; flex: 1; min-width: 0; display: flex; }
 .mockup-stage { position: relative; flex: 1; min-width: 0; overflow: auto; padding: 64px 24px 24px; background: var(--panel-2); }
 .mockup-stage.mockups-pannable { cursor: grab; }
