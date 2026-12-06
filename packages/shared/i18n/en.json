@@ -3967,6 +3967,7 @@
   "mockups.draw": "Draw",
   "mockups.focus": "Focus",
   "mockups.focus_exit": "Leave focus",
+  "mockups.focus_exit_hint": "Leave focus (Esc)",
   "mockups.freeze": "Freeze",
   "mockups.freeze_first": "Freeze a version first",
   "mockups.freeze_help": "Freeze the current version: the run or the issues use it exactly as it is now",

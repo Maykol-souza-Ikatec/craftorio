@@ -118,7 +118,7 @@
           <button type="button" id="mockups-next-step" class="btn primary mockups-next-step" data-testid="mockups-next-step" data-mockups-next-step>${icon('check')}<span>${t('mockups.review_screen')}</span></button>
         </footer>
         <div id="mockups-more-host" class="mockups-more-host"></div>
-        <button type="button" id="mockups-focus-exit" class="btn sm mockups-focus-exit hidden" data-testid="mockups-focus-exit" data-mockups-focus-exit title="${esc(t('mockups.focus_exit'))} (Esc)">${icon('close')}<span>${t('mockups.focus_exit')}</span></button>
+        <button type="button" id="mockups-focus-exit" class="btn sm mockups-focus-exit hidden" data-testid="mockups-focus-exit" data-mockups-focus-exit title="${esc(t('mockups.focus_exit_hint'))}">${icon('close')}<span>${t('mockups.focus_exit')}</span></button>
       </div>`;
   }
 

@@ -3967,6 +3967,7 @@
   "mockups.draw": "Desenhar",
   "mockups.focus": "Foco",
   "mockups.focus_exit": "Sair do foco",
+  "mockups.focus_exit_hint": "Sair do foco (Esc)",
   "mockups.freeze": "Congelar",
   "mockups.freeze_first": "Congele uma versão antes",
   "mockups.freeze_help": "Congela a versão atual: a run ou as issues a usam exatamente como está agora",
